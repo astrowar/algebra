@@ -25,7 +25,12 @@ namespace symmath {
 
 namespace {
 
-// Span inclusivo: a > b eh selecao VAZIA (nao erro); limites fora do alvo sao Error.
+/**
+ * @details Seleciona um intervalo inclusivo de partes.
+ * @param parts Partes selecionadas.
+ * @param index Índice do intervalo.
+ * @return Lista das partes do intervalo; lista vazia quando start > stop; Error para limites fora do alvo.
+ */
 Result<Expression> span_part(const std::vector<Expression>& parts, const Index& index) {
   const long long size = static_cast<long long>(parts.size());
   if (index.start > index.stop) return list({});
@@ -35,6 +40,12 @@ Result<Expression> span_part(const std::vector<Expression>& parts, const Index& 
                                       parts.begin() + index.stop));
 }
 
+/**
+ * @details Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo.
+ * @param expression Expressão cujas partes diretas são selecionadas.
+ * @param index Índice da seleção.
+ * @return Parte selecionada ou lista de partes; erro InvalidArgument fora de alcance e NotSupported sem partes ou índice desconhecido.
+ */
 Result<Expression> select_part(const Expression& expression, const Index& index) {
   const auto parts = expression.args();
   const long long size = static_cast<long long>(parts.size());
@@ -57,12 +68,21 @@ Result<Expression> select_part(const Expression& expression, const Index& index)
   return Error{FailureKind::NotSupported, "part: especie de indice desconhecida"};
 }
 
-// Substituicao profunda SEM avaliacao: no igual a algum `from` vira `to`; nos restantes
-// sao reconstruidos com os filhos trocados, preservando payloads do no (fn_identity,
-// extended_kind, numeric_payload). Reescrita tambem nao desce dentro de um no que casou.
+/**
+ * @details Substitui profundamente os filhos de uma expressão sem avaliação.
+ * @param expression Expressão percorrida.
+ * @param replacements Pares origem e substituto.
+ * @return Expressão reconstruída com os filhos substituídos, preservando os payloads dos nós.
+ */
 Expression replace_children(const Expression& expression,
                             const std::vector<Replacement>& replacements);
 
+/**
+ * @details Substitui profundamente uma ocorrência igual a uma origem por seu substituto sem avaliar.
+ * @param expression Expressão percorrida.
+ * @param replacements Pares origem e substituto aplicados.
+ * @return Substituto quando a própria expressão casa; caso contrário, os filhos substituídos recursivamente.
+ */
 Expression replace_deep(const Expression& expression,
                         const std::vector<Replacement>& replacements) {
   if (expression.is_null()) return expression;
@@ -71,6 +91,12 @@ Expression replace_deep(const Expression& expression,
   return replace_children(expression, replacements);
 }
 
+/**
+ * @details Reconstrói uma expressão substituindo profundamente seus filhos.
+ * @param expression Expressão reconstruída.
+ * @param replacements Pares origem e substituto aplicados aos filhos.
+ * @return Expressão com os filhos substituídos quando houve mudança; entrada preservada caso contrário.
+ */
 Expression replace_children(const Expression& expression,
                             const std::vector<Replacement>& replacements) {
   if (ast_arg_count(expression) == 0) return expression;
@@ -94,6 +120,12 @@ Expression replace_children(const Expression& expression,
 
 constexpr std::size_t kCollapseBudget = 4096;
 
+/**
+ * @details Transporta uma hipótese pela mesma substituição aplicada à expressão guardada.
+ * @param item Hipótese transportada.
+ * @param replacements Substituições aplicadas ao sujeito e aos lados.
+ * @return Hipótese com sujeito e lados substituídos.
+ */
 Assumption push_assumption(const Assumption& item, const std::vector<Replacement>& replacements) {
   Assumption out = item;
   if (!out.subject.is_null()) out.subject = replace_deep(out.subject, replacements);
@@ -102,10 +134,11 @@ Assumption push_assumption(const Assumption& item, const std::vector<Replacement
   return out;
 }
 
-// Nonzero colapsa cuando el sujeto sustituido es CERO canónico (p.ej. x=1 bajo
-// Nonzero(x-1)): el punto cae DENTRO del dominio vetado -> ausencia honesta. La prueba
-// usa el canon compartido; fuera del dominio canónico no se afirma colapso (ausencia
-// de prueba != colapso).
+/**
+ * @details Testa se uma condição Nonzero colapsa a zero sob canonicalização.
+ * @param mapped Condição transportada.
+ * @return true somente quando o sujeito é polinômio canônico zero; ausência de prova não implica colapso.
+ */
 bool condition_collapsed(const Assumption& mapped) {
   if (mapped.kind != PredicateKind::Nonzero || mapped.subject.is_null()) return false;
   CanonBudget budget{kCollapseBudget};
@@ -114,6 +147,12 @@ bool condition_collapsed(const Assumption& mapped) {
   return canon_is_zero(*poly);
 }
 
+/**
+ * @details Transporta um conjunto de condições pela substituição rejeitando pontos vetados.
+ * @param conditions Condições transportadas.
+ * @param replacements Substituições aplicadas a cada condição.
+ * @return Condições transportadas quando nenhuma Nonzero colapsa a zero; nullopt quando um ponto cai dentro do domínio vetado.
+ */
 std::optional<Assumptions> pushed_conditions(const Assumptions& conditions,
                                              const std::vector<Replacement>& replacements) {
   Assumptions out;
@@ -128,7 +167,12 @@ std::optional<Assumptions> pushed_conditions(const Assumptions& conditions,
 
 // nonzero_item: versão única em internal/nonzero_canon.hpp (detail::nonzero_item).
 
-// Denominadores NOVOS introduzidos pela substituicao (x -> 1/y obriga y != 0) sao registrados.
+/**
+ * @details Registra Nonzero dos denominadores novos introduzidos pela substituição.
+ * @param conditions Condições existentes.
+ * @param result Resultado da substituição.
+ * @return Condições acrescidas com Nonzero de denominadores sem condição prévia.
+ */
 Assumptions cover_result_denominators(const Assumptions& conditions, const Expression& result) {
   std::vector<Expression> denominators;
   algebra_detail::collect_denominators(result, denominators);
@@ -139,6 +183,12 @@ Assumptions cover_result_denominators(const Assumptions& conditions, const Expre
   return out;
 }
 
+/**
+ * @details Substitui em uma expressão guardada transportando e completando suas condições de domínio.
+ * @param guarded Expressão acompanhada de condições.
+ * @param replacements Substituições aplicadas à expressão e às condições.
+ * @return GuardedExpression com a substituição e as condições atualizadas; nullopt para entrada nula ou ponto vetado.
+ */
 std::optional<GuardedExpression> substitute_guarded(const GuardedExpression& guarded,
                                                     const std::vector<Replacement>& replacements) {
   if (guarded.expression.is_null()) return std::nullopt;   // malformado: ausencia honesta
@@ -154,15 +204,11 @@ namespace {
 
 constexpr std::size_t kCanonBudget = 4096;
 
-// Aplicacao Fn na arvore torna a expressao nao-racional (transcendental como no P05
-// sin(x)+x de polynomial.cpp); mesmo que o canon a trate como atomo, para EXTRAÇÃO de
-// fracao a resposta honesta e ausencia — nunca palpite sobre a forma de sin/cos/gamma.
-// Extracao REAL de fracao via o normalizador UNICO (rf_from_expr/rf_reduce/render_poly).
-// Convencao deterministica documentada em docs/API.md / TODO T01: num/den sao CanonPoly
-// canonicos; o par passa por rf_reduce (cancelamento exato pelo gcd monico quando ha UM
-// atom compartilhado — (x^2-4)/(x-2) canoniza para x+2 com denominator 1; fracao que
-// sobrevive, ex. (x+y)/(x+z), devolve os FATORES reais). Fora do dominio rational
-// (null, nos Fn, lista, piecewise...) -> nullopt; o chamador devolve NULL explicito.
+/**
+ * @details Separa uma expressão racional em numerador e denominador canônicos.
+ * @param expression Expressão decomposta.
+ * @return Par numerador e denominador após redução; nullopt fora do domínio racional.
+ */
 std::optional<std::pair<Expression, Expression>> split_fraction(const Expression& expression) {
   if (expression.is_null() || has_fn_node(expression)) return std::nullopt;
   CanonBudget budget{kCanonBudget};
@@ -182,26 +228,58 @@ std::optional<std::pair<Expression, Expression>> split_fraction(const Expression
 
 }  // namespace
 
+/**
+ * @details Obtém o numerador da fração canônica de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Numerador quando há fração canônica; Expression nulo caso contrário.
+ */
 Expression numerator(const Expression& expression) {
   const auto parts = split_fraction(expression);
   return parts ? parts->first : Expression();
 }
 
+/**
+ * @details Obtém o denominador da fração canônica de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Denominador quando há fração canônica; Expression nulo caso contrário.
+ */
 Expression denominator(const Expression& expression) {
   const auto parts = split_fraction(expression);
   return parts ? parts->second : Expression();
 }
 
+/**
+ * @details Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo.
+ * @param expression Expressão cujas partes diretas são selecionadas.
+ * @param index Índice da seleção.
+ * @return Parte selecionada via select_part.
+ */
 Result<Expression> part(const Expression& expression, const Index& index) {
   return select_part(expression, index);
 }
 
+/**
+ * @details Seleciona a primeira parte de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Primeira parte via part(expression, position(1)).
+ */
 Result<Expression> first(const Expression& expression) { return part(expression, position(1)); }
 
+/**
+ * @details Seleciona a última parte de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Última parte via part(expression, from_end(1)).
+ */
 Result<Expression> last(const Expression& expression) {
   return part(expression, from_end(1));
 }
 
+/**
+ * @details Aplica uma sequência de índices a uma expressão propagando erros.
+ * @param expression Expressão inicial.
+ * @param indices Índices aplicados em ordem.
+ * @return Expressão final após todos os passos; Error do primeiro passo que falhar.
+ */
 Result<Expression> part_path(const Expression& expression, std::initializer_list<Index> indices) {
   Expression current = expression;
   for (const Index& index : indices) {
@@ -212,27 +290,53 @@ Result<Expression> part_path(const Expression& expression, std::initializer_list
   return current;
 }
 
+/**
+ * @details Conta os argumentos diretos de uma expressão.
+ * @param e Expressão medida.
+ * @return Número de argumentos diretos de ast_arg_count.
+ */
 long long length(const Expression& e) { return static_cast<long long>(ast_arg_count(e)); }
 
+/**
+ * @details Substitui profundamente pares origem e substituto em uma expressão.
+ * @param expression Expressão percorrida.
+ * @param replacements Pares aplicados.
+ * @return Expressão com as substituições aplicadas sem avaliação.
+ */
 Expression substitute(const Expression& expression,
                       const std::initializer_list<Replacement>& replacements) {
   return replace_deep(expression, std::vector<Replacement>(replacements));
 }
 
-// Sobrecarga vetorial: SolutionSet::solutions é vector<vector<Replacement>>; esta é a ponte
-// direta anunciada no header de solve.hpp (gr-X03 da auditoria cross-domain).
+/**
+ * @details Substitui profundamente pares origem e substituto em uma expressão.
+ * @param expression Expressão percorrida.
+ * @param replacements Pares aplicados.
+ * @return Expressão com as substituições aplicadas sem avaliação.
+ */
 Expression substitute(const Expression& expression, const std::vector<Replacement>& replacements) {
   return replace_deep(expression, replacements);
 }
 
+/**
+ * @details Substitui uma origem por um substituto em uma expressão.
+ * @param expression Expressão percorrida.
+ * @param from Origem substituída.
+ * @param to Substituto.
+ * @return Expressão com a substituição aplicada.
+ */
 Expression substitute(const Expression& expression, const Expression& from,
                       const Expression& to) {
   return substitute(expression, {Replacement{from, to}});
 }
 
-// evaluate_at_replacements: um valor por Replacement, na ordem. Ausência de
-// substitute é preservada POSICIONALMENTE (entrada nula no vetor) — quem chama
-// decide a recusa; aqui nada é pulado, fundido ou lançado.
+/**
+ * @details Avalia um alvo aplicando uma substituição por vez preservando posições.
+ * @param target Alvo avaliado.
+ * @param replacements Substituições aplicadas uma a uma.
+ * @param simplify_results Flag para simplificar cada resultado.
+ * @return Um valor por Replacement, na ordem; entrada nula para ausência de substituição.
+ */
 std::vector<Expression> evaluate_at_replacements(
     const Expression& target, const std::vector<Replacement>& replacements,
     bool simplify_results) {
@@ -254,19 +358,37 @@ std::vector<Expression> evaluate_at_replacements(
   return values;
 }
 
-// Portas guardadas [DEC-05/COR-05]: ausencia explicita = GuardedExpression{nulo, vazio}.
+/**
+ * @details Substitui em uma expressão guardada transportando suas condições.
+ * @param guarded Expressão guardada.
+ * @param replacements Pares aplicados.
+ * @return GuardedExpression com o resultado guardado; GuardedExpression nulo e vazio em ausência explícita.
+ */
 GuardedExpression substitute(const GuardedExpression& guarded,
                              const std::initializer_list<Replacement>& replacements) {
   const auto result = substitute_guarded(guarded, std::vector<Replacement>(replacements));
   return result ? *result : GuardedExpression{};
 }
 
+/**
+ * @details Substitui em uma expressão guardada transportando suas condições.
+ * @param guarded Expressão guardada.
+ * @param replacements Pares aplicados.
+ * @return GuardedExpression com o resultado guardado; GuardedExpression nulo e vazio em ausência explícita.
+ */
 GuardedExpression substitute(const GuardedExpression& guarded,
                              const std::vector<Replacement>& replacements) {
   const auto result = substitute_guarded(guarded, replacements);
   return result ? *result : GuardedExpression{};
 }
 
+/**
+ * @details Substitui uma origem por um substituto em uma expressão guardada.
+ * @param guarded Expressão guardada.
+ * @param from Origem substituída.
+ * @param to Substituto.
+ * @return GuardedExpression com a substituição transportada.
+ */
 GuardedExpression substitute(const GuardedExpression& guarded, const Expression& from,
                              const Expression& to) {
   return substitute(guarded, {Replacement{from, to}});
@@ -308,20 +430,36 @@ namespace {
 // local anterior, que exigia fits_long_long nos dois lados).
 struct DoubleView { bool ok = false; double value = 0.0; };
 
+/**
+ * @details Converte um racional em visão double defensiva.
+ * @param value Racional convertido.
+ * @return DoubleView válida quando a conversão é possível; inválida caso contrário.
+ */
 DoubleView rational_to_double(const Rational& value) {
   const auto converted = num_detail::rational_to_double(value);
   return converted ? DoubleView{true, *converted} : DoubleView{};
 }
 
+/**
+ * @details Lê um valor numérico ou racional como visão double defensiva.
+ * @param value Expressão lida.
+ * @return DoubleView válida para Numeric ou racional convertível; inválida caso contrário.
+ */
 DoubleView as_double(const Expression& value) {
   if (value.type() == NodeType::Numeric) return {true, value.numeric_payload()};
   const auto rat = value.try_rational();
   return rat ? rational_to_double(*rat) : DoubleView{};
 }
 
-// Símbolo livre em qualquer profundidade torna a árvore NÃO pura (identidade garantida).
-// Um passo de acumulação soma/produto; false = "não dobra" (operandos não-numéricos ou
-// racional grande demais para double).
+/**
+ * @details Acumula um filho numérico em uma soma ou produto exato ou aproximado.
+ * @param is_add Flag de soma em vez de produto.
+ * @param approx_mode Modo aproximado promovido.
+ * @param exact_acc Acumulador racional exato.
+ * @param approx_acc Acumulador double aproximado.
+ * @param child Filho acumulado.
+ * @return false quando o filho não é numérico ou a promoção exata estoura; true após acumular.
+ */
 bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,
                  double& approx_acc, const Expression& child) {
   if (!approx_mode && child.type() == NodeType::Numeric) {
@@ -347,9 +485,12 @@ bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,
   return true;
 }
 
-// Soma/produto de filhos JÁ avaliados. nullopt = "não dobra"; Expression vazia engatada =
-// "poison" (overflow do double) -> ausência no topo. Regra de promoção: o primeiro Numeric
-// promotes TODA a parcela exata acumulada para double (parcela exata nunca é descartada).
+/**
+ * @details Dobra uma soma ou produto de filhos já avaliados.
+ * @param is_add Flag de soma em vez de produto.
+ * @param children Filhos avaliados.
+ * @return Valor dobrado exato ou aproximado; nullopt quando nenhum filho dobra; Expression nula para overflow do double.
+ */
 std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>& children) {
   if (children.empty()) return std::nullopt;
   Rational exact_acc{};                 // neutro aditivo/multiplicativo (0 / 1)
@@ -363,9 +504,12 @@ std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>
   return approximate(Numeric{approx_acc});
 }
 
-// Potência EXATA de base racional por expoente INTEIRO. nullopt = leave intact
-// (0^0 — política DEC-09 — ou magnitude acima do teto, para não estourar custo).
-// Expoente 0 com base NÃO-nula dobra para 1 (antes recusava todos os expoentes 0).
+/**
+ * @details Eleva uma base racional a expoente inteiro exato.
+ * @param base Base racional.
+ * @param expo Expoente inteiro.
+ * @return Potência exata; nullopt para 0^0 ou magnitude acima de 8191.
+ */
 std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational& expo) {
   if (expo.is_zero()) return base.is_zero() ? std::nullopt : std::optional<Expression>{number(1)};
   const Integer& magnitude = expo.numerator().abs();
@@ -380,8 +524,12 @@ std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational&
   return canon_rat_expr(Rational{num, den});
 }
 
-// Pow pós-avaliação. Base racional + expoente inteiro => caminho exato acima; senão a ilha
-// double assume (transcendental/fracionária), exigindo domínio real e resultado finito.
+/**
+ * @details Avalia uma potência pós-avaliação exata ou via double.
+ * @param base Base avaliada.
+ * @param expo Expoente avaliado.
+ * @return Potência exata para base racional e expoente inteiro; aproximada via double em domínio real finito; Expression nula para resultado não finito.
+ */
 std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
   const auto integral = expo.try_rational();
   if (base.type() == NodeType::Rational && integral && integral->is_integer())
@@ -395,8 +543,12 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
   return approximate(Numeric{result});
 }
 
-// Sign/Abs/Floor sobre racional: EXATOS (nenhum double entra; Floor usa comparação
-// racional, robusto ao sinal normalizado do denominador).
+/**
+ * @details Avalia Sign, Abs ou Floor exatos sobre um racional.
+ * @param kind Função avaliada.
+ * @param arg Argumento racional.
+ * @return Resultado exato; nullopt quando o argumento não é racional ou a espécie não é exata.
+ */
 std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
   const auto rat = arg.try_rational();
   if (!rat) return std::nullopt;
@@ -416,9 +568,12 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
   }
 }
 
-// Transcendentes sobre literal totalmente avaliado: delega à digitização double ÚNICA
-// (num_detail::fn_double, partilhada com numv_eval). Domínio violado ou resultado não-finito
-// -> Expression() (ausência no topo); espécie fora da tabela -> nullopt (fica intacta).
+/**
+ * @details Avalia funções transcendentes sobre literal totalmente avaliado via double.
+ * @param kind Função avaliada.
+ * @param arg Argumento avaliado.
+ * @return Aproximação double; Expression nula para domínio violado ou resultado não finito; nullopt para espécie fora da tabela.
+ */
 std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
   const DoubleView v = as_double(arg);
   if (!v.ok) return std::nullopt;
@@ -431,9 +586,18 @@ std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
   return std::nullopt;
 }
 
-// Filhos avaliados bottom-up. false + null child = poison propagado para o topo.
+/**
+ * @details Declaração antecipada do despachante de avaliação numérica recursiva.
+ * @param expression Nó avaliado.
+ * @return Nó avaliado para Add, Mul, Pow, Fn e Complex; entrada preservada para os demais tipos.
+ */
 Expression eval_numeric_node(const Expression& expression);
 
+/**
+ * @details Avalia recursivamente os filhos de um nó bottom-up registrando se houve mudança.
+ * @param source Nó cujos filhos são avaliados.
+ * @return Par com os filhos avaliados e a marca de mudança; nullopt quando um filho é ausência.
+ */
 std::optional<std::pair<std::vector<Expression>, bool>> eval_children(
     const Expression& source) {
   std::vector<Expression> children;
@@ -448,6 +612,11 @@ std::optional<std::pair<std::vector<Expression>, bool>> eval_children(
   return std::make_pair(std::move(children), changed);
 }
 
+/**
+ * @details Avalia um nó Add ou Mul dobrando somas e produtos numéricos lineares quando possível.
+ * @param source Nó Add ou Mul avaliado.
+ * @return Forma dobrada ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
+ */
 Expression eval_add_or_mul(const Expression& source) {
   const auto evaluated = eval_children(source);
   if (!evaluated) return Expression();
@@ -456,6 +625,11 @@ Expression eval_add_or_mul(const Expression& source) {
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
+/**
+ * @details Avalia um nó Pow dobrando a potência numérica de dois argumentos quando possível.
+ * @param source Nó Pow avaliado.
+ * @return Potência dobrada ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
+ */
 Expression eval_pow_node(const Expression& source) {
   const auto evaluated = eval_children(source);
   if (!evaluated) return Expression();
@@ -466,6 +640,11 @@ Expression eval_pow_node(const Expression& source) {
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
+/**
+ * @details Avalia um nó de função builtin de um argumento dobrando valores exatos ou transcendentais.
+ * @param source Nó Fn avaliado.
+ * @return Valor dobrado ou nó reconstruído com os filhos avaliados; Expression nula quando um filho é ausência.
+ */
 Expression eval_fn_node(const Expression& source) {
   const auto evaluated = eval_children(source);
   if (!evaluated) return Expression();
@@ -482,6 +661,11 @@ Expression eval_fn_node(const Expression& source) {
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
+/**
+ * @details Avalia apenas as partes internas de um nó Complex sem aritmética entre complexos.
+ * @param source Nó Complex avaliado.
+ * @return Nó reconstruído com as partes avaliadas; Expression nula quando uma parte é ausência.
+ */
 Expression eval_complex_node(const Expression& source) {
   const auto evaluated = eval_children(source);
   if (!evaluated) return Expression();
@@ -490,8 +674,11 @@ Expression eval_complex_node(const Expression& source) {
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
-// Despachante: nós avaliáveis descem; todo o resto (Hold/Inactive/List/Piecewise/Extended/
-// RootOf/Derivative/Lambda/Apply/Constant/Symbol/Rational/Numeric) retorna a entrada.
+/**
+ * @details Avalia um nó numérico recursivamente despachando por tipo.
+ * @param expression Nó avaliado.
+ * @return Nó avaliado para Add, Mul, Pow, Fn e Complex; entrada preservada para os demais tipos.
+ */
 Expression eval_numeric_node(const Expression& expression) {
   switch (expression.type()) {
     case NodeType::Add:
@@ -505,6 +692,11 @@ Expression eval_numeric_node(const Expression& expression) {
 
 }  // namespace
 
+/**
+ * @details Avalia numericamente uma árvore literal pura bottom-up.
+ * @param expression Expressão avaliada.
+ * @return Resultado dobrado; entrada preservada quando há símbolo livre; Expression nulo para ausência honesta.
+ */
 Expression n_evaluate(const Expression& expression) {
   if (expression.is_null()) return expression;
   // Símbolo livre em qualquer parte => identidade total (pin das suites api_shape/usage/trig).
@@ -514,10 +706,12 @@ Expression n_evaluate(const Expression& expression) {
   return eval_numeric_node(expression);
 }
 
-// Assumptions IGNORADAS de forma explícita: a política de hipóteses relevantes para avaliação
-// numérica é decisão ADIADA (GAP F4 — veja tests/algebra_simplify_rational_test.cpp).
-// Literal puro dobra igual com ou sem hipóteses; árvore com símbolo livre é identidade de qualquer
-// forma, então nenhuma restrição atual muda o comportamento observável. Nada de suporte fingido.
+/**
+ * @details Avalia numericamente uma árvore literal pura ignorando hipóteses explicitamente.
+ * @param expression Expressão avaliada.
+ * @param assumptions Premissas ignoradas pela política atual.
+ * @return Mesmo resultado de n_evaluate(expression) sem hipóteses.
+ */
 Expression n_evaluate(const Expression& expression, const Assumptions&) {
   return n_evaluate(expression);
 }

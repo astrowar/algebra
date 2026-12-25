@@ -30,7 +30,10 @@ namespace calc_integ {
 
 using IntegrationTrail = std::vector<Expression>;   // integrandos já vistos no caminho da recurse
 
-// true quando `e` já consta do trilha (deteccção de ciclo da integração por partes).
+/**
+ * @details true quando `e` já consta do trilha (deteccção de ciclo da integração por partes).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool on_trail(const IntegrationTrail& trail, const Expression& e);
 
 // --- L9: divisão imprópria ---------------------------------------------------------------
@@ -40,6 +43,13 @@ struct ImproperSplit {
   Expression quotient;      // parte inteira E(x) (polinômio renderizado)
   Expression remainder;     // phi(x) — pode ser o número zero
 };
+/**
+ * @details Divide numerador e denominador univariados em parte inteira e resto próprio, para grau do numerador maior ou igual ao do denominador.
+ * @param numerator numerador polinomial em var.
+ * @param denominator denominador polinomial em var.
+ * @param var variável.
+ * @return Quociente e resto com num = E·den + resto, ou nullopt fora dessa forma.
+ */
 std::optional<ImproperSplit> split_improper(const Expression& numerator,
                                             const Expression& denominator,
                                             const Expression& var);
@@ -72,13 +82,21 @@ struct ProperPlan {
   bool quadratic = false;             // há ≥1 termo quadrático pendente
   std::vector<QuadraticPiece> quad_pieces;   // lista ORDENADA e determinística (INT-02)
 };
+/**
+ * @details Planeja a decomposição em frações parciais de um quociente próprio, separando termos lineares elementares e parcelas quadráticas pendentes.
+ * @param numerator numerador polinomial em var.
+ * @param denominator denominador polinomial em var.
+ * @param var variável.
+ * @return Plano com termos elementares e parcelas quadráticas, ou nullopt quando a fatoração exata não fecha.
+ */
 std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
                                                const Expression& denominator,
                                                const Expression& var);
 
-// Primitiva da SOMA das parcelas quadráticas: cada (Mx+N)/(Ax²+Bx+C) fecha pela fórmula G&R
-// 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO); qualquer parcela fora da
-// dobra faz o TODO o plano devolver nullopt (ausência honesta, jamais aproximação).
+/**
+ * @details Primitiva da SOMA das parcelas quadráticas: cada (Mx+N)/(Ax²+Bx+C) fecha pela fórmula G&R 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO); qualquer parcela fora da dobra faz o TODO o plano devolver nullopt (ausência honesta, jamais aproximação).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var);
 
 // --- L7: classificação LIATE ---------------------------------------------------------------
@@ -89,23 +107,30 @@ std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const
 // O posto só ORDENA fatores para a escolha de u; a primitiva de v sai pelas linhas existentes.
 // nullopt apenas quando o fator não é classificável (ausência honesta preservada).
 enum PartsRank { Log = 0, InverseTrig = 1, Algebraic = 2, Radicate = 3, Trig = 4, Exponential = 5 };
+/**
+ * @details Classifica um fator pela ordem LIATE (Log, InvoTrig, Algebraic, Radicate, Trig, Exponential) para a escolha determinística de u em integração por partes.
+ * @param factor fator a classificar.
+ * @param var variável.
+ * @return Posto menor-igual; nullopt apenas quando o fator não é classificável.
+ */
 std::optional<int> liate_rank(const Expression& factor, const Expression& var);
 
-// --- F4: condições de polo -------------------------------------------------------------------
-// Raízes RACIONAIS dos denominadores (nós Powexpo-negative) do integrando, publicadas como
-// hipóteses nonzero(x − raiz) — o canal existente de Assumptions (needs_conditions() observa).
-// [DEC-11=A, docs/archive/questionario_decisoes.md, §DEC-11 / CAL-003] Generalizado: também coleta as FONTES de polo
-// das funções com domínio restrito em qualquer profundidade da AST — tan(u)→nonzero(cos u),
-// recíprocros 1/sin·1/cos(=sec)·1/sinh→nonzero(base), cot-family (tan^{-1})→nonzero(u),
-// log(u)→nonzero(u). Critério é a decomposição definicional, não lista de casos prontos.
-// Canal informacional (finding F4): propagação downstream plena segue GAP documentado.
+/**
+ * @details Raízes RACIONAIS dos denominadores (nós Powexpo-negative) do integrando, publicadas como hipóteses nonzero(x − raiz) — o canal existente de Assumptions (needs_conditions() observa).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note [DEC-11=A, docs/archive/questionario_decisoes.md, §DEC-11 / CAL-003] Generalizado: também coleta as FONTES de polo
+ * das funções com domínio restrito em qualquer profundidade da AST — tan(u)→nonzero(cos u),
+ * recíprocros 1/sin·1/cos(=sec)·1/sinh→nonzero(base), cot-family (tan^{-1})→nonzero(u),
+ * log(u)→nonzero(u). Critério é a decomposição definicional, não lista de casos prontos.
+ * Canal informacional (finding F4): propagação downstream plena segue GAP documentado.
+ */
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var);
 
-// GATE da FTC definida (regressão CAL-001, auditoria soundness @47e1016 S1): singularidade
-// GENUÍNA em [lower, upper] INCLUSIVO — raiz racional r de alguma base de expoente negativo tal
-// que o integrando NÃO dobra exatamente em x=r (aval_at deixa pow(0,−k) simbólico). Polos
-// removíveis (cancelamento tipo x²/x) dobram em valor finito e NÃO disparam: ausência > palpite
-// nos dois sentidos — Divergent exige prova constructiva de explosão.
+/**
+ * @details GATE da FTC definida (regressão CAL-001, auditoria soundness @47e1016 S1): singularidade GENUÍNA em [lower, upper] INCLUSIVO — raiz racional r de alguma base de expoente negativo tal que o integrando NÃO dobra exatamente em x=r (aval_at deixa pow(0,−k) simbólico).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Polos removíveis (cancelamento tipo x²/x) dobram em valor finito e NÃO disparam: ausência > palpite nos dois sentidos — Divergent exige prova constructiva de explosão.
+ */
 bool has_interior_pole(const Expression& integrand, const Expression& var,
                        const Rational& lower, const Rational& upper);
 
@@ -115,13 +140,18 @@ bool has_interior_pole(const Expression& integrand, const Expression& var,
 // (convergência possível, ex. x^(−1/2): ausência honesta, jamais Divergent sem prova);
 // Clear ⇒ nenhum blow-up na semi-reta sob o critério racional herdado de has_interior_pole.
 enum class RayPoleStatus { Clear, Pole, FractionalPole, Undecidable };
-// `below=false` (histórico): semi-reta [edge, +∞) — polos com root >= edge.
-// `below=true`: semi-reta (−∞, edge] — polos com root <= edge (porta −∞).
+/**
+ * @details `below=false` (histórico): semi-reta [edge, +∞) — polos com root >= edge.
+ * @return RayPoleStatus produzido pela operação.
+ * @note `below=true`: semi-reta (−∞, edge] — polos com root <= edge (porta −∞).
+ */
 RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
                               const Rational& edge, bool below = false);
-// Semi-reta [coeff·π, +∞): compara raízes racionais com coeff·π via enclausura exata
-// (pi_scaled_side). Pole só quando root > coeff·π é PROVADO; raiz na janela [lo, hi] da
-// enclausura ⇒ Undecidable (fail-closed: nunca Divergent sem prova).
+/**
+ * @details Semi-reta [coeff·π, +∞): compara raízes racionais com coeff·π via enclausura exata (pi_scaled_side).
+ * @return RayPoleStatus produzido pela operação.
+ * @note Pole só quando root > coeff·π é PROVADO; raiz na janela [lo, hi] da enclausura ⇒ Undecidable (fail-closed: nunca Divergent sem prova).
+ */
 RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& var,
                                  const Rational& coeff);
 
@@ -134,14 +164,25 @@ struct PoleAudit {
   bool boundary = false;
   std::vector<std::pair<Rational, long long>> interior;   // (raiz, ordem total; -1 = não-inteira)
 };
+/**
+ * @details Audita singularidades genuínas de um integrando no intervalo fechado, separando polos de borda e polos interiores com multiplicidade total.
+ * @param integrand integrando.
+ * @param var variável.
+ * @param lower limite inferior.
+ * @param upper limite superior.
+ * @return Auditoria com flag de borda e pares (raiz, ordem total; -1 para expoente não-inteiro).
+ */
 PoleAudit audit_poles(const Expression& integrand, const Expression& var,
                       const Rational& lower, const Rational& upper);
 
-// Rota MECÂNICA do PV para a fatia recíproca-linear c/(a·x+b) com UM polo simples INTERIOR.
-// Retorna o valor nulo (ausência honesta) fora da classe: sem auditoria elegível (polo na borda,
-// ordem != 1, mais de um polo), base não-linear ou numerator não-constante — tudo isso segue
-// o caminho CAL-001 (Divergent). A demonstração da fórmula vive no comentário da implementação
-// (argumento anti-SOLV-003 versionado: regra genérica sobre FACTORES, nunca tabela de casos).
+/**
+ * @details Rota MECÂNICA do PV para a fatia recíproca-linear c/(a·x+b) com UM polo simples INTERIOR.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Retorna o valor nulo (ausência honesta) fora da classe: sem auditoria elegível (polo na borda,
+ * ordem != 1, mais de um polo), base não-linear ou numerator não-constante — tudo isso segue
+ * o caminho CAL-001 (Divergent). A demonstração da fórmula vive no comentário da implementação
+ * (argumento anti-SOLV-003 versionado: regra genérica sobre FACTORES, nunca tabela de casos).
+ */
 std::optional<Expression> principal_value_form(const Expression& integrand, const Expression& var,
                                                const Rational& lower, const Rational& upper,
                                                const PoleAudit& audit);
@@ -174,6 +215,14 @@ struct PvRouteOutcome {
   PvVerdict verdict = PvVerdict::Unsupported;
   Expression value;   // preenchido somente quando verdict == Closed
 };
+/**
+ * @details Decide a rota de valor principal de Cauchy para integral definida racional, publicando valor exato, divergência mesmo sob PV ou ausência nomeada.
+ * @param integrand integrando racional.
+ * @param var variável.
+ * @param lower limite inferior.
+ * @param upper limite superior.
+ * @return Veredito Closed (com valor), Divergent ou Unsupported.
+ */
 PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& var,
                                  const Rational& lower, const Rational& upper);
 
@@ -184,14 +233,23 @@ PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& 
 // expand(q·den + r ≡ num) antes de ser aceita (ausência honesta fora da dobra exata).
 using ExprPoly = std::vector<Expression>;
 
-// Lê `e` como polinômio em `var` (expoentes inteiros >= 0 de x; parâmetros viram coeficientes).
+/**
+ * @details Lê `e` como polinômio em `var` (expoentes inteiros >= 0 de x; parâmetros viram coeficientes).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var);
 
-// Reconstrói a Expressão soma_k coef_k·var^k (zeros omitidos; lista vazia => número zero).
+/**
+ * @details Reconstrói a Expressão soma_k coef_k·var^k (zeros omitidos; lista vazia => número zero).
+ * @return Expression produzido pela operação.
+ */
 Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var);
 
-// Divisão euclidiana sobre ExprPoly: num = q·den + r com a identidade PROVADA via expand.
-// Resto sem grau menor que den (coeficiente dominante não invertível) => nullopt honesto.
+/**
+ * @details Divisão euclidiana sobre ExprPoly: num = q·den + r com a identidade PROVADA via expand.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Resto sem grau menor que den (coeficiente dominante não invertível) => nullopt honesto.
+ */
 std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
                                           const ExprPoly& denominator,
                                           const Expression& var);
@@ -210,11 +268,18 @@ struct RationalRootDeflation {
   std::vector<Rational> residual;                      // co-fator apos a extracao (grau crescente)
   bool budget_hit = false;                            // teto de sondagens cortou a busca
 };
+/**
+ * @details Extrai todas as raízes racionais de um polinômio denso sobre Q por teorema das raízes racionais e deflação, reportando o cofator residual.
+ * @param poly coeficientes densos em ordem crescente.
+ * @return Raízes com multiplicidade, residual e flag de orçamento esgotado.
+ */
 RationalRootDeflation deflate_rational_roots(const std::vector<Rational>& poly);
 
-// Raiz quadrada SIMBÓLICA estrutural: devolve E com E² ≡ radicand (PROVADO por expand) para os
-// padrões c·∏u_i^{2n} (c racional quadrado perfeito; expoentes pares). Senão nullopt — nunca
-// aproximação float.
+/**
+ * @details Raiz quadrada SIMBÓLICA estrutural: devolve E com E² ≡ radicand (PROVADO por expand) para os padrões c·∏u_i^{2n} (c racional quadrado perfeito; expoentes pares).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Senão nullopt — nunca aproximação float.
+ */
 std::optional<Expression> symbolic_square_root(const Expression& radicand);
 
 // Quadrática paramétrica A·x²+B·x+C (coeficientes livres de var) cujo discriminante B²−4AC é um
@@ -225,17 +290,26 @@ struct ParamQuadratic {
   Expression root_minus;  // (−B − E)/(2A)
   bool parameterized;     // true quando algum coeficiente NÃO é literal racional
 };
+/**
+ * @details Lê uma base quadrática com coeficientes livres de `var` cujo discriminante é um quadrado estrutural, expondo suas duas raízes paramétricas.
+ * @param base expressão quadrática em var.
+ * @param var variável.
+ * @return Coeficientes e raízes (−B±E)/(2A), ou nullopt quando o discriminante não é quadrado estrutural.
+ */
 std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const Expression& var);
 
-// Quociente EXATO de duas Expressões-polinômio nos parâmetros (camada canônica compartilhada):
-// devolve q com numer = q·denom provado (resto vazio) ou nullopt — usado para limpar os
-// coeficientes de parciais (ex.: 2a²/(2a) = a) sem aproximação.
+/**
+ * @details Quociente EXATO de duas Expressões-polinômio nos parâmetros (camada canônica compartilhada): devolve q com numer = q·denom provado (resto vazio) ou nullopt — usado para limpar os coeficientes de parciais (ex.: 2a²/(2a) = a) sem aproximação.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> reduce_param_quotient(const Expression& numerator,
                                                const Expression& denominator);
 
-// [ABSTRACT-S2B] ∫₋ₐᵃ f = 0 sob hipótese odd(f) DECLARADA: fecha por simetria estrutural sem
-// primitiva; bordas simétricas por aritmética racional exata (ℚ); fora da dobra → nullopt honesto.
-// O chamador publica as hypotheses consumidas em result.conditions (carrier pré-existente).
+/**
+ * @details [ABSTRACT-S2B] ∫₋ₐᵃ f = 0 sob hipótese odd(f) DECLARADA: fecha por simetria estrutural sem primitiva; bordas simétricas por aritmética racional exata (ℚ); fora da dobra → nullopt honesto.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note O chamador publica as hypotheses consumidas em result.conditions (carrier pré-existente).
+ */
 std::optional<Expression> symmetric_odd_value(const Expression& integrand,
                                              const IteratedRange& range,
                                              const Assumptions& hypotheses);
@@ -253,7 +327,10 @@ enum class TransPoleVerdict {
   Pole,       // interseção PROVADA com ordem de polo INTEIRA: divergência imprópria demonstrada
   Uncertain,  // interseção/não-interseção NÃO decidível nos limites declarados ⇒ chamador recusa
 };
-// Veredicto da rede-de-polos transcendental do integrando sobre o intervalo RACIONAL FECHADO.
+/**
+ * @details Veredicto da rede-de-polos transcendental do integrando sobre o intervalo RACIONAL FECHADO.
+ * @return TransPoleVerdict produzido pela operação.
+ */
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
                                              const Rational& lower, const Rational& upper);
 
@@ -273,11 +350,16 @@ enum class TransPoleParity {
   EvenOrderPole,  // PROVEN pole with EVEN total order: the principal value itself diverges => genuine divergence proven
   Undecided,      // intersection/order not decidable => the consumer refuses (fail-closed)
 };
-// Same mesh and exact coverage as transcendental_pole_verdict, refined by the parity of the order.
+/**
+ * @details Same mesh and exact coverage as transcendental_pole_verdict, refined by the parity of the order.
+ * @return TransPoleParity produzido pela operação.
+ */
 TransPoleParity transcendental_pole_parity(const Expression& integrand, const Expression& var,
                                            const Rational& lower, const Rational& upper);
-// Presença estrutural de nó-de-risco da catalogação (para rotas de borda SIMBÓLICA, onde a
-// auditoria de intervalo não existe: qualquer presença ⇒ continuidade não provável ⇒ recusa).
+/**
+ * @details Presença estrutural de nó-de-risco da catalogação (para rotas de borda SIMBÓLICA, onde a auditoria de intervalo não existe: qualquer presença ⇒ continuidade não provável ⇒ recusa).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool has_catalog_pole_risk(const Expression& integrand);
 
 }  // namespace calc_integ

@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "algebra/arith_fold.hpp"   // calc_detail::merge_power_factors: agrupamento de potências (dono único)
 #include "algebra/expand_factor_detail.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
@@ -20,9 +21,13 @@ namespace symmath {
 
 namespace {
 
-// Binomial de potência inteira >= 2 sobre soma: (a + resto)^n = Σ_k C(n,k)·a^k·resto^(n−k),
-// recursivo em resto. Produto iterado — identidade incondicional; só roda no fallback quando
-// o canon recusa a base (ex.: fator radical √3·x em (√3·x+1)^2, que poly_canon não polinômializa).
+/**
+ * @details Expande (a + resto)^n por binômio de Newton quando o canon recusa a base.
+ * @param base Base somada.
+ * @param exponent Expoente inteiro não negativo.
+ * @param assumptions Hipóteses da expansão.
+ * @return Expansão binomial para 2 ≤ n ≤ 64; nullopt fora do padrão ou teto.
+ */
 std::optional<Expression> expand_binomial_pow(const Expression& base, const Expression& exponent,
                                               const Assumptions& assumptions) {
   const auto n = exponent.try_rational();
@@ -49,9 +54,12 @@ std::optional<Expression> expand_binomial_pow(const Expression& base, const Expr
   return expand(make_add(sum_terms), assumptions);
 }
 
-// Fallback honesto quando o polinômio inteiro não canonicaliza: desce nos filhos e reconstrói
-// apenas cabeças cujos payloads são preservados sem ambiguidade (Add/Mul/Pow). Fn/Lambda e demais
-// formas ficam intactas — corpos de função não são tocados pela expansão (decisão documentada).
+/**
+ * @details Expande os filhos de um nó preservando apenas cabeças Add, Mul e Pow.
+ * @param expression Nó expandido.
+ * @param assumptions Hipóteses da expansão.
+ * @return Nó reconstruído com filhos expandidos; Fn, Lambda e demais formas intactas.
+ */
 Expression expand_children(const Expression& expression, const Assumptions& assumptions) {
   switch (expression.type()) {
     case NodeType::Add: {
@@ -64,6 +72,21 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
       std::vector<Expression> factors;
       for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
         factors.push_back(expand(ast_arg_at(expression, i), assumptions));
+      // Distribui sobre Add (identidade de anel, incondicional): este fallback só roda
+      // quando o canon polinomial recusa a entrada (expoente negativo, Complex, radical),
+      // e sem isto (a+b)·m⁻¹ ficava fatorado. Cada termo volta por expand() para dobrar.
+      for (std::size_t i = 0; i < factors.size(); ++i) {
+        if (factors[i].type() != NodeType::Add) continue;
+        std::vector<Expression> terms;
+        for (std::size_t j = 0; j < ast_arg_count(factors[i]); ++j) {
+          std::vector<Expression> rest;
+          for (std::size_t k = 0; k < factors.size(); ++k)
+            if (k != i) rest.push_back(factors[k]);
+          rest.push_back(ast_arg_at(factors[i], j));
+          terms.push_back(expand(make_mul(rest), assumptions));
+        }
+        return make_add(terms);
+      }
       return make_mul(factors);
     }
     case NodeType::Pow: {
@@ -89,8 +112,12 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
   }
 }
 
-// Bottom-up: expands primeiro os filhos (recursivamente), depois aplica a expansão canônica no nó
-// remontado — é o que permite distribuir dentro de potências/produtos aninhados.
+/**
+ * @details Expande uma expressão bottom-up aplicando a expansão canônica no nó remontado.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses da expansão.
+ * @return Forma expandida recursivamente, incluindo dentro de potências e produtos aninhados.
+ */
 Expression expand_node(const Expression& expression, const Assumptions& assumptions) {
   switch (expression.type()) {
     case NodeType::Add: {
@@ -132,13 +159,12 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
 
 }  // namespace
 
-// Fusão de potências da MESMA base (expoentes GERAIS): b^e1·b^e2 → b^(e1+e2) e
-// (b^e)^m → b^(e·m) para m inteiro — identidade incondicional sob log principal
-// (soma de exponenciais; torre só com expoente externo inteiro, produto iterado).
-// A camada polinomial (MonoKey com expoentes uint32) trata x^e não-inteiro como átomo
-// opaco e devolve x^I·x^(2I) sem dobrar (medido: divergia do oráculo Wolfram, x^(3I));
-// o post-pass cobre o restante sem tocar a canonicalização polinomial. Somas de expoentes
-// via expand() (terminação: expoentes são subtermos estritamente menores).
+/**
+ * @details Funde potências da mesma base somando ou multiplicando expoentes gerais.
+ * @param expression Expressão normalizada.
+ * @param assumptions Hipóteses da expansão.
+ * @return Forma com potências da mesma base fundidas; entrada preservada fora do padrão.
+ */
 Expression combine_powers(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null()) return expression;
   switch (expression.type()) {
@@ -179,89 +205,35 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       return make_pow(base, exponent);
     }
     case NodeType::Mul: {
+      // Fatores já normalizados recursivamente; o agrupamento de potências é o dono
+      // único calc_detail::merge_power_factors (mesma regra do fold_product), com as
+      // guardas deste post-pass: base Mul preservada, fator nu só em grupo Pow e
+      // absorção de fração unitária. Soma de expoentes via expand() (não-nulo).
       std::vector<Expression> factors;
       canon_flatten(expression, NodeType::Mul, factors);
-      std::vector<Expression> bases;
-      std::vector<Expression> exponents;
-      std::vector<Expression> preserved;   // Pow com base Mul: preservados sem fusão
-      bool merged_any = false;
-      for (const Expression& factor : factors) {
-        const Expression normalized = combine_powers(factor, assumptions);
-        Expression base;
-        Expression exponent;
-        if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2 &&
-            ast_arg_at(normalized, 0).type() != NodeType::Mul) {
-          base = ast_arg_at(normalized, 0);
-          exponent = ast_arg_at(normalized, 1);
-        } else if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2) {
-          // Base Mul: não funde (mesma razão da torre acima) — fator preservado.
-          preserved.push_back(normalized);
-          continue;
-        } else {
-          // Fator nu: funde como expoente 1 SOMENTE se já há grupo Pow daquela base
-          // (b·b^e → b^(e+1)). Dois fatores nu idênticos (fam·fam) ficam como produto:
-          // reescrevê-los como pow(fam,2) muda a forma que o provador de resíduo do ODE
-          // indexa (medido: Riccati yp=1 perdia a prova).
-          std::size_t slot = 0;
-          while (slot < bases.size() && !expr_equal(bases[slot], normalized)) ++slot;
-          if (slot == bases.size()) {
-            preserved.push_back(normalized);
-            continue;
-          }
-          base = normalized;
-          exponent = number(1);
-        }
-        std::size_t slot = 0;
-        while (slot < bases.size() && !expr_equal(bases[slot], base)) ++slot;
-        if (slot == bases.size()) {
-          bases.push_back(base);
-          exponents.push_back(exponent);
-        } else {
-          const Expression merged = expand(make_add({exponents[slot], exponent}), assumptions);
-          // expand é não-nulo por construção (expand_children/rebuild_node sempre constroem),
-          // mas NUNCA descartar um fator silenciosamente: se um dia for nulo, preserva o
-          // fator como está em vez de `continue` (que o faria sumir do produto quando
-          // merged_any virar true por outra fusão).
-          if (merged.is_null()) {
-            preserved.push_back(make_pow(base, exponent));
-            continue;
-          }
-          exponents[slot] = merged;
-          merged_any = true;
-        }
-      }
-      // [FOLD-RAT-POW] fração unitária preservada (1/n ou −1/n) funde com grupo Pow de
-      // base n (−n) como expoente −1 — ordem-independente (o racional pode vir antes do
-      // Pow). Mesma identidade do fold_product; sem isto, simplify(2^(3/2)·(1/2)) ficava
-      // 2^(3/2)·(1/2) em vez de 2^(1/2).
-      for (std::size_t pi = 0; pi < preserved.size();) {
-        const auto rat = preserved[pi].try_rational();
-        if (!rat || rat->numerator().abs() != Integer{1}) { ++pi; continue; }
-        const Expression reciprocal_base =
-            canon_rat_expr(rat->is_negative() ? -rat->denominator() : rat->denominator());
-        std::size_t slot = 0;
-        while (slot < bases.size() && !expr_equal(bases[slot], reciprocal_base)) ++slot;
-        if (slot == bases.size()) { ++pi; continue; }
-        const Expression merged = expand(make_add({exponents[slot], number(-1)}), assumptions);
-        if (merged.is_null()) { ++pi; continue; }
-        exponents[slot] = merged;
-        merged_any = true;
-        preserved.erase(preserved.begin() + static_cast<std::ptrdiff_t>(pi));
-      }
-      if (!merged_any) return expression;
-      std::vector<Expression> result = preserved;
-      for (std::size_t i = 0; i < bases.size(); ++i) {
-        if (expr_equal(exponents[i], number(0))) continue;   // b^0 = 1: some do produto
-        result.push_back(expr_equal(exponents[i], number(1)) ? bases[i]
-                                                            : make_pow(bases[i], exponents[i]));
-      }
-      if (result.empty()) return number(1);
-      return result.size() == 1 ? result.front() : make_mul(result);
+      std::vector<Expression> normalized;
+      for (const Expression& factor : factors) normalized.push_back(combine_powers(factor, assumptions));
+      const auto merged = calc_detail::merge_power_factors(
+          normalized,
+          [assumptions](const Expression& a, const Expression& b) -> std::optional<Expression> {
+            const Expression sum = expand(make_add({a, b}), assumptions);
+            return sum.is_null() ? std::nullopt : std::optional<Expression>(sum);
+          },
+          /*preserve_mul_base=*/true, /*absorb_unitary_fractions=*/true, /*fold_result=*/false);
+      if (!merged) return expression;   // nada fundiu: forma original intacta
+      if (merged->empty()) return number(1);
+      return merged->size() == 1 ? merged->front() : make_mul(*merged);
     }
     default: return expression;
   }
 }
 
+/**
+ * @details Expande o nível superior de uma expressão.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses da expansão.
+ * @return Forma expandida normalizada e com potências fundidas; fora da normalização, expansão dos filhos.
+ */
 Expression expand(const Expression& expression, const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
   if (normalized) {
@@ -271,35 +243,70 @@ Expression expand(const Expression& expression, const Assumptions& assumptions) 
   return combine_powers(expand_children(expression, assumptions), assumptions);
 }
 
+/**
+ * @details Expande o nível superior de uma expressão com hipóteses vazias.
+ * @param expression Expressão expandida.
+ * @return Resultado de expand(expression, Assumptions{}).
+ */
 Expression expand(const Expression& expression) { return expand(expression, Assumptions{}); }
 
+/**
+ * @details Expande recursivamente todas as subestruturas sob hipóteses.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses da expansão.
+ * @return Forma recursivamente expandida.
+ */
 Expression expand_all(const Expression& expression, const Assumptions& assumptions) {
   return expand_node(expression, assumptions);
 }
 
+/**
+ * @details Expande recursivamente todas as subestruturas com hipóteses vazias.
+ * @param expression Expressão expandida.
+ * @return Resultado de expand_all(expression, Assumptions{}).
+ */
 Expression expand_all(const Expression& expression) {
   return expand_all(expression, Assumptions{});
 }
 
-// --- [B4] Canal adjunto de recusa ESTRUTURADA ---------------------------------------------
-// Corpo reaproveita a MESMA implementacao da face pura (sem segunda verdade): a unica recusa real
-// da familia é a entrada nula; tudo o mais e sucesso legitimo classe-L documentado no header.
+/**
+ * @details Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses da expansão.
+ * @return FrontierReport com a expansão em sucesso; entrada nula é a única recusa, InvalidArgument "null_expression".
+ */
 FrontierReport expand_report(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
   return FrontierReport{expand(expression, assumptions), FailureKind::None, nullptr};
 }
 
+/**
+ * @details Relata a expansão de nível superior com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @return Resultado de expand_report(expression, Assumptions{}).
+ */
 FrontierReport expand_report(const Expression& expression) {
   return expand_report(expression, Assumptions{});
 }
 
+/**
+ * @details Relata a expansão recursiva sob hipóteses com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses da expansão.
+ * @return FrontierReport com a expansão em sucesso; entrada nula é a única recusa, InvalidArgument "null_expression".
+ */
 FrontierReport expand_all_report(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
   return FrontierReport{expand_all(expression, assumptions), FailureKind::None, nullptr};
 }
 
+/**
+ * @details Relata a expansão recursiva com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @return Resultado de expand_all_report(expression, Assumptions{}).
+ */
 FrontierReport expand_all_report(const Expression& expression) {
   return expand_all_report(expression, Assumptions{});
 }
@@ -319,7 +326,12 @@ struct PwCase {
   Expression value;
 };
 
-// Divide os args de um no Piecewise (pares + `otherwise` opcional no fim).
+/**
+ * @details Divide os argumentos de um Piecewise em pares condição/valor e caso padrão.
+ * @param expression Nó Piecewise dividido.
+ * @param cases Destino dos casos.
+ * @return true quando o nó é Piecewise com pares válidos; false caso contrário.
+ */
 bool split_piecewise(const Expression& expression, std::vector<PwCase>* cases) {
   if (!is_piecewise(expression)) return false;
   const std::size_t arg_count = ast_arg_count(expression);
@@ -334,6 +346,11 @@ bool split_piecewise(const Expression& expression, std::vector<PwCase>* cases) {
   return true;
 }
 
+/**
+ * @details Reconstrói um Piecewise a partir de casos com e sem condição.
+ * @param cases Casos preservados na ordem recebida.
+ * @return Piecewise com os pares condição/valor e o caso padrão, quando presente.
+ */
 Expression rebuild_piecewise(const std::vector<PwCase>& cases) {
   std::vector<Expression> pairs;
   Expression otherwise;
@@ -348,6 +365,13 @@ Expression rebuild_piecewise(const std::vector<PwCase>& cases) {
   return piecewise(pairs, otherwise);
 }
 
+/**
+ * @details Aplica outros operandos aos valores de casos de um Piecewise por soma ou produto.
+ * @param others Operandos aplicados a cada valor de caso.
+ * @param value Valor de caso.
+ * @param mul true para produto; false para soma.
+ * @return Valor do caso combinado com os outros operandos, com termos nulos removidos na soma e coeficientes racionais dobrados no produto.
+ */
 Expression apply_others(const std::vector<Expression>& others, const Expression& value,
                         bool mul) {
   // Achatamento de mesma cabeca + dobra de coeficiente racional no Mul: o
@@ -393,6 +417,12 @@ Expression apply_others(const std::vector<Expression>& others, const Expression&
   return make_mul(out);
 }
 
+/**
+ * @details Distribui uma soma sobre os casos de um Piecewise.
+ * @param cases Casos do Piecewise.
+ * @param others Demais operandos da soma.
+ * @return Piecewise com cada valor combinado somatoriamente com os outros operandos.
+ */
 Expression distribute_add(const std::vector<PwCase>& cases,
                           const std::vector<Expression>& others) {
   std::vector<PwCase> out;
@@ -401,6 +431,12 @@ Expression distribute_add(const std::vector<PwCase>& cases,
   return rebuild_piecewise(out);
 }
 
+/**
+ * @details Distribui um produto sobre os casos de um Piecewise.
+ * @param cases Casos do Piecewise.
+ * @param others Demais fatores do produto.
+ * @return Piecewise com cada valor combinado multiplicativamente com os outros fatores.
+ */
 Expression distribute_mul(const std::vector<PwCase>& cases,
                           const std::vector<Expression>& others) {
   std::vector<PwCase> out;
@@ -409,8 +445,12 @@ Expression distribute_mul(const std::vector<PwCase>& cases,
   return rebuild_piecewise(out);
 }
 
-// Produto cartesiano de dois Piecewise: condicoes combinam com cond_and;
-// caso sem condicao (`otherwise`) combina com o outro caso mantendo a condicao.
+/**
+ * @details Combina dois Piecewise por produto cartesiano de casos.
+ * @param left Primeiro Piecewise.
+ * @param right Segundo Piecewise.
+ * @return Casos combinados com condições por cond_and e valores multiplicados.
+ */
 std::vector<PwCase> combine_piecewise(const std::vector<PwCase>& left,
                                       const std::vector<PwCase>& right) {
   std::vector<PwCase> out;
@@ -428,6 +468,11 @@ std::vector<PwCase> combine_piecewise(const std::vector<PwCase>& left,
   return out;
 }
 
+/**
+ * @details Expande recursivamente um nó Piecewise distribuindo Add, Mul e potências inteiras não negativas sobre seus casos.
+ * @param expression Nó a expandir.
+ * @return Nó expandido preservando condições e o caso padrão; entrada preservada quando nenhuma distribuição se aplica.
+ */
 Expression piecewise_expand_node(const Expression& expression) {
   if (expression.is_null()) return expression;
   switch (expression.type()) {
@@ -533,6 +578,11 @@ Expression piecewise_expand_node(const Expression& expression) {
 
 }  // namespace
 
+/**
+ * @details Expande a aritmética sobre os casos de um Piecewise.
+ * @param expression Expressão expandida.
+ * @return Piecewise expandido com condições preservadas; entrada nula devolve nula.
+ */
 Expression piecewise_expand(const Expression& expression) {
   if (expression.is_null()) return expression;
   return piecewise_expand_node(expression);

@@ -18,12 +18,24 @@
 
 namespace symmath {
 
-// Reporta entrada inválida. NUNCA retorna.
+/**
+ * @details Reporta entrada inválida e encerra sem retornar.
+ * @param context Contexto estático da recusa.
+ * @note Só para invariantes de programação quebradas; entrada de usuário é coletada antes.
+ */
 SYMMATH_API [[noreturn]] void reject(const char* context);
+/**
+ * @details Reporta entrada inválida e encerra sem retornar.
+ * @param context Contexto da recusa.
+ * @note Só para invariantes de programação quebradas; entrada de usuário é coletada antes.
+ */
 SYMMATH_API [[noreturn]] void reject(std::string_view context);
 
-// Magnitude fora do intervalo: tipo distinto porque o chamador pode querer tratá-la à parte
-// (diferente de "parâmetro malformado"), mesmo sem exceções habilitadas.
+/**
+ * @details Reporta magnitude fora do intervalo e encerra sem retornar.
+ * @param context Contexto estático da recusa.
+ * @note Tipo distinto de reject para que o chamador possa distinguir overflow de parâmetro malformado.
+ */
 SYMMATH_API [[noreturn]] void reject_overflow(const char* context);
 
 }  // namespace symmath

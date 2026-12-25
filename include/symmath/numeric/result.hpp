@@ -44,6 +44,10 @@ enum class NumericalMethod {
   LinearInterpolation   // dense output Hermite/cordal
 };
 
+/**
+ * @details Devolve o nome diagnóstico do método numérico.
+ * @return Nome ASCII do método, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* numerical_method_name(NumericalMethod method);
 
 struct NumericalResult {
@@ -60,40 +64,68 @@ struct NumericalResult {
   // Avisos viram DADOS (contrato vigente de value.hpp), nunca mensagem impressa.
   std::vector<NumericWarning> warnings;
 
-  // Convergência AFIRMATIVA exige valor presente E status Converged E sem falha tipada — as três
-  // condições juntas, para que um witness parcial jamais seja lido como sucesso.
+  /**
+   * @details Verifica se a convergência é afirmativa.
+   * @return true somente quando value está presente, status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return value.has_value() && status == NumericStatus::Converged && failure == FailureKind::None;
   }
-  // Leitura sonora única: delega a trusted_value (default => nullopt pinado em goldens).
+  /**
+   * @details Devolve o valor racional confiável do resultado.
+   * @return O valor racional quando presente e confiável, ou std::nullopt em caso contrário.
+   */
   SYMMATH_API std::optional<Rational> trusted_value() const;
 };
 
-// Pontes ADITIVAS witness→contract (transporte puro, nenhum recálculo):
-//   * find_root: cada ponto vira um NumericalResult por componente real; iterations viajam;
-//     status/failure espelham o witness源;
-//   * roots: a PRIMEIRA raiz (ou ausência honesta quando vazia) + multiplicidade NÃO entra aqui —
-//     completude de conjunto continua sendo responsabilidade de RootsResult.
+/**
+ * @details Converte um witness de busca de raiz em resultados por componente.
+ * @return Um NumericalResult por componente real e imaginária, na ordem do witness.
+ * @note Transporte puro, sem recálculo; componente sem rastreio confiável vira ausência tipada.
+ */
 SYMMATH_API std::vector<NumericalResult> results_from_find_root(const FindRootResult& witness);
+/**
+ * @details Converte um witness de raízes em resultados, usando a primeira raiz.
+ * @return Um NumericalResult por componente real e imaginária da primeira raiz, ou vetor vazio quando não há raízes.
+ * @note Transporte puro, sem recálculo; multiplicidade e completude de conjunto ficam em RootsResult.
+ */
 SYMMATH_API std::vector<NumericalResult> results_from_roots(const RootsResult& witness);
 
-/* ROLLOUT (§11 para TODAS as faces numéricas do módulo): integração adaptativa/black-box,
- * otimização e somas/aceleração convergem para o MESMO contrato via o valor escalar já rastreado
- * (Approximation). Cada ponte espelha status/failure/warnings do witness-fonte SEM reinterpretar:
- * convergence_verified de n_sum vira aviso DADO (ConvergenceNotVerified quando ausente) — nunca
- * silêncio. Trajetórias (OdeSolution/Interpolant) NÃO viram NumericalResult: são dados de curva,
- * não resultados escalares — quem quer o valor pontual usa interpolate() e a ponte genérica abaixo.
+/**
+ * @details Converte um witness de integração numérica no contrato unificado.
+ * @return NumericalResult com valor, iterações, método e status espelhados do witness.
+ * @note Transporte puro, sem reinterpretar o witness.
  */
 SYMMATH_API NumericalResult result_from_n_integration(const NIntegrationResult& witness);
+/**
+ * @details Converte um witness de otimização no contrato unificado.
+ * @return NumericalResult com valor, método, status, falha e avisos espelhados do witness.
+ * @note Transporte puro, sem recálculo.
+ */
 SYMMATH_API NumericalResult result_from_optimization(const OptimizationResult& witness);
+/**
+ * @details Converte um witness de soma numérica no contrato unificado.
+ * @return NumericalResult com valor, método, status, falha e avisos espelhados do witness.
+ * @note convergence_verified falso vira o aviso ConvergenceNotVerified.
+ */
 SYMMATH_API NumericalResult result_from_n_sum(const NSumResult& witness);
-// Componentes complexo (contorno): uma entrada por parcela re/im, na ordem do witness; o status
-// é EXPLÍCITO — witnesses de ComplexApproximation não carregam status próprio e inventar
-// "Converged" aqui seria exatamente a mentira silenciosa que a casa recusa.
+/**
+ * @details Converte uma aproximação complexa em resultados por componente.
+ * @param status status explícito, pois ComplexApproximation não carrega status próprio.
+ * @param failure falha associada, com padrão FailureKind::None.
+ * @return Um NumericalResult por componente real e imaginária, na ordem do witness.
+ * @note Não inventa Converged.
+ */
 SYMMATH_API std::vector<NumericalResult> results_from_complex(
     const ComplexApproximation& witness, NumericStatus status,
     FailureKind failure = FailureKind::None);
-// Ponte genérica para faces que devolvem Approximation direto (n_value, interpolate, tails…).
+/**
+ * @details Converte uma aproximação genérica no contrato unificado.
+ * @param status status associado à aproximação.
+ * @param failure falha associada, com padrão FailureKind::None.
+ * @return NumericalResult com o valor quando confiável e os canais de status e falha dados.
+ * @note Transporte puro, sem recálculo.
+ */
 SYMMATH_API NumericalResult result_from_approximation(
     const Approximation& value, NumericStatus status, FailureKind failure = FailureKind::None);
 

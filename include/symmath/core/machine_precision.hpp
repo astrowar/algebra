@@ -34,28 +34,59 @@ struct MachinePrecision {
   double eps = 0.0;                  // epsilon da máquina = ulp em 1.0 (binary64: DBL_EPSILON)
 };
 
-// Fábricas: MEDIR o host real (default do processo) ou DECLARAR um formato IEEE (binary32 →
-// eps = 2^(1−mantissa) exato por ldexp; decimal_digits derivado floor((bits−1)·log10 2)+1).
+/**
+ * @details Mede a precisão do double do host real.
+ * @return Configuração medida do host.
+ */
 SYMMATH_API MachinePrecision machine_precision_measure_binary64();
+/**
+ * @details Declara uma precisão de formato IEEE.
+ * @param mantissa_bits Bits da mantissa.
+ * @param exponent_bits Bits do expoente.
+ * @return Configuração declarada.
+ * @note Formato inválido recusa via trap.
+ */
 SYMMATH_API MachinePrecision machine_precision_from_ieee(unsigned mantissa_bits, unsigned exponent_bits);
 
-// Config global única (sem lock — ver contrato acima). getter devolve referência estável até o
-// próximo set_; copie se precisar reter após reconfigurar.
+/**
+ * @details Retorna a configuração global de precisão.
+ * @return Referência estável até o próximo set.
+ */
 SYMMATH_API const MachinePrecision& machine_precision();
+/**
+ * @details Define a configuração global de precisão.
+ * @param precision Nova configuração.
+ * @note Configuração incompleta recusa via trap; chamar antes do uso.
+ */
 SYMMATH_API void set_machine_precision(MachinePrecision precision);
 
 // ===== Consultas DERIVADAS (sempre recalculadas da config corrente; barata por chamada) ========
 
+/**
+ * @details Retorna o epsilon da máquina da configuração corrente.
+ * @return Epsilon da máquina.
+ */
 SYMMATH_API double machine_eps();            // == machine_precision().eps
+/**
+ * @details Retorna os dígitos decimais distinguíveis da configuração.
+ * @return Número de dígitos decimais.
+ */
 SYMMATH_API std::size_t machine_decimal_digits();
-// Dígitos decimais GARANTIDOS pela mantissa (floor((bits−1)·log10 2)): binary64 → 15. É o teto
-// histórico "ilha double" que agora deriva da config (caps de effective_digits nos módulos numeric).
+/**
+ * @details Retorna os dígitos decimais garantidos pela mantissa.
+ * @return Dígitos garantidos; 15 em binary64.
+ */
 SYMMATH_API long long machine_working_digits();
-// Tolerância default do mundo aproximado: banda de guarda de 4 dígitos ABAIXO da resolução
-// (pow10(−(decimal_digits−4))); binary64 → 1e-12 EXATAMENTE o literal histórico.
+/**
+ * @details Retorna a tolerância default do mundo aproximado derivada da configuração.
+ * @return Tolerância; 1e-12 em binary64.
+ */
 SYMMATH_API double machine_default_tolerance();
-// Potência de dez EXATA por tabela de literais (sem pow() em runtime: determinismo bit-a-bit
-// contra os literais pré-plumbing). Exponentes fora de [−30, +18] saturam nas extremidades.
+/**
+ * @details Retorna potência de dez exata por tabela de literais.
+ * @param exponent Expoente.
+ * @return Potência de dez; expoentes fora de [-30, +18] saturam.
+ */
 SYMMATH_API double machine_power_of_ten(long long exponent);
 
 }  // namespace symmath

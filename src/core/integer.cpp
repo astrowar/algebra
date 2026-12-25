@@ -177,10 +177,20 @@ constexpr std::uint64_t kLimbBits = 32;                    // bits por palavra (
 
 using Word = std::uint64_t;
 
+/**
+ * @details Remove palavras zero do topo da magnitude.
+ * @param magnitude Magnitude ajustada in place.
+ */
 void trim(Limbs& magnitude) {
   while (!magnitude.empty() && magnitude.back() == 0u) magnitude.pop_back();
 }
 
+/**
+ * @details Compara duas magnitudes sem sinal.
+ * @param a Primeira magnitude.
+ * @param b Segunda magnitude.
+ * @return -1, 0 ou +1 por tamanho e palavras.
+ */
 int compare_magnitude(const Limbs& a, const Limbs& b) {
   if (a.size() != b.size()) return a.size() < b.size() ? -1 : 1;
   for (std::size_t i = a.size(); i-- > 0;) {          // do mais significativo ao menos
@@ -189,6 +199,12 @@ int compare_magnitude(const Limbs& a, const Limbs& b) {
   return 0;
 }
 
+/**
+ * @details Soma duas magnitudes sem sinal.
+ * @param a Primeira magnitude.
+ * @param b Segunda magnitude.
+ * @return Soma como nova magnitude.
+ */
 Limbs add_magnitude(const Limbs& a, const Limbs& b) {
   Limbs result;
   result.resize(std::max(a.size(), b.size()) + 1, 0u);
@@ -202,7 +218,12 @@ Limbs add_magnitude(const Limbs& a, const Limbs& b) {
   return result;
 }
 
-// Pré-condição do chamador: |a| >= |b|. Empréstimo explícito de 0/1 por palavra.
+/**
+ * @details Subtrai duas magnitudes sem sinal.
+ * @param a Minuendo, com magnitude maior ou igual.
+ * @param b Subtraendo.
+ * @return Diferença como nova magnitude.
+ */
 Limbs sub_magnitude(const Limbs& a, const Limbs& b) {
   Limbs result = a;
   std::uint64_t borrow = 0;
@@ -221,6 +242,12 @@ Limbs sub_magnitude(const Limbs& a, const Limbs& b) {
   return result;
 }
 
+/**
+ * @details Multiplica duas magnitudes sem sinal.
+ * @param a Primeiro fator.
+ * @param b Segundo fator.
+ * @return Produto como nova magnitude.
+ */
 Limbs mul_magnitude(const Limbs& a, const Limbs& b) {
   if (a.empty() || b.empty()) return {};
   // [ALLOC-R3] SCRATCH REUTILIZÁVEL POR OPERAÇÃO: os acumuladores do produto vivem num buffer
@@ -365,7 +392,12 @@ int Integer::compare(const Integer& other) const {
 // OBSERVÁVEL IDÊNTICO, contabilidade de heap drasticamente menor (pin alloc_stress).
 namespace {
 
-// Comprimento em bits da magnitude (última word parcial pode ter zeros à esquerda).
+/**
+ * @details Conta os bits significativos de um arranjo de palavras.
+ * @param words Palavras em ordem pequena-endiana.
+ * @param count Quantidade de palavras.
+ * @return Número de bits significativos.
+ */
 std::size_t span_bit_length(const std::uint32_t* words, std::size_t count) {
   if (count == 0) return 0;
   std::size_t bits = (count - 1) * kLimbBits;
@@ -377,8 +409,14 @@ std::size_t span_bit_length(const std::uint32_t* words, std::size_t count) {
   return bits;
 }
 
-// Comparação com zero implícito além do fim: words ausem valem 0 (ordem idêntica à de
-// compare_magnitude quando os comprimentos coincidem após padding).
+/**
+ * @details Compara dois arranjos de palavras com zeros implícitos além do fim.
+ * @param a Primeiro arranjo.
+ * @param la Comprimento de a.
+ * @param b Segundo arranjo.
+ * @param lb Comprimento de b.
+ * @return -1, 0 ou +1.
+ */
 int compare_padded(const std::uint32_t* a, std::size_t la,
                    const std::uint32_t* b, std::size_t lb) {
   const std::size_t wider = la > lb ? la : lb;
@@ -390,7 +428,12 @@ int compare_padded(const std::uint32_t* a, std::size_t la,
   return 0;
 }
 
-// Desloca o array uma posição para a esquerda (bit 0 → bit 1), em lugar.
+/**
+ * @details Desloca um arranjo de palavras uma posição para a esquerda.
+ * @param words Arranjo deslocado in place.
+ * @param count Quantidade de palavras.
+ * @note Bit 0 vai para bit 1; o deslocamento para fora do fim é descartado.
+ */
 void shift_left_one(std::uint32_t* words, std::size_t count) {
   std::uint32_t carry_over = 0;
   for (std::size_t i = 0; i < count; ++i) {
@@ -400,7 +443,13 @@ void shift_left_one(std::uint32_t* words, std::size_t count) {
   }
 }
 
-// dst -= b (com empréstimo encadeado); pré-condição do chamador: |dst| >= |b| (padding zero).
+/**
+ * @details Subtrai um arranjo de outro in place com empréstimo encadeado.
+ * @param dst Arranjo subtraído, com magnitude maior ou igual.
+ * @param ld Comprimento de dst.
+ * @param b Subtraendo.
+ * @param lb Comprimento de b.
+ */
 void sub_padded(std::uint32_t* dst, std::size_t ld,
                 const std::uint32_t* b, std::size_t lb) {
   std::uint64_t borrow = 0;

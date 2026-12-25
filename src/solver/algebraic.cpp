@@ -16,7 +16,12 @@ namespace {
 
 constexpr int kIsolationDepth = 80;   // profundidade FIXA: testemunho é função pura da entrada
 
-// p(x) = x^n − q avaliado em Rational por Horner sobre os coeficientes ASCENDENTES.
+/**
+ * @details Avalia um polinômio inteiro com coeficientes em ordem ascendente num ponto racional.
+ * @param poly coeficientes do polinômio em ordem ascendente
+ * @param point ponto racional de avaliação
+ * @return valor do polinômio no ponto.
+ */
 Rational evaluate_at(const std::vector<Integer>& poly, const Rational& point) {
   Rational accumulator{};   // Horner do grau máximo para baixo
   for (auto coefficient = poly.rbegin(); coefficient != poly.rend(); ++coefficient) {
@@ -26,8 +31,12 @@ Rational evaluate_at(const std::vector<Integer>& poly, const Rational& point) {
   return accumulator;
 }
 
-// Deflate até a forma MÍNIMA: enquanto algum fator primo de n permitir raiz n-ésima exata de q,
-// reduz (n,q). Resultado: mesmo número algébrico ⇒ MESMO par (n,q) independentemente do gerador.
+/**
+ * @details Reduz uma forma radical (expoente, radicando) à sua forma mínima, dividindo expoente e radicando por raízes racionais exatas enquanto isso for possível.
+ * @param exponent expoente inicial
+ * @param radicand radicando inicial
+ * @return par (expoente, radicando) reduzido; o mesmo número algébrico gera o mesmo par independentemente do gerador.
+ */
 std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational radicand) {
   long long current_exponent = exponent;
   Rational current_radicand = radicand;
@@ -62,6 +71,11 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
 // Bisseção determinística: [0, hi] com troca de sinal PROVADA nos extremos; profundidade fixa.
 struct IsolatedInterval { Rational lower, upper; };
 
+/**
+ * @details Isola a raiz positiva de um polinômio da forma xⁿ − q por expansão da cota superior até trocar de sinal e bisseção determinística de profundidade fixa.
+ * @param poly polinômio xⁿ − q com coeficientes ascendentes
+ * @return intervalo [lower, upper] contendo a raiz positiva, com troca de sinal provada nos extremos.
+ */
 IsolatedInterval isolate_positive_root(const std::vector<Integer>& poly) {
   Rational lower{};                                   // p(0) = −q < 0 para q>0 ✓ borda inferior
   Rational upper{1};
@@ -75,7 +89,11 @@ IsolatedInterval isolate_positive_root(const std::vector<Integer>& poly) {
   return IsolatedInterval{lower, upper};
 }
 
-// Conteúdo gcd=1 e líder positivo: normalização canônica do polinômio inteiro ascendente.
+/**
+ * @details Normaliza um polinômio inteiro ascendente para conteúdo gcd igual a 1 e coeficiente líder positivo.
+ * @param poly coeficientes do polinômio
+ * @return polinômio normalizado na forma canônica.
+ */
 std::vector<Integer> normalize_integer_poly(std::vector<Integer> poly) {
   Integer content{0};
   for (Integer& coefficient : poly) content = gcd(content, coefficient);

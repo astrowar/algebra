@@ -33,25 +33,40 @@ struct TraceStep {
   std::string note;     // decisao/justificativa curta (coeficientes, motivo, custo...)
 };
 
-// Flags do coletor (compilados apenas neste modo):
+/**
+ * @details Indica se o coletor de tracing está ativo neste build de diagnóstico.
+ * @return Verdadeiro quando compilado com SYMMATH_TRACE.
+ */
 SYMMATH_API bool trace_enabled();                 // sempre true quando compilado; reserva futura
+/**
+ * @details Descarta todos os passos acumulados pelo coletor de tracing.
+ */
 SYMMATH_API void trace_clear();                   // descarta passos acumulados
+/**
+ * @details Devolve a sequência acumulada de passos e limpa o coletor.
+ * @return Passos acumulados, em ordem de registro.
+ */
 SYMMATH_API std::vector<TraceStep> trace_drain(); // devolve (e limpa) a sequencia acumulada
 
 namespace internal {
 
-// Rational -> Expression para os campos input/output do TraceStep (somente modo diagnostico;
-// no caminho shipped esta funcao nem existe — ver docs/trace_design.md).
+/**
+ * @details Converte um Rational para a forma Expression canônica de um campo de TraceStep.
+ * @return Expressão canônica do racional.
+ */
 Expression trace_expression(const Rational& value);
 
-// Faceta identidade: Expression ja preenche o campo input/output de TraceStep como esta.
-// Reusa o Core existente (sem segunda representacao); resolve os call sites que ja tem
-// Expression pronto, ex.: src/linalg/solve.cpp determinant/det_symbolic. O overload de
-// Rational permanece por correspondencia exata,logo nenhum site existente muda.
+/**
+ * @details Devolve a própria expressão para um campo de TraceStep.
+ * @return `value` inalterada.
+ */
 Expression trace_expression(const Expression& value);
 
-// Ponto de gravacao usado pela macro. Nunca lancca: em modo diagnostico falhar ao tracer nao pode
-// derrubar a operacao auditada (contrato de ausencia explicita vale para o RESULTADO, nao o trace).
+/**
+ * @details Registra um passo de tracing com estágio, entrada, saída e nota.
+ * @param stage Nome do estágio, por convenção "módulo/regra".
+ * @note Nunca lança: uma falha do tracer não pode derrubar a operação auditada.
+ */
 SYMMATH_API void trace_record(std::string stage, const Expression& input,
                               const Expression& output, std::string note);
 

@@ -21,6 +21,12 @@ namespace {
 
 // flatten_add: versão única em poly_canon.hpp (via exp_rules.hpp).
 
+/**
+ * @details Produz a candidata menor para simplificação por recursão bottom-up e despacho ordenado por família de regra.
+ * @param expr Expressão a avaliar.
+ * @param budget Orçamento consumido pela recursão e pelas regras.
+ * @return Candidata reescrita, ou std::nullopt quando nenhuma regra se aplica.
+ */
 std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   std::vector<Expression> children;
@@ -125,6 +131,11 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
 
 }  // namespace
 
+/**
+ * @details Devolve a candidata menor para simplificação de uma expressão, ou std::nullopt quando nenhuma regra redutora se aplica.
+ * @param expression Expressão a avaliar.
+ * @param budget Orçamento consumido pela recursão e pelas regras.
+ */
 std::optional<Expression> trig_id_candidate(const Expression& expression, CanonBudget& budget) {
   return candidate_impl(expression, budget);
 }

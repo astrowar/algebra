@@ -24,49 +24,45 @@
 
 namespace symmath {
 
-// Verdadeiro quando alguma folha é uma das funções transcendentes cobertas pelo motor.
-// Portão barato: equivalent() só paga o custo do normalizador racional quando há o que normalizar.
+/**
+ * @details Testa se alguma folha da expressão é uma função transcendental coberta pelo motor de identidades.
+ * @return Verdadeiro quando há um nó Fn de uma família coberta, em qualquer profundidade.
+ */
 bool has_identity_surface(const Expression& expression);
 
-// Reescreve o nó (e descendentes) pelas identidades do pacote:
-//   incondicional:  tan=sin/cos, tanh=sinh/cosh, sinh/cosh/tanh via exp, valores especiais
-//           (sin(0)=0, cos(0)=1, exp(0)=1, log(1)=0...), tan(arctan x)=x,
-//           [TRG-03] tabela estrutural de π: sin/cos/tan(k·π/2), k∈ℚ sobre o átomo opaco pi()
-//           (matching nos terminais canônicos, padrão DEC-04=B); somas Add de termos π-puros
-//           colapsam coeficientes racionais exatos; polos (tan ímpar de π/2) e k fora da tabela
-//           são AUSÊNCIA honesta — sem double no caminho simbólico, sem estado global;
-//           piragóricas cos²→1−sin² e cosh²→1+sinh² (disparam ANTES do desdobrar exponencial);
-//           [DEC-06=B] piragórica com recíproco: tanh²→1−cosh^{−2} (tanh²=(cosh²−1)/cosh²;
-//           o recíproco é açúcar Pow(fn,−1) — sec/csc/sech/csch não são kinds da AST).
-//   sob hypotheses: log(a*b), log(a/b), log(a^r) exigem positive; log(exp x) exige real(x);
-//           exp(log x) exige positive(x); sin(arcsin x)/cos(arccos x) exigem -1<x<1 declarado.
-//           [DEC-04=B] CONVENÇÃO DE RAMO PRINCIPAL (única, vale p/ reais — fase complexa é
-//           CPL-02/CPL-03, gated pela mesma decisão): o log usa o ramo principal com corte no
-//           semieixo negativo (regras condicionais acima já a pressupõem via positive/real);
-//           as composições função∘inversa só publicam quando hypotheses Greater/Less delimitam
-//           o intervalo principal ABERTO: arcsin(sin x)=x e arctan(tan x)=x sob −π/2<x<π/2,
-//           arccos(cos x)=x sob 0<x<π (endpoints = gap da desigualdade não-estrita).
-//           SEM hypothesis ⇒ AUSÊNCIA sempre (nunca palpite); potências fracionárias mantêm a
-//           mesma política (átomo opaco P:...^p/q sem hipótese; fusão de torre só com expoente
-//           externo inteiro).
-// Orçamento: cada visita desconta CanonBudget; esgotado devolve a entrada intacta.
+/**
+ * @details Reescreve um nó e seus descendentes pelas identidades incondicionais e, sob hipóteses, pelas condicionais.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido por visita; esgotado devolve a entrada intacta.
+ * @return Expressão reescrita.
+ */
 Expression trig_id_rewrite(const Expression& expression, const Assumptions& assumptions,
                            CanonBudget& budget);
 
-// Regra PONTUAL de um nó (sem recursão nos filhos): a mesma tabela acima aplicada a um único nó.
-// Consumida pelo refine() de simplify (regras sob hypotheses) e pelo próprio trig_id_rewrite.
-// nullopt quando nenhuma regra se aplica ao nó.
+/**
+ * @details Aplica a tabela de identidades a um único nó, sem recursão nos filhos.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido pela aplicação.
+ * @return Candidata reescrita, ou std::nullopt quando nenhuma regra se aplica ao nó.
+ */
 std::optional<Expression> trig_id_node_rule(const Expression& node, const Assumptions& assumptions,
                                             CanonBudget& budget);
 
-// Prova matemática por normalização racional exata (num/den sobre átomos pós-rewrite).
-// false = "não provado" (nunca um palpite): orçamento esgotado ou forma fora do domínio.
+/**
+ * @details Prova a equivalência de duas expressões por normalização racional exata sobre átomos reescritos.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido pela prova.
+ * @return Verdadeiro quando a diferença normalizada é identicamente nula; falso quando não provado (nunca um palpite).
+ */
 bool trig_id_equal(const Expression& left, const Expression& right, const Assumptions& assumptions,
                    CanonBudget& budget);
 
-// Candidata menor para o simplify: colapsa combinações piragráficas (sin²+cos²→1,
-// cos²−sinh²→1), valores especiais e decomposições log incondicionais seguras.
-// nullopt quando nenhuma regra se aplica (o chamador mantém a entrada).
+/**
+ * @details Devolve a candidata menor para o simplify, colapsando combinações piragráficas e valores especiais.
+ * @param expression Expressão a avaliar.
+ * @param budget Orçamento consumido pela avaliação.
+ * @return Candidata menor, ou std::nullopt quando nenhuma regra se aplica.
+ */
 std::optional<Expression> trig_id_candidate(const Expression& expression, CanonBudget& budget);
 
 }  // namespace symmath

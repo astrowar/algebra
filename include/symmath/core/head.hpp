@@ -18,24 +18,53 @@ enum class HeadKind { Structural, Symbolic, Functional };
 
 class Head {
  public:
+  /**
+   * @details Cria um cabeçalho estrutural padrão.
+   */
   SYMMATH_API Head() = default;
 
-  // Cabecalhos estruturais do nucleo (Add, Mul, Pow, Fn, Lambda, Apply, Hold, List...).
+  /**
+   * @details Cria um cabeçalho estrutural a partir de um tipo de nó.
+   * @param type Tipo estrutural do nó.
+   */
   SYMMATH_API static Head structural(NodeType type);
-  // Definicao associada a um simbolo (f[x_] := ..., Plus, Pi).
+  /**
+   * @details Cria um cabeçalho simbólico associado a um símbolo.
+   * @param symbol Símbolo do cabeçalho.
+   */
   SYMMATH_API static Head symbolic(Identifier symbol);
-  // Termo funcional arbitrario (outro expression usado como cabeca).
-  // [CONSTREF] const& em vez de por-valor: os unicos consumidores (head() em head.cpp)
-  // passam lvalue, entao o corpo copia direto para term_ — a copia+movimento do parametro
-  // anterior (par atomico de refcount em shared_ptr) desaparece. Rvalues continuavam moveis,
-  // mas nenhum chamador existe fora do TU; assinatura publicas permanece source-compatible.
+  /**
+   * @details Cria um cabeçalho funcional a partir de um termo arbitrário.
+   * @param term Termo usado como cabeçalho.
+   */
   SYMMATH_API static Head functional(const Expression& term);
 
+  /**
+   * @details Retorna a espécie do cabeçalho.
+   * @return Structural, Symbolic ou Functional.
+   */
   SYMMATH_API HeadKind kind() const { return kind_; }
+  /**
+   * @details Retorna o tipo estrutural, ou Rational quando não estrutural.
+   * @return Tipo estrutural do cabeçalho.
+   */
   SYMMATH_API NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural
+  /**
+   * @details Retorna o nome simbólico, ou Identifier() vazio quando não simbólico.
+   * @return Símbolo do cabeçalho.
+   */
   SYMMATH_API Identifier symbolic_name() const;      // Identifier() vazio quando nao for simbolico
+  /**
+   * @details Retorna o termo funcional, ou Expression() quando não funcional.
+   * @return Termo do cabeçalho.
+   */
   SYMMATH_API Expression functional_term() const;    // Expression() quando nao for funcional
 
+  /**
+   * @details Testa igualdade de espécie e conteúdo do cabeçalho.
+   * @param other Cabeçalho comparado.
+   * @return true quando espécie e conteúdo coincidem.
+   */
   SYMMATH_API bool operator==(const Head& other) const;
   SYMMATH_API bool operator!=(const Head& other) const { return !(*this == other); }
 
@@ -46,14 +75,19 @@ class Head {
   Expression term_;
 };
 
-/// Cabeçalho de QUALQUER expressão, incluindo termos de usuário:
-/// Structural ( NodeType ), Symbolic (definições/own-values) ou Functional (termo arbitrário).
-/// É a visão extensível que o Rule Engine consulta; `expression_head` continua sendo o
-/// enumerador fechado do núcleo.
-/// Ex.: `head(add({x,y})).kind() == HeadKind::Structural`.
+/**
+ * @details Retorna o cabeçalho extensível de qualquer expressão.
+ * @param expression Expressão examinada.
+ * @return Cabeçalho Structural, Symbolic ou Functional.
+ * @note Expressão nula recusa via trap.
+ */
 SYMMATH_API Head head(const Expression& expression);
 
-/// Nome diagnóstico do discriminador (borda humana; nunca semântica).
-SYMMATH_API std::string_view head_kind_name(HeadKind kind);  // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um HeadKind.
+ * @param kind Espécie consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API std::string_view head_kind_name(HeadKind kind);
 
 }  // namespace symmath

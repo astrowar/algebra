@@ -15,6 +15,11 @@
 namespace symmath {
 namespace internal {
 
+/**
+ * @details Sinaliza um caminho inalcançável de forma portátil, sem retornar.
+ * @param context Contexto do ponto inalcançável.
+ * @note Nunca retorna: GCC/Clang usam __builtin_unreachable, MSVC usa __assume(0) e demais toolsets abortam.
+ */
 [[noreturn]] inline void unreachable_named(const char* context) {
 #if defined(__GNUC__) || defined(__clang__)
   (void)context;

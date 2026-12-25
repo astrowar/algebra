@@ -10,15 +10,20 @@
 
 namespace symmath {
 
-/// True quando o nó é Symbol (identidade de usuário/gerador).
-/// Predicado puro: expressão nula ou outra espécie => false.
+/**
+ * @details Testa se a expressão é um nó Symbol.
+ * @param expression Expressão examinada.
+ * @return true apenas para nós Symbol não nulos.
+ */
 SYMMATH_API bool is_symbol(const Expression& expression);
 // is_constant / is_rational / is_operator removidos: zero chamadores (código morto,
 // audit de cobertura gcov — o tipo do nó é consultado direto via Expression::type()).
 
-/// Identidade do símbolo; AUSÊNCIA tipada: qualquer outro tipo (inclusive Constant)
-/// devolve `Identifier()` vazio — nunca um texto inventado.
-/// Ex.: `symbol_of(symbol("x")).text() == "x"`; `symbol_of(rational(1,2)).empty()` é true.
-SYMMATH_API Identifier symbol_of(const Expression& expression);  // Identifier vazio se nao for simbolo
+/**
+ * @details Retorna a identidade do símbolo.
+ * @param expression Expressão examinada.
+ * @return Identidade quando é Symbol; Identifier() vazio para qualquer outro tipo.
+ */
+SYMMATH_API Identifier symbol_of(const Expression& expression);
 
 }  // namespace symmath

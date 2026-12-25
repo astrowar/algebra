@@ -26,17 +26,24 @@
 
 namespace symmath {
 
-// Produto vetorial em R^3: entradas EXATAMENTE 3 em cada lado (outra dimensão é reject,
-// coerente com dot/matmul). Coordenadas racionais combinam EXATOS via canon_rat_*; simbólicas
-// permanecem composição estrutural honesta (mat-NOTA: equivalência exige expand+equivalent a jusante).
-// Pin: Ex 1.29 (2,0,0)×(1,3/2,0)=(0,0,3); identidade mensurada: cross(a,b)⟂a e ⟂b via dot==0.
+/**
+ * @details Calcula o produto vetorial em R^3.
+ * @return Produto, ou erro se algum vetor não tem exatamente 3 entradas.
+ * @note Racionais combinam exatos; símbolos permanecem como composição.
+ */
 SYMMATH_API Result<Vector> cross(const Vector& a, const Vector& b);
 
-// Norma ao quadrado v·v com fold Q-exato (pin: norm_sq((3,4))==25). Composition pura para símbolos.
+/**
+ * @details Calcula a norma ao quadrado v·v.
+ * @return Norma ao quadrado, ou erro se o vetor é vazio.
+ */
 SYMMATH_API Result<Expression> norm_sq(const Vector& v);
 
-// Norma ‖v‖ = √(v·v) em forma FECHADA exata: quadrada perfeita dobra para o inteiro/racional
-// exato (norm((3,4))==5); caso contrário permanece pow(v·v,1/2) — decimal jamais (D29/T02).
+/**
+ * @details Calcula a norma ‖v‖ em forma fechada exata.
+ * @return Raiz exata (dobrada se quadrada perfeita), ou erro se o vetor é vazio.
+ * @note Caso contrário, pow(v·v, 1/2); nunca decimal.
+ */
 SYMMATH_API Result<Expression> norm(const Vector& v);
 
 // cosseno do ângulo, publicado na forma fechada EXATA dot(a,b)/(‖a‖‖b‖) com dobradiça Q quando
@@ -50,6 +57,11 @@ struct AngleCosResult {
   const char* reason = nullptr;
 };
 
+/**
+ * @details Calcula o cosseno do ângulo entre dois vetores.
+ * @return AngleCosResult com cos_theta, ou failure/reason nomeado.
+ * @note Dimensões incompatíveis ou vazias: reject; norma zero provada: recusa nomeada.
+ */
 SYMMATH_API AngleCosResult angle_cos(const Vector& a, const Vector& b);
 
 // Projeção de v sobre a reta do eixo: (v·e)/(e·e)·e. O pivô (e·e) é decidido pelo ZeroTest
@@ -64,13 +76,25 @@ struct ProjectionResult {
   const char* reason = nullptr;
 };
 
+/**
+ * @details Projeta v sobre a reta do eixo.
+ * @param axis Direção da reta.
+ * @param options ZeroTest injetável.
+ * @return Projeção, ou failure/reason nomeado; condições quando o zero do eixo não é decidido.
+ * @note e·e zero provado: recusa project_onto_zero_axis; não decidido: condição Nonzero(e·e).
+ */
 SYMMATH_API ProjectionResult project_onto(const Vector& v, const Vector& axis,
                                           const LinalgOptions& options = {});
 
-// Soma e diferença COMPONENTE A COMPONENTE de vetores (entidade matemática
-// Vector, não aritmética de List). Dimensões incompatíveis/vazias: reject.
-// Componentes combinam com fold Q-exato (mesmo molde de cross).
+/**
+ * @details Soma dois vetores componente a componente.
+ * @return Soma, ou erro se as dimensões diferem ou são vazias.
+ */
 SYMMATH_API Result<Vector> vector_add(const Vector& a, const Vector& b);
+/**
+ * @details Subtrai dois vetores componente a componente.
+ * @return Diferença, ou erro se as dimensões diferem ou são vazias.
+ */
 SYMMATH_API Result<Vector> vector_sub(const Vector& a, const Vector& b);
 
 }  // namespace symmath

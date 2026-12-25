@@ -388,19 +388,31 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "gradient/jacobian/hessian/divergence/curl (DiffVar.order); gate REPL diff (borda ui)"},
 };
 
-/// Nome da família para diagnostico (devolve "?" para valor fora de faixa — nunca string nula).
+/**
+ * @details Retorna o nome diagnóstico de uma família de falha.
+ * @param family Família consultada.
+ * @return Literal ASCII; "?" para valor fora de faixa.
+ */
 SYMMATH_API const char* failure_family_name(FailureFamily family);
 
-/// Busca pelo literal canônico em TODAS as famílias; `nullptr` quando o motivo não está na norma.
-/// Uso típico de tooling/docs: conferir se um `reason` observado no runtime está normatizado.
+/**
+ * @details Busca um literal canônico em todas as famílias.
+ * @param reason Literal procurado.
+ * @return Entrada correspondente; nullptr quando não está na norma.
+ */
 SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(const char* reason);
 
-/// Tabela inteira como texto humano (uma linha por entry) para tooling/docs/impressão.
-/// Só é linkada quando alguien a chama: consumo desligado custa zero bytes.
+/**
+ * @details Formata a matriz inteira como texto humano, uma linha por entrada.
+ * @return Texto com cabeçalho e linhas por entrada.
+ */
 SYMMATH_API std::string failure_matrix_as_text();
 
-/// Iteração somente-leitura sobre a tabula. Header-only: o compilador remove tudo quando
-/// ninguém instancia o callback (zero runtime cost, regra 5 do bloco de topo).
+/**
+ * @details Itera somente leitura sobre a matriz chamando o callback por entrada.
+ * @param emit Callback por entrada.
+ * @return Quantidade emitida.
+ */
 template <class Emit>
 inline std::size_t for_each_failure_matrix_entry(Emit emit) {
   std::size_t emitted = 0;
@@ -411,7 +423,10 @@ inline std::size_t for_each_failure_matrix_entry(Emit emit) {
   return emitted;
 }
 
-/// Contagem da tabula (mesma fonte de verdade de `for_each_failure_matrix_entry`).
+/**
+ * @details Conta as entradas da matriz.
+ * @return Número de entradas de kFailureMatrix.
+ */
 inline constexpr std::size_t failure_matrix_entry_count() { return sizeof(kFailureMatrix) / sizeof(kFailureMatrix[0]); }
 
 }  // namespace symmath

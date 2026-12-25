@@ -33,7 +33,12 @@ namespace symmath {
 
 enum class IndexKind { Position, FromEnd, All, Span };
 
-SYMMATH_API const char* index_kind_name(IndexKind kind);  // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um IndexKind.
+ * @param kind Tipo de índice consultado.
+ * @return Literal ASCII do tipo; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* index_kind_name(IndexKind kind);
 
 struct Index {
   IndexKind kind = IndexKind::Position;
@@ -41,24 +46,46 @@ struct Index {
   long long stop = 0;   // limite final do Span (inclusivo)
 };
 
-// Os factories validam na construção: índice base 1 e posição negativa é AMBIGUIDADE,
-// então vira exceção em vez de um Index que depois select ignoraria silenciosamente.
-// span() permanece permissivo: a > b produz seleção vazia (decisão registrada em API.md).
+/**
+ * @details Cria um índice pela posição n-ésima, base 1.
+ * @param n Posição, maior ou igual a 1.
+ * @note n < 1 recusa via trap; use from_end(-n) para contagem a partir do fim.
+ */
 SYMMATH_API inline Index position(long long n) {
   if (n >= 1) return Index{IndexKind::Position, n, 0};
   reject("position: exige n >= 1 (indice base 1); use from_end(-n)");
 }
 
+/**
+ * @details Cria um índice contado a partir do fim.
+ * @param n Quantidade a partir do fim, maior ou igual a 1.
+ * @note n < 1 recusa via trap.
+ */
 SYMMATH_API inline Index from_end(long long n) {
   if (n >= 1) return Index{IndexKind::FromEnd, n, 0};
   reject("from_end: exige n >= 1");
 }
 
+/**
+ * @details Cria um índice que seleciona todas as partes em ordem.
+ */
 SYMMATH_API inline Index all() { return Index{IndexKind::All, 0, 0}; }
+/**
+ * @details Cria um índice de intervalo inclusivo.
+ * @param from Limite inicial inclusivo.
+ * @param to Limite final inclusivo.
+ * @note from > to produz seleção vazia, não erro.
+ */
 SYMMATH_API inline Index span(long long from, long long to) {
   return Index{IndexKind::Span, from, to};
 }
 
+/**
+ * @details Testa igualdade estrutural entre índices.
+ * @param left Primeiro índice.
+ * @param right Segundo índice.
+ * @return true quando espécie e limites coincidem.
+ */
 SYMMATH_API bool index_equal(const Index& left, const Index& right);
 
 }  // namespace symmath

@@ -28,99 +28,145 @@ struct RuleOutcome {
   const char* sign_basis = nullptr;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;         // causa NOMEADA em falha (matriz normativa)
+  /**
+   * @details Indica se o resultado de uma regra não é uma falha.
+   * @return true quando `failure` não é falha.
+   */
   SYMMATH_API bool ok() const { return !is_failure(failure); }
 };
 
-/// §2 — TRANSITIVIDADE: combina duas constraints cujo termo do MEIO coincide
-/// (a R1 b e b R2 c ⇒ a R' c; estrito em qualquer posição ⇒ estrito, ≤/< mistos ⇒ <).
-/// Incondicional em ℝ (totalidade — spec §2; complexos ficam FORA: rota Complex não herda).
+/**
+ * @details Combina duas constraints encadeadas pelo termo do meio em uma única constraint.
+ * @param first Primeira constraint (a R1 b).
+ * @param second Segunda constraint (b R2 c).
+ * @return Outcome com a constraint a R' c, ou recusa nomeada.
+ * @note Exige coincidência estrutural do termo do meio; estrito em qualquer elo torna o resultado estrito; orientações opostas recusam.
+ */
 SYMMATH_API RuleOutcome transitive_chain(const InequalityConstraint& first,
                                          const InequalityConstraint& second);
 
-/// §3 — ADITIVA: soma `value` aos dois lados; NÃO exige verificação de sinal (proveda:
-/// a<b ⇔ a+c<b+c em ℝ para todo c — subtração é o mesmo regra com c negativo).
+/**
+ * @details Soma o mesmo valor aos dois lados de uma constraint.
+ * @param constraint Constraint a transformar.
+ * @param value Valor somado aos dois lados.
+ * @return Outcome com a constraint transformada, ou recusa nomeada.
+ * @note Não exige verificação de sinal; value nulo recusa.
+ */
 SYMMATH_API RuleOutcome add_both_sides(const InequalityConstraint& constraint,
                                        const Expression& value);
 
-/// §4 — MULTIPLICATIVA: multiplica os dois lados por `multiplier`. O sentido é decidido pelo
-/// SINAL do multiplicador via sign_of(+hipóteses): Positive preserva, Negative INVERTE
-/// (relation_reverse), Zero ⇒ recusa nomeada "zero_multiplier_collapse" (estrita colapsa;
-/// divisão inválida). Sinal Unknown sem hipótese ⇒ recusa "multiplier_sign_unknown" —
-/// NUNCA inversão sem condição de sinal estabelecida (lei da spec §4). Em sucesso, a condição
-/// de sinal estabelecida é PUBLICADA em `conditions` (nonzero/positive/negative conforme).
+/**
+ * @details Multiplica os dois lados de uma constraint por um fator.
+ * @param constraint Constraint a transformar.
+ * @param multiplier Fator aplicado aos dois lados.
+ * @param hypotheses Hipóteses de sinal do multiplicador.
+ * @return Outcome com a constraint transformada e a condição de sinal estabelecida, ou recusa nomeada.
+ * @note Sinal positivo preserva e negativo inverte; multiplicador zero recusa "zero_multiplier_collapse" e sinal indeterminado recusa "multiplier_sign_unknown" — nunca inverte sem sinal estabelecido.
+ */
 SYMMATH_API RuleOutcome multiply_both_sides(const InequalityConstraint& constraint,
                                             const Expression& multiplier,
                                             const Assumptions& hypotheses = {});
 
-/// §4 — DIVISÃO: mesma tabela multiplicativa com divisor ≠ 0 obrigatório (zero ⇒ recusa
-/// nomeada "zero_divisor"); quociente é representado como pow(divisor, -1) nos lados.
+/**
+ * @details Divide os dois lados de uma constraint por um divisor.
+ * @param constraint Constraint a transformar.
+ * @param divisor Divisor aplicado aos dois lados.
+ * @param hypotheses Hipóteses de sinal do divisor.
+ * @return Outcome com a constraint transformada e a condição de sinal estabelecida, ou recusa nomeada.
+ * @note Divisor zero recusa "zero_divisor" e sinal indeterminado recusa; o quociente é representado como pow(divisor, -1).
+ */
 SYMMATH_API RuleOutcome divide_both_sides(const InequalityConstraint& constraint,
                                           const Expression& divisor,
                                           const Assumptions& hypotheses = {});
 
-/// §5 — OPERAÇÕES ENTRE DUAS desigualdades: soma de duas constraints compartilhando operador
-/// (a<b e c<d ⇒ a+c < b+d). Multiplicação entre duas constraints só com sinais ESTABELECIDOS
-/// dos quatro lados (0<=a<b e 0<=c<d ⇒ ac<bd); sinais desconhecidos ⇒ recusa nomeada
-/// "sign_premise_missing" (não existe regra geral — spec §5).
+/**
+ * @details Soma os lados correspondentes de duas constraints.
+ * @param first Primeira constraint.
+ * @param second Segunda constraint.
+ * @return Outcome com a constraint somada, ou recusa nomeada.
+ * @note Exige orientações compatíveis (ambas para cima ou ambas para baixo); estrito em qualquer posição torna o resultado estrito.
+ */
 SYMMATH_API RuleOutcome combine_additive(const InequalityConstraint& first,
                                          const InequalityConstraint& second);
+/**
+ * @details Multiplica os lados correspondentes de duas constraints.
+ * @param first Primeira constraint.
+ * @param second Segunda constraint.
+ * @param hypotheses Hipóteses de sinal dos extremos menores.
+ * @return Outcome com a constraint multiplicada e as condições publicadas, ou recusa nomeada.
+ * @note Exige orientações compatíveis e NonNegative estabelecido nos dois extremos menores; sem isso recusa "sign_premise_missing".
+ */
 SYMMATH_API RuleOutcome combine_multiplicative(const InequalityConstraint& first,
                                                const InequalityConstraint& second,
                                                const Assumptions& hypotheses = {});
 
 // --- Normalização/isolamento (§12 transformations/normalize + isolate_variable) ------------
 
-/// Isola a variável numa desigualdade afim: A·v + B R C ⇝ v R'((−B)/A), com R' o sentido
-/// INVERTIDO quando o sinal do líder A é NEGATIVO estabelecido.
-/// LEITOR AFIM: dono único internal::linear_form (REUSE — consolidado com o solver).
-/// DECISÃO DE SENTIDO (§4/§13): líder RACIONAL decide pela ordem canônica em Q; líder simbólico
-/// exige hipóteses (positive/negative via SignAnalysis) — sem sinal estabelecido => recusa
-/// nomeada "multiplier_sign_unknown" (jamais inversão silenciosa). Condição publicada: o próprio
-/// sinal estabelecido (greater/less vs 0, ou positive). Fora do domínio afim (variável dentro de
-/// Fn, produto não-linear, expoente ≠ 1) => "non_affine_in_variable".
+/**
+ * @details Isola a variável numa desigualdade afim.
+ * @param constraint Constraint afim na variável.
+ * @param var Variável a isolar.
+ * @param hypotheses Hipóteses de sinal do coeficiente líder.
+ * @return Outcome com a variável isolada, ou recusa nomeada.
+ * @note Coeficiente negativo inverte o sentido; sinal do líder não estabelecido recusa "multiplier_sign_unknown" e forma não afim recusa "non_affine_in_variable".
+ */
 SYMMATH_API RuleOutcome normalize_linear(const InequalityConstraint& constraint,
                                          const Expression& var,
                                          const Assumptions& hypotheses = {});
 
 // --- Potenciação/radiciação (§6) e recíproco -----------------------------------------------
 
-/// Expoente ÍMPAR: x↦xⁿ é estritamente crescente em ℝ (biJetiva) => preserva TODA relação,
-/// inclusive = e ≠ (injetoval). Incondicional em ℝ (spec §6: "expoente ímpar positivo:
-/// estritamente crescente ⇒ preserva (-3<2 ⇒ -27<8)").
+/**
+ * @details Eleva os dois lados de uma constraint a um expoente ímpar.
+ * @param constraint Constraint a transformar.
+ * @param exponent Expoente ímpar.
+ * @return Outcome com a constraint transformada, preservando a relação.
+ * @note Incondicional em ℝ: potência de expoente ímpar é estritamente crescente; expoente não ímpar recusa.
+ */
 SYMMATH_API RuleOutcome power_odd_exponent(const InequalityConstraint& constraint,
                                            long long exponent);
 
-/// Expoente PAR: NÃO globalmente monótono (-5<2 mas 25>4); só sob 0 ≤ a < b (spec §6).
-/// Exige NonNegative estabelecido nos dois extremos menores via SignAnalysis+hipóteses;
-/// sem isso => recusa "power_even_requires_nonnegative". NotEqual fica FORA (a≠b não implica
-/// aⁿ≠bⁿ: falta informação de módulo — ausência ≠ palpite).
+/**
+ * @details Eleva os dois lados de uma constraint a um expoente par positivo.
+ * @param constraint Constraint a transformar.
+ * @param exponent Expoente par positivo.
+ * @param hypotheses Hipóteses de sinal dos lados.
+ * @return Outcome com a constraint transformada, ou recusa nomeada.
+ * @note Exige NonNegative estabelecido nos dois extremos; NotEqual fica fora. Sem NonNegative recusa "power_even_requires_nonnegative".
+ */
 SYMMATH_API RuleOutcome power_even_exponent(const InequalityConstraint& constraint,
                                             long long exponent,
                                             const Assumptions& hypotheses = {});
 
-/// Recíproco (§6/§11 ReciprocalTransformation): 0<a<b ⇒ 1/a > 1/b — decrescente EM cada
-/// componente do domínio; exige Positive estabelecido nos DOIS lados (senão recusa
-/// "reciprocal_sign_premise_missing"). Igualdade atravessa sem inversão.
+/**
+ * @details Substitui os dois lados de uma constraint por seus recíprocos.
+ * @param constraint Constraint a transformar.
+ * @param hypotheses Hipóteses de sinal dos dois lados.
+ * @return Outcome com a constraint transformada, ou recusa nomeada.
+ * @note Para relações diferentes de igualdade, exige Positive nos dois lados e inverte o sentido; igualdade exige apenas ambos não nulos.
+ */
 SYMMATH_API RuleOutcome reciprocal_transform(const InequalityConstraint& constraint,
                                              const Assumptions& hypotheses = {});
 
 // --- Monotonicidade (§7 catálogo mínimo sonoro) ----------------------------------------------
 
-/// eˣ é estritamente crescente (e injetora) em TODO ℝ: preserva toda relação, incondicional.
-/// Demais entradas do catálogo (x³ via power_odd; √x/[0,∞) e ln x/(0,∞) exigem condição de
-/// domínio não-strita — gap do vocabulário Assumptions registrado em docs/desigualdades.md).
+/**
+ * @details Aplica a função exponencial aos dois lados de uma constraint.
+ * @param constraint Constraint a transformar.
+ * @return Outcome com a constraint transformada, preservando a relação.
+ * @note Incondicional em ℝ: exp é estritamente crescente.
+ */
 SYMMATH_API RuleOutcome exp_monotone(const InequalityConstraint& constraint);
 
 // --- Valor absoluto (§8 AbsoluteValueExpansion) -------------------------------------------------
 
-/// Expansões-chave com r qualquer REAL (análise de casos estrutural registrada no código):
-///   |x| <  r ⇔ −r < x ∧ x < r          |x| <= r ⇔ −r <= x ∧ x <= r
-///   |x| >  r ⇔ x < −r ∨ x > r          |x| >= r ⇔ x <= −r ∨ x >= r
-/// As quatro equivalem SEM condição sobre r (caso r<=0 colapsa os dois lados — medido).
-/// |x| = r e |x| != r EXIGEM r >= 0 estabelecido (r<0 quebra a equivalência: medido
-/// |x|=−2 falso vs x=−2∨x=2 verdadeiro) => sem NonNegative(radius) recusa
-/// "sign_premise_missing". Padrão fora de Fn(Abs,...) relacional binário => recusa
-/// "abs_pattern_expected".
+/**
+ * @details Expande uma desigualdade com valor absoluto no lado esquerdo em casos estruturais.
+ * @param constraint Constraint com |arg| no lado esquerdo.
+ * @param hypotheses Hipóteses de sinal do raio.
+ * @return Outcome com sistema equivalente (conjunção ou disjunção de casos), ou recusa nomeada.
+ * @note Para <, <=, >, >= vale para qualquer raio real; = e != exigem NonNegative do raio, senão recusam "sign_premise_missing". Padrão fora de Fn(Abs,...) recusa "abs_pattern_expected".
+ */
 SYMMATH_API RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
                                                  const Assumptions& hypotheses = {});
 

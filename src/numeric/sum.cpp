@@ -54,8 +54,16 @@ struct Accumulator {
   bool complete = true;
 };
 
-// Percorre k = first, first+step, ... até last (inclusive). Qualquer parcela não amostrável aborta:
-// acumulação parcial não se publica como resultado (ausência honesta no chamador).
+/**
+ * @details Acumula parcelas exatas de termo no intervalo racional dado.
+ * @param first primeiro termo do índice.
+ * @param last último termo do índice, inclusive.
+ * @param step passo do índice.
+ * @param identity elemento neutro da acumulação.
+ * @param is_product true para produto, false para soma.
+ * @return Acumulador com total e complete indicando se todas as parcelas foram avaliáveis.
+ * @note Acumulação parcial não se publica como resultado.
+ */
 Accumulator accumulate(const Expression& term, const Expression& index, const Rational& first,
                        const Rational& last, const Rational& step, Rational identity,
                        bool is_product) {
@@ -75,12 +83,18 @@ constexpr long long kWindowSamples = 24;   // janela de medição da cauda (dete
 
 // abs_rational: versão única em internal/rat_detail.hpp (detail::rat_abs).
 
+/**
+ * @details Calcula a razão a/b preservando o sinal.
+ * @return Razão racional, ou Rational(0) quando a divisão não é possível.
+ */
 Rational ratio(const Rational& a, const Rational& b) {   // a/b com sinal preservado
   return canon_rat_div(a, b).value_or(Rational(0));
 }
 
-// Amostra t_k em k = first + j·step (j < count): qualquer parcela fora da trajetória exata ou
-// nula aborta — sem amostra não há critério medido, logo não há publicação (ausência honesta).
+/**
+ * @details Amostra termos exatos da janela inicial de aceleração.
+ * @return Termos racionais da janela, ou std::nullopt para parcela não exata ou nula.
+ */
 std::optional<std::vector<Rational>> sample_window(const Expression& term, const Expression& index,
                                                    const Rational& first, const Rational& step,
                                                    long long count) {
@@ -94,7 +108,10 @@ std::optional<std::vector<Rational>> sample_window(const Expression& term, const
   return terms;
 }
 
-// Somas parciais prefixo EXATAS dos termos medidos (base do ε-algoritmo e das cotas).
+/**
+ * @details Calcula as somas parciais prefixo exatas dos termos medidos.
+ * @return Soma acumulada para cada prefixo, na ordem dos termos.
+ */
 std::vector<Rational> partial_sums_of(const std::vector<Rational>& terms) {
   std::vector<Rational> sums;
   Rational running(0);
@@ -105,8 +122,10 @@ std::vector<Rational> partial_sums_of(const std::vector<Rational>& terms) {
   return sums;
 }
 
-// Rota AlternatingSigns: sinal estritamente alternado E módulo estritamente decrescente na janela
-// MEDIDA => Leibniz sob medição: |cauda| ≤ próximo termo omitido (margem ×2 documentada abaixo).
+/**
+ * @details Verifica se a janela é estritamente alternante em sinal e decrescente em módulo.
+ * @return true quando a janela satisfaz a condição medida de AlternatingSigns.
+ */
 bool window_alternating_decreasing(const std::vector<Rational>& terms) {
   Rational previous_magnitude{0};
   int last_sign = 0;
@@ -123,8 +142,10 @@ bool window_alternating_decreasing(const std::vector<Rational>& terms) {
   return true;
 }
 
-// Rota Wynn: razões |t_{j+1}/t_j| da janela DEVEM ser monotonamente NÃO-CRESCENTES (medidas) e a
-// última < 1 — condição de aplicação verificável; nullopt fora dela (ex.: 1/k³ tem razões crescentes).
+/**
+ * @details Mede a última razão de módulos quando as razões são não crescentes e menores que 1.
+ * @return Última razão medida, ou std::nullopt fora da condição verificável.
+ */
 std::optional<Rational> measured_ratio_bound(const std::vector<Rational>& terms) {
   Rational last_ratio{0};
   bool have_first = false;
@@ -138,8 +159,10 @@ std::optional<Rational> measured_ratio_bound(const std::vector<Rational>& terms)
   return last_ratio;                             // q < 1 medido e não-crescente ao longo da janela
 }
 
-// ε-algoritmo de Wynn sobre somas parciais EXATAS (colunas ε_{-1}=0 e ε_0=S; recursão
-// ε_{k+1}[i] = ε_{k−1}[i+1] + 1/(ε_k[i+1] − ε_k[i])). Denominador nulo → nullopt honesto.
+/**
+ * @details Estima a soma por extrapolação do algoritmo epsilon de Wynn sobre somas parciais exatas.
+ * @return Estimativa extrapolada, ou std::nullopt para denominador nulo ou ordem insuficiente.
+ */
 std::optional<Rational> wynn_estimate(const std::vector<Rational>& sums) {
   const std::size_t count = sums.size();
   if (count < 4) return std::nullopt;
@@ -165,8 +188,11 @@ std::optional<Rational> wynn_estimate(const std::vector<Rational>& sums) {
   return columns[last_even_column].front();
 }
 
-// Resultado de AUSÊNCIA nomeada: status opcional (Diverged quando há evidência mensurada de
-// crescimento) mantendo FailureKind explícito — enum público não ganhou membro novo nesta rodada.
+/**
+ * @details Monta um resultado de ausência com o status dado.
+ * @param status status de ausência, como Diverged ou NotConverged.
+ * @return NSumResult com falha NotSupported e aviso ConvergenceNotVerified.
+ */
 NSumResult uncalled_sum(NumericStatus status) {
   NSumResult result;
   result.status = status;                                  // Diverged ou NotConverged
@@ -174,8 +200,12 @@ NSumResult uncalled_sum(NumericStatus status) {
   return result;                                            // failure NotSupported por padrão
 }
 
-// Publicação com cota Estimated genuína: centro + raio medido; convergence_verified espelha as
-// medições executadas (option verify_convergence desliga SELA o selo, jamais o número).
+/**
+ * @details Publica um resultado com cota Estimated a partir de centro e raio medidos.
+ * @param verified indica se a convergência foi verificada.
+ * @return NSumResult convergido com método, centro e raio.
+ * @note WynnEpsilon inclui o aviso ExtrapolationUsed.
+ */
 NSumResult estimated_result(SumMethod method, const Rational& center, const Rational& radius,
                             bool verified) {
   NSumResult result;
@@ -189,6 +219,10 @@ NSumResult estimated_result(SumMethod method, const Rational& center, const Rati
   return result;
 }
 
+/**
+ * @details Monta o resultado exato de uma acumulação direta completa.
+ * @return NSumResult Rigorous de erro zero com convergência verificada.
+ */
 NSumResult direct_result(const Accumulator& acc) {
   NSumResult result;
   result.value = Approximation{acc.total, Rational(0), BoundKind::Rigorous};
@@ -199,14 +233,20 @@ NSumResult direct_result(const Accumulator& acc) {
   return result;
 }
 
+/**
+ * @details Monta um resultado de ausência declarado.
+ * @return NSumResult NotConverged com falha NotSupported e aviso ConvergenceNotVerified.
+ */
 NSumResult absent_sum() {
   NSumResult result;
   result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
   return result;   // status NotConverged + failure NotSupported por padrão: ausência declarada
 }
 
-// Validação estrutURAL compartilhada (índice símbolo, step racional != 0) — nullopt em
-// entrada inválida (ausência declarada no chamador); extremos seguem sendo domain logic.
+/**
+ * @details Valida índice símbolo e passo racional não zero.
+ * @return Par índice e passo, ou std::nullopt para entrada inválida.
+ */
 std::optional<std::pair<Expression, Rational>> validated_index_step(
     const Expression& index, const Expression& step_expr) {
   if (index.type() != NodeType::Symbol) return std::nullopt;
@@ -215,7 +255,10 @@ std::optional<std::pair<Expression, Rational>> validated_index_step(
   return std::make_pair(index, *step);
 }
 
-// Operandos FINITOS completos (todos os três extremos em Q): o caminho da Fase 5b.
+/**
+ * @details Extrai os operandos finitos racionais de índice, extremos e passo.
+ * @return Array com first, last e step, ou std::nullopt quando algum extremo não é racional.
+ */
 std::optional<std::array<Rational, 3>> finite_operands(const Expression& index,
                                                        const Expression& first_expr,
                                                        const Expression& last_expr,
@@ -228,10 +271,10 @@ std::optional<std::array<Rational, 3>> finite_operands(const Expression& index,
   return std::array<Rational, 3>{*first, *last, shape->second};
 }
 
-// Fallback DOUBLE quando eval_exact não cobre o termo (ex.: log(2)·2^k, exp(1), gamma(3)):
-// acumula em binary64 e publica Estimated com raio de arredondamento sequencial
-// (n·u·Σ|termos|, u = 2^-53; produto usa n·u·|total|). Parcela não amostrável ou
-// não-finita ⇒ ausência honesta. Intervalo finito esgotado É a prova de convergência.
+/**
+ * @details Acumula em double quando a avaliação exata não cobre o termo.
+ * @return NSumResult Estimated com raio de arredondamento sequencial, ou ausência para parcela não amostrável ou não finita.
+ */
 NSumResult double_accumulation(const Expression& term, const Expression& index,
                                const std::array<Rational, 3>& operands, bool is_product) {
   double total = is_product ? 1.0 : 0.0;
@@ -259,6 +302,10 @@ NSumResult double_accumulation(const Expression& term, const Expression& index,
   return result;
 }
 
+/**
+ * @details Acumula sobre operandos finitos, tentando o caminho exato e depois o double.
+ * @return NSumResult exato quando completo, Estimated quando amostrável em double, ou ausência.
+ */
 NSumResult finite_accumulation(const Expression& term, const Expression& index,
                                const std::array<Rational, 3>& operands, Rational identity,
                                bool is_product) {
@@ -268,16 +315,20 @@ NSumResult finite_accumulation(const Expression& term, const Expression& index,
   return double_accumulation(term, index, operands, is_product);
 }
 
-// Evidência mensurada de divergência: o último termo NÃO é menor que o primeiro => tendência de
-// crescimento dentro da janela; somar assim não converge a zero (caso adversarial nomeado).
+/**
+ * @details Indica evidência medida de crescimento pela comparação do último termo com o primeiro.
+ * @return true quando o último termo não é menor em módulo que o primeiro.
+ */
 bool shows_growth(const std::vector<Rational>& terms) {
   return !(detail::rat_abs(terms.back()) < detail::rat_abs(terms.front()));
 }
 
-// Publicação AlternatingSigns: centro = parcial direta; raio = 2·|último termo| (Leibniz medido com
-// margem de保守 para monotonicidade apenas MEDIDA na janela). Cross-check: se o ε de Wynn é
-// calculável, o desvio entre centros precisa caber na mesma margem — senão AUSÊNCIA por
-// desacordo entre métodos (nunca escolha silenciosa de um só).
+/**
+ * @details Publica a rota AlternatingSigns com centro na última parcial e raio medido.
+ * @param verified indica se a convergência foi verificada.
+ * @return NSumResult Estimated com centro e raio 2·|último termo|.
+ * @note A monotonicidade é apenas medida na janela.
+ */
 NSumResult alternating_publication(const std::vector<Rational>& terms,
                                    const std::vector<Rational>& partials,
                                    const std::optional<Rational>& wynn, bool verified) {
@@ -291,9 +342,11 @@ NSumResult alternating_publication(const std::vector<Rational>& terms,
   return estimated_result(SumMethod::AlternatingSigns, partials.back(), radius, verified);
 }
 
-// Publicação Wynn/ratio: cauda geométrica cotada |t_M|·q/(1−q) sob razões medidas não-crescentes;
-// centro = ε-extrapolado quando disponível (aviso ExtrapolationUsed) e aceito somente se seu desvio
-// das parciais couber em 2×a cota (self-check independente dentro da biblioteca).
+/**
+ * @details Publica a rota de razão com cauda geométrica cotada.
+ * @param verified indica se a convergência foi verificada.
+ * @return NSumResult com centro parcial ou extrapolado de Wynn, ou ausência quando a extrapolação foge da cota.
+ */
 NSumResult ratio_publication(const std::vector<Rational>& terms,
                              const std::vector<Rational>& partials,
                              const std::optional<Rational>& wynn, const Rational& q,
@@ -310,8 +363,10 @@ NSumResult ratio_publication(const std::vector<Rational>& terms,
   return estimated_result(SumMethod::WynnEpsilon, *wynn, *radius, verified);
 }
 
-// Roteador do caminho SEMI-INFINITO: exige primeiro extremo em Q e último FORA de Q; rotas
-// explícitas Euler–Maclaurin/Direct ficam ausentes (gap declarado, sem palpite).
+/**
+ * @details Roteia o caminho semi-infinito pelas rotas medidas de aceleração.
+ * @return NSumResult publicado pela rota aplicável, ou ausência para método fora da dobra.
+ */
 NSumResult accelerated_sum(const Expression& term, const Expression& index, const Rational& first,
                            const Rational& step, const NSumOptions& options) {
   if (options.method == SumMethod::EulerMaclaurin || options.method == SumMethod::Direct)
@@ -335,8 +390,10 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
   return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);
 }
 
-// Despacho: extremos finitos seguem a acumulacão exata da Fase 5b; último fora de Q ativa a
-// aceleração honesta; qualquer outra mistura permanece AUSÊNCIA declarada.
+/**
+ * @details Despacha entre acumulação finita e aceleração semi-infinita.
+ * @return NSumResult do caminho aplicável, ou ausência declarada para mistura de extremos.
+ */
 NSumResult sum_or_accelerated(const Expression& term, const Expression& index,
                               const Expression& first_expr, const Expression& last_expr,
                               const Expression& step_expr, const NSumOptions& options) {

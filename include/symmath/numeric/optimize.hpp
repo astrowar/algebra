@@ -17,6 +17,10 @@ namespace symmath {
 
 enum class OptimizationScope { Local, GlobalAttempt };
 
+/**
+ * @details Devolve o nome diagnóstico do escopo de otimização.
+ * @return Nome ASCII do escopo, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* optimization_scope_name(OptimizationScope scope);
 
 struct OptimizationResult {
@@ -32,27 +36,54 @@ struct OptimizationResult {
   // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
   std::vector<NumericWarning> warnings;
 
+  /**
+   * @details Verifica se a otimização convergiu sem falha tipada.
+   * @return true quando status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Encontra um mínimo local da função objetivo a partir dos pontos iniciais.
+ * @param starts pontos iniciais de partida.
+ * @return Resultado da otimização com valor, ponto, escopo e status.
+ * @note Restrições não vazias devolvem ausência com reason "unsupported_constraints"; o valor é Estimated, nunca Rigorous.
+ */
 SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
                                             const std::vector<StartPoint>& starts,
                                             const std::vector<Expression>& constraints = {},
                                             const NumericOptions& options = {});
 
+/**
+ * @details Encontra um mínimo local da função objetivo a partir de zero em cada variável.
+ * @param variables variáveis de decisão, partidas do zero.
+ * @return Resultado da otimização com valor, ponto, escopo e status.
+ * @note O escopo é Local.
+ */
 SYMMATH_API OptimizationResult n_minimize(const Expression& objective,
                                           const std::vector<Expression>& variables,
                                           const std::vector<Expression>& constraints = {},
                                           const NumericOptions& options = {});
 
-// Projeções finas: maximizar é minimizar o negativo. Existem separadas só por legibilidade.
+/**
+ * @details Encontra um máximo local da função objetivo a partir dos pontos iniciais.
+ * @param starts pontos iniciais de partida.
+ * @return Resultado da otimização com valor, ponto, escopo e status.
+ * @note O escopo é Local; o valor é Estimated, nunca Rigorous.
+ */
 SYMMATH_API OptimizationResult find_maximum(const Expression& objective,
                                             const std::vector<StartPoint>& starts,
                                             const std::vector<Expression>& constraints = {},
                                             const NumericOptions& options = {});
 
+/**
+ * @details Encontra um máximo local da função objetivo a partir de zero em cada variável.
+ * @param variables variáveis de decisão, partidas do zero.
+ * @return Resultado da otimização com valor, ponto, escopo e status.
+ * @note O escopo é Local.
+ */
 SYMMATH_API OptimizationResult n_maximize(const Expression& objective,
                                           const std::vector<Expression>& variables,
                                           const std::vector<Expression>& constraints = {},

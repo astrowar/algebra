@@ -11,12 +11,23 @@ namespace algebra_detail {
 
 namespace {
 
+/**
+ * @details Constrói o polinômio canônico constante 1.
+ * @return CanonPoly com o único monômio vazio de coeficiente 1.
+ */
 CanonPoly poly_one() {
   CanonPoly poly;
   poly.emplace(MonoKey{}, Rational(1));
   return poly;
 }
 
+/**
+ * @details Registra recursivamente os átomos de uma expressão no mapa de átomos dentro do orçamento.
+ * @param expr Expressão percorrida.
+ * @param atoms Mapa átomo para expressão de origem, atualizado.
+ * @param budget Orçamento consumido pelo percurso.
+ * @return Nenhum valor; símbolos, constantes e funções são registrados quando o orçamento permite.
+ */
 void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return;
   if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Constant ||
@@ -27,6 +38,13 @@ void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_atoms(ast_arg_at(expr, i), atoms, budget);
 }
 
+/**
+ * @details Eleva um racional a um expoente inteiro não negativo multiplicando dentro do orçamento.
+ * @param value Racional elevado.
+ * @param exponent Expoente inteiro.
+ * @param budget Orçamento consumido por multiplicação.
+ * @return Potência quando o orçamento é suficiente; nullopt sob esgotamento.
+ */
 std::optional<Rational> pow_rational(const Rational& value, long long exponent,
                                      CanonBudget& budget) {
   Rational acc(1);
@@ -37,6 +55,13 @@ std::optional<Rational> pow_rational(const Rational& value, long long exponent,
   return acc;
 }
 
+/**
+ * @details Converte e soma termos como razão de polinômios canônicos.
+ * @param terms Termos somados.
+ * @param assumptions Hipóteses da conversão.
+ * @param budget Orçamento consumido.
+ * @return RatFn soma quando todos os termos convertem; nullopt caso contrário.
+ */
 std::optional<RatFn> add_terms(const std::vector<Expression>& terms,
                                const Assumptions& assumptions, CanonBudget& budget) {
   std::optional<RatFn> acc;
@@ -49,6 +74,13 @@ std::optional<RatFn> add_terms(const std::vector<Expression>& terms,
   return acc;
 }
 
+/**
+ * @details Converte e multiplica fatores como razão de polinômios canônicos.
+ * @param factors Fatores multiplicados.
+ * @param assumptions Hipóteses da conversão.
+ * @param budget Orçamento consumido.
+ * @return RatFn produto quando todos os fatores convertem; nullopt caso contrário.
+ */
 std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
                                  const Assumptions& assumptions, CanonBudget& budget) {
   std::optional<RatFn> acc;
@@ -63,6 +95,11 @@ std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
 
 // Achatamento associativo (Add/Mul) vive UMA vez em poly_canon::canon_flatten — ver .hpp.
 
+/**
+ * @details Obtém a magnitude de um expoente inteiro negativo de um nó Pow de dois argumentos.
+ * @param expr Nó consultado.
+ * @return Valor positivo −expoente quando o expoente é inteiro negativo; nullopt caso contrário.
+ */
 std::optional<long long> negative_integer_exponent(const Expression& expr) {
   if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != NodeType::Rational)
     return std::nullopt;
@@ -73,17 +110,34 @@ std::optional<long long> negative_integer_exponent(const Expression& expr) {
   return -exponent.numerator().to_long_long();
 }
 
+/**
+ * @details Testa se uma expressão é uma potência com expoente inteiro negativo.
+ * @param expr Expressão consultada.
+ * @return true somente para Pow de dois argumentos com expoente inteiro negativo.
+ */
 bool is_negative_integer_power(const Expression& expr) {
   return expr.type() == NodeType::Pow && negative_integer_exponent(expr).has_value();
 }
 
 }  // namespace
 
+/**
+ * @details Converte um polinômio canônico em expressão usando o registro de átomos.
+ * @param poly Polinômio canônico renderizado.
+ * @param atoms Registro de átomos.
+ * @return Expressão renderizada; nullopt quando algum átomo não está no registro.
+ */
 std::optional<Expression> render_poly(const CanonPoly& poly, const AtomMap& atoms) {
   // Renderização única e determinística: poly_canon::canon_render com ordem por grau.
   return canon_render(poly, atoms, CanonRenderOrder::DegreeDesc);
 }
 
+/**
+ * @details Testa se um monômio menciona um átomo.
+ * @param mono Monômio consultado.
+ * @param atom Átomo pesquisado.
+ * @return true se algum fator do monômio usa o átomo.
+ */
 bool mono_mentions(const MonoKey& mono, AtomId atom) {
   for (const auto& entry : mono)
     // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — sem texto transitório.
@@ -91,12 +145,24 @@ bool mono_mentions(const MonoKey& mono, AtomId atom) {
   return false;
 }
 
+/**
+ * @details Obtém o expoente de um átomo em um monômio.
+ * @param mono Monômio consultado.
+ * @param atom Átomo cuja ocorrência é medida.
+ * @return Expoente do átomo; -1 quando ausente.
+ */
 long long degree_in(const MonoKey& mono, AtomId atom) {
   for (const auto& entry : mono)
     if (entry.first == atom) return entry.second;   // id direto (forma canônica R1)
   return -1;
 }
 
+/**
+ * @details Coleta os átomos expressionalmente presentes na árvore.
+ * @param expr Árvore inspecionada.
+ * @param budget Orçamento consumido.
+ * @return Registro de átomos com suas chaves canônicas; nullopt quando o orçamento esgota.
+ */
 std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null()) return std::nullopt;
   AtomMap atoms;
@@ -106,6 +172,12 @@ std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget
 }
 
 
+/**
+ * @details Testa se um polinômio é univariado em um átomo.
+ * @param poly Polinômio consultado.
+ * @param atom Átomo da variável.
+ * @return true somente quando todo monômio usa no máximo esse átomo.
+ */
 bool poly_univariate_in(const CanonPoly& poly, AtomId atom) {
   for (const auto& [mono, coeff] : poly)
     for (const auto& [key, exp] : mono)
@@ -113,12 +185,24 @@ bool poly_univariate_in(const CanonPoly& poly, AtomId atom) {
   return true;
 }
 
+/**
+ * @details Testa se um polinômio menciona um átomo.
+ * @param poly Polinômio consultado.
+ * @param atom Átomo pesquisado.
+ * @return true se algum monômio menciona o átomo.
+ */
 bool poly_mentions(const CanonPoly& poly, AtomId atom) {
   for (const auto& [mono, coeff] : poly)
     if (mono_mentions(mono, atom)) return true;
   return false;
 }
 
+/**
+ * @details Obtém o grau máximo de um átomo em um polinômio.
+ * @param poly Polinômio consultado.
+ * @param atom Átomo cuja ocorrência é medida.
+ * @return Grau máximo do átomo; -1 quando ausente.
+ */
 long long poly_degree_in(const CanonPoly& poly, AtomId atom) {
   long long best = -1;
   for (const auto& [mono, coeff] : poly)
@@ -126,6 +210,14 @@ long long poly_degree_in(const CanonPoly& poly, AtomId atom) {
   return best;
 }
 
+/**
+ * @details Avalia um polinômio univariado exatamente em um racional.
+ * @param poly Polinômio univariado.
+ * @param atom Átomo da variável.
+ * @param value Ponto de avaliação.
+ * @param budget Orçamento consumido.
+ * @return Valor exato; nullopt para monômio não univariado ou orçamento esgotado.
+ */
 std::optional<Rational> poly_eval_at(const CanonPoly& poly, AtomId atom,
                                      const Rational& value, CanonBudget& budget) {
   if (!poly_univariate_in(poly, atom)) return std::nullopt;
@@ -143,7 +235,11 @@ std::optional<Rational> poly_eval_at(const CanonPoly& poly, AtomId atom,
 namespace {
 
 
-// Reduz o líder a unidade: gcd mônico (coeficiente líder == 1).
+/**
+ * @details Normaliza um polinômio escalando-o para forma mônica.
+ * @param poly Polinômio normalizado.
+ * @return Polinômio mônico; zero permanece zero.
+ */
 CanonPoly monic_scale(const CanonPoly& poly) {
   const auto lead = canon_poly_lead_mono(poly);
   if (!lead) return poly;
@@ -154,8 +250,11 @@ CanonPoly monic_scale(const CanonPoly& poly) {
   return scaled;
 }
 
-// [POLÍTICA-STRINGS] átomos por ID em ORDEM LÉXICA histórica (atom_key_less ≡ < das strings:
-// mesma escolha determinística de antes, sem materializar texto).
+/**
+ * @details Lista os átomos distintos de um polinômio canônico.
+ * @param poly Polinômio consultado.
+ * @return AtomIds únicos em ordem de aparição.
+ */
 std::vector<AtomId> atom_keys_of(const CanonPoly& poly) {
   std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
@@ -166,6 +265,11 @@ std::vector<AtomId> atom_keys_of(const CanonPoly& poly) {
   return keys;
 }
 
+/**
+ * @details Lista os átomos presentes tanto no numerador quanto no denominador de uma razão.
+ * @param fn Razão consultada.
+ * @return Átomos comuns, em ordem léxica de chave.
+ */
 std::vector<AtomId> shared_atoms(const RatFn& fn) {
   const std::vector<AtomId> den_keys = atom_keys_of(fn.den);
   std::vector<AtomId> result;
@@ -176,6 +280,13 @@ std::vector<AtomId> shared_atoms(const RatFn& fn) {
 
 }  // namespace
 
+/**
+ * @details Converte uma expressão em razão de polinômios canônicos.
+ * @param expr Expressão convertida.
+ * @param assumptions Hipóteses usadas na conversão.
+ * @param budget Orçamento consumido.
+ * @return Razão de polinômios; nullopt fora do domínio racional suportado.
+ */
 std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget) {
   if (expr.is_null()) return std::nullopt;
@@ -205,6 +316,13 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
   }
 }
 
+/**
+ * @details Soma duas razões de polinômios canônicos.
+ * @param left Somando da esquerda.
+ * @param right Somando da direita.
+ * @param budget Orçamento consumido.
+ * @return Razão da soma; nullopt quando o orçamento esgota.
+ */
 std::optional<RatFn> rf_add(const RatFn& left, const RatFn& right, CanonBudget& budget) {
   const auto nd = canon_poly_mul(left.num, right.den, budget);
   const auto md = canon_poly_mul(right.num, left.den, budget);
@@ -213,6 +331,13 @@ std::optional<RatFn> rf_add(const RatFn& left, const RatFn& right, CanonBudget& 
   return RatFn{canon_poly_add(*nd, *md), *dd};
 }
 
+/**
+ * @details Multiplica duas razões de polinômios canônicos.
+ * @param left Fator da esquerda.
+ * @param right Fator da direita.
+ * @param budget Orçamento consumido.
+ * @return Razão do produto; nullopt quando o orçamento esgota.
+ */
 std::optional<RatFn> rf_mul(const RatFn& left, const RatFn& right, CanonBudget& budget) {
   const auto nn = canon_poly_mul(left.num, right.num, budget);
   const auto dd = canon_poly_mul(left.den, right.den, budget);
@@ -220,11 +345,24 @@ std::optional<RatFn> rf_mul(const RatFn& left, const RatFn& right, CanonBudget& 
   return RatFn{*nn, *dd};
 }
 
+/**
+ * @details Inverte uma razão de polinômios trocando numerador e denominador.
+ * @param fn Razão invertida.
+ * @param budget Orçamento consumido.
+ * @return Razão recíproca; nullopt quando o denominador é zero.
+ */
 std::optional<RatFn> rf_reciprocal(const RatFn& fn, CanonBudget& budget) {
   if (canon_is_zero(fn.num) || !canon_budget_spend(budget, 1)) return std::nullopt;
   return RatFn{fn.den, fn.num};
 }
 
+/**
+ * @details Eleva uma razão de polinômios a expoente inteiro.
+ * @param fn Razão elevada.
+ * @param exponent Expoente inteiro.
+ * @param budget Orçamento consumido.
+ * @return Razão elevada; nullopt quando o orçamento esgota ou a base é zero com expoente negativo.
+ */
 std::optional<RatFn> rf_pow(const RatFn& fn, long long exponent, CanonBudget& budget) {
   RatFn acc{poly_one(), poly_one()};
   RatFn base = fn;
@@ -245,10 +383,22 @@ std::optional<RatFn> rf_pow(const RatFn& fn, long long exponent, CanonBudget& bu
   return acc;
 }
 
+/**
+ * @details Testa se o denominador de uma razão é o polinômio unitário.
+ * @param fn Razão consultada.
+ * @return true somente quando o denominador é o monômio vazio de coeficiente 1.
+ */
 bool rf_den_is_one(const RatFn& fn) {
   return fn.den.size() == 1 && fn.den.begin()->first.empty() && fn.den.begin()->second.is_one();
 }
 
+/**
+ * @details Calcula o gcd mônico de dois polinômios univariados do mesmo átomo por Euclides.
+ * @param a Polinômio da esquerda.
+ * @param b Polinômio da direita.
+ * @param budget Orçamento consumido.
+ * @return Gcd mônico; nullopt quando ambos são zero, o orçamento esgota ou um passo falha.
+ */
 std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonBudget& budget) {
   if (canon_is_zero(a) && canon_is_zero(b)) return std::nullopt;
   if (canon_is_zero(a)) return monic_scale(b);
@@ -265,6 +415,12 @@ std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonB
   return monic_scale(x);
 }
 
+/**
+ * @details Cancela fatores comuns entre numerador e denominador de uma razão.
+ * @param fn Razão reduzida.
+ * @param budget Orçamento consumido.
+ * @return Razão com monômio comum e conteúdo constante comum cancelados; nullopt quando a redução falha.
+ */
 std::optional<RatFn> rf_reduce(const RatFn& fn, CanonBudget& budget) {
   // Cancelamento monominal comum (qualquer número de átomos): pi*e/(pi*e) -> 1, x*y+x / x -> y+1.
   // Antes só o caso univariado de UM átomo compartilhado reduzia (medido: (pi/e)*(e/pi)
@@ -296,6 +452,12 @@ std::optional<RatFn> rf_reduce(const RatFn& fn, CanonBudget& budget) {
   return RatFn{num_step->first, den_step->first};
 }
 
+/**
+ * @details Converte uma razão de polinômios em expressão.
+ * @param fn Razão convertida.
+ * @param atoms Registro de átomos.
+ * @return Expressão renderizada; nullopt quando um átomo não está no registro.
+ */
 std::optional<Expression> rf_to_expr(const RatFn& fn, const AtomMap& atoms) {
   if (canon_is_zero(fn.num)) return number(0);
   const auto numerator = render_poly(fn.num, atoms);
@@ -311,6 +473,12 @@ std::optional<Expression> rf_to_expr(const RatFn& fn, const AtomMap& atoms) {
 
 namespace {
 
+/**
+ * @details Coleta recursivamente as bases de potências com expoente inteiro negativo sem duplicar.
+ * @param expr Expressão percorrida.
+ * @param out Destino das bases de denominador, atualizado.
+ * @return Nenhum valor; cada base distinta é acrescentada uma vez.
+ */
 void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
   if (expr.is_null()) return;
   if (is_negative_integer_power(expr)) {
@@ -322,10 +490,23 @@ void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
 
 }  // namespace
 
+/**
+ * @details Coleta os denominadores estruturais de uma expressão em pré-ordem com deduplicação.
+ * @param expr Árvore percorrida.
+ * @param out Destino dos denominadores coletados.
+ * @return Nenhum valor; bases de Pow com expoente inteiro negativo são acrescentadas sem duplicatas.
+ */
 void collect_denominators(const Expression& expr, std::vector<Expression>& out) {
   walk_denominators(expr, out);
 }
 
+/**
+ * @details Extrai a forma linear de um polinômio canônico em um átomo.
+ * @param poly Polinômio canônico consultado.
+ * @param atom Átomo da variável.
+ * @param variable Expressão da variável.
+ * @return LinearForm c*v + d com slope não nulo; nullopt para monômio não linear ou slope zero.
+ */
 std::optional<LinearForm> as_linear(const CanonPoly& poly, AtomId atom,
                                     const Expression& variable) {
   Rational slope;
@@ -345,6 +526,11 @@ std::optional<LinearForm> as_linear(const CanonPoly& poly, AtomId atom,
   return LinearForm{variable, slope, intercept};
 }
 
+/**
+ * @details Obtém a raiz de uma forma linear.
+ * @param form Forma linear consultada.
+ * @return Raiz exata -intercept/slope; zero defensivo quando slope é zero.
+ */
 Rational linear_root(const LinearForm& form) {
   // as_linear garante slope != 0; a ausência defensiva vira zero (nunca trap).
   return canon_rat_div(canon_rat_neg(form.intercept), form.slope).value_or(Rational());

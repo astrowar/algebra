@@ -42,6 +42,12 @@ constexpr std::size_t kMaxPoleConditions = 16;
 
 // --- utilidades densas (grau CRESCENTE, mesma convenção de solver_detail) ------------------
 
+/**
+ * @details Multiplica cada coeficiente de um polinômio denso crescente por um racional exato.
+ * @param poly polinômio denso.
+ * @param factor fator racional.
+ * @return Polinômio escalado, na mesma convenção crescente.
+ */
 DensePoly scalar_times(const DensePoly& poly, const Rational& factor) {
   DensePoly out;
   out.reserve(poly.size());
@@ -49,7 +55,10 @@ DensePoly scalar_times(const DensePoly& poly, const Rational& factor) {
   return out;
 }
 
-// a − b com padding de zeros: base do passo "phi ← phi − A·ĥ" do cover-up.
+/**
+ * @details a − b com padding de zeros: base do passo "phi ← phi − A·ĥ" do cover-up.
+ * @return DensePoly produzido pela operação.
+ */
 DensePoly poly_minus(const DensePoly& left, const DensePoly& right) {
   const std::size_t size = std::max(left.size(), right.size());
   DensePoly out(size, Rational{});
@@ -62,6 +71,11 @@ DensePoly poly_minus(const DensePoly& left, const DensePoly& right) {
   return out;
 }
 
+/**
+ * @details Indica se todos os coeficientes de um polinômio denso são zero.
+ * @param poly polinômio denso.
+ * @return True quando nenhum coeficiente é diferente de zero.
+ */
 bool is_zero_poly(const DensePoly& poly) {
   for (const Rational& coeff : poly)
     if (!coeff.is_zero()) return false;
@@ -78,7 +92,10 @@ struct NormalizedRational {
   // transitório — a identidade da variável vive no MonoKey/AtomId já canônico.
 };
 
-// Ambos lados polynomializáveis E univariados em `var`; registra átomos p/ canon_render.
+/**
+ * @details Ambos lados polynomializáveis E univariados em `var`; registra átomos p/ canon_render.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<NormalizedRational> normalize_pair(const Expression& numerator,
                                                  const Expression& denominator,
                                                  const Expression& var) {
@@ -102,6 +119,11 @@ std::optional<NormalizedRational> normalize_pair(const Expression& numerator,
   return pair;
 }
 
+/**
+ * @details Determina o maior grau em `var` presente em um polinômio canônico.
+ * @param poly polinômio canônico.
+ * @return Grau máximo, ou 0 quando não há monômio com variável.
+ */
 long long degree_in_var(const CanonPoly& poly) {
   long long degree = 0;
   for (const auto& entry : poly)
@@ -112,11 +134,22 @@ long long degree_in_var(const CanonPoly& poly) {
 
 // --- sondagem de raízes racionais (teorema das raízes racionais; técnica de solve.cpp) ------
 
+/**
+ * @details Calcula o mínimo múltiplo comum de dois inteiros, devolvendo 1 quando o mdc é zero.
+ * @param a primeiro inteiro.
+ * @param b segundo inteiro.
+ * @return mmc(a, b).
+ */
 Integer lcm_two(const Integer& a, const Integer& b) {
   const Integer g = igcd(a, b);
   return g.is_zero() ? Integer{1} : a / g * b;
 }
 
+/**
+ * @details Calcula o mmc dos denominadores de todos os coeficientes de um polinômio denso.
+ * @param poly polinômio denso.
+ * @return Escala inteira comum dos denominadores.
+ */
 Integer coefficient_scale(const DensePoly& poly) {
   Integer scale{1};
   for (const Rational& coeff : poly) scale = lcm_two(scale, coeff.denominator());
@@ -128,9 +161,11 @@ struct RootProbe {
   bool probe_budget_hit = false;
 };
 
-// Próxima raiz racional: candidatos p/q com p | (L·a₀) e q | (L·aₙ), L = mmc dos denominadores
-// (raízes de f são raízes de L·f). Ordem determinística: q crescente, p crescente, + antes de −;
-// teto de sondagens devolve probe_budget_hit (ausência honesta, nunca lista truncada silenciosa).
+/**
+ * @details Próxima raiz racional: candidatos p/q com p | (L·a₀) e q | (L·aₙ), L = mmc dos denominadores (raízes de f são raízes de L·f).
+ * @return RootProbe produzido pela operação.
+ * @note Ordem determinística: q crescente, p crescente, + antes de −; teto de sondagens devolve probe_budget_hit (ausência honesta, nunca lista truncada silenciosa).
+ */
 RootProbe next_rational_root(const DensePoly& poly) {
   RootProbe probe;
   if (poly.size() < 2) return probe;
@@ -158,7 +193,10 @@ RootProbe next_rational_root(const DensePoly& poly) {
   return probe;
 }
 
-// Remove (x−root)^mult de `poly` (Ruffini repetido); mult sai por referência.
+/**
+ * @details Remove (x−root)^mult de `poly` (Ruffini repetido); mult sai por referência.
+ * @return DensePoly produzido pela operação.
+ */
 DensePoly strip_factor(DensePoly poly, const Rational& root, int& multiplicity) {
   multiplicity = 0;
   while (true) {
@@ -178,6 +216,11 @@ struct LinearFactorization {
   bool supported = true;
 };
 
+/**
+ * @details Fatora linearmente um denominador denso por raízes racionais repetidas, até residuar constante ou quadrática.
+ * @param denominator denominador denso.
+ * @return Grupos (raiz, multiplicidade), resíduo e flag de suporte quando o resíduo tem grau maior que 2 sem raiz.
+ */
 LinearFactorization factor_linear_part(const DensePoly& denominator) {
   LinearFactorization result;
   result.residual = denominator;
@@ -194,7 +237,10 @@ LinearFactorization factor_linear_part(const DensePoly& denominator) {
   return result;
 }
 
-// Termo elementar A/(x−a)^j pronto para recursão na tabela de integrate.cpp.
+/**
+ * @details Termo elementar A/(x−a)^j pronto para recursão na tabela de integrate.cpp.
+ * @return Expression produzido pela operação.
+ */
 Expression linear_term(const Rational& coeff, const Rational& root, int power,
                        const Expression& var) {
   const Expression base = make_add({var, canon_rat_expr(canon_rat_neg(root))});
@@ -206,8 +252,10 @@ struct CoverUpResult {
   DensePoly tail_num;              // numerador restante
   DensePoly tail_den;              // denominador restante (constante ou quadrática)
 };
-// Família A_m..A_1 de um fator na posição atual do cover-up (helper isolado para manter os
-// corpos curtos; qualquer falha de exatidão aborta a decomposição inteira).
+/**
+ * @details Família A_m..A_1 de um fator na posição atual do cover-up (helper isolado para manter os corpos curtos; qualquer falha de exatidão aborta a decomposição inteira).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool emit_linear_family(DensePoly& current, const DensePoly& cofactor, const Rational& root,
                         int multiplicity, const Expression& var, CoverUpResult& result) {
   for (int power = multiplicity; power >= 1; --power) {
@@ -225,9 +273,11 @@ bool emit_linear_family(DensePoly& current, const DensePoly& cofactor, const Rat
   return true;
 }
 
-// Método do cover-up (G&R 2.102): para cada fator (x−a)^m, da ordem máxima para a mínima,
-//   A_j = phi(a)/ĥ(a)  com ĥ = den sem (x−a)^m;  phi ← (phi − A_j·ĥ)/(x−a).
-// Toda aritmética é racional EXATA; qualquer desalinhamento vira nullopt (nunca palpite).
+/**
+ * @details Método do cover-up (G&R 2.102): para cada fator (x−a)^m, da ordem máxima para a mínima, A_j = phi(a)/ĥ(a)  com ĥ = den sem (x−a)^m;  phi ← (phi − A_j·ĥ)/(x−a).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Toda aritmética é racional EXATA; qualquer desalinhamento vira nullopt (nunca palpite).
+ */
 std::optional<CoverUpResult> cover_up(const DensePoly& denominator, const DensePoly& numerator,
                                       const std::vector<std::pair<Rational, int>>& groups,
                                       const Expression& var) {
@@ -250,7 +300,10 @@ std::optional<CoverUpResult> cover_up(const DensePoly& denominator, const DenseP
   return result;
 }
 
-// Parcela do caminho legado: cauda única (Ax²+Bx+C, Mx+N) vira um QuadraticPiece.
+/**
+ * @details Parcela do caminho legado: cauda única (Ax²+Bx+C, Mx+N) vira um QuadraticPiece.
+ * @return QuadraticPiece produzido pela operação.
+ */
 QuadraticPiece single_piece(const DensePoly& tail_den, const DensePoly& tail_num) {
   QuadraticPiece piece;
   piece.quad = tail_den;                                       // [C, B, A] crescente
@@ -259,9 +312,12 @@ QuadraticPiece single_piece(const DensePoly& tail_den, const DensePoly& tail_num
   return piece;
 }
 
-// Encerramento do plano próprio: valida o resíduo e carrega as parcelas quadráticas.
-// extra_pieces não-vazio (INT-02): cauda multi-quadrática já DECOMPSTA E PROVADA pela identidade
-// em prove_multi_identity — nada resta para validar aqui.
+/**
+ * @details Encerramento do plano próprio: valida o resíduo e carrega as parcelas quadráticas.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note extra_pieces não-vazio (INT-02): cauda multi-quadrática já DECOMPSTA E PROVADA pela identidade
+ * em prove_multi_identity — nada resta para validar aqui.
+ */
 std::optional<ProperPlan> assemble_plan(const CoverUpResult& covered,
                                         const std::vector<QuadraticPiece>& extra_pieces) {
   ProperPlan plan;
@@ -292,11 +348,22 @@ std::optional<ProperPlan> assemble_plan(const CoverUpResult& covered,
 // Fora da fronteira documentada no header: nullopt honesto, jamais palpite.
 constexpr std::size_t kMaxQuadFactors = 16;   // teto honesto de fatores (ausência > explodir)
 
+/**
+ * @details Remove zeros finais de um polinômio denso, preservando a convenção crescente.
+ * @param poly polinômio denso.
+ * @return Polinômio sem coeficientes finais zero.
+ */
 DensePoly trim_dense(DensePoly poly) {
   while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
   return poly;
 }
 
+/**
+ * @details Soma dois polinômios densos com preenchimento de zeros e remoção de zeros finais.
+ * @param left primeiro polinômio.
+ * @param right segundo polinômio.
+ * @return Soma densa aparada.
+ */
 DensePoly dense_add(const DensePoly& left, const DensePoly& right) {
   const std::size_t size = std::max(left.size(), right.size());
   DensePoly out(size, Rational{});
@@ -308,8 +375,10 @@ DensePoly dense_add(const DensePoly& left, const DensePoly& right) {
   return trim_dense(std::move(out));
 }
 
-// Produto densos (grau CRESCENTE), resto truncado a zero — mesma semântica do poly_mul
-// paramétrico da camada ExprPoly, sobre Racionais puros (solver_detail::DensePoly).
+/**
+ * @details Produto densos (grau CRESCENTE), resto truncado a zero — mesma semântica do poly_mul paramétrico da camada ExprPoly, sobre Racionais puros (solver_detail::DensePoly).
+ * @return DensePoly produzido pela operação.
+ */
 DensePoly dense_mul(const DensePoly& left, const DensePoly& right) {
   if (left.empty() || right.empty()) return {};
   DensePoly out(left.size() + right.size() - 1, Rational{});
@@ -319,8 +388,10 @@ DensePoly dense_mul(const DensePoly& left, const DensePoly& right) {
   return trim_dense(std::move(out));
 }
 
-// Lê G(u) de R(x): coeficientes ímpares DEVEM ser zero (fronteira do domínio — resíduos com
-// termo ímpar exigem fatoração quártica geral/resolvente cúbica, fora do domínio racional).
+/**
+ * @details Lê G(u) de R(x): coeficientes ímpares DEVEM ser zero (fronteira do domínio — resíduos com termo ímpar exigem fatoração quártica geral/resolvente cúbica, fora do domínio racional).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<DensePoly> even_restriction(const DensePoly& residual) {
   DensePoly even_u;
   for (std::size_t i = 0; i < residual.size(); ++i) {
@@ -331,9 +402,11 @@ std::optional<DensePoly> even_restriction(const DensePoly& residual) {
   return even_u.size() >= 2 ? std::optional<DensePoly>{even_u} : std::nullopt;
 }
 
-// Fatoração completa de G(u) em raízes racionais SIMPLES e não-nulas (ordem determinística
-// do cover-up linear existente). Raiz repetida ⇒ POTÊNCIA de quadrática (INT-03, onda seguinte,
-// gap documentado); raiz 0 ⇒ x² redutível; fatoração incompleta ⇒ Cardano/galois: nullopt.
+/**
+ * @details Fatoração completa de G(u) em raízes racionais SIMPLES e não-nulas (ordem determinística do cover-up linear existente).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Raiz repetida ⇒ POTÊNCIA de quadrática (INT-03, onda seguinte, gap documentado); raiz 0 ⇒ x² redutível; fatoração incompleta ⇒ Cardano/galois: nullopt.
+ */
 std::optional<std::vector<Rational>> simple_roots_in_u(const DensePoly& poly) {
   std::vector<Rational> roots;
   DensePoly current = poly;
@@ -349,8 +422,9 @@ std::optional<std::vector<Rational>> simple_roots_in_u(const DensePoly& poly) {
   return roots;
 }
 
-// Cisão de paridade única: phi(x) = alpha(x²) + x·beta(x²) (existente e unívoca para todo
-// polinômio; cada metade devolve um polinômio em u com grau < grau de G).
+/**
+ * @details Cisão de paridade única: phi(x) = alpha(x²) + x·beta(x²) (existente e unívoca para todo polinômio; cada metade devolve um polinômio em u com grau < grau de G).
+ */
 void parity_split(const DensePoly& phi, DensePoly& even_u, DensePoly& odd_u) {
   even_u.clear();
   odd_u.clear();
@@ -360,8 +434,11 @@ void parity_split(const DensePoly& phi, DensePoly& even_u, DensePoly& odd_u) {
   odd_u = trim_dense(std::move(odd_u));
 }
 
-// Cover-up de fatores lineares DISTINTOS em u (a técnica de G&R 2.102 em outra variável):
-// A_i = H(r_i)/Ghat_i(r_i) com Ghat_i = G/(u−r_i). Impróprio em u ou divisão falha ⇒ nullopt.
+/**
+ * @details Cover-up de fatores lineares DISTINTOS em u (a técnica de G&R 2.102 em outra variável): A_i = H(r_i)/Ghat_i(r_i) com Ghat_i = G/(u−r_i).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Impróprio em u ou divisão falha ⇒ nullopt.
+ */
 std::optional<std::vector<Rational>> cover_up_linear_factors(
     const DensePoly& g, const DensePoly& h, const std::vector<Rational>& roots) {
   if (!h.empty() && h.size() > roots.size()) return std::nullopt;   // grau ≥ nº de fatores
@@ -376,8 +453,10 @@ std::optional<std::vector<Rational>> cover_up_linear_factors(
   return coeffs;
 }
 
-// PROVA interna da decomposição: soma P_i·(c·Π_{j!=i}(x²−r_j)) ≡ phi coefficiente-a-coefficiente
-// (c = lider de R; equivalência exata de DENSEs via aritmética Rational canônica — sem palpite).
+/**
+ * @details PROVA interna da decomposição: soma P_i·(c·Π_{j!=i}(x²−r_j)) ≡ phi coefficiente-a-coefficiente (c = lider de R; equivalência exata de DENSEs via aritmética Rational canônica — sem palpite).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool prove_multi_identity(const DensePoly& residual, const std::vector<Rational>& roots,
                           const std::vector<QuadraticPiece>& pieces, const DensePoly& phi) {
   DensePoly lhs;
@@ -392,8 +471,11 @@ bool prove_multi_identity(const DensePoly& residual, const std::vector<Rational>
   return lhs == trim_dense(DensePoly(phi));
 }
 
-// Núcleo INT-02: (phi, R) → parcelas (M_i·x+N_i)/(x²−r_i), PROVADAS pela identidade acima.
-// nullopt em qualquer fronteira do domínio documentada no header — ausência estruturada.
+/**
+ * @details Núcleo INT-02: (phi, R) → parcelas (M_i·x+N_i)/(x²−r_i), PROVADAS pela identidade acima.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note nullopt em qualquer fronteira do domínio documentada no header — ausência estruturada.
+ */
 std::optional<std::vector<QuadraticPiece>> multi_quadratic_pieces(
     const DensePoly& numerator, const DensePoly& denominator) {
   const auto even_u = even_restriction(denominator);
@@ -420,15 +502,20 @@ std::optional<std::vector<QuadraticPiece>> multi_quadratic_pieces(
   return pieces;
 }
 
-// --- INT-03: POTÊNCIA p≥2 de quadrática irreducível no denominador (família G&R 2.173) ----------
-// Detecção POR CONSTRUÇÃO E PROVA: den = q² exige grau exatamente 4; a = √líder (signo fixado
-// positivo — q e −q têm o mesmo quadrado), B e C seguem das relações de coeficientes (den₃=2ab,
-// den₁=2bc; ramo par b=0 usa den₂=2ac) e o candidato só vale se dense_mul(q,q) RECONSTRÓI den.
-// Nada de lookup: qualquer inconsistência vira ausência estruturada (nullopt).
+/**
+ * @details Detecção POR CONSTRUÇÃO E PROVA: den = q² exige grau exatamente 4; a = √líder (signo fixado positivo — q e −q têm o mesmo quadrado), B e C seguem das relações de coeficientes (den₃=2ab, den₁=2bc; ramo par b=0 usa den₂=2ac) e o candidato só vale se dense_mul(q,q) RECONSTRÓI den.
+ * @return Rational produzido pela operação.
+ * @note Nada de lookup: qualquer inconsistência vira ausência estruturada (nullopt).
+ */
 Rational dense_coeff_at(const DensePoly& poly, std::size_t index) {
   return index < poly.size() ? poly[index] : Rational{};
 }
 
+/**
+ * @details Recupera o fator quadrático q de um denominador de grau 4 quando é um quadrado perfeito, provando por reconstrução q·q.
+ * @param den denominador denso de grau 4.
+ * @return Fator quadrático q, ou nullopt quando o candidato não reconstrói o denominador.
+ */
 std::optional<DensePoly> square_quadratic_candidate(const DensePoly& den) {
   if (den.size() != 5) return std::nullopt;                      // grau tem de ser exatamente 4
   const auto lead = solver_detail::exact_sqrt(dense_coeff_at(den, 4));
@@ -453,9 +540,10 @@ std::optional<DensePoly> square_quadratic_candidate(const DensePoly& den) {
              : std::nullopt;                                     // prova por reconstrução
 }
 
-// Decomposição própria N/q² = (Ax+B)/q² + (Cx+D)/q resolvida triangularmente em Q exato
-// (x³: Ca=N₃; x²: Cb+Da=N₂; x¹: A=N₁−Cc−Db; x⁰: B=N₀−Dc) e PROVADA pela identidade
-// (Ax+B)+(Cx+D)·q ≡ N coefficiente-a-coefficiente — mesmo padrão de prova do INT-02.
+/**
+ * @details Decomposição própria N/q² = (Ax+B)/q² + (Cx+D)/q resolvida triangularmente em Q exato (x³: Ca=N₃; x²: Cb+Da=N₂; x¹: A=N₁−Cc−Db; x⁰: B=N₀−Dc) e PROVADA pela identidade (Ax+B)+(Cx+D)·q ≡ N coefficiente-a-coefficiente — mesmo padrão de prova do INT-02.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<std::vector<QuadraticPiece>> quad_square_pieces(
     const DensePoly& numerator, const DensePoly& den) {
   const auto base = square_quadratic_candidate(den);
@@ -494,15 +582,13 @@ std::optional<std::vector<QuadraticPiece>> quad_square_pieces(
   return pieces;
 }
 
-// --- [DEC-63/GAP-AO fatia-ii] Quartica GERALMENTE fatorável sobre Q sem raizes racionais --------
-// O dono único solver_detail::rational_quartic_q_factors fornece os fatores mônicos; o consumidor
-// REVERIFICA tudo localmente antes de aceitar qualquer coisa (DEC-63 cláusula iii):
-//   (1) d1·d2 ≡ den (líder absorbido no primeiro fator — determinístico);
-//   (2) phi ≡ P1·d2 + P2·d1 resolvido em Q EXATO e PROVADO coefficiente-a-coefficiente.
-// Irredutível/teto/grau-fora ⇒ nullopt: a recusa permanece válida (GAP-AI/AK fechados).
-
-// Solução exata de sistema linear M·v=b sobre Q (dimensões miúdas); posto < colunas ⇒ nullopt
-// (sistema singular/subdeterminado: ausência estruturada; consistência final fica para a prova).
+/**
+ * @details O dono único solver_detail::rational_quartic_q_factors fornece os fatores mônicos; o consumidor REVERIFICA tudo localmente antes de aceitar qualquer coisa (DEC-63 cláusula iii): (1) d1·d2 ≡ den (líder absorbido no primeiro fator — determinístico); (2) phi ≡ P1·d2 + P2·d1 resolvido em Q EXATO e PROVADO coefficiente-a-coefficiente.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Irredutível/teto/grau-fora ⇒ nullopt: a recusa permanece válida (GAP-AI/AK fechados).
+ * Solução exata de sistema linear M·v=b sobre Q (dimensões miúdas); posto < colunas ⇒ nullopt
+ * (sistema singular/subdeterminado: ausência estruturada; consistência final fica para a prova).
+ */
 std::optional<std::vector<Rational>> solve_linear_exact(std::vector<std::vector<Rational>> matrix,
                                                         std::vector<Rational> rhs) {
   const std::size_t rows = matrix.size();
@@ -535,6 +621,12 @@ std::optional<std::vector<Rational>> solve_linear_exact(std::vector<std::vector<
   return solution;
 }
 
+/**
+ * @details Decompõe um numerador sobre uma quártica fatorável em Q em parcelas quadráticas, verificando fatores e identidade localmente.
+ * @param numerator numerador denso.
+ * @param den denominador denso de grau 4.
+ * @return Parcelas quadráticas provadas, ou nullopt quando a fatoração ou a identidade falha.
+ */
 std::optional<std::vector<QuadraticPiece>> generic_quartic_pieces(
     const DensePoly& numerator, const DensePoly& den) {
   if (den.size() != 5) return std::nullopt;
@@ -575,9 +667,10 @@ std::optional<std::vector<QuadraticPiece>> generic_quartic_pieces(
   return pieces;
 }
 
-// --- montagem das Expressões da parte quadrática (G&R 2.103-5) ------------------------------
-
-// Q(x) = A·x² + B·x + C lido de piece.quad (grau CRESCENTE).
+/**
+ * @details Q(x) = A·x² + B·x + C lido de piece.quad (grau CRESCENTE).
+ * @return Expression produzido pela operação.
+ */
 Expression quadratic_body(const QuadraticPiece& piece, const Expression& var) {
   return calc_detail::fold_exact(make_add({canon_rat_expr(piece.quad[0]),
                                            make_mul({canon_rat_expr(piece.quad[1]), var}),
@@ -585,9 +678,12 @@ Expression quadratic_body(const QuadraticPiece& piece, const Expression& var) {
                                                      make_pow(var, number(2))})}));
 }
 
-// parcela atan de (Mx+N)/Q: R·(2/t)·arctan((2Ax+B)/t), t = sqrt(4AC−B²) > 0.
-// Argumento na forma inclin Intercepto EXATA f·(x+g) (dobrável sem aproximação): se f = 1,
-// vira x + g puro — a mesma forma canônica das linhas lineares existentes.
+/**
+ * @details parcela atan de (Mx+N)/Q: R·(2/t)·arctan((2Ax+B)/t), t = sqrt(4AC−B²) > 0.
+ * @return Expression produzido pela operação.
+ * @note Argumento na forma inclin Intercepto EXATA f·(x+g) (dobrável sem aproximação): se f = 1,
+ * vira x + g puro — a mesma forma canônica das linhas lineares existentes.
+ */
 Expression atan_piece(const Rational& root_t, const Rational& coeff,
                       const QuadraticPiece& piece, const Expression& var) {
   if (coeff.is_zero()) return number(0);
@@ -602,12 +698,11 @@ Expression atan_piece(const Rational& root_t, const Rational& coeff,
                   make_fn(FnKind::ArcTan, {inner}));
 }
 
-/* [BUG-INT/campanha grupo 5] Perna IRREMAIN rational da mesma parcela: quando T = 4AC−B² > 0 não é
- * quadrado perfeito EXATO, √T vive como radixal simbólico pow(T,-1/2) na própria proposta — mesma
- * fórmula de atan_piece com t := √T (slope 2A·t⁻¹, amplitude 2·coeff·t⁻¹). Somente uma FAMÍLIA de
- * radicais (base T) entra no oráculo; a confirmação d/dx(F)=f passa pelo provador de radicais
- * vigente (MEDIDO antes: primitiva completa de 1/(x³+1) confirma=1 — evidence/bugint/g5_probe). Nunca
- * aproximação: sem √ exato, T^(−1/2) é estrutura EXATA que o oráculo aceita ou rejeita. */
+/**
+ * @details [BUG-INT/campanha grupo 5] Perna IRREMAIN rational da mesma parcela: quando T = 4AC−B² > 0 não é quadrado perfeito EXATO, √T vive como radixal simbólico pow(T,-1/2) na própria proposta — mesma fórmula de atan_piece com t := √T (slope 2A·t⁻¹, amplitude 2·coeff·t⁻¹).
+ * @return Expression produzido pela operação.
+ * @note Somente uma FAMÍLIA de radicais (base T) entra no oráculo; a confirmação d/dx(F)=f passa pelo provador de radicais vigente (MEDIDO antes: primitiva completa de 1/(x³+1) confirma=1 — evidence/bugint/g5_probe). Nunca aproximação: sem √ exato, T^(−1/2) é estrutura EXATA que o oráculo aceita ou rejeita.
+ */
 Expression atan_piece_radical(const Expression& t_inv, const Rational& coeff,
                               const QuadraticPiece& piece, const Expression& var) {
   if (coeff.is_zero()) return number(0);
@@ -622,9 +717,10 @@ Expression atan_piece_radical(const Expression& t_inv, const Rational& coeff,
   return calc_detail::scale_by(amplitude, make_fn(FnKind::ArcTan, {inner}));
 }
 
-// --- canal F4: coleta de polos ------------------------------------------------------------
-
-// Todas as raízes racionais de um polinômio (extração repetida; canal informacional F4).
+/**
+ * @details Todas as raízes racionais de um polinômio (extração repetida; canal informacional F4).
+ * @return Vetor produzido pela operação.
+ */
 std::vector<Rational> all_rational_roots(const DensePoly& poly) {
   std::vector<Rational> roots;
   DensePoly current = poly;
@@ -643,30 +739,62 @@ std::vector<Rational> all_rational_roots(const DensePoly& poly) {
 // passa por expand+fold (normalização única da camada compartilhada) para formas limpas;
 // zero estrutural é sempre try_rational-zero. Ausência honesta em tudo que não dobra.
 
+/**
+ * @details Normaliza um coeficiente paramétrico por expansão e dobra exata, mantendo zero estrutural.
+ * @param value coeficiente.
+ * @return Coeficiente normalizado.
+ */
 Expression canon_coeff(Expression value) {
   return calc_detail::fold_exact(expand(value));
 }
 
+/**
+ * @details Indica se um coeficiente paramétrico é o racional zero.
+ * @param coeff coeficiente.
+ * @return True somente para racional zero.
+ */
 bool coeff_is_zero(const Expression& coeff) {
   const auto value = coeff.try_rational();
   return value && value->is_zero();
 }
 
+/**
+ * @details Determina o grau de um polinômio paramétrico pelo último coeficiente não-nulo.
+ * @param poly polinômio com coeficientes Expressão.
+ * @return Grau, ou -1 quando todos os coeficientes são zero.
+ */
 long long poly_degree(const ExprPoly& poly) {
   for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
     if (!coeff_is_zero(poly[static_cast<std::size_t>(i)])) return i;
   return -1;
 }
 
+/**
+ * @details Remove coeficientes finais zero de um polinômio paramétrico.
+ * @param poly polinômio.
+ * @return Polinômio sem coeficientes finais zero.
+ */
 ExprPoly poly_trimmed(ExprPoly poly) {
   while (!poly.empty() && coeff_is_zero(poly.back())) poly.pop_back();
   return poly;
 }
 
+/**
+ * @details Lê o coeficiente de um polinômio paramétrico em um índice, devolvendo zero fora da faixa.
+ * @param poly polinômio.
+ * @param index índice do coeficiente.
+ * @return Coeficiente na posição, ou número zero.
+ */
 Expression at_coeff(const ExprPoly& poly, std::size_t index) {
   return index < poly.size() ? poly[index] : number(0);
 }
 
+/**
+ * @details Soma dois polinômios paramétricos coeficiente a coeficiente, normalizando e aparando zeros.
+ * @param left primeiro polinômio.
+ * @param right segundo polinômio.
+ * @return Soma paramétrica.
+ */
 ExprPoly poly_add(const ExprPoly& left, const ExprPoly& right) {
   const std::size_t size = std::max(left.size(), right.size());
   ExprPoly out(size);
@@ -675,6 +803,12 @@ ExprPoly poly_add(const ExprPoly& left, const ExprPoly& right) {
   return poly_trimmed(std::move(out));
 }
 
+/**
+ * @details Subtrai dois polinômios paramétricos coeficiente a coeficiente, normalizando e aparando zeros.
+ * @param left polinômio minuendo.
+ * @param right polinômio subtraendo.
+ * @return Diferença paramétrica.
+ */
 ExprPoly poly_sub(const ExprPoly& left, const ExprPoly& right) {
   const std::size_t size = std::max(left.size(), right.size());
   ExprPoly out(size);
@@ -683,6 +817,12 @@ ExprPoly poly_sub(const ExprPoly& left, const ExprPoly& right) {
   return poly_trimmed(std::move(out));
 }
 
+/**
+ * @details Multiplica dois polinômios paramétricos por convolução de coeficientes, normalizando cada soma parcial.
+ * @param left fator esquerdo.
+ * @param right fator direito.
+ * @return Produto paramétrico.
+ */
 ExprPoly poly_mul(const ExprPoly& left, const ExprPoly& right) {
   if (left.empty() || right.empty()) return {};
   ExprPoly out(left.size() + right.size() - 1, number(0));
@@ -696,8 +836,10 @@ ExprPoly poly_mul(const ExprPoly& left, const ExprPoly& right) {
   return poly_trimmed(std::move(out));
 }
 
-// Leitura recursiva: free_of ⇒ constante; Add/Mul achatam e combinam; Pow inteiro ≥ 0 repete
-// produto; expoente negativo/fracionário/simbólico ou Fn de x ⇒ nullopt (ausência honesta).
+/**
+ * @details Leitura recursiva: free_of ⇒ constante; Add/Mul achatam e combinam; Pow inteiro ≥ 0 repete produto; expoente negativo/fracionário/simbólico ou Fn de x ⇒ nullopt (ausência honesta).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   if (calc_detail::free_of(e, var)) return ExprPoly{e};
   std::vector<Expression> children;
@@ -732,6 +874,11 @@ struct FactorTally {
   std::vector<std::pair<Expression, long long>> powers;
 };
 
+/**
+ * @details Agrupa um produto em coeficiente racional comum e potências por base, somando expoentes iguais.
+ * @param product produto a agrupar.
+ * @return Talha com coeficiente e pares (base, expoente), ou nullopt para expoente não-inteiro negativo.
+ */
 std::optional<FactorTally> tally_product(const Expression& product) {
   std::vector<Expression> factors;
   canon_flatten(product, NodeType::Mul, factors);
@@ -758,6 +905,11 @@ std::optional<FactorTally> tally_product(const Expression& product) {
   return tally;
 }
 
+/**
+ * @details Monta a raiz quadrada de um produto agrupado quando todos os expoentes são pares e o coeficiente é quadrado perfeito racional.
+ * @param tally talha do produto.
+ * @return Raiz montada, ou nullopt quando algum expoente é ímpar ou o coeficiente não é quadrado perfeito.
+ */
 std::optional<Expression> assemble_square_root(const FactorTally& tally) {
   for (const auto& [base, exponent] : tally.powers)
     if (exponent % 2 != 0) return std::nullopt;
@@ -769,10 +921,9 @@ std::optional<Expression> assemble_square_root(const FactorTally& tally) {
   return root;
 }
 
-// --- F4 sobre bases paramétricas ------------------------------------------------------------
-
-// Polos de uma base de Pow-negative: raízes racionais via DensePoly OU raízes simbólicas de
-// quadrática paramétrica com discriminante quadrado; ambas publicam nonzero(x − raiz).
+/**
+ * @details Polos de uma base de Pow-negative: raízes racionais via DensePoly OU raízes simbólicas de quadrática paramétrica com discriminante quadrado; ambas publicam nonzero(x − raiz).
+ */
 void collect_base_poles(const Expression& base, const Expression& var, Assumptions& conditions,
                         std::size_t& found) {
   if (const auto dense = solver_detail::univariate_coeffs(base, var, Assumptions{})) {
@@ -798,12 +949,11 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
   }
 }
 
-// [DEC-11=A, docs/archive/questionario_decisoes.md, §DEC-11 / CAL-003] Fonte do polo de funções com domínio
-// restrito: cada linha é a decomposição DEFINICIONAL que gera o singular — tan = sin/cos (polo
-// nos zeros de cos); seu recíproco cot = cos/sin (polo nos zeros de sin); recíprocos genuínos
-// 1/sin, 1/cos (=sec açúcar DEC-06), 1/sinh; borda de log em u = 0. NÃO é tabela de respostas
-// prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm
-// domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
+/**
+ * @details [DEC-11=A, docs/archive/questionario_decisoes.md, §DEC-11 / CAL-003] Fonte do polo de funções com domínio restrito: cada linha é a decomposição DEFINICIONAL que gera o singular — tan = sin/cos (polo nos zeros de cos); seu recíproco cot = cos/sin (polo nos zeros de sin); recíprocos genuínos 1/sin, 1/cos (=sec açúcar DEC-06), 1/sinh; borda de log em u = 0.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note NÃO é tabela de respostas prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
+ */
 std::optional<Expression> restricted_pole_source(const Expression& node, bool reciprocal) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const Expression u = ast_arg_at(node, 0);
@@ -827,13 +977,14 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
   return std::nullopt;
 }
 
-// Corrente de potências aninhadas: zeros de b^(e2) com e2 ≠ 0 SÃO os zeros de b — descer à
-// base profunda preserva o conjunto de singularidades (superconjunto honesto; cobre 1/√x =
-// pow(pow(x,1/2),-1), cujo polo x=0 antes escapava por expoente fracionário intermediário).
-// [CANON-NONZERO/expoente] A leitura do expoente agora passa pelo MESMO canal compartilhado
-// (internal/nonzero_canon.hpp): o parser do REPL entrega 'sqrt(x)' como pow(x, mul(1,pow(2,-1)))
-// — aritmética exacta NÃO dobrada cujo try_rational() é NULL (medido: intg(log(sqrt(x)),x)
-// publicava nonzero(x^(1/2))). Com a dobra canônica a forma peelável não escapa do canal.
+/**
+ * @details Corrente de potências aninhadas: zeros de b^(e2) com e2 ≠ 0 SÃO os zeros de b — descer à base profunda preserva o conjunto de singularidades (superconjunto honesto; cobre 1/√x = pow(pow(x,1/2),-1), cujo polo x=0 antes escapava por expoente fracionário intermediário).
+ * @return Expression produzido pela operação.
+ * @note [CANON-NONZERO/expoente] A leitura do expoente agora passa pelo MESMO canal compartilhado
+ * (internal/nonzero_canon.hpp): o parser do REPL entrega 'sqrt(x)' como pow(x, mul(1,pow(2,-1)))
+ * — aritmética exacta NÃO dobrada cujo try_rational() é NULL (medido: intg(log(sqrt(x)),x)
+ * publicava nonzero(x^(1/2))). Com a dobra canônica a forma peelável não escapa do canal.
+ */
 Expression peel_power_base(const Expression& base) {
   Expression current = base;
   for (int depth = 0; depth < detail::kPeelDepthLimit && current.type() == NodeType::Pow &&
@@ -845,8 +996,9 @@ Expression peel_power_base(const Expression& base) {
   return current;
 }
 
-// Publica nonzero(fonte) no canal F4 somente quando a fonte MENCIONA a variável de integração
-// (sem ruído sobre constantes), respeitando o teto e deduplicando structuralmente.
+/**
+ * @details Publica nonzero(fonte) no canal F4 somente quando a fonte MENCIONA a variável de integração (sem ruído sobre constantes), respeitando o teto e deduplicando structuralmente.
+ */
 void publish_restricted_pole(const std::optional<Expression>& source, const Expression& var,
                              Assumptions& conditions, std::size_t& found) {
   if (!source || calc_detail::free_of(*source, var)) return;
@@ -861,8 +1013,9 @@ void publish_restricted_pole(const std::optional<Expression>& source, const Expr
   ++found;
 }
 
-// (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido; + [DEC-11=A]
-// fontes de polo das funções de domínio restrito em qualquer profundidade da AST.
+/**
+ * @details (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido; + [DEC-11=A] fontes de polo das funções de domínio restrito em qualquer profundidade da AST.
+ */
 void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
@@ -883,6 +1036,12 @@ void collect_poles(const Expression& node, const Expression& var, Assumptions& c
 
 }  // namespace
 
+/**
+ * @details Indica se uma expressão já aparece na trilha de integrandos visitados, detectando ciclo de integração por partes.
+ * @param trail integrandos já vistos.
+ * @param e expressão a procurar.
+ * @return True somente por igualdade estrutural com algum elemento da trilha.
+ */
 bool on_trail(const IntegrationTrail& trail, const Expression& e) {
   for (const Expression& seen : trail)
     if (expr_equal(seen, e)) return true;
@@ -914,9 +1073,11 @@ std::optional<ImproperSplit> split_improper(const Expression& numerator,
   return ImproperSplit{*quotient, *remainder};
 }
 
-// Dispatch da cauda quadrática em ordem determinística: INT-03 quadrado-perfeito → INT-02 u=x² →
-// DEC-63/GAP-AO quartica geral. Os caminhos legados disparam ANTES (drift-zero estrutural byte-a-
-// byte vs pré-DEC-63); os três esgotados ⇒ ausência estruturada.
+/**
+ * @details Dispatch da cauda quadrática em ordem determinística: INT-03 quadrado-perfeito → INT-02 u=x² → DEC-63/GAP-AO quartica geral.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Os caminhos legados disparam ANTES (drift-zero estrutural byte-a- byte vs pré-DEC-63); os três esgotados ⇒ ausência estruturada.
+ */
 std::optional<std::vector<QuadraticPiece>> tail_quadratic_pieces(const DensePoly& num,
                                                                 const DensePoly& den,
                                                                 const Expression& denominator) {
@@ -962,9 +1123,12 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
   return assemble_plan(*covered, pieces);
 }
 
-// Primitiva de UMA parcela (Mx+N)/(Ax²+Bx+C) pela fórmula G&R 2.103-5 (rama arctan, exige
-// AC > B²/4 com sqrt racional EXATO). A parte logarítmica emerge naturalmente (M/2A)·log(Q).
-// nullopt fora da dobra exata — ausência honesta, nunca aproximação.
+/**
+ * @details Primitiva de UMA parcela (Mx+N)/(Ax²+Bx+C) pela fórmula G&R 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note A parte logarítmica emerge naturalmente (M/2A)·log(Q).
+ * nullopt fora da dobra exata — ausência honesta, nunca aproximação.
+ */
 std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
                                                const Expression& var) {
   if (piece.power >= 2) return quad_power_primitive(piece, var);   // [INT-03] recorrência U_k/V_p
@@ -1006,12 +1170,10 @@ std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const
   return any ? std::optional<Expression>{total} : std::nullopt;
 }
 
-// --- INT-03: primitivas de (Mx+N)/q^p por RECORRÊNCIA DERIVADA do fator (família G&R 2.173) ------
-// Sem tabela de fórmulas: tudo é consequência da regra da cadeia sobre q e x = (q′−b)/(2a):
-//   d/dx(q′/q^(k−1)) = ((6−4k)a·q + (k−1)D)/q^k, D = 4AC−B²  ⇒
-//   U_k = q′/((k−1)D·q^(k−1)) + a(4k−6)/((k−1)D)·U_(k−1)     (cadeia de expoentes)
-//   V_p = 1/(2a(1−p)·q^(p−1)) − (b/(2a))·U_p                  (parte racional de ∫x/q^p)
-// A base U₁ delega ao fechamento log/atan existente (mesmo domínio exato de 2.103-5).
+/**
+ * @details Sem tabela de fórmulas: tudo é consequência da regra da cadeia sobre q e x = (q′−b)/(2a): d/dx(q′/q^(k−1)) = ((6−4k)a·q + (k−1)D)/q^k, D = 4AC−B²  ⇒ U_k = q′/((k−1)D·q^(k−1)) + a(4k−6)/((k−1)D)·U_(k−1)     (cadeia de expoentes) V_p = 1/(2a(1−p)·q^(p−1)) − (b/(2a))·U_p                  (parte racional de ∫x/q^p) A base U₁ delega ao fechamento log/atan existente (mesmo domínio exato de 2.103-5).
+ * @return Expression produzido pela operação.
+ */
 Expression quadratic_derivative(const QuadraticPiece& piece, const Expression& var) {
   return calc_detail::fold_exact(make_add({canon_rat_expr(piece.quad[1]),
                                            make_mul({canon_rat_expr(canon_rat_mul(Rational{2},
@@ -1019,6 +1181,13 @@ Expression quadratic_derivative(const QuadraticPiece& piece, const Expression& v
                                                      var})}));
 }
 
+/**
+ * @details Constrói a cadeia de recorrência U_k para uma parcela quadrática de potência p, partindo de U_1.
+ * @param piece parcela quadrática.
+ * @param var variável.
+ * @param disc4 4AC−B² da parcela.
+ * @return Cadeia U_p, ou nullopt quando a base U_1 ou um passo da recorrência falha.
+ */
 std::optional<Expression> unit_power_chain(const QuadraticPiece& piece, const Expression& var,
                                            const Rational& disc4) {
   QuadraticPiece unit{piece.quad, Rational{}, Rational{1}, 1};   // numerador 1, potência 1
@@ -1041,7 +1210,10 @@ std::optional<Expression> unit_power_chain(const QuadraticPiece& piece, const Ex
   return chain;
 }
 
-// M·V_p (parte racional): coeficiente 1/(2a(1−p)) sobre q^(1−p) menos (b/(2a))·U_p.
+/**
+ * @details M·V_p (parte racional): coeficiente 1/(2a(1−p)) sobre q^(1−p) menos (b/(2a))·U_p.
+ * @return Expression produzido pela operação.
+ */
 Expression linear_power_part(const QuadraticPiece& piece, const Expression& var,
                              const Expression& up) {
   const Rational a = piece.quad[2];
@@ -1062,6 +1234,12 @@ Expression linear_power_part(const QuadraticPiece& piece, const Expression& var,
   return scale_by(canon_rat_expr(piece.m_coeff), part);
 }
 
+/**
+ * @details Integra uma parcela (Mx+N)/q^p com p ≥ 2 combinando a cadeia U_p com a parte linear racional V_p.
+ * @param piece parcela quadrática de potência p.
+ * @param var variável.
+ * @return Primitiva, ou nullopt fora do domínio exato de discriminante positivo.
+ */
 std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var) {
   if (piece.quad.size() != 3 || piece.power < 2) return std::nullopt;
   const Rational disc4 = canon_rat_add(
@@ -1075,19 +1253,21 @@ std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, cons
                 scale_by(canon_rat_expr(piece.n_coeff), *chain)}));
 }
 
-// [INT-01/SR-86 · G&R 2.837-1] Potência RACIONAL não-inteira (√(1−x²), (1+x)^{3/2}…):
-// POTÊNCIA ALGÉBRICA para fins de LIATE — o posto só ORDENA fatores para a escolha de u;
-// a existência da primitiva de v continua sendo papel das linhas existentes (potência/
-// log-ratio/sqrt-quadrática), que mantêm a ausência honesta quando não fecham. Expoente
-// inteiro já caiu acima (canon_polynomial): aqui só entra o fracionário.
+/**
+ * @details [INT-01/SR-86 · G&R 2.837-1] Potência RACIONAL não-inteira (√(1−x²), (1+x)^{3/2}…): POTÊNCIA ALGÉBRICA para fins de LIATE — o posto só ORDENA fatores para a escolha de u; a existência da primitiva de v continua sendo papel das linhas existentes (potência/ log-ratio/sqrt-quadrática), que mantêm a ausência honesta quando não fecham.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Expoente inteiro já caiu acima (canon_polynomial): aqui só entra o fracionário.
+ */
 std::optional<int> radicate_rank(const Expression& factor, const Expression& /*var*/) {
   const auto power = calc_detail::rational_exponent_of(factor);
   if (!power || power->is_integer()) return std::nullopt;
   return Radicate;
 }
 
-// Monômio c·x^n (n inteiro ≠ -1): primitiva c·x^(n+1)/(n+1) na linha row_power — dv viável
-// mesmo com n negativo (x^{-2} etc.), que canon_polynomial rejeita por não ser polinômio.
+/**
+ * @details Monômio c·x^n (n inteiro ≠ -1): primitiva c·x^(n+1)/(n+1) na linha row_power — dv viável mesmo com n negativo (x^{-2} etc.), que canon_polynomial rejeita por não ser polinômio.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<int> monomial_rank(const Expression& factor, const Expression& var) {
   std::vector<Expression> parts;
   canon_flatten(factor, NodeType::Mul, parts);
@@ -1147,15 +1327,26 @@ std::optional<Assumptions> pole_conditions(const Expression& integrand, const Ex
 
 namespace {
 
-// Evidência construtiva de polo: eval_at do INTEIRO integrando em x=r deixa forma não-racional
-// (pow(0,−k) não dobra). Null (não avaliado) NÃO conta — Divergent exige prova; sem ela o
-// chamador segue o caminho antigo (ausência honesta), jamais palpite.
+/**
+ * @details Evidência construtiva de polo: eval_at do INTEIRO integrando em x=r deixa forma não-racional (pow(0,−k) não dobra).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Null (não avaliado) NÃO conta — Divergent exige prova; sem ela o chamador segue o caminho antigo (ausência honesta), jamais palpite.
+ */
 bool residue_is_blown_up(const Expression& integrand, const Expression& var,
                          const Rational& root) {
   const Expression value = calc_detail::eval_at(integrand, var, canon_rat_expr(root));
   return !value.is_null() && !value.try_rational();
 }
 
+/**
+ * @details Varre um nó em busca de polo genuíno em intervalo inclusivo, exigindo resíduo que não dobra exatamente na raiz.
+ * @param node nó examinado.
+ * @param integrand integrando inteiro, avaliado na raiz.
+ * @param var variável.
+ * @param lower limite inferior inclusivo.
+ * @param upper limite superior inclusivo.
+ * @return True somente para raiz racional de base de expoente negativo com resíduo não dobrável.
+ */
 bool node_has_interior_pole(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& lower, const Rational& upper) {
   if (node.is_null()) return false;
@@ -1184,9 +1375,10 @@ bool has_interior_pole(const Expression& integrand, const Expression& var,
 
 namespace {
 
-// Varredura da semi-reta [edge,+∞): mesmo critério racional de node_has_interior_pole (raízes
-// racionais das bases + resíduo que NÃO dobra), mas classify: expoente inteiro negativo ⇒
-// divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
+/**
+ * @details Varredura da semi-reta [edge,+∞): mesmo critério racional de node_has_interior_pole (raízes racionais das bases + resíduo que NÃO dobra), mas classify: expoente inteiro negativo ⇒ divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
+ * @return RayPoleStatus produzido pela operação.
+ */
 RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& edge,
                             bool saw_fractional, bool below) {
@@ -1238,13 +1430,22 @@ RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var
 // de simplicidade/interioridade (audit_poles) NADA é publicado: ausência > palpite.
 namespace {
 
-// Ordem positiva do expoente negativo INTEIRO que gera o polo; sentinel -1 quando o expoente
-// não é inteiro-inteiro (frações/negative não-inteiros nunca são "simples" ⇒ jamais PV).
+/**
+ * @details Ordem positiva do expoente negativo INTEIRO que gera o polo; sentinel -1 quando o expoente não é inteiro-inteiro (frações/negative não-inteiros nunca são "simples" ⇒ jamais PV).
+ * @return long long produzido pela operação.
+ */
 long long negative_integer_order(const Rational& power) {
   const bool fits = power.is_integer() && power.numerator().fits_long_long();
   return fits ? -power.numerator().to_long_long() : -1;
 }
 
+/**
+ * @details Acumula a ordem de um polo em uma lista de polos, somando quando a raiz já existe.
+ * @param poles lista (raiz, ordem) acumulada.
+ * @param root raiz do polo.
+ * @param order ordem a somar.
+ * @return Nenhum; a lista é atualizada in place.
+ */
 void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rational& root,
                long long order) {
   for (auto& entry : poles)
@@ -1255,6 +1456,16 @@ void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rationa
   poles.push_back({root, order});
 }
 
+/**
+ * @details Coleta polos genuínos de um nó no intervalo fechado, separando polos de borda de polos interiores com multiplicidade total.
+ * @param node nó examinado.
+ * @param integrand integrando inteiro.
+ * @param var variável.
+ * @param lower limite inferior.
+ * @param upper limite superior.
+ * @param audit auditoria acumulada.
+ * @return Nenhum; a auditoria é atualizada in place.
+ */
 void node_collect_poles(const Expression& node, const Expression& integrand,
                         const Expression& var, const Rational& lower, const Rational& upper,
                         PoleAudit& audit) {
@@ -1287,6 +1498,11 @@ PoleAudit audit_poles(const Expression& integrand, const Expression& var,
 
 namespace {
 
+/**
+ * @details Indica se uma auditoria de polos é elegível para valor principal, exigindo polos interiores simples e nenhum polo de borda.
+ * @param audit auditoria de polos.
+ * @return True somente quando há polos interiores, todos de ordem 1, sem borda.
+ */
 bool pv_audit_eligible(const PoleAudit& audit) {
   if (audit.boundary || audit.interior.empty()) return false;
   for (const auto& entry : audit.interior)
@@ -1297,6 +1513,12 @@ bool pv_audit_eligible(const PoleAudit& audit) {
 // Lê a forma c·(a·x+b)^(-1): Achata o Mul separando literais racionais do ÚNICO pow(-1) linear.
 struct ScaledReciprocal { Rational scale; Rational slope; Rational shift; };
 
+/**
+ * @details Reconhece um integrando da forma c·(a·x+b)^(-1), separando escala, inclinação e deslocamento racionais.
+ * @param integrand integrando a reconhecer.
+ * @param var variável.
+ * @return Escala, inclinação e deslocamento, ou nullopt quando há mais de um polo, base não-linear ou numerador não-constante.
+ */
 std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integrand,
                                                         const Expression& var) {
   std::vector<Expression> factors;
@@ -1322,6 +1544,13 @@ std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integr
   return ScaledReciprocal{scale, (*dense)[1], (*dense)[0]};
 }
 
+/**
+ * @details Monta o valor principal fechado (c/a)·log(|L(hi)|/|L(lo)|) de uma fatia recíproca-linear.
+ * @param slice escala, inclinação e deslocamento lidos.
+ * @param lower limite inferior.
+ * @param upper limite superior.
+ * @return Valor PV, ou expressão nula quando a razão de valores lineares falha.
+ */
 Expression build_pv_value(const ScaledReciprocal& slice, const Rational& lower,
                           const Rational& upper) {
   const auto lin_hi = canon_rat_add(canon_rat_mul(slice.slope, upper), slice.shift);
@@ -1385,8 +1614,10 @@ std::optional<Expression> principal_value_form(const Expression& integrand,
 // o pareamento de resíduos — pin decfut01_pv_unequal_residues_closes fixa isso.
 namespace {
 
-// Potência inteira EXATA de racional: expoente >= 0 por produto iterado (base zero permitida);
-// expoente < 0 exige base não-nula (recusa honesta; boundary/já filtrado a montante).
+/**
+ * @details Potência inteira EXATA de racional: expoente >= 0 por produto iterado (base zero permitida); expoente < 0 exige base não-nula (recusa honesta; boundary/já filtrado a montante).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Rational> pv_rat_pow(const Rational& base, long long exponent) {
   if (exponent == 0) return Rational{1};
   const bool negative_exponent = exponent < 0;
@@ -1401,9 +1632,10 @@ std::optional<Rational> pv_rat_pow(const Rational& base, long long exponent) {
   return canon_rat_div(Rational{1}, accumulator);
 }
 
-// ∫_lo^hi Σ a_k x^k dx em aritmética Rational pura: polinômio nunca tem polo (continuidade é
-// estrutural), então a contribuição é sempre FTC monomial a monomial — sem oráculo necessário
-// (cada passo é a regra da potência validada à mão no comentário do card).
+/**
+ * @details ∫_lo^hi Σ a_k x^k dx em aritmética Rational pura: polinômio nunca tem polo (continuidade é estrutural), então a contribuição é sempre FTC monomial a monomial — sem oráculo necessário (cada passo é a regra da potência validada à mão no comentário do card).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> pv_polynomial_definite(const DensePoly& ascending,
                                                  const Rational& lower, const Rational& upper) {
   Expression total;
@@ -1435,6 +1667,11 @@ struct PvTermParts {
   std::vector<Expression> numerators;                    // fatores do numerador (valida o planner)
 };
 
+/**
+ * @details Decompõe um termo da rota PV em escalar racional, polos com multiplicidades e fatores do numerador, recusando expoentes não-inteiros.
+ * @param term termo a decompor.
+ * @return Partes do termo, ou nullopt para expoente fracionário.
+ */
 std::optional<PvTermParts> parse_pv_term(const Expression& term) {
   std::vector<Expression> factors;
   if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
@@ -1472,6 +1709,12 @@ struct PvElementaryTerm {
   long long power;
 };
 
+/**
+ * @details Lê um termo elementar do cover-up A·(x−r)^(-j) de volta em coeficiente, raiz e potência, exigindo base mônica linear.
+ * @param term termo elementar.
+ * @param var variável.
+ * @return Coeficiente, raiz e potência, ou nullopt para forma fora do contrato.
+ */
 std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
                                                      const Expression& var) {
   std::vector<Expression> factors;
@@ -1519,9 +1762,11 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
   return result;
 }
 
-// Contribuição de UMA parcela aditiva ao PV sobre [lower, upper]. Veredicto sai por referência:
-// Divergent aborta a rota inteira (uma parcela genuinamente divergente contamina a soma);
-// Unsupported também (ausência honesta). Closed acumula fragmentos exatos em `fragments`.
+/**
+ * @details Contribuição de UMA parcela aditiva ao PV sobre [lower, upper].
+ * @return PvVerdict produzido pela operação.
+ * @note Veredicto sai por referência: Divergent aborta a rota inteira (uma parcela genuinamente divergente contamina a soma); Unsupported também (ausência honesta). Closed acumula fragmentos exatos em `fragments`.
+ */
 PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
                                const Rational& lower, const Rational& upper,
                                std::vector<Expression>& fragments) {
@@ -1662,8 +1907,11 @@ Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var) {
   return calc_detail::fold_exact(make_add(terms));
 }
 
-// Um passo da divisão longa: termo = r_deg/den_lead; subtrai term·x^shift·den. Estagnação de
-// grau (coeficiente dominante não invertível neste anel) aborta honestamente.
+/**
+ * @details Um passo da divisão longa: termo = r_deg/den_lead; subtrai term·x^shift·den.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Estagnação de grau (coeficiente dominante não invertível neste anel) aborta honestamente.
+ */
 bool division_step(ExprPoly& remainder, ExprPoly& quotient, const ExprPoly& denominator,
                    long long den_degree) {
   const long long rem_degree = poly_degree(remainder);
@@ -1768,17 +2016,18 @@ std::optional<Expression> reduce_param_quotient(const Expression& numerator,
   return calc_detail::fold_exact(*rendered);
 }
 
-// [ABSTRACT-S2B] ∫ simétrico de integrando ÍMPAR declarado: fecha em 0 EXATO sem primitiva —
-// a simetria é estrutural pura e a "integrabilidade nos limites" fica DELEGADA à hypothesis
-// odd(f) publicada pelo chamador em result.conditions (carrier pré-existente, zero símbolo novo).
-// Bordas simétricas por aritmética racional EXATA completa sobre ℚ (lower + upper == 0); fora
-// de ℚ ou sem hypothesis → nullopt honesto (nunca palpite). Par NÃO fecha aqui: existe gap formal
-// even→2∫₀ᵃ (sem nó de integral incomputada no AST) — ausência-com-motivo, jamais fabricado.
-// [ABSTRACT-S2B FIX S1 — auditoria do revisor] O predicado odd(f) vale para TODA instância
-// f(w) (paridade é da FUNÇÃO), mas o fechamento ∫₋꜀ᶜ f(g(x))dx = 0 exige que g PRESERVE o
-// intervalo simétrico: argumento = PRÓPRIA variável ou produto racional-homogêneo a·x sem termo
-// adicionado (sob u=a·x a imagem de [−c,c] permanece simétrica → fechado PROVADO). Shift/
-// composição/produto ⇒ nullopt honesto — contrexample: f=id daria ∫₋₁¹(x+5)dx=10≠0 sob odd(f).
+/**
+ * @details [ABSTRACT-S2B] ∫ simétrico de integrando ÍMPAR declarado: fecha em 0 EXATO sem primitiva — a simetria é estrutural pura e a "integrabilidade nos limites" fica DELEGADA à hypothesis odd(f) publicada pelo chamador em result.conditions (carrier pré-existente, zero símbolo novo).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Bordas simétricas por aritmética racional EXATA completa sobre ℚ (lower + upper == 0); fora
+ * de ℚ ou sem hypothesis → nullopt honesto (nunca palpite). Par NÃO fecha aqui: existe gap formal
+ * even→2∫₀ᵃ (sem nó de integral incomputada no AST) — ausência-com-motivo, jamais fabricado.
+ * [ABSTRACT-S2B FIX S1 — auditoria do revisor] O predicado odd(f) vale para TODA instância
+ * f(w) (paridade é da FUNÇÃO), mas o fechamento ∫₋꜀ᶜ f(g(x))dx = 0 exige que g PRESERVE o
+ * intervalo simétrico: argumento = PRÓPRIA variável ou produto racional-homogêneo a·x sem termo
+ * adicionado (sob u=a·x a imagem de [−c,c] permanece simétrica → fechado PROVADO). Shift/
+ * composição/produto ⇒ nullopt honesto — contrexample: f=id daria ∫₋₁¹(x+5)dx=10≠0 sob odd(f).
+ */
 bool integrates_symmetric_argument(const Expression& arg, const Expression& var) {
   if (expr_equal(arg, var)) return true;
   if (arg.type() != NodeType::Mul || ast_arg_count(arg) != 2) return false;
@@ -1817,16 +2066,24 @@ std::optional<Expression> symmetric_odd_value(const Expression& integrand,
 // Uncertain — o chamador RECUSA (fail-closed honesto), jamais publica Closed.
 namespace {
 
-// [PORT-ESP32] Lazy-init: ctors de objeto global rodavam em __libc_init_array antes do
-// scheduler; no alvo isso travava/crashava em Integer::divmod. Function-local static adia
-// a construcao para o primeiro uso real (pos-boot), mantendo o mesmo valor exato.
+/**
+ * @details [PORT-ESP32] Lazy-init: ctors de objeto global rodavam em __libc_init_array antes do scheduler; no alvo isso travava/crashava em Integer::divmod.
+ * @return const Rational& produzido pela operação.
+ * @note Function-local static adia a construcao para o primeiro uso real (pos-boot), mantendo o mesmo valor exato.
+ */
 const Rational& kPiLo() { static const Rational v{3141592653589793LL, 1000000000000000LL}; return v; }  // [exact] < π
+/**
+ * @details Devolve a cota superior racional exata da enclausura de π, inicializada sob demanda para portabilidade.
+ * @return Rational estritamente maior que π.
+ */
 const Rational& kPiHi() { static const Rational v{3141592653589794LL, 1000000000000000LL}; return v; }  // [exact] > π
 
 enum class PoleSide { Below, Above, Unsure };   // π·m </> fronteira x
 
-// Compara π·m com x usando a enclausuração racional EXATA: decided só quando BOTH bounds
-// concordam; m<0 espelha o problema invertendo Less↔Greater (π(−m) </> −x).
+/**
+ * @details Compara π·m com x usando a enclausuração racional EXATA: decided só quando BOTH bounds concordam; m<0 espelha o problema invertendo Less↔Greater (π(−m) </> −x).
+ * @return PoleSide produzido pela operação.
+ */
 PoleSide pi_scaled_side(const Rational& m, const Rational& x) {
   if (m.is_zero()) return x.is_negative() ? PoleSide::Above
                      : (x.is_zero() ? PoleSide::Unsure : PoleSide::Below);
@@ -1872,6 +2129,12 @@ struct RiskMesh {
   bool additive_mix = false;   // >= 2 additive branches carry risk faces: order composition not provable
 };
 
+/**
+ * @details Coleta nós de risco de polos transcendentes de um integrando, registrando malha, argumento e ordem provada de cada face.
+ * @param node nó examinado.
+ * @param mesh malha acumulada.
+ * @return Número de nós de risco encontrados na subárvore.
+ */
 std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
   if (node.is_null()) return 0;
   std::size_t found_here = 0;
@@ -1926,11 +2189,18 @@ enum class LatticeHit { Hit, Miss, Unsure };
 
 constexpr int kScanCap = 4096;      // teto defensivo de candidatos (largura < π ⇒ ~3 na prática)
 
+/**
+ * @details Converte um múltiplo inteiro n da malha π·n/2 em racional exato.
+ * @param n múltiplo inteiro da malha.
+ * @return n/2 como Rational.
+ */
 Rational lattice_multiple(const Integer& n) { return Rational(n, Integer{2}); }
 
-// Varredura DA malha sobre [lo_img, hi_img]: pontos espaçados π; sem short-circuit de largura
-// restam poucos candidatos. Hit exige lados decididos nos dois extremos; qualquerlado Unsure
-// contamina o intervalo inteiro para Unsure (fail-closed: nunca Miss sem cobertura decidida).
+/**
+ * @details Varredura DA malha sobre [lo_img, hi_img]: pontos espaçados π; sem short-circuit de largura restam poucos candidatos.
+ * @return LatticeHit produzido pela operação.
+ * @note Hit exige lados decididos nos dois extremos; qualquerlado Unsure contamina o intervalo inteiro para Unsure (fail-closed: nunca Miss sem cobertura decidida).
+ */
 LatticeHit scan_lattice(bool odd_lattice, const Rational& lo_img, const Rational& hi_img) {
   Integer step{2};
   Integer two{2};
@@ -1962,18 +2232,21 @@ LatticeHit scan_lattice(bool odd_lattice, const Rational& lo_img, const Rational
   return LatticeHit::Unsure;
 }
 
-// Argumento CONSTANTE a=0: a singularidade exigiria b ∈ ℚ coincidir com ponto da malha — os
-// pontos π·n/2 com n≠0 são irracionais, logo NUNCA igualam b [exact: π irracional]. Exceção:
-// malha completa contém 0; b=0 faz o fator recíproco indefinido em todo o intervalo ⇒ recusa.
+/**
+ * @details Argumento CONSTANTE a=0: a singularidade exigiria b ∈ ℚ coincidir com ponto da malha — os pontos π·n/2 com n≠0 são irracionais, logo NUNCA igualam b [exact: π irracional].
+ * @return LatticeHit produzido pela operação.
+ * @note Exceção: malha completa contém 0; b=0 faz o fator recíproco indefinido em todo o intervalo ⇒ recusa.
+ */
 LatticeHit constant_argument_verdict(const RiskNode& r, const Rational& b) {
   if (!r.odd_lattice && b.is_zero()) return LatticeHit::Unsure;   // malha completa contém 0 = b
   return LatticeHit::Miss;                                        // 0 nunca é ponto da malha ímpar
 }
 
-// POSITION-only classification of ONE risk node: where the image of the affine-rational argument a·x+b
-// over [lo,hi] (exact Rationals) sits relative to the lattice. Reading the ORDER is deliberately NOT part
-// of this step — each consumer decides what Hit means for its own question (primitive divergence versus
-// order parity for a requested principal value, [OAD-104]). Outside the affine-rational fold => Unsure.
+/**
+ * @details POSITION-only classification of ONE risk node: where the image of the affine-rational argument a·x+b over [lo,hi] (exact Rationals) sits relative to the lattice.
+ * @return LatticeHit produzido pela operação.
+ * @note Reading the ORDER is deliberately NOT part of this step — each consumer decides what Hit means for its own question (primitive divergence versus order parity for a requested principal value, [OAD-104]). Outside the affine-rational fold => Unsure.
+ */
 LatticeHit risk_node_lattice_hit(const RiskNode& r, const Expression& var,
                                  const Rational& lo, const Rational& hi) {
   const auto dense = solver_detail::univariate_coeffs(r.arg, var, Assumptions{});
@@ -1991,8 +2264,11 @@ LatticeHit risk_node_lattice_hit(const RiskNode& r, const Expression& var,
   return scan_lattice(r.odd_lattice, lo_img, hi_img);
 }
 
-// Classificacao de UM no-de-risco: imagem do argumento afim a*x+b sobre [lo,hi] (Racionais exatos)
-// contra a malha. Fora da dobra afim-racional => Uncertain (nao decidivel aqui => recusa).
+/**
+ * @details Classificacao de UM no-de-risco: imagem do argumento afim a*x+b sobre [lo,hi] (Racionais exatos) contra a malha.
+ * @return TransPoleVerdict produzido pela operação.
+ * @note Fora da dobra afim-racional => Uncertain (nao decidivel aqui => recusa).
+ */
 TransPoleVerdict classify_risk_node(const RiskNode& r, const Expression& var,
                                     const Rational& lo, const Rational& hi) {
   switch (risk_node_lattice_hit(r, var, lo, hi)) {
@@ -2011,6 +2287,14 @@ struct NodeOrder {
   long long order = 0;   // proven integer pole order; meaningful only with ProvenOrder
 };
 
+/**
+ * @details Classifica um nó de risco quanto à posição na malha e à ordem de polo provada, sem decidir o significado do acerto.
+ * @param r nó de risco.
+ * @param var variável.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @return NoPole, ProvenOrder com ordem, ou Undecided.
+ */
 NodeOrder risk_node_order(const RiskNode& r, const Expression& var, const Rational& lo,
                           const Rational& hi) {
   switch (risk_node_lattice_hit(r, var, lo, hi)) {
@@ -2023,10 +2307,11 @@ NodeOrder risk_node_order(const RiskNode& r, const Expression& var, const Ration
   return NodeOrder{NodeOrderVerdict::Undecided, 0};
 }
 
-// Gate de semi-reta [coeff·π, +∞): raízes racionais comparadas com coeff·π pela enclausura
-// exata. Pole (expoente negativo inteiro) só quando root > coeff·π é PROVADO (pi_scaled_side
-// == Below); root na janela de incerteza ⇒ Undecidable; expoente fracionário ⇒ FractionalPole
-// (mesma semântica do ray_pole_status racional).
+/**
+ * @details Gate de semi-reta [coeff·π, +∞): raízes racionais comparadas com coeff·π pela enclausura exata.
+ * @return RayPoleStatus produzido pela operação.
+ * @note Pole (expoente negativo inteiro) só quando root > coeff·π é PROVADO (pi_scaled_side == Below); root na janela de incerteza ⇒ Undecidable; expoente fracionário ⇒ FractionalPole (mesma semântica do ray_pole_status racional).
+ */
 RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& integrand,
                                       const Expression& var, const Rational& coeff,
                                       bool saw_fractional, bool saw_undecidable) {

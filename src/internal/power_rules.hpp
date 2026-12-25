@@ -8,8 +8,11 @@
 
 namespace symmath {
 
-// Devolve a candidata quando `base` é Pow(i, inteiro), 1^r, ou Mul com 2+ fatores i.
-// std::nullopt fora dessas formas (incluindo Mul com um único i: reconstruir não muda).
+/**
+ * @details Devolve uma candidata para potências de 1, de i ou produtos com fatores i.
+ * @param base Nó Pow ou Mul a avaliar.
+ * @return Candidata dobrada, ou std::nullopt fora dessas formas.
+ */
 std::optional<Expression> power_candidate(const Expression& base);
 
 }  // namespace symmath

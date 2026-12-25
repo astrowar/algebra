@@ -115,8 +115,10 @@ Expression combine_same_base_powers(const Expression& expression) {
   return fold_exact(make_mul(result));
 }
 
-// Expansão que desce em argumentos de Fn (só para o oráculo): expand/expand_all tratam
-// exp(...) como átomo — e^{−(x²+y²)} só colapsa quando o expoente aninhado é distribuído.
+/**
+ * @details Expansão que desce em argumentos de Fn (só para o oráculo): expand/expand_all tratam exp(...) como átomo — e^{−(x²+y²)} só colapsa quando o expoente aninhado é distribuído.
+ * @return Expression produzido pela operação.
+ */
 Expression expand_fn_args(const Expression& expr) {
   if (ast_arg_count(expr) == 0) return expand_all(expr);
   std::vector<Expression> children;
@@ -131,10 +133,11 @@ Expression expand_fn_args(const Expression& expr) {
   return expand_all(rebuilt);
 }
 
-// Ordem canônica de filhos Add (só para a comparação do oráculo): `fold_exact` preserva a
-// ordem de encontro — exp(−x²−y²) chega como add(−y², −x²) num lado e add(−x², −y²) no
-// outro, e expr_equal é sensível a ordem. Ordenar recursivamente por format() (determinístico)
-// fecha a lacuna sem tocar o contrato público de expand/fold (prova-side, como as outras pernas).
+/**
+ * @details Ordem canônica de filhos Add (só para a comparação do oráculo): `fold_exact` preserva a ordem de encontro — exp(−x²−y²) chega como add(−y², −x²) num lado e add(−x², −y²) no outro, e expr_equal é sensível a ordem.
+ * @return Expression produzido pela operação.
+ * @note Ordenar recursivamente por format() (determinístico) fecha a lacuna sem tocar o contrato público de expand/fold (prova-side, como as outras pernas).
+ */
 Expression sort_add_children(const Expression& expr) {
   if (ast_arg_count(expr) == 0) return expr;
   std::vector<Expression> children;
@@ -221,15 +224,23 @@ std::optional<AffineShape> affine_shape(const Expression& expr, const Expression
 
 namespace {
 
-// Domínio REAL de um nó Pow racional: base q e expoente m/n.
-// q>0 sempre definido; q<0 exige expoente INTEIRO (ramo real); q=0 exige expoente positivo
-// (0^0 fica fora por soundness EQN-R09 — o núcleo não prova identidade sem nonzero(base)).
+/**
+ * @details Domínio REAL de um nó Pow racional: base q e expoente m/n.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note q>0 sempre definido; q<0 exige expoente INTEIRO (ramo real); q=0 exige expoente positivo
+ * (0^0 fica fora por soundness EQN-R09 — o núcleo não prova identidade sem nonzero(base)).
+ */
 bool pow_domain_real(const Rational& base, const Rational& power) {
   if (base.is_zero()) return power.sign() > 0;
   if (base.sign() > 0) return true;
   return power.is_integer();                            // base negativa: expoente inteiro
 }
 
+/**
+ * @details Verifica recursivamente se um nó é um valor fechado bem-definido nos reais, sem símbolos livres e sem log/potência fora de domínio.
+ * @param node nó examinado
+ * @return False para símbolos, log de racional não-positivo ou potência racional fora do domínio real.
+ */
 bool closed_form_node(const Expression& node) {
   if (node.is_null()) return false;
   if (node.type() == NodeType::Symbol) return false;      // variável livre ≠ valor fechado

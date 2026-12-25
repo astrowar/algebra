@@ -21,26 +21,64 @@ namespace solver_detail {
 
 namespace {
 
+/**
+ * @details Subtrai dois racionais por aritmética canônica.
+ * @param a minuendo
+ * @param b subtraendo
+ * @return a − b.
+ */
 Rational rs(const Rational& a, const Rational& b) {
   return canon_rat_add(a, canon_rat_neg(b));
 }
 
+/**
+ * @details Multiplica dois racionais por aritmética canônica.
+ * @param a fator
+ * @param b fator
+ * @return a · b.
+ */
 Rational rm(const Rational& a, const Rational& b) { return canon_rat_mul(a, b); }
 
-// Produto por fracao fixa nao-nula (1/2, 3/8, ...): evita optionals onde o divisor é constante.
+/**
+ * @details Multiplica um racional por uma fração fixa não nula dada pelo numerador e denominador inteiros.
+ * @param a valor a escalar
+ * @param numer numerador da fração fixa
+ * @param denom denominador da fração fixa
+ * @return a multiplicado pela fração fixa.
+ */
 Rational fk(const Rational& a, long long numer, long long denom = 1) {
   return canon_rat_mul(a, Rational(numer, denom));
 }
 
+/**
+ * @details Eleva um racional ao quadrado.
+ * @param a valor a elevar ao quadrado
+ * @return a².
+ */
 Rational sq(const Rational& a) { return rm(a, a); }
+/**
+ * @details Eleva um racional ao cubo.
+ * @param a valor a elevar ao cubo
+ * @return a³.
+ */
 Rational cube(const Rational& a) { return rm(a, sq(a)); }
 
-// Soma escalar sem ruido: amount zero devolve abase intacta (sem no Add espurio).
+/**
+ * @details Soma um escalar racional a uma expressão sem criar um nó de adição supérfluo quando o escalar é zero.
+ * @param base expressão base
+ * @param amount escalar racional a somar
+ * @return base acrescida de amount, ou base intacta quando amount é zero.
+ */
 Expression add_scalar(const Expression& base, const Rational& amount) {
   if (amount.is_zero()) return base;
   return base + canon_rat_expr(amount);
 }
 
+/**
+ * @details Calcula o maior inteiro cuja cubo não excede o valor dado, por iteração de Newton com correção por ajuste.
+ * @param value inteiro a extrair a raiz cúbica inteira
+ * @return piso da raiz cúbica.
+ */
 Integer icbrt_floor(const Integer& value) {
   if (value.is_zero()) return Integer{0};
   Integer guess = Integer{2}.pow(static_cast<unsigned>((value.bit_length() + 2) / 3));
@@ -55,6 +93,11 @@ Integer icbrt_floor(const Integer& value) {
   return guess;
 }
 
+/**
+ * @details Calcula a raiz cúbica exata de um racional quando numerador e denominador são cubos perfeitos.
+ * @param value racional a extrair a raiz cúbica
+ * @return raiz cúbica exata, ou nullopt quando não existe raiz cúbica racional.
+ */
 std::optional<Rational> exact_cbrt(const Rational& value) {
   const bool negative = value.is_negative();
   const Rational magnitude = negative ? canon_rat_neg(value) : value;
@@ -67,7 +110,11 @@ std::optional<Rational> exact_cbrt(const Rational& value) {
   return negative ? canon_rat_neg(root) : root;
 }
 
-// Raiz de cubo como Expressao: numeral quando exato, pow(_, 1/3) caso contrario.
+/**
+ * @details Constrói a raiz cúbica de uma expressão como numeral exato quando o valor é um cubo racional perfeito, e como potência de expoente 1/3 caso contrário.
+ * @param value expressão a extrair a raiz cúbica
+ * @return expressão da raiz cúbica.
+ */
 Expression cube_root_expr(const Expression& value) {
   const auto exact = value.try_rational();
   if (exact) {
@@ -77,14 +124,25 @@ Expression cube_root_expr(const Expression& value) {
   return make_pow(value, canon_rat_expr(Rational(1, 3)));
 }
 
-// Multiplicacao por escalar sem numeral espurio: coeficiente 1 devolve o proprio termo.
+/**
+ * @details Multiplica um termo por um coeficiente escalar sem criar numeral supérflio quando o coeficiente é 1.
+ * @param coeff coeficiente escalar
+ * @param factor termo a multiplicar
+ * @return produto, ou o próprio termo quando o coeficiente é 1.
+ */
 Expression scale_by(const Expression& coeff, const Expression& factor) {
   if (coeff == number(1)) return factor;
   return make_mul({coeff, factor});
 }
 
-// CLASSIFICA um termo aditivo em (parcela racional) ou (coef·√m com m racional ≥ 0).
-// Retorna false em forma fora do padrão (o chamador então recusa — ausencia honesta).
+/**
+ * @details Classifica um termo aditivo como parcela racional pura ou como coeficiente vezes √m com m racional não negativo, acumulando as parcelas correspondentes.
+ * @param term termo aditivo a classificar
+ * @param rational_part acumulador da parcela racional
+ * @param radical_coeff acumulador do coeficiente do radical
+ * @param radicand radicando comum do radical
+ * @return true quando o termo se encaixa em um dos padrões; false para forma fora do padrão.
+ */
 bool classify_radical_term(const Expression& term, Rational& rational_part, Rational& radical_coeff,
                            Rational& radicand) {
   const auto value = detail::try_rational_entry(term);
@@ -112,9 +170,11 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
   return true;
 }
 
-// SIGNO EXATO de a + K·√m sobre Q (a, K, m racionais; m >= 0): o unico teste de sinais que o
-// dominio Real precisa para filtrar raizes de bicadraticas sem fabricar nada. Formas fora do
-// padrao devolvem nullopt — o chamador deve entao RECUSAR (ausencia honesta).
+/**
+ * @details Decide exatamente o sinal de uma soma a + K·√m com a, K e m racionais e m não negativo, comparando a² com K²m sem aproximações.
+ * @param expr expressão da forma a + K·√m
+ * @return sinal −1, 0 ou 1; nullopt para forma fora do padrão ou radicando negativo.
+ */
 std::optional<int> decide_radical_sign(const Expression& expr) {
   Rational sum;
   Rational total_k;
@@ -141,6 +201,11 @@ std::optional<int> decide_radical_sign(const Expression& expr) {
   return 0;   // a² = K²m: soma é zero exato
 }
 
+/**
+ * @details Escala o termo constante de um polinômio racional para um inteiro, usando o mmc dos denominadores como escala comum.
+ * @param coeffs coeficientes do polinômio em grau crescente
+ * @return termo constante escalado para inteiro.
+ */
 Integer scaled_constant_local(const DensePoly& coeffs) {
   std::vector<Integer> denominators;
   for (const Rational& coeff : coeffs) denominators.push_back(coeff.denominator());
@@ -148,11 +213,11 @@ Integer scaled_constant_local(const DensePoly& coeffs) {
   return coeffs[0].numerator() * (scale / coeffs[0].denominator());
 }
 
-// SHC-146: espelho do acima para o LÍDER — o teorema-das-raízes-rationais completo exige
-// q|aₙ além de p|a₀; raizes p/q com q∤1 escapavam da sondagem antiga (medido: certify publicava
-// Irreducible FALSO em (2x−1)(x²+1), S1-latente do ciclo-25). Zeros-de-cauda são pulados
-// (defensivo); polinômio-inteiro-sem-lider-não-nulo dá 0 ⇒ divisor_candidates devolve lista-vazia
-// e a sonda continua sem candidatos — mesma disciplina de ausência do caminho antigo.
+/**
+ * @details Escala o coeficiente líder de um polinômio racional para um inteiro, usando o mmc dos denominadores como escala comum e pulando zeros de cauda.
+ * @param coeffs coeficientes do polinômio em grau crescente
+ * @return líder escalado para inteiro; zero quando não há líder não nulo.
+ */
 Integer scaled_leading_local(const DensePoly& coeffs) {
   std::size_t leader = coeffs.size();
   while (leader > 0 && coeffs[leader - 1].is_zero()) --leader;
@@ -232,7 +297,12 @@ CubicCase classify_cubic(const DepressedCubic& form) {
 
 namespace {
 
-// angulo_k = (1/3)arccos(arg) − 2πk/3 em arvore exata; k = 0 suprime o termo com pi.
+/**
+ * @details Monta o ângulo trigonométrico exato (1/3)·arccos(arg) − 2πk/3 de uma cúbica de três raízes reais, suprimindo o termo em π quando k é zero.
+ * @param arg argumento do arccos
+ * @param index índice k da raiz, 0, 1 ou 2
+ * @return expressão exata do ângulo.
+ */
 Expression trig_angle(const Expression& arg, int index) {
   const Expression theta_third = make_mul({canon_rat_expr(Rational(1, 3)), arccos(arg)});
   if (index == 0) return theta_third;
@@ -261,13 +331,22 @@ std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form) {
 
 namespace {
 
-// Termo cbrt de um lado da formula de Cardano; lado Zero contribui nada (ex.: x³−2 => ∛2+∛0).
+/**
+ * @details Acrescenta um termo de raiz cúbica de um lado da fórmula de Cardano, omitindo o lado zero.
+ * @param terms lista de termos a acrescentar
+ * @param side lado da fórmula de Cardano
+ */
 void push_cube_side(std::vector<Expression>& terms, const Expression& side) {
   const auto value = side.try_rational();
   if (value && value->is_zero()) return;
   terms.push_back(cube_root_expr(side));
 }
 
+/**
+ * @details Monta os dois termos de raiz cúbica da fórmula de Cardano para uma cúbica depressada com discriminante negativo, tratando discriminante quadrado e não quadrado.
+ * @param form cúbica depressada do ramo de uma raiz real
+ * @return dois termos de raiz cúbica cuja soma dá a raiz real; vazio quando o radical não fecha.
+ */
 std::vector<Expression> cardano_terms(const DepressedCubic& form) {
   const Rational half_q_neg = canon_rat_neg(fk(form.q, 1, 2));
   const Rational disc = canon_rat_add(cube(fk(form.p, 1, 3)), sq(half_q_neg));
@@ -315,8 +394,11 @@ bool is_even_quartic(const DensePoly& coeffs) {
 
 namespace {
 
-// Par ±i√|radicando| no formato preservado com frente-D: coeficiente 1 vira `i` direto,
-// siqua mul(k, i) — mesmo padrao do quadratic_roots em solve_detail.cpp.
+/**
+ * @details Acrescenta o par de raízes imaginárias puras ±i√|radicando| no formato canônico de números complexos.
+ * @param out lista de raízes a acrescentar
+ * @param magnitude_radicand radicando positivo da magnitude imaginária
+ */
 void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitude_radicand) {
   const auto magnitude = signed_sqrt(Rational{1}, magnitude_radicand);
   if (!magnitude) return;
@@ -329,9 +411,13 @@ void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitu
   out.push_back(complex_number(number(0), neg_magnitude));
 }
 
-// Uma raiz y da resolvente em x²: devolve os dois x correspondentes. Racional negativo vira
-// par imaginario puro (filtrado em real_only); nao-racional segue como sqrt(x²)=±√y formal.
-// Devolve se o sinal do radical ficou INDECIDIDO nesta raiz (acumulador do chamador).
+/**
+ * @details Acrescenta as duas raízes x correspondentes a uma raiz y de x², tratando y racional, negativo, zero e não racional, e sinalizando quando o sinal do radical fica indecidido.
+ * @param out lista de raízes a acrescentar
+ * @param y raiz de x²
+ * @param real_only se deve filtrar raízes negativas de y
+ * @return true quando o sinal do radical ficou indecidido nesta raiz; false caso contrário.
+ */
 bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
   const auto rational_y = detail::try_rational_entry(y);
   if (!rational_y) {
@@ -392,7 +478,11 @@ struct DepressedQuartic {
   Rational r;
 };
 
-// Deprime e moniza simultaneamente: x⁴+A3x³+A2x²+A1x+A0 (monic) -> t⁴+Pt²+Qt+R via x = t+A3/4·(−1).
+/**
+ * @details Depressa e moniza simultaneamente uma quártica, transformando x⁴ + A₃x³ + A₂x² + A₁x + A₀ em t⁴ + Pt² + Qt + R.
+ * @param monic coeficientes mônicos em grau crescente
+ * @return forma depressada com deslocamento e coeficientes P, Q e R.
+ */
 DepressedQuartic depress_quartic(const std::vector<Rational>& monic) {
   const Rational& a3 = monic[3];
   const Rational& a2 = monic[2];
@@ -407,10 +497,23 @@ DepressedQuartic depress_quartic(const std::vector<Rational>& monic) {
   return form;
 }
 
+/**
+ * @details Valida a última relação de Ferrari para uma fatoração em duas quadráticas, exigindo que o produto u·v seja exatamente R.
+ * @param form quártica depressada
+ * @param u constante do primeiro fator
+ * @param v constante do segundo fator
+ * @return true somente quando u·v = R.
+ */
 bool valid_factorization(const DepressedQuartic& form, const Rational& u, const Rational& v) {
   return canon_rat_mul(u, v) == form.r;   // uv = R fecha a ultima relacao de Ferrari
 }
 
+/**
+ * @details Desloca raízes de uma quártica depressada de volta para a variável original, removendo duplicatas consecutivas.
+ * @param roots raízes na variável depressada
+ * @param shift deslocamento da depressão
+ * @return raízes deslocadas sem duplicatas.
+ */
 std::vector<Expression> shift_roots(const std::vector<Expression>& roots, const Rational& shift) {
   std::vector<Expression> shifted;
   for (const Expression& root : roots)
@@ -419,7 +522,12 @@ std::vector<Expression> shift_roots(const std::vector<Expression>& roots, const 
   return shifted;
 }
 
-// Com z0 quadrada: s=√z0 racional; (t²+st+u)(t²−st+v) com u+v=P+z0, s(v−u)=Q, uv=R.
+/**
+ * @details Calcula as quatro raízes de uma quártica depressada a partir de uma raiz quadrada racional s da resolvente, fatorando em duas quadráticas racionais.
+ * @param form quártica depressada
+ * @param s raiz quadrada racional da resolvente
+ * @return quatro raízes deslocadas; nullopt quando a fatoração não satisfaz uv = R.
+ */
 std::optional<std::vector<Expression>> ferrari_from_resolvent_root(const DepressedQuartic& form,
                                                                   const Rational& s) {
   const auto half_q_over_s = canon_rat_div(form.q, s);
@@ -473,6 +581,11 @@ struct ScaledQuartic {
   Integer scale;                // L
 };
 
+/**
+ * @details Escala uma quártica racional para coeficientes inteiros monômios, usando o mmc dos denominadores como escala comum.
+ * @param coeffs coeficientes da quártica
+ * @return polinômio escalado para inteiros com sua escala.
+ */
 ScaledQuartic scale_quartic_to_integers(const DensePoly& coeffs) {
   const auto monic = normalize_monic(coeffs);   // escalares nao alteram redutibilidade
   std::vector<Integer> denominators;
@@ -494,9 +607,12 @@ struct IntegerFactorPair {
   Rational e;   // D0 / c
 };
 
-// Teste do par de constantes (c, e=D0/c) na fatoração F=(s²+bs+c)(s²+ds+e):
-// d=A−b; b(e−c)=C−A·c; c+e+b·d=B. Todos os candidatos são INTEIROS (Gauss). Captura o
-// testemunho quando todas as relações fecham em aritmética racional EXATA.
+/**
+ * @details Testa um par de constantes (c, e = D₀/c) de uma fatoração inteira de uma quártica em duas quadráticas, resolvendo as relações de coeficientes em aritmética racional exata.
+ * @param big coeficientes escalados da quártica
+ * @param c constante do primeiro fator
+ * @return par de fatores inteiros quando todas as relações fecham; nullopt caso contrário.
+ */
 std::optional<IntegerFactorPair> find_factor_pair(const std::vector<Rational>& big,
                                                  const Rational& c) {
   const Rational quad = big[3];
@@ -534,7 +650,12 @@ struct FactorSearch {
   bool exhausted = false;
 };
 
-// Busca exaustiva sobre pares (c, D0/c) de divisores inteiros de |D0|.
+/**
+ * @details Busca exaustivamente uma fatoração de uma quártica em duas quadráticas inteiras, testando pares de divisores de |D₀| com teto de tentativas.
+ * @param big coeficientes escalados da quártica
+ * @param trial_limit teto de tentativas de sondagem
+ * @return testemunha de fatoração quando encontrada, sinalizando se a busca foi exaustiva.
+ */
 FactorSearch search_quadratic_factor(const std::vector<Rational>& big,
                                     std::size_t trial_limit) {
   const auto candidates = divisor_candidates(big[0].numerator().abs(), trial_limit);
@@ -585,8 +706,12 @@ PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t 
 
 namespace {
 
-// Guarda de expansão: o produto (s²+bs+c)(s²+ds+e) deve reproduzir F coeficiente-a-coeficiente.
-// Testemunho jamais publicado sem verificação — falso-positivo da busca fica inalcançável.
+/**
+ * @details Verifica uma fatoração de quártica expandindo o produto (s² + bs + c)(s² + ds + e) e comparando coeficiente a coeficiente com a quártica original.
+ * @param big coeficientes da quártica
+ * @param f par de fatores a verificar
+ * @return true somente quando a expansão reproduz todos os coeficientes.
+ */
 bool factor_product_matches(const std::vector<Rational>& big, const IntegerFactorPair& f) {
   const Rational bd = rm(f.b, f.d);
   const Rational cross = canon_rat_add(rm(f.b, f.e), rm(f.c, f.d));   // b·e + c·d
@@ -598,7 +723,11 @@ bool factor_product_matches(const std::vector<Rational>& big, const IntegerFacto
   return true;
 }
 
-// Dedup estrutural determinístico (ordem de primeira aparição preservada).
+/**
+ * @details Remove duplicatas estruturais de uma lista de raízes preservando a ordem de primeira aparição.
+ * @param roots raízes a deduplicar
+ * @return raízes únicas em ordem determinística.
+ */
 std::vector<Expression> unique_roots(std::vector<Expression> roots) {
   std::vector<Expression> out;
   for (Expression& root : roots)
@@ -615,6 +744,12 @@ struct VerifiedQuarticWitness {
   IntegerFactorPair factors;
 };
 
+/**
+ * @details Produz um testemunho de fatoração de quártica somente quando a busca encontra um par de fatores cuja expansão é verificada coeficiente a coeficiente.
+ * @param coeffs coeficientes da quártica
+ * @param trial_limit teto de tentativas de sondagem
+ * @return testemunha verificada; nullopt para grau errado, irreducível ou teto atingido.
+ */
 std::optional<VerifiedQuarticWitness> verified_quartic_witness(
     const DensePoly& coeffs, std::size_t trial_limit) {
   if (coeffs.size() != 5 || coeffs[4].is_zero()) return std::nullopt;

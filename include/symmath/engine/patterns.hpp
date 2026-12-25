@@ -40,6 +40,11 @@ namespace symmath {
 enum class PatternKind { Any, OfType, Variable, Conditional, Alternative, OptionalPart, SequenceAny, Satisfying,
                          Headed, Literal, Named, Except, Sequence };
 
+/**
+ * @details Devolve o nome textual de uma espécie de padrão.
+ * @param kind Espécie cuja representação textual é pedida.
+ * @return Nome ASCII da espécie ou ? para valor desconhecido.
+ */
 SYMMATH_API const char* pattern_kind_name(PatternKind kind);  // diagnostico
 
 struct Pattern;
@@ -68,59 +73,135 @@ struct Pattern {
   bool longest = true;                      // Sequence: ordem de tentativa (Longest/Shortest)
 };
 
-/// Fábricas de padrões (funções puras; valores imutáveis, deterministas — C1):
-/// cada uma descreve uma espécie de casamento que o motor de match() reconhece.
+/**
+ * @details Cria o padrão curinga que casa qualquer expressão.
+ * @return Padrão Any.
+ */
 SYMMATH_API Pattern any();                                        // _
-/// Casa apenas nós do NodeType indicado (`_Add`, `_Rational`, ...).
+/**
+ * @details Cria um padrão que casa somente nós de um tipo.
+ * @param target NodeType exigido.
+ * @return Padrão OfType para o tipo indicado.
+ */
 SYMMATH_API Pattern of_type(NodeType target);                     // _Add, _Rational, ...
-/// Captura a subárvore sob o nome dado (bindings em ordem de captura via MatchResult).
+/**
+ * @details Cria um padrão que captura uma subárvore sob um nome.
+ * @param name Nome da ligação capturada.
+ * @return Padrão Variable que liga a subárvore casada a name.
+ */
 SYMMATH_API Pattern variable(Identifier name);                    // x_
-/// Padrão filtrado por predicado IDENTIFICADO (`x_ /; teste(x)`); identidade dá comparação estrutural.
+/**
+ * @details Cria um padrão filtrado por um predicado identificado.
+ * @param inner Padrão interno a casar.
+ * @param predicate Predicado identificado aplicado ao candidato.
+ * @return Padrão Conditional que exige casamento interno e predicado verdadeiro.
+ */
 SYMMATH_API Pattern conditional(Pattern inner, const NamedPredicate& predicate);  // x_ /; teste(x)
-/// Alternativa `p1 | p2`: primeira alternativa que casa vence.
+/**
+ * @details Cria um padrão alternativo de várias ramificações.
+ * @param branches Ramificações tentadas em ordem.
+ * @return Padrão Alternative; a primeira ramificação que casa vence.
+ */
 SYMMATH_API Pattern alternative(std::initializer_list<Pattern> branches);   // p1 | p2
-/// Parte opcional `p__:fallback`: ausência usa `fallback` como valor do binding.
+/**
+ * @details Cria um padrão de parte opcional com valor de reserva.
+ * @param inner Padrão interno.
+ * @param fallback Valor ligado quando o interno não casa.
+ * @return Padrão OptionalPart com fallback.
+ */
 SYMMATH_API Pattern optional(Pattern inner, Expression fallback);          // p__:fallback
-/// Sequência zero-ou-mais `___` dentro de listas de argumentos.
+/**
+ * @details Cria o padrão de sequência zero ou mais elementos.
+ * @return Padrão SequenceAny.
+ */
 SYMMATH_API Pattern sequence_any();                              // ___
-/// Predicado solto sobre o nó inteiro (`?Positive`), com identidade explícita (D9).
+/**
+ * @details Cria um padrão filtrado somente por um predicado identificado.
+ * @param predicate Predicado identificado aplicado ao nó inteiro.
+ * @return Padrão Satisfying.
+ */
 SYMMATH_API Pattern satisfying(const NamedPredicate& predicate);            // ?Positive
-/// Cabeça + argumentos posicionais (`f[x_, y_]`): exige a identidade da cabeça
-/// (Symbol/Constant/Fn/custom_function) E os argumentos — diferente de
-/// OfType+parts, que ignora a cabeça. Sem análogo exato em `any()/of_type()`.
+/**
+ * @details Cria um padrão com cabeça e argumentos posicionais.
+ * @param head Identidade exigida da cabeça.
+ * @param args Padrões dos argumentos, em ordem.
+ * @return Padrão Headed que exige a cabeça e casa os argumentos em ordem.
+ */
 SYMMATH_API Pattern headed(Identifier head, std::initializer_list<Pattern> args);  // f[x_, y_]
-/// Expressão concreta (`a`, `0`, `a + b`): casa só por igualdade estrutural
-/// (expr_equal), nunca matemática. É o análogo de uma expressão literal num
-/// padrão Wolfram; `Verbatim` não tem correspondente — padrões aqui são
-/// valores tipados, não expressões que possam conter blanks.
+/**
+ * @details Cria um padrão que casa somente por igualdade estrutural com uma expressão concreta.
+ * @param value Expressão concreta esperada.
+ * @return Padrão Literal.
+ */
 SYMMATH_API Pattern literal(Expression value);
-/// Nome sobre qualquer peça (`x : pattern`): casa o inner e liga o TODO o
-/// candidato a `name`; repetições do mesmo nome exigem igualdade estrutural.
+/**
+ * @details Cria um padrão que casa um padrão interno e liga o candidato inteiro a um nome.
+ * @param name Nome da ligação.
+ * @param inner Padrão interno a casar.
+ * @return Padrão Named.
+ */
 SYMMATH_API Pattern named(Identifier name, Pattern inner);                  // x : pattern
-/// `Except[excecao]`: casa qualquer expressão que NÃO case com `excecao`
-/// (padrão, não valor). Com `inner`: `Except[excecao, inner]` — casa só quem
-/// case com `inner` e não case com `excecao`.
+/**
+ * @details Cria um padrão que casa qualquer expressão exceto aquelas que casam com uma exceção.
+ * @param exception Padrão excluído.
+ * @return Padrão Except sem padrão interno adicional.
+ */
 SYMMATH_API Pattern except(Pattern exception);
+/**
+ * @details Cria um padrão que casa um padrão interno exceto quando uma exceção também casa.
+ * @param exception Padrão excluído.
+ * @param inner Padrão interno a casar.
+ * @return Padrão Except que exige o interno e recusa a exceção.
+ */
 SYMMATH_API Pattern except(Pattern exception, Pattern inner);
-/// Sequência de argumentos com elemento, limites e binding: `element` casa
-/// CADA elemento consumido; `name` liga um nó List dos consumidos (WL liga
-/// Sequence[...] e faz splice em templates — aqui o binding é o List, sem
-/// splice). `longest` escolhe a ordem de tentativa (Longest/Shortest).
+/**
+ * @details Cria um padrão de sequência com elemento, limites e ligação opcional.
+ * @param element Padrão casado em cada elemento consumido.
+ * @param min_count Repetições mínimas.
+ * @param max_count Repetições máximas; -1 é ilimitado.
+ * @param name Nome que liga um List dos elementos consumidos, quando fornecido.
+ * @param longest true tenta contagens maiores primeiro; false tenta menores primeiro.
+ * @return Padrão Sequence com os limites indicados.
+ */
 SYMMATH_API Pattern sequence(Pattern element, long long min_count, long long max_count,
                              Identifier name = {}, bool longest = true);
-/// `x__` / `__`: 1+ elementos (tipados se `element` restringir).
+/**
+ * @details Cria um padrão de sequência de uma ou mais repetições de um elemento.
+ * @param element Padrão casado em cada elemento consumido.
+ * @param name Nome que liga um List dos elementos consumidos, quando fornecido.
+ * @param longest Ordem de tentativa das contagens.
+ * @return Padrão Sequence com mínimo 1 e sem teto.
+ */
 SYMMATH_API Pattern sequence_one_or_more(Pattern element, Identifier name = {}, bool longest = true);
-/// `x___` / `___`: 0+ elementos (tipados se `element` restringir).
+/**
+ * @details Cria um padrão de sequência de zero ou mais repetições de um elemento.
+ * @param element Padrão casado em cada elemento consumido.
+ * @param name Nome que liga um List dos elementos consumidos, quando fornecido.
+ * @param longest Ordem de tentativa das contagens.
+ * @return Padrão Sequence com mínimo 0 e sem teto.
+ */
 SYMMATH_API Pattern sequence_zero_or_more(Pattern element, Identifier name = {}, bool longest = true);
-/// `p..` / `p...` / `Repeated[p, {min, max}]`: repete o PADRÃO `element`
-/// (não qualquer elemento) entre `min_count` e `max_count` vezes (-1 = sem teto).
+/**
+ * @details Cria um padrão que repete um elemento entre limites de contagem.
+ * @param element Padrão casado em cada repetição.
+ * @param min_count Repetições mínimas.
+ * @param max_count Repetições máximas; -1 é ilimitado.
+ * @param name Nome que liga um List dos elementos consumidos, quando fornecido.
+ * @param longest Ordem de tentativa das contagens.
+ * @return Padrão Sequence com os limites indicados.
+ */
 SYMMATH_API Pattern repeated(Pattern element, long long min_count, long long max_count,
                              Identifier name = {}, bool longest = true);
 // Nao existe variante anonima (D9): predicado sem identidade expressa-se como
 // NamedPredicate{{}, test} e nunca iguala outro padrao.
 
-// Comparacao puramente estrutural: ignora predicados. Retorna true tambem para
-// padroes com predicado anonimo iguais entre si, preservando a reflexividade.
+/**
+ * @details Compara dois padrões puramente por estrutura, ignorando predicados.
+ * @param left Primeiro padrão.
+ * @param right Segundo padrão.
+ * @return true quando as estruturas coincidem; predicados anônimos iguais preservam a reflexividade.
+ * @note Para decidir uso como chave de cache ou deduplicação, use pattern_equality(), que marca indeterminado quando falta identidade de predicado.
+ */
 SYMMATH_API bool pattern_equal(const Pattern& left, const Pattern& right);
 
 // Resultado de tres valores para quem precisa decidir se dois padroes podem ser
@@ -128,7 +209,18 @@ SYMMATH_API bool pattern_equal(const Pattern& left, const Pattern& right);
 // comparacao INDETERMINADA, nao "diferente".
 enum class PatternEquality { Equal, Different, Indeterminate };
 
+/**
+ * @details Devolve o nome textual de um resultado de comparação de padrões.
+ * @param equality Resultado cuja representação textual é pedida.
+ * @return Nome ASCII do resultado ou ? para valor desconhecido.
+ */
 SYMMATH_API const char* pattern_equality_name(PatternEquality equality);   // diagnostico
+/**
+ * @details Compara dois padrões distinguindo igualdade, diferença e indeterminação por predicado anônimo.
+ * @param left Primeiro padrão.
+ * @param right Segundo padrão.
+ * @return PatternEquality::Equal, Different ou Indeterminate quando um predicado presente carece de identidade.
+ */
 SYMMATH_API PatternEquality pattern_equality(const Pattern& left, const Pattern& right);
 
 // ---------------------------------------------------------------------------
@@ -137,41 +229,91 @@ SYMMATH_API PatternEquality pattern_equality(const Pattern& left, const Pattern&
 
 class MatchResult {
  public:
+  /**
+   * @details Cria um resultado de casamento vazio e não casado.
+   * @return MatchResult com matched falso e sem ligações.
+   */
   SYMMATH_API MatchResult() = default;
 
-  // Resultado neutro usado enquanto nao ha algoritmo de casamento.
+  /**
+   * @details Cria um resultado de casamento com as ligações na ordem de captura.
+   * @param bindings Ligações Identifier -> Expression em ordem de captura.
+   * @return MatchResult casado; padrões sem capturáveis usam lista vazia e continuam casados.
+   */
   SYMMATH_API static MatchResult unmatched() { return MatchResult(); }
 
-  // Fábrica do motor de casamento (adição mínima Fase 2a): resultado CASADO (matched=true)
-  // com as ligacoes na ordem de captura; padroes sem capturaveis (Any/OfType/Satisfying)
-  // usam lista vazia e continuam casados.
+  /**
+   * @details Cria um resultado de casamento casado com as ligações coletadas.
+   * @param bindings Ligações Identifier -> Expression em ordem de captura.
+   * @return MatchResult casado com matched verdadeiro.
+   */
   SYMMATH_API static MatchResult made_from(std::vector<std::pair<Identifier, Expression>> bindings);
 
+  /**
+   * @details Indica se o resultado de casamento foi casado.
+   * @return true quando matched_ é verdadeiro.
+   */
   SYMMATH_API bool matched() const { return matched_; }
-  // Ligacoes imutaveis: consultavel, nunca editavel por fora.
+  /**
+   * @details Indica se há uma ligação para um nome.
+   * @param name Nome consultado.
+   * @return true quando name aparece nas ligações.
+   */
   SYMMATH_API bool has(const Identifier& name) const;
+  /**
+   * @details Consulta a expressão ligada a um nome.
+   * @param name Nome consultado.
+   * @return Expressão ligada quando o nome está presente; nullopt em caso contrário.
+   */
   SYMMATH_API std::optional<Expression> bound(const Identifier& name) const;
+  /**
+   * @details Lista as ligações do resultado em ordem de captura.
+   * @return Referência constante às ligações Identifier -> Expression.
+   */
   SYMMATH_API const std::vector<std::pair<Identifier, Expression>>& bindings() const { return bindings_; }
 
  private:
+  /**
+   * @details Acrescenta uma ligação ao resultado e marca o resultado como casado.
+   * @param name Nome da ligação.
+   * @param value Expressão ligada.
+   * @note Uso interno do motor de casamento; as ligações são imutáveis por fora.
+   */
   void bind(Identifier name, Expression value);
 
   bool matched_ = false;
   std::vector<std::pair<Identifier, Expression>> bindings_;
 };
 
-/// Borda diagnóstica: dump estável das ligações (não é semântica).
-/// [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de formatação declarada.
+/**
+ * @details Formata um resultado de casamento como texto estável de diagnóstico.
+ * @param result Resultado a formatar.
+ * @return Texto com as ligações ou <no-match> quando não casado.
+ * @note Borda de formatação; o texto não carrega semântica.
+ */
 SYMMATH_API std::string format(const MatchResult& result);  // borda: formatacao
 
-/// Casamento puro: true quando o padrão case na raiz da expressão.
-/// Ausência: não-case é false normal — nada lança nem entra em fluxo de exceção.
-/// Ex.: `match(symbol("x"), variable(id_x))` case com binding vazio.
+/**
+ * @details Testa se um padrão casa na raiz de uma expressão.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão a testar.
+ * @return true quando o padrão casa; não-casamento é false normal.
+ * @note Expressão nula nunca casa.
+ */
 SYMMATH_API bool match(const Expression& expression, const Pattern& pattern);        // casou?
-/// Variante que devolve as LIGAÇÕES Identifier -> Expression em ordem de captura
-/// (`matched()==false` => MatchResult::unmatched(), bindings vazias).
+/**
+ * @details Casa um padrão em uma expressão e devolve as ligações coletadas.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão a testar.
+ * @return MatchResult casado com ligações em ordem de captura, ou unmatched() com ligações vazias.
+ */
 SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern);
-/// Igual a match(), reservado para padrões com predicado (`?teste`) — legibilidade.
+/**
+ * @details Testa se um padrão casa, reservado para padrões com predicado.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão com predicado a testar.
+ * @return true quando o padrão casa.
+ */
 SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);      // predicado
 
 // ---------------------------------------------------------------------------
@@ -185,38 +327,47 @@ struct RewriteRule {
   bool delayed = false;                                // ":>" avaliacao tardia
 };
 
-/// Reescreve EM PROFUNDIDADE (análogo de `/.`): traversal real com níveis (internal/walk),
-/// cada regra avaliada com as ligações do casamento.
-/// Ausência: ocorrências não casadas permanecem intactas (identidade legítima nas folhas).
-/// Ex.: `replace_all(pow(x,2), {rule_immediate(1, pow(variable(xid), number(2)), number(0))})`
-/// substitui os quadrados por 0 onde o padrão casar.
+/**
+ * @details Reescreve uma expressão em profundidade pelas regras dadas, até estabilizar.
+ * @param expression Expressão reescrita.
+ * @param rules Regras tentadas em ordem.
+ * @return Forma estabilizada ou última forma observada antes do teto.
+ * @note Ocorrências não casadas permanecem intactas; tetos de iteração e nós são acotados.
+ */
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);
 
-// Substituição posicional (análogo de ReplacePart): única face canônica — endereço TIPADO pela
-// política D-index (core/index.hpp — a convenção já estabelecida em Matrix::at/part/block,
-// nada de inteiro cru com base implícita):
-//   position(n)  → enésima parte DA ÁRVORE EM PRÉ-ORDER, base 1 (position(1) == raiz);
-//   from_end(n)  → contada do fim (from_end(1) == última parte);
-//   all()/span() → seleção múltipla: replace_part é substituição ÚNICA, logo entrada inválida
-//                  (recusa nomeada — nunca uma das interpretações caladas);
-// fora do alcance ou substituto nulo → entrada inválida (reject).
-// [A6-unificação] A face LEGADA crua `replace_part(expr, long long index, repl)` foi REMOVIDA
-// (zero chamadores na árvore na unificação; ver docs/MIGRATION.md — usar position(n)/from_end(n)).
+/**
+ * @details Substitui a parte endereçada por um índice tipado.
+ * @param expression Expressão com a parte substituída.
+ * @param index Endereço Position ou FromEnd, base 1.
+ * @param replacement Substituto não nulo.
+ * @return Expressão com a parte substituída, ou erro nomeado para índice fora de alcance, seleção múltipla ou substituto nulo.
+ * @note Position conta em pré-ordem, com position(1) igual à raiz; All e Span são seleção múltipla e são recusados.
+ */
 SYMMATH_API Result<Expression> replace_part(const Expression& expression, const Index& index,
                         const Expression& replacement);
 
 // Especificacao de niveis vem de engine/traversal.hpp (LevelSpec compartilhado).
 
-// Substituicao por nivel de aplicacao — ANÁLOGO PARCIAL de Apply[f, expr, {n}] (Wolfram),
-// com contraste HONESTO declarado: em CADEIAS o nível aqui NÃO alcança descendentes de um nó
-// já trocado — o early-return pós-substituição (src/internal/walk.cpp, rebuild_levels) faz
-// ancestrais engolirem filhos, então at_depth(k>=1) colapsa em first-hit e o resultado pode
-// diferir do Apply[{k}] wolframiano (medição e golden: engine_rewriting_test ANCESTRAL-BLOCK).
-// Com depth == 0 equivale a trocar o cabecalho do no.
+/**
+ * @details Troca a cabeça dos nós nos níveis endereçados, preservando os operandos.
+ * @param function_term Termo usado como nova cabeça.
+ * @param expression Expressão percorrida.
+ * @param levels Níveis onde a troca é aplicada.
+ * @return Árvore com as cabeças substituídas nos níveis endereçados.
+ * @note Em cadeias, o nível não alcança descendentes de um nó já trocado; depth 0 troca apenas a cabeça do nó.
+ */
 SYMMATH_API Expression apply_at_levels(const Expression& function_term, const Expression& expression,
                            LevelSpec levels);
 
+/**
+ * @details Reescreve uma expressão pelas regras dadas somente nos níveis endereçados.
+ * @param expression Expressão reescrita.
+ * @param rules Regras tentadas em ordem.
+ * @param levels Níveis onde as regras são aplicadas.
+ * @return Forma reescrita nos níveis endereçados, estabilizada ou antes do teto.
+ */
 SYMMATH_API Expression replace_at_levels(const Expression& expression,
                              const std::initializer_list<RewriteRule>& rules,
                              LevelSpec levels);

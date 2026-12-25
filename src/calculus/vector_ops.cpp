@@ -22,19 +22,20 @@ namespace symmath {
 
 namespace {
 
-// Le das vars uma vez só: ordem inteira nao-negativa. Ordem negativa cai no reject nomeado
-// das maes (differentiate); ordem fracionaria/simbolica é ausencia honesta do dominio das
-// regras — aqui vira bloqueio nomeado do canal (componente), nunca crash silencioso.
+/**
+ * @details Le das vars uma vez só: ordem inteira nao-negativa.
+ * @return Vetor produzido pela operação.
+ * @note Ordem negativa cai no reject nomeado das maes (differentiate); ordem fracionaria/simbolica é ausencia honesta do dominio das regras — aqui vira bloqueio nomeado do canal (componente), nunca crash silencioso.
+ */
 std::vector<DiffVar> normalized_vars(const std::vector<DiffVar>& vars) {
   return vars;
 }
 
-// [ONDA-1/LIB item3] Ordem do DiffVar precisa ser inteiro NÃO-NEGATIVO: zero é identidade
-// legítima (∂⁰f = f, contrato do differentiate escalar), negativo/fracionário/simbólico/nulo/
-// fora-do-intervalo são entrada inválida. Nas portas multivariadas isso vira RECUSA NOMEADA
-// 'diff_order_not_positive_int' (canal Calculus×InvalidArgument) ANTES de alcançar o
-// differentiate — o caso negativo não atravessa mais a borda como domain_error cru (as portas
-// escalares mantêm o reject() original; medido RED em evidence/onda1_red_measure.txt).
+/**
+ * @details [ONDA-1/LIB item3] Ordem do DiffVar precisa ser inteiro NÃO-NEGATIVO: zero é identidade legítima (∂⁰f = f, contrato do differentiate escalar), negativo/fracionário/simbólico/nulo/ fora-do-intervalo são entrada inválida.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Nas portas multivariadas isso vira RECUSA NOMEADA 'diff_order_not_positive_int' (canal Calculus×InvalidArgument) ANTES de alcançar o differentiate — o caso negativo não atravessa mais a borda como domain_error cru (as portas escalares mantêm o reject() original; medido RED em evidence/onda1_red_measure.txt).
+ */
 bool well_formed_order(const DiffVar& entry) {
   if (entry.variable.is_null() || entry.order.is_null()) return false;
   const auto order_value = entry.order.try_rational();
@@ -52,12 +53,13 @@ struct DiffComponentOutcome {
   ComponentBlockCause cause = ComponentBlockCause::Unknown;
 };
 
-// D[e, vars] com motivo honesto. REGRA 4 da matriz normativa: calculus é família de
-// CANAL TIPADO — a ausência genérica das regras NÃO nasce literal novo em NotSupported
-// (pin OAD-103 em core_failure_matrix_test): reason permanece nullptr e o consumidor
-// reporta por kind + block_cause (enum diagnóstico append-only — OAD-103 intacta).
-// Quando existe motivo próprio normatizado ('derivative_chain_undetermined', par
-// InvalidArgument precedentado por DIFF-OP), ele propaga COM o kind do seu par na norma.
+/**
+ * @details D[e, vars] com motivo honesto.
+ * @return DiffComponentOutcome produzido pela operação.
+ * @note REGRA 4 da matriz normativa: calculus é família de CANAL TIPADO — a ausência genérica das regras NÃO nasce literal novo em NotSupported (pin OAD-103 em core_failure_matrix_test): reason permanece nullptr e o consumidor reporta por kind + block_cause (enum diagnóstico append-only — OAD-103 intacta).
+ * Quando existe motivo próprio normatizado ('derivative_chain_undetermined', par
+ * InvalidArgument precedentado por DIFF-OP), ele propaga COM o kind do seu par na norma.
+ */
 DiffComponentOutcome diff_component(const Expression& expression, const DiffVar& entry) {
   if (!well_formed_order(entry)) {
     // [item3] recusa nomeada da ORDEM antes de qualquer derivação (ordem negativa deixava
@@ -83,8 +85,11 @@ DiffComponentOutcome diff_component(const Expression& expression, const DiffVar&
                               classify_component_block(expression, entry.variable)};
 }
 
-// Campos lidos de um nó List OU de expressao escalar unica (vira lista-de-1).
-// saida: false quando a entrada nao e List nem escalar coberto (caller decide a recusa).
+/**
+ * @details Campos lidos de um nó List OU de expressao escalar unica (vira lista-de-1).
+ * @return Vetor produzido pela operação.
+ * @note saida: false quando a entrada nao e List nem escalar coberto (caller decide a recusa).
+ */
 std::vector<Expression> field_elements(const Expression& field_or_list) {
   if (is_list(field_or_list)) return field_or_list.args();
   if (field_or_list.is_null()) return {};
@@ -101,6 +106,12 @@ struct HessianOutcome {
   ComponentBlockCause cause = ComponentBlockCause::Unknown;
 };
 
+/**
+ * @details Calcula as entradas da Hessiana por diferenciação aplicada em sequência, devolvendo a matriz quando completa ou o primeiro bloqueio.
+ * @param f função escalar.
+ * @param vars variáveis de diferenciação.
+ * @return Matriz [i][j] = ∂ⱼ(∂ᵢf) com índice de bloqueio, falha e causa tipada quando houver bloqueio.
+ */
 HessianOutcome hessian_entries(const Expression& f, const std::vector<DiffVar>& vars) {
   const auto elements = normalized_vars(vars);
   std::vector<Vector> rows(elements.size());
@@ -122,9 +133,10 @@ HessianOutcome hessian_entries(const Expression& f, const std::vector<DiffVar>& 
                         nullptr, ComponentBlockCause::Unknown};
 }
 
-// Menor-líder k-exato da matriz quadrada via Bareiss vigente (determinant()), lido como
-// Rational EXATO. false quando qualquer entrada nao fecha em Q (simbolos opacos ao motor):
-// ausencia de decisao — quem classifica trata como Unverified, jamais como sinal chutado.
+/**
+ * @details Menor-líder k-exato da matriz quadrada via Bareiss vigente (determinant()), lido como Rational EXATO. false quando qualquer entrada nao fecha em Q (simbolos opacos ao motor): ausencia de decisao — quem classifica trata como Unverified, jamais como sinal chutado.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool leading_minor_rational(const Matrix& m, long long k, Rational& minor) {
   const Matrix sub = value_of(m.block(span(1, k), span(1, k)));
   const DetResult det = determinant(sub);
@@ -149,6 +161,12 @@ const char* hessian_certainty_name(HessianCertainty certainty) {
 // operacao: um unico corpo, sem segunda verdade semantica.
 namespace {
 
+/**
+ * @details Calcula o gradiente de uma função escalar em relação a variáveis dinâmicas, preservando o prefixo calculado até o primeiro bloqueio.
+ * @param f função escalar.
+ * @param vars variáveis de diferenciação.
+ * @return Componentes calculados e, quando houver, índice bloqueado com falha e causa tipada.
+ */
 GradientResult gradient_impl(const Expression& f, const std::vector<DiffVar>& vars) {
   GradientResult result;
   if (vars.size() == 0) {
@@ -178,6 +196,12 @@ GradientResult gradient_impl(const Expression& f, const std::vector<DiffVar>& va
   return result;
 }
 
+/**
+ * @details Calcula a jacobiana de um campo (ou escalar) em relação a variáveis dinâmicas, devolvendo a matriz linha-major.
+ * @param field_or_list campo como List de componentes ou escalar único.
+ * @param vars variáveis de diferenciação.
+ * @return Matriz J[i][j] = ∂ⱼFᵢ e, quando houver, a primeira linha bloqueada nomeada.
+ */
 JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<DiffVar>& vars) {
   JacobianResult result;
   if (vars.size() == 0) {
@@ -214,6 +238,12 @@ JacobianResult jacobian_impl(const Expression& field_or_list, const std::vector<
   return result;
 }
 
+/**
+ * @details Calcula a Hessiana de uma função escalar e verifica sua simetria par a par por expansão e equivalência.
+ * @param f função escalar.
+ * @param vars variáveis de diferenciação.
+ * @return Hessiana e certeza VerifiedSymmetric somente sob prova, caso contrário ReportedUnverified.
+ */
 HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars) {
   HessianResult result;
   if (vars.size() == 0) {
@@ -253,6 +283,12 @@ HessianResult hessian_impl(const Expression& f, const std::vector<DiffVar>& vars
   return result;
 }
 
+/**
+ * @details Calcula a divergência de um campo vetorial como soma das derivadas diagonais, publicando o escalar como lista de um elemento.
+ * @param field campo como List de componentes.
+ * @param vars variáveis de diferenciação.
+ * @return Lista com div F = Σ ∂ᵢFᵢ, ou recusa nomeada de entrada inválida/bloqueio.
+ */
 VectorFieldOutcome divergence_impl(const Expression& field, const std::vector<DiffVar>& vars) {
   VectorFieldOutcome outcome;
   if (vars.size() == 0) {
@@ -286,6 +322,12 @@ VectorFieldOutcome divergence_impl(const Expression& field, const std::vector<Di
   return outcome;
 }
 
+/**
+ * @details Calcula o rotacional de um campo de três componentes por pares cíclicos de derivadas parciais.
+ * @param field campo como List de três componentes.
+ * @param vars exatamente três variáveis de diferenciação.
+ * @return curl F com três componentes, ou recusa nomeada de entrada inválida/bloqueio.
+ */
 VectorFieldOutcome curl_impl(const Expression& field, const std::vector<DiffVar>& vars) {
   VectorFieldOutcome outcome;
   if (vars.size() == 0) {
@@ -357,6 +399,13 @@ const char* critical_point_class_name(CriticalPointClass klass) {
 
 namespace {
 
+/**
+ * @details Classifica um ponto crítico avaliando f(p), a Hessiana no ponto e os menores-líderes exatos, decidindo mínimo, máximo, ponto de sela, degenerado ou ausência.
+ * @param f função escalar.
+ * @param point ponto candidato, com dimensão igual ao número de variáveis.
+ * @param vars variáveis de diferenciação.
+ * @return Classe decidida, Hessiana no ponto para auditoria e ausência nomeada quando a decisão não é provável.
+ */
 CriticalPointReport classify_critical_point_impl(const Expression& f, const Vector& point,
                                                 const std::vector<DiffVar>& vars) {
   CriticalPointReport report;

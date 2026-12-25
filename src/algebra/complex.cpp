@@ -42,13 +42,21 @@ struct WalkCtx {
 // de saída (lit_of_depth/canonical_c), sem segunda verdade aritmetica (precedente audit Tabela 2).
 using LitC = detail::Gauss;
 
+/**
+ * @details Extrai o valor racional de uma expressão de nó racional.
+ * @param value Expressão consultada.
+ * @return Valor racional quando o nó é Rational; nullopt caso contrário.
+ */
 std::optional<Rational> rat_atom(const Expression& value) {
   if (value.type() == NodeType::Rational) return value.rational_value();
   return std::nullopt;
 }
 
-// Parte real achatada: literal racional OU Complex cuja parte imaginária é literal zero
-// (coerção REP01/CMP07: 3+0i vale 3; old COMPLEX_VALIDATION Parte III).
+/**
+ * @details Obtém a parte real achatada de um literal racional ou Complex com parte imaginária zero.
+ * @param value Expressão consultada.
+ * @return Parte real quando racional ou Complex com imaginária literal zero; nullopt caso contrário.
+ */
 std::optional<Rational> flat_real(const Expression& value) {
   if (auto direct = rat_atom(value)) return direct;
   if (!is_complex_number(value)) return std::nullopt;
@@ -58,14 +66,32 @@ std::optional<Rational> flat_real(const Expression& value) {
 }
 
 
+/**
+ * @details Soma dois pares literais em Q(i) na representação compartilhada.
+ * @return Soma dos pares complexos.
+ */
 LitC add_c(const LitC& a, const LitC& b) { return detail::gauss_add(a, b); }
 
+/**
+ * @details Multiplica dois pares literais em Q(i) na representação compartilhada.
+ * @return Produto dos pares complexos.
+ */
 LitC mul_c(const LitC& a, const LitC& b) { return detail::gauss_mul(a, b); }
 
-// Reconhece pares literais em Q(i): Constant "I" = (0,1), racional, Complex achatável e
-// combinac¸o˜es PURAMENTE literais de Add/Mul (profundidade limitada: p.ex. −2·i vale (0,−2)).
+/**
+ * @details Declara o reconhecimento de pares literais em Q(i) com limite de profundidade.
+ * @param value Expressão reconhecida.
+ * @param depth Profundidade atual.
+ * @return Par literal quando a forma é constante I, racional, Complex achatável ou combinação literal de Add/Mul; nullopt caso contrário.
+ */
 std::optional<LitC> lit_of_depth(const Expression& value, int depth);
 
+/**
+ * @details Avalia um produto de fatores como par literal em Q(i) dentro do limite de profundidade.
+ * @param factors Fatores do produto.
+ * @param depth Profundidade atual do reconhecimento.
+ * @return Par literal quando todos os fatores são literais; nullopt fora do alcance ou do limite.
+ */
 std::optional<LitC> mul_lit(const std::vector<Expression>& factors, int depth) {
   if (factors.empty() || depth >= 8) return std::nullopt;
   std::optional<LitC> acc{LitC{Rational{1}, Rational{}}};
@@ -77,6 +103,12 @@ std::optional<LitC> mul_lit(const std::vector<Expression>& factors, int depth) {
   return acc;
 }
 
+/**
+ * @details Avalia uma soma de termos como par literal em Q(i) dentro do limite de profundidade.
+ * @param terms Termos da soma.
+ * @param depth Profundidade atual do reconhecimento.
+ * @return Par literal quando todos os termos são literais; nullopt fora do alcance ou do limite.
+ */
 std::optional<LitC> add_lit(const std::vector<Expression>& terms, int depth) {
   if (terms.empty() || depth >= 8) return std::nullopt;
   std::optional<LitC> acc;
@@ -88,6 +120,12 @@ std::optional<LitC> add_lit(const std::vector<Expression>& terms, int depth) {
   return acc;
 }
 
+/**
+ * @details Reconhece uma expressão como par literal em Q(i) dentro do limite de profundidade.
+ * @param value Expressão reconhecida.
+ * @param depth Profundidade atual do reconhecimento.
+ * @return Par literal quando a forma é constante i, racional, Complex achatável ou combinação literal de Add/Mul; nullopt caso contrário.
+ */
 std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
   if (is_constant_named(value, "I")) return LitC{Rational{}, Rational{1}};
   if (auto real = rat_atom(value)) return LitC{*real, Rational{}};
@@ -101,14 +139,25 @@ std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
   return LitC{*re, *im};
 }
 
+/**
+ * @details Reconhece uma expressão como par literal em Q(i) a partir da profundidade inicial.
+ * @param value Expressão reconhecida.
+ * @return Par literal quando a forma é reconhecível; nullopt caso contrário.
+ */
 std::optional<LitC> lit_of(const Expression& value) { return lit_of_depth(value, 0); }
 
-// Inverso exato: z⁻¹ = conj(z)/|z|² (racionalização clássica; CA09: 1/i = -i) — na dona compartilhada.
+/**
+ * @details Calcula o inverso exato de um par literal em Q(i).
+ * @param z Par literal invertido.
+ * @return Inverso conj(z)/|z|² na representação compartilhada.
+ */
 std::optional<LitC> inv_c(const LitC& z) { return detail::gauss_inv(z); }
 
-// Saída canônica: im==0 colapsa para o real (REP01); ±i puros valem constant("I") com sinal
-// (mesma convenção de solver/solve_detail.cpp:94-107); senão complex_number(re, im) na
-// convenção de partes (coeficiente antes do 'i' do formatador).
+/**
+ * @details Renderiza um par literal em Q(i) na forma canônica de saída.
+ * @param value Par literal renderizado.
+ * @return Racional quando imaginária é zero, ±I quando pura, ou complex_number(re, im) caso contrário.
+ */
 Expression canonical_c(const LitC& value) {
   if (value.im.is_zero()) return canon_rat_expr(value.re);
   if (value.re.is_zero() && value.im == Rational{1}) return constant("I");
@@ -116,7 +165,12 @@ Expression canonical_c(const LitC& value) {
   return complex_number(canon_rat_expr(value.re), canon_rat_expr(value.im));
 }
 
-// Potência inteira na dona compartilhada (valor puro; a conversão à AST é papel do chamador).
+/**
+ * @details Eleva um par literal em Q(i) a um expoente inteiro não negativo.
+ * @param base Base literal.
+ * @param exponent Expoente inteiro não negativo.
+ * @return Forma canônica da potência; nullopt quando a potência não é computável.
+ */
 std::optional<Expression> pow_c_expression(LitC base, unsigned long long exponent) {
   const auto powered = detail::gauss_pow(base, exponent);
   if (!powered) return std::nullopt;
@@ -125,6 +179,11 @@ std::optional<Expression> pow_c_expression(LitC base, unsigned long long exponen
 
 // --- Fechadores de nó ------------------------------------------------------
 
+/**
+ * @details Fecha um nó Add cujos termos são todos literais em Q(i).
+ * @param node Nó Add a fechar.
+ * @return Forma canônica da soma quando todos os termos são literais; nullopt caso contrário.
+ */
 std::optional<Expression> fold_add(const Expression& node) {
   if (ast_arg_count(node) == 0) return std::nullopt;
   std::optional<LitC> acc;
@@ -137,6 +196,11 @@ std::optional<Expression> fold_add(const Expression& node) {
   return canonical_c(*acc);
 }
 
+/**
+ * @details Fecha um nó Mul cujos fatores são todos literais em Q(i).
+ * @param node Nó Mul a fechar.
+ * @return Forma canônica do produto quando todos os fatores são literais; nullopt caso contrário.
+ */
 std::optional<Expression> fold_mul(const Expression& node) {
   if (ast_arg_count(node) == 0) return std::nullopt;
   std::optional<LitC> acc{LitC{Rational{1}, Rational{}}};
@@ -149,8 +213,11 @@ std::optional<Expression> fold_mul(const Expression& node) {
   return canonical_c(*acc);
 }
 
-// Potência inteira limitada: expoente inteiro racional, |k| <= 4096 (teto determinístico barato;
-// CP01–CP07 e CS01 ficam dentro). Fora disso, ausência honesta (nodo permanece inerte).
+/**
+ * @details Fecha um nó Pow de base literal em Q(i) com expoente inteiro limitado.
+ * @param node Nó Pow a fechar.
+ * @return Forma canônica quando base é literal e |k| ≤ 4096; nullopt fora do limite.
+ */
 std::optional<Expression> fold_pow(const Expression& node) {
   if (ast_arg_count(node) != 2) return std::nullopt;
   const auto base = lit_of(ast_arg_at(node, 0));
@@ -168,8 +235,11 @@ std::optional<Expression> fold_pow(const Expression& node) {
   return canonical_c(*inverted);
 }
 
-// Normalização de coerção: complex_number(re, 0) colapsa para re (REP01; casa com a regra de
-// transform kComplexRealOnly do catálogo, engine/rules.cpp).
+/**
+ * @details Colapsa um Complex com parte imaginária literal zero para sua parte real.
+ * @param node Nó Complex consultado.
+ * @return Parte real quando imaginária é literal zero; nullopt caso contrário.
+ */
 std::optional<Expression> collapse_zero_im(const Expression& node) {
   const auto im = flat_real(ast_arg_at(node, 1));
   if (!im || !im->is_zero()) return std::nullopt;
@@ -178,6 +248,11 @@ std::optional<Expression> collapse_zero_im(const Expression& node) {
   return canon_rat_expr(*re);
 }
 
+/**
+ * @details Testa se um nó pertence a uma das cabeças percorridas pela expansão complexa.
+ * @param node Nó consultado.
+ * @return true para Add, Mul, Pow, Complex, Fn e List; false para formas inertes como Hold e Lambda.
+ */
 bool walks_into(const Expression& node) {
   switch (node.type()) {
     case NodeType::Add:
@@ -192,6 +267,11 @@ bool walks_into(const Expression& node) {
   }
 }
 
+/**
+ * @details Tenta fechar um nó Add, Mul, Pow ou Complex de operandos literais.
+ * @param node Nó a fechar.
+ * @return Forma fechada quando o fechamento é possível; nullopt caso contrário.
+ */
 std::optional<Expression> reduce_node(const Expression& node) {
   switch (node.type()) {
     case NodeType::Add: return fold_add(node);
@@ -202,9 +282,20 @@ std::optional<Expression> reduce_node(const Expression& node) {
   }
 }
 
-// Percurso pós-ordem com orçamento: cresce os filhos primeiro, tenta fechar o nó reconstruído.
+/**
+ * @details Percorre uma expressão em pós-ordem dobrando nós literais em Q(i).
+ * @param expression Expressão percorrida.
+ * @param ctx Contexto de orçamento e profundidade.
+ * @return Expressão com nós literais fechados; entrada local preservada ao estourar orçamento ou profundidade.
+ */
 Expression walk(const Expression& expression, WalkCtx& ctx);
 
+/**
+ * @details Reconstrói um nó após expandir recursivamente todos os seus filhos.
+ * @param expression Nó reconstruído.
+ * @param ctx Contexto de orçamento e profundidade do percurso.
+ * @return Nó com os filhos já processados.
+ */
 Expression grow_children(const Expression& expression, WalkCtx& ctx) {
   ++ctx.depth;
   std::vector<Expression> children;
@@ -214,6 +305,12 @@ Expression grow_children(const Expression& expression, WalkCtx& ctx) {
   return Expression(rebuild_node(expression, children, "complex_expand"));
 }
 
+/**
+ * @details Percorre uma expressão em pós-ordem dobrando nós literais em Q(i) dentro do orçamento.
+ * @param expression Expressão percorrida.
+ * @param ctx Contexto de orçamento e profundidade, marcado como truncado ao estourar.
+ * @return Expressão com os nós literais fechados; entrada local preservada quando o orçamento ou a profundidade é estourado.
+ */
 Expression walk(const Expression& expression, WalkCtx& ctx) {
   if (expression.is_null()) return expression;
   // Interromper por orçamento/profundidade NÃO pode publicar a subárvore ainda não normalizada:
@@ -228,19 +325,32 @@ Expression walk(const Expression& expression, WalkCtx& ctx) {
   return grown;
 }
 
-// Sinal de parte imaginária: literais reduzem direto; simbólicos usam a unary minus canônica.
+/**
+ * @details Nega uma parte imaginária literal ou simbólica.
+ * @param part Parte negada.
+ * @return Negativo racional dobrado quando literal; unary minus canônica caso contrário.
+ */
 Expression negated_part(const Expression& part) {
   if (auto value = rat_atom(part)) return canon_rat_expr(canon_rat_neg(*value));
   return -part;
 }
 
+/**
+ * @details Testa se um expoente é um número inteiro racional.
+ * @param exponent Expressão do expoente.
+ * @return true quando o valor racional existe e é inteiro.
+ */
 bool integer_exponent(const Expression& exponent) {
   const auto value = exponent.try_rational();
   return value && value->is_integer();
 }
 
-// Distribuição do conjugado sobre contêiner n-ário: exige TODOS os operandos redutíveis; qualquer
-// ausência contamina o todo (ausência honesta em vez de forma parcial enganosa).
+/**
+ * @details Distribui o conjugado sobre um contêiner n-ário exigindo todos os operandos redutíveis.
+ * @param value Contêiner conjugado.
+ * @param rebuild Reconstrutor dos operandos conjugados.
+ * @return Contêiner reconstruído quando todos os operandos conjugam; nullopt se qualquer um falha.
+ */
 template <typename Rebuild>
 std::optional<Expression> distribute_conjugate(const Expression& value, Rebuild rebuild) {
   std::vector<Expression> operands;
@@ -254,20 +364,34 @@ std::optional<Expression> distribute_conjugate(const Expression& value, Rebuild 
 
 }  // namespace
 
+/**
+ * @details Expande uma expressão tratando os componentes como complexos exatos em Q(i).
+ * @param expression Expressão expandida.
+ * @return Forma expandida em Q(i); Expression nulo quando o percurso é truncado por orçamento ou profundidade.
+ */
 Expression complex_expand(const Expression& expression) {
   WalkCtx ctx{};
   const Expression expanded = walk(expression, ctx);
   return ctx.truncated ? Expression() : expanded;   // [COR-02] truncado => ausência, nunca parcial
 }
 
-// As hipóteses viajam sem efeito colateral: o fechamento só toca operandos LITERAIS, que não
-// dependem das variáveis hipotecadas (§CPL §7).
+/**
+ * @details Expande uma expressão como complexo exato em Q(i) sob hipóteses.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses aceitas por compatibilidade; hoje não alteram o resultado.
+ * @return Forma expandida em Q(i); Expression nulo quando o percurso é truncado.
+ */
 Expression complex_expand(const Expression& expression, const Assumptions&) {
   WalkCtx ctx{};
   const Expression expanded = walk(expression, ctx);
   return ctx.truncated ? Expression() : expanded;
 }
 
+/**
+ * @details Conjuga um valor literal ou distribuível em Q(i).
+ * @param value Valor conjugado.
+ * @return Conjugado quando literal ou distribuível sobre soma, produto ou potência inteira; nullopt fora do alcance.
+ */
 std::optional<Expression> complex_conjugate(const Expression& value) {
   if (value.is_null()) return std::nullopt;
   if (auto literal = lit_of(value))
@@ -292,6 +416,11 @@ std::optional<Expression> complex_conjugate(const Expression& value) {
   return std::nullopt;   // ausência honesta: sem representação de conj inerte na AST
 }
 
+/**
+ * @details Relata o conjugado com canal estruturado de recusa.
+ * @param value Valor conjugado.
+ * @return FrontierReport com o conjugado em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported fora do alcance.
+ */
 FrontierReport complex_conjugate_report(const Expression& value) {
   if (value.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
@@ -300,6 +429,11 @@ FrontierReport complex_conjugate_report(const Expression& value) {
   return FrontierReport{*result, FailureKind::None, nullptr};
 }
 
+/**
+ * @details Calcula o módulo de um valor em Q(i) ou racional.
+ * @param value Valor cujo módulo é calculado.
+ * @return Módulo exato quando literal, forma sqrt(re²+im²) para Complex, ou valor absoluto para racional; nullopt fora do alcance.
+ */
 std::optional<Expression> complex_abs(const Expression& value) {
   if (value.is_null()) return std::nullopt;
   if (auto literal = lit_of(value)) {
@@ -319,6 +453,11 @@ std::optional<Expression> complex_abs(const Expression& value) {
   return std::nullopt;   // fora do alcance reconhecido: ausencia, nunca palpite
 }
 
+/**
+ * @details Relata o módulo com canal estruturado de recusa.
+ * @param value Valor cujo módulo é calculado.
+ * @return FrontierReport com o módulo em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported fora do alcance.
+ */
 FrontierReport complex_abs_report(const Expression& value) {
   if (value.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};

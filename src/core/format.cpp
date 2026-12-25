@@ -33,10 +33,12 @@ using text::Buffer;
 void dump_arguments(const Expression& expression, Buffer& out);
 void dump(const Expression& expression, Buffer& out);
 
-// [DEC-52/SHC-073 · guard-no-dump] Ramos de aridade fixa NÃO descartam operandos em silêncio:
-// excedente vira RECUSA-NOMEADA rotulada (o dump passaria a representar outra árvore que a real);
-// FALTA permanece no caminho contratual vigente (abort determinístico defensível medido rc≠0).
-// Espelha a disciplina dos acessores complex_real_part/imaginary_part do mesmo módulo.
+/**
+ * @details Imprime uma recusa nomeada de aridade excedente para ramos de aridade fixa.
+ * @param type Tipo do nó.
+ * @param actual Aridade encontrada.
+ * @param out Buffer de saída.
+ */
 void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
   out.character('<');
   out.view(node_type_name(type));
@@ -45,8 +47,12 @@ void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
   out.character('>');
 }
 
-// Pow/Derivative/RootOf compartilham a forma rótulo(a,b); o comentário do Derivative (args[1] é a
-// lista de ordens) vale para todos os três e vive aqui, no único ponto que as serve.
+/**
+ * @details Imprime chamadas de dois operandos como rótulo(a, b).
+ * @param expression Expressão imprimida.
+ * @param out Buffer de saída.
+ * @note Aridade maior que 2 vira recusa nomeada.
+ */
 void dump_two_operand_call(const Expression& expression, Buffer& out) {
   const std::size_t arg_count = ast_arg_count(expression);
   if (arg_count > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
@@ -63,15 +69,18 @@ void dump_two_operand_call(const Expression& expression, Buffer& out) {
   out.character(')');
 }
 
-// Positivo PROVADO por leitura estrutural (sem inferência): delega ao
-// núcleo único `internal/positivity.hpp` (R3/SC-45, decisão do dono —
-// contrato forte: Pow de base positiva com expoente racional QUALQUER).
-// Fn (incl. exp(u)) fica de fora aqui por decisão de apresentação: o
-// colapso de `-1` no dump só vale para o núcleo racional/pi/e/Pow/Mul.
+/**
+ * @details Testa se uma expressão é provadamente positiva por leitura estrutural.
+ * @param e Expressão examinada.
+ * @return true apenas quando provada; sem inferência.
+ */
 static bool provably_positive(const Expression& e) { return provably_positive_core(e); }
 
-// Mul parentizado: '(mul(...))' em vez de 'mul(...)i' — o pretty textual do REPL lê
-// o grupo e o 'i' solto como multiplicação; sem parênteses a linha caía no fallback verbatim.
+/**
+ * @details Imprime um Mul parentizado para leitura textual.
+ * @param expression Expressão impressa.
+ * @param out Buffer de saída.
+ */
 void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
   if (expression.type() == NodeType::Mul) {
     out.character('(');
@@ -82,7 +91,12 @@ void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
   }
 }
 
-// Complex conserva a notação matemática legível; só o excedente de partes é interceptado.
+/**
+ * @details Imprime um nó Complex em notação matemática legível.
+ * @param expression Expressão Complex.
+ * @param out Buffer de saída.
+ * @note Mais de duas partes vira recusa nomeada.
+ */
 void dump_complex_node(const Expression& expression, Buffer& out) {
   const std::size_t part_count = ast_arg_count(expression);
   if (part_count > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
@@ -266,6 +280,12 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
   out.character('I');  /* unidade imaginaria: grafia canonica I (identidade da constante) */
 }
 
+/**
+ * @details Imprime uma expressão como dump prefixado estável.
+ * @param expression Expressão impressa.
+ * @param out Buffer de saída.
+ * @note Expressão nula imprime "<null>".
+ */
 void dump(const Expression& expression, Buffer& out) {
   if (expression.is_null()) {
     out.view("<null>");
@@ -350,8 +370,11 @@ void dump(const Expression& expression, Buffer& out) {
   }
 }
 
-// Só os operandos e o fechamento: quem chama escreve o rótulo antes, porque o rótulo varia —
-// nome do nó, identificador de função do usuário ou literal fixo.
+/**
+ * @details Imprime somente os operandos e o fechamento, assumindo rótulo já escrito.
+ * @param expression Expressão impressa.
+ * @param out Buffer de saída.
+ */
 void dump_arguments(const Expression& expression, Buffer& out) {
   for (std::size_t index = 0; index < ast_arg_count(expression); ++index) {
     if (index) out.character(',');
@@ -360,6 +383,11 @@ void dump_arguments(const Expression& expression, Buffer& out) {
   out.character(')');
 }
 
+/**
+ * @details Retorna o rótulo textual de uma espécie de predicado.
+ * @param kind Espécie consultada.
+ * @return Rótulo ASCII.
+ */
 const char* predicate_label(PredicateKind kind) {
   switch (kind) {
     case PredicateKind::Real: return "real";
@@ -382,10 +410,12 @@ const char* predicate_label(PredicateKind kind) {
   SYMMATH_UNREACHABLE("predicate_kind");
 }
 
-// Corpo de um Assumption entre parênteses: args por kind. Extraído para manter
-// [DEC-33 O1] Propriedades de função com escopo: injective imprime subject+escopo(lhs);
-// monotonicidade imprime subject+limites(lhs,rhs) — todos garantidos não-nulos pela fábrica.
-// Extraído para manter dump_assumption_args no portão duro de linhas (padrão do lote c19c8ff).
+/**
+ * @details Imprime o sujeito e o escopo de um predicado de função.
+ * @param assumption Hipótese de propriedade de função.
+ * @param out Buffer de saída.
+ * @note Injetividade imprime sujeito e escopo; monotonicidade imprime sujeito e limites.
+ */
 void dump_scoped_fn_predicate(const Assumption& assumption, Buffer& out) {
   dump(assumption.subject, out);
   out.character(',');
@@ -396,7 +426,11 @@ void dump_scoped_fn_predicate(const Assumption& assumption, Buffer& out) {
   }
 }
 
-// format(const Assumption&) pequena (portão de comprimento da missão).
+/**
+ * @details Imprime os argumentos de uma hipótese conforme sua espécie.
+ * @param assumption Hipótese impressa.
+ * @param out Buffer de saída.
+ */
 void dump_assumption_args(const Assumption& assumption, Buffer& out) {
   switch (assumption.kind) {
     case PredicateKind::Real:
@@ -446,6 +480,11 @@ namespace {
 // soma de dois símbolos, irredutível) devolve ao dump canônico — nada inventado.
 namespace {
 
+/**
+ * @details Achatta fatores de um Mul em um vetor de saída.
+ * @param e Expressão achatada.
+ * @param out Vetor destino de fatores.
+ */
 void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
   if (e.type() == NodeType::Mul) {
     for (std::size_t i = 0; i < ast_arg_count(e); ++i) flat_mul_factors(ast_arg_at(e, i), out);
@@ -454,7 +493,13 @@ void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
   }
 }
 
-// Raiz de um Add afim `a*s + b` (a Rational ≠ 0, b Rational): -b/a.
+/**
+ * @details Extrai símbolo e raiz de um Add afim a*s + b.
+ * @param add Add afim.
+ * @param symbol Símbolo extraído.
+ * @param root Raiz -b/a.
+ * @return true quando o Add é afim em um símbolo.
+ */
 bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) {
   if (add.type() != NodeType::Add || ast_arg_count(add) != 2u) return false;
   Rational coeff{1};
@@ -505,6 +550,14 @@ bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) 
   return true;
 }
 
+/**
+ * @details Coleta raízes não nulas de um sujeito afim no mesmo símbolo, fatorando quando permitido.
+ * @param e Expressão examinada.
+ * @param allow_factor Permite fatoração.
+ * @param symbol Símbolo comum.
+ * @param roots Raízes coletadas.
+ * @return true quando todas as partes são afins no mesmo símbolo.
+ */
 bool collect_nonzero_roots(const Expression& e, bool allow_factor, Expression* symbol,
                            std::vector<Rational>* roots) {
   if (e.try_rational()) return true;  /* fator constante: não restringe */
@@ -545,6 +598,12 @@ bool collect_nonzero_roots(const Expression& e, bool allow_factor, Expression* s
 
 }  // namespace
 
+/**
+ * @details Tenta formatar uma hipótese nonzero como desigualdades de raízes.
+ * @param assumption Hipótese nonzero.
+ * @param out Buffer de saída.
+ * @return true quando a apresentação por raízes foi usada.
+ */
 bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
   if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
       assumption.subject.type() == NodeType::Symbol || assumption.subject.try_rational())
@@ -569,8 +628,13 @@ bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
   return true;
 }
 
-// Cauda única das faces format_into: capacidade insuficiente (ou buffer nulo) devolve o
-// tamanho exigido sem escrever parcial — saída truncada passaria por sucesso num visor.
+/**
+ * @details Copia texto para um buffer somente quando cabe inteiro, com terminador.
+ * @param text Texto copiado.
+ * @param buffer Buffer de destino.
+ * @param capacity Capacidade do buffer.
+ * @return Tamanho exigido; sem escrita parcial quando insuficiente.
+ */
 std::size_t copy_if_fits(const std::string& text, char* buffer, std::size_t capacity) {
   const std::size_t required = text.size();
   if (buffer == nullptr || capacity == 0) return required;

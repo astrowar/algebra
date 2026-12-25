@@ -12,8 +12,17 @@
 namespace symmath {
 namespace densepoly {
 
+/**
+ * @details Remove os coeficientes de maior grau nulos do final de um polinômio denso.
+ * @param poly Polinômio com coeficientes ascendentes, ajustado in place.
+ */
 void trim_high(Dense& poly) { while (!poly.empty() && poly.back().is_zero()) poly.pop_back(); }
 
+/**
+ * @details Calcula a cota de Cauchy para as raízes de um polinômio denso.
+ * @param coeffs Coeficientes ascendentes c0..cn.
+ * @return 1 + max|c_i/c_n|, ou std::nullopt se o polinômio for vazio ou o líder for zero.
+ */
 std::optional<Rational> cauchy_bound(const Dense& coeffs) {
   if (coeffs.empty() || coeffs.back().is_zero()) return std::nullopt;
   Rational worst(0LL);
@@ -24,6 +33,12 @@ std::optional<Rational> cauchy_bound(const Dense& coeffs) {
   return canon_rat_add(worst, Rational(1LL));   // |raiz| ≤ 1 + max|c_i/c_n|
 }
 
+/**
+ * @details Avalia um polinômio denso racional em um ponto exato pelo método de Horner.
+ * @param coeffs Coeficientes ascendentes c0..cn.
+ * @param point Ponto de avaliação.
+ * @return Valor exato do polinômio em `point` (0 para polinômio vazio).
+ */
 Rational horner(const Dense& coeffs, const Rational& point) {
   if (coeffs.empty()) return Rational(0LL);
   Rational acc = coeffs.back();
@@ -32,6 +47,13 @@ Rational horner(const Dense& coeffs, const Rational& point) {
   return acc;
 }
 
+/**
+ * @details Deflaciona um polinômio denso por uma raiz, devolvendo o quociente por (x − r).
+ * @param coeffs Coeficientes ascendentes do polinômio.
+ * @param root Raiz do polinômio.
+ * @return Quociente da deflação, com coeficientes ascendentes.
+ * @note Pré-condição: horner(coeffs, root) == 0.
+ */
 Dense ruffini_deflate(const Dense& coeffs, const Rational& root) {
   Dense quotient(coeffs.size() - 1);
   quotient.back() = coeffs.back();
@@ -40,6 +62,11 @@ Dense ruffini_deflate(const Dense& coeffs, const Rational& root) {
   return quotient;
 }
 
+/**
+ * @details Varre todas as raízes racionais de um polinômio denso pelo teorema da raiz racional.
+ * @param coeffs Coeficientes ascendentes; uma cópia é consumida pela varredura.
+ * @return Raízes agregadas por multiplicidade em ordem crescente, o fator residual e se a varredura completou ou abortou por cota.
+ */
 RootScanResult scan_rational_roots(Dense coeffs) {
   RootScanResult result;
   while (true) {
@@ -108,6 +135,12 @@ RootScanResult scan_rational_roots(Dense coeffs) {
   return result;
 }
 
+/**
+ * @details Calcula o máximo divisor comum mônico de dois polinômios densos por Euclides exato.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @return MDC mônico dos dois polinômios.
+ */
 Dense poly_gcd_monic(Dense a, Dense b) {
   trim_high(a);
   trim_high(b);
@@ -152,6 +185,12 @@ Dense poly_gcd_monic(Dense a, Dense b) {
   return monic(a);
 }
 
+/**
+ * @details Divide um polinômio denso por outro, com quociente e resto.
+ * @param a Dividendo.
+ * @param b_source Divisor.
+ * @return Quociente e resto, ou std::nullopt quando deg(a) < deg(b) ou o divisor for zero.
+ */
 std::optional<DivWithRemainder> poly_div(const Dense& a, const Dense& b_source) {
   // Laço euclidiano ÚNICO em internal/poly_divrem.hpp (compartilhado com
   // polynomial.cpp::pv_divrem sobre KFrac). Contrato histórico preservado:
@@ -170,6 +209,12 @@ std::optional<DivWithRemainder> poly_div(const Dense& a, const Dense& b_source) 
   return out;
 }
 
+/**
+ * @details Divide um polinômio denso por outro exigindo divisão exata.
+ * @param a Dividendo.
+ * @param b Divisor.
+ * @return Quociente, ou std::nullopt quando a divisão não é exata.
+ */
 std::optional<Dense> poly_exact_quotient(const Dense& a, const Dense& b) {
   const auto division = poly_div(a, b);
   if (!division || !division->remainder.empty()) return std::nullopt;

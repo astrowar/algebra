@@ -30,21 +30,50 @@ namespace symmath {
 // §1 — as seis relações. ORDEM ESTÁVEL (append-only, espelho de DEC-35): não renumerar.
 enum class Relation { Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual };
 
-/// Nome ASCII canônico da relação (borda diagnóstica/impressão): "=", "!=", "<", "<=", ">", ">=".
+/**
+ * @details Retorna o símbolo ASCII canônico de uma relação.
+ * @param relation Relação a representar.
+ * @return Símbolo da relação: "=", "!=", "<", "<=", ">" ou ">=".
+ * @note Valor fora do enumerador devolve "?".
+ */
 SYMMATH_API std::string_view relation_symbol(Relation relation);
-/// Nó AST portador da relação (cond_* correspondente). Lados nulos => Expression() nula.
+/**
+ * @details Constrói o nó AST relacional para uma relação e seus dois lados.
+ * @param relation Relação a representar.
+ * @param lhs Lado esquerdo.
+ * @param rhs Lado direito.
+ * @return Nó AST correspondente, ou nullopt se algum lado for nulo ou a relação estiver fora do enumerador.
+ */
 SYMMATH_API std::optional<Expression> relation_to_expression(Relation relation, const Expression& lhs,
                                               const Expression& rhs);
-/// Inverso de relation_to_expression: reconhece os SEIS nós relacionais binários;
-/// falso para qualquer outro nó (logicos EvAnd/EvOr/EvNot ficam fora — ver InequalitySystem).
+/**
+ * @details Reconhece um nó AST relacional binário e extrai a relação correspondente.
+ * @param expression Expressão a inspecionar.
+ * @param out Destino da relação quando reconhecida.
+ * @return true quando `expression` é um dos seis nós relacionais binários e `out` recebe a relação.
+ * @note `out` nulo ou nó de outra forma devolvem false.
+ */
 SYMMATH_API bool relation_from_expression(const Expression& expression, Relation* out);
 
-/// ESTRITO (> ou <) vs não-estrito (>=, <=, ==, !=). §2: a estrictidão governa reflexividade
-/// (a<a falso) e combinações transitivas mistas.
+/**
+ * @details Indica se uma relação é estrita.
+ * @param relation Relação a verificar.
+ * @return true apenas para Less e Greater.
+ */
 SYMMATH_API bool relation_is_strict(Relation relation);
-/// TROCA DE SENTIDO (§4, tabela multiplicativa): inversão de < > e <= >=; = e != são simétricas.
+/**
+ * @details Inverte o sentido de uma relação ao trocar os lados.
+ * @param relation Relação a inverter.
+ * @return Relação invertida; Equal e NotEqual são simétricas e permanecem iguais.
+ * @note Valor fora do enumerador devolve Equal.
+ */
 SYMMATH_API Relation relation_reverse(Relation relation);
-/// COMPLEMENTO lógico (negação): < vira >=, = vira != etc. — usado por recusas/exportações.
+/**
+ * @details Retorna o complemento lógico de uma relação.
+ * @param relation Relação a negar.
+ * @return Relação negada, por exemplo Less vira GreaterEqual.
+ * @note Valor fora do enumerador devolve Equal.
+ */
 SYMMATH_API Relation relation_negate(Relation relation);
 
 /// Uma desigualdade atômica: lhs R rhs (§10). Pré-condição das fábricas: lados não-nulos.
@@ -54,21 +83,51 @@ struct InequalityConstraint {
   Expression rhs = Expression();
 };
 
-/// Validade estrutural: ambos os lados presentes. (Domínio matemático — sinal, ordem total —
-/// NÃO é checado aqui: isso é papel do SignAnalysis e das regras.)
+/**
+ * @details Indica se uma constraint tem ambos os lados presentes.
+ * @param constraint Constraint a validar.
+ * @return true quando lhs e rhs não são nulos.
+ * @note Não verifica sinal nem ordem matemática.
+ */
 SYMMATH_API bool is_valid_constraint(const InequalityConstraint& constraint);
-/// Igualdade ESTRUTURAL dos três campos (comparação útil para pins dourados e consumers;
-/// equivalência MATEMÁTICA entre constraints vive em verify/regras, nunca aqui).
+/**
+ * @details Compara estruturalmente duas constraints.
+ * @param a Primeira constraint.
+ * @param b Segunda constraint.
+ * @return true quando lhs, relation e rhs são iguais nos dois operandos.
+ * @note Comparação estrutural, não equivalência matemática.
+ */
 SYMMATH_API bool operator==(const InequalityConstraint& a, const InequalityConstraint& b);
+/**
+ * @details Indica se duas constraints diferem estruturalmente.
+ * @param a Primeira constraint.
+ * @param b Segunda constraint.
+ * @return true quando `a` não é estruturalmente igual a `b`.
+ */
 SYMMATH_API bool operator!=(const InequalityConstraint& a, const InequalityConstraint& b);
-/// Fábrica validada: lados nulos => Expression() nulo no campo lhs marca invalidity? NÃO —
-/// a casa recusa entrada inválida por ausência tipada: esta função devolve um constraint com
-/// lhs nulo exatamente quando a entrada era inválida; quem consome checa is_valid_constraint.
+/**
+ * @details Constrói uma InequalityConstraint a partir de dois lados e de uma relação.
+ * @param lhs Lado esquerdo.
+ * @param relation Relação entre os lados.
+ * @param rhs Lado direito.
+ * @return Constraint construída com os valores recebidos.
+ * @note Não valida os lados: quem consome deve checar is_valid_constraint.
+ */
 SYMMATH_API InequalityConstraint make_constraint(const Expression& lhs, Relation relation,
                                                 const Expression& rhs);
-/// Projeção para AST (o portador único de verdade — ver topo do arquivo).
+/**
+ * @details Converte uma constraint para seu nó AST relacional.
+ * @param constraint Constraint a converter.
+ * @return Nó AST correspondente, ou nullopt quando um lado é nulo.
+ */
 SYMMATH_API std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint);
-/// Reconstrução a partir de um nó relacional binário; falso se o nó não é desigualdade atômica.
+/**
+ * @details Reconstrói uma constraint a partir de um nó relacional binário.
+ * @param expression Expressão a inspecionar.
+ * @param out Destino da constraint quando reconhecida.
+ * @return true quando `expression` é um nó relacional binário e `out` recebe a constraint.
+ * @note `out` nulo ou forma não relacional devolvem false.
+ */
 SYMMATH_API bool constraint_from_expression(const Expression& expression,
                                             InequalityConstraint* out);
 
@@ -84,10 +143,20 @@ struct InequalitySystem {
   LogicalOperator op = LogicalOperator::And;
 };
 
-/// Ponte AST -> sistema: aceita List de constraints atômicas unidas por EvAnd/EvOr na raiz.
-/// Falso para qualquer outra forma (ausência tipada, jamais palpite).
+/**
+ * @details Reconstrói um sistema de desigualdades a partir de uma expressão lógica.
+ * @param expression Expressão a inspecionar.
+ * @param out Destino do sistema quando reconhecido.
+ * @return true quando `expression` é um nó relacional único ou uma List/EvAnd/EvOr de constraints atômicas e `out` recebe o sistema.
+ * @note `out` nulo ou qualquer filho não atômico invalida o sistema inteiro (tudo-ou-nada).
+ */
 SYMMATH_API bool system_from_expression(const Expression& expression, InequalitySystem* out);
-/// Ponte sistema -> AST: um único constraint vira seu nó direto; n>1 vira cond_and/cond_or.
+/**
+ * @details Converte um sistema de desigualdades para sua expressão lógica.
+ * @param system Sistema a converter.
+ * @return Nó AST do sistema, ou nullopt quando o sistema está vazio ou contém constraint inválido.
+ * @note Sistema unitário vira o nó direto; sistemas maiores viram cond_and/cond_or conforme `op`.
+ */
 SYMMATH_API std::optional<Expression> system_to_expression(const InequalitySystem& system);
 
 }  // namespace symmath

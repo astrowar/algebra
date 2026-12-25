@@ -37,100 +37,115 @@ struct FnDigitization {
   enum class Status { Value, Unsupported, DomainError } status = Status::Unsupported;
   double value = 0.0;
 };
+/**
+ * @details Digitaliza uma função FnKind em double para o argumento dado.
+ * @param kind função a digitalizar.
+ * @param arg argumento real.
+ * @return FnDigitization com status Value, Unsupported ou DomainError.
+ */
 FnDigitization fn_double(FnKind kind, double arg);
 
-// DIGITIZAÇÃO DOUBLE bivariada (Beta via Γ·Γ/Γ e Binomial inteiro): mesmo
-// tri-estado de fn_double. DomainError em polo/argumento fora do domínio
-// (Beta com Γ em polo; Binomial não-inteiro, k<0 ou k>n, ou |n| além do teto).
+/**
+ * @details Digitaliza uma função bivariada FnKind em double.
+ * @return FnDigitization com status Value, Unsupported ou DomainError para polo ou argumento fora do domínio.
+ */
 FnDigitization fn_double_2arg(FnKind kind, double a, double b);
 
-// ψ(z) = Γ′(z)/Γ(z) para z real finito fora dos polos (inteiros ≤ 0 ⇒ nullopt):
-// assintótica + recorrência ψ(z+1) = ψ(z) + 1/z (dona única, num_detail.cpp).
-// Consumida pela cota de Lipschitz de Γ em numv (derivada = ψ·Γ).
+/**
+ * @details Calcula a função digamma psi(z) para z real fora dos polos.
+ * @return Valor de psi(z), ou std::nullopt em polo de Gamma ou argumento não finito.
+ */
 std::optional<double> digamma_real(double z);
 
-// ψ₁(z) = Γ″(z)/Γ(z) − ψ(z)² (trigamma) para z real fora dos polos:
-// recorrência ψ₁(z) = ψ₁(z+1) + 1/z² até z>=8 e assintótica. Consumida pela
-// cota de Lipschitz de polygamma(0, z) em numv.
+/**
+ * @details Calcula a função trigamma psi1(z) para z real fora dos polos.
+ * @return Valor de psi1(z), ou std::nullopt em polo de Gamma ou argumento não finito.
+ */
 std::optional<double> trigamma_real(double z);
 
-// PONTO NOTÁVEIS ÚNICO do projeto: valor EXATO e RACIONAL de FnKind(kind) em argument quando o par
-// está no catálogo demonstrável {sen/tan/sinh/tanh/arcsen/arctan/abs/piso em 0 = 0; cos/cosh/exp em
-// 0 = 1; log em 1 = 0}. Fora do catálogo => nullopt (arccos(0)=pi/2 não é racional: fica de fora).
+/**
+ * @details Devolve o valor exato racional de FnKind em um ponto notável.
+ * @return Valor racional no catálogo demonstrável, ou std::nullopt fora do catálogo.
+ */
 std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument);
 
-// Avaliação EXATA de expr em var=ponto: só aritmética racional determinística + pontos notáveis.
-// Symbols livres, constantes (pi), Numeric (ilha opt-in), expoentes fracos e formas fora da
-// aritmética devolvem nullopt — quem chama decide o fallback honesto.
+/**
+ * @details Avalia exatamente a expressão em var=ponto usando aritmética racional.
+ * @return Valor racional exato, ou std::nullopt para formas fora da trajetória exata.
+ */
 std::optional<Rational> eval_exact(const Expression& expr, const Expression& var,
                                    const Rational& point);
 
-// Amostragem DOUBLE da mesma árvore em ponto racional (-ilha- das funções elementares via cmath).
-// Retorna o valor mesmo quando não-finito (inf/NaN de polos é SINAL para os métodos, não erro);
-// nullopt apenas quando a forma não é amostrável. Quem usa trata não-finito como singularidade.
+/**
+ * @details Amostra a expressão em double em var=ponto.
+ * @return Valor amostrado, mesmo não finito como sinal de singularidade, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> sample_double(const Expression& expr, const Expression& var,
                                     const Rational& point);
 
-// [SPRINT-2/L2] Amostragem com coordenas PARCIALMENTE vinculadas: cada par resolve um símbolo do
-// integrando que NÃO é a variável corrente (integração iterada: coordenadas externas já amostradas
-// alimentam o painel interno). Sem bindings o caminho é idêntico ao de sample_double.
+/**
+ * @details Amostra a expressão em double com símbolos parcialmente vinculados.
+ * @param bindings pares símbolo-valor das coordenadas já vinculadas.
+ * @return Valor amostrado, mesmo não finito, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> sample_double_with(const Expression& expr, const Expression& var,
                                          const Rational& point,
                                          const std::vector<std::pair<Expression, Rational>>& bindings);
 
-// Representante RACIONAL de um double com `digits` casas decimais (teto DERIVADO da config de
-// precisão da máquina — binary64: teto 15 dígitos/magnitude 1e12; docs/machine_precision.md).
-// O denominador 10^digits mantém a perda de precisão VISÍVEL (D7) em vez de silenciosa. nullopt
-// para não-finito ou magnitude >= 1e12 (explosão de representação, ausência honesta).
+/**
+ * @details Converte um double em representante racional com dígitos decimais.
+ * @param digits casas decimais do representante.
+ * @return Representante racional, ou std::nullopt para não finito ou magnitude fora do teto.
+ */
 std::optional<Rational> rational_of_double(double value, long long digits);
 
-// Rational -> double quando numerador/denominador cabem em long long; além da ilha, a conversão
-// segue pela divisão exata de Integer (parte inteira + fração binária truncada em 60 bits,
-// erro <2^-60 dominado pela unidade decimal declarada — só amostragem jamais prova); nullopt
-// apenas fora do alcance útil de double. Conversão de leitura para métodos que amostram em
-// ponto flutuante (nunca entra em prova).
+/**
+ * @details Converte um racional em double quando o alcance permite.
+ * @return Valor double, ou std::nullopt fora do alcance útil.
+ */
 std::optional<double> rational_to_double(const Rational& value);
 
-// Potência inteira exata |n| <= 64 de base racional (negativa exige base != 0); nullopt fora disso.
-// [SHC-046] Teto de word-size na BASE: componente com bit_length > 4096 (mesmo precedente
-// canônico de integer_root) devolve nullopt — ausência de recursos declarada, nunca bigint sem cota.
-// [CONSTREF] base por const&: o corpo só LÊ a base (numerator()/denominator() já devolvem cópias
-// controladas); por valor, cada chamada com lvalue pagava uma cópia de Rational — com limbs além
-// do inline (>64 bits) isso alocava heap par por chamada nos laços quentes de eval/roots.
+/**
+ * @details Calcula potência inteira exata de uma base racional.
+ * @param exponent expoente inteiro, com |n| <= 64.
+ * @return Potência exata, ou std::nullopt fora do teto de expoente ou de tamanho da base.
+ */
 std::optional<Rational> exact_power(const Rational& base, long long exponent);
 
-// Potência RACIONAL exata (b)^(m/n) com raiz EXATA de base racional: a raiz n-ésima de numerador
-// e denominador deve ser inteiro exato (base negativa só admite índice ímpar — único ramo real).
-// Auto-conferido elevando o candidato de volta a n. Teto simétrico ao inteiro: |m|,n <= 64.
-// Ausência honesta quando a raiz não é exata (√2 fica estrutural, jamais aproximado).
+/**
+ * @details Calcula potência racional exata quando a raiz da base é exata.
+ * @return Potência exata, ou std::nullopt quando a raiz não é exata ou fora do teto.
+ */
 std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent);
 
-// EvEqual(l,r) entra como l-r; expressão solta entra como f=0 pressuposto. Nulo => nullopt;
-// lados != 2 em igualdade também. Consumido por roots.find_root e solver/numeric.bracketed_root
-// (uma única leitura do contrato "equação ou função" entre os módulos numéricos).
+/**
+ * @details Lê uma entrada como função, convertendo igualdade em diferença.
+ * @return Função correspondente, ou std::nullopt para entrada nula ou igualdade com lados diferentes de dois.
+ */
 std::optional<Expression> equation_as_function(const Expression& entry);
 
-// Identificadores dos nós Symbol DISTINTOS da árvore (percorrido pré-ordem determinístico,
-// sem duplicatas). Vazio = nenhuma variável livre visível (constantes não são Symbol).
+/**
+ * @details Coleta os identificadores distintos dos nós Symbol da árvore.
+ * @return Identificadores únicos em ordem pré-ordem determinística, vazios quando não há variável livre.
+ */
 std::vector<Identifier> free_symbol_ids(const Expression& expression);
 
-// [P1-a] Trajetória GAUSSIANA EXATA: reconhece apenas LITERAIS puros em Q(i) — constant("I"),
-// racionais, Complex com partes achatáveis e combinações Add/Mul/Pow-inteiro até profundidade 8
-// (mesma política de reconhecimento do lit_of_depth de algebra/complex.cpp; símbolos livres,
-// transcendententes e formas fora ficam FORA => nullopt, ausência honesta).
-// A ARITMÉTICA é a dona única (core/gaussian_value.hpp sobre internal/gauss_detail.hpp —
-// canon_rat_*): nada de segunda verdade aqui. Consumido por numeric/value.cpp (n_value_complex).
+/**
+ * @details Avalia exatamente literais puros em Q(i).
+ * @return Valor gaussiano exato, ou std::nullopt para formas fora da trajetória gaussiana.
+ */
 std::optional<GaussianValue> eval_gauss(const Expression& expression);
 
-// Dígitos efetivos de uma NumericOptions: accuracy_digits quando declarado, senão
-// working_digits; piso 1 e teto machine_working_digits() (binary64 → 15 histórico).
-// Versão ÚNICA — antes vivia como cópia idêntica em numeric/{integrate,roots,optimize}.cpp
-// (e como node_digits em ode.cpp); roots/optimize ignoravam accuracy_digits, o que a
-// unificação corrige. OdeOptions herda NumericOptions, logo serve para os dois.
+/**
+ * @details Calcula os dígitos efetivos de NumericOptions.
+ * @return Dígitos efetivos com piso 1 e teto da precisão de trabalho da máquina.
+ */
 long long effective_digits(const NumericOptions& options);
 
-// 10^-digits como Rational exato (unidade decimal de digitalização de bordas).
-// Antes vivia como cópia idêntica em numeric/{integrate,ode,optimize,roots}.cpp.
+/**
+ * @details Calcula 10 elevado a menos dígitos como racional exato.
+ * @return Unidade decimal correspondente a digits casas.
+ */
 Rational decimal_unit(long long digits);
 
 }  // namespace num_detail

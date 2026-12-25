@@ -82,7 +82,7 @@ endif()
 if(MSVC)
   add_compile_options(/W4 /permissive-)
 else()
-  add_compile_options(-Wall -Wextra -Wpedantic)
+  add_compile_options(-Wall -Wextra -Wpedantic -Wswitch-enum)
 endif()
 
 add_library(symmath
@@ -788,6 +788,15 @@ symmath_add_family(symmath_noint_multidim noint_multidim ""
 symmath_add_family(symmath_math_sturm math_sturm ""
   tests/runner_math_sturm.cpp
   tests/sturm_isolation_test.cpp)
+
+# Workflow encadeado Dirac -> Hamiltoniano de Pauli: cada estágio consome o
+# artefato do anterior (ε -> σ_iσ_j -> [π_i,π_j] -> (σ·π)² -> H). O estágio 3
+# é axioma explícito da camada de operadores (o núcleo é comutativo).
+# Workflow Dirac -> Hamiltoniano de Pauli: um único binário encadeado
+# (estágios 1-5 + nível 3 derivando [π_i,π_j] de p=-iħ∇, sem axioma).
+symmath_add_family(symmath_pauli_workflow pauli_workflow "pauli_workflow"
+  tests/runner_pauli_workflow.cpp
+  tests/pauli_workflow_test.cpp)
 
 # --- Perfil embarcado: flags por executável (um único lugar, após TODOS os alvos) ---
 # Antes: quatro foreach duplicados re-iterando listas parciais (dois deles só cobriam os

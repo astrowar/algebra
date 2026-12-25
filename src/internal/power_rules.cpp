@@ -11,7 +11,11 @@
 namespace symmath {
 namespace {
 
-// i^n por ciclo de ordem 4 (única fonte): 0->1, 1->i, 2->-1, 3->-i.
+/**
+ * @details Calcula i elevado a um expoente inteiro pelo ciclo de ordem 4.
+ * @param exponent Expoente inteiro (sinal livre).
+ * @return i^exponent reduzido a 1, i, -1 ou -i.
+ */
 Expression power_of_i(long long exponent) {
   long long cycle = exponent % 4;
   if (cycle < 0) cycle += 4;
@@ -25,6 +29,11 @@ Expression power_of_i(long long exponent) {
 
 }  // namespace
 
+/**
+ * @details Devolve uma candidata para potências de 1, de i ou produtos com fatores i.
+ * @param base Nó Pow ou Mul a avaliar.
+ * @return Candidata dobrada, ou std::nullopt fora dessas formas.
+ */
 std::optional<Expression> power_candidate(const Expression& base) {
   // 1^r -> 1 para qualquer expoente (inclusive simbólico); i^n cíclico (i é unidade
   // imaginária por definição): Pow(i, inteiro) e produtos com fatores i.

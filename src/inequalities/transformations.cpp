@@ -18,6 +18,13 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Constrói um RuleOutcome de recusa ecoando a constraint recebida.
+ * @param failure Categoria da falha.
+ * @param reason Motivo nomeado da recusa.
+ * @param echo Constraint recebida, ecoada no resultado.
+ * @return Outcome em falha com `failure` e `reason` preenchidos.
+ */
 RuleOutcome refused(FailureKind failure, const char* reason, const InequalityConstraint& echo) {
   RuleOutcome outcome;
   outcome.result.constraints.push_back(echo);   // eco da entrada RECEBIDA (precedência FrontierReport)
@@ -26,6 +33,13 @@ RuleOutcome refused(FailureKind failure, const char* reason, const InequalityCon
   return outcome;
 }
 
+/**
+ * @details Constrói um RuleOutcome de sucesso com uma constraint equivalente.
+ * @param constraint Constraint equivalente produzida.
+ * @param rule Nome canônico da regra aplicada.
+ * @param conditions Condições suficientes de validade (vazio = incondicional).
+ * @return Outcome de sucesso com a constraint e as condições publicadas.
+ */
 RuleOutcome accepted(InequalityConstraint constraint, const char* rule,
                      Assumptions conditions = Assumptions()) {
   RuleOutcome outcome;
@@ -36,14 +50,30 @@ RuleOutcome accepted(InequalityConstraint constraint, const char* rule,
   return outcome;
 }
 
-// Orientação "para cima" (Less/LessEqual/Equal) vs "para baixo" — usada pelas combinações.
+/**
+ * @details Indica se uma relação aponta para cima.
+ * @param relation Relação a verificar.
+ * @return true para Less, LessEqual e Equal.
+ */
 bool points_up(Relation relation) {
   return relation == Relation::Less || relation == Relation::LessEqual || relation == Relation::Equal;
 }
+/**
+ * @details Indica se uma relação aponta para baixo.
+ * @param relation Relação a verificar.
+ * @return true para Greater, GreaterEqual e Equal.
+ */
 bool points_down(Relation relation) {
   return relation == Relation::Greater || relation == Relation::GreaterEqual || relation == Relation::Equal;
 }
 
+/**
+ * @details Escolhe a relação mais fraca entre duas da mesma orientação.
+ * @param first Primeira relação.
+ * @param second Segunda relação.
+ * @return Relação dominante; estrito em qualquer posição vence.
+ * @note Se nenhuma for estrita, Equal cede à outra relação.
+ */
 Relation weakest_of(Relation first, Relation second) {
   // Estrito em qualquer posição vence (§2 transitividade mista): < e <= => <.
   if (relation_is_strict(first) || relation_is_strict(second)) {
@@ -92,6 +122,16 @@ RuleOutcome add_both_sides(const InequalityConstraint& constraint, const Express
 // aplicado (multiplier vs pow(divisor,-1)) e os motivos nomeados. `condition_source` é o
 // operando cujo sinal decide (o divisor, no caso da divisão — não o inverso).
 enum class ScaleKind { Multiply, Divide };
+/**
+ * @details Multiplica ou divide os dois lados de uma constraint decidindo o sentido pelo sinal do fator.
+ * @param constraint Constraint a transformar.
+ * @param factor Fator aplicado aos dois lados.
+ * @param condition_source Operando cujo sinal decide o sentido.
+ * @param hypotheses Hipóteses de sinal do operando.
+ * @param kind Multiplicação ou divisão.
+ * @return Outcome com a constraint transformada e a condição de sinal estabelecida, ou recusa nomeada.
+ * @note Sinal positivo preserva e negativo inverte; zero e sinal não estrito estabelecido recusam.
+ */
 RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expression& factor,
                              const Expression& condition_source, const Assumptions& hypotheses,
                              ScaleKind kind) {

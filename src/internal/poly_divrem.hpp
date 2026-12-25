@@ -24,6 +24,18 @@
 namespace symmath {
 namespace internal {
 
+/**
+ * @details Divide dois polinômios densos univariados por eliminação euclidiana, usando operações de coeficiente fornecidas.
+ * @param a Dividendo, com coeficientes ascendentes.
+ * @param b Divisor, com coeficientes ascendentes.
+ * @param div Operação de divisão de coeficientes, devolvendo optional.
+ * @param sub Operação de subtração de coeficientes, devolvendo optional.
+ * @param mul Operação de multiplicação de coeficientes, devolvendo optional.
+ * @param is_zero Predicado que decide se um coeficiente é zero (define os graus).
+ * @param zero Coeficiente zero usado para inicializar o quociente.
+ * @return Par (quociente, resto), ou std::nullopt quando o divisor é identicamente zero ou alguma operação de coeficiente falha.
+ * @note Quando deg(a) < deg(b), devolve quociente vazio e resto igual a `a`.
+ */
 template <typename Coeff, typename Div, typename Sub, typename Mul, typename IsZero>
 std::optional<std::pair<std::vector<Coeff>, std::vector<Coeff>>>
 poly_divrem_dense(const std::vector<Coeff>& a, const std::vector<Coeff>& b, Div div, Sub sub,

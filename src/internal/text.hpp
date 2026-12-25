@@ -35,38 +35,71 @@ namespace text {
 // além do próprio buffer (que cresce como qualquer std::string — trocar por arena é decisão à parte).
 class Buffer {
  public:
+  /**
+   * @details Acrescenta a vista de texto ao buffer.
+   */
   void view(std::string_view value);
+  /**
+   * @details Acrescenta um caractere ao buffer.
+   */
   void character(char value);
 
-  // Inteiros: signed vai por delegação ao Integer quando disponível (aritmética exata); o overload
-  // de long long serve para contadores e diagnósticos, onde não há valor matemático envolvido.
+  /**
+   * @details Acrescenta um inteiro de long long ao buffer em decimal.
+   */
   void integer(long long value);
+  /**
+   * @details Acrescenta um Integer arbitrário ao buffer em decimal.
+   */
   void integer(const Integer& value);
 
-  // Racional na convenção pública: inteiro vira numeral, fração vira "n/d". Era regra duplicada
-  // dentro do formatador; agora é definida uma vez, aqui.
+  /**
+   * @details Acrescenta um racional ao buffer na convenção pública: inteiro como numeral, fração como "n/d".
+   */
   void rational(const Rational& value);
 
-  // Decimal fixo com N casas: o mesmo caminho usado pelo visor de calculadora e pelo dump.
+  /**
+   * @details Acrescenta um decimal fixo com o número indicado de casas ao buffer, ou "?" quando fora do alcance exato.
+   */
   void fixed(double value, unsigned decimals);
 
+  /**
+   * @details Devolve o texto acumulado no buffer.
+   * @return Referência constante ao texto acumulado.
+   */
   const std::string& str() const;
+  /**
+   * @details Transfere o texto acumulado, esvaziando o buffer.
+   * @return Texto acumulado.
+   */
   std::string take();
+  /**
+   * @details Conta os caracteres acumulados no buffer.
+   * @return Número de caracteres no buffer.
+   */
   std::size_t size() const;
 
  private:
   std::string out_;
 };;
 
-// Decimal fixo em string, com falha explícita: retorno false significa "a facility não conseguiu",
-// e quem chama decide se devolve vazio ou reporta. Era regra escondida dentro de Numeric::to_string.
+/**
+ * @details Formata um decimal fixo em string, sem facility de ponto flutuante do libc.
+ * @param decimals Número de casas decimais (até 18).
+ * @return Verdadeiro quando o texto foi produzido; falso quando o valor ou o número de casas estão fora do alcance exato.
+ */
 bool format_fixed(double value, unsigned decimals, std::string& out);
 
-// Escrita direta em buffer do chamador, para quem tem capacidade fixa (identificadores gerados,
-// visores embarcados) e não pode alocar. Devolve quantos caracteres foram escritos; 0 se não couber.
+/**
+ * @details Escreve um inteiro sem sinal em decimal diretamente no buffer do chamador.
+ * @return Número de caracteres escritos, ou 0 quando o buffer é nulo, vazio ou sem capacidade suficiente.
+ */
 std::size_t write_unsigned(char* buffer, std::size_t capacity, unsigned long long value) noexcept;
 
-// Quantos caracteres `value` ocupa em decimal — permite conferir a capacidade antes de escrever.
+/**
+ * @details Conta quantos caracteres um inteiro sem sinal ocupa em decimal.
+ * @return Número de dígitos decimais.
+ */
 std::size_t decimal_length(unsigned long long value) noexcept;
 
 }  // namespace text

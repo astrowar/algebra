@@ -17,6 +17,9 @@
 namespace symmath {
 namespace text {
 
+/**
+ * @details Acrescenta um inteiro de long long ao buffer em decimal.
+ */
 void Buffer::integer(long long value) {
   if (value == 0) {
     out_.push_back('0');
@@ -36,12 +39,18 @@ void Buffer::integer(long long value) {
   for (std::size_t index = count; index > 0; --index) out_.push_back(digits[index - 1]);
 }
 
+/**
+ * @details Acrescenta um Integer arbitrário ao buffer em decimal.
+ */
 void Buffer::integer(const Integer& value) {
   // Integer já sabe se escrever em decimal sem fluxo: reaproveitar evita uma segunda regra de
   // formatação para inteiros arbitrários (D7).
   out_.append(value.to_decimal());
 }
 
+/**
+ * @details Acrescenta um racional ao buffer na convenção pública: inteiro como numeral, fração como "n/d".
+ */
 void Buffer::rational(const Rational& value) {
   if (value.is_integer()) {
     integer(value.numerator());
@@ -54,24 +63,19 @@ void Buffer::rational(const Rational& value) {
 
 namespace {
 
-// Decimal formatting WITHOUT a libc floating-point facility (PROFILE POLICY, see the file header).
-//
-// Why no "%.*f": it drags __gdtoa and the __pformat_emit_* family into the image — alone they weigh more
-// than half of the library (measured in the binary: gdtoa ≈5.5 KB + emit_float/xfloat ≈4 KB). A
-// calculator display prints a few decimals of small numbers; writing the digits by hand is cheaper.
-//
-// Honest limits (SHC-186 re-measured): the exact path multiplies |x|·10^d+0.5 in u64, so it covers only
-// |x| ≤ floor((2^64−1)/10^d) — for d=6 that is ≈1.84e13; for d=18 that is |x| < 19. Above the REAL
-// ceiling (not the previously declared 1e18, which measured width without the scale factor) the library
-// publishes NO digits at all: the historical snprintf fallback was removed so that every profile answers
-// the same way. The caller reports the absence it receives — '?' in the buffer, the empty string from
-// Numeric::to_string, or the named label '<numeric-fora-de-range>' on the dump face. Never a silent zero:
-// the measured defect '~0.000000' for approximate(1e15) stays dead precisely because this module refuses
-// to print what it cannot state truthfully.
+/**
+ * @details Testa se um valor está dentro da faixa nominal de formatação decimal exata.
+ * @return Verdadeiro para valores em [-1e18, 1e18].
+ */
 bool within_exact_range(double value) { return value >= -1e18 && value <= 1e18; }
 
 }  // namespace
 
+/**
+ * @details Formata um decimal fixo em string, sem facility de ponto flutuante do libc.
+ * @param decimals Número de casas decimais (até 18).
+ * @return Verdadeiro quando o texto foi produzido; falso quando o valor ou o número de casas estão fora do alcance exato.
+ */
 bool format_fixed(double value, unsigned decimals, std::string& out) {
   if (std::isnan(value)) {
     out = "nan";
@@ -121,6 +125,9 @@ bool format_fixed(double value, unsigned decimals, std::string& out) {
   return true;
 }
 
+/**
+ * @details Acrescenta um decimal fixo com o número indicado de casas ao buffer, ou "?" quando fora do alcance exato.
+ */
 void Buffer::fixed(double value, unsigned decimals) {
   std::string rendered;
   if (!format_fixed(value, decimals, rendered)) {
@@ -130,6 +137,10 @@ void Buffer::fixed(double value, unsigned decimals) {
   out_.append(rendered);
 }
 
+/**
+ * @details Conta quantos caracteres um inteiro sem sinal ocupa em decimal.
+ * @return Número de dígitos decimais.
+ */
 std::size_t decimal_length(unsigned long long value) noexcept {
   std::size_t length = 1;
   while (value >= 10ull) {
@@ -139,6 +150,10 @@ std::size_t decimal_length(unsigned long long value) noexcept {
   return length;
 }
 
+/**
+ * @details Escreve um inteiro sem sinal em decimal diretamente no buffer do chamador.
+ * @return Número de caracteres escritos, ou 0 quando o buffer é nulo, vazio ou sem capacidade suficiente.
+ */
 std::size_t write_unsigned(char* buffer, std::size_t capacity, unsigned long long value) noexcept {
   if (buffer == nullptr || capacity == 0) return 0;
   const std::size_t needed = decimal_length(value);
@@ -156,14 +171,32 @@ std::size_t write_unsigned(char* buffer, std::size_t capacity, unsigned long lon
 // --- métodos extraídos do header (declarações ficam no .hpp) ---
 namespace text {
 
+/**
+ * @details Acrescenta a vista de texto ao buffer.
+ */
 void Buffer::view(std::string_view value) { out_.append(value.data(), value.size()); }
 
+/**
+ * @details Acrescenta um caractere ao buffer.
+ */
 void Buffer::character(char value) { out_.push_back(value); }
 
+/**
+ * @details Devolve o texto acumulado no buffer.
+ * @return Referência constante ao texto acumulado.
+ */
 const std::string& Buffer::str() const { return out_; }
 
+/**
+ * @details Transfere o texto acumulado, esvaziando o buffer.
+ * @return Texto acumulado.
+ */
 std::string Buffer::take() { return std::move(out_); }
 
+/**
+ * @details Conta os caracteres acumulados no buffer.
+ * @return Número de caracteres no buffer.
+ */
 std::size_t Buffer::size() const { return out_.size(); }
 
 }  // namespace text

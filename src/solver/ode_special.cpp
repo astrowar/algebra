@@ -69,6 +69,11 @@ constexpr SpecialRule RULE_TABLE[] = {
     {"ModifiedBesselK", -1, -1, true, -1},  // K'_ν = −K_{ν−1} − (ν/x)K_ν
 };
 
+/**
+ * @details Mapeia uma família de função especial para seu índice na tabela de regras de derivada.
+ * @param kind família de função especial
+ * @return índice na tabela, ou −1 para famílias sem regra de derivada registrada.
+ */
 int rule_index_of(SpecialFunction kind) {
   switch (kind) {
     case SpecialFunction::BesselJ: return 0;
@@ -79,15 +84,11 @@ int rule_index_of(SpecialFunction kind) {
   }
 }
 
-// ===== quântico-1d (ITEM-2a): tokens AIRY (ARIDADE 1, sem ordem) ===========================
-// DADO CONSTANTE da família: os nós são AiryAi(u)/AiryBi(u) e os derivados declarados
-// AiryAiPrime(u)/AiryBiPrime(u). A regra de derivação é a DECLARAÇÃO ESTRUTURAL da identidade
-// das funções Airy (mesma filosofia de EDO-008 — a função especial É definida pela própria EDO):
-//   d/dt Ai(t)       = AiP(t)
-//   d/dt AiP(t)      = t·Ai(t)        // composição: D²Ai(t) = t·Ai(t)
-// idênticas para Bi. Nenhuma valor numérico existe ou é publicado aqui (sem face de avaliação:
-// ausência honesta — lei da casa). Os tokens Prime vivem SÓ dentro do verificador: a família
-// publicada carrega apenas o par base.
+/**
+ * @details Devolve o token do nó de função de Airy da família dada, Ai ou Bi.
+ * @param kind família Ai ou Bi
+ * @return token do nó; vazio para qualquer outra família.
+ */
 std::string_view airy_token(SpecialFunction kind) {
   switch (kind) {
     case SpecialFunction::AiryAi: return "AiryAi";
@@ -96,6 +97,11 @@ std::string_view airy_token(SpecialFunction kind) {
   }
 }
 
+/**
+ * @details Devolve o token do nó derivado (prime) de Airy da família dada, AiPrime ou BiPrime.
+ * @param kind família Ai ou Bi
+ * @return token do nó derivado; vazio para qualquer outra família.
+ */
 std::string_view airy_prime_token(SpecialFunction kind) {
   switch (kind) {
     case SpecialFunction::AiryAi: return "AiryAiPrime";
@@ -104,7 +110,11 @@ std::string_view airy_prime_token(SpecialFunction kind) {
   }
 }
 
-// Índice do nó Airy: 0=Ai, 1=Bi, 2=Ai', 3=Bi'; −1 se não é nó Airy (aridade 1 obrigatória).
+/**
+ * @details Identifica um nó de Airy por índice: 0 para Ai, 1 para Bi, 2 para Ai' e 3 para Bi', exigindo aridade 1.
+ * @param node nó a identificar
+ * @return índice do nó de Airy, ou −1 quando não é nó de Airy.
+ */
 int airy_node_index(const Expression& node) {
   if (!is_custom_function(node) || ast_arg_count(node) != 1) return -1;
   // Local nomeado: Identifier temporario morre ao fim da expressao (string_view dangling,
@@ -118,12 +128,22 @@ int airy_node_index(const Expression& node) {
   return -1;
 }
 
+/**
+ * @details Traduz um índice de nó de Airy de base (0 ou 1) para sua família Ai ou Bi.
+ * @param index índice de base do nó
+ * @return família Ai ou Bi; None para qualquer outro índice.
+ */
 SpecialFunction airy_base_kind(int index) {
   if (index == 0) return SpecialFunction::AiryAi;
   if (index == 1) return SpecialFunction::AiryBi;
   return SpecialFunction::None;
 }
 
+/**
+ * @details Traduz um índice da tabela de regras para sua família de função especial de Bessel.
+ * @param index índice na tabela
+ * @return família J, Y, I ou K; None fora de [0, 3].
+ */
 SpecialFunction kind_at(int index) {
   switch (index) {
     case 0: return SpecialFunction::BesselJ;
@@ -134,16 +154,32 @@ SpecialFunction kind_at(int index) {
   }
 }
 
+/**
+ * @details Devolve o token da família na tabela de regras pelo seu índice.
+ * @param index índice na tabela
+ * @return token da família; vazio fora de [0, 3].
+ */
 std::string_view family_token(int index) {
   if (index < 0 || index > 3) return std::string_view();
   return RULE_TABLE[index].token;
 }
 
+/**
+ * @details Indica se uma expressão é um átomo de função especial da família dada, com aridade 2.
+ * @param expression expressão a testar
+ * @param index família a verificar
+ * @return true somente quando é átomo daquela família.
+ */
 bool is_atom_of(const Expression& expression, int index) {
   if (!is_custom_function(expression) || ast_arg_count(expression) != 2) return false;
   return family_token(index) == custom_function_name(expression).text();
 }
 
+/**
+ * @details Identifica a família de um átomo de função especial registrado.
+ * @param expression expressão a identificar
+ * @return índice da família, ou −1 quando não é átomo registrado.
+ */
 int atom_family_index(const Expression& expression) {
   for (int index = 0; index < 4; ++index)
     if (is_atom_of(expression, index)) return index;
@@ -155,30 +191,42 @@ constexpr long long ORDER_OFFSET_CAP = 48;
 constexpr unsigned AUDIT_BUDGET = 8192;
 constexpr unsigned LAURENT_BUDGET = 512;
 
-// Raiz racional EXATA de g>0 (quadrado perfeito em Q): delega a detail::exact_sqrt
-// (dono único, sem aproximação em double). Contrato local preservado: zero NÃO é
-// "quadrado perfeito" nesta classe (o chamador exige g≠0 para a forma de Euler).
+/**
+ * @details Calcula a raiz quadrada racional exata de um valor positivo, tratando zero como não quadrado nesta classe.
+ * @param value racional positivo a extrair a raiz
+ * @return raiz exata; nullopt para zero ou valor não quadrado perfeito.
+ */
 std::optional<Rational> rational_square_root(const Rational& value) {
   if (value.is_zero()) return std::nullopt;
   return detail::exact_sqrt(value);
 }
 
-// rational_quotient: FICA local de propósito — denominador zero faz trap no construtor de
-// Rational (o chamador power==0 depende desse modo de falha); canon_rat_div devolveria
-// nullopt e mudaria o canal. rational_negate/rational_plus: versões únicas canon_rat_*.
+/**
+ * @details Divide dois racionais por construção direta, preservando o canal de falha de denominador zero da casa.
+ * @param left numerador
+ * @param right denominador
+ * @return quociente exato left/right.
+ */
 Rational rational_quotient(const Rational& left, const Rational& right) {
   return Rational(left.numerator() * right.denominator(),
                   left.denominator() * right.numerator());
 }
 
+/**
+ * @details Constrói a expressão racional exata de um racional a partir de seu numerador e denominador.
+ * @param value racional a representar
+ * @return expressão do racional.
+ */
 Expression number_of_rational(const Rational& value) {
   return rational(value.numerator(), value.denominator());
 }
 
-// Expoente deslocado por inteiro com aritmética EXATA quando o expoente é racional — evita
-// lixo sintático tipo add(-1,-1) que o simplificador da casa NÃO dobra (medido na fase EDO-008).
-// [BUG-21] A soma era (p+d)/q — ERRADA para expoente fracionário: shifted(1/2,−1) virava 0/2=0
-// ( Nó x^0 contaminava toda a árvore do resíduo de y''+x²y=0). Correto: p+d·q sobre q.
+/**
+ * @details Desloca um expoente por um inteiro, usando aritmética racional exata quando o expoente é racional.
+ * @param exponent expoente a deslocar
+ * @param delta deslocamento inteiro
+ * @return expoente deslocado.
+ */
 Expression shifted_exponent(const Expression& exponent, long long delta) {
   if (const auto value = exponent.try_rational())
     return number_of_rational(
@@ -188,7 +236,13 @@ Expression shifted_exponent(const Expression& exponent, long long delta) {
 
 // ===== Derivação com regra de derivada do descritor =====
 
-// d/dx Z_ν(u) = u'·[s₁·Z_{ν−1}(u) + s₂·(ν/u)·Z_ν(u)] — regra da cadeia sobre o argumento.
+/**
+ * @details Aplica a regra de derivada do descritor a um átomo de função especial, com regra da cadeia no argumento e deslocamento da ordem em −1.
+ * @param atom átomo Z_ν(u) a derivar
+ * @param index família do átomo
+ * @param variable variável de diferenciação
+ * @return derivada do átomo; nullopt quando a derivada interna do argumento não fecha.
+ */
 std::optional<Expression> atom_chain_rule(const Expression& atom, int index,
                                           const Expression& variable) {
   const SpecialRule& rule = RULE_TABLE[index];
@@ -211,13 +265,22 @@ std::optional<Expression> atom_chain_rule(const Expression& atom, int index,
   return make_mul({*inner_derivative, rule_value});
 }
 
-// Derivada PROVADAMENTE nula (racional zero): permite podar termos do produto/potência.
+/**
+ * @details Indica se uma derivada é provadamente nula, isto é, racional zero.
+ * @param derived derivada a testar
+ * @return true somente para racional zero.
+ */
 bool derivative_is_zero(const Expression& derived) {
   const auto value = derived.try_rational();
   return value && value->is_zero();
 }
 
-// Regra do produto n-ária: (f₁…f_n)' = Σᵢ fᵢ'·Πⱼ≠ᵢ fⱼ. Qualquer filho sem derivada ⇒ ausência.
+/**
+ * @details Aplica a regra do produto n-ária a uma lista de fatores, omitindo termos cuja própria derivada é provadamente nula.
+ * @param factors fatores do produto
+ * @param variable variável de diferenciação
+ * @return derivada do produto; nullopt quando algum fator não tem derivada.
+ */
 std::optional<Expression> product_rule(const std::vector<Expression>& factors,
                                        const Expression& variable) {
   std::vector<Expression> terms;
@@ -234,7 +297,13 @@ std::optional<Expression> product_rule(const std::vector<Expression>& factors,
   return terms.empty() ? number(0) : make_add(terms);
 }
 
-// Regra da potência geral: (b^e)' = e·b^{e−1}·b' + b^e·ln(b)·e'; ambos sem derivada ⇒ ausência.
+/**
+ * @details Aplica a regra da potência geral (b^e)' = e·b^(e−1)·b' + b^e·ln(b)·e' com poda de termos de derivada provadamente nula.
+ * @param base base da potência
+ * @param exponent expoente
+ * @param variable variável de diferenciação
+ * @return derivada da potência; nullopt quando nem base nem expoente têm derivada.
+ */
 std::optional<Expression> power_rule(const Expression& base, const Expression& exponent,
                                      const Expression& variable) {
   const auto base_derivative = special_derivative(base, variable);
@@ -249,8 +318,12 @@ std::optional<Expression> power_rule(const Expression& base, const Expression& e
   return terms.empty() ? number(0) : make_add(terms);
 }
 
-// Nó Fn: átomos registrados usam a regra do descritor; demais formas delegam ao differentiate da
-// casa (que devolve ausência honesta para o que não conhece — inclusive specials aninhadas).
+/**
+ * @details Deriva um nó de função aplicando as regras declaradas de Airy ou de Bessel ao átomo registrado, e delegando demais formas ao differentiate da casa.
+ * @param expression nó de função a derivar
+ * @param variable variável de diferenciação
+ * @return derivada; nullopt quando nenhuma regra se aplica.
+ */
 std::optional<Expression> fn_derivative(const Expression& expression,
                                         const Expression& variable) {
   // quântico-1d (ITEM-2a): regras Airy declaradas (cadeia no argumento; unidade podada como na
@@ -308,7 +381,13 @@ struct LaurentParse {
   LaurentMap terms;
 };
 
-// Multiplicação/soma long long SEM wrap-around: estouro ⇒ ausência honesta, jamais rolagem.
+/**
+ * @details Multiplica dois long long detectando estouro, sem wrap-around.
+ * @param left primeiro fator
+ * @param right segundo fator
+ * @param out saída com o produto
+ * @return false quando o produto estoura o intervalo de long long.
+ */
 bool checked_long_product(long long left, long long right, long long& out) {
   if (left == 0 || right == 0) { out = 0; return true; }
   if (left > 0) {
@@ -320,6 +399,13 @@ bool checked_long_product(long long left, long long right, long long& out) {
   return true;
 }
 
+/**
+ * @details Soma dois long long detectando estouro, sem wrap-around.
+ * @param left somando
+ * @param right somando
+ * @param out saída com a soma
+ * @return false quando a soma estoura o intervalo de long long.
+ */
 bool checked_long_sum(long long left, long long right, long long& out) {
   if (right > 0 && left > LLONG_MAX - right) return false;
   if (right < 0 && left < LLONG_MIN - right) return false;
@@ -327,9 +413,14 @@ bool checked_long_sum(long long left, long long right, long long& out) {
   return true;
 }
 
-// expression == variable^n com n INTEIRO, através de cadeias de potências e produtos triviais:
-// x, pow(x,−2), pow(pow(x,2),−1) (=x^(2·−1)), pow(x*1,−2), mul interno x*x (=x²).
-// Expoente fracionário ou racional ≠ 1 dentro da base ⇒ false (ausência: fora do som inteiro).
+/**
+ * @details Reconhece uma expressão como variável elevada a um expoente inteiro, através de cadeias de potências e produtos triviais.
+ * @param expression expressão a reconhecer
+ * @param variable variável da potência
+ * @param power saída com o expoente inteiro
+ * @param budget orçamento de recursão
+ * @return true somente para potência inteira da variável.
+ */
 bool integer_x_power(const Expression& expression, const Expression& variable,
                      long long& power, unsigned& budget) {
   if (--budget == 0) return false;
@@ -360,10 +451,15 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
   return false;
 }
 
-// Fator único: racional dobra o coeficiente; potências INTEIRAS de x (diretas OU canonicamente
-// aninhadas) somam expoente; muls aninhados achatam (mul(1,...) folda no coeficiente); demais
-// nós (ν, ν², ...) são ÁTOMOS OPACOS que multiplicam o coeficiente — Laurent genuíno em x com
-// coeficientes em Q(atomos). Estruturas fora disso (sombras dentro de produto) ⇒ falha honesta.
+/**
+ * @details Lê um fator único de um monômio Laurent: racionais dobram o coeficiente, potências inteiras da variável somam expoente e demais nós são átomos opacos do coeficiente.
+ * @param factor fator a ler
+ * @param variable variável da potência
+ * @param coefficient coeficiente acumulado a atualizar
+ * @param exponent expoente acumulado a atualizar
+ * @param budget orçamento de recursão
+ * @return true somente quando o fator se encaixa no padrão de monômio.
+ */
 bool monomial_factor(const Expression& factor, const Expression& variable, Expression& coefficient,
                      long long& exponent, unsigned& budget) {
   if (--budget == 0) return false;
@@ -387,6 +483,15 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
   return true;
 }
 
+/**
+ * @details Lê uma expressão como monômio Laurent, fator a fator, acumulando coeficiente e expoente.
+ * @param expression expressão a ler
+ * @param variable variável da potência
+ * @param coefficient saída com o coeficiente
+ * @param exponent saída com o expoente
+ * @param budget orçamento de recursão
+ * @return true somente quando todos os fatores são monômios.
+ */
 bool monomial_of(const Expression& expression, const Expression& variable, Expression& coefficient,
                  long long& exponent, unsigned& budget) {
   if (expression.type() == NodeType::Mul) {
@@ -399,13 +504,22 @@ bool monomial_of(const Expression& expression, const Expression& variable, Expre
   return monomial_factor(expression, variable, coefficient, exponent, budget);
 }
 
-// Coeficiente nulo de forma PROVADA (racional zero após simplificação): não contamina o suporte.
-// Átomo simbólico nunca é descartado — conservador, jamais inventa nulidade.
+/**
+ * @details Indica se um coeficiente é provadamente nulo, isto é, simplifica para racional zero.
+ * @param coefficient coeficiente a testar
+ * @return true somente para zero provado; átomos simbólicos nunca são descartados.
+ */
 bool coefficient_is_provably_zero(const Expression& coefficient) {
   const auto value = full_simplify(coefficient).try_rational();
   return value && value->is_zero();
 }
 
+/**
+ * @details Lê uma expressão como série de Laurent em x, somando coeficientes do mesmo expoente e descartando coeficientes provadamente nulos.
+ * @param expression expressão a ler
+ * @param variable variável da série
+ * @return mapa expoente→coeficiente quando a leitura fecha; ok falso caso contrário.
+ */
 LaurentParse laurent_of(const Expression& expression, const Expression& variable) {
   LaurentParse parsed;
   unsigned budget = LAURENT_BUDGET;
@@ -438,8 +552,13 @@ LaurentParse laurent_of(const Expression& expression, const Expression& variable
   return parsed;
 }
 
-// Multiplica por x^{shift}/lead: moniza a equação dividindo pelos coeficientes (válida onde
-// c₂≠0 — o resíduo final é provado sobre os coeficientes ORIGINAIS, então isso é só proposta).
+/**
+ * @details Escala um mapa de Laurent multiplicando por um fator e deslocando todos os expoentes, descartando coeficientes provadamente nulos.
+ * @param source mapa de Laurent a escalar
+ * @param factor fator multiplicativo
+ * @param shift deslocamento de expoente
+ * @return mapa escalado.
+ */
 LaurentMap laurent_scaled(const LaurentMap& source, const Expression& factor, long long shift) {
   LaurentMap scaled;
   for (const auto& entry : source)
@@ -459,7 +578,13 @@ struct MatchProposal {
   Expression argument;        // u = b·x^c construída (preenchida pelo chamador)
 };
 
-// Argumento b·x^c COM A VARIÁVEL sempre presente: b=c=1 ⇒ x puro; b≠1, c=1 ⇒ b·x (não só b!).
+/**
+ * @details Monta o argumento b·x^c de uma função especial, sempre com a variável presente.
+ * @param variable variável do argumento
+ * @param multiplier multiplicador racional b
+ * @param power expoente racional c
+ * @return argumento b·x^c; variável pura quando b e c são 1.
+ */
 Expression build_argument(const Expression& variable, const Rational& multiplier,
                           const Rational& power) {
   if (multiplier == Rational{1} && power == Rational{1}) return variable;
@@ -470,16 +595,21 @@ Expression build_argument(const Expression& variable, const Rational& multiplier
   return make_mul(parts);
 }
 
-// Valor RACIONAL de um coeficiente Laurent (Q puro exigido pela forma; átomos ⇒ recusa honesta).
+/**
+ * @details Lê um coeficiente de Laurent como racional exato, recusando átomos simbólicos.
+ * @param coefficient coeficiente a ler
+ * @return valor racional; nullopt para coeficiente não racional.
+ */
 std::optional<Rational> rational_coefficient(const Expression& coefficient) {
   if (auto value = coefficient.try_rational()) return value;
   return full_simplify(coefficient).try_rational();
 }
 
-// Lê P=p₁/p₂ e Q=q₀/p₂ (já monizados) e propõe (a,b,c,família) da identidade algébrica
-//   P = (1−2a)/x,   Q = ±(bc)²·x^{2c−2} + (a²−c²ν²)/x².
-// A CONSISTÊNCIA de δ=a²−c²ν² NÃO é checada aqui: pertence ao resíduo (provar ou ausentar).
-// Termo quadrático de Q (expoente do x^{2c−2} + coeficiente): único fora de x^{-2}, ou nada.
+/**
+ * @details Extrai o único termo quadrático de Q fora de x^(−2), de onde se propõe a identidade paramétrica.
+ * @param q_map mapa de Laurent de Q
+ * @return par (expoente, coeficiente) do termo quadrático; nullopt quando há mais de um ou nenhum.
+ */
 std::optional<std::pair<long long, Expression>> square_term_of(const LaurentMap& q_map) {
   std::optional<std::pair<long long, Expression>> square;
   for (const auto& entry : q_map) {
@@ -490,6 +620,12 @@ std::optional<std::pair<long long, Expression>> square_term_of(const LaurentMap&
   return square;
 }
 
+/**
+ * @details Propõe um casamento paramétrico para a equação de Bessel a partir de P = α/x e do termo quadrático de Q, derivando peso, potência e multiplicador em aritmética racional exata.
+ * @param p_map mapa de Laurent de P
+ * @param q_map mapa de Laurent de Q
+ * @return proposta de casamento quando P e Q se encaixam na forma; ok falso caso contrário.
+ */
 MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map) {
   MatchProposal proposal;
   // P = α/x com α racional; P VAZIO é legítimo (α=0 ⇒ peso a=1/2, camada x^a).
@@ -610,9 +746,12 @@ struct DistributeCtx {
   bool ok = true;
 };
 
-// Distribuição recursiva sobre somas (axiomas do anel): o expand da casa trata átomos
-// personalizados como OPACOS (medido na fase EDO-008), então o auditor carrega a própria
-// expansão com teto determinístico — estouro ⇒ ok=false (ausência tipada, jamais palpite).
+/**
+ * @details Distribui recursivamente produtos sobre somas com teto determinístico de orçamento, para auditoria de resíduos com átomos personalizados.
+ * @param expression expressão a distribuir
+ * @param terms lista de saída que recebe os termos
+ * @param ctx contexto com orçamento e flag de sucesso
+ */
 void distribute_sum(const Expression& expression, std::vector<Expression>& terms,
                     DistributeCtx& ctx) {
   if (!ctx.ok) return;
@@ -662,7 +801,12 @@ struct AuditState {
   bool ok = true;
 };
 
-// Offset inteiro k de `order` relativo ao parâmetro (order = param + k); fora ⇒ falha honesta.
+/**
+ * @details Calcula o offset inteiro de uma ordem relativa ao parâmetro, isto é, k tal que order = param + k.
+ * @param order ordem a comparar
+ * @param parameter parâmetro de referência
+ * @return offset inteiro dentro do teto; nullopt para diferença não inteira ou fora do teto.
+ */
 std::optional<long long> order_offset(const Expression& order, const Expression& parameter) {
   const Expression delta = full_simplify(make_add({order, -parameter}));
   const auto value = delta.try_rational();
@@ -673,19 +817,29 @@ std::optional<long long> order_offset(const Expression& order, const Expression&
   return offset;
 }
 
-// Coeficiente da recorrência em nível m: c(m) = 2·(param+m)/u — (param+m) passa pelo
-// full_simplify local para não entrarem add(nu,0)/add(nu,-1) não-colapsados nos baldes.
+/**
+ * @details Calcula o coeficiente da recorrência em nível m: c(m) = 2·(param + m)/u.
+ * @param level nível m da recorrência
+ * @param parameter parâmetro da família
+ * @param argument argumento u da função especial
+ * @return coeficiente da recorrência.
+ */
 Expression recurrence_coefficient(long long level, const Expression& parameter,
                                   const Expression& argument) {
   return make_mul({number(2), full_simplify(make_add({parameter, number(level)})),
                    pow(argument, number(-1))});
 }
 
-// Colapso de Z_{param+k} na janela {Z_param, Z_{param+1}} via a recorrência da família.
-// Com âncora m (nível da recorrência) e subindo (k<0) ou descendo (k≥2), as formas se unificam:
-//   soma (J,Y):      sobe Z_k = c·Z_{k+1} − Z_{k+2};  desce Z_k = c·Z_{k−1} − Z_{k−2}
-//   diferença (I,K): sobe Z_k = rs·c·Z_{k+1} + Z_{k+2};  desce Z_k = Z_{k−2} − rs·c·Z_{k−1}
-// Cada linha é a recorrência Z_{m−1}±Z_{m+1}=rs·c(m)·Z_m resolvida para Z_k (álgebra exata).
+/**
+ * @details Colapsa uma função especial de ordem param + k na janela {param, param + 1} pela recorrência da família, subindo ou descendo com sinais conforme a família.
+ * @param offset offset k da ordem
+ * @param parameter parâmetro da família
+ * @param argument argumento da função especial
+ * @param index família
+ * @param depth profundidade restante
+ * @param budget orçamento restante
+ * @return colapso na janela com coeficientes; vazio quando a profundidade ou o orçamento esgota.
+ */
 std::vector<std::pair<long long, Expression>> reduce_order(
     long long offset, const Expression& parameter, const Expression& argument, int index,
     unsigned depth, unsigned& budget) {
@@ -709,16 +863,25 @@ std::vector<std::pair<long long, Expression>> reduce_order(
   return reduced;
 }
 
+/**
+ * @details Acrescenta um coeficiente ao balde do auditorio identificado por família, argumento e offset de ordem.
+ * @param state estado do auditorio
+ * @param index família do átomo
+ * @param argument argumento do átomo
+ * @param offset offset de ordem na janela
+ * @param coefficient coeficiente a acrescentar
+ */
 void push_bucket(AuditState& state, int index, const Expression& argument, long long offset,
                  const Expression& coefficient) {
   AtomKey key{index, argument, offset};
   state.buckets[key].push_back(coefficient);
 }
 
-// Um termo do resíduo: separa fatores opacos (constantes C#, pesos x^a, potências restantes)
-// dos átomos Z; cada átomo colapsa na janela e seu coeficiente entra no balde correspondente.
-// Achatamento RECURSIVO de Mul: a casa aninha produtos em vez de achatar — sem isto os átomos
-// ficariam opacos dentro de fatores Mul e o coletor veria apenas "strays" (medido na fase).
+/**
+ * @details Achatamento recursivo de produtos em uma lista de fatores, podando a unidade racional.
+ * @param expression expressão a achatar
+ * @param factors lista de saída que recebe os fatores
+ */
 void flatten_mul_factors(const Expression& expression, std::vector<Expression>& factors) {
   if (expression.type() == NodeType::Mul) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
@@ -733,7 +896,12 @@ void flatten_mul_factors(const Expression& expression, std::vector<Expression>& 
   factors.push_back(expression);
 }
 
-// Classifica os fatores achatados de um termo: átomos Z registrados vs fatores opacos.
+/**
+ * @details Classifica os fatores achatados de um termo entre átomos de função especial registrados e fatores opacos.
+ * @param factors fatores achatados
+ * @param plain saída com os fatores opacos
+ * @param atoms saída com os átomos registrados
+ */
 void split_term_factors(const std::vector<Expression>& factors,
                         std::vector<Expression>& plain,
                         std::vector<std::pair<int, Expression>>& atoms) {
@@ -744,6 +912,11 @@ void split_term_factors(const std::vector<Expression>& factors,
   }
 }
 
+/**
+ * @details Audita um termo de resíduo separando átomos de função especial, colapsando-os na janela de ordem e depositando coeficientes nos baldes; termos sem átomo vão para strays.
+ * @param term termo de resíduo a auditar
+ * @param state estado do auditorio
+ */
 void audit_term(const Expression& term, AuditState& state) {
   std::vector<Expression> factors;
   flatten_mul_factors(term, factors);
@@ -783,6 +956,12 @@ void audit_term(const Expression& term, AuditState& state) {
 // simbólico) seguem não-fechando em qualquer rodada.
 constexpr int PROOF_ZERO_EXTRA_ROUNDS = 3;
 
+/**
+ * @details Prova que um coeficiente é zero por simplificação, expansão e rodadas sob domínio, sem declarar nulidade por palpite.
+ * @param coefficient coeficiente a provar zero
+ * @param domain domínio de hipóteses
+ * @return true somente quando alguma rodada prova zero.
+ */
 bool proof_zero(const Expression& coefficient, const Assumptions& domain) {
   const Expression simplified = full_simplify(coefficient);
   if (expr_equal(simplified, number(0))) return true;
@@ -799,6 +978,11 @@ bool proof_zero(const Expression& coefficient, const Assumptions& domain) {
   return false;
 }
 
+/**
+ * @details Verifica o auditorio de resíduo exigindo que cada balde somado e cada stray provem zero.
+ * @param state estado do auditorio
+ * @return true somente quando todos os baldes e strays provam zero.
+ */
 bool audit_proven(const AuditState& state) {
   if (!state.ok) return false;
   for (const auto& entry : state.buckets) {
@@ -816,9 +1000,13 @@ bool audit_proven(const AuditState& state) {
   return true;
 }
 
-// Resíduo da equação ORIGINAL (coeficientes não monizados) sobre a família publicada:
-// y' e y'' pela regra do descritor; EXPANDIDO (produtos abertos sobre somas — o coletor
-// trabalha em forma distribuída) e então colapsado na janela e provado zero.
+/**
+ * @details Prova o resíduo de uma família de Bessel na equação original derivando pela regra do descritor, expandindo e colapsando na janela de ordem.
+ * @param family família a provar
+ * @param spec especificação com coeficientes originais
+ * @param variable variável independente
+ * @return true somente quando o auditorio prova o resíduo zero.
+ */
 bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
                            const Expression& variable) {
   AuditState state;
@@ -846,8 +1034,12 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
 
 // collect_special_ids: versão única collect_ids() em solver/ode_common.hpp.
 
-// O nó menciona a identidade-símbolo alvo em qualquer profundidade? Guard da classe paramétrica:
-// K dependente de x está FORA (a cadeia do resíduo deriva potências de K como constantes).
+/**
+ * @details Indica se um nó menciona a identidade-símbolo alvo em qualquer profundidade.
+ * @param node árvore a inspecionar
+ * @param target identidade-símbolo alvo
+ * @return true somente quando há menção à identidade em qualquer profundidade.
+ */
 bool mentions_identity(const Expression& node, const Expression& target) {
   if (!node || !target) return false;
   const auto own = node.try_symbol_identity();
@@ -866,7 +1058,11 @@ bool mentions_identity(const Expression& node, const Expression& target) {
 
 // ===== Orquestração da classe SpecialODE =====
 
-// Validação estrutural da entrada: ordem 2 homogênea com 3 coeficientes e PARÂMETRO presente.
+/**
+ * @details Valida estruturalmente a entrada da classe de funções especiais: ordem 2 homogênea com três coeficientes e parâmetro presente.
+ * @param spec especificação a validar
+ * @return None quando válida; InvalidArgument para ordem, coeficientes ou parâmetro errado; NotSupported para não homogênea.
+ */
 FailureKind special_input_failure(const OdeSpec& spec) {
   if (!spec.parameter) return FailureKind::InvalidArgument;
   if (!spec.qx.is_null()) return FailureKind::NotSupported;   // não-homogênea: fora deste lote
@@ -894,7 +1090,13 @@ struct AiryBucketKeyLess {
   }
 };
 
-// Derivada n-ésima pela regra do descritor (nula ⇒ ausência tipada propagada).
+/**
+ * @details Calcula a derivada n-ésima de uma família pela regra do descritor, propagando ausência como expressão nula.
+ * @param family família a derivar
+ * @param variable variável de diferenciação
+ * @param order ordem da derivada
+ * @return derivada de ordem order; nula quando alguma derivada falha.
+ */
 Expression nth_special_power(const Expression& family, const Expression& variable,
                             long long order) {
   Expression current = family;
@@ -906,8 +1108,11 @@ Expression nth_special_power(const Expression& family, const Expression& variabl
   return current;
 }
 
-// Contém átomo Airy em profundidade (factores opacos com átomos dentro vazam do auditório —
-// melhor RECUSA honesta do que.bucket errado).
+/**
+ * @details Indica se uma árvore contém algum átomo de Airy em profundidade.
+ * @param node árvore a inspecionar
+ * @return true somente quando há nó de Airy em qualquer profundidade.
+ */
 bool contains_airy_node(const Expression& node) {
   if (!node) return false;
   if (airy_node_index(node) >= 0) return true;
@@ -918,17 +1123,11 @@ bool contains_airy_node(const Expression& node) {
   return false;
 }
 
-// ===== Dobra de cadeia de potências no auditório (roadmap passo 4 — escala paramétrica) =====
-// REWRITES (identidades de potências da MESMA família que o simplify da casa já publica sem
-// hipótese — medido em probe desta missão: pow(pow(k,1/3),3) canonicaliza para k):
-//   R1: pow(pow(b,e₁),e₂) ⇒ pow(b, e₁·e₂)  com expoentes racionais EXATOS (aritmética Integer);
-//   R2: fatores com MESMA base e ao menos um expoente fracionário fundem somando expoentes
-//       (k^(1/3)·k^(2/3) ⇒ k); soma 0 ⇒ unidade podada; soma 1 ⇒ base.
-// Por que existe: o simplify da casa NÃO funde potências separadas por átomo opaco em soma
-// (medido: emperra em mul(-1,k^(1/3),k^(2/3),AiryAi(..),x)); sem a dobra o balde do resíduo de
-// y''+k·x·y=0 não fecha e a publicação morre em ResourceLimit honesto — capacidade real,
-// portão intacto. CONSERVADOR: expoente não-racional ou orçamento estourado ⇒ monômio preservado
-// íntegro; a prova final continua sendo proof_zero (igualdade estrutural a zero).
+/**
+ * @details Dobra uma cadeia aninhada de potências pow(pow(b, e₁), e₂) em pow(b, e₁·e₂), com expoentes racionais exatos.
+ * @param factor fator de potência a dobrar
+ * @return potência achatada; fator intacto quando não é cadeia de potências de expoentes racionais.
+ */
 Expression flatten_nested_power(const Expression& factor) {
   if (factor.type() != NodeType::Pow) return factor;
   const Expression base = ast_arg_at(factor, 0);
@@ -941,8 +1140,12 @@ Expression flatten_nested_power(const Expression& factor) {
   return make_pow(ast_arg_at(base, 0), rational(numerator, denominator));
 }
 
-// Dobra R1+R2 sobre somas/produtos; demais nós passam inteiros. Budget determinístico: estouro
-// devolve o original (ausência de capacidade de prova ≠ palpite — lei da casa).
+/**
+ * @details Dobra potências aninhadas e fatores de mesma base com expoentes racionais fracionários em somas/produtos, com orçamento determinístico que devolve o original ao estourar.
+ * @param expression expressão a dobrar
+ * @param budget orçamento de recursão
+ * @return expressão com potências fundidas.
+ */
 Expression fold_power_expression(const Expression& expression, unsigned& budget) {
   if (--budget == 0) return expression;
   if (expression.type() == NodeType::Add) {
@@ -995,6 +1198,13 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
   return kept.empty() ? number(1) : make_mul(kept);
 }
 
+/**
+ * @details Prova o resíduo de uma família de Airy na equação original derivando pela regra declarada, distribuindo com redistribuição prévia e agrupando por átomo de Airy.
+ * @param family família a provar
+ * @param spec especificação com coeficientes originais
+ * @param variable variável independente
+ * @return true somente quando todos os baldes e strays provam zero.
+ */
 bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
                           const Expression& variable) {
   const auto first = special_derivative(family, variable);
@@ -1110,8 +1320,14 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
   return true;
 }
 
-// Moniza: exige c₂ = r·x^m (r≠0) e devolve P=p₁/p₂, Q=q₀/p₂ como Laurent escalado.
-// (Só proposta: o resíduo final é provado sobre os coeficientes ORIGINAIS.)
+/**
+ * @details Moniza um sistema de segunda ordem exigindo líder único da forma r·x^m e devolvendo P = p₁/p₂ e Q = q₀/p₂ como Laurent escalado.
+ * @param spec especificação com coeficientes
+ * @param variable variável independente
+ * @param p_map saída com o Laurent de P
+ * @param q_map saída com o Laurent de Q
+ * @return true somente quando os três coeficientes são Laurent e o líder é um único monômio não nulo.
+ */
 bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p_map,
                   LaurentMap& q_map) {
   const LaurentParse leading = laurent_of(spec.coeffs[2], variable);
@@ -1130,13 +1346,25 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
   return true;
 }
 
-// Fator de peso x^a (a=0 ⇒ sem fator; a racional arbitrário mantém-se exato).
+/**
+ * @details Monta o fator de peso x^a de uma família, omitindo-o quando o peso é zero.
+ * @param variable variável do peso
+ * @param weight peso racional a
+ * @return fator x^a; nulo quando a é zero.
+ */
 Expression weight_factor(const Expression& variable, const Rational& weight) {
   if (weight.is_zero()) return Expression();
   return pow(variable, number_of_rational(weight));
 }
 
-// Família x^a·{C₁Z_ν(u) + C₂Z2_ν(u)} com constantes frescas publicadas em ordem determinística.
+/**
+ * @details Monta a família x^a·{C₁·Z_ν(u) + C₂·Z₂_ν(u)} com constantes frescas publicadas em ordem determinística.
+ * @param proposal proposta de casamento paramétrico
+ * @param spec especificação com coeficientes e parâmetro
+ * @param variable variável independente
+ * @param names saída com os identificadores das constantes
+ * @return família montada.
+ */
 Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
                            const Expression& variable, std::vector<Identifier>& names) {
   const Expression weight = weight_factor(variable, proposal.weight);
@@ -1156,15 +1384,11 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
   return make_add(family_terms);
 }
 
-// Camada AIRY sem PARÂMETRO (aridade 1). devolve shape_matched para o chamador decidir entre
-// publicar/recusa-airy e o contrato anterior (InvalidArgument fora da forma).
-// ROADMAP PASSO 4 (escala paramétrica aprovada pelo dono): além das formas literais ±x, aceita
-//   y'' + K·x·y = 0  ⇒  y = C₁·AiryAi(−K^(1/3)·x) + C₂·AiryBi(−K^(1/3)·x)   com K simbólico.
-// Os três condicionantes amarrados na arbitragem:
-//   (a) nonzero(K) publicado append-only em conditions (a base colapsaria se K=0);
-//   (b) K PROVADAMENTE nulo nunca entra aqui — o degenerado pertence ao CAS separado y''=0;
-//   (c) ramos da potência fracionária preservados honestamente: pow(K,1/3) permanece como nó
-//       EXATO da raiz canônica (principal), jamais avaliado nem promovido (docs/quantico_1d.md).
+/**
+ * @details Resolve a camada de Airy sem parâmetro, incluindo a escala paramétrica y'' + K·x·y = 0 com argumento −K^(1/3)·x e condição nonzero(K), somente com o resíduo provado.
+ * @param spec especificação de segunda ordem homogênea
+ * @return família verificada e flag indicando se a forma casou; ResourceLimit quando a forma casou mas a prova falhou.
+ */
 std::pair<SymbolicOdeResult, bool> solve_airy_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
   const Expression variable = spec.variable ? spec.variable : symbol("x");

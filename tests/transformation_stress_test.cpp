@@ -507,35 +507,36 @@ void tstress_complex() {
   // Sites medidos: F7/G4 (diff), C5/F10/G6 (int), H4-H12 (veneno mesmo pré-colapsado via simplify).
   group("tstress_complex_bug");
   {
-    // [BUG-STRESS-05] D[(1+i)·x] devolve NULL enquanto D[i·x]=i fecha.
-    // GT WM (C05 análogo linear): (1+i). Assimetria frontal entre as duas portas de coeficiente.
-    // Variante composta também medida (G4): D[x²+(1+i)x] = null — um único nó gaussiano na soma
-    // contamina o polinômio inteiro.
-    check(differentiate(make_mul({complex_number(number(1), number(1)), Xv}), Xv).is_null(),
-          "[BUG-STRESS-05] D[(1+i)x]: recusa ATUAL (null) documentada — deveria ser (1+i); "
-          "assimetria vs D[ix]=i que FECHA");
-    check(differentiate(make_add({make_pow(Xv, number(2)),
-                                 make_mul({complex_number(number(1), number(1)), Xv})}), Xv).is_null(),
-          "[BUG-STRESS-05b] D[x²+(1+i)x]: null também (variante composta do mesmo sítio)");
+    // [BUG-STRESS-05] FIXADO: diff_core ganhou case NodeType::Complex (derivada zero,
+    // como Rational/Constant) — antes o produto caía no default e D[(1+i)x] era null.
+    // GT WM (C05 análogo linear): (1+i).
+    const Expression cn11 = complex_number(number(1), number(1));
+    check(format(differentiate(make_mul({cn11, Xv}), Xv)) == "1+1I",
+          "[BUG-STRESS-05] D[(1+i)x] = 1+i (FIXADO: case Complex no diff_core)");
+    check(provada_equivalente(
+              differentiate(make_add({make_pow(Xv, number(2)), make_mul({cn11, Xv})}), Xv),
+              make_add({make_mul({number(2), Xv}), cn11})),
+          "[BUG-STRESS-05b] D[x²+(1+i)x] = 2x + (1+i) (FIXADO)");
   }
   {
-    // [BUG-STRESS-06] ∫(1+i)x² dx → Unevaluated/NotSupported.
-    // GT WM (C06): x³/3 + I·x³/3. Assimetria: ∫i·x fecha (C4 medido: (1/2)i·x²+C).
+    // [BUG-STRESS-06] FIXADO pelo mesmo case Complex (integração via derivada do
+    // coeficiente gaussiano). GT WM (C06): (1+i)x³/3 + C.
     const IntegrationResult r = integrate(make_mul({complex_number(number(1), number(1)),
                                                    make_pow(Xv, number(2))}), Xv);
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-06] int (1+i)x^2: recusa ATUAL documentada — deveria fechar (1+i)x^3/3 "
-          "(GT Wolfram C06); assimetria vs int i·x que FECHA");
+    check(r.resolved() && r.status == IntegrationStatus::Closed &&
+              provada_equivalente(r.value, make_add({make_mul({rational(1, 3),
+                                                              complex_number(number(1), number(1)),
+                                                              make_pow(Xv, number(3))}),
+                                                    symbol("C")})),
+          "[BUG-STRESS-06] int (1+i)x^2 = (1+i)x³/3 + C (FIXADO)");
   }
   {
-    // [BUG-STRESS-07] ∫(1+i) dx (constante gaussiana) → recusa.
-    // GT WM (C07): (1+I)·x. Assimetria: ∫i = i·x fecha (C6 medido).
+    // [BUG-STRESS-07] FIXADO pelo mesmo case Complex. GT WM (C07): (1+I)·x + C.
     const IntegrationResult r = integrate(complex_number(number(1), number(1)), Xv);
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-              r.failure == FailureKind::NotSupported,
-          "[BUG-STRESS-07] int (1+i): recusa ATUAL documentada — deveria fechar (1+i)x+C "
-          "(GT Wolfram C07); assimetria vs int i = ix que FECHA");
+    check(r.resolved() && r.status == IntegrationStatus::Closed &&
+              provada_equivalente(r.value, make_add({make_mul({complex_number(number(1), number(1)), Xv}),
+                                                    symbol("C")})),
+          "[BUG-STRESS-07] int (1+i) = (1+i)x + C (FIXADO)");
   }
   {
     // [BUG-STRESS-08] Lacuna REP01 nas transformações: complex_number(2,0) COLAPSA na Apresentação
@@ -546,10 +547,12 @@ void tstress_complex() {
     const Expression cn20 = complex_number(number(2), number(0));
     check(is_complex_number(cn20) && format(cn20) == "2",
           "[BUG-STRESS-08] cn(2,0) imprime '2' (colapso REP01 só de apresentação)");
-    check(integrate(make_mul({cn20, Xv}), Xv).status == IntegrationStatus::Unevaluated &&
-              differentiate(make_mul({cn20, make_pow(Xv, number(2))}), Xv).is_null(),
-          "[BUG-STRESS-08b] cn(2,0)·x^n envenena int/diff MESMO colapsável (im=0) e MESMO "
-          "pré-colapsado via simplify — recusa/null atuais documentados (H4/H8/H11/H12)");
+    const IntegrationResult r8 = integrate(make_mul({cn20, Xv}), Xv);
+    check(r8.resolved() && r8.status == IntegrationStatus::Closed &&
+              provada_equivalente(r8.value, make_add({make_mul({rational(1, 2), cn20, make_pow(Xv, number(2))}),
+                                                    symbol("C")})) &&
+              format(differentiate(make_mul({cn20, make_pow(Xv, number(2))}), Xv)) == "mul(2,mul(2,x))",
+          "[BUG-STRESS-08b] FIXADO: cn(2,0)·x^n integra/difere (case Complex no diff_core)");
   }
 
   // ---- TODO-STRESS (fora do escopo legítimo hoje; comentados, jamais assertados) ----

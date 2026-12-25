@@ -28,26 +28,28 @@ namespace detail {
 // medidas (1/√x chega como pow(pow(x,1/2),-1)); acima do teto devolve o que há — nunca chute.
 constexpr int kPeelDepthLimit = 4;
 
-// Expoente lido como Rational EXATO. Dois formatos coexistem na casa e ambos têm de ser lidos:
-//   * fábrica da lib: rational(1,2) — já é um nó Rational, try_rational() acerta direto;
-//   * parser do REPL: 'sqrt(a)' vira pow(a, mul(1,pow(2,-1))) — aritmética exacta NÃO dobrada,
-//     cujo try_rational() é NULL (medido). Sem a dobra canônica a forma peelável escapava do
-//     canal — era exatamente o que o REPL publicava antes deste fix.
+/**
+ * @details Lê um expoente como Rational exato, dobrando a aritmética quando necessário.
+ * @return Rational exato do expoente, ou std::nullopt quando não é um racional exato.
+ */
 std::optional<Rational> exact_rational_exponent(const Expression& exponent);
 
-// b^e (e racional ≠ 0) tem o mesmo locus de singularidade que b ⇒ o sujeito canônico é b.
-// Add(0, x) → x (somar zero não muda o locus — medido: condição saía nonzero(0 + √2)
-// em vez de nonzero(2)). Demais formas voltam INTACTAS: nada aqui reescreve o que não é
-// potência nem zero-soma.
+/**
+ * @details Reduz um sujeito de condição nonzero à sua forma canônica, descendo potências racionais e somas com zero.
+ * @return Sujeito canônico (base da potência ou termo não nulo da soma), intacto quando nenhuma redução se aplica.
+ */
 Expression peel_nonzero_subject(const Expression& subject);
 
-// PONTO ÚNICO de publicação das condições `nonzero` INFERIDAS pelo solver e pelas famílias de EDO:
-// mesma regra, um único lugar — chamadores não montam mais `nonzero(...)` diretamente.
+/**
+ * @details Publica uma condição nonzero inferida sobre o sujeito canônico indicado.
+ * @return Condição nonzero sobre o sujeito reduzido.
+ */
 Assumption nonzero_canonical(const Expression& subject);
 
-// Fábrica crua de item Nonzero (sem canonicalização do sujeito): o chamador já decidiu
-// que o sujeito é a forma da casa. Antes vivia como cópia idêntica em algebra/
-// {simplify,structural}.cpp.
+/**
+ * @details Constrói um item de condição Nonzero sem canonicalizar o sujeito.
+ * @return Item Nonzero sobre o sujeito exatamente como recebido.
+ */
 Assumption nonzero_item(const Expression& subject);
 
 }  // namespace detail

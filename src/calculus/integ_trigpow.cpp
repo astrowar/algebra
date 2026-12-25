@@ -19,18 +19,21 @@ namespace {
 
 constexpr long long kTwo = 2;
 
-// Piragráfica em nós Pow: cos²t → 1 − sin²t; cosh²t → 1 + sinh²t (ambas incondicionais).
-// GÊMEO CONSCIENTE: src/internal/trig_identities.cpp também reescreve cos²→1−sin² no motor geral,
-// mas LÁ sinh/cosh são reescritos via exp ANTES de qualquer piragráfica — nesta camada de prova
-// de integração as quatro bases precisam coexistir simultâneas, por isso a regra reexiste (decisão
-// registrada na revisão da Unidade 5; fundir exigiria unificar os dois pipelines de rewrite).
-// Reescritas de QUADRADO-RECÍPROCO das duas famílias trig/hiperbólica (mantêm
-// pythagorean_node sob o teto de linhas): as regras são derivadas da piragórica já
-// presente ÷ quadrado da base — nada de lookup.
-//   tanh²t = sinh²/cosh² = (cosh²−1)/cosh² = 1 − cosh(t)^{−2}      [DEC-06=B]
-//   tan²t  = sen²/cos²  = (1−cos²)/cos²  = cos(t)^{−2} − 1          [INT-01/SR-61 · G&R 2.527-3]
-// Só expoente LITERAL 2 sobre Fn(Tanh|Tan): as recorrências U5 (Sin/Cos/Sinh/Cosh) não são
-// tocadas — rama aditiva sem interferência nas provas existentes (ctest integral do lote).
+/**
+ * @details Piragráfica em nós Pow: cos²t → 1 − sin²t; cosh²t → 1 + sinh²t (ambas incondicionais).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note GÊMEO CONSCIENTE: src/internal/trig_identities.cpp também reescreve cos²→1−sin² no motor geral,
+ * mas LÁ sinh/cosh são reescritos via exp ANTES de qualquer piragráfica — nesta camada de prova
+ * de integração as quatro bases precisam coexistir simultâneas, por isso a regra reexiste (decisão
+ * registrada na revisão da Unidade 5; fundir exigiria unificar os dois pipelines de rewrite).
+ * Reescritas de QUADRADO-RECÍPROCO das duas famílias trig/hiperbólica (mantêm
+ * pythagorean_node sob o teto de linhas): as regras são derivadas da piragórica já
+ * presente ÷ quadrado da base — nada de lookup.
+ * tanh²t = sinh²/cosh² = (cosh²−1)/cosh² = 1 − cosh(t)^{−2}      [DEC-06=B]
+ * tan²t  = sen²/cos²  = (1−cos²)/cos²  = cos(t)^{−2} − 1          [INT-01/SR-61 · G&R 2.527-3]
+ * Só expoente LITERAL 2 sobre Fn(Tanh|Tan): as recorrências U5 (Sin/Cos/Sinh/Cosh) não são
+ * tocadas — rama aditiva sem interferência nas provas existentes (ctest integral do lote).
+ */
 std::optional<Expression> squared_reciprocal_of(FnKind kind, const Expression& angle) {
   if (kind == FnKind::Tanh)
     return make_add({number(1),
@@ -41,6 +44,11 @@ std::optional<Expression> squared_reciprocal_of(FnKind kind, const Expression& a
   return std::nullopt;
 }
 
+/**
+ * @details Reescreve um nó de quadrado cos²/sinh² (ou tan²/tanh²) para a base piragráfica em sin/sinh ou recíproca correspondente.
+ * @param node nó Pow candidato.
+ * @return Expressão reescrita, ou nullopt quando o nó não é quadrado de base coberta.
+ */
 std::optional<Expression> pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
@@ -67,12 +75,15 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
   return std::nullopt;   // sin²/sen² já estão na base-alvo: sem reescrita
 }
 
-/* [BUG-INT/campanha grupo 4] ESPELHO da piragráfica: sen²t → 1 − cos²t e sinh²t → cosh²t − 1.
- * A piragráfica original reescreve cos² (base-alvo par sin/cos); identidades cuja prova domina-se
+/**
+ * @details [BUG-INT/campanha grupo 4] ESPELHO da piragráfica: sen²t → 1 − cos²t e sinh²t → cosh²t − 1.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note A piragráfica original reescreve cos² (base-alvo par sin/cos); identidades cuja prova domina-se
  * em COS (d/dx das recorrências U5 de ∫cosⁿ, G&R 2.512) emperravam porque cos·cos³ dobra em
  * cos⁴ e só cos² reescreve. Tentativa ADITIVA em power_basis_equal (ordem A/B preservada; o
  * espelho é TENTADO A MAIS): nada do que provava antes para de provar — abre apenas identidades
- * antes não prováveis. MEDIDO antes (evidence/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0. */
+ * antes não prováveis. MEDIDO antes (evidence/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0.
+ */
 std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
@@ -92,9 +103,10 @@ std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
   return std::nullopt;
 }
 
-// Peel de expoente ÍMPAR k ≥ 3 nas quatro bases cobertas: f^k → f·f^{k−1} (lei de expoentes;
-// expõe o fator par à piragráfica recursivamente — base para as primitivas de potências
-// ímpares, G&R 2.511-3/2.512-3 e 2.414 ímpares).
+/**
+ * @details Peel de expoente ÍMPAR k ≥ 3 nas quatro bases cobertas: f^k → f·f^{k−1} (lei de expoentes; expõe o fator par à piragráfica recursivamente — base para as primitivas de potências ímpares, G&R 2.511-3/2.512-3 e 2.414 ímpares).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> odd_peel_node(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
@@ -113,12 +125,18 @@ std::optional<Expression> odd_peel_node(const Expression& node) {
   return make_mul({base, make_pow(base, number(value - 1))});
 }
 
-// Metade mecânica (factor comum das fórmulas de produto-soma).
+/**
+ * @details Metade mecânica (factor comum das fórmulas de produto-soma).
+ * @return Expression produzido pela operação.
+ */
 Expression scale_half(const Expression& expr) {
   return calc_detail::fold_exact(make_mul({rational(1, 2), expr}));
 }
 
-// Símbolo livre do argumento (variável para o collect que funde termos como 2x+x → 3x).
+/**
+ * @details Símbolo livre do argumento (variável para o collect que funde termos como 2x+x → 3x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> free_symbol_of(const Expression& node) {
   if (node.is_null()) return std::nullopt;
   if (node.type() == NodeType::Symbol || node.type() == NodeType::Constant) return node;
@@ -129,15 +147,20 @@ std::optional<Expression> free_symbol_of(const Expression& node) {
   return std::nullopt;
 }
 
-// Normalização de ANEL do ângulo: soma algébrica de monômios lineares (collect sobre a
-// variável encontrada); sem variável ou não-polinomial → retorna o próprio (íntegro).
+/**
+ * @details Normalização de ANEL do ângulo: soma algébrica de monômios lineares (collect sobre a variável encontrada); sem variável ou não-polinomial → retorna o próprio (íntegro).
+ * @return Expression produzido pela operação.
+ */
 Expression ring_angle(const Expression& angle) {
   const auto variable = free_symbol_of(angle);
   if (!variable) return angle;
   return calc_detail::fold_exact(collect(angle, *variable));
 }
 
-// Coleta os três dados do nó (coeficiente racional + DOIS fatores trig single-arg).
+/**
+ * @details Coleta os três dados do nó (coeficiente racional + DOIS fatores trig single-arg).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool product_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
                   std::vector<FnKind>& kinds) {
   coeff = Rational{1};
@@ -154,7 +177,10 @@ bool product_data(const Expression& node, Rational& coeff, std::vector<Expressio
   return angles.size() == 2 && !coeff.is_zero();
 }
 
-// Ramos de produto-soma por PAR de espécies (mesmas/cruzadas); G&R 1.3xx, tabela completa.
+/**
+ * @details Ramos de produto-soma por PAR de espécies (mesmas/cruzadas); G&R 1.3xx, tabela completa.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
                                         const Expression& sum_arg,
                                         const Expression& diff_arg) {
@@ -173,8 +199,11 @@ std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
   return scale_half(pair);
 }
 
-// Produto-soma (adição de argumentos, INCONDICIONAL): sen u·cos v → ½[sen(u+v)+sen(u−v)] etc.
-// Argumentos passam por normalização de anel (collect): ângulos 2x e x produzem 3x e x.
+/**
+ * @details Produto-soma (adição de argumentos, INCONDICIONAL): sen u·cos v → ½[sen(u+v)+sen(u−v)] etc.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Argumentos passam por normalização de anel (collect): ângulos 2x e x produzem 3x e x.
+ */
 std::optional<Expression> product_to_sum_node(const Expression& node) {
   if (node.type() != NodeType::Mul) return std::nullopt;
   Rational coeff{1};
@@ -190,8 +219,11 @@ std::optional<Expression> product_to_sum_node(const Expression& node) {
 
 }  // namespace
 
-// REGRA do nó: piragráfica → peel → produto-soma; resultado RENORMALIZADO (o peel expõe um pow
-// par que a piragráfica ainda pode reduzir). Varredura post-order em normalize_container.
+/**
+ * @details REGRA do nó: piragráfica → peel → produto-soma; resultado RENORMALIZADO (o peel expõe um pow par que a piragráfica ainda pode reduzir).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Varredura post-order em normalize_container.
+ */
 std::optional<Expression> basis_self_rule(const Expression& node) {
   if (const auto hit = pythagorean_node(node)) return power_basis_normalize(*hit);
   if (const auto peeled = odd_peel_node(node)) return power_basis_normalize(*peeled);
@@ -199,9 +231,11 @@ std::optional<Expression> basis_self_rule(const Expression& node) {
   return std::nullopt;
 }
 
-/* [BUG-INT grupo 4] Variante ESPELHO da regra do nó: piragráfica espelhada (sen²/sinh²) no lugar
- * da original — NUNCA as duas na mesma varredura (oscilam: cos²↔sen²). Peel e produto-soma são
- * neutros quanto à base e permanecem. Tentativa aditiva: só roda quando a base original falhou. */
+/**
+ * @details [BUG-INT grupo 4] Variante ESPELHO da regra do nó: piragráfica espelhada (sen²/sinh²) no lugar da original — NUNCA as duas na mesma varredura (oscilam: cos²↔sen²).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Peel e produto-soma são neutros quanto à base e permanecem. Tentativa aditiva: só roda quando a base original falhou.
+ */
 std::optional<Expression> mirrored_basis_self_rule(const Expression& node) {
   if (const auto hit = mirrored_pythagorean_node(node))
     return calc_detail::normalize_container(*hit, mirrored_basis_self_rule);
@@ -212,13 +246,20 @@ std::optional<Expression> mirrored_basis_self_rule(const Expression& node) {
   return std::nullopt;
 }
 
+/**
+ * @details Normaliza potências de sen/cos/sinh/cosh usando a piragráfica espelhada (sen² → 1 − cos², sinh² → cosh² − 1).
+ * @param node expressão a normalizar.
+ * @return Expressão na base espelhada.
+ */
 Expression mirrored_power_basis_normalize(const Expression& node) {
   return calc_detail::normalize_container(node, mirrored_basis_self_rule);
 }
 
-// [7d] Conversão DEFICIONAL hiperbólica (definições puras, incondicionais sob log principal):
-// sinh u=(e^u−e^{−u})/2, cosh u=(e^u+e^{−u})/2. Roda nos DOIS lados de toda comparação
-// (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
+/**
+ * @details [7d] Conversão DEFICIONAL hiperbólica (definições puras, incondicionais sob log principal): sinh u=(e^u−e^{−u})/2, cosh u=(e^u+e^{−u})/2.
+ * @return Expression produzido pela operação.
+ * @note Roda nos DOIS lados de toda comparação (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
+ */
 Expression hyperbolic_definition_node(const Expression& node) {
   const bool hyperbolic = node.type() == NodeType::Fn &&
                           (node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh) &&
@@ -264,12 +305,24 @@ Expression hyperbolic_definition_pass(const Expression& node) {
 }
 
 
+/**
+ * @details Normaliza potências de sen/cos/sinh/cosh na base piragráfica pura, sem conversão definicional hiperbólica.
+ * @param node expressão a normalizar.
+ * @return Expressão normalizada por piragráfica, peel de expoente ímpar e produto-soma.
+ */
 Expression power_basis_normalize(const Expression& node) {
   // Base PURA: piragáfica/peel/produto-soma SEM conversão definicional (preserva a prova
   // piragáfica das potências U5, cujos átomos sinh/cosh precisam coexistir).
   return calc_detail::normalize_container(node, basis_self_rule);
 }
 
+/**
+ * @details Compara dois lados após normalização de base de potência e expansão, incluindo igualdade de funções racionais canônicas.
+ * @param left lado esquerdo.
+ * @param right lado direito.
+ * @param budget orçamento de canonização.
+ * @return True somente quando a igualdade é provada após normalização.
+ */
 bool basis_forms_equal(const Expression& left, const Expression& right, CanonBudget& budget) {
   const Expression lhs = calc_detail::fold_exact(expand(power_basis_normalize(left)));
   const Expression rhs = calc_detail::fold_exact(expand(power_basis_normalize(right)));

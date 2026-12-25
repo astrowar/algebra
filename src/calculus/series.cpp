@@ -40,12 +40,18 @@ using calc_detail::scale_by;
 constexpr std::size_t kCanonBudget = 1024;
 constexpr long long kMaxOrder = 64;   // teto local: séries são consultas pequenas
 
-// Termo de deslocamento x − x0 como árvore; em Maclaurin (x0 = 0) dobra para x puro.
+/**
+ * @details Termo de deslocamento x − x0 como árvore; em Maclaurin (x0 = 0) dobra para x puro.
+ * @return Expression produzido pela operação.
+ */
 Expression shift_term(const Expression& x, const Expression& x0) {
   return calc_detail::fold_exact(make_add({x, make_mul({number(-1), x0})}));
 }
 
-// Grau de x dentro de um monômio canônico; −1 quando há átomo estrangeiro (não é só-polinômio-x).
+/**
+ * @details Grau de x dentro de um monômio canônico; −1 quando há átomo estrangeiro (não é só-polinômio-x).
+ * @return int produzido pela operação.
+ */
 int degree_of_x(const MonoKey& mono, AtomId x_atom) {
   int degree = 0;
   for (const auto& atom : mono) {
@@ -57,8 +63,11 @@ int degree_of_x(const MonoKey& mono, AtomId x_atom) {
   return degree;
 }
 
-// Caminho rápido EXATO: f polinômio puro em x (todos os monômios só com x). Monômios de grau
-// >= order pertencem ao resíduo O(x)^order e são omitidos dos termos conhecidos.
+/**
+ * @details Caminho rápido EXATO: f polinômio puro em x (todos os monômios só com x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Monômios de grau >= order pertencem ao resíduo O(x)^order e são omitidos dos termos conhecidos.
+ */
 std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, const Expression& x,
                                                         long long order) {
   CanonBudget budget{kCanonBudget};
@@ -105,10 +114,11 @@ struct PowerPair {
   }
 };
 
-// Base canônica de comparação: distribuir produtos sobre somas DENTRO da base antes de decidir se
-// duas bases são a mesma. Sem isso, x·x e x² ficam estruturalmente distintos e a fusão não dispara
-// em argumentos escalados (medido: arcsin(x/2) crescia ≈×3,5 por ordem). expand é identidade
-// algébrica exata (distributividade), então não altera VALOR nenhum — só a forma comparada.
+/**
+ * @details Base canônica de comparação: distribuir produtos sobre somas DENTRO da base antes de decidir se duas bases são a mesma.
+ * @return Expression produzido pela operação.
+ * @note Sem isso, x·x e x² ficam estruturalmente distintos e a fusão não dispara em argumentos escalados (medido: arcsin(x/2) crescia ≈×3,5 por ordem). expand é identidade algébrica exata (distributividade), então não altera VALOR nenhum — só a forma comparada.
+ */
 Expression canonical_base(const Expression& base) {
   if (base.type() != NodeType::Add && base.type() != NodeType::Mul)
     return base;
@@ -123,13 +133,19 @@ struct BranchCtx {
   std::vector<std::pair<Expression, bool>> positive{};   // memo: base -> b(ponto) > 0?
 };
 
-// Contexto pronto para um par (variável, ponto) — evita inicialização parcial em cada chamada.
+/**
+ * @details Contexto pronto para um par (variável, ponto) — evita inicialização parcial em cada chamada.
+ * @return BranchCtx produzido pela operação.
+ */
 BranchCtx make_branch_ctx(const Expression& var, const Expression& point) {
   return BranchCtx{var, point, {}};
 }
 
-// Base ESTRITAMENTE POSITIVA no ponto de expansão, medido pela mesma dobra exata da casa.
-// Valor não-racional, zero, negativo ou indeterminado ⇒ falso (recusa conservadora por padrão).
+/**
+ * @details Base ESTRITAMENTE POSITIVA no ponto de expansão, medido pela mesma dobra exata da casa.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Valor não-racional, zero, negativo ou indeterminado ⇒ falso (recusa conservadora por padrão).
+ */
 bool base_positive_at(const Expression& base, BranchCtx& ctx) {
   for (const auto& entry : ctx.positive)
     if (entry.first == base) return entry.second;
@@ -139,14 +155,16 @@ bool base_positive_at(const Expression& base, BranchCtx& ctx) {
   return strictly_positive;
 }
 
-// A base é analítica e de sinal constante perto do ponto quando b(ponto) > 0: aí o ramo principal
-// real vale e (b^q)^p = b^{qp} é identidade exata. Com b ≤ 0 no ponto ela FALHA.
-
-// Pares (base, expoente) de UM fator. `fractional` informa se expoente NÃO-inteiro já foi aplicado
-// ao longo do caminho. Quando a decomposição ATRAVESSA o ninho (a base retornada não é a base
-// inteira do fator) e houve expoente fracionário em qualquer nível, a identidade só vale se a base
-// ATÔMICA resultante for estritamente positiva no ponto: (b^q)^p = b^{qp} falha para b<0.
-// Medido: sqrt((x−2)²) verdadeiro é 2−x; sem essa guarda o coletor publicava 2+x (S1 da QA).
+/**
+ * @details A base é analítica e de sinal constante perto do ponto quando b(ponto) > 0: aí o ramo principal real vale e (b^q)^p = b^{qp} é identidade exata.
+ * @return Vetor produzido pela operação.
+ * @note Com b ≤ 0 no ponto ela FALHA.
+ * Pares (base, expoente) de UM fator. `fractional` informa se expoente NÃO-inteiro já foi aplicado
+ * ao longo do caminho. Quando a decomposição ATRAVESSA o ninho (a base retornada não é a base
+ * inteira do fator) e houve expoente fracionário em qualquer nível, a identidade só vale se a base
+ * ATÔMICA resultante for estritamente positiva no ponto: (b^q)^p = b^{qp} falha para b<0.
+ * Medido: sqrt((x−2)²) verdadeiro é 2−x; sem essa guarda o coletor publicava 2+x (S1 da QA).
+ */
 std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, BranchCtx& ctx) {
   const auto opaque = std::vector<PowerPair>{PowerPair{canonical_base(factor), Rational{1}}};
   if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2)
@@ -166,7 +184,10 @@ std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, Br
   return merged;
 }
 
-// Toda a subárvore precisa estar DENTRO da janela; um único nó estranho aborta a coleção.
+/**
+ * @details Toda a subárvore precisa estar DENTRO da janela; um único nó estranho aborta a coleção.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool collect_window_ok(const Expression& expr) {
   switch (expr.type()) {
     case NodeType::Rational:
@@ -186,8 +207,11 @@ bool collect_window_ok(const Expression& expr) {
   return true;
 }
 
-// Um termo-produto vira monômio: Racionais acumulam no coeficiente, o restante entra como pares.
-// Falso quando o teto de pares é atingido (patologia: quem chama devolve a entrada sem coleção).
+/**
+ * @details Um termo-produto vira monômio: Racionais acumulam no coeficiente, o restante entra como pares.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Falso quando o teto de pares é atingido (patologia: quem chama devolve a entrada sem coleção).
+ */
 bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>& powers,
                  std::size_t pair_budget, BranchCtx& ctx) {
   coeff = Rational{1};
@@ -205,12 +229,23 @@ bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>
   return true;
 }
 
+/**
+ * @details Constrói a expressão de um expoente racional, mantendo a forma exata sem truncamento quando o numerador não cabe em long long.
+ * @param exponent expoente racional.
+ * @return Número inteiro quando aplicável, senão expressão racional canônica.
+ */
 Expression exponent_expr(const Rational& exponent) {
   if (exponent.is_integer() && exponent.numerator().fits_long_long())
     return number(exponent.numerator().to_long_long());
   return canon_rat_expr(exponent);   // numerador grande: permanece exato, sem truncamento
 }
 
+/**
+ * @details Monta um monômio a partir de coeficiente racional e pares (base, expoente), omitindo coeficiente 1 e expoentes zero.
+ * @param coeff coeficiente racional.
+ * @param powers pares base/expoente.
+ * @return Monômio como base pura, potência ou produto.
+ */
 Expression monomial_expr(const Rational& coeff, const std::vector<PowerPair>& powers) {
   std::vector<Expression> factors;
   if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
@@ -222,9 +257,11 @@ Expression monomial_expr(const Rational& coeff, const std::vector<PowerPair>& po
   return factors.size() == 1 ? factors.front() : make_mul(factors);
 }
 
-// Coleta completa: achatada a soma, monômios com o MESMO multiconjunto (base,expoente) têm os
-// coeficientes somados, coeficiente zero sai da árvore. Fora da janela ou acima do teto de pares a
-// expressão ORIGINAL volta sem alteração.
+/**
+ * @details Coleta completa: achatada a soma, monômios com o MESMO multiconjunto (base,expoente) têm os coeficientes somados, coeficiente zero sai da árvore.
+ * @return Expression produzido pela operação.
+ * @note Fora da janela ou acima do teto de pares a expressão ORIGINAL volta sem alteração.
+ */
 Expression collect_powers(const Expression& expr, BranchCtx ctx) {
   constexpr std::size_t kPairBudget = 512;
   if (!collect_window_ok(expr)) return expr;
@@ -255,6 +292,11 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
   return rebuilt.size() == 1 ? rebuilt.front() : make_add(rebuilt);
 }
 
+/**
+ * @details Indica se um coeficiente de série é um valor fechado exato aceitável, sem símbolos livres, funções aplicadas ou formas fora de domínio.
+ * @param value valor candidato.
+ * @return True somente para valores fechados recursivamente válidos.
+ */
 bool series_coefficient_ok(const Expression& value) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
   if (value.type() == NodeType::Fn) return false;          // fatia estreita TRG-03d: sem Fn aplicado
@@ -264,6 +306,15 @@ bool series_coefficient_ok(const Expression& value) {
   return true;
 }
 
+/**
+ * @details Acrescenta um termo da série dividido pelo fatorial, omitindo coeficientes zero e preservando coeficientes exatos não-racionais.
+ * @param terms termos acumulados.
+ * @param value valor avaliado da derivada.
+ * @param shifted variável deslocada pelo ponto de expansão.
+ * @param k índice do termo.
+ * @param factorial fatorial correspondente.
+ * @return False somente quando a divisão exata pelo fatorial falha.
+ */
 bool push_series_term(std::vector<Expression>& terms, const Expression& value,
                       const Expression& shifted, long long k, const Rational& factorial) {
   const Expression power = k == 1 ? shifted : make_pow(shifted, number(k));
@@ -284,17 +335,15 @@ bool push_series_term(std::vector<Expression>& terms, const Expression& value,
   return true;
 }
 
-// [CLUSTER-harm / B-03 / SHC-142] Pre-folding gate for the series channel. Measured fact (cycle 24):
-// the exact fold cancels identical indeterminate atoms log(-1) - log(-1) BEFORE any coefficient gate can
-// see them, so the series published a real-looking expansion while limit() refuses the same expression
-// and the single-term sister already refuses. House convention: a logarithm of a negative rational is
-// outside the real domain; two occurrences of such an atom within one derived tree are exactly the
-// configuration the fold launders. Local named refusal through the existing channel of this function
-// (std::nullopt = honest absence); no capacity added, nothing published where it should not be.
-// [ROM-08] Local traversal owner for the series gate: same shape as calc_detail's shared scan but a
-// different predicate (the argument is evaluated AT THE EXPANSION POINT before the sign test), so it
-// is not merged with the integration/limit site. Plain recursion over the tree: no std::function
-// type-erasure state is instantiated for this walk.
+/**
+ * @details [CLUSTER-harm / B-03 / SHC-142] Pre-folding gate for the series channel.
+ * @return long long produzido pela operação.
+ * @note Measured fact (cycle 24): the exact fold cancels identical indeterminate atoms log(-1) - log(-1) BEFORE any coefficient gate can see them, so the series published a real-looking expansion while limit() refuses the same expression and the single-term sister already refuses. House convention: a logarithm of a negative rational is outside the real domain; two occurrences of such an atom within one derived tree are exactly the configuration the fold launders. Local named refusal through the existing channel of this function (std::nullopt = honest absence); no capacity added, nothing published where it should not be.
+ * [ROM-08] Local traversal owner for the series gate: same shape as calc_detail's shared scan but a
+ * different predicate (the argument is evaluated AT THE EXPANSION POINT before the sign test), so it
+ * is not merged with the integration/limit site. Plain recursion over the tree: no std::function
+ * type-erasure state is instantiated for this walk.
+ */
 long long series_count_literal_invalid_log_nodes(const Expression& node,
                                                  const Expression& x,
                                                  const Expression& x0) {
@@ -310,6 +359,13 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
   return occurrences;
 }
 
+/**
+ * @details Indica se a expressão carrega log de argumento negativo avaliado no ponto de expansão, ou dois ou mais logs inválidos duplicados.
+ * @param e expressão examinada.
+ * @param x variável de expansão.
+ * @param x0 ponto de expansão.
+ * @return True quando há log inválido único na raiz ou pelo menos dois logs inválidos na árvore.
+ */
 bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
                                    const Expression& x0) {
   if (e.is_null()) return false;
@@ -320,6 +376,14 @@ bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
   return series_count_literal_invalid_log_nodes(e, x, x0) >= 2;
 }
 
+/**
+ * @details Gera os termos de uma expansão derivando sucessivamente e avaliando em x0, com portões contra log inválido duplicado e coeficientes não-exatos.
+ * @param f função a expandir.
+ * @param x variável.
+ * @param x0 ponto de expansão.
+ * @param order número de termos a gerar.
+ * @return Termos da série, ou nullopt quando uma avaliação, derivada ou coeficiente falha.
+ */
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
                                                         const Expression& x0, long long order) {
   const Expression shifted = shift_term(x, x0);
@@ -345,8 +409,10 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
   return terms;
 }
 
-// Monta os termos conhecidos: polinômio em Maclaurin usa o caminho exato direto; qualquer outro
-// caso (ponto arbitrário, funções transcendentais) passa pelo oráculo de derivação pública.
+/**
+ * @details Monta os termos conhecidos: polinômio em Maclaurin usa o caminho exato direto; qualquer outro caso (ponto arbitrário, funções transcendentais) passa pelo oráculo de derivação pública.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<std::vector<Expression>> build_terms(const Expression& f, const Expression& x,
                                                    const Expression& x0, long long order) {
   const bool at_zero = x0.type() == NodeType::Rational && x0.rational_value().is_zero();
@@ -366,15 +432,12 @@ std::optional<std::vector<Expression>> build_terms(const Expression& f, const Ex
   return terms;
 }
 
-// --- CANAL LAURENT EM POLO REAL (SER-LAU; contrato docs/reference/contrato_ser_lau_forma.md) ---
-//
-// f = g / Π b_i^{k_i} com k_i inteiro negativo:展开 as séries de Taylor RACIONAIS exatas de g e
-// h = Π b_i^{k_i} em x0, lê a valoração m de h (primeira derivada não-nula), divide as séries em
-// Q exato (recorrência c_j = (g_j − Σ u_i·c_{j−i})/u_0 com u = h/shift^m) e publica os termos
-// c_j·(x−x0)^{j−m}. Qualquer derivada sem valor racional exato aborta TUDO (ausência honrada —
-// mesma base de confiança da rota de Taylor); valoração não detectada na janela ⇒ ausência.
-
-// Coeficientes racionais EXATOS c_0..c_{n−1} de Taylor de f em x0 (derivação pública + dobra).
+/**
+ * @details f = g / Π b_i^{k_i} com k_i inteiro negativo:展开 as séries de Taylor RACIONAIS exatas de g e h = Π b_i^{k_i} em x0, lê a valoração m de h (primeira derivada não-nula), divide as séries em Q exato (recorrência c_j = (g_j − Σ u_i·c_{j−i})/u_0 com u = h/shift^m) e publica os termos c_j·(x−x0)^{j−m}.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Qualquer derivada sem valor racional exato aborta TUDO (ausência honrada — mesma base de confiança da rota de Taylor); valoração não detectada na janela ⇒ ausência.
+ * Coeficientes racionais EXATOS c_0..c_{n−1} de Taylor de f em x0 (derivação pública + dobra).
+ */
 std::optional<std::vector<Rational>> taylor_rational_coeffs(const Expression& f, const Expression& x,
                                                             const Expression& x0, long long n) {
   std::vector<Rational> coeffs;
@@ -402,9 +465,12 @@ struct DenomFactor {
   long long power;
 };
 
-// Separa f em fatores do numerador × bases do denominador (Pow(base,−k), k inteiro ≥ 1).
-// NÃO-quociente ⇒ nullopt (rota de Taylor segue); expoente negativo NÃO-inteiro ⇒ nullopt
-// explícito (Puiseux fora do canal de inteiros — recusa nomeada, jamais palpite).
+/**
+ * @details Separa f em fatores do numerador × bases do denominador (Pow(base,−k), k inteiro ≥ 1).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note NÃO-quociente ⇒ nullopt (rota de Taylor segue); expoente negativo NÃO-inteiro ⇒ nullopt
+ * explícito (Puiseux fora do canal de inteiros — recusa nomeada, jamais palpite).
+ */
 std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quotient_shape(
     const Expression& f) {
   std::vector<Expression> factors;
@@ -429,7 +495,10 @@ std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quot
   return std::pair{numer, denom};
 }
 
-// Produto das bases do denominador elevadas às multiplicidades (h de g/h).
+/**
+ * @details Produto das bases do denominador elevadas às multiplicidades (h de g/h).
+ * @return Expression produzido pela operação.
+ */
 Expression denom_product(const std::vector<DenomFactor>& denom) {
   std::vector<Expression> powers;
   for (const DenomFactor& factor : denom)
@@ -437,7 +506,10 @@ Expression denom_product(const std::vector<DenomFactor>& denom) {
   return powers.size() == 1 ? powers.front() : make_mul(powers);
 }
 
-// Canal Laurent completo: termos c_j·(x−x0)^{j−m} para expoentes retidos (e < order).
+/**
+ * @details Canal Laurent completo: termos c_j·(x−x0)^{j−m} para expoentes retidos (e < order).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<std::vector<Expression>> laurent_terms(const Expression& f, const Expression& x,
                                                      const Expression& x0, long long order) {
   const auto shape = quotient_shape(f);
@@ -539,6 +611,11 @@ struct ResidualInfo {
   long long order;
 };
 
+/**
+ * @details Encontra o primeiro nó residual BigO na árvore e lê seu termo e ordem declarada.
+ * @param expression expressão examinada.
+ * @return Termo e ordem do residual, ou nullopt quando não há residual Pow(termo, ordem) legível.
+ */
 std::optional<ResidualInfo> find_residual(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) {
@@ -557,9 +634,10 @@ std::optional<ResidualInfo> find_residual(const Expression& expression) {
   return std::nullopt;
 }
 
-// Remove nós BigO recursivamente em contêineres aditivos/multiplicativos (onde resíduos de
-// série vivem); outras formas são devolvidas intactas — reconstruir Ali sem payload perderia
-// fn_kind, e ausência conservadora é melhor que árvore mutilada.
+/**
+ * @details Remove nós BigO recursivamente em contêineres aditivos/multiplicativos (onde resíduos de série vivem); outras formas são devolvidas intactas — reconstruir Ali sem payload perderia fn_kind, e ausência conservadora é melhor que árvore mutilada.
+ * @return Expression produzido pela operação.
+ */
 Expression strip_residual(const Expression& expression) {
   if (expression.is_null()) return expression;
   if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) return Expression();
@@ -579,8 +657,10 @@ Expression strip_residual(const Expression& expression) {
                           : rebuild(expression.type(), kept);
 }
 
-// Corpo conhecido de uma série: parte sem residual; série-só-residual vale o polinômio zero
-// (sem isto, compose montaria um Add com operando nulo e rejeitaria entrada legítima).
+/**
+ * @details Corpo conhecido de uma série: parte sem residual; série-só-residual vale o polinômio zero (sem isto, compose montaria um Add com operando nulo e rejeitaria entrada legítima).
+ * @return Expression produzido pela operação.
+ */
 Expression known_body(const Expression& expression) {
   const Expression stripped = strip_residual(expression);
   return stripped.is_null() ? number(0) : stripped;
@@ -595,6 +675,12 @@ struct MonoTerm {
   long long exponent;
 };
 
+/**
+ * @details Reconhece um monômio na base dada, lendo coeficiente racional e expoente inteiro a partir das formas emitidas pela expansão.
+ * @param child expressão candidata.
+ * @param base base da série.
+ * @return Coeficiente e expoente, ou nullopt para átomos estrangeiros.
+ */
 std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expression& base) {
   if (child == base) return MonoTerm{Rational{1}, 1};
   if (const auto q = child.try_rational()) return MonoTerm{*q, 0};
@@ -620,8 +706,11 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
   return MonoTerm{acc, exponent};
 }
 
-// Integra um monômio: c/(e+1)·base^(e+1). Valor nulo dentro do optional = coeficiente zero
-// (omitido da árvore); nullopt do optional = fora da família (polo simples: ∫du/u=log).
+/**
+ * @details Integra um monômio: c/(e+1)·base^(e+1).
+ * @return MaybeResult<Expression> produzido pela operação.
+ * @note Valor nulo dentro do optional = coeficiente zero (omitido da árvore); nullopt do optional = fora da família (polo simples: ∫du/u=log).
+ */
 MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expression& base) {
   // Três desfechos: valor (engaged), termo some (nullopt: coeff zero / divisão não-exata)
   // ou erro (exponente -1: polo simples ∫du/u = log, fora da família).
@@ -634,8 +723,11 @@ MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expressio
   return calc_detail::scale_by(canon_rat_expr(*coeff), power);
 }
 
-// Deriva um monômio: k·c·base^{k−1}. Valor nulo dentro do optional = coeficiente zero
-// (exponente 0: termo constante some); nullopt do optional = fora da família (nunca).
+/**
+ * @details Deriva um monômio: k·c·base^{k−1}.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Valor nulo dentro do optional = coeficiente zero (exponente 0: termo constante some); nullopt do optional = fora da família (nunca).
+ */
 std::optional<Expression> differentiate_monomial(const MonoTerm& term, const Expression& base) {
   if (term.exponent == 0) return std::nullopt;
   const auto coeff = canon_rat_mul(term.coeff, Rational(term.exponent));
@@ -851,6 +943,13 @@ enum class ScaleRead { Plain, Structural, NonStructural };
 // 2048 e tudo ACIMA sai por reject_overflow nomeado em vez de travar (QA mediu c=1e6 > 30 s).
 constexpr long long kMaxScaleCap = 2048;
 
+/**
+ * @details Lê um expoente da forma c·index, classificando-o como escala estrutural inteira dentro do teto ±2048.
+ * @param expo expoente candidato.
+ * @param index símbolo do somatório.
+ * @param scale escala inteira lida, quando estrutural.
+ * @return Structural, Plain ou NonStructural conforme a forma do expoente.
+ */
 ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, Rational& scale) {
   if (expo.type() != NodeType::Mul) return ScaleRead::Plain;
   std::vector<Expression> parts;
@@ -882,6 +981,12 @@ ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, 
   return ScaleRead::Structural;
 }
 
+/**
+ * @details Lê um termo dobrado como forma geométrica a·r^{c·k}, expondo razão, coeficiente, fator polinomial e escala.
+ * @param folded_term termo já dobrado.
+ * @param index símbolo do somatório.
+ * @return Leitura geométrica, ou nullopt quando o termo não é um único produto com razão legível.
+ */
 std::optional<GeometricReading> read_geometric(const Expression& folded_term,
                                                const Expression& index) {
   std::vector<Expression> summands;
@@ -931,14 +1036,19 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
   return reading;
 }
 
-// band_declared: versão única em calc_detail.
-
-// Par de hipóteses que PROVAM |r|<1 (viaja em conditions quando a publicação é simbólica).
+/**
+ * @details band_declared: versão única em calc_detail.
+ * @return Assumptions produzido pela operação.
+ * @note Par de hipóteses que PROVAM |r|<1 (viaja em conditions quando a publicação é simbólica).
+ */
 Assumptions band_assumptions(const Expression& ratio) {
   return Assumptions{less(ratio, number(1)), greater(ratio, number(-1))};
 }
 
-// Potência inteira de racional EXATA (r^L com L>=0; L<0 exige r≠0 — nullopt nomeia a impossibilidade).
+/**
+ * @details Potência inteira de racional EXATA (r^L com L>=0; L<0 exige r≠0 — nullopt nomeia a impossibilidade).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Rational> rational_power(const Rational& base, long long exponent) {
   Rational acc(1);
   const std::size_t count = static_cast<std::size_t>(exponent < 0 ? -exponent : exponent);
@@ -949,8 +1059,11 @@ std::optional<Rational> rational_power(const Rational& base, long long exponent)
   return canon_rat_div(unit, acc);
 }
 
-// Valor fechado a·r^L/(1−r) em ARITMÉTICA RACIONAL EXATA (r decides por cálculo, DEC-32(i)).
-// nullopt => denominador 1−r==0 (impossível sob |r|<1; defensivo) ou r^L indefinida.
+/**
+ * @details Valor fechado a·r^L/(1−r) em ARITMÉTICA RACIONAL EXATA (r decides por cálculo, DEC-32(i)).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note nullopt => denominador 1−r==0 (impossível sob |r|<1; defensivo) ou r^L indefinida.
+ */
 std::optional<Expression> rational_closed_form(const Rational& a, const Rational& r, long long start) {
   const auto shifted = rational_power(r, start);
   if (!shifted) return std::nullopt;
@@ -961,9 +1074,10 @@ std::optional<Expression> rational_closed_form(const Rational& a, const Rational
   return canon_rat_expr(*value);
 }
 
-// Valor fechado ARITMÉTICO-GEOMÉTRICO Σ_{k>=start} a·k·q^k em Q EXATO (séries formais:
-// q^start·(q + start·(1−q))/(1−q)²). nullopt => r^L indefinida ou denominador nulo (defensivo;
-// |q|<1 já garante (1−q)² ≠ 0 antes desta chamada).
+/**
+ * @details Valor fechado ARITMÉTICO-GEOMÉTRICO Σ_{k>=start} a·k·q^k em Q EXATO (séries formais: q^start·(q + start·(1−q))/(1−q)²). nullopt => r^L indefinida ou denominador nulo (defensivo; |q|<1 já garante (1−q)² ≠ 0 antes desta chamada).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> rational_poly_closed_form(const Rational& a, const Rational& q,
                                                     long long start) {
   const auto powered = rational_power(q, start);
@@ -977,9 +1091,12 @@ std::optional<Expression> rational_poly_closed_form(const Rational& a, const Rat
   return canon_rat_expr(*value);
 }
 
-// Valor fechado SIMBÓLICO Σ_{k>=start} a·k·s^k como árvore canônica (só sob hipóteses declaradas).
-// Para start=0 colapsa na identidade clássica s/(1−s)² (derivada da geométrica); start≠0 mantém
-// o bracket completo s+start·(1−s) — nenhum passo algétrico extra é avaliado além do fold.
+/**
+ * @details Valor fechado SIMBÓLICO Σ_{k>=start} a·k·s^k como árvore canônica (só sob hipóteses declaradas).
+ * @return Expression produzido pela operação.
+ * @note Para start=0 colapsa na identidade clássica s/(1−s)² (derivada da geométrica); start≠0 mantém
+ * o bracket completo s+start·(1−s) — nenhum passo algétrico extra é avaliado além do fold.
+ */
 Expression symbolic_poly_closed_form(const Expression& a, const Expression& s, long long start) {
   const Expression one_minus_s =
       calc_detail::fold_exact(make_add({number(1), make_mul({number(-1), s})}));
@@ -992,7 +1109,10 @@ Expression symbolic_poly_closed_form(const Expression& a, const Expression& s, l
   return calc_detail::fold_exact(make_mul({numer, make_pow(one_minus_s, number(-2))}));
 }
 
-// Valor fechado SIMBÓLICO a·r^L/(1−r) como árvore canônica (só sob hipóteses declaradas).
+/**
+ * @details Valor fechado SIMBÓLICO a·r^L/(1−r) como árvore canônica (só sob hipóteses declaradas).
+ * @return Expression produzido pela operação.
+ */
 Expression symbolic_closed_form(const Expression& a, const Expression& r, long long start) {
   const Expression powered =
       start == 0 ? a : calc_detail::fold_exact(make_mul({a, make_pow(r, number(start))}));
@@ -1001,7 +1121,10 @@ Expression symbolic_closed_form(const Expression& a, const Expression& r, long l
   return calc_detail::fold_exact(make_mul({powered, make_pow(denominator, number(-1))}));
 }
 
-// Recusa nomeada com o canal preenchido: value nulo SEMPRE (divergente nunca vira número).
+/**
+ * @details Recusa nomeada com o canal preenchido: value nulo SEMPRE (divergente nunca vira número).
+ * @return SeriesSumOutcome produzido pela operação.
+ */
 SeriesSumOutcome named_refusal(SeriesSumStatus status, FailureKind failure) {
   SeriesSumOutcome outcome;
   outcome.status = status;
@@ -1011,6 +1134,11 @@ SeriesSumOutcome named_refusal(SeriesSumStatus status, FailureKind failure) {
 
 constexpr long long kSumIndexCap = 64;   // teto local do índice inicial (espelho de kMaxOrder)
 
+/**
+ * @details Valida um limite inicial de somatório como inteiro dentro do teto local ±64.
+ * @param lower limite inicial candidato.
+ * @return Valor inteiro validado, ou nullopt fora do teto/não-inteiro.
+ */
 std::optional<long long> validated_start(const Expression& lower) {
   const auto value = int_literal(lower);
   if (!value) return std::nullopt;
@@ -1018,10 +1146,12 @@ std::optional<long long> validated_start(const Expression& lower) {
   return *value;
 }
 
-// Caminho RACIONAL (DEC-32(i)): a e r LITERAIS decidem por aritmética exata — |r|<1 publica
-// a/(1−r) com conditions VAZIAS-provadas; |r|>=1 (bordas ±1 inclusas) é RefusedDivergent sempre.
-// Coeficiente simbólico NÃO entra aqui: DEC-32(ii) exige hypothesis para átomo livre em ANY parte
-// do termo — esse caso desce para symbolic_path mesmo com razão racional convergente.
+/**
+ * @details Caminho RACIONAL (DEC-32(i)): a e r LITERAIS decidem por aritmética exata — |r|<1 publica a/(1−r) com conditions VAZIAS-provadas; |r|>=1 (bordas ±1 inclusas) é RefusedDivergent sempre.
+ * @return SeriesSumOutcome produzido pela operação.
+ * @note Coeficiente simbólico NÃO entra aqui: DEC-32(ii) exige hypothesis para átomo livre em ANY parte
+ * do termo — esse caso desce para symbolic_path mesmo com razão racional convergente.
+ */
 SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long start,
                                bool poly) {
   const Rational magnitude = r.is_negative() ? canon_rat_neg(r) : r;
@@ -1037,8 +1167,10 @@ SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long s
   return outcome;
 }
 
-// Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele,
-// AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
+/**
+ * @details Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele, AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
+ * @return SeriesSumOutcome produzido pela operação.
+ */
 SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long long start,
                                const Assumptions& hypotheses, bool poly) {
   if (!calc_detail::band_declared(r, hypotheses))
@@ -1052,13 +1184,15 @@ SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long lo
   return outcome;
 }
 
-// Gate DEC-32 aplicado a UM termo a·r^{c·k} já lido estruturalmente: mesma máquina que o caminho de
-// termo único e cada parte do split [DEC-36 A1] enfrenta — nenhuma parte tem gate mais frouxo.
-// [DEC-36 A2]: com c≠1 a razão EFETIVA s=r^c entra nos MESMOS gates DEC-32 — racionais decidem
-// |s|<1 por aritmética exata (DEC-32(i)); simbólicos exigem a band DECLARADA sobre s PRÓPRIA
-// (nada é inferido de bands sobre r: inferência é vedada pela política da casa — "só o declarado
-// pelo chamador viaja"). c não-inteiro-estrutural ⇒ AUSÊNCIA nomeada (ConvergedConditional+
-// NotSupported, value nulo): mesmo canal da hipótese insuficiente de DEC-32(ii).
+/**
+ * @details Gate DEC-32 aplicado a UM termo a·r^{c·k} já lido estruturalmente: mesma máquina que o caminho de termo único e cada parte do split [DEC-36 A1] enfrenta — nenhuma parte tem gate mais frouxo.
+ * @return SeriesSumOutcome produzido pela operação.
+ * @note [DEC-36 A2]: com c≠1 a razão EFETIVA s=r^c entra nos MESMOS gates DEC-32 — racionais decidem
+ * |s|<1 por aritmética exata (DEC-32(i)); simbólicos exigem a band DECLARADA sobre s PRÓPRIA
+ * (nada é inferido de bands sobre r: inferência é vedada pela política da casa — "só o declarado
+ * pelo chamador viaja"). c não-inteiro-estrutural ⇒ AUSÊNCIA nomeada (ConvergedConditional+
+ * NotSupported, value nulo): mesmo canal da hipótese insuficiente de DEC-32(ii).
+ */
 SeriesSumOutcome classify_reading(const GeometricReading& reading, long long start,
                                   const Assumptions& hypotheses) {
   if (reading.scale_unproven)
@@ -1078,8 +1212,10 @@ SeriesSumOutcome classify_reading(const GeometricReading& reading, long long sta
   return symbolic_path(reading.coeff, effective_ratio, start, hypotheses, reading.poly_factor);
 }
 
-// Condições MESCLAM no canal existente ([DEC-36 A1]): acrescenta hipóteses ainda ausentes
-// (dedup estructural via expr_equal); nada é inferido, só o declarado pelo chamador viaja.
+/**
+ * @details Condições MESCLAM no canal existente ([DEC-36 A1]): acrescenta hipóteses ainda ausentes (dedup estructural via expr_equal); nada é inferido, só o declarado pelo chamador viaja.
+ * @return Assumptions produzido pela operação.
+ */
 Assumptions merge_condition(Assumptions merged, const Assumptions& extra) {
   for (const Assumption& item : extra.items()) {
     bool present = false;
@@ -1092,8 +1228,10 @@ Assumptions merge_condition(Assumptions merged, const Assumptions& extra) {
   return merged;
 }
 
-// Publicação puramente racional do split: cada parte foi PROVADA por aritmética exata, logo as
-// conditions seguem VAZIAS-provadas (mesma política de rational_path).
+/**
+ * @details Publicação puramente racional do split: cada parte foi PROVADA por aritmética exata, logo as conditions seguem VAZIAS-provadas (mesma política de rational_path).
+ * @return SeriesSumOutcome produzido pela operação.
+ */
 SeriesSumOutcome rational_outcome(const Rational& value) {
   SeriesSumOutcome outcome;
   outcome.value = canon_rat_expr(value);
@@ -1116,6 +1254,12 @@ struct SplitAccumulator {
 // machinery de prova que não existe aqui; classe vedada de "resposta plausível sem prova").
 enum class PartFate { Published, Unproven, Blocked };
 
+/**
+ * @details Absorve uma parte de soma dividida no acumulador, somando racionais exatos e coletando partes simbólicas com condições mescladas.
+ * @param part resultado de uma parte.
+ * @param acc acumulador do split.
+ * @return Published, Unproven ou Blocked quando a parte é divergente.
+ */
 PartFate absorb_part(const SeriesSumOutcome& part, SplitAccumulator& acc) {
   if (part.status == SeriesSumStatus::RefusedDivergent) return PartFate::Blocked;
   if (part.value.is_null()) return PartFate::Unproven;
@@ -1129,10 +1273,12 @@ PartFate absorb_part(const SeriesSumOutcome& part, SplitAccumulator& acc) {
   return PartFate::Published;
 }
 
-// Publicação mista (≥1 parte simbólica): árvore-soma com a constante racional EXATA fundida pela
-// camada canônica + as condições das partes simbólicas mescladas (parte racional prova nada).
-// [CONSTREF] total/merged por const& (só são lidos; merged é copiado uma única vez na atribuição).
-// parts PERMANECE por valor: o corpo o MUTA (insert no início) — sink deliberado.
+/**
+ * @details Publicação mista (≥1 parte simbólica): árvore-soma com a constante racional EXATA fundida pela camada canônica + as condições das partes simbólicas mescladas (parte racional prova nada).
+ * @return SeriesSumOutcome produzido pela operação.
+ * @note [CONSTREF] total/merged por const& (só são lidos; merged é copiado uma única vez na atribuição).
+ * parts PERMANECE por valor: o corpo o MUTA (insert no início) — sink deliberado.
+ */
 SeriesSumOutcome split_published(const Rational& total, std::vector<Expression> parts,
                                  const Assumptions& merged) {
   parts.insert(parts.begin(), canon_rat_expr(total));
@@ -1144,12 +1290,13 @@ SeriesSumOutcome split_published(const Rational& total, std::vector<Expression> 
   return outcome;
 }
 
-// [DEC-36 A1] SPLIT-LINEARIDADE em Σ(aₙ+bₙ+…): só publica quando TODAS as partes passam os gates
-// DEC-32 — racionais somam por aritmética exata (conditions vazias-provadas); partes simbólicas
-// viajam como árvore com conditions MESCLADAS. Composição pura: cada somando enfrenta exatamente
-// read_geometric+classify_reading do caminho de termo único (o fold anterior já achatou o Add).
-// QUALQUER parte divergente ⇒ RefusedDivergent do todo; qualquer parte não-provada ⇒ AUSÊNCIA do
-// todo; parte fora-da-família contamina o todo (fail-closed consolidado pela própria série).
+/**
+ * @details [DEC-36 A1] SPLIT-LINEARIDADE em Σ(aₙ+bₙ+…): só publica quando TODAS as partes passam os gates DEC-32 — racionais somam por aritmética exata (conditions vazias-provadas); partes simbólicas viajam como árvore com conditions MESCLADAS.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Composição pura: cada somando enfrenta exatamente read_geometric+classify_reading do caminho de termo único (o fold anterior já achatou o Add).
+ * QUALQUER parte divergente ⇒ RefusedDivergent do todo; qualquer parte não-provada ⇒ AUSÊNCIA do
+ * todo; parte fora-da-família contamina o todo (fail-closed consolidado pela própria série).
+ */
 std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const Expression& index,
                                                 long long start, const Assumptions& hypotheses) {
   std::vector<Expression> summands;

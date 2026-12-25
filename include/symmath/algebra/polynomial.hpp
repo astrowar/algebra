@@ -19,38 +19,60 @@
 
 namespace symmath {
 
-/// Agrupa/coleta termos pela(s) variável(is) indicada(s) (análogo de Collect).
-/// Variável deve ser átomo; fora do domínio polinomial a saída é identidade honesta
-/// — para NOMEAR a recusa use `collect_report()` (DES12-F).
-/// Ex.: `collect(x*y + x*z, x)` agrupa em `(y + z)·x`.
+/**
+ * @details Agrupa os termos de uma expressão pela variável indicada.
+ * @param expression Expressão coletada.
+ * @param variable Variável de agrupamento.
+ * @return Forma coletada; fora do domínio polinomial devolve a entrada como identidade honesta.
+ * @note A variável deve ser átomo.
+ */
 SYMMATH_API Expression collect(const Expression& expression, const Expression& variable);
-/// Variante multi-variável; política conservadora: se QUALQUER variável cai fora do
-/// domínio, o canal report marca InvalidArgument (ver abaixo).
+/**
+ * @details Agrupa os termos de uma expressão pelas variáveis indicadas.
+ * @param expression Expressão coletada.
+ * @param variables Variáveis de agrupamento.
+ * @return Forma coletada; fora do domínio polinomial devolve a entrada como identidade honesta.
+ */
 SYMMATH_API Expression collect(const Expression& expression,
                    const std::vector<Expression>& variables);
 
-// [DES12-F] Canal adjunto de recusa ESTRUTURADA (FrontierReport em core/failure.hpp): as três
-// frentes que hoje são silenciosas (variável NÃO-atômica -> ausência mudo COR-02; fora do domínio
-// polinomial -> identidade classe R; falha de renderização -> ausência mudo) saem NAMED com o
-// MESMO resultado matemático da API pura. Sem recusa: failure==None e a forma é idêntica à da
-// API pura. Política conservadora documentada: se QUALQUER variável do vetor caiu fora do domínio,
-// o report marca InvalidArgument "outside_polynomial_domain" e `.expression` ecoa a entrada
-// ORIGINAL (ausência > palpite: o consumidor não trata saída parcial como coleta completa).
+/**
+ * @details Relata a coleta de termos por uma variável com canal estruturado de recusa.
+ * @param expression Expressão coletada.
+ * @param variable Variável de agrupamento.
+ * @return FrontierReport com a forma coletada em sucesso; sob recusa, ecoa a entrada original e nomeia variável não atômica, domínio polinomial ou falha de renderização.
+ */
 SYMMATH_API FrontierReport collect_report(const Expression& expression, const Expression& variable);
+/**
+ * @details Relata a coleta de termos pelas variáveis indicadas com canal estruturado de recusa.
+ * @param variables Variáveis pelas quais os termos são agrupados.
+ * @return FrontierReport cuja expressão coincide com collect() em sucesso; sob recusa, ecoa a entrada original.
+ */
 SYMMATH_API FrontierReport collect_report(const Expression& expression,
                    const std::vector<Expression>& variables);
 
-/// Coeficiente do termo de ordem 0 em `variable` (análogo de Coefficient[expr, var]).
-/// Ausência tipada: coeficiente ZERO OMITIDO da árvore devolve Expression() nulo
-/// ("não achei" ≠ "achei zero") — mesma semântica usada por series_coefficient().
-/// Ex.: `coefficient(3*x^2 + 2, x)` carrega 0 explícito apenas quando escrito na árvore.
+/**
+ * @details Obtém o coeficiente da ordem zero em uma variável.
+ * @param expression Expressão consultada.
+ * @param variable Variável do coeficiente.
+ * @return Coeficiente quando presente na árvore; Expression nulo quando o coeficiente zero está omitido.
+ */
 SYMMATH_API std::optional<Expression> coefficient(const Expression& expression, const Expression& variable);
-/// Coeficiente da ordem `n` exata; mesma ausência tipada quando o monômio não existe.
+/**
+ * @details Obtém o coeficiente da ordem exata n em uma variável.
+ * @param expression Expressão consultada.
+ * @param variable Variável do coeficiente.
+ * @param n Ordem exata do monômio.
+ * @return Coeficiente do monômio de ordem n; nullopt quando o monômio não existe.
+ */
 SYMMATH_API std::optional<Expression> coefficient(const Expression& expression, const Expression& variable, long long n);
 
-/// Coeficientes em ordem crescente de expoente (análogo de CoefficientList).
-/// Ausência: lista vazia quando não há leitura polinomial.
-/// Ex.: `coefficient_list(x^2 - 1, x)` publica os coeficientes de 1, x e x².
+/**
+ * @details Lista os coeficientes de uma expressão em ordem crescente de expoente.
+ * @param expression Expressão consultada.
+ * @param variable Variável dos coeficientes.
+ * @return Coeficientes em ordem crescente de expoente; vetor vazio quando não há leitura polinomial.
+ */
 SYMMATH_API std::vector<Expression> coefficient_list(const Expression& expression,
                                          const Expression& variable);
 
@@ -59,12 +81,24 @@ struct CoefficientRule {
   std::vector<long long> exponents;
   Expression coefficient;
 };
-/// Regras (expoentes, coeficiente) como CoefficientRules; vetor vazio = ausência.
+/**
+ * @details Lista as regras de expoentes e coeficientes de uma expressão.
+ * @param expression Expressão consultada.
+ * @return CoefficientRules com expoentes e coeficientes; vetor vazio é a ausência.
+ */
 SYMMATH_API std::vector<CoefficientRule> coefficient_rules(const Expression& expression);
 
-/// Monômios distintos da expressão (lista de valores; vazia = ausência).
+/**
+ * @details Lista os monômios distintos de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Monômios distintos; vetor vazio é a ausência.
+ */
 SYMMATH_API std::vector<Expression> monomial_list(const Expression& expression);
-/// Termos somados da expressão (par ordenado de monomial_list; vazia = ausência).
+/**
+ * @details Lista os termos somados de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Termos somados; vetor vazio é a ausência.
+ */
 SYMMATH_API std::vector<Expression> terms_list(const Expression& expression);
 
 // Resultado de degree: um inteiro nao carrega bem tres significados distintos
@@ -75,61 +109,85 @@ struct DegreeResult {
   long long degree = -1;   // valido apenas quando is_polynomial && !is_zero
 };
 
-/// Expoente máximo de `variable` na expressão (análogo de Exponent).
-/// Ausência tipada: fora do alcance devolve Expression() nulo.
-/// Ex.: `exponent(pow(x, 3), x)` carrega 3.
+/**
+ * @details Obtém o expoente máximo de uma variável na expressão.
+ * @param expression Expressão consultada.
+ * @param variable Variável do expoente.
+ * @return Expoente máximo quando dentro do alcance; Expression nulo fora dele.
+ */
 SYMMATH_API std::optional<Expression> exponent(const Expression& expression, const Expression& variable);
-/// Grau como resultado TRIESTADO explícito: um inteiro simples não carregaria bem
-/// "não-polinomial" vs "polinômio zero" vs "grau n" — os campos decidem.
-/// Ex.: grau de 5 em `degree(x^5 + 1, x)` com is_polynomial && !is_zero.
+/**
+ * @details Obtém o grau de uma expressão em uma variável como resultado triestado.
+ * @param expression Expressão consultada.
+ * @param variable Variável do grau.
+ * @return DegreeResult distinguindo não polinomial, polinômio zero e grau n.
+ */
 SYMMATH_API DegreeResult degree(const Expression& expression, const Expression& variable);
 
-/// Quociente da divisão polinomial exata sobre Q[v] (coeficientes racionais arbitrários).
-/// Pré-condição matemática: divisível em Q[v]; fora do domínio (variável não atômica,
-/// expoente fraco...) a saída é AUSÊNCIA (Expression() nulo), nunca palpite nem identidade.
-/// Ex.: `polynomial_quotient(x^2 - 1, x - 1, x)` vale x + 1.
+/**
+ * @details Calcula o quociente da divisão polinomial sobre Q[v].
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return Quociente quando divisível em Q[v]; Expression nulo fora do domínio, nunca palpite nem identidade.
+ */
 SYMMATH_API Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable);
-/// Resto da divisão polinomial sobre Q[v]; mesma disciplina de ausência do quociente
-/// (Expression() nulo fora do domínio).
-/// Ex.: `polynomial_remainder(x^2, x - 1, x)` vale o escalar 1.
+/**
+ * @details Calcula o resto da divisão polinomial sobre Q[v].
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return Resto da divisão; Expression nulo fora do domínio.
+ */
 SYMMATH_API Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable);
-/// MDC polinomial sobre Q[v]; gcd(a, 0) == a (normalizado); fora do domínio, AUSÊNCIA
-/// (Expression() nulo — ver polynomial_gcd_report para a recusa nomeada de cada frente).
-/// Ex.: `polynomial_gcd(x^2 - 1, x - 1, x)` vale x - 1.
+/**
+ * @details Calcula o MDC polinomial de dois polinômios sobre Q[v].
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @return MDC normalizado, com gcd(a, 0) igual a a; Expression nulo fora do domínio.
+ */
 SYMMATH_API Expression polynomial_gcd(const Expression& a, const Expression& b);
 
-// [B4] Canal adjunto de recusa ESTRUTURADA (DES12-F / norma A1): `polynomial_gcd` devolve AUSÊNCIA
-// (Expression nulo) em seis frentes hoje indistinguíveis entre si. O report nomeia cada uma COM O
-// MESMO valor matemático da API pura (fonte única: `gcd_internal`, padrão CollectResult):
-//   InvalidArgument "outside_polynomial_domain"  — algum lado não canonicaliza em Q[átomos];
-//   InvalidArgument "gcd_no_shared_atom"         — nenhum átomo comum determinístico entre os lados;
-//   ResourceLimit   "gcd_euclid_over_budget"     — Euclides/divisão canônica cortou pelo orçamento;
-//   ResourceLimit   "gcd_parametric_split_failed"— separação por potências em Q(átomos)[v] estourou;
-//   NotSupported    "gcd_unit_not_published"     — gcd é constante/coprimo: a casa NÃO publica unidade;
-//   InvalidArgument "gcd_render_failed"          — reconstrução da forma canônica falhou.
-// REGRA DE PRECEDÊNCIA do FrontierReport vale: sob recusa `.expression` ecoa `a` (entrada recebida)
-// e NUNCA é resultado matemático; em sucesso (`failed() == false`) é EXATAMENTE o retorno de
-// `polynomial_gcd(a, b)`. Nota honesta: nesta família TODA ausência publicada pela face pura vira
-// recusa nomeada aqui — não existe "ausência silenciosa" restante no canal report.
+/**
+ * @details Relata o MDC polinomial nomeando cada frente de ausência da face pura.
+ * @param a Primeiro polinômio, ecoado sob recusa.
+ * @param b Segundo polinômio.
+ * @return FrontierReport com o MDC em sucesso; sob recusa, ecoa a e nomeia domínio, átomo comum, orçamento, divisão paramétrica, unidade ou renderização.
+ */
 SYMMATH_API FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b);
 
-// [ROAD-008] Resultante de DOIS polinômios sobre Q[v] (coeficientes racionais EXatos), via
-// matriz de Sylvester + Bareiss racional (internal/rat_detail — sem segunda verdade aritmética).
-// Contrato honesto: ambos os lados com grau >= 1 e coeficientes em Q; fora do domínio
-// (outro átomo livre, variável não atômica, grau zero) devolve AUSENÇA (null), nunca palpite.
+/**
+ * @details Calcula a resultante de dois polinômios sobre Q[v] com coeficientes racionais exatos.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @param variable Variável da resultante.
+ * @return Resultante quando ambos têm grau pelo menos 1 e coeficientes em Q; nullopt fora do domínio.
+ */
 SYMMATH_API std::optional<Expression> polynomial_resultant(const Expression& a, const Expression& b,
                                             const Expression& variable);
-// Canal adjunto: entrada nula = InvalidArgument ("null_expression", literal da matriz);
-// face pura nula = NotSupported sem literal novo (reason nullptr). Sucesso: failure None.
+/**
+ * @details Relata a resultante de dois polinômios com canal estruturado de recusa.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @param variable Variável da resultante.
+ * @return FrontierReport com a resultante em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported para face pura nula.
+ */
 SYMMATH_API FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
                                                        const Expression& variable);
 
-// [ROAD-009] Discriminante de um polinômio sobre Q[v]: disc(f) = (-1)^{n(n-1)/2}·Res(f,f')/lc(f),
-// exatamente como a definição clássica (raiz dupla ⇒ 0). Exige grau >= 2 e coeficientes em Q;
-// fora do domínio devolve ausência (null) — sem inventar convenção para grau < 2.
+/**
+ * @details Calcula o discriminante clássico de um polinômio sobre Q[v].
+ * @param poly Polinômio de grau pelo menos 2.
+ * @param variable Variável do discriminante.
+ * @return Discriminante pela definição com resultante de f e f'; nullopt fora do domínio, sem convenção para grau menor que 2.
+ */
 SYMMATH_API std::optional<Expression> polynomial_discriminant(const Expression& poly, const Expression& variable);
+/**
+ * @details Relata o discriminante de um polinômio com canal estruturado de recusa.
+ * @return FrontierReport com o discriminante em sucesso e o motivo nomeado da recusa quando fora do domínio.
+ */
 SYMMATH_API FrontierReport polynomial_discriminant_report(const Expression& poly,
                                                           const Expression& variable);
 
@@ -147,9 +205,19 @@ struct SquareFreeResult {
   Expression content;                    // racional; null quando o conteúdo é 1
   std::vector<SquareFreePart> parts;     // ordenado por multiplicidade crescente
   FailureKind failure = FailureKind::NotSupported;
+  /**
+   * @details Indica se a decomposição square-free foi resolvida com partes não vazias.
+   * @return true somente quando não há falha e parts não é vazio.
+   */
   SYMMATH_API bool resolved() const { return failure == FailureKind::None && !parts.empty(); }
 };
 
+/**
+ * @details Decompõe um polinômio em classes de multiplicidade sobre Q na variável indicada.
+ * @param poly Polinômio univariado decomposto.
+ * @param variable Variável do polinômio.
+ * @return SquareFreeResult com conteúdo racional e partes ordenadas por multiplicidade crescente, ou falha nomeada fora do domínio.
+ */
 SYMMATH_API SquareFreeResult square_free_decomposition(const Expression& poly,
                                                        const Expression& variable);
 

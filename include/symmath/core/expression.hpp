@@ -51,9 +51,19 @@ enum class NodeType {
 // sao numeros, sao resultados de limites/integrais impróprias.
 enum class ExtendedKind { PosInfinity, NegInfinity, ComplexInfinity, Indeterminate };
 
-SYMMATH_API const char* extended_kind_name(ExtendedKind kind);   // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um ExtendedKind.
+ * @param kind Espécie consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* extended_kind_name(ExtendedKind kind);
 
-SYMMATH_API const char* node_type_name(NodeType type);  // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um NodeType.
+ * @param type Tipo consultado.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* node_type_name(NodeType type);
 
 // Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
 // BigO existe para o termo residual de series: O(x)^k e parte da arvore tipada,
@@ -126,14 +136,22 @@ enum class FnKind {
   IndefiniteIntegral
 };
 
-/// Borda de parsing: converte um nome externo no enumerador do catálogo.
-/// Ausência tipada: nome fora do catálogo devolve `FnKind::None` (não lança).
-/// Ex.: `fn_kind_of("sin") == FnKind::Sin`; `fn_kind_of("banana") == FnKind::None`.
+/**
+ * @details Converte um nome externo no enumerador do catálogo de funções.
+ * @param name Nome externo.
+ * @return Enumerador correspondente; FnKind::None quando fora do catálogo.
+ */
 SYMMATH_API FnKind fn_kind_of(std::string_view name);
-/// Nome ASCII do enumerador (borda diagnóstica; nunca é semântica). Ex.: `fn_kind_name(FnKind::Cos)` -> "cos".
-SYMMATH_API std::string_view fn_kind_name(FnKind kind);  // diagnostico / formatacao
-// Texto de todas as funções nativas do catálogo. Existe para que `custom_function` possa
-// recusar colisões em vez de criar nós indistinguíveis de `sin(x)`.
+/**
+ * @details Retorna o nome ASCII de um enumerador de função.
+ * @param kind Enumerador consultado.
+ * @return Nome ASCII; "?" para valor fora do catálogo.
+ */
+SYMMATH_API std::string_view fn_kind_name(FnKind kind);
+/**
+ * @details Retorna os nomes de todas as funções nativas do catálogo.
+ * @return Vetor de nomes ASCII, sem None.
+ */
 SYMMATH_API std::vector<std::string_view> catalog_fn_names();
 
 struct Node;
@@ -153,24 +171,49 @@ class IntrusivePtr {
  public:
   using element_type = T;
 
-  IntrusivePtr() noexcept = default;   // nulo: equivalente ao shared_ptr vazio no uso real
+  /**
+   * @details Cria um handle nulo.
+   * @note Equivale a um ponteiro inteligente vazio.
+   */
+  IntrusivePtr() noexcept = default;
+  /**
+   * @details Copia um handle, incrementando a contagem de referências.
+   * @param other Handle copiado.
+   */
   IntrusivePtr(const IntrusivePtr& other) noexcept : ptr_(other.ptr_) {
     if (ptr_ != nullptr) ++header_of(ptr_)->count;   // incremento simples: sem átomos (902a475)
   }
+  /**
+   * @details Move um handle, deixando a origem nula.
+   * @param other Handle movido.
+   */
   IntrusivePtr(IntrusivePtr&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
 
-  // Conversões entre instantâncias (mutable→const como no padrão shared_ptr<T>→shared_ptr<const T>):
-  // cópia incrementa; movimento ROUBA a posse (transferência, sem incremento — é o caminho das
-  // fábricas internal/node_build.cpp adopt()).
+  /**
+   * @details Copia um handle de tipo convertível, incrementando a contagem.
+   * @param other Handle de tipo U convertível para T.
+   */
   template <class U, class = std::enable_if_t<std::is_convertible_v<U*, T*>>>  // NOLINT
   IntrusivePtr(const IntrusivePtr<U>& other) noexcept : ptr_(other.ptr_) {
     if (ptr_ != nullptr) ++header_of(ptr_)->count;
   }
+  /**
+   * @details Move um handle de tipo convertível, deixando a origem nula.
+   * @param other Handle de tipo U convertível para T.
+   */
   template <class U, class = std::enable_if_t<std::is_convertible_v<U*, T*>>>  // NOLINT
   IntrusivePtr(IntrusivePtr<U>&& other) noexcept : ptr_(std::exchange(other.ptr_, nullptr)) {}
 
+  /**
+   * @details Libera a posse do handle, destruindo o nó quando a contagem zera.
+   */
   ~IntrusivePtr() { release(); }
 
+  /**
+   * @details Atribui uma cópia de um handle, liberando a posse antiga.
+   * @param other Handle copiado.
+   * @return Referência ao destino.
+   */
   IntrusivePtr& operator=(const IntrusivePtr& other) noexcept {
     T* incoming = other.ptr_;
     if (incoming != ptr_) {
@@ -180,6 +223,11 @@ class IntrusivePtr {
     }
     return *this;
   }
+  /**
+   * @details Atribui por movimento, liberando a posse antiga e deixando a origem nula.
+   * @param other Handle movido.
+   * @return Referência ao destino.
+   */
   IntrusivePtr& operator=(IntrusivePtr&& other) noexcept {
     if (this != &other) {
       release();
@@ -188,17 +236,38 @@ class IntrusivePtr {
     return *this;
   }
 
+  /**
+   * @details Testa se o handle não é nulo.
+   * @return true quando há nó.
+   */
   explicit operator bool() const noexcept { return ptr_ != nullptr; }
+  /**
+   * @details Retorna o ponteiro armazenado.
+   * @return Ponteiro para o nó, possivelmente nulo.
+   */
   T* get() const noexcept { return ptr_; }
-  T* operator->() const noexcept { return ptr_; }   // const-propagação vem de T (const Node*)
+  /**
+   * @details Acessa o nó armazenado como ponteiro.
+   * @return Ponteiro para o nó.
+   */
+  T* operator->() const noexcept { return ptr_; }
+  /**
+   * @details Acessa o nó armazenado como referência.
+   * @return Referência ao nó.
+   */
   T& operator*() const noexcept { return *ptr_; }
 
-  // Contagem FORTE (não há weak). Consumida pela destruição iterativa QV2 (expression.cpp), que só
-  // drena florestas quando o dono é PROVADO exclusivo neste instante.
+  /**
+   * @details Retorna a contagem forte de referências.
+   * @return Contagem de referência; 0 quando nulo.
+   */
   std::size_t use_count() const noexcept { return ptr_ != nullptr ? header_of(ptr_)->count : 0; }
 
-  // FÁBRICA ÚNICA (substitui make_shared<Node>): UMA alocação [rc=1][T]; placement-new tipado.
-  // O rc nasce 1: o retorno JÁ é uma posse (adoption flow das fábricas move sem recontar).
+  /**
+   * @details Constrói um objeto numa única alocação com contagem inicial 1.
+   * @param args Argumentos repassados ao construtor.
+   * @return Handle dono do objeto construído.
+   */
   template <class... Args>
   static IntrusivePtr make(Args&&... args) {
     char* base = static_cast<char*>(::operator new(kAllocationBytes));
@@ -222,15 +291,28 @@ class IntrusivePtr {
   static_assert(static_cast<std::uint64_t>(sizeof(T)) <= kRefCountLimitBytes,
                 "contador u32 cobre allocations até 4 GiB (contrato embarcado)");
 
+  /**
+   * @details Retorna o cabeçalho de contagem na base da alocação.
+   * @param base Base da alocação.
+   * @return Cabeçalho com a contagem.
+   */
   static RefHeader* header_at(char* base) noexcept {
     return reinterpret_cast<RefHeader*>(base);
   }
+  /**
+   * @details Retorna o cabeçalho de contagem de um objeto.
+   * @param obj Objeto alocado.
+   * @return Cabeçalho de contagem.
+   */
   static RefHeader* header_of(T* obj) noexcept {
     // remove_const antes do arithmetic de bytes: handles const apontam para o dono NÃO-const da
     // caixa (o rc é estado da alocação, não do valor — comentário [INTRUSIVE-RC] no topo).
     return header_at(reinterpret_cast<char*>(const_cast<std::remove_const_t<T>*>(obj)) - kHeaderPad);
   }
 
+  /**
+   * @details Libera a posse, destruindo o nó iterativamente quando a contagem zera.
+   */
   void release() noexcept {
     if (ptr_ == nullptr) return;
     RefHeader& header = *header_of(ptr_);
@@ -242,7 +324,12 @@ class IntrusivePtr {
     ptr_ = nullptr;
   }
 
-  explicit IntrusivePtr(T* owned) noexcept : ptr_(owned) {}   // só make() constrói posse
+  /**
+   * @details Adota um ponteiro já alocado como posse do handle.
+   * @param owned Ponteiro adotado.
+   * @note Só a fábrica make() deve construir por aqui.
+   */
+  explicit IntrusivePtr(T* owned) noexcept : ptr_(owned) {}
 
   template <class>
   friend class IntrusivePtr;
@@ -250,18 +337,39 @@ class IntrusivePtr {
   T* ptr_ = nullptr;
 };
 
-// Comparações de identidade de handle (mesma semântica que shared_ptr aplicava: compara ponteiros
-// armazenados; a igualdade ESTRUTURAL de valores vive em Expression::operator== / expr_equal).
+/**
+ * @details Testa identidade de handle por ponteiro armazenado.
+ * @param a Primeiro handle.
+ * @param b Segundo handle.
+ * @return true quando os ponteiros coincidem.
+ * @note Não é igualdade estrutural de valores.
+ */
 template <class T, class U>
 bool operator==(const IntrusivePtr<T>& a, const IntrusivePtr<U>& b) noexcept {
   return a.get() == b.get();
 }
+/**
+ * @details Testa diferença de handle por ponteiro armazenado.
+ * @param a Primeiro handle.
+ * @param b Segundo handle.
+ * @return true quando os ponteiros diferem.
+ */
 template <class T, class U>
 bool operator!=(const IntrusivePtr<T>& a, const IntrusivePtr<U>& b) noexcept {
   return a.get() != b.get();
 }
+/**
+ * @details Testa se o handle não é nulo.
+ * @param a Handle consultado.
+ * @return true quando há nó.
+ */
 template <class T>
 bool operator==(const IntrusivePtr<T>& a, std::nullptr_t) noexcept { return a.get() == nullptr; }
+/**
+ * @details Testa se o handle é nulo.
+ * @param a Handle consultado.
+ * @return true quando não há nó.
+ */
 template <class T>
 bool operator!=(const IntrusivePtr<T>& a, std::nullptr_t) noexcept { return a.get() != nullptr; }
 
@@ -294,13 +402,32 @@ struct Node {
   };
   std::vector<NodePtr> args;       // operandos; Pow usa exatamente 2
 
-  // Constrói SOMENTE o membro ativo do tipo pedido; tipos estruturais (Add/Mul/Pow/List/…)
-  // deixam a união em storage cru — o destrutor não toca em nada não-trivial.
+  /**
+   * @details Constrói um nó do tipo pedido, construindo só o membro ativo do payload.
+   * @param node_type Tipo do nó.
+   */
   explicit Node(NodeType node_type);
+  /**
+   * @details Copia um nó, incluindo payload ativo e filhos.
+   * @param other Nó copiado.
+   */
   Node(const Node& other);
+  /**
+   * @details Move um nó, incluindo payload ativo e filhos.
+   * @param other Nó movido.
+   */
   Node(Node&& other) noexcept;
+  /**
+   * @details Destrói o nó, destruindo o payload ativo e drenando os filhos iterativamente.
+   */
   ~Node();
-  Node& operator=(const Node&) = delete;   // nós são imutáveis após adoção (contrato atual)
+  /**
+   * @details Cópia de nó por atribuição é proibida; nós são imutáveis após adoção.
+   */
+  Node& operator=(const Node&) = delete;
+  /**
+   * @details Movimento de nó por atribuição é proibido; nós são imutáveis após adoção.
+   */
   Node& operator=(Node&&) = delete;
 
   // QV2 elo 1 (arbitragem VIA D ratificada — docs/archive/questionario_decisoes.md §APÊNDICE QV2 + fila SZ-P4):
@@ -313,65 +440,126 @@ struct Node {
 
 class Expression {
  public:
+  /**
+   * @details Cria uma expressão nula, que representa ausência.
+   */
   SYMMATH_API Expression() = default;
-  // [ROM-01] Conjunto completo de membros especiais fora de linha (definidos com = default em
-  // expression.cpp): declara-los explicitamente preserva o jogo total de copia/movimento e
- // concentra os corpos gerados em uma unica unidade de traducao. Aditivo: nenhuma declaracao
-  // existente foi alterada ou removida.
+  /**
+   * @details Destrói a expressão, liberando a posse do nó.
+   */
   SYMMATH_API ~Expression();
+  /**
+   * @details Copia uma expressão, incrementando a posse do nó.
+   * @param other Expressão copiada.
+   */
   SYMMATH_API Expression(const Expression&);
+  /**
+   * @details Move uma expressão, deixando a origem nula.
+   * @param other Expressão movida.
+   */
   SYMMATH_API Expression(Expression&&);
+  /**
+   * @details Atribui uma cópia de uma expressão.
+   * @param other Expressão copiada.
+   * @return Referência ao destino.
+   */
   SYMMATH_API Expression& operator=(const Expression&);
+  /**
+   * @details Atribui por movimento.
+   * @param other Expressão movida.
+   * @return Referência ao destino.
+   */
   SYMMATH_API Expression& operator=(Expression&&);
-  // [ROM-01 C] Constructor de NodePtr fora de linha (corpo em expression.cpp).
+  /**
+   * @details Cria uma expressão adotando um ponteiro de nó.
+   * @param node Ponteiro de nó adotado.
+   */
   SYMMATH_API explicit Expression(NodePtr node);
 
-  // Sonda ÚNICA de ausência. Expression() nula é ausência, nunca valor: propagá-la para
-  // uma operação (type(), args(), ...) é proibido — esses acessores trapan via reject()
-  // em vez de devolver defaults mágicos. Detecte/prevenha antes da chamada com is_null()
-  // (ou prefira std::optional/Result, que não carregam o nulo).
+  /**
+   * @details Testa se a expressão é nula.
+   * @return true apenas para ausência.
+   */
   SYMMATH_API bool is_null() const { return node_ == nullptr; }
+  /**
+   * @details Testa se a expressão não é nula.
+   * @return true quando há nó.
+   */
   SYMMATH_API explicit operator bool() const { return node_ != nullptr; }
 
+  /**
+   * @details Retorna o tipo do nó.
+   * @return Tipo do nó.
+   * @note Expressão nula recusa via trap.
+   */
   SYMMATH_API NodeType type() const;
+  /**
+   * @details Retorna o valor racional do nó, ou Rational() quando não é racional.
+   * @return Valor racional, ou zero defensivo para outros tipos.
+   */
   SYMMATH_API Rational rational_value() const;
-  // Valor aproximado de um nó Numeric; 0.0 para qualquer outro tipo (uso defensivo).
-  // Para DISTINGUIR "nao eh Numeric" de "payload zero legitimo" use try_numeric_payload() ([B2]).
-  // [NODE-UNION] Com payload em união, ler o campo fora do tipo ativo é RELER bytes alheios —
-  // o portão por tipo volta a ser OBRIGATÓRIO aqui (contrato [B2]: 0.0 defensivo para qualquer
-  // tipo não-Numeric, agora literalmente garantido em vez desortudo por campos separados).
-  // [F6] o campo único é NumericValue; no nó Numeric ele carrega a alternativa double e a saída
-  // é bit-idêntica ao variant (round-trip de double é exato). Portão por tipo permanece OBRIGATÓRIO.
+  /**
+   * @details Retorna o payload aproximado de um nó Numeric, ou 0.0 para outros tipos.
+   * @return Payload double; 0.0 defensivo quando não é Numeric.
+   * @note Use try_numeric_payload() para distinguir ausência de zero legítimo.
+   */
   SYMMATH_API double numeric_payload() const {
     if (!node_ || node_->type != NodeType::Numeric) return 0.0;
     auto approx = node_->value.to_double();
     return approx ? *approx : 0.0;
   }
-  SYMMATH_API Identifier symbol_identity() const;         // Identifier() vazio caso contrário
-  SYMMATH_API FnKind fn_kind() const;                     // FnKind::None caso contrário
+  /**
+   * @details Retorna a identidade simbólica do nó, ou Identifier() vazio quando não é símbolo/constante.
+   * @return Identidade do nó.
+   */
+  SYMMATH_API Identifier symbol_identity() const;
+  /**
+   * @details Retorna o enumerador da função do nó Fn, ou FnKind::None quando não é Fn.
+   * @return Enumerador da função.
+   */
+  SYMMATH_API FnKind fn_kind() const;
 
-  // Variantes defensivas: distinguem "nao eh desse tipo" de "eh o valor neutro".
-  // Use-as sempre que um erro de logica teria consequencia matematica (revisao, item
-  // Media-7): rational_value() devolvendo Rational() pode significar zero legitimo.
+  /**
+   * @details Retorna o racional do nó somente quando é racional.
+   * @return Racional presente; nullopt para outros tipos ou nulo.
+   */
   SYMMATH_API std::optional<Rational> try_rational() const;
+  /**
+   * @details Retorna a identidade somente quando é símbolo ou constante.
+   * @return Identidade presente; nullopt caso contrário.
+   */
   SYMMATH_API std::optional<Identifier> try_symbol_identity() const;
+  /**
+   * @details Retorna o enumerador somente quando é Fn.
+   * @return Enumerador presente; nullopt caso contrário.
+   */
   SYMMATH_API std::optional<FnKind> try_fn_kind() const;
 
-  // [B2] Quarto acessório defensivo da serie (design_review §Classe B): fecha o par de
-  // `numeric_payload()`, que devolve 0.0 para QUALQUER tipo nao-Numeric (zero-magico defensivo).
-  // DECISAO SEMANTICA REGISTRADA: presente se e somente se `type() == NodeType::Numeric` (a ilha
-  // opt-in de D29). Nao approxima, nao converte Rational em double e NAO publica zero como valor:
-  // ausencia e ausencia. Expression nula e nos Extended (+-infinito/Indeterminate, cujo Node tambem
-  // carrega o campo `numeric_payload`) caiem em nullopt.
-  // PARIDADE: quando `has_value()`, o conteudo é EXATAMENTE o bit de `numeric_payload()` (mesma fonte
-  // de verdade, sem segunda aritmetica); a face legada nao muda um bit — adicao pura.
+  /**
+   * @details Retorna o payload aproximado somente quando é Numeric.
+   * @return Payload presente; nullopt para outros tipos, incluindo nulo e Extended.
+   */
   SYMMATH_API std::optional<double> try_numeric_payload() const;
 
-  SYMMATH_API std::vector<Expression> args() const;       // operandos diretos
+  /**
+   * @details Retorna os operandos diretos do nó.
+   * @return Vetor de operandos.
+   * @note Expressão nula recusa via trap.
+   */
+  SYMMATH_API std::vector<Expression> args() const;
 
-  SYMMATH_API bool operator==(const Expression& other) const;  // igualdade estrutural
+  /**
+   * @details Testa igualdade estrutural com outra expressão.
+   * @param other Expressão comparada.
+   * @return true quando tipo, payloads e filhos coincidem.
+   */
+  SYMMATH_API bool operator==(const Expression& other) const;
   SYMMATH_API bool operator!=(const Expression& other) const { return !(*this == other); }
 
+  /**
+   * @details Retorna o ponteiro de nó interno.
+   * @return Referência ao NodePtr.
+   */
   SYMMATH_API const NodePtr& node() const { return node_; }
 
  private:
@@ -380,281 +568,687 @@ class Expression {
 
 // --- Construtores (funcoes puras) ------------------------------------------
 
-/// Cria o nó Symbol com identidade a partir do texto (borda externa).
-/// Pré-condição: texto não-vazio e sem o marcador '#' (reservado ao gerador, D18) —
-/// violação é entrada inválida (reject()/trap, ver core/trap.hpp), nunca valor silencioso.
-/// Determinismo: mesmo nome => mesma identidade estrutural.
-/// Ex.: `symbol("x") == symbol("x")` é true; `is_symbol(symbol("x"))` é true.
+/**
+ * @details Cria um nó Symbol a partir de texto.
+ * @param name Nome do símbolo.
+ * @note Texto vazio ou com '#' recusa via trap.
+ */
 SYMMATH_API Expression symbol(std::string_view name);
-// Sobrecarga por token atômico: é o caminho que os identificadores GERADOS usam, sem
-// precisar voltar a texto. Nomes de usuário contendo '#' são rejeitados, pois esse marcador
-// pertence ao gerador (evita colisão entre x#1 escrito à mão e renomeação alfa).
+/**
+ * @details Cria um nó Symbol a partir de um token atômico.
+ * @param id Identidade do símbolo.
+ */
 SYMMATH_API Expression symbol(const Identifier& id);
-/// Constante como SÍMBOLO sem valor numérico (pi, e, i): identidade tipada;
-/// avaliação pertence ao caminho numérico opt-in. Ex.: `constant("pi") == pi()`.
-SYMMATH_API Expression constant(std::string_view name);   // pi, e, i: identidade, sem valor
-// Torre numérica: Integer ⊂ Rational ⊂ Real(exato) ⊂ Complex.
-// "Real" aqui é EXATO — racional ou irracional simbólico (sqrt(2), pi). Não existe aproximação no núcleo.
-// Complex guarda dois operandos REAIS; a prova de que são reais não existe ainda (D28), então a
-// construção aceita o par informado e a ordenação recusa comparar complexos (não há ordem total).
+/**
+ * @details Cria um nó Constant com identidade textual sem valor numérico.
+ * @param name Nome da constante.
+ */
+SYMMATH_API Expression constant(std::string_view name);
+/**
+ * @details Cria um nó Complex com partes real e imaginária.
+ * @param real_part Parte real.
+ * @param imaginary_part Parte imaginária.
+ */
 SYMMATH_API Expression complex_number(const Expression& real_part, const Expression& imaginary_part);
-// Porta opt-in do aproximado: só existe por construção explícita. Expressões exatas nunca
-// aceitam double implicitamente (D29).
+/**
+ * @details Cria um nó Numeric a partir de um valor aproximado explícito.
+ * @param value Valor aproximado.
+ * @note Porta opt-in: exatos nunca aceitam double implicitamente.
+ */
 SYMMATH_API Expression approximate(Numeric value);
+/**
+ * @details Testa se a expressão é um nó Numeric.
+ * @param value Expressão examinada.
+ * @return true apenas para Numeric não nulo.
+ */
 SYMMATH_API bool is_approximate(const Expression& value);
-SYMMATH_API Numeric numeric_value_of(const Expression& value);   // Numeric() se não for aproximado
+/**
+ * @details Retorna o valor Numeric de uma expressão aproximada.
+ * @param value Expressão examinada.
+ * @return Numeric do payload; Numeric() quando não é aproximada.
+ */
+SYMMATH_API Numeric numeric_value_of(const Expression& value);
 
-SYMMATH_API std::optional<Expression> complex_real_part(const Expression& value);      // std::nullopt se não for Complex
-SYMMATH_API std::optional<Expression> complex_imaginary_part(const Expression& value); // std::nullopt se não for Complex
+/**
+ * @details Retorna a parte real de um Complex.
+ * @param value Expressão examinada.
+ * @return Primeira parte; nullopt quando não é Complex.
+ */
+SYMMATH_API std::optional<Expression> complex_real_part(const Expression& value);
+/**
+ * @details Retorna a parte imaginária de um Complex.
+ * @param value Expressão examinada.
+ * @return Segunda parte; nullopt quando não é Complex.
+ */
+SYMMATH_API std::optional<Expression> complex_imaginary_part(const Expression& value);
+/**
+ * @details Testa se a expressão é um nó Complex.
+ * @param value Expressão examinada.
+ * @return true apenas para Complex não nulo.
+ */
 SYMMATH_API bool is_complex_number(const Expression& value);
 
-/// Inteiro como Expressão (nó Rational com denominador 1). Ex.: `number(3) + x` constrói add.
+/**
+ * @details Cria um nó Rational inteiro a partir de um long long.
+ * @param value Valor inteiro.
+ */
 SYMMATH_API Expression number(long long value);
-/// Racional exato normalizado (0 denominações reduzidas na construção).
-/// Pré-condição: `denominator != 0` — zero é entrada inválida (reject(), nunca resultado mudo).
-/// Ex.: `rational(1, 2)` representa ½ exato, sem arredondamento.
+/**
+ * @details Cria um nó Rational exato normalizado.
+ * @param numerator Numerador.
+ * @param denominator Denominador.
+ * @note Denominador zero recusa via trap.
+ */
 SYMMATH_API Expression rational(long long numerator, long long denominator);
-// Variantes para coeficientes arbitrários (D7): sem elas um Integer grande não tem caminho
-// para entrar numa expressão — o corpo cresceu mais rápido que a fábrica.
+/**
+ * @details Cria um nó Rational a partir de um Integer arbitrário.
+ * @param value Valor inteiro arbitrário.
+ */
 SYMMATH_API Expression number(const Integer& value);
+/**
+ * @details Cria um nó Rational exato a partir de numerador e denominador arbitrários.
+ * @param numerator Numerador.
+ * @param denominator Denominador.
+ * @note Denominador zero recusa via trap.
+ */
 SYMMATH_API Expression rational(const Integer& numerator, const Integer& denominator);
 
-/// Nó Add sobre os termos dados; SEM simplificação/achatamento (isso é papel de expand/equivalent).
-/// Aridade exigida >= 1 (make_add({}) é violação reportável por node_invariants_hold — DEC-52).
+/**
+ * @details Cria um nó Add sobre os termos dados, sem simplificação.
+ * @param terms Termos do nó.
+ */
 SYMMATH_API Expression make_add(const std::vector<Expression>& terms);
-/// Nó Mul sobre os fatores dados; SEM simplificação. Mesma regra de aridade do make_add.
+/**
+ * @details Cria um nó Mul sobre os fatores dados, sem simplificação.
+ * @param factors Fatores do nó.
+ */
 SYMMATH_API Expression make_mul(const std::vector<Expression>& factors);
-/// Nó Pow(base, exponent) com exatamente 2 operandos. Não valida domínio:
-/// `pow(x, 1/2)` é a representação canônica de sqrt(x).
+/**
+ * @details Cria um nó Pow com exatamente dois operandos, sem validar domínio.
+ * @param base Base.
+ * @param exponent Expoente.
+ */
 SYMMATH_API Expression make_pow(const Expression& base, const Expression& exponent);
-/// Aplicação de função elementar conhecida (nó Fn). Construção bruta (DEC-52): a aridade
-/// e o kind NÃO são validados aqui — `make_fn(FnKind::None, {x})` ou aridade errada
-/// produzem um nó inválido que `node_invariants_hold` detecta e o formatador rotula.
-/// Ex.: `make_fn(FnKind::Sin, {x}) == sin(x)`.
+/**
+ * @details Cria um nó Fn com enumerador e argumentos dados, sem validar aridade.
+ * @param kind Enumerador da função.
+ * @param args Argumentos do nó.
+ */
 SYMMATH_API Expression make_fn(FnKind kind, const std::vector<Expression>& args);
 
-// Termos de funcao (ideia de "Building Up Calculations": funcao e valor).
-// lambda({x}, body) cria o termo; apply_function aplica esse termo a argumentos.
-// Reducao beta pertence ao Algebra Engine: aqui apenas se constroi a arvore.
+/**
+ * @details Cria um termo lambda com parâmetros e corpo.
+ * @param parameters Parâmetros do termo.
+ * @param body Corpo do termo.
+ */
 SYMMATH_API Expression lambda(const std::vector<Identifier>& parameters, const Expression& body);
+/**
+ * @details Cria um nó Apply aplicando um termo a argumentos.
+ * @param function_term Termo aplicado.
+ * @param arguments Argumentos aplicados.
+ */
 SYMMATH_API Expression apply_function(const Expression& function_term,
                           const std::vector<Expression>& arguments);
 
 // Avaliacao sob seguranca (ideia de HoldAll/HoldFirst/HoldRest e Unevaluated).
 enum class HoldKind { None, All, First, Rest };
 
-SYMMATH_API const char* hold_kind_name(HoldKind kind);  // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um HoldKind.
+ * @param kind Espécie consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* hold_kind_name(HoldKind kind);
 
+/**
+ * @details Cria um nó Hold com o modo de segurança indicado.
+ * @param kind Modo de segurança.
+ * @param arguments Argumentos preservados.
+ */
 SYMMATH_API Expression hold(HoldKind kind, const std::vector<Expression>& arguments);
+/**
+ * @details Retorna o modo de um nó Hold.
+ * @param expression Expressão examinada.
+ * @return Modo; HoldKind::None quando não é Hold válido.
+ */
 SYMMATH_API HoldKind hold_kind_of(const Expression& expression);
+/**
+ * @details Testa se a expressão é um nó Hold.
+ * @param expression Expressão examinada.
+ * @return true apenas para Hold não nulo.
+ */
 SYMMATH_API bool is_held(const Expression& expression);
 
-// Sequencias ordenadas de expressoes: hosts naturais de resultados multiplas
-// (coefficient_list, nest_list, padroes ___).
+/**
+ * @details Cria um nó List a partir de uma lista de inicialização.
+ * @param elements Elementos da lista.
+ */
 SYMMATH_API Expression list(std::initializer_list<Expression> elements);
+/**
+ * @details Cria um nó List a partir de um vetor.
+ * @param elements Elementos da lista.
+ */
 SYMMATH_API Expression list(const std::vector<Expression>& elements);
-/// True quando o nó é List. Ausência: expressão nula ou de outra espécie => false (predicado puro).
+/**
+ * @details Testa se a expressão é um nó List.
+ * @param expression Expressão examinada.
+ * @return true apenas para List não nulo.
+ */
 SYMMATH_API bool is_list(const Expression& expression);
 
-// Constrói um nó NOVO a partir de (head, argumentos) — não recebe nó-fonte, logo não
-// preserva payload algum: FnKind, identidade de função customizada e payloads escalares
-// (Rational/Numeric/Symbol) nascem padrão para o head pedido. É a base de Apply[f, expr, 0]
-// (troca de head) e de adaptadores de tipo, sempre com os argumentos já montados à mão.
+/**
+ * @details Constrói um nó novo a partir de head e argumentos.
+ * @param head Tipo do nó.
+ * @param arguments Argumentos do nó.
+ * @note Payload nasce padrão; não preserva payload de nó-fonte.
+ */
 SYMMATH_API Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
 
-// --- Valores estendidos (§A do calculo) --------------------------------------
-/// ∞ positivo como nó Extended (fora de Rational — limite/integral imprópria).
+/**
+ * @details Cria um nó Extended de infinito positivo.
+ */
 SYMMATH_API Expression positive_infinity();
-/// ∞ negativo como nó Extended.
+/**
+ * @details Cria um nó Extended de infinito negativo.
+ */
 SYMMATH_API Expression negative_infinity();
-/// ∞ complexo (direção indeterminada).
+/**
+ * @details Cria um nó Extended de infinito complexo.
+ */
 SYMMATH_API Expression complex_infinity();
-/// Valor MATEMATICAMENTE indeterminado (0/0, ∞-∞...): é resultado legítimo,
-/// não ausência — quem quer ausència usa Expression() nulo.
+/**
+ * @details Cria um nó Extended de valor indeterminado.
+ * @note Resultado legítimo, distinto de ausência (expressão nula).
+ */
 SYMMATH_API Expression indeterminate();
-/// True quando o nó é Extended (algum dos quatro ExtendedKind).
+/**
+ * @details Testa se a expressão é um nó Extended.
+ * @param expression Expressão examinada.
+ * @return true apenas para Extended não nulo.
+ */
 SYMMATH_API bool is_extended(const Expression& expression);
-/// Discriminador de Extended; qualquer outro tipo devolve `Indeterminate` (uso defensivo —
-/// para distinguir, cheque `is_extended` antes).
+/**
+ * @details Retorna a espécie de um nó Extended.
+ * @param expression Expressão examinada.
+ * @return Espécie; Indeterminate defensivo para outros tipos.
+ */
 SYMMATH_API ExtendedKind extended_kind_of(const Expression& expression);
 
-// --- Funcoes indefinidas -----------------------------------------------------
-// f[x] onde f nao esta no catalogo do nucleo: identidade vem de Identifier, nunca de texto.
+/**
+ * @details Cria um nó Fn de função definida pelo usuário.
+ * @param name Identidade da função.
+ * @param arguments Argumentos do nó.
+ * @note Nome reservado ou do catálogo recusa via trap.
+ */
 SYMMATH_API Expression custom_function(Identifier name, const std::vector<Expression>& arguments);
-// Predicado do gate de nomes de custom_function: reservado ou do catálogo nativo. Chamadores
-// consultam ANTES de chamar (exception-free: prevenção em vez de catch).
+/**
+ * @details Testa se um nome é reservado ou pertence ao catálogo nativo.
+ * @param text Nome consultado.
+ * @return true quando a colisão deve ser recusada.
+ */
 SYMMATH_API bool is_reserved_function_name(std::string_view text);
+/**
+ * @details Testa se a expressão é um nó Fn de função custom.
+ * @param expression Expressão examinada.
+ * @return true apenas para Fn com identidade não vazia.
+ */
 SYMMATH_API bool is_custom_function(const Expression& expression);
+/**
+ * @details Retorna a identidade de uma função custom.
+ * @param expression Expressão examinada.
+ * @return Identidade; Identifier() vazio quando não é custom.
+ */
 SYMMATH_API Identifier custom_function_name(const Expression& expression);
 
-// Função ABSTRATA (Fase 1, DEC-A=A1, docs/archive/questionario_decisoes.md §DEC QV2-7..10): termo funcional sem corpo,
-// produzido como Fn com identidade e ZERO argumentos — assento pronto para derivative_term()
-// compor a regra da cadeia. Reusa o MESMO gate de nome de custom_function: colisões com o
-// catálogo nativo ("sin") ou nomes estruturais reservados são RECUSADAS com motivo nomeado.
-// Detecção pública é is_custom_function + args().empty(); nenhum enum novo foi tocado.
+/**
+ * @details Cria uma função abstrata sem corpo como nó Fn com identidade e sem argumentos.
+ * @param name Identidade da função.
+ * @note Nome reservado ou do catálogo recusa via trap.
+ */
 SYMMATH_API Expression abstract_function(const Identifier& name);
 
-// --- Forma inerte ------------------------------------------------------------
-// Diferente de Hold: Inactive nunca avalia, mas permite inspecionar a estrutura interna.
+/**
+ * @details Cria um nó Inactive que nunca avalia seu conteúdo.
+ * @param expression Expressão inerte.
+ */
 SYMMATH_API Expression inactive(const Expression& expression);
+/**
+ * @details Testa se a expressão é um nó Inactive.
+ * @param expression Expressão examinada.
+ * @return true apenas para Inactive não nulo.
+ */
 SYMMATH_API bool is_inactive(const Expression& expression);
 
-// --- Casos condicionais ------------------------------------------------------
-// Pares (condicao, valor) em ordem, mais um valor padrao opcional no final.
-// --- Relacionais e logicos em nivel Expression -----------------------------
-// Equacoes sao Expressions (Solve/Reduce as devolvem), enquanto `greater`, `less` e
-// `equal` de core/assumptions.hpp produzem Assumption. O prefixo Ev_ evita colisao.
-/// Relacionais/lógicos NÍVEL EXPRESSION (equações que solve/reduce devolvem), distintos
-/// dos predicados de Assumption (greater/less/equal em core/assumptions.hpp produzem Assumption).
-/// Ex.: `cond_equal(x, number(1))` é a equação x == 1 como valor inserível em solve().
+/**
+ * @details Cria o relacional nível expressão ==.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_equal(const Expression& left, const Expression& right);
+/**
+ * @details Cria o relacional nível expressão !=.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_not_equal(const Expression& left, const Expression& right);
+/**
+ * @details Cria o relacional nível expressão <.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_less(const Expression& left, const Expression& right);
+/**
+ * @details Cria o relacional nível expressão >.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_greater(const Expression& left, const Expression& right);
-// [DESIG-FASE1/spec §1] Fábricas dos relacionais NÃO-ESTRITOS ('>=' e '<='), irmãs das de cima.
-// Ex.: `cond_geq(x, number(0))` é x >= 0 como valor inserível em solve/piecewise.
+/**
+ * @details Cria o relacional nível expressão >=.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_geq(const Expression& left, const Expression& right);
+/**
+ * @details Cria o relacional nível expressão <=.
+ * @param left Primeiro termo.
+ * @param right Segundo termo.
+ */
 SYMMATH_API Expression cond_leq(const Expression& left, const Expression& right);
+/**
+ * @details Cria o relacional lógico nível expressão and.
+ * @param operands Operandos lógicos.
+ */
 SYMMATH_API Expression cond_and(std::initializer_list<Expression> operands);
+/**
+ * @details Cria o relacional lógico nível expressão or.
+ * @param operands Operandos lógicos.
+ */
 SYMMATH_API Expression cond_or(std::initializer_list<Expression> operands);
+/**
+ * @details Cria o relacional lógico nível expressão not.
+ * @param operand Operando negado.
+ */
 SYMMATH_API Expression cond_not(const Expression& operand);
-SYMMATH_API bool is_conditional(const Expression& expression);   // relacional ou logico
+/**
+ * @details Testa se a expressão é um relacional ou lógico nível expressão.
+ * @param expression Expressão examinada.
+ * @return true apenas para Fn relacional/lógico não nulo.
+ */
+SYMMATH_API bool is_conditional(const Expression& expression);
 
-// --- Raizes algébricas de grau >= 5 ------------------------------------------
-// RootOf(p, k): a k-esima raiz do polinomio p, sem forma radical. Necessario porque Solve
-// so fecha ate grau 4 com radicais; independente do bloqueio de D7.
+/**
+ * @details Cria um nó RootOf para a k-ésima raiz de um polinômio.
+ * @param polynomial Polinômio.
+ * @param index Índice da raiz.
+ */
 SYMMATH_API Expression root_of(const Expression& polynomial, long long index);
+/**
+ * @details Testa se a expressão é um nó RootOf.
+ * @param expression Expressão examinada.
+ * @return true apenas para RootOf não nulo.
+ */
 SYMMATH_API bool is_root_object(const Expression& expression);
 
-/// Pares (condição, valor) em ordem literal + valor padrão opcional no final
-/// (`otherwise` nulo = sem caso default explícito). Sem avaliação das condições aqui.
-/// Ex.: `piecewise({{cond_less(x, number(0)), number(-x)}, {cond_greater(x, number(0)), x}}, number(0))`
-/// compõe |x| como árvore tipada.
+/**
+ * @details Cria um nó Piecewise com pares condição/valor e valor padrão opcional.
+ * @param condition_value_pairs Pares em ordem.
+ * @param otherwise Valor padrão; nulo quando sem default.
+ * @note Quantidade ímpar de pares recusa via trap.
+ */
 SYMMATH_API Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise = Expression());
-/// True quando o nó é Piecewise.
+/**
+ * @details Testa se a expressão é um nó Piecewise.
+ * @param expression Expressão examinada.
+ * @return true apenas para Piecewise não nulo.
+ */
 SYMMATH_API bool is_piecewise(const Expression& expression);
 
-// Operador de derivacao como valor (ideia de Derivative[n][f]): args[0] e a funcao e
-// args[1] eh um no List com as ordens por variavel. Derivative[0][f] devolve f.
+/**
+ * @details Cria um nó Derivative com função e ordens por variável.
+ * @param function_term Função derivada.
+ * @param orders Ordens por variável.
+ * @note Ordens todas zero devolvem a própria função.
+ */
 SYMMATH_API Expression derivative_term(const Expression& function_term,
                            const std::vector<long long>& orders);
+/**
+ * @details Testa se a expressão é um nó Derivative.
+ * @param expression Expressão examinada.
+ * @return true apenas para Derivative não nulo.
+ */
 SYMMATH_API bool is_derivative(const Expression& expression);
 
-// Apply[f, expr]: usa os ARGUMENTOS de expr como entrada de f (diferente de Map,
-// que atua nos elementos). Constrói um no Apply; a reducao beta e futura.
+/**
+ * @details Cria um nó Apply usando os argumentos de um alvo como entrada.
+ * @param function_term Termo aplicado.
+ * @param target Expressão cujos argumentos são usados.
+ */
 SYMMATH_API Expression apply_to_args(const Expression& function_term, const Expression& target);
 
-// Cabecalho estrutural de um no. No Wolfram o cabecalho eh um simbolo (Plus, Times,
-// Integer, ...); aqui e o proprio enumerador de tipo, mantendo a semantica tipada.
+/**
+ * @details Retorna o cabeçalho estrutural do nó, ou seja, seu tipo.
+ * @param expression Expressão examinada.
+ * @return Tipo do nó; Rational defensivo para nulo.
+ */
 SYMMATH_API NodeType expression_head(const Expression& expression);
 
+/**
+ * @details Cria um nó Add a partir de uma lista de inicialização.
+ * @param terms Termos do nó.
+ */
 SYMMATH_API Expression add(std::initializer_list<Expression> terms);
+/**
+ * @details Cria um nó Mul a partir de uma lista de inicialização.
+ * @param factors Fatores do nó.
+ */
 SYMMATH_API Expression mul(std::initializer_list<Expression> factors);
 
 // --- Operadores (constroem a AST sem simplificar) --------------------------
 
-// [CONSTREF] Unário por VALOR é intencional APENAS no operator+ : ele é um MOVE-SINK puro
-// (`return a;`) — pass-by-value casa rvalues direto no retorno sem nenhum refcount atômico;
-// const& aqui SERIA PIOR (copia onde hoje há dois steals de ponteiro). O unário '-' consome
-// o argumento dentro de make_mul({number(-1), a}): com const& o vector element copia direto
-// da origem e a cópia intermediária do parâmetro some (lvalues) ou nem se materializa
-// (rvalues) — nunca pior que o regime anterior.
+/**
+ * @details Retorna a própria expressão sem construir novo nó.
+ * @param a Expressão devolvida.
+ */
 SYMMATH_API Expression operator+(Expression a);
+/**
+ * @details Cria o negativo de uma expressão como produto por -1.
+ * @param a Expressão negada.
+ * @return Nó Mul sem simplificação.
+ */
 SYMMATH_API Expression operator-(const Expression& a);
+/**
+ * @details Cria um nó Add com dois operandos.
+ * @param a Primeiro termo.
+ * @param b Segundo termo.
+ */
 SYMMATH_API Expression operator+(const Expression& a, const Expression& b);
+/**
+ * @details Cria um nó Add de a e o negativo de b.
+ * @param a Primeiro termo.
+ * @param b Segundo termo.
+ */
 SYMMATH_API Expression operator-(const Expression& a, const Expression& b);
+/**
+ * @details Cria um nó Mul com dois operandos.
+ * @param a Primeiro fator.
+ * @param b Segundo fator.
+ */
 SYMMATH_API Expression operator*(const Expression& a, const Expression& b);
+/**
+ * @details Cria a razão de dois operandos como produto por potência inversa.
+ * @param a Numerador.
+ * @param b Denominador.
+ */
 SYMMATH_API Expression operator/(const Expression& a, const Expression& b);
+/**
+ * @details Cria um nó Pow com base e expoente dados.
+ * @param a Base.
+ * @param b Expoente.
+ */
 SYMMATH_API Expression operator^(const Expression& a, const Expression& b);
 
-/// Construtor nomeado de Pow (semântica idêntica a `operator^`).
+/**
+ * @details Cria um nó Pow com base e expoente dados.
+ * @param base Base.
+ * @param exponent Expoente.
+ */
 SYMMATH_API Expression pow(const Expression& base, const Expression& exponent);
-/// Pow com expoente inteiro pequeno; delega a `pow(base, number(exponent))`.
+/**
+ * @details Cria um nó Pow com expoente inteiro pequeno.
+ * @param base Base.
+ * @param exponent Expoente inteiro.
+ */
 SYMMATH_API Expression pow(const Expression& base, long long exponent);
 
+/**
+ * @details Cria + entre um long long e uma expressão, convertendo o inteiro.
+ * @param a Operando inteiro.
+ * @param b Operando expressão.
+ */
 SYMMATH_API inline Expression operator+(long long a, const Expression& b) { return number(a) + b; }
+/**
+ * @details Cria - entre um long long e uma expressão, convertendo o inteiro.
+ * @param a Operando inteiro.
+ * @param b Operando expressão.
+ */
 SYMMATH_API inline Expression operator-(long long a, const Expression& b) { return number(a) - b; }
+/**
+ * @details Cria * entre um long long e uma expressão, convertendo o inteiro.
+ * @param a Operando inteiro.
+ * @param b Operando expressão.
+ */
 SYMMATH_API inline Expression operator*(long long a, const Expression& b) { return number(a) * b; }
+/**
+ * @details Cria / entre um long long e uma expressão, convertendo o inteiro.
+ * @param a Operando inteiro.
+ * @param b Operando expressão.
+ */
 SYMMATH_API inline Expression operator/(long long a, const Expression& b) { return number(a) / b; }
+/**
+ * @details Cria soma entre uma expressão e um long long.
+ * @param a Expressão.
+ * @param b Operando inteiro.
+ */
 SYMMATH_API inline Expression operator+(const Expression& a, long long b) { return a + number(b); }
+/**
+ * @details Cria subtração entre uma expressão e um long long.
+ * @param a Expressão.
+ * @param b Operando inteiro.
+ */
 SYMMATH_API inline Expression operator-(const Expression& a, long long b) { return a - number(b); }
+/**
+ * @details Cria produto entre uma expressão e um long long.
+ * @param a Expressão.
+ * @param b Operando inteiro.
+ */
 SYMMATH_API inline Expression operator*(const Expression& a, long long b) { return a * number(b); }
+/**
+ * @details Cria razão entre uma expressão e um long long.
+ * @param a Expressão.
+ * @param b Operando inteiro.
+ */
 SYMMATH_API inline Expression operator/(const Expression& a, long long b) { return a / number(b); }
+/**
+ * @details Cria uma potência entre uma expressão e um long long.
+ * @param a Base.
+ * @param b Expoente inteiro.
+ */
 SYMMATH_API inline Expression operator^(const Expression& a, long long b) { return pow(a, b); }
+/**
+ * @details Cria uma potência entre um long long e uma expressão.
+ * @param a Base inteira.
+ * @param b Expoente.
+ */
 SYMMATH_API inline Expression operator^(long long a, const Expression& b) { return pow(number(a), b); }
 
-/// Fábricas do catálogo elementar: cada uma constrói o nó Fn correspondente,
-/// SEM avaliar nem verificar domínio (ex.: `sin(number(0))` permanece a árvore, não 0).
-/// Ex.: `cos(x) == cos(x)` por igualdade estrutural; `log(e)` não se reduz automaticamente.
+/**
+ * @details Constrói o nó Fn sin sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression sin(const Expression& x);
+/**
+ * @details Constrói o nó Fn cos sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression cos(const Expression& x);
+/**
+ * @details Constrói o nó Fn tan sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression tan(const Expression& x);
+/**
+ * @details Constrói o nó Fn exp sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression exp(const Expression& x);
+/**
+ * @details Constrói o nó Fn log sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression log(const Expression& x);
+/**
+ * @details Constrói o nó Fn gamma sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression gamma(const Expression& x);
+/**
+ * @details Constrói o nó Fn beta sem avaliar.
+ * @param a Primeiro argumento.
+ * @param b Segundo argumento.
+ */
 SYMMATH_API Expression beta(const Expression& a, const Expression& b);
+/**
+ * @details Constrói o nó Fn si sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression si(const Expression& x);
+/**
+ * @details Constrói o nó Fn ei sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression ei(const Expression& x);
+/**
+ * @details Constrói o nó Fn abs sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression abs(const Expression& x);
-/// sqrt(x) ≡ `pow(x, 1/2)` por construção (não há Kind dedicado).
-SYMMATH_API Expression sqrt(const Expression& x);  // representada como potencia de expoente 1/2
-// Fábricas das funções transcendentes restantes do catálogo (implementadas em core/expression.cpp;
-// nomes de catálogo consistentes com fn_kind_name: "sinh", "arcsin"...). Aditivas: nenhuma
-// assinatura existente muda.
+/**
+ * @details Constrói sqrt(x) como pow(x, 1/2).
+ * @param x Argumento da raiz.
+ */
+SYMMATH_API Expression sqrt(const Expression& x);
+/**
+ * @details Constrói o nó Fn sinh sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression sinh(const Expression& x);
+/**
+ * @details Constrói o nó Fn cosh sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression cosh(const Expression& x);
+/**
+ * @details Constrói o nó Fn tanh sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression tanh(const Expression& x);
+/**
+ * @details Constrói o nó Fn arcsin sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression arcsin(const Expression& x);
+/**
+ * @details Constrói o nó Fn arccos sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression arccos(const Expression& x);
+/**
+ * @details Constrói o nó Fn arctan sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression arctan(const Expression& x);
-/// Funções especiais do catálogo já definidas em src/core/expression.cpp (FnKind::Erf/Floor/Sign);
-/// declaração aditiva — antes só alcançáveis por `make_fn`.
+/**
+ * @details Constrói o nó Fn erf sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression erf(const Expression& x);
+/**
+ * @details Constrói o nó Fn floor sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression floor(const Expression& x);
+/**
+ * @details Constrói o nó Fn sign sem avaliar.
+ * @param x Argumento da função.
+ */
 SYMMATH_API Expression sign(const Expression& x);
 
-// Recíprocos trig/hiperbólicas — AÇÚCAR ESTRUCTURAL (DEC-06 = OPCAO_B, docs/archive/questionario_decisoes.md §DEC).
-// NINGÚN enumerador nuevo en FnKind: sec(x) es POR CONSTRUCCIÓN pow(cos(x), -1) y análogamente
-// csc/sech/csch sobre sin/cosh/sinh. Consecuencias documentadas:
-//   * El catálogo fn_kind_of/catalog_fn_names NO cambia: "sec" no es nombre de núcleo.
-//   * Matching/patterns ven un nó Pow con base Fn(Cos|Sin|Cosh|Sinh): un patrón que case la
-//     base Fn NO distingue a sec(x) de cualquier cos(u)^{-1} estructuralmente igual — no hay
-//     kind dedicado que lo separe (gap aceptado por decisión del usuario).
-//   * El formatador imprime pow(cos(x),-1) (sin sugar de impresión; el roundtrip de parser
-//     permanece honesto porque "sec" no existe como nombre de catálogo).
-// Las identidades que las usan (piragórica extendida con recíprocos, tanh² = 1 − cosh^{-2})
-// viven en internal/trig_identities.*.
+/**
+ * @details Constrói sec(x) como açúcar estrutural pow(cos(x), -1).
+ * @param x Argumento da função.
+ * @note Sem FnKind próprio; catálogo e matching veem a potência.
+ */
 SYMMATH_API Expression sec(const Expression& x);
+/**
+ * @details Constrói csc(x) como açúcar estrutural pow(sin(x), -1).
+ * @param x Argumento da função.
+ * @note Sem FnKind próprio; catálogo e matching veem a potência.
+ */
 SYMMATH_API Expression csc(const Expression& x);
+/**
+ * @details Constrói sech(x) como açúcar estrutural pow(cosh(x), -1).
+ * @param x Argumento da função.
+ * @note Sem FnKind próprio; catálogo e matching veem a potência.
+ */
 SYMMATH_API Expression sech(const Expression& x);
+/**
+ * @details Constrói csch(x) como açúcar estrutural pow(sinh(x), -1).
+ * @param x Argumento da função.
+ * @note Sem FnKind próprio; catálogo e matching veem a potência.
+ */
 SYMMATH_API Expression csch(const Expression& x);
-/// coth(a) ≡ cosh(a)·sinh(a)^(-1) — razão definicional, não recíproco único:
-/// mesmo açúcar estrutural DEC-06, sem FnKind novo (o parser não ganha 'coth'
-/// como nome de núcleo; a conversão do REPL chama esta fábrica).
+/**
+ * @details Constrói coth(x) como cosh(x) * pow(sinh(x), -1).
+ * @param x Argumento da função.
+ * @note Razão definicional, sem FnKind próprio.
+ */
 SYMMATH_API Expression coth(const Expression& x);
 
 // --- Utilitarios (funcoes puras) -------------------------------------------
 
-/// Igualdade ESTRUTURAL (mesma pergunta de `operator==`, forma funcional):
-/// compara tipo, payloads discriminantes e filhos recursivamente.
-/// NÃO executa simplificação: `expr_equal(x + y, y + x)` é false até haver canonicalização —
-/// equivalência matemática vive em equivalent() (core/equivalence.hpp).
-SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);   // igualdade estrutural
-// Igualdade estrutural com overloads de std::optional: chamadores de faces de verificação
-// (std::optional<Expression>) comparam direto, sem envolver o esperado em optional nem
-// desempacotar com .value(). Dois optionals ausentes contam como iguais; ausente vs valor, não.
+/**
+ * @details Testa igualdade estrutural entre duas expressões.
+ * @param a Primeira expressão.
+ * @param b Segunda expressão.
+ * @return true quando tipo, payloads e filhos coincidem; sem simplificação.
+ */
+SYMMATH_API bool expr_equal(const Expression& a, const Expression& b);
+/**
+ * @details Testa igualdade estrutural entre duas expressões.
+ * @param a Primeira expressão.
+ * @param b Segunda expressão.
+ * @return true quando os valores coincidem.
+ */
 SYMMATH_API bool is_equal(const Expression& a, const Expression& b);
+/**
+ * @details Testa igualdade estrutural entre um optional e uma expressão.
+ * @param a Valor opcional.
+ * @param b Expressão.
+ * @return true apenas quando a está presente e coincide.
+ */
 SYMMATH_API bool is_equal(const std::optional<Expression>& a, const Expression& b);
+/**
+ * @details Testa igualdade estrutural entre uma expressão e um optional.
+ * @param a Expressão.
+ * @param b Valor opcional.
+ * @return true apenas quando b está presente e coincide.
+ */
 SYMMATH_API bool is_equal(const Expression& a, const std::optional<Expression>& b);
+/**
+ * @details Testa igualdade estrutural entre dois optionais.
+ * @param a Primeiro optional.
+ * @param b Segundo optional.
+ * @return true quando ambos ausentes ou ambos presentes e coincidentes.
+ */
 SYMMATH_API bool is_equal(const std::optional<Expression>& a, const std::optional<Expression>& b);
-/// Número total de nós da floresta (raiz incluída). Expressão nula conta 0.
+/**
+ * @details Conta o número total de nós da floresta, raiz incluída.
+ * @param e Expressão contada.
+ * @return Total de nós; 0 para nulo.
+ */
 SYMMATH_API std::size_t count_nodes(const Expression& e);
 
-/// Impressão via o formatador único (src/internal/text.cpp): dump prefixado estável
-/// (`add(x,mul(2,y))`...). Removido no perfil SYMMATH_NO_IO (declaração e definição).
 #ifndef SYMMATH_NO_IO
-SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);  // via formatador
+/**
+ * @details Imprime a expressão via o formatador único, em dump prefixado estável.
+ * @param os Stream de saída.
+ * @param e Expressão impressa.
+ * @return O stream.
+ * @note Removido no perfil SYMMATH_NO_IO (declaração e definição).
+ */
+SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& e);
 #endif
 
 }  // namespace symmath

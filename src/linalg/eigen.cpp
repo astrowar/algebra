@@ -36,13 +36,22 @@ namespace {
 using detail::RatGrid;
 using detail::RatVec;
 
+/**
+ * @details Cria um EigenResult de recusa NotSupported (ausência honesta).
+ * @return EigenResult com failure NotSupported.
+ */
 EigenResult unsupported() {
   EigenResult result;
   result.failure = FailureKind::NotSupported;   // grau >= 3 / entrada nao racional: ausencia honesta
   return result;
 }
 
-// det(t*I - A) para t inteiro: matriz de entrada racional -> Bareiss exato.
+/**
+ * @details Avalia det(tI − A) para t inteiro em matriz racional.
+ * @param t Ponto inteiro de avaliação.
+ * @return Valor exato do determinante (0 se o determinante estiver indisponível).
+ * @note Usa Bareiss racional.
+ */
 Rational charpoly_at(const RatGrid& matrix, long long t) {
   const std::size_t n = matrix.size();
   RatGrid shifted(n, RatVec(n, Rational{}));
@@ -55,6 +64,12 @@ Rational charpoly_at(const RatGrid& matrix, long long t) {
   return detail::rat_determinant(shifted).value_or(Rational{});
 }
 
+/**
+ * @details Monta o polinômio como árvore a partir de coeficientes crescentes.
+ * @param coefficients Coeficientes em ordem crescente.
+ * @param variable Variável do polinômio.
+ * @return Expressão polinomial.
+ */
 Expression horner_tree(const std::vector<Rational>& coefficients, const Expression& variable) {
   Expression accumulator = canon_rat_expr(coefficients.back());
   for (long long index = static_cast<long long>(coefficients.size()) - 2; index >= 0; --index)
@@ -63,19 +78,28 @@ Expression horner_tree(const std::vector<Rational>& coefficients, const Expressi
   return accumulator;
 }
 
-// Autovetor por construcao: para [[a,b],[c,d]] e raiz lambda do polinomio caracteristico,
-// (b, lambda - a) satisfaz Av = lambda v quando b != 0; com b = 0 e c != 0 usa-se (lambda - d, c).
-// Fato algebrico direto da forma 2x2 — nada de palpite nem verificacao silenciosa.
+/**
+ * @details Constrói um autovetor de matriz 2×2 para um autovalor.
+ * @return Autovetor (b, λ−a) ou (λ−d, c), conforme a entrada não nula.
+ */
 Vector eigen_vector_2x2(const RatGrid& matrix, const Expression& eigenvalue) {
   if (!matrix[0][1].is_zero())
     return Vector{canon_rat_expr(matrix[0][1]), eigenvalue - canon_rat_expr(matrix[0][0])};
   return Vector{eigenvalue - canon_rat_expr(matrix[1][1]), canon_rat_expr(matrix[1][0])};
 }
 
+/**
+ * @details Indica se a matriz 2×2 é diagonal (entradas fora da diagonal zero).
+ * @return true se as entradas fora da diagonal são zero.
+ */
 bool diagonal_matrix(const RatGrid& matrix) {
   return matrix[0][1].is_zero() && matrix[1][0].is_zero();
 }
 
+/**
+ * @details Monta um Eigenpair a partir de valor, multiplicidade e base.
+ * @return Eigenpair com valor, multiplicidade e base.
+ */
 Eigenpair pair_for(const Expression& eigenvalue, long long multiplicity,
                    std::vector<Vector> basis) {
   Eigenpair pair;
@@ -85,7 +109,10 @@ Eigenpair pair_for(const Expression& eigenvalue, long long multiplicity,
   return pair;
 }
 
-// Diagonal pura (b = c = 0): autovetores sao os eixos; repeticao total tem espaco todo.
+/**
+ * @details Dá a base de autovetores de uma matriz diagonal 2×2.
+ * @return Eixos correspondentes ao autovalor; se ambos os valores coincidem, os dois eixos.
+ */
 std::vector<Vector> diagonal_basis(const RatVec& diagonal, const Expression& eigenvalue) {
   const bool matches_first = eigenvalue == canon_rat_expr(diagonal[0]);
   if (!matches_first) return {Vector{number(0), number(1)}};
@@ -93,6 +120,10 @@ std::vector<Vector> diagonal_basis(const RatVec& diagonal, const Expression& eig
   return {Vector{number(1), number(0)}, Vector{number(0), number(1)}};
 }
 
+/**
+ * @details Computa os pares autovalor/base para matriz racional 2×2.
+ * @return Vetor de Eigenpair, com multiplicidade 2 quando a raiz é repetida.
+ */
 std::vector<Eigenpair> two_by_two_pairs(const RatGrid& matrix) {
   const auto roots = solver_detail::quadratic_roots(
       Rational{1}, canon_rat_neg(canon_rat_add(matrix[0][0], matrix[1][1])),
@@ -123,25 +154,47 @@ std::vector<Eigenpair> two_by_two_pairs(const RatGrid& matrix) {
 // (o DONO internal/atom_intern.hpp); nenhum texto transitório neste subsistema.
 using AtomKey = AtomId;
 
+/**
+ * @details Indica se uma entrada é parâmetro (símbolo ou racional).
+ * @return true se a entrada é Symbol ou Rational.
+ */
 bool entry_is_parameter(const Expression& entry) {
   return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
 }
 
+/**
+ * @details Indica se um valor é literal racional zero.
+ * @return true se o valor é Rational zero.
+ */
 bool is_literal_zero(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value().is_zero();
 }
 
+/**
+ * @details Lê uma entrada por índices 0-based.
+ * @param row Linha, base 0.
+ * @param column Coluna, base 0.
+ * @return Entrada, ou Expression() nulo fora do alcance.
+ */
 Expression entry_at(const Matrix& matrix, std::size_t row, std::size_t column) {
   return matrix.try_at(static_cast<long long>(row + 1), static_cast<long long>(column + 1))
       .value_or(Expression());
 }
 
+/**
+ * @details Testa a igualdade canônica de polinômios.
+ * @return true somente se ambos são canonizáveis e iguais.
+ */
 bool canonically_same(const Expression& left, const Expression& right, CanonBudget& budget) {
   const auto lhs = canon_polynomial(left, Assumptions{}, budget);
   const auto rhs = canon_polynomial(right, Assumptions{}, budget);
   return lhs.has_value() && rhs.has_value() && *lhs == *rhs;
 }
 
+/**
+ * @details Devolve o expoente de um átomo em um monômio.
+ * @return Expoente do átomo, ou 0 se ausente.
+ */
 int mono_exponent(const MonoKey& mono, AtomKey atom) {
   for (const auto& pair : mono)
     // [POLÍTICA-STRINGS] comparação por ID internado (igualdade unívoca na tabela do dono).
@@ -149,6 +202,11 @@ int mono_exponent(const MonoKey& mono, AtomKey atom) {
   return 0;
 }
 
+/**
+ * @details Remove até amount do expoente de um átomo em um monômio.
+ * @param amount Quantidade a remover do expoente.
+ * @return Monômio reduzido, preservando a ordem.
+ */
 MonoKey mono_without(const MonoKey& mono, const AtomKey& atom, int amount) {
   // [POLÍTICA-STRINGS] comparação por id; a chave reduzida preserva o id canônico.
   MonoKey reduced;
@@ -161,7 +219,10 @@ MonoKey mono_without(const MonoKey& mono, const AtomKey& atom, int amount) {
   return reduced;
 }
 
-// Produto de dois monômios ordenados (fusao por chave; chaves já vêm ordenadas da canonização).
+/**
+ * @details Multiplica dois monômios ordenados.
+ * @return Monômio mesclado, fundindo expoentes de átomos comuns.
+ */
 MonoKey mono_merge(const MonoKey& left, const MonoKey& right) {
   MonoKey merged;
   std::size_t i = 0;
@@ -183,14 +244,20 @@ MonoKey mono_merge(const MonoKey& left, const MonoKey& right) {
   return merged;
 }
 
+/**
+ * @details Indica se um denominador é constante (sem átomos).
+ * @return true se nenhuma entrada tem monômio não vazio.
+ */
 bool denominator_is_constant(const CanonPoly& den) {
   for (const auto& entry : den)
     if (!entry.first.empty()) return false;
   return true;   // canon_rational_form garante den nao-nulo; constante != 0 preserva identidades
 }
 
-// Chave-atom de um átomo qualquer (inclusive Pow fracionário opaco) LENDO a propria forma
-// canonica: canon_atom_key rejeita Pow, mas canon_rational_form devolve {s:1}/{1} para atoms.
+/**
+ * @details Extrai a chave-átomo de uma expressão.
+ * @return Chave, ou nullopt se a forma canônica não for monômio unitário com denominador constante.
+ */
 std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) {
   const auto form = canon_rational_form(atom, Assumptions{}, budget);
   if (!form || !denominator_is_constant(form->den) || form->num.size() != 1) return std::nullopt;
@@ -200,12 +267,20 @@ std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) 
   return entry.first.front().first;
 }
 
+/**
+ * @details Indica se um nó é Pow de expoente 1/2 (radical).
+ * @return true se o nó é Pow com expoente 1/2.
+ */
 bool is_half_power(const Expression& node) {
   if (node.type() != NodeType::Pow) return false;
   const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent.has_value() && *exponent == Rational{1, 2};
 }
 
+/**
+ * @details Encontra o primeiro radical (Pow de expoente 1/2) na árvore.
+ * @return Nó radical, ou Expression() nulo se nenhum existir.
+ */
 Expression first_radical(const Expression& node) {
   if (is_half_power(node)) return node;
   for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
@@ -222,6 +297,11 @@ struct SquareProof {
   CanonBudget budget{4096};
 };
 
+/**
+ * @details Prepara uma prova modular para autovalor com radical.
+ * @return Prova com radical e radicando, ou nullopt se radical aninhado ou não atomizável.
+ * @note Sem radical, devolve prova vazia (canal de igualdade direta).
+ */
 std::optional<SquareProof> square_proof(const Expression& lambda) {
   SquareProof proof;
   proof.radical = first_radical(lambda);
@@ -237,7 +317,10 @@ std::optional<SquareProof> square_proof(const Expression& lambda) {
   return proof;
 }
 
-// Termo de expoente maximal em `atom` (>= 2); ordem deterministica via std::map.
+/**
+ * @details Encontra o termo de maior expoente >= 2 em um átomo.
+ * @return Par (monômio, coeficiente), ou nullopt se nenhum expoente maior que 1.
+ */
 std::optional<std::pair<MonoKey, Rational>> top_square_term(const CanonPoly& poly,
                                                             const AtomKey& atom) {
   std::optional<std::pair<MonoKey, Rational>> best;
@@ -252,8 +335,10 @@ std::optional<std::pair<MonoKey, Rational>> top_square_term(const CanonPoly& pol
   return best;
 }
 
-// Passo de divisão por s²: poly ← poly − coeff·quotient·(s² − disc), aplicado como REMOÇÃO do
-// monômio vitimado + ACÚMULO de +coeff·quotient·disc (o termo q·s² cancela exatamente a vítima).
+/**
+ * @details Acumula coeff·quotient·factor em um polinômio, anulando entradas que zeram.
+ * @return Polinômio atualizado.
+ */
 CanonPoly accumulate_product(CanonPoly poly, const MonoKey& quotient, const CanonPoly& factor,
                              const Rational& coeff) {
   for (const auto& entry : factor) {
@@ -268,9 +353,10 @@ CanonPoly accumulate_product(CanonPoly poly, const MonoKey& quotient, const Cano
   return poly;
 }
 
-// Resto de `poly`modulo (s^2 - disc) por substituição iterativa s² ↦ disc no expoente máximo.
-// Os produtos introduzem só expoentes de s estritamente menores: o máximo decresce e termina.
-// Falso = teto de passos excedido ou resto nao nulo (ausencia honesta, nunca palpite).
+/**
+ * @details Reduz um polinômio módulo (s² − disc), substituindo s² por disc no maior expoente.
+ * @return true se o resto é zero dentro de 256 passos; false se o teto é excedido ou o resto é não nulo.
+ */
 bool reduce_modulo_square(CanonPoly poly, const AtomKey& atom, const CanonPoly& disc) {
   for (int step = 0; step <= 256; ++step) {
     const auto victim = top_square_term(poly, atom);
@@ -283,6 +369,10 @@ bool reduce_modulo_square(CanonPoly poly, const AtomKey& atom, const CanonPoly& 
   return false;
 }
 
+/**
+ * @details Testa se um resíduo é zero como função, direto ou módulo s² = disc.
+ * @return true se o zero é provado.
+ */
 bool residual_proven_zero(const Expression& residual, SquareProof& proof) {
   if (proof.radical.is_null())
     return canon_rat_functions_equal(residual, number(0), Assumptions{}, proof.budget);
@@ -291,6 +381,11 @@ bool residual_proven_zero(const Expression& residual, SquareProof& proof) {
   return reduce_modulo_square(form->num, proof.radical_key, proof.disc);
 }
 
+/**
+ * @details Calcula o produto interno da linha 0-based com um vetor.
+ * @param row Linha, base 0.
+ * @return Soma dos produtos da linha com o vetor.
+ */
 Expression row_dot(const Matrix& matrix, std::size_t row, const Vector& vector) {
   Expression accumulator;
   const auto& line = matrix.rows_data()[row];
@@ -301,6 +396,10 @@ Expression row_dot(const Matrix& matrix, std::size_t row, const Vector& vector) 
   return accumulator;
 }
 
+/**
+ * @details Verifica Av = λv linha a linha.
+ * @return true se todos os resíduos são provados zero.
+ */
 bool vector_proven(const Matrix& matrix, const Expression& lambda, const Vector& vector,
                    SquareProof& proof) {
   if (vector.size() != static_cast<std::size_t>(matrix.cols())) return false;
@@ -311,6 +410,10 @@ bool vector_proven(const Matrix& matrix, const Expression& lambda, const Vector&
   return true;
 }
 
+/**
+ * @details Devolve um candidato a autovetor somente após prová-lo.
+ * @return Vetor, ou nullopt se a prova falhar.
+ */
 std::optional<Vector> verified_vector(const Matrix& matrix, const Expression& lambda,
                                       const Vector& candidate) {
   auto proof = square_proof(lambda);
@@ -318,6 +421,10 @@ std::optional<Vector> verified_vector(const Matrix& matrix, const Expression& la
   return candidate;
 }
 
+/**
+ * @details Verifica cada vetor da base de um par.
+ * @return Par, ou nullopt se algum vetor não for provado.
+ */
 std::optional<Eigenpair> verify_pair(const Matrix& matrix, Eigenpair pair) {
   for (const Vector& vector : pair.eigenspace_basis) {
     const auto proven = verified_vector(matrix, pair.value, vector);
@@ -326,6 +433,10 @@ std::optional<Eigenpair> verify_pair(const Matrix& matrix, Eigenpair pair) {
   return pair;
 }
 
+/**
+ * @details Verifica pares e monta um EigenResult com failure None.
+ * @return Resultado, ou nullopt se algum par não for verificado.
+ */
 std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eigenpair> pairs) {
   EigenResult result;
   for (Eigenpair& pair : pairs) {
@@ -337,6 +448,10 @@ std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eige
   return result;
 }
 
+/**
+ * @details Calcula os pares de uma matriz diagonal 2×2 paramétrica.
+ * @return Resultado verificado, ou nullopt se não diagonal ou se a prova falhar.
+ */
 std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
   if (!is_literal_zero(entry_at(matrix, 0, 1)) || !is_literal_zero(entry_at(matrix, 1, 0)))
     return std::nullopt;
@@ -354,6 +469,10 @@ std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
   return assemble_pairs(matrix, std::move(pairs));
 }
 
+/**
+ * @details Calcula os pares de uma matriz triangular 2×2 paramétrica.
+ * @return Resultado verificado, ou nullopt se não triangular.
+ */
 std::optional<EigenResult> parametric_triangular(const Matrix& matrix) {
   const Expression b = entry_at(matrix, 0, 1);
   const Expression c = entry_at(matrix, 1, 0);
@@ -382,6 +501,10 @@ std::optional<EigenResult> parametric_triangular(const Matrix& matrix) {
   return assemble_pairs(matrix, std::move(pairs));
 }
 
+/**
+ * @details Monta x² − tr(x) + det(x) de uma matriz 2×2 paramétrica.
+ * @return Polinômio característico como árvore.
+ */
 Expression parametric_charpoly(const Matrix& matrix, const Expression& variable) {
   const Expression trace = entry_at(matrix, 0, 0) + entry_at(matrix, 1, 1);
   const Expression det = entry_at(matrix, 0, 0) * entry_at(matrix, 1, 1)
@@ -389,8 +512,10 @@ Expression parametric_charpoly(const Matrix& matrix, const Expression& variable)
   return variable * variable - trace * variable + det;
 }
 
-// Autovetor por construcao no caso geral: prefere o slot (0,1) quando nao-literalmente nulo,
-// senao (1,0); publica somente sob prova modular A*v - lambda*v == 0.
+/**
+ * @details Constrói e verifica um candidato a autovetor no caso geral 2×2.
+ * @return Vetor verificado, ou nullopt se diagonal pura ou se a prova falhar.
+ */
 std::optional<Vector> proven_candidate(const Matrix& matrix, const Expression& lambda) {
   const Expression b = entry_at(matrix, 0, 1);
   const Expression c = entry_at(matrix, 1, 0);
@@ -401,6 +526,10 @@ std::optional<Vector> proven_candidate(const Matrix& matrix, const Expression& l
   return verified_vector(matrix, lambda, *candidate);
 }
 
+/**
+ * @details Calcula os pares de uma matriz 2×2 paramétrica pelo polinômio característico.
+ * @return Resultado, ou nullopt se colisão de binder, raízes inesperadas ou prova falhar.
+ */
 std::optional<EigenResult> parametric_general(const Matrix& matrix) {
   const Expression variable = symbol("__mat05_charvar__");
   for (std::size_t row = 0; row < 2; ++row)
@@ -421,6 +550,10 @@ std::optional<EigenResult> parametric_general(const Matrix& matrix) {
   return assemble_pairs(matrix, std::move(pairs));
 }
 
+/**
+ * @details Calcula o único par de uma matriz 1×1 paramétrica.
+ * @return Resultado verificado, ou nullopt se a prova falhar.
+ */
 std::optional<EigenResult> parametric_one_by_one(const Matrix& matrix) {
   const Eigenpair pair =
       pair_for(entry_at(matrix, 0, 0), 1, std::vector<Vector>{Vector{number(1)}});
@@ -432,6 +565,10 @@ std::optional<EigenResult> parametric_one_by_one(const Matrix& matrix) {
   return result;
 }
 
+/**
+ * @details Tenta os caminhos paramétricos 1×1/2×2 (diagonal, triangular, geral).
+ * @return Resultado, ou unsupported quando entradas não paramétricas ou dimensão fora do alcance.
+ */
 EigenResult parametric_fallback(const Matrix& matrix) {
   for (std::size_t row = 0; row < static_cast<std::size_t>(matrix.rows()); ++row)
     for (std::size_t column = 0; column < static_cast<std::size_t>(matrix.cols()); ++column)
@@ -478,13 +615,20 @@ struct CertifiedRoot {
   std::vector<Vector> basis;   // nao vazia somente quando o valor e racional e o nucleo provou
 };
 
+/**
+ * @details Cria um EigenResult de limite de recurso.
+ * @return Resultado com failure ResourceLimit.
+ */
 EigenResult resource_limited() {
   EigenResult result;
   result.failure = FailureKind::ResourceLimit;   // sonda capped: limite honesto, nao ausencia matematica
   return result;
 }
 
-// Charpoly denso CRESCENTE e monico:Leading de det(tI-A) e exatamente 1 — desvio = ausencia.
+/**
+ * @details Computa o polinômio característico denso crescente por interpolação em pontos inteiros.
+ * @return Coeficientes crescentes mônicos, ou nullopt se grau ou termo líder inválido.
+ */
 std::optional<DensePoly> charpoly_dense(const RatGrid& grid) {
   const std::size_t n = grid.size();
   detail::RatVec xs;
@@ -500,8 +644,13 @@ std::optional<DensePoly> charpoly_dense(const RatGrid& grid) {
 
 enum class DeflateOutcome { Complete, Capped, Broken };
 
-// Deflacao Ruffini: sonda racional + divisao sintetica ate o residuo ter grau <= 2
-// (mesma estrutura do find_roots do solver — sem segunda verdade de algoritmo).
+/**
+ * @details Deflaciona raízes racionais do polinômio por Ruffini até grau <= 2.
+ * @param tried Conjunto de raízes já sondadas.
+ * @param found Raízes coletadas, acumuladas.
+ * @return Complete se deflacionado, Capped se a sonda atinge o teto e Broken se a divisão falhar.
+ * @note Re-tenta com tried vazio para potências puras (t−r)^n.
+ */
 DeflateOutcome deflate_rationals(DensePoly& poly, solver_detail::RationalTriedSet& tried,
                                  std::vector<Rational>& found) {
   while (poly.size() >= 4) {
@@ -538,8 +687,10 @@ DeflateOutcome deflate_rationals(DensePoly& poly, solver_detail::RationalTriedSe
   return DeflateOutcome::Complete;
 }
 
-// Base do nucleos de (A - lambda*I): Gauss racional exato (detail::rat_gauss_solve, o mesmo
-// nucleo consumido pelo linear_solve). Indecidido/inconsistente => ausencia (fail-closed).
+/**
+ * @details Calcula uma base do núcleo de A − λI em racionais.
+ * @return Base, ou vazia se o Gauss é indecidido ou inconsistente.
+ */
 std::vector<Vector> kernel_basis(const RatGrid& grid, const Rational& lambda) {
   const std::size_t n = grid.size();
   RatGrid shifted(n, RatVec(n, Rational{}));
@@ -562,8 +713,14 @@ std::vector<Vector> kernel_basis(const RatGrid& grid, const Rational& lambda) {
 
 struct RadicalSplit { Rational u; Rational w; Rational d; };   // lambda = u + w*sqrt(d), d nao-quadrado
 
-// Classifica um termo aditivo como (racional) ou coef*sqrt(m) com m racional >= 0 e UNICO
-// entre os termos (multi-atomico => recusa: a reducao mono-atomica nao seria sound).
+/**
+ * @details Classifica um termo aditivo como racional ou coef·√m.
+ * @param u Parte racional acumulada, por referência.
+ * @param w Coeficiente do radical, por referência.
+ * @param d Radicando, por referência.
+ * @param radical_seen Se já houve radical, por referência.
+ * @return true se classificável com um único radical; false se multi-átomo ou forma estranha.
+ */
 bool classify_split_term(const Expression& term, Rational& u, Rational& w, Rational& d,
                          bool& radical_seen) {
   const auto value = detail::try_rational_entry(term);
@@ -591,6 +748,10 @@ bool classify_split_term(const Expression& term, Rational& u, Rational& w, Ratio
   return true;
 }
 
+/**
+ * @details Decompõe um autovalor como u + w√d.
+ * @return Decomposição, ou nullopt se racional, d quadrado, w zero ou forma multi-átomo.
+ */
 std::optional<RadicalSplit> split_radical(const Expression& lambda) {
   std::vector<Expression> terms;
   canon_flatten(lambda, NodeType::Add, terms);
@@ -606,8 +767,12 @@ std::optional<RadicalSplit> split_radical(const Expression& lambda) {
   return RadicalSplit{u, w, d};
 }
 
-// Divisao por t^2 + B*t + C MONICO (ordem crescente); devolve {quociente, resto}. Sem nullopt
-// util: o guard de grau minimo esta no chamador (poly.size() >= 3 mantido pelo laco).
+/**
+ * @details Divide um polinômio por t² + Bt + C mônico.
+ * @param big_b Coeficiente de t.
+ * @param big_c Termo constante.
+ * @return Par {quociente, resto} em ordem crescente.
+ */
 std::pair<DensePoly, DensePoly> divide_by_monic_quad(const DensePoly& poly, const Rational& big_b,
                                                      const Rational& big_c) {
   std::vector<Rational> working(poly.rbegin(), poly.rend());   // ordem decrescente
@@ -623,9 +788,11 @@ std::pair<DensePoly, DensePoly> divide_by_monic_quad(const DensePoly& poly, cons
   return {DensePoly(quot.rbegin(), quot.rend()), DensePoly{working[n - 1], working[n - 2]}};
 }
 
-// Multiplicidade de lambda = u + w*sqrt(d) em poly: divisoes EXATAS repetidas pelo polinomio
-// minimo t^2 - 2u*t + (u^2 - w^2*d) (d nao-quadrado => irreducivel sobre Q; a raiz conjugada
-// herda a multiplicidade — fatos de Galois, nada de palpite). Aritmetica puramente racional.
+/**
+ * @details Certifica a multiplicidade de u + w√d por divisões exatas pelo polinômio mínimo.
+ * @return Contagem de divisões exatas.
+ * @note Irredutível sobre Q quando d não é quadrado.
+ */
 std::optional<long long> certified_multiplicity(const DensePoly& poly, const RadicalSplit& split) {
   const Rational middle = canon_rat_neg(canon_rat_mul(split.u, Rational{2}));   // -2u
   const Rational wd = canon_rat_mul(canon_rat_mul(split.w, split.w), split.d);
@@ -641,8 +808,10 @@ std::optional<long long> certified_multiplicity(const DensePoly& poly, const Rad
   return count;
 }
 
-// Prova (i) do VALOR: p(lambda) ≡ 0 EXATO. Usa o RESIDUO (pos-deflacao): dividir por fatores
-// (t - r) com r racional diferente de lambda preserva raizes e multiplicidades das restantes.
+/**
+ * @details Prova que λ é raiz do resíduo pós-deflação.
+ * @return true se p(λ) ≡ 0 é provado.
+ */
 bool root_value_proven(const DensePoly& residual, const Expression& lambda) {
   auto established = square_proof(lambda);   // nao-const: residual_proven_zero consome por referencia
   if (!established) return false;
@@ -650,9 +819,11 @@ bool root_value_proven(const DensePoly& residual, const Expression& lambda) {
                               *established);
 }
 
-// Entrada para um autovalor RADICAL de residuo: valor PROVADO (i) via canonicalização;
-// multiplicidade certificada por divisao pelo polinomio minimo; complexos/formas estranhas
-// recusados. eigenspace_basis permanece VAZIA = ausência geometrica honesta.
+/**
+ * @details Monta uma entrada certificada para autovalor radical de resíduo.
+ * @return Entrada, ou nullopt se valor, decomposição ou multiplicidade não provados.
+ * @note A base permanece vazia: ausência geométrica honesta.
+ */
 std::optional<CertifiedRoot> residual_root_entry(const DensePoly& residual,
                                                 const Expression& lambda) {
   if (!root_value_proven(residual, lambda)) return std::nullopt;
@@ -667,8 +838,10 @@ std::optional<CertifiedRoot> residual_root_entry(const DensePoly& residual,
   return entry;                                        // basis vazia: gap geometrico declarado
 }
 
-// Residuos fechaveis: quadratico direto; quartico bicustrato ou Ferrari com resolvente
-// racional-quadrada. Cubico preso (trig/Cardano-cubo) e grau >= 5 permanecem ausentes.
+/**
+ * @details Fecha as raízes de resíduos quadráticos, biquadrados ou quartos de Ferrari.
+ * @return Raízes, ou nullopt se cubo preso ou grau >= 5.
+ */
 std::optional<std::vector<Expression>> closed_residual_roots(const DensePoly& residual) {
   if (residual.size() == 3)
     return solver_detail::quadratic_roots(residual[2], residual[1], residual[0]);
@@ -679,8 +852,10 @@ std::optional<std::vector<Expression>> closed_residual_roots(const DensePoly& re
   return std::nullopt;
 }
 
-// Pares racionais coletados da deflacao: contagem de multiplicidade por agrupamento exato,
-// ordem crescente deterministica; nucleos vazios (contradição) => fail-closed.
+/**
+ * @details Agrupa raízes racionais deflacionadas com multiplicidades e núcleos.
+ * @return Entradas certificadas ordenadas, ou nullopt se algum núcleo é vazio.
+ */
 std::optional<std::vector<CertifiedRoot>> rational_entries(const RatGrid& grid,
                                                            std::vector<Rational> found) {
   internal::small_sort(found.begin(), found.end());
@@ -704,6 +879,12 @@ std::optional<std::vector<CertifiedRoot>> rational_entries(const RatGrid& grid,
 bool route_residual_rational(const DensePoly& residual, const Expression& lambda,
                              std::vector<Rational>* found);
 
+/**
+ * @details Adiciona as raízes do resíduo fechado, racionais a found e radicais a roots.
+ * @param found Raízes racionais, acumuladas.
+ * @param roots Entradas radicais, acumuladas.
+ * @return true se o resíduo está vazio ou todas as raízes foram tratadas.
+ */
 bool append_residual_entries(const DensePoly& residual,
                              std::vector<Rational>* found, std::vector<CertifiedRoot>* roots) {
   if (residual.size() < 2) return true;                 // split total: nada restante
@@ -721,8 +902,10 @@ bool append_residual_entries(const DensePoly& residual,
   return true;
 }
 
-// Fechamento: soma das multiplicidades PRECISA ser o grau (invariante contra sub-contagens);
-// valores duplicados entre canais => inconsistencia => ausencia.
+/**
+ * @details Fecha um resultado de grau >= 3 verificando a soma das multiplicidades.
+ * @return EigenResult, ou nullopt se a soma difere do grau ou há valores duplicados.
+ */
 std::optional<EigenResult> finish_higher(const std::vector<CertifiedRoot>& roots, long long degree) {
   long long total = 0;
   for (const CertifiedRoot& root : roots) total += root.multiplicity;
@@ -737,8 +920,10 @@ std::optional<EigenResult> finish_higher(const std::vector<CertifiedRoot>& roots
   return result;
 }
 
-// Residuo linear (grau 1 apos deflacao): raiz unica por divisao exata em Q — as candidatas
-// por divisores do termo constante podem nao incluir fracoes (ex.: t - 3/2).
+/**
+ * @details Absorve um resíduo linear (grau 1) como raiz racional exata.
+ * @return true se não é linear ou a raiz foi absorvida; false se a divisão falhar.
+ */
 bool absorb_linear_residual(DensePoly& residual, std::vector<Rational>& found) {
   if (residual.size() != 2) return true;
   const auto root = canon_rat_div(canon_rat_neg(residual[0]), residual[1]);
@@ -748,9 +933,11 @@ bool absorb_linear_residual(DensePoly& residual, std::vector<Rational>& found) {
   return true;
 }
 
-// Raiz RACIONAL de residuo (defensivo — ex.: raiz dupla sobrevivente ate o residuo quadratico):
-// a multiplicidade e CONTADA por divisoes sinteticas exatas e o valor volta a `found`, onde
-// rational_entries agrupa tudo com uma unica verdade de contagem.
+/**
+ * @details Conta a multiplicidade de uma raiz racional por divisões sintéticas exatas.
+ * @param found Raízes, acumuladas.
+ * @return true se contada pelo menos uma vez em found; false se não racional ou sem divisão.
+ */
 bool route_residual_rational(const DensePoly& residual, const Expression& lambda,
                              std::vector<Rational>* found) {
   const auto value = detail::try_rational_entry(lambda);
@@ -768,6 +955,11 @@ bool route_residual_rational(const DensePoly& residual, const Expression& lambda
   return true;
 }
 
+/**
+ * @details Resolve o caso racional de grau >= 3 por charpoly, deflação e fechamento.
+ * @return Resultado, ou nullopt quando charpoly, deflação ou fechamento falham.
+ * @note ResourceLimit quando a sonda atinge o teto.
+ */
 std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid& grid) {
   const auto dense = charpoly_dense(grid);
   if (!dense) return std::nullopt;
@@ -827,11 +1019,11 @@ EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   return finished(result);
 }
 
-// [SHC-056/DEC-51] Gate de dominio Q(atomos-livres) do charpoly simbolico: um elemento
-// PARTICIPA se for Rational EXATO ou contiver ao menos um token Symbol livre (Fn-opacos como
-// sin(x) herdam o precedente SLD-05 + o determinante que ja os publica como atomos OPAcos).
-// Irracionais puramente NUMERICOS (radicais, pi/e, Numeric) PERMANECEM em recusa — alinhamento
-// com a politica decimal da casa; consumidor-medido pedindo isso volta ao arbitro.
+/**
+ * @details Testa se uma entrada participa do domínio Q(átomos livres) do charpoly simbólico.
+ * @return true se racional exato ou contém símbolo livre.
+ * @note Irracionais puramente numéricos não participam.
+ */
 bool dec51_entry_participates(const Expression& entry) {
   if (entry.is_null()) return false;
   std::vector<Expression> pending{entry};
@@ -844,9 +1036,11 @@ bool dec51_entry_participates(const Expression& entry) {
   return entry.type() == NodeType::Rational;
 }
 
-// [SHC-056/DEC-51] det(tI - A) sobre a machinery canonica do DONO UNICO: determinant() roteia
-// para symbolic_determinant/mat03_det — teto kMat03MaxDim e orcamento VIAJAM com ela, nada aqui
-// reimprime algebra de cofator/Bareiss (padrao SLD-05). Fora do dominio => nullopt => ausencia.
+/**
+ * @details Calcula det(tI − A) simbólico via determinant() como dono único.
+ * @return Polinômio, ou nullopt fora do domínio Q(átomos) ou do teto.
+ * @note Nenhuma álgebra de cofator/Bareiss é reimplementada aqui.
+ */
 std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expression& variable) {
   const long long n = matrix.rows();
   for (long long row = 1; row <= n; ++row)
@@ -865,10 +1059,11 @@ std::optional<Expression> symbolic_charpoly(const Matrix& matrix, const Expressi
   return std::nullopt;
 }
 
-// [SHC-097] Guarda de colisao de binder (consumida por characteristic_polynomial abaixo): varre
-// TODOS os tokens Symbol da matriz — a mesma traversal conservadora do gate Q(atomos-livres)
-// DEC-51 — e responde true se algum carrega o nome-da-texto da variavel (comparacao por texto,
-// nao por Identifier completo: conservador contra variantes de Origin, ausencia sobre suposicao).
+/**
+ * @details Testa se algum símbolo da matriz tem o mesmo nome de texto que a variável.
+ * @return true se há colisão.
+ * @note Comparação por texto, conservadora.
+ */
 bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
   // Local nomeado: Identifier temporario morre ao fim da expressao (string_view dangling,
   // mesmo padrao medido sob ASan em ode_special.cpp).

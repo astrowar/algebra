@@ -31,6 +31,11 @@ std::optional<Rational> NumericalResult::trusted_value() const {
 
 namespace {
 
+/**
+ * @details Converte um componente de aproximação no contrato unificado.
+ * @return NumericalResult com o componente quando confiável, sem resíduo fabricado.
+ * @note precision_digits permanece 0, pois os dígitos não são recuperáveis do witness-fonte.
+ */
 NumericalResult bridge_component(const Approximation& component, NumericStatus status,
                                  FailureKind failure, long long iterations,
                                  NumericalMethod method) {

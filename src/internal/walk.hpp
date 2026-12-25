@@ -22,8 +22,12 @@ namespace symmath {
 using LevelVisitor =
     std::function<std::optional<Expression>(const Expression&, long long depth)>;
 
-// Reescreve os nos qualifying sob o LevelSpec e reconstrui a arvore. Sem qualificacoes, o
-// resultado e estruturalmente igual a entrada (arvore NOVA, mesmo conteudo).
+/**
+ * @details Reescreve os nós que qualificam sob o LevelSpec em pré-ordem, reconstruindo a árvore.
+ * @param spec Especificação de níveis (profundidade e inclusão da raiz).
+ * @param visit Chamável aplicado a cada nó qualificado; std::nullopt mantém o nó original.
+ * @return Árvore reescrita (nova, mesmo conteúdo quando nada qualifica).
+ */
 Expression rewrite_levels(const Expression& root, const LevelSpec& spec,
                           const LevelVisitor& visit);
 
@@ -32,14 +36,25 @@ Expression rewrite_levels(const Expression& root, const LevelSpec& spec,
 // LeftmostInnermost em definitions.cpp. A semantica de qualificacao e de retorno eh a mesma
 // de rewrite_levels; o depth nao e exposto ao visit porque pos-ordem so interessa o proprio no.
 using PostLevelVisitor = std::function<std::optional<Expression>(const Expression&)>;
+/**
+ * @details Reescreve os nós que qualificam sob o LevelSpec em pós-ordem, filhos antes do nó atual.
+ * @param spec Especificação de níveis (profundidade e inclusão da raiz).
+ * @param visit Chamável aplicado a cada nó qualificado; std::nullopt mantém o nó original.
+ * @return Árvore reescrita (nova, mesmo conteúdo quando nada qualifica).
+ */
 Expression rewrite_postorder(const Expression& root, const LevelSpec& spec,
                              const PostLevelVisitor& visit);
 
-//Indices lineares dos nos na ordem de percorrido (pre-order) — base de ReplacePart.
+/**
+ * @details Lista os ponteiros de nós da árvore em ordem pré-ordem.
+ * @return Índices lineares dos nós, raiz primeiro, filhos em ordem de aparecimento.
+ */
 std::vector<const Node*> linear_index(const Expression& root);
 
-// Pertinência estrutural numa lista de formas (igualdade de Expression).
-// Antes vivia como cópia idêntica em engine/{definitions,rules}.cpp.
+/**
+ * @details Testa se uma forma já aparece numa lista de formas por igualdade estrutural.
+ * @return Verdadeiro quando algum elemento é igual a `form`.
+ */
 bool form_seen(const std::vector<Expression>& seen, const Expression& form);
 
 }  // namespace symmath

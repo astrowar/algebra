@@ -90,13 +90,24 @@ bool Assumptions::has_nonzero(const Expression& x) const {
   });
 }
 
-// [ABSTRACT-S2F P1] Token de função restrito a Fn custom: paridade NÃO declara sobre símbolos
-// comuns (colisão com "inteiros pares"); nativos do catálogo nem chegam aqui (fábrica recusa).
+/**
+ * @details Retorna o token de identidade de uma função custom, ou Identifier() vazio.
+ * @param e Expressão examinada.
+ * @return Nome da função custom quando aplicável; vazio caso contrário.
+ * @note Símbolos comuns e funções nativas não produzem token.
+ */
 Identifier function_token_of(const Expression& e) {
   if (is_custom_function(e)) return custom_function_name(e);
   return Identifier();
 }
 
+/**
+ * @details Testa se um item casa com a espécie de paridade procurada por token ou igualdade estrutural.
+ * @param a Item examinado.
+ * @param kind Espécie procurada.
+ * @param f Função consultada.
+ * @return true quando a espécie coincide e o sujeito casa.
+ */
 bool parity_item_matches(const Assumption& a, PredicateKind kind, const Expression& f) {
   if (a.kind != kind) return false;
   if (expr_equal(a.subject, f)) return true;
@@ -176,6 +187,12 @@ SYMMATH_PREDICATE(real, PredicateKind::Real)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)
+/**
+ * @details Fabrica uma hipótese de paridade para uma função abstrata.
+ * @param kind Even ou Odd.
+ * @param f Função declarada.
+ * @return A hipótese em sucesso; erro InvalidArgument quando f não é função abstrata.
+ */
 Result<Assumption> make_function_parity(PredicateKind kind, const Expression& f) {
   // [ABSTRACT-S2F P1/P4] Só função ABSTRATA é sujeito legítimo de paridade: fn_identity
   // presente. Símbolo comum fica FORA ("n par" de INTEIRO é outra propriedade — sem canal
@@ -211,8 +228,15 @@ Result<Assumption> injective(const Expression& f, const Expression& domain) {
   return a;
 }
 
-// Núcleo compartilhado das duas fábricas de monotonicidade: exige os DOIS limites não-nulos.
-// Ordem/validez do intervalo NÃO são julgadas aqui (consumidor futuro valida — este lote declara).
+/**
+ * @details Fabrica uma hipótese de monotonicidade exigindo os dois limites.
+ * @param kind Increasing ou Decreasing.
+ * @param nome Nome usado nos motivos de recusa.
+ * @param f Função declarada.
+ * @param lo Limite inferior.
+ * @param hi Limite superior.
+ * @return A hipótese em sucesso; erro InvalidArgument quando sujeito ou limites são nulos.
+ */
 Result<Assumption> make_monotone(PredicateKind kind, const char* /*nome*/, const Expression& f,
                          const Expression& lo, const Expression& hi) {
   // reason é literal estático (Error.reason é const char*): distingue as duas fábricas.

@@ -30,13 +30,11 @@ struct LinearForm {
   Expression rest;    // constante 'b' (grau 0); nulo = ausente
 };
 
-/// Lê `expr` como forma linear em `var`. Recusa honesta (nullopt — ausência tipada, jamais
-/// palpite) quando: algum termo tem grau ≠ 0/1 na variável (x², x^-1...), há material de
-/// coeficiente que MENCIONA a variável (sin(x)·x etc.), ou expoente de pow(var,n) não-inteiro.
-///Montagem determinística espelhando o algoritmo histórico do solver: termos zerados são
-/// ignorados; líderes/constantes de múltiplos termos acumulam por make_add na ordem de
-/// primeira aparição; materiais de coeficiente de um termo montam por make_mul na ordem
-/// encontrada; coeficiente unitário vira number(1) apenas quando o termo é a própria variável.
+/**
+ * @details Lê uma expressão como forma linear a·v + b na variável indicada.
+ * @param var Variável da forma linear.
+ * @return Coeficiente e resto da forma, ou std::nullopt quando algum termo tem grau diferente de 0 ou 1, um coeficiente menciona a variável ou um expoente de pow(var, n) não é inteiro.
+ */
 std::optional<LinearForm> linear_form(const Expression& expr, const Expression& var);
 
 }  // namespace internal

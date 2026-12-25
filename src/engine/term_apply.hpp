@@ -15,12 +15,21 @@
 
 namespace symmath {
 
-// Beta-reducao de uma aplicacao: se a cabeca for Lambda com arity compativel, reduce
-// iteradamente ate estabilizar (com teto interno contra redexes pathologicos); caso
-// contrario devolve a propria aplicacao (forma final observavel).
+/**
+ * @details Reduz uma aplicação beta até estabilizar ou até o teto interno de rodadas.
+ * @param application Aplicação a reduzir.
+ * @return Forma reduzida ou última forma observável; acima do teto, a redução retorna a forma parcial.
+ * @note Aplicação parcial permanece como está; Hold e Inactive nunca avaliam.
+ */
 Expression beta_reduce(const Expression& application);
 
-// apply_term materializado: aplica `function_term` ao argumento e reduz o que for reduzivel.
+/**
+ * @details Aplica um termo funcional a um argumento e reduz o que for reduzível.
+ * @param function_term Termo funcional a aplicar.
+ * @param argument Único argumento da aplicação.
+ * @return Forma aplicada e reduzida, ou nullopt para termo nulo ou teto beta excedido.
+ * @note Hold e Inactive devolvem a aplicação construída sem reduzir.
+ */
 std::optional<Expression> term_apply(const Expression& function_term, const Expression& argument);
 
 // [BATCH-engine-diag / SHC-205] Outcome channel with a NAMED exceedance signal. Measured defect class:
@@ -35,6 +44,13 @@ struct TermApplyOutcome {
   long long rounds_used = 0;    // beta rounds consumed
 };
 
+/**
+ * @details Aplica um termo funcional a um argumento com canal nomeado de teto beta.
+ * @param function_term Termo funcional a aplicar.
+ * @param argument Único argumento da aplicação.
+ * @return TermApplyOutcome com a última forma observável, convergência e rodadas usadas.
+ * @note converged é falso somente quando o teto interno de rodadas é excedido sem estabilizar.
+ */
 TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expression& argument);
 
 }  // namespace symmath

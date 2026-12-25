@@ -37,6 +37,11 @@ enum class RationalShapeVerdict {
   OutOfBudget           ///< orçamento canonico esgotado durante a normalização (ausência honesta)
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável do veredito de análise racional indicado.
+ * @param verdict veredito a nomear
+ * @return Literal em snake_case (ex.: "not_a_rational_ratio"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* rational_shape_verdict_name(RationalShapeVerdict verdict);
 
 /// Caso da assíntota HORIZONTAL segundo Thm 11.16 (grau m do numerador vs n do den, na forma
@@ -49,6 +54,11 @@ enum class HorizontalAsymptoteCase {
   SlantReplaces         ///< m == n+1: a oblíqua ocupa o lugar; horizontal fica ausente
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável do caso de assíntota horizontal indicado.
+ * @param k caso a nomear
+ * @return Literal em snake_case (ex.: "none_by_degree"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* horizontal_asymptote_case_name(HorizontalAsymptoteCase k);
 
 /// Completude da ENUMERAÇÃO dos zeros reais do denominador reduzido q₁ (Thm 11.8 exige todos
@@ -64,6 +74,11 @@ enum class RealRootCompleteness {
   ResidualOutOfScanScope    ///< factor residual de grau ≥ 3 sem decisão aqui (fronteira medida)
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável da completude de enumeração de raízes reais indicada.
+ * @param k completude a nomear
+ * @return Literal em snake_case (ex.: "complete_rational_split"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* real_root_completeness_name(RealRootCompleteness k);
 
 /// Um BURACO (Thm 11.12): a é raiz comum CANCELADA entre num e den; o ponto
@@ -104,16 +119,25 @@ struct RationalShapeReport {
   RealRootCompleteness real_root_completeness = RealRootCompleteness::Unknown;
   Assumptions conditions;                   // hipóteses de normalização, se algum dia houver
 
+/**
+ * @details Indica se a análise de forma racional foi concluída como quociente polinomial analisado.
+ * @note True quando verdict é Analyzed.
+ */
   SYMMATH_API bool resolved() const { return verdict == RationalShapeVerdict::Analyzed; }
 };
 
-/// Face canônica: num/den já dados como expressões polynomial em `variable`.
+/**
+ * @details Face canônica: num/den já dados como expressões polynomial em `variable`.
+ * @return RationalShapeReport produzido pela operação.
+ */
 SYMMATH_API RationalShapeReport analyze_rational(const Expression& numerator,
                                                  const Expression& denominator,
                                                  const Expression& variable);
 
-/// Face de expressão única: f é qualquer quociente; a decomposição usa a mesma forma
-/// racional canônica do motor de limites (sem segunda verdade sintática).
+/**
+ * @details Face de expressão única: f é qualquer quociente; a decomposição usa a mesma forma racional canônica do motor de limites (sem segunda verdade sintática).
+ * @return RationalShapeReport produzido pela operação.
+ */
 SYMMATH_API RationalShapeReport analyze_rational(const Expression& ratio,
                                                  const Expression& variable);
 

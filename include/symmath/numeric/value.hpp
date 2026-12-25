@@ -32,6 +32,10 @@ namespace symmath {
 // Como o erro foi obtido. Rigorous exige aritmética exata/provada; Estimated é adaptação clássica.
 enum class BoundKind { Rigorous, Estimated, Unknown };
 
+/**
+ * @details Devolve o nome diagnóstico do tipo de cota de erro.
+ * @return Nome ASCII do tipo de cota, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* bound_kind_name(BoundKind kind);
 
 // Motivos pelos quais um cálculo numérico parou. Separados de FailureKind: este diz SOBRE O MÉTODO,
@@ -48,6 +52,10 @@ enum class NumericStatus {
   NotConverged
 };
 
+/**
+ * @details Devolve o nome diagnóstico do status numérico.
+ * @return Nome ASCII do status, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* numeric_status_name(NumericStatus status);
 
 enum class NumericWarning {
@@ -63,6 +71,10 @@ enum class NumericWarning {
   BoundaryDigitized
 };
 
+/**
+ * @details Devolve o nome diagnóstico do aviso numérico.
+ * @return Nome ASCII do aviso, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* numeric_warning_name(NumericWarning warning);
 
 // Valor com raio: |verdadeiro - value| <= error. Error zero com BoundKind::Rigorous significa EXATO.
@@ -71,15 +83,23 @@ struct Approximation {
   Rational error;                        // nunca negativo por construção
   BoundKind bound = BoundKind::Unknown;
 
+  /**
+   * @details Verifica se a aproximação tem rastreio de erro confiável.
+   * @return true quando bound não é Unknown.
+   */
   SYMMATH_API bool trustworthy() const { return bound != BoundKind::Unknown; }
+  /**
+   * @details Verifica se a aproximação é exata.
+   * @return true quando bound é Rigorous e error é zero.
+   */
   SYMMATH_API bool exact() const { return bound == BoundKind::Rigorous && error.is_zero(); }
 };
 
-// Leitura defensiva ADITIVA (DEC-07=B / F10 item 2): o único caminho SONORO de sair um valor
-// daqui. O default Approximation{} tem value==Rational() — um ZERO MÁGICO para quem lê `.value`
-// sem checar `trustworthy()`. Esta função devolve std::nullopt em toda aproximação não
-// confiável: ausência tipada no lugar do zero silencioso. Quem usar `.value` diretamente assume
-// a checagem manual (pinada em goldens: default => nullopt; Rigorous/Estimated => o valor).
+/**
+ * @details Devolve o valor racional de uma aproximação confiável.
+ * @return O valor racional quando a aproximação é confiável, ou std::nullopt em caso contrário.
+ * @note O default Approximation{} devolve nullopt, sem zero mágico.
+ */
 SYMMATH_API std::optional<Rational> trusted_value(const Approximation& approximation);
 
 // Parte imaginária tem o mesmo rastreio: complexos não têm ordem total, então comparação aqui seria
@@ -119,20 +139,20 @@ struct NumericOptions {
   bool record_trace = false;
 };
 
-// N[expr, n]: avaliação com dígitos declarados. NÃO é stub: quando a trajetória do argumento é
-// EXATA em Q, devolve Approximation com BoundKind::Rigorous e error 0 (trajetória auditável via
-// trace); fora da aritmética exata (pi, sqrt(2), transcendentes em pontos racionais) devolve
-// ausência honesta (absent/Unknown) em vez de fabricar valor. digits <= 0 é rejeitado.
-// Implementação: src/numeric/value.cpp (n_value).
+/**
+ * @details Avalia a expressão com dígitos declarados quando a trajetória é exata em Q.
+ * @param digits dígitos declarados; valores <= 0 são rejeitados.
+ * @return Result com Approximation Rigorous de erro zero, ou erro de ausência honesta fora da aritmética exata.
+ */
 SYMMATH_API Result<Approximation> n_value(const Expression& expression, long long digits,
                                   const Assumptions& assumptions = {});
 
-// [P1-a/§5.0] Face IRMÃ gaussiana: mesma política de n_value, porém a trajetória pode dobrar em
-// Q(i) EXATO (literal "I", complex_number e combinações Add/Mul/Pow-inteiro literais). Quando
-// fecha, publica ComplexApproximation com re/im independentes RIGOROSAS e error zero; fora da
-// aritmética exata em Q(i) (branch semantics de pow(-1,1/2), pi, ilha double) permanece AUSÊNCIA
-// honesta — ausência != palpite. O n_value original NÃO muda: trajetórias reais seguem idênticas
-// bit-a-bit (goldens preservados). Implementação: src/numeric/value.cpp.
+/**
+ * @details Avalia a expressão com dígitos declarados quando a trajetória é exata em Q(i).
+ * @param digits dígitos declarados; valores <= 0 são rejeitados.
+ * @return Result com ComplexApproximation Rigorous de erro zero, ou erro de ausência honesta fora da aritmética exata em Q(i).
+ * @note Primeiro tenta a trajetória real em Q, idêntica a n_value.
+ */
 SYMMATH_API Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits,
                                                 const Assumptions& assumptions = {});
 

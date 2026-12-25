@@ -226,8 +226,11 @@ namespace {
 
 using Bindings = std::vector<std::pair<Identifier, Expression>>;
 
-// Identidade da cabeça de um nó (Symbol/Constant/Fn/custom_function) — usada
-// por Headed e pela troca de cabeçalho de apply_at_levels.
+/**
+ * @details Obtém a identidade da cabeça de um termo, quando ele carrega uma.
+ * @param term Termo cuja cabeça é consultada.
+ * @return Identifier de Symbol, Constant, função customizada ou função do catálogo; vazio quando o termo não tem cabeça identificável.
+ */
 Identifier head_identifier(const Expression& term) {
   if (term.type() == NodeType::Symbol || term.type() == NodeType::Constant)
     return term.symbol_identity();
@@ -241,7 +244,13 @@ Identifier head_identifier(const Expression& term) {
   return Identifier();
 }
 
-// Variável sem nome age como curinga sem vínculo; repetição exige expr_equal.
+/**
+ * @details Registra uma ligação somente se for consistente com as já coletadas.
+ * @param bindings Ligações acumuladas, atualizadas.
+ * @param name Nome da ligação.
+ * @param value Expressão a ligar.
+ * @return true quando o nome está vazio ou a nova ligação é consistente; repetição do mesmo nome exige igualdade estrutural.
+ */
 bool bind_consistent(Bindings& bindings, const Identifier& name, const Expression& value) {
   if (name.empty()) return true;
   for (const auto& entry : bindings)
@@ -250,12 +259,25 @@ bool bind_consistent(Bindings& bindings, const Identifier& name, const Expressio
   return true;
 }
 
+/**
+ * @details Testa se um predicado de padrão está presente e é verdadeiro para um candidato.
+ * @param pattern Padrão cujo predicado é testado.
+ * @param candidate Candidato avaliado pelo predicado.
+ * @return true somente quando o predicado existe e retorna verdadeiro.
+ */
 bool predicate_holds(const Pattern& pattern, const Expression& candidate) {
   return static_cast<bool>(pattern.test) && pattern.test(candidate);
 }
 
 bool match_node(const Expression& expression, const Pattern& pattern, Bindings& bindings);
 
+/**
+ * @details Testa um padrão alternativo tentado ramificação a ramificação.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão alternativo cujas ramificações são tentadas.
+ * @param bindings Ligações acumuladas, atualizadas somente em sucesso.
+ * @return true quando alguma ramificação casa; a primeira ramificação que casa vence.
+ */
 bool match_alternative(const Expression& expression, const Pattern& pattern, Bindings& bindings) {
   for (const Pattern& branch : pattern.parts) {
     Bindings trial = bindings;
@@ -267,9 +289,11 @@ bool match_alternative(const Expression& expression, const Pattern& pattern, Bin
   return false;
 }
 
-// Nome capturável efetivo de um padrão: Variable/Named usam o próprio;
-// Conditional/OptionalPart encaminham para o inner (x_/;pred$:fb ainda sabe
-// QUE nome recebe o fallback); Except encaminha para o inner (parts[1]).
+/**
+ * @details Obtém o nome capturável efetivo de um padrão, encaminhando padrões compostos.
+ * @param pattern Padrão consultado.
+ * @return Nome de Variable ou Named, ou nome do padrão interno de Conditional, OptionalPart ou Except.
+ */
 Identifier effective_name(const Pattern& pattern) {
   switch (pattern.kind) {
     case PatternKind::Variable:
@@ -285,6 +309,13 @@ Identifier effective_name(const Pattern& pattern) {
   }
 }
 
+/**
+ * @details Testa um padrão de parte opcional, usando o fallback quando o interno não casa.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão OptionalPart.
+ * @param bindings Ligações acumuladas, atualizadas em casamento.
+ * @return true quando o interno casa ou o fallback vincula o nome efetivo; sem fallback, sem vínculo.
+ */
 bool match_optional(const Expression& expression, const Pattern& pattern, Bindings& bindings) {
   if (pattern.parts.empty()) return true;
   const Pattern& inner = pattern.parts[0];
@@ -299,11 +330,21 @@ bool match_optional(const Expression& expression, const Pattern& pattern, Bindin
   return bind_consistent(bindings, target, pattern.fallback);
 }
 
+/**
+ * @details Testa se um padrão é uma parte de sequência dentro de uma lista de padrões.
+ * @param pattern Padrão consultado.
+ * @return true para Sequence ou SequenceAny.
+ */
 bool is_sequence_part(const Pattern& pattern) {
   return pattern.kind == PatternKind::Sequence || pattern.kind == PatternKind::SequenceAny;
 }
 
-// Quantos padrões posicionais (não-sequência) ainda vêm a partir de `from`.
+/**
+ * @details Conta quantos padrões posicionais, não-sequência, vêm a partir de uma posição.
+ * @param parts Lista de padrões.
+ * @param from Índice inicial da contagem.
+ * @return Número de padrões não-sequência em parts[from..].
+ */
 std::size_t count_fixed(const std::vector<Pattern>& parts, std::size_t from) {
   std::size_t fixed = 0;
   for (std::size_t i = from; i < parts.size(); ++i)
@@ -314,10 +355,16 @@ std::size_t count_fixed(const std::vector<Pattern>& parts, std::size_t from) {
 bool match_parts(const std::vector<Expression>& args, std::size_t ai,
                  const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings);
 
-// Sequência (`__`/`___`/Repeated): tenta contagens na ordem Longest (descendente)
-// ou Shortest (ascendente), casa `element` em cada consumido (com rollback) e só
-// então liga `name` ao List dos consumidos. Backtracking: a primeira contagem
-// que permite casar o RESTO vence — igual ao primeiro match do ReplaceList.
+/**
+ * @details Casa uma parte de sequência com backtracking sobre contagens, respeitando limites.
+ * @param args Argumentos a consumir.
+ * @param ai Índice atual em args.
+ * @param parts Lista de padrões.
+ * @param pi Índice atual em parts.
+ * @param bindings Ligações acumuladas, atualizadas em casamento.
+ * @return true quando alguma contagem permite casar o elemento e o restante; a ordem segue longest.
+ * @note O nome da sequência, quando presente, liga um List dos elementos consumidos.
+ */
 bool match_sequence_part(const std::vector<Expression>& args, std::size_t ai,
                          const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings) {
   const Pattern& pattern = parts[pi];
@@ -353,6 +400,15 @@ bool match_sequence_part(const std::vector<Expression>& args, std::size_t ai,
   return false;
 }
 
+/**
+ * @details Casa padrões posicionais contra argumentos, com backtracking nas partes de sequência.
+ * @param args Argumentos a casar.
+ * @param ai Índice atual em args.
+ * @param parts Lista de padrões.
+ * @param pi Índice atual em parts.
+ * @param bindings Ligações acumuladas, atualizadas em casamento.
+ * @return true somente quando todos os padrões casam e todos os argumentos são consumidos.
+ */
 bool match_parts(const std::vector<Expression>& args, std::size_t ai,
                  const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings) {
   if (pi == parts.size()) return ai == args.size();
@@ -366,13 +422,25 @@ bool match_parts(const std::vector<Expression>& args, std::size_t ai,
   return true;
 }
 
-// Partições posicionais de args contra parts (recursivo, com backtracking nas
-// sequências); sem sequência a aridade é estrita.
+/**
+ * @details Casa uma lista de padrões contra uma lista de argumentos, em ordem.
+ * @param args Argumentos a casar.
+ * @param parts Padrões posicionais.
+ * @param bindings Ligações acumuladas, atualizadas em casamento.
+ * @return true somente quando todos os padrões casam e todos os argumentos são consumidos.
+ */
 bool match_arguments(const std::vector<Expression>& args, const std::vector<Pattern>& parts,
                      Bindings& bindings) {
   return match_parts(args, 0, parts, 0, bindings);
 }
 
+/**
+ * @details Casa um padrão contra um nó, coletando ligações consistentes.
+ * @param expression Expressão candidata.
+ * @param pattern Padrão a casar.
+ * @param bindings Ligações acumuladas, atualizadas em casamento.
+ * @return true somente quando o padrão casa na raiz; expressão nula nunca casa.
+ */
 bool match_node(const Expression& expression, const Pattern& pattern, Bindings& bindings) {
   if (expression.is_null()) return false;
   switch (pattern.kind) {
@@ -471,8 +539,12 @@ bool match_q(const Expression& expression, const Pattern& pattern) {
 
 namespace {
 
-// Lado direito avaliado APENAS quando o padrão casa (:> tardia é natural aqui: a construção
-// é uma closure invocada no momento da aplicação). Resultado nulo conta como não-aplicada.
+/**
+ * @details Aplica a primeira regra que casa em um nó, avaliando o lado direito somente em casamento.
+ * @param node Nó candidato.
+ * @param rules Regras tentadas em ordem.
+ * @return Forma produzida pela primeira regra que casa, ou nullopt quando nenhuma regra produz forma não nula.
+ */
 std::optional<Expression> first_rewrite(const Expression& node,
                                         const std::vector<RewriteRule>& rules) {
   for (const RewriteRule& rule : rules) {
@@ -484,6 +556,13 @@ std::optional<Expression> first_rewrite(const Expression& node,
   return std::nullopt;
 }
 
+/**
+ * @details Executa uma passada de reescrita nos níveis dados, uma reescrita por nó.
+ * @param root Raiz percorrida.
+ * @param rules Regras tentadas em ordem.
+ * @param levels Níveis onde aplicar.
+ * @return Árvore após uma passada.
+ */
 Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& rules,
                         const LevelSpec& levels) {
   return rewrite_levels(root, levels, [&](const Expression& node, long long) {
@@ -491,15 +570,14 @@ Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& 
   });
 }
 
-// Ponto fixo acotado: para quando duas passadas coincidem. Os DOIS tetos de ResourceLimits
-// (nós/iterações) são hoje CANAL-HONESTO (SHC-152, auditoria c26): antes devolviam a última forma
-// SILENCIOSAMENTE — ausência-disfarçada-de-conclusão medida (regra doubling: 1023 nós sem sinal)
-// enquanto o canal-geral rewrite() reporta o MESMO limite como FailureKind::ResourceLimit.
-// Classe-canônica-do-teto-em-face-pura (fix-forward SHC-152 F1, qa-s152): reject_OVERFLOW —
-// "magnitude fora do intervalo, tipo distinto porque o chamador pode tratar à parte" (trap.hpp),
-// precedentemente usado no teto-de-ordem-de-series (src/calculus/series.cpp); reject() simples
-// documenta "entrada inválida", e aqui a entrada é VÁLIDA — o que estoura é o ORÇAMENTO.
-// SOMENTE o ponto-de-parada muda: mecânica-de-reescrita e semântica-das-ocorrências intactas.
+/**
+ * @details Reescreve iteradamente até estabilizar, acotada por tetos de iteração e nós.
+ * @param root Raiz reescrita.
+ * @param rules Regras tentadas em ordem.
+ * @param levels Níveis onde aplicar.
+ * @return Forma estabilizada.
+ * @note Estouro de teto de iteração, nós ou memória é rejeição de overflow, pois a entrada é válida e o orçamento é o que estoura.
+ */
 Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
                              const LevelSpec& levels) {
   const ResourceLimits limits = default_limits();
@@ -536,13 +614,24 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
   return result.value;  // inatingível: reject_overflow não retorna
 }
 
-// Troca de cabeçalho: operandos preservados; identidade extraída do termo quando existir.
+/**
+ * @details Troca a cabeça de um nó pelo termo dado, preservando os operandos.
+ * @param term Termo usado como nova cabeça.
+ * @param node Nó cujos operandos são preservados.
+ * @return Função customizada com a identidade do termo, ou aplicação do termo quando ele não tem identidade.
+ * @note Termo simbólico ou indefinido vira custom_function; demais termos caem em apply_function.
+ */
 Expression head_swap(const Expression& term, const Expression& node) {
   const Identifier head = head_identifier(term);
   if (!head.empty()) return custom_function(head, node.args());
   return apply_function(term, node.args());
 }
 
+/**
+ * @details Converte uma lista inicial de regras em vetor.
+ * @param rules Regras a coletar.
+ * @return Vetor com as regras na ordem dada.
+ */
 std::vector<RewriteRule> collect(const std::initializer_list<RewriteRule>& rules) {
   return std::vector<RewriteRule>(rules);
 }
@@ -555,12 +644,14 @@ Expression replace_all(const Expression& expression, const std::initializer_list
 
 namespace {
 
-// Núcleo da face única de replace_part (Index tipado — a face crua legada foi removida na
-// unificação A6): troca SOMENTE a posição endereçada — substituição ÚNICA do contrato (patterns.hpp), MESMO quando o
-// nó-objeto é compartilhado entre ramos (SHC-150). Endereçamento-por-posição-no-percorrido: o
-// contador de visitas pré-order casa termo-a-termo com linear_index (mesma ordem; cada posição
-// alcançante de um NodePtr compartilhado é uma entrada própria), então as demais posições que
-// alcancem o mesmo ponteiro permanecem intactas.
+/**
+ * @details Substitui somente a posição pré-ordem indicada de uma expressão.
+ * @param expression Expressão com a posição substituída.
+ * @param ord Ordinal pré-ordem, base 0, da posição a substituir.
+ * @param replacement Substituto.
+ * @return Expressão com apenas a posição indicada substituída.
+ * @note Posições que alcançam o mesmo ponteiro compartilhado permanecem intactas.
+ */
 Expression replace_at_position(const Expression& expression, long long ord,
                                const Expression& replacement) {
   long long seen = -1;
@@ -571,11 +662,12 @@ Expression replace_at_position(const Expression& expression, long long ord,
                         });
 }
 
-// Resolução D-index sobre a ordem pré-order (endereçamento base 1 canônico da casa):
-// Position n → enésima parte; FromEnd n → contada do fim; devolve a ORDINAL da parte selecionada.
-// All/Span são seleção múltipla e replace_part é substituição única: recusa nomeada em vez de
-// interpretação calada. Guarda local <1||>size cobre também o POD direto fora-da-faixa (recusa
-// nomeada; nunca leitura-fora-de-faixa nem no-op silencioso).
+/**
+ * @details Resolve um índice tipado para o ordinal pré-ordem da parte selecionada.
+ * @param order Ordem pré-ordem dos nós.
+ * @param index Índice Position ou FromEnd.
+ * @return Ordinal base 0 da parte selecionada, ou erro nomeado para posição fora de alcance, All, Span ou espécie desconhecida.
+ */
 Result<long long> indexed_ord(const std::vector<const Node*>& order, const Index& index) {
   const auto size = static_cast<long long>(order.size());
   switch (index.kind) {

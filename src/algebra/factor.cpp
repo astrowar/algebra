@@ -17,19 +17,32 @@ namespace symmath {
 
 namespace {
 
-// Monta o produto final: conteúdo (quando != 1) vezes os fatores primitivos.
+/**
+ * @details Monta o produto final de fatores fatorados.
+ * @param factors Fatores do produto.
+ * @return Número 1 para lista vazia, fator único para um fator, ou produto make_mul caso contrário.
+ */
 Expression assemble(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   if (factors.empty()) return number(1);
   if (factors.size() == 1) return factors[0];
   return make_mul(factors);
 }
 
+/**
+ * @details Constrói a expressão racional de um conteúdo de Gauss.
+ * @param content Racional de conteúdo.
+ * @return Expressão racional com numerador e denominador do conteúdo.
+ */
 Expression content_expression(const Rational& content) {
   return rational(content.numerator(), content.denominator());
 }
 
-// Shared product assembly for factor() and factor_report(): content (when != 1) times the
-// primitive factors, rebuilt through the atom registry. Single source of the rendering order.
+/**
+ * @details Monta o produto final de um resultado de fatoração com conteúdo e peças.
+ * @param factored Resultado de fatoração.
+ * @param atoms Registro de átomos para reconstrução.
+ * @return Produto com conteúdo não unitário e peças reconstruídas com multiplicidades.
+ */
 Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& atoms) {
   std::vector<Expression> factors;
   if (!(factored.content == Rational(static_cast<long long>(1))))
@@ -46,6 +59,14 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
 // interrupção por orçamento — o canal report precisa nomear os dois de forma diferente.
 enum class FactorFail { None, OutsideDomain, Interrupted };
 
+/**
+ * @details Fatora um polinômio sobre Q nomeando ausência por domínio ou por interrupção.
+ * @param expression Expressão a fatorar.
+ * @param assumptions Hipóteses usadas na normalização.
+ * @param fail Destino opcional do motivo de ausência.
+ * @param abort_reason Destino opcional do motivo nomeado de interrupção.
+ * @return Forma fatorada quando a normalização e a fatoração concluem; nullopt fora do domínio ou sob interrupção, com zero devolvido como número 0.
+ */
 std::optional<Expression> factor_polynomial(const Expression& expression,
                                             const Assumptions& assumptions,
                                             FactorFail* fail = nullptr,
@@ -65,8 +86,12 @@ std::optional<Expression> factor_polynomial(const Expression& expression,
   return assemble_pieces(*factored, normalized->atoms);
 }
 
-// [SHC-195] Report-channel implementation: DELEGA a factor_polynomial (mesma matemática de
-// factor()); só traduz a ausência nomeada para o canal report, sem reexecutar a varredura.
+/**
+ * @details Relata a fatoração delegando a factor_polynomial e traduzindo a ausência nomeada.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração.
+ * @return FrontierReport com a forma fatorada em sucesso; InvalidArgument fora do domínio e ResourceLimit com motivo nomeado em interrupção.
+ */
 FrontierReport factor_report_impl(const Expression& expression, const Assumptions& assumptions) {
   FactorFail fail = FactorFail::None;
   const char* abort_reason = nullptr;
@@ -85,8 +110,12 @@ FrontierReport factor_report_impl(const Expression& expression, const Assumption
   return FrontierReport{*result, FailureKind::None, nullptr};
 }
 
-// Chave-átomo da variável em factor_terms: exige que `variable` normalize a um átomo puro
-// (expoente 1, coeficiente 1). Qualquer outra forma => ausência honesta (entrada devolvida).
+/**
+ * @details Obtém o átomo puro de uma variável para factor_terms.
+ * @param variable Variável consultada.
+ * @param assumptions Hipóteses da normalização.
+ * @return AtomId quando a variável normaliza a um átomo puro de expoente 1 e coeficiente 1; nullopt caso contrário.
+ */
 std::optional<AtomId> variable_atom(const Expression& variable,
                                     const Assumptions& assumptions) {
   CanonAtoms registry;
@@ -101,6 +130,12 @@ std::optional<AtomId> variable_atom(const Expression& variable,
   return entry.first.front().first;
 }
 
+/**
+ * @details Obtém o menor expoente de um átomo nos monômios de um polinômio canônico.
+ * @param poly Polinômio canônico consultado.
+ * @param atom Átomo cuja ocorrência é medida.
+ * @return Menor expoente presente; 0 quando o átomo é ausente ou o polinômio está vazio.
+ */
 long long min_exponent_of(const CanonPoly& poly, AtomId atom) {
   long long minimum = -1;
   for (const auto& entry : poly) {
@@ -113,8 +148,14 @@ long long min_exponent_of(const CanonPoly& poly, AtomId atom) {
   return minimum < 0 ? 0 : minimum;
 }
 
-// Resto após retirar (conteúdo, potência mínima da variável): coeficientes escalados por 1/c e
-// expoentes da variável reduzidos em m; monômios sem a variável ficam com expoente zero.
+/**
+ * @details Remove conteúdo e potência mínima de uma variável de um polinômio canônico.
+ * @param poly Polinômio ajustado.
+ * @param atom Átomo da variável.
+ * @param power Potência mínima removida.
+ * @param content Conteúdo removido.
+ * @return Polinômio com coeficientes divididos pelo conteúdo e expoentes da variável reduzidos.
+ */
 CanonPoly strip_var_power(const CanonPoly& poly, AtomId atom, long long power,
                           const Rational& content) {
   const Rational inverse = ef::reciprocal(content);
@@ -133,6 +174,13 @@ CanonPoly strip_var_power(const CanonPoly& poly, AtomId atom, long long power,
   return rest;
 }
 
+/**
+ * @details Extrai conteúdo e potência mínima de uma variável da forma fatorada de um polinômio.
+ * @param expression Expressão a fatorar por termos.
+ * @param variable Variável cuja potência mínima é extraída.
+ * @param assumptions Hipóteses usadas na normalização.
+ * @return Entrada intacta fora do domínio ou sem variável atômica; caso contrário, conteúdo, potência da variável e resto fatorados.
+ */
 Expression factor_terms_impl(const Expression& expression, const Expression& variable,
                              const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
@@ -160,21 +208,49 @@ Expression factor_terms_impl(const Expression& expression, const Expression& var
 
 }  // namespace
 
+/**
+ * @details Fatora um polinômio sobre Q sob hipóteses.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração.
+ * @return Forma fatorada; entrada intacta quando a fatoração falha ou é interrompida.
+ */
 Expression factor(const Expression& expression, const Assumptions& assumptions) {
   const auto result = factor_polynomial(expression, assumptions);
   return result ? *result : expression;
 }
 
+/**
+ * @details Fatora um polinômio sobre Q com hipóteses vazias.
+ * @param expression Expressão fatorada.
+ * @return Resultado de factor(expression, Assumptions{}).
+ */
 Expression factor(const Expression& expression) { return factor(expression, Assumptions{}); }
 
+/**
+ * @details Relata a fatoração sobre Q sob hipóteses.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração.
+ * @return FrontierReport com a forma fatorada em sucesso ou motivo nomeado de recusa.
+ */
 FrontierReport factor_report(const Expression& expression, const Assumptions& assumptions) {
   return factor_report_impl(expression, assumptions);
 }
 
+/**
+ * @details Relata a fatoração sobre Q com hipóteses vazias.
+ * @param expression Expressão fatorada.
+ * @return Resultado de factor_report(expression, Assumptions{}).
+ */
 FrontierReport factor_report(const Expression& expression) {
   return factor_report(expression, Assumptions{});
 }
 
+/**
+ * @details Fatora completamente um polinômio sobre Q sob hipóteses.
+ * @param expression Expressão fatorada.
+ * @param assumptions Hipóteses da fatoração.
+ * @return Forma completa sobre Q; delega a factor() sem alargar o domínio para extensões radicais.
+ */
 Expression factor_complete(const Expression& expression, const Assumptions& assumptions) {
   // Fatoração completa SOBRE Q. GAP documentado: extensões algébricas radicais (ex. x²−2 como
   // (x−√2)(x+√2)) exigiriam construir radicais nos fatores — fora do escopo 3a; devolve-se a
@@ -182,14 +258,30 @@ Expression factor_complete(const Expression& expression, const Assumptions& assu
   return factor(expression, assumptions);
 }
 
+/**
+ * @details Fatora completamente um polinômio sobre Q com hipóteses vazias.
+ * @param expression Expressão fatorada.
+ * @return Resultado de factor_complete(expression, Assumptions{}).
+ */
 Expression factor_complete(const Expression& expression) {
   return factor_complete(expression, Assumptions{});
 }
 
+/**
+ * @details Extrai os fatores que não dependem da variável indicada.
+ * @param expression Expressão fatorada por termos.
+ * @param variable Variável cuja dependência é separada.
+ * @return Forma com conteúdo, potência da variável e resto; entrada intacta fora do domínio.
+ */
 Expression factor_terms(const Expression& expression, const Expression& variable) {
   return factor_terms_impl(expression, variable, Assumptions{});
 }
 
+/**
+ * @details Lista os fatores de um polinômio sobre Q com multiplicidade.
+ * @param expression Expressão fatorada.
+ * @return FactorEntry por fator com multiplicidade; vetor vazio para entrada zero ou não polinomial.
+ */
 std::vector<FactorEntry> factor_list(const Expression& expression) {
   std::vector<FactorEntry> entries;
   const auto normalized = ef::normalize(expression, Assumptions{});
@@ -207,6 +299,11 @@ std::vector<FactorEntry> factor_list(const Expression& expression) {
   return entries;
 }
 
+/**
+ * @details Separa o conteúdo de Gauss de um polinômio e sua parte primitiva.
+ * @param expression Expressão separada.
+ * @return FactorTermsResult com conteúdo positivo e parte primitiva; campos nulos fora do domínio.
+ */
 FactorTermsResult factor_content_and_primitive(const Expression& expression) {
   FactorTermsResult result;   // ausências explícitas por padrão
   const auto normalized = ef::normalize(expression, Assumptions{});

@@ -31,55 +31,143 @@ namespace symmath {
 // gcd=1 e sinal no numerador — o par armazenado nunca precisa de re-normalização posterior).
 class GaussianValue {
  public:
+  /**
+   * @details Cria o zero exato em Q(i), (0, 0).
+   */
   GaussianValue() = default;                    // zero exato (0, 0)
-  // Membros especiais fora de linha (padrão ROM-PAS-6 do agregado público).
+  /**
+   * @details Destrói o valor gaussiano.
+   */
   SYMMATH_API ~GaussianValue();
+  /**
+   * @details Copia um valor gaussiano.
+   * @param other Valor copiado.
+   */
   SYMMATH_API GaussianValue(const GaussianValue&);
+  /**
+   * @details Move um valor gaussiano.
+   * @param other Valor movido.
+   */
   SYMMATH_API GaussianValue(GaussianValue&&) noexcept;
+  /**
+   * @details Atribui uma cópia de um valor gaussiano.
+   * @param other Valor copiado.
+   * @return Referência ao destino.
+   */
   SYMMATH_API GaussianValue& operator=(const GaussianValue&);
+  /**
+   * @details Atribui por movimento.
+   * @param other Valor movido.
+   * @return Referência ao destino.
+   */
   SYMMATH_API GaussianValue& operator=(GaussianValue&&) noexcept;
 
+  /**
+   * @details Retorna a parte real.
+   * @return Racional real.
+   */
   const Rational& real_part() const { return real_; }
+  /**
+   * @details Retorna a parte imaginária.
+   * @return Racional imaginário.
+   */
   const Rational& imaginary_part() const { return imaginary_; }
 
-  // Igualdade ESTRUTURAL field-a-field: dois pares canônicos iguais são o MESMO número — sem
-  // epsilon porque não há aproximação neste tipo (espírito de expr_equal no mundo Q(i)).
+  /**
+   * @details Testa igualdade estrutural campo a campo em Q(i).
+   * @param left Primeiro valor.
+   * @param right Segundo valor.
+   * @return true quando as partes reais e imaginárias coincidem.
+   */
   SYMMATH_API friend bool operator==(const GaussianValue& left, const GaussianValue& right);
 
-  // zero exato: re==0 && im==0 (sem epsilon — não há aproximação neste tipo).
+  /**
+   * @details Testa se o valor é o zero exato.
+   * @return true quando re e im são zero.
+   */
   SYMMATH_API bool is_zero() const;
 
  private:
-  SYMMATH_API GaussianValue(Rational real_part, Rational imaginary_part);   // via fábrica abaixo
+  /**
+   * @details Cria um valor gaussiano a partir das partes.
+   * @param real_part Parte real.
+   * @param imaginary_part Parte imaginária.
+   */
+  SYMMATH_API GaussianValue(Rational real_part, Rational imaginary_part);
+  /**
+   * @details Fábrica de valor gaussiano usada internamente.
+   * @param real_part Parte real.
+   * @param imaginary_part Parte imaginária.
+   */
   friend SYMMATH_API GaussianValue gaussian_value(Rational real_part, Rational imaginary_part);
 
   Rational real_{};
   Rational imaginary_{};
 };
 
-// Fábrica ÚNICA (porta de entrada do valor; validação/trapping vivem no core, não no header).
+/**
+ * @details Cria um valor gaussiano a partir das partes reais.
+ * @param real_part Parte real.
+ * @param imaginary_part Parte imaginária.
+ * @return Valor em Q(i).
+ */
 SYMMATH_API GaussianValue gaussian_value(Rational real_part, Rational imaginary_part);
 
-// Operações fechadas em Q(i) — donas aritméticas em internal/gauss_detail.hpp (sem segunda verdade).
+/**
+ * @details Nega um valor gaussiano.
+ * @param value Valor negado.
+ * @return Valor oposto em Q(i).
+ */
 SYMMATH_API GaussianValue gaussian_neg(const GaussianValue& value);
+/**
+ * @details Soma dois valores gaussianos.
+ * @param left Primeiro somando.
+ * @param right Segundo somando.
+ * @return Soma em Q(i).
+ */
 SYMMATH_API GaussianValue gaussian_add(const GaussianValue& left, const GaussianValue& right);
+/**
+ * @details Subtrai dois valores gaussianos.
+ * @param left Minuendo.
+ * @param right Subtraendo.
+ * @return Diferença em Q(i).
+ */
 SYMMATH_API GaussianValue gaussian_sub(const GaussianValue& left, const GaussianValue& right);
+/**
+ * @details Multiplica dois valores gaussianos.
+ * @param left Primeiro fator.
+ * @param right Segundo fator.
+ * @return Produto em Q(i).
+ */
 SYMMATH_API GaussianValue gaussian_mul(const GaussianValue& left, const GaussianValue& right);
-// Divisão por racionalização exata conj(z)/|z|²; divisor zero ⇒ AUSÊNCIA tipada (nullopt),
-// jamais inf/NaN disfarçado (§6 da spec: ausência ≠ palpite).
+/**
+ * @details Divide dois valores gaussianos por racionalização exata.
+ * @param numerator Numerador.
+ * @param denominator Divisor.
+ * @return Quociente; nullopt quando o divisor é zero.
+ */
 SYMMATH_API std::optional<GaussianValue> gaussian_div(const GaussianValue& numerator,
                                                       const GaussianValue& denominator);
-// Potência inteira por expoente binário determinístico; expoente negativo exige inverso exato
-// (base zero ⇒ nullopt).
+/**
+ * @details Eleva um valor gaussiano a potência inteira.
+ * @param base Base.
+ * @param exponent Expoente.
+ * @return Potência; nullopt quando base zero com expoente negativo.
+ */
 SYMMATH_API std::optional<GaussianValue> gaussian_pow(const GaussianValue& base,
                                                       unsigned long long exponent);
 
-// ===== Bordas declarationadas ============================================================
-// Colapso REP01: PRESENTE somente quando im == 0 — um colapsado É um Rational (mesmo mundo
-// canônico da facade rational); im != 0 ⇒ nullopt (ausência nomeada, nunca re disfarçado).
+/**
+ * @details Colapsa um valor gaussiano para Rational quando a parte imaginária é zero.
+ * @param value Valor examinado.
+ * @return Racional quando im == 0; nullopt caso contrário.
+ */
 SYMMATH_API std::optional<Rational> gaussian_collapsed_rational(const GaussianValue& value);
-// Conversão EXPLÍCITA para double: exige im == 0 E o par dentro do alcance de double
-// (reusa a borda de to_double do mundo Rational); caso contrário nullopt.
+/**
+ * @details Converte um valor gaussiano para double quando colapsa para Rational em alcance.
+ * @param value Valor examinado.
+ * @return Valor double; nullopt quando im != 0 ou fora do alcance.
+ */
 SYMMATH_API std::optional<double> gaussian_to_double(const GaussianValue& value);
 
 }  // namespace symmath

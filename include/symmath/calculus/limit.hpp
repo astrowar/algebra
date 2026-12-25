@@ -29,6 +29,11 @@ namespace symmath {
 
 enum class DirectionKind { TwoSided, FromAbove, FromBelow, Complex, Angle };
 
+/**
+ * @details Devolve o literal diagnóstico estável do tipo de direção de limite indicado.
+ * @param kind tipo de direção a nomear
+ * @return Literal em minúsculas com hífens (ex.: "from-below"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* direction_kind_name(DirectionKind kind);   // diagnostico
 
 struct Direction {
@@ -43,6 +48,13 @@ struct LimitPoint {
   Direction direction;
 };
 
+/**
+ * @details Monta um ponto de limite a partir de variável, alvo e direção, usando direção bilateral por padrão.
+ * @param variable variável tendendo ao alvo
+ * @param target alvo do limite (nulo para infinito)
+ * @param direction lado de aproximação; padrão bilateral
+ * @return LimitPoint montado.
+ */
 SYMMATH_API inline LimitPoint limit_point(const Expression& variable, const Expression& target,
                               Direction direction = {}) {
   return LimitPoint{variable, target, direction};
@@ -50,6 +62,11 @@ SYMMATH_API inline LimitPoint limit_point(const Expression& variable, const Expr
 
 enum class LimitStatus { Exists, DoesNotExist, Bounded, Unknown };
 
+/**
+ * @details Devolve o literal diagnóstico estável do status de limite indicado.
+ * @param status status a nomear
+ * @return Literal em minúsculas com hífens (ex.: "does-not-exist"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* limit_status_name(LimitStatus status);   // diagnostico
 
 struct LimitResult {
@@ -59,7 +76,15 @@ struct LimitResult {
   FailureKind failure = FailureKind::None;   // stubs se declaram NotSupported
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only no fim; Exists por decisão exata fecha ExactComputation, demais statuses ficam Unverified
 
+/**
+ * @details Indica se o resultado de limite contém um valor publicado.
+ * @note True quando value não é nula.
+ */
   SYMMATH_API bool resolved() const { return !value.is_null(); }
+/**
+ * @details Indica se o resultado de limite gerou condições de validade.
+ * @note True quando conditions não está vazia.
+ */
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
 
   // [ROM-PAS-6] Membros especiais fora de linha (corpo em limit.cpp): explicitamente defaulted,
@@ -78,26 +103,29 @@ struct LimitOptions {
   ResourceLimits limits;
 };
 
-// [KNOWN LIMITATION — DEC-10=C / origem CAL-002; temporária até DEC-04/A]
-// `limit` nao checa dominio lateral: o ramo de continuidade exata
-// (src/calculus/limit_detail.cpp:409, com eval_pow:63) avalia direto ignorando a direcao,
-// entao limit(sqrt(x), x→0) publica Exists 0 tambem em TwoSided/FromBelow — sobre ℝ puro o
-// dominio e so a direita. Convenção pinada em tests/calculus_derivative_limit_test.cpp
-// (cenario "dec10-convencao-temporaria-bilateral-ramo"). Quando DEC-04/A chegar: esses casos
-// viram Unknown (falta de dominio lateral); 0+ = 0 e a rota de polos (+-∞/DoesNotExist)
-// permanecem inalterados.
-// `assumptions` é aceito por compatibilidade de assinatura (convenção A3), mas hoje as
-// regras escalares de limit() não o consultam: ele é repassado por limit_vector e descartado
-// em limit/limit_nested/limit_multivariate. Não prometa regra condicionada por hipótese aqui.
+/**
+ * @details [KNOWN LIMITATION — DEC-10=C / origem CAL-002; temporária até DEC-04/A] `limit` nao checa dominio lateral: o ramo de continuidade exata (src/calculus/limit_detail.cpp:409, com eval_pow:63) avalia direto ignorando a direcao, entao limit(sqrt(x), x→0) publica Exists 0 tambem em TwoSided/FromBelow — sobre ℝ puro o dominio e so a direita.
+ * @return LimitResult produzido pela operação.
+ * @note Convenção pinada em tests/calculus_derivative_limit_test.cpp (cenario "dec10-convencao-temporaria-bilateral-ramo"). Quando DEC-04/A chegar: esses casos viram Unknown (falta de dominio lateral); 0+ = 0 e a rota de polos (+-∞/DoesNotExist) permanecem inalterados.
+ * `assumptions` é aceito por compatibilidade de assinatura (convenção A3), mas hoje as
+ * regras escalares de limit() não o consultam: ele é repassado por limit_vector e descartado
+ * em limit/limit_nested/limit_multivariate. Não prometa regra condicionada por hipótese aqui.
+ */
 SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& point,
                   const Assumptions& assumptions = {}, const LimitOptions& options = {});
 
-// Limites aninhados: a ORDEM do vetor importa e deve ser respeitada literalmente.
+/**
+ * @details Limites aninhados: a ORDEM do vetor importa e deve ser respeitada literalmente.
+ * @return LimitResult produzido pela operação.
+ */
 SYMMATH_API LimitResult limit_nested(const Expression& expression,
                          const std::vector<LimitPoint>& points,
                          const Assumptions& assumptions = {}, const LimitOptions& options = {});
 
-// Limite simultaneo multivariado: existencia nao se deduz dos limites iterados.
+/**
+ * @details Limite simultaneo multivariado: existencia nao se deduz dos limites iterados.
+ * @return LimitResult produzido pela operação.
+ */
 SYMMATH_API LimitResult limit_multivariate(const Expression& expression,
                                const std::vector<LimitPoint>& points,
                                const Assumptions& assumptions = {},
@@ -120,13 +148,21 @@ struct LimitVectorResult {
   std::optional<std::size_t> blocked_at;   // indice do 1º componente sem valor
   FailureKind failure = FailureKind::None;
 
-  // Completo = todos os elementos processados com valor e sem motivo estruturado declarado
-  // (entrada fora do dominio também é incomplete: nada foi processado).
+/**
+ * @details Completo = todos os elementos processados com valor e sem motivo estruturado declarado (entrada fora do dominio também é incomplete: nada foi processado).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
   SYMMATH_API bool complete() const {
     return !blocked_at.has_value() && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Aplica o mesmo ponto de limite a cada componente de uma expressão List, na ordem literal.
+ * @param vector_expression expressão List cujos elementos são avaliados
+ * @param point ponto de limite comum a todos os componentes
+ * @return Componentes resolvidos até o primeiro sem valor, que bloqueia o canal com motivo nomeado.
+ */
 SYMMATH_API LimitVectorResult limit_vector(const Expression& vector_expression,
                                           const LimitPoint& point,
                                           const Assumptions& assumptions = {},

@@ -13,8 +13,13 @@ namespace {
 constexpr const char* kFamilyNames[] = {"numeric", "algebra", "solver", "calculus", "linalg",
                                         "engine", "inequalities"};   // [DESIG-FASE1] append-only
 
-// Uma linha por entrada, colunas fixas separadas por ' | '. A coluna do motivo escreve
-// "(canal tipado)" quando `reason == nullptr` (familias solver/calculus: norma 4 do header).
+/**
+ * @details Anexa texto a um cursor sem ultrapassar o fim do buffer.
+ * @param cursor Cursor de escrita avançado.
+ * @param end Fim do buffer.
+ * @param text Texto a anexar.
+ * @note Texto nulo é ignorado.
+ */
 void append(char*& cursor, const char* const end, const char* text) {
   if (text == nullptr) return;
   while (*text != '\0' && cursor < end) {
@@ -24,6 +29,11 @@ void append(char*& cursor, const char* const end, const char* text) {
   }
 }
 
+/**
+ * @details Formata uma entrada da matriz como uma linha de texto.
+ * @param entry Entrada formatada.
+ * @return Linha família, espécie, motivo e produtor.
+ */
 std::string line_of(const FailureMatrixEntry& entry) {
   char buffer[256];
   char* cursor = buffer;

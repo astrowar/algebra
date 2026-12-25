@@ -94,6 +94,12 @@ struct FactorKeyOrder {
 
 using ExponentMap = flat_ordered_map<std::vector<Expression>, Rational, FactorKeyOrder>;   // [MAP-VECTOR]
 
+/**
+ * @details Ordena lexicograficamente dois mapas de expoentes, comparando primeiro as chaves e depois os expoentes.
+ * @param left primeiro mapa de expoentes
+ * @param right segundo mapa de expoentes
+ * @return true somente quando left precede right na ordem total.
+ */
 bool exponent_map_less(const ExponentMap& left, const ExponentMap& right) {
   FactorKeyOrder key_order;
   auto it_left = left.begin();
@@ -114,6 +120,11 @@ struct FactorKey {
   ExponentMap exps;                // contribuições canônicas dos argumentos de exp
   ExponentMap powers;              // [EDO-010] expoentes INTEIROS por base arbitrária: b^m·b^n=b^{m+n}
   ExponentMap radicals;            // potências racionais de bases racionais positivas
+  /**
+   * @details Ordena chaves de fator por ordem lexicográfica sobre as partes planas, de expoentes, de potências e de radicais.
+   * @param other chave a comparar
+   * @return true somente quando esta chave precede other.
+   */
   bool operator<(const FactorKey& other) const {
     FactorKeyOrder order;
     if (order(plain, other.plain)) return true;
@@ -126,21 +137,33 @@ struct FactorKey {
   }
 };
 
-/* [REUSE/CANON] Estas duas eram uma SEGUNDA verdade aritmética morando neste módulo (duplicavam
- * internal/poly_canon.hpp — contrato rat_detail: "nenhuma segunda verdade aritmetica vive aqui").
- * O bug EDO-2A/DEN nasceu de montar Rational(...) à mão na vizinhança destas linhas; os nomes ficam
- * como fachada fina sobre a aritmética canônica para não tocar os vinte sítios callers. */
+/**
+ * @details Multiplica dois racionais por aritmética canônica, como fachada fina sobre a aritmética única da casa.
+ * @param left fator
+ * @param right fator
+ * @return produto exato left · right.
+ */
 Rational rational_product(const Rational& left, const Rational& right) {
   return canon_rat_mul(left, right);
 }
 
 Expression expression_of_rational(const Rational& value);
 
+/**
+ * @details Soma dois racionais por aritmética canônica, como fachada fina sobre a aritmética única da casa.
+ * @param left somando
+ * @param right somando
+ * @return soma exata left + right.
+ */
 Rational rational_sum(const Rational& left, const Rational& right) {
   return canon_rat_add(left, right);
 }
 
-// Achata SOMAS recursivamente (Add é plano canônico da casa); demais nós são um termo só.
+/**
+ * @details Achata somas recursivamente em uma lista de termos, tratando nós que não são soma como um único termo.
+ * @param expression expressão a achatar
+ * @param terms lista de saída que recebe os termos
+ */
 void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
   if (expression.type() == NodeType::Add) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
@@ -163,6 +186,11 @@ struct Monomial {
   ExponentMap radicals;
 };
 
+/**
+ * @details Funde um mapa de expoentes em outro somando expoentes por chave e removendo chaves cujo expoente resultante é zero.
+ * @param target mapa de destino a atualizar
+ * @param addition mapa a fundir
+ */
 void merge_exponent_maps(ExponentMap& target, const ExponentMap& addition) {
   for (const auto& entry : addition) {
     const Rational merged = rational_sum(target.count(entry.first) ? target[entry.first]
@@ -173,7 +201,10 @@ void merge_exponent_maps(ExponentMap& target, const ExponentMap& addition) {
   }
 }
 
-// Zeras as entradas de expoente nulo que sobreviveram ao caminho-base (consistência de chave).
+/**
+ * @details Remove do mapa de expoentes as entradas cujo expoente é zero, para manter a consistência das chaves de monômios.
+ * @param exponents mapa a podar
+ */
 void prune_zero_exponents(ExponentMap& exponents) {
   std::vector<std::vector<Expression>> dead;
   for (const auto& entry : exponents)
@@ -181,8 +212,13 @@ void prune_zero_exponents(ExponentMap& exponents) {
   for (const auto& key : dead) exponents.erase(key);
 }
 
-// pow(base racional positivo, expoente racional): expoente INTEIRO dobra no coeficiente
-// (aritmética exata, sem ambiguidade); fração acumula em `radicals` para somar entre termos.
+/**
+ * @details Fatora uma potência de base racional positiva e expoente racional: expoente inteiro dobra no coeficiente; expoente fracionário acumula nos radicais.
+ * @param term nó de potência a fatorar
+ * @param coefficient coeficiente acumulado a atualizar
+ * @param radicals mapa de radicais a atualizar
+ * @return true somente quando a potência se encaixa no padrão de base racional positiva.
+ */
 bool factorize_rational_power(const Expression& term, Rational& coefficient,
                               ExponentMap& radicals) {
   const auto base = ast_arg_at(term, 0).try_rational();
@@ -200,8 +236,12 @@ bool factorize_rational_power(const Expression& term, Rational& coefficient,
   return true;
 }
 
-// Fatora um FATOR (nunca uma soma):Mul recursivo, racional dobra, exp acumula argumento,
-// pow racional cai em radicais; demais nós são átomos opacos.
+/**
+ * @details Fatora um fator de um monômio — produtos recursivos, racionais, exponenciais, potências racionais e potências de expoente inteiro sobre bases arbitrárias — acumulando-os em coeficientes, expoentes, potências e radicais, com orçamento de profundidade.
+ * @param factor fator a fatorar
+ * @param monomial monômio a acumular
+ * @param budget orçamento de recursão restante
+ */
 void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& budget) {
   if (--budget == 0) return;   // estouro: resto fica inerte e a prova falha honestamente
   if (factor.type() == NodeType::Mul) {
@@ -264,7 +304,13 @@ void factorize_factor(const Expression& factor, Monomial& monomial, unsigned& bu
   monomial.plain.push_back(factor);
 }
 
-// Expansão distributiva COMPLETA: cada produto abre sobre todas as somas aninhadas.
+/**
+ * @details Expande uma expressão distributivamente em monômios, abrindo produtos sobre todas as somas aninhadas e fundindo coeficientes e expoentes.
+ * @param expression expressão a expandir
+ * @param out lista de saída que recebe os monômios
+ * @param budget orçamento de expansão
+ * @return false quando o orçamento ou o teto de expansão de 512 monômios é estourado.
+ */
 bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
                       unsigned& budget) {
   if (expression.type() == NodeType::Add) {
@@ -308,7 +354,10 @@ bool expand_monomials(const Expression& expression, std::vector<Monomial>& out,
   return true;
 }
 
-// Expoentes inteiros que sobreviverem aos radicais viram fator racional do coeficiente.
+/**
+ * @details Dobra expoentes inteiros sobreviventes nos radicais de um monômio em fatores racionais do seu coeficiente.
+ * @param monomial monômio a dobrar
+ */
 void fold_integral_radicals(Monomial& monomial) {
   std::vector<std::vector<Expression>> integral_keys;
   for (const auto& entry : monomial.radicals) {
@@ -323,8 +372,11 @@ void fold_integral_radicals(Monomial& monomial) {
   for (const auto& key : integral_keys) monomial.radicals.erase(key);
 }
 
-// Um termo do argumento de exp entra no acumulador expandido distributivamente;
-// somas dentro do expoente ficam OPACAS (conservador: nunca inventa identidade nova).
+/**
+ * @details Acumula um termo do argumento de uma exponencial em um mapa de expoentes expandido distributivamente, deixando somas dentro do expoente opacas.
+ * @param argument argumento da exponencial
+ * @param exponents mapa de expoentes a acumular
+ */
 void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
   std::vector<Monomial> terms;
   unsigned budget = 256;
@@ -348,6 +400,11 @@ void accumulate_exponent(const Expression& argument, ExponentMap& exponents) {
   }
 }
 
+/**
+ * @details Verifica se todos os coeficientes combinados de um resíduo se cancelam após expansão de monômios e normalização de expoentes.
+ * @param residual resíduo a testar
+ * @return true somente quando todo coeficiente combinado é zero; false quando a expansão estoura o orçamento.
+ */
 bool combined_coefficients_vanish(const Expression& residual) {
   std::vector<Monomial> monomials;
   unsigned budget = 4096;
@@ -366,17 +423,21 @@ bool combined_coefficients_vanish(const Expression& residual) {
   return true;
 }
 
-// ===== Normalização LOCAL de potências para a prova de resíduo (Fase .4) =====
-// Duas identidades EXATA under a semântica da casa (sqrt é pow(x,1/2), ramo principal):
-//   (1) ((n)^a)^b → n^{a·b} para base RACIONAL n>0 (real positivo ⇒ sem ambiguidade de ramo);
-//       fecha casos como (√2)² = 2 que full_simplify/expand deixam inertes (medido na fase);
-//   (2) (c·X)^k → c^k·X^k para expoente INTEIRO k pequeno: coeficiente racional dobra em
-//       aritmética exata (Integer::pow + sinal). Expoente fracionário SOBRE PRODUTO NÃO se
-//       distribui (falsaria em ℂ) — essa identidade deliberadamente NÃO é aplicada.
+/**
+ * @details Constrói a expressão racional exata de um racional a partir de seu numerador e denominador.
+ * @param value racional a representar
+ * @return expressão do racional.
+ */
 Expression expression_of_rational(const Rational& value) {
   return rational(value.numerator(), value.denominator());
 }
 
+/**
+ * @details Indica se um expoente é um inteiro cujo valor absoluto não excede o limite dado.
+ * @param exponent expressão a testar
+ * @param limit limite de magnitude
+ * @return true somente para expoente inteiro dentro do limite.
+ */
 bool small_integer_exponent(const Expression& exponent, long long limit) {
   const auto value = exponent.try_rational();
   if (!value || value->denominator() != Integer{1}) return false;
@@ -385,11 +446,21 @@ bool small_integer_exponent(const Expression& exponent, long long limit) {
   return magnitude <= Integer(limit);
 }
 
+/**
+ * @details Extrai o valor de um expoente já validado como racional inteiro.
+ * @param exponent expoente racional inteiro
+ * @return valor inteiro do expoente.
+ */
 long long integer_exponent_value(const Expression& exponent) {
   return exponent.try_rational()->numerator().to_long_long();
 }
 
-// Identidade (1): torre de potências sobre base racional positiva.
+/**
+ * @details Dobra uma torre de potências sobre base racional positiva multiplicando os expoentes internos e externos.
+ * @param base potência interna
+ * @param exponent expoente externo
+ * @return potência com expoente multiplicado; nullopt para base não positiva, zero ou expoentes não racionais.
+ */
 std::optional<Expression> fold_power_tower(const Expression& base, const Expression& exponent) {
   if (base.type() != NodeType::Pow) return std::nullopt;
   const auto inner_base = ast_arg_at(base, 0).try_rational();
@@ -405,7 +476,12 @@ std::optional<Expression> fold_power_tower(const Expression& base, const Express
   return make_pow(ast_arg_at(base, 0), expression_of_rational(merged));
 }
 
-// Identidade (2): potência inteira pequena sobre PRODUTO distribui nos fatores.
+/**
+ * @details Distribui uma potência de expoente inteiro pequeno sobre um produto, elevando cada fator e dobrando o coeficiente racional.
+ * @param base produto a elevar
+ * @param exponent expoente inteiro pequeno
+ * @return produto das potências dos fatores; nullopt fora do padrão de produto e expoente inteiro até 64.
+ */
 std::optional<Expression> distribute_integer_power(const Expression& base,
                                                   const Expression& exponent) {
   if (base.type() != NodeType::Mul || !small_integer_exponent(exponent, 64))
@@ -430,7 +506,11 @@ std::optional<Expression> distribute_integer_power(const Expression& base,
   return make_mul(terms);
 }
 
-// Reescreve somente Add/Mul/Pow/Fn (recursivo); demais nós voltam intactos.
+/**
+ * @details Normaliza potências recursivamente em somas, produtos, potências e funções, dobrando torres sobre base racional positiva, distribuindo potências inteiras pequenas e simplificando expoentes 0 e 1.
+ * @param expression expressão a normalizar
+ * @return expressão com potências normalizadas; demais nós voltam intactos.
+ */
 Expression normalize_powers(const Expression& expression) {
   if (expression.is_null()) return expression;
   switch (expression.type()) {
@@ -464,18 +544,21 @@ Expression normalize_powers(const Expression& expression) {
   }
 }
 
+/**
+ * @details Verifica se um candidato a resíduo é identicamente zero por simplificação completa ou por cancelamento de coeficientes combinados.
+ * @param candidate candidato a resíduo
+ * @return true somente quando alguma camada prova zero.
+ */
 bool residual_candidate_zero(const Expression& candidate) {
   if (expr_equal(full_simplify(candidate), number(0))) return true;
   return combined_coefficients_vanish(candidate);
 }
 
-// Camada-final do provador-de-resíduo (SHC-109): consulta o oráculo `equivalent` DA PRÓPRIA CASA
-// sobre a forma JÁ-simplificada do resíduo — onde a identidade piragórica-com-offset fica visível
-// como pow(sin,2)+pow(cos,2)−1, que o motor prova nas duas orientações (medido: a forma crua com
-// produtos aninhados NÃO fecha no normalizador; a simplificada fecha; equivalent(null,·)=false é
-// seguro — auditado pelo QA-s109). Ausência ≠ palpite: equivalente devolve true só sob prova
-// (D3/EQU-001), e roda DEPOIS das camadas locais baratas — publicação-correta-hoje não muda de
-// caminho; somente recusas-honestas ganham chance de prova.
+/**
+ * @details Consulta o oráculo de equivalência da casa sobre um resíduo já simplificado, com fallback para o provador de formas radicais.
+ * @param simplified_residual resíduo já simplificado
+ * @return true somente sob prova de equivalência a zero.
+ */
 bool residual_oracle_zero(const Expression& simplified_residual) {
   if (equivalent(simplified_residual, number(0))) return true;
   /* [EDO-2A/RADICAL] Resíduo com RADICAL: o par conjugado de segunda ordem deixa cos/sin de argumento
@@ -487,6 +570,11 @@ bool residual_oracle_zero(const Expression& simplified_residual) {
   return symmath::calc_integ::radical_forms_equal(simplified_residual, number(0), symbol("x"), budget);
 }
 
+/**
+ * @details Prova que um resíduo é identicamente zero, tentando simplificação, normalização de potências, cancelamento de coeficientes, expansão complexa e, por fim, o oráculo de equivalência.
+ * @param residual resíduo a provar
+ * @return true somente quando alguma camada prova zero; false para entrada nula.
+ */
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
   const Expression simplified = full_simplify(residual);
@@ -505,12 +593,11 @@ bool residual_is_zero(const Expression& residual) {
 
 // nth_derivative/integrable_step: versões únicas em solver/ode_common.hpp.
 
-// y^(n) = f(x): n primitivas + kernel polynomial de grau < n com uma constante por monomio.
-/* [INDEF-INTEGRAL] Fallback não avaliado: integrando com função declarada
- * desconhecida (custom_function) não tem forma fechada — a primitiva é
- * preservada como nó IndefiniteIntegral intg(f, x), cuja derivada FTC fecha
- * as provas de resíduo. Só dispara quando integrate() já recusou; integrandos
- * sem custom_function seguem a ausência histórica (nada de palpite). */
+/**
+ * @details Indica se uma árvore contém alguma função custom declarada.
+ * @param e árvore a inspecionar
+ * @return true somente quando há nó de função custom em qualquer profundidade.
+ */
 bool ode_contains_custom_function(const Expression& e) {
   if (e.is_null()) return false;
   if (is_custom_function(e)) return true;
@@ -519,6 +606,11 @@ bool ode_contains_custom_function(const Expression& e) {
   return false;
 }
 
+/**
+ * @details Indica se uma árvore contém algum nó de integral indefinida não avaliada.
+ * @param e árvore a inspecionar
+ * @return true somente quando há integral indefinida em qualquer profundidade.
+ */
 bool ode_contains_indefinite_integral(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::IndefiniteIntegral) return true;
@@ -527,6 +619,12 @@ bool ode_contains_indefinite_integral(const Expression& e) {
   return false;
 }
 
+/**
+ * @details Preserva uma primitiva não avaliada como integral indefinida quando o integrando contém função declarada desconhecida, extraindo fatores racionais fora da integral.
+ * @param integrand integrando a preservar
+ * @param variable variável de integração
+ * @return expressão de integral indefinida; nullopt quando o integrando não contém função declarada desconhecida.
+ */
 std::optional<Expression> ode_unevaluated_primitive(const Expression& integrand,
                                                     const Expression& variable) {
   if (!ode_contains_custom_function(integrand)) return std::nullopt;
@@ -560,6 +658,12 @@ std::optional<Expression> ode_unevaluated_primitive(const Expression& integrand,
   return make_fn(FnKind::IndefiniteIntegral, {integrand, variable});
 }
 
+/**
+ * @details Resolve y^(n) = f(x) por n primitivas sucessivas, com fallback de integral indefinida para integrandos com função declarada desconhecida, acrescentando o kernel polinomial de grau menor que n com constantes frescas e provando o resíduo.
+ * @param spec especificação com f(x) e ordem
+ * @param variable variável independente
+ * @return família verificada quando as primitivas e a prova fecham; ausência espelhando o oráculo ou ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   IntegrateOptions options;
@@ -604,12 +708,12 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
   return result;
 }
 
-// y' = f(x)·g(y): separa em G(y) = ∫dy/g e F(x) = ∫f dx; publica a relação IMPLÍCITA
-// cond_equal(G, F + C#1) — sem fingir explicitabilidade quando G não é invertível em forma
-// fechada. As provas são dG/dy == 1/g e dF/dx == f (canônicas exatas), o que faz a relação ser
-// equivalente à EDO onde g ≠ 0 — condição que VIAJA no resultado. Constantes perdidas pela
-// divisão só entram se solve() PROVAR o conjunto de zeros de g (status Complete) e a substituição
-// conferir g(r) = 0; raízes não-racionais ficam de fora nesta fase (gap declarado).
+/**
+ * @details Coleta as constantes singulares de uma equação separável: zeros racionais provados de g(y) por solve completo e conferidos por substituição.
+ * @param gy fator-y da separação
+ * @param unknown dependente
+ * @return constantes singulares racionais verificadas; vazio quando não há conjunto de zeros provado.
+ */
 std::vector<Expression> singular_constants(const Expression& gy, const Expression& unknown) {
   std::vector<Expression> singular;
   const SolutionSet zeros = solve({cond_equal(gy, number(0))}, {unknown});
@@ -627,8 +731,15 @@ std::vector<Expression> singular_constants(const Expression& gy, const Expressio
   return singular;
 }
 
-// Primitivas dos dois lados da separação; false quando qualquer lado não fecha em forma
-// fechada (o chamador espelha a ausência do oráculo, nunca publica palpite).
+/**
+ * @details Calcula as primitivas dos dois lados da separação y' = f(x)·g(y), com fallback de integral indefinida para fatores com função declarada desconhecida.
+ * @param spec especificação com f(x) e g(y)
+ * @param unknown_symbol dependente
+ * @param variable variável independente
+ * @param g_integral saída com a primitiva em y
+ * @param f_integral saída com a primitiva em x
+ * @return true somente quando ambos os lados fecham em forma fechada ou como integral indefinida preservada.
+ */
 bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
                           const Expression& variable, IntegrationResult& g_integral,
                           IntegrationResult& f_integral) {
@@ -659,6 +770,12 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
          (integrable_step(f_integral) || f_fallback);
 }
 
+/**
+ * @details Resolve uma EDO separável y' = f(x)·g(y) publicando a relação implícita G(y) = F(x) + C somente quando as derivadas das primitivas voltam exatamente a 1/g e f, e incluindo as constantes singulares verificadas.
+ * @param spec especificação com f(x) e g(y)
+ * @param variable variável independente
+ * @return relação implícita verificada; InvalidArgument para fator ausente, ausência espelhando o oráculo ou ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   const Expression unknown_symbol = spec.unknown ? spec.unknown : symbol("y");
@@ -693,25 +810,23 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   return result;
 }
 
-// y' + p(x)·y = q(x): fator integrante μ=e^{∫p}; família y = e^{-I}·(C#1 + ∫q·e^{I}).
-// Prova dupla: dI/dx == p (o oráculo não é confiado cegamente) E o resíduo da EDO sobre a
-// família publicada é identicamente zero. μ=e^I nunca anula ⇒ nenhuma condição extra de divisão
-// é necessária (argumento matemático declarado); domínios de p e q VIAJAM das primitivas.
-// Resíduo da EDO linear sobre a família publicada: y'+p·y−q tem de ser identicamente zero.
+/**
+ * @details Prova o resíduo da EDO linear de primeira ordem sobre uma família publicada, exigindo y' + p·y − q identicamente zero.
+ * @param family família a provar
+ * @param spec especificação com p(x) e q(x)
+ * @param variable variável independente
+ * @return true somente quando o resíduo fecha.
+ */
 bool linear_residual_proven(const Expression& family, const OdeSpec& spec,
                             const Expression& variable) {
   return residual_is_zero(differentiate(family, variable) + spec.px * family - spec.qx);
 }
 
-// Primitivas do fator integrante: I=∫p e J=∫q·e^{I}; espelha a ausência do oráculo quando
-// qualquer lado não fecha (false ⇒ chamador publica ausencia tipada, nunca palpite).
-// [EDO-010/LFO] CADEIA DE CANDIDATOS do integrando de J (medido no corpus do irmão:
-// LFO05–07/14 y'+p·y=q com p∝1/x recusavam porque o oráculo NÃO sabe e^{−log x}=1/x):
-//   1. integrando cru (rota pré-EDO-010 byte-idêntica);
-//   2. integrando DESDOBRADO: exp(Σ c_k·log u_k) → Π u_k^{c_k} para c_k INTEIRO.
-// A reescrita é estrutural e exata (exp(log z)=z vale para todo z≠0 no ramo principal; expoente
-// inteiro não tem ambiguidade de ramo) — e jamais publica sozinha: o portão final continua sendo
-// o residuo da família contra a EDO ORIGINAL (linear_residual_proven).
+/**
+ * @details Desdobra uma exponencial de uma soma de termos logarítmicos de expoente inteiro em um produto de potências, para candidatos de primitiva do fator integrante.
+ * @param exp_node nó exponencial a desdobrar
+ * @return produto desdobrado; nullopt quando não há log de expoente inteiro.
+ */
 std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
   if (exp_node.type() != NodeType::Fn || exp_node.fn_kind() != FnKind::Exp ||
       ast_arg_count(exp_node) != 1)
@@ -761,8 +876,11 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
   return make_mul(factors);
 }
 
-// Reescrita recursiva LOCAL: aplica unfold_single_exp a todo nó Exp da árvore; devolve a entrada
-// intacta quando nada casou (o chamador compara estruturalmente para decidir candidatura).
+/**
+ * @details Aplica recursivamente o desdobramento de exponenciais de logaritmos a todos os nós exponenciais de uma árvore.
+ * @param expression árvore a reescrever
+ * @return árvore com exponenciais desdobradas; entrada intacta quando nada casa.
+ */
 Expression unfold_exp_of_logs(const Expression& expression) {
   if (expression.is_null()) return expression;
   switch (expression.type()) {
@@ -809,6 +927,14 @@ Expression unfold_exp_of_logs(const Expression& expression) {
   }
 }
 
+/**
+ * @details Calcula as primitivas do fator integrante I = ∫p e J = ∫q·e^I, tentando o integrando desdobrado de logaritmos e com fallback de integral indefinida.
+ * @param spec especificação com p(x) e q(x)
+ * @param variable variável independente
+ * @param i_integral saída com a primitiva de p
+ * @param j_integral saída com a primitiva de q·e^I
+ * @return true somente quando ambas as primitivas fecham; false quando algum lado não fecha sem fallback.
+ */
 bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
                             IntegrationResult& i_integral, IntegrationResult& j_integral) {
   IntegrateOptions options;
@@ -846,6 +972,12 @@ bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
   return false;
 }
 
+/**
+ * @details Resolve y' + p(x)·y = q(x) pelo fator integrante μ = e^(∫p), publicando y = e^(−I)·(C + ∫q·e^I) somente com a prova de resíduo sobre a forma crua ou desdobrada.
+ * @param spec especificação com p(x) e q(x)
+ * @param variable variável independente
+ * @return família verificada quando as primitivas e a prova fecham; InvalidArgument para coeficiente ausente ou ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.px.is_null() || spec.qx.is_null()) {
@@ -892,14 +1024,14 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
   return result;
 }
 
-// ===== FASE .4 — coeficientes constantes homogênea Σ p_k·y^(k) = 0 (p_k ∈ Q) =====
-// Rota: equação característica P(r)=Σ p_k r^k via solve() (raízes completas), multiplicidade
-// provada por substituição nas derivadas de P, base real canônica:
-//   * raiz real ρ, mult. m  →  x^j·e^{ρx}, j<m;
-//   * par complexo a±bi, mult. m  →  x^j·e^{ax}·cos(bx) e ·sin(bx), j<m.
-// Completeness por contagem: Σ multiplicity == grau é verificado mecanicamente; o status segue
-// Generic porque a INDEPENDÊNCIA LINEAR da base é teorema clássico não-provado-máquina aqui
-// (upgrade para Complete fica no backlog com gatilho declarado). Sem prova ⇒ ausência tipada.
+/**
+ * @details Determina a multiplicidade de uma raiz de um polinômio provando-a por substituição sucessiva nas derivadas, até o teto dado.
+ * @param polynomial polinômio característico
+ * @param symbol_r símbolo da raiz
+ * @param root raiz candidata
+ * @param cap teto de multiplicidade
+ * @return multiplicidade provada; zero quando a raiz não satisfaz o polinômio.
+ */
 long long root_multiplicity(const Expression& polynomial, const Expression& symbol_r,
                             const Expression& root, long long cap) {
   long long multiplicity = 0;
@@ -912,12 +1044,21 @@ long long root_multiplicity(const Expression& polynomial, const Expression& symb
   return multiplicity;
 }
 
-// Coeficiente racional ADMITE formas não-colapsadas (mul(-1,4)): só o VALOR importa.
+/**
+ * @details Lê um coeficiente como racional exato a partir de sua forma, admitindo formas não colapsadas como produtos por −1.
+ * @param expression coeficiente a ler
+ * @return valor racional, ou nullopt quando não é racional.
+ */
 std::optional<Rational> rational_coefficient(const Expression& expression) {
   if (auto value = expression.try_rational()) return value;
   return full_simplify(expression).try_rational();
 }
 
+/**
+ * @details Valida os coeficientes de uma EDO de coeficientes constantes: ordem consistente com o número de coeficientes, líder não nulo e todos racionais.
+ * @param spec especificação a validar
+ * @return true somente quando coeficientes e ordem são consistentes.
+ */
 bool rational_coefficients_valid(const OdeSpec& spec) {
   if (spec.order < 1 || spec.coeffs.size() < 2) return false;
   if (static_cast<long long>(spec.coeffs.size()) - 1 != spec.order) return false;
@@ -928,15 +1069,25 @@ bool rational_coefficients_valid(const OdeSpec& spec) {
   return true;
 }
 
-// coef·var com unidades podadas: mul(1,x) sobrevive à normalização da casa e DESAJUSTA o
-// casamento de formas nos oráculos (medido na fase .6) — exp(mul(1,x)) ≠ exp(x) estruturalmente.
+/**
+ * @details Multiplica um coeficiente pela variável sem produzir numeral supérfluo quando o coeficiente é 1.
+ * @param coefficient coeficiente
+ * @param variable variável
+ * @return variável intacta quando o coeficiente é 1; produto caso contrário.
+ */
 Expression scaled_variable(const Expression& coefficient, const Expression& variable) {
   const auto value = coefficient.try_rational();
   if (value && value->is_one()) return variable;
   return mul({coefficient, variable});
 }
 
-// Cadeia real x^j·e^{ρx}; a exponencial é idêntica em todos os termos do par.
+/**
+ * @details Acrescenta à base a cadeia de uma raiz real ρ de multiplicidade m: x^j·e^(ρx) para j < m.
+ * @param basis base a acrescentar
+ * @param root raiz real
+ * @param multiplicity multiplicidade
+ * @param variable variável independente
+ */
 void push_real_chain(std::vector<Expression>& basis, const Expression& root,
                      long long multiplicity, const Expression& variable) {
   const Expression exponential = exp(scaled_variable(root, variable));
@@ -945,8 +1096,14 @@ void push_real_chain(std::vector<Expression>& basis, const Expression& root,
                                : mul({pow(variable, power), exponential}));
 }
 
-// Par complexo a±bi → e^{ax}(cos bx, sin bx) × x^j. exp(0·x) é omitido quando a é racional
-// zero (pureza cosmética; a prova não depende disso).
+/**
+ * @details Acrescenta à base o par complexo a ± bi de multiplicidade m: x^j·e^(ax)·cos(bx) e ·sin(bx), omitindo a exponencial quando a é zero.
+ * @param basis base a acrescentar
+ * @param real_part parte real a
+ * @param imag_part parte imaginária b
+ * @param multiplicity multiplicidade
+ * @param variable variável independente
+ */
 void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part,
                      const Expression& imag_part, long long multiplicity,
                      const Expression& variable) {
@@ -979,6 +1136,13 @@ void push_pair_chain(std::vector<Expression>& basis, const Expression& real_part
  * internal/sqrt_detail.hpp — mesma matemática, uma única verdade; a unidade compartilhada ainda usa
  * Newton sobre Integer ARBITRÁRIO (sem teto de int64 no caminho). Ver cardano_detail (D6-move). */
 
+/**
+ * @details Constrói diretamente a base de uma EDO homogênea de segunda ordem com coeficientes racionais quando o discriminante é irracional ou negativo, usando um único radical para β ou para as raízes simbólicas.
+ * @param spec especificação de segunda ordem homogênea
+ * @param variable variável independente
+ * @param basis_out saída com a base construída
+ * @return true somente quando uma base de dois membros é construída; false quando o discriminante é racional quadrado ou a forma está fora da fatia.
+ */
 bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
                                std::vector<Expression>* basis_out) {
   if (spec.coeffs.size() != 3u) return false;      /* esta fatia é segunda ordem */
@@ -1063,8 +1227,16 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
   return true;
 }
 
-// Classifica as raízes do solve em cadeias reais/complexas; pares sem parceiro ou estrutura
-// incompleta devolvem false (ausência tipada pelo chamador, jamais família parcial fingida).
+/**
+ * @details Classifica as raízes completas da equação característica em cadeias reais e pares conjugados provados, recusando raízes complexas órfãs ou estrutura incompleta.
+ * @param polynomial polinômio característico
+ * @param roots raízes devolvidas por solve completo
+ * @param symbol_r símbolo da raiz
+ * @param degree grau do polinômio
+ * @param variable variável independente
+ * @param basis saída com a base
+ * @return true somente quando todas as raízes são classificadas em cadeias completas.
+ */
 bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
                           const Expression& symbol_r, long long degree,
                           const Expression& variable, std::vector<Expression>& basis) {
@@ -1105,15 +1277,26 @@ bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots
   return true;
 }
 
-// Roots da característica via solve: só aceitas em conjunto COMPLETE e sem falha — busca
-// parcial jamais vira base "completa" (lição SOLV-002).
+/**
+ * @details Resolve as raízes da equação característica por solve, aceitando apenas conjunto completo e sem falha.
+ * @param characteristic equação característica
+ * @param symbol_r símbolo da raiz
+ * @param roots saída com o conjunto de raízes
+ * @return true somente quando o conjunto é completo e sem falha.
+ */
 bool resolve_characteristic_roots(const Expression& characteristic, const Expression& symbol_r,
                                   SolutionSet& roots) {
   roots = solve({cond_equal(characteristic, number(0))}, {symbol_r});
   return roots.status == SolveStatus::Complete && !is_failure(roots.failure);
 }
 
-// Família Σ C#k·base_k com nomes frescos publicados em ordem determinística.
+/**
+ * @details Monta a família geral Σ C#k·base_k com constantes frescas publicadas em ordem determinística.
+ * @param spec especificação com os coeficientes
+ * @param basis base de soluções
+ * @param names saída com os identificadores das constantes
+ * @return família geral montada.
+ */
 Expression assemble_constant_family(const OdeSpec& spec, const std::vector<Expression>& basis,
                                     std::vector<Identifier>& names) {
   auto constants = fresh_constants(spec.coeffs, static_cast<unsigned long long>(basis.size()));
@@ -1125,7 +1308,13 @@ Expression assemble_constant_family(const OdeSpec& spec, const std::vector<Expre
   return make_add(terms);
 }
 
-// Prova final: Σ p_k·y^(k) sobre a família publicada tem de ser identicamente zero.
+/**
+ * @details Prova a família de coeficientes constantes homogêneos exigindo Σ p_k·y^(k) identicamente zero sobre ela.
+ * @param spec especificação com coeficientes
+ * @param family família a provar
+ * @param variable variável independente
+ * @return true somente quando o resíduo fecha.
+ */
 bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& family,
                                      const Expression& variable) {
   std::vector<Expression> terms;
@@ -1135,12 +1324,22 @@ bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& fami
   return residual_is_zero(make_add(terms));
 }
 
-// Validação de entrada da classe: coeficientes racionais consistentes e homogeneous-only.
+/**
+ * @details Valida a entrada da classe de coeficientes constantes, exigindo coeficientes racionais consistentes.
+ * @param spec especificação a validar
+ * @return None quando a entrada é válida; InvalidArgument caso contrário.
+ */
 FailureKind constant_coeffs_input_failure(const OdeSpec& spec) {
   if (!rational_coefficients_valid(spec)) return FailureKind::InvalidArgument;
   return FailureKind::None;
 }
 
+/**
+ * @details Monta o polinômio característico P(r) = Σ p_k·r^k a partir dos coeficientes da especificação.
+ * @param spec especificação com coeficientes
+ * @param symbol_r símbolo da variável do polinômio
+ * @return polinômio característico.
+ */
 Expression characteristic_polynomial(const OdeSpec& spec, const Expression& symbol_r) {
   std::vector<Expression> terms;
   for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
@@ -1156,6 +1355,12 @@ struct HomogeneousBasis {
   std::vector<Expression> basis;
 };
 
+/**
+ * @details Constrói a base homogênea de coeficientes constantes resolvendo a equação característica e classificando suas raízes, exigindo exatamente um membro por grau.
+ * @param spec especificação homogênea
+ * @param variable variável independente
+ * @return base construída quando as raízes são completas e classificadas; falha nomeada caso contrário.
+ */
 HomogeneousBasis build_homogeneous_basis(const OdeSpec& spec, const Expression& variable) {
   HomogeneousBasis built;
   const Expression symbol_r = symbol("r");
@@ -1172,9 +1377,14 @@ HomogeneousBasis build_homogeneous_basis(const OdeSpec& spec, const Expression& 
   return built;
 }
 
-// Publica a família montada SOMENTE se o resíduo prova zero (mesma prova nos dois caminhos);
-// sem prova, nada é publicado (result.family limpo). A completude conservadora da classe
-// (.4) e a origem VerificationBySubstitution são as mesmas nos dois ramos.
+/**
+ * @details Publica uma família de coeficientes constantes somente se o resíduo prova zero, marcando verificação por substituição e completude conservadora.
+ * @param spec especificação com coeficientes
+ * @param family família montada
+ * @param variable variável independente
+ * @param result resultado a preencher
+ * @return true somente quando a prova fecha e a família é publicada.
+ */
 bool publish_basis(const OdeSpec& spec, const Expression& family, const Expression& variable,
                    SymbolicOdeResult& result) {
   if (!constant_coeffs_residual_proven(spec, family, variable)) {
@@ -1188,6 +1398,12 @@ bool publish_basis(const OdeSpec& spec, const Expression& family, const Expressi
   return true;
 }
 
+/**
+ * @details Resolve uma EDO homogênea de coeficientes constantes racionais, tentando primeiro a construção direta de segunda ordem com discriminante irracional e depois o caminho genérico pela equação característica.
+ * @param spec especificação homogênea
+ * @param variable variável independente
+ * @return família verificada quando alguma construção prova o resíduo; ausência nomeada caso contrário.
+ */
 SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   const FailureKind input_failure = constant_coeffs_input_failure(spec);
@@ -1236,6 +1452,13 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
 // antigo `spec.order != 2` foi removido — recusa estruturada sobrevive onde o RESÍDUO não fecha.
 SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expression& variable);
 
+/**
+ * @details Calcula o wronskiano de um par de funções: primeira vezes derivada da segunda menos segunda vezes derivada da primeira.
+ * @param first primeira função
+ * @param second segunda função
+ * @param variable variável de diferenciação
+ * @return wronskiano do par.
+ */
 Expression wronskian_of_pair(const Expression& first, const Expression& second,
                              const Expression& variable) {
   return make_add({make_mul({first, differentiate(second, variable)}),
@@ -1244,9 +1467,13 @@ Expression wronskian_of_pair(const Expression& first, const Expression& second,
 
 
 
-// Colapso PIRAGÓRICO local: sen²t+cos²t = 1 vale para TODO t (identidade universal, jamais
-// palpite). Necessário porque a simplificação da casa não o faz e o oráculo de integração casa
-// padrões sobre forma limpa — ∫sin·cos/(sin²+cos²) ficava unevaluated sem ele (medido .6).
+/**
+ * @details Indica se um termo é uma potência ao quadrado de uma função trigonométrica da família dada, extraindo seu ângulo.
+ * @param term termo a testar
+ * @param kind família trigonométrica sin ou cos
+ * @param angle saída com o ângulo comum
+ * @return true somente para sen² ou cos² de um único ângulo.
+ */
 bool is_unit_power_of(const Expression& term, FnKind kind, Expression& angle) {
   if (term.type() != NodeType::Pow || ast_arg_count(term) != 2) return false;
   const auto exponent = ast_arg_at(term, 1).try_rational();
@@ -1258,6 +1485,11 @@ bool is_unit_power_of(const Expression& term, FnKind kind, Expression& angle) {
   return true;
 }
 
+/**
+ * @details Colapsa pares sen²t + cos²t do mesmo ângulo em 1 dentro de uma soma, recursivamente.
+ * @param expression expressão a colapsar
+ * @return expressão com identidades pitagóricas colapsadas.
+ */
 Expression collapse_pythagorean(const Expression& expression) {
   if (expression.is_null()) return expression;
   if (expression.type() != NodeType::Add) return expression;
@@ -1304,6 +1536,11 @@ struct CleanForcing {
   std::vector<Expression> candidates;
 };
 
+/**
+ * @details Prepara o forcante de uma EDO não homogênea como lista de candidatos de prova: forma com pitágoras colapsado, forma simplificada provada equivalente e a forma original como fallback.
+ * @param qx forcante a preparar
+ * @return candidatos ordenados; ok falso quando a simplificação não é provadamente equivalente.
+ */
 CleanForcing clean_forcing(const Expression& qx) {
   CleanForcing out;
   const Expression collapsed = collapse_pythagorean(qx);
@@ -1338,6 +1575,13 @@ struct VariationPrimitives {
   Assumptions conditions;
 };
 
+/**
+ * @details Calcula as primitivas da variação de parâmetros de segunda ordem: J₁ e J₂ com o wronskiano do par homogêneo no denominador, tentando cada candidato de forcante.
+ * @param spec especificação com forcante
+ * @param homogeneous base homogênea construída
+ * @param variable variável independente
+ * @return primitivas J₁ e J₂ quando ambos os lados fecham; falha nomeada caso contrário.
+ */
 VariationPrimitives variation_primitives(const OdeSpec& spec,
                                          const HomogeneousBasis& homogeneous,
                                          const Expression& variable) {
@@ -1371,7 +1615,13 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
   return primitives;
 }
 
-// Prova final da classe: Σ p_k·y^(k) − q ≡ 0 sobre a família publicada.
+/**
+ * @details Prova a família de uma EDO de coeficientes constantes não homogênea exigindo Σ p_k·y^(k) − q identicamente zero.
+ * @param spec especificação com coeficientes e forcante
+ * @param family família a provar
+ * @param variable variável independente
+ * @return true somente quando o resíduo fecha.
+ */
 bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& family,
                                     const Expression& variable) {
   std::vector<Expression> residual_terms;
@@ -1383,8 +1633,12 @@ bool nonhomogeneous_residual_proven(const OdeSpec& spec, const Expression& famil
   return residual_is_zero(make_add(residual_terms));
 }
 
-// ===== EDO-009 fatia-1 — VARIAÇÃO DE ORDEM ≥3 (menores do Wronskiano, DEC-39/DEC-42) =====
-// Linhas da matriz de Wronskiano geral: linha d traz a d-ésima derivada de cada base.
+/**
+ * @details Monta as linhas da matriz de wronskiano geral, onde a linha d traz a d-ésima derivada de cada membro da base.
+ * @param basis base de soluções
+ * @param variable variável de diferenciação
+ * @return linhas do wronskiano por ordem de derivada.
+ */
 std::vector<std::vector<Expression>> wronskian_rows(const std::vector<Expression>& basis,
                                                     const Expression& variable) {
   std::vector<std::vector<Expression>> rows;
@@ -1397,8 +1651,11 @@ std::vector<std::vector<Expression>> wronskian_rows(const std::vector<Expression
   return rows;
 }
 
-// Determinante LOCAL por expansão de Laplace na primeira linha (ordens pequenas desta classe;
-// aritmética exata em Expression. O teste-de-zero ring-oriented de linalg não é reusado aqui).
+/**
+ * @details Calcula o determinante de uma matriz pequena por expansão de Laplace na primeira linha, em aritmética exata de expressões.
+ * @param matrix matriz a expandir
+ * @return determinante; 1 para matriz vazia e elemento único para matriz 1×1.
+ */
 Expression local_determinant(const std::vector<std::vector<Expression>>& matrix) {
   if (matrix.size() <= 1) return matrix.empty() ? number(1) : matrix[0][0];
   std::vector<Expression> terms;
@@ -1416,9 +1673,14 @@ Expression local_determinant(const std::vector<std::vector<Expression>>& matrix)
   return make_add(terms);
 }
 
-// Integrando da k-ésima primitiva: cofator da ÚLTIMA linha na coluna k vezes q/W, sinal
-// (−1)^{(n−1)+k}. Para n=2 ISTO REDUZ à regra fixa −y₁J₁+y₂J₂ da fase .6 (mesma matemática,
-// agora gerada por uma só técnica — generalização preferida a regra por família testada).
+/**
+ * @details Calcula o integrando da k-ésima primitiva de variação de parâmetros de ordem alta: cofator da última linha na coluna k vezes q/W, com sinal (−1)^((n−1)+k).
+ * @param rows linhas da matriz de wronskiano
+ * @param column coluna k do cofator
+ * @param wronskian determinante do wronskiano
+ * @param forcing forcante q
+ * @return integrando da primitiva.
+ */
 Expression variation_cofactor_term(const std::vector<std::vector<Expression>>& rows,
                                    std::size_t column, const Expression& wronskian,
                                    const Expression& forcing) {
@@ -1441,9 +1703,13 @@ struct HighOrderVariation {
   Assumptions conditions;
 };
 
-// Particular ordem ≥3: Σ y_k·∫(cofactor_k·q/W). Toda primitiva precisa fechar — UMA recusa
-// tipada contamina o todo (mesma disciplina das duas primitivas da fase .6). O W continua
-// propositalmente NÃO portão (:869-873): só o RESÍDUO prova suficiência.
+/**
+ * @details Constrói a solução particular de ordem maior ou igual a 3 por variação de parâmetros, integrando cada termo de cofator vezes q/W e exigindo que todas as primitivas fechem.
+ * @param spec especificação com forcante
+ * @param homogeneous base homogênea construída
+ * @param variable variável independente
+ * @return particular construído quando todas as primitivas fecham; falha nomeada caso contrário.
+ */
 HighOrderVariation high_order_variation(const OdeSpec& spec,
                                         const HomogeneousBasis& homogeneous,
                                         const Expression& variable) {
@@ -1488,8 +1754,16 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
   return built;
 }
 
-// Cauda comum das duas variações: família geral + particular e prova de resíduo na EDO
-// ORIGINAL; publicação apenas sob Generic (completude nunca alegada — lição SOLV-002).
+/**
+ * @details Publica a família completa de uma EDO não homogênea como família geral mais particular, somente sob prova de resíduo na EDO original.
+ * @param result resultado parcialmente preenchido
+ * @param spec especificação com coeficientes e forcante
+ * @param homogeneous base homogênea
+ * @param particular solução particular construída
+ * @param conditions condições das primitivas
+ * @param variable variável independente
+ * @return resultado com família verificada, ou ResourceLimit sem família quando a prova não fecha.
+ */
 SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spec,
                                     const HomogeneousBasis& homogeneous,
                                     const Expression& particular,
@@ -1508,8 +1782,13 @@ SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spe
   return result;
 }
 
-// Ordem 2: regra fixa J1/J2 da fase .6 preservada VERBATIM (drift byte-a-byte dos grupos
-// edo006_* é critério de aceite da fatia-1 — caminho compartilhado intocado por construção).
+/**
+ * @details Resolve uma EDO não homogênea de segunda ordem pela regra fixa de variação de parâmetros J₁/J₂, preservada verbatim da fase original.
+ * @param spec especificação de segunda ordem
+ * @param homogeneous base homogênea construída
+ * @param variable variável independente
+ * @return família verificada quando as primitivas e a prova fecham; falha nomeada caso contrário.
+ */
 SymbolicOdeResult second_order_variation_result(const OdeSpec& spec,
                                                 const HomogeneousBasis& homogeneous,
                                                 const Expression& variable) {
@@ -1523,6 +1802,13 @@ SymbolicOdeResult second_order_variation_result(const OdeSpec& spec,
                            primitives.conditions, variable);
 }
 
+/**
+ * @details Resolve uma EDO não homogênea de ordem maior ou igual a 3 pela variação de parâmetros generalizada por cofatores do wronskiano.
+ * @param spec especificação de ordem alta
+ * @param homogeneous base homogênea construída
+ * @param variable variável independente
+ * @return família verificada quando todas as primitivas e a prova fecham; falha nomeada caso contrário.
+ */
 SymbolicOdeResult high_order_variation_result(const OdeSpec& spec,
                                               const HomogeneousBasis& homogeneous,
                                               const Expression& variable) {
@@ -1533,6 +1819,12 @@ SymbolicOdeResult high_order_variation_result(const OdeSpec& spec,
                            variation.conditions, variable);
 }
 
+/**
+ * @details Resolve uma EDO de coeficientes constantes não homogênea, roteando ordem 1 para a forma reduzida de primeira ordem e ordens maiores ou iguais a 2 para variação de parâmetros sobre a base homogênea.
+ * @param spec especificação com coeficientes e forcante
+ * @param variable variável independente
+ * @return família verificada quando a rota prova o resíduo; ausência nomeada caso contrário.
+ */
 SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   const FailureKind gate = constant_coeffs_input_failure(spec);
@@ -1548,7 +1840,12 @@ SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& va
   return high_order_variation_result(spec, homogeneous, variable);
 }
 
-// y''+... de ordem 1 com forcing: normaliza pelo líder e cai no fator integrante landeado.
+/**
+ * @details Reduz uma EDO de primeira ordem com forcante escrita como coeficientes constantes para a forma linear normalizada pelo líder e resolve pelo fator integrante.
+ * @param spec especificação de ordem 1 com coeficientes
+ * @param variable variável independente
+ * @return resultado da rota linear de primeira ordem.
+ */
 SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expression& variable) {
   OdeSpec reduced;
   reduced.variable = spec.variable;
@@ -1565,6 +1862,11 @@ SymbolicOdeResult solve_reduced_first_order(const OdeSpec& spec, const Expressio
 // outra forma volta intacta (conservador).
 std::optional<Rational> rational_node_value(const Expression& expression);
 
+/**
+ * @details Dobra subárvores puramente racionais de uma expressão — somas, produtos, potências inteiras e e^0 = 1 — colapsando-as em racionais exatos, deixando demais formas intactas.
+ * @param expression expressão a dobrar
+ * @return expressão com constantes racionais dobradas.
+ */
 Expression fold_rational_constants(const Expression& expression) {
   if (expression.is_null()) return expression;
   switch (expression.type()) {
@@ -1593,6 +1895,11 @@ Expression fold_rational_constants(const Expression& expression) {
   }
 }
 
+/**
+ * @details Avalia uma expressão composta só de somas, produtos, potências inteiras e e^0 como racional exato, recursivamente.
+ * @param expression expressão a avaliar
+ * @return valor racional; nullopt quando qualquer parte não é puramente racional.
+ */
 std::optional<Rational> rational_node_value(const Expression& expression) {
   if (auto value = expression.try_rational()) return value;
   if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul) {
@@ -1631,13 +1938,12 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
 // (casos CE*/CLA*/RIC*/AUT* + confirmacões do irmão em conf_cases.txt). Matriz documentada
 // em docs/odo_familias.md.
 
-// --- Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, homogêneo --------------------------------------
-// Rota canônica: y=x^r ⇒ D^k y = r(r−1)…(r−k+1)·x^{r−k} ⇒ polinômio INDICIAL F(r)=Σ a_k·(r)_k.
-// Raízes via solve() da casa (só conjunto COMPLETE), multiplicidade PROVADA por substituição nas
-// derivadas de F; base real canônica:
-//   * raiz real ρ, mult. m  →  x^ρ·(log x)^j, j<m;
-//   * par complexo α±βi     →  x^α·cos(β ln x), x^α·sin(β ln x), × (ln x)^j.
-// Prova final: Σ a_k·x^k·D^k(família) ≡ 0. Domínio x>0 viaja com o resultado (log/pow).
+/**
+ * @details Monta o polinômio indicial F(r) = Σ a_k·(r)_k de uma equação de Cauchy-Euler, com fatores decrescentes r(r−1)…(r−k+1).
+ * @param spec especificação com coeficientes
+ * @param symbol_r símbolo da variável do polinômio indicial
+ * @return polinômio indicial.
+ */
 Expression euler_indicial(const OdeSpec& spec, const Expression& symbol_r) {
   std::vector<Expression> terms;
   for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
@@ -1650,6 +1956,13 @@ Expression euler_indicial(const OdeSpec& spec, const Expression& symbol_r) {
   return make_add(terms);
 }
 
+/**
+ * @details Acrescenta à base a cadeia de uma raiz real ρ de multiplicidade m para Cauchy-Euler: x^ρ·(log x)^j para j < m.
+ * @param basis base a acrescentar
+ * @param root raiz real
+ * @param multiplicity multiplicidade
+ * @param variable variável independente
+ */
 void push_euler_real_chain(std::vector<Expression>& basis, const Expression& root,
                            long long multiplicity, const Expression& variable) {
   const Expression power_term = make_pow(variable, root);
@@ -1658,6 +1971,14 @@ void push_euler_real_chain(std::vector<Expression>& basis, const Expression& roo
     basis.push_back(j == 0 ? power_term : make_mul({power_term, pow(log_x, j)}));
 }
 
+/**
+ * @details Acrescenta à base o par complexo α ± βi de multiplicidade m para Cauchy-Euler: x^α·cos(β ln x) e ·sin(β ln x), vezes (ln x)^j, omitindo o envelope quando α é zero.
+ * @param basis base a acrescentar
+ * @param real_part parte real α
+ * @param imag_part parte imaginária β
+ * @param multiplicity multiplicidade
+ * @param variable variável independente
+ */
 void push_euler_pair_chain(std::vector<Expression>& basis, const Expression& real_part,
                            const Expression& imag_part, long long multiplicity,
                            const Expression& variable) {
@@ -1677,8 +1998,16 @@ void push_euler_pair_chain(std::vector<Expression>& basis, const Expression& rea
   }
 }
 
-// Classificação das raízes da indicial em cadeias Euler (espelha characteristic_basis do núcleo:
-// consome pares conjugados PROVADOS; raiz órfã ou estrutura incompleta ⇒ false = ausência).
+/**
+ * @details Classifica as raízes completas do polinômio indicial em cadeias de Cauchy-Euler, consumindo pares conjugados provados e aceitando multiplicidade 1 por contagem quando o solve completo listou exatamente grau raízes distintas.
+ * @param polynomial polinômio indicial
+ * @param roots raízes devolvidas por solve completo
+ * @param symbol_r símbolo da raiz
+ * @param degree grau do polinômio
+ * @param variable variável independente
+ * @param basis saída com a base
+ * @return true somente quando todas as raízes são classificadas em cadeias completas.
+ */
 bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
                                 const Expression& symbol_r, long long degree,
                                 const Expression& variable, std::vector<Expression>& basis) {
@@ -1726,6 +2055,12 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
   return true;
 }
 
+/**
+ * @details Resolve uma equação de Cauchy-Euler homogênea Σ a_k·x^k·y^(k) = 0 pela equação indicial y = x^r, publicando a base somente com o resíduo provado na EDO original.
+ * @param spec especificação homogênea com coeficientes racionais
+ * @param variable variável independente
+ * @return família verificada com domínio x > 0; NotSupported para forcante presente ou ausência nomeada caso contrário.
+ */
 SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   // Reuso do validador dos coeficientes racionais do núcleo (líder ≠ 0, grau consistente).
@@ -1767,11 +2102,12 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
   return result;
 }
 
-// --- Clairaut y = x·p + f(p), p=y' ----------------------------------------------------------
-// Família GERAL y = C·x + f(C): como a família é AFIM em x, y'=C e o resíduo
-// y − x·y' − f(y') fecha ESTRUTURALMENTE para QUALQUER f(p) (medido na sonda da missão).
-// O envelope SINGULAR (eliminação paramétrica x+f'(p)=0) segue SEM face — gap declarado, nunca
-// fabricado (precedente DSolve: omissão honesta > lista decorativa).
+/**
+ * @details Resolve uma equação de Clairaut y = x·p + f(p) publicando a família geral y = C·x + f(C), cuja prova de resíduo fecha estruturalmente para qualquer f.
+ * @param spec especificação com f(p) em fx
+ * @param variable variável independente
+ * @return família geral verificada; InvalidArgument quando f está ausente ou ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.fx.is_null()) { result.failure = FailureKind::InvalidArgument; return result; }
@@ -1795,10 +2131,12 @@ SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable
   return result;
 }
 
-// --- Riccati y' = q0 + q1·y + q2·y² COM solução particular yp -------------------------------
-// Redução canônica: z=y−yp ⇒ z'=(q1+2q2·yp)·z + q2·z²; w=1/z ⇒ w'+(q1+2q2·yp)·w = −q2,
-// que É FirstOrderLinear do núcleo (prova herdada). O hint yp é AUDITADO por substituição na
-// EDO ORIGINAL antes da redução — sem prova do hint, ResourceLimit, jamais chute.
+/**
+ * @details Resolve uma equação de Riccati y' = q₀ + q₁·y + q₂·y² auditando uma solução particular dada, reduzindo por z = y − yp e w = 1/z para a rota linear, com delegações para casos degenerados linear e separável.
+ * @param spec especificação com q₀, q₁, q₂ e solução particular
+ * @param variable variável independente
+ * @return família verificada somente com particular provado e resíduo final; NotSupported sem particular ou ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.coeffs.size() != 3u) { result.failure = FailureKind::InvalidArgument; return result; }
@@ -1899,8 +2237,12 @@ SymbolicOdeResult solve_riccati(const OdeSpec& spec, const Expression& variable)
   return result;
 }
 
-// --- Autônoma y' = g(y): roteamento DIRECTO para Separable com fator-x unitário --------------
-// A prova são as primitivas do núcleo (dG/dy≡1/g e dF/dx≡f); nenhuma matemática nova entra aqui.
+/**
+ * @details Resolve uma EDO autônoma y' = g(y) roteando para a classe separável com fator-x unitário, sem matemática nova além das primitivas do núcleo.
+ * @param spec especificação com g(y)
+ * @param variable variável independente
+ * @return resultado da rota separável; InvalidArgument quando g está ausente.
+ */
 SymbolicOdeResult solve_autonomous(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.gy.is_null()) { result.failure = FailureKind::InvalidArgument; return result; }
@@ -1913,7 +2255,11 @@ SymbolicOdeResult solve_autonomous(const OdeSpec& spec, const Expression& variab
   return solve_separable(separated, variable);
 }
 
-// Deteccao automatica (Unspecified): so a forma inequivoca desta fase — rhs puro em x.
+/**
+ * @details Detecta automaticamente a classe de uma especificação não especificada, reconhecendo apenas a forma inequívoca de lado direito puro em x.
+ * @param spec especificação a detectar
+ * @return DirectIntegrate somente quando fx está presente e todos os demais campos estão vazios; Unspecified caso contrário.
+ */
 OdeClass detect_class(const OdeSpec& spec) {
   if (!spec.fx.is_null() && spec.gy.is_null() && spec.px.is_null() && spec.qx.is_null() &&
       spec.coeffs.empty())
@@ -1933,7 +2279,11 @@ OdeClass detect_class(const OdeSpec& spec) {
 // Numeric/Extended fica FORA desta rota por construção (ilhas aproximadas não são parâmetros
 // simbólicos livres; a characterization pin de tests/numeric_injection_test.cpp permanece verde).
 
-// Coleta fatores de Mul recursivamente (achatamento associativo — identidade algébrica, não decisão).
+/**
+ * @details Coleta recursivamente os fatores de um produto por achatamento associativo.
+ * @param node nó a achatar
+ * @param out lista de saída que recebe os fatores
+ */
 void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == NodeType::Mul) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
@@ -1945,7 +2295,11 @@ void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
   out.push_back(node);
 }
 
-// Ilhas do mundo aproximado estendido vazam fora da rota paramétrica (promovção silenciosa proibida).
+/**
+ * @details Indica se uma árvore contém ilhas do mundo aproximado estendido (nós Numeric ou Extended).
+ * @param node árvore a inspecionar
+ * @return true somente quando há nó Numeric ou Extended em qualquer profundidade.
+ */
 bool contains_approximated_node(const Expression& node) {
   if (!node) return false;
   if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
@@ -1964,6 +2318,12 @@ struct SymbolicSquareReadout {
   Expression base;
 };
 
+/**
+ * @details Lê um coeficiente monizado simbólico como quadrado u² vezes um fator racional, exigindo que u contenha símbolo, seja constante na variável independente e não contenha ilhas aproximadas.
+ * @param monic_coefficient coeficiente monizado a ler
+ * @param variable variável independente
+ * @return leitura com base e fator racional quando a forma quadrada fecha; ok falso caso contrário.
+ */
 SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
                                            const Expression& variable) {
   SymbolicSquareReadout out;
@@ -2009,10 +2369,11 @@ SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
   return out;
 }
 
-// Dobra LOCAL de potências de MESMA base estrutural: b^p·b^q → b^{p+q} (identidade exata de expoente
-// em Q; (√S)²=S é o caso p=q=1/2 sob a semântica de ramo principal da casa). Usada apenas como
-// candidato EXTRA de prova nas rotas novas — publicação continua gateada pelo resíduo zero contra
-// a equação ORIGINAL, então nenhuma capacidade nova publica matemática nova.
+/**
+ * @details Dobra potências de mesma base estrutural b^p·b^q em b^(p+q) dentro de produtos, como candidato extra de prova nas rotas paramétricas.
+ * @param node árvore a dobrar
+ * @return árvore com potências de mesma base combinadas.
+ */
 Expression fold_same_base_powers(const Expression& node) {
   if (node.is_null()) return node;
   switch (node.type()) {
@@ -2079,15 +2440,25 @@ Expression fold_same_base_powers(const Expression& node) {
   }
 }
 
-// Prova de resíduo da rota paramétrica: o portão padrão da classe primeiro; a dobra de potências
-// de mesma base entra como SEGUNDA chance (forma proposta ≠ prova: o veredicto é sempre o residuo).
+/**
+ * @details Prova o resíduo da rota paramétrica primeiro pelo portão padrão de coeficientes constantes e, como segunda chance, com potências de mesma base dobradas.
+ * @param spec especificação com coeficientes
+ * @param family família a provar
+ * @param variable variável independente
+ * @return true somente quando alguma forma prova o resíduo.
+ */
 bool parametric_residual_proven(const OdeSpec& spec, const Expression& family,
                                 const Expression& variable) {
   if (constant_coeffs_residual_proven(spec, family, variable)) return true;
   return constant_coeffs_residual_proven(spec, fold_same_base_powers(family), variable);
 }
 
-// Base paramétrica conforme a forma do coeficiente monizado; publica SOMENTE sob prova de resíduo.
+/**
+ * @details Resolve uma EDO homogênea de segunda ordem y'' + c·y = 0 com c simbólico constante em x, publicando base trigonométrica ou exponencial conforme c seja quadrado simbólico positivo, quadrado simbólico negativo ou caso geral √c, somente sob prova de resíduo.
+ * @param spec especificação de segunda ordem homogênea
+ * @param variable variável independente
+ * @return família verificada com condição nonzero do parâmetro; ausência nomeada quando nenhuma forma prova o resíduo.
+ */
 SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.coeffs.size() != 3u || !spec.qx.is_null()) {
@@ -2202,6 +2573,12 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
 // recusa nomeada, jamais publicação semblante.
 constexpr long long HERMITE_EIGEN_N_MAX = 64;   // teto determinístico do grau publicado
 
+/**
+ * @details Calcula o polinômio de Hermite H_n pela recorrência H_{k+1} = 2x·H_k − 2k·H_{k−1} em aritmética exata e o expande para apresentação canônica.
+ * @param order grau n do polinômio; zero devolve 1
+ * @param variable variável do polinômio
+ * @return polinômio de Hermite expandido.
+ */
 Expression hermite_polynomial(long long order, const Expression& variable) {
   Expression result;
   if (order <= 0) result = number(1);                // H₀ = 1
@@ -2224,6 +2601,12 @@ Expression hermite_polynomial(long long order, const Expression& variable) {
   return expanded.is_null() ? result : expanded;
 }
 
+/**
+ * @details Publica o membro autovalorado de Hermite H_n(x)·e^(−x²/2) para y'' + ((2n+1) − x²)·y = 0, provando a forma monizada identicamente e o resíduo, como subfamília quantizada rotulada pela classe.
+ * @param spec especificação de segunda ordem homogênea
+ * @param variable variável independente
+ * @return membro autovalorado verificado; NotSupported para forma fora da classe Hermite ou ordem acima do teto.
+ */
 SymbolicOdeResult solve_hermite_eigenfunction(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   if (spec.coeffs.size() != 3u || !spec.qx.is_null()) {
@@ -2355,7 +2738,14 @@ SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
 }
 
 
-// Equações do sistema: D^ord(family)(point) − value == 0, com constantes como unknowns.
+/**
+ * @details Monta as equações de um sistema de condições iniciais: D^ordem(família)(ponto) − valor = 0, com as constantes da família como incógnitas.
+ * @param general família geral verificada
+ * @param conditions condições iniciais
+ * @param variable variável independente
+ * @param equations saída com as equações do sistema
+ * @return false quando alguma condição tem ordem negativa ou ponto ou valor nulo.
+ */
 bool initial_value_equations(const SymbolicOdeResult& general,
                              const std::vector<OdeInitialValue>& conditions,
                              const Expression& variable,
@@ -2371,6 +2761,12 @@ bool initial_value_equations(const SymbolicOdeResult& general,
   return true;
 }
 
+/**
+ * @details Resolve um problema de valor inicial fixando as constantes da família geral por um sistema linear exato ampliado, distinguindo solução determinada, inconsistência provada e busca parcial.
+ * @param spec especificação da EDO
+ * @param conditions condições iniciais
+ * @return solução determinada quando o sistema tem solução única exata; inconsistência provada ou ausência nomeada nos canais próprios.
+ */
 SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
                                              const std::vector<OdeInitialValue>& conditions) {
   SymbolicIvResult result;

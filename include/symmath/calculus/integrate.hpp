@@ -42,12 +42,22 @@
 namespace symmath {
 
 enum class ConstantPolicy { NamedConstant, IndexedConstants, None };  // GeneratedParameters
+/**
+ * @details Devolve o literal diagnóstico estável da política de constante livre indicada.
+ * @param policy política a nomear
+ * @return Literal em minúsculas (ex.: "named-constant", "indexed"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* constant_policy_name(ConstantPolicy policy);   // diagnostico
 
 // Primitiva complexa ou real: a mesma formula pode valer em dominios diferentes
 // (ex.: Tan), entao o dominio e escolha explicita, nunca silenciosa.
 enum class AntiderivativeDomain { Complex, Real };
 
+/**
+ * @details Devolve o literal diagnóstico estável do domínio da antiderivada indicado.
+ * @param domain domínio a nomear
+ * @return Literal "complex" ou "real"; valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* antiderivative_domain_name(AntiderivativeDomain domain);   // diagnostico
 
 enum class IntegrationStatus {
@@ -61,6 +71,11 @@ enum class IntegrationStatus {
   Unevaluated             // motor não resolveu; o caminho numérico vive em solver/numeric.hpp
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável do status de integração indicado.
+ * @param status status a nomear
+ * @return Literal em minúsculas com hífens (ex.: "conditional-unchecked"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* integration_status_name(IntegrationStatus status);   // diagnostico
 
 struct IntegrateOptions {
@@ -168,8 +183,20 @@ struct IntegrationResult {
    * verificar a prova não valida o enunciado). Literal canônico público: proof_origin_name(). */
   ProofOrigin origin = ProofOrigin::Unverified;
 
+/**
+ * @details Indica se o resultado de integração contém uma primitiva publicada.
+ * @note True quando value não é nula; não afirma convergência verificada — consulte status.
+ */
 SYMMATH_API bool resolved() const { return !value.is_null(); }
+/**
+ * @details Indica se o resultado de integração gerou condições de validade.
+ * @note True quando conditions não está vazia.
+ */
   SYMMATH_API bool needs_conditions() const { return !conditions.empty(); }
+/**
+ * @details Indica se o resultado de integração publica convergência apenas assumida.
+ * @note True quando status é ConditionalUnchecked.
+ */
   SYMMATH_API bool unverified() const { return status == IntegrationStatus::ConditionalUnchecked; }
 
   // [ROM-PAS-6] Membros especiais fora de linha (corpo em integrate.cpp). Explicitly defaulted,
@@ -184,44 +211,58 @@ SYMMATH_API bool resolved() const { return !value.is_null(); }
   SYMMATH_API IntegrationResult& operator=(IntegrationResult&&) noexcept;
 };
 
-/* [DEFNAMED] Nome canonico (ASCII snake_case) da causa de recusa definida. Funcao pura e TOTAL: todo
- * valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na
- * cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em
- * vez de pointer nulo que presentation trataria como silencio. */
+/**
+ * @details [DEFNAMED] Nome canonico (ASCII snake_case) da causa de recusa definida.
+ * @return Literal diagnóstico estável correspondente.
+ * @note Funcao pura e TOTAL: todo valor do enum tem literal, inclusive None ("none") — ausencia de nome nunca vira string nula na cara do consumidor. Fora de faixa devolve "unclassified_definite_refusal": diagnostico honesto em vez de pointer nulo que presentation trataria como silencio.
+ */
 SYMMATH_API const char* integration_refusal_name(IntegrationRefusal cause);
-/* Legacy: mesmo canal, nome historico. Mantido para consumidores ja escritos. */
+/**
+ * @details Legacy: mesmo canal, nome historico.
+ * @return Literal diagnóstico estável correspondente.
+ * @note Mantido para consumidores ja escritos.
+ */
 SYMMATH_API const char* definite_refusal_name(IntegrationRefusal cause);
 
-/// Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
-/// AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e
-/// `status`/`failure` nomeiam por que (Unresolved/Unevaluated + NotSupported etc.).
-/// Convenção A3: `assumptions` é posicional e vem IMEDIATAMENTE ANTES de `options` —
-/// nunca dentro de IntegrateOptions (campo legado removido na unificação).
-/// Ex.: `integrate(sin(x), x).value` vale `-cos(x)` como árvore, com has_free_constant conforme policy.
+/**
+ * @details Primitiva (antiderivada) em relação a `variable`, com status tipado do que foi provado.
+ * @return IntegrationResult produzido pela operação.
+ * @note AUSÊNCIA estruturada, nunca exceção de fluxo: quando não resolvido, `value` é nulo e
+ * `status`/`failure` nomeiam por que (Unresolved/Unevaluated + NotSupported etc.).
+ * Convenção A3: `assumptions` é posicional e vem IMEDIATAMENTE ANTES de `options` —
+ * nunca dentro de IntegrateOptions (campo legado removido na unificação).
+ * Ex.: `integrate(sin(x), x).value` vale `-cos(x)` como árvore, com has_free_constant conforme policy.
+ */
 SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expression& variable,
                             const Assumptions& assumptions = {},
                             const IntegrateOptions& options = {});
 
-/// Integral definida sobre um intervalo simples; convergência segue ConditionPolicy
-/// (`options.conditions`). Ausência: mesma disciplina de integrate() — o canal carrega motivo.
-/// `options.opts.constants` (ConstantPolicy) não altera o VALOR: a constante cancela em
-/// F(b)−F(a); principal_value é intenção registrada, com o mesmo status declarativo.
-/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
-/// [FTC-PARAM] Bordas COM SÍMBOLO LIVRE ('a','b','x'): sob primitiva confirmada pelo oráculo e sem
-/// veto de polo de catálogo/colisão de borda, publica F(upper)−F(lower) como Expressão paramétrica —
-/// status Closed quando o integrando é estruturalmente contínuo em toda R (ex.: polinômios, sin/cos,
-/// exp); caso contrário ConditionalUnchecked + FormalSubstitutionUnverified (convergência assumida).
-/// Sem prova qualquer, a recusa atual SymbolicBounds permanece intacta. Matriz completa:
-/// docs/ftc_symbolic_bounds.md.
-/// Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
+/**
+ * @details Integral definida sobre um intervalo simples; convergência segue ConditionPolicy (`options.conditions`).
+ * @return IntegrationResult produzido pela operação.
+ * @note Ausência: mesma disciplina de integrate() — o canal carrega motivo.
+ * `options.opts.constants` (ConstantPolicy) não altera o VALOR: a constante cancela em
+ * F(b)−F(a); principal_value é intenção registrada, com o mesmo status declarativo.
+ * Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+ * [FTC-PARAM] Bordas COM SÍMBOLO LIVRE ('a','b','x'): sob primitiva confirmada pelo oráculo e sem
+ * veto de polo de catálogo/colisão de borda, publica F(upper)−F(lower) como Expressão paramétrica —
+ * status Closed quando o integrando é estruturalmente contínuo em toda R (ex.: polinômios, sin/cos,
+ * exp); caso contrário ConditionalUnchecked + FormalSubstitutionUnverified (convergência assumida).
+ * Sem prova qualquer, a recusa atual SymbolicBounds permanece intacta. Matriz completa:
+ * docs/ftc_symbolic_bounds.md.
+ * Ex.: `integrate_definite(exp, {{x, 0, 1}}).status == IntegrationStatus::Closed` quando provado.
+ */
 SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
-/// Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
-/// Limites internos podem depender das externas ({x,0,1},{y,0,x}).
-/// Ausência estruturada idêntica às irmãs — nada de palpite sobre ordem de integração.
-/// Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+/**
+ * @details Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
+ * @return IntegrationResult produzido pela operação.
+ * @note Limites internos podem depender das externas ({x,0,1},{y,0,x}).
+ * Ausência estruturada idêntica às irmãs — nada de palpite sobre ordem de integração.
+ * Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+ */
 SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const Assumptions& assumptions = {},

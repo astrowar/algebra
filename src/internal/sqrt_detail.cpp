@@ -6,6 +6,10 @@
 namespace symmath {
 namespace detail {
 
+/**
+ * @details Calcula a raiz quadrada inteira por defeito de um Integer não negativo.
+ * @return Maior inteiro cuja quadrado não excede `value`.
+ */
 Integer isqrt_floor(const Integer& value) {
   if (value.is_zero()) return Integer{0};
   // Initial guess 2^ceil(bits/2) >= root; Newton with truncated division converges to the floor.
@@ -20,6 +24,10 @@ Integer isqrt_floor(const Integer& value) {
   return guess;
 }
 
+/**
+ * @details Calcula a raiz quadrada exata de um racional, quando existe.
+ * @return Raiz exata, ou std::nullopt quando numerador e denominador não são ambos quadrados perfeitos ou o valor é negativo.
+ */
 std::optional<Rational> exact_sqrt(const Rational& value) {
   if (value.is_negative()) return std::nullopt;
   const Integer root_num = isqrt_floor(value.numerator());

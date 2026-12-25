@@ -31,6 +31,11 @@ namespace symmath {
 
 enum class TransformationScope { Automatic, Extended };
 
+/**
+ * @details Devolve o nome estável do escopo de transformações de simplificação.
+ * @param scope Escopo cuja designação textual é solicitada.
+ * @return Nome ASCII do escopo, nunca nulo.
+ */
 SYMMATH_API const char* transformation_scope_name(TransformationScope scope);  // diagnostico
 
 // [ROM-PAS-2] Callback sem std::function na superficie publica: uma funcao livre + contexto
@@ -42,15 +47,26 @@ struct RewriteFunctor {
   void* context = nullptr;
 };
 
-/// Aplica um functor; functor ausente devolve ausencia (Expression nula), nunca um palpite.
+/**
+ * @details Aplica um functor de reescrita a uma expressão.
+ * @param functor Functor aplicado.
+ * @param expression Expressão reescrita.
+ * @return Resultado do functor; Expression nulo quando o functor está ausente.
+ */
 SYMMATH_API Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression);
 
-/// Transformacoes predefinidas por escopo, na representacao leve da superficie.
-/// Ordem identica a do preset historico (a ordem eh observavel: decide o desempate do seletor).
+/**
+ * @details Lista as transformações predefinidas por escopo na representação leve.
+ * @param scope Escopo das transformações.
+ * @return RewriteFunctors na ordem do preset histórico, observável no desempate do seletor.
+ */
 SYMMATH_API std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope);
 
-// Face LEGADA (adapter sobre default_rewrite_functors). Mantida para compilar consumidores
-// existentes; codigo novo usa RewriteFunctor, cujo custo de linkage e menor.
+/**
+ * @details Lista as transformações predefinidas por escopo na representação legada.
+ * @param scope Escopo das transformações.
+ * @return ExprFunctions na ordem do preset histórico.
+ */
 SYMMATH_API std::vector<ExprFunction> default_transformations(TransformationScope scope);
 
 struct SimplifyOptions {
@@ -63,64 +79,106 @@ struct SimplifyOptions {
   TransformationScope scope = TransformationScope::Automatic;
 };
 
-/// Conjunto controlado de transformações, priorizando desempenho.
-/// Ausência: no esgotamento de ResourceLimits a API pura pode devolver ausência muda;
-/// `simplify_report()` nomeia o motivo (ResourceLimit "candidate_search_truncated").
-/// Ex.: `simplify(x/x, {nonzero(x)})` vale 1; sem hipótese permanece honesto.
+/**
+ * @details Simplifica uma expressão com conjunto controlado de transformações.
+ * @param expression Expressão simplificada.
+ * @return Forma simplificada; no esgotamento de ResourceLimits pode devolver ausência muda.
+ * @note Para o motivo nomeado da recusa, use simplify_report().
+ */
 SYMMATH_API Expression simplify(const Expression& expression);
-/// Variante sob hipóteses (habilitam cancelamentos e regras condicionais guardadas).
+/**
+ * @details Simplifica uma expressão sob hipóteses.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses que habilitam cancelamentos e regras condicionais.
+ * @return Forma simplificada sob as hipóteses.
+ */
 SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions);
-/// Variante com critério/transformações/limites explícitos.
+/**
+ * @details Simplifica uma expressão com critério, transformações e limites explícitos.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return Forma simplificada segundo as opções.
+ */
 SYMMATH_API Expression simplify(const Expression& expression, const Assumptions& assumptions,
                     const SimplifyOptions& options);
 
-/// Busca mais ampla (escopo Extended: mesmo critério e limites de simplify,
-/// só o conjunto de regras muda), com custo potencialmente muito maior.
-/// Ausência e recusas seguem a mesma disciplina de simplify() + full_simplify_report().
+/**
+ * @details Simplifica uma expressão em escopo estendido.
+ * @param expression Expressão simplificada.
+ * @return Forma simplificada com busca mais ampla; ausência e recusas seguem a disciplina de simplify() e full_simplify_report().
+ */
 SYMMATH_API Expression full_simplify(const Expression& expression);
-/// Variante sob hipóteses.
+/**
+ * @details Simplifica uma expressão em escopo estendido sob hipóteses.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @return Forma simplificada em escopo estendido.
+ */
 SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions);
-/// Variante com opções explícitas.
+/**
+ * @details Simplifica uma expressão em escopo estendido com opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return Forma simplificada em escopo estendido.
+ */
 SYMMATH_API Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
                          const SimplifyOptions& options);
 
-/// Todas as formas candidatas geradas (coletada, expandida, fatorada, juntas racionais),
-/// na ordem em que o motor as avaliaria; empate resolvido por structural_order (determinismo).
-/// AUDITORIA: expor a lista permite justificar por que uma forma venceu.
-/// Vetor vazio = nenhuma candidata gerada (ausência tipada por contêiner).
+/**
+ * @details Lista todas as formas candidatas geradas para uma expressão.
+ * @param expression Expressão candidata.
+ * @param assumptions Hipóteses das candidatas.
+ * @param options Opções com critério e transformações.
+ * @return Formas candidatas na ordem de avaliação, com desempate por structural_order; vetor vazio quando nenhuma é gerada.
+ */
 SYMMATH_API std::vector<Expression> candidate_forms(const Expression& expression,
                                        const Assumptions& assumptions,
                                        const SimplifyOptions& options);
 
-/// Melhor candidata segundo o critério de `options.cost`; identidade legítima classe-L:
-/// quando nada supera, devolve a ENTRADA (não é falha).
-/// Ex.: `best_candidate(add(x,y), {}, ...)` permanece `x + y`.
+/**
+ * @details Escolhe a melhor candidata segundo o critério das opções.
+ * @param expression Expressão de origem.
+ * @param assumptions Hipóteses das candidatas.
+ * @param options Opções com o critério.
+ * @return Melhor candidata; devolve a entrada quando nada a supera, identidade legítima e não falha.
+ */
 SYMMATH_API Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
                           const SimplifyOptions& options);
 
-/// Avaliação condicional sob hipóteses (análogo de Refine): aplica regras do motor ligadas
-/// às hypotheses declaradas (paridade/periodicidade, cancelamento guardado coberto).
-/// Honestidade: SEM hipótese que cubram a forma, a saída tende à identidade — nunca chute.
-/// Ausência: expressão nula entra, expressão nula sai (pura).
+/**
+ * @details Aplica avaliação condicional sob hipóteses declaradas.
+ * @param expression Expressão refinada.
+ * @param assumptions Hipóteses das regras.
+ * @return Forma refinada; sem hipóteses que cubram a forma tende à identidade.
+ * @note Expressão nula entra e sai nula.
+ */
 SYMMATH_API Expression refine(const Expression& expression, const Assumptions& assumptions);
 
-// [DEC-05 fase 1 / COR-05] Consumidor receptivo (canal duplo): simplifica la forma del
-// GuardedExpression CONSUMIENDO sus condiciones como premissas (habilitan el cancelamiento
-// guardado, S05) y REPROPAGA la restriccion en la salida: conditions devueltas =
-// premissas nuevas && condiciones originales && Nonzero de los denominadores que sobrevivan
-// en la forma resultante. El cancelamiento nunca pierde el witness de dominio original.
-// Entrada malformada (expression nula) => ausencia explicita GuardedExpression{}.
+/**
+ * @details Simplifica uma expressão guardada consumindo suas condições como premissas.
+ * @param guarded Expressão com condições de domínio.
+ * @param premises Premissas adicionais.
+ * @return GuardedExpression com a forma simplificada e as condições repropagadas; entrada malformada devolve ausência explícita.
+ */
 SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
                         const Assumptions& premises = Assumptions());
 
-// [DES12-F] Canal adjunto de recusa ESTRUTURADA (FrontierReport em core/failure.hpp) para a
-// família simplify/full_simplify: em sucesso, failure==None e a forma é idêntica à da API pura;
-// corte por ResourceLimits sai NAMED como ResourceLimit "candidate_search_truncated" (onde a API
-// pura devolve ausência muda via COR-02) e entrada nula como InvalidArgument "null_expression".
-// A identidade legítima classe-L ("procurei e nada mudou") permanece None — não é erro.
+/**
+ * @details Relata a simplificação com canal estruturado de recusa.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return FrontierReport com a forma idêntica à API pura em sucesso; ResourceLimit "candidate_search_truncated" ao cortar por ResourceLimits e InvalidArgument "null_expression" para entrada nula.
+ */
 SYMMATH_API FrontierReport simplify_report(const Expression& expression,
                           const Assumptions& assumptions = Assumptions(),
                           const SimplifyOptions& options = SimplifyOptions());
+/**
+ * @details Relata a simplificação em escopo estendido com canal estruturado de recusa.
+ * @return FrontierReport cuja expressão coincide com full_simplify() em sucesso.
+ */
 SYMMATH_API FrontierReport full_simplify_report(const Expression& expression,
                           const Assumptions& assumptions = Assumptions());
 

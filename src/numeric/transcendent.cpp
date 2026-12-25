@@ -42,6 +42,10 @@ struct Frac {
   Integer den{1};
 };
 
+/**
+ * @details Normaliza uma fração p/q com denominador positivo, reduzindo pelo gcd.
+ * @return Frac normalizada, com o sinal no numerador.
+ */
 Frac make_frac(Integer num, Integer den) {
   if (den.is_negative()) { num = -num; den = -den; }
   const Integer g = igcd(num.abs(), den);   // gcd(0,x)=x; denominadores nunca são zero aqui
@@ -51,23 +55,41 @@ Frac make_frac(Integer num, Integer den) {
 
 Frac frac_of(long long value) { return Frac{Integer(value), Integer(1)}; }
 
+/**
+ * @details Soma duas frações normalizadas.
+ * @return Soma normalizada a + b.
+ */
 Frac fadd(const Frac& a, const Frac& b) {
   return make_frac(a.num * b.den + b.num * a.den, a.den * b.den);
 }
 
+/**
+ * @details Subtrai duas frações normalizadas.
+ * @return Diferença normalizada a - b.
+ */
 Frac fsub(const Frac& a, const Frac& b) {
   return make_frac(a.num * b.den - b.num * a.den, a.den * b.den);
 }
 
+/**
+ * @details Multiplica duas frações normalizadas.
+ * @return Produto normalizado a * b.
+ */
 Frac fmul(const Frac& a, const Frac& b) {
   return make_frac(a.num * b.num, a.den * b.den);
 }
 
+/**
+ * @details Calcula 2 elevado a exponent como Integer.
+ * @return Potência de dois correspondente.
+ */
 Integer pow2(int exponent) { return Integer(2).pow(static_cast<unsigned>(exponent)); }
 
-// Converte Integer em double sem passar por long long: corta os bits altos (top < 2^53, exato em
-// double) e soma o resíduo escalarado. Perda relativa ~1 ulp — SUFICIENTE porque este caminho só
-// reporta COTAS de erro, nunca publica dígitos do valor.
+/**
+ * @details Converte Integer em double cortando bits altos e somando o resíduo escalado.
+ * @return Aproximação double do inteiro, suficiente para cotas de erro.
+ * @note Não publica dígitos do valor.
+ */
 double int_to_double(const Integer& v) {
   if (v.is_zero()) return 0.0;
   const bool negative = v.is_negative();
@@ -89,15 +111,25 @@ double int_to_double(const Integer& v) {
   return negative ? -result : result;
 }
 
+/**
+ * @details Converte a fração num/den em double pela divisão dos inteiros convertidos.
+ * @return Valor double da fração, ou 0.0 quando num é zero.
+ */
 double frac_to_double(const Integer& num, const Integer& den) {
   if (num.is_zero()) return 0.0;
   return int_to_double(num) / int_to_double(den);
 }
 
+/**
+ * @details Converte uma Frac em double delegando à versão num/den.
+ * @return Valor double da fração.
+ */
 double frac_to_double(const Frac& f) { return frac_to_double(f.num, f.den); }
 
-// arctan(1/x) truncado na soglia 10^-scale. Série ALTERNANTE decrescente (Leibniz): devolve
-// {soma, PRIMEIRO termo não somado} e |série−truncada| < |tail| (critério de Leibniz).
+/**
+ * @details Calcula arctan(1/x) truncado na escala dada pela série de Leibniz.
+ * @return Par soma truncada e primeiro termo não somado, com erro menor que o termo omitido.
+ */
 std::pair<Frac, Frac> arctan_inverse(long long x, unsigned scale) {
   const Integer ten_scale = Integer(10).pow(scale);
   const Integer base(x);
@@ -113,8 +145,10 @@ std::pair<Frac, Frac> arctan_inverse(long long x, unsigned scale) {
   }
 }
 
-// e = soma_k 1/k!: devolve {soma truncada, cota rigorosa do resto} (geométrica:
-// rest < u·(k+1)/k com u = 1/k! o primeiro termo omitido — razões subsequentes ≤ 1/(k+1)).
+/**
+ * @details Calcula e pela série fatorial com cota rigorosa do resto.
+ * @return Par soma truncada e cota geométrica do resto.
+ */
 std::pair<Frac, Frac> exp_series(unsigned scale) {
   const Integer ten_scale = Integer(10).pow(scale);
   Frac sum = frac_of(1);            // termo k=0: 1
@@ -132,10 +166,10 @@ std::pair<Frac, Frac> exp_series(unsigned scale) {
   }
 }
 
-// Arredondamento binário CORRETO (round-nearest) de uma fração positiva p/q para double,
-// construído por aritmética inteira: M = round(p·2^e / q) com p/q ≈ M·2^(k−52), M ∈ [2^52, 2^53].
-// Determinístico entre plataformas IEEE (ldexp exato); empates-exatos não ocorrem para pi/e
-// (referência com H dígitos decimais; tie exigiria terminação binária exata — measure-zero).
+/**
+ * @details Arredonda uma fração positiva para double por aritmética inteira, round-nearest.
+ * @return Double arredondado deterministicamente a partir da fração.
+ */
 double rounded_double_from_positive_frac(const Frac& p) {
   // Expoente k tal que 2^k ≤ p/q < 2^(k+1): partida por bit_length, ajuste por comparação exacta.
   int k = p.num.bit_length() - p.den.bit_length();
@@ -270,8 +304,10 @@ struct NumvTrack {
   const char* method = nullptr;
 };
 
-// Track complexo a partir de re/im já avaliados (cota = soma das cotas parciais:
-// conservadora em módulo, simples e honesta).
+/**
+ * @details Monta um track complexo a partir de re, im e cotas parciais.
+ * @return NumvTrack complexo com cota em módulo igual à soma das cotas parciais.
+ */
 NumvTrack numv_complex_track(double re, double im, double re_error, double im_error,
                              const char* method) {
   NumvTrack out;
@@ -300,6 +336,10 @@ struct NumvStep {
   const char* fn_name = nullptr;
 };
 
+/**
+ * @details Monta um passo numv falho com recusa e nome de função opcional.
+ * @return NumvStep com ok falso e canais de recusa preenchidos.
+ */
 NumvStep numv_step_fail(NumvRefusal refusal, const char* fn_name = nullptr) {
   NumvStep out;
   out.ok = false;
@@ -308,6 +348,10 @@ NumvStep numv_step_fail(NumvRefusal refusal, const char* fn_name = nullptr) {
   return out;
 }
 
+/**
+ * @details Monta um passo numv bem-sucedido a partir de um track.
+ * @return NumvStep com ok verdadeiro e track dado.
+ */
 NumvStep numv_step_ok(const NumvTrack& track) {
   NumvStep out;
   out.ok = true;
@@ -315,6 +359,10 @@ NumvStep numv_step_ok(const NumvTrack& track) {
   return out;
 }
 
+/**
+ * @details Monta um passo numv bem-sucedido carregando um expoente inteiro.
+ * @return NumvStep com ok verdadeiro e integer_value dado.
+ */
 NumvStep numv_step_exponent(long long value) {
   NumvStep out;
   out.ok = true;
@@ -322,6 +370,10 @@ NumvStep numv_step_exponent(long long value) {
   return out;
 }
 
+/**
+ * @details Monta uma avaliação numv recusada com motivo nomeado.
+ * @return NumvEvaluated indisponível com refusal e fn_name opcional.
+ */
 NumvEvaluated numv_refuse_eval(NumvRefusal refusal, const char* fn_name = nullptr) {
   NumvEvaluated out;
   out.available = false;
@@ -330,9 +382,10 @@ NumvEvaluated numv_refuse_eval(NumvRefusal refusal, const char* fn_name = nullpt
   return out;
 }
 
-/* Regras de propagação — UMA verdade: as fórmulas documentadas no header vivem AQUI. Pior-caso afim
- * + passo de arredondamento da máquina eps·|saída| em cada lançamento (config consultada, nunca
- * literal solto). */
+/**
+ * @details Calcula a cota de erro de soma com arredondamento da máquina.
+ * @return Δa + Δb mais eps·|a + b|.
+ */
 double numv_sum_bound(double a_value, double b_value, double a_error, double b_error) {
   /* Soma: Δ(a+b) = Δa + Δb (triangular) + arredondamento. A forma antiga
    * reutilizava a fórmula do PRODUTO (|a|·Δb + |b|·Δa) — conservadora, mas
@@ -341,12 +394,19 @@ double numv_sum_bound(double a_value, double b_value, double a_error, double b_e
   return a_error + b_error + machine_eps() * std::fabs(a_value + b_value);
 }
 
-/* produto: cota VIA VALORES PARCIAIS (molde pedido pelo dono na missão). */
+/**
+ * @details Calcula a cota de erro de produto por valores parciais.
+ * @return |a|·Δb + |b|·Δa + Δa·Δb mais eps·|a·b|.
+ */
 double numv_product_bound(double a_value, double b_value, double a_error, double b_error) {
   return std::fabs(a_value) * b_error + std::fabs(b_value) * a_error + a_error * b_error +
          machine_eps() * std::fabs(a_value * b_value);
 }
 
+/**
+ * @details Calcula a cota de erro de quociente com arredondamento da máquina.
+ * @return Cota do quociente escalada por 1/b², ou HUGE_VAL para denominador zero.
+ */
 double numv_quotient_bound(double a_value, double b_value, double a_error, double b_error) {
   const double scale = b_value * b_value;
   if (!(scale > 0.0)) return HUGE_VAL;   // inalcançável: combinador chamou APÓS a guarda de denom.≈0
@@ -354,13 +414,19 @@ double numv_quotient_bound(double a_value, double b_value, double a_error, doubl
          machine_eps() * std::fabs(a_value / b_value);
 }
 
-/* Guarda honesta denominador≈0: abaixo da resolução distinguível da config, o denominador é
- * INDISTINGUÍVEL de zero nesta máquina — publicar quociente seria fingir precisão. */
+/**
+ * @details Verifica se o denominador é indistinguível de zero na resolução da configuração.
+ * @return true quando abaixo do limiar ou não finito.
+ */
 bool numv_denominator_indistinguishable_from_zero(double denominator, double numerator_scale) {
   const double threshold = machine_eps() * std::fmax(std::fabs(numerator_scale), 1.0);
   return std::fabs(denominator) <= threshold || !std::isfinite(denominator);
 }
 
+/**
+ * @details Publica um resultado exato do avaliador numv.
+ * @return NumvEvaluated exato de erro zero com dígitos efetivos limitados ao pedido e à precisão de trabalho.
+ */
 NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, const char* method) {
   NumvEvaluated out;
   out.available = true;
@@ -375,6 +441,11 @@ NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, c
   return out;
 }
 
+/**
+ * @details Publica um resultado aproximado do avaliador numv com cota de erro.
+ * @return NumvEvaluated rotulado MachineApproximation com dígitos significativos corretos.
+ * @note Aplica piso de um ulp para não afirmar exatidão.
+ */
 NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, const char* method) {
   /* Piso de 1 ULP: bound 0.0 em trilha aproximada afirmaria exatidão (medido:
    * exp(-745) denormal — eps·|v| subtransbordava para 0 e publicava eff=15).
@@ -408,6 +479,10 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
   return out;
 }
 
+/**
+ * @details Publica um resultado complexo do avaliador numv a partir do track.
+ * @return NumvEvaluated complexo com partes e cota em módulo.
+ */
 NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
   NumvEvaluated out;
   out.available = true;
@@ -436,6 +511,10 @@ NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
   return out;
 }
 
+/**
+ * @details Monta o resultado final escolhendo a trilha exata, complexa ou aproximada.
+ * @return NumvEvaluated da trilha disponível, ou recusa MagnitudeOutsideDouble sem nenhuma trilha.
+ */
 NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
   /* REGRA INEGOCIÁVEL nos dois sentidos: trilha exata disponível ⇒ publica EXATO (promoção
    * silenciosa aprox→exato jamais existe); caso contrário approx ROTULADO (folha aproximada torna
@@ -449,9 +528,11 @@ NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
   return numv_refuse_eval(NumvRefusal::MagnitudeOutsideDouble);
 }
 
-/* Combina dois tracks por um operador aritmético ('+' '-' '*' '/'). A facade NUMERIC É a dona da
- * aritmética exata (canon_rat_* implícito — sem segunda verdade); a trilha double aplica as regras
- * de propagação documentadas; divisão por zero (exata ou ≈0) é AUSÊNCIA NOMEADA, jamais Inf. */
+/**
+ * @details Combina dois tracks por operador aritmético, preservando trilhas exata e aproximada.
+ * @param op operador '+', '-', '*' ou '/'.
+ * @return NumvStep com o track combinado, ou recusa nomeada para divisão por zero ou denominador próximo de zero.
+ */
 NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
   if (left.complex_ok || right.complex_ok) {
     if (!left.approx_ok || !right.approx_ok)
@@ -559,10 +640,10 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
   return numv_step_ok(out);
 }
 
-/* Um racional dobra em double SEM perda quando sua forma binária cabe na mantissa: den==1 dentro
- * dos bits da mantissa, ou denominador potência-de-2 (díadico) com numerador dentro da mantissa.
- * Fora disso, convenção ulp honesta (eps·|v|) documentada — a cota NUNCA é menor que o desvio real
- * da representação, nem mudo. */
+/**
+ * @details Verifica se um racional converte em double sem perda, pela forma binária.
+ * @return true quando denominador é 1 ou potência de 2 e o numerador cabe na mantissa.
+ */
 bool numv_rational_is_double_exact(const Rational& value) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return false;
   const Integer numerator = value.numerator().abs();
@@ -585,11 +666,10 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx);   // adiantamento 
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx);   // adiantamento (bindings)
 NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent);
 
-/* Potência fracionária REAL x^a (a Racional não-inteiro): exige base estritamente
- * positiva com o INTERVALO de erro inteiro em (0, ∞) — base ≤ 0 ou intervalo tocando
- * zero é ausência nomeada (raiz real de base negativa fora desta fatia). Cota:
- * |d/dx x^a| = |a|·x^(a−1) é monotônica em x para a fixo ⇒ o máximo no intervalo
- * [x−δ, x+δ] vive numa ponta (x+δ se a>1, x−δ caso contrário); Δy ≤ dmax·δ + ε·|y|. */
+/**
+ * @details Calcula potência fracionária real para base positiva com intervalo de erro estritamente positivo.
+ * @return Track aproximado com cota por derivada no endpoint, ou recusa para base ou intervalo tocando zero.
+ */
 NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent) {
   if (base.complex_ok || !base.approx_ok)
     return numv_step_fail(NumvRefusal::UnsupportedForm);
@@ -614,12 +694,10 @@ NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent) 
   return numv_step_ok(out);
 }
 
-/* Potência fracionária de RAMO PRINCIPAL z^a = exp(a·Log z), Log com arg ∈ (−π, π]: cobre base
- * NEGATIVA real (sqrt(-1)=I, (-4)^(1/2)=2I) e base complexa geral — o caso que
- * numv_fractional_power recusa. Exige o disco de erro inteiro longe de 0 (r − δ > 0): em 0 o
- * argumento é indeterminado e a recusa nomeada permanece. Cota: |d/dz z^a| = |a|·|z|^{a−1} =
- * |a|·|y|/|z| ⇒ Δy ≤ |a|·|y|/|z|·δ + ε·|y| (pior caso radial; o ângulo entra pelo mesmo fator,
- * pois |d z^a| = |a|·|z|^{a−1}·|dz| em módulo). */
+/**
+ * @details Calcula potência fracionária de ramo principal z^a = exp(a·Log z) para base geral.
+ * @return Track complexo com cota radial, ou recusa quando o disco de erro toca zero.
+ */
 NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exponent) {
   double re = 0.0;
   double im = 0.0;
@@ -653,10 +731,10 @@ NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exp
                                          "potencia_fracionaria_principal"));
 }
 
-/* Folha decidida por quem a POSSUI: Rational dobra exato; π/e vêm da infra de digitação
- * (machine_precision consultada — commit bdf3f2f, nunca hardcoded); ilha Numeric entra pela
- * convenção ulp; símbolo resolve pelos bindings recebidos (ciclo ⇒ ausência nomeada; livre ⇒
- * symbol_not_bound — ausência legítima, não é palpite). */
+/**
+ * @details Avalia uma folha numv decidida pelo tipo do nó.
+ * @return Track da folha exata, aproximada ou complexa, ou recusa nomeada para símbolo sem binding ou forma fora da rota.
+ */
 NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
   NumvTrack track;
   switch (node.type()) {
@@ -729,8 +807,10 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
   }
 }
 
-/* Operando de exponenciação: expoente INTEIRO (fatia do dono '^ inteiro'); qualquer outra forma é
- * recusa NOMEADA (não é chute nem aproximação silenciosa). */
+/**
+ * @details Valida um expoente inteiro dentro do teto de iteração.
+ * @return Passo com expoente inteiro, ou recusa NonIntegerExponent ou ExponentBeyondCap.
+ */
 NumvStep numv_integer_exponent(const Expression& exponent) {
   const std::optional<Rational> rat = exponent.try_rational();
   if (!rat.has_value() || !rat->is_integer())
@@ -743,6 +823,10 @@ NumvStep numv_integer_exponent(const Expression& exponent) {
   return numv_step_exponent(value);
 }
 
+/**
+ * @details Dobro os filhos de um operador combinando recursivamente.
+ * @return Passo acumulado do operador, ou a primeira recusa encontrada.
+ */
 NumvStep numv_fold_children(char op, const std::vector<Expression>& children, NumvContext& ctx) {
   if (children.empty()) return numv_step_fail(NumvRefusal::UnsupportedForm);
   NumvStep accumulator = numv_evaluate_node(children[0], ctx);
@@ -754,10 +838,10 @@ NumvStep numv_fold_children(char op, const std::vector<Expression>& children, Nu
   return accumulator;
 }
 
-/* Potência inteira: produto ITERADO |n| vezes aplicando a regra do produto (cotas acumuladas passo
- * a passo — a fórmula do header exercida literally); negativo fecha com 1/base^|n| pela MESMA rota
- * divisiva (a guarda denominador≈0 alcança o inverso). t^0 = 1 é identidade (exata mesmo sobre base
- * aproximada: multiplicar por 1 não introduz erro). */
+/**
+ * @details Calcula potência inteira por produto iterado da base, com teto de workload.
+ * @return Track da potência, ou recusa para base ou denominador fora do alcance.
+ */
 NumvStep numv_power(const NumvTrack& base, long long exponent) {
   if (exponent == 0) {
     /* identidade t^0 = 1 (EXATA mesmo sobre base aproximada: multiplicar por 1 não introduz erro) */
@@ -807,6 +891,10 @@ struct FnErrorBound {
   double lipschitz = 0.0;
 };
 
+/**
+ * @details Calcula a cota de Lipschitz de f sobre o intervalo de erro do argumento.
+ * @return FnErrorBound com Lipschitz, flag de recusa, salto ou caminho legacy.
+ */
 FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
   if (delta == 0.0) return FnErrorBound{false, false, false, 0.0};  // argumento exato: só arredondamento
   const double lo = x - delta, hi = x + delta;
@@ -879,6 +967,10 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
   }
 }
 
+/**
+ * @details Avalia um nó da árvore estruturalmente, despachando operadores, potências, complexos e Fn.
+ * @return NumvStep com track avaliado, ou recusa nomeada para forma fora da rota.
+ */
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
   switch (node.type()) {

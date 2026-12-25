@@ -74,7 +74,10 @@ using densepoly::DivWithRemainder;
 using densepoly::poly_div;
 using densepoly::poly_exact_quotient;
 
-// CanonPoly (monômios {(var,e)}) -> denso ascendente; nullopt fora do domínio univariado.
+/**
+ * @details CanonPoly (monômios {(var,e)}) -> denso ascendente; nullopt fora do domínio univariado.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Dense> dense_from_canon(const CanonPoly& poly, AtomId var_atom) {
   std::size_t max_deg = 0;
   bool any = false;
@@ -96,7 +99,10 @@ std::optional<Dense> dense_from_canon(const CanonPoly& poly, AtomId var_atom) {
   return coeffs;
 }
 
-// Denso ascendente -> Expression em x (construtores da casa + fold exato; nada de texto).
+/**
+ * @details Denso ascendente -> Expression em x (construtores da casa + fold exato; nada de texto).
+ * @return Expression produzido pela operação.
+ */
 Expression expr_from_dense(const Dense& coeffs, const Expression& x) {
   std::vector<Expression> terms;
   for (std::size_t k = 0; k < coeffs.size(); ++k) {
@@ -111,6 +117,12 @@ Expression expr_from_dense(const Dense& coeffs, const Expression& x) {
   return calc_detail::fold_exact(make_add(terms));
 }
 
+/**
+ * @details Monta um relatório de forma racional recusado com veredito e falha dados, sem origem de prova.
+ * @param verdict veredito de recusa.
+ * @param failure falha estrutural.
+ * @return RationalShapeReport recusado com origin Unverified.
+ */
 RationalShapeReport refused(RationalShapeVerdict verdict, FailureKind failure) {
   RationalShapeReport report;
   report.verdict = verdict;
@@ -119,8 +131,11 @@ RationalShapeReport refused(RationalShapeVerdict verdict, FailureKind failure) {
   return report;
 }
 
-// Normaliza uma expressões polynomial em `variable` para denso ascendente. Aceita também
-// constantes racionais ≠ 0 como denominador (fold escalar exato). nullopt fora da família.
+/**
+ * @details Normaliza uma expressões polynomial em `variable` para denso ascendente.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Aceita também constantes racionais ≠ 0 como denominador (fold escalar exato). nullopt fora da família.
+ */
 std::optional<Dense> dense_polynomial_of(const Expression& expr, const Expression& variable,
                                          AtomId var_atom, CanonBudget& budget) {
   auto parts = limit_detail::split_rat(expr, variable, budget);

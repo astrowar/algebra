@@ -25,9 +25,12 @@ inline constexpr std::size_t kDefaultMemoryBudgetBytes = 256 * 1024;
 // permanentes dentro da mesma cobrança pré-alocação. A sonda de medição NÃO entra na lib.
 inline constexpr std::size_t kFootprintSafetyFactor = 2;
 
-// Cobrança PRÉ-ALOCAÇÃO única por Expression: footprint × fator de segurança contra o
-// orçamento em bytes (0 = desligado). Antes vivia como três cópias (engine/composition,
-// engine/rules, engine/definitions) com as mesmas constantes.
+/**
+ * @details Indica se uma forma excede o orçamento de memória estimado.
+ * @param form Expressão cuja pegada é estimada.
+ * @param memory_budget_bytes Orçamento em bytes; zero desliga o teto.
+ * @return true quando a estimativa de pegada multiplicada pelo fator de segurança excede o orçamento.
+ */
 SYMMATH_API bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes);
 
 struct ResourceLimits {
@@ -41,26 +44,49 @@ struct ResourceLimits {
   // (desligamento EXPLÍCITO documentado); o default ligado é kDefaultMemoryBudgetBytes (R4(5)).
   std::size_t memory_budget_bytes = kDefaultMemoryBudgetBytes;
 
+  /**
+   * @details Indica se uma contagem de nós excede o teto de nós.
+   * @param nodes Número de nós a verificar.
+   * @return true quando nodes é maior que max_nodes.
+   */
   SYMMATH_API bool exceeds(std::size_t nodes) const;
 
-  // Checagem única para os dois tetos, com o motivo estruturado: quem aplica limites devolve
-  // LimitExceeded + FailureKind::ResourceLimit em vez de decidir internamente qual estourou.
+  /**
+   * @details Indica se um tamanho estimado em bytes excede o orçamento de memória.
+   * @param estimated_bytes Tamanho estimado a verificar.
+   * @return true quando o orçamento está ligado e estimated_bytes é maior que ele.
+   */
   SYMMATH_API bool exceeds_memory(std::size_t estimated_bytes) const;
 
-  // Entrada canônica da cobrança PRÉ-ALOCAÇÃO (R4(1)): quem tem um Expression em mãos cobra
-  // estimate_footprint(form) × kFootprintSafetyFactor contra o orçamento ANTES de alocar.
+  /**
+   * @details Indica se uma estimativa de pegada excede o orçamento de memória após o fator de segurança.
+   * @param footprint_bytes Estimativa de pegada antes do fator de segurança.
+   * @return true quando a pegada com fator de segurança excede o orçamento ligado.
+   */
   SYMMATH_API bool exceeds_memory_estimate(std::size_t footprint_bytes) const;
 };
 
 enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };
 
+/**
+ * @details Devolve o nome textual de um motivo de limite excedido.
+ * @param reason Motivo cuja representação textual é pedida.
+ * @return Nome ASCII do motivo ou ? para valor desconhecido.
+ */
 SYMMATH_API const char* limit_exceeded_name(LimitExceeded reason);  // diagnostico
 
+/**
+ * @details Devolve os limites padrão de recursos vigentes.
+ * @return Cópia dos ResourceLimits padrão atuais.
+ * @note A leitura é por cópia do estado global de configuração single-thread.
+ */
 SYMMATH_API ResourceLimits default_limits();
 
-// [MEM-BUDGET/R4(3)(5)] Configuração GLOBAL sem lock: o contrato single-thread da casa
-// (commit 902a475) dispensa sincronização — chamada única de configuração, leitura por cópia em
-// default_limits(). Desligar explicitamente = campos a zero (0 em tetos numéricos = ilimitado).
+/**
+ * @details Substitui os limites padrão de recursos vigentes.
+ * @param limits Conjunto completo de novos limites.
+ * @note Configuração global sem lock, no contrato single-thread; zero em um teto numérico desliga esse teto.
+ */
 SYMMATH_API void set_default_limits(const ResourceLimits& limits);
 
 }  // namespace symmath

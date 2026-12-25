@@ -8,6 +8,11 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Indica se o valor é um infinito estendido (+∞ ou −∞), e não nulo, finito ou de outro tipo.
+ * @param value valor examinado
+ * @return True somente para Extended PosInfinity/NegInfinity.
+ */
 bool is_infinite_value(const Expression& value) {
   if (value.is_null()) return false;
   if (value.type() != NodeType::Extended) return false;
@@ -15,8 +20,10 @@ bool is_infinite_value(const Expression& value) {
   return kind == ExtendedKind::PosInfinity || kind == ExtendedKind::NegInfinity;
 }
 
-// Coincidência entre dois valores publicados: estrutura primeiro (barato e determinístico),
-// canonização a jusante quando estrutural não fecha (mesma disciplina de equivalent()).
+/**
+ * @details Coincidência entre dois valores publicados: estrutura primeiro (barato e determinístico), canonização a jusante quando estrutural não fecha (mesma disciplina de equivalent()).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool values_equal(const Expression& left, const Expression& right) {
   if (left.is_null() || right.is_null()) return false;
   if (left == right) return true;

@@ -26,11 +26,22 @@ struct Coeff {
   long long mod = 0;    // somente GF(p): residuo em [0, p)
   Rational rat{};       // somente QQ
 
+  /**
+   * @details Constrói um coeficiente sobre os racionais a partir de um Rational.
+   * @param value Valor racional.
+   * @return Coeff com kind QQ e o racional indicado.
+   */
   static Coeff qq(Rational value) {
     Coeff c;
     c.rat = value;
     return c;
   }
+  /**
+   * @details Constrói um coeficiente sobre GF(p) reduzindo o valor módulo o primo.
+   * @param value Inteiro a reduzir.
+   * @param prime Primo do corpo finito.
+   * @return Coeff com kind GF e resíduo em [0, p).
+   */
   static Coeff gf_value(long long value, long long prime) {
     Coeff c;
     c.gf = true;
@@ -39,8 +50,20 @@ struct Coeff {
     if (c.mod < 0) c.mod += prime;
     return c;
   }
+  /**
+   * @details Testa se o coeficiente é zero no corpo de coeficientes dele.
+   * @return true somente quando o resíduo GF(p) é 0 ou o Rational é zero.
+   */
   bool is_zero() const { return gf ? mod == 0 : rat.is_zero(); }
+  /**
+   * @details Testa se o coeficiente é um no corpo de coeficientes dele.
+   * @return true somente quando o resíduo GF(p) é 1 ou o Rational é um.
+   */
   bool is_one() const { return gf ? mod == 1 : rat.is_one(); }
+  /**
+   * @details Obtém o número de bits significativos do coeficiente.
+   * @return Número de bits do resíduo em GF(p) ou dos numerador/denominador em QQ, no mínimo 1.
+   */
   int bits() const {
     if (gf) {
       int b = 0;
@@ -51,6 +74,12 @@ struct Coeff {
   }
 };
 
+/**
+ * @details Soma dois coeficientes no corpo vigente de cada um.
+ * @param a Primeiro coeficiente.
+ * @param b Segundo coeficiente.
+ * @return Soma com redução módulo p em GF(p) ou soma racional em QQ.
+ */
 Coeff coeff_add(const Coeff& a, const Coeff& b) {
   if (a.gf) {
     Coeff r = Coeff::gf_value(0, a.prime);
@@ -63,6 +92,11 @@ Coeff coeff_add(const Coeff& a, const Coeff& b) {
                             a.rat.denominator() * b.rat.denominator()));
 }
 
+/**
+ * @details Nega um coeficiente no corpo vigente.
+ * @param a Coeficiente negado.
+ * @return Negativo módulo p em GF(p) ou Rational de sinal invertido em QQ.
+ */
 Coeff coeff_neg(const Coeff& a) {
   if (a.gf) {
     Coeff r = Coeff::gf_value(0, a.prime);
@@ -72,6 +106,12 @@ Coeff coeff_neg(const Coeff& a) {
   return Coeff::qq(Rational(-a.rat.numerator(), a.rat.denominator()));
 }
 
+/**
+ * @details Multiplica dois coeficientes no corpo vigente.
+ * @param a Primeiro fator.
+ * @param b Segundo fator.
+ * @return Produto com multiplicação binária módulo p em GF(p) ou produto racional em QQ.
+ */
 Coeff coeff_mul(const Coeff& a, const Coeff& b) {
   if (a.gf) {
     // Multiplicacao binaria com soma-modulo em unsigned long long (a,b < p <= LLONG_MAX,
@@ -95,7 +135,11 @@ Coeff coeff_mul(const Coeff& a, const Coeff& b) {
                             a.rat.denominator() * b.rat.denominator()));
 }
 
-// Inverso modular por Euclides estendido (p primo => existe para a != 0).
+/**
+ * @details Calcula o inverso de um coeficiente no corpo vigente.
+ * @param a Coeficiente invertido.
+ * @return Inverso modular por Euclides estendido em GF(p) ou inverso racional em QQ.
+ */
 Coeff coeff_inv(const Coeff& a) {
   if (a.gf) {
     long long old_r = a.mod, r = a.prime, old_s = 1, s = 0;
@@ -114,7 +158,19 @@ Coeff coeff_inv(const Coeff& a) {
   return Coeff::qq(Rational(a.rat.denominator(), a.rat.numerator()));
 }
 
+/**
+ * @details Divide dois coeficientes multiplicando pelo inverso do divisor.
+ * @param a Dividendo.
+ * @param b Divisor.
+ * @return Quociente a vezes o inverso de b.
+ */
 Coeff coeff_div(const Coeff& a, const Coeff& b) { return coeff_mul(a, coeff_inv(b)); }
+/**
+ * @details Testa se dois coeficientes são iguais no corpo vigente.
+ * @param a Primeiro coeficiente.
+ * @param b Segundo coeficiente.
+ * @return true somente quando os resíduos coincidem em GF(p) ou os Rationals são iguais.
+ */
 bool coeff_equal(const Coeff& a, const Coeff& b) {
   return a.gf ? a.mod == b.mod : a.rat == b.rat;
 }
@@ -139,6 +195,12 @@ struct Ctx {
   const char* reason = nullptr;
   GroebnerStats stats;
 
+  /**
+   * @details Registra o primeiro erro de um contexto de Groebner preservando o erro anterior.
+   * @param status Status de erro a registrar.
+   * @param why Motivo nomeado do erro.
+   * @return Sempre false, para encadeamento de recusa.
+   */
   bool fail(GroebnerStatus status, const char* why) {
     if (error == GroebnerStatus::Ok) {
       error = status;
@@ -146,6 +208,10 @@ struct Ctx {
     }
     return false;
   }
+  /**
+   * @details Verifica o limite de tempo do contexto de Groebner.
+   * @return true quando o tempo decorrido está dentro do limite ou sem limite; registra ResourceLimit e devolve false ao estourar.
+   */
   bool check_timeout() {
     if (limits.timeout_ms < 0) return true;
     const auto elapsed =
@@ -154,7 +220,11 @@ struct Ctx {
             .count();
     return elapsed <= limits.timeout_ms || fail(GroebnerStatus::ResourceLimit, "timeout");
   }
-  // Atualiza telemetria e aplica tetos de grau/termos/bits. Falso => erro ja registrado.
+  /**
+   * @details Atualiza a telemetria de um polinômio e aplica os tetos de grau, termos e bits.
+   * @param poly Polinômio verificado.
+   * @return true dentro dos limites; false com erro registrado ao estourar um teto.
+   */
   bool check_poly(const Poly& poly) {
     if (static_cast<long long>(poly.size()) > stats.max_terms_seen)
       stats.max_terms_seen = static_cast<long long>(poly.size());
@@ -175,6 +245,13 @@ struct Ctx {
   }
 };
 
+/**
+ * @details Soma dois vetores de expoentes verificando overflow.
+ * @param a Primeiro vetor de expoentes.
+ * @param b Segundo vetor de expoentes.
+ * @param out Destino do vetor soma.
+ * @return true quando nenhuma componente estoura; false sem escrever soma válida.
+ */
 bool exp_add_checked(const ExpVec& a, const ExpVec& b, ExpVec& out) {
   out.assign(a.size(), 0);
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -184,26 +261,55 @@ bool exp_add_checked(const ExpVec& a, const ExpVec& b, ExpVec& out) {
   return true;
 }
 
+/**
+ * @details Testa se um vetor de expoentes divide outro componente a componente.
+ * @param a Vetor de expoentes do dividendo.
+ * @param b Vetor de expoentes do dividendo dividido.
+ * @return true somente quando cada componente de a é menor ou igual à correspondente de b.
+ */
 bool exp_divides(const ExpVec& a, const ExpVec& b) {
   for (std::size_t i = 0; i < a.size(); ++i)
     if (a[i] > b[i]) return false;
   return true;
 }
 
+/**
+ * @details Calcula o quociente componente a componente de dois vetores de expoentes.
+ * @param b Vetor de expoentes do dividendo.
+ * @param a Vetor de expoentes do divisor.
+ * @return Vetor com as diferenças b[i] − a[i].
+ */
 ExpVec exp_quotient(const ExpVec& b, const ExpVec& a) {
   ExpVec out(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) out[i] = b[i] - a[i];
   return out;
 }
 
+/**
+ * @details Calcula o mínimo múltiplo comum componente a componente de dois vetores de expoentes.
+ * @param a Primeiro vetor de expoentes.
+ * @param b Segundo vetor de expoentes.
+ * @return Vetor com o máximo componente a componente.
+ */
 ExpVec exp_lcm(const ExpVec& a, const ExpVec& b) {
   ExpVec out(a.size());
   for (std::size_t i = 0; i < a.size(); ++i) out[i] = std::max(a[i], b[i]);
   return out;
 }
 
+/**
+ * @details Testa se dois vetores de expoentes são iguais.
+ * @return true somente quando os vetores são idênticos.
+ */
 bool exp_equal(const ExpVec& a, const ExpVec& b) { return a == b; }
 
+/**
+ * @details Soma dois polinômios internos cancelando termos de mesmo expoente e mantendo a ordem.
+ * @param ctx Contexto de ordem e limites.
+ * @param left Primeiro polinômio.
+ * @param right Segundo polinômio.
+ * @return Polinômio soma quando os limites passam; nullopt sob recusa de limite.
+ */
 std::optional<Poly> add_poly(Ctx& ctx, const Poly& left, const Poly& right) {
   Poly out;
   out.reserve(left.size() + right.size());
@@ -227,12 +333,27 @@ std::optional<Poly> add_poly(Ctx& ctx, const Poly& left, const Poly& right) {
   return out;
 }
 
+/**
+ * @details Subtrai dois polinômios internos negando os coeficientes do segundo.
+ * @param ctx Contexto de ordem e limites.
+ * @param left Minuendo.
+ * @param right Subtraendo.
+ * @return Polinômio diferença quando os limites passam; nullopt sob recusa de limite.
+ */
 std::optional<Poly> sub_poly(Ctx& ctx, const Poly& left, const Poly& right) {
   Poly negated = right;
   for (Term& t : negated) t.coeff = coeff_neg(t.coeff);
   return add_poly(ctx, left, negated);
 }
 
+/**
+ * @details Multiplica um polinômio interno por um coeficiente e desloca todos os expoentes.
+ * @param ctx Contexto de limites.
+ * @param poly Polinômio multiplicado.
+ * @param coeff Coeficiente aplicado.
+ * @param shift Deslocamento de expoentes.
+ * @return Polinômio escalado e deslocado; polinômio vazio para entrada vazia ou coeficiente nulo, nullopt em overflow ou limite.
+ */
 std::optional<Poly> mul_term(Ctx& ctx, const Poly& poly, const Coeff& coeff, const ExpVec& shift) {
   if (poly.empty() || coeff.is_zero()) return Poly{};
   Poly out;
@@ -247,6 +368,13 @@ std::optional<Poly> mul_term(Ctx& ctx, const Poly& poly, const Coeff& coeff, con
   return out;  // deslocamento preserva a ordem (ordens monomials sao invariantes por translacao)
 }
 
+/**
+ * @details Multiplica dois polinômios internos termo a termo somando os produtos parciais.
+ * @param ctx Contexto de limites.
+ * @param left Primeiro fator.
+ * @param right Segundo fator.
+ * @return Polinômio produto quando os limites passam; nullopt sob recusa de limite.
+ */
 std::optional<Poly> mul_poly(Ctx& ctx, const Poly& left, const Poly& right) {
   if (left.empty() || right.empty()) return Poly{};
   Poly acc;
@@ -260,6 +388,12 @@ std::optional<Poly> mul_poly(Ctx& ctx, const Poly& left, const Poly& right) {
   return acc;
 }
 
+/**
+ * @details Normaliza um polinômio interno dividindo todos os coeficientes pelo líder.
+ * @param ctx Contexto de limites.
+ * @param poly Polinômio normalizado.
+ * @return Polinômio mônico quando os limites passam; nullopt sob recusa de limite.
+ */
 std::optional<Poly> monic_poly(Ctx& ctx, const Poly& poly) {
   if (poly.empty()) return Poly{};
   const Coeff inverse = coeff_inv(poly.front().coeff);
@@ -269,6 +403,12 @@ std::optional<Poly> monic_poly(Ctx& ctx, const Poly& poly) {
   return out;
 }
 
+/**
+ * @details Testa se dois polinômios internos têm os mesmos termos e coeficientes na ordem dada.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @return true somente quando tamanho, expoentes e coeficientes coincidem.
+ */
 bool poly_equal(const Poly& a, const Poly& b) {
   if (a.size() != b.size()) return false;
   for (std::size_t i = 0; i < a.size(); ++i)
@@ -276,6 +416,13 @@ bool poly_equal(const Poly& a, const Poly& b) {
   return true;
 }
 
+/**
+ * @details Reduz um polinômio interno pelos divisores pela ordem da lista até o resto normal.
+ * @param ctx Contexto de ordem e limites.
+ * @param input Polinômio reduzido.
+ * @param divisors Divisores usados na redução.
+ * @return Resto normal quando os limites passam; nullopt sob recusa de limite ou tempo.
+ */
 std::optional<Poly> normal_form(Ctx& ctx, const Poly& input, const std::vector<Poly>& divisors) {
   Poly h = input;
   Poly remainder;
@@ -309,6 +456,13 @@ std::optional<Poly> normal_form(Ctx& ctx, const Poly& input, const std::vector<P
   return remainder;
 }
 
+/**
+ * @details Constrói o S-polinômio de dois polinômios internos pelo MMC dos monômios líderes.
+ * @param ctx Contexto de limites.
+ * @param p Primeiro polinômio.
+ * @param q Segundo polinômio.
+ * @return S-polinômio quando os limites passam; nullopt sob recusa de limite.
+ */
 std::optional<Poly> s_polynomial(Ctx& ctx, const Poly& p, const Poly& q) {
   const ExpVec m = exp_lcm(p.front().exp, q.front().exp);
   auto tp = mul_term(ctx, p, coeff_inv(p.front().coeff), exp_quotient(m, p.front().exp));
@@ -318,6 +472,11 @@ std::optional<Poly> s_polynomial(Ctx& ctx, const Poly& p, const Poly& q) {
   return sub_poly(ctx, *tp, *tq);
 }
 
+/**
+ * @details Testa se um polinômio interno é uma constante não nula.
+ * @param poly Polinômio consultado.
+ * @return true somente para um único termo de expoentes nulos e coeficiente não nulo.
+ */
 bool is_nonzero_constant(const Poly& poly) {
   if (poly.size() != 1) return false;
   for (long long e : poly.front().exp)
@@ -325,7 +484,12 @@ bool is_nonzero_constant(const Poly& poly) {
   return !poly.front().coeff.is_zero();
 }
 
-// -------------------------------------------------------------------- parsing ---
+/**
+ * @details Converte um Rational em coeficiente do domínio do contexto.
+ * @param ctx Contexto de domínio e limites.
+ * @param value Rational convertido.
+ * @return Coeff em QQ ou resíduo em GF(p); nullopt com motivo registrado para coeficiente fora do campo ou overflow.
+ */
 std::optional<Coeff> coeff_from_rational(Ctx& ctx, const Rational& value) {
   if (ctx.domain.kind == GroebnerDomainKind::GF) {
     if (!value.is_integer())
@@ -338,8 +502,23 @@ std::optional<Coeff> coeff_from_rational(Ctx& ctx, const Rational& value) {
   return Coeff::qq(value);
 }
 
+/**
+ * @details Declara a conversão de uma expressão em polinômio interno.
+ * @param ctx Contexto de variáveis, domínio e limites.
+ * @param expr Expressão convertida.
+ * @param depth Profundidade atual do parsing.
+ * @return Polinômio interno quando a forma é aceita; nullopt com o motivo registrado em ctx.
+ */
 std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth);
 
+/**
+ * @details Converte uma potência de expoente inteiro não negativo em polinômio interno por exponenciação binária.
+ * @param ctx Contexto de domínio e limites.
+ * @param base_expr Expressão da base.
+ * @param exp_expr Expressão do expoente.
+ * @param depth Profundidade atual do parsing.
+ * @return Polinômio da potência quando o expoente é inteiro não negativo dentro dos limites; nullopt com o motivo registrado em ctx.
+ */
 std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expression& exp_expr,
                               int depth) {
   if (exp_expr.is_null() || exp_expr.type() != NodeType::Rational)
@@ -385,6 +564,13 @@ std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expre
   return result;
 }
 
+/**
+ * @details Converte uma expressão polinomial em polinômio interno nas variáveis do contexto.
+ * @param ctx Contexto de variáveis, domínio e limites.
+ * @param expr Expressão convertida.
+ * @param depth Profundidade atual do parsing.
+ * @return Polinômio interno quando a forma é racional, símbolo declarado, soma, produto ou potência válida; nullopt com o motivo registrado em ctx.
+ */
 std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
   if (expr.is_null())
     return ctx.fail(GroebnerStatus::InvalidInput, "null_expression"), std::nullopt;
@@ -450,6 +636,12 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
   }
 }
 
+/**
+ * @details Converte um gerador em polinômio interno interpretando igualdade como diferença dos lados.
+ * @param ctx Contexto de variáveis, domínio e limites.
+ * @param generator Gerador a converter.
+ * @return Polinômio do gerador ou da diferença lhs − rhs quando a forma é aceita; nullopt com o motivo registrado em ctx.
+ */
 std::optional<Poly> parse_generator(Ctx& ctx, const Expression& generator) {
   if (!generator.is_null() && generator.type() == NodeType::Fn &&
       generator.fn_kind() == FnKind::EvEqual) {
@@ -464,13 +656,23 @@ std::optional<Poly> parse_generator(Ctx& ctx, const Expression& generator) {
   return parse_poly(ctx, generator, 0);
 }
 
-// ------------------------------------------------------------------- rendering ---
+/**
+ * @details Renderiza um coeficiente interno como expressão.
+ * @param coeff Coeficiente renderizado.
+ * @return Número do resíduo em GF(p), número inteiro ou racional em QQ.
+ */
 Expression coeff_to_expression(const Coeff& coeff) {
   if (coeff.gf) return number(coeff.mod);
   if (coeff.rat.is_integer()) return number(coeff.rat.numerator());
   return rational(coeff.rat.numerator(), coeff.rat.denominator());
 }
 
+/**
+ * @details Renderiza um termo interno como expressão usando as variáveis do contexto.
+ * @param ctx Contexto com as variáveis.
+ * @param term Termo renderizado.
+ * @return Constante, variável, potência ou produto coeficiente vezes variáveis.
+ */
 Expression render_term(const Ctx& ctx, const Term& term) {
   bool constant = true;
   for (long long e : term.exp)
@@ -488,6 +690,12 @@ Expression render_term(const Ctx& ctx, const Term& term) {
   return make_mul(factors);
 }
 
+/**
+ * @details Renderiza um polinômio interno como soma de seus termos.
+ * @param ctx Contexto com as variáveis.
+ * @param poly Polinômio renderizado.
+ * @return Expressão renderizada; número 0 para polinômio vazio.
+ */
 Expression render_poly(const Ctx& ctx, const Poly& poly) {
   if (poly.empty()) return number(0);
   if (poly.size() == 1) return render_term(ctx, poly.front());
@@ -496,7 +704,13 @@ Expression render_poly(const Ctx& ctx, const Poly& poly) {
   return make_add(terms);
 }
 
-// ------------------------------------------------------------------ Buchberger ---
+/**
+ * @details Acrescenta um polinômio mônico à base descartando duplicatas exatas.
+ * @param ctx Contexto de limites.
+ * @param basis Base acumulada, atualizada.
+ * @param poly Polinômio acrescentado.
+ * @return true quando acrescentado ou já presente; false ao estourar max_basis_elements.
+ */
 bool append_basis(Ctx& ctx, std::vector<Poly>& basis, Poly poly) {
   auto monic = monic_poly(ctx, poly);
   if (!monic) return false;
@@ -516,6 +730,12 @@ struct BasisOutcome {
   std::vector<Poly> basis;
 };
 
+/**
+ * @details Computa a base de Groebner reduzida mônica dos polinômios internos dados pelo algoritmo de Buchberger.
+ * @param ctx Contexto de ordem, domínio e limites.
+ * @param inputs Polinômios de entrada.
+ * @return BasisOutcome com a base quando o cálculo conclui dentro dos limites; status de erro e basis vazia em caso contrário.
+ */
 BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
   BasisOutcome outcome;
   std::vector<Poly> basis;
@@ -647,7 +867,13 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
   return outcome;
 }
 
-// ------------------------------------------------------------------ validacao ---
+/**
+ * @details Valida o domínio de coeficientes de um cálculo de Groebner.
+ * @param domain Domínio validado.
+ * @param status Destino do status de erro.
+ * @param reason Destino do motivo nomeado.
+ * @return true para QQ ou GF(p) com p primo; false com InvalidInput "non_prime_modulus" caso contrário.
+ */
 bool validate_domain(const GroebnerDomain& domain, GroebnerStatus& status, const char*& reason) {
   if (domain.kind == GroebnerDomainKind::GF) {
     if (domain.prime <= 1 || !groebner_is_prime(domain.prime)) {
@@ -659,6 +885,12 @@ bool validate_domain(const GroebnerDomain& domain, GroebnerStatus& status, const
   return true;
 }
 
+/**
+ * @details Valida e registra as variáveis simbólicas distintas de um cálculo de Groebner.
+ * @param vars Variáveis a validar.
+ * @param ctx Contexto atualizado com vars e var_ids.
+ * @return true somente quando todas são símbolos não nulos e distintos; registra o motivo em ctx caso contrário.
+ */
 bool validate_vars(const std::vector<Expression>& vars, Ctx& ctx) {
   ctx.vars = vars;
   for (const Expression& v : vars) {
@@ -672,6 +904,13 @@ bool validate_vars(const std::vector<Expression>& vars, Ctx& ctx) {
   return true;
 }
 
+/**
+ * @details Constrói o contexto interno de um cálculo de Groebner a partir de ordem, domínio e limites.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return Ctx inicializado com a ordem, o domínio e os limites indicados.
+ */
 Ctx make_ctx(const std::vector<Expression>& /*vars*/, GroebnerOrder order,
              const GroebnerDomain& domain, const GroebnerLimits& limits) {
   Ctx ctx;
@@ -681,6 +920,12 @@ Ctx make_ctx(const std::vector<Expression>& /*vars*/, GroebnerOrder order,
   return ctx;
 }
 
+/**
+ * @details Executa o cálculo de base sobre polinômios já convertidos e renderiza o resultado.
+ * @param ctx Contexto do cálculo.
+ * @param inputs Polinômios de entrada convertidos.
+ * @return GroebnerResult com a base renderizada em status Ok ou o status de erro sem basis.
+ */
 GroebnerResult run_with_parsed(Ctx& ctx, const std::vector<Poly>& inputs) {
   GroebnerResult result;
   result.stats = ctx.stats;
@@ -698,6 +943,11 @@ GroebnerResult run_with_parsed(Ctx& ctx, const std::vector<Poly>& inputs) {
 
 }  // namespace
 
+/**
+ * @details Devolve o nome estável da ordem monomial indicada.
+ * @param order Ordem monomial.
+ * @return Nome ASCII da ordem, ou "unknown".
+ */
 const char* groebner_order_name(GroebnerOrder order) {
   switch (order) {
     case GroebnerOrder::Lex: return "lex";
@@ -707,8 +957,18 @@ const char* groebner_order_name(GroebnerOrder order) {
   return "unknown";
 }
 
+/**
+ * @details Constrói o domínio de coeficientes sobre os racionais.
+ * @return GroebnerDomain com kind QQ.
+ */
 GroebnerDomain groebner_qq() { return GroebnerDomain{}; }
 
+/**
+ * @details Constrói o domínio de coeficientes sobre o corpo finito de característica indicada.
+ * @param prime Característica do corpo finito.
+ * @return GroebnerDomain com kind GF e a característica indicada.
+ * @note A primalidade é validada no cálculo, não nesta construção.
+ */
 GroebnerDomain groebner_gf(long long prime) {
   GroebnerDomain domain;
   domain.kind = GroebnerDomainKind::GF;
@@ -716,6 +976,11 @@ GroebnerDomain groebner_gf(long long prime) {
   return domain;
 }
 
+/**
+ * @details Testa se um valor inteiro é primo.
+ * @param value Inteiro testado.
+ * @return true somente para primos; false para valores menores que 2 ou compostos.
+ */
 bool groebner_is_prime(long long value) {
   if (value < 2) return false;
   if (value % 2 == 0) return value == 2;
@@ -724,6 +989,11 @@ bool groebner_is_prime(long long value) {
   return true;
 }
 
+/**
+ * @details Devolve o nome estável do status de um cálculo de Groebner.
+ * @param status Status cuja designação é solicitada.
+ * @return Nome ASCII do status, ou "unknown".
+ */
 const char* groebner_status_name(GroebnerStatus status) {
   switch (status) {
     case GroebnerStatus::Ok: return "ok";
@@ -737,6 +1007,15 @@ const char* groebner_status_name(GroebnerStatus status) {
   return "unknown";
 }
 
+/**
+ * @details Computa a base reduzida de Groebner de um conjunto de geradores.
+ * @param generators Geradores do ideal.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerResult com a base em status Ok ou o status de erro sem basis.
+ */
 GroebnerResult groebner(const std::vector<Expression>& generators,
                         const std::vector<Expression>& vars, GroebnerOrder order,
                         GroebnerDomain domain, const GroebnerLimits& limits) {
@@ -770,6 +1049,16 @@ GroebnerResult groebner(const std::vector<Expression>& generators,
   return run_with_parsed(ctx, inputs);
 }
 
+/**
+ * @details Calcula o resto normal de um polinômio pela lista de divisores.
+ * @param f Polinômio reduzido.
+ * @param divisors Divisores usados na redução.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerReductionResult com o resto válido somente em status Ok.
+ */
 GroebnerReductionResult polynomial_reduce(const Expression& f,
                                           const std::vector<Expression>& divisors,
                                           const std::vector<Expression>& vars, GroebnerOrder order,
@@ -816,6 +1105,15 @@ GroebnerReductionResult polynomial_reduce(const Expression& f,
   return result;
 }
 
+/**
+ * @details Testa se um conjunto é base de Groebner pelo critério de Buchberger.
+ * @param basis Candidato a base.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return true somente quando todos os S-polinômios têm resto zero; false para entrada inválida ou erro de limite.
+ */
 bool is_groebner(const std::vector<Expression>& basis, const std::vector<Expression>& vars,
                  GroebnerOrder order, GroebnerDomain domain, const GroebnerLimits& limits) {
   GroebnerStatus status;
@@ -839,6 +1137,16 @@ bool is_groebner(const std::vector<Expression>& basis, const std::vector<Express
   return true;
 }
 
+/**
+ * @details Testa se um polinômio pertence ao ideal pelo resto normal pela base.
+ * @param basis Base de Groebner.
+ * @param f Polinômio testado.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return true somente quando o resto normal de f é igual ao resto de zero.
+ */
 bool ideal_contains(const std::vector<Expression>& basis, const Expression& f,
                     const std::vector<Expression>& vars, GroebnerOrder order,
                     GroebnerDomain domain, const GroebnerLimits& limits) {
@@ -848,6 +1156,15 @@ bool ideal_contains(const std::vector<Expression>& basis, const Expression& f,
   return zero.ok() && expr_equal(reduction.remainder, zero.remainder);
 }
 
+/**
+ * @details Elimina variáveis calculando a base LEX sem as variáveis eliminadas.
+ * @param generators Geradores do ideal.
+ * @param vars Variáveis do anel, em ordem.
+ * @param eliminated Variáveis eliminadas.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerResult com a base de eliminação em status Ok ou o status de erro.
+ */
 GroebnerResult eliminate(const std::vector<Expression>& generators,
                          const std::vector<Expression>& vars,
                          const std::vector<Expression>& eliminated, GroebnerDomain domain,
@@ -934,6 +1251,14 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
   return result;
 }
 
+/**
+ * @details Compara dois vetores de expoentes segundo uma ordem monomial.
+ * @param a Vetor de expoentes comparado.
+ * @param b Vetor de expoentes de referência.
+ * @param order Ordem monomial.
+ * @return Positivo quando a é maior que b, negativo quando menor e zero quando iguais.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 int groebner_compare_exponents(const std::vector<long long>& a, const std::vector<long long>& b,
                                GroebnerOrder order) {
   if (a.size() != b.size() || a == b) return 0;
@@ -953,22 +1278,46 @@ int groebner_compare_exponents(const std::vector<long long>& a, const std::vecto
   return 0;
 }
 
+/**
+ * @details Testa se um monômio de expoentes divide outro.
+ * @param a Vetor de expoentes do dividendo.
+ * @param b Vetor de expoentes do dividendo dividido.
+ * @return true somente quando os tamanhos coincidem e cada componente de a é menor ou igual à de b.
+ */
 bool monomial_divides(const std::vector<long long>& a, const std::vector<long long>& b) {
   if (a.size() != b.size()) return false;
   return exp_divides(a, b);
 }
 
+/**
+ * @details Calcula o quociente de dois monômios dados por vetores de expoentes.
+ * @param b Vetor de expoentes do dividendo.
+ * @param a Vetor de expoentes do divisor.
+ * @return Vetor de expoentes de b/a quando a divide b; nullopt caso contrário.
+ */
 std::optional<std::vector<long long>> monomial_quotient(const std::vector<long long>& b,
                                                         const std::vector<long long>& a) {
   if (!monomial_divides(a, b)) return std::nullopt;
   return exp_quotient(b, a);
 }
 
+/**
+ * @details Calcula o mínimo múltiplo comum de dois monômios por vetores de expoentes.
+ * @param a Primeiro vetor de expoentes.
+ * @param b Segundo vetor de expoentes.
+ * @return Vetor com o máximo componente a componente; vetor vazio para tamanhos distintos.
+ */
 std::vector<long long> monomial_lcm(const std::vector<long long>& a, const std::vector<long long>& b) {
   if (a.size() != b.size()) return {};
   return exp_lcm(a, b);
 }
 
+/**
+ * @details Testa se dois monômios por vetores de expoentes são coprimos.
+ * @param a Primeiro vetor de expoentes.
+ * @param b Segundo vetor de expoentes.
+ * @return true quando nenhum expoente correspondente é positivo nos dois monômios.
+ */
 bool monomials_coprime(const std::vector<long long>& a, const std::vector<long long>& b) {
   if (a.size() != b.size()) return false;
   for (std::size_t i = 0; i < a.size(); ++i)
@@ -976,6 +1325,13 @@ bool monomials_coprime(const std::vector<long long>& a, const std::vector<long l
   return true;
 }
 
+/**
+ * @details Normaliza um polinômio dividindo pelo coeficiente líder.
+ * @param f Polinômio normalizado.
+ * @param vars Variáveis do anel, em ordem.
+ * @param domain Corpo de coeficientes.
+ * @return GroebnerExpressionResult com f mônico; polinômio zero devolve zero.
+ */
 GroebnerExpressionResult groebner_monic(const Expression& f, const std::vector<Expression>& vars,
                                         GroebnerDomain domain) {
   GroebnerExpressionResult result;
@@ -1009,6 +1365,15 @@ GroebnerExpressionResult groebner_monic(const Expression& f, const std::vector<E
   return result;
 }
 
+/**
+ * @details Calcula o S-polinômio de dois polinômios.
+ * @param p Primeiro polinômio.
+ * @param q Segundo polinômio.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @return GroebnerExpressionResult com o S-polinômio; p ou q zero devolve InvalidInput.
+ */
 GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expression& q,
                                                const std::vector<Expression>& vars,
                                                GroebnerOrder order, GroebnerDomain domain) {
@@ -1054,6 +1419,11 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
   return result;
 }
 
+/**
+ * @details Devolve o nome estável do veredito de verificação de base de Groebner.
+ * @param verdict Veredito cuja designação é solicitada.
+ * @return Nome ASCII do veredito, ou "unknown".
+ */
 const char* groebner_verification_name(GroebnerVerification verdict) {
   switch (verdict) {
     case GroebnerVerification::Valid: return "valid";
@@ -1071,6 +1441,16 @@ const char* groebner_verification_name(GroebnerVerification verdict) {
   return "unknown";
 }
 
+/**
+ * @details Verifica independentemente se um candidato é a base reduzida de Groebner dos geradores.
+ * @param generators Geradores do ideal.
+ * @param candidate Candidato a base.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerVerificationResult com o veredito da verificação.
+ */
 GroebnerVerificationResult groebner_verify(const std::vector<Expression>& generators,
                                            const std::vector<Expression>& candidate,
                                            const std::vector<Expression>& vars, GroebnerOrder order,
@@ -1202,6 +1582,12 @@ namespace {
 
 // mentions_var: versão única mentions_symbol() em internal/ast_args.hpp.
 
+/**
+ * @details Obtém a posição de um símbolo entre as incógnitas declaradas.
+ * @param unknowns Incógnitas na ordem declarada.
+ * @param expr Expressão consultada.
+ * @return Índice da incógnita quando é um símbolo declarado; -1 caso contrário.
+ */
 int var_position(const std::vector<Expression>& unknowns, const Expression& expr) {
   if (expr.type() != NodeType::Symbol) return -1;
   for (std::size_t i = 0; i < unknowns.size(); ++i)
@@ -1209,7 +1595,12 @@ int var_position(const std::vector<Expression>& unknowns, const Expression& expr
   return -1;
 }
 
-/* Maior/menor posicao de variavel em expr; -1 se expr nao menciona variavel alguma. */
+/**
+ * @details Obtém a maior posição de variável declarada em qualquer folha de uma expressão.
+ * @param expr Expressão percorrida.
+ * @param unknowns Incógnitas na ordem declarada.
+ * @return Maior índice encontrado; -1 quando nenhuma incógnita aparece.
+ */
 int max_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
   if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
@@ -1218,6 +1609,12 @@ int max_var_position(const Expression& expr, const std::vector<Expression>& unkn
   }
   return best;
 }
+/**
+ * @details Obtém a menor posição de variável declarada em qualquer folha de uma expressão.
+ * @param expr Expressão percorrida.
+ * @param unknowns Incógnitas na ordem declarada.
+ * @return Menor índice encontrado; -1 quando nenhuma incógnita aparece.
+ */
 int min_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
   if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
@@ -1228,9 +1625,16 @@ int min_var_position(const Expression& expr, const std::vector<Expression>& unkn
   return best;
 }
 
-/* Extrai solucoes descendo de idx = n-1 (menor variavel) para 0. Devolve false
- * somente com recusa estrutural nomeada; ramos mortos (constante nao nula apos
- * substituicao) sao sucesso sem solucao. */
+/**
+ * @details Extrai soluções descendo de idx = n-1 para 0 por gcd univariado.
+ * @param idx Nível atual, da menor variável para a primeira.
+ * @param partial Ligações parciais já fixadas.
+ * @param basis Base de Groebner.
+ * @param unknowns Incógnitas na ordem declarada.
+ * @param out Destino das soluções completas.
+ * @param refusal Destino do motivo nomeado de recusa.
+ * @return false somente com recusa estrutural nomeada; ramos mortos são sucesso sem solução.
+ */
 bool extract_level(int idx, const std::vector<Replacement>& partial,
                    const std::vector<Expression>& basis,
                    const std::vector<Expression>& unknowns,
@@ -1302,6 +1706,13 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
 
 }  // namespace
 
+/**
+ * @details Resolve um sistema polinomial não-linear pela base LEX sobre QQ com substituição retroativa.
+ * @param equations Equações cond_equal(lhs, rhs).
+ * @param unknowns Símbolos incógnitas, em ordem x1 > ... > xn.
+ * @param limits Limites de pares e passos de redução.
+ * @return GroebnerSolveResult com soluções, proven_empty somente para base [1], ou falha nomeada.
+ */
 GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equations,
                                           const std::vector<Expression>& unknowns,
                                           const GroebnerSolveLimits& limits) {

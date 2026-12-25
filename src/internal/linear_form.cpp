@@ -23,6 +23,13 @@ struct Monomial {
   std::vector<Expression> materials;
 };
 
+/**
+ * @details Decompõe um termo em monômios lineares, distribuindo produtos estruturalmente.
+ * @param term Termo a decompor.
+ * @param var Variável da decomposição.
+ * @param depth Profundidade de recursão atual, limitada por um teto local.
+ * @return Monômios de grau 0 ou 1, ou std::nullopt quando o termo está fora do mundo linear.
+ */
 std::optional<std::vector<Monomial>> decompose(const Expression& term, const Expression& var,
                                                unsigned depth) {
   if (depth > 32u) return std::nullopt;   // teto de recursos local (guarda honesta)
@@ -76,6 +83,11 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
 
 }  // namespace
 
+/**
+ * @details Lê uma expressão como forma linear a·v + b na variável indicada.
+ * @param var Variável da forma linear.
+ * @return Coeficiente e resto da forma, ou std::nullopt quando algum termo tem grau diferente de 0 ou 1, um coeficiente menciona a variável ou um expoente de pow(var, n) não é inteiro.
+ */
 std::optional<LinearForm> linear_form(const Expression& expr, const Expression& var) {
   if (expr.is_null() || var.is_null()) return std::nullopt;
   std::vector<Expression> terms;

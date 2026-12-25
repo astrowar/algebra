@@ -28,20 +28,22 @@ namespace {
 // Travessia rasa da AST (size_ledger §8 @7c424ce): sem pilha acumulada por frames de solve.
 // references_unknown: versão única mentions() em internal/ast_args.hpp.
 
-// Divide a diferença normalizada em f(arg) + termos restantes livres de x. linear_argument
-// falso exige arg == INCÓGNITA NUA (dobra mono-termo do sub-lote B); verdadeiro registra o
-// argumento para o leitor afim do sub-lote C. False fora da dobra: o chamador cai no fluxo
-// DEC-04=B intacto (ausência honesta > palpite).
-// Numeric-opaco/símbolo devolvem false ⇒ tratamos como c sem bound (BranchLimited populado).
+/**
+ * @details Indica se um valor é um racional no intervalo unitário fechado [−1, 1].
+ * @param value valor a testar
+ * @return true somente para racional entre −1 e 1 inclusive.
+ */
 bool rational_within_unit(const Expression& value) {
   const auto fraction = value.try_rational();
   if (!fraction) return false;
   return *fraction <= Rational{1} && Rational{-1} <= *fraction;
 }
 
-// Leitura de um termo como Rational exato: literal direto OU produto puramente racional
-// (o canônico emite −literals como mul(-1, q) sem dobrar o sinal no nó — CONS-01/poly_canon
-// dobra só em coeficientes polinomiais; aqui acumulamos via canon_rat_mul).
+/**
+ * @details Lê um termo como racional exato, seja como literal direto seja como produto puramente racional.
+ * @param term termo a ler
+ * @return valor racional, ou nullopt quando há fator não racional.
+ */
 std::optional<Rational> rational_of_term(const Expression& term) {
   if (term.try_rational()) return *term.try_rational();
   if (term.type() != NodeType::Mul) return std::nullopt;
@@ -57,10 +59,13 @@ std::optional<Rational> rational_of_term(const Expression& term) {
   return factor;
 }
 
-// Coeficiente racional do termo trig: Fn NUA vale 1; Mul com EXATAMENTE um filho Fn do kind
-// (1 argumento) e demais filhos literais racionais vale o produto deles (2·cos(x), −cos(x),
-// −2·sin(x) — coeficiente lido via rational_of_term: o canônico emite −literais como
-// mul(−1, q)). Coeficiente zero descarta (0·fn(u) não informa sobre u). Demais formas não casam.
+/**
+ * @details Lê o coeficiente racional de um termo trigonométrico de uma família dada, extraindo o argumento da função única presente.
+ * @param term termo a ler
+ * @param kind família trigonométrica esperada
+ * @param argument saída com o argumento da função
+ * @return coeficiente racional; nullopt quando não há exatamente uma função da família ou o coeficiente é zero.
+ */
 std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kind,
                                               Expression& argument) {
   if (term.type() == NodeType::Fn && term.fn_kind() == kind && ast_arg_count(term) == 1) {
@@ -90,6 +95,17 @@ std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kin
   return coefficient;
 }
 
+/**
+ * @details Separa a diferença normalizada em um termo trigonométrico e o restante livre da incógnita, registrando argumento e coeficiente.
+ * @param difference diferença normalizada
+ * @param kind família trigonométrica
+ * @param unknown incógnita da dobra
+ * @param linear_argument se o argumento pode ser afim, não apenas a incógnita nua
+ * @param rest saída com os termos restantes livres da incógnita
+ * @param argument saída com o argumento trigonométrico
+ * @param coefficient saída com o coeficiente racional
+ * @return true somente quando um termo trigonométrico é encontrado e nenhum termo restante menciona a incógnita.
+ */
 bool split_trig_difference(const Expression& difference, FnKind kind,
                            const Expression& unknown, bool linear_argument,
                            std::vector<Expression>& rest, Expression& argument,
@@ -114,9 +130,11 @@ bool split_trig_difference(const Expression& difference, FnKind kind,
   return fn_seen;
 }
 
-// c = -(soma dos termos restantes). O ADD canônico NÃO colapsa aritmética de constantes, por
-// isso acumulamos em Q exato via canon_rat_* quando TODOS os restantes são racionais;
-// senão nullopt e o chamador publica a forma simbólica (BranchLimited — decisão dura).
+/**
+ * @details Calcula o lado direito c = −(soma dos termos restantes) quando todos são racionais, acumulando em aritmética racional exata.
+ * @param rest termos restantes livres da incógnita
+ * @return racional c; nullopt quando algum termo não é racional.
+ */
 std::optional<Expression> literal_rhs(const std::vector<Expression>& rest) {
   Rational total{0};
   for (const Expression& term : rest) {
@@ -127,17 +145,24 @@ std::optional<Expression> literal_rhs(const std::vector<Expression>& rest) {
   return canon_rat_expr(canon_rat_neg(total));
 }
 
-// Soma simbólica dos restantes com sinal trocado (c = −Σ): o ADD canônico não dobra sinais
-// (CONS-01), então a troca de sinal passa pela camada pública simplify() — aritmética exata,
-// determinística. Caso não-racional ⇒ BranchLimited populado na sequência.
+/**
+ * @details Calcula o lado direito simbólico c = −Σ dos termos restantes, trocando o sinal por simplificação exata.
+ * @param rest termos restantes
+ * @return expressão c.
+ */
 Expression symbolic_rhs(const std::vector<Expression>& rest) {
   Expression total;
   for (const Expression& term : rest) total = total.is_null() ? term : total + term;
   return simplify(total.is_null() ? number(0) : number(0) - total);
 }
 
-// Dados publicados pela família — base do cheque de frescor do parâmetro (BUG-13):
-// termos restantes da diferença + valor rhs + offset afim opcional.
+/**
+ * @details Reúne os dados publicados por uma família — termos restantes, valor e offset afim opcional — como base do cheque de frescor do parâmetro.
+ * @param rest termos restantes da diferença
+ * @param value valor do lado direito
+ * @param offset offset afim opcional
+ * @return lista de dados publicados.
+ */
 std::vector<Expression> published_data(const std::vector<Expression>& rest,
                                        const Expression& value,
                                        const Expression& offset) {
@@ -147,11 +172,12 @@ std::vector<Expression> published_data(const std::vector<Expression>& rest,
   return data;
 }
 
-// Parâmetro fresco da família para as dobras B/C (mesmo padrão de frescor do sub-lote D):
-// 'k' primeiro (convenção da casa), 'n' fallback quando k é a própria incógnita OU já ocorre
-// nos dados publicados (rest/value/offset). Ambos capturados ⇒ nullopt ⇒ ausência honesta;
-// binder auto-referencial jamais se publica (BUG-13: gerador π·k na incógnita k criava ponto-
-// fixo espúrio sob Complete).
+/**
+ * @details Escolhe um parâmetro fresco k, ou n como fallback, para a família, evitando a própria incógnita e símbolos já presentes nos dados publicados.
+ * @param unknown incógnita da família
+ * @param data dados publicados a evitar
+ * @return parâmetro fresco; nullopt quando k e n estão ambos capturados.
+ */
 std::optional<Expression> family_parameter(const Expression& unknown,
                                            const std::vector<Expression>& data) {
   for (const char* name : {"k", "n"}) {
@@ -165,10 +191,17 @@ std::optional<Expression> family_parameter(const Expression& unknown,
   return std::nullopt;
 }
 
-// Porteiro DEC-S1=A compartilhado pelas dobras B+C: c RACIONAL concreto ⇒ Complete (a prova
-// de completude é a publicação dos geradores ±/período sob bound provado em Q exato); caso
-// contrário BranchLimited POPULADO + condition integer(k). Sem enum novo: o status carrega a
-// informação (prep F2 §3, condição dura do usuário).
+/**
+ * @details Publica uma família trigonométrica com geradores e condição de integralidade do parâmetro, marcando completude quando o valor é racional concreto e ramo limitado caso contrário.
+ * @param difference diferença normalizada
+ * @param value valor do lado direito
+ * @param param parâmetro fresco
+ * @param generators geradores da família
+ * @param stage etapa de tracing
+ * @param complete_note nota de tracing para completude
+ * @param branch_note nota de tracing para ramo limitado
+ * @return conjunto de soluções com status Complete ou BranchLimited conforme o valor.
+ */
 SolutionSet gated_family(const Expression& difference, const Expression& value,
                          const Expression& param,
                          std::vector<std::vector<Replacement>> generators, const char* stage,
@@ -185,8 +218,14 @@ SolutionSet gated_family(const Expression& difference, const Expression& value,
   return result;
 }
 
-// |c|>1 como PROVA em Q exato nas dobras ACOTADAS (sin/cos: range [−1,1]). tan NÃO passa por
-// aqui: é sobrejetiva em ℝ, logo todo c racional tem solução arctan(c)+πk (sem caso vazio).
+/**
+ * @details Refuta estruturalmente, em aritmética racional exata, valores |c| > 1 nas dobras acotadas sin e cos, publicando ausência provada.
+ * @param literal valor racional do lado direito
+ * @param difference diferença normalizada
+ * @param stage etapa de tracing
+ * @return conjunto vazio completo quando |c| > 1 é provado; nullopt quando o valor não é literal ou está dentro de [−1, 1].
+ * @note tan não passa por aqui: é sobrejetiva em ℝ.
+ */
 std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& literal,
                                                const Expression& difference,
                                                const char* stage) {
@@ -199,15 +238,11 @@ std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& 
   return proved_empty;
 }
 
-// Folhas admitidas no termo constante b do argumento afim: Racionais e π (Constant "pi").
-// Potências valem quando a BASE é concreta: o canônico emite divisão como pow(q,-1) (CONS-01),
-// ex.: −π/3 = mul(-1, mul(pi, pow(3,-1))). [SHC-052 reconciliação comentário-vs-comportamento:
-// o porteiro TAMBÉM aceita expoente NÃO-concreto — pow(2,s) com s símbolo passa (medido: probe
-// evidence/probe_shc052.*, sin(x+2^s)=0 Completa publicando o gerador portador de 2^s). Publicação
-// universalmente VÁLIDA (zeros de sen(A)=A=πn ⇒ x=πn−2^s para TODO s), logo nada foi estreitado;
-// o comentário agora declara o alcance REAL (>o declarado antes). Símbolos NUOS/Numeric/etc ⇒
-// recusa segue: DEC-09=A exige hipótese EXPLÍCITA para coeficientes/divisores simbólicos —
-// afim-símbólico fica pro sub-lote D (ausência honesta).
+/**
+ * @details Indica se uma folha é admitida no termo constante b de um argumento afim: racionais, π e potências de base concreta.
+ * @param node folha a testar
+ * @return true para racionais, π e potências de base racional ou π; false para símbolos e demais folhas.
+ */
 bool constant_leaf_allowed(const Expression& node) {
   if (node.type() == NodeType::Rational || is_constant_named(node, "pi")) return true;
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2 &&
@@ -222,13 +257,12 @@ bool constant_leaf_allowed(const Expression& node) {
   return false;   // símbolos/Numeric/etc: fora da dobra concreta (sub-lote D)
 }
 
-// Lê um termo linear q·x (q∈Q): átomo nu ou Mul com EXATAMENTE UMA ocorrência da incógnita
-// e demais filhos racionais. Contagem de ocorrências espelha symbolic_slope_of (sub-lote D):
-// mul(x,x)/mul(2,x,x) NÃO são lineares — ler átomo duplicado como "1·x" publicava Complete
-// com geradores que não resolvem a equação dada (SHC-050, auditoria ciclo 8: sin(x²)=1/2 tem
-// solução real √(π/6) fora de qualquer rede π·m — Lindemann ⇒ recusa é a resposta correta).
-// Expoente ≠1 ou coeficiente fora de Q ⇒ nullopt (DEC-09=A: nonzero(a) simbólico é hipótese
-// explícita do sub-lote D, nunca inferida ad-hoc).
+/**
+ * @details Lê um termo linear q·x com coeficiente racional, exigindo exatamente uma ocorrência da incógnita.
+ * @param term termo linear a ler
+ * @param unknown incógnita
+ * @return coeficiente q; nullopt para zero ou mais de uma ocorrência, expoente diferente de 1 ou coeficiente não racional.
+ */
 std::optional<Rational> linear_coefficient(const Expression& term, const Expression& unknown) {
   if (term == unknown) return Rational{1};
   if (term.type() != NodeType::Mul) return std::nullopt;
@@ -247,8 +281,12 @@ std::optional<Rational> linear_coefficient(const Expression& term, const Express
 
 struct AffineArgument { Rational coefficient; Expression offset; };
 
-// Argumento afim a·x+b: a acumulado em Q exato via canon_rat_add (≠0 exigido estruturalmente)
-// e b somado na ordem canônica de canon_flatten (determinismo C1). Símbolo em a ou b ⇒ nullopt.
+/**
+ * @details Lê um argumento como afim a·x + b, acumulando o coeficiente em aritmética racional exata e o offset em ordem canônica.
+ * @param argument argumento a ler
+ * @param unknown incógnita
+ * @return forma afim com coeficiente não nulo; nullopt quando há símbolo no coeficiente ou no offset.
+ */
 std::optional<AffineArgument> read_affine(const Expression& argument,
                                           const Expression& unknown) {
   std::vector<Expression> parts;
@@ -270,25 +308,24 @@ std::optional<AffineArgument> read_affine(const Expression& argument,
   return affine;
 }
 
-// [G1 mini-lote do GAP-AB] Menos-unário NÃO dobrado: o canon emite −u como mul(-1,u) sem dobrar
-// o sinal no nó (operator- em core/expression.cpp; CONS-01/poly_canon dobra só coeficientes
-// polinomiais), então coeficiente por menos-unário (mul(-1,mul(2,x)), mul(mul(-1,3),x), -(x+1))
-// cai fora da leitura estrutural acima. Retry UMA vez com expand_all — machinery pública da casa,
-// total e orçada (estouro devolve expansão parcial, nunca lança): essas formas colapsam em
-// coeficiente Rational legível (mul(-2,x), add(-1,mul(-1,x))). Dispara SÓ quando a leitura crua
-// já falhou ⇒ tudo que hoje é aceito segue o caminho byte-idêntico (drift-zero por construção);
-// símbolos/non-linear seguem caindo em nullopt (ausência > palpite, DEC-09=A/SLD-07).
+/**
+ * @details Lê um argumento afim após dobrar o menos-unário por expansão, para formas como −(x+1) que a leitura estrutural crua não reconhece.
+ * @param argument argumento a ler
+ * @param unknown incógnita
+ * @return forma afim da expansão, ou nullopt quando ela também não fecha.
+ */
 std::optional<AffineArgument> read_affine_folded(const Expression& argument,
                                                 const Expression& unknown) {
   return read_affine(expand_all(argument), unknown);
 }
 
-// Ângulos-base por família (determinismo C1 declarado): sin → arcsin(c) primeiro e
-// π−arcsin(c) depois (par simétrico do sub-lote B); cos → arccos(c) e −arccos(c), união
-// equivalente ao par único com shift 2π; tan → gerador ÚNICO arctan(c) com período π
-// (pegadinha pinada: NUNCA confundir com 2π). Polos implícitos de tan (prep §3 linha 6):
-// arctan(c)∈(−π/2,π/2) aberto jamais toca polo π/2+πm e transladar por π preserva a
-// distância ≢ π/2 (mod π) — a exclusão vem de graça, sem condition nonzero(cos) extra.
+/**
+ * @details Monta os ângulos-base por família — arcsin e π − arcsin, arccos e −arccos, ou o gerador único arctan — com deslocamento de período, colapsando o par em um único ângulo quando |c| = 1.
+ * @param kind família trigonométrica
+ * @param value valor do lado direito
+ * @param shift deslocamento de período
+ * @return ângulos-base em ordem determinística.
+ */
 std::vector<Expression> base_angles(FnKind kind, const Expression& value,
                                     const Expression& shift) {
   // [SHC-051] Borda |c|=1 em Q exato: os dois ângulos-base caem na MESMA classe resíduo mod
@@ -316,6 +353,11 @@ constexpr const char* k_branch_note =
     "F2-B/C: c sem prova de range (simbolo/numeric-opaco) => familia publicada mas "
     "BranchLimited (decisao dura DEC-S1=A: nunca Complete sem prova de completude)";
 
+/**
+ * @details Devolve a etapa de tracing canônica da família trigonométrica da família dada.
+ * @param kind família trigonométrica
+ * @return identificador de etapa para sin, cos ou tan.
+ */
 const char* family_stage(FnKind kind) {
   switch (kind) {
     case FnKind::Sin: return "solve/sin_family";
@@ -324,20 +366,15 @@ const char* family_stage(FnKind kind) {
   }
 }
 
-// [R2-TRG-4] Núcleo ÚNICO parametrizado compartilhado pelas dobras MONO-TERMO (sub-lotes B/C,
-// argumento NUA) e ARGUMENTO AFIM (sub-lote C, prep §3 linha 7): as duas dobras seguiam o mesmo
-// esqueleto (split -> leitura afim opcional -> rhs literal -> refutacao |c|>1 -> parametro fresco
-// -> geradores por angulo-base -> gated_family), diferindo apenas em (flag afim, estagio de trace,
-// escala 1/a e offset b). A indirection extra em runtime e aceita pelo objetivo de TAMANHO; a
-// ORDEM de decisoes, os estagios de trace e as formas publicadas sao byte-idênticas às duas
-// funções anteriores (pins trig*/solve* inalterados).
-//
-// Mono (flag falsa): período 2π em sin/cos e π em tan (período pinado — pegadinha da tabela prep
-// §3 linha 6). Afim (flag verdadeira): sin/cos/tan(a·x+b)=c com a∈Q\{0} e b concreto; escala de
-// período publicada pelo denominador em Q exato: x=(ângulo−b)/a, com 1/a via canon_rat_div/
-// canon_rat_expr (ex.: sin(2x−π/3)=0 ⇒ rede π/6+πk/2). GAP-AB/SHC-054: tan entra por esta MESMA
-// machinery; só o período muda (π, não 2π) e a refutação |c|>1 é podada — espelho do gate do mono
-// (tan sobrejetiva em ℝ, sem caso vazio por range).
+/**
+ * @details Publica a família de soluções de uma dobra trigonométrica mono-termo ou de argumento afim, decidindo completude ou ramo limitado conforme o valor ser racional concreto ou simbólico.
+ * @param difference diferença normalizada
+ * @param unknown incógnita
+ * @param kind família trigonométrica
+ * @param affine_argument se o argumento pode ser afim
+ * @param stage etapa de tracing
+ * @return família de soluções quando a dobra é reconhecida; nullopt fora dela.
+ */
 std::optional<SolutionSet> trig_family_folder(const Expression& difference,
                                               const Expression& unknown, FnKind kind,
                                               bool affine_argument, const char* stage) {
@@ -425,12 +462,11 @@ constexpr const char* k_harmonic_complete_note =
 
 struct HarmonicTerm { FnKind kind; Rational coefficient; Expression argument; };
 
-// Lê um termo como COEFICIENTE racional × UM átomo Fn(sin|cos|outro) de argumentos size==1:
-// átomo nu ou Mul com filhos puramente racionais acumulados via canon_rat_mul (CONS-01: sinais
-// vêm como mul(-1,q) — nunca comparação de nós crus). Dois filhos Fn (produto-forma sin·cos é
-// GAP-AD, superfície nova fora deste fatia) ou filho não-racional (símbolo/Numeric/pow: DEC-09=A
-// exige hipótese explícita) ⇒ nullopt. Contagem por átomo segue o padrão canônico pós-SHC-050:
-// estrutura mal-lida jamais vira coeficiente somado.
+/**
+ * @details Lê um termo como coeficiente racional vezes um único átomo trigonométrico de argumento simples.
+ * @param term termo a ler
+ * @return família, argumento e coeficiente; nullopt para produto de dois átomos ou fator não racional.
+ */
 std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
   HarmonicTerm out{};
   bool fn_seen = false;
@@ -464,14 +500,11 @@ std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
 struct HarmonicPair { Rational sine{0}; Rational cosine{0}; Expression argument; };
 struct HarmonicRead { HarmonicPair pair; std::vector<Expression> rest; };
 
-// Classifica a diferença achatada: coeficientes Sin/Cos somados em Q exato por kind (canon
-// PRESERVA termos duplicados — sin(x)+sin(x) SOMA em vez de colidir), exige o PAR genuíno
-// (ambos os kinds presentes) com coeficientes NÃO-NULOS — a prova cosθ≠0-forced nomeia A≠0;
-// formas degeneradas (coeficiente zero em qualquer lado) ficam FORA da dobra α e caem no fluxo
-// legado IDÊNTICO ao atual (recusa nomeada; design gap_aa_ac §4.2), e termos não-sinusoidais
-// vão para rest onde o cheque c=0 (literal_rhs) os julga. Argumentos estruturalmente DIFERENTES
-// entre os dois termos (frequência mista / offsets distintos) ⇒ nullopt: lattice é trabalho do
-// γ (sum-to-product), jamais palpite aqui.
+/**
+ * @details Classifica uma diferença como par harmônico sin/cos do mesmo argumento, somando coeficientes por família em aritmética racional exata.
+ * @param difference diferença a classificar
+ * @return par harmônico com coeficientes não nulos, ou nullopt para argumentos diferentes, par incompleto ou coeficiente zero.
+ */
 std::optional<HarmonicRead> read_harmonic(const Expression& difference) {
   std::vector<Expression> terms;
   canon_flatten(difference, NodeType::Add, terms);
@@ -503,8 +536,13 @@ std::optional<HarmonicRead> read_harmonic(const Expression& difference) {
   return std::optional<HarmonicRead>(read);
 }
 
-// Numerador do gerador: ângulo-base arctan(−B/A) + π·param − b (b nulo NÃO entra na construção —
-// operandos nulos são recusados pela camada pública, regra da casa; espelho do afim folder).
+/**
+ * @details Monta o numerador do gerador harmônico: arctan(−B/A) + π·param − b, omitindo b quando nulo.
+ * @param param parâmetro inteiro da família
+ * @param pair par harmônico com coeficientes A e B
+ * @param affine forma afim do argumento
+ * @return numerador do gerador; nulo quando a razão não fecha.
+ */
 Expression harmonic_numerator(const Expression& param, const HarmonicPair& pair,
                               const AffineArgument& affine) {
   const auto ratio = canon_rat_div(canon_rat_neg(pair.cosine), pair.sine);   // −B/A em Q exato
@@ -513,6 +551,12 @@ Expression harmonic_numerator(const Expression& param, const HarmonicPair& pair,
   return affine.offset.is_null() ? numerator : numerator - affine.offset;
 }
 
+/**
+ * @details Publica a família completa de zeros de um par harmônico A·sin(a·x+b) + B·cos(a·x+b) = 0, com escala 1/a em aritmética racional exata.
+ * @param difference diferença a resolver
+ * @param unknown incógnita
+ * @return família completa com condição de integralidade quando o par harmônico e o argumento afim são reconhecidos; nullopt caso contrário.
+ */
 std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& difference,
                                                       const Expression& unknown) {
   const auto read = read_harmonic(difference);
@@ -553,9 +597,12 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
 // ==================== Sub-lote D (prep F2 §3 linha 'casos-gatilho'): família de ZEROS ==========
 // com argumento simólico-linear sin/cos(a·u+b)=0 onde a,b podem ser SÍMBOLOS livres.
 
-// Leitura linear estrutural aceitando coeficiente SIMBÓLICO: termo único q·u com q expressão
-// livre de u. Expoente ≠1 (Pow), múltiplas referências a u ou símbolo dentro de q ⇒ nullopt
-// (ausência honesta; forma não-reconhecida nunca vira palpite).
+/**
+ * @details Lê um termo linear estrutural aceitando coeficiente simbólico, exigindo exatamente uma ocorrência da incógnita e fator livre dela.
+ * @param term termo linear a ler
+ * @param unknown incógnita
+ * @return coeficiente simbólico; nullopt para expoente, múltiplas referências ou coeficiente que menciona a incógnita.
+ */
 std::optional<Expression> symbolic_slope_of(const Expression& term, const Expression& unknown) {
   if (term == unknown) return number(1);
   if (term.type() != NodeType::Mul) return std::nullopt;
@@ -572,9 +619,12 @@ std::optional<Expression> symbolic_slope_of(const Expression& term, const Expres
 
 struct SymbolicLinear { Expression slope; Expression offset; };
 
-// Lê o argumento como slope·u+offset com slope possivelmente SIMBÓLICO (o afim do sub-lote C
-// exigia coeficiente em Q exato — aqui a hipótese vira condition publicada nonzero(slope)).
-// Contrato da dobra: a incógnita aparece em EXATAMENTE UM termo (uma única vez, linearmente).
+/**
+ * @details Lê um argumento como slope·u + offset com slope possivelmente simbólico, exigindo exatamente um termo que menciona a incógnita.
+ * @param argument argumento a ler
+ * @param unknown incógnita
+ * @return forma linear simbólica; nullopt quando a incógnita aparece em mais de um termo ou não aparece.
+ */
 std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
                                                    const Expression& unknown) {
   std::vector<Expression> parts;
@@ -593,9 +643,12 @@ std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
   return slope_terms == 1 ? std::optional<SymbolicLinear>(slot) : std::nullopt;
 }
 
-// Parâmetro inteiro da família SEM captura de binder: 'k' primeiro (convenção da casa), 'n'
-// fallback quando k é a própria incógnita (golden sin(kL)=0 ⇒ k=nπ/L) ou já ocorre nos dados
-// publicados. Ambos capturados ⇒ nullopt (ausência honesta; binder nunca inventado).
+/**
+ * @details Escolhe um parâmetro inteiro fresco k, ou n como fallback, sem captura de binder por slope ou offset.
+ * @param unknown incógnita da família
+ * @param linear forma linear simbólica
+ * @return parâmetro fresco; nullopt quando k e n estão ambos capturados.
+ */
 std::optional<Expression> fresh_parameter(const Expression& unknown,
                                           const SymbolicLinear& linear) {
   for (const char* name : {"k", "n"}) {
@@ -610,12 +663,22 @@ std::optional<Expression> fresh_parameter(const Expression& unknown,
 
 // mentions_symbol (sem alvo): versão única has_free_symbol() em internal/ast_args.hpp.
 
+/**
+ * @details Indica se um nó é uma potência de expoente racional negativo.
+ * @param node nó a testar
+ * @return true somente para potência de expoente racional negativo.
+ */
 bool negative_power_of(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return false;
   const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent && exponent->is_negative();
 }
 
+/**
+ * @details Acrescenta um item a uma lista somente quando ele ainda não está presente, preservando a ordem de primeira aparição.
+ * @param found lista a acrescentar
+ * @param item item a acrescentar
+ */
 void push_unique(std::vector<Expression>& found, const Expression& item) {
   for (const Expression& seen : found) {
     if (seen == item) return;
@@ -623,10 +686,11 @@ void push_unique(std::vector<Expression>& found, const Expression& item) {
   found.push_back(item);
 }
 
-// DEC-09=A: nenhum divisor que surge na divisão fica silencioso (precedente SOLV-002 publica
-// Nonzero(lider)). Fatores multiplicativos da slope publicam seu próprio nonzero; racionais
-// puros são não-nulos estruturais (Q decide) e NÃO ganham condition. O canon emite divisão
-// como pow(base,negativo) (CONS-01): toda base com símbolo publica nonzero(base).
+/**
+ * @details Coleta os fatores multiplicativos de uma expressão para publicação de condições nonzero, ignorando racionais puros e potências negativas, que têm tratamento próprio.
+ * @param node expressão a percorrer
+ * @param out lista de saída que recebe os fatores
+ */
 void collect_factors(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == NodeType::Mul) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
@@ -637,9 +701,11 @@ void collect_factors(const Expression& node, std::vector<Expression>& out) {
   push_unique(out, node);
 }
 
-// Travessia rasa da AST (size_ledger §8 @7c424ce — mesma diretriz do resto desta unidade).
-// [R4/SC-46] Renomeado de `collect_denominators`: coleta bases de potências negativas
-// com símbolo livre (não os denominadores de `algebra_detail::collect_denominators`).
+/**
+ * @details Coleta as bases de potências negativas que contêm símbolo livre, para publicação de condições nonzero.
+ * @param node expressão a percorrer
+ * @param out lista de saída que recebe as bases
+ */
 void collect_negative_power_bases(const Expression& node, std::vector<Expression>& out) {
   if (negative_power_of(node) && has_free_symbol(ast_arg_at(node, 0))) {
     push_unique(out, ast_arg_at(node, 0));
@@ -649,10 +715,12 @@ void collect_negative_power_bases(const Expression& node, std::vector<Expression
     collect_negative_power_bases(ast_arg_at(node, ast_arg_i), out);
 }
 
-// Ordem DECLARADA de determinismo C1: integer(param) primeiro, depois nonzero dos fatores da
-// slope, depois denominadores simbólicos da slope e por fim os do offset (ordem de travessia).
-// [CANON-NONZERO] cada divisor é publicado na forma CANÔNICA dos seus zeros (b^e -> b): medido
-// antes, sin(sqrt(k)*x)=0 publicava nonzero(k^(1/2)) enquanto o calculus já publicava nonzero(x).
+/**
+ * @details Monta as condições da família de zeros simbólicos em ordem declarada: integralidade do parâmetro, depois nonzero dos fatores e denominadores simbólicos da slope e do offset, na forma canônica dos zeros.
+ * @param param parâmetro inteiro da família
+ * @param linear forma linear simbólica
+ * @return hipóteses da família.
+ */
 Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& linear) {
   Assumptions conditions = Assumptions{}.with(integer(param));
   std::vector<Expression> divisors;
@@ -664,7 +732,13 @@ Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& line
   return conditions;
 }
 
-// Gerador da rede de zeros (período π nos zeros): ângulo-base (cos ⇒ π/2; sin ⇒ 0) + π·param − b.
+/**
+ * @details Monta o gerador da rede de zeros de período π — π/2 + π·param − b para cos e π·param − b para sin — omitindo b quando nulo.
+ * @param kind família trigonométrica
+ * @param param parâmetro inteiro da família
+ * @param linear forma linear simbólica
+ * @return numerador do gerador de zeros.
+ */
 Expression zeros_numerator(FnKind kind, const Expression& param, const SymbolicLinear& linear) {
   Expression numerator =
       kind == FnKind::Cos ? pi() / number(2) + pi() * param : pi() * param;
@@ -683,6 +757,13 @@ constexpr const char* k_zeros_complete_note =
     "base+pi*k completa para sin/cos (analogia estrutural da sobrejetividade de tan, ciclo C); "
     "divisao valida sob nonzero publicado => degenerado coberto (DEC-09=A)";
 
+/**
+ * @details Publica a rede completa de zeros de sin ou cos de argumento linear simbólico a·u + b = 0, com condições explícitas de nonzero dos divisores que surgem.
+ * @param difference diferença a resolver
+ * @param unknown incógnita
+ * @param kind família trigonométrica sin ou cos
+ * @return família completa de zeros quando a dobra é reconhecida e o lado direito é zero; nullopt caso contrário.
+ */
 std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
                                              const Expression& unknown, FnKind kind) {
   std::vector<Expression> rest;

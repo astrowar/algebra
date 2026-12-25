@@ -43,7 +43,12 @@ enum class RootIsolationRefusal {
   SturmOverBudget
 };
 
-SYMMATH_API const char* root_isolation_refusal_name(RootIsolationRefusal refusal);  // literal ASCII
+/**
+ * @details Devolve o literal ASCII canônico de uma causa de recusa do isolamento de raízes reais.
+ * @param refusal causa de recusa a nomear
+ * @return literal ASCII da causa; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* root_isolation_refusal_name(RootIsolationRefusal refusal);
 
 /* Tetos configuráveis (o chamador aperta para alvos embarcados; defaults comportam o desktop).
  * Os três tetos são INDEPENDENTES de propósito: profundidade barra bisseção patológica, bits
@@ -72,12 +77,20 @@ struct RootIsolationResult {
   /* Custo medido (diagnóstico/ROM): unidades de avaliação Horner gastas nesta chamada. */
   std::size_t evaluations = 0;
 
+  /**
+   * @details Indica se o isolamento concluiu sem recusa, ou seja, sem nenhuma causa de recusa registrada.
+   * @return true quando não há recusa; false quando há recusa nomeada.
+   */
   SYMMATH_API bool ok() const { return refusal == RootIsolationRefusal::None; }
 };
 
-/* Núcleo: isola as raízes reais distintas de `poly` em `variable` (átomo) via cadeia de Sturm.
- * Determinismo total (sem relógio/heap-order). Fora da família ou orçamento estourado: recusa
- * NOMEADA com roots vazio e complete=false — ausência honesta, jamais palpite. */
+/**
+ * @details Isola as raízes reais distintas de um polinômio univariado em racionais, devolvendo cada raiz como intervalo racional certificado ou ponto exato.
+ * @param poly polinômio a isolar
+ * @param variable átomo univariado do polinômio
+ * @param options tetos configuráveis de bisseção, bits de coeficiente e avaliações
+ * @return raízes distintas em ordem crescente com flag de completude; fora da família ou com orçamento estourado, recusa nomeada com raízes vazias e completude falsa.
+ */
 SYMMATH_API RootIsolationResult isolate_real_roots(const Expression& poly,
                                                    const Expression& variable,
                                                    const RootIsolationOptions& options = {});

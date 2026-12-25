@@ -35,16 +35,32 @@ using Result = std::variant<T, Error>;
 template <typename T>
 using MaybeResult = std::variant<std::optional<T>, Error>;
 
+/**
+ * @details Testa se um Result contém o valor.
+ * @param r Resultado examinado.
+ * @return true quando o valor está presente.
+ */
 template <typename T>
 [[nodiscard]] inline bool ok(const Result<T>& r) {
   return std::holds_alternative<T>(r);
 }
 
+/**
+ * @details Testa se um MaybeResult contém o canal de verificação.
+ * @param r Resultado examinado.
+ * @return true quando o canal std::optional está presente.
+ */
 template <typename T>
 [[nodiscard]] inline bool ok(const MaybeResult<T>& r) {
   return std::holds_alternative<std::optional<T>>(r);
 }
 
+/**
+ * @details Extrai o erro de um Result de falha.
+ * @param r Resultado examinado.
+ * @return O erro contido.
+ * @note Pré-condição de programação: só chamar quando !ok(r).
+ */
 template <typename T>
 [[nodiscard]] inline const Error& error_of(const Result<T>& r) {
   // Pré-condição de PROGRAMAÇÃO: só chamar quando !ok(r). Violação é invariante quebrada
@@ -53,12 +69,24 @@ template <typename T>
   return std::get<Error>(r);
 }
 
+/**
+ * @details Extrai o erro de um MaybeResult de falha.
+ * @param r Resultado examinado.
+ * @return O erro contido.
+ * @note Pré-condição de programação: só chamar quando !ok(r).
+ */
 template <typename T>
 [[nodiscard]] inline const Error& error_of(const MaybeResult<T>& r) {
   if (ok(r)) reject("error_of: chamada sobre resultado ok — invariante do chamador");
   return std::get<Error>(r);
 }
 
+/**
+ * @details Extrai o valor de um Result de sucesso.
+ * @param r Resultado examinado.
+ * @return O valor contido.
+ * @note Pré-condição de programação: só chamar quando ok(r).
+ */
 template <typename T>
 [[nodiscard]] inline const T& value_of(const Result<T>& r) {
   if (!ok(r)) reject("value_of: chamada sobre resultado de erro — invariante do chamador");

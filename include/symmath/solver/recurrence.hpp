@@ -61,7 +61,12 @@ enum class RecurrenceVerdict {
   NonRationalInitialValue,    ///< alguma condição inicial não dobra em Rational exato (recusa)
 };
 
-SYMMATH_API const char* recurrence_verdict_name(RecurrenceVerdict verdict);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico do veredito de uma recorrência linear.
+ * @param verdict veredito a nomear
+ * @return literal ASCII do veredito; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* recurrence_verdict_name(RecurrenceVerdict verdict);
 
 struct RecurrenceSolutionResult {
   RecurrenceVerdict verdict = RecurrenceVerdict::OrderUnsupported;
@@ -80,7 +85,11 @@ struct RecurrenceSolutionResult {
   std::optional<long long> period;
 };
 
-/// Resolve a_n = Σ cⱼ·a_{n−j} + c·sⁿ com a₀..a_{k−1} dadas.
+/**
+ * @details Resolve a recorrência linear de coeficientes constantes a_n = Σ cⱼ·a_{n−j} + c·sⁿ, com as condições iniciais a₀..a_{k−1} dadas, publicando a forma fechada somente quando verificada por substituição.
+ * @param spec especificação da recorrência, incluindo coeficientes, forcante e condições iniciais
+ * @return resultado com veredito tipado, forma fechada quando fechada e termos gerados exatos para verificação.
+ */
 SYMMATH_API RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec);
 
 }  // namespace symmath

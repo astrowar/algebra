@@ -26,10 +26,18 @@ namespace symmath {
 
 enum class ContinuityClass { Continuous, Removable, Jump, Infinite, Oscillatory, Undetermined };
 
+/**
+ * @details Devolve o literal diagnóstico estável da classe de continuidade indicada.
+ * @param kind classe a nomear
+ * @return Literal em minúsculas (ex.: "continuous", "jump"); valor fora do enum cai em "undetermined".
+ */
 SYMMATH_API const char* continuity_class_name(ContinuityClass kind);   // diagnostico
 
-// Decisão PURA sobre laterais JÁ medidas (Expression nula = lateral sem medição pública;
-// valores estendidos ±∞ contam como infinita). Testável independentemente do alcance do motor.
+/**
+ * @details Decisão pura sobre laterais já medidas, tratando expressão nula como lateral sem medição e valores estendidos ±∞ como infinitos.
+ * @return ContinuityClass produzido pela operação.
+ * @note Testável independentemente do alcance do motor.
+ */
 SYMMATH_API ContinuityClass classify_from_sides(const Expression& from_below_value,
                                                 const Expression& from_above_value,
                                                 const Expression& value_at_point);
@@ -44,7 +52,10 @@ struct ContinuityReport {
   const char* reason = nullptr;              // motivo nomeado quando houver recusa struct
 };
 
-// classify_continuity_at(f, var, a): classifica f em a medindo os dois laterais + f(a).
+/**
+ * @details Classifica f em a medindo os dois laterais e f(a).
+ * @return ContinuityReport produzido pela operação.
+ */
 SYMMATH_API ContinuityReport classify_continuity_at(const Expression& f,
                                                     const Expression& variable,
                                                     const Expression& point);

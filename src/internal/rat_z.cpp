@@ -8,8 +8,16 @@ namespace symmath {
 // A MÁQUINA POLINOMIAL é a de poly_canon (MonoKey/CanonPoly + canon_poly_add/sub/mul): esta
 // unidade só acrescenta o esquema de CHAVES próprio (átomos opacos com ordem preservada).
 
+/**
+ * @details Constrói a fração canônica 1/1 sobre CanonPoly.
+ * @return PolyZ com um único termo constante 1.
+ */
 PolyZ poly_one() { return PolyZ{{MonoKey{}, Rational(1)}}; }
 
+/**
+ * @details Escala um polinômio denso de CanonPoly por um racional, descartando coeficientes que zeram.
+ * @return Polinômio escalado, sem termos de coeficiente zero.
+ */
 PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
   PolyZ scaled;
   for (const auto& entry : poly) {
@@ -28,6 +36,10 @@ PolyZ poly_scale(const PolyZ& poly, const Rational& factor) {
 // máquina polinomial CanonPoly; a aritmética local ratz_mul/ratz_add permanece aqui.
 std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget);
 
+/**
+ * @details Multiplica duas frações canônicas, multiplicando numeradores e denominadores.
+ * @return Produto, ou std::nullopt quando o orçamento se esgota em alguma multiplicação.
+ */
 std::optional<RatZ> ratz_mul(const RatZ& left, const RatZ& right, CanonBudget& budget) {
   RatZ result;
   const auto numerator = canon_poly_mul(left.numerator, right.numerator, budget);
@@ -39,6 +51,10 @@ std::optional<RatZ> ratz_mul(const RatZ& left, const RatZ& right, CanonBudget& b
   return result;
 }
 
+/**
+ * @details Soma duas frações canônicas por produto cruzado.
+ * @return Soma, ou std::nullopt quando o orçamento se esgota em alguma multiplicação.
+ */
 std::optional<RatZ> ratz_add(const RatZ& left, const RatZ& right, CanonBudget& budget) {
   RatZ result;
   const auto lhs = canon_poly_mul(left.numerator, right.denominator, budget);
@@ -54,10 +70,10 @@ std::optional<RatZ> ratz_add(const RatZ& left, const RatZ& right, CanonBudget& b
 
 std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget);
 
-// Chave-átomo injetiva: prefixo discrimina espécie; Fn carrega kind + identidade de usuário
-// + chaves recursivas dos argumentos. A ORDEM dos operandos é preservada (não ordenada):
-// a aplicação de função é OPACA no núcleo — f(x+y) e f(y+x) permanecem distintos (EQ-23);
-// comutatividade só entra onde uma IDENTIDADE a usa legitimamente (fusão de expoentes).
+/**
+ * @details Constrói a chave-átomo injetiva de um nó Add ou Mul, preservando a ordem dos operandos.
+ * @return Chave prefixada por A: (soma) ou M: (produto), ou std::nullopt fora de Add/Mul ou quando um operando não tem chave.
+ */
 std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != NodeType::Add && expr.type() != NodeType::Mul) return std::nullopt;
   std::vector<std::string> parts;
@@ -71,6 +87,10 @@ std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudge
   return key;
 }
 
+/**
+ * @details Constrói a chave-átomo injetiva de um nó Fn, com kind, identidade e chaves dos argumentos.
+ * @return Chave prefixada por F<kind>, ou std::nullopt quando o nó não é Fn ou um argumento não tem chave.
+ */
 std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != NodeType::Fn) return std::nullopt;
   std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
@@ -83,6 +103,10 @@ std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budg
   return key;
 }
 
+/**
+ * @details Constrói a chave-átomo injetiva de uma folha (racional, símbolo, constante) ou delega a Fn.
+ * @return Chave prefixada por Q:/S:/K:, ou std::nullopt para racionais fora de long long ou folhas sem chave.
+ */
 std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& budget) {
   switch (expr.type()) {
     case NodeType::Rational: {   // literais dentro de argumentos compostos (ex.: e^(−x))
@@ -101,6 +125,10 @@ std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& bu
   }
 }
 
+/**
+ * @details Constrói a chave-átomo injetiva de um nó Pow a partir das chaves da base e do expoente.
+ * @return Chave no formato P:<base>^<expoente>, ou std::nullopt fora de Pow ou quando base/expoente não têm chave.
+ */
 std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(expr) != 2) return std::nullopt;
@@ -110,6 +138,10 @@ std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& bud
   return "P:" + *base + "^" + *exponent;
 }
 
+/**
+ * @details Devolve a chave-átomo injetiva de uma expressão, tentando folha, compósito e potência.
+ * @return Chave-átomo da expressão, ou std::nullopt quando o orçamento se esgota ou a forma não tem chave.
+ */
 std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget) {
   if (!canon_budget_spend(budget, 1)) return std::nullopt;
   if (auto key = leaf_atom_key(expr, budget)) return key;
@@ -119,6 +151,11 @@ std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budg
 
 constexpr long long kMaxIntegerPower = 4096;   // teto determinístico além do budget
 
+/**
+ * @details Eleva uma base à potência de um expoente inteiro, invertendo numerador e denominador para expoentes negativos.
+ * @param exponent Expoente inteiro, limitado a ±4096.
+ * @return Potência como fração canônica, ou std::nullopt quando a base não é normalizável, o expoente excede o teto ou o orçamento se esgota.
+ */
 std::optional<RatZ> integer_power(const Expression& base, long long exponent,
                                   CanonBudget& budget) {
   const auto fraction = rat_of(base, budget);
@@ -137,8 +174,10 @@ std::optional<RatZ> integer_power(const Expression& base, long long exponent,
   return accumulator;
 }
 
-// Chave-átomo única de Pot(u, p/q) — mesma forma textual da linha opaca de pow_rule, para que
-// (√Q)^{-1} e Q^{-1/2} casem na prova (destrava primitivas arcsin/log com raiz, G&R 2.2xx).
+/**
+ * @details Constrói um átomo opaco para a potência Pot(u, p/q) como fração canônica de um único monômio.
+ * @return Fração canônica do átomo, ou std::nullopt quando a base não tem chave ou o expoente não cabe em long long.
+ */
 std::optional<RatZ> power_atom_key(const Expression& base, const Rational& exponent,
                                    CanonBudget& budget) {
   const auto base_key = atom_key_of(base, budget);
@@ -151,6 +190,10 @@ std::optional<RatZ> power_atom_key(const Expression& base, const Rational& expon
   return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
 }
 
+/**
+ * @details Normaliza um nó Pow como fração canônica, fundindo torres de potências com expoente inteiro externo.
+ * @return Fração canônica, ou std::nullopt quando o expoente não é inteiro cabível, a torre não se funde ou a forma fica fora do domínio.
+ */
 std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
   if (ast_arg_count(expr) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -179,6 +222,11 @@ std::optional<RatZ> pow_rule(const Expression& expr, CanonBudget& budget) {
   return RatZ{PolyZ{{MonoZ{{atom_intern(key), 1u}}, Rational(1)}}, poly_one()};   // [ALLOC-R1] chave internada
 }
 
+/**
+ * @details Dobra os operandos de um Add ou Mul normalizando cada um como fração canônica.
+ * @param multiply Verdadeiro para produto (Mul); falso para soma (Add).
+ * @return Fração canônica dobrada, ou std::nullopt quando há nenhum operando ou algum operando não é normalizável.
+ */
 std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBudget& budget) {
   if (ast_arg_count(expr) == 0) return std::nullopt;   // Add()/Mul() sem operandos: fora do domínio
   std::optional<RatZ> accumulator = rat_of(ast_arg_at(expr, 0), budget);
@@ -193,8 +241,10 @@ std::optional<RatZ> fold_operands(bool multiply, const Expression& expr, CanonBu
   return accumulator;
 }
 
-// Normalização de um nó pós-rewrite. Ausência honesta em qualquer forma fora do domínio
-// (Numeric, Extended, Lambda, Apply, Hold, List, Derivative, Piecewise, Complex, RootOf...).
+/**
+ * @details Normaliza uma expressão pós-rewrite como fração canônica RatZ sobre CanonPoly.
+ * @return Fração canônica, ou std::nullopt para formas fora do domínio (Numeric, Extended, Lambda, Apply, Hold, List, Derivative, Piecewise, Complex, RootOf e demais).
+ */
 std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   if (const auto literal = expr.try_rational())
@@ -217,6 +267,10 @@ std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
 
 // Soma canônica de expoentes e fusão de exponenciais: e^u·e^v = e^(u+v) vale em todo C,
 
+/**
+ * @details Testa se duas frações canônicas representam o mesmo valor, por produto cruzado.
+ * @return Verdadeiro quando num(lhs)·den(rhs) − num(rhs)·den(lhs) é identicamente zero; falso quando o orçamento se esgota.
+ */
 bool rational_difference_zero(const RatZ& lhs, const RatZ& rhs, CanonBudget& budget) {
   const auto cross_left = canon_poly_mul(lhs.numerator, rhs.denominator, budget);
   const auto cross_right = canon_poly_mul(rhs.numerator, lhs.denominator, budget);

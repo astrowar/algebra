@@ -23,9 +23,13 @@ struct ReduceTerm {
   std::vector<std::pair<Expression, long long>> denoms;   // (base, expoente NEGATIVO)
 };
 
-// Caminha os FATORES de um produto: Pow(b,k) inteiro => base em denoms (k<0) ou fragmento;
-// qualquer outra forma (símbolo/constante/Fn/Add residual) segue para o fragmento — o canon
-// polynomializa/expande/atravessa como átomo opaco quando couber.
+/**
+ * @details Percorre os fatores de um produto separando denominadores e fragmentos.
+ * @param node Nó percorrido.
+ * @param out Termo de redução atualizado.
+ * @return Nenhum valor; Pow com expoente inteiro negativo vai para denoms, demais formas para fragmentos.
+ * @note Expoente fracionário, simbólico ou acima da cota marca out.ok false.
+ */
 void collect_product_factors(const Expression& node, ReduceTerm& out) {
   if (!out.ok) return;
   if (node.type() == NodeType::Mul) {
@@ -51,8 +55,12 @@ void collect_product_factors(const Expression& node, ReduceTerm& out) {
   out.fragment_parts.push_back(node);
 }
 
-// Distribuição produto-sobre-soma até folhas puras de PRODUTO (+ assoc./comm.; distribuição
-// exata). Cotas duras: acima delas a redução declara ausência (domínio da onda 1).
+/**
+ * @details Distribui produtos sobre somas até folhas puras de produto.
+ * @param root Raiz distribuída.
+ * @param too_big Destino da marca de excesso de folhas.
+ * @return Folhas de produto; marca too_big ao exceder a cota de folhas.
+ */
 std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
   if (root.type() == NodeType::Add) {
     std::vector<Expression> leaves;
@@ -80,16 +88,30 @@ std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
   return {root};
 }
 
+/**
+ * @details Constrói o polinômio canônico constante 1.
+ * @return CanonPoly com o único monômio vazio de coeficiente 1.
+ */
 CanonPoly reduce_one_poly() {
   CanonPoly one;
   one.emplace(MonoKey{}, Rational(1));
   return one;
 }
 
+/**
+ * @details Testa se um polinômio canônico é composto de um único monômio vazio.
+ * @param poly Polinômio canônico consultado.
+ * @return true somente quando há exatamente um monômio e sua chave é vazia.
+ */
 bool poly_is_unit(const CanonPoly& poly) {
   return poly.size() == 1 && poly.begin()->first.empty();
 }
 
+/**
+ * @details Reduz uma expressão à forma racional canônica com certificado de igualdade e motivos nomeados de recusa.
+ * @param expression Expressão reduzida.
+ * @return FrontierReport com a forma reduzida provada em sucesso; sob recusa, ecoa a entrada com o motivo nomeado.
+ */
 FrontierReport rational_reduce_impl(const Expression& expression) {
   FrontierReport report;
   report.expression = expression;   // REGRA DE PRECEDÊNCIA D14: sob recusa ecoa a entrada
@@ -243,11 +265,21 @@ FrontierReport rational_reduce_impl(const Expression& expression) {
 
 }  // namespace
 
+/**
+ * @details Reduz uma expressão à forma racional canônica num/den.
+ * @param expression Expressão reduzida.
+ * @return Forma reduzida do report; Expression nula em recusa.
+ */
 Expression rational_reduce(const Expression& expression) {
   const FrontierReport report = rational_reduce_report(expression);
   return report.failed() ? Expression() : report.expression;
 }
 
+/**
+ * @details Relata a redução racional canônica com canal estruturado de recusa.
+ * @param expression Expressão reduzida.
+ * @return FrontierReport de rational_reduce_impl com motivo nomeado em recusa.
+ */
 FrontierReport rational_reduce_report(const Expression& expression) {
   return rational_reduce_impl(expression);
 }

@@ -14,18 +14,29 @@ namespace internal {
 
 namespace {
 
-// --- Marcas TRG-03 forward (idênticas às dos dois sítios-fonte) ----------------------------
-// [PORT-ESP32] Tabelas com ctor NÃO-trivial (Rational/SixthMark) saem do init estático para
-// function-local statics: no baremetal (ESP32-S3) os ctors globais rodam em __libc_init_array
-// antes do scheduler e crashavam em Integer::divmod. Mesmos valores, mesma ordem de busca;
-// a tabela só é construída no primeiro uso real. Contratos inalterados (fail-closed intacto).
+/**
+ * @details Devolve as marcas de quarto de período (0, ½, 1, ³⁄₂) para sen/cos.
+ * @return Tabela estática de marcas, construída no primeiro uso.
+ * @note Tabela de função-local para evitar ctors globais não triviais no embarcado.
+ */
 const Rational* kQuarterMarks() { static const Rational v[] = {Rational(0), Rational(1, 2), Rational(1), Rational(3, 2)}; return v; }
 const int kSinValues[] = {0, 1, 0, -1};    // sen(u·π), u ≡ 0,½,1,³⁄₂ (mod 2)
 const int kCosValues[] = {1, 0, -1, 0};    // cos(u·π), mesmos marcas
+/**
+ * @details Devolve as marcas de quarto de período (0, ¼, ¾) para tan.
+ * @return Tabela estática de marcas, construída no primeiro uso.
+ */
 const Rational* kTanMarks() { static const Rational v[] = {Rational(0), Rational(1, 4), Rational(3, 4)}; return v; }
 const int kTanValues[] = {0, 1, -1};       // tan(u·π), u ≡ 0,¼,¾ (mod 1); polo = AUSÊNCIA
 
-// Busca linear nos MARCAS: hit ⇒ inteiro da tabela; miss ⇒ ausência honesta (fail-closed).
+/**
+ * @details Busca linear do resíduo nas marcas, devolvendo o valor inteiro tabelado.
+ * @param residue Resíduo a buscar.
+ * @param marks Marcas racionais.
+ * @param values Valores inteiros associados a cada marca.
+ * @param count Número de marcas.
+ * @return Valor da marca encontrada, ou std::nullopt quando o resíduo não está tabelado.
+ */
 std::optional<Expression> mark_hit(const Rational& residue, const Rational* marks,
                                    const int* values, int count) {
   for (int slot = 0; slot < count; ++slot)
@@ -42,11 +53,23 @@ std::optional<Expression> mark_hit(const Rational& residue, const Rational* mark
 // tan não ganha marcas sextas: TODO sextos-nonzero tem tan irracional (lattice fechado por prova).
 struct SixthMark { Rational residue; long long num; long long den; };
 
+/**
+ * @details Devolve as marcas de sexto racionais para sen, onde o valor é racional.
+ * @return Tabela estática de marcas de sexto, construída no primeiro uso.
+ */
 const SixthMark* kSixthSin() { static const SixthMark v[] = {{Rational(1, 6), 1, 2}, {Rational(5, 6), 1, 2},
                                {Rational(7, 6), -1, 2}, {Rational(11, 6), -1, 2}}; return v; }
+/**
+ * @details Devolve as marcas de sexto racionais para cos, onde o valor é racional.
+ * @return Tabela estática de marcas de sexto, construída no primeiro uso.
+ */
 const SixthMark* kSixthCos() { static const SixthMark v[] = {{Rational(1, 3), 1, 2}, {Rational(2, 3), -1, 2},
                                {Rational(4, 3), -1, 2}, {Rational(5, 3), 1, 2}}; return v; }
 
+/**
+ * @details Busca linear do resíduo nas marcas de sexto, devolvendo o valor racional tabelado.
+ * @return Valor racional da marca encontrada, ou std::nullopt quando o resíduo não está tabelado.
+ */
 std::optional<Expression> sixth_mark_hit(const Rational& residue, const SixthMark* marks,
                                          int count) {
   for (int slot = 0; slot < count; ++slot)
@@ -63,9 +86,12 @@ struct MagRow {
   long long num, den;        // valor = (num/den)·π  (0/1 ⇒ numeral zero)
 };
 
-// Chave na forma canônica EXATA que o sítio original comparava: radicand 0 → canon_rat_expr(coeff)
-// (number(n) para inteiros, rational(n,d) caso contrário); radicand n>0 com coeff 1 → sqrt(n) nu;
-// coeff≠1 → make_mul({canon_rat_expr(coeff), sqrt(n)}) — mesma ordem de fatores do espelho antigo.
+/**
+ * @details Constrói a chave canônica coeff·√radicand de uma linha de inversa.
+ * @param coeff Coeficiente racional da chave.
+ * @param radicand Radicando (0 para chave racional pura).
+ * @return Chave na forma canônica da casa.
+ */
 Expression mag_key(const Rational& coeff, unsigned radicand) {
   if (radicand == 0) return canon_rat_expr(coeff);
   const Expression root = sqrt(number(static_cast<long long>(radicand)));
@@ -103,6 +129,11 @@ const RawRow kRawRows[] = {
 
 }  // namespace
 
+/**
+ * @details Devolve o valor exato de sen, cos ou tan num múltiplo racional de π, quando a marca é tabelada.
+ * @param residue Resíduo u já reduzido ao período, em unidades de π.
+ * @return Valor exato da função, ou std::nullopt fora das marcas (polos e ângulos não tabelados).
+ */
 std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue) {
   if (kind == FnKind::Sin) {
     if (const auto quarto = mark_hit(residue, kQuarterMarks(), kSinValues, 4)) return quarto;
@@ -117,6 +148,11 @@ std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue) {
   return std::nullopt;   // kinds sem linha TRG-03: fail-closed idêntico ao default antigo
 }
 
+/**
+ * @details Busca a linha crua de uma função inversa sobre o argumento original, sem flip de ramo.
+ * @param arg Argumento original a consultar.
+ * @return Múltiplo racional (num, den) de π, ou std::nullopt quando não há linha crua.
+ */
 std::optional<std::pair<long long, long long>> inverse_raw_row(FnKind kind,
                                                                const Expression& arg) {
   for (const RawRow& row : kRawRows)
@@ -125,6 +161,11 @@ std::optional<std::pair<long long, long long>> inverse_raw_row(FnKind kind,
   return std::nullopt;
 }
 
+/**
+ * @details Busca a linha do ramo principal de uma função inversa pela magnitude positiva do argumento.
+ * @param magnitude Magnitude positiva, na forma canônica coeff·√radicand.
+ * @return Múltiplo racional (num, den) de π, ou std::nullopt quando a magnitude está fora das linhas.
+ */
 std::optional<std::pair<long long, long long>> inverse_mag_row(FnKind kind,
                                                                const Expression& magnitude) {
   for (const MagRow& row : kMagRows)

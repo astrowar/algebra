@@ -15,6 +15,10 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Monta um resultado de limite desconhecido, sem valor e sem falha estrutural, para ausência honesta.
+ * @return LimitResult com status Unknown.
+ */
 LimitResult make_unknown() {
   LimitResult result;
   result.status = LimitStatus::Unknown;
@@ -22,8 +26,11 @@ LimitResult make_unknown() {
   return result;
 }
 
-// Contrato do header: limit NUNCA aceita entrada aproximada (exatidade racional evita o
-// cancelamento numerico documentado em "Possible Issues"). Varredura estrutural barata.
+/**
+ * @details Contrato do header: limit NUNCA aceita entrada aproximada (exatidade racional evita o cancelamento numerico documentado em "Possible Issues").
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Varredura estrutural barata.
+ */
 bool carries_approximation(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Numeric) return true;
@@ -32,6 +39,11 @@ bool carries_approximation(const Expression& expression) {
   return false;
 }
 
+/**
+ * @details Converte um resultado interno de ponto em LimitResult, marcando origem exata apenas para Exists sem falha.
+ * @param point resultado interno do ponto.
+ * @return LimitResult correspondente.
+ */
 LimitResult from_point(const limit_detail::PointResult& point) {
   LimitResult result;
   result.status = point.status;
@@ -46,8 +58,11 @@ LimitResult from_point(const limit_detail::PointResult& point) {
   return result;
 }
 
-// Condicoes so quando a politica pede explicitamente (Always) e o caminho usou cancelamento:
-// registra var- != alvo. Automatic/Never nao fabricam condicao alguma (contrato do header).
+/**
+ * @details Condicoes so quando a politica pede explicitamente (Always) e o caminho usou cancelamento: registra var- != alvo.
+ * @return Assumptions produzido pela operação.
+ * @note Automatic/Never nao fabricam condicao alguma (contrato do header).
+ */
 Assumptions conditions_for(const Expression& variable, const Expression& target, bool cancelled,
                            ConditionPolicy policy) {
   Assumptions conditions;
@@ -58,6 +73,14 @@ Assumptions conditions_for(const Expression& variable, const Expression& target,
   return Assumptions{std::vector<Assumption>{item}};
 }
 
+/**
+ * @details Avalia um limite em um ponto despachando para infinito, alvo finito racional ou alvo finito simbólico, conforme a forma do alvo.
+ * @param expression expressão cujo limite é avaliado.
+ * @param point ponto de limite (variável, alvo, direção).
+ * @param policy política de geração de condições.
+ * @param budget orçamento de canonização.
+ * @return Resultado do limite; Unknown honesto para direções Complex/Angle sem algoritmo.
+ */
 LimitResult apply_point(const Expression& expression, const LimitPoint& point,
                         ConditionPolicy policy, CanonBudget& budget) {
   const DirectionKind direction = point.direction.kind;
@@ -98,14 +121,18 @@ LimitResult apply_point(const Expression& expression, const LimitPoint& point,
   return result;
 }
 
-// --- helpers do canal componente-a-componente [N4=A] -------------------------------------
-
-// Motivo nomeado para o bloqueio: falha estruturada do escalar propaga verbatim; sem valor e
-// sem falha declarada = as regras nao cobrem a forma => NotSupported (categoria do enum).
+/**
+ * @details Motivo nomeado para o bloqueio: falha estruturada do escalar propaga verbatim; sem valor e sem falha declarada = as regras nao cobrem a forma => NotSupported (categoria do enum).
+ * @return FailureKind produzido pela operação.
+ */
 FailureKind blocking_kind(const LimitResult& component) {
   return is_failure(component.failure) ? component.failure : FailureKind::NotSupported;
 }
 
+/**
+ * @details Monta um resultado de limite vetorial inválido para entrada sem nó List, com falha nomeada em vez de vazio silencioso.
+ * @return LimitVectorResult com failure InvalidArgument e sem componentes.
+ */
 LimitVectorResult invalid_container() {
   LimitVectorResult result;   // entrada sem no List: motivo nomeado, nunca vazio mudo
   result.failure = FailureKind::InvalidArgument;
@@ -136,9 +163,11 @@ const char* limit_status_name(LimitStatus status) {
 }
 
 namespace {
-// [SHC-233] Local named guard mirroring the integrate/series family: counts two logarithm nodes whose
-// constant argument folds to a negative rational (outside the real domain). Same conservative scope as
-// documented at the integration site; existing refusal channel reused (InvalidArgument structured result).
+/**
+ * @details [SHC-233] Local named guard mirroring the integrate/series family: counts two logarithm nodes whose constant argument folds to a negative rational (outside the real domain).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Same conservative scope as documented at the integration site; existing refusal channel reused (InvalidArgument structured result).
+ */
 bool limit_detail_carries_duplicate_literal_invalid_log(const Expression& expression) {
   if (expression.is_null()) return false;
   // [ROM-08] Shared traversal owner in calc_detail (identical body to the integration site);
@@ -222,9 +251,11 @@ LimitResult limit_multivariate(const Expression&, const std::vector<LimitPoint>&
   return result;
 }
 
-// [N4=A] Canal vetor-like: o MESMO ponto vale para todos os elementos do List, em ordem
-// literal. O primeiro componente sem valor bloqueia o canal com motivo nomeado; os resolvidos
-// ate ai permanecem reportáveis em `.components` (o bloqueante entra com seu proprio status).
+/**
+ * @details [N4=A] Canal vetor-like: o MESMO ponto vale para todos os elementos do List, em ordem literal.
+ * @return LimitVectorResult produzido pela operação.
+ * @note O primeiro componente sem valor bloqueia o canal com motivo nomeado; os resolvidos ate ai permanecem reportáveis em `.components` (o bloqueante entra com seu proprio status).
+ */
 LimitVectorResult limit_vector(const Expression& vector_expression, const LimitPoint& point,
                                const Assumptions& assumptions, const LimitOptions& options) {
   if (!is_list(vector_expression)) return invalid_container();

@@ -46,27 +46,30 @@ struct InequalityReductionResult {
   FailureKind failure = FailureKind::None;  // None ⇒ sucesso (pieces/empty_proven valem)
   const char* reason = nullptr;             // literal de recusa quando failure != None
 
-  /// true ⇔ a chamada concluiu sem recusa (pieces/empty_proven são o resultado).
+  /**
+   * @details Indica se a redução concluiu sem recusa.
+   * @return true quando `failure` é FailureKind::None.
+   */
   SYMMATH_API bool resolved() const { return failure == FailureKind::None; }
 };
 
-/// Resolve uma desigualdade atômica `relation` (nó cond_* binário: <, <=, >, >=)
-/// na variável `variable`, devolvendo a forma lógica completa em ℝ como peças
-/// disjuntivas. Equações e `!=` recusam (use `solve`/`reduce_equations` para
-/// `==`); fora da família racional polinomial, variável ausente na relação ou
-/// fronteiras não certificáveis também recusam com `reason` nomeado — ver os
-/// literais preservados do motor original no cabeçalho deste arquivo.
-/// Ex.: `reduce_inequality(cond_greater(pow(x, 2), number(1)), x)` devolve as
-/// peças `x < -1` e `x > 1`.
+/**
+ * @details Resolve uma desigualdade atômica univariada em ℝ.
+ * @param relation Nó relacional binário (<, <=, >, >=) a resolver.
+ * @param variable Variável da desigualdade.
+ * @return Peças disjuntivas da solução, prova de conjunto vazio ou recusa nomeada.
+ * @note Equações (==) e != recusam; fora da família racional polinomial ou com fronteiras não certificáveis também recusam com `reason` nomeado.
+ */
 SYMMATH_API InequalityReductionResult reduce_inequality(const Expression& relation,
                                                         const Expression& variable);
 
-/// Conjunção de desigualdades atômicas univariadas: resolve CADA relação com
-/// `reduce_inequality` e INTERSECTA as soluções (uniões de intervalos em
-/// peças atômicas/conjunções). É o roteador da API para `reduce([x<0, x>-1], x)`:
-/// Wolfram publica a desigualdade encadeada `-1 < x < 0`; aqui a interseção
-/// devolve a conjunção de peças (ex.: `cond_and({x > -1, x < 0})`). Qualquer
-/// relação que recuse propaga a recusa; interseção vazia é `empty_proven`.
+/**
+ * @details Resolve uma conjunção de desigualdades atômicas intersectando as soluções.
+ * @param relations Relações atômicas a resolver.
+ * @param variable Variável comum das relações.
+ * @return Interseção das soluções, prova de conjunto vazio ou recusa nomeada.
+ * @note Qualquer relação que recuse propaga a recusa; interseção vazia é empty_proven.
+ */
 SYMMATH_API InequalityReductionResult reduce_inequality_system(
     const std::vector<Expression>& relations, const Expression& variable);
 

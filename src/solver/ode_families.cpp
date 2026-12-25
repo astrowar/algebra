@@ -171,13 +171,21 @@ namespace {
 
 // ===== Primitivas locais de prova (mesma disciplina do nucleo, sem tocar os arquivos dele) =====
 
-// residual_zero: prefixo comum residual_zero_basic() em solver/ode_common.hpp.
+/**
+ * @details Verifica se um candidato é identicamente zero usando o prefixo comum de prova de resíduo das famílias de EDO.
+ * @param candidate expressão candidata a resíduo
+ * @return true quando o candidato simplifica identicamente para zero.
+ */
 bool residual_zero(const Expression& candidate) { return residual_zero_basic(candidate); }
 
 // integrable_step: versão única em solver/ode_common.hpp.
 
-// Primitiva SEM constante enterrada na arvore: a constante arbitraria da casa e sempre fresca e
-// explicita (C#1), nunca o simbolo global "C" que o integrador devolve por padrao.
+/**
+ * @details Calcula uma primitiva sem constante enterrada na árvore, usando a política de constantes nula do integrador.
+ * @param expression integrando
+ * @param variable variável de integração
+ * @return resultado da integração sem constante aditiva implícita.
+ */
 IntegrationResult primitive_without_constants(const Expression& expression, const Expression& variable) {
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
@@ -186,8 +194,13 @@ IntegrationResult primitive_without_constants(const Expression& expression, cons
 
 // collect_ids: versão única em solver/ode_common.hpp.
 
-// Par (identificador, Expressao) da constante fresca C#k — deterministico: duas chamadas iguais
-// produzem a mesma familia (sem contador global, igual ao nucleo).
+/**
+ * @details Produz o par (identificador, expressão) da constante fresca C#k do índice dado, determinística e livre dos símbolos do escopo.
+ * @param scope expressões cujo escopo deve ser evitado
+ * @param index índice da constante na sequência C#k
+ * @param identifier_out saída com o identificador gerado
+ * @return símbolo da constante fresca.
+ */
 Expression fresh_constant_pair(const std::vector<Expression>& scope, unsigned long long index,
                                Identifier& identifier_out) {
   std::vector<Identifier> taken;
@@ -211,6 +224,11 @@ Expression fresh_constant_pair(const std::vector<Expression>& scope, unsigned lo
 // OAF-001 — EQUACAO EXATA M dx + N dy = 0
 // =================================================================================================
 
+/**
+ * @details Resolve uma equação diferencial exata M(x,y)·dx + N(x,y)·dy = 0 provando a exatidão, construindo o potencial em duas primitivas encadeadas e reprovando ambos os lados.
+ * @param spec coeficientes M e N e variáveis
+ * @return relação implícita F = C verificada; InvalidArgument para campo ausente, NotSupported para equação não exata e ResourceLimit quando alguma prova não fecha.
+ */
 SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
   SymbolicOdeResult result;
   const Expression x_variable = spec.x_variable ? spec.x_variable : symbol("x");
@@ -285,9 +303,14 @@ SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
 // OAF-002 — HOMOGENEA y' = F(y/x)
 // =================================================================================================
 
-// Prova LOCAL da relacao implicita R(x,y) = 0: ao longo de uma solucao vale
-// dR/dx = ∂R/∂x + (∂R/∂y)·y', e a EDO fornece y' = slope. Se essa combinacao canonicaliza a zero,
-// a relacao really define solucao — sem precisar de diferenciacao total no motor.
+/**
+ * @details Prova localmente que uma relação implícita R(x,y) = 0 define uma solução da EDO, exigindo que a derivada total ∂R/∂x + slope·∂R/∂y seja identicamente zero.
+ * @param relation relação implícita a provar
+ * @param slope campo dy/dx da EDO
+ * @param x_variable variável independente
+ * @param y_variable dependente
+ * @return true somente quando a derivada total fecha.
+ */
 bool relation_proven(const Expression& relation, const Expression& slope,
                      const Expression& x_variable, const Expression& y_variable) {
   if (relation.is_null() || relation.fn_kind() != FnKind::EvEqual) return false;
@@ -298,6 +321,11 @@ bool relation_proven(const Expression& relation, const Expression& slope,
   return residual_zero(total);
 }
 
+/**
+ * @details Resolve uma EDO homogênea de primeira ordem y' = F(y/x) pela redução v = y/x para a classe separável, voltando a (x,y) com prova de derivada total e recuperando as retas perdidas pela divisão somente após verificação direta.
+ * @param spec função F(v) e variáveis
+ * @return relação implícita verificada com domínio que viaja; InvalidArgument para F ausente ou contaminada com x ou y; ResourceLimit quando a prova não fecha.
+ */
 SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
   SymbolicOdeResult result;
   const Expression x_variable = spec.variable ? spec.variable : symbol("x");
@@ -398,8 +426,12 @@ SymbolicOdeResult solve_homogeneous(const OdeHomogeneousSpec& spec) {
 // OAF-003 — BERNOULLI y' + P·y = Q·y^n
 // =================================================================================================
 
-// Produto normalizado: evita herdar formas nao-foldadas do fabrica de expressoes (0·E continua
-// literal hoje — gap SHC-207/252 da casa) antes de entregar coeficientes ao nucleo verificado.
+/**
+ * @details Multiplica duas expressões simplificando os fatores e o produto, devolvendo zero quando um fator é zero, para evitar formas não dobradas entregues ao núcleo.
+ * @param left primeiro fator
+ * @param right segundo fator
+ * @return produto normalizado; nulo quando um fator é nulo.
+ */
 Expression folded_product(const Expression& left, const Expression& right) {
   if (left.is_null() || right.is_null()) return Expression();
   const Expression simplified_left = full_simplify(left);
@@ -409,6 +441,11 @@ Expression folded_product(const Expression& left, const Expression& right) {
   return full_simplify(make_mul({simplified_left, simplified_right}));
 }
 
+/**
+ * @details Resolve uma EDO de Bernoulli y' + P·y = Q·y^n delegando os casos lineares n = 0 ou 1 e verificando diretamente a substituição z = y^(1−n) nos casos gerais.
+ * @param spec coeficientes P e Q, expoente n e variáveis
+ * @return família verificada quando a prova fecha; NotSupported para expoente não racional; ResourceLimit quando a redução é válida mas o resíduo não fecha.
+ */
 SymbolicOdeResult solve_bernoulli(const OdeBernoulliSpec& spec) {
   SymbolicOdeResult result;
   const Expression x_variable = spec.variable ? spec.variable : symbol("x");
@@ -482,14 +519,23 @@ SymbolicOdeResult solve_bernoulli(const OdeBernoulliSpec& spec) {
 // OAF-004 — SERIES DE POTENCIAS LOCAIS
 // =================================================================================================
 
-// Rational → Expressao exata. Numerador/denominador fora de long long recusados ANTES de qualquer
-// trabalho (Integer::to_long_long lanca; aqui a recusa e estruturada, nunca excecao vazando).
+/**
+ * @details Converte um racional em expressão exata a partir de numerador e denominador de 64 bits.
+ * @param value racional a converter
+ * @param out saída com a expressão construída
+ * @return false quando numerador ou denominador não cabem em long long, em vez de exceção.
+ */
 bool rational_expression(const Rational& value, Expression& out) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return false;
   out = rational(value.numerator().to_long_long(), value.denominator().to_long_long());
   return true;
 }
 
+/**
+ * @details Resolve uma EDO linear de coeficientes racionais constantes por série de potências locais, construindo valores de derivadas por recorrência da própria EDO e verificando cada um independentemente diferenciando o corpo publicado.
+ * @param spec coeficientes, ponto de expansão, número de termos e dados iniciais
+ * @return série truncada com limite de truncamento visível e flag de verificação; InvalidArgument para entrada malformada, NotSupported para coeficiente não racional, líder nulo ou ponto não racional.
+ */
 SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
   SymbolicSeriesSolution solution;
   const Expression x_variable = spec.variable ? spec.variable : symbol("x");
@@ -634,6 +680,12 @@ SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
 // ANTES da recusa, entao InvalidArgument e NotSupported ficam distinguiveis.
 // =================================================================================================
 
+/**
+ * @details Face declarada de problema de valor inicial via transformada de Laplace que valida a forma da entrada antes de recusar por ausência de facility de Laplace.
+ * @param spec especificação estruturada da EDO
+ * @param conditions condições iniciais
+ * @return InvalidArgument para entrada malformada; NotSupported para forma válida, sem determinar solução.
+ */
 SymbolicIvResult solve_ivp_laplace(const OdeSpec& spec,
                                    const std::vector<OdeInitialValue>& conditions) {
   SymbolicIvResult result;
@@ -663,6 +715,11 @@ SymbolicIvResult solve_ivp_laplace(const OdeSpec& spec,
 // ODO-LOGISTIC — logistica y' = r·y·(1−y/K) (prioridade P1 da enumeração ampliada)
 // =================================================================================================
 
+/**
+ * @details Resolve a EDO logística y' = r·y·(1 − y/K), publicando a forma canônica explícita somente com resíduo provado e os equilíbrios y = 0 e y = K somente após verificação por substituição direta.
+ * @param spec taxa r, capacidade K e variáveis
+ * @return família verificada; InvalidArgument quando r ou K estão ausentes ou K é identicamente zero.
+ */
 SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
   SymbolicOdeResult result;
   const Expression x_variable = spec.variable ? spec.variable : symbol("x");

@@ -42,6 +42,10 @@ struct OdeRange {
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
                       AdaptiveRungeKutta, RungeKuttaFehlberg45 };   // AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001); RungeKuttaFehlberg45 = RKF 4(5) de Fehlberg com par embarcado 4(5) e controlador adaptativo próprio (EDO-R-MULT/DEC-35)
 
+/**
+ * @details Devolve o nome diagnóstico do método de EDO.
+ * @return Nome ASCII do método, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* ode_method_name(OdeMethod method);
 
 struct OdeOptions : NumericOptions {
@@ -101,16 +105,30 @@ struct OdeSolution {
   NumericOrigin origin = NumericOrigin::MachineApproximation;
   double error_witness = 0.0;
 
+  /**
+   * @details Verifica se a solução convergiu sem falha tipada.
+   * @return true quando status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Resolve um sistema de EDO de valor inicial.
+ * @return Solução aproximada com ramos, status, alcance, passos e avaliações.
+ * @note Métodos sem corpo devolvem ausência estruturada; condições insuficientes viram InvalidArgument.
+ */
 SYMMATH_API OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                                           const OdeOptions& options = {});
 
-// Fora do domínio dos nós é ENTRADA INVÁLIDA: extrapolar em silêncio é o tipo de resposta plausível
-// que este projeto recusa.
+/**
+ * @details Interpola o valor de uma componente da solução num ponto.
+ * @param component índice da componente a interpolar.
+ * @param point ponto de avaliação, dentro do domínio dos nós.
+ * @return Result com a aproximação interpolada, ou erro de entrada inválida fora do domínio.
+ * @note Não faz extrapolação silenciosa fora do domínio dos nós.
+ */
 SYMMATH_API Result<Approximation> interpolate(const Interpolant& solution, long long component,
                                       const Rational& point);
 

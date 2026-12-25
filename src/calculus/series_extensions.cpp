@@ -124,8 +124,10 @@ SeriesData multivariate_series(const Expression& expression,
 // --- Raio de convergência (SER-RAD) -------------------------------------------
 namespace {
 
-// Polinômio em `index` puro: canon_polynomial aceita, e nenhum átomo Fn (gamma etc.)
-// — espelha o gate de multivariate_series.
+/**
+ * @details Polinômio em `index` puro: canon_polynomial aceita, e nenhum átomo Fn (gamma etc.) — espelha o gate de multivariate_series.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool is_polynomial_in(const Expression& e) {
   CanonBudget budget{4096};
   CanonAtoms registry;
@@ -136,6 +138,13 @@ bool is_polynomial_in(const Expression& e) {
   return true;
 }
 
+/**
+ * @details Indica se a expressão é Gamma(index) ou Gamma(index+1), para detectar fatoriais em termos de série.
+ * @param e expressão examinada.
+ * @param index símbolo do somatório.
+ * @param shift 0 para Gamma(index), 1 para Gamma(index+1).
+ * @return True somente para essas duas formas.
+ */
 bool is_gamma_of_index(const Expression& e, const Expression& index, long long shift) {
   if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Gamma || ast_arg_count(e) != 1) return false;
   const Expression arg = ast_arg_at(e, 0);
@@ -150,12 +159,22 @@ bool is_gamma_of_index(const Expression& e, const Expression& index, long long s
          (expr_equal(ast_arg_at(arg, 1), index) && is_one(ast_arg_at(arg, 0)));
 }
 
+/**
+ * @details Monta um resultado de raio de convergência indeterminado, com falha nomeada em vez de palpite.
+ * @return RadiusOfConvergenceResult sem raio e com failure NotSupported.
+ */
 RadiusOfConvergenceResult radius_unknown() {
   RadiusOfConvergenceResult result;
   result.failure = FailureKind::NotSupported;
   return result;
 }
 
+/**
+ * @details Monta um resultado de raio de convergência decidido, com raio e critério registrados.
+ * @param radius raio decidido.
+ * @param decision critério que decidiu o raio.
+ * @return RadiusOfConvergenceResult sem falha.
+ */
 RadiusOfConvergenceResult radius_decided(Expression radius, RadiusDecision decision) {
   RadiusOfConvergenceResult result;
   result.radius = std::move(radius);
@@ -164,7 +183,10 @@ RadiusOfConvergenceResult radius_decided(Expression radius, RadiusDecision decis
   return result;
 }
 
-// 1/|L| como Expression; nulo se L == 0 (chamador decide ∞) ou divisão indisponível.
+/**
+ * @details 1/|L| como Expression; nulo se L == 0 (chamador decide ∞) ou divisão indisponível.
+ * @return Expression produzido pela operação.
+ */
 Expression inv_abs_rational(const Rational& value) {
   const Rational mag = value.is_negative() ? canon_rat_neg(value) : value;
   const auto inv = canon_rat_div(Rational{1}, mag);

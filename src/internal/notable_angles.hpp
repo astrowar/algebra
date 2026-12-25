@@ -29,23 +29,26 @@
 namespace symmath {
 namespace internal {
 
-// Marca TRG-03 forward: residue é u ∈ [0, período) já reduzido pelo consumidor (período em
-// unidades de π: sen/cos = 2, tan = 1 — o cálculo do resíduo PERMANECE no consumidor porque os
-// guardas de overflow diferem entre sítios e unificá-los seria mudança de comportamento).
-// Marcas: sen/cos {0,½,1,³⁄₂}(mod 2) → {0,1,0,−1}; tan {0,¼,¾}(mod 1) → {0,1,−1}.
-// Fora das marcas (polos, sextos, quintos…) => nullopt: ausência, jamais palpite/infinito.
+/**
+ * @details Devolve o valor exato de sen, cos ou tan num múltiplo racional de π, quando a marca é tabelada.
+ * @param residue Resíduo u já reduzido ao período, em unidades de π.
+ * @return Valor exato da função, ou std::nullopt fora das marcas (polos e ângulos não tabelados).
+ */
 std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue);
 
-// Linha EXPLÍCITA crua (sem flip de ramo), chaveada no ARGUMENTO original: hoje arccos(-1)=π e
-// arccos(-1/2)=2π/3 — arccos não é ímpar, então essas linhas não podem nascer de flip.
-// Devolve o múltiplo racional de π (num, den); zero ⇒ numeral zero (arccos(1)=0 mora aqui também).
+/**
+ * @details Busca a linha crua de uma função inversa sobre o argumento original, sem flip de ramo.
+ * @param arg Argumento original a consultar.
+ * @return Múltiplo racional (num, den) de π, ou std::nullopt quando não há linha crua.
+ */
 std::optional<std::pair<long long, long long>> inverse_raw_row(FnKind kind,
                                                                const Expression& arg);
 
-// Linha do RAMO PRINCIPAL, chaveada na MAGNITUDE positiva (o consumidor faz o flip de sinal em
-// funções ímpares ANTES de consultar). Chave = coeff × √radicand na forma canônica da casa:
-// radicand 0 ⇒ racional puro; radicand > 0 ⇒ sqrt(number(radicand)), com coeff 1 em forma nua.
-// Magnitudes fora das linhas (√3 em arcsin, 1/3, símbolos…) => nullopt.
+/**
+ * @details Busca a linha do ramo principal de uma função inversa pela magnitude positiva do argumento.
+ * @param magnitude Magnitude positiva, na forma canônica coeff·√radicand.
+ * @return Múltiplo racional (num, den) de π, ou std::nullopt quando a magnitude está fora das linhas.
+ */
 std::optional<std::pair<long long, long long>> inverse_mag_row(FnKind kind,
                                                                const Expression& magnitude);
 

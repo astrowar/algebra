@@ -13,6 +13,10 @@
 namespace symmath {
 // is_number/flatten_*: versões únicas em ast_args.hpp/poly_canon.hpp.
 
+/**
+ * @details Testa se uma expressão é canonicamente igual a um inteiro dado.
+ * @return Verdadeiro quando a forma polinomial de `expr` é o constante `value`.
+ */
 bool canonically_is(const Expression& expr, long long value) {
   CanonBudget budget{256};
   const auto poly = canon_polynomial(expr, Assumptions{}, budget);
@@ -23,13 +27,11 @@ bool canonically_is(const Expression& expr, long long value) {
   return only.first.empty() && only.second == Rational{value};
 }
 
-// Valores especiais EXATOS e incondicionais em ARGUMENTO NUMÉRICO (literal ou canonicamente
-// provado — exp(0*x) ≡ 1, sin(x-x) ≡ 0). Os múltiplos racionais de π
-// (π/2, π, π/4…) vivem em pi_special_value_rule mais abaixo (TRG-03): ali o átomo pi() é
-// reconhecido estruturalmente, sem valor numérico no nó.
-// Números de Bernoulli exatos (Akiyama–Tanigawa sobre Rational). B_0=1, B_1=-1/2,
-// B_{2m+1}=0 (m>=1). Cap |n|<=20 no chamador: a tabela é computada sob demanda,
-// sem tabela estática duplicada.
+/**
+ * @details Calcula o número de Bernoulli B_n exato por Akiyama–Tanigawa.
+ * @param n Índice do número (n >= 0).
+ * @return B_n exato; B_0=1, B_1=-1/2 e B_{2m+1}=0 para m>=1.
+ */
 Rational bernoulli_number(long long n) {
   std::vector<Rational> a(static_cast<std::size_t>(n) + 1);
   for (long long m = 0; m <= n; ++m) {
@@ -41,12 +43,11 @@ Rational bernoulli_number(long long n) {
   return a[0];
 }
 
-// zeta(s) em inteiro s, s!=1 (polo: ausência honesta). ORÇAMENTO (decisão do
-// dono): teto para regras que precisam de Bernoulli — não é limite da função.
-// Subido de 20 para 50 após medição: Akiyama–Tanigawa até B_50 custa ~32 ms
-// (caminho raro, sob demanda — SEM tabela estática, logo ROM não é o custo) e
-// intermediários têm ≤ 89 bits. Pares negativos viram 0 SEM consultar Bernoulli
-// (vale p/ qualquer magnitude); demais inteiros além de |s|<=50 preservam o átomo.
+/**
+ * @details Avalia zeta(s) em inteiro s diferente de 1.
+ * @param s Argumento inteiro.
+ * @return Valor exato de zeta(s) para |s| <= 50, ou std::nullopt no polo s==1 e fora do teto.
+ */
 std::optional<Expression> zeta_integer_value(const Rational& s) {
   if (!s.is_integer() || !s.numerator().fits_long_long()) return std::nullopt;
   const long long value = s.numerator().to_long_long();
@@ -73,17 +74,21 @@ std::optional<Expression> zeta_integer_value(const Rational& s) {
   return make_mul({canon_rat_expr(signed_coeff), pow(pi(), number(value))});
 }
 
-// Fatorial exato em Rational (n >= 0; cap de orçamento no chamador).
+/**
+ * @details Calcula n! exato em Rational.
+ * @param n Valor não negativo.
+ * @return Fatorial de n.
+ */
 Rational factorial_rat(long long n) {
   Rational result(1);
   for (long long k = 2; k <= n; ++k) result = canon_rat_mul(result, Rational(k));
   return result;
 }
 
-// gamma em racional: inteiro n >= 1 → (n-1)!; meia-inteiro k+1/2 (k >= 0) →
-// (2k)!/(4^k·k!)·√π. Polo (inteiro <= 0) e demais racionais: átomo preservado.
-// Orçamento provisório 20 (mesmo padrão de Bernoulli — fatorial é barato, mas o
-// teto segue a política de dobra até medição de ROM).
+/**
+ * @details Avalia a função gama em um racional, para inteiros e meios inteiros dentro de um teto.
+ * @return Valor exato de Gamma(arg), ou std::nullopt em polos e demais racionais.
+ */
 std::optional<Expression> gamma_rational_value(const Rational& arg) {
   if (!arg.numerator().fits_long_long() || !arg.denominator().fits_long_long()) return std::nullopt;
   const long long num = arg.numerator().to_long_long();
@@ -104,9 +109,10 @@ std::optional<Expression> gamma_rational_value(const Rational& arg) {
   return std::nullopt;
 }
 
-// beta(m, n): inteiros positivos → (m-1)!(n-1)!/(m+n-1)!; um argumento 1/2 e o
-// outro inteiro n >= 1 → racional puro (√π cancela); Beta(1/2,1/2) = π.
-// Demais racionais/polos: átomo preservado. Orçamento provisório: argumentos <= 20.
+/**
+ * @details Avalia a função beta em racionais inteiros positivos ou meios inteiros dentro de um teto.
+ * @return Valor exato de Beta(a, b), ou std::nullopt fora das formas cobertas.
+ */
 std::optional<Expression> beta_rational_value(const Rational& a, const Rational& b) {
   if (!a.numerator().fits_long_long() || !a.denominator().fits_long_long() ||
       !b.numerator().fits_long_long() || !b.denominator().fits_long_long())
@@ -145,9 +151,10 @@ std::optional<Expression> beta_rational_value(const Rational& a, const Rational&
   return canon_rat_expr(canon_rat_mul(*coeff, four_pow));
 }
 
-// digamma ψ(z) = Γ′(z)/Γ(z) em racional positivo: inteiro n >= 1 → H(n-1) − γ;
-// meia-inteiro k+1/2 → Σ_{j=1}^{k} 2/(2j-1) − γ − 2·ln 2. Polos (inteiro <= 0) e
-// demais racionais: átomo preservado. Orçamento provisório 20.
+/**
+ * @details Avalia a função digama em um racional positivo, para inteiros e meios inteiros dentro de um teto.
+ * @return Valor exato de ψ(arg), ou std::nullopt em polos e demais racionais.
+ */
 std::optional<Expression> digamma_rational_value(const Rational& arg) {
   if (!arg.numerator().fits_long_long() || !arg.denominator().fits_long_long() ||
       arg.numerator().to_long_long() < 1)
@@ -173,6 +180,10 @@ std::optional<Expression> digamma_rational_value(const Rational& arg) {
   return make_add(terms);
 }
 
+/**
+ * @details Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico.
+ * @return Valor especial dobrado, ou std::nullopt quando o nó não está tabelado.
+ */
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
@@ -292,16 +303,10 @@ std::optional<Expression> special_value_rule(const Expression& node) {
   return std::nullopt;
 }
 
-// --- TRG-03: constante opaca π — tabela estrutural de valores especiais ---------------------
-// Reconhece ângulo = u·π com u∈ℚ COLETADO da estrutura achatada (qualquer agrupamento de
-// racionais em volta do átomo pi()); a forma expandida (Add de termos π-puros) soma os
-// coeficientes racionais exatos. O que o canon polinomial JÁ colapsa não é reimplementado
-// (somas top-level caem em fold_operates/trig_id_equal); aqui só se lê localmente o que falta
-// para a tabela, sem inferência além da aritmética racional exata (ausência ≠ palpite).
-// Pilha: iteração rasa, sem recursão própria (diretriz docs/size_ledger.md §8).
-// Potencia racional exata de base racional por expoente inteiro pequeno (pi * 2^(-1),
-// pi * 4^(-1) — a forma que o parser produz para pi/2, pi/4). Expoente fora de [-32, 32]
-// ou base zero com expoente negativo => ausencia (sem overflow de bits).
+/**
+ * @details Eleva uma base racional a um expoente inteiro pequeno.
+ * @return Potência exata, ou std::nullopt para expoente fora de [-32, 32] ou base zero com expoente negativo.
+ */
 std::optional<Rational> rational_integer_power(const Rational& base, const Rational& exponent) {
   if (!exponent.is_integer() || !exponent.numerator().fits_long_long()) return std::nullopt;
   const long long e = exponent.numerator().to_long_long();
@@ -312,6 +317,10 @@ std::optional<Rational> rational_integer_power(const Rational& base, const Ratio
   return result;
 }
 
+/**
+ * @details Coleta o coeficiente racional u de um ângulo escrito como u·π.
+ * @return Coeficiente u, ou std::nullopt quando o ângulo contém folhas fora do domínio (símbolos, potências não inteiras de pi e demais).
+ */
 std::optional<Rational> pi_coefficient(const Expression& angle) {
   std::vector<Expression> parts;
   if (angle.type() == NodeType::Add) parts = flatten_add(angle);
@@ -348,9 +357,10 @@ std::optional<Rational> pi_coefficient(const Expression& angle) {
   return total.is_zero() ? std::nullopt : std::optional<Rational>(total);
 }
 
-// Resíduo EXATO mod período em [0, período): overflow guardado → ausência honesta.
-// value mod P com value = n/d: (n mod d·P)/d — numerador reduzido pelo módulo escalado,
-// denominador permanece d (Rational normaliza por gcd na fábrica).
+/**
+ * @details Calcula o resíduo exato de um racional módulo um período inteiro, em [0, período).
+ * @return Resíduo, ou std::nullopt quando numerador ou denominador não cabem em long long.
+ */
 std::optional<Rational> periodic_residue(const Rational& value, int period) {
   // Guarda ANTES de qualquer to_long_long() (denominador fora de long long trapa em
   // reject_overflow — mesmo bug que analysis::residue_mod tinha).
@@ -364,12 +374,10 @@ std::optional<Rational> periodic_residue(const Rational& value, int period) {
   return Rational(rem, denominator);
 }
 
-// Tabela fecha em múltiplos racionais de π com valor RACIONAL (sem double no caminho simbólico,
-// sem promotion Estimated→Rigorous). Períodos em unidades de π: sen/cos 2, tan 1.
-// [GAP-AX/SHC-088] Camada DELEGANTE: as MARCAS e os valores inteiros têm dona-única em
-// internal/notable_angles.cpp (compartilhada com calculus/calc_detail.cpp); aqui permanece o
-// leitor do ângulo + resíduo. Polos (tan ≡ ½ mod 1) e k fora das marcas = ausência
-// (nunca palpite, nunca infinito fabricado). Zero superfície pública.
+/**
+ * @details Avalia sen, cos ou tan em múltiplos racionais de π com valor exato.
+ * @return Valor exato, ou std::nullopt fora das marcas tabeladas.
+ */
 std::optional<Expression> pi_special_value_rule(const Expression& node) {
   if (ast_arg_count(node) != 1) return std::nullopt;
   const auto coefficient = pi_coefficient(ast_arg_at(node, 0));  // ângulo = u·π, u ∈ ℚ
@@ -382,9 +390,10 @@ std::optional<Expression> pi_special_value_rule(const Expression& node) {
 
 // pi_scaled: versão única em special_values.hpp.
 
-// Inversas trigonométricas em pontos notáveis: DADOS dona-única em
-// internal/notable_angles (kMagRows/kRawRows); aqui só a política de ramo — flip de sinal
-// nas funções ímpares (arcsin/arctan); arccos NÃO é ímpar, usa linhas cruas explícitas.
+/**
+ * @details Avalia funções inversas trigonométricas em pontos notáveis do ramo principal.
+ * @return Múltiplo racional de π, ou std::nullopt quando o argumento está fora das linhas tabeladas.
+ */
 std::optional<Expression> inverse_value_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
@@ -406,8 +415,10 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
   return pi_scaled(flip ? -row->first : row->first, row->second);
 }
 
-// Infinito (Extended) em Fn: exp(+inf)=+inf, exp(-inf)=0, log(+inf)=+inf. log(-inf) e
-// sin/cos/tan(inf) sao INDEFINIDOS — ausencia (nunca fabricar valor). Somente esses tres.
+/**
+ * @details Devolve o valor de um tipo de função em ±∞, quando tabelado.
+ * @return Valor estendido exato, ou std::nullopt fora da tabela (log(-∞), sin(±∞) e demais).
+ */
 std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) {
   switch (infinity) {
     case ExtendedKind::PosInfinity:
@@ -429,6 +440,10 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
   }
 }
 
+/**
+ * @details Devolve (±∞) elevado a um expoente racional, quando tabelado.
+ * @return Potência estendida exata, ou std::nullopt para expoentes fracionários não negativos em -∞.
+ */
 std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent) {
   if (exponent.is_negative()) return number(0);   // (±∞)^k, k<0 -> 0
   if (exponent.is_integer() && exponent.numerator().fits_long_long()) {
@@ -440,6 +455,10 @@ std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& 
   return std::nullopt;   // k>=0 fracionário em -∞: resultado complexo, intacto
 }
 
+/**
+ * @details Avalia um nó de função cujo argumento é um infinito real estendido.
+ * @return Valor estendido exato, ou std::nullopt quando o tipo de função não está tabelado para infinitos.
+ */
 std::optional<Expression> extended_value_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   Expression arg = ast_arg_at(node, 0);
@@ -455,8 +474,10 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
   return extended_fn_value(node.fn_kind(), extended_kind_of(arg));
 }
 
-// tan(arctan x) = x vale em todo R (arctan tem imagem em (−π/2, π/2)); a composição inversa
-// função∘inversa NÃO é segura (ramos) e fica de fora propositalmente.
+/**
+ * @details Avalia tan(arctan x) como x, válido em todo R.
+ * @return Argumento interno, ou std::nullopt quando o nó não é tan de arctan.
+ */
 std::optional<Expression> inverse_rule(const Expression& node) {
   if (node.fn_kind() != FnKind::Tan) return std::nullopt;
   if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != NodeType::Fn) return std::nullopt;
@@ -469,6 +490,10 @@ std::optional<Expression> inverse_rule(const Expression& node) {
 
 // --- corpos inline extraídos do header (declarações ficam no .hpp) ---
 
+/**
+ * @details Constrói o múltiplo (num/den)·π na forma canônica da casa.
+ * @return Numeral zero para num==0, pi() puro para num==den, senão produto do coeficiente por pi().
+ */
 Expression pi_scaled(long long num, long long den) {
   if (num == 0) return number(0);
   if (num == den) return pi();

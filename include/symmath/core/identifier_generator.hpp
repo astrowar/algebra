@@ -18,16 +18,39 @@ namespace symmath {
 
 class IdentifierGenerator {
  public:
+  /**
+   * @details Cria um gerador com base e contador vazios.
+   */
   SYMMATH_API IdentifierGenerator() = default;
+  /**
+   * @details Cria um gerador a partir de uma base e um contador inicial.
+   * @param base Identificador base dos tokens derivados.
+   * @param counter Contador inicial.
+   */
   SYMMATH_API explicit IdentifierGenerator(Identifier base, unsigned long long counter = 0);
 
+  /**
+   * @details Retorna a base do gerador.
+   * @return Base imutável dos tokens derivados.
+   */
   SYMMATH_API const Identifier& base() const { return base_; }
+  /**
+   * @details Retorna o contador atual.
+   * @return Contador usado na próxima geração.
+   */
   SYMMATH_API unsigned long long counter() const { return counter_; }
 
-  // Token derivado sem consumir o gerador: mesmo estado => mesmo resultado.
+  /**
+   * @details Gera o token derivado do estado atual sem consumir o gerador.
+   * @return Identificador derivado da base e do contador.
+   * @note Mesmo estado gera o mesmo resultado; contador que não cabe recusa via trap.
+   */
   SYMMATH_API Identifier generate() const;
 
-  // Devolve o sucessor imutavel (counter + 1); este objeto permanece intacto.
+  /**
+   * @details Retorna o sucessor imutável com o contador incrementado.
+   * @return Novo gerador com counter + 1; o original permanece intacto.
+   */
   SYMMATH_API IdentifierGenerator advance() const;
 
  private:

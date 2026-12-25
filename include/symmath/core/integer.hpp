@@ -38,35 +38,137 @@ namespace symmath {
  * preservado), contagem limitada a 2^31−1 limbs (recusa nomeada; antes os guards eram int64). */
 class Limbs {
  public:
+  /**
+   * @details Cria uma magnitude vazia, equivalente a zero.
+   */
   Limbs() = default;
-  Limbs(std::size_t count, std::uint32_t fill);   // usado pelo caminho de shift (preenchimento)
+  /**
+   * @details Cria uma magnitude com count palavras preenchidas.
+   * @param count Quantidade de palavras de 32 bits.
+   * @param fill Valor inicial de cada palavra.
+   */
+  Limbs(std::size_t count, std::uint32_t fill);
+  /**
+   * @details Copia uma magnitude.
+   * @param other Magnitude copiada.
+   */
   Limbs(const Limbs& other);
+  /**
+   * @details Move uma magnitude, deixando a origem vazia.
+   * @param other Magnitude movida.
+   */
   Limbs(Limbs&& other) noexcept;
+  /**
+   * @details Atribui uma cópia de uma magnitude.
+   * @param other Magnitude copiada.
+   * @return Referência ao destino.
+   */
   Limbs& operator=(const Limbs& other);
+  /**
+   * @details Atribui por movimento, deixando a origem vazia.
+   * @param other Magnitude movida.
+   * @return Referência ao destino.
+   */
   Limbs& operator=(Limbs&& other) noexcept;
+  /**
+   * @details Libera o buffer heap da magnitude, se houver.
+   */
   ~Limbs();
 
+  /**
+   * @details Testa se a magnitude está vazia.
+   * @return true quando não há palavras.
+   */
   bool empty() const;
+  /**
+   * @details Retorna a quantidade de palavras.
+   * @return Número de palavras de 32 bits.
+   */
   std::size_t size() const;
 
+  /**
+   * @details Acessa uma palavra mutável por índice.
+   * @param index Índice da palavra.
+   * @return Referência à palavra.
+   * @note Índice fora do limite recusa via trap.
+   */
   std::uint32_t& at(std::size_t index);
+  /**
+   * @details Acessa uma palavra constante por índice.
+   * @param index Índice da palavra.
+   * @return Referência constante à palavra.
+   * @note Índice fora do limite recusa via trap.
+   */
   const std::uint32_t& at(std::size_t index) const;
+  /**
+   * @details Acessa uma palavra mutável por operador de índice.
+   * @param index Índice da palavra.
+   * @return Referência à palavra.
+   */
   std::uint32_t& operator[](std::size_t index);
+  /**
+   * @details Acessa uma palavra constante por operador de índice.
+   * @param index Índice da palavra.
+   * @return Referência constante à palavra.
+   */
   const std::uint32_t& operator[](std::size_t index) const;
 
+  /**
+   * @details Retorna a última palavra da magnitude.
+   * @return Palavra mais significativa.
+   */
   std::uint32_t back() const;
+  /**
+   * @details Remove a última palavra da magnitude.
+   * @note Magnitude vazia recusa via trap.
+   */
   void pop_back();
+  /**
+   * @details Acrescenta uma palavra ao fim da magnitude.
+   * @param limb Palavra acrescentada.
+   */
   void push_back(std::uint32_t limb);
+  /**
+   * @details Redimensiona a magnitude preenchendo com fill.
+   * @param count Novo tamanho.
+   * @param fill Valor das palavras novas.
+   */
   void resize(std::size_t count, std::uint32_t fill = 0u);
 
-  // Sinal hospedado no bit alto do meta-word (ver comentário da classe).
+  /**
+   * @details Testa se o sinal hospedado na magnitude é negativo.
+   * @return true quando o sinal está marcado.
+   */
   bool is_negative() const;
+  /**
+   * @details Define o sinal da magnitude.
+   * @param negative true para negativo.
+   */
   void set_negative(bool negative);
+  /**
+   * @details Limpa o sinal da magnitude.
+   */
   void clear_sign();
 
+  /**
+   * @details Retorna o início da magnitude como ponteiro constante.
+   * @return Ponteiro para a primeira palavra.
+   */
   const std::uint32_t* begin() const;
+  /**
+   * @details Retorna o início da magnitude como ponteiro mutável.
+   * @return Ponteiro para a primeira palavra.
+   */
   std::uint32_t* begin();
+  /**
+   * @details Retorna o fim da magnitude como ponteiro constante.
+   * @return Ponteiro após a última palavra.
+   */
   const std::uint32_t* end() const;
+  /**
+   * @details Retorna o fim da magnitude como ponteiro mutável.
+   * @return Ponteiro após a última palavra.
+   */
   std::uint32_t* end();
 
  private:
@@ -87,9 +189,25 @@ class Limbs {
    * preenche, push_back grava a palavra nova) e nenhum caminho expõe bytes após end(). */
   std::uint32_t cap_ = static_cast<std::uint32_t>(kInlineCapacity);
 
+  /**
+   * @details Retorna o armazenamento mutável das palavras.
+   * @return Ponteiro para as palavras, inline ou em heap.
+   */
   std::uint32_t* data();
+  /**
+   * @details Retorna o armazenamento constante das palavras.
+   * @return Ponteiro constante para as palavras.
+   */
   const std::uint32_t* data() const;
+  /**
+   * @details Libera o buffer heap e volta ao armazenamento inline.
+   */
   void discard_heap();
+  /**
+   * @details Garante capacidade para count palavras, dobrando o buffer quando necessário.
+   * @param count Capacidade desejada.
+   * @note Contagem acima de 2^31-1 recusa via trap.
+   */
   void grow_to(std::size_t count);
 };;
 
@@ -97,64 +215,221 @@ struct IntegerDivision;
 
 class Integer {
  public:
-  SYMMATH_API Integer() = default;                       // zero
-  // [ROM-01] Membros especiais fora de linha (definidos com = default em integer.cpp).
-  // A copia aloca limbs: nao e noexcept incondicional (igual ao gerado implicitamente).
+  /**
+   * @details Cria o inteiro zero.
+   */
+  SYMMATH_API Integer() = default;
+  /**
+   * @details Destrói o inteiro, liberando a magnitude.
+   */
   SYMMATH_API ~Integer();
+  /**
+   * @details Copia um inteiro.
+   * @param other Inteiro copiado.
+   */
   SYMMATH_API Integer(const Integer&);
+  /**
+   * @details Move um inteiro.
+   * @param other Inteiro movido.
+   */
   SYMMATH_API Integer(Integer&&);
+  /**
+   * @details Atribui uma cópia de um inteiro.
+   * @param other Inteiro copiado.
+   * @return Referência ao destino.
+   */
   SYMMATH_API Integer& operator=(const Integer&);
+  /**
+   * @details Atribui por movimento.
+   * @param other Inteiro movido.
+   * @return Referência ao destino.
+   */
   SYMMATH_API Integer& operator=(Integer&&);
-  SYMMATH_API explicit Integer(long long value);         // explícito: numeral escrito vira Integer por decisão
-  SYMMATH_API explicit Integer(long long magnitude, bool negative);   // conveniência interna/documentada
+  /**
+   * @details Cria um inteiro a partir de um long long.
+   * @param value Valor inicial.
+   */
+  SYMMATH_API explicit Integer(long long value);
+  /**
+   * @details Cria um inteiro a partir de magnitude não negativa e sinal.
+   * @param magnitude Magnitude absoluta.
+   * @param negative true para negativo.
+   * @note Magnitude negativa recusa via trap.
+   */
+  SYMMATH_API explicit Integer(long long magnitude, bool negative);
 
-  // Borda de parsing: aceita sinal opcional e dígitos decimais. Texto não é semântica aqui —
-  // é como um número chega de fora (configuração, leitura de arquivo, REPL futuro).
+  /**
+   * @details Analisa um inteiro a partir de dígitos decimais com sinal opcional.
+   * @param digits Texto decimal.
+   * @return Inteiro analisado.
+   * @note Entrada vazia, só sinal ou dígito inválido recusa via trap.
+   */
   SYMMATH_API static Integer from_decimal(std::string_view digits);
 
-  // --- consultas -------------------------------------------------------------
+  /**
+   * @details Testa se o inteiro é zero.
+   * @return true quando a magnitude é vazia.
+   */
   SYMMATH_API bool is_zero() const;
-  // [INLINE-LIMBS] predicado keepsama nome/semântica; o sinal vive no meta-word dos Limbs.
+  /**
+   * @details Testa se o inteiro é negativo.
+   * @return true quando o sinal está marcado.
+   */
   SYMMATH_API bool is_negative() const;
-  SYMMATH_API int sign() const;                          // -1, 0, +1
-  SYMMATH_API std::size_t limbs() const;        // palavras de 32 bits
-  SYMMATH_API int bit_length() const;                    // quantidade de bits da magnitude
-  SYMMATH_API bool fits_long_long() const;               // cabe em long long?
-  SYMMATH_API long long to_long_long() const;            // LANÇA std::overflow_error se não couber
+  /**
+   * @details Retorna o sinal do inteiro.
+   * @return -1, 0 ou +1.
+   */
+  SYMMATH_API int sign() const;
+  /**
+   * @details Retorna a quantidade de palavras de 32 bits da magnitude.
+   * @return Número de limbs.
+   */
+  SYMMATH_API std::size_t limbs() const;
+  /**
+   * @details Retorna o comprimento em bits da magnitude.
+   * @return Número de bits; 0 para zero.
+   */
+  SYMMATH_API int bit_length() const;
+  /**
+   * @details Testa se o valor cabe em long long.
+   * @return true quando representável, incluindo LLONG_MIN.
+   */
+  SYMMATH_API bool fits_long_long() const;
+  /**
+   * @details Converte o valor para long long.
+   * @return Valor convertido.
+   * @note Não representável recusa via trap de overflow.
+   */
+  SYMMATH_API long long to_long_long() const;
 
-  // --- aritmética (sempre devolvendo novo valor) ------------------------------
-  SYMMATH_API Integer operator-() const;                 // inverte sinal (zero continua zero)
+  /**
+   * @details Retorna o oposto do inteiro.
+   * @return Novo inteiro com sinal invertido; zero permanece zero.
+   */
+  SYMMATH_API Integer operator-() const;
+  /**
+   * @details Soma dois inteiros devolvendo um novo valor.
+   * @param other Operando somado.
+   * @return Soma, sem alterar os operandos.
+   */
   SYMMATH_API Integer operator+(const Integer& other) const;
+  /**
+   * @details Subtrai outro inteiro devolvendo um novo valor.
+   * @param other Operando subtraído.
+   * @return Diferença, sem alterar os operandos.
+   */
   SYMMATH_API Integer operator-(const Integer& other) const;
+  /**
+   * @details Multiplica dois inteiros devolvendo um novo valor.
+   * @param other Fator multiplicado.
+   * @return Produto, sem alterar os operandos.
+   */
   SYMMATH_API Integer operator*(const Integer& other) const;
 
-  // Quociente e resto juntos: a divisão inteira é a peça de que `gcd` e a redução de racionais
-  // precisam, então expomos os dois resultados sem ambiguidade sobre o sinal do resto. O tipo fica
-  // FORA da classe porque um membro aninhado não pode conter o próprio tipo incompleto.
-  SYMMATH_API IntegerDivision divmod(const Integer& divisor) const;   // LANÇA std::domain_error se divisor == 0
+  /**
+   * @details Divide por outro inteiro devolvendo quociente e resto juntos.
+   * @param divisor Divisor.
+   * @return Quociente truncado e resto com o sinal do dividendo.
+   * @note Divisor zero recusa via trap.
+   */
+  SYMMATH_API IntegerDivision divmod(const Integer& divisor) const;
 
-  // Definidas fora do header: dependem de IntegerDivision, completo só depois da classe.
+  /**
+   * @details Retorna o quociente truncado da divisão inteira.
+   * @param divisor Divisor.
+   * @return Quociente truncado.
+   * @note Divisor zero recusa via trap.
+   */
   SYMMATH_API Integer operator/(const Integer& divisor) const;
+  /**
+   * @details Retorna o resto da divisão inteira com o sinal do dividendo.
+   * @param divisor Divisor.
+   * @return Resto.
+   * @note Divisor zero recusa via trap.
+   */
   SYMMATH_API Integer operator%(const Integer& divisor) const;
 
+  /**
+   * @details Retorna o valor absoluto do inteiro.
+   * @return Novo inteiro não negativo.
+   */
   SYMMATH_API Integer abs() const;
-  SYMMATH_API Integer pow(unsigned exponent) const;      // exponenciação por quadrados binários
-  SYMMATH_API friend Integer gcd(Integer a, Integer b);  // MDC de valores absolutos; gcd(0,0) = 0
-  // Impressão decimal sem depender de fluxo — usada pelo formatador e por diagnotico.
-  // [POLÍTICA DE STRINGS docs/politica_strings.md] Borda de apresentação declarada.
+  /**
+   * @details Eleva o inteiro a uma potência inteira por quadrados binários.
+   * @param exponent Expoente não negativo.
+   * @return Potência calculada.
+   */
+  SYMMATH_API Integer pow(unsigned exponent) const;
+  /**
+   * @details Calcula o máximo divisor comum dos valores absolutos.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return MDC; gcd(0, 0) é 0.
+   */
+  SYMMATH_API friend Integer gcd(Integer a, Integer b);
+  /**
+   * @details Converte o inteiro para sua representação decimal.
+   * @return Texto decimal com sinal quando negativo.
+   */
   SYMMATH_API std::string to_decimal() const;
 
-  // --- comparação ------------------------------------------------------------
+  /**
+   * @details Testa igualdade numérica entre inteiros.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando representam o mesmo valor.
+   */
   SYMMATH_API friend bool operator==(const Integer& a, const Integer& b);
+  /**
+   * @details Testa desigualdade numérica entre inteiros.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando os valores diferem.
+   */
   SYMMATH_API friend bool operator!=(const Integer& a, const Integer& b);
+  /**
+   * @details Testa se a é menor que b.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando a < b.
+   */
   SYMMATH_API friend bool operator<(const Integer& a, const Integer& b);
+  /**
+   * @details Testa se a é menor ou igual a b.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando a <= b.
+   */
   SYMMATH_API friend bool operator<=(const Integer& a, const Integer& b);
+  /**
+   * @details Testa se a é maior que b.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando a > b.
+   */
   SYMMATH_API friend bool operator>(const Integer& a, const Integer& b);
+  /**
+   * @details Testa se a é maior ou igual a b.
+   * @param a Primeiro inteiro.
+   * @param b Segundo inteiro.
+   * @return true quando a >= b.
+   */
   SYMMATH_API friend bool operator>=(const Integer& a, const Integer& b);
 
  private:
-  int compare(const Integer& other) const;   // ordena primeiro por sinal, depois magnitude
+  /**
+   * @details Compara com outro inteiro por sinal e magnitude.
+   * @param other Inteiro comparado.
+   * @return -1, 0 ou +1.
+   */
+  int compare(const Integer& other) const;
 
+  /**
+   * @details Calcula o hash de um inteiro.
+   * @param value Inteiro hasheado.
+   * @return Valor de hash.
+   */
   friend std::size_t hash_integer(const Integer& value) noexcept;
 
   Limbs magnitude_;    // [INLINE-LIMBS] palavras little-endian + sinal no meta-word; vazio == zero
@@ -164,10 +439,20 @@ class Integer {
 #ifdef SYMMATH_NO_IO
 // Perfil embarcado: sem stream. Use to_decimal() e escreva no seu visor.
 #else
+/**
+ * @details Imprime o inteiro decimal em um stream.
+ * @param os Stream de saída.
+ * @param value Inteiro impresso.
+ * @return O stream.
+ */
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Integer& value);
 #endif
 
-// Hash definido fora do header para não vazar a representação no ponto público.
+/**
+ * @details Calcula o hash de um inteiro.
+ * @param value Inteiro hasheado.
+ * @return Valor de hash derivado de sinal e palavras.
+ */
 SYMMATH_API std::size_t hash_integer(const Integer& value) noexcept;
 
 // Resultado de divisão inteira: quociente truncado e resto com o sinal do DIVIDENDO.

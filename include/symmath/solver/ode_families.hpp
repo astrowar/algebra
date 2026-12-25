@@ -106,38 +106,54 @@ enum class OdeSupportStatus {
   Solved,        // medição INDIVIDUAL: esta chamada específica publicou com residuo provado zero
 };
 
+/**
+ * @details Devolve o literal ASCII canônico de um método de solução simbólica de EDO.
+ * @param method método a nomear
+ * @return literal ASCII do método; "?" para valor fora da tabela.
+ */
 SYMMATH_API const char* ode_solution_method_name(OdeSolutionMethod method);
+/**
+ * @details Devolve o literal ASCII canônico de um tipo de problema de EDO.
+ * @param type tipo de problema a nomear
+ * @return literal ASCII do tipo; "?" para valor fora da tabela.
+ */
 SYMMATH_API const char* ode_problem_type_name(OdeProblemType type);
+/**
+ * @details Devolve o literal ASCII canônico de um status de suporte de família de EDO.
+ * @param status status de suporte a nomear
+ * @return literal ASCII do status; "?" para valor fora da tabela.
+ */
 SYMMATH_API const char* ode_support_status_name(OdeSupportStatus status);
 
-// Capacidade DECLARADA por família (tabela estática medida contra o estado real das rotas —
-// nunca derivada de reconhecimento). Evolui junto com a implementação: quando uma família ganha
-// rota publicada, o valor dela aqui sobe (e o pin correspondente acompanha, documentado).
+/**
+ * @details Reporta a capacidade declarada de uma família de EDO, medida contra o estado real das rotas publicadas e não derivada do reconhecimento da forma.
+ * @param family família a consultar
+ * @return status de suporte declarado para a família.
+ */
 SYMMATH_API OdeSupportStatus ode_family_support_status(OdeFamily family);
 
-// Medição INDIVIDUAL de uma chamada: deriva o status real a partir do resultado devolvido.
-//   failure==None + familia publicada  ⇒ residual_verified ? Solved : Solvable
-//   ResourceLimit                      ⇒ Recognized ("nao provei dentro do orcamento")
-//   NotSupported                       ⇒ Recognized se a classe pedida tem forma reconhecida
-//                                        (capacidade ausente nesta chamada — ex.: Riccati sem yp)
-//   InvalidArgument                    ⇒ Unsupported (entrada malformada: nem a forma foi aceita)
-// Exemplo-canônico da regra de ouro: Riccati SEM particular ⇒ Recognized + canal NotSupported.
+/**
+ * @details Mede o status real de uma chamada individual derivando-o do resultado devolvido, distinguindo reconhecimento da forma de capacidade efetiva de resolução.
+ * @param spec especificação da EDO resolvida
+ * @param result resultado devolvido pela resolução
+ * @return Solved quando há família com resíduo provado; Solvable quando há família sem prova; Recognized para forma reconhecida sem capacidade ou sem prova; Unsupported para entrada malformada.
+ */
 SYMMATH_API OdeSupportStatus ode_support_status(const OdeSpec& spec,
                                                 const SymbolicOdeResult& result);
 
-// EQUIVALÊNCIAS documentadas entre os dois enumeradores (migração da spec sem quebrar API):
-//   LinearFirstOrder ⇔ OdeClass::FirstOrderLinear · Separable ⇔ OdeClass::Separable
-//   (e OdeClass::Autonomous roteia por Separable com fator-x unitário) · ConstantCoefficients /
-//   CauchyEuler / Riccati / Clairaut / Lagrange mantêm o MESMO nome nas duas superfícies.
-// Famílias sem contraparte em OdeClass (ExactDifferential, HomogeneousFirstOrder, Bernoulli,
-// Logistic, PowerSeriesLocal, LaplaceInitialValue, VariableCoefficients, LinearHigherOrder) têm
-// face própria ou rotas internas — mapeiam para Unspecified aqui (ausência declarada, não chute).
+/**
+ * @details Traduz uma classe do núcleo de EDO para a família equivalente na superfície de famílias, quando há contraparte documentada.
+ * @param kind classe do núcleo a traduzir
+ * @return família equivalente, ou Unspecified quando a classe não tem contraparte nessa superfície.
+ */
 SYMMATH_API OdeFamily ode_family_of_class(OdeClass kind);
 
 
-// Nome ASCII estavel da familia (diagnostico/log). `Unspecified` devolve literal proprio: nesta
-// superficie NAO ha deteccao automatica — cada face pede sua forma explicitamente em vez de
-// adivinhar a classe (ausencia declarada > chute de dispatch).
+/**
+ * @details Devolve o nome ASCII estável de uma família de EDO para diagnóstico e log, com literal próprio para a ausência de detecção automática.
+ * @param family família a nomear
+ * @return literal ASCII da família; Unspecified não dispara detecção automática.
+ */
 SYMMATH_API const char* ode_family_name(OdeFamily family);
 
 // ===== OAF-001 — EQUACAO EXATA M(x,y)·dx + N(x,y)·dy = 0 ==============================
@@ -154,11 +170,11 @@ struct OdeExactSpec {
   Expression y_variable;     // dependente (nula => symbol("y"))
 };
 
-// Contrato: publica F = C SOMENTE com exatidao provada e ambos os lados de F verificados.
-// Ausencia: campo ausente ⇒ InvalidArgument; NAO-exata ⇒ NotSupported (fator integrante esta fora
-// do escopo declarado — follow-up registrado, nunca improvisado); primitiva que o oraculo nao fecha
-// ⇒ espelha o failure do integrador; prova que nao fecha ⇒ ResourceLimit.
-// Exemplo: (2x+y)·dx + (x−2y)·dy = 0 ⇒ x² + x·y − y² = C#1 (residuo provado nos dois lados).
+/**
+ * @details Resolve uma equação diferencial exata M(x,y)·dx + N(x,y)·dy = 0 publicando o potencial F = C somente com exatidão provada e ambos os lados de F verificados.
+ * @param spec coeficientes M e N e variáveis da equação exata
+ * @return relação implícita verificada quando a exatidão e as verificações fecham; InvalidArgument para campo ausente, NotSupported para equação não exata e ResourceLimit quando a prova não fecha.
+ */
 SYMMATH_API SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& spec);
 
 // ===== OAF-002 — HOMOGENEA DE PRIMEIRA ORDEM y' = F(y/x) ==============================
@@ -175,18 +191,11 @@ struct OdeHomogeneousSpec {
   Expression dependent;       // dependente (nula => symbol("y")); usada so na relacao publicada
 };
 
-// Contract: publica a relacao implicita em (x,y) com residual_verified=true somente quando a
-// derivada total fecha; caso contrario ausencia ResourceLimit ("nao provei"). Dominio que VIAJA:
-// x ≠ 0 (a separacao divide por x) e F(v) − v ≠ 0 no ramo escolhido. Solucoes perdidas pela divisao
-// (raizes racionais v₀ de F(v) − v = 0 ⇒ y = v₀·x) entram em `singular` APENAS quando cada uma e
-// verificada por SUBSTITUIÇÃO DIRETA na EDO original: d/dx(y_candidate) − F(y_candidate/x) tem de
-// canonicalizar a zero ([OAD-102]; o teste antigo de derivada total sobre R(x,y)=0 só aceitaria
-// tautologias para retas). Never verifiable today => OMITTED, never published unverified
-// (honest absence; precedent: DSolve prefers omission over false claims). A linha perdida é sempre
-// y = v₀·x — dependente vezes a INDEPENDENTE; jamais "y = v₀·y".
-// Ausencia: F(v) ausente ou contaminada com x/y ⇒ InvalidArgument; primitiva impossivel ⇒ espelho
-// do oraculo; raiz irracional de F(v)−v fica de fora (mesmo gap declarado do nucleo EDO-006.2).
-// Exemplo: F(v) = 1 + v  (y' = 1 + y/x) ⇒ y/x − log(x) = C#1.
+/**
+ * @details Resolve uma EDO homogênea de primeira ordem y' = F(y/x) pela redução v = y/x, publicando a relação implícita em (x,y) somente quando a derivada total fecha.
+ * @param spec função F(v) e variáveis da equação homogênea
+ * @return relação implícita verificada com domínio que viaja; ResourceLimit quando a prova não fecha; InvalidArgument quando F(v) está ausente ou contaminada com x ou y.
+ */
 SYMMATH_API SymbolicOdeResult ode_solve_homogeneous(const OdeHomogeneousSpec& spec);
 
 // ===== OAF-003 — BERNOULLI y' + P(x)·y = Q(x)·y^n =====================================
@@ -211,9 +220,11 @@ struct OdeBernoulliSpec {
   Expression dependent;   // nula => symbol("y")
 };
 
-// Exemplo (regime delegado): y' + y = y (n=1) cai em y' + 0·y = 0 e publica a familia do nucleo.
-// Exemplo (regime geral): y' + y = x·y² tem z resolvido COM prova, mas o residuo de y = 1/z nao
-// fecha no oraculo atual ⇒ saida e ausencia ResourceLimit, registrada como follow-up OAF-003b.
+/**
+ * @details Resolve uma EDO de Bernoulli y' + P(x)·y = Q(x)·y^n, delegando os casos lineares n = 0 ou n = 1 ao núcleo e verificando diretamente a substituição z = y^(1−n) nos casos gerais.
+ * @param spec coeficientes P e Q, expoente n e variáveis
+ * @return família verificada quando a prova fecha; ResourceLimit quando a redução é válida mas o resíduo não fecha; NotSupported para expoente não racional.
+ */
 SYMMATH_API SymbolicOdeResult ode_solve_bernoulli(const OdeBernoulliSpec& spec);
 
 // ===== OAF-004 — SOLUCAO POR SERIES DE POTENCIAS LOCAIS ==============================
@@ -249,23 +260,20 @@ struct SymbolicSeriesSolution {
 // quadratica e a recusa e nomeada em vez de travar (precedente de tetos locais da casa).
 inline constexpr long long kOdePowerSeriesMaxTerms = 32;
 
-// Ausencia: coefficients vazio/menor que 2 ⇒ InvalidArgument; coeficiente nao-racional ou lider
-// nulo ⇒ NotSupported (fora da classe declarada); point nao-racional ⇒ NotSupported; terms fora
-// de [1, kOdePowerSeriesMaxTerms] ⇒ InvalidArgument; initial_data com tamanho ≠ ordem ⇒
-// InvalidArgument (dados insuficientes nao sao inventados).
-// Exemplo: y'' + y = 0 com y(0)=A, y'(0)=B ⇒ A − B·x − A·x²/2! + B·x³/3! + … (recorrencia provada).
+/**
+ * @details Resolve uma EDO linear de coeficientes racionais constantes por série de potências locais em torno de um ponto ordinário racional, publicando o polinômio truncado com o grau omitido visível.
+ * @param spec coeficientes, ponto de expansão, número de termos e dados iniciais de derivadas
+ * @return série truncada com valores de derivadas usados e flag de verificação por recorrência; InvalidArgument para entrada malformada e NotSupported para coeficiente não racional, líder nulo ou ponto não racional.
+ */
 SYMMATH_API SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec);
 
-// ===== OAF-005 — IVP VIA TRANSFORMADA DE LAPLACE (face DECLARADA, facility AUSENTE) ====
-// O caminho de `docs/catalog_edos_classicas.md` §2.2 e `docs/roadmap_edo.txt` §3 pede a rota de
-// Laplace para problemas de valor inicial. MEDIDO NA TRIAGEM: a casa NAO possui transformada de
-// Laplace — grep por "laplace" em include/ e src/ nao acha nenhuma facility (a unica ocorrencia e
-// o comentario do determinante por cofatores em ode_exact.cpp). Esta face existe para tornar essa
-// lacuna PARTE DA SUPERFICIE PUBLICA, com recusa nomeada — em vez de simular a rota e devolver um
-// valor nao provado. A validacao de forma acontece ANTES da recusa, entao os dois canais sao
-// distinguiveis: entrada malformada ⇒ InvalidArgument; forma valida ⇒ NotSupported (capacidade
-// ausente), nunca InvalidArgument disfarcado. Follow-up registrado no doc da suite.
-// Assinatura paralela a do nucleo (mesma equacao estruturada, mesmas condicoes).
+/**
+ * @details Face declarada de problema de valor inicial via transformada de Laplace, que valida a forma da entrada antes de recusar por ausência de facility de Laplace na casa.
+ * @param spec especificação estruturada da EDO
+ * @param conditions condições iniciais
+ * @return InvalidArgument para entrada malformada; NotSupported para forma válida, pois a capacidade é ausente.
+ * @note Nunca simula a rota nem devolve valor não provado.
+ */
 SYMMATH_API SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,
                                                    const std::vector<OdeInitialValue>& conditions);
 
@@ -290,6 +298,11 @@ struct OdeLogisticSpec {
   Expression dependent;         // dependente (nula => symbol("y"))
 };
 
+/**
+ * @details Resolve a EDO logística y' = r·y·(1 − y/K) publicando a forma canônica explícita somente com resíduo provado, e os equilíbrios perdidos pela divisão apenas após verificação por substituição.
+ * @param spec taxa r, capacidade K e variáveis
+ * @return família verificada, com equilíbrios verificados em singular quando aplicável; InvalidArgument quando r ou K estão ausentes ou K é identicamente zero.
+ */
 SYMMATH_API SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec);
 
 }  // namespace symmath

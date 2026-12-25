@@ -11,8 +11,11 @@
 // Exception-free em todo perfil (desde dez/2026): o shim é incondicional — nada lança.
 #include <cstddef>
 
-// A symbolagem da ABI Itanium é C-LINKAGE (nm do vterminate mostra __cxa_demangle sem mangling);
-// extern "C" garante que esta definição FORTE casa com a referência do archive.
+/**
+ * @details Recusa o demangling de símbolos Itanium devolvendo ausência honesta.
+ * @return Sempre nullptr, com *status igual a -1 quando `status` não é nulo.
+ * @note Shim de link para builds sem exceções: a demangling nunca é executada.
+ */
 extern "C" char *__cxa_demangle(const char *, char *, size_t *, int *status) {
   if (status != nullptr) *status = -1;
   return nullptr;

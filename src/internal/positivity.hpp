@@ -25,6 +25,10 @@
 
 namespace symmath {
 
+/**
+ * @details Testa se uma expressão é provadamente positiva por leitura estrutural.
+ * @return Verdadeiro para racionais estritamente positivos, π/e, potências racionais de bases provadamente positivas e produtos de fatores provadamente positivos; falso para símbolos e formas de sinal desconhecido.
+ */
 inline bool provably_positive_core(const Expression& expr) {
   if (const auto rat = expr.try_rational()) return rat->sign() > 0;
   if (expr.type() == NodeType::Constant)

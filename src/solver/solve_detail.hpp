@@ -36,49 +36,62 @@ struct RootFinding {
   bool partial = false;
 };
 
-// Exact square root of a rational when it exists (num and den both perfect squares).
-// [D6-move] Pure relocation: implementation now lives in src/internal/sqrt_detail.*; the forwarding
-// alias below preserves the legacy solver_detail name with byte-identical behavior while foreign
-// WIP call sites (src/calculus/integ_detail.cpp, paused) stay untouched. Alias removal is queued
-// with that migration (registered as blocked-with-reason in the D6-move fragment).
+/**
+ * @details Calcula a raiz quadrada exata de um racional quando numerador e denominador são quadrados perfeitos.
+ * @param value racional a extrair a raiz
+ * @return raiz exata, ou nullopt quando não existe raiz racional.
+ */
 std::optional<Rational> exact_sqrt(const Rational& value);
 
-// Integer floor square root by Newton over arbitrary Integer (no int64 on the path).
-// [D6-move] Same pure relocation and forwarding policy as exact_sqrt above.
+/**
+ * @details Calcula o maior inteiro cuja quadrada não excede o valor dado, para inteiros de precisão arbitrária.
+ * @param value inteiro a extrair a raiz inteira
+ * @return piso da raiz quadrada.
+ */
 Integer isqrt_floor(const Integer& value);
 
-// Divisores POSITIVOS de |value| em ordem crescente, com teto de tentativas (ResourceLimit
-// estourado devolve nullopt — ausencia honesta, nao lista truncada disfarçada).
+/**
+ * @details Enumera os divisores positivos do valor absoluto de um inteiro em ordem crescente, com teto de tentativas.
+ * @param value inteiro cujos divisores são enumerados
+ * @param limit teto de tentativas
+ * @return divisores em ordem crescente; nullopt quando o teto é estourado, em vez de lista truncada.
+ */
 std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit);
 
-// coeff * sqrt(radicand) como Arvore: coeffs == 0 -> nulo; radicand == 0 -> canon(expr);
-// coeffs == +-1 sem numeral espurio. Unica construcao de radicais RACIONAIS deste modulo.
-// ALG-03: sai na forma CANONICA c*sqrt(r) com r livre de fatores quadrados perfectos
-// (radicand 8 + coeff 1/2 => sqrt(2); radicand 12 + coeff 1/2 => sqrt(3)); quadrados
-// perfeitos continuam saindo racionais puros via exact_sqrt. Radicais SIMBOLICOS (discriminante
-// parametrico de SLD-02, abaixo) nao passam por aqui: sqrt(u) simbolico mantem u intacto —
-// nao ha fatoracao de quadrados perfeita decidivel em Q(parametros).
+/**
+ * @details Constrói a expressão canônica de coeff · √radicand, com radicando livre de fatores quadrados perfeitos e quadrados perfeitos devolvidos como racionais puros.
+ * @param coeff coeficiente racional do radical
+ * @param radicand radicando racional
+ * @return expressão do radical na forma canônica, ou nullopt para coeficiente zero.
+ * @note Apenas radicais racionais passam por aqui; radicais simbólicos mantêm o radicando intacto.
+ */
 std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand);
 
-// Formula quadratica exata para a x^2 + b x + c (a != 0): raizes racionais, radicales ou
-// complexas (complex_number). Filtragem por dominio é papel do chamador.
+/**
+ * @details Aplica a fórmula quadrática exata a ax² + bx + c com a diferente de zero, devolvendo raízes racionais, com radicais ou complexas.
+ * @param a coeficiente do termo quadrático
+ * @param b coeficiente do termo linear
+ * @param c termo constante
+ * @return raízes exatas.
+ * @note Filtragem por domínio é papel do chamador.
+ */
 std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c);
 
-// SLD-02 — Bhaskara SIMBOLICO: le expr como A*x^2 + B*x + C com coeficientes Expressões LIVRES
-// de var (simbolos/parametros ou racionais). Fecha apenas quando o grau em x e exatamente 2 e a
-// lider A nao e estruturalmente zero; ai devolve as duas formas fechadas em ordem deterministica
-// (sinal - primeiro, depois +): (-B -+ sqrt(B^2 - 4AC)) / (2A), radiceis simbolicos intocados
-// (sem segunda verdade de radical: a fabrica core sqrt(e) e o unico construtor). Nullopt fora
-// do caso (ausencia honesta: lider possivelmente zero sem hypothesis, grau diferente de 2,
-// termo fora do polinomio em x) — o chamador preserva a ausencia anterior.
+/**
+ * @details Lê uma expressão como quadrática paramétrica Ax² + Bx + C com coeficientes livres da variável e devolve as duas formas fechadas por Bhaskara simbólico.
+ * @param expr expressão a ler como quadrática
+ * @param var variável quadrática
+ * @return duas formas fechadas, sinal negativo primeiro; nullopt quando o grau não é exatamente 2 ou a líder é estruturalmente zero.
+ */
 std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
                                                                  const Expression& var);
 
-// Regressão SOLV-002 — conditions do caminho FORMAL paramétrico (sem hypotheses): a fórmula
-// divide por 2A e todo Symbol livre na lider A pode degenerar a equação (A=0). Publicamos
-// Nonzero(A) para que status Complete cubra o valor especial de parâmetro (contrato do header).
-// Sem símbolos na lider a quadrática é irredutivelmente quadrática ⇒ conditions vazias lícitas.
-// nullopt fora da leitura paramétrica quadrática (o chamador preserva o desfecho anterior).
+/**
+ * @details Produz as condições formais da leitura quadrática paramétrica, publicando nonzero da líder quando ela contém símbolos livres que podem degenerar a equação.
+ * @param expr expressão a ler como quadrática
+ * @param var variável quadrática
+ * @return hipóteses publicáveis, vazias quando a líder é literal; nullopt fora da leitura paramétrica quadrática.
+ */
 std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
                                                        const Expression& var);
 
@@ -93,6 +106,12 @@ struct ParametricLinearRoot {
   Expression root;        // (-B)/A em operadores canônicos (forma estrutural única)
   Assumptions conditions; // Nonzero(lider) quando há símbolo livre; vazio caso contrário
 };
+/**
+ * @details Lê uma expressão como linear paramétrica Ax + B com coeficientes livres da variável e devolve a raiz única com condições quando a líder contém símbolos livres.
+ * @param expr expressão a ler como linear
+ * @param var variável linear
+ * @return raiz única (−B)/A com condições nonzero da líder quando aplicável; nullopt quando o grau não é exatamente 1.
+ */
 std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& expr,
                                                           const Expression& var);
 
@@ -113,6 +132,12 @@ struct RationalEquationForm {
   std::optional<DensePoly> numerator;
   std::vector<Expression> denominators;
 };
+/**
+ * @details Lê uma diferença lhs − rhs como função racional exata, coletando os denominadores originais da árvore para publicar as condições de domínio.
+ * @param difference diferença a reduzir a forma racional
+ * @param var variável do numerador
+ * @return numerador polinomial denso com denominadores originais, ou nullopt quando não é redutível a polinômio na variável.
+ */
 std::optional<RationalEquationForm> rational_equation_form(const Expression& difference,
                                                            const Expression& var);
 
@@ -126,14 +151,24 @@ struct CasedQuadratic {
   std::vector<Expression> roots;   // par/dupla fechada conforme o casus
   Assumptions conditions;          // hypothesis declaradas consumidas (nonzero + real + sign)
 };
+/**
+ * @details Calcula as raízes fechadas de uma quadrática paramétrica sob hipóteses explícitas sobre o sinal do discriminante e a não nulidade da líder.
+ * @param expr expressão a ler como quadrática
+ * @param var variável quadrática
+ * @param assumptions hipóteses de nonzero, realismo e sinal do discriminante
+ * @return par ou dupla fechada com as hipóteses consumidas; nullopt quando nenhuma hipótese aplicável existe.
+ */
 std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var,
                                                     const Assumptions& assumptions);
 
-// Normaliza `expr` como polinômio na variável `var`: nullopt quando há outro átomo
-// (parametro/transcendental) ou forma nao polynomializavel. Coeficientes sempre Rationais.
-// `max_degree` (parada precoce — docs/design_principles.md §1): quando finito, uma
-// pré-varredura barata de grau EXATO descarta sem canon_polynomial se o grau já passa
-// do teto; grau desconhecido segue para o caminho completo (única verdade).
+/**
+ * @details Normaliza uma expressão como polinômio univariado na variável dada, com coeficientes sempre racionais, opcionalmente descartando cedo quando o grau exato passa do teto.
+ * @param expr expressão a normalizar
+ * @param var variável do polinômio
+ * @param assumptions hipóteses sobre parâmetros
+ * @param max_degree teto de grau para parada precoce; ilimitado por padrão
+ * @return coeficientes densos em grau crescente, ou nullopt quando há outro átomo ou forma não polynomializável.
+ */
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
                                            const Assumptions& assumptions,
                                            std::size_t max_degree =
@@ -141,8 +176,11 @@ std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Express
 
 // --- [SLD-03] Normalizacao e parts de RootOf (unidade privada; ZERO superficie publica nova) ---
 
-// Forma canonica do polinomio caracterizador de uma familia RootOf: MÔNICO exato (divide pelo
-// lider via canon_rat_div). nullopt quando o lider e zero (politinomio degenerado).
+/**
+ * @details Normaliza um polinômio à forma mônica dividindo pelo coeficiente líder, usada como forma canônica de polinômios de famílias RootOf.
+ * @param poly polinômio a monizar
+ * @return polinômio mônico, ou nullopt quando o líder é zero.
+ */
 std::optional<DensePoly> normalize_monic(DensePoly poly);
 
 // Parts minimas de um no RootOf(p, k): operandos tipados com indice integral exato.
@@ -150,15 +188,30 @@ struct RootOfParts {
   Expression polynomial;
   long long index = 0;
 };
+/**
+ * @details Extrai as partes mínimas de um nó RootOf(p, k): polinômio e índice integral exato.
+ * @param node nó RootOf a decompor
+ * @return polinômio e índice, ou nullopt quando o nó não tem partes bem formadas.
+ */
 std::optional<RootOfParts> root_of_parts(const Expression& node);
 
-// Grau do polinomio sob RootOf: exige UM unico atomo-livre (a incognita); forma fora do
-// dominio polynomial => nullopt (ausencia honesta, nunca palpite).
+/**
+ * @details Determina o grau do polinômio sob um nó RootOf, exigindo um único átomo livre como incógnita.
+ * @param node nó RootOf a inspecionar
+ * @return grau do polinômio, ou nullopt para forma fora do domínio polinomial.
+ */
 std::optional<long long> root_of_degree(const Expression& node);
 
 // Residuo EXATO de candidato racional: p(c) por Horner rationais decide Zero/NonZero sem
 // tolerancia; forma nao polynomializavel => Undecided (ausencia honesta).
 enum class PolynomialResidue { IsZero, IsNonZero, Undecided };
+/**
+ * @details Testa exatamente se um candidato racional zera uma expressão polinomial na variável, por avaliação de Horner racional.
+ * @param expr expressão a testar
+ * @param var variável da expressão
+ * @param candidate candidato racional
+ * @return zero, não zero ou indecidido quando a forma não é polynomializável.
+ */
 PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var,
                                            const Rational& candidate);
 
@@ -166,12 +219,28 @@ PolynomialResidue rational_residual_status(const Expression& expr, const Express
 // Identical exige tambem o mesmo indice; SamePolynomial ignora o indice (mesma familia formal);
 // Different prova familias distintas; Undecided = alguma parte fora do dominio.
 enum class RootOfComparison { Identical, SamePolynomial, Different, Undecided };
+/**
+ * @details Compara duas famílias RootOf por seus polinômios monicizados e aparados, distinguindo famílias idênticas, com mesmo polinômio mas índice diferente, ou distintas.
+ * @param left primeira família RootOf
+ * @param right segunda família RootOf
+ * @return relação entre as famílias; indecidido quando alguma parte está fora do domínio.
+ */
 RootOfComparison compare_root_of_families(const Expression& left, const Expression& right);
 
-// Horner exato: valor do polinômio em x (grau crescente).
+/**
+ * @details Avalia um polinômio denso em grau crescente num ponto racional por Horner exato.
+ * @param poly coeficientes em grau crescente
+ * @param x ponto racional
+ * @return valor do polinômio em x.
+ */
 Rational poly_value(const DensePoly& poly, const Rational& x);
 
-// Division por (x - root): quociente quando o resto é EXATAMENTE zero; caso contrario nullopt.
+/**
+ * @details Deflaciona um polinômio dividindo por (x − root) quando o resto é exatamente zero.
+ * @param poly polinômio a deflacionar
+ * @param root raiz racional a remover
+ * @return quociente, ou nullopt quando o resto não é exatamente zero.
+ */
 std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root);
 
 }  // namespace solver_detail

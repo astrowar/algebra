@@ -11,8 +11,10 @@
 
 namespace symmath {
 
-// Colapsa pares sin²/cos² e sinh²/cosh² em `terms` (ordem preservada dos
-// demais). Devolve o novo vetor de termos, ou nullopt se nenhum par colapsou.
+/**
+ * @details Colapsa pares sin²/cos² e sinh²/cosh² em um vetor de termos, preservando a ordem dos demais.
+ * @return Novo vetor de termos, ou std::nullopt se nenhum par colapsou.
+ */
 std::optional<std::vector<Expression>> collapse_terms(std::vector<Expression> terms,
                                                       CanonBudget& budget);
 

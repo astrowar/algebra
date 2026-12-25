@@ -2,6 +2,7 @@
 #include "internal/complex_rules.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/gauss_rat.hpp"  // aritmética em Q(i): dona única (ac−bd, ad+bc)
 #include "internal/poly_canon.hpp"
 
 #include <vector>
@@ -9,6 +10,12 @@
 namespace symmath {
 namespace {
 
+/**
+ * @details Achata uma expressão pelo head indicado em um vetor de fatores ou termos.
+ * @param expr Expressão a achatar.
+ * @param kind Head (Mul ou Add) a achatar.
+ * @return Fatores ou termos achatados de `expr`.
+ */
 std::vector<Expression> flat_factors(const Expression& expr, NodeType kind) {
   std::vector<Expression> out;
   canon_flatten(expr, kind, out);
@@ -17,24 +24,39 @@ std::vector<Expression> flat_factors(const Expression& expr, NodeType kind) {
 
 }  // namespace
 
+/**
+ * @details Devolve uma candidata dobrada para um nó Complex, quando a forma permite.
+ * @param base Nó Complex, Mul ou Add a avaliar.
+ * @return Candidata dobrada componente a componente, ou std::nullopt fora das formas com um ou dois Complex e demais fatores racionais.
+ */
 std::optional<Expression> complex_candidate(const Expression& base) {
   if (base.type() == NodeType::Mul) {
     const std::vector<Expression> factors = flat_factors(base, NodeType::Mul);
-    const Expression* complex_factor = nullptr;
+    std::vector<const Expression*> complex_factors;
     Rational scalar(1);
     bool scalar_only = true;
     for (const Expression& factor : factors) {
       if (factor.type() == NodeType::Complex) {
-        if (complex_factor != nullptr) scalar_only = false;
-        complex_factor = &factor;
+        complex_factors.push_back(&factor);
       } else if (const auto rat = factor.try_rational()) {
         scalar = canon_rat_mul(scalar, *rat);
       } else {
         scalar_only = false;
       }
     }
-    if (scalar_only && complex_factor != nullptr &&
-        complex_factor->args().size() == 2u) {
+    // Dois Complex com partes RACIONAIS: (a+bi)(c+di) = (ac−bd) + (ad+bc)i.
+    // Antes só um fator complexo dobrava; i·i ficava intacto em simplify/equivalent.
+    // Partes não-racionais: ausência (o fixpoint reaplica o caso de um fator).
+    if (scalar_only && complex_factors.size() == 2u) {
+      const auto lhs = gauss_of(*complex_factors[0]);
+      const auto rhs = gauss_of(*complex_factors[1]);
+      if (!lhs || !rhs) return std::nullopt;  // partes não-racionais: ausência
+      if (scalar.is_zero()) return number(0);
+      return gauss_to_expression(gauss_scale(gauss_mul(*lhs, *rhs), scalar));
+    }
+    if (scalar_only && complex_factors.size() == 1u) {
+      const Expression* complex_factor = complex_factors.front();
+      if (complex_factor->args().size() != 2u) return std::nullopt;
       if (scalar.is_zero()) return number(0);
       if (scalar.is_one() && factors.size() == 2u) return *complex_factor;
       const std::vector<Expression> parts = complex_factor->args();

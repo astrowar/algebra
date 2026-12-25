@@ -32,6 +32,11 @@ namespace symmath {
 
 /// Ordem monomial. vars = [x1, ..., xn] estabelece x1 > x2 > ... > xn.
 enum class GroebnerOrder { Lex, Grlex, Grevlex };
+/**
+ * @details Devolve o nome estável da ordem monomial indicada.
+ * @param order Ordem monomial cuja designação textual é solicitada.
+ * @return Nome ASCII da ordem, nunca nulo.
+ */
 SYMMATH_API const char* groebner_order_name(GroebnerOrder order);
 
 /// Corpo de coeficientes. QQ por padrao; GF(p) somente para p primo (validado em tempo de
@@ -43,8 +48,23 @@ struct GroebnerDomain {
   long long prime = 0;  // valido somente quando kind == GF
 };
 
+/**
+ * @details Constrói o domínio de coeficientes sobre os racionais.
+ * @return GroebnerDomain com kind QQ.
+ */
 SYMMATH_API GroebnerDomain groebner_qq();
+/**
+ * @details Constrói o domínio de coeficientes sobre o corpo finito de característica indicada.
+ * @param prime Característica do corpo finito desejado.
+ * @return GroebnerDomain com kind GF e a característica indicada.
+ * @note A primalidade é validada no cálculo, não nesta construção.
+ */
 SYMMATH_API GroebnerDomain groebner_gf(long long prime);
+/**
+ * @details Testa se o valor inteiro é número primo.
+ * @param value Inteiro a testar.
+ * @return true se value é primo; false em caso contrário, inclusive para valores menores que 2.
+ */
 SYMMATH_API bool groebner_is_prime(long long value);
 
 /// Limites de recursos: -1 (padrao) = sem teto proprio; 0 e um teto real zero (ex.:
@@ -63,6 +83,11 @@ struct GroebnerLimits {
 };
 
 enum class GroebnerStatus { Ok, InvalidInput, Unsupported, ResourceLimit, Overflow, Cancelled, InternalError };
+/**
+ * @details Devolve o nome estável do status de um cálculo de Groebner.
+ * @param status Status cuja designação textual é solicitada.
+ * @return Nome ASCII do status, nunca nulo.
+ */
 SYMMATH_API const char* groebner_status_name(GroebnerStatus status);
 
 struct GroebnerStats {
@@ -81,11 +106,22 @@ struct GroebnerResult {
   std::vector<Expression> basis;  // valida somente quando ok()
   GroebnerStats stats;
   const char* reason = nullptr;
+  /**
+   * @details Indica se o resultado de GroebnerResult corresponde a uma base válida.
+   * @return true somente quando o status é Ok.
+   */
   SYMMATH_API bool ok() const { return status == GroebnerStatus::Ok; }
 };
 
-/// Base reduzida de Groebner de F em `vars`/`order`/`domain`. Saida ordenada por monomio
-/// lider decrescente; cada elemento monico e sem termo divisivel pelo lider de outro.
+/**
+ * @details Computa a base reduzida de Groebner de um conjunto de geradores.
+ * @param generators Geradores do ideal.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerResult com a base ordenada por monômio líder decrescente e cada elemento mônico.
+ */
 SYMMATH_API GroebnerResult groebner(const std::vector<Expression>& generators,
                                     const std::vector<Expression>& vars,
                                     GroebnerOrder order = GroebnerOrder::Lex,
@@ -100,9 +136,23 @@ struct GroebnerReductionResult {
   Expression remainder;  // valido somente quando ok()
   long long reduction_steps = 0;
   const char* reason = nullptr;
+  /**
+   * @details Indica se o resultado de redução de Groebner corresponde a um resto válido.
+   * @return true somente quando o status é Ok.
+   */
   SYMMATH_API bool ok() const { return status == GroebnerStatus::Ok; }
 };
 
+/**
+ * @details Calcula o resto normal de um polinômio pela lista de divisores indicada.
+ * @param f Polinômio reduzido.
+ * @param divisors Divisores usados na redução.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial da divisão.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos do cálculo.
+ * @return GroebnerReductionResult com o resto válido somente em status Ok.
+ */
 SYMMATH_API GroebnerReductionResult polynomial_reduce(const Expression& f,
                                                       const std::vector<Expression>& divisors,
                                                       const std::vector<Expression>& vars,
@@ -110,27 +160,46 @@ SYMMATH_API GroebnerReductionResult polynomial_reduce(const Expression& f,
                                                       GroebnerDomain domain = GroebnerDomain{},
                                                       const GroebnerLimits& limits = GroebnerLimits{});
 
-/// True somente se todos os S-polinomios dos pares distintos de G tem resto zero por G
-/// (criterio de Buchberger). Entrada invalida/erro de limite => false (use
-/// groebner_verify para distinguir a causa).
+/**
+ * @details Testa se um conjunto é base de Groebner pelo critério de Buchberger.
+ * @param basis Candidato a base de Groebner.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return true somente quando todos os S-polinômios dos pares distintos têm resto zero; entrada inválida ou erro de limite devolve false.
+ */
 SYMMATH_API bool is_groebner(const std::vector<Expression>& basis,
                              const std::vector<Expression>& vars,
                              GroebnerOrder order = GroebnerOrder::Lex,
                              GroebnerDomain domain = GroebnerDomain{},
                              const GroebnerLimits& limits = GroebnerLimits{});
 
-/// true sse normal_form(f, G) == 0. Se G e base de Groebner, isso decide pertinencia ao
-/// ideal; NF==0 prova f in ideal(G) mesmo sem a hipotesa, o converso exige a base.
+/**
+ * @details Testa se um polinômio pertence ao ideal gerado por uma base pelo resto normal.
+ * @param basis Base de Groebner do ideal.
+ * @param f Polinômio testado.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return true quando o resto normal de f pela base é zero; com base de Groebner decide pertinência ao ideal.
+ */
 SYMMATH_API bool ideal_contains(const std::vector<Expression>& basis, const Expression& f,
                                 const std::vector<Expression>& vars,
                                 GroebnerOrder order = GroebnerOrder::Lex,
                                 GroebnerDomain domain = GroebnerDomain{},
                                 const GroebnerLimits& limits = GroebnerLimits{});
 
-/// Elimina `eliminated` de F: reordena vars como [eliminated..., restantes...] e calcula a
-/// base LEX; devolve os elementos sem nenhuma variavel eliminada (ideal de eliminacao).
-/// O ideal de eliminacao descreve o fecho de Zariski da projecao, nao necessariamente a
-/// projecao como conjunto (ex.: eliminar x de xy-1 da [], mas y=0 nao levanta solucao).
+/**
+ * @details Elimina variáveis de um conjunto de geradores calculando a base de eliminação LEX.
+ * @param generators Geradores do ideal.
+ * @param vars Variáveis do anel, em ordem.
+ * @param eliminated Variáveis eliminadas.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos.
+ * @return GroebnerResult com os elementos da base LEX sem nenhuma variável eliminada.
+ */
 SYMMATH_API GroebnerResult eliminate(const std::vector<Expression>& generators,
                                      const std::vector<Expression>& vars,
                                      const std::vector<Expression>& eliminated,
@@ -157,50 +226,67 @@ struct GroebnerSolveResult {
   bool proven_empty = false;  // somente base [1] (ideal unitário): vazio PROVADO sobre o fecho algébrico
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  /**
+   * @details Indica se o resultado de resolução de sistema de Groebner não sofreu recusa.
+   * @return true somente quando failure é FailureKind::None.
+   */
   SYMMATH_API bool ok() const { return failure == FailureKind::None; }
 };
 
-/// Resolve `equations` (cond_equal(lhs, rhs)) nas `unknowns` (símbolos, ordem x1 > ... > xn)
-/// pela base LEX sobre QQ + substituicao retroativa nivel a nivel (gcd univariado +
-/// solve_one em cada nível), com simplify de limpeza nos valores publicados.
-///
-/// Contrato / tabela de recusas (literais EXATOS preservados do fallback historico):
-///   * entrada fora do dominio (unknowns vazio, incógnita nula/nao-simbolo, equacao
-///     nula/nao-cond_equal/argidade != 2): failure=InvalidArgument, reason=nullptr;
-///   * groebner() ResourceLimit: failure=ResourceLimit, reason="groebner_resource_limit";
-///   * groebner() Overflow: failure=ResourceLimit (FailureKind nao tem canal Overflow;
-///     o literal preserva a distincao), reason="groebner_overflow";
-///   * demais status de groebner() nao-OK: reason=nullptr (InvalidInput -> InvalidArgument,
-///     demais -> NotSupported);
-///   * base [1] (expandido, racional 1): proven_empty=true, failure=None;
-///   * substituicao expand(substitute(...)) lancando: reason="groebner_substitution_failed";
-///   * nivel sem univariado / polinomio ainda mencionando variavel posterior / sem a
-///     variavel do nivel: reason="groebner_not_zero_dimensional";
-///   * gcd univariado nulo, solve_one falhando/sem raiz provavel, ou ligacao de raiz
-///     malformada: reason="groebner_univariate_unsolved";
-///   * qualquer recusa acima de extract_level: failure=NotSupported.
-///
-/// Decisao sobre solutions.empty() pos-extract_level (PRESERVADA do fallback historico):
-/// extract_level devolve sucesso (true) sem publicar solucao tambem para ramos mortos
-/// (constante nao nula apos substituicao, gcd constante ou univariado provado vazio),
-/// e o contrato nao distingue esse caso de uma extracao inconclusiva. Logo
-/// solutions vazio apos extract_level com sucesso NAO e promovido a proven_empty: vira
-/// failure=NotSupported, reason="groebner_not_zero_dimensional", exatamente como antes.
-/// Unico vazio provado e a base [1].
+/**
+ * @details Resolve um sistema polinomial não-linear pela base LEX sobre QQ com substituição retroativa.
+ * @param equations Equações cond_equal(lhs, rhs) a resolver.
+ * @param unknowns Símbolos incógnitas, em ordem x1 > ... > xn.
+ * @param limits Limites de pares e passos de redução.
+ * @return GroebnerSolveResult com as soluções, proven_empty somente para base [1], ou falha nomeada conforme a tabela de recusas.
+ */
 SYMMATH_API GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equations,
                                                       const std::vector<Expression>& unknowns,
                                                       const GroebnerSolveLimits& limits = GroebnerSolveLimits{});
 
-// --- Operacoes elementares (secao 2-3 do documento) -------------------------------
-// Vetores de expoentes de mesmo tamanho (pre-condicao); compare > 0 => a maior que b.
+/**
+ * @details Compara dois vetores de expoentes segundo uma ordem monomial.
+ * @param a Vetor de expoentes comparado.
+ * @param b Vetor de expoentes de referência.
+ * @param order Ordem monomial do confronto.
+ * @return Valor positivo quando a é maior que b, negativo quando menor e zero quando iguais.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 SYMMATH_API int groebner_compare_exponents(const std::vector<long long>& a,
                                            const std::vector<long long>& b, GroebnerOrder order);
+/**
+ * @details Testa se o monômio de expoentes a divide o monômio de expoentes b.
+ * @param a Vetor de expoentes do dividendo.
+ * @param b Vetor de expoentes do dividendo dividido.
+ * @return true se cada expoente de a é menor ou igual ao correspondente de b.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 SYMMATH_API bool monomial_divides(const std::vector<long long>& a, const std::vector<long long>& b);
-// b/a quando a divide b; nullopt caso contrario.
+/**
+ * @details Calcula o quociente de dois monômios dados por vetores de expoentes.
+ * @param b Vetor de expoentes do dividendo.
+ * @param a Vetor de expoentes do divisor.
+ * @return Vetor de expoentes de b/a quando a divide b; nullopt caso contrário.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 SYMMATH_API std::optional<std::vector<long long>> monomial_quotient(const std::vector<long long>& b,
                                                                      const std::vector<long long>& a);
+/**
+ * @details Calcula o mínimo múltiplo comum de dois monômios dados por vetores de expoentes.
+ * @param a Vetor de expoentes do primeiro monômio.
+ * @param b Vetor de expoentes do segundo monômio.
+ * @return Vetor de expoentes do MMC, com o máximo componente a componente.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 SYMMATH_API std::vector<long long> monomial_lcm(const std::vector<long long>& a,
                                                 const std::vector<long long>& b);
+/**
+ * @details Testa se dois monômios dados por vetores de expoentes são coprimos.
+ * @param a Vetor de expoentes do primeiro monômio.
+ * @param b Vetor de expoentes do segundo monômio.
+ * @return true quando nenhum expoente correspondente é positivo nos dois monômios.
+ * @note Pré-condição: a e b têm o mesmo tamanho.
+ */
 SYMMATH_API bool monomials_coprime(const std::vector<long long>& a, const std::vector<long long>& b);
 
 /// Resultado de uma operacao que devolve um polinomio (monic, S-polinomio).
@@ -208,14 +294,32 @@ struct GroebnerExpressionResult {
   GroebnerStatus status = GroebnerStatus::InternalError;
   Expression expression;  // valido somente quando ok()
   const char* reason = nullptr;
+  /**
+   * @details Indica se o resultado de uma operação elementar de Groebner é válido.
+   * @return true somente quando o status é Ok.
+   */
   SYMMATH_API bool ok() const { return status == GroebnerStatus::Ok; }
 };
 
-/// f / LC(f) para f != 0; f zero devolve zero. Em GF(p) o coeficiente lider e invertido mod p.
+/**
+ * @details Normaliza um polinômio dividindo pelo seu coeficiente líder.
+ * @param f Polinômio normalizado.
+ * @param vars Variáveis do anel, em ordem.
+ * @param domain Corpo de coeficientes.
+ * @return GroebnerExpressionResult com f mônico; polinômio zero devolve zero e, em GF(p), o líder é invertido módulo p.
+ */
 SYMMATH_API GroebnerExpressionResult groebner_monic(const Expression& f,
                                                     const std::vector<Expression>& vars,
                                                     GroebnerDomain domain = GroebnerDomain{});
-/// S(p, q) conforme a secao 5 (o termo do MMC lider cancela exatamente). p ou q zero => InvalidInput.
+/**
+ * @details Calcula o S-polinômio de dois polinômios conforme a seção 5 do documento.
+ * @param p Primeiro polinômio.
+ * @param q Segundo polinômio.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial.
+ * @param domain Corpo de coeficientes.
+ * @return GroebnerExpressionResult com o S-polinômio; p ou q zero devolve InvalidInput.
+ */
 SYMMATH_API GroebnerExpressionResult groebner_s_polynomial(const Expression& p,
                                                            const Expression& q,
                                                            const std::vector<Expression>& vars,
@@ -241,14 +345,33 @@ enum class GroebnerVerification {
   SPolynomialNonzero,
   BasisMismatch
 };
+/**
+ * @details Devolve o nome estável do veredito de verificação de base de Groebner.
+ * @param verdict Veredito cuja designação textual é solicitada.
+ * @return Nome ASCII do veredito, nunca nulo.
+ */
 SYMMATH_API const char* groebner_verification_name(GroebnerVerification verdict);
 
 struct GroebnerVerificationResult {
   GroebnerVerification verdict = GroebnerVerification::InvalidInput;
   const char* reason = nullptr;
+  /**
+   * @details Indica se o veredito de verificação de base de Groebner é de validade.
+   * @return true somente quando o veredito é GroebnerVerification::Valid.
+   */
   SYMMATH_API bool valid() const { return verdict == GroebnerVerification::Valid; }
 };
 
+/**
+ * @details Verifica independentemente se um candidato é a base reduzida de Groebner dos geradores dados.
+ * @param generators Geradores do ideal cuja base é verificada.
+ * @param candidate Candidato a base de Groebner.
+ * @param vars Variáveis do anel, em ordem.
+ * @param order Ordem monomial da verificação.
+ * @param domain Corpo de coeficientes.
+ * @param limits Limites de recursos do cálculo.
+ * @return GroebnerVerificationResult com o veredito da verificação.
+ */
 SYMMATH_API GroebnerVerificationResult groebner_verify(const std::vector<Expression>& generators,
                                                        const std::vector<Expression>& candidate,
                                                        const std::vector<Expression>& vars,

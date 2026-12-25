@@ -30,20 +30,28 @@ struct EigenResult {
   std::vector<Eigenpair> pairs;
   FailureKind failure = FailureKind::NotSupported;
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; autovalores exatos charpoly+Cardano/Ruffini fecham ExactComputation
+  /**
+   * @details Indica se o resultado carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
-/// Autovalores/autovetores EXATOS: raízes do polinômio característico via charpoly + Cardano
-/// (grau <= 2) ou RootOf tipado k=0..deg-1 (grau >= 3), com desempate determinístico por
-/// structural_order. Ausência nomeada: fora do alcance o canal carrega FailureKind.
-/// Ex.: eigensystem(diagonal({2, 3})) publica dois pares com base unitária cada.
+/**
+ * @details Computa autovalores e bases de autovetores exatos de uma matriz.
+ * @param closed_form Política de forma fechada para as raízes.
+ * @return Pares com multiplicidade e base, ou failure nomeada quando fora do alcance.
+ * @note Grau <= 2 via charpoly/Cardano e grau >= 3 via deflação/Ruffini ou RootOf conforme a política; matriz não quadrada ou 0x0 é recusa nomeada.
+ */
 SYMMATH_API EigenResult eigensystem(const Matrix& matrix,
                                     ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects);
 
-/// Polinômio característico det(x·I − A) como ÁRVORE: coeficientes racionais exatos
-/// quando a matriz é racional (Bareiss/canon_rat — sem segunda verdade aritmética).
-/// Para A = diag(2, 3) os coeficientes saem RACIONAIS exatos; para entradas simbólicas,
-/// a forma permanece como árvore composicional (equivalência a jusante via equivalent()).
+/**
+ * @details Calcula o polinômio característico det(x·I − A).
+ * @param variable Símbolo da variável do polinômio.
+ * @return Polinômio como árvore, ou erro quando não quadrada, variável não símbolo, colisão de binder ou fora do domínio.
+ * @note Entradas racionais dão coeficientes exatos; entradas simbólicas permanecem como árvore composicional.
+ */
 SYMMATH_API Result<Expression> characteristic_polynomial(const Matrix& matrix, const Expression& variable);
 
 }  // namespace symmath

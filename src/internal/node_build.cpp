@@ -10,8 +10,11 @@
 
 namespace symmath {
 
-// [INTRUSIVE-RC] Adocao: move o handle mutavel para a forma const SEM recontar (transferencia de
-// posse — o rc nasceu 1 na fabrica). Equivalente semantico ao antigo shared_ptr<Node>→const.
+/**
+ * @details Adota um handle mutável de nó para a forma const sem recontar referências.
+ * @param node Handle mutável a adotar por transferência.
+ * @return Handle const do mesmo nó.
+ */
 NodePtr adopt(MutableNode node) { return NodePtr(std::move(node)); }
 
 namespace {
@@ -30,10 +33,10 @@ namespace {
 // nenhum número literal duplicado entre lib e testes por construção. Origem dos números por modo:
 // docs/size_ledger.md §8 (commit 7c424ce, frames esp-13.2.0) + src/internal/stack_budget.hpp.
 
-// True quando `operand` NÃO PODE ser filho: sua própria profundidade já esbarra no teto
-// (encaixá-lo criaria depth+1 > limite). DFS ITERATIVO com poda antecipada — qualquer nó
-// no limite encerra a busca (falha fechada); folha sem argumentos responde em O(1), então
-// árvores LARGAS (o caminho ratificado por COR-02) não pagam custo perceptível.
+/**
+ * @details Testa se um operando já esbarra no teto defensivo de profundidade da AST.
+ * @return Verdadeiro quando encaixar o operando criaria uma profundidade acima do teto.
+ */
 bool operand_at_depth_ceiling(const Expression& operand) {
   const NodePtr& root = operand.node();
   if (!root || root->args.empty()) return false;   // folha: nunca excede
@@ -54,6 +57,12 @@ bool operand_at_depth_ceiling(const Expression& operand) {
 
 }  // namespace
 
+/**
+ * @details Acrescenta um operando a um nó em construção, rejeitando operandos nulos e profundidade acima do teto.
+ * @param node Nó em construção.
+ * @param operand Operando a acrescentar.
+ * @param context Contexto usado na mensagem de recusa.
+ */
 void push_operand(const MutableNode& node, const Expression& operand,
                   const char* context) {
   if (operand.is_null())
@@ -65,6 +74,11 @@ void push_operand(const MutableNode& node, const Expression& operand,
   node->args.push_back(operand.node());
 }
 
+/**
+ * @details Cria um nó mutável vazio do tipo indicado.
+ * @param type Tipo do nó a criar.
+ * @return Handle mutável do novo nó.
+ */
 MutableNode new_node(NodeType type) {
   /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
    * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo).
@@ -72,6 +86,13 @@ MutableNode new_node(NodeType type) {
   return IntrusivePtr<Node>::make(type);
 }
 
+/**
+ * @details Reconstrói um nó-fonte com novos operandos, preservando todo o seu payload escalar.
+ * @param source Nó-fonte a copiar.
+ * @param children Novos operandos.
+ * @param context Contexto usado nas recusas de operandos.
+ * @return Novo nó com os operandos indicados.
+ */
 NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
                      const char* context) {
   // Cópia fiel do nó-fonte movida para uma NOVA caixa própria (rc=1); operands trocados abaixo.

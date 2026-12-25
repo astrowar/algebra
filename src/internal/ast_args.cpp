@@ -7,23 +7,45 @@
 
 namespace symmath {
 
+/**
+ * @details Conta os operandos diretos de uma expressão.
+ * @return Número de operandos diretos; 0 para uma expressão nula.
+ */
 std::size_t ast_arg_count(const Expression& expression) {
   const NodePtr& node = expression.node();
   return node ? node->args.size() : 0;
 }
 
+/**
+ * @details Devolve o operando direto na posição indicada.
+ * @param index Posição do operando entre os operandos diretos.
+ * @return Operando na posição `index`, ou uma expressão nula se o receptor ou o índice estiverem ausentes.
+ */
 Expression ast_arg_at(const Expression& expression, std::size_t index) {
   const NodePtr& node = expression.node();
   if (!node || index >= node->args.size()) return Expression();
   return Expression(node->args[index]);
 }
 
+/**
+ * @details Testa se uma expressão é o literal numérico inteiro indicado.
+ * @param value Valor inteiro esperado.
+ * @return Verdadeiro quando a expressão é estruturalmente igual a number(value).
+ */
 bool is_number(const Expression& expr, long long value) {
   return expr_equal(expr, number(value));
 }
 
+/**
+ * @details Devolve a negação estrutural da expressão.
+ * @return Expressão negada (-1·expr).
+ */
 Expression negated(const Expression& expr) { return -expr; }
 
+/**
+ * @details Testa se uma expressão é um termo real finito fechado.
+ * @return Verdadeiro para racionais, π/e e combinações Add/Mul/Pow de expoente racional não negativo deles; falso para I, Fn, símbolos e potências negativas.
+ */
 bool is_finite_real_term(const Expression& expr) {
   if (expr.try_rational()) return true;
   if (expr.type() == NodeType::Constant)
@@ -48,6 +70,11 @@ bool is_finite_real_term(const Expression& expr) {
   return false;
 }
 
+/**
+ * @details Determina o sinal (-1, 0 ou +1) de um termo finito real.
+ * @return Sinal do termo, ou std::nullopt quando indeterminável (por exemplo, Add).
+ * @note Pré-condição: is_finite_real_term(expr).
+ */
 std::optional<int> finite_real_sign(const Expression& expr) {
   if (const auto literal = expr.try_rational()) return literal->sign();
   if (expr.type() == NodeType::Constant) return 1;   // pi/e > 0 (is_finite_real_term garantiu)
@@ -82,6 +109,11 @@ std::optional<int> finite_real_sign(const Expression& expr) {
   return std::nullopt;   // Add e demais: sinal não decidível localmente
 }
 
+/**
+ * @details Decide se uma soma de termos já dobrados é um infinito real estendido.
+ * @param terms Termos já dobrados.
+ * @return ±∞ quando há infinito de um único sinal e todos os demais termos são finitos reais; std::nullopt em caso de ausência de infinito, sinais mistos ou termo não finito.
+ */
 std::optional<Expression> extended_sum_value(const std::vector<Expression>& terms) {
   bool has_pos = false, has_neg = false;
   for (const Expression& term : terms) {
@@ -97,6 +129,11 @@ std::optional<Expression> extended_sum_value(const std::vector<Expression>& term
   return std::nullopt;
 }
 
+/**
+ * @details Decide se um produto de fatores já dobrados é um infinito real estendido.
+ * @param factors Fatores já dobrados.
+ * @return ±∞ pelo sinal de um fator finito real não nulo combinado à paridade dos fatores -∞; std::nullopt em caso de ausência de infinito, fator zero ou sinal indecidível.
+ */
 std::optional<Expression> extended_product_value(const std::vector<Expression>& factors) {
   int finite_sign = 1;
   int negative_infinities = 0;
@@ -116,6 +153,11 @@ std::optional<Expression> extended_product_value(const std::vector<Expression>& 
   return negative ? negative_infinity() : positive_infinity();
 }
 
+/**
+ * @details Testa se uma expressão contém o alvo em qualquer profundidade.
+ * @param needle Alvo buscado por igualdade estrutural em qualquer nó.
+ * @return Verdadeiro quando algum nó é estruturalmente igual a `needle`.
+ */
 bool mentions(const Expression& expr, const Expression& needle) {
   if (expr_equal(expr, needle)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -123,6 +165,11 @@ bool mentions(const Expression& expr, const Expression& needle) {
   return false;
 }
 
+/**
+ * @details Testa se uma expressão contém o símbolo indicado em qualquer profundidade.
+ * @param symbol Símbolo buscado por identidade.
+ * @return Verdadeiro quando algum nó Symbol tem a identidade de `symbol` (constantes não casam).
+ */
 bool mentions_symbol(const Expression& expr, const Expression& symbol) {
   if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == symbol.symbol_identity();
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -130,6 +177,10 @@ bool mentions_symbol(const Expression& expr, const Expression& symbol) {
   return false;
 }
 
+/**
+ * @details Testa se uma expressão contém algum símbolo livre.
+ * @return Verdadeiro quando algum nó é Symbol, em qualquer profundidade.
+ */
 bool has_free_symbol(const Expression& expr) {
   if (expr.type() == NodeType::Symbol) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -137,6 +188,10 @@ bool has_free_symbol(const Expression& expr) {
   return false;
 }
 
+/**
+ * @details Testa se uma expressão contém algum nó de função, em qualquer profundidade.
+ * @return Verdadeiro quando algum nó é Fn.
+ */
 bool has_fn_node(const Expression& expr) {
   if (expr.type() == NodeType::Fn) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -144,6 +199,10 @@ bool has_fn_node(const Expression& expr) {
   return false;
 }
 
+/**
+ * @details Testa se uma expressão contém algum resíduo O(...), em qualquer profundidade.
+ * @return Verdadeiro quando algum nó é Fn com FnKind::BigO.
+ */
 bool contains_residual(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;

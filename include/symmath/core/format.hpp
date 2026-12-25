@@ -19,29 +19,52 @@
 
 namespace symmath {
 
-/// Dump prefixado estável da AST (`add(x,mul(2,y))`, `pow(x,3)`, `sin(x)`).
-/// Expressão nula imprime exatamente `"<null>"` — ausência visível, nunca string vazia ambígua.
-/// Ex.: `format(rational(-1, 2)) == "-1/2"`; `format(Expression()) == "<null>"`.
+/**
+ * @details Formata uma expressão como dump prefixado estável.
+ * @param expression Expressão formatada.
+ * @return Texto prefixado; "<null>" para expressão nula.
+ */
 SYMMATH_API std::string format(const Expression& expression);
 
-/// Uma hipótese como texto diagnosticável (`positive(x)`, `greater(x, 0)`...).
+/**
+ * @details Formata uma hipótese como texto diagnosticável.
+ * @param assumption Hipótese formatada.
+ * @return Texto diagnosticável da hipótese.
+ */
 SYMMATH_API std::string format(const Assumption& assumption);
-/// Conjunção completa como texto; coleção vazia formata como ausência explícita.
+/**
+ * @details Formata uma coleção de hipóteses como conjunção textual.
+ * @param assumptions Coleção formatada.
+ * @return Texto da conjunção; ausência explícita quando vazia.
+ */
 SYMMATH_API std::string format(const Assumptions& assumptions);
 
-// Impressão SEM alocação (D25): escreve em buffer do chamador e devolve quantos bytes foram
-// necessários. Se `capacity` é insuficiente, devolve o tamanho exigido e NÃO escreve truncateado
-// silenciosamente — em alvo embarcado, output parcial passaria por sucesso.
-//
-// Conveniência: capacidade 0 serve para sondar o tamanho antes de reservar.
+/**
+ * @details Escreve a formatação de uma expressão em buffer do chamador sem alocar.
+ * @param expression Expressão formatada.
+ * @param buffer Buffer de destino.
+ * @param capacity Capacidade do buffer.
+ * @return Bytes necessários; se insuficiente, não escreve truncado.
+ * @note Capacidade 0 serve para sondar o tamanho.
+ */
 SYMMATH_API std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity);
 
-// Mesma garantia para hipóteses: em alvo embarcado, imprimir conjunção não deveria exigir std::string.
+/**
+ * @details Escreve a formatação de hipóteses em buffer do chamador sem alocar.
+ * @param assumptions Coleção formatada.
+ * @param buffer Buffer de destino.
+ * @param capacity Capacidade do buffer.
+ * @return Bytes necessários; se insuficiente, não escreve truncado.
+ * @note Capacidade 0 serve para sondar o tamanho.
+ */
 SYMMATH_API std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity);
 
-/// Concatena os dumps de várias expressões com o separador dado (default quebra de linha).
-/// Borda puramente textual: nada da semântica depende disto.
-/// Ex.: `join({symbol("a"), symbol("b")}, ", ")` une os dois dumps com vírgula.
+/**
+ * @details Concatena os dumps de várias expressões com um separador.
+ * @param expressions Expressões concatenadas.
+ * @param separator Separador entre dumps.
+ * @return Texto concatenado.
+ */
 SYMMATH_API std::string join(const std::initializer_list<Expression>& expressions,
                  const std::string& separator = "\n");
 
@@ -49,6 +72,12 @@ SYMMATH_API std::string join(const std::initializer_list<Expression>& expression
 // Perfil embarcado: sem stream nenhum. A saida usa format_into(expr, buffer, capacidade), que
 // escreve sem alocar nem puxar iostream/locale para o firmware.
 #else
+/**
+ * @details Imprime uma expressão via o formatador único.
+ * @param os Stream de saída.
+ * @param expression Expressão impressa.
+ * @return O stream.
+ */
 SYMMATH_API std::ostream& operator<<(std::ostream& os, const Expression& expression);
 #endif
 

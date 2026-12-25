@@ -25,9 +25,19 @@ GaussianValue gaussian_value(Rational real_part, Rational imaginary_part) {
 }
 
 namespace {
+/**
+ * @details Converte um GaussianValue no par interno do detalhe.
+ * @param value Valor convertido.
+ * @return Par (re, im).
+ */
 detail::Gauss to_pair(const GaussianValue& value) {
   return detail::Gauss{value.real_part(), value.imaginary_part()};
 }
+/**
+ * @details Constrói um GaussianValue a partir de um par interno.
+ * @param pair Par (re, im).
+ * @return Valor em Q(i).
+ */
 GaussianValue from_pair(const detail::Gauss& pair) {
   return gaussian_value(pair.re, pair.im);
 }

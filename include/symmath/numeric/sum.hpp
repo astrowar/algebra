@@ -19,6 +19,10 @@ namespace symmath {
 
 enum class SumMethod { Auto, Direct, EulerMaclaurin, WynnEpsilon, AlternatingSigns };
 
+/**
+ * @details Devolve o nome diagnóstico do método de soma.
+ * @return Nome ASCII do método, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* sum_method_name(SumMethod method);
 
 struct NSumOptions : NumericOptions {
@@ -35,15 +39,33 @@ struct NSumResult {
   std::vector<NumericWarning> warnings;
   FailureKind failure = FailureKind::NotSupported;
 
+  /**
+   * @details Verifica se a soma convergiu sem falha tipada.
+   * @return true quando status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Calcula numericamente a soma do termo sobre o índice dado.
+ * @param first primeiro termo do índice.
+ * @param last último termo do índice.
+ * @param step passo do índice, com padrão 1.
+ * @return NSumResult com valor, método usado, verificação de convergência e status.
+ */
 SYMMATH_API NSumResult n_sum(const Expression& term, const Expression& index, const Expression& first,
                             const Expression& last, const Expression& step = number(1),
                             const NSumOptions& options = {});
 
+/**
+ * @details Calcula numericamente o produto do fator sobre o índice dado.
+ * @param first primeiro termo do índice.
+ * @param last último termo do índice.
+ * @param step passo do índice, com padrão 1.
+ * @return NSumResult com valor, método usado, verificação de convergência e status.
+ */
 SYMMATH_API NSumResult n_product(const Expression& factor, const Expression& index,
                                 const Expression& first, const Expression& last,
                                 const Expression& step = number(1),

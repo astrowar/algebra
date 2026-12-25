@@ -34,30 +34,55 @@ namespace detail {
 using RatVec = std::vector<Rational>;
 using RatGrid = std::vector<RatVec>;   // linhas; retangular por construcao dos chamadores
 
-// Literal Rational -> Rational exato; qualquer outra forma é ausencia (sem palpite).
+/**
+ * @details Lê uma expressão como Rational exato, somente quando é um literal Rational.
+ * @return Valor racional, ou std::nullopt para qualquer outra forma.
+ */
 std::optional<Rational> try_rational_entry(const Expression& value);
 
-// Racional literal de uma forma FECHADA em aritmética racional pura (Rational, Add/Mul de
-// literais, Pow de inteiro por inteiro): lê a forma do parser sem tocar símbolos/constantes.
-// Dono único (R1/SC-41): antes duplicado byte-idêntico em arith_fold.cpp e equivalence.cpp.
+/**
+ * @details Lê o valor racional de uma forma fechada em aritmética racional pura (literais, Add/Mul de literais e potências inteiras).
+ * @return Valor exato, ou std::nullopt quando a forma envolve símbolos, constantes ou potências fora do domínio.
+ */
 std::optional<Rational> literal_rational_of(const Expression& expr);
 
-// Raiz n-ésima EXATA de inteiro não-negativo por busca binária monotona (k^n é crescente
-// em k>=1), limitada por `budget` (nullopt ao esgotar: ausência honesta, não truncamento).
-// Dono único (R2/SC-40): antes duplicado sem budget em linalg/vector_geometry.cpp.
+/**
+ * @details Calcula a raiz n-ésima exata de um inteiro não negativo por busca binária.
+ * @param degree Grau da raiz (mínimo 2).
+ * @param budget Número máximo de iterações da busca.
+ * @return Raiz exata, ou std::nullopt ao esgotar o orçamento ou quando a raiz não é exata.
+ */
 std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget);
 
-// Raiz n-ésima exata de Rational >= 0 (par num/den exato); nullopt quando qualquer lado não
-// extrai em Q. Dono único (R2/SC-40): antes duplicado em solver/algebraic.cpp.
+/**
+ * @details Calcula a raiz n-ésima exata de um Rational não negativo, separadamente em numerador e denominador.
+ * @param degree Grau da raiz (mínimo 2).
+ * @param budget Orçamento da busca binária em cada lado.
+ * @return Raiz exata, ou std::nullopt quando algum lado não extrai em Q.
+ */
 std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget);
 
+/**
+ * @details Converte um vetor de expressões em vetor de racionais exatos.
+ * @return Vetor de racionais, ou std::nullopt quando alguma entrada não é um literal Rational.
+ */
 std::optional<RatVec> try_rational_vector(const Vector& vector);
 
-// Matriz inteira como racionais exatos; nullopt se qualquer entrada nao for literal racional.
+/**
+ * @details Converte uma matriz em grade de racionais exatos.
+ * @return Grade de racionais, ou std::nullopt quando alguma entrada não é um literal Rational.
+ */
 std::optional<RatGrid> try_rational_grid(const Matrix& matrix);
 
-// Grade de volta para a forma expressional (canon_rat_expr: inteiro vira number(Integer)).
+/**
+ * @details Converte uma grade de racionais de volta para uma matriz de expressões.
+ * @return Matriz com inteiros como number(Integer) e frações como racional(n, d).
+ */
 Matrix grid_to_matrix(const RatGrid& grid);
+/**
+ * @details Converte um vetor de racionais de volta para um vetor de expressões.
+ * @return Vetor com inteiros como number(Integer) e frações como racional(n, d).
+ */
 Vector grid_to_vector(const RatVec& values);
 
 struct RrefResult {
@@ -66,17 +91,25 @@ struct RrefResult {
   long long rank = 0;
 };
 
-// Valor absoluto exato de um racional. Antes vivia como cópia idêntica em
-// linalg/solve.cpp e numeric/{ode,roots}.cpp.
+/**
+ * @details Calcula o valor absoluto exato de um racional.
+ */
 Rational rat_abs(const Rational& value);
 
-// Subtração racional canônica única (unifica rsub replicado em solve/lp_detail/linear_programming).
+/**
+ * @details Subtrai dois racionais pela aritmética canônica única.
+ */
 Rational rat_sub(const Rational& a, const Rational& b);
 
-// Metade EXATA de um racional (dono único do 'halved' replicado em 5 TUs numeric/solver).
+/**
+ * @details Calcula a metade exata de um racional.
+ */
 Rational rat_half(const Rational& value);
 
-// Eliminacao completa (Gauss-Jordan) sobre racionais: pivô é escolhido por prova de nonzero.
+/**
+ * @details Reduz uma matriz de racionais à forma escalonada reduzida por Gauss-Jordan, escolhendo pivôs por prova de não-nulo.
+ * @return Matriz reduzida, colunas-pivô em ordem crescente e posto.
+ */
 RrefResult rat_rref(RatGrid matrix);
 
 // Gauss sobre A x = b: consistencia PROVADA, posto, solucao particular e base do nucleo.
@@ -88,18 +121,34 @@ struct ExactGauss {
   bool consistent = false;            // valido quando rank_decision = true
   bool decided = false;               // falso => obstaculo estrutural (nao ocorre em racionais)
 };
+/**
+ * @details Resolve A x = b exatamente sobre racionais, com consistência provada, posto, solução particular e base do núcleo.
+ * @return Desfecho exato do sistema; particular vazio quando inconsistente.
+ */
 ExactGauss rat_gauss_solve(const RatGrid& a, const RatVec& rhs);
 
-// Bareiss sobre inteiros arbitrarios: sem fracoes intermediarias, sem overflow int64.
+/**
+ * @details Calcula o determinante de uma matriz de inteiros pelo algoritmo de Bareiss, sem frações intermediárias.
+ * @return Determinante exato (1 para a matriz vazia, 0 para singular).
+ */
 Integer bareiss_determinant(std::vector<std::vector<Integer>> matrix);
 
-// Determinante de matriz racional: escala pelo MMC dos denominadores + Bareiss + divisao por d^n.
+/**
+ * @details Calcula o determinante de uma matriz racional por escalamento pelo MMC dos denominadores e Bareiss.
+ * @return Determinante exato, ou std::nullopt para matriz não quadrada.
+ */
 std::optional<Rational> rat_determinant(const RatGrid& matrix);
 
-// Interpolacao Lagrange exata pelos pontos (xs, ys); coeficientes em grau CRESCENTE.
+/**
+ * @details Calcula os coeficientes da interpolação de Lagrange exata pelos pontos dados.
+ * @return Coeficientes em grau crescente.
+ */
 std::vector<Rational> lagrange_coefficients(const RatVec& xs, const RatVec& ys);
 
-// MMC de uma colecao de inteiros (base da escala de Bareiss para racionais).
+/**
+ * @details Calcula o mínimo múltiplo comum de uma coleção de inteiros.
+ * @return MMC dos valores.
+ */
 Integer integer_lcm(const std::vector<Integer>& values);
 
 }  // namespace detail

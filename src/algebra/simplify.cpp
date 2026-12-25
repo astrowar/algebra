@@ -34,9 +34,11 @@ constexpr std::size_t kWorkBudget = 4096;
 
 // --- Transformacoes predefinidas (cada uma uma funcao pura) ------------------------
 
-// [ROM-PAS-2] Cada transformacao predefinida passa a ser uma funcao livre com assinatura
-// (expressao, contexto-opaco). Sem captura e necessario: o contexto existe para consumidores
-// que precisam de estado, nao para o preset.
+/**
+ * @details Aplica a canonicalização polinomial como transformação de simplificação.
+ * @param expression Expressão canonicalizada.
+ * @return Forma canonicalizada quando renderizável; entrada preservada fora do domínio.
+ */
 Expression collect_canonical_transform(const Expression& expression, void* /*context*/) {
   CanonBudget canon_budget{kWorkBudget};
   const auto poly = canon_polynomial(expression, Assumptions(), canon_budget);
@@ -48,34 +50,47 @@ Expression collect_canonical_transform(const Expression& expression, void* /*con
   return rendered ? *rendered : expression;
 }
 
-// [A2] Potências de base/expoente racionais exatos (4^(1/2) -> 2): a dobra já existia em
-// calc_detail::fold_exact (integração), mas nenhuma transformação do simplify a invocava —
-// simplify/eq viam a forma bruta. Dobra só o que num_detail prova (potência perfeita).
+/**
+ * @details Dobra potências de base e expoente racionais exatos como transformação.
+ * @param expression Expressão dobrada.
+ * @return Resultado de fold_rational_powers; contexto ignorado.
+ */
 Expression fold_rational_power_transform(const Expression& expression, void* /*context*/) {
   return calc_detail::fold_rational_powers(expression);
 }
 
+/**
+ * @details Aplica a expansão como transformação de simplificação.
+ * @return Expressão expandida; o contexto de transformação é ignorado.
+ */
 Expression expand_transform(const Expression& expression, void* /*context*/) {
   return expand(expression);
 }
 
+/**
+ * @details Aplica a fatoração sobre Q como transformação de simplificação.
+ * @return Expressão fatorada; o contexto de transformação é ignorado.
+ */
 Expression factor_transform(const Expression& expression, void* /*context*/) {
   return factor(expression);
 }
 
-// [BUG-19/BUG-20] Candidata de forma racional canônica: normaliza via internal/poly_canon
-// (canon_rational_form — ÚNICA verdade canônica num/den, com expoentes fracionários como
-// átomos OPAcos e fusão de torres ((u^r)^n) só com n INTEIRO, regra já ratificada na camada).
-// Efeito observável: p−p → 0 para p de expoente fracionário (cancelamento estrutural, sem
-// hipótese — homomorfismo de substituição sobre átomos) e pow(pow(y,1/2),-1) → pow(y,-1/2).
-// Sem custo de validade: é apenas mais uma candidata; o seletor de ComplexityFunction decide.
+/**
+ * @details Testa se o denominador de uma forma racional é o polinômio unitário.
+ * @param form Forma racional consultada.
+ * @return true somente quando o denominador é o monômio vazio de coeficiente 1.
+ */
 bool unit_denominator(const CanonRatForm& form) {
   return form.den.size() == 1 && form.den.begin()->first.empty() &&
          form.den.begin()->second.is_one();
 }
 
-// Símbolo livre na subárvore (espelho do critério DEC-09 da camada polinomial).
-// pow(u, 0) com símbolo livre em u: zero indeterminado quando u pode ser 0 (DEC-09/EQU-002).
+/**
+ * @details Detecta potência zero indeterminada com símbolo livre na base.
+ * @param expression Expressão inspecionada.
+ * @param assumptions Hipóteses de positividade.
+ * @return true somente para Pow de expoente zero com símbolo livre e sem positive da base.
+ */
 bool contains_undetermined_zero_power(const Expression& expression,
                                       const Assumptions& assumptions) {
   if (expression.is_null()) return false;
@@ -94,6 +109,12 @@ bool contains_undetermined_zero_power(const Expression& expression,
   return false;
 }
 
+/**
+ * @details Gera uma candidata de forma racional canônica com cancelamento de fatores comuns.
+ * @param expression Expressão convertida.
+ * @param assumptions Hipóteses usadas na normalização.
+ * @return Candidata racional quando a forma é normalizável e não há potência zero indeterminada; nullopt caso contrário.
+ */
 std::optional<Expression> rational_form_candidate(const Expression& expression,
                                                   const Assumptions& assumptions) {
   // [DEC-09=A] Tela de honestidade: se a árvore contém u^0 com símbolo livre, a forma
@@ -140,17 +161,28 @@ std::optional<Expression> rational_form_candidate(const Expression& expression,
   return make_mul({*numerator, make_pow(*denominator, number(-1))});
 }
 
+/**
+ * @details Aplica a forma racional canônica como transformação de simplificação.
+ * @return Candidata racional quando gerada; entrada preservada caso contrário.
+ */
 Expression rational_canonical_transform(const Expression& expression, void* /*context*/) {
   const auto candidate = rational_form_candidate(expression, Assumptions{});
   return candidate ? *candidate : expression;
 }
 
+/**
+ * @details Aplica together como transformação de simplificação.
+ * @return Expressão colocada sobre denominador comum; o contexto de transformação é ignorado.
+ */
 Expression together_transform(const Expression& expression, void* /*context*/) {
   return together(expression);
 }
 
-// Pacote de identidades transcendentes (motor interno único): colapso piragráfico,
-// valores especiais e regras incondicionais seguras. O custo de nós decide se vence.
+/**
+ * @details Aplica identidades transcendentais e de Lambert como transformação.
+ * @param expression Expressão transformada.
+ * @return Forma transformada pela primeira identidade aplicável; entrada preservada caso contrário.
+ */
 Expression identity_transform(const Expression& expression, void* /*context*/) {
   // [LAMBERT] W(u·e^u) = u (guarda racional exata) antes do motor trig de identidades.
   if (expression.type() == NodeType::Fn && ast_arg_count(expression) == 1) {
@@ -165,6 +197,12 @@ Expression identity_transform(const Expression& expression, void* /*context*/) {
 
 // --- Honestidade de dominio ---------------------------------------------------------
 
+/**
+ * @details Testa se todos os denominadores estruturais estão cobertos por hipóteses de não nulo ou positividade.
+ * @param expression Expressão cujos denominadores são inspecionados.
+ * @param assumptions Hipóteses de cobertura.
+ * @return true quando cada denominador tem hipótese Nonzero ou Positive.
+ */
 bool guards_covered(const Expression& expression, const Assumptions& assumptions) {
   std::vector<Expression> denominators;
   collect_denominators(expression, denominators);
@@ -176,15 +214,21 @@ bool guards_covered(const Expression& expression, const Assumptions& assumptions
 
 // --- Regras de refine sob hipoteses ---------------------------------------------------
 
+/**
+ * @details Testa se o produto de dois racionais é exatamente 1.
+ * @param left Primeiro racional.
+ * @param right Segundo racional.
+ * @return true somente quando canon_rat_mul(left, right) é 1.
+ */
 bool unit_product(const Rational& left, const Rational& right) {
   return canon_rat_mul(left, right) == Rational(1);
 }
 
-// Valor racional de um literal racional, de potencia de literal racional com
-// expoente inteiro (2^(-1) -> 1/2) ou de produto de literais racionais
-// (mul(1, 2^(-1)) -> 1/2, a forma que o REPL da a `1/2` digitada):
-// try_rational() nao avalia essas formas — sem isto as regras de radical
-// ficavam cegas a qualquer 1/n digitada no REPL.
+/**
+ * @details Obtém o valor racional de um literal, potência inteira ou produto de literais.
+ * @param expr Expressão lida.
+ * @return Valor racional quando a forma é literal racional, potência de literal ou produto de literais; nullopt caso contrário.
+ */
 std::optional<Rational> literal_rational(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
   if (expr.type() == NodeType::Mul) {
@@ -215,10 +259,12 @@ std::optional<Rational> literal_rational(const Expression& expr) {
   return result;
 }
 
-// sqrt(x^2) -> x somente com positive(x): sem ela o resultado correto seria |x|.
-// Expoentes aceitos via literal_rational() (nao so no Rational): o REPL
-// construi 1/2 como 2^(-1) (divisao vira potencia), e a regra tem de enxergar
-// a forma do REPL tanto quanto a fabrica sqrt() da lib.
+/**
+ * @details Reescreve sqrt(x²) como x sob positividade declarada.
+ * @param expr Nó Pow candidato.
+ * @param assumptions Hipóteses de positividade.
+ * @return Base quando expoentes são recíprocos unitários e a base é positiva; nullopt caso contrário.
+ */
 std::optional<Expression> power_radical_rule(const Expression& expr, const Assumptions& assumptions) {
   if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
       ast_arg_at(expr, 0).type() != NodeType::Pow)
@@ -233,9 +279,12 @@ std::optional<Expression> power_radical_rule(const Expression& expr, const Assum
   return ast_arg_at(inner, 0);
 }
 
-// [ROAD-001] sqrt(x·x) -> x sob positive(x): a forma PRODUTO do mesmo quadrado perfeito.
-// Mesma disciplina da forma pow: sem positive(x) o certo seria |x| — ausência honesta.
-// Base com outro conteúdo (x·y, x³, coeficiente) NÃO casa: recusa nomeada pelo retorno nulo.
+/**
+ * @details Reescreve sqrt(x·x) como x sob positividade declarada.
+ * @param expr Nó Pow candidato.
+ * @param assumptions Hipóteses de positividade.
+ * @return Fator quando é produto de dois fatores iguais com expoente 1/2 e fator positivo; nullopt caso contrário.
+ */
 std::optional<Expression> product_square_rule(const Expression& expr, const Assumptions& assumptions) {
   if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
       ast_arg_at(expr, 0).type() != NodeType::Mul)
@@ -250,11 +299,23 @@ std::optional<Expression> product_square_rule(const Expression& expr, const Assu
   return ast_arg_at(factors_parent, 0);
 }
 
+/**
+ * @details Aplica a regra de radical sob hipóteses, priorizando potência e quadrado de produto.
+ * @param expr Expressão candidata.
+ * @param assumptions Hipóteses que habilitam a regra.
+ * @return Forma reescrita quando uma regra de radical se aplica; nullopt caso contrário.
+ */
 std::optional<Expression> radical_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = power_radical_rule(expr, assumptions)) return hit;
   return product_square_rule(expr, assumptions);
 }
 
+/**
+ * @details Remove Abs de um argumento declarado positivo.
+ * @param expr Nó Abs candidato.
+ * @param assumptions Hipóteses de positividade.
+ * @return Argumento quando positivo sob hipóteses; nullopt caso contrário.
+ */
 std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {
   if (expr.type() != NodeType::Fn || expr.fn_kind() != FnKind::Abs) return std::nullopt;
   if (ast_arg_count(expr) != 1 || !assumptions.has_positive(ast_arg_at(expr, 0)))
@@ -262,9 +323,11 @@ std::optional<Expression> absolute_rule(const Expression& expr, const Assumption
   return ast_arg_at(expr, 0);
 }
 
-// [ABSTRACT] Fatia QV2-8: paridade sob hypothesis declarada. Convenção medida do dump:
-// f(-x) chega como Fn custom com argumento mul(-1,x) — o núcleo v é extraído dessa forma.
-// Sem hypothesis nada acontece (D-honesto: nenhuma propriedade é presumida).
+/**
+ * @details Extrai o núcleo de um produto mul(-1, v) como v.
+ * @param u Produto consultado.
+ * @return Outro operando quando um fator é -1; nullopt caso contrário.
+ */
 std::optional<Expression> negated_core(const Expression& u) {
   if (u.type() != NodeType::Mul || ast_arg_count(u) != 2) return std::nullopt;
   const Rational minus_one(-1);
@@ -275,13 +338,22 @@ std::optional<Expression> negated_core(const Expression& u) {
   return std::nullopt;
 }
 
-// [ABSTRACT-S2F P4] Conflito DECLARADO: even(f) E odd(f) juntos implicam f≡0 classicamente —
-// dois comportamentos silenciosos são proibidos; com o par presente a regra de paridade fica
-// INERTE e o canal adjunto simplify_report publica a contradição NAMED.
+/**
+ * @details Testa se uma função tem hipóteses even e odd declaradas ao mesmo tempo.
+ * @param f Função consultada.
+ * @param assumptions Hipóteses inspecionadas.
+ * @return true quando even(f) e odd(f) coexistem.
+ */
 bool parity_conflicted(const Expression& f, const Assumptions& assumptions) {
   return assumptions.has_even(f) && assumptions.has_odd(f);
 }
 
+/**
+ * @details Reescreve f(−v) a partir de uma hipótese declarada de paridade de função customizada.
+ * @param expr Aplicação customizada com argumento negado.
+ * @param assumptions Hipóteses even ou odd.
+ * @return f(v) para par ou −f(v) para ímpar; nullopt sem hipótese única ou com contradição declarada.
+ */
 std::optional<Expression> parity_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
   if (parity_conflicted(expr, assumptions)) return std::nullopt;   // contradião => inerte
@@ -294,15 +366,24 @@ std::optional<Expression> parity_rule(const Expression& expr, const Assumptions&
   return std::nullopt;
 }
 
-// [ABSTRACT-S2F P4] Fold periódico: f(x+T) → f(x) quando T é EXATAMENTE o período declarado
-// (structural em qualquer ordem de operandos). Múltiplos inteiros n·T exigem prova integer(n):
-// permanecem AUSENTES até existir canal (nunca se fabrica); T/2 não muda (nenhuma regra).
+/**
+ * @details Testa se uma hipótese declara periodicidade para a função dada.
+ * @param item Hipótese consultada.
+ * @param f Função aplicada.
+ * @return true quando item é Periodic de função customizada com o mesmo nome de f.
+ */
 bool periodic_declared_for(const Assumption& item, const Expression& f) {
   // Fábrica garante subject Fn-custom; match por identidade (declaração abstrata × uso aplicado).
   return item.kind == PredicateKind::Periodic && is_custom_function(item.subject) &&
          is_custom_function(f) && custom_function_name(item.subject) == custom_function_name(f);
 }
 
+/**
+ * @details Reescreve f(x+T) como f(x) quando T é exatamente o período declarado.
+ * @param expr Aplicação customizada com argumento somado.
+ * @param assumptions Hipóteses de periodicidade.
+ * @return Aplicação sem o período quando o termo corresponde exatamente; nullopt caso contrário.
+ */
 std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
   if (ast_arg_count(expr) != 1 || ast_arg_at(expr, 0).type() != NodeType::Add) return std::nullopt;
@@ -317,6 +398,12 @@ std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assum
   return std::nullopt;
 }
 
+/**
+ * @details Aplica as regras condicionais de radical, valor absoluto, paridade, periodicidade e identidades.
+ * @param expr Expressão candidata.
+ * @param assumptions Hipóteses que habilitam as regras.
+ * @return Forma reescrita pela primeira regra aplicável; nullopt quando nenhuma se aplica.
+ */
 std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = radical_rule(expr, assumptions)) return hit;
   if (auto hit = absolute_rule(expr, assumptions)) return hit;
@@ -327,6 +414,12 @@ std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumpti
   return trig_id_node_rule(expr, assumptions, budget);
 }
 
+/**
+ * @details Reescreve recursivamente uma expressão aplicando regras sob hipóteses até estabilizar.
+ * @param expr Expressão reescrita.
+ * @param assumptions Hipóteses das regras.
+ * @return Expressão com as reescritas aplicadas nos filhos e no próprio nó.
+ */
 Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& assumptions) {
   if (expr.is_null()) return expr;
   const auto rule = hypothesis_rule(expr, assumptions);
@@ -345,6 +438,12 @@ Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& as
 
 // --- Geracao e ordenacao de candidatas ---------------------------------------------------
 
+/**
+ * @details Avalia o custo de uma expressão normalizando valores negativos de custo.
+ * @param cost Função de complexidade.
+ * @param expr Expressão avaliada.
+ * @return Custo avaliado; -1 quando a avaliação devolve valor negativo.
+ */
 long long safe_cost(const ComplexityFunction& cost, const Expression& expr) {
   const long long value = evaluate_cost(cost, expr);
   return value < 0 ? -1 : value;
@@ -354,6 +453,14 @@ long long safe_cost(const ComplexityFunction& cost, const Expression& expr) {
 // Os helpers calculam custos INTERNAMENTE para que os argumentos do call site não custem
 // nada no caminho shipped (avaliar safe_cost em args seria O(n) por chamada).
 #if defined(SYMMATH_TRACE) && SYMMATH_TRACE
+/**
+ * @details Registra no canal de tracing a geração de uma candidata de simplificação.
+ * @param cost Função de complexidade.
+ * @param index Índice da transformação.
+ * @param base Forma base.
+ * @param candidate Candidata gerada.
+ * @return Nenhum valor; apenas emite o registro de tracing quando o canal está ativo.
+ */
 void trace_candidate(const ComplexityFunction& cost, long long index,
                      const Expression& base, const Expression& candidate) {
   TRACE_STEP("simplify/candidate", base, candidate,
@@ -362,15 +469,34 @@ void trace_candidate(const ComplexityFunction& cost, long long index,
                  std::to_string(evaluate_cost(cost, candidate)));
 }
 
+/**
+ * @details Registra no canal de tracing a geração de uma candidata de cancelamento.
+ * @param base Forma base.
+ * @param cancelled Forma cancelada.
+ * @return Nenhum valor; apenas emite o registro de tracing quando o canal está ativo.
+ */
 void trace_cancel_candidate(const Expression& base, const Expression& cancelled) {
   TRACE_STEP("simplify/cancel", base, cancelled, "candidata de cancelamento gerada");
 }
 
+/**
+ * @details Registra no canal de tracing um cancelamento pulado por domínio não coberto.
+ * @param expr Expressão cujo cancelamento foi pulado.
+ * @return Nenhum valor; apenas emite o registro de tracing quando o canal está ativo.
+ */
 void trace_skipped_cancel(const Expression& expr) {
   TRACE_STEP("simplify/cancel_skipped", expr, Expression(),
              "dominio nao coberto por hypothesis: cancelamento proibido (S05/D01)");
 }
 
+/**
+ * @details Registra no canal de tracing a decisão entre entrada e resultado de simplificação.
+ * @param cost Função de complexidade.
+ * @param input_form Forma de entrada.
+ * @param result Resultado escolhido.
+ * @param kept_input true quando a entrada foi mantida.
+ * @return Nenhum valor; apenas emite o registro de tracing quando o canal está ativo.
+ */
 void trace_decision(const ComplexityFunction& cost, const Expression& input_form,
                     const Expression& result, bool kept_input) {
   TRACE_STEP("simplify/decision", input_form, result,
@@ -379,14 +505,36 @@ void trace_decision(const ComplexityFunction& cost, const Expression& input_form
                  std::to_string(safe_cost(cost, result)));
 }
 #else
+/**
+ * @details No-op de tracing para candidata quando o canal de tracing está desativado.
+ * @return Nenhum valor; sem efeito.
+ */
 inline void trace_candidate(const ComplexityFunction&, long long, const Expression&,
                             const Expression&) {}
+/**
+ * @details No-op de tracing para candidata de cancelamento quando o canal está desativado.
+ * @return Nenhum valor; sem efeito.
+ */
 inline void trace_cancel_candidate(const Expression&, const Expression&) {}
+/**
+ * @details No-op de tracing para cancelamento pulado quando o canal está desativado.
+ * @return Nenhum valor; sem efeito.
+ */
 inline void trace_skipped_cancel(const Expression&) {}
+/**
+ * @details No-op de tracing para decisão de simplificação quando o canal está desativado.
+ * @return Nenhum valor; sem efeito.
+ */
 inline void trace_decision(const ComplexityFunction&, const Expression&, const Expression&,
                            bool) {}
 #endif
 
+/**
+ * @details Testa se uma candidata já está na lista de formas geradas.
+ * @param forms Formas já listadas.
+ * @param candidate Candidata pesquisada.
+ * @return true quando alguma forma é igual à candidata.
+ */
 bool already_listed(const std::vector<Expression>& forms, const Expression& candidate) {
   for (const Expression& existing : forms)
     if (existing == candidate) return true;
@@ -402,6 +550,13 @@ struct CandidateSearch {
   bool truncated = false;
 };
 
+/**
+ * @details Acrescenta uma candidata à busca respeitando orçamento e unicidade.
+ * @param search Busca de candidatas atualizada.
+ * @param candidate Candidata acrescentada.
+ * @param options Opções com os limites de recursos.
+ * @return Nenhum valor; marca truncamento quando a candidata excede os limites e ignora duplicatas.
+ */
 void add_candidate(CandidateSearch& search, const Expression& candidate,
                    const SimplifyOptions& options) {
   if (candidate.is_null()) return;
@@ -412,10 +567,22 @@ void add_candidate(CandidateSearch& search, const Expression& candidate,
   if (!already_listed(search.forms, candidate)) search.forms.push_back(candidate);
 }
 
+/**
+ * @details Testa se o custo de uma forma é válido para ordenação.
+ * @param cost Função de complexidade.
+ * @param form Forma avaliada.
+ * @return true somente quando o custo avaliado é não negativo.
+ */
 bool cost_sortable(const ComplexityFunction& cost, const Expression& form) {
   return evaluate_cost(cost, form) >= 0;
 }
 
+/**
+ * @details Ordena as formas candidatas por custo crescente com desempate estrutural.
+ * @param options Opções com a função de custo.
+ * @param forms Formas candidatas.
+ * @return Formas com custo válido ordenadas por custo e, em empate, por ordem estrutural.
+ */
 std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
                                            std::vector<Expression> forms) {
   std::vector<Expression> filtered;
@@ -430,9 +597,11 @@ std::vector<Expression> ordered_candidates(const SimplifyOptions& options,
   return filtered;
 }
 
-// Cache do preset: os dois escopos sao constantes do programa (mesmo conteudo/ordem do
-// preset historico). A rota quente (build_candidates) liga-se a referencia estatica em vez
-// de reconstruir o vector a cada chamada; a face publica por valor copia deste cache.
+/**
+ * @details Obtém o preset de transformações por escopo em cache estático.
+ * @param scope Escopo do preset.
+ * @return Referência ao vetor de RewriteFunctors do escopo, em ordem do preset histórico.
+ */
 const std::vector<RewriteFunctor>& default_rewrite_functors_cached(TransformationScope scope) {
   static const std::vector<RewriteFunctor> automatic{{fold_rational_power_transform, nullptr},
                                                      {collect_canonical_transform, nullptr},
@@ -450,6 +619,13 @@ const std::vector<RewriteFunctor>& default_rewrite_functors_cached(Transformatio
   return scope == TransformationScope::Extended ? extended : automatic;
 }
 
+/**
+ * @details Gera, filtra e ordena as candidatas de simplificação para uma expressão.
+ * @param expr Expressão de origem.
+ * @param assumptions Hipóteses das transformações e do cancelamento.
+ * @param options Opções com transformações e limites.
+ * @return CandidateSearch com as formas ordenadas e a marca de truncamento por orçamento.
+ */
 CandidateSearch build_candidates(const Expression& expr, const Assumptions& assumptions,
                                  const SimplifyOptions& options) {
   CandidateSearch search;
@@ -486,9 +662,11 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   return search;
 }
 
-// Forma FECHADA em constantes: nenhuma Symbol/Fn na subárvore (folhas Rational/Constant;
-// Add/Mul/Pow só de constantes contam — pi/2 é Mul(1/2, pi), não uma folha) — uma
-// avaliação completa (arcsin(1) -> pi/2, exp(0*x) -> 1), não um rearranjo.
+/**
+ * @details Testa se uma árvore é fechada em constantes sem Symbol ou Fn.
+ * @param expr Árvore consultada.
+ * @return true quando não há Symbol ou Fn em qualquer profundidade.
+ */
 bool is_closed_constant(const Expression& expr) {
   if (expr.is_null()) return false;
   if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Fn) return false;
@@ -497,10 +675,13 @@ bool is_closed_constant(const Expression& expr) {
   return true;
 }
 
-// Menor custo vence; empate já resolvido pela ordenação; nada melhor => entrada.
-// Exceção de AVALIAÇÃO: candidata fechada em constantes vence mesmo com custo maior
-// (arcsin(1): 2 nós -> mul(1/2, pi): 3 nós — rejeitar por tamanho deixava o valor
-// especial não dobrado, medido). Só formas totalmente avaliadas entram nesta exceção.
+/**
+ * @details Escolhe entre entrada e candidatas ordenadas por custo com exceção de avaliação fechada.
+ * @param expr Expressão de origem.
+ * @param cost Função de complexidade.
+ * @param sorted Formas já ordenadas.
+ * @return Primeira candidata fechada em constantes quando aplicável; caso contrário, a primeira ordenada se melhorar o custo.
+ */
 Expression apply_choice(const Expression& expr, const ComplexityFunction& cost,
                         const std::vector<Expression>& sorted) {
   if (sorted.empty()) return expr;
@@ -518,6 +699,13 @@ Expression apply_choice(const Expression& expr, const ComplexityFunction& cost,
   return sorted.front();
 }
 
+/**
+ * @details Escolhe a melhor candidata ordenada registrando a decisão de tracing.
+ * @param expr Expressão de origem.
+ * @param cost Função de complexidade.
+ * @param sorted Formas já ordenadas.
+ * @return Candidata escolhida ou a entrada quando nada é melhor.
+ */
 Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
                        const std::vector<Expression>& sorted) {
   const Expression chosen = apply_choice(expr, cost, sorted);
@@ -525,8 +713,12 @@ Expression choose_best(const Expression& expr, const ComplexityFunction& cost,
   return chosen;
 }
 
-// Mesma escolha, mas com honestidade sobre a busca: se o orçamento CORTOU candidatas, o resultado
-// não convergiu — devolve ausência em vez da entrada disfarçada de resposta.
+/**
+ * @details Escolhe a melhor forma de uma busca de candidatas respeitando truncamento.
+ * @param search Busca de candidatas.
+ * @param cost Função de complexidade.
+ * @return Melhor candidata quando a busca concluiu; Expression nula quando truncada ou sem formas.
+ */
 Expression choose_searched(const CandidateSearch& search, const ComplexityFunction& cost) {
   if (search.truncated || search.forms.empty()) return Expression();
   return choose_best(search.origin, cost, search.forms);
@@ -534,6 +726,11 @@ Expression choose_searched(const CandidateSearch& search, const ComplexityFuncti
 
 }  // namespace
 
+/**
+ * @details Devolve o nome estável do escopo de transformações.
+ * @param scope Escopo cuja designação é solicitada.
+ * @return Nome ASCII do escopo, ou "?" para valor desconhecido.
+ */
 const char* transformation_scope_name(TransformationScope scope) {
   switch (scope) {
     case TransformationScope::Automatic: return "automatic";
@@ -542,18 +739,31 @@ const char* transformation_scope_name(TransformationScope scope) {
   return "?";
 }
 
-// [ROM-PAS-2] Preset na representacao leve. `default_transformations` permanece como adapter
-// legado; quem usa a face nova nunca instancia std::function. Face publica por valor:
-// delega ao cache interno (a copia para chamadores externos e aceitavel).
+/**
+ * @details Lista as transformações predefinidas por escopo na representação leve.
+ * @param scope Escopo das transformações.
+ * @return Cópia dos RewriteFunctors do preset do escopo.
+ */
 std::vector<RewriteFunctor> default_rewrite_functors(TransformationScope scope) {
   return default_rewrite_functors_cached(scope);
 }
 
+/**
+ * @details Aplica um functor de reescrita a uma expressão.
+ * @param functor Functor aplicado.
+ * @param expression Expressão reescrita.
+ * @return Resultado do functor; Expression nulo quando call é nulo.
+ */
 Expression apply_rewrite(const RewriteFunctor& functor, const Expression& expression) {
   if (!functor.call) return Expression();     // ausencia nomeada, nunca um palpite
   return functor.call(expression, functor.context);
 }
 
+/**
+ * @details Lista as transformações predefinidas por escopo na representação legada.
+ * @param scope Escopo das transformações.
+ * @return ExprFunctions adaptados do preset leve.
+ */
 std::vector<ExprFunction> default_transformations(TransformationScope scope) {
   std::vector<ExprFunction> preset;
   for (const RewriteFunctor& functor : default_rewrite_functors_cached(scope)) {
@@ -566,6 +776,13 @@ std::vector<ExprFunction> default_transformations(TransformationScope scope) {
   return preset;
 }
 
+/**
+ * @details Lista todas as formas candidatas geradas para uma expressão.
+ * @param expression Expressão candidata.
+ * @param assumptions Hipóteses das candidatas.
+ * @param options Opções com critério e transformações.
+ * @return Formas ordenadas da busca; o corte por orçamento é observável pelo tamanho da lista.
+ */
 std::vector<Expression> candidate_forms(const Expression& expression,
                                         const Assumptions& assumptions,
                                         const SimplifyOptions& options) {
@@ -574,6 +791,13 @@ std::vector<Expression> candidate_forms(const Expression& expression,
   return build_candidates(expression, assumptions, options).forms;
 }
 
+/**
+ * @details Escolhe a melhor candidata segundo o critério das opções.
+ * @param expression Expressão de origem.
+ * @param assumptions Hipóteses das candidatas.
+ * @param options Opções com o critério.
+ * @return Melhor candidata; entrada quando nada a supera.
+ */
 Expression best_candidate(const Expression& expression, const Assumptions& assumptions,
                           const SimplifyOptions& options) {
   return choose_searched(build_candidates(expression, assumptions, options), options.cost);
@@ -591,6 +815,14 @@ namespace {
 // Rebuild com filhos novos via o helper compartilhado (node_build): cópia fiel do Node
 // com payload preservado, validação de operando nulo e teto de profundidade.
 
+/**
+ * @details Simplifica recursivamente uma expressão rebuscando candidatas enquanto o custo diminui.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Opções com custo e transformações.
+ * @param depth Profundidade atual da recursão.
+ * @return Forma simplificada; entrada preservada para folhas e quando nenhuma candidata melhora.
+ */
 Expression simplify_recursive(const Expression& expression, const Assumptions& assumptions,
                               const SimplifyOptions& options, int depth) {
   if (expression.is_null()) return expression;
@@ -631,15 +863,33 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
 
 }  // namespace
 
+/**
+ * @details Simplifica uma expressão recursivamente com opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return Forma simplificada por simplify_recursive.
+ */
 Expression simplify(const Expression& expression, const Assumptions& assumptions,
                     const SimplifyOptions& options) {
   return simplify_recursive(expression, assumptions, options, 0);
 }
 
+/**
+ * @details Simplifica uma expressão sob hipóteses com opções padrão.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @return Resultado de simplify(expression, assumptions, SimplifyOptions{}).
+ */
 Expression simplify(const Expression& expression, const Assumptions& assumptions) {
   return simplify(expression, assumptions, SimplifyOptions{});
 }
 
+/**
+ * @details Simplifica uma expressão com hipóteses e opções padrão.
+ * @param expression Expressão simplificada.
+ * @return Resultado de simplify(expression, Assumptions{}, SimplifyOptions{}).
+ */
 Expression simplify(const Expression& expression) {
   return simplify(expression, Assumptions{}, SimplifyOptions{});
 }
@@ -650,9 +900,12 @@ namespace {
 
 }  // namespace
 
-// [DEC-05 fase 1 / COR-05] Consumidor receptivo: as condicoes do Guarded entram como
-// PREMISSAS (cobrindo os denominadores => cancelamento guardado permitido, S05) e saem
-// repropagadas na saida, acrescidas dos denominadores que sobreviverem na forma nova.
+/**
+ * @details Simplifica uma expressão guardada consumindo suas condições como premissas.
+ * @param guarded Expressão com condições de domínio.
+ * @param premises Premissas adicionais.
+ * @return GuardedExpression com a forma simplificada e as condições repropagadas; ausência explícita para entrada nula.
+ */
 GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& premises) {
   if (guarded.expression.is_null()) return GuardedExpression{};   // malformado: ausencia
   const Assumptions combined = conjunction(premises, guarded.conditions);
@@ -666,6 +919,13 @@ GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& 
   return GuardedExpression{result, conditions};
 }
 
+/**
+ * @details Simplifica uma expressão em escopo estendido com opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return Forma simplificada em escopo estendido quando não há lista própria de transformações.
+ */
 Expression full_simplify(const Expression& expression, const Assumptions& assumptions,
                          const SimplifyOptions& options) {
   SimplifyOptions extended = options;
@@ -674,14 +934,32 @@ Expression full_simplify(const Expression& expression, const Assumptions& assump
   return simplify_recursive(expression, assumptions, extended, 0);
 }
 
+/**
+ * @details Simplifica uma expressão em escopo estendido sob hipóteses.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @return Resultado de full_simplify(expression, assumptions, SimplifyOptions{}).
+ */
 Expression full_simplify(const Expression& expression, const Assumptions& assumptions) {
   return full_simplify(expression, assumptions, SimplifyOptions{});
 }
 
+/**
+ * @details Simplifica uma expressão em escopo estendido com hipóteses e opções padrão.
+ * @param expression Expressão simplificada.
+ * @return Resultado de full_simplify(expression, Assumptions{}, SimplifyOptions{}).
+ */
 Expression full_simplify(const Expression& expression) {
   return full_simplify(expression, Assumptions{}, SimplifyOptions{});
 }
 
+/**
+ * @details Aplica avaliação condicional sob hipóteses declaradas.
+ * @param expression Expressão refinada.
+ * @param assumptions Hipóteses das regras.
+ * @return Forma refinada; sem hipóteses que cubram a forma tende à identidade.
+ * @note Expressão nula entra e sai nula.
+ */
 Expression refine(const Expression& expression, const Assumptions& assumptions) {
   if (expression.is_null()) return expression;
   const Expression rewritten = rewrite_with_hypotheses(expression, assumptions);
@@ -706,14 +984,11 @@ Expression refine(const Expression& expression, const Assumptions& assumptions) 
   return chosen;
 }
 
-// [DES12-F] Canal adjunto de recusa ESTRUTURADA (contrato DES-12 §5). Em sucesso, a forma é
-// IDÊNTICA à da API pura (mesmo build_candidates/choose_best — delegacao por construcao); o que
-// muda é o sinal: corte por ResourceLimits (hoje ausência mudo via COR-02 choose_searched) sai
-// NAMED como ResourceLimit e a entrada nula como InvalidArgument. A identidade legítima classe-L
-// permanece None: "procurei e nada mudou" não é erro.
-// [ABSTRACT-S2F P4] Contradição DECLARADA, nunca dois comportamentos silenciosos: even(f)+odd(f)
-// implicam f≡0 classicamente — o canal adjunto publica InvalidArgument NAMED (parity_rule fica
-// inerte na API pura; a report-aqui diz POR QUÊ nada aconteceu).
+/**
+ * @details Detecta contradição even e odd declaradas para o mesmo sujeito.
+ * @param assumptions Hipóteses inspecionadas.
+ * @return Motivo "parity_conflict_even_odd" quando há sujeito com even e odd; nullopt caso contrário.
+ */
 std::optional<const char*> parity_contradiction(const Assumptions& assumptions) {
   for (const Assumption& item : assumptions.items()) {
     if (item.kind != PredicateKind::Even || item.subject.is_null()) continue;
@@ -722,6 +997,13 @@ std::optional<const char*> parity_contradiction(const Assumptions& assumptions) 
   return std::nullopt;
 }
 
+/**
+ * @details Relata a simplificação com canal estruturado de recusa.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @param options Critério, transformações e limites.
+ * @return FrontierReport com a forma idêntica à API pura em sucesso; InvalidArgument para entrada nula ou contradição de paridade e ResourceLimit "candidate_search_truncated" ao cortar.
+ */
 FrontierReport simplify_report(const Expression& expression, const Assumptions& assumptions,
                                const SimplifyOptions& options) {
   if (expression.is_null())
@@ -739,6 +1021,12 @@ FrontierReport simplify_report(const Expression& expression, const Assumptions& 
                         FailureKind::None, nullptr};
 }
 
+/**
+ * @details Relata a simplificação em escopo estendido com canal estruturado de recusa.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses da simplificação.
+ * @return FrontierReport de simplify_report em escopo estendido.
+ */
 FrontierReport full_simplify_report(const Expression& expression,
                                     const Assumptions& assumptions) {
   SimplifyOptions extended;

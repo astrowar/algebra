@@ -43,6 +43,12 @@ namespace {
 
 using densepoly::Dense;
 
+/**
+ * @details Indica se todos os coeficientes de um polinômio denso racionais estão dentro do teto de bits de numerador e denominador.
+ * @param poly polinômio a verificar
+ * @param bits teto de bits por numerador e denominador
+ * @return true somente quando nenhum coeficiente excede o teto.
+ */
 bool poly_within_bits(const Dense& poly, int bits) {
   for (const Rational& coeff : poly) {
     if (coeff.numerator().bit_length() > bits || coeff.denominator().bit_length() > bits)
@@ -51,11 +57,23 @@ bool poly_within_bits(const Dense& poly, int bits) {
   return true;
 }
 
+/**
+ * @details Nega todos os coeficientes de um polinômio denso.
+ * @param poly polinômio a negar
+ * @return polinômio com todos os coeficientes negados.
+ */
 Dense negated(Dense poly) {
   for (Rational& coeff : poly) coeff = canon_rat_neg(coeff);
   return poly;
 }
 
+/**
+ * @details Monta um resultado de isolamento recusado, com causa, falha tipada e avaliações consumidas.
+ * @param reason causa nomeada da recusa
+ * @param kind falha tipada associada
+ * @param evals unidades de avaliação consumidas
+ * @return resultado sem raízes e sem completude.
+ */
 RootIsolationResult refused(RootIsolationRefusal reason, FailureKind kind, std::size_t evals) {
   RootIsolationResult result;
   result.refusal = reason;
@@ -74,9 +92,18 @@ struct SturmNode {
 
 class Isolator {
  public:
+  /**
+   * @details Constrói um isolador de raízes para um polinômio denso, guardando seus coeficientes e os tetos de opções.
+   * @param poly_in polinômio cujas raízes reais serão isoladas
+   * @param options_in tetos de bisseção, bits de coeficiente e avaliações
+   */
   Isolator(const Dense& poly_in, const RootIsolationOptions& options_in)
       : poly(poly_in), options(options_in) {}
 
+  /**
+   * @details Isola as raízes reais distintas do polinômio guardado: primeiro as raízes racionais por varredura completa com deflação, depois as irracionais do cofator por cadeia de Sturm e bisseção, fundindo tudo em ordem crescente.
+   * @return raízes distintas com completude provada quando o orçamento fecha; recusa nomeada quando varredura, cota de Cauchy, profundidade ou avaliações estouram.
+   */
   RootIsolationResult run() {
     // --- Fase 1: raízes RACIONAIS saem PRIMERO (varredura completa de divisores, cota nomeada ---
     // internal). Cada distinta é DEFLADA por Ruffini: o cofator residual NÃO carrega raiz racional.
@@ -171,11 +198,21 @@ class Isolator {
   std::size_t evals = 0;
   bool chain_ready = false;
 
+  /**
+   * @details Divide um racional por 2 por aritmética canônica, com fallback defensivo ao próprio valor.
+   * @param value racional a dividir por 2
+   * @return metade do valor.
+   */
   Rational half_of(const Rational& value) {
     const std::optional<Rational> half = canon_rat_div(value, Rational(2LL));
     return half.value_or(value);   // divisor 2 nunca é zero: fallback apenas defensivo
   }
 
+  /**
+   * @details Conta as variações de sinal da cadeia de Sturm de Sturm num ponto racional, pulando avaliações zero e registrando avaliações consumidas.
+   * @param point ponto racional de avaliação
+   * @return número de variações de sinal da cadeia no ponto.
+   */
   std::size_t variations_at(const Rational& point) {
     ensure_chain();
     int last_sign = 0;
@@ -190,7 +227,12 @@ class Isolator {
     return variations;
   }
 
-  // Contagem de raízes distintas em (lo,hi) ABERTO; nullopt quando o teto de avaliações queimou.
+  /**
+   * @details Conta as raízes distintas do alvo no intervalo aberto (lo, hi) pela diferença de variações de sinal da cadeia de Sturm nos extremos.
+   * @param lo extremo inferior aberto
+   * @param hi extremo superior aberto
+   * @return contagem de raízes distintas, ou nullopt quando o teto de avaliações foi queimado.
+   */
   std::optional<std::size_t> count_checked(const Rational& lo, const Rational& hi) {
     if (evals > options.max_sturm_evaluations) return std::nullopt;
     const std::size_t at_lo = variations_at(lo);
@@ -198,7 +240,9 @@ class Isolator {
     return at_lo >= at_hi ? at_lo - at_hi : 0u;   // V(a)-V(b) nunca negativa (monotonicidade)
   }
 
-  // Cadeia de Sturm do ALVO construída UMA vez (determinismo: mesma sequência, mesma entrada).
+  /**
+   * @details Constrói a cadeia de Sturm do alvo uma única vez, por divisão polinomial sucessiva com remainders negados, sinalizando estouro de bits como ausência por orçamento.
+   */
   void ensure_chain() {
     if (chain_ready) return;
     chain_ready = true;
@@ -240,6 +284,13 @@ class Isolator {
 
 }  // namespace
 
+/**
+ * @details Isola as raízes reais distintas de um polinômio univariado racional: raízes racionais como singletons exatos e irracionais como intervalos racionais abertos certificados.
+ * @param poly_expression polinômio a isolar
+ * @param variable variável univariada
+ * @param options tetos de bisseção, bits de coeficiente e avaliações
+ * @return raízes em ordem crescente com completude provada; recusa nomeada para polinômio fora da família, nulo ou orçamento estourado.
+ */
 RootIsolationResult isolate_real_roots(const Expression& poly_expression,
                                        const Expression& variable,
                                        const RootIsolationOptions& options) {

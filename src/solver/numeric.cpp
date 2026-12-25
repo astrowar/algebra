@@ -36,7 +36,11 @@ using num_detail::equation_as_function;
 using num_detail::free_symbol_ids;
 
 
-// [lower, upper] simétrico em torno de value com raio = error; só para valor RASTREADO.
+/**
+ * @details Converte uma aproximação rastreada num intervalo simétrico em torno de seu valor, com raio igual ao erro.
+ * @param approximation aproximação a converter
+ * @return valor limitado com cotas [value − error, value + error]; defaults tipados de ausência quando a aproximação não é confiável.
+ */
 BoundedValue interval_of(const Approximation& approximation) {
   BoundedValue bounded;
   if (!approximation.trustworthy()) return bounded;   // ausência explícita (defaults tipados)
@@ -48,8 +52,13 @@ BoundedValue interval_of(const Approximation& approximation) {
   return bounded;
 }
 
-// Variável coordenada da equação: unknowns[i] quando presente; senão o símbolo livre ÚNICO da
-// própria equação. Ambígua (zero ou duas variáveis) => nullopt: ausência, nunca palpite.
+/**
+ * @details Determina a variável coordenada de uma equação: a incógnita pareada quando há uma, senão o único símbolo livre da própria equação.
+ * @param equation equação a inspecionar
+ * @param unknowns incógnitas pareadas
+ * @param index posição da equação
+ * @return variável coordenada, ou nullopt quando há zero ou mais de uma variável livre (ambiguidade nunca resolvida por palpite).
+ */
 std::optional<Expression> coordinate_variable(const Expression& equation,
                                              const std::vector<Expression>& unknowns,
                                              std::size_t index) {
@@ -70,6 +79,13 @@ struct SeedResult {
   Rational hi;
 };
 
+/**
+ * @details Procura um bracket verificável em torno de uma estimativa racional, expandindo a largura até encontrar troca de sinal ou atingir o limite de tentativas.
+ * @param func função a amostrar
+ * @param var variável da função
+ * @param estimate estimativa racional central
+ * @return bracket encontrado com extremidades de sinal oposto; status de não amostrável quando a avaliação falha, ou ausência de bracket quando nenhum é demonstrável perto da estimativa.
+ */
 SeedResult seed_bracket(const Expression& func, const Expression& var, const Rational& estimate) {
   SeedResult result;
   Rational width(1);
@@ -90,6 +106,11 @@ SeedResult seed_bracket(const Expression& func, const Expression& var, const Rat
   return result;   // NoBracket: nenhum bracket demonstrável perto da estimativa
 }
 
+/**
+ * @details Converte uma testemunha de busca de raiz num valor limitado, propagando seu status e falha.
+ * @param witness resultado da busca de raiz
+ * @return valor limitado com intervalo derivado do ponto encontrado, ou ausência tipada com status/failure da testemunha quando não há ponto.
+ */
 BoundedValue witnessed_value(const FindRootResult& witness) {
   if (witness.point.empty()) {
     BoundedValue absent;

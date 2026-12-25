@@ -32,16 +32,35 @@ class flat_hash_map {
   using key_type = std::string;
   using value_type = Value;
 
+  /**
+   * @details Constrói uma tabela hash vazia.
+   */
   flat_hash_map() = default;
 
-  // Lookup sem inserir: nullopt quando a chave nunca foi inserida.
+  /**
+   * @details Busca o valor associado à chave sem inseri-lo.
+   * @param key Chave buscada.
+   * @return Valor associado, ou std::nullopt se a chave nunca foi inserida.
+   */
   std::optional<Value> find(std::string_view key) const;
 
-  // Insere (key, value) se ausente. Devolve false quando a chave já existe (entrada
-  // existente preservada — sem overwrite silencioso).
+  /**
+   * @details Insere o par somente quando a chave está ausente.
+   * @param key Chave a inserir.
+   * @param value Valor a associar.
+   * @return Verdadeiro quando inserido; falso quando a chave já existe, preservando a entrada existente.
+   */
   bool insert(std::string_view key, const Value& value);
 
+  /**
+   * @details Conta os pares inseridos na tabela.
+   * @return Número de entradas ocupadas.
+   */
   std::size_t size() const;
+  /**
+   * @details Testa se a tabela está vazia.
+   * @return Verdadeiro quando não há entradas.
+   */
   bool empty() const;
 
  private:
@@ -53,13 +72,29 @@ class flat_hash_map {
 
   static constexpr std::size_t kInitialCapacity = 8;
 
+  /**
+   * @details Conta os slots alocados da tabela.
+   * @return Número de slots (potência de dois).
+   */
   std::size_t capacity() const;
 
+  /**
+   * @details Calcula o hash FNV-1a de 64 bits da chave.
+   * @param key Chave a hashear.
+   * @return Hash determinístico da chave.
+   */
   static std::uint64_t hash(std::string_view key);
 
-  // Primeiro slot com a chave OU o primeiro slot vazio (termina sempre: carga < 1).
+  /**
+   * @details Localiza o slot da chave ou o primeiro slot vazio na sequência de sondagem.
+   * @param key Chave buscada.
+   * @return Índice do slot com a chave, ou do primeiro slot vazio.
+   */
   std::size_t probe(std::string_view key) const;
 
+  /**
+   * @details Dobra a capacidade da tabela e reinsere todas as entradas ocupadas.
+   */
   void grow();
 
   std::vector<Slot> slots_;

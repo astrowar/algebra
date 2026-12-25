@@ -49,11 +49,21 @@ namespace {
 constexpr std::size_t kNodeBase = sizeof(Node);
 constexpr std::size_t kIntrusiveOwnershipOverhead = 8;
 
+/**
+ * @details Estima os bytes de um identificador na ocupação.
+ * @param id Identificador medido.
+ * @return Comprimento mais o terminador.
+ */
 std::size_t identifier_bytes(const Identifier& id) {
   // Pessimista de propósito: nome longo sai do SSO e vira alocação própria.
   return id.length() + 1;
 }
 
+/**
+ * @details Estima os bytes excedentes de um Integer além da primeira palavra.
+ * @param number Inteiro medido.
+ * @return Bytes das palavras excedentes; 0 quando cabe numa palavra.
+ */
 std::size_t integer_overflow_bytes(const Integer& number) {
   // A primeira palavra cabe dentro do objeto; as excedentes vivem em buffer separado.
   return number.limbs() > 1 ? (number.limbs() - 1) * sizeof(std::uint32_t) : 0u;

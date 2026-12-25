@@ -14,14 +14,22 @@ namespace detail {
 
 namespace {
 
-// Normaliza a linha pelo pivo: pivo vira 1 (aritmetica canonica canon_rat_* — sem segunda verdade).
+/**
+ * @details Normaliza uma linha pelo pivô, fazendo o pivô valer 1.
+ * @param row Linha a normalizar in place.
+ * @param pivot_column Coluna do pivô.
+ */
 void normalize_pivot_row(RatVec& row, std::size_t pivot_column) {
   const auto inverse = canon_rat_div(Rational{1}, row[pivot_column]);
   if (!inverse) return;   // pivo zero nunca é normalizado (chamador garante nonzero)
   for (Rational& entry : row) entry = canon_rat_mul(entry, *inverse);
 }
 
-// Zera a coluna-pivô nas demais linhas usando a linha `source` (ja com pivo unitario).
+/**
+ * @details Zera a coluna-pivô em todas as demais linhas usando a linha fonte já normalizada.
+ * @param pivot_column Coluna a zerar.
+ * @param source Linha fonte com pivô unitário.
+ */
 void eliminate_column(RatGrid& matrix, std::size_t pivot_column, std::size_t source) {
   for (std::size_t row = 0; row < matrix.size(); ++row) {
     if (row == source || matrix[row][pivot_column].is_zero()) continue;
@@ -31,14 +39,20 @@ void eliminate_column(RatGrid& matrix, std::size_t pivot_column, std::size_t sou
   }
 }
 
+/**
+ * @details Busca a primeira linha a partir de uma linha inicial com entrada não nula na coluna indicada.
+ * @return Índice da linha, ou -1 quando não há pivô não nulo.
+ */
 long long find_pivot_row(const RatGrid& matrix, std::size_t from_row, std::size_t column) {
   for (std::size_t row = from_row; row < matrix.size(); ++row)
     if (!matrix[row][column].is_zero()) return static_cast<long long>(row);
   return -1;
 }
 
-// Particular + base do nucleo a partir da Echelon reduzida [A'|d]: pivôs de coeficiente em
-// ordem; livres recebem 1 um por vetor, cada pivô cobre o seu livre com o negativo do coeficiente.
+/**
+ * @details Preenche a solução particular e a base do núcleo a partir da forma escalonada reduzida aumentada.
+ * @param columns Número de colunas de coeficientes (sem a coluna do lado direito).
+ */
 void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, std::size_t columns) {
   std::vector<long long> coeff_pivots;
   for (const long long column : reduced.pivots)
@@ -62,11 +76,19 @@ void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, 
 
 }  // namespace
 
+/**
+ * @details Lê uma expressão como Rational exato, somente quando é um literal Rational.
+ * @return Valor racional, ou std::nullopt para qualquer outra forma.
+ */
 std::optional<Rational> try_rational_entry(const Expression& value) {
   if (value.is_null() || value.type() != NodeType::Rational) return std::nullopt;
   return value.rational_value();
 }
 
+/**
+ * @details Lê o valor racional de uma forma fechada em aritmética racional pura (literais, Add/Mul de literais e potências inteiras).
+ * @return Valor exato, ou std::nullopt quando a forma envolve símbolos, constantes ou potências fora do domínio.
+ */
 std::optional<Rational> literal_rational_of(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
   if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
@@ -93,6 +115,12 @@ std::optional<Rational> literal_rational_of(const Expression& expr) {
   return std::nullopt;
 }
 
+/**
+ * @details Calcula a raiz n-ésima exata de um inteiro não negativo por busca binária.
+ * @param degree Grau da raiz (mínimo 2).
+ * @param budget Número máximo de iterações da busca.
+ * @return Raiz exata, ou std::nullopt ao esgotar o orçamento ou quando a raiz não é exata.
+ */
 std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, long long budget) {
   if (value.is_zero()) return Integer{0};
   if (value.is_negative() || degree < 2) return std::nullopt;
@@ -107,6 +135,12 @@ std::optional<Integer> integer_nth_root(const Integer& value, unsigned degree, l
   return std::nullopt;   // orcamento esgotado ou raiz nao-exata: ausencia honesta, nao truncamento
 }
 
+/**
+ * @details Calcula a raiz n-ésima exata de um Rational não negativo, separadamente em numerador e denominador.
+ * @param degree Grau da raiz (mínimo 2).
+ * @param budget Orçamento da busca binária em cada lado.
+ * @return Raiz exata, ou std::nullopt quando algum lado não extrai em Q.
+ */
 std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree, long long budget) {
   if (value.is_negative()) return std::nullopt;   // defensivo: caller so passa c^q com c>=0
   const auto num = integer_nth_root(value.numerator(), degree, budget);
@@ -115,6 +149,10 @@ std::optional<Rational> rational_nth_root(const Rational& value, unsigned degree
   return Rational(*num, *den);
 }
 
+/**
+ * @details Converte um vetor de expressões em vetor de racionais exatos.
+ * @return Vetor de racionais, ou std::nullopt quando alguma entrada não é um literal Rational.
+ */
 std::optional<RatVec> try_rational_vector(const Vector& vector) {
   RatVec values;
   values.reserve(vector.size());
@@ -126,6 +164,10 @@ std::optional<RatVec> try_rational_vector(const Vector& vector) {
   return values;
 }
 
+/**
+ * @details Converte uma matriz em grade de racionais exatos.
+ * @return Grade de racionais, ou std::nullopt quando alguma entrada não é um literal Rational.
+ */
 std::optional<RatGrid> try_rational_grid(const Matrix& matrix) {
   RatGrid grid;
   grid.reserve(static_cast<std::size_t>(matrix.rows()));
@@ -141,6 +183,10 @@ std::optional<RatGrid> try_rational_grid(const Matrix& matrix) {
   return grid;
 }
 
+/**
+ * @details Converte uma grade de racionais de volta para uma matriz de expressões.
+ * @return Matriz com inteiros como number(Integer) e frações como racional(n, d).
+ */
 Matrix grid_to_matrix(const RatGrid& grid) {
   std::vector<Vector> rows;
   rows.reserve(grid.size());
@@ -148,6 +194,10 @@ Matrix grid_to_matrix(const RatGrid& grid) {
   return value_of(Matrix::from_rows(rows));
 }
 
+/**
+ * @details Converte um vetor de racionais de volta para um vetor de expressões.
+ * @return Vetor com inteiros como number(Integer) e frações como racional(n, d).
+ */
 Vector grid_to_vector(const RatVec& values) {
   Vector result;
   result.reserve(values.size());
@@ -155,12 +205,22 @@ Vector grid_to_vector(const RatVec& values) {
   return result;
 }
 
+/**
+ * @details Subtrai dois racionais pela aritmética canônica única.
+ */
 Rational rat_sub(const Rational& a, const Rational& b) { return canon_rat_sub(a, b); }
 
+/**
+ * @details Calcula a metade exata de um racional.
+ */
 Rational rat_half(const Rational& value) {
   return canon_rat_div(value, Rational(2)).value_or(value);
 }
 
+/**
+ * @details Calcula o mínimo múltiplo comum de uma coleção de inteiros.
+ * @return MMC dos valores.
+ */
 Integer integer_lcm(const std::vector<Integer>& values) {
   Integer result{1};
   for (const Integer& value : values)
@@ -168,6 +228,10 @@ Integer integer_lcm(const std::vector<Integer>& values) {
   return result;
 }
 
+/**
+ * @details Reduz uma matriz de racionais à forma escalonada reduzida por Gauss-Jordan, escolhendo pivôs por prova de não-nulo.
+ * @return Matriz reduzida, colunas-pivô em ordem crescente e posto.
+ */
 RrefResult rat_rref(RatGrid matrix) {
   RrefResult result;
   result.reduced = std::move(matrix);
@@ -199,6 +263,10 @@ RrefResult rat_rref(RatGrid matrix) {
   return result;
 }
 
+/**
+ * @details Resolve A x = b exatamente sobre racionais, com consistência provada, posto, solução particular e base do núcleo.
+ * @return Desfecho exato do sistema; particular vazio quando inconsistente.
+ */
 ExactGauss rat_gauss_solve(const RatGrid& a, const RatVec& rhs) {
   ExactGauss result;
   result.decided = true;
@@ -228,8 +296,12 @@ ExactGauss rat_gauss_solve(const RatGrid& a, const RatVec& rhs) {
 
 namespace {
 
-// Um passo de Bareiss na coluna k: troca de linha quando o pivo e zero e elimina o restante
-// com a identidade fracionaria exata (divisao por `prev` nunca deixa resto). Falso = singular.
+/**
+ * @details Executa um passo do algoritmo de Bareiss na coluna k, trocando de linha quando o pivô é zero.
+ * @param prev Pivô anterior usado na divisão exata (1 no primeiro passo).
+ * @param sign Sinal acumulado das trocas de linha, invertido a cada troca.
+ * @return Verdadeiro quando a coluna não é singular; falso quando nenhuma linha fornece pivô não nulo.
+ */
 bool bareiss_step(std::vector<std::vector<Integer>>& matrix, std::size_t k, const Integer& prev,
                   int& sign) {
   const std::size_t n = matrix.size();
@@ -252,6 +324,10 @@ bool bareiss_step(std::vector<std::vector<Integer>>& matrix, std::size_t k, cons
 
 }  // namespace
 
+/**
+ * @details Calcula o determinante de uma matriz de inteiros pelo algoritmo de Bareiss, sem frações intermediárias.
+ * @return Determinante exato (1 para a matriz vazia, 0 para singular).
+ */
 Integer bareiss_determinant(std::vector<std::vector<Integer>> matrix) {
   if (matrix.empty()) return Integer{1};
   const std::size_t n = matrix.size();
@@ -264,6 +340,10 @@ Integer bareiss_determinant(std::vector<std::vector<Integer>> matrix) {
   return sign > 0 ? matrix[n - 1][n - 1] : -matrix[n - 1][n - 1];
 }
 
+/**
+ * @details Calcula o determinante de uma matriz racional por escalamento pelo MMC dos denominadores e Bareiss.
+ * @return Determinante exato, ou std::nullopt para matriz não quadrada.
+ */
 std::optional<Rational> rat_determinant(const RatGrid& matrix) {
   if (matrix.empty()) return Rational{1};
   if (matrix.size() != matrix[0].size()) return std::nullopt;
@@ -284,7 +364,10 @@ std::optional<Rational> rat_determinant(const RatGrid& matrix) {
 
 namespace {
 
-// Multiplica o polinômio (coeficientes em grau crescente) por (x - root).
+/**
+ * @details Multiplica um polinômio de coeficientes ascendentes por (x − root).
+ * @return Produto, com coeficientes em grau crescente.
+ */
 RatVec multiply_by_linear_factor(const RatVec& poly, const Rational& root) {
   RatVec product(poly.size() + 1, Rational{});
   for (std::size_t index = 0; index < poly.size(); ++index) {
@@ -296,6 +379,10 @@ RatVec multiply_by_linear_factor(const RatVec& poly, const Rational& root) {
 
 }  // namespace
 
+/**
+ * @details Calcula os coeficientes da interpolação de Lagrange exata pelos pontos dados.
+ * @return Coeficientes em grau crescente.
+ */
 std::vector<Rational> lagrange_coefficients(const RatVec& xs, const RatVec& ys) {
   std::vector<Rational> total(xs.size(), Rational{});
   for (std::size_t i = 0; i < xs.size(); ++i) {
@@ -320,6 +407,9 @@ std::vector<Rational> lagrange_coefficients(const RatVec& xs, const RatVec& ys) 
 // --- corpos inline extraídos do header (declarações ficam no .hpp) ---
 namespace detail {
 
+/**
+ * @details Calcula o valor absoluto exato de um racional.
+ */
 Rational rat_abs(const Rational& value) {
   return value.is_negative() ? canon_rat_neg(value) : value;
 }

@@ -30,19 +30,30 @@ struct EquivalenceQuery {
   std::size_t max_nodes = 4096;        // orcamento local de trabalho
 };
 
-/// EQUIVALÊNCIA MATEMÁTICA (não igualdade estrutural): provável-true quando a diferença
-/// canoniciza a zero (motor polinomial real sobre internal/poly_canon) ou quando uma identidade
-/// transcendental do catálogo cobre as duas formas; false quando NÃO SE PROVA — ausência de
-/// prova nunca vira palpite. Determinismo: mesmo par => mesma resposta (contrato C1).
-/// Ex.: `equivalent((x + 1) * (x - 1), x^2 - 1)` é true; `equivalent(x, y)` é false.
+/**
+ * @details Testa equivalência matemática entre duas expressões.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @return true apenas quando há prova de equivalência; ausência de prova devolve false.
+ * @note Não é igualdade estrutural; Numeric não é provado por design.
+ */
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right);
-/// Variante sob hipóteses: habilitam regras seguras condicionadas dentro do normalizador
-/// (ex.: `(b^m)^q -> b^(m*q)` só com positive(b)); sem elas a mesma pergunta pode ser false.
+/**
+ * @details Testa equivalência matemática sob hipóteses declaradas.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @param assumptions Hipóteses que habilitam regras condicionadas.
+ * @return true apenas quando há prova sob as hipóteses.
+ */
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
                 const Assumptions& assumptions);
-/// Variante com orçamento explícito (`max_nodes`): fora do orçamento devolve false
-/// ("não provei", não "são diferentes" — o canal booleano não carrega motivo;
-/// para equivalência COM domínio publicado use rational_equivalent, algebra/rational.hpp).
+/**
+ * @details Testa equivalência matemática com orçamento explícito de trabalho.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @param query Hipóteses e limite max_nodes.
+ * @return true apenas quando há prova dentro do orçamento; fora dele devolve false.
+ */
 SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
                 const EquivalenceQuery& query);
 
@@ -50,44 +61,36 @@ SYMMATH_API bool equivalent(const Expression& left, const Expression& right,
 // mentira silenciosa, então o caso vira resultado explícito (mesma filosofia de D20/D21).
 enum class OrderResult { Less, Equal, Greater, NotComparable };
 
-SYMMATH_API const char* order_result_name(OrderResult result);   // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um OrderResult.
+ * @param result Resultado consultado.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* order_result_name(OrderResult result);
 
-/// Ordenação MATEMÁTICA entre dois valores. Honestidade por tipo: só o que se prova
-/// ordena — complexos e expressões genéricas sem prova de positividade saem como
-/// `NotComparable` (ausência tipada, nunca um palpite de ordenação).
-/// Ex.: `compare_values(number(1), number(2)) == OrderResult::Less`;
-///      complexos comparados devolvem `OrderResult::NotComparable`.
+/**
+ * @details Ordena matematicamente dois valores quando a ordem é provável.
+ * @param left Primeiro valor.
+ * @param right Segundo valor.
+ * @return Menor, igual ou maior quando provável; NotComparable quando não há prova, incluindo complexos.
+ */
 SYMMATH_API OrderResult compare_values(const Expression& left, const Expression& right);
 
-// Ordem ESTRUTURAL TOTAL sobre árvores — não é ordem matemática.
-//
-// Para que serve: desempate determinístico. `candidate_forms` promete devolver as formas em custo
-// crescente com empate resolvido de forma reproduzível; `compare_values` não serve para isso (é
-// numérico e devolve NotComparable na maior parte dos casos), e `expr_equal` só responde sim/não.
-// Sem uma relação total, "determinístico" fica sem base verificável.
-//
-// Contrato: devolve -1, 0 ou +1, sempre. NÃO existe caso "incomparável": qualquer par de árvores
-// tem posição definida, porque a comparação percorre campos determinísticos (tipo, payload, filhos).
-// Antissimétrica e transitiva por construção (ordem lexicográfica sobre campos ordenáveis).
-//
-// RELAÇÃO COM operator==: expr_equal TAMBÉM lê os campos discriminantes (numeric_payload é
-// comparado bit a bit, extended_kind e fn_identity entram), então "mesma árvore?" responde junto
-// com structural_order==0. Esta função continua sendo a ORDEM TOTAL (desempate determinístico e
-// ordenação de coleções); operator== só responde identidade.
-//
-// Regras de payload, todas explícitas para não depender de coincidência de float:
-//   * Rational      — comparação exata (aritmética de Integer, sem arredondamento);
-//   * Numeric       — NaN ordena depois de qualquer valor finito, ±∞ nos extremos; dois NaN só são
-//                     iguais se os bits coincidirem (portanto reflexivo, ao contrário de ==);
-//   * Symbol/Const  — texto do Identifier, depois origem (usuário antes de gerado);
-//   * Fn            — enumerador FnKind, depois fn_identity;
-//   * tipos         — pela ordem de declaração de NodeType. Estável dentro de um build, mas NÃO é
-//                     ABI: não prometer que 3 < 5 survive entre versões.
-// Expressão nula ordena antes de tudo (ausência primeiro).
+/**
+ * @details Compara duas árvores por ordem estrutural total determinística.
+ * @param left Primeira árvore.
+ * @param right Segunda árvore.
+ * @return -1, 0 ou +1 sempre; a expressão nula ordena antes de tudo.
+ * @note Não é ordem matemática; 0 indica mesma árvore discriminante, não apenas mesmo tipo.
+ */
 SYMMATH_API int structural_order(const Expression& left, const Expression& right);
 
-// Variantes práticas: true quando left < right, e hash consistente com a ordem (para ordenar
-// coleções sem chamar structural_order N² vezes).
+/**
+ * @details Testa se left precede right na ordem estrutural total.
+ * @param left Primeira árvore.
+ * @param right Segunda árvore.
+ * @return true quando structural_order(left, right) é negativo.
+ */
 SYMMATH_API bool structural_less(const Expression& left, const Expression& right);
 
 }  // namespace symmath

@@ -19,9 +19,11 @@
 namespace symmath {
 namespace calc_integ {
 
-// Tenta construir a primitiva por fechamento da órbita de `integrand` sob diferenciação em
-// relação a `var`. Devolve a expressão primitiva (sem garantia própria — o oráculo valida)
-// ou nullopt quando a órbita não fecha no orçamento.
+/**
+ * @details Tenta construir a primitiva por fechamento da órbita de `integrand` sob diferenciação em relação a `var`.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Devolve a expressão primitiva (sem garantia própria — o oráculo valida) ou nullopt quando a órbita não fecha no orçamento.
+ */
 std::optional<Expression> closure_antiderivative(const Expression& integrand,
                                                  const Expression& var);
 

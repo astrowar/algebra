@@ -57,21 +57,28 @@ bool ode_advanced_available(OdeAdvancedFace face) {
 
 namespace {
 
-// Um sistema na forma canônica precisa ter equações, unknowns e variável para algo poder ser lido
-// deles. Os gates abaixo NÃO avaliam nada — só perguntam se há o que avaliar.
+/**
+ * @details Verifica se o sistema de EDO está declarado com equações, unknowns e variável.
+ * @return true quando os três elementos estruturais estão presentes.
+ */
 bool system_is_declared(const OdeSystem& system) {
   return !system.equations.empty() && !system.unknowns.empty() && !system.variable.is_null();
 }
 
+/**
+ * @details Verifica se ambas as bordas do intervalo são racionais.
+ * @return true quando lower e upper dobram em Rational.
+ */
 bool has_rational_bounds(const OdeRange& range) {
   const auto lower = range.lower.try_rational();
   const auto upper = range.upper.try_rational();
   return lower.has_value() && upper.has_value();
 }
 
-// Falta de sistema -> motivo. Distingue "não há nada" de "não há variável": quem depura precisa
-// saber qual campo vazio recusou, e o literal é canal estável (comparado por teste).
-// std::nullopt = sistema declarado (nenhuma falta a nomear).
+/**
+ * @details Devolve o motivo de ausência quando o sistema não está declarado.
+ * @return Literal de ausência, ou std::nullopt quando o sistema está declarado.
+ */
 std::optional<const char*> system_absence_reason(const OdeSystem& system) {
   if (system.equations.empty() || system.unknowns.empty()) return "system_without_unknowns";
   if (system.variable.is_null()) return "system_without_variable";

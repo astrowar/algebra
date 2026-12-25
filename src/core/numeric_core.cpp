@@ -54,8 +54,11 @@ NumericValue NumericValue::rational(Rational value) { return NumericValue(std::m
 NumericValue NumericValue::machine(double value) { return NumericValue(value); }
 
 namespace {
-// Kind derivado: holds_alternative<double> decide o mundo; dentro do exato, den==1 é a forma
-// normalizada de INTEIRO (rational(4,2) chega como Integer — coerente com a tabela de promoção).
+/**
+ * @details Deriva a espécie a partir do armazenamento variant.
+ * @param storage Armazenamento examinado.
+ * @return MachineReal para double; Integer para denominador 1; Rational caso contrário.
+ */
 NumericKind derived_kind(const std::variant<Rational, double>& storage) {
   if (std::holds_alternative<double>(storage)) return NumericKind::MachineReal;
   const Rational& exact = std::get<Rational>(storage);
@@ -82,11 +85,13 @@ std::optional<double> NumericValue::to_double() const {
 
 namespace {
 
-// Promoção autorizada pelo dono: qualquer operando aproximado domina — o resultado é MachineReal
-// e carrega consigo a condição de rotulação [aproximado] em toda publicação que o consuma.
-// Operando
-// exato fora do alcance de double (to_double() ausente) é AUSÊNCIA — nunca NumericValue()
-// (zero exato), que seria um resultado matemático falso e indistinguível de um legítimo.
+/**
+ * @details Aplica uma operação double após converter ambos os operandos.
+ * @param left Primeiro operando.
+ * @param right Segundo operando.
+ * @param op Operação em double.
+ * @return Resultado MachineReal; nullopt quando algum operando não tem double.
+ */
 std::optional<NumericValue> promote_mixed(const NumericValue& left, const NumericValue& right,
                                           double (*op)(double, double)) {
   const auto left_double = left.to_double();

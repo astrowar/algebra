@@ -70,6 +70,12 @@ struct ScanWorkAccount {
   std::size_t used = 0;
 };
 
+/**
+ * @details Desconta unidades de trabalho de uma varredura de fatoração respeitando o limite da conta.
+ * @param account Conta de trabalho debitada.
+ * @param units Unidades a descontar.
+ * @return true quando o desconto cabe no limite; false quando excederia, sem alterar o uso.
+ */
 bool scan_work_spend(ScanWorkAccount& account, std::size_t units) {
   if (account.used > account.limit || units > account.limit - account.used) return false;
   account.used += units;
@@ -78,16 +84,29 @@ bool scan_work_spend(ScanWorkAccount& account, std::size_t units) {
 
 // --- Aritmética racional escalar (exata; o construtor de Rational já pré-reduz) --------------
 
+/**
+ * @details Constrói um Rational a partir de um inteiro.
+ * @param value Inteiro convertido.
+ * @return Rational com o valor indicado.
+ */
 Rational rr(long long value) { return Rational(value); }
 
-// Records the first named scan-abort reason; first abort wins [SHC-195].
+/**
+ * @details Registra o primeiro motivo nomeado de interrupção de varredura.
+ * @param slot Destino do motivo, escrito somente se ainda nulo.
+ * @param reason Motivo nomeado a registrar.
+ * @return Nenhum valor; primeiro motivo vence.
+ */
 void mark_abort(const char** slot, const char* reason) {
   if (slot != nullptr && *slot == nullptr) *slot = reason;
 }
 
-// Divisão exata em rationais: versão ÚNICA é canon_rat_div (poly_canon). A cópia local
-// (mesmo corpo) foi removida — chamadores garantem divisor != 0 (q > 0 / r != 0) e tratam o
-// nullopt inalcançável como recusa honesta, nunca como palpite.
+/**
+ * @details Calcula o inverso multiplicativo de um racional.
+ * @param r Racional invertido.
+ * @return 1/r.
+ * @note Pré-condição: r != 0, garantido pelo chamador.
+ */
 Rational reciprocal_of(const Rational& r) { return Rational(r.denominator(), r.numerator()); }
 
 // Raiz quadrada exata: versao UNICA e detail::exact_sqrt (internal/sqrt_detail.hpp).
@@ -95,21 +114,34 @@ Rational reciprocal_of(const Rational& r) { return Rational(r.denominator(), r.n
 // o Newton parava de imediato e o laco de correcao subia de 1 em 1 (factor(x^2 - 1.96e18*y^2)
 // fazia ~326M iteracoes). O dono usa 2^ceil(bits/2) >= raiz e converge para baixo.
 
-// --- Conteúdo de Gauss e escala ------------------------------------------------
+/**
+ * @details Nega todos os coeficientes de um polinômio canônico.
+ * @param poly Polinômio negado.
+ * @return Polinômio com os coeficientes negados.
+ */
 CanonPoly negate_poly(const CanonPoly& poly) {
   CanonPoly out;
   for (const auto& entry : poly) out.emplace(entry.first, canon_rat_neg(entry.second));
   return out;
 }
 
+/**
+ * @details Calcula o grau total de um monômio somando seus expoentes.
+ * @param mono Monômio medido.
+ * @return Soma dos expoentes do monômio.
+ */
 long long mono_degree(const MonoKey& mono) {
   long long total = 0;
   for (const auto& pair : mono) total += pair.second;
   return total;
 }
 
-// Ordem canônica-local de "líder": grau total descendente; empate prefere coeficiente positivo
-// (evita gerar conteúdo -1 artificial em formas simétricas como x²−y²), depois lexicográfica.
+/**
+ * @details Testa se um termo candidato substitui o líder atual na ordem local.
+ * @param current Termo líder atual.
+ * @param candidate Termo candidato.
+ * @return true quando o candidato tem maior grau total, ou grau igual com coeficiente positivo preferido, ou ordem lexicográfica maior.
+ */
 bool leader_is_replaced_by(const CanonPoly::value_type& current,
                            const CanonPoly::value_type& candidate) {
   const long long dc = mono_degree(current.first);
@@ -121,6 +153,11 @@ bool leader_is_replaced_by(const CanonPoly::value_type& current,
   return candidate.first > current.first;
 }
 
+/**
+ * @details Seleciona o monômio líder de um polinômio canônico pela ordem local de grau descendente.
+ * @param poly Polinômio consultado.
+ * @return Monômio líder e seu coeficiente; nullopt para polinômio vazio.
+ */
 std::optional<CanonPoly::value_type> select_leader(const CanonPoly& poly) {
   const CanonPoly::value_type* leader = nullptr;  // busca interna sobre o contêiner; ausência vira nullopt
   for (auto it = poly.begin(); it != poly.end(); ++it)
@@ -129,6 +166,11 @@ std::optional<CanonPoly::value_type> select_leader(const CanonPoly& poly) {
   return *leader;
 }
 
+/**
+ * @details Separa um polinômio canônico em conteúdo de Gauss e parte primitiva com líder positivo.
+ * @param poly Polinômio separado.
+ * @return Par com o conteúdo e a parte primitiva; o sinal do líder fica no conteúdo.
+ */
 std::pair<Rational, CanonPoly> split_content_and_primitive(const CanonPoly& poly) {
   Rational content = content_of(poly);
   CanonPoly primitive = scale_poly(poly, reciprocal_of(content));
@@ -147,9 +189,11 @@ std::pair<Rational, CanonPoly> split_content_and_primitive(const CanonPoly& poly
 
 // --- Forma densa univariada -------------------------------------------------------------------
 
-// [POLÍTICA-STRINGS docs/politica_strings.md] átomos distintos por ID internado, devolvidos na
-// ORDEM LÉXICA histórica (atom_key_less ≡ operador< das strings — determinismo de escolha da
-// variável univariada preservado byte-a-byte; sem materializar texto).
+/**
+ * @details Lista os átomos distintos de um polinômio canônico com seus graus.
+ * @param poly Polinômio consultado.
+ * @return Pares átomo/grau total em ordem léxica de chave.
+ */
 std::vector<std::pair<AtomId, long long>> distinct_atoms(const CanonPoly& poly) {
   // [MAP-VECTOR arbitragem do dono] vector ordenado de pairs da casa (ordem léxica idêntica à
   // árvore que substitui; determinismo byte-a-byte preservado).
@@ -163,8 +207,13 @@ std::vector<std::pair<AtomId, long long>> distinct_atoms(const CanonPoly& poly) 
   return ordered;
 }
 
-// Projeta CanonPoly -> vetor denso de coeficientes na variável `atom`; false se há outro átomo ou
-// grau acima do teto (limites honestos do varredor de raízes).
+/**
+ * @details Projeta um polinômio canônico univariado em vetor denso de coeficientes.
+ * @param poly Polinômio projetado.
+ * @param atom Átomo da variável.
+ * @param out Destino dos coeficientes ascendentes.
+ * @return true quando há apenas o átomo e o grau está dentro do teto; false para outro átomo ou grau acima do teto.
+ */
 bool to_dense(const CanonPoly& poly, AtomId atom, std::vector<Rational>* out) {
   long long max_exponent = 0;
   for (const auto& entry : poly) {
@@ -185,6 +234,12 @@ bool to_dense(const CanonPoly& poly, AtomId atom, std::vector<Rational>* out) {
   return !out->empty();
 }
 
+/**
+ * @details Converte um vetor denso de coeficientes em polinômio canônico univariado.
+ * @param atom Átomo da variável.
+ * @param coeffs Coeficientes por índice de expoente.
+ * @return CanonPoly omitindo coeficientes nulos.
+ */
 CanonPoly canon_from_dense(AtomId atom, const std::vector<Rational>& coeffs) {
   CanonPoly poly;
   for (std::size_t i = 0; i < coeffs.size(); ++i) {
@@ -195,11 +250,21 @@ CanonPoly canon_from_dense(AtomId atom, const std::vector<Rational>& coeffs) {
   return poly;
 }
 
+/**
+ * @details Remove coeficientes nulos do fim de um vetor denso de coeficientes.
+ * @param coeffs Vetor ajustado em local.
+ * @return Nenhum valor; o vetor passa a terminar no último coeficiente não nulo, se houver.
+ */
 void strip_trailing_zeros(std::vector<Rational>* coeffs) {
   while (!coeffs->empty() && coeffs->back().is_zero()) coeffs->pop_back();
 }
 
-// Horner exato: delega ao dono único densepoly::horner (R1/SC-43).
+/**
+ * @details Avalia um polinômio denso racional exato pelo esquema de Horner.
+ * @param coeffs Coeficientes ascendentes.
+ * @param x Ponto de avaliação.
+ * @return Valor exato do polinômio em x.
+ */
 Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
   return densepoly::horner(coeffs, x);
 }
@@ -221,6 +286,11 @@ struct DivisorCursor {
   std::vector<long long> emitted;   // generated divisor pairs in legacy order
   bool failed = false;           // ceiling exhausted during generation
 
+  /**
+   * @details Reinicia o fluxo preguiçoso de divisores para um novo valor.
+   * @param value Inteiro cujos divisores serão enumerados.
+   * @return Nenhum valor; o cursor volta ao início sem divisores emitidos.
+   */
   void start(long long value) {
     m = value;
     i = 1;
@@ -230,10 +300,16 @@ struct DivisorCursor {
     failed = false;
   }
 
-  // Replays the generated prefix without regenerating: legacy reuses each full list once per
-  // sign pass and once per p; generation cost is charged only when newly generated.
+  /**
+   * @details Rebobina o fluxo de divisores ao prefixo já gerado sem regenerar.
+   * @return Nenhum valor; a geração já cobrada não é repetida.
+   */
   void rewind() { head = 0; }
 
+  /**
+   * @details Emite o próximo divisor gerado pelo fluxo de divisores.
+   * @return Próximo divisor na ordem legada; nullopt quando o fluxo termina ou o teto de geração é estourado.
+   */
   std::optional<long long> next() {
     if (head < emitted.size()) return emitted[head++];
     while (i <= m / i) {
@@ -254,16 +330,24 @@ struct DivisorCursor {
   }
 };
 
-// Finalizes a scan interruption through the two honest channels: the budget-truncation flag
-// (ALG-BUDGET-PARTIAL) plus the named abort literal (SHC-195/SHC-196).
+/**
+ * @details Finaliza uma interrupção de varredura pelos canais de truncamento e motivo nomeado.
+ * @param truncated Destino opcional da marca de truncamento.
+ * @param abort Destino opcional do motivo nomeado.
+ * @param reason Motivo nomeado da interrupção.
+ * @return Nenhum valor; marca truncamento e registra o motivo.
+ */
 void fail_scan(bool* truncated, const char** abort, const char* reason) {
   if (truncated != nullptr) *truncated = true;
   mark_abort(abort, reason);
 }
 
-// Cap verdict over GENERATED PREFIXES: prefix sizes never exceed the legacy full-list sizes,
-// so a crossing here implies the legacy final-size check would have aborted too
-// (verdict-equivalent for the abort decision itself).
+/**
+ * @details Testa se o produto dos prefixos de divisores cruza o teto de candidatos.
+ * @param pc Cursor de divisores p.
+ * @param qc Cursor de divisores q.
+ * @return true quando o tamanho do produto excede kMaxRootCandidates.
+ */
 bool candidate_cap_crossed(const DivisorCursor& pc, const DivisorCursor& qc) {
   return static_cast<std::size_t>(pc.emitted.size()) * qc.emitted.size() * 2 >
          static_cast<std::size_t>(kMaxRootCandidates);
@@ -271,9 +355,19 @@ bool candidate_cap_crossed(const DivisorCursor& pc, const DivisorCursor& qc) {
 
 enum class RootScanVerdict { Found, NotFound, Interrupted };
 
-// One sign pass over the two divisor streams, preserving the legacy nesting order
-// (sign outermost, then p, then q). Returns Found with *pq set, NotFound when the p-stream
-// ends naturally, or Interrupted with the failing class named through the honest channels.
+/**
+ * @details Executa uma passada de sinal sobre os fluxos de divisores preservando a ordem legada.
+ * @param trimmed Coeficientes sem zeros finais.
+ * @param sign Sinal da passada.
+ * @param pc Cursor de divisores p.
+ * @param qc Cursor de divisores q.
+ * @param budget Orçamento consumido.
+ * @param work Conta de trabalho da varredura.
+ * @param pq Destino do par p, q encontrado.
+ * @param truncated Destino opcional da marca de truncamento.
+ * @param abort Destino opcional do motivo nomeado.
+ * @return Found com *pq definido, NotFound quando o fluxo p termina naturalmente, ou Interrupted com o motivo nomeado.
+ */
 RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
                               DivisorCursor& qc, CanonBudget& budget, ScanWorkAccount& work,
                               std::pair<long long, long long>* pq, bool* truncated,
@@ -320,10 +414,17 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
   }
 }
 
-// Teorema da raiz racional: p | termo constante, q | coeficiente líder (coeficientes inteiros).
-// `truncated` (opcional) registra que a varredura MORREU POR ORÇAMENTO antes de concluir —
-// distinto de "não há raiz": quem chama não pode publicar a forma remanescente como completa.
-// [SHC-195] `abort` (opcional) names the non-budget abort class that stopped the scan early.
+/**
+ * @details Procura uma raiz racional de um polinômio univariado pelo teorema da raiz racional.
+ * @param coeffs Coeficientes ascendentes.
+ * @param budget Orçamento consumido.
+ * @param work Conta de trabalho da varredura.
+ * @param pq Destino do par p, q da raiz.
+ * @param truncated Destino opcional da marca de morte por orçamento.
+ * @param abort Destino opcional do motivo nomeado.
+ * @return true quando encontra raiz p/q; false quando não há raiz ou a varredura é interrompida.
+ * @note Exige coeficientes inteiros; truncamento por orçamento é distinto de ausência de raiz.
+ */
 bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
                         ScanWorkAccount& work, std::pair<long long, long long>* pq,
                         bool* truncated = nullptr, const char** abort = nullptr) {
@@ -354,7 +455,14 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
   return false;
 }
 
-// Divisão sintética exata pelo fator linear (q*x - p); resto não nulo => falso.
+/**
+ * @details Divide sinteticamente um polinômio pelo fator linear q*x - p.
+ * @param coeffs Coeficientes ascendentes.
+ * @param q Coeficiente da variável.
+ * @param p Termo constante do fator.
+ * @param out Destino do quociente.
+ * @return true quando a divisão é exata e o quociente é escrito; false para resto não nulo.
+ */
 bool divide_linear(const std::vector<Rational>& coeffs, long long q, long long p,
                    std::vector<Rational>* out) {
   const long long n = static_cast<long long>(coeffs.size()) - 1;
@@ -385,6 +493,12 @@ struct SquarePair {
   Rational right_coeff;
 };
 
+/**
+ * @details Extrai a raiz quadrada exata de um monômio quando expoentes e coeficiente são quadrados perfeitos.
+ * @param mono Monômio decomposto.
+ * @param coeff Coeficiente do monômio.
+ * @return Par com o monômio e o coeficiente reduzidos à metade; nullopt quando não é quadrado perfeito.
+ */
 std::optional<std::pair<MonoKey, Rational>> square_monomial(const MonoKey& mono,
                                                             const Rational& coeff) {
   MonoKey half = mono;
@@ -397,6 +511,11 @@ std::optional<std::pair<MonoKey, Rational>> square_monomial(const MonoKey& mono,
   return std::make_pair(std::move(half), *exact);
 }
 
+/**
+ * @details Reconhece um polinômio de dois termos como diferença de quadrados perfeitos.
+ * @param poly Polinômio canônico com exatamente dois termos.
+ * @return SquarePair com os dois lados reduzidos; nullopt fora da forma a² − b².
+ */
 std::optional<SquarePair> try_diff_squares(const CanonPoly& poly) {
   if (poly.size() != 2) return std::nullopt;
   const CanonPoly::value_type* positive = nullptr;
@@ -419,6 +538,11 @@ std::optional<SquarePair> try_diff_squares(const CanonPoly& poly) {
   return SquarePair{left->first, left->second, right->first, right->second};
 }
 
+/**
+ * @details Monta a soma dos quadrados correspondentes a um par de diferença de quadrados.
+ * @param sq Par com os lados reduzidos.
+ * @return Polinômio com os dois coeficientes positivos.
+ */
 CanonPoly diff_plus(const SquarePair& sq) {
   CanonPoly poly;
   poly.emplace(sq.left, sq.left_coeff);
@@ -426,6 +550,11 @@ CanonPoly diff_plus(const SquarePair& sq) {
   return poly;
 }
 
+/**
+ * @details Monta a diferença dos quadrados correspondentes a um par de diferença de quadrados.
+ * @param sq Par com os lados reduzidos.
+ * @return Polinômio com o segundo termo de coeficiente negativo.
+ */
 CanonPoly diff_minus(const SquarePair& sq) {
   CanonPoly poly;
   poly.emplace(sq.left, sq.left_coeff);
@@ -435,6 +564,13 @@ CanonPoly diff_minus(const SquarePair& sq) {
 
 // --- Recursão de fatoração ---------------------------------------------------------------------
 
+/**
+ * @details Constrói a peça linear inteira primitiva q·x − p.
+ * @param atom Átomo da variável.
+ * @param q Coeficiente da variável.
+ * @param p Termo constante, com sinal já invertido na construção.
+ * @return CanonPoly univariado q·x − p.
+ */
 CanonPoly linear_piece(AtomId atom, long long q, long long p) {
   CanonPoly piece;   // q*x - p (forma inteira primitiva; gcd(p,q)=1 por construção dos divisores)
   piece.emplace(MonoKey{{atom, 1u}}, rr(q));   // [POLÍTICA-STRINGS] id transportado direto
@@ -442,6 +578,17 @@ CanonPoly linear_piece(AtomId atom, long long q, long long p) {
   return piece;
 }
 
+/**
+ * @details Fatora um polinômio univariado por raízes racionais acumulando as peças encontradas.
+ * @param poly Polinômio univariado a fatorar.
+ * @param atom Átomo da variável.
+ * @param budget Orçamento consumido pela fatoração.
+ * @param work Conta de trabalho da varredura.
+ * @param pieces Destino das peças fatoradas.
+ * @param truncated Destino opcional da marca de truncamento por orçamento.
+ * @param abort Destino opcional do motivo nomeado de interrupção.
+ * @return Nenhum valor; as peças são acrescentadas a pieces e o truncamento é nomeado quando ocorre.
+ */
 void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
                        ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
                        const char** abort = nullptr) {
@@ -481,6 +628,17 @@ void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
   if (!remainder.empty()) pieces->push_back({remainder, 1});
 }
 
+/**
+ * @details Fatora recursivamente um polinômio por univariada ou diferença de quadrados.
+ * @param poly Polinômio a fatorar.
+ * @param budget Orçamento consumido pela recursão.
+ * @param work Conta de trabalho da varredura.
+ * @param pieces Destino das peças fatoradas.
+ * @param depth Profundidade atual da recursão.
+ * @param truncated Destino opcional da marca de truncamento por orçamento.
+ * @param abort Destino opcional do motivo nomeado de interrupção.
+ * @return Nenhum valor; polinômios irredutíveis no escopo são mantidos como peças únicas.
+ */
 void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount& work,
                     std::vector<FactorPiece>* pieces,
                     int depth, bool* truncated, const char** abort = nullptr) {
@@ -500,6 +658,11 @@ void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount&
   pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
 }
 
+/**
+ * @details Mescla peças fatoradas idênticas somando suas multiplicidades.
+ * @param pieces Peças fatoradas recebidas.
+ * @return Lista com uma peça por polinômio distinto, preservando a ordem de primeira aparição.
+ */
 std::vector<FactorPiece> merge_multiplicities(const std::vector<FactorPiece>& pieces) {   // [CONSTREF] só lê
   std::vector<FactorPiece> merged;
   for (const FactorPiece& piece : pieces) {
@@ -513,6 +676,11 @@ std::vector<FactorPiece> merge_multiplicities(const std::vector<FactorPiece>& pi
 
 }  // namespace
 
+/**
+ * @details Calcula o conteúdo de Gauss de um polinômio canônico.
+ * @param poly Polinômio consultado.
+ * @return Conteúdo racional positivo para polinômio não nulo.
+ */
 Rational content_of(const CanonPoly& poly) {
   Integer common(1);
   for (const auto& entry : poly)
@@ -525,18 +693,42 @@ Rational content_of(const CanonPoly& poly) {
   return Rational(numer, common);
 }
 
+/**
+ * @details Escala todos os coeficientes de um polinômio canônico.
+ * @param poly Polinômio escalado.
+ * @param factor Fator racional aplicado.
+ * @return Polinômio com coeficientes multiplicados pelo fator.
+ */
 CanonPoly scale_poly(const CanonPoly& poly, const Rational& factor) {
   CanonPoly out;
   for (const auto& entry : poly) out.emplace(entry.first, canon_rat_mul(entry.second, factor));
   return out;
 }
 
+/**
+ * @details Calcula o inverso multiplicativo de um racional.
+ * @param r Racional invertido.
+ * @return 1/r.
+ * @note Pré-condição: r != 0, garantido pelo chamador.
+ */
 Rational reciprocal(const Rational& r) { return reciprocal_of(r); }
 
+/**
+ * @details Escala um coeficiente racional por um fator racional.
+ * @param coeff Coeficiente escalado.
+ * @param factor Fator aplicado.
+ * @return Produto dos dois racionais.
+ */
 Rational scale_coefficient(const Rational& coeff, const Rational& factor) {
   return canon_rat_mul(coeff, factor);
 }
 
+/**
+ * @details Canonicaliza uma expressão em polinômio com registro de átomos.
+ * @param expr Expressão canonicalizada.
+ * @param assumptions Hipóteses da canonicalização.
+ * @return NormalizedPolynomial quando canonicalizável dentro do orçamento; nullopt caso contrário.
+ */
 std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assumptions& assumptions) {
   CanonBudget budget{kDefaultBudget};
   CanonAtoms atoms;
@@ -546,6 +738,12 @@ std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assu
   return out;
 }
 
+/**
+ * @details Reconstrói a expressão concreta de um polinômio canônico por grau decrescente.
+ * @param poly Polinômio reconstruído.
+ * @param atoms Registro de átomos.
+ * @return Expressão reconstruída; Expression nula quando uma chave de átomo não está no registro.
+ */
 Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
   // Renderização canônica por GRAU DECRESCENTE (prioridade): sin^3 antes de sin^2,
   // x^2 + 2*x + 1 — a forma que o matcher/unify e a leitura humana esperam.
@@ -553,6 +751,14 @@ Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
   return rendered ? *rendered : Expression();
 }
 
+/**
+ * @details Fatora um polinômio canônico sobre Q por conteúdo, raízes racionais e diferença de quadrados.
+ * @param poly Polinômio fatorado.
+ * @param budget Orçamento consumido.
+ * @param abort_reason Destino opcional do primeiro motivo nomeado de interrupção não orçamentária.
+ * @return FactorResult com conteúdo e peças; nullopt para polinômio nulo ou busca interrompida por orçamento.
+ * @note Limites não orçamentários devolvem a forma remanescente como irredutível.
+ */
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
                                       const char** abort_reason) {
   FactorResult result;

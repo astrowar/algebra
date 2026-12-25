@@ -103,7 +103,12 @@ bool constraint_from_expression(const Expression& expression, InequalityConstrai
 
 namespace {
 
-// Um filho vale como constraint atômica iff é um nó relacional binário válido.
+/**
+ * @details Indica se um filho é uma constraint atômica válida.
+ * @param child Expressão a inspecionar.
+ * @param out Destino da constraint quando reconhecida.
+ * @return true quando `child` é um nó relacional binário válido e `out` recebe a constraint.
+ */
 bool child_is_constraint(const Expression& child, InequalityConstraint* out) {
   return constraint_from_expression(child, out);
 }

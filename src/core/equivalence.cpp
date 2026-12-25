@@ -21,14 +21,25 @@ namespace symmath {
 
 namespace {
 
-// Comparação cruzada exata de racionais: única regra "menor/maior/igual", sem aproximação.
+/**
+ * @details Compara dois racionais exatamente.
+ * @param left Primeiro racional.
+ * @param right Segundo racional.
+ * @return -1, 0 ou +1.
+ */
 int compare_rational(const Rational& left, const Rational& right) {
   if (left < right) return -1;
   if (right < left) return 1;
   return 0;
 }
 
-// Portão externo de orçamento: árvores além de max_nodes não entram no normalizador.
+/**
+ * @details Testa se as árvores cabem no orçamento de trabalho.
+ * @param left Primeira árvore.
+ * @param right Segunda árvore.
+ * @param max_nodes Limite de nós por árvore.
+ * @return true quando ambas têm no máximo max_nodes nós.
+ */
 bool within_work_budget(const Expression& left, const Expression& right, std::size_t max_nodes) {
   return count_nodes(left) <= max_nodes && count_nodes(right) <= max_nodes;
 }
@@ -45,7 +56,11 @@ bool within_work_budget(const Expression& left, const Expression& right, std::si
 // (-4)^(1/2)=2I, (-1)^(-1/2)=-I. Ângulo fora da grade (ex.: (-8)^(1/3) = 1 + i√3) permanece
 // ausência honesta. exp(I·c·π) principal segue a mesma grade: exp(I·π/2)=I, exp(I·π)=-1.
 
-// Resíduo de c módulo 2 em aritmética racional exata (piso via divisão de Integer).
+/**
+ * @details Reduz um coeficiente racional módulo 2 por aritmética exata.
+ * @param c Coeficiente consultado.
+ * @return Resíduo em [0, 2).
+ */
 Rational angle_residue_mod2(const Rational& c) {
   const Integer num = c.numerator();
   const Integer den = c.denominator();
@@ -54,7 +69,11 @@ Rational angle_residue_mod2(const Rational& c) {
   return canon_rat_add(c, canon_rat_mul(Rational{-1}, Rational(k * Integer{2}, Integer{1})));
 }
 
-// (cos, sin) de ângulo múltiplo de π/2, chaveado pelo resíduo mod 2; nullopt fora da grade.
+/**
+ * @details Retorna (cos, sin) de um ângulo múltiplo de π/2.
+ * @param c Coeficiente do ângulo, em unidades de π.
+ * @return Par (cos, sin) racional quando está na grade; nullopt fora dela.
+ */
 std::optional<std::pair<Rational, Rational>> half_pi_cos_sin(const Rational& c) {
   const Rational residue = angle_residue_mod2(c);
   if (residue.is_zero()) return std::make_pair(Rational{1}, Rational{0});
@@ -64,6 +83,12 @@ std::optional<std::pair<Rational, Rational>> half_pi_cos_sin(const Rational& c) 
   return std::nullopt;
 }
 
+/**
+ * @details Monta um valor complexo canônico a partir de partes racionais.
+ * @param re Parte real.
+ * @param im Parte imaginária.
+ * @return Racional quando imaginária é zero; unidade ou complexo quando não é.
+ */
 Expression normalized_complex_value(const Rational& re, const Rational& im) {
   if (im.is_zero()) return canon_rat_expr(re);
   if (re.is_zero()) {
@@ -73,6 +98,11 @@ Expression normalized_complex_value(const Rational& re, const Rational& im) {
   return complex_number(canon_rat_expr(re), canon_rat_expr(im));
 }
 
+/**
+ * @details Dobra potências literais exatas e exp(I·c·π) na grade múltipla de π/2.
+ * @param expr Expressão examinada recursivamente.
+ * @return Forma dobrada quando provável; a própria expressão quando não há prova.
+ */
 Expression fold_principal_powers(const Expression& expr) {
   if (expr.is_null() || ast_arg_count(expr) == 0) return expr;
   std::vector<Expression> children;
@@ -133,6 +163,13 @@ Expression fold_principal_powers(const Expression& expr) {
   return rebuilt;
 }
 
+/**
+ * @details Prova equivalência pela canonicização polinomial da diferença.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @param query Hipóteses e orçamento.
+ * @return true apenas quando a diferença canônica é identicamente nula.
+ */
 bool polynomial_equivalence(const Expression& left, const Expression& right,
                             const EquivalenceQuery& query) {
   CanonBudget budget{query.max_nodes};
@@ -143,8 +180,13 @@ bool polynomial_equivalence(const Expression& left, const Expression& right,
   return canon_is_zero(canon_poly_sub(*lhs, *rhs));
 }
 
-// Fallback transcendental: identidade EXATA quando o motor de identidades prova a diferença
-// nula (tan≡sin/cos, sen²+cos²≡1, log sob hypotheses...). Sem prova, false permanece honesto.
+/**
+ * @details Prova equivalência por identidades transcendentais do catálogo.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @param query Hipóteses e orçamento.
+ * @return true apenas quando uma identidade prova a diferença nula.
+ */
 bool transcendental_equivalence(const Expression& left, const Expression& right,
                                 const EquivalenceQuery& query) {
   if (!has_identity_surface(left) && !has_identity_surface(right)) return false;
@@ -209,9 +251,12 @@ const char* order_result_name(OrderResult result) {
 
 namespace {
 
-// Comparação de ponto flutuante que NÃO depende de coincidência: NaN vai para o fim e só é igual a
-// si mesmo quando os bits coincidem. Sem isto a relação deixa de ser total (NaN != NaN furaria a
-// transitividade) e o desempate de candidate_forms ficaria dependente do compilador.
+/**
+ * @details Compara doubles de forma total, com NaN depois dos finitos.
+ * @param left Primeiro valor.
+ * @param right Segundo valor.
+ * @return -1, 0 ou +1; dois NaN são iguais apenas se os bits coincidirem.
+ */
 int compare_double(double left, double right) {
   const bool left_nan = std::isnan(left);
   const bool right_nan = std::isnan(right);
@@ -230,6 +275,12 @@ int compare_double(double left, double right) {
   return 0;                    // +0.0 e -0.0 continuam iguais: mesma posição na ordem
 }
 
+/**
+ * @details Compara identificadores por texto e, em empate, por procedência.
+ * @param left Primeiro identificador.
+ * @param right Segundo identificador.
+ * @return -1, 0 ou +1.
+ */
 int compare_identifier(const Identifier& left, const Identifier& right) {
   const int by_text = std::string_view(left.text()).compare(std::string_view(right.text()));
   if (by_text != 0) return by_text < 0 ? -1 : 1;
@@ -240,11 +291,12 @@ int compare_identifier(const Identifier& left, const Identifier& right) {
   return 0;
 }
 
-// Payload discriminante de um nó: os campos que expr_equal ignora são lidos direto do Node.
-// Cada espécie com payload próprio ganha um comparador privado; as demais (Add/Mul/Pow/Lambda/
-// Apply/Hold/List/Derivative/Extended-sem-args... Piecewise/Inactive/RootOf/Complex) não têm
-// campo além dos operandos — o modo de Hold vive em args[0], o índice de RootOf em args[1] —,
-// então a varredura lexicográfica dos filhos já as discrimina por completo.
+/**
+ * @details Compara o payload discriminante de dois nós do mesmo tipo.
+ * @param left Primeiro nó.
+ * @param right Segundo nó.
+ * @return -1, 0 ou +1; 0 quando o payload não discrimina e o desempate fica nos filhos.
+ */
 int compare_payload(const Expression& left, const Expression& right) {
   switch (left.type()) {
     case NodeType::Rational:

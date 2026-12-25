@@ -44,10 +44,12 @@ constexpr long long kMaxDenominator = 6;
 
 using Hits = std::vector<Rational>;   // expoentes racionais não-inteiros de uma família
 
-// Coleta os expoentes da ÚNICA família de radicais de `expr`; false quando aparecem duas bases
-// estruturalmente distintas (mais de uma família → a prova sai do domínio deste provador).
-// Uma família pode viver em APENAS UM lado (ex.: (√Q)² ≡ Q): a prova em Q(atomos)[S]/(S^q−b)
-// continua sound — o representante reduzido nonzero denuncia a identidade falsa.
+/**
+ * @details Coleta os expoentes da ÚNICA família de radicais de `expr`; false quando aparecem duas bases estruturalmente distintas (mais de uma família → a prova sai do domínio deste provador).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Uma família pode viver em APENAS UM lado (ex.: (√Q)² ≡ Q): a prova em Q(atomos)[S]/(S^q−b)
+ * continua sound — o representante reduzido nonzero denuncia a identidade falsa.
+ */
 bool collect_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
   if (expr.is_null()) return true;
   if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
@@ -64,8 +66,11 @@ bool collect_family(const Expression& expr, std::optional<Expression>& family, H
   return true;
 }
 
-// mmc dos denominadores dos expoentes da família, com teto kMaxDenominator; nullopt quando fora
-// do domínio (denominadores gigantes). Aritmética inteira EXATA (Integer/igcd compartilhados).
+/**
+ * @details mmc dos denominadores dos expoentes da família, com teto kMaxDenominator; nullopt quando fora do domínio (denominadores gigantes).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Aritmética inteira EXATA (Integer/igcd compartilhados).
+ */
 std::optional<long long> lcms_denominators(const Hits& left_hits, const Hits& right_hits) {
   Integer lcm{1};
   for (const Hits* side : {&left_hits, &right_hits}) {
@@ -78,13 +83,14 @@ std::optional<long long> lcms_denominators(const Hits& left_hits, const Hits& ri
   return lcm.fits_long_long() ? std::optional<long long>(lcm.to_long_long()) : std::nullopt;
 }
 
-// true quando `sym` aparece em qualquer posição da árvore (colisão com o símbolo da extensão
-// contaminaria a prova — recusa honesta).
-// mentions_symbol: versão única em internal/ast_args.hpp.
-
-// Expoente INTEIRO novo do radical substituído: m = pᵢ·(q/qᵢ), exato via canon_rat_* (única
-// aritmética racional da biblioteca). nulo quando o produto não é inteiro (improvável dado q =
-// mmc, mas recusado honestamente em vez de confiar).
+/**
+ * @details true quando `sym` aparece em qualquer posição da árvore (colisão com o símbolo da extensão contaminaria a prova — recusa honesta).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note mentions_symbol: versão única em internal/ast_args.hpp.
+ * Expoente INTEIRO novo do radical substituído: m = pᵢ·(q/qᵢ), exato via canon_rat_* (única
+ * aritmética racional da biblioteca). nulo quando o produto não é inteiro (improvável dado q =
+ * mmc, mas recusado honestamente em vez de confiar).
+ */
 std::optional<Expression> integer_exponent(const Rational& exponent, long long q) {
   const auto scaled = canon_rat_div(Rational{Integer{q}}, exponent.denominator());   // q/qᵢ exato
   if (!scaled) return std::nullopt;
@@ -93,9 +99,11 @@ std::optional<Expression> integer_exponent(const Rational& exponent, long long q
   return canon_rat_expr(value);
 }
 
-// Substituição estrutural da família: todo pow(b, pᵢ/qᵢ) torna-se S^m com m INTEIRO; o resto da
-// árvore é atravessado intacto. Expressão nula propaga recusa (nunca constrói nó com operando
-// nulo — reject() embutido fica intocado).
+/**
+ * @details Substituição estrutural da família: todo pow(b, pᵢ/qᵢ) torna-se S^m com m INTEIRO; o resto da árvore é atravessado intacto.
+ * @return Expression produzido pela operação.
+ * @note Expressão nula propaga recusa (nunca constrói nó com operando nulo — reject() embutido fica intocado).
+ */
 Expression subst_radicals(const Expression& expr, const Expression& base, const Expression& sym,
                           long long q) {
   if (expr.is_null()) return expr;
@@ -121,7 +129,10 @@ Expression subst_radicals(const Expression& expr, const Expression& base, const 
   return changed ? Expression(rebuild_node(expr, children, "integ_radical_subst")) : expr;
 }
 
-// Mescla ordenada de dois MonoKeys (união de átomos com expoentes somados) — peça da redução.
+/**
+ * @details Mescla ordenada de dois MonoKeys (união de átomos com expoentes somados) — peça da redução.
+ * @return MonoKey produzido pela operação.
+ */
 MonoKey merge_mono(const MonoKey& rest, const MonoKey& extra) {
   MonoKey merged;
   std::size_t i = 0;
@@ -145,6 +156,12 @@ MonoKey merge_mono(const MonoKey& rest, const MonoKey& extra) {
   return merged;
 }
 
+/**
+ * @details Lê o expoente do símbolo da extensão S em uma chave monominal, devolvendo 0 quando S está ausente.
+ * @param key chave monominal.
+ * @param s_atom identificador do símbolo S.
+ * @return Expoente de S na chave.
+ */
 int s_degree(const MonoKey& key, AtomId s_atom) {
   for (const auto& atom : key)
     // [POLÍTICA-STRINGS docs/politica_strings.md] comparação por ID internado — sem texto transitório.
@@ -153,10 +170,12 @@ int s_degree(const MonoKey& key, AtomId s_atom) {
   return 0;
 }
 
-// Um passo de redução: o monômio mais quente S^n·m (n ≥ q) sai de `poly` e entra como
-// Σβ∈rel c·(m·β)·S^{n−q} (o resíduo n−q em S É preservado — só n = q seria trivial).
-// A soma dos graus em S decresce estritamente (rel não contém S — garantido pela recusa
-// de colisão), logo o laço termina; o budget contém o custo.
+/**
+ * @details Um passo de redução: o monômio mais quente S^n·m (n ≥ q) sai de `poly` e entra como Σβ∈rel c·(m·β)·S^{n−q} (o resíduo n−q em S É preservado — só n = q seria trivial).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note A soma dos graus em S decresce estritamente (rel não contém S — garantido pela recusa
+ * de colisão), logo o laço termina; o budget contém o custo.
+ */
 std::optional<CanonPoly> reduce_step(const CanonPoly& poly, AtomId s_atom, long long q,
                                      const CanonPoly& rel, CanonBudget& budget) {
   for (const auto& entry : poly) {
@@ -183,9 +202,11 @@ std::optional<CanonPoly> reduce_step(const CanonPoly& poly, AtomId s_atom, long 
   return poly;
 }
 
-// Reduz `poly` módulo S^q = rel até todo monômio ter grau em S menor que q; false quando o
-// orçamento esgota (ausência honesta). Determinística: itera Monômios na ordem do mapa. Termina:
-// cada passo diminui estritamente a soma dos graus em S (rel não contém S) e o budget contém.
+/**
+ * @details Reduz `poly` módulo S^q = rel até todo monômio ter grau em S menor que q; false quando o orçamento esgota (ausência honesta).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Determinística: itera Monômios na ordem do mapa. Termina: cada passo diminui estritamente a soma dos graus em S (rel não contém S) e o budget contém.
+ */
 bool reduce_mod_radical(CanonPoly& poly, AtomId s_atom, long long q,
                         const CanonPoly& rel, CanonBudget& budget) {
   for (;;) {
@@ -199,12 +220,18 @@ bool reduce_mod_radical(CanonPoly& poly, AtomId s_atom, long long q,
   }
 }
 
-// Forma racional canônica (num/den) de um lado já com as raízes trocadas por S^Z.
+/**
+ * @details Forma racional canônica (num/den) de um lado já com as raízes trocadas por S^Z.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<CanonRatForm> rational_side(const Expression& side, CanonBudget& budget) {
   return canon_rational_form(side, Assumptions{}, budget);
 }
 
-// Produto cruzado num_l·den_r − num_r·den_l (mesma álgebra da perna [L1] do oráculo).
+/**
+ * @details Produto cruzado num_l·den_r − num_r·den_l (mesma álgebra da perna [L1] do oráculo).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<CanonPoly> cross_difference(const CanonRatForm& left, const CanonRatForm& right,
                                           CanonBudget& budget) {
   const auto across = canon_poly_mul(left.num, right.den, budget);
@@ -213,7 +240,10 @@ std::optional<CanonPoly> cross_difference(const CanonRatForm& left, const CanonR
   return canon_poly_sub(*across, *back);
 }
 
-// Núcleo da prova após coletadas base/expoentes válidas: substitui, cruza e reduz.
+/**
+ * @details Núcleo da prova após coletadas base/expoentes válidas: substitui, cruza e reduz.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool prove_in_quotient(const Expression& left, const Expression& right, const Expression& base,
                        const Expression& sym, long long q, CanonBudget& budget) {
   const Expression ls = subst_radicals(left, base, sym, q);
@@ -234,8 +264,9 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
   return canon_is_zero(poly);
 }
 
-// Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2) dos DOIS lados,
-// preservando a ordem de aparição e deduplicando por igualdade estrutural.
+/**
+ * @details Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2) dos DOIS lados, preservando a ordem de aparição e deduplicando por igualdade estrutural.
+ */
 void collect_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
   if (expr.is_null()) return;
   if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
@@ -251,11 +282,11 @@ void collect_radical_bases(const Expression& expr, std::vector<Expression>& base
     collect_radical_bases(ast_arg_at(expr, i), bases);
 }
 
-// Substituição da base velha pela nova NOS NÓS-RAIZ: pow(old_b, n/2) vira d^n · pow(new_b, n/2),
-// onde d² = old/new EXATO como racional positivo. Somente denominador 2 nesta fatia (famílias
-// circulares escaladas do grupo 1): qualquer outro expoente deixa o nó intacto e a re-coleta
-// denuncia a forma fora do domínio (false honesto). Soundness: c > 0 ⇒ √(c·b) = d·√b na raiz
-// principal (mesmo contexto genérico de confirmação — poços excetuados).
+/**
+ * @details Substituição da base velha pela nova NOS NÓS-RAIZ: pow(old_b, n/2) vira d^n · pow(new_b, n/2), onde d² = old/new EXATO como racional positivo.
+ * @return Expression produzido pela operação.
+ * @note Somente denominador 2 nesta fatia (famílias circulares escaladas do grupo 1): qualquer outro expoente deixa o nó intacto e a re-coleta denuncia a forma fora do domínio (false honesto). Soundness: c > 0 ⇒ √(c·b) = d·√b na raiz principal (mesmo contexto genérico de confirmação — poços excetuados).
+ */
 Expression subst_radical_base(const Expression& expr, const Expression& old_b,
                              const Expression& new_b, const Rational& d) {
   if (expr.is_null()) return expr;
@@ -284,15 +315,15 @@ Expression subst_radical_base(const Expression& expr, const Expression& old_b,
   return changed ? Expression(rebuild_node(expr, children, "integ_radical_absorb")) : expr;
 }
 
-// [BUG-INT/campanha grupo 1] ABSORÇÃO DE BASES ESCALADAS: quando os dois lados apresentam radicais
-// cujas bases são proporcionais por um racional POSITIVO quadrado-perfeito c = d², reescreve
-// pow(c·B_target, n/2) → d^n · pow(B_target, n/2) em ambos os lados ANTES da coleta — a família
-// colapsa para uma única base e a prova no quociente S^q=b existente cobre o par.
-// Motivo matemático: d/dx arcsin(x/a) produz base 1−x²/a² enquanto o integrando traz a²−x² — as
-// bases diferem apenas pelo fator racional 1/a² (√(1−x²/9) ≡ √(9−x²)/3). Sem esta perna o provador
-// devolvia false honesto para identidades VERDADEIRAS de formas circulares escaladas.
-// Fail-closed: fator não-proporcional, negativo ou não-quadrado-perfeito, expoente com denominador
-// ≠ 2 ou colapso incompleto → nullopt (o fluxo antigo segue e devolve false honesto).
+/**
+ * @details [BUG-INT/campanha grupo 1] ABSORÇÃO DE BASES ESCALADAS: quando os dois lados apresentam radicais cujas bases são proporcionais por um racional POSITIVO quadrado-perfeito c = d², reescreve pow(c·B_target, n/2) → d^n · pow(B_target, n/2) em ambos os lados ANTES da coleta — a família colapsa para uma única base e a prova no quociente S^q=b existente cobre o par.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Motivo matemático: d/dx arcsin(x/a) produz base 1−x²/a² enquanto o integrando traz a²−x² — as
+ * bases diferem apenas pelo fator racional 1/a² (√(1−x²/9) ≡ √(9−x²)/3). Sem esta perna o provador
+ * devolvia false honesto para identidades VERDADEIRAS de formas circulares escaladas.
+ * Fail-closed: fator não-proporcional, negativo ou não-quadrado-perfeito, expoente com denominador
+ * ≠ 2 ou colapso incompleto → nullopt (o fluxo antigo segue e devolve false honesto).
+ */
 std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
     const Expression& left, const Expression& right) {
   std::vector<Expression> bases;

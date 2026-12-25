@@ -30,6 +30,13 @@ namespace calc_detail {
 
 namespace {
 
+/**
+ * @details Substitui recursivamente um símbolo por uma forma em toda a árvore.
+ * @param expr Expressão percorrida.
+ * @param var Símbolo substituído.
+ * @param replacement Forma substituta.
+ * @return Expressão com as ocorrências do símbolo substituídas; entrada preservada quando nada muda.
+ */
 Expression subst_node(const Expression& expr, const Expression& var, const Expression& replacement) {
   if (expr.is_null()) return expr;
   if (expr.type() == NodeType::Symbol) {
@@ -75,16 +82,13 @@ struct FoldPiece {
   Rational coeff{1};                       // coeficiente racional acumulado do legacy
 };
 
-// Nó resíduo O(...) em qualquer profundidade: marca o termo como NÃO-fundível (assíntota).
-// Deduplicação/contagem estrutural antiga (ordem de aparição preservada — determinismo sem
-// hash próprio). DUAS categorias com SEMÂNTICA MATEMATICAMENTE DISTINTA:
-//   * absorb=true (resíduos O(...)): ABSORÇÃO DE SÉRIE — O(x²)+O(x²)=O(x²); primeiro exemplar
-//     vence, multiplicidade ignorada (contrato INT-04/truncate_to_order, intocado);
-//   * absorb=false (formas fora do domínio polinomial, ex. expoente negativo/fracionário):
-//     BUG DE SONORIDADE corrigido em INT-03 — termos structuralmente IGUAIS em uma soma SÃO
-//     aditivos: ½q⁻¹+½q⁻¹ = q⁻¹ e √x+√x = 2√x. A dedup pura descartava operandos presentes
-//     (saída FALSA) e tornava impossível qualquer prova por derivação de integrandos com
-//     expoente ≤ −2 (o oráculo recebia dado errado antes de qualquer perna).
+/**
+ * @details Acrescenta um termo legado à lista de peças de dobra.
+ * @param pieces Peças acumuladas, atualizadas.
+ * @param folded Termo já dobrado.
+ * @param absorb true para resíduos O(...), com absorção; false para formas não polinomiais.
+ * @return Nenhum valor; termos não absorventes fundem por resto igual com coeficiente racional acumulado.
+ */
 void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded,
                       bool absorb) {
   // Legacy NÃO-absorvente: extrai o coeficiente racional de um Mul (fold_product já
@@ -114,8 +118,13 @@ void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded,
   pieces.push_back(piece);
 }
 
-// Roteia um termo já dobrado: polynomial-like sem resíduo entra no grupo canônico da sua
-// assinatura; o resto segue o caminho antigo. Polinômio identicamente nulo desaparece (é 0).
+/**
+ * @details Roteia um termo dobrado para grupo canônico ou caminho legado.
+ * @param folded Termo já dobrado.
+ * @param pieces Peças acumuladas, atualizadas.
+ * @param fold Estado de dobra com orçamento e átomos.
+ * @return Nenhum valor; polinômios identicamente nulos desaparecem.
+ */
 void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, LikeFold& fold) {
   if (contains_residual(folded)) { push_legacy_term(pieces, folded, true); return; }
   const auto poly = canon_polynomial(folded, Assumptions{}, fold.budget, &fold.atoms);
@@ -129,17 +138,24 @@ void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, L
   pieces.push_back(piece);
 }
 
-// Grupo canônico acumulado como expressão concreta (render determinística da camada compartilhada).
-// Nulo <=> grupo anulou por completo (ou átomo não registrado — impossível: cada membro registrou
-// os seus átomos durante canon_polynomial; defensively mantém-se a ausência em vez de palpite).
+/**
+ * @details Renderiza um grupo canônico acumulado como expressão concreta.
+ * @param fold Estado de dobra com grupos e átomos.
+ * @param sig Assinatura do grupo.
+ * @return Expressão renderizada; nullopt quando o grupo é ausente ou anulou por completo.
+ */
 std::optional<Expression> render_like_group(const LikeFold& fold, const std::vector<MonoKey>& sig) {
   const auto found = fold.groups.find(sig);
   if (found == fold.groups.end() || canon_is_zero(found->second)) return std::nullopt;
   return canon_render(found->second, fold.atoms, CanonRenderOrder::DegreeDesc);
 }
 
-// Monte a soma final: grupos fundidos saem na posição de primeira aparição; termos legados mantêm
-// a deduplicação estrutural antiga entre si (e contra o que já foi emitido — conservador).
+/**
+ * @details Monta a soma final a partir de peças dobradas na posição de primeira aparição.
+ * @param pieces Peças dobradas.
+ * @param fold Estado de dobra com grupos e átomos.
+ * @return Soma montada com grupos fundidos e termos legados preservando deduplicação estrutural.
+ */
 std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, const LikeFold& fold) {
   std::vector<Expression> rest;
   std::vector<std::vector<MonoKey>> emitted;
@@ -162,8 +178,11 @@ std::vector<Expression> assemble_fold(const std::vector<FoldPiece>& pieces, cons
   return rest;
 }
 
-// Nó exponencial normalizado do fator: e^t como está; Pow(e^t, k racional) → e^{k·t}
-// ((e^z)^k = e^{kz} incondicional sob log principal — e^z nunca cruza o corte).
+/**
+ * @details Normaliza um fator como nó exponencial de identidade e^t.
+ * @param factor Fator consultado.
+ * @return Nó Exp original ou Pow(e^t, k) convertido a e^(k·t); nullopt fora dessas formas.
+ */
 std::optional<Expression> exponential_node_of(const Expression& factor) {
   if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Exp &&
       ast_arg_count(factor) == 1)
@@ -178,8 +197,11 @@ std::optional<Expression> exponential_node_of(const Expression& factor) {
                  {fold_exact(make_mul({canon_rat_expr(*power), ast_arg_at(base, 0)}))});
 }
 
-// [POLÍTICA-STRINGS docs/politica_strings.md] devolve a VIEW da identidade canônica do nó —
-// sem cópia transitória: comparação é byte-a-byte idêntica à das strings históricas.
+/**
+ * @details Obtém a view da identidade canônica de um nó exponencial.
+ * @param node Nó consultado.
+ * @return Identidade textual do nó Fn; view vazia para não-Fn.
+ */
 std::string_view exp_identity_of(const Expression& node) {
   const Expression base = node.type() == NodeType::Pow ? ast_arg_at(node, 0) : node;
   /* [NODE-UNION] identity pertence apenas a nós Fn; fora dele não há membro ativo para ler. */
@@ -187,11 +209,12 @@ std::string_view exp_identity_of(const Expression& node) {
   return base.node()->fn_payload.identity.text();
 }
 
-// Fusão e^a·e^b = e^{a+b} entre fatores do MESMO produto (incondicional sob log principal);
-// expoente zero dobra via ponto notável (exp 0 = 1) no fold posterior. Destrava formas
-// definicionais hiperbólicas: sinh/(cosh−sinh) vira (e^{2x}−1)/2 na cadeia de linhas.
-// Soma de expoentes com canonicalizacao de ZERO: exp(add(-x, x)) vira exp(0) (que dobra a 1),
-// eliminando o fator -- necessario para formas tipo (e^x - e^{-x}) * e^{x} colaterarem.
+/**
+ * @details Soma dois expoentes de exponenciais cancelando soma canonicamente nula.
+ * @param left_arg Primeiro expoente.
+ * @param right_arg Segundo expoente.
+ * @return Soma dobrada, ou número 0 quando canonicamente nula.
+ */
 Expression merge_exponent(const Expression& left_arg, const Expression& right_arg) {
   const Expression sum = fold_exact(make_add({left_arg, right_arg}));
   CanonBudget budget{512};
@@ -200,12 +223,20 @@ Expression merge_exponent(const Expression& left_arg, const Expression& right_ar
   return sum;
 }
 
-// Âncora viva para fusão: nó Exp com argumento indexável em [0]. A dobra anterior pode ter
-// colapsado o âncora a escalar (exp(0)=1 dobra via ponto notável) — aí args()[0] é OOB.
+/**
+ * @details Testa se um nó é Exp com argumento indexável.
+ * @param e Nó consultado.
+ * @return true somente para Fn Exp com ao menos um argumento.
+ */
 bool exp_anchor_alive(const Expression& e) {
   return e.type() == NodeType::Fn && e.fn_kind() == FnKind::Exp && ast_arg_count(e) != 0;
 }
 
+/**
+ * @details Funde fatores exponenciais da mesma identidade somando seus expoentes.
+ * @param rest Fatores restantes do produto.
+ * @return Lista com exponenciais fundidos por identidade, preservando os demais fatores.
+ */
 std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {   // [CONSTREF] só lê
   std::vector<bool> consumed(rest.size(), false);
   std::vector<Expression> out;
@@ -236,10 +267,12 @@ std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {
   return changed ? out : rest;
 }
 
-// Potência exata de base racional: expoente INTEIRO usa num_detail::exact_power (sinal
-// preservado por Integer::pow — flip de sinal LOCAL seria flip duplo, BUG histórico); expoente
-// RACIONAL usa exact_rational_power (raiz n-ésima exata + auto-conferência), o que faz dobrar
-// potências como 4^(−1/2)=1/2 e destrava série/integrais em pontos onde a avaliação era exata.
+/**
+ * @details Calcula potência exata de base racional com expoente inteiro ou racional.
+ * @param base Base racional.
+ * @param exponent Expoente.
+ * @return Valor exato quando provado; nullopt quando o expoente excede long long ou não há valor exato.
+ */
 std::optional<Expression> exact_power(const Rational& base, const Rational& exponent) {
   if (!exponent.numerator().fits_long_long()) return std::nullopt;
   const auto value =
@@ -250,9 +283,12 @@ std::optional<Expression> exact_power(const Rational& base, const Rational& expo
   return canon_rat_expr(*value);
 }
 
-// Pontos notáveis com valor RACIONAL exato: TABELA ÚNICA vive em numeric/num_detail
-// (fn_notable_value); este adapter só converte Rational -> Expression. arccos(0) = pi/2 é constante
-// (não racional) e fica de fora — honestidade.
+/**
+ * @details Obtém o valor racional exato de uma função em ponto notável.
+ * @param kind Função avaliada.
+ * @param arg Argumento racional.
+ * @return Valor racional exato quando há ponto notável; nullopt caso contrário.
+ */
 std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
   const auto point = arg.try_rational();
   if (!point) return std::nullopt;
@@ -261,12 +297,11 @@ std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
   return canon_rat_expr(*value);
 }
 
-// --- [SER-NOTABLE] valores exatos fora-de-zero no lado CALCULUS -----------------------------
-// [GAP-AX/SHC-088] Camada DELEGANTE da tabela TRG-03: os DADOS (marcas de quartos e valores
-// inteiros) vivem dona-única em internal/notable_angles.cpp; aqui fica apenas o LEITOR do ângulo
-// (ângulo = c·π lido estruturalmente como Mul{c∈ℚ, átomo pi()}; resíduo mod período com guarda
-// própria de recursos). Antes havia um espelho literal das marcas neste arquivo — fundido no dono.
-// Polos (tan ≡ ½ mod 1) e k fora dos marcas são AUSÊNCIA honesta — nunca infinito fabricado.
+/**
+ * @details Lê o coeficiente de um ângulo na forma c·π.
+ * @param arg Ângulo lido estruturalmente.
+ * @return Coeficiente racional c de c·π; nullopt sem átomo pi ou com folha fora do padrão.
+ */
 std::optional<Rational> pi_angle(const Expression& arg) {
   Rational factor(1);
   bool saw_pi = false;
@@ -283,7 +318,12 @@ std::optional<Rational> pi_angle(const Expression& arg) {
   return factor;
 }
 
-// Resíduo em [0, período): (n mod d·P)/d mantendo denominador d (Rational normaliza na fábrica).
+/**
+ * @details Reduz um ângulo racional a resíduo no intervalo de um período.
+ * @param angle Ângulo racional.
+ * @param period Período.
+ * @return Resíduo em [0, período); nullopt para numerador fora de long long ou denominador acima de 4096.
+ */
 std::optional<Rational> angle_residue(const Rational& angle, long long period) {
   const Integer& denominator = angle.denominator();
   if (!angle.numerator().fits_long_long() || denominator > Integer(4096)) return std::nullopt;
@@ -293,6 +333,12 @@ std::optional<Rational> angle_residue(const Rational& angle, long long period) {
   return Rational(Integer(rem), denominator);
 }
 
+/**
+ * @details Obtém o valor exato de uma função trigonométrica em um múltiplo de pi.
+ * @param kind Função trigonométrica avaliada.
+ * @param arg Ângulo na forma de múltiplo de pi.
+ * @return Valor exato quando o ângulo reduz a uma marca conhecida; nullopt fora das marcas ou polos.
+ */
 std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
   const auto angle = pi_angle(arg);
   if (!angle) return std::nullopt;
@@ -303,11 +349,12 @@ std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
 
 // pi_scaled: versão única em internal/special_values.hpp.
 
-// Linhas das inversas no RAMO PRINCIPAL: os DADOS (pares magnitude→múltiplo-de-π, incluindo as
-// linhas cruas de arccos negativo) vivem dona-única em internal/notable_angles.cpp
-// ([GAP-AX/SHC-088]); aqui fica só a política de ramo — negativos por FLIP DE SINAL nas funções
-// ÍMPARES (arcsin/arctan); arccos NÃO é ímpar — suas linhas negativas são explícitas na tabela.
-// Formas negativas sobre radicais seguem AUSENTES até consumidor real pedir (prioridade nº1 = tamanho).
+/**
+ * @details Obtém o valor exato de uma função trigonométrica inversa em ramo principal.
+ * @param kind Função inversa avaliada.
+ * @param arg Argumento consultado.
+ * @return Valor exato na tabela de linhas; nullopt fora das linhas conhecidas.
+ */
 std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg) {
   if (const auto raw = internal::inverse_raw_row(kind, arg))
     return pi_scaled(raw->first, raw->second);                // arccos(-1)=π, arccos(-1/2)=2π/3
@@ -325,13 +372,12 @@ std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg)
   return pi_scaled(flip ? -row->first : row->first, row->second);
 }
 
-// Identidades LOCAIS fora-de-zero (lote FASE-B): as três regras que o núcleo já podia provar e
-// não dobrava — log(e)=1 (borda em `euler()`), arctan(±1)=±π/4 (ramo principal sem ambiguidade;
-// fecha ∫₀¹dx/(x²+1)=π/4) e e¹=e (colapso de constantes em centro≠0, [TRG-03d]). A TABELA de
-// pontos notáveis RACIONAIS continua sendo dona única em num_detail::fn_notable_value; os demais
-// valores notáveis fora-de-zero ([SER-NOTABLE]: sin/cos/tan em c·π e inversas em pontos padrão)
-// têm dona-única em internal/notable_angles.cpp ([GAP-AX/SHC-088]) — quem foge delas segue
-// AUSENTE (polos, sextos, cos(1)…).
+/**
+ * @details Aplica identidades locais fora de zero para log, exp, arctan e valores notáveis.
+ * @param kind Função avaliada.
+ * @param children Argumentos da função.
+ * @return Valor dobrado quando uma identidade local se aplica; nullopt caso contrário.
+ */
 std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Expression>& children) {
   if (children.size() != 1) return std::nullopt;
   if (kind == FnKind::Log && children.front().type() == NodeType::Constant &&
@@ -353,6 +399,11 @@ std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Exp
   return std::nullopt;
 }
 
+/**
+ * @details Dobra exatamente um nó de função após dobrar seus filhos.
+ * @param expr Nó de função a dobrar.
+ * @return Valor exato quando um ponto notável ou identidade local se aplica; caso contrário, o nó com os filhos dobrados.
+ */
 Expression fold_fn(const Expression& expr) {
   std::vector<Expression> children;
   const std::size_t arg_count = ast_arg_count(expr);
@@ -375,12 +426,12 @@ Expression fold_fn(const Expression& expr) {
 
 }  // namespace
 
-// [LAMBERT] W(u·e^u) = u só na faixa do ramo: W_0 exige u ≥ −1; W_−1 exige u ≤ −1.
-// Padrão AMPLIO: o argumento é um produto com exatamente UM fator exp(v) e os demais
-// fatores formam u (dobrado); u == v é decidido por equivalent() (não por igualdade
-// estrutural — 4·(a+1) e 4a+4 casam). Guarda de faixa: u racional literal decide por
-// aritmética exata; caso contrário, finite_real_sign(u+1) decide quando a forma o
-// permite (produto/potência de literais). Indecidível (ex.: u = −e/(e+1)) => fora.
+/**
+ * @details Aplica a identidade W(u·e^u) = u quando a faixa do ramo é decidível.
+ * @param kind LambertW ou LambertWm1.
+ * @param children Argumento da função.
+ * @return u quando padrão e faixa são decididos; nullopt fora do padrão ou faixa indecidível.
+ */
 std::optional<Expression> lambert_self_identity(FnKind kind,
                                                 const std::vector<Expression>& children) {
   if ((kind != FnKind::LambertW && kind != FnKind::LambertWm1) || children.size() != 1)
@@ -426,6 +477,11 @@ std::optional<Expression> lambert_self_identity(FnKind kind,
   return std::nullopt;
 }
 
+/**
+ * @details Dobra exatamente a soma de uma lista de termos.
+ * @param terms Termos somados.
+ * @return Soma dobrada exata, preservando termos não exatos e infinito estendido quando aplicável.
+ */
 Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
   // Dobra cada termo UMA vez; a decisão de infinito (±∞ + só finitos reais) é o bloco
   // ÚNICO extended_sum_value (mesmo de candidate_impl) — antes esta lógica vivia duplicada.
@@ -449,6 +505,11 @@ Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só 
   return rest.size() == 1 ? rest.front() : make_add(rest);
 }
 
+/**
+ * @details Dobra exatamente o produto de uma lista de fatores.
+ * @param factors Fatores multiplicados.
+ * @return Produto dobrado exato, preservando fatores não exatos e infinito estendido quando aplicável.
+ */
 Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   // Dobra cada fator UMA vez; a decisão de infinito (c · (±∞)^k) é o bloco ÚNICO
   // extended_product_value (mesmo de candidate_impl) — antes esta lógica vivia duplicada.
@@ -481,6 +542,11 @@ Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
+/**
+ * @details Dobra recursivamente potências de base racional com expoente racional exato.
+ * @param expr Expressão percorrida.
+ * @return Expressão com potências perfeitas provadas dobradas; potências não perfeitas permanecem.
+ */
 Expression fold_rational_powers(const Expression& expr) {
   if (expr.is_null() || ast_arg_count(expr) == 0) return expr;
   std::vector<Expression> children;
@@ -506,6 +572,11 @@ Expression fold_rational_powers(const Expression& expr) {
   return value ? canon_rat_expr(*value) : rebuilt;
 }
 
+/**
+ * @details Dobra exatamente um nó de potência quando seu valor é exato.
+ * @param expr Nó de potência a dobrar.
+ * @return Valor dobrado ou nó preservado quando não exato; 0^0 permanece intacto.
+ */
 Expression fold_pow(const Expression& expr) {
   if (ast_arg_count(expr) != 2) return expr;
   const Expression base = fold_exact(ast_arg_at(expr, 0));
@@ -558,39 +629,132 @@ struct BasePower {
   Expression exponent;
 };
 
+/**
+ * @details Representa um fator como par base-expoente, tratando fator nu como expoente 1.
+ * @param factor Fator representado.
+ * @return Par com a base e o expoente; Pow de dois argumentos usa seus próprios base e expoente.
+ */
 BasePower as_powered_factor(const Expression& factor) {
   if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2)
     return BasePower{ast_arg_at(factor, 0), ast_arg_at(factor, 1)};
   return BasePower{factor, number(1)};
 }
 
-std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
-  std::vector<Expression> out;
-  std::vector<bool> consumed(factors.size(), false);
+/**
+ * @details Funde potências da mesma base somando expoentes segundo a regra indicada.
+ * @param factors Fatores do produto.
+ * @param sum_exponents Regra de soma de expoentes.
+ * @param preserve_mul_base Se true, preserva Pow de base Mul sem fusão.
+ * @param absorb_unitary_fractions Se true, absorve 1/n e -1/n em grupo Pow de base n.
+ * @param fold_result Se true, dobra cada fator final com fold_exact.
+ * @return Lista de fatores fundidos quando há fusão; nullopt quando nada funde.
+ */
+std::optional<std::vector<Expression>> merge_power_factors(
+    const std::vector<Expression>& factors,
+    const std::function<std::optional<Expression>(const Expression&, const Expression&)>& sum_exponents,
+    bool preserve_mul_base, bool absorb_unitary_fractions, bool fold_result) {
+  std::vector<Expression> bases;
+  std::vector<Expression> exponents;
+  std::vector<bool> group_from_pow;   // guarda: fator nu só funde em grupo criado por Pow
+  std::vector<Expression> preserved;
   bool merged_any = false;
-  for (std::size_t i = 0; i < factors.size(); ++i) {
-    if (consumed[i]) continue;
-    const BasePower mine = as_powered_factor(factors[i]);
-    Expression sum = mine.exponent;
-    for (std::size_t j = i + 1; j < factors.size(); ++j) {
-      if (consumed[j]) continue;
-      const BasePower other = as_powered_factor(factors[j]);
-      if (!expr_equal(other.base, mine.base)) continue;
-      const Expression merged = fold_exact(make_add({sum, other.exponent}));
-      if (merged.is_null()) continue;   // soma de expoentes não dobra: fatores separados
-      sum = merged;
-      consumed[j] = true;
+  for (const Expression& factor : factors) {
+    Expression base;
+    Expression exponent;
+    bool is_pow = false;
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      if (preserve_mul_base && ast_arg_at(factor, 0).type() == NodeType::Mul) {
+        preserved.push_back(factor);   // base Mul: preservado sem fusão (guarda do ODE)
+        continue;
+      }
+      base = ast_arg_at(factor, 0);
+      exponent = ast_arg_at(factor, 1);
+      is_pow = true;
+    } else {
+      if (preserve_mul_base) {
+        bool has_pow_group = false;
+        for (std::size_t s = 0; s < bases.size(); ++s)
+          if (group_from_pow[s] && expr_equal(bases[s], factor)) has_pow_group = true;
+        if (!has_pow_group) {
+          preserved.push_back(factor);
+          continue;
+        }
+      }
+      base = factor;
+      exponent = number(1);
+    }
+    std::size_t slot = 0;
+    while (slot < bases.size() && !expr_equal(bases[slot], base)) ++slot;
+    if (slot == bases.size()) {
+      bases.push_back(base);
+      exponents.push_back(exponent);
+      group_from_pow.push_back(is_pow);
+    } else {
+      const auto merged = sum_exponents(exponents[slot], exponent);
+      if (!merged) {
+        preserved.push_back(make_pow(base, exponent));
+        continue;
+      }
+      exponents[slot] = *merged;
       merged_any = true;
     }
-    if (expr_equal(sum, number(0))) continue;   // b^0 = 1: fator sai do produto
-    // Dobra o fator fundido: pow(2, 1/2+1/2) → pow(2, 1) → 2 (antes ficava pow(2,1)).
-    const Expression merged_factor = fold_exact(make_pow(mine.base, sum));
-    out.push_back(merged_factor.is_null() ? make_pow(mine.base, sum) : merged_factor);
   }
-  return merged_any ? out : factors;
+  if (absorb_unitary_fractions) {
+    for (std::size_t pi = 0; pi < preserved.size();) {
+      const auto rat = preserved[pi].try_rational();
+      if (!rat || rat->numerator().abs() != Integer{1}) { ++pi; continue; }
+      const Expression reciprocal_base =
+          canon_rat_expr(rat->is_negative() ? -rat->denominator() : rat->denominator());
+      std::size_t slot = 0;
+      while (slot < bases.size() && !expr_equal(bases[slot], reciprocal_base)) ++slot;
+      if (slot == bases.size()) { ++pi; continue; }
+      const auto merged = sum_exponents(exponents[slot], number(-1));
+      if (!merged) { ++pi; continue; }
+      exponents[slot] = *merged;
+      merged_any = true;
+      preserved.erase(preserved.begin() + static_cast<std::ptrdiff_t>(pi));
+    }
+  }
+  if (!merged_any) return std::nullopt;   // sem fusão: forma original preservada
+  std::vector<Expression> result = preserved;
+  for (std::size_t i = 0; i < bases.size(); ++i) {
+    if (expr_equal(exponents[i], number(0))) continue;   // b^0 = 1: sai do produto
+    result.push_back(expr_equal(exponents[i], number(1)) ? bases[i]
+                                                         : make_pow(bases[i], exponents[i]));
+  }
+  if (fold_result) {
+    for (Expression& factor : result) {
+      const Expression folded = fold_exact(factor);
+      if (!folded.is_null()) factor = folded;
+    }
+  }
+  if (result.empty()) return std::vector<Expression>{number(1)};
+  return result;
+}
+
+/**
+ * @details Funde potências da mesma base sem as guardas de expand.
+ * @param factors Fatores do produto.
+ * @return Fatores fundidos com fold_exact; entrada preservada quando nada funde.
+ */
+std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors) {
+  const auto merged = merge_power_factors(
+      factors,
+      [](const Expression& a, const Expression& b) -> std::optional<Expression> {
+        const Expression merged = fold_exact(make_add({a, b}));
+        return merged.is_null() ? std::nullopt : std::optional<Expression>(merged);
+      },
+      /*preserve_mul_base=*/false, /*absorb_unitary_fractions=*/false, /*fold_result=*/true);
+  return merged.value_or(factors);
 }
 
 
+/**
+ * @details Testa se um símbolo não aparece livre em uma expressão.
+ * @param expr Expressão varrida.
+ * @param var Símbolo pesquisado.
+ * @return true quando var não aparece livre.
+ */
 bool free_of(const Expression& expr, const Expression& var) {
   // Negação de mentions_symbol(): var não-símbolo nunca casa (symbol_identity() vazio),
   // exatamente como a guarda var_is_symbol da versão anterior.
@@ -598,10 +762,23 @@ bool free_of(const Expression& expr, const Expression& var) {
 }
 
 
+/**
+ * @details Substitui puramente estruturalmente um símbolo por uma forma em uma expressão.
+ * @param expr Expressão substituída.
+ * @param var Símbolo substituído.
+ * @param replacement Forma substituta.
+ * @return Expressão com as ocorrências do símbolo substituídas.
+ */
 Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement) {
   return subst_node(expr, var, replacement);
 }
 
+/**
+ * @details Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó.
+ * @param root Raiz normalizada.
+ * @param self_rule Regra aplicada ao próprio nó reconstruído.
+ * @return Árvore normalizada; raiz preservada fora de Add, Mul e Pow.
+ */
 Expression normalize_container(const Expression& root, ContainerSelfRule self_rule) {
   if (root.is_null()) return root;
   const auto type = root.type();
@@ -627,12 +804,22 @@ Expression normalize_container(const Expression& root, ContainerSelfRule self_ru
   return reconstructed;
 }
 
+/**
+ * @details Obtém o expoente racional de um nó Pow.
+ * @param factor Fator consultado.
+ * @return Expoente quando Pow de dois argumentos com expoente racional; nullopt caso contrário.
+ */
 std::optional<Rational> rational_exponent_of(const Expression& factor) {
   if (factor.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(factor) != 2) return std::nullopt;
   return ast_arg_at(factor, 1).try_rational();
 }
 
+/**
+ * @details Dobra exatamente uma árvore já avaliada sem aproximar.
+ * @param expr Árvore dobrada.
+ * @return Forma exata dobrada; partes não exatas permanecem inalteradas.
+ */
 Expression fold_exact(const Expression& expr) {
   if (expr.is_null()) return expr;
   switch (expr.type()) {
@@ -652,10 +839,23 @@ Expression fold_exact(const Expression& expr) {
   }
 }
 
+/**
+ * @details Avalia exatamente uma expressão em um ponto substituindo e dobrando.
+ * @param expr Expressão avaliada.
+ * @param var Variável substituída.
+ * @param point Valor de avaliação.
+ * @return Melhor esforço exato de fold_exact(subst_var(expr, var, point)).
+ */
 Expression eval_at(const Expression& expr, const Expression& var, const Expression& point) {
   return fold_exact(subst_var(expr, var, point));
 }
 
+/**
+ * @details Multiplica um corpo por um coeficiente exato dobrando números em um único nó Mul.
+ * @param coeff Multiplicador exato.
+ * @param body Corpo multiplicado.
+ * @return Produto dobrado; rejeita operandos nulos.
+ */
 Expression scale_by(const Expression& coeff, const Expression& body) {
   if (coeff.is_null() || body.is_null()) reject("calc_detail: escala com operando nulo");
   if (body.type() == NodeType::Rational)

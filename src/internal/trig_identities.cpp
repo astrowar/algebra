@@ -36,11 +36,10 @@ namespace {
 
 // --- regras incondicionais -----------------------------------------------------
 
-// Argumento CANONICAMENTE igual a `value` (não só literal): canon_polynomial com orçamento
-// local prova 0*x, x-x, 1*x... como constante via a camada canônica única; formas fora do
-// domínio polinomial (aproximados, expoentes fracionários) devolvem nullopt — sem fold.
-// Definições exponenciais (válidas universalmente): habilitam prova algébrica pura de
-// cosh²−sinh²=1, tanh=sinh/cosh etc., sem relação especial nenhuma.
+/**
+ * @details Reescreve sinh, cosh e tanh por suas definições exponenciais (e^t ± e^−t)/2.
+ * @return Forma exponencial equivalente, ou std::nullopt fora de Sinh/Cosh/Tanh de um argumento.
+ */
 std::optional<Expression> hyperbolic_exp_rule(const Expression& node) {
   const FnKind kind = node.fn_kind();
   if (ast_arg_count(node) != 1) return std::nullopt;
@@ -81,6 +80,10 @@ constexpr PythagoreanRow k_pythagorean_table[] = {
 };
 }  // namespace
 
+/**
+ * @details Reescreve cos²t → 1 − sin²t, cosh²t → 1 + sinh²t e tanh²t → 1 − cosh^{−2}t.
+ * @return Forma piragráfica equivalente, ou std::nullopt fora dessas potências de expoente 2.
+ */
 std::optional<Expression> pythagorean_rule(const Expression& node) {
   if (node.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
@@ -97,7 +100,10 @@ std::optional<Expression> pythagorean_rule(const Expression& node) {
   return std::nullopt;
 }
 
-// tan(x) = sin(x)/cos(x) (igual onde ambos são definidos; pólos de cos excluem os dois lados).
+/**
+ * @details Reescreve tan(x) como sin(x)/cos(x).
+ * @return Quociente sin/cos, ou std::nullopt quando o nó não é tan de um argumento.
+ */
 std::optional<Expression> tangent_quotient_rule(const Expression& node) {
   if (node.fn_kind() != FnKind::Tan || ast_arg_count(node) != 1) return std::nullopt;
   const Expression angle = ast_arg_at(node, 0);
@@ -107,6 +113,10 @@ std::optional<Expression> tangent_quotient_rule(const Expression& node) {
 
 }  // namespace
 
+/**
+ * @details Testa se alguma folha da expressão é uma função transcendental coberta pelo motor de identidades.
+ * @return Verdadeiro quando há um nó Fn de uma família coberta, em qualquer profundidade.
+ */
 bool has_identity_surface(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Fn && internal::covered_kind(expression.fn_kind())) return true;
@@ -115,6 +125,12 @@ bool has_identity_surface(const Expression& expression) {
   return false;
 }
 
+/**
+ * @details Aplica a tabela de identidades a um único nó, sem recursão nos filhos.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido pela aplicação.
+ * @return Candidata reescrita, ou std::nullopt quando nenhuma regra se aplica ao nó.
+ */
 std::optional<Expression> trig_id_node_rule(const Expression& node, const Assumptions& assumptions,
                                             CanonBudget& budget) {
   if (node.is_null() || !canon_budget_spend(budget, 2)) return std::nullopt;
@@ -144,6 +160,12 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   return conditional_rule(node, assumptions);
 }
 
+/**
+ * @details Reescreve um nó e seus descendentes pelas identidades incondicionais e, sob hipóteses, pelas condicionais.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido por visita; esgotado devolve a entrada intacta.
+ * @return Expressão reescrita.
+ */
 Expression trig_id_rewrite(const Expression& expression, const Assumptions& assumptions,
                            CanonBudget& budget) {
   if (expression.is_null() || !canon_budget_spend(budget, 1)) return expression;
@@ -172,6 +194,12 @@ Expression trig_id_rewrite(const Expression& expression, const Assumptions& assu
   return rebuilt;
 }
 
+/**
+ * @details Prova a equivalência de duas expressões por normalização racional exata sobre átomos reescritos.
+ * @param assumptions Hipóteses sob as quais as regras condicionais disparam.
+ * @param budget Orçamento consumido pela prova.
+ * @return Verdadeiro quando a diferença normalizada é identicamente nula; falso quando não provado (nunca um palpite).
+ */
 bool trig_id_equal(const Expression& left, const Expression& right, const Assumptions& assumptions,
                    CanonBudget& budget) {
   const auto lhs = rat_of(trig_id_rewrite(left, assumptions, budget), budget);

@@ -14,8 +14,11 @@
 namespace symmath {
 namespace special {
 
-// Cascata completa de casamento da classe SpecialODE. Preenche `result` no contrato do núcleo:
-// família só com residual_verified=true; qualquer outra saída é ausência com FailureKind nomeado.
+/**
+ * @details Executa a cascata completa de casamento da classe SpecialODE, preenchendo o resultado do núcleo somente com famílias cuja prova de resíduo feche.
+ * @param spec especificação da EDO de função especial
+ * @return família verificada quando o casamento e a prova fecham; ausência com FailureKind nomeado em qualquer outra saída.
+ */
 SymbolicOdeResult solve_special_ode(const OdeSpec& spec);
 
 }  // namespace special

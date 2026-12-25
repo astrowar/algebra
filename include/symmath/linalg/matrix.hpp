@@ -35,34 +35,100 @@ using Vector = std::vector<Expression>;
 
 class Matrix {
  public:
+  /**
+   * @details Cria a matriz vazia 0×0.
+   */
   SYMMATH_API Matrix() = default;
 
-  // Linhas precisam ter o mesmo comprimento: matriz irregular nao e matriz, é erro de chamada.
+  /**
+   * @details Constrói uma matriz a partir de linhas.
+   * @param rows Linhas com mesmo comprimento.
+   * @return Matriz, ou erro InvalidArgument se os comprimentos das linhas diferem.
+   * @note Uma lista vazia de linhas resulta em matriz 0×0.
+   */
   SYMMATH_API static Result<Matrix> from_rows(const std::vector<Vector>& rows);
 
-  // Construtor por funcao pura: chamada linha a linha, esquerda a direita, sem estado escondido.
+  /**
+   * @details Constrói uma matriz avaliando uma função pura por coordenada.
+   * @param rows Número de linhas.
+   * @param cols Número de colunas.
+   * @param build Função 1-based que gera a entrada (linha, coluna).
+   * @return Matriz, ou erro se as dimensões não são positivas ou a função está ausente.
+   * @note A avaliação é linha a linha, da esquerda para a direita.
+   */
   SYMMATH_API static Result<Matrix> from_function(long long rows, long long cols,
                                           const std::function<Expression(long long, long long)>& build);
 
+  /**
+   * @details Cria a matriz identidade de ordem size.
+   * @param size Ordem da identidade.
+   * @return Identidade, ou erro se size não é positivo.
+   */
   SYMMATH_API static Result<Matrix> identity(long long size);
+  /**
+   * @details Cria a matriz diagonal quadrada a partir das entradas.
+   * @param entries Entradas da diagonal.
+   * @return Matriz quadrada de mesmo tamanho que entries.
+   */
   SYMMATH_API static Matrix diagonal(const Vector& entries);
 
+  /**
+   * @details Devolve o número de linhas da matriz.
+   * @return Número de linhas.
+   */
   SYMMATH_API long long rows() const { return rows_; }
+  /**
+   * @details Devolve o número de colunas da matriz.
+   * @return Número de colunas.
+   */
   SYMMATH_API long long cols() const { return cols_; }
+  /**
+   * @details Indica se a matriz é vazia (zero linhas ou colunas).
+   * @return true quando rows_ ou cols_ é zero.
+   */
   SYMMATH_API bool empty() const { return rows_ == 0 || cols_ == 0; }
 
-  // Indice 1-based. Fora do alcance é entrada invalida (Error{InvalidArgument}), nao
-  // Expression() nulo: ausencia estruturada e coisa de RETORNO de extracao.
+  /**
+   * @details Lê a entrada na coordenada 1-based.
+   * @param row Linha, base 1.
+   * @param column Coluna, base 1.
+   * @return Entrada, ou erro InvalidArgument fora do alcance.
+   */
   SYMMATH_API Result<Expression> at(long long row, long long column) const;
 
-  // Variante defensiva: devolve std::nullopt em vez de reportar erro. Use quando a
-  // coordenada vem de fora. Ausência é optional — Expression() nulo não existe.
+  /**
+   * @details Lê a entrada na coordenada 1-based sem reportar erro.
+   * @param row Linha, base 1.
+   * @param column Coluna, base 1.
+   * @return Entrada, ou nullopt fora do alcance ou entrada nula.
+   */
   SYMMATH_API std::optional<Expression> try_at(long long row, long long column) const;
 
+  /**
+   * @details Devolve uma cópia da matriz com uma entrada substituída.
+   * @param row Linha, base 1.
+   * @param column Coluna, base 1.
+   * @param value Nova entrada.
+   * @return Nova matriz, ou erro fora do alcance.
+   * @note A matriz original não é alterada.
+   */
   SYMMATH_API Result<Matrix> with_entry(long long row, long long column, const Expression& value) const;
+  /**
+   * @details Extrai a submatriz selecionada por índices de linha e coluna.
+   * @param rows Seleção de linhas (Position/FromEnd/Span/All).
+   * @param columns Seleção de colunas (Position/FromEnd/Span/All).
+   * @return Submatriz, ou erro se a seleção está fora do alcance.
+   */
   SYMMATH_API Result<Matrix> block(const Index& rows, const Index& columns) const;
+  /**
+   * @details Devolve a matriz transposta.
+   */
   SYMMATH_API Matrix transpose() const;
 
+  /**
+   * @details Devolve as linhas armazenadas da matriz.
+   * @return Linhas armazenadas, em ordem.
+   */
   SYMMATH_API const std::vector<Vector>& rows_data() const { return data_; }
 
  private:
@@ -71,20 +137,18 @@ class Matrix {
   long long cols_ = 0;
 };
 
-// Ponte para a AST ([BUG-07]): matriz vira nó AUTODESCRITIVO Matrix(r, c, dados) — o nó Fn
-// existente com identificador "Matrix" carrega as dimensões, então a forma 0×0 legítima
-// (ex. block(span(2,1), all())) sobrevive à travessia SEM colapsar em ausência (ausência ≠
-// neutro mágico). A tag é o que impede uma List-aninhada de OUTRO módulo (coleções de
-// soluções de solver) de ser relida como matriz por forma estrutural.
+/**
+ * @details Converte a matriz em nó autodescritivo Matrix(r, c, dados) da AST.
+ * @return Nó Fn com dimensões declaradas.
+ * @note A forma 0×0 é preservada; a tag impede confusão com List de outro módulo.
+ */
 SYMMATH_API Expression to_expression(const Matrix& matrix);
 
-// Reconstrói a forma autodescritiva acima; nullo quando a árvore não for esse nó com payload
-// válido (ausência estruturada, nunca trap — dados de fora passam pelas variantes try_*).
-//
-// [BUG-07] A leitura LEGADA de List-aninhada sem tag foi ELIMINADA: uma coleção de soluções
-// de solver (`{{1},{−1}}`) tem a MESMA forma estrutural de uma matriz 2×1 e não há como
-// distingui-las por estrutura — ler calado escolheria uma interpretação sob hipótese NÃO
-// declarada. Quem precisa do motivo da recusa usa try_matrix_report.
+/**
+ * @details Reconstrói uma matriz a partir de um nó autodescritivo Matrix(...).
+ * @return Matriz, ou nullopt se a árvore não for esse nó com payload válido.
+ * @note List aninhada sem tag não é aceita.
+ */
 SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
 
 // Canal ADJUNTO de recusa ESTRUTURADA com motivo NOMEADO (precedente DES12-F/FrontierReport):
@@ -97,52 +161,79 @@ struct MatrixReadReport {
   std::optional<Matrix> matrix;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  /**
+   * @details Indica se o relatório de leitura carrega uma falha.
+   * @return true quando failure é uma falha (is_failure).
+   */
   SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
+/**
+ * @details Lê uma matriz de uma expressão reportando recusa nomeada.
+ * @return Relatório com a matriz em sucesso, ou failure/reason nomeado.
+ * @note Reasons: list_without_matrix_origin_tag, expression_not_a_list, matrix_tag_payload_malformed.
+ */
 SYMMATH_API MatrixReadReport try_matrix_report(const Expression& value);
 
+/**
+ * @details Calcula o produto de matrizes.
+ * @return Produto, ou erro se as colunas de left diferem das linhas de right.
+ * @note Racionais combinam exatos; símbolos permanecem como composição.
+ */
 SYMMATH_API Result<Matrix> matmul(const Matrix& left, const Matrix& right);
+/**
+ * @details Multiplica uma matriz por um vetor.
+ * @return Produto, ou erro se o tamanho do vetor difere do número de colunas.
+ */
 SYMMATH_API Result<Vector> matvec(const Matrix& matrix, const Vector& vector);
+/**
+ * @details Calcula o produto interno de dois vetores.
+ * @return Soma dos produtos coordenados, ou erro se os tamanhos diferem.
+ */
 SYMMATH_API Result<Expression> dot(const Vector& left, const Vector& right);
+/**
+ * @details Calcula o traço (soma da diagonal) de uma matriz quadrada.
+ * @return Traço, ou erro se a matriz não é quadrada.
+ */
 SYMMATH_API Result<Expression> trace(const Matrix& matrix);
 
-// Quadratura por exponenciacao binaria. Expoente negativo usa inverse() EXATO: matriz nao
-// invertivel (provada ou nao decidida) continua entrada invalida, nunca resultado plausivel.
-// n < 0 e entrada invalida em vez de resultado plausivel.
+/**
+ * @details Eleva uma matriz quadrada a uma potência inteira.
+ * @param exponent Expoente; negativo usa a inversa exata.
+ * @return Potência, ou erro se não quadrada, expoente mínimo de long long, ou inversa indisponível para expoente negativo.
+ * @note Expoente 0 devolve a identidade.
+ */
 SYMMATH_API Result<Matrix> matrix_power(const Matrix& matrix, long long exponent);
 
-// ---------------------------------------------------------------------------
-// [DEC-48 censo #1] Aritmetica aditiva/escalar publica + COMUTADOR [A,B]=AB-BA.
-// Bloco ADITIVO: nada acima muda; valores legados permanecem bit-a-bit.
-//
-// CONTRATO DE SEMANTICA (vinculante para este bloco — risco nomeado da decisao e a
-// ambiguidade indexacional virar wrong-value silencioso; politica adotada e explicitada):
-//   * POLITICA D-INDEX: este bloco NAO introduce nenhuma coordenada posicional nova — todas
-//     as operacoes sao de matriz inteira (sem indice cru na assinatura). Leituras elementares
-//     internas usam at(), que PERMANECE base 1 (mesma convencao de Index/core/index.hpp e do
-//     resto do modulo). Nenhuma porta nova aceita numero de linha/coluna, logo a classe de
-//     erro "indice 0-based publicado como 1-based" nao tem porta aqui.
-//   * DIMENSOES: matrix_add/matrix_sub exigem rows E cols identicas; divergencia (inclusive
-//     formas transpose, ex. 2x3 + 3x2) e entrada invalida → reject() com motivo nomeado —
-//     jamais broadcast/padding silencioso. Forma 0x0 com 0x0 e definida (devolve 0x0);
-//     forma vazia contra nao-vazia e divergencia (reject).
-//   * FOLD (mesma politica do matmul/ROAD-002): entradas do tipo Rational iguais a zero
-//     desaparecem definicionalmente; racionais puros combinam EXATOS via canon_rat_* (unica
-//     verdade aritmetica da biblioteca). Entradas simbolicas permanecem NOS de composicao
-//     (add/mul) SEM canonicalizacao — nota MAT-NOTA: estes resultados sao
-//     composicao estrutural, nao prova de igualdade; equivalencia exige expand+equivalent a jusante.
-//   * matrix_scale: o escalar pode ser qualquer Expression (incluindo simbolo livre). Escalar
-//     racional 0 anula TODA a matriz para number(0); racional 1 preserva as entradas
-//     estruturalmente. Zero NAO-racional nao e detectavel (ausencia de conhecimento de dominio —
-//     ausencia honesta, nunca palpite).
-//   * commutator(A,B) = A·B − B·A: exige OS DOIS lados QUADRADOS e de mesma ordem (divergencia
-//     → reject). Composto sobre maquina de matmul (semantica publica ja pinada, com fold
-//     trivial); o resultado NAO e simplificado nem expandido.
+/**
+ * @details Soma duas matrizes elemento a elemento.
+ * @return Soma, ou erro se as dimensões diferem.
+ * @note Sem broadcast/padding; racionais combinam exatos e símbolos permanecem nós de composição; 0×0 + 0×0 é definido.
+ */
 SYMMATH_API Result<Matrix> matrix_add(const Matrix& left, const Matrix& right);
+/**
+ * @details Subtrai duas matrizes elemento a elemento.
+ * @return Diferença, ou erro se as dimensões diferem.
+ * @note Sem broadcast/padding; racionais combinam exatos e símbolos permanecem nós de composição.
+ */
 SYMMATH_API Result<Matrix> matrix_sub(const Matrix& left, const Matrix& right);
+/**
+ * @details Multiplica cada entrada da matriz por um escalar.
+ * @param scalar Escalar, podendo ser símbolo livre.
+ * @return Matriz escalada, ou erro se o escalar é nulo.
+ * @note Escalar racional 0 anula a matriz para número 0; racional 1 preserva as entradas.
+ */
 SYMMATH_API Result<Matrix> matrix_scale(const Expression& scalar, const Matrix& matrix);
+/**
+ * @details Negra cada entrada da matriz.
+ * @return Matriz negada.
+ */
 SYMMATH_API Result<Matrix> matrix_negate(const Matrix& matrix);
+/**
+ * @details Calcula o comutador [A,B] = AB − BA.
+ * @return Comutador, ou erro se os lados não são quadrados de mesma ordem.
+ * @note O resultado não é simplificado nem expandido.
+ */
 SYMMATH_API Result<Matrix> commutator(const Matrix& left, const Matrix& right);
 
 }  // namespace symmath

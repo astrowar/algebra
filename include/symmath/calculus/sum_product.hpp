@@ -31,41 +31,125 @@ struct SumRange {
   Expression upper;
 };
 
-// Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
+/**
+ * @details Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> make_sum(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper);
+/**
+ * @details Constrói o nó de produtório Π term(index) sem avaliar.
+ * @param term termo em função do índice
+ * @param index símbolo do produtório
+ * @param lower limite inferior
+ * @param upper limite superior
+ * @return Result com o nó construído ou recusa nomeada de entrada inválida.
+ */
 SYMMATH_API Result<Expression> make_product(const Expression& term, const Expression& index,
                                     const Expression& lower, const Expression& upper);
-/// Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
+/**
+ * @details Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> binomial(const Expression& n, const Expression& k);
-/// Número harmônico H(x) = Σ_{k=1}^{x} 1/k (um argumento) e generalizado
-/// H(x, p) = Σ_{k=1}^{x} 1/k^p (dois argumentos), como átomos FnKind::HarmonicNumber
-/// (sem avaliação; p inteiro positivo).
+/**
+ * @details Número harmônico H(x) = Σ_{k=1}^{x} 1/k (um argumento) e generalizado H(x, p) = Σ_{k=1}^{x} 1/k^p (dois argumentos), como átomos FnKind::HarmonicNumber (sem avaliação; p inteiro positivo).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> harmonic_number(const Expression& x);
+/**
+ * @details Constrói o átomo de número harmônico generalizado H(x, p) sem avaliar.
+ * @param x número de termos do harmônico
+ * @param p expoente dos termos; inteiro positivo
+ * @return Result com o átomo HarmonicNumber ou recusa nomeada de entrada inválida.
+ */
 SYMMATH_API Result<Expression> harmonic_number(const Expression& x, const Expression& p);
-/// Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta
-/// (sem avaliação; as pares fecham em π na lib via zeta_even).
+/**
+ * @details Função zeta de Riemann Zeta(p) = Σ_{k=1}^{∞} 1/k^p (p > 1), como átomo FnKind::Zeta (sem avaliação; as pares fecham em π na lib via zeta_even).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> zeta(const Expression& p);
-/// Derivada de ordem k (inteiro >= 0 literal) de ζ(s): representação canônica
-/// de d^k/ds^k ζ(s). k=0 dobra para zeta(s); k não-inteiro/negativo é recusa
-/// nomeada. k>=1 numérico só p/ k=1 (derivada da Euler–Maclaurin).
+/**
+ * @details Derivada de ordem k (inteiro >= 0 literal) de ζ(s): representação canônica de d^k/ds^k ζ(s). k=0 dobra para zeta(s); k não-inteiro/negativo é recusa nomeada. k>=1 numérico só p/ k=1 (derivada da Euler–Maclaurin).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> zeta_deriv(const Expression& k, const Expression& s);
-/// Função poligama PolyGamma(n, z); `digamma(z)` é o caso n == 0, ψ(z) — forma
-/// fechada de Σ c/(k+a) e de quadráticas irredutíveis (sem avaliação).
+/**
+ * @details Função poligama PolyGamma(n, z); `digamma(z)` é o caso n == 0, ψ(z) — forma fechada de Σ c/(k+a) e de quadráticas irredutíveis (sem avaliação).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> polygamma(const Expression& n, const Expression& z);
+/**
+ * @details Constrói o átomo de função digamma ψ(z) sem avaliar.
+ * @param z argumento da função
+ * @return Result com o átomo PolyGamma de ordem zero ou recusa nomeada de entrada inválida.
+ */
 SYMMATH_API Result<Expression> digamma(const Expression& z);
 
+/**
+ * @details Indica se a expressão é um nó de somatório.
+ * @param expression expressão examinada
+ * @return True somente para esse tipo de nó.
+ */
 SYMMATH_API bool is_sum_node(const Expression& expression);
+/**
+ * @details Indica se a expressão é um nó de produtório.
+ * @param expression expressão examinada
+ * @return True somente para esse tipo de nó.
+ */
 SYMMATH_API bool is_product_node(const Expression& expression);
+/**
+ * @details Indica se a expressão é um nó de coeficiente binomial.
+ * @param expression expressão examinada
+ * @return True somente para esse tipo de nó.
+ */
 SYMMATH_API bool is_binomial(const Expression& expression);
-// Acessores estruturais: Expression() nulo quando o nó está malformado (arity/lista).
+/**
+ * @details Acessores estruturais: Expression() nulo quando o nó está malformado (arity/lista).
+ * @return Expression produzido pela operação.
+ */
 SYMMATH_API Expression sum_term(const Expression& node);
+/**
+ * @details Lê o índice de um nó de somatório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression sum_index(const Expression& node);
+/**
+ * @details Lê o limite inferior de um nó de somatório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression sum_lower(const Expression& node);
+/**
+ * @details Lê o limite superior de um nó de somatório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression sum_upper(const Expression& node);
+/**
+ * @details Lê o termo de um nó de produtório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression product_term(const Expression& node);
+/**
+ * @details Lê o índice de um nó de produtório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression product_index(const Expression& node);
+/**
+ * @details Lê o limite inferior de um nó de produtório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression product_lower(const Expression& node);
+/**
+ * @details Lê o limite superior de um nó de produtório.
+ * @param node nó de somatório/produtório
+ * @return Expressão lida; nula quando o nó está malformado.
+ */
 SYMMATH_API Expression product_upper(const Expression& node);
 
 enum class SumStatus { Evaluated, UnevaluatedPreserved, Divergent, RefusedOutOfFamily };
@@ -76,20 +160,34 @@ struct SumOutcome {
   FailureKind failure = FailureKind::NotSupported;
   Assumptions conditions;  // hipóteses sob as quais a forma fechada vale (viajam do chamador)
 
+/**
+ * @details Indica se o resultado de somatório foi avaliado em forma fechada sem falha estrutural.
+ * @note True quando status é Evaluated, failure é None e value não é nula.
+ */
   SYMMATH_API bool resolved() const { return status == SumStatus::Evaluated && failure == FailureKind::None &&
                                         !value.is_null(); }
+/**
+ * @details Indica se o resultado de somatório foi preservado sem avaliação em vez de descartado.
+ * @note True quando status é UnevaluatedPreserved e value não é nula.
+ */
   SYMMATH_API bool preserved() const { return status == SumStatus::UnevaluatedPreserved && !value.is_null(); }
 };
 
-/// Avalia Σ_{index=lower}^{upper} term. `upper` pode ser positive_infinity().
-/// Índice não-símbolo ou limites nulos são entrada inválida (reject); limites fora das
-/// famílias prováveis preservam o nó em vez de expandir milhares de termos.
+/**
+ * @details Avalia Σ_{index=lower}^{upper} term. `upper` pode ser positive_infinity().
+ * @return SumOutcome produzido pela operação.
+ * @note Índice não-símbolo ou limites nulos são entrada inválida (reject); limites fora das
+ * famílias prováveis preservam o nó em vez de expandir milhares de termos.
+ */
 SYMMATH_API SumOutcome evaluate_sum(const Expression& term, const Expression& index,
                                     const Expression& lower, const Expression& upper,
                                     const Assumptions& hypotheses = {});
 
-/// Múltiplos índices: ranges[0] é o MAIS INTERNO (avaliado primeiro); ranges.back() o mais
-/// externo. Cada nível substitui o índice avaliado antes de subir. Vazio ⇒ entrada inválida.
+/**
+ * @details Múltiplos índices: ranges[0] é o MAIS INTERNO (avaliado primeiro); ranges.back() o mais externo.
+ * @return SumOutcome produzido pela operação.
+ * @note Cada nível substitui o índice avaliado antes de subir. Vazio ⇒ entrada inválida.
+ */
 SYMMATH_API SumOutcome evaluate_sum_multi(const Expression& term,
                                           const std::vector<SumRange>& ranges,
                                           const Assumptions& hypotheses = {});
@@ -101,14 +199,24 @@ struct ProductOutcome {
   ProductStatus status = ProductStatus::RefusedOutOfFamily;
   FailureKind failure = FailureKind::NotSupported;
 
+/**
+ * @details Indica se o resultado de produtório foi avaliado em forma fechada sem falha estrutural.
+ * @note True quando status é Evaluated, failure é None e value não é nula.
+ */
   SYMMATH_API bool resolved() const { return status == ProductStatus::Evaluated && failure == FailureKind::None &&
                                         !value.is_null(); }
+/**
+ * @details Indica se o resultado de produtório foi preservado sem avaliação em vez de descartado.
+ * @note True quando status é UnevaluatedPreserved e value não é nula.
+ */
   SYMMATH_API bool preserved() const { return status == ProductStatus::UnevaluatedPreserved && !value.is_null(); }
 };
 
-/// Avalia Π_{index=lower}^{upper} term (finitas: constante, geométrica, razão telescópica
-/// (k+a)/(k+a+1), polinômio linear (k+a) via gamma, avaliação direta com teto local).
-/// Supera infinito ⇒ preservação (produtos infinitos fora desta fatia).
+/**
+ * @details Avalia Π_{index=lower}^{upper} term (finitas: constante, geométrica, razão telescópica (k+a)/(k+a+1), polinômio linear (k+a) via gamma, avaliação direta com teto local).
+ * @return ProductOutcome produzido pela operação.
+ * @note Supera infinito ⇒ preservação (produtos infinitos fora desta fatia).
+ */
 SYMMATH_API ProductOutcome evaluate_product(const Expression& term, const Expression& index,
                                             const Expression& lower, const Expression& upper);
 
@@ -122,17 +230,34 @@ struct ConvergenceOutcome {
   FailureKind failure = FailureKind::NotSupported;   // None apenas com veredito provado
   Assumptions conditions;                              // hipóteses que o veredito usa (ex.: |r|<1)
 
+/**
+ * @details Indica se a análise de convergência chegou a um veredito provado sem falha estrutural.
+ * @note True quando verdict não é Unknown e failure é None.
+ */
   SYMMATH_API bool proven() const { return verdict != ConvergenceVerdict::Unknown && failure == FailureKind::None; }
 };
 
-/// Análise de convergência de Σ_{index=lower}^{upper} term (default 1..∞).
-/// Testes: termo nulo (necessidade), p-série (integral), razão, raiz, Leibniz (alternada),
-/// comparação (multiplicador literal de família conhecida). Sem prova ⇒ Unknown nomeado.
+/**
+ * @details Análise de convergência de Σ_{index=lower}^{upper} term (default 1..∞).
+ * @return ConvergenceOutcome produzido pela operação.
+ * @note Testes: termo nulo (necessidade), p-série (integral), razão, raiz, Leibniz (alternada),
+ * comparação (multiplicador literal de família conhecida). Sem prova ⇒ Unknown nomeado.
+ */
 SYMMATH_API ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index,
                                                     const Expression& lower = number(1),
                                                     const Expression& upper = positive_infinity(),
                                                     const Assumptions& hypotheses = {});
+/**
+ * @details Devolve o literal diagnóstico estável do veredito de convergência indicado.
+ * @param verdict veredito a nomear
+ * @return Literal em snake_case (ex.: "converges_absolutely"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* convergence_verdict_name(ConvergenceVerdict verdict);
+/**
+ * @details Devolve o literal diagnóstico estável do teste de convergência indicado.
+ * @param test test a nomear
+ * @return Literal em snake_case (ex.: "cauchy_criterion"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* convergence_test_name(ConvergenceTest test);
 
 }  // namespace symmath

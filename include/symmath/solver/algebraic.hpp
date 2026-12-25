@@ -27,6 +27,11 @@ enum class AlgebraicRefusal {
   ExpoenteInvalido    // expoente não inteiro ou n<2
 };
 
+/**
+ * @details Devolve o literal ASCII canônico de uma causa de recusa ao reconhecer um número algébrico.
+ * @param refusal causa de recusa a nomear
+ * @return literal ASCII da causa; "?" para valor fora da tabela.
+ */
 SYMMATH_API const char* algebraic_refusal_name(AlgebraicRefusal refusal);
 
 /* Testemunho bem-formado: polinômio mínimo ASCENDENTE [−q,0,…,1] em coeficientes INTIROS com
@@ -37,26 +42,58 @@ struct AlgebraicCompareResult;    // adiantamento: amigo abaixo
 
 class AlgebraicNumber {
  public:
+  /**
+   * @details Cria um AlgebraicNumber padrão, sem polinômio mínimo nem testemunho de isolamento associado.
+   */
   SYMMATH_API AlgebraicNumber() = default;
 
+  /**
+   * @details Acessa o polinômio mínimo do número algébrico, em coeficientes inteiros em ordem ascendente.
+   * @return polinômio mínimo armazenado; vazio quando o número não tem testemunho associado.
+   */
   SYMMATH_API const std::vector<Integer>& polynomial() const { return polynomial_; }
+  /**
+   * @details Acessa a cota inferior racional do intervalo de isolamento do número algébrico.
+   * @return cota inferior do testemunho de isolamento.
+   */
   SYMMATH_API const Rational& lower() const { return lower_; }
+  /**
+   * @details Acessa a cota superior racional do intervalo de isolamento do número algébrico.
+   * @return cota superior do testemunho de isolamento.
+   */
   SYMMATH_API const Rational& upper() const { return upper_; }
-  // Volta à AST na forma radical canonical reduzida: pow(rational(p,d), 1/n).
+  /**
+   * @details Volta o número algébrico à AST na forma radical reduzida, como potência de um racional com expoente unitário fracionário.
+   * @return expressão radical reduzida, ou nullopt quando o número não tem forma radical publicável.
+   */
   SYMMATH_API std::optional<Expression> to_expression() const;
-  // Igualdade EXATA estrutural: mesmo polinômio mínimo E mesmo testemunho de isolamento.
-  // Válida porque o mínimo é único por número algébrico (unicidade clássica) e a construção do
-  // testemunho é determinística — nunca compara aproximações.
+  /**
+   * @details Compara dois números algébricos por igualdade exata estrutural, exigindo mesmo polinômio mínimo e mesmo testemunho de isolamento.
+   * @param other número algébrico a comparar
+   * @return true somente quando polinômio mínimo e isolamento coincidem exatamente.
+   * @note Nunca compara aproximações; a unicidade do polinômio mínimo torna a comparação estrutural confiável.
+   */
   SYMMATH_API bool equals(const AlgebraicNumber& other) const;
 
  private:
-  // Amizade cirúrgica: apenas o fabricante escreve nos campos do testemunho bem-formado.
+  /**
+   * @details Declaração de amizade do fabricante de AlgebraicNumber dentro da classe, permitindo-lhe escrever os campos do testemunho bem-formado.
+   * @param expression expressão a reconhecer como radical puro
+   */
   friend AlgebraicFromExpression algebraic_from_expression(const Expression& expression);
+  /**
+   * @details Declaração de amizade do comparador de AlgebraicNumber dentro da classe, permitindo-lhe acessar o testemunho para comparação e refinamento.
+   * @param left primeiro número algébrico
+   * @param right segundo número algébrico
+   */
   friend AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left,
                                                   const AlgebraicNumber& right);
 
-  // Refinamento de UM passo por sinal de p(mid): membro privado porque mexe nos campos do próprio
-  // testemunho; chamador legítimo é algebraic_compare (amigo acima). Determinístico.
+  /**
+   * @details Refina o testemunho de isolamento em um passo, decidindo o lado da raiz pelo sinal do polinômio no ponto médio.
+   * @param poly polinômio mínimo cujos sinais orientam o refinamento
+   * @note Privado porque mexe nos campos do próprio testemunho; determinístico.
+   */
   void refine_by_sign(const std::vector<Integer>& poly);
 
   std::vector<Integer> polynomial_;   // ascendente; vazio = ausente
@@ -81,15 +118,34 @@ struct AlgebraicCompareResult {
   std::optional<AlgebraicOrder> order;   // presente somente quando status == Decided
 };
 
-SYMMATH_API const char* algebraic_order_name(AlgebraicOrder order);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de uma ordenação entre algébricos.
+ * @param order ordenação a nomear
+ * @return literal ASCII da ordenação; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* algebraic_order_name(AlgebraicOrder order);
+/**
+ * @details Compara dois números algébricos distintos devolvendo sua ordem total, refinando os intervalos de isolamento até separá-los ou até esgotar o orçamento.
+ * @param left primeiro número algébrico
+ * @param right segundo número algébrico
+ * @return ordem decidida quando os intervalos se separam; orçamento esgotado é ausência nomeada, nunca palpite de ordem.
+ */
 SYMMATH_API AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left,
                                                      const AlgebraicNumber& right);
 
-// Reconhece pow(q, 1/n) com q∈Q>0, n inteiro ≥2; DEFLA完美 potências (4^(1/4)→√2) para que
-// geradores diferentes do MESMO número chegue ao MESMO testemunho. Qualquer outra forma é recusa
-// nomeada — ausência ≠ palpite, mesma disciplina da facade.
+/**
+ * @details Reconhece uma expressão como radical puro de base racional positiva e expoente inteiro maior ou igual a 2, deflacionando potências para a forma reduzida canônica.
+ * @param expression expressão a reconhecer
+ * @return número algébrico reduzido quando a forma é radical puro; recusa nomeada para qualquer outra forma.
+ */
 SYMMATH_API AlgebraicFromExpression algebraic_from_expression(const Expression& expression);
 
+/**
+ * @details Indica se dois números algébricos representam exatamente o mesmo número, por igualdade estrutural de polinômio mínimo e testemunho.
+ * @param left primeiro número algébrico
+ * @param right segundo número algébrico
+ * @return true quando os dois testemunhos coincidem exatamente.
+ */
 SYMMATH_API bool algebraic_numbers_equal(const AlgebraicNumber& left, const AlgebraicNumber& right);
 
 }  // namespace symmath

@@ -17,14 +17,12 @@ struct RewriteState {
   std::vector<Expression> seen;  // formas ja visitadas entre passadas (politica anti-ciclo)
 };
 
-// Despacho por DEFINICAO (item 3.7): um no so consulta a tabela quando carrega identidade
-// de usuario — simbolo proprio ou funcao indefinida (Fn com fn_identity). Nos estruturais
-// (Add/Mul/Pow...) nao tem subject e ficam fora das definicoes; transformacoes anonimas
-// vivem no RuleSet, nunca aqui.
-// [COR-01/F2b] O retorno descarta o NodeType do no: Symbol/Constant/custom-Fn compartilham
-// um UNICO namespace por texto+ORIGEN do Identifier (design estilo Wolfram, documentado no
-// bloco de RewriteTable em definitions.hpp; pins: engine_rewriting_test cor01-*).
-// A sensibilidade a ORIGEN (User != Generated, sonda P4) mora em Identifier::operator==.
+/**
+ * @details Obtém o assunto de despacho de um nó, quando ele carrega identidade de usuário.
+ * @param node Nó consultado.
+ * @return Identifier de Symbol, Constant ou Fn com identidade própria; nullopt para nós estruturais e funções de catálogo.
+ * @note A comparação usa texto e origem do Identifier; Symbol, Constant e Fn compartilham um namespace por texto e origem.
+ */
 std::optional<Identifier> subject_of(const Expression& node) {
   switch (node.type()) {
     case NodeType::Symbol:
@@ -38,8 +36,14 @@ std::optional<Identifier> subject_of(const Expression& node) {
   }
 }
 
-// Aplica as regras do subject em ordem de insercao; sem stop_on_first_match as regras
-// subsequitiveis podem reescrever o resultado (encadeamento dentro do mesmo no).
+/**
+ * @details Aplica as regras do assunto de um nó na ordem de inserção da tabela.
+ * @param node Nó a reescrever.
+ * @param table Tabela de definições consultada.
+ * @param options Opções, incluindo parada na primeira correspondência.
+ * @param state Auditoria de regras aplicadas, atualizada.
+ * @return Forma reescrita, ou nullopt quando o nó não tem assunto ou nenhuma regra casa.
+ */
 std::optional<Expression> apply_definitions(const Expression& node, const RewriteTable& table,
                                             const RewriteOptions& options, RewriteState& state) {
   const std::optional<Identifier> subject = subject_of(node);
@@ -57,6 +61,16 @@ std::optional<Expression> apply_definitions(const Expression& node, const Rewrit
   return changed ? std::optional<Expression>(current) : std::nullopt;
 }
 
+/**
+ * @details Executa uma passada de reescrita sobre uma árvore nos níveis dados.
+ * @param root Raiz percorrida.
+ * @param table Tabela de definições.
+ * @param options Estratégia e opções da passada.
+ * @param levels Níveis onde aplicar.
+ * @param state Auditoria de regras aplicadas, atualizada.
+ * @return Árvore após uma passada.
+ * @note LeftmostInnermost percorre em pós-ordem; as demais estratégias usam pré-ordem.
+ */
 Expression run_pass(const Expression& root, const RewriteTable& table,
                     const RewriteOptions& options, const LevelSpec& levels, RewriteState& state) {
   if (options.strategy == EvaluationStrategy::LeftmostInnermost) {
@@ -73,8 +87,14 @@ Expression run_pass(const Expression& root, const RewriteTable& table,
 
 // form_seen: versão única em internal/walk.hpp.
 
-// Toda saida carrega a auditoria: applied eh parte do CONTRATO do outcome (D14), nao um detalhe
-// do caminho feliz — estabilizacao/ciclo/teto tambem devem reportar o que foi aplicado.
+/**
+ * @details Consolida um outcome de reescrita com auditoria e status da passada.
+ * @param out Outcome a completar.
+ * @param state Estado com as regras aplicadas.
+ * @param stabilized true quando a forma estabilizou.
+ * @param failure Falha estruturada registrada, se houver.
+ * @return Outcome com applied, stabilized e failure preenchidos.
+ */
 RewriteOutcome commit(RewriteOutcome out, const RewriteState& state, bool stabilized,
                       FailureKind failure) {
   out.applied = state.applied;
@@ -83,6 +103,15 @@ RewriteOutcome commit(RewriteOutcome out, const RewriteState& state, bool stabil
   return out;
 }
 
+/**
+ * @details Executa reescritas iteradas até estabilizar, ciclo ou teto.
+ * @param expression Expressão inicial.
+ * @param table Tabela de definições.
+ * @param options Estratégia, tetos e parada em primeira correspondência.
+ * @param levels Níveis onde aplicar.
+ * @return RewriteOutcome com a forma final, regras aplicadas, iterações, estabilização e falha, se houver.
+ * @note Orçamento de memória é cobrado antes e depois de cada passada; forma repetida é tratada como ciclo.
+ */
 RewriteOutcome run_rewrites(const Expression& expression, const RewriteTable& table,
                             const RewriteOptions& options, const LevelSpec& levels) {
   // [MEM-BUDGET/R4(1)(3)] Cobrança PRÉ-alocação POR OPERAÇÃO: mesma receita do motor de
@@ -167,6 +196,11 @@ std::vector<RewriteRule> RewriteTable::rules_for(const Identifier& subject) cons
   return {};
 }
 
+/**
+ * @details Monta uma tabela de definições a partir de pares símbolo-regra, na ordem dada.
+ * @param initial Pares símbolo-regra já na ordem de tentativa.
+ * @return Tabela com as regras acrescentadas em ordem.
+ */
 RewriteTable definition_table(
     std::initializer_list<std::pair<const Identifier&, RewriteRule>> initial) {
   RewriteTable table;

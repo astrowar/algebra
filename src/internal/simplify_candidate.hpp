@@ -11,6 +11,11 @@
 
 namespace symmath {
 
+/**
+ * @details Devolve a candidata menor para simplificação de uma expressão, ou std::nullopt quando nenhuma regra redutora se aplica.
+ * @param expression Expressão a avaliar.
+ * @param budget Orçamento consumido pela recursão e pelas regras.
+ */
 std::optional<Expression> trig_id_candidate(const Expression& expression, CanonBudget& budget);
 
 }  // namespace symmath

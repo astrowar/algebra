@@ -30,22 +30,71 @@ class Identifier {
   // é tornar visível o custo por nó, não acomodar nomes descritivos.
   static constexpr std::uint16_t max_length = 31;
 
+  /**
+   * @details Cria um identificador vazio.
+   */
   SYMMATH_API Identifier() = default;
 
-  // Lança (via core/trap.hpp) se o texto exceder max_length oucontiver o marcador do gerador.
+  /**
+   * @details Cria um identificador a partir de texto e procedência.
+   * @param text Texto do nome.
+   * @param origin Procedência, usuário por padrão.
+   * @note Recusa via trap se exceder max_length ou, para usuário, contiver '#'.
+   */
   SYMMATH_API Identifier(std::string_view text, Origin origin = Origin::User);
 
+  /**
+   * @details Testa se o identificador está vazio.
+   * @return true quando o comprimento é zero.
+   */
   SYMMATH_API bool empty() const;
+  /**
+   * @details Retorna a procedência do identificador.
+   * @return Origem do nome.
+   */
   SYMMATH_API Origin origin() const;
+  /**
+   * @details Testa se o identificador foi gerado.
+   * @return true quando a procedência é Generated.
+   */
   SYMMATH_API bool generated() const;
+  /**
+   * @details Retorna o comprimento do texto.
+   * @return Número de caracteres, sem o terminador.
+   */
   SYMMATH_API std::uint16_t length() const;
 
-  // Visões sem cópia: nada aqui aloca, logo nada aqui depende de heap.
+  /**
+   * @details Retorna uma visão sem cópia do texto.
+   * @return string_view sobre o buffer interno.
+   */
   SYMMATH_API std::string_view text() const;
-  SYMMATH_API const char* data() const;        // sempre terminado em '\0'
+  /**
+   * @details Retorna o texto como C-string.
+   * @return Ponteiro para o buffer interno, sempre terminado em '\0'.
+   */
+  SYMMATH_API const char* data() const;
 
+  /**
+   * @details Testa igualdade de texto e procedência.
+   * @param a Primeiro identificador.
+   * @param b Segundo identificador.
+   * @return true quando texto e origem coincidem.
+   */
   SYMMATH_API friend bool operator==(const Identifier& a, const Identifier& b);
+  /**
+   * @details Testa desigualdade de texto ou procedência.
+   * @param a Primeiro identificador.
+   * @param b Segundo identificador.
+   * @return true quando não são iguais.
+   */
   SYMMATH_API friend bool operator!=(const Identifier& a, const Identifier& b);
+  /**
+   * @details Ordena identificadores por texto e, em empate, por procedência.
+   * @param a Primeiro identificador.
+   * @param b Segundo identificador.
+   * @return true quando a precede b.
+   */
   SYMMATH_API friend bool operator<(const Identifier& a, const Identifier& b);
 
  private:
@@ -54,7 +103,11 @@ class Identifier {
   Origin origin_ = Origin::User;
 };;
 
-// Nome diagnosticável (nunca consumido semanticamente).
+/**
+ * @details Retorna o texto diagnóstico do identificador.
+ * @param id Identificador consultado.
+ * @return Visão do texto; nunca consumido semanticamente.
+ */
 SYMMATH_API std::string_view identifier_text(const Identifier& id);
 
 }  // namespace symmath
@@ -62,6 +115,11 @@ SYMMATH_API std::string_view identifier_text(const Identifier& id);
 namespace std {
 template <>
 struct hash<symmath::Identifier> {
+  /**
+   * @details Calcula o hash de um Identifier.
+   * @param id Identificador hasheado.
+   * @return Valor de hash derivado de comprimento, procedência e texto.
+   */
   SYMMATH_API std::size_t operator()(const symmath::Identifier& id) const noexcept;
 };;
 }  // namespace std

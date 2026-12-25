@@ -42,8 +42,11 @@ struct RootsResult {
   // completude provada não declara nada).
   const char* reason = nullptr;
 
-  // Varredura concluída dentro do orçamento (status/failure); completude é o campo `complete`,
-  // não esta leitura — uma varredura completa pode ter massa fora de alcance (reason nomeado).
+  /**
+   * @details Verifica se a varredura concluiu dentro do orçamento sem falha.
+   * @return true quando status é Converged e failure é None.
+   * @note Completude é o campo complete, não esta leitura.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
@@ -69,24 +72,50 @@ struct FindRootResult {
   // ou nullptr quando não há recusa de entrada. APPEND-ONLY no fim do agregado.
   const char* reason = nullptr;
 
+  /**
+   * @details Verifica se a busca de raiz convergiu sem falha tipada.
+   * @return true quando status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Encontra as raízes de um polinômio univariado.
+ * @return RootsResult com as raízes encontradas, multiplicidades, completude e status.
+ * @note complete é verdadeiro somente quando a soma das multiplicidades iguala o grau.
+ */
 SYMMATH_API RootsResult n_roots(const Expression& polynomial, const Expression& variable,
                                ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects,
                                const NumericOptions& options = {});
 
+/**
+ * @details Encontra as raízes de um sistema de polinômios.
+ * @return RootsResult com os pontos multivariados, completude e status.
+ * @note A redução é coordenada por variável; formas fora do alcance devolvem ausência.
+ */
 SYMMATH_API RootsResult n_roots_system(const std::vector<Expression>& polynomials,
                                       const std::vector<Expression>& variables,
                                       const NumericOptions& options = {});
 
+/**
+ * @details Encontra uma testemunha de raiz a partir dos pontos iniciais.
+ * @param starts pontos iniciais, um por variável.
+ * @return FindRootResult com o ponto encontrado, iterações e status.
+ * @note Ponto inicial não racional é recusa nomeada "find_root_start_not_rational".
+ */
 SYMMATH_API FindRootResult find_root(const std::vector<Expression>& equations_or_functions,
                                      const std::vector<StartPoint>& starts,
                                      const NumericOptions& options = {});
 
-// Único resultado RIGOROSO do módulo: exige lower/upper racionais e sinal trocado nas bordas.
+/**
+ * @details Encontra uma raiz por bisseção num intervalo com sinal trocado.
+ * @param lower extremidade inferior racional.
+ * @param upper extremidade superior racional.
+ * @return FindRootResult com a testemunha e cota rigorosa quando verificada.
+ * @note É o único resultado rigoroso do módulo; exige lower < upper e sinais trocados nas bordas.
+ */
 SYMMATH_API FindRootResult find_root_bracketed(const Expression& function, const Expression& variable,
                                                const Rational& lower, const Rational& upper,
                                                const NumericOptions& options = {});

@@ -30,6 +30,11 @@ namespace symmath {
 // reservado e NÃO é emitido hoje (ver header: exige canal de decidibilidade que ainda não há).
 enum class Parity { Even, Odd, Neither, Unknown };
 
+/**
+ * @details Devolve o nome estável de um tipo de paridade.
+ * @param parity Tipo de paridade cuja designação textual é solicitada.
+ * @return Nome ASCII do tipo de paridade, nunca nulo.
+ */
 SYMMATH_API const char* parity_name(Parity parity);   // diagnostico (nomes ASCII estáveis)
 
 struct ParityReport {
@@ -39,15 +44,20 @@ struct ParityReport {
   const char* reason = nullptr;      // motivo NOMEADO quando kind==Unknown (ausência != mudez)
 };
 
-// parity(f, x): classifica a simetria de f em x. Racionais/polinômios fecham em Even/Odd provados
-// (pins Ex 11.27/Ex 11.23/Ex 3.3 do gabarito); formas fora do domínio polynomial retornam
-// Unknown com reason nomeada ("parity_form_outside_rational_domain" etc.).
+/**
+ * @details Classifica a paridade de uma função em uma variável provando a identidade por canonicalização.
+ * @param f Função testada.
+ * @param variable Variável da paridade.
+ * @return ParityReport com Even ou Odd somente quando provado, ou Unknown com motivo nomeado fora do domínio racional.
+ */
 SYMMATH_API ParityReport parity(const Expression& f, const Expression& variable);
 
-// Ponte fechada declaration↔proof (S17 cap 3 ↔ predicados Even/Odd de assumptions.hpp): quando a
-// paridade está PROVADA e o alvo é a forma que even()/odd() exigem (Fn ABSTRATO), devolve a
-// ASSUMPTION correspondente — detection vira FONTE de hipótese declarada. Sujeito concreto ou
-// paridade não provada ⇒ nullopt (a fábrica jamais inventa hipótese).
+/**
+ * @details Converte uma paridade provada em hipótese de paridade para um sujeito abstrato.
+ * @param report Relatório de paridade.
+ * @param subject Sujeito abstrato de função.
+ * @return Assumption even ou odd quando a paridade está provada; nullopt para sujeito concreto ou paridade não provada.
+ */
 SYMMATH_API std::optional<Assumption> parity_assumption(const ParityReport& report,
                                                         const Expression& subject);
 

@@ -23,39 +23,63 @@
 
 namespace symmath {
 
-/// Distribuição em nível SUPERIOR apenas: o topo é normalizado e reconstruído expandido;
-/// subárvores não-canonicalizáveis permanecem átomos intactos.
-/// Ex.: `expand((x + 1) * (x - 1))` == forma de `x^2 - 1` (igualdade via equivalent()).
+/**
+ * @details Expande apenas o nível superior de uma expressão.
+ * @param expression Expressão expandida.
+ * @return Forma expandida do topo; subárvores não canonicalizáveis permanecem como átomos intactos.
+ */
 SYMMATH_API Expression expand(const Expression& expression);
-/// Variante sob hipóteses (ex.: positive(b) habilita `(b^m)^q -> b^(m*q)` dentro da expansão).
+/**
+ * @details Expande apenas o nível superior de uma expressão sob hipóteses.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses que podem habilitar regras de expansão.
+ * @return Forma expandida do topo; subárvores não canonicalizáveis permanecem como átomos intactos.
+ */
 SYMMATH_API Expression expand(const Expression& expression, const Assumptions& assumptions);
 
-/// Expande RECURSIVAMENTE todas as subestruturas (mesma política de átomos honestos nas folhas).
-/// Ex.: `expand_all((x + 1)^2 * y)` distribui também dentro da potência.
+/**
+ * @details Expande recursivamente todas as subestruturas de uma expressão.
+ * @param expression Expressão expandida.
+ * @return Forma recursivamente expandida; formas não canonicalizáveis nas folhas permanecem como átomos intactos.
+ */
 SYMMATH_API Expression expand_all(const Expression& expression);
-/// Variante recursiva sob hipóteses.
+/**
+ * @details Expande recursivamente todas as subestruturas sob hipóteses.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses que podem habilitar regras de expansão.
+ * @return Forma recursivamente expandida; formas não canonicalizáveis nas folhas permanecem como átomos intactos.
+ */
 SYMMATH_API Expression expand_all(const Expression& expression, const Assumptions& assumptions);
 
-// [B4] Irmãs `*_report` (DES12-F / canal único `*_report` da norma A1): entrada nula é a única
-// recusa da familia e sai NOMEADA (InvalidArgument "null_expression", literal já normatizado na
-// matriz de core/failure_matrix.hpp). Em todo outro caso `failed() == false` e `.expression`
-// coincide com a face pura correspondente — paridade por construção (mesmo corpo, sem lógica nova).
+/**
+ * @details Relata a expansão de nível superior com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @return FrontierReport cuja expressão coincide com expand() em sucesso; entrada nula é a única recusa, InvalidArgument "null_expression".
+ */
 SYMMATH_API FrontierReport expand_report(const Expression& expression);
+/**
+ * @details Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa.
+ * @return FrontierReport cuja expressão coincide com expand() sob hipóteses em sucesso.
+ */
 SYMMATH_API FrontierReport expand_report(const Expression& expression, const Assumptions& assumptions);
 
+/**
+ * @details Relata a expansão recursiva completa com canal estruturado de recusa.
+ * @return FrontierReport cuja expressão coincide com expand_all() em sucesso.
+ */
 SYMMATH_API FrontierReport expand_all_report(const Expression& expression);
+/**
+ * @details Relata a expansão recursiva completa sob hipóteses com canal estruturado de recusa.
+ * @return FrontierReport cuja expressão coincide com expand_all() sob hipóteses em sucesso.
+ */
 SYMMATH_API FrontierReport expand_all_report(const Expression& expression,
                                             const Assumptions& assumptions);
 
-/// Expansao de `Piecewise` sob aritmetica (análogo de PiecewiseExpand do Wolfram,
-/// medido no oráculo 12.3): distribui `Add`/`Mul` sobre os casos e `Pow` com
-/// expoente inteiro >= 0 literal sobre cada valor; o produto de DOIS `Piecewise`
-/// combina os casos por produto cartesiano com `cond_and` nas condicoes. As
-/// condicoes sao preservadas (sem simplificacao de condicoes); o caso padrao
-/// (`otherwise`) distribui como qualquer caso. Sem superficie `Piecewise`, ou
-/// expoente nao inteiro literal, a forma permanece fiel (identidade classe-L).
-/// Ex.: `piecewise_expand(2 * piecewise({{x>0, x}, {x<=0, -x}}))` vale o
-/// `Piecewise` com valores `2*x` e `-2*x` sob as mesmas condicoes.
+/**
+ * @details Expande Add, Mul e potências de expoente inteiro não negativo literal sobre os casos de um Piecewise.
+ * @param expression Expressão com Piecewise expandida.
+ * @return Piecewise com os valores expandidos e as condições preservadas; forma sem Piecewise ou com expoente não inteiro literal permanece fiel.
+ */
 SYMMATH_API Expression piecewise_expand(const Expression& expression);
 
 }  // namespace symmath

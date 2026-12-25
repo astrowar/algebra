@@ -14,8 +14,12 @@ namespace symmath {
 
 namespace {
 
-// Bits do payload Numeric: comparação bit-exata faz dois NaN com os mesmos bits serem iguais
-// entre si (reflexiva), alinhada com a regra documentada em core/equivalence.hpp.
+/**
+ * @details Extrai os bits de um double para comparação bit-exata.
+ * @param value Valor examinado.
+ * @return Representação em bits.
+ * @note Dois NaN com os mesmos bits são iguais.
+ */
 std::uint64_t numeric_payload_bits(double value) {
   std::uint64_t bits = 0;
   std::memcpy(&bits, &value, sizeof bits);
@@ -156,6 +160,11 @@ FnKind fn_kind_of(std::string_view name) {
  * placement-new explícito — atribuições posteriores das fábricas (node->rational = …) acontecem
  * sobre membro JÁ-construído, exatamente como no layout antigo. */
 namespace {
+/**
+ * @details Constrói somente o membro ativo do payload conforme o tipo do nó.
+ * @param node Nó a inicializar.
+ * @param type Tipo do nó.
+ */
 void node_construct_payload(Node* node, NodeType type) {
   switch (type) {
     case NodeType::Rational:
@@ -167,6 +176,10 @@ void node_construct_payload(Node* node, NodeType type) {
     default: break;   // storage cru: payload inexistente para este tipo
   }
 }
+/**
+ * @details Destrói o membro ativo do payload conforme o tipo do nó.
+ * @param node Nó a destruir.
+ */
 void node_destroy_payload(Node* node) {
   switch (node->type) {
     case NodeType::Rational:
@@ -309,10 +322,15 @@ Expression& Expression::operator=(Expression&&) = default;
 
 namespace {
 
-// [ROM-03] Nucleo privado de construcao n-aria: um unico corpo para Add/Mul/Pow/Complex/Fn.
-// O intervalo de operandos e consumido sincronicamente (push_operand copia o NodePtr); nenhum
-// ponteiro do chamador e retido. Rejeicao de operando nulo, limites e diagnosticos permanecem
-// nos helpers existentes (new_node/push_operand/adopt).
+/**
+ * @details Constrói um nó n-ário a partir de operandos, sem reter ponteiros do chamador.
+ * @param type Tipo do nó.
+ * @param fn_kind Enumerador Fn, ou None.
+ * @param operands Operandos.
+ * @param count Quantidade de operandos.
+ * @param context Contexto para recusa de operando nulo.
+ * @return Nó construído.
+ */
 Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
                       std::size_t count, const char* context) {
   auto node = new_node(type);
@@ -321,10 +339,20 @@ Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
   return Expression(adopt(std::move(node)));
 }
 
+/**
+ * @details Constrói um nó Add a partir de um vetor de termos.
+ * @param terms Termos do nó.
+ * @return Nó Add construído.
+ */
 Expression build_add(const std::vector<Expression>& terms) {
   return build_nary(NodeType::Add, FnKind::None, terms.data(), terms.size(), "add");
 }
 
+/**
+ * @details Constrói um nó Mul a partir de um vetor de fatores.
+ * @param factors Fatores do nó.
+ * @return Nó Mul construído.
+ */
 Expression build_mul(const std::vector<Expression>& factors) {
   return build_nary(NodeType::Mul, FnKind::None, factors.data(), factors.size(), "mul");
 }
@@ -349,12 +377,22 @@ bool g_static_numbers_ready = false;
 Expression g_static_symbols[5];
 bool g_static_symbols_ready = false;
 
+/**
+ * @details Constrói um nó Rational a partir de um long long.
+ * @param value Valor inteiro.
+ * @return Nó Rational construído.
+ */
 Expression make_number_node(long long value) {
   auto node = new_node(NodeType::Rational);
   node->value = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
+/**
+ * @details Constrói um nó Symbol a partir de texto.
+ * @param name Nome do símbolo.
+ * @return Nó Symbol construído.
+ */
 Expression make_symbol_node(std::string_view name) {
   auto node = new_node(NodeType::Symbol);
   node->symbol_id = Identifier(name);

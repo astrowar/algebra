@@ -115,13 +115,34 @@ enum class Operation {
   Transform
 };
 
+/**
+ * @details Devolve a versão textual do SymMath.
+ * @return Versão atual do pacote.
+ */
 SYMMATH_API const char* symmath_version();
+/**
+ * @details Indica se o build é um build de stub de depuração.
+ * @return true somente em builds parcialmente stub; atualmente false.
+ */
 SYMMATH_API bool is_debug_stub_build();
 
+/**
+ * @details Lista as operações públicas declaradas no catálogo.
+ * @return Vetor com todas as operações enumeradas em Operation.
+ */
 SYMMATH_API std::vector<Operation> declared_operations();
+/**
+ * @details Devolve o nome textual de uma operação do catálogo.
+ * @param operation Operação cuja representação textual é pedida.
+ * @return Nome ASCII da operação ou ? para valor fora da tabela.
+ */
 SYMMATH_API const char* operation_name(Operation operation);  // diagnostico / relatorio
 
-// true enquanto a operacao for um esqueleto sem implementacao matematica.
+/**
+ * @details Indica se uma operação do catálogo é um stub sem implementação matemática.
+ * @param operation Operação consultada.
+ * @return true somente para operações medidas sem resolução real.
+ */
 SYMMATH_API bool operation_is_stub(Operation operation);
 
 }  // namespace symmath

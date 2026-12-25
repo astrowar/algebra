@@ -46,8 +46,12 @@ namespace symmath {
 
 namespace {
 
-/* Varredura própria de símbolos livres (o helper collect_free_symbols do adapter vive mais
- * abaixo e tem outro escopo; aqui o nome distingue para evitar colisões de merge). */
+/**
+ * @details Coleta, sem duplicatas, os símbolos livres de uma expressão.
+ * @param expression Expressão a varrer.
+ * @param acc Acumulador de símbolos encontrados (modificado).
+ * @note Entrada nula não altera `acc`.
+ */
 void ineq_collect_symbols(const Expression& expression, std::vector<Expression>& acc) {
   if (expression.is_null()) return;
   if (expression.type() == NodeType::Symbol) {
@@ -62,6 +66,12 @@ void ineq_collect_symbols(const Expression& expression, std::vector<Expression>&
   }
 }
 
+/**
+ * @details Indica se uma expressão menciona um símbolo específico.
+ * @param root Expressão a varrer.
+ * @param needle Símbolo procurado.
+ * @return true quando `needle` aparece como símbolo livre em `root`.
+ */
 bool ineq_mentions(const Expression& root, const Expression& needle) {
   std::vector<Expression> acc;
   ineq_collect_symbols(root, acc);
@@ -70,13 +80,23 @@ bool ineq_mentions(const Expression& root, const Expression& needle) {
   return false;
 }
 
-/* Rational canônico -> nó Expression canônico (divisão fechada + simplify; Q puro). */
+/**
+ * @details Converte um Rational canônico para um nó Expression canônico.
+ * @param value Racional a converter.
+ * @return Expressão canônica equivalente a `value`.
+ * @note Passa por divisão fechada e simplify, restrita a ℚ.
+ */
 Expression rational_to_expr(const Rational& value) {
   return simplify(number(value.numerator()) / number(value.denominator()));
 }
 
-/* Semântica de UM segmento aberto: o interior nunca contém raiz, logo o sinal da amostra
- * é Negative(=-1)/Positive(=+1) e Zero impossible por construção. */
+/**
+ * @details Indica se uma relação é satisfeita por um segmento aberto de sinal dado.
+ * @param relation Relação a testar.
+ * @param sign Sinal do segmento (-1, 0 ou +1).
+ * @return true quando o sinal satisfaz a relação.
+ * @note Pressupõe segmento aberto sem raízes; Equal e NotEqual devolvem false (gateados antes da chamada).
+ */
 bool relation_accepts_sign(Relation relation, int sign) {
   switch (relation) {
     case Relation::Less:
@@ -90,17 +110,31 @@ bool relation_accepts_sign(Relation relation, int sign) {
   }
 }
 
-/* A relação inclui zeros (f(r)=0 satisfaz)? Só as NÃO-ESTRITAS. */
+/**
+ * @details Indica se uma relação é satisfeita por f(r)=0.
+ * @param relation Relação a testar.
+ * @return true apenas para LessEqual e GreaterEqual.
+ */
 bool relation_includes_zero(Relation relation) {
   return relation == Relation::LessEqual || relation == Relation::GreaterEqual;
 }
 
-/* Peça "todos os reais": x está entre -infinity e +infinity (nós Extended da casa). */
+/**
+ * @details Constrói a peça que representa todos os reais para uma variável.
+ * @param variable Variável da peça.
+ * @return Conjunção de variável maior que -infinity e menor que +infinity.
+ */
 Expression ineq_full_line_piece(const Expression& variable) {
   return cond_and({cond_greater(variable, negative_infinity()),
                    cond_less(variable, positive_infinity())});
 }
 
+/**
+ * @details Converte um Rational para double verificando overflow.
+ * @param value Racional a converter.
+ * @param overflow_reason Destino do literal de motivo quando a conversão transborda.
+ * @return Valor em double, ou 0.0 quando numerador/denominador não cabem em long long e `overflow_reason` recebe "critical_isol_match_overflow".
+ */
 double rat_to_double_checked(const Rational& value,
                                     const char** overflow_reason) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) {
@@ -111,13 +145,23 @@ double rat_to_double_checked(const Rational& value,
          static_cast<double>(value.denominator().to_long_long());
 }
 
-/* Rational(a,b) − c e (hi+lo)/2 fechado em Q (mesma disciplina das amostras racionais).
- * Delegam a canon_rat_* (aritmética canônica única) — a forma cruzada anterior era a mesma
- * conta sem normalização explícita (o construtor de Rational já reduz). */
+/**
+ * @details Soma um deslocamento inteiro a um Rational.
+ * @param value Racional base.
+ * @param delta Deslocamento a somar.
+ * @return `value + delta`, fechado em ℚ.
+ * @note Usa a aritmética canônica de racionais.
+ */
 Rational rat_shift(const Rational& value, long long delta) {
   return canon_rat_add(value, Rational(Integer(delta)));
 }
 
+/**
+ * @details Calcula o ponto médio de dois racionais.
+ * @param left Extremidade esquerda.
+ * @param right Extremidade direita.
+ * @return `(left + right) / 2`, fechado em ℚ.
+ */
 Rational rat_midpoint(const Rational& left, const Rational& right) {
   // Divisor 2 nunca é zero: value_or é só o canal de ausência (inalcançável aqui).
   return canon_rat_div(canon_rat_add(left, right), Rational(Integer(2LL)))
@@ -137,20 +181,26 @@ struct CriticalBoundary {
   bool discontinuity = false;
 };
 
-// Ordem total deterministica das fronteiras criticas (dedupe por posicao
-// certificada: localizacoes disjuntas tornam a ordenacao total). Versao unica:
-// os dois sitios de ordenacao (numerador e denominador) chamam esta funcao.
+/**
+ * @details Ordena fronteiras críticas por posição certificada.
+ * @param a Primeira fronteira.
+ * @param b Segunda fronteira.
+ * @return true quando `a` precede `b`.
+ * @note Desempate determinístico: para igual sort_lo, fronteira não exata precede exata.
+ */
 bool boundary_less(const CriticalBoundary& a, const CriticalBoundary& b) {
   if (a.sort_lo != b.sort_lo) return a.sort_lo < b.sort_lo;
   return !a.point_exact && b.point_exact;   // desempate deterministico defensivo
 }
 
-/* Fronteiras criticas EXATAS de um POLINOMIO univariado (Passo 4 da face de
- * desigualdades): solve() da casa + prova de rootness por substituicao, com
- * re-rodada incremental Radicals e isolamento Sturm certificado para
- * irracionais. Usado para o numerador E para o denominador (raizes do
- * denominador viram fronteiras de descontinuidade: nunca ponto de solucao,
- * nunca fusao de runs). Devolve false com *refusal nomeado em qualquer falha. */
+/**
+ * @details Coleta as fronteiras críticas exatas de um polinômio univariado.
+ * @param poly Polinômio univariado.
+ * @param variable Variável do polinômio.
+ * @param out Destino das fronteiras ordenadas e sem duplicatas.
+ * @return nullopt em sucesso; literal de recusa nomeado quando as fronteiras não são certificáveis.
+ * @note Usa solve() com prova de rootness, re-rodada incremental com Radicals e isolamento Sturm para irracionais; raízes do denominador são tratadas pelo chamador como descontinuidades.
+ */
 std::optional<const char*> collect_critical_boundaries(const Expression& poly,
                                                        const Expression& variable,
                                                        std::vector<CriticalBoundary>* out) {
@@ -173,13 +223,38 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
      * Candidato só vira fronteira com rootness PROVADA; os não provados vão para `unverified`
      * e disparam UMA re-rodada incremental com ClosedFormPolicy::Radicals (superfície de
      * regressão zero: dispara somente onde antes se recusava critical_points_not_rational). */
+    // Não-real provado: Complex com im racional ≠ 0, ou forma simplificada pura
+    // imaginária (Constant I / mul(racional, I)) — simplify(0+1I) vira Constant I,
+    // que o filtro Complex abaixo não reconheceria (medido: x²+1 passa a ter
+    // raízes ±i verificadas e vazava para algebraic_irrational).
+    auto is_provably_imaginary = [](const Expression& v) -> bool {
+      if (v.type() == NodeType::Constant && is_constant_named(v, "I")) return true;
+      if (v.type() == NodeType::Mul) {
+        bool saw_i = false;
+        std::vector<Expression> factors;
+        canon_flatten(v, NodeType::Mul, factors);
+        for (const Expression& f : factors) {
+          if (f.type() == NodeType::Constant && is_constant_named(f, "I")) saw_i = true;
+          else if (!f.try_rational()) return false;
+        }
+        return saw_i;
+      }
+      return false;
+    };
     auto collect = [&](const SolutionSet& roots,
                        std::vector<Rational>& rational_out,
                        std::vector<Expression>& irrational_out,
                        std::vector<Expression>& unverified_out) -> bool {
       for (const auto& assignment_set : roots.solutions) {
         for (const auto& rule : assignment_set) {
+          // Filtro no valor BRUTO (antes de simplify, que reescreve 0±1I como
+          // Constant I): Complex com im racional ≠ 0 nunca cruza o eixo real.
+          if (is_complex_number(rule.to) && ast_arg_count(rule.to) == 2u) {
+            const std::optional<Rational> im_raw = ast_arg_at(rule.to, 1).try_rational();
+            if (im_raw && !im_raw->is_zero()) continue;
+          }
           const Expression value = simplify(rule.to);
+          if (is_provably_imaginary(value)) continue;
           if (value.try_rational()) {
             rational_out.push_back(*value.try_rational());
             continue;
@@ -329,6 +404,12 @@ struct RationalForm {
   Expression denominator;
 };
 
+/**
+ * @details Separa uma forma racional em numerador e denominador.
+ * @param f Expressão na forma de fração única.
+ * @return Numerador e denominador, ou nullopt para expoente negativo não inteiro.
+ * @note Potências de expoente negativo inteiro viram fatores do denominador.
+ */
 std::optional<RationalForm> split_rational_form(const Expression& f) {
   auto negative_integer_exp = [](const Expression& e) -> std::optional<long long> {
     const auto v = e.try_rational();
@@ -363,6 +444,13 @@ std::optional<RationalForm> split_rational_form(const Expression& f) {
                         : (den_bases.size() == 1u ? den_bases[0] : make_mul(den_bases))};
 }
 
+/**
+ * @details Resolve internamente uma desigualdade atômica e devolve resultado ou literal de recusa.
+ * @param relation_node Nó relacional binário a resolver.
+ * @param variable Variável da desigualdade.
+ * @return Resultado da redução, ou literal de recusa nomeado.
+ * @note Motor interno: igualdades e != recusam; a tradução para FailureKind fica em reduce_inequality.
+ */
 std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     const Expression& relation_node, const Expression& variable) {
   InequalityReductionResult result;
@@ -688,11 +776,11 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
 
 namespace {
 
-// Literal de recusa -> FailureKind. Única tabela: os literais são os EXATOS
-// que o motor publicava no adaptador (corpus do REPL depende deles); aqui
-// cada um ganha sua categoria tipada da lib. Literais desconhecidos (não
-// deveriam ocorrer — todo `return false` do impl nomeia um) caem em
-// NotSupported sem inventar literal novo.
+/**
+ * @details Mapeia um literal de recusa do motor interno para FailureKind.
+ * @param reason Literal de recusa, ou nullptr.
+ * @return FailureKind correspondente; literais desconhecidos e nullptr devolvem NotSupported.
+ */
 FailureKind failure_kind_for_reason(const char* reason) {
   if (reason == nullptr) return FailureKind::NotSupported;
   if (std::string_view(reason) == "relation_not_an_atom" ||
@@ -728,9 +816,13 @@ struct PieceInterval {
   PieceBound upper;  // x < value / x <= value
 };
 
-// Compara duas fronteiras: -1/0/1 (a<b, a==b, a>b), nullopt quando a ordem
-// não é decidível (racionais decidem exato; transcendentes via numv_eval
-// com cota de erro — sinal só se o intervalo exclui 0).
+/**
+ * @details Compara duas fronteiras de peças de intervalo.
+ * @param a Primeira fronteira.
+ * @param b Segunda fronteira.
+ * @return -1, 0 ou 1 conforme a<b, a==b ou a>b; nullopt quando a ordem não é decidível.
+ * @note Racionais decidem exatamente; outras fronteiras usam avaliação numérica com cota de erro.
+ */
 std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b) {
   if (const auto ra = a.try_rational(); ra) {
     if (const auto rb = b.try_rational(); rb) {
@@ -748,6 +840,14 @@ std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b
   return std::nullopt;
 }
 
+/**
+ * @details Extrai um limite de um átomo relacional com a variável à esquerda.
+ * @param atom Átomo relacional binário a inspecionar.
+ * @param variable Variável esperada no lado esquerdo.
+ * @param out Limite extraído quando o átomo é válido.
+ * @param is_lower Recebe true para limite inferior e false para superior.
+ * @return true quando `atom` é maior/maior-ou-igual (inferior) ou menor/menor-ou-igual (superior) e `out`/`is_lower` são preenchidos; fronteiras ±∞ devolvem false.
+ */
 bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& out,
                 bool& is_lower) {
   if (atom.type() != NodeType::Fn || ast_arg_count(atom) != 2u) return false;
@@ -769,6 +869,12 @@ bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& 
   return true;
 }
 
+/**
+ * @details Converte uma peça (átomo ou conjunção de átomos) em intervalo.
+ * @param piece Peça a achatar.
+ * @param variable Variável dos átomos.
+ * @return Intervalo representado pela peça, ou nullopt quando a peça não é átomo nem conjunção de átomos válidos.
+ */
 std::optional<PieceInterval> flatten_piece(const Expression& piece, const Expression& variable) {
   PieceInterval interval;
   if (piece.type() == NodeType::Fn && piece.fn_kind() == FnKind::EvAnd) {
@@ -785,6 +891,13 @@ std::optional<PieceInterval> flatten_piece(const Expression& piece, const Expres
   return interval;
 }
 
+/**
+ * @details Intersecta dois intervalos de peças de desigualdade.
+ * @param a Primeiro intervalo.
+ * @param b Segundo intervalo.
+ * @return Interseção, ou nullopt quando a interseção é vazia ou fronteiras não comparáveis.
+ * @note Inferior mais apertado é o maior valor e superior mais apertado é o menor valor; empate adota estrito se algum lado for estrito.
+ */
 std::optional<PieceInterval> intersect_intervals(const PieceInterval& a, const PieceInterval& b) {
   PieceInterval out;
   // Inferior mais apertado: o MAIOR valor; empate ⇒ estrito se algum for.
@@ -823,6 +936,12 @@ std::optional<PieceInterval> intersect_intervals(const PieceInterval& a, const P
   return out;
 }
 
+/**
+ * @details Reconstrói uma peça de desigualdade a partir de um intervalo.
+ * @param interval Intervalo a reconstruir.
+ * @param variable Variável da peça.
+ * @return Peça relacional correspondente; sem limites, devolve a peça de todos os reais.
+ */
 Expression rebuild_piece(const PieceInterval& interval, const Expression& variable) {
   const bool has_lower = interval.lower.present;
   const bool has_upper = interval.upper.present;

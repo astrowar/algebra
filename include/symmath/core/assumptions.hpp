@@ -39,6 +39,11 @@ enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equa
                            // só o declarado pelo chamador existe (mesma disciplina de paridade/injective).
                            FunctionOf };
 
+/**
+ * @details Retorna o nome diagnóstico de um PredicateKind.
+ * @param kind Espécie consultada.
+ * @return Literal ASCII da espécie; "?" para valor fora do enum.
+ */
 SYMMATH_API const char* predicate_kind_name(PredicateKind kind);
 
 struct Assumption {
@@ -51,44 +56,124 @@ struct Assumption {
 
 class Assumptions {
  public:
+  /**
+   * @details Cria uma coleção de hipóteses vazia.
+   */
   SYMMATH_API Assumptions() = default;
+  /**
+   * @details Cria uma coleção a partir de uma lista de hipóteses.
+   * @param items Hipóteses iniciais.
+   */
   SYMMATH_API explicit Assumptions(std::vector<Assumption> items);
+  /**
+   * @details Cria uma coleção a partir de uma lista de inicialização.
+   * @param items Hipóteses iniciais.
+   */
   SYMMATH_API Assumptions(std::initializer_list<Assumption> items);
 
-  // Retorna uma nova colecao com o item acrescentado (valor original intacto).
+  /**
+   * @details Retorna uma nova coleção com o item acrescentado.
+   * @param item Hipótese acrescentada.
+   * @note O valor original permanece intacto.
+   */
   SYMMATH_API Assumptions with(const Assumption& item) const;
 
+  /**
+   * @details Testa se a coleção está vazia.
+   * @return true quando não há hipóteses.
+   */
   SYMMATH_API bool empty() const { return items_.empty(); }
+  /**
+   * @details Retorna a quantidade de hipóteses.
+   * @return Número de itens da coleção.
+   */
   SYMMATH_API std::size_t size() const { return items_.size(); }
+  /**
+   * @details Retorna as hipóteses da coleção.
+   * @return Vetor de hipóteses.
+   */
   SYMMATH_API const std::vector<Assumption>& items() const { return items_; }
 
+  /**
+   * @details Testa se x foi declarado real ou é literal racional.
+   * @param x Expressão consultada.
+   * @return true quando há declaração Real para x ou x é racional literal.
+   */
   SYMMATH_API bool has_real(const Expression& x) const;
+  /**
+   * @details Testa se n foi declarado inteiro.
+   * @param n Expressão consultada.
+   * @return true quando há declaração Integer estruturalmente igual a n.
+   */
   SYMMATH_API bool has_integer(const Expression& n) const;
+  /**
+   * @details Testa se x foi declarado positivo ou se isso decorre de declaração maior que racional não negativo.
+   * @param x Expressão consultada.
+   * @return true por declaração Positive, literal racional positivo ou x > c com c racional não negativo.
+   */
   SYMMATH_API bool has_positive(const Expression& x) const;
-  // Negativo declarado: somente a declaração explícita x < 0 (item Less com rhs zero).
-  // Semântica exata do scan local de integrate.cpp que substitui (additive-only, T11/SC-03).
+  /**
+   * @details Testa se foi declarado explicitamente que x é negativo.
+   * @param x Expressão consultada.
+   * @return true apenas para declaração Less com x < 0.
+   */
   SYMMATH_API bool has_negative(const Expression& x) const;
+  /**
+   * @details Testa se x foi declarado não nulo.
+   * @param x Expressão consultada.
+   * @return true apenas por declaração Nonzero para x.
+   */
   SYMMATH_API bool has_nonzero(const Expression& x) const;
-  // [ABSTRACT] Paridade por IDENTIDADE DE FUNÇÃO ABSTRATA ([ABSTRACT-S2F P1]: símbolo comum
-  // e função nativa do catálogo são RECUSADOS na fábrica — ambiguidade com "inteiros pares"
-  // e colisão com identidades conhecidas não entram caladas). Conta item Even/Odd cujo subject
-  // declara o MESMO token fn_identity que f OU é estruturalmente igual — cobre as duas formas
-  // de declaração: even(abstract_function("f")) e even(f(x)).
+  /**
+   * @details Testa se f foi declarado par por identidade de função abstrata.
+   * @param f Função consultada.
+   * @return true quando há item Even com o mesmo token ou igualdade estrutural.
+   */
   SYMMATH_API bool has_even(const Expression& f) const;
+  /**
+   * @details Testa se f foi declarado ímpar por identidade de função abstrata.
+   * @param f Função consultada.
+   * @return true quando há item Odd com o mesmo token ou igualdade estrutural.
+   */
   SYMMATH_API bool has_odd(const Expression& f) const;
-  // [DEC-33 O1] Consultas de propriedades de função no padrão has_even/has_odd: casam pelas duas
-  // formas de declaração (token fn_identity OU igualdade estrutural). Puras — nada é inferido.
+  /**
+   * @details Testa se f foi declarado injetivo.
+   * @param f Função consultada.
+   * @return true quando há item Injective com o mesmo token ou igualdade estrutural.
+   */
   SYMMATH_API bool has_injective(const Expression& f) const;
+  /**
+   * @details Testa se f foi declarado crescente.
+   * @param f Função consultada.
+   * @return true quando há item Increasing com o mesmo token ou igualdade estrutural.
+   */
   SYMMATH_API bool has_increasing(const Expression& f) const;
+  /**
+   * @details Testa se f foi declarado decrescente.
+   * @param f Função consultada.
+   * @return true quando há item Decreasing com o mesmo token ou igualdade estrutural.
+   */
   SYMMATH_API bool has_decreasing(const Expression& f) const;
-  // [DIFF-OP] "f depende da variável var" foi DECLARADO? Matching no padrão das irmãs (token
-  // fn_identity OU igualdade estrutural no sujeito) + igualdade estrutural na variável (lhs).
-  // Puras — nenhuma inferência: sem item declarado a resposta é false e o consumidor mantém o
-  // default (símbolo livre = constante; átomos Derative indetermináveis = ausência nomeada).
+  /**
+   * @details Testa se foi declarado que f depende da variável indicada.
+   * @param f Função consultada.
+   * @param variable Variável declarada.
+   * @return true quando há item FunctionOf para f e variável.
+   */
   SYMMATH_API bool has_function_of(const Expression& f, const Expression& variable) const;
+  /**
+   * @details Testa se foi declarada a igualdade entre lhs e rhs.
+   * @param lhs Primeiro termo.
+   * @param rhs Segundo termo.
+   * @return true quando há item Equal estruturalmente igual.
+   */
   SYMMATH_API bool has_equal(const Expression& lhs, const Expression& rhs) const;
 
-  // Sem motor de inferencia: devolve apenas o que foi declarado diretamente.
+  /**
+   * @details Testa se x foi declarado positivo, sem inferência além da declaração.
+   * @param x Expressão consultada.
+   * @return true quando has_positive(x) é true.
+   */
   SYMMATH_API bool implies_positive(const Expression& x) const;
 
 
@@ -96,54 +181,115 @@ class Assumptions {
   std::vector<Assumption> items_;
 };
 
-// Conjuncao de colecoes: resultado novo, operandos inalterados.
+/**
+ * @details Concatena duas coleções em uma nova coleção.
+ * @param a Primeira coleção.
+ * @param b Segunda coleção.
+ * @note Os operandos permanecem inalterados.
+ */
 SYMMATH_API Assumptions conjunction(const Assumptions& a, const Assumptions& b);
+/**
+ * @details Concatena duas coleções em uma nova coleção.
+ * @param a Primeira coleção.
+ * @param b Segunda coleção.
+ * @note Equivale a conjunction(a, b).
+ */
 SYMMATH_API Assumptions operator&&(const Assumptions& a, const Assumptions& b);
 
-// Predicados elementares (funcoes puras do operador para o expression).
-/// Hipótese "x é real" como valor imutável (nada é verificado nem inferido —
-/// só o declarado existe). Ex.: `assumptions({real(x)})`.
+/**
+ * @details Cria a hipótese de que x é real.
+ * @param x Expressão declarada real.
+ */
 SYMMATH_API Assumption real(const Expression& x);
-/// Hipótese "n é inteiro".
+/**
+ * @details Cria a hipótese de que n é inteiro.
+ * @param n Expressão declarada inteira.
+ */
 SYMMATH_API Assumption integer(const Expression& n);
-/// Hipótese "x > 0": habilita regras condicionadas em simplify/refine/equivalent.
+/**
+ * @details Cria a hipótese de que x é positivo.
+ * @param x Expressão declarada positiva.
+ */
 SYMMATH_API Assumption positive(const Expression& x);
-/// Hipótese "x != 0": witness de domínio para cancelamento racional guardado.
+/**
+ * @details Cria a hipótese de que x é não nulo.
+ * @param x Expressão declarada não nula.
+ */
 SYMMATH_API Assumption nonzero(const Expression& x);
-// [ABSTRACT] Predicados de paridade/periodicidade da fatia QV2-8 (funções abstratas Fase 1):
-// even(f)/odd(f)/periodic(f,T) exigem sujeito FN ABSTRATO (Fn com fn_identity) — símbolo comum
-// e função nativa do catálogo são RECUSADOS com motivo nomeado ([ABSTRACT-S2F P1/P4]).
-// T racional precisa ser positivo (P2); T simbólico (pi etc.) passa sem prova aqui.
-// Consumidor: regra de paridade/periodicidade em algebra/simplify (canal refine/hypothesis);
-// contradição even+odd fica NAMED em simplify_report (FrontierReport InvalidArgument).
+/**
+ * @details Cria a hipótese de paridade par para uma função abstrata.
+ * @param f Função declarada par.
+ * @return A hipótese em sucesso; erro InvalidArgument quando f não é função abstrata.
+ */
 SYMMATH_API Result<Assumption> even(const Expression& f);
+/**
+ * @details Cria a hipótese de paridade ímpar para uma função abstrata.
+ * @param f Função declarada ímpar.
+ * @return A hipótese em sucesso; erro InvalidArgument quando f não é função abstrata.
+ */
 SYMMATH_API Result<Assumption> odd(const Expression& f);
+/**
+ * @details Cria a hipótese de periodicidade para uma função abstrata.
+ * @param f Função declarada periódica.
+ * @param period Período declarado.
+ * @return A hipótese em sucesso; erro InvalidArgument quando f não é abstrata ou o período racional é não positivo.
+ */
 SYMMATH_API Result<Assumption> periodic(const Expression& f, const Expression& period);
-// [DEC-33 O1] Propriedades de função com escopo OBRIGATÓRIO VALIDADO NA FÁBRICA:
-// injective(f, domain) exige domínio explícito (não-nulo); increasing_on/decreasing_on(f, lo, hi)
-// exigem os dois limites não-nulos. Escopo nulo => reject() nomeado, nunca valor silencioso:
-// sin NÃO é injetora em R e exp NÃO é injetora em C — claim global sem escopo é S1 esperando
-// acontecer, e por isso nem existe overload sem escopo. O sujeito pode ser função nativa DESDE
-// QUE o escopo seja declarado (axioma do usuário, ao contrário da paridade de catálogo conhecida).
+/**
+ * @details Cria a hipótese de injetividade de f em um domínio.
+ * @param f Função declarada injetora.
+ * @param domain Domínio obrigatório.
+ * @return A hipótese em sucesso; erro InvalidArgument quando sujeito ou domínio são nulos.
+ */
 SYMMATH_API Result<Assumption> injective(const Expression& f, const Expression& domain);
+/**
+ * @details Cria a hipótese de que f é crescente em um intervalo.
+ * @param f Função declarada crescente.
+ * @param lo Limite inferior obrigatório.
+ * @param hi Limite superior obrigatório.
+ * @return A hipótese em sucesso; erro InvalidArgument quando sujeito ou limites são nulos.
+ */
 SYMMATH_API Result<Assumption> increasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
+/**
+ * @details Cria a hipótese de que f é decrescente em um intervalo.
+ * @param f Função declarada decrescente.
+ * @param lo Limite inferior obrigatório.
+ * @param hi Limite superior obrigatório.
+ * @return A hipótese em sucesso; erro InvalidArgument quando sujeito ou limites são nulos.
+ */
 SYMMATH_API Result<Assumption> decreasing_on(const Expression& f, const Expression& lo,
                                     const Expression& hi);
-/// [DIFF-OP] `f` é função DA variável `var` (canal da ponte sessão→lib: 'y=function(x)' declara
-/// exatamente isto). Escopo OBRIGATÓRIO validado na fábrica — sujeito E variável não-nulos,
-/// nulo => reject() nomeado (nunca claim silencioso). Sem inferência: quem declara assume
-/// a dependência (axioma do usuário, mesma disciplina de injective com escopo declarado).
+/**
+ * @details Cria a hipótese de que f é função da variável indicada.
+ * @param f Função declarada dependente.
+ * @param variable Variável declarada.
+ * @return A hipótese em sucesso; erro InvalidArgument quando sujeito ou variável são nulos.
+ */
 SYMMATH_API Result<Assumption> function_of(const Expression& f, const Expression& variable);
-/// Desigualdade estrita como hipótese (`lhs > rhs`); os campos viajam em Assumption::lhs/rhs.
-/// Distinta dos relacionais NÍVEL EXPRESSION cond_greater()/... (equações que solve devolve).
+/**
+ * @details Cria a hipótese de desigualdade estrita lhs > rhs.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ */
 SYMMATH_API Assumption greater(const Expression& lhs, const Expression& rhs);
-/// `lhs < rhs`, mesma disciplina de greater().
+/**
+ * @details Cria a hipótese de desigualdade estrita lhs < rhs.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ */
 SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs);
-/// Igualdade sob hipótese (`lhs == rhs`).
+/**
+ * @details Cria a hipótese de igualdade lhs == rhs.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ */
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);
 
-// Fabrica canonica usada pelo codigo do usuario.
+/**
+ * @details Cria uma coleção de hipóteses a partir de uma lista de inicialização.
+ * @param items Hipóteses iniciais.
+ */
 SYMMATH_API Assumptions assumptions(std::initializer_list<Assumption> items);
 
 // Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
@@ -153,6 +299,11 @@ SYMMATH_API Assumptions assumptions(std::initializer_list<Assumption> items);
 // sob condicoes. O ultimo existe para quem prefere ausencia a validade condicionada.
 enum class ConditionPolicy { Automatic, Always, Never, RejectConditional };
 
+/**
+ * @details Retorna o nome diagnóstico de uma ConditionPolicy.
+ * @param policy Política consultada.
+ * @return Literal ASCII da política; "?" para valor fora do enum.
+ */
 SYMMATH_API const char* condition_policy_name(ConditionPolicy policy);   // diagnostico
 
 }  // namespace symmath

@@ -84,17 +84,13 @@ constexpr int kMaxDepth = 16;
  * free_of()/is_closed_form() já fazem (args()), sem estado e sem alocação própria. */
 // contains_free_symbol: versão única has_free_symbol() em internal/ast_args.hpp.
 
-/* [FTC-PARAM] Gate ESTRUTURAL de continuidade em toda R para o rótulo forte Closed da classe
- * paramétrica. Acceptance: integrando construído SOMENTE de aritmética (+,−,×, potência inteira
- * POSITIVA) e funções inteiras do catálogo (sin, cos, exp) — composição/produto de contínuas é
- * contínua, logo a FTC vale em QUALQUER intervalo real sem hipótese adicional. Tudo fora do gate
- * falha fechado (não-contínuo por construção ou domínio incerto):
- *   * expoente negativo (recíprocas — a divisão canônica Normaliza p/ pow(b,−1)): polos possíveis;
- *   * expoente fracionário (raízes): dominio restrito a base >= 0;
- *   * Log/Tan/Abs/Erf/Floor/Sign/outros Fn: polo ou dominio dependem do argumento;
- *   * Lambda/Piecewise/RootOf/Complex/Numeric como operador: fora do alcance deste estagio.
+/**
+ * @details [FTC-PARAM] Gate ESTRUTURAL de continuidade em toda R para o rótulo forte Closed da classe paramétrica.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Acceptance: integrando construído SOMENTE de aritmética (+,−,×, potência inteira POSITIVA) e funções inteiras do catálogo (sin, cos, exp) — composição/produto de contínuas é contínua, logo a FTC vale em QUALQUER intervalo real sem hipótese adicional. Tudo fora do gate falha fechado (não-contínuo por construção ou domínio incerto): * expoente negativo (recíprocas — a divisão canônica Normaliza p/ pow(b,−1)): polos possíveis; * expoente fracionário (raízes): dominio restrito a base >= 0; * Log/Tan/Abs/Erf/Floor/Sign/outros Fn: polo ou dominio dependem do argumento; * Lambda/Piecewise/RootOf/Complex/Numeric como operador: fora do alcance deste estagio.
  * Semelhança com pole_collides_with_bound: ambos olham a ESTRUTURA, não decidem raízes — aqui a
- * pergunta é 'existe SOMEWHERE um polo?', lá é 'COLIDE na borda substituída?'. */
+ * pergunta é 'existe SOMEWHERE um polo?', lá é 'COLIDE na borda substituída?'.
+ */
 bool integrand_continuous_em_todo_R(const Expression& expr) {
   if (expr.is_null()) return false;
   switch (expr.type()) {
@@ -135,6 +131,12 @@ bool integrand_continuous_em_todo_R(const Expression& expr) {
 
 
 
+/**
+ * @details Monta um resultado de integração ausente com status Unevaluated, carregando falha estruturada e causa tipada da recusa.
+ * @param kind falha estrutural.
+ * @param cause causa tipada da recusa (None quando genérica).
+ * @return IntegrationResult ausente, nunca Unresolved silencioso.
+ */
 IntegrationResult missing(FailureKind kind,
                           IntegrationRefusal cause = IntegrationRefusal::None) {
   IntegrationResult result;
@@ -149,8 +151,10 @@ IntegrationResult missing(FailureKind kind,
 
 
 
-// Inverso exato de racional; recusa alto quando o denominador é zero (improvável aqui: slopes
-// afins já chegam não-nulos, mas ausência honesta custa nada).
+/**
+ * @details Inverso exato de racional; recusa alto quando o denominador é zero (improvável aqui: slopes afins já chegam não-nulos, mas ausência honesta custa nada).
+ * @return Rational produzido pela operação.
+ */
 Rational one_over(const Rational& value) {
   const auto inverse = canon_rat_div(Rational{1}, value);
   if (!inverse) reject("integrate: coeficiente com denominador nulo");
@@ -167,6 +171,12 @@ struct IntegRun {
   Assumptions assumptions;
 };
 
+/**
+ * @details Monta um resultado de integração fechado a partir de uma primitiva já confirmada por derivação, aplicando a política de constante livre.
+ * @param primitive primitiva confirmada.
+ * @param options opções e hipóteses da corrida.
+ * @return IntegrationResult Closed com origem VerificationBySubstitution.
+ */
 IntegrationResult resolved(Expression primitive, const IntegRun& options) {
   IntegrationResult result;
   result.status = IntegrationStatus::Closed;   // chega aqui somente após confirmação por derivação
@@ -193,14 +203,14 @@ IntegrationResult resolved(Expression primitive, const IntegRun& options) {
   return result;
 }
 
-// --- linhas da tabela ------------------------------------------------------------------------
-
-// Primitiva elementar por FnKind sobre argumento QUALQUER (sem fator de cadeia): a linha direta
-// exige arg == x; a substituição linear simples divides pelo slope de arg = a*x + b.
-// [CAT-B] DADOS vindos do catálogo canônico (TRA-17 migrado): ∫sen=−cos, ∫cos=sen,
-// ∫tan=−log(cos), ∫exp=exp, ∫sinh=cosh, ∫cosh=sinh, ∫tanh=log(cosh) são linhas da tabela;
-// kinds sem has_primitive mantêm o default:nullopt antigo (ausência honesta). A identidade
-// tanh ≡ sinh/cosh é entregue pelo motor de identidades ao oráculo oficial (G&R 2.01-24/2.41).
+/**
+ * @details Primitiva elementar por FnKind sobre argumento QUALQUER (sem fator de cadeia): a linha direta exige arg == x; a substituição linear simples divides pelo slope de arg = a*x + b.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note [CAT-B] DADOS vindos do catálogo canônico (TRA-17 migrado): ∫sen=−cos, ∫cos=sen,
+ * ∫tan=−log(cos), ∫exp=exp, ∫sinh=cosh, ∫cosh=sinh, ∫tanh=log(cosh) são linhas da tabela;
+ * kinds sem has_primitive mantêm o default:nullopt antigo (ausência honesta). A identidade
+ * tanh ≡ sinh/cosh é entregue pelo motor de identidades ao oráculo oficial (G&R 2.01-24/2.41).
+ */
 std::optional<Expression> elementary_primitive(FnKind kind, const Expression& arg) {
   const auto spec = internal::fn_spec(kind);
   if (!spec || !spec->has_primitive) return std::nullopt;
@@ -227,12 +237,12 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
  * no MESMO namespace anônimo; a face definida única passou a consultá-las para bordas CONSTANTES. */
 bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget);
 
-// [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando
-// colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed
-// sobre integrando-indefinido EXCEDE o provado; o oráculo-confirmava por igualdade-estrutural-do-MESMO
-// átomo, cego para domínio). Precedente-da-casa: BUG-22 establishou pow(0,−1) como-jamais-publicado
-// na simplify; aqui wire-análogo cobre a FAMÍLIA cross-portas (mesmo-princípio-do-SHC-137).
-// A política-de-polos-completa é do SHC-135 (gatilho-incondito — NÃO aberto aqui).
+/**
+ * @details [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed sobre integrando-indefinido EXCEDE o provado; o oráculo-confirmava por igualdade-estrutural-do-MESMO átomo, cego para domínio).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Precedente-da-casa: BUG-22 establishou pow(0,−1) como-jamais-publicado na simplify; aqui wire-análogo cobre a FAMÍLIA cross-portas (mesmo-princípio-do-SHC-137).
+ * A política-de-polos-completa é do SHC-135 (gatilho-incondito — NÃO aberto aqui).
+ */
 bool carries_div_zero_atom(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == NodeType::Pow && ast_arg_count(e) == 2) {
@@ -247,13 +257,12 @@ bool carries_div_zero_atom(const Expression& e) {
   return false;
 }
 
-// [CLUSTER-harm / B-03 / SHC-144] Symmetric counterpart of the guard above for zero-to-the-zero power:
-// fold_pow rewrites pow(0,0) into 1, and the constant row published Closed x+C (definite integral over
-// [0,1]: Closed 1), laundering a convention that the oracle itself refuses (house decision DEC-13: 0^0
-// is refused everywhere; measured corroboration: equivalent(pow(0,0), 1) is FALSE). Detection covers both
-// forms: a literally zero base before folding AND a base whose exact fold collapses to zero ((x - x)^0 is
-// the measured case; after folding the atom is gone, so inspecting the pre-fold base is essential).
-// Existing refusal channel at this site: std::nullopt from the row, exactly like the pow(0,-k) sibling.
+/**
+ * @details [CLUSTER-harm / B-03 / SHC-144] Symmetric counterpart of the guard above for zero-to-the-zero power: fold_pow rewrites pow(0,0) into 1, and the constant row published Closed x+C (definite integral over [0,1]: Closed 1), laundering a convention that the oracle itself refuses (house decision DEC-13: 0^0 is refused everywhere; measured corroboration: equivalent(pow(0,0), 1) is FALSE).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Detection covers both forms: a literally zero base before folding AND a base whose exact fold collapses to zero ((x - x)^0 is the measured case; after folding the atom is gone, so inspecting the pre-fold base is essential).
+ * Existing refusal channel at this site: std::nullopt from the row, exactly like the pow(0,-k) sibling.
+ */
 bool collapses_to_zero_base(const Expression& base) {
   const auto direct = base.try_rational();
   if (direct && direct->is_zero()) return true;
@@ -262,6 +271,11 @@ bool collapses_to_zero_base(const Expression& base) {
   return after && after->is_zero();
 }
 
+/**
+ * @details Indica se uma expressão é zero diretamente ou após dobra exata.
+ * @param value expressão examinada.
+ * @return True somente quando o valor dobrado é o racional zero.
+ */
 bool has_zero_value_after_folding(const Expression& value) {
   const auto direct = value.try_rational();
   if (direct && direct->is_zero()) return true;
@@ -271,11 +285,11 @@ bool has_zero_value_after_folding(const Expression& value) {
   return folded && folded->is_zero();
 }
 
-// [SHC-233] Literal duplicate-invalid-log guard for the constant row: log(-1) - log(-1) folds to 0 and
-// the row published Closed 0*C-style values (measured: integrate publishes add(0,C), definite publishes
-// 0) while series refuses the same class since the B-03 pre-folding gate. Conservative scope registered:
-// only CONSTANT arguments that fold to a negative rational count here (symbolic arguments need an
-// expansion point, which this face does not have); the family keeps refusing where it already refuses.
+/**
+ * @details [SHC-233] Literal duplicate-invalid-log guard for the constant row: log(-1) - log(-1) folds to 0 and the row published Closed 0*C-style values (measured: integrate publishes add(0,C), definite publishes 0) while series refuses the same class since the B-03 pre-folding gate.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Conservative scope registered: only CONSTANT arguments that fold to a negative rational count here (symbolic arguments need an expansion point, which this face does not have); the family keeps refusing where it already refuses.
+ */
 bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remaining) {
   if (e.is_null() || budget_remaining <= 0) return false;
   if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
@@ -287,6 +301,11 @@ bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remai
   return occurrences >= 2;
 }
 
+/**
+ * @details Indica se uma expressão contém uma potência 0^0 após dobra exata da base e do expoente.
+ * @param e expressão examinada.
+ * @return True somente para Pow com expoente zero dobrado e base que colapsa a zero.
+ */
 bool carries_pow_zero_zero(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == NodeType::Pow && ast_arg_count(e) == 2) {
@@ -299,7 +318,10 @@ bool carries_pow_zero_zero(const Expression& e) {
   return false;
 }
 
-// ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
+/**
+ * @details ∫c dx = c·x para toda forma livre de x (zero dobra para 0; símbolo constante vira c·x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> row_constant(const Expression& e, const Expression& x) {
   // [SHC-138v2 / qa-s138 F1] Checagem PÓS-fold: formas free-of-x sem colapso-sintático do zero
   // chegam CRUAS à linha (1/(π−π), 1/sin(0), 1/log(1)) e o fold-exato DA PUBLICANÇA MATERIALIZA
@@ -313,7 +335,10 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
   return calc_detail::fold_exact(make_mul({e, x}));
 }
 
-// ∫(f+g) = ∫f + ∫g: soma achatada, recursão por termo; qualquer termo sem linha → ausência.
+/**
+ * @details ∫(f+g) = ∫f + ∫g: soma achatada, recursão por termo; qualquer termo sem linha → ausência.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> row_sum(const Expression& e, const Expression& x, int depth,
                                   const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> terms;
@@ -333,8 +358,11 @@ std::optional<Expression> row_sum(const Expression& e, const Expression& x, int 
   return make_add(primitives);
 }
 
-// Escalares constantes saem do produto; UM núcleo não-constant é recursivo. Dois núcleos
-// (produto genuíno, ex. x·sin x) exigiria partes — fora do escopo: ausência honesta.
+/**
+ * @details Escalares constantes saem do produto; UM núcleo não-constant é recursivo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Dois núcleos (produto genuíno, ex. x·sin x) exigiria partes — fora do escopo: ausência honesta.
+ */
 std::optional<Expression> row_scaled(const Expression& e, const Expression& x, int depth,
                                      const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
@@ -355,7 +383,10 @@ std::optional<Expression> row_scaled(const Expression& e, const Expression& x, i
   return scale_by(calc_detail::fold_exact(make_mul(constants)), *primitive_core);
 }
 
-// ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(x); base afim u=ax+b divide pelo slope.
+/**
+ * @details ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(x); base afim u=ax+b divide pelo slope.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> row_power(const Expression& e, const Expression& x) {
   if (ast_arg_count(e) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(e, 1).try_rational();
@@ -374,22 +405,22 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
   return scale_by(canon_rat_expr(coefficient), make_pow(ast_arg_at(e, 0), canon_rat_expr(shifted)));
 }
 
-// [DEC-06=B] Fila aditiva da família sech²: ∫cosh(t)^{−2} dt = tanh(t). O açúcar DEC-06 faz a
-// forma representável SEM enum novo (pow(fn,−1) é sugar); G&R 2.424 — destrava ∫tanh² via
-// tanh² = 1 − cosh^{−2}. A tabela PROPÕE; o ORÁCULO confirma (diff_detail já produz
-// d/dx tanh(u) = cosh(u)^{−2}·u′). Argumento arbitrario t; argumento afim ax+b permanece
-// ausência honesta (sem fator de cadeia nesta fila).
-// [INT-01/SR-61 · G&R 2.527-3] Generalizada à base CIRCULAR Cos: ∫cos(t)^{−2} dt = tan(t)
-// (d/dx tan(u) = cos(u)^{−2}·u′, mesma garantia do oráculo). Aditiva: nenhuma outra base casou
-// antes desta linha (ausência pinada desde DEC-06).
-// [arquitetura-int/arbitragem-do-dono §3] COMPLETUDÃO DA FAMÍLIA até Sin/Sinh — conhecimento no
-// MECANISMO, não em regras por identidade: os recíprocos ao quadrado das QUATRO bases da família
-// PartnerFirst fecham numa ÚNICA linha de catálogo; as duas pernas novas saem em forma estrutural
-// (cos/sin, cosh/sinh — sem açúcares novos no catálogo). Sinais UNIFORMES −partner/fn (medido:
-// d/dx(−cos/sin) = 1/sin² e d/dx(−cosh/sinh) = 1/sinh²; o oráculo confirma toda proposta no topo
-// — sinal errado seria REJEITADO, nunca publicado). Justificativa de cobertura medida: a assimetria
-// sec²↔csc² era exatamente o BUG-INT-18 da campanha. Pernas Cos/Cosh mantêm saída byte-idêntica
-// (linhas existentes seguem como teste de regressão — arbitragem do dono).
+/**
+ * @details [DEC-06=B] Fila aditiva da família sech²: ∫cosh(t)^{−2} dt = tanh(t).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note O açúcar DEC-06 faz a forma representável SEM enum novo (pow(fn,−1) é sugar); G&R 2.424 — destrava ∫tanh² via tanh² = 1 − cosh^{−2}. A tabela PROPÕE; o ORÁCULO confirma (diff_detail já produz d/dx tanh(u) = cosh(u)^{−2}·u′). Argumento arbitrario t; argumento afim ax+b permanece ausência honesta (sem fator de cadeia nesta fila).
+ * [INT-01/SR-61 · G&R 2.527-3] Generalizada à base CIRCULAR Cos: ∫cos(t)^{−2} dt = tan(t)
+ * (d/dx tan(u) = cos(u)^{−2}·u′, mesma garantia do oráculo). Aditiva: nenhuma outra base casou
+ * antes desta linha (ausência pinada desde DEC-06).
+ * [arquitetura-int/arbitragem-do-dono §3] COMPLETUDÃO DA FAMÍLIA até Sin/Sinh — conhecimento no
+ * MECANISMO, não em regras por identidade: os recíprocos ao quadrado das QUATRO bases da família
+ * PartnerFirst fecham numa ÚNICA linha de catálogo; as duas pernas novas saem em forma estrutural
+ * (cos/sin, cosh/sinh — sem açúcares novos no catálogo). Sinais UNIFORMES −partner/fn (medido:
+ * d/dx(−cos/sin) = 1/sin² e d/dx(−cosh/sinh) = 1/sinh²; o oráculo confirma toda proposta no topo
+ * — sinal errado seria REJEITADO, nunca publicado). Justificativa de cobertura medida: a assimetria
+ * sec²↔csc² era exatamente o BUG-INT-18 da campanha. Pernas Cos/Cosh mantêm saída byte-idêntica
+ * (linhas existentes seguem como teste de regressão — arbitragem do dono).
+ */
 std::optional<Expression> row_sech_squared(const Expression& e) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const Expression base = ast_arg_at(e, 0);
@@ -432,11 +463,11 @@ struct ReciprocalShape {
   Expression denominator;
 };
 
-// [SR-14/INT-11] Flip-autorizado-do-dono(2026-12-16 docs/decisoes_dono Bônus-SR-14): Pow(b,−k) com
-// k INTEIRO ≥2 vale como estrutura-recíproca PORQUE Pow(b,−k)=1/b^k para b≠0 (identidade de expoentes
-// em Q). HIPÓTESE base≠0 EXPLÍCITA-obrigatória-pelo-canal-Assumptions(nonzero) DEC-S2-style (precedente
-// gate-int-PAR(c)); sem-hipótese a rota-nova-permanece-fechada = ausência-honesta. k=1 e expoentes
-// fracionários NÃO-entram aqui (legado byte-idêntico; generalização-posterior registrada-no-frag).
+/**
+ * @details [SR-14/INT-11] Flip-autorizado-do-dono(2026-12-16 docs/decisoes_dono Bônus-SR-14): Pow(b,−k) com k INTEIRO ≥2 vale como estrutura-recíproca PORQUE Pow(b,−k)=1/b^k para b≠0 (identidade de expoentes em Q).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note HIPÓTESE base≠0 EXPLÍCITA-obrigatória-pelo-canal-Assumptions(nonzero) DEC-S2-style (precedente gate-int-PAR(c)); sem-hipótese a rota-nova-permanece-fechada = ausência-honesta. k=1 e expoentes fracionários NÃO-entram aqui (legado byte-idêntico; generalização-posterior registrada-no-frag).
+ */
 std::optional<Expression> generic_reciprocal_denominator(const Expression& factor,
                                                          const Rational& power,
                                                          const Assumptions* hypotheses) {
@@ -453,6 +484,12 @@ std::optional<Expression> generic_reciprocal_denominator(const Expression& facto
   return acumulado;
 }
 
+/**
+ * @details Separa um produto em numeradores e um único denominador recíproco, aceitando expoente negativo inteiro genérico quando nonzero está declarado.
+ * @param e expressão a separar.
+ * @param hypotheses hipóteses opcionais para o ramo genérico.
+ * @return Forma com numeradores e denominador, ou nullopt para dois polos ou sem denominador.
+ */
 std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assumptions* hypotheses = nullptr) {
   const Rational minus_one{-1};
   std::vector<Expression> factors;
@@ -486,15 +523,16 @@ std::optional<ReciprocalShape> split_reciprocal(const Expression& e, const Assum
   return shape;
 }
 
-// numer ≟ c · den': ÚNICA regra de proporção do módulo — agora vive em calc_detail
-// (compartilhada com o provador de radicais na absorção de bases escaladas; corpo idêntico).
-
-// Escala SIMBÓLICA (parâmetro livre de x): caminho paramétrico da proporcionalidade — caso
-// MONOMIAL único em ambos os lados lido pela camada canônica (registro de átomos). A escala sai
-// da DIFERENÇA DE EXPOENTES dos monômios vezes a razão RACIONAL dos coeficientes (sem dividir
-// expressões simbólicas — forma limpa por construção, ex. ∫2ax/(x²+a²) ⇒ s = a). A corretude
-// matemática é papel do ORÁCULO oficial (verified_primitive confirma toda proposta — arquitetura
-// "a tabela propõe, a derivação confirma"); aqui vale só o critério estrutural.
+/**
+ * @details numer ≟ c · den': ÚNICA regra de proporção do módulo — agora vive em calc_detail (compartilhada com o provador de radicais na absorção de bases escaladas; corpo idêntico).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Escala SIMBÓLICA (parâmetro livre de x): caminho paramétrico da proporcionalidade — caso
+ * MONOMIAL único em ambos os lados lido pela camada canônica (registro de átomos). A escala sai
+ * da DIFERENÇA DE EXPOENTES dos monômios vezes a razão RACIONAL dos coeficientes (sem dividir
+ * expressões simbólicas — forma limpa por construção, ex. ∫2ax/(x²+a²) ⇒ s = a). A corretude
+ * matemática é papel do ORÁCULO oficial (verified_primitive confirma toda proposta — arquitetura
+ * "a tabela propõe, a derivação confirma"); aqui vale só o critério estrutural.
+ */
 std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Rational& left_coeff,
                                               const MonoKey& right_key, const Rational& right_coeff,
                                               const CanonAtoms& atoms, const Expression& var) {
@@ -525,6 +563,13 @@ std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Ra
   return scale;
 }
 
+/**
+ * @details Determina a escala simbólica entre numerador e derivada de denominador, primeiro por escala racional e depois por razão monomial paramétrica.
+ * @param numer numerador.
+ * @param den_prime derivada do denominador.
+ * @param var variável.
+ * @return Escala constante livre de var, ou nullopt fora do caso monomial.
+ */
 std::optional<Expression> proportional_scale_expr(const Expression& numer,
                                                  const Expression& den_prime,
                                                  const Expression& var) {
@@ -540,9 +585,12 @@ std::optional<Expression> proportional_scale_expr(const Expression& numer,
                               rhs->begin()->first, rhs->begin()->second, atoms, var);
 }
 
-// Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
-// Devolve (base u, multiplicador); coeficiente negativo/nulo ou fatores não numéricos → nullopt
-// (1 − m²u² é território de parciais/log — fora desta linha; ausência honesta).
+/**
+ * @details Forma de um termo quadrático: Pow(u,2) puro ou Mul{coeficiente racional > 0, Pow(u,2)}.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Devolve (base u, multiplicador); coeficiente negativo/nulo ou fatores não numéricos → nullopt
+ * (1 − m²u² é território de parciais/log — fora desta linha; ausência honesta).
+ */
 std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expression& term) {
   const Rational two{2};
   const Rational one{1};
@@ -572,9 +620,10 @@ std::optional<std::pair<Expression, Rational>> quadratic_term_shape(const Expres
   return std::make_pair(*base, coefficient);
 }
 
-// [R2] Raiz racional exata: delega ao dono único detail::exact_sqrt (internal/sqrt_detail) —
-// antes havia reimplementação local com teto long long; a delegação remove o teto sem mudar
-// o contrato (negativo ⇒ nullopt, não quadrado perfeito ⇒ nullopt, zero ⇒ 0).
+/**
+ * @details [R2] Raiz racional exata: delega ao dono único detail::exact_sqrt (internal/sqrt_detail) — antes havia reimplementação local com teto long long; a delegação remove o teto sem mudar o contrato (negativo ⇒ nullopt, não quadrado perfeito ⇒ nullopt, zero ⇒ 0).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Rational> rational_square_root(const Rational& value) {
   return detail::exact_sqrt(value);
 }
@@ -597,6 +646,12 @@ struct SymbolicSquareDen {
   Expression square;    // b = base do termo quadrado simbólico, livre de x
 };
 
+/**
+ * @details Lê um denominador da forma A·u² + b² com b simbólico livre de x e A quadrado perfeito racional, para a linha atan simbólica.
+ * @param den denominador soma de dois termos.
+ * @param x variável.
+ * @return Raiz de A, base afim, inclinação e base quadrada, ou nullopt quando a forma não fecha.
+ */
 std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
                                                           const Expression& x) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
@@ -619,6 +674,13 @@ std::optional<SymbolicSquareDen> read_symbolic_square_den(const Expression& den,
   return std::nullopt;
 }
 
+/**
+ * @details Propõe primitiva atan para ∫N/(A·u²+b²) em domínio Real sob nonzero(b) declarado, usando numerador livre de x.
+ * @param e integrando.
+ * @param x variável.
+ * @param options opções e hipóteses.
+ * @return Primitiva proposta, ou nullopt fora da classe ou sem a hipótese.
+ */
 std::optional<Expression> row_atan_symbolic(const Expression& e, const Expression& x,
                                             const IntegRun& options) {
   if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
@@ -644,8 +706,10 @@ std::optional<Expression> row_atan_symbolic(const Expression& e, const Expressio
   return primitive;
 }
 
-/* Escala padrão da família log: 1/(2√q) escrita como produto de rationais e potência, para que a
- * comparação canônica receba uma única forma (sem duplicar literais em dois sítios). */
+/**
+ * @details Escala padrão da família log: 1/(2√q) escrita como produto de rationais e potência, para que a comparação canônica receba uma única forma (sem duplicar literais em dois sítios).
+ * @return Expression produzido pela operação.
+ */
 Expression canonical_half_inverse_root(const Expression& q) {
   return make_mul({rational(1, 2), make_pow(q, rational(-1, 2))});
 }
@@ -667,10 +731,11 @@ struct SymbolicRadicalDen {
   Expression radical_base;// p livre de x (o que vai sob a raiz)
 };
 
-/* [QUAD-PARAM/2a] quadratic_term_shape cobre pow(u,2) e Mul{racional>0, pow(u,2)}, mas a saida do
- * parser guarda x² como MUL de dois simbolos iguais — medido: '1/(x*x+a)' nao era reconhecido como
- * quadrado. Este leitor aceita tambem u*u (mesma identidade estrutural nos dois fatores), sem tocar a
- * linha antiga: quem ja saía por ela continua saindo byte-idêntico. */
+/**
+ * @details [QUAD-PARAM/2a] quadratic_term_shape cobre pow(u,2) e Mul{racional>0, pow(u,2)}, mas a saida do parser guarda x² como MUL de dois simbolos iguais — medido: '1/(x*x+a)' nao era reconhecido como quadrado.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Este leitor aceita tambem u*u (mesma identidade estrutural nos dois fatores), sem tocar a linha antiga: quem ja saía por ela continua saindo byte-idêntico.
+ */
 std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression& term) {
   if (term.type() != NodeType::Mul) return std::nullopt;
   const auto factors_opt = canon_flatten_range(term, NodeType::Mul, 2, 2);
@@ -680,6 +745,12 @@ std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression
   return std::make_pair(factors[0], Rational{1});
 }
 
+/**
+ * @details Lê um denominador da forma A·u² + p com p livre de x (não quadrado), para a linha atan com radical.
+ * @param den denominador soma de dois termos.
+ * @param x variável.
+ * @return Raiz de A, base afim, inclinação e base radical, ou nullopt quando p depende de x ou é numeral.
+ */
 std::optional<SymbolicRadicalDen> read_symbolic_radical_den(const Expression& den,
                                                             const Expression& x) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
@@ -700,6 +771,13 @@ std::optional<SymbolicRadicalDen> read_symbolic_radical_den(const Expression& de
   return std::nullopt;
 }
 
+/**
+ * @details Propõe primitiva atan para ∫N/(A·u²+p) em domínio Real sob positive(p) declarado, escrevendo o radical como p^(-1/2).
+ * @param e integrando.
+ * @param x variável.
+ * @param options opções e hipóteses.
+ * @return Primitiva proposta, ou nullopt fora da classe ou sem positive(p).
+ */
 std::optional<Expression> row_atan_radical(const Expression& e, const Expression& x,
                                            const IntegRun& options) {
   if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
@@ -744,6 +822,13 @@ struct LogDifferenceDen {
   Expression root_base;  /* q > 0 conhecido: a raiz é sqrt(q) */
 };
 
+/**
+ * @details Lê um denominador da forma u² − q com q positivo declarado (ou u² + p com p negativo declarado), para a linha logarítmica.
+ * @param den denominador soma de dois termos.
+ * @param x variável.
+ * @param assumptions hipóteses declaradas.
+ * @return Base afim e q positivo, ou nullopt sem declaração de sinal.
+ */
 std::optional<LogDifferenceDen> read_log_difference_den(const Expression& den, const Expression& x,
                                                         const Assumptions& assumptions) {
   if (den.type() != NodeType::Add || ast_arg_count(den) != 2) return std::nullopt;
@@ -783,6 +868,13 @@ std::optional<LogDifferenceDen> read_log_difference_den(const Expression& den, c
   return std::nullopt;
 }
 
+/**
+ * @details Propõe primitiva logarítmica para ∫N/(u²−q) em domínio Real sob q positivo declarado, na forma (1/(2√q))(log(u−√q) − log(u+√q)).
+ * @param e integrando.
+ * @param x variável.
+ * @param options opções e hipóteses.
+ * @return Primitiva proposta, ou nullopt fora da classe ou sem a hipótese.
+ */
 std::optional<Expression> row_log_difference(const Expression& e, const Expression& x,
                                              const IntegRun& options) {
   if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
@@ -824,6 +916,13 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
  * o corpus de 295 não cobre essas formas (canal REPL/domínio Real ≠ chamada direta da sonda). */
 std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
                                                   const IntegRun& options);
+/**
+ * @details Despacha a linha atan nas pernas simbólica, radical, logarítmica e quadrado-declarado, na ordem que preserva resultados já publicados.
+ * @param e integrando.
+ * @param x variável.
+ * @param options opções e hipóteses.
+ * @return Primitiva da primeira perna que fecha, ou nullopt quando nenhuma fecha.
+ */
 std::optional<Expression> row_atan(const Expression& e, const Expression& x,
                                    const IntegRun& options) {
   if (const auto symbolic = row_atan_symbolic(e, x, options)) return symbolic;
@@ -841,8 +940,11 @@ std::optional<Expression> row_atan(const Expression& e, const Expression& x,
   return row_atan_declared_square(e, x, options);
 }
 
-/* [BUG-INT/campanha grupo 6] Variante DEC-29 sob o canal de ASSUNÇÕES: ver chamada acima. Leitor
- * estrutural reutiliza read_symbolic_square_den (mesma leitura canônica — sem segunda verdade). */
+/**
+ * @details [BUG-INT/campanha grupo 6] Variante DEC-29 sob o canal de ASSUNÇÕES: ver chamada acima.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Leitor estrutural reutiliza read_symbolic_square_den (mesma leitura canônica — sem segunda verdade).
+ */
 std::optional<Expression> row_atan_declared_square(const Expression& e, const Expression& x,
                                                   const IntegRun& options) {
   const auto reciprocal = split_reciprocal(e);
@@ -867,15 +969,15 @@ std::optional<Expression> row_atan_declared_square(const Expression& e, const Ex
   return primitive;
 }
 
-// --- [A3] 1/(C + a·x²) com a/C NÃO-racionais (transcendentais): a rota quadrática racional
-// (row_rational) só admite coeficientes em Q. Para a, C livres de x com SINAIS PROVADOS:
-//   sinais iguais:  ∫dx/(C + a·x²) = s/√(A·Cc) · atan(√(A/Cc)·x),  A=|a|, Cc=|C|, s=sign(a)
-//   sinais opostos: ∫dx/(C + a·x²) = s/(2√(A·Cc)) · log((√A·x − √Cc)/(√A·x + √Cc))
-// (ambas verificadas por derivação: a forma logarítmica evita artanh, ausente do catálogo).
-// O sinal vem de: racional exato, hipótese declarada, ou numv_eval com cota de erro
-// (|valor| > cota ⇒ sinal provado — mesmo critério de inequality_solve.cpp). Símbolo sem
-// declaração segue ausência honesta: escolher atan vs log por palpite seria afirmação falsa.
-// A proposta passa pelo oráculo de confirmação no topo (verified_primitive).
+/**
+ * @details (row_rational) só admite coeficientes em Q.
+ * @return int produzido pela operação.
+ * @note Para a, C livres de x com SINAIS PROVADOS: sinais iguais:  ∫dx/(C + a·x²) = s/√(A·Cc) · atan(√(A/Cc)·x),  A=|a|, Cc=|C|, s=sign(a) sinais opostos: ∫dx/(C + a·x²) = s/(2√(A·Cc)) · log((√A·x − √Cc)/(√A·x + √Cc)) (ambas verificadas por derivação: a forma logarítmica evita artanh, ausente do catálogo).
+ * O sinal vem de: racional exato, hipótese declarada, ou numv_eval com cota de erro
+ * (|valor| > cota ⇒ sinal provado — mesmo critério de inequality_solve.cpp). Símbolo sem
+ * declaração segue ausência honesta: escolher atan vs log por palpite seria afirmação falsa.
+ * A proposta passa pelo oráculo de confirmação no topo (verified_primitive).
+ */
 int proven_sign(const Expression& e, const Assumptions& assumptions) {
   if (const auto rat = e.try_rational()) return rat->sign();
   if (assumptions.has_positive(e)) return 1;
@@ -889,8 +991,11 @@ int proven_sign(const Expression& e, const Assumptions& assumptions) {
   return 0;
 }
 
-// Lê um termo quadrático em x: Pow(x,2) (coeficiente 1), x·x, ou Mul{a, Pow(x,2)} com a livre
-// de x. Devolve a (coeficiente, expressão) ou nullopt.
+/**
+ * @details Lê um termo quadrático em x: Pow(x,2) (coeficiente 1), x·x, ou Mul{a, Pow(x,2)} com a livre de x.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Devolve a (coeficiente, expressão) ou nullopt.
+ */
 std::optional<Expression> quadratic_coeff_in_x(const Expression& term, const Expression& x) {
   const Rational two{2};
   if (term.type() == NodeType::Pow && ast_arg_count(term) == 2) {
@@ -917,6 +1022,13 @@ std::optional<Expression> quadratic_coeff_in_x(const Expression& term, const Exp
   return coeff;
 }
 
+/**
+ * @details Propõe primitiva atan ou log para ∫N/(C + a·x²) com coeficientes não-racionais cujos sinais são prováveis, usando uma única família de radical.
+ * @param e integrando.
+ * @param x variável.
+ * @param options opções e hipóteses.
+ * @return Primitiva proposta, ou nullopt quando algum sinal não é provado.
+ */
 std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, const Expression& x,
                                                         const IntegRun& options) {
   const auto reciprocal = split_reciprocal(e, &options.assumptions);
@@ -976,14 +1088,17 @@ std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, con
  * tests/calculus_pole_audit_test.cpp (math_calculus) pina ∫√(1−x²)dx Closed sob domínio Real
  * e a FTC ∫₀¹ = pi/4. Perda real mensurada com ctest raiz ⇒ linha restaurada.
  */
-/* [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
- * MEDIDO antes de escrever a linha (evidence/di_integ/probe5): o provador de radicais PROVA
+/**
+ * @details [SQ-CIRCLE] Quarto-de-círculo clássico: ∫√(1−x²) dx = (x·√(1−x²) + arcsin x)/2.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note MEDIDO antes de escrever a linha (evidence/di_integ/probe5): o provador de radicais PROVA
  * d/dx[F] == √(1−x²) para esta forma; a generalização p-arbitrary (raiz embutida em arcsin(x/√p))
  * NÃO é provável hoje — bases radicais distintas — logo a fatia é MÔNICA e fail-closed:
  * só sae quando o denominador-base é EXATAMENTE p − x² com p racional positivo E termo linear zero.
  * Escalares c·√(1−x²) já são cobertos pela linha row_scaled pré-existente. Gate: domínio Real
  * (mesma disciplina das linhas radicais — branches de arcsen em C ficam fora desta fatia).
- * A proposta é confirmada pelo oráculo no topo (verified_primitive) — nunca confiança própria. */
+ * A proposta é confirmada pelo oráculo no topo (verified_primitive) — nunca confiança própria.
+ */
 std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression& x,
                                           const IntegRun& options) {
   if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
@@ -1005,12 +1120,11 @@ std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression&
   return primitive;
 }
 
-/* [ERF] Linha gaussiana MÔNICA: ∫e^(−x²) dx = (√π/2)·erf(x). O integrando é o átomo Fn(Exp) cujo
- * argumento dobra em −x² EXATO (coeficiente −1 sobre pow(x,2), sem termo linear — fatia fail-closed;
- * e^{±a·x²} não-mônico segue ausência honesta nomeada como gap). Sem gate de domínio: erf entra no
- * catálogo ao lado de exp/log (função inteira real única, sem ramos como log/atan — precedente das
- * linhas não-radicais). A confirmação é do ORÁCULO no topo: d/dx[(√π/2)erf(x)] vale a regra nova
- * GaussianExp do catálogo e π^(1/2)·π^(−1/2)=1 dobra na camada canônica (medido: probe foldchk). */
+/**
+ * @details [ERF] Linha gaussiana MÔNICA: ∫e^(−x²) dx = (√π/2)·erf(x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note O integrando é o átomo Fn(Exp) cujo argumento dobra em −x² EXATO (coeficiente −1 sobre pow(x,2), sem termo linear — fatia fail-closed; e^{±a·x²} não-mônico segue ausência honesta nomeada como gap). Sem gate de domínio: erf entra no catálogo ao lado de exp/log (função inteira real única, sem ramos como log/atan — precedente das linhas não-radicais). A confirmação é do ORÁCULO no topo: d/dx[(√π/2)erf(x)] vale a regra nova GaussianExp do catálogo e π^(1/2)·π^(−1/2)=1 dobra na camada canônica (medido: probe foldchk).
+ */
 std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Exp || ast_arg_count(e) != 1)
     return std::nullopt;
@@ -1062,11 +1176,11 @@ std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x
   return primitive;
 }
 
-/* [ERF-PRIM] ∫erf(u) du = u·erf(u) + e^(−u²)/√π (integração por partes com a derivada
- * do catálogo d/du erf(u) = (2/√π)·e^(−u²)). Só argumento AFIM u = a·x+b (a,b ∈ Q, a≠0):
- * dx = du/a escala a primitiva por 1/a. u não-afim (∫erf(x²)) não tem forma fechada nesta
- * fatia — ausência honesta. A confirmação é do ORÁCULO no topo (verified_primitive): a
- * derivada da proposta fecha por parts + regra GaussianExp do catálogo, sem confiança própria. */
+/**
+ * @details [ERF-PRIM] ∫erf(u) du = u·erf(u) + e^(−u²)/√π (integração por partes com a derivada do catálogo d/du erf(u) = (2/√π)·e^(−u²)).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Só argumento AFIM u = a·x+b (a,b ∈ Q, a≠0): dx = du/a escala a primitiva por 1/a. u não-afim (∫erf(x²)) não tem forma fechada nesta fatia — ausência honesta. A confirmação é do ORÁCULO no topo (verified_primitive): a derivada da proposta fecha por parts + regra GaussianExp do catálogo, sem confiança própria.
+ */
 std::optional<Expression> row_erf_primitive(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Erf || ast_arg_count(e) != 1)
     return std::nullopt;
@@ -1082,11 +1196,12 @@ std::optional<Expression> row_erf_primitive(const Expression& e, const Expressio
   return scale_by(canon_rat_expr(one_over(affine->slope)), body);
 }
 
-/* [LAMBERT-PRIM] ∫W(u) du = (u/W(u))·(W(u)² − W(u) + 1) — mesma primitiva de
- * e^W·(W²−W+1) via e^W = u/W, na forma que o ORÁCULO verifica só com a regra de
- * derivada (sem identidade W·e^W = u na camada canônica): d/du[(u/W)(W²−W+1)]
- * = (W²−W+1)/(1+W) + (2W−1)/(1+W) = W. Vale para os dois ramos reais.
- * Só argumento AFIM u = a·x+b (a≠0): escala por 1/a. u não-afim: ausência honesta. */
+/**
+ * @details [LAMBERT-PRIM] ∫W(u) du = (u/W(u))·(W(u)² − W(u) + 1) — mesma primitiva de e^W·(W²−W+1) via e^W = u/W, na forma que o ORÁCULO verifica só com a regra de derivada (sem identidade W·e^W = u na camada canônica): d/du[(u/W)(W²−W+1)] = (W²−W+1)/(1+W) + (2W−1)/(1+W) = W.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Vale para os dois ramos reais.
+ * Só argumento AFIM u = a·x+b (a≠0): escala por 1/a. u não-afim: ausência honesta.
+ */
 std::optional<Expression> row_lambert(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Fn || (e.fn_kind() != FnKind::LambertW && e.fn_kind() != FnKind::LambertWm1) ||
       ast_arg_count(e) != 1)
@@ -1116,6 +1231,11 @@ struct CompositeKernel {
   Expression antiderivative;   // A(g) tratando g como variável
 };
 
+/**
+ * @details Reconhece um fator como núcleo composto de um único argumento com primitiva elementar conhecida, para a regra de cadeia.
+ * @param factor fator candidato.
+ * @return Argumento interno e primitiva do núcleo, ou nullopt para função sem primitiva elementar ou expoente simbólico.
+ */
 std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
   if (factor.type() == NodeType::Fn) {
     if (ast_arg_count(factor) != 1) return std::nullopt;
@@ -1133,8 +1253,11 @@ std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
                                                          make_pow(ast_arg_at(factor, 0), canon_rat_expr(shifted)))};
 }
 
-// Proposta para um candidato a núcleo: resto R dos OUTROS fatores deve ser proporcional à
-// jacobiana g′ com razão racional s ⇒ primitiva s·A(g). Sem prova de proporcionalidade, nada.
+/**
+ * @details Proposta para um candidato a núcleo: resto R dos OUTROS fatores deve ser proporcional à jacobiana g′ com razão racional s ⇒ primitiva s·A(g).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Sem prova de proporcionalidade, nada.
+ */
 std::optional<Expression> composite_proposal(const std::vector<Expression>& factors,
                                              std::size_t kernel_index, const CompositeKernel& kernel,
                                              const Expression& x) {
@@ -1150,9 +1273,11 @@ std::optional<Expression> composite_proposal(const std::vector<Expression>& fact
   return scale_by(*scale, kernel.antiderivative);
 }
 
-// Produto com UM núcleo tabelado K(g) cujo resto casa com a jacobiana: tenta CADA fator como
-// núcleo candidato e usa o primeiro proporcional (sen/cos² tem dois candidatos válidos em forma).
-// Dois núcleos genuínos (x·sen x) ou jacobiana não proporcional caem em ausência honesta.
+/**
+ * @details Produto com UM núcleo tabelado K(g) cujo resto casa com a jacobiana: tenta CADA fator como núcleo candidato e usa o primeiro proporcional (sen/cos² tem dois candidatos válidos em forma).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Dois núcleos genuínos (x·sen x) ou jacobiana não proporcional caem em ausência honesta.
+ */
 std::optional<Expression> row_composite(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1164,12 +1289,11 @@ std::optional<Expression> row_composite(const Expression& e, const Expression& x
   return std::nullopt;
 }
 
-// [SHC-098] u-sub COMPOSTA para Pow de base afim-paramétrica (irmã da linha L4 acima): o próprio
-// nó é o núcleo, com resto 1 — a jacobiana g′ lê-se SIMBOLICAMENTE quando constante (s = g′⁻¹),
-// cobrindo bases ax+b com coeficientes/interceptos simbólicos que affine_shape (só-racional)
-// recusava. Hypothesis honesta por construção: expoente simbólico, jacobiana não-proporcional a
-// 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO
-// confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
+/**
+ * @details [SHC-098] u-sub COMPOSTA para Pow de base afim-paramétrica (irmã da linha L4 acima): o próprio nó é o núcleo, com resto 1 — a jacobiana g′ lê-se SIMBOLICAMENTE quando constante (s = g′⁻¹), cobrindo bases ax+b com coeficientes/interceptos simbólicos que affine_shape (só-racional) recusava.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Hypothesis honesta por construção: expoente simbólico, jacobiana não-proporcional a 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
+ */
 std::optional<Expression> row_pow_parametric(const Expression& e, const Expression& x) {
   if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() == NodeType::Fn) return std::nullopt;
   const auto kernel = composite_kernel(e);
@@ -1177,11 +1301,11 @@ std::optional<Expression> row_pow_parametric(const Expression& e, const Expressi
   return composite_proposal({e}, 0, *kernel, x);
 }
 
-// --- L4 ext.: par derivada (a · c·a′) -----------------------------------------------------------------
-// Quando um dos núcleos é PROPORCIONAL à derivada do outro, u-sub fecha direto: ∫a·(c·da/dx)dx
-// = c·a²/2 (família G&R 2.145 adjacentes: sen x·cos x = sen²x/2, sinh x·cosh x = sinh²x/2,
-// afins sin(kx)cos(kx) pela mesma regra). Exatamente DOIS núcleos + constantes opcionais; sem
-// esse formato, ausência honesta. O oráculo confirma no topo (verified_primitive).
+/**
+ * @details Quando um dos núcleos é PROPORCIONAL à derivada do outro, u-sub fecha direto: ∫a·(c·da/dx)dx = c·a²/2 (família G&R 2.145 adjacentes: sen x·cos x = sen²x/2, sinh x·cosh x = sinh²x/2, afins sin(kx)cos(kx) pela mesma regra).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Exatamente DOIS núcleos + constantes opcionais; sem esse formato, ausência honesta. O oráculo confirma no topo (verified_primitive).
+ */
 std::optional<Expression> row_derivative_pair(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1207,10 +1331,11 @@ std::optional<Expression> row_derivative_pair(const Expression& e, const Express
   return std::nullopt;
 }
 
-// Multiplica dois fatores combinando potências da MESMA base com expoente simbólico/complexo:
-// b^e1 · b^e2 → b^(e1+e2), b · b^e → b^(e+1), (b^e)^m → b^(m·e) (m inteiro). A álgebra de
-// potências da camada canônica só cobre expoentes INTEIROS (medido: expand não dobra
-// x^a·x^(2a) nem (x^a)^2); aqui a combinação é local à integração e o oráculo confirma.
+/**
+ * @details Multiplica dois fatores combinando potências da MESMA base com expoente simbólico/complexo: b^e1 · b^e2 → b^(e1+e2), b · b^e → b^(e+1), (b^e)^m → b^(m·e) (m inteiro).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note A álgebra de potências da camada canônica só cobre expoentes INTEIROS (medido: expand não dobra x^a·x^(2a) nem (x^a)^2); aqui a combinação é local à integração e o oráculo confirma.
+ */
 std::optional<Expression> multiply_powers_combined(const Expression& left,
                                                    const Expression& right) {
   auto tower_collapse = [](const Expression& node) -> std::optional<Expression> {
@@ -1250,10 +1375,11 @@ std::optional<Expression> multiply_powers_combined(const Expression& left,
   return product.is_null() ? std::nullopt : std::optional<Expression>{product};
 }
 
-// Expansão binomial/multinomial de Pow(Add, inteiro não-negativo) quando expand() não dobra
-// (expoentes simbólicos/complexos nas parcelas, ex.: (x^I + x^(2I))^4). Multiplicação
-// repetida com combinação de potências da mesma base e coleta de termos iguais por
-// igualdade estrutural; teto anti-explosão combinatória. O oráculo confirma no topo.
+/**
+ * @details Expansão binomial/multinomial de Pow(Add, inteiro não-negativo) quando expand() não dobra (expoentes simbólicos/complexos nas parcelas, ex.: (x^I + x^(2I))^4).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Multiplicação repetida com combinação de potências da mesma base e coleta de termos iguais por igualdade estrutural; teto anti-explosão combinatória. O oráculo confirma no topo.
+ */
 std::optional<Expression> expand_power_of_sum(const Expression& e) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const Expression base = ast_arg_at(e, 0);
@@ -1294,9 +1420,11 @@ std::optional<Expression> expand_power_of_sum(const Expression& e) {
   return expanded.is_null() ? std::nullopt : std::optional<Expression>{expanded};
 }
 
-// Fallback de DISTRIBUTIVIDADE/binômio: expand() expõe estrutura somática escondida em produtos
-// (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham). Técnica algébrica genérica:
-// nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
+/**
+ * @details Fallback de DISTRIBUTIVIDADE/binômio: expand() expõe estrutura somática escondida em produtos (x²·(1+x²)² = x²+2x⁴+x⁶ ⇒ linearidade + regra de potência fecham).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Técnica algébrica genérica: nenhuma forma específica é casada. Ciclos evitados pela trilha (integrandos já vistos abortam).
+ */
 std::optional<Expression> row_expand_fallback(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const Expression expanded = expand(e);
@@ -1316,11 +1444,12 @@ std::optional<Expression> row_expand_fallback(const Expression& e, const Express
   return std::nullopt;
 }
 
-// --- NÍVEL L9/L8: pipeline de quociente racional -----------------------------------------------
-// Integrando racional (numeradores × um denominador reciprocado): impróprio ⇒ divisão
-// polinomial + parte inteira (G&R 2.101); próprio ⇒ frações parciais sobre Q (G&R 2.102/2.103).
-// Cada parte volta pela tabela via recursão; o ORÁCULO confirma no topo — proposta estrutural,
-// jamais resultado sem prova. Fora da dobra exata: nullopt (ausência honesta preservada).
+/**
+ * @details Integrando racional (numeradores × um denominador reciprocado): impróprio ⇒ divisão polinomial + parte inteira (G&R 2.101); próprio ⇒ frações parciais sobre Q (G&R 2.102/2.103).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Cada parte volta pela tabela via recursão; o ORÁCULO confirma no topo — proposta estrutural,
+ * jamais resultado sem prova. Fora da dobra exata: nullopt (ausência honesta preservada).
+ */
 std::optional<Expression> improper_primitive(const Expression& integrand,
                                              const calc_integ::ImproperSplit& split,
                                              const Expression& den, const Expression& x, int depth,
@@ -1343,6 +1472,15 @@ std::optional<Expression> improper_primitive(const Expression& integrand,
   return primitive;
 }
 
+/**
+ * @details Integra cada termo de um plano de frações parciais e soma as primitivas, incluindo as parcelas quadráticas.
+ * @param plan plano próprio.
+ * @param x variável.
+ * @param depth profundidade atual.
+ * @param trail trilha anti-ciclo.
+ * @param options opções e hipóteses.
+ * @return Soma das primitivas, ou nullopt quando algum termo ou parcela quadrática falha.
+ */
 std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, const Expression& x,
                                            int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> primitives;
@@ -1369,11 +1507,11 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
                                        const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 
-// [B2] Denominador elevado a potência negativa ≥2, ex.: (1+x²)^(−2): split_reciprocal só
-// reconhece Pow(base, −1) (o ramo genérico exige nonzero(base) declarado). Expandir a base
-// uma vez — (1+x²)² = 1+2x²+x⁴ — entrega o denominador polinomial à via INT-03
-// (square_quadratic_candidate), que já provava a recorrência de redução. Recursão única:
-// a forma expandida é Pow(polynomial, −1), fora do padrão desta expansão.
+/**
+ * @details [B2] Denominador elevado a potência negativa ≥2, ex.: (1+x²)^(−2): split_reciprocal só reconhece Pow(base, −1) (o ramo genérico exige nonzero(base) declarado).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Expandir a base uma vez — (1+x²)² = 1+2x²+x⁴ — entrega o denominador polinomial à via INT-03 (square_quadratic_candidate), que já provava a recorrência de redução. Recursão única: a forma expandida é Pow(polynomial, −1), fora do padrão desta expansão.
+ */
 std::optional<Expression> expand_reciprocal_power(const Expression& e, const Expression& x,
                                                   int depth, const calc_integ::IntegrationTrail& trail,
                                                   const IntegRun& options) {
@@ -1400,6 +1538,15 @@ std::optional<Expression> expand_reciprocal_power(const Expression& e, const Exp
   return std::nullopt;
 }
 
+/**
+ * @details Integra um integrando racional por divisão imprópria ou por plano de frações parciais, expandindo potências recíprocas de ordem maior que um quando necessário.
+ * @param e integrando.
+ * @param x variável.
+ * @param depth profundidade atual.
+ * @param trail trilha anti-ciclo.
+ * @param options opções e hipóteses.
+ * @return Primitiva racional, ou nullopt quando a decomposição falha.
+ */
 std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth,
                                        const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // [SR-14] hipóteses-plumbadas: a rota-de-parciais-também-consume-a-estrutura-recíproca-generic.
@@ -1424,6 +1571,12 @@ struct PartsPick {
   Expression v;
 };
 
+/**
+ * @details Escolhe u como o fator de melhor posto LIATE de um produto com pelo menos dois fatores dependentes da variável, recusando empate ou fator não classificável.
+ * @param e produto a decompor.
+ * @param x variável.
+ * @return u e o restante v (com constantes), ou nullopt quando a escolha não é única.
+ */
 std::optional<PartsPick> pick_liate(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, NodeType::Mul, factors);
@@ -1451,8 +1604,10 @@ std::optional<PartsPick> pick_liate(const Expression& e, const Expression& x) {
   return pick;
 }
 
-// Passos por partes com trilha anti-ciclo: integrandos já vistos no caminho abortam a busca
-// (sen x·cos x é circular sob LIATE) em vez de girar até o teto de profundidade.
+/**
+ * @details Passos por partes com trilha anti-ciclo: integrandos já vistos no caminho abortam a busca (sen x·cos x é circular sob LIATE) em vez de girar até o teto de profundidade.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> row_parts(const Expression& e, const Expression& x, int depth,
                                     const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
@@ -1472,10 +1627,12 @@ std::optional<Expression> row_parts(const Expression& e, const Expression& x, in
   return primitive;
 }
 
-// Log/arcoTRIG SOLOS (∫ln x, ∫arctan x, ∫arcsen x): partes com dv = dx é o fechamento clássico
-// (G&R 2.72x para ln xⁿ; arcosenos por derivação confirmada). demais Fn: ausência.
-// Semente elegível para IBP-alone: Fn log/arcoTRIG direto OU sua potência INTEIRA positiva
-// ([7e] ∫log²x, ∫arcsen³x — famílias G&R 2.71x/2.8xx; u = semente, dv = dx). n ≤ 0: fora.
+/**
+ * @details Log/arcoTRIG SOLOS (∫ln x, ∫arctan x, ∫arcsen x): partes com dv = dx é o fechamento clássico (G&R 2.72x para ln xⁿ; arcosenos por derivação confirmada). demais Fn: ausência.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Semente elegível para IBP-alone: Fn log/arcoTRIG direto OU sua potência INTEIRA positiva
+ * ([7e] ∫log²x, ∫arcsen³x — famílias G&R 2.71x/2.8xx; u = semente, dv = dx). n ≤ 0: fora.
+ */
 std::optional<Expression> ibp_seed_node(const Expression& e) {
   const auto is_supported_kind = [](FnKind kind) {
     return kind == FnKind::Log || kind == FnKind::ArcTan ||
@@ -1492,11 +1649,11 @@ std::optional<Expression> ibp_seed_node(const Expression& e) {
   return e;
 }
 
-// [7b] Distribuição de recíproca COMO LINHA (não no colapso global — lá quebraria os pares
-// parciais 1/(x(x+1)), que exigem UM denominador único): pow(Mul, k≤−1) → Mul{pow(f_i,k)}
-// (sound no domínio comum) e re-entra na tabela. Deixa o composite ver 1/(x·log x) como
-// x⁻¹·(log x)⁻¹ ⇒ log(log x) pela jacobiana d(log x) = 1/x. Só dispara DEPOIS de row_rational
-// (parciais tenta primeiro); o trail corta re-entradas.
+/**
+ * @details [7b] Distribuição de recíproca COMO LINHA (não no colapso global — lá quebraria os pares parciais 1/(x(x+1)), que exigem UM denominador único): pow(Mul, k≤−1) → Mul{pow(f_i,k)} (sound no domínio comum) e re-entra na tabela.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Deixa o composite ver 1/(x·log x) como x⁻¹·(log x)⁻¹ ⇒ log(log x) pela jacobiana d(log x) = 1/x. Só dispara DEPOIS de row_rational (parciais tenta primeiro); o trail corta re-entradas.
+ */
 std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth,
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
@@ -1514,6 +1671,15 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
   return integrate_node(calc_detail::fold_exact(make_mul(distributed)), x, depth + 1, deeper, options);
 }
 
+/**
+ * @details Integra por partes um integrando de semente log/arco com dv = dx, como semente·x − ∫x·du.
+ * @param e integrando.
+ * @param x variável.
+ * @param depth profundidade atual.
+ * @param trail trilha anti-ciclo.
+ * @param options opções e hipóteses.
+ * @return Primitiva por partes, ou nullopt quando a semente ou a integral residual falha.
+ */
 std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x, int depth,
                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const auto seed = ibp_seed_node(e);
@@ -1530,17 +1696,17 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
   return primitive;
 }
 
-// --- UNIDADE 7d/7c: candidatos de IDENTIDADE mecânica ---------------------------------------
-// [7d] Candidato cobrindo também a conversão DEFINICIONAL hiperbólica (vive em integ_trigpow,
-// aplicada nos dois lados da prova): destrava racionais hiperbólicos cujos denominadores
-// colapsam em exponencial (cosh−sinh = e^{−x}; G&R 2.44x). O oráculo confirma contra o
-// integrando ORIGINAL.
-// [7c] Candidato produto-soma/piragráfico via power_basis_normalize (integ_trigpow): produtos
-// sen·cos viram somas de senos (G&R 1.3xx) e a tabela existente fecha termo a termo.
-// ORDEM: rodado DEPOIS do fallback de expand — expand normaliza pow(u,1)→u (caminho das
-// recorrências U5) e não pode ser encurtado por reescrita que trocasse a base de átomos da
-// prova. Ambos seguem o padrão fallback: reescrita sonora → recursa com trilha; sem mudança
-// estrutural, ausência honesta.
+/**
+ * @details [7d] Candidato cobrindo também a conversão DEFINICIONAL hiperbólica (vive em integ_trigpow, aplicada nos dois lados da prova): destrava racionais hiperbólicos cujos denominadores colapsam em exponencial (cosh−sinh = e^{−x}; G&R 2.44x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note O oráculo confirma contra o integrando ORIGINAL.
+ * [7c] Candidato produto-soma/piragráfico via power_basis_normalize (integ_trigpow): produtos
+ * sen·cos viram somas de senos (G&R 1.3xx) e a tabela existente fecha termo a termo.
+ * ORDEM: rodado DEPOIS do fallback de expand — expand normaliza pow(u,1)→u (caminho das
+ * recorrências U5) e não pode ser encurtado por reescrita que trocasse a base de átomos da
+ * prova. Ambos seguem o padrão fallback: reescrita sonora → recursa com trilha; sem mudança
+ * estrutural, ausência honesta.
+ */
 std::optional<Expression> row_identity_candidate(const Expression& e, const Expression& x, int depth,
                                                 const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
@@ -1552,18 +1718,28 @@ std::optional<Expression> row_identity_candidate(const Expression& e, const Expr
   return integrate_node(calc_detail::fold_exact(expand(rewritten)), x, depth + 1, deeper, options);
 }
 
-// --- LINHA PARAMÉTRICA: fração própria (Mx+N)/(Ax²+Bx+C) com coeficientes-parametra e -----------
-// discriminante B²−4AC = E² estruturalmente reconhecido: parciais sobre raízes simbólicas
-// r± = (−B±E)/(2A): s± = (M·r±+N)/((r±∓r...)·A); primitiva s₊·log(x−r₊) + s₋·log(x−r₋).
-// Casos PURAMENTE racionais deferem às linhas tradicionais (comportamento existente intacto);
-// toda proposta é confirmada pelo oráculo de derivação no topo (verified_primitive). Domínio:
-// polos publicáveis via F4 (nonzero(x−r±)) — política honesta de ramos preservada.
-// Normalização paramétrica: expand funde termos semelhantes QUE fold_exact não funde (a+b−b = a
-// exige normalização polinomial da camada compartilhada — poly_canon via expand).
+/**
+ * @details discriminante B²−4AC = E² estruturalmente reconhecido: parciais sobre raízes simbólicas r± = (−B±E)/(2A): s± = (M·r±+N)/((r±∓r...)·A); primitiva s₊·log(x−r₊) + s₋·log(x−r₋).
+ * @return Expression produzido pela operação.
+ * @note Casos PURAMENTE racionais deferem às linhas tradicionais (comportamento existente intacto);
+ * toda proposta é confirmada pelo oráculo de derivação no topo (verified_primitive). Domínio:
+ * polos publicáveis via F4 (nonzero(x−r±)) — política honesta de ramos preservada.
+ * Normalização paramétrica: expand funde termos semelhantes QUE fold_exact não funde (a+b−b = a
+ * exige normalização polinomial da camada compartilhada — poly_canon via expand).
+ */
 Expression param_canon(const Expression& value) {
   return calc_detail::fold_exact(expand(value));
 }
 
+/**
+ * @details Calcula a participação (M·raiz + N)/((raiz − outra)·lead) de uma raiz paramétrica, simplificando por quociente paramétrico quando exato.
+ * @param m coeficiente linear do numerador.
+ * @param n termo constante do numerador.
+ * @param root raiz própria.
+ * @param other outra raiz.
+ * @param lead coeficiente líder.
+ * @return Participação normalizada, ou fração honesta quando a simplificação não é exata.
+ */
 std::optional<Expression> share_of(const Expression& m, const Expression& n,
                                    const Expression& root, const Expression& other,
                                    const Expression& lead) {
@@ -1575,10 +1751,22 @@ std::optional<Expression> share_of(const Expression& m, const Expression& n,
   return std::optional<Expression>{param_canon(lift / span)};
 }
 
+/**
+ * @details Monta log(var − raiz) como termo de primitiva de fração parcial paramétrica.
+ * @param var variável.
+ * @param root raiz paramétrica.
+ * @return log(var − raiz).
+ */
 std::optional<Expression> log_of_shift(const Expression& var, const Expression& root) {
   return std::optional<Expression>{log(param_canon(var - root))};
 }
 
+/**
+ * @details Propõe primitiva por frações parciais sobre raízes simbólicas de um denominador quadrático paramétrico com discriminante quadrado estrutural.
+ * @param e integrando.
+ * @param x variável.
+ * @return Primitiva s₊·log(x−r₊) + s₋·log(x−r₋), ou nullopt quando o denominador não é paramétrico ou o grau do numerador excede 1.
+ */
 std::optional<Expression> row_param_quadratic(const Expression& e, const Expression& x) {
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
@@ -1601,13 +1789,14 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
   return proposal;
 }
 
-/* [BUG-INT/campanha grupo 2] Base-a exponencial (G&R 2.31x): a^(m·x+b) com a RACIONAL positivo ≠ 1
- * e expoente AFIM em x → primitiva a^(m·x+b)/(m·ln a). MEDIDO antes de escrever (evidence/bugint/
- * g_probe3): differentiate público já deriva pow(a,u) = pow(a,u)·ln(a)·u′ e o oráculo confirma a
- * proposta estruturalmente nos seis casos da campanha (2^x, 3^x, 2^(3x), 5^(x/2), 10^x, 2^(−x)).
+/**
+ * @details [BUG-INT/campanha grupo 2] Base-a exponencial (G&R 2.31x): a^(m·x+b) com a RACIONAL positivo ≠ 1 e expoente AFIM em x → primitiva a^(m·x+b)/(m·ln a).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note MEDIDO antes de escrever (evidence/bugint/ g_probe3): differentiate público já deriva pow(a,u) = pow(a,u)·ln(a)·u′ e o oráculo confirma a proposta estruturalmente nos seis casos da campanha (2^x, 3^x, 2^(3x), 5^(x/2), 10^x, 2^(−x)).
  * Fail-closed: base não-racional (paramétrica par003 é outra linha/outra fatia), base ≤ 0 ou = 1
  * (ln a = 0 — divisão indevida), expoente não-afim ou de inclinação nula. Sem gate de domínio:
- * a prova d/dx(F)=f passa no oráculo no topo (verified_primitive) — nunca confiança própria. */
+ * a prova d/dx(F)=f passa no oráculo no topo (verified_primitive) — nunca confiança própria.
+ */
 std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& x,
                                          const IntegRun& options) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
@@ -1648,12 +1837,14 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
   return primitive;
 }
 
-/* [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx =
- * (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
- * MEDIDO antes (evidence/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
+/**
+ * @details [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx = (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note MEDIDO antes (evidence/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
  * row_pow_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
  * permanecem byte-idênticos. Exige u-dependente-em-x com jacobiana CONSTANTE (livre de x,
- * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores. */
+ * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores.
+ */
 std::optional<Expression> row_pow_param_affine(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const Expression u = ast_arg_at(e, 0);
@@ -1688,14 +1879,13 @@ std::optional<Expression> row_pow_param_affine(const Expression& e, const Expres
       make_mul({make_pow(u, shifted), make_pow(denominator, rational(-1, 1))}));
 }
 
-/* [BUG-INT/campanha grupo 6] Recíprocas de radicais lineares (G&R 2.2xx), duas fatias MÔNICAS
- * fail-closed (precedente SQ-CIRCLE para slices monônicos):
- *   A) arcsec (G&R 2.27x): 1/(x·√(x²−1)) → atan(√(x²−1)) — base EXATAMENTE x²−1 mônica;
- *   B) G&R 2.263: 1/(x·√(x+c)) → (1/r)·log((s−r)/(s+r)), s=√(x+c), c=r² QUADRADO-PERFEITO
- *      racional positivo (r via detail::exact_sqrt — raiz irracional segue ausência honesta).
- * Ambas MEDIDAS antes (evidence/bugint/g6_probe: confirma=1). Coeficiente racional constante dobra a
+/**
+ * @details [BUG-INT/campanha grupo 6] Recíprocas de radicais lineares (G&R 2.2xx), duas fatias MÔNICAS fail-closed (precedente SQ-CIRCLE para slices monônicos): A) arcsec (G&R 2.27x): 1/(x·√(x²−1)) → atan(√(x²−1)) — base EXATAMENTE x²−1 mônica; B) G&R 2.263: 1/(x·√(x+c)) → (1/r)·log((s−r)/(s+r)), s=√(x+c), c=r² QUADRADO-PERFEITO racional positivo (r via detail::exact_sqrt — raiz irracional segue ausência honesta).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Ambas MEDIDAS antes (evidence/bugint/g6_probe: confirma=1). Coeficiente racional constante dobra a
  * escala; o oráculo confirma toda proposta no topo. Forma normalizada medida: as entradas chegam
- * como pow(Mul{x, pow(v,±1/2)}, -1) — o leitor abaixo olha ESSA forma. */
+ * como pow(Mul{x, pow(v,±1/2)}, -1) — o leitor abaixo olha ESSA forma.
+ */
 std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const Expression& x) {
   if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return std::nullopt;
   const auto power = ast_arg_at(e, 1).try_rational();
@@ -1764,8 +1954,11 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
   return primitive;
 }
 
-// Sinc G&R 2.11x: ∫ sin(u)/u dx = Si(u) com u afim (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a).
-// O oráculo confirma via derivada sin(u)/u·u' do catálogo (DerivShape::SinOverU).
+/**
+ * @details Sinc G&R 2.11x: ∫ sin(u)/u dx = Si(u) com u afim (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note O oráculo confirma via derivada sin(u)/u·u' do catálogo (DerivShape::SinOverU).
+ */
 std::optional<Expression> row_si(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
@@ -1794,10 +1987,11 @@ std::optional<Expression> row_si(const Expression& e, const Expression& x) {
   return calc_detail::scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Si, {inner}));
 }
 
-// G&R 3.484.5 (indefinida): ∫ log(x)·e^{−x} dx = Ei(−x) − e^{−x}·log(x) — derivada de
-// Ei(−x) é e^{−x}/x e a de −e^{−x}·log(x) é e^{−x}·log(x) − e^{−x}/x; a soma fecha o
-// integrando (oráculo confirma). Só a forma mônica em x; a definida [0,∞) vive em
-// euler_gamma_definite (limite em 0⁺ exige γ, fora do oráculo de derivação).
+/**
+ * @details G&R 3.484.5 (indefinida): ∫ log(x)·e^{−x} dx = Ei(−x) − e^{−x}·log(x) — derivada de Ei(−x) é e^{−x}/x e a de −e^{−x}·log(x) é e^{−x}·log(x) − e^{−x}/x; a soma fecha o integrando (oráculo confirma).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Só a forma mônica em x; a definida [0,∞) vive em euler_gamma_definite (limite em 0⁺ exige γ, fora do oráculo de derivação).
+ */
 std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
@@ -1823,15 +2017,17 @@ std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& 
                               make_mul({number(-1), *exp_factor, log(x)})}));
 }
 
-// Momentos gaussianos G&R 3.331: ∫ x^{2n}·e^{−x²} dx por partes (u = x^{2n−1}, dv = x·e^{−x²} dx):
-//   M_k = −(x^{2k−1}/2)·e^{−x²} + ((2k−1)/2)·M_{k−1},   M_0 = (√π/2)·erf(x).
-// Só mônico −x² (expoente racional exato) e potências pares não-negativas; n = 0 delega a
-// row_erf_gauss. A recorrência constrói a forma fechada sem recursão em integrate_node
-// (trilha/depth intactos); o oráculo confirma no topo como nas demais linhas.
-// Momentos gaussianos ímpares G&R 3.331: recorrência por partes (u = x^{2n}, dv = x·e^{−x²})
-//   M_n = −(x^{2n}/2)·e^{−x²} + n·M_{n−1},   M_0 = −(1/2)·e^{−x²}
-// dá a forma fechada  ∫ x^{2n+1}·e^{−x²} dx = −(1/2)·e^{−x²} · Σ_{j=0}^{n} [n!/(n−j)!]·x^{2(n−j)}
-// (fatorial decrescente; n = 0 é −(1/2)·e^{−x²}). Só mônico −x². O oráculo confirma no topo.
+/**
+ * @details Momentos gaussianos G&R 3.331: ∫ x^{2n}·e^{−x²} dx por partes (u = x^{2n−1}, dv = x·e^{−x²} dx): M_k = −(x^{2k−1}/2)·e^{−x²} + ((2k−1)/2)·M_{k−1},   M_0 = (√π/2)·erf(x).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Só mônico −x² (expoente racional exato) e potências pares não-negativas; n = 0 delega a
+ * row_erf_gauss. A recorrência constrói a forma fechada sem recursão em integrate_node
+ * (trilha/depth intactos); o oráculo confirma no topo como nas demais linhas.
+ * Momentos gaussianos ímpares G&R 3.331: recorrência por partes (u = x^{2n}, dv = x·e^{−x²})
+ * M_n = −(x^{2n}/2)·e^{−x²} + n·M_{n−1},   M_0 = −(1/2)·e^{−x²}
+ * dá a forma fechada  ∫ x^{2n+1}·e^{−x²} dx = −(1/2)·e^{−x²} · Σ_{j=0}^{n} [n!/(n−j)!]·x^{2(n−j)}
+ * (fatorial decrescente; n = 0 é −(1/2)·e^{−x²}). Só mônico −x². O oráculo confirma no topo.
+ */
 std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
@@ -1872,6 +2068,12 @@ std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expres
   return fold_exact(make_mul({rational(-1, 2), *exp_factor, make_add(sum)}));
 }
 
+/**
+ * @details Integra momentos gaussianos pares x^{2n}·e^{−x²} por integração por partes a partir do momento base com erf, somente para n ≥ 1.
+ * @param e integrando.
+ * @param x variável.
+ * @return Primitiva do momento par, ou nullopt quando a forma não é exatamente x^{2n}·e^{−x²}.
+ */
 std::optional<Expression> row_gauss_moment(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
@@ -1912,9 +2114,10 @@ std::optional<Expression> row_gauss_moment(const Expression& e, const Expression
   return moment;
 }
 
-// Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da
-// regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation
-// x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
+/**
+ * @details Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
@@ -2024,14 +2227,13 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
 // até constante; ambas as formas equivalentes por d/dx≡sech). Ver evidence/cot_sech_progress.md.
 
 
-// --- Colapso estrutural de torres ((u^r)^n → u^{r·n}) -------------------------------------------
-// Mesma regra de soundness da fusão canônica: funde SOMENTE com expoente EXTERNO inteiro (não
-// cruza cortes de ramo do log principal). Atua na árvore ANTES das linhas para que o motor veja
-// formas canônicas — 1/√(1+x) vira pow(1+x,-1/2) e cai na linha de potência. Fn fica intacto
-// (identidades de usuário preservadas); o oráculo continua confirmando contra o integrando
-// ORIGINAL em verified_primitive — segurança integral.
-// A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
-// dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
+/**
+ * @details Mesma regra de soundness da fusão canônica: funde SOMENTE com expoente EXTERNO inteiro (não cruza cortes de ramo do log principal).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Atua na árvore ANTES das linhas para que o motor veja formas canônicas — 1/√(1+x) vira pow(1+x,-1/2) e cai na linha de potência. Fn fica intacto (identidades de usuário preservadas); o oráculo continua confirmando contra o integrando ORIGINAL em verified_primitive — segurança integral.
+ * A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
+ * dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
+ */
 std::optional<Expression> tower_self_rule(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
   const auto outer = ast_arg_at(node, 1).try_rational();
@@ -2048,18 +2250,18 @@ std::optional<Expression> tower_self_rule(const Expression& node) {
   return make_pow(ast_arg_at(inner, 0), merged);
 }
 
-/* [arquitetura-int/arbitragem-do-dono §3] AÇÚCAR DEFINICIONAL de recíprocos — MECANISMO GERAL,
- * não regra por identidade: pow(fn(u),−1) ≡ partner·fn^{alternada}^{−1} nas DUAS faces da família
- * PartnerFirst — hiperbólica (definição do coth: tanh⁻¹ = cosh/sinh, desde hyp004) e CIRCULAR
- * (definição do cotangente: tan⁻¹ = cos/sin — caso colado pelo dono no REPL).
- * Post-order em TODA subárvore da entrada: qualquer composição escalada herda fechamento
+/**
+ * @details [arquitetura-int/arbitragem-do-dono §3] AÇÚCAR DEFINICIONAL de recíprocos — MECANISMO GERAL, não regra por identidade: pow(fn(u),−1) ≡ partner·fn^{alternada}^{−1} nas DUAS faces da família PartnerFirst — hiperbólica (definição do coth: tanh⁻¹ = cosh/sinh, desde hyp004) e CIRCULAR (definição do cotangente: tan⁻¹ = cos/sin — caso colado pelo dono no REPL).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Post-order em TODA subárvore da entrada: qualquer composição escalada herda fechamento
  * pelas linhas VIGENTES sem regra nova — MEDIDO: ∫coth dx = log(sinh x) via row_log_ratio
  * (f'/f = log), ∫3coth(3x)dx = log(sinh(3x)) e ∫cosh(5x)/sinh(5x)dx = log(sinh(5x))/5;
  * análogos circulares medidos pós-fix: ∫cot dx = log(sin x) + nonzero(sin(x)), ∫cot(2x)dx =
  * ½log(sin 2x) e a forma decimal exata 1.0/(tan(x)) (lei da casa: dobra para 1/tan(x)).
  * Fail-closed: só expoente −1 literal sobre Fn(Tan|Tanh) monocular; todo o resto segue intacto.
  * Soundness: identidade definicional sob o log principal (convenção log da casa); o oráculo
- * confirma contra o integrando ORIGINAL em verified_primitive — segurança integral. */
+ * confirma contra o integrando ORIGINAL em verified_primitive — segurança integral.
+ */
 std::optional<Expression> reciprocal_tangent_sugar(const Expression& node) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
@@ -2078,21 +2280,30 @@ std::optional<Expression> reciprocal_tangent_sugar(const Expression& node) {
       make_mul({partner, make_pow(denominator, number(-1))}));
 }
 
-/* Cadeia de regras estruturais da normalização de entrada: torre primeiro (precedência histórica
- * byte-idêntica), depois açúcar definicional (formas antes recusadas). */
+/**
+ * @details Cadeia de regras estruturais da normalização de entrada: torre primeiro (precedência histórica byte-idêntica), depois açúcar definicional (formas antes recusadas).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> structural_desugar_rule(const Expression& node) {
   if (const auto tower = tower_self_rule(node)) return tower;
   return reciprocal_tangent_sugar(node);
 }
 
+/**
+ * @details Normaliza recursivamente torres de potências e açúcar recíproco de tangente de uma expressão.
+ * @param node expressão a normalizar.
+ * @return Expressão com torres colapsadas.
+ */
 Expression collapse_tower(const Expression& node) {
   return calc_detail::normalize_container(node, structural_desugar_rule);
 }
 
-// Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio
-// comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
-// Delegação ao dono único calc_detail::merge_same_base_powers (expoentes GERAIS: x^I·x^(2I) →
-// x^(3I) ⇒ linha de potência geral; antes só racionais e o produto recusava).
+/**
+ * @details Lei de expoentes em produto de potências DA MESMA base: os expoentes somam (vale em todo domínio comum; o oráculo confirma). x·√x = x^{3/2}; (1+x)·(1+x)^{1/2} = (1+x)^{3/2} ⇒ linha de potência.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Delegação ao dono único calc_detail::merge_same_base_powers (expoentes GERAIS: x^I·x^(2I) →
+ * x^(3I) ⇒ linha de potência geral; antes só racionais e o produto recusava).
+ */
 std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
@@ -2111,9 +2322,11 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
   return integrate_node(combined, x, depth + 1, deeper, options);
 }
 
-// Redução afim N·Q^p (Q = a·x+b, p racional): divisão euclidiana exata N = q·Q + r separa em
-// q·Q^{p+1} + r·Q^p; fecha quando o quociente é CONSTANTE (família G&R 2.24x: ∫x/√(1+x) etc.).
-// Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
+/**
+ * @details Redução afim N·Q^p (Q = a·x+b, p racional): divisão euclidiana exata N = q·Q + r separa em q·Q^{p+1} + r·Q^p; fecha quando o quociente é CONSTANTE (família G&R 2.24x: ∫x/√(1+x) etc.).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
+ */
 std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
                                                  const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
@@ -2164,6 +2377,11 @@ struct ReductionFrame {
   Rational tail_sign;
 };
 
+/**
+ * @details Reconhece uma potência de sen/cos/sinh/cosh de expoente inteiro ≥ 2 e lê seu parceiro e sinais de redução do catálogo.
+ * @param e nó Pow candidato.
+ * @return Quadro com base, parceiro, potência e sinais, ou nullopt quando não há par de redução.
+ */
 std::optional<ReductionFrame> reduction_frame(const Expression& e) {
   if (e.type() != NodeType::Pow) return std::nullopt;
   if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() != NodeType::Fn ||
@@ -2188,6 +2406,15 @@ std::optional<ReductionFrame> reduction_frame(const Expression& e) {
   return frame;
 }
 
+/**
+ * @details Integra potências de sen/cos/sinh/cosh por recorrência de redução, dividindo por u′ quando o argumento é afim.
+ * @param e integrando.
+ * @param x variável.
+ * @param depth profundidade atual.
+ * @param trail trilha anti-ciclo.
+ * @param options opções e hipóteses.
+ * @return Primitiva por recorrência, ou nullopt quando o quadro ou a proporcionalidade de u′ falha.
+ */
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const auto frame = reduction_frame(e);
@@ -2233,7 +2460,10 @@ std::optional<Expression> row_power_reduction(const Expression& e, const Express
 // Raízes irracionais ⇒ AUSÊNCIA honesta (política fold_exact do módulo — nunca aproximação).
 using solver_detail::DensePoly;
 
-// Reconstroi c + b·var + a·var² a partir do denso crescente [c, b, a].
+/**
+ * @details Reconstroi c + b·var + a·var² a partir do denso crescente [c, b, a].
+ * @return Expression produzido pela operação.
+ */
 Expression quadratic_from_coeffs(const DensePoly& q, const Expression& var) {
   std::vector<Expression> terms;
   if (!q.empty() && !q[0].is_zero()) terms.push_back(canon_rat_expr(q[0]));
@@ -2244,7 +2474,10 @@ Expression quadratic_from_coeffs(const DensePoly& q, const Expression& var) {
   return terms.empty() ? number(0) : calc_detail::fold_exact(make_add(terms));
 }
 
-// Forma-padrão com a > 0 (a = k²): log-form log(k·(x + b/2a) + √Q)/k.
+/**
+ * @details Forma-padrão com a > 0 (a = k²): log-form log(k·(x + b/2a) + √Q)/k.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& var,
                                         const Rational& k, const Expression& root_expression) {
   const auto intercept = canon_rat_div(q[1], canon_rat_mul(Rational{2}, q[2]));
@@ -2258,12 +2491,12 @@ std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& va
   return scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Log, {inner}));
 }
 
-// [SHC-137 S1] Guard FAIL-CLOSED do discriminante-zero: Q quadrado-perfeito-de-afim (T=B²−4AC=0)
-// SEM case-split produz forma-log cujo argumento colapsa em 0 numa semi-reta e o fold da FTC
-// racional CANCELA log(0)−log(0)→Rational 0, PUBLICANDO valor errado (medido ciclo-23:
-// ∫1/sqrt(x²)[-2,-1] = Closed 0; verdade ln2; sósia x/(x-x) classe-SHC-138 separada).
-// AUSÊNCIA tipada substitui a publicação-indevida; a generalização |x|-com-case-split pertence à
-// arbitragem-de-radicales do dono (card SHC-137 sub-escopo registrado — NÃO implementada aqui).
+/**
+ * @details [SHC-137 S1] Guard FAIL-CLOSED do discriminante-zero: Q quadrado-perfeito-de-afim (T=B²−4AC=0) SEM case-split produz forma-log cujo argumento colapsa em 0 numa semi-reta e o fold da FTC racional CANCELA log(0)−log(0)→Rational 0, PUBLICANDO valor errado (medido ciclo-23: ∫1/sqrt(x²)[-2,-1] = Closed 0; verdade ln2; sósia x/(x-x) classe-SHC-138 separada).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note AUSÊNCIA tipada substitui a publicação-indevida; a generalização |x|-com-case-split pertence à
+ * arbitragem-de-radicales do dono (card SHC-137 sub-escopo registrado — NÃO implementada aqui).
+ */
 bool perfect_square_degenerate(const DensePoly& q) {
   if (q.size() != 3 || q[2].is_zero()) return false;
   const Rational discrim =
@@ -2272,7 +2505,10 @@ bool perfect_square_degenerate(const DensePoly& q) {
   return discrim.is_zero();   // T=0 ⇒ raiz dupla racional ⇒ afim ao quadrado sobre Q
 }
 
-// Forma-padrão ∫dx/√(ax²+bx+c): completa o quadrado e emite log-form (a>0) ou asin-form (a<0).
+/**
+ * @details Forma-padrão ∫dx/√(ax²+bx+c): completa o quadrado e emite log-form (a>0) ou asin-form (a<0).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expression& var) {
   if (q.size() != 3 || q[2].is_zero()) return std::nullopt;   // grau ≠ 2: fora daqui
   if (perfect_square_degenerate(q)) return std::nullopt;       // [SHC-137] T=0: recusa nomeada
@@ -2299,6 +2535,15 @@ std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expressio
   return scale_by(canon_rat_expr(*k_inverse), make_fn(FnKind::ArcSin, {argument}));
 }
 
+/**
+ * @details Integra integrandos com um único fator (quadrática)^(−1/2) separando numerador proporcional à derivada da quadrática do resto.
+ * @param e integrando.
+ * @param x variável.
+ * @param depth profundidade atual.
+ * @param trail trilha anti-ciclo.
+ * @param options opções e hipóteses.
+ * @return Primitiva, ou nullopt quando há mais de um fator de raiz ou a quadrática não é univariada.
+ */
 std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
@@ -2350,9 +2595,12 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
   return fold_exact(make_add({*high, *low}));
 }
 
-// Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
-// Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
-// integrando original (collapse é identidade matemática sob expoente externo inteiro).
+/**
+ * @details Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
+ * integrando original (collapse é identidade matemática sob expoente externo inteiro).
+ */
 std::optional<Expression> verified_primitive(const Expression& e, const Expression& x,
                                              const IntegRun& options = {}) {
   const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{}, options);
@@ -2388,14 +2636,13 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
   return std::nullopt;
 }
 
-/* [QUAD-PARAM] Diagnostico estrutural: o integrando é RECÍPROCO de um denominador QUADRATICO que
- * contem parametro livre (simbolo diferente da variável)? Serve apenas para NOMEAR a recusa — nenhuma
- * afirmação matemática é feita aqui, e nada é publicado. Duas saídas distinguem a ação do usuário:
- *   QuadraticSignUndetermined      -> nenhum predicado menciona o parametro;
- *   QuadraticParamSqrtUnsupported  -> o parametro aparece em hipoteses (ex.: assume a > 0) mas a
- *     verificação continua impossible enquanto sqrt de base simbolica nao for normalizada/comparável.
+/**
+ * @details [QUAD-PARAM] Diagnostico estrutural: o integrando é RECÍPROCO de um denominador QUADRATICO que contem parametro livre (simbolo diferente da variável)? Serve apenas para NOMEAR a recusa — nenhuma afirmação matemática é feita aqui, e nada é publicado.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Duas saídas distinguem a ação do usuário: QuadraticSignUndetermined      -> nenhum predicado menciona o parametro; QuadraticParamSqrtUnsupported  -> o parametro aparece em hipoteses (ex.: assume a > 0) mas a verificação continua impossible enquanto sqrt de base simbolica nao for normalizada/comparável.
  * Heurística DELIBERADAMENTE simples (denominador com Pow(var,2) + ao menos um simbolo estrangeiro):
- * diagnosticar forma generica demais é melhor que não diagnosticar, desde que o literal diga isso. */
+ * diagnosticar forma generica demais é melhor que não diagnosticar, desde que o literal diga isso.
+ */
 bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& var,
                                          const Assumptions& assumptions, Expression* parameter,
                                          bool* positive_flag) {
@@ -2474,8 +2721,10 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
   return true;
 }
 
-/* Classifica a recusa quando verific_primitive falhou: causa especifica para o caso conhecido, None
- * para tudo que nao é esta face (mantendo o comportamento anterior intacto). */
+/**
+ * @details Classifica a recusa quando verific_primitive falhou: causa especifica para o caso conhecido, None para tudo que nao é esta face (mantendo o comportamento anterior intacto).
+ * @return IntegrationRefusal produzido pela operação.
+ */
 IntegrationRefusal classify_primitive_failure(const Expression& e, const Expression& var,
                                               const Assumptions& assumptions) {
   Expression parameter;
@@ -2496,10 +2745,11 @@ IntegrationRefusal classify_primitive_failure(const Expression& e, const Express
   return positive ? IntegrationRefusal::QuadraticRuleAbsent
                   : IntegrationRefusal::QuadraticSignUndetermined;
 }
-/* [DEF-REAL] Termos NÃO-NEGATIVOS para todo valor real da variável: quadrado par (pow(u,par)), produto
- * de um coeficiente racional ≥0 com um quadrado par, ou u^(2k) escrito como MUL de fatores IGUAIS em
- * quantidade par — forma que o parser guarda para x² (medido: mul(x,x)). Anything else -> false
- * (ausência honesta: não provamos, e o caminho anterior permanece). */
+/**
+ * @details [DEF-REAL] Termos NÃO-NEGATIVOS para todo valor real da variável: quadrado par (pow(u,par)), produto de um coeficiente racional ≥0 com um quadrado par, ou u^(2k) escrito como MUL de fatores IGUAIS em quantidade par — forma que o parser guarda para x² (medido: mul(x,x)).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Anything else -> false (ausência honesta: não provamos, e o caminho anterior permanece).
+ */
 bool term_is_nonnegative(const Expression& node, const Assumptions& assumptions) {
   if (node.is_null()) return false;
   if (assumptions.has_positive(node)) return false;   /* estritamente positivo é OUTRA classe */
@@ -2532,12 +2782,12 @@ bool term_is_nonnegative(const Expression& node, const Assumptions& assumptions)
   return (copies % 2) == 0u;                        /* pares iguais = potência par >= 0 */
 }
 
-/* [DEF-REAL] O denominador NUNCA se anula em ℝ sob as hipóteses do chamador? Prova elementar para somas:
- * cada termo é não-negativo E ao menos um é estritamente positivo por HIPÓTESE declarada ⇒ soma
- * estritamente positiva ⇒ sem zero real ⇒ integrando contínuo em toda reta, inclusive na faixa. Com isso
- * a FTC vale inteira e o valor deixa de ser "substituição formal": passa a forma fechada condicional às
- * hipóteses PUBLICADAS (conditions carrega o que foi assumido — nada de premissa invisível).
- * Fora desta família a função devolve false e o comportamento anterior permanece intacto. */
+/**
+ * @details [DEF-REAL] O denominador NUNCA se anula em ℝ sob as hipóteses do chamador? Prova elementar para somas: cada termo é não-negativo E ao menos um é estritamente positivo por HIPÓTESE declarada ⇒ soma estritamente positiva ⇒ sem zero real ⇒ integrando contínuo em toda reta, inclusive na faixa.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Com isso a FTC vale inteira e o valor deixa de ser "substituição formal": passa a forma fechada condicional às hipóteses PUBLICADAS (conditions carrega o que foi assumido — nada de premissa invisível).
+ * Fora desta família a função devolve false e o comportamento anterior permanece intacto.
+ */
 bool denominator_positive_under(const Expression& den, const Expression& var,
                                 const Assumptions& assumptions) {
   (void)var;   /* prova identiana em todos os átomos: nenhuma hipótese sobre a variável é usada */
@@ -2558,7 +2808,10 @@ bool denominator_positive_under(const Expression& den, const Expression& var,
   return saw_strictly_positive;
 }
 
-/* Recíproco do integrando: devolve o denominador quando a forma é recíproca simples. */
+/**
+ * @details Recíproco do integrando: devolve o denominador quando a forma é recíproca simples.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> reciprocal_denominator_of(const Expression& e,
                                                    const Assumptions& assumptions) {
   const auto reciprocal = split_reciprocal(e, &assumptions);
@@ -2566,17 +2819,14 @@ std::optional<Expression> reciprocal_denominator_of(const Expression& e,
   return reciprocal->denominator;
 }
 
-/* [DI-INTEG/E] Owner ruling: "em caso de duvida, veja como o Mathematica resolve". WL fecha as
- * integrais que aqui recusavam porque as bordas dejavam logs de argumentos NEGATIVOS (medido:
- * Integrate[1/(x-2),{x,0,1}] = -Log[2]; Integrate[x/(x^2-4),{x,0,1}] = -(1/2)Log[4/3]; …): usa o
- * antiderivante real ln|g|. Este helper reescreve cada log(de CONSTANTE RACIONAL negativa) como
- * log(|constante|) — dobra racional exata, nada de estimativa. LICANÇÁVEL apenas onde a FTC é
- * soundness-safe: chamador exige integrando RECÍPROCO REAL (split_reciprocal) + ausência de símbolo
- * livre + gate de polos já pasado (nenhum zero da base no fechado ⇒ integrando contínuo ali ⇒ F e a
- * primitiva ln|·|-based diferem por constante local, e a diferença F(b)-F(a) é invariante).
+/**
+ * @details [DI-INTEG/E] Owner ruling: "em caso de duvida, veja como o Mathematica resolve".
+ * @return Expression produzido pela operação.
+ * @note WL fecha as integrais que aqui recusavam porque as bordas dejavam logs de argumentos NEGATIVOS (medido: Integrate[1/(x-2),{x,0,1}] = -Log[2]; Integrate[x/(x^2-4),{x,0,1}] = -(1/2)Log[4/3]; …): usa o antiderivante real ln|g|. Este helper reescreve cada log(de CONSTANTE RACIONAL negativa) como log(|constante|) — dobra racional exata, nada de estimativa. LICANÇÁVEL apenas onde a FTC é soundness-safe: chamador exige integrando RECÍPROCO REAL (split_reciprocal) + ausência de símbolo livre + gate de polos já pasado (nenhum zero da base no fechado ⇒ integrando contínuo ali ⇒ F e a primitiva ln|·|-based diferem por constante local, e a diferença F(b)-F(a) é invariante).
  * Fail-closed: o resultado continua submetido a is_closed_form; qualquer log restante fora do
  * domínio mantém a recusa nomeada anterior. Nós Fn NÃO-Log com filhos alterados voltam INTACTOS
- * (rebuild genérico não carrega identidade de função) — ausência antes de afirmação. */
+ * (rebuild genérico não carrega identidade de função) — ausência antes de afirmação.
+ */
 Expression abs_wrapped_log_args(const Expression& node, bool& changed) {
   if (node.is_null()) return node;
   if (ast_arg_count(node) == 0) return node;
@@ -2607,9 +2857,10 @@ Expression abs_wrapped_log_args(const Expression& node, bool& changed) {
 
 }  // namespace
 
-/* [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao
- * existe segundo vocabulario para o mesmo fato (norma da matriz normativa: familia Calculus usa
- * canal TIPADO, e o literal mora aqui). */
+/**
+ * @details [DEFNAMED] Literal unico por causa: quem formata presentation consome desta funcao, entao nao existe segundo vocabulario para o mesmo fato (norma da matriz normativa: familia Calculus usa canal TIPADO, e o literal mora aqui).
+ * @return Literal diagnóstico estável correspondente.
+ */
 const char* integration_refusal_name(IntegrationRefusal cause) {
   switch (cause) {
     case IntegrationRefusal::None: return "none";
@@ -2706,11 +2957,11 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
 
 namespace {
 
-// [DEC-34 / SHC-GAP-A] Paridade com a rota DEF-EVAL da FTC finita: quando F(+∞) ou F(borda)
-// não dobram em Racional, o valor da cauda é fundido como estrutura EXATA por fold_exact sob
-// is_closed_form — mesma base de confiança da FTC (oráculo de derivação já verificado a montante;
-// os gates desta função permanecem na mesma ordem). Racionais seguem a aritmética ℚ existente
-// SEM alteração alguma (sequência byte-idêntica; corpus PRE-vs-POST medido).
+/**
+ * @details [DEC-34 / SHC-GAP-A] Paridade com a rota DEF-EVAL da FTC finita: quando F(+∞) ou F(borda) não dobram em Racional, o valor da cauda é fundido como estrutura EXATA por fold_exact sob is_closed_form — mesma base de confiança da FTC (oráculo de derivação já verificado a montante; os gates desta função permanecem na mesma ordem).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Racionais seguem a aritmética ℚ existente SEM alteração alguma (sequência byte-idêntica; corpus PRE-vs-POST medido).
+ */
 std::optional<Expression> tail_minus_edge(const Expression& tail_value,
                                           const Expression& edge_value) {
   const auto tv = tail_value.try_rational();
@@ -2727,13 +2978,11 @@ std::optional<Expression> tail_minus_edge(const Expression& tail_value,
 
 namespace {
 
-// [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da
-// catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de
-// raízes RACIONAIS). S1 do AUDITOR ciclo-12: ∫₀²tan saía Closed = −log(cos 2) atravessando o polo
-// π/2 ∈ (0,2) — a impropria DIVERGE. DEC-55 vincula: Closed só com continuidade-no-fechado
-// PROVADA; interseção provada com ordem inteira ⇒ Divergent (mesmo canal honesto do gate CAL-001);
-// não-decidido na enclausuração exata de π ⇒ RECUSA-NOMEADA NotSupported (ConditionalUnchecked foi
-// REJEITADO para esta classe; amostragem-probabilística VETADA).
+/**
+ * @details [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de raízes RACIONAIS).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note S1 do AUDITOR ciclo-12: ∫₀²tan saía Closed = −log(cos 2) atravessando o polo π/2 ∈ (0,2) — a impropria DIVERGE. DEC-55 vincula: Closed só com continuidade-no-fechado PROVADA; interseção provada com ordem inteira ⇒ Divergent (mesmo canal honesto do gate CAL-001); não-decidido na enclausuração exata de π ⇒ RECUSA-NOMEADA NotSupported (ConditionalUnchecked foi REJEITADO para esta classe; amostragem-probabilística VETADA).
+ */
 std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expression,
                                                           const Expression& var,
                                                           const Rational& lower,
@@ -2772,16 +3021,16 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
 }
 
 }  // namespace
-// [DEF-INF] integral imprópria com borda SUPERIOR +∞: ∫ₑ^∞ f = lim_{R→∞} F(R) − F(e) via limit()
-// PÚBLICO sobre a primitiva confirmada pelo oráculo. Gate da semi-reta (ray_pole_status): polo de
-// expoente INTEIRO ≥ e ⇒ Divergent PROVADO; blow-up fracionário ou limite não-finito ⇒ ausência
-// honesta (Bounded/Unknown/DNE não publicam valor — DEC-07). Borda inferior infinita e bordas
-// simbólicas seguem fora (ausência existente; custo/benefício medido no lote FASE-B).
-// [DEC-34] só o requisito ARITMÉTICO final foi generalizado (tail_minus_edge acima); todos os
-// gates anteriores seguem INTACTOS e nesta ordem.
-// Coeficiente c de uma borda c·π (c racional, incluindo o π nu): gate de semi-reta com
-// enclausura exata (ray_pole_status_pi). Borda e/múltiplos de e seguem fora (sem enclausura
-// de e no motor de polos — ausência honesta).
+/**
+ * @details [DEF-INF] integral imprópria com borda SUPERIOR +∞: ∫ₑ^∞ f = lim_{R→∞} F(R) − F(e) via limit() PÚBLICO sobre a primitiva confirmada pelo oráculo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Gate da semi-reta (ray_pole_status): polo de expoente INTEIRO ≥ e ⇒ Divergent PROVADO; blow-up fracionário ou limite não-finito ⇒ ausência honesta (Bounded/Unknown/DNE não publicam valor — DEC-07). Borda inferior infinita e bordas simbólicas seguem fora (ausência existente; custo/benefício medido no lote FASE-B).
+ * [DEC-34] só o requisito ARITMÉTICO final foi generalizado (tail_minus_edge acima); todos os
+ * gates anteriores seguem INTACTOS e nesta ordem.
+ * Coeficiente c de uma borda c·π (c racional, incluindo o π nu): gate de semi-reta com
+ * enclausura exata (ray_pole_status_pi). Borda e/múltiplos de e seguem fora (sem enclausura
+ * de e no motor de polos — ausência honesta).
+ */
 std::optional<Rational> pi_coefficient_of(const Expression& bound) {
   // fold_exact normaliza a forma crua do parser (pi·2^{-1} -> (1/2)·pi) antes da leitura.
   const Expression folded = fold_exact(bound);
@@ -2805,6 +3054,13 @@ std::optional<Rational> pi_coefficient_of(const Expression& bound) {
   return saw_pi ? std::optional<Rational>{coeff} : std::nullopt;
 }
 
+/**
+ * @details Avalia uma integral imprópria até +∞ pela cauda da primitiva, com gate de polos na semi-reta e divergência declarada para cauda infinita.
+ * @param expression integrando.
+ * @param primitive primitiva verificada.
+ * @param range faixa com limite superior +∞.
+ * @return Resultado fechado ou divergente, ou nullopt quando o gate de polos ou a cauda não decide.
+ */
 std::optional<IntegrationResult> improper_upper_limit(const Expression& expression,
                                                       const Expression& primitive,
                                                       const IteratedRange& range) {
@@ -2852,9 +3108,11 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
   return outcome;
 }
 
-// [DEF-INF/−∞] Espelho de improper_upper_limit: ∫^{e}_{−∞} f = F(e) − lim_{x→−∞} F(x) via
-// limit() público sobre a primitiva de oráculo. Mesmo contrato: gate de polos na semi-reta
-// (−∞, e] (direção `below`), cauda estendida ⇒ Divergent, FractionalPole ⇒ ausência honrada.
+/**
+ * @details [DEF-INF/−∞] Espelho de improper_upper_limit: ∫^{e}_{−∞} f = F(e) − lim_{x→−∞} F(x) via limit() público sobre a primitiva de oráculo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Mesmo contrato: gate de polos na semi-reta (−∞, e] (direção `below`), cauda estendida ⇒ Divergent, FractionalPole ⇒ ausência honrada.
+ */
 std::optional<IntegrationResult> improper_lower_limit(const Expression& expression,
                                                       const Expression& primitive,
                                                       const IteratedRange& range) {
@@ -2914,10 +3172,22 @@ std::optional<IntegrationResult> improper_lower_limit(const Expression& expressi
 
 enum class RootPlacementKind { OutsideOrNone, InsideOrOnEdge, Inconclusive };
 
+/**
+ * @details Subtrai dois racionais exatos pela aritmética canônica compartilhada.
+ * @param left primeiro racional.
+ * @param right segundo racional.
+ * @return left − right.
+ */
 Rational rat_diff(const Rational& left, const Rational& right) {   // subtraction via shared primitives
   return canon_rat_add(left, canon_rat_neg(right));
 }
 
+/**
+ * @details Avalia um polinômio denso em ordem decrescente de coeficientes em um ponto racional por Horner.
+ * @param desc coeficientes do maior para o menor grau.
+ * @param point ponto de avaliação.
+ * @return Valor avaliado.
+ */
 Rational eval_dense_desc(const DensePoly& desc, const Rational& point) {
   Rational accumulator{0};
   for (const Rational& coefficient : desc)
@@ -2925,29 +3195,45 @@ Rational eval_dense_desc(const DensePoly& desc, const Rational& point) {
   return accumulator;
 }
 
+/**
+ * @details Remove zeros líderes de um polinômio denso decrescente, mantendo ao menos um coeficiente.
+ * @param desc polinômio denso decrescente.
+ * @return Polinômio sem zeros líderes.
+ */
 DensePoly strip_leading_zeros(DensePoly desc) {
   while (desc.size() > 1 && desc.front().is_zero()) desc.erase(desc.begin());
   return desc;
 }
 
-// Exact comparisons between s = sqrt(m) (m >= 0) and a rational bound t: squaring both sides is
-// order-preserving when t >= 0, so these are integer-precision decisions, never estimates.
+/**
+ * @details Exact comparisons between s = sqrt(m) (m >= 0) and a rational bound t: squaring both sides is order-preserving when t >= 0, so these are integer-precision decisions, never estimates.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool sqrt_less_or_equal(const Rational& m, const Rational& t) {
   if (t.is_negative()) return false;                 // s > 0 can never sit below a negative bound
   // s <= t (both sides non-negative) <=> m <= t^2 <=> the difference is NOT strictly positive.
   return !(rat_diff(m, canon_rat_mul(t, t)).sign() > 0);
 }
+/**
+ * @details Compara exata e sem estimativa se √(m) é maior ou igual a um racional t, tratando t negativo trivialmente.
+ * @param m radicando não-negativo.
+ * @param t limite racional.
+ * @return True somente quando m ≥ t² para t ≥ 0, ou sempre para t < 0.
+ */
 bool sqrt_greater_or_equal(const Rational& m, const Rational& t) {
   if (t.is_negative()) return true;                  // s >= 0 sits above any negative bound trivially
   return !rat_diff(m, canon_rat_mul(t, t)).is_negative();
 }
 
-// Full exact quadratic decision on DESCENDING coefficients [a, b, c] (a nonzero after stripping).
-// Endpoint sign changes were excluded by the caller. With vertex xv = -b/(2a) and minimum m = f(xv)
-// < 0, the roots are xv +- s where s^2 = -m; membership of each root in the CLOSED interval reduces
-// to comparing s against the four exact bounds built from xv, lo and hi. Degenerate quotients
-// degrade to Inconclusive instead of throwing (NO_EXCEPTIONS-safe). Hand-verified faces documented in
-// tests/calculus_integral_series_test.cpp pin shc248_*.
+/**
+ * @details Full exact quadratic decision on DESCENDING coefficients [a, b, c] (a nonzero after stripping).
+ * @return RootPlacementKind produzido pela operação.
+ * @note Endpoint sign changes were excluded by the caller. With vertex xv = -b/(2a) and minimum m = f(xv)
+ * < 0, the roots are xv +- s where s^2 = -m; membership of each root in the CLOSED interval reduces
+ * to comparing s against the four exact bounds built from xv, lo and hi. Degenerate quotients
+ * degrade to Inconclusive instead of throwing (NO_EXCEPTIONS-safe). Hand-verified faces documented in
+ * tests/calculus_integral_series_test.cpp pin shc248_*.
+ */
 RootPlacementKind quadratic_placement(const DensePoly& desc, const Rational& lo, const Rational& hi) {
   const auto p_maybe = canon_rat_div(desc[1], desc.front());
   const auto q_maybe = canon_rat_div(desc[2], desc.front());
@@ -2979,6 +3265,11 @@ RootPlacementKind quadratic_placement(const DensePoly& desc, const Rational& lo,
                                                      : RootPlacementKind::OutsideOrNone;
 }
 
+/**
+ * @details Inverte um polinômio denso ascendente para ordem decrescente, removendo zeros líderes resultantes.
+ * @param ascending coeficientes crescentes.
+ * @return Coeficientes decrescentes aparados.
+ */
 DensePoly reversed_desc(const DensePoly& ascending) {
   return strip_leading_zeros(DensePoly(ascending.rbegin(), ascending.rend()));
 }
@@ -2988,14 +3279,16 @@ DensePoly reversed_desc(const DensePoly& ascending) {
 constexpr int kBracketDepth = 4;
 constexpr int kBracketBudget = 64;
 
-// [DEC-FUT-01] Bisseção dicotômica de mudança de sinal sobre o intervalo FECHADO, aritmética Rational
-// pura. CONTRATO: devolve true somente quando PROVA que a base tem raiz real em [lo,hi] — há um nó
-// onde a base vale zero, ou dois nós vizinhos de sinais opostos (TVI garante a raiz entre eles).
-// Ausência honesta: cada chamada desconta o orçamento; estourando `budget` ou esgotando a profundidade
-// sem nenhum giro de sinal retorna false, que NÃO significa "sem raiz" (tangências de paridade par e
-// pares de raízes simples somem sob amostragem grosseira) — o chamador traduz em Inconclusive e o
-// consumidor recusa nomeadamente. EXEMPLO: x⁴−7x²+10 em [11/10,23/10] tem f>0 nas duas extremidades
-// mas f<0 entre √2 e √5; a refinação dyadic encontra o giro antes de esgotar o orçamento.
+/**
+ * @details [DEC-FUT-01] Bisseção dicotômica de mudança de sinal sobre o intervalo FECHADO, aritmética Rational pura.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note CONTRATO: devolve true somente quando PROVA que a base tem raiz real em [lo,hi] — há um nó onde a base vale zero, ou dois nós vizinhos de sinais opostos (TVI garante a raiz entre eles).
+ * Ausência honesta: cada chamada desconta o orçamento; estourando `budget` ou esgotando a profundidade
+ * sem nenhum giro de sinal retorna false, que NÃO significa "sem raiz" (tangências de paridade par e
+ * pares de raízes simples somem sob amostragem grosseira) — o chamador traduz em Inconclusive e o
+ * consumidor recusa nomeadamente. EXEMPLO: x⁴−7x²+10 em [11/10,23/10] tem f>0 nas duas extremidades
+ * mas f<0 entre √2 e √5; a refinação dyadic encontra o giro antes de esgotar o orçamento.
+ */
 bool dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Rational& hi,
                          int depth, int& budget_remaining) {
   if (budget_remaining < 3)
@@ -3018,6 +3311,13 @@ bool dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Ration
          dyadic_bracket_scan(desc, *midpoint_maybe, hi, depth - 1, budget_remaining);
 }
 
+/**
+ * @details Decide se um polinômio denso tem raiz real no intervalo fechado por graus exatos, deflação de raízes racionais e bisseção quando necessário.
+ * @param dense coeficientes crescentes.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @return InsideOrOnEdge, OutsideOrNone ou Inconclusive quando nenhuma rota prova.
+ */
 RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational& lo, const Rational& hi) {
   // Measured convention: solver_detail::univariate_coeffs yields ASCENDING coefficients (probe
   // evidence/probe_s248_uc.* returned [-2, 0, 1] for x^2-2); normalize to DESCENDING here once so every
@@ -3078,6 +3378,12 @@ RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational&
 // keep computing). Polynomial remainder by long division over Rationals; zero remainder proves
 // divisibility, so every decision below stays integer-precision and float-free.
 
+/**
+ * @details Calcula o resto da divisão de polinômios densos decrescentes sobre racionais por subtração alinhada de graus.
+ * @param numerator dividendo denso decrescente.
+ * @param denominator_desc divisor denso decrescente.
+ * @return Resto denso decrescente.
+ */
 DensePoly poly_remainder_desc(DensePoly numerator, const DensePoly& denominator_desc) {
   DensePoly rem = strip_leading_zeros(std::move(numerator));
   const DensePoly den = strip_leading_zeros(denominator_desc);
@@ -3105,6 +3411,12 @@ DensePoly poly_remainder_desc(DensePoly numerator, const DensePoly& denominator_
   return rem;
 }
 
+/**
+ * @details Indica se uma base polinomial divide exatamente o numerador, provando por resto zero da divisão.
+ * @param numerator_desc numerador denso decrescente.
+ * @param base_desc base denso decrescente.
+ * @return True somente para divisor não-constante com resto zero.
+ */
 bool base_divides_numerator(const DensePoly& numerator_desc, const DensePoly& base_desc) {
   if (base_desc.size() <= 1) return false;             // constant base carries no variable pole
   const DensePoly remainder = poly_remainder_desc(numerator_desc, base_desc);
@@ -3123,14 +3435,22 @@ struct AlgebraicBaseAudit {
 inline constexpr int kPoleWalkBudget = 64;
 struct PoleWalkBudget { int remaining = kPoleWalkBudget; };
 
+/**
+ * @details Mescla uma auditoria de base polinomial em outra, combinando flags de polo provado e inconclusivo por OR.
+ * @param target auditoria acumulada.
+ * @param child auditoria parcial.
+ * @return Nenhum; a auditoria alvo é atualizada in place.
+ */
 void absorb_audit(AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
   target.proven_pole = target.proven_pole || child.proven_pole;
   target.inconclusive = target.inconclusive || child.inconclusive;
 }
 
-// Applies the placement verdict to one polynomial base, honoring the removability discipline: a shared
-// factor with the numerator downgrades the claim rather than asserting a cancelled pole. Numerator
-// normalization mirrors the caller-side convention (ascending from univariate_coeffs, reversed here).
+/**
+ * @details Applies the placement verdict to one polynomial base, honoring the removability discipline: a shared factor with the numerator downgrades the claim rather than asserting a cancelled pole.
+ * @return AlgebraicBaseAudit produzido pela operação.
+ * @note Numerator normalization mirrors the caller-side convention (ascending from univariate_coeffs, reversed here).
+ */
 AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression& numerator_expr,
                                      const Expression& var, const Rational& lo, const Rational& hi) {
   AlgebraicBaseAudit audit;
@@ -3173,6 +3493,15 @@ AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression
   return audit;
 }
 
+/**
+ * @details Audita raízes de bases polinomiais de expoentes negativos em um intervalo fechado, consumindo orçamento global de visitas e marcando inconclusivo ao esgotar.
+ * @param node nó examinado.
+ * @param var variável.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @param budget orçamento global de visitas.
+ * @return Polo provado, removível ou inconclusivo conforme a disciplina de cancelamento.
+ */
 AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Expression& var,
                                                const Rational& lo, const Rational& hi,
                                                PoleWalkBudget& budget) {
@@ -3233,22 +3562,21 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
   return audit;
 }
 
-// Gate de SONORIDADE da FTC definida (CAL-001 + DEC-55/SHC-078 + [SHC-248] widening +
-// [DEC-FUT-01] grau geral), extraído do corpo de integrate_definite para poder rodar ANTES da
-// busca por primitiva. CONTRATO: publica o resultado quando há polo PROVADO no intervalo fechado
-// (Divergent, ou PrincipalValueOnly quando a fatia recíproca-linear c/(ax+b) com polo simples
-// interno é elegível); `inconclusive` sai true quando alguma base algébrica NÃO pôde ser decidida
-// exatamente — nesse caso NADA foi provado e o chamador recusa nomeadamente (NotSupported).
-// AUSENCIA: nullopt = nenhum polo provado; nunca transforma indecisão em "sem polo".
-// EXEMPLO: x⁴−7x²+10 em [11/10,23/10] => publicação Divergent mesmo sem primitiva disponível —
-// divergência é prova sobre o INTEGRANDO, não consequência de a integral fechar.
-// [DEC-FUT-01 etapa 3] CANAL PV OPT-IN: quando options.opts.principal_value == true (pedido
-// explícito do chamador; default false mantém o caminho antigo BYTE-A-BYTE), um polo PROVADO
-// interno deixa de cair direto em Divergent/recíproca-linear e passa pela rota larga
-// calc_integ::pv_definite_route — que prova convergência em valor principal por parcela
-// elementar (parciais Q + cancelamento local simétrico dos termos log) e publica o valor EXATO
-// ou Divergent PROVADO mesmo-PV ou recusa tipada NotSupported (família 'pv_exact_form_unsupported'
-// documentada — canal tipado da calculus, regra 4 da matriz normativa: zero literais novos).
+/**
+ * @details Gate de SONORIDADE da FTC definida (CAL-001 + DEC-55/SHC-078 + [SHC-248] widening + [DEC-FUT-01] grau geral), extraído do corpo de integrate_definite para poder rodar ANTES da busca por primitiva.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note CONTRATO: publica o resultado quando há polo PROVADO no intervalo fechado (Divergent, ou PrincipalValueOnly quando a fatia recíproca-linear c/(ax+b) com polo simples interno é elegível); `inconclusive` sai true quando alguma base algébrica NÃO pôde ser decidida exatamente — nesse caso NADA foi provado e o chamador recusa nomeadamente (NotSupported).
+ * AUSENCIA: nullopt = nenhum polo provado; nunca transforma indecisão em "sem polo".
+ * EXEMPLO: x⁴−7x²+10 em [11/10,23/10] => publicação Divergent mesmo sem primitiva disponível —
+ * divergência é prova sobre o INTEGRANDO, não consequência de a integral fechar.
+ * [DEC-FUT-01 etapa 3] CANAL PV OPT-IN: quando options.opts.principal_value == true (pedido
+ * explícito do chamador; default false mantém o caminho antigo BYTE-A-BYTE), um polo PROVADO
+ * interno deixa de cair direto em Divergent/recíproca-linear e passa pela rota larga
+ * calc_integ::pv_definite_route — que prova convergência em valor principal por parcela
+ * elementar (parciais Q + cancelamento local simétrico dos termos log) e publica o valor EXATO
+ * ou Divergent PROVADO mesmo-PV ou recusa tipada NotSupported (família 'pv_exact_form_unsupported'
+ * documentada — canal tipado da calculus, regra 4 da matriz normativa: zero literais novos).
+ */
 std::optional<IntegrationResult> pole_gate_publication(const Expression& expression,
                                                       const Expression& var, const Rational& lower,
                                                       const Rational& upper, bool& inconclusive,
@@ -3307,23 +3635,16 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
   return std::nullopt;
 }
 
-// Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores
-// dobráveis exatamente. REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura
-// de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo
-// GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). [XDO-07 / QV2 item 6]
-// Antes do Divergent, a rota de VALOR PRINCIPAL DE CAUCHY tenta a fatia recíproca-linear com polo
-// SIMPLES INTERIOR: sucesso ⇒ PrincipalValueOnly + valor exato (demonstração anti-SOLV-003 no
-// comentário de principal_value_form); pedido explícito (options.opts.principal_value, política B) e
-// implícito (política C) publicam o MESMO status declarativo — o rótulo PrincipalValueOnly É a
-// condition informativa, sem symbols novos nem upgrade silencioso. Fora da fatia (borda, ordem
-// par/não-inteira, numerador não-constante) segue Divergent exatamente como CAL-001 pinou.
-// --- Split de |·| por aditividade (3.011) --------------------------------------------------
-// Integrandos com abs(u) não têm primitiva verificável em forma única (u muda de sinal).
-// Se todo argumento de abs é afim RACIONAL em var (raiz −b/a em ℚ decidível), divide-se o
-// intervalo nos pontos de quebra, reescreve-se cada abs por ±u conforme o sinal no ponto-médio
-// do pedaço e soma-se os pedaços fechados (recursão: os pedaços já não têm abs). Qualquer
-// argumento não-afim/irracional ⇒ nullopt (ausência honesta; primitiva indefinida segue
-// recusando como antes).
+/**
+ * @details Definida por Fundamento do Cálculo: F(b) − F(a), exigindo frontiers RACIONAIS EXATOS e valores dobráveis exatamente.
+ * @note REGRESSÃO CAL-001 (auditoria soundness @47e1016, S1): antes da varredura de singularidade a FTC publicava Closed atravessando polos (∫₋₁¹ x⁻²dx saía −2); agora polo GENUÍNO em [a,b] inclusivo declara Divergent (status existente no enum). [XDO-07 / QV2 item 6] Antes do Divergent, a rota de VALOR PRINCIPAL DE CAUCHY tenta a fatia recíproca-linear com polo SIMPLES INTERIOR: sucesso ⇒ PrincipalValueOnly + valor exato (demonstração anti-SOLV-003 no comentário de principal_value_form); pedido explícito (options.opts.principal_value, política B) e implícito (política C) publicam o MESMO status declarativo — o rótulo PrincipalValueOnly É a condition informativa, sem symbols novos nem upgrade silencioso. Fora da fatia (borda, ordem par/não-inteira, numerador não-constante) segue Divergent exatamente como CAL-001 pinou.
+ * Integrandos com abs(u) não têm primitiva verificável em forma única (u muda de sinal).
+ * Se todo argumento de abs é afim RACIONAL em var (raiz −b/a em ℚ decidível), divide-se o
+ * intervalo nos pontos de quebra, reescreve-se cada abs por ±u conforme o sinal no ponto-médio
+ * do pedaço e soma-se os pedaços fechados (recursão: os pedaços já não têm abs). Qualquer
+ * argumento não-afim/irracional ⇒ nullopt (ausência honesta; primitiva indefinida segue
+ * recusando como antes).
+ */
 void collect_abs_breakpoints(const Expression& expr, const Expression& var,
                              std::vector<Rational>& roots, bool& ok) {
   if (!ok) return;
@@ -3342,6 +3663,13 @@ void collect_abs_breakpoints(const Expression& expr, const Expression& var,
     collect_abs_breakpoints(ast_arg_at(expr, i), var, roots, ok);
 }
 
+/**
+ * @details Reescreve um valor absoluto afim conforme o sinal avaliado em uma amostra, removendo ou negando o argumento.
+ * @param expr expressão a reescrever.
+ * @param var variável.
+ * @param sample ponto de amostra dentro do subintervalo.
+ * @return Expressão com Abs resolvido, ou original quando não-afim.
+ */
 Expression rewrite_abs_sign(const Expression& expr, const Expression& var, const Rational& sample) {
   if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
     const Expression arg = ast_arg_at(expr, 0);
@@ -3364,6 +3692,16 @@ Expression rewrite_abs_sign(const Expression& expr, const Expression& var, const
   return changed ? Expression(rebuild_node(expr, children, "abs_split")) : expr;
 }
 
+/**
+ * @details Integra uma função com valores absolutos por divisão do intervalo nos pontos de quebra, resolvendo cada pedaço com sinal fixo.
+ * @param expression integrando.
+ * @param var variável.
+ * @param lower limite inferior.
+ * @param upper limite superior.
+ * @param assumptions hipóteses.
+ * @param options opções.
+ * @return Soma fechada dos pedaços, ou nullopt quando algum pedaço não fecha.
+ */
 std::optional<IntegrationResult> abs_split_definite(const Expression& expression,
                                                     const Expression& var, const Rational& lower,
                                                     const Rational& upper,
@@ -3400,11 +3738,14 @@ std::optional<IntegrationResult> abs_split_definite(const Expression& expression
   return outcome;
 }
 
-// Teorema nomeado G&R 3.253.4: ∫₀^∞ dx/(1+x⁴) = π/(2√2). Prova (anti-SOLV-003): por x→1/x,
-// ∫₀^∞ dx/(1+x⁴) = ∫₀^∞ x²dx/(1+x⁴); somando, 2I = ∫₀^∞ (1+x²)/(1+x⁴) dx = ∫₀^∞ dx/(x²+1/x²).
-// Com u = x − 1/x (du = (1+1/x²)dx) o integrando vira du/(u²+2) sobre ℝ, cuja primitiva
-// arctan(u/√2) fecha em π/√2; logo I = π/(2√2). A forma indefinida (frações parciais sobre
-// ℚ(√2)) segue fora — só a definida imprópria, provada aqui. Origem: RewritingProved.
+/**
+ * @details Teorema nomeado G&R 3.253.4: ∫₀^∞ dx/(1+x⁴) = π/(2√2).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Prova (anti-SOLV-003): por x→1/x, ∫₀^∞ dx/(1+x⁴) = ∫₀^∞ x²dx/(1+x⁴); somando, 2I = ∫₀^∞ (1+x²)/(1+x⁴) dx = ∫₀^∞ dx/(x²+1/x²).
+ * Com u = x − 1/x (du = (1+1/x²)dx) o integrando vira du/(u²+2) sobre ℝ, cuja primitiva
+ * arctan(u/√2) fecha em π/√2; logo I = π/(2√2). A forma indefinida (frações parciais sobre
+ * ℚ(√2)) segue fora — só a definida imprópria, provada aqui. Origem: RewritingProved.
+ */
 std::optional<IntegrationResult> quartic_reciprocal_definite(const Expression& expression,
                                                              const Expression& var,
                                                              const IteratedRange& range) {
@@ -3450,7 +3791,10 @@ std::optional<IntegrationResult> quartic_reciprocal_definite(const Expression& e
   return outcome;
 }
 
-// Base (1 − var) na forma canônica add(1, mul(−1, var)).
+/**
+ * @details Base (1 − var) na forma canônica add(1, mul(−1, var)).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool is_one_minus_var(const Expression& base, const Expression& var) {
   if (base.type() != NodeType::Add) return false;
   std::vector<Expression> terms;
@@ -3475,9 +3819,11 @@ bool is_one_minus_var(const Expression& base, const Expression& var) {
   return saw_one && saw_neg_var;
 }
 
-// [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q), Re(p), Re(q) > 0. Casos inteiros
-// já fecham pela rota polinomial (prioridade preservada: esta linha só dispara quando o
-// expoente é simbólico — ver guarda abaixo). Status Conditional com as hipóteses publicadas.
+/**
+ * @details [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q), Re(p), Re(q) > 0.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Casos inteiros já fecham pela rota polinomial (prioridade preservada: esta linha só dispara quando o expoente é simbólico — ver guarda abaixo). Status Conditional com as hipóteses publicadas.
+ */
 std::optional<IntegrationResult> beta_definite(const Expression& expression, const Expression& var,
                                                const IteratedRange& range) {
   if (range.lower.try_rational() != std::optional<Rational>{Rational{0}} ||
@@ -3514,8 +3860,11 @@ std::optional<IntegrationResult> beta_definite(const Expression& expression, con
   return outcome;
 }
 
-// [G&R 3.484.5] ∫₀^∞ log(x)·e^{−x} dx = −γ (constante de Euler–Mascheroni, constant("gamma")):
-// forma mônica log(x)·e^{−x} sobre [0, ∞) somente. Ver justificativa no chamador.
+/**
+ * @details [G&R 3.484.5] ∫₀^∞ log(x)·e^{−x} dx = −γ (constante de Euler–Mascheroni, constant("gamma")): forma mônica log(x)·e^{−x} sobre [0, ∞) somente.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Ver justificativa no chamador.
+ */
 std::optional<IntegrationResult> euler_gamma_definite(const Expression& expression,
                                                       const Expression& var,
                                                       const IteratedRange& range) {
@@ -3550,9 +3899,10 @@ std::optional<IntegrationResult> euler_gamma_definite(const Expression& expressi
   return outcome;
 }
 
-// [R4] Semi-reta imprópria unilaterais: primitiva de oráculo primeiro, depois a cauda via
-// improper_upper/lower_limit — o corpo idêntico dos dois gates de integrate_definite,
-// unificado sem mover a ORDEM dos gates (contrato DEC-FUT-01 intacto).
+/**
+ * @details [R4] Semi-reta imprópria unilaterais: primitiva de oráculo primeiro, depois a cauda via improper_upper/lower_limit — o corpo idêntico dos dois gates de integrate_definite, unificado sem mover a ORDEM dos gates (contrato DEC-FUT-01 intacto).
+ * @return IntegrationResult produzido pela operação.
+ */
 IntegrationResult half_line_via_primitive(const Expression& expression, const Expression& variable,
                                           const IntegRun& run, const IteratedRange& half_line,
                                           bool upper) {
@@ -3942,13 +4292,13 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
 
 namespace {
 
-// Estágio interno de faixa com borda SIMBÓLICA (variável de outra faixa iterada): a definida vira
-// F(borda superior) − F(borda inferior) por FTC formal sob primitiva CONFIRMADA PELO ORÁCULO
-// (verified_primitive — mesma base de confiança da definida pública). Ausência honesta fora do
-// alcance: sem primitiva verificável não há valor. Domínio de convergência segue o contrato da
-// fase (bordas simbólicas plenas pertencem ao engine de limites — gap XDO-03 registrado).
-// Valor da primitiva numa borda de estágio: borda INFINITA via limit() (substituição crua
-// deixaria erf(±oo) solto); borda finita via eval_at. Ausência honesta em qualquer falha.
+/**
+ * @details Estágio interno de faixa com borda SIMBÓLICA (variável de outra faixa iterada): a definida vira F(borda superior) − F(borda inferior) por FTC formal sob primitiva CONFIRMADA PELO ORÁCULO (verified_primitive — mesma base de confiança da definida pública).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Ausência honesta fora do alcance: sem primitiva verificável não há valor. Domínio de convergência segue o contrato da fase (bordas simbólicas plenas pertencem ao engine de limites — gap XDO-03 registrado).
+ * Valor da primitiva numa borda de estágio: borda INFINITA via limit() (substituição crua
+ * deixaria erf(±oo) solto); borda finita via eval_at. Ausência honesta em qualquer falha.
+ */
 std::optional<Expression> staged_bound_value(const Expression& primitive, const Expression& var,
                                              const Expression& bound) {
   if (is_extended(bound) && extended_kind_of(bound) == ExtendedKind::PosInfinity) {
@@ -3967,6 +4317,12 @@ std::optional<Expression> staged_bound_value(const Expression& primitive, const 
   return value.is_null() ? std::nullopt : std::optional<Expression>{value};
 }
 
+/**
+ * @details Calcula F(b) − F(a) de uma primitiva verificada nas bordas de uma faixa, recusando quando alguma avaliação de fronteira falha.
+ * @param e integrando.
+ * @param range faixa iterada.
+ * @return Diferença de fronteiras, ou nullopt sem primitiva verificada.
+ */
 std::optional<Expression> staged_bound_difference(const Expression& e, const IteratedRange& range) {
   if (e.is_null() || range.variable.is_null()) return std::nullopt;
   const auto primitive = verified_primitive(e, range.variable);
@@ -3977,24 +4333,25 @@ std::optional<Expression> staged_bound_difference(const Expression& e, const Ite
   return fold_exact(make_add({*at_upper, make_mul({number(-1), *at_lower})}));
 }
 
-// --- [XDO-03] fronteira simbólica de faixa ---------------------------------------------
-// DEMONSTRAÇÃO DA GUARDA DE COLISÃO (anti-SOLV-003 genérico; estrutura, não lookup):
-// a forma formal F(b)−F(a) da FTC só é publicação honesta se a primitiva está DEFINIDA nas
-// bordas. Quando a substituição das bordas deixa alguma base de Log ou de potência recíproca
-// CANONICAMENTE ZERO (literal 0, ou identidade tipo add(a,−a) que a camada canônica funde em 0),
-// o valor blow-up NA borda: se o polo realmente colide depende de decisão de sinal/parâmetro
-// (motor de limites/assumptions — fora deste estágio), então RECUSAMOS aqui com ausência
-// estruturada em vez de publicar uma forma com singularidade na fronteira. A decisão "é
-// identicamente zero" vem da camada canônica COMPARTILHADA (canon_polynomial/canon_is_zero —
-// mesma verdade do resto do módulo, sem segundo normalizador); nada mais é avaliado.
-// POR QUE audit_poles/principal_value_form NÃO são reutilizados aqui: ambas exigem fronteiras
-// RACIONAIS para auditar o intervalo fechado (domínio XDO-07/CAL-001) — borda simbólica não
-// admite essa auditoria; a guarda de substituição cobre exatamente esse domínio disjunto.
+/**
+ * @details DEMONSTRAÇÃO DA GUARDA DE COLISÃO (anti-SOLV-003 genérico; estrutura, não lookup): a forma formal F(b)−F(a) da FTC só é publicação honesta se a primitiva está DEFINIDA nas bordas.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Quando a substituição das bordas deixa alguma base de Log ou de potência recíproca CANONICAMENTE ZERO (literal 0, ou identidade tipo add(a,−a) que a camada canônica funde em 0), o valor blow-up NA borda: se o polo realmente colide depende de decisão de sinal/parâmetro (motor de limites/assumptions — fora deste estágio), então RECUSAMOS aqui com ausência estruturada em vez de publicar uma forma com singularidade na fronteira. A decisão "é identicamente zero" vem da camada canônica COMPARTILHADA (canon_polynomial/canon_is_zero — mesma verdade do resto do módulo, sem segundo normalizador); nada mais é avaliado.
+ * POR QUE audit_poles/principal_value_form NÃO são reutilizados aqui: ambas exigem fronteiras
+ * RACIONAIS para auditar o intervalo fechado (domínio XDO-07/CAL-001) — borda simbólica não
+ * admite essa auditoria; a guarda de substituição cobre exatamente esse domínio disjunto.
+ */
 bool base_identically_zero(const Expression& base, CanonBudget& budget) {
   const auto poly = canon_polynomial(base, Assumptions{}, budget);
   return poly && canon_is_zero(*poly);
 }
 
+/**
+ * @details Indica se uma expressão contém Log ou potência recíproca cuja base é identicamente zero, sinal de polo colidindo com a fronteira.
+ * @param expression expressão examinada.
+ * @param budget orçamento de canonização.
+ * @return True somente para base canonicamente zero em Log ou potência negativa.
+ */
 bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget) {
   if (expression.is_null()) return false;
   if (ast_arg_count(expression) != 0 && base_identically_zero(ast_arg_at(expression, 0), budget)) {
@@ -4009,11 +4366,12 @@ bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget)
   return false;
 }
 
-// Resultado FTC-FORMAL sob primitiva CONFIRMADA PELO ORÁCULO: publica F(b)−F(a) como
-// ConditionalUnchecked — a MESMA semântica documentada do close_outer_stage vigente (convergência
-// assumida; forma provada por derivação em cada estágio; unverified()=true observa o rótulo).
-// Sem prova de fechamento (colisão de borda ou sem primitiva verificável) devolve nullopt:
-// AUSÊNCIA honesta, nunca ConditionalUnchecked por conveniência.
+/**
+ * @details Resultado FTC-FORMAL sob primitiva CONFIRMADA PELO ORÁCULO: publica F(b)−F(a) como ConditionalUnchecked — a MESMA semântica documentada do close_outer_stage vigente (convergência assumida; forma provada por derivação em cada estágio; unverified()=true observa o rótulo).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Sem prova de fechamento (colisão de borda ou sem primitiva verificável) devolve nullopt:
+ * AUSÊNCIA honesta, nunca ConditionalUnchecked por conveniência.
+ */
 std::optional<IntegrationResult> formal_stage_result(const Expression& accumulated,
                                                      const IteratedRange& range) {
   // [DEC-55] borda SIMBÓLICA não admite auditoria de intervalo racional: qualquer nó-de-risco da
@@ -4032,16 +4390,20 @@ std::optional<IntegrationResult> formal_stage_result(const Expression& accumulat
   return result;
 }
 
+/**
+ * @details Indica se ambas as bordas de uma faixa iterada são racionais literais.
+ * @param range faixa iterada.
+ * @return True somente quando inferior e superior são racionais.
+ */
 bool rational_bounds(const IteratedRange& range) {
   return range.lower.try_rational().has_value() && range.upper.try_rational().has_value();
 }
 
-// [SPRINT-0/DEF-2] Detectores de ordem INVÁLIDA em faixas iteradas (regra da casa: primeira
-// entrada = MAIS EXTERNA; estágios internos fecham antes). A borda de uma faixa k só pode
-// referenciar variáveis ainda vivas — as de faixas EXTERIORES (índice < k). Se referencia a
-// variável de uma faixa INTERNA (índice > k, já consumida), a forma publicada carrega um símbolo
-// que não existe mais naquele ponto da iteração: dependência invertida. UAF-CALC-POLE respeitado:
-// args()/node são lidos por laço com cópia controlada, sem referência a temporários.
+/**
+ * @details [SPRINT-0/DEF-2] Detectores de ordem INVÁLIDA em faixas iteradas (regra da casa: primeira entrada = MAIS EXTERNA; estágios internos fecham antes).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note A borda de uma faixa k só pode referenciar variáveis ainda vivas — as de faixas EXTERIORES (índice < k). Se referencia a variável de uma faixa INTERNA (índice > k, já consumida), a forma publicada carrega um símbolo que não existe mais naquele ponto da iteração: dependência invertida. UAF-CALC-POLE respeitado: args()/node são lidos por laço com cópia controlada, sem referência a temporários.
+ */
 bool references_variable(const Expression& expression, const Expression& var) {
   if (expression.is_null() || var.is_null()) return false;
   if (expr_equal(expression, var)) return true;
@@ -4052,6 +4414,11 @@ bool references_variable(const Expression& expression, const Expression& var) {
   return false;
 }
 
+/**
+ * @details Indica se alguma borda de uma faixa iterada referencia a variável de uma faixa mais interna, violando a ordem de avaliação.
+ * @param ranges faixas iteradas, primeira mais externa.
+ * @return True somente para dependência invertida entre bordas e variáveis internas.
+ */
 bool iter_ranges_inverted(const std::vector<IteratedRange>& ranges) {
   for (std::size_t k = 0; k < ranges.size(); ++k)
     for (std::size_t j = k + 1; j < ranges.size(); ++j)
@@ -4061,12 +4428,11 @@ bool iter_ranges_inverted(const std::vector<IteratedRange>& ranges) {
   return false;
 }
 
-// Etapa externa com borda RACIONAL: tenta primeiro a definida pública (exata/PV/Divergent);
-// quando falha por valor NÃO dobrável (acumulada paramétrica), cai no caminho FTC-formal SOMENTE
-// com o gate CAL-001 provando ausência de polo no intervalo fechado — reuso direto de
-// has_interior_pole como verificação de continuidade de F sobre o intervalo (sem segunda verdade;
-// a mesma base de confiança que impediu a regressão ∫₋₁¹x⁻²dx = −2). Sem prova ⇒ propaga a
-// ausência ORIGINAL estruturada: publica apenas o que a prova fecha.
+/**
+ * @details Etapa externa com borda RACIONAL: tenta primeiro a definida pública (exata/PV/Divergent); quando falha por valor NÃO dobrável (acumulada paramétrica), cai no caminho FTC-formal SOMENTE com o gate CAL-001 provando ausência de polo no intervalo fechado — reuso direto de has_interior_pole como verificação de continuidade de F sobre o intervalo (sem segunda verdade; a mesma base de confiança que impediu a regressão ∫₋₁¹x⁻²dx = −2).
+ * @return IntegrationResult produzido pela operação.
+ * @note Sem prova ⇒ propaga a ausência ORIGINAL estruturada: publica apenas o que a prova fecha.
+ */
 IntegrationResult close_rational_outer(const Expression& accumulated, const IteratedRange& outer,
                                        const IntegRun& options) {
   const IntegrationResult definite = integrate_definite(accumulated, outer, options.assumptions, options.opts);
@@ -4092,10 +4458,11 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
   return definite;   // propaga o motivo estruturado original
 }
 
-// Última etapa consome a acumulada na faixa MAIS EXTERNA (ranges.front(), feita por último —
-// ordem documentada no header). Bordas racionais seguem o caminho público exato (com o fallback
-// demonstrado acima); borda simbólica produz a forma F(b)−F(a) sob primitiva verificada pelo
-// oráculo E guarda de colisão de borda (ConditionalUnchecked: convergência assumida).
+/**
+ * @details Última etapa consome a acumulada na faixa MAIS EXTERNA (ranges.front(), feita por último — ordem documentada no header).
+ * @return IntegrationResult produzido pela operação.
+ * @note Bordas racionais seguem o caminho público exato (com o fallback demonstrado acima); borda simbólica produz a forma F(b)−F(a) sob primitiva verificada pelo oráculo E guarda de colisão de borda (ConditionalUnchecked: convergência assumida).
+ */
 IntegrationResult close_outer_stage(const Expression& accumulated,
                                     const std::vector<IteratedRange>& ranges,
                                     const IntegRun& options) {
@@ -4119,10 +4486,11 @@ IntegrationResult close_outer_stage(const Expression& accumulated,
 
 }  // namespace
 
-// Faixas iteradas ANINHADAS (domínios cruzados, auditoria gr-X04): cada estágio interno usa
-// ConstantPolicy::None (constante intermediária poluiria o integrando externo; nas definidas ela
-// cancela de qualquer forma em F(b)−F(a)). Estágios com borda simbólica produzem a forma
-// F(b)−F(a) sob primitiva verificada; a etapa externa fecha por FTC racional quando possível.
+/**
+ * @details Faixas iteradas ANINHADAS (domínios cruzados, auditoria gr-X04): cada estágio interno usa ConstantPolicy::None (constante intermediária poluiria o integrando externo; nas definidas ela cancela de qualquer forma em F(b)−F(a)).
+ * @return IntegrationResult produzido pela operação.
+ * @note Estágios com borda simbólica produzem a forma F(b)−F(a) sob primitiva verificada; a etapa externa fecha por FTC racional quando possível.
+ */
 IntegrationResult integrate_iterated(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {

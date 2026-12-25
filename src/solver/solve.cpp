@@ -66,6 +66,11 @@ using solver_detail::is_even_quartic;
 using solver_detail::probe_rational_root;
 using solver_detail::rational_quartic_factor_roots;
 
+/**
+ * @details Valida a lista de incógnitas: não vazia, cada uma um símbolo não nulo e sem duplicatas.
+ * @param unknowns incógnitas a validar
+ * @return true somente quando a lista é válida.
+ */
 bool valid_unknowns(const std::vector<Expression>& unknowns) {
   if (unknowns.empty()) return false;
   for (std::size_t index = 0; index < unknowns.size(); ++index) {
@@ -76,15 +81,21 @@ bool valid_unknowns(const std::vector<Expression>& unknowns) {
   return true;
 }
 
+/**
+ * @details Indica se uma expressão é uma equação, isto é, um nó de igualdade EvEqual não nulo.
+ * @param equation expressão a testar
+ * @return true somente para nó de igualdade.
+ */
 bool is_equation(const Expression& equation) {
   return !equation.is_null() && equation.type() == NodeType::Fn
          && equation.fn_kind() == FnKind::EvEqual;
 }
 
-/* [DESIG-FASE3/spec §14 passo 12] Filtro de desigualdade: nó relacional NÃO-equal usado como
- * RESTRIVIÇÃO de um sistema (Solve[x²-2==0 && x>0,x] do Wolfram medido pelo dono fecha SOMENTE
- * √2). Equal/NotEqual não são filtros: Equal é equação (rota histórica); NotEqual entra como
- * filtro decidível pela mesma verificação por instanciação da fase 1. */
+/**
+ * @details Indica se um nó relacional não igual serve como filtro de desigualdade de um sistema, incluindo NotEqual.
+ * @param constraint restrição a testar
+ * @return true para menor, menor ou igual, maior, maior ou igual e diferente; false para igual e demais formas.
+ */
 bool is_inequality_filter(const Expression& constraint) {
   if (constraint.is_null() || constraint.type() != NodeType::Fn) return false;
   switch (constraint.fn_kind()) {
@@ -99,6 +110,11 @@ bool is_inequality_filter(const Expression& constraint) {
   }
 }
 
+/**
+ * @details Monta um conjunto de soluções fechado e completo, com origem em computação exata.
+ * @param solutions soluções decididas por aritmética exata
+ * @return SolutionSet com status completo e sem falha.
+ */
 SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
   SolutionSet result;
   result.solutions = std::move(solutions);
@@ -112,22 +128,22 @@ SolutionSet closed_set(std::vector<std::vector<Replacement>> solutions) {
   return result;
 }
 
+/**
+ * @details Monta um conjunto de soluções recusado com a falha tipada dada, sem soluções publicadas.
+ * @param kind falha tipada da recusa
+ * @return SolutionSet apenas com a falha.
+ */
 SolutionSet failed_set(FailureKind kind) {
   SolutionSet result;
   result.failure = kind;
   return result;
 }
 
-// [REGRESSAO SOLV-D1 — auditoria de soundness] Quando TODAS as equações polinomiais normatizam
-// para zero IDÊNTICO (ex.: x²+2x+1=(x+1)²), o conjunto-solução são TODOS os x — família infinita
-// que o SolutionSet NÃO tem canal para expressar ("identemente satisfeita" é pré-requisito
-// nomeado do General Solution Manager / Bloco 5 (§SLD-SOLV-F3..F5); decisão
-// vinculante do usuário: nenhum símbolo público novo nesta correção). Fechar com Complete+vazio
-// publicaria proven_empty()==true — falsa completude alegando ausência onde a identidade é
-// satisfeita. Desfecho honesto: status Unknown (não-fechado ⇒ ausência ≠ fato), sem failure (a
-// entrada FOI processável) e a tautologia publicada via PredicateKind::Equal — mecanismo público
-// existente (restringe nada: vale para todo o espaço). O vazio-legítimo de verdade (contradição,
-// disc<0 sob Real) continua saindo por closed_set({}) intacto.
+/**
+ * @details Monta o desfecho honesto para um sistema identicamente satisfeito: status desconhecido, sem falha, com as tautologias publicadas em condições em vez de alegar vazio provado.
+ * @param equations equações identicamente nulas
+ * @return conjunto sem soluções e sem completude, com condições tautológicas.
+ */
 SolutionSet identity_system_set(const std::vector<Expression>& equations) {
   SolutionSet result;   // status fica no default Unknown; solutions vazio; failure None
   std::vector<Assumption> tautologies;
@@ -141,14 +157,24 @@ SolutionSet identity_system_set(const std::vector<Expression>& equations) {
   return result;
 }
 
+/**
+ * @details Monta um resultado de busca de raízes recusado com a falha tipada dada.
+ * @param kind falha tipada da recusa
+ * @return RootFinding apenas com a falha.
+ */
 RootFinding root_failed(FailureKind kind) {
   RootFinding result;
   result.failure = kind;
   return result;
 }
 
-// Grau <= 2 fecha com formula direta; dominio Real descarta complexos (analise completa).
-// DensePoly e em grau CRESCENTE: size - 1 == grau (size 3 => quadratica).
+/**
+ * @details Calcula as raízes de um polinômio de grau até 2 pela fórmula direta, descartando complexas sob domínio real.
+ * @param coeffs coeficientes em grau crescente
+ * @param var variável do polinômio
+ * @param domain domínio de resolução
+ * @return raízes lineares ou quadráticas exatas; vazio para constante não nula.
+ */
 std::vector<Expression> low_degree_roots(const DensePoly& coeffs, const Expression& var,
                                          SolveDomain domain) {
   (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -171,8 +197,12 @@ std::vector<Expression> low_degree_roots(const DensePoly& coeffs, const Expressi
   return roots;
 }
 
-// Ordenacao deterministica: racionais em ordem crescente, depois os radicais/complexos na
-// ordem gerada. Raizationais repetidos (deflacao + resíduo quadrático) são descartados uma vez.
+/**
+ * @details Funde raízes racionais e demais raízes em ordem determinística: racionais crescentes primeiro, depois radicais e complexas na ordem gerada, sem duplicatas.
+ * @param rationals raízes racionais encontradas
+ * @param rest demais raízes, incluindo possivelmente racionais
+ * @return raízes mescladas em ordem determinística.
+ */
 std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
                                       const std::vector<Expression>& rest) {
   std::vector<Rational> all_rationals = rationals;
@@ -192,17 +222,12 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
   return roots;
 }
 
-// Enumeracao formal COMPLETA sob ClosedFormPolicy::RootObjects: root_of(p_canonico, k) para
-// todo k em 0..grau-1. CONVENÇÃO SLD-03: o polinomio armazenado e a forma CANONICA MÔNICA do
-// original (normalizacao exata por canon_rat_div; escalares nao alteram raizes — representacoes
-// escaladas do mesmo polinomio caem na MESMA familia, dedup por compare_root_of_families).
-// O indice k e a ENUMERACAO FORMAL dos ramos sobre o polinomio monico canonico, deterministica
-// por construcao; a atribuicao SEMANTICA (qual raiz algebraica real corresponde a qual indice —
-// ordenacao real, ramo principal) permanece GAP ate existir motor de isolamento (STURM/CPL-03):
-// nada de "a raiz k e a maior" sem prova. Raizes racionais ja encontradas estao entre elas, sem
-// duplicidade: a enumeração cobre TODAS as raizes complexas do polinomio, redutiveis ou nao —
-// a completude nao depende de irreducibilidade (que e um claim SEPARADO, certificado por
-// certify_polynomial_structure quando decidivel).
+/**
+ * @details Enumera formalmente todas as raízes de um polinômio mônico canônico como objetos root_of(p, k) para k de 0 a grau menos 1.
+ * @param original polinômio original
+ * @param var variável do polinômio
+ * @return enumeração completa formal; InvalidArgument quando o líder é zero.
+ */
 RootFinding root_object_set(const DensePoly& original, const Expression& var) {
   RootFinding result;
   const auto monic = solver_detail::normalize_monic(original);
@@ -216,9 +241,13 @@ RootFinding root_object_set(const DensePoly& original, const Expression& var) {
   return result;
 }
 
-// Ramo cubico de um resíduo SEM raizes racionais: classifica pelo discriminante e devolve o
-// conjunto daquele ramo. Sob Real o caso um-real fecha completo; sob Complex o par conjugado
-// falta (gap D28) => partial=true reportado ao chamador.
+/**
+ * @details Calcula as raízes de um resíduo cúbico sem raízes racionais conforme o ramo do discriminante: trigonométrico, múltiplas racionais ou Cardano de uma raiz real.
+ * @param coeffs coeficientes da cúbica
+ * @param var variável do polinômio
+ * @param domain domínio de resolução
+ * @return raízes do ramo; sob Complex, o caso de uma raiz real é marcado parcial pelo par conjugado ausente.
+ */
 RootFinding cubic_stuck_set(const DensePoly& coeffs, const Expression& var, SolveDomain domain) {
   (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
   const auto form = depress_cubic(coeffs);
@@ -244,6 +273,11 @@ RootFinding cubic_stuck_set(const DensePoly& coeffs, const Expression& var, Solv
   return root_failed(FailureKind::NotSupported);
 }
 
+/**
+ * @details Remove as raízes complexas de uma lista de raízes.
+ * @param roots raízes a filtrar
+ * @return raízes não complexas.
+ */
 std::vector<Expression> without_complex_numbers(std::vector<Expression> roots) {
   roots.erase(std::remove_if(roots.begin(), roots.end(),
                              [](const Expression& root) { return is_complex_number(root); }),
@@ -251,11 +285,14 @@ std::vector<Expression> without_complex_numbers(std::vector<Expression> roots) {
   return roots;
 }
 
-// Ramo quartico: bicadraticas fecham por radicais aninhados; Demais tentam Ferrari com
-// resolvente racional quadrada. Quando os dois ramos acima falham, a fatoracao Q explicita
-// [GAP-AJ/SHC-065] fecha as redutiveis sem raiz racional (duas Bhaskara sobre fatores inteiros
-// verificados por expansao). Sem nada disso (ou sob Real sem classificacao de realidade — Sturm)
-// a ausencia e honesta: NotSupported, nunca palpite.
+/**
+ * @details Calcula as raízes de um resíduo quártico: bicadráticas por radicais aninhados, Ferrari com resolvente racional quadrada ou fatoração explícita em duas quadráticas inteiras.
+ * @param coeffs coeficientes da quártica
+ * @param var variável do polinômio
+ * @param domain domínio de resolução
+ * @param trial_limit teto de tentativas de sondagem
+ * @return raízes encontradas; NotSupported quando nenhum ramo fecha.
+ */
 RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, SolveDomain domain,
                               std::size_t trial_limit) {
   (void)var;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -284,12 +321,17 @@ RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, So
   return result;
 }
 
-// Decisao unica quando a sondagem de Raiz Racional esgota sem sucesso no resíduo:
-// RootObjects (nao-Real) enumera o polinomio ORIGINAL; casos fechaveis (cubico/quartico)
-// usam Cardano/Ferrari; o resto permanece NotSupported (Abel-Ruffini/gap declarado).
-// Auto: tenta o fechado primeiro (cúbica/quártica) e só cai para a enumeração
-// rootof quando o fechado falha — melhor resultado quando existe, completude
-// garantida quando não. Radicals explícito nunca enumera (gap declarado).
+/**
+ * @details Decide o desfecho quando a sondagem de raízes racionais esgota sem sucesso no resíduo, conforme a política de forma fechada: Cardano/Ferrari fechados, enumeração root_of ou recusa nomeada.
+ * @param original polinômio original
+ * @param residual resíduo após deflações
+ * @param var variável do polinômio
+ * @param found raízes racionais já encontradas
+ * @param domain domínio de resolução
+ * @param policy política de forma fechada
+ * @param trial_limit teto de tentativas
+ * @return raízes mescladas com as encontradas, ou recusa nomeada.
+ */
 RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
                            const Expression& var, const std::vector<Rational>& found,
                            SolveDomain domain, ClosedFormPolicy policy, std::size_t trial_limit) {
@@ -355,13 +397,28 @@ RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
   return merged;
 }
 
-// Fechamento direto de grau <= 2 (o passo de tracing da fórmula vive em low_degree_roots).
+/**
+ * @details Fecha um polinômio de grau até 2 pela fórmula direta, empacotando o resultado em RootFinding.
+ * @param coeffs coeficientes em grau crescente
+ * @param var variável do polinômio
+ * @param domain domínio de resolução
+ * @return raízes de grau até 2.
+ */
 RootFinding low_degree_result(const DensePoly& coeffs, const Expression& var, SolveDomain domain) {
   RootFinding result;
   result.roots = low_degree_roots(coeffs, var, domain);
   return result;
 }
 
+/**
+ * @details Encontra as raízes de um polinômio racional: graus até 2 pela fórmula direta; graus maiores por sondagem de raízes racionais com deflação de Ruffini, e o resíduo pelo despacho de política de forma fechada.
+ * @param coeffs coeficientes do polinômio
+ * @param var variável do polinômio
+ * @param domain domínio de resolução
+ * @param policy política de forma fechada
+ * @param trial_limit teto de tentativas de sondagem
+ * @return raízes encontradas; ResourceLimit quando a sondagem estoura o teto.
+ */
 RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain domain,
                        ClosedFormPolicy policy, std::size_t trial_limit) {
   const DensePoly original = coeffs;
@@ -388,6 +445,13 @@ RootFinding find_roots(DensePoly coeffs, const Expression& var, SolveDomain doma
   return result;
 }
 
+/**
+ * @details Normaliza uma equação como polinômio univariado na variável dada, a partir da diferença dos lados.
+ * @param equation equação a normalizar
+ * @param var variável do polinômio
+ * @param assumptions hipóteses de normalização
+ * @return coeficientes densos em grau crescente, ou nullopt quando não é polinomial na variável.
+ */
 std::optional<DensePoly> normalize_equation(const Expression& equation, const Expression& var,
                                             const Assumptions& assumptions) {
   const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
@@ -399,6 +463,13 @@ std::optional<DensePoly> normalize_equation(const Expression& equation, const Ex
 std::vector<std::vector<Replacement>> wrap(const Expression& var,
                                            const std::vector<Expression>& values);
 
+/**
+ * @details Substitui estruturalmente uma ocorrência da variável por um valor em toda a árvore, reconstruindo apenas os nós alterados.
+ * @param node árvore a substituir
+ * @param var variável a substituir
+ * @param value valor substituto
+ * @return árvore com a variável substituída.
+ */
 Expression replace_variable_node(const Expression& node, const Expression& var,
                                  const Expression& value) {
   if (node == var) return value;
@@ -413,9 +484,13 @@ Expression replace_variable_node(const Expression& node, const Expression& var,
   return changed ? rebuild(node.type(), children) : node;
 }
 
-// Polo IDENTICAMENTE zero em root (como função racional nos átomos restantes): prova que o
-// candidato está fora do domínio publicado. nullopt do canon ⇒ indecidido (nullopt — o
-// chamador degrada o status, nunca sobrepinta).
+/**
+ * @details Testa se um denominador é identicamente zero ao substituir uma raiz candidata pela variável, provando que ela está fora do domínio.
+ * @param root raiz candidata
+ * @param denom denominador a avaliar
+ * @param var variável a substituir
+ * @return true somente quando o denominador é identicamente zero no candidato; nullopt quando indecidido.
+ */
 std::optional<bool> root_at_pole(const Expression& root, const Expression& denom,
                                  const Expression& var) {
   CanonBudget budget{4096};
@@ -425,11 +500,11 @@ std::optional<bool> root_at_pole(const Expression& root, const Expression& denom
   return canon_is_zero(form->num);
 }
 
-// Domínio da solução: nonzero(denom_i) por denominador ORIGINAL coletado (anti-SOLV-003:
-// coletado via AST, jamais hardcode). Literais ≠ 0 já são não-nulos por aritmética (sem ruído).
-// [CANON-NONZERO] o sujeito VIAJA na forma canônica dos zeros: denom = b^e (e racional ≠ 0)
-// publica nonzero(b), mesma regra do calculus (integ_detail.cpp peel_power_base, 632e9c6) —
-// medido antes: solve(sin(sqrt(k)*x)==0,x) publicava nonzero(k^(1/2)).
+/**
+ * @details Publica a condição de domínio nonzero de um denominador original coletado, na forma canônica dos zeros, sem ruído para literais não nulos.
+ * @param conditions hipóteses a acrescentar
+ * @param denom denominador original
+ */
 void publish_domain_condition(Assumptions* conditions, const Expression& denom) {
   if (denom.type() == NodeType::Rational) return;
   // dedup compara pela MESMA forma publicada: variantes que pelejam para b não duplicam.
@@ -437,9 +512,13 @@ void publish_domain_condition(Assumptions* conditions, const Expression& denom) 
   *conditions = conditions->with(detail::nonzero_canonical(denom));
 }
 
-// Filtra candidatos que caem IDENTICAMENTE no locus polo de algum denominador (raiz estranha
-// de domínio). Devolve {mantidos, todos decididos}: indecidido em algum polo ⇒ false
-// (quem chama degrada p/ Unknown).
+/**
+ * @details Filtra candidatos que caem identicamente no locus de polo de algum denominador, reportando se todos os polos foram decididos.
+ * @param roots raízes candidatas
+ * @param denominators denominadores originais
+ * @param var variável a substituir
+ * @return raízes mantidas e flag indicando se todos os polos foram decididos.
+ */
 std::pair<std::vector<Expression>, bool> exclude_poles(
     const std::vector<Expression>& roots, const std::vector<Expression>& denominators,
     const Expression& var) {
@@ -457,9 +536,14 @@ std::pair<std::vector<Expression>, bool> exclude_poles(
   return std::make_pair(std::move(kept), all_decided);
 }
 
-// Desfecho único do numerador P(x): vazio ⇒ identidade racional (canal SOLV-D1 intacto +
-// domínios); constante ≠ 0 ⇒ vazio LEGÍTIMO; grau ≥ 1 ⇒ fluxo existente de find_roots + filtro
-// de polos + condições de domínio publicadas.
+/**
+ * @details Decide o desfecho de uma equação racional pelo seu numerador P(x): identidade quando P é identicamente zero, vazio legítimo quando P é constante não nulo e, para grau maior ou igual a 1, raízes de P com filtro de polos e condições de domínio.
+ * @param form forma racional da equação
+ * @param equation equação original
+ * @param var variável
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções com condições de domínio publicadas.
+ */
 SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& form,
                                    const Expression& equation, const Expression& var,
                                    const SolveOptions& options) {
@@ -486,6 +570,13 @@ SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& fo
   return outcome;
 }
 
+/**
+ * @details Tenta resolver uma equação racional univariada por redução ao numerador comum, recusando explicitamente denominador literalmente zero.
+ * @param equation equação a reduzir
+ * @param var variável
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções quando a redução se aplica; nullopt quando a forma não é redutível.
+ */
 std::optional<SolutionSet> rational_equation_set(const Expression& equation, const Expression& var,
                                                  const SolveOptions& options) {
   const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
@@ -497,6 +588,12 @@ std::optional<SolutionSet> rational_equation_set(const Expression& equation, con
   return rational_numerator_set(*form, equation, var, options);
 }
 
+/**
+ * @details Empacota valores em substituições da variável, uma solução por valor.
+ * @param var variável das soluções
+ * @param values valores a empacotar
+ * @return lista de soluções com uma ligação por valor.
+ */
 std::vector<std::vector<Replacement>> wrap(const Expression& var,
                                            const std::vector<Expression>& values) {
   std::vector<std::vector<Replacement>> solutions;
@@ -551,11 +648,13 @@ const char* closed_form_policy_name(ClosedFormPolicy policy) {
 
 namespace {
 
-// [BUG-22] ZERO-SET DE RADICAIS: pow(u, r) = 0 com r RACIONAL > 0 e u polinomial na incognita
-// equivale a u = 0 SEM hipotese sobre a base — para u != 0 vale |u^r| = |u|^r != 0 em QUALQUER
-// ramo (log definido no nao-nulo); logo as raizes de u sao exatamente os zeros, completa por
-// prova. Expoente <= 0 (0^-n explode; u^0 pertence a DEC-09/DEC-13), RHS != 0 literal ou
-// radicando nao-polinomial seguem o fluxo anterior intacto (ausencia honesta).
+/**
+ * @details Resolve pow(u, r) = 0 com r racional positivo e radicando polinomial, reduzindo exatamente às raízes de u.
+ * @param equation equação a resolver
+ * @param var variável
+ * @param options domínio, política de forma fechada e limites
+ * @return raízes do radicando; nullopt para expoente não positivo, lado direito não nulo ou radicando não polinomial.
+ */
 std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Expression& var,
                                             const SolveOptions& options) {
   if (ast_arg_count(equation) != 2) return std::nullopt;
@@ -606,10 +705,11 @@ struct PureRootCase {
 // is a declared resource ceiling instead of letting it fall into the anonymous generic route.
 enum class PureRootRead { NotPureRoot, IndexAboveIterationCeiling };
 
-// Expoente racional de um nó: Rational direto (sqrt(x) desugariza p/ 1/2) OU torre
-// literal Pow(q, m) com q, m racionais e m inteiro (x^(1/2) chega como Pow(2, -1)
-// pela convenção divisão=potência −1 — CONS-01). Sem isto, x^(1/2)==2 recusava
-// enquanto sqrt(x)==2 fechava: mesmo termo, duas representações do expoente.
+/**
+ * @details Lê um expoente racional literal de um nó, incluindo torres racionais Pow(q, m) e produtos com uma única torre não racional.
+ * @param node nó de expoente a ler
+ * @return valor racional do expoente; nullopt fora dessas formas literais.
+ */
 std::optional<Rational> literal_rational_exponent(const Expression& node) {
   if (const auto direct = node.try_rational()) return direct;
   // Divisão 1/q dentro de ^ chega como Mul(1, Pow(q, -1)) (o parser não dobra o 1):
@@ -647,6 +747,14 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
   return exponent < 0 ? Rational(den, num) : Rational(num, den);
 }
 
+/**
+ * @details Lê um caso puro de raiz fracionária pow(u, p/q) = c, com radicando polinomial e índice q dentro do teto de iterações declarado.
+ * @param equation equação a ler
+ * @param var variável
+ * @param limits limites de recurso
+ * @param ceiling saída opcional indicando se o único bloqueio é o teto de iterações
+ * @return radicando, lado direito e índice quando o caso se encaixa; nullopt caso contrário.
+ */
 std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
                                                 const ResourceLimits& limits,
                                                 PureRootRead* ceiling = nullptr) {
@@ -678,6 +786,12 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   return matched;
 }
 
+/**
+ * @details Recusa uma equação de raiz com lado direito fora do escopo, com falha NotSupported e motivo apenas para tracing.
+ * @param equation equação recusada
+ * @param reason motivo da recusa
+ * @return conjunto recusado com NotSupported.
+ */
 SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
   (void)equation;
   (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -685,11 +799,16 @@ SolutionSet refuse_radical_rhs(const Expression& equation, const char* reason) {
   return failed_set(FailureKind::NotSupported);
 }
 
-// Cauda compartilhada RAD-01/SLD-08.a: publica as raizes de u - value. Com fractional_power
-// (expoente p/q com p>=2) o ramo principal abriga pontos de ramo complexos FORA de Q (ex.:
-// y^{3/2}=8 tambem vale em -2±2√3·i sob ramo principal), logo apenas domain Real fecha
-// COMPLETE; nos demais dominios os valores publicados seguem PROVADOS por substituicao e o
-// status rebaixa para Unknown (ausencia de completude, nunca valor sob hypothese).
+/**
+ * @details Publica as raízes de u − value, tratando identidade como todo x satisfazendo e rebaixando completude quando há par conjugado pendente ou potência fracionária fora do domínio real.
+ * @param radicand coeficientes do radicando
+ * @param value valor alvo
+ * @param equation equação original
+ * @param var variável
+ * @param options domínio, política de forma fechada e limites
+ * @param fractional_power se o expoente é fracionário com numerador maior que 1
+ * @return conjunto de soluções do deslocado; nullopt nunca — falha nomeada quando a busca falha.
+ */
 std::optional<SolutionSet> shifted_root_set(const DensePoly& radicand, const Rational& value,
                              const Expression& equation, const Expression& var,
                              const SolveOptions& options, bool fractional_power) {
@@ -711,23 +830,21 @@ std::optional<SolutionSet> shifted_root_set(const DensePoly& radicand, const Rat
   return solved;
 }
 
-// [SLD-08.b] RHS SIMBÓLICO sob hipótese DECLARADA no canal de Assumptions (precedente BUG-21
-// simplify / DEC-04): pow(y,1/q)=a com positive(a)/greater(a,c≥0) declarado ⇒ y=a^q.
-// Prova nos dois sentidos SOB a hipótese viajante:
-//   (=>) ramo principal: (y^{1/q})^q = y vale para todo y (exp(q·(1/q)·Log y) = y), elevar dá
-//        y = a^q sem ambiguidade de sinal — a unicidade vale até em ℂ (ramo principal é unívoco);
-//   (<=) y = a^q com a>0 real: (a^q)^{1/q} = exp((1/q)(q·ln a)) = a (identidade da fusão de
-//        torre BUG-21/canal positive — mesmo parâmetro que o motor já folda).
-// Escopo mínimo do card: radicando EXATAMENTE a incógnita e numerador p==1 (extrair a^q com q
-// ímpar/par para base positiva não exige machinery adicional). Sem declaração de positividade
-// (ou com nonzero/real puros) mantém-se a recusa nomeada RAD-01 — nenhuma segunda verdade:
-// o canal é o MESMO Assumptions que entra em solve(), encaminhado sem cópia semântica.
+/**
+ * @details Indica se um radicando é exatamente a incógnita, isto é, o monômio x.
+ * @param radicand coeficientes em grau crescente
+ * @return true somente para o monômio x.
+ */
 bool radicand_is_unknown(const DensePoly& radicand) {
   return radicand.size() == 2 && radicand[0].is_zero() && radicand[1].is_one();
 }
 
-// Conjunto viajante: copia os itens declarados SOBRE o símbolo do RHS (Positive/Greater/...);
-// nada além do declarado viaja (sem inferência — contrato do próprio Assumptions).
+/**
+ * @details Copia apenas as hipóteses declaradas sobre um símbolo, para viajar com a solução sem inferência adicional.
+ * @param assumptions hipóteses declaradas
+ * @param symbol símbolo do lado direito
+ * @return subconjunto das hipóteses sobre o símbolo.
+ */
 Assumptions traveling_symbol_hypotheses(const Assumptions& assumptions, const Expression& symbol) {
   std::vector<Assumption> items;
   for (const Assumption& item : assumptions.items())
@@ -735,6 +852,14 @@ Assumptions traveling_symbol_hypotheses(const Assumptions& assumptions, const Ex
   return Assumptions(std::move(items));
 }
 
+/**
+ * @details Resolve pow(y, 1/q) = a com a positivo declarado, publicando y = a^q com a hipótese viajante em condições.
+ * @param matched caso puro de raiz lido
+ * @param equation equação original
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @return solução completa com hipótese viajante; nullopt sem numerador 1, radicando igual à incógnita ou positividade declarada.
+ */
 std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matched,
                                                         const Expression& equation,
                                                         const Expression& var,
@@ -751,6 +876,14 @@ std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matc
   return solved;
 }
 
+/**
+ * @details Resolve uma raiz fracionária pow(u, p/q) = c com lado direito racional não negativo por aritmética, com redução de radicandos quando ambos os lados são potências do mesmo expoente, e recusas nomeadas para lado direito negativo ou simbólico sem positividade declarada.
+ * @param equation equação a resolver
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções quando decidível por aritmética; recusa nomeada caso contrário.
+ */
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
                                            const Assumptions& assumptions,
                                            const SolveOptions& options) {
@@ -823,14 +956,14 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
   return shifted_root_set(matched->radicand, *root, equation, var, options, true);
 }
 
-// SLD-02: uma ÚNICA recusa do canon fecha quando a camada quadrática paramétrica a aceita.
-// Sistemas mistos ou multiplas recusas permanecem NotSupported (interseção de radicais
-// simbolicos exigiria avaliar equalidade — sem canal de conditions, gap declarado).
-//
-// N1/OPCAO_B: com hypotheses explicitas (Nonzero(A) + Real(coeficientes) + claim de sinal sobre
-// o discriminante) o MESMO par fecha CLASSIFICADO por casus, publicando as hypothesis em
-// `conditions` com status Complete. Sob Real, o casus D<0 prova que nao ha raiz real (par
-// conjugado => conjunto completo vazio). Sem claim aplicavel cai no par formal+Unknown de f1bea52.
+/**
+ * @details Resolve uma equação paramétrica por casus do discriminante sob hipóteses explícitas de sinal, publicando as hipóteses consumidas e provando vazio sob domínio real quando o discriminante é negativo.
+ * @param equation equação a resolver
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param domain domínio de resolução
+ * @return par classificado quando uma hipótese de sinal se aplica; nullopt caso contrário.
+ */
 std::optional<SolutionSet> cased_parametric_set(const Expression& equation, const Expression& var,
                                                const Assumptions& assumptions, SolveDomain domain) {
   const auto cased = solver_detail::cased_quadratic_roots(equation, var, assumptions);
@@ -844,6 +977,14 @@ std::optional<SolutionSet> cased_parametric_set(const Expression& equation, cons
   return solved;
 }
 
+/**
+ * @details Resolve uma única recusa paramétrica por casus, Bhaskara formal ou caso linear degenerado, publicando condições de nonzero da líder conforme o domínio.
+ * @param refused recusas do canon polinomial
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param domain domínio de resolução
+ * @return conjunto completo sob Complex; status desconhecido sob domínio real para Bhaskara formal; nullopt para mais de uma recusa.
+ */
 std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>& refused,
                                                   const Expression& var,
                                                   const Assumptions& assumptions,
@@ -890,6 +1031,12 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
 // status BranchLimited com conjunto VAZIO (proven_empty() segue false — ausência ≠ vazio).
 // mentions_unknown: versão única mentions() em internal/ast_args.hpp.
 
+/**
+ * @details Indica se um termo é uma função circular sin, cos ou tan aplicada diretamente à incógnita nua.
+ * @param term termo a testar
+ * @param unknown incógnita
+ * @return true somente para função circular de argumento igual à incógnita.
+ */
 bool principal_trig_of(const Expression& term, const Expression& unknown) {
   if (term.type() != NodeType::Fn || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
     return false;
@@ -898,6 +1045,12 @@ bool principal_trig_of(const Expression& term, const Expression& unknown) {
   return internal::fn_in_family(term.fn_kind(), internal::kCircularOnly);
 }
 
+/**
+ * @details Indica se uma diferença é ambígua de ramo: contém uma função circular aplicada diretamente à incógnita e nenhum outro termo menciona a incógnita.
+ * @param difference diferença normalizada
+ * @param unknown incógnita
+ * @return true somente para forma de ramo genuinamente ambígua.
+ */
 bool branch_ambiguous_equation(const Expression& difference, const Expression& unknown) {
   std::vector<Expression> terms;
   canon_flatten(difference, NodeType::Add, terms);
@@ -929,10 +1082,22 @@ bool branch_ambiguous_equation(const Expression& difference, const Expression& u
 // fallback bounded_roots NÃO é consumido aqui (estimatório rotulado nunca promovido).
 namespace {
 
+/**
+ * @details Indica se um nó é uma função da família dada com exatamente um argumento.
+ * @param node nó a testar
+ * @param kind família de função
+ * @return true somente para nó Fn de um argumento daquela família.
+ */
 bool is_outer_fn(const Expression& node, FnKind kind) {
   return node.type() == NodeType::Fn && ast_arg_count(node) == 1 && node.fn_kind() == kind;
 }
 
+/**
+ * @details Recusa uma rota exponencial ou logarítmica com falha NotSupported e motivo apenas para tracing.
+ * @param equation equação recusada
+ * @param reason motivo da recusa
+ * @return conjunto recusado com NotSupported.
+ */
 SolutionSet refuse_exp_log_route(const Expression& equation, const char* reason) {
   (void)equation;
   (void)reason;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -940,14 +1105,21 @@ SolutionSet refuse_exp_log_route(const Expression& equation, const char* reason)
   return failed_set(FailureKind::NotSupported);
 }
 
+/**
+ * @details Funde hipóteses viajantes em um conjunto de condições alvo, item a item.
+ * @param target conjunto de condições a acrescentar
+ * @param extra hipóteses a fundir
+ */
 void merge_travel_conditions(Assumptions* target, const Assumptions& extra) {
   for (const Assumption& item : extra.items()) *target = target->with(item);
 }
 
-// Grau-1 subjacente (DEC-28): A − target = 0 fecha por parametric_linear_root landed. O leitor
-// paramétrico já garante grau ≤ 1 (grau ≥ 2 cai na Bhaskara de SLD-02, fora daqui); líder
-// literal ⇒ não-nulidade PROVADA por aritmética (sem condição); líder com símbolo ⇒
-// nonzero(líder) publicada cobrindo o degenerado (contrato do card: positive(c)∧nonzero(a)).
+/**
+ * @details Resolve um alvo afim de grau 1 pela leitura paramétrica linear, publicando nonzero da líder quando ela contém símbolos.
+ * @param difference diferença afim a resolver
+ * @param var variável
+ * @return raiz única completa com condições; nullopt fora do grau 1.
+ */
 std::optional<SolutionSet> affine_target_set(const Expression& difference, const Expression& var) {
   const auto linear = solver_detail::parametric_linear_root(difference, var);
   if (!linear) return std::nullopt;   // fora do grau-1 afim: fluxo legado permanece intacto
@@ -956,8 +1128,15 @@ std::optional<SolutionSet> affine_target_set(const Expression& difference, const
   return solved;
 }
 
-// R1: exp(A)=c — ver cabeçalho da seção. Cero/negativo literais decididos por aritmética;
-// símbolo exige positive declarado e a hipótese MESMA declaração viaja (sem segunda verdade).
+/**
+ * @details Resolve exp(A) = c com c literal zero ou positivo decididos por aritmética, ou c simbólico com positividade declarada viajando, reduzindo a A − log(c) = 0.
+ * @param equation equação original
+ * @param var variável
+ * @param arg argumento A da exponencial
+ * @param value valor c do lado direito
+ * @param assumptions hipóteses declaradas
+ * @return solução completa; recusa nomeada para c negativo ou simbólico sem positividade declarada.
+ */
 std::optional<SolutionSet> exp_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
                                            const Assumptions& assumptions) {
@@ -991,11 +1170,15 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
   return solved;
 }
 
-// R3: log(A)=c — sob o log PRINCIPAL da casa (convenção log: log(exp(1))→1, exp(log(2))→2),
-// log é injetiva em ℂ\{0}: log(A)=c ⇔ A=exp(c) UNICAMENTE. Para c RACIONAL literal (real),
-// exp(c)>0 é decidido por ARITMÉTICA (precedente RAD-01) — o domínio é provado, não presumido,
-// logo o gate de positive(A) NÃO se aplica. Para c simbólico, Im(c)∈(−π,π] é indecidível:
-// mantém-se o gate DEC-28 (positive(A) declarado viaja em conditions).
+/**
+ * @details Resolve log(A) = c sob o log principal, exigindo positividade declarada de A para c simbólico e reduzindo a A − exp(c) = 0.
+ * @param equation equação original
+ * @param var variável
+ * @param arg argumento A do logaritmo
+ * @param value valor c do lado direito
+ * @param assumptions hipóteses declaradas
+ * @return solução completa com hipótese de domínio viajando quando simbólica; recusa nomeada sem positividade declarada.
+ */
 std::optional<SolutionSet> log_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
                                            const Assumptions& assumptions) {
@@ -1017,12 +1200,15 @@ std::optional<SolutionSet> log_value_route(const Expression& equation, const Exp
   return solved;
 }
 
-// [DEC-37 GAP-I] Diferença POLINOMIAL GENUÍNA de grau >= 2 com coeficientes racionais (g,h
-// polinomiais): a publicação é EXATAMENTE o que o machinery poly enumera sobre g−h —
-// find_roots (fórmula fechada grau ≤ 2; sondagem racional + deflação Ruffini e Cardano/root_of
-// conforme a política do chamador). Status/conditions/provenance são HERDADOS VERBATIM do
-// RootFinding (partial permanece Unknown — gap D28); jamais raiz-principal nem upgrade de
-// status além do herdado (classe S1 explicitamente fora desta fatia).
+/**
+ * @details Resolve uma diferença polinomial genuína de grau maior ou igual a 2 por enumeração polinomial, herdando status parcial e condições verbatim.
+ * @param equation equação original
+ * @param var variável
+ * @param coeffs coeficientes da diferença
+ * @param traveled hipóteses viajantes
+ * @param options domínio, política de forma fechada e limites
+ * @return raízes enumeradas; Unknown quando a enumeração é parcial.
+ */
 std::optional<SolutionSet> polynomial_difference_set(const Expression& equation,
                                                      const Expression& var,
                                                      const solver_detail::DensePoly& coeffs,
@@ -1043,9 +1229,13 @@ std::optional<SolutionSet> polynomial_difference_set(const Expression& equation,
   return solved;
 }
 
-// Pré-condição da injetividade do log: positive(A)∧positive(B) DECLARADOS e as MESMAS
-// hipóteses viajam em conditions (DEC-09=A). nullopt quando falta qualquer positivo — quem
-// chama mantém a ausência nomeada intacta.
+/**
+ * @details Coleta as hipóteses de positividade declaradas sobre os dois argumentos de um log, para viajar com a solução de injetividade.
+ * @param assumptions hipóteses declaradas
+ * @param arg_a primeiro argumento
+ * @param arg_b segundo argumento
+ * @return hipóteses viajantes quando ambos os positivos são declarados; nullopt caso contrário.
+ */
 std::optional<Assumptions> log_domain_travel(const Assumptions& assumptions,
                                              const Expression& arg_a, const Expression& arg_b) {
   if (!assumptions.has_positive(arg_a) || !assumptions.has_positive(arg_b)) return std::nullopt;
@@ -1055,9 +1245,13 @@ std::optional<Assumptions> log_domain_travel(const Assumptions& assumptions,
   return traveled;
 }
 
-// Casos DEGENERADOS da diferença racional com prova: A≡B ⇒ identidade (SOLV-D1, jamais vaziedade
-// falsa); constante ≠ 0 ⇒ vazio PROVAado. nullopt fora dos dois casos (grau ≥ 1 genuíno segue
-// o fluxo próprio da porta — grau-1 landed ou machinery poly [DEC-37]).
+/**
+ * @details Resolve casos degenerados de diferença racional com prova: identidade quando A ≡ B e vazio provado quando a diferença é constante não nula.
+ * @param equation equação original
+ * @param coeffs coeficientes opcionais da diferença
+ * @param traveled hipóteses viajantes
+ * @return identidade ou vazio provado; nullopt para diferença genuína de grau maior ou igual a 1.
+ */
 std::optional<SolutionSet> rational_degenerate_set(
     const Expression& equation,
     const std::optional<solver_detail::DensePoly>& coeffs, const Assumptions& traveled) {
@@ -1080,18 +1274,14 @@ std::optional<SolutionSet> rational_degenerate_set(
   return std::nullopt;
 }
 
-// Desfecho compartilhado de injetividade f(A)=f(B) ⇔ A=B (f injective no contexto declarado):
-// diferença puramente racional classifica os casos DEGENERADOS com prova (A≡B identidade; A−B
-// constante ≠ 0 ⇒ vazio provado); grau ≥ 2 genuíno herda o machinery poly por completo
-// [DEC-37]; grau-1 segue o fast-path landed intacto. Para o log os positivos declarados nos
-// DOIS argumentos são pré-condição e viagem em conditions.
-// Família de injetividade sob Complex (R2 estendida): f(A)=f(B) ⇔ A−B ∈ period·ℤ
-// (f = exp: period = 2πi, núcleo do exp; f = a^·: period = 2πi/ln(a), núcleo de a^·).
-// Diferença afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) ⇒ x = −c0/c1 + period·k/c1 (k∈ℤ); diferença
-// quadrática a·var²+b·var+c ⇒ Bhaskara parametrizada por k: x = (−b ± √(b²−4a(c−period·k)))/(2a)
-// — ambos geradores + integer(k), Complete sob coeficientes racionais. Cúbica deprimida com
-// p==0 ⇒ ω^j·(−q−period·k/a)^(1/3) − shift. Cúbica com p≠0 ou diferença não-polinomial
-// (ex.: exp(sin x)=exp(sin 1)) ⇒ recusa nomeada (Cardano com ramos principais inseguro).
+/**
+ * @details Publica a família complexa de injetividade para diferença afim, quadrática ou cúbica depressa com p = 0, parametrizada por k inteiro com período dado.
+ * @param equation equação original
+ * @param var variável
+ * @param coeffs coeficientes da diferença
+ * @param period período do núcleo da função
+ * @return família completa parametrizada por k; nullopt para cúbica com p não nulo ou outra forma.
+ */
 std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
                                               const solver_detail::DensePoly& coeffs,
                                               const Expression& period) {
@@ -1156,6 +1346,17 @@ std::optional<SolutionSet> exp_complex_family(const Expression& equation, const 
   return std::nullopt;
 }
 
+/**
+ * @details Resolve f(A) = f(B) por injetividade de exp ou log, tratando degenerados, famílias complexas por período e diferenças polinomiais genuínas.
+ * @param equation equação original
+ * @param var variável
+ * @param arg_a argumento f(A)
+ * @param arg_b argumento f(B)
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @param log_injection se a função é log
+ * @return conjunto de soluções da injetividade; recusa nomeada quando a forma está fora da fatia.
+ */
 std::optional<SolutionSet> injectivity_route(const Expression& equation, const Expression& var,
                                              const Expression& arg_a, const Expression& arg_b,
                                              const Assumptions& assumptions,
@@ -1206,6 +1407,19 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
 using ValueRoute = std::optional<SolutionSet> (*)(const Expression&, const Expression&,
                                                   const Expression&, const Expression&,
                                                   const Assumptions&);
+/**
+ * @details Despacha um lado com função externa: quando o outro lado tem a mesma função, aplica injetividade; quando o outro lado não menciona a incógnita, aplica a rota de valor.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado com a função externa
+ * @param rhs lado oposto
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @param kind família exp ou log
+ * @param log_injection se a função é log
+ * @param value_route rota de valor a aplicar
+ * @return resultado da injetividade ou da rota de valor; nullopt quando o lado oposto menciona a incógnita.
+ */
 std::optional<SolutionSet> outer_fn_side_route(const Expression& equation, const Expression& var,
                                                const Expression& lhs, const Expression& rhs,
                                                const Assumptions& assumptions,
@@ -1218,6 +1432,16 @@ std::optional<SolutionSet> outer_fn_side_route(const Expression& equation, const
   return value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
 }
 
+/**
+ * @details Roteia um lado exp(A) para injetividade quando o outro lado também é exponencial, e para a rota de valor exp(A) = c caso contrário.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado exponencial
+ * @param rhs lado oposto
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return resultado da injetividade exponencial ou da rota de valor.
+ */
 std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expression& var,
                                           const Expression& lhs, const Expression& rhs,
                                           const Assumptions& assumptions,
@@ -1226,6 +1450,16 @@ std::optional<SolutionSet> exp_side_route(const Expression& equation, const Expr
                              &exp_value_route);
 }
 
+/**
+ * @details Roteia um lado log(A) para injetividade quando o outro lado também é logaritmo, e para a rota de valor log(A) = c caso contrário.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado logarítmico
+ * @param rhs lado oposto
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return resultado da injetividade logarítmica ou da rota de valor.
+ */
 std::optional<SolutionSet> log_side_route(const Expression& equation, const Expression& var,
                                           const Expression& lhs, const Expression& rhs,
                                           const Assumptions& assumptions,
@@ -1234,21 +1468,12 @@ std::optional<SolutionSet> log_side_route(const Expression& equation, const Expr
                              &log_value_route);
 }
 
-// R5: pow(a,n)=c — rota exponencial com CASUÍSTICA DE BASE (SOLV-F3 fatia-2 / DEC-28):
-//   base 1 literal  ⇒ decisão NOMEADA por aritmética: c=1 ⇒ identidade (todo n satisfaz;
-//                     tautologia SOLV-D1, jamais proven_empty falsa); c≠1 literal ⇒ vazio
-//                     PROVAado (1^n ≡ 1 ≠ c); c simbólico sem declaração ⇒ AUSÊNCIA NOMEADA.
-//   base 0 literal  ⇒ domínio dependente do sinal do expoente (0^n vale 0 para n>0, é
-//                     indefinido para n<0 e indeterminado em n=0): sem hypothesis sobre n não
-//                     há fecho nem canal de família ⇒ RECUSA nomeada (tratamento declarado).
-//   base racional negativa ⇒ potências reais multivaloradas/dependentes de ramo (classe S1:
-//                     fronteira é o SINAL DA BASE) ⇒ RECUSA nomeada.
-//   base simbólica   ⇒ exige positive(a)∧nonzero(a−1) DECLARADOS no canal de hypotheses; as
-//                     MESMAS declarações viajam em conditions (sem segunda verdade, DEC-09=A).
-// Depois do gate: a^n=c ⇔ n − log(c)/log(a)=0 fecha pelo grau-1 parametric_linear_root landed
-// (expoente possivelmente afim em var; nonzero(líder) cobre o degenerado, coerente DEC-S2).
-// RHS sob o gate positivo (imagem de a^n ⊆ (0,+∞)): c=0 ⇒ vazio PROVAado (a^n nunca anula);
-// c<0 ⇒ AUSÊNCIA NOMEADA; c simbólico sem positive(c) ⇒ AUSÊNCIA NOMEADA.
+/**
+ * @details Decide a equação 1^n = c por aritmética: identidade para c = 1, vazio provado para c literal diferente de 1 e recusa nomeada para c simbólico sem declaração.
+ * @param equation equação original
+ * @param value valor c do lado direito
+ * @return identidade, vazio provado ou recusa nomeada.
+ */
 std::optional<SolutionSet> power_unit_base_set(const Expression& equation,
                                                const Expression& value) {
   const auto literal = value.try_rational();
@@ -1269,8 +1494,13 @@ std::optional<SolutionSet> power_unit_base_set(const Expression& equation,
   return closed_set({});
 }
 
-// Casos do RHS sob o gate de base positiva: zero ⇒ prova de vacuidade; negativo e simbólico-sem-
-// declaração ⇒ ausência nomeada. nullopt ⇒ seguir ao fecho formal.
+/**
+ * @details Decide casos do lado direito sob base positiva: zero é vazio provado; negativo e simbólico sem positividade declarada são recusas nomeadas.
+ * @param equation equação original
+ * @param value valor do lado direito
+ * @param assumptions hipóteses declaradas
+ * @return vazio provado ou recusa nomeada; nullopt para seguir ao fecho formal.
+ */
 std::optional<SolutionSet> power_rhs_decision(const Expression& equation, const Expression& value,
                                               const Assumptions& assumptions) {
   const auto literal = value.try_rational();
@@ -1293,9 +1523,17 @@ std::optional<SolutionSet> power_rhs_decision(const Expression& equation, const 
   return std::nullopt;
 }
 
-// Injetividade de potência: a^u == a^v ⇔ u−v ∈ (2πi/ln a)·ℤ (núcleo de a^· sob Complex;
-// sob Real, a>0 injetiva ⇒ u==v). Mesmos gates de base da rota de valor (base 1 ⇒ identidade;
-// 0/negativa ⇒ recusa nomeada; simbólica ⇒ positive(a)∧nonzero(a−1) declarados e viajantes).
+/**
+ * @details Resolve a^u = a^v por injetividade de potência, com gates de base 1, 0 ou negativa e de positividade simbólica declarada, e famílias complexas por período 2πi/ln(a).
+ * @param equation equação original
+ * @param var variável
+ * @param base base a
+ * @param exponent expoente u
+ * @param rhs_exponent expoente v
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções da injetividade; recusa nomeada para base fora do escopo.
+ */
 std::optional<SolutionSet> power_injectivity_route(const Expression& equation, const Expression& var,
                                                    const Expression& base, const Expression& exponent,
                                                    const Expression& rhs_exponent,
@@ -1342,6 +1580,16 @@ std::optional<SolutionSet> power_injectivity_route(const Expression& equation, c
   return solved;
 }
 
+/**
+ * @details Resolve a^n = c com expoente afim na variável, tratando injetividade quando o outro lado é potência da mesma base e recusando bases 0, 1 ou negativas fora dos casos decididos por aritmética.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado a^n
+ * @param rhs lado direito
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return solução completa sob gates de base; recusa nomeada para base fora do escopo.
+ */
 std::optional<SolutionSet> power_value_route(const Expression& equation, const Expression& var,
                                              const Expression& lhs, const Expression& rhs,
                                              const Assumptions& assumptions,
@@ -1397,11 +1645,15 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   return solved;
 }
 
-// Soma exp(A)+exp(−A)=c com A afim c1·var+c0 (c1,c0 ∈ Q, c1≠0) e c livre de var:
-// t=exp(A) satisfaz t+1/t=c ⇔ t²−c·t+1=0, Bhaskara t_±=(c±√(c²−4))/2.
-// Sob Complex: A = log(t_±)+2πik (periodo do exp) — família com integer(k), Complete.
-// Sob Real: t>0 é necessário (imagem de exp); c<2 ⇒ conjunto vazio PROVADO (c<−2: t_±<0;
-// |c|<2: discriminante <0); c≥2 ⇒ A=log(t_±) único por ramo.
+/**
+ * @details Resolve exp(A) + exp(−A) = c com A afim de coeficientes racionais, usando Bhaskara em t = exp(A) para família complexa com período 2πik e prova de vazio real para c menor que 2.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado esquerdo com a soma
+ * @param rhs valor c do lado direito
+ * @param options domínio e limites
+ * @return família completa sob Complex; raízes reais únicas sob domínio real; nullopt para c simbólico ou A não afim.
+ */
 std::optional<SolutionSet> exp_sum_route(const Expression& equation, const Expression& var,
                                          const Expression& lhs, const Expression& rhs,
                                          const SolveOptions& options) {
@@ -1454,9 +1706,12 @@ std::optional<SolutionSet> exp_sum_route(const Expression& equation, const Expre
   return solved;
 }
 
-// Coeficientes afins em EXPRESSIONS livres de var: (slope, intercepto), slope ≠ 0.
-// Aceita Add/Mul com um único fator carregando var — cobre (x+1)/(e+1) =
-// (x+1)·(e+1)^(−1), cuja constante não é racional (univariate_coeffs exige Q).
+/**
+ * @details Lê coeficientes afins em expressões livres da variável: (slope, intercepto) com slope não nulo, aceitando somas e produtos com um único fator carregando a variável.
+ * @param expr expressão a ler
+ * @param var variável
+ * @return par (slope, intercepto); nullopt para forma não afim.
+ */
 std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expression& expr,
                                                                     const Expression& var) {
   if (!mentions(expr, var)) return std::make_pair(number(0), expr);
@@ -1495,13 +1750,16 @@ std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expres
   return std::nullopt;
 }
 
-// [LAMBERT] log(a·x+b) == c·x+d  e  exp(a·x+b) == c·x+d  (a,b,c,d livres de var, a≠0, c≠0):
-//   log: a·x+b = e^(c·x+d)  ⇒  x = −W(−(c/a)·e^(d−(c/a)·b))/c − b/a
-//   exp: e^(a·x+b) = c·x+d  ⇒  x = −W(−(a/c)·e^(b−(a/c)·d))/a − d/c
-// Sob Complex, publicam-se os dois ramos REAIS (W_0 e W_−1: qualquer ramo de W dá raiz
-// genuína da equação); sob Real, só W_0 — decidir se o argumento está em [−1/e, 0)
-// (existência do ramo W_−1 real) é indecidível em geral. Status Unknown nos dois casos
-// (réplicas complexas infinitas fora). c==0 cai nas rotas de valor.
+/**
+ * @details Resolve log(a·x + b) = c·x + d e exp(a·x + b) = c·x + d pela função de Lambert, publicando o ramo principal W₀ e, sob Complex, também W₋₁, com status desconhecido.
+ * @param equation equação original
+ * @param var variável
+ * @param lhs lado com log ou exp afim
+ * @param rhs lado afim
+ * @param options domínio
+ * @param is_log se a função externa é log
+ * @return raízes em termos de W; nullopt para coeficientes afins ausentes ou nulos.
+ */
 std::optional<SolutionSet> lambert_route(const Expression& equation, const Expression& var,
                                          const Expression& lhs, const Expression& rhs,
                                          const SolveOptions& options, bool is_log) {
@@ -1543,10 +1801,14 @@ std::optional<SolutionSet> lambert_route(const Expression& equation, const Expre
   return solved;
 }
 
-// Porta ÚNICA do roteador (chamada só para equação simples): dispatch por função externa do
-// LHS; qualquer forma fora das quatro rotas devolve nullopt e o desfecho legado permanece
-// byte-idêntico. Real-first honesto: publicação de valor fora de Real rebaixa Complete →
-// Unknown (famílias de ramo: periodicidade 2πk do exp, multivalorado do log complexo).
+/**
+ * @details Porta única do roteador exp/log/potência sobre uma equação simples, despachando por função externa do lado esquerdo e rebaixando completude fora de domínio real quando não há família parametrizada.
+ * @param equation equação a rotear
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções quando uma rota se aplica; nullopt para formas fora das rotas.
+ */
 std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, const Expression& var,
                                                 const Assumptions& assumptions,
                                                 const SolveOptions& options) {
@@ -1585,8 +1847,14 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
 
 }  // namespace
 
-// Desfecho único das recusas do canon: Bhaskara paramétrico (SLD-02), depois diagnóstico de
-// ramo DEC-04=B, senão NotSupported honesto.
+/**
+ * @details Resolve recusas do canon polinomial por Bhaskara paramétrico, dobras trigonométricas ou diagnóstico de ramo limitado, senão recusa honesta NotSupported.
+ * @param refused diferenças recusadas pelo canon
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções ou diagnóstico de ramo limitado; NotSupported quando nada se aplica.
+ */
 SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expression& var,
                              const Assumptions& assumptions, const SolveOptions& options) {
   const auto closed = parametric_refusal_set(refused, var, assumptions, options.domain);
@@ -1613,13 +1881,13 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
   return failed_set(FailureKind::NotSupported);
 }
 
-// Última porta aditiva (equação única): raízes VERIFICADAS-PARCIALMENTE. Candidatos =
-// constantes da própria equação (Constant) ∪ {0, ±1, ±2, ±1/2, e, π, −π}; publica só
-// quando a substituição no lado esquerdo − direito decide EXATAMENTE 0 (equivalent) —
-// não é adivinhação de forma famosa: cada raiz publicada é um fato verificado. Status
-// Unknown (completude NÃO provada: ex. log(x)=(x+1)/(e+1) tem segunda raiz via W, fora
-// do catálogo) — precedente exp(x)==2 → <unknown> x=log(2). Sem candidato verificado,
-// o fluxo de recusa legado permanece intacto.
+/**
+ * @details Publica raízes verificadas parcialmente por substituição exata em uma equação única, testando constantes da própria equação e um catálogo pequeno de valores, com status desconhecido.
+ * @param equation equação a testar
+ * @param var variável
+ * @param options opções ignoradas
+ * @return raízes verificadas quando ao menos um candidato zera exatamente; nullopt caso contrário.
+ */
 std::optional<SolutionSet> verified_partial_roots(const Expression& equation, const Expression& var,
                                                   const SolveOptions& options) {
   (void)options;
@@ -1654,6 +1922,14 @@ std::optional<SolutionSet> verified_partial_roots(const Expression& equation, co
   return partial;
 }
 
+/**
+ * @details Resolve equações univariadas por normalização polinomial com deflação, tentando para equações únicas racional, zero-set de radicais, raízes com lado direito, exp/log e raízes verificadas parcialmente, senão recusas paramétricas.
+ * @param equations equações a resolver
+ * @param var variável
+ * @param assumptions hipóteses declaradas
+ * @param options domínio, política de forma fechada e limites
+ * @return conjunto de soluções ou recusa nomeada.
+ */
 SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const Expression& var,
                                  const Assumptions& assumptions, const SolveOptions& options) {
   std::vector<DensePoly> active;
@@ -1744,8 +2020,14 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
   return intersect_rational_roots(active, var, options.domain, trial_limit);
 }
 
-// Interseção de varias equações: só viável quando TODAS fecham em raizes racionais — a
-// satisfacao cruzada exige avaliacao exata (Horner), impossivel em raizes simbolicas ainda.
+/**
+ * @details Resolve um sistema de equações univariadas pela interseção de raízes racionais exatas, verificando cada candidata nos demais polinômios por Horner.
+ * @param polys polinômios das equações
+ * @param var variável
+ * @param domain domínio de resolução
+ * @param trial_limit teto de tentativas de sondagem
+ * @return raízes racionais comuns; NotSupported quando alguma equação tem raiz não racional ou parcial.
+ */
 SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const Expression& var,
                                      SolveDomain domain, std::size_t trial_limit) {
   std::vector<std::vector<Rational>> per_equation;
@@ -1786,12 +2068,23 @@ namespace {
 // Mesmo teto de operações canônicas da camada SLD-05/MAT-04 em linalg (ausencia, nao travamento).
 constexpr std::size_t kSld05SolverCanonLimit = 65536;
 
+/**
+ * @details Acumula um coeficiente racional em um polinômio canônico na chave dada, somando à entrada existente.
+ * @param target polinômio canônico a acumular
+ * @param key monômio da chave
+ * @param coeff coeficiente a somar
+ */
 void sld05_accumulate(CanonPoly& target, MonoKey key, const Rational& coeff) {
   Rational& slot = target[key];
   slot = canon_rat_add(slot, coeff);
 }
 
-// Renderização sem termos nulos (dono único: canon_render com ordem da camada racional).
+/**
+ * @details Renderiza um polinômio canônico sem termos nulos, em ordem decrescente de grau, pela camada racional única.
+ * @param poly polinômio canônico
+ * @param atoms tabela de átomos
+ * @return expressão renderizada, ou nullopt quando a renderização falha.
+ */
 std::optional<Expression> sld05_render(const CanonPoly& poly, const CanonAtoms& atoms) {
   CanonPoly clean;
   for (const auto& [mono, coeff] : poly)
@@ -1799,10 +2092,14 @@ std::optional<Expression> sld05_render(const CanonPoly& poly, const CanonAtoms& 
   return canon_render(clean, atoms, CanonRenderOrder::DegreeDesc);
 }
 
-// Classifica os monômios de uma diferença: fator-incógnita vira coluna, átomo livre vira parte
-// do coeficiente (Q-átomos) e o monômio sem NENHUMA incógnita vai ao lado direito COM sua parte
-// livre preservada (ex.: −a contribui com b_i += +a). Dois átomos-incógnita no
-// MESMO monômio (ou expoente inválido) é NÃO-LINEAR => fora do slice DEC-27 (nullopt honesto).
+/**
+ * @details Classifica os monômios de uma diferença: fator-incógnita de expoente 1 vira coluna, átomo livre vira parte do coeficiente e monômio sem incógnita vai ao lado direito.
+ * @param poly polinômio canônico da diferença
+ * @param keys chaves das incógnitas
+ * @param coefficients saída com os coeficientes por coluna
+ * @param free_side saída com o lado livre
+ * @return false quando um monômio tem duas incógnitas ou expoente diferente de 1, isto é, não é linear.
+ */
 bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys,
                      std::vector<CanonPoly>& coefficients, CanonPoly& free_side) {
   for (const auto& [mono, coeff] : poly) {
@@ -1829,8 +2126,14 @@ bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys
   return true;
 }
 
-// Uma equação EvEqual -> linha de coeficientes + termo independente com sinal trocado:
-// diff = lhs−rhs = Σ A_ij·x_j + F_i  =>  A·x = −F_i (mesma convenção de coefficient_arrays).
+/**
+ * @details Converte uma equação de igualdade em uma linha de coeficientes e termo independente com sinal trocado, A·x = −F.
+ * @param equation equação de igualdade
+ * @param keys chaves das incógnitas
+ * @param atoms tabela de átomos a preencher
+ * @param budget orçamento de canonicalização
+ * @return linha de coeficientes e lado direito; nullopt quando a forma não é linear.
+ */
 std::optional<std::pair<Vector, Expression>> sld05_one_row(const Expression& equation,
                                                            const std::vector<std::string>& keys,
                                                            CanonAtoms& atoms, CanonBudget& budget) {
@@ -1859,7 +2162,12 @@ struct Sld05LinearForm {
   Vector b;
 };
 
-// Extração completa: exige QUADRADO (retangular está fora da fatia DEC-27) e linearidade pura.
+/**
+ * @details Extrai um sistema quadrado linear sobre átomos livres, exigindo uma equação por incógnita, linearidade pura e coeficientes livres das incógnitas.
+ * @param equations equações do sistema
+ * @param unknowns incógnitas do sistema
+ * @return matriz e lado direito extraídos; nullopt para sistema retangular, não linear ou com incógnita escondida em coeficiente.
+ */
 std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& equations,
                                                  const std::vector<Expression>& unknowns) {
   CanonBudget budget{kSld05SolverCanonLimit};
@@ -1892,6 +2200,11 @@ std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& 
   return Sld05LinearForm{value_of(Matrix::from_rows(rows)), rhs};
 }
 
+/**
+ * @details Indica se uma árvore contém algum símbolo livre em qualquer profundidade.
+ * @param node árvore a inspecionar
+ * @return true somente quando há folha de símbolo.
+ */
 bool sld05_has_symbol(const Expression& node) {
   if (node.type() == NodeType::Symbol) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
@@ -1901,8 +2214,12 @@ bool sld05_has_symbol(const Expression& node) {
   return false;
 }
 
-// Publicação sob condição: só quando determinant() falha NO CAMINHO legítimo e o par
-// (matriz, lado direito) fecha Consistent com núcleo vazio pela machinery landed.
+/**
+ * @details Publica um sistema quadrado paramétrico sobre átomos livres somente quando o determinante é não nulo, a solução é consistente e única com núcleo vazio, publicando nonzero(det) quando há símbolo livre.
+ * @param equations equações do sistema
+ * @param unknowns incógnitas do sistema
+ * @return solução completa sob condição; nullopt quando a extração, o determinante ou a unicidade não fecham.
+ */
 std::optional<SolutionSet> sld05_parametric_square(const std::vector<Expression>& equations,
                                                    const std::vector<Expression>& unknowns) {
   const auto form = sld05_linear_form(equations, unknowns);
@@ -1930,6 +2247,12 @@ std::optional<SolutionSet> sld05_parametric_square(const std::vector<Expression>
 
 }  // namespace
 
+/**
+ * @details Resolve um sistema linear multi-desconhecido por Gauss exato sobre racionais, com despacho aditivo para quadrados paramétricos sob condições e recusa tipada para sistemas fora da fatia linear.
+ * @param equations equações do sistema
+ * @param unknowns incógnitas do sistema
+ * @return solução completa quando determinada; vazio provado quando inconsistente; recusa nomeada para não linear ou não racional.
+ */
 SolutionSet solve_linear_system(const std::vector<Expression>& equations,
                                 const std::vector<Expression>& unknowns) {
   const LinearSystem arrays = coefficient_arrays(equations, unknowns);
@@ -1960,7 +2283,12 @@ SolutionSet solve_linear_system(const std::vector<Expression>& equations,
   return closed_set(std::move(solution));
 }
 
-// Combina relacoes binarias em uma arvore logica deterministica (esquerda-aninhada).
+/**
+ * @details Combina relações binárias em uma árvore lógica determinística, esquerda-aninhada, por conjunção ou disjunção.
+ * @param terms relações a combinar
+ * @param disjunctive true para disjunção, false para conjunção
+ * @return árvore lógica combinada.
+ */
 Expression fold_relations(const std::vector<Expression>& terms, bool disjunctive) {
   Expression accumulator;
   for (const Expression& term : terms) {
@@ -1970,8 +2298,12 @@ Expression fold_relations(const std::vector<Expression>& terms, bool disjunctive
   return accumulator;
 }
 
-// Forma logica completa (análogo de Reduce) projetada do mesmo SolutionSet:
-// uma incógnita -> disjunção das raízes; sistema linear único -> conjunção das ligações.
+/**
+ * @details Projeta um conjunto de soluções resolvido na forma lógica completa do estilo Reduce: disjunção das raízes para uma incógnita e conjunção das ligações para sistema único.
+ * @param solved conjunto de soluções resolvido
+ * @param unknowns incógnitas do sistema
+ * @return declaração lógica; nula quando não há projeção bem formada.
+ */
 Expression build_statement(const SolutionSet& solved, const std::vector<Expression>& unknowns) {
   if (unknowns.size() == 1) {
     std::vector<Expression> terms;
@@ -1988,10 +2320,12 @@ Expression build_statement(const SolutionSet& solved, const std::vector<Expressi
 
 }  // namespace
 
-// [ROM-06] Validacao compartilhada das equacoes + dominio entre solve() e solve_one():
-// mesma ordem (equacoes primeiro, dominio inteiro depois) e mesmos motivos de recusa.
-// [DESIG-FASE3] Aceita tambem FILTROS de desigualdade (relacionais ≠ Equal): entradas que nem
-// equação nem filtro seguem recusadas com InvalidArgument (contrato histórico intacto).
+/**
+ * @details Valida equações e domínio compartilhados entre solve e solve_one, na mesma ordem: primeiro equações ou filtros de desigualdade, depois domínio inteiro fora de escopo.
+ * @param equations equações a validar
+ * @param domain domínio de resolução
+ * @return falha tipada quando inválidas; nullopt quando válidas.
+ */
 std::optional<FailureKind> validate_solve_equations(const std::vector<Expression>& equations,
                                                     SolveDomain domain) {
   for (const Expression& equation : equations)
@@ -2002,13 +2336,12 @@ std::optional<FailureKind> validate_solve_equations(const std::vector<Expression
   return std::nullopt;
 }
 
-/* [DESIG-FASE3] Filtro por INSTANCIÁÇÃO (machinery da fase 1): cada solução candidata passa por
- * TODOS os filtros via verify_relation — Verdadeiro mantém, Falso descarta (prova), Indecidível
- * impede FECHAR o problema: publicar a solução seria alegar algo não-provado e descartá-la em
- * bloco seria ausência fingida ⇒ recusa NotSupported tipada (espelho do Solve::nsmet do WM
- * medido: Solve[Sin[k]>0,k] REFUSED — ausência ≠ palpite). Quando sobrevive ZERO soluções, o
- * vazio sai por closed_set({}) — proven_empty()==true é PROVA de insatisfabilidade, fato e não
- * silêncio. Traço registra cada decisão de filtro. */
+/**
+ * @details Filtra soluções candidatas por instanciação: cada solução deve satisfazer todos os filtros de desigualdade, com falso descartando e indecidível recusando.
+ * @param solved conjunto de soluções a filtrar
+ * @param filters filtros de desigualdade
+ * @return conjunto filtrado fechado; NotSupported quando algum filtro é indecidível.
+ */
 SolutionSet apply_solution_filters(SolutionSet solved, const std::vector<Expression>& filters) {
   if (filters.empty() || solved.failure != FailureKind::None) return solved;
   std::vector<std::vector<Replacement>> kept;
@@ -2038,6 +2371,14 @@ SolutionSet apply_solution_filters(SolutionSet solved, const std::vector<Express
   return closed_set(std::move(kept));
 }
 
+/**
+ * @details Resolve um sistema de equações simbólicas, separando igualdades de filtros de desigualdade, roteando uma incógnita para o caminho escalar e sistemas multi-desconhecidos para o linear.
+ * @param equations equações e filtros do sistema
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return conjunto de soluções com status e condições; recusa nomeada para desigualdade pura ou entrada inválida.
+ */
 SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions, const SolveOptions& options) {
   if (!valid_unknowns(unknowns)) return failed_set(FailureKind::InvalidArgument);
@@ -2079,7 +2420,14 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
   return solve_linear_system(equalities, unknowns);
 }
 
-// [ROM-06] Caminho escalar: mesmo contrato de validacao de solve() para um unico desconhecido.
+/**
+ * @details Resolve equações com exatamente um desconhecido explícito, com a mesma validação e separação de filtros do núcleo vetorial e roteamento direto para o caminho escalar.
+ * @param equations equações e filtros
+ * @param unknown único desconhecido explícito
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return conjunto de soluções para o desconhecido.
+ */
 SolutionSet solve_one(const std::vector<Expression>& equations, const Expression& unknown,
                       const Assumptions& assumptions, const SolveOptions& options) {
   if (unknown.is_null() || unknown.type() != NodeType::Symbol)
@@ -2108,8 +2456,11 @@ SolutionSet solve_one(const std::vector<Expression>& equations, const Expression
       solve_single_unknown(equalities, unknown, assumptions, options), filters);
 }
 
-// [DEC-15] Mapeamento da procedência (contrato no header público): única fonte entre as duas
-// projeções com-status; nada aqui inventa completude — Values registra o que foi PUBLICADO.
+/**
+ * @details Mapeia um conjunto resolvido para seu canal de procedência: valores publicados, ausência provada, recusa estruturada ou busca parcial.
+ * @param out procedência a preencher
+ * @param solved conjunto resolvido a classificar
+ */
 void fill_provenance(SolveProvenance& out, const SolutionSet& solved) {
   out.failure = solved.failure;
   out.conditions = solved.conditions;
@@ -2121,19 +2472,35 @@ void fill_provenance(SolveProvenance& out, const SolutionSet& solved) {
     out.status = ProjectionStatus::Partial;
 }
 
-// Projeções sobre um SolutionSet já resolvido (únicas): as faces *_report só acrescentam
-// fill_provenance() antes de projetar — sem segunda passada sobre as soluções.
+/**
+ * @details Projeta um conjunto resolvido apenas nos valores encontrados, um por solução.
+ * @param solved conjunto resolvido a projetar
+ * @return valores projetados.
+ */
 std::vector<std::vector<Expression>> project_values(const SolutionSet& solved) {
   std::vector<std::vector<Expression>> values;
   for (const std::vector<Replacement>& bindings : solved.solutions)
     if (!bindings.empty()) values.push_back({bindings.front().to});
   return values;
 }
+/**
+ * @details Projeta um conjunto resolvido em uma única testemunha, a primeira solução publicada.
+ * @param solved conjunto resolvido a projetar
+ * @return primeira solução; nullopt quando não há soluções.
+ */
 std::optional<std::vector<Replacement>> project_instance(const SolutionSet& solved) {
   if (solved.solutions.empty()) return std::nullopt;
   return solved.solutions.front();
 }
 
+/**
+ * @details Projeta a resolução de um sistema apenas nos valores encontrados para cada incógnita, via solve.
+ * @param equations equações a resolver
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return valores por solução; vazio cobre prova de ausência e busca parcial.
+ */
 std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                   const std::vector<Expression>& unknowns,
                                                   const Assumptions& assumptions,
@@ -2141,6 +2508,14 @@ std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>&
   return project_values(solve(equations, unknowns, assumptions, options));
 }
 
+/**
+ * @details Reduz um sistema de equações à condição lógica completa projetada do mesmo conjunto resolvido por solve, no estilo de Reduce.
+ * @param equations equações a reduzir
+ * @param unknowns incógnitas da redução
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return declaração lógica completa; falha espelhada quando solve falha.
+ */
 ReductionResult reduce_equations(const std::vector<Expression>& equations,
                                  const std::vector<Expression>& unknowns,
                                  const Assumptions& assumptions, const SolveOptions& options) {
@@ -2164,6 +2539,14 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
   return result;
 }
 
+/**
+ * @details Procura uma única testemunha satisfazendo as equações, projetando a primeira solução de solve.
+ * @param equations equações a satisfazer
+ * @param unknowns incógnitas da testemunha
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return uma testemunha quando encontrada; nullopt cobre prova de ausência e ausência de decisão.
+ */
 std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options) {

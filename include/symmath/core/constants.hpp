@@ -9,18 +9,28 @@
 
 namespace symmath {
 
-/// π como nó Constant (identidade tipada; o VALOR pertence ao caminho numérico opt-in).
-/// Ex.: `sin(pi())` permanece a árvore — nada é avaliado no núcleo exato.
+/**
+ * @details Retorna o nó Constant "pi".
+ * @note Identidade tipada: o valor numérico pertence ao caminho numérico, não ao núcleo exato.
+ */
 SYMMATH_API inline Expression pi() { return constant("pi"); }
-/// e (base do logaritmo natural), mesma disciplina de pi().
+/**
+ * @details Retorna o nó Constant "e", base do logaritmo natural.
+ * @note Mesma disciplina de identidade tipada de pi().
+ */
 SYMMATH_API inline Expression euler() { return constant("e"); }
-/// I = √-1 como Constant (identidade canônica "I"; o símbolo livre "i" é índice comum);
-/// aritmética fechada em Q(i) vive em algebra/complex.hpp.
+/**
+ * @details Retorna o nó Constant "I", a unidade imaginária.
+ * @note A aritmética fechada em Q(i) vive em algebra/complex.hpp.
+ */
 SYMMATH_API inline Expression imaginary_unit() { return constant("I"); }
 
-/// True quando o nó é Constant com exatamente este nome textual.
-/// É consulta diagnóstica/estrutura: não compara por dump semântico — o nome é parte da identidade.
-/// Ex.: `is_constant_named(pi(), "pi")` é true; `is_constant_named(euler(), "pi")` é false.
+/**
+ * @details Testa se o nó é Constant com exatamente o nome textual informado.
+ * @param expression Expressão examinada.
+ * @param name Nome textual esperado.
+ * @return true quando o nó é Constant com esse nome; false caso contrário.
+ */
 SYMMATH_API bool is_constant_named(const Expression& expression, std::string_view name);
 
 }  // namespace symmath

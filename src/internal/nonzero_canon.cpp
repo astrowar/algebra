@@ -10,11 +10,19 @@
 namespace symmath {
 namespace detail {
 
+/**
+ * @details Lê um expoente como Rational exato, dobrando a aritmética quando necessário.
+ * @return Rational exato do expoente, ou std::nullopt quando não é um racional exato.
+ */
 std::optional<Rational> exact_rational_exponent(const Expression& exponent) {
   if (const auto direct = exponent.try_rational()) return direct;
   return full_simplify(exponent).try_rational();
 }
 
+/**
+ * @details Reduz um sujeito de condição nonzero à sua forma canônica, descendo potências racionais e somas com zero.
+ * @return Sujeito canônico (base da potência ou termo não nulo da soma), intacto quando nenhuma redução se aplica.
+ */
 Expression peel_nonzero_subject(const Expression& subject) {
   Expression current = subject;
   for (int depth = 0; depth < kPeelDepthLimit; ++depth) {
@@ -40,10 +48,18 @@ Expression peel_nonzero_subject(const Expression& subject) {
   return current;
 }
 
+/**
+ * @details Publica uma condição nonzero inferida sobre o sujeito canônico indicado.
+ * @return Condição nonzero sobre o sujeito reduzido.
+ */
 Assumption nonzero_canonical(const Expression& subject) {
   return nonzero(peel_nonzero_subject(subject));
 }
 
+/**
+ * @details Constrói um item de condição Nonzero sem canonicalizar o sujeito.
+ * @return Item Nonzero sobre o sujeito exatamente como recebido.
+ */
 Assumption nonzero_item(const Expression& subject) {
   Assumption item;
   item.kind = PredicateKind::Nonzero;

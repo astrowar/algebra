@@ -31,9 +31,10 @@ namespace {
 
 using calc_detail::fold_exact;
 
-// --- leitura estrutural -------------------------------------------------------
-// Adaptador out-param sobre a fonte única input_guards::int_literal (sem segunda
-// verdade de leitura de inteiro-literal); os chamadores deste TU mantêm o idiom local.
+/**
+ * @details Adaptador out-param sobre a fonte única input_guards::int_literal (sem segunda verdade de leitura de inteiro-literal); os chamadores deste TU mantêm o idiom local.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool int_literal(const Expression& e, long long& out) {
   const auto value = symmath::int_literal(e);
   if (!value) return false;
@@ -41,12 +42,24 @@ bool int_literal(const Expression& e, long long& out) {
   return true;
 }
 
+/**
+ * @details Desloca uma expressão inteira literal por `delta`, ou adiciona `delta` simbolicamente quando não é literal.
+ * @param e expressão a deslocar.
+ * @param delta deslocamento inteiro.
+ * @return Expressão deslocada.
+ */
 Expression shift_expr(const Expression& e, long long delta) {
   long long v;
   if (int_literal(e, v)) return number(v + delta);
   return fold_exact(make_add({e, number(delta)}));
 }
 
+/**
+ * @details Calcula o número de termos de um intervalo fechado, exato para limites inteiros literais e simbólico caso contrário.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @return hi − lo + 1.
+ */
 Expression count_expr(const Expression& lo, const Expression& hi) {
   long long l, h;
   if (int_literal(lo, l) && int_literal(hi, h) && h >= l && h - l < 9223372036854775807LL)
@@ -54,6 +67,11 @@ Expression count_expr(const Expression& lo, const Expression& hi) {
   return fold_exact(make_add({hi, make_mul({number(-1), lo}), number(1)}));
 }
 
+/**
+ * @details Monta um resultado de somatório preservado sem avaliação, com o nó original e falha nomeada.
+ * @param node nó Sum preservado.
+ * @return SumOutcome UnevaluatedPreserved.
+ */
 SumOutcome preserved(const Expression& node) {
   SumOutcome o;
   o.value = node;
@@ -62,6 +80,11 @@ SumOutcome preserved(const Expression& node) {
   return o;
 }
 
+/**
+ * @details Monta um resultado de somatório avaliado em forma fechada, sem falha estrutural.
+ * @param value forma fechada avaliada.
+ * @return SumOutcome Evaluated.
+ */
 SumOutcome evaluated(Expression value) {
   SumOutcome o;
   o.value = std::move(value);
@@ -70,6 +93,10 @@ SumOutcome evaluated(Expression value) {
   return o;
 }
 
+/**
+ * @details Monta um resultado de somatório divergente, sem valor, para divergência declarada.
+ * @return SumOutcome Divergent com failure NotSupported.
+ */
 SumOutcome divergent() {
   SumOutcome o;
   o.status = SumStatus::Divergent;
@@ -77,7 +104,12 @@ SumOutcome divergent() {
   return o;
 }
 
-// --- Faulhaber: F_p(m) = Σ_{k=1}^m k^p, p ≤ 7 (G&R 0.121, verificado no Mathematica) -----
+/**
+ * @details Calcula a soma de Faulhaber F_p(m) = Σ_{k=1}^m k^p para expoentes até 7.
+ * @param p expoente da soma de potências.
+ * @param m limite superior da soma.
+ * @return Forma fechada polinomial em m (G&R 0.121).
+ */
 Expression faulhaber(long long p, const Expression& m) {
   const Expression m1 = fold_exact(make_add({m, number(1)}));
   const Expression two_m1 = fold_exact(make_add({make_mul({number(2), m}), number(1)}));
@@ -112,9 +144,11 @@ Expression faulhaber(long long p, const Expression& m) {
   }
 }
 
-// Decomposição polinomial em `index` via canon_polynomial (coeficientes simbólicos OK —
-// coefficient_list() público recusa-os). Coeficiente que ainda mencione o índice (ex.: sin(k)
-// como átomo opaco) invalida a decomposição: não é constante em k.
+/**
+ * @details Decomposição polinomial em `index` via canon_polynomial (coeficientes simbólicos OK — coefficient_list() público recusa-os).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Coeficiente que ainda mencione o índice (ex.: sin(k) como átomo opaco) invalida a decomposição: não é constante em k.
+ */
 std::optional<std::vector<std::pair<long long, Expression>>> decompose_polynomial(
     const Expression& term, const Expression& index) {
   CanonBudget budget{1024};
@@ -149,6 +183,12 @@ std::optional<std::vector<std::pair<long long, Expression>>> decompose_polynomia
   return terms;
 }
 
+/**
+ * @details Determina o grau máximo em `index` de um termo polinomial, recusando coeficientes que ainda mencionem o índice.
+ * @param term termo candidato.
+ * @param index índice.
+ * @return Grau máximo, ou nullopt quando o termo não decompõe em polinômio.
+ */
 std::optional<long long> polynomial_degree(const Expression& term, const Expression& index) {
   const auto decomp = decompose_polynomial(term, index);
   if (!decomp || decomp->empty()) return std::nullopt;
@@ -157,6 +197,14 @@ std::optional<long long> polynomial_degree(const Expression& term, const Express
   return top;
 }
 
+/**
+ * @details Soma um polinomial em `index` por Faulhaber, até grau 7, sobre o intervalo dado.
+ * @param term termo polinomial.
+ * @param index índice.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @return Forma fechada da soma, ou nullopt para grau maior que 7.
+ */
 std::optional<Expression> polynomial_sum(const Expression& term, const Expression& index,
                                          const Expression& lo, const Expression& hi) {
   const auto decomp = decompose_polynomial(term, index);
@@ -181,6 +229,14 @@ struct GeoRead {
   bool poly_factor = false;
 };
 
+/**
+ * @details Lê um expoente da forma shift + scale·index, com deslocamento inteiro e escala racional inteira.
+ * @param expo expoente a ler.
+ * @param index índice.
+ * @param shift deslocamento lido.
+ * @param scale escala lida.
+ * @return True somente para formas index, index + constante ou escala·index.
+ */
 bool read_exponent(const Expression& expo, const Expression& index, long long& shift, long long& scale) {
   if (expr_equal(expo, index)) { shift = 0; scale = 1; return true; }
   if (expo.type() == NodeType::Add) {
@@ -223,6 +279,12 @@ bool read_exponent(const Expression& expo, const Expression& index, long long& s
   return false;
 }
 
+/**
+ * @details Lê um termo como forma geométrica a·r^{shift+scale·k}, com peso linear opcional no índice.
+ * @param term termo a ler.
+ * @param index índice.
+ * @return Leitura com coeficiente, razão, deslocamento, escala e flag de fator polinomial, ou nullopt.
+ */
 std::optional<GeoRead> read_geometric(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(term, NodeType::Mul, factors);
@@ -255,7 +317,10 @@ std::optional<GeoRead> read_geometric(const Expression& term, const Expression& 
   return read;
 }
 
-// nonzero(r−1) declarado em qualquer ordem do Add (fold_exact pode inverter operandos).
+/**
+ * @details nonzero(r−1) declarado em qualquer ordem do Add (fold_exact pode inverter operandos).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypotheses) {
   for (const Assumption& item : hypotheses.items()) {
     if (item.kind != PredicateKind::Nonzero) continue;
@@ -272,9 +337,11 @@ bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypo
   return false;
 }
 
-// Forma fechada Σ a·r^k (sem fator polinomial): a_eff recolhe o deslocamento e o termo
-// inicial; o fator geométrico é (r^{contagem} − 1)/(r − 1). Única construção — os ramos
-// racional/simbólico de finite_geometric só diferem nos portões que a antecedem.
+/**
+ * @details Forma fechada Σ a·r^k (sem fator polinomial): a_eff recolhe o deslocamento e o termo inicial; o fator geométrico é (r^{contagem} − 1)/(r − 1).
+ * @return Expression produzido pela operação.
+ * @note Única construção — os ramos racional/simbólico de finite_geometric só diferem nos portões que a antecedem.
+ */
 Expression geometric_closed_form(const GeoRead& read, const Expression& lo, const Expression& hi) {
   Expression a_eff = read.coeff;
   if (read.shift != 0) a_eff = fold_exact(make_mul({a_eff, make_pow(read.ratio, number(read.shift))}));
@@ -285,6 +352,14 @@ Expression geometric_closed_form(const GeoRead& read, const Expression& lo, cons
   return fold_exact(make_mul({a_eff, geom}));
 }
 
+/**
+ * @details Avalia uma soma geométrica finita a·r^k (ou a·k·r^k) em forma fechada, exigindo hipótese nonzero(r−1) para razão simbólica.
+ * @param read leitura geométrica.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @param hypotheses hipóteses declaradas.
+ * @return Forma fechada, ou nullopt quando a família ou a hipótese necessária falta.
+ */
 std::optional<Expression> finite_geometric(const GeoRead& read, const Expression& lo,
                                            const Expression& hi,
                                            const Assumptions& hypotheses) {
@@ -320,6 +395,12 @@ struct Telescope {
   Expression f;
   long long step = 1;
 };
+/**
+ * @details Reconhece um termo telescópico racional como f(k) − f(k+d) a partir de frações parciais e verifica a diferença pela forma racional canônica.
+ * @param term termo a testar.
+ * @param index índice.
+ * @return Função f e passo d, ou nullopt quando não há pareamento de polos opostos com passo comum.
+ */
 std::optional<Telescope> telescoping_f(const Expression& term, const Expression& index) {
   const Expression apart_form = apart(term, index);
   if (apart_form.is_null()) return std::nullopt;
@@ -403,6 +484,12 @@ std::optional<Telescope> telescoping_f(const Expression& term, const Expression&
   return Telescope{f, step};
 }
 
+/**
+ * @details Indica se um termo dobrado é exatamente k·Γ(k+1), o telescópio fatorial.
+ * @param folded termo dobrado.
+ * @param index índice.
+ * @return True somente para um único fator k e um único Γ(k+1).
+ */
 bool is_factorial_telescope(const Expression& folded, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(folded, NodeType::Mul, factors);
@@ -425,6 +512,14 @@ bool is_factorial_telescope(const Expression& folded, const Expression& index) {
   return has_index && has_gamma;
 }
 
+/**
+ * @details Avalia somas binomiais fechadas sobre o intervalo completo, incluindo Σ C(n,k), Σ (−1)^k C(n,k), Σ k·C(n,k) e hockey-stick.
+ * @param folded termo dobrado.
+ * @param index índice.
+ * @param lo limite inferior.
+ * @param hi limite superior.
+ * @return Forma fechada, ou nullopt fora das famílias binomiais cobertas.
+ */
 std::optional<Expression> binomial_sum(const Expression& folded, const Expression& index,
                                        const Expression& lo, const Expression& hi) {
   std::vector<Expression> factors;
@@ -484,9 +579,11 @@ struct PSeriesRead {
   Rational p;  // > 0
 };
 
-// Expoente total de `index` numa base que é produto de potências puras do índice
-// (k, k^2, k*k*k): devolve e se base == index^e, senão nullopt. Necessário porque
-// fold_exact pode deixar (k*k*k)^(-1) em vez de k^(-3) — medido em sum(1/(k*k*k),k,1,n).
+/**
+ * @details Expoente total de `index` numa base que é produto de potências puras do índice (k, k^2, k*k*k): devolve e se base == index^e, senão nullopt.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Necessário porque fold_exact pode deixar (k*k*k)^(-1) em vez de k^(-3) — medido em sum(1/(k*k*k),k,1,n).
+ */
 std::optional<Rational> index_power_exponent(const Expression& base, const Expression& index) {
   if (expr_equal(base, index)) return Rational(1);
   if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
@@ -507,6 +604,12 @@ std::optional<Rational> index_power_exponent(const Expression& base, const Expre
   return std::nullopt;
 }
 
+/**
+ * @details Lê um termo como p-série C·k^{-p}, expondo coeficiente e expoente total em `index`.
+ * @param term termo a ler.
+ * @param index índice.
+ * @return Leitura com coeficiente e p positivo, ou nullopt quando não há potência negativa do índice.
+ */
 std::optional<PSeriesRead> read_p_series(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(term, NodeType::Mul, factors);
@@ -537,6 +640,12 @@ struct AlternatingRead {
   long long shift = 0;  // expoente é index + shift
 };
 
+/**
+ * @details Lê um termo alternado com fator (−1)^{index+shift}, expondo magnitude e deslocamento.
+ * @param term termo a ler.
+ * @param index índice.
+ * @return Leitura alternada, ou nullopt quando não há fator de sinal único em `index`.
+ */
 std::optional<AlternatingRead> read_alternating(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(term, NodeType::Mul, factors);
@@ -560,6 +669,12 @@ std::optional<AlternatingRead> read_alternating(const Expression& term, const Ex
   return read;
 }
 
+/**
+ * @details Indica se um termo é exatamente 1/Γ(index+1), o inverso fatorial.
+ * @param term termo examinado.
+ * @param index índice.
+ * @return True somente para Pow(Γ(index+1), −1).
+ */
 bool is_factorial_inverse(const Expression& term, const Expression& index) {
   return term.type() == NodeType::Pow && ast_arg_count(term) == 2 &&
          expr_equal(ast_arg_at(term, 1), number(-1)) &&
@@ -568,13 +683,19 @@ bool is_factorial_inverse(const Expression& term, const Expression& index) {
          expr_equal(ast_arg_at(ast_arg_at(term, 0), 0), fold_exact(make_add({index, number(1)})));
 }
 
-// H(x, p) como nó: p == 1 usa a forma de um argumento (H(x)), como a Wolfram.
+/**
+ * @details H(x, p) como nó: p == 1 usa a forma de um argumento (H(x)), como a Wolfram.
+ * @return Expression produzido pela operação.
+ */
 Expression harmonic_number_expr(const Expression& x, long long p) {
   // x é literal/validado pelo chamador: Error aqui é invariante quebrada (trap via value_of).
   return value_of(p == 1 ? harmonic_number(x) : harmonic_number(x, number(p)));
 }
 
-// H(m, p) exato em ℚ por soma direta (m ≤ 64, mesmo teto do fallback direto).
+/**
+ * @details H(m, p) exato em ℚ por soma direta (m ≤ 64, mesmo teto do fallback direto).
+ * @return Rational produzido pela operação.
+ */
 Rational harmonic_rational(long long m, long long p) {
   Rational acc(0);
   for (long long j = 1; j <= m; ++j) {
@@ -585,10 +706,11 @@ Rational harmonic_rational(long long m, long long p) {
   return acc;
 }
 
-// p-série de limites simbólicos: C·k^{-p} (p inteiro ≥ 1) de lo a hi vale
-// C·(H(hi, p) − H(lo−1, p)) — forma de HarmonicNumber da Wolfram. Só quando ao
-// menos um limite NÃO é inteiro literal (ambos concretos seguem os caminhos
-// existentes: direto ≤ 64 ou preservado); lo inteiro concreto < 1 fica fora.
+/**
+ * @details p-série de limites simbólicos: C·k^{-p} (p inteiro ≥ 1) de lo a hi vale C·(H(hi, p) − H(lo−1, p)) — forma de HarmonicNumber da Wolfram.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Só quando ao menos um limite NÃO é inteiro literal (ambos concretos seguem os caminhos existentes: direto ≤ 64 ou preservado); lo inteiro concreto < 1 fica fora.
+ */
 std::optional<Expression> p_series_symbolic_bounds(const Expression& folded,
                                                    const Expression& index,
                                                    const Expression& lower,
@@ -625,6 +747,11 @@ std::optional<Expression> p_series_symbolic_bounds(const Expression& folded,
   return fold_exact(make_mul({ps->coeff, diff}));
 }
 
+/**
+ * @details Devolve ζ(2m) em forma fechada com π para pares até 10, a partir de tabela exata verificada.
+ * @param p expoente par.
+ * @return π^p dividido pelo denominador tabelado, ou nullopt para p fora da tabela.
+ */
 std::optional<Expression> zeta_even(long long p) {
   // ζ(2m) = (-1)^{m+1} B_{2m} (2π)^{2m} / (2·(2m)!) — tabela exata verificada no Mathematica.
   struct Entry { long long p; long long denom; };
@@ -634,9 +761,11 @@ std::optional<Expression> zeta_even(long long p) {
   return std::nullopt;
 }
 
-// Decompõe apart() em Σ c/(k+a) (polos simples, a racional): devolve (shift, coeff)
-// ou nullopt se qualquer parcela não for fração simples (polinômio, polo repetido,
-// denominador não-linear). Reuso: telescoping_f exige shifts inteiros; digamma aceita ℚ.
+/**
+ * @details Decompõe apart() em Σ c/(k+a) (polos simples, a racional): devolve (shift, coeff) ou nullopt se qualquer parcela não for fração simples (polinômio, polo repetido, denominador não-linear).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Reuso: telescoping_f exige shifts inteiros; digamma aceita ℚ.
+ */
 std::optional<std::vector<std::pair<Rational, Rational>>> parse_simple_poles(
     const Expression& apart_form, const Expression& index) {
   std::vector<Expression> summands;
@@ -683,8 +812,11 @@ std::optional<std::vector<std::pair<Rational, Rational>>> parse_simple_poles(
   return entries;
 }
 
-// Σ_{k=lo}^{hi} c/(k+a) = c·(ψ(hi+1+a) − ψ(lo+a)) — só limite finito (hi→∞ diverge
-// salvo telescópio, já tratado antes). Polos simples via apart() sobre ℚ.
+/**
+ * @details Σ_{k=lo}^{hi} c/(k+a) = c·(ψ(hi+1+a) − ψ(lo+a)) — só limite finito (hi→∞ diverge salvo telescópio, já tratado antes).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Polos simples via apart() sobre ℚ.
+ */
 std::optional<Expression> digamma_linear_sum(const Expression& folded, const Expression& index,
                                              const Expression& lower, const Expression& upper) {
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
@@ -705,7 +837,10 @@ std::optional<Expression> digamma_linear_sum(const Expression& folded, const Exp
   return terms.size() == 1 ? terms.front() : fold_exact(make_add(terms));
 }
 
-// Coeficiente de um monômio em `index`: devolve (coeff, grau) ou nullopt.
+/**
+ * @details Coeficiente de um monômio em `index`: devolve (coeff, grau) ou nullopt.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<std::pair<Rational, int>> poly_term(const Expression& part,
                                                   const Expression& index) {
   if (const auto lit = part.try_rational()) return std::make_pair(*lit, 0);
@@ -739,10 +874,10 @@ std::optional<std::pair<Rational, int>> poly_term(const Expression& part,
   return std::nullopt;
 }
 
-// C/(lead·k² + b·k + c) com discriminante < 0 (irredutível sobre ℚ): raízes
-// r± = (−b' ± i√(−D))/2 (b', c' mônicos); frações parciais sobre ℚ(i):
-//   Σ = C·A·[(ψ(hi+1−r₊) − ψ(lo−r₊)) − (ψ(hi+1−r₋) − ψ(lo−r₋))],  A = −i/√(−D)
-// Infinito: ψ(hi+1−r) ~ log hi cancela no par ⇒ Σ = C·A·(ψ(lo−r₋) − ψ(lo−r₊)).
+/**
+ * @details C/(lead·k² + b·k + c) com discriminante < 0 (irredutível sobre ℚ): raízes r± = (−b' ± i√(−D))/2 (b', c' mônicos); frações parciais sobre ℚ(i): Σ = C·A·[(ψ(hi+1−r₊) − ψ(lo−r₊)) − (ψ(hi+1−r₋) − ψ(lo−r₋))],  A = −i/√(−D) Infinito: ψ(hi+1−r) ~ log hi cancela no par ⇒ Σ = C·A·(ψ(lo−r₋) − ψ(lo−r₊)).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> quadratic_digamma_sum(const Expression& folded,
                                                 const Expression& index,
                                                 const Expression& lower,
@@ -810,6 +945,14 @@ std::optional<Expression> quadratic_digamma_sum(const Expression& folded,
   return fold_exact(make_mul({coeff_expr, total}));
 }
 
+/**
+ * @details Avalia somas infinitas de famílias fechadas (geométrica, p-série, alternada, fatorial e telescópio), divergência provada ou preservação sem palpite.
+ * @param folded termo dobrado.
+ * @param index índice.
+ * @param lo limite inicial.
+ * @param hypotheses hipóteses declaradas.
+ * @return Forma fechada, divergência declarada ou nó Sum preservado.
+ */
 SumOutcome infinite_sum(const Expression& folded, const Expression& index, const Expression& lo,
                         const Assumptions& hypotheses) {
   if (!mentions(folded, index)) {
@@ -909,6 +1052,11 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
   return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
 }
 
+/**
+ * @details Avalia um nó Sum existente lendo termo, índice e limites dele.
+ * @param node nó Sum.
+ * @return Resultado da avaliação, ou preservação do nó quando algum campo está ausente.
+ */
 SumOutcome evaluate_sum_node(const Expression& node) {
   const Expression term = sum_term(node), index = sum_index(node);
   const Expression lo = sum_lower(node), hi = sum_upper(node);
@@ -978,11 +1126,24 @@ Result<Expression> digamma(const Expression& z) { return polygamma(number(0), z)
 
 namespace {
 
+/**
+ * @details Indica se um nó é uma faixa Sum ou Product bem formada com lista de três limites.
+ * @param node nó examinado.
+ * @param kind Sum ou Product.
+ * @return True somente para Fn desse tipo com lista de três argumentos.
+ */
 bool range_node(const Expression& node, FnKind kind) {
   return node.type() == NodeType::Fn && node.fn_kind() == kind && ast_arg_count(node) == 2 &&
          ast_arg_at(node, 1).type() == NodeType::List && ast_arg_count(ast_arg_at(node, 1)) == 3;
 }
 
+/**
+ * @details Lê uma parte da lista de limites de um nó Sum ou Product, devolvendo nulo quando o nó está malformado.
+ * @param node nó de faixa.
+ * @param kind Sum ou Product.
+ * @param which 0 índice, 1 inferior, 2 superior.
+ * @return Expressão lida, ou Expression() quando malformado.
+ */
 Expression range_part(const Expression& node, FnKind kind, std::size_t which) {
   if (!range_node(node, kind)) return Expression();
   return ast_arg_at(ast_arg_at(node, 1), which);
@@ -1109,8 +1270,10 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
   }
   return evaluated(std::move(current));
 }
-// --- evaluate_product -------------------------------------------------------------
-// Razão telescópica (k+a)/(k+a+1): produto parcial = (lo+a)/(hi+a+1) → 0 em hi→∞.
+/**
+ * @details Razão telescópica (k+a)/(k+a+1): produto parcial = (lo+a)/(hi+a+1) → 0 em hi→∞.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool is_telescoping_ratio(const Expression& folded, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(folded, NodeType::Mul, factors);
@@ -1354,6 +1517,13 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
 // --- Análise de convergência --------------------------------------------------------
 namespace {
 
+/**
+ * @details Monta um resultado de convergência provado com veredito, teste e condições dados.
+ * @param v veredito.
+ * @param t test aplicado.
+ * @param conditions hipóteses que o veredito usa.
+ * @return ConvergenceOutcome sem falha estrutural.
+ */
 ConvergenceOutcome verdict(ConvergenceVerdict v, ConvergenceTest t, Assumptions conditions = {}) {
   ConvergenceOutcome o;
   o.verdict = v;
@@ -1363,6 +1533,10 @@ ConvergenceOutcome verdict(ConvergenceVerdict v, ConvergenceTest t, Assumptions 
   return o;
 }
 
+/**
+ * @details Monta um resultado de convergência indeterminado, com teste nenhum e falha nomeada.
+ * @return ConvergenceOutcome Unknown.
+ */
 ConvergenceOutcome unknown() {
   ConvergenceOutcome o;
   o.verdict = ConvergenceVerdict::Unknown;
@@ -1371,6 +1545,11 @@ ConvergenceOutcome unknown() {
   return o;
 }
 
+/**
+ * @details Monta as hipóteses de banda |r| < 1 como par less(r, 1) e greater(r, −1).
+ * @param r razão.
+ * @return Assumptions com as duas desigualdades.
+ */
 Assumptions band(const Expression& r) {
   return Assumptions{less(r, number(1)), greater(r, number(-1))};
 }

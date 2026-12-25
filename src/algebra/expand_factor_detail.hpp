@@ -32,18 +32,48 @@ struct NormalizedPolynomial {
   CanonAtoms atoms;
 };
 
-// Normaliza com budget próprio; nullopt quando a forma não é polynomializável ou o orçamento
-// estoura (ausência honesta — quem chama decide o fallback).
+/**
+ * @details Canonicaliza uma expressão em polinômio canônico com registro de átomos.
+ * @param expr Expressão canonicalizada.
+ * @param assumptions Hipóteses da canonicalização.
+ * @return NormalizedPolynomial quando canonicalizável dentro do orçamento; nullopt caso contrário.
+ */
 std::optional<NormalizedPolynomial> normalize(const Expression& expr, const Assumptions& assumptions);
 
-// Reconstrói a expressão concreta do polinômio canônico. Expression() quando alguma chave de
-// átomo não está no registro (nunca chute: sem registro não há reconstrução).
+/**
+ * @details Reconstrói a expressão concreta de um polinômio canônico.
+ * @param poly Polinômio reconstruído.
+ * @param atoms Registro de átomos.
+ * @return Expressão reconstruída; Expression nula quando uma chave de átomo não está no registro.
+ */
 Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms);
 
-// Escalares reutilizados por factor.cpp (conteúdo/primitiva e divisão exata).
+/**
+ * @details Calcula o conteúdo de Gauss de um polinômio canônico.
+ * @param poly Polinômio consultado.
+ * @return Conteúdo racional positivo para polinômio não nulo.
+ */
 Rational content_of(const CanonPoly& poly);            // conteúdo de Gauss > 0 (poly != 0)
+/**
+ * @details Escala todos os coeficientes de um polinômio canônico por um fator racional.
+ * @param poly Polinômio escalado.
+ * @param factor Fator racional aplicado a cada coeficiente.
+ * @return Polinômio com os coeficientes multiplicados pelo fator.
+ */
 CanonPoly scale_poly(const CanonPoly& poly, const Rational& factor);
+/**
+ * @details Calcula o inverso multiplicativo de um racional.
+ * @param r Racional invertido.
+ * @return 1/r.
+ * @note Pré-condição: r != 0, garantido pelo chamador.
+ */
 Rational reciprocal(const Rational& r);                // 1/r; r != 0 garantido pelo chamador
+/**
+ * @details Escala um coeficiente racional por um fator racional.
+ * @param coeff Coeficiente escalado.
+ * @param factor Fator aplicado ao coeficiente.
+ * @return Produto dos dois racionais.
+ */
 Rational scale_coefficient(const Rational& coeff, const Rational& factor);
 
 // Um fator com multiplicidade. `poly` usa sempre as chaves-átomo do registro original.
@@ -58,20 +88,14 @@ struct FactorResult {
   std::vector<FactorPiece> pieces;
 };
 
-// Fatoração sobre Q: conteúdo + try-division por raízes racionais (univariadas) + diferença de
-// quadrados (multivariada). nullopt quando o polinômio é identicamente nulo OU quando a busca
-// foi INTERROMPIDA POR ORÇAMENTO no meio do caminho ([ALG-BUDGET-PARTIAL] — COR-02:
-// truncamento jamais se publica como fatoração completa; ausência nomeada > peça parcial).
-// LIMITES NÃO-ORÇAMENTO (grau/coeficientes fora de alcance, teto de candidatos por estágio,
-// profundidade de diferenças) seguem devolvendo a forma remanescente como irredutível —
-// são cotas declaradas do algoritmo, não interrupções silenciosas.
-// [SHC-195] When `abort_reason` is non-null, the first non-budget scan-abort class encountered
-// during the scan is recorded through it as a named diagnostic literal
-// (`coefficient_outside_long_long`, `root_candidate_cap_exceeded`, `degree_ceiling_exceeded`);
-// it remains null otherwise. This lets the report-channel sibling (`factor_report`) name
-// interrupted scans instead of presenting a partial result as a complete factorization over Q.
-// Control flow and return values are unchanged: non-budget ceilings still publish the remaining
-// form as irreducible for the pure APIs (byte-identical legacy behavior).
+/**
+ * @details Fatora um polinômio canônico sobre Q.
+ * @param poly Polinômio fatorado.
+ * @param budget Orçamento consumido.
+ * @param abort_reason Destino opcional do primeiro motivo nomeado de interrupção não orçamentária.
+ * @return FactorResult com conteúdo e peças; nullopt para polinômio nulo ou busca interrompida por orçamento.
+ * @note Truncamento por orçamento jamais se publica como fatoração completa; limites não orçamentários devolvem a forma remanescente como irredutível.
+ */
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
                                       const char** abort_reason = nullptr);
 

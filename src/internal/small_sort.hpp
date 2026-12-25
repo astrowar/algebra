@@ -11,6 +11,13 @@
 namespace symmath {
 namespace internal {
 
+/**
+ * @details Ordena um intervalo de iteradores de acesso aleatório por inserção estável.
+ * @param first Início do intervalo.
+ * @param last Fim do intervalo.
+ * @param less Comparador de ordem estrita fraca.
+ * @note Não é adequado para entradas grandes (custo quadrático no pior caso); elementos iguais preservam a ordem original.
+ */
 template<class It, class Compare = std::less<>>
 void small_sort(It first, It last, Compare less = {}) {
     if (first == last) return;

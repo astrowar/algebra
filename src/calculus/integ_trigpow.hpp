@@ -22,15 +22,22 @@
 namespace symmath {
 namespace calc_integ {
 
-// Reescreve potências de sen/cos/sinh/cosh na base piragráfica (recursivo, bottom-up, puro C1).
+/**
+ * @details Reescreve potências de sen/cos/sinh/cosh na base piragráfica (recursivo, bottom-up, puro C1).
+ * @return Expression produzido pela operação.
+ */
 Expression power_basis_normalize(const Expression& expression);
 
-// [7d] Conversao definicional hiperbolica sinh/cosh -> exponenciais (definicoes puras, com
-// fold+expand nas reconstrucoes: denominadores colapsam, ex. cosh-sinh = e^(-x)).
+/**
+ * @details [7d] Conversao definicional hiperbolica sinh/cosh -> exponenciais (definicoes puras, com fold+expand nas reconstrucoes: denominadores colapsam, ex. cosh-sinh = e^(-x)).
+ * @return Expression produzido pela operação.
+ */
 Expression hyperbolic_definition_pass(const Expression& node);
 
-// Prova left ≡ right após normalização de base + expand/fold (expr_equal OU produto cruzado
-// racional canônico). false = "não provado" — nunca palpite.
+/**
+ * @details Prova left ≡ right após normalização de base + expand/fold (expr_equal OU produto cruzado racional canônico). false = "não provado" — nunca palpite.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool power_basis_equal(const Expression& left, const Expression& right, CanonBudget& budget);
 
 }  // namespace calc_integ

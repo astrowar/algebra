@@ -29,6 +29,10 @@ enum class TranscendentRefusal {
   InvalidDigitsRequest   // dígitos solicitados <= 0 (molde da recusa de n_value)
 };
 
+/**
+ * @details Devolve o nome diagnóstico da recusa de transcendente.
+ * @return Nome ASCII da recusa, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* transcendent_refusal_name(TranscendentRefusal refusal);
 
 struct TranscendentDigits {
@@ -47,13 +51,21 @@ struct TranscendentDigits {
   const char* method = nullptr;                 // "machin_leibniz" / "series_fatorial"
   const char* rounding = "ieee754-round-nearest";   // modo de arredondamento DECLARADO (§4 do dono)
 
-  // Canal de recusa coerente com available: "" quando aceito (pins comparam por strcmp).
+  /**
+   * @details Devolve o nome da recusa, ou "" quando a digitalização está disponível.
+   * @return Nome da recusa, ou cadeia vazia quando disponível.
+   */
   const char* refusal_name_or_empty() const {
     return available ? "" : transcendent_refusal_name(refusal);
   }
 };
 
-// Digits for a BARE pi/e constant; anything else comes back with the named deferral above.
+/**
+ * @details Digitaliza uma constante bruta pi ou e com cota de erro honesta.
+ * @param requested_digits dígitos solicitados pelo chamador; valores <= 0 são recusados.
+ * @return TranscendentDigits com valor rotulado MachineApproximation e cota de erro, ou recusa nomeada.
+ * @note Composição com pi/e é recusa nomeada; o resultado nunca volta a exato.
+ */
 SYMMATH_API TranscendentDigits transcendental_digits(const Expression& expression,
                                                      long long requested_digits);
 
@@ -96,11 +108,19 @@ enum class NumvRefusal {
   UnsupportedForm          // qualquer outra forma (List, comparacoes, Extended, nulo…)
 };
 
+/**
+ * @details Devolve o nome canônico ASCII da recusa do avaliador numv.
+ * @return Nome ASCII da recusa, ou "?" para valor desconhecido.
+ */
 SYMMATH_API const char* numv_refusal_name(NumvRefusal refusal);   // nomes canônicos ASCII
 
 struct NumvEvaluated {
   bool available = false;
   NumvRefusal refusal = NumvRefusal::UnsupportedForm;
+  /**
+   * @details Devolve o nome da recusa, ou "" quando a avaliação está disponível.
+   * @return Nome da recusa, ou cadeia vazia quando disponível.
+   */
   const char* refusal_name_or_empty() const {
     return available ? "" : numv_refusal_name(refusal);
   }
@@ -127,11 +147,13 @@ struct NumvEvaluated {
   const char* rounding = "ieee754-round-nearest";   // modo declarationado (§4 do dono)
 };
 
-// Avalia root estruturalmente. `bindings` (opcional, molde Replacement {from=símbolo, to=valor})
-// transporta os símbolos da sessão com binding numérico; omissos ⇒ TODO símbolo é livre e recusa
-// nomeada. O chamador decide o QUE publicar: a face REPL publica a trilha double de TUDO
-// avaliável (inclusive o puro-exato, convertido com cota de erro — decisão do dono,
-// dez/2026: numv é para tudo); a trilha exata segue contrato p/ consumers.
+/**
+ * @details Avalia a árvore estruturalmente propagando trilha exata e aproximada.
+ * @param requested_digits dígitos solicitados pelo chamador.
+ * @param bindings bindings numéricos opcionais para símbolos, com padrão nullptr.
+ * @return NumvEvaluated com valor rotulado e cota de erro, ou recusa nomeada.
+ * @note Símbolo sem binding devolve ausência nomeada; a trilha exata nunca é promovida de aproximada.
+ */
 SYMMATH_API NumvEvaluated numv_eval(const Expression& root, long long requested_digits,
                                     const std::vector<Replacement>* bindings = nullptr);
 

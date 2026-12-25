@@ -51,19 +51,39 @@ using AtomId = std::uint32_t;
 
 class AtomInterner {
  public:
+  /**
+   * @details Devolve a instância global do interner de átomos.
+   * @return Instância única compartilhada por todo o processo.
+   */
   static AtomInterner& global();
 
-  // Interne `key` (insere se ausente) e devolve seu id estável. Contrato: single-thread.
+  /**
+   * @details Interne a chave, inserindo-a se ausente, e devolve seu identificador estável.
+   * @param key Chave a internar.
+   * @return Identificador estável da chave.
+   * @note Contrato single-thread: uso concorrente é proibido.
+   */
   AtomId intern(std::string_view key);
 
-  //Lookup sem inserir: nullopt quando a chave nunca foi internada.
+  /**
+   * @details Busca o identificador de uma chave sem inserí-la.
+   * @param key Chave buscada.
+   * @return Identificador da chave, ou std::nullopt se ela nunca foi internada.
+   */
   std::optional<AtomId> find(std::string_view key) const;
 
-  // Tabela inversa: texto da chave. LANÇA fora do domínio (recusa nomeada via canal único).
+  /**
+   * @details Devolve o texto da chave correspondente a um identificador.
+   * @param id Identificador internado.
+   * @return Texto da chave associada a `id`.
+   * @note Lança fora do domínio de identificadores internados.
+   */
   const std::string& key_of(AtomId id) const;
 
-  // Ordem LÉXICA das chaves — exatamente o operador< de std::string comparado antes de R1
-  // (char_traits<char>::lt = comparação unsigned byte-a-byte). Idênticos ids ⇒ ordem idêntica.
+  /**
+   * @details Compara dois identificadores pela ordem léxica de suas chaves.
+   * @return Verdadeiro quando a chave de `left` precede a de `right` na ordem léxica de std::string.
+   */
   bool atom_less(AtomId left, AtomId right) const;
 
  private:
@@ -71,13 +91,33 @@ class AtomInterner {
   std::deque<std::string> keys_;                       // append-only: referências estáveis
 };
 
-// Helpers livres (ergonomia nos consumidores internos; mesma política do singleton).
+/**
+ * @details Interne a chave na instância global e devolve seu identificador estável.
+ * @param key Chave a internar.
+ * @return Identificador estável da chave.
+ */
 AtomId atom_intern(std::string_view key);
-// Strict-less ENTRE IDS INTERNADOS: falsa para idênticos (ordem parcial-needed em fusões de
-// monômios — "antes" exige átomos DISTINTOS; igualdade é igualdade de id, unívoca na tabela).
+/**
+ * @details Testa se a chave de um identificador internado precede estritamente a de outro.
+ * @return Verdadeiro apenas quando as chaves são distintas e a de `left` precede a de `right` lexicamente.
+ */
 bool atom_key_before(AtomId left, AtomId right);
+/**
+ * @details Busca o identificador de uma chave na instância global sem inserí-la.
+ * @param key Chave buscada.
+ * @return Identificador da chave, ou std::nullopt se ela nunca foi internada.
+ */
 std::optional<AtomId> atom_id_of(std::string_view key);
+/**
+ * @details Devolve o texto da chave correspondente a um identificador internado.
+ * @param id Identificador internado.
+ * @return Texto da chave associada a `id`.
+ */
 const std::string& atom_key_text(AtomId id);
+/**
+ * @details Compara dois identificadores internados pela ordem léxica de suas chaves.
+ * @return Verdadeiro quando a chave de `left` precede a de `right` lexicamente.
+ */
 bool atom_key_less(AtomId left, AtomId right);
 
 }  // namespace symmath

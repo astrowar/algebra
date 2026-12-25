@@ -21,7 +21,10 @@ namespace symmath {
 namespace {
 
 #if defined(SYMMATH_TRACE) && SYMMATH_TRACE
-// Só no modo diagnostico: racionais -> Expression para o campo output do TraceStep.
+/**
+ * @details Converte uma lista de racionais em Expression para um TraceStep (diagnóstico).
+ * @return List de expressões.
+ */
 Expression rational_list(const std::vector<Rational>& values) {
   std::vector<Expression> out;
   for (const Rational& value : values) out.push_back(internal::trace_expression(value));
@@ -33,11 +36,18 @@ using detail::RatGrid;
 using detail::RatVec;
 
 
-// rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
+/**
+ * @details Indica se a matriz é quadrada.
+ * @return true se rows == cols.
+ */
 bool require_square(const Matrix& matrix) {
   return matrix.rows() == matrix.cols();
 }
 
+/**
+ * @details Monta um LinearSolution inconsistente com o posto dado.
+ * @return Solução com consistency Inconsistent e failure None.
+ */
 LinearSolution inconsistent_solution(long long rank) {
   LinearSolution solution;
   solution.consistency = Consistency::Inconsistent;
@@ -46,6 +56,10 @@ LinearSolution inconsistent_solution(long long rank) {
   return solution;
 }
 
+/**
+ * @details Converte um resultado ExactGauss em LinearSolution.
+ * @return Solução inconsistente se gauss inconsistente; senão consistente com particular e núcleo.
+ */
 LinearSolution gauss_solution(const detail::ExactGauss& gauss) {
   if (!gauss.consistent) return inconsistent_solution(gauss.rank);
   LinearSolution solution;
@@ -58,7 +72,10 @@ LinearSolution gauss_solution(const detail::ExactGauss& gauss) {
   return solution;
 }
 
-// Solucao unica de sistema quadrado nao singular (usada por lu_solve).
+/**
+ * @details Monta um LinearSolution único de sistema quadrado não singular.
+ * @return Solução consistente com posto igual ao tamanho.
+ */
 LinearSolution unique_solution(const RatVec& values) {
   LinearSolution solution;
   solution.consistency = Consistency::Consistent;
@@ -68,14 +85,22 @@ LinearSolution unique_solution(const RatVec& values) {
   return solution;
 }
 
+/**
+ * @details Troca duas linhas e a permutação correspondente.
+ * @param left Posição da primeira linha.
+ * @param right Posição da segunda linha.
+ */
 void swap_rows(RatGrid& grid, std::vector<long long>& permutation, std::size_t left,
                std::size_t right) {
   std::swap(grid[left], grid[right]);
   std::swap(permutation[left], permutation[right]);
 }
 
-// Um passo do Doolittle com pivotamento parcial (maior modulo): zera a coluna abaixo do pivo
-// e guarda L[i][k] na posicao (i,k). Falso quando a coluna inteira e zero => SINGULAR provado.
+/**
+ * @details Elimina uma coluna LU com pivoteamento parcial (maior módulo).
+ * @param column Coluna a eliminar.
+ * @return false se a coluna inteira é zero (singular provado).
+ */
 bool eliminate_lu_column(RatGrid& grid, std::vector<long long>& permutation, std::size_t column) {
   const std::size_t n = grid.size();
   std::size_t best = column;
@@ -99,6 +124,10 @@ struct LuWork {
   bool ok = false;
 };
 
+/**
+ * @details Decompõe uma matriz racional em LU com pivoteamento parcial.
+ * @return LuWork com ok = true, ou LuWork{} se uma coluna for singular.
+ */
 LuWork lu_decompose(RatGrid matrix) {
   LuWork work;
   work.factored = std::move(matrix);
@@ -111,6 +140,10 @@ LuWork lu_decompose(RatGrid matrix) {
   return work;
 }
 
+/**
+ * @details Extrai a matriz L unitária de uma matriz fatorada.
+ * @return Matriz L (1 na diagonal, multiplicadores abaixo).
+ */
 RatGrid lower_triangle_of(const RatGrid& factored) {
   const std::size_t n = factored.size();
   RatGrid lower(n, RatVec(n, Rational{}));
@@ -121,6 +154,10 @@ RatGrid lower_triangle_of(const RatGrid& factored) {
   return lower;
 }
 
+/**
+ * @details Extrai a matriz U de uma matriz fatorada.
+ * @return Matriz U (parte triangular superior).
+ */
 RatGrid upper_triangle_of(const RatGrid& factored) {
   const std::size_t n = factored.size();
   RatGrid upper(n, RatVec(n, Rational{}));
@@ -129,6 +166,10 @@ RatGrid upper_triangle_of(const RatGrid& factored) {
   return upper;
 }
 
+/**
+ * @details Resolve Lx = rhs por substituição direta.
+ * @return Solução x.
+ */
 RatVec forward_substitute(const RatGrid& lower, const RatVec& rhs) {
   RatVec result(rhs.size());
   for (std::size_t row = 0; row < rhs.size(); ++row) {
@@ -140,6 +181,10 @@ RatVec forward_substitute(const RatGrid& lower, const RatVec& rhs) {
   return result;
 }
 
+/**
+ * @details Resolve Ux = rhs por substituição retroativa.
+ * @return Solução x.
+ */
 RatVec back_substitute(const RatGrid& upper, const RatVec& rhs) {
   RatVec result(rhs.size());
   for (long long row = static_cast<long long>(rhs.size()) - 1; row >= 0; --row) {
@@ -156,6 +201,10 @@ RatVec back_substitute(const RatGrid& upper, const RatVec& rhs) {
 
 // --- Extracao de arrays de um sistema linear (coefficient_arrays) --------------------------
 
+/**
+ * @details Localiza a incógnita de um monômio linear.
+ * @return Índice da incógnita, −1 se átomo desconhecido e −2 se não linear.
+ */
 int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std::string>>& keys) {
   if (mono.size() != 1 || mono[0].second != 1u)
     return -2;   // nao-linear:expoente ou tamanho errado   // [ALLOC-R1] u32 na chave
@@ -165,6 +214,13 @@ int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std
   return -1;   // átomo desconhecido: parametrico, fora do escopo deste extrator
 }
 
+/**
+ * @details Extrai coeficientes e constante de uma equação do tipo EvEqual.
+ * @param keys Chaves das incógnitas, por referência.
+ * @param coefficients Coeficientes, acumulados por referência.
+ * @param constant Constante, acumulada por referência.
+ * @return true se a equação é linear e extraível; false se não EvEqual, não polynomializável ou átomo fora das chaves.
+ */
 bool extract_one_equation(const Expression& equation, const std::vector<std::optional<std::string>>& keys,
                           CanonBudget& budget, RatVec& coefficients, Rational& constant) {
   if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
@@ -181,6 +237,10 @@ bool extract_one_equation(const Expression& equation, const std::vector<std::opt
   return true;
 }
 
+/**
+ * @details Extrai o sistema linear completo a partir das equações.
+ * @return LinearSystem, ou failure InvalidArgument se alguma equação é não linear.
+ */
 LinearSystem extract_linear_system(const std::vector<Expression>& equations,
                                    const std::vector<std::optional<std::string>>& keys,
                                    CanonBudget& budget) {
@@ -204,6 +264,10 @@ LinearSystem extract_linear_system(const std::vector<Expression>& equations,
   return system;
 }
 
+/**
+ * @details Testa se as incógnitas são símbolos não nulos e distintos.
+ * @return true se todas são Symbol e sem duplicatas.
+ */
 bool is_linear_unknowns(const std::vector<Expression>& unknowns) {
   for (const Expression& unknown : unknowns)
     if (unknown.is_null() || unknown.type() != NodeType::Symbol) return false;
@@ -215,6 +279,10 @@ bool is_linear_unknowns(const std::vector<Expression>& unknowns) {
 
 // --- Bloco direito de [A|I] depois da reducao completa --------------------------------------
 
+/**
+ * @details Anexa a identidade à direita, formando [A|I].
+ * @return Matriz aumentada.
+ */
 RatGrid append_identity(RatGrid matrix) {
   const std::size_t n = matrix.size();
   for (std::size_t row = 0; row < n; ++row)
@@ -223,6 +291,10 @@ RatGrid append_identity(RatGrid matrix) {
   return matrix;
 }
 
+/**
+ * @details Extrai o bloco n×n de inversa de uma matriz reduzida.
+ * @return Bloco de inversa.
+ */
 RatGrid extract_inverse_block(const RatGrid& reduced, std::size_t n) {
   RatGrid inverse_grid(n, RatVec(n, Rational{}));
   for (std::size_t row = 0; row < n; ++row)
@@ -231,8 +303,11 @@ RatGrid extract_inverse_block(const RatGrid& reduced, std::size_t n) {
   return inverse_grid;
 }
 
-// Caminho racional EXATO: Gauss-Jordan sobre [A|I]; posto completo em pivôs de COEFICIENTES é
-// PROVA de invertibilidade (a unica forma que hoje merece MatrixStatus::Invertible).
+/**
+ * @details Inverte uma matriz racional por Gauss-Jordan sobre [A|I].
+ * @return InverseResult Invertible com valor, ou Singular se os pivôs de coeficientes forem menores que n.
+ * @note Só pivôs de coeficientes provam invertibilidade.
+ */
 InverseResult rational_inverse(const detail::RatGrid& grid) {
   InverseResult result;
   const std::size_t n = grid.size();
@@ -269,6 +344,10 @@ using PolyGrid = std::vector<std::vector<CanonPoly>>;
 constexpr long long kMat03MaxDim = 3;   // n > 3: gap documentado (custo combinatório vs flash)
 constexpr std::size_t kMat03Budget = 8192;
 
+/**
+ * @details Indica se uma entrada é símbolo ou racional.
+ * @return true se a entrada é Symbol ou Rational.
+ */
 bool mat03_allowed_entry(const Expression& entry) {
   return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
 }
@@ -279,6 +358,10 @@ struct Mat03Canon {
   CanonBudget budget{kMat03Budget};
 };
 
+/**
+ * @details Canonicaliza uma matriz quadrada de ordem 1..3 com entradas Rational|Symbol.
+ * @return Mat03Canon, ou nullopt fora do domínio ou do teto.
+ */
 std::optional<Mat03Canon> mat03_canonicalize(const Matrix& matrix) {
   const auto rows = static_cast<long long>(matrix.rows());
   if (rows < 1 || rows > kMat03MaxDim) return std::nullopt;
@@ -297,7 +380,10 @@ std::optional<Mat03Canon> mat03_canonicalize(const Matrix& matrix) {
   return canon;
 }
 
-// Submatriz obtida suprimindo UMA linha e UMA coluna (bloco dos cofatores / do det).
+/**
+ * @details Suprime uma linha e uma coluna de uma grade de CanonPoly.
+ * @return Subgrade.
+ */
 PolyGrid mat03_minor(const PolyGrid& grid, std::size_t row, std::size_t column) {
   PolyGrid minor;
   for (std::size_t i = 0; i < grid.size(); ++i) {
@@ -310,12 +396,19 @@ PolyGrid mat03_minor(const PolyGrid& grid, std::size_t row, std::size_t column) 
   return minor;
 }
 
+/**
+ * @details Negra os coeficientes de um polinômio.
+ * @return Polinômio negado.
+ */
 CanonPoly mat03_negated(CanonPoly poly) {
   for (auto& entry : poly) entry.second = canon_rat_neg(entry.second);
   return poly;
 }
 
-// Expansao de cofatores pela primeira linha; termina porque a submatriz encolhe a cada passo.
+/**
+ * @details Calcula o determinante por expansão de cofatores da primeira linha.
+ * @return Determinante, ou nullopt se orçamento ou forma falhar.
+ */
 std::optional<CanonPoly> mat03_det(PolyGrid grid, CanonBudget& budget) {
   if (grid.size() == 1) return grid[0][0];
   CanonPoly total;
@@ -329,7 +422,10 @@ std::optional<CanonPoly> mat03_det(PolyGrid grid, CanonBudget& budget) {
   return total;
 }
 
-// Forma formal: inv[row][col] = cofator(col,row)/det (adjugada transposta sobre o determinante).
+/**
+ * @details Monta a inversa formal adjugada/det.
+ * @return Matriz, ou nullopt se cofator ou render falhar.
+ */
 std::optional<Matrix> mat03_formal_inverse(Mat03Canon& canon, const Expression& det_expression) {
   const std::size_t n = canon.cells.size();
   std::vector<Vector> rows(n);
@@ -345,6 +441,12 @@ std::optional<Matrix> mat03_formal_inverse(Mat03Canon& canon, const Expression& 
   return value_of(Matrix::from_rows(rows));
 }
 
+/**
+ * @details Calcula a entrada 0-based (row, column) de matrix·inverse.
+ * @param row Linha, base 0.
+ * @param column Coluna, base 0.
+ * @return Entrada do produto.
+ */
 Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
                               std::size_t row, std::size_t column) {
   Expression accumulator;
@@ -358,8 +460,10 @@ Expression mat03_product_entry(const Matrix& matrix, const Matrix& inverse,
   return accumulator;
 }
 
-// PROVA da publicacao: cada entrada de A·B vale delta_ik como FUNCAO racional (oracle canonico).
-// Os denominadores da forma B introduzem implicitamente Nonzero(det) — a mesma fronteira Publicada.
+/**
+ * @details Prova que A·B = I entrada a entrada como função racional.
+ * @return true se todas as entradas provam delta_ik.
+ */
 bool mat03_identity_proven(const Matrix& matrix, const Matrix& inverse, CanonBudget& budget) {
   const auto height = static_cast<std::size_t>(matrix.rows());
   const auto width = static_cast<std::size_t>(matrix.cols());
@@ -372,6 +476,10 @@ bool mat03_identity_proven(const Matrix& matrix, const Matrix& inverse, CanonBud
   return true;
 }
 
+/**
+ * @details Inverte uma matriz paramétrica (Rational|Symbol, ordem <= 3) sob condição det ≠ 0.
+ * @return ConditionallyInvertible com prova, Singular se det identicamente zero, ou nullopt fora do domínio ou sem prova.
+ */
 std::optional<InverseResult> parametric_inverse(const Matrix& matrix) {
   auto canon = mat03_canonicalize(matrix);
   if (!canon) return std::nullopt;                       // fora do dominio: ausencia atual mantida
@@ -423,6 +531,10 @@ struct ParametricRref {
   CanonBudget budget;
 };
 
+/**
+ * @details Converte as linhas da matriz em formas CanonRatForm.
+ * @return Linhas, ou nullopt se entrada fora do domínio ou canonicalização falhar.
+ */
 std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, ParametricRref& work) {
   std::vector<SymRow> rows;
   for (long long row = 1; row <= matrix.rows(); ++row) {
@@ -439,7 +551,12 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
   return rows;
 }
 
-// Zera a coluna-pivô da linha-alvo: target -= target[pivot_column]·source (source tem pivo 1).
+/**
+ * @details Zera a coluna-pivô da linha-alvo usando a linha-pivô normalizada.
+ * @param pivot_column Coluna-pivô.
+ * @param budget Orçamento canônico, por referência.
+ * @return false se uma operação canônica falhar.
+ */
 bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_column,
                      CanonBudget& budget) {
   const CanonRatForm coefficient = target[pivot_column];
@@ -454,8 +571,11 @@ bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_col
   return true;
 }
 
-// Um passo de Gauss-Jordan sobre formas: normaliza a linha-pivô (pivo vira 1) e limpa a coluna
-// nas demais linhas. Cada pivo registra seu Nonzero(numerador) como condicao publicada.
+/**
+ * @details Normaliza a linha-pivô e limpa a coluna nas demais linhas.
+ * @return false se normalização ou limpeza falhar.
+ * @note Registra a coluna-pivô e o numerador para a condição Nonzero.
+ */
 bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivot_row) {
   SymRow& source = work.rows[pivot_row];
   const CanonRatForm pivot = source[column];
@@ -472,6 +592,10 @@ bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivo
   return true;
 }
 
+/**
+ * @details Executa Gauss-Jordan sobre formas racionais até a RREF.
+ * @return Forma reduzida, ou nullopt se uma operação canônica falhar.
+ */
 std::optional<ParametricRref> sld05_rref(ParametricRref work) {
   if (work.rows.empty()) return work;
   const std::size_t columns = work.rows[0].size();
@@ -489,6 +613,10 @@ std::optional<ParametricRref> sld05_rref(ParametricRref work) {
   return work;
 }
 
+/**
+ * @details Renderiza uma forma racional como Expression.
+ * @return 0 se zero, 1 se num = den, senão num/den; nullopt se o render falhar.
+ */
 std::optional<Expression> sld05_render_form(const CanonRatForm& form, const CanonAtoms& atoms) {
   if (canon_rat_form_is_zero(form)) return number(0);
   if (canon_is_zero(canon_poly_sub(form.num, form.den))) return number(1);   // x/x vale 1
@@ -498,7 +626,10 @@ std::optional<Expression> sld05_render_form(const CanonRatForm& form, const Cano
   return *numerator / *denominator;
 }
 
-// Acrescenta Nonzero(render(numerator)) à condição acumulada; false se o render falhar.
+/**
+ * @details Acrescenta um fato Nonzero(render(numerador)) à condição acumulada.
+ * @return false se o render falhar.
+ */
 bool append_nonzero_fact(Expression* combined, const CanonPoly& numerator, const CanonAtoms& atoms) {
   const auto subject = canon_render(numerator, atoms, CanonRenderOrder::DegreeDesc);
   if (!subject) return false;
@@ -507,10 +638,11 @@ bool append_nonzero_fact(Expression* combined, const CanonPoly& numerator, const
   return true;
 }
 
-// Junta os fatos Nonzero(numerador de pivô) em uma condição publicada única (MAT-04 reusa isto).
-// Pivôs CONSTANTES NÃO geram fato: valor literal não-nulo vale incondicionalmente no corpo (se
-// fosse zero, a eliminação já teria recusado o pivô) — publicar "!=const" seria ruído ou, se o
-// renderizador de chave-vazia falhar, exposição indevida. Só conteúdo simbólico vira condição.
+/**
+ * @details Junta fatos Nonzero de numeradores simbólicos em uma condição única.
+ * @return Condição conjunta, ou nullopt se o render falhar.
+ * @note Pivôs constantes não geram fato.
+ */
 std::optional<Expression> mat04_join_nonzero(const std::vector<CanonPoly>& numerators,
                                              const CanonAtoms& atoms) {
   Expression combined;
@@ -524,10 +656,18 @@ std::optional<Expression> mat04_join_nonzero(const std::vector<CanonPoly>& numer
   return combined;
 }
 
+/**
+ * @details Coleta as condições Nonzero dos numeradores de pivô.
+ * @return Condição conjunta, ou nullopt se o render falhar.
+ */
 std::optional<Expression> sld05_conditions(const ParametricRref& work) {
   return mat04_join_nonzero(work.pivot_numerators, work.atoms);
 }
 
+/**
+ * @details Publica um RowReduceResult a partir da RREF paramétrica.
+ * @return Resultado com rref, pivôs 1-based e condições, ou nullopt se o render falhar.
+ */
 std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
   std::vector<Vector> rows;
   for (const SymRow& line : work.rows) {
@@ -550,6 +690,10 @@ std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
   return result;
 }
 
+/**
+ * @details Reduz uma matriz paramétrica à RREF sob condições de pivô.
+ * @return RowReduceResult, ou nullopt fora do domínio ou do orçamento.
+ */
 std::optional<RowReduceResult> parametric_row_reduce(const Matrix& matrix) {
   ParametricRref work;
   work.budget.limit = kSld05Limit;
@@ -561,6 +705,10 @@ std::optional<RowReduceResult> parametric_row_reduce(const Matrix& matrix) {
   return sld05_publish(*reduced);
 }
 
+/**
+ * @details Canonicaliza o lado direito como polinômios.
+ * @return Vetor de CanonPoly, ou nullopt se canonicalização falhar.
+ */
 std::optional<std::vector<CanonPoly>> sld05_sides(const Vector& rhs, Mat03Canon& canon) {
   std::vector<CanonPoly> sides;
   for (const Expression& entry : rhs) {
@@ -571,7 +719,10 @@ std::optional<std::vector<CanonPoly>> sld05_sides(const Vector& rhs, Mat03Canon&
   return sides;
 }
 
-// Cramer sobre o kernel canonico: x_i = det(A com coluna i trocada por b) / det(A).
+/**
+ * @details Calcula a solução por Cramer (det com coluna trocada por b dividido por det(A)).
+ * @return Vetor, ou nullopt se determinante ou render falhar.
+ */
 std::optional<Vector> sld05_cramer(Mat03Canon& canon, const std::vector<CanonPoly>& sides,
                                    const Expression& det_expression) {
   Vector values;
@@ -587,7 +738,10 @@ std::optional<Vector> sld05_cramer(Mat03Canon& canon, const std::vector<CanonPol
   return values;
 }
 
-// Prova de publicacao: A·x − b == 0 como FUNCAO racional (oracle canonico, entrada a entrada).
+/**
+ * @details Prova que A·x − b == 0 entrada a entrada como função racional.
+ * @return true se todas as entradas provam zero.
+ */
 bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const Vector& rhs,
                            CanonBudget& budget) {
   std::vector<Vector> column(rhs.size(), Vector(1));
@@ -611,17 +765,20 @@ bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const
 // escolha existe no caminho: ausência estruturada ocorre só fora do domínio (forma opaca, orçamento,
 // dimensão além do teto documentado).
 
-// Célula do ramo MAT-04: CANON POLYNOMIAL PERMISSIVO (qualquer forma polynomializável — soma/produto
-// de símbolos também; átomos opacos preservam somness por homomorfismo de substituição).
-// NÃO usa o predicado estreito de MAT-03: entradas compostas como 2a são domínio legítimo aqui.
+/**
+ * @details Converte uma entrada polynomializável em forma racional canônica.
+ * @return Forma, ou nullopt se não polynomializável.
+ */
 std::optional<CanonRatForm> mat04_cell(const Expression& entry, ParametricRref& work) {
   const auto poly = canon_polynomial(entry, Assumptions{}, work.budget, &work.atoms);
   if (!poly) return std::nullopt;
   return canon_rat_form_from_poly(*poly);
 }
 
-// RREF da matriz AUMENTADA [A|b]: mesmo machinery de SLD-05, agora consumindo a última coluna como
-// lado direito — é ela que decide posto(A), inconsistência (pivô na coluna b) e família geral.
+/**
+ * @details Reduz a matriz aumentada [A|b] à RREF sobre funções racionais.
+ * @return Forma reduzida, ou nullopt fora do domínio ou do orçamento.
+ */
 std::optional<ParametricRref> mat04_augmented_rref(const Matrix& matrix, const Vector& rhs) {
   ParametricRref work;
   work.budget.limit = kSld05Limit;
@@ -640,7 +797,10 @@ std::optional<ParametricRref> mat04_augmented_rref(const Matrix& matrix, const V
   return sld05_rref(std::move(work));
 }
 
-// Solução particular da RREF: variáveis-pivô recebem o valor normalizado da linha, livres vão a 0.
+/**
+ * @details Lê a solução particular da RREF (pivôs com valor, livres zero).
+ * @return Vetor, ou nullopt se o render falhar.
+ */
 std::optional<Vector> mat04_particular(const ParametricRref& work, std::size_t cols) {
   Vector values(cols, number(0));
   for (std::size_t pivot_index = 0; pivot_index < work.pivots.size(); ++pivot_index) {
@@ -651,7 +811,10 @@ std::optional<Vector> mat04_particular(const ParametricRref& work, std::size_t c
   return values;
 }
 
-// Base do núcleo a partir da RREF: para cada coluna livre f, v[f]=1 e v[coluna-pivô]=−entrada(f).
+/**
+ * @details Monta a base do núcleo a partir das colunas livres da RREF.
+ * @return Base, ou nullopt se o render falhar.
+ */
 std::optional<std::vector<Vector>> mat04_nullspace(const ParametricRref& work, std::size_t cols) {
   std::vector<bool> is_pivot(cols, false);
   for (const long long column : work.pivots) is_pivot[static_cast<std::size_t>(column)] = true;
@@ -672,8 +835,11 @@ std::optional<std::vector<Vector>> mat04_nullspace(const ParametricRref& work, s
   return basis;
 }
 
-// Vereditopleto quando det ≡ 0 (MAT-03 barrava aqui): posto, consistência e família geral saem
-// PROVA DA RREF no corpo — cada publicação carrega seu Nonzero e passa pelo oráculo de resíduo.
+/**
+ * @details Decide posto, consistência e família geral por RREF aumentada no corpo de funções racionais.
+ * @return LinearSolution provada, ou nullopt fora do domínio ou sem prova.
+ * @note Pivô na coluna de b prova inconsistência.
+ */
 std::optional<LinearSolution> mat04_degenerate_verdict(const Matrix& matrix, const Vector& rhs) {
   auto reduced = mat04_augmented_rref(matrix, rhs);
   if (!reduced) return std::nullopt;
@@ -707,7 +873,10 @@ std::optional<LinearSolution> mat04_degenerate_verdict(const Matrix& matrix, con
   return solution;
 }
 
-// Renderiza uma linha de L e U: multipliers abaixo da diagonal, 1 na diagonal, linhas reduzidas em U.
+/**
+ * @details Renderiza uma forma em target.
+ * @return false se o render falhar.
+ */
 bool assign_rendered(Expression& target, const CanonRatForm& form, const ParametricRref& work) {
   const auto rendered = sld05_render_form(form, work.atoms);
   if (!rendered) return false;
@@ -715,6 +884,11 @@ bool assign_rendered(Expression& target, const CanonRatForm& form, const Paramet
   return true;
 }
 
+/**
+ * @details Renderiza uma linha de L e U.
+ * @return false se algum render falhar.
+ * @note A diagonal de L é 1; U usa as linhas reduzidas.
+ */
 bool mat04_render_lu_row(const ParametricRref& work,
                          const std::vector<std::vector<CanonRatForm>>& multipliers,
                          std::size_t row, std::size_t n, Vector& lower_line, Vector& upper_line) {
@@ -728,6 +902,10 @@ bool mat04_render_lu_row(const ParametricRref& work,
   return true;
 }
 
+/**
+ * @details Renderiza todas as linhas de L e U.
+ * @return false se alguma linha falhar.
+ */
 bool mat04_render_lu(const ParametricRref& work,
                      const std::vector<std::vector<CanonRatForm>>& multipliers,
                      long long n, std::vector<Vector>& lower_rows, std::vector<Vector>& upper_rows) {
@@ -742,7 +920,10 @@ bool mat04_render_lu(const ParametricRref& work,
   return true;
 }
 
-// PROVA da fatoracao: L.U == A entrada a entrada como funcao racional (oracle canonico).
+/**
+ * @details Prova que L·U == A entrada a entrada como função racional.
+ * @return true se todas as entradas provam igualdade.
+ */
 bool mat04_lu_proven(const Matrix& matrix, const LUFactors& factors, CanonBudget& budget) {
   for (long long row = 1; row <= matrix.rows(); ++row)
     for (long long column = 1; column <= matrix.cols(); ++column) {
@@ -757,6 +938,10 @@ bool mat04_lu_proven(const Matrix& matrix, const LUFactors& factors, CanonBudget
   return true;
 }
 
+/**
+ * @details Publica LUFactors com condições e prova L·U == A.
+ * @return Fatores, ou nullopt se condições, render ou prova falharem.
+ */
 std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const ParametricRref& work,
                                           const std::vector<CanonPoly>& conditions_material,
                                           const std::vector<std::vector<CanonRatForm>>& multipliers,
@@ -777,6 +962,10 @@ std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const Parametric
   return factors;
 }
 
+/**
+ * @details Executa Doolittle sem permutação registrando multiplicadores e condições.
+ * @return false se pivô diagonal zero ou operação canônica falhar.
+ */
 bool mat04_doolittle_sweep(ParametricRref& work, long long n,
                            std::vector<CanonPoly>& conditions_material,
                            std::vector<std::vector<CanonRatForm>>& multipliers) {
@@ -802,10 +991,11 @@ bool mat04_doolittle_sweep(ParametricRref& work, long long n,
   return true;
 }
 
-// LU simbolica por DOOLITTLE sem permutacao: o pivo de cada passo e a diagonal; quando ela e
-// formalmente zero a fatoracao exige TROCA de linhas cuja escolha depende de ORDEM POR MODULO
-// entre elementos — indecidivel sem hipoteses => ausencia honesta (pin adversarial existente).
-// Publicacao sob condicao Nonzero(diagonal): L.U == A entrada a entrada via oracle canonico.
+/**
+ * @details Fatora uma matriz paramétrica por Doolittle sem permutação.
+ * @return LUFactors sob condições, ou nullopt fora do domínio, teto (ordem <= 3) ou pivô zero.
+ * @note Troca exigiria ordem por módulo, indecidível.
+ */
 std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
   const long long n = matrix.rows();
   if (n > kMat03MaxDim) return std::nullopt;   // teto declarado no espirito MAT-03 (custo vs flash)
@@ -824,6 +1014,11 @@ std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
   return mat04_publish_lu(matrix, work, conditions_material, multipliers, n);
 }
 
+/**
+ * @details Resolve um sistema quadrado paramétrico por Cramer ou veredito degenerado.
+ * @return LinearSolution, ou nullopt se retangular ou sem prova.
+ * @note Determinante identicamente zero vai ao veredito degenerado.
+ */
 std::optional<LinearSolution> parametric_linear_system(const Matrix& matrix, const Vector& rhs) {
   if (matrix.rows() != matrix.cols()) return std::nullopt;   // retangular: fronteira pendente de arbitragem
   auto canon = mat03_canonicalize(matrix);
@@ -1016,12 +1211,11 @@ InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
   return parametric_inverse(matrix).value_or(InverseResult{});
 }
 
-// [ROAD-007] Determinante SIMBOLICO: cada entrada vira CanonPoly (canon_polynomial e a unica
-// verdade canonica; atomos como sin(x) entram OPAcos — o determinante é identidade polinomial nas
-// entradas, logo trata-las como variaveis e SOUND) e o cofator fecha por mat03_det, a MESMA
-// aritmetica dos cofatores ja provada em parametric_linear_system. Fronteiras honestas: teto
-// kMat03MaxDim (custo combinatorio declarado do MAT-03) e entrada nao polynomializavel =>
-// ausencia NotSupported, nunca palpite.
+/**
+ * @details Calcula o determinante simbólico por cofatores sobre CanonPoly.
+ * @return Determinante, ou nullopt se ordem fora de 1..3 ou entrada não polynomializável.
+ * @note Átomos opacos (sin(x)) são sound como variáveis.
+ */
 std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
   const long long n = matrix.rows();
   if (n < 1 || n > kMat03MaxDim) return std::nullopt;

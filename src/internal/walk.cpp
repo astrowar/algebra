@@ -8,20 +8,21 @@ namespace symmath {
 
 namespace {
 
-// Qualificação CUMULATIVA dos níveis (1..depth; raiz só com include_self) — porém atenção: a
-// aplicação NÃO é a semântica wolframiana de Apply[f, expr, {n}] em cadeias. A autoridade é o
-// early-return logo abaixo (rebuild_levels: "se replacement retorna, NÃO desce", walk.cpp l.~24):
-// o primeiro nó qualifying trocado ENCERRA aquela ramificação, então ancestrais trocados ENGOLEM
-// descendentes e, em cadeias, at_depth(k>=1) COLAPSA no comportamento de first_level/first-hit
-// (medição pinada: tests/engine_rewriting_test.cpp, cenário ANCESTRAL-BLOCK).
-// Para atingir um nível profundo isoladamente use replace_part (índice linear pré-order).
+/**
+ * @details Testa se uma profundidade qualifica sob o LevelSpec (cumulativo 1..depth; raiz só com include_self).
+ * @return Verdadeiro quando a profundidade está no intervalo do spec.
+ */
 bool qualifies(const LevelSpec& spec, long long depth) {
   if (depth == 0) return spec.include_self;
   if (spec.depth < 0) return true;             // -1: todos os niveis abaixo da raiz
   return depth <= spec.depth;                  // niveis 1..depth (raiz so com include_self)
 }
 
-// Reconstrucao pre-order: visita o no, depois recursa nos filhos com profundidade + 1.
+/**
+ * @details Reconstrói a árvore em pré-ordem, visitando o nó antes dos filhos e parando a ramificação quando uma substituição ocorre.
+ * @param depth Profundidade do nó atual (raiz = 0).
+ * @return Nó reescrito e filhos reconstruídos.
+ */
 Expression rebuild_levels(const Expression& node, const LevelSpec& spec, long long depth,
                           const LevelVisitor& visit) {
   if (node.is_null()) return node;
@@ -37,13 +38,22 @@ Expression rebuild_levels(const Expression& node, const LevelSpec& spec, long lo
 
 }  // namespace
 
+/**
+ * @details Reescreve os nós que qualificam sob o LevelSpec em pré-ordem, reconstruindo a árvore.
+ * @param spec Especificação de níveis (profundidade e inclusão da raiz).
+ * @param visit Chamável aplicado a cada nó qualificado; std::nullopt mantém o nó original.
+ * @return Árvore reescrita (nova, mesmo conteúdo quando nada qualifica).
+ */
 Expression rewrite_levels(const Expression& root, const LevelSpec& spec,
                           const LevelVisitor& visit) {
   return rebuild_levels(root, spec, 0, visit);
 }
 
-// Pos-ordem: filhos reescritos antes do no atual (LeftmostInnermost). Mesma regra de
-// qualificacao/retorno de rebuild_levels; substituicao no no encerra ali (filhos ja tratados).
+/**
+ * @details Reconstrói a árvore em pós-ordem, reescrevendo os filhos antes de visitar o nó atual.
+ * @param depth Profundidade do nó atual (raiz = 0).
+ * @return Nó reescrito com filhos já tratados.
+ */
 Expression rebuild_post(const Expression& node, const LevelSpec& spec, long long depth,
                         const PostLevelVisitor& visit) {
   if (node.is_null()) return node;
@@ -56,11 +66,21 @@ Expression rebuild_post(const Expression& node, const LevelSpec& spec, long long
   return (replacement && *replacement != rebuilt) ? *replacement : rebuilt;
 }
 
+/**
+ * @details Reescreve os nós que qualificam sob o LevelSpec em pós-ordem, filhos antes do nó atual.
+ * @param spec Especificação de níveis (profundidade e inclusão da raiz).
+ * @param visit Chamável aplicado a cada nó qualificado; std::nullopt mantém o nó original.
+ * @return Árvore reescrita (nova, mesmo conteúdo quando nada qualifica).
+ */
 Expression rewrite_postorder(const Expression& root, const LevelSpec& spec,
                              const PostLevelVisitor& visit) {
   return rebuild_post(root, spec, 0, visit);
 }
 
+/**
+ * @details Lista os ponteiros de nós da árvore em ordem pré-ordem.
+ * @return Índices lineares dos nós, raiz primeiro, filhos em ordem de aparecimento.
+ */
 std::vector<const Node*> linear_index(const Expression& root) {
   std::vector<const Node*> out;
   if (root.is_null()) return out;
@@ -75,6 +95,10 @@ std::vector<const Node*> linear_index(const Expression& root) {
 
 // --- corpos inline extraídos do header (declarações ficam no .hpp) ---
 
+/**
+ * @details Testa se uma forma já aparece numa lista de formas por igualdade estrutural.
+ * @return Verdadeiro quando algum elemento é igual a `form`.
+ */
 bool form_seen(const std::vector<Expression>& seen, const Expression& form) {
   return std::any_of(seen.begin(), seen.end(),
                      [&](const Expression& known) { return known == form; });

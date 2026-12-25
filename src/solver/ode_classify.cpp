@@ -67,15 +67,21 @@ struct OdeClassifyTerm {
 
 // ode_classify_contains_symbol: versão única mentions_symbol() em internal/ast_args.hpp.
 
-// Ex-free_side_of: lado direito tal como as classes o consomem — negativo da parcela
-// livre de eq (eq = parte-com-dependente + free_part = 0).
+/**
+ * @details Constrói o lado livre negado tal como as classes de EDO o consomem, expandindo o produto por −1 e tratando entrada nula como zero.
+ * @param free_part parcela livre de eq, onde eq é a parte com dependente mais a parcela livre igual a zero
+ * @return negativo expandido da parcela livre.
+ */
 Expression ode_classify_negated_free_side(const Expression& free_part) {
   if (free_part.is_null()) return number(0);
   return expand(make_mul({number(-1), free_part}));
 }
 
-// Ex-deq_nonzero_or_null: zero normalizado vira AUSENCIA declarada (spec.qx nulo), nao
-// number(0) — a lib distingue homogenea de nao-homogenea por qx.is_null().
+/**
+ * @details Converte zero normalizado em ausência declarada, devolvendo expressão nula em vez de number(0) para que a especificação distinga homogênea de não homogênea.
+ * @param value valor a normalizar
+ * @return expressão nula quando o valor é zero; o próprio valor caso contrário.
+ */
 Expression ode_classify_nonzero_or_null(const Expression& value) {
   if (value.is_null()) return Expression();
   const auto rat = expand(value).try_rational();
@@ -83,24 +89,43 @@ Expression ode_classify_nonzero_or_null(const Expression& value) {
   return value;
 }
 
+/**
+ * @details Expande uma expressão, preservando entrada nula como nula.
+ * @param e expressão a expandir
+ * @return expansão de e, ou nulo quando e é nulo.
+ */
 Expression ode_classify_fold(const Expression& e) {
   return e.is_null() ? Expression() : expand(e);
 }
 
+/**
+ * @details Soma duas expressões tratando entrada nula como ausência do termo, expandindo o resultado.
+ * @param a primeiro termo
+ * @param b segundo termo
+ * @return soma expandida, ou o único termo presente quando um deles é nulo.
+ */
 Expression ode_classify_add(const Expression& a, const Expression& b) {
   if (a.is_null()) return b;
   if (b.is_null()) return a;
   return ode_classify_fold(make_add({a, b}));
 }
 
+/**
+ * @details Indica se uma expressão é exatamente o símbolo dependente dado, por identidade de símbolo.
+ * @param e expressão a testar
+ * @param dependent símbolo dependente
+ * @return true somente para o símbolo dependente.
+ */
 bool ode_classify_is_dependent(const Expression& e, const Expression& dependent) {
   return e.type() == NodeType::Symbol && dependent.type() == NodeType::Symbol &&
          e.symbol_identity() == dependent.symbol_identity();
 }
 
-/* Achatar produtos aninhados ANTES de classificar fatores. Medido: 'dsolve(D(y,x,2)==4*y,y)' guardava
- * mul(-1,mul(4,y)) e o laço via UM fator (o Mul interno), que contém a dependente — caía em
- * nonlinear_dependent_term sem razão. Achatar é identidade algébrica (associação), não decisão nova. */
+/**
+ * @details Achata recursivamente produtos aninhados em uma lista de fatores, por associação.
+ * @param node nó a achatar
+ * @return fatores do produto; lista unitária para nó que não é produto; vazio para nulo.
+ */
 std::vector<Expression> ode_classify_collect_factors(const Expression& node) {
   if (node.is_null()) return {};
   if (node.type() == NodeType::Mul) {
@@ -114,18 +139,14 @@ std::vector<Expression> ode_classify_collect_factors(const Expression& node) {
   return {node};
 }
 
-/* [DSOLVE/D-COEF] Reconhecimento ESTRUTURAL do monômio c·y^(m) com cadeias D-aninhadas e coeficientes
- * dobrados NAS bases. Dois modos, medida pelo lote 180–185 do dono:
- *  • constants_only=true (sob base de Derivative): fatores livres-de-y NÃO podem depender da
- *    independente — d/dx(c(x)·y') ≠ c·y'' sem regra do produto. Ausência de expansão ⇒ recusa
- *    nomeada ('nonconstant_factor_under_derivative'), jamais família espúria (medido antes:
- *    D(x*D(y,x),x)+1==0 publicava '-x + C1' — a família da equação trocada).
- *  • constants_only=false (nível de termo): coeficientes livres-de-y quaisquer são legítimos —
- *    Cauchy-Euler x^k·y^(k) e afins permanecem IDÊNTICOS (sem derivação envolvida não há produto).
- * Ordens somam nos níveis (d/dx·dⁿ = d^(1+n)); overflow-checked → recusa. Base não-monomial
- * (sin(y), y*y, soma com y…) ⇒ false — o chamador publica a recusa nomeada existente.
- * Limite honesto do formato (registrado no lote anterior): o nó Derivative não guarda a variável
- * independente; o reconhecimento usa a `variable` declarada da Equação — mesmo contrato de D(y,x,n). */
+/**
+ * @details Reconhece estruturalmente um monômio c·y^m, incluindo cadeias de derivadas aninhadas e coeficientes dobrados nas bases, com modo estrito que exige coeficiente constante sob derivadas.
+ * @param node nó a reconhecer
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param constants_only se coeficientes sob derivadas devem ser constantes na independente
+ * @return par (coeficiente, ordem total), ou nullopt para base não monômial, ordem negativa ou overflow.
+ */
 std::optional<std::pair<Expression, long long>> ode_classify_monomial(
     const Expression& node, const Expression& dependent, const Expression& variable,
     bool constants_only) {
@@ -173,8 +194,13 @@ std::optional<std::pair<Expression, long long>> ode_classify_monomial(
   return std::nullopt;
 }
 
-/* Termo derivado com coeficiente transportado: o nó TOPO é um Derivative e a base é reconhecida
- * em MODO ESTRICTO (coeficiente sob D precisa ser constante em x — ver ode_classify_monomial). */
+/**
+ * @details Reconhece um termo derivado cujo nó topo é uma derivada e cuja base é reconhecida em modo estrito.
+ * @param term termo a reconhecer
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @return par (coeficiente, ordem), ou nullopt quando o topo não é derivada ou a base não fecha no modo estrito.
+ */
 std::optional<std::pair<Expression, long long>> ode_classify_derivative_term(
     const Expression& term, const Expression& dependent, const Expression& variable) {
   if (!is_derivative(term)) return std::nullopt;
@@ -183,19 +209,12 @@ std::optional<std::pair<Expression, long long>> ode_classify_derivative_term(
 
 /* [DECL-FIRST/cadeia] CONSTRUÇÃO formal de d^extra/dx^extra sobre expressões compostas
 
-/* =================== [DSOLVE/PRE-EXPANSAO] regra do produto sob D (lote 188–190 do dono) ===================
- * Medida: 'D(D(y,x)*x,x)' recusava <nonconstant_factor_under_derivative> — correto COMO LIMITE DE
- * FORMA, mas o dono ordenou que a recusa estrutural só ocorra quando NÃO HÁ CAMINHO REAL: expandir
- * pela regra do produto ANTES de classificar. Leibniz generalizado:
- *   d^k(c·g) = Σ_{j=0..k} C(k,j)·(d^j c)·(d^{k-j} g),
- * onde c é o fator suave livre-de-y (derivado pela MESMA face da lib — differentiate — provando
- * constância em x quando for símbolo: diff(k,x)=0 é a convenção da casa, precedente dos detectores
- * Euler/paramétricos) e g é a cadeia de derivação da dependente. O disparo é CIRÚRGICO: só nós
- * Derivative cujos rasts falham no modo estrito MAS dobram monômio no permissivo com fator
- * dependente de x; qualquer outra forma (soma não-monomial, sin(y), y²…) segue na recusa nomeada
- * antiga — anti-scope: nada de novo motror além do produto com um núcleo de derivação.
- * Overflow/cotacota: k ≤ 64 e diferenciações iteradas com ausência tipada → aborta a expansão e
- * mantém a recusa antiga (anti-bloqueio). */
+/**
+ * @details Calcula o coeficiente binomial C(n, k) por recorrência multiplicativa exata, para n até 64.
+ * @param n inteiro maior ou igual a zero
+ * @param k índice do coeficiente
+ * @return C(n, k); zero quando k está fora de [0, n].
+ */
 long long ode_classify_binomial_small(long long n, long long k) {
   /* C(n,k) por recorrência multiplicativa exata (cada prefixo divide inteiro); n ≤ 64 garantido
    * pelo chamador — sem overflow medida (C(64,32) < 2^63). */
@@ -207,8 +226,14 @@ long long ode_classify_binomial_small(long long n, long long k) {
   return r;
 }
 
-/* Expande d^k(base) pela decomposição (fatores suaves livres-de-y) × (cadeia da dependente) —
- * Leibniz generalizado. Retorna false quando não há decomposição legítima (mantém a recusa antiga). */
+/**
+ * @details Expande a derivada de ordem k de uma base pela regra de Leibniz generalizada, decompondo-a em fatores suaves livres da dependente vezes a cadeia de derivação.
+ * @param base base da derivada
+ * @param k ordem da derivada
+ * @param dependent símbolo dependente
+ * @param variable variável de diferenciação
+ * @return expansão como soma de termos binomiais, ou nullopt quando não há decomposição legítima.
+ */
 std::optional<Expression> ode_classify_expand_from_base(const Expression& base, long long k,
                                                        const Expression& dependent,
                                                        const Expression& variable) {
@@ -263,10 +288,13 @@ std::optional<Expression> ode_classify_expand_from_base(const Expression& base, 
   return ode_classify_fold(make_add(terms));
 }
 
-/* Tenta-expandir UM nó Derivative cujos rasts falham no modo estrito. Bases MUL decompõem direto;
- * bases ADD distribuem pela linearidade (d^k(a+b)=d^k a+d^k b) — medido no triplamente-aninhado
- * 'D(D(D(y,x)*x,x),x)': o filho interno já expandido vira soma no base do externo. Qualquer forma
- * sem decomposição legítima retorna false e segue na recusa nomeada antiga. */
+/**
+ * @details Tenta expandir um único nó de derivada que falha no modo estrito, distribuindo pela linearidade quando a base é soma e por Leibniz quando é produto.
+ * @param node nó de derivada a expandir
+ * @param dependent símbolo dependente
+ * @param variable variável de diferenciação
+ * @return expansão do nó, ou nullopt quando a ordem está fora de [1, 64] ou não há decomposição legítima.
+ */
 std::optional<Expression> ode_classify_expand_deriv_node(const Expression& node,
                                                         const Expression& dependent,
                                                         const Expression& variable) {
@@ -295,9 +323,13 @@ std::optional<Expression> ode_classify_expand_deriv_node(const Expression& node,
   return ode_classify_expand_from_base(base, k, dependent, variable);
 }
 
-/* Percorre a árvore reescrevendo os nós Derivative expansíveis (bottom-up nos contêineres que
- * aparecem em equações: Add/Mul). Formas fora disso seguem INTACTAS — a pré-expansão nunca muda
- * uma equação que já classifica (goldens byte-a-bytes por construção). */
+/**
+ * @details Percorre uma árvore reescrevendo de baixo para cima os nós de derivada expansíveis dentro de somas e produtos, deixando formas fora disso intactas.
+ * @param in árvore a percorrer
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @return árvore reescrita e flag indicando se alguma expansão ocorreu.
+ */
 std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
                                                        const Expression& dependent,
                                                        const Expression& variable) {
@@ -344,9 +376,11 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
   }
 }
 
-/* Ilhas do mundo aproximado (Numeric) ou estendido (Extended): a rota paramétrica exige símbolo
- * livre; promoção silenciosa entre mundos é proibida — este guard mantém os casos aproximados na
- * recusa antiga nomeada. */
+/**
+ * @details Indica se uma árvore contém ilhas do mundo aproximado ou estendido (nós Numeric ou Extended).
+ * @param node árvore a inspecionar
+ * @return true quando há nó Numeric ou Extended em qualquer profundidade.
+ */
 bool ode_classify_contains_approximation(const Expression& node) {
   if (!node) return false;
   if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
@@ -356,16 +390,11 @@ bool ode_classify_contains_approximation(const Expression& node) {
   return false;
 }
 
-/* =================== DISFARCES: termos complexos que são simples ===================
- * Medido: 'D(y,x,2)+cos(0*x)*y==0' caía em coefficient_unsupported_form e
- * 'D(y,x,2)+((x+1)/(x+cos(0*x)))*y==0' publicava cos(((x+1)*(x+cos(0*x))^(-1))^(1/2)*x)
- * — o coeficiente É 1 (cos(0*x)=1), mas a canonicalização padrão não dobra o quociente
- * (x+1)*(x+1)^(-1). Pipeline por subexpressão LIVRE da dependente e de Derivative:
- *   full_simplify (cos(0*x)->1, sin(0*x)->0, exp(0*x)->1) + cancel ((x+1)*(x+1)^(-1)->1).
- * Subárvores com dependente/derivada NÃO são dobradas no topo — só seus filhos livres
- * (o fator cos(0*x) de cos(0*x)*y dobra; o termo y permanece). Identidades onde a
- * expressão original é definida; o portão final continua sendo a prova de resíduo da
- * lib sobre o spec resultante. */
+/**
+ * @details Indica se uma subárvore contém algum nó de derivada.
+ * @param e expressão a inspecionar
+ * @return true quando há derivada em qualquer profundidade.
+ */
 bool ode_classify_subtree_has_derivative(const Expression& e) {
   if (e.is_null()) return false;
   if (is_derivative(e)) return true;
@@ -374,10 +403,12 @@ bool ode_classify_subtree_has_derivative(const Expression& e) {
   return false;
 }
 
-/* Par recíproco: A e A^(-1), ou A^k e A^(-k) com k racional. Cancelar o par é
- * identidade onde a expressão é definida; `cancel()` sozinho distribui o
- * numerador em vez de cancelar (medido: (x+1)*(x+1)^(-1)*sin(x) ->
- * (sin(x)*x+sin(x))*(x+1)^(-1)). */
+/**
+ * @details Indica se dois fatores são recíprocos: A e A⁻¹, ou potências A^k e A^(−k) de expoentes racionais opostos.
+ * @param a primeiro fator
+ * @param b segundo fator
+ * @return true somente para par recíproco.
+ */
 bool ode_classify_reciprocal_pair(const Expression& a, const Expression& b) {
   auto as_pow = [](const Expression& e, Expression* base, Rational* exp) -> bool {
     if (e.type() != NodeType::Pow || ast_arg_count(e) != 2u) return false;
@@ -401,9 +432,12 @@ bool ode_classify_reciprocal_pair(const Expression& a, const Expression& b) {
   return false;
 }
 
-/* Cancela pares recíprocos em uma lista de fatores (achatada). Retorna false
- * sem tocar `kept` quando nenhum par cancela. Fatores com derivada nunca
- * participam de par. */
+/**
+ * @details Cancela pares recíprocos de uma lista achatada de fatores, sem tocar fatores que contêm derivadas.
+ * @param factors fatores achatados
+ * @param kept saída com os fatores sobreviventes
+ * @return true somente quando pelo menos um par cancelou; kept intacto quando não há cancelamento.
+ */
 bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
                                   std::vector<Expression>* kept) {
   std::vector<bool> drop(factors.size(), false);
@@ -426,6 +460,12 @@ bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
   return true;
 }
 
+/**
+ * @details Dobra disfarces algébricos de subexpressões livres da dependente — simplificação, cancelamento e pares recíprocos — sem tocar nós de derivada nem topos que mencionam a dependente.
+ * @param e expressão a dobrar
+ * @param dependent símbolo dependente
+ * @return expressão com disfarces livres dobrados.
+ */
 Expression ode_classify_fold_disguises(const Expression& e, const Expression& dependent) {
   if (e.is_null() || is_derivative(e)) return e;  /* D: pré-expansão já tratou; não tocar */
   if (ast_arg_count(e) == 0) return e;            /* Symbol/número: folha */
@@ -470,10 +510,11 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
   return folded.is_null() ? node : folded;
 }
 
-/* Distribui Mul sobre Add (identidade algébrica), sem tocar dentro de Derivative:
- * 'D(y,x)+(-1)*(sin(x)*y+cos(x))' vira termos separados — sem isto, o lado direito
- * com soma caía em nonlinear_dependent_term. Parenteses em potências/funções são
- * apenas redescidos; (a+b)^2 NÃO é expandido aqui (só produto sobre soma). */
+/**
+ * @details Distribui produtos sobre somas por identidade algébrica, sem tocar dentro de nós de derivada.
+ * @param e expressão a distribuir
+ * @return expressão distribuída; potências de soma não são expandidas.
+ */
 Expression ode_classify_distribute(const Expression& e) {
   if (e.is_null() || is_derivative(e)) return e;
   if (e.type() == NodeType::Add) {
@@ -538,8 +579,13 @@ struct OdeTermCollection {
   bool product_rule_gap = false;
 };
 
-/* [R6] Fase 1 — COLETA: achata a soma em termos (derivadas, y, parcelas livres) e poda
- * termos de coeficiente zero. Não decide classe: só registra o que a sintaxe diz. */
+/**
+ * @details Coleta os termos de uma equação de EDO: pré-expande derivadas pela regra do produto, dobra disfarces livres, distribui e registra derivados, dependente e parcela livre, podando termos de coeficiente zero.
+ * @param eq equação como soma igual a zero
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @return coleta de termos com sinalizadores de forma não reconhecida e de lacuna da regra do produto.
+ */
 OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& dependent,
                                     const Expression& variable) {
   OdeTermCollection collection;
@@ -665,9 +711,12 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
   return collection;
 }
 
-/* [R6] Fase 2 — DECISÃO: sobre os termos coletados, escolhe a classe na ordem registrada
- * (Direct > ConstantCoefficients > Cauchy-Euler > Hermite/Airy/Paramétrico >
- * FirstOrderLinear). A ordem é o contrato: não reordenar sem re-medir os pins. */
+/**
+ * @details Decide a classe de uma EDO a partir dos termos coletados, na ordem registrada Direct, ConstantCoefficients, Cauchy-Euler, Hermite/Airy/paramétrico e FirstOrderLinear, com recusas nomeadas para as demais formas.
+ * @param out resultado a preencher
+ * @param collection termos coletados
+ * @param variable variável independente
+ */
 void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& collection,
                       const Expression& variable) {
     if (collection.product_rule_gap) {
@@ -970,16 +1019,13 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
     return;
 }
 
-/* =================== FALLBACK DE PRIMEIRA ORDEM ===================
- * Só roda quando a coleta linear já recusou. Extrai a forma N(x,y)·y' + M(x,y) = 0
- * (um único termo derivado de ordem 1; M/N livres de derivada) e prova cada
- * família candidata por canonicalização — sem palpite:
- *   exata:       dM/dy == dN/dx (derivação) e N depende de y;
- *   linear:      slope R=-M/N satisfaz dR/dy livre de y (linearidade em y);
- *   separável:   R = f(x)·g(y) por fatoramento termo a termo;
- *   Bernoulli:   R = c1·y + cn·y^n (n racional ≠ 0,1), sem termo constante;
- *   homogênea:   R(kx,ky) ≡ R(x,y) (grau 0) e F(v)=R(1,v) reverte para R.
- * Cada detector só escreve em `out` no sucesso; na falha a recusa original fica. */
+/**
+ * @details Remove cadeias de derivadas aninhadas até o símbolo dependente, somando as ordens, para confirmar que um nó é uma derivada pura da dependente.
+ * @param node cadeia de derivadas a descascar
+ * @param dependent símbolo dependente
+ * @param order_out saída com a ordem total
+ * @return true somente quando a cadeia termina no símbolo dependente com ordens inteiras não negativas.
+ */
 bool ode_classify_peel_first_order_chain(const Expression& node, const Expression& dependent,
                                          long long* order_out) {
   Expression cur = node;
@@ -1010,6 +1056,12 @@ struct FirstOrderShape {
   Expression rest;   /* M: soma dos termos livres de derivada (eq = N*y' + M) */
 };
 
+/**
+ * @details Extrai a forma de primeira ordem N(x,y)·y' + M(x,y) = 0 de uma equação, com exatamente um fator derivado de ordem 1 e o resto livre de derivadas.
+ * @param eq equação a extrair
+ * @param dependent símbolo dependente
+ * @return forma extraída com coeficiente e resto; ok falso quando há mais de um fator derivado ou ordem diferente de 1.
+ */
 FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
                                                  const Expression& dependent) {
   FirstOrderShape shape;
@@ -1073,10 +1125,24 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
   return shape;
 }
 
+/**
+ * @details Indica se a diferença de duas expressões é identicamente zero, pela prova de resíduo zero da casa.
+ * @param a primeira expressão
+ * @param b segunda expressão
+ * @return true somente quando a − b simplifica identicamente para zero.
+ */
 bool ode_classify_zero_diff(const Expression& a, const Expression& b) {
   return residual_zero_basic(make_add({a, make_mul({number(-1), b})}));
 }
 
+/**
+ * @details Testa a família exata M(x,y)·dx + N(x,y)·dy = 0 pela igualdade provada das derivadas cruzadas ∂M/∂y = ∂N/∂x, exigindo que N dependa de y.
+ * @param shape forma de primeira ordem extraída
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando a exatidão é provada.
+ */
 bool ode_classify_try_exact(const FirstOrderShape& shape, const Expression& dependent,
                             const Expression& variable, OdeClassificationResult& out) {
   if (!mentions_symbol(shape.coeff, dependent)) return false;  /* N livre de y: linear, não exata */
@@ -1093,6 +1159,14 @@ bool ode_classify_try_exact(const FirstOrderShape& shape, const Expression& depe
   return true;
 }
 
+/**
+ * @details Testa se uma inclinação dy/dx é linear em y, isto é, sua derivada em y é livre de y e não nula, e extrai p e q da forma y' + p·y = q.
+ * @param slope inclinação dy/dx
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando a inclinação é linear em y.
+ */
 bool ode_classify_try_linear_slope(const Expression& slope, const Expression& dependent,
                                    const Expression& variable, OdeClassificationResult& out) {
   const Expression a = full_simplify(differentiate(slope, dependent));
@@ -1110,13 +1184,27 @@ bool ode_classify_try_linear_slope(const Expression& slope, const Expression& de
   return true;
 }
 
+/**
+ * @details Calcula a razão de duas expressões quando ela é um racional exato.
+ * @param num numerador
+ * @param den denominador
+ * @return racional num/den, ou nullopt quando a razão não é racional.
+ */
 std::optional<Rational> ode_classify_rational_ratio(const Expression& num, const Expression& den) {
   const Expression q = full_simplify(make_mul({num, make_pow(den, number(-1))}));
   if (q.is_null()) return std::nullopt;
   return q.try_rational();
 }
 
-/* Divide um somando em (parte-x, parte-y); falha se algum fator mistura as duas. */
+/**
+ * @details Divide um somando em parte que depende só de x e parte que depende só de y, expandindo quando necessário.
+ * @param summand somando a dividir
+ * @param variable variável independente
+ * @param dependent símbolo dependente
+ * @param x_part saída com a parte em x
+ * @param y_part saída com a parte em y
+ * @return true somente quando nenhum fator mistura x e y.
+ */
 bool ode_classify_split_xy(const Expression& summand, const Expression& variable,
                            const Expression& dependent, Expression* x_part, Expression* y_part) {
   Expression e = summand;
@@ -1141,6 +1229,11 @@ bool ode_classify_split_xy(const Expression& summand, const Expression& variable
   return true;
 }
 
+/**
+ * @details Achata recursivamente uma soma em sua lista de somandos.
+ * @param e expressão a achatar
+ * @return lista de somandos; lista unitária quando a expressão não é soma.
+ */
 std::vector<Expression> ode_classify_flatten_add(const Expression& e) {
   std::vector<Expression> out;
   if (e.type() == NodeType::Add) {
@@ -1154,6 +1247,14 @@ std::vector<Expression> ode_classify_flatten_add(const Expression& e) {
   return out;
 }
 
+/**
+ * @details Testa separabilidade de uma inclinação a partir de seus somandos, extraindo fator-y ou fator-x comum por razões racionais entre somandos.
+ * @param summands somandos da inclinação
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando um fator comum extrai a forma f(x)·g(y) com soma não nula.
+ */
 bool ode_classify_try_separable_from_summands(const std::vector<Expression>& summands,
                                               const Expression& dependent,
                                               const Expression& variable, OdeClassificationResult& out) {
@@ -1221,6 +1322,14 @@ bool ode_classify_try_separable_from_summands(const std::vector<Expression>& sum
   return false;
 }
 
+/**
+ * @details Testa separabilidade de uma inclinação em duas passadas, sem distribuir primeiro e depois distribuída, dobrando disfarces antes de cada passada.
+ * @param slope inclinação dy/dx
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando uma das passadas prova separabilidade.
+ */
 bool ode_classify_try_separable(const Expression& slope, const Expression& dependent,
                                 const Expression& variable, OdeClassificationResult& out) {
   /* Duas passadas: (1) sem distribuir — preserva gy natural de (y^2-1)/y;
@@ -1235,6 +1344,14 @@ bool ode_classify_try_separable(const Expression& slope, const Expression& depen
       ode_classify_flatten_add(ode_classify_distribute(folded)), dependent, variable, out);
 }
 
+/**
+ * @details Testa se uma inclinação é de Bernoulli: soma de termo linear c₁·y e termo de potência única cₙ·yⁿ com n racional diferente de 0 e 1, sem termo constante.
+ * @param slope inclinação dy/dx
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando a forma Bernoulli fecha com expoente e coeficientes extraídos.
+ */
 bool ode_classify_try_bernoulli(const Expression& slope, const Expression& dependent,
                                 const Expression& variable, OdeClassificationResult& out) {
   const std::vector<Expression> summands = ode_classify_flatten_add(ode_classify_distribute(
@@ -1301,6 +1418,14 @@ bool ode_classify_try_bernoulli(const Expression& slope, const Expression& depen
   return true;
 }
 
+/**
+ * @details Testa se uma inclinação é homogênea: invariante sob escalas comuns (kx, ky) e reversível pela substituição y ↦ v em y/x.
+ * @param slope inclinação dy/dx
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando homogeneidade e reversibilidade são provadas.
+ */
 bool ode_classify_try_homogeneous(const Expression& slope, const Expression& dependent,
                                   const Expression& variable, OdeClassificationResult& out) {
   if (!mentions_symbol(slope, variable) || !mentions_symbol(slope, dependent)) return false;
@@ -1326,6 +1451,14 @@ bool ode_classify_try_homogeneous(const Expression& slope, const Expression& dep
   return true;
 }
 
+/**
+ * @details Tenta classificar uma equação de primeira ordem extraindo sua forma e testando, em ordem, exata, linear, separável, Bernoulli e homogênea.
+ * @param eq equação a classificar
+ * @param dependent símbolo dependente
+ * @param variable variável independente
+ * @param out resultado a preencher
+ * @return true somente quando uma das famílias de primeira ordem fecha.
+ */
 bool ode_classify_try_first_order(const Expression& eq, const Expression& dependent,
                                   const Expression& variable, OdeClassificationResult& out) {
   const Expression norm = ode_classify_fold_disguises(

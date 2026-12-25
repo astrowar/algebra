@@ -11,7 +11,11 @@ namespace symmath {
 
 namespace {
 
-// Hojas semanticas: nada aplicado, identidade quando exigida pela especie.
+/**
+ * @details Verifica folhas sem operandos e identidade simbólica quando exigida.
+ * @param expression Expressão examinada.
+ * @return true apenas para Rational, Symbol ou Constant bem formados.
+ */
 bool leaf_invariants_hold(const Expression& expression) {
   switch (expression.type()) {
     case NodeType::Rational:
@@ -24,8 +28,11 @@ bool leaf_invariants_hold(const Expression& expression) {
   }
 }
 
-// Hold exige um MODO TIPADO valido em args[0]: literal Rational inteiro dentro do intervalo
-// do enumerador HoldKind. O modo viaja como numero de proposito — nenhum texto participa.
+/**
+ * @details Testa se o modo de um Hold é um Rational inteiro dentro do intervalo de HoldKind.
+ * @param expression Expressão examinada.
+ * @return true quando args[0] é modo tipado válido.
+ */
 bool hold_mode_is_typed(const Expression& expression) {
   if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != NodeType::Rational)
     return false;
@@ -38,8 +45,11 @@ bool hold_mode_is_typed(const Expression& expression) {
          value <= static_cast<long long>(HoldKind::Rest);
 }
 
-// Termos de funcao: Lambda carrega parametros opcionais + corpo obrigatorio (>= 1 operando);
-// Apply carrega o termo aplicado + argumentos OPCIONAIS (apply_function(f,{}) eh legitimo).
+/**
+ * @details Verifica termos de função e modo de Hold.
+ * @param expression Expressão examinada.
+ * @return true para Lambda, Apply e Hold bem formados.
+ */
 bool term_invariants_hold(const Expression& expression) {
   const auto arity = ast_arg_count(expression);
   switch (expression.type()) {
@@ -53,10 +63,11 @@ bool term_invariants_hold(const Expression& expression) {
   }
 }
 
-// Operadores/estruturas compostas. Add/Mul exigem arity >= 1 no contrato-de-ESPÉCIE (a detecção
-// reporta a violação estrutural); atenção [DEC-52/GAP-AM]: isto NÃO é recusa — na convenção de
-// anel a camada canônica publica add({})≡0 / mul({})≡1 como identidades (ver contrato declarado
-// em node_invariants.hpp). LIST aceita aridade zero (sequencia vazia e um valor legitimo).
+/**
+ * @details Verifica operadores e estruturas compostas por aridade.
+ * @param expression Expressão examinada.
+ * @return true para Add, Mul, List, Pow, Inactive, Extended ou Numeric bem formados.
+ */
 bool structural_invariants_hold(const Expression& expression) {
   const std::size_t arity = ast_arg_count(expression);
   switch (expression.type()) {
@@ -77,7 +88,11 @@ bool structural_invariants_hold(const Expression& expression) {
   }
 }
 
-// Especies restantes, cada uma com sua regra propria (nada de regras compartilhadas por conveniencia).
+/**
+ * @details Verifica espécies restantes por suas regras próprias.
+ * @param expression Expressão examinada.
+ * @return true para Fn, Derivative, RootOf, Complex ou Piecewise bem formados.
+ */
 bool special_invariants_hold(const Expression& expression) {
   const std::size_t arity = ast_arg_count(expression);
   switch (expression.type()) {

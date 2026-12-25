@@ -11,17 +11,36 @@ namespace symmath {
 // antigo shared_ptr<Node>; NodePtr segue sendo a forma const adotada (IntrusivePtr<const Node>).
 using MutableNode = IntrusivePtr<Node>;
 
+/**
+ * @details Adota um handle mutável de nó para a forma const sem recontar referências.
+ * @param node Handle mutável a adotar por transferência.
+ * @return Handle const do mesmo nó.
+ */
 NodePtr adopt(MutableNode node);
 
-// Operandos nulos são entrada inválida: lançam na construção, conforme a política de falhas.
-// Ausência de resultado é coisa de RETORNO (Expression()), nunca de operando.
+/**
+ * @details Acrescenta um operando a um nó em construção, rejeitando operandos nulos.
+ * @param node Nó em construção.
+ * @param operand Operando a acrescentar.
+ * @param context Contexto usado na mensagem de recusa.
+ */
 void push_operand(const MutableNode& node, const Expression& operand,
                   const char* context);
 
+/**
+ * @details Cria um nó mutável vazio do tipo indicado.
+ * @param type Tipo do nó a criar.
+ * @return Handle mutável do novo nó.
+ */
 MutableNode new_node(NodeType type);
 
-// Reconstrói o nó-fonte com NOVOS operandos preservando todo o payload escalar: cópia direta
-// do Node (fiel a campos futuros — nada de listas de campos espalhadas por walkers).
+/**
+ * @details Reconstrói um nó-fonte com novos operandos, preservando todo o seu payload escalar.
+ * @param source Nó-fonte a copiar.
+ * @param children Novos operandos.
+ * @param context Contexto usado nas recusas de operandos.
+ * @return Novo nó com os operandos indicados.
+ */
 NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& children,
                      const char* context);
 

@@ -84,6 +84,10 @@ struct CoupledShape {
   Expression variable;            // x
 };
 
+/**
+ * @details Extrai a ordem única de um Derivative quando é inteira e cabe em long long.
+ * @return Ordem do Derivative, ou std::nullopt para forma ou valor inválido.
+ */
 std::optional<long long> single_unit_order(const Expression& derivative) {
   if (ast_arg_count(derivative) != 2 || !is_list(ast_arg_at(derivative, 1))) return std::nullopt;
   const Expression orders = ast_arg_at(derivative, 1);   // [função, lista de ordens]
@@ -93,7 +97,10 @@ std::optional<long long> single_unit_order(const Expression& derivative) {
   return order->numerator().to_long_long();
 }
 
-// Uma equação vale como linha do sistema iff EvEqual(Derivative[1][unknown], rhs).
+/**
+ * @details Verifica se a equação é uma linha de primeira ordem para o unknown dado.
+ * @return true quando a equação é EvEqual(Derivative[1][unknown], rhs).
+ */
 bool derivative_row_for(const Expression& equation, const Expression& unknown) {
   if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
   if (ast_arg_count(equation) != 2 || !is_derivative(ast_arg_at(equation, 0))) return false;
@@ -103,8 +110,10 @@ bool derivative_row_for(const Expression& equation, const Expression& unknown) {
   return order && *order == 1;
 }
 
-// Pareamento BIJETIVO: cada unknown casa com exatamente uma linha de primeira ordem. Ordem das
-// equações na entrada é livre; a saída segue a ordem DECLARADA de unknowns (determinismo C1).
+/**
+ * @details Pareia cada unknown com exatamente uma equação de primeira ordem, na ordem declarada.
+ * @return CoupledShape com lados direitos e identidades, ou std::nullopt para forma fora do escopo.
+ */
 std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
   if (system.unknowns.empty() || system.variable.type() != NodeType::Symbol) return std::nullopt;
   if (system.equations.size() != system.unknowns.size()) return std::nullopt;
@@ -128,7 +137,10 @@ std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
   return shape;
 }
 
-// Condição i: cond_equal(custom_function(id(y_i), {anchor}), value) com anchor/value racionais.
+/**
+ * @details Lê uma condição como par identificador, âncora e valor racionais.
+ * @return Tupla identificador, âncora e valor, ou std::nullopt para forma não canônica.
+ */
 std::optional<std::tuple<Identifier, Rational, Rational>> parse_condition(const Expression& condition) {
   if (condition.type() != NodeType::Fn || condition.fn_kind() != FnKind::EvEqual) return std::nullopt;
   if (ast_arg_count(condition) != 2 || !is_custom_function(ast_arg_at(condition, 0)))
@@ -146,8 +158,10 @@ struct InitialValues {
   std::vector<Rational> values;   // em ordem dos unknowns da shape
 };
 
-// Condições SUFICIENTES (uma por componente), MESMA âncora racional; faltante/duplicada/não-racional
-// devolvem nullopt — o chamador transforma em InvalidArgument (estado explícito, não erro mudo).
+/**
+ * @details Lê condições iniciais suficientes na mesma âncora racional, uma por componente.
+ * @return InitialValues na ordem dos unknowns, ou std::nullopt para condição faltante, duplicada ou não racional.
+ */
 std::optional<InitialValues> read_initial(const OdeSystem& system, const CoupledShape& shape) {
   std::vector<std::pair<Identifier, Rational>> found;
   InitialValues initial;
@@ -172,7 +186,10 @@ std::optional<InitialValues> read_initial(const OdeSystem& system, const Coupled
   return initial;
 }
 
-// Substituição estrutural da reta: x -> nó racional EXATO e cada y_j -> racional de `digits` casas.
+/**
+ * @details Substitui estruturalmente a variável e os estados por valores racionais.
+ * @return Expressão com substituições aplicadas, preservada quando nada muda.
+ */
 Expression subst_state(const Expression& expression, const Identifier& var_id,
                        const Expression& x_value,
                        const std::vector<std::pair<Identifier, Expression>>& replacements) {
@@ -196,9 +213,11 @@ Expression subst_state(const Expression& expression, const Identifier& var_id,
   return changed ? Expression(rebuild_node(expression, children, "ode_subst")) : expression;
 }
 
-// Amostra TODAS as retas g_i(x, estado) no nó: cada árvore recebe x literal exato e o estado como
-// racional de `digits` casas; sem símbolo livre resta amostragem double compartilhada. Não-finito
-// (polo) é SINAL para o controle de passo, igual ao escalar histórico.
+/**
+ * @details Amostra todas as retas g_i(x, estado) no nó dado.
+ * @param digits dígitos de digitalização do estado.
+ * @return Retas em double, ou std::nullopt para amostra ausente ou não finita.
+ */
 std::optional<std::vector<double>> sample_slopes(const CoupledShape& shape, const Rational& t,
                                                  const std::vector<double>& state, long long digits) {
   std::vector<std::pair<Identifier, Expression>> replacements;
@@ -219,6 +238,10 @@ std::optional<std::vector<double>> sample_slopes(const CoupledShape& shape, cons
   return slopes;
 }
 
+/**
+ * @details Aplica um fator escalar da reta ao estado componente a componente.
+ * @return Novo estado state + factor * slope.
+ */
 std::vector<double> state_plus(const std::vector<double>& state, const std::vector<double>& slope,
                                double factor) {
   std::vector<double> next(state.size());
@@ -232,6 +255,10 @@ struct RkStages {
   bool ok = false;
 };
 
+/**
+ * @details Calcula os quatro estágios de RK4 do passo dado.
+ * @return RkStages com k1..k4 quando todas as amostras são finitas, ou ok falso.
+ */
 RkStages rk4_stages(const CoupledShape& shape, const Rational& t, const std::vector<double>& state,
                     const Rational& h, double h_double, long long digits) {
   RkStages stages;
@@ -255,6 +282,10 @@ RkStages rk4_stages(const CoupledShape& shape, const Rational& t, const std::vec
   return stages;
 }
 
+/**
+ * @details Acrecenta um nó racional com os valores do estado ao interpolante.
+ * @param digits dígitos de digitalização dos valores.
+ */
 void append_node(Interpolant& interpolant, const Rational& t, const std::vector<double>& state,
                  long long digits) {
   interpolant.nodes.push_back(t);
@@ -266,9 +297,10 @@ void append_node(Interpolant& interpolant, const Rational& t, const std::vector<
   }
 }
 
-// EDO-004 DENSE: guarda a derivada nodal g(x_i,y_i) AMOSTRADA nos estágios já computados na
-// aceitação (zero novas avaliações). Guard implícito: só escreve quando `derivs` foi INICIALIZADO
-// (âncora amostrável em prepare_walk) — inacionável mantém o interpolante na corda histórica.
+/**
+ * @details Acrecenta derivadas nodais amostradas ao interpolante quando as linhas densas foram inicializadas.
+ * @note Sem inicialização da âncora, o interpolante permanece na corda linear histórica.
+ */
 void append_slope(Interpolant& interpolant, const std::vector<double>& slopes, long long digits) {
   for (std::size_t component = 0;
        component < slopes.size() && component < interpolant.derivs.size(); ++component) {
@@ -279,7 +311,10 @@ void append_slope(Interpolant& interpolant, const std::vector<double>& slopes, l
   }
 }
 
-// rat_abs: versão única em internal/rat_detail.hpp (detail::rat_abs).
+/**
+ * @details Converte um racional em double, com zero quando não convertível.
+ * @return Valor double do racional, ou 0.0 em caso de ausência.
+ */
 double double_of(const Rational& value) {
   const auto converted = num_detail::rational_to_double(value);
   return converted.value_or(0.0);
@@ -314,10 +349,10 @@ struct WalkState {
 std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out);
 Advance shrink_after_pole(WalkState& walk, const Rational& step);
 
-// Um passo RK4 sobre o ESTADO COMPLETO. Amostra não-finita (polo) => encolhe o passo; abaixo do
-// mínimo => parada com a solução parcial preservada nos nós (StepTooSmall é decisão do chamador).
-// BUG-SHC-029: quem manda é o passo EFETIVO, aparado sobre o alvo quando resta menos do que um
-// passo — sem o corte, o nó publicado carregava o estado evoluído ATÉ t+h sob o rótulo da borda.
+/**
+ * @details Executa um passo RK4 sobre o estado completo, usando o passo efetivo aparado ao alvo.
+ * @return Advance indicando conclusão, encolhimento ou parada.
+ */
 Advance advance_once(WalkState& walk, const CoupledShape& shape) {
   Rational step = walk.step;
   const auto converted = dp_effective_step(walk, step);
@@ -339,12 +374,12 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
   return Advance::Done;
 }
 
-// Interpolação linear entre os nós que cercam `point`: valores em aritmética racional exata sobre
-// as amostras; o bound continua Unknown (viés da corda não tem prova aqui — honestidade D10).
-// Funciona nos DOIS sentidos de marcha: solução retrogressiva guarda nós descendentes (EDO-002a);
-// a razão offset/width carrega os sinais e o blend é idêntico. Monotonicidade é pré-condição
-// verificada no chamador (interpolate): nós ambíguos jamais chegam aqui.
-// Índice do passo que cerca `point` (monotonicidade é pré-condição verificada no chamador).
+/**
+ * @details Encontra o índice do passo que cerca o ponto em nós monótonos, em qualquer sentido de marcha.
+ * @param nodes nós monótonos, condição verificada pelo chamador.
+ * @param point ponto de avaliação.
+ * @return Índice do nó inicial do passo que cerca point.
+ */
 std::size_t bracket_index(const std::vector<Rational>& nodes, const Rational& point) {
   const bool descendente = nodes.front() > nodes.back();
   std::size_t index = 0;
@@ -354,6 +389,11 @@ std::size_t bracket_index(const std::vector<Rational>& nodes, const Rational& po
   return index;
 }
 
+/**
+ * @details Interpola linearmente entre os nós que cercam o ponto em aritmética racional exata.
+ * @return Approximation com bound Unknown, pois a corda não tem prova de viés.
+ * @note Nós ambíguos são recusados pelo chamador, nunca chegam aqui.
+ */
 Approximation linear_interpolation(const Interpolant& solution, long long component,
                                    const Rational& point) {
   const std::vector<Rational>& nodes = solution.nodes;
@@ -372,8 +412,10 @@ Approximation linear_interpolation(const Interpolant& solution, long long compon
   return Approximation{blended, error, BoundKind::Unknown};
 }
 
-// Caminho de integração: âncora precisa ser UMA das bordas do intervalo; passo inicial vem de
-// starting_step/max_step ou do padrão 1/10, limitado por max_step quando declarado.
+/**
+ * @details Prepara a marcha de integração a partir da âncora, do passo inicial e das opções.
+ * @return true quando a âncora é uma borda e a marcha foi preparada.
+ */
 bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange& range,
                   const OdeOptions& options, Interpolant& interpolant,
                   const CoupledShape& shape) {
@@ -406,6 +448,10 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   return true;
 }
 
+/**
+ * @details Integra o sistema por RK4 clássico com passo fixo aparado ao alvo.
+ * @return OdeSolution com ramos, status, alcance, passos e avaliações.
+ */
 OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, const OdeRange& range,
                     const OdeOptions& options) {
   OdeSolution solution;
@@ -514,23 +560,37 @@ const DpPair kRKF_B4[6] = {{25, 216}, {0, 1}, {1408, 2565}, {2197, 4104}, {-1, 5
 const RkFamily kDP_FAMILY = {kDP_NODES, kDP_ROWS, kDP_B5, kDP_B4, 6, true};
 const RkFamily kRKF_FAMILY = {kRKF_NODES, kRKF_ROWS, kRKF_B5, kRKF_B4, 6, false};
 
+/**
+ * @details Converte um DpPair em peso double.
+ * @return num / den como double.
+ */
 double dp_weight(const DpPair& pair) {
   return static_cast<double>(pair.num) / static_cast<double>(pair.den);
 }
 
+/**
+ * @details Converte um numerador e denominador long long em Rational.
+ * @return Rational correspondente, ou default quando a divisão não é possível.
+ */
 Rational dp_rat(long long numerator, long long denominator) {
   const auto quotient = canon_rat_div(Rational(numerator), Rational(denominator));
   return quotient.value_or(Rational());   // tabelas acima têm denominadores não-nulos por contrato
 }
 
-// Tempo do nó do estágio: t + step·c_i em ARITMÉTICA RACIONAL exata (como o meio-passo do RK4).
+/**
+ * @details Calcula o tempo racional exato do nó de um estágio.
+ * @return t + step * c_i para o estágio dado.
+ */
 Rational stage_node_time(const Rational& t, const Rational& step, int stage,
                          const RkFamily& family) {
   return canon_rat_add(t,
                        canon_rat_mul(step, dp_rat(family.nodes[stage].num, family.nodes[stage].den)));
 }
 
-// Estado do estágio: state + h·Σ_j w(stage,j)·k[j] (combinação em double, como o RK4).
+/**
+ * @details Calcula o estado de um estágio combinando estágios anteriores pela família.
+ * @return Estado do estágio em double.
+ */
 std::vector<double> stage_state_from_rows(const std::vector<double>& state, double h,
                                           const std::vector<std::vector<double>>& stages, int stage,
                                           const RkFamily& family) {
@@ -544,7 +604,10 @@ std::vector<double> stage_state_from_rows(const std::vector<double>& state, doub
   return next;
 }
 
-// Avanço de solução: state + h·Σ_j b_j·k[j] (b = linha de ordem 5 ou do par embarcado).
+/**
+ * @details Aplica os pesos de solução ao estado e aos estágios.
+ * @return Estado avançado state + h * soma ponderada dos estágios.
+ */
 std::vector<double> dp_solution_vector(const std::vector<double>& state, double h,
                                        const std::vector<std::vector<double>>& stages,
                                        const DpPair* weights) {
@@ -558,7 +621,10 @@ std::vector<double> dp_solution_vector(const std::vector<double>& state, double 
   return next;
 }
 
-// Norma local escalada: máximo sobre componentes de |y5−y4|/(abs+rel·|y5|). Exceder 1 rejeita.
+/**
+ * @details Calcula a norma local escalada entre as soluções de ordem alta e do par embarcado.
+ * @return Máximo escalado sobre as componentes, maior que 1 indica rejeição.
+ */
 double dp_error_norm(const std::vector<double>& fifth, const std::vector<double>& fourth,
                      double abs_tol, double rel_tol) {
   double worst = 0.0;
@@ -574,10 +640,10 @@ struct DpAttempt {
   double error_ratio = 0.0;
 };
 
-// Uma tentativa completa: 6 estágios amostrados via sample_slopes (nós racionais exatos); polo
-// (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
-// Uma tentativa completa: `family.stages` estágios amostrados via sample_slopes (nós racionais
-// exatos); polo (amostra não-finita) devolve nullopt e quem chama encolhe o passo, como no RK4.
+/**
+ * @details Executa uma tentativa completa da família de Runge-Kutta adaptativo.
+ * @return DpAttempt com próximo estado, reta direita e razão de erro, ou std::nullopt para polo.
+ */
 std::optional<DpAttempt> stepper_attempt(const CoupledShape& shape, const Rational& t,
                                          const std::vector<double>& state, const Rational& step,
                                          double h, long long digits, const WalkState& walk,
@@ -601,9 +667,10 @@ std::optional<DpAttempt> stepper_attempt(const CoupledShape& shape, const Ration
   return attempt;
 }
 
-// Reta nodal à DIREITA do passo: quem é FSAL usa o estágio já amostrado em t+h (custo zero). Quem
-// NÃO é (RKF45 tem último estágio em c=1/2) precisa amostrar f(t+h, y_{n+1}) — sem isso a linha
-// Hermite guardaria a reta de OUTRO ponto rotulada como borda do passo.
+/**
+ * @details Devolve a reta nodal à direita do passo, usando o estágio FSAL quando disponível.
+ * @return Reta direita amostrada, ou std::nullopt para amostra ausente ou não finita.
+ */
 std::optional<std::vector<double>> right_slope_of(const RkFamily& family, const CoupledShape& shape,
                                                  const WalkState& walk, const Rational& step,
                                                  const std::vector<double>& next,
@@ -612,8 +679,10 @@ std::optional<std::vector<double>> right_slope_of(const RkFamily& family, const 
   return sample_slopes(shape, canon_rat_add(walk.current, step), next, walk.digits);
 }
 
-// Passos ACEITOS no estado completo + nó armazenado (disciplina do RK4: overshoot aparado em
-// `current`; o valor carrega a evolução do passo inteiro).
+/**
+ * @details Confirma um passo aceito no estado completo e armazena o nó e a reta.
+ * @note Overshoot é aparado em current.
+ */
 void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next,
                const std::vector<double>& right_slope) {
   walk.state = std::move(next);
@@ -626,26 +695,36 @@ void dp_commit(WalkState& walk, const Rational& step, std::vector<double> next,
   walk.steps++;
 }
 
-// Controlador clássico: safety·erro^(-1/5) preso em [1/5, 5]; erro<=zero significa passo perfeito.
+/**
+ * @details Calcula o fator do controlador adaptativo a partir da razão de erro.
+ * @return Fator preso em [1/5, 5], com 5.0 para erro zero.
+ */
 double dp_control_factor(double ratio) {
   const double raw = ratio <= 0.0 ? 5.0 : 0.9 * std::pow(ratio, -0.2);
   return std::min(5.0, std::max(0.2, raw));
 }
 
+/**
+ * @details Devolve o sinal de um racional como -1 ou 1.
+ * @return -1 quando negativo, 1 caso contrário.
+ */
 int sign_of(const Rational& value) { return value.sign() < 0 ? -1 : 1; }
 
-// Reconstrói o passo como racional de denominador LIMITADO: mantém nós temporais racionais exatos
-// sem permitir que fatores sucessivos inflacionem denominadores sem limite (lição do bug medido).
-// O duplo JÁ carrega o sinal do passo — reverte-lo aqui invertia marcha retrograda (bug medido).
+/**
+ * @details Redimensiona o passo por um fator como racional de denominador limitado.
+ * @return Passo redimensionado, ou metade do passo quando o resultado é zero.
+ */
 Rational dp_resized_step(const Rational& step, double factor) {
   const Rational resized = num_detail::rational_of_double(double_of(step) * factor, 15)
                                .value_or(Rational());
   return resized.is_zero() ? detail::rat_half(step) : resized;
 }
 
-// PASSO EFETIVO com CORTE DE FRONTEIRA: perto do alvo o passo é aparado para CAIR EXATAMENTE
-// sobre ele — sem corte, o nó final carrega estado evoluído além da borda rotulado como se fosse a
-// própria borda. nullopt marca o piso de conversão (parada honesta, nunca passo 0 silencioso).
+/**
+ * @details Calcula o passo efetivo aparado para cair exatamente sobre o alvo.
+ * @param step_out passo efetivo calculado, por referência.
+ * @return Passo efetivo em double, ou std::nullopt no piso de conversão.
+ */
 std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out) {
   const Rational remaining = detail::rat_sub(walk.target, walk.current);
   step_out = detail::rat_abs(remaining) < detail::rat_abs(walk.step)
@@ -654,9 +733,10 @@ std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_ou
   return num_detail::rational_to_double(step_out);
 }
 
-// Polo em qualquer ponto do passo (num estágio interno OU na reta de borda): encolhe pela metade e
-// informa se ainda há marcha. Piso alcançado ou encolhimentos sem fim => Stalled (parada honesta,
-// jamais passo 0 silencioso). Uniformiza os dois sítios que antes duplicavam este bloco.
+/**
+ * @details Encolhe o passo pela metade após um polo e informa se ainda há marcha.
+ * @return Advance Shrink quando há marcha, ou Stalled no piso ou após muitos encolhimentos.
+ */
 Advance shrink_after_pole(WalkState& walk, const Rational& step) {
   walk.step = detail::rat_half(step);
   walk.shrinks++;
@@ -664,6 +744,10 @@ Advance shrink_after_pole(WalkState& walk, const Rational& step) {
   return Advance::Shrink;
 }
 
+/**
+ * @details Executa um passo do integrador adaptativo, rejeitando ou confirmando pela razão de erro.
+ * @return Advance indicando conclusão, encolhimento ou parada.
+ */
 Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFamily& family) {
   Rational step;
   const auto converted = dp_effective_step(walk, step);
@@ -693,12 +777,10 @@ Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFami
   return Advance::Done;
 }
 
-// Tolerâncias POR CHAMADA (COB-06): explícitas explicitamente, OU derivadas dos goals NOMEADOS
-// (NDSOLVE-PARITY: AccuracyGoal→abs via goals.accuracy_digits, PrecisionGoal→rel via
-// goals.precision_digits — dígitos de acurácia ABSOLUTA/precisão RELATIVA buscados), OU das
-// dígitas dos nós com piso de certificação 12 — estágios em double não provam menos que isso.
-// Prioridade POR CANAL: explícita > goal > deriva-de-dígitos. Sem nada declarado o caminho é o
-// HISTÓRICO (byte-a-byte). Zero/negativo/goal≤0/conversão-impossível => ausência tipada InvalidArgument.
+/**
+ * @details Resolve as tolerâncias absolutas e relativas por chamada, com prioridade explícita, goal e deriva de dígitos.
+ * @return true quando ambas as tolerâncias são resolvidas, finitas e positivas.
+ */
 bool read_tolerance(const OdeOptions& options, WalkState& walk) {
   const long long certified = walk.digits < 12 ? walk.digits : 12;
   const auto resolve = [&](const std::optional<Rational>& declared,
@@ -722,6 +804,10 @@ bool read_tolerance(const OdeOptions& options, WalkState& walk) {
   return true;
 }
 
+/**
+ * @details Calcula o teto de tentativas adaptativas a partir do orçamento de avaliações.
+ * @return Teto de tentativas, no mínimo 1.
+ */
 long long adaptive_attempt_cap(const OdeOptions& options, std::size_t components, int stages) {
   const long long per_attempt =
       static_cast<long long>(stages) * static_cast<long long>(components ? components : 1);
@@ -729,6 +815,10 @@ long long adaptive_attempt_cap(const OdeOptions& options, std::size_t components
   return cap < 1 ? 1 : cap;
 }
 
+/**
+ * @details Integra o sistema por família adaptativa de Runge-Kutta com tolerâncias por chamada.
+ * @return OdeSolution com ramos, status, alcance, passos, avaliações e testemunha de erro.
+ */
 OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial,
                          const OdeRange& range, const OdeOptions& options,
                          const RkFamily& family) {
@@ -785,8 +875,11 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
 // gap DECLARADO do método, não defeito silente). Nós seguem BoundKind::Unknown: o integrador sabe
 // o valor, não o erro — amostragem não é prova, nada aqui certifica.
 
-// Combinação pondendada Σ w_k·f_k sobre todas as componentes, escalada por h/24 (AB4 e AM4
-// compartilham o denominador — o /24 vive AQUI, uma vez só).
+/**
+ * @details Aplica a combinação ponderada dos termos escalada por h/24.
+ * @param weights pesos AB4 ou AM4.
+ * @param terms retas nodais na ordem dos pesos.
+ */
 void abam_blend(std::vector<double>& state, double h, const long long* weights,
                 const std::vector<const std::vector<double>*>& terms) {
   for (std::size_t component = 0; component < state.size(); ++component) {
@@ -805,12 +898,19 @@ struct AdamsRun {
   long long evaluations = 0;                  // amostras escalares totais, componentes incluídas
 };
 
+/**
+ * @details Acrecenta uma reta ao histórico Adams, mantendo no máximo quatro retas.
+ * @param run estado Adams atualizado pela função.
+ */
 void adams_remember(AdamsRun& run, const std::vector<double>& slope) {
   run.history.push_back(slope);
   if (run.history.size() > 4) run.history.erase(run.history.begin());
 }
 
-// Preditor AB4: state + h/24·(55·f_n − 59·f_{n−1} + 37·f_{n−2} − 9·f_{n−3}).
+/**
+ * @details Prediz o próximo estado por AB4 a partir das quatro retas do histórico.
+ * @return Estado predito em double.
+ */
 std::vector<double> abam_predict(const std::vector<double>& state, double h, const AdamsRun& run) {
   std::vector<double> next = state;
   const std::vector<const std::vector<double>*> window = {
@@ -819,8 +919,11 @@ std::vector<double> abam_predict(const std::vector<double>& state, double h, con
   return next;
 }
 
-// Corretor AM4: state + h/24·(9·f_{n+1} + 19·f_n − 5·f_{n−1} + f_{n−2}); f_{n+1} vem do nó
-// PREDITO (PECE clássico — o estágio de avaliação usa a previsão, nunca o valor corrigido).
+/**
+ * @details Corrige o estado por AM4 usando a reta do nó predito.
+ * @param fresh reta avaliada no nó predito.
+ * @return Estado corrigido em double.
+ */
 std::vector<double> abam_correct(const std::vector<double>& state, double h, const AdamsRun& run,
                                  const std::vector<double>& fresh) {
   std::vector<double> next = state;
@@ -830,8 +933,10 @@ std::vector<double> abam_correct(const std::vector<double>& state, double h, con
   return next;
 }
 
-// Aceita um passo da grade: tempo avança em racional EXATO, overshoot defensivo aparado (na grade
-// uniforme ele não acontece — span = N·passo exato), nó + reta densa armazenados como no RK4.
+/**
+ * @details Confirma um passo da grade uniforme, armazenando nó e reta.
+ * @param run estado Adams atualizado pela função.
+ */
 void adams_commit(WalkState& walk, const std::vector<double>& next, const std::vector<double>& slope,
                   AdamsRun& run) {
   walk.state = next;
@@ -845,9 +950,10 @@ void adams_commit(WalkState& walk, const std::vector<double>& next, const std::v
   walk.steps++;
 }
 
-// Um passo RK4 NA GRADE MULTISTEP (bootstrap enquanto o histórico tem menos de 4 retas) MAIS a reta
-// nodal amostrada no extremo novo — os estágios internos não são a reta f_n do nó. Amostra
-// não-finita (polo) antes de completar o nó => false: quem chama para HONESTAMENTE tipado.
+/**
+ * @details Executa um passo RK4 na grade multistep enquanto o histórico tem menos de quatro retas.
+ * @return true quando o nó foi completado, ou false para polo antes de completar.
+ */
 bool adams_bootstrap_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) {
   const auto stages = rk4_stages(shape, walk.current, walk.state, walk.step,
                                  double_of(walk.step), walk.digits);
@@ -866,8 +972,10 @@ bool adams_bootstrap_step(WalkState& walk, const CoupledShape& shape, AdamsRun& 
   return true;
 }
 
-// Um passo PECE com histórico cheio: prediz (AB4), avalia no nó previsto (E), corrige (AM4) e
-// REAMOSTRA no nó aceito — o histórico carrega sempre a reta g(x_{n+1},y_{n+1}) consistente.
+/**
+ * @details Executa um passo PECE com histórico cheio: prediz, avalia, corrige e reamostra.
+ * @return true quando o nó foi completado, ou false para polo.
+ */
 bool adams_pece_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) {
   const double h = double_of(walk.step);
   const Rational t_next = canon_rat_add(walk.current, walk.step);
@@ -883,9 +991,10 @@ bool adams_pece_step(WalkState& walk, const CoupledShape& shape, AdamsRun& run) 
   return true;
 }
 
-// Grade uniforme do multistep: N = ceil(|span|/|nominal|), contido na zona segura de long long —
-// quociente fora dela (ou conversão impossível) torna a grade INDECLARÁVEL: ausência estruturada,
-// jamais truncamento silencioso em overflow.
+/**
+ * @details Calcula o tamanho da grade uniforme como teto da razão span por passo nominal.
+ * @return Número de passos da grade, ou std::nullopt quando a grade é indeclarável.
+ */
 std::optional<long long> adams_grid_size(const WalkState& walk) {
   const auto span = num_detail::rational_to_double(detail::rat_abs(detail::rat_sub(walk.target, walk.current)));
   const auto magnitude = num_detail::rational_to_double(detail::rat_abs(walk.step));
@@ -895,10 +1004,10 @@ std::optional<long long> adams_grid_size(const WalkState& walk) {
 
 enum class AdamsStart { Ready, Invalid, PoleAtAnchor };
 
-// Prepara a corrida multistep: o walk herdado do RK4 (âncora, direção, cap, linha densa) MAIS a
-// grade uniforme (passo = span/N racional exato) e a primeira reta do histórico. Estados de saída:
-// Invalid (âncora/bordas/conversão inválidas), PoleAtAnchor (polo NA âncora: marcha impossível),
-// Ready. Toda falha viaja como ESTADO tipado — nenhum passo fabricado.
+/**
+ * @details Prepara a corrida Adams com grade uniforme e primeira reta do histórico.
+ * @return AdamsStart Ready, Invalid ou PoleAtAnchor.
+ */
 AdamsStart adams_prime(WalkState& walk, AdamsRun& run, const CoupledShape& shape,
                        const InitialValues& initial, const OdeRange& range,
                        const OdeOptions& options, Interpolant& interpolant) {
@@ -915,6 +1024,10 @@ AdamsStart adams_prime(WalkState& walk, AdamsRun& run, const CoupledShape& shape
   return AdamsStart::Ready;
 }
 
+/**
+ * @details Integra o sistema por Adams PECE AB4/AM4 com bootstrap RK4.
+ * @return OdeSolution com ramos, status, alcance, passos e avaliações.
+ */
 OdeSolution run_adams(const CoupledShape& shape, const InitialValues& initial, const OdeRange& range,
                       const OdeOptions& options) {
   OdeSolution solution;
@@ -981,8 +1094,10 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                   : run_rk4(*shape, *initial, range, options);
 }
 
-// Monotonia dos nós em ordem de marcha (ascendente OU descendente, nunca alternância): é a pré-
-// condição da interpolação; violação é ENTRADA AMBÍGUA => recusa nomeada, jamais escolha muda.
+/**
+ * @details Verifica se os nós são monótonos em ordem de marcha, ascendente ou descendente.
+ * @return true quando cada passo preserva a direção e não há repetição.
+ */
 bool monotone_nodes(const std::vector<Rational>& nodes) {
   for (std::size_t index = 1; index < nodes.size(); ++index)
     if ((nodes[index - 1] < nodes[index]) != (nodes[0] < nodes[1]) || nodes[index] == nodes[index - 1])
@@ -990,16 +1105,19 @@ bool monotone_nodes(const std::vector<Rational>& nodes) {
   return true;
 }
 
-// EDO-004: linha DENSE completa quando TODAS as componentes têm derivadas alinhadas aos nós.
+/**
+ * @details Verifica se a linha densa da componente está alinhada aos nós.
+ * @return true quando derivs cobre a componente com tamanho igual ao de nodes.
+ */
 bool dense_available(const Interpolant& solution, long long component) {
   return static_cast<std::size_t>(component) < solution.derivs.size() &&
          solution.derivs[static_cast<std::size_t>(component)].size() == solution.nodes.size();
 }
 
-// Hermite cúbica no passo [node_i, node_{i+1}] com valores nas bordas + derivadas nodais guardadas
-// dos estágios já amostrados na aceitação. Aritmética racional EXATA; o bound permanece Unknown
-// (resto local não é provado aqui — honestidade D10/F10). Nos dois sentidos de marcha: width
-// carrega o sinal e t = offset/width ∈ [0,1] mantém as bases cúbicas válidas.
+/**
+ * @details Interpola por Hermite cúbica no segmento entre nós consecutivos.
+ * @return Approximation com bound Unknown, calculada em aritmética racional exata.
+ */
 Approximation hermite_segment(const Interpolant& solution, long long component,
                               std::size_t index, const Rational& point) {
   const std::vector<Approximation>& y = solution.values[static_cast<std::size_t>(component)];

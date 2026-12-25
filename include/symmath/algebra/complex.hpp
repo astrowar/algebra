@@ -10,31 +10,43 @@
 
 namespace symmath {
 
-/// Expande a expressão tratando os componentes como complexos exatos em Q(i)
-/// (re/uniformiza somas e produtos sobre partes real/imaginária).
-/// Ausência honesta: formas fora do alcance reconhecido permanecem intactas.
-/// Ex.: `complex_expand(complex_number(number(1), number(2)) + number(3))` combina as partes reais.
+/**
+ * @details Expande a expressão tratando os componentes como complexos exatos em Q(i).
+ * @param expression Expressão expandida.
+ * @return Forma expandida em Q(i); formas fora do alcance reconhecido permanecem intactas.
+ */
 SYMMATH_API Expression complex_expand(const Expression& expression);
-/// Variante sob hipóteses: aceita o parâmetro por compatibilidade de assinatura, mas hoje
-/// NÃO altera o resultado — o fechamento só toca operandos LITERAIS em Q(i), independentes
-/// das variáveis hipotecadas (ver src/algebra/complex.cpp).
+/**
+ * @details Expande a expressão como complexo exato em Q(i) sob hipóteses.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses aceitas por compatibilidade de assinatura.
+ * @return Forma expandida em Q(i); as hipóteses hoje não alteram o resultado, pois só operandos literais são fechados.
+ */
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
 
-// --- Operacoes pontuais sobre Complex (aditivo; §CPL §4) -----------------
-//
-// Conjugado z̄: inverte o sinal da parte imaginária quando z é literal em Q(i) (inclui a
-// constante i), e distribui sobre soma/produto/potência inteira de operandos redutíveis
-// (old COMPLEX_VALIDATION §7: CM01–CM05). Fora desse alcance devolve std::nullopt
-// (verificação: ausência, nunca palpite), nunca Expression() nulo.
+/**
+ * @details Conjuga um complexo literal em Q(i) invertendo o sinal da parte imaginária.
+ * @param value Valor conjugado.
+ * @return Conjugado quando a forma é literal ou distribui sobre soma, produto ou potência inteira de operandos redutíveis; nullopt fora desse alcance.
+ */
 SYMMATH_API std::optional<Expression> complex_conjugate(const Expression& value);
-// Canal adjunto: entrada nula = InvalidArgument ("null_expression"); face pura nula
-// (forma fora do alcance) = NotSupported, reason nullptr. Sucesso: failure None.
+/**
+ * @details Relata o conjugado de um valor com canal estruturado de recusa.
+ * @param value Valor conjugado.
+ * @return FrontierReport com o conjugado em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported para forma fora do alcance.
+ */
 SYMMATH_API FrontierReport complex_conjugate_report(const Expression& value);
 
-// Modulo |z| = sqrt(re² + im²): RACIONAL EXATO quando re²+im² é quadrado perfeito
-// (|3+4i| = 5, old CX-14); caso contrário a forma simbólica sqrt(re²+im²) (|1+i| = √2).
-// Confia no par informado por construção (D28); std::nullopt fora do alcance reconhecido.
+/**
+ * @details Calcula o módulo de um complexo literal em Q(i).
+ * @param value Valor cujo módulo é calculado.
+ * @return Raiz exata de re² + im² quando é quadrado perfeito, forma simbólica sqrt(re² + im²) caso contrário; nullopt fora do alcance reconhecido.
+ */
 SYMMATH_API std::optional<Expression> complex_abs(const Expression& value);
+/**
+ * @details Relata o módulo de um complexo literal em Q(i) com canal estruturado de recusa.
+ * @return FrontierReport com o módulo exato em sucesso e o motivo nomeado da recusa quando fora do alcance reconhecido.
+ */
 SYMMATH_API FrontierReport complex_abs_report(const Expression& value);
 
 }  // namespace symmath

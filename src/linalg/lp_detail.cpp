@@ -12,6 +12,10 @@ namespace detail {
 namespace {
 
 
+/**
+ * @details Negra cada entrada de uma linha.
+ * @return Linha negada.
+ */
 RatVec negated_row(const RatVec& row) {
   RatVec result;
   result.reserve(row.size());
@@ -19,13 +23,21 @@ RatVec negated_row(const RatVec& row) {
   return result;
 }
 
+/**
+ * @details Inverte o sentido de uma restrição (AtLeast ↔ AtMost).
+ * @return Sentido invertido; Equal permanece.
+ */
 ConstraintSense flip_sense(ConstraintSense sense) {
   if (sense == ConstraintSense::AtMost) return ConstraintSense::AtLeast;
   if (sense == ConstraintSense::AtLeast) return ConstraintSense::AtMost;
   return sense;
 }
 
-// Custo reduzido de `column` na base atual: c_j - c_B . B^-1 A_j (identidade do tableau).
+/**
+ * @details Calcula o custo reduzido c_j − c_B·B^{-1}A_j de uma coluna.
+ * @param column Coluna avaliada.
+ * @return Custo reduzido.
+ */
 Rational reduced_cost(const SimplexTableau& tableau, const RatVec& objective, std::size_t column) {
   Rational accumulator = objective[column];
   for (std::size_t row = 0; row < tableau.rows.size(); ++row) {
@@ -36,13 +48,19 @@ Rational reduced_cost(const SimplexTableau& tableau, const RatVec& objective, st
   return accumulator;
 }
 
+/**
+ * @details Indica se uma coluna está na base do tableau.
+ * @return true se a coluna aparece em basis.
+ */
 bool is_basic(const SimplexTableau& tableau, std::size_t column) {
   return std::find(tableau.basis.begin(), tableau.basis.end(), column) != tableau.basis.end();
 }
 
-// Regra de Bland: menor indice nao-basico com custo reduzido negativo (entrada).
-// Artificiais NUNCA reentram na base: depois de sair valem zero para sempre —
-// deixar-nas elegiveis e o ciclo clássico entre folga e artificial.
+/**
+ * @details Escolhe a coluna de entrada pela regra de Bland.
+ * @return Menor índice não-básico com custo reduzido negativo, ou −1.
+ * @note Artificiais nunca reentram na base.
+ */
 long long choose_entering(const SimplexTableau& tableau, const RatVec& objective) {
   for (std::size_t column = 0; column < objective.size(); ++column) {
     if (column >= tableau.first_artificial || is_basic(tableau, column)) continue;
@@ -52,7 +70,10 @@ long long choose_entering(const SimplexTableau& tableau, const RatVec& objective
   return -1;
 }
 
-// Teste da razao minima com desempate por menor indice basico (segunda regra de Bland).
+/**
+ * @details Escolhe a linha de saída pelo teste da razão mínima de Bland.
+ * @return Linha, ou −1 se a coluna não tem pivô positivo.
+ */
 long long choose_leaving(const SimplexTableau& tableau, std::size_t entering) {
   long long chosen = -1;
   Rational best_ratio;
@@ -72,6 +93,11 @@ long long choose_leaving(const SimplexTableau& tableau, std::size_t entering) {
   return chosen;
 }
 
+/**
+ * @details Realiza um pivô normalizando a linha e eliminando a coluna nas demais linhas.
+ * @param pivot_row Linha do pivô.
+ * @param entering Coluna de entrada.
+ */
 void pivot(SimplexTableau& tableau, std::size_t pivot_row, std::size_t entering) {
   RatVec& pivot_line = tableau.rows[pivot_row];
   const auto inverse = canon_rat_div(Rational{1}, pivot_line[entering]);
@@ -89,8 +115,12 @@ void pivot(SimplexTableau& tableau, std::size_t pivot_row, std::size_t entering)
   tableau.basis[pivot_row] = entering;
 }
 
-// Acrescenta as colunas artificiais (identidade nas linhas que precisam de base inicial) e
-// monta o vetor basico na ordem das linhas.
+/**
+ * @details Instala colunas artificiais e a base inicial nas linhas que precisam.
+ * @param needs_artificial Se cada linha precisa de artificial.
+ * @param n Número de colunas originais.
+ * @param m Número de linhas.
+ */
 void install_artificial_columns(SimplexTableau& tableau, const std::vector<bool>& needs_artificial,
                                 std::size_t n, std::size_t m) {
   const std::size_t artificials =
@@ -109,10 +139,18 @@ void install_artificial_columns(SimplexTableau& tableau, const std::vector<bool>
     tableau.basis.push_back(needs_artificial[row] ? next_artificial++ : n + row);
 }
 
+/**
+ * @details Indica se a base de uma linha é artificial.
+ * @return true se basis[row] >= first_artificial.
+ */
 bool row_has_artificial(const SimplexTableau& tableau, std::size_t row) {
   return tableau.basis[row] >= tableau.first_artificial;
 }
 
+/**
+ * @details Encontra a primeira coluna não artificial não nula de uma linha.
+ * @return Coluna, ou −1 se a linha é toda zero fora das artificiais.
+ */
 long long find_exit_column(const SimplexTableau& tableau, std::size_t row) {
   for (std::size_t column = 0; column < tableau.first_artificial; ++column)
     if (!tableau.rows[row][column].is_zero()) return static_cast<long long>(column);

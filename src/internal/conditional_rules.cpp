@@ -15,8 +15,13 @@ namespace symmath {
 
 // --- regras sob hypotheses ------------------------------------------------------
 
-// −1 < x < 1 declarado via Greater/Less explícitos (não há desigualdade não-estrita na API;
-// o subintervalo aberto é sound; endpoints ficam como gap documentado).
+/**
+ * @details Testa se hipóteses declaram uma variável estritamente entre dois limites.
+ * @param x Variável delimitada.
+ * @param lo Limite inferior estrito.
+ * @param hi Limite superior estrito.
+ * @return Verdadeiro quando há hipóteses Greater(x, lo) e Less(x, hi).
+ */
 bool bounded_by(const Expression& x, const Expression& lo, const Expression& hi,
                 const Assumptions& assumptions) {
   bool lower = false;
@@ -30,11 +35,20 @@ bool bounded_by(const Expression& x, const Expression& lo, const Expression& hi,
   return lower && upper;
 }
 
+/**
+ * @details Testa se hipóteses declaram uma variável estritamente entre -1 e 1.
+ * @return Verdadeiro quando há hipóteses Greater(x, -1) e Less(x, 1).
+ */
 bool bound_between(const Expression& x, const Assumptions& assumptions) {
   return bounded_by(x, number(-1), number(1), assumptions);
 }
 
-// log(a^r) = r·log a exige positive(a); senão {multiplicador, base} ausente.
+/**
+ * @details Extrai o fator de um logaritmo quando sua base é declarada positiva.
+ * @param factor Fator do produto (ou base da potência) do logaritmo.
+ * @param assumptions Hipóteses de positividade.
+ * @return Par (multiplicador racional, base) para o logaritmo do fator, ou std::nullopt quando a positividade não está declarada.
+ */
 std::optional<std::pair<Rational, Expression>> log_factor(const Expression& factor,
                                                           const Assumptions& assumptions) {
   // Racional literal positivo é POSITIVO por aritmética exata — não exige hypothesis.
@@ -52,8 +66,13 @@ std::optional<std::pair<Rational, Expression>> log_factor(const Expression& fact
   return std::make_pair(Rational(1), factor);
 }
 
-// log(a*b…) = Σ log(fator) (n-ário) e log(a^r) = r·log a: exige positive nas bases; um único
-// fator sem domínio corta a decomposição inteira (ausência honesta, forma preservada).
+/**
+ * @details Decompõe um logaritmo em fatores, usando apenas bases declaradas positivas.
+ * @param argument Argumento do logaritmo.
+ * @param assumptions Hipóteses sob as quais decompor.
+ * @param budget Orçamento consumido a cada fator decomposto.
+ * @return Logaritmo decomposto, ou std::nullopt quando alguma base carece de hipótese de positividade ou o orçamento se esgota.
+ */
 std::optional<Expression> log_decomposition(const Expression& argument,
                                             const Assumptions& assumptions,
                                             CanonBudget& budget) {
@@ -73,10 +92,10 @@ std::optional<Expression> log_decomposition(const Expression& argument,
   return terms.size() == 1 ? terms[0] : make_add(terms);
 }
 
-// [DEC-04=B] Composições função∘inversa no RAMO PRINCIPAL: só provadas quando hypotheses
-// Greater/Less delimitam o intervalo principal ABERTO (endpoints fora: arccos vale em [0,π],
-// mas a API não tem desigualdade não-estrita — gap documentado). π entra como átomo opaco:
-// matching estrutural contra os MESMES terminais canônicos que o usuário constrói com pi().
+/**
+ * @details Constrói o valor π/2 na forma canônica da casa.
+ * @return Expressão π/2.
+ */
 Expression pi_half() { return mul({rational(1, 2), pi()}); }
 
 // [R2-TRG-2] Single parameterized core: the three inverse compositions differ only in the
@@ -95,6 +114,12 @@ constexpr InverseCompositionRow k_inverse_composition_table[] = {
 };
 }  // namespace
 
+/**
+ * @details Avalia composições função∘inversa no ramo principal, sob hipóteses de faixa.
+ * @param node Nó função∘inversa a avaliar.
+ * @param assumptions Hipóteses de faixa (Greater/Less) delimitando o ramo principal.
+ * @return Ângulo interno quando a composição colapsa, ou std::nullopt fora das formas cobertas.
+ */
 std::optional<Expression> inverse_composition_rule(const Expression& node,
                                                    const Assumptions& assumptions) {
   if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != NodeType::Fn ||
@@ -114,6 +139,12 @@ std::optional<Expression> inverse_composition_rule(const Expression& node,
   return std::nullopt;
 }
 
+/**
+ * @details Despacha regras sob hipóteses para logaritmos e composições função∘inversa.
+ * @param node Nó a avaliar.
+ * @param assumptions Hipóteses sob as quais aplicar as regras.
+ * @return Candidata reescrita, ou std::nullopt quando nenhuma regra sob hipóteses se aplica.
+ */
 std::optional<Expression> conditional_rule(const Expression& node, const Assumptions& assumptions) {
   if (ast_arg_count(node) == 0) return std::nullopt;
   switch (node.fn_kind()) {

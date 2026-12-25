@@ -28,6 +28,12 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Valida uma contagem de aplicações, recusando contagem negativa.
+ * @param times Contagem de aplicações.
+ * @return true quando times é não-negativo.
+ * @note Contagem negativa é entrada inválida e a rejeição não retorna.
+ */
 bool positive_count(long long times) {
   if (times < 0) reject("nest/nest_list: contagem negativa nao tem dominio");
   return true;
@@ -40,6 +46,13 @@ bool positive_count(long long times) {
 // outcome conserva a ultima forma observavel, como ja faz o teto de nos.
 // over_memory_budget: versão única over_memory_estimate() em engine/limits.hpp.
 
+/**
+ * @details Coleta em pré-ordem as subexpressões que satisfazem um predicado.
+ * @param expression Expressão percorrida.
+ * @param predicate Predicado de seleção.
+ * @param out Destino das correspondências, em pré-ordem.
+ * @note Expressão nula não contribui com correspondências.
+ */
 void collect_matching(const Expression& expression, const ExpressionPredicate& predicate,
                       std::vector<Expression>& out) {
   if (expression.is_null()) return;
@@ -48,9 +61,13 @@ void collect_matching(const Expression& expression, const ExpressionPredicate& p
     collect_matching(ast_arg_at(expression, i), predicate, out);
 }
 
-// [DEC-FUT-03] Mesma coleta pre-order da irma acima com o casamento do motor de padroes no lugar
-// do predicado tipado: ordem canonica documentada no header (no corrente antes dos filhos).
-// DELEGA a collect_matching com o predicado de casamento (sem segunda varredura).
+/**
+ * @details Coleta em pré-ordem as subexpressões que casam com um padrão.
+ * @param expression Expressão percorrida.
+ * @param pattern Padrão usado como filtro.
+ * @param out Destino das correspondências, em pré-ordem.
+ * @note Delega ao casamento real de patterns, sem segunda varredura.
+ */
 void collect_pattern_matches(const Expression& expression, const Pattern& pattern,
                              std::vector<Expression>& out) {
   collect_matching(expression,
@@ -58,14 +75,29 @@ void collect_pattern_matches(const Expression& expression, const Pattern& patter
                    out);
 }
 
+/**
+ * @details Testa se todos os operandos são nós List.
+ * @param operands Operandos a verificar.
+ * @return true somente quando cada operando é List.
+ */
 bool all_lists(const std::initializer_list<Expression>& operands) {
   for (const Expression& operand : operands)
     if (!is_list(operand)) return false;
   return true;
 }
 
+/**
+ * @details Conta os argumentos de um operando.
+ * @param operand Operando contado.
+ * @return Número de argumentos do operando.
+ */
 std::size_t list_size(const Expression& operand) { return ast_arg_count(operand); }
 
+/**
+ * @details Testa se todos os operandos têm o mesmo número de argumentos.
+ * @param operands Operandos a comparar.
+ * @return true somente quando todos os comprimentos coincidem.
+ */
 bool aligned_lengths(const std::initializer_list<Expression>& operands) {
   std::size_t expected = 0;
   bool first = true;
@@ -76,19 +108,26 @@ bool aligned_lengths(const std::initializer_list<Expression>& operands) {
   return true;
 }
 
-// Classificacao unica dos operandos do MapThread: motivo literal nomeado para o canal try_*
-// (paridade com a recusa silenciosa da API antiga via mesmo predicado).
+/**
+ * @details Classifica os operandos de MapThread e nomeia a recusa, quando houver.
+ * @param operands Operandos a classificar.
+ * @param refusal Motivo nomeado da recusa, quando houver.
+ * @return true quando todos são listas de comprimentos alinhados.
+ * @note Os motivos são map_thread_operand_not_a_list e map_thread_lists_length_mismatch.
+ */
 bool map_thread_classify(const std::initializer_list<Expression>& operands, const char*& refusal) {
   if (!all_lists(operands)) { refusal = "map_thread_operand_not_a_list"; return false; }
   if (!aligned_lengths(operands)) { refusal = "map_thread_lists_length_mismatch"; return false; }
   return true;
 }
 
-// Nucleo com canal estruturado — UNICA fonte verdade da rota (a API pura devolve apenas
-// .expression; paridade byte-idêntica por construcao). Paradas nomeadas:
-//   functor devolve ausencia -> InvalidArgument; node ceiling / teto de iteracoes -> ResourceLimit;
-//   reaparecencia estrutural (ciclo) -> converged=false + reason, failure permanece None
-//   (nenhuma categoria da casa descreve orbita periodica; o veredito vive em `converged`).
+/**
+ * @details Itera uma função até o ponto fixo com canal estruturado de parada.
+ * @param expression Expressão inicial.
+ * @param function Função iterada.
+ * @return CompositionOutcome com a última forma, passos usados e parada nomeada, se houver.
+ * @note Ciclo estrutural registra converged falso com failure None; tetos de nó, iteração e memória são ResourceLimit.
+ */
 CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunction& function) {
   const ResourceLimits limits = default_limits();
   CompositionOutcome outcome;
@@ -128,8 +167,14 @@ CompositionOutcome fixed_point_core(const Expression& expression, const ExprFunc
   return outcome;
 }
 
-// Saida pelo teto de iteracoes implica predicado AINDA verdadeiro na ultima avaliacao (a condicao
-// `step < iterations` falhou antes do teste do predicado) => nao-convergencia e deterministica.
+/**
+ * @details Aplica uma função enquanto um predicado se mantém, com canal estruturado de parada.
+ * @param expression Expressão inicial.
+ * @param keep_going Predicado que decide continuar.
+ * @param function Função aplicada a cada etapa.
+ * @return CompositionOutcome com a última forma, passos usados e parada nomeada, se houver.
+ * @note Predicado ainda verdadeiro no teto de iterações é ResourceLimit; orçamento de memória é cobrado antes e depois de cada passo.
+ */
 CompositionOutcome nest_while_core(const Expression& expression, const ExpressionPredicate& keep_going,
                                    const ExprFunction& function) {
   const ResourceLimits limits = default_limits();
@@ -161,6 +206,13 @@ CompositionOutcome nest_while_core(const Expression& expression, const Expressio
   return outcome;
 }
 
+/**
+ * @details Aplica uma função nas posições correspondentes de várias listas, por posição.
+ * @param function Função aplicada a cada tupla de elementos correspondentes.
+ * @param operands Listas zipadas por posição.
+ * @param length Número de posições a zipar.
+ * @return Lista com o resultado de cada posição.
+ */
 Expression zip_positions(ExprMultiFunction function,
                          const std::initializer_list<Expression>& operands, std::size_t length) {
   std::vector<Expression> results;
@@ -172,12 +224,13 @@ Expression zip_positions(ExprMultiFunction function,
   return list(results);
 }
 
-// [BUG-11b (=F13)] Nucleos com canal estruturado das rotas NAO iterativas — adicao pura: as APIs
-// puras de compose/nest_list/fold_left permanecem com o codigo historico intacto (inclusive os
-// traps de contagem negativa); aqui a ausencia vira FailureKind + reason ASCII nomeados.
-// Recusaveis comuns: functor incapaz (!std::function) detectado ANTES de ser chamado (regra
-// NO_EXCEPTIONS: nunca chamar alvo vazio); ausencia devolvida pelo functor => InvalidArgument;
-// excecoes de funtores de usuario propagam sem catch (regra da casa).
+/**
+ * @details Encadeia passos à esquerda com canal estruturado de recusa.
+ * @param expression Expressão inicial.
+ * @param steps Passos aplicados em ordem.
+ * @return CompositionOutcome com a última forma válida, passos aplicados e parada nomeada, se houver.
+ * @note Lista vazia, functor nulo e passo ausente têm motivos distintos.
+ */
 CompositionOutcome compose_core(const Expression& expression,
                                 const std::initializer_list<ExprFunction>& steps) {
   CompositionOutcome outcome;
@@ -210,6 +263,15 @@ CompositionOutcome compose_core(const Expression& expression,
   return outcome;
 }
 
+/**
+ * @details Aplica uma função repetidamente com histórico e canal estruturado de parada.
+ * @param expression Expressão inicial.
+ * @param times Número de aplicações; zero devolve apenas a inicial.
+ * @param function Função aplicada a cada etapa.
+ * @param history Inicial seguida das etapas válidas executadas.
+ * @return CompositionOutcome com a última forma válida e parada nomeada, se houver.
+ * @note history nunca recebe ausência nem forma acima do orçamento de memória.
+ */
 CompositionOutcome nest_list_core(const Expression& expression, long long times,
                                   const ExprFunction& function, std::vector<Expression>& history) {
   const ResourceLimits limits = default_limits();
@@ -365,8 +427,14 @@ Expression fold_left(const Expression& initial, const std::vector<Expression>& e
   return accumulator;
 }
 
-// [BUG-11b] Recusas estruturais antes de avaliar; lista vazia e sucesso classe-L (fold definido
-// com 0 aplicacoes, expression == inicial) — decisao registrada no header e nos testes.
+/**
+ * @details Acumula elementos com uma operação binária e canal estruturado de recusa.
+ * @param initial Acumulador inicial.
+ * @param elements Elementos acumulados em ordem.
+ * @param operation Operação binária de acumulação.
+ * @return CompositionOutcome com o acumulador final e parada nomeada, se houver.
+ * @note Lista vazia é sucesso legítimo com zero aplicações; teto de iterações e memória são ResourceLimit.
+ */
 CompositionOutcome fold_left_core(const Expression& initial,
                                   const std::vector<Expression>& elements,
                                   const ExprBinary& operation) {
@@ -521,6 +589,15 @@ bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expr
 // limpo — vizinhos mapas jamais são publicados como se completos (DIR-8/[SHC-234]).
 namespace {
 
+/**
+ * @details Aplica uma função a cada elemento de um nó List, com motivo de recusa nomeado.
+ * @param fn Função aplicada a cada elemento.
+ * @param seq Nó List de elementos.
+ * @param results Resultados por elemento, limpos em recusa.
+ * @param refusal Motivo nomeado da recusa, quando houver.
+ * @return true quando todos os elementos são mapeados; false com motivo nomeado em caso contrário.
+ * @note Função vazia, alvo não-List e elemento ausente têm motivos distintos.
+ */
 bool map_list_core(const ExprFunction& fn, const Expression& seq,
                    std::vector<Expression>& results, const char*& refusal) {
   if (!fn) { refusal = "map_list_null_functor"; return false; }

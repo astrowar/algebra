@@ -9,7 +9,19 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Retorna o menor de dois racionais.
+ * @param a Primeiro racional.
+ * @param b Segundo racional.
+ * @return Menor valor.
+ */
 Rational min_of(const Rational& a, const Rational& b) { return a < b ? a : b; }
+/**
+ * @details Retorna o maior de dois racionais.
+ * @param a Primeiro racional.
+ * @param b Segundo racional.
+ * @return Maior valor.
+ */
 Rational max_of(const Rational& a, const Rational& b) { return b < a ? a : b; }
 
 }  // namespace

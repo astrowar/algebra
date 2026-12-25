@@ -25,28 +25,75 @@ enum class Attribute {
   Listable          // distribui sobre listas
 };
 
-SYMMATH_API const char* attribute_name(Attribute attribute);  // diagnostico / relatorio
+/**
+ * @details Retorna o nome canônico de um Attribute.
+ * @param attribute Atributo consultado.
+ * @return Nome do atributo; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* attribute_name(Attribute attribute);
 
 class SymbolAttributes {
  public:
+  /**
+   * @details Cria um conjunto de atributos vazio.
+   */
   SYMMATH_API SymbolAttributes() = default;
+  /**
+   * @details Cria um conjunto a partir de uma lista de atributos.
+   * @param attributes Atributos iniciais.
+   */
   SYMMATH_API explicit SymbolAttributes(std::vector<Attribute> attributes);
+  /**
+   * @details Cria um conjunto a partir de uma lista de inicialização.
+   * @param attributes Atributos iniciais.
+   */
   SYMMATH_API SymbolAttributes(std::initializer_list<Attribute> attributes);
 
+  /**
+   * @details Testa se o atributo está no conjunto.
+   * @param attribute Atributo consultado.
+   * @return true quando presente.
+   */
   SYMMATH_API bool has(Attribute attribute) const;
 
-  // Composicao funcional: devolve um novo conjunto com o atributo acrescentado.
+  /**
+   * @details Retorna um novo conjunto com o atributo acrescentado.
+   * @param attribute Atributo a acrescentar.
+   * @note O conjunto original permanece intacto.
+   */
   SYMMATH_API SymbolAttributes with(Attribute attribute) const;
+  /**
+   * @details Retorna um novo conjunto sem o atributo.
+   * @param attribute Atributo a remover.
+   * @note O conjunto original permanece intacto.
+   */
   SYMMATH_API SymbolAttributes without(Attribute attribute) const;
 
+  /**
+   * @details Retorna os atributos do conjunto.
+   * @return Vetor de atributos.
+   */
   SYMMATH_API const std::vector<Attribute>& attributes() const { return attributes_; }
+  /**
+   * @details Testa se o conjunto está vazio.
+   * @return true quando não há atributos.
+   */
   SYMMATH_API bool empty() const { return attributes_.empty(); }
+  /**
+   * @details Retorna a quantidade de atributos.
+   * @return Número de atributos.
+   */
   SYMMATH_API std::size_t size() const { return attributes_.size(); }
 
  private:
   std::vector<Attribute> attributes_;
 };
 
+/**
+ * @details Cria um SymbolAttributes a partir de uma lista de inicialização.
+ * @param list Atributos iniciais.
+ * @return Novo conjunto com os atributos da lista.
+ */
 SYMMATH_API SymbolAttributes attributes(std::initializer_list<Attribute> list);
 
 }  // namespace symmath

@@ -48,6 +48,18 @@ struct IterateOutcome {
   long long passes;  // avaliações do passo executadas
 };
 
+/**
+ * @details Itera um passo até ponto fixo, ciclo ou qualquer teto atingido.
+ * @param current Forma inicial.
+ * @param max_passes Número máximo de avaliações do passo.
+ * @param step Função que produz a próxima forma a partir da atual.
+ * @param pre_step_budget Checagem de orçamento executada sobre a forma atual antes de cada passo.
+ * @param node_ceiling Checagem do teto de nós executada sobre a próxima forma.
+ * @param adoption_memory Checagem de memória executada sobre a próxima forma antes de adotá-la.
+ * @param detect_cycles Habilita a detecção de ciclos contra o histórico de formas.
+ * @param null_is_failure Trata um passo nulo como falha em vez de adotá-lo como forma.
+ * @return Desfecho da iteração e a última forma computada (a forma observável anterior em caso de PreStepBudget).
+ */
 template <typename Step, typename PreStep, typename NodeCheck, typename MemoryCheck>
 IterateOutcome iterate_until_stable(Expression current, long long max_passes, Step&& step,
                                     PreStep&& pre_step_budget, NodeCheck&& node_ceiling,

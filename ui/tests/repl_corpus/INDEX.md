@@ -190,7 +190,8 @@ capturado atual até a correção ser decidida).
 - **12_solve_linear** — 2x+3=0 ⇒ x=−3/2 exato. GT `{{x -> -3/2}}`. PASS.
 - **13_solve_quadratica** — x²−5x+6=(x−2)(x−3) ⇒ {2,3}. GT `{2},{3}`. PASS.
 - **14_solve_complexas** — x²+1=0 não tem raiz REAL; o corpo completo (Complete) publica as
-  duas raízes complexas 0±1i. GT `{-I},{I}`. PASS.
+  duas raízes complexas ±I. GT `{-I},{I}`. PASS. (Forma canônica: `0±1I` → `±I` com o canon
+  dobrando `I²=-1` — mesma raiz, apresentação normalizada.)
 - **15_solve_vazio_provado** — x+1=x+2 ⇔ 1=2: conjunto vazio PROVADO (não "lista vazia
   silenciosa" — fato declarado pelo motor com rótulo forte). GT `{}`. PASS.
 - **16_solve_sistema** — sistema linear 2×2: soma ⇒ 2x=4 ⇒ x=2, y=1. GT `{{x->2,y->1}}`. PASS.
@@ -2368,3 +2369,9 @@ sistema `y'=z, z'=-y` (ótimo `cos`/`-sin`: `0.5403023058…`,
 caracterização da discretização default (como no golden estrutural da suíte
 da lib); o fato matemático pinado é o endpoint na banda. Recusas nomeadas
 `ndsolve_arity` (5 args) e `ndsolve_unknown_not_symbol` (desconhecida `2`).
+
+## 450_pauli_matrizes
+Estágio 2 do workflow Dirac → Hamiltoniano de Pauli (docs/pauli_hamiltonian_workflow.md)
+na face REPL: `matmul` das de Pauli. σx² = I; σxσy = iσz, σyσx = −iσz (comutador
+não-nulo: ordem importa); σxσz = −iσy, σzσy = −iσx, σyσz = iσx. Verificado à mão
+pela multiplicação explícita antes de gravar.

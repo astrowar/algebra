@@ -11,9 +11,11 @@
 
 namespace symmath {
 
-// Devolve a candidata quando `base` é Mul com um único Complex e só fatores
-// Racionais (escalar dobra componente a componente), ou Add só de Complex +
-// Racionais (funde componente a componente). std::nullopt fora dessas formas.
+/**
+ * @details Devolve uma candidata dobrada para um nó Complex, quando a forma permite.
+ * @param base Nó Complex, Mul ou Add a avaliar.
+ * @return Candidata dobrada componente a componente, ou std::nullopt fora das formas com um ou dois Complex e demais fatores racionais.
+ */
 std::optional<Expression> complex_candidate(const Expression& base);
 
 }  // namespace symmath

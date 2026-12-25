@@ -40,6 +40,13 @@ struct RationalProbe {
   bool capped = false;
 };
 
+/**
+ * @details Prova raízes racionais de um polinômio denso testando candidatos de divisores, sem repetir raízes já tentadas.
+ * @param poly polinômio a sondar
+ * @param tried raízes já tentadas, para não re-encontrá-las após deflação
+ * @param trial_limit teto de tentativas
+ * @return raiz racional encontrada, ou ausência; teto atingido é sinalizado separadamente de ausência provada.
+ */
 RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried,
                                   std::size_t trial_limit);
 
@@ -57,42 +64,73 @@ enum class CubicCase {
   MultipleRational // delta == 0: raizes racionais com multiplicidade
 };
 
-// nullopt se o polinomio nao tem grau exatamente 3 ou o lider nao divide (impossivel sobre Q).
+/**
+ * @details Depressa uma cúbica monizada pela substituição x = t − shift, reduzindo-a à forma t³ + pt + q.
+ * @param coeffs coeficientes da cúbica em grau crescente
+ * @return forma depressada com discriminante, ou nullopt quando o grau não é exatamente 3.
+ */
 std::optional<DepressedCubic> depress_cubic(const DensePoly& coeffs);
 
+/**
+ * @details Classifica uma cúbica depressada pelo sinal do discriminante, indicando se há três raízes reais distintas, uma real por Cardano ou raízes múltiplas racionais.
+ * @param form cúbica depressada com discriminante calculado
+ * @return caso da cúbica correspondente ao sinal do discriminante.
+ */
 CubicCase classify_cubic(const DepressedCubic& form);
 
-// Ramo trigometrico: as tres raizes REAIS como arvores exatas
-//   t_k = 2√(−p/3) · cos( (1/3)arccos( (3q/2p)√(−3/p) ) − 2πk/3 ), k = 0,1,2, des-deprimidas.
+/**
+ * @details Calcula as três raízes reais de uma cúbica depressada com discriminante positivo na forma trigonométrica com arccos, des-deprimidas para a variável original.
+ * @param form cúbica depressada do caso de três raízes reais
+ * @return três raízes reais como expressões exatas.
+ */
 std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form);
 
-// Ramo de Cardano: a UNICA raiz real por radicais de cubo aninhados. O par complexo conjugado
-// exige extensao complexa de cubos — permanece GAP declarado (D28/frente-D), nunca fabricado.
+/**
+ * @details Calcula a única raiz real de uma cúbica depressada com discriminante negativo por radicais de cubo aninhados.
+ * @param form cúbica depressada do caso de uma raiz real
+ * @return raiz real única; nullopt quando o caso não fecha.
+ * @note O par complexo conjugado exige extensão complexa de cubos e não é fabricado.
+ */
 std::optional<Expression> cubic_one_real_root(const DepressedCubic& form);
 
-// Ramo Δ=0: raiz simples 3q/p e dupla −3q/(2p) (ou tripla quando p=q=0), todas racionais.
+/**
+ * @details Calcula as raízes racionais de uma cúbica depressada com discriminante zero, incluindo o caso triplo quando p e q são zero.
+ * @param form cúbica depressada com discriminante zero
+ * @return raiz simples e dupla, ou raiz tripla, todas racionais.
+ */
 std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form);
 
-// Quartica bicadrática: grau exatamente 4 com termos impares nulos (px⁴+rx²+s).
+/**
+ * @details Indica se um polinômio é uma quártica bicadrática: grau exatamente 4 com todos os termos ímpares nulos.
+ * @param coeffs coeficientes do polinômio em grau crescente
+ * @return true somente para forma px⁴ + rx² + s de grau 4.
+ */
 bool is_even_quartic(const DensePoly& coeffs);
 
-// Raizes da bicadrática via quadratica em y=x²: cada y devolve ±√y (radicais aninhados quando
-// y nao é racional perfeito). y<0 vira par complexo ±i√|y| — filtrado quando real_only.
-// nullopt quando algum y é Complex node (fechamento exigiria radicais complexos — gap honesto).
+/**
+ * @details Calcula as raízes de uma quártica bicadrática resolvendo a quadrática em y = x² e tomando ±√y, com radicais aninhados quando y não é quadrado racional perfeito.
+ * @param coeffs coeficientes da bicadrática
+ * @param real_only se deve filtrar raízes complexas
+ * @return raízes encontradas; nullopt quando algum y exige radicais complexos.
+ * @note y < 0 vira par complexo ±i√|y|, filtrado quando real_only.
+ */
 std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs, bool real_only);
 
-// Ferrari com resolvente racional: quartica generica deprima-se em t⁴+Pt²+Qt+R; a resolvente
-// z³+2Pz²+(P²−4R)z−Q² tem raiz racional z0>0 QUADRADA => fatoracao (t²+st+u)(t²−st+v) com
-// s,u,v racionais e quatro raizes por formula quadratica. nullopt fora desse caso (a extensao
-// Q(√z0) e gap declarado — a ausencia é honesta, nunca inventada).
+/**
+ * @details Fatora uma quártica genérica pelo método de Ferrari quando a resolvente cúbica tem raiz racional positiva quadrada, decompondo-a em duas quadráticas racionais.
+ * @param coeffs coeficientes da quártica
+ * @param trial_limit teto de tentativas na sondagem da resolvente
+ * @return quatro raízes por fórmula quadrática; nullopt fora do caso de resolvente racional quadrada.
+ */
 std::optional<std::vector<Expression>> ferrari_rational_factorization(
     const DensePoly& coeffs, std::size_t trial_limit);
 
-// [GAP-AJ/SHC-065] Quartica REDUTÍVEL sobre Q sem raizes racionais: fatoracao inteira explicita
-// (s^2+b s+c)(s^2+d s+e) por Gauss + duas formulas de Bhaskara nos fatores escalados por L.
-// O testemunho só vira raizes apos verificacao de expansao coeficiente-a-coeficiente contra o
-// polinomio ORIGINAL; fora do caso (irredutivel ou teto de sondagem) nullopt — a ausencia do
-// roteador (NotSupported) permanece intacta e nunca vira palpite.
+/**
+ * @details Calcula as raízes de uma quártica redutível sobre racionais sem raízes racionais, por fatoração inteira explícita em duas quadráticas.
+ * @param coeffs coeficientes da quártica
+ * @param trial_limit teto de tentativas na busca da fatoração
+ * @return quatro raízes somente após verificação da expansão coeficiente a coeficiente contra o polinômio original; nullopt fora do caso ou com teto atingido.
+ */
 std::optional<std::vector<Expression>> rational_quartic_factor_roots(
     const DensePoly& coeffs, std::size_t trial_limit);
 
@@ -107,6 +145,12 @@ struct RationalQuarticFactorization {
   DensePoly first;   // mônico crescente [c/L², b/L, 1]
   DensePoly second;  // mônico crescente [e/L², d/L, 1]
 };
+/**
+ * @details Fatora explicitamente uma quártica redutível sobre racionais em duas quadráticas mônicas de coeficientes racionais, em grau crescente.
+ * @param coeffs coeficientes da quártica
+ * @param trial_limit teto de tentativas na busca da fatoração
+ * @return fatoração mônica verificada, ou nullopt quando o caso não fecha.
+ */
 std::optional<RationalQuarticFactorization> rational_quartic_q_factors(
     const DensePoly& coeffs, std::size_t trial_limit);
 
@@ -128,10 +172,20 @@ enum class PolyStructure {
   Capped
 };
 
+/**
+ * @details Certifica a estrutura aritmética de um polinômio: irreducibilidade, presença de raiz racional, fator quadrático ou ausência de conclusão no grau ou teto dado.
+ * @param coeffs coeficientes do polinômio
+ * @param trial_limit teto de tentativas de sondagem
+ * @return estrutura certificada; teto atingido é ausência por recurso, nunca palpite de irreducibilidade.
+ */
 PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t trial_limit);
 
-// Polinomio denso (grau crescente) -> Expressao canonica na variavel dada. Payload de root_of:
-// deterministico e estruturalmente igual ao polinômio normalizado de origem.
+/**
+ * @details Reconstrói a expressão canônica de um polinômio denso na variável dada, de forma determinística.
+ * @param coeffs coeficientes em grau crescente
+ * @param var variável do polinômio
+ * @return expressão do polinômio normalizado.
+ */
 Expression dense_to_expression(const DensePoly& coeffs, const Expression& var);
 
 }  // namespace solver_detail

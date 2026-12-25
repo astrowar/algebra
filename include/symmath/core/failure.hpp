@@ -42,8 +42,18 @@ enum class FailureKind {
   ResourceLimit     // iteracoes, profundidade, nos ou orcamento temporal estourados
 };
 
-SYMMATH_API const char* failure_kind_name(FailureKind kind);   // diagnostico
+/**
+ * @details Retorna o nome diagnóstico canônico de um FailureKind.
+ * @param kind Tipo de falha consultado.
+ * @return Literal ASCII do tipo; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* failure_kind_name(FailureKind kind);
 
+/**
+ * @details Testa se um FailureKind representa falha.
+ * @param kind Tipo de falha consultado.
+ * @return true quando o tipo não é FailureKind::None.
+ */
 SYMMATH_API bool is_failure(FailureKind kind);
 
 // [DES12-F] Canal ADJUNTO de recusa ESTRUTURADA na fronteira algébrica (decisão D5
@@ -65,6 +75,10 @@ struct FrontierReport {
   Expression expression;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  /**
+   * @details Testa se o relatório carrega falha.
+   * @return true quando failure não é FailureKind::None.
+   */
   SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 

@@ -8,6 +8,12 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Encerra o processo pelo gancho de plataforma, distinguindo parâmetro malformado de overflow.
+ * @param context Contexto da recusa.
+ * @param kind 0 para parâmetro malformado, 1 para overflow.
+ * @note Nunca retorna; o padrão é std::abort().
+ */
 [[noreturn]] void trap(const char* context, int kind) {
   // Sem SYMMATH_TRAP definido os parâmetros não têm uso no caminho padrão: marcar como usado
   // evita warning sem alterar comportamento.

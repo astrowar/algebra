@@ -39,36 +39,41 @@ struct NIntegrationResult {
    * dimensões no caminho iterado, incluindo desvio de digitalização de bordas quando houver). */
   NumericOrigin origin = NumericOrigin::MachineApproximation;
 
+  /**
+   * @details Verifica se a integração convergiu sem falha tipada.
+   * @return true quando status é Converged e failure é None.
+   */
   SYMMATH_API bool converged() const {
     return status == NumericStatus::Converged && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Integra numericamente o integrando nas faixas iteradas.
+ * @param ranges faixas iteradas, com a primeira entrada como a dimensão mais externa.
+ * @return Resultado da integração com valor, status, avisos e número de avaliações.
+ */
 SYMMATH_API NIntegrationResult n_integrate(const Expression& integrand,
                                           const std::vector<IteratedRange>& ranges,
                                           const NIntegrateOptions& options = {});
 
-/* [SPRINT-2/L2] MULTIDIMENSÃO: ranges.size() >= 2 fecha por QUADRATURA ADAPTATIVA ANINHADA
- * (Fubini-consistente: cada dimensão roda seu próprio Simpson; faixas internas dependem das
- * externas exatamente como na porta simbólica). Contratos da fatia:
- *   * bordas: constantes racionais (caminho exato) ou pi/e puros digitalizados (witness δ + aviso
- *     BoundaryDigitized como no caminho 1D); dependentes avaliadas EXATAMENTE em Q nas coordenadas
- *     já amostradas (aritmética racional via canon_rat_add/mul e exact_power); formas fora dessa classe
- *     (ex.: pi·x em borda, Fn em borda) permanecem AUSÊNCIA estruturada {} — gap declarado;
- *   * orçamento: max_evaluations é GLOBAL entre dimensões (esgotado => EvaluationLimit +
- *     SlowConvergence, jamais convergência fingida); máximo declarado de dimensões = 8;
- *   * ordem inválida / variável duplicada / breakpoints enviados: ausência estruturada (ordem e
- *     duplicata com FailureKind::InvalidArgument; breakpoints NotSupported como no caminho 1D);
- *   * determinismo: mesma entrada => mesmo valor/cota/número de amostras entre execuções.
- * Ex.: n_integrate(x*y, {{x,0,1},{y,0,x}}) ≈ 1/8 (GT Wolfram medido). */
-
-// Caixa-preta: o chamador fornece avalições pontuais; sem pré-processamento possível, todo resultado
-// é Estimated no melhor dos casos.
+/**
+ * @details Integra numericamente uma função fornecida por amostras pontuais.
+ * @param sample função que devolve o valor pontual para as coordenadas dadas.
+ * @return Resultado da integração com valor, status, avisos e número de avaliações.
+ * @note Todo resultado é Estimated no melhor dos casos, pois não há pré-processamento do integrando.
+ * @note Com ranges.size() >= 2, usa quadratura adaptativa aninhada com orçamento global max_evaluations e máximo de 8 dimensões; entrada inválida ou forma fora da classe retorna ausência estruturada.
+ */
 SYMMATH_API NIntegrationResult n_integrate_black_box(
     const std::function<Numeric(const std::vector<Numeric>&)>& sample,
     const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options = {});
 
-// Contorno no plano complexo: waypoints são VÉRTICES (fecha o laço se repete o primeiro).
+/**
+ * @details Integra numericamente o integrando ao longo de um contorno no plano complexo.
+ * @param waypoints vértices do contorno; repete o primeiro para fechar o laço.
+ * @return Aproximação complexa do valor da integral ao longo do contorno.
+ * @note Atualmente devolve ComplexApproximation vazio, pois a avaliação complexa no núcleo é ausência declarada.
+ */
 SYMMATH_API ComplexApproximation n_integrate_contour(const Expression& integrand,
                                                     const Expression& variable,
                                                     const std::vector<Expression>& waypoints,

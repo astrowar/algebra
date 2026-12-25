@@ -4,6 +4,10 @@
 namespace symmath {
 namespace internal {
 
+/**
+ * @details Devolve o teto defensivo de aninhamento/recursão sobre nós owned, em níveis.
+ * @return Teto em níveis para o modo de build atual.
+ */
 int stack_budget_max_depth() {
 #if defined(SYMMATH_NO_EXCEPTIONS) && defined(SYMMATH_NO_IO)
   // [PROVISÓRIO-TODO recalibrar] O valor derivado de bytes-HWM (16 = 2 304 B úteis ÷ 144 B/nível,
@@ -24,6 +28,10 @@ int stack_budget_max_depth() {
 #endif
 }
 
+/**
+ * @details Devolve o tamanho de frame por nível usado na derivação do teto de profundidade.
+ * @return Frame por nível, em bytes, para o modo de build atual.
+ */
 int stack_budget_frame_bytes() {
 #if defined(SYMMATH_NO_EXCEPTIONS) && defined(SYMMATH_NO_IO)
   return 144;  // push_operand sob esp-13.2.0 -Os perfil contratual (ledger §8@7c424ce)
@@ -32,6 +40,10 @@ int stack_budget_frame_bytes() {
 #endif
 }
 
+/**
+ * @details Estima o orçamento reservado de pilha do teto de profundidade.
+ * @return max_depth × frame por nível, em bytes.
+ */
 long long stack_budget_reserved_bytes() {
   return static_cast<long long>(stack_budget_max_depth()) * stack_budget_frame_bytes();
 }

@@ -17,23 +17,38 @@ struct Ctx {
   const Assumptions* hyp;
 };
 
+/**
+ * @details Devolve o racional 1 como constante exata de aritmética compartilhada.
+ * @return Rational(1).
+ */
 Rational one_rational() { return Rational(1); }
 
+/**
+ * @details Subtrai 1 de um racional exato usando a aritmética canônica compartilhada.
+ * @param r valor de partida.
+ * @return r − 1.
+ */
 Rational rational_minus_one(const Rational& r) {   // [CONSTREF] corpo só lê; cópia do param eliminada
   // r - 1 exato via aritmetica canonica compartilhada.
   return canon_rat_add(r, canon_rat_neg(one_rational()));
 }
 
-// Limpeza DETERMINISTA e obvia: remove termos nulos em somas, fatores 0/1 em produtos e
-// potencias de expoente 0/1. NAO reordena nem expande — forma canônica fica com expand().
-// A reconstrucao preserva o ESCALAR do no (fn/fn_identity/symbol_id/extended): rebuild()
-// publica copia apenas operandos, e sem isso sin(x) perderia o proprio FnKind.
+/**
+ * @details Limpeza DETERMINISTA e obvia: remove termos nulos em somas, fatores 0/1 em produtos e potencias de expoente 0/1.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note NAO reordena nem expande — forma canônica fica com expand().
+ * A reconstrucao preserva o ESCALAR do no (fn/fn_identity/symbol_id/extended): rebuild()
+ * publica copia apenas operandos, e sem isso sin(x) perderia o proprio FnKind.
+ */
 bool is_rational_value(const Expression& expression, int value) {
   return expression.type() == NodeType::Rational &&
          expression.rational_value() == Rational(value);
 }
 
-// Colapsos OBVIOS de soma/produto (identidades aritmeticas, sem reordenar).
+/**
+ * @details Colapsos OBVIOS de soma/produto (identidades aritmeticas, sem reordenar).
+ * @return Expression produzido pela operação.
+ */
 Expression collapse_add(const std::vector<Expression>& terms) {   // [CONSTREF] só lê os termos
   std::vector<Expression> kept;
   for (const Expression& term : terms)
@@ -43,6 +58,11 @@ Expression collapse_add(const std::vector<Expression>& terms) {   // [CONSTREF] 
   return make_add(kept);
 }
 
+/**
+ * @details Colapsa um produto removendo fatores 1, propagando fator 0 e reduzindo produto unitário.
+ * @param factors fatores do produto.
+ * @return Produto sem fatores triviais; 0 se houver fator zero; 1 se todos forem 1.
+ */
 Expression collapse_mul(const std::vector<Expression>& factors) {   // [CONSTREF] só lê os fatores
   for (const Expression& factor : factors)
     if (is_rational_value(factor, 0)) return number(0);
@@ -54,6 +74,11 @@ Expression collapse_mul(const std::vector<Expression>& factors) {   // [CONSTREF
   return make_mul(kept);
 }
 
+/**
+ * @details Limpa recursivamente identidades aritméticas óbvias de uma expressão derivada, sem reordenar nem expandir.
+ * @param expression expressão a limpar.
+ * @return Expressão com termos/fatores nulos ou unitários e potências 0/1 removidos.
+ */
 Expression tidy(const Expression& expression) {
   std::vector<Expression> kids;
   bool changed = false;
@@ -78,6 +103,12 @@ Expression tidy(const Expression& expression) {
   return Expression(rebuild_node(expression, kids, "diff_tidy"));
 }
 
+/**
+ * @details Deriva um subexpressão recursivamente e limpa o resultado, propagando ausência quando a subderivada não existe.
+ * @param ctx contexto com variável e hipóteses.
+ * @param inner subexpressão a derivar.
+ * @return Derivada limpa, ou nullopt quando a regra formal não cobre a subexpressão.
+ */
 std::optional<Expression> diff_child(const Ctx& ctx, const Expression& inner) {
   auto result = diff_core(inner, *ctx.var, *ctx.hyp);
   if (!result) return std::nullopt;
@@ -87,7 +118,10 @@ std::optional<Expression> diff_child(const Ctx& ctx, const Expression& inner) {
   return cleaned;
 }
 
-// Soma de contributos ja calculados: descarta nulos e colapsa identidades obvias.
+/**
+ * @details Soma de contributos ja calculados: descarta nulos e colapsa identidades obvias.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> sum_terms(const std::vector<Expression>& terms) {   // [CONSTREF]
   std::vector<Expression> kept;
   for (const Expression& term : terms) {
@@ -100,6 +134,12 @@ std::optional<Expression> sum_terms(const std::vector<Expression>& terms) {   //
   return make_add(kept);
 }
 
+/**
+ * @details Deriva cada termo de uma soma e soma as contribuições, propagando ausência quando algum termo não é derivável.
+ * @param terms termos da soma.
+ * @param ctx contexto com variável e hipóteses.
+ * @return Soma das derivadas dos termos, ou nullopt quando algum termo fica fora das regras.
+ */
 std::optional<Expression> diff_sum(const std::vector<Expression>& terms, const Ctx& ctx) {
   std::vector<Expression> contributions;
   for (const Expression& term : terms) {
@@ -117,7 +157,10 @@ std::optional<Expression> diff_sum(const std::vector<Expression>& terms, const C
   return total;
 }
 
-// Regra do produto n-aria: soma dos produtos em que o i-esimo fator e derivado.
+/**
+ * @details Regra do produto n-aria: soma dos produtos em que o i-esimo fator e derivado.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> diff_product(const std::vector<Expression>& factors, const Ctx& ctx) {
   for (const Expression& factor : factors)
     if (factor.type() == NodeType::Rational && factor.rational_value().is_zero())
@@ -141,8 +184,10 @@ std::optional<Expression> diff_product(const std::vector<Expression>& factors, c
   return total;
 }
 
-// Potencia: expoente RACIONAL usa a regra geral (inteiro cai no mesmo caminho); expoente
-// simbolico usa a forma logaritmica u^v * (v' ln u + v u'/u), que cobre x^x e afins.
+/**
+ * @details Potencia: expoente RACIONAL usa a regra geral (inteiro cai no mesmo caminho); expoente simbolico usa a forma logaritmica u^v * (v' ln u + v u'/u), que cobre x^x e afins.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> diff_power(const Expression& base, const Expression& exponent,
                                      const Ctx& ctx) {
   auto inner = diff_child(ctx, base);
@@ -167,19 +212,42 @@ std::optional<Expression> diff_power(const Expression& base, const Expression& e
   return result;
 }
 
+/**
+ * @details Constrói o quadrado de uma expressão como potência de expoente 2.
+ * @param u base.
+ * @return u² como nó Pow.
+ */
 Expression square_of(const Expression& u) { return make_pow(u, number(2)); }
+/**
+ * @details Constrói 1 − u² a partir de uma expressão.
+ * @param u base do quadrado.
+ * @return 1 − u².
+ */
 Expression one_minus(const Expression& u) {
   return make_add({number(1), make_mul({number(-1), square_of(u)})});
 }
+/**
+ * @details Constrói o inverso de √(1 − u²) para identidades de funções trigonométricas inversas.
+ * @param u argumento interno.
+ * @return (√(1 − u²))⁻¹.
+ */
 Expression inv_sqrt(const Expression& u) { return pow(sqrt(one_minus(u)), number(-1)); }
+/**
+ * @details Constrói o recíproco de uma expressão como potência de expoente −1.
+ * @param expression expressão.
+ * @return expression⁻¹.
+ */
 Expression reciprocal_of(const Expression& expression) { return pow(expression, number(-1)); }
 
-// |x|: derivavel apenas com hipotese declarada. nonzero -> sign(x); positive -> 1.
-// Sem hipotese a derivacao e AUSENTE (palpite proibido pela politica de falhas).
-// [SHC-DIF-01] Família |q·x| sob nonzero(x): d|qx|/dx = sign(q·x)·q para q∈ℚ\{0}. Prova por
-// ramo linear: x≠0 fixa o ramo; inclinação ±q conforme sign(qx) — vale para qualquer q real ≠0
-// (não só racional). Fora da dobra (u símbolo-composto, offset afim, u≠0 não provado pela
-// hipótese) permanece AUSÊNCIA honesta — nonzero(x) sozinho NÃO prova x·y≠0 nem qx+b≠0.
+/**
+ * @details |x|: derivavel apenas com hipotese declarada. nonzero -> sign(x); positive -> 1.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Sem hipotese a derivacao e AUSENTE (palpite proibido pela politica de falhas).
+ * [SHC-DIF-01] Família |q·x| sob nonzero(x): d|qx|/dx = sign(q·x)·q para q∈ℚ\{0}. Prova por
+ * ramo linear: x≠0 fixa o ramo; inclinação ±q conforme sign(qx) — vale para qualquer q real ≠0
+ * (não só racional). Fora da dobra (u símbolo-composto, offset afim, u≠0 não provado pela
+ * hipótese) permanece AUSÊNCIA honesta — nonzero(x) sozinho NÃO prova x·y≠0 nem qx+b≠0.
+ */
 std::optional<Rational> rational_slope_of(const Expression& u, const Expression& var) {
   if (expr_equal(u, var)) return one_rational();
   if (u.type() != NodeType::Mul) return std::nullopt;
@@ -199,6 +267,12 @@ std::optional<Rational> rational_slope_of(const Expression& u, const Expression&
   return factor;
 }
 
+/**
+ * @details Deriva |u| somente quando hipótese declarada (nonzero/positive) fixa o ramo, devolvendo sign(u)·inclinação ou 1.
+ * @param u argumento do valor absoluto.
+ * @param ctx contexto com variável e hipóteses.
+ * @return Derivada sob hipótese, ou nullopt sem hipótese que fixe o ramo.
+ */
 std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
   const Expression& var = *ctx.var;
   if (ctx.hyp->has_nonzero(var)) {
@@ -222,8 +296,11 @@ std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
   return std::nullopt;
 }
 
-// Fecho das regras de Fn: registra o passo (regra vencida ou ausência honesta) e aplica tidy.
-// Extraído para manter diff_fn abaixo do teto de 30 linhas da missão.
+/**
+ * @details Fecho das regras de Fn: registra o passo (regra vencida ou ausência honesta) e aplica tidy.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Extraído para manter diff_fn abaixo do teto de 30 linhas da missão.
+ */
 std::optional<Expression> fn_rule_result(const Expression& expression,
                                          std::optional<Expression> result) {
   (void)expression;   // só o canal de tracing consome (evapora quando SYMMATH_TRACE está off)
@@ -241,14 +318,13 @@ std::optional<Expression> fn_rule_result(const Expression& expression,
   return final_form;
 }
 
-// Função ABSTRATA (Fase 1, DEC-A=A1 + GAP-G1=(ii) convenção ODE generalizada): a folha f(u)
-// sai como DERIVADA APLICADA derivative_term(f(u), {1}) — assento de f'(u) — e a cadeia já
-// existente multiplica por u'. Consequências pinadas: d/dx f(x)=D[f(x),(1)]; d/dx f(g(x))=
-// D[f(g(x)),(1)]·g'(x); substitute x→aproduz D[f(a),(1)] (=f'(a)) sem tocar o engine
-// (replace_deep desce em Derivative preservando fn_identity). Aridade ≠ 1 segue AUSÊNCIA
-// honesta (DEC-D=D1).
-// [DIFF-OP] Ordens >1 sobre nó Derivative FECHARAM: ver diff_derivative_atom abaixo
-// (antes deste lote era gap documentado; agora é operação de primeira classe).
+/**
+ * @details Função ABSTRATA (Fase 1, DEC-A=A1 + GAP-G1=(ii) convenção ODE generalizada): a folha f(u) sai como DERIVADA APLICADA derivative_term(f(u), {1}) — assento de f'(u) — e a cadeia já existente multiplica por u'.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Consequências pinadas: d/dx f(x)=D[f(x),(1)]; d/dx f(g(x))= D[f(g(x)),(1)]·g'(x); substitute x→aproduz D[f(a),(1)] (=f'(a)) sem tocar o engine (replace_deep desce em Derivative preservando fn_identity). Aridade ≠ 1 segue AUSÊNCIA honesta (DEC-D=D1).
+ * [DIFF-OP] Ordens >1 sobre nó Derivative FECHARAM: ver diff_derivative_atom abaixo
+ * (antes deste lote era gap documentado; agora é operação de primeira classe).
+ */
 std::optional<Expression> diff_abstract_fn(const Expression& expression, const Ctx& ctx) {
   if (ast_arg_count(expression) != 1) return std::nullopt;   // D1: aridade 1; f(x,y) não diferenciável aqui
   const auto inner = diff_child(ctx, ast_arg_at(expression, 0));
@@ -260,11 +336,12 @@ std::optional<Expression> diff_abstract_fn(const Expression& expression, const C
                         mul({derivative_term(expression, {1}), *inner}));
 }
 
-// [CAT-B] Consumidor UNIVERSAL do catálogo de famílias (TRA-30 migrado): monta a árvore a partir
-// da FORMA derivacional declarada em fn_catalog (dado), não de um switch por kind. Adicionar uma
-// família que reuse uma forma existente NÃO toca lógica aqui; forma genuinamente nova exige um
-// case no builder paramétrico (uma linha) — nunca uma busca por todo o motor.
-// Ordens de operando preservadas EXATAMENTE dos cases originais (saída byte-idêntica pinada pela suíte).
+/**
+ * @details [CAT-B] Consumidor UNIVERSAL do catálogo de famílias (TRA-30 migrado): monta a árvore a partir da FORMA derivacional declarada em fn_catalog (dado), não de um switch por kind.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Adicionar uma família que reuse uma forma existente NÃO toca lógica aqui; forma genuinamente nova exige um case no builder paramétrico (uma linha) — nunca uma busca por todo o motor.
+ * Ordens de operando preservadas EXATAMENTE dos cases originais (saída byte-idêntica pinada pela suíte).
+ */
 std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const Expression& u,
                                              const Expression& inner) {
   const Expression partner_atom = make_fn(spec.deriv_partner, {u});
@@ -312,9 +389,10 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
   return std::nullopt;
 }
 
-// Trig diretas/inversas, hiperbolicas, exp, log e ERF ([ERF]) por regra da cadeia via CATÁLOGO
-// ([CAT-B]): a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da
-// tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
+/**
+ * @details Trig diretas/inversas, hiperbolicas, exp, log e ERF ([ERF]) por regra da cadeia via CATÁLOGO ([CAT-B]): a relação por família vive em src/internal/fn_catalog.cpp (dono único); kinds fora da tabela (gamma/floor/sign/relacionais) mantêm a ausência honesta do default:nullopt antigo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
   if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
   /* [INDEF-INTEGRAL] FTC: d/dx intg(g, x) = g (variável da integral == variável
@@ -351,20 +429,21 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
   return fn_rule_result(expression, catalog_derivative(*spec, u, *inner));
 }
 
-// --- [DIFF-OP] Átomo Derivative como PRIMEIRA-CLASSE ---------------------------------------
-// Regra mínima completa da diretriz do dono: d/dx(D(f,x,n)) = D(f,x,n+1) com SOMA DE ORDENS
-// reaproveitando as convenções existentes (total_order/derivative_orders/try_derivative_orders).
-// Duas formas do nó, decisão POR FORMA (nada inventado):
-//   • PAR misto {{v,n},...}: variável EXPLÍCITA no próprio nó — soma estrutural, dispensa
-//     hypothesis (d/dx não pode errar o alvo que o nó carrega). Sem par casando com dx a
-//     derivação é INDETERMINÁVEL (o átomo é wrt outra variável; independência não se prova)
-//     => AUSÊNCIA honesta, nomeada pelo canal differentiate_with_reason.
-//   • SÓ-DE-ORDENS {n,...}: a forma não carrega variável (convenção mono-variável da casa).
-//     Somar ordem ASSUME dependência — publicada somente sob hypothesis DECLARADA
-//     FunctionOf(raiz-cadeia, dx); sem ela é ausência nomeada, nunca palpite.
-// Chains aninhadas D(D(y,{1}),{1}) são COLAPSADAS na forma canônica total_order+1 (mesma
-// convenção de leitura do engine — pins 198/199 esperam 'derivative(y,list(n))') —
-// ordens fracionárias/símbolo/fora-do-intervalo seguem recusadas (irmã de try_derivative_orders).
+/**
+ * @details Regra mínima completa da diretriz do dono: d/dx(D(f,x,n)) = D(f,x,n+1) com SOMA DE ORDENS reaproveitando as convenções existentes (total_order/derivative_orders/try_derivative_orders).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note Duas formas do nó, decisão POR FORMA (nada inventado):
+ * • PAR misto {{v,n},...}: variável EXPLÍCITA no próprio nó — soma estrutural, dispensa
+ * hypothesis (d/dx não pode errar o alvo que o nó carrega). Sem par casando com dx a
+ * derivação é INDETERMINÁVEL (o átomo é wrt outra variável; independência não se prova)
+ * => AUSÊNCIA honesta, nomeada pelo canal differentiate_with_reason.
+ * • SÓ-DE-ORDENS {n,...}: a forma não carrega variável (convenção mono-variável da casa).
+ * Somar ordem ASSUME dependência — publicada somente sob hypothesis DECLARADA
+ * FunctionOf(raiz-cadeia, dx); sem ela é ausência nomeada, nunca palpite.
+ * Chains aninhadas D(D(y,{1}),{1}) são COLAPSADAS na forma canônica total_order+1 (mesma
+ * convenção de leitura do engine — pins 198/199 esperam 'derivative(y,list(n))') —
+ * ordens fracionárias/símbolo/fora-do-intervalo seguem recusadas (irmã de try_derivative_orders).
+ */
 bool integer_orders_available(const Expression& orders_list) {
   const std::size_t arg_count = ast_arg_count(orders_list);
   for (std::size_t i = 0; i < arg_count; ++i) {
@@ -376,6 +455,12 @@ bool integer_orders_available(const Expression& orders_list) {
   return true;
 }
 
+/**
+ * @details Deriva um átomo Derivative somando 1 à ordem correspondente a `dx`, colapsando cadeias só-de-ordens sob FunctionOf declarado.
+ * @param expression átomo Derivative.
+ * @param ctx contexto com variável e hipóteses.
+ * @return Átomo com ordem incrementada, ou nullopt quando a dependência não é provável.
+ */
 std::optional<Expression> diff_derivative_atom(const Expression& expression, const Ctx& ctx) {
   if (ast_arg_count(expression) != 2 || !is_list(ast_arg_at(expression, 1)))
     return std::nullopt;   // átomos malformados: ilegível
@@ -451,6 +536,7 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
   const Ctx ctx{&variable, &assumptions};
   switch (expression.type()) {
     case NodeType::Rational:
+    case NodeType::Complex:    // (a+bi) literal: constante numérica, derivada zero
     case NodeType::Constant:   // pi, e, i: constantes derivam zero
     /* [DIFF-GENERIC] Arbitragem do dono: a derivada de uma CONSTANTE é zero independentemente do
      * tipo numérico — o nó Numeric (ilha opt-in D29) entra no mesmo caso. Antes caía no default e
@@ -493,11 +579,25 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
 // |u| REUSAM os helpers já existentes (rational_slope_of) — mesma régua do diff_abs.
 namespace {
 
+/**
+ * @details Indica se a derivada de |u| pode ser dobrada sob as hipóteses dadas (nonzero com forma q·x ou positive com u == var).
+ * @param u argumento do valor absoluto.
+ * @param var variável de derivação.
+ * @param hyp hipóteses declaradas.
+ * @return True somente quando uma hipótese fixa o ramo de |u|.
+ */
 bool abs_fold_available(const Expression& u, const Expression& var, const Assumptions& hyp) {
   if (hyp.has_nonzero(var)) return rational_slope_of(u, var).has_value();
   return hyp.has_positive(var) && expr_equal(u, var);
 }
 
+/**
+ * @details Classifica em pré-ordem o primeiro nó que bloqueia a derivação, distinguindo família fora das regras de falta de hipótese de sinal.
+ * @param expression nó examinado.
+ * @param variable variável de derivação.
+ * @param assumptions hipóteses declaradas.
+ * @return Causa tipada do bloqueio, ou Unknown quando nada estrutural é atribuível.
+ */
 ComponentBlockCause classify_node(const Expression& expression, const Expression& variable,
                                   const Assumptions& assumptions) {
   if (expression.is_null() || variable.is_null()) return ComponentBlockCause::Unknown;

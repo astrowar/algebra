@@ -22,7 +22,12 @@ enum class NumericKind {
   MachineReal   // double nativo; TODO resultado derivado dele é APROXIMADO por construção
 };
 
-SYMMATH_API const char* numeric_kind_name(NumericKind kind);   // diagnostico
+/**
+ * @details Retorna o nome diagnóstico de um NumericKind.
+ * @param kind Espécie consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* numeric_kind_name(NumericKind kind);
 
 /* Armazenamento UNIFICADO por std::variant (arbitragem do dono: "use resources do C++"):
  * exatamente UM domínio por valor — Rational cobre Integer e Rational exatos (den==1 é a forma
@@ -32,30 +37,75 @@ SYMMATH_API const char* numeric_kind_name(NumericKind kind);   // diagnostico
  * do destino. [F6] Este header NÃO depende da AST: o Node guarda NumericValue na sua união. */
 class NumericValue {
  public:
+  /**
+   * @details Cria o zero exato como identidade canônica.
+   */
   SYMMATH_API NumericValue() = default;                       // zero exato (identidade canônica)
-  // Construções IMPLÍCITAS (ad-hoc, uma etapa de conversão estándar cada):
+  /**
+   * @details Cria um valor exato a partir de um int.
+   * @param value Valor inteiro.
+   */
   SYMMATH_API NumericValue(int value);       // sobrecarga EXATA: sem ela, int→(long long|double)
-                                             // ambigua as duas conversões no mesmo rank
+  /**
+   * @details Cria um valor exato a partir de um long long.
+   * @param value Valor inteiro.
+   */
   SYMMATH_API NumericValue(long long value);                  // mundo exato, domínio Integer
+  /**
+   * @details Cria um valor exato a partir de um Rational.
+   * @param value Racional exato.
+   */
   SYMMATH_API NumericValue(Rational value);                   // mundo exato (Integer quando den==1)
+  /**
+   * @details Cria um valor aproximado a partir de um double.
+   * @param value Valor aproximado.
+   */
   SYMMATH_API NumericValue(double value);                     // mundo aproximado (MachineReal)
 
-  // Fábricas explícitas mantidas como vocabulário estável dos pins (delegam às constr.).
+  /**
+   * @details Fábrica explícita de valor exato inteiro.
+   * @param value Valor inteiro.
+   * @return NumericValue exato.
+   */
   SYMMATH_API static NumericValue integer(long long value);
+  /**
+   * @details Fábrica explícita de valor exato racional.
+   * @param value Racional exato.
+   * @return NumericValue exato.
+   */
   SYMMATH_API static NumericValue rational(Rational value);
+  /**
+   * @details Fábrica explícita de valor aproximado.
+   * @param value Valor double.
+   * @return NumericValue MachineReal.
+   */
   SYMMATH_API static NumericValue machine(double value);
 
+  /**
+   * @details Retorna a espécie derivada do armazenamento.
+   * @return Integer, Rational ou MachineReal.
+   */
   SYMMATH_API NumericKind kind() const;
-  // [BUG-fix] is_machine deriva do VARIANT (holds_alternative) — quando ainda lia o campo morto
-  // kind_ sempre Integer, toda operação mista caía no caminho exato com ponteiro nulo (assert).
+  /**
+   * @details Testa se o valor é aproximado.
+   * @return true quando o armazenamento é double.
+   */
   SYMMATH_API bool is_machine() const { return std::holds_alternative<double>(storage_); }
+  /**
+   * @details Testa se o valor é exato.
+   * @return true quando não é aproximado.
+   */
   SYMMATH_API bool is_exact() const { return !is_machine(); }
 
-  // Acesso ao mundo exato: PRESENTE somente para Integer/Rational. Em MachineReal é AUSÊNCIA
-  // nomeada — não existe caminho silencioso de volta à exatidão (disciplina D29/[B2]).
+  /**
+   * @details Retorna o racional somente quando o valor é exato.
+   * @return Racional presente; nullopt para MachineReal.
+   */
   SYMMATH_API std::optional<Rational> to_rational() const;
-  // Conversão EXPLÍCITA para double a partir de qualquer mundo (borda declarationada):
-  // nullopt quando o par p/q está fora do alcance de double.
+  /**
+   * @details Converte explicitamente o valor para double.
+   * @return Valor double; nullopt quando fora do alcance de double.
+   */
   SYMMATH_API std::optional<double> to_double() const;
 
  private:
@@ -63,27 +113,43 @@ class NumericValue {
 };
 
 
-// ===== Promoção e operações (tabela da spec §10) =========================================
-// Todas devolvem `std::optional<NumericValue>`: AUSÊNCIA (nullopt) é o único canal de recusa —
-// jamais um zero silencioso (o valor `NumericValue{}` é um número legítimo, não um erro) e
-// jamais inf/NaN disfarcado de número (§6 da spec: Extended não se confunde com IEEE).
-// Recusas: (1) denominador zero em div (exato ou MachineReal); (2) promoção mista em que algum
-// operando exato está fora do alcance de double (`to_double()` ausente — magnitude não
-// representável no mundo aproximado). exato+exato NUNCA é nullopt (canon_rat_* é infalível).
-// Resultados seguem a tabela:
-//   Integer+Integer → Integer | *_+Rational → Rational | qualquer+MachineReal → MachineReal.
-// [BREAKING — audit P0 #1/#2, docs/fix_numeric_facade_optional.md] add/sub/mul/neg passaram
-// de `NumericValue` para `std::optional<NumericValue>`, unificando-se com numeric_div (e com
-// gaussian_*/RationalInterval): antes, promoção mista fora de double devolvia zero exato
-// silencioso e numeric_div dereferenciava nullopt quando o operando ESQUERDO era MachineReal.
+/**
+ * @details Soma dois valores promovendo para o mundo aproximado quando necessário.
+ * @param left Primeiro somando.
+ * @param right Segundo somando.
+ * @return Soma; nullopt quando promoção mista está fora do alcance de double.
+ */
 SYMMATH_API std::optional<NumericValue> numeric_add(const NumericValue& left,
                                                     const NumericValue& right);
+/**
+ * @details Subtrai dois valores promovendo para o mundo aproximado quando necessário.
+ * @param left Minuendo.
+ * @param right Subtraendo.
+ * @return Diferença; nullopt quando promoção mista está fora do alcance de double.
+ */
 SYMMATH_API std::optional<NumericValue> numeric_sub(const NumericValue& left,
                                                     const NumericValue& right);
+/**
+ * @details Multiplica dois valores promovendo para o mundo aproximado quando necessário.
+ * @param left Primeiro fator.
+ * @param right Segundo fator.
+ * @return Produto; nullopt quando promoção mista está fora do alcance de double.
+ */
 SYMMATH_API std::optional<NumericValue> numeric_mul(const NumericValue& left,
                                                     const NumericValue& right);
+/**
+ * @details Divide dois valores promovendo para o mundo aproximado quando necessário.
+ * @param left Dividendo.
+ * @param right Divisor.
+ * @return Quociente; nullopt para divisor zero ou promoção fora do alcance de double.
+ */
 SYMMATH_API std::optional<NumericValue> numeric_div(const NumericValue& left,
                                                     const NumericValue& right);
+/**
+ * @details Nega um valor.
+ * @param value Valor negado.
+ * @return Valor oposto; nullopt quando a conversão para double falha.
+ */
 SYMMATH_API std::optional<NumericValue> numeric_neg(const NumericValue& value);
 
 // Borda facade↔API exata-grande: Integer arbitrário fora do alcance de long long NÃO entra aqui
@@ -92,6 +158,11 @@ struct NumericFacadeBoundary {
   bool accepted = false;
   const char* refusal = nullptr;   // motivo nomeado ("inteiro_fora_de_long_long", ...) ou nullptr
 };
+/**
+ * @details Testa se um racional exato cabe no contrato nativo da facade.
+ * @param exact Racional examinado.
+ * @return Aceitação e motivo nomeado quando numerador ou denominador excedem long long.
+ */
 SYMMATH_API NumericFacadeBoundary numeric_accepts(const Rational& exact);
 
 // ===== Reconhecimento de forma em Q ([reconhecer-racional]) =================================
@@ -115,6 +186,13 @@ struct RationalRecognition {
   double machine_resolution_floor = 0.0;
 };
 
+/**
+ * @details Reconhece o melhor representante racional de um valor dentro de tolerância.
+ * @param value Valor aproximado.
+ * @param tolerance Tolerância aceita.
+ * @param max_denominator Limite de denominador.
+ * @return Representante quando há convergente dentro da tolerância; ausência nomeada caso contrário.
+ */
 SYMMATH_API RationalRecognition recognize_rational(double value, double tolerance,
                                                    long long max_denominator);
 
@@ -131,10 +209,17 @@ enum class NumericOrigin {
   ArbitraryApproximation = 2
 };
 
-SYMMATH_API const char* numeric_origin_name(NumericOrigin origin);   // nomes canônicos ASCII
-// Derivação OBRIGATÓRIA (sem segunda verdade): o rótulo DECIDE do domínio armazenado —
-// exact ⇔ !is_machine(). REGRA INEGOCIÁVEL do dono permanece: aproximação jamais se promove a
-// exato silenciosamente (to_rational() segue nullopt sob MachineReal).
+/**
+ * @details Retorna o nome canônico de uma NumericOrigin.
+ * @param origin Origem consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* numeric_origin_name(NumericOrigin origin);
+/**
+ * @details Deriva a origem do domínio armazenado do valor.
+ * @param value Valor examinado.
+ * @return Exact quando exato; MachineApproximation quando aproximado.
+ */
 SYMMATH_API NumericOrigin numeric_origin_of(const NumericValue& value);
 
 }  // namespace symmath

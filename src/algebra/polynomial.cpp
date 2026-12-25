@@ -40,6 +40,11 @@ struct PolyContext {
   AtomMap atoms;
 };
 
+/**
+ * @details Canonicaliza uma expressão em polinômio com o registro de átomos de origem.
+ * @param expr Expressão canonicalizada.
+ * @return PolyContext com o CanonPoly e os átomos quando a canonicalização é possível; nullopt para entrada nula, forma não polinomial ou registro incompleto.
+ */
 std::optional<PolyContext> canonicalize(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
   CanonBudget canon_budget{kWorkBudget};
@@ -56,8 +61,11 @@ std::optional<PolyContext> canonicalize(const Expression& expr) {
   return PolyContext{*poly, atoms ? *atoms : AtomMap{}};
 }
 
-// Funções elementares na árvore: para Degree/Exponent a resposta honesta é
-// "não é polinômio" (P05: sin(x)+x), mesmo que o canon as trate como átomos.
+/**
+ * @details Testa se uma árvore contém nó de função elementar.
+ * @param expr Expressão percorrida.
+ * @return true quando há Fn em qualquer profundidade.
+ */
 bool has_elementary_fn(const Expression& expr) {
   if (expr.type() == NodeType::Fn) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -65,9 +73,11 @@ bool has_elementary_fn(const Expression& expr) {
   return false;
 }
 
-// [POLÍTICA-STRINGS docs/politica_strings.md] A identidade da variável é o AtomId que JÁ vive na
-// chave canônica; a conversão texto→id acontece UMA vez aqui (borda do canon_atom_key) e daqui
-// em diante o subsistema transporta u32, nunca string transitória.
+/**
+ * @details Obtém o AtomId canônico de uma variável.
+ * @param variable Variável consultada.
+ * @return AtomId internado; nullopt para entrada nula ou sem chave canônica.
+ */
 std::optional<AtomId> atom_of(const Expression& variable) {
   if (variable.is_null()) return std::nullopt;
   CanonBudget budget{kWorkBudget};
@@ -76,9 +86,13 @@ std::optional<AtomId> atom_of(const Expression& variable) {
   return atom_intern(*key);
 }
 
-// Posição do monômio "esta variável com expoente n": exige exatamente uma ocorrência da
-// chave; os demais átomos seguem como coeficientes (semântica de Coefficient do Wolfram).
-// n == 0 aceita também monômios SEM a chave (é o termo constante).
+/**
+ * @details Extrai o resto de um monômio removendo a variável de expoente n.
+ * @param mono Monômio consultado.
+ * @param var Átomo da variável.
+ * @param n Expoente procurado.
+ * @return MonoKey sem a variável quando há exatamente uma ocorrência de expoente n; para n=0, o monômio inteiro quando a variável está ausente; nullopt caso contrário.
+ */
 std::optional<MonoKey> mono_rest_for(const MonoKey& mono, AtomId var, long long n) {
   long long seen = 0;
   long long exponent = -1;
@@ -98,6 +112,13 @@ std::optional<MonoKey> mono_rest_for(const MonoKey& mono, AtomId var, long long 
   return std::nullopt;
 }
 
+/**
+ * @details Acumula os coeficientes dos monômios com o expoente indicado de uma variável.
+ * @param poly Polinômio canônico consultado.
+ * @param var Átomo da variável.
+ * @param n Expoente procurado.
+ * @return Polinômio dos restos com os coeficientes acumulados; nullopt quando nenhum monômio corresponde.
+ */
 std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, AtomId var,
                                                 long long n) {
   CanonPoly acc;
@@ -112,10 +133,11 @@ std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, AtomId va
   return acc;
 }
 
-// Variáveis ordenadas por chave-átomo: alinhamento determinístico das coordenadas em
-// coefficient_rules (expoentes alinhados a esta lista ordenada). [POLÍTICA-STRINGS]
-// vector<AtomId> ordenado por atom_key_less — ORDEM LÉXICA IDÊNTICA à histórica (a ordem dos
-// expoentes publicados não pode mudar; atom_key_less ≡ < byte-a-byte das strings).
+/**
+ * @details Lista os átomos distintos de um polinômio em ordem léxica de chave.
+ * @param poly Polinômio consultado.
+ * @return AtomIds únicos ordenados por atom_key_less.
+ */
 std::vector<AtomId> sorted_variables(const CanonPoly& poly) {
   std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
@@ -126,13 +148,24 @@ std::vector<AtomId> sorted_variables(const CanonPoly& poly) {
   return keys;
 }
 
+/**
+ * @details Obtém o expoente de uma variável em um monômio.
+ * @param mono Monômio consultado.
+ * @param var Átomo da variável.
+ * @return Expoente do átomo; 0 quando ausente.
+ */
 long long exponent_of_variable(const MonoKey& mono, AtomId var) {
   for (const auto& [atom, exp] : mono)
     if (atom == var) return exp;   // [POLÍTICA-STRINGS] id direto
   return 0;
 }
 
-// Um átomo compartilhado entre os dois operandos, caso exista exatamente um.
+/**
+ * @details Obtém o único átomo compartilhado entre dois polinômios.
+ * @param lhs Primeiro polinômio.
+ * @param rhs Segundo polinômio.
+ * @return AtomId comum quando há exatamente um; nullopt caso contrário.
+ */
 std::optional<AtomId> shared_atom_key(const CanonPoly& lhs, const CanonPoly& rhs) {
   const std::vector<AtomId> left = sorted_variables(lhs);
   const std::vector<AtomId> right = sorted_variables(rhs);
@@ -156,24 +189,50 @@ struct KFrac {
   CanonPoly den;   // nunca zero
 };
 
+/**
+ * @details Constrói a fração de coeficiente K nula.
+ * @return KFrac com numerador vazio e denominador unitário.
+ */
 KFrac kf_zero() {
   return KFrac{CanonPoly{}, CanonPoly{{MonoKey{}, Rational(1)}}};
 }
 
+/**
+ * @details Testa se uma fração de coeficiente K é nula.
+ * @param frac Fração consultada.
+ * @return true somente quando o numerador é o polinômio nulo.
+ */
 bool kf_is_zero(const KFrac& frac) {
   return canon_is_zero(frac.num);
 }
 
+/**
+ * @details Testa se o denominador de uma fração de coeficiente K é o polinômio unitário.
+ * @param frac Fração consultada.
+ * @return true somente quando o denominador é o monômio vazio de coeficiente 1.
+ */
 bool kf_den_is_one(const KFrac& frac) {
   return frac.den.size() == 1 && frac.den.begin()->first.empty() && frac.den.begin()->second.is_one();
 }
 
+/**
+ * @details Nega o numerador de uma fração de coeficiente K.
+ * @param frac Fração negada.
+ * @return Fração com todos os coeficientes do numerador negados e o mesmo denominador.
+ */
 KFrac kf_negated(const KFrac& frac) {
   CanonPoly num;
   for (const auto& [mono, coeff] : frac.num) num.emplace(mono, canon_rat_neg(coeff));
   return KFrac{num, frac.den};
 }
 
+/**
+ * @details Soma duas frações de coeficiente K dentro do orçamento.
+ * @param left Primeira fração.
+ * @param right Segunda fração.
+ * @param budget Orçamento consumido pela soma.
+ * @return Fração soma quando as multiplicações canônicas concluem; nullopt sob esgotamento do orçamento.
+ */
 std::optional<KFrac> kf_add(const KFrac& left, const KFrac& right, CanonBudget& budget) {
   const auto lhs = canon_poly_mul(left.num, right.den, budget);
   const auto rhs = canon_poly_mul(right.num, left.den, budget);
@@ -182,10 +241,24 @@ std::optional<KFrac> kf_add(const KFrac& left, const KFrac& right, CanonBudget& 
   return KFrac{canon_poly_add(*lhs, *rhs), *den};
 }
 
+/**
+ * @details Subtrai duas frações de coeficiente K dentro do orçamento.
+ * @param left Minuendo.
+ * @param right Subtraendo.
+ * @param budget Orçamento consumido pela subtração.
+ * @return Fração diferença quando a soma com o negado conclui; nullopt sob esgotamento do orçamento.
+ */
 std::optional<KFrac> kf_sub(const KFrac& left, const KFrac& right, CanonBudget& budget) {
   return kf_add(left, kf_negated(right), budget);
 }
 
+/**
+ * @details Multiplica duas frações de coeficiente K dentro do orçamento.
+ * @param left Primeiro fator.
+ * @param right Segundo fator.
+ * @param budget Orçamento consumido pelo produto.
+ * @return Fração produto quando as multiplicações canônicas concluem; nullopt sob esgotamento do orçamento.
+ */
 std::optional<KFrac> kf_mul(const KFrac& left, const KFrac& right, CanonBudget& budget) {
   const auto num = canon_poly_mul(left.num, right.num, budget);
   const auto den = canon_poly_mul(left.den, right.den, budget);
@@ -193,6 +266,13 @@ std::optional<KFrac> kf_mul(const KFrac& left, const KFrac& right, CanonBudget& 
   return KFrac{*num, *den};
 }
 
+/**
+ * @details Divide duas frações de coeficiente K dentro do orçamento.
+ * @param left Dividendo.
+ * @param right Divisor.
+ * @param budget Orçamento consumido pela divisão.
+ * @return Fração quociente quando o divisor não é nulo; nullopt para divisor nulo ou esgotamento do orçamento.
+ */
 std::optional<KFrac> kf_div(const KFrac& left, const KFrac& right, CanonBudget& budget) {
   if (kf_is_zero(right)) return std::nullopt;
   return kf_mul(left, KFrac{right.den, right.num}, budget);
@@ -200,13 +280,24 @@ std::optional<KFrac> kf_div(const KFrac& left, const KFrac& right, CanonBudget& 
 
 using PVoly = std::vector<KFrac>;   // posição == expoente da variável principal
 
+/**
+ * @details Obtém o grau de um polinômio sobre o corpo K pela maior posição não nula.
+ * @param poly Polinômio indexado por expoente.
+ * @return Maior índice com coeficiente não nulo; -1 quando todos são nulos.
+ */
 long long pv_degree(const PVoly& poly) {
   for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
     if (!kf_is_zero(poly[static_cast<std::size_t>(i)])) return i;
   return -1;
 }
 
-// CanonPoly -> polinômio em v: cada monômio contribui com seu resto (átomos ≠ v) como coeficiente.
+/**
+ * @details Converte um polinômio canônico em polinômio sobre o corpo K na variável principal.
+ * @param poly Polinômio canônico.
+ * @param var Átomo da variável principal.
+ * @param budget Orçamento consumido.
+ * @return PVoly indexado por expoente com restos como coeficientes K; nullopt para expoente negativo ou esgotamento.
+ */
 std::optional<PVoly> pv_split(const CanonPoly& poly, AtomId var, CanonBudget& budget) {
   PVoly powers;
   for (const auto& [mono, coeff] : poly) {
@@ -225,11 +316,13 @@ std::optional<PVoly> pv_split(const CanonPoly& poly, AtomId var, CanonBudget& bu
   return powers;
 }
 
-// Divisão euclidiana COMUM sobre o corpo K: quociente/resto com deg(resto) < deg(den).
-// Laço ÚNICO em internal/poly_divrem.hpp (compartilhado com densepoly::poly_div sobre
-// Rational); aqui as operações de coeficiente são kf_div/kf_mul/kf_sub, que carregam
-// o CanonBudget. Semântica preservada: divisor zero -> nullopt; deg(num) < deg(den) ->
-// quociente vazio + resto = numerador (sem trim, como antes).
+/**
+ * @details Executa a divisão euclidiana sobre o corpo K com coeficientes KFrac.
+ * @param numerator Dividendo sobre K.
+ * @param denominator Divisor sobre K.
+ * @param budget Orçamento consumido.
+ * @return Par quociente/resto com deg(resto) < deg(divisor); nullopt para divisor nulo ou esgotamento.
+ */
 std::optional<std::pair<PVoly, PVoly>> pv_divrem(const PVoly& numerator, const PVoly& denominator,
                                                 CanonBudget& budget) {
   return internal::poly_divrem_dense(
@@ -240,6 +333,12 @@ std::optional<std::pair<PVoly, PVoly>> pv_divrem(const PVoly& numerator, const P
       [](const KFrac& x) { return kf_is_zero(x); }, kf_zero());
 }
 
+/**
+ * @details Normaliza um polinômio sobre o corpo K dividindo cada coeficiente pelo líder.
+ * @param poly Polinômio normalizado.
+ * @param budget Orçamento consumido pela divisão.
+ * @return Polinômio mônico quando todas as divisões concluem; nullopt sob esgotamento do orçamento.
+ */
 std::optional<PVoly> pv_monic(const PVoly& poly, CanonBudget& budget) {
   const long long top = pv_degree(poly);
   PVoly monic;
@@ -252,6 +351,13 @@ std::optional<PVoly> pv_monic(const PVoly& poly, CanonBudget& budget) {
   return monic;
 }
 
+/**
+ * @details Calcula o MDC mônico de dois polinômios sobre o corpo K pelo algoritmo de Euclides.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @param budget Orçamento que limita as iterações e as divisões.
+ * @return Polinômio mônico do MDC; nullopt quando ambos são nulos ou o orçamento é esgotado.
+ */
 std::optional<PVoly> pv_gcd(const PVoly& a, const PVoly& b, CanonBudget& budget) {
   PVoly left = a;
   PVoly right = b;
@@ -267,8 +373,13 @@ std::optional<PVoly> pv_gcd(const PVoly& a, const PVoly& b, CanonBudget& budget)
   return pv_monic(left, budget);
 }
 
-// Renderiza UMA fração de coeficiente K: tenta reduzir num/den quando a divisão é exata
-// (evita publicar (k·g)/(k)-forma); den == 1 vira o numerador direto.
+/**
+ * @details Renderiza uma fração de coeficiente K como expressão.
+ * @param frac Fração renderizada.
+ * @param atoms Registro de átomos.
+ * @param budget Orçamento consumido.
+ * @return Expressão da fração reduzida quando a divisão é exata; nullopt quando a renderização falha.
+ */
 std::optional<Expression> kfrac_render(const KFrac& frac, const AtomMap& atoms,
                                        CanonBudget& budget) {
   KFrac acc = frac;
@@ -283,9 +394,14 @@ std::optional<Expression> kfrac_render(const KFrac& frac, const AtomMap& atoms,
   return make_mul({*numerator, make_pow(*denominator, number(-1))});
 }
 
-// Polinômio mônico -> Expression: soma das frações coef·v^e como num/den único e render.
-// Fração FINAL é reduzida quando a divisão num/den é EXATA (resto zero) — evita publicar
-// ((k·g)/(k))-forma que equivalent() público não prova sem hipótese de domínio.
+/**
+ * @details Renderiza um polinômio sobre o corpo K como fração única num/den.
+ * @param poly Polinômio sobre K.
+ * @param var Átomo da variável principal.
+ * @param atoms Registro de átomos.
+ * @param budget Orçamento consumido.
+ * @return Expressão renderizada com a fração final reduzida quando exata; nullopt sob esgotamento ou falha de renderização.
+ */
 std::optional<Expression> pv_render(const PVoly& poly, AtomId var,
                                     const AtomMap& atoms, CanonBudget& budget) {
   KFrac acc = kf_zero();
@@ -303,10 +419,11 @@ std::optional<Expression> pv_render(const PVoly& poly, AtomId var,
 }
 
 
-// [ALG-05] Leading coefficient do divisor na variável principal precisa ser um RATIONAL
-// nao-nulo: átomo/fracao paramétrica pode anular sob especialização e a divisão só valeria
-// CONDICIONALMENTE. Sem canal público para Assumptions nesta assinatura, a ausência é o
-// canal honesto (a condição vive fora: reexigir Nonzero(lead) via refine/rational_equivalent).
+/**
+ * @details Testa se o coeficiente líder de um polinômio sobre K é racional não nulo.
+ * @param poly Polinômio consultado.
+ * @return true somente quando o líder tem denominador unitário e um único monômio vazio.
+ */
 bool pv_leading_is_rational(const PVoly& poly) {
   const long long top = pv_degree(poly);
   if (top < 0) return false;
@@ -315,6 +432,13 @@ bool pv_leading_is_rational(const PVoly& poly) {
   return lead.num.size() == 1 && lead.num.begin()->first.empty();
 }
 
+/**
+ * @details Executa a divisão euclidiana completa de dois polinômios na variável indicada.
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return Par com quociente e resto quando ambos canonicalizam e o líder do divisor é racional; par vazio de optionais fora do domínio.
+ */
 std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
     const Expression& numerator, const Expression& denominator, const Expression& variable) {
   const auto key = atom_of(variable);
@@ -340,14 +464,25 @@ std::pair<std::optional<Expression>, std::optional<Expression>> divide_full(
 
 }  // namespace
 
+/**
+ * @details Coleta termos de uma expressão pela variável indicada.
+ * @param expression Expressão coletada.
+ * @param variable Variável de agrupamento.
+ * @return Resultado de collect(expression, vector{variable}).
+ */
 Expression collect(const Expression& expression, const Expression& variable) {
   return collect(expression, std::vector<Expression>{variable});
 }
 
-// --- [API-collect] AGRUPAMENTO REAL por potência da variável -------------------------
-// Cada expoente e recebe seu próprio coeficiente K renderizado à parte (fração dos átomos
-// restantes), multiplicado por v^e. É a regra genérica de Collect: coeficientes de uma mesma
-// potência se Fundem ANTES da renderização (pv_split acumula), então 2xy+5x -> x·(2y+5).
+/**
+ * @details Monta o termo de uma potência de variável com seu coeficiente K.
+ * @param coeff Coeficiente K da potência.
+ * @param power Expoente da variável.
+ * @param variable Expressão da variável.
+ * @param atoms Registro de átomos.
+ * @param budget Orçamento consumido.
+ * @return Termo coeficiente vezes variável^power; coeficiente unitário é omitido e potência zero devolve o coeficiente.
+ */
 std::optional<Expression> collected_term(const KFrac& coeff, long long power,
                                          const Expression& variable, const AtomMap& atoms,
                                          CanonBudget& budget) {
@@ -362,6 +497,13 @@ std::optional<Expression> collected_term(const KFrac& coeff, long long power,
   return make_mul({*rendered_coeff, factor});
 }
 
+/**
+ * @details Agrupa os termos de um polinômio por potência de uma variável.
+ * @param context Polinômio canônico com o registro de átomos.
+ * @param var Átomo da variável de agrupamento.
+ * @param variable Expressão da variável de agrupamento.
+ * @return Expressão agrupada por potência, com coeficientes de mesma potência fundidos; nullopt quando a divisão por potências ou a renderização falha.
+ */
 std::optional<Expression> collect_powers(const PolyContext& context, AtomId var,
                                          const Expression& variable) {
   CanonBudget budget{kWorkBudget};
@@ -393,6 +535,12 @@ struct CollectResult {
   const char* hard_failure = nullptr;   // non_atomic_variable / collect_render_failed (COR-02)
 };
 
+/**
+ * @details Aplica a coleta sucessivamente pelas variáveis indicadas registrando o motivo de ausência.
+ * @param expression Expressão coletada.
+ * @param variables Variáveis de agrupamento, em ordem.
+ * @return CollectResult com a forma coletada e, quando aplicável, marca de domínio pulado ou motivo de falha dura.
+ */
 CollectResult collect_internal(const Expression& expression,
                                const std::vector<Expression>& variables) {
   CollectResult result;
@@ -420,6 +568,12 @@ CollectResult collect_internal(const Expression& expression,
   return result;
 }
 
+/**
+ * @details Converte o resultado interno de coleta em relatório estruturado de recusa.
+ * @param result Resultado interno da coleta.
+ * @param expression Expressão original, ecoada sob recusa.
+ * @return FrontierReport com a forma coletada em sucesso ou o motivo nomeado da recusa.
+ */
 FrontierReport frontier_collect(const CollectResult& result, const Expression& expression) {
   if (result.hard_failure)
     return FrontierReport{expression, FailureKind::InvalidArgument, result.hard_failure};
@@ -433,26 +587,55 @@ FrontierReport frontier_collect(const CollectResult& result, const Expression& e
 
 }  // namespace
 
+/**
+ * @details Coleta termos de uma expressão pelas variáveis indicadas.
+ * @param expression Expressão coletada.
+ * @param variables Variáveis de agrupamento.
+ * @return Forma coletada; Expression nulo quando collect_internal registra falha dura.
+ */
 Expression collect(const Expression& expression, const std::vector<Expression>& variables) {
   const CollectResult result = collect_internal(expression, variables);
   return result.hard_failure ? Expression() : result.collected;   // contrato antigo intacto
 }
 
-// [DES12-F] Canais adjuntos de recusa NOMEADA (contrato DES-12 §5): mesmo resultado matemático
-// da API pura + motivo estruturado quando houve recusa.
+/**
+ * @details Relata a coleta por uma variável com canal estruturado de recusa.
+ * @param expression Expressão coletada.
+ * @param variable Variável de agrupamento.
+ * @return FrontierReport com a forma coletada em sucesso ou motivo nomeado de recusa, ecoando a entrada.
+ */
 FrontierReport collect_report(const Expression& expression, const Expression& variable) {
   return frontier_collect(collect_internal(expression, {variable}), expression);
 }
 
+/**
+ * @details Relata a coleta pelas variáveis indicadas com canal estruturado de recusa.
+ * @param expression Expressão coletada.
+ * @param variables Variáveis de agrupamento.
+ * @return FrontierReport com a forma coletada em sucesso ou motivo nomeado de recusa, ecoando a entrada.
+ */
 FrontierReport collect_report(const Expression& expression,
                               const std::vector<Expression>& variables) {
   return frontier_collect(collect_internal(expression, variables), expression);
 }
 
+/**
+ * @details Obtém o coeficiente da ordem 1 em uma variável delegando à sobrecarga com ordem explícita.
+ * @param expression Expressão consultada.
+ * @param variable Variável do coeficiente.
+ * @return Resultado de coefficient(expression, variable, 1).
+ */
 std::optional<Expression> coefficient(const Expression& expression, const Expression& variable) {
   return coefficient(expression, variable, 1);
 }
 
+/**
+ * @details Obtém o coeficiente da ordem exata n em uma variável.
+ * @param expression Expressão consultada.
+ * @param variable Variável do coeficiente.
+ * @param n Ordem exata.
+ * @return Coeficiente acumulado dos monômios de ordem n; nullopt quando ausente ou n negativo.
+ */
 std::optional<Expression> coefficient(const Expression& expression, const Expression& variable,
                                       long long n) {
   const auto key = atom_of(variable);
@@ -463,6 +646,12 @@ std::optional<Expression> coefficient(const Expression& expression, const Expres
   return render_poly(*acc, context->atoms);
 }
 
+/**
+ * @details Lista os coeficientes de um polinômio univariado em ordem crescente de expoente.
+ * @param expression Expressão consultada.
+ * @param variable Variável dos coeficientes.
+ * @return Coeficientes de expoente 0 ao grau máximo, com zero onde falta; vetor vazio fora do domínio univariado.
+ */
 std::vector<Expression> coefficient_list(const Expression& expression, const Expression& variable) {
   const auto key = atom_of(variable);
   const auto context = canonicalize(expression);
@@ -483,6 +672,11 @@ std::vector<Expression> coefficient_list(const Expression& expression, const Exp
   return coefficients;
 }
 
+/**
+ * @details Lista as regras de expoentes e coeficientes de um polinômio.
+ * @param expression Expressão consultada.
+ * @return CoefficientRule por monômio com expoentes alinhados às variáveis ordenadas; vetor vazio quando não canonicaliza.
+ */
 std::vector<CoefficientRule> coefficient_rules(const Expression& expression) {
   const auto context = canonicalize(expression);
   if (!context) return {};
@@ -498,6 +692,11 @@ std::vector<CoefficientRule> coefficient_rules(const Expression& expression) {
   return rules;
 }
 
+/**
+ * @details Lista os monômios distintos de uma expressão.
+ * @param expression Expressão consultada.
+ * @return Monômios sem coeficiente, omitindo o termo constante; vetor vazio quando não canonicaliza.
+ */
 std::vector<Expression> monomial_list(const Expression& expression) {
   const auto context = canonicalize(expression);
   if (!context) return {};
@@ -510,12 +709,23 @@ std::vector<Expression> monomial_list(const Expression& expression) {
   return monomials;
 }
 
+/**
+ * @details Lista os termos somados de uma expressão achatando Add.
+ * @param expression Expressão consultada.
+ * @return Termos da soma achatada.
+ */
 std::vector<Expression> terms_list(const Expression& expression) {
   std::vector<Expression> terms;
   canon_flatten(expression, NodeType::Add, terms);
   return terms;
 }
 
+/**
+ * @details Obtém o expoente máximo de uma variável na expressão.
+ * @param expression Expressão consultada.
+ * @param variable Variável do expoente.
+ * @return Expoente máximo como número; nullopt fora do alcance.
+ */
 std::optional<Expression> exponent(const Expression& expression, const Expression& variable) {
   const auto key = atom_of(variable);
   const auto context = canonicalize(expression);
@@ -524,6 +734,12 @@ std::optional<Expression> exponent(const Expression& expression, const Expressio
   return found < 0 ? std::nullopt : std::optional<Expression>{number(found)};
 }
 
+/**
+ * @details Obtém o grau de uma expressão em uma variável como resultado triestado.
+ * @param expression Expressão consultada.
+ * @param variable Variável do grau.
+ * @return DegreeResult distinguindo não polinomial, polinômio zero e grau n.
+ */
 DegreeResult degree(const Expression& expression, const Expression& variable) {
   DegreeResult result;
   const auto key = atom_of(variable);
@@ -538,11 +754,25 @@ DegreeResult degree(const Expression& expression, const Expression& variable) {
   return result;
 }
 
+/**
+ * @details Calcula o quociente da divisão polinomial sobre Q[v].
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return Quociente de divide_full; Expression nulo fora do domínio.
+ */
 Expression polynomial_quotient(const Expression& numerator, const Expression& denominator,
                                const Expression& variable) {
   return divide_full(numerator, denominator, variable).first.value_or(Expression());
 }
 
+/**
+ * @details Calcula o resto da divisão polinomial sobre Q[v].
+ * @param numerator Dividendo.
+ * @param denominator Divisor.
+ * @param variable Variável da divisão.
+ * @return Resto de divide_full; Expression nulo fora do domínio.
+ */
 Expression polynomial_remainder(const Expression& numerator, const Expression& denominator,
                                 const Expression& variable) {
   return divide_full(numerator, denominator, variable).second.value_or(Expression());
@@ -559,9 +789,13 @@ struct GcdResult {
   const char* reason = nullptr;
 };
 
-// Caminho histórico (um átomo compartilhado): intacto para entradas puramente racionais/univariadas.
-// [B4] versão ROTULADA: mesma aritmética e mesma ordem de checagens de antes; cada ausência passa a
-// carregar o motivo canônico (matriz core/failure_matrix.hpp). A API pura continua ignorando-o.
+/**
+ * @details Calcula o MDC pelo caminho histórico de um átomo compartilhado.
+ * @param lhs Contexto do primeiro polinômio.
+ * @param rhs Contexto do segundo polinômio.
+ * @param out Resultado rotulado atualizado.
+ * @return MDC quando há exatamente um átomo compartilhado; nullopt com motivo nomeado em out caso contrário.
+ */
 std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyContext& rhs,
                                          GcdResult& out) {
   const auto shared = shared_atom_key(lhs.poly, rhs.poly);
@@ -588,7 +822,12 @@ std::optional<Expression> shared_atom_gcd(const PolyContext& lhs, const PolyCont
   return rendered;
 }
 
-// ≥2 átomos livres no universo dos operandos => domínio paramétrico Q(params)[v].
+/**
+ * @details Testa se dois polinômios têm pelo menos dois átomos livres no universo.
+ * @param lhs Primeiro polinômio.
+ * @param rhs Segundo polinômio.
+ * @return true somente quando o universo tem pelo menos dois átomos distintos.
+ */
 bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
   std::vector<AtomId> keys = sorted_variables(lhs);
   const std::vector<AtomId> more = sorted_variables(rhs);
@@ -599,9 +838,12 @@ bool parametric_domain(const CanonPoly& lhs, const CanonPoly& rhs) {
   return keys.size() >= 2;
 }
 
-// Variável principal determinística: átomo presente EM AMBOS os operandos com maior grau somado;
-// empate pela MAIOR chave-átomo (convenção documentada: dá x em gcd(x²−a², x−a)).
-// [POLÍTICA-STRINGS] desempate por atom_key_less — mesma ordem léxica histórica byte-a-byte.
+/**
+ * @details Escolhe a variável principal determinística entre os átomos comuns.
+ * @param lhs Primeiro polinômio.
+ * @param rhs Segundo polinômio.
+ * @return Átomo comum de maior grau somado, desempate pela maior chave; nullopt sem átomo comum.
+ */
 std::optional<AtomId> param_main_key(const CanonPoly& lhs, const CanonPoly& rhs) {
   const std::vector<AtomId> left = sorted_variables(lhs);
   const std::vector<AtomId> right = sorted_variables(rhs);
@@ -619,7 +861,13 @@ std::optional<AtomId> param_main_key(const CanonPoly& lhs, const CanonPoly& rhs)
   return best;
 }
 
-// gcd sobre Q(átomos-livres)[v]: Euclides com coeficientes em Fração canônica; mônico em v.
+/**
+ * @details Calcula o MDC sobre Q(átomos-livres)[v] por Euclides com coeficientes K.
+ * @param lhs Contexto do primeiro polinômio.
+ * @param rhs Contexto do segundo polinômio.
+ * @param out Resultado rotulado atualizado.
+ * @return MDC mônico em v; nullopt com motivo nomeado em out quando não há variável principal ou a separação falha.
+ */
 std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyContext& rhs,
                                         GcdResult& out) {
   const auto key = param_main_key(lhs.poly, rhs.poly);
@@ -660,6 +908,12 @@ std::optional<Expression> parametric_gcd(const PolyContext& lhs, const PolyConte
 // Corpo único do MDC: canonicalização dos dois lados + escolha de domínio (paramétrico x univariado).
 namespace {
 
+/**
+ * @details Calcula o MDC polinomial escolhendo o domínio paramétrico ou univariado conforme os operandos.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @return GcdResult com o MDC quando decidido, ou com a falha nomeada fora do domínio.
+ */
 GcdResult gcd_internal(const Expression& a, const Expression& b) {
   GcdResult result;
   const auto lhs = canonicalize(a);
@@ -682,7 +936,12 @@ GcdResult gcd_internal(const Expression& a, const Expression& b) {
 
 Expression polynomial_gcd(const Expression& a, const Expression& b) { return gcd_internal(a, b).gcd; }
 
-// [B4] Canal adjunto: MESMO corpo (`gcd_internal`) que alimenta a face pura — nenhuma segunda verdade.
+/**
+ * @details Relata o MDC polinomial com o mesmo corpo da face pura.
+ * @param a Primeiro polinômio, ecoado sob recusa.
+ * @param b Segundo polinômio.
+ * @return FrontierReport com o MDC em sucesso; sob recusa, ecoa a com o motivo nomeado.
+ */
 FrontierReport polynomial_gcd_report(const Expression& a, const Expression& b) {
   const GcdResult result = gcd_internal(a, b);
   if (result.reason != nullptr)
@@ -704,6 +963,12 @@ struct RationalSlice {
   AtomMap atoms;
 };
 
+/**
+ * @details Projeta uma expressão em coeficientes ascendentes racionais de uma única variável.
+ * @param expr Expressão projetada.
+ * @param variable Variável do slice.
+ * @return RationalSlice com coeficientes e átomos quando a forma é polinômio não nulo em Q[v]; nullopt fora desse domínio.
+ */
 std::optional<RationalSlice> rational_slice(const Expression& expr, const Expression& variable) {
   const auto key = atom_of(variable);
   const auto context = canonicalize(expr);
@@ -728,12 +993,22 @@ std::optional<RationalSlice> rational_slice(const Expression& expr, const Expres
   return slice;
 }
 
+/**
+ * @details Obtém o grau de um polinômio denso racional pela maior posição não nula.
+ * @param poly Coeficientes ascendentes.
+ * @return Maior índice não nulo; -1 quando todos são nulos.
+ */
 long long rat_deg(const std::vector<Rational>& poly) {
   for (long long i = static_cast<long long>(poly.size()) - 1; i >= 0; --i)
     if (!poly[static_cast<std::size_t>(i)].is_zero()) return i;
   return -1;
 }
 
+/**
+ * @details Calcula a derivada formal de um polinômio denso racional.
+ * @param poly Coeficientes ascendentes.
+ * @return Coeficientes ascendentes da derivada, com zero para polinômio constante.
+ */
 std::vector<Rational> rat_derivative(const std::vector<Rational>& poly) {
   std::vector<Rational> out;
   for (std::size_t k = 1; k < poly.size(); ++k)
@@ -742,7 +1017,12 @@ std::vector<Rational> rat_derivative(const std::vector<Rational>& poly) {
   return out;
 }
 
-// Divisão euclidiana COMUM sobre Q[v] (frações exatas; resto menor que o divisor).
+/**
+ * @details Executa a divisão euclidiana de polinômios densos sobre os racionais.
+ * @param numerator Dividendo em coeficientes ascendentes.
+ * @param denominator Divisor em coeficientes ascendentes.
+ * @return Par com quociente e resto quando o divisor não é nulo; nullopt para divisor nulo.
+ */
 std::optional<std::pair<std::vector<Rational>, std::vector<Rational>>>
 rat_divrem(const std::vector<Rational>& numerator, const std::vector<Rational>& denominator) {
   const long long top = rat_deg(numerator);
@@ -767,7 +1047,12 @@ rat_divrem(const std::vector<Rational>& numerator, const std::vector<Rational>& 
   return std::make_pair(quotient, remainder);
 }
 
-// Quociente EXATO: devolve nullopt se o divisor não divide (ausência > palpite).
+/**
+ * @details Calcula o quociente exato de polinômios densos racionais.
+ * @param numerator Dividendo em coeficientes ascendentes.
+ * @param denominator Divisor em coeficientes ascendentes.
+ * @return Quociente quando a divisão é exata; nullopt quando há resto.
+ */
 std::optional<std::vector<Rational>> rat_exact_quotient(const std::vector<Rational>& numerator,
                                                         const std::vector<Rational>& denominator) {
   const auto step = rat_divrem(numerator, denominator);
@@ -776,8 +1061,11 @@ std::optional<std::vector<Rational>> rat_exact_quotient(const std::vector<Ration
   return step->first;
 }
 
-// Conteúdo RACIONAL canônico: escala pelo MMC dos denominadores e divide pelo MDC dos inteiros,
-// leaving a parte primitiva em Z[x]; f == content·prim exato (aritmética Integer/igcd donos únicos).
+/**
+ * @details Separa o conteúdo racional canônico e a parte primitiva de coeficientes racionais.
+ * @param coeffs Coeficientes ascendentes.
+ * @return Par conteúdo/part primitiva em Z[x] com f == content·prim exato; nullopt para polinômio nulo.
+ */
 std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_part(
     const std::vector<Rational>& coeffs) {
   Integer scale{1};
@@ -811,7 +1099,11 @@ std::optional<std::pair<Rational, std::vector<Rational>>> rational_primitive_par
 // (1 decremento por divrem-da-rota-antiga) ⇒ limiares-de-recusa preservados literalmente.
 namespace {
 
-// Normalização mônica canônica idêntica à da rota-ingênua (canon_rat_div pelo líder).
+/**
+ * @details Normaliza um polinômio denso racional dividindo pelo coeficiente líder.
+ * @param poly Polinômio normalizado.
+ * @return Polinômio mônico; nullopt para polinômio nulo ou divisão impossível.
+ */
 std::optional<std::vector<Rational>> monic_normalize(std::vector<Rational> poly) {
   if (rat_deg(poly) < 0) return std::nullopt;
   const Rational lead = poly[static_cast<std::size_t>(rat_deg(poly))];
@@ -825,6 +1117,12 @@ std::optional<std::vector<Rational>> monic_normalize(std::vector<Rational> poly)
 
 }  // namespace
 
+/**
+ * @details Calcula o MDC mônico de dois polinômios densos sobre os racionais.
+ * @param left Primeiro polinômio.
+ * @param right Segundo polinômio.
+ * @return Polinômio mônico do MDC; nullopt quando ambos são nulos ou o limite de iterações é excedido.
+ */
 std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left, std::vector<Rational> right) {
   long long guard = static_cast<long long>(kWorkBudget) + 1;
   while (rat_deg(right) >= 0) {
@@ -841,7 +1139,13 @@ std::optional<std::vector<Rational>> rat_gcd(std::vector<Rational> left, std::ve
   return monic_normalize(std::move(left));
 }
 
-// Renderiza coeficientes ascendentes em Q[v] como Expression (forma canônica única do módulo).
+/**
+ * @details Renderiza coeficientes ascendentes racionais como expressão polinomial.
+ * @param coeffs Coeficientes ascendentes.
+ * @param var Átomo da variável.
+ * @param atoms Registro de átomos.
+ * @return Expressão renderizada; número 0 para vetor vazio.
+ */
 std::optional<Expression> render_rational_poly(const std::vector<Rational>& coeffs,
                                               AtomId var, const AtomMap& atoms) {
   CanonPoly poly;
@@ -855,8 +1159,12 @@ std::optional<Expression> render_rational_poly(const std::vector<Rational>& coef
   return render_poly(poly, atoms);
 }
 
-// Matriz de Sylvester de f (grau m) e g (grau n): n linhas com os coeficientes DESCENDENTES
-// de f deslocados uma linha cada, seguidas de m linhas análogas de g. det == Resultante.
+/**
+ * @details Monta a matriz de Sylvester de dois polinômios densos racionais.
+ * @param f Primeiro polinômio, grau m.
+ * @param g Segundo polinômio, grau n.
+ * @return Grade com n linhas deslocadas de f seguidas de m linhas de g; determinante é a resultante.
+ */
 detail::RatGrid sylvester_grid(const std::vector<Rational>& f, const std::vector<Rational>& g) {
   const long long m = rat_deg(f);
   const long long n = rat_deg(g);
@@ -873,7 +1181,12 @@ detail::RatGrid sylvester_grid(const std::vector<Rational>& f, const std::vector
   return grid;
 }
 
-// Resultante EXATO por Bareiss racional (internal/rat_detail: dono único da aritmética integral).
+/**
+ * @details Calcula a resultante exata de dois polinômios densos racionais por Bareiss.
+ * @param f Primeiro polinômio.
+ * @param g Segundo polinômio.
+ * @return Resultante quando ambos têm grau pelo menos 1; nullopt caso contrário.
+ */
 std::optional<Rational> rational_resultant_value(const std::vector<Rational>& f,
                                                  const std::vector<Rational>& g) {
   if (rat_deg(f) < 1 || rat_deg(g) < 1) return std::nullopt;   // contrato: ambos grau >= 1
@@ -882,6 +1195,13 @@ std::optional<Rational> rational_resultant_value(const std::vector<Rational>& f,
 
 }  // namespace
 
+/**
+ * @details Calcula a resultante de dois polinômios sobre Q[v].
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @param variable Variável da resultante.
+ * @return Resultante quando ambos são fatias racionais univariadas; nullopt fora de Q[v].
+ */
 std::optional<Expression> polynomial_resultant(const Expression& a, const Expression& b,
                                                const Expression& variable) {
   const auto left = rational_slice(a, variable);
@@ -891,6 +1211,13 @@ std::optional<Expression> polynomial_resultant(const Expression& a, const Expres
   return value ? std::optional<Expression>{canon_rat_expr(*value)} : std::nullopt;
 }
 
+/**
+ * @details Relata a resultante com canal estruturado de recusa.
+ * @param a Primeiro polinômio.
+ * @param b Segundo polinômio.
+ * @param variable Variável da resultante.
+ * @return FrontierReport com a resultante em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported para face pura nula.
+ */
 FrontierReport polynomial_resultant_report(const Expression& a, const Expression& b,
                                            const Expression& variable) {
   if (a.is_null() || b.is_null() || variable.is_null())
@@ -900,6 +1227,12 @@ FrontierReport polynomial_resultant_report(const Expression& a, const Expression
   return FrontierReport{*value, FailureKind::None, nullptr};
 }
 
+/**
+ * @details Calcula o discriminante clássico de um polinômio sobre Q[v].
+ * @param poly Polinômio.
+ * @param variable Variável do discriminante.
+ * @return Discriminante pela definição com resultante de f e f'; nullopt para grau menor que 2 ou fora de Q[v].
+ */
 std::optional<Expression> polynomial_discriminant(const Expression& poly,
                                                   const Expression& variable) {
   const auto slice = rational_slice(poly, variable);
@@ -918,6 +1251,12 @@ std::optional<Expression> polynomial_discriminant(const Expression& poly,
   return scaled ? std::optional<Expression>{canon_rat_expr(*scaled)} : std::nullopt;
 }
 
+/**
+ * @details Relata o discriminante com canal estruturado de recusa.
+ * @param poly Polinômio.
+ * @param variable Variável do discriminante.
+ * @return FrontierReport com o discriminante em sucesso; InvalidArgument "null_expression" para entrada nula e NotSupported para face pura nula.
+ */
 FrontierReport polynomial_discriminant_report(const Expression& poly, const Expression& variable) {
   if (poly.is_null() || variable.is_null())
     return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
@@ -929,8 +1268,11 @@ FrontierReport polynomial_discriminant_report(const Expression& poly, const Expr
 namespace {
 
 
-// Classes de deflação: h_{j+1} = gcd(h_j, h_j') com h_1 = gcd(prim, prim'); cada classe C_j é
-// S_j/S_{j+1} com S_j = ∏ fatores de multiplicidade >= j. Termina quando h fica constante.
+/**
+ * @details Agrupa os fatores de um polinômio primitivo denso por classes de multiplicidade.
+ * @param primitive Coeficientes ascendentes do polinômio primitivo.
+ * @return Pares multiplicidade/polinômio ordenados por multiplicidade; nullopt quando uma etapa de deflação falha.
+ */
 std::optional<std::vector<std::pair<long long, std::vector<Rational>>>>
 squarefree_classes(const std::vector<Rational>& primitive) {
   std::vector<Rational> h = rat_gcd(primitive, rat_derivative(primitive)).value_or(std::vector<Rational>{});
@@ -960,9 +1302,13 @@ squarefree_classes(const std::vector<Rational>& primitive) {
   return classes;
 }
 
-// Produto de vetores racionais ascendentes (multiplicação em Q[v]): convolução sobre a aritmética
-// canônica Integer/Rational (mesma verdade do slice). Cauda zero aparada; operands não-nulos é
-// pré-condição do chamador (cada classe publicada tem grau >= 1).
+/**
+ * @details Multiplica dois polinômios densos racionais por convolução.
+ * @param lhs Primeiro polinômio em coeficientes ascendentes.
+ * @param rhs Segundo polinômio em coeficientes ascendentes.
+ * @return Produto em coeficientes ascendentes com cauda zero aparada.
+ * @note Pré-condição do chamador: operandos não nulos.
+ */
 std::vector<Rational> rat_vec_mul(const std::vector<Rational>& lhs,
                                   const std::vector<Rational>& rhs) {
   if (lhs.empty() || rhs.empty()) return {Rational{}};
@@ -976,6 +1322,12 @@ std::vector<Rational> rat_vec_mul(const std::vector<Rational>& lhs,
 
 }  // namespace
 
+/**
+ * @details Decompõe um polinômio em classes de multiplicidade sobre Q[v].
+ * @param poly Polinômio decomposto.
+ * @param variable Variável do polinômio.
+ * @return SquareFreeResult com conteúdo racional e partes por multiplicidade; falha nomeada fora de Q[v] ou grau menor que 1.
+ */
 SquareFreeResult square_free_decomposition(const Expression& poly, const Expression& variable) {
   SquareFreeResult result;
   const auto key = atom_of(variable);

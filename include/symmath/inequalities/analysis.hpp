@@ -19,21 +19,30 @@ namespace symmath {
 /// expressão seja matematicamente indeterminada. Unknown é a ausência honesta desta face.
 enum class Sign { Negative, NonPositive, Zero, NonNegative, Positive, NonZero, Unknown };
 
-/// Nome ASCII canônico (borda diagnóstica): "negative", "nonpositive", "zero", ...
+/**
+ * @details Retorna o nome ASCII canônico de um sinal.
+ * @param sign Sinal a nomear.
+ * @return Nome ASCII do sinal, por exemplo "positive" ou "unknown".
+ * @note Valor fora do enumerador devolve "unknown".
+ */
 SYMMATH_API std::string_view sign_name(Sign sign);
 
-/// Enfraquecimento no lattice de sinais: `sign_implies(known, wanted)` é true quando todo
-/// valor com sinal `known` também tem sinal `wanted` (Positive ⇒ NonNegative ⇒ NonPositive?
-/// NÃO: NonNegative não implica NonPositive). Regra usada pelas regras multiplicativas para
-/// aceitação de um multiplicador positivo (sign_of(c) ⇒ Positive).
+/**
+ * @details Indica se todo valor com sinal conhecido também tem o sinal desejado.
+ * @param known Sinal estabelecido.
+ * @param wanted Sinal a verificar.
+ * @return true quando `known` implica `wanted` no lattice de sinais.
+ * @note Positive implica NonNegative e NonZero; Negative implica NonPositive e NonZero; Zero implica NonNegative e NonPositive. Unknown não implica nenhum sinal, e qualquer sinal implica Unknown.
+ */
 SYMMATH_API bool sign_implies(Sign known, Sign wanted);
 
-/// Classificação de sinal de `expression` sob HIPÓTESES declaradas (§13): positive(x)/
-/// nonzero(x)/greater(x,0)/less(x,0)/equal(x,0)/real(x) de core/assumptions.hpp alimentam a
-/// decisão; racionais são decididos EXATAMENTE (ordem canônica Q); somas/produtos combinam
-/// os sinais dos filhos de forma conservadora (mistura de sentidos sem dominância => Unknown).
-/// DOMÍNIO: estas regras valem em ℝ (totalidade falha em ℂ — spec §2); operandos Complex
-/// devolvem Unknown, jamais ordenação herdados. Sem prova ⇒ Unknown (nunca palpite).
+/**
+ * @details Classifica o sinal de uma expressão sob hipóteses declaradas.
+ * @param expression Expressão a classificar.
+ * @param hypotheses Hipóteses declaradas de sinal.
+ * @return Sinal estabelecido, ou Unknown quando o sinal não é determinado.
+ * @note Sem prova retorna Unknown, nunca um palpite; operandos Complex devolvem Unknown, pois o domínio é real. Racionais são decididos exatamente e somas/produtos combinam os sinais dos filhos de forma conservadora.
+ */
 SYMMATH_API Sign sign_of(const Expression& expression, const Assumptions& hypotheses = {});
 
 // --- Verificação por INSTANCIÁÇÃO (missão desigualdades, fase 1b) -------------------------
@@ -42,7 +51,13 @@ SYMMATH_API Sign sign_of(const Expression& expression, const Assumptions& hypoth
 /// (o motivo nomeado em RelationWitness::reason diz por quê — ausência ≠ palpite).
 enum class RelationVerdict { True_, False_, Undecided };
 
-SYMMATH_API const char* relation_verdict_name(RelationVerdict verdict);   // diagnostico
+/**
+ * @details Retorna o nome ASCII canônico de um veredicto de relação.
+ * @param verdict Veredicto a nomear.
+ * @return Nome ASCII do veredicto: "true", "false" ou "undecided".
+ * @note Valor fora do enumerador devolve "undecided".
+ */
+SYMMATH_API const char* relation_verdict_name(RelationVerdict verdict);
 
 /// Witness de UMA verificação. Campos:
 ///   verdict — o veredicto;
@@ -60,18 +75,23 @@ struct RelationWitness {
   const char* reason = nullptr;
 };
 
-/// Verifica `relation` (nó cond_* binário) após substituição SIMULTÂNEA das ligações.
-/// Camadas de decisão (nesta ordem, primeira que decide vence):
-///   1. EXATA — simplifique + evaluator exato (racionais; ângulos notáveis da tabela TRG-03);
-///      ambos os lados em ℚ ⇒ compare_values decide (ordem canônica Rational).
-///   2. DOUBLE rotulado — avaliador aproximado honesto nos dois lados com folga derivada da
-///      config de precisão da máquina; diferença além da folga decide com exact=false.
-///   3. AUSÊNCIA — Undecided com motivo nomeado ("ordering_not_decidable",
-///      "comparison_within_machine_tolerance", ...). Nunca chute.
+/**
+ * @details Verifica uma relação binária após substituição simultânea das ligações.
+ * @param relation Nó relacional binário a verificar.
+ * @param bindings Ligações {from,to} aplicadas simultaneamente.
+ * @return Witness com veredicto, exatidão e valores usados; Undecided com motivo nomeado quando não decide.
+ * @note Decide primeiro exatamente em ℚ e depois por double rotulado (exact=false); nunca chuta.
+ */
 SYMMATH_API RelationWitness verify_relation(const Expression& relation,
                                             const std::vector<Replacement>& bindings);
 
-/// Forma tipada (§1): verifica um InequalityConstraint via seu portador AST.
+/**
+ * @details Verifica um InequalityConstraint após substituição simultânea das ligações.
+ * @param constraint Constraint tipada a verificar.
+ * @param bindings Ligações {from,to} aplicadas simultaneamente.
+ * @return Witness da verificação.
+ * @note Reusa verify_relation via o nó AST do constraint; constraint inválido devolve Undecided com "relation_expected".
+ */
 SYMMATH_API RelationWitness verify_constraint(const InequalityConstraint& constraint,
                                               const std::vector<Replacement>& bindings);
 

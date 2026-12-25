@@ -44,6 +44,12 @@ namespace {
 // rational layer (internal/rat_detail.hpp), so no second truth is introduced.
 std::optional<Rational> folded_constant_value(const Expression& expression);
 
+/**
+ * @details Dobra uma cadeia aditiva ou multiplicativa de constantes racionais exatas.
+ * @param expression Nó Add ou Mul cujos filhos são avaliados.
+ * @param kind Add soma os valores; Mul os multiplica.
+ * @return Valor racional dobrado, ou nullopt quando algum filho não tem valor constante exato.
+ */
 std::optional<Rational> fold_rational_chain(const Expression& expression, NodeType kind) {
   std::optional<Rational> accumulator;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
@@ -58,6 +64,11 @@ std::optional<Rational> fold_rational_chain(const Expression& expression, NodeTy
   return accumulator;
 }
 
+/**
+ * @details Dobra uma potência racional exata de base e expoente inteiros.
+ * @param children Dois valores racionais: base e expoente.
+ * @return Valor racional da potência, ou nullopt para aridade errada, expoente não inteiro, 0^0 ou expoente fora de long long.
+ */
 std::optional<Rational> fold_rational_power(const std::vector<std::optional<Rational>>& children) {
   if (children.size() != 2 || !children[0] || !children[1]) return std::nullopt;
   const Rational base = *children[0];
@@ -80,6 +91,12 @@ std::optional<Rational> fold_rational_power(const std::vector<std::optional<Rati
   return result;
 }
 
+/**
+ * @details Avalia uma expressão constante racional exata por literal ou dobra exata de Add, Mul e Pow.
+ * @param expression Expressão a avaliar.
+ * @return Valor racional exato, ou nullopt para símbolos livres, Hold, Inactive e formas não constantes.
+ * @note O caminho literal é consultado primeiro; a dobra só é usada quando o literal declina e 0^0 é recusado.
+ */
 std::optional<Rational> folded_constant_value(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   const auto direct = expression.try_rational();
@@ -97,6 +114,12 @@ std::optional<Rational> folded_constant_value(const Expression& expression) {
   return std::nullopt;   // free symbols, Hold/Inactive and everything else decline by construction
 }
 
+/**
+ * @details Testa se uma expressão é um literal inteiro de valor dado, dobrando constantes quando preciso.
+ * @param e Expressão consultada.
+ * @param value Valor inteiro esperado.
+ * @return true somente quando o valor inteiro exato coincide.
+ */
 bool integer_literal(const Expression& e, long long value) {
   const std::optional<Rational> rational = e.try_rational();
   if (rational && rational->is_integer()) {
@@ -109,11 +132,19 @@ bool integer_literal(const Expression& e, long long value) {
   return numerator.fits_long_long() && numerator.to_long_long() == value;
 }
 
+/**
+ * @details Testa se uma expressão vale zero.
+ * @param e Expressão consultada.
+ * @return true somente quando e é o inteiro 0, literal ou dobrado.
+ */
 bool is_zero(const Expression& e) { return integer_literal(e, 0); }
 
-// [DEC-13(a)] Algum nó dentro de `expr` contém Pow com expoente negativo LITERAL?
-// Guarda estrutural mínima (heurística declarada no registro DEC-13): potencial polo em
-// outro fator de um produto por zero ⇒ recusa (0·(1/x) ≢ 0 como funções — D04/core).
+/**
+ * @details Testa se alguma potência em uma árvore tem expoente negativo literal ou dobrado.
+ * @param expr Árvore percorrida.
+ * @return true quando há um Pow com expoente negativo.
+ * @note Guarda estrutural para polos em produtos por zero; expoentes simbólicos não são inferidos.
+ */
 bool contains_negative_power(const Expression& expr) {
   if (expr.type() == NodeType::Pow) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -133,12 +164,11 @@ bool contains_negative_power(const Expression& expr) {
   return false;
 }
 
-// [CLUSTER-harm small3 / N-1] Recursive counterpart of contains_negative_power for Extended values.
-// Measured gap at site 1: the top-level is_extended check missed wrapper-shaped factors such as
-// (x - x) + infinity, because the Extended atom sits below an Add node and the surrounding pipeline
-// folds the wrapper afterwards; transform still published 0 for 0 * ((x - x) + inf). Detecting any
-// Extended descendant among the OTHER factors keeps the refusal consistent through reconstruction:
-// in extended arithmetic a finite factor times a divergent/indeterminate factor is never zero.
+/**
+ * @details Testa se alguma parte de uma árvore é um valor estendido.
+ * @param expr Árvore percorrida.
+ * @return true quando há um nó Extended em qualquer profundidade.
+ */
 bool contains_extended_value(const Expression& expr) {
   if (expr.type() == NodeType::Extended) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
@@ -148,16 +178,25 @@ bool contains_extended_value(const Expression& expr) {
   return false;
 }
 
-// [DEC-13(b)/(c)] Base COMPROVADAMENTE não-nula: literal numérico ≠0 sempre vale; fora
-// disso só declaração direta Nonzero no contexto (sem motor de inferência — contrato C1).
+/**
+ * @details Testa se uma base é comprovadamente não-nula por literal ou hipótese.
+ * @param base Base consultada.
+ * @param ctx Contexto com as hipóteses vigentes.
+ * @return true para literal numérico diferente de zero ou declaração direta Nonzero no contexto.
+ * @note Não há motor de inferência; sem declaração, bases simbólicas são recusadas.
+ */
 bool proven_nonzero_base(const Expression& base, const TransformContext& ctx) {
   const auto literal = base.try_rational();
   if (literal && !literal->is_zero()) return true;
   return ctx.assumptions.has_nonzero(base);
 }
 
-// Remove os elementos que satisfazem `drop`; nullopt se nada saiu (regra nao aplicada).
-// Elementos remanescentes unitarios deserreibam para o proprio operando (x+0 -> x, nao Add[x]).
+/**
+ * @details Remove os elementos que satisfazem um predicado de remoção.
+ * @param items Elementos a filtrar.
+ * @param drop Predicado de remoção.
+ * @return Vetor sem os elementos removidos, ou nullopt quando nada saiu.
+ */
 std::optional<std::vector<Expression>> without(const std::vector<Expression>& items,
                                               const std::function<bool(const Expression&)>& drop) {
   std::vector<Expression> kept;
@@ -178,9 +217,12 @@ constexpr RuleId kSinZero = 401, kCosZero = 402, kTanZero = 403;
 constexpr RuleId kComplexRealOnly = 501;
 constexpr RuleId kExpZero = 601, kLogOne = 602, kAbsZero = 603;
 
-// perf(size) C2: predicado como ponteiro-de-função, não std::function por valor — o único
-// chamador passa `is_zero` (função livre); capturar o PONTEIRO (8B) mantém o closure dentro do
-// SBO do libstdc++ ao entrar no RuleFunction, eliminando a alocação heap por construção da regra.
+/**
+ * @details Cria uma função de regra que remove de um Add os operandos que satisfazem um predicado.
+ * @param drop Predicado de remoção aplicado a cada operando.
+ * @return Regra que produz a soma restante, um único operando ou zero; não se aplica fora de Add ou sem remoção.
+ * @note O predicado é um ponteiro de função, não std::function, para manter o closure pequeno.
+ */
 RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
   return [drop](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Add) return RuleResult::not_applicable();
@@ -193,6 +235,11 @@ RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
   };
 }
 
+/**
+ * @details Cria uma função de regra que remove de um Mul os fatores iguais a uma unidade dada.
+ * @param unit Valor inteiro unitário a remover.
+ * @return Regra que produz o produto restante, um único fator ou a unidade; não se aplica fora de Mul ou sem remoção.
+ */
 RuleFunction drop_from_mul(long long unit) {
   return [unit](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
@@ -205,10 +252,25 @@ RuleFunction drop_from_mul(long long unit) {
   };
 }
 
+/**
+ * @details Empacota um identificador e uma função de regra em uma Rule.
+ * @param id Identidade opaca da regra.
+ * @param function Função de regra.
+ * @return Rule com o id e a função fornecidos.
+ */
 Rule make_rule(RuleId id, RuleFunction function) { return Rule{id, std::move(function)}; }
 
+/**
+ * @details Cria a regra que remove zeros de uma soma.
+ * @return Regra kAddZero que aplica drop_from_add(is_zero).
+ */
 Rule add_zero_rule() { return make_rule(kAddZero, drop_from_add(is_zero)); }
 
+/**
+ * @details Cria a regra que zera um produto com fator zero, recusando polos e valores estendidos nos demais fatores.
+ * @return Regra kMulZero.
+ * @note A recusa é not_applicable, preservando a entrada; 0 vezes fator com polo ou valor estendido não vira 0.
+ */
 Rule mul_zero_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
@@ -233,8 +295,16 @@ Rule mul_zero_rule() {
   return make_rule(kMulZero, std::move(fn));
 }
 
+/**
+ * @details Cria a regra que remove fatores iguais a 1 de um produto.
+ * @return Regra kMulOne.
+ */
 Rule mul_one_rule() { return make_rule(kMulOne, drop_from_mul(1)); }
 
+/**
+ * @details Cria a regra que reduz potência de expoente 1 à base.
+ * @return Regra kPowOne que exige Pow binário e expoente literal 1.
+ */
 Rule pow_one_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return RuleResult::not_applicable();
@@ -244,6 +314,11 @@ Rule pow_one_rule() {
   return make_rule(kPowOne, std::move(fn));
 }
 
+/**
+ * @details Cria a regra que reduz potência de expoente 0 a 1 somente com base comprovadamente não-nula.
+ * @return Regra kPowZero.
+ * @note 0^0 é recusado; bases simbólicas sem declaração Nonzero também são recusadas.
+ */
 Rule pow_zero_rule() {
   // [DEC-13(c)] x⁰→1 SOMENTE com base comprovadamente não-nula; 0⁰ recusado em toda parte
   // (coerente com core/equivalent que já recusa — DEC-09=A alinhado ao engine aqui).
@@ -256,10 +331,11 @@ Rule pow_zero_rule() {
   return make_rule(kPowZero, std::move(fn));
 }
 
-// b * b^(-1) -> 1 dentro de um Mul: exige igualdade estrutural entre base e base do Pow
-// E base comprovadamente não-nula ([DEC-13(b)]: símbolo sem hipótese ⇒ recusa).
-// [SHC-046] A falha de prova de UM par pula apenas esse par (continue), nunca aborta
-// os demais: completude de par — pares subsequentes canceláveis ainda publicam.
+/**
+ * @details Cria a regra que cancela um fator com sua potência de expoente -1 no mesmo produto.
+ * @return Regra kReciprocalCancel.
+ * @note Exige igualdade estrutural entre bases e base comprovadamente não-nula; a falha de um par não aborta os demais.
+ */
 Rule reciprocal_cancel_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
     if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
@@ -283,10 +359,15 @@ Rule reciprocal_cancel_rule() {
   return make_rule(kReciprocalCancel, std::move(fn));
 }
 
-// Regra de valor-âncora para Fn: dispara quando o primeiro argumento é a âncora do kind
-// (0 para trig/exp/abs; 1 para Log). `exact_arity` preserva a diferença histórica entre os dois
-// chamadores: trig_zero_rule aceita Fn com mais de um argumento (lê só o primeiro); special_zero_rule
-// exige exatamente um.
+/**
+ * @details Cria uma regra de valor-âncora para funções de um argumento, como trigonométricas e especiais.
+ * @param kind Função alvo.
+ * @param result Valor substituído quando a âncora casa.
+ * @param id Identidade opaca da regra.
+ * @param exact_arity true exige exatamente um argumento; false lê apenas o primeiro.
+ * @return Regra que produz o valor âncora quando o primeiro argumento é 0, ou 1 para Log.
+ * @note Trigonométricas aceitam aridade maior; especiais exigem exatamente um argumento.
+ */
 Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
   RuleFunction fn = [kind, result, exact_arity](const Expression& e,
                                                 const TransformContext&) -> RuleResult {
@@ -300,10 +381,21 @@ Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity
   return make_rule(id, std::move(fn));
 }
 
+/**
+ * @details Cria uma regra trigonométrica de valor em zero, aceitando Fn com mais de um argumento.
+ * @param kind Função trigonométrica alvo.
+ * @param result Valor substituído quando o argumento é zero.
+ * @param id Identidade opaca da regra.
+ * @return Regra de âncora zero para a função indicada.
+ */
 Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
   return zero_anchor_rule(kind, result, id, /*exact_arity=*/false);
 }
 
+/**
+ * @details Cria a regra que reduz complexo de parte imaginária zero ao número real.
+ * @return Regra kComplexRealOnly para Complex binário.
+ */
 Rule complex_real_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
     if (e.type() != NodeType::Complex || ast_arg_count(e) != 2) return RuleResult::not_applicable();
@@ -313,6 +405,13 @@ Rule complex_real_rule() {
   return make_rule(kComplexRealOnly, std::move(fn));
 }
 
+/**
+ * @details Cria uma regra de valor especial em zero, exigindo exatamente um argumento.
+ * @param kind Função especial alvo.
+ * @param result Valor substituído quando o argumento é zero ou um, para Log.
+ * @param id Identidade opaca da regra.
+ * @return Regra de âncora especial para a função indicada.
+ */
 Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
   return zero_anchor_rule(kind, result, id, /*exact_arity=*/true);
 }
@@ -326,7 +425,14 @@ struct PassState {
 
 // form_seen: versão única em internal/walk.hpp.
 
-// Aplica a primeira regra que-produz em um no; registra o id vencedor na auditoria.
+/**
+ * @details Aplica a primeira regra que produz em um nó, registrando o id vencedor.
+ * @param node Nó a transformar.
+ * @param rules Conjunto de regras tentadas em ordem.
+ * @param ctx Contexto da passada.
+ * @param state Auditoria de regras aplicadas, atualizada.
+ * @return Forma produzida pela primeira regra aplicada, ou nullopt quando nenhuma regra se aplica.
+ */
 std::optional<Expression> step_node(const Expression& node, const RuleSet& rules,
                                     const TransformContext& ctx, PassState& state) {
   for (const Rule& rule : rules.rules()) {
@@ -338,7 +444,15 @@ std::optional<Expression> step_node(const Expression& node, const RuleSet& rules
   return std::nullopt;
 }
 
-// Uma passada completa: walker pre-order (raiz incluida) + tetos verificados pelo chamador.
+/**
+ * @details Executa uma passada de transformação sobre uma árvore, em pré-ordem incluindo a raiz.
+ * @param root Raiz percorrida.
+ * @param rules Conjunto de regras aplicado.
+ * @param iteration Número da iteração atual.
+ * @param state Auditoria de regras aplicadas, atualizada.
+ * @param assumptions Hipóteses vigentes na rodada.
+ * @return Árvore após a passada; subárvores reescritas não são re-percorridas na mesma passada.
+ */
 Expression run_pass(const Expression& root, const RuleSet& rules, long long iteration,
                     PassState& state, const Assumptions& assumptions) {
   TransformContext ctx;
@@ -351,11 +465,23 @@ Expression run_pass(const Expression& root, const RuleSet& rules, long long iter
                         });
 }
 
+/**
+ * @details Preenche o motivo de parada e a falha de um resultado de transformação.
+ * @param out Resultado a completar.
+ * @param reason Motivo de parada.
+ * @param failure Falha estruturada registrada.
+ */
 void finish(TransformResult& out, StopReason reason, FailureKind failure) {
   out.stop_reason = reason;
   out.failure = failure;
 }
 
+/**
+ * @details Testa se uma contagem de nós excede o teto de nós das opções.
+ * @param options Opções com max_nodes.
+ * @param nodes Contagem de nós a verificar.
+ * @return true somente quando o teto está ligado e nodes é maior que max_nodes.
+ */
 bool over_node_budget(const TransformOptions& options, std::size_t nodes) {
   return options.max_nodes != 0 && nodes > options.max_nodes;
 }

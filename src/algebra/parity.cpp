@@ -18,10 +18,11 @@ namespace {
 // −x como substituto canônico: negated() única em internal/ast_args.hpp (não existe nó Neg;
 // medido em probes evidence/sprint1_probe*.cpp antes de codar).
 
-// Decomposição num/den de uma forma JÁ normalizada (together+expand): percorre a cadeia Mul e
-// separa fatores de expoente inteiro negativo (denominador) do restante (numerador). Add/Pow/
-// símbolo/racional são numerador puro. Falha (nullopt) quando um Add mistura termos com e sem
-// denominador — together() deveria ter recolhido; se não recolheu, ausência honesta.
+/**
+ * @details Decompõe uma forma já normalizada em numerador e denominador.
+ * @param normalized Forma normalizada por together+expand.
+ * @return Par numerador/denominador; nullopt quando um Add mistura termos com e sem denominador.
+ */
 std::optional<std::pair<Expression, Expression>> decompose_fraction(
     const Expression& normalized) {
   if (normalized.is_null()) return std::nullopt;
@@ -64,6 +65,11 @@ std::optional<std::pair<Expression, Expression>> decompose_fraction(
 
 }  // namespace
 
+/**
+ * @details Devolve o nome estável de um tipo de paridade.
+ * @param parity Tipo de paridade.
+ * @return Nome ASCII do tipo de paridade.
+ */
 const char* parity_name(Parity parity) {
   switch (parity) {
     case Parity::Even: return "even";
@@ -74,6 +80,12 @@ const char* parity_name(Parity parity) {
   return "unknown";
 }
 
+/**
+ * @details Classifica a paridade de uma função em uma variável provando a identidade.
+ * @param f Função testada.
+ * @param variable Variável da paridade.
+ * @return ParityReport com Even ou Odd somente quando provado, ou Unknown com motivo nomeado.
+ */
 ParityReport parity(const Expression& f, const Expression& variable) {
   ParityReport report;
   if (f.is_null() || variable.is_null()) {
@@ -114,6 +126,12 @@ ParityReport parity(const Expression& f, const Expression& variable) {
   return report;
 }
 
+/**
+ * @details Converte uma paridade provada em hipótese para um sujeito abstrato.
+ * @param report Relatório de paridade.
+ * @param subject Sujeito abstrato de função.
+ * @return Assumption even ou odd quando provada; nullopt para sujeito concreto ou paridade não provada.
+ */
 std::optional<Assumption> parity_assumption(const ParityReport& report, const Expression& subject) {
   if (!report.verified || subject.is_null()) return std::nullopt;
   // even()/odd() exigem sujeito FN ABSTRATO (contrato da fábrica de assumptions.hpp): detection

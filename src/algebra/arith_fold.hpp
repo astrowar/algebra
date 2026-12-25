@@ -21,43 +21,71 @@
 namespace symmath {
 namespace calc_detail {
 
-// true quando `var` NÃO aparece livre em `expr` (varredura estrutural pura).
+/**
+ * @details Testa se um símbolo não aparece livre em uma expressão.
+ * @param expr Expressão varrida.
+ * @param var Símbolo pesquisado.
+ * @return true quando var não aparece livre.
+ */
 bool free_of(const Expression& expr, const Expression& var);
 
-// Substituição puramente estrutural: cada símbolo com a identidade de `var` vira `replacement`.
+/**
+ * @details Substitui puramente estruturalmente um símbolo por uma forma.
+ * @param expr Expressão substituída.
+ * @param var Símbolo substituído.
+ * @param replacement Forma substituta.
+ * @return Expressão com cada símbolo de identidade igual a var substituído.
+ */
 Expression subst_var(const Expression& expr, const Expression& var, const Expression& replacement);
 
-// Dobra exata de uma árvore já avaliada: funde racionais, aplica identidades aditivas/multiplicativas,
-// potências de base racional com expoente inteiro e pontos notáveis de Fn. O que não é exato
-// permanece inalterado (nunca aproxima).
-// [INT-04] Na dobra ADITIVA há também fusão de termos semelhantes por canonicalização polinomial:
-// x+x -> 2x, x²+x² -> 2x², 2x+3x -> 5x; resíduos O(...) e formas não-canonicalizáveis seguem
-// deduplicados estruturalmente (a absorção assintótica O(x²)+O(x²) = O(x²) é contrato —
-// §INT-PAR / docs/trace_design.md §4).
+/**
+ * @details Dobra exatamente uma árvore já avaliada sem aproximar.
+ * @param expr Árvore dobrada.
+ * @return Forma exata dobrada; partes não exatas permanecem inalteradas.
+ * @note Na dobra aditiva, termos semelhantes fundem por canonicalização polinomial, com resíduos O(...) preservados pela absorção de série.
+ */
 Expression fold_exact(const Expression& expr);
 
-// [LAMBERT] Identidade própria W(u·e^u) = u com guarda de faixa por aritmética exata
-// (u racional literal: W_0 exige u ≥ −1, W_−1 exige u ≤ −1). nullopt fora do padrão
-// ou da faixa. Usada por fold_fn e por identity_transform (simplify).
+/**
+ * @details Aplica a identidade W(u·e^u) = u com guarda de faixa exata.
+ * @param kind LambertW ou LambertWm1.
+ * @param children Argumentos da função.
+ * @return u quando padrão e faixa são decididos; nullopt fora do padrão ou da faixa.
+ */
 std::optional<Expression> lambert_self_identity(FnKind kind,
                                                 const std::vector<Expression>& children);
 
-// [A2] Dobra de potências de base RACIONAL com expoente RACIONAL exato (4^(1/2) -> 2,
-// 8^(1/3) -> 2, (1/4)^(1/2) -> 1/2, (-8)^(1/3) -> -2): percurso bottom-up que só substitui
-// um nó Pow quando num_detail::exact_power/exact_rational_power PROVA o valor (raiz n-ésima
-// inteira auto-conferida; base negativa só com índice ímpar — ramo real). Expoentes na forma
-// do parser (1/2 = mul(1, pow(2,-1))) são lidos como racional literal. Não dobra o que não é
-// potência perfeita (2^(1/2) fica) nem base negativa com índice par (ramo complexo: A4/A5).
+/**
+ * @details Dobra potências de base racional com expoente racional exato provado.
+ * @param expr Expressão percorrida.
+ * @return Expressão com potências perfeitas dobradas; não dobra potências imperfeitas ou base negativa com índice par.
+ */
 Expression fold_rational_powers(const Expression& expr);
 
-// Folds por cabeça (chamados por fold_exact; uso geral quando só a cabeça Add/Mul/Pow é
-// necessária — ex.: soma de expoentes em integrate.cpp usa fold_sum direto, sem montar Add).
+/**
+ * @details Dobra exatamente a soma de uma lista de termos.
+ * @param terms Termos somados.
+ * @return Soma dobrada exata.
+ */
 Expression fold_sum(const std::vector<Expression>& terms);
+/**
+ * @details Dobra exatamente o produto de uma lista de fatores.
+ * @param factors Fatores do produto.
+ * @return Produto dobrado exato, preservando fatores não exatos.
+ */
 Expression fold_product(const std::vector<Expression>& factors);
+/**
+ * @details Dobra exatamente uma potência quando seu valor é exato.
+ * @param expr Nó de potência a dobrar.
+ * @return Valor dobrado ou o nó preservado quando não é exato.
+ */
 Expression fold_pow(const Expression& expr);
 
-// Expoente RACIONAL de um nó Pot (u^e com e racional exato); nullopt para não-Pot. Única leitura
-// de expoente do módulo — consumida pela dobra de produto e pelas linhas de integração.
+/**
+ * @details Obtém o expoente racional de um nó Pow.
+ * @param factor Fator consultado.
+ * @return Expoente quando Pow com expoente racional exato; nullopt para não-Pow.
+ */
 std::optional<Rational> rational_exponent_of(const Expression& factor);
 
 // Percorrido POST-ORDER COMUM dos normalizadores estruturais (colapso de torres no
@@ -70,18 +98,56 @@ std::optional<Rational> rational_exponent_of(const Expression& factor);
 // keeps its own wrapper rather than re-introducing allocation here.
 using ContainerSelfRule = std::optional<Expression> (*)(const Expression&);
 
+/**
+ * @details Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó reconstruído.
+ * @param root Raiz a normalizar.
+ * @param self_rule Regra aplicada ao próprio nó já reconstruído.
+ * @return Árvore normalizada, com a saída da regra substituindo o nó quando ela produz valor.
+ */
 Expression normalize_container(const Expression& root, ContainerSelfRule self_rule);
 
-// eval_at(e, x, p) == fold_exact(subst_var(e, x, p)): melhor esforço EXATO de avaliar em p.
-// Quem precisa de garantia checava o resultado (ex.: try_rational() em coeficientes de série).
+/**
+ * @details Avalia exatamente uma expressão em um ponto por substituição e dobra.
+ * @param expr Expressão avaliada.
+ * @param var Variável substituída.
+ * @param point Valor de avaliação.
+ * @return Melhor esforço exato de fold_exact(subst_var(expr, var, point)).
+ */
 Expression eval_at(const Expression& expr, const Expression& var, const Expression& point);
 
-// Multiplica `body` pelo multiplicador exato `coeff`, dobrando números num único nó Mul.
+/**
+ * @details Multiplica um corpo por um multiplicador exato.
+ * @param coeff Multiplicador exato.
+ * @param body Corpo multiplicado.
+ * @return Produto com números dobrados em um único nó Mul.
+ */
 Expression scale_by(const Expression& coeff, const Expression& body);
 
-// Fusão de potências da MESMA base num produto (chamado por fold_product): b^e1·b^e2 →
-// b^(e1+e2), com expoentes GERAIS (simbólicos/complexos). Retorna os fatores inalterados
-// quando nenhuma fusão acontece. Soma de expoentes que não dobra mantém os fatores separados.
+// Fusão de potências da MESMA base numa lista de fatores — DONO ÚNICO do agrupamento.
+// `sum_exponents` decide como somar expoentes (fold_exact no fold_product; expand no
+/**
+ * @details Funde potências da mesma base numa lista de fatores segundo a regra de soma indicada.
+ * @param factors Fatores do produto.
+ * @param sum_exponents Regra de soma de expoentes.
+ * @param preserve_mul_base Se true, preserva Pow de base Mul sem fusão.
+ * @param absorb_unitary_fractions Se true, absorve frações unitárias em grupo Pow.
+ * @param fold_result Se true, dobra cada fator final.
+ * @return Fatores fundidos quando há fusão; nullopt quando nada funde.
+ * @note Com preserve_mul_base, um fator nu só funde se já há grupo Pow da base (guarda do
+ * provador de resíduo do ODE — Riccati). Com absorb_unitary_fractions, 1/n e -1/n absorvem-se
+ * em grupo Pow de base n. Com fold_result, cada fator final passa por fold_exact; sem ela,
+ * expoente 0 sai do produto e expoente 1 vira base nua. Sem fusão, devolve `factors`.
+ */
+std::optional<std::vector<Expression>> merge_power_factors(
+    const std::vector<Expression>& factors,
+    const std::function<std::optional<Expression>(const Expression&, const Expression&)>& sum_exponents,
+    bool preserve_mul_base, bool absorb_unitary_fractions, bool fold_result);
+
+/**
+ * @details Funde potências da mesma base sem as guardas de expand.
+ * @param factors Fatores do produto.
+ * @return Fatores fundidos; entrada preservada quando nada funde.
+ */
 std::vector<Expression> merge_same_base_powers(const std::vector<Expression>& factors);
 
 }  // namespace calc_detail

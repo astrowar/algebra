@@ -42,6 +42,11 @@ namespace {
 // honesta — quem chama decide o fallback, nunca truncamento silencioso).
 constexpr unsigned kSquareFactorTrials = 4096;
 
+/**
+ * @details Separa um inteiro maior ou igual a 2 em um fator quadrado extraído e um resto livre de quadrados.
+ * @param value inteiro a fatorar
+ * @return par (fator fora da raiz, resto), ou nullopt quando o valor é menor que 2 ou o teto de tentativas é atingido.
+ */
 std::optional<std::pair<Integer, Integer>> split_square_factor(const Integer& value) {
   if (!(value >= Integer{2})) return std::nullopt;
   Integer rest = value;
@@ -82,16 +87,25 @@ std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& rad
 
 namespace {
 
-// re ± term sem numeral espurio: re == 0 devolve o termo direto (com sinal quando pedido).
+/**
+ * @details Combina uma parte real racional com um termo, somando ou subtraindo, sem numeral supérfluo quando a parte real é zero.
+ * @param real_part parte real racional
+ * @param term termo a combinar
+ * @param plus true para somar, false para subtrair
+ * @return expressão combinada.
+ */
 Expression combine_signed(const Rational& real_part, const Expression& term, bool plus) {
   const Expression base = canon_rat_expr(real_part);
   if (base == number(0)) return plus ? term : -term;
   return plus ? base + term : base - term;
 }
 
-// Par conjugado em forma complex_number: o slot im guarda o COEFICIENTE REAL (contrato
-// complex.hpp "ambas REAIS"; gr-X01 cross-domain). Literal vira Rational canônico negativo;
-// símbolo-genérico usa o operador de sinal existente (forma estrutural consistente com o resto).
+/**
+ * @details Monta o par de conjugados complexos re ± i·im no formato canônico, guardando o coeficiente real no slot imaginário.
+ * @param re_expr parte real comum
+ * @param imag coeficiente imaginário
+ * @return par (re + i·im, re − i·im).
+ */
 std::vector<Expression> conjugate_pair(const Expression& re_expr, const Expression& imag) {
   const Expression neg_imag = imag.type() == NodeType::Rational
                                   ? canon_rat_expr(canon_rat_neg(imag.rational_value()))
@@ -136,9 +150,12 @@ namespace {
 // SLD-02: verdadeiro quando a subarvore CONTEM o atom structurally igual a var.
 // mentions: versão única em internal/ast_args.hpp.
 
-// Le UM somaendo como coeff*x^k com k ∈ {0,1,2}: fatores iguais a var acumulam grau; o resto
-// vira coeficiente. Nullopt quando o fator foge do polinomio (expoente nao-inteiro/negativo,
-// grau > 2) ou quando o coeficiente reintroduz var — ausencia honesta, nunca palpite.
+/**
+ * @details Lê um somando como coeficiente vezes xᵏ com k em {0, 1, 2}, acumulando ocorrências da variável e potências inteiras.
+ * @param term somando a ler
+ * @param var variável do polinômio
+ * @return grau e coeficiente livres da variável; nullopt para expoente não inteiro ou negativo, grau acima de 2 ou coeficiente que reintroduz a variável.
+ */
 std::optional<std::pair<long long, Expression>> read_x_term(const Expression& term,
                                                             const Expression& var) {
   std::vector<Expression> factors;
@@ -166,6 +183,11 @@ std::optional<std::pair<long long, Expression>> read_x_term(const Expression& te
   return std::make_pair(degree, coeff);
 }
 
+/**
+ * @details Indica se uma expressão é exatamente o racional 1.
+ * @param value expressão a testar
+ * @return true somente para o racional 1.
+ */
 bool is_rational_one(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value() == Rational{1};
 }
@@ -181,6 +203,12 @@ constexpr long long k_max_power_exponent = 64;
 
 std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var);
 
+/**
+ * @details Convolve duas listas de monômios somando graus, recusando graus acima de 2.
+ * @param left primeira lista de monômios
+ * @param right segunda lista de monômios
+ * @return produto de monômios, ou nullopt quando um grau excede 2.
+ */
 std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomials& right) {
   Monomials product;
   for (const auto& l : left)
@@ -193,6 +221,12 @@ std::optional<Monomials> convolve_monomials(const Monomials& left, const Monomia
   return product;
 }
 
+/**
+ * @details Lê uma potência de expoente inteiro não negativo como lista de monômios, expandindo a base repetidamente por convolução.
+ * @param node nó de potência a ler
+ * @param var variável do polinômio
+ * @return monômios da potência, ou nullopt para expoente fracionário, negativo ou acima do teto.
+ */
 std::optional<Monomials> read_power_monomials(const Expression& node, const Expression& var) {
   const auto exponent = ast_arg_at(node, 1).try_rational();
   if (!exponent || !exponent->is_integer() || exponent->is_negative()) return std::nullopt;
@@ -209,6 +243,12 @@ std::optional<Monomials> read_power_monomials(const Expression& node, const Expr
   return power;
 }
 
+/**
+ * @details Lê um produto como lista de monômios convolando os monômios de cada fator.
+ * @param node nó de produto a ler
+ * @param var variável do polinômio
+ * @return monômios do produto, ou nullopt quando algum fator não é legível.
+ */
 std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
   std::vector<Expression> factors;
   canon_flatten(node, NodeType::Mul, factors);
@@ -223,6 +263,12 @@ std::optional<Monomials> read_product_monomials(const Expression& node, const Ex
   return product;
 }
 
+/**
+ * @details Lê uma expressão polinomial como lista de monômios por grau, tratando somas, produtos, potências, a própria variável e coeficientes livres dela.
+ * @param node expressão a ler
+ * @param var variável do polinômio
+ * @return monômios por grau, ou nullopt quando a forma não é polinomial na variável.
+ */
 std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var) {
   if (node.type() == NodeType::Add) {
     std::vector<Expression> parts;
@@ -243,9 +289,12 @@ std::optional<Monomials> read_poly_monomials(const Expression& node, const Expre
   return std::nullopt;
 }
 
-// Le UM somaendo como lista de monомios: caminho LEGADO primeiro (arvores pre-existentes saem
-// byte-identicas — determinismo C1); so quando ele recusa a distribuicao estrutural entra,
-// fechando a familia fatoreada (x-a)^2+b etc. sem alterar nenhum desfecho anterior.
+/**
+ * @details Lê um somando como lista de monômios, tentando primeiro a leitura legada de coeficiente vezes xᵏ e, se ela recusar, a distribuição estrutural sobre formas fatoradas.
+ * @param term somando a ler
+ * @param var variável do polinômio
+ * @return monômios do somando, ou nullopt quando nenhuma leitura se aplica.
+ */
 std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
     const Expression& term, const Expression& var) {
   if (const auto single = read_x_term(term, var))
@@ -260,8 +309,12 @@ std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
   return monomials;
 }
 
-// Coeficientes [C, B, A] crescente como Expressões livres de var (null == coeficiente AUSENTE
-// ⇒ zero; nunca unidade — regressão SOLV-001). Nullopt fora da leitura parametrica quadratica.
+/**
+ * @details Lê uma expressão como coeficientes paramétricos [C, B, A] em ordem crescente, usando nulo como coeficiente ausente, isto é, zero, nunca unidade.
+ * @param expr expressão a ler como quadrática paramétrica
+ * @param var variável quadrática
+ * @return coeficientes em ordem crescente; nullopt fora da leitura paramétrica quadrática.
+ */
 std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
                                                         const Expression& var) {
   std::vector<Expression> terms;
@@ -279,6 +332,11 @@ std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
   return coeffs;
 }
 
+/**
+ * @details Indica se uma expressão é estruturalmente o racional zero.
+ * @param value expressão a testar
+ * @return true somente para o racional zero.
+ */
 bool is_structural_zero(const Expression& value) {
   return value.type() == NodeType::Rational && value.rational_value().is_zero();
 }
@@ -290,9 +348,11 @@ struct BhaskaraParts {
   Expression cross;
 };
 
-// Funde todos os fatores racionais de um produto em UM fator Rational (preserva a ordem dos
-// não-racionais). Evita árvores como mul(2, mul(11/10, mul(4, mul(-1, a)))): o denominador
-// 2A e o termo cruzado 4AC nascem já fundidos (ex.: mul(11/5, ...) e mul(-4, a)).
+/**
+ * @details Funde todos os fatores racionais de um produto em um único fator racional, preservando a ordem dos fatores não racionais.
+ * @param expr expressão a racionalizar
+ * @return produto com fatores racionais fundidos, ou a expressão intacta quando não é produto.
+ */
 Expression rationalize_product(const Expression& expr) {
   if (expr.type() != NodeType::Mul) return expr;
   std::vector<Expression> factors;
@@ -313,8 +373,11 @@ Expression rationalize_product(const Expression& expr) {
   return make_mul(others);
 }
 
-// Nega sem introduzir numeral espúrio: racional nega no valor; produto nega o fator racional
-// fundido (mul(-4, a) -> mul(4, a)); demais formas ganham um único mul(-1, ...).
+/**
+ * @details Nega uma expressão sem numeral supérfluo, negando o valor racional ou o fator racional fundido do produto.
+ * @param expr expressão a negar
+ * @return expressão negada.
+ */
 Expression negate_clean(const Expression& expr) {
   if (expr.type() == NodeType::Rational)
     return canon_rat_expr(canon_rat_neg(expr.rational_value()));
@@ -331,8 +394,12 @@ Expression negate_clean(const Expression& expr) {
   return make_mul({number(-1), expr});
 }
 
-// Divide por denominador racional via fator recíproco único (mul(1/2, radical), não
-// pow(mul(2,11/10),-1)); denominador não-racional segue pela divisão estrutural.
+/**
+ * @details Divide uma expressão por um denominador racional usando um único fator recíproco racionalizado, e pela divisão estrutural para denominadores não racionais.
+ * @param expr dividendo
+ * @param denominator divisor
+ * @return quociente.
+ */
 Expression divide_by(const Expression& expr, const Expression& denominator) {
   if (denominator.type() == NodeType::Rational) {
     if (denominator.rational_value() == Rational{1}) return expr;
@@ -343,8 +410,11 @@ Expression divide_by(const Expression& expr, const Expression& denominator) {
   return expr / denominator;
 }
 
-// √D com extração de fator quadrado RACIONAL: √((4·a)) vira 2·√a (signed_sqrt já extrai o
-// quadrado do racional); √D com D racional negativo ou sem fator quadrado fica formal.
+/**
+ * @details Constrói √D extraindo fatores quadrados racionais do radicando quando isso produz um racional fora da raiz.
+ * @param disc radicando
+ * @return raiz quadrada com fator quadrado racional extraído quando aplicável; formal caso contrário.
+ */
 Expression simplified_sqrt(const Expression& disc) {
   if (disc.type() == NodeType::Rational) {
     if (disc.rational_value().is_negative()) return sqrt(disc);
@@ -379,8 +449,12 @@ Expression simplified_sqrt(const Expression& disc) {
   return sqrt(disc);
 }
 
-// √D / den com den racional: dobra den² DENTRO do radicando (√D/den = √(D/den²)),
-// um único radical: sqrt(22a/5) / (11/5) vira sqrt(10a/11), não 5/11 * sqrt(22a/5).
+/**
+ * @details Calcula √D/den dobrando den² dentro do radicando para produzir um único radical, quando o denominador é racional não nulo.
+ * @param disc radicando
+ * @param denominator denominador racional
+ * @return √(D/den²) quando aplicável; divisão estrutural caso contrário.
+ */
 Expression sqrt_over_rational_denominator(const Expression& disc,
                                           const Expression& denominator) {
   if (denominator.type() != NodeType::Rational || denominator.rational_value().is_zero())
@@ -399,6 +473,11 @@ Expression sqrt_over_rational_denominator(const Expression& disc,
   return divide_by(simplified_sqrt(disc), denominator);
 }
 
+/**
+ * @details Calcula as peças de Bhaskara — denominador 2A e termo cruzado 4AC — fundindo os coeficientes racionais e tratando coeficiente constante ausente como zero.
+ * @param coeffs coeficientes [C, B, A] em ordem crescente
+ * @return denominador e termo cruzado da fórmula quadrática.
+ */
 BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
   Expression denominator = number(2);
   Expression cross = number(4);
@@ -413,9 +492,12 @@ BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
   return {denominator, cross};
 }
 
-// Par Bhaskara formal (−B ∓ √(B²−4AC))/(2A) em ordem deterministica (- primeiro, depois +),
-// com literais neutros/ausentes FORA da arvore: sem numeral espurio do tipo mul(2,1) ou
-// mul(mul(4,a),1), sem termo "0 -" quando B = 0, e com fator quadrado extraído do radicando.
+/**
+ * @details Monta o par formal de Bhaskara (−B ∓ √(B² − 4AC))/(2A) em ordem determinística, sinal negativo primeiro, sem numerais supérfluos.
+ * @param parts denominador e termo cruzado de Bhaskara
+ * @param b coeficiente linear B
+ * @return duas raízes formais em ordem determinística.
+ */
 std::vector<Expression> bhaskara_pair_from(const BhaskaraParts& parts, const Expression& b) {
   const Expression disc = is_structural_zero(b) ? negate_clean(parts.cross) : b * b - parts.cross;
   const Expression radical = simplified_sqrt(disc);
@@ -453,8 +535,11 @@ struct CasusMatch {
   bool claimed = false;
 };
 
-// Folhas Symbol livres em ordem de primeira aparicao (coeficientes polinomiais nao escondem
-// atomos; racionais/literais contribuem nada).
+/**
+ * @details Coleta as folhas de símbolo de uma árvore em ordem de primeira aparição, sem duplicatas.
+ * @param node árvore a percorrer
+ * @param out vetor de saída que recebe as folhas de símbolo
+ */
 void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == NodeType::Symbol) {
     if (std::find(out.begin(), out.end(), node) == out.end()) out.push_back(node);
@@ -464,10 +549,11 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
     collect_symbol_leaves(ast_arg_at(node, ast_arg_i), out);
 }
 
-/* [FOLLOW-UP/nonzero-pivô] Payload da ilha (~D29) também PODE ser zero — double opaco não prova
- * não-nulidade por aritmética como o racional prova. Onde a emissão de Nonzero(líder) dependia só
- * de símbolos livres, um pivô APROXIMADO escapava da obrigação (assimetria medida com a família de
- * zeros trig, que já emitia nonzero(slope)). Este colisor cobre os nós Numeric para o MESMO gate. */
+/**
+ * @details Indica se uma árvore contém algum nó numérico opaco, cuja não nulidade não é provável por aritmética racional.
+ * @param node árvore a inspecionar
+ * @return true quando há folha numérica em qualquer profundidade.
+ */
 bool contains_numeric_leaf(const Expression& node) {
   if (node.type() == NodeType::Numeric) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
@@ -476,9 +562,12 @@ bool contains_numeric_leaf(const Expression& node) {
   return false;
 }
 
-// Conditions da classificacao real: cada Symbol livre dos coeficientes DEVE ser Real declarado
-// (D ≷ 0 pressoe corpo REAL) e vai publicado em real(...). Devolve o DELTA de Assumptions a
-// conjugar ao chamador; nullopt quando falta alguma (ausencia).
+/**
+ * @details Produz as condições de realismo exigidas para a classificação real, exigindo que cada símbolo livre dos coeficientes seja declarado real.
+ * @param coeffs coeficientes a julgar
+ * @param assumptions hipóteses declaradas
+ * @return delta de hipóteses reais a conjugar, ou nullopt quando alguma falta.
+ */
 std::optional<Assumptions> real_coefficient_conditions(
     const std::vector<Expression>& coeffs, const Assumptions& assumptions) {
   std::vector<Expression> symbols;
@@ -492,10 +581,12 @@ std::optional<Assumptions> real_coefficient_conditions(
   return delta;
 }
 
-// Contribui Nonzero(lider) SOMENTE quando o lider menciona simbolo livre: lider racional
-// nao-nulo ja e nao-nulo por aritmetica — sem hypothesis espuria exigida nem publicada.
-// Devolve o DELTA de Assumptions a conjugar (vazio quando o líder é racional);
-// nullopt quando falta a hipótese declarada.
+/**
+ * @details Contribui a condição nonzero da líder somente quando ela menciona símbolos livres, publicando-a na forma canônica dos zeros.
+ * @param leading coeficiente líder
+ * @param assumptions hipóteses declaradas
+ * @return delta com nonzero da líder, vazio quando a líder é racional; nullopt quando a hipótese declarada falta.
+ */
 std::optional<Assumptions> leading_nonzero_condition(const Expression& leading,
                                                      const Assumptions& assumptions) {
   std::vector<Expression> symbols;
@@ -507,15 +598,25 @@ std::optional<Assumptions> leading_nonzero_condition(const Expression& leading,
   return Assumptions{}.with(detail::nonzero_canonical(leading));
 }
 
-// Um lado da claim normalizado como CanonPoly (literal zero => polinomio nulo).
+/**
+ * @details Normaliza um lado de uma afirmação como polinômio canônico, tratando literal zero como polinômio nulo.
+ * @param side lado da afirmação
+ * @param assumptions hipóteses de normalização
+ * @return polinômio canônico do lado, ou nullopt quando não normalizável.
+ */
 std::optional<CanonPoly> canon_side(const Expression& side, const Assumptions& assumptions) {
   if (is_zero_term(side)) return CanonPoly{};
   CanonBudget budget{4096};
   return canon_polynomial(side, assumptions, budget);
 }
 
-// Veredito de UMA item: D ≷/= 0 modulo normalizacao polinomial nos dois lados (orientacao
-// invertida aceita: greater(0, D) e less(D, 0) provam ambos D < 0).
+/**
+ * @details Veredita uma única afirmação comparando seus lados normalizados com o discriminante e com zero, aceitando orientação invertida.
+ * @param item afirmação a vereditar
+ * @param disc polinômio canônico do discriminante
+ * @param assumptions hipóteses de normalização
+ * @return casus positivo, negativo ou zero quando a afirmação prova o sinal do discriminante; nullopt caso contrário.
+ */
 std::optional<CasusMatch> casus_of_item(const Assumption& item, const CanonPoly& disc,
                                         const Assumptions& assumptions) {
   const auto lhs = canon_side(item.lhs, assumptions);
@@ -544,8 +645,12 @@ std::optional<CasusMatch> casus_of_item(const Assumption& item, const CanonPoly&
   return std::nullopt;
 }
 
-// Casus do discriminante: D ≡ 0 fecha raiz dupla SEM claim externa; fora disso exige a claim
-// Greater/Less/Equal declarada. Sem nenhuma aplicavel => nullopt (status quo formal+Unknown).
+/**
+ * @details Determina o casus do discriminante: zero quando ele é identicamente zero, e caso contrário por uma afirmação declarada aplicável.
+ * @param disc polinômio canônico do discriminante
+ * @param assumptions hipóteses declaradas
+ * @return casus do discriminante, ou nullopt quando nenhuma afirmação aplicável existe.
+ */
 std::optional<CasusMatch> casus_for(const CanonPoly& disc, const Assumptions& assumptions) {
   if (canon_is_zero(disc)) return CasusMatch{DiscCasus::Zero, Assumption{}, false};
   for (const Assumption& item : assumptions.items()) {
@@ -555,8 +660,13 @@ std::optional<CasusMatch> casus_for(const CanonPoly& disc, const Assumptions& as
   return std::nullopt;
 }
 
-// Raizes fechadas por casus: D>0 par generico de Bhaskara; D=0 raiz dupla −B/(2A); D<0 par
-// conjugado Complex cujo slot im carrega o COEFICIENTE REAL ±√(−D)/(2A) (contrato complex).
+/**
+ * @details Calcula as raízes fechadas conforme o casus do discriminante: par genérico de Bhaskara, raiz dupla ou par conjugado complexo.
+ * @param casus sinal do discriminante
+ * @param parts denominador e termo cruzado de Bhaskara
+ * @param b coeficiente linear B
+ * @return raízes fechadas do casus.
+ */
 std::vector<Expression> casus_roots(DiscCasus casus, const BhaskaraParts& parts,
                                     const Expression& b) {
   switch (casus) {
@@ -642,9 +752,12 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
 
 namespace {
 
-// Conversão ÚNICA CanonPoly -> DensePoly monovar (grau crescente, grau <= 1024): nullopt quando
-// algum monômio traz outro átomo (paramétrico) ou expoente fora do domínio. Compartilhada por
-// univariate_coeffs (fluxo polinomial) e pela redução racional F1-1 — sem segunda verdade.
+/**
+ * @details Converte um polinômio canônico univariado em polinômio denso em grau crescente, rejeitando monômios com outro átomo ou expoente fora do domínio.
+ * @param poly polinômio canônico
+ * @param var_key chave do único átomo permitido
+ * @return coeficientes densos aparados, ou nullopt para monômio paramétrico ou expoente fora do domínio.
+ */
 std::optional<DensePoly> dense_univariate_from(const CanonPoly& poly, const std::string& var_key) {
   DensePoly coeffs;
   for (const auto& [mono, coeff] : poly) {
@@ -670,11 +783,12 @@ std::optional<DensePoly> dense_univariate_from(const CanonPoly& poly, const std:
 
 namespace {
 
-// Grau EXATO de `expr` em `var` numa varredura barata (Add: máx dos filhos; Mul: soma;
-// Pow de expoente inteiro >= 0: e·grau(base); átomo/constante: 0/1). nullopt = grau
-// desconhecido (Fn, expoente negativo/fracionário, etc.) — NUNCA rejeitar por palpite:
-// o chamador segue para o canon_polynomial completo. Tetos saturam em 100000 (bem acima
-// de qualquer max_degree real) para não transbordar a aritmética da pré-varredura.
+/**
+ * @details Calcula o grau exato de uma expressão em uma variável por varredura barata sobre somas, produtos e potências de expoente inteiro não negativo.
+ * @param expr expressão a medir
+ * @param var variável do grau
+ * @return grau exato, ou nullopt quando o grau é desconhecido; nunca rejeita por palpite.
+ */
 std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Expression& var) {
   constexpr std::size_t kDegreeSaturation = 100000;
   if (expr.type() == NodeType::Add) {
@@ -718,6 +832,14 @@ std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Exp
 
 }  // namespace
 
+/**
+ * @details Normaliza uma expressão como polinômio univariado na variável dada, com parada precoce quando o grau exato conhecido passa do teto.
+ * @param expr expressão a normalizar
+ * @param var variável do polinômio
+ * @param assumptions hipóteses sobre parâmetros
+ * @param max_degree teto de grau; ilimitado por padrão
+ * @return coeficientes densos, ou nullopt quando o grau passa do teto ou a forma não é polinomial na variável.
+ */
 std::optional<DensePoly> univariate_coeffs(const Expression& expr, const Expression& var,
                                            const Assumptions& assumptions, std::size_t max_degree) {
   if (max_degree != std::numeric_limits<std::size_t>::max()) {
@@ -738,9 +860,11 @@ namespace {
 // estourado ⇒ ausência por recurso, NUNCA lista truncada disfarçada de domínios completos.
 constexpr std::size_t kMaxRationalDenominators = 64;
 
-// Coleta genérica (anti-SOLV-003): toda base de potência de expoente INTEIRO NEGATIVO na AST é
-// um denominador original; dedup estrutural, ordem de primeira aparição, teto honesto
-// (nullopt quando o teto estoura — ausência, nunca truncamento silencioso).
+/**
+ * @details Coleta genericamente as bases de potências de expoente inteiro negativo na árvore, deduplicadas em ordem de primeira aparição, como denominadores originais.
+ * @param node árvore a percorrer
+ * @return bases coletadas, ou nullopt quando o teto de denominadores é estourado.
+ */
 std::optional<std::vector<Expression>> collect_denominator_bases(const Expression& node) {
   std::vector<Expression> out;
   if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
@@ -824,6 +948,11 @@ std::optional<RootOfParts> root_of_parts(const Expression& node) {
 
 namespace {
 
+/**
+ * @details Extrai o único símbolo livre de um polinômio, quando há exatamente um.
+ * @param polynomial polinômio a inspecionar
+ * @return único símbolo livre, ou nullopt quando há zero ou mais de um (ambiguidade nunca resolvida por palpite).
+ */
 std::optional<Expression> single_free_symbol(const Expression& polynomial) {
   std::vector<Expression> symbols;
   collect_symbol_nodes(polynomial, [&symbols](const Expression& symbol) {

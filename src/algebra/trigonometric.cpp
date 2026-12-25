@@ -27,7 +27,12 @@ namespace {
 // Teto de orçamento da recomposição pós-redução (trig_reduce): contido, puro e determinístico.
 constexpr std::size_t kRecombineBudget = 4096;
 
-// Substitui filhos preservando o payload do nó (fn_identity incluído).
+/**
+ * @details Reconstrói um nó com novos filhos preservando o payload do nó.
+ * @param expr Nó reconstruído.
+ * @param children Novos filhos.
+ * @return Cópia do nó com os argumentos substituídos.
+ */
 Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
   Node copy = *expr.node();
   copy.args.clear();
@@ -35,6 +40,13 @@ Expression rebuild_with(const Expression& expr, const std::vector<Expression>& c
   return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
 }
 
+/**
+ * @details Testa se um argumento é uma soma de exatamente dois termos extraindo seus operandos.
+ * @param arg Argumento testado.
+ * @param left Destino do primeiro termo.
+ * @param right Destino do segundo termo.
+ * @return true somente para Add de dois argumentos, com os operandos escritos nos destinos.
+ */
 bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
   if (arg.type() != NodeType::Add || ast_arg_count(arg) != 2) return false;
   left = ast_arg_at(arg, 0);
@@ -42,8 +54,13 @@ bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right)
   return true;
 }
 
-// tan(a+b)=(tan a+tan b)/(1−tan a·tan b); tanh troca o sinal do produto. Declarada antes
-// de addition_formula (usada no caso default).
+/**
+ * @details Aplica a fórmula de quociente de tan(a+b) ou tanh(a+b).
+ * @param kind Função de quociente.
+ * @param fa Valor da função em a.
+ * @param fb Valor da função em b.
+ * @return (fa + fb) / (1 - fa*fb) para Tan; (fa + fb) / (1 + fa*fb) para Tanh.
+ */
 std::optional<Expression> quotient_formula(FnKind kind, const Expression& fa,
                                            const Expression& fb) {
   const Expression cross = make_mul({fa, fb});
@@ -53,8 +70,13 @@ std::optional<Expression> quotient_formula(FnKind kind, const Expression& fa,
   return make_mul({make_add({fa, fb}), make_pow(denominator, number(-1))});
 }
 
-// Fórmulas de adição por par (a,b): identidades EXATAS do catálogo clássico (T01 da matriz
-// old: sin(x+y)=sin x cos y+cos x sin y, e análogas hiperbólicas).
+/**
+ * @details Aplica a fórmula de adição de uma função trigonométrica ou hiperbólica.
+ * @param kind Função de adição.
+ * @param a Primeiro argumento.
+ * @param b Segundo argumento.
+ * @return Forma expandida por identidade exata do catálogo clássico; nullopt para espécie sem fórmula.
+ */
 std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
                                            const Expression& b) {
   const Expression fa = make_fn(kind, {a});
@@ -78,6 +100,11 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
   }
 }
 
+/**
+ * @details Expande uma função da família trigonométrica ou hiperbólica de soma de dois termos.
+ * @param node Nó Fn candidato.
+ * @return Forma expandida pela fórmula de adição; nullopt fora da família ou sem soma de dois termos.
+ */
 std::optional<Expression> addition_rule(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
@@ -90,6 +117,11 @@ std::optional<Expression> addition_rule(const Expression& node) {
   return addition_formula(kind, left, right);
 }
 
+/**
+ * @details Expande recursivamente uma árvore aplicando a regra de adição aos nós reconstruídos.
+ * @param expr Árvore expandida.
+ * @return Árvore com as fórmulas de adição aplicadas; entrada preservada quando nada muda.
+ */
 Expression expand_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
@@ -107,6 +139,11 @@ Expression expand_tree(const Expression& expr) {
 
 // --- redução de potências pares (ângulo duplo) ----------------------------------
 
+/**
+ * @details Obtém um expoente inteiro par maior ou igual a dois de um nó Pow.
+ * @param expr Nó consultado.
+ * @return Valor do expoente quando par e maior ou igual a 2; nullopt caso contrário.
+ */
 std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
   if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -117,8 +154,12 @@ std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
   return value;
 }
 
-// Redução clássica: sin²t=(1−cos2t)/2, cos²t=(1+cos2t)/2, sinh²t=(cosh2t−1)/2,
-// cosh²t=(cosh2t+1)/2; potência par n eleva a forma-base a n/2 (sem展开 binomial).
+/**
+ * @details Reescreve potências pares de Sin, Cos, Sinh ou Cosh pela forma de meia potência.
+ * @param node Nó Pow consultado.
+ * @param exponent Expoente par.
+ * @return Forma-base elevada a exponent/2; nullopt quando o nó não é potência de função de ângulo.
+ */
 std::optional<Expression> half_angle_power(const Expression& node, long long exponent) {
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
@@ -144,6 +185,11 @@ std::optional<Expression> half_angle_power(const Expression& node, long long exp
   return half == 1 ? base : make_pow(base, number(half));
 }
 
+/**
+ * @details Reduz recursivamente potências pares de funções trigonométricas ou hiperbólicas por ângulo duplo.
+ * @param expr Árvore reduzida.
+ * @return Árvore com potências pares reduzidas; entrada preservada quando nenhuma redução se aplica.
+ */
 Expression reduce_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   if (const auto exponent = even_exponent_at_least_two(expr)) {
@@ -160,12 +206,11 @@ Expression reduce_tree(const Expression& expr) {
   return changed ? rebuild_with(expr, children) : expr;
 }
 
-// --- Recomposição de somas pós-redução -----------------------------------------------------
-// Após reduzir potências pares, somas como sen²x+cos²x ficam em ½(1−cos2x)+½(1+cos2x).
-// A recomposição trata cada átomo transcendental (cos2x...) como CONSTANTE OPACA e normaliza
-// como polinômio sobre esses átomos — aritmética racional exata funde os termos semelhantes.
-// Adoção somente quando o nó COUNT cai ESTITRITAMENTE (princípio candidata-menor do simplify):
-// empates mantêm a forma reduziída original, então pins individuais (sen²x isolado) não mudam.
+/**
+ * @details Recombina somas após redução de potências pares normalizando como polinômio sobre átomos transcendentes.
+ * @param reduced Expressão reduzida inspecionada.
+ * @return Forma recombinada somente quando o count cai estritamente; nullopt caso contrário.
+ */
 std::optional<Expression> recombine_sums(const Expression& reduced) {
   if (reduced.type() != NodeType::Add) return std::nullopt;   // só somas recompoem
   CanonAtoms registry;
@@ -182,8 +227,18 @@ std::optional<Expression> recombine_sums(const Expression& reduced) {
 // sinh/cosh/tanh pelas DEFINIÇÕES; sen/cos/tan por EULER com i COMO CONSTANT SIMBÓLICA
 // (token opaco — sem máquina complexa aqui; senh(ix)=i·sin x completa fica como gap).
 
+/**
+ * @details Nega um ângulo multiplicando por −1.
+ * @return Produto de −1 pelo ângulo.
+ */
 Expression negated_argument(const Expression& angle) { return make_mul({number(-1), angle}); }
 
+/**
+ * @details Monta o par de exponenciais de um ângulo com soma ou diferença conforme o sinal alternante.
+ * @param angle Ângulo das exponenciais.
+ * @param alternating true para diferença; false para soma.
+ * @return Soma ou diferença de exp(angle) e exp(−angle).
+ */
 Expression exp_pair(const Expression& angle, bool alternating) {
   const Expression first = make_fn(FnKind::Exp, {angle});
   const Expression second = make_fn(FnKind::Exp, {negated_argument(angle)});
@@ -191,8 +246,18 @@ Expression exp_pair(const Expression& angle, bool alternating) {
                    : make_add({first, second});
 }
 
+/**
+ * @details Constrói o inverso simbólico da unidade imaginária.
+ * @return Potência de constant("I") com expoente −1.
+ */
 Expression imaginary_inverse() { return pow(constant("I"), number(-1)); }
 
+/**
+ * @details Escreve seno ou cosseno por meio de exponenciais complexas de Euler.
+ * @param kind FnKind Sin ou Cos.
+ * @param angle Ângulo da fórmula.
+ * @return Forma exponencial de seno ou cosseno; para outros FnKind, a forma de cosseno.
+ */
 std::optional<Expression> euler_form(FnKind kind, const Expression& angle) {
   const Expression scaled = make_mul({constant("I"), angle});
   if (kind == FnKind::Sin)
@@ -200,6 +265,11 @@ std::optional<Expression> euler_form(FnKind kind, const Expression& angle) {
   return make_mul({rational(1, 2), exp_pair(scaled, false)});   // Cos
 }
 
+/**
+ * @details Escreve tangente como quociente das formas exponenciais de seno e cosseno.
+ * @param angle Ângulo da tangente.
+ * @return Quociente das formas exponenciais quando ambas são construídas; nullopt caso contrário.
+ */
 std::optional<Expression> tangent_euler(const Expression& angle) {
   const auto sine = euler_form(FnKind::Sin, angle);
   const auto cosine = euler_form(FnKind::Cos, angle);
@@ -207,6 +277,11 @@ std::optional<Expression> tangent_euler(const Expression& angle) {
   return make_mul({*sine, make_pow(*cosine, number(-1))});
 }
 
+/**
+ * @details Converte um nó de função trigonométrica ou hiperbólica em sua forma exponencial.
+ * @param node Nó Fn candidato.
+ * @return Forma exponencial para Sin, Cos, Tan, Sinh, Cosh e Tanh; nullopt caso contrário.
+ */
 std::optional<Expression> exponential_conversion(const Expression& node) {
   if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
   const Expression angle = ast_arg_at(node, 0);
@@ -222,6 +297,11 @@ std::optional<Expression> exponential_conversion(const Expression& node) {
   }
 }
 
+/**
+ * @details Converte recursivamente uma árvore em formas exponenciais de funções trigonométricas e hiperbólicas.
+ * @param expr Árvore convertida.
+ * @return Árvore com as conversões exponenciais aplicadas; entrada preservada quando nada muda.
+ */
 Expression to_exp_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
@@ -254,7 +334,13 @@ struct EulerShape {
   Rational scale{1};
 };
 
-// Termo ±Exp(u): raspa fatores racionais (sinal) e exige um único núcleo Exp.
+/**
+ * @details Extrai sinal e expoente de um termo exponencial simples.
+ * @param term Termo inspecionado.
+ * @param sign Destino do sinal.
+ * @param exponent Destino do expoente.
+ * @return true quando há exatamente um núcleo Exp com expoente; false caso contrário.
+ */
 bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
   sign = 1;
   std::vector<Expression> factors;
@@ -275,19 +361,30 @@ bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
   return false;
 }
 
+/**
+ * @details Declaração antecipada que achata um produto nos fatores diretos.
+ * @param expr Expressão achatada.
+ * @return Fatores diretos da forma Mul ou lista unitária.
+ */
 std::vector<Expression> flatten_factors(const Expression& expr);   // fwd
 
-// Presença do token i no expoente (critério circular×hiperbólica).
+/**
+ * @details Testa se um expoente contém o token imaginário i.
+ * @param exponent Expoente inspecionado.
+ * @return true quando algum fator é o constante i.
+ */
 bool contains_imaginary(const Expression& exponent) {
   for (const Expression& factor : flatten_factors(exponent))
     if (is_constant_named(factor, "I")) return true;
   return false;
 }
 
-// Remove o token i de mul(c,i,t): devolve t em `exponent` e reporta o escalar literal raspado
-// em `scale` — SEM fundi-lo no coeficiente externo (SHC-GAP-S: o coef externo tem de continuar
-// sendo exatamente 1/2 para a identidade de Euler fechar; k volta ao ângulo na montagem).
-// Mal-formado (i sem resto) -> false (ausência honesta).
+/**
+ * @details Remove o token i de um expoente reportando o escalar raspado separadamente.
+ * @param exponent Expoente modificado.
+ * @param scale Escalar racional raspado.
+ * @return true quando há resto após remover i; false quando o expoente é só i.
+ */
 bool strip_imaginary(Expression& exponent, Rational& scale) {
   std::vector<Expression> rest;
   Rational multiplier(1);
@@ -303,14 +400,23 @@ bool strip_imaginary(Expression& exponent, Rational& scale) {
   return true;
 }
 
+/**
+ * @details Achata um produto em sua lista de fatores.
+ * @param expr Expressão achatada.
+ * @return Fatores do produto em ordem, sem achatar outros tipos de nó.
+ */
 std::vector<Expression> flatten_factors(const Expression& expr) {
   std::vector<Expression> factors;
   canon_flatten(expr, NodeType::Mul, factors);
   return factors;
 }
 
-// Espelho estrutural exato das imagens de exp_pair: segundo expoente = -(primeiro); o sinal
-// dos termos separa sen×cos de sinh×cosh; a presença de i escolhe circular×hiperbólica.
+/**
+ * @details Reconhece uma soma de dois expoentes com expoentes opostos para montar a forma de Euler.
+ * @param sum Soma inspecionada.
+ * @param shape Forma de Euler preenchida.
+ * @return true somente para dois expoentes opostos com sinais consistentes.
+ */
 bool peel_summand(const Expression& sum, EulerShape& shape) {
   std::vector<Expression> terms;
   canon_flatten(sum, NodeType::Add, terms);
@@ -329,6 +435,11 @@ bool peel_summand(const Expression& sum, EulerShape& shape) {
   return true;
 }
 
+/**
+ * @details Reconhece uma expressão como imagem da forma exponencial de Euler de uma função trigonométrica.
+ * @param node Expressão candidata.
+ * @return EulerShape com coeficiente, ângulo e espécie quando a forma é reconhecida; nullopt caso contrário.
+ */
 std::optional<EulerShape> parse_euler(const Expression& node) {
   std::vector<Expression> factors;
   canon_flatten(node, NodeType::Mul, factors);
@@ -351,10 +462,11 @@ std::optional<EulerShape> parse_euler(const Expression& node) {
   return shape;
 }
 
-// Ângulo escalado circular sin/cos(k·u): (e^{iku}∓e^{-iku})/(2i) ≡ sen/cos(k·u) vale
-// INCONDICIONALMENTE em ℂ (identidade de Euler pura — sem ramo nem periodicidade ambígua).
-// k precisa ser INTEIRO LITERAL ≠ 0: k fracionário/simbólico ou escala zero caem em AUSÊNCIA
-// nomeada (direção segura da casa — recusa sobre chute; nullopt vira forma exp intacta).
+/**
+ * @details Monta o ângulo escalado circular sin/cos(k*u) de uma forma de Euler.
+ * @param shape Forma de Euler analisada.
+ * @return k*u para k inteiro literal não nulo; nullopt para k fracionário, simbólico ou zero.
+ */
 std::optional<Expression> scaled_circular_angle(const EulerShape& shape) {
   const Rational& k = shape.scale;
   if (!k.is_integer() || k.is_zero()) return std::nullopt;
@@ -362,6 +474,11 @@ std::optional<Expression> scaled_circular_angle(const EulerShape& shape) {
   return make_mul({canon_rat_expr(k), shape.angle});
 }
 
+/**
+ * @details Reconstrói uma função trigonométrica a partir de uma forma de Euler reconhecida.
+ * @param shape Forma de Euler analisada.
+ * @return Função Sin, Cos, Sinh ou Cosh correspondente quando coeficiente e fator imaginário são consistentes; nullopt caso contrário.
+ */
 std::optional<Expression> assemble_trig(const EulerShape& shape) {
   const Rational expected_half = Rational(1, 2);
   if (shape.coefficient != expected_half) return std::nullopt;   // só a forma canônica exata
@@ -376,6 +493,11 @@ std::optional<Expression> assemble_trig(const EulerShape& shape) {
   return make_fn(shape.alternating ? FnKind::Sinh : FnKind::Cosh, {shape.angle});
 }
 
+/**
+ * @details Converte recursivamente uma árvore de formas exponenciais de Euler de volta a funções trigonométricas.
+ * @param expr Árvore convertida.
+ * @return Árvore com as formas reconhecidas convertidas; entrada preservada quando nada muda.
+ */
 Expression to_trig_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
   const auto shape = parse_euler(expr);
@@ -393,6 +515,11 @@ Expression to_trig_tree(const Expression& expr) {
 
 }  // namespace
 
+/**
+ * @details Expande somas de argumentos trigonométricos.
+ * @param expression Expressão expandida.
+ * @return Resultado de expand_tree.
+ */
 Expression trig_expand(const Expression& expression) { return expand_tree(expression); }
 
 // --- TRG-04: trig_factor (fatoração de anel sobre átomos trigonométricos) -------------
@@ -409,14 +536,22 @@ Expression trig_expand(const Expression& expression) { return expand_tree(expres
 // Entrada não-trig ou fora do domínio polinomial permanece FIEL (D3, ausência honesta).
 namespace {
 
+/**
+ * @details Testa se um FnKind pertence à família trigonométrica ou hiperbólica de expansão.
+ * @param kind FnKind consultado.
+ * @return true somente para os FnKind da família do catálogo.
+ */
 bool trig_family(FnKind kind) {
   // [CAT-C] duplicata literal do gate de addition_rule fundida no CATÁLOGO (TRA-04 ≡ TRA-09):
   // UM critério consultável, mesmo conjunto {Sen,cos,tan,sinh,cosh,tanh} de antes.
   return internal::fn_in_family(kind, internal::kTrigExpansionMates);
 }
 
-// Superfície trigonométrica em qualquer profundidade (gate conservador compartilhado com
-// function_expand: sem fn da família trig/hiperbólica a transformação fica fiel à entrada).
+/**
+ * @details Testa se uma árvore contém alguma função da família trigonométrica em qualquer profundidade.
+ * @param expression Árvore inspecionada.
+ * @return true somente quando há Fn de família trig/hiperbólica.
+ */
 bool has_trig_surface(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == NodeType::Fn && trig_family(expression.fn_kind())) return true;
@@ -425,9 +560,11 @@ bool has_trig_surface(const Expression& expression) {
   return false;
 }
 
-// Conteúdo monomial: expoente mínimo coordenada a coordenada por chave-átomo (gcd dos termos).
-// A AUSÊNCIA de uma chave num monômio vale expoente ZERO — omiti-la era o bug que fatorava
-// errado (mínimo precisa varrer o UNIVERSO de chaves contra TODOS os monômios).
+/**
+ * @details Calcula o conteúdo monomial mínimo coordenada a coordenada de um polinômio.
+ * @param poly Polinômio consultado.
+ * @return Expoente mínimo por chave-átomo, tratando ausência como zero.
+ */
 MonoKey monomial_content(const CanonPoly& poly) {
   // [ALLOC-R1] o universo de chaves agora e uma lista de AtomIds ordenada pela ordem Lexica
   // do CONTEUDO das chaves (atom_key_less reproduz o operador< historico das strings):
@@ -453,8 +590,12 @@ MonoKey monomial_content(const CanonPoly& poly) {
   return gcd;
 }
 
-// Divide cada monômio pelo conteúdo (subtração coordenada; o resto é sempre >= 0 porque o
-// conteúdo é o mínimo por chave). Exato e puro — sem orçamento extra além do já gasto.
+/**
+ * @details Divide cada monômio pelo conteúdo monomial comum.
+ * @param poly Polinômio dividido.
+ * @param common Conteúdo monomial comum.
+ * @return Quociente monômio a monômio; o resto é sempre >= 0 por construção.
+ */
 CanonPoly strip_monomial(const CanonPoly& poly, const MonoKey& common) {
   CanonPoly quotient;
   for (const auto& entry : poly) {
@@ -473,6 +614,13 @@ CanonPoly strip_monomial(const CanonPoly& poly, const MonoKey& common) {
   return quotient;
 }
 
+/**
+ * @details Acrescenta as peças fatoradas reconstruídas como fatores do produto final.
+ * @param parts Fatores acumulados, atualizados.
+ * @param pieces Peças fatoradas reconstruídas.
+ * @param atoms Registro de átomos para reconstrução.
+ * @return Nenhum valor; peças nulas ou unitárias são omitidas e expoentes maiores que 1 viram potências.
+ */
 void push_factored_pieces(std::vector<Expression>& parts, const std::vector<ef::FactorPiece>& pieces,
                           const CanonAtoms& atoms) {
   for (const ef::FactorPiece& piece : pieces) {
@@ -482,7 +630,14 @@ void push_factored_pieces(std::vector<Expression>& parts, const std::vector<ef::
   }
 }
 
-// Monta o produto final na ordem determinística: conteúdo racional -> gcd monomial -> peças.
+/**
+ * @details Monta as peças fatoradas em ordem determinística.
+ * @param parts Destino das peças.
+ * @param factored Resultado de fatoração.
+ * @param common Conteúdo monomial comum.
+ * @param atoms Registro de átomos.
+ * @return Nenhum valor; conteúdo racional, conteúdo monomial e peças fatoradas são acrescentados.
+ */
 void collect_trig_factors(std::vector<Expression>& parts, const ef::FactorResult& factored,
                           const MonoKey& common, const CanonAtoms& atoms) {
   const Rational unit(static_cast<long long>(1));
@@ -501,6 +656,11 @@ struct TrigFactorResult {
   const char* reason = nullptr;
 };
 
+/**
+ * @details Fatora uma expressão sobre átomos trigonométricos rotulando o motivo de ausência.
+ * @param expression Expressão fatorada.
+ * @return TrigFactorResult com o valor fatorado em sucesso, ou com a entrada fiel e o motivo nomeado da recusa.
+ */
 TrigFactorResult trig_factor_labeled(const Expression& expression) {
   TrigFactorResult out;
   out.value = expression;                                          // identidade fiel por padrão (D3)
@@ -535,11 +695,20 @@ TrigFactorResult trig_factor_labeled(const Expression& expression) {
 
 }  // namespace
 
+/**
+ * @details Fatora uma expressão trigonométrica sobre átomos trigonométricos.
+ * @param expression Expressão fatorada.
+ * @return Valor de trig_factor_labeled; fiel à entrada fora do domínio ou superfície.
+ */
 Expression trig_factor(const Expression& expression) {
   return trig_factor_labeled(expression).value;   // fora do domínio/superfície => fiel (D3)
 }
 
-// [B4] Canal adjunto: mesmo corpo da face pura (fonte única), só que publicando o motivo.
+/**
+ * @details Relata a fatoração trigonométrica com canal estruturado de recusa.
+ * @param expression Expressão fatorada.
+ * @return FrontierReport de trig_factor_labeled com motivo nomeado em recusa.
+ */
 FrontierReport trig_factor_report(const Expression& expression) {
   const TrigFactorResult result = trig_factor_labeled(expression);
   if (result.reason != nullptr)
@@ -547,14 +716,29 @@ FrontierReport trig_factor_report(const Expression& expression) {
   return FrontierReport{result.value, FailureKind::None, nullptr};
 }
 
+/**
+ * @details Reduz potências trigonométricas e recombina somas quando há ganho estrito.
+ * @param expression Expressão reduzida.
+ * @return Forma recombinada quando há ganho estrito; caso contrário, a forma reduzida.
+ */
 Expression trig_reduce(const Expression& expression) {
   const Expression reduced = reduce_tree(expression);
   if (const auto recomposed = recombine_sums(reduced)) return *recomposed;
   return reduced;   // sem ganho estrito: forma reduzida permanece (ausência honesta)
 }
 
+/**
+ * @details Converte funções trigonométricas para suas definições exponenciais.
+ * @param expression Expressão convertida.
+ * @return Resultado de to_exp_tree.
+ */
 Expression trig_to_exp(const Expression& expression) { return to_exp_tree(expression); }
 
+/**
+ * @details Converte exponenciais em funções trigonométricas.
+ * @param expression Expressão convertida.
+ * @return Resultado de to_trig_tree.
+ */
 Expression exp_to_trig(const Expression& expression) { return to_trig_tree(expression); }
 
 // --- T03 (GAP): expansao de potencias GUARDADA por hypotheses ----------------
@@ -562,14 +746,25 @@ Expression exp_to_trig(const Expression& expression) { return to_trig_tree(expre
 // (igualdade estrutural). Sem prova demonstrada a transformacao nao ocorre (ausencia honesta).
 namespace {
 
-// Expoente inteiro demonstravel: declarado via Integer(n) ou literal numerico inteiro.
+/**
+ * @details Testa se um expoente é demonstravelmente inteiro por hipótese ou literal.
+ * @param exponent Expoente consultado.
+ * @param assume Hipóteses consultadas.
+ * @return true quando há Integer declarada ou o literal é inteiro.
+ */
 bool integer_proof(const Expression& exponent, const Assumptions& assume) {
   if (assume.has_integer(exponent)) return true;
   const auto value = exponent.try_rational();
   return value && value->is_integer();
 }
 
-// (x·y)^n -> x^n·y^n exige todos os fatores Positive OU expoente inteiro demonstravel.
+/**
+ * @details Distribui uma potência sobre um produto sob fatores positivos ou expoente inteiro.
+ * @param base Base produto.
+ * @param exponent Expoente consultado.
+ * @param assume Hipóteses consultadas.
+ * @return Produto das potências dos fatores; nullopt fora das guardas.
+ */
 std::optional<Expression> product_power_rule(const Expression& base, const Expression& exponent,
                                              const Assumptions& assume) {
   if (base.type() != NodeType::Mul || ast_arg_count(base) < 2) return std::nullopt;
@@ -587,8 +782,12 @@ std::optional<Expression> product_power_rule(const Expression& base, const Expre
   return make_mul(parts);
 }
 
-// (x^m)^n -> x^(m·n): politica conservadora so com Positive(x) — fora do dominio real
-// positivo a identidade falha (raizes de numeros negativos), entao permanece formal.
+/**
+ * @details Colapsa uma potência aninhada sob base positiva.
+ * @param node Nó Pow consultado.
+ * @param assume Hipóteses consultadas.
+ * @return Base elevada ao produto dos expoentes racionais; nullopt sem positividade ou expoentes racionais.
+ */
 std::optional<Expression> nested_power_rule(const Expression& node, const Assumptions& assume) {
   if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
   const Expression inner = ast_arg_at(node, 0);
@@ -602,8 +801,12 @@ std::optional<Expression> nested_power_rule(const Expression& node, const Assump
                                  m->denominator() * n->denominator()));
 }
 
-// Aplica as regras nos Filhos primeiro e depois no no atual; nodes fora das guardas
-// permanecem FIÉIS entrada (D3, ausencia honesta).
+/**
+ * @details Aplica as regras de potência guardadas recursivamente.
+ * @param expr Expressão percorrida.
+ * @param assume Hipóteses consultadas.
+ * @return Expressão com as regras aplicadas nos filhos e no nó atual; nós fora das guardas permanecem fiéis.
+ */
 Expression power_tree(const Expression& expr, const Assumptions& assume) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
@@ -624,30 +827,33 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
 
 }  // namespace
 
-// TRG-04: function_expand REAL (contrato do brief): expansão guiada por funções que combina
-// (1) as fórmulas de adição profundas do machinery local (expand_tree — mesmo motor de
-// trig_expand, identidades clássicas EXATAS) e (2) o motor distributivo compartilhado
-// (expand de algebra/expand.hpp, forma canônica única via poly_canon). Proibido tabela de
-// respostas: cada passo é regra genérica já provada no repo. Gate conservador documentado:
-// só árvores COM superfície trigonométrica são expandidas; especiais (gamma etc.) seguem
-// fiéis — sua expansão é decisão futura registrada, não se fabrica aqui. Sem hipóteses de
-// domínio envolvidas (identidades incondicionais); formas fora do alcance ficam intactas.
+/**
+ * @details Expande fórmulas de adição trigonométricas e distribui sobre a forma nova.
+ * @param expression Expressão expandida.
+ * @return Forma expandida quando há superfície trigonométrica; entrada fiel sem superfície.
+ */
 Expression function_expand(const Expression& expression) {
   const Expression angles = expand_tree(expression);            // sen(a+b) -> sen a cos b + ...
   if (!has_trig_surface(angles)) return angles;                 // sem superfície trig: fiel
   return expand(angles);                                       // distribuição sobre a forma nova
 }
 
-// Sem hipóteses explícitas a transformacao de potencias permanece formal; so se aplica sob
-// guarda demonstrada (Positive&&Positive dos fatores, Integer(n)/expoente inteiro literal,
-// ou Positive da base em (x^m)^n). Ausencia de prova ⇒ entrada intacta (ausencia honesta).
+/**
+ * @details Expande potências guardadas sob hipóteses demonstradas.
+ * @param expression Expressão expandida.
+ * @param assumptions Hipóteses das guardas.
+ * @return Resultado de power_tree; entrada intacta sem prova.
+ */
 Expression power_expand(const Expression& expression, const Assumptions& assumptions) {
   return power_tree(expression, assumptions);
 }
 
-// Nao ha canal público de warning para condicionais; allow_conditional=true reusa a MESMA
-// guarda desta API. Sem Assumptions nesta variante nenhuma guarda demonstravel existe,
-// portanto o resultado e fiel entrada ate existirem hipoteses na forma rica.
+/**
+ * @details Expande potências guardadas quando condicionais são permitidas.
+ * @param expression Expressão expandida.
+ * @param allow_conditional Flag de permissão de condicionais.
+ * @return Resultado de power_tree com hipóteses vazias quando permitido; entrada quando não.
+ */
 Expression power_expand(const Expression& expression, bool allow_conditional) {
   if (!allow_conditional) return expression;
   return power_tree(expression, Assumptions{});

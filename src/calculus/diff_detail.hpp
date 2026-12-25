@@ -17,16 +17,19 @@
 
 namespace symmath {
 
-// Derivada formal de `expression` quanto a `variable` sob as hipoteses dadas.
-// std::nullopt quando a forma esta fora do dominio das regras implementadas.
+/**
+ * @details Derivada formal de `expression` quanto a `variable` sob as hipoteses dadas.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note std::nullopt quando a forma esta fora do dominio das regras implementadas.
+ */
 std::optional<Expression> diff_core(const Expression& expression, const Expression& variable,
                                     const Assumptions& assumptions);
 
-// [ONDA-1/LIB item1] Classificador PRIVADO do motivo do bloqueio: espelha o dispatch de
-// diff_core em pré-ordem e devolve do ComponentBlockCause do primeiro nó que BLOQUEIA a derivação
-// sob as hipóteses dadas (vazias nas portas multivariadas). Puramente diagnóstico: nunca decide
-// valor; Unknown quando nada estruturalmente atribuível foi encontrado (o canal kind-only segue
-// como está — OAD-103).
+/**
+ * @details [ONDA-1/LIB item1] Classificador PRIVADO do motivo do bloqueio: espelha o dispatch de diff_core em pré-ordem e devolve do ComponentBlockCause do primeiro nó que BLOQUEIA a derivação sob as hipóteses dadas (vazias nas portas multivariadas).
+ * @return ComponentBlockCause produzido pela operação.
+ * @note Puramente diagnóstico: nunca decide valor; Unknown quando nada estruturalmente atribuível foi encontrado (o canal kind-only segue como está — OAD-103).
+ */
 ComponentBlockCause classify_component_block(const Expression& expression,
                                              const Expression& variable);
 

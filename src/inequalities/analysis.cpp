@@ -38,9 +38,12 @@ namespace {
 
 constexpr int kMaxPower = 64;   // teto local de expoentes inteiros avaliados (guarda de recursos)
 
-// --- Leitor do ângulo c·π (local, padrão da casa) ------------------------------------------
-// Reconhece arg = c·π com c ∈ ℚ: folha pi sozinha (c=1), Mul{pi, racional...} e seu simétrico
-// via Mul(-1,...). Somente MUL/leaf — somas de ângulos ficam fora (ausência honesta).
+/**
+ * @details Extrai o coeficiente racional c de um argumento da forma c·π.
+ * @param argument Argumento a inspecionar.
+ * @return Coeficiente c, ou nullopt quando o argumento não é pi sozinho nem produto de pi por racionais.
+ * @note Somente folhas e Mul são reconhecidas; somas de ângulos ficam fora.
+ */
 std::optional<Rational> angle_coefficient(const Expression& argument) {
   if (argument.is_null()) return std::nullopt;
   if (is_constant_named(argument, "pi")) return Rational(1);
@@ -62,8 +65,13 @@ std::optional<Rational> angle_coefficient(const Expression& argument) {
   return std::nullopt;
 }
 
-// Resíduo mod período em [0, período), com guarda de overflow idêntica à disciplina dos
-// leitores vizinhos (denominadores pequenos; numerador cabível em long long).
+/**
+ * @details Calcula o resíduo de um racional módulo um período inteiro em [0, período).
+ * @param value Valor a reduzir.
+ * @param period Período inteiro.
+ * @return Resíduo, ou nullopt quando numerador/denominador não cabem em long long ou há risco de overflow.
+ * @note A guarda de overflow é feita antes de qualquer conversão para long long.
+ */
 std::optional<Rational> residue_mod(const Rational& value, int period) {
   // Guarda ANTES de qualquer to_long_long() (denominador fora de long long trapa em
   // reject_overflow — mesmo bug que special_values::periodic_residue tinha).
@@ -77,9 +85,12 @@ std::optional<Rational> residue_mod(const Rational& value, int period) {
   return Rational(rem, denominator);
 }
 
-// Evaluator EXATO: expr -> Rational canônico quando a forma DOBRA em ℚ por prova estrutural.
-// Cobre: literais racionais; Add/Mul/Pow(inteiro pequeno)/Div sobre racionais; sen/cos/tan em
-// múltiplos racionais de π presentes na tabela canônica. Tudo fora => nullopt (ausência).
+/**
+ * @details Avalia exatamente uma expressão como racional canônico quando sua forma dobra em ℚ.
+ * @param expression Expressão a avaliar.
+ * @return Valor racional exato, ou nullopt quando a forma não é avaliável exatamente.
+ * @note Cobre racionais, Add/Mul/Pow de expoente inteiro pequeno e sin/cos/tan em múltiplos racionais de π tabelados; expoentes inteiros limitados a ±64.
+ */
 std::optional<Rational> eval_exact(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (const auto literal = expression.try_rational()) return *literal;
@@ -141,15 +152,21 @@ std::optional<Rational> eval_exact(const Expression& expression) {
   }
 }
 
-// Evaluator aproximado HONESTO (camada rotulada): recursão fechada sobre formas suportadas;
-// qualquer folha fora disto (símbolos, complexos, Extended) => nullopt. π/e são CALCULADOS
-// aqui por séries canônicas da casa (Machin para π, série factorial para e — mesma matemática
-// de examples/transcendent_digits.cpp, em double porque ESTA camada é rotulada approximate).
+/**
+ * @details Calcula π pela fórmula de Machin.
+ * @return Valor aproximado de π em double.
+ * @note Função pura; o resultado é constante em tempo de execução (static).
+ */
 double machin_pi() {
   static const double value = 16.0 * std::atan(1.0 / 5.0) - 4.0 * std::atan(1.0 / 239.0);
   return value;
 }
 
+/**
+ * @details Calcula e pela série de Taylor de 20 termos.
+ * @return Valor aproximado de e em double.
+ * @note Função pura; o resultado é constante em tempo de execução (static).
+ */
 double series_e() {
   static const double value = [] {
     double acc = 1.0;      // 1/0!
@@ -163,6 +180,12 @@ double series_e() {
   return value;
 }
 
+/**
+ * @details Avalia aproximadamente uma expressão em double sobre formas suportadas.
+ * @param expression Expressão a avaliar.
+ * @return Valor aproximado, ou nullopt quando alguma folha está fora das formas suportadas.
+ * @note Camada rotulada aproximada: símbolos, complexos e Extended devolvem nullopt.
+ */
 std::optional<double> eval_double(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (expression.type() == NodeType::Numeric) return expression.numeric_payload();
@@ -226,7 +249,12 @@ std::optional<double> eval_double(const Expression& expression) {
   }
 }
 
-// Mapeia a ordenação canônica para o veredicto de UMA relação dados os três casos comparáveis.
+/**
+ * @details Mapeia um resultado de ordenação para o veredicto de uma relação.
+ * @param order Resultado da comparação entre os dois lados.
+ * @param relation Relação a testar.
+ * @return Veredicto, ou nullopt quando a ordem é NotComparable.
+ */
 std::optional<RelationVerdict> decide_by_order(OrderResult order, Relation relation) {
   if (order == OrderResult::NotComparable) return std::nullopt;   // sem prova de ordem: cai de camada
   const bool less = order == OrderResult::Less;
@@ -242,7 +270,11 @@ std::optional<RelationVerdict> decide_by_order(OrderResult order, Relation relat
   return std::nullopt;
 }
 
-// Combinação conservadora de sinais em somas/produtos (§13: UNKNOWN = não determinado).
+/**
+ * @details Combina conservadoramente os sinais dos filhos de uma soma.
+ * @param parts Sinais dos filhos da soma.
+ * @return Sinal combinado, ou Unknown quando algum filho é indeciso, NonZero ou os sentidos se misturam sem dominância.
+ */
 Sign combine_sum(const std::vector<Sign>& parts) {
   bool any_positive = false, any_negative = false, any_nonpositive = false,
        any_nonnegative = false, all_zero = true;
@@ -266,6 +298,12 @@ Sign combine_sum(const std::vector<Sign>& parts) {
   return Sign::Unknown;   // sentidos mistos sem dominância provada
 }
 
+/**
+ * @details Combina os sinais dos filhos de um produto.
+ * @param parts Sinais dos fatores do produto.
+ * @return Sinal do produto, ou Unknown quando o sinal não é determinável conservadoramente.
+ * @note Qualquer fator Zero torna o produto Zero; Unknown em qualquer fator contamina.
+ */
 Sign combine_product(const std::vector<Sign>& parts) {
   bool seen_zero = false;
   bool negative = false;          // paridade de fatores estritamente negativos
@@ -290,7 +328,13 @@ Sign combine_product(const std::vector<Sign>& parts) {
   return negative ? Sign::Negative : Sign::Positive;
 }
 
-// Hipóteses declaradas (§13): positive/nonzero/greater-vs-zero/less-vs-zero/equal-vs-zero.
+/**
+ * @details Determina o sinal de uma expressão apenas a partir de hipóteses declaradas.
+ * @param expression Expressão a avaliar.
+ * @param hypotheses Hipóteses declaradas a consultar.
+ * @return Sinal indicado por hipótese, ou Unknown quando nenhuma hipótese se aplica.
+ * @note Reconhece positive/nonzero e comparações com zero (maior, menor ou igual).
+ */
 Sign sign_from_hypotheses(const Expression& expression, const Assumptions& hypotheses) {
   if (hypotheses.has_positive(expression)) return Sign::Positive;
   if (hypotheses.has_nonzero(expression)) return Sign::NonZero;
@@ -310,8 +354,12 @@ Sign sign_from_hypotheses(const Expression& expression, const Assumptions& hypot
   return Sign::Unknown;
 }
 
-// Percorre a árvore procurando nó Complex: a totalidade (§2) NÃO vale em ℂ e estas regras
-// devem devolver Unknown ali em vez de herdar ordem/positividade dos reais.
+/**
+ * @details Indica se alguma folha da expressão é um nó Complex.
+ * @param expression Expressão a percorrer.
+ * @return true quando há nó Complex em qualquer profundidade.
+ * @note Entrada nula devolve false.
+ */
 bool contains_complex(const Expression& expression) {
   if (expression.is_null()) return false;
   if (is_complex_number(expression)) return true;
@@ -322,6 +370,13 @@ bool contains_complex(const Expression& expression) {
   return false;
 }
 
+/**
+ * @details Classifica o sinal de uma expressão sob hipóteses, de forma conservadora.
+ * @param expression Expressão a classificar.
+ * @param hypotheses Hipóteses declaradas a consultar.
+ * @return Sinal estabelecido, ou Unknown quando o sinal não é determinado.
+ * @note Sem prova retorna Unknown; operandos Complex devolvem Unknown.
+ */
 Sign classify(const Expression& expression, const Assumptions& hypotheses) {
   if (expression.is_null()) return Sign::Unknown;
   const Sign hypothesized = sign_from_hypotheses(expression, hypotheses);

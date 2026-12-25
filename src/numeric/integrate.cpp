@@ -85,16 +85,27 @@ constexpr double EDGE_CERT_TRIGGER = 1e-6; // gatilho: |incremento| <= trigger·
 constexpr double EXTRAP_SAFETY = 4.0;      // folga da cota sobre a cauda geométrica prevista
 constexpr int STALL_LIMIT = 2;             // incrementos Sem progresso duas vezes => Diverged
 
+/**
+ * @details Verifica se a meta de precisão excede a precisão de trabalho da máquina.
+ * @return true quando accuracy_digits ou working_digits ultrapassa machine_working_digits().
+ */
 bool precision_capped(const NumericOptions& options) {
   return options.goals.accuracy_digits.value_or(options.working_digits) > machine_working_digits();
 }
 
-// Largura REAL do intervalo [a, b] em double (larguras de painel entram nas fórmulas de Simpson).
+/**
+ * @details Calcula a largura do intervalo [a, b] em double.
+ * @return Largura b - a, ou 0.0 quando não convertível.
+ */
 double interval_width(const Rational& a, const Rational& b) {
   const auto width = num_detail::rational_to_double(canon_rat_add(b, canon_rat_neg(a)));
   return width.value_or(0.0);
 }
 
+/**
+ * @details Calcula o ponto médio racional de a e b.
+ * @return Meio exato de a e b.
+ */
 Rational midpoint(const Rational& a, const Rational& b) { return detail::rat_half(canon_rat_add(a, b)); }
 
 enum class Halt { Ok, Diverged, Singularity, Budget, Depth };
@@ -122,6 +133,12 @@ struct QuadKernel {
   bool saw_nonzero = false;
 };
 
+/**
+ * @details Amostra um ponto finito, contando a avaliação no kernel.
+ * @param x ponto racional a amostrar.
+ * @return Valor finito amostrado, ou std::nullopt para amostra ausente ou não finita.
+ * @note Pontos fora da ilha long long marcam exaustão de representação, não singularidade.
+ */
 std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
   const auto value = kernel.sample(x);
   kernel.evaluations++;
@@ -136,17 +153,22 @@ std::optional<double> finite_sample(QuadKernel& kernel, const Rational& x) {
   return value;
 }
 
-// Onde falhar classifica: tocar a borda do domínio => divergência declarada; interior => singularidade.
-// Na escada INT-10 a falha é de REPRESENTAÇÃO/amostragem em ponto já saneado => ausência de orçamento,
-// nunca alegação de polo (o corte já removeu as bordas reais do domínio). Fora da ilha long long o
-// mesmo vale (BUG-18): NaN de conversão não prova singularidade — é limite de representação.
+/**
+ * @details Classifica uma falha de amostra na borda ou no interior do domínio.
+ * @note Na escada de borda ou fora da ilha long long, classifica como orçamento, não polo.
+ */
 void mark_failure(QuadKernel& kernel, const Rational& a, const Rational& b) {
   if (kernel.ladder || kernel.rep_exhausted) { kernel.halt = Halt::Budget; return; }
   kernel.halt = (a == kernel.domain_lo || b == kernel.domain_hi) ? Halt::Diverged : Halt::Singularity;
 }
 
-// Decisao do painel Simpson no canal de tracing (compila a nada fora do build diagnostico — ver
-// docs/trace_design.md): accepted=true => painel aceito pela crítica |S2-S1|/15; senão subdividido.
+/**
+ * @details Registra no canal de tracing a decisão de aceitar ou subdividir um painel Simpson.
+ * @param accepted indica se o painel foi aceito pela crítica local.
+ * @param depth profundidade da subdivisão.
+ * @param gap diferença entre as estimativas de Simpson.
+ * @note Compila para nada fora do build de tracing.
+ */
 #if defined(SYMMATH_TRACE) && SYMMATH_TRACE
 void trace_panel(const QuadKernel& kernel, const Rational& a, const Rational& b,
                  const Rational& mid, bool accepted, long long depth, double gap) {
@@ -165,6 +187,11 @@ inline void trace_panel(const QuadKernel&, const Rational&, const Rational&, con
                         bool, long long, double) {}
 #endif
 
+/**
+ * @details Refina um painel de Simpson adaptativo, aceitando-o ou subdividindo-o.
+ * @param depth profundidade atual da subdivisão.
+ * @note Atualiza kernel.acc, kernel.err_sum e kernel.halt; respeita orçamento e profundidade máximos.
+ */
 void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa, double fm,
             double fb, long long depth) {
   const double width = interval_width(a, b);
@@ -200,6 +227,11 @@ void refine(QuadKernel& kernel, const Rational& a, const Rational& b, double fa,
   refine(kernel, mid, b, fm, *fr, fb, depth + 1);
 }
 
+/**
+ * @details Monta uma Approximation Estimated a partir do acumulado e da soma de erros.
+ * @param digits dígitos de digitalização do valor e do erro.
+ * @return Approximation com valor, erro mais unidade decimal e BoundKind::Estimated, ou default quando fora da ilha.
+ */
 Approximation assemble_value(double acc, double err_sum, long long digits) {
   const auto value = rational_of_double(acc, digits);
   const auto err = rational_of_double(std::fabs(err_sum), digits);
@@ -207,6 +239,10 @@ Approximation assemble_value(double acc, double err_sum, long long digits) {
   return Approximation{*value, canon_rat_add(*err, num_detail::decimal_unit(digits)), BoundKind::Estimated};
 }
 
+/**
+ * @details Classifica o halt do kernel em status, falha e avisos do resultado.
+ * @param options opções usadas para verificar meta acima da precisão de trabalho.
+ */
 void classify(NIntegrationResult& result, const QuadKernel& kernel, const NumericOptions& options) {
   switch (kernel.halt) {
     case Halt::Ok:
@@ -235,14 +271,21 @@ void classify(NIntegrationResult& result, const QuadKernel& kernel, const Numeri
   if (precision_capped(options)) result.warnings.push_back(NumericWarning::GoalAboveWorkingPrecision);
 }
 
-// Corte EXATO da escada: width / 4^level como racional (nenhuma perda na definição do corte).
+/**
+ * @details Calcula o corte exato width / 4^level da escada.
+ * @return Corte racional exato para o nível dado.
+ */
 Rational cut_at(const Rational& width, int level) {
   const Rational divisor(Integer(4).pow(static_cast<unsigned>(level)));
   return canon_rat_div(width, divisor).value_or(Rational());
 }
 
-// Sonda de assinatura em UMA borda ruim: peso eps·|f(borda±eps)| precisa DECAIR ao longo da escada.
-// Polo real congela o peso => rejeição => Diverged; forma não amostrável perto da borda também.
+/**
+ * @details Sonda o decaimento do peso eps·|f| ao longo da escada numa borda.
+ * @param up indica se a sonda vai para dentro a partir da borda.
+ * @param spent contador de amostras consumidas, atualizado pela função.
+ * @return true quando o peso decae o suficiente entre os degraus da sonda.
+ */
 bool probe_side(const Sampler& sample, const Rational& edge, const Rational& width, bool up,
                 double width_d, long long& spent) {
   double at_two = 0.0, at_gate = 0.0;
@@ -258,6 +301,10 @@ bool probe_side(const Sampler& sample, const Rational& edge, const Rational& wid
   return at_gate <= PROBEGATE_DECAY * at_two;
 }
 
+/**
+ * @details Verifica a assinatura de decaimento nas bordas ruins do intervalo.
+ * @return true quando todas as bordas ruins sondadas decaem.
+ */
 bool edge_signature_ok(const Sampler& sample, const Rational& lo, const Rational& hi,
                        const Rational& width, bool lo_bad, bool hi_bad, long long& spent) {
   const double width_d = interval_width(lo, hi);
@@ -266,7 +313,10 @@ bool edge_signature_ok(const Sampler& sample, const Rational& lo, const Rational
   return true;
 }
 
-// Núcleo do Simpson adaptativo sobre [lo,hi]: kernel comum a todos os caminhos deste arquivo.
+/**
+ * @details Inicializa o kernel de Simpson adaptativo sobre [lo, hi].
+ * @return QuadKernel configurado com tolerância, orçamento, profundidade e domínio.
+ */
 QuadKernel init_kernel(const Sampler& sample, const Rational& lo, const Rational& hi,
                        const NumericOptions& options) {
   QuadKernel kernel;
@@ -283,7 +333,10 @@ QuadKernel init_kernel(const Sampler& sample, const Rational& lo, const Rational
 
 struct LevelRun { Halt halt = Halt::Ok; double acc = 0.0; double err = 0.0; long long evals = 0; };
 
-// Um degrau da escada: Simpson adaptativo entre os cortes (só amostras finitas alcançáveis).
+/**
+ * @details Executa um degrau da escada entre os cortes do nível dado.
+ * @return LevelRun com halt, acumulado, erro e avaliações do degrau.
+ */
 LevelRun run_level(const Sampler& sample, const Rational& lo, const Rational& hi, int level,
                    bool cut_lo, bool cut_hi, long long spent, double level_tol,
                    const NumericOptions& options) {
@@ -319,6 +372,11 @@ struct ScanVerdict {
 // da razão) fica cotado em EXTRAP_SAFETY·|d|·ρ²/(1−ρ). Nunca certificado => certified=false.
 struct LadderStep { bool certified = false; double correction = 0.0; double residual = 0.0; };
 
+/**
+ * @details Avalia se um incremento da escada certifica a cauda geométrica.
+ * @param trigger limite de magnitude para certificar.
+ * @return LadderStep com correção e resíduo quando certificado, ou certificado falso.
+ */
 LadderStep ladder_step(double delta, double prev_delta, double trigger) {
   LadderStep step;
   const double mag = std::fabs(delta);
@@ -331,7 +389,10 @@ LadderStep ladder_step(double delta, double prev_delta, double trigger) {
   return step;
 }
 
-// Escada de cortes até a certificação: incrementos entre níveis devem decair até a tolerância.
+/**
+ * @details Percorre a escada de cortes até certificar a integral ou esgotar o teto.
+ * @return ScanVerdict com acumulado corrigido, cauda, erro interno e avaliações.
+ */
 ScanVerdict scan_ladder(const Sampler& sample, const Rational& lo, const Rational& hi,
                         const NumericOptions& options, bool lo_bad, bool hi_bad, long long spent) {
   ScanVerdict verdict;
@@ -359,6 +420,11 @@ ScanVerdict scan_ladder(const Sampler& sample, const Rational& lo, const Rationa
   return verdict;
 }
 
+/**
+ * @details Monta o resultado divergente com o número de amostras consumidas.
+ * @param spent amostras já consumidas.
+ * @return NIntegrationResult com status Diverged e falha InvalidArgument.
+ */
 NIntegrationResult diverged_result(long long spent) {
   NIntegrationResult result;
   result.status = NumericStatus::Diverged;
@@ -367,8 +433,10 @@ NIntegrationResult diverged_result(long long spent) {
   return result;
 }
 
-// Caminho INT-10: borda não avaliável => sonda de assinatura + escada certificada. A classificação
-// reaproveita classify() via um kernel-portador do veredito (mesma tabela de status/avisos).
+/**
+ * @details Integra por escada de cortes a partir de uma borda não avaliável.
+ * @return NIntegrationResult com o valor certificado quando a escada converge, ou ausência declarada.
+ */
 NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Rational& hi,
                                     const NumericOptions& options, bool lo_bad, bool hi_bad) {
   long long spent = 0;
@@ -395,11 +463,13 @@ NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Ra
   return result;
 }
 
-// SHC-176: `expr_face` distingue o caminho-expressional (o integrando É uma Expression: zeros
-// amostrados SEM nó-funcional estrutural são suspeito-de-subflow — exp(-2500)==0.0 medido) do
-// caixa-preta (a chamada externa pode SER legitimamente-identicamente-zero; o pin-existing da casa
-// 'caixa-preta integraliza a constante zero' preserva Converged e o risco-residual-vacuidade fica
-// DECLARADO-nota-ao-dono em vez de quebrar contrato-publicado existente).
+/**
+ * @details Integra por Simpson adaptativo sobre [lo, hi].
+ * @param expr_face indica se a face é expressional, para o guard de massa.
+ * @param lo_shift cota de digitalização da borda inferior.
+ * @param hi_shift cota de digitalização da borda superior.
+ * @return NIntegrationResult com valor Estimated quando converge, ou status de ausência declarada.
+ */
 NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Rational& hi,
                                     const NumericOptions& options, bool expr_face = false,
                                     double lo_shift = 0.0, double hi_shift = 0.0) {
@@ -459,6 +529,10 @@ struct ExprProbe {
   const Expression* var;
 };
 
+/**
+ * @details Amostra o integrando expressional no ponto racional dado via contexto.
+ * @return Valor amostrado em double, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> expr_probe(const void* ctx, const Rational& x) {
   const auto* p = static_cast<const ExprProbe*>(ctx);
   return sample_double(*p->integrand, *p->var, x);
@@ -485,6 +559,11 @@ struct DigitizedBound {
   bool transcendental = false;
 };
 
+/**
+ * @details Digitaliza uma borda racional ou constante pi/e pura.
+ * @param digits dígitos de digitalização.
+ * @return DigitizedBound com valor, testemunha de deslocamento e flag transcendente, ou std::nullopt para forma composta ou fora da ilha.
+ */
 std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long digits) {
   const auto exact = edge.try_rational();
   if (exact) return DigitizedBound{*exact, 0.0, false};   // caminho exato vigente: intocado
@@ -498,6 +577,10 @@ std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long d
   return DigitizedBound{*quantized, td.achieved_error + quantization, true};
 }
 
+/**
+ * @details Digitaliza as duas bordas constantes de uma faixa iterada.
+ * @return DigitizedBounds com bordas e testemunhas de deslocamento, ou std::nullopt quando inválido ou invertido.
+ */
 std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long long digits) {
   const auto lo = digitize_bound(range.lower, digits);
   const auto hi = digitize_bound(range.upper, digits);
@@ -552,6 +635,10 @@ namespace {
 struct BbProbe {
   const std::function<Numeric(const std::vector<Numeric>&)>* fn;
 };
+/**
+ * @details Amostra a função caixa-preta no ponto racional dado via contexto.
+ * @return Valor amostrado em double, ou std::nullopt quando o ponto não converte ou a amostra é ausente.
+ */
 std::optional<double> bb_probe(const void* ctx, const Rational& x) {
   const auto* p = static_cast<const BbProbe*>(ctx);
   const auto point = num_detail::rational_to_double(x);
@@ -613,7 +700,10 @@ namespace {
 // ou de orçamento por surpresa.
 constexpr std::size_t MAX_ITERATED_DIMS = 8;
 
-// Causalidade da parada: alegação matemática (Diverged/Singularity) prevalece sobre recurso.
+/**
+ * @details Atribui um posto de severidade ao halt da integração.
+ * @return Posto crescente de Ok até Diverged.
+ */
 int halt_rank(Halt halt) {
   switch (halt) {
     case Halt::Ok: return 0;
@@ -624,7 +714,15 @@ int halt_rank(Halt halt) {
   }
   return 0;
 }
+/**
+ * @details Devolve o halt mais severo entre dois halts.
+ * @return O halt de maior posto entre a e b.
+ */
 Halt worse_halt(Halt a, Halt b) { return halt_rank(b) > halt_rank(a) ? b : a; }
+/**
+ * @details Converte um NumericStatus em halt interno da integração.
+ * @return Halt correspondente, com status de recurso mapeado para Budget.
+ */
 Halt status_to_halt(NumericStatus status) {
   switch (status) {
     case NumericStatus::Diverged: return Halt::Diverged;
@@ -634,6 +732,10 @@ Halt status_to_halt(NumericStatus status) {
   }
 }
 
+/**
+ * @details Verifica se a expressão referencia a variável dada recursivamente.
+ * @return true quando var aparece em qualquer subárvore.
+ */
 bool expr_refs_var(const Expression& expression, const Expression& var) {
   if (expression.is_null() || var.is_null()) return false;
   if (expr_equal(expression, var)) return true;
@@ -664,9 +766,10 @@ struct PreparedRange {
 //                        de capacidade, não entrada inválida.
 enum class PrepVerdict { Ok, BindingImpossible, ShapeGap };
 
-// A forma de borda dependente aceita nesta fatia é ARITMÉTICA RACIONAL COMPOSICIONAL: nós
-// Symbol/Rational/Add/Mul/Pow-inteiro (espelho do avaliador abaixo). Fora disso (Fn, Constant
-// composta como pi·x…) a ausência é de capacidade, declarada no header.
+/**
+ * @details Verifica se a borda dependente está na forma aritmética racional composicional.
+ * @return true para Symbol, Rational, Add, Mul e Pow de base racional.
+ */
 bool bound_is_rational_shape(const Expression& edge) {
   switch (edge.type()) {
     case NodeType::Symbol:
@@ -682,6 +785,12 @@ bool bound_is_rational_shape(const Expression& edge) {
   }
 }
 
+/**
+ * @details Classifica uma faixa iterada como constante ou dependente.
+ * @param depth profundidade da dimensão na iteração.
+ * @param digits dígitos de digitalização.
+ * @return PrepVerdict Ok, BindingImpossible ou ShapeGap, preenchendo out quando Ok.
+ */
 PrepVerdict prepare_range(const IteratedRange& range, const std::vector<IteratedRange>& ranges,
                           std::size_t depth, long long digits, PreparedRange& out) {
   // Binding impossível PRIMEIRO (antes até da digitalização): ordem/escopo inválido é input ruim.
@@ -708,9 +817,10 @@ PrepVerdict prepare_range(const IteratedRange& range, const std::vector<Iterated
   return classify_edge(range.upper, out.hi);
 }
 
-// Avaliação EXATA de borda dependente nas coordenadas já vinculadas: só aritmética racional
-// determinística (Add/Mul/Pow-inteiro). Símbolo fora das coordenadas / forma fora da classe
-// ⇒ nullopt: AUSÊNCIA honesta, gap declarado no header.
+/**
+ * @details Avalia exatamente uma borda dependente nas coordenadas já vinculadas.
+ * @return Valor racional exato, ou std::nullopt para símbolo fora das coordenadas ou forma fora da classe.
+ */
 std::optional<Rational> eval_dependent_bound(const Expression& bound,
                                              const std::vector<IteratedRange>& ranges,
                                              std::size_t depth,
@@ -770,9 +880,10 @@ struct MultiState {
   bool shape_gap = false;            // geometria/classe fora da fatia: ausência estruturada {}
 };
 
-// Amostra da dimensão mais INTERNA: integrando/caixa-preta avaliados no PONTO COMPLETO — as
-// coordenadas EXTERNAS já vinculadas entram como bindings (a trajetória compartilhada de amostragem
-// as resolve; símbolo não vinculado permanece ausência honesta, como em toda a família numérica).
+/**
+ * @details Amostra o integrando ou a caixa-preta no ponto completo da dimensão mais interna.
+ * @return Valor amostrado em double, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> sample_point(const MultiState& state) {
   const Rational& x = state.coords.back();
   if (state.integrand) {
@@ -800,7 +911,10 @@ struct LevelArg {
 
 std::optional<double> run_dimension(MultiState& state, std::size_t depth);
 
-// Callback de UM nível: vincula a coordenada v e desce (dimensão interna) ou amostra (mais interna).
+/**
+ * @details Vincula a coordenada de um nível e desce para a próxima dimensão ou amostra.
+ * @return Valor do nível, ou std::nullopt quando a dimensão interna não converge.
+ */
 std::optional<double> level_sample(const void* arg, const Rational& v) {
   const auto* level = static_cast<const LevelArg*>(arg);
   level->state->coords[level->depth] = v;
@@ -808,7 +922,10 @@ std::optional<double> level_sample(const void* arg, const Rational& v) {
   return run_dimension(*level->state, level->depth + 1);
 }
 
-// Resolução de um slot para a execução: valor racional + testemunha (nullopt = fora da classe).
+/**
+ * @details Resolve um slot de borda para valor racional e testemunha de digitalização.
+ * @return Par valor e testemunha, ou std::nullopt quando fora da classe.
+ */
 std::optional<std::pair<Rational, double>> resolve_slot(const BoundSlot& slot,
                                     const std::vector<IteratedRange>& ranges,
                                     std::size_t depth, const std::vector<Rational>& coords) {
@@ -818,8 +935,10 @@ std::optional<std::pair<Rational, double>> resolve_slot(const BoundSlot& slot,
   return std::make_pair(*value, 0.0);   // avaliação EXATA em Q: testemunha zero
 }
 
-// Executa a quadratura 1D da dimensão `depth` sobre as faixas já vinculadas e devolve o valor
-// estimado ao painel externo (ou nullopt com state.halt/shape_gap preenchidos — ausência propagada).
+/**
+ * @details Executa a quadratura 1D de uma dimensão sobre as faixas já vinculadas.
+ * @return Valor estimado para o painel externo, ou std::nullopt com halt ou shape_gap registrado no estado.
+ */
 std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
   const std::vector<IteratedRange>& ranges = *state.ranges;
   const PreparedRange& prep = (*state.prepared)[depth];
@@ -861,6 +980,12 @@ std::optional<double> run_dimension(MultiState& state, std::size_t depth) {
   return std::nullopt;
 }
 
+/**
+ * @details Integra em várias dimensões por quadratura adaptativa aninhada.
+ * @param black_box função caixa-preta opcional; nullptr na face expressional.
+ * @return NIntegrationResult com valor Estimated agregado quando converge, ou ausência estruturada.
+ * @note Orçamento max_evaluations é global entre dimensões; máximo de 8 dimensões.
+ */
 NIntegrationResult n_integrate_ndim(const Expression& integrand,
                                     const std::function<Numeric(const std::vector<Numeric>&)>* black_box,
                                     const std::vector<IteratedRange>& ranges,

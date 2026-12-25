@@ -14,9 +14,10 @@
 namespace symmath {
 namespace num_detail {
 
-// [R3] Si(x) por série de Taylor: Σ (−1)^k x^{2k+1}/((2k+1)(2k+1)!), recorrência de termos;
-// teto de 80 termos com critério de convergência (termo < 1e-14·(1+|soma|)). nullopt =
-// não-convergência ⇒ DomainError no chamador (ausência honesta, nunca valor parcial).
+/**
+ * @details Calcula Si(x) por série de Taylor com recorrência de termos.
+ * @return Valor de Si(x), ou std::nullopt quando não converge dentro do teto.
+ */
 std::optional<double> si_taylor(double arg) {
   // Si(x) = Σ (-1)^k x^{2k+1}/((2k+1)(2k+1)!): t_{k+1} = -t_k·x²·(2k+1)/((2k+2)(2k+3)²).
   // (A recorrência sem o fator (2k+1)/(2k+3) é a do SIN — bug medido: Si(1) saía 0.8414.)
@@ -31,11 +32,10 @@ std::optional<double> si_taylor(double arg) {
   return std::nullopt;
 }
 
-// Ei(x) = γ + ln|x| + Σ_{k>=1} x^k/(k·k!) (série convergente p/ todo x).
-// x >= -12: série direta (p/ x>0 termos todos positivos, sem cancelamento;
-// p/ -12<=x<0 cancelamento ainda controlado). x < -12: Ei(-z) = -E1(z) por
-// fração continuada de Lentz (E1(z) = e^{-z}/z · 1/(1+1/(z+1-1/(z+2-...)))),
-// precisão de máquina — a assintótica Σ k!/x^k só dá ~1% aí. x=0: singular.
+/**
+ * @details Calcula Ei(x) por série direta ou fração continuada de Lentz.
+ * @return Valor de Ei(x), ou std::nullopt para x não finito, zero ou não convergente.
+ */
 std::optional<double> ei_series(double x) {
   if (!std::isfinite(x) || x == 0.0) return std::nullopt;
   constexpr double kEulerGamma = 0.5772156649015328606;
@@ -69,11 +69,10 @@ std::optional<double> ei_series(double x) {
   return std::optional<double>(-std::exp(-z) / z / f);
 }
 
-// ζ(s) por Euler–Maclaurin: soma até N−1 + cauda assintótica com B_{2m} até m=8.
-// N=20 dá erro de máquina para todo s≠1 (medido contra SymPy: ζ(2), ζ(3), ζ(1.5),
-// ζ(1/2), ζ(-1/2) exatos ao ulp). A expansão é assintótica na cauda e vale pela
-// continuação analítica — a série DEFINITÓRIA só converge p/ s>1, mas a fórmula
-// de Euler–Maclaurin não é a série: é a função. Domínio: s finito, s≠1 (polo).
+/**
+ * @details Calcula zeta(s) por Euler–Maclaurin com cauda assintótica.
+ * @return Valor de zeta(s), ou std::nullopt para s não finito ou s=1.
+ */
 std::optional<double> zeta_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 20;
@@ -285,9 +284,10 @@ std::optional<Rational> exact_power(const Rational& base, long long exponent) {
 
 namespace {
 
-// Raiz n-ésima inteira EXATA de um inteiro (n >= 2): busca binária na magnitude com teto
-// 2^(bitlen/n + 1); o candidato é confirmado elevando-o de volta (proof-by-reconstruction —
-// nenhuma estimativa flutuante entra). Base negativa só tem raiz real em índice ÍMPAR.
+/**
+ * @details Calcula a raiz n-ésima inteira exata de um inteiro.
+ * @return Raiz inteira exata, ou std::nullopt quando não é potência perfeita ou fora do teto.
+ */
 std::optional<Integer> integer_root(const Integer& value, unsigned degree) {
   if (degree < 2) return value;
   if (value.is_zero()) return Integer(0);
@@ -324,9 +324,10 @@ std::optional<Rational> exact_rational_power(const Rational& base, const Rationa
   return root;
 }
 
-// ζ'(s) pela DERIVADA da Euler–Maclaurin (não diferença finita): derivar cada
-// termo de zeta_euler_maclaurin. O termo do polo usa a separação 1/h + expm1(-h·L)/h
-// (L=ln N); a derivada de expm1(-hL)/h usa série de Taylor p/ |h|<0.01 (estável).
+/**
+ * @details Calcula a derivada de zeta(s) pela derivada da Euler–Maclaurin.
+ * @return Valor de zeta'(s), ou std::nullopt para s não finito ou s=1.
+ */
 std::optional<double> zeta_prime_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 20;
@@ -370,8 +371,10 @@ std::optional<double> zeta_prime_euler_maclaurin(double s) {
   return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
 }
 
-// ψ(z) = Γ′(z)/Γ(z) p/ z>0 real: recorrência ψ(z+1)=ψ(z)+1/z até z>=8 e
-// assintótica ψ(z) ~ ln z − 1/(2z) − Σ_{m=1}^{8} B_{2m}/(2m·z^{2m}).
+/**
+ * @details Calcula digamma psi(z) para z>0 por recorrência e assintótica.
+ * @return Valor de psi(z), ou std::nullopt para z não positivo ou não finito.
+ */
 std::optional<double> digamma_positive(double z) {
   if (!std::isfinite(z) || z <= 0.0) return std::nullopt;
   constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
@@ -414,10 +417,10 @@ std::optional<double> trigamma_real(double z) {
   return std::isfinite(value) ? std::optional<double>(value + shift) : std::nullopt;
 }
 
-// ζ′(s) p/ s<0 via REFLEXÃO (DLMF 25.2.2): ζ(s) = 2^s π^{s-1} sin(πs/2) Γ(1-s) ζ(1-s).
-// Zeros triviais (s=-2n) usam a fórmula fechada (-1)^n (2n)!/(2(2π)^{2n})·ζ(2n+1);
-// demais s<0 derivam o log: ζ′/ζ = ln2+lnπ+(π/2)cot(πs/2)−ψ(1-s)+ζ′(1-s)/ζ(1-s),
-// com 1-s>1 na EM (precisa). A EM derivada direta em s<0 cancela ~1e5:1 (medido).
+/**
+ * @details Calcula a derivada de zeta(s) para s<0 por reflexão.
+ * @return Valor de zeta'(s), ou std::nullopt fora do domínio ou sem valor finito.
+ */
 std::optional<double> zeta_prime_reflected(double s) {
   if (!std::isfinite(s) || s >= 0.0) return std::nullopt;
   const double t = 1.0 - s;
@@ -445,11 +448,10 @@ std::optional<double> zeta_prime_reflected(double s) {
                                             : std::nullopt;
 }
 
-// ζ″(s) pela 2ª DERIVADA da Euler–Maclaurin (s >= 0): derivar cada termo de
-// zeta_prime_euler_maclaurin. O termo do polo usa 2/h³ + g″(h), g = expm1(-hL)/h;
-// a 2ª derivada do fatorial crescente usa somas excluindo 1 e 2 fatores.
-// N=60/M=12 (medido): o truncamento assintótico limita a ~1e-8 em s<1 e
-// ~1e-11 em s>=2 — o chamador publica piso de truncamento ESTIMADO (não 64·eps).
+/**
+ * @details Calcula a segunda derivada de zeta(s) pela segunda derivada da Euler–Maclaurin.
+ * @return Valor de zeta''(s), ou std::nullopt para s não finito ou s=1.
+ */
 std::optional<double> zeta_double_prime_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 60;
@@ -499,10 +501,10 @@ std::optional<double> zeta_double_prime_euler_maclaurin(double s) {
   return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
 }
 
-// ζ″(s) p/ s<0 via REFLEXÃO 2ª derivada: ζ = F·ζ(1-s), F = 2^s π^{s-1} sin(πs/2) Γ(1-s).
-// ζ″ = ζ·[L² + L′ − 2L·(ζ′(t)/ζ(t)) + ζ″(t)/ζ(t)], t = 1−s, com L = F′/F e
-// L′ = −(π/2)²csc²(πs/2) + ψ′(t). Zeros triviais s=−2n: forma fechada
-// (−1)^n (2n)!/(2^{2n} π^{2n})·ζ(2n+1)·[ln(2π) − ψ(2n+1) − ζ′(2n+1)/ζ(2n+1)].
+/**
+ * @details Calcula a segunda derivada de zeta(s) para s<0 por reflexão.
+ * @return Valor de zeta''(s), ou std::nullopt fora do domínio ou sem valor finito.
+ */
 std::optional<double> zeta_double_prime_reflected(double s) {
   if (!std::isfinite(s) || s >= 0.0) return std::nullopt;
   const double t = 1.0 - s;
@@ -596,6 +598,10 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
 
 namespace {
 
+/**
+ * @details Verifica se node é o símbolo da variável, com guarda para nulo.
+ * @return true quando ambos são símbolos com a mesma identidade.
+ */
 bool same_var(const Expression& node, const Expression& var) {
   // var nula é CONVENÇÃO estabelecida: "sem variável a amostrar" (objective_at amostra
   // pós-substituição). Nenhum símbolo casa com var nula — guarda antes de type() (a guarda
@@ -605,11 +611,10 @@ bool same_var(const Expression& node, const Expression& var) {
          node.symbol_identity() == var.symbol_identity();
 }
 
-// [SPRINT-0/DEF-1] num/den -> double SEM teto long long (consumido por rational_double/rational_
-// to_double quando os componentes estouram long long — ex.: bordas digitizadas 10^15 subdivididas
-// pela bisseção de Simpson). Parte inteira exata via divmod de Integer; fração por expansão
-// binária truncada em 60 passos determinísticos (cada passo dobra o resto e compara com o
-// denominador — sem segunda verdade aritmética, tudo pela infra Integer canônica).
+/**
+ * @details Converte a razão de inteiros em double sem teto long long.
+ * @return Valor double da razão, ou NaN quando o expoente sai do alcance.
+ */
 double integer_ratio_double(const Integer& numerator, const Integer& denominator) {
   if (denominator.is_zero()) return std::numeric_limits<double>::quiet_NaN();
   Integer a = numerator;
@@ -647,6 +652,10 @@ double integer_ratio_double(const Integer& numerator, const Integer& denominator
   return negative ? -accumulated : accumulated;
 }
 
+/**
+ * @details Converte um racional em double, usando divisão exata de Integer além da ilha long long.
+ * @return Valor double, ou NaN quando fora do alcance.
+ */
 double rational_double(const Rational& value) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
     // [SPRINT-0/DEF-1] Além da ilha long long: divisão EXATA pela infra de Integer (laços não
@@ -659,10 +668,11 @@ double rational_double(const Rational& value) {
          static_cast<double>(value.denominator().to_long_long());
 }
 
-// Combina todos os operandos com um operador duplo determinístico (ordem de avaliação fixa).
-// Operando NÃO amostrável propaga AUSÊNCIA (nullopt): descartá-lo em silêncio transformaria
-// parâmetros simbólicos em elemento neutro — exatamente o "palpite" que o contrato do módulo
-// proíbe (find_minimum(x²−b·x) reportava −1/4 como se b=1).
+/**
+ * @details Combina operandos com operador duplo em ordem de avaliação fixa.
+ * @return Valor combinado, ou std::nullopt quando algum operando não é avaliável.
+ * @note Operando não amostrável propaga ausência, nunca elemento neutro implícito.
+ */
 template <typename Eval, typename Step>
 std::optional<double> combine(const std::vector<Expression>& args, const Expression& var,
                               const Rational& point, Eval&& child, Step&& step) {
@@ -678,6 +688,10 @@ std::optional<double> combine(const std::vector<Expression>& args, const Express
 
 std::optional<double> si_series(double x);   // definido abaixo (série de Taylor de Si)
 
+/**
+ * @details Avalia FnKind em double, devolvendo std::nullopt quando não avaliável.
+ * @return Valor em double, ou std::nullopt para domínio, não convergência ou função fora da fatia.
+ */
 std::optional<double> fn_double(FnKind kind, double arg) {
   switch (kind) {
     case FnKind::Sin: return std::sin(arg);
@@ -719,8 +733,10 @@ std::optional<double> fn_double(FnKind kind, double arg) {
   }
 }
 
-// Si(x) = Σ_{k=0}^∞ (−1)^k · x^{2k+1} / ((2k+1)·(2k+1)!): t_{k+1} = −t_k·x²·(2k+1)/((2k+2)(2k+3)²)
-// (mesma recorrência corrigida de si_taylor). Convergente para todo x; teto de 120 termos.
+/**
+ * @details Calcula Si(x) por série de Taylor.
+ * @return Valor de Si(x), ou std::nullopt para x não finito ou não convergente.
+ */
 std::optional<double> si_series(double x) {
   if (!std::isfinite(x)) return std::nullopt;
   double term = x;   // k = 0: x/(1·1!)
@@ -739,6 +755,10 @@ std::optional<double> si_series(double x) {
 std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
                                   const Rational& point);
 
+/**
+ * @details Avalia exatamente um nó Fn de um argumento por ponto notável.
+ * @return Valor racional exato, ou std::nullopt fora dos pontos notáveis.
+ */
 std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
                                       const Rational& point) {
   if (expr.type() != NodeType::Fn || ast_arg_count(expr) != 1 ||
@@ -748,6 +768,10 @@ std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& 
   return fn_notable_value(expr.fn_kind(), *inner);
 }
 
+/**
+ * @details Avalia exatamente um nó Pow com expoente inteiro.
+ * @return Potência exata, ou std::nullopt para expoente fraco ou base não exata.
+ */
 std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression& var,
                                        const Rational& point) {
   if (ast_arg_count(expr) != 2) return std::nullopt;
@@ -759,6 +783,10 @@ std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression&
   return exact_power(*base, exponent->numerator().to_long_long());
 }
 
+/**
+ * @details Avalia exatamente um nó da árvore em var=ponto por recursão.
+ * @return Valor racional exato, ou std::nullopt fora da trajetória demonstrável.
+ */
 std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
                                   const Rational& point) {
   if (expr.is_null()) return std::nullopt;
@@ -792,18 +820,25 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
   }
 }
 
+/**
+ * @details Soma dois valores double.
+ * @return Soma a + b.
+ */
 double double_sum(double a, double b) { return a + b; }
+/**
+ * @details Multiplica dois valores double.
+ * @return Produto a * b.
+ */
 double double_product(double a, double b) { return a * b; }
 
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
                                   const Rational& point,
                                   const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);
 
-/* [SPRINT-2/L2] Símbolos parcialmente vinculados: na integração ITERADA as coordenadas externas já
- * amostradas resolvem símbolos do integrando (x·y com y=no painel: x vem das bindings). Mesma
- * trajetória de sample_node — nada novo de aritmética — só a folha Symbol consulta bindings quando
- * não é a variável corrente. Sem bindings o comportamento é BYTE-A-BYTE idêntico ao vigente
- * (símbolo livre ⇒ nullopt, ausência honesta preservada para as faces antigas). */
+/**
+ * @details Busca o valor vinculado de um símbolo nos bindings.
+ * @return Valor racional convertido em double, ou std::nullopt quando não há binding.
+ */
 std::optional<double> bound_value_of(const Expression& expr,
                                      const std::vector<std::pair<Expression, Rational>>& bindings) {
   for (const auto& binding : bindings)
@@ -811,6 +846,10 @@ std::optional<double> bound_value_of(const Expression& expr,
   return std::nullopt;
 }
 
+/**
+ * @details Amostra um nó Fn com bindings opcionais.
+ * @return Valor amostrado em double, ou std::nullopt quando não amostrável ou fora do domínio.
+ */
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point,
                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
@@ -830,6 +869,10 @@ std::optional<double> sample_fn(const Expression& expr, const Expression& var,
   return fn_double(expr.fn_kind(), *inner);
 }
 
+/**
+ * @details Amostra um nó Pow com bindings opcionais.
+ * @return Potência em double, incluindo inf/NaN como sinal de polo, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> sample_pow(const Expression& expr, const Expression& var,
                                  const Rational& point,
                                  const std::vector<std::pair<Expression, Rational>>* bindings) {
@@ -840,6 +883,10 @@ std::optional<double> sample_pow(const Expression& expr, const Expression& var,
   return std::pow(*base, *exponent);   // inf/NaN de polos chegam como SINAL ao chamador
 }
 
+/**
+ * @details Amostra um nó da árvore em var=ponto por recursão, com bindings opcionais.
+ * @return Valor amostrado em double, ou std::nullopt quando não amostrável.
+ */
 std::optional<double> sample_node(const Expression& expr, const Expression& var,
                                   const Rational& point,
                                   const std::vector<std::pair<Expression, Rational>>* bindings) {
@@ -936,9 +983,10 @@ std::vector<Identifier> free_symbol_ids(const Expression& expression) {
 // ===== [P1-a] Trajetória gaussiana exata em Q(i) ==========================================
 namespace {
 
-// Parte real achatada: átomo racional OU Complex com im literal zero (coerção REP01/CMP07 —
-// mesma política do flat_real de algebra/complex.cpp; a ARITMÉTICA não é duplicada aqui,
-// só o reconhecimento léxico de LITERAIS puros).
+/**
+ * @details Achata um valor para parte real racional, aceitando Complex com imaginação zero.
+ * @return Parte real racional, ou std::nullopt quando não é literal achatável.
+ */
 std::optional<Rational> gauss_flat_real(const Expression& value) {
   if (value.type() == NodeType::Rational) return value.rational_value();
   if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
@@ -947,8 +995,10 @@ std::optional<Rational> gauss_flat_real(const Expression& value) {
   return std::nullopt;
 }
 
-// Reconhecimento recursivo de literais puros em Q(i), profundidade máxima 8 (espelha
-// lit_of_depth de complex.cpp: determinismo e orçamento estrutural idênticos).
+/**
+ * @details Reconhece recursivamente literais puros em Q(i) até profundidade máxima 8.
+ * @return Valor gaussiano exato, ou std::nullopt fora de literais puros ou do teto de profundidade.
+ */
 std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
   if (is_constant_named(value, "I")) return gaussian_value(Rational{}, Rational{1});
   if (value.type() == NodeType::Rational)

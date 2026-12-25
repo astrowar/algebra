@@ -1,0 +1,372 @@
+# Modulo: numeric — documentacao automatica (gerada)
+
+> Gerado por `tools/function_census.py` — **nao editar a mao**.
+> A coluna *Doc* e o comentario (`///` ou `//`) imediatamente acima da assinatura no codigo-fonte; `⚠️ sem doc` = nenhum comentario adjacente.
+> 357 funcoes · 302 definicoes · 280 com `///` · 72 sem doc.
+
+## Public (58)
+
+| Funcao | Local | Linhas | Doc |
+|---|---|---:|---|
+| `symmath::Approximation::exact` (bool · 0 param) | `include/symmath/numeric/value.hpp:95` | 1 | `/**` Verifica se a aproximação é exata. |
+| `symmath::Approximation::trustworthy` (bool · 0 param) | `include/symmath/numeric/value.hpp:90` | 1 | `/**` Verifica se a aproximação tem rastreio de erro confiável. |
+| `symmath::FindRootResult::converged` (bool · 0 param) | `include/symmath/numeric/roots.hpp:79` | 3 | `/**` Verifica se a busca de raiz convergiu sem falha tipada. |
+| `symmath::JacobianOutcome::complete` (bool · 0 param) | `include/symmath/numeric/ode_advanced.hpp:211` | 3 | `/**` Verifica se a jacobiana está completa sem falha. |
+| `symmath::NIntegrationResult::converged` (bool · 0 param) | `include/symmath/numeric/integrate.hpp:46` | 3 | `/**` Verifica se a integração convergiu sem falha tipada. |
+| `symmath::NSumResult::converged` (bool · 0 param) | `include/symmath/numeric/sum.hpp:46` | 3 | `/**` Verifica se a soma convergiu sem falha tipada. |
+| `symmath::NumericalResult::converged` (bool · 0 param) | `include/symmath/numeric/result.hpp:71` | 3 | `/**` Verifica se a convergência é afirmativa. |
+| `symmath::NumericalResult::trusted_value` (std::optional<Rational> · 0 param) | `include/symmath/numeric/result.hpp:78` | 1 | `/**` Devolve o valor racional confiável do resultado. |
+| `symmath::NumvEvaluated::refusal_name_or_empty` (const char* · 0 param) | `include/symmath/numeric/transcendent.hpp:124` | 3 | `/**` Devolve o nome da recusa, ou "" quando a avaliação está disponível. |
+| `symmath::OdeEventsOutcome::resolved` (bool · 0 param) | `include/symmath/numeric/ode_advanced.hpp:105` | 3 | `/**` Verifica se há cruzamentos resolvidos sem falha. |
+| `symmath::OdeSolution::converged` (bool · 0 param) | `include/symmath/numeric/ode.hpp:112` | 3 | `/**` Verifica se a solução convergiu sem falha tipada. |
+| `symmath::OptimizationResult::converged` (bool · 0 param) | `include/symmath/numeric/optimize.hpp:43` | 3 | `/**` Verifica se a otimização convergiu sem falha tipada. |
+| `symmath::RootsResult::converged` (bool · 0 param) | `include/symmath/numeric/roots.hpp:50` | 3 | `/**` Verifica se a varredura concluiu dentro do orçamento sem falha. |
+| `symmath::ShootingOutcome::resolved` (bool · 0 param) | `include/symmath/numeric/ode_advanced.hpp:157` | 1 | `/**` Verifica se o resultado de shooting foi integrado sem falha. |
+| `symmath::TranscendentDigits::refusal_name_or_empty` (const char* · 0 param) | `include/symmath/numeric/transcendent.hpp:58` | 3 | `/**` Devolve o nome da recusa, ou "" quando a digitalização está disponível. |
+| `symmath::bound_kind_name` (const char* · 1 param) | `include/symmath/numeric/value.hpp:39` | 1 | `/**` Devolve o nome diagnóstico do tipo de cota de erro. |
+| `symmath::bvp_shooting` (ShootingOutcome · 2 param) | `include/symmath/numeric/ode_advanced.hpp:165` | 1 | `/**` Resolve um problema de valor de contorno pelo método de shooting. |
+| `symmath::find_maximum` (OptimizationResult · 4 param) | `include/symmath/numeric/optimize.hpp:76` | 4 | `/**` Encontra um máximo local da função objetivo a partir dos pontos iniciais. |
+| `symmath::find_minimum` (OptimizationResult · 4 param) | `include/symmath/numeric/optimize.hpp:54` | 4 | `/**` Encontra um mínimo local da função objetivo a partir dos pontos iniciais. |
+| `symmath::find_root` (FindRootResult · 3 param) | `include/symmath/numeric/roots.hpp:108` | 3 | `/**` Encontra uma testemunha de raiz a partir dos pontos iniciais. |
+| `symmath::find_root_bracketed` (FindRootResult · 5 param) | `include/symmath/numeric/roots.hpp:119` | 3 | `/**` Encontra uma raiz por bisseção num intervalo com sinal trocado. |
+| `symmath::interpolate` (Result<Approximation> · 3 param) | `include/symmath/numeric/ode.hpp:132` | 2 | `/**` Interpola o valor de uma componente da solução num ponto. |
+| `symmath::locate_ode_events` (OdeEventsOutcome · 3 param) | `include/symmath/numeric/ode_advanced.hpp:116` | 2 | `/**` Localiza cruzamentos de eventos ao longo da solução do sistema. |
+| `symmath::n_integrate` (NIntegrationResult · 3 param) | `include/symmath/numeric/integrate.hpp:56` | 3 | `/**` Integra numericamente o integrando nas faixas iteradas. |
+| `symmath::n_integrate_black_box` (NIntegrationResult · 3 param) | `include/symmath/numeric/integrate.hpp:67` | 3 | `/**` Integra numericamente uma função fornecida por amostras pontuais. |
+| `symmath::n_integrate_contour` (ComplexApproximation · 4 param) | `include/symmath/numeric/integrate.hpp:77` | 4 | `/**` Integra numericamente o integrando ao longo de um contorno no plano complexo. |
+| `symmath::n_maximize` (OptimizationResult · 4 param) | `include/symmath/numeric/optimize.hpp:87` | 4 | `/**` Encontra um máximo local da função objetivo a partir de zero em cada variável. |
+| `symmath::n_minimize` (OptimizationResult · 4 param) | `include/symmath/numeric/optimize.hpp:65` | 4 | `/**` Encontra um mínimo local da função objetivo a partir de zero em cada variável. |
+| `symmath::n_ode_solve` (OdeSolution · 3 param) | `include/symmath/numeric/ode.hpp:122` | 2 | `/**` Resolve um sistema de EDO de valor inicial. |
+| `symmath::n_product` (NSumResult · 6 param) | `include/symmath/numeric/sum.hpp:69` | 4 | `/**` Calcula numericamente o produto do fator sobre o índice dado. |
+| `symmath::n_roots` (RootsResult · 4 param) | `include/symmath/numeric/roots.hpp:89` | 3 | `/**` Encontra as raízes de um polinômio univariado. |
+| `symmath::n_roots_system` (RootsResult · 3 param) | `include/symmath/numeric/roots.hpp:98` | 3 | `/**` Encontra as raízes de um sistema de polinômios. |
+| `symmath::n_sum` (NSumResult · 6 param) | `include/symmath/numeric/sum.hpp:58` | 3 | `/**` Calcula numericamente a soma do termo sobre o índice dado. |
+| `symmath::n_value` (Result<Approximation> · 3 param) | `include/symmath/numeric/value.hpp:147` | 2 | `/**` Avalia a expressão com dígitos declarados quando a trajetória é exata em Q. |
+| `symmath::n_value_complex` (Result<ComplexApproximation> · 3 param) | `include/symmath/numeric/value.hpp:156` | 2 | `/**` Avalia a expressão com dígitos declarados quando a trajetória é exata em Q(i). |
+| `symmath::numeric_status_name` (const char* · 1 param) | `include/symmath/numeric/value.hpp:59` | 1 | `/**` Devolve o nome diagnóstico do status numérico. |
+| `symmath::numeric_warning_name` (const char* · 1 param) | `include/symmath/numeric/value.hpp:78` | 1 | `/**` Devolve o nome diagnóstico do aviso numérico. |
+| `symmath::numerical_method_name` (const char* · 1 param) | `include/symmath/numeric/result.hpp:51` | 1 | `/**` Devolve o nome diagnóstico do método numérico. |
+| `symmath::numv_eval` (NumvEvaluated · 3 param) | `include/symmath/numeric/transcendent.hpp:157` | 2 | `/**` Avalia a árvore estruturalmente propagando trilha exata e aproximada. |
+| `symmath::numv_refusal_name` (const char* · 1 param) | `include/symmath/numeric/transcendent.hpp:115` | 1 | `/**` Devolve o nome canônico ASCII da recusa do avaliador numv. |
+| `symmath::ode_advanced_absence_reason` (const char* · 1 param) | `include/symmath/numeric/ode_advanced.hpp:62` | 1 | `/**` Devolve o literal de ausência nomeada da face avançada de EDO. |
+| `symmath::ode_advanced_available` (bool · 1 param) | `include/symmath/numeric/ode_advanced.hpp:68` | 1 | `/**` Indica se a capacidade da face avançada de EDO está disponível neste build. |
+| `symmath::ode_advanced_face_name` (const char* · 1 param) | `include/symmath/numeric/ode_advanced.hpp:56` | 1 | `/**` Devolve o nome diagnóstico da face avançada de EDO. |
+| `symmath::ode_jacobian` (JacobianOutcome · 1 param) | `include/symmath/numeric/ode_advanced.hpp:221` | 1 | `/**` Calcula a jacobiana simbólica do campo vetorial do sistema. |
+| `symmath::ode_method_name` (const char* · 1 param) | `include/symmath/numeric/ode.hpp:49` | 1 | `/**` Devolve o nome diagnóstico do método de EDO. |
+| `symmath::optimization_scope_name` (const char* · 1 param) | `include/symmath/numeric/optimize.hpp:24` | 1 | `/**` Devolve o nome diagnóstico do escopo de otimização. |
+| `symmath::result_from_approximation` (NumericalResult · 3 param) | `include/symmath/numeric/result.hpp:129` | 2 | `/**` Converte uma aproximação genérica no contrato unificado. |
+| `symmath::result_from_n_integration` (NumericalResult · 1 param) | `include/symmath/numeric/result.hpp:99` | 1 | `/**` Converte um witness de integração numérica no contrato unificado. |
+| `symmath::result_from_n_sum` (NumericalResult · 1 param) | `include/symmath/numeric/result.hpp:111` | 1 | `/**` Converte um witness de soma numérica no contrato unificado. |
+| `symmath::result_from_optimization` (NumericalResult · 1 param) | `include/symmath/numeric/result.hpp:105` | 1 | `/**` Converte um witness de otimização no contrato unificado. |
+| `symmath::results_from_complex` (std::vector<NumericalResult> · 3 param) | `include/symmath/numeric/result.hpp:119` | 3 | `/**` Converte uma aproximação complexa em resultados por componente. |
+| `symmath::results_from_find_root` (std::vector<NumericalResult> · 1 param) | `include/symmath/numeric/result.hpp:86` | 1 | `/**` Converte um witness de busca de raiz em resultados por componente. |
+| `symmath::results_from_roots` (std::vector<NumericalResult> · 1 param) | `include/symmath/numeric/result.hpp:92` | 1 | `/**` Converte um witness de raízes em resultados, usando a primeira raiz. |
+| `symmath::stiffness_diagnosis` (StiffnessDiagnosis · 2 param) | `include/symmath/numeric/ode_advanced.hpp:194` | 1 | `/**` Estima a rigidez do sistema sobre o intervalo. |
+| `symmath::sum_method_name` (const char* · 1 param) | `include/symmath/numeric/sum.hpp:26` | 1 | `/**` Devolve o nome diagnóstico do método de soma. |
+| `symmath::transcendent_refusal_name` (const char* · 1 param) | `include/symmath/numeric/transcendent.hpp:36` | 1 | `/**` Devolve o nome diagnóstico da recusa de transcendente. |
+| `symmath::transcendental_digits` (TranscendentDigits · 2 param) | `include/symmath/numeric/transcendent.hpp:69` | 2 | `/**` Digitaliza uma constante bruta pi ou e com cota de erro honesta. |
+| `symmath::trusted_value` (std::optional<Rational> · 1 param) | `include/symmath/numeric/value.hpp:103` | 1 | `/**` Devolve o valor racional de uma aproximação confiável. |
+
+## Internal (299)
+
+| Funcao | Local | Linhas | Doc |
+|---|---|---:|---|
+| `NumericalResult::trusted_value` (std::optional<Rational> · 0 param) | `src/numeric/result.cpp:28` | 3 | `//` Qualificação explícita: o membro trusted_value() ESCONDE a função livre de mesmo nome na |
+| `symmath::DpPair::abam_blend` (void · 4 param) | `src/numeric/ode.cpp:883` | 9 | `/**` Aplica a combinação ponderada dos termos escalada por h/24. |
+| `symmath::DpPair::abam_correct` (std::vector<double> · 4 param) | `src/numeric/ode.cpp:927` | 8 | `/**` Corrige o estado por AM4 usando a reta do nó predito. |
+| `symmath::DpPair::abam_predict` (std::vector<double> · 3 param) | `src/numeric/ode.cpp:914` | 7 | `/**` Prediz o próximo estado por AB4 a partir das quatro retas do histórico. |
+| `symmath::DpPair::adams_bootstrap_step` (bool · 3 param) | `src/numeric/ode.cpp:957` | 17 | `/**` Executa um passo RK4 na grade multistep enquanto o histórico tem menos de quatro retas. |
+| `symmath::DpPair::adams_commit` (void · 4 param) | `src/numeric/ode.cpp:940` | 12 | `/**` Confirma um passo da grade uniforme, armazenando nó e reta. |
+| `symmath::DpPair::adams_grid_size` (std::optional<long long> · 1 param) | `src/numeric/ode.cpp:998` | 6 | `/**` Calcula o tamanho da grade uniforme como teto da razão span por passo nominal. |
+| `symmath::DpPair::adams_pece_step` (bool · 3 param) | `src/numeric/ode.cpp:979` | 14 | `/**` Executa um passo PECE com histórico cheio: prediz, avalia, corrige e reamostra. |
+| `symmath::DpPair::adams_prime` (AdamsStart · 7 param) | `src/numeric/ode.cpp:1011` | 15 | `/**` Prepara a corrida Adams com grade uniforme e primeira reta do histórico. |
+| `symmath::DpPair::adams_remember` (void · 2 param) | `src/numeric/ode.cpp:905` | 4 | `/**` Acrecenta uma reta ao histórico Adams, mantendo no máximo quatro retas. |
+| `symmath::DpPair::adaptive_attempt_cap` (long long · 3 param) | `src/numeric/ode.cpp:811` | 6 | `/**` Calcula o teto de tentativas adaptativas a partir do orçamento de avaliações. |
+| `symmath::DpPair::advance_stepper` (Advance · 3 param) | `src/numeric/ode.cpp:751` | 28 | `/**` Executa um passo do integrador adaptativo, rejeitando ou confirmando pela razão de erro. |
+| `symmath::DpPair::dp_commit` (void · 4 param) | `src/numeric/ode.cpp:686` | 11 | `/**` Confirma um passo aceito no estado completo e armazena o nó e a reta. |
+| `symmath::DpPair::dp_control_factor` (double · 1 param) | `src/numeric/ode.cpp:702` | 4 | `/**` Calcula o fator do controlador adaptativo a partir da razão de erro. |
+| `symmath::DpPair::dp_effective_step` (std::optional<double> · 2 param) | `src/numeric/ode.cpp:728` | 7 | `/**` Calcula o passo efetivo aparado para cair exatamente sobre o alvo. |
+| `symmath::DpPair::dp_error_norm` (double · 4 param) | `src/numeric/ode.cpp:628` | 8 | `/**` Calcula a norma local escalada entre as soluções de ordem alta e do par embarcado. |
+| `symmath::DpPair::dp_rat` (Rational · 2 param) | `src/numeric/ode.cpp:575` | 4 | `/**` Converte um numerador e denominador long long em Rational. |
+| `symmath::DpPair::dp_resized_step` (Rational · 2 param) | `src/numeric/ode.cpp:717` | 5 | `/**` Redimensiona o passo por um fator como racional de denominador limitado. |
+| `symmath::DpPair::dp_solution_vector` (std::vector<double> · 4 param) | `src/numeric/ode.cpp:611` | 12 | `/**` Aplica os pesos de solução ao estado e aos estágios. |
+| `symmath::DpPair::dp_weight` (double · 1 param) | `src/numeric/ode.cpp:567` | 3 | `/**` Converte um DpPair em peso double. |
+| `symmath::DpPair::read_tolerance` (bool · 2 param) | `src/numeric/ode.cpp:784` | 22 | `/**` Resolve as tolerâncias absolutas e relativas por chamada, com prioridade explícita, goal e deriva de dígitos. |
+| `symmath::DpPair::right_slope_of` (std::optional<std::vector<double>> · 6 param) | `src/numeric/ode.cpp:674` | 7 | `/**` Devolve a reta nodal à direita do passo, usando o estágio FSAL quando disponível. |
+| `symmath::DpPair::run_adams` (OdeSolution · 4 param) | `src/numeric/ode.cpp:1031` | 35 | `/**` Integra o sistema por Adams PECE AB4/AM4 com bootstrap RK4. |
+| `symmath::DpPair::run_adaptive` (OdeSolution · 5 param) | `src/numeric/ode.cpp:822` | 43 | `/**` Integra o sistema por família adaptativa de Runge-Kutta com tolerâncias por chamada. |
+| `symmath::DpPair::shrink_after_pole` (Advance · 2 param) | `src/numeric/ode.cpp:740` | 6 | `/**` Encolhe o passo pela metade após um polo e informa se ainda há marcha. |
+| `symmath::DpPair::stage_node_time` (Rational · 4 param) | `src/numeric/ode.cpp:584` | 5 | `/**` Calcula o tempo racional exato do nó de um estágio. |
+| `symmath::DpPair::stage_state_from_rows` (std::vector<double> · 5 param) | `src/numeric/ode.cpp:594` | 12 | `/**` Calcula o estado de um estágio combinando estágios anteriores pela família. |
+| `symmath::DpPair::stepper_attempt` (std::optional<DpAttempt> · 8 param) | `src/numeric/ode.cpp:647` | 22 | `/**` Executa uma tentativa completa da família de Runge-Kutta adaptativo. |
+| `symmath::LadderStep::constant_bounds` (std::optional<DigitizedBounds> · 2 param) | `src/numeric/integrate.cpp:584` | 6 | `/**` Digitaliza as duas bordas constantes de uma faixa iterada. |
+| `symmath::LadderStep::digitize_bound` (std::optional<DigitizedBound> · 2 param) | `src/numeric/integrate.cpp:567` | 12 | `/**` Digitaliza uma borda racional ou constante pi/e pura. |
+| `symmath::LadderStep::diverged_result` (NIntegrationResult · 1 param) | `src/numeric/integrate.cpp:428` | 7 | `/**` Monta o resultado divergente com o número de amostras consumidas. |
+| `symmath::LadderStep::edge_scan_result` (NIntegrationResult · 6 param) | `src/numeric/integrate.cpp:440` | 25 | `/**` Integra por escada de cortes a partir de uma borda não avaliável. |
+| `symmath::LadderStep::expr_probe` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:536` | 4 | `/**` Amostra o integrando expressional no ponto racional dado via contexto. |
+| `symmath::LadderStep::integrate_kernel` (NIntegrationResult · 7 param) | `src/numeric/integrate.cpp:473` | 52 | `/**` Integra por Simpson adaptativo sobre [lo, hi]. |
+| `symmath::LadderStep::ladder_step` (LadderStep · 3 param) | `src/numeric/integrate.cpp:380` | 11 | `/**` Avalia se um incremento da escada certifica a cauda geométrica. |
+| `symmath::LadderStep::scan_ladder` (ScanVerdict · 7 param) | `src/numeric/integrate.cpp:396` | 26 | `/**` Percorre a escada de cortes até certificar a integral ou esgotar o teto. |
+| `symmath::LevelRun::run_level` (LevelRun · 9 param) | `src/numeric/integrate.cpp:340` | 21 | `/**` Executa um degrau da escada entre os cortes do nível dado. |
+| `symmath::absent` (Approximation · 0 param) | `src/numeric/value.cpp:58` | 1 | `/**` Devolve uma aproximação ausente sem alegação, com bound Unknown. |
+| `symmath::absent_named` (FindRootResult · 4 param) | `src/numeric/roots.cpp:90` | 6 | `/**` Monta um FindRootResult de ausência com motivo nomeado. |
+| `symmath::absent_root` (FindRootResult · 3 param) | `src/numeric/roots.cpp:78` | 7 | `/**` Monta um FindRootResult de ausência sem ponto. |
+| `symmath::absent_sum` (NSumResult · 0 param) | `src/numeric/sum.cpp:240` | 5 | `/**` Monta um resultado de ausência declarado. |
+| `symmath::accelerated_sum` (NSumResult · 5 param) | `src/numeric/sum.cpp:370` | 22 | `/**` Roteia o caminho semi-infinito pelas rotas medidas de aceleração. |
+| `symmath::accumulate` (Accumulator · 7 param) | `src/numeric/sum.cpp:67` | 12 | `/**` Acumula parcelas exatas de termo no intervalo racional dado. |
+| `symmath::advance_once` (Advance · 2 param) | `src/numeric/ode.cpp:356` | 20 | `/**` Executa um passo RK4 sobre o estado completo, usando o passo efetivo aparado ao alvo. |
+| `symmath::alternating_publication` (NSumResult · 4 param) | `src/numeric/sum.cpp:332` | 12 | `/**` Publica a rota AlternatingSigns com centro na última parcial e raio medido. |
+| `symmath::append_node` (void · 4 param) | `src/numeric/ode.cpp:289` | 10 | `/**` Acrecenta um nó racional com os valores do estado ao interpolante. |
+| `symmath::append_quadratic_pair` (void · 2 param) | `src/numeric/roots.cpp:513` | 8 | `/**` Acrecenta o par complexo conjugado de uma quadrática ao resultado. |
+| `symmath::append_slope` (void · 3 param) | `src/numeric/ode.cpp:304` | 9 | `/**` Acrecenta derivadas nodais amostradas ao interpolante quando as linhas densas foram inicializadas. |
+| `symmath::arctan_inverse` (std::pair<Frac, Frac> · 2 param) | `src/numeric/transcendent.cpp:133` | 14 | `/**` Calcula arctan(1/x) truncado na escala dada pela série de Leibniz. |
+| `symmath::assemble_result` (OptimizationResult · 2 param) | `src/numeric/optimize.cpp:183` | 15 | `/**` Monta o resultado de otimização a partir do estado da busca. |
+| `symmath::assemble_value` (Approximation · 3 param) | `src/numeric/integrate.cpp:235` | 6 | `/**` Monta uma Approximation Estimated a partir do acumulado e da soma de erros. |
+| `symmath::bb_probe` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:642` | 6 | `/**` Amostra a função caixa-preta no ponto racional dado via contexto. |
+| `symmath::below_resolution` (bool · 1 param) | `src/numeric/optimize.cpp:132` | 5 | `/**` Verifica se todos os passos da busca estão abaixo da resolução mínima. |
+| `symmath::bisect` (BracketWitness · 8 param) | `src/numeric/roots.cpp:134` | 35 | `/**` Executa bisseção racional sobre intervalo com sinal trocado. |
+| `symmath::bound_is_rational_shape` (bool · 1 param) | `src/numeric/integrate.cpp:773` | 14 | `/**` Verifica se a borda dependente está na forma aritmética racional composicional. |
+| `symmath::bound_kind_name` (const char* · 1 param) | `src/numeric/value.cpp:17` | 8 | ↪ doc na declaração (header) |
+| `symmath::bracket_index` (std::size_t · 2 param) | `src/numeric/ode.cpp:383` | 8 | `/**` Encontra o índice do passo que cerca o ponto em nós monótonos, em qualquer sentido de marcha. |
+| `symmath::bridge_component` (NumericalResult · 5 param) | `src/numeric/result.cpp:39` | 15 | `/**` Converte um componente de aproximação no contrato unificado. |
+| `symmath::bvp_shooting` (ShootingOutcome · 2 param) | `src/numeric/ode_advanced.cpp:129` | 36 | ⚠️ **sem doc** |
+| `symmath::cauchy_bound` (std::optional<Rational> · 2 param) | `src/numeric/roots.cpp:198` | 9 | `/**` Calcula a cota de Cauchy dos coeficientes pelo núcleo denso único. |
+| `symmath::classify` (void · 3 param) | `src/numeric/integrate.cpp:246` | 27 | `/**` Classifica o halt do kernel em status, falha e avisos do resultado. |
+| `symmath::coeff_at` (Rational · 2 param) | `src/numeric/roots.cpp:215` | 4 | `/**` Devolve o coeficiente de um expoente, ou zero quando ausente. |
+| `symmath::consume_sample` (void · 8 param) | `src/numeric/roots.cpp:442` | 18 | `/**` Consome uma amostra da grade: zero vira raiz exata e troca de sinal dispara bisseção. |
+| `symmath::coordinate_witness` (ComplexApproximation · 2 param) | `src/numeric/optimize.cpp:171` | 5 | `/**` Monta a testemunha complexa de uma coordenada racional. |
+| `symmath::coupled_shape` (std::optional<CoupledShape> · 1 param) | `src/numeric/ode.cpp:117` | 22 | `/**` Pareia cada unknown com exatamente uma equação de primeira ordem, na ordem declarada. |
+| `symmath::cut_at` (Rational · 2 param) | `src/numeric/integrate.cpp:278` | 4 | `/**` Calcula o corte exato width / 4^level da escada. |
+| `symmath::default_starts` (std::vector<StartPoint> · 1 param) | `src/numeric/optimize.cpp:221` | 5 | `/**` Cria os pontos iniciais padrão, com zero em cada variável. |
+| `symmath::dense_available` (bool · 2 param) | `src/numeric/ode.cpp:1112` | 4 | `/**` Verifica se a linha densa da componente está alinhada aos nós. |
+| `symmath::derivative_row_for` (bool · 2 param) | `src/numeric/ode.cpp:104` | 8 | `/**` Verifica se a equação é uma linha de primeira ordem para o unknown dado. |
+| `symmath::diagonal_plan` (bool · 3 param) | `src/numeric/roots.cpp:729` | 18 | `/**` Verifica se as equações formam um plano diagonal, uma por variável distinta. |
+| `symmath::direct_result` (NSumResult · 1 param) | `src/numeric/sum.cpp:226` | 9 | `/**` Monta o resultado exato de uma acumulação direta completa. |
+| `symmath::double_accumulation` (NSumResult · 4 param) | `src/numeric/sum.cpp:278` | 26 | `/**` Acumula em double quando a avaliação exata não cobre o termo. |
+| `symmath::double_of` (double · 1 param) | `src/numeric/ode.cpp:318` | 4 | `/**` Converte um racional em double, com zero quando não convertível. |
+| `symmath::dp_effective_step` (std::optional<double> · 2 param) | `src/numeric/ode.cpp:349` | 1 | `//` Declaração adiantada: o CORTE DE FRONTEIRA é o MESMO mecanismo já validado nas famílias |
+| `symmath::edge_signature_ok` (bool · 7 param) | `src/numeric/integrate.cpp:308` | 7 | `/**` Verifica a assinatura de decaimento nas bordas ruins do intervalo. |
+| `symmath::estimated_result` (NSumResult · 4 param) | `src/numeric/sum.cpp:209` | 12 | `/**` Publica um resultado com cota Estimated a partir de centro e raio medidos. |
+| `symmath::eval_dependent_bound` (std::optional<Rational> · 4 param) | `src/numeric/integrate.cpp:824` | 42 | `/**` Avalia exatamente uma borda dependente nas coordenadas já vinculadas. |
+| `symmath::exact_real_trajectory` (std::optional<Rational> · 1 param) | `src/numeric/value.cpp:72` | 3 | `/**` Avalia a trajetória real exata compartilhada por n_value e n_value_complex. |
+| `symmath::exact_trajectory` (std::optional<Rational> · 1 param) | `src/numeric/value.cpp:64` | 3 | `/**` Avalia a trajetória exata de uma expressão fechada em Q. |
+| `symmath::exp_series` (std::pair<Frac, Frac> · 1 param) | `src/numeric/transcendent.cpp:152` | 16 | `/**` Calcula e pela série fatorial com cota rigorosa do resto. |
+| `symmath::expr_refs_var` (bool · 2 param) | `src/numeric/integrate.cpp:739` | 7 | `/**` Verifica se a expressão referencia a variável dada recursivamente. |
+| `symmath::extend_product` (void · 3 param) | `src/numeric/roots.cpp:639` | 14 | `/**` Amplia o produto cartesiano incremental com teto explícito de pontos. |
+| `symmath::extremum_via_negation` (OptimizationResult · 4 param) | `src/numeric/optimize.cpp:240` | 18 | `/**` Encontra um máximo local minimizando o negativo da função objetivo. |
+| `symmath::fadd` (Frac · 2 param) | `src/numeric/transcendent.cpp:62` | 3 | `/**` Soma duas frações normalizadas. |
+| `symmath::fill_multiplicities` (void · 2 param) | `src/numeric/roots.cpp:385` | 15 | `/**` Preenche as multiplicidades das raízes a partir do polinômio original. |
+| `symmath::find_maximum` (OptimizationResult · 4 param) | `src/numeric/optimize.cpp:261` | 5 | ⚠️ **sem doc** |
+| `symmath::find_minimum` (OptimizationResult · 4 param) | `src/numeric/optimize.cpp:201` | 15 | ⚠️ **sem doc** |
+| `symmath::find_root` (FindRootResult · 3 param) | `src/numeric/roots.cpp:750` | 40 | ⚠️ **sem doc** |
+| `symmath::find_root_bracketed` (FindRootResult · 5 param) | `src/numeric/roots.cpp:791` | 52 | ⚠️ **sem doc** |
+| `symmath::finite_accumulation` (NSumResult · 5 param) | `src/numeric/sum.cpp:309` | 8 | `/**` Acumula sobre operandos finitos, tentando o caminho exato e depois o double. |
+| `symmath::finite_operands` (std::optional<std::array<Rational, 3>> · 4 param) | `src/numeric/sum.cpp:262` | 11 | `/**` Extrai os operandos finitos racionais de índice, extremos e passo. |
+| `symmath::finite_sample` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:142` | 13 | `/**` Amostra um ponto finito, contando a avaliação no kernel. |
+| `symmath::fmul` (Frac · 2 param) | `src/numeric/transcendent.cpp:78` | 3 | `/**` Multiplica duas frações normalizadas. |
+| `symmath::fn_error_bound` (FnErrorBound · 3 param) | `src/numeric/transcendent.cpp:898` | 71 | `/**` Calcula a cota de Lipschitz de f sobre o intervalo de erro do argumento. |
+| `symmath::frac_to_double` (double · 2 param) | `src/numeric/transcendent.cpp:118` | 4 | `/**` Converte a fração num/den em double pela divisão dos inteiros convertidos. |
+| `symmath::frac_to_double` (double · 1 param) | `src/numeric/transcendent.cpp:127` | 1 | `/**` Converte uma Frac em double delegando à versão num/den. |
+| `symmath::fsub` (Frac · 2 param) | `src/numeric/transcendent.cpp:70` | 3 | `/**` Subtrai duas frações normalizadas. |
+| `symmath::gauss_coeff_at` (GaussianValue · 2 param) | `src/numeric/roots.cpp:279` | 4 | `/**` Devolve o coeficiente gaussiano de um expoente, ou zero gaussiano quando ausente. |
+| `symmath::gauss_poly_value` (GaussianValue · 2 param) | `src/numeric/roots.cpp:288` | 7 | `/**` Avalia um polinômio gaussiano por Horner em Q(i). |
+| `symmath::gauss_poly_value_rational` (GaussianValue · 2 param) | `src/numeric/roots.cpp:300` | 5 | `/**` Avalia um polinômio de coeficientes racionais em um ponto gaussiano. |
+| `symmath::halt_rank` (int · 1 param) | `src/numeric/integrate.cpp:707` | 10 | `/**` Atribui um posto de severidade ao halt da integração. |
+| `symmath::has_rational_bounds` (bool · 1 param) | `src/numeric/ode_advanced.cpp:72` | 5 | `/**` Verifica se ambas as bordas do intervalo são racionais. |
+| `symmath::hermite_segment` (Approximation · 4 param) | `src/numeric/ode.cpp:1121` | 20 | `/**` Interpola por Hermite cúbica no segmento entre nós consecutivos. |
+| `symmath::init_kernel` (QuadKernel · 4 param) | `src/numeric/integrate.cpp:320` | 13 | `/**` Inicializa o kernel de Simpson adaptativo sobre [lo, hi]. |
+| `symmath::int_to_double` (double · 1 param) | `src/numeric/transcendent.cpp:93` | 20 | `/**` Converte Integer em double cortando bits altos e somando o resíduo escalado. |
+| `symmath::interpolate` (Result<Approximation> · 3 param) | `src/numeric/ode.cpp:1142` | 24 | ↪ doc na declaração (header) |
+| `symmath::interval_width` (double · 2 param) | `src/numeric/integrate.cpp:100` | 4 | `/**` Calcula a largura do intervalo [a, b] em double. |
+| `symmath::level_sample` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:918` | 6 | `/**` Vincula a coordenada de um nível e desce para a próxima dimensão ou amostra. |
+| `symmath::linear_interpolation` (Approximation · 3 param) | `src/numeric/ode.cpp:397` | 17 | `/**` Interpola linearmente entre os nós que cercam o ponto em aritmética racional exata. |
+| `symmath::locate_ode_events` (OdeEventsOutcome · 3 param) | `src/numeric/ode_advanced.cpp:90` | 38 | ↪ doc na declaração (header) |
+| `symmath::make_frac` (Frac · 2 param) | `src/numeric/transcendent.cpp:49` | 6 | `/**` Normaliza uma fração p/q com denominador positivo, reduzindo pelo gcd. |
+| `symmath::mark_failure` (void · 3 param) | `src/numeric/integrate.cpp:160` | 4 | `/**` Classifica uma falha de amostra na borda ou no interior do domínio. |
+| `symmath::measured_ratio_bound` (std::optional<Rational> · 1 param) | `src/numeric/sum.cpp:149` | 12 | `/**` Mede a última razão de módulos quando as razões são não crescentes e menores que 1. |
+| `symmath::midpoint` (Rational · 2 param) | `src/numeric/integrate.cpp:109` | 1 | `/**` Calcula o ponto médio racional de a e b. |
+| `symmath::monotone_nodes` (bool · 1 param) | `src/numeric/ode.cpp:1101` | 6 | `/**` Verifica se os nós são monótonos em ordem de marcha, ascendente ou descendente. |
+| `symmath::multiple_root_deflation` (Expression · 2 param) | `src/numeric/roots.cpp:369` | 11 | `/**` Remove o fator comum com a derivada para expor raízes múltiplas como simples. |
+| `symmath::multiplicity_of` (long long · 2 param) | `src/numeric/roots.cpp:253` | 12 | `/**` Conta quantas vezes (x - r) divide o polinômio, com teto de 64 passos. |
+| `symmath::multiplicity_of_gauss` (long long · 2 param) | `src/numeric/roots.cpp:310` | 22 | `/**` Conta a multiplicidade de uma raiz gaussiana exata por síntese de Ruffini em Q(i). |
+| `symmath::n_integrate` (NIntegrationResult · 3 param) | `src/numeric/integrate.cpp:602` | 31 | ⚠️ **sem doc** |
+| `symmath::n_integrate_black_box` (NIntegrationResult · 3 param) | `src/numeric/integrate.cpp:657` | 19 | ⚠️ **sem doc** |
+| `symmath::n_integrate_contour` (ComplexApproximation · 4 param) | `src/numeric/integrate.cpp:1064` | 6 | ⚠️ **sem doc** |
+| `symmath::n_integrate_ndim` (NIntegrationResult · 4 param) | `src/numeric/integrate.cpp:596` | 4 | ⚠️ **sem doc** |
+| `symmath::n_integrate_ndim` (NIntegrationResult · 4 param) | `src/numeric/integrate.cpp:651` | 4 | `//` Forward declarations da fatia [SPRINT-2/L2] (definições no bloco multidimensional abaixo): |
+| `symmath::n_integrate_ndim` (NIntegrationResult · 4 param) | `src/numeric/integrate.cpp:989` | 72 | `/**` Integra em várias dimensões por quadratura adaptativa aninhada. |
+| `symmath::n_maximize` (OptimizationResult · 4 param) | `src/numeric/optimize.cpp:267` | 5 | ⚠️ **sem doc** |
+| `symmath::n_minimize` (OptimizationResult · 4 param) | `src/numeric/optimize.cpp:227` | 5 | ⚠️ **sem doc** |
+| `symmath::n_ode_solve` (OdeSolution · 3 param) | `src/numeric/ode.cpp:1069` | 27 | ⚠️ **sem doc** |
+| `symmath::n_product` (NSumResult · 6 param) | `src/numeric/sum.cpp:416` | 6 | ⚠️ **sem doc** |
+| `symmath::n_roots` (RootsResult · 4 param) | `src/numeric/roots.cpp:557` | 44 | ⚠️ **sem doc** |
+| `symmath::n_roots_system` (RootsResult · 3 param) | `src/numeric/roots.cpp:656` | 26 | ⚠️ **sem doc** |
+| `symmath::n_sum` (NSumResult · 6 param) | `src/numeric/sum.cpp:411` | 4 | ⚠️ **sem doc** |
+| `symmath::n_value` (Result<Approximation> · 3 param) | `src/numeric/value.cpp:83` | 13 | ⚠️ **sem doc** |
+| `symmath::n_value_complex` (Result<ComplexApproximation> · 3 param) | `src/numeric/value.cpp:97` | 24 | ⚠️ **sem doc** |
+| `symmath::newton_component` (ComponentNewton · 5 param) | `src/numeric/roots.cpp:701` | 23 | `/**` Executa Newton por componente a partir de um ponto racional. |
+| `symmath::newton_once` (NewtonStep · 6 param) | `src/numeric/roots.cpp:539` | 15 | `/**` Executa um passo de Newton racional exato. |
+| `symmath::num_detail::bound_value_of` (std::optional<double> · 2 param) | `src/numeric/num_detail.cpp:842` | 6 | `/**` Busca o valor vinculado de um símbolo nos bindings. |
+| `symmath::num_detail::combine` (std::optional<double> · 5 param) | `src/numeric/num_detail.cpp:676` | 12 | `/**` Combina operandos com operador duplo em ordem de avaliação fixa. |
+| `symmath::num_detail::decimal_unit` (Rational · 1 param) | `src/numeric/num_detail.cpp:1076` | 4 | ↪ doc na declaração (header) |
+| `symmath::num_detail::decimal_unit` (Rational · 1 param) | `src/numeric/num_detail.hpp:149` | 1 | `/**` Calcula 10 elevado a menos dígitos como racional exato. |
+| `symmath::num_detail::digamma_positive` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:378` | 14 | `/**` Calcula digamma psi(z) para z>0 por recorrência e assintótica. |
+| `symmath::num_detail::digamma_real` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:393` | 9 | ↪ doc na declaração (header) |
+| `symmath::num_detail::digamma_real` (std::optional<double> · 1 param) | `src/numeric/num_detail.hpp:58` | 1 | `/**` Calcula a função digamma psi(z) para z real fora dos polos. |
+| `symmath::num_detail::double_product` (double · 2 param) | `src/numeric/num_detail.cpp:832` | 1 | `/**` Multiplica dois valores double. |
+| `symmath::num_detail::double_sum` (double · 2 param) | `src/numeric/num_detail.cpp:827` | 1 | `/**` Soma dois valores double. |
+| `symmath::num_detail::effective_digits` (long long · 1 param) | `src/numeric/num_detail.cpp:940` | 7 | ↪ doc na declaração (header) |
+| `symmath::num_detail::effective_digits` (long long · 1 param) | `src/numeric/num_detail.hpp:143` | 1 | `/**` Calcula os dígitos efetivos de NumericOptions. |
+| `symmath::num_detail::ei_series` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:39` | 32 | `/**` Calcula Ei(x) por série direta ou fração continuada de Lentz. |
+| `symmath::num_detail::equation_as_function` (std::optional<Expression> · 1 param) | `src/numeric/num_detail.cpp:964` | 7 | ↪ doc na declaração (header) |
+| `symmath::num_detail::equation_as_function` (std::optional<Expression> · 1 param) | `src/numeric/num_detail.hpp:125` | 1 | `/**` Lê uma entrada como função, convertendo igualdade em diferença. |
+| `symmath::num_detail::eval_exact` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.cpp:948` | 4 | ↪ doc na declaração (header) |
+| `symmath::num_detail::eval_exact` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.hpp:76` | 2 | `/**` Avalia exatamente a expressão em var=ponto usando aritmética racional. |
+| `symmath::num_detail::eval_fn_exact` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.cpp:762` | 8 | `/**` Avalia exatamente um nó Fn de um argumento por ponto notável. |
+| `symmath::num_detail::eval_gauss` (std::optional<GaussianValue> · 1 param) | `src/numeric/num_detail.cpp:1050` | 4 | ↪ doc na declaração (header) |
+| `symmath::num_detail::eval_gauss` (std::optional<GaussianValue> · 1 param) | `src/numeric/num_detail.hpp:137` | 1 | `/**` Avalia exatamente literais puros em Q(i). |
+| `symmath::num_detail::eval_node` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.cpp:755` | 2 | `//` Caminho EXATO por nó: Adição/Multiplicação reduzem via canon_rat_* (única aritmética racional do |
+| `symmath::num_detail::eval_node` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.cpp:790` | 32 | `/**` Avalia exatamente um nó da árvore em var=ponto por recursão. |
+| `symmath::num_detail::eval_pow_exact` (std::optional<Rational> · 3 param) | `src/numeric/num_detail.cpp:775` | 10 | `/**` Avalia exatamente um nó Pow com expoente inteiro. |
+| `symmath::num_detail::exact_power` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.cpp:266` | 18 | ↪ doc na declaração (header) |
+| `symmath::num_detail::exact_power` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.hpp:113` | 1 | `/**` Calcula potência inteira exata de uma base racional. |
+| `symmath::num_detail::exact_rational_power` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.cpp:311` | 15 | ↪ doc na declaração (header) |
+| `symmath::num_detail::exact_rational_power` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.hpp:119` | 1 | `/**` Calcula potência racional exata quando a raiz da base é exata. |
+| `symmath::num_detail::fn_double` (FnDigitization · 2 param) | `src/numeric/num_detail.cpp:100` | 148 | ↪ doc na declaração (header) |
+| `symmath::num_detail::fn_double` (std::optional<double> · 2 param) | `src/numeric/num_detail.cpp:695` | 40 | `/**` Avalia FnKind em double, devolvendo std::nullopt quando não avaliável. |
+| `symmath::num_detail::fn_double` (FnDigitization · 2 param) | `src/numeric/num_detail.hpp:46` | 1 | `/**` Digitaliza uma função FnKind em double para o argumento dado. |
+| `symmath::num_detail::fn_double_2arg` (FnDigitization · 3 param) | `src/numeric/num_detail.cpp:544` | 53 | ↪ doc na declaração (header) |
+| `symmath::num_detail::fn_double_2arg` (FnDigitization · 3 param) | `src/numeric/num_detail.hpp:52` | 1 | `/**` Digitaliza uma função bivariada FnKind em double. |
+| `symmath::num_detail::fn_notable_value` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.cpp:249` | 16 | ↪ doc na declaração (header) |
+| `symmath::num_detail::fn_notable_value` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.hpp:70` | 1 | `/**` Devolve o valor exato racional de FnKind em um ponto notável. |
+| `symmath::num_detail::free_symbol_ids` (std::vector<Identifier> · 1 param) | `src/numeric/num_detail.cpp:972` | 10 | ↪ doc na declaração (header) |
+| `symmath::num_detail::free_symbol_ids` (std::vector<Identifier> · 1 param) | `src/numeric/num_detail.hpp:131` | 1 | `/**` Coleta os identificadores distintos dos nós Symbol da árvore. |
+| `symmath::num_detail::gauss_flat_real` (std::optional<Rational> · 1 param) | `src/numeric/num_detail.cpp:990` | 7 | `/**` Achata um valor para parte real racional, aceitando Complex com imaginação zero. |
+| `symmath::num_detail::gauss_lit` (std::optional<GaussianValue> · 2 param) | `src/numeric/num_detail.cpp:1002` | 45 | `/**` Reconhece recursivamente literais puros em Q(i) até profundidade máxima 8. |
+| `symmath::num_detail::integer_ratio_double` (double · 2 param) | `src/numeric/num_detail.cpp:618` | 36 | `/**` Converte a razão de inteiros em double sem teto long long. |
+| `symmath::num_detail::integer_root` (std::optional<Integer> · 2 param) | `src/numeric/num_detail.cpp:291` | 17 | `/**` Calcula a raiz n-ésima inteira exata de um inteiro. |
+| `symmath::num_detail::rational_double` (double · 1 param) | `src/numeric/num_detail.cpp:659` | 11 | `/**` Converte um racional em double, usando divisão exata de Integer além da ilha long long. |
+| `symmath::num_detail::rational_of_double` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.cpp:1055` | 15 | ↪ doc na declaração (header) |
+| `symmath::num_detail::rational_of_double` (std::optional<Rational> · 2 param) | `src/numeric/num_detail.hpp:100` | 1 | `/**` Converte um double em representante racional com dígitos decimais. |
+| `symmath::num_detail::rational_to_double` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:932` | 7 | ↪ doc na declaração (header) |
+| `symmath::num_detail::rational_to_double` (std::optional<double> · 1 param) | `src/numeric/num_detail.hpp:106` | 1 | `/**` Converte um racional em double quando o alcance permite. |
+| `symmath::num_detail::same_var` (bool · 2 param) | `src/numeric/num_detail.cpp:605` | 8 | `/**` Verifica se node é o símbolo da variável, com guarda para nulo. |
+| `symmath::num_detail::sample_double` (std::optional<double> · 3 param) | `src/numeric/num_detail.cpp:953` | 4 | ↪ doc na declaração (header) |
+| `symmath::num_detail::sample_double` (std::optional<double> · 3 param) | `src/numeric/num_detail.hpp:83` | 2 | `/**` Amostra a expressão em double em var=ponto. |
+| `symmath::num_detail::sample_double_with` (std::optional<double> · 4 param) | `src/numeric/num_detail.cpp:958` | 5 | ↪ doc na declaração (header) |
+| `symmath::num_detail::sample_double_with` (std::optional<double> · 4 param) | `src/numeric/num_detail.hpp:91` | 3 | `/**` Amostra a expressão em double com símbolos parcialmente vinculados. |
+| `symmath::num_detail::sample_fn` (std::optional<double> · 4 param) | `src/numeric/num_detail.cpp:853` | 18 | `/**` Amostra um nó Fn com bindings opcionais. |
+| `symmath::num_detail::sample_node` (std::optional<double> · 4 param) | `src/numeric/num_detail.cpp:834` | 3 | ⚠️ **sem doc** |
+| `symmath::num_detail::sample_node` (std::optional<double> · 4 param) | `src/numeric/num_detail.cpp:890` | 39 | `/**` Amostra um nó da árvore em var=ponto por recursão, com bindings opcionais. |
+| `symmath::num_detail::sample_pow` (std::optional<double> · 4 param) | `src/numeric/num_detail.cpp:876` | 9 | `/**` Amostra um nó Pow com bindings opcionais. |
+| `symmath::num_detail::si_series` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:689` | 1 | ⚠️ **sem doc** |
+| `symmath::num_detail::si_series` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:740` | 12 | `/**` Calcula Si(x) por série de Taylor. |
+| `symmath::num_detail::si_taylor` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:21` | 13 | `/**` Calcula Si(x) por série de Taylor com recorrência de termos. |
+| `symmath::num_detail::trigamma_real` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:403` | 16 | ↪ doc na declaração (header) |
+| `symmath::num_detail::trigamma_real` (std::optional<double> · 1 param) | `src/numeric/num_detail.hpp:64` | 1 | `/**` Calcula a função trigamma psi1(z) para z real fora dos polos. |
+| `symmath::num_detail::zeta_double_prime_euler_maclaurin` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:455` | 48 | `/**` Calcula a segunda derivada de zeta(s) pela segunda derivada da Euler–Maclaurin. |
+| `symmath::num_detail::zeta_double_prime_reflected` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:508` | 35 | `/**` Calcula a segunda derivada de zeta(s) para s<0 por reflexão. |
+| `symmath::num_detail::zeta_euler_maclaurin` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:76` | 23 | `/**` Calcula zeta(s) por Euler–Maclaurin com cauda assintótica. |
+| `symmath::num_detail::zeta_prime_euler_maclaurin` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:331` | 42 | `/**` Calcula a derivada de zeta(s) pela derivada da Euler–Maclaurin. |
+| `symmath::num_detail::zeta_prime_reflected` (std::optional<double> · 1 param) | `src/numeric/num_detail.cpp:424` | 26 | `/**` Calcula a derivada de zeta(s) para s<0 por reflexão. |
+| `symmath::numeric_status_name` (const char* · 1 param) | `src/numeric/value.cpp:26` | 13 | ↪ doc na declaração (header) |
+| `symmath::numeric_warning_name` (const char* · 1 param) | `src/numeric/value.cpp:40` | 11 | ↪ doc na declaração (header) |
+| `symmath::numerical_method_name` (const char* · 1 param) | `src/numeric/result.cpp:11` | 14 | ↪ doc na declaração (header) |
+| `symmath::numv_assemble` (NumvEvaluated · 2 param) | `src/numeric/transcendent.cpp:518` | 12 | `/**` Monta o resultado final escolhendo a trilha exata, complexa ou aproximada. |
+| `symmath::numv_combine` (NumvStep · 3 param) | `src/numeric/transcendent.cpp:536` | 106 | `/**` Combina dois tracks por operador aritmético, preservando trilhas exata e aproximada. |
+| `symmath::numv_complex_track` (NumvTrack · 5 param) | `src/numeric/transcendent.cpp:311` | 12 | `/**` Monta um track complexo a partir de re, im e cotas parciais. |
+| `symmath::numv_denominator_indistinguishable_from_zero` (bool · 2 param) | `src/numeric/transcendent.cpp:421` | 4 | `/**` Verifica se o denominador é indistinguível de zero na resolução da configuração. |
+| `symmath::numv_eval` (NumvEvaluated · 3 param) | `src/numeric/transcendent.cpp:1218` | 10 | ↪ doc na declaração (header) |
+| `symmath::numv_evaluate_node` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:666` | 1 | ⚠️ **sem doc** |
+| `symmath::numv_evaluate_node` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:974` | 241 | `/**` Avalia um nó da árvore estruturalmente, despachando operadores, potências, complexos e Fn. |
+| `symmath::numv_finish_approx` (NumvEvaluated · 4 param) | `src/numeric/transcendent.cpp:449` | 32 | `/**` Publica um resultado aproximado do avaliador numv com cota de erro. |
+| `symmath::numv_finish_complex` (NumvEvaluated · 2 param) | `src/numeric/transcendent.cpp:486` | 27 | `/**` Publica um resultado complexo do avaliador numv a partir do track. |
+| `symmath::numv_finish_exact` (NumvEvaluated · 3 param) | `src/numeric/transcendent.cpp:430` | 13 | `/**` Publica um resultado exato do avaliador numv. |
+| `symmath::numv_fold_children` (NumvStep · 3 param) | `src/numeric/transcendent.cpp:830` | 10 | `/**` Dobro os filhos de um operador combinando recursivamente. |
+| `symmath::numv_fractional_power` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:667` | 1 | ⚠️ **sem doc** |
+| `symmath::numv_fractional_power` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:673` | 23 | `/**` Calcula potência fracionária real para base positiva com intervalo de erro estritamente positivo. |
+| `symmath::numv_integer_exponent` (NumvStep · 1 param) | `src/numeric/transcendent.cpp:814` | 11 | `/**` Valida um expoente inteiro dentro do teto de iteração. |
+| `symmath::numv_leaf` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:665` | 1 | ⚠️ **sem doc** |
+| `symmath::numv_leaf` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:738` | 71 | `/**` Avalia uma folha numv decidida pelo tipo do nó. |
+| `symmath::numv_power` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:845` | 33 | `/**` Calcula potência inteira por produto iterado da base, com teto de workload. |
+| `symmath::numv_principal_complex_power` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:701` | 32 | `/**` Calcula potência fracionária de ramo principal z^a = exp(a·Log z) para base geral. |
+| `symmath::numv_product_bound` (double · 4 param) | `src/numeric/transcendent.cpp:401` | 4 | `/**` Calcula a cota de erro de produto por valores parciais. |
+| `symmath::numv_quotient_bound` (double · 4 param) | `src/numeric/transcendent.cpp:410` | 6 | `/**` Calcula a cota de erro de quociente com arredondamento da máquina. |
+| `symmath::numv_rational_is_double_exact` (bool · 1 param) | `src/numeric/transcendent.cpp:647` | 17 | `/**` Verifica se um racional converte em double sem perda, pela forma binária. |
+| `symmath::numv_refusal_name` (const char* · 1 param) | `src/numeric/transcendent.cpp:267` | 15 | `//` Ver o contrato no header (homomorfismo do dono + propagação de erro documentada por operador). |
+| `symmath::numv_refuse_eval` (NumvEvaluated · 2 param) | `src/numeric/transcendent.cpp:377` | 7 | `/**` Monta uma avaliação numv recusada com motivo nomeado. |
+| `symmath::numv_step_exponent` (NumvStep · 1 param) | `src/numeric/transcendent.cpp:366` | 6 | `/**` Monta um passo numv bem-sucedido carregando um expoente inteiro. |
+| `symmath::numv_step_fail` (NumvStep · 2 param) | `src/numeric/transcendent.cpp:343` | 7 | `/**` Monta um passo numv falho com recusa e nome de função opcional. |
+| `symmath::numv_step_ok` (NumvStep · 1 param) | `src/numeric/transcendent.cpp:355` | 6 | `/**` Monta um passo numv bem-sucedido a partir de um track. |
+| `symmath::numv_sum_bound` (double · 4 param) | `src/numeric/transcendent.cpp:389` | 7 | `/**` Calcula a cota de erro de soma com arredondamento da máquina. |
+| `symmath::objective_at` (std::optional<double> · 3 param) | `src/numeric/optimize.cpp:65` | 7 | `/**` Amostra a função objetivo no ponto dado. |
+| `symmath::ode_advanced_absence_reason` (const char* · 1 param) | `src/numeric/ode_advanced.cpp:29` | 13 | ↪ doc na declaração (header) |
+| `symmath::ode_advanced_available` (bool · 1 param) | `src/numeric/ode_advanced.cpp:43` | 14 | ↪ doc na declaração (header) |
+| `symmath::ode_advanced_face_name` (const char* · 1 param) | `src/numeric/ode_advanced.cpp:19` | 9 | ↪ doc na declaração (header) |
+| `symmath::ode_jacobian` (JacobianOutcome · 1 param) | `src/numeric/ode_advanced.cpp:186` | 14 | ↪ doc na declaração (header) |
+| `symmath::ode_method_name` (const char* · 1 param) | `src/numeric/ode.cpp:61` | 13 | ↪ doc na declaração (header) |
+| `symmath::optimization_scope_name` (const char* · 1 param) | `src/numeric/optimize.cpp:29` | 7 | ↪ doc na declaração (header) |
+| `symmath::parse_condition` (std::optional<std::tuple<Identifier, Rational, Rational>> · 1 param) | `src/numeric/ode.cpp:144` | 11 | `/**` Lê uma condição como par identificador, âncora e valor racionais. |
+| `symmath::partial_sums_of` (std::vector<Rational> · 1 param) | `src/numeric/sum.cpp:115` | 9 | `/**` Calcula as somas parciais prefixo exatas dos termos medidos. |
+| `symmath::poly_value` (Rational · 2 param) | `src/numeric/roots.cpp:224` | 7 | `/**` Avalia um polinômio por Horner sobre o grau, tratando coeficientes ausentes como zero. |
+| `symmath::pow2` (Integer · 1 param) | `src/numeric/transcendent.cpp:86` | 1 | `/**` Calcula 2 elevado a exponent como Integer. |
+| `symmath::precision_capped` (bool · 1 param) | `src/numeric/integrate.cpp:92` | 3 | `/**` Verifica se a meta de precisão excede a precisão de trabalho da máquina. |
+| `symmath::prepare_range` (PrepVerdict · 5 param) | `src/numeric/integrate.cpp:794` | 25 | `/**` Classifica uma faixa iterada como constante ou dependente. |
+| `symmath::prepare_walk` (bool · 6 param) | `src/numeric/ode.cpp:419` | 31 | `/**` Prepara a marcha de integração a partir da âncora, do passo inicial e das opções. |
+| `symmath::probe_side` (bool · 6 param) | `src/numeric/integrate.cpp:289` | 14 | `/**` Sonda o decaimento do peso eps·\|f\| ao longo da escada numa borda. |
+| `symmath::quadratic_complex_pair` (std::optional<std::pair<Rational, Rational>> · 1 param) | `src/numeric/roots.cpp:491` | 17 | `/**` Calcula o par complexo conjugado de uma quadrática quando a raiz do discriminante é racional. |
+| `symmath::ratio` (Rational · 2 param) | `src/numeric/sum.cpp:90` | 3 | `/**` Calcula a razão a/b preservando o sinal. |
+| `symmath::ratio_publication` (NSumResult · 5 param) | `src/numeric/sum.cpp:350` | 15 | `/**` Publica a rota de razão com cauda geométrica cotada. |
+| `symmath::read_initial` (std::optional<InitialValues> · 2 param) | `src/numeric/ode.cpp:165` | 23 | `/**` Lê condições iniciais suficientes na mesma âncora racional, uma por componente. |
+| `symmath::real_witness` (ComplexApproximation · 3 param) | `src/numeric/roots.cpp:53` | 5 | `/**` Monta uma testemunha real com parte imaginária exata zero. |
+| `symmath::record_root` (void · 3 param) | `src/numeric/roots.cpp:431` | 5 | `/**` Registra uma raiz no estado da varredura, deduplicando a mesma célula. |
+| `symmath::refine` (void · 7 param) | `src/numeric/integrate.cpp:195` | 34 | `/**` Refina um painel de Simpson adaptativo, aceitando-o ou subdividindo-o. |
+| `symmath::resolution_floor` (Rational · 0 param) | `src/numeric/optimize.cpp:89` | 1 | `/**` Calcula a resolução mínima da busca de padrão. |
+| `symmath::resolve_slot` (std::optional<std::pair<Rational, double>> · 4 param) | `src/numeric/integrate.cpp:929` | 8 | `/**` Resolve um slot de borda para valor racional e testemunha de digitalização. |
+| `symmath::result_from_approximation` (NumericalResult · 3 param) | `src/numeric/result.cpp:130` | 8 | ↪ doc na declaração (header) |
+| `symmath::result_from_n_integration` (NumericalResult · 1 param) | `src/numeric/result.cpp:84` | 11 | ↪ doc na declaração (header) |
+| `symmath::result_from_n_sum` (NumericalResult · 1 param) | `src/numeric/result.cpp:106` | 15 | ↪ doc na declaração (header) |
+| `symmath::result_from_optimization` (NumericalResult · 1 param) | `src/numeric/result.cpp:96` | 9 | ↪ doc na declaração (header) |
+| `symmath::results_from_complex` (std::vector<NumericalResult> · 3 param) | `src/numeric/result.cpp:122` | 7 | ↪ doc na declaração (header) |
+| `symmath::results_from_find_root` (std::vector<NumericalResult> · 1 param) | `src/numeric/result.cpp:57` | 13 | ↪ doc na declaração (header) |
+| `symmath::results_from_roots` (std::vector<NumericalResult> · 1 param) | `src/numeric/result.cpp:71` | 10 | ↪ doc na declaração (header) |
+| `symmath::rk4_stages` (RkStages · 6 param) | `src/numeric/ode.cpp:262` | 22 | `/**` Calcula os quatro estágios de RK4 do passo dado. |
+| `symmath::rounded_double_from_positive_frac` (double · 1 param) | `src/numeric/transcendent.cpp:173` | 25 | `/**` Arredonda uma fração positiva para double por aritmética inteira, round-nearest. |
+| `symmath::run_dimension` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:912` | 1 | ⚠️ **sem doc** |
+| `symmath::run_dimension` (std::optional<double> · 2 param) | `src/numeric/integrate.cpp:942` | 40 | `/**` Executa a quadratura 1D de uma dimensão sobre as faixas já vinculadas. |
+| `symmath::run_gauss_scan` (GaussScanOutcome · 4 param) | `src/numeric/roots.cpp:344` | 20 | `/**` Varre o reticulado gaussiano de passo 1/4 dentro da caixa de Cauchy. |
+| `symmath::run_pattern_search` (std::optional<SearchState> · 3 param) | `src/numeric/optimize.cpp:142` | 24 | `/**` Executa a busca por padrão a partir dos pontos iniciais. |
+| `symmath::run_rk4` (OdeSolution · 4 param) | `src/numeric/ode.cpp:455` | 26 | `/**` Integra o sistema por RK4 clássico com passo fixo aparado ao alvo. |
+| `symmath::run_scan` (ScanOutcome · 6 param) | `src/numeric/roots.cpp:466` | 20 | `/**` Varre sinais em grade racional de passo 1/4 dentro da caixa de Cauchy. |
+| `symmath::sample_point` (std::optional<double> · 1 param) | `src/numeric/integrate.cpp:887` | 19 | `/**` Amostra o integrando ou a caixa-preta no ponto completo da dimensão mais interna. |
+| `symmath::sample_slopes` (std::optional<std::vector<double>> · 4 param) | `src/numeric/ode.cpp:221` | 19 | `/**` Amostra todas as retas g_i(x, estado) no nó dado. |
+| `symmath::sample_window` (std::optional<std::vector<Rational>> · 5 param) | `src/numeric/sum.cpp:98` | 12 | `/**` Amostra termos exatos da janela inicial de aceleração. |
+| `symmath::shows_growth` (bool · 1 param) | `src/numeric/sum.cpp:322` | 3 | `/**` Indica evidência medida de crescimento pela comparação do último termo com o primeiro. |
+| `symmath::shrink_after_pole` (Advance · 2 param) | `src/numeric/ode.cpp:350` | 1 | ⚠️ **sem doc** |
+| `symmath::single_unit_order` (std::optional<long long> · 1 param) | `src/numeric/ode.cpp:91` | 8 | `/**` Extrai a ordem única de um Derivative quando é inteira e cabe em long long. |
+| `symmath::state_plus` (std::vector<double> · 3 param) | `src/numeric/ode.cpp:245` | 7 | `/**` Aplica um fator escalar da reta ao estado componente a componente. |
+| `symmath::status_to_halt` (Halt · 1 param) | `src/numeric/integrate.cpp:726` | 8 | `/**` Converte um NumericStatus em halt interno da integração. |
+| `symmath::stiffness_diagnosis` (StiffnessDiagnosis · 2 param) | `src/numeric/ode_advanced.cpp:166` | 19 | ↪ doc na declaração (header) |
+| `symmath::subst_points` (Expression · 3 param) | `src/numeric/optimize.cpp:51` | 9 | `/**` Substitui as variáveis pelo ponto racional dado na expressão. |
+| `symmath::subst_state` (Expression · 4 param) | `src/numeric/ode.cpp:193` | 22 | `/**` Substitui estruturalmente a variável e os estados por valores racionais. |
+| `symmath::sum_method_name` (const char* · 1 param) | `src/numeric/sum.cpp:35` | 10 | ↪ doc na declaração (header) |
+| `symmath::sum_multiplicities` (long long · 1 param) | `src/numeric/roots.cpp:405` | 5 | `/**` Soma as multiplicidades registradas do resultado. |
+| `symmath::sum_or_accelerated` (NSumResult · 6 param) | `src/numeric/sum.cpp:397` | 11 | `/**` Despacha entre acumulação finita e aceleração semi-infinita. |
+| `symmath::sweep` (bool · 1 param) | `src/numeric/optimize.cpp:95` | 32 | `/**` Executa uma varredura coordenada completa, tentando passos em cada coordenada. |
+| `symmath::sweep_coordinate` (CoordinateSweep · 4 param) | `src/numeric/roots.cpp:616` | 15 | `/**` Varre uma equação coordenada por varredura univariada com deflação. |
+| `symmath::synth_divide` (std::optional<CoeffMap> · 2 param) | `src/numeric/roots.cpp:236` | 12 | `/**` Divide o polinômio por (x - r) por síntese de Ruffini. |
+| `symmath::system_absence_reason` (std::optional<const char*> · 1 param) | `src/numeric/ode_advanced.cpp:82` | 5 | `/**` Devolve o motivo de ausência quando o sistema não está declarado. |
+| `symmath::system_is_declared` (bool · 1 param) | `src/numeric/ode_advanced.cpp:64` | 3 | `/**` Verifica se o sistema de EDO está declarado com equações, unknowns e variável. |
+| `symmath::trace_bisection` (void · 6 param) | `src/numeric/roots.cpp:104` | 8 | ⚠️ **sem doc** |
+| `symmath::trace_bisection` (void · 6 param) | `src/numeric/roots.cpp:113` | 2 | ⚠️ **sem doc** |
+| `symmath::trace_panel` (void · 7 param) | `src/numeric/integrate.cpp:173` | 12 | ⚠️ **sem doc** |
+| `symmath::trace_panel` (void · 7 param) | `src/numeric/integrate.cpp:186` | 2 | ⚠️ **sem doc** |
+| `symmath::transcendent_refusal_name` (const char* · 1 param) | `src/numeric/transcendent.cpp:29` | 7 | ↪ doc na declaração (header) |
+| `symmath::transcendental_digits` (TranscendentDigits · 2 param) | `src/numeric/transcendent.cpp:201` | 63 | ↪ doc na declaração (header) |
+| `symmath::trusted_value` (std::optional<Rational> · 1 param) | `src/numeric/value.cpp:78` | 4 | ↪ doc na declaração (header) |
+| `symmath::uncalled_sum` (NSumResult · 1 param) | `src/numeric/sum.cpp:196` | 6 | `/**` Monta um resultado de ausência com o status dado. |
+| `symmath::univariate_view` (— · 2 param) | `src/numeric/roots.cpp:175` | 18 | ⚠️ **sem doc** |
+| `symmath::validated_index_step` (std::optional<std::pair<Expression, Rational>> · 2 param) | `src/numeric/sum.cpp:250` | 7 | `/**` Valida índice símbolo e passo racional não zero. |
+| `symmath::window_alternating_decreasing` (bool · 1 param) | `src/numeric/sum.cpp:129` | 15 | `/**` Verifica se a janela é estritamente alternante em sinal e decrescente em módulo. |
+| `symmath::witness_result` (FindRootResult · 6 param) | `src/numeric/roots.cpp:63` | 10 | `/**` Monta um FindRootResult a partir de uma testemunha real. |
+| `symmath::wynn_estimate` (std::optional<Rational> · 1 param) | `src/numeric/sum.cpp:166` | 24 | `/**` Estima a soma por extrapolação do algoritmo epsilon de Wynn sobre somas parciais exatas. |

@@ -35,7 +35,16 @@ struct RuleResult {
   bool applied = false;
   Expression expression;
 
+  /**
+   * @details Cria um resultado indicando que a regra não se aplicou.
+   * @return RuleResult com applied falso.
+   */
   SYMMATH_API static RuleResult not_applicable() { return RuleResult{}; }
+  /**
+   * @details Cria um resultado indicando que a regra produziu uma forma.
+   * @param value Forma produzida.
+   * @return RuleResult com applied verdadeiro e a forma produzida.
+   */
   SYMMATH_API static RuleResult produced(Expression value) {
     RuleResult result;
     result.applied = true;
@@ -53,35 +62,97 @@ struct Rule {
 
 class RuleSet {
  public:
+  /**
+   * @details Cria um conjunto de regras vazio.
+   * @return RuleSet sem regras.
+   */
   SYMMATH_API RuleSet() = default;
+  /**
+   * @details Cria um conjunto de regras a partir de uma lista de regras.
+   * @param rules Regras iniciais, em ordem.
+   * @return RuleSet com as regras fornecidas.
+   */
   SYMMATH_API explicit RuleSet(std::vector<Rule> rules) : rules_(std::move(rules)) {}
 
+  /**
+   * @details Devolve um conjunto novo com uma regra acrescentada.
+   * @param rule Regra acrescentada.
+   * @return Cópia do conjunto com a nova regra; o conjunto original permanece intacto.
+   */
   SYMMATH_API RuleSet with_rule(Rule rule) const;  // novo conjunto, este intacto
 
+  /**
+   * @details Lista as regras do conjunto em ordem.
+   * @return Referência constante às regras do conjunto.
+   */
   SYMMATH_API const std::vector<Rule>& rules() const { return rules_; }
+  /**
+   * @details Conta as regras do conjunto.
+   * @return Número de regras no conjunto.
+   */
   SYMMATH_API std::size_t size() const { return rules_.size(); }
+  /**
+   * @details Indica se o conjunto de regras está vazio.
+   * @return true quando não há regras.
+   */
   SYMMATH_API bool empty() const { return rules_.empty(); }
 
  private:
   std::vector<Rule> rules_;
 };
 
-/// Presets sonoros do motor por domínio (cada um devolve um RuleSet imutável pronto).
-/// Os presets kMulZero/kReciprocalCancel/kPowZero consultam o canal de hipóteses:
-/// sem ele, bases simbólicas NÃO comprovadamente não-nulas são recusadas (ausência
-/// preferível a palpite); literais ≠0 dispensam declaração.
+/**
+ * @details Cria o conjunto padrão de regras algébricas de identidade.
+ * @return RuleSet com adição de zero, multiplicação por zero e multiplicação por um.
+ * @note As regras de zero consultam hipóteses quando a base simbólica não é comprovadamente não-nula.
+ */
 SYMMATH_API RuleSet algebraic_rules();
+/**
+ * @details Cria o conjunto padrão de regras polinomiais.
+ * @return RuleSet com potência de expoente 1 e potência de expoente 0.
+ */
 SYMMATH_API RuleSet polynomial_rules();
+/**
+ * @details Cria o conjunto padrão de regras racionais.
+ * @return RuleSet com cancelamento recíproco.
+ */
 SYMMATH_API RuleSet rational_rules();
+/**
+ * @details Cria o conjunto padrão de regras trigonométricas.
+ * @return RuleSet com valores trigonométricos de zero para seno, cosseno e tangente.
+ */
 SYMMATH_API RuleSet trigonometric_rules();
+/**
+ * @details Cria o conjunto padrão de regras de números complexos.
+ * @return RuleSet com redução de complexo de parte imaginária zero ao número real.
+ */
 SYMMATH_API RuleSet complex_rules();
+/**
+ * @details Cria o conjunto padrão de regras de funções especiais.
+ * @return RuleSet com valores especiais de zero para exp, log e abs.
+ */
 SYMMATH_API RuleSet special_function_rules();
 
-/// União imutável: conjunto novo, operandos intactos (pureza C1).
+/**
+ * @details Une dois conjuntos de regras sem duplicar identidades.
+ * @param left Primeiro conjunto, preservado em ordem.
+ * @param right Segundo conjunto, acrescentado sem duplicar ids.
+ * @return Conjunto novo com a união deduplicada por RuleId; os operandos permanecem intactos.
+ * @note A deduplicação usa somente o id, pois closures não são comparáveis.
+ */
 SYMMATH_API RuleSet union_of(const RuleSet& left, const RuleSet& right);
-/// Forma operadores de `union_of` (`a | b`).
+/**
+ * @details Une dois conjuntos de regras usando o operador de barra.
+ * @param left Primeiro conjunto.
+ * @param right Segundo conjunto.
+ * @return Mesma união deduplicada por RuleId de union_of.
+ */
 SYMMATH_API RuleSet operator|(const RuleSet& left, const RuleSet& right);
-/// Concatena vários conjuntos em ordem determinística (mesma pureza).
+/**
+ * @details Concatena vários conjuntos de regras em ordem determinística.
+ * @param sets Conjuntos concatenados em ordem.
+ * @return Conjunto novo com os conjuntos unidos na ordem dada.
+ */
 SYMMATH_API RuleSet transformation_rules(std::initializer_list<RuleSet> sets);
 
 struct TransformOptions {
@@ -108,6 +179,11 @@ enum class StopReason {
                  // alignado com limit_exceeded_name(LimitExceeded::MemoryBudget) = "memory-budget"
 };
 
+/**
+ * @details Devolve o nome textual de um motivo de parada do motor de regras.
+ * @param reason Motivo cuja representação textual é pedida.
+ * @return Nome ASCII do motivo ou ? para valor desconhecido.
+ */
 SYMMATH_API const char* stop_reason_name(StopReason reason);  // diagnostico
 
 struct TransformResult {
@@ -120,22 +196,44 @@ struct TransformResult {
   StopReason stop_reason = StopReason::NoRules;
   FailureKind failure = FailureKind::None;   // item 3.3: motivo estruturado
   std::vector<RuleId> applied;   // sequencia de regras aplicadas (auditoria)
+  /**
+   * @details Indica se o motor parou em ponto fixo sem falha.
+   * @return true quando não há falha e stop_reason é FixedPoint.
+   */
   SYMMATH_API bool converged() const { return !is_failure(failure) && stop_reason == StopReason::FixedPoint; }
+  /**
+   * @details Indica se o resultado de transformação registrou uma falha tipada.
+   * @return true quando failure não é None.
+   */
   SYMMATH_API bool failed() const { return is_failure(failure); }
 };
 
-/// Transformação dirigida por regras com limites padrão (`TransformOptions{}`).
-/// CANAL HONESTO: leia `failed()` antes de interpretar `stop_reason` — quando falha,
-/// apenas failure+stop_reason significam; `.expression` ecoa a forma observada (D14).
-/// Ex.: estabilizar sob ciclo detectado chega como StopReason::CycleDetected + FailureKind estruturado.
+/**
+ * @details Transforma uma expressão com regras e opções padrão.
+ * @param expression Expressão transformada.
+ * @param rules Conjunto de regras aplicado.
+ * @return TransformResult com a forma final, iterações, nós, motivo de parada, falha e regras aplicadas.
+ * @note Leia failed() antes de interpretar stop_reason; quando há falha, apenas failure e stop_reason são significativos.
+ */
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules);
-/// Variante com opções explícitas (iterações/nós/detecção de ciclo).
+/**
+ * @details Transforma uma expressão com regras e opções explícitas.
+ * @param expression Expressão transformada.
+ * @param rules Conjunto de regras aplicado.
+ * @param options Iterações, nós, detecção de ciclo e orçamento de memória.
+ * @return TransformResult com a forma final, iterações, nós, motivo de parada, falha e regras aplicadas.
+ */
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options);
-// [DEC-13] Overload ADITIVO: liga as hipóteses do chamador ao TransformContext::assumptions
-// (campo já existente). Os presets sonoros kMulZero/kReciprocalCancel/kPowZero consultam esse
-// canal: sem ele, bases simbólicas NÃO comprovadamente não-nulas são recusadas (ausência
-// preferível a palpite); literais numéricos ≠0 dispensam declaração.
+/**
+ * @details Transforma uma expressão com regras, opções e hipóteses do chamador.
+ * @param expression Expressão transformada.
+ * @param rules Conjunto de regras aplicado.
+ * @param options Iterações, nós, detecção de ciclo e orçamento de memória.
+ * @param assumptions Hipóteses vigentes na rodada.
+ * @return TransformResult com a forma final, iterações, nós, motivo de parada, falha e regras aplicadas.
+ * @note As hipóteses chegam ao contexto das regras, permitindo provas de não nulidade de bases simbólicas.
+ */
 SYMMATH_API TransformResult transform(const Expression& expression, const RuleSet& rules,
                           const TransformOptions& options, const Assumptions& assumptions);
 

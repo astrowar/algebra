@@ -14,17 +14,19 @@ namespace symmath {
 
 namespace {
 
-// [ROAD-002/SYM-005] Fold TRIVIAL das entradas do produto matricial: identidade e zero caem
-// como identidades definicionais (A·I=A, coluna nula ⇒ 0) e racionais puros combinam EXATOS
-// via canon_rat_* (única verdade aritmética da biblioteca). Nada além disso: normalização de
-// polinômios continua sendo papel exclusivo do poly_canon/expand — este fold NÃO redistribui
-// produtos nem reescreve formas (x·x⁻¹ permanece como está: ausência honesta de domínio).
+/**
+ * @details Lê um racional exato de um literal Rational.
+ * @return Racional, ou nullopt se não é literal Rational.
+ */
 std::optional<Rational> exact_rational(const Expression& expr) {
   if (!expr.is_null() && expr.type() == NodeType::Rational) return expr.rational_value();
   return std::nullopt;
 }
 
-// Produto binário: lado zero anula, lado um desaparece, dois racionais combinam.
+/**
+ * @details Multiplica dois fatores com fold trivial (zero anula, um desaparece, racionais combinam).
+ * @return Produto dobrado ou nó mul.
+ */
 Expression fold_product(const Expression& left_factor, const Expression& right_factor) {
   const auto lv = exact_rational(left_factor);
   const auto rv = exact_rational(right_factor);
@@ -39,7 +41,10 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
   return canon_rat_expr(coeff);
 }
 
-// Soma com fold: termos zero são descartados pelo chamador; racionais acumulam EXATOS.
+/**
+ * @details Acumula uma soma com fold (racionais somam exatos).
+ * @return Acumulado.
+ */
 Expression accumulate_folded(const Expression& accumulator, const Expression& term) {   // [CONSTREF] só lê o acumulado
   if (accumulator.is_null()) return term;
   const auto av = exact_rational(accumulator);
@@ -48,14 +53,22 @@ Expression accumulate_folded(const Expression& accumulator, const Expression& te
   return add({accumulator, term});
 }
 
+/**
+ * @details Indica se ambas as dimensões são positivas.
+ * @return true se rows > 0 e cols > 0.
+ */
 bool require_dimensions(long long rows, long long cols) { return rows > 0 && cols > 0; }
 
 // Tag da ponte Matrix↔Expression ([BUG-07]): token reservado pela convenção do módulo — o gate
 // de custom_function já recusa colisões com o catálogo nativo ("Matrix" não está nele).
 constexpr std::string_view kBridgeTag = "Matrix";
 
-// Coordenadas aqui sao SEMPRE 1-based (mesma convencao do Index); o deslocamento para 0-based
-// acontece unica e exclusivamente neste ponto.
+/**
+ * @details Lê uma entrada por coordenadas 1-based.
+ * @param row Linha, base 1.
+ * @param column Coluna, base 1.
+ * @return Entrada na posição (row, column).
+ */
 Expression entry_or_null(const std::vector<Vector>& data, long long row, long long column) {
   return data[static_cast<std::size_t>(row - 1)][static_cast<std::size_t>(column - 1)];
 }
@@ -80,8 +93,11 @@ Result<Matrix> Matrix::from_rows(const std::vector<Vector>& rows) {
 }
 
 namespace {
-// Construtor interno sem validacao: chamadores pre-validam dimensoes e functor.
-// Monta as linhas como vector<Vector> e delega a from_rows (uniforme por construcao).
+/**
+ * @details Monta uma matriz sem validação avaliando build linha a linha.
+ * @return Matriz.
+ * @note Chamadores pré-validam dimensões e functor.
+ */
 Matrix build_function(long long rows, long long cols,
                       const std::function<Expression(long long, long long)>& build) {
   std::vector<Vector> data;
@@ -221,14 +237,18 @@ Expression to_expression(const Matrix& matrix) {
 
 namespace {
 
+/**
+ * @details Indica se um valor é um nó de ponte Matrix da AST.
+ * @return true se é custom_function com nome Matrix.
+ */
 bool is_bridge_node(const Expression& value) {
   return is_custom_function(value) && custom_function_name(value).text() == kBridgeTag;
 }
 
-// Leitura da forma autodescritiva: contagens declaradas DEVEM ser structuralmente iguais a
-// number(rows)·number(cols) derivadas dos dados (sem segunda verdade aritmética — a mesma fábrica
-// number() valida escrita e leitura). Invariante de from_rows: zero linhas ⇒ zero colunas,
-// portanto payload vazio só representa a forma 0×0.
+/**
+ * @details Lê um nó autodescritivo Matrix(r, c, dados) verificando as contagens declaradas.
+ * @return Matriz, ou nullopt se tag, payload ou contagens inválidos.
+ */
 std::optional<Matrix> read_tagged_matrix(const Expression& value) {
   if (!is_bridge_node(value)) return std::nullopt;
   if (ast_arg_count(value) != 3 || !is_list(ast_arg_at(value, 2))) return std::nullopt;
@@ -377,14 +397,18 @@ Result<Matrix> matrix_power(const Matrix& matrix, long long exponent) {
 
 namespace {
 
-// [DEC-48] Aritmetica aditiva/escalar publica. Politicas de dimensao/fold e a politica D-index
-// estao declaradas no comentario-contrato do header (include/symmath/linalg/matrix.hpp).
+/**
+ * @details Indica se duas matrizes têm a mesma forma (rows e cols).
+ * @return true se rows e cols são idênticos.
+ */
 bool require_same_shape(const Matrix& left, const Matrix& right) {
   return left.rows() == right.rows() && left.cols() == right.cols();
 }
 
-// Soma elementar com o MESMO fold definicional do matmul: zero some, racionais combinam EXATOS,
-// simbolicos viram no de composicao sem canonicalizacao (MAT-NOTA vale aqui tambem).
+/**
+ * @details Soma dois termos com fold (zero some, racionais combinam).
+ * @return Soma.
+ */
 Expression fold_sum(const Expression& left_term, const Expression& right_term) {
   const auto lv = exact_rational(left_term);
   const auto rv = exact_rational(right_term);
@@ -393,14 +417,20 @@ Expression fold_sum(const Expression& left_term, const Expression& right_term) {
   return accumulate_folded(left_term, right_term);
 }
 
-// Inversao aditiva de UMA entrada: racionais negam EXATOS; simbolicos usam o operator- canonico.
+/**
+ * @details Negra uma entrada (racional exato ou −entry).
+ * @return Entrada negada.
+ */
 Expression negate_entry(const Expression& entry) {
   const auto value = exact_rational(entry);
   if (value) return canon_rat_expr(canon_rat_neg(*value));
   return -entry;
 }
 
-// Binarya elementar sobre formas JA validadas iguais; forma vazia curta-circita para forma vazia.
+/**
+ * @details Aplica combine elemento a elemento em formas iguais já validadas.
+ * @return Matriz combinada, ou vazia se a forma é vazia.
+ */
 Matrix map_pair(const Matrix& left, const Matrix& right,
                 const std::function<Expression(Expression, Expression)>& combine) {
   if (left.empty() || right.empty()) return Matrix{};

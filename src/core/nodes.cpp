@@ -86,6 +86,11 @@ Expression derivative_term(const Expression& function_term,
 bool is_derivative(const Expression& expression) {
   return !expression.is_null() && expression.type() == NodeType::Derivative;
 }
+/**
+ * @details Cria um nó Extended da espécie indicada.
+ * @param kind Espécie do valor estendido.
+ * @return Nó Extended construído.
+ */
 Expression make_extended(ExtendedKind kind) {
   auto node = new_node(NodeType::Extended);
   node->extended = kind;
@@ -125,6 +130,11 @@ bool is_reserved_function_name(std::string_view text) {
 
 namespace {
 
+/**
+ * @details Recusa um nome reservado ou do catálogo.
+ * @param text Nome examinado.
+ * @note Recusa via trap quando reservado.
+ */
 void reject_reserved_name(std::string_view text) {
   if (is_reserved_function_name(text))
     reject("custom_function: nome reservado ou do catálogo — ambiguo com construção nativa");
@@ -187,6 +197,12 @@ Expression apply_to_args(const Expression& function_term, const Expression& targ
   // demais operandos vem do alvo. Nada e reduzido neste estagio.
   return apply_function(function_term, target.args());
 }
+/**
+ * @details Constrói um relacional ou lógico nível expressão.
+ * @param kind Enumerador relacional/lógico.
+ * @param operands Operandos do nó.
+ * @return Nó Fn construído.
+ */
 Expression make_relation(FnKind kind, std::vector<Expression> operands) {
   return make_fn(kind, std::move(operands));
 }

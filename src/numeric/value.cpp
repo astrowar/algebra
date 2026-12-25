@@ -51,16 +51,24 @@ const char* numeric_warning_name(NumericWarning warning) {
 
 namespace {
 
-// Ausência estruturada: valor/zeros sem alegação nenhuma; o chamador vê Unknown e decide.
+/**
+ * @details Devolve uma aproximação ausente sem alegação, com bound Unknown.
+ * @return Approximation default, sem valor confiável.
+ */
 Approximation absent() { return Approximation{}; }
 
-// Trajetória exata completa: var vazio significa "expressão fechada" (sem símbolo livre avaliável).
+/**
+ * @details Avalia a trajetória exata de uma expressão fechada em Q.
+ * @return Valor racional exato, ou std::nullopt fora da aritmética exata.
+ */
 std::optional<Rational> exact_trajectory(const Expression& expression) {
   return num_detail::eval_exact(expression, Expression(), Rational(0));
 }
 
-// Trajetória real exata compartilhada por n_value e n_value_complex: expressão nula é
-// ausência (sem chamar eval_exact sobre nada).
+/**
+ * @details Avalia a trajetória real exata compartilhada por n_value e n_value_complex.
+ * @return Valor racional exato, ou std::nullopt para expressão nula ou fora da aritmética exata.
+ */
 std::optional<Rational> exact_real_trajectory(const Expression& expression) {
   return expression.is_null() ? std::nullopt : exact_trajectory(expression);
 }

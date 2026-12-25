@@ -30,8 +30,10 @@ using Coord = flat_ordered_map<std::string, Rational>;   // [MAP-VECTOR] ordem l
 constexpr int kOrbitCap = 8;        // teto honesto: órbitas que não fecham antes disso → nullopt
 constexpr std::size_t kElementNodeCap = 300;  // guarda anti-explosão: elementos gigantes abortam
 
-// Contagem de nós da AST (guarda local e barata: orbitas que NÂO fecham podem crescer
-// geometricamente por passo; o teto mantém a execução linear e determinística).
+/**
+ * @details Contagem de nós da AST (guarda local e barata: orbitas que NÂO fecham podem crescer geometricamente por passo; o teto mantém a execução linear e determinística).
+ * @return std::size_t produzido pela operação.
+ */
 std::size_t orbit_node_count(const Expression& node) {
   if (node.is_null()) return 0;
   std::size_t total = 1;
@@ -42,9 +44,12 @@ std::size_t orbit_node_count(const Expression& node) {
   return total;
 }
 
-// Guarda barata: a técnica só dispara quando há famílias transcendenciais no integrando.
-// [CAT-C] pertinência via CATÁLOGO (TRA-33): conjunto exp-family7 = kTranscendentalSurface,
-// declarado UMA vez em src/internal/fn_catalog.cpp (mesmos elementos, gate preservado).
+/**
+ * @details Guarda barata: a técnica só dispara quando há famílias transcendenciais no integrando.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note [CAT-C] pertinência via CATÁLOGO (TRA-33): conjunto exp-family7 = kTranscendentalSurface,
+ * declarado UMA vez em src/internal/fn_catalog.cpp (mesmos elementos, gate preservado).
+ */
 bool has_exp_family(const Expression& node) {
   if (node.is_null()) return false;
   if (node.type() == NodeType::Fn &&
@@ -57,7 +62,10 @@ bool has_exp_family(const Expression& node) {
   return false;
 }
 
-// Termos aditivos de uma expressão normalizada (chain de Add achatada; caso único = 1 termo).
+/**
+ * @details Termos aditivos de uma expressão normalizada (chain de Add achatada; caso único = 1 termo).
+ * @return Vetor produzido pela operação.
+ */
 std::vector<Expression> additive_terms(const Expression& expr) {
   std::vector<Expression> terms;
   if (expr.type() == NodeType::Add) {
@@ -71,7 +79,10 @@ std::vector<Expression> additive_terms(const Expression& expr) {
   return terms;
 }
 
-// Decomposição de UM termo em coeficiente racional × parte atômica; a chave é a forma do átomo.
+/**
+ * @details Decomposição de UM termo em coeficiente racional × parte atômica; a chave é a forma do átomo.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool split_term(const Expression& term, Rational& coeff, Expression& atom) {
   coeff = Rational{1};
   if (term.type() != NodeType::Mul) {
@@ -93,7 +104,10 @@ bool split_term(const Expression& term, Rational& coeff, Expression& atom) {
   return true;
 }
 
-// Coordenadas completas de um elemento normalizado; soma coeficientes de chaves repetidas.
+/**
+ * @details Coordenadas completas de um elemento normalizado; soma coeficientes de chaves repetidas.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<Coord> coordinates_of(const Expression& element) {
   if (element.is_null()) return std::nullopt;
   Coord out;
@@ -108,7 +122,10 @@ std::optional<Coord> coordinates_of(const Expression& element) {
   return out;
 }
 
-// União determinística (ordem de primeira aparição) das chaves das colunas dadas.
+/**
+ * @details União determinística (ordem de primeira aparição) das chaves das colunas dadas.
+ * @return Vetor produzido pela operação.
+ */
 std::vector<std::string> union_keys(const std::vector<Coord>& columns) {
   std::vector<std::string> keys;
   for (const auto& column : columns)
@@ -118,7 +135,10 @@ std::vector<std::string> union_keys(const std::vector<Coord>& columns) {
 }
 
 
-// Tenta escrever `target` nas coordenadas das colunas (chaves fora da união → false imediato).
+/**
+ * @details Tenta escrever `target` nas coordenadas das colunas (chaves fora da união → false imediato).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
 bool express_in(const std::vector<Coord>& columns, const Coord& target,
                 std::vector<Rational>& solution) {
   const std::vector<std::string> keys = union_keys(columns);
@@ -141,8 +161,10 @@ bool express_in(const std::vector<Coord>& columns, const Coord& target,
   return true;
 }
 
-// Derivada normalizada do próximo elemento: D + reescritas mecânicas (base piragráfica,
-// conversão definicional, distributividade) para que átomos de passos sucessivos casem.
+/**
+ * @details Derivada normalizada do próximo elemento: D + reescritas mecânicas (base piragráfica, conversão definicional, distributividade) para que átomos de passos sucessivos casem.
+ * @return Expression produzido pela operação.
+ */
 Expression next_orbit_element(const Expression& element, const Expression& var) {
   const auto derivative = differentiate(element, var);
   const auto rewritten = power_basis_normalize(hyperbolic_definition_pass(derivative));
@@ -155,7 +177,10 @@ struct OrbitClosure {
   std::vector<Rational> dependency;     // D[f_{m-1}] = Σ_j dependency[j]·f_j
 };
 
-// Constrói a órbita até a PRIMEIRA dependência linear (ou esgota o teto → nullopt honesto).
+/**
+ * @details Constrói a órbita até a PRIMEIRA dependência linear (ou esgota o teto → nullopt honesto).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<OrbitClosure> build_closure(const Expression& integrand, const Expression& var) {
   OrbitClosure closure;
   const auto initial = coordinates_of(integrand);
@@ -178,7 +203,10 @@ std::optional<OrbitClosure> build_closure(const Expression& integrand, const Exp
   return std::nullopt;                   // teto atingido sem fechamento: ausência honesta
 }
 
-// Soma ponderada: Σ_i dep[i]·coord(f_i) — coordenadas de D[f_{m-1}] na base fechada.
+/**
+ * @details Soma ponderada: Σ_i dep[i]·coord(f_i) — coordenadas de D[f_{m-1}] na base fechada.
+ * @return Coord produzido pela operação.
+ */
 Coord scaled_dependency(const std::vector<Rational>& dep, const std::vector<Coord>& coords) {
   Coord out;
   for (std::size_t i = 0; i < dep.size() && i < coords.size(); ++i) {
@@ -192,8 +220,11 @@ Coord scaled_dependency(const std::vector<Rational>& dep, const std::vector<Coor
   return out;
 }
 
-// Coeficientes indeterminados: P = Σ p_j·f_j com D(P) = f vira M·p = coord(f_0), onde as
-// colunas de M são as coordenadas de D[f_j] na base fechada. Gauss EXATO decide.
+/**
+ * @details Coeficientes indeterminados: P = Σ p_j·f_j com D(P) = f vira M·p = coord(f_0), onde as colunas de M são as coordenadas de D[f_j] na base fechada.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Gauss EXATO decide.
+ */
 std::optional<std::vector<Rational>> indeterminate_coeffs(const OrbitClosure& closure) {
   const std::size_t size = closure.elements.size();
   std::vector<Coord> columns(size);
@@ -214,7 +245,10 @@ std::optional<std::vector<Rational>> indeterminate_coeffs(const OrbitClosure& cl
   return solution;
 }
 
-// Combina os elementos da órbita nos coeficientes encontrados (construção final da primitiva).
+/**
+ * @details Combina os elementos da órbita nos coeficientes encontrados (construção final da primitiva).
+ * @return Expression produzido pela operação.
+ */
 Expression combine_elements(const OrbitClosure& closure, const std::vector<Rational>& coeffs) {
   std::vector<Expression> pieces;
   for (std::size_t j = 0; j < closure.elements.size(); ++j) {

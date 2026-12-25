@@ -71,16 +71,27 @@ struct GradientResult {
   // reason dedicada; Unknown mantém o contrato kind-only antigo idêntico byte-a-byte.
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
-  // Completo = nenhum componente bloqueou E nenhum motivo estruturado foi declarado.
+/**
+ * @details Completo = nenhum componente bloqueou E nenhum motivo estruturado foi declarado.
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ */
   SYMMATH_API bool complete() const {
     return !blocked_at.has_value() && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Calcula o gradiente de uma função escalar em relação às variáveis dadas, componente a componente.
+ * @param f função escalar
+ * @param vars variáveis de diferenciação, com ordem
+ * @return Prefixo de componentes calculados e, quando houver, o primeiro componente bloqueado nomeado.
+ */
 SYMMATH_API GradientResult gradient(const Expression& f,
                                     const std::initializer_list<DiffVar>& vars);
-// Sobrecarga vetor: mesma semântica (a porta initializer_list exige lista LITERAL pequena;
-// quem carrega variáveis dinâmicas usa AQUI — as duas portas compartilham um único corpo).
+/**
+ * @details Sobrecarga vetor: mesma semântica (a porta initializer_list exige lista LITERAL pequena; quem carrega variáveis dinâmicas usa AQUI — as duas portas compartilham um único corpo).
+ * @return GradientResult produzido pela operação.
+ */
 SYMMATH_API GradientResult gradient(const Expression& f, const std::vector<DiffVar>& vars);
 
 // Jacobiana de um campo F=(F₁..F_m) nas vars: J[i][j] = ∂ⱼF_i (linha-major). Campo ESCALAR
@@ -97,13 +108,29 @@ struct JacobianResult {
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
+/**
+ * @details Indica se o gradiente foi calculado por completo sem bloqueio nem falha estrutural.
+ * @note True quando nenhum componente foi bloqueado e failure é None.
+ */
   SYMMATH_API bool complete() const {
     return !blocked_row.has_value() && failure == FailureKind::None;
   }
 };
 
+/**
+ * @details Calcula a jacobiana de um campo vetorial (ou escalar) em relação às variáveis dadas.
+ * @param field_or_list campo como List de componentes ou escalar único
+ * @param vars variáveis de diferenciação
+ * @return Matriz linha-major J[i][j] = ∂ⱼFᵢ e, quando houver, a primeira linha bloqueada nomeada.
+ */
 SYMMATH_API JacobianResult jacobian(const Expression& field_or_list,
                                     const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Calcula a jacobiana de um campo vetorial (ou escalar) em relação às variáveis dadas.
+ * @param field_or_list campo como List de componentes ou escalar único
+ * @param vars variáveis de diferenciação
+ * @return Matriz linha-major J[i][j] = ∂ⱼFᵢ e, quando houver, a primeira linha bloqueada nomeada.
+ */
 SYMMATH_API JacobianResult jacobian(const Expression& field_or_list,
                                     const std::vector<DiffVar>& vars);
 
@@ -113,6 +140,11 @@ enum class HessianCertainty {
   ReportedUnverified      // mistura assimétrica NÃO provada idêntica — presented, jamais silenciada
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável da certeza de simetria da Hessiana indicada.
+ * @param certainty certeza a nomear
+ * @return Literal em snake_case ("verified_symmetric" ou "reported_unverified"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* hessian_certainty_name(HessianCertainty certainty);   // diagnostico
 
 // Hessiana H=[∂ᵢ∂ⱼf]: componentes calculadas EM SEQUÊNCIA (diferenciação aplicada, não nó
@@ -131,8 +163,20 @@ struct HessianResult {
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 };
 
+/**
+ * @details Calcula a Hessiana de uma função escalar em relação às variáveis dadas.
+ * @param f função escalar
+ * @param vars variáveis de diferenciação
+ * @return Matriz [i][j] = ∂ᵢ∂ⱼf e a certeza de simetria verificada ou apenas reportada.
+ */
 SYMMATH_API HessianResult hessian(const Expression& f,
                                   const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Calcula a Hessiana de uma função escalar em relação às variáveis dadas.
+ * @param f função escalar
+ * @param vars variáveis de diferenciação
+ * @return Matriz [i][j] = ∂ᵢ∂ⱼf e a certeza de simetria verificada ou apenas reportada.
+ */
 SYMMATH_API HessianResult hessian(const Expression& f, const std::vector<DiffVar>& vars);
 
 // --- N2: divergence / curl / scalar_curl_2d ----------------------------------
@@ -151,24 +195,48 @@ struct VectorFieldOutcome {
   // [ONDA-1/LIB item1] APPEND-ONLY no FIM — ver GradientResult.block_cause (mesmo contrato).
   ComponentBlockCause block_cause = ComponentBlockCause::Unknown;
 
+/**
+ * @details Indica se o resultado vetorial está presente sem falha estrutural.
+ * @note True quando failure é None e value não está vazia.
+ */
   SYMMATH_API bool ok() const { return failure == FailureKind::None && !value.empty(); }
 };
 
-// div F = Σ ∂ᵢFᵢ — exige |field| == |vars| (divergência entre campos de comprimentos
-// diferentes é entrada inválida: 'vector_field_length_mismatch').
+/**
+ * @details div F = Σ ∂ᵢFᵢ — exige |field| == |vars| (divergência entre campos de comprimentos diferentes é entrada inválida: 'vector_field_length_mismatch').
+ * @return VectorFieldOutcome produzido pela operação.
+ */
 SYMMATH_API VectorFieldOutcome divergence(const Expression& field,
                                           const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Calcula a divergência de um campo vetorial em relação às variáveis dadas.
+ * @param field campo como List de componentes
+ * @param vars variáveis de diferenciação
+ * @return div F = Σ ∂ᵢFᵢ como lista de um escalar, ou recusa nomeada de entrada inválida.
+ */
 SYMMATH_API VectorFieldOutcome divergence(const Expression& field,
                                           const std::vector<DiffVar>& vars);
 
-// curl F = (∂ᵧF_z−∂_zFᵧ, ∂_zFₓ−∂ₓF_z, ∂ₓFᵧ−∂ᵧFₓ) — exige EXATAMENTE 3 variáveis e 3 campos.
+/**
+ * @details curl F = (∂ᵧF_z−∂_zFᵧ, ∂_zFₓ−∂ₓF_z, ∂ₓFᵧ−∂ᵧFₓ) — exige EXATAMENTE 3 variáveis e 3 campos.
+ * @return VectorFieldOutcome produzido pela operação.
+ */
 SYMMATH_API VectorFieldOutcome curl(const Expression& field,
                                     const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Calcula o rotacional de um campo vetorial em relação às três variáveis dadas.
+ * @param field campo como List de três componentes
+ * @param vars exatamente três variáveis de diferenciação
+ * @return curl F com três componentes, ou recusa nomeada de entrada inválida.
+ */
 SYMMATH_API VectorFieldOutcome curl(const Expression& field, const std::vector<DiffVar>& vars);
 
-// Curl escalar plano (pré-Green, N2 cap 13): ∂ₓq − ∂ᵧp. Composição pura (add + sinal);
-// qualquer derivada fora das regras ⇒ AUSÊNCIA honesta (Expression() nula) — nunca parte muda.
-// GT WL: D[y^3,x]-D[x^2,y] com p=x², q=y³ vale 0 (medido gt_out_c.txt).
+/**
+ * @details Curl escalar plano (pré-Green, N2 cap 13): ∂ₓq − ∂ᵧp.
+ * @return Expression produzido pela operação.
+ * @note Composição pura (add + sinal); qualquer derivada fora das regras ⇒ AUSÊNCIA honesta (Expression() nula) — nunca parte muda.
+ * GT WL: D[y^3,x]-D[x^2,y] com p=x², q=y³ vale 0 (medido gt_out_c.txt).
+ */
 SYMMATH_API Expression scalar_curl_2d(const Expression& p, const Expression& q,
                                       const Expression& x, const Expression& y);
 
@@ -192,6 +260,11 @@ enum class CriticalPointClass {
   StrictMin, StrictMax, Saddle, Degenerate, NotACriticalPoint, Unverified
 };
 
+/**
+ * @details Devolve o literal diagnóstico estável da classe de ponto crítico indicada.
+ * @param klass classe a nomear
+ * @return Literal em snake_case (ex.: "not_a_critical_point"); valor fora do enum cai em "?".
+ */
 SYMMATH_API const char* critical_point_class_name(CriticalPointClass klass);   // diagnostico
 
 struct CriticalPointReport {
@@ -202,11 +275,20 @@ struct CriticalPointReport {
   const char* reason = nullptr;          // canal TIPADO (regra 4 da matriz): permanece nullptr
 };
 
-// Dimensões: |point| deve igualar |vars| — divergência é entrada inválida (reject() nomeado,
-// política dot/matmul/cross — sem literal de matriz: o trap não publica canal `reason`).
+/**
+ * @details Dimensões: |point| deve igualar |vars| — divergência é entrada inválida (reject() nomeado, política dot/matmul/cross — sem literal de matriz: o trap não publica canal `reason`).
+ * @return CriticalPointReport produzido pela operação.
+ */
 SYMMATH_API CriticalPointReport classify_critical_point(const Expression& f,
                                                         const Vector& point,
                                                         const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Classifica um ponto crítico a partir do gradiente nulo provado e dos menores-líderes da Hessiana no ponto.
+ * @param f função escalar
+ * @param point ponto candidato, com dimensão igual ao número de variáveis
+ * @param vars variáveis de diferenciação
+ * @return Classe decidida ou ausência nomeada quando o ponto não é crítico ou a decisão não é provável.
+ */
 SYMMATH_API CriticalPointReport classify_critical_point(const Expression& f,
                                                         const Vector& point,
                                                         const std::vector<DiffVar>& vars);

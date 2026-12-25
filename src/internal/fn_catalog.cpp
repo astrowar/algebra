@@ -54,17 +54,33 @@ const FnSpec kTable[] = {
 
 }  // namespace
 
+/**
+ * @details Busca a especificação canônica de um tipo de função no catálogo.
+ * @param kind Tipo de função buscado.
+ * @return Especificação do tipo, ou std::nullopt quando o tipo está fora do catálogo.
+ */
 std::optional<FnSpec> fn_spec(FnKind kind) {
   for (const FnSpec& spec : kTable)
     if (spec.kind == kind) return spec;
   return std::nullopt;
 }
 
+/**
+ * @details Testa a pertinência de um tipo de função a uma máscara de famílias.
+ * @param kind Tipo de função testado.
+ * @param mask Máscara de famílias (FamilyClass).
+ * @return Verdadeiro quando o tipo pertence a alguma família da máscara.
+ */
 bool fn_in_family(FnKind kind, std::uint8_t mask) {
   const auto spec = fn_spec(kind);
   return spec && (spec->family & mask) != 0;
 }
 
+/**
+ * @details Testa se um tipo de função pertence à superfície de identidades.
+ * @param kind Tipo de função testado.
+ * @return Verdadeiro quando o tipo está em kIdentitySurface.
+ */
 bool covered_kind(FnKind kind) { return fn_in_family(kind, kIdentitySurface); }
 
 }  // namespace internal

@@ -1,0 +1,6 @@
+matmul([[0,1],[1,0]],[[0,1],[1,0]])[exato] list(list(1,0),list(0,1))
+matmul([[0,1],[1,0]],[[0,-I],[I,0]])[exato] list(list(I,0),list(0,-I))
+matmul([[0,-I],[I,0]],[[0,1],[1,0]])[exato] list(list(-I,0),list(0,I))
+matmul([[0,1],[1,0]],[[1,0],[0,-1]])[exato] list(list(0,-1),list(1,0))
+matmul([[1,0],[0,-1]],[[0,-I],[I,0]])[exato] list(list(0,-I),list(-I,0))
+matmul([[0,-I],[I,0]],[[1,0],[0,-1]])[exato] list(list(0,I),list(I,0))

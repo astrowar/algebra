@@ -35,61 +35,80 @@ struct SeriesData {
                                    extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
 };
 
-// Series[f, {x, x0, n}]. `expansion_point` aceita qualquer Expression, incluindo
-// positive_infinity(); use number(0) para Maclaurin.
+/**
+ * @details Series[f, {x, x0, n}]. `expansion_point` aceita qualquer Expression, incluindo positive_infinity(); use number(0) para Maclaurin.
+ * @return SeriesData produzido pela operação.
+ */
 SYMMATH_API SeriesData series(const Expression& expression, const Expression& variable, long long order,
                   const Expression& expansion_point = Expression());
 
-/// Conveniência: `series(e, x, order, number(0))` — expansão de Maclaurin em torno de zero.
-/// Mesma ausência/falha da irmã genérica (ordem negativa é entrada inválida, reject()).
+/**
+ * @details Conveniência: `series(e, x, order, number(0))` — expansão de Maclaurin em torno de zero.
+ * @return SeriesData produzido pela operação.
+ * @note Mesma ausência/falha da irmã genérica (ordem negativa é entrada inválida, reject()).
+ */
 SYMMATH_API SeriesData taylor(const Expression& expression, const Expression& variable, long long order);
 
-// Normal: descarta o residual O(...) e devolve a expressão polinomial correspondente;
-// sem residual na árvore, devolve o corpo conhecido tal qual (identidade legítima).
+/**
+ * @details Normal: descarta o residual O(...) e devolve a expressão polinomial correspondente; sem residual na árvore, devolve o corpo conhecido tal qual (identidade legítima).
+ * @return Expression produzido pela operação.
+ */
 SYMMATH_API Expression normal_series(const SeriesData& data);
 
-// ComposeSeries: usa uma série como função aplicada a outra; a ordem resultante é
-// min(outer, inner) e o residual vive na escala COMPOSTA O(g^ordem).
-// Ausência honesta: se a externa não tem residual determinável, devolve a própria externa
-// (variável indeterminável — nunca um palpite de composição).
+/**
+ * @details ComposeSeries: usa uma série como função aplicada a outra; a ordem resultante é min(outer, inner) e o residual vive na escala COMPOSTA O(g^ordem).
+ * @return Result com o valor ou Error com falha estrutural.
+ * @note Ausência honesta: se a externa não tem residual determinável, devolve a própria externa
+ * (variável indeterminável — nunca um palpite de composição).
+ */
 SYMMATH_API Result<Expression> compose_series(const Expression& outer_series, const Expression& inner_series);
 
-// Trunca numa ordem dada, acrescentando o residual tipado O(x^n).
-// Ordem negativa é entrada inválida: ausência honesta (Expression()); com `err`, a recusa é
-// coletada (FailureKind::InvalidArgument + reason) em vez de trap.
+/**
+ * @details Trunca numa ordem dada, acrescentando o residual tipado O(x^n).
+ * @return Result com o valor ou Error com falha estrutural.
+ * @note Ordem negativa é entrada inválida: ausência honesta (Expression()); com `err`, a recusa é
+ * coletada (FailureKind::InvalidArgument + reason) em vez de trap.
+ */
 SYMMATH_API Result<Expression> truncate_to_order(const Expression& expression, const Expression& variable,
                             long long order);
 
-// Termo residual O(termo)^ordem como nó Fn (FnKind::BigO) — truncamento visível na árvore.
-// Ordem negativa: ausência honesta; com `err`, recusa coletada.
+/**
+ * @details Termo residual O(termo)^ordem como nó Fn (FnKind::BigO) — truncamento visível na árvore.
+ * @return Result com o valor ou Error com falha estrutural.
+ * @note Ordem negativa: ausência honesta; com `err`, recusa coletada.
+ */
 SYMMATH_API Result<Expression> big_o(const Expression& term, long long order);
 
+/**
+ * @details Indica se a expressão contém um termo residual de ordem (O(...)) em alguma parte da árvore.
+ * @param expression expressão examinada
+ * @return True somente se houver um nó residual na árvore.
+ */
 SYMMATH_API bool has_residual_term(const Expression& expression);   // presença de O(...) na árvore
 
-// [SER-CROSS-I] Integração termo-a-termo de série (FTC formal em Q): antiderivada formal que
-// vanece no ponto de expansão — cada monômio c·u^k vira c/(k+1)·u^(k+1) sobre a base u do
-// próprio residual O(u^n), e o resíduo sobe UMA ordem (integrar eleva todo expoente a 1).
-// Família coberta: coeficientes RACIONAIS exatos, incluindo polos Laurent inteiros (k≤−2).
-// Fora da família ⇒ AUSÊNCIA honesta (expressão nula): polo simples u⁻¹ (∫du/u=log),
-// coeficiente não-racional (ex.: e em centro ≠ 0), corpo já expandido em torno de centro ≠ 0
-// (formas estruturais reindexadas pelo fold — gap declarado) e expansão no infinito.
-// Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
+/**
+ * @details [SER-CROSS-I] Integração termo-a-termo de série (FTC formal em Q): antiderivada formal que vanece no ponto de expansão — cada monômio c·u^k vira c/(k+1)·u^(k+1) sobre a base u do próprio residual O(u^n), e o resíduo sobe UMA ordem (integrar eleva todo expoente a 1).
+ * @return SeriesData produzido pela operação.
+ * @note Família coberta: coeficientes RACIONAIS exatos, incluindo polos Laurent inteiros (k≤−2).
+ * Fora da família ⇒ AUSÊNCIA honesta (expressão nula): polo simples u⁻¹ (∫du/u=log),
+ * coeficiente não-racional (ex.: e em centro ≠ 0), corpo já expandido em torno de centro ≠ 0
+ * (formas estruturais reindexadas pelo fold — gap declarado) e expansão no infinito.
+ * Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
+ */
 SYMMATH_API SeriesData integrate_series(const SeriesData& data);
 
-/// [SER-CROSS-D] Derivada termo-a-termo de série (espelho de integrate_series): monômio
-/// c·u^k vira k·c·u^{k−1} sobre a base u do próprio residual O(u^n), e o resíduo cai
-/// UMA ordem (O(u^n) → O(u^{n−1})); ordem 1 ⇒ série vazia de ordem 0 (só o resíduo
-/// O(u) era retido). Família: coeficientes RACIONAIS exatos sobre a base do residual
-/// (mesma de integrate_series, incl. polos Laurent inteiros). Fora da família ⇒
-/// AUSÊNCIA honesta (expression nula + failure nomeado), nunca palpite.
+/**
+ * @details [SER-CROSS-D] Derivada termo-a-termo de série (espelho de integrate_series): monômio c·u^k vira k·c·u^{k−1} sobre a base u do próprio residual O(u^n), e o resíduo cai UMA ordem (O(u^n) → O(u^{n−1})); ordem 1 ⇒ série vazia de ordem 0 (só o resíduo O(u) era retido).
+ * @return SeriesData produzido pela operação.
+ * @note Família: coeficientes RACIONAIS exatos sobre a base do residual (mesma de integrate_series, incl. polos Laurent inteiros). Fora da família ⇒ AUSÊNCIA honesta (expression nula + failure nomeado), nunca palpite.
+ */
 SYMMATH_API SeriesData differentiate_series(const SeriesData& data);
 
-// [SER-COEFF] Acessor nomeado do coeficiente c_k (M7 de docs/reference/
-// gap_series_limites_wolfram.md): delega para coefficient() da álgebra sobre normal_series(data)
-// — normalizar ANTES é necessário porque um nó BigO contamina coefficient() direto (medido:
-// c₀ lido da árvore crua devolve O(x^n)). Coeficiente zero omitido da árvore devolve AUSÊNCIA
-// (nulo), mesma semântica de coefficient(); índice negativo é recusa nomeada. Em centro ≠ 0 o
-// corpo é publicado já expandido na variável — leitura por potências da variável (pass-through).
+/**
+ * @details [SER-COEFF] Acessor nomeado do coeficiente c_k (M7 de docs/reference/ gap_series_limites_wolfram.md): delega para coefficient() da álgebra sobre normal_series(data) — normalizar ANTES é necessário porque um nó BigO contamina coefficient() direto (medido: c₀ lido da árvore crua devolve O(x^n)).
+ * @return Result com o valor ou Error com falha estrutural.
+ * @note Coeficiente zero omitido da árvore devolve AUSÊNCIA (nulo), mesma semântica de coefficient(); índice negativo é recusa nomeada. Em centro ≠ 0 o corpo é publicado já expandido na variável — leitura por potências da variável (pass-through).
+ */
 SYMMATH_API Result<Expression> series_coefficient(const SeriesData& data, long long k);
 
 // [SER-SUM-slice] Fatia geométrica de somas infinitas: Σ_{k≥lower} a·r^k → forma fechada EXATA
@@ -122,36 +141,42 @@ struct SeriesSumOutcome {
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
 
-// Soma Σ_{k≥lower} term(k) na fatia geométrica. `index` é o símbolo do somatório, `lower` sua base
-// (default 0; inteira, teto local ±64 — fora disso reject/reject_overflow nomeados). Leitor
-// ESTRUTURAL privado em series.cpp — não é um motor CAS genérico de somas.
-// MAPEAMENTOS DE AUSÊNCIA (todos com value nulo; nunca valor silencioso):
-//   * hipóteses INSUFICIENTES para um ratio simbólico ⇒ status ConvergedConditional (a família é
-//     condicional) + FailureKind::NotSupported — a condição |r|<1 não foi estabelecida;
-//   * razão LITERAL zero ⇒ RefusedOutOfFamily nomeada: 0⁰ fica indeterminado em k=lower quando
-//     lower≤0, fora da fatia por construção;
-//   * coeficiente literal ZERO ⇒ publica 0 COMVERGIDO mesmo com |r|≥1: todos os termos são
-//     identicamente nulos, logo a convergência NÃO depende da razão (prova elementar direta).
+/**
+ * @details Soma Σ_{k≥lower} term(k) na fatia geométrica. `index` é o símbolo do somatório, `lower` sua base (default 0; inteira, teto local ±64 — fora disso reject/reject_overflow nomeados).
+ * @return SeriesSumOutcome produzido pela operação.
+ * @note Leitor ESTRUTURAL privado em series.cpp — não é um motor CAS genérico de somas.
+ * MAPEAMENTOS DE AUSÊNCIA (todos com value nulo; nunca valor silencioso):
+ * * hipóteses INSUFICIENTES para um ratio simbólico ⇒ status ConvergedConditional (a família é
+ * condicional) + FailureKind::NotSupported — a condição |r|<1 não foi estabelecida;
+ * * razão LITERAL zero ⇒ RefusedOutOfFamily nomeada: 0⁰ fica indeterminado em k=lower quando
+ * lower≤0, fora da fatia por construção;
+ * * coeficiente literal ZERO ⇒ publica 0 COMVERGIDO mesmo com |r|≥1: todos os termos são
+ * identicamente nulos, logo a convergência NÃO depende da razão (prova elementar direta).
+ */
 SYMMATH_API SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
                                         const Expression& lower = number(0),
                                         const Assumptions& hypotheses = {});
 
-// --- Extensões aditivas: séries no infinito e multivariáveis --------------------
-/// Alias de big_o: o termo de ordem O(termo)^ordem como nó FnKind::BigO (OrderTerm).
+/**
+ * @details Alias de big_o: o termo de ordem O(termo)^ordem como nó FnKind::BigO (OrderTerm).
+ * @return Result com o valor ou Error com falha estrutural.
+ */
 SYMMATH_API Result<Expression> order_term(const Expression& term, long long order);
 
-/// Expansão assintótica em torno de +∞ via substituição x = 1/u: expande em u em torno de 0
-/// com series() existente e traduz de volta (u^k → x^{-k}), resíduo O((1/x)^order).
-/// `expansion_point` sai positive_infinity(); fora da família que series() prova em u (ex.:
-/// função sem valor exato em 0) ⇒ failure nomeado, expression nula — nunca palpite.
+/**
+ * @details Expansão assintótica em torno de +∞ via substituição x = 1/u: expande em u em torno de 0 com series() existente e traduz de volta (u^k → x^{-k}), resíduo O((1/x)^order).
+ * @return SeriesData produzido pela operação.
+ * @note `expansion_point` sai positive_infinity(); fora da família que series() prova em u (ex.:
+ * função sem valor exato em 0) ⇒ failure nomeado, expression nula — nunca palpite.
+ */
 SYMMATH_API SeriesData asymptotic_series(const Expression& expression, const Expression& variable,
                                          long long order);
 
-/// Série multivariável para POLINÔMIOS: truncamento por grau TOTAL < order via
-/// canon_polynomial (grau total é a noção de ordem multivariável). Não-polino ⇒ failure
-/// nomeado. A forma publicada é o polinômio truncado SEM resíduo BigO de variável única
-/// (não existe variável única para o resíduo); `order` e `variable` (= variables.front())
-/// viajam como metadados. Variáveis vazias ou ordem ≤ 0 ⇒ reject.
+/**
+ * @details Série multivariável para POLINÔMIOS: truncamento por grau TOTAL < order via canon_polynomial (grau total é a noção de ordem multivariável).
+ * @return SeriesData produzido pela operação.
+ * @note Não-polino ⇒ failure nomeado. A forma publicada é o polinômio truncado SEM resíduo BigO de variável única (não existe variável única para o resíduo); `order` e `variable` (= variables.front()) viajam como metadados. Variáveis vazias ou ordem ≤ 0 ⇒ reject.
+ */
 SYMMATH_API SeriesData multivariate_series(const Expression& expression,
                                            const std::vector<Expression>& variables, long long order);
 
@@ -168,14 +193,16 @@ struct RadiusOfConvergenceResult {
   SYMMATH_API bool resolved() const { return !radius.is_null() && failure == FailureKind::None; }
 };
 
-/// Raio R de Σ_{k≥0} a_k·(x−a)^k dado o COEFICIENTE a_k como expressão em `index`
-/// (ex.: 1/k!, k!, 2^k, 1/k^p, constante). Decisão pelo teste da razão:
-/// L = lim_{k→∞} |a_{k+1}/a_k| ⇒ R = 1/L (L = 0 ⇒ ∞; L = ∞ ⇒ 0).
-/// Famílias estruturais decididas sem o motor de limites: a_k constante ≠ 0 (R = 1),
-/// c^k·polinômio(k) com c racional literal (R = 1/|c|), 1/k! (∞) e k! (0).
-/// A fronteira |x−a| = R NÃO é decidida aqui — só o raio (ausência honesta).
-/// `index` não-símbolo ou coeficiente nulo ⇒ reject. Sem prova ⇒ radius nulo +
-/// failure nomeado, nunca palpite. `hypotheses` reservado: c simbólico hoje ⇒ unknown.
+/**
+ * @details Raio R de Σ_{k≥0} a_k·(x−a)^k dado o COEFICIENTE a_k como expressão em `index` (ex.: 1/k!, k!, 2^k, 1/k^p, constante).
+ * @return RadiusOfConvergenceResult produzido pela operação.
+ * @note Decisão pelo teste da razão: L = lim_{k→∞} |a_{k+1}/a_k| ⇒ R = 1/L (L = 0 ⇒ ∞; L = ∞ ⇒ 0).
+ * Famílias estruturais decididas sem o motor de limites: a_k constante ≠ 0 (R = 1),
+ * c^k·polinômio(k) com c racional literal (R = 1/|c|), 1/k! (∞) e k! (0).
+ * A fronteira |x−a| = R NÃO é decidida aqui — só o raio (ausência honesta).
+ * `index` não-símbolo ou coeficiente nulo ⇒ reject. Sem prova ⇒ radius nulo +
+ * failure nomeado, nunca palpite. `hypotheses` reservado: c simbólico hoje ⇒ unknown.
+ */
 SYMMATH_API RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient,
                                                             const Expression& index,
                                                             const Assumptions& hypotheses = {});

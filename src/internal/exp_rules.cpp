@@ -18,6 +18,12 @@ struct ExpTerm {
   std::vector<Expression> factors;   // ordenados por structural_less; vazio => termo numérico
 };
 
+/**
+ * @details Coleta um termo de um produto exponencial, separando coeficiente racional de fatores.
+ * @param part Parte do expoente a coletar.
+ * @param terms Termos coletados, no qual o termo é acrescentado quando o coeficiente é não nulo.
+ * @param budget Orçamento consumido pela coleta.
+ */
 void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, CanonBudget& budget) {
   if (!canon_budget_spend(budget, 1)) return;
   ExpTerm term{Rational(1), {}};
@@ -33,6 +39,13 @@ void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, Canon
   if (!term.coefficient.is_zero()) terms.push_back(term);
 }
 
+/**
+ * @details Soma dois expoentes de exponenciais, fundindo termos fatoriais idênticos.
+ * @param left Primeiro expoente.
+ * @param right Segundo expoente.
+ * @param budget Orçamento consumido pela coleta dos termos.
+ * @return Soma canônica dos dois expoentes.
+ */
 Expression exp_arg_add(const Expression& left, const Expression& right, CanonBudget& budget) {
   std::vector<ExpTerm> terms;
   for (const Expression& part : flatten_add(left)) collect_exp_term(part, terms, budget);
@@ -63,8 +76,12 @@ Expression exp_arg_add(const Expression& left, const Expression& right, CanonBud
   return make_add(values);
 }
 
-// Multiplicação de exponenciais dentro de um Mul: funde TODOS os fatores exp de uma vez
-// (e^0 vira o neutro 1 e sai do produto). Um único fator exp: forma preservada.
+/**
+ * @details Funde todos os fatores exponenciais de um produto em uma única exponencial.
+ * @param node Nó Mul a avaliar.
+ * @param budget Orçamento consumido pela fusão.
+ * @return Produto com os expoentes somados, ou std::nullopt quando há menos de dois fatores exp ou o orçamento se esgota.
+ */
 std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& budget) {
   if (node.type() != NodeType::Mul) return std::nullopt;
   std::vector<Expression> others;
@@ -86,12 +103,13 @@ std::optional<Expression> exp_product_rule(const Expression& node, CanonBudget& 
   return others.size() == 1 ? others[0] : make_mul(others);
 }
 
-// (e^t)^r = e^(r*t). Expoente INTEIRO é ungated: (e^z)^2 ≡ e^{2z} vale em ℂ e o fold depende
-// desta regra. r NÃO-inteiro exige real(t) DECLARADO: sem isso Log(e^t)=t−2πik pode trocar o
-// sinal do valor publicado (z=3πi: (−1)^{1/2}=i correto vs e^{3πi/2}=−i; SHC-037/DEC-40).
-// Sem hypothesis a regra NÃO dispara — ausência honesta (refiners não têm canal FailureKind:
-// guardar e recusar são o mesmo evento). A condição afiada é modular (k·r∈ℤ) e vive como
-// candidato GAP-R — aqui não há predicado de faixa-de-Im, e inventá-la seria superfície nova.
+/**
+ * @details Reescreve (e^t)^r como e^(r·t) quando a forma e as hipóteses permitem.
+ * @param node Nó Pow a avaliar.
+ * @param assumptions Hipóteses de realidade de t, exigidas para expoente não inteiro.
+ * @param budget Orçamento consumido pela reescrita.
+ * @return Exponencial reescrita, ou std::nullopt fora da forma ou sem a hipótese necessária.
+ */
 std::optional<Expression> exp_power_rule(const Expression& node, const Assumptions& assumptions,
                                          CanonBudget& budget) {
   if (node.type() != NodeType::Pow) return std::nullopt;

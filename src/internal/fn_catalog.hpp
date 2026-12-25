@@ -91,14 +91,26 @@ struct FnSpec {
   bool log_at_one;                   // Log(1) = 0 (único caso além de zero)
 };
 
-// Dona única da tabela: std::nullopt = kind fora do catálogo (ausência honesta fail-closed).
+/**
+ * @details Busca a especificação canônica de um tipo de função no catálogo.
+ * @param kind Tipo de função buscado.
+ * @return Especificação do tipo, ou std::nullopt quando o tipo está fora do catálogo.
+ */
 std::optional<FnSpec> fn_spec(FnKind kind);
 
-// Predicado de pertinência: kind ∈ máscara declarada? (substitui os gates hardcoded)
+/**
+ * @details Testa a pertinência de um tipo de função a uma máscara de famílias.
+ * @param kind Tipo de função testado.
+ * @param mask Máscara de famílias (FamilyClass).
+ * @return Verdadeiro quando o tipo pertence a alguma família da máscara.
+ */
 bool fn_in_family(FnKind kind, std::uint8_t mask);
 
-// Pertinência à superfície de identidades (kIdentitySurface). Dono único (R1/SC-42):
-// antes duplicado como one-liner idêntico em trig_identities.cpp e simplify_candidate.cpp.
+/**
+ * @details Testa se um tipo de função pertence à superfície de identidades.
+ * @param kind Tipo de função testado.
+ * @return Verdadeiro quando o tipo está em kIdentitySurface.
+ */
 bool covered_kind(FnKind kind);
 
 }  // namespace internal

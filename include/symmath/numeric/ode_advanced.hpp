@@ -49,18 +49,22 @@ namespace symmath {
 // daquela face muda — a forma das structs não muda, e por isso nada existente repina.
 enum class OdeAdvancedFace { Events, BoundaryValue, StiffnessDiagnosis, AutomaticJacobian };
 
-/// Nome diagnóstico da face ("events", "boundary-value", "stiffness-diagnosis", "automatic-jacobian").
-/// Mesma família de diagnostico de `failure_kind_name`/`numeric_status_name`: ASCII estável, nunca
-/// traduzido, porque é canal de log — não texto de apresentação.
+/**
+ * @details Devolve o nome diagnóstico da face avançada de EDO.
+ * @return Nome ASCII da face, ou "unknown-face" para valor fora de faixa.
+ */
 SYMMATH_API const char* ode_advanced_face_name(OdeAdvancedFace face);
 
-/// Literais de AUSÊNCIA por face: a razão nomeada que toda recusa-not-supported deste cabeçalho
-/// carrega no campo `reason`. Expor o literal aqui (e não espalhá-lo no .cpp) permite ao consumidor
-/// comparar por identidade de nome sem copiar strings: mesma técnica do [DES12-F] `FrontierReport`.
+/**
+ * @details Devolve o literal de ausência nomeada da face avançada de EDO.
+ * @return Literal de recusa da face, ou "unknown_face" para valor fora de faixa.
+ */
 SYMMATH_API const char* ode_advanced_absence_reason(OdeAdvancedFace face);
 
-/// Capacidade REAL do build nesta face. Hoje: sempre `false`. Não é stub preguiçoso — é a declaração
-/// executável de que a capacidade ainda não foi medida/landed (docs/BLOCKING.md §C: EDO-002b, EDO-005).
+/**
+ * @details Indica se a capacidade da face avançada de EDO está disponível neste build.
+ * @return true somente quando um corpo medido está presente; atualmente false para todas as faces.
+ */
 SYMMATH_API bool ode_advanced_available(OdeAdvancedFace face);
 
 // --- Eventos / detecção de cruzamentos (EDO-002b, alias de busca EDO-R-EVT) ---------------------
@@ -94,32 +98,21 @@ struct OdeEventsOutcome {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;
   const char* reason = nullptr;
+  /**
+   * @details Verifica se há cruzamentos resolvidos sem falha.
+   * @return true quando failure não é falha e crossings não está vazio.
+   */
   SYMMATH_API bool resolved() const {
     return !is_failure(failure) && !crossings.empty();
   }
 };
 
-/// Localiza cruzamentos de eventos AO LONGO da solução do sistema.
-///
-/// CONTRATO hoje (superfície declarada, sem corpo): valida a entrada e devolve ausência nomeada.
-///   events vazio                       -> InvalidArgument "empty_event_list"
-///   alguma condition is_null           -> InvalidArgument "null_condition"
-///   direction fora de {-1,0,+1}        -> InvalidArgument "direction_out_of_range"
-///   caso contrário                     -> NotSupported "no_event_detection_hook"
-/// Ausência real (não palpite): o integrador de `n_ode_solve` caminha em PASSOS ACEITOS sem
-/// gancho de root-finding entre nós; publicar cruzamentos exigiria (a) amostrar g em cada nó,
-/// (b) decidir política de refinamento entre nós racionais vizinhos e (c) tratar g nula exata num nó
-/// (tangência ≠ cruzamento). Nenhuma dessas três decisões está ratificada pelo dono, logo a face
-/// recusa em vez de escolher uma leitura plausible. Cards: EDO-002b (+2–3 KiB EST) / EDO-R-EVT.
-///
-/// @code
-///   OdeSystem s = harmonic();               // x' = y, y' = -x, x(0)=1, y(0)=0
-///   OdeEventsOutcome out = locate_ode_events(s, OdeRange{number(0), number(7)},
-///                                             {OdeEvent{custom_function(X().symbol_identity(), {X()})}});
-///   out.resolved();                            // false
-///   out.failure == FailureKind::NotSupported;  // true
-///   out.reason != nullptr;                     // "no_event_detection_hook"
-/// @endcode
+/**
+ * @details Localiza cruzamentos de eventos ao longo da solução do sistema.
+ * @param events condições de evento monitoradas.
+ * @return OdeEventsOutcome com cruzamentos quando medidos, ou ausência nomeada.
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "no_event_detection_hook", pois ainda não há gancho de detecção.
+ */
 SYMMATH_API OdeEventsOutcome locate_ode_events(const OdeSystem& system, const OdeRange& range,
                                               const std::vector<OdeEvent>& events);
 
@@ -157,34 +150,18 @@ struct ShootingOutcome {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;
   const char* reason = nullptr;
+  /**
+   * @details Verifica se o resultado de shooting foi integrado sem falha.
+   * @return true quando integrated é verdadeiro e failure não é falha.
+   */
   SYMMATH_API bool resolved() const { return integrated && !is_failure(failure); }
 };
 
-/// Resolve um problema de valor de contorno pelo método de shooting.
-///
-/// CONTRATO hoje (superfície declarada, sem corpo): valida a entrada e devolve ausência nomeada.
-///   system sem equações ou sem unknowns  -> InvalidArgument "system_without_unknowns"
-///   variable nula                       -> InvalidArgument "system_without_variable"
-///   condições vazias                    -> InvalidArgument "missing_boundary_conditions"
-///   componente fora de unknowns         -> InvalidArgument "component_out_of_range"
-///   at_start/at_end nulos               -> InvalidArgument "null_boundary_value"
-///   bordas não racionais                -> InvalidArgument "non_rational_interval_bounds"
-///   caso contrário                      -> NotSupported "bvp_backend_not_implemented"
-/// Ausência real: shooting exige escolher a derivada inicial desconhecida por um laço externo
-/// (Newton/bisseção sobre a trajetória) e o laço depende de capacity que a casa ainda não mediu
-/// (card SOLV-F4b; dependências registradas: famílias n∈ℤ, DES-10, trig_reduce automático). Um chute
-/// de slope produziria um número plausível e errado — precisamente o que este projeto recusa.
-/// Diferenças finitas e colocação NÃO têm função própria neste lote: ficam registradas como parte da
-/// mesma ausência (mesmo card), para não criar dois donos para uma lacuna (regra de TODO_old).
-///
-/// @code
-///   BvpProblem p;  p.system = second_order_as_pair();  p.interval = OdeRange{number(0), number(1)};
-///   p.conditions = {BvpCondition{0, number(0), number(1)}};
-///   ShootingOutcome out = bvp_shooting(p);
-///   out.integrated == false;                       // nada foi medido
-///   out.failure  == FailureKind::NotSupported;     // capacidade ausente
-///   out.reason   != nullptr;                       // "bvp_backend_not_implemented"
-/// @endcode
+/**
+ * @details Resolve um problema de valor de contorno pelo método de shooting.
+ * @return ShootingOutcome com solução e resíduo quando integrados, ou ausência nomeada.
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "bvp_backend_not_implemented".
+ */
 SYMMATH_API ShootingOutcome bvp_shooting(const BvpProblem& problem, const OdeOptions& options = {});
 
 // --- Diagnóstico de rigidez (EDO-005 / EDO-R-IMPL) ---------------------------------------------
@@ -202,29 +179,18 @@ struct StiffnessDiagnosis {
   NumericStatus status = NumericStatus::NotConverged;
   FailureKind failure = FailureKind::NotSupported;
   const char* reason = nullptr;
+  /**
+   * @details Verifica se o diagnóstico de rigidez foi declarado sem falha.
+   * @return true quando failure não é falha e stiff_declared é verdadeiro.
+   */
   SYMMATH_API bool resolved() const { return !is_failure(failure) && stiff_declared; }
 };
 
-/// Estima a rigidez do sistema sobre o intervalo, para o chamador escolher o integrador.
-///
-/// CONTRATO hoje (superfície declarada, sem corpo): valida a entrada e devolve ausência nomeada.
-///   system sem equações ou sem unknowns -> InvalidArgument "system_without_unknowns"
-///   variable nula                       -> InvalidArgument "system_without_variable"
-///   bordas não racionais                -> InvalidArgument "non_rational_interval_bounds"
-///   caso contrário                      -> NotSupported "stiffness_measure_not_implemented"
-/// Ausência real: medir rigidez exige Jacobiana do campo (ROAD-012, pré-requisito parcial de
-/// EDO-005) e comparação de espectro autovalor — capacity que a casa registrou como ≥8–12 KiB EST e
-/// HOLD-declarada sob prioridade-TAMANHO. Dizer "stiff" sem espectro seria exatamente o tipo de
-/// resposta plausível que a casa recusa; `stiff_declared` por isso só liga com medição.
-/// Nota de coerência: `OdeMethod::BDF` já devolve ausência estruturada em `n_ode_solve` (NUM-03
-/// method-honesty) — esta face NÃO reabre nem contradiz esse fato, só o torna interrogável.
-///
-/// @code
-///   StiffnessDiagnosis d = stiffness_diagnosis(problems_system(), OdeRange{number(0), number(1)});
-///   d.stiff_declared == false;              // nenhuma medição
-///   d.sampled_nodes   == 0;                 // nenhum nó colhido
-///   d.failure == FailureKind::NotSupported; // capacidade ausente
-/// @endcode
+/**
+ * @details Estima a rigidez do sistema sobre o intervalo.
+ * @return StiffnessDiagnosis com escalas quando medidas, ou ausência nomeada.
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "stiffness_measure_not_implemented".
+ */
 SYMMATH_API StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, const OdeRange& range);
 
 // --- Jacobiana automática do campo (ROAD-012, pré-requisito de EDO-005) -------------------------
@@ -238,30 +204,20 @@ struct JacobianOutcome {
   FailureKind failure = FailureKind::NotSupported;
   NumericStatus status = NumericStatus::NotConverged;
   const char* reason = nullptr;
+  /**
+   * @details Verifica se a jacobiana está completa sem falha.
+   * @return true quando failure não é falha, rows cobre todos os componentes e components é maior que zero.
+   */
   SYMMATH_API bool complete() const {
     return !is_failure(failure) && rows.size() == components && components > 0;
   }
 };
 
-/// Jacobiana simbólica do campo vetorial de um `OdeSystem` (a parte direita de cada equação).
-///
-/// CONTRATO hoje (superfície declarada, sem corpo): valida a entrada e devolve ausência nomeada.
-///   system sem equações ou sem unknowns -> InvalidArgument "system_without_unknowns"
-///   variable nula                       -> InvalidArgument "system_without_variable"
-///   caso contrário                      -> NotSupported "state_back_substitution_not_implemented"
-/// Ausência real: dentro do sistema canônico o campo escreve as componentes como
-/// `custom_function("y_j", {x})` (convenção pública do integrador). Derivar ∂/∂y_j exige converter
-/// essas chamadas de volta em símbolos livres antes de chamar `derive_vector` — conversão que vive
-/// COMO DETALHE INTERNO de src/numeric/ode.cpp (pareamento bijetivo pela cabeça da derivada) e ainda
-/// não tem face pública testada. Reimplementá-la às cegas publicaria números simbólicos sem prova;
-/// recusa nomeada é o comportamento honesto. Card: ROAD-012 (BACKLOG-HOLD), reabre junto de EDO-005.
-///
-/// @code
-///   JacobianOutcome j = ode_jacobian(rotation_system());
-///   j.complete() == false;                          // nada calculado
-///   j.rows.empty();                                 // zero linhas publicadas
-///   j.failure == FailureKind::NotSupported;         // capacidade ausente
-/// @endcode
+/**
+ * @details Calcula a jacobiana simbólica do campo vetorial do sistema.
+ * @return JacobianOutcome com as linhas da jacobiana quando completas, ou ausência nomeada.
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "state_back_substitution_not_implemented".
+ */
 SYMMATH_API JacobianOutcome ode_jacobian(const OdeSystem& system);
 
 }  // namespace symmath

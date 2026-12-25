@@ -22,6 +22,11 @@ enum class NumericRefusal {
   Estendido             // ±∞/indeterminado: nunca disfarcado em double (§6 da spec)
 };
 
+/**
+ * @details Retorna o nome diagnóstico de uma NumericRefusal.
+ * @param refusal Motivo consultado.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
 SYMMATH_API const char* numeric_refusal_name(NumericRefusal refusal);
 
 struct NumericFromExpression {
@@ -29,10 +34,18 @@ struct NumericFromExpression {
   NumericRefusal refusal = NumericRefusal::NaoNumerico;
 };
 
+/**
+ * @details Converte uma expressão numérica para a facade, com recusa nomeada.
+ * @param expression Expressão examinada.
+ * @return Valor quando é Rational em alcance ou Numeric; motivo nomeado caso contrário.
+ */
 SYMMATH_API NumericFromExpression numeric_from_expression(const Expression& expression);
 
-// Direção inversa: std::nullopt somente quando o mundo exato não cabe no contrato da
-// facade (MachineReal sempre volta, rotulado ~). Ausência é optional — nunca Expression() nulo.
+/**
+ * @details Converte um valor da facade de volta para expressão.
+ * @param value Valor da facade.
+ * @return Expressão exata ou aproximada; nullopt quando o exato não cabe em long long.
+ */
 SYMMATH_API std::optional<Expression> expression_from_numeric(const NumericValue& value);
 
 }  // namespace symmath

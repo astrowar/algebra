@@ -27,29 +27,54 @@ struct Gauss {
 
 inline const Gauss k_gauss_zero{Rational{}, Rational{}};
 
+/**
+ * @details Testa se um par gaussiano é o zero de Q(i).
+ * @return Verdadeiro quando parte real e imaginária são ambas zero.
+ */
 bool gauss_is_zero(const Gauss& value);
 
-// Colapso REP01: quando o resultado tem im==0 é um RATIONAL; a chamada devolve optional para o
-// consumidor escolher entre montar NumericValue::rational (facade) ou Expressão racional (AST).
+/**
+ * @details Colapsa um par gaussiano real para um racional, quando a parte imaginária é zero.
+ * @return Parte real quando a parte imaginária é zero, ou std::nullopt para um gaussiano genuíno.
+ */
 std::optional<Rational> gauss_real_if_collapse(const Gauss& value);
 
+/**
+ * @details Nega um par gaussiano componente a componente.
+ */
 Gauss gauss_neg(const Gauss& value);
 
+/**
+ * @details Soma dois pares gaussianos componente a componente.
+ */
 Gauss gauss_add(const Gauss& a, const Gauss& b);
 
+/**
+ * @details Subtrai dois pares gaussianos componente a componente.
+ */
 Gauss gauss_sub(const Gauss& a, const Gauss& b);
 
+/**
+ * @details Multiplica dois pares gaussianos em Q(i).
+ */
 Gauss gauss_mul(const Gauss& a, const Gauss& b);
 
-// Inverso exato por racionalização clássica z⁻¹ = conj(z)/|z|² (CA09: 1/i = -i). Zero gaussiano ⇒
-// AUSÊNCIA tipada (nulo), jamais inf/NaN disfarçado (§6 da spec: ausência ≠ palpite).
+/**
+ * @details Calcula o inverso exato de um par gaussiano por racionalização.
+ * @return Inverso z⁻¹ = conj(z)/|z|², ou std::nullopt para o par zero.
+ */
 std::optional<Gauss> gauss_inv(const Gauss& z);
 
-// Divisão fechada: a/b = a·b⁻¹; divisor zero ⇒ ausência nomeada pelo canal optional.
+/**
+ * @details Divide dois pares gaussianos em Q(i).
+ * @return a/b, ou std::nullopt quando o divisor é o par zero.
+ */
 std::optional<Gauss> gauss_div(const Gauss& a, const Gauss& b);
 
-// Potência inteira por expoente binário (mesmo algoritmo determinístico do anterior LitC em
-// complex.cpp; expoente negativo exige inverso exato — nullopt em base zero).
+/**
+ * @details Eleva um par gaussiano a um expoente inteiro não negativo por expoente binário.
+ * @return Potência do par.
+ */
 std::optional<Gauss> gauss_pow(const Gauss& base, unsigned long long exponent);
 
 // (gauss_pow_negative removido: sem chamador — gaussian_pow só expõe expoente unsigned.)

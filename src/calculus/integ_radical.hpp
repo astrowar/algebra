@@ -22,13 +22,14 @@
 namespace symmath {
 namespace calc_integ {
 
-// Prova left ≡ right assumindo EXATAMENTE a relação algébrica S^q = b para a única família de
-// radicais pow(b, pᵢ/qᵢ) do par (famílias distintas/lados divergentes → false honesto; a família
-// pode estar presente em apenas UM lado — a redução módulo S^q − b decide sound).
-// `var` é a variável de integração do contexto chamador (documental: a prova é identiana em
-// todos os átomos, então nenhuma hipótese sobre `var` é necessária nem usada). Determinística e
-// pura (contrato C1): sem estado global, sem cache implícito; gasta `budget` e devolve false ao
-// esgotar. Caminho SYMMATH_NO_EXCEPTIONS: nada é lançado — formas inválidas viram false.
+/**
+ * @details Prova left ≡ right assumindo EXATAMENTE a relação algébrica S^q = b para a única família de radicais pow(b, pᵢ/qᵢ) do par (famílias distintas/lados divergentes → false honesto; a família pode estar presente em apenas UM lado — a redução módulo S^q − b decide sound).
+ * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @note `var` é a variável de integração do contexto chamador (documental: a prova é identiana em
+ * todos os átomos, então nenhuma hipótese sobre `var` é necessária nem usada). Determinística e
+ * pura (contrato C1): sem estado global, sem cache implícito; gasta `budget` e devolve false ao
+ * esgotar. Caminho SYMMATH_NO_EXCEPTIONS: nada é lançado — formas inválidas viram false.
+ */
 bool radical_forms_equal(const Expression& left, const Expression& right,
                          const Expression& var, CanonBudget& budget);
 

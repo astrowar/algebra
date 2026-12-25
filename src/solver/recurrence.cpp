@@ -54,6 +54,12 @@ constexpr std::size_t kVerifyTerms = 12;
 // não encontrado no limite NÃO alega não-periodicidade — honestidade por ausência.
 constexpr std::size_t kMaxPeriodSearch = 64;
 
+/**
+ * @details Monta um resultado de recorrência recusado, com veredito e falha nomeados e origem de prova não verificada.
+ * @param verdict veredito de recusa
+ * @param failure falha tipada associada
+ * @return resultado de recusa sem forma fechada.
+ */
 RecurrenceSolutionResult refused(RecurrenceVerdict verdict, FailureKind failure) {
   RecurrenceSolutionResult result;
   result.verdict = verdict;
@@ -62,17 +68,26 @@ RecurrenceSolutionResult refused(RecurrenceVerdict verdict, FailureKind failure)
   return result;
 }
 
-// Potência racional exata base^exponent por multiplicação canônica iterada (expoente >= 0).
+/**
+ * @details Eleva uma base racional a um expoente inteiro não negativo por multiplicação canônica iterada.
+ * @param base base racional
+ * @param exponent expoente maior ou igual a zero
+ * @return base^exponent em aritmética racional exata.
+ */
 Rational rational_pow(const Rational& base, long long exponent) {
   Rational result(1LL);
   for (long long i = 0; i < exponent; ++i) result = canon_rat_mul(result, base);
   return result;
 }
 
-// Geração EXATA dos primeiros `count` termos pela PRÓPRIA recorrência (+forçante c·sⁿ com
-// potência acumulada por multiplicação canônica — nenhum double em lugar nenhum). Quando
-// `search_period`, estende até o limite da busca e preenche `period` na primeira repetição
-// da janela inicial (prova por determinismo para frente).
+/**
+ * @details Gera exatamente os primeiros termos de uma recorrência linear pela própria regra, incluindo o forcante c·sⁿ, e pode estender a busca para detectar período por repetição da janela inicial.
+ * @param spec especificação da recorrência
+ * @param initials termos iniciais
+ * @param count quantidade de termos a gerar
+ * @param search_period se deve estender a busca para detectar período
+ * @return termos gerados e, quando pedido, o período detectado na primeira repetição da janela inicial.
+ */
 std::pair<std::vector<Rational>, std::optional<long long>> generate_terms(
     const RecurrenceSpec& spec, const std::vector<Rational>& initials, std::size_t count,
     bool search_period) {

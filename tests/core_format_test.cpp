@@ -128,10 +128,10 @@ void test_cpl07_controles_i_opaco() {
   check(imaginary_unit().type() == NodeType::Constant && symbol("i") != imaginary_unit(),
         "CPL-07/DEC-02: i tipada ≠ symbol(\"i\") opaco — política de átomos preservada");
   const Expression x = X();
-  check(!equivalent(make_mul({make_add({x, imaginary_unit()}),
+  check(equivalent(make_mul({make_add({x, imaginary_unit()}),
                               make_add({x, mul({number(-1), imaginary_unit()})})}),
                     make_add({pow(x, number(2)), number(1)})),
-        "CPL-07/controle-negativo D-complex-6: (x+i)(x−i)≢x²+1 em equivalent() (registrado)");
+        "CPL-07 D-complex-6 FIXADO: (x+i)(x−i) ≡ x²+1 em equivalent() (canon dobra I²=-1)");
   check(complex_number(number(3), number(0)).type() == NodeType::Complex,
         "CPL-07: complex_number(3,0) permanece Nó Complex (colapso = transform, não fábrica)");
 }

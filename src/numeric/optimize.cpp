@@ -41,9 +41,13 @@ using num_detail::sample_double;
 using num_detail::rational_to_double;
 
 
-// Substituição estrutural multi-variável: cada símbolo de partida vira literal racional exato.
-// DELEGA a substitute() (substituição profunda única da casa); a guarda de símbolo preserva o
-// comportamento anterior para entradas vars não-símbolo (ignoradas, nunca substituídas).
+/**
+ * @details Substitui as variáveis pelo ponto racional dado na expressão.
+ * @param vars variáveis a substituir.
+ * @param point coordenadas racionais correspondentes.
+ * @return Expressão com as variáveis substituídas por literais racionais.
+ * @note Entradas vars que não são símbolos são ignoradas, nunca substituídas.
+ */
 Expression subst_points(const Expression& expression, const std::vector<Expression>& vars,
                         const std::vector<Rational>& point) {
   std::vector<Replacement> replacements;
@@ -54,8 +58,10 @@ Expression subst_points(const Expression& expression, const std::vector<Expressi
   return substitute(expression, replacements);
 }
 
-// Amostra da função objetivo no ponto dado (trajetória de amostragem compartilhada; sem símbolo
-// livre sobra após substituição). Não-finito/amostrável => nullopt: ausência, nunca palpite.
+/**
+ * @details Amostra a função objetivo no ponto dado.
+ * @return Valor amostrado em double quando finito, ou std::nullopt quando não amostrável ou não finito.
+ */
 std::optional<double> objective_at(const Expression& objective, const std::vector<Expression>& vars,
                                    const std::vector<Rational>& point) {
   const Expression substituted = subst_points(objective, vars, point);
@@ -76,11 +82,16 @@ struct SearchState {
 };
 
 
-// Resolução mínima da busca: METADE dos dígitos de trabalho da config (binary64 → num_detail::decimal_unit(7),
-// idêntico ao literal histórico). A busca navega mais grosso que o dígito publicado.
+/**
+ * @details Calcula a resolução mínima da busca de padrão.
+ * @return Metade dos dígitos de trabalho da configuração, como unidade decimal.
+ */
 Rational resolution_floor() { return num_detail::decimal_unit(machine_working_digits() / 2); }
 
-// Um varredura coordenada completa: tenta ±passo em cada coordenada, aceita melhora estrita.
+/**
+ * @details Executa uma varredura coordenada completa, tentando passos em cada coordenada.
+ * @return true quando alguma melhora estrita foi aceita.
+ */
 bool sweep(SearchState& state) {
   bool improved = false;
   for (std::size_t i = 0; i < state.vars.size(); ++i) {
@@ -114,12 +125,20 @@ bool sweep(SearchState& state) {
   return improved;
 }
 
+/**
+ * @details Verifica se todos os passos da busca estão abaixo da resolução mínima.
+ * @return true quando nenhum passo atinge a resolução mínima.
+ */
 bool below_resolution(const SearchState& state) {
   for (const Rational& step : state.step)
     if (step >= resolution_floor()) return false;
   return true;
 }
 
+/**
+ * @details Executa a busca por padrão a partir dos pontos iniciais.
+ * @return Estado da busca quando as partidas e o objetivo são amostráveis, ou std::nullopt em caso contrário.
+ */
 std::optional<SearchState> run_pattern_search(const Expression& objective,
                                               const std::vector<StartPoint>& starts,
                                               const NumericOptions& options) {
@@ -145,12 +164,22 @@ std::optional<SearchState> run_pattern_search(const Expression& objective,
   return state;
 }
 
+/**
+ * @details Monta a testemunha complexa de uma coordenada racional.
+ * @return ComplexApproximation com parte real Estimated e parte imaginária exata zero.
+ */
 ComplexApproximation coordinate_witness(const Rational& value, long long digits) {
   const Approximation re{value, num_detail::decimal_unit(digits), BoundKind::Estimated};   // raio de resolução, dado declarado
   const Approximation im{Rational(0), Rational(0), BoundKind::Rigorous};
   return ComplexApproximation{re, im};
 }
 
+/**
+ * @details Monta o resultado de otimização a partir do estado da busca.
+ * @param converged indica se a busca atingiu a resolução mínima.
+ * @return OptimizationResult com valor Estimated, ponto e canais de status e falha.
+ * @note Quando convergido, inclui o aviso ConvergenceNotVerified.
+ */
 OptimizationResult assemble_result(const SearchState& state, bool converged) {
   OptimizationResult result;
   const long long digits = num_detail::effective_digits(state.options);
@@ -185,7 +214,10 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
   return assemble_result(*state, below_resolution(*state));
 }
 
-// Partidas default de n_minimize/n_maximize: 0 em cada eixo (única construção do default).
+/**
+ * @details Cria os pontos iniciais padrão, com zero em cada variável.
+ * @return Um StartPoint por variável, com partida zero.
+ */
 std::vector<StartPoint> default_starts(const std::vector<Expression>& variables) {
   std::vector<StartPoint> starts;
   for (const Expression& variable : variables) starts.push_back(StartPoint{variable, number(0)});
@@ -200,7 +232,11 @@ OptimizationResult n_minimize(const Expression& objective, const std::vector<Exp
 
 namespace {
 
-// Maximizar f é minimizar -f; o valor found volta ao sinal original, escopo permanece Local.
+/**
+ * @details Encontra um máximo local minimizando o negativo da função objetivo.
+ * @return Resultado da maximização com o sinal do valor restaurado.
+ * @note O escopo permanece Local.
+ */
 OptimizationResult extremum_via_negation(const Expression& objective,
                                          const std::vector<StartPoint>& starts,
                                          const std::vector<Expression>& constraints,

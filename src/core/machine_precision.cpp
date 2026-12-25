@@ -25,14 +25,22 @@ constexpr double kDecimalPowers[] = {
     1e10,  1e11,  1e12,  1e13,  1e14,  1e15,  1e16,  1e17,  1e18           // 10..18
 };
 
+/**
+ * @details Consulta a tabela exata de potências de dez, saturando as extremidades.
+ * @param exponent Expoente.
+ * @return Potência de dez correspondente.
+ */
 double power_table_lookup(long long exponent) {
   if (exponent < kPowerExponentMin) exponent = kPowerExponentMin;
   if (exponent > kPowerExponentMax) exponent = kPowerExponentMax;
   return kDecimalPowers[static_cast<std::size_t>(exponent - kPowerExponentMin)];
 }
 
-// Dígitos distinguíveis derivados da mantissa: floor((bits−1)·log10 2) + 1. binary64 → 16,
-// binary32 → 7 ("~7 dígitos" do contrato da missão). log10 é determinístico na libm do host.
+/**
+ * @details Deriva os dígitos decimais distinguíveis a partir da mantissa.
+ * @param mantissa_bits Bits da mantissa.
+ * @return Dígitos decimais; 16 em binary64.
+ */
 std::size_t derive_decimal_digits(unsigned mantissa_bits) {
   const double digits = static_cast<double>(mantissa_bits - 1) * 0.30102999566398114;  // log10(2)
   return static_cast<std::size_t>(std::floor(digits)) + 1;

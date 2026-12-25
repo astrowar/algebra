@@ -61,7 +61,12 @@ enum class OdeClass {
   ExactDifferential       // M(x,y)·dx + N(x,y)·dy = 0 (exact_mx/exact_nx) — OAF-001
 };
 
-SYMMATH_API const char* ode_class_name(OdeClass kind);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de uma classe de EDO.
+ * @param kind classe a nomear
+ * @return literal ASCII da classe; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* ode_class_name(OdeClass kind);
 
 // Descricao ESTRUTURADA da EDO. Campos inexistentes na classe pedida sao ignorados; campos
 // obrigatorios ausentes viram failure=InvalidArgument (ausencia tipada, nunca lancamento).
@@ -129,6 +134,11 @@ enum class OdeClassificationReason {
   CoefficientUnsupportedForm           // "coefficient_unsupported_form"
 };
 
+/**
+ * @details Devolve o literal ASCII canônico de um motivo de classificação de EDO por equação.
+ * @param reason motivo a nomear
+ * @return literal ASCII do motivo; "?" para valor fora da tabela.
+ */
 SYMMATH_API const char* ode_classification_reason_name(OdeClassificationReason reason);
 
 struct OdeClassificationResult {
@@ -138,6 +148,13 @@ struct OdeClassificationResult {
   Expression cond_nonzero; // nulo salvo na rota direct com líder simbólico (ver acima)
 };
 
+/**
+ * @details Detecta automaticamente a classe de uma EDO a partir de sua equação, devolvendo uma especificação pronta para resolução exata.
+ * @param eq equação montada como soma lhs + (-rhs)
+ * @param dependent função dependente da equação
+ * @param variable variável independente
+ * @return classificação com especificação quando a forma é reconhecida; em recusa, ok falso com motivo tipado e somente a variável preenchida.
+ */
 SYMMATH_API OdeClassificationResult classify_ode_equation(const Expression& eq,
                                                           const Expression& dependent,
                                                           const Expression& variable);
@@ -190,44 +207,67 @@ struct SymbolicIvResult {
 enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
                             AiryAi, AiryBi };
 
-SYMMATH_API const char* special_function_name(SpecialFunction kind);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de uma família de função especial.
+ * @param kind família a nomear
+ * @return literal ASCII da família; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* special_function_name(SpecialFunction kind);
 
-// Termo Z(ν, x): nó Fn custom com identidade registrada (gate de nomes da casa se aplica).
+/**
+ * @details Constrói o termo Z(ν, x) de uma função especial definida por EDO, como nó de função custom com ordem e argumento.
+ * @param kind família da função especial
+ * @param order ordem da família
+ * @param argument argumento da função
+ * @return expressão do termo Z(ν, x).
+ */
 SYMMATH_API Expression special_function(SpecialFunction kind, const Expression& order,
                                         const Expression& argument);
 
-// quântico-1d (ITEM-2a): fábrica das funções AIRY — nó custom de ARIDADE 1 ({argument}).
-// Aceita SOMENTE SpecialFunction::AiryAi/AiryBi; qualquer outra entrada devolve Expressão nula
-// (ausência tipada). O par {AiryAi, AiryBi} é a base canônica de y''−x·y=0; a identidade
-// D²AiryAi(u)=u·AiryAi(u) é DECLARADA como dado do descritor (mesma filosofia de EDO-008:
-// a função especial É definida pela própria EDO) e auditada estruturalmente pelo verificador.
-// Nenhum valor numérico é publicado: sem face de avaliação, ausência honesta (lei da casa).
+/**
+ * @details Constrói uma função de Airy de aridade um, Ai ou Bi, como nó custom de sua EDO canônica.
+ * @param kind Ai ou Bi
+ * @param argument argumento da função
+ * @return expressão da função de Airy; expressão nula para qualquer outra família.
+ * @note Sem face de avaliação numérica: nenhum valor numérico é publicado.
+ */
 SYMMATH_API Expression airy_function(SpecialFunction kind, const Expression& argument);
+/**
+ * @details Indica se uma expressão é um termo de função especial registrada.
+ * @param expression expressão a testar
+ * @return true quando a expressão é um nó de função especial.
+ */
 SYMMATH_API bool is_special_function(const Expression& expression);
-SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);  // None se não é
+/**
+ * @details Identifica a família de função especial de uma expressão, quando ela é um termo de função especial.
+ * @param expression expressão a identificar
+ * @return família identificada, ou None quando a expressão não é função especial.
+ */
+SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);
 
-// Derivação RECURSIVA aplicando a regra de derivada do descritor (regra da cadeia no argumento;
-// produtos/sumos/potências padrão). Nós nativos caem no `differentiate` da casa; qualquer forma
-// fora do descritor devolve std::nullopt (ausência tipada, nunca palpite).
+/**
+ * @details Deriva uma expressão contendo funções especiais aplicando a regra de derivada do descritor de cada família, com regra da cadeia no argumento.
+ * @param expression expressão a derivar
+ * @param variable variável de diferenciação
+ * @return derivada quando todas as formas se encaixam no descritor; nullopt para forma fora do descritor.
+ */
 SYMMATH_API std::optional<Expression> special_derivative(const Expression& expression,
                                                           const Expression& variable);
 
-// Núcleo exato: resolve a classe pedida (ou detecta sob Unspecified) e publica a família
-// SOMENTE com residuo provadamente zero. Toda outra saída é ausência nomeada.
-// EDO-008 (SpecialODE): casamento EM CAMADAS — (1) forma canônica/Laurent direta,
-// (2) transformações paramétricas dentro da classe (escala x→kx, peso x^a, mudança x→x^c:
-// y''+((1−2a)/x)y'+[(bc)²x^{2c−2}+(a²−c²ν²)/x²]y=0 ⇒ y=x^a·{J_ν,Y_ν}(b·x^c)),
-// (3) AUSÊNCIA honesta — sem forma conhecida nada é fabricado. A família publicada é SEMPRE
-// {Z_ν, segunda-kind}(valida para ν geral); {J_ν, J_{−ν}} NUNCA é publicada como completa
-// (colapsa para base dependente quando ν∈ℤ — pegadinha documentada no TODO EDO-008).
+/**
+ * @details Resolve uma EDO exata da classe pedida, detectando a classe quando ela não é especificada, publicando a família somente com resíduo provadamente zero.
+ * @param spec especificação estruturada da EDO
+ * @return família verificada quando a prova fecha; ausência nomeada em qualquer outra saída.
+ */
 SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec);
 
-// IVP: fixa as constantes da família geral por sistema LINEAR EXATO (coefficient_arrays +
-// linear_solve). Para cross-check independente contra o integrador numérico já existente
-// (numeric/ode.hpp), compare a solução publicada em pontos racionais dentro do domínio.
-// EDO-008: sobre famílias SpecialODE a resposta é NotSupported honesto — fixar constantes
-// exige AVALIAR Z(ν,ponto), e avaliação numérica é opt-in desligada por decisão do dono
-// (CI em ponto singular regular como x=0 cai exatamente aqui: ausência, nunca valor).
+/**
+ * @details Resolve um problema de valor inicial fixando as constantes da família geral por um sistema linear exato, preservando a família geral quando a solução não é única.
+ * @param spec especificação da EDO
+ * @param conditions condições iniciais y^(ordem)(ponto) = valor
+ * @return solução determinada quando o sistema é consistente e com núcleo vazio; inconsistência, busca parcial ou recusa estruturada nos canais próprios.
+ * @note Sobre famílias de função especial a resposta é NotSupported: fixar constantes exigiria avaliar a função especial.
+ */
 SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
                                            const std::vector<OdeInitialValue>& conditions);
 

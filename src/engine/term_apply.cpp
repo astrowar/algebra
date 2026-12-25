@@ -22,12 +22,25 @@ struct SubstituteCtx {
   unsigned long long fresh_round = 0;   // desempate deterministico de nomes alfa
 };
 
+/**
+ * @details Testa se um identificador pertence a uma lista de identificadores.
+ * @param ids Lista consultada.
+ * @param id Identificador pesquisado.
+ * @return true quando id aparece em ids.
+ */
 bool id_in(const std::vector<Identifier>& ids, const Identifier& id) {
   for (const Identifier& known : ids)
     if (known == id) return true;
   return false;
 }
 
+/**
+ * @details Coleta os símbolos livres de uma expressão, respeitando parâmetros de Lambda.
+ * @param expression Expressão percorrida.
+ * @param bound Identificadores já ligados, excluídos da coleta.
+ * @param out Símbolos livres coletados, sem duplicatas.
+ * @note Em Lambda, apenas o corpo é analisado, com os parâmetros tratados como ligados.
+ */
 void collect_free_into(const Expression& expression, const std::vector<Identifier>& bound,
                        std::vector<Identifier>& out) {
   if (expression.is_null()) return;
@@ -49,12 +62,23 @@ void collect_free_into(const Expression& expression, const std::vector<Identifie
     collect_free_into(ast_arg_at(expression, i), bound, out);
 }
 
+/**
+ * @details Coleta os símbolos livres de uma expressão.
+ * @param expression Expressão percorrida.
+ * @return Símbolos livres em ordem de primeira aparição, sem duplicatas.
+ */
 std::vector<Identifier> free_symbols_of(const Expression& expression) {
   std::vector<Identifier> out;
   collect_free_into(expression, {}, out);
   return out;
 }
 
+/**
+ * @details Substitui o valor de uma ligação existente ou acrescenta uma nova ligação.
+ * @param bindings Ligações atualizadas.
+ * @param id Nome da ligação.
+ * @param value Novo valor da ligação.
+ */
 void replace_or_append(std::vector<Binding>& bindings, const Identifier& id,
                        const Expression& value) {
   for (Binding& binding : bindings)
@@ -62,8 +86,13 @@ void replace_or_append(std::vector<Binding>& bindings, const Identifier& id,
   bindings.emplace_back(id, value);
 }
 
-// Renameacao alfa deterministica: registra param -> novo token gerado (D2) para que as
-// ocorrencias seguintes no corpo resolvam pelo binding em vez de capturar.
+/**
+ * @details Renomeia um parâmetro para um token gerado determinístico, registrando o novo símbolo.
+ * @param param Parâmetro a renomear.
+ * @param ctx Contexto de substituição, com contador de rodadas alfa.
+ * @return Símbolo renomeado, já registrado como ligação no contexto.
+ * @note A renomeação evita captura de símbolos livres pelos valores substituídos.
+ */
 Expression alpha_rename(const Identifier& param, SubstituteCtx* ctx) {
   const IdentifierGenerator generator(param, ctx->fresh_round++);
   const Identifier fresh = generator.generate();
@@ -73,9 +102,13 @@ Expression alpha_rename(const Identifier& param, SubstituteCtx* ctx) {
 
 Expression subst_node(const Expression& expression, SubstituteCtx& ctx);
 
-// Lambda: renomeia alfa parametros em colisao com os valores que entram e substitui no corpo.
-// Parametros SEM colisao viram sombra: ocorrencias internas ficam intactas mesmo se houver
-// binding externo com o mesmo nome (shadowing lexico correto).
+/**
+ * @details Substitui no corpo de um Lambda, renomeando parâmetros em colisão ou marcando-os como sombra.
+ * @param e Lambda a substituir.
+ * @param ctx Contexto de substituição.
+ * @return Lambda reconstruído com parâmetros renomeados ou sombreados e corpo substituído.
+ * @note Parâmetros sem colisão viram sombra, preservando ocorrências internas intactas.
+ */
 Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
   if (ast_arg_count(e) == 0) return e;  // Lambda sem corpo: sem operando a substituir.
   const Expression body = ast_arg_at(e, ast_arg_count(e) - 1);
@@ -100,6 +133,13 @@ Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
   return lambda(param_ids, new_body);
 }
 
+/**
+ * @details Substitui em um nó, respeitando sombras, ligações e Lambdas aninhados.
+ * @param expression Expressão a substituir.
+ * @param ctx Contexto de substituição.
+ * @return Expressão substituída; símbolos sombreados e valores já prontos não são re-substituídos.
+ * @note Entrada nula é devolvida intacta.
+ */
 Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   if (expression.is_null()) return expression;
   if (expression.type() == NodeType::Symbol) {
@@ -116,6 +156,13 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   return Expression(rebuild_node(expression, children, "term_apply"));
 }
 
+/**
+ * @details Substitui um parâmetro por um valor em uma expressão, evitando captura.
+ * @param expression Expressão a substituir.
+ * @param param Parâmetro substituído.
+ * @param value Valor substituído.
+ * @return Expressão com param substituído por value, sem captura por Lambdas aninhados.
+ */
 Expression substitution(const Expression& expression, const Identifier& param,
                         const Expression& value) {
   SubstituteCtx ctx;
@@ -124,7 +171,12 @@ Expression substitution(const Expression& expression, const Identifier& param,
   return subst_node(expression, ctx);
 }
 
-// Uma rodada beta sobre um no Apply: reduz somente cabeca Lambda com arity exata.
+/**
+ * @details Executa uma única rodada beta sobre uma aplicação, somente com cabeça Lambda de aridade exata.
+ * @param application Aplicação candidata.
+ * @return Forma após a substituição dos parâmetros, ou a própria aplicação quando não reduzível.
+ * @note Aplicação parcial, cabeça não-Lambda e Hold ou Inactive permanecem intactos.
+ */
 Expression beta_once(const Expression& application) {
   if (application.is_null() || application.type() != NodeType::Apply || ast_arg_count(application) == 0)
     return application;
@@ -154,6 +206,12 @@ struct BetaRun {
   long long rounds = 0;
 };
 
+/**
+ * @details Reduz uma aplicação beta até estabilizar ou até o teto interno de rodadas.
+ * @param application Aplicação a reduzir.
+ * @return BetaRun com a última forma observável, convergência e rodadas usadas.
+ * @note Uma confirmação na fronteira do teto distingue estabilização exata da última rodada de resíduo parcial.
+ */
 BetaRun beta_run(const Expression& application) {
   BetaRun run;
   run.form = application;

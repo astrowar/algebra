@@ -71,6 +71,10 @@ namespace {
 using RatVec = detail::RatVec;
 using RatGrid = detail::RatGrid;
 
+/**
+ * @details Cria um LpResult de recusa NotSupported (ausência honesta).
+ * @return LpResult com status Unknown e failure NotSupported.
+ */
 LpResult unsupported(const char* reason) {
   LpResult result;
   result.status = LpStatus::Unknown;
@@ -79,10 +83,19 @@ LpResult unsupported(const char* reason) {
   return result;
 }
 
+/**
+ * @details Devolve a unidade com sinal conforme sign.
+ * @return 1 se sign > 0, senão −1.
+ */
 Rational signed_unit(int sign) {
   return sign > 0 ? Rational{1} : canon_rat_neg(Rational{1});
 }
 
+/**
+ * @details Resolve o caso sem restrições a partir dos custos expandidos.
+ * @return LpResult Optimal com objetivo 0, ou Unbounded sem solução/objetivo.
+ * @note Sem restrições, o domínio é todo o cone não negativo (ou split).
+ */
 LpResult trivial_no_constraints(const detail::RatVec& values) {
   LpResult result;
   bool unbounded_direction = false;
@@ -107,6 +120,11 @@ struct ParsedProgram {
   CanonAtoms atoms;                            // registro atomos->Expression p/ canon_render
 };
 
+/**
+ * @details Canonicaliza uma entrada como CanonPoly.
+ * @return true se polynomializável; false caso contrário.
+ * @note Acumula orçamento e átomos em parsed.
+ */
 bool parse_entry(const Expression& entry, ParsedProgram& parsed, CanonPoly& out) {
   const auto poly = canon_polynomial(entry, Assumptions{}, parsed.budget, &parsed.atoms);
   if (!poly) return false;                      // nao polynomializavel: ausencia honesta
@@ -114,15 +132,20 @@ bool parse_entry(const Expression& entry, ParsedProgram& parsed, CanonPoly& out)
   return true;
 }
 
-// UmCanonPoly com um unico monomio de chave VAZIA <=> expressao constante exata.
+/**
+ * @details Extrai a parte constante de um CanonPoly.
+ * @return Racional se o polinômio é constante (vazio é 0), senão nullopt.
+ */
 std::optional<Rational> constant_part(const CanonPoly& poly) {
   if (poly.size() == 1 && poly.begin()->first.empty()) return poly.begin()->second;
   if (poly.empty()) return Rational{};          // identicamente nulo
   return std::nullopt;                         // contem atomo livre: nao e constante
 }
 
-// Leitura de uma entrada que PRECISA ser racional: fast path literal + canon de constantes.
-// Retorna nullopt quando a entrada traz simbolo livre ou nao é polynomializável — fronteira MAT-02.
+/**
+ * @details Lê uma entrada que precisa ser racional constante.
+ * @return Racional, ou nullopt se contém símbolo livre ou não é polynomializável.
+ */
 std::optional<Rational> rational_of_entry(const Expression& entry, ParsedProgram& parsed) {
   if (const auto direct = detail::try_rational_entry(entry)) return *direct;
   CanonPoly poly;
@@ -130,6 +153,11 @@ std::optional<Rational> rational_of_entry(const Expression& entry, ParsedProgram
   return constant_part(poly);
 }
 
+/**
+ * @details Parseia um programa em matriz/rhs/custos racionais e polinômios de custo.
+ * @return ParsedProgram, ou nullopt se restrição/rhs não racionais ou entrada não polynomializável.
+ * @note O custo pode ser simbólico (fully_rational = false).
+ */
 std::optional<ParsedProgram> parse_program(const LinearProgram& program) {
   ParsedProgram parsed;
   parsed.n = program.cost.size();
@@ -167,6 +195,11 @@ struct BoundSet {
   std::vector<std::optional<Rational>> upper;
 };
 
+/**
+ * @details Resolve os limites por variável aplicando o default de assume_nonnegative.
+ * @param n Número de variáveis.
+ * @return BoundSet, ou nullopt se índice fora do alcance, símbolo no bound ou lb > ub.
+ */
 std::optional<BoundSet> resolve_bounds(const LinearProgram& program, ParsedProgram& parsed,
                                        long long n) {
   BoundSet resolved;
@@ -220,6 +253,14 @@ struct Expansion {
   std::vector<VariablePlan> plan;           // variavel original -> coluna(s) expandida(s)
 };
 
+/**
+ * @details Planeja as colunas expandidas (shift/split) e o custo expandido.
+ * @param bounds Limites por variável.
+ * @param cost Custo original.
+ * @param n Número de variáveis.
+ * @param expansion Expansão acumulada, por referência.
+ * @note Variável livre vira p − q; shift soma c·l na constante.
+ */
 void plan_and_cost(const BoundSet& bounds, const detail::RatVec& cost,
                    std::size_t n, Expansion& expansion) {
   for (std::size_t index = 0; index < n; ++index) {
@@ -238,6 +279,10 @@ void plan_and_cost(const BoundSet& bounds, const detail::RatVec& cost,
     expansion.cost.push_back(canon_rat_mul(cost[column.variable], signed_unit(column.sign)));
 }
 
+/**
+ * @details Expande as restrições para as colunas expandidas e ajusta rhs pelos shifts.
+ * @param senses Sentidos por linha.
+ */
 void expand_matrix(const detail::RatGrid& matrix, const detail::RatVec& rhs,
                    const std::vector<ConstraintSense>& senses, Expansion& expansion) {
   expansion.senses = senses;
@@ -256,7 +301,9 @@ void expand_matrix(const detail::RatGrid& matrix, const detail::RatVec& rhs,
   }
 }
 
-// Upper bound finito vira linha AtMost extra: y <= u - l (shift) ou p - q <= u (split).
+/**
+ * @details Adiciona uma linha AtMost para cada upper bound finito.
+ */
 void append_upper_bound_rows(const BoundSet& bounds, Expansion& expansion) {
   for (std::size_t index = 0; index < bounds.upper.size(); ++index) {
     if (!bounds.upper[index]) continue;
@@ -274,6 +321,10 @@ void append_upper_bound_rows(const BoundSet& bounds, Expansion& expansion) {
   }
 }
 
+/**
+ * @details Monta o programa expandido completo (plano, matriz e upper bounds).
+ * @return Expansion.
+ */
 Expansion expand_program(const detail::RatGrid& matrix, const detail::RatVec& rhs,
                          const detail::RatVec& cost, const BoundSet& bounds,
                          const std::vector<ConstraintSense>& senses, std::size_t n) {
@@ -285,7 +336,10 @@ Expansion expand_program(const detail::RatGrid& matrix, const detail::RatVec& rh
   return expansion;
 }
 
-// Pré-imagem do ray/ótimo expandido: x = y + l (shift) ou x = p - q (split).
+/**
+ * @details Reconstrói o vetor original x a partir de valores expandidos.
+ * @return Vetor original x = y + l (shift) ou p − q (split).
+ */
 detail::RatVec reconstruct(const detail::RatVec& values, const std::vector<VariablePlan>& plan) {
   detail::RatVec original;
   for (const VariablePlan& variable : plan) {
@@ -298,6 +352,10 @@ detail::RatVec reconstruct(const detail::RatVec& values, const std::vector<Varia
   return original;
 }
 
+/**
+ * @details Monta um LpResult ótimo a partir do tableau final.
+ * @return LpResult Optimal, ou unsupported se a leitura da base falhar.
+ */
 LpResult assemble_bounded_optimal(const detail::SimplexTableau& tableau, const Expansion& expansion) {
   const auto solution = detail::read_solution(tableau);
   if (!solution) return unsupported("leitura da base final falhou");
@@ -310,7 +368,10 @@ LpResult assemble_bounded_optimal(const detail::SimplexTableau& tableau, const E
   return result;
 }
 
-// Soma das artificiais basais na base final da fase 1: > 0 é PROVA de_infeasibilidade.
+/**
+ * @details Soma as artificiais básicas restantes na base final da fase 1.
+ * @return Soma; > 0 é prova de infactibilidade.
+ */
 Rational residual_artificials(const detail::SimplexTableau& tableau) {
   Rational total;
   for (std::size_t row = 0; row < tableau.rows.size(); ++row)
@@ -319,6 +380,9 @@ Rational residual_artificials(const detail::SimplexTableau& tableau) {
   return total;
 }
 
+/**
+ * @details Cria um LpResult de status Infeasible.
+ */
 LpResult infeasible_result() {
   LpResult result;
   result.status = LpStatus::Infeasible;   // prova: nenhuma base sem artificiais positivas
@@ -326,6 +390,9 @@ LpResult infeasible_result() {
   return result;
 }
 
+/**
+ * @details Cria um LpResult de status Unbounded.
+ */
 LpResult unbounded_result() {
   LpResult result;
   result.status = LpStatus::Unbounded;   // prova: coluna melhorante sem limite superior
@@ -333,8 +400,10 @@ LpResult unbounded_result() {
   return result;
 }
 
-// Zero restricoes: o domino e todo o cone y >= 0 (+ split). Otimo 0 no origen se nenhum custo
-// expandido negativo; senao o ray e_j (ou -e_q) é direcao de descida EXPLICITA.
+/**
+ * @details Resolve um programa expandido sem restrições.
+ * @return Unbounded se algum custo expandido é negativo; senão Optimal na origem.
+ */
 LpResult solve_without_rows(const Expansion& expansion) {
   for (const Rational& entry : expansion.cost)
     if (entry.is_negative()) return unbounded_result();
@@ -347,6 +416,11 @@ LpResult solve_without_rows(const Expansion& expansion) {
   return result;
 }
 
+/**
+ * @details Resolve um programa expandido por simplex em duas fases.
+ * @return LpResult ótimo/infactível/ilimitado, ou unsupported se a fase 1 não concluir.
+ * @note A fase 1 minimiza as artificiais; residual > 0 é infactibilidade.
+ */
 LpResult solve_expanded(const Expansion& expansion) {
   if (expansion.matrix.empty()) return solve_without_rows(expansion);
   detail::SimplexTableau tableau =
@@ -374,6 +448,10 @@ struct EquiSystem {
   detail::RatVec rhs;
 };
 
+/**
+ * @details Coleta o sistema de igualdades (linhas Equal e bounds fixas).
+ * @return EquiSystem.
+ */
 EquiSystem collect_equality_system(const ParsedProgram& parsed, const BoundSet& bounds,
                                    const std::vector<ConstraintSense>& senses) {
   EquiSystem equi;
@@ -395,6 +473,10 @@ EquiSystem collect_equality_system(const ParsedProgram& parsed, const BoundSet& 
 // Mapa monomio -> vetor de coeficientes nas variaveis de decisao.
 using MonomialVectors = flat_ordered_map<MonoKey, RatVec>;   // [MAP-VECTOR] vector de pairs da casa
 
+/**
+ * @details Agrega os monômios do custo em vetores de coeficientes por variável.
+ * @return Mapa monômio -> vetor de coeficientes.
+ */
 MonomialVectors collect_cost_monomials(const std::vector<CanonPoly>& cost_polys) {
   MonomialVectors vectors;
   for (std::size_t variable = 0; variable < cost_polys.size(); ++variable)
@@ -406,8 +488,10 @@ MonomialVectors collect_cost_monomials(const std::vector<CanonPoly>& cost_polys)
   return vectors;
 }
 
-// Certifica direction no rowspace RACIONAL das igualdades: devolve lambda EXATO (A^T lambda = g)
-// ou nullopt quando nao existe combinacao racional — caso em que o otimo depende de sinais.
+/**
+ * @details Certifica que um vetor direção está no rowspace racional das igualdades.
+ * @return Multiplicador λ exato (A^T λ = g), ou nullopt se fora do rowspace ou indecidido.
+ */
 std::optional<RatVec> constancy_multiplier(const RatVec& direction, const EquiSystem& equi) {
   if (equi.rows.empty()) {
     for (const Rational& component : direction)
@@ -429,7 +513,10 @@ struct FeasibleSolution {
   detail::RatVec point;               // vértice viável no espaço ORIGINAL (pré-imagem MAT-01)
 };
 
-// Ponto viável por FASE 1 pura (custo zero): reusa integralmente o pipeline MAT-01.
+/**
+ * @details Encontra um ponto viável por fase 1 com custo zero.
+ * @return FeasibleSolution com outcome Feasible/Infeasible/Unknown e ponto no espaço original.
+ */
 FeasibleSolution phase_one_feasible_point(const Expansion& expansion) {
   if (expansion.matrix.empty())
     return {PhaseOneOutcome::Feasible, detail::RatVec(expansion.columns.size(), Rational{})};
@@ -448,17 +535,20 @@ FeasibleSolution phase_one_feasible_point(const Expansion& expansion) {
   return {PhaseOneOutcome::Feasible, reconstruct(*solution, expansion.plan)};
 }
 
-// Chave de monômio SONORA para o ramo paramétrico: vazio (constante racional) ou UM ÚNICO átomo
-// com expoente 1 (parâmetro linear puro). Motivo matemático: a API liga variáveis-decisão por
-// POSIÇÃO (índice do slot), nunca por nome — não há como PROVAR estruturalmente quais átomos da
-// chave são coordenadas de decisão vs parâmetros. O certificado Farkas cobre apenas a parte
-// slot-linear g·x; uma chave ambígua (produto x·y, potência a²) tem leitura dupla e o valor pode
-// variar ao longo de direções factíveis não alcançadas pelo certificado => AUSÊNCIA honesta em vez
-// de Optimal enganoso (repro do revisor: min x·y s.a. x==3 publica 3xy antes desta guarda).
+/**
+ * @details Testa se uma chave de monômio é sonora para o ramo paramétrico.
+ * @return true se a chave é vazia ou um único átomo de expoente 1.
+ * @note Chaves ambíguas (x·y, a²) são recusadas.
+ */
 bool sound_parametric_key(const MonoKey& key) {
   return key.empty() || (key.size() == 1 && key[0].second == 1);
 }
 
+/**
+ * @details Resolve custo simbólico certificado constante no conjunto viável.
+ * @return LpResult Optimal com ponto viável e valor, ou unsupported se infactível ou certificado divergir.
+ * @note Verificação dupla de delta contra λ·b.
+ */
 LpResult solve_parametric(const ParsedProgram& parsed, const BoundSet& bounds,
                           const std::vector<ConstraintSense>& senses) {
   const detail::RatVec zero_cost(parsed.n, Rational{});

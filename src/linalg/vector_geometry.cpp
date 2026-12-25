@@ -16,11 +16,10 @@ namespace symmath {
 
 namespace {
 
-// Leitura RACIONAL RECURSIVA: a gramática do REPL publica divisão como potências negativas
- // ('3/2' vira mul(3,pow(2,-1))), então o fold exige ler árvores PURAMENTE racionais (soma,
- // produto, potência inteira, troca-sinal por mul(-1,·)) como um único racional EXATO.
- // Qualquer folha não-racional ⇒ nullopt (composição estrutural honesta continua sendo o caminho).
-// Aritmética 100% em canon_rat_*/Integer::pow: zero aproximação, zero palpite.
+/**
+ * @details Avalia uma árvore puramente racional (soma, produto, Pow inteira ou raiz perfeita) como racional exato.
+ * @return Racional, ou nullopt se há folha não racional.
+ */
 std::optional<Rational> rational_tree_value(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
   switch (expr.type()) {
@@ -103,13 +102,16 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
   }
 }
 
-// Troca de sinal de um racional (molde de rat_neg em src/core/equivalence.cpp).
+/**
+ * @details Troca o sinal de um racional.
+ * @return Racional com sinal trocado.
+ */
 Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denominator()); }
 
-/* Base de potencia com sinal positivo PROVADO: racional > 0, ou torre Pow de base
- * positiva (potencias de base positiva sao positivas). Funcao comum recursiva:
- * a versao anterior era um std::function recursivo, cujo corpo de type-erasure
- * custava instanciacao propria neste TU sem ganho semantico. */
+/**
+ * @details Testa se a base de uma potência tem sinal positivo provado.
+ * @return true se racional > 0 ou Pow de base positiva.
+ */
 bool base_positive(const Expression& b) {
   if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
   if (b.type() == NodeType::Pow && ast_arg_count(b) == 2u)
@@ -117,8 +119,10 @@ bool base_positive(const Expression& b) {
   return false;
 }
 
-// Produto binário com fold: lado zero anula, lado um desaparece, dois racionais combinam EXATOS
-// (mesmo molde de fold_product em matrix.cpp).
+/**
+ * @details Multiplica dois fatores com fold racional e combinação de potências de mesma base positiva.
+ * @return Produto dobrado.
+ */
 Expression fold_product(const Expression& left_factor, const Expression& right_factor) {
   const auto lv = rational_tree_value(left_factor);
   const auto rv = rational_tree_value(right_factor);
@@ -185,7 +189,10 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
   return canon_rat_expr(coeff);
 }
 
-// Soma com fold: racionais acumulam EXATOS; resto permanece composição estrutural.
+/**
+ * @details Acumula uma soma com fold racional.
+ * @return Acumulado.
+ */
 Expression accumulate_folded(Expression accumulator, const Expression& term) {
   if (accumulator.is_null()) return term;
   const auto av = rational_tree_value(accumulator);
@@ -194,7 +201,10 @@ Expression accumulate_folded(Expression accumulator, const Expression& term) {
   return add({accumulator, term});
 }
 
-// Subtração com fold: termos racionais combinam por soma do troca-sinal exato; zero cai em 0.
+/**
+ * @details Subtrai com fold racional.
+ * @return Diferença.
+ */
 Expression combine_sub(Expression left_term, const Expression& right_term) {
   const auto lv = rational_tree_value(left_term);
   const auto rv = rational_tree_value(right_term);
@@ -209,9 +219,11 @@ Expression combine_sub(Expression left_term, const Expression& right_term) {
   return add({left_term, make_mul({number(-1), right_term})});
 }
 
-// Divisão com fold para os dois lados racionais (Quociente EXATO por aritmética de Integer:
-// n1/d2 ÷ (d1/n2) = (n1·d2)/(d1·n2); Rational normaliza sinal internamente). Zero no numerador
-// cai em number(0); denominador zero aqui NAO chega (o chamador decide o pivô antes).
+/**
+ * @details Divide com fold quando ambos os lados são racionais.
+ * @return Quociente exato, 0 se numerador zero, ou mul(n, pow(d, -1)).
+ * @note Denominador zero não chega aqui: o chamador decide o pivô.
+ */
 Expression fold_quotient(const Expression& numerator, const Expression& denominator) {
   const auto nv = rational_tree_value(numerator);
   const auto dv = rational_tree_value(denominator);
@@ -225,8 +237,10 @@ Expression fold_quotient(const Expression& numerator, const Expression& denomina
   return make_mul({numerator, pow(denominator, number(-1))});
 }
 
-// Produto interno com fold (o dot público de matrix.hpp publica composição pura; aqui o consumo
-// é interno da geometria e exige o fold que os pins do gabarito medem).
+/**
+ * @details Calcula o produto interno com fold.
+ * @return Produto interno.
+ */
 Expression folded_dot(const Vector& a, const Vector& b) {
   Expression acc;
   for (std::size_t i = 0; i < a.size(); ++i) {
@@ -235,6 +249,10 @@ Expression folded_dot(const Vector& a, const Vector& b) {
   return acc;
 }
 
+/**
+ * @details Indica se ambos os vetores são não vazios e de mesmo tamanho.
+ * @return true se não vazios e de mesmo tamanho.
+ */
 bool require_square_dim(const Vector& a, const Vector& b) {
   return !a.empty() && !b.empty() && a.size() == b.size();
 }

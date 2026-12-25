@@ -19,26 +19,43 @@
 
 namespace symmath {
 
-// Derivada n-ésima iterada de `expression` em relação a `variable`.
+/**
+ * @details Calcula a derivada n-ésima de uma expressão em relação a uma variável, por diferenciação iterada.
+ * @param expression expressão a derivar
+ * @param variable variável de diferenciação
+ * @param order ordem da derivada; zero devolve a expressão original
+ * @return derivada de ordem order.
+ */
 Expression nth_derivative(const Expression& expression, const Expression& variable,
                                  long long order);
 
-// Um passo de integração "aceito": resolvido e com forma fechada ou condicional.
+/**
+ * @details Indica se um passo de integração é aceito para uso como prova, isto é, resolvido e com forma fechada ou condicional.
+ * @param step resultado da integração a julgar
+ * @return true quando o passo está resolvido e em forma fechada ou condicional.
+ */
 bool integrable_step(const IntegrationResult& step);
 
-// Prefixo comum das provas de resíduo zero das famílias de EDO: full_simplify, depois
-// full_simplify(expand(...)) (produtos sobre somas ficam inertes em full_simplify sozinho).
-// Tiers acima deste prefixo permanecem locais (families: só isto; special: + rodadas com
-// domínio; exact: + normalize_powers/complex_expand/oráculo — fortalecer families é decisão
-// de dono, não refatoração).
+/**
+ * @details Verifica se um candidato é identicamente zero, tentando primeiro a simplificação completa e, se necessário, a simplificação após expansão.
+ * @param candidate expressão candidata a resíduo
+ * @return true quando o candidato simplifica identicamente para zero.
+ */
 bool residual_zero_basic(const Expression& candidate);
 
-// Coleta determinística dos identificadores de símbolo presentes na árvore
-// (colisões de nomes; deduplicado, ordem de primeira ocorrência).
+/**
+ * @details Coleta, em ordem determinística de primeira ocorrência e sem duplicatas, os identificadores de símbolo presentes numa árvore de expressão.
+ * @param expression árvore a percorrer
+ * @param out vetor de saída que recebe os identificadores coletados
+ */
 void collect_ids(const Expression& expression, std::vector<Identifier>& out);
 
-// `count` constantes frescas C#k via o gerador da casa, garantidamente livres dos símbolos do
-// escopo (puro/determinístico: sem contador global; duas chamadas iguais => mesmas famílias).
+/**
+ * @details Gera constantes frescas C#k garantidamente livres dos símbolos do escopo dado, de forma determinística e sem contador global.
+ * @param scope expressões cujo escopo de símbolos deve ser evitado
+ * @param count quantidade de constantes a gerar
+ * @return pares identificador/símbolo das constantes geradas.
+ */
 std::vector<std::pair<Identifier, Expression>> fresh_constants(
     const std::vector<Expression>& scope, unsigned long long count);
 

@@ -35,14 +35,24 @@ enum class SolveMode { Generic, Complete };
 
 enum class SolveDomain { Complex, Real, Integer };
 
-SYMMATH_API const char* solve_domain_name(SolveDomain domain);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de um domínio de resolução.
+ * @param domain domínio a nomear
+ * @return literal ASCII do domínio; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* solve_domain_name(SolveDomain domain);
 
 // O que a Wolfram sinaliza por mensagem vira dado tipado:
 //   BranchLimited  — valido apenas no ramo principal de uma funcao inversa;
 //   Generic        — vale no espaço genérico de parâmetros restrito pelas hipóteses.
 enum class SolveStatus { Complete, Generic, BranchLimited, Unknown };
 
-SYMMATH_API const char* solve_status_name(SolveStatus status);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de um status de solução.
+ * @param status status a nomear
+ * @return literal ASCII do status; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* solve_status_name(SolveStatus status);
 
 /* [SPRINT-0/RECUSAS-CRUAS] CAUSA nomeada append-only das recusas estruturadas do núcleo solve,
  * no mesmo molde tipado de IntegrationRefusal (calculus/integrate.hpp) e da norma da matriz
@@ -63,7 +73,12 @@ enum class SolveRefusal {
   RelationNotAnEquation
 };
 
-SYMMATH_API const char* solve_refusal_name(SolveRefusal refusal);   // literal canônico ASCII
+/**
+ * @details Devolve o literal ASCII canônico de uma causa de recusa do núcleo de resolução.
+ * @param refusal causa de recusa a nomear
+ * @return literal ASCII canônico da causa; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* solve_refusal_name(SolveRefusal refusal);
 
 // Cubics/Quartics do Wolfram: expressing raizes por radicais ou Keeping RootOf.
 enum class ClosedFormPolicy { Radicals, RootObjects, Auto };
@@ -72,7 +87,12 @@ enum class ClosedFormPolicy { Radicals, RootObjects, Auto };
 // política do REPL — melhor resultado quando existe, completude garantida
 // quando não. Radicals/RootObjects seguem como políticas explícitas.
 
-SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy);   // diagnostico
+/**
+ * @details Devolve o literal ASCII canônico de uma política de forma fechada para raízes.
+ * @param policy política a nomear
+ * @return literal ASCII da política; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* closed_form_policy_name(ClosedFormPolicy policy);
 
 struct SolveOptions {
   // UNICO controle de alcance: Complete ⇒ conjunto completo com condições (comportamento de
@@ -94,14 +114,37 @@ struct ReductionResult {
   FailureKind failure = FailureKind::None;
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only; espelha o canal de solve
 
+  /**
+   * @details Indica se o resultado de redução carrega alguma declaração lógica.
+   * @return true quando a declaração não é nula.
+   */
   SYMMATH_API bool resolved() const { return !statement.is_null(); }
 
-  // [ROM-PAS-6] Membros especiais fora de linha (corpo em solve.cpp).
+  /**
+   * @details Constrói um ReductionResult padrão, sem declaração lógica associada.
+   */
   SYMMATH_API ReductionResult();
+  /**
+   * @details Destrutor padrão de ReductionResult.
+   */
   SYMMATH_API ~ReductionResult();
+  /**
+   * @details Constrói um ReductionResult copiando outro.
+   */
   SYMMATH_API ReductionResult(const ReductionResult&);
+  /**
+   * @details Constrói um ReductionResult movendo outro.
+   */
   SYMMATH_API ReductionResult(ReductionResult&&) noexcept;
+  /**
+   * @details Atribui por cópia outro ReductionResult a este.
+   * @return referência para este objeto.
+   */
   SYMMATH_API ReductionResult& operator=(const ReductionResult&);
+  /**
+   * @details Atribui por movimento outro ReductionResult a este.
+   * @return referência para este objeto.
+   */
   SYMMATH_API ReductionResult& operator=(ReductionResult&&) noexcept;
 };
 
@@ -117,35 +160,78 @@ struct SolutionSet {
    * vigente byte-a-byte; consumidor presentation publica o literal de solve_refusal_name()). */
   SolveRefusal refusal = SolveRefusal::None;
 
+  /**
+   * @details Indica se o conjunto de soluções está vazio.
+   * @return true quando não há soluções publicadas; não distingue prova de ausência de busca parcial.
+   */
   SYMMATH_API bool empty() const { return solutions.empty(); }
+  /**
+   * @details Conta quantas soluções foram publicadas.
+   * @return número de soluções no conjunto.
+   */
   SYMMATH_API std::size_t size() const { return solutions.size(); }
+  /**
+   * @details Indica se o conjunto foi publicado apenas no espaço genérico de parâmetros.
+   * @return true quando o status é genérico.
+   */
   SYMMATH_API bool is_generic() const { return status == SolveStatus::Generic; }
 
-  // "Provadamente sem solução" não é o mesmo que "lista vazia": empty() só diz que nada foi
-  // encontrado. Esta forma exige que o motor tenha FECHADO o problema (status Complete) e não
-  // esteja se declarando não-suportado; assim a ausência vira fato, não silêncio.
+  /**
+   * @details Indica se a ausência de soluções foi provada pelo fechamento completo do problema, e não apenas pela lista vazia.
+   * @return true somente quando o status é completo, não há falha e não há soluções.
+   */
   SYMMATH_API bool proven_empty() const {
     return status == SolveStatus::Complete && failure == FailureKind::None && solutions.empty();
   }
 
-  // [ROM-PAS-6] Membros especiais fora de linha (corpo em solve.cpp); ver calculus/integrate.hpp.
+  /**
+   * @details Constrói um SolutionSet padrão, sem soluções publicadas.
+   */
   SYMMATH_API SolutionSet();
+  /**
+   * @details Destrutor padrão de SolutionSet.
+   */
   SYMMATH_API ~SolutionSet();
+  /**
+   * @details Constrói um SolutionSet copiando outro.
+   */
   SYMMATH_API SolutionSet(const SolutionSet&);
+  /**
+   * @details Constrói um SolutionSet movendo outro.
+   */
   SYMMATH_API SolutionSet(SolutionSet&&) noexcept;
+  /**
+   * @details Atribui por cópia outro SolutionSet a este.
+   * @return referência para este objeto.
+   */
   SYMMATH_API SolutionSet& operator=(const SolutionSet&);
+  /**
+   * @details Atribui por movimento outro SolutionSet a este.
+   * @return referência para este objeto.
+   */
   SYMMATH_API SolutionSet& operator=(SolutionSet&&) noexcept;
 };
 
-// Núcleo: resolve um sistema de equações (cond_equal/cond_* em nivel Expression).
+/**
+ * @details Resolve um sistema de equações simbólicas, devolvendo o conjunto de soluções com status, condições e canal de falha.
+ * @param equations equações do sistema
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return conjunto de soluções encontradas, com status de completude e condições aplicáveis.
+ */
 SYMMATH_API SolutionSet solve(const std::vector<Expression>& equations,
                   const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
-// [ROM-06] Entrada escalar: exatamente um desconhecido explicito. ADDITIVA — `solve` continua
-// disponivel para chamadas com vetor de incognitas. Mesma validacao (desconhecido, equacoes,
-// dominio inteiro, identidade de sistema vazio) na mesma ordem e com os mesmos motivos de recusa;
-// roteia direto para o caminho escalar sem depender do motor de multiplas incognitas.
+/**
+ * @details Resolve um sistema de equações com exatamente um desconhecido explícito, usando a mesma validação e as mesmas recusas do núcleo geral, mas roteando direto para o caminho escalar.
+ * @param equations equações a resolver
+ * @param unknown único desconhecido explícito
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return conjunto de soluções para o desconhecido, com status e condições.
+ */
 SYMMATH_API SolutionSet solve_one(const std::vector<Expression>& equations,
                                   const Expression& unknown,
                                   const Assumptions& assumptions = {},
@@ -163,35 +249,68 @@ struct SolveProvenance {
   Assumptions conditions;                    // domínio paramétrico onde os valores valem
 };
 
-// Projeção: apenas os valores encontrados para cada incógnita.
-// LOSSY por contrato (BUG-17): `{}` aqui cobre tanto PROVA de ausência quanto busca parcial —
-// use solve_values_report quando precisar distinguir (DEC-15).
+/**
+ * @details Projeta a resolução de um sistema apenas nos valores encontrados para cada incógnita.
+ * @param equations equações a resolver
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return valores por incógnita; vetor vazio cobre tanto prova de ausência quanto busca parcial.
+ * @note Projeção lossy: use solve_values_report para distinguir prova de ausência, recusa e busca parcial.
+ */
 SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                  const std::vector<Expression>& unknowns,
                                                  const Assumptions& assumptions = {},
                                                  const SolveOptions& options = {});
 
-// [DEC-15] Projeção com canal de procedência: o out-param recebe o mapeamento documentado no
-// header (soluções≠vazio→Values; proven_empty→ProvenEmpty; failure≠None→NotSupported espelhado;
-// resto→Partial). Valores devolvidos idênticos aos da projeção lossy correspondente.
+/**
+ * @details Projeta a resolução de um sistema nos valores encontrados para cada incógnita, registrando no canal de procedência se os valores foram publicados, se a ausência foi provada, se houve recusa ou se a busca foi parcial.
+ * @param equations equações a resolver
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @param provenance saída preenchida com o status de procedência da projeção
+ * @return mesmos valores da projeção simples, com procedência registrada em provenance.
+ */
 SYMMATH_API std::vector<std::vector<Expression>> solve_values_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
 
-// Projeção: condição lógica completa (análogo de Reduce) já que equações são Expressions.
+/**
+ * @details Reduz um sistema de equações à condição lógica completa sobre as incógnitas, no estilo de Reduce.
+ * @param equations equações a reduzir
+ * @param unknowns incógnitas da redução
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return declaração lógica completa com status, condições e canal de falha.
+ */
 SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equations,
                                  const std::vector<Expression>& unknowns,
                                  const Assumptions& assumptions = {},
                                  const SolveOptions& options = {});
 
-// Projeção: uma única testemunha, quando existir.
-// LOSSY por contrato (BUG-17): `nullopt` cobre tanto PROVA de ausência quanto "não decidí" —
-// use find_instance_report quando precisar distinguir (DEC-15).
+/**
+ * @details Procura uma única testemunha — um conjunto de substituições satisfazendo as equações — quando uma existe.
+ * @param equations equações a satisfazer
+ * @param unknowns incógnitas da testemunha
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return uma testemunha quando encontrada; nullopt cobre tanto prova de ausência quanto ausência de decisão.
+ * @note Projeção lossy: use find_instance_report para distinguir prova de ausência, recusa e busca parcial.
+ */
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
-// [DEC-15] Testemunha com canal de procedência (mesmo mapeamento de solve_values_report).
+/**
+ * @details Procura uma única testemunha para um sistema de equações, registrando no canal de procedência se ela foi publicada, se a ausência foi provada, se houve recusa ou se a busca foi parcial.
+ * @param equations equações a satisfazer
+ * @param unknowns incógnitas da testemunha
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @param provenance saída preenchida com o status de procedência da busca
+ * @return uma testemunha quando encontrada, com procedência registrada em provenance.
+ */
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);

@@ -17,8 +17,13 @@ struct SquareHit {
   Expression angle;
 };
 
-// Casa `term` = coeficiente · kind(ângulo)²; coeficientes não unitários são aceitos no
-// casamento mas o colapso só dispara com coeficiente unitário (decisão documentada).
+/**
+ * @details Casa um termo na forma coeficiente · kind(ângulo)².
+ * @param term Termo a casar.
+ * @param kind Tipo de função esperado (Sin, Cos, Sinh ou Cosh).
+ * @param hit Saída com coeficiente e ângulo quando o casamento ocorre.
+ * @return Verdadeiro quando o termo tem exatamente um fator não racional e é o quadrado da função indicada.
+ */
 bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
   Rational coefficient(1);
   const Expression* body = &term;
@@ -52,16 +57,19 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
   return true;
 }
 
+/**
+ * @details Testa se um racional é unitário (1 ou -1).
+ * @return Verdadeiro para ±1.
+ */
 bool is_unit(const Rational& value) {
   return value == Rational(1) || value == Rational(-1);
 }
 
-// Regras exatas de colapso (só coeficiente unitário dispara; o resto permanece honesto).
-// As QUATRO combinações de sinal são distintas — regressão EQU-001/EQU-HYP (auditoria
-// soundness @47e1016): antes a ramificação circular devolvia 1 para todas (engolindo os
-// casos mistos) e o ramo hiperbólico caía em +doubled também em (−,+)/(−,−):
-//   circular:   +sin²+cos² → 1 ; −sin²−cos² → −1 ; +sin²−cos² → −cos(2t) ; −sin²+cos² → cos(2t)
-//   hiperbólica:+cosh²−sinh² → 1 ; −cosh²+sinh² → −1 ; ±(cosh²+sinh²) → ±cosh(2t)
+/**
+ * @details Colapsa um par circular sin²/cos² com coeficientes unitários.
+ * @param doubled Termo cos(2·ângulo) usado nas combinações de sinais mistos.
+ * @return 1, -1 ou ±doubled conforme os sinais, ou std::nullopt para coeficientes não unitários.
+ */
 std::optional<Expression> collapse_circular(const SquareHit& first, const SquareHit& second,
                                             const Expression& doubled) {
   if (!is_unit(first.coefficient) || !is_unit(second.coefficient)) return std::nullopt;
@@ -71,6 +79,11 @@ std::optional<Expression> collapse_circular(const SquareHit& first, const Square
   return first_pos ? number(1) : negated(number(1));
 }
 
+/**
+ * @details Colapsa um par hiperbólico cosh²/sinh² com coeficientes unitários.
+ * @param doubled Termo cosh(2·ângulo) usado nas combinações de sinais iguais.
+ * @return 1, -1 ou ±doubled conforme os sinais, ou std::nullopt para coeficientes não unitários.
+ */
 std::optional<Expression> collapse_hyper(const SquareHit& first, const SquareHit& second,
                                          const Expression& doubled) {
   if (!is_unit(first.coefficient) || !is_unit(second.coefficient)) return std::nullopt;
@@ -81,6 +94,11 @@ std::optional<Expression> collapse_hyper(const SquareHit& first, const SquareHit
   return first_sign > 0 ? doubled : negated(doubled);           // ±(cosh² + sinh²) = ±cosh(2t)
 }
 
+/**
+ * @details Colapsa um par de quadrados casados, circular ou hiperbólico.
+ * @param circular Verdadeiro para sin²/cos²; falso para sinh²/cosh².
+ * @return Resultado do colapso, ou std::nullopt para coeficientes não unitários.
+ */
 std::optional<Expression> collapse_hit(const SquareHit& first, const SquareHit& second,
                                        bool circular) {
   const Expression doubled =
@@ -99,6 +117,10 @@ struct SquaredPair {
   bool circular;
 };
 
+/**
+ * @details Casa dois termos como um par canônico de quadrados (Sen²/Cosh² primeiro, Cos²/Sinh² segundo).
+ * @return Par casado com o ângulo comum, ou std::nullopt quando os termos não formam um par.
+ */
 std::optional<SquaredPair> match_squared_pair(const Expression& left, const Expression& right) {
   const std::pair<FnKind, FnKind> combos[] = {{FnKind::Sin, FnKind::Cos},
                                               {FnKind::Cos, FnKind::Sin},
@@ -123,6 +145,10 @@ std::optional<SquaredPair> match_squared_pair(const Expression& left, const Expr
 
 }  // namespace
 
+/**
+ * @details Colapsa pares sin²/cos² e sinh²/cosh² em um vetor de termos, preservando a ordem dos demais.
+ * @return Novo vetor de termos, ou std::nullopt se nenhum par colapsou.
+ */
 std::optional<std::vector<Expression>> collapse_terms(std::vector<Expression> terms,
                                                       CanonBudget& budget) {
   for (std::size_t i = 0; i < terms.size(); ++i)

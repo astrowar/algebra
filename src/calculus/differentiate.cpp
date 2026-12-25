@@ -16,15 +16,31 @@ namespace symmath {
 
 namespace {
 
+/**
+ * @details Converte um resultado opcional de derivação em expressão, usando expressão nula quando ausente.
+ * @param value resultado opcional.
+ * @return Valor presente, ou Expression() quando nullopt.
+ */
 Expression or_null(const std::optional<Expression>& value) {
   return value ? *value : Expression();
 }
 
-// Ordem precisa ser inteiro nao negativo; fracionaria/simbolica exigiria prova de integralidade.
+/**
+ * @details Ordem precisa ser inteiro nao negativo; fracionaria/simbolica exigiria prova de integralidade.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
 std::optional<long long> integral_order(const Expression& order) {
   return int_literal(order);
 }
 
+/**
+ * @details Aplica a derivação `order` vezes em sequência, parando na primeira derivada ausente.
+ * @param expression expressão inicial.
+ * @param variable variável de derivação.
+ * @param order número de derivadas a aplicar.
+ * @param assumptions hipóteses declaradas.
+ * @return Derivada de ordem `order`, ou nullopt quando uma etapa fica fora das regras.
+ */
 std::optional<Expression> apply_order(const Expression& expression, const Expression& variable,
                                       long long order, const Assumptions& assumptions) {
   Expression current = expression;
@@ -38,12 +54,23 @@ std::optional<Expression> apply_order(const Expression& expression, const Expres
 
 // --- helpers do canal componente-a-componente [N4=A] -------------------------------------
 
+/**
+ * @details Monta um resultado de derivação vetorial inválido para entrada sem nó List, com falha nomeada em vez de vazio silencioso.
+ * @return DerivativeVectorResult com failure InvalidArgument e sem componentes.
+ */
 DerivativeVectorResult invalid_container() {
   DerivativeVectorResult result;   // entrada sem nó List: motivo nomeado, nunca vazio mudo
   result.failure = FailureKind::InvalidArgument;
   return result;
 }
 
+/**
+ * @details Marca um resultado de derivação vetorial como bloqueado no índice dado, preservando componentes já calculados.
+ * @param result resultados calculados até o bloqueio.
+ * @param index índice do primeiro componente bloqueado.
+ * @param kind falha estrutural do bloqueio.
+ * @return Resultado com blocked_at e failure definidos.
+ */
 DerivativeVectorResult blocked(DerivativeVectorResult result, std::size_t index,
                                FailureKind kind) {
   result.blocked_at = index;
@@ -51,8 +78,11 @@ DerivativeVectorResult blocked(DerivativeVectorResult result, std::size_t index,
   return result;
 }
 
-// [BUG-05c] Par (variável, ordem canônica) de uma entrada mista; ausência honesta para
-// variável nula / ordem não-inteira / fora-do-intervalo. Negativa já foi tratada pelo chamador.
+/**
+ * @details [BUG-05c] Par (variável, ordem canônica) de uma entrada mista; ausência honesta para variável nula / ordem não-inteira / fora-do-intervalo.
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Negativa já foi tratada pelo chamador.
+ */
 std::optional<Expression> mixed_pair(const DiffVar& entry) {
   if (entry.variable.is_null()) return std::nullopt;
   const auto order = integral_order(entry.order);
@@ -74,10 +104,12 @@ Expression differentiate(const Expression& expression, const Expression& variabl
   return or_null(diff_core(expression, variable, assumptions));
 }
 
-// [DIFF-OP] Classificador de AUSÊNCIA NOMEADA: espelha a decisão do átomo em diff_detail
-// (leitura das MESMAS formas — nenhuma segunda verdade aritmética; só estrutura e hipótese).
-// Devolve o literal da failure_matrix para o primeiro Derivative indeterminável encontrado em
-// pré-ordem, ou std::nullopt quando a ausência não tem literal dedicado (domínio geral das regras).
+/**
+ * @details [DIFF-OP] Classificador de AUSÊNCIA NOMEADA: espelha a decisão do átomo em diff_detail (leitura das MESMAS formas — nenhuma segunda verdade aritmética; só estrutura e hipótese).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @note Devolve o literal da failure_matrix para o primeiro Derivative indeterminável encontrado em
+ * pré-ordem, ou std::nullopt quando a ausência não tem literal dedicado (domínio geral das regras).
+ */
 std::optional<const char*> derivative_gap_reason(const Expression& expression,
                                                  const Expression& variable,
                                                  const Assumptions& assumptions) {

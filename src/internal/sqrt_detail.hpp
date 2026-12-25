@@ -12,10 +12,16 @@
 namespace symmath {
 namespace detail {
 
-// Exact square root of a rational when it exists (numerator and denominator both perfect squares).
+/**
+ * @details Calcula a raiz quadrada exata de um racional, quando existe.
+ * @return Raiz exata, ou std::nullopt quando numerador e denominador não são ambos quadrados perfeitos ou o valor é negativo.
+ */
 std::optional<Rational> exact_sqrt(const Rational& value);
 
-// Integer floor square root by Newton iteration over arbitrary Integer (no int64 on the path).
+/**
+ * @details Calcula a raiz quadrada inteira por defeito de um Integer não negativo.
+ * @return Maior inteiro cuja quadrado não excede `value`.
+ */
 Integer isqrt_floor(const Integer& value);
 
 }  // namespace detail

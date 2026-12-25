@@ -42,6 +42,11 @@ struct RationalContext {
   AtomMap atoms;
 };
 
+/**
+ * @details Converte uma expressão em razão de polinômios canônicos com o registro de átomos.
+ * @param expression Expressão convertida.
+ * @return RationalContext com a razão e os átomos quando a conversão é possível; nullopt fora do domínio racionalizável.
+ */
 std::optional<RationalContext> rational_form(const Expression& expression) {
   CanonBudget budget{kWorkBudget};
   const auto fn = rf_from_expr(expression, Assumptions(), budget);
@@ -63,6 +68,11 @@ std::optional<RationalContext> rational_form(const Expression& expression) {
   return RationalContext{*fn, *atoms};
 }
 
+/**
+ * @details Constrói a hipótese de não nulo para um sujeito.
+ * @param subject Expressão declarada não nula.
+ * @return Assumption de predicado Nonzero sobre o sujeito.
+ */
 Assumption nonzero_of(const Expression& subject) {
   Assumption item;
   item.kind = PredicateKind::Nonzero;
@@ -70,14 +80,24 @@ Assumption nonzero_of(const Expression& subject) {
   return item;
 }
 
+/**
+ * @details Testa se uma condição Nonzero sobre o sujeito já está entre as condições dadas.
+ * @param conditions Condições já registradas.
+ * @param subject Sujeito pesquisado.
+ * @return true quando existe condição Nonzero igual ao sujeito.
+ */
 bool already_condioned(Assumptions& conditions, const Expression& subject) {
   for (const Assumption& item : conditions.items())
     if (item.kind == PredicateKind::Nonzero && expr_equal(item.subject, subject)) return true;
   return false;
 }
 
-// [DEC-01(B)] Registra as restricoes de dominio comuns aos dois lados da equivalencia:
-// todo denominador sintetico encontrado na arvore vira Nonzero(denominador).
+/**
+ * @details Registra as condições Nonzero dos denominadores de uma expressão em Assumptions.
+ * @param conditions Condições atualizadas.
+ * @param expression Expressão inspecionada.
+ * @return Nenhum valor; denominadores já condicionados são ignorados.
+ */
 void note_denominator_conditions(Assumptions& conditions, const Expression& expression) {
   std::vector<Expression> denominators;
   collect_denominators(expression, denominators);
@@ -88,8 +108,11 @@ void note_denominator_conditions(Assumptions& conditions, const Expression& expr
 
 // --- Restricoes de dominio --------------------------------------------------------
 
-// [POLÍTICA-STRINGS docs/politica_strings.md] átomos por ID em ordem léxica histórica
-// (atom_key_less ≡ < das strings: mesma determinação de antes, sem texto transitório).
+/**
+ * @details Lista os átomos distintos de um polinômio canônico em ordem léxica de chave.
+ * @param poly Polinômio consultado.
+ * @return AtomIds únicos ordenados por atom_key_less.
+ */
 std::vector<AtomId> canon_keys(const CanonPoly& poly) {
   std::vector<AtomId> keys;
   for (const auto& [mono, coeff] : poly)
@@ -100,8 +123,11 @@ std::vector<AtomId> canon_keys(const CanonPoly& poly) {
   return keys;
 }
 
-// Zero de denominador linear univariado vira raiz explicita (x != r); qualquer outro
-// denominador vira a restricao generica honesta (b != 0).
+/**
+ * @details Constrói a restrição de domínio de um denominador.
+ * @param denominator Denominador consultado.
+ * @return Restrição x != r para denominador linear univariado; denom != 0 caso contrário.
+ */
 Expression restriction_for(const Expression& denominator) {
   CanonBudget budget{kWorkBudget};
   const auto poly = canon_polynomial(denominator, Assumptions(), budget);
@@ -128,8 +154,11 @@ struct DenominatorShape {
 };
 
 
-// [POLÍTICA-STRINGS] o registro DONO (CanonAtoms) é text-keyed por design; a iteração resolve
-// a identidade e devolve seu AtomId internado — texto não sai daqui como chave transitória.
+/**
+ * @details Obtém o único símbolo de um registro de átomos.
+ * @param atoms Registro de átomos.
+ * @return AtomId quando há exatamente um símbolo distinto; nullopt caso contrário.
+ */
 std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
   std::optional<AtomId> found;
   for (const auto& [key, expr] : atoms) {
@@ -141,7 +170,13 @@ std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
   return found;
 }
 
-// Cada fator achatado deve ser linear na variável; potencias repetidas viram polos moveis.
+/**
+ * @details Analisa a forma de denominador como produto de fatores lineares na variável.
+ * @param denominator Denominador achatado.
+ * @param var Átomo da variável.
+ * @param atoms Registro de átomos.
+ * @return DenominatorShape com formas lineares; nullopt quando um fator não é linear.
+ */
 std::optional<DenominatorShape> linear_shape(const Expression& denominator,
                                              AtomId var, const AtomMap& atoms) {
   std::vector<Expression> raw;
@@ -163,12 +198,14 @@ std::optional<DenominatorShape> linear_shape(const Expression& denominator,
   return shape;
 }
 
-// [API-apart] Fallback de FATORACAO sobre Q: quando o denominador nao vem fatorado na
-// arvore, ef::factorize (try-division por raizes racionais — o MESMO motor generico de
-// factor()) decompo-e em polos simples. Regras de dominio honestas:
-//   · polos REPETIDOS (exponent > 1) ficam fora da dobra de polos SIMPLES -> ausencia;
-//   · fator nao-linear em `key` (inclui constante pura sem a variavel) -> ausencia;
-//   · conteudo racional e dobrado no PRIMEIRO fator para D == prod(factors) valer EXATO.
+/**
+ * @details Decompõe um denominador polinômio em polos simples lineares por fatoração sobre Q.
+ * @param denominator Polinômio do denominador.
+ * @param var Átomo da variável.
+ * @param atoms Registro de átomos.
+ * @param variable Expressão da variável.
+ * @return DenominatorShape com polos simples; nullopt para polos repetidos ou fatores não lineares.
+ */
 std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominator,
                                                       AtomId var,
                                                       const AtomMap& atoms,
@@ -195,8 +232,14 @@ std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominat
   return shape;
 }
 
-// Caminho estructural primeiro (pins atuais intactos); falhou? entao tenta a fatoracao
-// sobre Q. Colisao de polos continua decidida pelo chamador (poles_are_distinct).
+/**
+ * @details Analisa a forma de denominador preferindo a forma estrutural e tentando fatoração sobre Q.
+ * @param base Base estrutural do denominador.
+ * @param denominator Polinômio do denominador.
+ * @param var Átomo da variável.
+ * @param atoms Registro de átomos.
+ * @return DenominatorShape quando um dos caminhos reconhece os fatores lineares; nullopt caso contrário.
+ */
 std::optional<DenominatorShape> denominator_shape(const Expression& base,
                                                   const CanonPoly& denominator,
                                                   AtomId var, const AtomMap& atoms) {
@@ -207,6 +250,11 @@ std::optional<DenominatorShape> denominator_shape(const Expression& base,
   return rational_linear_shape(denominator, var, atoms, variable->second);
 }
 
+/**
+ * @details Testa se todos os polos de uma forma de denominador têm raízes distintas.
+ * @param shape Forma do denominador com as formas lineares dos fatores.
+ * @return true somente quando há ao menos um polo e nenhuma raiz se repete.
+ */
 bool poles_are_distinct(const DenominatorShape& shape) {
   if (shape.forms.empty()) return false;
   for (std::size_t i = 0; i < shape.forms.size(); ++i)
@@ -215,11 +263,25 @@ bool poles_are_distinct(const DenominatorShape& shape) {
   return true;
 }
 
+/**
+ * @details Avalia uma forma linear em um ponto racional.
+ * @param form Forma linear c*v + d.
+ * @param point Valor racional de v.
+ * @return Valor slope*point + intercept.
+ */
 Rational linear_value(const LinearForm& form, const Rational& point) {
   return canon_rat_add(canon_rat_mul(form.slope, point), form.intercept);
 }
 
-// Residuo por cobertura: K_i = N(raiz_i) / prod_{j!=i} L_j(raiz_i) — racional EXATO.
+/**
+ * @details Calcula o resíduo de um polo por cobertura.
+ * @param numerator Numerador polinômio canônico.
+ * @param shape Forma do denominador.
+ * @param index Índice do polo.
+ * @param var Átomo da variável.
+ * @param budget Orçamento consumido.
+ * @return Resíduo exato N(raiz)/prod L_j(raiz); nullopt quando a avaliação ou o produto falha.
+ */
 std::optional<Rational> cover_up_residue(const CanonPoly& numerator, const DenominatorShape& shape,
                                          std::size_t index, AtomId var,
                                          CanonBudget& budget) {
@@ -235,13 +297,25 @@ std::optional<Rational> cover_up_residue(const CanonPoly& numerator, const Denom
   return canon_rat_div(*evaluated, product);
 }
 
-// Termo K * L^-1: coeficiente unitario omitido (forma mais curta vence o criterio).
+/**
+ * @details Monta o termo de fração parcial de um resíduo sobre um fator linear.
+ * @param residue Resíduo racional.
+ * @param factor Fator linear do polo.
+ * @return Polo unitário quando resíduo é 1; caso contrário, resíduo vezes o inverso do fator.
+ */
 std::optional<Expression> term_from_residue(const Rational& residue, const Expression& factor) {
   const Expression pole = make_pow(factor, number(-1));
   if (residue.is_one()) return pole;
   return make_mul({canon_rat_expr(residue), pole});
 }
 
+/**
+ * @details Decompõe um numerador polinômio em frações parciais sobre a forma de denominador dada.
+ * @param numerator Numerador polinômio canônico.
+ * @param shape Forma do denominador com fatores lineares.
+ * @param var Átomo da variável.
+ * @return Soma das frações parciais com resíduos não nulos; nullopt quando nenhum termo é produzido ou um resíduo falha.
+ */
 std::optional<Expression> partial_fractions(const CanonPoly& numerator,
                                             const DenominatorShape& shape,
                                             AtomId var) {
@@ -259,7 +333,12 @@ std::optional<Expression> partial_fractions(const CanonPoly& numerator,
   return make_add(terms);
 }
 
-// Base estrutural cujo canon casa com o denominador da razao (o denominador "verdadeiro").
+/**
+ * @details Encontra a base estrutural cujo canon casa com o denominador da razão.
+ * @param expression Expressão inspecionada.
+ * @param denominator Polinômio do denominador.
+ * @return Base estrutural encontrada; nullopt quando nenhuma base casa.
+ */
 std::optional<Expression> matching_base(const Expression& expression, const CanonPoly& denominator) {
   std::vector<Expression> denominators;
   collect_denominators(expression, denominators);
@@ -278,6 +357,15 @@ struct ProperPart {
   CanonPoly remainder;   // vazio <=> divisão exata (resto zero)
 };
 
+/**
+ * @details Separa a parte própria de uma fração polinômio pelo quociente e o resto da divisão.
+ * @param num Numerador polinômio canônico.
+ * @param den Denominador polinômio canônico.
+ * @param var Átomo da variável.
+ * @param degree Grau do denominador.
+ * @param why Destino opcional do motivo de falha.
+ * @return ProperPart com quociente e resto; nullopt quando a divisão falha, registrando o motivo.
+ */
 std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den,
                                      AtomId var, long long degree,
                                      const char** why) {
@@ -294,8 +382,14 @@ std::optional<ProperPart> proper_part(const CanonPoly& num, const CanonPoly& den
   return part;
 }
 
-// [DEC-12] Decomposição completa: parte própria + quociente quando não-nulo. Sem nenhuma peça
-// (numerador nulo) mantém-se a recusa anterior "partial_fractions_failed" (comportamento pinado).
+/**
+ * @details Monta a decomposição completa de frações parciais com quociente.
+ * @param part Parte própria com quociente opcional.
+ * @param shape Forma do denominador.
+ * @param var Átomo da variável.
+ * @param atoms Registro de átomos.
+ * @return Quociente mais frações parciais; nullopt quando não há peças.
+ */
 std::optional<Expression> assemble_decomposition(const ProperPart& part,
                                                 const DenominatorShape& shape,
                                                 AtomId var, const AtomMap& atoms) {
@@ -314,10 +408,12 @@ std::optional<Expression> assemble_decomposition(const ProperPart& part,
   return make_add(pieces);
 }
 
-// [DES12-F] Pipeline de parciais com recusa NOMEADA: cada sitio de rejeicao catalogado no
-// contrato DES-12 §2.1 carrega seu literal diagnostico em Tagged::reason; sucesso => reason==
-// nullptr. As APIs puras antigas ignoram o motivo (comportamento identico ao anterior por
-// construcao: mesmo corpo, mesma ordem de checagens); apart_report o empacota no canal adjunto.
+/**
+ * @details Decompõe em frações parciais rotulando o motivo de ausência.
+ * @param expression Expressão decomposta.
+ * @param forced_key Chave de variável forçada opcional.
+ * @return Tagged com a decomposição em sucesso ou entrada preservada com motivo nomeado.
+ */
 Tagged apart_tagged(const Expression& expression, const std::optional<std::string>& forced_key) {
   const auto context = rational_form(expression);
   if (!context) return Tagged{expression, "not_rationalizable"};
@@ -345,7 +441,11 @@ Tagged apart_tagged(const Expression& expression, const std::optional<std::strin
   return decomp ? Tagged{*decomp} : Tagged{expression, "partial_fractions_failed"};
 }
 
-// [DES12-F] Together/Cancel com os MESMOS sitos de recusa nomeados do contrato §2.1.
+/**
+ * @details Coloca sobre denominador comum rotulando o motivo de ausência.
+ * @param expression Expressão colocada sobre denominador comum.
+ * @return Tagged com a forma em sucesso ou entrada preservada com motivo nomeado.
+ */
 Tagged together_tagged(const Expression& expression) {
   const auto context = rational_form(expression);
   if (!context) return Tagged{expression, "not_rationalizable"};
@@ -353,6 +453,11 @@ Tagged together_tagged(const Expression& expression) {
   return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
 }
 
+/**
+ * @details Cancela fatores comuns de uma expressão racional rotulando o motivo de ausência.
+ * @param expression Expressão a cancelar.
+ * @return Tagged com a forma cancelada em sucesso, ou com a entrada preservada e o motivo nomeado da recusa.
+ */
 Tagged cancel_tagged(const Expression& expression) {
   const auto context = rational_form(expression);
   if (!context) return Tagged{expression, "not_rationalizable"};
@@ -363,8 +468,11 @@ Tagged cancel_tagged(const Expression& expression) {
   return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
 }
 
-// Adapta o resultado rotulado interno ao canal publico adjunto: motivo presente => recusa
-// ESTRUTURADA InvalidArgument nomeada; ausencia de motivo => sucesso dentro dos limites.
+/**
+ * @details Adapta um resultado rotulado ao canal público FrontierReport.
+ * @param tagged Resultado rotulado.
+ * @return FrontierReport de sucesso quando sem motivo; InvalidArgument com o motivo caso contrário.
+ */
 FrontierReport frontier_of(const Tagged& tagged) {
   if (!tagged.reason) return FrontierReport{tagged.expr, FailureKind::None, nullptr};
   return FrontierReport{tagged.expr, FailureKind::InvalidArgument, tagged.reason};
@@ -372,24 +480,50 @@ FrontierReport frontier_of(const Tagged& tagged) {
 
 }  // namespace
 
+/**
+ * @details Coloca uma soma de frações sobre denominador comum único.
+ * @param expression Expressão colocada sobre denominador comum.
+ * @return Forma sobre denominador comum via together_tagged.
+ */
 Expression together(const Expression& expression) {
   return together_tagged(expression).expr;
 }
 
+/**
+ * @details Decompõe uma expressão racional em frações parciais.
+ * @param expression Expressão decomposta.
+ * @return Decomposição via apart_tagged sem variável forçada.
+ */
 Expression apart(const Expression& expression) {
   return apart_tagged(expression, std::nullopt).expr;
 }
 
+/**
+ * @details Decompõe uma expressão racional em frações parciais na variável indicada.
+ * @param expression Expressão decomposta.
+ * @param variable Variável da decomposição.
+ * @return Decomposição via apart_tagged com a chave da variável.
+ */
 Expression apart(const Expression& expression, const Expression& variable) {
   CanonBudget budget{kWorkBudget};
   const auto key = canon_atom_key(variable, budget);
   return apart_tagged(expression, key).expr;
 }
 
+/**
+ * @details Cancela fatores comuns entre numerador e denominador.
+ * @param expression Expressão cancelada.
+ * @return Forma cancelada via cancel_tagged.
+ */
 Expression cancel(const Expression& expression) {
   return cancel_tagged(expression).expr;
 }
 
+/**
+ * @details Cancela fatores comuns registrando Nonzero dos denominadores.
+ * @param expression Expressão cancelada.
+ * @return GuardedExpression com a forma cancelada e as restrições de domínio.
+ */
 GuardedExpression cancel_with_domain(const Expression& expression) {
   GuardedExpression guarded{cancel(expression), Assumptions()};
   std::vector<Expression> denominators;
@@ -400,6 +534,11 @@ GuardedExpression cancel_with_domain(const Expression& expression) {
   return guarded;
 }
 
+/**
+ * @details Lista as restrições de domínio explícitas de uma expressão.
+ * @param original Expressão inspecionada.
+ * @return DomainRestrictions únicas para denominadores sintáticos.
+ */
 std::vector<DomainRestriction> domain_restrictions(const Expression& original) {
   std::vector<Expression> denominators;
   collect_denominators(original, denominators);
@@ -414,12 +553,13 @@ std::vector<DomainRestriction> domain_restrictions(const Expression& original) {
   return restrictions;
 }
 
-// [DEC-01(B)] Porta aditiva: prova a igualdade como FUNCAO RACIONAL reusando o motor
-// canonico compartilhado (canon_rat_functions_equal — sem reimplementar aritmetica).
-// A prova vale no dominio COMUM e o GuardedExpression devolvido publica essa fronteira:
-// premissas + Nonzero de cada denominador dos lados. Ausencia explicita (nullopt) quando
-// nao ha prova: forma fora do dominio racionalizavel, orcamento esgotado ou funcoes
-// genuinamente distintas — nunca um true silencioso.
+/**
+ * @details Prova igualdade como função racional no domínio comum publicado.
+ * @param lhs Lado esquerdo.
+ * @param rhs Lado direito.
+ * @param premises Premissas dadas.
+ * @return GuardedExpression com lhs e condições Nonzero dos denominadores; nullopt sem prova.
+ */
 std::optional<GuardedExpression> rational_equivalent(const Expression& lhs, const Expression& rhs,
                                                      const Assumptions& premises) {
   if (lhs.is_null() || rhs.is_null()) return std::nullopt;   // malformado: ausencia honesta
@@ -431,24 +571,41 @@ std::optional<GuardedExpression> rational_equivalent(const Expression& lhs, cons
   return guarded;
 }
 
-// [DES12-F] Canais adjuntos de recusa NOMEADA (contrato docs/reference/
-// contrato_des12_identidade_vs_ausencia.md §5): cada report devolve o MESMO resultado da API
-// pura correspondente — mais o motivo estruturado quando houve recusa. As APIs antigas continuam
-// vivas com seu contrato R original; novos consumers migram para os reports.
+/**
+ * @details Relata a colocação sobre denominador comum com canal estruturado de recusa.
+ * @param expression Expressão colocada sobre denominador comum.
+ * @return FrontierReport com o mesmo resultado da API pura em sucesso ou motivo nomeado em recusa.
+ */
 FrontierReport together_report(const Expression& expression) {
   return frontier_of(together_tagged(expression));
 }
 
+/**
+ * @details Relata a decomposição em frações parciais com canal estruturado de recusa.
+ * @param expression Expressão decomposta.
+ * @return FrontierReport com o mesmo resultado da API pura em sucesso ou motivo nomeado em recusa.
+ */
 FrontierReport apart_report(const Expression& expression) {
   return frontier_of(apart_tagged(expression, std::nullopt));
 }
 
+/**
+ * @details Relata a decomposição em frações parciais na variável indicada com canal estruturado de recusa.
+ * @param expression Expressão decomposta.
+ * @param variable Variável da decomposição.
+ * @return FrontierReport com o mesmo resultado da API pura em sucesso ou motivo nomeado em recusa.
+ */
 FrontierReport apart_report(const Expression& expression, const Expression& variable) {
   CanonBudget budget{kWorkBudget};
   const auto key = canon_atom_key(variable, budget);
   return frontier_of(apart_tagged(expression, key));
 }
 
+/**
+ * @details Relata o cancelamento com canal estruturado de recusa.
+ * @param expression Expressão cancelada.
+ * @return FrontierReport com o mesmo resultado da API pura em sucesso ou motivo nomeado em recusa.
+ */
 FrontierReport cancel_report(const Expression& expression) {
   return frontier_of(cancel_tagged(expression));
 }

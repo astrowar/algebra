@@ -438,16 +438,16 @@ void campanha_trig_bugs() {
     check(residuo_provado("1/sin(x)^2"),
           "[BUG-INT-18] trig018: prova de resíduo d/dx(-cos/sin)-1/sin^2≡0");
   }
-  // [BUG-INT-19] trig019 — [ADIADO] pela ARQUITETURA-INT (arbitragem do dono §3): a row_cot_squared
-  // específica foi APOSENTADA (anti-casuísmo). O caminho geral exige identidades PROPOSITIVAS
-  // (cot²=csc²−1 no proponente + linearidade) ainda não construídas — plano documentado em
-  // evidence/bugint_progress.md. Pin volta a caracterizar a recusa ATUAL honesta.
-  // GT normalizado (WolframScript): -x - Cot[x]
+  // [BUG-INT-19] trig019 — FIXADO: a distribuição de expand() no fallback
+  // expand_children (antes só distribuía via canon polinomial, que recusa
+  // expoentes negativos) destravou o caminho geral para cot². GT normalizado
+  // (WolframScript): -x - Cot[x]; prova por resíduo d/dx(F)-f ≡ 0.
   {
     const IntegrationResult r = integrar("(cos(x)/sin(x))^2");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-19] trig019: recusa ATUAL documentada ([ADIADO] — plano de mecanismo geral registrado)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+        "[BUG-INT-19] trig019: cot² fecha (distribuição de expand no fallback)");
+    check(residuo_zero_estrutural("(cos(x)/sin(x))^2"),
+        "[BUG-INT-19] trig019: resíduo d/dx(F)-f canoniciza a zero");
   }
   // [BUG-INT-20] trig025 — FIXADO (campanha-int grupo 4): ∫cos^4 fecha pela recorrência U5;
   // a ASSIMETRIA contra sin^4 vivia na PROVA (piragráfica só reescrevia cos²→1−sin²) — tentativa
