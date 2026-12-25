@@ -827,6 +827,21 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       sm_err_cat cat = SYM_ERR_NONE;
       return text_to_expr(argv[index], target, &cat);
     };
+    /* [DSOLVE/VAR-INFER] inferência CONSERVADORA de variável independente/dependente
+     * quando o argumento opcional é omitido: só se a expressão tem EXATAMENTE um símbolo
+     * livre distinto. Antes, `dsolve(direct, t^2, 1)` publicava `t^2*x + C1` (integrava
+     * em x — a mesma classe de captura do fix da rota de equação). Ambiguidade (>1
+     * símbolo) mantém o default da lib (x/y) — nunca adivinhar entre candidatos. */
+    auto infer_unique_symbol = [](const Expression& e, Expression* out) -> bool {
+      std::vector<Expression> free_symbols;
+      collect_free_symbols(e, free_symbols);
+      if (free_symbols.empty()) return false;
+      const Expression first = free_symbols.front();
+      for (const Expression& s : free_symbols)
+        if (!expr_equal(s, first)) return false;
+      *out = first;
+      return true;
+    };
     bool too_big = false;
     if (*cls == "laplace") {
       /* A facility nao existe na casa (medido por grep em include/ e src/). A recusa faz parte da
@@ -840,6 +855,11 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       if (!parse_arg(1, &es.mx) || !parse_arg(2, &es.nx)) return SYM_OP_INVALID_ARG;
       if (argc >= 4 && !parse_arg(3, &es.x_variable)) return SYM_OP_INVALID_ARG;
       if (argc >= 5 && !parse_arg(4, &es.y_variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 4) infer_unique_symbol(es.mx, &es.x_variable);
+      Expression inferred_y;
+      if (argc < 5 && infer_unique_symbol(es.nx, &inferred_y) &&
+          (es.x_variable.is_null() || !expr_equal(inferred_y, es.x_variable)))
+        es.y_variable = inferred_y;
       return deq_publish(ode_solve_exact_differential(es), out, &too_big);
     }
     if (*cls == "homog") {
@@ -857,6 +877,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       }
       if (argc >= 5 && !parse_arg(4, &bs.variable)) return SYM_OP_INVALID_ARG;
       if (argc >= 6 && !parse_arg(5, &bs.dependent)) return SYM_OP_INVALID_ARG;
+      if (argc < 5 && !infer_unique_symbol(bs.px, &bs.variable)) infer_unique_symbol(bs.qx, &bs.variable);
       return deq_publish(ode_solve_bernoulli(bs), out, &too_big);
     }
     OdeSpec spec;
@@ -871,6 +892,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.fx = f;
       spec.order = order->numerator().to_long_long();
       if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 4) infer_unique_symbol(f, &spec.variable);
     } else if (*cls == "separable") {
       if (argc < 3) return SYM_OP_INVALID_ARG;
       Expression fx, gy;
@@ -879,6 +901,11 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.fx = fx;
       spec.gy = gy;
       if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 4) infer_unique_symbol(fx, &spec.variable);
+      Expression inferred_unknown;
+      if (infer_unique_symbol(gy, &inferred_unknown) &&
+          (spec.variable.is_null() || !expr_equal(inferred_unknown, spec.variable)))
+        spec.unknown = inferred_unknown;
     } else if (*cls == "linear") {
       if (argc < 3) return SYM_OP_INVALID_ARG;
       Expression p, q;
@@ -887,6 +914,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.px = p;
       spec.qx = q;
       if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 4 && !infer_unique_symbol(p, &spec.variable)) infer_unique_symbol(q, &spec.variable);
     } else if (*cls == "constcoef") {
       if (argc < 3) return SYM_OP_INVALID_ARG;
       Expression coeffs_list, q;
@@ -904,6 +932,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.order = spec.coeffs.empty() ? 0LL : (long long)spec.coeffs.size() - 1LL;
       spec.qx = q;
       if (argc >= 4 && !parse_arg(3, &spec.variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 4) infer_unique_symbol(q, &spec.variable);
     } else if (*cls == "riccati") {
       /* [DSOLVE/RICCATI] y' = q0+q1·y+q2·y² COM solução particular yp (EDO-010). Aridade FECHADA:
        *   riccati,q0,q1,q2,yp[,x]
@@ -923,6 +952,10 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
       spec.coeffs.assign({q0, q1, q2});
       spec.particular = yp;
       if (argc >= 6 && !parse_arg(5, &spec.variable)) return SYM_OP_INVALID_ARG;
+      if (argc < 6) {
+        if (!infer_unique_symbol(q0, &spec.variable))
+          if (!infer_unique_symbol(q1, &spec.variable)) infer_unique_symbol(q2, &spec.variable);
+      }
     } else {
       /* Classe fora do vocabulario: recusa LISTANDO o vocabulario — a acao correta de quem lê é
        * saber quais formas esta porta aceita, não receber um invalido mudo. */
