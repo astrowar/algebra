@@ -323,8 +323,20 @@ int compare_payload(const Expression& left, const Expression& right) {
                           static_cast<int>(extended_kind_of(right));
       return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
     }
-
-    
+  }
+  else if (is_any_of(left.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    // Sem este desempate, x=2 e x<2 (mesmos filhos) empatavam em 0 apesar de
+    // expr_equal os distinguir — ordem total quebrada (docs/nodes_passo2.md §7.3).
+    const auto left_kind = is_kind(left.type(), LogicNodeType::Relation)
+                               ? relation_kind_of(left) : logic_op_of(left);
+    const auto right_kind = is_kind(right.type(), LogicNodeType::Relation)
+                                ? relation_kind_of(right) : logic_op_of(right);
+    const int by_kind = static_cast<int>(left_kind.value_or(RelationKind::Equal)) -
+                        static_cast<int>(right_kind.value_or(RelationKind::Equal));
+    return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
+  }
+  else if (is_kind(left.type(), LogicNodeType::Boolean)) {
+    return bool_value_of(left) == bool_value_of(right) ? 0 : (bool_value_of(left) ? 1 : -1);
   }
   return 0;  // payload é só o filho: desempate fica para a varredura lexicográfica
 }
@@ -367,5 +379,54 @@ int structural_order(const Expression& left, const Expression& right) {
 bool structural_less(const Expression& left, const Expression& right) {
   return structural_order(left, right) < 0;
 }
+
+namespace {
+std::size_t mix_hash(std::size_t hash, std::uint64_t value) {
+  return (hash ^ (value + 0x9e3779b97f4a7c15ull + (hash << 6) + (hash >> 2))) * 1099511628211ull;
+}
+void mix_text(std::size_t& hash, std::string_view text) {
+  for (const char c : text) hash = mix_hash(hash, static_cast<unsigned char>(c));
+  hash = mix_hash(hash, 0xffull);
+}
+void hash_identifier(std::size_t& hash, const Identifier& id) {
+  mix_text(hash, id.text());
+  hash = mix_hash(hash, static_cast<std::uint64_t>(id.origin()));
+}
+std::size_t hash_expression_impl(const Expression& expression) {
+  if (expression.is_null()) return 0x123456789abcdefULL;
+  std::size_t hash = 1469598103934665603ull;
+  hash = mix_hash(hash, static_cast<std::uint64_t>(expression.type().family) << 16u |
+                          expression.type().subtype);
+  if (is_kind(expression.type(), NumericNodeType::Rational)) {
+    const Rational value = expression.rational_value();
+    mix_text(hash, value.numerator().to_decimal());
+    mix_text(hash, value.denominator().to_decimal());
+  } else if (is_kind(expression.type(), NumericNodeType::Approximate)) {
+    std::uint64_t bits = 0;
+    const double value = expression.numeric_payload();
+    std::memcpy(&bits, &value, sizeof(bits));
+    hash = mix_hash(hash, bits);  // bits: -0.0 != 0.0, como expr_equal
+  } else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    hash_identifier(hash, expression.symbol_identity());
+  } else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
+    hash = mix_hash(hash, static_cast<std::uint64_t>(expression.fn_kind()));
+    hash_identifier(hash, expression.node()->fn_payload_ref().identity);
+  } else if (is_kind(expression.type(), NumericNodeType::Extended)) {
+    hash = mix_hash(hash, static_cast<std::uint64_t>(extended_kind_of(expression)));
+  } else if (is_any_of(expression.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
+                          ? relation_kind_of(expression) : logic_op_of(expression);
+    hash = mix_hash(hash, kind.has_value() ? static_cast<std::uint64_t>(*kind) : 0xffull);
+  } else if (is_kind(expression.type(), LogicNodeType::Boolean)) {
+    hash = mix_hash(hash, bool_value_of(expression) ? 1u : 0u);
+  }
+  hash = mix_hash(hash, static_cast<std::uint64_t>(ast_arg_count(expression)));
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    hash = mix_hash(hash, hash_expression_impl(ast_arg_at(expression, i)));
+  return hash;
+}
+}  // namespace
+
+std::size_t expression_hash(const Expression& expression) { return hash_expression_impl(expression); }
 
 }  // namespace symmath

@@ -93,4 +93,14 @@ SYMMATH_API int structural_order(const Expression& left, const Expression& right
  */
 SYMMATH_API bool structural_less(const Expression& left, const Expression& right);
 
+/**
+ * @details Hash estrutural determinístico de uma expressão (docs/nodes_passo2.md §7.2).
+ * @param expression Expressão hasheada; expressão nula tem hash próprio estável.
+ * @return Hash consistente com expr_equal: expr_equal(a, b) implica
+ *         expression_hash(a) == expression_hash(b). Inclui os payloads que
+ *         expr_equal discrimina (valor racional, bits do double, espécie,
+ *         identidade de Fn, RelationKind, booleano) e os filhos em ordem.
+ */
+SYMMATH_API std::size_t expression_hash(const Expression& expression);
+
 }  // namespace symmath

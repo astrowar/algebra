@@ -1,6 +1,7 @@
 // Definicoes dos helpers privados de construcao — ver internal/node_build.hpp.
 #include "internal/node_build.hpp"
 #include "internal/stack_budget.hpp"
+#include "symmath/core/node/node_identity.hpp"
 
 #include "symmath/core/trap.hpp"
 
@@ -80,6 +81,11 @@ void push_operand(const MutableNode& node, const Expression& operand,
  * @return Handle mutável do novo nó.
  */
 MutableNode new_node(NodeIdentity type) {
+  // Porta de construção: identidade inválida ou reservada (Quantum, Tensor,
+  // SpecialFunction) nunca vira nó — rejeição nomeada antes de qualquer
+  // placement-new de payload (docs/nodes_passo2.md §3.2/§3.3).
+  if (!is_constructible_identity(type))
+    reject(std::string("new_node: identidade inválida ou reservada: ") + node_identity_name(type));
   /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
    * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo).
    * [INTRUSIVE-RC] Uma única alocação [rc=1][Node] substitui make_shared (sem controle block). */

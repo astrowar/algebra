@@ -363,6 +363,7 @@ symmath_add_family(symmath_contract_core contract_core "core"
   tests/core_integrity_test.cpp
   tests/core_node_identity_test.cpp  # [NODES] NodeFamily/NodeIdentity + NodeProperties (docs/nodes.md)
   tests/core_node_descriptor_test.cpp  # [NODES-PASSO2] validação de identidade + descritores + propriedades (docs/nodes_passo2.md §1–§3, §5)
+  tests/core_node_audit_test.cpp       # [NODES-PASSO2] invariantes dos novos nós + hash/ordem (docs/nodes_passo2.md §4–§5, §7)
   tests/core_domain_contracts_test.cpp     # [ports-domain-contracts] D01/D04/N1 domain holes ported from the retired external verifier
   tests/core_stack_budget_test.cpp
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30
