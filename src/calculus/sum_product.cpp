@@ -1340,6 +1340,10 @@ bool is_telescoping_ratio(const Expression& folded, const Expression& index) {
 
 namespace {
 
+/**
+ * @details Constrói o outcome preservado (UnevaluatedPreserved) de um produto não avaliado.
+ * @return Outcome com o produto preservado e falha NotSupported.
+ */
 ProductOutcome product_preserved(const Expression& term, const Expression& index,
                                  const Expression& lower, const Expression& upper) {
   ProductOutcome o;
@@ -1349,6 +1353,10 @@ ProductOutcome product_preserved(const Expression& term, const Expression& index
   return o;
 }
 
+/**
+ * @details Constrói o outcome avaliado (Evaluated) de um produto fechado.
+ * @return Outcome com o valor fechado e falha None.
+ */
 ProductOutcome product_evaluated(Expression value) {
   ProductOutcome o;
   o.value = std::move(value);
@@ -1358,6 +1366,10 @@ ProductOutcome product_evaluated(Expression value) {
 }
 
 /* Superior +∞: constante c^∞ e séries p/telescópicas de magnitude → 0. */
+/**
+ * @details Avalia produtos com superior +∞: constante c^∞ e séries p/telescópicas de magnitude → 0.
+ * @return Outcome fechado ou preservado, sempre presente quando o gate se aplica.
+ */
 std::optional<ProductOutcome> evaluate_product_infinite_upper(const Expression& term,
                                                               const Expression& index,
                                                               const Expression& lower,
@@ -1380,6 +1392,10 @@ std::optional<ProductOutcome> evaluate_product_infinite_upper(const Expression& 
 }
 
 /* Geométrica: Π C·r^k = C^count · r^{Σk}. */
+/**
+ * @details Avalia produtos geométricos Π C·r^k = C^count · r^{Σk}.
+ * @return Outcome fechado quando a forma é geométrica, ou nullopt quando não é.
+ */
 std::optional<ProductOutcome> evaluate_product_geometric(const Expression& folded,
                                                          const Expression& index,
                                                          const Expression& lower,
@@ -1409,6 +1425,10 @@ std::optional<ProductOutcome> evaluate_product_geometric(const Expression& folde
 }
 
 /* Razão telescópica (k+a)/(k+a+1): produto = (lo+a)/(hi+a+1). */
+/**
+ * @details Avalia razões telescópicas (k+a)/(k+a+1): produto = (lo+a)/(hi+a+1).
+ * @return Outcome fechado quando a forma é telescópica, ou nullopt quando não é.
+ */
 std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& folded,
                                                            const Expression& index,
                                                            const Expression& lower,
@@ -1470,6 +1490,10 @@ std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& fol
 }
 
 /* Polinômio linear (k+a): Π = Γ(hi+a+1)/Γ(lo+a) (hi simbólico OK; lo inteiro prova lo+a>0). */
+/**
+ * @details Avalia polinômios lineares (k+a): Π = Γ(hi+a+1)/Γ(lo+a), com razão de fatoriais exata quando ambos inteiros.
+ * @return Outcome fechado quando a forma é linear, ou nullopt quando não é.
+ */
 std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& folded,
                                                             const Expression& index,
                                                             const Expression& lower,
@@ -1517,6 +1541,10 @@ std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& fo
 }
 
 /* Fallback direto (teto local 32). */
+/**
+ * @details Avalia produtos por enumeração direta sobre bordas inteiras (teto local de 32 termos).
+ * @return Outcome fechado quando dentro do teto, ou nullopt quando fora dele.
+ */
 std::optional<ProductOutcome> evaluate_product_direct(const Expression& term,
                                                       const Expression& index,
                                                       long long lo_v, long long hi_v,

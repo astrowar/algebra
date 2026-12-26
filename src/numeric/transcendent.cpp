@@ -923,6 +923,62 @@ struct FnErrorBound {
  * @details Calcula a cota de Lipschitz de f sobre o intervalo de erro do argumento.
  * @return FnErrorBound com Lipschitz, flag de recusa, salto ou caminho legacy.
  */
+namespace {
+
+FnErrorBound lipschitz_bound(double value) {
+  FnErrorBound b;
+  b.lipschitz = value;
+  return b;
+}
+
+/* Polo em π/2 + kπ: intervalo que contém um polo ⇒ erro ilimitado. */
+FnErrorBound fn_error_bound_tan(double lo, double hi) {
+  const double half_pi = std::acos(-1.0) / 2.0;
+  if (std::floor((hi - half_pi) / std::acos(-1.0)) !=
+      std::floor((lo - half_pi) / std::acos(-1.0)))
+    return FnErrorBound{true};
+  return lipschitz_bound(1.0 + std::max(std::tan(lo) * std::tan(lo), std::tan(hi) * std::tan(hi)));
+}
+
+/* Polo em inteiro ≤ 0 dentro do intervalo (ceil(lo) é o menor inteiro ≥ lo)
+ * ⇒ refuse; senão L = 2·max|ψ·Γ| nas pontas (fator 2: |Γ′| não é monotônico —
+ * cota ESTIMADA, mesma disciplina de ζ). */
+FnErrorBound fn_error_bound_gamma(double lo, double hi) {
+  if (std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi) return FnErrorBound{true};
+  double worst = 0.0;
+  for (const double endpoint : {lo, hi}) {
+    const auto psi = num_detail::digamma_real(endpoint);
+    const double gamma = std::tgamma(endpoint);
+    if (!psi || !std::isfinite(gamma) || !std::isfinite(*psi)) return FnErrorBound{true};
+    worst = std::max(worst, std::fabs(*psi * gamma));
+  }
+  return lipschitz_bound(2.0 * worst);
+}
+
+/* W′(x) = W(x)/(x·(1+W(x))): ilimitada na ramificação x = −1/e e, p/ Wm1, em 0. */
+FnErrorBound fn_error_bound_lambert(FnKind kind, double lo, double hi) {
+  const double branch = -1.0 / std::exp(1.0);
+  if (lo <= branch && hi >= branch) return FnErrorBound{true};
+  if (kind == FnKind::LambertWm1 && hi >= 0.0) return FnErrorBound{true};
+  double worst = 0.0;
+  for (const double endpoint : {lo, hi}) {
+    if (endpoint == 0.0) return FnErrorBound{true};
+    const auto digitized = num_detail::digitize_fn(kind, endpoint);
+    if (digitized.status != num_detail::FnDigitization::Status::Value || digitized.value == -1.0)
+      return FnErrorBound{true};
+    worst = std::max(worst, std::fabs(digitized.value / (endpoint * (1.0 + digitized.value))));
+  }
+  return lipschitz_bound(worst);
+}
+
+/* Ei'(x) = e^x/x: singular em 0 (intervalo que toca 0 ⇒ recusa nomeada). */
+FnErrorBound fn_error_bound_ei(double lo, double hi) {
+  if (lo <= 0.0 && hi >= 0.0) return FnErrorBound{true};
+  return lipschitz_bound(std::max(std::fabs(std::exp(lo) / lo), std::fabs(std::exp(hi) / hi)));
+}
+
+}  // namespace
+
 FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
   if (delta == 0.0) return FnErrorBound{false, false, false, 0.0};  // argumento exato: só arredondamento
   const double lo = x - delta, hi = x + delta;
@@ -932,13 +988,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::Sin: case FnKind::Cos: case FnKind::ArcTan: case FnKind::Tanh:
     case FnKind::Abs: case FnKind::Si:
       return lipschitz(1.0);
-    case FnKind::Tan: {
-      // polo em π/2 + kπ: intervalo que contém um polo ⇒ erro ilimitado.
-      const double half_pi = std::acos(-1.0) / 2.0;
-      if (std::floor((hi - half_pi) / std::acos(-1.0)) !=
-          std::floor((lo - half_pi) / std::acos(-1.0))) return FnErrorBound{true};
-      return lipschitz(1.0 + std::max(std::tan(lo) * std::tan(lo), std::tan(hi) * std::tan(hi)));
-    }
+    case FnKind::Tan: return fn_error_bound_tan(lo, hi);
     case FnKind::ArcSin: case FnKind::ArcCos:
       if (max_abs >= 1.0) return FnErrorBound{true};  // derivada ilimitada em ±1
       return lipschitz(1.0 / std::sqrt(1.0 - max_abs * max_abs));
@@ -949,45 +999,14 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       if (!(lo > 0.0)) return FnErrorBound{true};  // intervalo toca 0: derivada ilimitada
       return lipschitz(1.0 / lo);
     case FnKind::Erf: return lipschitz(2.0 / std::sqrt(std::acos(-1.0)));
-    case FnKind::Gamma: {
-      // Polo em inteiro ≤ 0 dentro do intervalo (ceil(lo) é o menor inteiro ≥ lo)
-      // ⇒ refuse; senão L = 2·max|ψ·Γ| nas pontas (fator 2: |Γ′| não é monotônico —
-      // cota ESTIMADA, mesma disciplina de ζ).
-      if (std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi) return FnErrorBound{true};
-      double worst = 0.0;
-      for (const double endpoint : {lo, hi}) {
-        const auto psi = num_detail::digamma_real(endpoint);
-        const double gamma = std::tgamma(endpoint);
-        if (!psi || !std::isfinite(gamma) || !std::isfinite(*psi)) return FnErrorBound{true};
-        worst = std::max(worst, std::fabs(*psi * gamma));
-      }
-      return lipschitz(2.0 * worst);
-    }
+    case FnKind::Gamma: return fn_error_bound_gamma(lo, hi);
     case FnKind::Floor:
       return FnErrorBound{false, std::floor(lo) != std::floor(hi), false, 0.0};
     case FnKind::Sign:
       return FnErrorBound{false, lo <= 0.0 && hi >= 0.0, false, 0.0};
-    case FnKind::LambertW: case FnKind::LambertWm1: {
-      // W′(x) = W(x)/(x·(1+W(x))): ilimitada na ramificação x = −1/e e, p/ Wm1, em 0.
-      const double branch = -1.0 / std::exp(1.0);
-      if (lo <= branch && hi >= branch) return FnErrorBound{true};
-      if (kind == FnKind::LambertWm1 && hi >= 0.0) return FnErrorBound{true};
-      double worst = 0.0;
-      for (const double endpoint : {lo, hi}) {
-        if (endpoint == 0.0) return FnErrorBound{true};
-        const auto digitized = num_detail::digitize_fn(kind, endpoint);
-        if (digitized.status != num_detail::FnDigitization::Status::Value || digitized.value == -1.0)
-          return FnErrorBound{true};
-        worst = std::max(worst, std::fabs(digitized.value / (endpoint * (1.0 + digitized.value))));
-      }
-      return lipschitz(worst);
-    }
-    case FnKind::Ei: {
-      // Ei'(x) = e^x/x: singular em 0 (intervalo que toca 0 ⇒ recusa nomeada).
-      if (lo <= 0.0 && hi >= 0.0) return FnErrorBound{true};
-      const double worst = std::max(std::fabs(std::exp(lo) / lo), std::fabs(std::exp(hi) / hi));
-      return lipschitz(worst);
-    }
+    case FnKind::LambertW: case FnKind::LambertWm1:
+      return fn_error_bound_lambert(kind, lo, hi);
+    case FnKind::Ei: return fn_error_bound_ei(lo, hi);
     case FnKind::Zeta: case FnKind::HarmonicNumber: {
       FnErrorBound b; b.legacy = true; return b;
     }
@@ -1089,6 +1108,14 @@ NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx) {
  * ∂log Beta/∂b = ψ(b) − ψ(a+b) — ilimitada perto de polos de Γ (medido:
  * Beta(1e-8,1) publicava bound 2.2e-8 com sensibilidade 1e16·δ ≈ 2.2).
  * Intervalo que contém polo ⇒ recusa. */
+/**
+ * @details Calcula a cota de erro de Beta(a, b) por derivada (digamma de a, b e a+b).
+ * @param first Trilha avaliada do primeiro argumento.
+ * @param second Trilha avaliada do segundo argumento.
+ * @param value Valor digitizado de Beta.
+ * @return Passo avaliado com cota por derivada, ou recusa quando um intervalo contém polo de Γ.
+ * @note Intervalo que contém polo de Γ (inteiro ≤ 0) devolve recusa nomeada.
+ */
 NumvStep numv_fn_2arg_beta_bound(const NumvTrack& first, const NumvTrack& second,
                                  double value) {
   const double a = first.approx_value, b = second.approx_value;
@@ -1119,6 +1146,13 @@ NumvStep numv_fn_2arg_beta_bound(const NumvTrack& first, const NumvTrack& second
  * Piso de acumulação do digamma (shift de recorrência + assintótica): com
  * argumento exato (dz=0) a cota só de derivada mentia (medido: ψ(-1/2)
  * errava 8.2e-16 com bound 8.1e-18). */
+/**
+ * @details Calcula a cota de erro de polygamma(0, z) por derivada (trigamma), com piso de acumulação do digamma.
+ * @param second Trilha avaliada do argumento z.
+ * @param value Valor digitizado de polygamma(0, z).
+ * @return Passo avaliado com cota por derivada, ou recusa quando um intervalo contém polo de Γ.
+ * @note Polo de Γ no intervalo devolve recusa nomeada.
+ */
 NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& second, double value) {
   const double z = second.approx_value;
   const double dz = second.approx_error;
@@ -1141,6 +1175,15 @@ NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& second, double value) {
  * (medido, ESTIMADO — N=60/M=12: ~1e-8 em s<1, ~1e-11 em s>=2; fator 10
  * de margem). Perto do polo a derivada k amplifica por |ζ^{(k+1)}| ~ k!/h^{k+1}:
  * k=1 → 2/h³, k=2 → 6/h⁴. */
+/**
+ * @details Calcula os pisos de erro de zeta_deriv(k, s): acumulação da Euler–Maclaurin,
+ * truncamento assintótico para k=2 e amplificação perto do polo.
+ * @param first Trilha avaliada da ordem k.
+ * @param second Trilha avaliada de s.
+ * @param value Valor digitizado de zeta_deriv.
+ * @param base_error Erro base já calculado.
+ * @return Erro ajustado pelos pisos medidos.
+ */
 double numv_fn_2arg_zeta_deriv_error(const NumvTrack& first, const NumvTrack& second,
                                      double value, double base_error) {
   double error = std::max(base_error, 64.0 * machine_eps() * (1.0 + std::fabs(value)));
@@ -1255,6 +1298,11 @@ NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind 
 
 /* exp de argumento complexo por Euler: exp(re + i·im) = e^re·(cos im + i·sin im).
  * Cota: |d exp(z)/dz| = |exp(z)| ⇒ Δy ≤ |y|·(δ_z + ε). */
+/**
+ * @details Avalia exp de argumento complexo por Euler: e^re·(cos im + i·sin im), com cota |d exp(z)/dz| = |exp(z)|.
+ * @param arg_track Trilha do argumento complexo.
+ * @return Passo avaliado no complexo, ou recusa quando a magnitude excede double.
+ */
 NumvStep numv_fn_exp_complex(const NumvTrack& arg_track) {
   const double magnitude = std::exp(arg_track.approx_re);
   if (!std::isfinite(magnitude))
@@ -1269,6 +1317,13 @@ NumvStep numv_fn_exp_complex(const NumvTrack& arg_track) {
 
 /* Erro digitizado a partir da cota por derivada (fn_error_bound): legacy, salto
  * (floor/sign) ou lipschitz. */
+/**
+ * @details Calcula o erro digitizado a partir da cota por derivada (fn_error_bound): legacy, salto (floor/sign) ou lipschitz.
+ * @param fb Cota por derivada do kind.
+ * @param arg_track Trilha do argumento.
+ * @param value Valor digitizado.
+ * @return Erro propagado segundo o regime da cota.
+ */
 double numv_fn_digitized_error(const FnErrorBound& fb, const NumvTrack& arg_track,
                                double value) {
   if (fb.legacy)
@@ -1281,6 +1336,15 @@ double numv_fn_digitized_error(const FnErrorBound& fb, const NumvTrack& arg_trac
 
 /* Piso de acumulação por espécie (digitização por SOMA): só Zeta e HarmonicNumber
  * têm piso medido; os demais kinds não têm ajuste aqui. */
+/**
+ * @details Aplica os pisos de acumulação de arredondamento por espécie (digitização por soma):
+ * só Zeta e HarmonicNumber têm piso medido; os demais kinds não têm ajuste.
+ * @param kind Espécie da função.
+ * @param arg_track Trilha do argumento.
+ * @param value Valor digitizado.
+ * @param current_error Erro atual.
+ * @return Erro ajustado pelo piso da espécie, quando há.
+ */
 double numv_fn_accumulation_floor(FnKind kind, const NumvTrack& arg_track, double value,
                                   double current_error) {
   switch (kind) {

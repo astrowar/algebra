@@ -106,10 +106,10 @@
 | `symmath::RadicalSplit::route_residual_rational` (bool · 3 param) | `src/linalg/eigen.cpp:941` | 16 | `/**` Conta a multiplicidade de uma raiz racional por divisões sintéticas exatas. |
 | `symmath::RadicalSplit::split_radical` (std::optional<RadicalSplit> · 1 param) | `src/linalg/eigen.cpp:755` | 14 | `/**` Decompõe um autovalor como u + w√d. |
 | `symmath::accumulate_folded` (Expression · 2 param) | `src/linalg/matrix.cpp:48` | 7 | `/**` Acumula uma soma com fold (racionais somam exatos). |
-| `symmath::accumulate_folded` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:196` | 7 | `/**` Acumula uma soma com fold racional. |
+| `symmath::accumulate_folded` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:224` | 7 | `/**` Acumula uma soma com fold racional. |
 | `symmath::accumulate_product` (CanonPoly · 4 param) | `src/linalg/eigen.cpp:342` | 13 | `/**` Acumula coeff·quotient·factor em um polinômio, anulando entradas que zeram. |
 | `symmath::adjugate` (Result<Matrix> · 2 param) | `src/linalg/solve.cpp:1312` | 16 | ⚠️ **sem doc** |
-| `symmath::angle_cos` (AngleCosResult · 2 param) | `src/linalg/vector_geometry.cpp:296` | 20 | ↪ doc na declaração (header) |
+| `symmath::angle_cos` (AngleCosResult · 2 param) | `src/linalg/vector_geometry.cpp:324` | 20 | ↪ doc na declaração (header) |
 | `symmath::append_identity` (RatGrid · 1 param) | `src/linalg/solve.cpp:286` | 7 | `/**` Anexa a identidade à direita, formando [A\|I]. |
 | `symmath::append_nonzero_fact` (bool · 3 param) | `src/linalg/solve.cpp:633` | 7 | `/**` Acrescenta um fato Nonzero(render(numerador)) à condição acumulada. |
 | `symmath::append_upper_bound_rows` (void · 2 param) | `src/linalg/linear_programming.cpp:307` | 16 | `/**` Adiciona uma linha AtMost para cada upper bound finito. |
@@ -118,7 +118,7 @@
 | `symmath::assign_rendered` (bool · 3 param) | `src/linalg/solve.cpp:880` | 6 | `/**` Renderiza uma forma em target. |
 | `symmath::atom_key_of` (std::optional<AtomKey> · 2 param) | `src/linalg/eigen.cpp:261` | 8 | `/**` Extrai a chave-átomo de uma expressão. |
 | `symmath::back_substitute` (RatVec · 2 param) | `src/linalg/solve.cpp:188` | 13 | `/**` Resolve Ux = rhs por substituição retroativa. |
-| `symmath::base_positive` (bool · 1 param) | `src/linalg/vector_geometry.cpp:115` | 6 | `/**` Testa se a base de uma potência tem sinal positivo provado. |
+| `symmath::base_positive` (bool · 1 param) | `src/linalg/vector_geometry.cpp:143` | 6 | `/**` Testa se a base de uma potência tem sinal positivo provado. |
 | `symmath::build_function` (Matrix · 3 param) | `src/linalg/matrix.cpp:101` | 14 | `/**` Monta uma matriz sem validação avaliando build linha a linha. |
 | `symmath::canonically_same` (bool · 3 param) | `src/linalg/eigen.cpp:188` | 5 | `/**` Testa a igualdade canônica de polinômios. |
 | `symmath::characteristic_polynomial` (Result<Expression> · 2 param) | `src/linalg/eigen.cpp:1088` | 28 | ↪ doc na declaração (header) |
@@ -129,13 +129,13 @@
 | `symmath::collect_cost_monomials` (MonomialVectors · 1 param) | `src/linalg/linear_programming.cpp:480` | 10 | `/**` Agrega os monômios do custo em vetores de coeficientes por variável. |
 | `symmath::collect_equality_system` (EquiSystem · 3 param) | `src/linalg/linear_programming.cpp:455` | 17 | `/**` Coleta o sistema de igualdades (linhas Equal e bounds fixas). |
 | `symmath::columnspace` (Result<std::vector<Vector>> · 1 param) | `src/linalg/solve.cpp:1375` | 12 | ↪ doc na declaração (header) |
-| `symmath::combine_sub` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:208` | 13 | `/**` Subtrai com fold racional. |
+| `symmath::combine_sub` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:236` | 13 | `/**` Subtrai com fold racional. |
 | `symmath::commutator` (Result<Matrix> · 2 param) | `src/linalg/matrix.cpp:478` | 13 | ↪ doc na declaração (header) |
 | `symmath::consistency_name` (const char* · 1 param) | `src/linalg/solve.cpp:1069` | 8 | ↪ doc na declaração (header) |
 | `symmath::constancy_multiplier` (std::optional<RatVec> · 2 param) | `src/linalg/linear_programming.cpp:495` | 13 | `/**` Certifica que um vetor direção está no rowspace racional das igualdades. |
 | `symmath::constant_part` (std::optional<Rational> · 1 param) | `src/linalg/linear_programming.cpp:139` | 5 | `/**` Extrai a parte constante de um CanonPoly. |
 | `symmath::constraint_sense_name` (const char* · 1 param) | `src/linalg/linear_programming.cpp:591` | 8 | ↪ doc na declaração (header) |
-| `symmath::cross` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:262` | 13 | ↪ doc na declaração (header) |
+| `symmath::cross` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:290` | 13 | ↪ doc na declaração (header) |
 | `symmath::dec51_entry_participates` (bool · 1 param) | `src/linalg/eigen.cpp:1027` | 11 | `/**` Testa se uma entrada participa do domínio Q(átomos livres) do charpoly simbólico. |
 | `symmath::default_zero_test` (ZeroKind · 1 param) | `src/linalg/solve.cpp:1061` | 7 | ↪ doc na declaração (header) |
 | `symmath::deflate_rationals` (DeflateOutcome · 3 param) | `src/linalg/eigen.cpp:654` | 35 | `/**` Deflaciona raízes racionais do polinômio por Ruffini até grau <= 2. |
@@ -179,10 +179,10 @@
 | `symmath::find_unknown_column` (int · 2 param) | `src/linalg/solve.cpp:208` | 8 | `/**` Localiza a incógnita de um monômio linear. |
 | `symmath::first_radical` (Expression · 1 param) | `src/linalg/eigen.cpp:284` | 8 | `/**` Encontra o primeiro radical (Pow de expoente 1/2) na árvore. |
 | `symmath::fold_product` (Expression · 2 param) | `src/linalg/matrix.cpp:30` | 13 | `/**` Multiplica dois fatores com fold trivial (zero anula, um desaparece, racionais combinam). |
-| `symmath::fold_product` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:126` | 65 | `/**` Multiplica dois fatores com fold racional e combinação de potências de mesma base positiva. |
-| `symmath::fold_quotient` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:227` | 12 | `/**` Divide com fold quando ambos os lados são racionais. |
+| `symmath::fold_product` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:154` | 65 | `/**` Multiplica dois fatores com fold racional e combinação de potências de mesma base positiva. |
+| `symmath::fold_quotient` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:255` | 12 | `/**` Divide com fold quando ambos os lados são racionais. |
 | `symmath::fold_sum` (Expression · 2 param) | `src/linalg/matrix.cpp:412` | 7 | `/**` Soma dois termos com fold (zero some, racionais combinam). |
-| `symmath::folded_dot` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:244` | 7 | `/**` Calcula o produto interno com fold. |
+| `symmath::folded_dot` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:272` | 7 | `/**` Calcula o produto interno com fold. |
 | `symmath::forward_substitute` (RatVec · 2 param) | `src/linalg/solve.cpp:173` | 10 | `/**` Resolve Lx = rhs por substituição direta. |
 | `symmath::gauss_solution` (LinearSolution · 1 param) | `src/linalg/solve.cpp:63` | 11 | `/**` Converte um resultado ExactGauss em LinearSolution. |
 | `symmath::horner_tree` (Expression · 2 param) | `src/linalg/eigen.cpp:73` | 7 | `/**` Monta o polinômio como árvore a partir de coeficientes crescentes. |
@@ -234,8 +234,8 @@
 | `symmath::mono_merge` (MonoKey · 2 param) | `src/linalg/eigen.cpp:226` | 20 | `/**` Multiplica dois monômios ordenados. |
 | `symmath::mono_without` (MonoKey · 3 param) | `src/linalg/eigen.cpp:210` | 11 | `/**` Remove até amount do expoente de um átomo em um monômio. |
 | `symmath::negate_entry` (Expression · 1 param) | `src/linalg/matrix.cpp:424` | 5 | `/**` Negra uma entrada (racional exato ou −entry). |
-| `symmath::norm` (Result<Expression> · 1 param) | `src/linalg/vector_geometry.cpp:282` | 13 | ↪ doc na declaração (header) |
-| `symmath::norm_sq` (Result<Expression> · 1 param) | `src/linalg/vector_geometry.cpp:276` | 5 | ↪ doc na declaração (header) |
+| `symmath::norm` (Result<Expression> · 1 param) | `src/linalg/vector_geometry.cpp:310` | 13 | ↪ doc na declaração (header) |
+| `symmath::norm_sq` (Result<Expression> · 1 param) | `src/linalg/vector_geometry.cpp:304` | 5 | ↪ doc na declaração (header) |
 | `symmath::nullspace` (Result<std::vector<Vector>> · 1 param) | `src/linalg/solve.cpp:1354` | 20 | ↪ doc na declaração (header) |
 | `symmath::pair_for` (Eigenpair · 3 param) | `src/linalg/eigen.cpp:103` | 8 | `/**` Monta um Eigenpair a partir de valor, multiplicidade e base. |
 | `symmath::parametric_charpoly` (Expression · 2 param) | `src/linalg/eigen.cpp:508` | 6 | `/**` Monta x² − tr(x) + det(x) de uma matriz 2×2 paramétrica. |
@@ -253,21 +253,21 @@
 | `symmath::permanent` (Result<Expression> · 1 param) | `src/linalg/solve.cpp:1329` | 24 | ↪ doc na declaração (header) |
 | `symmath::phase_one_feasible_point` (FeasibleSolution · 1 param) | `src/linalg/linear_programming.cpp:520` | 17 | `/**` Encontra um ponto viável por fase 1 com custo zero. |
 | `symmath::plan_and_cost` (void · 4 param) | `src/linalg/linear_programming.cpp:264` | 17 | `/**` Planeja as colunas expandidas (shift/split) e o custo expandido. |
-| `symmath::project_onto` (ProjectionResult · 3 param) | `src/linalg/vector_geometry.cpp:317` | 27 | ⚠️ **sem doc** |
+| `symmath::project_onto` (ProjectionResult · 3 param) | `src/linalg/vector_geometry.cpp:345` | 27 | ⚠️ **sem doc** |
 | `symmath::proven_candidate` (std::optional<Vector> · 2 param) | `src/linalg/eigen.cpp:519` | 9 | `/**` Constrói e verifica um candidato a autovetor no caso geral 2×2. |
 | `symmath::rank` (Result<long long> · 2 param) | `src/linalg/solve.cpp:1274` | 6 | ⚠️ **sem doc** |
-| `symmath::rat_neg` (Rational · 1 param) | `src/linalg/vector_geometry.cpp:109` | 1 | `/**` Troca o sinal de um racional. |
+| `symmath::rat_neg` (Rational · 1 param) | `src/linalg/vector_geometry.cpp:137` | 1 | `/**` Troca o sinal de um racional. |
 | `symmath::rational_inverse` (InverseResult · 1 param) | `src/linalg/solve.cpp:311` | 20 | `/**` Inverte uma matriz racional por Gauss-Jordan sobre [A\|I]. |
 | `symmath::rational_list` (Expression · 1 param) | `src/linalg/solve.cpp:28` | 5 | `/**` Converte uma lista de racionais em Expression para um TraceStep (diagnóstico). |
 | `symmath::rational_of_entry` (std::optional<Rational> · 2 param) | `src/linalg/linear_programming.cpp:149` | 6 | `/**` Lê uma entrada que precisa ser racional constante. |
-| `symmath::rational_tree_value` (std::optional<Rational> · 1 param) | `src/linalg/vector_geometry.cpp:23` | 81 | `/**` Avalia uma árvore puramente racional (soma, produto, Pow inteira ou raiz perfeita) como racional exato. |
+| `symmath::rational_tree_value` (std::optional<Rational> · 1 param) | `src/linalg/vector_geometry.cpp:23` | 109 | `/**` Avalia uma árvore puramente racional (soma, produto, Pow inteira ou raiz perfeita) como racional exato. |
 | `symmath::read_tagged_matrix` (std::optional<Matrix> · 1 param) | `src/linalg/matrix.cpp:252` | 29 | `/**` Lê um nó autodescritivo Matrix(r, c, dados) verificando as contagens declaradas. |
 | `symmath::reconstruct` (detail::RatVec · 2 param) | `src/linalg/linear_programming.cpp:343` | 11 | `/**` Reconstrói o vetor original x a partir de valores expandidos. |
 | `symmath::reduce_modulo_square` (bool · 3 param) | `src/linalg/eigen.cpp:360` | 11 | `/**` Reduz um polinômio módulo (s² − disc), substituindo s² por disc no maior expoente. |
 | `symmath::require_dimensions` (bool · 2 param) | `src/linalg/matrix.cpp:60` | 1 | `/**` Indica se ambas as dimensões são positivas. |
 | `symmath::require_same_shape` (bool · 2 param) | `src/linalg/matrix.cpp:404` | 3 | `/**` Indica se duas matrizes têm a mesma forma (rows e cols). |
 | `symmath::require_square` (bool · 1 param) | `src/linalg/solve.cpp:43` | 3 | `/**` Indica se a matriz é quadrada. |
-| `symmath::require_square_dim` (bool · 2 param) | `src/linalg/vector_geometry.cpp:256` | 3 | `/**` Indica se ambos os vetores são não vazios e de mesmo tamanho. |
+| `symmath::require_square_dim` (bool · 2 param) | `src/linalg/vector_geometry.cpp:284` | 3 | `/**` Indica se ambos os vetores são não vazios e de mesmo tamanho. |
 | `symmath::residual_artificials` (Rational · 1 param) | `src/linalg/linear_programming.cpp:375` | 7 | `/**` Soma as artificiais básicas restantes na base final da fase 1. |
 | `symmath::residual_proven_zero` (bool · 2 param) | `src/linalg/eigen.cpp:376` | 7 | `/**` Testa se um resíduo é zero como função, direto ou módulo s² = disc. |
 | `symmath::resolve_bounds` (std::optional<BoundSet> · 3 param) | `src/linalg/linear_programming.cpp:203` | 28 | `/**` Resolve os limites por variável aplicando o default de assume_nonnegative. |
@@ -307,9 +307,9 @@
 | `symmath::unsupported` (EigenResult · 0 param) | `src/linalg/eigen.cpp:43` | 5 | `/**` Cria um EigenResult de recusa NotSupported (ausência honesta). |
 | `symmath::unsupported` (LpResult · 1 param) | `src/linalg/linear_programming.cpp:78` | 7 | `/**` Cria um LpResult de recusa NotSupported (ausência honesta). |
 | `symmath::upper_triangle_of` (RatGrid · 1 param) | `src/linalg/solve.cpp:161` | 7 | `/**` Extrai a matriz U de uma matriz fatorada. |
-| `symmath::vector_add` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:345` | 11 | ↪ doc na declaração (header) |
+| `symmath::vector_add` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:373` | 11 | ↪ doc na declaração (header) |
 | `symmath::vector_proven` (bool · 4 param) | `src/linalg/eigen.cpp:403` | 9 | `/**` Verifica Av = λv linha a linha. |
-| `symmath::vector_sub` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:357` | 11 | ↪ doc na declaração (header) |
+| `symmath::vector_sub` (Result<Vector> · 2 param) | `src/linalg/vector_geometry.cpp:385` | 11 | ↪ doc na declaração (header) |
 | `symmath::verified_vector` (std::optional<Vector> · 3 param) | `src/linalg/eigen.cpp:417` | 6 | `/**` Devolve um candidato a autovetor somente após prová-lo. |
 | `symmath::verify_pair` (std::optional<Eigenpair> · 2 param) | `src/linalg/eigen.cpp:428` | 7 | `/**` Verifica cada vetor da base de um par. |
 | `symmath::zero_kind_name` (const char* · 1 param) | `src/linalg/solve.cpp:1052` | 8 | ↪ doc na declaração (header) |

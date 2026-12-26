@@ -803,6 +803,134 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
  * @param collection termos coletados
  * @param variable variável independente
  */
+/* Detector DIRECT: y^(n) = f(x) com um único termo derivado (integração direta).
+ * Preferido sobre ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de
+ * coeficientes publicava família com termos exp(0*x) e '+x' espúrios, enquanto a integração
+ * direta dá −sin(x)+C1·x+C2. */
+bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollection& collection,
+                            const Expression& variable) {
+    /* y^(n) = f(x): um único termo derivado e nenhuma parcela com a dependente. Preferido sobre
+     * ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de coeficientes publicava uma
+     * família com termos exp(0*x) e '+x' espúrios, enquanto a integração direta dá −sin(x)+C1·x+C2 — a
+     * mesma resposta com o ruído que a linha não precisa carregar. */
+    if (collection.terms.size() == 1u && collection.terms.front().is_derivative) {
+      /* [DSOLVE/DIRECT-LÍDER] Medido no lote 185: a rota integrava fx SEM dividir pelo líder —
+       * '2*D(y,x,2)==4' publicava a família de y''=4 (2x²) e 'k*D(y,x,2)+1==0' a de y''=-1 SEM
+       * nonzero(k): dois silêncios errados sob [exato]. Correção:
+       *  • líder RACIONAL ≠0: divisão exata por racional ≠0 é identidade do corpo (precedente já
+       *    citado neste arquivo: "Coeficiente monizado P = c0/a — divisão por racional ≠ 0 é exata"
+       *    no detector Hermite); c·y^(n)=f ⟺ y^(n)=f/c, líder 1 segue no-op (goldens intactos);
+       *  • líder NÃO-racional (simbólico k…): fora da rota honesta de integração direta — cai nos
+       *    detectores seguintes (paramétrico/homogêneo com condição nonzero ou recusa nomeada).
+       *    Jamais descartar o coeficiente em silêncio. */
+      const Expression lead = ode_classify_fold(collection.terms.front().coefficient);
+      const auto lead_rat = lead.try_rational();
+      if (lead_rat.has_value() && !lead_rat->is_zero()) {
+        out.ok = true;
+        out.reason = OdeClassificationReason::Direct;
+        out.spec.kind = OdeClass::DirectIntegrate;
+        out.spec.order = collection.terms.front().order;
+        Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
+        if (*lead_rat != Rational{1}) {
+          rhs = ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))}));
+        }
+        out.spec.fx = ode_classify_negated_free_side(rhs);
+        return true;
+      }
+      /* [DSOLVE/D-COEF-SIMBOLICO — lote 188 do dono] Líder SIMBÓLICO provadamente CONSTANTE EM X:
+       * k·y''+f=0 ⟺ y''=−f/k com a condição nonzero(k) VIAGEM VISÍVEL com a família (canal
+       * condicoes:, precedente airy-parametric caso 112). A constância-em-x é PROVADA por derivação
+       * (d/dk... isto é d/dx(lead)==0), jamais assumida — MESMA técnica dos detectores Euler e
+       * paramétrico deste arquivo. Medido de viabilidade: o motor já integra símbolo livre
+       * ('dsolve(D(y,x,2)==-1/k,y)' → '-1/2*k^(-1)*x^2 + C1+C2*x'). Ilhas aproximadas ficam FORA
+       * (promotion proibida); líder não-constante (ex.: x) continua na recusa antiga. */
+      if (!lead.is_null() && !ode_classify_contains_approximation(lead)) {
+        const Expression lead_deriv = full_simplify(differentiate(lead, variable));
+        const auto lz = lead_deriv.try_rational();
+        if (lz.has_value() && lz->is_zero()) {
+          out.ok = true;
+          out.reason = OdeClassificationReason::Direct;
+          out.spec.kind = OdeClass::DirectIntegrate;
+          out.spec.order = collection.terms.front().order;
+          Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
+          out.spec.fx = ode_classify_negated_free_side(
+              ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))})));
+          out.cond_nonzero = lead;
+          return true;
+        }
+      }
+      /* líder simbólico não-constante/aproximado: segue adiante (recusa nomeada honesta) */
+    }
+  return false;  // nenhum detector direto fechou: segue na cadeia (constcoef, Euler, ...)
+}
+
+/* Detector Cauchy-Euler: Σ a_k·x^k·y^(k)=0, a_k∈Q, homogênea (EDO-010).
+ * Detecção STRUCTURAL por derivação: d/dx(coef·x^-k) canonicaliza em zero ⇔
+ * coef = a_k·x^k com a_k constante; o valor de a_k sai por substituição em x=2. */
+bool decide_ode_class_cauchy_euler(OdeClassificationResult& out,
+                                   const OdeTermCollection& collection,
+                                   const std::vector<Expression>& coeff_by_order,
+                                   long long max_order, const Expression& variable,
+                                   bool homogeneous) {
+    /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, HOMOGÊNEA (EDO-010 na lib:
+     * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado).
+     * MEDIDO antes deste bloco: 'dsolve(x^2*D(y,x,2)+3*x*D(y,x,1)-y==0,y)' caía na recusa final com
+     * <coefficient_depends_on_y> — nome incorreto (os coeficientes dependem de X, não de y) e, pior,
+     * chegava ANTES da família ter chance. Detecção STRUCTURAL, não chute: cada coeficiente da ordem k
+     * tem de ser exatamente a_k·x^k com a_k racional — conferir dividindo por x^k (full_simplify fecha
+     * x^2/x^2=1, 3x/x=3). Parcela livre presente ⇒ fora da fatia homogênea (lib recusa qx≠null); o
+     * gate cai para as rotas abaixo e a ausência permanece nomeada.
+     * ORDEM: depois de ConstantCoefficients (coef racionais PURA seguem a rota já provada do núcleo)
+     * e antes de FirstOrderLinear — sem sobreposição possível: EDO de 1ª ordem unitária com p(x)
+     * racional é constcoef; p(x)=c/x falha no teste de potência (c/x ≠ racional) e segue linear.
+     * HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
+     * normalização), não como ausência — o mesmo nó zero que constcoef já aceita e a lib exige nulo
+     * para qx (ode_classify_nonzero_or_null na rota faz essa conversão).
+     * TESTE ESTRUTURAL MEDIDO (evidence/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
+     * produto (x^2*x^-2 permanece literal — lacuna registrada do núcleo, fora desta borda). O que FECHA
+     * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
+     * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
+     * zero é constante em todo domínio conectado, logo o ponto representa o valor — sem aproximação. */
+    if (homogeneous && max_order >= 1) {
+      std::vector<Expression> euler_coeffs;
+      bool is_euler = true;
+      for (long long k = 0; k <= max_order && is_euler; ++k) {
+        const Expression coeff = ode_classify_fold(coeff_by_order[static_cast<size_t>(k)]);
+        Expression scaled = coeff;
+        if (k > 0) {
+          scaled = expand(make_mul({coeff, make_pow(variable, number(-k))}));
+        }
+        /* derivada do quociente tem de canonicalizar em zero (constância provada por derivação) */
+        const Expression deriv = full_simplify(differentiate(scaled, variable));
+        const auto dz = deriv.try_rational();
+        if (!dz.has_value() || !dz->is_zero()) {
+          is_euler = false;
+          break;
+        }
+        /* a_k = valor da constante: substituição em x=2 (ponto neutro para Log/pow e distinto da
+         * dependente); se não dobrar em racional, a forma não é EULER de coeficiente racional. */
+        Expression at_point = full_simplify(substitute(scaled, {{variable, number(2)}}));
+        const auto rat = at_point.try_rational();
+        if (!rat) {
+          is_euler = false;
+          break;
+        }
+        euler_coeffs.push_back(rational(rat->numerator(), rat->denominator()));
+      }
+      if (is_euler) {
+        out.ok = true;
+        out.reason = OdeClassificationReason::CauchyEuler;
+        out.spec.kind = OdeClass::CauchyEuler;
+        out.spec.order = max_order;
+        out.spec.coeffs.assign(euler_coeffs.begin(), euler_coeffs.end());
+        out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
+        return true;
+      }
+    }
+
+  return false;
+}
+
 void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& collection,
                       const Expression& variable) {
     if (collection.product_rule_gap) {
@@ -840,59 +968,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       if (!ode_classify_fold(coeff_by_order[static_cast<size_t>(o)]).try_rational()) all_rational = false;
     }
 
-    /* y^(n) = f(x): um único termo derivado e nenhuma parcela com a dependente. Preferido sobre
-     * ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de coeficientes publicava uma
-     * família com termos exp(0*x) e '+x' espúrios, enquanto a integração direta dá −sin(x)+C1·x+C2 — a
-     * mesma resposta com o ruído que a linha não precisa carregar. */
-    if (collection.terms.size() == 1u && collection.terms.front().is_derivative) {
-      /* [DSOLVE/DIRECT-LÍDER] Medido no lote 185: a rota integrava fx SEM dividir pelo líder —
-       * '2*D(y,x,2)==4' publicava a família de y''=4 (2x²) e 'k*D(y,x,2)+1==0' a de y''=-1 SEM
-       * nonzero(k): dois silêncios errados sob [exato]. Correção:
-       *  • líder RACIONAL ≠0: divisão exata por racional ≠0 é identidade do corpo (precedente já
-       *    citado neste arquivo: "Coeficiente monizado P = c0/a — divisão por racional ≠ 0 é exata"
-       *    no detector Hermite); c·y^(n)=f ⟺ y^(n)=f/c, líder 1 segue no-op (goldens intactos);
-       *  • líder NÃO-racional (simbólico k…): fora da rota honesta de integração direta — cai nos
-       *    detectores seguintes (paramétrico/homogêneo com condição nonzero ou recusa nomeada).
-       *    Jamais descartar o coeficiente em silêncio. */
-      const Expression lead = ode_classify_fold(collection.terms.front().coefficient);
-      const auto lead_rat = lead.try_rational();
-      if (lead_rat.has_value() && !lead_rat->is_zero()) {
-        out.ok = true;
-        out.reason = OdeClassificationReason::Direct;
-        out.spec.kind = OdeClass::DirectIntegrate;
-        out.spec.order = collection.terms.front().order;
-        Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
-        if (*lead_rat != Rational{1}) {
-          rhs = ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))}));
-        }
-        out.spec.fx = ode_classify_negated_free_side(rhs);
-        return;
-      }
-      /* [DSOLVE/D-COEF-SIMBOLICO — lote 188 do dono] Líder SIMBÓLICO provadamente CONSTANTE EM X:
-       * k·y''+f=0 ⟺ y''=−f/k com a condição nonzero(k) VIAGEM VISÍVEL com a família (canal
-       * condicoes:, precedente airy-parametric caso 112). A constância-em-x é PROVADA por derivação
-       * (d/dk... isto é d/dx(lead)==0), jamais assumida — MESMA técnica dos detectores Euler e
-       * paramétrico deste arquivo. Medido de viabilidade: o motor já integra símbolo livre
-       * ('dsolve(D(y,x,2)==-1/k,y)' → '-1/2*k^(-1)*x^2 + C1+C2*x'). Ilhas aproximadas ficam FORA
-       * (promotion proibida); líder não-constante (ex.: x) continua na recusa antiga. */
-      if (!lead.is_null() && !ode_classify_contains_approximation(lead)) {
-        const Expression lead_deriv = full_simplify(differentiate(lead, variable));
-        const auto lz = lead_deriv.try_rational();
-        if (lz.has_value() && lz->is_zero()) {
-          out.ok = true;
-          out.reason = OdeClassificationReason::Direct;
-          out.spec.kind = OdeClass::DirectIntegrate;
-          out.spec.order = collection.terms.front().order;
-          Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
-          out.spec.fx = ode_classify_negated_free_side(
-              ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))})));
-          out.cond_nonzero = lead;
-          return;
-        }
-      }
-      /* líder simbólico não-constante/aproximado: segue adiante (recusa nomeada honesta) */
-    }
-
+    if (decide_ode_class_direct(out, collection, variable)) return;
     if (all_rational) {
       out.ok = true;
       out.reason = OdeClassificationReason::ConstantCoefficients;
@@ -903,67 +979,17 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       return;
     }
 
-    /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, HOMOGÊNEA (EDO-010 na lib:
-     * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado).
-     * MEDIDO antes deste bloco: 'dsolve(x^2*D(y,x,2)+3*x*D(y,x,1)-y==0,y)' caía na recusa final com
-     * <coefficient_depends_on_y> — nome incorreto (os coeficientes dependem de X, não de y) e, pior,
-     * chegava ANTES da família ter chance. Detecção STRUCTURAL, não chute: cada coeficiente da ordem k
-     * tem de ser exatamente a_k·x^k com a_k racional — conferir dividindo por x^k (full_simplify fecha
-     * x^2/x^2=1, 3x/x=3). Parcela livre presente ⇒ fora da fatia homogênea (lib recusa qx≠null); o
-     * gate cai para as rotas abaixo e a ausência permanece nomeada.
-     * ORDEM: depois de ConstantCoefficients (coef racionais PURA seguem a rota já provada do núcleo)
-     * e antes de FirstOrderLinear — sem sobreposição possível: EDO de 1ª ordem unitária com p(x)
-     * racional é constcoef; p(x)=c/x falha no teste de potência (c/x ≠ racional) e segue linear.
-     * HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
+    /* HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
      * normalização), não como ausência — o mesmo nó zero que constcoef já aceita e a lib exige nulo
-     * para qx (ode_classify_nonzero_or_null na rota faz essa conversão).
-     * TESTE ESTRUTURAL MEDIDO (evidence/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
-     * produto (x^2*x^-2 permanece literal — lacuna registrada do núcleo, fora desta borda). O que FECHA
-     * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
-     * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
-     * zero é constante em todo domínio conectado, logo o ponto representa o valor — sem aproximação. */
+     * para qx (ode_classify_nonzero_or_null na rota faz essa conversão). */
     bool homogeneous = collection.free_part.is_null();
     if (!homogeneous) {
       const auto fr = ode_classify_fold(collection.free_part).try_rational();
       homogeneous = fr.has_value() && fr->is_zero();
     }
-    if (homogeneous && max_order >= 1) {
-      std::vector<Expression> euler_coeffs;
-      bool is_euler = true;
-      for (long long k = 0; k <= max_order && is_euler; ++k) {
-        const Expression coeff = ode_classify_fold(coeff_by_order[static_cast<size_t>(k)]);
-        Expression scaled = coeff;
-        if (k > 0) {
-          scaled = expand(make_mul({coeff, make_pow(variable, number(-k))}));
-        }
-        /* derivada do quociente tem de canonicalizar em zero (constância provada por derivação) */
-        const Expression deriv = full_simplify(differentiate(scaled, variable));
-        const auto dz = deriv.try_rational();
-        if (!dz.has_value() || !dz->is_zero()) {
-          is_euler = false;
-          break;
-        }
-        /* a_k = valor da constante: substituição em x=2 (ponto neutro para Log/pow e distinto da
-         * dependente); se não dobrar em racional, a forma não é EULER de coeficiente racional. */
-        Expression at_point = full_simplify(substitute(scaled, {{variable, number(2)}}));
-        const auto rat = at_point.try_rational();
-        if (!rat) {
-          is_euler = false;
-          break;
-        }
-        euler_coeffs.push_back(rational(rat->numerator(), rat->denominator()));
-      }
-      if (is_euler) {
-        out.ok = true;
-        out.reason = OdeClassificationReason::CauchyEuler;
-        out.spec.kind = OdeClass::CauchyEuler;
-        out.spec.order = max_order;
-        out.spec.coeffs.assign(euler_coeffs.begin(), euler_coeffs.end());
-        out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-        return;
-      }
-    }
-
+    if (decide_ode_class_cauchy_euler(out, collection, coeff_by_order, max_order, variable,
+                                      homogeneous))
+      return;
     /* [QUÂNTICO-1D/CLASSIFICAÇÃO] Segunda ordem HOMOGÊNEA com coeficientes NÃO racionais. Três
      * detector estruturais disjuntos (o de x-dependência separa uns dos outros por construção):
      *   HermiteEigenfunction : P ≡ A−x² com A=2n+1, n∈[0,64] — autoestados do oscilador quântico;

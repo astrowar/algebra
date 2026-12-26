@@ -451,29 +451,14 @@ std::optional<RationalForm> split_rational_form(const Expression& f) {
  * @return Resultado da redução, ou literal de recusa nomeado.
  * @note Motor interno: igualdades e != recusam; a tradução para FailureKind fica em reduce_inequality.
  */
-std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
-    const Expression& relation_node, const Expression& variable) {
+/* Fronteira estendida (±∞): qualquer expressão finita é < +∞ e > -∞ sempre.
+ * Relação decidível direto, sem amostragem (Wolfram: Reduce[x<Infinity,x]
+ * -> Element[x, Reals]; x>Infinity -> False). -∞ chega também como mul(-1,+∞)
+ * (o parser nega o alias inf/oo); reconhecida localmente. ComplexInfinity/
+ * Indeterminate não têm ordem total: fora daqui (recusa nomeada mais abaixo). */
+std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_extended_boundary(
+    const InequalityConstraint& constraint, Relation relation, const Expression& variable) {
   InequalityReductionResult result;
-
-  InequalityConstraint constraint;
-  if (!constraint_from_expression(relation_node, &constraint)) {
-    return "relation_not_an_atom";
-  }
-  const Relation relation = constraint.relation;
-  if (relation == Relation::Equal) {
-    /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */
-    return "relation_is_equation_use_solve";
-  }
-  if (relation == Relation::NotEqual) {
-    /* != é complemento — fora da fatia 1; ausência HONESTA nomeada (gramática nem emite '!') */
-    return "relation_neq_unsupported";
-  }
-
-  /* Fronteira estendida (±∞): qualquer expressão finita é < +∞ e > -∞ sempre.
-   * Relação decidível direto, sem amostragem (Wolfram: Reduce[x<Infinity,x]
-   * -> Element[x, Reals]; x>Infinity -> False). -∞ chega também como mul(-1,+∞)
-   * (o parser nega o alias inf/oo); reconhecida localmente. ComplexInfinity/
-   * Indeterminate não têm ordem total: fora daqui (recusa nomeada mais abaixo). */
   auto neg_infinity_bound = [](const Expression& bound) {
     if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
     if (bound.type() != NodeType::Mul) return false;
@@ -536,15 +521,20 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     }
     return result;
   }
-  if (is_extended(constraint.lhs) || is_extended(constraint.rhs)) {
-    return "non_polynomial_inequality";
-  }
+  if (is_extended(constraint.lhs) || is_extended(constraint.rhs))
+    return std::variant<InequalityReductionResult, const char*>("non_polynomial_inequality");
+  return std::nullopt;
+}
 
-  /* Fronteira constante: variável isolada de um lado e expressão sem a
-   * variável do outro (x < c, c > x, ...). A solução é a própria relação
-   * normalizada (variável à esquerda) — sem amostragem: vale para qualquer
-   * constante, inclusive transcendentes (x < √2, x > π), que a máquina de
-   * forma racional recusaria por não serem polinomiais. */
+/* Fronteira constante: variável isolada de um lado e expressão sem a
+ * variável do outro (x < c, c > x, ...). A solução é a própria relação
+ * normalizada (variável à esquerda) — sem amostragem: vale para qualquer
+ * constante, inclusive transcendentes (x < √2, x > π), que a máquina de
+ * forma racional recusaria por não serem polinomiais. */
+std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_constant_boundary(
+    const Expression& relation_node, const InequalityConstraint& constraint, Relation relation,
+    const Expression& variable) {
+  InequalityReductionResult result;
   auto has_variable_impl = [](const Expression& side, const Expression& var, auto&& self) -> bool {
     if (expr_equal(side, var)) return true;
     for (const auto& child : side.args())
@@ -573,13 +563,76 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       default: flipped = Relation::Less; break;
     }
     const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);
-    if (!normalized) {
-      return "relation_form_lost";
-    }
+    if (!normalized) return std::variant<InequalityReductionResult, const char*>("relation_form_lost");
     result.pieces.push_back(*normalized);
     return result;
   }
+  return std::nullopt;
+}
 
+/* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA
+ * (compare_values, racionais) e, quando a ordem não é exata (transcendentes),
+ * por avaliação NUMÉRICA RIGOROSA com cota de erro (numv_eval): o sinal só é
+ * decidido se [valor - cota, valor + cota] exclui 0 — nunca palpite de double. */
+std::optional<std::variant<InequalityReductionResult, const char*>> inequality_solve_constant_relation(
+    const Expression& f, Relation relation, const Expression& variable) {
+  InequalityReductionResult result;
+  const Expression diff = simplify(f);
+  OrderResult order = compare_values(diff, number(0));
+  if (order == OrderResult::NotComparable) {
+    const NumvEvaluated eval = numv_eval(diff, 20);
+    if (eval.available && !eval.is_complex && eval.value.is_machine()) {
+      const auto v = eval.value.to_double();
+      if (v && std::fabs(*v) > eval.absolute_error_bound)
+        order = *v < 0.0 ? OrderResult::Less : OrderResult::Greater;
+    }
+  }
+  bool holds;
+  switch (order) {
+    case OrderResult::Less:
+      holds = (relation == Relation::Less || relation == Relation::LessEqual);
+      break;
+    case OrderResult::Greater:
+      holds = (relation == Relation::Greater || relation == Relation::GreaterEqual);
+      break;
+    case OrderResult::Equal:
+      holds = relation_includes_zero(relation);
+      break;
+    case OrderResult::NotComparable:
+    default:
+      return std::variant<InequalityReductionResult, const char*>("constant_order_not_decidable");
+  }
+  if (holds) {
+    result.pieces.push_back(ineq_full_line_piece(variable));
+  } else {
+    result.empty_proven = true;
+  }
+  return result;
+}
+
+std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
+    const Expression& relation_node, const Expression& variable) {
+  InequalityReductionResult result;
+
+  InequalityConstraint constraint;
+  if (!constraint_from_expression(relation_node, &constraint)) {
+    return "relation_not_an_atom";
+  }
+  const Relation relation = constraint.relation;
+  if (relation == Relation::Equal) {
+    /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */
+    return "relation_is_equation_use_solve";
+  }
+  if (relation == Relation::NotEqual) {
+    /* != é complemento — fora da fatia 1; ausência HONESTA nomeada (gramática nem emite '!') */
+    return "relation_neq_unsupported";
+  }
+
+  if (const auto extended = inequality_solve_extended_boundary(constraint, relation, variable))
+    return *extended;
+  if (const auto constant = inequality_solve_constant_boundary(relation_node, constraint, relation,
+                                                              variable))
+    return *constant;
   /* Passo 1: f = together(lhs - rhs). SEM simplify: simplify cancela fatores
    * comuns (x/x -> 1) e apaga descontinuidades; together coleta para uma
    * fracao unica SEM cancelar. */
@@ -588,46 +641,11 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     return "relation_form_lost";
   }
 
-  /* Passo 1b: SEM símbolos livres => relação constante: decidida POR EVALUAÇÃO EXATA
-   * (compare_values, racionais) e, quando a ordem não é exata (transcendentes),
-   * por avaliação NUMÉRICA RIGOROSA com cota de erro (numv_eval): o sinal só é
-   * decidido se [valor - cota, valor + cota] exclui 0 — nunca palpite de double. */
   std::vector<Expression> symbols;
   ineq_collect_symbols(f, symbols);
-  if (symbols.empty()) {
-    const Expression diff = simplify(f);
-    OrderResult order = compare_values(diff, number(0));
-    if (order == OrderResult::NotComparable) {
-      const NumvEvaluated eval = numv_eval(diff, 20);
-      if (eval.available && !eval.is_complex && eval.value.is_machine()) {
-        const auto v = eval.value.to_double();
-        if (v && std::fabs(*v) > eval.absolute_error_bound)
-          order = *v < 0.0 ? OrderResult::Less : OrderResult::Greater;
-      }
-    }
-    bool holds;
-    switch (order) {
-      case OrderResult::Less:
-        holds = (relation == Relation::Less || relation == Relation::LessEqual);
-        break;
-      case OrderResult::Greater:
-        holds = (relation == Relation::Greater || relation == Relation::GreaterEqual);
-        break;
-      case OrderResult::Equal:
-        holds = relation_includes_zero(relation);
-        break;
-      case OrderResult::NotComparable:
-      default:
-        return "constant_order_not_decidable";
-    }
-    if (holds) {
-      result.pieces.push_back(ineq_full_line_piece(variable));
-    } else {
-      result.empty_proven = true;
-    }
-    return result;
-  }
-
+  if (symbols.empty())
+    if (const auto constant = inequality_solve_constant_relation(f, relation, variable))
+      return *constant;
   /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
   if (!ineq_mentions(f, variable)) {
     return "variable_not_in_relation";

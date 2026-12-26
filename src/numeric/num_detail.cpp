@@ -201,6 +201,13 @@ std::optional<double> harmonic_number_value(double arg) {
   return *psi_next - *psi_one;
 }
 
+/**
+ * @details Digitiza um FnKind de um argumento em double, distinguindo valor, erro de domínio e não-suporte.
+ * @param kind Função a digitizar.
+ * @param arg Argumento em double.
+ * @return Digitização com checagens de domínio (Log≤0, inversas fora de [-1,1]) e tabela std::.
+ * @note Roteador único de digitização 1-arg: `fn_double` (optional<double>) é adaptador dele.
+ */
 FnDigitization digitize_fn(FnKind kind, double arg) {
   if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
   const double magnitude = std::fabs(arg);
@@ -749,6 +756,12 @@ std::optional<double> combine(const std::vector<Expression>& args, const Express
 /**
  * @details Avalia FnKind em double, devolvendo std::nullopt quando não avaliável.
  * @return Valor em double, ou std::nullopt para domínio, não convergência ou função fora da fatia.
+ */
+/**
+ * @details Adaptador de `digitize_fn` para `std::optional<double>`: Value vira valor, ausência vira nullopt.
+ * @param kind Função a avaliar.
+ * @param arg Argumento em double.
+ * @return Valor em double, ou nullopt quando não avaliável ou fora do domínio.
  */
 std::optional<double> fn_double(FnKind kind, double arg) {
   // Adaptador: o roteador unico de digitizacao 1-arg e digitize_fn acima

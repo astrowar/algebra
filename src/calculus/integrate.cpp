@@ -2139,6 +2139,11 @@ std::optional<Expression> row_gauss_moment(const Expression& e, const Expression
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 /* Prefixo comum das cadeias Mul/Pow (ordem historica das tentativas). */
+/**
+ * @details Tenta as cinco linhas de precedência comum a Mul e Pow (atan, racional,
+ * coeficiente transcendente, quadrática paramétrica e split de recíprocas), nesta ordem.
+ * @return Primitiva da primeira linha que fecha, ou nullopt quando nenhuma fecha.
+ */
 std::optional<Expression> integrate_common_prefix(const Expression& e, const Expression& x,
                                                   int depth, const calc_integ::IntegrationTrail& trail,
                                                   const IntegRun& options) {
@@ -2153,6 +2158,10 @@ std::optional<Expression> integrate_common_prefix(const Expression& e, const Exp
 }
 
 /* Cadeia de tentativas para NodeType::Mul (apos o prefixo comum). */
+/**
+ * @details Tenta as linhas específicas de NodeType::Mul após o prefixo comum, na ordem histórica.
+ * @return Primitiva da primeira linha que fecha, ou nullopt quando nenhuma fecha.
+ */
 std::optional<Expression> integrate_mul_row(const Expression& e, const Expression& x, int depth,
                                             const calc_integ::IntegrationTrail& trail,
                                             const IntegRun& options) {
@@ -2177,6 +2186,10 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
 }
 
 /* Cadeia de tentativas para NodeType::Pow (apos o prefixo comum). */
+/**
+ * @details Tenta as linhas específicas de NodeType::Pow após o prefixo comum, na ordem histórica.
+ * @return Primitiva da primeira linha que fecha, ou nullopt quando nenhuma fecha.
+ */
 std::optional<Expression> integrate_pow_row(const Expression& e, const Expression& x, int depth,
                                            const calc_integ::IntegrationTrail& trail,
                                            const IntegRun& options) {
@@ -2195,6 +2208,11 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
 }
 
 /* Cadeia de tentativas para NodeType::Fn (primitivas elementares e especiais). */
+/**
+ * @details Tenta as linhas específicas de NodeType::Fn (erf gaussiano, Lambert, primitivas elementares
+ * e substituição afim), na ordem histórica.
+ * @return Primitiva da primeira linha que fecha, ou nullopt quando nenhuma fecha.
+ */
 std::optional<Expression> integrate_fn_row(const Expression& e, const Expression& x, int depth,
                                           const calc_integ::IntegrationTrail& trail,
                                           const IntegRun& options) {
@@ -3999,6 +4017,11 @@ IntegrationResult half_line_via_primitive(const Expression& expression, const Ex
 
 /* Teoremas nomeados antes de qualquer primitiva (ordem historica): quartica
  * recíproca simétrica, Beta e Euler–Mascheroni. */
+/**
+ * @details Aplica os teoremas nomeados antes de qualquer primitiva: quadrática recíproca simétrica,
+ * Beta (G&R 3.381) e Euler–Mascheroni (G&R 3.484.5), nesta ordem.
+ * @return Resultado fechado pelo primeiro teorema que fecha, ou nullopt quando nenhum fecha.
+ */
 std::optional<IntegrationResult> integrate_definite_named_theorems(const Expression& expression,
                                                                    const Expression& variable,
                                                                    const IteratedRange& range) {
@@ -4021,6 +4044,10 @@ std::optional<IntegrationResult> integrate_definite_named_theorems(const Express
 /* [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
  * DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
  * gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST). */
+/**
+ * @details Fecha ∫₋ₐᵃ f = 0 sob odd(f) declarada (integrabilidade delegada à hipótese).
+ * @return Resultado Closed com origem UserAssumed, ou nullopt quando a simetria não se aplica.
+ */
 std::optional<IntegrationResult> integrate_definite_symmetric_odd(const Expression& expression,
                                                                   const IteratedRange& range,
                                                                   const IntegRun& run) {
@@ -4039,6 +4066,10 @@ std::optional<IntegrationResult> integrate_definite_symmetric_odd(const Expressi
 
 /* Gates de semi-reta imprópria (DI-INTEG/DEF-INF): superior +∞, inferior −∞ e
  * ambas (aditividade em 0), nesta ordem. nullopt = nenhum gate de semi-reta se aplica. */
+/**
+ * @details Aplica os gates de semi-reta imprópria: superior +∞, inferior −∞ e ambas (aditividade em 0), nesta ordem.
+ * @return Resultado do primeiro gate de semi-reta que fecha, ou nullopt quando nenhum se aplica.
+ */
 std::optional<IntegrationResult> integrate_definite_half_lines(const Expression& expression,
                                                                const IteratedRange& range,
                                                                const IntegRun& run,
@@ -4109,6 +4140,10 @@ std::optional<IntegrationResult> integrate_definite_half_lines(const Expression&
   return std::nullopt;
 }
 
+/**
+ * @details Indica se a borda é π ou e nu, ou múltiplo racional deles (π/2, 2π, −π/4).
+ * @return true quando a borda é constante real conhecida desse tipo.
+ */
 bool known_real_constant(const Expression& bound) {
     std::vector<Expression> factors;
     if (bound.type() == NodeType::Mul) canon_flatten(bound, NodeType::Mul, factors);
@@ -4135,6 +4170,11 @@ bool known_real_constant(const Expression& bound) {
  * Antes só a forma nua casava: π/2 caía em symbolic_bounds_not_rational e as integrais de
  * Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
  * continuidade) é o mesmo canal das bordas π/e. */
+/**
+ * @details Gate FTC-formal para bordas constantes reais (π, e): publica F(b)−F(a) como Closed ou
+ * ConditionalUnchecked segundo a prova de continuidade em ℝ.
+ * @return Resultado do gate, ou nullopt quando as bordas não são ambas formais (racional ou π/e).
+ */
 std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& expression,
                                                               const IteratedRange& range,
                                                               const IntegRun& run,
@@ -4208,6 +4248,11 @@ std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& 
  * veto DEC-55 sobre malhas de catálogo também vale aqui (1/x em [1,a] segue recusado — pin vivo).
  * Bordas infinitas seguem fora da fatia (os caminhos improper/DI-INTEG anteriores não se movem) e
  * a autorreferência à própria variável de integração também fica de fora (caso patológico). */
+/**
+ * @details Gate FTC paramétrico para bordas símbolo-livres ('a','b','x'): publica F(b)−F(a)
+ * como Closed ou ConditionalUnchecked segundo a prova de continuidade em ℝ.
+ * @return Resultado do gate, ou nullopt quando nenhuma borda é paramétrica.
+ */
 std::optional<IntegrationResult> integrate_definite_ftc_parametric(const Expression& expression,
                                                                    const IteratedRange& range,
                                                                    const IntegRun& run,

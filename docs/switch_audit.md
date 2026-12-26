@@ -25,11 +25,11 @@ de CCN alta. Build limpa ao final de cada módulo.
 | algebra | 34 | OK | OK (arith_fold: cadeia→switch) | — | feito |
 | calculus | 42 | OK | OK (integ_detail, integ_trigpow, integrate: cadeias→switch) | OK (integrate_node 67→25, evaluate_product 71→15, integrate_definite prefixo) | parcial (gates DEC-FUT-01) |
 | engine | 12 | OK | OK (status: Operation exaustivo) | — | feito |
-| inequalities | 13 | OK | OK (inequality_solve, transformations: cadeias→switch) | pendente (inequality_solve_impl) | parcial |
+| inequalities | 13 | OK | OK (inequality_solve, transformations: cadeias→switch) | OK (inequality_solve_impl 109→56: gates estendido/constante/1b extraídos) | feito |
 | internal | 10 | OK | OK (spot-check: conditional_rules exaustivo) | — | feito |
 | linalg | 13 | OK | OK (spot-check: switches exaustivos sem default) | — | feito |
 | numeric | 28 | OK | OK (fn_double/digitize_fn, numv_* — feito) | OK (numv_evaluate_fn_1arg/_2arg) | feito |
-| solver | 25 | OK | OK (spot-check: ode_families exaustivos) | pendente (decide_ode_class) | parcial |
+| solver | 25 | OK | OK (spot-check: ode_families exaustivos) | OK (decide_ode_class 71→53: detectores direct e cauchy_euler) | feito |
 
 ## Achados e correções
 
@@ -82,8 +82,9 @@ de CCN alta. Build limpa ao final de cada módulo.
 - `inequality_solve.cpp:609`: cadeia sobre `OrderResult` → switch de 4 casos.
 - `transformations.cpp:146/324`: cadeias sobre `Sign` → switches exaustivos
   (só Positive/Negative/Zero têm regra; demais sinais → recusa nomeada).
-- Pendente de subdivisão: `inequality_solve_impl` (CCN 108) — cadeia de
-  estágios sequenciais, exige extração por estágio com estado explícito.
+- Subdivisão feita: `inequality_solve_impl` 109→56 (gates de fronteira
+  estendida, fronteira constante e Passo 1b extraídos; o restante é o
+  pipeline de forma racional).
 
 ### internal
 - Spot-check: `conditional_rules` exaustivo (40 FnKind); sem agrupamento
@@ -94,10 +95,14 @@ de CCN alta. Build limpa ao final de cada módulo.
   invertibilidade) — corretos.
 
 ### solver
-- Spot-check: `ode_families` exaustivos. Pendente de subdivisão:
-  `decide_ode_class` (CCN 71).
+- Subdivisão feita: `decide_ode_class` 71→53 (detectores `direct` e
+  `cauchy_euler` extraídos; cadeia restante é de detectores disjuntos).
 
 ## Verificação final
 
-- Build limpa: `rm -rf build` + configure + build.
+- Build limpa: `rm -rf build` + configure + build. Zero warnings.
 - `ctest` 45/45; mutações (expr 73/73, linalg/edo 3/3, dsolve 10/10).
+- Sanitização: ASan+UBSan 45/45, 0 erros (achou stack-use-after-scope em
+  `classify`, corrigido).
+- Censo regenerado: 4608 funções, 3309 definições (857 'sem doc' são
+  membros especiais/acessores triviais — ruído esperado do parser).

@@ -8,7 +8,7 @@ python3 tools/function_census.py
 
 ## Escopo
 
-- Raizes: `src, include` · arquivos: **254** · funcoes: **4547** (3257 definicoes, 1290 declaracoes sem corpo).
+- Raizes: `src, include` · arquivos: **255** · funcoes: **4608** (3309 definicoes, 1299 declaracoes sem corpo).
 - Excluidos: `build*` (artefatos), `esp32/` (copia vendorizada da lib — duplicacao por copia, nao por logica), `ui/`, `tests/`, `tools/` (passar `--roots` para inclu-los).
 - `public` = `include/symmath/**`; `internal` = `src/**`.
 
@@ -16,32 +16,32 @@ python3 tools/function_census.py
 
 | Metrica | Valor |
 |---|---:|
-| Funcoes (declaracoes + definicoes) | 4547 |
-| Definicoes | 3257 |
-| Declaracoes sem corpo | 1290 |
-| API publica (`SYMMATH_API`) | 998 |
-| Com doc `///`/`//!` ou `/** @details` | 3617 (79.5%) |
-| So comentario `//` em prosa | 98 |
-| Sem doc adjacente | 832 (18.3%) |
-|  — das quais cobertas pela declaração em header | 529 |
-|  — sem doc de fato (sem declaração documentada) | 303 |
+| Funcoes (declaracoes + definicoes) | 4608 |
+| Definicoes | 3309 |
+| Declaracoes sem corpo | 1299 |
+| API publica (`SYMMATH_API`) | 1002 |
+| Com doc `///`/`//!` ou `/** @details` | 3647 (79.1%) |
+| So comentario `//` em prosa | 104 |
+| Sem doc adjacente | 857 (18.6%) |
+|  — das quais cobertas pela declaração em header | 535 |
+|  — sem doc de fato (sem declaração documentada) | 322 |
 | Linhas medianas de funcao | 5 |
-| Maior funcao | 370 linhas |
-| Lambdas (fora do censo de funcoes nomeadas) | 171 |
+| Maior funcao | 199 linhas |
+| Lambdas (fora do censo de funcoes nomeadas) | 170 |
 
 ## Por modulo
 
 | Modulo | Funcoes | Definicoes | `///` | Sem doc | Mediana | Max |
 |---|---:|---:|---:|---:|---:|---:|
-| `algebra` | 663 | 505 | 659 | 2 | 5 | 150 |
-| `calculus` | 830 | 654 | 643 | 148 | 8 | 370 |
-| `core` | 885 | 466 | 534 | 323 | 1 | 182 |
-| `engine` | 295 | 194 | 192 | 94 | 3 | 104 |
-| `inequalities` | 108 | 82 | 74 | 33 | 7 | 320 |
-| `internal` | 514 | 329 | 504 | 8 | 3 | 118 |
-| `linalg` | 300 | 248 | 240 | 60 | 8 | 81 |
-| `numeric` | 357 | 302 | 280 | 72 | 7 | 241 |
-| `solver` | 595 | 477 | 491 | 92 | 9 | 301 |
+| `algebra` | 662 | 504 | 658 | 2 | 5 | 150 |
+| `calculus` | 847 | 671 | 659 | 149 | 9 | 170 |
+| `core` | 893 | 470 | 538 | 327 | 1 | 182 |
+| `engine` | 292 | 191 | 189 | 94 | 3 | 127 |
+| `inequalities` | 114 | 87 | 73 | 38 | 7 | 195 |
+| `internal` | 525 | 339 | 514 | 9 | 3 | 105 |
+| `linalg` | 300 | 248 | 240 | 60 | 8 | 109 |
+| `numeric` | 383 | 324 | 289 | 86 | 8 | 106 |
+| `solver` | 592 | 475 | 487 | 92 | 9 | 199 |
 
 Documentacao automatica por modulo: [`algebra`](modules/algebra.md), [`calculus`](modules/calculus.md), [`core`](modules/core.md), [`engine`](modules/engine.md), [`inequalities`](modules/inequalities.md), [`internal`](modules/internal.md), [`linalg`](modules/linalg.md), [`numeric`](modules/numeric.md), [`solver`](modules/solver.md)
 
@@ -49,37 +49,37 @@ Documentacao automatica por modulo: [`algebra`](modules/algebra.md), [`calculus`
 
 | Funcao | Local | Linhas | Ciclomatico aprox. |
 |---|---|---:|---:|
-| `PoleWalkBudget::integrate_definite` | `src/calculus/integrate.cpp:3922` | 370 | 72 |
-| `symmath::inequality_solve_impl` | `src/inequalities/inequality_solve.cpp:454` | 320 | 101 |
-| `symmath::decide_ode_class` | `src/solver/ode_classify.cpp:720` | 301 | 66 |
-| `symmath::numv_evaluate_node` | `src/numeric/transcendent.cpp:974` | 241 | 80 |
+| `symmath::decide_ode_class` | `src/solver/ode_classify.cpp:934` | 199 | 50 |
 | `symmath::collect_critical_boundaries` | `src/inequalities/inequality_solve.cpp:204` | 195 | 57 |
+| `symmath::inequality_solve_impl` | `src/inequalities/inequality_solve.cpp:613` | 192 | 52 |
 | `symmath::solve_linear_recurrence` | `src/solver/recurrence.cpp:136` | 188 | 43 |
 | `symmath::dump_complex_node` | `src/core/format.cpp:100` | 182 | 56 |
-| `symmath::evaluate_product` | `src/calculus/sum_product.cpp:1341` | 176 | 68 |
+| `PoleWalkBudget::integrate_definite` | `src/calculus/integrate.cpp:4308` | 170 | 25 |
 | `symmath::rational_reduce_impl` | `src/algebra/rational_reduce.cpp:115` | 150 | 32 |
-| `symmath::limit_detail::infinite_limit` | `src/calculus/limit_detail.cpp:2268` | 150 | 30 |
-| `symmath::num_detail::fn_double` | `src/numeric/num_detail.cpp:100` | 148 | 69 |
+| `symmath::limit_detail::infinite_limit` | `src/calculus/limit_detail.cpp:2404` | 150 | 30 |
 | `symmath::analyze_rational` | `src/calculus/rational_shape.cpp:160` | 145 | 35 |
-| `symmath::solve_power_series` | `src/solver/ode_families.cpp:539` | 136 | 27 |
-| `symmath::compute_basis` | `src/algebra/groebner.cpp:739` | 130 | 35 |
-| `symmath::collect_ode_terms` | `src/solver/ode_classify.cpp:589` | 124 | 27 |
-| `symmath::groebner_verify` | `src/algebra/groebner.cpp:1454` | 120 | 29 |
-| `symmath::special_value_rule` | `src/internal/special_values.cpp:187` | 118 | 77 |
-| `symmath::special::airy_residual_proven` | `src/solver/ode_special.cpp:1208` | 114 | 36 |
-| `symmath::normalize_linear` | `src/inequalities/transformations.cpp:249` | 111 | 33 |
+| `symmath::solve_power_series` | `src/solver/ode_families.cpp:557` | 136 | 27 |
+| `symmath::piecewise_expand_node` | `src/algebra/expand.cpp:564` | 130 | 48 |
+| `symmath::compute_basis` | `src/algebra/groebner.cpp:765` | 130 | 35 |
+| `symmath::operation_is_stub` | `src/engine/status.cpp:167` | 127 | 96 |
+| `symmath::collect_ode_terms` | `src/solver/ode_classify.cpp:675` | 124 | 27 |
+| `symmath::groebner_verify` | `src/algebra/groebner.cpp:1480` | 120 | 29 |
+| `symmath::normalize_linear` | `src/inequalities/transformations.cpp:256` | 118 | 37 |
+| `symmath::special::airy_residual_proven` | `src/solver/ode_special.cpp:1248` | 114 | 36 |
 | `symmath::classify_critical_point_impl` | `src/calculus/vector_ops.cpp:409` | 110 | 23 |
-| `convergence_analysis` | `src/calculus/sum_product.cpp:1561` | 106 | 53 |
+| `symmath::rational_tree_value` | `src/linalg/vector_geometry.cpp:23` | 109 | 46 |
+| `convergence_analysis` | `src/calculus/sum_product.cpp:1636` | 106 | 53 |
 | `symmath::numv_combine` | `src/numeric/transcendent.cpp:536` | 106 | 25 |
 | `symmath::complex_candidate` | `src/internal/complex_rules.cpp:32` | 105 | 38 |
 | `symmath::operation_name` | `src/engine/status.cpp:63` | 104 | 1 |
-| `symmath::piecewise_expand_node` | `src/algebra/expand.cpp:476` | 102 | 34 |
+| `symmath::conditional_rule` | `src/internal/conditional_rules.cpp:148` | 104 | 56 |
+| `symmath::candidate_impl` | `src/internal/simplify_candidate.cpp:30` | 101 | 43 |
 
 ## Candidatos a duplicacao
 
 - Corpo identico normalizado: **0** grupos → [`duplicates.md`](duplicates.md) §1
-- Mesmo esqueleto estrutural: **13** grupos → [`duplicates.md`](duplicates.md) §2
-- Mesma assinatura em arquivos diferentes: **18** grupos → [`duplicates.md`](duplicates.md) §3
+- Mesmo esqueleto estrutural: **14** grupos → [`duplicates.md`](duplicates.md) §2
+- Mesma assinatura em arquivos diferentes: **17** grupos → [`duplicates.md`](duplicates.md) §3
 
 ## Arquivos gerados
 

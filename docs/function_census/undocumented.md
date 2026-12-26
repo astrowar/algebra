@@ -10,7 +10,7 @@
 | `symmath::rat_divrem` | `src/algebra/polynomial.cpp:1027` | 22 | `rat_divrem(const std::vector<Rational>& numerator, const std::vector<Rational>& denominator) {` |
 | `symmath::squarefree_classes` | `src/algebra/polynomial.cpp:1277` | 27 | `squarefree_classes(const std::vector<Rational>& primitive) {` |
 
-## calculus (148)
+## calculus (149)
 
 | Funcao | Local | Linhas | Assinatura |
 |---|---|---:|---|
@@ -31,8 +31,8 @@
 | `symmath::continuity_class_name` | `src/calculus/continuity.cpp:35` | 11 | `const char* continuity_class_name(ContinuityClass kind) {` |
 | `symmath::classify_from_sides` | `src/calculus/continuity.cpp:47` | 22 | `ContinuityClass classify_from_sides(const Expression& from_below_value, const Expression& from_above_value, const Expression& value_at_point) {` |
 | `symmath::classify_continuity_at` | `src/calculus/continuity.cpp:70` | 41 | `ContinuityReport classify_continuity_at(const Expression& f, const Expression& variable, const Expression& point) {` |
-| `symmath::diff_core` | `src/calculus/diff_detail.cpp:533` | 42 | `std::optional<Expression> diff_core(const Expression& expression, const Expression& variable, const Assumptions& assumptions) {` |
-| `symmath::classify_component_block` | `src/calculus/diff_detail.cpp:641` | 4 | `ComponentBlockCause classify_component_block(const Expression& expression, const Expression& variable) {` |
+| `symmath::diff_core` | `src/calculus/diff_detail.cpp:533` | 58 | `std::optional<Expression> diff_core(const Expression& expression, const Expression& variable, const Assumptions& assumptions) {` |
+| `symmath::classify_component_block` | `src/calculus/diff_detail.cpp:689` | 4 | `ComponentBlockCause classify_component_block(const Expression& expression, const Expression& variable) {` |
 | `symmath::differentiate` | `src/calculus/differentiate.cpp:95` | 3 | `Expression differentiate(const Expression& expression, const Expression& variable) {` |
 | `symmath::differentiate` | `src/calculus/differentiate.cpp:99` | 7 | `Expression differentiate(const Expression& expression, const Expression& variable, const Assumptions& assumptions) {` |
 | `symmath::differentiate_with_reason` | `src/calculus/differentiate.cpp:156` | 8 | `Expression differentiate_with_reason(const Expression& expression, const Expression& variable, const Assumptions& assumptions, const char** reason) {` |
@@ -45,50 +45,51 @@
 | `symmath::total_order` | `src/calculus/differentiate.cpp:241` | 5 | `long long total_order(const Expression& operator_expression) {` |
 | `symmath::operator_form` | `src/calculus/differentiate.cpp:286` | 5 | `ExprFunction operator_form(const Expression& operator_expression) {` |
 | `symmath::calc_integ::closure_antiderivative` | `src/calculus/integ_closure.cpp:265` | 10 | `std::optional<Expression> closure_antiderivative(const Expression& integrand, const Expression& var) {` |
-| `symmath::calc_integ::split_improper` | `src/calculus/integ_detail.cpp:1051` | 24 | `std::optional<ImproperSplit> split_improper(const Expression& numerator, const Expression& denominator, const Expression& var) {` |
-| `symmath::calc_integ::plan_proper_rational` | `src/calculus/integ_detail.cpp:1104` | 21 | `std::optional<ProperPlan> plan_proper_rational(const Expression& numerator, const Expression& denominator, const Expression& var) {` |
-| `symmath::calc_integ::quadratic_antiderivative` | `src/calculus/integ_detail.cpp:1161` | 11 | `std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var) {` |
-| `symmath::calc_integ::liate_rank` | `src/calculus/integ_detail.cpp:1294` | 19 | `std::optional<int> liate_rank(const Expression& factor, const Expression& var) {` |
-| `symmath::calc_integ::pole_conditions` | `src/calculus/integ_detail.cpp:1320` | 7 | `std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var) {` |
-| `symmath::calc_integ::has_interior_pole` | `src/calculus/integ_detail.cpp:1371` | 4 | `bool has_interior_pole(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
-| `symmath::calc_integ::ray_pole_status` | `src/calculus/integ_detail.cpp:1412` | 4 | `RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var, const Rational& edge, bool below) {` |
-| `symmath::calc_integ::audit_poles` | `src/calculus/integ_detail.cpp:1492` | 6 | `PoleAudit audit_poles(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
-| `symmath::calc_integ::principal_value_form` | `src/calculus/integ_detail.cpp:1570` | 16 | `std::optional<Expression> principal_value_form(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper, const PoleAudit& audit) {` |
-| `symmath::calc_integ::pv_definite_route` | `src/calculus/integ_detail.cpp:1858` | 34 | `PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
-| `symmath::calc_integ::expr_poly_read` | `src/calculus/integ_detail.cpp:1894` | 4 | `std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {` |
-| `symmath::calc_integ::expr_poly_render` | `src/calculus/integ_detail.cpp:1899` | 10 | `Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var) {` |
-| `symmath::calc_integ::param_divide` | `src/calculus/integ_detail.cpp:1931` | 19 | `std::optional<ImproperSplit> param_divide(const ExprPoly& numerator, const ExprPoly& denominator, const Expression& var) {` |
-| `symmath::calc_integ::symbolic_square_root` | `src/calculus/integ_detail.cpp:1951` | 27 | `std::optional<Expression> symbolic_square_root(const Expression& radicand) {` |
-| `symmath::calc_integ::read_param_quadratic` | `src/calculus/integ_detail.cpp:1979` | 24 | `std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const Expression& var) {` |
-| `symmath::calc_integ::reduce_param_quotient` | `src/calculus/integ_detail.cpp:2004` | 14 | `std::optional<Expression> reduce_param_quotient(const Expression& numerator, const Expression& denominator) {` |
-| `symmath::calc_integ::symmetric_odd_value` | `src/calculus/integ_detail.cpp:2041` | 14 | `std::optional<Expression> symmetric_odd_value(const Expression& integrand, const IteratedRange& range, const Assumptions& hypotheses) {` |
-| `symmath::calc_integ::ray_pole_status_pi` | `src/calculus/integ_detail.cpp:2354` | 4 | `RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& var, const Rational& coeff) {` |
-| `symmath::calc_integ::transcendental_pole_verdict` | `src/calculus/integ_detail.cpp:2359` | 13 | `TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
-| `symmath::calc_integ::has_catalog_pole_risk` | `src/calculus/integ_detail.cpp:2373` | 5 | `bool has_catalog_pole_risk(const Expression& integrand) {` |
+| `symmath::calc_integ::split_improper` | `src/calculus/integ_detail.cpp:1140` | 24 | `std::optional<ImproperSplit> split_improper(const Expression& numerator, const Expression& denominator, const Expression& var) {` |
+| `symmath::calc_integ::plan_proper_rational` | `src/calculus/integ_detail.cpp:1193` | 21 | `std::optional<ProperPlan> plan_proper_rational(const Expression& numerator, const Expression& denominator, const Expression& var) {` |
+| `symmath::calc_integ::quadratic_antiderivative` | `src/calculus/integ_detail.cpp:1250` | 11 | `std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var) {` |
+| `symmath::calc_integ::liate_rank` | `src/calculus/integ_detail.cpp:1383` | 19 | `std::optional<int> liate_rank(const Expression& factor, const Expression& var) {` |
+| `symmath::calc_integ::pole_conditions` | `src/calculus/integ_detail.cpp:1409` | 7 | `std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var) {` |
+| `symmath::calc_integ::has_interior_pole` | `src/calculus/integ_detail.cpp:1460` | 4 | `bool has_interior_pole(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
+| `symmath::calc_integ::ray_pole_status` | `src/calculus/integ_detail.cpp:1501` | 4 | `RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var, const Rational& edge, bool below) {` |
+| `symmath::calc_integ::audit_poles` | `src/calculus/integ_detail.cpp:1581` | 6 | `PoleAudit audit_poles(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
+| `symmath::calc_integ::principal_value_form` | `src/calculus/integ_detail.cpp:1659` | 16 | `std::optional<Expression> principal_value_form(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper, const PoleAudit& audit) {` |
+| `symmath::calc_integ::pv_definite_route` | `src/calculus/integ_detail.cpp:1947` | 34 | `PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
+| `symmath::calc_integ::expr_poly_read` | `src/calculus/integ_detail.cpp:1983` | 4 | `std::optional<ExprPoly> expr_poly_read(const Expression& e, const Expression& var) {` |
+| `symmath::calc_integ::expr_poly_render` | `src/calculus/integ_detail.cpp:1988` | 10 | `Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var) {` |
+| `symmath::calc_integ::param_divide` | `src/calculus/integ_detail.cpp:2020` | 19 | `std::optional<ImproperSplit> param_divide(const ExprPoly& numerator, const ExprPoly& denominator, const Expression& var) {` |
+| `symmath::calc_integ::symbolic_square_root` | `src/calculus/integ_detail.cpp:2040` | 27 | `std::optional<Expression> symbolic_square_root(const Expression& radicand) {` |
+| `symmath::calc_integ::read_param_quadratic` | `src/calculus/integ_detail.cpp:2068` | 24 | `std::optional<ParamQuadratic> read_param_quadratic(const Expression& base, const Expression& var) {` |
+| `symmath::calc_integ::reduce_param_quotient` | `src/calculus/integ_detail.cpp:2093` | 14 | `std::optional<Expression> reduce_param_quotient(const Expression& numerator, const Expression& denominator) {` |
+| `symmath::calc_integ::symmetric_odd_value` | `src/calculus/integ_detail.cpp:2130` | 14 | `std::optional<Expression> symmetric_odd_value(const Expression& integrand, const IteratedRange& range, const Assumptions& hypotheses) {` |
+| `symmath::calc_integ::ray_pole_status_pi` | `src/calculus/integ_detail.cpp:2443` | 4 | `RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& var, const Rational& coeff) {` |
+| `symmath::calc_integ::transcendental_pole_verdict` | `src/calculus/integ_detail.cpp:2448` | 13 | `TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var, const Rational& lower, const Rational& upper) {` |
+| `symmath::calc_integ::has_catalog_pole_risk` | `src/calculus/integ_detail.cpp:2462` | 5 | `bool has_catalog_pole_risk(const Expression& integrand) {` |
 | `symmath::calc_integ::radical_forms_equal` | `src/calculus/integ_radical.cpp:358` | 28 | `bool radical_forms_equal(const Expression& left_in, const Expression& right_in, const Expression& var, CanonBudget& budget) {` |
-| `symmath::integrate_node` | `src/calculus/integrate.cpp:223` | 2 | `std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::collapse_tower` | `src/calculus/integrate.cpp:225` | 1 | `Expression collapse_tower(const Expression& node);` |
-| `symmath::row_exponent_combine` | `src/calculus/integrate.cpp:226` | 2 | `std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::row_affine_power_reduce` | `src/calculus/integrate.cpp:228` | 2 | `std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::row_power_reduction` | `src/calculus/integrate.cpp:230` | 2 | `std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::row_sqrt_quadratic` | `src/calculus/integrate.cpp:232` | 2 | `std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::row_reciprocal_split` | `src/calculus/integrate.cpp:234` | 2 | `std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::row_rational` | `src/calculus/integrate.cpp:1507` | 2 | `std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
-| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2609` | 2 | `TRACE_STEP("", e, *candidate, "");` |
-| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2618` | 2 | `TRACE_STEP("", e, *candidate, "");` |
-| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2629` | 2 | `TRACE_STEP("", e, *candidate, "");` |
-| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2634` | 2 | `TRACE_STEP("", e, Expression(), "");` |
-| `constant_policy_name` | `src/calculus/integrate.cpp:2892` | 8 | `const char* constant_policy_name(ConstantPolicy policy) {` |
-| `antiderivative_domain_name` | `src/calculus/integrate.cpp:2901` | 7 | `const char* antiderivative_domain_name(AntiderivativeDomain domain) {` |
-| `integration_status_name` | `src/calculus/integrate.cpp:2909` | 13 | `const char* integration_status_name(IntegrationStatus status) {` |
-| `integrate` | `src/calculus/integrate.cpp:2923` | 34 | `IntegrationResult integrate(const Expression& expression, const Expression& variable, const Assumptions& assumptions, const IntegrateOptions& options) {` |
-| `PoleWalkBudget::integrate_definite` | `src/calculus/integrate.cpp:3922` | 370 | `IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range, const Assumptions& assumptions, const IntegrateOptions& options) {` |
-| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4551` | 1 | `IntegrationResult::IntegrationResult() = default;` |
-| `IntegrationResult::~IntegrationResult` | `src/calculus/integrate.cpp:4552` | 1 | `IntegrationResult::~IntegrationResult() = default;` |
-| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4553` | 1 | `IntegrationResult::IntegrationResult(const IntegrationResult&) = default;` |
-| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4554` | 1 | `IntegrationResult::IntegrationResult(IntegrationResult&&) noexcept = default;` |
-| `symmath::operator=` | `src/calculus/integrate.cpp:4555` | 1 | `IntegrationResult& IntegrationResult::operator=(const IntegrationResult&) = default;` |
-| `symmath::operator=` | `src/calculus/integrate.cpp:4556` | 1 | `IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = default;` |
+| `symmath::integrate_node` | `src/calculus/integrate.cpp:243` | 2 | `std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::collapse_tower` | `src/calculus/integrate.cpp:245` | 1 | `Expression collapse_tower(const Expression& node);` |
+| `symmath::row_exponent_combine` | `src/calculus/integrate.cpp:246` | 2 | `std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::row_affine_power_reduce` | `src/calculus/integrate.cpp:248` | 2 | `std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::row_power_reduction` | `src/calculus/integrate.cpp:250` | 2 | `std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::row_sqrt_quadratic` | `src/calculus/integrate.cpp:252` | 2 | `std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::row_reciprocal_split` | `src/calculus/integrate.cpp:254` | 2 | `std::optional<Expression> row_reciprocal_split(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::row_rational` | `src/calculus/integrate.cpp:1527` | 2 | `std::optional<Expression> row_rational(const Expression& e, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options);` |
+| `symmath::integrate_node` | `src/calculus/integrate.cpp:2245` | 46 | `std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth, const calc_integ::IntegrationTrail& trail, const IntegRun& options) {` |
+| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2694` | 2 | `TRACE_STEP("", e, *candidate, "");` |
+| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2703` | 2 | `TRACE_STEP("", e, *candidate, "");` |
+| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2714` | 2 | `TRACE_STEP("", e, *candidate, "");` |
+| `symmath::TRACE_STEP` | `src/calculus/integrate.cpp:2719` | 2 | `TRACE_STEP("", e, Expression(), "");` |
+| `constant_policy_name` | `src/calculus/integrate.cpp:2977` | 8 | `const char* constant_policy_name(ConstantPolicy policy) {` |
+| `antiderivative_domain_name` | `src/calculus/integrate.cpp:2986` | 7 | `const char* antiderivative_domain_name(AntiderivativeDomain domain) {` |
+| `integration_status_name` | `src/calculus/integrate.cpp:2994` | 13 | `const char* integration_status_name(IntegrationStatus status) {` |
+| `integrate` | `src/calculus/integrate.cpp:3008` | 34 | `IntegrationResult integrate(const Expression& expression, const Expression& variable, const Assumptions& assumptions, const IntegrateOptions& options) {` |
+| `PoleWalkBudget::integrate_definite` | `src/calculus/integrate.cpp:4308` | 170 | `IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range, const Assumptions& assumptions, const IntegrateOptions& options) {` |
+| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4737` | 1 | `IntegrationResult::IntegrationResult() = default;` |
+| `IntegrationResult::~IntegrationResult` | `src/calculus/integrate.cpp:4738` | 1 | `IntegrationResult::~IntegrationResult() = default;` |
+| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4739` | 1 | `IntegrationResult::IntegrationResult(const IntegrationResult&) = default;` |
+| `IntegrationResult::IntegrationResult` | `src/calculus/integrate.cpp:4740` | 1 | `IntegrationResult::IntegrationResult(IntegrationResult&&) noexcept = default;` |
+| `symmath::operator=` | `src/calculus/integrate.cpp:4741` | 1 | `IntegrationResult& IntegrationResult::operator=(const IntegrationResult&) = default;` |
+| `symmath::operator=` | `src/calculus/integrate.cpp:4742` | 1 | `IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = default;` |
 | `symmath::direction_kind_name` | `src/calculus/limit.cpp:144` | 10 | `const char* direction_kind_name(DirectionKind kind) {` |
 | `symmath::limit_status_name` | `src/calculus/limit.cpp:155` | 9 | `const char* limit_status_name(LimitStatus status) {` |
 | `symmath::limit` | `src/calculus/limit.cpp:180` | 49 | `LimitResult limit(const Expression& expression, const LimitPoint& point, const Assumptions&, const LimitOptions& options) {` |
@@ -100,26 +101,26 @@
 | `LimitResult::LimitResult` | `src/calculus/limit.cpp:285` | 1 | `LimitResult::LimitResult(LimitResult&&) noexcept = default;` |
 | `symmath::operator=` | `src/calculus/limit.cpp:286` | 1 | `LimitResult& LimitResult::operator=(const LimitResult&) = default;` |
 | `symmath::operator=` | `src/calculus/limit.cpp:287` | 1 | `LimitResult& LimitResult::operator=(LimitResult&&) noexcept = default;` |
-| `symmath::limit_detail::parse_expr` | `src/calculus/limit_detail.cpp:264` | 2 | `std::optional<Parts> parse_expr(const Expression& expression, const Expression& var, AtomId var_atom, CanonBudget& budget);` |
-| `symmath::limit_detail::collapse_factors` | `src/calculus/limit_detail.cpp:624` | 2 | `std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors, const Expression& var);` |
-| `symmath::limit_detail::split_rat` | `src/calculus/limit_detail.cpp:1090` | 13 | `std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable, CanonBudget& budget) {` |
-| `symmath::limit_detail::lhopital_symbolic` | `src/calculus/limit_detail.cpp:1269` | 3 | `std::optional<PointResult> lhopital_symbolic(const Expression& expression, const Expression& variable, const Expression& target, DirectionKind direction, CanonBudget& budget, int depth);` |
-| `symmath::limit_detail::affine_slope_sign` | `src/calculus/limit_detail.cpp:1467` | 1 | `std::optional<int> affine_slope_sign(const Expression& argument, const Expression& variable);` |
-| `symmath::limit_detail::known_positive_constant` | `src/calculus/limit_detail.cpp:1638` | 1 | `bool known_positive_constant(const Expression& expression);` |
-| `symmath::limit_detail::infinite_limit` | `src/calculus/limit_detail.cpp:2268` | 150 | `PointResult infinite_limit(const Expression& expression, const Expression& variable, ExtendedKind kind, CanonBudget& budget) {` |
-| `symmath::limit_detail::oscillatory` | `src/calculus/limit_detail.cpp:2588` | 7 | `bool oscillatory(const Expression& expression, const Expression& variable) {` |
+| `symmath::limit_detail::parse_expr` | `src/calculus/limit_detail.cpp:286` | 2 | `std::optional<Parts> parse_expr(const Expression& expression, const Expression& var, AtomId var_atom, CanonBudget& budget);` |
+| `symmath::limit_detail::collapse_factors` | `src/calculus/limit_detail.cpp:682` | 2 | `std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factors, const Expression& var);` |
+| `symmath::limit_detail::split_rat` | `src/calculus/limit_detail.cpp:1148` | 13 | `std::optional<RatParts> split_rat(const Expression& expression, const Expression& variable, CanonBudget& budget) {` |
+| `symmath::limit_detail::lhopital_symbolic` | `src/calculus/limit_detail.cpp:1405` | 3 | `std::optional<PointResult> lhopital_symbolic(const Expression& expression, const Expression& variable, const Expression& target, DirectionKind direction, CanonBudget& budget, int depth);` |
+| `symmath::limit_detail::affine_slope_sign` | `src/calculus/limit_detail.cpp:1603` | 1 | `std::optional<int> affine_slope_sign(const Expression& argument, const Expression& variable);` |
+| `symmath::limit_detail::known_positive_constant` | `src/calculus/limit_detail.cpp:1774` | 1 | `bool known_positive_constant(const Expression& expression);` |
+| `symmath::limit_detail::infinite_limit` | `src/calculus/limit_detail.cpp:2404` | 150 | `PointResult infinite_limit(const Expression& expression, const Expression& variable, ExtendedKind kind, CanonBudget& budget) {` |
+| `symmath::limit_detail::oscillatory` | `src/calculus/limit_detail.cpp:2724` | 7 | `bool oscillatory(const Expression& expression, const Expression& variable) {` |
 | `symmath::horizontal_asymptote_case_name` | `src/calculus/rational_shape.cpp:40` | 10 | `const char* horizontal_asymptote_case_name(HorizontalAsymptoteCase k) {` |
 | `symmath::real_root_completeness_name` | `src/calculus/rational_shape.cpp:51` | 10 | `const char* real_root_completeness_name(RealRootCompleteness k) {` |
 | `symmath::analyze_rational` | `src/calculus/rational_shape.cpp:160` | 145 | `RationalShapeReport analyze_rational(const Expression& numerator, const Expression& denominator, const Expression& variable) {` |
 | `symmath::analyze_rational` | `src/calculus/rational_shape.cpp:306` | 16 | `RationalShapeReport analyze_rational(const Expression& ratio, const Expression& variable) {` |
-| `symmath::series` | `src/calculus/series.cpp:554` | 47 | `SeriesData series(const Expression& expression, const Expression& variable, long long order, const Expression& expansion_point) {` |
-| `symmath::taylor` | `src/calculus/series.cpp:602` | 3 | `SeriesData taylor(const Expression& expression, const Expression& variable, long long order) {` |
-| `symmath::normal_series` | `src/calculus/series.cpp:742` | 5 | `Expression normal_series(const SeriesData& data) {` |
-| `symmath::big_o` | `src/calculus/series.cpp:791` | 5 | `Result<Expression> big_o(const Expression& term, long long order) {` |
-| `symmath::integrate_series` | `src/calculus/series.cpp:800` | 42 | `SeriesData integrate_series(const SeriesData& data) {` |
-| `symmath::differentiate_series` | `src/calculus/series.cpp:843` | 44 | `SeriesData differentiate_series(const SeriesData& data) {` |
-| `symmath::series_coefficient` | `src/calculus/series.cpp:888` | 10 | `Result<Expression> series_coefficient(const SeriesData& data, long long k) {` |
-| `symmath::series_sum` | `src/calculus/series.cpp:1333` | 26 | `SeriesSumOutcome series_sum(const Expression& term, const Expression& index, const Expression& lower, const Assumptions& hypotheses) {` |
+| `symmath::series` | `src/calculus/series.cpp:576` | 47 | `SeriesData series(const Expression& expression, const Expression& variable, long long order, const Expression& expansion_point) {` |
+| `symmath::taylor` | `src/calculus/series.cpp:624` | 3 | `SeriesData taylor(const Expression& expression, const Expression& variable, long long order) {` |
+| `symmath::normal_series` | `src/calculus/series.cpp:764` | 5 | `Expression normal_series(const SeriesData& data) {` |
+| `symmath::big_o` | `src/calculus/series.cpp:813` | 5 | `Result<Expression> big_o(const Expression& term, long long order) {` |
+| `symmath::integrate_series` | `src/calculus/series.cpp:822` | 42 | `SeriesData integrate_series(const SeriesData& data) {` |
+| `symmath::differentiate_series` | `src/calculus/series.cpp:865` | 44 | `SeriesData differentiate_series(const SeriesData& data) {` |
+| `symmath::series_coefficient` | `src/calculus/series.cpp:910` | 10 | `Result<Expression> series_coefficient(const SeriesData& data, long long k) {` |
+| `symmath::series_sum` | `src/calculus/series.cpp:1355` | 26 | `SeriesSumOutcome series_sum(const Expression& term, const Expression& index, const Expression& lower, const Assumptions& hypotheses) {` |
 | `symmath::order_term` | `src/calculus/series_extensions.cpp:22` | 1 | `Result<Expression> order_term(const Expression& term, long long order) { return big_o(term, order); }` |
 | `symmath::asymptotic_series` | `src/calculus/series_extensions.cpp:24` | 51 | `SeriesData asymptotic_series(const Expression& expression, const Expression& variable, long long order) {` |
 | `symmath::multivariate_series` | `src/calculus/series_extensions.cpp:76` | 47 | `SeriesData multivariate_series(const Expression& expression, const std::vector<Expression>& variables, long long order) {` |
@@ -144,10 +145,10 @@
 | `symmath::product_lower` | `src/calculus/sum_product.cpp:1166` | 1 | `Expression product_lower(const Expression& node) { return range_part(node, FnKind::Product, 1); }` |
 | `symmath::product_upper` | `src/calculus/sum_product.cpp:1167` | 1 | `Expression product_upper(const Expression& node) { return range_part(node, FnKind::Product, 2); }` |
 | `symmath::evaluate_sum_multi` | `src/calculus/sum_product.cpp:1249` | 24 | `SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange>& ranges, const Assumptions& hypotheses) {` |
-| `symmath::evaluate_product` | `src/calculus/sum_product.cpp:1341` | 176 | `ProductOutcome evaluate_product(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper) {` |
-| `convergence_analysis` | `src/calculus/sum_product.cpp:1561` | 106 | `ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper, const Assumptions& hypotheses) {` |
-| `convergence_verdict_name` | `src/calculus/sum_product.cpp:1668` | 9 | `const char* convergence_verdict_name(ConvergenceVerdict verdict) {` |
-| `convergence_test_name` | `src/calculus/sum_product.cpp:1678` | 13 | `const char* convergence_test_name(ConvergenceTest test) {` |
+| `symmath::evaluate_product` | `src/calculus/sum_product.cpp:1564` | 27 | `ProductOutcome evaluate_product(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper) {` |
+| `convergence_analysis` | `src/calculus/sum_product.cpp:1636` | 106 | `ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index, const Expression& lower, const Expression& upper, const Assumptions& hypotheses) {` |
+| `convergence_verdict_name` | `src/calculus/sum_product.cpp:1743` | 9 | `const char* convergence_verdict_name(ConvergenceVerdict verdict) {` |
+| `convergence_test_name` | `src/calculus/sum_product.cpp:1753` | 13 | `const char* convergence_test_name(ConvergenceTest test) {` |
 | `symmath::hessian_certainty_name` | `src/calculus/vector_ops.cpp:152` | 7 | `const char* hessian_certainty_name(HessianCertainty certainty) {` |
 | `symmath::scalar_curl_2d` | `src/calculus/vector_ops.cpp:379` | 8 | `Expression scalar_curl_2d(const Expression& p, const Expression& q, const Expression& x, const Expression& y) {` |
 | `symmath::critical_point_class_name` | `src/calculus/vector_ops.cpp:388` | 11 | `const char* critical_point_class_name(CriticalPointClass klass) {` |
@@ -163,7 +164,7 @@
 | `symmath::classify_critical_point` | `src/calculus/vector_ops.cpp:554` | 4 | `CriticalPointReport classify_critical_point(const Expression& f, const Vector& point, const std::initializer_list<DiffVar>& vars) {` |
 | `symmath::classify_critical_point` | `src/calculus/vector_ops.cpp:558` | 4 | `CriticalPointReport classify_critical_point(const Expression& f, const Vector& point, const std::vector<DiffVar>& vars) {` |
 
-## core (323)
+## core (327)
 
 | Funcao | Local | Linhas | Assinatura |
 |---|---|---:|---|
@@ -202,79 +203,83 @@
 | `symmath::leaf_count_cost` | `src/core/complexity.cpp:20` | 4 | `ComplexityFunction leaf_count_cost() {` |
 | `symmath::with_penalty` | `src/core/complexity.cpp:25` | 8 | `ComplexityFunction with_penalty(ComplexityFunction base, std::function<long long(const Expression&)> penalty) {` |
 | `symmath::evaluate_cost` | `src/core/complexity.cpp:34` | 3 | `long long evaluate_cost(const ComplexityFunction& cost, const Expression& expression) {` |
-| `symmath::estimate_footprint` | `src/core/complexity.cpp:74` | 27 | `std::size_t estimate_footprint(const Expression& expression) {` |
+| `symmath::estimate_footprint` | `src/core/complexity.cpp:74` | 55 | `std::size_t estimate_footprint(const Expression& expression) {` |
 | `symmath::is_constant_named` | `src/core/constants.cpp:6` | 4 | `bool is_constant_named(const Expression& expression, std::string_view name) {` |
 | `symmath::equivalent` | `src/core/equivalence.cpp:199` | 3 | `bool equivalent(const Expression& left, const Expression& right) {` |
 | `symmath::equivalent` | `src/core/equivalence.cpp:203` | 3 | `bool equivalent(const Expression& left, const Expression& right, const Assumptions& assumptions) {` |
 | `symmath::equivalent` | `src/core/equivalence.cpp:207` | 14 | `bool equivalent(const Expression& left, const Expression& right, const EquivalenceQuery& query) {` |
 | `symmath::compare_values` | `src/core/equivalence.cpp:222` | 19 | `OrderResult compare_values(const Expression& left, const Expression& right) {` |
 | `symmath::order_result_name` | `src/core/equivalence.cpp:242` | 9 | `const char* order_result_name(OrderResult result) {` |
-| `symmath::structural_order` | `src/core/equivalence.cpp:327` | 28 | `int structural_order(const Expression& left, const Expression& right) {` |
-| `symmath::structural_less` | `src/core/equivalence.cpp:356` | 3 | `bool structural_less(const Expression& left, const Expression& right) {` |
+| `symmath::structural_order` | `src/core/equivalence.cpp:351` | 28 | `int structural_order(const Expression& left, const Expression& right) {` |
+| `symmath::structural_less` | `src/core/equivalence.cpp:380` | 3 | `bool structural_less(const Expression& left, const Expression& right) {` |
 | `symmath::node_type_name` | `src/core/expression.cpp:31` | 23 | `const char* node_type_name(NodeType type) {` |
-| `symmath::extended_kind_name` | `src/core/expression.cpp:55` | 9 | `const char* extended_kind_name(ExtendedKind kind) {` |
-| `symmath::fn_kind_name` | `src/core/expression.cpp:65` | 45 | `std::string_view fn_kind_name(FnKind kind) {` |
-| `symmath::catalog_fn_names` | `src/core/expression.cpp:111` | 10 | `std::vector<std::string_view> catalog_fn_names() {` |
-| `symmath::fn_kind_of` | `src/core/expression.cpp:122` | 13 | `FnKind fn_kind_of(std::string_view name) {` |
-| `Node::Node` | `src/core/expression.cpp:195` | 3 | `Node::Node(NodeType node_type) : type(node_type) {` |
-| `Node::Node` | `src/core/expression.cpp:199` | 12 | `Node::Node(const Node& other) : type(other.type), args(other.args) {` |
-| `Node::Node` | `src/core/expression.cpp:212` | 12 | `Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {` |
-| `Node::~Node` | `src/core/expression.cpp:225` | 23 | `Node::~Node() {` |
-| `Expression::type` | `src/core/expression.cpp:249` | 7 | `NodeType Expression::type() const {` |
-| `Expression::symbol_identity` | `src/core/expression.cpp:265` | 4 | `Identifier Expression::symbol_identity() const {` |
-| `Expression::fn_kind` | `src/core/expression.cpp:270` | 4 | `FnKind Expression::fn_kind() const {` |
-| `Expression::try_rational` | `src/core/expression.cpp:275` | 4 | `std::optional<Rational> Expression::try_rational() const {` |
-| `Expression::try_symbol_identity` | `src/core/expression.cpp:280` | 6 | `std::optional<Identifier> Expression::try_symbol_identity() const {` |
-| `Expression::try_fn_kind` | `src/core/expression.cpp:287` | 4 | `std::optional<FnKind> Expression::try_fn_kind() const {` |
-| `Expression::args` | `src/core/expression.cpp:301` | 8 | `std::vector<Expression> Expression::args() const {` |
-| `symmath::operator==` | `src/core/expression.cpp:310` | 3 | `bool Expression::operator==(const Expression& other) const {` |
-| `Expression::Expression` | `src/core/expression.cpp:318` | 1 | `Expression::Expression(const Expression&) = default;` |
-| `Expression::Expression` | `src/core/expression.cpp:319` | 1 | `Expression::Expression(Expression&&) = default;` |
-| `symmath::operator=` | `src/core/expression.cpp:320` | 1 | `Expression& Expression::operator=(const Expression&) = default;` |
-| `symmath::operator=` | `src/core/expression.cpp:321` | 1 | `Expression& Expression::operator=(Expression&&) = default;` |
-| `symmath::symbol` | `src/core/expression.cpp:403` | 15 | `Expression symbol(std::string_view name) {` |
-| `symmath::symbol` | `src/core/expression.cpp:419` | 5 | `Expression symbol(const Identifier& id) {` |
-| `symmath::constant` | `src/core/expression.cpp:425` | 5 | `Expression constant(std::string_view name) {` |
-| `symmath::approximate` | `src/core/expression.cpp:431` | 7 | `Expression approximate(Numeric value) {` |
-| `symmath::is_approximate` | `src/core/expression.cpp:439` | 3 | `bool is_approximate(const Expression& value) {` |
-| `symmath::numeric_value_of` | `src/core/expression.cpp:443` | 4 | `Numeric numeric_value_of(const Expression& value) {` |
-| `symmath::complex_number` | `src/core/expression.cpp:448` | 5 | `Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {` |
-| `symmath::is_complex_number` | `src/core/expression.cpp:454` | 3 | `bool is_complex_number(const Expression& value) {` |
-| `symmath::complex_real_part` | `src/core/expression.cpp:458` | 4 | `std::optional<Expression> complex_real_part(const Expression& value) {` |
-| `symmath::complex_imaginary_part` | `src/core/expression.cpp:463` | 4 | `std::optional<Expression> complex_imaginary_part(const Expression& value) {` |
-| `symmath::number` | `src/core/expression.cpp:468` | 11 | `Expression number(long long value) {` |
-| `symmath::rational` | `src/core/expression.cpp:480` | 6 | `Expression rational(long long numerator, long long denominator) {` |
-| `symmath::rational` | `src/core/expression.cpp:494` | 5 | `Expression rational(const Integer& numerator, const Integer& denominator) {` |
-| `symmath::make_add` | `src/core/expression.cpp:500` | 1 | `Expression make_add(const std::vector<Expression>& terms) { return build_add(terms); }` |
-| `symmath::make_mul` | `src/core/expression.cpp:502` | 1 | `Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }` |
-| `symmath::make_pow` | `src/core/expression.cpp:504` | 4 | `Expression make_pow(const Expression& base, const Expression& exponent) {` |
-| `symmath::make_fn` | `src/core/expression.cpp:509` | 3 | `Expression make_fn(FnKind kind, const std::vector<Expression>& args) {` |
-| `symmath::lambda` | `src/core/expression.cpp:513` | 11 | `Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {` |
-| `symmath::apply_function` | `src/core/expression.cpp:525` | 7 | `Expression apply_function(const Expression& function_term, const std::vector<Expression>& arguments) {` |
-| `symmath::expression_head` | `src/core/expression.cpp:533` | 4 | `NodeType expression_head(const Expression& expression) {` |
-| `symmath::add` | `src/core/expression.cpp:538` | 3 | `Expression add(std::initializer_list<Expression> terms) {` |
-| `symmath::mul` | `src/core/expression.cpp:542` | 3 | `Expression mul(std::initializer_list<Expression> factors) {` |
-| `symmath::operator+` | `src/core/expression.cpp:548` | 1 | `Expression operator+(Expression a) { return a; }` |
-| `symmath::operator-` | `src/core/expression.cpp:549` | 1 | `Expression operator-(const Expression& a) { return mul({number(-1), a}); }` |
-| `symmath::operator+` | `src/core/expression.cpp:551` | 1 | `Expression operator+(const Expression& a, const Expression& b) { return add({a, b}); }` |
-| `symmath::operator-` | `src/core/expression.cpp:552` | 1 | `Expression operator-(const Expression& a, const Expression& b) { return add({a, -b}); }` |
-| `symmath::operator*` | `src/core/expression.cpp:553` | 1 | `Expression operator*(const Expression& a, const Expression& b) { return mul({a, b}); }` |
-| `symmath::operator/` | `src/core/expression.cpp:554` | 3 | `Expression operator/(const Expression& a, const Expression& b) {` |
-| `symmath::operator^` | `src/core/expression.cpp:557` | 1 | `Expression operator^(const Expression& a, const Expression& b) { return pow(a, b); }` |
-| `symmath::pow` | `src/core/expression.cpp:559` | 3 | `Expression pow(const Expression& base, const Expression& exponent) {` |
-| `symmath::pow` | `src/core/expression.cpp:563` | 3 | `Expression pow(const Expression& base, long long exponent) {` |
-| `symmath::fname` | `src/core/expression.cpp:568` | 1 | `Expression fname(const Expression& x) { return make_fn(FnKind::kind, {x}); }` |
-| `symmath::beta` | `src/core/expression.cpp:591` | 1 | `Expression beta(const Expression& a, const Expression& b) { return make_fn(FnKind::Beta, {a, b}); }` |
-| `symmath::sqrt` | `src/core/expression.cpp:593` | 1 | `Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }` |
-| `symmath::csc` | `src/core/expression.cpp:599` | 1 | `Expression csc(const Expression& x) { return pow(sin(x), number(-1)); }` |
-| `symmath::sech` | `src/core/expression.cpp:600` | 1 | `Expression sech(const Expression& x) { return pow(cosh(x), number(-1)); }` |
-| `symmath::csch` | `src/core/expression.cpp:601` | 1 | `Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }` |
-| `symmath::coth` | `src/core/expression.cpp:602` | 3 | `Expression coth(const Expression& x) {` |
-| `symmath::is_equal` | `src/core/expression.cpp:613` | 3 | `bool is_equal(const std::optional<Expression>& a, const Expression& b) {` |
-| `symmath::is_equal` | `src/core/expression.cpp:617` | 3 | `bool is_equal(const Expression& a, const std::optional<Expression>& b) {` |
-| `symmath::is_equal` | `src/core/expression.cpp:621` | 3 | `bool is_equal(const std::optional<Expression>& a, const std::optional<Expression>& b) {` |
-| `symmath::expr_equal` | `src/core/expression.cpp:625` | 22 | `bool expr_equal(const Expression& a, const Expression& b) {` |
-| `symmath::count_nodes` | `src/core/expression.cpp:648` | 6 | `std::size_t count_nodes(const Expression& e) {` |
+| `symmath::node_category` | `src/core/expression.cpp:55` | 17 | `NodeCategory node_category(NodeType type) {` |
+| `symmath::node_category_name` | `src/core/expression.cpp:73` | 10 | `const char* node_category_name(NodeCategory category) {` |
+| `symmath::relation_kind_of` | `src/core/expression.cpp:84` | 24 | `std::optional<RelationKind> relation_kind_of(FnKind kind) {` |
+| `symmath::fn_kind_of` | `src/core/expression.cpp:109` | 14 | `FnKind fn_kind_of(RelationKind kind) {` |
+| `symmath::extended_kind_name` | `src/core/expression.cpp:124` | 9 | `const char* extended_kind_name(ExtendedKind kind) {` |
+| `symmath::fn_kind_name` | `src/core/expression.cpp:134` | 45 | `std::string_view fn_kind_name(FnKind kind) {` |
+| `symmath::catalog_fn_names` | `src/core/expression.cpp:180` | 10 | `std::vector<std::string_view> catalog_fn_names() {` |
+| `symmath::fn_kind_of` | `src/core/expression.cpp:191` | 13 | `FnKind fn_kind_of(std::string_view name) {` |
+| `Node::Node` | `src/core/expression.cpp:314` | 3 | `Node::Node(NodeType node_type) : type(node_type) {` |
+| `Node::Node` | `src/core/expression.cpp:318` | 36 | `Node::Node(const Node& other) : type(other.type), args(other.args) {` |
+| `Node::Node` | `src/core/expression.cpp:355` | 36 | `Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {` |
+| `Node::~Node` | `src/core/expression.cpp:392` | 23 | `Node::~Node() {` |
+| `Expression::type` | `src/core/expression.cpp:416` | 7 | `NodeType Expression::type() const {` |
+| `Expression::symbol_identity` | `src/core/expression.cpp:432` | 4 | `Identifier Expression::symbol_identity() const {` |
+| `Expression::fn_kind` | `src/core/expression.cpp:437` | 4 | `FnKind Expression::fn_kind() const {` |
+| `Expression::try_rational` | `src/core/expression.cpp:442` | 4 | `std::optional<Rational> Expression::try_rational() const {` |
+| `Expression::try_symbol_identity` | `src/core/expression.cpp:447` | 6 | `std::optional<Identifier> Expression::try_symbol_identity() const {` |
+| `Expression::try_fn_kind` | `src/core/expression.cpp:454` | 4 | `std::optional<FnKind> Expression::try_fn_kind() const {` |
+| `Expression::args` | `src/core/expression.cpp:468` | 8 | `std::vector<Expression> Expression::args() const {` |
+| `symmath::operator==` | `src/core/expression.cpp:477` | 3 | `bool Expression::operator==(const Expression& other) const {` |
+| `Expression::Expression` | `src/core/expression.cpp:485` | 1 | `Expression::Expression(const Expression&) = default;` |
+| `Expression::Expression` | `src/core/expression.cpp:486` | 1 | `Expression::Expression(Expression&&) = default;` |
+| `symmath::operator=` | `src/core/expression.cpp:487` | 1 | `Expression& Expression::operator=(const Expression&) = default;` |
+| `symmath::operator=` | `src/core/expression.cpp:488` | 1 | `Expression& Expression::operator=(Expression&&) = default;` |
+| `symmath::symbol` | `src/core/expression.cpp:570` | 15 | `Expression symbol(std::string_view name) {` |
+| `symmath::symbol` | `src/core/expression.cpp:586` | 5 | `Expression symbol(const Identifier& id) {` |
+| `symmath::constant` | `src/core/expression.cpp:592` | 5 | `Expression constant(std::string_view name) {` |
+| `symmath::approximate` | `src/core/expression.cpp:598` | 7 | `Expression approximate(Numeric value) {` |
+| `symmath::is_approximate` | `src/core/expression.cpp:606` | 3 | `bool is_approximate(const Expression& value) {` |
+| `symmath::numeric_value_of` | `src/core/expression.cpp:610` | 4 | `Numeric numeric_value_of(const Expression& value) {` |
+| `symmath::complex_number` | `src/core/expression.cpp:615` | 5 | `Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {` |
+| `symmath::is_complex_number` | `src/core/expression.cpp:621` | 3 | `bool is_complex_number(const Expression& value) {` |
+| `symmath::complex_real_part` | `src/core/expression.cpp:625` | 4 | `std::optional<Expression> complex_real_part(const Expression& value) {` |
+| `symmath::complex_imaginary_part` | `src/core/expression.cpp:630` | 4 | `std::optional<Expression> complex_imaginary_part(const Expression& value) {` |
+| `symmath::number` | `src/core/expression.cpp:635` | 11 | `Expression number(long long value) {` |
+| `symmath::rational` | `src/core/expression.cpp:647` | 6 | `Expression rational(long long numerator, long long denominator) {` |
+| `symmath::rational` | `src/core/expression.cpp:661` | 5 | `Expression rational(const Integer& numerator, const Integer& denominator) {` |
+| `symmath::make_add` | `src/core/expression.cpp:667` | 1 | `Expression make_add(const std::vector<Expression>& terms) { return build_add(terms); }` |
+| `symmath::make_mul` | `src/core/expression.cpp:669` | 1 | `Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }` |
+| `symmath::make_pow` | `src/core/expression.cpp:671` | 4 | `Expression make_pow(const Expression& base, const Expression& exponent) {` |
+| `symmath::make_fn` | `src/core/expression.cpp:676` | 3 | `Expression make_fn(FnKind kind, const std::vector<Expression>& args) {` |
+| `symmath::lambda` | `src/core/expression.cpp:680` | 11 | `Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {` |
+| `symmath::apply_function` | `src/core/expression.cpp:692` | 7 | `Expression apply_function(const Expression& function_term, const std::vector<Expression>& arguments) {` |
+| `symmath::expression_head` | `src/core/expression.cpp:700` | 4 | `NodeType expression_head(const Expression& expression) {` |
+| `symmath::add` | `src/core/expression.cpp:705` | 3 | `Expression add(std::initializer_list<Expression> terms) {` |
+| `symmath::mul` | `src/core/expression.cpp:709` | 3 | `Expression mul(std::initializer_list<Expression> factors) {` |
+| `symmath::operator+` | `src/core/expression.cpp:715` | 1 | `Expression operator+(Expression a) { return a; }` |
+| `symmath::operator-` | `src/core/expression.cpp:716` | 1 | `Expression operator-(const Expression& a) { return mul({number(-1), a}); }` |
+| `symmath::operator+` | `src/core/expression.cpp:718` | 1 | `Expression operator+(const Expression& a, const Expression& b) { return add({a, b}); }` |
+| `symmath::operator-` | `src/core/expression.cpp:719` | 1 | `Expression operator-(const Expression& a, const Expression& b) { return add({a, -b}); }` |
+| `symmath::operator*` | `src/core/expression.cpp:720` | 1 | `Expression operator*(const Expression& a, const Expression& b) { return mul({a, b}); }` |
+| `symmath::operator/` | `src/core/expression.cpp:721` | 3 | `Expression operator/(const Expression& a, const Expression& b) {` |
+| `symmath::operator^` | `src/core/expression.cpp:724` | 1 | `Expression operator^(const Expression& a, const Expression& b) { return pow(a, b); }` |
+| `symmath::pow` | `src/core/expression.cpp:726` | 3 | `Expression pow(const Expression& base, const Expression& exponent) {` |
+| `symmath::pow` | `src/core/expression.cpp:730` | 3 | `Expression pow(const Expression& base, long long exponent) {` |
+| `symmath::fname` | `src/core/expression.cpp:735` | 1 | `Expression fname(const Expression& x) { return make_fn(FnKind::kind, {x}); }` |
+| `symmath::beta` | `src/core/expression.cpp:758` | 1 | `Expression beta(const Expression& a, const Expression& b) { return make_fn(FnKind::Beta, {a, b}); }` |
+| `symmath::sqrt` | `src/core/expression.cpp:760` | 1 | `Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }` |
+| `symmath::csc` | `src/core/expression.cpp:766` | 1 | `Expression csc(const Expression& x) { return pow(sin(x), number(-1)); }` |
+| `symmath::sech` | `src/core/expression.cpp:767` | 1 | `Expression sech(const Expression& x) { return pow(cosh(x), number(-1)); }` |
+| `symmath::csch` | `src/core/expression.cpp:768` | 1 | `Expression csch(const Expression& x) { return pow(sinh(x), number(-1)); }` |
+| `symmath::coth` | `src/core/expression.cpp:769` | 3 | `Expression coth(const Expression& x) {` |
+| `symmath::is_equal` | `src/core/expression.cpp:780` | 3 | `bool is_equal(const std::optional<Expression>& a, const Expression& b) {` |
+| `symmath::is_equal` | `src/core/expression.cpp:784` | 3 | `bool is_equal(const Expression& a, const std::optional<Expression>& b) {` |
+| `symmath::is_equal` | `src/core/expression.cpp:788` | 3 | `bool is_equal(const std::optional<Expression>& a, const std::optional<Expression>& b) {` |
+| `symmath::expr_equal` | `src/core/expression.cpp:792` | 46 | `bool expr_equal(const Expression& a, const Expression& b) {` |
+| `symmath::count_nodes` | `src/core/expression.cpp:839` | 6 | `std::size_t count_nodes(const Expression& e) {` |
 | `symmath::failure_kind_name` | `src/core/failure.cpp:6` | 9 | `const char* failure_kind_name(FailureKind kind) {` |
 | `symmath::is_failure` | `src/core/failure.cpp:16` | 1 | `bool is_failure(FailureKind kind) { return kind != FailureKind::None; }` |
 | `symmath::failure_family_name` | `src/core/failure_matrix.cpp:54` | 5 | `const char* failure_family_name(FailureFamily family) {` |
@@ -282,13 +287,13 @@
 | `symmath::failure_matrix_as_text` | `src/core/failure_matrix.cpp:67` | 8 | `std::string failure_matrix_as_text() {` |
 | `symmath::dump_arguments` | `src/core/format.cpp:33` | 1 | `void dump_arguments(const Expression& expression, Buffer& out);` |
 | `symmath::dump` | `src/core/format.cpp:34` | 1 | `void dump(const Expression& expression, Buffer& out);` |
-| `symmath::format` | `src/core/format.cpp:465` | 5 | `std::string format(const Expression& expression) {` |
-| `symmath::format_into` | `src/core/format.cpp:649` | 7 | `std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {` |
-| `symmath::format` | `src/core/format.cpp:657` | 9 | `std::string format(const Assumption& assumption) {` |
-| `symmath::format` | `src/core/format.cpp:667` | 30 | `std::string format(const Assumptions& assumptions) {` |
-| `symmath::format_into` | `src/core/format.cpp:698` | 4 | `std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity) {` |
-| `symmath::join` | `src/core/format.cpp:703` | 10 | `std::string join(const std::initializer_list<Expression>& expressions, const std::string& separator) {` |
-| `symmath::operator<<` | `src/core/format.cpp:715` | 6 | `std::ostream& operator<<(std::ostream& os, const Expression& expression) {` |
+| `symmath::format` | `src/core/format.cpp:469` | 5 | `std::string format(const Expression& expression) {` |
+| `symmath::format_into` | `src/core/format.cpp:653` | 7 | `std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {` |
+| `symmath::format` | `src/core/format.cpp:661` | 9 | `std::string format(const Assumption& assumption) {` |
+| `symmath::format` | `src/core/format.cpp:671` | 30 | `std::string format(const Assumptions& assumptions) {` |
+| `symmath::format_into` | `src/core/format.cpp:702` | 4 | `std::size_t format_into(const Assumptions& assumptions, char* buffer, std::size_t capacity) {` |
+| `symmath::join` | `src/core/format.cpp:707` | 10 | `std::string join(const std::initializer_list<Expression>& expressions, const std::string& separator) {` |
+| `symmath::operator<<` | `src/core/format.cpp:719` | 6 | `std::ostream& operator<<(std::ostream& os, const Expression& expression) {` |
 | `GaussianValue::~GaussianValue` | `src/core/gaussian_value.cpp:10` | 1 | `GaussianValue::~GaussianValue() = default;` |
 | `GaussianValue::GaussianValue` | `src/core/gaussian_value.cpp:11` | 1 | `GaussianValue::GaussianValue(const GaussianValue&) = default;` |
 | `GaussianValue::GaussianValue` | `src/core/gaussian_value.cpp:12` | 1 | `GaussianValue::GaussianValue(GaussianValue&&) noexcept = default;` |
@@ -313,7 +318,7 @@
 | `Head::functional_term` | `src/core/head.cpp:38` | 3 | `Expression Head::functional_term() const {` |
 | `symmath::operator==` | `src/core/head.cpp:42` | 9 | `bool Head::operator==(const Head& other) const {` |
 | `symmath::head_kind_name` | `src/core/head.cpp:52` | 8 | `std::string_view head_kind_name(HeadKind kind) {` |
-| `symmath::head` | `src/core/head.cpp:61` | 23 | `Head head(const Expression& expression) {` |
+| `symmath::head` | `src/core/head.cpp:61` | 51 | `Head head(const Expression& expression) {` |
 | `Identifier::Identifier` | `src/core/identifier.cpp:10` | 14 | `Identifier::Identifier(std::string_view text, Origin origin) {` |
 | `symmath::identifier_text` | `src/core/identifier.cpp:25` | 1 | `std::string_view identifier_text(const Identifier& id) { return id.text(); }` |
 | `Identifier::empty` | `src/core/identifier.cpp:30` | 1 | `SYMMATH_API bool Identifier::empty() const { return length_ == 0; }` |
@@ -408,8 +413,8 @@
 | `symmath::machine_working_digits` | `src/core/machine_precision.cpp:90` | 5 | `long long machine_working_digits() {` |
 | `symmath::machine_default_tolerance` | `src/core/machine_precision.cpp:96` | 6 | `double machine_default_tolerance() {` |
 | `symmath::machine_power_of_ten` | `src/core/machine_precision.cpp:103` | 1 | `double machine_power_of_ten(long long exponent) { return power_table_lookup(exponent); }` |
-| `symmath::node_invariants_hold` | `src/core/node_invariants.cpp:128` | 7 | `bool node_invariants_hold(const Expression& expression) {` |
-| `symmath::invariant_violation` | `src/core/node_invariants.cpp:136` | 4 | `const char* invariant_violation(const Expression& expression) {` |
+| `symmath::node_invariants_hold` | `src/core/node_invariants.cpp:236` | 7 | `bool node_invariants_hold(const Expression& expression) {` |
+| `symmath::invariant_violation` | `src/core/node_invariants.cpp:244` | 4 | `const char* invariant_violation(const Expression& expression) {` |
 | `symmath::hold_kind_name` | `src/core/nodes.cpp:15` | 9 | `const char* hold_kind_name(HoldKind kind) {` |
 | `symmath::hold` | `src/core/nodes.cpp:24` | 9 | `Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {` |
 | `symmath::hold_kind_of` | `src/core/nodes.cpp:34` | 12 | `HoldKind hold_kind_of(const Expression& expression) {` |
@@ -441,9 +446,9 @@
 | `symmath::cond_and` | `src/core/nodes.cpp:235` | 3 | `Expression cond_and(std::initializer_list<Expression> operands) {` |
 | `symmath::cond_or` | `src/core/nodes.cpp:239` | 3 | `Expression cond_or(std::initializer_list<Expression> operands) {` |
 | `symmath::cond_not` | `src/core/nodes.cpp:243` | 3 | `Expression cond_not(const Expression& operand) {` |
-| `symmath::is_conditional` | `src/core/nodes.cpp:247` | 17 | `bool is_conditional(const Expression& expression) {` |
-| `symmath::root_of` | `src/core/nodes.cpp:264` | 6 | `Expression root_of(const Expression& polynomial, long long index) {` |
-| `symmath::is_root_object` | `src/core/nodes.cpp:271` | 3 | `bool is_root_object(const Expression& expression) {` |
+| `symmath::is_conditional` | `src/core/nodes.cpp:247` | 79 | `bool is_conditional(const Expression& expression) {` |
+| `symmath::root_of` | `src/core/nodes.cpp:326` | 6 | `Expression root_of(const Expression& polynomial, long long index) {` |
+| `symmath::is_root_object` | `src/core/nodes.cpp:333` | 3 | `bool is_root_object(const Expression& expression) {` |
 | `symmath::numeric_kind_name` | `src/core/numeric_core.cpp:15` | 8 | `const char* numeric_kind_name(NumericKind kind) {` |
 | `symmath::numeric_origin_of` | `src/core/numeric_core.cpp:35` | 3 | `NumericOrigin numeric_origin_of(const NumericValue& value) {` |
 | `NumericValue::NumericValue` | `src/core/numeric_core.cpp:44` | 1 | `NumericValue::NumericValue(long long value) : storage_(Rational(value)) {}` |
@@ -460,9 +465,9 @@
 | `symmath::numeric_neg` | `src/core/numeric_core.cpp:155` | 8 | `std::optional<NumericValue> numeric_neg(const NumericValue& value) {` |
 | `symmath::numeric_accepts` | `src/core/numeric_core.cpp:164` | 8 | `NumericFacadeBoundary numeric_accepts(const Rational& exact) {` |
 | `symmath::numeric_refusal_name` | `src/core/numeric_core.cpp:175` | 9 | `const char* numeric_refusal_name(NumericRefusal refusal) {` |
-| `symmath::numeric_from_expression` | `src/core/numeric_core.cpp:185` | 33 | `NumericFromExpression numeric_from_expression(const Expression& expression) {` |
-| `symmath::expression_from_numeric` | `src/core/numeric_core.cpp:219` | 13 | `std::optional<Expression> expression_from_numeric(const NumericValue& value) {` |
-| `symmath::recognize_rational` | `src/core/numeric_core.cpp:235` | 83 | `RationalRecognition recognize_rational(double value, double tolerance, long long max_denominator) {` |
+| `symmath::numeric_from_expression` | `src/core/numeric_core.cpp:185` | 63 | `NumericFromExpression numeric_from_expression(const Expression& expression) {` |
+| `symmath::expression_from_numeric` | `src/core/numeric_core.cpp:249` | 13 | `std::optional<Expression> expression_from_numeric(const NumericValue& value) {` |
+| `symmath::recognize_rational` | `src/core/numeric_core.cpp:265` | 83 | `RationalRecognition recognize_rational(double value, double tolerance, long long max_denominator) {` |
 | `Numeric::to_string` | `src/core/numeric_value.cpp:11` | 5 | `std::string Numeric::to_string(unsigned decimals) const {` |
 | `symmath::proof_origin_name` | `src/core/proof_origin.cpp:8` | 12 | `const char* proof_origin_name(ProofOrigin origin) {` |
 | `Rational::Rational` | `src/core/rational_value.cpp:12` | 1 | `Rational::Rational(const Rational&) = default;` |
@@ -521,14 +526,14 @@
 | `symmath::map_term` | `src/engine/composition.cpp:640` | 10 | `std::optional<Expression> map_term(const Expression& function_term, const Expression& seq) {` |
 | `symmath::apply_fn` | `src/engine/composition.cpp:651` | 5 | `std::optional<Expression> apply_fn(const Expression& function_term, const Expression& args) {` |
 | `symmath::try_apply_fn` | `src/engine/composition.cpp:657` | 16 | `bool try_apply_fn(const Expression& function_term, const Expression& args, FrontierReport& report) {` |
-| `symmath::evaluation_strategy_name` | `src/engine/definitions.cpp:151` | 8 | `const char* evaluation_strategy_name(EvaluationStrategy strategy) {` |
-| `symmath::rule_immediate` | `src/engine/definitions.cpp:160` | 9 | `RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement) {` |
-| `symmath::rule_delayed` | `src/engine/definitions.cpp:170` | 9 | `RewriteRule rule_delayed(RuleId id, Pattern left, std::function<Expression(const MatchResult&)> builder) {` |
-| `RewriteTable::with_rule` | `src/engine/definitions.cpp:180` | 12 | `RewriteTable RewriteTable::with_rule(const Identifier& subject, RewriteRule rule) const {` |
-| `RewriteTable::rules_for` | `src/engine/definitions.cpp:193` | 5 | `std::vector<RewriteRule> RewriteTable::rules_for(const Identifier& subject) const {` |
-| `symmath::rewrite` | `src/engine/definitions.cpp:211` | 4 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table) {` |
-| `symmath::rewrite` | `src/engine/definitions.cpp:216` | 6 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table, const RewriteOptions& options) {` |
-| `symmath::rewrite` | `src/engine/definitions.cpp:223` | 4 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table, const RewriteOptions& options, LevelSpec levels) {` |
+| `symmath::evaluation_strategy_name` | `src/engine/definitions.cpp:181` | 8 | `const char* evaluation_strategy_name(EvaluationStrategy strategy) {` |
+| `symmath::rule_immediate` | `src/engine/definitions.cpp:190` | 9 | `RewriteRule rule_immediate(RuleId id, Pattern left, const Expression& replacement) {` |
+| `symmath::rule_delayed` | `src/engine/definitions.cpp:200` | 9 | `RewriteRule rule_delayed(RuleId id, Pattern left, std::function<Expression(const MatchResult&)> builder) {` |
+| `RewriteTable::with_rule` | `src/engine/definitions.cpp:210` | 12 | `RewriteTable RewriteTable::with_rule(const Identifier& subject, RewriteRule rule) const {` |
+| `RewriteTable::rules_for` | `src/engine/definitions.cpp:223` | 5 | `std::vector<RewriteRule> RewriteTable::rules_for(const Identifier& subject) const {` |
+| `symmath::rewrite` | `src/engine/definitions.cpp:241` | 4 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table) {` |
+| `symmath::rewrite` | `src/engine/definitions.cpp:246` | 6 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table, const RewriteOptions& options) {` |
+| `symmath::rewrite` | `src/engine/definitions.cpp:253` | 4 | `RewriteOutcome rewrite(const Expression& expression, const RewriteTable& table, const RewriteOptions& options, LevelSpec levels) {` |
 | `symmath::limit_exceeded_name` | `src/engine/limits.cpp:14` | 10 | `const char* limit_exceeded_name(LimitExceeded reason) {` |
 | `symmath::default_limits` | `src/engine/limits.cpp:25` | 1 | `ResourceLimits default_limits() { return g_default_limits; }` |
 | `symmath::set_default_limits` | `src/engine/limits.cpp:27` | 1 | `void set_default_limits(const ResourceLimits& limits) { g_default_limits = limits; }` |
@@ -556,17 +561,17 @@
 | `symmath::pattern_equality` | `src/engine/patterns.cpp:202` | 11 | `PatternEquality pattern_equality(const Pattern& left, const Pattern& right) {` |
 | `symmath::pattern_equality_name` | `src/engine/patterns.cpp:214` | 8 | `const char* pattern_equality_name(PatternEquality equality) {` |
 | `symmath::match_node` | `src/engine/patterns.cpp:272` | 1 | `bool match_node(const Expression& expression, const Pattern& pattern, Bindings& bindings);` |
-| `symmath::match_parts` | `src/engine/patterns.cpp:355` | 2 | `bool match_parts(const std::vector<Expression>& args, std::size_t ai, const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings);` |
-| `MatchResult::bind` | `src/engine/patterns.cpp:495` | 4 | `void MatchResult::bind(Identifier name, Expression value) {` |
-| `MatchResult::has` | `src/engine/patterns.cpp:500` | 6 | `bool MatchResult::has(const Identifier& name) const {` |
-| `MatchResult::bound` | `src/engine/patterns.cpp:507` | 5 | `std::optional<Expression> MatchResult::bound(const Identifier& name) const {` |
-| `symmath::match_with_bindings` | `src/engine/patterns.cpp:523` | 5 | `MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern) {` |
-| `symmath::match` | `src/engine/patterns.cpp:529` | 3 | `bool match(const Expression& expression, const Pattern& pattern) {` |
-| `symmath::replace_all` | `src/engine/patterns.cpp:641` | 3 | `Expression replace_all(const Expression& expression, const std::initializer_list<RewriteRule>& rules) {` |
-| `symmath::replace_part` | `src/engine/patterns.cpp:696` | 8 | `Result<Expression> replace_part(const Expression& expression, const Index& index, const Expression& replacement) {` |
-| `symmath::replace_at_levels` | `src/engine/patterns.cpp:705` | 4 | `Expression replace_at_levels(const Expression& expression, const std::initializer_list<RewriteRule>& rules, LevelSpec levels) {` |
-| `symmath::apply_at_levels` | `src/engine/patterns.cpp:710` | 6 | `Expression apply_at_levels(const Expression& function_term, const Expression& expression, LevelSpec levels) {` |
-| `symmath::format` | `src/engine/patterns.cpp:717` | 14 | `std::string format(const MatchResult& result) {` |
+| `symmath::match_parts` | `src/engine/patterns.cpp:371` | 2 | `bool match_parts(const std::vector<Expression>& args, std::size_t ai, const std::vector<Pattern>& parts, std::size_t pi, Bindings& bindings);` |
+| `MatchResult::bind` | `src/engine/patterns.cpp:511` | 4 | `void MatchResult::bind(Identifier name, Expression value) {` |
+| `MatchResult::has` | `src/engine/patterns.cpp:516` | 6 | `bool MatchResult::has(const Identifier& name) const {` |
+| `MatchResult::bound` | `src/engine/patterns.cpp:523` | 5 | `std::optional<Expression> MatchResult::bound(const Identifier& name) const {` |
+| `symmath::match_with_bindings` | `src/engine/patterns.cpp:539` | 5 | `MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern) {` |
+| `symmath::match` | `src/engine/patterns.cpp:545` | 3 | `bool match(const Expression& expression, const Pattern& pattern) {` |
+| `symmath::replace_all` | `src/engine/patterns.cpp:665` | 3 | `Expression replace_all(const Expression& expression, const std::initializer_list<RewriteRule>& rules) {` |
+| `symmath::replace_part` | `src/engine/patterns.cpp:720` | 8 | `Result<Expression> replace_part(const Expression& expression, const Index& index, const Expression& replacement) {` |
+| `symmath::replace_at_levels` | `src/engine/patterns.cpp:729` | 4 | `Expression replace_at_levels(const Expression& expression, const std::initializer_list<RewriteRule>& rules, LevelSpec levels) {` |
+| `symmath::apply_at_levels` | `src/engine/patterns.cpp:734` | 6 | `Expression apply_at_levels(const Expression& function_term, const Expression& expression, LevelSpec levels) {` |
+| `symmath::format` | `src/engine/patterns.cpp:741` | 14 | `std::string format(const MatchResult& result) {` |
 | `symmath::without` | `src/engine/rules.cpp:230` | 1 | `without(e.args(), [drop](const Expression& f) { return drop(f); });` |
 | `RuleSet::with_rule` | `src/engine/rules.cpp:491` | 5 | `RuleSet RuleSet::with_rule(Rule rule) const {` |
 | `symmath::algebraic_rules` | `src/engine/rules.cpp:497` | 3 | `RuleSet algebraic_rules() {` |
@@ -583,63 +588,69 @@
 | `symmath::transform` | `src/engine/rules.cpp:570` | 50 | `TransformResult transform(const Expression& expression, const RuleSet& rules, const TransformOptions& options, const Assumptions& assumptions) {` |
 | `symmath::declared_operations` | `src/engine/status.cpp:34` | 28 | `std::vector<Operation> declared_operations() {` |
 | `symmath::operation_name` | `src/engine/status.cpp:63` | 104 | `const char* operation_name(Operation operation) {` |
-| `symmath::operation_is_stub` | `src/engine/status.cpp:167` | 25 | `bool operation_is_stub(Operation operation) {` |
-| `symmath::subst_node` | `src/engine/term_apply.cpp:103` | 1 | `Expression subst_node(const Expression& expression, SubstituteCtx& ctx);` |
-| `symmath::beta_reduce` | `src/engine/term_apply.cpp:242` | 3 | `Expression beta_reduce(const Expression& application) {` |
-| `symmath::term_apply` | `src/engine/term_apply.cpp:246` | 11 | `std::optional<Expression> term_apply(const Expression& function_term, const Expression& argument) {` |
-| `symmath::term_apply_outcome` | `src/engine/term_apply.cpp:258` | 15 | `TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expression& argument) {` |
+| `symmath::operation_is_stub` | `src/engine/status.cpp:167` | 127 | `bool operation_is_stub(Operation operation) {` |
+| `symmath::subst_node` | `src/engine/term_apply.cpp:53` | 1 | `Expression subst_node(const Expression& expression, SubstituteCtx& ctx);` |
+| `symmath::beta_reduce` | `src/engine/term_apply.cpp:192` | 3 | `Expression beta_reduce(const Expression& application) {` |
+| `symmath::term_apply` | `src/engine/term_apply.cpp:196` | 11 | `std::optional<Expression> term_apply(const Expression& function_term, const Expression& argument) {` |
+| `symmath::term_apply_outcome` | `src/engine/term_apply.cpp:208` | 15 | `TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expression& argument) {` |
 | `symmath::level_spec_equal` | `src/engine/traversal.cpp:6` | 3 | `bool level_spec_equal(const LevelSpec& left, const LevelSpec& right) {` |
 
-## inequalities (33)
+## inequalities (38)
 
 | Funcao | Local | Linhas | Assinatura |
 |---|---|---:|---|
-| `symmath::sign_name` | `src/inequalities/analysis.cpp:446` | 12 | `std::string_view sign_name(Sign sign) {` |
-| `symmath::sign_implies` | `src/inequalities/analysis.cpp:459` | 15 | `bool sign_implies(Sign known, Sign wanted) {` |
-| `symmath::sign_of` | `src/inequalities/analysis.cpp:475` | 3 | `Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {` |
-| `symmath::relation_verdict_name` | `src/inequalities/analysis.cpp:479` | 8 | `const char* relation_verdict_name(RelationVerdict verdict) {` |
-| `symmath::verify_relation` | `src/inequalities/analysis.cpp:488` | 74 | `RelationWitness verify_relation(const Expression& relation, const std::vector<Replacement>& bindings) {` |
-| `symmath::verify_constraint` | `src/inequalities/analysis.cpp:563` | 10 | `RelationWitness verify_constraint(const InequalityConstraint& constraint, const std::vector<Replacement>& bindings) {` |
+| `symmath::eval_double_add` | `src/inequalities/analysis.cpp:200` | 9 | `std::optional<double> eval_double_add(const Expression& expression) {` |
+| `symmath::eval_double_mul` | `src/inequalities/analysis.cpp:210` | 9 | `std::optional<double> eval_double_mul(const Expression& expression) {` |
+| `symmath::eval_double_pow` | `src/inequalities/analysis.cpp:220` | 7 | `std::optional<double> eval_double_pow(const Expression& expression) {` |
+| `symmath::eval_double` | `src/inequalities/analysis.cpp:228` | 69 | `std::optional<double> eval_double(const Expression& expression) {` |
+| `symmath::sign_name` | `src/inequalities/analysis.cpp:523` | 12 | `std::string_view sign_name(Sign sign) {` |
+| `symmath::sign_implies` | `src/inequalities/analysis.cpp:536` | 23 | `bool sign_implies(Sign known, Sign wanted) {` |
+| `symmath::sign_of` | `src/inequalities/analysis.cpp:560` | 3 | `Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {` |
+| `symmath::relation_verdict_name` | `src/inequalities/analysis.cpp:564` | 8 | `const char* relation_verdict_name(RelationVerdict verdict) {` |
+| `symmath::verify_relation` | `src/inequalities/analysis.cpp:573` | 74 | `RelationWitness verify_relation(const Expression& relation, const std::vector<Replacement>& bindings) {` |
+| `symmath::verify_constraint` | `src/inequalities/analysis.cpp:648` | 10 | `RelationWitness verify_constraint(const InequalityConstraint& constraint, const std::vector<Replacement>& bindings) {` |
 | `symmath::relation_symbol` | `src/inequalities/inequality.cpp:9` | 11 | `std::string_view relation_symbol(Relation relation) {` |
 | `symmath::relation_to_expression` | `src/inequalities/inequality.cpp:21` | 13 | `std::optional<Expression> relation_to_expression(Relation relation, const Expression& lhs, const Expression& rhs) {` |
-| `symmath::relation_from_expression` | `src/inequalities/inequality.cpp:35` | 14 | `bool relation_from_expression(const Expression& expression, Relation* out) {` |
-| `symmath::relation_is_strict` | `src/inequalities/inequality.cpp:50` | 3 | `bool relation_is_strict(Relation relation) {` |
-| `symmath::relation_reverse` | `src/inequalities/inequality.cpp:54` | 12 | `Relation relation_reverse(Relation relation) {` |
-| `symmath::relation_negate` | `src/inequalities/inequality.cpp:67` | 11 | `Relation relation_negate(Relation relation) {` |
-| `symmath::is_valid_constraint` | `src/inequalities/inequality.cpp:79` | 3 | `bool is_valid_constraint(const InequalityConstraint& constraint) {` |
-| `symmath::make_constraint` | `src/inequalities/inequality.cpp:83` | 8 | `InequalityConstraint make_constraint(const Expression& lhs, Relation relation, const Expression& rhs) {` |
-| `symmath::constraint_to_expression` | `src/inequalities/inequality.cpp:92` | 3 | `std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint) {` |
-| `symmath::constraint_from_expression` | `src/inequalities/inequality.cpp:96` | 7 | `bool constraint_from_expression(const Expression& expression, InequalityConstraint* out) {` |
-| `symmath::system_from_expression` | `src/inequalities/inequality.cpp:118` | 25 | `bool system_from_expression(const Expression& expression, InequalitySystem* out) {` |
-| `symmath::system_to_expression` | `src/inequalities/inequality.cpp:144` | 15 | `std::optional<Expression> system_to_expression(const InequalitySystem& system) {` |
-| `symmath::operator!=` | `src/inequalities/inequality.cpp:165` | 3 | `bool operator!=(const InequalityConstraint& a, const InequalityConstraint& b) {` |
-| `symmath::reduce_inequality_system` | `src/inequalities/inequality_solve.cpp:969` | 42 | `InequalityReductionResult reduce_inequality_system( const std::vector<Expression>& relations, const Expression& variable) {` |
-| `symmath::reduce_inequality` | `src/inequalities/inequality_solve.cpp:1012` | 16 | `InequalityReductionResult reduce_inequality(const Expression& relation, const Expression& variable) {` |
+| `symmath::relation_from_expression` | `src/inequalities/inequality.cpp:35` | 20 | `bool relation_from_expression(const Expression& expression, Relation* out) {` |
+| `symmath::relation_is_strict` | `src/inequalities/inequality.cpp:56` | 3 | `bool relation_is_strict(Relation relation) {` |
+| `symmath::relation_reverse` | `src/inequalities/inequality.cpp:60` | 12 | `Relation relation_reverse(Relation relation) {` |
+| `symmath::relation_negate` | `src/inequalities/inequality.cpp:73` | 11 | `Relation relation_negate(Relation relation) {` |
+| `symmath::is_valid_constraint` | `src/inequalities/inequality.cpp:85` | 3 | `bool is_valid_constraint(const InequalityConstraint& constraint) {` |
+| `symmath::make_constraint` | `src/inequalities/inequality.cpp:89` | 8 | `InequalityConstraint make_constraint(const Expression& lhs, Relation relation, const Expression& rhs) {` |
+| `symmath::constraint_to_expression` | `src/inequalities/inequality.cpp:98` | 3 | `std::optional<Expression> constraint_to_expression(const InequalityConstraint& constraint) {` |
+| `symmath::constraint_from_expression` | `src/inequalities/inequality.cpp:102` | 7 | `bool constraint_from_expression(const Expression& expression, InequalityConstraint* out) {` |
+| `symmath::system_from_expression` | `src/inequalities/inequality.cpp:124` | 25 | `bool system_from_expression(const Expression& expression, InequalitySystem* out) {` |
+| `symmath::system_to_expression` | `src/inequalities/inequality.cpp:150` | 15 | `std::optional<Expression> system_to_expression(const InequalitySystem& system) {` |
+| `symmath::operator!=` | `src/inequalities/inequality.cpp:171` | 3 | `bool operator!=(const InequalityConstraint& a, const InequalityConstraint& b) {` |
+| `symmath::inequality_solve_impl` | `src/inequalities/inequality_solve.cpp:613` | 192 | `std::variant<InequalityReductionResult, const char*> inequality_solve_impl( const Expression& relation_node, const Expression& variable) {` |
+| `symmath::reduce_inequality_system` | `src/inequalities/inequality_solve.cpp:1000` | 42 | `InequalityReductionResult reduce_inequality_system( const std::vector<Expression>& relations, const Expression& variable) {` |
+| `symmath::reduce_inequality` | `src/inequalities/inequality_solve.cpp:1043` | 16 | `InequalityReductionResult reduce_inequality(const Expression& relation, const Expression& variable) {` |
 | `symmath::transitive_chain` | `src/inequalities/transformations.cpp:90` | 18 | `RuleOutcome transitive_chain(const InequalityConstraint& first, const InequalityConstraint& second) {` |
 | `symmath::add_both_sides` | `src/inequalities/transformations.cpp:109` | 11 | `RuleOutcome add_both_sides(const InequalityConstraint& constraint, const Expression& value) {` |
-| `symmath::multiply_both_sides` | `src/inequalities/transformations.cpp:173` | 4 | `RuleOutcome multiply_both_sides(const InequalityConstraint& constraint, const Expression& multiplier, const Assumptions& hypotheses) {` |
-| `symmath::divide_both_sides` | `src/inequalities/transformations.cpp:178` | 8 | `RuleOutcome divide_both_sides(const InequalityConstraint& constraint, const Expression& divisor, const Assumptions& hypotheses) {` |
-| `symmath::combine_additive` | `src/inequalities/transformations.cpp:187` | 14 | `RuleOutcome combine_additive(const InequalityConstraint& first, const InequalityConstraint& second) {` |
-| `symmath::combine_multiplicative` | `src/inequalities/transformations.cpp:202` | 32 | `RuleOutcome combine_multiplicative(const InequalityConstraint& first, const InequalityConstraint& second, const Assumptions& hypotheses) {` |
-| `symmath::normalize_linear` | `src/inequalities/transformations.cpp:249` | 111 | `RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var, const Assumptions& hypotheses) {` |
-| `symmath::power_odd_exponent` | `src/inequalities/transformations.cpp:363` | 14 | `RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long exponent) {` |
-| `symmath::power_even_exponent` | `src/inequalities/transformations.cpp:378` | 32 | `RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long long exponent, const Assumptions& hypotheses) {` |
-| `symmath::reciprocal_transform` | `src/inequalities/transformations.cpp:411` | 24 | `RuleOutcome reciprocal_transform(const InequalityConstraint& constraint, const Assumptions& hypotheses) {` |
-| `symmath::exp_monotone` | `src/inequalities/transformations.cpp:436` | 9 | `RuleOutcome exp_monotone(const InequalityConstraint& constraint) {` |
-| `symmath::absolute_value_expansion` | `src/inequalities/transformations.cpp:446` | 70 | `RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint, const Assumptions& hypotheses) {` |
+| `symmath::multiply_both_sides` | `src/inequalities/transformations.cpp:180` | 4 | `RuleOutcome multiply_both_sides(const InequalityConstraint& constraint, const Expression& multiplier, const Assumptions& hypotheses) {` |
+| `symmath::divide_both_sides` | `src/inequalities/transformations.cpp:185` | 8 | `RuleOutcome divide_both_sides(const InequalityConstraint& constraint, const Expression& divisor, const Assumptions& hypotheses) {` |
+| `symmath::combine_additive` | `src/inequalities/transformations.cpp:194` | 14 | `RuleOutcome combine_additive(const InequalityConstraint& first, const InequalityConstraint& second) {` |
+| `symmath::combine_multiplicative` | `src/inequalities/transformations.cpp:209` | 32 | `RuleOutcome combine_multiplicative(const InequalityConstraint& first, const InequalityConstraint& second, const Assumptions& hypotheses) {` |
+| `symmath::normalize_linear` | `src/inequalities/transformations.cpp:256` | 118 | `RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expression& var, const Assumptions& hypotheses) {` |
+| `symmath::power_odd_exponent` | `src/inequalities/transformations.cpp:377` | 14 | `RuleOutcome power_odd_exponent(const InequalityConstraint& constraint, long long exponent) {` |
+| `symmath::power_even_exponent` | `src/inequalities/transformations.cpp:392` | 32 | `RuleOutcome power_even_exponent(const InequalityConstraint& constraint, long long exponent, const Assumptions& hypotheses) {` |
+| `symmath::reciprocal_transform` | `src/inequalities/transformations.cpp:425` | 24 | `RuleOutcome reciprocal_transform(const InequalityConstraint& constraint, const Assumptions& hypotheses) {` |
+| `symmath::exp_monotone` | `src/inequalities/transformations.cpp:450` | 9 | `RuleOutcome exp_monotone(const InequalityConstraint& constraint) {` |
+| `symmath::absolute_value_expansion` | `src/inequalities/transformations.cpp:460` | 70 | `RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint, const Assumptions& hypotheses) {` |
 
-## internal (8)
+## internal (9)
 
 | Funcao | Local | Linhas | Assinatura |
 |---|---|---:|---|
 | `symmath::append_args_key` | `src/internal/poly_canon.cpp:136` | 2 | `bool append_args_key(const Expression& expr, CanonBudget& budget, int depth, std::string& out);` |
-| `symmath::canon_tower_read` | `src/internal/poly_canon.cpp:896` | 8 | `canon_tower_read(const Expression& expr, const Rational& outer_exponent) {` |
-| `symmath::canon_poly_div` | `src/internal/poly_canon.cpp:929` | 11 | `canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget) {` |
-| `symmath::rat_of` | `src/internal/poly_canon.cpp:1120` | 2 | `std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions, CanonBudget& budget, CanonAtoms* registry);` |
+| `symmath::canon_tower_read` | `src/internal/poly_canon.cpp:942` | 8 | `canon_tower_read(const Expression& expr, const Rational& outer_exponent) {` |
+| `symmath::canon_poly_div` | `src/internal/poly_canon.cpp:975` | 11 | `canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget) {` |
+| `symmath::rat_of` | `src/internal/poly_canon.cpp:1166` | 2 | `std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions, CanonBudget& budget, CanonAtoms* registry);` |
 | `symmath::canon_tower_read` | `src/internal/poly_canon.hpp:221` | 1 | `canon_tower_read(const Expression& expr, const Rational& outer_exponent);` |
 | `symmath::canon_poly_div` | `src/internal/poly_canon.hpp:280` | 1 | `canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget);` |
 | `symmath::internal::poly_divrem_dense` | `src/internal/poly_divrem.hpp:41` | 32 | `poly_divrem_dense(const std::vector<Coeff>& a, const std::vector<Coeff>& b, Div div, Sub sub, Mul mul, IsZero is_zero, const Coeff& zero) {` |
 | `symmath::atom_key_of` | `src/internal/rat_z.cpp:71` | 1 | `std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget);` |
+| `symmath::special_value_rule` | `src/internal/special_values.cpp:333` | 25 | `std::optional<Expression> special_value_rule(const Expression& node) {` |
 
 ## linalg (60)
 
@@ -693,20 +704,20 @@
 | `symmath::rank` | `src/linalg/solve.cpp:1274` | 6 | `Result<long long> rank(const Matrix& matrix, const LinalgOptions& options) {` |
 | `symmath::minor` | `src/linalg/solve.cpp:1281` | 16 | `Result<Matrix> minor(const Matrix& matrix, long long row, long long column) {` |
 | `symmath::cofactor` | `src/linalg/solve.cpp:1298` | 13 | `Result<Expression> cofactor(const Matrix& matrix, long long row, long long column) {` |
-| `symmath::adjugate` | `src/linalg/solve.cpp:1312` | 16 | `Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {` |
+| `symmath::adjugate` | `src/linalg/solve.cpp:1312` | 16 | `Result<Matrix> adjugate(const Matrix& matrix, [[maybe_unused]] const LinalgOptions& options) {` |
 | `symmath::permanent` | `src/linalg/solve.cpp:1329` | 24 | `Result<Expression> permanent(const Matrix& matrix) {` |
 | `symmath::nullspace` | `src/linalg/solve.cpp:1354` | 20 | `Result<std::vector<Vector>> nullspace(const Matrix& matrix) {` |
 | `symmath::columnspace` | `src/linalg/solve.cpp:1375` | 12 | `Result<std::vector<Vector>> columnspace(const Matrix& matrix) {` |
 | `symmath::rowspace` | `src/linalg/solve.cpp:1388` | 14 | `Result<std::vector<Vector>> rowspace(const Matrix& matrix) {` |
-| `symmath::cross` | `src/linalg/vector_geometry.cpp:262` | 13 | `Result<Vector> cross(const Vector& a, const Vector& b) {` |
-| `symmath::norm_sq` | `src/linalg/vector_geometry.cpp:276` | 5 | `Result<Expression> norm_sq(const Vector& v) {` |
-| `symmath::norm` | `src/linalg/vector_geometry.cpp:282` | 13 | `Result<Expression> norm(const Vector& v) {` |
-| `symmath::angle_cos` | `src/linalg/vector_geometry.cpp:296` | 20 | `AngleCosResult angle_cos(const Vector& a, const Vector& b) {` |
-| `symmath::project_onto` | `src/linalg/vector_geometry.cpp:317` | 27 | `ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgOptions& options) {` |
-| `symmath::vector_add` | `src/linalg/vector_geometry.cpp:345` | 11 | `Result<Vector> vector_add(const Vector& a, const Vector& b) {` |
-| `symmath::vector_sub` | `src/linalg/vector_geometry.cpp:357` | 11 | `Result<Vector> vector_sub(const Vector& a, const Vector& b) {` |
+| `symmath::cross` | `src/linalg/vector_geometry.cpp:290` | 13 | `Result<Vector> cross(const Vector& a, const Vector& b) {` |
+| `symmath::norm_sq` | `src/linalg/vector_geometry.cpp:304` | 5 | `Result<Expression> norm_sq(const Vector& v) {` |
+| `symmath::norm` | `src/linalg/vector_geometry.cpp:310` | 13 | `Result<Expression> norm(const Vector& v) {` |
+| `symmath::angle_cos` | `src/linalg/vector_geometry.cpp:324` | 20 | `AngleCosResult angle_cos(const Vector& a, const Vector& b) {` |
+| `symmath::project_onto` | `src/linalg/vector_geometry.cpp:345` | 27 | `ProjectionResult project_onto(const Vector& v, const Vector& axis, const LinalgOptions& options) {` |
+| `symmath::vector_add` | `src/linalg/vector_geometry.cpp:373` | 11 | `Result<Vector> vector_add(const Vector& a, const Vector& b) {` |
+| `symmath::vector_sub` | `src/linalg/vector_geometry.cpp:385` | 11 | `Result<Vector> vector_sub(const Vector& a, const Vector& b) {` |
 
-## numeric (72)
+## numeric (86)
 
 | Funcao | Local | Linhas | Assinatura |
 |---|---|---:|---|
@@ -715,27 +726,29 @@
 | `symmath::n_integrate_ndim` | `src/numeric/integrate.cpp:596` | 4 | `NIntegrationResult n_integrate_ndim(const Expression& integrand, const std::function<Numeric(const std::vector<Numeric>&)>* black_box, const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options);` |
 | `symmath::n_integrate` | `src/numeric/integrate.cpp:602` | 31 | `NIntegrationResult n_integrate(const Expression& integrand, const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {` |
 | `symmath::n_integrate_black_box` | `src/numeric/integrate.cpp:657` | 19 | `NIntegrationResult n_integrate_black_box( const std::function<Numeric(const std::vector<Numeric>&)>& sample_fn, const std::vector<IteratedRange>& ranges, const NIntegrateOptions& options) {` |
-| `symmath::run_dimension` | `src/numeric/integrate.cpp:912` | 1 | `std::optional<double> run_dimension(MultiState& state, std::size_t depth);` |
-| `symmath::n_integrate_contour` | `src/numeric/integrate.cpp:1064` | 6 | `ComplexApproximation n_integrate_contour(const Expression&, const Expression&, const std::vector<Expression>&, const NIntegrateOptions&) {` |
-| `symmath::num_detail::fn_double` | `src/numeric/num_detail.cpp:100` | 148 | `FnDigitization fn_double(FnKind kind, double arg) {` |
-| `symmath::num_detail::fn_notable_value` | `src/numeric/num_detail.cpp:249` | 16 | `std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {` |
-| `symmath::num_detail::exact_power` | `src/numeric/num_detail.cpp:266` | 18 | `std::optional<Rational> exact_power(const Rational& base, long long exponent) {` |
-| `symmath::num_detail::exact_rational_power` | `src/numeric/num_detail.cpp:311` | 15 | `std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent) {` |
-| `symmath::num_detail::digamma_real` | `src/numeric/num_detail.cpp:393` | 9 | `std::optional<double> digamma_real(double z) {` |
-| `symmath::num_detail::trigamma_real` | `src/numeric/num_detail.cpp:403` | 16 | `std::optional<double> trigamma_real(double z) {` |
-| `symmath::num_detail::fn_double_2arg` | `src/numeric/num_detail.cpp:544` | 53 | `FnDigitization fn_double_2arg(FnKind kind, double a, double b) {` |
-| `symmath::num_detail::si_series` | `src/numeric/num_detail.cpp:689` | 1 | `std::optional<double> si_series(double x);` |
-| `symmath::num_detail::sample_node` | `src/numeric/num_detail.cpp:834` | 3 | `std::optional<double> sample_node(const Expression& expr, const Expression& var, const Rational& point, const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);` |
-| `symmath::num_detail::rational_to_double` | `src/numeric/num_detail.cpp:932` | 7 | `std::optional<double> rational_to_double(const Rational& value) {` |
-| `symmath::num_detail::effective_digits` | `src/numeric/num_detail.cpp:940` | 7 | `long long effective_digits(const NumericOptions& options) {` |
-| `symmath::num_detail::eval_exact` | `src/numeric/num_detail.cpp:948` | 4 | `std::optional<Rational> eval_exact(const Expression& expr, const Expression& var, const Rational& point) {` |
-| `symmath::num_detail::sample_double` | `src/numeric/num_detail.cpp:953` | 4 | `std::optional<double> sample_double(const Expression& expr, const Expression& var, const Rational& point) {` |
-| `symmath::num_detail::sample_double_with` | `src/numeric/num_detail.cpp:958` | 5 | `std::optional<double> sample_double_with(const Expression& expr, const Expression& var, const Rational& point, const std::vector<std::pair<Expression, Rational>>& bindings) {` |
-| `symmath::num_detail::equation_as_function` | `src/numeric/num_detail.cpp:964` | 7 | `std::optional<Expression> equation_as_function(const Expression& entry) {` |
-| `symmath::num_detail::free_symbol_ids` | `src/numeric/num_detail.cpp:972` | 10 | `std::vector<Identifier> free_symbol_ids(const Expression& expression) {` |
-| `symmath::num_detail::eval_gauss` | `src/numeric/num_detail.cpp:1050` | 4 | `std::optional<GaussianValue> eval_gauss(const Expression& expression) {` |
-| `symmath::num_detail::rational_of_double` | `src/numeric/num_detail.cpp:1055` | 15 | `std::optional<Rational> rational_of_double(double value, long long digits) {` |
-| `symmath::num_detail::decimal_unit` | `src/numeric/num_detail.cpp:1076` | 4 | `Rational decimal_unit(long long digits) {` |
+| `symmath::run_dimension` | `src/numeric/integrate.cpp:974` | 1 | `std::optional<double> run_dimension(MultiState& state, std::size_t depth);` |
+| `symmath::n_integrate_contour` | `src/numeric/integrate.cpp:1126` | 6 | `ComplexApproximation n_integrate_contour(const Expression&, const Expression&, const std::vector<Expression>&, const NIntegrateOptions&) {` |
+| `symmath::num_detail::lambert_w_principal` | `src/numeric/num_detail.cpp:102` | 30 | `std::optional<double> lambert_w_principal(double arg) {` |
+| `symmath::num_detail::lambert_w_minus1` | `src/numeric/num_detail.cpp:133` | 32 | `std::optional<double> lambert_w_minus1(double arg) {` |
+| `symmath::num_detail::zeta_value` | `src/numeric/num_detail.cpp:166` | 21 | `std::optional<double> zeta_value(double arg) {` |
+| `symmath::num_detail::harmonic_number_value` | `src/numeric/num_detail.cpp:188` | 15 | `std::optional<double> harmonic_number_value(double arg) {` |
+| `symmath::num_detail::fn_notable_value` | `src/numeric/num_detail.cpp:258` | 16 | `std::optional<Rational> fn_notable_value(FnKind kind, const Rational& argument) {` |
+| `symmath::num_detail::exact_power` | `src/numeric/num_detail.cpp:275` | 18 | `std::optional<Rational> exact_power(const Rational& base, long long exponent) {` |
+| `symmath::num_detail::exact_rational_power` | `src/numeric/num_detail.cpp:320` | 15 | `std::optional<Rational> exact_rational_power(const Rational& base, const Rational& exponent) {` |
+| `symmath::num_detail::digamma_real` | `src/numeric/num_detail.cpp:402` | 9 | `std::optional<double> digamma_real(double z) {` |
+| `symmath::num_detail::trigamma_real` | `src/numeric/num_detail.cpp:412` | 16 | `std::optional<double> trigamma_real(double z) {` |
+| `symmath::num_detail::fn_double_2arg` | `src/numeric/num_detail.cpp:617` | 48 | `FnDigitization fn_double_2arg(FnKind kind, double a, double b) {` |
+| `symmath::num_detail::sample_node` | `src/numeric/num_detail.cpp:886` | 3 | `std::optional<double> sample_node(const Expression& expr, const Expression& var, const Rational& point, const std::vector<std::pair<Expression, Rational>>* bindings = nullptr);` |
+| `symmath::num_detail::rational_to_double` | `src/numeric/num_detail.cpp:1004` | 7 | `std::optional<double> rational_to_double(const Rational& value) {` |
+| `symmath::num_detail::effective_digits` | `src/numeric/num_detail.cpp:1012` | 7 | `long long effective_digits(const NumericOptions& options) {` |
+| `symmath::num_detail::eval_exact` | `src/numeric/num_detail.cpp:1020` | 4 | `std::optional<Rational> eval_exact(const Expression& expr, const Expression& var, const Rational& point) {` |
+| `symmath::num_detail::sample_double` | `src/numeric/num_detail.cpp:1025` | 4 | `std::optional<double> sample_double(const Expression& expr, const Expression& var, const Rational& point) {` |
+| `symmath::num_detail::sample_double_with` | `src/numeric/num_detail.cpp:1030` | 5 | `std::optional<double> sample_double_with(const Expression& expr, const Expression& var, const Rational& point, const std::vector<std::pair<Expression, Rational>>& bindings) {` |
+| `symmath::num_detail::equation_as_function` | `src/numeric/num_detail.cpp:1036` | 7 | `std::optional<Expression> equation_as_function(const Expression& entry) {` |
+| `symmath::num_detail::free_symbol_ids` | `src/numeric/num_detail.cpp:1044` | 10 | `std::vector<Identifier> free_symbol_ids(const Expression& expression) {` |
+| `symmath::num_detail::eval_gauss` | `src/numeric/num_detail.cpp:1122` | 4 | `std::optional<GaussianValue> eval_gauss(const Expression& expression) {` |
+| `symmath::num_detail::rational_of_double` | `src/numeric/num_detail.cpp:1127` | 15 | `std::optional<Rational> rational_of_double(double value, long long digits) {` |
+| `symmath::num_detail::decimal_unit` | `src/numeric/num_detail.cpp:1148` | 4 | `Rational decimal_unit(long long digits) {` |
 | `symmath::ode_method_name` | `src/numeric/ode.cpp:61` | 13 | `const char* ode_method_name(OdeMethod method) {` |
 | `symmath::shrink_after_pole` | `src/numeric/ode.cpp:350` | 1 | `Advance shrink_after_pole(WalkState& walk, const Rational& step);` |
 | `symmath::n_ode_solve` | `src/numeric/ode.cpp:1069` | 27 | `OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range, const OdeOptions& options) {` |
@@ -775,13 +788,25 @@
 | `symmath::numv_leaf` | `src/numeric/transcendent.cpp:665` | 1 | `NumvStep numv_leaf(const Expression& node, NumvContext& ctx);` |
 | `symmath::numv_evaluate_node` | `src/numeric/transcendent.cpp:666` | 1 | `NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx);` |
 | `symmath::numv_fractional_power` | `src/numeric/transcendent.cpp:667` | 1 | `NumvStep numv_fractional_power(const NumvTrack& base, const Rational& exponent);` |
-| `symmath::numv_eval` | `src/numeric/transcendent.cpp:1218` | 10 | `NumvEvaluated numv_eval(const Expression& root, long long requested_digits, const std::vector<Replacement>* bindings) {` |
+| `symmath::lipschitz_bound` | `src/numeric/transcendent.cpp:928` | 5 | `FnErrorBound lipschitz_bound(double value) {` |
+| `symmath::fn_error_bound` | `src/numeric/transcendent.cpp:982` | 70 | `FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {` |
+| `symmath::numv_evaluate_complex` | `src/numeric/transcendent.cpp:1058` | 1 | `NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx);` |
+| `symmath::numv_evaluate_fn` | `src/numeric/transcendent.cpp:1059` | 1 | `NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx);` |
+| `symmath::numv_evaluate_fn_2arg` | `src/numeric/transcendent.cpp:1060` | 1 | `NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind);` |
+| `symmath::numv_evaluate_fn_1arg` | `src/numeric/transcendent.cpp:1061` | 1 | `NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind);` |
+| `symmath::numv_evaluate_pow` | `src/numeric/transcendent.cpp:1062` | 27 | `NumvStep numv_evaluate_pow(const Expression& node, NumvContext& ctx) {` |
+| `symmath::numv_evaluate_complex` | `src/numeric/transcendent.cpp:1090` | 16 | `NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx) {` |
+| `symmath::numv_evaluate_fn_2arg` | `src/numeric/transcendent.cpp:1207` | 91 | `NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind) {` |
+| `symmath::numv_evaluate_fn_1arg` | `src/numeric/transcendent.cpp:1408` | 44 | `NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind) {` |
+| `symmath::numv_evaluate_fn` | `src/numeric/transcendent.cpp:1453` | 11 | `NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx) {` |
+| `symmath::numv_evaluate_node` | `src/numeric/transcendent.cpp:1466` | 41 | `NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {` |
+| `symmath::numv_eval` | `src/numeric/transcendent.cpp:1510` | 10 | `NumvEvaluated numv_eval(const Expression& root, long long requested_digits, const std::vector<Replacement>* bindings) {` |
 | `symmath::bound_kind_name` | `src/numeric/value.cpp:17` | 8 | `const char* bound_kind_name(BoundKind kind) {` |
 | `symmath::numeric_status_name` | `src/numeric/value.cpp:26` | 13 | `const char* numeric_status_name(NumericStatus status) {` |
 | `symmath::numeric_warning_name` | `src/numeric/value.cpp:40` | 11 | `const char* numeric_warning_name(NumericWarning warning) {` |
-| `symmath::trusted_value` | `src/numeric/value.cpp:78` | 4 | `std::optional<Rational> trusted_value(const Approximation& approximation) {` |
-| `symmath::n_value` | `src/numeric/value.cpp:83` | 13 | `Result<Approximation> n_value(const Expression& expression, long long digits, const Assumptions&) {` |
-| `symmath::n_value_complex` | `src/numeric/value.cpp:97` | 24 | `Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits, const Assumptions&) {` |
+| `symmath::trusted_value` | `src/numeric/value.cpp:72` | 4 | `std::optional<Rational> trusted_value(const Approximation& approximation) {` |
+| `symmath::n_value` | `src/numeric/value.cpp:77` | 13 | `Result<Approximation> n_value(const Expression& expression, long long digits, const Assumptions&) {` |
+| `symmath::n_value_complex` | `src/numeric/value.cpp:91` | 24 | `Result<ComplexApproximation> n_value_complex(const Expression& expression, long long digits, const Assumptions&) {` |
 
 ## solver (92)
 
@@ -795,87 +820,87 @@
 | `symmath::algebraic_order_name` | `src/solver/algebraic.cpp:180` | 8 | `const char* algebraic_order_name(AlgebraicOrder order) {` |
 | `AlgebraicNumber::refine_by_sign` | `src/solver/algebraic.cpp:189` | 8 | `void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {` |
 | `symmath::algebraic_compare` | `src/solver/algebraic.cpp:198` | 35 | `AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left, const AlgebraicNumber& right) {` |
-| `symmath::solver_detail::probe_rational_root` | `src/solver/cardano_detail.cpp:234` | 41 | `RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried, std::size_t trial_limit) {` |
-| `symmath::solver_detail::depress_cubic` | `src/solver/cardano_detail.cpp:276` | 15 | `std::optional<DepressedCubic> depress_cubic(const DensePoly& coeffs) {` |
-| `symmath::solver_detail::classify_cubic` | `src/solver/cardano_detail.cpp:292` | 5 | `CubicCase classify_cubic(const DepressedCubic& form) {` |
-| `symmath::solver_detail::cubic_three_real_roots` | `src/solver/cardano_detail.cpp:317` | 14 | `std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form) {` |
-| `symmath::solver_detail::cubic_one_real_root` | `src/solver/cardano_detail.cpp:369` | 6 | `std::optional<Expression> cubic_one_real_root(const DepressedCubic& form) {` |
-| `symmath::solver_detail::cubic_multiple_roots` | `src/solver/cardano_detail.cpp:376` | 14 | `std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form) {` |
-| `symmath::solver_detail::is_even_quartic` | `src/solver/cardano_detail.cpp:391` | 3 | `bool is_even_quartic(const DensePoly& coeffs) {` |
-| `symmath::solver_detail::even_quartic_roots` | `src/solver/cardano_detail.cpp:455` | 16 | `std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs, bool real_only) {` |
-| `symmath::solver_detail::ferrari_rational_factorization` | `src/solver/cardano_detail.cpp:548` | 22 | `std::optional<std::vector<Expression>> ferrari_rational_factorization( const DensePoly& coeffs, std::size_t trial_limit) {` |
-| `symmath::solver_detail::certify_polynomial_structure` | `src/solver/cardano_detail.cpp:676` | 30 | `PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t trial_limit) {` |
-| `symmath::solver_detail::rational_quartic_factor_roots` | `src/solver/cardano_detail.cpp:765` | 15 | `std::optional<std::vector<Expression>> rational_quartic_factor_roots( const DensePoly& coeffs, std::size_t trial_limit) {` |
-| `symmath::solver_detail::rational_quartic_q_factors` | `src/solver/cardano_detail.cpp:781` | 22 | `std::optional<RationalQuarticFactorization> rational_quartic_q_factors( const DensePoly& coeffs, std::size_t trial_limit) {` |
-| `symmath::solver_detail::dense_to_expression` | `src/solver/cardano_detail.cpp:804` | 14 | `Expression dense_to_expression(const DensePoly& coeffs, const Expression& var) {` |
+| `symmath::solver_detail::probe_rational_root` | `src/solver/cardano_detail.cpp:216` | 41 | `RationalProbe probe_rational_root(const DensePoly& poly, const RationalTriedSet& tried, std::size_t trial_limit) {` |
+| `symmath::solver_detail::depress_cubic` | `src/solver/cardano_detail.cpp:258` | 15 | `std::optional<DepressedCubic> depress_cubic(const DensePoly& coeffs) {` |
+| `symmath::solver_detail::classify_cubic` | `src/solver/cardano_detail.cpp:274` | 5 | `CubicCase classify_cubic(const DepressedCubic& form) {` |
+| `symmath::solver_detail::cubic_three_real_roots` | `src/solver/cardano_detail.cpp:299` | 14 | `std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form) {` |
+| `symmath::solver_detail::cubic_one_real_root` | `src/solver/cardano_detail.cpp:351` | 6 | `std::optional<Expression> cubic_one_real_root(const DepressedCubic& form) {` |
+| `symmath::solver_detail::cubic_multiple_roots` | `src/solver/cardano_detail.cpp:358` | 14 | `std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form) {` |
+| `symmath::solver_detail::is_even_quartic` | `src/solver/cardano_detail.cpp:373` | 3 | `bool is_even_quartic(const DensePoly& coeffs) {` |
+| `symmath::solver_detail::even_quartic_roots` | `src/solver/cardano_detail.cpp:437` | 16 | `std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs, bool real_only) {` |
+| `symmath::solver_detail::ferrari_rational_factorization` | `src/solver/cardano_detail.cpp:530` | 22 | `std::optional<std::vector<Expression>> ferrari_rational_factorization( const DensePoly& coeffs, std::size_t trial_limit) {` |
+| `symmath::solver_detail::certify_polynomial_structure` | `src/solver/cardano_detail.cpp:658` | 30 | `PolyStructure certify_polynomial_structure(const DensePoly& coeffs, std::size_t trial_limit) {` |
+| `symmath::solver_detail::rational_quartic_factor_roots` | `src/solver/cardano_detail.cpp:747` | 15 | `std::optional<std::vector<Expression>> rational_quartic_factor_roots( const DensePoly& coeffs, std::size_t trial_limit) {` |
+| `symmath::solver_detail::rational_quartic_q_factors` | `src/solver/cardano_detail.cpp:763` | 22 | `std::optional<RationalQuarticFactorization> rational_quartic_q_factors( const DensePoly& coeffs, std::size_t trial_limit) {` |
+| `symmath::solver_detail::dense_to_expression` | `src/solver/cardano_detail.cpp:786` | 14 | `Expression dense_to_expression(const DensePoly& coeffs, const Expression& var) {` |
 | `symmath::numeric::bounded_roots` | `src/solver/numeric.cpp:129` | 4 | `std::vector<BoundedValue> bounded_roots(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns) {` |
 | `symmath::numeric::bounded_roots_outcome` | `src/solver/numeric.cpp:134` | 33 | `BoundedRootsOutcome bounded_roots_outcome(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns) {` |
 | `symmath::numeric::bracketed_root` | `src/solver/numeric.cpp:168` | 27 | `BoundedValue bracketed_root(const Expression& equation, const Expression& unknown, const Expression& initial_estimate) {` |
 | `symmath::numeric::definite_integral` | `src/solver/numeric.cpp:196` | 18 | `BoundedValue definite_integral(const Expression& expression, const Expression& variable, const Expression& from, const Expression& to) {` |
 | `symmath::ode_classification_reason_name` | `src/solver/ode_classify.cpp:36` | 23 | `const char* ode_classification_reason_name(OdeClassificationReason reason) {` |
+| `symmath::decide_ode_class` | `src/solver/ode_classify.cpp:934` | 199 | `void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& collection, const Expression& variable) {` |
 | `symmath::nth_derivative` | `src/solver/ode_common.cpp:16` | 6 | `Expression nth_derivative(const Expression& expression, const Expression& variable, long long order) {` |
 | `symmath::integrable_step` | `src/solver/ode_common.cpp:23` | 4 | `bool integrable_step(const IntegrationResult& step) {` |
 | `symmath::residual_zero_basic` | `src/solver/ode_common.cpp:28` | 5 | `bool residual_zero_basic(const Expression& candidate) {` |
 | `symmath::collect_ids` | `src/solver/ode_common.cpp:34` | 9 | `void collect_ids(const Expression& expression, std::vector<Identifier>& out) {` |
 | `symmath::fresh_constants` | `src/solver/ode_common.cpp:44` | 17 | `std::vector<std::pair<Identifier, Expression>> fresh_constants( const std::vector<Expression>& scope, unsigned long long count) {` |
-| `symmath::ode_class_name` | `src/solver/ode_exact.cpp:44` | 23 | `const char* ode_class_name(OdeClass kind) {` |
-| `symmath::expression_of_rational` | `src/solver/ode_exact.cpp:150` | 1 | `Expression expression_of_rational(const Rational& value);` |
+| `symmath::ode_class_name` | `src/solver/ode_exact.cpp:45` | 23 | `const char* ode_class_name(OdeClass kind) {` |
 | `symmath::accumulate_exponent` | `src/solver/ode_exact.cpp:178` | 1 | `void accumulate_exponent(const Expression& argument, ExponentMap& exponents);` |
-| `symmath::ode_solve_exact` | `src/solver/ode_exact.cpp:2667` | 72 | `SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {` |
-| `symmath::ode_solve_ivp` | `src/solver/ode_exact.cpp:2841` | 4 | `SymbolicIvResult ode_solve_ivp(const OdeSpec& spec, const std::vector<OdeInitialValue>& conditions) {` |
+| `symmath::ode_solve_exact` | `src/solver/ode_exact.cpp:2793` | 72 | `SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {` |
+| `symmath::ode_solve_ivp` | `src/solver/ode_exact.cpp:2967` | 4 | `SymbolicIvResult ode_solve_ivp(const OdeSpec& spec, const std::vector<OdeInitialValue>& conditions) {` |
 | `symmath::ode_family_name` | `src/solver/ode_families.cpp:30` | 22 | `const char* ode_family_name(OdeFamily family) {` |
 | `symmath::ode_solution_method_name` | `src/solver/ode_families.cpp:53` | 17 | `const char* ode_solution_method_name(OdeSolutionMethod method) {` |
 | `symmath::ode_problem_type_name` | `src/solver/ode_families.cpp:71` | 9 | `const char* ode_problem_type_name(OdeProblemType type) {` |
 | `symmath::ode_support_status_name` | `src/solver/ode_families.cpp:81` | 9 | `const char* ode_support_status_name(OdeSupportStatus status) {` |
-| `symmath::ode_support_status` | `src/solver/ode_families.cpp:134` | 15 | `OdeSupportStatus ode_support_status(const OdeSpec& spec, const SymbolicOdeResult& result) {` |
-| `symmath::ode_family_of_class` | `src/solver/ode_families.cpp:150` | 19 | `OdeFamily ode_family_of_class(OdeClass kind) {` |
-| `symmath::ode_solve_exact_differential` | `src/solver/ode_families.cpp:808` | 3 | `SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& spec) {` |
-| `symmath::ode_solve_homogeneous` | `src/solver/ode_families.cpp:812` | 3 | `SymbolicOdeResult ode_solve_homogeneous(const OdeHomogeneousSpec& spec) {` |
-| `symmath::ode_solve_bernoulli` | `src/solver/ode_families.cpp:816` | 3 | `SymbolicOdeResult ode_solve_bernoulli(const OdeBernoulliSpec& spec) {` |
-| `symmath::ode_solve_power_series` | `src/solver/ode_families.cpp:820` | 3 | `SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec) {` |
-| `symmath::ode_solve_ivp_laplace` | `src/solver/ode_families.cpp:824` | 4 | `SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec, const std::vector<OdeInitialValue>& conditions) {` |
-| `symmath::ode_solve_logistic` | `src/solver/ode_families.cpp:829` | 3 | `SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec) {` |
-| `symmath::special_function_name` | `src/solver/ode_special.cpp:659` | 8 | `const char* special_function_name(SpecialFunction kind) {` |
-| `symmath::special_function` | `src/solver/ode_special.cpp:668` | 7 | `Expression special_function(SpecialFunction kind, const Expression& order, const Expression& argument) {` |
-| `symmath::is_special_function` | `src/solver/ode_special.cpp:684` | 3 | `bool is_special_function(const Expression& expression) {` |
-| `symmath::special_function_kind` | `src/solver/ode_special.cpp:688` | 3 | `SpecialFunction special_function_kind(const Expression& expression) {` |
-| `symmath::special_derivative` | `src/solver/ode_special.cpp:692` | 32 | `std::optional<Expression> special_derivative(const Expression& expression, const Expression& variable) {` |
-| `symmath::special::solve_special_ode` | `src/solver/ode_special.cpp:1448` | 39 | `SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {` |
+| `symmath::ode_support_status` | `src/solver/ode_families.cpp:134` | 19 | `OdeSupportStatus ode_support_status(const OdeSpec& spec, const SymbolicOdeResult& result) {` |
+| `symmath::ode_family_of_class` | `src/solver/ode_families.cpp:154` | 33 | `OdeFamily ode_family_of_class(OdeClass kind) {` |
+| `symmath::ode_solve_exact_differential` | `src/solver/ode_families.cpp:826` | 3 | `SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& spec) {` |
+| `symmath::ode_solve_homogeneous` | `src/solver/ode_families.cpp:830` | 3 | `SymbolicOdeResult ode_solve_homogeneous(const OdeHomogeneousSpec& spec) {` |
+| `symmath::ode_solve_bernoulli` | `src/solver/ode_families.cpp:834` | 3 | `SymbolicOdeResult ode_solve_bernoulli(const OdeBernoulliSpec& spec) {` |
+| `symmath::ode_solve_power_series` | `src/solver/ode_families.cpp:838` | 3 | `SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec) {` |
+| `symmath::ode_solve_ivp_laplace` | `src/solver/ode_families.cpp:842` | 4 | `SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec, const std::vector<OdeInitialValue>& conditions) {` |
+| `symmath::ode_solve_logistic` | `src/solver/ode_families.cpp:847` | 3 | `SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec) {` |
+| `symmath::special_function_name` | `src/solver/ode_special.cpp:677` | 8 | `const char* special_function_name(SpecialFunction kind) {` |
+| `symmath::special_function` | `src/solver/ode_special.cpp:686` | 7 | `Expression special_function(SpecialFunction kind, const Expression& order, const Expression& argument) {` |
+| `symmath::is_special_function` | `src/solver/ode_special.cpp:702` | 3 | `bool is_special_function(const Expression& expression) {` |
+| `symmath::special_function_kind` | `src/solver/ode_special.cpp:706` | 3 | `SpecialFunction special_function_kind(const Expression& expression) {` |
+| `symmath::special_derivative` | `src/solver/ode_special.cpp:710` | 54 | `std::optional<Expression> special_derivative(const Expression& expression, const Expression& variable) {` |
+| `symmath::special::solve_special_ode` | `src/solver/ode_special.cpp:1488` | 39 | `SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {` |
 | `symmath::recurrence_verdict_name` | `src/solver/recurrence.cpp:34` | 11 | `const char* recurrence_verdict_name(RecurrenceVerdict verdict) {` |
 | `symmath::solve_linear_recurrence` | `src/solver/recurrence.cpp:136` | 188 | `RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {` |
 | `symmath::root_isolation_refusal_name` | `src/solver/root_isolation.cpp:32` | 9 | `const char* root_isolation_refusal_name(RootIsolationRefusal refusal) {` |
 | `symmath::Isolator::poly` | `src/solver/root_isolation.cpp:101` | 1 | `: poly(poly_in), options(options_in) {}` |
-| `symmath::intersect_rational_roots` | `src/solver/solve.cpp:604` | 2 | `SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const Expression& var, SolveDomain domain, std::size_t trial_limit);` |
-| `symmath::solve_domain_name` | `src/solver/solve.cpp:609` | 8 | `const char* solve_domain_name(SolveDomain domain) {` |
-| `symmath::solve_status_name` | `src/solver/solve.cpp:618` | 9 | `const char* solve_status_name(SolveStatus status) {` |
-| `symmath::closed_form_policy_name` | `src/solver/solve.cpp:640` | 8 | `const char* closed_form_policy_name(ClosedFormPolicy policy) {` |
-| `symmath::solve_values_report` | `src/solver/solve.cpp:2556` | 7 | `std::vector<std::vector<Expression>> solve_values_report( const std::vector<Expression>& equations, const std::vector<Expression>& unknowns, const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {` |
-| `symmath::find_instance_report` | `src/solver/solve.cpp:2564` | 7 | `std::optional<std::vector<Replacement>> find_instance_report( const std::vector<Expression>& equations, const std::vector<Expression>& unknowns, const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {` |
-| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2576` | 1 | `SolutionSet::SolutionSet() = default;` |
-| `SolutionSet::~SolutionSet` | `src/solver/solve.cpp:2577` | 1 | `SolutionSet::~SolutionSet() = default;` |
-| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2578` | 1 | `SolutionSet::SolutionSet(const SolutionSet&) = default;` |
-| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2579` | 1 | `SolutionSet::SolutionSet(SolutionSet&&) noexcept = default;` |
-| `symmath::operator=` | `src/solver/solve.cpp:2580` | 1 | `SolutionSet& SolutionSet::operator=(const SolutionSet&) = default;` |
-| `symmath::operator=` | `src/solver/solve.cpp:2581` | 1 | `SolutionSet& SolutionSet::operator=(SolutionSet&&) noexcept = default;` |
-| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2583` | 1 | `ReductionResult::ReductionResult() = default;` |
-| `ReductionResult::~ReductionResult` | `src/solver/solve.cpp:2584` | 1 | `ReductionResult::~ReductionResult() = default;` |
-| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2585` | 1 | `ReductionResult::ReductionResult(const ReductionResult&) = default;` |
-| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2586` | 1 | `ReductionResult::ReductionResult(ReductionResult&&) noexcept = default;` |
-| `symmath::operator=` | `src/solver/solve.cpp:2587` | 1 | `ReductionResult& ReductionResult::operator=(const ReductionResult&) = default;` |
-| `symmath::operator=` | `src/solver/solve.cpp:2588` | 1 | `ReductionResult& ReductionResult::operator=(ReductionResult&&) noexcept = default;` |
+| `symmath::intersect_rational_roots` | `src/solver/solve.cpp:674` | 2 | `SolutionSet intersect_rational_roots(const std::vector<DensePoly>& polys, const Expression& var, SolveDomain domain, std::size_t trial_limit);` |
+| `symmath::solve_domain_name` | `src/solver/solve.cpp:679` | 8 | `const char* solve_domain_name(SolveDomain domain) {` |
+| `symmath::solve_status_name` | `src/solver/solve.cpp:688` | 9 | `const char* solve_status_name(SolveStatus status) {` |
+| `symmath::closed_form_policy_name` | `src/solver/solve.cpp:710` | 8 | `const char* closed_form_policy_name(ClosedFormPolicy policy) {` |
+| `symmath::solve_values_report` | `src/solver/solve.cpp:2626` | 7 | `std::vector<std::vector<Expression>> solve_values_report( const std::vector<Expression>& equations, const std::vector<Expression>& unknowns, const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {` |
+| `symmath::find_instance_report` | `src/solver/solve.cpp:2634` | 7 | `std::optional<std::vector<Replacement>> find_instance_report( const std::vector<Expression>& equations, const std::vector<Expression>& unknowns, const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {` |
+| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2646` | 1 | `SolutionSet::SolutionSet() = default;` |
+| `SolutionSet::~SolutionSet` | `src/solver/solve.cpp:2647` | 1 | `SolutionSet::~SolutionSet() = default;` |
+| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2648` | 1 | `SolutionSet::SolutionSet(const SolutionSet&) = default;` |
+| `SolutionSet::SolutionSet` | `src/solver/solve.cpp:2649` | 1 | `SolutionSet::SolutionSet(SolutionSet&&) noexcept = default;` |
+| `symmath::operator=` | `src/solver/solve.cpp:2650` | 1 | `SolutionSet& SolutionSet::operator=(const SolutionSet&) = default;` |
+| `symmath::operator=` | `src/solver/solve.cpp:2651` | 1 | `SolutionSet& SolutionSet::operator=(SolutionSet&&) noexcept = default;` |
+| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2653` | 1 | `ReductionResult::ReductionResult() = default;` |
+| `ReductionResult::~ReductionResult` | `src/solver/solve.cpp:2654` | 1 | `ReductionResult::~ReductionResult() = default;` |
+| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2655` | 1 | `ReductionResult::ReductionResult(const ReductionResult&) = default;` |
+| `ReductionResult::ReductionResult` | `src/solver/solve.cpp:2656` | 1 | `ReductionResult::ReductionResult(ReductionResult&&) noexcept = default;` |
+| `symmath::operator=` | `src/solver/solve.cpp:2657` | 1 | `ReductionResult& ReductionResult::operator=(const ReductionResult&) = default;` |
+| `symmath::operator=` | `src/solver/solve.cpp:2658` | 1 | `ReductionResult& ReductionResult::operator=(ReductionResult&&) noexcept = default;` |
 | `symmath::solver_detail::divisor_candidates` | `src/solver/solve_detail.cpp:20` | 16 | `std::optional<std::vector<Rational>> divisor_candidates(const Integer& value, std::size_t limit) {` |
 | `symmath::solver_detail::signed_sqrt` | `src/solver/solve_detail.cpp:68` | 19 | `std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand) {` |
 | `symmath::solver_detail::quadratic_roots` | `src/solver/solve_detail.cpp:118` | 29 | `std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, const Rational& c) {` |
 | `symmath::solver_detail::read_poly_monomials` | `src/solver/solve_detail.cpp:204` | 1 | `std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var);` |
 | `symmath::solver_detail::parametric_quadratic_roots` | `src/solver/solve_detail.cpp:515` | 11 | `std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr, const Expression& var) {` |
-| `symmath::solver_detail::cased_quadratic_roots` | `src/solver/solve_detail.cpp:686` | 27 | `std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var, const Assumptions& assumptions) {` |
-| `symmath::solver_detail::parametric_formal_conditions` | `src/solver/solve_detail.cpp:714` | 13 | `std::optional<Assumptions> parametric_formal_conditions(const Expression& expr, const Expression& var) {` |
-| `symmath::solver_detail::rational_equation_form` | `src/solver/solve_detail.cpp:896` | 16 | `std::optional<RationalEquationForm> rational_equation_form(const Expression& difference, const Expression& var) {` |
-| `symmath::solver_detail::deflate_by_root` | `src/solver/solve_detail.cpp:918` | 6 | `std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root) {` |
-| `symmath::solver_detail::normalize_monic` | `src/solver/solve_detail.cpp:927` | 9 | `std::optional<DensePoly> normalize_monic(DensePoly poly) {` |
-| `symmath::solver_detail::root_of_parts` | `src/solver/solve_detail.cpp:937` | 11 | `std::optional<RootOfParts> root_of_parts(const Expression& node) {` |
-| `symmath::solver_detail::root_of_degree` | `src/solver/solve_detail.cpp:969` | 9 | `std::optional<long long> root_of_degree(const Expression& node) {` |
-| `symmath::solver_detail::rational_residual_status` | `src/solver/solve_detail.cpp:979` | 7 | `PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var, const Rational& candidate) {` |
-| `symmath::solver_detail::compare_root_of_families` | `src/solver/solve_detail.cpp:987` | 17 | `RootOfComparison compare_root_of_families(const Expression& left, const Expression& right) {` |
-| `symmath::solver_detail::exact_sqrt` | `src/solver/solve_detail.cpp:1010` | 3 | `std::optional<Rational> exact_sqrt(const Rational& value) {` |
-| `symmath::solver_detail::isqrt_floor` | `src/solver/solve_detail.cpp:1014` | 1 | `Integer isqrt_floor(const Integer& value) { return detail::isqrt_floor(value); }` |
+| `symmath::solver_detail::cased_quadratic_roots` | `src/solver/solve_detail.cpp:708` | 27 | `std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var, const Assumptions& assumptions) {` |
+| `symmath::solver_detail::parametric_formal_conditions` | `src/solver/solve_detail.cpp:736` | 13 | `std::optional<Assumptions> parametric_formal_conditions(const Expression& expr, const Expression& var) {` |
+| `symmath::solver_detail::rational_equation_form` | `src/solver/solve_detail.cpp:918` | 16 | `std::optional<RationalEquationForm> rational_equation_form(const Expression& difference, const Expression& var) {` |
+| `symmath::solver_detail::deflate_by_root` | `src/solver/solve_detail.cpp:940` | 6 | `std::optional<DensePoly> deflate_by_root(DensePoly poly, const Rational& root) {` |
+| `symmath::solver_detail::normalize_monic` | `src/solver/solve_detail.cpp:949` | 9 | `std::optional<DensePoly> normalize_monic(DensePoly poly) {` |
+| `symmath::solver_detail::root_of_parts` | `src/solver/solve_detail.cpp:959` | 11 | `std::optional<RootOfParts> root_of_parts(const Expression& node) {` |
+| `symmath::solver_detail::root_of_degree` | `src/solver/solve_detail.cpp:991` | 9 | `std::optional<long long> root_of_degree(const Expression& node) {` |
+| `symmath::solver_detail::rational_residual_status` | `src/solver/solve_detail.cpp:1001` | 7 | `PolynomialResidue rational_residual_status(const Expression& expr, const Expression& var, const Rational& candidate) {` |
+| `symmath::solver_detail::compare_root_of_families` | `src/solver/solve_detail.cpp:1009` | 17 | `RootOfComparison compare_root_of_families(const Expression& left, const Expression& right) {` |
+| `symmath::solver_detail::exact_sqrt` | `src/solver/solve_detail.cpp:1032` | 3 | `std::optional<Rational> exact_sqrt(const Rational& value) {` |
+| `symmath::solver_detail::isqrt_floor` | `src/solver/solve_detail.cpp:1036` | 1 | `Integer isqrt_floor(const Integer& value) { return detail::isqrt_floor(value); }` |
