@@ -49,8 +49,8 @@ bool relation_from_expression(const Expression& expression, Relation* out) {
     case RelationKind::GreaterEq: *out = Relation::GreaterEqual; return true;
     case RelationKind::And: case RelationKind::Or: case RelationKind::Not:
       return false;
-
   }
+  return false;  // inatingivel: todos os RelationKind cobertos acima
 }
 
 bool relation_is_strict(Relation relation) {
