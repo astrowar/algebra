@@ -1,0 +1,6 @@
+f=function(x)declared: f = function(x)
+eval(grad(f(x),[x,y]))[exato] list(derivative(f(x),list(1)),0)
+eval(grad(f(x)*x,[x,y]))[exato] list(derivative(f(x),list(1)) * x + f(x),0)
+g=function(y)declared: g = function(y)
+eval(grad(f(x)+g(y),[x,y]))[exato] list(derivative(f(x),list(1)),derivative(g(y),list(1)))
+q[exato] q

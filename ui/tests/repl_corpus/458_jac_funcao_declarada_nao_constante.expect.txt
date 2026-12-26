@@ -1,0 +1,4 @@
+f=function(x)declared: f = function(x)
+eval(jac([f(x),x^2],[x,y]))[exato] list(list(derivative(f(x),list(1)),0),list(2 * x,0))
+eval(jac(f(x),[x,y]))[exato] list(list(derivative(f(x),list(1)),0))
+q[exato] q

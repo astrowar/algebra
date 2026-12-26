@@ -1,0 +1,4 @@
+f=function(x)
+eval(classify_critical_point(f(x),[0],[x]))
+eval(classify_critical_point(x^2+y^2,[0,0],[x,y]))
+q

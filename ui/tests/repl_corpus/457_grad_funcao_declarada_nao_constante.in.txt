@@ -1,0 +1,6 @@
+f=function(x)
+eval(grad(f(x),[x,y]))
+eval(grad(f(x)*x,[x,y]))
+g=function(y)
+eval(grad(f(x)+g(y),[x,y]))
+q

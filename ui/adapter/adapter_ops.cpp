@@ -293,7 +293,10 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
                           sizeof(out->qualifier), NULL_BOOL());
               return SYM_OP_INVALID_ARG;
             }
-            SeriesData data = series(parts[0], parts[1], n, parts[2]);
+            /* [DIFF/DECLARED] sub-rota taylor: restaura f(x) demotado a
+             * header (mesmo conserto do op_taylor) antes de series(). */
+            SeriesData data = series(restore_declared_for_solve(parts[0], std::vector<Expression>{parts[1]}),
+                                     parts[1], n, parts[2]);
             for (long step = 0; step < order; ++step) {
               data = differentiate_series(data);
               if (data.failure != FailureKind::None || data.expression.is_null()) {
@@ -694,6 +697,10 @@ sm_status op_limit(const char* const* argv, int argc, sm_result* out) {
     return SYM_OP_INVALID_ARG;
   }
 
+    /* [LIM/DECLARED] A sessão normaliza f(x) -> header f; restaura as
+     * aplicações declaradas antes de limit (sem isto, lim(f(x),x,0) publicava
+     * f, tratando f(x) como constante). Excluída a variável do limite. */
+    f = restore_declared_for_solve(f, std::vector<Expression>{x});
     r = limit(f, limit_point(x, at, direction));
   out->n_entries = 1;
   copy_capped(std::string(limit_status_name(r.status)), out->qualifier,
@@ -746,6 +753,9 @@ sm_status op_taylor(const char* const* argv, int argc, sm_result* out) {
     }
     const long n = static_cast<long>(n_ll);
 
+      /* [TAYLOR/DECLARED] A sessão normaliza f(x) -> header f; restaura as
+       * aplicações declaradas antes de series(). Excluída a variável. */
+      f = restore_declared_for_solve(f, std::vector<Expression>{x});
       SeriesData data = series(f, x, n, at);
       /* data.expression, NÃO normal_series: o resíduo O((x−x0)^n) é parte da série
        * (sem ele a saída fingiria igualdade exata). normal_series é para consumo
@@ -788,6 +798,10 @@ sm_status op_sum_product(const char* const* argv, int argc, sm_result* out, bool
     copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
+  /* [SUM/DECLARED] A sessão normaliza f(x) -> header f; restaura as
+   * aplicações declaradas antes de evaluate_sum/evaluate_product (sem isto,
+   * sum(f(x),x,1,3) publicava 3*f). Excluído o índice. */
+  term = restore_declared_for_solve(term, std::vector<Expression>{index});
 
     if (is_product) {
       const ProductOutcome r = evaluate_product(term, index, first, last);
@@ -941,7 +955,6 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-
     Expression val = n_evaluate(e);
     out->n_entries = 1;
     /* [P1-a/Lote-2] Trajetória GAUSSIANA genuína: quando o motor real está ausente E a face irmã
@@ -1131,6 +1144,9 @@ sm_status op_roots(const char* const* argv, int argc, sm_result* out) {
   }
   RootsResult r;
 
+    /* [ROOTS/DECLARED] restaura f(x) demotado a header f antes de
+     * n_roots. Excluída a variável. */
+    poly = restore_declared_for_solve(poly, std::vector<Expression>{var});
     r = n_roots(poly, var);
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
@@ -1201,6 +1217,9 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
   }
   FindRootResult r;
 
+    /* [FIND_ROOT/DECLARED] restaura f(x) demotado a header f antes de
+     * find_root_bracketed. Excluída a variável. */
+    f = restore_declared_for_solve(f, std::vector<Expression>{var});
     r = find_root_bracketed(f, var, *lo, *hi);
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
@@ -1288,6 +1307,11 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   }
   NSumResult r;
 
+    /* [NSUM/DECLARED] restaura f(x) demotado a header f antes de
+     * n_sum/n_product (sem isto, a amostragem via o header como símbolo
+     * livre). Excluído o índice. A delegação simbólica acima usa argv e
+     * re-restaura em op_sum_product. */
+    term = restore_declared_for_solve(term, std::vector<Expression>{index});
     r = is_product ? n_product(term, index, first, last, step)
                    : n_sum(term, index, first, last, step);
   const sm_status fs = map_failure(r.failure);
@@ -1363,6 +1387,13 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
                     NULL_BOOL());
         return SYM_OP_INVALID_ARG;
       }
+      /* [N_INTEGRATE/DECLARED] restaura f(x) demotado a header f antes da
+       * quadratura. Excluídas as variáveis das faixas. */
+      {
+        std::vector<Expression> range_vars;
+        for (const IteratedRange& rr : ranges) range_vars.push_back(rr.variable);
+        f = restore_declared_for_solve(f, range_vars);
+      }
       r = n_integrate(f, ranges);
     } else {
       if (!text_to_expr(argv[0], &f, &cat) || !text_to_expr(argv[1], &var, &cat) ||
@@ -1378,6 +1409,9 @@ sm_status op_n_integrate(const char* const* argv, int argc, sm_result* out) {
        * borda não-reduzida, medição pós-fiação). */
       lo = fold_if_pure_numeric(lo);
       hi = fold_if_pure_numeric(hi);
+      /* [N_INTEGRATE/DECLARED] restaura f(x) demotado a header f antes
+       * da quadratura. Excluída a variável. */
+      f = restore_declared_for_solve(f, std::vector<Expression>{var});
       r = n_integrate(f, {IteratedRange{var, lo, hi}});
     }
   const sm_status fs = map_failure(r.failure);
@@ -1436,6 +1470,9 @@ sm_status op_optimize(const char* const* argv, int argc, sm_result* out) {
   }
   OptimizationResult r;
 
+    /* [OPTIMIZE/DECLARED] restaura f(x) demotado a header f antes de
+     * n_minimize. Excluída a variável. */
+    obj = restore_declared_for_solve(obj, std::vector<Expression>{var});
     r = n_minimize(obj, {var});
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {

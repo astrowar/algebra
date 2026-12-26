@@ -1,0 +1,7 @@
+f=function(x)declared: f = function(x)
+lim(f(x),x,0)[exato] <exists> f(0)
+lim(f(x),x,1)[exato] <exists> f(1)
+lim(f(x)*x,x,0)[exato] <exists> 0
+g=function(y)declared: g = function(y)
+lim(g(y),x,0)[exato] <exists> g(y)
+q[exato] q

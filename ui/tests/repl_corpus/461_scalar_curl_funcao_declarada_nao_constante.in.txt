@@ -1,0 +1,4 @@
+g=function(y)
+eval(scalar_curl(g(y),x^2,x,y))
+eval(scalar_curl(x^2,y^3,x,y))
+q

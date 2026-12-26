@@ -1,0 +1,4 @@
+f=function(x)declared: f = function(x)
+eval(classify_critical_point(f(x),[0],[x]))[exato] list(unverified,f(0))
+eval(classify_critical_point(x^2+y^2,[0,0],[x,y]))[exato] list(strict_min,0)
+q[exato] q

@@ -1,0 +1,4 @@
+f=function(x)
+eval(jac([f(x),x^2],[x,y]))
+eval(jac(f(x),[x,y]))
+q

@@ -1,0 +1,4 @@
+f=function(x)
+eval(hess(f(x),[x,y]))
+eval(hess(x^2+y^2,[x,y]))
+q

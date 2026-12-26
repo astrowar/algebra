@@ -2404,3 +2404,63 @@ e (c) a forma pretty reparseia e reavalia reproduzindo `res.text` — senão
 mantém o texto expandido (semântica de snapshot intacta nos demais casos,
 `:vars` verbatim). `intg(a*x-b,x)` fecha `3/4*x^4 - b*x + C` e
 `intg(a-b,x)` fecha `x^3 - b*x + C`.
+
+## 454_lim_funcao_declarada_nao_constante
+Mesma classe dos 451/452, no `lim`: `f=function(x); lim(f(x),x,0)` publicava
+`f` — a sessão normaliza `f(x)` para o header `f` e o limite tratava a
+aplicação como constante em `x`. A correção restaura as aplicações declaradas
+(CMD e expressão, variável do limite excluída); com `f(x)` real a biblioteca
+decide: `lim(f(x),x,0)=f(0)`, `lim(f(x),x,1)=f(1)` e `lim(f(x)*x,x,0)=0`.
+Controle preservado: `g=function(y); lim(g(y),x,0)` fecha `g(y)` (constante em `x`).
+
+## 455_sum_funcao_declarada_nao_constante
+Mesma classe, no `sum` (simbólico): `sum(f(x),x,1,3)` publicava `3*f` e
+`sum(f(x)*x,x,1,3)` publicava `6*f` (header `f` como constante no índice).
+A restauração antes de `evaluate_sum` (CMD e expressão, índice excluído)
+expande os termos: `f(1)+f(2)+f(3)` e `f(1)+2*f(2)+3*f(3)`. Controle:
+`g=function(y); sum(g(y),x,1,3)` fecha `3*g(y)`.
+
+## 456_product_funcao_declarada_nao_constante
+Irmão do 455, no `product`: `product(f(x),x,1,3)` publicava `f^3`. Com a
+restauração antes de `evaluate_product` (CMD e expressão, índice excluído)
+fecha `f(1)*f(2)*f(3)`. Controle: `g=function(y); product(g(y),x,1,3)` fecha
+`g(y)^3`.
+
+## 457_grad_funcao_declarada_nao_constante
+Faces de vetor (só forma-expressão): `grad(f(x),[x,y])` publicava `list(0,0)`
+e `grad(f(x)*x,[x,y])` publicava `list(f,0)` — `differentiate` via o header
+`f` como constante. A restauração (variáveis do gradiente excluídas) publica
+`derivative(f(x),list(1))` na componente em `x` e a regra do produto em
+`f(x)*x`. Controle misto: `grad(f(x)+g(y),[x,y])` fecha as duas derivadas
+formais.
+
+## 458_jac_funcao_declarada_nao_constante
+Irmão do 457, no `jac`: `jac([f(x),x^2],[x,y])` publicava a primeira linha
+`list(0,0)`. Com a restauração fecha `list(derivative(f(x),list(1)),0)` na
+primeira linha (e a mesma linha única para `jac(f(x),[x,y])`).
+
+## 459_hess_funcao_declarada_recusa
+Irmão do 457, no `hess`: `hess(f(x),[x,y])` publicava zeros (matriz nula
+`verified_symmetric`). A biblioteca já recusava honestamente para a aplicação
+real; a restauração faz a face recusar com `<derivative_chain_undetermined>`
+em vez de inventar segunda derivada. Controle: `hess(x^2+y^2,[x,y])` segue
+fechando a matriz identidade com `verified_symmetric`.
+
+## 460_div_curl_funcao_declarada_nao_constante
+Irmãos do 457, em `divergence`/`curl`: `divergence([f(x),y],[x,y])` publicava
+`1` (omitindo a derivada de `f`) e `curl([x,y,f(x)],[x,y,z])` publicava
+`list(0,0,0)`. Com a restauração: `derivative(f(x),list(1)) + 1` e
+`list(0,-derivative(f(x),list(1)),0)` (sinal da componente em `y` é o da
+definição de curl da lib).
+
+## 461_scalar_curl_funcao_declarada_nao_constante
+Irmão do 457, no `scalar_curl`: `scalar_curl(g(y),x^2,x,y)` publicava `2*x`
+(omitindo `∂_y g(y)`). Com a restauração fecha
+`2*x - derivative(g(y),list(1))`. Controle: `scalar_curl(x^2,y^3,x,y)` segue `0`.
+
+## 462_classify_critical_point_funcao_declarada
+Irmão do 457, no `classify_critical_point`: `classify_critical_point(f(x),[0],[x])`
+publicava `list(degenerate,f)` (valor do header como se fosse `f(0)`).
+Com a restauração a lib não decide o crítico para função opaca: publica
+`list(unverified,f(0))`. Controle: `classify_critical_point(x^2+y^2,[0,0],[x,y])`
+segue `list(strict_min,0)`.

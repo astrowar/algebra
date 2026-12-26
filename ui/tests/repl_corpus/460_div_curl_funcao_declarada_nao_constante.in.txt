@@ -1,0 +1,4 @@
+f=function(x)
+eval(divergence([f(x),y],[x,y]))
+eval(curl([x,y,f(x)],[x,y,z]))
+q

@@ -12,6 +12,15 @@
  * mesmo motor que fecha racionais/potências). GUARD DE ALCANCE: só dobra quando NÃO HÁ símbolo livre
  * na árvore — composições simbólicas (dot([x,y],[x,y]) = x*x + y*y, golden 245 linha 3) permanecem
  * BYTE-A-BYTE idênticas; drift-zero por construção nas famílias existentes. */
+/* [OP/DECLARED] Variáveis de diferenciação de uma lista DiffVar (exclusão da
+ * restauração: um header igual a variável do problema permanece símbolo). */
+static std::vector<Expression> diff_var_variables(const std::vector<DiffVar>& vars) {
+  std::vector<Expression> out;
+  out.reserve(vars.size());
+  for (const DiffVar& v : vars) out.push_back(v.variable);
+  return out;
+}
+
 Expression fold_if_pure_numeric(const Expression& e) {
   if (e.is_null()) return e;
   std::vector<Expression> free_symbols;
@@ -270,7 +279,11 @@ static bool try_series_diff(const sm_parse_ctx& pc, const sm_node& nd, const Exp
   if (!expr_equal(parts[1], var)) return false;  // série em outra variável: rota genérica
   long n = 0;
   if (!conv_int_arg(parts[3], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
-  SeriesData data = series(parts[0], parts[1], n, parts[2]);
+  /* [DIFF/DECLARED] sub-rota taylor: restaura f(x) demotado a header (mesmo
+   * conserto do op_taylor) antes de series(); sem isto, diff(taylor(f(x),...))
+   * derivava o header f como constante. */
+  SeriesData data = series(restore_declared_for_solve(parts[0], std::vector<Expression>{parts[1]}),
+                           parts[1], n, parts[2]);
   for (long step = 0; step < order; ++step) {
     data = differentiate_series(data);
     if (data.failure != FailureKind::None || data.expression.is_null()) {
@@ -484,7 +497,11 @@ static bool op_lim(const std::string& name, const sm_parse_ctx& pc,
         direction.kind = DirectionKind::FromAbove;
       }
     }
-    LimitResult r = limit(args[0], limit_point(args[1], args[2], direction));
+    /* [LIM/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a header
+     * f pela sessão (sem isto, lim(f(x),x,0) publicava f, tratando f(x) como
+     * constante em x). Excluída a variável do limite. */
+    LimitResult r = limit(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                          limit_point(args[1], args[2], direction));
     /* Paridade com op_limit: o status tipado (does-not-exist/bounded/unknown) é o nome
      * da ausência — 'limit_unresolved' genérico escondia que lim(1/x,x,0) é provado
      * inexistente, não apenas não-resolvido. */
@@ -502,7 +519,10 @@ static bool op_taylor(const std::string& name, const sm_parse_ctx& pc,
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
     long n = 0;
     if (!conv_int_arg(args[3], 1, &n)) return conv_refuse("taylor_order_not_positive_int");
-    SeriesData data = series(args[0], args[1], n, args[2]);
+    /* [TAYLOR/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a
+     * header f pela sessão antes de series(). Excluída a variável. */
+    SeriesData data = series(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                             args[1], n, args[2]);
     /* data.expression com resíduo O — ver op_taylor (normal_series descarta o O). */
     Expression poly = data.expression;
     if (poly.is_null()) return conv_refuse("taylor_absent");
@@ -519,12 +539,16 @@ static bool op_sum(const std::string& name, const sm_parse_ctx& pc,
     if (args.size() != 4u) return conv_refuse(name == "sum" ? "sum_arity" : "product_arity");
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
     
+      /* [SUM/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a
+       * header f pela sessão (sem isto, sum(f(x),x,1,3) publicava 3*f,
+       * tratando f(x) como constante no índice). Excluído o índice. */
+      const Expression term = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
       if (name == "sum") {
-        const SumOutcome r = evaluate_sum(args[0], args[1], args[2], args[3]);
+        const SumOutcome r = evaluate_sum(term, args[1], args[2], args[3]);
         if (r.resolved() || r.preserved()) { *out = r.value; return true; }
         return conv_refuse("sum_divergent");
       }
-      const ProductOutcome r = evaluate_product(args[0], args[1], args[2], args[3]);
+      const ProductOutcome r = evaluate_product(term, args[1], args[2], args[3]);
       if (r.resolved() || r.preserved()) { *out = r.value; return true; }
       return conv_refuse("product_not_supported");
     
@@ -925,7 +949,9 @@ static bool op_roots(const std::string& name, const sm_parse_ctx& pc,
                     Expression* out) {
     if (args.size() != 2u) return conv_refuse("roots_arity");
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-    RootsResult r = n_roots(args[0], args[1]);
+    /* [ROOTS/DECLARED] restaura f(x) demotado a header f antes de
+     * n_roots. Excluída a variável. */
+    RootsResult r = n_roots(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}), args[1]);
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (r.roots.empty()) return conv_refuse("roots_no_witness");
@@ -953,7 +979,10 @@ static bool op_find_root(const std::string& name, const sm_parse_ctx& pc,
     if (!lo.has_value() || !hi.has_value()) {
       return conv_refuse("find_root_borders_not_rational");
     }
-    FindRootResult r = find_root_bracketed(args[0], args[1], *lo, *hi);
+    /* [FIND_ROOT/DECLARED] restaura f(x) demotado a header f antes de
+     * find_root_bracketed. Excluída a variável. */
+    FindRootResult r = find_root_bracketed(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                                          args[1], *lo, *hi);
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (r.point.empty()) return conv_refuse("find_root_no_witness");
@@ -969,9 +998,13 @@ static bool op_n_sum(const std::string& name, const sm_parse_ctx& pc,
     Expression step = number(1);
     if (args.size() == 5u) step = args[4];
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
+    /* [NSUM/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a
+     * header f pela sessão (sem isto, a amostragem via o header como símbolo
+     * livre). Excluído o índice. */
+    const Expression term = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
     NSumResult r = (name == "n_product")
-                       ? n_product(args[0], args[1], args[2], args[3], step)
-                       : n_sum(args[0], args[1], args[2], args[3], step);
+                       ? n_product(term, args[1], args[2], args[3], step)
+                       : n_sum(term, args[1], args[2], args[3], step);
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (!r.value.trustworthy()) {
@@ -1007,9 +1040,14 @@ static bool op_n_integrate(const std::string& name, const sm_parse_ctx& pc,
         ranges.push_back(
             IteratedRange{items[0], fold_if_pure_numeric(items[1]), fold_if_pure_numeric(items[2])});
       }
+      /* [N_INTEGRATE/DECLARED] paridade CMD≡expressão: restaura f(x)
+       * demotado a header f antes da quadratura. Excluídas as variáveis
+       * das faixas. */
+      std::vector<Expression> range_vars;
+      for (const IteratedRange& rr : ranges) range_vars.push_back(rr.variable);
       NIntegrationResult r;
       
-        r = n_integrate(args[0], ranges);
+        r = n_integrate(restore_declared_for_solve(args[0], range_vars), ranges);
       
       const sm_status fs = map_failure(r.failure);
       if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
@@ -1019,7 +1057,10 @@ static bool op_n_integrate(const std::string& name, const sm_parse_ctx& pc,
     }
     if (args.size() != 4u) return conv_refuse("n_integrate_arity");
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-    NIntegrationResult r = n_integrate(args[0], {IteratedRange{args[1], args[2], args[3]}});
+    /* [N_INTEGRATE/DECLARED] restaura f(x) demotado a header f antes da
+     * quadratura. Excluída a variável. */
+    NIntegrationResult r = n_integrate(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                                       {IteratedRange{args[1], args[2], args[3]}});
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
@@ -1034,7 +1075,10 @@ static bool op_optimize(const std::string& name, const sm_parse_ctx& pc,
      * da ilha jamais devolve Rigorous). minimo_em/escopo/avisos seguem na rota CMD nomeados. */
     if (args.size() != 2u) return conv_refuse("optimize_arity");
     if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-    OptimizationResult r = n_minimize(args[0], {args[1]});
+    /* [OPTIMIZE/DECLARED] restaura f(x) demotado a header f antes de
+     * n_minimize. Excluída a variável. */
+    OptimizationResult r = n_minimize(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                                     {args[1]});
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
     if (!r.value.trustworthy()) return conv_refuse(numeric_status_name(r.status));
@@ -1390,8 +1434,12 @@ static bool op_classify_continuity_at(const std::string& name, const sm_parse_ct
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 3u) return conv_refuse("classify_continuity_at_arity");
+    /* [CONTINUITY/DECLARED] restaura f(x) demotado a header f antes de
+     * classify_continuity_at (que usa limites): sem isto, f(x) demotado era
+     * declarado contínuo como constante. Excluída a variável. */
     const ContinuityReport rep =
-        classify_continuity_at(args[0], args[1], args[2]);
+        classify_continuity_at(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
+                               args[1], args[2]);
     if (rep.failure != FailureKind::None) {
       return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
     }
@@ -1818,7 +1866,11 @@ static bool op_grad(const std::string& name, const sm_parse_ctx& pc,
     std::vector<DiffVar> vars;
     const char* why = nullptr;
     if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-    const GradientResult r = symmath::gradient(args[0], vars);
+    /* [GRAD/DECLARED] restaura f(x) demotado a header f pela sessão (sem isto,
+     * grad(f(x),[x,y]) publicava list(0,0), tratando f(x) como constante).
+     * Excluídas as variáveis do gradiente. */
+    const GradientResult r = symmath::gradient(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.complete()) {
       return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     }
@@ -1838,7 +1890,10 @@ static bool op_jac(const std::string& name, const sm_parse_ctx& pc,
     std::vector<DiffVar> vars;
     const char* why = nullptr;
     if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-    const JacobianResult r = symmath::jacobian(args[0], vars);
+    /* [JAC/DECLARED] mesma restauração do grad: sem isto, jac publicava
+     * zeros nas linhas com f(x) demotado a header. Excluídas as variáveis. */
+    const JacobianResult r = symmath::jacobian(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.complete()) {
       return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     }
@@ -1863,7 +1918,10 @@ static bool op_hess(const std::string& name, const sm_parse_ctx& pc,
     std::vector<DiffVar> vars;
     const char* why = nullptr;
     if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-    const HessianResult r = symmath::hessian(args[0], vars);
+    /* [HESS/DECLARED] mesma restauração do grad: sem isto, hess publicava
+     * zeros com f(x) demotado a header. Excluídas as variáveis. */
+    const HessianResult r = symmath::hessian(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (r.failure != FailureKind::None) { /* componente bloqueado: recusa tipada da lib */
       return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     }
@@ -1890,7 +1948,10 @@ static bool op_divergence(const std::string& name, const sm_parse_ctx& pc,
     std::vector<DiffVar> vars;
     const char* why = nullptr;
     if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-    const VectorFieldOutcome r = symmath::divergence(args[0], vars);
+    /* [DIVERGENCE/DECLARED] mesma restauração do grad: sem isto, divergence
+     * omitia a derivada de f(x) demotado a header. Excluídas as variáveis. */
+    const VectorFieldOutcome r = symmath::divergence(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.ok()) {
       return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     }
@@ -1907,7 +1968,10 @@ static bool op_curl(const std::string& name, const sm_parse_ctx& pc,
     std::vector<DiffVar> vars;
     const char* why = nullptr;
     if (!conv_vars_arg(args[1], &vars, &why)) return conv_refuse(why);
-    const VectorFieldOutcome r = symmath::curl(args[0], vars);
+    /* [CURL/DECLARED] mesma restauração do grad: sem isto, curl publicava
+     * zeros com f(x) demotado a header. Excluídas as variáveis. */
+    const VectorFieldOutcome r = symmath::curl(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.ok()) {
       return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     }
@@ -1922,7 +1986,13 @@ static bool op_scalar_curl(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 4u) return conv_refuse("scalar_curl_arity");
-    const Expression r = symmath::scalar_curl_2d(args[0], args[1], args[2], args[3]);
+    /* [SCALAR_CURL/DECLARED] restaura f(x)/g(y) demotados a header em p e q
+     * (sem isto, scalar_curl(g(y),x^2,x,y) publicava 2*x, omitindo a derivada
+     * de g(y) em y). Excluídas as duas variáveis. */
+    const Expression r = symmath::scalar_curl_2d(
+        restore_declared_for_solve(args[0], std::vector<Expression>{args[2], args[3]}),
+        restore_declared_for_solve(args[1], std::vector<Expression>{args[2], args[3]}),
+        args[2], args[3]);
     if (r.is_null()) {
       /* AUSÊNCIA honesta (critério 7): qualquer derivada fora das regras contamina o TODO —
        * literal append-only próprio da cara (paridade de comunicação <differentiate_absent>). */
@@ -1953,7 +2023,11 @@ static bool op_classify_critical_point(const std::string& name, const sm_parse_c
       return conv_refuse("classify_point_dim_mismatch");
     }
     const Vector point(point_items.begin(), point_items.end());
-    const CriticalPointReport rep = symmath::classify_critical_point(args[0], point, vars);
+    /* [CLASSIFY_CRITICAL_POINT/DECLARED] mesma restauração do grad: sem isto,
+     * f(x) demotado a header era classificado como constante. Excluídas as
+     * variáveis. */
+    const CriticalPointReport rep = symmath::classify_critical_point(
+        restore_declared_for_solve(args[0], diff_var_variables(vars)), point, vars);
     if (rep.failure != FailureKind::None) {
       return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
     }

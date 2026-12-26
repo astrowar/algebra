@@ -1,0 +1,4 @@
+f=function(x)declared: f = function(x)
+eval(divergence([f(x),y],[x,y]))[exato] derivative(f(x),list(1)) + 1
+eval(curl([x,y,f(x)],[x,y,z]))[exato] list(0,-derivative(f(x),list(1)),0)
+q[exato] q

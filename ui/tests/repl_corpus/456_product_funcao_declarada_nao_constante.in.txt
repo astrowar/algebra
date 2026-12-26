@@ -1,0 +1,6 @@
+f=function(x)
+product(f(x),x,1,3)
+eval(product(f(x),x,1,3))
+g=function(y)
+product(g(y),x,1,3)
+q

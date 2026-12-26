@@ -1,0 +1,4 @@
+f=function(x)declared: f = function(x)
+eval(hess(f(x),[x,y]))recusado: entrada invalida para esta operacao <derivative_chain_undetermined>
+eval(hess(x^2+y^2,[x,y]))[exato] list(list(list(2,0),list(0,2)),verified_symmetric)
+q[exato] q

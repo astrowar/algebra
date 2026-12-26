@@ -1,0 +1,4 @@
+g=function(y)declared: g = function(y)
+eval(scalar_curl(g(y),x^2,x,y))[exato] 2 * x - derivative(g(y),list(1))
+eval(scalar_curl(x^2,y^3,x,y))[exato] 0
+q[exato] q
