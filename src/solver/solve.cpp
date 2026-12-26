@@ -26,6 +26,7 @@
 #include "symmath/solver/solve.hpp"
 
 #include <algorithm>
+#include <array>
 #include <optional>
 #include <utility>
 
@@ -1092,6 +1093,102 @@ std::optional<SolutionSet> parametric_monomial_set(const Expression& difference,
   return solved;
 }
 
+// [PARAM-CUBIC] Cubica parametrica A*x^3+B*x^2+C*x+D=0 (D != 0, A != 0) sobre Complex:
+// depressegamento formal x = t - shift (shift = B/3A) e Cardano com v DERIVADO,
+// v = -p/(3u) — nao a segunda raiz cubica principal. A derivacao garante u*v = -p/3
+// por construcao, logo as tres raizes (u+v, omega*u+omega^2*v, omega^2*u+omega*v)
+// satisfazem t^3+pt+q=0 para TODO p != 0 (o risco documentado em exp_complex_family
+// p!=0 — trocar de folha ao tomar duas raizes principais — nao existe aqui). u=0
+// implicaria p=0 (u^3 = -q/2+sqrt(q^2/4+p^3/27) = 0 => p^3=0 por quadratura), por
+// isso p racional zero cai fora (monomial/quadratica em x) e p simbolico publica
+// nonzero(p) — que cobre o degenerado. Somente Complex: sob Real o sinal do
+// discriminante depende do parametro e nao e decidivel simbolicamente.
+std::optional<SolutionSet> parametric_cubic_set(const Expression& difference,
+                                                const Expression& var, SolveDomain domain) {
+  if (domain != SolveDomain::Complex) return std::nullopt;
+  std::array<Expression, 4> coeffs{};
+  std::array<bool, 4> present{};
+  std::vector<Expression> terms;
+  canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
+  if (terms.empty()) terms.push_back(difference);
+  for (const Expression& term : terms) {
+    const Expression folded_term = calc_detail::fold_exact(term);
+    if (monomial_is_rational_zero(folded_term)) continue;
+    const auto read = monomial_term_read(folded_term, var);
+    if (!read || read->first < 0 || read->first > 3) return std::nullopt;
+    const auto degree = static_cast<std::size_t>(read->first);
+    coeffs[degree] = present[degree]
+                         ? calc_detail::fold_exact(make_add({coeffs[degree], read->second}))
+                         : read->second;
+    present[degree] = true;
+  }
+  if (!present[3] || !present[0]) return std::nullopt;
+  const Expression A = coeffs[3];
+  const Expression B = present[2] ? coeffs[2] : number(0);
+  const Expression C = present[1] ? coeffs[1] : number(0);
+  const Expression D = coeffs[0];
+  if (monomial_is_rational_zero(A) || monomial_is_rational_zero(D)) return std::nullopt;
+  const auto div_by = [&](const Expression& numerator, const Expression& denominator) {
+    return calc_detail::fold_exact(numerator / denominator);
+  };
+  const Expression b = div_by(B, A);
+  const Expression c = div_by(C, A);
+  const Expression d = div_by(D, A);
+  const Expression shift = div_by(b, number(3));
+  const Expression p = calc_detail::fold_exact(
+      c - div_by(make_mul({b, b}), number(3)));
+  const Expression q = calc_detail::fold_exact(
+      d - div_by(make_mul({b, c}), number(3)) +
+          div_by(make_mul({number(2), make_mul({b, b, b})}), number(27)));
+  if (monomial_is_rational_zero(p)) return std::nullopt;   // p=0: monomial em t (outras rotas)
+  const Expression disc = calc_detail::fold_exact(
+      make_add({div_by(make_mul({q, q}), number(4)), div_by(make_mul({p, p, p}), number(27))}));
+  const Expression u = make_pow(
+      calc_detail::fold_exact(number(0) - div_by(q, number(2)) + make_pow(disc, rational(1, 2))),
+      rational(1, 3));
+  const Expression v = calc_detail::fold_exact(number(0) - div_by(p, make_mul({number(3), u})));
+  const Expression sqrt3 = make_pow(number(3), rational(1, 2));
+  const Expression imag = imaginary_unit();
+  const auto root_t = [&](const Expression& first, const Expression& second) {
+    return calc_detail::fold_exact(make_add({first, second}));
+  };
+  // omega/omega^2 DISTRIBUIDOS em somas de produtos simples (-1/2*z ± sqrt(3)*z*I):
+  // com omega como fator Add dentro de Mul, o dump imprimia 'mul(-1/2+pow(3,1/2)I,...)'
+  // por justaposição e o render_pretty do REPL caía em fallback verbatim (medido:
+  // solve((a*x+5*x^3-1)==0,x) imprimia as raizes 2/3 cruas). Distribuir preserva o
+  // valor e deixa as tres raizes na mesma forma legivel.
+  const Expression half_neg = rational(-1, 2);
+  const auto omega_term = [&](const Expression& z, bool positive_imag) {
+    return calc_detail::fold_exact(make_add(
+        {make_mul({half_neg, z}),
+         positive_imag ? make_mul({sqrt3, z, imag}) : make_mul({number(-1), sqrt3, z, imag})}));
+  };
+  std::vector<Expression> roots;
+  for (const Expression& t : {root_t(u, v), root_t(omega_term(u, true), omega_term(v, false)),
+                              root_t(omega_term(u, false), omega_term(v, true))})
+    roots.push_back(calc_detail::fold_exact(number(0) - shift + t));
+  // nonzero(p): fator racional != 0 do Mul nao afeta os zeros de p — canonizar para
+  // o unico fator nao-racional (ex.: p=a/5 -> nonzero(a), nao nonzero(a/5)).
+  const auto nonzero_subject_of = [&](const Expression& subject) {
+    if (subject.type() != identity_of(AlgebraicNodeType::Mul)) return subject;
+    std::vector<Expression> factors;
+    canon_flatten(subject, identity_of(AlgebraicNodeType::Mul), factors);
+    std::vector<Expression> symbolic_factors;
+    for (const Expression& factor : factors)
+      if (!factor.try_rational().has_value()) symbolic_factors.push_back(factor);
+    return symbolic_factors.size() == 1 ? symbolic_factors.front() : subject;
+  };
+  SolutionSet solved = closed_set(wrap(var, roots));
+  if (monomial_has_symbol_or_approx(A))
+    solved.conditions = solved.conditions.with(detail::nonzero_canonical(A));
+  if (monomial_has_symbol_or_approx(p))
+    solved.conditions = solved.conditions.with(detail::nonzero_canonical(nonzero_subject_of(p)));
+  TRACE_STEP("solve/parametric_cubic", difference, list(roots),
+             "cubica parametrica Complex: depressegamento formal + Cardano v=-p/(3u) "
+             "(u*v=-p/3 por construcao) => 3 raizes enumeradas sob nonzero(A), nonzero(p)");
+  return solved;
+}
+
 /**
  * @details Resolve uma única recusa paramétrica por casus, Bhaskara formal ou caso linear degenerado, publicando condições de nonzero da líder conforme o domínio.
  * @param refused recusas do canon polinomial
@@ -1125,6 +1222,10 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
     // (-d/c)^(1/n)·ω^k. Real cai fora (sinal indecidível) — helper devolve nullopt.
     if (const auto monomial = parametric_monomial_set(refused.front(), var, domain))
       return monomial;
+    // [PARAM-CUBIC] cubica parametrica geral (A*x^3+B*x^2+C*x+D) sobre Complex:
+    // Cardano v=-p/(3u) apos depressegamento formal. Real cai fora (sinal do
+    // discriminante indecidivel) — helper devolve nullopt.
+    if (const auto cubic = parametric_cubic_set(refused.front(), var, domain)) return cubic;
     return std::nullopt;
   }
   SolutionSet solved = closed_set(wrap(var, *roots));
@@ -1985,7 +2086,8 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
   // internamente (devolve nullopt quando não prova). Zeros de sin/cos/tan são os MESMES sobre ℂ
   // (kπ é real); famílias que exigem ramo ficam atrás das próprias checagens internas das pastas.
   if (refused.size() == 1) {
-    const auto family = solver_detail::trig_family_solution(refused.front(), var);
+    const auto family =
+        solver_detail::trig_family_solution(refused.front(), var, options.domain);
     if (family) return *family;
   }
   if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {

@@ -19,7 +19,8 @@ namespace solver_detail {
  * @return família de soluções com condição de integralidade quando a dobra é reconhecida; nullopt quando nenhuma dobra se aplica.
  */
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
-                                               const Expression& unknown);
+                                               const Expression& unknown,
+                                               SolveDomain domain = SolveDomain::Complex);
 
 }  // namespace solver_detail
 }  // namespace symmath

@@ -74,6 +74,12 @@ SEEDS = [
     S("solve_cubic", "solve(x^3-2==0,x)"),
     S("solve_exp", "solve(exp(x)==2,x)"),
     S("solve_sin", "solve(sin(x)==0,x)"),
+    # Trig aninhado: sin(cos(A*x)) fecha (peeling k=0 sob Real / dois parametros sob
+    # Complex); as somas heterogeneas recusam honestamente (periodos incongruentes) —
+    # o oraculo crash/det aceita as duas respostas; o que se caça é crash/nondet.
+    S("solve_nested_sin_cos", "solve(sin(cos(A*x))==0,x)"),
+    S("solve_nested_hetero", "solve(sin(cos(A*x)+tan(x/3))==0,x)"),
+    S("solve_hetero_flat", "solve(cos(A*x)+tan(x/30)==0,x)"),
     S("solve_complex", "solve(x^2+x+9*I==0,x)"),
     S("solve_ineq", "solve(x^2-4>0,x)"),
     S("solve_sys", "solve([x+y==3,x-y==1],[x,y])"),
@@ -476,6 +482,16 @@ def main():
         for mid, desc, fn in EQUIV_MUTATORS:
             variant = fn(seed["cmd"])
             if variant is None or variant == seed["cmd"]:
+                continue
+            # Ambas recusam com SAIDA IDENTICA (ex.: solve heterogeneo, que nao
+            # fecha em familia): eq(recusa, recusa) sai como 'recusado', nao
+            # 'verdadeiro' — nao e divergencia, e' o oraculo sem sinal. Pular:
+            # recusa identica em ambos os lados nao esconde divergencia.
+            rc_v, out_v, _ = run_case(args.exe, seed["prelude"] + [variant], args.timeout)
+            rc_s, out_s, _ = run_case(args.exe, seed["prelude"] + [seed["cmd"]], args.timeout)
+            # O prompt ecoa o comando (x*A != A*x no eco), entao compara-se o
+            # texto SEM o eco: recusa identica apos remover a linha do comando.
+            if out_v.replace(variant, "", 1) == out_s.replace(seed["cmd"], "", 1) and "recusado" in out_v:
                 continue
             total += 1
             rc, out, _ = run_case(args.exe, seed["prelude"] + [f"eq({variant},{seed['cmd']})"], args.timeout)

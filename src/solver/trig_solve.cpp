@@ -841,6 +841,141 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
   return result;
 }
 
+// ==================== Familia linear simbolica com alvo arbitrario (peeling aninhado) ========
+// Generalizacao do trig_zeros_folder (mesma leitura linear simbolica + condicoes nonzero
+// de zeros_conditions) para alvo v != 0: fn(slope*x+offset) = v. Os angulos-base sao os
+// mesmos de base_angles (arcsin/arccos/arctan + periodo da familia); completude segue a
+// regra DEC-S1=A ja aplicada em gated_family: v racional => Complete, v simbolico =>
+// BranchLimited (ramo do inverso nao provado). |v| > 1 racional em sin/cos => vazio provado.
+std::optional<Expression> fresh_parameter_avoiding(const Expression& unknown,
+                                                   const SymbolicLinear& linear,
+                                                   const std::vector<Expression>& avoid) {
+  for (const char* name : {"k", "n"}) {
+    const Expression candidate = symbol(name);
+    if (candidate == unknown) continue;
+    if (mentions(linear.slope, candidate)) continue;
+    if (!linear.offset.is_null() && mentions(linear.offset, candidate)) continue;
+    bool clash = false;
+    for (const Expression& item : avoid)
+      if (!item.is_null() && mentions(item, candidate)) { clash = true; break; }
+    if (!clash) return candidate;
+  }
+  return std::nullopt;
+}
+
+std::optional<SolutionSet> trig_linear_family_folder(const Expression& difference,
+                                                     const Expression& unknown, FnKind kind,
+                                                     const std::vector<Expression>& extra_params) {
+  std::vector<Expression> rest;
+  Expression argument;
+  Rational coefficient{1};
+  if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
+    return std::nullopt;
+  std::optional<Expression> value;
+  if (const auto literal = literal_rhs(rest)) {
+    const auto fraction = literal->try_rational();
+    if (!fraction) return std::nullopt;
+    if (coefficient.is_one()) {
+      value = *literal;
+    } else if (const auto divided = canon_rat_div(*fraction, coefficient)) {
+      value = canon_rat_expr(*divided);
+    } else {
+      return std::nullopt;
+    }
+  } else {
+    value = symbolic_rhs(rest);
+    if (!coefficient.is_one())
+      value = simplify(make_mul({*value, canon_rat_expr(*canon_rat_div(Rational{1}, coefficient))}));
+  }
+  if (kind != FnKind::Tan)
+    if (const auto value_literal = value->try_rational(); value_literal)
+      if (const auto empty = proved_out_of_range(
+              std::optional<Expression>{canon_rat_expr(*value_literal)}, difference,
+              "solve/linear_family"))
+        return empty;
+  const auto linear = read_symbolic_linear(argument, unknown);
+  if (!linear) return std::nullopt;
+  const auto param = fresh_parameter_avoiding(unknown, *linear, extra_params);
+  if (!param) return std::nullopt;   // binder capturado: ausencia honesta, jamais fabricar
+  const Expression shift = kind == FnKind::Tan ? pi() * *param : number(2) * pi() * *param;
+  std::vector<Expression> angles;
+  if (kind == FnKind::Sin) {
+    const Expression arc = arcsin(*value);
+    angles = {arc + shift, pi() - arc + shift};
+  } else if (kind == FnKind::Cos) {
+    const Expression arc = arccos(*value);
+    angles = {arc + shift, -arc + shift};
+  } else {
+    angles = {arctan(*value) + shift};
+  }
+  SolutionSet result;
+  for (const Expression& angle : angles) {
+    const Expression shifted = linear->offset.is_null() ? angle : angle - linear->offset;
+    result.solutions.push_back({Replacement{unknown, shifted / linear->slope}});
+  }
+  result.conditions = zeros_conditions(*param, *linear);
+  // Parametros inteiros externos (ex.: o k do alvo pi*k do peeling aninhado) tambem sao
+  // obrigacoes da familia: publicar so o parametro da rede deixaria k livre de tipo.
+  for (const Expression& extra : extra_params)
+    if (!result.conditions.has_integer(extra)) result.conditions = result.conditions.with(integer(extra));
+  result.status = value->try_rational().has_value() ? SolveStatus::Complete
+                                                    : SolveStatus::BranchLimited;
+  TRACE_STEP("solve/linear_family", difference, Expression(),
+             result.status == SolveStatus::Complete ? k_complete_note : k_branch_note);
+  return result;
+}
+
+// ==================== Trig aninhado de zeros: outer(fn(x)) = 0 ================================
+// PROVA (dominios): outer(u)=0 com u=sin/cos(theta) — sin(u)=0 e tan(u)=0 dao u=pi*k
+// (k inteiro); cos(u)=0 da u=pi/2+pi*k. Sob REAL, |u|<=1 (sin/cos acotados): pi*|k|>1 p/
+// |k|>=1 e |pi/2+pi*k|>=pi/2>1 sempre, logo sin/tan aninhados reduzem ao unico ramo k=0,
+// ou seja inner(theta)=0 (trig_zeros_folder, Complete provado), e cos aninhado nao tem
+// solucao alguma (Complete+vazio provado). Sob COMPLEX (padrao do adaptador) sin/cos sao
+// nao-acotados: os alvos pi*k e pi/2+pi*k ficam TODOS em jogo, e o peeling geral publica
+// a familia de dois parametros via trig_linear_family_folder com BranchLimited (ramo do
+// inverso nao provado — mesma regra DEC-S1=A de gated_family). Nunca se reduz sob Complex
+// usando a cota real: seria um Complete fabricado.
+std::optional<SolutionSet> trig_nested_zero_folder(const Expression& difference,
+                                                   const Expression& unknown,
+                                                   SolveDomain domain) {
+  for (const FnKind outer : {FnKind::Sin, FnKind::Cos, FnKind::Tan}) {
+    std::vector<Expression> rest;
+    Expression argument;
+    Rational coefficient{1};
+    if (!split_trig_difference(difference, outer, unknown, true, rest, argument, coefficient))
+      continue;
+    const auto literal = literal_rhs(rest);
+    const auto rhs = literal ? literal->try_rational() : std::nullopt;
+    if (!rhs || !rhs->is_zero()) continue;   // escopo: so outer(...) = 0 (c!=0 fica fora)
+    if (argument.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(argument) != 1)
+      continue;
+    const FnKind inner_kind = argument.fn_kind();
+    if (inner_kind != FnKind::Sin && inner_kind != FnKind::Cos) continue;
+    const Expression inner_argument = ast_arg_at(argument, 0);
+    if (!mentions(inner_argument, unknown)) continue;
+    const auto linear = read_symbolic_linear(inner_argument, unknown);
+    if (!linear) continue;   // theta nao-linear: fora (Boundary SLD-07)
+    if (domain == SolveDomain::Real) {
+      if (outer == FnKind::Cos) {
+        SolutionSet proved_empty;
+        proved_empty.status = SolveStatus::Complete;   // prova de vaziez no cabecalho acima
+        TRACE_STEP("solve/nested_zero_family", difference, Expression(),
+                   "NESTED-REAL: cos(sin/cos(theta))=0 exige u=pi/2+pi*k com |u|>=pi/2>1, "
+                   "incompativel com |sin/cos|<=1 => Complete+vazio provado");
+        return proved_empty;
+      }
+      return trig_zeros_folder(make_fn(inner_kind, {inner_argument}), unknown, inner_kind);
+    }
+    const auto outer_param = fresh_parameter(unknown, *linear);
+    if (!outer_param) continue;   // binder capturado: ausencia honesta
+    const Expression target =
+        outer == FnKind::Cos ? pi() / number(2) + pi() * *outer_param : pi() * *outer_param;
+    return trig_linear_family_folder(make_fn(inner_kind, {inner_argument}) - target, unknown,
+                                     inner_kind, {*outer_param});
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 // Boundary SLD-07 (ausência nomeada pinada em tests sld07_trig_composition_absence_pinned):
@@ -849,7 +984,7 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
 // dono escalada). O NotSupported honesto que sobra é o desfecho CONTRATO desta unidade,
 // nunca uma lacuna a fechar silenciosamente.
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
-                                               const Expression& unknown) {
+                                               const Expression& unknown, SolveDomain domain) {
   // Ordem canônica do despacho: dobras mono-termo (argumento NUA) primeiro — são o caso mais
   // específico — depois o argumento afim (que também casa a=1,b=0, mas sempre perde p/ o mono)
   // e por último as famílias de ZEROS simólico-lineares (sub-lote D: só atingidas quando o
@@ -866,7 +1001,10 @@ std::optional<SolutionSet> trig_family_solution(const Expression& difference,
   // mantida após o afim por legibilidade (caso mais específico antes dos famílias simbólicos).
   if (const auto solved = trig_harmonic_zeros_folder(difference, unknown)) return solved;
   if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Sin)) return solved;
-  return trig_zeros_folder(difference, unknown, FnKind::Cos);
+  if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Cos)) return solved;
+  // Trig aninhado de zeros outer(sin/cos(theta))=0: peeling do ramo k=0 sob Real (cota
+  // |sin/cos|<=1) ou peeling geral em dois parametros sob Complex (BranchLimited).
+  return trig_nested_zero_folder(difference, unknown, domain);
 }
 
 }  // namespace solver_detail
