@@ -429,4 +429,120 @@ std::size_t hash_expression_impl(const Expression& expression) {
 
 std::size_t expression_hash(const Expression& expression) { return hash_expression_impl(expression); }
 
+namespace {
+using Binding = std::pair<Identifier, Identifier>;  // ligante esquerdo -> ligante direito
+bool symbol_alpha_equal(const Expression& left, const Expression& right,
+                        const std::vector<Binding>& bindings) {
+  for (auto it = bindings.rbegin(); it != bindings.rend(); ++it)  // sombra: último vence
+    if (it->first == left.symbol_identity())
+      return it->second == right.symbol_identity();
+  return left.symbol_identity() == right.symbol_identity();
+}
+bool payload_alpha_equal(const Expression& left, const Expression& right) {
+  // Mesmos discriminantes de expr_equal, exceto Symbol (via bindings).
+  if (is_kind(left.type(), NumericNodeType::Rational))
+    return left.rational_value() == right.rational_value();
+  if (is_kind(left.type(), NumericNodeType::Approximate)) {
+    std::uint64_t a = 0, b = 0;
+    const double left_value = left.numeric_payload();
+    const double right_value = right.numeric_payload();
+    std::memcpy(&a, &left_value, 8);
+    std::memcpy(&b, &right_value, 8);
+    return a == b;
+  }
+  if (is_kind(left.type(), NumericNodeType::Extended))
+    return extended_kind_of(left) == extended_kind_of(right);
+  if (is_kind(left.type(), FunctionalNodeType::Fn))
+    return left.fn_kind() == right.fn_kind() &&
+           left.node()->fn_payload_ref().identity == right.node()->fn_payload_ref().identity;
+  if (is_any_of(left.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    const auto lk = is_kind(left.type(), LogicNodeType::Relation) ? relation_kind_of(left)
+                                                                  : logic_op_of(left);
+    const auto rk = is_kind(right.type(), LogicNodeType::Relation) ? relation_kind_of(right)
+                                                                    : logic_op_of(right);
+    return lk == rk;
+  }
+  if (is_kind(left.type(), LogicNodeType::Boolean))
+    return bool_value_of(left) == bool_value_of(right);
+  return true;
+}
+bool alpha_impl(const Expression& left, const Expression& right,
+                const std::vector<Binding>& bindings) {
+  if (left.is_null() || right.is_null()) return left.is_null() && right.is_null();
+  if (left.type() != right.type()) return false;
+  if (!payload_alpha_equal(left, right)) return false;
+  if (is_kind(left.type(), AtomicNodeType::Symbol))
+    return symbol_alpha_equal(left, right, bindings);
+  if (is_kind(left.type(), AtomicNodeType::Constant))
+    return left.symbol_identity() == right.symbol_identity();
+  if (is_kind(left.type(), FunctionalNodeType::Lambda) && ast_arg_count(left) > 0 &&
+      ast_arg_count(right) > 0) {
+    bool all_params = true;
+    for (std::size_t i = 0; i + 1 < ast_arg_count(left); ++i)
+      if (ast_arg_at(left, i).type() != identity_of(AtomicNodeType::Symbol)) all_params = false;
+    for (std::size_t i = 0; i + 1 < ast_arg_count(right); ++i)
+      if (ast_arg_at(right, i).type() != identity_of(AtomicNodeType::Symbol)) all_params = false;
+    if (all_params && ast_arg_count(left) == ast_arg_count(right)) {
+      std::vector<Binding> inner = bindings;
+      for (std::size_t i = 0; i + 1 < ast_arg_count(left); ++i)
+        inner.push_back({ast_arg_at(left, i).symbol_identity(),
+                         ast_arg_at(right, i).symbol_identity()});
+      return alpha_impl(ast_arg_at(left, ast_arg_count(left) - 1),
+                        ast_arg_at(right, ast_arg_count(right) - 1), inner);
+    }
+  }
+  if (is_any_of(left.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
+      ast_arg_count(left) == 2 && ast_arg_count(right) == 2 &&
+      is_list(ast_arg_at(left, 1)) && is_list(ast_arg_at(right, 1)) &&
+      ast_arg_count(ast_arg_at(left, 1)) == 3 && ast_arg_count(ast_arg_at(right, 1)) == 3) {
+    const Expression li = ast_arg_at(ast_arg_at(left, 1), 0);
+    const Expression ri = ast_arg_at(ast_arg_at(right, 1), 0);
+    if (li.type() == identity_of(AtomicNodeType::Symbol) &&
+        ri.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Binding> inner = bindings;
+      inner.push_back({li.symbol_identity(), ri.symbol_identity()});
+      return alpha_impl(ast_arg_at(left, 0), ast_arg_at(right, 0), inner) &&
+             alpha_impl(ast_arg_at(ast_arg_at(left, 1), 1), ast_arg_at(ast_arg_at(right, 1), 1), bindings) &&
+             alpha_impl(ast_arg_at(ast_arg_at(left, 1), 2), ast_arg_at(ast_arg_at(right, 1), 2), bindings);
+    }
+  }
+  if (is_kind(left.type(), CalculusNodeType::Integral) &&
+      ast_arg_count(left) == ast_arg_count(right) &&
+      (ast_arg_count(left) == 2 || ast_arg_count(left) == 4)) {
+    const Expression lv = ast_arg_at(left, 1);
+    const Expression rv = ast_arg_at(right, 1);
+    if (lv.type() == identity_of(AtomicNodeType::Symbol) &&
+        rv.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Binding> inner = bindings;
+      inner.push_back({lv.symbol_identity(), rv.symbol_identity()});
+      if (!alpha_impl(ast_arg_at(left, 0), ast_arg_at(right, 0), inner)) return false;
+      for (std::size_t slot = 2; slot < ast_arg_count(left); ++slot)
+        if (!alpha_impl(ast_arg_at(left, slot), ast_arg_at(right, slot), bindings)) return false;
+      return true;
+    }
+  }
+  if (is_kind(left.type(), CalculusNodeType::Series) && ast_arg_count(left) == 4 &&
+      ast_arg_count(right) == 4) {
+    const Expression lv = ast_arg_at(left, 1);
+    const Expression rv = ast_arg_at(right, 1);
+    if (lv.type() == identity_of(AtomicNodeType::Symbol) &&
+        rv.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Binding> inner = bindings;
+      inner.push_back({lv.symbol_identity(), rv.symbol_identity()});
+      return alpha_impl(ast_arg_at(left, 0), ast_arg_at(right, 0), inner) &&
+             alpha_impl(ast_arg_at(left, 2), ast_arg_at(right, 2), bindings) &&
+             alpha_impl(ast_arg_at(left, 3), ast_arg_at(right, 3), bindings);
+    }
+  }
+  if (ast_arg_count(left) != ast_arg_count(right)) return false;
+  for (std::size_t i = 0; i < ast_arg_count(left); ++i)
+    if (!alpha_impl(ast_arg_at(left, i), ast_arg_at(right, i), bindings)) return false;
+  return true;
+}
+}  // namespace
+
+bool alpha_equivalent(const Expression& left, const Expression& right) {
+  return alpha_impl(left, right, {});
+}
+
 }  // namespace symmath

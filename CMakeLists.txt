@@ -131,6 +131,7 @@ add_library(symmath
   src/core/node/node_identity.cpp   # [NODES] NodeFamily/NodeIdentity <-> NodeType (docs/nodes.md)
   src/core/node/node_properties.cpp   # [NODES] tabela central de NodeProperties (docs/nodes.md)
   src/core/node/node_descriptor.cpp    # [NODES-PASSO2] registro central de NodeDescriptors (docs/nodes_passo2.md §4)
+  src/core/free_symbols.cpp            # [NODES-PASSO2] fachada pública de símbolos livres cientes de ligantes (docs/nodes_passo2.md §8)
   src/algebra/expand.cpp
   src/algebra/factor.cpp
   src/algebra/expand_factor_detail.cpp
@@ -364,6 +365,7 @@ symmath_add_family(symmath_contract_core contract_core "core"
   tests/core_node_identity_test.cpp  # [NODES] NodeFamily/NodeIdentity + NodeProperties (docs/nodes.md)
   tests/core_node_descriptor_test.cpp  # [NODES-PASSO2] validação de identidade + descritores + propriedades (docs/nodes_passo2.md §1–§3, §5)
   tests/core_node_audit_test.cpp       # [NODES-PASSO2] invariantes dos novos nós + hash/ordem (docs/nodes_passo2.md §4–§5, §7)
+  tests/core_bound_variables_test.cpp  # [NODES-PASSO2] variáveis ligadas: alfa/substitute/binders (docs/nodes_passo2.md §8)
   tests/core_domain_contracts_test.cpp     # [ports-domain-contracts] D01/D04/N1 domain holes ported from the retired external verifier
   tests/core_stack_budget_test.cpp
   tests/core_foundation_c30_test.cpp          # [cases-c30] camada-core tsv ciclo-30

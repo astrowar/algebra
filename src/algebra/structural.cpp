@@ -5,7 +5,9 @@
 // (politica registrada, §BUG F3c). n_evaluate agora e
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "internal/ast_args.hpp"
+#include "internal/free_symbols.hpp"
 #include "symmath/algebra/structural.hpp"
+#include "symmath/core/identifier_generator.hpp"
 #include "symmath/algebra/simplify.hpp"
 
 #include "algebra/simplify_detail.hpp"
@@ -83,12 +85,47 @@ Expression replace_children(const Expression& expression,
  * @param replacements Pares origem e substituto aplicados.
  * @return Substituto quando a própria expressão casa; caso contrário, os filhos substituídos recursivamente.
  */
+namespace {
+// Substituições cuja origem não é o ligante (ocorrências livres no corpo).
+std::vector<Replacement> filter_binder(const std::vector<Replacement>& replacements,
+                                       const Expression& binder) {
+  std::vector<Replacement> open;
+  for (const Replacement& replacement : replacements)
+    if (!expr_equal(replacement.from, binder)) open.push_back(replacement);
+  return open;
+}
+// Binder de Sum/Product/Integral/Series; devolve 0=nenhum, 1=Sum/Product,
+// 2=Integral, 3=Series e o símbolo ligado em `binder`.
+enum class BinderKind { None, SumProduct, Integral, Series };
+BinderKind binder_kind_of(const Expression& expression, Expression& binder) {
+  if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
+      ast_arg_count(expression) == 2 && is_list(ast_arg_at(expression, 1)) &&
+      ast_arg_count(ast_arg_at(expression, 1)) == 3) {
+    binder = ast_arg_at(ast_arg_at(expression, 1), 0);
+    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::SumProduct
+                                                                : BinderKind::None;
+  }
+  if (is_kind(expression.type(), CalculusNodeType::Integral) &&
+      (ast_arg_count(expression) == 2 || ast_arg_count(expression) == 4)) {
+    binder = ast_arg_at(expression, 1);
+    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::Integral
+                                                                : BinderKind::None;
+  }
+  if (is_kind(expression.type(), CalculusNodeType::Series) && ast_arg_count(expression) == 4) {
+    binder = ast_arg_at(expression, 1);
+    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::Series
+                                                                : BinderKind::None;
+  }
+  return BinderKind::None;
+}
+}  // namespace
+
 Expression replace_deep(const Expression& expression,
                         const std::vector<Replacement>& replacements) {
   if (expression.is_null()) return expression;
   if (is_kind(expression.type(), FunctionalNodeType::Lambda) && ast_arg_count(expression) > 0) {
-    // Parâmetros ligados (filhos menos o corpo): substituição cujo `from` é um
-    // deles NÃO desce no corpo — a ocorrência é ligada, não livre (capture evitada).
+    // Parâmetros ligados (filhos menos o corpo): substituição cuja `from` é um
+    // deles NÃO desce no corpo — a ocorrência é ligada, não livre.
     std::vector<Replacement> open;
     for (const Replacement& replacement : replacements) {
       bool bound = false;
@@ -101,15 +138,66 @@ Expression replace_deep(const Expression& expression,
       if (!bound) open.push_back(replacement);
     }
     if (open.empty()) return expression;
-    const Expression body = replace_deep(ast_arg_at(expression, ast_arg_count(expression) - 1), open);
-    if (body == ast_arg_at(expression, ast_arg_count(expression) - 1)) return expression;
-    std::vector<Expression> rebuilt;
-    for (std::size_t i = 0; i + 1 < ast_arg_count(expression); ++i) rebuilt.push_back(ast_arg_at(expression, i));
-    rebuilt.push_back(body);
+    // Capture-avoiding: se um `to` contém livremente um parâmetro ligado, o
+    // parâmetro é renomeado (alfa) antes de aplicar `open` no corpo — ex.:
+    // λ(x).x+y com y→x vira λ(x#0).x#0+x, sem capturar o x livre introduzido.
+    std::vector<Expression> new_params;
+    for (std::size_t i = 0; i + 1 < ast_arg_count(expression); ++i)
+      new_params.push_back(ast_arg_at(expression, i));
+    Expression body = ast_arg_at(expression, ast_arg_count(expression) - 1);
+    for (std::size_t i = 0; i < new_params.size(); ++i) {
+      const Expression param = new_params[i];
+      if (param.type() != identity_of(AtomicNodeType::Symbol)) continue;
+      bool capture = false;
+      for (const Replacement& replacement : open)
+        if (mentions_symbol(replacement.to, param)) capture = true;
+      if (!capture) continue;
+      unsigned long long counter = 0;
+      Identifier fresh;
+      do {
+        fresh = IdentifierGenerator(param.symbol_identity(), counter++).generate();
+      } while (internal::id_in(internal::free_symbols_of(body), fresh));
+      body = replace_deep(body, {Replacement{param, symbol(fresh)}});
+      new_params[i] = symbol(fresh);
+    }
+    const Expression new_body = replace_deep(body, open);
+    if (new_body == body) {
+      bool renamed = false;
+      for (std::size_t i = 0; i < new_params.size(); ++i)
+        renamed = renamed || !(new_params[i] == ast_arg_at(expression, i));
+      if (!renamed) return expression;
+    }
+    std::vector<Expression> rebuilt = new_params;
+    rebuilt.push_back(new_body);
     return Expression(rebuild_node(expression, rebuilt, "substitute"));
   }
   for (const Replacement& replacement : replacements)
     if (expr_equal(expression, replacement.from)) return replacement.to;
+  // Binders de cálculo: o corpo não recebe substituições do ligante; limites,
+  // ponto de expansão e ordem são livres e recebem todas.
+  Expression binder;
+  const BinderKind binder_kind = binder_kind_of(expression, binder);
+  if (binder_kind != BinderKind::None) {
+    const std::vector<Replacement> open = filter_binder(replacements, binder);
+    const Expression new_body = replace_deep(ast_arg_at(expression, 0), open);
+    if (binder_kind == BinderKind::SumProduct) {
+      const Expression new_lo = replace_deep(ast_arg_at(ast_arg_at(expression, 1), 1), replacements);
+      const Expression new_hi = replace_deep(ast_arg_at(ast_arg_at(expression, 1), 2), replacements);
+      if (new_body == ast_arg_at(expression, 0) && new_lo == ast_arg_at(ast_arg_at(expression, 1), 1) &&
+          new_hi == ast_arg_at(ast_arg_at(expression, 1), 2))
+        return expression;
+      return Expression(rebuild_node(expression, {new_body, list({binder, new_lo, new_hi})},
+                                     "substitute"));
+    }
+    std::vector<Expression> rebuilt{new_body, binder};
+    for (std::size_t slot = 2; slot < ast_arg_count(expression); ++slot)
+      rebuilt.push_back(replace_deep(ast_arg_at(expression, slot), replacements));
+    bool changed = !(rebuilt[0] == ast_arg_at(expression, 0));
+    for (std::size_t slot = 2; slot < rebuilt.size(); ++slot)
+      changed = changed || !(rebuilt[slot] == ast_arg_at(expression, slot));
+    if (!changed) return expression;
+    return Expression(rebuild_node(expression, rebuilt, "substitute"));
+  }
   return replace_children(expression, replacements);
 }
 

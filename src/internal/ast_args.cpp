@@ -170,33 +170,128 @@ bool mentions(const Expression& expr, const Expression& needle) {
  * @param symbol Símbolo buscado por identidade.
  * @return Verdadeiro quando algum nó Symbol tem a identidade de `symbol` (constantes não casam).
  */
-bool mentions_symbol(const Expression& expr, const Expression& symbol) {
-  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return expr.symbol_identity() == symbol.symbol_identity();
+namespace {
+bool identifier_in(const std::vector<Identifier>& ids, const Identifier& id) {
+  for (const Identifier& known : ids)
+    if (known == id) return true;
+  return false;
+}
+// Binder de Sum/Product/Integral/Series: devolve o símbolo ligado, o índice do
+// corpo e os índices de filhos livres (limites/ponto de expansão). false se o
+// nó não é binder ou o ligante não é Symbol.
+bool binder_of(const Expression& expr, Expression& binder, std::vector<std::size_t>& free_slots) {
+  free_slots.clear();
+  if (is_any_of(expr.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
+      ast_arg_count(expr) == 2 && is_list(ast_arg_at(expr, 1)) &&
+      ast_arg_count(ast_arg_at(expr, 1)) == 3) {
+    binder = ast_arg_at(ast_arg_at(expr, 1), 0);
+    if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
+    free_slots = {1, 1, 1, 2};  // slots codificados abaixo por (filho, subslot)
+    return true;
+  }
+  if (is_kind(expr.type(), CalculusNodeType::Integral) &&
+      (ast_arg_count(expr) == 2 || ast_arg_count(expr) == 4)) {
+    binder = ast_arg_at(expr, 1);
+    if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
+    free_slots = {2, 3};  // limites (só no definido) são livres; corpo é o slot 0
+    return true;
+  }
+  if (is_kind(expr.type(), CalculusNodeType::Series) && ast_arg_count(expr) == 4) {
+    binder = ast_arg_at(expr, 1);
+    if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
+    free_slots = {2, 3};  // ponto de expansão e ordem são livres; corpo é o slot 0
+    return true;
+  }
+  return false;
+}
+bool mentions_symbol_bound(const Expression& expr, const Expression& symbol,
+                           const std::vector<Identifier>& bound) {
+  if (expr.is_null()) return false;
+  if (expr.type() == identity_of(AtomicNodeType::Symbol))
+    return expr.symbol_identity() == symbol.symbol_identity() &&
+           !identifier_in(bound, expr.symbol_identity());
   if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0) {
-    // Parâmetros ligados (todos os filhos menos o último, o corpo): ocorrência
-    // do símbolo neles é ligada, não livre — não conta como menção.
+    std::vector<Identifier> inner = bound;
     for (std::size_t i = 0; i + 1 < ast_arg_count(expr); ++i)
-      if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol) &&
-          ast_arg_at(expr, i).symbol_identity() == symbol.symbol_identity())
-        return false;
+      if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol))
+        inner.push_back(ast_arg_at(expr, i).symbol_identity());
+    return mentions_symbol_bound(ast_arg_at(expr, ast_arg_count(expr) - 1), symbol, inner);
+  }
+  Expression binder;
+  std::vector<std::size_t> free_slots;
+  if (binder_of(expr, binder, free_slots)) {
+    std::vector<Identifier> inner = bound;
+    inner.push_back(binder.symbol_identity());
+    if (binder.symbol_identity() == symbol.symbol_identity()) {
+      // O alvo é o ligante: só os filhos livres contam.
+      if (is_any_of(expr.type(), CalculusNodeType::Sum, CalculusNodeType::Product)) {
+        for (std::size_t sub : {1u, 2u})
+          if (mentions_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), symbol, bound)) return true;
+      } else {
+        for (std::size_t slot : free_slots)
+          if (slot < ast_arg_count(expr) &&
+              mentions_symbol_bound(ast_arg_at(expr, slot), symbol, bound))
+            return true;
+      }
+      return false;
+    }
+    if (mentions_symbol_bound(ast_arg_at(expr, 0), symbol, inner)) return true;
+    if (is_any_of(expr.type(), CalculusNodeType::Sum, CalculusNodeType::Product)) {
+      for (std::size_t sub : {1u, 2u})
+        if (mentions_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), symbol, bound)) return true;
+    } else {
+      for (std::size_t slot : free_slots)
+        if (slot < ast_arg_count(expr) && mentions_symbol_bound(ast_arg_at(expr, slot), symbol, bound))
+          return true;
+    }
+    return false;
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (mentions_symbol(ast_arg_at(expr, i), symbol)) return true;
+    if (mentions_symbol_bound(ast_arg_at(expr, i), symbol, bound)) return true;
   return false;
+}
+bool has_free_symbol_bound(const Expression& expr, const std::vector<Identifier>& bound) {
+  if (expr.is_null()) return false;
+  if (expr.type() == identity_of(AtomicNodeType::Symbol))
+    return !identifier_in(bound, expr.symbol_identity());
+  if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0) {
+    std::vector<Identifier> inner = bound;
+    for (std::size_t i = 0; i + 1 < ast_arg_count(expr); ++i)
+      if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol))
+        inner.push_back(ast_arg_at(expr, i).symbol_identity());
+    return has_free_symbol_bound(ast_arg_at(expr, ast_arg_count(expr) - 1), inner);
+  }
+  Expression binder;
+  std::vector<std::size_t> free_slots;
+  if (binder_of(expr, binder, free_slots)) {
+    std::vector<Identifier> inner = bound;
+    inner.push_back(binder.symbol_identity());
+    if (has_free_symbol_bound(ast_arg_at(expr, 0), inner)) return true;
+    if (is_any_of(expr.type(), CalculusNodeType::Sum, CalculusNodeType::Product)) {
+      for (std::size_t sub : {1u, 2u})
+        if (has_free_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), bound)) return true;
+    } else {
+      for (std::size_t slot : free_slots)
+        if (slot < ast_arg_count(expr) && has_free_symbol_bound(ast_arg_at(expr, slot), bound))
+          return true;
+    }
+    return false;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (has_free_symbol_bound(ast_arg_at(expr, i), bound)) return true;
+  return false;
+}
+}  // namespace
+
+bool mentions_symbol(const Expression& expr, const Expression& symbol) {
+  return mentions_symbol_bound(expr, symbol, {});
 }
 
 /**
  * @details Testa se uma expressão contém algum símbolo livre.
  * @return Verdadeiro quando algum nó é Symbol, em qualquer profundidade.
  */
-bool has_free_symbol(const Expression& expr) {
-  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return true;
-  if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0)
-    return has_free_symbol(ast_arg_at(expr, ast_arg_count(expr) - 1));  // só o corpo: parâmetros são ligados
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (has_free_symbol(ast_arg_at(expr, i))) return true;
-  return false;
-}
+bool has_free_symbol(const Expression& expr) { return has_free_symbol_bound(expr, {}); }
 
 /**
  * @details Testa se uma expressão contém algum nó de função, em qualquer profundidade.

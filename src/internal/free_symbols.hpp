@@ -49,6 +49,45 @@ inline void collect_free_into(const Expression& expression,
     collect_free_into(ast_arg_at(expression, count - 1), inner, out);
     return;
   }
+  // Binders de calculo: Sum/Product ligam o indice (arg1[0]); Integral/Series
+  // ligam a variavel (arg1). O corpo e analisado com o ligante ligado; limites,
+  // ponto de expansao e ordem permanecem livres.
+  if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
+      ast_arg_count(expression) == 2 && is_list(ast_arg_at(expression, 1)) &&
+      ast_arg_count(ast_arg_at(expression, 1)) == 3) {
+    const Expression index = ast_arg_at(ast_arg_at(expression, 1), 0);
+    if (index.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Identifier> inner = bound;
+      inner.push_back(index.symbol_identity());
+      collect_free_into(ast_arg_at(expression, 0), inner, out);
+      collect_free_into(ast_arg_at(ast_arg_at(expression, 1), 1), bound, out);
+      collect_free_into(ast_arg_at(ast_arg_at(expression, 1), 2), bound, out);
+      return;
+    }
+  }
+  if (is_kind(expression.type(), CalculusNodeType::Integral) &&
+      (ast_arg_count(expression) == 2 || ast_arg_count(expression) == 4)) {
+    const Expression variable = ast_arg_at(expression, 1);
+    if (variable.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Identifier> inner = bound;
+      inner.push_back(variable.symbol_identity());
+      collect_free_into(ast_arg_at(expression, 0), inner, out);
+      for (std::size_t slot = 2; slot < ast_arg_count(expression); ++slot)
+        collect_free_into(ast_arg_at(expression, slot), bound, out);
+      return;
+    }
+  }
+  if (is_kind(expression.type(), CalculusNodeType::Series) && ast_arg_count(expression) == 4) {
+    const Expression variable = ast_arg_at(expression, 1);
+    if (variable.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Identifier> inner = bound;
+      inner.push_back(variable.symbol_identity());
+      collect_free_into(ast_arg_at(expression, 0), inner, out);
+      collect_free_into(ast_arg_at(expression, 2), bound, out);
+      collect_free_into(ast_arg_at(expression, 3), bound, out);
+      return;
+    }
+  }
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     collect_free_into(ast_arg_at(expression, i), bound, out);
 }

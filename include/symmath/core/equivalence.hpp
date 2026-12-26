@@ -103,4 +103,16 @@ SYMMATH_API bool structural_less(const Expression& left, const Expression& right
  */
 SYMMATH_API std::size_t expression_hash(const Expression& expression);
 
+/**
+ * @details Equivalência alfa: igual a expr_equal, mas parâmetros de Lambda e
+ *          ligantes de Sum/Product/Integral/Series podem ser renomeados
+ *          consistentemente (docs/nodes_passo2.md §10). Separa equivalência
+ *          alfa de igualdade estrutural: lambda(x).x e lambda(y).y são
+ *          alfa-equivalentes, mas não expr_equal.
+ * @param left Primeira expressão.
+ * @param right Segunda expressão.
+ * @return true quando renomeação alfa de variáveis ligadas as iguala.
+ */
+SYMMATH_API bool alpha_equivalent(const Expression& left, const Expression& right);
+
 }  // namespace symmath
