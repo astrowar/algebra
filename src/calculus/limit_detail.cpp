@@ -1530,6 +1530,68 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   if (const auto lhopital = lhopital_rational(expression, variable, target, direction, budget,
                                               lhopital_depth))
     return *lhopital;
+  // [LOG/EXP-AT-FINITE] exp(u) e log(u) via o limite interno u: exp é homeomorfismo
+  // da reta estendida (u -> +inf => +inf; u -> -inf => 0; u sem limite => exp(u)
+  // sem limite). log(u) -> +inf quando u -> +inf; log(u) -> -inf quando u -> 0
+  // POR CIMA (sinal de aproximação decidido pela primeira derivada não-nula de u
+  // no alvo: sinal de u(t+h) ~ f^(k)(t)·h^k/k!). u -> 0 por baixo ou u -> -inf:
+  // domínio real vazio na lateral — ausência honesta, nunca palpite.
+  if (lhopital_depth < 3 && expression.type() == identity_of(FunctionalNodeType::Fn) &&
+      ast_arg_count(expression) == 1) {
+    const Expression inner_arg = ast_arg_at(expression, 0);
+    if (expression.fn_kind() == FnKind::Exp || expression.fn_kind() == FnKind::Log) {
+      const PointResult inner =
+          finite_limit(inner_arg, variable, target, direction, budget, lhopital_depth + 1);
+      if (inner.status == LimitStatus::Exists && inner.value && is_extended(*inner.value)) {
+        const ExtendedKind inner_kind = extended_kind_of(*inner.value);
+        if (expression.fn_kind() == FnKind::Exp) {
+          PointResult decided;
+          decided.status = LimitStatus::Exists;
+          decided.value = inner_kind == ExtendedKind::PosInfinity ? positive_infinity()
+                                                                  : number(0);
+          return decided;
+        }
+        if (inner_kind == ExtendedKind::PosInfinity) {
+          PointResult decided;
+          decided.status = LimitStatus::Exists;
+          decided.value = positive_infinity();
+          return decided;
+        }
+        // log de argumento -> -inf: fora do domínio real, segue para Unknown.
+      } else if (expression.fn_kind() == FnKind::Exp &&
+                 inner.status == LimitStatus::DoesNotExist) {
+        PointResult decided;
+        decided.status = LimitStatus::DoesNotExist;
+        return decided;
+      } else if (expression.fn_kind() == FnKind::Log && inner.status == LimitStatus::Exists &&
+                 inner.value && inner.value->try_rational().has_value() &&
+                 inner.value->try_rational()->is_zero()) {
+        Expression probe = inner_arg;
+        for (int order = 1; order <= 4; ++order) {
+          probe = differentiate(probe, variable);
+          if (probe.is_null()) break;
+          const auto at_target =
+              calc_detail::eval_at(probe, variable, canon_rat_expr(target));
+          const auto rat = at_target.try_rational();
+          if (!rat || rat->is_zero()) continue;   // derivada nula: próxima ordem decide
+          const int sign_deriv = rat->sign();
+          const int sign_above = sign_deriv;
+          const int sign_below = (order % 2 != 0) ? -sign_deriv : sign_deriv;
+          const bool positive_side =
+              direction == DirectionKind::FromAbove ? sign_above > 0
+              : direction == DirectionKind::FromBelow ? sign_below > 0
+              : sign_above > 0 && sign_below > 0;
+          if (positive_side) {
+            PointResult decided;
+            decided.status = LimitStatus::Exists;
+            decided.value = negative_infinity();
+            return decided;
+          }
+          break;  // primeira derivada não-nula decide o sinal: lateral negativa
+        }
+      }
+    }
+  }
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {
     if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;

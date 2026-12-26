@@ -1,0 +1,6 @@
+taylor(sin(x),x,1,2)
+taylor(cos(x),x,1,2)
+taylor(sin(x),x,2,3)
+taylor(sin(x),x,0,2)
+taylor(exp(x),x,2,2)
+q

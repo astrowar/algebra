@@ -1,0 +1,8 @@
+dsolve(D(y,x)+y==0,y,x,0,1)
+dsolve(D(y,x)+y==0,y,0,1)
+dsolve(D(y,x,2)+y==0,y,x,0,1,0)
+dsolve(D(y,x,2)+y==0,y,0,1,0)
+dsolve(D(y,x,2)+y==0,y,x,0,1)
+dsolve(D(y,x)+y==0,y,x,0,1,5)
+dsolve(D(y,x,2)+y==0,y)
+q

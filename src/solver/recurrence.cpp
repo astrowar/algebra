@@ -24,6 +24,8 @@
 
 #include "internal/dense_rat_poly.hpp"       // scan densos EXATOS (dono único F2/F3)
 #include "internal/poly_canon.hpp"           // canon_rat_* — aritmética canônica ÚNICA
+#include "solver/solve_detail.hpp"           // exact_sqrt: D quadrado racional => caminho racional
+#include "symmath/algebra/expand.hpp"        // expand: fallback da verificação por substituição
 #include "symmath/algebra/structural.hpp"    // substitute: avaliação da forma publicada
 #include "symmath/algebra/simplify.hpp"      // simplify: dobra numérica das substituições
 #include "symmath/linalg/matrix.hpp"         // Matrix/Vector: sistemas das condições
@@ -131,6 +133,108 @@ std::pair<std::vector<Rational>, std::optional<long long>> generate_terms(
   return std::make_pair(std::move(terms), period);
 }
 
+// --- [QUADR-IRRACIONAL] charpoly quadrática com discriminante D > 0 NÃO-quadrado em Q ---
+// Raízes r = (c1 ± √D)/2 (charpoly r² − c1·r − c2). Aritmética EXATA em Q(√D) via
+// pares (u, v) = u + v·√D: multiplicação (u1u2 + v1v2·D) + (u1v2 + v1u2)·√D e divisão
+// pelo conjugado (norma u² − v²·D ∈ Q ≠ 0 p/ D não-quadrado). Sistema 2×2 por Cramer
+// sobre o campo (conjugado: a0,a1 racionais => B é o conjugado de A). Publica
+// A·r1^n + B·r2^n e VERIFICA por substituição nos termos gerados — com fallback
+// expand+simplify, pois simplify sozinho não expande r^n para n >= 6 (medido).
+struct QuadElem {
+  Rational u;   // parte racional
+  Rational v;   // coeficiente de √D
+};
+QuadElem quad_add(QuadElem a, QuadElem b) { return {canon_rat_add(a.u, b.u), canon_rat_add(a.v, b.v)}; }
+QuadElem quad_sub(QuadElem a, QuadElem b) { return {canon_rat_sub(a.u, b.u), canon_rat_sub(a.v, b.v)}; }
+QuadElem quad_mul(QuadElem a, QuadElem b, const Rational& d) {
+  return {canon_rat_add(canon_rat_mul(a.u, b.u), canon_rat_mul(canon_rat_mul(a.v, b.v), d)),
+          canon_rat_add(canon_rat_mul(a.u, b.v), canon_rat_mul(a.v, b.u))};
+}
+std::optional<QuadElem> quad_div(QuadElem a, QuadElem b, const Rational& d) {
+  const Rational norm = canon_rat_sub(canon_rat_mul(b.u, b.u), canon_rat_mul(canon_rat_mul(b.v, b.v), d));
+  if (norm.is_zero()) return std::nullopt;
+  const QuadElem conj{b.u, canon_rat_neg(b.v)};
+  const QuadElem num = quad_mul(a, conj, d);
+  const auto u = canon_rat_div(num.u, norm);
+  const auto v = canon_rat_div(num.v, norm);
+  if (!u || !v) return std::nullopt;
+  return QuadElem{*u, *v};
+}
+Expression quad_to_expression(const QuadElem& elem, const Rational& d) {
+  if (elem.v.is_zero()) return canon_rat_expr(elem.u);
+  const Expression radical = sqrt(canon_rat_expr(d));
+  const Expression sqrt_term = elem.v.is_one() ? radical : make_mul({canon_rat_expr(elem.v), radical});
+  if (elem.u.is_zero()) return simplify(sqrt_term);
+  return simplify(make_add({canon_rat_expr(elem.u), sqrt_term}));
+}
+std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
+    const RecurrenceSpec& spec, const std::vector<Rational>& initials,
+    const std::vector<Rational>& terms, std::size_t verify_len,
+    const std::optional<long long>& period) {
+  if (spec.coefficients.size() != 2 || initials.size() != 2) return std::nullopt;
+  if (spec.forcing && !spec.forcing->coefficient.is_zero()) return std::nullopt;
+  const Rational c1 = spec.coefficients[0];
+  const Rational c2 = spec.coefficients[1];
+  const Rational d = canon_rat_add(canon_rat_mul(c1, c1), canon_rat_mul(Rational(4LL), c2));
+  if (d.is_zero() || d.is_negative() || solver_detail::exact_sqrt(d)) return std::nullopt;
+  const auto half_c1 = canon_rat_div(c1, Rational(2LL));
+  if (!half_c1) return std::nullopt;
+  const QuadElem r1{*half_c1, Rational(1LL, 2LL)};
+  const QuadElem r2{*half_c1, Rational(-1LL, 2LL)};
+  const QuadElem det = quad_sub(r2, r1);   // r2 − r1 = −√D
+  const auto a_coef = quad_div(quad_sub(quad_mul({initials[0], Rational{}}, r2, d), {initials[1], Rational{}}), det, d);
+  const auto b_coef = quad_div(quad_sub({initials[1], Rational{}}, quad_mul({initials[0], Rational{}}, r1, d)), det, d);
+  if (!a_coef || !b_coef) return std::nullopt;
+  const Expression n_symbol = symbol("n");
+  std::vector<Expression> summands;
+  const auto add_root_term = [&](const QuadElem& coef, const QuadElem& root) {
+    if (coef.u.is_zero() && coef.v.is_zero()) return;
+    summands.push_back(make_mul({quad_to_expression(coef, d),
+                                 make_pow(quad_to_expression(root, d), n_symbol)}));
+  };
+  add_root_term(*a_coef, r1);
+  add_root_term(*b_coef, r2);
+  RecurrenceSolutionResult result;
+  result.generated_terms = terms;
+  result.period = period;
+  result.closed_form = summands.empty() ? number(0)
+                       : summands.size() == 1 ? simplify(summands[0])
+                                              : simplify(make_add(summands));
+  // Verificação por substituição nos termos gerados. simplify/expand sozinho
+  // NÃO dobra pow(D,-1/2) com -1/5·√D (assimetria medida do simplificador:
+  // coeficientes negativos de √D ficam fora da forma canônica pow(D,-1/2)),
+  // logo o fallback é a avaliação EXATA da própria forma A·r1^n+B·r2^n em
+  // Q(√D) — mesma verificação, sem passar pela ortografia de simplify.
+  const auto field_value_at = [&](std::size_t n) -> std::optional<Rational> {
+    QuadElem p1{Rational(1LL), Rational{}};
+    QuadElem p2{Rational(1LL), Rational{}};
+    for (std::size_t i = 0; i < n; ++i) { p1 = quad_mul(p1, r1, d); p2 = quad_mul(p2, r2, d); }
+    const QuadElem total = quad_add(quad_mul(*a_coef, p1, d), quad_mul(*b_coef, p2, d));
+    if (!total.v.is_zero()) return std::nullopt;   // valor não-racional: não fecha
+    return total.u;
+  };
+  const std::size_t budget = std::min(terms.size(), verify_len);
+  std::size_t checked = 0;
+  bool all_matched = budget > 0;
+  for (std::size_t n = 0; n < budget; ++n) {
+    const Expression at_n = simplify(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}}));
+    auto got = at_n.try_rational();
+    if (!got || !(*got == terms[n])) {
+      const Expression expanded = simplify(expand(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}})));
+      got = expanded.try_rational();
+    }
+    if (!got || !(*got == terms[n])) got = field_value_at(n);
+    if (!got || !(*got == terms[n])) { all_matched = false; break; }
+    ++checked;
+  }
+  result.rule_verified = all_matched && checked == budget;
+  result.terms_checked = checked;
+  result.verdict = RecurrenceVerdict::Solved;
+  result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
+                                       : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
+  return result;
+}
+
 }  // namespace
 
 RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
@@ -168,6 +272,12 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   result.generated_terms = terms;
   result.period = period;
 
+  if (!split_complete && order == 2 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
+      scan.complete && scan.roots.empty() && scan.residual && scan.residual->size() == 3) {
+    // [QUADR-IRRACIONAL] discriminante > 0 não-quadrado: A·r1^n + B·r2^n em Q(√D).
+    if (const auto irrational = solve_quadratic_irrational(spec, initials, terms, verify_len, period))
+      return *irrational;
+  }
   if (!split_complete) {
     // Par complexo/irracional ou factor residual além da varredura: NENHUMA forma fechada é
     // inventada (ausência nomeada). Periodicidade medida continua publicável.

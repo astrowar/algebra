@@ -871,15 +871,16 @@ void suite_comb_c2_ausencias_legitimas() {
           "[BUG-COMB-02][CHARACTERIZATION] conflito PROVÁVEL de equações sai como InvalidArgument "
           "(entrada-inválida) em vez do canal 'vazio PROVADO' que a casa já tem (proven_empty) — "
           "rótulo de troca; nenhum valor é publicado (ausência preservada)");
-    // Fib: raízes (1±√5)/2 fora da fatia — recusa NOMEADA + período honestamente não alegado.
+    // Fib: raízes (1±√5)/2 — [QUADR-IRRACIONAL] agora fecha A·r1^n+B·r2^n em
+    // Q(√5), verificado por substituição; período continua NÃO alegado.
     RecurrenceSpec fib;
     fib.coefficients = {Rational(1), Rational(1)};
     fib.initial_values = {Expression(number(0)), Expression(number(1))};
     const auto rf = solve_linear_recurrence(fib);
-    check(rf.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
-              rf.closed_form.is_null() && !rf.period.has_value(),
-          "[CONTRACT] fib: CharacteristicRootsIncomplete NOMEADO, forma nula, período NÃO alegado "
-          "(fib não é periódica — honestidade por ausência)");
+    check(rf.verdict == RecurrenceVerdict::Solved && !rf.closed_form.is_null() &&
+              rf.rule_verified && !rf.period.has_value(),
+          "[QUADR-IRRACIONAL] fib: forma fechada irracional resolvida e verificada, "
+          "período NÃO alegado (fib não é periódica)");
     // Símbolo livre em n_value: recusa symbol_not_bound (domínio da sessão respeitado).
     const auto nv = numv_eval(make_mul({number(3), make_pow(symbol("a"), number(2))}), 20);
     check(!nv.available && std::string(nv.refusal_name_or_empty()) == "symbol_not_bound",

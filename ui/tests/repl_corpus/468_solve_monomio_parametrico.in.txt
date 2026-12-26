@@ -1,0 +1,6 @@
+solve(a*x^3-b==0,x)
+solve(a*x^3+b==0,x)
+solve(a*x^4-b==0,x)
+solve(2*x^3-b==0,x)
+solve(a*x^3==0,x)
+q

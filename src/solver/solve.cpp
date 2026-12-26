@@ -981,6 +981,117 @@ std::optional<SolutionSet> cased_parametric_set(const Expression& equation, cons
   return solved;
 }
 
+// [MONOMIAL-PARAM] c·x^n + d = 0 (n >= 3), c,d livres de var e não-nulos: sobre ℂ
+// as n raízes são (-d/c)^(1/n)·ω^k, ω = exp(2πi/n) = cos(2πk/n) + I·sin(2πk/n).
+// Porta APENAS sobre Complex: sobre Real o sinal de -d/c é indecidível (existe uma
+// raiz real sse n é ímpar ou -d/c >= 0), logo a recusa honesta é preservada.
+// Nonzero(c) viaja em conditions quando c tem símbolo livre ou payload aproximado
+// (precedente parametric_formal_conditions / parametric_linear_root); c literal
+// não-nulo dispensa a condição por aritmética. Cap de grau 32: publicar mais que
+// isso é consulta de recurso, não fechamento (ausência nomeada fora do teto).
+namespace {
+bool monomial_has_symbol_or_approx(const Expression& node) {
+  if (node.type() == identity_of(AtomicNodeType::Symbol)) return true;
+  if (node.type() == identity_of(NumericNodeType::Approximate)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+    if (monomial_has_symbol_or_approx(ast_arg_at(node, i))) return true;
+  return false;
+}
+bool monomial_is_rational_zero(const Expression& node) {
+  const auto rat = node.try_rational();
+  return rat.has_value() && rat->is_zero();
+}
+// Um somando como coeff·x^degree (degree inteiro >= 0): exatamente UM fator com var,
+// seja a própria var ou Pow(var, inteiro). Demais fatores formam o coeficiente.
+std::optional<std::pair<long long, Expression>> monomial_term_read(const Expression& term,
+                                                                    const Expression& var) {
+  std::vector<Expression> factors;
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+  else factors.push_back(term);
+  long long degree = 0;
+  std::vector<Expression> coeff_factors;
+  for (const Expression& factor : factors) {
+    if (factor == var) { ++degree; continue; }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        ast_arg_at(factor, 0) == var) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent || !exponent->is_integer() || exponent->is_negative() ||
+          !exponent->numerator().fits_long_long())
+        return std::nullopt;
+      degree += exponent->numerator().to_long_long();
+      continue;
+    }
+    if (mentions(factor, var)) return std::nullopt;
+    coeff_factors.push_back(factor);
+  }
+  if (mentions(term, var) && degree == 0) return std::nullopt;
+  const Expression coeff = coeff_factors.empty() ? number(1)
+                         : coeff_factors.size() == 1 ? coeff_factors.front()
+                                                     : make_mul(coeff_factors);
+  if (mentions(coeff, var)) return std::nullopt;
+  return std::pair{degree, coeff};
+}
+}  // namespace
+std::optional<SolutionSet> parametric_monomial_set(const Expression& difference,
+                                                    const Expression& var,
+                                                    SolveDomain domain) {
+  if (domain != SolveDomain::Complex) return std::nullopt;  // Real: sinal indecidível
+  constexpr long long kMaxMonomialDegree = 32;
+  std::vector<Expression> terms;
+  canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
+  if (terms.empty()) terms.push_back(difference);
+  // Acumula por grau; só graus 0 e n (>= 3) são aceitos no total.
+  std::optional<std::pair<long long, Expression>> head;   // (n, c)
+  std::optional<Expression> constant;                     // d
+  for (const Expression& term : terms) {
+    // Dobra antes de ler: 'a*x^3 - 0' chega como Add(..., Mul(-1,0)), não zero racional.
+    const Expression folded_term = calc_detail::fold_exact(term);
+    if (monomial_is_rational_zero(folded_term)) continue;
+    const auto read = monomial_term_read(folded_term, var);
+    if (!read) return std::nullopt;
+    if (read->first == 0) {
+      constant = constant.has_value() ? calc_detail::fold_exact(make_add({*constant, read->second}))
+                                      : read->second;
+    } else {
+      if (read->first < 3 || read->first > kMaxMonomialDegree) return std::nullopt;
+      if (head && head->first != read->first) return std::nullopt;  // dois graus de var
+      head = head.has_value() ? std::pair{head->first, calc_detail::fold_exact(make_add({head->second, read->second}))}
+                              : *read;
+    }
+  }
+  if (!head) return std::nullopt;
+  const Expression& c = head->second;
+  if (monomial_is_rational_zero(c)) return std::nullopt;   // líder degenerada: ausência
+  const long long n = head->first;
+  if (!constant || monomial_is_rational_zero(*constant)) {
+    // c·x^n = 0 com c ≠ 0: raiz única x = 0 (multiplicidade n não se publica aqui).
+    SolutionSet solved = closed_set(wrap(var, {number(0)}));
+    if (monomial_has_symbol_or_approx(c))
+      solved.conditions = Assumptions{}.with(detail::nonzero_canonical(c));
+    return solved;
+  }
+  const Expression& d = *constant;
+  const Expression base = calc_detail::fold_exact(make_mul({number(-1), d}) / c);   // -d/c
+  const Expression principal = make_pow(base, canon_rat_expr(Rational(1, n)));
+  std::vector<Expression> roots;
+  roots.reserve(static_cast<std::size_t>(n));
+  for (long long k = 0; k < n; ++k) {
+    if (k == 0) { roots.push_back(principal); continue; }
+    const Expression angle = calc_detail::fold_exact(
+        make_mul({canon_rat_expr(Rational(2 * k, n)), pi()}));
+    const Expression omega_k = make_add({make_fn(FnKind::Cos, {angle}),
+                                        make_mul({imaginary_unit(), make_fn(FnKind::Sin, {angle})})});
+    roots.push_back(make_mul({principal, omega_k}));
+  }
+  SolutionSet solved = closed_set(wrap(var, roots));
+  if (monomial_has_symbol_or_approx(c))
+    solved.conditions = Assumptions{}.with(detail::nonzero_canonical(c));
+  TRACE_STEP("solve/parametric_monomial", difference, list(roots),
+             "monomial parametrico Complex: c*x^n+d=0 => (-d/c)^(1/n)*omega^k, k=0..n-1, "
+             "com Nonzero(c) publicado quando a lider tem simbolo/aproximado");
+  return solved;
+}
+
 /**
  * @details Resolve uma única recusa paramétrica por casus, Bhaskara formal ou caso linear degenerado, publicando condições de nonzero da líder conforme o domínio.
  * @param refused recusas do canon polinomial
@@ -1010,6 +1121,10 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
                  "degenerado (contrato Complete do header)");
       return solved;
     }
+    // [MONOMIAL-PARAM] c·x^n + d = 0 (n >= 3) sobre Complex: todas as n raízes
+    // (-d/c)^(1/n)·ω^k. Real cai fora (sinal indecidível) — helper devolve nullopt.
+    if (const auto monomial = parametric_monomial_set(refused.front(), var, domain))
+      return monomial;
     return std::nullopt;
   }
   SolutionSet solved = closed_set(wrap(var, *roots));

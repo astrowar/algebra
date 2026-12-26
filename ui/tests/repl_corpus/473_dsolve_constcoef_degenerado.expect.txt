@@ -1,0 +1,7 @@
+dsolve(constcoef,[1,0],x,x)[exato] <generic> x
+dsolve(constcoef,[2,0],x,x)[exato] <generic> 1/2 * x
+dsolve(constcoef,[1,0,0],0,x)[exato] <generic> 0
+dsolve(constcoef,[1,0,1],0,x)[exato] <generic> cos(x) * C1 + sin(x) * C2
+dsolve(constcoef,[0,0],x,x)recusado: entrada invalida para esta operacao
+dsolve(constcoef,[1],x,x)[exato] <generic> x
+q[exato] q

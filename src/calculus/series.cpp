@@ -362,17 +362,32 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
   return rebuilt.size() == 1 ? rebuilt.front() : make_add(rebuilt);
 }
 
+// Ponto de expansão "constante": nenhuma folha Symbol (racionais, pi/e/I e
+// compostas numéricas como sqrt(2) contam; parâmetros como `a` não contam).
+bool series_point_is_constant(const Expression& point) {
+  if (point.type() == identity_of(AtomicNodeType::Symbol)) return false;
+  for (std::size_t i = 0; i < ast_arg_count(point); ++i)
+    if (!series_point_is_constant(ast_arg_at(point, i))) return false;
+  return true;
+}
+
 /**
- * @details Indica se um coeficiente de série é um valor fechado exato aceitável, sem símbolos livres, funções aplicadas ou formas fora de domínio.
+ * @details Indica se um coeficiente de série é um valor fechado exato aceitável, sem símbolos livres ou formas fora de domínio.
  * @param value valor candidato.
+ * @param allow_fn_at_point true quando o ponto de expansão é uma constante não-nula: Fn
+ *   avaliado no ponto (ex.: cos(1) em centro 1) é coeficiente EXATO, não palpite.
  * @return True somente para valores fechados recursivamente válidos.
+ * @note Sem a permissão (x0 = 0 ou x0 simbólico), Fn aplicado segue recusado —
+ *   comportamento histórico preservado byte-a-byte (em x0=0 os valores notáveis
+ *   já dobram para racionais; em x0 simbólico cos(a) seria parâmetro, não valor).
  */
-bool series_coefficient_ok(const Expression& value) {
+bool series_coefficient_ok(const Expression& value, bool allow_fn_at_point = false) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
-  if (value.type() == identity_of(FunctionalNodeType::Fn)) return false;          // fatia estreita TRG-03d: sem Fn aplicado
+  if (value.type() == identity_of(FunctionalNodeType::Fn) && !allow_fn_at_point)
+    return false;                                          // fatia estreita TRG-03d: sem Fn aplicado
   const std::size_t arg_count = ast_arg_count(value);
   for (std::size_t i = 0; i < arg_count; ++i)
-    if (!series_coefficient_ok(ast_arg_at(value, i))) return false;
+    if (!series_coefficient_ok(ast_arg_at(value, i), allow_fn_at_point)) return false;
   return true;
 }
 
@@ -456,6 +471,11 @@ bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
  */
 std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
                                                         const Expression& x0, long long order) {
+  // Fn avaliado em constante não-nula (sin(1), cos(1)) é coeficiente exato;
+  // x0 = 0 mantém o portão histórico (valores notáveis já dobram p/ racional).
+  const bool allow_fn_at_point =
+      series_point_is_constant(x0) &&
+      !(x0.type() == identity_of(NumericNodeType::Rational) && x0.rational_value().is_zero());
   const Expression shifted = shift_term(x, x0);
   std::vector<Expression> terms;
   Expression derived = f;
@@ -466,7 +486,7 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
     // (owner directive DIR-8).
     if (carries_duplicate_invalid_log(derived, x, x0)) return std::nullopt;
     const Expression value = calc_detail::eval_at(derived, x, x0);
-    if (!series_coefficient_ok(value)) return std::nullopt;   // não-exato/indeterminado: ausência
+    if (!series_coefficient_ok(value, allow_fn_at_point)) return std::nullopt;   // não-exato/indeterminado: ausência
     if (!push_series_term(terms, value, shifted, k, factorial)) return std::nullopt;
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);

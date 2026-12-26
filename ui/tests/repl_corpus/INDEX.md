@@ -2485,3 +2485,76 @@ name" — eq(grad(...), list(2*x,2*y)) falhava. O `preflight_argument` agora
 deixa passar chamadas de topo `list(`/`eval(` e o `op_equivalent` desempacota
 o topo (itens convertidos recursivamente); a fronteira dump do parser (133)
 segue recusando fora do `eq`.
+
+## 477_roots_complexo
+Quadráticas com coeficientes em Q(i): `univariate_view` (racionais) recusava
+`x^2+x+9*I`. Fallback de grau 2 em `n_roots` lê a,b,c ∈ Q(i) e aplica Bhaskara
+em Q(i): discriminante 1-36I não é quadrado em Q(i) (sqrt(1297) irracional),
+mas a raiz quadrada por intervalos racionais publica as duas raízes com cota
+Rigorous (< 1e-9), numericamente iguais a `solve` → 1/2*(-1 ± (1-36*I)^(1/2)).
+Discriminante quadrado em Q(i) (ex.: 2I=(1+I)^2) fecha exato, erro zero.
+Caminho racional pré-existente intacto. Pin de biblioteca em
+`tests/gaussian_foundation_test.cpp` (quadratica_gaussiana_bhaskara_qi).
+
+## 476_numv_pi_30
+`numv(pi,30)` / `numv(e,30)`: pedido acima da precisão da máquina é roteado
+pela digitização da lib (`transcendental_digits`) com os dígitos solicitados,
+com rótulo honesto solicitada=30;efetiva=15 (cap da máquina, sem downgrade
+silencioso). Controles `numv(1/3)` e `numv(sqrt(2))` byte-idênticos ao anterior.
+
+## 474_abs_complexo
+`abs(3+4*I)` via `complex_abs`: módulo em Q(i) é sqrt(re²+im²) — 5 exato;
+`abs(1+I)` → 2^(1/2). `abs(-3)` real segue idêntico (3). O golden 437 foi
+regravado apenas nas duas linhas `abs(±I)` → 1 (mesma regra).
+
+## 475_eval_potencia_zero_indeterminado
+`eval((x+1)^0)` → 1 (a^0=1 para base não-literal-zero; `0^0` intacto) e
+`eval(inf-inf)` / `eval(0*inf)` → `indeterminate` (canal Extended da casa,
+nunca forma crua nem valor inventado); `eval(inf+inf)` → +infinity. Os
+goldens 439 foram regravados só nas linhas ±∞∓∞ / 0·∞ → indeterminate e
+Fn(indeterminate) → indeterminate (verificação linha a linha do diff).
+
+## 468_solve_monomio_parametrico
+Monomio parametrico `c·x^n + d = 0` (n >= 3) sobre Complex: `a·x^3-b=0`
+fecha com as tres raizes `(b/a)^(1/3)·ω^k`, `ω^k = cos(2πk/3) + I·sin(2πk/3)`
+(`cos` dobra para -1/2 nos pontos notaveis), com `nonzero(a)` em condicoes;
+`a·x^3+b=0` usa a base `-b/a` (sinal exato); `a·x^4-b=0` enumera 4 raizes;
+lider literal `2` dispensa a condicao; `a·x^3=0` tem raiz unica `0` sob
+`nonzero(a)`. Sob Real o motor recusa honestamente (sinal de `-d/c`
+indecidivel) — pin de biblioteca `solver_parametric_monomial`.
+
+## 469_lim_log_exp_zero
+`lim(log(x),x,0,1) = -infinity` (argumento -> 0 por cima, sinal pela
+primeira derivada nao-nula); a lateral esquerda fica `unknown` (dominio
+real vazio). `lim(log(x^2),x,0,0) = -infinity` (x^2 -> 0+ dos dois lados).
+`exp(±1/x)` laterais: `exp(1/x) -> +inf` da direita e `0` da esquerda,
+`exp(-1/x)` o inverso; bilateral `does-not-exist` (laterais discordam).
+
+## 470_taylor_centro_nao_zero
+Taylor em centro constante nao-nulo com coeficientes simbolicos avaliados
+no ponto: `taylor(sin(x),x,1,2) = sin(1) + cos(1)·(x-1) + O((x-1)^2)`,
+idem cos; centro 2 e exp(2). Centro 0 preservado byte-a-byte
+(`taylor(sin(x),x,0,2) = x + O(x^2)`).
+
+## 471_recurrence_discriminante_irracional
+Recorrencia quadratica com discriminante irracional: `[1,1],[0,1]` (Fibonacci)
+fecha `A·r1^n + B·r2^n` com `r = (1±√5)/2`, `A = 1/√5`, `B = -1/√5`
+(publicado em forma canonica `5^(-1/2)` / `-(√5)/5`), verificado por
+substituicao nos 14 primeiros termos gerados exatamente. `[2,1]` (raizes
+`1±√2`) e `[1,1],[1,1]` idem; discriminante negativo (`[1,-1]`) segue
+periodico (6), sem forma fechada real inventada.
+
+## 472_dsolve_ivp
+IVP na forma de equacao: `dsolve(eq, y, x, x0, y0)` (e `dsolve(eq, y, x0, y0)`
+com variavel inferida do primeiro `D(...)`, e forma com `y'(x0)` extra).
+`y' + y = 0`, `y(0) = 1` fecha `exp(-x)`; `y'' + y = 0`, `y(0) = 1`,
+`y'(0) = 0` fecha `cos(x)`; uma so condicao para ordem 2 recusa
+`dsolve_ivp_underdetermined`; `y'(0) = 5` contradiz a EDO e recusa
+`dsolve_ivp_inconsistent`. Sem condicoes, a familia geral permanece.
+
+## 473_dsolve_constcoef_degenerado
+`constcoef` com coeficiente da derivada mais alta zero: `[1,0]` (e
+`[1,0,0]`) aparado a ordem 0 e publicado direto `y = q/a0` (`x`, `0`);
+`[2,0]` fecha `x/2`; `[1,0,1]` (controle) segue `cos(x)·C1 + sin(x)·C2`;
+`[0,0]` (sem equacao) recusa `invalid-argument`; `[1]` (ordem 0 explicita)
+tambem publica `y = q`.

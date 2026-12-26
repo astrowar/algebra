@@ -1,0 +1,6 @@
+taylor(sin(x),x,1,2)[exato] sin(1) + cos(1) * (-1 + x) + O((-1 + x)^2)
+taylor(cos(x),x,1,2)[exato] cos(1) - sin(1) * (-1 + x) + O((-1 + x)^2)
+taylor(sin(x),x,2,3)[exato] sin(2) + cos(2) * (-2 + x) - 1/2 * sin(2) * (-2 + x)^2 + O((-2 + x)^3)
+taylor(sin(x),x,0,2)[exato] x + O(x^2)
+taylor(exp(x),x,2,2)[exato] exp(2) + exp(2) * (-2 + x) + O((-2 + x)^2)
+q[exato] q

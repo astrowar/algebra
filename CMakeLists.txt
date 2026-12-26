@@ -393,7 +393,8 @@ symmath_add_family(symmath_math_solver math_solver "solver"
   tests/solver_recurrence_test.cpp        # [SPRINT-2/F3] solve_linear_recurrence (pins D1 cap 6)
   tests/solver_cardano_test.cpp           # [CARDANO] ramos Trig/Multiple/Real sob Radicals
   tests/solver_exp_family_test.cpp        # [B3] famílias de injetividade exp (afim/quad/cúbica-p0),
-  tests/solver_canon_nonzero_test.cpp)    # [CANON-NONZERO-SOLVER] forma canônica nonzero(b) no canal de condições
+  tests/solver_canon_nonzero_test.cpp     # [CANON-NONZERO-SOLVER] forma canônica nonzero(b) no canal de condições
+  tests/solver_parametric_monomial_test.cpp)  # [MONOMIAL-PARAM] c*x^n+d=0 (n>=3) sob Complex
 
 # Paridade SymPy: análogos C++ dos testes do SymPy (docs/sympy_parity_tracker.md;
 # não-equivalências em FUTURE.md). Família própria: cobre algebra+calculus+solver.

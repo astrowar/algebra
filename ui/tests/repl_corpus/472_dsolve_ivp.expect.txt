@@ -1,0 +1,8 @@
+dsolve(D(y,x)+y==0,y,x,0,1)[exato] <constcoef> exp(-x)
+dsolve(D(y,x)+y==0,y,0,1)[exato] <constcoef> exp(-x)
+dsolve(D(y,x,2)+y==0,y,x,0,1,0)[exato] <constcoef> cos(x)
+dsolve(D(y,x,2)+y==0,y,0,1,0)[exato] <constcoef> cos(x)
+dsolve(D(y,x,2)+y==0,y,x,0,1)recusado: operacao nao suportada pelo motor <dsolve_ivp_underdetermined>
+dsolve(D(y,x)+y==0,y,x,0,1,5)recusado: operacao nao suportada pelo motor <dsolve_ivp_inconsistent>
+dsolve(D(y,x,2)+y==0,y)[exato] <constcoef> cos(x) * C1 + sin(x) * C2
+q[exato] q

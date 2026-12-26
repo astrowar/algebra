@@ -575,8 +575,8 @@ void scenario_series() {
 
 // --- sympy/solvers/tests/test_inequalities.py + test_recurr.py --------------------
 // reduce_inequality devolve peças disjuntivas (cond_*); vazio é PROVA.
-// Recorrência linear homogênea com raízes racionais fecha; Fibonacci recusa
-// com veredito nomeado (raízes irracionais fora da fatia).
+// Recorrência linear homogênea com raízes racionais fecha; Fibonacci fecha
+// pela fatia quadrática irracional (raízes (1±√5)/2).
 void scenario_inequalities_recurrence() {
   const auto gt = reduce_inequality(cond_greater(parse("x^2"), number(1)), X());
   check(gt.resolved() && gt.pieces.size() == 2 && expr_equal(gt.pieces[0], cond_less(X(), number(-1))) &&
@@ -593,8 +593,8 @@ void scenario_inequalities_recurrence() {
         "[SYMPY test_rsolve] a_n = 2 a_{n-1}, a_0=1 -> 2^n");
   const auto fib = solve_linear_recurrence(RecurrenceSpec{{Rational(1), Rational(1)}, std::nullopt,
                                                            {number(0), number(1)}});
-  check(fib.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete && fib.closed_form.is_null(),
-        "[SYMPY test_rsolve] Fibonacci recusa nomeada (raízes irracionais)");
+  check(fib.verdict == RecurrenceVerdict::Solved && !fib.closed_form.is_null() && fib.rule_verified,
+        "[QUADR-IRRACIONAL] Fibonacci fecha (raízes (1±√5)/2, forma verificada)");
 }
 
 // --- sympy/integrals/tests/test_trigonometry.py + test_rationaltools.py + test_quadrature.py ---

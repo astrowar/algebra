@@ -1,0 +1,5 @@
+recurrence([1,1],[0,1])
+recurrence([1,1],[1,1])
+recurrence([2,1],[0,1])
+recurrence([1,-1],[1,1])
+q

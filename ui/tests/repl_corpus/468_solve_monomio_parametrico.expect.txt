@@ -1,0 +1,27 @@
+solve(a*x^3-b==0,x)[exato] <complete> resultados:
+1) x=(b * a^(-1))^(1/3)
+2) x=(b * a^(-1))^(1/3) * (-1/2 + I * sin(2/3 * pi))
+3) x=(b * a^(-1))^(1/3) * (-1/2 + I * sin(4/3 * pi))
+condicoes:
+nonzero(a)
+solve(a*x^3+b==0,x)[exato] <complete> resultados:
+1) x=(-b * a^(-1))^(1/3)
+2) x=(-b * a^(-1))^(1/3) * (-1/2 + I * sin(2/3 * pi))
+3) x=(-b * a^(-1))^(1/3) * (-1/2 + I * sin(4/3 * pi))
+condicoes:
+nonzero(a)
+solve(a*x^4-b==0,x)[exato] <complete> resultados:
+1) x=(b * a^(-1))^(1/4)
+2) x=(b * a^(-1))^(1/4) * I
+3) x=-(b * a^(-1))^(1/4)
+4) x=-(b * a^(-1))^(1/4) * I
+condicoes:
+nonzero(a)
+solve(2*x^3-b==0,x)[exato] <complete> resultados:
+1) x=(1/2 * b)^(1/3)
+2) x=(1/2 * b)^(1/3) * (-1/2 + I * sin(2/3 * pi))
+3) x=(1/2 * b)^(1/3) * (-1/2 + I * sin(4/3 * pi))
+solve(a*x^3==0,x)[exato] <complete> x=0
+condicoes:
+nonzero(a)
+q[exato] q

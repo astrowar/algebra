@@ -136,6 +136,34 @@ static int symmath_suite_solver_recurrence() {
           "forma fechada real do par complexo fica FORA desta fatia (ausencia nomeada)");
   });
 
+  scenario("quadratica_irracional_fibonacci", [&] {
+    // a_n = a_{n-1} + a_{n-2}, a0=0,a1=1: charpoly r^2-r-1, D=5 (não-quadrado).
+    // r1=(1+√5)/2, r2=(1−√5)/2; A=1/√5, B=−1/√5 => a_n=(r1^n−r2^n)/√5.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(1LL)},
+                              std::nullopt, {number(0), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "Fibonacci resolvido por discriminante irracional (antes: roots_incomplete)");
+    check(r.rule_verified && r.terms_checked >= 10u,
+          "forma fechada verificada por substituicao nos termos gerados (Q(√D)) => " +
+          std::string("verification_by_substitution"));
+    check(r.origin == ProofOrigin::VerificationBySubstitution,
+          "origem de prova = verificacao por substituicao");
+    // (closed_form_matches usa simplify puro, que não dobra pow(5,-1/2) com
+    //  −1/5·√5 — a verificação interna do motor usa o fallback Q(√D); aqui os
+    //  valores gerados EXATAMENTE pela recorrência são o oráculo independente.)
+    check(r.generated_terms.size() > 12u && r.generated_terms[10] == Rational(55LL) &&
+              r.generated_terms[12] == Rational(144LL),
+          "Fibonacci: a_10 = 55 e a_12 = 144 na geracao exata (oraculo independente)");
+    // Discriminante negativo segue recusado (par complexo fora desta fatia).
+    const RecurrenceSpec complex{std::vector<Rational>{Rational(1LL), Rational(-1LL)},
+                                 std::nullopt, {number(1), number(1)}};
+    const RecurrenceSolutionResult rc = solve_linear_recurrence(complex);
+    check(rc.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
+              rc.closed_form.is_null(),
+          "D<0 (par complexo) permanece recusado nomeadamente");
+  });
+
   scenario("recusas_nomeadas_append_only", [&] {
     // ordem declarada != número de condições iniciais: recusa tipada (não silêncio).
     const RecurrenceSpec bad{std::vector<Rational>{Rational(1LL), Rational(6LL)},

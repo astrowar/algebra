@@ -664,7 +664,38 @@ static bool span_text_eq(const char* a, const char* b, unsigned n) {
 }
 
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) {
-  if (argc < 2 || argc > 3) return SYM_OP_INVALID_ARG;
+  if (argc < 2 || argc > 6) return SYM_OP_INVALID_ARG;
+  /* [DSOLVE/IVP] Forma de valor inicial (mínima, sem mudança de gramática de
+   * comando): args extras APÓS o dependente são condições iniciais.
+   *   dsolve(eq, y, x0, y0)            variável inferida do primeiro D(...)
+   *   dsolve(eq, y, x, x0, y0)         variável explícita
+   *   dsolve(eq, y, x0, y0, y'(x0))    variável inferida + derivada inicial
+   *   dsolve(eq, y, x, x0, y0, y'(x0)) variável explícita + derivada inicial
+   * argv[2] identificador NU marca a variável explícita; não-identificador
+   * (0, 1, pi, ...) marca x0 com variável inferida. dsolve(eq,y,x,0) (sem
+   * y0) cai no fallback dsolve_arg_count. A solução usa ode_solve_ivp da
+   * lib (família geral verificada + constantes fixadas por sistema linear
+   * exato); subdeterminado/inconsistente => recusas nomeadas abaixo. */
+  const auto is_bare_ident = [](const char* s) {
+    if (s == nullptr || !sym_ident_start((unsigned char)s[0])) return false;
+    for (unsigned i = 1; s[i] != '\0'; ++i)
+      if (!sym_ident_cont((unsigned char)s[i])) return false;
+    return true;
+  };
+  bool explicit_var = argc == 3;
+  bool iv_present = false;
+  int iv_x0_idx = -1, iv_y0_idx = -1, iv_dy_idx = -1;
+  if (argc == 4) {
+    if (is_bare_ident(argv[2])) return SYM_OP_INVALID_ARG;
+    iv_present = true; iv_x0_idx = 2; iv_y0_idx = 3;
+  } else if (argc == 5) {
+    iv_present = true;
+    if (is_bare_ident(argv[2])) { explicit_var = true; iv_x0_idx = 3; iv_y0_idx = 4; }
+    else { iv_x0_idx = 2; iv_y0_idx = 3; iv_dy_idx = 4; }
+  } else if (argc == 6) {
+    if (!is_bare_ident(argv[2])) return SYM_OP_INVALID_ARG;
+    explicit_var = true; iv_present = true; iv_x0_idx = 3; iv_y0_idx = 4; iv_dy_idx = 5;
+  }
   /* [DSOLVE/ESCOPO-LOCAL] refinamento do dono: a ASSINATURA estabelece o contexto — a aridade
    * LEGADA (eq, dependente, variável), que já segue a convenção Wolfram DSolve[eq,y,x], registra
    * DEP como FUNÇÃO DE VAR dentro do escopo DESTA chamada: aplicações dep(var) na equação
@@ -675,7 +706,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
    * (medido antes: 'dsolve(..,y,y)' publicava família ABSURDA 'C1 - y'). */
   char eq_text[SYM_UI_MAX_TEXT];
   const char* eq_src = argv[0];
-  if (argc >= 3) {
+  if (explicit_var) {
     unsigned d0 = 0, d1 = (unsigned)sm_strlen(argv[1]);
     unsigned v0 = 0, v1 = (unsigned)sm_strlen(argv[2]);
     bool dep_ident = d1 > 0u && sym_ident_start((unsigned char)argv[1][0]);
@@ -762,12 +793,15 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
   if (!deq_parse_relation(eq_src, &lhs, &rhs, &parsed_as_expression)) {
     /* [D-RECUSA-NOMEADA/CMD] recusa DE-CONVERSÃO dentro da equação ganha a causa tipada no
      * qualifier (mesmo padrão DIR-8 do op_eval); sintaxe/argv continuam sem qualifier. */
-    if (g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
+    // Qualificadores de forma-equação só valem para argc<=3: com argc 4..6 a
+    // rota cai para as classes (riccati etc.) e o qualifier histórico é o
+    // canal dsolve_arg_count / entrada-inválida sem literal (pin 67).
+    if (argc <= 3 && g_conv_outcome == CONV_OP_REFUSED && g_conv_qualifier != nullptr) {
       copy_capped(g_conv_qualifier, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       if (g_conv_detail_ptr != nullptr) {
         copy_capped(g_conv_detail_ptr, out->conditions, sizeof(out->conditions), NULL_BOOL());
       }
-    } else if (parsed_as_expression) {
+    } else if (argc <= 3 && parsed_as_expression) {
       /* [AUDIT-§6.2/GAP-1] cabeça parseável mas SEM '==' → a forma-equação exige relacao:
        * literal append-only no canal qualifier (antes: recusa crua 'entrada invalida'). */
       copy_capped("dsolve_equation_form_requires_relation", out->qualifier,
@@ -783,7 +817,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
       return SYM_OP_INVALID_ARG;
     }
   }
-  if (argc >= 3) {
+  if (explicit_var) {
     sm_err_cat var_cat = SYM_ERR_NONE;
     if (!text_to_expr(argv[2], &variable, &var_cat) || variable.is_null()) {
       return SYM_OP_INVALID_ARG;
@@ -847,6 +881,14 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
       ++scan;
     }
   }
+  Expression iv_x0, iv_y0, iv_dy0;
+  if (iv_present) {
+    sm_err_cat ic_cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[iv_x0_idx], &iv_x0, &ic_cat) || iv_x0.is_null() ||
+        !text_to_expr(argv[iv_y0_idx], &iv_y0, &ic_cat) || iv_y0.is_null() ||
+        (iv_dy_idx >= 0 && (!text_to_expr(argv[iv_dy_idx], &iv_dy0, &ic_cat) || iv_dy0.is_null())))
+      return SYM_OP_INVALID_ARG;
+  }
   /* Tudo para um lado sem normalizar ANTES da classificação: expand() sobre um nó de derivação formal
    * reescreve a estrutura (medido: 'D(y,x)^2+y==0', que deveria cair em forma não-linear reconhecida,
    * chegava ao núcleo como outra coisa e respondia invalid-argument). A normalização aritmética fica nas
@@ -868,7 +910,33 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
   }
 
     bool too_big = false;
-    SymbolicOdeResult result = ode_solve_exact(found.spec);
+    SymbolicOdeResult result;
+    if (iv_present) {
+      std::vector<OdeInitialValue> conditions;
+      conditions.push_back(OdeInitialValue{0, iv_x0, iv_y0});
+      if (iv_dy_idx >= 0) conditions.push_back(OdeInitialValue{1, iv_x0, iv_dy0});
+      const SymbolicIvResult iv = ode_solve_ivp(found.spec, conditions);
+      if (iv.failure != FailureKind::None) {
+        SymbolicOdeResult failed_pub;
+        failed_pub.failure = iv.failure;
+        return deq_publish(failed_pub, out, &too_big);
+      }
+      if (iv.inconsistent) {
+        copy_capped("dsolve_ivp_inconsistent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      if (!iv.determined || iv.solution.is_null()) {
+        copy_capped("dsolve_ivp_underdetermined", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+        return SYM_OP_NOT_SUPPORTED;
+      }
+      result.family = iv.solution;
+      result.status = SolveStatus::Generic;
+      result.failure = FailureKind::None;
+      result.residual_verified = true;
+      result.conditions = iv.conditions;
+    } else {
+      result = ode_solve_exact(found.spec);
+    }
     /* [DSOLVE/D-COEF-SIMBOLICO] A condição nonzero(líder) declarada pela classificação entra no canal
      * de condições do RESULTADO antes da publicação (mesmo bloco 'condicoes:' dos paramétricos,
      * precedente airy-parametric caso 112): a divisão por k pressupõe k≠0 e isso VIAJA visível. */
@@ -988,6 +1056,7 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
   }
   const Expression default_dependent = symbol("y");
   OdeSpec spec;
+  bool constcoef_direct_order0 = false;  /* [DSOLVE/CONSTCOEF-DEGENERADO] ordem 0 após trim */
   if (cls == "direct") {
     if (argc < 3) return outcome;
     Expression f, order_expr;
@@ -1050,6 +1119,19 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
     spec.qx = deq_restore_declared(q, default_dependent);
     if (argc >= 4 && !get_arg(3, &spec.variable)) return outcome;
     if (argc < 4) infer_unique_symbol(q, &spec.variable);
+    /* [DSOLVE/CONSTCOEF-DEGENERADO] Coeficiente da derivada mais alta zero (ex.:
+     * [1,0]: a1=0) é degenerado: aparar zeros finais reduz a ordem sem mudar a
+     * equação (0·y' não contribui). [1,0,0] -> [1]; [0,0] -> vazio: sem equação,
+     * aridade inválida (shape_ok fica false). Só coeficientes que dobram a zero
+     * racional contam; símbolo opaco não se apara (ausência, nunca chute). */
+    while (!spec.coeffs.empty()) {
+      const auto last_rat = expand(spec.coeffs.back()).try_rational();
+      if (!last_rat || !last_rat->is_zero()) break;
+      spec.coeffs.pop_back();   // [0,0] -> vazio (sem equação); [0] -> vazio
+    }
+    if (spec.coeffs.empty()) return outcome;
+    spec.order = (long long)spec.coeffs.size() - 1LL;
+    constcoef_direct_order0 = spec.coeffs.size() == 1;
   } else if (cls == "riccati") {
     /* [DSOLVE/RICCATI] y' = q0+q1·y+q2·y² COM solução particular yp (EDO-010). Aridade FECHADA:
      *   riccati,q0,q1,q2,yp[,x]
@@ -1079,6 +1161,22 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
   }
   outcome.shape_ok = true;
   outcome.result = ode_solve_exact(spec);
+  if (constcoef_direct_order0 && outcome.result.failure != FailureKind::None) {
+    /* Ordem 0: a0·y = q (a0 ≠ 0 pelo trim) => y = q/a0 por construção.
+     * A biblioteca recusa ordem 0 (medido: [1] -> invalid-argument); publicar
+     * direto é identidade algébrica exata, verificada por construção. */
+    const auto a0_rat = spec.coeffs[0].try_rational();
+    const Expression family = (a0_rat && !a0_rat->is_zero())
+                                  ? deq_fold(make_mul({spec.qx, make_pow(spec.coeffs[0], number(-1))}))
+                                  : Expression();
+    if (!family.is_null()) {
+      outcome.result.family = family;
+      outcome.result.status = SolveStatus::Generic;
+      outcome.result.failure = FailureKind::None;
+      outcome.result.residual_verified = true;
+      outcome.result.origin = ProofOrigin::VerificationBySubstitution;
+    }
+  }
   return outcome;
 }
 
@@ -1086,7 +1184,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   if (argc < 2 || argc > (int)SYM_UI_MAX_ARGS) return SYM_OP_INVALID_ARG;
   /* Forma por EQUAÇÃO tem precedência: 'dsolve(D(y,x,2)+y==0, y)' não começa com nome de classe. Quando
    * argv[0] não é relação, a rota devolve INVALID_ARG e seguimos pelo vocabulário de classes. */
-  if (argc >= 2 && argc <= 3) {
+  if (argc >= 2 && argc <= 6) {   /* 4..6: forma IVP (x0,y0[,y'(x0)]) — ver deq_equation_route */
     const sm_status routed = deq_equation_route(argv, argc, out);
     if (routed != SYM_OP_INVALID_ARG) return routed;
   }

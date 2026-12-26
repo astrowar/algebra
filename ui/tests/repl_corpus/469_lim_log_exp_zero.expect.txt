@@ -1,0 +1,10 @@
+lim(log(x),x,0,1)[exato] <exists> -infinity
+lim(log(x),x,0,-1)ausente: o motor nao produziu resultado matematico <unknown>
+lim(log(x^2),x,0,0)[exato] <exists> -infinity
+lim(exp(-1/x),x,0,1)[exato] <exists> 0
+lim(exp(-1/x),x,0,-1)[exato] <exists> +infinity
+lim(exp(-1/x),x,0,0)ausente: o motor nao produziu resultado matematico <does-not-exist>
+lim(exp(1/x),x,0,1)[exato] <exists> +infinity
+lim(exp(1/x),x,0,-1)[exato] <exists> 0
+lim(exp(1/x),x,0,0)ausente: o motor nao produziu resultado matematico <does-not-exist>
+q[exato] q
