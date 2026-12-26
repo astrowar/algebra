@@ -1338,182 +1338,229 @@ bool is_telescoping_ratio(const Expression& folded, const Expression& index) {
   return false;
 }
 
+namespace {
+
+ProductOutcome product_preserved(const Expression& term, const Expression& index,
+                                 const Expression& lower, const Expression& upper) {
+  ProductOutcome o;
+  o.value = value_of(make_product(term, index, lower, upper));
+  o.status = ProductStatus::UnevaluatedPreserved;
+  o.failure = FailureKind::NotSupported;
+  return o;
+}
+
+ProductOutcome product_evaluated(Expression value) {
+  ProductOutcome o;
+  o.value = std::move(value);
+  o.status = ProductStatus::Evaluated;
+  o.failure = FailureKind::None;
+  return o;
+}
+
+/* Superior +∞: constante c^∞ e séries p/telescópicas de magnitude → 0. */
+std::optional<ProductOutcome> evaluate_product_infinite_upper(const Expression& term,
+                                                              const Expression& index,
+                                                              const Expression& lower,
+                                                              const Expression& upper) {
+  // Constante c: c^∞ vale 1 se c == 1, 0 se |c| < 1 (inclui c == 0); |c| > 1
+  // diverge para ∞ e c == −1 oscila — preservado (sem status de infinito).
+  if (!mentions(term, index)) {
+    if (const auto r = fold_exact(term).try_rational()) {
+      if (r->is_one()) return product_evaluated(number(1));
+      if (r->is_zero()) return product_evaluated(number(0));
+      const Rational abs_r = r->is_negative() ? canon_rat_mul(Rational(-1), *r) : *r;
+      if (abs_r < Rational(1)) return product_evaluated(number(0));
+    }
+    return product_preserved(term, index, lower, upper);
+  }
+  // c·k^{-p} (p > 0): magnitude → 0 ⇒ produto → 0. Razão telescópica: parcial → 0.
+  if (read_p_series(fold_exact(term), index)) return product_evaluated(number(0));
+  if (is_telescoping_ratio(fold_exact(term), index)) return product_evaluated(number(0));
+  return product_preserved(term, index, lower, upper);
+}
+
+/* Geométrica: Π C·r^k = C^count · r^{Σk}. */
+std::optional<ProductOutcome> evaluate_product_geometric(const Expression& folded,
+                                                         const Expression& index,
+                                                         const Expression& lower,
+                                                         const Expression& upper,
+                                                         long long lo_v, long long hi_v,
+                                                         bool int_bounds) {
+  const auto geo = read_geometric(folded, index);
+  if (!geo || geo->poly_factor || geo->shift != 0) return std::nullopt;
+  Expression sum_k;
+  if (int_bounds) {
+    const Rational sum_r{lo_v + hi_v};
+    const Rational count_r{hi_v - lo_v + 1};
+    sum_k = canon_rat_expr(*canon_rat_div(canon_rat_mul(count_r, sum_r), Rational(2)));
+  } else {
+    sum_k = fold_exact(make_mul({count_expr(lower, upper), make_add({lower, upper}), rational(1, 2)}));
+  }
+  if (const auto r = geo->ratio.try_rational(); r && r->is_zero()) {
+    long long sk;
+    if (int_literal(sum_k, sk) && sk < 0) return product_preserved(folded, index, lower, upper);
+  }
+  std::vector<Expression> factors;
+  const auto coeff_rat = geo->coeff.try_rational();
+  if (!coeff_rat || !coeff_rat->is_one())
+    factors.push_back(make_pow(geo->coeff, count_expr(lower, upper)));
+  factors.push_back(make_pow(geo->ratio, sum_k));
+  return product_evaluated(factors.size() == 1 ? factors.front() : fold_exact(make_mul(factors)));
+}
+
+/* Razão telescópica (k+a)/(k+a+1): produto = (lo+a)/(hi+a+1). */
+std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& folded,
+                                                           const Expression& index,
+                                                           const Expression& lower,
+                                                           const Expression& upper) {
+  std::vector<Expression> factors;
+  canon_flatten(folded, NodeType::Mul, factors);
+  if (factors.size() != 2) return std::nullopt;
+  auto linear_const = [&](const Expression& base, Rational& out) {
+    if (base.type() != NodeType::Add) return false;
+    std::vector<Expression> parts;
+    canon_flatten(base, NodeType::Add, parts);
+    bool seen = false;
+    Rational total(0);
+    for (const Expression& part : parts) {
+      if (expr_equal(part, index)) {
+        if (seen) return false;
+        seen = true;
+        continue;
+      }
+      const auto lit = part.try_rational();
+      if (!lit) return false;
+      total = canon_rat_add(total, *lit);
+    }
+    if (!seen) return false;
+    out = total;
+    return true;
+  };
+  auto base_and_expo = [](const Expression& factor, Expression& base, Rational& expo) {
+    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+      const auto e = ast_arg_at(factor, 1).try_rational();
+      if (!e) return false;
+      base = ast_arg_at(factor, 0);
+      expo = *e;
+      return true;
+    }
+    if (factor.type() == NodeType::Add) {  // pow(base, 1) dobrado por fold_exact
+      base = factor;
+      expo = Rational(1);
+      return true;
+    }
+    return false;
+  };
+  for (int first = 0; first < 2; ++first) {
+    const int second = 1 - first;
+    Expression up_base, dn_base;
+    Rational eu, ed;
+    if (!base_and_expo(factors[first], up_base, eu) || !base_and_expo(factors[second], dn_base, ed))
+      continue;
+    if (!eu.is_integer() || !ed.is_integer() || eu.numerator().to_long_long() != 1 ||
+        ed.numerator().to_long_long() != -1)
+      continue;
+    Rational a, b;
+    if (linear_const(up_base, a) && linear_const(dn_base, b) &&
+        canon_rat_add(a, Rational(1)) == b)
+      return product_evaluated(fold_exact(make_mul({make_add({lower, canon_rat_expr(a)}),
+                                                     make_pow(make_add({upper, canon_rat_expr(b)}), number(-1))})));
+  }
+  return std::nullopt;
+}
+
+/* Polinômio linear (k+a): Π = Γ(hi+a+1)/Γ(lo+a) (hi simbólico OK; lo inteiro prova lo+a>0). */
+std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& folded,
+                                                            const Expression& index,
+                                                            const Expression& lower,
+                                                            const Expression& upper,
+                                                            long long lo_v, long long hi_v,
+                                                            bool int_bounds) {
+  bool linear = expr_equal(folded, index);  // k puro: a = 0
+  Rational a(0);
+  if (folded.type() == NodeType::Add) {
+    std::vector<Expression> parts;
+    canon_flatten(folded, NodeType::Add, parts);
+    bool seen = false;
+    bool ok = true;
+    Rational total(0);
+    for (const Expression& part : parts) {
+      if (expr_equal(part, index)) {
+        if (seen) ok = false;
+        seen = true;
+        continue;
+      }
+      const auto lit = part.try_rational();
+      if (!lit) ok = false;
+      else total = canon_rat_add(total, *lit);
+    }
+    linear = seen && ok;
+    a = total;
+  }
+  if (!linear || !int_literal(lower, lo_v)) return std::nullopt;
+  const Rational start = canon_rat_add(Rational(lo_v), a);
+  if (start.is_negative() || start.is_zero()) return std::nullopt;
+  // Ambos inteiros: razão de fatoriais exata em Rational (sem Γ literal).
+  if (int_bounds) {
+    const Rational end_r = canon_rat_add(Rational(hi_v + 1), a);
+    if (start.is_integer() && end_r.is_integer()) {
+      Rational ratio(1);
+      for (long long j = start.numerator().to_long_long();
+           j < end_r.numerator().to_long_long(); ++j)
+        ratio = canon_rat_mul(ratio, Rational(j));
+      return product_evaluated(canon_rat_expr(ratio));
+    }
+  }
+  const Expression end_expr = fold_exact(make_add({upper, canon_rat_expr(a), number(1)}));
+  return product_evaluated(fold_exact(make_mul({gamma(end_expr),
+                                                 make_pow(gamma(canon_rat_expr(start)), number(-1))})));
+}
+
+/* Fallback direto (teto local 32). */
+std::optional<ProductOutcome> evaluate_product_direct(const Expression& term,
+                                                      const Expression& index,
+                                                      long long lo_v, long long hi_v,
+                                                      bool int_bounds) {
+  if (!int_bounds || hi_v - lo_v + 1 < 1 || hi_v - lo_v + 1 > 32) return std::nullopt;
+  std::vector<Expression> values;
+  for (long long k = lo_v; k <= hi_v; ++k) {
+    const Expression v = fold_exact(calc_detail::subst_var(term, index, number(k)));
+    if (mentions(v, index)) return std::nullopt;  // fora do teto: preserva
+    values.push_back(v);
+  }
+  return product_evaluated(values.size() == 1 ? values.front() : fold_exact(make_mul(values)));
+}
+
+}  // namespace
+
 ProductOutcome evaluate_product(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper) {
-  auto preserved_product = [&](const Expression& t) {
-    ProductOutcome o;
-    o.value = value_of(make_product(t, index, lower, upper));
-    o.status = ProductStatus::UnevaluatedPreserved;
-    o.failure = FailureKind::NotSupported;
-    return o;
-  };
-  auto eval_product = [&](Expression value) {
-    ProductOutcome o;
-    o.value = std::move(value);
-    o.status = ProductStatus::Evaluated;
-    o.failure = FailureKind::None;
-    return o;
-  };
   if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
     ProductOutcome refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
-  if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity) {
-    // Constante c: c^∞ vale 1 se c == 1, 0 se |c| < 1 (inclui c == 0); |c| > 1
-    // diverge para ∞ e c == −1 oscila — preservado (sem status de infinito).
-    if (!mentions(term, index)) {
-      if (const auto r = fold_exact(term).try_rational()) {
-        if (r->is_one()) return eval_product(number(1));
-        if (r->is_zero()) return eval_product(number(0));
-        const Rational abs_r = r->is_negative() ? canon_rat_mul(Rational(-1), *r) : *r;
-        if (abs_r < Rational(1)) return eval_product(number(0));
-      }
-      return preserved_product(term);
-    }
-    // c·k^{-p} (p > 0): magnitude → 0 ⇒ produto → 0. Razão telescópica: parcial → 0.
-    if (read_p_series(fold_exact(term), index)) return eval_product(number(0));
-    if (is_telescoping_ratio(fold_exact(term), index)) return eval_product(number(0));
-    return preserved_product(term);
-  }
+  if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
+    return evaluate_product_infinite_upper(term, index, lower, upper).value_or(
+        product_preserved(term, index, lower, upper));
   long long lo_v, hi_v;
   const bool int_bounds = int_literal(lower, lo_v) && int_literal(upper, hi_v);
-  if (int_bounds && lo_v > hi_v) return eval_product(number(1));  // produto vazio
+  if (int_bounds && lo_v > hi_v) return product_evaluated(number(1));  // produto vazio
   const Expression folded = fold_exact(term);
-  if (!mentions(folded, index)) return eval_product(fold_exact(make_pow(folded, count_expr(lower, upper))));
-  // Geométrica: Π C·r^k = C^count · r^{Σk}.
-  if (const auto geo = read_geometric(folded, index); geo && !geo->poly_factor && geo->shift == 0) {
-    Expression sum_k;
-    if (int_bounds) {
-      const Rational sum_r{lo_v + hi_v};
-      const Rational count_r{hi_v - lo_v + 1};
-      sum_k = canon_rat_expr(*canon_rat_div(canon_rat_mul(count_r, sum_r), Rational(2)));
-    } else {
-      sum_k = fold_exact(make_mul({count_expr(lower, upper), make_add({lower, upper}), rational(1, 2)}));
-    }
-    if (const auto r = geo->ratio.try_rational(); r && r->is_zero()) {
-      long long sk;
-      if (int_literal(sum_k, sk) && sk < 0) return preserved_product(term);
-    }
-    std::vector<Expression> factors;
-    const auto coeff_rat = geo->coeff.try_rational();
-    if (!coeff_rat || !coeff_rat->is_one())
-      factors.push_back(make_pow(geo->coeff, count_expr(lower, upper)));
-    factors.push_back(make_pow(geo->ratio, sum_k));
-    return eval_product(factors.size() == 1 ? factors.front() : fold_exact(make_mul(factors)));
-  }
-  // Razão telescópica (k+a)/(k+a+1): produto = (lo+a)/(hi+a+1).
-  {
-    std::vector<Expression> factors;
-    canon_flatten(folded, NodeType::Mul, factors);
-    if (factors.size() == 2) {
-      auto linear_const = [&](const Expression& base, Rational& out) {
-        if (base.type() != NodeType::Add) return false;
-        std::vector<Expression> parts;
-        canon_flatten(base, NodeType::Add, parts);
-        bool seen = false;
-        Rational total(0);
-        for (const Expression& part : parts) {
-          if (expr_equal(part, index)) {
-            if (seen) return false;
-            seen = true;
-            continue;
-          }
-          const auto lit = part.try_rational();
-          if (!lit) return false;
-          total = canon_rat_add(total, *lit);
-        }
-        if (!seen) return false;
-        out = total;
-        return true;
-      };
-      auto base_and_expo = [](const Expression& factor, Expression& base, Rational& expo) {
-        if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
-          const auto e = ast_arg_at(factor, 1).try_rational();
-          if (!e) return false;
-          base = ast_arg_at(factor, 0);
-          expo = *e;
-          return true;
-        }
-        if (factor.type() == NodeType::Add) {  // pow(base, 1) dobrado por fold_exact
-          base = factor;
-          expo = Rational(1);
-          return true;
-        }
-        return false;
-      };
-      for (int first = 0; first < 2; ++first) {
-        const int second = 1 - first;
-        Expression up_base, dn_base;
-        Rational eu, ed;
-        if (!base_and_expo(factors[first], up_base, eu) || !base_and_expo(factors[second], dn_base, ed))
-          continue;
-        if (!eu.is_integer() || !ed.is_integer() || eu.numerator().to_long_long() != 1 ||
-            ed.numerator().to_long_long() != -1)
-          continue;
-        Rational a, b;
-        if (linear_const(up_base, a) && linear_const(dn_base, b) &&
-            canon_rat_add(a, Rational(1)) == b)
-          return eval_product(fold_exact(make_mul({make_add({lower, canon_rat_expr(a)}),
-                                                   make_pow(make_add({upper, canon_rat_expr(b)}), number(-1))})));
-      }
-    }
-  }
-  // Polinômio linear (k+a): Π = Γ(hi+a+1)/Γ(lo+a) (hi simbólico OK; lo inteiro prova lo+a>0).
-  {
-    bool linear = expr_equal(folded, index);  // k puro: a = 0
-    Rational a(0);
-    if (folded.type() == NodeType::Add) {
-      std::vector<Expression> parts;
-      canon_flatten(folded, NodeType::Add, parts);
-      bool seen = false;
-      bool ok = true;
-      Rational total(0);
-      for (const Expression& part : parts) {
-        if (expr_equal(part, index)) {
-          if (seen) ok = false;
-          seen = true;
-          continue;
-        }
-        const auto lit = part.try_rational();
-        if (!lit) ok = false;
-        else total = canon_rat_add(total, *lit);
-      }
-      linear = seen && ok;
-      a = total;
-    }
-    if (linear && int_literal(lower, lo_v)) {
-      const Rational start = canon_rat_add(Rational(lo_v), a);
-      if (!start.is_negative() && !start.is_zero()) {
-        // Ambos inteiros: razão de fatoriais exata em Rational (sem Γ literal).
-        if (int_bounds) {
-          const Rational end_r = canon_rat_add(Rational(hi_v + 1), a);
-          if (start.is_integer() && end_r.is_integer()) {
-            Rational ratio(1);
-            for (long long j = start.numerator().to_long_long();
-                 j < end_r.numerator().to_long_long(); ++j)
-              ratio = canon_rat_mul(ratio, Rational(j));
-            return eval_product(canon_rat_expr(ratio));
-          }
-        }
-        const Expression end_expr = fold_exact(make_add({upper, canon_rat_expr(a), number(1)}));
-        return eval_product(fold_exact(make_mul({gamma(end_expr),
-                                                 make_pow(gamma(canon_rat_expr(start)), number(-1))})));
-      }
-    }
-  }
-  // Fallback direto (teto local 32).
-  if (int_bounds && hi_v - lo_v + 1 >= 1 && hi_v - lo_v + 1 <= 32) {
-    std::vector<Expression> values;
-    for (long long k = lo_v; k <= hi_v; ++k) {
-      const Expression v = fold_exact(calc_detail::subst_var(term, index, number(k)));
-      if (mentions(v, index)) return preserved_product(term);
-      values.push_back(v);
-    }
-    return eval_product(values.size() == 1 ? values.front() : fold_exact(make_mul(values)));
-  }
-  return preserved_product(term);
+  if (!mentions(folded, index))
+    return product_evaluated(fold_exact(make_pow(folded, count_expr(lower, upper))));
+  if (const auto geo = evaluate_product_geometric(folded, index, lower, upper, lo_v, hi_v,
+                                                  int_bounds))
+    return *geo;
+  if (const auto tele = evaluate_product_telescoping(folded, index, lower, upper)) return *tele;
+  if (const auto lin = evaluate_product_linear_gamma(folded, index, lower, upper, lo_v, hi_v,
+                                                     int_bounds))
+    return *lin;
+  if (const auto direct = evaluate_product_direct(term, index, lo_v, hi_v, int_bounds))
+    return *direct;
+  return product_preserved(term, index, lower, upper);
 }
+
 // --- Análise de convergência --------------------------------------------------------
 namespace {
 

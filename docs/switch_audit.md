@@ -65,8 +65,10 @@ de CCN alta. Build limpa ao final de cada módulo.
   (o `else` assumia Fn; agora outros tipos mantêm `node`).
 - `integrate.cpp:3040`: `if/else if` sobre `TransPoleVerdict` → switch
   (Pole com guarda `principal_value_opt_in`; Uncertain → recusa nomeada).
-- Pendente de subdivisão: `integrate_definite` (CCN 75), `integrate_node`
-  (67), `evaluate_product` (71).
+- Subdivisão feita: `integrate_node` 67→25 (prefixo comum + filas
+  Mul/Pow/Fn; prefixo de 5 tentativas estava duplicado entre Mul e Pow).
+- Pendente de subdivisão: `integrate_definite` (CCN 75), `evaluate_product`
+  (71).
 
 ### engine
 - `operation_is_stub`: 95 operações listadas explicitamente (5 stubs +
