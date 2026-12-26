@@ -1085,6 +1085,82 @@ NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx) {
                                              im_step.track.approx_error, "complexo"));
 }
 
+/* Cota de Beta por derivada: ∂log Beta/∂a = ψ(a) − ψ(a+b),
+ * ∂log Beta/∂b = ψ(b) − ψ(a+b) — ilimitada perto de polos de Γ (medido:
+ * Beta(1e-8,1) publicava bound 2.2e-8 com sensibilidade 1e16·δ ≈ 2.2).
+ * Intervalo que contém polo ⇒ recusa. */
+NumvStep numv_fn_2arg_beta_bound(const NumvTrack& first, const NumvTrack& second,
+                                 double value) {
+  const double a = first.approx_value, b = second.approx_value;
+  const double da = first.approx_error, db = second.approx_error;
+  auto pole_inside = [](double lo, double hi) {
+    return std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi;  // inteiro ≤ 0 em [lo, hi]
+  };
+  if (pole_inside(a - da, a + da) || pole_inside(b - db, b + db) ||
+      pole_inside(a + b - da - db, a + b + da + db))
+    return numv_step_fail(NumvRefusal::UnsupportedForm);
+  const auto pa = num_detail::digamma_real(a);
+  const auto pb = num_detail::digamma_real(b);
+  const auto pab = num_detail::digamma_real(a + b);
+  if (!pa || !pb || !pab) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  NumvTrack out;
+  out.exact_ok = false;
+  out.approx_ok = true;
+  out.approx_value = value;
+  out.approx_error = std::fabs(value) *
+                          (std::fabs(*pa - *pab) * da + std::fabs(*pb - *pab) * db) +
+                      machine_eps() * std::fabs(value);
+  out.method = "folha_digitada_2arg";
+  return numv_step_ok(out);
+}
+
+/* Cota de polygamma(0, z) por derivada |ψ′(z)|·δz (trigamma) — a genérica
+ * mente perto de polos (medido: ψ(1/2) errava 8.9e-16 com bound 6.6e-16).
+ * Piso de acumulação do digamma (shift de recorrência + assintótica): com
+ * argumento exato (dz=0) a cota só de derivada mentia (medido: ψ(-1/2)
+ * errava 8.2e-16 com bound 8.1e-18). */
+NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& second, double value) {
+  const double z = second.approx_value;
+  const double dz = second.approx_error;
+  if (std::ceil(z - dz) <= 0.0 && std::ceil(z - dz) <= z + dz)
+    return numv_step_fail(NumvRefusal::UnsupportedForm);  // polo de Γ no intervalo
+  const auto tri = num_detail::trigamma_real(z);
+  if (!tri) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  NumvTrack out;
+  out.exact_ok = false;
+  out.approx_ok = true;
+  out.approx_value = value;
+  out.approx_error = std::max(std::fabs(*tri) * dz + machine_eps() * std::fabs(value),
+                              16.0 * machine_eps() * (1.0 + std::fabs(value)));
+  out.method = "folha_digitada_2arg";
+  return numv_step_ok(out);
+}
+
+/* Pisos de ζ′ (EM/reflexão, ~40 operações com cancelamento parcial: ζ′(0)
+ * difere 54 ulps da referência). k=2: piso de TRUNCAMENTO assintótico da EM2
+ * (medido, ESTIMADO — N=60/M=12: ~1e-8 em s<1, ~1e-11 em s>=2; fator 10
+ * de margem). Perto do polo a derivada k amplifica por |ζ^{(k+1)}| ~ k!/h^{k+1}:
+ * k=1 → 2/h³, k=2 → 6/h⁴. */
+double numv_fn_2arg_zeta_deriv_error(const NumvTrack& first, const NumvTrack& second,
+                                     double value, double base_error) {
+  double error = std::max(base_error, 64.0 * machine_eps() * (1.0 + std::fabs(value)));
+  if (first.approx_value == 2.0) {
+    // s<0 usa EM2 em t=1-s (reflexão): o truncamento segue t, não s.
+    const double s_arg = second.approx_value >= 0.0 ? second.approx_value
+                                                     : 1.0 - second.approx_value;
+    const double trunc = s_arg < 1.0 ? 1e-7 : s_arg < 2.0 ? 1e-8 : s_arg < 3.0 ? 1e-10 : 0.0;
+    if (trunc > 0.0) error = std::max(error, trunc * (1.0 + std::fabs(value)));
+  }
+  const double h = second.approx_value - 1.0;
+  const double order = first.approx_value;
+  if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01 && (order == 1.0 || order == 2.0))
+    error = std::max(error,
+                     (order == 2.0 ? 6.0 : 2.0) * machine_eps() *
+                         (1.0 + std::fabs(second.approx_value)) /
+                         std::pow(std::fabs(h), order + 2.0));
+  return error;
+}
+
 NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind) {
       if (kind == FnKind::Beta || kind == FnKind::Binomial || kind == FnKind::ZetaDeriv ||
           kind == FnKind::PolyGamma) {
@@ -1104,91 +1180,165 @@ NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind 
         }
         if (digitized.status == num_detail::FnDigitization::Status::DomainError)
           return numv_step_fail(NumvRefusal::UnsupportedForm);
-        /* Beta: cota por DERIVADA (mesma classe corrigida no 1-arg):
-         * ∂log Beta/∂a = ψ(a) − ψ(a+b), ∂log Beta/∂b = ψ(b) − ψ(a+b) — ilimitada
-         * perto de polos de Γ (medido: Beta(1e-8,1) publicava bound 2.2e-8 com
-         * sensibilidade 1e16·δ ≈ 2.2). Intervalo que contém polo ⇒ recusa. */
-        if (kind == FnKind::Beta) {
-          const double a = first.track.approx_value, b = second.track.approx_value;
-          const double da = first.track.approx_error, db = second.track.approx_error;
-          auto pole_inside = [](double lo, double hi) {
-            return std::ceil(lo) <= 0.0 && std::ceil(lo) <= hi;  // inteiro ≤ 0 em [lo, hi]
-          };
-          if (pole_inside(a - da, a + da) || pole_inside(b - db, b + db) ||
-              pole_inside(a + b - da - db, a + b + da + db))
-            return numv_step_fail(NumvRefusal::UnsupportedForm);
-          const auto pa = num_detail::digamma_real(a);
-          const auto pb = num_detail::digamma_real(b);
-          const auto pab = num_detail::digamma_real(a + b);
-          if (!pa || !pb || !pab) return numv_step_fail(NumvRefusal::UnsupportedForm);
-          NumvTrack out;
-          out.exact_ok = false;
-          out.approx_ok = true;
-          out.approx_value = digitized.value;
-          out.approx_error = std::fabs(digitized.value) *
-                                  (std::fabs(*pa - *pab) * da + std::fabs(*pb - *pab) * db) +
-                              machine_eps() * std::fabs(digitized.value);
-          out.method = "folha_digitada_2arg";
-          return numv_step_ok(out);
-        }
-        /* polygamma(0, z): cota por derivada |ψ′(z)|·δz (trigamma) — a genérica
-         * mente perto de polos (medido: ψ(1/2) errava 8.9e-16 com bound 6.6e-16). */
-        if (kind == FnKind::PolyGamma) {
-          const double z = second.track.approx_value;
-          const double dz = second.track.approx_error;
-          if (std::ceil(z - dz) <= 0.0 && std::ceil(z - dz) <= z + dz)
-            return numv_step_fail(NumvRefusal::UnsupportedForm);  // polo de Γ no intervalo
-          const auto tri = num_detail::trigamma_real(z);
-          if (!tri) return numv_step_fail(NumvRefusal::UnsupportedForm);
-          NumvTrack out;
-          out.exact_ok = false;
-          out.approx_ok = true;
-          out.approx_value = digitized.value;
-          /* Piso de acumulação do digamma (shift de recorrência + assintótica):
-           * com argumento exato (dz=0) a cota só de derivada mentia — medido:
-           * ψ(-1/2) errava 8.2e-16 com bound 8.1e-18. */
-          out.approx_error = std::max(std::fabs(*tri) * dz + machine_eps() * std::fabs(digitized.value),
-                                      16.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
-          out.method = "folha_digitada_2arg";
-          return numv_step_ok(out);
-        }
-        NumvTrack out;
-        out.exact_ok = false;
-        out.approx_ok = true;
-        out.approx_value = digitized.value;
-        out.approx_error = std::max(first.track.approx_error, second.track.approx_error) +
-                            machine_eps() * (1.0 + std::fabs(digitized.value));
-        /* ζ′ via EM/reflexão: ~40 operações com cancelamento parcial (medido:
-         * ζ′(0) difere 54 ulps da referência). Piso de acumulação honesto. */
-        if (kind == FnKind::ZetaDeriv) {
-          out.approx_error = std::max(out.approx_error,
-                                      64.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
-          /* k=2: piso de TRUNCAMENTO assintótico da EM2 (medido, ESTIMADO —
-           * N=60/M=12: ~1e-8 em s<1, ~1e-11 em s>=2; fator 10 de margem). */
-          if (first.track.approx_value == 2.0) {
-            // s<0 usa EM2 em t=1-s (reflexão): o truncamento segue t, não s.
-            const double s_arg = second.track.approx_value >= 0.0 ? second.track.approx_value
-                                                                   : 1.0 - second.track.approx_value;
-            const double trunc = s_arg < 1.0 ? 1e-7 : s_arg < 2.0 ? 1e-8 : s_arg < 3.0 ? 1e-10 : 0.0;
-            if (trunc > 0.0)
-              out.approx_error = std::max(out.approx_error, trunc * (1.0 + std::fabs(digitized.value)));
+        switch (kind) {
+          case FnKind::Beta:
+            return numv_fn_2arg_beta_bound(first.track, second.track, digitized.value);
+          case FnKind::PolyGamma:
+            return numv_fn_2arg_polygamma_bound(second.track, digitized.value);
+          case FnKind::ZetaDeriv: {
+            NumvTrack out;
+            out.exact_ok = false;
+            out.approx_ok = true;
+            out.approx_value = digitized.value;
+            out.approx_error = std::max(first.track.approx_error, second.track.approx_error) +
+                                machine_eps() * (1.0 + std::fabs(digitized.value));
+            out.approx_error = numv_fn_2arg_zeta_deriv_error(first.track, second.track,
+                                                            digitized.value, out.approx_error);
+            out.method = "folha_digitada_2arg";
+            return numv_step_ok(out);
           }
-          /* Perto do polo a derivada k amplifica por |ζ^{(k+1)}| ~ k!/h^{k+1}:
-           * k=1 → 2/h³, k=2 → 6/h⁴ (mesma propagação honesta). */
-          const double h = second.track.approx_value - 1.0;
-          const double order = first.track.approx_value;
-          if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01 && (order == 1.0 || order == 2.0))
-            out.approx_error = std::max(
-                out.approx_error,
-                (order == 2.0 ? 6.0 : 2.0) * machine_eps() *
-                    (1.0 + std::fabs(second.track.approx_value)) /
-                    std::pow(std::fabs(h), order + 2.0));
+          case FnKind::Binomial: {
+            NumvTrack out;
+            out.exact_ok = false;
+            out.approx_ok = true;
+            out.approx_value = digitized.value;
+            out.approx_error = std::max(first.track.approx_error, second.track.approx_error) +
+                                machine_eps() * (1.0 + std::fabs(digitized.value));
+            out.method = "folha_digitada_2arg";
+            return numv_step_ok(out);
+          }
+          // Demais FnKind: inatingiveis aqui (guarda acima filtra para os 4
+          // kinds digitizaveis em dois doubles); listados para exaustividade.
+          case FnKind::None:
+          case FnKind::Sin:
+          case FnKind::Cos:
+          case FnKind::Tan:
+          case FnKind::ArcSin:
+          case FnKind::ArcCos:
+          case FnKind::ArcTan:
+          case FnKind::Sinh:
+          case FnKind::Cosh:
+          case FnKind::Tanh:
+          case FnKind::Exp:
+          case FnKind::Log:
+          case FnKind::Gamma:
+          case FnKind::Abs:
+          case FnKind::Erf:
+          case FnKind::Floor:
+          case FnKind::Sign:
+          case FnKind::EvEqual:
+          case FnKind::EvNotEqual:
+          case FnKind::EvLess:
+          case FnKind::EvGreater:
+          case FnKind::EvAnd:
+          case FnKind::EvOr:
+          case FnKind::EvNot:
+          case FnKind::BigO:
+          case FnKind::EvGreaterEq:
+          case FnKind::EvLessEq:
+          case FnKind::Sum:
+          case FnKind::Product:
+          case FnKind::HarmonicNumber:
+          case FnKind::Zeta:
+          case FnKind::Si:
+          case FnKind::Ei:
+          case FnKind::LambertW:
+          case FnKind::LambertWm1:
+          case FnKind::IndefiniteIntegral:
+          default:
+            break;  // inatingivel: kind filtrado na guarda acima
         }
-        out.method = "folha_digitada_2arg";
-        return numv_step_ok(out);
       }
       const std::string_view name = fn_kind_name(node.fn_kind());
       return numv_step_fail(NumvRefusal::FunctionOutsideRoute, name.empty() ? nullptr : name.data());
+}
+
+/* exp de argumento complexo por Euler: exp(re + i·im) = e^re·(cos im + i·sin im).
+ * Cota: |d exp(z)/dz| = |exp(z)| ⇒ Δy ≤ |y|·(δ_z + ε). */
+NumvStep numv_fn_exp_complex(const NumvTrack& arg_track) {
+  const double magnitude = std::exp(arg_track.approx_re);
+  if (!std::isfinite(magnitude))
+    return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  const double out_re = magnitude * std::cos(arg_track.approx_im);
+  const double out_im = magnitude * std::sin(arg_track.approx_im);
+  if (!std::isfinite(out_re) || !std::isfinite(out_im))
+    return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+  const double error = magnitude * (arg_track.complex_error + machine_eps());
+  return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error, "exp_complexo_euler"));
+}
+
+/* Erro digitizado a partir da cota por derivada (fn_error_bound): legacy, salto
+ * (floor/sign) ou lipschitz. */
+double numv_fn_digitized_error(const FnErrorBound& fb, const NumvTrack& arg_track,
+                               double value) {
+  if (fb.legacy)
+    return machine_eps() * std::fabs(value) +
+           arg_track.approx_error * (1.0 + std::fabs(value));
+  if (fb.step)  // salto (floor/sign) dentro do intervalo: o valor verdadeiro difere em ≤ 1.
+    return 1.0 + machine_eps() * std::fabs(value);
+  return machine_eps() * std::fabs(value) + fb.lipschitz * arg_track.approx_error;
+}
+
+/* Piso de acumulação por espécie (digitização por SOMA): só Zeta e HarmonicNumber
+ * têm piso medido; os demais kinds não têm ajuste aqui. */
+double numv_fn_accumulation_floor(FnKind kind, const NumvTrack& arg_track, double value,
+                                  double current_error) {
+  switch (kind) {
+    case FnKind::Zeta: {
+      double error = std::max(current_error, 32.0 * machine_eps() * (1.0 + std::fabs(value)));
+      /* Perto do polo a quantização do argumento double amplifica por |ζ′(s)| ~ 1/h²
+       * (medido: ζ(1+1e-6) difere 8e-5 do decimal — é o double, não a fórmula).
+       * Cota honesta inclui a propagação; effective_digits cai em vez de mentir. */
+      if (const double h = arg_track.approx_value - 1.0;
+          std::fabs(h) > 0.0 && std::fabs(h) < 0.01)
+        error = std::max(error, 2.0 * machine_eps() * (1.0 + std::fabs(arg_track.approx_value)) /
+                                    (h * h));
+      return error;
+    }
+    case FnKind::HarmonicNumber:
+      return std::max(current_error,
+                      (arg_track.approx_value + 2.0) * machine_eps() * (1.0 + std::fabs(value)));
+    case FnKind::None:
+    case FnKind::Sin:
+    case FnKind::Cos:
+    case FnKind::Tan:
+    case FnKind::ArcSin:
+    case FnKind::ArcCos:
+    case FnKind::ArcTan:
+    case FnKind::Sinh:
+    case FnKind::Cosh:
+    case FnKind::Tanh:
+    case FnKind::Exp:
+    case FnKind::Log:
+    case FnKind::Gamma:
+    case FnKind::Abs:
+    case FnKind::Erf:
+    case FnKind::Floor:
+    case FnKind::Sign:
+    case FnKind::EvEqual:
+    case FnKind::EvNotEqual:
+    case FnKind::EvLess:
+    case FnKind::EvGreater:
+    case FnKind::EvAnd:
+    case FnKind::EvOr:
+    case FnKind::EvNot:
+    case FnKind::BigO:
+    case FnKind::EvGreaterEq:
+    case FnKind::EvLessEq:
+    case FnKind::Sum:
+    case FnKind::Product:
+    case FnKind::Binomial:
+    case FnKind::PolyGamma:
+    case FnKind::Beta:
+    case FnKind::Si:
+    case FnKind::Ei:
+    case FnKind::LambertW:
+    case FnKind::LambertWm1:
+    case FnKind::ZetaDeriv:
+    case FnKind::IndefiniteIntegral:
+    default:
+      return current_error;  // demais espécies: sem piso de acumulação medido
+  }
 }
 
 NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind) {
@@ -1198,17 +1348,8 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
       /* [A4] exp de argumento complexo por Euler: exp(re + i·im) = e^re·(cos im + i·sin im).
        * Cota: |d exp(z)/dz| = |exp(z)| ⇒ Δy ≤ |y|·(δ_z + ε). Demais Fn complexas seguem
        * recusa nomeada (fora desta fatia — ausência honesta, não chute). */
-      if (kind == FnKind::Exp && arg_track.complex_ok) {
-        const double magnitude = std::exp(arg_track.approx_re);
-        if (!std::isfinite(magnitude))
-          return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
-        const double out_re = magnitude * std::cos(arg_track.approx_im);
-        const double out_im = magnitude * std::sin(arg_track.approx_im);
-        if (!std::isfinite(out_re) || !std::isfinite(out_im))
-          return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
-        const double error = magnitude * (arg_track.complex_error + machine_eps());
-        return numv_step_ok(numv_complex_track(out_re, out_im, 0.0, error, "exp_complexo_euler"));
-      }
+      if (kind == FnKind::Exp && arg_track.complex_ok)
+        return numv_fn_exp_complex(arg_track);
       if (arg_track.complex_ok || !arg_track.approx_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);
       const num_detail::FnDigitization digitized =
@@ -1234,81 +1375,13 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
       out.exact_ok = false;
       out.approx_ok = true;
       out.approx_value = digitized.value;
-      if (fb.legacy) {
-        out.approx_error = machine_eps() * std::fabs(digitized.value) +
-                           arg_track.approx_error * (1.0 + std::fabs(digitized.value));
-      } else if (fb.step) {
-        // salto (floor/sign) dentro do intervalo: o valor verdadeiro difere em ≤ 1.
-        out.approx_error = 1.0 + machine_eps() * std::fabs(digitized.value);
-      } else {
-        out.approx_error = machine_eps() * std::fabs(digitized.value) +
-                           fb.lipschitz * arg_track.approx_error;
-      }
+      out.approx_error = numv_fn_digitized_error(fb, arg_track, digitized.value);
       /* Digitização por SOMA (ζ via Euler–Maclaurin com ~30 operações; H(n)
        * soma direta de n parcelas): o arredondamento ACUMULADO excede
        * eps·|valor| (medido: ζ(3) difere 2 ulps da referência). Piso honesto
        * de acumulação — sem ele a cota mentiria por fator ~2. */
-      // Pisos de acumulação por espécie (digitização por SOMA): só Zeta e
-      // HarmonicNumber têm piso medido; os demais kinds não têm ajuste aqui.
-      switch (kind) {
-        case FnKind::Zeta:
-          out.approx_error = std::max(out.approx_error,
-                                      32.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
-          /* Perto do polo a quantização do argumento double amplifica por |ζ′(s)| ~ 1/h²
-           * (medido: ζ(1+1e-6) difere 8e-5 do decimal — é o double, não a fórmula).
-           * Cota honesta inclui a propagação; effective_digits cai em vez de mentir. */
-          if (const double h = arg_track.approx_value - 1.0;
-              std::fabs(h) > 0.0 && std::fabs(h) < 0.01)
-            out.approx_error = std::max(
-                out.approx_error,
-                2.0 * machine_eps() * (1.0 + std::fabs(arg_track.approx_value)) / (h * h));
-          break;
-        case FnKind::HarmonicNumber:
-          out.approx_error = std::max(
-              out.approx_error,
-              (arg_track.approx_value + 2.0) * machine_eps() * (1.0 + std::fabs(digitized.value)));
-          break;
-        case FnKind::None:
-        case FnKind::Sin:
-        case FnKind::Cos:
-        case FnKind::Tan:
-        case FnKind::ArcSin:
-        case FnKind::ArcCos:
-        case FnKind::ArcTan:
-        case FnKind::Sinh:
-        case FnKind::Cosh:
-        case FnKind::Tanh:
-        case FnKind::Exp:
-        case FnKind::Log:
-        case FnKind::Gamma:
-        case FnKind::Abs:
-        case FnKind::Erf:
-        case FnKind::Floor:
-        case FnKind::Sign:
-        case FnKind::EvEqual:
-        case FnKind::EvNotEqual:
-        case FnKind::EvLess:
-        case FnKind::EvGreater:
-        case FnKind::EvAnd:
-        case FnKind::EvOr:
-        case FnKind::EvNot:
-        case FnKind::BigO:
-        case FnKind::EvGreaterEq:
-        case FnKind::EvLessEq:
-        case FnKind::Sum:
-        case FnKind::Product:
-        case FnKind::Binomial:
-        case FnKind::PolyGamma:
-        case FnKind::Beta:
-        case FnKind::Si:
-        case FnKind::Ei:
-        case FnKind::LambertW:
-        case FnKind::LambertWm1:
-        case FnKind::ZetaDeriv:
-        case FnKind::IndefiniteIntegral:
-        default:
-          break;  // demais espécies: sem piso de acumulação medido
-      }
+      out.approx_error = numv_fn_accumulation_floor(kind, arg_track, digitized.value,
+                                                    out.approx_error);
       out.method = "fn_digitizada";
       return numv_step_ok(out);
 }
