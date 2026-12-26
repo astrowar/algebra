@@ -905,20 +905,33 @@ bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& 
  * @param variable Variável dos átomos.
  * @return Intervalo representado pela peça, ou nullopt quando a peça não é átomo nem conjunção de átomos válidos.
  */
-std::optional<PieceInterval> flatten_piece(const Expression& piece, const Expression& variable) {
+// União (Or): cada disjunção vira um intervalo; And dentro de Or é achatado
+// por disjunção. And contendo Or não distribui aqui (recusa nomeada).
+std::optional<std::vector<PieceInterval>> flatten_pieces(const Expression& piece,
+                                                         const Expression& variable) {
+  if (logic_op_of(piece) == RelationKind::Or) {
+    std::vector<PieceInterval> out;
+    for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
+      const auto sub = flatten_pieces(ast_arg_at(piece, i), variable);
+      if (!sub) return std::nullopt;
+      out.insert(out.end(), sub->begin(), sub->end());
+    }
+    return out;
+  }
   PieceInterval interval;
   if (logic_op_of(piece) == RelationKind::And) {
     for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
+      if (logic_op_of(ast_arg_at(piece, i)) == RelationKind::Or) return std::nullopt;
       PieceBound bound; bool is_lower = false;
       if (!atom_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;
       if (is_lower) interval.lower = bound; else interval.upper = bound;
     }
-    return interval;
+    return std::vector<PieceInterval>{interval};
   }
   PieceBound bound; bool is_lower = false;
   if (!atom_bound(piece, variable, bound, is_lower)) return std::nullopt;
   if (is_lower) interval.lower = bound; else interval.upper = bound;
-  return interval;
+  return std::vector<PieceInterval>{interval};
 }
 
 /**
@@ -1005,28 +1018,43 @@ InequalityReductionResult reduce_inequality_system(
     return result;
   }
   // Resolve cada relação e mantém a lista corrente de intervalos (começa com
-  // a reta inteira: um raio duplo).
+  // a reta inteira: um raio duplo). Uma relação Or é UMA restrição: a
+  // interseção com a união é a união das interseções — as disjunções são
+  // coletadas juntas antes de intersectar com `current`.
   std::vector<PieceInterval> current{PieceInterval{}};
   for (const Expression& relation : relations) {
-    const InequalityReductionResult each = reduce_inequality(relation, variable);
-    if (each.failure != FailureKind::None) return each;   // propaga a recusa nomeada
-    if (each.empty_proven) {
-      result.empty_proven = true;
-      return result;
-    }
-    std::vector<PieceInterval> next;
-    for (const Expression& piece : each.pieces) {
-      const auto flat = flatten_piece(piece, variable);
-      if (!flat) {
-        result.failure = FailureKind::NotSupported;
-        result.reason = "inequality_intersection_unreadable";
-        result.pieces.clear();
+    std::vector<Expression> leaves;
+    const auto expand_or = [&](const Expression& r, auto&& self) -> void {
+      if (logic_op_of(r) == RelationKind::Or) {
+        for (std::size_t i = 0; i < ast_arg_count(r); ++i) self(ast_arg_at(r, i), self);
+      } else {
+        leaves.push_back(r);
+      }
+    };
+    expand_or(relation, expand_or);
+    std::vector<PieceInterval> flats_all;
+    for (const Expression& leaf : leaves) {
+      const InequalityReductionResult each = reduce_inequality(leaf, variable);
+      if (each.failure != FailureKind::None) return each;   // propaga a recusa nomeada
+      if (each.empty_proven) {
+        result.empty_proven = true;
         return result;
       }
-      for (const PieceInterval& cur : current) {
-        if (const auto hit = intersect_intervals(cur, *flat)) next.push_back(*hit);
+      for (const Expression& piece : each.pieces) {
+        const auto flats = flatten_pieces(piece, variable);
+        if (!flats) {
+          result.failure = FailureKind::NotSupported;
+          result.reason = "inequality_intersection_unreadable";
+          result.pieces.clear();
+          return result;
+        }
+        flats_all.insert(flats_all.end(), flats->begin(), flats->end());
       }
     }
+    std::vector<PieceInterval> next;
+    for (const PieceInterval& flat : flats_all)
+      for (const PieceInterval& cur : current)
+        if (const auto hit = intersect_intervals(cur, flat)) next.push_back(*hit);
     if (next.empty()) {
       result.empty_proven = true;   // interseção vazia PROVADA pelas peças
       return result;

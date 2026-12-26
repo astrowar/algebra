@@ -91,26 +91,106 @@ std::optional<Rational> try_rational_entry(const Expression& value) {
  */
 std::optional<Rational> literal_rational_of(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
-  if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
-    Rational acc{expr.type() == identity_of(AlgebraicNodeType::Add) ? 1 : 0};
-    bool first = true;
-    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      const auto part = literal_rational_of(ast_arg_at(expr, i));
-      if (!part) return std::nullopt;
-      acc = first ? *part
-                  : expr.type() == identity_of(AlgebraicNodeType::Add) ? canon_rat_add(acc, *part)
-                                                 : canon_rat_mul(acc, *part);
-      first = false;
-    }
-    return acc;
-  }
-  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
-    const auto base = literal_rational_of(ast_arg_at(expr, 0));
-    const auto power = literal_rational_of(ast_arg_at(expr, 1));
-    if (!base || !power || !power->is_integer() ||
-        !power->numerator().fits_long_long())
-      return std::nullopt;
-    return num_detail::exact_power(*base, power->numerator().to_long_long());
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul: {
+          Rational acc{expr.type() == identity_of(AlgebraicNodeType::Add) ? 1 : 0};
+          bool first = true;
+          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+            const auto part = literal_rational_of(ast_arg_at(expr, i));
+            if (!part) return std::nullopt;
+            acc = first ? *part
+                        : expr.type() == identity_of(AlgebraicNodeType::Add) ? canon_rat_add(acc, *part)
+                                                                   : canon_rat_mul(acc, *part);
+            first = false;
+          }
+          return acc;
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expr) == 2) {
+            const auto base = literal_rational_of(ast_arg_at(expr, 0));
+            const auto power = literal_rational_of(ast_arg_at(expr, 1));
+            if (!base || !power || !power->is_integer() ||
+                !power->numerator().fits_long_long())
+              return std::nullopt;
+            return num_detail::exact_power(*base, power->numerator().to_long_long());
+          }
+          break;
+        }
+        case AlgebraicNodeType::RootOf: break;
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: break;
+        case NumericNodeType::Complex: break;
+        case NumericNodeType::Approximate: break;
+        case NumericNodeType::Extended: break;
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol: break;
+        case AtomicNodeType::Constant: break;
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn: break;
+        case FunctionalNodeType::Lambda: break;
+        case FunctionalNodeType::Apply: break;
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold: break;
+        case EvaluationNodeType::Inactive: break;
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List: break;
+        case StructuralNodeType::Piecewise: break;
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative: break;
+        case CalculusNodeType::Integral: break;
+        case CalculusNodeType::Limit: break;
+        case CalculusNodeType::Sum: break;
+        case CalculusNodeType::Product: break;
+        case CalculusNodeType::Series: break;
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix: break;
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean: break;
+        case LogicNodeType::Relation: break;
+        case LogicNodeType::LogicalOp: break;
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;
 }

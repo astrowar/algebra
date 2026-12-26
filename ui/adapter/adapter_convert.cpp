@@ -352,7 +352,7 @@ bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, 
   const std::vector<Expression> items = vars_node.args(); /* UM temporário por chamada (trap do cross) */
   out_vars->clear();
   for (const Expression& item : items) {
-    if (item.type() != NodeType::Symbol) {
+    if (item.type() != identity_of(AtomicNodeType::Symbol)) {
       *refusal = "vars_not_symbols";
       return false;
     }
@@ -362,15 +362,18 @@ bool conv_vars_arg(const Expression& vars_node, std::vector<DiffVar>* out_vars, 
 }
 
 std::optional<const char*> unbound_variable_refusal(const Expression& candidate) {
-  switch (candidate.type()) {
-    case NodeType::Symbol: return std::nullopt;
-    case NodeType::Constant: return "variable_expected_got_constant";
-    case NodeType::Rational:
-    case NodeType::Numeric:
-    case NodeType::Extended: return "variable_expected_got_value";
-    case NodeType::Fn: return "variable_expected_got_function";
-    default: return "variable_expected_got_operator";
+    if (is_kind(candidate.type(), AtomicNodeType::Symbol)) {
+  return std::nullopt;
+  } else if (is_kind(candidate.type(), AtomicNodeType::Constant)) {
+  return "variable_expected_got_constant";
+  } else if (is_kind(candidate.type(), NumericNodeType::Rational) || is_kind(candidate.type(), NumericNodeType::Approximate) || is_kind(candidate.type(), NumericNodeType::Extended)) {
+  return "variable_expected_got_value";
+  } else if (is_kind(candidate.type(), FunctionalNodeType::Fn)) {
+  return "variable_expected_got_function";
+  } else {
+   return "variable_expected_got_operator";
   }
+
 }
 
 /* FORMA DE PUBLICAÇÃO do resultado matricial: List-aninhada canônica list(list(..),list(..)) —
@@ -462,7 +465,7 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
        * [D-ZERO-BLINDAGEM] símbolo livre derivado ⇒ recusa acionável (mesmo critério e literal do
        * gate 'diff' — paridade comando↔expressão cobrada pelo guard test_universal_expr).
        * [DECL-FIRST/declare] símbolo DECLARADO na sessão ⇒ nó FORMAL derivative(func,{ordem}). */
-      if (func.type() == NodeType::Symbol) {
+      if (func.type() == identity_of(AtomicNodeType::Symbol)) {
         if (declared_function_name(func)) {
           /* [DECL-FIRST/F2] mesmo critério do gate anterior: via lib quando há variável. */
           const char* rsn1 = nullptr;
@@ -621,7 +624,7 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       if (is_list(a)) {
         return conv_refuse("neg_list_operand_unsupported");
       }
-      if (a.type() == NodeType::Rational) {
+      if (a.type() == identity_of(NumericNodeType::Rational)) {
         /* Racional nega NO VALOR: -1 vira Rational(-1), não mul(-1, 1) — senão '-1*k'
          * vira mul(mul(-1,1), k) e o pretty não colapsa (medido: 'x + -1 * 1 * k'
          * em vez de 'x - k'). */
@@ -684,13 +687,13 @@ bool convert(const sm_parse_ctx& pc, sm_u16 idx, Expression* out) {
       /* [POW-EXP-NEG] expoente '-2' chegava como Mul(-1, 2) (operator- da lib): imprimia
        * '2^(-1 * 2)' e '2^-2' nunca dobrava. Mul(-1, racional) no expoente vira racional
        * negativo — só aqui, onde a forma de sinal não é subtração. */
-      if (b.type() == NodeType::Mul && b.args().size() == 2u) {
+      if (b.type() == identity_of(AlgebraicNodeType::Mul) && b.args().size() == 2u) {
         const auto neg_rational = [](const Expression& f) {
-          return f.type() == NodeType::Rational && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
+          return f.type() == identity_of(NumericNodeType::Rational) && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
         };
         const Expression* other = nullptr;
-        if (neg_rational(b.args()[0]) && b.args()[1].type() == NodeType::Rational) other = &b.args()[1];
-        if (neg_rational(b.args()[1]) && b.args()[0].type() == NodeType::Rational) other = &b.args()[0];
+        if (neg_rational(b.args()[0]) && b.args()[1].type() == identity_of(NumericNodeType::Rational)) other = &b.args()[1];
+        if (neg_rational(b.args()[1]) && b.args()[0].type() == identity_of(NumericNodeType::Rational)) other = &b.args()[0];
         if (other != nullptr && other->try_rational().has_value())
           b = rational(-other->try_rational()->numerator(), other->try_rational()->denominator());
       }

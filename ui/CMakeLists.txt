@@ -187,7 +187,7 @@ if(SMU_BUILD_ADAPTER)
     adapter/adapter_ops.cpp
     adapter/adapter_patterns.cpp)  # [PATTERNS-REPL] parser de padrões em texto + matchq/match/cases/replace
   target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
-  set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
   # Exception-free em todo perfil: o adaptador compila contra headers SYMMATH_NO_EXCEPTIONS
   # (lib pré-compilada não propaga as flags PUBLIC do alvo symmath).
   target_compile_definitions(symmath_adapter_lib PRIVATE SYMMATH_NO_EXCEPTIONS)
@@ -203,7 +203,7 @@ if(SMU_BUILD_ADAPTER)
   if(NOT SMU_GIT_REV STREQUAL "")
     target_compile_definitions(sym_ui_core PUBLIC SMU_REV="${SMU_GIT_REV}")
   endif()
-  set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+  set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
   add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
   # [HOST-PINS] Modos do hospede adapter_main.c que o smoke nao toca:
   # --doctor (ambiente de entrada), --probe (registro de bytes brutos),
@@ -242,7 +242,7 @@ if(SMU_BUILD_ADAPTER)
     add_executable(${name} ${source})
     target_include_directories(${name} PRIVATE ${SYMMATH_INCLUDE} ${ARGN})
     target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
-    set_target_properties(${name} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     add_test(NAME ${name} COMMAND ${name})
   endfunction()
   # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins.

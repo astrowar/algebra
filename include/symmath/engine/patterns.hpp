@@ -128,6 +128,9 @@ SYMMATH_API Pattern satisfying(const NamedPredicate& predicate);            // ?
  * @return Padrão Headed que exige a cabeça e casa os argumentos em ordem.
  */
 SYMMATH_API Pattern headed(Identifier head, std::initializer_list<Pattern> args);  // f[x_, y_]
+// Nota: `headed` casa apenas cabeças com identidade (Symbol/Constant/Fn de
+// catálogo ou custom); cabeças estruturais (Add/Mul/Pow/...) não têm Identifier
+// e são casadas por `head` (HeadKind), não por `headed`.
 /**
  * @details Cria um padrão que casa somente por igualdade estrutural com uma expressão concreta.
  * @param value Expressão concreta esperada.

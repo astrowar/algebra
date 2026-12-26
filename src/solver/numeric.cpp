@@ -195,10 +195,17 @@ BoundedValue bracketed_root(const Expression& equation, const Expression& unknow
 
 BoundedValue definite_integral(const Expression& expression, const Expression& variable,
                                const Expression& from, const Expression& to) {
-  const auto lo = from.try_rational();
-  const auto hi = to.try_rational();
+  // Bordas Rational ou Approximate (digitize_bound de n_integrate aceita ambas).
+  const auto bound_double = [](const Expression& b) -> std::optional<double> {
+    if (const auto r = b.try_rational())
+      return num_detail::rational_to_double(*r);
+    if (b.type() == identity_of(NumericNodeType::Approximate)) return b.numeric_payload();
+    return std::nullopt;
+  };
+  const auto lo = bound_double(from);
+  const auto hi = bound_double(to);
   BoundedValue absent;
-  if (!lo || !hi) return absent;                        // bordas fora de Q: ausência tipada
+  if (!lo || !hi) return absent;                        // bordas fora de Q/double: ausência tipada
   if (!(*lo < *hi)) {                                  // ordem invertida: entrada inválida tipada
     absent.status = NumericStatus::GoalNotReached;
     absent.failure = FailureKind::InvalidArgument;

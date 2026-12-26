@@ -2,9 +2,8 @@
 //
 // Todos são nós reais (docs/nodes.md §6): Integral/Limit/Sum/Product/Series
 // foram promovidos de FnKind/operções para NodeIdentity próprios — fábricas
-// integral_term/make_sum/make_product/series_term em core/expression.hpp.
-// Limit como nó (limit_term) é o único ainda sem fábrica pública; a operação
-// limit() segue como nível superior.
+// integral_term/make_sum/make_product/series_term/limit_term em core/expression.hpp.
+// A operação limit() segue como nível superior (avaliação).
 #pragma once
 #include "symmath/core/node/node_family.hpp"
 #include "symmath/core/node/node_identity_fwd.hpp"

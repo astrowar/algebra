@@ -190,26 +190,100 @@ NumericFromExpression numeric_from_expression(const Expression& expression) {
   }
   
     
-  if (is_kind(expression.type(), NumericNodeType::Rational)) {
-      const Rational value = expression.rational_value();
-      if (!numeric_accepts(value).accepted) {
-        result.refusal = NumericRefusal::ForaDeLongLong;
-        return result;
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational value = expression.rational_value();
+          if (!numeric_accepts(value).accepted) {
+            result.refusal = NumericRefusal::ForaDeLongLong;
+            return result;
+          }
+          result.value = NumericValue::rational(value);
+          result.refusal = NumericRefusal::Accepted;
+          return result;
+        }
+        case NumericNodeType::Approximate:
+          // A ilha D29 já carrega o double: entrada direta no mundo aproximado.
+          result.value = NumericValue::machine(expression.numeric_payload());
+          result.refusal = NumericRefusal::Accepted;
+          return result;
+        case NumericNodeType::Extended:
+          // ±∞/indeterminado NÃO viram double (§6 da spec): recusa nomeada.
+          result.refusal = NumericRefusal::Estendido;
+          return result;
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
       }
-      result.value = NumericValue::rational(value);
-      result.refusal = NumericRefusal::Accepted;
-      return result;
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Approximate)) {
-      // A ilha D29 já carrega o double: entrada direta no mundo aproximado.
-      result.value = NumericValue::machine(expression.numeric_payload());
-      result.refusal = NumericRefusal::Accepted;
-      return result;
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Extended)) {
-      // ±∞/indeterminado NÃO viram double (§6 da spec): recusa nomeada.
-      result.refusal = NumericRefusal::Estendido;
-      return result;
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   // Symbol/Constant (pi,e,i)/Add/Mul/Pow/Fn/... — forma composta ou constante simbólica não
   // dobra em número sem prova (mesma disciplina do numv(pi) recusante).

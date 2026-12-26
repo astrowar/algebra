@@ -43,36 +43,118 @@ std::optional<FnKind> fn_kind_from_index(std::size_t index) {
 
 void append_payload(std::string& out, const Expression& expression) {
   const NodeIdentity type = expression.type();
-  if (is_kind(type, NumericNodeType::Rational)) {
-    const Rational value = expression.rational_value();
-    out += " r:" + value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
-  } else if (is_kind(type, NumericNodeType::Approximate)) {
-    std::uint64_t bits = 0;
-    const double value = expression.numeric_payload();
-    std::memcpy(&bits, &value, 8);
-    out += " a:";
-    for (int shift = 60; shift >= 0; shift -= 4) {
-      const unsigned digit = static_cast<unsigned>((bits >> shift) & 0xfu);
-      out += static_cast<char>(digit < 10 ? '0' + digit : 'a' + digit - 10);
-    }
-  } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-    const Identifier id = expression.symbol_identity();
-    out += std::string(" s:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
-  } else if (is_kind(type, NumericNodeType::Extended)) {
-    out += " e:" + std::to_string(static_cast<int>(extended_kind_of(expression)));
-  } else if (is_kind(type, FunctionalNodeType::Fn)) {
-    if (expression.fn_kind() != FnKind::None)
-      out += " f:" + std::to_string(fn_kind_index(expression.fn_kind()));
-    else {
-      const Identifier id = expression.node()->fn_payload_ref().identity;
-      out += std::string(" c:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
-    }
-  } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    const auto kind = is_kind(type, LogicNodeType::Relation) ? relation_kind_of(expression)
-                                                             : logic_op_of(expression);
-    out += " k:" + std::to_string(kind.has_value() ? static_cast<int>(*kind) : -1);
-  } else if (is_kind(type, LogicNodeType::Boolean)) {
-    out += bool_value_of(expression) ? " b:1" : " b:0";
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (type.family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(type.subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational value = expression.rational_value();
+          out += " r:" + value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
+          break;
+        }
+        case NumericNodeType::Approximate: {
+          std::uint64_t bits = 0;
+          const double value = expression.numeric_payload();
+          std::memcpy(&bits, &value, 8);
+          out += " a:";
+          for (int shift = 60; shift >= 0; shift -= 4) {
+            const unsigned digit = static_cast<unsigned>((bits >> shift) & 0xfu);
+            out += static_cast<char>(digit < 10 ? '0' + digit : 'a' + digit - 10);
+          }
+          break;
+        }
+        case NumericNodeType::Extended:
+          out += " e:" + std::to_string(static_cast<int>(extended_kind_of(expression)));
+          break;
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(type.subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: {
+          const Identifier id = expression.symbol_identity();
+          out += std::string(" s:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+          break;
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(type.subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(type.subtype)) {
+        case FunctionalNodeType::Fn:
+          if (expression.fn_kind() != FnKind::None)
+            out += " f:" + std::to_string(fn_kind_index(expression.fn_kind()));
+          else {
+            const Identifier id = expression.node()->fn_payload_ref().identity;
+            out += std::string(" c:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+          }
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(type.subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(type.subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(type.subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(type.subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(type.subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          const auto kind = is_kind(type, LogicNodeType::Relation) ? relation_kind_of(expression)
+                                                                   : logic_op_of(expression);
+          out += " k:" + std::to_string(kind.has_value() ? static_cast<int>(*kind) : -1);
+          break;
+        }
+        case LogicNodeType::Boolean:
+          out += bool_value_of(expression) ? " b:1" : " b:0";
+          break;
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
 }
 
@@ -183,66 +265,178 @@ std::optional<Expression> parse_node(Parser& parser) {
   std::string_view payload;
   if (parser.pos < parser.text.size() && parser.text[parser.pos] != '(')
     payload = parser.read_token();
-  if (is_kind(identity, NumericNodeType::Rational)) {
-    if (payload.rfind("r:", 0) != 0) return std::nullopt;
-    const std::size_t slash = payload.find('/', 2);
-    if (slash == std::string_view::npos) return std::nullopt;
-    Integer numerator, denominator;
-    if (!parse_decimal_integer(payload.substr(2, slash - 2), numerator) ||
-        !parse_decimal_integer(payload.substr(slash + 1), denominator) || denominator.is_zero())
-      return std::nullopt;
-    node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
-  } else if (is_kind(identity, NumericNodeType::Approximate)) {
-    if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return std::nullopt;
-    std::uint64_t bits = 0;
-    for (std::size_t i = 2; i < 18; ++i) {
-      const char c = payload[i];
-      bits <<= 4;
-      if (c >= '0' && c <= '9')
-        bits |= static_cast<std::uint64_t>(c - '0');
-      else if (c >= 'a' && c <= 'f')
-        bits |= static_cast<std::uint64_t>(c - 'a' + 10);
-      else if (c >= 'A' && c <= 'F')
-        bits |= static_cast<std::uint64_t>(c - 'A' + 10);
-      else
-        return std::nullopt;
-    }
-    double value = 0;
-    std::memcpy(&value, &bits, 8);
-    node->numeric_value_ref() = NumericValue(value);
-  } else if (is_any_of(identity, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-    Identifier id;
-    if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return std::nullopt;
-    node->symbol_id_ref() = id;
-  } else if (is_kind(identity, NumericNodeType::Extended)) {
-    std::size_t index = 0;
-    if (payload.rfind("e:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 3)
-      return std::nullopt;
-    node->extended_ref() = static_cast<ExtendedKind>(index);
-  } else if (is_kind(identity, FunctionalNodeType::Fn)) {
-    if (payload.rfind("f:", 0) == 0) {
-      std::size_t index = 0;
-      const auto kind = parse_index(payload.substr(2), index) ? fn_kind_from_index(index)
-                                                               : std::nullopt;
-      if (!kind.has_value()) return std::nullopt;
-      node->fn_payload_ref().kind = *kind;
-    } else if (payload.rfind("c:", 0) == 0) {
-      Identifier id;
-      if (!parse_identifier_payload(payload, id)) return std::nullopt;
-      node->fn_payload_ref().identity = id;
-    } else {
-      return std::nullopt;
-    }
-  } else if (is_any_of(identity, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    std::size_t index = 0;
-    if (payload.rfind("k:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 8)
-      return std::nullopt;
-    node->relation_ref() = static_cast<RelationKind>(index);
-  } else if (is_kind(identity, LogicNodeType::Boolean)) {
-    if (payload != "b:0" && payload != "b:1") return std::nullopt;
-    node->boolean_value_ref() = payload == "b:1";
-  } else if (!payload.empty()) {
-    return std::nullopt;  // nó sem payload não aceita token
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família;
+  // identidade sem payload (default) recusa token não vazio, como antes.
+  switch (identity.family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(identity.subtype)) {
+        case NumericNodeType::Rational: {
+          if (payload.rfind("r:", 0) != 0) return std::nullopt;
+          const std::size_t slash = payload.find('/', 2);
+          if (slash == std::string_view::npos) return std::nullopt;
+          Integer numerator, denominator;
+          if (!parse_decimal_integer(payload.substr(2, slash - 2), numerator) ||
+              !parse_decimal_integer(payload.substr(slash + 1), denominator) || denominator.is_zero())
+            return std::nullopt;
+          node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
+          break;
+        }
+        case NumericNodeType::Approximate: {
+          if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return std::nullopt;
+          std::uint64_t bits = 0;
+          for (std::size_t i = 2; i < 18; ++i) {
+            const char c = payload[i];
+            bits <<= 4;
+            if (c >= '0' && c <= '9')
+              bits |= static_cast<std::uint64_t>(c - '0');
+            else if (c >= 'a' && c <= 'f')
+              bits |= static_cast<std::uint64_t>(c - 'a' + 10);
+            else if (c >= 'A' && c <= 'F')
+              bits |= static_cast<std::uint64_t>(c - 'A' + 10);
+            else
+              return std::nullopt;
+          }
+          double value = 0;
+          std::memcpy(&value, &bits, 8);
+          node->numeric_value_ref() = NumericValue(value);
+          break;
+        }
+        case NumericNodeType::Extended: {
+          std::size_t index = 0;
+          if (payload.rfind("e:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 3)
+            return std::nullopt;
+          node->extended_ref() = static_cast<ExtendedKind>(index);
+          break;
+        }
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;  // nó sem payload não aceita token
+          break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(identity.subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: {
+          Identifier id;
+          if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return std::nullopt;
+          node->symbol_id_ref() = id;
+          break;
+        }
+        case AtomicNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(identity.subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(identity.subtype)) {
+        case FunctionalNodeType::Fn:
+          if (payload.rfind("f:", 0) == 0) {
+            std::size_t index = 0;
+            const auto kind = parse_index(payload.substr(2), index) ? fn_kind_from_index(index)
+                                                                     : std::nullopt;
+            if (!kind.has_value()) return std::nullopt;
+            node->fn_payload_ref().kind = *kind;
+          } else if (payload.rfind("c:", 0) == 0) {
+            Identifier id;
+            if (!parse_identifier_payload(payload, id)) return std::nullopt;
+            node->fn_payload_ref().identity = id;
+          } else {
+            return std::nullopt;
+          }
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(identity.subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(identity.subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(identity.subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(identity.subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(identity.subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          std::size_t index = 0;
+          if (payload.rfind("k:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 8)
+            return std::nullopt;
+          node->relation_ref() = static_cast<RelationKind>(index);
+          break;
+        }
+        case LogicNodeType::Boolean:
+          if (payload != "b:0" && payload != "b:1") return std::nullopt;
+          node->boolean_value_ref() = payload == "b:1";
+          break;
+        case LogicNodeType::Count:
+        default:
+          if (!payload.empty()) return std::nullopt;
+          break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count:
+    default:
+      if (!payload.empty()) return std::nullopt;  // nó sem payload não aceita token
+      break;
   }
   if (!parser.consume('(')) return std::nullopt;
   std::vector<Expression> children;

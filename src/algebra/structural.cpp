@@ -5,6 +5,7 @@
 // (politica registrada, §BUG F3c). n_evaluate agora e
 // REAL (T02/COR-03): politicizacao numerica documentada no anonymous namespace abaixo.
 #include "internal/ast_args.hpp"
+#include "internal/binders.hpp"
 #include "internal/free_symbols.hpp"
 #include "symmath/algebra/structural.hpp"
 #include "symmath/core/identifier_generator.hpp"
@@ -94,35 +95,16 @@ std::vector<Replacement> filter_binder(const std::vector<Replacement>& replaceme
     if (!expr_equal(replacement.from, binder)) open.push_back(replacement);
   return open;
 }
-// Binder de Sum/Product/Integral/Series; devolve 0=nenhum, 1=Sum/Product,
-// 2=Integral, 3=Series e o símbolo ligado em `binder`.
-enum class BinderKind { None, SumProduct, Integral, Series };
-BinderKind binder_kind_of(const Expression& expression, Expression& binder) {
-  if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
-      ast_arg_count(expression) == 2 && is_list(ast_arg_at(expression, 1)) &&
-      ast_arg_count(ast_arg_at(expression, 1)) == 3) {
-    binder = ast_arg_at(ast_arg_at(expression, 1), 0);
-    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::SumProduct
-                                                                : BinderKind::None;
-  }
-  if (is_kind(expression.type(), CalculusNodeType::Integral) &&
-      (ast_arg_count(expression) == 2 || ast_arg_count(expression) == 4)) {
-    binder = ast_arg_at(expression, 1);
-    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::Integral
-                                                                : BinderKind::None;
-  }
-  if (is_kind(expression.type(), CalculusNodeType::Series) && ast_arg_count(expression) == 4) {
-    binder = ast_arg_at(expression, 1);
-    return binder.type() == identity_of(AtomicNodeType::Symbol) ? BinderKind::Series
-                                                                : BinderKind::None;
-  }
-  return BinderKind::None;
-}
 }  // namespace
 
 Expression replace_deep(const Expression& expression,
                         const std::vector<Replacement>& replacements) {
   if (expression.is_null()) return expression;
+  // Hold/Inactive: substituição estrutural não desce (preservado, como em
+  // n_evaluate/term_apply); RootOf é átomo opaco (dummy ligada no polinômio).
+  if (is_any_of(expression.type(), EvaluationNodeType::Hold, EvaluationNodeType::Inactive) ||
+      is_kind(expression.type(), AlgebraicNodeType::RootOf))
+    return expression;
   if (is_kind(expression.type(), FunctionalNodeType::Lambda) && ast_arg_count(expression) > 0) {
     // Parâmetros ligados (filhos menos o corpo): substituição cuja `from` é um
     // deles NÃO desce no corpo — a ocorrência é ligada, não livre.
@@ -173,28 +155,45 @@ Expression replace_deep(const Expression& expression,
   }
   for (const Replacement& replacement : replacements)
     if (expr_equal(expression, replacement.from)) return replacement.to;
-  // Binders de cálculo: o corpo não recebe substituições do ligante; limites,
-  // ponto de expansão e ordem são livres e recebem todas.
-  Expression binder;
-  const BinderKind binder_kind = binder_kind_of(expression, binder);
-  if (binder_kind != BinderKind::None) {
+  // Binders de cálculo (tabela única em binders.hpp): o corpo não recebe
+  // substituições do ligante; limites/ponto/ordem são livres. Capture-avoiding:
+  // se um `to` contém livremente o ligante, o ligante é renomeado (alfa)
+  // antes de aplicar as substituições abertas no corpo.
+  BinderInfo binder_info;
+  if (calculus_binder(expression, binder_info)) {
+    const Expression binder = binder_info.binder;
     const std::vector<Replacement> open = filter_binder(replacements, binder);
-    const Expression new_body = replace_deep(ast_arg_at(expression, 0), open);
-    if (binder_kind == BinderKind::SumProduct) {
+    Expression body = ast_arg_at(expression, 0);
+    Expression new_binder = binder;
+    bool capture = false;
+    for (const Replacement& replacement : open)
+      if (mentions_symbol(replacement.to, binder)) capture = true;
+    if (capture) {
+      unsigned long long counter = 0;
+      Identifier fresh;
+      do {
+        fresh = IdentifierGenerator(binder.symbol_identity(), counter++).generate();
+      } while (internal::id_in(internal::free_symbols_of(body), fresh));
+      body = replace_deep(body, {Replacement{binder, symbol(fresh)}});
+      new_binder = symbol(fresh);
+    }
+    const Expression new_body = replace_deep(body, open);
+    if (binder_info.shape == BinderShape::SumProduct) {
       const Expression new_lo = replace_deep(ast_arg_at(ast_arg_at(expression, 1), 1), replacements);
       const Expression new_hi = replace_deep(ast_arg_at(ast_arg_at(expression, 1), 2), replacements);
       if (new_body == ast_arg_at(expression, 0) && new_lo == ast_arg_at(ast_arg_at(expression, 1), 1) &&
-          new_hi == ast_arg_at(ast_arg_at(expression, 1), 2))
+          new_hi == ast_arg_at(ast_arg_at(expression, 1), 2) && new_binder == binder)
         return expression;
-      return Expression(rebuild_node(expression, {new_body, list({binder, new_lo, new_hi})},
+      return Expression(rebuild_node(expression, {new_body, list({new_binder, new_lo, new_hi})},
                                      "substitute"));
     }
-    std::vector<Expression> rebuilt{new_body, binder};
-    for (std::size_t slot = 2; slot < ast_arg_count(expression); ++slot)
-      rebuilt.push_back(replace_deep(ast_arg_at(expression, slot), replacements));
-    bool changed = !(rebuilt[0] == ast_arg_at(expression, 0));
-    for (std::size_t slot = 2; slot < rebuilt.size(); ++slot)
-      changed = changed || !(rebuilt[slot] == ast_arg_at(expression, slot));
+    std::vector<Expression> rebuilt{new_body, new_binder};
+    for (const std::size_t slot : binder_free_slots(binder_info))
+      if (slot < ast_arg_count(expression))
+        rebuilt.push_back(replace_deep(ast_arg_at(expression, slot), replacements));
+    bool changed = !(rebuilt[0] == ast_arg_at(expression, 0)) || !(new_binder == binder);
+    for (std::size_t i = 2; i < rebuilt.size(); ++i)
+      changed = changed || !(rebuilt[i] == ast_arg_at(expression, i));
     if (!changed) return expression;
     return Expression(rebuild_node(expression, rebuilt, "substitute"));
   }
@@ -854,22 +853,108 @@ Expression eval_complex_node(const Expression& source) {
 Expression eval_numeric_node(const Expression& expression) {
   
     
-  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { return eval_add_or_mul(expression);
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Complex:
+          return eval_complex_node(expression);
+          break;
+        case NumericNodeType::Rational:
+          return expression;
+          break;
+        case NumericNodeType::Approximate:
+          return expression;
+          break;
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+          return eval_add_or_mul(expression);
+          break;
+        case AlgebraicNodeType::Mul:
+          return eval_add_or_mul(expression);
+          break;
+        case AlgebraicNodeType::Pow:
+          return eval_pow_node(expression);
+          break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          return eval_fn_node(expression);
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:
+      switch (static_cast<QuantumNodeType>(expression.type().subtype)) {
+        case QuantumNodeType::Commutator:
+        case QuantumNodeType::AntiCommutator:
+        case QuantumNodeType::Adjoint:
+        case QuantumNodeType::TensorProduct:
+        case QuantumNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Count: break;
   }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { return eval_pow_node(expression);
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { return eval_fn_node(expression);
-    
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Complex)) { return eval_complex_node(expression);
-
-    
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return expression;
-  
-  }
+  return expression;  // demais tipos: entrada preservada (documentado no doc-comment)  return expression;  // demais tipos: entrada preservada (documentado no doc-comment)
 }
 
 }  // namespace

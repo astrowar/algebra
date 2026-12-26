@@ -1,5 +1,7 @@
 # Decisões pendentes da API — impactos e efeito de longo prazo
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md` (D-01…D-14). Decisões — executor não decide.
+
 > **Verificado em HEAD `32b52bad` (2026-12-25):** D-01…D-14 continuam
 > pendentes de decisão do dono; os estados atuais descritos abaixo foram
 > reconfirmados no código (ex.: construtores implícitos de `NumericValue`

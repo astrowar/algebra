@@ -7,6 +7,7 @@
 #include "algebra/arith_fold.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/binders.hpp"
 #include "internal/notable_angles.hpp"
 #include "internal/node_build.hpp"
 #include "internal/rat_detail.hpp"   // detail::literal_rational_of (dono único, R1/SC-41)
@@ -52,6 +53,57 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
       if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol) &&
           ast_arg_at(expr, i).symbol_identity() == var.symbol_identity())
         return expr;
+  }
+  // Hold/Inactive não avaliam; RootOf é átomo opaco (dummy ligada).
+  if (is_any_of(expr.type(), EvaluationNodeType::Hold, EvaluationNodeType::Inactive) ||
+      is_kind(expr.type(), AlgebraicNodeType::RootOf))
+    return expr;
+  // Binders de cálculo: ligante nunca substituído; corpo protegido, limites/
+  // ponto/ordem livres. Sem renomeação alfa aqui (substituição pontual var→
+  // forma): se a forma contém o ligante livremente, o corpo fica intacto
+  // (conservador — mesmo comportamento do ramo Lambda).
+  BinderInfo binder_info;
+  if (calculus_binder(expr, binder_info) && var.type() == identity_of(AtomicNodeType::Symbol)) {
+    if (binder_info.binder.symbol_identity() == var.symbol_identity()) {
+      if (binder_info.shape == BinderShape::SumProduct) {
+        const Expression new_lo = subst_node(ast_arg_at(ast_arg_at(expr, 1), 1), var, replacement);
+        const Expression new_hi = subst_node(ast_arg_at(ast_arg_at(expr, 1), 2), var, replacement);
+        if (new_lo == ast_arg_at(ast_arg_at(expr, 1), 1) &&
+            new_hi == ast_arg_at(ast_arg_at(expr, 1), 2))
+          return expr;
+        return Expression(rebuild_node(expr,
+                                       {ast_arg_at(expr, 0), list({binder_info.binder, new_lo, new_hi})},
+                                       "calc_subst"));
+      }
+      std::vector<Expression> rebuilt{ast_arg_at(expr, 0), binder_info.binder};
+      bool changed = false;
+      for (const std::size_t slot : binder_free_slots(binder_info)) {
+        if (slot >= ast_arg_count(expr)) continue;
+        const Expression sub = subst_node(ast_arg_at(expr, slot), var, replacement);
+        changed = changed || sub != ast_arg_at(expr, slot);
+        rebuilt.push_back(sub);
+      }
+      return changed ? Expression(rebuild_node(expr, rebuilt, "calc_subst")) : expr;
+    }
+    // Ligante distinto: corpo e livres substituem normalmente (ligante intacto).
+    std::vector<Expression> rebuilt;
+    bool changed = false;
+    if (binder_info.shape == BinderShape::SumProduct) {
+      const Expression new_body = subst_node(ast_arg_at(expr, 0), var, replacement);
+      const Expression new_lo = subst_node(ast_arg_at(ast_arg_at(expr, 1), 1), var, replacement);
+      const Expression new_hi = subst_node(ast_arg_at(ast_arg_at(expr, 1), 2), var, replacement);
+      changed = new_body != ast_arg_at(expr, 0) || new_lo != ast_arg_at(ast_arg_at(expr, 1), 1) ||
+                new_hi != ast_arg_at(ast_arg_at(expr, 1), 2);
+      if (!changed) return expr;
+      return Expression(rebuild_node(expr, {new_body, list({binder_info.binder, new_lo, new_hi})},
+                                     "calc_subst"));
+    }
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression sub = i == 1 ? ast_arg_at(expr, 1) : subst_node(ast_arg_at(expr, i), var, replacement);
+      changed = changed || sub != ast_arg_at(expr, i);
+      rebuilt.push_back(sub);
+    }
+    return changed ? Expression(rebuild_node(expr, rebuilt, "calc_subst")) : expr;
   }
   std::vector<Expression> children;
   bool changed = false;
@@ -807,21 +859,88 @@ Expression normalize_container(const Expression& root, ContainerSelfRule self_ru
   Expression reconstructed = root;
   
     
-  if (is_kind(type, AlgebraicNodeType::Add)) { reconstructed = make_add(rebuilt); 
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (type.family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(type.subtype)) {
+        case AlgebraicNodeType::Add: reconstructed = make_add(rebuilt); break;
+        case AlgebraicNodeType::Mul: reconstructed = make_mul(rebuilt); break;
+        case AlgebraicNodeType::Pow:
+          reconstructed = make_pow(rebuilt[0], rebuilt[1]);
+          break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(type.subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(type.subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(type.subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(type.subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(type.subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(type.subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(type.subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(type.subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  else if (is_kind(type, AlgebraicNodeType::Mul)) { reconstructed = make_mul(rebuilt); 
-    
-  }
-  else if (is_kind(type, AlgebraicNodeType::Pow)) {
-      reconstructed = make_pow(rebuilt[0], rebuilt[1]);
-      
-    
-  }
-  else if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
   // fora de Add/Mul/Pow: sem reconstrucao (root inalterado)
-  
-  }
   if (const auto hit = self_rule(reconstructed)) return *hit;
   if (!changed) return root;
   return reconstructed;
@@ -847,28 +966,93 @@ Expression fold_exact(const Expression& expr) {
   if (expr.is_null()) return expr;
   
     
-  if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> flat;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), flat);
-      return fold_sum(flat);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> flat;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), flat);
-      return fold_product(flat);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { return fold_pow(expr);
-    
-  }
-  else if (is_kind(expr.type(), FunctionalNodeType::Fn)) { return fold_fn(expr);
-
-    
-  }
-  else if (is_any_of(expr.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return expr;   // folhas e formas fora da aritmética: intactas (ausência honesta)
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> flat;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Add), flat);
+          return fold_sum(flat);
+        }
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> flat;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), flat);
+          return fold_product(flat);
+        }
+        case AlgebraicNodeType::Pow: return fold_pow(expr);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn: return fold_fn(expr);
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+          return expr;   // folhas e formas fora da aritmética: intactas (ausência honesta)
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return expr;  // demais identidades intactas
 }

@@ -72,8 +72,7 @@ bool eval_at_core(const Expression& target, const Expression& sol,
   std::vector<Replacement> replacements;
   replacements.reserve(elems.size());
   for (const Expression& rule : elems) {
-    if (rule.is_null() || rule.type() != NodeType::Fn ||
-        rule.fn_kind() != FnKind::EvEqual || rule.args().size() != 2u) {
+    if (rule.is_null() || relation_kind_of(rule) != RelationKind::Equal || rule.args().size() != 2u) {
       *refusal = "at_rule_not_equation";
       return false;
     }
@@ -102,7 +101,7 @@ sm_status map_failure(FailureKind f) {
 
 void collect_free_symbols(const Expression& expression, std::vector<Expression>& acc) {
   if (expression.is_null()) return;
-  if (expression.type() == NodeType::Symbol) {
+  if (expression.type() == identity_of(AtomicNodeType::Symbol)) {
     for (const Expression& seen : acc)
       if (seen == expression) return;
     acc.push_back(expression);
@@ -317,7 +316,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
      * derivar símbolo livre puro vira recusa acionável, nunca zero silencioso; símbolo
      * DECLARADO na sessão expõe o nó FORMAL derivative(f,{ordem}) (refinamento do dono —
      * estrutura verdadeira a publicar, não ausência). */
-    if (f.type() == NodeType::Symbol) {
+    if (f.type() == identity_of(AtomicNodeType::Symbol)) {
       if (declared_function_name(f)) {
         /* [DECL-FIRST/F2] símbolo declarado COM variável segue pela via lib (decisão vem da
          * hypothesis FunctionOf — paridade dos gates); sem variável: nó local legítimo. */
@@ -636,7 +635,7 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
  */
 bool contains_symbol_of(const Expression& expr, const Expression& target) {
   if (expr.is_null() || target.is_null()) return false;
-  if (expr.type() == NodeType::Symbol && target.type() == NodeType::Symbol &&
+  if (expr.type() == identity_of(AtomicNodeType::Symbol) && target.type() == identity_of(AtomicNodeType::Symbol) &&
       expr.symbol_identity() == target.symbol_identity()) {
     return true;
   }
@@ -1265,7 +1264,7 @@ sm_status op_n_series(const char* const* argv, int argc, sm_result* out, bool is
   if (expr_equal(term, symbol("C"))) {
     term = number(0);
     dropped_c = true;
-  } else if (term.type() == NodeType::Add) {
+  } else if (term.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> kept;
     for (const Expression& child : term.args()) {
       if (expr_equal(child, symbol("C"))) { dropped_c = true; continue; }
@@ -1608,7 +1607,7 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
       }
       const Expression statement = solution.pieces.size() == 1u
                                        ? solution.pieces[0]
-                                       : make_fn(FnKind::EvOr, solution.pieces);
+                                       : logical_or_of(solution.pieces);
       return expr_to_text(statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
     }
   }
@@ -1644,7 +1643,7 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
         return SYM_OP_OK;
       }
       const Expression statement =
-          sys.pieces.size() == 1u ? sys.pieces[0] : make_fn(FnKind::EvOr, sys.pieces);
+          sys.pieces.size() == 1u ? sys.pieces[0] : logical_or_of(sys.pieces);
       return expr_to_text(statement, out, &too_big) ? SYM_OP_OK : SYM_OP_RESOURCE_LIMIT;
     }
   }
@@ -1798,7 +1797,7 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
    * 'x==x', 'x+1==x+1', '2==2') tem solucao TODOS os valores da desconhecida — o
    * motor devolvia <unknown> (ausencia de prova de vazio/nao-vazio). Identidade
    * provada e fato completo: publica 'qualquer valor de <var>' em vez de <unknown>. */
-  if (eqs.size() == 1u && unk.size() == 1u && unk[0].type() == NodeType::Symbol) {
+  if (eqs.size() == 1u && unk.size() == 1u && unk[0].type() == identity_of(AtomicNodeType::Symbol)) {
     InequalityConstraint identity;
     if (constraint_from_expression(eqs[0], &identity) && identity.relation == Relation::Equal) {
 
@@ -1860,7 +1859,7 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
           const Expression node = stack.back();
           stack.pop_back();
           if (node.is_null()) continue;
-          if (node.type() == NodeType::Fn) {
+          if (node.type() == identity_of(FunctionalNodeType::Fn)) {
             const auto k = node.fn_kind();
             if (k == FnKind::Log || k == FnKind::Exp || k == FnKind::ArcSin || k == FnKind::ArcCos ||
                 k == FnKind::ArcTan || k == FnKind::Sinh || k == FnKind::Cosh || k == FnKind::Tanh ||
@@ -2066,21 +2065,19 @@ sm_status op_apply(const char* const* argv, int argc, sm_result* out) {
 
 bool has_free_symbol_other_than(const Expression& e, const Identifier& var) {
   if (e.is_null()) return false;
-  switch (e.type()) {
-    case NodeType::Add:
-    case NodeType::Mul:
-    case NodeType::Pow:
-    case NodeType::Fn: {
+    if (is_kind(e.type(), AlgebraicNodeType::Add) || is_kind(e.type(), AlgebraicNodeType::Mul) || is_kind(e.type(), AlgebraicNodeType::Pow) || is_kind(e.type(), FunctionalNodeType::Fn)) {
+  {
       for (const Expression& child : e.args()) {
         if (has_free_symbol_other_than(child, var)) return true;
       }
       return false;
     }
-    case NodeType::Symbol:
+  } else if (is_kind(e.type(), AtomicNodeType::Symbol)) {
       return e.symbol_identity() != var;
-    default:
+  } else {
       return false;
   }
+
 }
 
 /* ===================== [SPRINT-1/F3 PLOT-FACE] amostragem da face-ploto =====================
@@ -2096,18 +2093,17 @@ bool has_free_symbol_other_than(const Expression& e, const Identifier& var) {
  *                              ausencia de ponto, e a sessao publica celula '?' NUNCA linha. */
 bool plot_form_check(const Expression& e, const Identifier& var) {
   if (e.is_null()) return false;
-  switch (e.type()) {
-    case NodeType::Rational:
+    if (is_kind(e.type(), NumericNodeType::Rational)) {
       return true;
-    case NodeType::Add:
-    case NodeType::Mul:
-    case NodeType::Pow: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add) || is_kind(e.type(), AlgebraicNodeType::Mul) || is_kind(e.type(), AlgebraicNodeType::Pow)) {
+  {
       for (const Expression& child : e.args()) {
         if (!plot_form_check(child, var)) return false;
       }
       return true;
     }
-    case NodeType::Fn: {
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
+  {
       const FnKind kind = e.fn_kind();
       switch (kind) {
         case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
@@ -2124,21 +2120,22 @@ bool plot_form_check(const Expression& e, const Identifier& var) {
       }
       return true;
     }
-    case NodeType::Symbol:
+  } else if (is_kind(e.type(), AtomicNodeType::Symbol)) {
       return e.symbol_identity() == var;   /* outro simbolo = recusa nomeada na chamada */
-    case NodeType::Constant:
+  } else if (is_kind(e.type(), AtomicNodeType::Constant)) {
       return is_constant_named(e, "pi") || is_constant_named(e, "e");
-    case NodeType::Extended:
+  } else if (is_kind(e.type(), NumericNodeType::Extended)) {
       return true;   /* +-inf/indeterminado avaliam como ausencia de ponto (celula '?') */
-    default:
+  } else {
       return false;
   }
+
 }
 
 std::optional<double> plot_eval(const Expression& e, const Identifier& var, double x_value) {
   if (e.is_null()) return std::nullopt;
-  switch (e.type()) {
-    case NodeType::Rational: {
+    if (is_kind(e.type(), NumericNodeType::Rational)) {
+  {
       const auto rat = e.try_rational();
       if (!rat || !rat->numerator().fits_long_long() || !rat->denominator().fits_long_long()) {
         return std::nullopt;
@@ -2146,25 +2143,26 @@ std::optional<double> plot_eval(const Expression& e, const Identifier& var, doub
       return static_cast<double>(rat->numerator().to_long_long()) /
              static_cast<double>(rat->denominator().to_long_long());
     }
-    case NodeType::Symbol:
+  } else if (is_kind(e.type(), AtomicNodeType::Symbol)) {
       return e.symbol_identity() == var ? std::optional<double>(x_value) : std::nullopt;
-    case NodeType::Constant:
+  } else if (is_kind(e.type(), AtomicNodeType::Constant)) {
       if (is_constant_named(e, "pi")) return std::optional<double>(3.14159265358979323846);
       if (is_constant_named(e, "e")) return std::optional<double>(2.71828182845904523536);
       return std::nullopt;
-    case NodeType::Extended:
+  } else if (is_kind(e.type(), NumericNodeType::Extended)) {
       return std::nullopt;   /* ausencia de ponto: a sessao publica '?' na celula */
-    case NodeType::Add:
-    case NodeType::Mul: {
-      double acc = (e.type() == NodeType::Add) ? 0.0 : 1.0;
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add) || is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  {
+      double acc = (e.type() == identity_of(AlgebraicNodeType::Add)) ? 0.0 : 1.0;
       for (const Expression& child : e.args()) {
         const auto v = plot_eval(child, var, x_value);
         if (!v) return std::nullopt;
-        acc = (e.type() == NodeType::Add) ? acc + *v : acc * *v;
+        acc = (e.type() == identity_of(AlgebraicNodeType::Add)) ? acc + *v : acc * *v;
       }
       return acc;
     }
-    case NodeType::Pow: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
+  {
       const std::vector<Expression> parts = e.args();
       if (parts.size() != 2u) return std::nullopt;
       const auto base = plot_eval(parts[0], var, x_value);
@@ -2172,7 +2170,8 @@ std::optional<double> plot_eval(const Expression& e, const Identifier& var, doub
       if (!base || !expo) return std::nullopt;
       return std::pow(*base, *expo);
     }
-    case NodeType::Fn: {
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
+  {
       const std::vector<Expression> args = e.args();
       if (args.size() != 1u) return std::nullopt;
       const auto v = plot_eval(args[0], var, x_value);
@@ -2193,12 +2192,14 @@ std::optional<double> plot_eval(const Expression& e, const Identifier& var, doub
         case FnKind::Floor: return std::floor(*v);
         case FnKind::Sign: return (*v > 0.0) ? 1.0 : ((*v < 0.0) ? -1.0 : 0.0);
         case FnKind::Erf: return std::erf(*v);
-        default: return std::nullopt;
+        default:
+   return std::nullopt;
       }
     }
-    default:
+  } else {
       return std::nullopt;
   }
+
 }
 
 sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
@@ -2228,7 +2229,7 @@ sm_status op_sample(const char* const* argv, int argc, sm_result* out) {
         x_value = static_cast<double>(rat->numerator().to_long_long()) /
                   static_cast<double>(rat->denominator().to_long_long());
       }
-    } else if (folded.type() == NodeType::Numeric) {
+    } else if (folded.type() == identity_of(NumericNodeType::Approximate)) {
       x_value = folded.numeric_payload();
     } else {
       point_ok = false;

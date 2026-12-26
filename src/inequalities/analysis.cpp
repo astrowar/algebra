@@ -77,69 +77,133 @@ std::optional<Rational> eval_exact(const Expression& expression) {
   if (const auto literal = expression.try_rational()) return *literal;
   
     
-  if (is_kind(expression.type(), AlgebraicNodeType::Add)) { {
-      Rational total(0);
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression term = ast_arg_at(expression, ast_arg_i);
-        const auto part = eval_exact(term);
-        if (!part) return std::nullopt;
-        total = canon_rat_add(total, *part);
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          Rational total(0);
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression term = ast_arg_at(expression, ast_arg_i);
+            const auto part = eval_exact(term);
+            if (!part) return std::nullopt;
+            total = canon_rat_add(total, *part);
+          }
+          return total;
+        }
+        case AlgebraicNodeType::Mul: {
+          Rational product(1);
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression factor = ast_arg_at(expression, ast_arg_i);
+            const auto part = eval_exact(factor);
+            if (!part) return std::nullopt;
+            product = canon_rat_mul(product, *part);
+          }
+          return product;
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expression) != 2) return std::nullopt;
+          const auto base = eval_exact(ast_arg_at(expression, 0));
+          const auto exponent = ast_arg_at(expression, 1).try_rational();
+          if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+          if (!exponent->numerator().fits_long_long()) return std::nullopt;
+          const long long k = exponent->numerator().to_long_long();
+          if (k < -kMaxPower || k > kMaxPower) return std::nullopt;
+          // Expoente negativo exige base nao-nula (canon_rat_div devolve ausencia nesse caso).
+          std::optional<Rational> step = *base;
+          if (k < 0) {
+            step = canon_rat_div(Rational(1), *base);
+            if (!step) return std::nullopt;
+          }
+          Rational acc(1);
+          for (long long i = 0; i < (k < 0 ? -k : k); ++i)
+            acc = canon_rat_mul(acc, *step);
+          return acc;
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      return total;
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) { {
-      Rational product(1);
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression factor = ast_arg_at(expression, ast_arg_i);
-        const auto part = eval_exact(factor);
-        if (!part) return std::nullopt;
-        product = canon_rat_mul(product, *part);
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (ast_arg_count(expression) != 1) return std::nullopt;
+          const FnKind kind = expression.fn_kind();
+          if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Tan)
+            return std::nullopt;
+          const auto coefficient = angle_coefficient(ast_arg_at(expression, 0));
+          if (!coefficient) return std::nullopt;
+          const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
+          if (!residue) return std::nullopt;
+          const std::optional<Expression> value = internal::pi_special_at(kind, *residue);
+          if (!value) return std::nullopt;   // fora das marcas (polos, sextos-radiciais...): AUSÊNCIA
+          return value->try_rational();
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
       }
-      return product;
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { {
-      if (ast_arg_count(expression) != 2) return std::nullopt;
-      const auto base = eval_exact(ast_arg_at(expression, 0));
-      const auto exponent = ast_arg_at(expression, 1).try_rational();
-      if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
-      if (!exponent->numerator().fits_long_long()) return std::nullopt;
-      const long long k = exponent->numerator().to_long_long();
-      if (k < -kMaxPower || k > kMaxPower) return std::nullopt;
-      // Expoente negativo exige base nao-nula (canon_rat_div devolve ausencia nesse caso).
-      std::optional<Rational> step = *base;
-      if (k < 0) {
-        step = canon_rat_div(Rational(1), *base);
-        if (!step) return std::nullopt;
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+          return std::nullopt;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
       }
-      Rational acc(1);
-      for (long long i = 0; i < (k < 0 ? -k : k); ++i)
-        acc = canon_rat_mul(acc, *step);
-      return acc;
-    }
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      if (ast_arg_count(expression) != 1) return std::nullopt;
-      const FnKind kind = expression.fn_kind();
-      if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Tan)
-        return std::nullopt;
-      const auto coefficient = angle_coefficient(ast_arg_at(expression, 0));
-      if (!coefficient) return std::nullopt;
-      const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
-      if (!residue) return std::nullopt;
-      const std::optional<Expression> value = internal::pi_special_at(kind, *residue);
-      if (!value) return std::nullopt;   // fora das marcas (polos, sextos-radiciais...): AUSÊNCIA
-      return value->try_rational();
-    }
-
-    
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return std::nullopt;
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;   // default: tipos fora da cadeia (Logic, Sum, Integral, ...)
 }
@@ -222,40 +286,105 @@ std::optional<double> eval_double(const Expression& expression) {
   }
   
     
-  if (is_kind(expression.type(), AlgebraicNodeType::Add)) { return eval_double_add(expression);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) { return eval_double_mul(expression);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { return eval_double_pow(expression);
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      if (ast_arg_count(expression) != 1) return std::nullopt;
-      const auto arg = eval_double(ast_arg_at(expression, 0));
-      if (!arg) return std::nullopt;
-      // Tabela de despacho std:: indexada por FnKind (None..ZetaDeriv).
-      // So os 12 kinds abaixo sao avaliados aqui; os demais -> nullopt.
-      using StdFn = double (*)(double);
-      static constexpr StdFn kStdlib[] = {
-          nullptr, &std::sin, &std::cos, &std::tan, &std::asin, &std::acos, &std::atan,
-          &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log,
-          nullptr, &std::fabs, nullptr, nullptr, nullptr,
-          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-      static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
-                    "eval_double: tabela stdlib fora de sincronia com FnKind");
-      const std::size_t index = static_cast<std::size_t>(expression.fn_kind());
-      if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
-        return std::nullopt;
-      return kStdlib[index](*arg);
-    }
-    
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return std::nullopt;   // Symbol/Complex/Extended/List/...: ausência honesta
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: return eval_double_add(expression);
+        case AlgebraicNodeType::Mul: return eval_double_mul(expression);
+        case AlgebraicNodeType::Pow: return eval_double_pow(expression);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (ast_arg_count(expression) != 1) return std::nullopt;
+          const auto arg = eval_double(ast_arg_at(expression, 0));
+          if (!arg) return std::nullopt;
+          // Tabela de despacho std:: indexada por FnKind (None..ZetaDeriv).
+          // So os 12 kinds abaixo sao avaliados aqui; os demais -> nullopt.
+          using StdFn = double (*)(double);
+          static constexpr StdFn kStdlib[] = {
+              nullptr, &std::sin, &std::cos, &std::tan, &std::asin, &std::acos, &std::atan,
+              &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log,
+              nullptr, &std::fabs, nullptr, nullptr, nullptr,
+              nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+              nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+              nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+          static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
+                        "eval_double: tabela stdlib fora de sincronia com FnKind");
+          const std::size_t index = static_cast<std::size_t>(expression.fn_kind());
+          if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
+            return std::nullopt;
+          return kStdlib[index](*arg);
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+          return std::nullopt;   // Symbol/Complex/Extended/List/...: ausência honesta
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;   // default: tipos fora da cadeia (Logic, Sum, Integral, ...)
 }
@@ -394,74 +523,233 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
   if (expression.is_null()) return Sign::Unknown;
   const Sign hypothesized = sign_from_hypotheses(expression, hypotheses);
   if (hypothesized != Sign::Unknown) return hypothesized;
-  if (expression.type() == identity_of(NumericNodeType::Rational)) {
-    const auto value = expression.try_rational();  // valor próprio: *optional temporário pendura
-    if (!value) return Sign::Unknown;
-    if (value->is_zero()) return Sign::Zero;
-    return value->is_negative() ? Sign::Negative : Sign::Positive;
+  // Switch 1 por família -> subtipo (folhas escalares): Rational, Approximate
+  // e Constant(pi/e) retornam; demais caem na checagem contains_complex.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const auto value = expression.try_rational();  // valor próprio: *optional temporário pendura
+          if (!value) return Sign::Unknown;
+          if (value->is_zero()) return Sign::Zero;
+          return value->is_negative() ? Sign::Negative : Sign::Positive;
+        }
+        case NumericNodeType::Approximate: {
+          const double value = expression.numeric_payload();  // double é valor exato, não classe de equivalência
+          if (value == 0.0) return Sign::Zero;
+          return value < 0.0 ? Sign::Negative : Sign::Positive;
+        }
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Constant:
+          if (is_constant_named(expression, "pi") || is_constant_named(expression, "e"))
+            return Sign::Positive;  // π, e > 0 (prova estrutural, não hipótese)
+          break;
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   if (contains_complex(expression)) return Sign::Unknown;   // rota Complex fora destas regras
-  
-    
-  if (is_kind(expression.type(), AlgebraicNodeType::Add)) { {
-      if (const auto folded = eval_exact(expression))
-        return folded->is_zero() ? Sign::Zero
-                                 : (folded->is_negative() ? Sign::Negative : Sign::Positive);
-      std::vector<Sign> parts;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression term = ast_arg_at(expression, ast_arg_i);
-        parts.push_back(classify(term, hypotheses));
-      }
-      return combine_sum(parts);
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) { {
-      if (const auto folded = eval_exact(expression))
-        return folded->is_zero() ? Sign::Zero
-                                 : (folded->is_negative() ? Sign::Negative : Sign::Positive);
-      std::vector<Sign> parts;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression factor = ast_arg_at(expression, ast_arg_i);
-        parts.push_back(classify(factor, hypotheses));
-      }
-      return combine_product(parts);
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { {
-      if (ast_arg_count(expression) != 2) return Sign::Unknown;
-      // Raiz quadrada principal (forma canônica pow(x,1/2)): ramo não-negativo em ℝ.
-      if (ast_arg_at(expression, 1) == rational(1, 2)) return Sign::NonNegative;
-      const auto exponent = ast_arg_at(expression, 1).try_rational();
-      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
-        return Sign::Unknown;
-      const long long k = exponent->numerator().to_long_long();
-      if (k < -kMaxPower || k > kMaxPower || k == 0) return Sign::Unknown;
-      const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
-      if (base == Sign::Zero) return Sign::Zero;
-      if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
-      return base;                               // ímpar: mesmo sinal da base (crescente strict)
-    }
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      if (ast_arg_count(expression) == 0) return Sign::Unknown;
-      if (expression.fn_kind() == FnKind::Abs) {
-        const Sign arg = classify(ast_arg_at(expression, 0), hypotheses);
-        if (arg == Sign::Zero) return Sign::Zero;
-        if (arg == Sign::Unknown) return Sign::NonNegative;   // |x| >= 0 sempre (spec §8)
-        return Sign::Positive;                                // |±algo≠0| > 0
-      }
-      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1)
-        return Sign::Positive;   // e^x > 0 para todo x real (spec §7: exp é ℝ↑ sempre positiva)
-      return Sign::Unknown;      // sin/cos/log/... sem prova local: AUSÊNCIA honesta
-    }
 
-    
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return Sign::Unknown;      // Symbol/Constant(pi,e sem prova aqui)/List/...: ausência
+  // Switch 2 por família -> subtipo (compostos): Add, Mul, Pow, Fn.
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          if (const auto folded = eval_exact(expression))
+            return folded->is_zero() ? Sign::Zero
+                                     : (folded->is_negative() ? Sign::Negative : Sign::Positive);
+          std::vector<Sign> parts;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression term = ast_arg_at(expression, ast_arg_i);
+            parts.push_back(classify(term, hypotheses));
+          }
+          return combine_sum(parts);
+        }
+        case AlgebraicNodeType::Mul: {
+          if (const auto folded = eval_exact(expression))
+            return folded->is_zero() ? Sign::Zero
+                                     : (folded->is_negative() ? Sign::Negative : Sign::Positive);
+          std::vector<Sign> parts;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression factor = ast_arg_at(expression, ast_arg_i);
+            parts.push_back(classify(factor, hypotheses));
+          }
+          return combine_product(parts);
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expression) != 2) return Sign::Unknown;
+          // Raiz quadrada principal (forma canônica pow(x,1/2)): ramo não-negativo em ℝ.
+          if (ast_arg_at(expression, 1) == rational(1, 2)) return Sign::NonNegative;
+          const auto exponent = ast_arg_at(expression, 1).try_rational();
+          if (!exponent) return Sign::Unknown;
+          if (exponent->is_zero()) return Sign::Positive;  // x⁰ = 1 (x ≠ 0; base zero é 0⁰ indefinido)
+          if (!exponent->is_integer()) {
+            // Expoente racional p/q (forma reduzida): p par ⇒ >= 0 em ℝ
+            // (potência par de x^(1/q)); p ímpar ⇒ sinal da base.
+            const Integer p = exponent->numerator();
+            if (!p.fits_long_long()) return Sign::Unknown;
+            const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
+            if (base == Sign::Zero) return Sign::Zero;
+            return (p.to_long_long() % 2 == 0) ? Sign::NonNegative : base;
+          }
+          if (!exponent->numerator().fits_long_long()) return Sign::Unknown;
+          const long long k = exponent->numerator().to_long_long();
+          if (k < -kMaxPower || k > kMaxPower) return Sign::Unknown;
+          const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
+          if (base == Sign::Zero) return Sign::Zero;
+          if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
+          return base;                               // ímpar: mesmo sinal da base (crescente strict)
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (ast_arg_count(expression) == 0) return Sign::Unknown;
+          if (expression.fn_kind() == FnKind::Abs) {
+            const Sign arg = classify(ast_arg_at(expression, 0), hypotheses);
+            if (arg == Sign::Zero) return Sign::Zero;
+            if (arg == Sign::Unknown) return Sign::NonNegative;   // |x| >= 0 sempre (spec §8)
+            return Sign::Positive;                                // |±algo≠0| > 0
+          }
+          if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1)
+            return Sign::Positive;   // e^x > 0 para todo x real (spec §7: exp é ℝ↑ sempre positiva)
+          return Sign::Unknown;      // sin/cos/log/... sem prova local: AUSÊNCIA honesta
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+          return Sign::Unknown;      // Symbol/Constant/List/...: ausência
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return Sign::Unknown;   // default: tipos fora da cadeia (Logic, Sum, Integral, ...)
 }

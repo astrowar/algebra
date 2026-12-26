@@ -297,25 +297,93 @@ Expression hyperbolic_definition_pass(const Expression& node) {
     // DISTRIBUTIVIDADE antes da fusão de monômios exponenciais compartilhados.
     
       
-    if (is_kind(type, AlgebraicNodeType::Add)) { out = calc_detail::fold_exact(expand(make_add(rebuilt))); 
-      
-    }
-    else if (is_kind(type, AlgebraicNodeType::Mul)) { out = calc_detail::fold_exact(expand(make_mul(rebuilt))); 
-      
-    }
-    else if (is_kind(type, AlgebraicNodeType::Pow)) {
-        out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
-        
-      
-    }
-    else if (is_kind(type, FunctionalNodeType::Fn)) {
-        out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
-        
-      
-    }
-    else if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
-  // fora de Add/Mul/Pow/Fn: sem reconstrucao (node inalterado)
-    
+    // Switch por família -> subtipo, cobrindo todos os itens de cada família;
+    // fora de Add/Mul/Pow/Fn: sem reconstrucao (node inalterado).
+    switch (type.family) {
+      case NodeFamily::Algebraic:
+        switch (static_cast<AlgebraicNodeType>(type.subtype)) {
+          case AlgebraicNodeType::Add:
+            out = calc_detail::fold_exact(expand(make_add(rebuilt)));
+            break;
+          case AlgebraicNodeType::Mul:
+            out = calc_detail::fold_exact(expand(make_mul(rebuilt)));
+            break;
+          case AlgebraicNodeType::Pow:
+            out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
+            break;
+          case AlgebraicNodeType::RootOf:
+          case AlgebraicNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Functional:
+        switch (static_cast<FunctionalNodeType>(type.subtype)) {
+          case FunctionalNodeType::Fn:
+            out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
+            break;
+          case FunctionalNodeType::Lambda:
+          case FunctionalNodeType::Apply:
+          case FunctionalNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Numeric:
+        switch (static_cast<NumericNodeType>(type.subtype)) {
+          case NumericNodeType::Rational:
+          case NumericNodeType::Approximate:
+          case NumericNodeType::Complex:
+          case NumericNodeType::Extended:
+          case NumericNodeType::SpecialFunction:  // reservado
+          case NumericNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Atomic:
+        switch (static_cast<AtomicNodeType>(type.subtype)) {
+          case AtomicNodeType::Symbol:
+          case AtomicNodeType::Constant:
+          case AtomicNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Evaluation:
+        switch (static_cast<EvaluationNodeType>(type.subtype)) {
+          case EvaluationNodeType::Hold:
+          case EvaluationNodeType::Inactive:
+          case EvaluationNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Structural:
+        switch (static_cast<StructuralNodeType>(type.subtype)) {
+          case StructuralNodeType::List:
+          case StructuralNodeType::Piecewise:
+          case StructuralNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Calculus:
+        switch (static_cast<CalculusNodeType>(type.subtype)) {
+          case CalculusNodeType::Derivative:
+          case CalculusNodeType::Integral:
+          case CalculusNodeType::Limit:
+          case CalculusNodeType::Sum:
+          case CalculusNodeType::Product:
+          case CalculusNodeType::Series:
+          case CalculusNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::LinearAlgebra:
+        switch (static_cast<LinearAlgebraNodeType>(type.subtype)) {
+          case LinearAlgebraNodeType::Matrix:
+          case LinearAlgebraNodeType::Tensor:  // reservado
+          case LinearAlgebraNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Logic:
+        switch (static_cast<LogicNodeType>(type.subtype)) {
+          case LogicNodeType::Boolean:
+          case LogicNodeType::Relation:
+          case LogicNodeType::LogicalOp:
+          case LogicNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Quantum:  // família inteira reservada
+      case NodeFamily::Count: break;
     }
   }
   return hyperbolic_definition_node(out);

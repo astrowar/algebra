@@ -1,5 +1,7 @@
 # Consolidation Roadmap
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md`. Lotes R1–R6 e T0–T11 estão fechados (ver seção “Fechados” lá).
+
 Baseline: HEAD `32b52bad` (2026-12-25). **Re-execução 2026-12-25**
 (baseline `d4fb3b4a`): os lotes novos abaixo (R1–R6) nascem dos achados
 SC-40…SC-46 re-verificados nesta passada. **Executados (2026-12-25, árvore de

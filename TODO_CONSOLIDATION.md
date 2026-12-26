@@ -1,5 +1,7 @@
 # Consolidation TODO — Repository-Wide Semantic Consolidation
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md`. Todos os `[ ]` desta campanha são `NO-ACTION` com evidência — nenhum item aberto.
+
 Derived from `SEMANTIC_CONSOLIDATION_AUDIT.md` (findings SC-01…SC-37),
 `MATHEMATICAL_OWNERSHIP.md`, and `CONSOLIDATION_ROADMAP.md`.
 Baseline: HEAD `96f79853` (audit baseline `ea43dac7`). Production code is

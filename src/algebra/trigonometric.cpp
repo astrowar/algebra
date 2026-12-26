@@ -3,6 +3,7 @@
 // (definições de Euler / hiperbólicas). Tudo puro e determinístico (C1); formas fora do
 // alcance das fórmulas permanecem FIÉIS à entrada (ausência honesta, D3).
 #include "internal/ast_args.hpp"
+#include "internal/hold_scope.hpp"
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
@@ -184,6 +185,36 @@ std::optional<Expression> addition_rule(const Expression& node) {
  */
 Expression expand_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression arg = ast_arg_at(expr, i);
+      const Expression next = hold_child_evaluated(expr, i) ? expand_tree(arg) : arg;
+      changed = changed || next != arg;
+      children.push_back(next);
+    }
+    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
@@ -313,6 +344,36 @@ std::optional<Expression> half_angle_power(const Expression& node, long long exp
  */
 Expression reduce_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression arg = ast_arg_at(expr, i);
+      const Expression next = hold_child_evaluated(expr, i) ? reduce_tree(arg) : arg;
+      changed = changed || next != arg;
+      children.push_back(next);
+    }
+    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   if (const auto exponent = even_exponent_at_least_two(expr)) {
     if (auto hit = half_angle_power(expr, *exponent)) return *hit;
   }
@@ -482,6 +543,36 @@ std::optional<Expression> exponential_conversion(const Expression& node) {
  */
 Expression to_exp_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression arg = ast_arg_at(expr, i);
+      const Expression next = hold_child_evaluated(expr, i) ? to_exp_tree(arg) : arg;
+      changed = changed || next != arg;
+      children.push_back(next);
+    }
+    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
@@ -678,6 +769,36 @@ std::optional<Expression> assemble_trig(const EulerShape& shape) {
  */
 Expression to_trig_tree(const Expression& expr) {
   if (expr.is_null()) return expr;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression arg = ast_arg_at(expr, i);
+      const Expression next = hold_child_evaluated(expr, i) ? to_trig_tree(arg) : arg;
+      changed = changed || next != arg;
+      children.push_back(next);
+    }
+    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   const auto shape = parse_euler(expr);
   if (shape && assemble_trig(*shape)) return *assemble_trig(*shape);
   std::vector<Expression> children;
@@ -987,6 +1108,36 @@ std::optional<Expression> nested_power_rule(const Expression& node, const Assump
  */
 Expression power_tree(const Expression& expr, const Assumptions& assume) {
   if (expr.is_null()) return expr;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Expression arg = ast_arg_at(expr, i);
+      const Expression next = hold_child_evaluated(expr, i) ? power_tree(arg, assume) : arg;
+      changed = changed || next != arg;
+      children.push_back(next);
+    }
+    return changed ? rebuild_with(expr, children) : expr;  // HoldFirst/HoldRest: só posições avaliadas
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {

@@ -478,7 +478,7 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
  * @param budget orçamento de recursão
  * @return true somente quando o fator se encaixa no padrão de monômio.
  */
-bool monomial_factor(const Expression& factor, const Expression& variable, Expression& coefficient,
+bool monomial_mul_factor(const Expression& factor, const Expression& variable, Expression& coefficient,
                      long long& exponent, unsigned& budget) {
   if (--budget == 0) return false;
   if (auto value = factor.try_rational()) {
@@ -493,7 +493,7 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
   if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(factor); ++ast_arg_i) {
       const Expression sub_factor = ast_arg_at(factor, ast_arg_i);
-      if (!monomial_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
+      if (!monomial_mul_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
     }
     return true;
   }
@@ -510,16 +510,16 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
  * @param budget orçamento de recursão
  * @return true somente quando todos os fatores são monômios.
  */
-bool monomial_of(const Expression& expression, const Expression& variable, Expression& coefficient,
+bool monomial_mul_of(const Expression& expression, const Expression& variable, Expression& coefficient,
                  long long& exponent, unsigned& budget) {
   if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression factor = ast_arg_at(expression, ast_arg_i);
-      if (!monomial_factor(factor, variable, coefficient, exponent, budget)) return false;
+      if (!monomial_mul_factor(factor, variable, coefficient, exponent, budget)) return false;
     }
     return true;
   }
-  return monomial_factor(expression, variable, coefficient, exponent, budget);
+  return monomial_mul_factor(expression, variable, coefficient, exponent, budget);
 }
 
 /**
@@ -564,7 +564,7 @@ LaurentParse laurent_of(const Expression& expression, const Expression& variable
   }
   Expression coefficient{number(1)};
   long long exponent = 0;
-  if (!monomial_of(expression, variable, coefficient, exponent, budget)) return LaurentParse();
+  if (!monomial_mul_of(expression, variable, coefficient, exponent, budget)) return LaurentParse();
   if (!coefficient_is_provably_zero(coefficient)) parsed.terms[exponent] = coefficient;
   parsed.ok = true;
   return parsed;
@@ -752,6 +752,7 @@ std::optional<Expression> special_derivative(const Expression& expression,
       return std::nullopt;   // Lambda/Derivative/...: ausência tipada
   
   }
+  return std::nullopt;  // demais tipos: ausência tipada (nunca retornar valor indeterminado)
 }
 
 namespace special {

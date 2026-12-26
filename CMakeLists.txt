@@ -367,6 +367,7 @@ symmath_add_family(symmath_contract_core contract_core "core"
   tests/core_node_descriptor_test.cpp  # [NODES-PASSO2] validação de identidade + descritores + propriedades (docs/nodes_passo2.md §1–§3, §5)
   tests/core_node_audit_test.cpp       # [NODES-PASSO2] invariantes dos novos nós + hash/ordem (docs/nodes_passo2.md §4–§5, §7)
   tests/core_bound_variables_test.cpp  # [NODES-PASSO2] variáveis ligadas: alfa/substitute/binders (docs/nodes_passo2.md §8)
+  tests/node_identity_intrafamiliar_test.cpp  # [AUDIT-INTRAFAMILIAR] regressões NI-01..NI-24 (docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md)
   tests/core_serialization_test.cpp    # [NODES-PASSO2] serialização estrutural round-trip + corrupção (docs/nodes_passo2.md §12)
   tests/core_property_audit_test.cpp   # [NODES-PASSO2] property tests determinísticos (docs/nodes_passo2.md §12)
   tests/core_domain_contracts_test.cpp     # [ports-domain-contracts] D01/D04/N1 domain holes ported from the retired external verifier

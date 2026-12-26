@@ -4,9 +4,12 @@
 // polinomiais via coefficient_list() público, apart() público, forma racional canônica
 // (canon_rat_functions_equal) para VERIFICAR o telescópio, series_sum() existente (DEC-32)
 // para a geométrica infinita. Nada aqui expande milhares de termos: o fallback direto é teto
-// local (64 somas / 32 produtos) só com limites literais inteiros.
+// local (teto único kDirectRangeCap) só com limites literais inteiros.
 #include "internal/ast_args.hpp"
 #include "internal/atom_intern.hpp"
+
+// Teto único do fallback direto de Sum e Product (NI-17: antes 64 somas / 32 produtos).
+inline constexpr long long kDirectRangeCap = 64;
 #include "internal/input_guards.hpp"
 #include "symmath/calculus/sum_product.hpp"
 
@@ -1185,6 +1188,10 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
   }
   const Expression folded = fold_exact(term);
   if (const auto r = folded.try_rational(); r && r->is_zero()) return evaluated(number(0));
+  // Inferior −∞ não tem rota infinita (só superior +∞): preservar, nunca
+  // publicar forma fechada com contagem infinita (finite_geometric etc.).
+  if (is_extended(lower) && extended_kind_of(lower) == ExtendedKind::NegInfinity)
+    return preserved(value_of(sum_node(term, index, lower, upper)));
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
     return infinite_sum(folded, index, lower, hypotheses);
   long long lo_v = 0, hi_v = 0;
@@ -1237,7 +1244,7 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
   // Fallback direto: limites literais inteiros e teto local — nunca expansão de milhares.
   if (int_bounds) {
     const long long count = hi_v - lo_v + 1;
-    if (count >= 1 && count <= 64) {
+    if (count >= 1 && count <= kDirectRangeCap) {
       std::vector<Expression> values;
       for (long long k = lo_v; k <= hi_v; ++k) {
         Expression v = calc_detail::subst_var(term, index, number(k));
@@ -1261,6 +1268,14 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
     SumOutcome refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
+  }
+  for (std::size_t i = 0; i < ranges.size(); ++i) {
+    for (std::size_t j = 0; j < i; ++j)
+      if (ranges[i].index.symbol_identity() == ranges[j].index.symbol_identity()) {
+        SumOutcome refused;  // índice duplicado: faixas sobre o mesmo ligante
+        refused.failure = FailureKind::InvalidArgument;
+        return refused;
+      }
   }
   Expression current = term;
   for (std::size_t level = 0; level < ranges.size(); ++level) {
@@ -1549,16 +1564,16 @@ std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& fo
                                                  make_pow(gamma(canon_rat_expr(start)), number(-1))})));
 }
 
-/* Fallback direto (teto local 32). */
+/* Fallback direto (teto único kDirectRangeCap). */
 /**
- * @details Avalia produtos por enumeração direta sobre bordas inteiras (teto local de 32 termos).
+ * @details Avalia produtos por enumeração direta sobre bordas inteiras (teto local de kDirectRangeCap termos).
  * @return Outcome fechado quando dentro do teto, ou nullopt quando fora dele.
  */
 std::optional<ProductOutcome> evaluate_product_direct(const Expression& term,
                                                       const Expression& index,
                                                       long long lo_v, long long hi_v,
                                                       bool int_bounds) {
-  if (!int_bounds || hi_v - lo_v + 1 < 1 || hi_v - lo_v + 1 > 32) return std::nullopt;
+  if (!int_bounds || hi_v - lo_v + 1 < 1 || hi_v - lo_v + 1 > kDirectRangeCap) return std::nullopt;
   std::vector<Expression> values;
   for (long long k = lo_v; k <= hi_v; ++k) {
     const Expression v = fold_exact(calc_detail::subst_var(term, index, number(k)));
@@ -1577,6 +1592,9 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
+  // Inferior −∞ não tem rota infinita: preservar (mesma política do Sum).
+  if (is_extended(lower) && extended_kind_of(lower) == ExtendedKind::NegInfinity)
+    return product_preserved(term, index, lower, upper);
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
     return evaluate_product_infinite_upper(term, index, lower, upper).value_or(
         product_preserved(term, index, lower, upper));

@@ -12,6 +12,7 @@
 // matematico mas nao maquina-provado aqui).
 #include "calculus/integ_radical.hpp"   /* provador da família de radicais */
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"    /* [REUSE] canon_rat_* — aritmética canônica ÚNICA */
 #include "internal/sqrt_detail.hpp"   /* [REUSE] detail::exact_sqrt — raiz exata compartilhada */
 #include "numeric/num_detail.hpp"      /* [REUSE] num_detail::exact_power — potência racional inteira ÚNICA */
@@ -165,11 +166,11 @@ Rational rational_sum(const Rational& left, const Rational& right) {
  * @param expression expressão a achatar
  * @param terms lista de saída que recebe os termos
  */
-void flatten_sum(const Expression& expression, std::vector<Expression>& terms) {
+void flatten_algebraic_add(const Expression& expression, std::vector<Expression>& terms) {
   if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
-      flatten_sum(term, terms);
+      flatten_algebraic_add(term, terms);
     }
     return;
   }
@@ -514,7 +515,7 @@ Expression normalize_powers(const Expression& expression) {
         const Expression argument = ast_arg_at(expression, ast_arg_i);
         arguments.push_back(normalize_powers(argument));
       }
-      return rebuild(expression.type(), arguments);
+      return Expression(rebuild_node(expression, arguments, "normalize_powers"));
     }
     
   }
@@ -872,7 +873,7 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
     }
   };
   std::vector<Expression> terms;
-  flatten_sum(ast_arg_at(exp_node, 0), terms);
+  flatten_algebraic_add(ast_arg_at(exp_node, 0), terms);
   bool saw_log = false;
   std::vector<Expression> factors;
   for (const Expression& term : terms) {
@@ -945,7 +946,7 @@ Expression unfold_exp_of_logs(const Expression& expression) {
         changed |= !expr_equal(rewritten, argument);
         arguments.push_back(rewritten);
       }
-      return changed ? rebuild(expression.type(), arguments) : expression;
+      return changed ? Expression(rebuild_node(expression, arguments, "unfold_exp_of_logs")) : expression;
     }
   }
   else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
@@ -1904,7 +1905,7 @@ Expression fold_rational_constants(const Expression& expression) {
         const Expression argument = ast_arg_at(expression, ast_arg_i);
         arguments.push_back(fold_rational_constants(argument));
       }
-      const Expression rebuilt = rebuild(expression.type(), arguments);
+      const Expression rebuilt = Expression(rebuild_node(expression, arguments, "fold_rational_constants"));
       if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
       return rebuilt;
     }
@@ -2478,6 +2479,7 @@ Expression fold_same_base_powers(const Expression& node) {
       return node;
   
   }
+  return node;  // demais tipos: intactos (nunca retornar valor indeterminado)
 }
 
 /**

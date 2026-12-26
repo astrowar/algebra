@@ -110,23 +110,92 @@ std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budg
 std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& budget) {
   
     
-  if (is_kind(expr.type(), NumericNodeType::Rational)) { {   // literais dentro de argumentos compostos (ex.: e^(−x))
-      const auto value = expr.rational_value();
-      if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
-        return std::nullopt;
-      return "Q:" + std::to_string(value.numerator().to_long_long()) + "/" +
-             std::to_string(value.denominator().to_long_long());
-    }
-    
-  }
-  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) {
-      return std::string("S:") + std::string(expr.symbol_identity().text());
-    
-  }
-  else if (is_kind(expr.type(), AtomicNodeType::Constant)) {
-      return std::string("K:") + std::string(expr.symbol_identity().text());
-
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: {  // literais dentro de argumentos compostos (ex.: e^(−x))
+          const auto value = expr.rational_value();
+          if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+            return std::nullopt;
+          return "Q:" + std::to_string(value.numerator().to_long_long()) + "/" +
+                 std::to_string(value.denominator().to_long_long());
+        }
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+          return std::string("S:") + std::string(expr.symbol_identity().text());
+        case AtomicNodeType::Constant:
+          return std::string("K:") + std::string(expr.symbol_identity().text());
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;  // qualquer outra espécie não é folha com chave
                            // (Fn/Add/Mul/Pow entram por fn/composite/pow_atom_key)
@@ -259,17 +328,95 @@ std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
     return RatZ{poly_scale(poly_one(), *literal), poly_one()};
   // Átomo STRUCTURAL: folha indecomponível. Add/Mul/Pow NÃO são átomos aqui — eles seguem a
   // normalização algébrica; a chave profunda existe só para ARGUMENTOS dentro de Fn.
-  const bool atomic = expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant) ||
-                      expr.type() == identity_of(FunctionalNodeType::Fn);
-  if (atomic) {
-    const auto key = atom_key_of(expr, budget);
-    if (!key) return std::nullopt;
-    return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
-                poly_one()};   // [ALLOC-R1] chave internada
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: {
+          const auto key = atom_key_of(expr, budget);
+          if (!key) return std::nullopt;
+          return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
+                      poly_one()};   // [ALLOC-R1] chave internada
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          const auto key = atom_key_of(expr, budget);
+          if (!key) return std::nullopt;
+          return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
+                      poly_one()};   // [ALLOC-R1] chave internada
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: return fold_operands(false, expr, budget);
+        case AlgebraicNodeType::Mul: return fold_operands(true, expr, budget);
+        case AlgebraicNodeType::Pow: return pow_rule(expr, budget);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  if (expr.type() == identity_of(AlgebraicNodeType::Add)) return fold_operands(false, expr, budget);
-  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) return fold_operands(true, expr, budget);
-  if (expr.type() == identity_of(AlgebraicNodeType::Pow)) return pow_rule(expr, budget);
   return std::nullopt;
 }
 

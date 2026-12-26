@@ -1,5 +1,7 @@
 # FUTURE — não-equivalências SymPy → SymMath
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md` (C-F01…F22). Este doc guarda o detalhe; o estado vive lá.
+
 > **Concluídos e removidos das seções abaixo (2026-12-25, HEAD `32b52bad`):**
 > §15 `Permanent` de matriz — implementado por Ryser em `src/linalg/solve.cpp:1135`
 > (`3d238ff6`). §29 (zeta/derivadas) já estava marcado como implementado.

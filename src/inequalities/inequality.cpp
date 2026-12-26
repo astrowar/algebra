@@ -113,6 +113,28 @@ std::optional<InequalityConstraint> child_is_constraint(const Expression& child)
   return constraint_from_expression(child);
 }
 
+/**
+ * @details Coleta constraints de um filho do agregador, achatando aninhamentos do MESMO
+ *          operador (And dentro de And, Or dentro de Or). Aninhamento de operador
+ *          diferente (ex.: And dentro de Or) não se achata aqui — o consumidor
+ *          (reduce_inequality_system) já distribui; a parse honesta recusa.
+ * @return false quando algum descendente não é Relation nem aninhamento do mesmo op.
+ */
+bool collect_constraints(const Expression& child, LogicalOperator parent_op,
+                         std::vector<InequalityConstraint>& out) {
+  if (const auto constraint = child_is_constraint(child)) {
+    out.push_back(*constraint);
+    return true;
+  }
+  const auto op = logic_op_of(child);
+  const bool same_op = op && ((parent_op == LogicalOperator::Or && *op == RelationKind::Or) ||
+                              (parent_op == LogicalOperator::And && *op == RelationKind::And));
+  if (!same_op || ast_arg_count(child) == 0) return false;
+  for (std::size_t i = 0; i < ast_arg_count(child); ++i)
+    if (!collect_constraints(ast_arg_at(child, i), parent_op, out)) return false;
+  return true;
+}
+
 }  // namespace
 
 std::optional<InequalitySystem> system_from_expression(const Expression& expression) {
@@ -130,13 +152,10 @@ std::optional<InequalitySystem> system_from_expression(const Expression& express
   const auto logic_op = logic_op_of(expression);
   const bool is_logical = logic_op && (*logic_op == RelationKind::And || *logic_op == RelationKind::Or);
   if (!is_list && !is_logical) return std::nullopt;
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
-    const Expression child = ast_arg_at(expression, i);
-    const auto constraint = child_is_constraint(child);
-    if (!constraint) return std::nullopt;   // tudo-ou-nada: um filho fora invalida o sistema inteiro
-    system.constraints.push_back(*constraint);
-  }
   system.op = (!is_list && logic_op && *logic_op == RelationKind::Or) ? LogicalOperator::Or : LogicalOperator::And;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+    if (!collect_constraints(ast_arg_at(expression, i), system.op, system.constraints))
+      return std::nullopt;   // tudo-ou-nada: um filho fora invalida o sistema inteiro
   return system;
 }
 

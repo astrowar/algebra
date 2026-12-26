@@ -26,7 +26,7 @@ bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
                                 bool* var_covered);
 
 bool declared_function_name(const Expression& e) {
-  if (e.is_null() || e.type() != NodeType::Symbol) return false;
+  if (e.is_null() || e.type() != identity_of(AtomicNodeType::Symbol)) return false;
   const Identifier id = e.symbol_identity();
   if (id.empty()) return false;
   for (unsigned k = 0u; k < g_n_declared_functions; k++) {
@@ -143,7 +143,7 @@ bool deq_declared_var_of(const char* name, const char** var_out) {
 
 Expression deq_restore_declared(const Expression& e, const Expression& dependent) {
   if (e.is_null()) return e;
-  if (e.type() == NodeType::Symbol) {
+  if (e.type() == identity_of(AtomicNodeType::Symbol)) {
     if (!dependent.is_null() && e.symbol_identity() == dependent.symbol_identity()) return e;
     const Identifier id = e.symbol_identity();
     if (!id.empty()) {
@@ -165,17 +165,20 @@ Expression deq_restore_declared(const Expression& e, const Expression& dependent
     rebuilt.push_back(restored.is_null() ? child : restored);
   }
   if (!changed) return e;
-  switch (e.type()) {
-    case NodeType::Add: return make_add(rebuilt);
-    case NodeType::Mul: return make_mul(rebuilt);
-    case NodeType::Pow:
+    if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+  return make_add(rebuilt);
+  } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  return make_mul(rebuilt);
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
       if (rebuilt.size() != 2u) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
-    case NodeType::Fn:
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
-    case NodeType::List: return list(rebuilt);
-    case NodeType::Derivative: {
+  } else if (is_kind(e.type(), StructuralNodeType::List)) {
+  return list(rebuilt);
+  } else if (is_kind(e.type(), CalculusNodeType::Derivative)) {
+  {
       if (rebuilt.size() != 2u || !is_list(rebuilt[1])) return e;
       std::vector<long long> orders;
       for (const Expression& ord : rebuilt[1].args()) {
@@ -185,8 +188,10 @@ Expression deq_restore_declared(const Expression& e, const Expression& dependent
       }
       return derivative_term(rebuilt[0], orders);
     }
-    default: return e;
+  } else {
+   return e;
   }
+
 }
 
 /* [DSOLVE-RAIZ] Diagnóstico honesto do caso medido: y'' + (2/5)·y = 0 exige frequência √(2/5), que NÃO é
@@ -230,8 +235,8 @@ Expression deq_drop_zero_terms(const Expression& e) {
     if (!child.is_null() && !expr_equal(child, arg)) changed = true;
     rebuilt.push_back(child.is_null() ? arg : child);
   }
-  switch (e.type()) {
-    case NodeType::Mul: {
+    if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  {
       if (!changed || rebuilt.empty()) return e;
       /* PROVENIÊNCIA restrita ([DSOLVE-FOLD-ZERO/MUL]): fatores iguais a UM só são podados quando
        * ALGUM filho ORIGINAL era a exponencial degenerada foldada abaixo (exp(0·t)→1). Goldens sem
@@ -240,7 +245,7 @@ Expression deq_drop_zero_terms(const Expression& e) {
        * do Add). Identidade multiplicativa é apresentação, nunca decisão. */
       bool folded_from_exp = false;
       for (const Expression& original : e.args()) {
-        if (original.type() != NodeType::Fn || original.fn_kind() != FnKind::Exp) continue;
+        if (original.type() != identity_of(FunctionalNodeType::Fn) || original.fn_kind() != FnKind::Exp) continue;
         const std::vector<Expression> exponent_arg = original.args();
         if (exponent_arg.size() != 1u) continue;
         const auto rat = expand(exponent_arg[0]).try_rational();
@@ -262,10 +267,11 @@ Expression deq_drop_zero_terms(const Expression& e) {
       if (keep_factors.size() == 1u) return keep_factors.front();   // nada de lista de tamanho um
       return make_mul(keep_factors);
     }
-    case NodeType::Pow:
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
       if (!changed || rebuilt.size() != 2u) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
-    case NodeType::Fn: {
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
+  {
       /* [DSOLVE-FOLD-ZERO/EXP — item (a) do dono] Fold do expoente degenerado: exp(0·t)→1.
        * Medido antes: y''+0·x·y==0 publicava 'exp(0 * x) * C1 + exp(0 * x) * C2 * x' pela rota
        * <constcoef>; exp(0)=1 é identidade (zero como segunda verdade via expand+try_rational —
@@ -281,14 +287,15 @@ Expression deq_drop_zero_terms(const Expression& e) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
     }
-    case NodeType::List:
+  } else if (is_kind(e.type(), StructuralNodeType::List)) {
       if (!changed) return e;
       return list(rebuilt);
-    case NodeType::Add:
-      break;   /* poda de parcelas nulas abaixo */
-    default:
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+      /* poda de parcelas nulas abaixo: cai no código comum após a cadeia */
+  } else {
       return e;   /* Derivative/Hold/etc.: intacto — ausência de poda é seguro */
   }
+
   std::vector<Expression> keep;
   for (const auto& arg : rebuilt) {
     const auto rat = expand(arg).try_rational();
@@ -302,7 +309,7 @@ Expression deq_drop_zero_terms(const Expression& e) {
 }
 
 bool deq_symbol_text(const Expression& head, std::string* out) {
-  if (head.type() != NodeType::Symbol) return false;
+  if (head.type() != identity_of(AtomicNodeType::Symbol)) return false;
   const auto id = head.try_symbol_identity();
   if (!id) return false;
   *out = std::string(id->data(), id->length());
@@ -394,7 +401,7 @@ Expression deq_add(const Expression& a, const Expression& b) {
  * nonlinear_dependent_term sem razão. Achatar é identidade algébrica (associação), não decisão nova. */
 void deq_collect_factors(const Expression& node, std::vector<Expression>* out) {
   if (node.is_null()) return;
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (const auto& arg : node.args()) deq_collect_factors(arg, out);
     return;
   }
@@ -416,7 +423,7 @@ void deq_collect_factors(const Expression& node, std::vector<Expression>* out) {
  *   • Qualquer outra forma (sin(y), y²…) ⇒ false: segue o caminho atual conservador e a missão
  *     pendente do motor (regra do produto formal) permanece registrada como proposta ao dono. */
 bool expr_is_declared_symbol(const Expression& e) {
-  return !e.is_null() && e.type() == NodeType::Symbol && declared_function_name(e);
+  return !e.is_null() && e.type() == identity_of(AtomicNodeType::Symbol) && declared_function_name(e);
 }
 
 static bool declared_chain_peel(const Expression& node, Expression* head, long long* orders_sum) {
@@ -483,8 +490,8 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
     *out = derivative_term(e, {extra});
     return true;
   }
-  switch (e.type()) {
-    case NodeType::Derivative: {
+    if (is_kind(e.type(), CalculusNodeType::Derivative)) {
+  {
       Expression head;
       long long m = 0;
       if (!declared_chain_peel(e, &head, &m)) return false;
@@ -493,7 +500,8 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
       *out = derivative_term(head, {m + extra});
       return true;
     }
-    case NodeType::Mul: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  {
       std::vector<Expression> factors;
       deq_collect_factors(e, &factors);
       Expression smooth;
@@ -520,7 +528,8 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
       *out = smooth.is_null() ? extended : deq_fold(make_mul({smooth, extended}));
       return true;
     }
-    case NodeType::Add: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+  {
       /* LINEARIDADE: parcelas que TOCAM símbolos declarados estendem formalmente; parcelas
        * livres seguem por identidade (d/dx(x)=1 já é cálculo legítimo do caminho antigo —
        * aqui o termo entra como está e a SOMA preserva a estrutura formal). Qualquer parcela
@@ -554,9 +563,10 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
       *out = deq_fold(make_add(parts));
       return true;
     }
-    default:
+  } else {
       return false; /* sin(y), y²…: conservador — regra do produto à mão é vedada */
   }
+
 }
 
 
@@ -868,7 +878,7 @@ sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out) 
  * classe fora do vocabulário); refusal ⇒ capacidade ausente nomeada. */
 DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
   DeqClassOutcome outcome;
-  if (args.empty() || args[0].type() != NodeType::Symbol) return outcome;
+  if (args.empty() || args[0].type() != identity_of(AtomicNodeType::Symbol)) return outcome;
   std::string cls;
   if (!deq_symbol_text(args[0], &cls)) return outcome;
   auto get_arg = [&](std::size_t index, Expression* target) -> bool {
@@ -962,7 +972,7 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
     {
       std::vector<Expression> gy_symbols;
       collect_free_symbols(gy, gy_symbols);
-      bool gy_unique_declared = gy_symbols.size() == 1u && gy_symbols.front().type() == NodeType::Symbol;
+      bool gy_unique_declared = gy_symbols.size() == 1u && gy_symbols.front().type() == identity_of(AtomicNodeType::Symbol);
       if (gy_unique_declared) {
         const char* dv = nullptr;
         gy_unique_declared = deq_declared_var_of(gy_symbols.front().symbol_identity().data(), &dv);

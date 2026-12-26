@@ -80,26 +80,92 @@ std::size_t estimate_footprint(const Expression& expression) {
 
   
     
-  if (is_kind(expression.type(), NumericNodeType::Rational)) { {
-      const Rational value = expression.rational_value();
-      bytes += integer_overflow_bytes(value.numerator()) + integer_overflow_bytes(value.denominator());
-    }
-    
-  }
-  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-      bytes += identifier_bytes(expression.symbol_identity());
-      
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      const Identifier identity = custom_function_name(expression);
-      if (!identity.empty()) bytes += identifier_bytes(identity);
-    }
-
-    
-  }
-  else if (is_any_of(expression.type(), AlgebraicNodeType::Add, NumericNodeType::Approximate)) {
-  
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational value = expression.rational_value();
+          bytes += integer_overflow_bytes(value.numerator()) + integer_overflow_bytes(value.denominator());
+          break;
+        }
+        case NumericNodeType::Approximate: break;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: bytes += identifier_bytes(expression.symbol_identity()); break;
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: break;
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          const Identifier identity = custom_function_name(expression);
+          if (!identity.empty()) bytes += identifier_bytes(identity);
+          break;
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return bytes;
 }

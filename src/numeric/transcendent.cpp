@@ -745,81 +745,146 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
   NumvTrack track;
   
     
-  if (is_kind(node.type(), NumericNodeType::Rational)) { {
-      const std::optional<Rational> rat = node.try_rational();
-      if (!rat.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
-      track.exact_ok = true;
-      track.exact_value = *rat;
-      const std::optional<double> as_double = NumericValue(*rat).to_double();
-      track.approx_ok = as_double.has_value();
-      if (track.approx_ok) {
-        track.approx_value = *as_double;
-        track.approx_error = numv_rational_is_double_exact(*rat)
-                                 ? 0.0
-                                 : machine_eps() * std::fabs(*as_double) + machine_eps();
-        track.method = "folha_exata";
-      }
-      return track.approx_ok ? numv_step_ok(track)
-                             : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
-    }
-    
-  }
-  else if (is_kind(node.type(), NumericNodeType::Approximate)) { {
-      const std::optional<double> payload = node.try_numeric_payload();
-      if (!payload.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
-      /* Ilha opt-in de D29: origem desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps): tudo que
-       * esta casa sabe sobre o payload é que é um double honestamente rotulado ~. */
-      track.exact_ok = false;                       // ilha é APROXIMADA por tipo — sem volta mágica
-      track.approx_ok = std::isfinite(*payload);
-      track.approx_value = *payload;
-      track.approx_error = machine_eps() * std::fabs(*payload) + machine_eps();
-      track.method = "folha_ilha";
-      return track.approx_ok ? numv_step_ok(track)
-                             : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
-    }
-    
-  }
-  else if (is_kind(node.type(), AtomicNodeType::Constant)) { {
-      if (is_constant_named(node, "I")) {
-        NumvTrack unit = numv_complex_track(0.0, 1.0, 0.0, 0.0, "folha_imaginaria");
-        return numv_step_ok(unit);
-      }
-      /* π/e BRUTOS: digitização pela infra existente (transcendental_digits — config consultada). */
-      const TranscendentDigits d = transcendental_digits(node, ctx.digits);
-      if (!d.available) {
-        return numv_step_fail(d.refusal == TranscendentRefusal::InvalidDigitsRequest
-                                  ? NumvRefusal::InvalidDigitsRequest
-                                  : NumvRefusal::UnsupportedForm);
-      }
-      track.exact_ok = false;
-      track.approx_ok = true;
-      track.approx_value = d.value;
-      track.approx_error = d.achieved_error;   // witness trunc+rep da folha digitada
-      track.method = "folha_digitada";
-      return numv_step_ok(track);
-    }
-    
-  }
-  else if (is_kind(node.type(), AtomicNodeType::Symbol)) { {
-      if (ctx.bindings == nullptr) return numv_step_fail(NumvRefusal::SymbolNotBound);
-      for (const Replacement& binding : *ctx.bindings) {
-        if (!expr_equal(binding.from, node)) continue;
-        for (const Expression& resolving_symbol : ctx.resolving) {
-          if (expr_equal(resolving_symbol, node))
-            return numv_step_fail(NumvRefusal::BindingCycle);   // laço evitado por AUSÊNCIA
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (node.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(node.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const std::optional<Rational> rat = node.try_rational();
+          if (!rat.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+          track.exact_ok = true;
+          track.exact_value = *rat;
+          const std::optional<double> as_double = NumericValue(*rat).to_double();
+          track.approx_ok = as_double.has_value();
+          if (track.approx_ok) {
+            track.approx_value = *as_double;
+            track.approx_error = numv_rational_is_double_exact(*rat)
+                                     ? 0.0
+                                     : machine_eps() * std::fabs(*as_double) + machine_eps();
+            track.method = "folha_exata";
+          }
+          return track.approx_ok ? numv_step_ok(track)
+                                 : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
         }
-        ctx.resolving.push_back(node);
-        NumvStep resolved = numv_evaluate_node(binding.to, ctx);   // o BINDING usa o valor dele
-        ctx.resolving.pop_back();
-        return resolved;
+        case NumericNodeType::Approximate: {
+          const std::optional<double> payload = node.try_numeric_payload();
+          if (!payload.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+          /* Ilha opt-in de D29: origem desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps): tudo que
+           * esta casa sabe sobre o payload é que é um double honestamente rotulado ~. */
+          track.exact_ok = false;                       // ilha é APROXIMADA por tipo — sem volta mágica
+          track.approx_ok = std::isfinite(*payload);
+          track.approx_value = *payload;
+          track.approx_error = machine_eps() * std::fabs(*payload) + machine_eps();
+          track.method = "folha_ilha";
+          return track.approx_ok ? numv_step_ok(track)
+                                 : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
+        }
+        case NumericNodeType::Complex:
+          return numv_step_fail(NumvRefusal::UnsupportedForm);
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
       }
-      return numv_step_fail(NumvRefusal::SymbolNotBound);
-    }
-
-    
-  }
-  else if (is_any_of(node.type(), AlgebraicNodeType::Add, NumericNodeType::Complex)) {
-      return numv_step_fail(NumvRefusal::UnsupportedForm);
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(node.type().subtype)) {
+        case AtomicNodeType::Constant: {
+          if (is_constant_named(node, "I")) {
+            NumvTrack unit = numv_complex_track(0.0, 1.0, 0.0, 0.0, "folha_imaginaria");
+            return numv_step_ok(unit);
+          }
+          /* π/e BRUTOS: digitização pela infra existente (transcendental_digits — config consultada). */
+          const TranscendentDigits d = transcendental_digits(node, ctx.digits);
+          if (!d.available) {
+            return numv_step_fail(d.refusal == TranscendentRefusal::InvalidDigitsRequest
+                                      ? NumvRefusal::InvalidDigitsRequest
+                                      : NumvRefusal::UnsupportedForm);
+          }
+          track.exact_ok = false;
+          track.approx_ok = true;
+          track.approx_value = d.value;
+          track.approx_error = d.achieved_error;   // witness trunc+rep da folha digitada
+          track.method = "folha_digitada";
+          return numv_step_ok(track);
+        }
+        case AtomicNodeType::Symbol: {
+          if (ctx.bindings == nullptr) return numv_step_fail(NumvRefusal::SymbolNotBound);
+          for (const Replacement& binding : *ctx.bindings) {
+            if (!expr_equal(binding.from, node)) continue;
+            for (const Expression& resolving_symbol : ctx.resolving) {
+              if (expr_equal(resolving_symbol, node))
+                return numv_step_fail(NumvRefusal::BindingCycle);   // laço evitado por AUSÊNCIA
+            }
+            ctx.resolving.push_back(node);
+            NumvStep resolved = numv_evaluate_node(binding.to, ctx);   // o BINDING usa o valor dele
+            ctx.resolving.pop_back();
+            return resolved;
+          }
+          return numv_step_fail(NumvRefusal::SymbolNotBound);
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(node.type().subtype)) {
+        case AlgebraicNodeType::Add:
+          return numv_step_fail(NumvRefusal::UnsupportedForm);
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(node.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(node.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(node.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(node.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(node.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(node.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return numv_step_fail(NumvRefusal::UnsupportedForm);
 }
@@ -1426,28 +1491,92 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
   
     
-  if (is_kind(node.type(), AlgebraicNodeType::Add)) {
-      return numv_fold_children('+', node.args(), ctx);
-    
-  }
-  else if (is_kind(node.type(), AlgebraicNodeType::Mul)) {
-      return numv_fold_children('*', node.args(), ctx);
-    
-  }
-  else if (is_kind(node.type(), AlgebraicNodeType::Pow)) { return numv_evaluate_pow(node, ctx);
-    
-  }
-  else if (is_kind(node.type(), NumericNodeType::Complex)) { return numv_evaluate_complex(node, ctx);
-    
-  }
-  else if (is_kind(node.type(), FunctionalNodeType::Fn)) { return numv_evaluate_fn(node, ctx);
-    
-  }
-  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate,
-                     AtomicNodeType::Constant, AtomicNodeType::Symbol)) {
-      /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
-       * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
-      return numv_leaf(node, ctx);
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (node.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(node.type().subtype)) {
+        case AlgebraicNodeType::Add:
+          return numv_fold_children('+', node.args(), ctx);
+        case AlgebraicNodeType::Mul:
+          return numv_fold_children('*', node.args(), ctx);
+        case AlgebraicNodeType::Pow: return numv_evaluate_pow(node, ctx);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(node.type().subtype)) {
+        case NumericNodeType::Complex: return numv_evaluate_complex(node, ctx);
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+          /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
+           * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
+          return numv_leaf(node, ctx);
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(node.type().subtype)) {
+        case FunctionalNodeType::Fn: return numv_evaluate_fn(node, ctx);
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(node.type().subtype)) {
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Symbol:
+          /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
+           * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
+          return numv_leaf(node, ctx);
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(node.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(node.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(node.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(node.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(node.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return numv_step_fail(NumvRefusal::UnsupportedForm);
 }

@@ -18,6 +18,7 @@
 // `cond_nonzero` (lider simbolico constante-em-x da rota direct) viaja no resultado
 // e o adaptador o injeta em result.conditions como nonzero(...), como antes.
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "symmath/solver/ode_exact.hpp"
 
 #include <climits>
@@ -523,6 +524,7 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
   else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;  /* formas fora do vocabulário algébrico: intactas */
   
   }
+  if (node.is_null()) return Expression(rebuild_node(e, rebuilt, "ode_classify_fold_disguises"));  /* tipo fora do vocabulário: reconstruir com filhos dobrados, nunca propagar nulo */
   if (mentions_symbol(node, dependent) || ode_classify_subtree_has_derivative(node))
     return node;  /* topo não dobra; filhos livres já dobraram individualmente */
   const Expression folded = cancel(full_simplify(node));
@@ -593,6 +595,7 @@ Expression ode_classify_distribute(const Expression& e) {
   else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;
   
   }
+  return e;  /* tipo fora do vocabulário: preservar (nunca retornar valor indeterminado) */
 }
 
 }  // namespace

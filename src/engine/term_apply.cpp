@@ -2,6 +2,7 @@
 #include "engine/term_apply.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/binders.hpp"
 #include "internal/free_symbols.hpp"
 #include "internal/node_build.hpp"
 #include "symmath/core/identifier_generator.hpp"
@@ -52,6 +53,46 @@ Expression alpha_rename(const Identifier& param, SubstituteCtx* ctx) {
 
 Expression subst_node(const Expression& expression, SubstituteCtx& ctx);
 
+// Substituição em binder de cálculo: corpo com o ligante protegido (sombra ou
+// renomeação alfa quando o valor contém o ligante livremente); limites/ponto/
+// ordem são livres e recebem as ligações normalmente.
+Expression subst_calculus_binder(const Expression& expression, const BinderInfo& info,
+                                 SubstituteCtx& ctx) {
+  const Expression binder = info.binder;
+  const Expression body = ast_arg_at(expression, 0);
+  Expression new_binder = binder;
+  const bool capture = internal::id_in(ctx.free_values, binder.symbol_identity()) &&
+                       internal::id_in(internal::free_symbols_of(body), binder.symbol_identity());
+  const std::vector<Binding> saved_bindings = ctx.bindings;
+  Expression new_body;
+  if (capture) {
+    new_binder = alpha_rename(binder.symbol_identity(), &ctx);
+    new_body = subst_node(body, ctx);
+    ctx.bindings = saved_bindings;  // renomeação é local ao corpo
+  } else {
+    ctx.shadow.push_back(binder.symbol_identity());
+    new_body = subst_node(body, ctx);
+    ctx.shadow.pop_back();
+  }
+  if (info.shape == BinderShape::SumProduct) {
+    const Expression new_lo = subst_node(ast_arg_at(ast_arg_at(expression, 1), 1), ctx);
+    const Expression new_hi = subst_node(ast_arg_at(ast_arg_at(expression, 1), 2), ctx);
+    if (new_body == body && new_lo == ast_arg_at(ast_arg_at(expression, 1), 1) &&
+        new_hi == ast_arg_at(ast_arg_at(expression, 1), 2) && new_binder == binder)
+      return expression;
+    return Expression(rebuild_node(expression, {new_body, list({new_binder, new_lo, new_hi})},
+                                   "term_apply"));
+  }
+  std::vector<Expression> rebuilt{new_body, new_binder};
+  for (const std::size_t slot : binder_free_slots(info))
+    if (slot < ast_arg_count(expression))
+      rebuilt.push_back(subst_node(ast_arg_at(expression, slot), ctx));
+  bool changed = !(new_body == body) || !(new_binder == binder);
+  for (std::size_t i = 2; i < rebuilt.size(); ++i)
+    changed = changed || !(rebuilt[i] == ast_arg_at(expression, i));
+  return changed ? Expression(rebuild_node(expression, rebuilt, "term_apply")) : expression;
+}
+
 /**
  * @details Substitui no corpo de um Lambda, renomeando parâmetros em colisão ou marcando-os como sombra.
  * @param e Lambda a substituir.
@@ -76,7 +117,9 @@ Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
       ++pushed;
     }
   }
+  const std::vector<Binding> saved_bindings = ctx.bindings;
   Expression new_body = subst_node(body, ctx);
+  ctx.bindings = saved_bindings;  // renomeações alfa são locais ao corpo
   ctx.shadow.resize(ctx.shadow.size() - pushed);
   std::vector<Identifier> param_ids;
   for (const Expression& param : new_params) param_ids.push_back(param.symbol_identity());
@@ -100,6 +143,12 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
     return expression;
   }
   if (expression.type() == identity_of(FunctionalNodeType::Lambda)) return subst_lambda(expression, ctx);
+  // Hold/Inactive não avaliam; RootOf é átomo opaco (dummy ligada).
+  if (is_any_of(expression.type(), EvaluationNodeType::Hold, EvaluationNodeType::Inactive) ||
+      is_kind(expression.type(), AlgebraicNodeType::RootOf))
+    return expression;
+  BinderInfo binder_info;
+  if (calculus_binder(expression, binder_info)) return subst_calculus_binder(expression, binder_info, ctx);
   std::vector<Expression> children;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     children.push_back(subst_node(ast_arg_at(expression, i), ctx));

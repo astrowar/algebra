@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "internal/ast_args.hpp"
+#include "internal/binders.hpp"
 #include "symmath/core/expression.hpp"
 
 namespace symmath {
@@ -35,58 +36,119 @@ inline void collect_free_into(const Expression& expression,
                               const std::vector<Identifier>& bound,
                               std::vector<Identifier>& out) {
   if (expression.is_null()) return;
-  if (expression.type() == identity_of(AtomicNodeType::Symbol)) {
-    const Identifier id = expression.symbol_identity();
-    if (!id_in(bound, id) && !id_in(out, id)) out.push_back(id);
-    return;
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol: {
+          const Identifier id = expression.symbol_identity();
+          if (!id_in(bound, id) && !id_in(out, id)) out.push_back(id);
+          return;
+        }
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Lambda: {
+          if (ast_arg_count(expression) > 0) {
+            // Params sao binders; o corpo (ultimo operando) e analizado fora deles.
+            std::vector<Identifier> inner = bound;
+            const std::size_t count = ast_arg_count(expression);
+            for (std::size_t i = 0; i + 1 < count; ++i)
+              inner.push_back(ast_arg_at(expression, i).symbol_identity());
+            collect_free_into(ast_arg_at(expression, count - 1), inner, out);
+            return;
+          }
+          break;
+        }
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        // RootOf e valor atomico: o polinomio interno tem variavel dummy ligada
+        // (RootOf{x^2-2, 1} nao tem x livre) — nao desce em nenhum filho.
+        case AlgebraicNodeType::RootOf: return;
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  if (expression.type() == identity_of(FunctionalNodeType::Lambda) && ast_arg_count(expression) > 0) {
-    // Params sao binders; o corpo (ultimo operando) e analizado fora deles.
+  // Binders de calculo (tabela unica em binders.hpp): Sum/Product ligam o
+  // indice (arg1[0]); Integral/Series/Limit ligam a variavel (arg1). O corpo
+  // (arg0) e analisado com o ligante ligado; limites/ponto/ordem sao livres.
+  BinderInfo binder_info;
+  if (calculus_binder(expression, binder_info)) {
     std::vector<Identifier> inner = bound;
-    const std::size_t count = ast_arg_count(expression);
-    for (std::size_t i = 0; i + 1 < count; ++i)
-      inner.push_back(ast_arg_at(expression, i).symbol_identity());
-    collect_free_into(ast_arg_at(expression, count - 1), inner, out);
-    return;
-  }
-  // Binders de calculo: Sum/Product ligam o indice (arg1[0]); Integral/Series
-  // ligam a variavel (arg1). O corpo e analisado com o ligante ligado; limites,
-  // ponto de expansao e ordem permanecem livres.
-  if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
-      ast_arg_count(expression) == 2 && is_list(ast_arg_at(expression, 1)) &&
-      ast_arg_count(ast_arg_at(expression, 1)) == 3) {
-    const Expression index = ast_arg_at(ast_arg_at(expression, 1), 0);
-    if (index.type() == identity_of(AtomicNodeType::Symbol)) {
-      std::vector<Identifier> inner = bound;
-      inner.push_back(index.symbol_identity());
-      collect_free_into(ast_arg_at(expression, 0), inner, out);
+    inner.push_back(binder_info.binder.symbol_identity());
+    collect_free_into(ast_arg_at(expression, 0), inner, out);
+    if (binder_info.shape == BinderShape::SumProduct) {
       collect_free_into(ast_arg_at(ast_arg_at(expression, 1), 1), bound, out);
       collect_free_into(ast_arg_at(ast_arg_at(expression, 1), 2), bound, out);
-      return;
+    } else {
+      for (const std::size_t slot : binder_free_slots(binder_info))
+        if (slot < ast_arg_count(expression))
+          collect_free_into(ast_arg_at(expression, slot), bound, out);
     }
-  }
-  if (is_kind(expression.type(), CalculusNodeType::Integral) &&
-      (ast_arg_count(expression) == 2 || ast_arg_count(expression) == 4)) {
-    const Expression variable = ast_arg_at(expression, 1);
-    if (variable.type() == identity_of(AtomicNodeType::Symbol)) {
-      std::vector<Identifier> inner = bound;
-      inner.push_back(variable.symbol_identity());
-      collect_free_into(ast_arg_at(expression, 0), inner, out);
-      for (std::size_t slot = 2; slot < ast_arg_count(expression); ++slot)
-        collect_free_into(ast_arg_at(expression, slot), bound, out);
-      return;
-    }
-  }
-  if (is_kind(expression.type(), CalculusNodeType::Series) && ast_arg_count(expression) == 4) {
-    const Expression variable = ast_arg_at(expression, 1);
-    if (variable.type() == identity_of(AtomicNodeType::Symbol)) {
-      std::vector<Identifier> inner = bound;
-      inner.push_back(variable.symbol_identity());
-      collect_free_into(ast_arg_at(expression, 0), inner, out);
-      collect_free_into(ast_arg_at(expression, 2), bound, out);
-      collect_free_into(ast_arg_at(expression, 3), bound, out);
-      return;
-    }
+    return;
   }
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     collect_free_into(ast_arg_at(expression, i), bound, out);

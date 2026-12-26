@@ -38,9 +38,11 @@ SYMMATH_API Expression expand(const Expression& expression);
 SYMMATH_API Expression expand(const Expression& expression, const Assumptions& assumptions);
 
 /**
- * @details Expande recursivamente todas as subestruturas de uma expressão.
+ * @details Expande recursivamente as subestruturas aritméticas (Add/Mul/Pow) de uma expressão.
  * @param expression Expressão expandida.
- * @return Forma recursivamente expandida; formas não canonicalizáveis nas folhas permanecem como átomos intactos.
+ * @return Forma recursivamente expandida; Fn/List/Piecewise/Calculus/Logic são átomos
+ * intactos (domínio polinomial — expansão trigonométrica vive em trig_expand e
+ * Piecewise em piecewise_expand, faces separadas).
  */
 SYMMATH_API Expression expand_all(const Expression& expression);
 /**

@@ -294,123 +294,216 @@ void dump(const Expression& expression, Buffer& out) {
   }
   
     
-  if (is_kind(expression.type(), NumericNodeType::Rational)) {
-      out.rational(expression.rational_value());
-      
-    
-  }
-  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-      out.view(expression.symbol_identity().text());
-      
-    
-  }
-  else if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) {
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  // Identidade reservada/inválida (default): rótulo pelo nome de subtipo (NI-22).
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+          out.rational(expression.rational_value());
+          break;
+        case NumericNodeType::Complex:
+          dump_complex_node(expression, out);
+          break;
+        case NumericNodeType::Approximate: {
+          // Marca explicitamente que é aproximado: "~" evita confusão com exato.
+          const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
+          if (digits.empty()) {
+            // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
+            // §13): label the absence instead of printing a bare "~", which would look like zero.
+            out.view("<numeric-fora-de-range>");
+            return;
+          }
+          out.character('~');
+          out.view(digits);
+          break;
+        }
+        case NumericNodeType::Extended:
+          out.view(extended_kind_name(expression.node()->extended_ref()));
+          break;
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+          out.view(expression.symbol_identity().text());
+          break;
+        case AtomicNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+          out.view(node_subtype_name(expression.type()));
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        case AlgebraicNodeType::Pow:
+          dump_two_operand_call(expression, out);
+          break;
+        case AlgebraicNodeType::RootOf:
+          dump_two_operand_call(expression, out);
+          break;
+        case AlgebraicNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          // Função do catálogo imprime o nome tipado; função do usuário imprime sua identidade.
+          // [DEC-52/SHC-073] Fn sem NENHUMA das duas fontes era impressa com cabeçalho vazio —
+          // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
+          if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
+            out.view("<fn-sem-cabecalho>");
+            return;
+          }
+          out.view(is_custom_function(expression)
+                       ? std::string_view(custom_function_name(expression).text())
+                       : std::string_view(fn_kind_name(expression.fn_kind())));
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+          // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
+          out.view(node_subtype_name(expression.type()));
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        case FunctionalNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+          out.view("hold(");
+          dump_arguments(expression, out);
+          break;
+        case EvaluationNodeType::Inactive:
+          out.view("inactive(");
+          dump_arguments(expression, out);
+          break;
+        case EvaluationNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::Piecewise:
+          out.view("piecewise(");
+          dump_arguments(expression, out);
+          break;
+        case StructuralNodeType::List:
+          out.view("list(");
+          dump_arguments(expression, out);
+          break;
+        case StructuralNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+          dump_two_operand_call(expression, out);
+          break;
+        case CalculusNodeType::Integral:
+          // "intg" é o rótulo canônico do format() (roundtrip testado), não o nome de subtipo.
+          out.view("intg");
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Series:
+          out.view(node_subtype_name(expression.type()));
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        case CalculusNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+          out.view(node_subtype_name(expression.type()));
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
+                                ? relation_kind_of(expression) : logic_op_of(expression);
+          if (kind) {
+            out.view(kind == RelationKind::Equal ? "==" : kind == RelationKind::NotEqual ? "!="
+                        : kind == RelationKind::Less ? "<" : kind == RelationKind::Greater ? ">"
+                        : kind == RelationKind::GreaterEq ? ">=" : kind == RelationKind::LessEq ? "<="
+                        : kind == RelationKind::And ? "and" : kind == RelationKind::Or ? "or" : "not");
+          }
+          out.character('(');
+          dump_arguments(expression, out);
+          break;
+        }
+        case LogicNodeType::Boolean:
+          out.view(bool_value_of(expression) ? "true" : "false");
+          break;
+        case LogicNodeType::Count:
+        default:       out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+      break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count:
+    default:
+      // Identidade reservada/inválida construída manualmente: rotula pelo nome
+      // de subtipo em vez de imprimir string vazia (NI-22).
       out.view(node_subtype_name(expression.type()));
       out.character('(');
       dump_arguments(expression, out);
-      
-    
-  }
-  else if (is_any_of(expression.type(), AlgebraicNodeType::Pow, CalculusNodeType::Derivative,
-                     AlgebraicNodeType::RootOf)) {
-      dump_two_operand_call(expression, out);
-      
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      // Função do catálogo imprime o nome tipado; função do usuário imprime sua identidade.
-      // [DEC-52/SHC-073] Fn sem NENHUMA das duas fontes era impressa com cabeçalho vazio —
-      // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
-      if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
-        out.view("<fn-sem-cabecalho>");
-        return;
-      }
-      out.view(is_custom_function(expression)
-                   ? std::string_view(custom_function_name(expression).text())
-                   : std::string_view(fn_kind_name(expression.fn_kind())));
-      out.character('(');
-      dump_arguments(expression, out);
-    }
-    
-  }
-  else if (is_kind(expression.type(), EvaluationNodeType::Hold)) {
-      out.view("hold(");
-      dump_arguments(expression, out);
-      
-    
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Complex)) {
-      dump_complex_node(expression, out);
-      
-    
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Approximate)) { {
-      // Marca explicitamente que é aproximado: "~" evita confusão com exato.
-      const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
-      if (digits.empty()) {
-        // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
-        // §13): label the absence instead of printing a bare "~", which would look like zero.
-        out.view("<numeric-fora-de-range>");
-        return;
-      }
-      out.character('~');
-      out.view(digits);
-    }
-    
-  }
-  else if (is_kind(expression.type(), NumericNodeType::Extended)) {
-      out.view(extended_kind_name(expression.node()->extended_ref()));
-      
-    
-  }
-  else if (is_kind(expression.type(), EvaluationNodeType::Inactive)) {
-      out.view("inactive(");
-      dump_arguments(expression, out);
-      
-    
-  }
-  else if (is_kind(expression.type(), StructuralNodeType::Piecewise)) {
-      out.view("piecewise(");
-      dump_arguments(expression, out);
-      
-    
-  }
-  else if (is_kind(expression.type(), StructuralNodeType::List)) {
-      out.view("list(");
-      dump_arguments(expression, out);
-  }
-  else if (is_kind(expression.type(), CalculusNodeType::Integral)) {
-      out.view("intg");
-      out.character('(');
-      dump_arguments(expression, out);
-  }
-  else if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product,
-                    CalculusNodeType::Limit, CalculusNodeType::Series,
-                    LinearAlgebraNodeType::Matrix)) {
-      out.view(node_subtype_name(expression.type()));
-      out.character('(');
-      dump_arguments(expression, out);
-  }
-  else if (is_any_of(expression.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-      const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
-                            ? relation_kind_of(expression) : logic_op_of(expression);
-      if (kind) {
-        out.view(kind == RelationKind::Equal ? "==" : kind == RelationKind::NotEqual ? "!="
-                    : kind == RelationKind::Less ? "<" : kind == RelationKind::Greater ? ">"
-                    : kind == RelationKind::GreaterEq ? ">=" : kind == RelationKind::LessEq ? "<="
-                    : kind == RelationKind::And ? "and" : kind == RelationKind::Or ? "or" : "not");
-      }
-      out.character('(');
-      dump_arguments(expression, out);
-  }
-  else if (is_any_of(expression.type(), FunctionalNodeType::Lambda, FunctionalNodeType::Apply)) {
-      // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
-      out.view(node_subtype_name(expression.type()));
-      out.character('(');
-      dump_arguments(expression, out);
-  }
-  else if (is_kind(expression.type(), LogicNodeType::Boolean)) {
-      out.view(bool_value_of(expression) ? "true" : "false");
+      break;
   }
 }
 
@@ -609,8 +702,19 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
 std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_roots(
     const Expression& e, bool allow_factor) {
   if (e.try_rational()) return std::make_pair(Expression(), std::vector<Rational>{});  /* fator constante: não restringe */
-  if (e.type() == identity_of(AtomicNodeType::Symbol)) return std::make_pair(e, std::vector<Rational>{Rational{0}});
-  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (e.type().family) {
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(e.type().subtype)) {
+        case AtomicNodeType::Symbol:
+          return std::make_pair(e, std::vector<Rational>{Rational{0}});
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
+        case AlgebraicNodeType::Mul: {
     std::vector<Expression> factors;
     flat_mul_factors(e, &factors);
     Expression merged_symbol;
@@ -625,19 +729,86 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
       merged_roots.insert(merged_roots.end(), part->second.begin(), part->second.end());
     }
     return std::make_pair(merged_symbol, std::move(merged_roots));
-  }
-  if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2u) {
-    const auto exp = ast_arg_at(e, 1).try_rational();
-    if (!exp || exp->is_zero()) return std::nullopt;  /* b^e tem o locus de b só se e ≠ 0 */
-    return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor);
-  }
-  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+        }
+        case AlgebraicNodeType::Pow:
+          if (ast_arg_count(e) == 2u) {
+            const auto exp = ast_arg_at(e, 1).try_rational();
+            if (!exp || exp->is_zero()) return std::nullopt;  /* b^e tem o locus de b só se e ≠ 0 */
+            return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor);
+          }
+          break;
+        case AlgebraicNodeType::Add: {
     if (const auto affine = affine_add_root(e))
       return std::make_pair(affine->first, std::vector<Rational>{affine->second});
     if (!allow_factor) return std::nullopt;
     const Expression factored = factor(e);
     if (factored.is_null() || expr_equal(factored, e)) return std::nullopt;  /* irredutível */
     return collect_nonzero_roots(factored, /*allow_factor=*/false);
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(e.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(e.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(e.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(e.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(e.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(e.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(e.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;
 }

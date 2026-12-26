@@ -1,0 +1,372 @@
+{
+  "generated_at": "2026-12-26T11:28:30.414088+00:00",
+  "build_dir": "/home/astro/dev/algebra/ui/build-adapter-mut",
+  "mutants": [
+    {
+      "id": "R04_pow_negativo_seguro",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_expr_ops.cpp",
+      "desc": "has_unsafe_zero_factor ignora expoente negativo: 0*x^(-1) colapsa",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 3
+    },
+    {
+      "id": "G_parser.c_and_or_L232",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: static bool is_digit(char c) { return c >= '0' && c <= '9'; }",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 3
+    },
+    {
+      "id": "G_parser.c_and_or_L299",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: while (i < n && ctx->err.cat == SYM_ERR_NONE) {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 3
+    },
+    {
+      "id": "G_parser.c_plus1_L547",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: ds_push(p, '(', off + 1u);",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 3
+    },
+    {
+      "id": "R05_D_unario_aceito",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_convert.cpp",
+      "desc": "D(f) un\u00e1rio n\u00e3o recusa (inventa vari\u00e1vel)",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 4
+    },
+    {
+      "id": "G_parser.c_and_or_L234",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 4
+    },
+    {
+      "id": "G_parser.c_or_and_L301",
+      "file": "ui/src/parser.c",
+      "desc": "or_and: if (c == ' ' || c == '\\t') {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 4
+    },
+    {
+      "id": "G_parser.c_plus1_L553",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: sm_u16 a = parse_cmp(p, d + 1u);",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 4
+    },
+    {
+      "id": "R07_variavel_constante",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_convert.cpp",
+      "desc": "unbound_variable_refusal aceita Constant como vari\u00e1vel",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 6
+    },
+    {
+      "id": "G_parser.c_plus1_L245",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: ctx->err.col = (sm_u16)(off + 1u);",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 6
+    },
+    {
+      "id": "G_parser.c_and_or_L339",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (i + 1u < n && s[i + 1u] == '=') {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 6
+    },
+    {
+      "id": "G_parser.c_plus1_L604",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: r = parse_cmp(p, d + 1u);",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 6
+    },
+    {
+      "id": "R11_custom_perde_identidade",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_patterns.cpp",
+      "desc": "instantiate_template ignora custom_function (vira make_fn(None))",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 10
+    },
+    {
+      "id": "G_parser.c_and_or_L277",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (i < n && (s[i] == 'e' || s[i] == 'E')) {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 10
+    },
+    {
+      "id": "G_parser.c_or_and_L442",
+      "file": "ui/src/parser.c",
+      "desc": "or_and: if (p->ctx->n_nodes >= SYM_UI_MAX_NODES ||",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 10
+    },
+    {
+      "id": "R08_plot_add_identidade",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_ops.cpp",
+      "desc": "plot_eval: identidade de Add \u00e9 1.0 (soma come\u00e7a em 1)",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 7
+    },
+    {
+      "id": "G_parser.c_and_or_L267",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (i < n && s[i] == '.') {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 7
+    },
+    {
+      "id": "G_parser.c_and_or_L349",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (i + 1u < n && s[i + 1u] == '=') { t = TK_LE; len = 2u; }",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 7
+    },
+    {
+      "id": "G_parser.c_and_or_L605",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (!p->failed && expect_close(p, ')')) {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 7
+    },
+    {
+      "id": "R06_D_ordem_negativa",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_convert.cpp",
+      "desc": "ordem negativa de D aceita (ordem < 0 vira <= -1)",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 5
+    },
+    {
+      "id": "G_parser.c_or_and_L236",
+      "file": "ui/src/parser.c",
+      "desc": "or_and: static bool is_alnum(char c) { return is_alpha(c) || is_digit(c); }",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 5
+    },
+    {
+      "id": "G_parser.c_and_or_L316",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: while (j < n && is_alnum(s[j])) {",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 5
+    },
+    {
+      "id": "G_parser.c_plus1_L584",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: all[j + 1u] = args[j];",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 5
+    },
+    {
+      "id": "R10_has_free_inverte",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_ops.cpp",
+      "desc": "has_free_symbol_other_than inverte o teste de s\u00edmbolo",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 9
+    },
+    {
+      "id": "G_parser.c_and_or_L273",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: while (i < n && is_digit(s[i])) {",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 9
+    },
+    {
+      "id": "G_parser.c_or_and_L415",
+      "file": "ui/src/parser.c",
+      "desc": "or_and: if (p->ctx->n_nodes >= SYM_UI_MAX_NODES || p->ctx->n_kids + 2u > SYM_U",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 9
+    },
+    {
+      "id": "R02_zero_inseguro_seguro",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_expr_ops.cpp",
+      "desc": "has_unsafe_zero_factor ignora Extended: 0*inf colapsa",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 1
+    },
+    {
+      "id": "R14_copy_arg_offbyone",
+      "file": "/home/astro/dev/algebra/ui/src/session.c",
+      "desc": "copy_arg aceita span 1 acima do teto",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 1
+    },
+    {
+      "id": "G_parser.c_and_or_L282",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (j < n && is_digit(s[j])) {",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 1
+    },
+    {
+      "id": "G_parser.c_gt0_L503",
+      "file": "ui/src/parser.c",
+      "desc": "gt0: sm_buf_ch(&b, p->n_open > 0 ? p->open[p->n_open - 1u].ch : '?');",
+      "status": "INVALID",
+      "oracle": "build",
+      "worker": 1
+    },
+    {
+      "id": "R01_zero_nao_filtrado",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_expr_ops.cpp",
+      "desc": "is_zero_rat devolve !is_zero: termos zero n\u00e3o s\u00e3o filtrados no Add",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 0
+    },
+    {
+      "id": "R13_drop_zero_Mul",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_dsolve.cpp",
+      "desc": "deq_restore_declared ignora Mul (restaura\u00e7\u00e3o de declarados desativada)",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 0
+    },
+    {
+      "id": "G_parser.c_and_or_L279",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (j < n && (s[j] == '+' || s[j] == '-')) {",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 0
+    },
+    {
+      "id": "G_parser.c_gt0_L476",
+      "file": "ui/src/parser.c",
+      "desc": "gt0: if (p->n_open > 0) {",
+      "status": "INVALID",
+      "oracle": "build",
+      "worker": 0
+    },
+    {
+      "id": "R03_inverso_nao_bloqueado",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_expr_ops.cpp",
+      "desc": "Pow com expoente -1 dobra (u^(-1) vira 1/u)",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 2
+    },
+    {
+      "id": "R15_token_cap_offbyone",
+      "file": "/home/astro/dev/algebra/ui/src/parser.c",
+      "desc": "parser: teto de tokens aceita 1 acima (off-by-one)",
+      "status": "KILLED",
+      "oracle": "tier1",
+      "worker": 2
+    },
+    {
+      "id": "G_parser.c_and_or_L283",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: while (j < n && is_digit(s[j])) {",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 2
+    },
+    {
+      "id": "G_parser.c_and_or_L513",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if ((want == ')' && t == TK_RP) || (want == ']' && t == TK_RB)) {",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 2
+    },
+    {
+      "id": "R12_restore_ordem_frac",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_dsolve.cpp",
+      "desc": "deq_restore_declared aceita ordem fracion\u00e1ria",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 11
+    },
+    {
+      "id": "G_parser.c_plus1_L278",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: unsigned j = i + 1u;",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 11
+    },
+    {
+      "id": "G_parser.c_plus1_L468",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: if (p->n_open <= SYM_UI_MAX_DEPTH + 1u) {",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 11
+    },
+    {
+      "id": "R09_plot_pow_trocado",
+      "file": "/home/astro/dev/algebra/ui/adapter/adapter_ops.cpp",
+      "desc": "plot_eval: pow(base, expo) vira pow(expo, base)",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 8
+    },
+    {
+      "id": "G_parser.c_or_and_L269",
+      "file": "ui/src/parser.c",
+      "desc": "or_and: if (i >= n || !is_digit(s[i])) {",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 8
+    },
+    {
+      "id": "G_parser.c_and_or_L353",
+      "file": "ui/src/parser.c",
+      "desc": "and_or: if (i + 1u < n && s[i + 1u] == '=') { t = TK_GE; len = 2u; }",
+      "status": "KILLED",
+      "oracle": "tier2",
+      "worker": 8
+    },
+    {
+      "id": "G_parser.c_plus1_L614",
+      "file": "ui/src/parser.c",
+      "desc": "plus1: ds_push(p, '[', off + 1u);",
+      "status": "SURVIVED",
+      "oracle": "tier2",
+      "worker": 8
+    }
+  ],
+  "counts": {
+    "KILLED": 29,
+    "SURVIVED": 14,
+    "INVALID": 2
+  },
+  "mutation_score": 67.44186046511628
+}

@@ -78,6 +78,12 @@ Result<Approximation> n_value(const Expression& expression, long long digits,
                               const Assumptions&) {
   if (digits <= 0)
     return Error{FailureKind::InvalidArgument, "n_value: dígitos deve ser positivo"};
+  // Recusas nomeadas por espécie (NI-19): Apply/Piecewise têm canal próprio,
+  // distinto da ausência genérica de trajetória exata.
+  if (is_kind(expression.type(), FunctionalNodeType::Apply))
+    return Error{FailureKind::NotSupported, "n_value: ApplyNotSupported"};
+  if (is_kind(expression.type(), StructuralNodeType::Piecewise))
+    return Error{FailureKind::NotSupported, "n_value: PiecewiseNotSupported"};
   const auto exact = exact_real_trajectory(expression);
   // Canal de tracing (toggle de build): a trajetória exata vira passo auditável por valor.
   TRACE_STEP("numeric/exact_evaluation", expression,

@@ -1,5 +1,7 @@
 # TEST_IMPROVEMENT_PLAN — Cobertura, alcançabilidade e código morto
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md` (T-01, T-02, T-09). O resto está executado.
+
 Baseline: HEAD `32b52bad` (2026-12-25). Missão `cobertura.md` (Fase 4 — plano;
 implementação em lotes pequenos, um por commit, com `ctest` a cada um).
 Percentuais: `CODE_COVERAGE_BASELINE.md` (método corrigido).

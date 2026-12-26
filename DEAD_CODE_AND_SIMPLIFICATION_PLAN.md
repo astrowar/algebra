@@ -1,5 +1,7 @@
 # DEAD_CODE_AND_SIMPLIFICATION_PLAN — Cobertura, alcançabilidade e código morto
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md`. Nada aberto aqui (execução e justificativas de não-execução abaixo).
+
 Baseline: HEAD `32b52bad` (2026-12-25). Missão `cobertura.md` (Fase 5 — plano).
 
 ## Executado nesta missão

@@ -59,10 +59,11 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
       auto part = decompose(factor, var, depth + 1u);
       if (!part) return std::nullopt;
       std::vector<Monomial> next;
+      bool out_of_linear = false;
       for (const Monomial& left : acc) {
         for (const Monomial& right : *part) {
           const long long degree = left.degree + right.degree;
-          if (degree < 0 || degree > 1) continue;   // produtos fora do mundo linear caem aqui
+          if (degree < 0 || degree > 1) { out_of_linear = true; continue; }  // nunca descartar em silêncio
           Monomial m;
           m.degree = degree;
           m.materials = left.materials;
@@ -70,7 +71,7 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
           next.push_back(std::move(m));
         }
       }
-      if (next.empty()) return std::nullopt;   // todo produto tem grau fora de {0,1}: não-linear
+      if (out_of_linear) return std::nullopt;  // termo de grau > 1: fora do mundo linear
       acc = std::move(next);
     }
     return acc;

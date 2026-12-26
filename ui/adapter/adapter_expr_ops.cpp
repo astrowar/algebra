@@ -28,17 +28,9 @@ Expression fold_if_pure_numeric(const Expression& e) {
  * bottom-up: '1+1' -> 2, '(1+1)*x' -> 2*x, 'x+1+1' -> x+2, enquanto 'x+1', 'sin(1)',
  * 'pi+1' e relações ficam byte-a-byte (nada simbólico é reordenado nem avaliado). */
 bool subtree_is_closed_numeric(const Expression& e) {
-  switch (e.type()) {
-    case NodeType::Rational:
-    case NodeType::Numeric:
-    case NodeType::Constant:
-    case NodeType::Extended:
+    if (is_kind(e.type(), NumericNodeType::Rational) || is_kind(e.type(), NumericNodeType::Approximate) || is_kind(e.type(), AtomicNodeType::Constant) || is_kind(e.type(), NumericNodeType::Extended)) {
       return true; /* literal fechado (Extended: ±∞ não tem símbolo livre) */
-    case NodeType::Add:
-    case NodeType::Mul:
-    case NodeType::Pow:
-    case NodeType::Complex:
-    case NodeType::Fn:
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add) || is_kind(e.type(), AlgebraicNodeType::Mul) || is_kind(e.type(), AlgebraicNodeType::Pow) || is_kind(e.type(), NumericNodeType::Complex) || is_kind(e.type(), FunctionalNodeType::Fn)) {
       /* Fn de argumentos fechados numericos (sin(0), exp(-inf), ...): dobra via
        * full_simplify (pontos notaveis / estendidos). Sem isto, eval(Fn(0)) ficava
        * sin(0) em vez de 0, divergindo de simplify. */
@@ -46,9 +38,10 @@ bool subtree_is_closed_numeric(const Expression& e) {
       for (const Expression& child : e.args())
         if (!subtree_is_closed_numeric(child)) return false;
       return true;
-    default:
+  } else {
       return false; /* Symbol, List, Derivative, relações, ...: nunca dobra aqui */
   }
+
 }
 
 /* Disciplina funcional: NUNCA muta um nó — a entrada é só lida; filhos dobrados viram
@@ -60,12 +53,12 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   /* Bloqueia Mul(-1, ·) como forma de sinal ('- u'): dobrar dentro de Add imprimiria
    * 'x + -5' em vez de 'x - (2 + 3)'. Fora de Add, Mul(-1, composto) ('-(2+3)', '-2^2')
    * DOBRA: full_simplify fecha em -5/-4. Mul(-1, folha) nunca dobra (sinal puro). */
-  if (e.type() == NodeType::Mul && e.args().size() == 2u) {
+  if (e.type() == identity_of(AlgebraicNodeType::Mul) && e.args().size() == 2u) {
     const auto is_minus_one = [](const Expression& f) {
-      return f.type() == NodeType::Rational && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
+      return f.type() == identity_of(NumericNodeType::Rational) && f.try_rational().has_value() && *f.try_rational() == Rational{-1};
     };
     const auto is_leaf = [](const Expression& f) {
-      return f.type() == NodeType::Rational || f.type() == NodeType::Numeric || f.type() == NodeType::Constant;
+      return f.type() == identity_of(NumericNodeType::Rational) || f.type() == identity_of(NumericNodeType::Approximate) || f.type() == identity_of(AtomicNodeType::Constant);
     };
     /* Só a FORMA DE SINAL com -1 é bloqueada (dentro de Add, dobrar imprimiria
      * 'x + -5' em vez de 'x - (2 + 3)'). O `|| in_add` solto bloqueava TODO Mul de
@@ -75,8 +68,8 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
         (in_add && (is_minus_one(e.args()[0]) || is_minus_one(e.args()[1]))))
       return e;
   }
-  if (e.type() == NodeType::Pow && e.args().size() == 2u &&
-      e.args()[1].type() == NodeType::Rational && e.args()[1].try_rational().has_value() &&
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && e.args().size() == 2u &&
+      e.args()[1].type() == identity_of(NumericNodeType::Rational) && e.args()[1].try_rational().has_value() &&
       *e.args()[1].try_rational() == Rational{-1})
     return e;
   if (subtree_is_closed_numeric(e)) {
@@ -86,7 +79,7 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   std::vector<Expression> rebuilt;
   bool changed = false;
   for (const Expression& arg : e.args()) {
-    const Expression child = fold_numeric_subtrees(arg, e.type() == NodeType::Add);
+    const Expression child = fold_numeric_subtrees(arg, e.type() == identity_of(AlgebraicNodeType::Add));
     if (!child.is_null() && !expr_equal(child, arg)) changed = true;
     rebuilt.push_back(child.is_null() ? arg : child);
   }
@@ -95,28 +88,28 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
    * 1+0*x -> 1, x+0 -> x). Guardas DEC-13/D04: 0 * x^(-1) e 0 * infinito NÃO colapsam
    * (indeterminado como função); sinal -1 preservado (Mul(-1, u) imprime '-u'). */
   auto is_zero_rat = [](const Expression& f) {
-    return f.type() == NodeType::Rational && f.try_rational().has_value() &&
+    return f.type() == identity_of(NumericNodeType::Rational) && f.try_rational().has_value() &&
            f.try_rational()->is_zero();
   };
   auto is_one_rat = [](const Expression& f) {
-    return f.type() == NodeType::Rational && f.try_rational().has_value() &&
+    return f.type() == identity_of(NumericNodeType::Rational) && f.try_rational().has_value() &&
            f.try_rational()->is_one();
   };
   std::function<bool(const Expression&)> has_unsafe_zero_factor = [&](const Expression& f) -> bool {
-    if (f.type() == NodeType::Extended) return true;
-    if (f.type() == NodeType::Pow && f.args().size() == 2u && f.args()[1].try_rational().has_value() &&
+    if (f.type() == identity_of(NumericNodeType::Extended)) return true;
+    if (f.type() == identity_of(AlgebraicNodeType::Pow) && f.args().size() == 2u && f.args()[1].try_rational().has_value() &&
         f.args()[1].try_rational()->is_negative())
       return true;
     for (const Expression& child : f.args())
       if (has_unsafe_zero_factor(child)) return true;
     return false;
   };
-  switch (e.type()) {
-    case NodeType::Add: {
+    if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+  {
       std::vector<Expression> keep;
       for (const Expression& term : rebuilt) {
         if (is_zero_rat(term)) continue;
-        if (term.type() == NodeType::Mul) {
+        if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
           /* args() devolve POR VALOR: bind uma vez (duas chamadas gerariam temporários
            * distintos — UAF que derrubava eval(1+0*x)). */
           const std::vector<Expression> term_args = term.args();
@@ -130,14 +123,15 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       if (keep.size() == rebuilt.size() && !changed) return e; /* nada colapsado: forma original */
       return keep.size() == 1u ? keep.front() : make_add(keep);
     }
-    case NodeType::Mul: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  {
       if (std::any_of(rebuilt.begin(), rebuilt.end(), is_zero_rat) &&
           !std::any_of(rebuilt.begin(), rebuilt.end(), has_unsafe_zero_factor))
         return number(0); /* absorção por zero (guarda D04 acima) */
       std::vector<Expression> keep;
       for (const Expression& factor : rebuilt) {
         /* Fator 1^(-1) (forma de x/1): vale 1, cai no colapso de identidade. */
-        if (factor.type() == NodeType::Pow && factor.args().size() == 2u &&
+        if (factor.type() == identity_of(AlgebraicNodeType::Pow) && factor.args().size() == 2u &&
             is_one_rat(factor.args()[0]) && factor.args()[1].try_rational().has_value() &&
             factor.args()[1].try_rational()->is_negative())
           continue;
@@ -147,7 +141,8 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       if (keep.size() == rebuilt.size() && !changed) return e; /* nada colapsado: forma original */
       return keep.size() == 1u ? keep.front() : make_mul(keep);
     }
-    case NodeType::Pow: {
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
+  {
       if (rebuilt.size() != 2u) return e;
       const auto exp_rat = rebuilt[1].try_rational();
       const auto base_rat = rebuilt[0].try_rational();
@@ -156,14 +151,15 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       if (!changed) return e;
       return make_pow(rebuilt[0], rebuilt[1]);
     }
-    case NodeType::List:
+  } else if (is_kind(e.type(), StructuralNodeType::List)) {
       if (!changed) return e;
       return list(rebuilt);
-    case NodeType::Fn: {
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
+  {
       // Fn sobre literal estendido (exp(-inf), erf(inf), ...): full_simplify dobra via
       // extended_value_rule (exp(±∞)/log(+∞)). Checa ANTES do early-return !changed:
       // o filho pode já ser -inf literal (sem mudança) e ainda assim dobrar.
-      if (rebuilt.size() == 1u && rebuilt.front().type() == NodeType::Extended) {
+      if (rebuilt.size() == 1u && rebuilt.front().type() == identity_of(NumericNodeType::Extended)) {
         const Expression folded = full_simplify(make_fn(e.fn_kind(), rebuilt));
         if (!folded.is_null()) return folded;
       }
@@ -171,8 +167,10 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
     }
-    default: return e; /* tipos exóticos: poda incompleta é segura; cabeça perdida não é */
+  } else {
+   return e; /* tipos exóticos: poda incompleta é segura; cabeça perdida não é */
   }
+
 }
 
 /* [W5] Coeficiente numérico de um Mul achatado: '3 * 2 * y' -> '6 * y'. Passa
@@ -184,11 +182,11 @@ Expression combine_mul_coeffs(const Expression& e) {
   if (e.is_null() || e.args().empty()) return e;
   std::vector<Expression> rebuilt;
   for (const Expression& arg : e.args()) rebuilt.push_back(combine_mul_coeffs(arg));
-  if (e.type() == NodeType::Mul && rebuilt.size() >= 2u) {
+  if (e.type() == identity_of(AlgebraicNodeType::Mul) && rebuilt.size() >= 2u) {
     /* fatores numericos recursivos (achata SO para contar/dobrar) */
     std::vector<Expression> numeric, other;
     for (const Expression& f : rebuilt) {
-      if (f.type() == NodeType::Mul) {
+      if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (const Expression& g : f.args())
           (subtree_is_closed_numeric(g) ? numeric : other).push_back(g);
       } else {
@@ -200,7 +198,7 @@ Expression combine_mul_coeffs(const Expression& e) {
       /* produto ±1: preservar a forma de sinal aninhada ('w - (-1 * w)') em
        * vez de achatar para 'w + 1 * w' — só dobra coeficiente 'de verdade'. */
       const bool coeff_is_pm1 =
-          coeff.type() == NodeType::Rational && coeff.try_rational().has_value() &&
+          coeff.type() == identity_of(NumericNodeType::Rational) && coeff.try_rational().has_value() &&
           (*coeff.try_rational() == Rational{1} || *coeff.try_rational() == Rational{-1});
       if (!coeff.is_null() && !coeff_is_pm1) {
         std::vector<Expression> out;
@@ -210,17 +208,21 @@ Expression combine_mul_coeffs(const Expression& e) {
       }
     }
   }
-  switch (e.type()) {
-    case NodeType::Add: return rebuilt.size() == 1u ? rebuilt.front() : make_add(rebuilt);
-    case NodeType::Mul: return rebuilt.size() == 1u ? rebuilt.front() : make_mul(rebuilt);
-    case NodeType::Pow:
+    if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+  return rebuilt.size() == 1u ? rebuilt.front() : make_add(rebuilt);
+  } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+  return rebuilt.size() == 1u ? rebuilt.front() : make_mul(rebuilt);
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
       return rebuilt.size() == 2u ? make_pow(rebuilt[0], rebuilt[1]) : e;
-    case NodeType::List: return list(rebuilt);
-    case NodeType::Fn:
+  } else if (is_kind(e.type(), StructuralNodeType::List)) {
+  return list(rebuilt);
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       return make_fn(e.fn_kind(), rebuilt);
-    default: return e;
+  } else {
+   return e;
   }
+
 }
 Expression fold_coeffs(const Expression& e) {
   return combine_mul_coeffs(fold_numeric_subtrees(e));
@@ -307,7 +309,7 @@ static bool op_diff(const std::string& name, const sm_parse_ctx& pc,
      * [DECL-FIRST/declare] refinamento do dono (caso colado): símbolo DECLARADO como função
      * tem resposta honesta que não é nem zero nem ausência — expõe o nó FORMAL
      * derivative(func,{ordem}) (mesma apresentação canônica do expand formal). */
-    if (args[0].type() == NodeType::Symbol) {
+    if (args[0].type() == identity_of(AtomicNodeType::Symbol)) {
       /* [DECL-FIRST/F2] símbolo declarado COM variável registrada segue pela via lib: a
        * derivation é decidida pela hypothesis FunctionOf(sym,var) — medido: declaração em
        * OUTRA variável devolve a verdade matemática da derivada parcial (0), nunca o nó
@@ -646,8 +648,7 @@ static bool op_solve(const std::string& name, const sm_parse_ctx& pc,
       std::vector<Expression> rules;
       for (const auto& binding : assignment_set) {
         const Expression simplified = simplify(binding.to);
-        rules.push_back(make_fn(FnKind::EvEqual,
-                                {binding.from, simplified.is_null() ? binding.to : simplified}));
+        rules.push_back(cond_equal(binding.from, simplified.is_null() ? binding.to : simplified));
       }
       if (unk.size() == 1u && rules.size() == 1u) {
         rule_lists.push_back(rules.front());
@@ -671,11 +672,10 @@ static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
      * Rota por-classe: deq_class_solve (mesma face do CMD). Status/condições caem,
      * como em `solve`; a prova de resíduo da lib continua sendo o portão. */
     if (args.size() < 2u || args.size() > 6u) return conv_refuse("dsolve_arity");
-    if (args[0].type() == NodeType::Fn && args[0].fn_kind() == FnKind::EvEqual &&
-        args[0].args().size() == 2u) {
+    if (relation_kind_of(args[0]) == RelationKind::Equal && args[0].args().size() == 2u) {
       if (args.size() != 3u) return conv_refuse("dsolve_variable_required");
-      if (args[1].type() != NodeType::Symbol) return conv_refuse("dsolve_dependent_not_symbol");
-      if (args[2].type() != NodeType::Symbol) return conv_refuse("dsolve_variable_not_symbol");
+      if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("dsolve_dependent_not_symbol");
+      if (args[2].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("dsolve_variable_not_symbol");
       const std::vector<Expression> sides = args[0].args();
       /* [DSOLVE/DECLARED] mesmo restore da rota CMD: f(x) declarado volta a
        * aplicação (exceto o dependente), para intg(f(x), x) não avaliado. */
@@ -689,7 +689,7 @@ static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
       *out = result.family;
       return true;
     }
-    if (args[0].type() == NodeType::Symbol) {
+    if (args[0].type() == identity_of(AtomicNodeType::Symbol)) {
       const DeqClassOutcome outcome = deq_class_solve(args);
       if (!outcome.shape_ok)
         return conv_refuse(outcome.unknown_class ? "dsolve_class_unknown" : "dsolve_arity");
@@ -814,7 +814,7 @@ static bool op_reduce(const std::string& name, const sm_parse_ctx& pc,
           return conv_refuse(why);
         if (solution.empty_proven) return conv_refuse("reduce_empty_set");
         *out = solution.pieces.size() == 1u ? solution.pieces[0]
-                                            : make_fn(FnKind::EvOr, solution.pieces);
+                                            : logical_or_of(solution.pieces);
         return true;
       }
     }
@@ -1500,7 +1500,7 @@ static bool op_charpoly(const std::string& name, const sm_parse_ctx& pc,
     Matrix m;
     if (!conv_matrix_arg(args[0], &m, &why)) return conv_refuse(why);
     if (m.rows() != m.cols()) return conv_refuse("charpoly_requires_square");
-    if (args[1].type() != NodeType::Symbol) return conv_refuse("charpoly_variable_not_symbol");
+    if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("charpoly_variable_not_symbol");
     const auto r = symmath::characteristic_polynomial(m, args[1]);
     if (!ok(r)) return conv_refuse(failure_kind_name(error_of(r).kind));
     *out = value_of(r);
@@ -1578,7 +1578,7 @@ static bool op_degree(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 2u) return conv_refuse("degree_arity");
-    if (args[1].type() != NodeType::Symbol) return conv_refuse("degree_variable_not_symbol");
+    if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("degree_variable_not_symbol");
     const DegreeResult r = symmath::degree(args[0], args[1]);
     if (!r.is_polynomial) return conv_refuse("degree_not_polynomial");
     if (r.is_zero) return conv_refuse("degree_zero_polynomial");
@@ -1590,7 +1590,7 @@ static bool op_coefficient(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() < 2u || args.size() > 3u) return conv_refuse("coefficient_arity");
-    if (args[1].type() != NodeType::Symbol) return conv_refuse("coefficient_variable_not_symbol");
+    if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("coefficient_variable_not_symbol");
     if (args.size() == 3u) {
       const auto n = args[2].try_rational();
       if (!n || !n->is_integer() || !n->numerator().fits_long_long()) return conv_refuse("coefficient_power_not_integer");
@@ -1609,7 +1609,7 @@ static bool op_collect(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
     if (args.size() != 2u) return conv_refuse("collect_arity");
-    if (args[1].type() != NodeType::Symbol) return conv_refuse("collect_variable_not_symbol");
+    if (args[1].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("collect_variable_not_symbol");
     *out = symmath::collect(args[0], args[1]);
     return true;
 }
@@ -1636,7 +1636,7 @@ static bool op_groebner(const std::string& name, const sm_parse_ctx& pc,
     if (!is_list(args[1]) || args[1].args().empty()) return conv_refuse("groebner_variables_required");
     std::vector<Expression> equations;
     for (const Expression& eq : args[0].args()) {
-      const bool is_eq = eq.type() == NodeType::Fn && eq.fn_kind() == FnKind::EvEqual;
+      const bool is_eq = relation_kind_of(eq) == RelationKind::Equal;
       equations.push_back(is_eq ? eq : cond_equal(eq, number(0))); /* forma
                                                                              * cond_equal exigida
                                                                              * pela lib: equação
@@ -1705,14 +1705,14 @@ static bool op_ndsolve(const std::string& name, const sm_parse_ctx& pc,
      * (sem D — a tradução y -> y(x) via substitute constrói o OdeSystem formal). Sistemas:
      * ndsolve([f1, f2], [y, z], x, x0, x1, [y0, z0]). Saída: list de pares [x_i, y_i]. */
     if (args.size() != 6u) return conv_refuse("ndsolve_arity");
-    if (args[2].type() != NodeType::Symbol) return conv_refuse("ndsolve_variable_not_symbol");
+    if (args[2].type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_variable_not_symbol");
     const std::vector<Expression> unknowns = is_list(args[1]) ? args[1].args() : std::vector<Expression>{args[1]};
     const std::vector<Expression> rhs_list = is_list(args[0]) ? args[0].args() : std::vector<Expression>{args[0]};
     const std::vector<Expression> inits = is_list(args[5]) ? args[5].args() : std::vector<Expression>{args[5]};
     if (unknowns.empty() || rhs_list.size() != unknowns.size() || inits.size() != unknowns.size())
       return conv_refuse("ndsolve_system_dim_mismatch");
     for (const Expression& u : unknowns)
-      if (u.type() != NodeType::Symbol) return conv_refuse("ndsolve_unknown_not_symbol");
+      if (u.type() != identity_of(AtomicNodeType::Symbol)) return conv_refuse("ndsolve_unknown_not_symbol");
     OdeSystem system;
     system.unknowns = unknowns;
     system.variable = args[2];

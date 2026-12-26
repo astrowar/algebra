@@ -35,7 +35,7 @@ Expression generate(Generator& gen, int depth) {
       default: return constant(gen.pick(2) ? "pi" : "e");
     }
   }
-  switch (gen.pick(12)) {
+  switch (gen.pick(20)) {
     case 0: return add({generate(gen, depth - 1), generate(gen, depth - 1)});
     case 1: return mul({generate(gen, depth - 1), generate(gen, depth - 1)});
     case 2: return pow(generate(gen, depth - 1), number(gen.small_int() + 2));
@@ -47,7 +47,19 @@ Expression generate(Generator& gen, int depth) {
     case 8: return cond_equal(generate(gen, depth - 1), generate(gen, depth - 1));
     case 9: return lambda({Identifier{"t"}}, generate(gen, depth - 1));
     case 10: return boolean_literal(gen.pick(2) == 0);
-    default: return hold(HoldKind::All, {generate(gen, depth - 1)});
+    case 11: return hold(HoldKind::All, {generate(gen, depth - 1)});
+    case 12: return limit_term(generate(gen, depth - 1), X());
+    case 13: return root_of(make_add({pow(X(), number(2)), number(-2)}), 1);
+    case 14: return cond_or({cond_less(generate(gen, depth - 1), number(0)),
+                             cond_greater(generate(gen, depth - 1), number(1))});
+    case 15: return matrix_node({{generate(gen, depth - 1), generate(gen, depth - 1)},
+                                 {generate(gen, depth - 1), generate(gen, depth - 1)}});
+    case 16: return piecewise({{cond_greater(X(), number(0)), generate(gen, depth - 1)}},
+                              generate(gen, depth - 1));
+    case 17: return inactive(generate(gen, depth - 1));
+    case 18: return apply_function(lambda({Identifier{"t"}}, generate(gen, depth - 1)),
+                                   {generate(gen, depth - 1)});
+    default: return derivative_term(generate(gen, depth - 1), {1});
   }
 }
 

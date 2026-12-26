@@ -272,22 +272,106 @@ bool walks_into(const Expression& node) {
 std::optional<Expression> reduce_node(const Expression& node) {
   
     
-  if (is_kind(node.type(), AlgebraicNodeType::Add)) { return fold_add(node);
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (node.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(node.type().subtype)) {
+        case NumericNodeType::Complex:
+          return collapse_zero_im(node);
+          break;
+        case NumericNodeType::Rational:
+          return std::nullopt;
+          break;
+        case NumericNodeType::Approximate:
+          return std::nullopt;
+          break;
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(node.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(node.type().subtype)) {
+        case AlgebraicNodeType::Add:
+          return fold_add(node);
+          break;
+        case AlgebraicNodeType::Mul:
+          return fold_mul(node);
+          break;
+        case AlgebraicNodeType::Pow:
+          return fold_pow(node);
+          break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(node.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(node.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(node.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(node.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(node.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(node.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:
+      switch (static_cast<QuantumNodeType>(node.type().subtype)) {
+        case QuantumNodeType::Commutator:
+        case QuantumNodeType::AntiCommutator:
+        case QuantumNodeType::Adjoint:
+        case QuantumNodeType::TensorProduct:
+        case QuantumNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Count: break;
   }
-  else if (is_kind(node.type(), AlgebraicNodeType::Mul)) { return fold_mul(node);
-    
-  }
-  else if (is_kind(node.type(), AlgebraicNodeType::Pow)) { return fold_pow(node);
-    
-  }
-  else if (is_kind(node.type(), NumericNodeType::Complex)) { return collapse_zero_im(node);
-
-    
-  }
-  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return std::nullopt;
-  }
-  return std::nullopt;
+  return std::nullopt;  return std::nullopt;
 }
 
 /**

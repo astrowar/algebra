@@ -314,6 +314,17 @@ Expression integral_term(const Expression& integrand, const Expression& variable
   return Expression(adopt(std::move(node)));
 }
 
+Expression limit_term(const Expression& expression, const Expression& variable) {
+  auto node = new_node(identity_of(CalculusNodeType::Limit));
+  push_operand(node, expression, "limit");
+  push_operand(node, variable, "limit");
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_limit(const Expression& expression) {
+  return !expression.is_null() && is_kind(expression.type(), CalculusNodeType::Limit);
+}
+
 Expression integral_term(const Expression& integrand, const Expression& variable,
                          const Expression& lower, const Expression& upper) {
   auto node = new_node(identity_of(CalculusNodeType::Integral));

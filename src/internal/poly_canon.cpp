@@ -141,44 +141,105 @@ bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
  * @return Falso quando o tipo não é uma folha suportada, sem escrever nenhum byte.
  */
 bool append_leaf_key(const Expression& expr, std::string& out) {
-  
-    
-  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
-      const Rational r = expr.rational_value();
-      out += 'R';
-      out += r.numerator().to_decimal();
-      out += '/';
-      out += r.denominator().to_decimal();
-      return true;
-    }
-    
-  }
-  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) { {
-      const Identifier id = expr.symbol_identity();
-      out += expr.type() == identity_of(AtomicNodeType::Symbol) ? 'S' : 'C';
-      out += '#';
-      out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
-      out += '@';
-      out += std::to_string(static_cast<int>(id.origin()));
-      return true;
-    }
-    
-  }
-  else if (is_kind(expr.type(), NumericNodeType::Approximate)) {
-      out += "N#";
-      append_numeric_bits(expr.numeric_payload(), out);
-      return true;
-    
-  }
-  else if (is_kind(expr.type(), NumericNodeType::Extended)) {
-      out += "X#";
-      out += std::to_string(static_cast<int>(extended_kind_of(expr)));
-      return true;
-
-    
-  }
-  else if (is_any_of(expr.type(), AlgebraicNodeType::Add, NumericNodeType::Complex)) {
-      return false;
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational r = expr.rational_value();
+          out += 'R';
+          out += r.numerator().to_decimal();
+          out += '/';
+          out += r.denominator().to_decimal();
+          return true;
+        }
+        case NumericNodeType::Approximate:
+          out += "N#";
+          append_numeric_bits(expr.numeric_payload(), out);
+          return true;
+        case NumericNodeType::Extended:
+          out += "X#";
+          out += std::to_string(static_cast<int>(extended_kind_of(expr)));
+          return true;
+        case NumericNodeType::Complex: return false;
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: {
+          const Identifier id = expr.symbol_identity();
+          out += expr.type() == identity_of(AtomicNodeType::Symbol) ? 'S' : 'C';
+          out += '#';
+          out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
+          out += '@';
+          out += std::to_string(static_cast<int>(id.origin()));
+          return true;
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: return false;
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return false;  // demais identidades: folha não suportada
 }
@@ -575,61 +636,119 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
-  
-    
-  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
-      const Rational value = expr.rational_value();
-      CanonPoly poly;
-      if (!value.is_zero()) poly.emplace(MonoKey{}, value);
-      return poly;
-    }
-    
-  }
-  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant,
-                     FunctionalNodeType::Fn)) {
-      return atom_poly(expr, budget, registry);
-    
-  }
-  else if (is_kind(expr.type(), NumericNodeType::Complex)) { {
-      // Complex(a,b) com partes RACIONAIS = a + b·I: reusa sum_poly/product_poly
-      // e a dobra I² = -1 de canon_poly_mul. Partes não-racionais: ausência
-      // honesta (mesma régua das demais formas fora do domínio polinomial).
-      if (ast_arg_count(expr) != 2) return std::nullopt;
-      const auto re = ast_arg_at(expr, 0).try_rational();
-      const auto im = ast_arg_at(expr, 1).try_rational();
-      if (!re || !im) return std::nullopt;
-      std::vector<Expression> terms;
-      if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
-      if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
-      if (terms.empty()) return CanonPoly{};
-      return sum_poly(terms, assumptions, budget, registry);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> terms;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-      return sum_poly(terms, assumptions, budget, registry);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> factors;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-      return product_poly(factors, assumptions, budget, registry);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) {
-      return poly_pow(expr, assumptions, budget, registry);
-
-    
-  }
-  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
-      return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational value = expr.rational_value();
+          CanonPoly poly;
+          if (!value.is_zero()) poly.emplace(MonoKey{}, value);
+          return poly;
+        }
+        case NumericNodeType::Complex: {
+          // Complex(a,b) com partes RACIONAIS = a + b·I: reusa sum_poly/product_poly
+          // e a dobra I² = -1 de canon_poly_mul. Partes não-racionais: ausência
+          // honesta (mesma régua das demais formas fora do domínio polinomial).
+          if (ast_arg_count(expr) != 2) return std::nullopt;
+          const auto re = ast_arg_at(expr, 0).try_rational();
+          const auto im = ast_arg_at(expr, 1).try_rational();
+          if (!re || !im) return std::nullopt;
+          std::vector<Expression> terms;
+          if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
+          if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
+          if (terms.empty()) return CanonPoly{};
+          return sum_poly(terms, assumptions, budget, registry);
+        }
+        case NumericNodeType::Approximate:
+          return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+          return atom_poly(expr, budget, registry);
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> terms;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+          return sum_poly(terms, assumptions, budget, registry);
+        }
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> factors;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+          return product_poly(factors, assumptions, budget, registry);
+        }
+        case AlgebraicNodeType::Pow:
+          return poly_pow(expr, assumptions, budget, registry);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          return atom_poly(expr, budget, registry);
+        case FunctionalNodeType::Lambda:
+          return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;  // demais identidades fora do domínio polinomial
 }
+
 
 /**
  * @details Soma dois polinômios canônicos, somando coeficientes de monômios comuns e removendo zeros.
@@ -1325,42 +1444,120 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   
     
-  if (is_kind(expr.type(), NumericNodeType::Rational)) {
-      return rat_unit(expr.rational_value());
-    
-  }
-  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant,
-                     FunctionalNodeType::Fn)) { {
-      const auto atom = atom_poly(expr, budget, registry);
-      if (!atom) return std::nullopt;
-      return CanonRatForm{*atom, poly_one()};
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> terms;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-      return rat_of_sum(terms, assumptions, budget, registry);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> factors;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-      // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
-      // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
-      return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
-                            registry);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) {
-      return rat_of_pow(expr, assumptions, budget, registry);
-
-    
-  }
-  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
-      return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational:
+          return rat_unit(expr.rational_value());
+        case NumericNodeType::Complex: {
+          // Espelha canon_polynomial: Complex(a,b) com partes racionais = a + b·I
+          // (I como átomo); partes não-racionais: ausência honesta.
+          if (ast_arg_count(expr) != 2) return std::nullopt;
+          const auto re = ast_arg_at(expr, 0).try_rational();
+          const auto im = ast_arg_at(expr, 1).try_rational();
+          if (!re || !im) return std::nullopt;
+          std::vector<Expression> terms;
+          if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
+          if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
+          if (terms.empty()) return CanonRatForm{CanonPoly{}, poly_one()};
+          return rat_of(terms.size() == 1 ? terms.front() : make_add(terms), assumptions, budget,
+                        registry);
+        }
+        case NumericNodeType::Approximate:
+          return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: {
+          const auto atom = atom_poly(expr, budget, registry);
+          if (!atom) return std::nullopt;
+          return CanonRatForm{*atom, poly_one()};
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> terms;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+          return rat_of_sum(terms, assumptions, budget, registry);
+        }
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> factors;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+          // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
+          // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
+          return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
+                                registry);
+        }
+        case AlgebraicNodeType::Pow:
+          return rat_of_pow(expr, assumptions, budget, registry);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          const auto atom = atom_poly(expr, budget, registry);
+          if (!atom) return std::nullopt;
+          return CanonRatForm{*atom, poly_one()};
+        }
+        case FunctionalNodeType::Lambda:
+          return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return std::nullopt;  // demais identidades fora do domínio
 }

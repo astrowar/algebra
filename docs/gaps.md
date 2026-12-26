@@ -1,5 +1,7 @@
 # Gaps e recusas — inventário e classificação
 
+> Registro unificado de pendências: `docs/PENDENCIAS.md` (C-G01…G06). Este doc guarda o detalhe; o estado vive lá.
+
 Estado verificado em HEAD `32b52bad` (2026-12-25). Documento autossuficiente para revisão por quem **não tem acesso ao código**:
 cada entrada traz o que a função deveria fazer matematicamente, o comando
 reprodutor, o que o motor faz hoje e o que falta. Os gaps foram medidos por

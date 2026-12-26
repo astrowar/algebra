@@ -532,6 +532,8 @@ std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expre
   const long long n = exponent.numerator().to_long_long();
   if (n > 100000)
     return ctx.fail(GroebnerStatus::Overflow, "exponent_too_large"), std::nullopt;
+  auto base = parse_poly(ctx, base_expr, depth + 1);  // base validada mesmo com expoente 0
+  if (!base) return std::nullopt;
   if (n == 0) {
     Poly one;
     one.push_back({Coeff::qq(Rational{1}), ExpVec(ctx.vars.size(), 0)});
@@ -539,8 +541,6 @@ std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expre
       one.front().coeff = Coeff::gf_value(1, ctx.domain.prime);
     return one;
   }
-  auto base = parse_poly(ctx, base_expr, depth + 1);
-  if (!base) return std::nullopt;
   Poly result;
   result.push_back({Coeff::qq(Rational{1}), ExpVec(ctx.vars.size(), 0)});
   if (ctx.domain.kind == GroebnerDomainKind::GF)
@@ -578,73 +578,135 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
     return ctx.fail(GroebnerStatus::ResourceLimit, "parse_depth"), std::nullopt;
   
     
-  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
-      auto coeff = coeff_from_rational(ctx, expr.rational_value());
-      if (!coeff) return std::nullopt;
-      if (coeff->is_zero()) return Poly{};
-      Poly out;
-      out.push_back({*coeff, ExpVec(ctx.vars.size(), 0)});
-      if (!ctx.check_poly(out)) return std::nullopt;
-      return out;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) { {
-      const Identifier id = expr.symbol_identity();
-      for (std::size_t i = 0; i < ctx.var_ids.size(); ++i) {
-        if (id == ctx.var_ids[i]) {
-          ExpVec exp(ctx.vars.size(), 0);
-          exp[i] = 1;
-          Coeff coeff = ctx.domain.kind == GroebnerDomainKind::GF
-                            ? Coeff::gf_value(1, ctx.domain.prime)
-                            : Coeff::qq(Rational{1});
-          return Poly{{coeff, exp}};
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: {
+          auto coeff = coeff_from_rational(ctx, expr.rational_value());
+          if (!coeff) return std::nullopt;
+          if (coeff->is_zero()) return Poly{};
+          Poly out;
+          out.push_back({*coeff, ExpVec(ctx.vars.size(), 0)});
+          if (!ctx.check_poly(out)) return std::nullopt;
+          return out;
         }
+        case NumericNodeType::Approximate:
+          return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
       }
-      return ctx.fail(GroebnerStatus::InvalidInput, "undeclared_variable"), std::nullopt;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      Poly acc;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-        auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
-        if (!part) return std::nullopt;
-        auto next_acc = add_poly(ctx, acc, *part);
-        if (!next_acc) return std::nullopt;
-        acc = *next_acc;
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol: {
+          const Identifier id = expr.symbol_identity();
+          for (std::size_t i = 0; i < ctx.var_ids.size(); ++i) {
+            if (id == ctx.var_ids[i]) {
+              ExpVec exp(ctx.vars.size(), 0);
+              exp[i] = 1;
+              Coeff coeff = ctx.domain.kind == GroebnerDomainKind::GF
+                                ? Coeff::gf_value(1, ctx.domain.prime)
+                                : Coeff::qq(Rational{1});
+              return Poly{{coeff, exp}};
+            }
+          }
+          return ctx.fail(GroebnerStatus::InvalidInput, "undeclared_variable"), std::nullopt;
+        }
+        case AtomicNodeType::Constant:
+          return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+        case AtomicNodeType::Count: break;
       }
-      return acc;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      Poly acc;
-      acc.push_back({ctx.domain.kind == GroebnerDomainKind::GF
-                         ? Coeff::gf_value(1, ctx.domain.prime)
-                         : Coeff::qq(Rational{1}),
-                     ExpVec(ctx.vars.size(), 0)});
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-        auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
-        if (!part) return std::nullopt;
-        auto next_acc = mul_poly(ctx, acc, *part);
-        if (!next_acc) return std::nullopt;
-        acc = *next_acc;
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          Poly acc;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
+            if (!part) return std::nullopt;
+            auto next_acc = add_poly(ctx, acc, *part);
+            if (!next_acc) return std::nullopt;
+            acc = *next_acc;
+          }
+          return acc;
+        }
+        case AlgebraicNodeType::Mul: {
+          Poly acc;
+          acc.push_back({ctx.domain.kind == GroebnerDomainKind::GF
+                             ? Coeff::gf_value(1, ctx.domain.prime)
+                             : Coeff::qq(Rational{1}),
+                         ExpVec(ctx.vars.size(), 0)});
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
+            if (!part) return std::nullopt;
+            auto next_acc = mul_poly(ctx, acc, *part);
+            if (!next_acc) return std::nullopt;
+            acc = *next_acc;
+          }
+          return acc;
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expr) != 2)
+            return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
+          return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      return acc;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
-      if (ast_arg_count(expr) != 2)
-        return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
-      return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
-    }
-
-    
-  }
-  else if (is_any_of(expr.type(), AtomicNodeType::Constant, NumericNodeType::Approximate)) {
-      return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
 }
@@ -899,7 +961,7 @@ std::optional<const char*> validate_domain(const GroebnerDomain& domain) {
  * @param ctx Contexto atualizado com vars e var_ids.
  * @return true somente quando todas são símbolos não nulos e distintos; registra o motivo em ctx caso contrário.
  */
-bool validate_vars(const std::vector<Expression>& vars, Ctx& ctx) {
+bool validate_symbol_vars(const std::vector<Expression>& vars, Ctx& ctx) {
   ctx.vars = vars;
   for (const Expression& v : vars) {
     if (v.is_null() || v.type() != identity_of(AtomicNodeType::Symbol))
@@ -1034,7 +1096,7 @@ GroebnerResult groebner(const std::vector<Expression>& generators,
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_vars(vars, ctx)) {
+  if (!validate_symbol_vars(vars, ctx)) {
     GroebnerResult result;
     result.status = ctx.error;
     result.reason = ctx.reason;
@@ -1076,7 +1138,7 @@ GroebnerReductionResult polynomial_reduce(const Expression& f,
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_vars(vars, ctx)) {
+  if (!validate_symbol_vars(vars, ctx)) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
@@ -1122,7 +1184,7 @@ bool is_groebner(const std::vector<Expression>& basis, const std::vector<Express
                  GroebnerOrder order, GroebnerDomain domain, const GroebnerLimits& limits) {
   if (validate_domain(domain)) return false;   // recusa nomeada: non_prime_modulus
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_vars(vars, ctx)) return false;
+  if (!validate_symbol_vars(vars, ctx)) return false;
   std::vector<Poly> polys;
   for (const Expression& g : basis) {
     auto parsed = parse_generator(ctx, g);
@@ -1206,7 +1268,7 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
     if (!is_eliminated) reordered.push_back(v);
   }
   Ctx ctx = make_ctx(reordered, GroebnerOrder::Lex, domain, limits);
-  if (!validate_vars(reordered, ctx)) {
+  if (!validate_symbol_vars(reordered, ctx)) {
     GroebnerResult result;
     result.status = ctx.error;
     result.reason = ctx.reason;
@@ -1341,7 +1403,7 @@ GroebnerExpressionResult groebner_monic(const Expression& f, const std::vector<E
     return result;
   }
   Ctx ctx = make_ctx(vars, GroebnerOrder::Lex, domain, GroebnerLimits{});
-  if (!validate_vars(vars, ctx)) {
+  if (!validate_symbol_vars(vars, ctx)) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
@@ -1382,7 +1444,7 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, GroebnerLimits{});
-  if (!validate_vars(vars, ctx)) {
+  if (!validate_symbol_vars(vars, ctx)) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
@@ -1458,7 +1520,7 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_vars(vars, ctx)) {
+  if (!validate_symbol_vars(vars, ctx)) {
     result.verdict = GroebnerVerification::InvalidInput;
     result.reason = ctx.reason;
     return result;
@@ -1582,7 +1644,7 @@ namespace {
  * @param expr Expressão consultada.
  * @return Índice da incógnita quando é um símbolo declarado; -1 caso contrário.
  */
-int var_position(const std::vector<Expression>& unknowns, const Expression& expr) {
+int symbol_position(const std::vector<Expression>& unknowns, const Expression& expr) {
   if (expr.type() != identity_of(AtomicNodeType::Symbol)) return -1;
   for (std::size_t i = 0; i < unknowns.size(); ++i)
     if (expr.symbol_identity() == unknowns[i].symbol_identity()) return static_cast<int>(i);
@@ -1595,11 +1657,11 @@ int var_position(const std::vector<Expression>& unknowns, const Expression& expr
  * @param unknowns Incógnitas na ordem declarada.
  * @return Maior índice encontrado; -1 quando nenhuma incógnita aparece.
  */
-int max_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
+int max_symbol_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
-  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return var_position(unknowns, expr);
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return symbol_position(unknowns, expr);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    best = std::max(best, max_var_position(ast_arg_at(expr, ast_arg_i), unknowns));
+    best = std::max(best, max_symbol_position(ast_arg_at(expr, ast_arg_i), unknowns));
   }
   return best;
 }
@@ -1609,11 +1671,11 @@ int max_var_position(const Expression& expr, const std::vector<Expression>& unkn
  * @param unknowns Incógnitas na ordem declarada.
  * @return Menor índice encontrado; -1 quando nenhuma incógnita aparece.
  */
-int min_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
+int min_symbol_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
-  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return var_position(unknowns, expr);
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return symbol_position(unknowns, expr);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-    const int child_min = min_var_position(ast_arg_at(expr, ast_arg_i), unknowns);
+    const int child_min = min_symbol_position(ast_arg_at(expr, ast_arg_i), unknowns);
     if (child_min >= 0 && (best < 0 || child_min < best)) best = child_min;
   }
   return best;
@@ -1647,13 +1709,13 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
     Expression substituted;
     /* Sem excecoes o callee faz trap (canal documentado do perfil); o catch e' rede de host. */
     substituted = expand(substitute(poly, partial));
-    if (min_var_position(substituted, unknowns) < 0) {
+    if (min_symbol_position(substituted, unknowns) < 0) {
       /* constante apos substituicao: nao nula mata o ramo; nula e trivial. */
       if (const auto rat = substituted.try_rational(); rat.has_value() && !rat->is_zero()) return true;
       continue;
     }
-    if (min_var_position(substituted, unknowns) < idx) continue;  /* menciona variavel anterior */
-    if (max_var_position(substituted, unknowns) > idx) {
+    if (min_symbol_position(substituted, unknowns) < idx) continue;  /* menciona variavel anterior */
+    if (max_symbol_position(substituted, unknowns) > idx) {
       *refusal = "groebner_not_zero_dimensional";
       return false;
     }

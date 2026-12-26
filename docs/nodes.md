@@ -526,6 +526,9 @@ bash
 
 
 Não utilizar default indiscriminadamente em switches que precisam ser exaustivos.
+Em switches por família/subtipo, enumerar explicitamente todos os itens
+(incluindo sentinela `Count` e reservados) — `default` só como rede de
+segurança para valores fora do enum, nunca como substituto de um enumerador.
 
 O objetivo é permitir que a inclusão de um novo NodeType gere alertas nos algoritmos que ainda não foram atualizados.
 
@@ -723,41 +726,6 @@ A estrutura matemática pertence ao NodeType. As características intrínsecas p
 Essa separação deve permitir que o CAS cresça em expressividade matemática sem transformar cada nova funcionalidade em uma expansão descontrolada da complexidade interna.
 ---
 
-## Status de implementação (migração executada)
-
-Camadas 1–5 implementadas sobre o `NodeType` de armazenamento, que permanece
-como chave interna de `Node` (uniforme, §8) — `NodeIdentity` é derivada e
-validada, não um segundo armazenamento:
-
-- `include/symmath/core/node/node_family.hpp` — `NodeFamily` (10 famílias + sentinela `Count`).
-- `include/symmath/core/node/types/*_node.hpp` — um enum append-only por família
-  (com `Count`), com fábrica `identity_of(subtipo)`.
-- `include/symmath/core/node/node_identity.hpp` + `src/core/node/node_identity.cpp` —
-  `identity_of(NodeType)` / `node_type_of(NodeIdentity)` por tabela única,
-  `identity_of(Expression)`, nomes (`calculus.derivative`, ...) e hash de
-  `NodeIdentity`. Conversão reversa valida família/subtipo e recusa reservados:
-  nenhum `static_cast` identifica tipo sem validar a família.
-- `include/symmath/core/node/node_properties.hpp` + `src/core/node/node_properties.cpp` —
-  `NodeProperties` re-chaveada por `NodeIdentity` (sobrecargas por `NodeType`
-  delegam a `identity_of`). Flags decididas preservadas; reservados/inválidos
-  têm `NodeProperty::None`.
-- `tests/core_node_identity_test.cpp` (família `contract_core`): round-trip dos
-  18 tipos reais, reservados, nomes, hash e propriedades.
-
-Checklist §7: hashing/igualdade/ordem/serialização/impressão/clonagem/
-traversal/substituição/simplificação seguem sobre `NodeType` inalterado —
-inalterados de propósito nesta etapa; só despacho novo usa `NodeIdentity`.
-
-Etapa seguinte (fora desta migração): promover os subtipos RESERVADOS a nós
-reais — `Calculus::{Integral,Limit,Sum,Product,Series}`,
-`LinearAlgebra::{Matrix,Tensor}`, `Logic::{Boolean,Relation,LogicalOp}`,
-`Quantum::*` e `Numeric::SpecialFunction` — cada um exigindo reescrita dos
-algoritmos que hoje os codificam em `FnKind` (`Sum`/`Product`/`Ev*`,
-`IndefiniteIntegral`, `Matrix(...)` custom, `limit()`/`series()` como
-operações). A tabela de identidade/propriedades é o ponto único a estender.
-
----
-
 ## Migração executada (NodeType removido)
 
 O plano original desta seção previa uma camada aditiva. A migração foi
@@ -769,11 +737,16 @@ executada na forma completa, quebrando a API:
 - Enums por família em `include/symmath/core/node/types/*_node.hpp`
   (append-only, com sentinela `Count`), `NodeFamily` em `node_family.hpp`,
   predicados `is_kind`/`is_any_of` e famílias em `expression.hpp`.
+  Despacho por identidade em funções multi-enum usa `switch` por família +
+  `switch` por subtipo (`static_cast<*NodeType>`, todos os itens da família
+  enumerados); `is_kind`/`is_any_of` restam para guardas únicas e testes
+  de pertinência de uma só condição — ver `docs/ENUM_SWITCH_INVENTORY.md`
+  (70 funções convertidas; pendências Q-10/Q-11 em `docs/PENDENCIAS.md`).
 - `NodeProperties` chaveada por `NodeIdentity` (`core/node/node_properties.*`).
 - Promoção dos 9 tipos priorizados (§6): `Calculus::{Integral, Limit, Sum,
   Product, Series}`, `LinearAlgebra::Matrix`, `Logic::{Boolean, Relation,
   LogicalOp}` — fábricas `integral_term`, `make_sum`, `make_product`,
-  `series_term`, `matrix_node`, `cond_*`, `boolean_literal` em
+  `series_term`, `limit_term`, `matrix_node`, `cond_*`, `boolean_literal` em
   `core/expression.hpp`. `FnKind::Ev*`, `Sum`, `Product` e
   `IndefiniteIntegral` foram removidos; relações/lógicos agora vivem no
   payload `RelationKind` do nó. Matrizes saíram de `Matrix(...)` custom para
@@ -784,3 +757,19 @@ executada na forma completa, quebrando a API:
   `LinearAlgebra::Tensor` e a família `Quantum` inteira — sem construtores.
 
 Validação: build `-j10` limpo e `ctest -j10` 45/45.
+
+
+## Auditoria intrafamiliar e correções (2026-12-26)
+
+Relatório completo: `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` (NI-01..NI-24).
+Correções aplicadas sem novos NodeTypes: binders unificados em
+`src/internal/binders.hpp` (incl. `Limit` e `RootOf` opaco), três motores de
+substituição binder-aware e capture-avoiding, política `Hold`/`Inactive`
+(`HoldAll`/`Inactive` nunca descem; `HoldFirst`/`HoldRest` descem só nas
+posições avaliadas em `walk`/`simplify` — `substitute`/`piecewise_expand`/trig
+seguem conservadores e não descem),
+`node_category` exaustiva, `limit_term`/`is_limit` públicos, `rebuild()` não
+perde mais payload de `Fn` nos sítios conhecidos, e correções de
+`linear_form`, `extended_pow_value`, `groebner`, `diff_core(Complex)` e
+`integrate_definite` com bordas invertidas. Regressões em
+`tests/node_identity_intrafamiliar_test.cpp`.

@@ -1,5 +1,6 @@
 // solve_detail.cpp — implementacao das primitivas polinomiais. Ver solve_detail.hpp.
 #include "internal/ast_args.hpp"
+#include "internal/free_symbols.hpp"  // free_symbols_of: binder-aware (dono único)
 #include "internal/linear_form.hpp"   /* [DESIG-FASE2/REUSE] dono único da leitura afim a·v+b */
 #include "solver/solve_detail.hpp"
 
@@ -249,7 +250,7 @@ std::optional<Monomials> read_power_monomials(const Expression& node, const Expr
  * @param var variável do polinômio
  * @return monômios do produto, ou nullopt quando algum fator não é legível.
  */
-std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
+std::optional<Monomials> read_algebraic_mul_monomials(const Expression& node, const Expression& var) {
   std::vector<Expression> factors;
   canon_flatten(node, identity_of(AlgebraicNodeType::Mul), factors);
   Monomials product{{{0, {}}}};
@@ -281,7 +282,7 @@ std::optional<Monomials> read_poly_monomials(const Expression& node, const Expre
     }
     return sum;
   }
-  if (node.type() == identity_of(AlgebraicNodeType::Mul)) return read_product_monomials(node, var);
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) return read_algebraic_mul_monomials(node, var);
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2)
     return read_power_monomials(node, var);
   if (node == var) return Monomials{{{1, {}}}};
@@ -337,7 +338,7 @@ std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
  * @param value expressão a testar
  * @return true somente para o racional zero.
  */
-bool is_structural_zero(const Expression& value) {
+bool is_rational_zero(const Expression& value) {
   return value.type() == identity_of(NumericNodeType::Rational) && value.rational_value().is_zero();
 }
 
@@ -499,9 +500,9 @@ BhaskaraParts bhaskara_parts(const std::vector<Expression>& coeffs) {
  * @return duas raízes formais em ordem determinística.
  */
 std::vector<Expression> bhaskara_pair_from(const BhaskaraParts& parts, const Expression& b) {
-  const Expression disc = is_structural_zero(b) ? negate_clean(parts.cross) : b * b - parts.cross;
+  const Expression disc = is_rational_zero(b) ? negate_clean(parts.cross) : b * b - parts.cross;
   const Expression radical = simplified_sqrt(disc);
-  if (is_structural_zero(b)) {
+  if (is_rational_zero(b)) {
     const Expression root = sqrt_over_rational_denominator(disc, parts.denominator);
     return {negate_clean(root), root};
   }
@@ -519,7 +520,7 @@ std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expressi
   const Expression& leading = (*coeffs)[2];
   // Grau exatamente 2 com lider estruturalmente nao-nulo: simbolo livre e tratado como parametro
   // GENERICO (formula formal). Lider literal zero => equacao degenerada: ausencia preservada.
-  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
+  if (leading.is_null() || is_rational_zero(leading)) return std::nullopt;
   const Expression b = (*coeffs)[1].is_null() ? number(0) : (*coeffs)[1];   // SOLV-001: B ausente = 0
   return bhaskara_pair_from(bhaskara_parts(*coeffs), b);
 }
@@ -541,12 +542,12 @@ struct CasusMatch {
  * @param out vetor de saída que recebe as folhas de símbolo
  */
 void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out) {
-  if (node.type() == identity_of(AtomicNodeType::Symbol)) {
-    if (std::find(out.begin(), out.end(), node) == out.end()) out.push_back(node);
-    return;
+  // Binder-aware (NI-23/24): só símbolos livres (ligantes/dummy de RootOf
+  // excluídos), em ordem de primeira aparição, sem duplicatas.
+  for (const Identifier& id : internal::free_symbols_of(node)) {
+    const Expression sym = symbol(id);
+    if (std::find(out.begin(), out.end(), sym) == out.end()) out.push_back(sym);
   }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-    collect_symbol_leaves(ast_arg_at(node, ast_arg_i), out);
 }
 
 /**
@@ -710,7 +711,7 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
   const auto coeffs = read_param_coeffs(expr, var);
   if (!coeffs) return std::nullopt;
   const Expression& leading = (*coeffs)[2];
-  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;
+  if (leading.is_null() || is_rational_zero(leading)) return std::nullopt;
   Assumptions base_conditions;
   if (const auto delta = real_coefficient_conditions(*coeffs, assumptions))
     base_conditions = base_conditions && *delta;
@@ -760,7 +761,7 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   const auto form = internal::linear_form(expr, var);
   if (!form) return std::nullopt;   // grau≠0/1, material com a variável ou expoente fora: ausência
   const Expression leading = form->coeff.is_null() ? Expression() : form->coeff;
-  if (leading.is_null() || is_structural_zero(leading)) return std::nullopt;   // degenerado: ausência
+  if (leading.is_null() || is_rational_zero(leading)) return std::nullopt;   // degenerado: ausência
   const Expression b = form->rest.is_null() ? number(0) : form->rest;          // SOLV-001: B ausente = 0
   ParametricLinearRoot result;
   result.root = (-b) / leading;
@@ -925,7 +926,7 @@ std::optional<RationalEquationForm> rational_equation_form(const Expression& dif
   RationalEquationForm result;
   result.denominators = *denominators;
   for (const Expression& denom : result.denominators)
-    if (is_structural_zero(denom)) result.zero_denominator = true;   // domínio vazio por construção
+    if (is_rational_zero(denom)) result.zero_denominator = true;   // domínio vazio por construção
   const auto form = canon_rational_form(difference, Assumptions{}, budget);
   if (!form || canon_is_zero(form->den)) return result;   // não redutível: o chamador decide
   result.numerator = dense_univariate_from(form->num, *var_key);

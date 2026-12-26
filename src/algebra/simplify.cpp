@@ -15,6 +15,7 @@
 #include "symmath/algebra/rational.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "internal/ast_args.hpp"
+#include "internal/hold_scope.hpp"
 #include "internal/nonzero_canon.hpp"   // detail::nonzero_item (versão única)
 #include "algebra/simplify_detail.hpp"
 #include "internal/node_build.hpp"
@@ -433,7 +434,7 @@ Expression rewrite_with_hypotheses(const Expression& expr, const Assumptions& as
     changed = changed || next != arg;
     rewritten.push_back(next);
   }
-  return changed ? rebuild(expr.type(), rewritten) : expr;
+  return changed ? Expression(rebuild_node(expr, rewritten, "rewrite_with_hypotheses")) : expr;
 }
 
 // --- Geracao e ordenacao de candidatas ---------------------------------------------------
@@ -826,6 +827,10 @@ namespace {
 Expression simplify_recursive(const Expression& expression, const Assumptions& assumptions,
                               const SimplifyOptions& options, int depth) {
   if (expression.is_null()) return expression;
+  // Inactive: nunca desce nos argumentos (inércia). Hold: desce só nas
+  // posições avaliadas (First/Rest); All/None ficam intactos.
+  if (is_kind(expression.type(), EvaluationNodeType::Inactive)) return expression;
+  const bool is_hold = is_kind(expression.type(), EvaluationNodeType::Hold);
   // Folha (Rational/Constant/Symbol/Extended): nenhuma transformação a melhora;
   // pular a busca de candidatas inteira é a maior economia da recursão.
   if (ast_arg_count(expression) == 0) return expression;
@@ -835,7 +840,9 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
     const Expression child = ast_arg_at(expression, i);
-    Expression simplified = simplify_recursive(child, assumptions, options, depth + 1);
+    Expression simplified = (!is_hold || hold_child_evaluated(expression, i))
+                                ? simplify_recursive(child, assumptions, options, depth + 1)
+                                : child;
     if (!simplified.is_null() && simplified != child) changed = true;
     children.push_back(simplified.is_null() ? child : simplified);
   }

@@ -54,28 +54,112 @@ bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {
 // contrato público de expand permanece intacto.
 Expression combine_same_base_powers(const Expression& expression) {
   if (expression.is_null()) return expression;
-  if (expression.type() == identity_of(AlgebraicNodeType::Add) || expression.type() == identity_of(FunctionalNodeType::Fn)) {
-    std::vector<Expression> arguments;
-    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-      arguments.push_back(combine_same_base_powers(ast_arg_at(expression, i)));
-    // rebuild_node preserva o payload do nó-fonte (fn_kind de Fn etc.) — rebuild() o perderia.
-    return Expression(rebuild_node(expression, arguments, "combine_same_base_powers"));
-  }
-  if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2) {
-    // Torre (b^e)^m com m inteiro: colapsa antes da varredura de fatores.
-    const Expression base = combine_same_base_powers(ast_arg_at(expression, 0));
-    const Expression exponent = combine_same_base_powers(ast_arg_at(expression, 1));
-    if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
-      if (const auto m = exponent.try_rational(); m && m->is_integer()) {
-        const Expression merged = fold_exact(
-            make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}));
-        if (!merged.is_null())
-          return combine_same_base_powers(make_pow(ast_arg_at(base, 0), merged));
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> arguments;
+          for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+            arguments.push_back(combine_same_base_powers(ast_arg_at(expression, i)));
+          // rebuild_node preserva o payload do nó-fonte (fn_kind de Fn etc.) — rebuild() o perderia.
+          return Expression(rebuild_node(expression, arguments, "combine_same_base_powers"));
+        }
+        case AlgebraicNodeType::Pow:
+          if (ast_arg_count(expression) == 2) {
+            // Torre (b^e)^m com m inteiro: colapsa antes da varredura de fatores.
+            const Expression base = combine_same_base_powers(ast_arg_at(expression, 0));
+            const Expression exponent = combine_same_base_powers(ast_arg_at(expression, 1));
+            if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
+              if (const auto m = exponent.try_rational(); m && m->is_integer()) {
+                const Expression merged = fold_exact(
+                    make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}));
+                if (!merged.is_null())
+                  return combine_same_base_powers(make_pow(ast_arg_at(base, 0), merged));
+              }
+            }
+            return make_pow(base, exponent);
+          }
+          return expression;
+        case AlgebraicNodeType::Mul: break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: return expression;
       }
-    }
-    return make_pow(base, exponent);
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          std::vector<Expression> arguments;
+          for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+            arguments.push_back(combine_same_base_powers(ast_arg_at(expression, i)));
+          // rebuild_node preserva o payload do nó-fonte (fn_kind de Fn etc.) — rebuild() o perderia.
+          return Expression(rebuild_node(expression, arguments, "combine_same_base_powers"));
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: return expression;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: return expression;
   }
-  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return expression;
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
   std::vector<Expression> bases;

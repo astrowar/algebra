@@ -29,6 +29,7 @@
 #include "internal/walk.hpp"
 
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança pré-alocação
+#include "symmath/core/node/node_identity.hpp"  // node_subtype_name (cabeças estruturais)
 #include "symmath/core/format.hpp"
 #include "symmath/core/trap.hpp"
 #include "symmath/engine/limits.hpp"
@@ -485,7 +486,12 @@ bool match_node(const Expression& expression, const Pattern& pattern, Bindings& 
       // mesmo contrato do SequenceAny (oráculo: MatchQ[5, __] True).
       return true;
     case PatternKind::Headed:
-      return !pattern.name.empty() && head_identifier(expression) == pattern.name &&
+      // Cabeças estruturais casam pelo nome canônico de subtipo (Add→"add"),
+      // sem tocar head_identifier (que head_swap usa para decidir custom_function)
+      // (NI-21).
+      return !pattern.name.empty() &&
+             (head_identifier(expression) == pattern.name ||
+              node_subtype_name(expression.type()) == std::string_view(pattern.name.text())) &&
              match_arguments(expression.args(), pattern.parts, bindings);
     case PatternKind::Literal:
       return !pattern.fallback.is_null() && expr_equal(expression, pattern.fallback);

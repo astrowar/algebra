@@ -4,22 +4,30 @@ Estados: **Implemented** (regra própria), **Preserved** (retorna/recorre sem
 alterar a semântica do nó), **NotApplicable**, **Unsupported** (sem regra
 nesta entrega — comportamento explícito, não presumido).
 
-Medida na auditoria `docs/nodes_passo2.md` (Fases 6/9). "Genérico" = o
+Medida na auditoria `docs/nodes_passo2.md` (Fases 6/9) e corrigida pela
+Auditoria Intrafamiliar (`docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md`):
+`HoldAll`/`Inactive` são `Preserved` (não desce) em `simplify`/`transform`/
+`substitute`/`piecewise_expand`/trig; `HoldFirst`/`HoldRest` descem só nas
+posições avaliadas em `simplify`/`transform` (`walk`/`candidate_impl`); `Apply`/`Piecewise`/`RootOf` são
+recusados nomeadamente fora das faces que os tratam. "Genérico" = o
 algoritmo percorre filhos sem regra específica para o nó.
 
 | Nó | Simplify | Expand | Differentiate | Integrate | Substitute | Evaluate | Serialize |
 |---|---|---|---|---|---|---|---|
 | numeric.rational / symbol / constant | Implemented | Preserved | Implemented | Implemented | Implemented | Implemented | Implemented |
 | numeric.complex / approximate / extended | Implemented | Preserved | Implemented | Implemented | Implemented | Implemented | Implemented |
-| algebraic.add / mul / pow / rootof | Implemented | Implemented | Implemented | Implemented | Implemented | Implemented | Implemented |
-| functional.fn / apply | Implemented | Genérico | Implemented | Implemented | Implemented | Implemented | Implemented |
+| algebraic.add / mul / pow | Implemented | Implemented | Implemented | Implemented | Implemented | Implemented | Implemented |
+| algebraic.rootof | Genérico (átomo opaco) | Preserved | NotApplicable (valor, sem derivada própria) | NotApplicable | Preserved (opaco) | Genérico | Implemented |
+| functional.fn | Implemented | Genérico | Implemented | Implemented | Implemented | Implemented | Implemented |
+| functional.apply | Genérico | Preserved | NotApplicable (só beta via `term_apply`) | NotApplicable | Implemented | Genérico | Implemented |
 | functional.lambda | Genérico (corpo) | Preserved | Preserved | Preserved | Implemented (capture-avoiding) | NotApplicable (definição) | Implemented |
-| evaluation.hold | Preserved | Preserved | Preserved | Preserved | Preserved (não desce) | Preserved | Implemented |
+| evaluation.hold | Preserved (All) / desce posições avaliadas (First/Rest) | Preserved | Preserved | Preserved | Preserved (não desce) | Preserved | Implemented |
 | evaluation.inactive | Preserved | Preserved | Preserved | Preserved | Preserved | NotApplicable (inerte) | Implemented |
-| structural.list / piecewise | Genérico | Genérico | Genérico | Genérico | Implemented | Genérico | Implemented |
+| structural.list | Genérico | Genérico | Genérico | Genérico | Implemented | Genérico | Implemented |
+| structural.piecewise | Genérico | `piecewise_expand` (ramos) | NotApplicable (sem derivada por ramos ainda) | NotApplicable (sem divisão de intervalo ainda) | Implemented | Genérico | Implemented |
 | calculus.derivative | Genérico | Preserved | Implemented | Preserved | Implemented | Genérico | Implemented |
-| calculus.integral | Genérico | Preserved | Implemented (FTC, arity 2) | Preserved (é o nó) | Implemented (binder) | Genérico | Implemented |
-| calculus.limit | Genérico | Preserved | Preserved | Preserved | Implemented | Genérico | Implemented |
+| calculus.integral | Genérico | Preserved | Implemented (FTC arity 2; Leibniz arity 4) | Preserved (é o nó) | Implemented (binder) | Genérico | Implemented |
+| calculus.limit | Genérico | Preserved | Preserved | Preserved | Implemented (binder) | Genérico | Implemented |
 | calculus.sum / product | Genérico | Preserved | Preserved | Preserved | Implemented (binder) | `evaluate_sum`/`evaluate_product` | Implemented |
 | calculus.series | Genérico | Preserved | Preserved | Preserved | Implemented (binder) | Genérico | Implemented |
 | linear_algebra.matrix | Genérico | Genérico | Genérico | NotApplicable | Implemented | Genérico | Implemented |

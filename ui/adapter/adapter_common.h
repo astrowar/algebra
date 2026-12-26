@@ -79,6 +79,33 @@ using namespace symmath;
 
 #define NULL_BOOL() ((bool*)0)
 
+/* Pontes de compatibilidade com a migração NodeIdentity: a lib passou a
+ * devolver std::optional; os sítios do adaptador ainda usam a forma bool+out. */
+inline bool constraint_from_expression(const symmath::Expression& e,
+                                       symmath::InequalityConstraint* out) {
+  const auto value = symmath::constraint_from_expression(e);
+  if (!value) return false;
+  *out = *value;
+  return true;
+}
+inline bool relation_from_expression(const symmath::Expression& e, symmath::Relation* out) {
+  const auto value = symmath::relation_from_expression(e);
+  if (!value) return false;
+  *out = *value;
+  return true;
+}
+/* Or/And de vetor (cond_or/cond_and só tomam initializer_list): dobra binária. */
+inline symmath::Expression logical_or_of(const std::vector<symmath::Expression>& pieces) {
+  symmath::Expression combined = pieces.front();
+  for (std::size_t i = 1; i < pieces.size(); ++i) combined = symmath::cond_or({combined, pieces[i]});
+  return combined;
+}
+inline symmath::Expression logical_and_of(const std::vector<symmath::Expression>& pieces) {
+  symmath::Expression combined = pieces.front();
+  for (std::size_t i = 1; i < pieces.size(); ++i) combined = symmath::cond_and({combined, pieces[i]});
+  return combined;
+}
+
 /* structs de trabalho compartilhadas (definidas aqui na Fase 3; antes viviam
  * no meio de symmath_adapter.cpp, fora de qualquer header) */
 struct InequalitySolution {

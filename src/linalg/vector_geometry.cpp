@@ -24,93 +24,158 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
   
     
-  if (is_kind(expr.type(), NumericNodeType::Rational)) {
-      return expr.rational_value();
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      Rational total;
-      if (ast_arg_count(expr) == 0) return std::nullopt;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-        const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
-        if (!value) return std::nullopt;
-        total = canon_rat_add(total, *value);
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational:
+          return expr.rational_value();
+        case NumericNodeType::Approximate:
+          return std::nullopt;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
       }
-      return total;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      Rational product(1);
-      if (ast_arg_count(expr) == 0) return std::nullopt;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-        const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
-        if (!value) return std::nullopt;
-        product = canon_rat_mul(product, *value);
-      }
-      return product;
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
-      if (ast_arg_count(expr) != 2u) return std::nullopt;
-      const auto exponent = rational_tree_value(ast_arg_at(expr, 1));
-      if (!exponent || !exponent->numerator().fits_long_long()) return std::nullopt;
-      /* [POW-POW] (a^b)^c = a^(b*c) para a racional > 0 e b,c racionais:
-       * colapsa a torre ANTES da avaliacao — (6^(1/2))^(-1) so vira racional
-       * apos a segunda potencia; sem o colapso, norm/project_onto de vetores
-       * normalizados (1/sqrt(n)) nao dobravam. */
-      if (ast_arg_at(expr, 0).type() == identity_of(AlgebraicNodeType::Pow)) {
-        const Expression inner = ast_arg_at(expr, 0);
-        if (ast_arg_count(inner) == 2u && ast_arg_at(inner, 0).type() == identity_of(NumericNodeType::Rational) &&
-            ast_arg_at(inner, 0).rational_value().sign() > 0) {
-          const auto inner_exp = rational_tree_value(ast_arg_at(inner, 1));
-          if (inner_exp) {
-            const Rational merged = canon_rat_mul(*inner_exp, *exponent);
-            return rational_tree_value(pow(ast_arg_at(inner, 0), canon_rat_expr(merged)));
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          Rational total;
+          if (ast_arg_count(expr) == 0) return std::nullopt;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
+            if (!value) return std::nullopt;
+            total = canon_rat_add(total, *value);
           }
+          return total;
         }
+        case AlgebraicNodeType::Mul: {
+          Rational product(1);
+          if (ast_arg_count(expr) == 0) return std::nullopt;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            const auto value = rational_tree_value(ast_arg_at(expr, ast_arg_i));
+            if (!value) return std::nullopt;
+            product = canon_rat_mul(product, *value);
+          }
+          return product;
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expr) != 2u) return std::nullopt;
+          const auto exponent = rational_tree_value(ast_arg_at(expr, 1));
+          if (!exponent || !exponent->numerator().fits_long_long()) return std::nullopt;
+          /* [POW-POW] (a^b)^c = a^(b*c) para a racional > 0 e b,c racionais:
+           * colapsa a torre ANTES da avaliacao — (6^(1/2))^(-1) so vira racional
+           * apos a segunda potencia; sem o colapso, norm/project_onto de vetores
+           * normalizados (1/sqrt(n)) nao dobravam. */
+          if (ast_arg_at(expr, 0).type() == identity_of(AlgebraicNodeType::Pow)) {
+            const Expression inner = ast_arg_at(expr, 0);
+            if (ast_arg_count(inner) == 2u && ast_arg_at(inner, 0).type() == identity_of(NumericNodeType::Rational) &&
+                ast_arg_at(inner, 0).rational_value().sign() > 0) {
+              const auto inner_exp = rational_tree_value(ast_arg_at(inner, 1));
+              if (inner_exp) {
+                const Rational merged = canon_rat_mul(*inner_exp, *exponent);
+                return rational_tree_value(pow(ast_arg_at(inner, 0), canon_rat_expr(merged)));
+              }
+            }
+          }
+          const auto base = rational_tree_value(ast_arg_at(expr, 0));
+          if (!base) return std::nullopt;
+          if (!exponent->is_integer()) {
+            /* expoente racional a/b (forma reduzida): base^a deve ser b-esima
+             * potencia perfeita nos dois lados — senao, irracional (nullopt). */
+            const long long b = exponent->denominator().to_long_long();
+            if (b <= 0 || b > 64) return std::nullopt;
+            const long long a = exponent->numerator().to_long_long();
+            if (a < -64 || a > 64) return std::nullopt;
+            const Integer num_pow = base->numerator().pow(static_cast<unsigned>(a < 0 ? -a : a));
+            const Integer den_pow = base->denominator().pow(static_cast<unsigned>(a < 0 ? -a : a));
+            // Dono único detail::integer_nth_root (R2/SC-40): b>=2 garantido aqui
+            // (expoente não-inteiro tem denominador >= 2); budget cobre a busca binária.
+            const auto num_root = detail::integer_nth_root(
+                num_pow, static_cast<unsigned>(b),
+                static_cast<long long>(num_pow.bit_length()) + 2);
+            const auto den_root = detail::integer_nth_root(
+                den_pow, static_cast<unsigned>(b),
+                static_cast<long long>(den_pow.bit_length()) + 2);
+            if (!num_root || !den_root) return std::nullopt;
+            Rational root(*num_root, *den_root);
+            if (a < 0) root = Rational(root.denominator(), root.numerator());
+            return root;
+          }
+          const long long n = exponent->numerator().to_long_long();  /* caminho de expoente inteiro */
+          /* Integer::pow preserva o sinal da base nativamente; expoente grande estoura o contrato
+           * local — ausência honesta aqui é suficiente (o cap de workload vive na ilha numérica). */
+          if (n < -64 || n > 64) return std::nullopt;
+          const Integer powered = base->numerator().pow(static_cast<unsigned>(n < 0 ? -n : n));
+          const Integer denominator = base->denominator().pow(static_cast<unsigned>(n < 0 ? -n : n));
+          if (n < 0) return Rational(denominator, powered);   // 1/(b^|n|) com normalização de sinal
+          return Rational(powered, denominator);
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      const auto base = rational_tree_value(ast_arg_at(expr, 0));
-      if (!base) return std::nullopt;
-      if (!exponent->is_integer()) {
-        /* expoente racional a/b (forma reduzida): base^a deve ser b-esima
-         * potencia perfeita nos dois lados — senao, irracional (nullopt). */
-        const long long b = exponent->denominator().to_long_long();
-        if (b <= 0 || b > 64) return std::nullopt;
-        const long long a = exponent->numerator().to_long_long();
-        if (a < -64 || a > 64) return std::nullopt;
-        const Integer num_pow = base->numerator().pow(static_cast<unsigned>(a < 0 ? -a : a));
-        const Integer den_pow = base->denominator().pow(static_cast<unsigned>(a < 0 ? -a : a));
-        // Dono único detail::integer_nth_root (R2/SC-40): b>=2 garantido aqui
-        // (expoente não-inteiro tem denominador >= 2); budget cobre a busca binária.
-        const auto num_root = detail::integer_nth_root(
-            num_pow, static_cast<unsigned>(b),
-            static_cast<long long>(num_pow.bit_length()) + 2);
-        const auto den_root = detail::integer_nth_root(
-            den_pow, static_cast<unsigned>(b),
-            static_cast<long long>(den_pow.bit_length()) + 2);
-        if (!num_root || !den_root) return std::nullopt;
-        Rational root(*num_root, *den_root);
-        if (a < 0) root = Rational(root.denominator(), root.numerator());
-        return root;
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+          return std::nullopt;
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
       }
-      const long long n = exponent->numerator().to_long_long();  /* caminho de expoente inteiro */
-      /* Integer::pow preserva o sinal da base nativamente; expoente grande estoura o contrato
-       * local — ausência honesta aqui é suficiente (o cap de workload vive na ilha numérica). */
-      if (n < -64 || n > 64) return std::nullopt;
-      const Integer powered = base->numerator().pow(static_cast<unsigned>(n < 0 ? -n : n));
-      const Integer denominator = base->denominator().pow(static_cast<unsigned>(n < 0 ? -n : n));
-      if (n < 0) return Rational(denominator, powered);   // 1/(b^|n|) com normalização de sinal
-      return Rational(powered, denominator);
-    }
-
-    
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, NumericNodeType::Approximate)) {
-      return std::nullopt;
-  
-  }
+  return std::nullopt;  // demais tipos: fora do domínio racional (nunca valor indeterminado)
 }
 
 /**

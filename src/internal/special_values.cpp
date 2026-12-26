@@ -503,6 +503,7 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
  * @return Potência estendida exata, ou std::nullopt para expoentes fracionários não negativos em -∞.
  */
 std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& exponent) {
+  if (exponent.is_zero()) return number(1);  // (±∞)^0 = 1 (convenção de fold_pow)
   if (exponent.is_negative()) return number(0);   // (±∞)^k, k<0 -> 0
   if (exponent.is_integer() && exponent.numerator().fits_long_long()) {
     if (base == ExtendedKind::PosInfinity) return positive_infinity();

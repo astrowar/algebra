@@ -76,7 +76,21 @@ CASES = [
      "simbolo nu e expressao valida (devolve a si mesmo)"),
     ("recusa_funcao_desconhecida2", ["-c", "foo(1)"], 1, [], ["erro[nome-desconhecido]"],
      "funcao fora do catalogo"),
-    ("recusa_numv", ["-c", "numv(1/3)"], 1, [], ["recusado"], "numv nao suportado pelo motor"),
+    ("numv_aproximado", ["-c", "numv(1/3)"], 0, ["~0.333333"], [], "numv(1/3) ≈ 0.333333"),
+    ("zero_por_infinito_preservado", ["-c", "eval(0*infinity)"], 0,
+     ["mul(0,+infinity)"], [], "0*inf nao colapsa (indeterminado)"),
+    ("zero_por_infinito_em_soma", ["-c", "eval(0*infinity+x)"], 0,
+     ["mul(0,+infinity)"], [], "0*inf em soma nao colapsa para x"),
+    ("zero_por_potencia_segura", ["-c", "eval(0*x^2)"], 0, ["[exato] 0"], [],
+     "0*x^2 colapsa (expoente positivo nao e inseguro)", ["0 * x^2"]),
+    ("zero_por_inverso_aninhado", ["-c", "eval(0*(x^(-1)+1))"], 0,
+     ["0 * (x^(-1) + 1)"], [], "0*(x^(-1)+1) preservado (inverso aninhado inseguro)"),
+    ("eval_exp_infinito", ["-c", "eval(exp(infinity))"], 0, ["+infinity"], [],
+     "eval(exp(infinity)) dobra via extended_value_rule"),
+    ("plot_simbolo_livre", ["-c", "plot(x+y, -1..1)"], 1, [], ["symbol_not_bound"],
+     "plot com simbolo livre alem da variavel: recusa nomeada"),
+    ("plot_forma_nao_suportada", ["-c", "plot(x!, -1..1)"], 1, [], ["plot_form_unsupported"],
+     "plot de forma fora da rota (so a variavel): recusa distinta de symbol_not_bound"),
     ("recusa_aridade", ["-c", "intg(x^2)"], 1, [], ["erro[aridade]"], "intg sem variavel"),
     ("recusa_sintaxe", ["-c", "2 +"], 1, [], ["erro[sintaxe]"], "expressao incompleta"),
     ("recusa_igual_simples", ["-c", "solve(x^2-1=0, x)"], 1, [], ["'=' alone"], "'=' nao e equacao"),
@@ -84,6 +98,8 @@ CASES = [
      "series nao esta no catalogo (use taylor)"),
     ("recusa_underscore_sem_valor", ["-c", "_ + 1"], 1, [], ["'_' has no value yet"], "_ sem valor anterior"),
     # --- contrato do host: -c e --script sao mutuamente exclusivos ---
+    ("teto_de_tokens", ["-c", "1+" * 96 + "1"], 1, [], ["too many tokens"],
+     "linha com 193 tokens excede SYM_UI_MAX_TOKENS"),
     ("exclusao_c_script", ["-c", "1+1", "--script", "/dev/null"], 2, [], ["erro[sintaxe]"],
      "-c e --script juntos -> exit 2"),
 ]
@@ -105,7 +121,8 @@ def run(exe, argv, timeout):
 
 
 def check_case(exe, case, timeout):
-    cid, argv, want_rc, want_out, want_err, desc = case
+    cid, argv, want_rc, want_out, want_err, desc = case[:6]
+    want_absent = case[6] if len(case) > 6 else []
     rc, out, err = run(exe, argv, timeout)
     problems = []
     if rc == -1:
@@ -118,6 +135,9 @@ def check_case(exe, case, timeout):
     for needle in want_err:
         if needle not in err:
             problems.append(f"stderr sem {needle!r}")
+    for needle in want_absent:
+        if needle in out:
+            problems.append(f"stdout contem proibido {needle!r}")
     # Determinismo: segunda execucao identica (rc + stdout + stderr).
     rc2, out2, err2 = run(exe, argv, timeout)
     if (rc2, out2, err2) != (rc, out, err):

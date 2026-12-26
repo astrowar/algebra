@@ -3,6 +3,7 @@
 
 #include "internal/ast_args.hpp"
 #include "internal/complex_rules.hpp"
+#include "internal/hold_scope.hpp"
 #include "internal/fn_catalog.hpp"
 #include "internal/special_values.hpp"
 #include "internal/conditional_rules.hpp"
@@ -29,11 +30,16 @@ namespace {
  */
 std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  if (is_kind(expr.type(), EvaluationNodeType::Inactive)) return std::nullopt;
+  // Hold: desce só nas posições avaliadas (First/Rest); All/None ficam intactos
+  // (rebuilt abaixo é no-op quando nada muda; as regras de topo não casam Hold).
+  const bool is_hold = is_kind(expr.type(), EvaluationNodeType::Hold);
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
     const Expression arg = ast_arg_at(expr, i);
-    const auto next = candidate_impl(arg, budget);
+    const auto next = (!is_hold || hold_child_evaluated(expr, i)) ? candidate_impl(arg, budget)
+                                                                    : std::nullopt;
     if (next && *next != arg) {
       changed = true;
       children.push_back(*next);

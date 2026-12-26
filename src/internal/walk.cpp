@@ -2,6 +2,7 @@
 #include "internal/walk.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/hold_scope.hpp"
 #include "internal/node_build.hpp"
 
 namespace symmath {
@@ -26,6 +27,49 @@ bool qualifies(const LevelSpec& spec, long long depth) {
 Expression rebuild_levels(const Expression& node, const LevelSpec& spec, long long depth,
                           const LevelVisitor& visit) {
   if (node.is_null()) return node;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (node.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(node.type().subtype)) {
+        case EvaluationNodeType::Inactive: {
+    if (qualifies(spec, depth)) {
+      const std::optional<Expression> replacement = visit(node, depth);
+      if (replacement && *replacement != node) return *replacement;
+    }
+    return node;
+        }
+        case EvaluationNodeType::Hold: {
+  // Hold: visita o invólucro; desce só nas posições avaliadas (First/Rest).
+    if (qualifies(spec, depth)) {
+      const std::optional<Expression> replacement = visit(node, depth);
+      if (replacement && *replacement != node) return *replacement;
+    }
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+      const Expression child = ast_arg_at(node, i);
+      const Expression next = hold_child_evaluated(node, i)
+                                  ? rebuild_levels(child, spec, depth + 1, visit)
+                                  : child;
+      changed = changed || next != child;
+      children.push_back(next);
+    }
+    return changed ? Expression(rebuild_node(node, children, "rewrite_levels")) : node;
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   if (qualifies(spec, depth)) {
     const std::optional<Expression> replacement = visit(node, depth);
     if (replacement && *replacement != node) return *replacement;
@@ -57,6 +101,46 @@ Expression rewrite_levels(const Expression& root, const LevelSpec& spec,
 Expression rebuild_post(const Expression& node, const LevelSpec& spec, long long depth,
                         const PostLevelVisitor& visit) {
   if (node.is_null()) return node;
+  // Switch por família -> subtipo (guarda de Evaluation: Inactive/Hold).
+  switch (node.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(node.type().subtype)) {
+        case EvaluationNodeType::Inactive: {
+    if (!qualifies(spec, depth)) return node;
+    const std::optional<Expression> replacement = visit(node);
+    return (replacement && *replacement != node) ? *replacement : node;
+        }
+        case EvaluationNodeType::Hold: {
+  // Hold: pós-ordem só nas posições avaliadas (First/Rest), depois visita o invólucro.
+    std::vector<Expression> children;
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+      const Expression child = ast_arg_at(node, i);
+      const Expression next = hold_child_evaluated(node, i)
+                                   ? rebuild_post(child, spec, depth + 1, visit)
+                                   : child;
+      changed = changed || next != child;
+      children.push_back(next);
+    }
+    Expression rebuilt = changed ? Expression(rebuild_node(node, children, "rewrite_postorder")) : node;
+    if (!qualifies(spec, depth)) return rebuilt;
+    const std::optional<Expression> replacement = visit(rebuilt);
+    return (replacement && *replacement != rebuilt) ? *replacement : rebuilt;
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
   std::vector<Expression> children;
   for (std::size_t i = 0; i < ast_arg_count(node); ++i)
     children.push_back(rebuild_post(ast_arg_at(node, i), spec, depth + 1, visit));

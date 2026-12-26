@@ -116,7 +116,12 @@ Expression fold_principal_powers(const Expression& expr) {
   }
   Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_principal"))
                                : expr;
-  if (rebuilt.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(rebuilt) == 2) {
+  // Switch por família -> subtipo (Pow e Fn são os únicos ramos com regra).
+  switch (rebuilt.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(rebuilt.type().subtype)) {
+        case AlgebraicNodeType::Pow:
+          if (ast_arg_count(rebuilt) == 2) {
     const auto base = detail::literal_rational_of(ast_arg_at(rebuilt, 0));
     const auto power = detail::literal_rational_of(ast_arg_at(rebuilt, 1));
     if (base && power && base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: DEC-09
@@ -135,9 +140,18 @@ Expression fold_principal_powers(const Expression& expr) {
       }
     }
     return rebuilt;
-  }
-  if (rebuilt.type() == identity_of(FunctionalNodeType::Fn) && rebuilt.fn_kind() == FnKind::Exp &&
-      ast_arg_count(rebuilt) == 1) {
+          }
+          break;
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(rebuilt.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          if (rebuilt.fn_kind() == FnKind::Exp && ast_arg_count(rebuilt) == 1) {
     const Expression arg = ast_arg_at(rebuilt, 0);
     std::vector<Expression> factors;
     if (arg.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(arg, identity_of(AlgebraicNodeType::Mul), factors);
@@ -159,6 +173,22 @@ Expression fold_principal_powers(const Expression& expr) {
     if (ok && saw_i && saw_pi && !coefficient.is_zero())
       if (const auto cs = half_pi_cos_sin(coefficient))
         return normalized_complex_value(cs->first, cs->second);
+          }
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Numeric:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return rebuilt;
 }
@@ -298,45 +328,107 @@ int compare_identifier(const Identifier& left, const Identifier& right) {
  * @return -1, 0 ou +1; 0 quando o payload não discrimina e o desempate fica nos filhos.
  */
 int compare_payload(const Expression& left, const Expression& right) {
-  
-    
-  if (is_kind(left.type(), NumericNodeType::Rational)) {
-      return compare_rational(left.rational_value(), right.rational_value());
-  }
-  else if (is_kind(left.type(), NumericNodeType::Approximate)) {
-      return compare_double(left.numeric_payload(), right.numeric_payload());
-    
-  }
-  else if (is_any_of(left.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-      return compare_identifier(left.symbol_identity(), right.symbol_identity());
-    
-  }
-  else if (is_kind(left.type(), FunctionalNodeType::Fn)) { {
-      const int by_kind = static_cast<int>(left.fn_kind()) - static_cast<int>(right.fn_kind());
-      if (by_kind != 0) return by_kind < 0 ? -1 : 1;
-      return compare_identifier(left.node()->fn_payload_ref().identity, right.node()->fn_payload_ref().identity);
-    }
-    
-  }
-  else if (is_kind(left.type(), NumericNodeType::Extended)) { {
-      const int by_kind = static_cast<int>(extended_kind_of(left)) -
-                          static_cast<int>(extended_kind_of(right));
-      return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
-    }
-  }
-  else if (is_any_of(left.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    // Sem este desempate, x=2 e x<2 (mesmos filhos) empatavam em 0 apesar de
-    // expr_equal os distinguir — ordem total quebrada (docs/nodes_passo2.md §7.3).
-    const auto left_kind = is_kind(left.type(), LogicNodeType::Relation)
-                               ? relation_kind_of(left) : logic_op_of(left);
-    const auto right_kind = is_kind(right.type(), LogicNodeType::Relation)
-                                ? relation_kind_of(right) : logic_op_of(right);
-    const int by_kind = static_cast<int>(left_kind.value_or(RelationKind::Equal)) -
-                        static_cast<int>(right_kind.value_or(RelationKind::Equal));
-    return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
-  }
-  else if (is_kind(left.type(), LogicNodeType::Boolean)) {
-    return bool_value_of(left) == bool_value_of(right) ? 0 : (bool_value_of(left) ? 1 : -1);
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (left.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(left.type().subtype)) {
+        case NumericNodeType::Rational:
+          return compare_rational(left.rational_value(), right.rational_value());
+        case NumericNodeType::Approximate:
+          return compare_double(left.numeric_payload(), right.numeric_payload());
+        case NumericNodeType::Extended: {
+          const int by_kind = static_cast<int>(extended_kind_of(left)) -
+                              static_cast<int>(extended_kind_of(right));
+          return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
+        }
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(left.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+          return compare_identifier(left.symbol_identity(), right.symbol_identity());
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(left.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(left.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          const int by_kind = static_cast<int>(left.fn_kind()) - static_cast<int>(right.fn_kind());
+          if (by_kind != 0) return by_kind < 0 ? -1 : 1;
+          return compare_identifier(left.node()->fn_payload_ref().identity,
+                                    right.node()->fn_payload_ref().identity);
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(left.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(left.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(left.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(left.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(left.type().subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          // Sem este desempate, x=2 e x<2 (mesmos filhos) empatavam em 0 apesar de
+          // expr_equal os distinguir — ordem total quebrada (docs/nodes_passo2.md §7.3).
+          const auto left_kind = is_kind(left.type(), LogicNodeType::Relation)
+                                     ? relation_kind_of(left) : logic_op_of(left);
+          const auto right_kind = is_kind(right.type(), LogicNodeType::Relation)
+                                      ? relation_kind_of(right) : logic_op_of(right);
+          const int by_kind = static_cast<int>(left_kind.value_or(RelationKind::Equal)) -
+                              static_cast<int>(right_kind.value_or(RelationKind::Equal));
+          return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
+        }
+        case LogicNodeType::Boolean:
+          return bool_value_of(left) == bool_value_of(right) ? 0 : (bool_value_of(left) ? 1 : -1);
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   return 0;  // payload é só o filho: desempate fica para a varredura lexicográfica
 }
@@ -397,28 +489,107 @@ std::size_t hash_expression_impl(const Expression& expression) {
   std::size_t hash = 1469598103934665603ull;
   hash = mix_hash(hash, static_cast<std::uint64_t>(expression.type().family) << 16u |
                           expression.type().subtype);
-  if (is_kind(expression.type(), NumericNodeType::Rational)) {
-    const Rational value = expression.rational_value();
-    mix_text(hash, value.numerator().to_decimal());
-    mix_text(hash, value.denominator().to_decimal());
-  } else if (is_kind(expression.type(), NumericNodeType::Approximate)) {
-    std::uint64_t bits = 0;
-    const double value = expression.numeric_payload();
-    std::memcpy(&bits, &value, sizeof(bits));
-    hash = mix_hash(hash, bits);  // bits: -0.0 != 0.0, como expr_equal
-  } else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-    hash_identifier(hash, expression.symbol_identity());
-  } else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
-    hash = mix_hash(hash, static_cast<std::uint64_t>(expression.fn_kind()));
-    hash_identifier(hash, expression.node()->fn_payload_ref().identity);
-  } else if (is_kind(expression.type(), NumericNodeType::Extended)) {
-    hash = mix_hash(hash, static_cast<std::uint64_t>(extended_kind_of(expression)));
-  } else if (is_any_of(expression.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
-                          ? relation_kind_of(expression) : logic_op_of(expression);
-    hash = mix_hash(hash, kind.has_value() ? static_cast<std::uint64_t>(*kind) : 0xffull);
-  } else if (is_kind(expression.type(), LogicNodeType::Boolean)) {
-    hash = mix_hash(hash, bool_value_of(expression) ? 1u : 0u);
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational: {
+          const Rational value = expression.rational_value();
+          mix_text(hash, value.numerator().to_decimal());
+          mix_text(hash, value.denominator().to_decimal());
+          break;
+        }
+        case NumericNodeType::Approximate: {
+          std::uint64_t bits = 0;
+          const double value = expression.numeric_payload();
+          std::memcpy(&bits, &value, sizeof(bits));
+          hash = mix_hash(hash, bits);  // bits: -0.0 != 0.0, como expr_equal
+          break;
+        }
+        case NumericNodeType::Extended:
+          hash = mix_hash(hash, static_cast<std::uint64_t>(extended_kind_of(expression)));
+          break;
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant: hash_identifier(hash, expression.symbol_identity()); break;
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          hash = mix_hash(hash, static_cast<std::uint64_t>(expression.fn_kind()));
+          hash_identifier(hash, expression.node()->fn_payload_ref().identity);
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
+                                ? relation_kind_of(expression) : logic_op_of(expression);
+          hash = mix_hash(hash, kind.has_value() ? static_cast<std::uint64_t>(*kind) : 0xffull);
+          break;
+        }
+        case LogicNodeType::Boolean:
+          hash = mix_hash(hash, bool_value_of(expression) ? 1u : 0u);
+          break;
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   hash = mix_hash(hash, static_cast<std::uint64_t>(ast_arg_count(expression)));
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
@@ -440,30 +611,103 @@ bool symbol_alpha_equal(const Expression& left, const Expression& right,
 }
 bool payload_alpha_equal(const Expression& left, const Expression& right) {
   // Mesmos discriminantes de expr_equal, exceto Symbol (via bindings).
-  if (is_kind(left.type(), NumericNodeType::Rational))
-    return left.rational_value() == right.rational_value();
-  if (is_kind(left.type(), NumericNodeType::Approximate)) {
-    std::uint64_t a = 0, b = 0;
-    const double left_value = left.numeric_payload();
-    const double right_value = right.numeric_payload();
-    std::memcpy(&a, &left_value, 8);
-    std::memcpy(&b, &right_value, 8);
-    return a == b;
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (left.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(left.type().subtype)) {
+        case NumericNodeType::Rational:
+          return left.rational_value() == right.rational_value();
+        case NumericNodeType::Approximate: {
+          std::uint64_t a = 0, b = 0;
+          const double left_value = left.numeric_payload();
+          const double right_value = right.numeric_payload();
+          std::memcpy(&a, &left_value, 8);
+          std::memcpy(&b, &right_value, 8);
+          return a == b;
+        }
+        case NumericNodeType::Extended:
+          return extended_kind_of(left) == extended_kind_of(right);
+        case NumericNodeType::Complex:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(left.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(left.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(left.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          return left.fn_kind() == right.fn_kind() &&
+                 left.node()->fn_payload_ref().identity == right.node()->fn_payload_ref().identity;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(left.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(left.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(left.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(left.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(left.type().subtype)) {
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp: {
+          const auto lk = is_kind(left.type(), LogicNodeType::Relation) ? relation_kind_of(left)
+                                                                        : logic_op_of(left);
+          const auto rk = is_kind(right.type(), LogicNodeType::Relation) ? relation_kind_of(right)
+                                                                          : logic_op_of(right);
+          return lk == rk;
+        }
+        case LogicNodeType::Boolean:
+          return bool_value_of(left) == bool_value_of(right);
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  if (is_kind(left.type(), NumericNodeType::Extended))
-    return extended_kind_of(left) == extended_kind_of(right);
-  if (is_kind(left.type(), FunctionalNodeType::Fn))
-    return left.fn_kind() == right.fn_kind() &&
-           left.node()->fn_payload_ref().identity == right.node()->fn_payload_ref().identity;
-  if (is_any_of(left.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    const auto lk = is_kind(left.type(), LogicNodeType::Relation) ? relation_kind_of(left)
-                                                                  : logic_op_of(left);
-    const auto rk = is_kind(right.type(), LogicNodeType::Relation) ? relation_kind_of(right)
-                                                                    : logic_op_of(right);
-    return lk == rk;
-  }
-  if (is_kind(left.type(), LogicNodeType::Boolean))
-    return bool_value_of(left) == bool_value_of(right);
   return true;
 }
 bool alpha_impl(const Expression& left, const Expression& right,
@@ -471,12 +715,33 @@ bool alpha_impl(const Expression& left, const Expression& right,
   if (left.is_null() || right.is_null()) return left.is_null() && right.is_null();
   if (left.type() != right.type()) return false;
   if (!payload_alpha_equal(left, right)) return false;
-  if (is_kind(left.type(), AtomicNodeType::Symbol))
-    return symbol_alpha_equal(left, right, bindings);
-  if (is_kind(left.type(), AtomicNodeType::Constant))
-    return left.symbol_identity() == right.symbol_identity();
-  if (is_kind(left.type(), FunctionalNodeType::Lambda) && ast_arg_count(left) > 0 &&
-      ast_arg_count(right) > 0) {
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  // Guarda que não casa cai na comparação genérica de filhos abaixo.
+  switch (left.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(left.type().subtype)) {
+        case AlgebraicNodeType::RootOf:  // polinômio interno é átomo opaco (dummy ligada); só o índice conta.
+          return ast_arg_count(left) == ast_arg_count(right) &&
+                 alpha_impl(ast_arg_at(left, 1), ast_arg_at(right, 1), bindings);
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(left.type().subtype)) {
+        case AtomicNodeType::Symbol:
+          return symbol_alpha_equal(left, right, bindings);
+        case AtomicNodeType::Constant:
+          return left.symbol_identity() == right.symbol_identity();
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(left.type().subtype)) {
+        case FunctionalNodeType::Lambda:
+          if (ast_arg_count(left) > 0 && ast_arg_count(right) > 0) {
     bool all_params = true;
     for (std::size_t i = 0; i + 1 < ast_arg_count(left); ++i)
       if (ast_arg_at(left, i).type() != identity_of(AtomicNodeType::Symbol)) all_params = false;
@@ -490,11 +755,20 @@ bool alpha_impl(const Expression& left, const Expression& right,
       return alpha_impl(ast_arg_at(left, ast_arg_count(left) - 1),
                         ast_arg_at(right, ast_arg_count(right) - 1), inner);
     }
-  }
-  if (is_any_of(left.type(), CalculusNodeType::Sum, CalculusNodeType::Product) &&
-      ast_arg_count(left) == 2 && ast_arg_count(right) == 2 &&
-      is_list(ast_arg_at(left, 1)) && is_list(ast_arg_at(right, 1)) &&
-      ast_arg_count(ast_arg_at(left, 1)) == 3 && ast_arg_count(ast_arg_at(right, 1)) == 3) {
+          }
+          break;
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(left.type().subtype)) {
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+          if (ast_arg_count(left) == 2 && ast_arg_count(right) == 2 &&
+              is_list(ast_arg_at(left, 1)) && is_list(ast_arg_at(right, 1)) &&
+              ast_arg_count(ast_arg_at(left, 1)) == 3 && ast_arg_count(ast_arg_at(right, 1)) == 3) {
     const Expression li = ast_arg_at(ast_arg_at(left, 1), 0);
     const Expression ri = ast_arg_at(ast_arg_at(right, 1), 0);
     if (li.type() == identity_of(AtomicNodeType::Symbol) &&
@@ -505,10 +779,11 @@ bool alpha_impl(const Expression& left, const Expression& right,
              alpha_impl(ast_arg_at(ast_arg_at(left, 1), 1), ast_arg_at(ast_arg_at(right, 1), 1), bindings) &&
              alpha_impl(ast_arg_at(ast_arg_at(left, 1), 2), ast_arg_at(ast_arg_at(right, 1), 2), bindings);
     }
-  }
-  if (is_kind(left.type(), CalculusNodeType::Integral) &&
-      ast_arg_count(left) == ast_arg_count(right) &&
-      (ast_arg_count(left) == 2 || ast_arg_count(left) == 4)) {
+          }
+          break;
+        case CalculusNodeType::Integral:
+          if (ast_arg_count(left) == ast_arg_count(right) &&
+              (ast_arg_count(left) == 2 || ast_arg_count(left) == 4)) {
     const Expression lv = ast_arg_at(left, 1);
     const Expression rv = ast_arg_at(right, 1);
     if (lv.type() == identity_of(AtomicNodeType::Symbol) &&
@@ -520,9 +795,22 @@ bool alpha_impl(const Expression& left, const Expression& right,
         if (!alpha_impl(ast_arg_at(left, slot), ast_arg_at(right, slot), bindings)) return false;
       return true;
     }
-  }
-  if (is_kind(left.type(), CalculusNodeType::Series) && ast_arg_count(left) == 4 &&
-      ast_arg_count(right) == 4) {
+          }
+          break;
+        case CalculusNodeType::Limit:
+          if (ast_arg_count(left) == 2 && ast_arg_count(right) == 2) {
+    const Expression lv = ast_arg_at(left, 1);
+    const Expression rv = ast_arg_at(right, 1);
+    if (lv.type() == identity_of(AtomicNodeType::Symbol) &&
+        rv.type() == identity_of(AtomicNodeType::Symbol)) {
+      std::vector<Binding> inner = bindings;
+      inner.push_back({lv.symbol_identity(), rv.symbol_identity()});
+      return alpha_impl(ast_arg_at(left, 0), ast_arg_at(right, 0), inner);
+    }
+          }
+          break;
+        case CalculusNodeType::Series:
+          if (ast_arg_count(left) == 4 && ast_arg_count(right) == 4) {
     const Expression lv = ast_arg_at(left, 1);
     const Expression rv = ast_arg_at(right, 1);
     if (lv.type() == identity_of(AtomicNodeType::Symbol) &&
@@ -533,6 +821,53 @@ bool alpha_impl(const Expression& left, const Expression& right,
              alpha_impl(ast_arg_at(left, 2), ast_arg_at(right, 2), bindings) &&
              alpha_impl(ast_arg_at(left, 3), ast_arg_at(right, 3), bindings);
     }
+          }
+          break;
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(left.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(left.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(left.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(left.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(left.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
   if (ast_arg_count(left) != ast_arg_count(right)) return false;
   for (std::size_t i = 0; i < ast_arg_count(left); ++i)

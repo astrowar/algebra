@@ -35,19 +35,19 @@ bool is_alnum_c(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 
 
 /* --- predicados tipados (identidade estável para pattern_equal) ---------- */
 
-NamedPredicate type_predicate(const std::string& id, NodeType target) {
+NamedPredicate type_predicate(const std::string& id, NodeIdentity target) {
   return NamedPredicate{Identifier{id}, [target](const Expression& e) { return e.type() == target; }};
 }
 NamedPredicate integer_predicate() {
   return NamedPredicate{Identifier{"is_integer"},
                         [](const Expression& e) {
-                          if (e.type() != NodeType::Rational) return false;
+                          if (e.type() != identity_of(NumericNodeType::Rational)) return false;
                           const auto r = e.try_rational();
                           return r.has_value() && r->is_integer();
                         }};
 }
 /* Devolve false se `head` não é um tipo conhecido de blank tipado. */
-bool head_type_of(const std::string& head, NodeType* target, bool* is_integer) {
+bool head_type_of(const std::string& head, NodeIdentity* target, bool* is_integer) {
   *is_integer = false;
   if (head == "Integer") {
     *is_integer = true;
@@ -55,12 +55,12 @@ bool head_type_of(const std::string& head, NodeType* target, bool* is_integer) {
   }
   static const struct {
     const char* name;
-    NodeType target;
-  } kHeads[] = {{"Rational", NodeType::Rational}, {"Symbol", NodeType::Symbol},
-                {"Constant", NodeType::Constant},  {"Add", NodeType::Add},
-                {"Mul", NodeType::Mul},            {"Pow", NodeType::Pow},
-                {"Fn", NodeType::Fn},              {"List", NodeType::List},
-                {"Numeric", NodeType::Numeric},    {"Complex", NodeType::Complex}};
+    NodeIdentity target;
+  } kHeads[] = {{"Rational", identity_of(NumericNodeType::Rational)}, {"Symbol", identity_of(AtomicNodeType::Symbol)},
+                {"Constant", identity_of(AtomicNodeType::Constant)},  {"Add", identity_of(AlgebraicNodeType::Add)},
+                {"Mul", identity_of(AlgebraicNodeType::Mul)},            {"Pow", identity_of(AlgebraicNodeType::Pow)},
+                {"Fn", identity_of(FunctionalNodeType::Fn)},              {"List", identity_of(StructuralNodeType::List)},
+                {"Numeric", identity_of(NumericNodeType::Approximate)},    {"Complex", identity_of(NumericNodeType::Complex)}};
   for (const auto& h : kHeads)
     if (head == h.name) {
       *target = h.target;
@@ -69,7 +69,7 @@ bool head_type_of(const std::string& head, NodeType* target, bool* is_integer) {
   return false;
 }
 
-Pattern typed_node(NodeType target, std::vector<Pattern> parts) {
+Pattern typed_node(NodeIdentity target, std::vector<Pattern> parts) {
   Pattern p;
   p.kind = PatternKind::OfType;
   p.target = target;
@@ -77,7 +77,7 @@ Pattern typed_node(NodeType target, std::vector<Pattern> parts) {
   return p;
 }
 Pattern typed_blank(const std::string& name, const std::string& head) {
-  NodeType target;
+  NodeIdentity target;
   bool is_integer = false;
   if (!head_type_of(head, &target, &is_integer)) return Pattern(); /* erro sinalizado pelo chamador */
   const NamedPredicate pred = is_integer ? integer_predicate() : type_predicate("is_" + head, target);
@@ -245,7 +245,7 @@ struct PatternParser : TextCursorParser {
   Pattern blank_pattern(const std::string& name, int underscores, const std::string& head = "") {
     if (underscores == 1) {
       if (!head.empty()) {
-        NodeType t;
+        NodeIdentity t;
         bool is_int = false;
         if (!head_type_of(head, &t, &is_int)) {
           failed = true;
@@ -321,7 +321,7 @@ struct PatternParser : TextCursorParser {
         }
         if (!expect(']')) return Pattern();
       }
-      return typed_node(NodeType::List, std::move(items));
+      return typed_node(identity_of(StructuralNodeType::List), std::move(items));
     }
     if (std::isdigit(static_cast<unsigned char>(c))) {
       bool ok = false;
@@ -386,8 +386,8 @@ struct PatternParser : TextCursorParser {
       Pattern exponent = parse_power();
       if (failed) return Pattern();
       if (negative)
-        exponent = typed_node(NodeType::Mul, {literal(number(-1)), exponent});
-      return typed_node(NodeType::Pow, {base, exponent});
+        exponent = typed_node(identity_of(AlgebraicNodeType::Mul), {literal(number(-1)), exponent});
+      return typed_node(identity_of(AlgebraicNodeType::Pow), {base, exponent});
     }
     return base;
   }
@@ -396,7 +396,7 @@ struct PatternParser : TextCursorParser {
       ++pos;
       Pattern inner = parse_unary();
       if (failed) return inner;
-      return typed_node(NodeType::Mul, {literal(number(-1)), inner});
+      return typed_node(identity_of(AlgebraicNodeType::Mul), {literal(number(-1)), inner});
     }
     return parse_power();
   }
@@ -408,9 +408,9 @@ struct PatternParser : TextCursorParser {
       Pattern right = parse_power();
       if (failed) return left;
       if (op == '*') {
-        left = typed_node(NodeType::Mul, {left, right});
+        left = typed_node(identity_of(AlgebraicNodeType::Mul), {left, right});
       } else {
-        left = typed_node(NodeType::Mul, {left, typed_node(NodeType::Pow, {right, literal(number(-1))})});
+        left = typed_node(identity_of(AlgebraicNodeType::Mul), {left, typed_node(identity_of(AlgebraicNodeType::Pow), {right, literal(number(-1))})});
       }
     }
     return left;
@@ -423,10 +423,10 @@ struct PatternParser : TextCursorParser {
       Pattern right = parse_mul();
       if (failed) return right;
       if (op == '+') {
-        left = typed_node(NodeType::Add, {left, right});
+        left = typed_node(identity_of(AlgebraicNodeType::Add), {left, right});
       } else {
-        left = typed_node(NodeType::Add,
-                          {left, typed_node(NodeType::Mul, {literal(number(-1)), right})});
+        left = typed_node(identity_of(AlgebraicNodeType::Add),
+                          {left, typed_node(identity_of(AlgebraicNodeType::Mul), {literal(number(-1)), right})});
       }
     }
     return left;
@@ -553,7 +553,7 @@ struct TemplateParser : TextCursorParser {
 /* Instancia um template: Symbol `nome_` vira a ligação `nome`. */
 Expression instantiate_template(const Expression& templ, const MatchResult& m, bool* unbound) {
   if (templ.is_null()) return Expression();
-  if (templ.type() == NodeType::Symbol) {
+  if (templ.type() == identity_of(AtomicNodeType::Symbol)) {
     const std::string text(templ.symbol_identity().text());
     if (!text.empty() && text.back() == '_') {
       const Identifier name{text.substr(0, text.size() - 1)};
@@ -575,14 +575,20 @@ Expression instantiate_template(const Expression& templ, const MatchResult& m, b
   /* custom_function ANTES de Fn: fn_kind() de custom é None (medido: p(x_)
    * virava <fn-sem-cabecalho> quando caía no make_fn(None, ...)). */
   if (is_custom_function(templ)) return custom_function(custom_function_name(templ), rebuilt);
-  switch (templ.type()) {
-    case NodeType::Add: return make_add(rebuilt);
-    case NodeType::Mul: return make_mul(rebuilt);
-    case NodeType::Pow: return make_pow(rebuilt[0], rebuilt[1]);
-    case NodeType::List: return list(rebuilt);
-    case NodeType::Fn: return make_fn(templ.fn_kind(), rebuilt);
-    default: return templ;
+    if (is_kind(templ.type(), AlgebraicNodeType::Add)) {
+  return make_add(rebuilt);
+  } else if (is_kind(templ.type(), AlgebraicNodeType::Mul)) {
+  return make_mul(rebuilt);
+  } else if (is_kind(templ.type(), AlgebraicNodeType::Pow)) {
+  return make_pow(rebuilt[0], rebuilt[1]);
+  } else if (is_kind(templ.type(), StructuralNodeType::List)) {
+  return list(rebuilt);
+  } else if (is_kind(templ.type(), FunctionalNodeType::Fn)) {
+  return make_fn(templ.fn_kind(), rebuilt);
+  } else {
+   return templ;
   }
+
 }
 
 bool parse_pattern_text(const char* text, Pattern* out) {

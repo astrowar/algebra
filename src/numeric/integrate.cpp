@@ -567,6 +567,12 @@ struct DigitizedBound {
 std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long digits) {
   const auto exact = edge.try_rational();
   if (exact) return DigitizedBound{*exact, 0.0, false};   // caminho exato vigente: intocado
+  if (edge.type() == identity_of(NumericNodeType::Approximate)) {
+    const auto quantized = num_detail::rational_of_double(edge.numeric_payload(), digits);
+    if (!quantized) return std::nullopt;
+    const double quantization = 1.0 / std::pow(10.0, static_cast<double>(digits));
+    return DigitizedBound{*quantized, quantization, true};  // valor double já aproximado
+  }
   const TranscendentDigits td = transcendental_digits(edge, digits);
   if (!td.available) return std::nullopt;          // composto (pi*e…) etc.: recusa nomeada própria
   const auto quantized = num_detail::rational_of_double(td.value, digits);

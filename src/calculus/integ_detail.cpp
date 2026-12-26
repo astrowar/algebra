@@ -846,20 +846,91 @@ std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   NodeIdentity kind = e.type();
   
     
-  if (is_any_of(kind, AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { canon_flatten(e, kind, children); 
-    
-  }
-  else if (is_kind(kind, AlgebraicNodeType::Pow)) { children = {ast_arg_at(e, 0)}; 
-    
-  }
-  else if (is_kind(kind, AtomicNodeType::Symbol)) {
-      if (expr_equal(e, var)) return ExprPoly{number(0), number(1)};
-      return std::nullopt;
-    
-  }
-  else if (is_any_of(kind, NumericNodeType::Rational, NumericNodeType::Approximate)) { return std::nullopt;
-  }
-  else { return std::nullopt;   // default: formas fora da tabela (inclui novos nós)
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família;
+  // fora de Add/Mul/Pow/Symbol: ausência honesta.
+  switch (kind.family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(kind.subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+          canon_flatten(e, kind, children);
+          break;
+        case AlgebraicNodeType::Pow:
+          children = {ast_arg_at(e, 0)};
+          break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(kind.subtype)) {
+        case AtomicNodeType::Symbol:
+          if (expr_equal(e, var)) return ExprPoly{number(0), number(1)};
+          return std::nullopt;
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(kind.subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(kind.subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(kind.subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(kind.subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(kind.subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(kind.subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(kind.subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: return std::nullopt;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: return std::nullopt;
   }
   std::optional<ExprPoly> acc;
   for (const Expression& child : children) {

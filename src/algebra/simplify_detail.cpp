@@ -294,35 +294,113 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
   if (canonical) return RatFn{*canonical, poly_one()};
   
     
-  if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> terms;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-      return add_terms(terms, assumptions, budget);
-    }
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational:
+          return std::nullopt;   // forma fora do domínio racional: ausência honesta
+          break;
+        case NumericNodeType::Approximate:
+          return std::nullopt;   // forma fora do domínio racional: ausência honesta
+          break;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> terms;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+          return add_terms(terms, assumptions, budget);
+        }
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> factors;
+          canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+          return mul_factors(factors, assumptions, budget);
+        }
+        case AlgebraicNodeType::Pow: {
+          const auto negative = negative_integer_exponent(expr);
+          if (!negative) return std::nullopt;
+          const auto base = rf_from_expr(ast_arg_at(expr, 0), assumptions, budget);
+          if (!base) return std::nullopt;
+          const auto flipped = rf_reciprocal(*base, budget);
+          return flipped ? rf_pow(*flipped, *negative, budget) : std::nullopt;
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expr.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expr.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expr.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expr.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:
+      switch (static_cast<QuantumNodeType>(expr.type().subtype)) {
+        case QuantumNodeType::Commutator:
+        case QuantumNodeType::AntiCommutator:
+        case QuantumNodeType::Adjoint:
+        case QuantumNodeType::TensorProduct:
+        case QuantumNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Count: break;
   }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> factors;
-      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-      return mul_factors(factors, assumptions, budget);
-    }
-    
-  }
-  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
-      const auto negative = negative_integer_exponent(expr);
-      if (!negative) return std::nullopt;
-      const auto base = rf_from_expr(ast_arg_at(expr, 0), assumptions, budget);
-      if (!base) return std::nullopt;
-      const auto flipped = rf_reciprocal(*base, budget);
-      return flipped ? rf_pow(*flipped, *negative, budget) : std::nullopt;
-    }
-
-    
-  }
-  else if (is_any_of(expr.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return std::nullopt;   // forma fora do domínio racional: ausência honesta
-  }
-  return std::nullopt;  // demais identidades fora do domínio racional
+  return std::nullopt;  // demais identidades fora do domínio racional  return std::nullopt;  // demais identidades fora do domínio racional
 }
 
 /**

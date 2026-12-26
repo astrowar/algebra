@@ -241,7 +241,7 @@ void round_trip(const char* label, const Expression& original) {
     ht_failures++;
     return;
   }
-  if (!original.is_null() && original.type() == NodeType::Fn && is_conditional(original)) {
+  if (!original.is_null() && original.type() == identity_of(FunctionalNodeType::Fn) && is_conditional(original)) {
     /* Nós relacionais/logicos NÃO são canonicizáveis pelo motor polinomial: a equivalência aqui
      * é ESTRUTURAL (reparse produziu a MESMA árvore) — pin mais forte que equivalent(). */
     if (!expr_equal(original, reparsed)) {

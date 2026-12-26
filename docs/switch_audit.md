@@ -1,5 +1,24 @@
 # Auditoria de switches — varredura por módulo
 
+> **Nota pós-migração (2026-12-26):** o inventário abaixo é pré-migração
+> `NodeType`→`NodeIdentity` (`74d75048`). A classe de defeito que restou
+> foram cadeias `if/else-if` sem retorno final — auditadas e corrigidas em
+> `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` (NI-02, NI-03 e fallthroughs
+> adicionais em `ode_exact.cpp`, `vector_geometry.cpp`, `num_detail.cpp`).
+>
+> **Campanha de conversão de despacho por enum (2026-12-26, pós-migração):**
+> as cadeias `is_kind`/`is_any_of` sobre os novos enums de família foram
+> convertidas para `switch` por família + `switch` por subtipo
+> (`static_cast<*NodeType>`) em 70 funções de 36 arquivos — inventário
+> completo, lista de convertidas e pendências em
+> `docs/ENUM_SWITCH_INVENTORY.md` (restam 71 cadeias em arquivos de
+> pipeline, pendência Q-10 em `docs/PENDENCIAS.md`). Estado atual
+> (grep em `src/` + `include/`): 826 ocorrências de `switch (` e 575 linhas
+> `static_cast<*NodeType>`; build limpa com `-Wswitch-enum` e `ctest`
+> 45/45. Os dois primeiros switches exaustivos da migração
+> (`node_identity.cpp`/`node_properties.cpp`) seguem como referência de
+> idiom.
+
 Escopo canônico: `src/` + `include/` (exclui `tests/`, `build*/`, `esp32/`, `ui/`).
 Método: (1) cobertura de enumeradores por enum (compilador `-Wswitch-enum` +
 inventário por script); (2) revisão de agrupamento/roteamento (case caindo no

@@ -159,35 +159,89 @@ EvVal eval_fn(const Expression& expression, const Expression& var, const Rationa
 EvVal eval_at(const Expression& expression, const Expression& variable, const Rational& target) {
   
     
-  if (is_kind(expression.type(), NumericNodeType::Rational)) {
-      return ev_value(expression.rational_value());
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família.
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+          return ev_value(expression.rational_value());
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+          return expr_equal(expression, variable) ? ev_value(target) : unsupported();
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: return eval_add(expression.args(), variable, target);
+        case AlgebraicNodeType::Mul: return eval_mul(expression.args(), variable, target);
+        case AlgebraicNodeType::Pow:
+          return ast_arg_count(expression) == 2 ? eval_pow(expression, variable, target) : unsupported();
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: return eval_fn(expression, variable, target);
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-      return expr_equal(expression, variable) ? ev_value(target) : unsupported();
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Add)) {
-      return eval_add(expression.args(), variable, target);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) {
-      return eval_mul(expression.args(), variable, target);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
-      return ast_arg_count(expression) == 2 ? eval_pow(expression, variable, target) : unsupported();
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
-      return eval_fn(expression, variable, target);
-
-    
-  }
-  else {   // default: formas fora da tabela (inclui novos nós)
-      return unsupported();
-  
-  }
+  return unsupported();   // default: formas fora da tabela (inclui novos nós)
 }
 
 namespace {
@@ -351,24 +405,89 @@ std::optional<Parts> parse_expr(const Expression& expression, const Expression& 
                                 AtomId var_atom, CanonBudget& budget) {
   
     
-  if (is_kind(expression.type(), AlgebraicNodeType::Add)) {
-      return parse_sum(expression.args(), var, var_atom, budget);
-    
+  // Switch por família -> subtipo, cobrindo todos os itens de cada família;
+  // demais formas: partes_of (default, como antes).
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: return parse_sum(expression.args(), var, var_atom, budget);
+        case AlgebraicNodeType::Mul: return parse_product(expression.args(), var, var_atom, budget);
+        case AlgebraicNodeType::Pow:
+          return ast_arg_count(expression) == 2 ? parse_power(expression, var, var_atom, budget)
+                                               : std::nullopt;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:  // reservado
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Symbol:
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn:
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
+        case EvaluationNodeType::Hold:
+        case EvaluationNodeType::Inactive:
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
+        case StructuralNodeType::List:
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(expression.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix:
+        case LinearAlgebraNodeType::Tensor:  // reservado
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(expression.type().subtype)) {
+        case LogicNodeType::Boolean:
+        case LogicNodeType::Relation:
+        case LogicNodeType::LogicalOp:
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:  // família inteira reservada
+    case NodeFamily::Count: break;
   }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) {
-      return parse_product(expression.args(), var, var_atom, budget);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
-      return ast_arg_count(expression) == 2 ? parse_power(expression, var, var_atom, budget)
-                                           : std::nullopt;
-
-    
-  }
-  else {   // default: átomos e demais formas
-      return parts_of(expression, var, var_atom, budget);
-  
-  }
+  return parts_of(expression, var, var_atom, budget);  // default: átomos e demais formas
 }
 
 /**

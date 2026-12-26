@@ -817,7 +817,11 @@ SYMMATH_API bool is_list(const Expression& expression);
  * @details Constrói um nó novo a partir de head e argumentos.
  * @param head Tipo do nó.
  * @param arguments Argumentos do nó.
- * @note Payload nasce padrão; não preserva payload de nó-fonte.
+ * @note Payload nasce padrão; não preserva payload de nó-fonte. ESCAPE HATCH
+ *       deliberado: NÃO valida `node_invariants_hold` (a checagem vive em
+ *       `deserialize_expression`); para preservar o payload de um nó-fonte use
+ *       `rebuild_node` (internal/node_build.hpp). Chamar com argumentos
+ *       malformados produz nó que os invariantes rejeitam.
  */
 SYMMATH_API Expression rebuild(NodeIdentity head, const std::vector<Expression>& arguments);
 
@@ -1049,6 +1053,19 @@ SYMMATH_API Expression integral_term(const Expression& integrand, const Expressi
  */
 SYMMATH_API Expression integral_term(const Expression& integrand, const Expression& variable,
                                       const Expression& lower, const Expression& upper);
+
+/**
+ * @details Cria um nó Calculus::Limit não avaliado (2 args: expressão, variável ligada).
+ * @param expression Expressão no limite.
+ * @param variable Variável ligada.
+ */
+SYMMATH_API Expression limit_term(const Expression& expression, const Expression& variable);
+/**
+ * @details Testa se a expressão é um nó Calculus::Limit.
+ * @param expression Expressão examinada.
+ * @return true apenas para Limit não nulo.
+ */
+SYMMATH_API bool is_limit(const Expression& expression);
 
 /**
  * @details Cria um nó Calculus::Series não avaliado (4 args: expressão, variável, ponto, ordem).

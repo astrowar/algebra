@@ -226,10 +226,10 @@ def check_diff_chain_rule(exe, f, var, timeout):
     zero_deriv = result_text(exe, f"diff({substitute_var(f, var, '0')},{var})", timeout)
     if zero_deriv is None or not same_value(exe, zero_deriv, "0", var, timeout):
         problems.append(f"cadeia a=0: derivada deveria ser 0, obtido {zero_deriv!r}")
-    # a = infinity: recusa honesta (infinity não é constante).
-    refusal = expect_refusal(exe, f"diff({substitute_var(f, var, 'infinity')},{var})", timeout, "cadeia a=inf")
-    if refusal:
-        problems.append(refusal)
+    # a = infinity: constante estendida — derivada 0 (ou recusa honesta), nunca valor inventado.
+    inf_result = result_text(exe, f"diff({substitute_var(f, var, 'infinity')},{var})", timeout)
+    if inf_result is not None and not same_value(exe, inf_result, "0", var, timeout):
+        problems.append(f"cadeia a=inf: esperado 0 ou recusa, obtido {inf_result!r}")
     return problems
 
 

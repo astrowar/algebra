@@ -22,6 +22,7 @@
 //   * grau >= 5 sem politica RootObjects, ou quartica cuja resolvente exige a extensao
 //     Q(√z), ou classificacao REAL de RootOf (Sturm): ausencia honesta, nunca fabricada.
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "symmath/solver/solve.hpp"
 
 #include <algorithm>
@@ -203,8 +204,19 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
     const auto value = detail::try_rational_entry(extra);
     const bool known = value && std::find(all_rationals.begin(), all_rationals.end(), *value)
                                != all_rationals.end();
-    if (!value) symbolic.push_back(extra);
-    else if (!known) all_rationals.push_back(*value);
+    if (!value) {
+      // Dedup de RootOf pela família (NI-19): mesmo polinômio mônico + mesmo
+      // índice publicado duas vezes (ex.: resíduo + ramo fechado) colapsa.
+      bool duplicate_root = false;
+      if (is_kind(extra.type(), AlgebraicNodeType::RootOf))
+        for (const Expression& seen : symbolic)
+          if (solver_detail::compare_root_of_families(extra, seen) ==
+              solver_detail::RootOfComparison::Identical) {
+            duplicate_root = true;
+            break;
+          }
+      if (!duplicate_root) symbolic.push_back(extra);
+    } else if (!known) all_rationals.push_back(*value);
   }
   internal::small_sort(all_rationals.begin(), all_rationals.end());
   all_rationals.erase(std::unique(all_rationals.begin(), all_rationals.end()), all_rationals.end());
@@ -473,7 +485,7 @@ Expression replace_variable_node(const Expression& node, const Expression& var,
     changed = changed || next != child;
     children.push_back(next);
   }
-  return changed ? rebuild(node.type(), children) : node;
+  return changed ? Expression(rebuild_node(node, children, "replace_variable_node")) : node;
 }
 
 /**
@@ -2320,9 +2332,14 @@ Expression build_statement(const SolutionSet& solved, const std::vector<Expressi
  */
 std::optional<FailureKind> validate_solve_equations(const std::vector<Expression>& equations,
                                                     SolveDomain domain) {
-  for (const Expression& equation : equations)
-    if (!is_equation(equation) && !is_inequality_filter(equation))
-      return FailureKind::InvalidArgument;
+  for (const Expression& equation : equations) {
+    if (is_equation(equation) || is_inequality_filter(equation)) continue;
+    // Recusa nomeada por espécie: LogicalOp (Not/And/Or) e Boolean não são
+    // equações nem filtros — NotSupported, distinto de InvalidArgument genérico.
+    if (is_any_of(equation.type(), LogicNodeType::LogicalOp, LogicNodeType::Boolean))
+      return FailureKind::NotSupported;
+    return FailureKind::InvalidArgument;
+  }
   if (domain == SolveDomain::Integer)
     return FailureKind::NotSupported;   // isolamento de INTEIRAS fora do escopo
   return std::nullopt;

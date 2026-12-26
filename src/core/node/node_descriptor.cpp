@@ -72,6 +72,7 @@ bool is_valid_properties(NodeIdentity identity, NodeProperty properties) {
   const bool numeric_value = is_any_of(identity, NumericNodeType::Rational, NumericNodeType::Complex,
                                        NumericNodeType::Approximate);
   const bool bound = is_kind(identity, FunctionalNodeType::Lambda) ||
+                     is_kind(identity, AlgebraicNodeType::RootOf) ||  // dummy do polinômio (NI-09)
                      is_any_of(identity, CalculusNodeType::Integral, CalculusNodeType::Limit,
                                CalculusNodeType::Sum, CalculusNodeType::Product,
                                CalculusNodeType::Series);
@@ -83,9 +84,10 @@ bool is_valid_properties(NodeIdentity identity, NodeProperty properties) {
   if (has(NodeProperty::Associative) &&
       !is_any_of(identity, AlgebraicNodeType::Add, AlgebraicNodeType::Mul))
     return false;
-  // Lambda é definição e Hold segura argumentos: nenhuma das duas é avaliável.
+  // Lambda é definição; Hold segura argumentos; Inactive é inerte: nenhuma é avaliável.
   if (has(NodeProperty::Evaluatable) &&
-      (is_kind(identity, FunctionalNodeType::Lambda) || is_kind(identity, EvaluationNodeType::Hold)))
+      (is_kind(identity, FunctionalNodeType::Lambda) || is_kind(identity, EvaluationNodeType::Hold) ||
+       is_kind(identity, EvaluationNodeType::Inactive)))
     return false;
   return true;
 }

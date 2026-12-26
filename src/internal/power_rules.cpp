@@ -39,27 +39,30 @@ Expression power_of_i(long long exponent) {
 std::optional<Expression> power_candidate(const Expression& base) {
   // 1^r -> 1 para qualquer expoente (inclusive simbólico); i^n cíclico (i é unidade
   // imaginária por definição): Pow(i, inteiro) e produtos com fatores i.
-  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
-    // Base estendida: delega à tabela ÚNICA extended_pow_value (mesma de fold_pow).
-    if (is_extended(ast_arg_at(base, 0)) && ast_arg_at(base, 1).try_rational())
-      return extended_pow_value(extended_kind_of(ast_arg_at(base, 0)),
-                                ast_arg_at(base, 1).rational_value());
-    const auto base_rat = ast_arg_at(base, 0).try_rational();
-    // 0^a = 0 para a finito real provavelmente positivo (mesma regra de fold_pow).
-    if (base_rat && base_rat->is_zero() && !ast_arg_at(base, 1).try_rational()) {
-      if (const auto sign = is_finite_real_term(ast_arg_at(base, 1))
-                                ? finite_real_sign(ast_arg_at(base, 1))
-                                : std::nullopt)
-        if (*sign > 0) return number(0);
-    }
-    if (base_rat && base_rat->is_one()) return number(1);
-    if (is_constant_named(ast_arg_at(base, 0), "I") && ast_arg_at(base, 1).try_rational()) {
-      const Rational exponent = ast_arg_at(base, 1).rational_value();
-      if (exponent.is_integer() && exponent.numerator().fits_long_long())
-        return power_of_i(exponent.numerator().to_long_long());
-    }
-  }
-  if (base.type() == identity_of(AlgebraicNodeType::Mul)) {
+  // Switch por família -> subtipo (Pow e Mul), cobrindo todos os itens de cada família.
+  switch (base.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(base.type().subtype)) {
+        case NumericNodeType::Rational: break;
+        case NumericNodeType::Complex: break;
+        case NumericNodeType::Approximate: break;
+        case NumericNodeType::Extended: break;
+        case NumericNodeType::SpecialFunction: break;
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(base.type().subtype)) {
+        case AtomicNodeType::Symbol: break;
+        case AtomicNodeType::Constant: break;
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(base.type().subtype)) {
+        case AlgebraicNodeType::Add: break;
+        case AlgebraicNodeType::Mul: {
+
     std::vector<Expression> factors;
     for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
       const Expression f = ast_arg_at(base, i);
@@ -82,6 +85,92 @@ std::optional<Expression> power_candidate(const Expression& base) {
       if (others.empty()) return number(1);
       return others.size() == 1 ? others.front() : make_mul(others);
     }
+        }
+          break;
+        case AlgebraicNodeType::Pow: {
+
+    // Base estendida: delega à tabela ÚNICA extended_pow_value (mesma de fold_pow).
+    if (is_extended(ast_arg_at(base, 0)) && ast_arg_at(base, 1).try_rational())
+      return extended_pow_value(extended_kind_of(ast_arg_at(base, 0)),
+                                ast_arg_at(base, 1).rational_value());
+    const auto base_rat = ast_arg_at(base, 0).try_rational();
+    // 0^a = 0 para a finito real provavelmente positivo (mesma regra de fold_pow).
+    if (base_rat && base_rat->is_zero() && !ast_arg_at(base, 1).try_rational()) {
+      if (const auto sign = is_finite_real_term(ast_arg_at(base, 1))
+                                ? finite_real_sign(ast_arg_at(base, 1))
+                                : std::nullopt)
+        if (*sign > 0) return number(0);
+    }
+    if (base_rat && base_rat->is_one()) return number(1);
+    if (is_constant_named(ast_arg_at(base, 0), "I") && ast_arg_at(base, 1).try_rational()) {
+      const Rational exponent = ast_arg_at(base, 1).rational_value();
+      if (exponent.is_integer() && exponent.numerator().fits_long_long())
+        return power_of_i(exponent.numerator().to_long_long());
+    }
+        }
+          break;
+        case AlgebraicNodeType::RootOf: break;
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(base.type().subtype)) {
+        case FunctionalNodeType::Fn: break;
+        case FunctionalNodeType::Lambda: break;
+        case FunctionalNodeType::Apply: break;
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(base.type().subtype)) {
+        case EvaluationNodeType::Hold: break;
+        case EvaluationNodeType::Inactive: break;
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(base.type().subtype)) {
+        case StructuralNodeType::List: break;
+        case StructuralNodeType::Piecewise: break;
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(base.type().subtype)) {
+        case CalculusNodeType::Derivative: break;
+        case CalculusNodeType::Integral: break;
+        case CalculusNodeType::Limit: break;
+        case CalculusNodeType::Sum: break;
+        case CalculusNodeType::Product: break;
+        case CalculusNodeType::Series: break;
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(base.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix: break;
+        case LinearAlgebraNodeType::Tensor: break;
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(base.type().subtype)) {
+        case LogicNodeType::Boolean: break;
+        case LogicNodeType::Relation: break;
+        case LogicNodeType::LogicalOp: break;
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:
+      switch (static_cast<QuantumNodeType>(base.type().subtype)) {
+        case QuantumNodeType::Commutator: break;
+        case QuantumNodeType::AntiCommutator: break;
+        case QuantumNodeType::Adjoint: break;
+        case QuantumNodeType::TensorProduct: break;
+        case QuantumNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Count: break;
   }
   return std::nullopt;
 }

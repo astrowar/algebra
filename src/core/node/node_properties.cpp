@@ -50,7 +50,8 @@ NodeProperty algebraic_properties(AlgebraicNodeType subtype) {
     case AlgebraicNodeType::Pow:
       return NodeProperty::HasChildren | NodeProperty::Evaluatable;
     case AlgebraicNodeType::RootOf:
-      return NodeProperty::HasChildren | NodeProperty::Evaluatable;
+      // Polinômio interno é átomo opaco: a dummy é variável ligada (NI-09).
+      return NodeProperty::HasChildren | NodeProperty::Evaluatable | NodeProperty::HasBoundVars;
     case AlgebraicNodeType::Count:
       return NodeProperty::None;
   }

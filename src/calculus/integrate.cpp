@@ -4298,13 +4298,19 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
   const auto upper = upper_bound.try_rational();
   if (!lower || !upper)
     return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds); // bordas que nao dobram em racional
+  // Bordas invertidas: os audits de polo assumem intervalo [min, max]; a FTC
+  // F(b)−F(a) já dá o sinal certo com as bordas originais, então só o gate e
+  // o split recebem o intervalo ordenado.
+  const bool reversed = *upper < *lower;
+  const Rational lo = reversed ? *upper : *lower;
+  const Rational hi = reversed ? *lower : *upper;
   bool algebraic_inconclusive = false;
-  if (const auto published = pole_gate_publication(expression, range.variable, *lower, *upper,
+  if (const auto published = pole_gate_publication(expression, range.variable, lo, hi,
                                                   algebraic_inconclusive, run.opts.principal_value))
     return *published;
   // Split de |·| por aditividade (3.011): abs(u) com u afim racional divide o intervalo nas
   // raízes e fecha por pedaços reescritos; ausência ⇒ caminho normal abaixo (recusa honesta).
-  if (const auto split = abs_split_definite(expression, range.variable, *lower, *upper,
+  if (const auto split = abs_split_definite(expression, range.variable, lo, hi,
                                             run.assumptions, run.opts))
     return *split;
   /* [QUAD-PARAM/2a] A face definida buscava a primitiva SEM as hipóteses nem as opções do chamador

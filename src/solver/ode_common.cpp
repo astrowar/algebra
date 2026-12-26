@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 #include "internal/ast_args.hpp"
+#include "internal/free_symbols.hpp"  // free_symbols_of: binder-aware (dono único)
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/calculus/differentiate.hpp"
@@ -32,13 +33,10 @@ bool residual_zero_basic(const Expression& candidate) {
 }
 
 void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
-  if (!expression) return;
-  if (auto identity = expression.try_symbol_identity()) {
-    if (std::find(out.begin(), out.end(), *identity) == out.end()) out.push_back(*identity);
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    collect_ids(ast_arg_at(expression, ast_arg_i), out);
-  }
+  // Binder-aware (NI-23/24): só símbolos LIVRES contam — parâmetros de Lambda,
+  // ligantes de cálculo e a dummy de RootOf não são nomes ocupados.
+  for (const Identifier& id : internal::free_symbols_of(expression))
+    if (std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
 }
 
 std::vector<std::pair<Identifier, Expression>> fresh_constants(

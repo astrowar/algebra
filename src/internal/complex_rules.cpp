@@ -30,7 +30,77 @@ std::vector<Expression> flat_factors(const Expression& expr, NodeIdentity kind) 
  * @return Candidata dobrada componente a componente, ou std::nullopt fora das formas com um ou dois Complex e demais fatores racionais.
  */
 std::optional<Expression> complex_candidate(const Expression& base) {
-  if (base.type() == identity_of(AlgebraicNodeType::Mul)) {
+  // Switch por família -> subtipo (Mul e Add), cobrindo todos os itens de cada família.
+  switch (base.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(base.type().subtype)) {
+        case NumericNodeType::Rational: break;
+        case NumericNodeType::Complex: break;
+        case NumericNodeType::Approximate: break;
+        case NumericNodeType::Extended: break;
+        case NumericNodeType::SpecialFunction: break;
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(base.type().subtype)) {
+        case AtomicNodeType::Symbol: break;
+        case AtomicNodeType::Constant: break;
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(base.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+
+    const std::vector<Expression> terms = flat_factors(base, identity_of(AlgebraicNodeType::Add));
+    bool has_complex = false;
+    bool all_complex_or_rat = true;
+    for (const Expression& term : terms) {
+      if (term.type() == identity_of(NumericNodeType::Complex)) {
+        has_complex = true;
+        if (ast_arg_count(term) != 2u) all_complex_or_rat = false;
+      } else if (!term.try_rational()) {
+        all_complex_or_rat = false;
+      }
+    }
+    if (has_complex && all_complex_or_rat) {
+      std::vector<Expression> re_parts, im_parts;
+      for (const Expression& term : terms) {
+        if (term.type() == identity_of(NumericNodeType::Complex)) {
+          // Aridade 2 ja garantida pelo loop acima (all_complex_or_rat).
+          re_parts.push_back(ast_arg_at(term, 0));
+          im_parts.push_back(ast_arg_at(term, 1));
+        } else {
+          re_parts.push_back(term);
+        }
+      }
+      // Soma componente a componente; somas puramente Racionais dobram já aqui
+      // (senão o candidato empata em custo com a entrada e apply_choice o rejeita).
+      auto summed = [](const std::vector<Expression>& parts) {
+        std::optional<Rational> total;
+        for (const Expression& part : parts) {
+          if (!part.try_rational()) {
+            total.reset();
+            break;
+          }
+          if (!total) total = *part.try_rational();
+          else *total = canon_rat_add(*total, *part.try_rational());
+        }
+        if (total) return canon_rat_expr(*total);
+        Expression acc = parts.front();
+        for (std::size_t k = 1; k < parts.size(); ++k) acc = make_add({acc, parts[k]});
+        return acc;
+      };
+      const Expression re = summed(re_parts);
+      const Expression im = summed(im_parts);
+      if (const auto im_rat = im.try_rational(); im_rat && im_rat->is_zero()) return re;
+      return complex_number(re, im);
+    }
+        }
+          break;
+        case AlgebraicNodeType::Mul: {
+
     const std::vector<Expression> factors = flat_factors(base, identity_of(AlgebraicNodeType::Mul));
     std::vector<const Expression*> complex_factors;
     Rational scalar(1);
@@ -83,54 +153,71 @@ std::optional<Expression> complex_candidate(const Expression& base) {
       };
       return complex_number(scaled(parts[0]), scaled(parts[1]));
     }
-  }
-  // Add com Complex + Racionais: funde componente a componente (Complex(1/2, √3/2) - 1
-  // -> Complex(-1/2, √3/2)). Sem isto, -(Complex - 1) não distribui.
-  if (base.type() == identity_of(AlgebraicNodeType::Add)) {
-    const std::vector<Expression> terms = flat_factors(base, identity_of(AlgebraicNodeType::Add));
-    bool has_complex = false;
-    bool all_complex_or_rat = true;
-    for (const Expression& term : terms) {
-      if (term.type() == identity_of(NumericNodeType::Complex)) {
-        has_complex = true;
-        if (ast_arg_count(term) != 2u) all_complex_or_rat = false;
-      } else if (!term.try_rational()) {
-        all_complex_or_rat = false;
-      }
-    }
-    if (has_complex && all_complex_or_rat) {
-      std::vector<Expression> re_parts, im_parts;
-      for (const Expression& term : terms) {
-        if (term.type() == identity_of(NumericNodeType::Complex)) {
-          // Aridade 2 ja garantida pelo loop acima (all_complex_or_rat).
-          re_parts.push_back(ast_arg_at(term, 0));
-          im_parts.push_back(ast_arg_at(term, 1));
-        } else {
-          re_parts.push_back(term);
         }
+          break;
+        case AlgebraicNodeType::Pow: break;
+        case AlgebraicNodeType::RootOf: break;
+        case AlgebraicNodeType::Count: break;
       }
-      // Soma componente a componente; somas puramente Racionais dobram já aqui
-      // (senão o candidato empata em custo com a entrada e apply_choice o rejeita).
-      auto summed = [](const std::vector<Expression>& parts) {
-        std::optional<Rational> total;
-        for (const Expression& part : parts) {
-          if (!part.try_rational()) {
-            total.reset();
-            break;
-          }
-          if (!total) total = *part.try_rational();
-          else *total = canon_rat_add(*total, *part.try_rational());
-        }
-        if (total) return canon_rat_expr(*total);
-        Expression acc = parts.front();
-        for (std::size_t k = 1; k < parts.size(); ++k) acc = make_add({acc, parts[k]});
-        return acc;
-      };
-      const Expression re = summed(re_parts);
-      const Expression im = summed(im_parts);
-      if (const auto im_rat = im.try_rational(); im_rat && im_rat->is_zero()) return re;
-      return complex_number(re, im);
-    }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(base.type().subtype)) {
+        case FunctionalNodeType::Fn: break;
+        case FunctionalNodeType::Lambda: break;
+        case FunctionalNodeType::Apply: break;
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(base.type().subtype)) {
+        case EvaluationNodeType::Hold: break;
+        case EvaluationNodeType::Inactive: break;
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(base.type().subtype)) {
+        case StructuralNodeType::List: break;
+        case StructuralNodeType::Piecewise: break;
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(base.type().subtype)) {
+        case CalculusNodeType::Derivative: break;
+        case CalculusNodeType::Integral: break;
+        case CalculusNodeType::Limit: break;
+        case CalculusNodeType::Sum: break;
+        case CalculusNodeType::Product: break;
+        case CalculusNodeType::Series: break;
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::LinearAlgebra:
+      switch (static_cast<LinearAlgebraNodeType>(base.type().subtype)) {
+        case LinearAlgebraNodeType::Matrix: break;
+        case LinearAlgebraNodeType::Tensor: break;
+        case LinearAlgebraNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Logic:
+      switch (static_cast<LogicNodeType>(base.type().subtype)) {
+        case LogicNodeType::Boolean: break;
+        case LogicNodeType::Relation: break;
+        case LogicNodeType::LogicalOp: break;
+        case LogicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Quantum:
+      switch (static_cast<QuantumNodeType>(base.type().subtype)) {
+        case QuantumNodeType::Commutator: break;
+        case QuantumNodeType::AntiCommutator: break;
+        case QuantumNodeType::Adjoint: break;
+        case QuantumNodeType::TensorProduct: break;
+        case QuantumNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Count: break;
   }
   return std::nullopt;
 }
