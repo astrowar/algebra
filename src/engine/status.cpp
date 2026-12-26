@@ -186,6 +186,107 @@ bool operation_is_stub(Operation operation) {
     case Operation::IntegrateOverRegion:   // SEM API publica -- gap formal documentado
       return true;
 
+    // Todas as demais foram medidas como resolvidas (probe por operação):
+    // listadas explicitamente para que um novo Operation force decisão aqui.
+    // Expansao
+    case Operation::Expand:
+    case Operation::ExpandAll:
+    // Fatoracao
+    case Operation::Factor:
+    case Operation::FactorTerms:
+    case Operation::FactorList:
+    case Operation::FactorComplete:
+    case Operation::FactorContentAndPrimitive:
+    // Simplificacao
+    case Operation::Simplify:
+    case Operation::Refine:
+    case Operation::CandidateForms:
+    case Operation::BestCandidate:
+    case Operation::FullSimplify:
+    // Expressoes racionais
+    case Operation::Together:
+    case Operation::Apart:
+    case Operation::Cancel:
+    case Operation::DomainRestrictions:
+    // Polinomios
+    case Operation::Collect:
+    case Operation::Coefficient:
+    case Operation::CoefficientList:
+    case Operation::CoefficientRules:
+    case Operation::MonomialList:
+    case Operation::TermsList:
+    case Operation::Exponent:
+    case Operation::Degree:
+    case Operation::PolynomialQuotient:
+    case Operation::PolynomialRemainder:
+    case Operation::PolynomialGcd:
+    // Estrutura
+    case Operation::Numerator:
+    case Operation::Denominator:
+    case Operation::Part:
+    case Operation::First:
+    case Operation::Last:
+    case Operation::PartPath:
+    case Operation::Length:
+    case Operation::Substitute:
+    // Trigonometria, conversoes, especiais e complexos
+    case Operation::TrigExpand:
+    case Operation::TrigFactor:
+    case Operation::TrigReduce:
+    case Operation::TrigToExp:
+    case Operation::PowerExpand:
+    // Padroes e reescrita
+    case Operation::MatchQ:
+    case Operation::ReplaceAll:
+    case Operation::ReplacePart:
+    case Operation::ReplaceAtLevels:
+    // Avaliacao e motor de regras
+    case Operation::HeadOf:
+    case Operation::Hold:
+    case Operation::IsHeld:
+    case Operation::MapAtLevels:
+    case Operation::MapThread:
+    case Operation::ApplyToArgs:
+    case Operation::ApplyAtLevels:
+    case Operation::RebuildNode:
+    case Operation::Nest:
+    case Operation::NestList:
+    case Operation::NestWhile:
+    case Operation::FoldLeft:
+    case Operation::SelectSubexpressions:
+    case Operation::MapTerms:
+    case Operation::ComposeFunctions:
+    case Operation::DerivativeOperator:
+    case Operation::IsDerivative:
+    case Operation::DerivativeOrders:
+    case Operation::TotalOrder:
+    case Operation::OperatorForm:
+    case Operation::ExtendedValue:
+    case Operation::CustomFunction:
+    case Operation::InactiveTerm:
+    case Operation::PiecewiseTerm:
+    case Operation::DifferentiateMixed:
+    case Operation::LimitNested:
+    case Operation::IntegrateIterated:
+    case Operation::Solve:
+    case Operation::SolveValues:
+    case Operation::ReduceEquations:
+    case Operation::FindInstance:
+    case Operation::NRoots:
+    case Operation::RootOf:
+    case Operation::NIntegrate:
+    case Operation::Differentiate:
+    case Operation::IntegrateWithOptions:
+    case Operation::Integrate:
+    case Operation::DefiniteIntegral:
+    case Operation::Limit:
+    case Operation::TaylorSeries:
+    case Operation::NormalSeries:
+    case Operation::ComposeSeries:
+    case Operation::HasResidualTerm:
+    case Operation::SeriesExpansion:
+    case Operation::EvaluateNumeric:
+    case Operation::Transform:
     default:
       return false;
   }

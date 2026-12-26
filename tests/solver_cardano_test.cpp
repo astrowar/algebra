@@ -85,6 +85,21 @@ bool eval_trig(const Expression& e, double& out) {
       if (e.fn_kind() == FnKind::ArcCos) { out = std::acos(arg); return true; }
       return false;
     }
+    // Fora das formas de Cardano: sem avaliação (false). Rational é tratado
+    // antes do switch; aqui entra só para o switch ser exaustivo.
+    case NodeType::Rational:
+    case NodeType::Symbol:
+    case NodeType::Numeric:
+    case NodeType::Lambda:
+    case NodeType::Apply:
+    case NodeType::Hold:
+    case NodeType::List:
+    case NodeType::Derivative:
+    case NodeType::Extended:
+    case NodeType::Piecewise:
+    case NodeType::Inactive:
+    case NodeType::RootOf:
+    case NodeType::Complex:
     default: return false;
   }
 }

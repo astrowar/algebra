@@ -612,12 +612,49 @@ FnDigitization fn_double_2arg_polygamma(double a, double b) {
 
 FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
   switch (kind) {
-
-    case FnKind::IndefiniteIntegral:
     case FnKind::ZetaDeriv: return fn_double_2arg_zeta_deriv(a, b);
     case FnKind::Beta: return fn_double_2arg_beta(a, b);
     case FnKind::Binomial: return fn_double_2arg_binomial(a, b);
     case FnKind::PolyGamma: return fn_double_2arg_polygamma(a, b);
+    // Demais FnKind: nenhum é digitizável com dois doubles — IndefiniteIntegral
+    // (integrando+variável) não é um par numérico; os unários e os relacionais
+    // não têm forma bivariada. Unsupported é a resposta honesta para todos.
+    case FnKind::None:
+    case FnKind::Sin:
+    case FnKind::Cos:
+    case FnKind::Tan:
+    case FnKind::ArcSin:
+    case FnKind::ArcCos:
+    case FnKind::ArcTan:
+    case FnKind::Sinh:
+    case FnKind::Cosh:
+    case FnKind::Tanh:
+    case FnKind::Exp:
+    case FnKind::Log:
+    case FnKind::Gamma:
+    case FnKind::Abs:
+    case FnKind::Erf:
+    case FnKind::Floor:
+    case FnKind::Sign:
+    case FnKind::EvEqual:
+    case FnKind::EvNotEqual:
+    case FnKind::EvLess:
+    case FnKind::EvGreater:
+    case FnKind::EvAnd:
+    case FnKind::EvOr:
+    case FnKind::EvNot:
+    case FnKind::BigO:
+    case FnKind::EvGreaterEq:
+    case FnKind::EvLessEq:
+    case FnKind::Sum:
+    case FnKind::Product:
+    case FnKind::HarmonicNumber:
+    case FnKind::Zeta:
+    case FnKind::Si:
+    case FnKind::Ei:
+    case FnKind::LambertW:
+    case FnKind::LambertWm1:
+    case FnKind::IndefiniteIntegral:
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   }
 }
@@ -739,6 +776,8 @@ std::optional<double> fn_double(FnKind kind, double arg) {
                                           : std::optional<double>(0.0);
     case FnKind::Erf: return std::erf(arg);
     case FnKind::Floor: return std::floor(arg);
+    case FnKind::LambertW: return lambert_w_principal(arg);
+    case FnKind::LambertWm1: return lambert_w_minus1(arg);
     case FnKind::Si: return si_series(arg);
     case FnKind::Ei: return ei_series(arg);
     case FnKind::Zeta: return zeta_euler_maclaurin(arg);
@@ -757,14 +796,28 @@ std::optional<double> fn_double(FnKind kind, double arg) {
                                                  : std::nullopt;
     }
 
+    // Não avaliáveis nesta camada (nullopt honesto): None, relacionais Ev*,
+    // BigO, Sum/Product simbólicos, ZetaDeriv e as bivariadas (Binomial/PolyGamma/
+    // Beta) e IndefiniteIntegral — todas fora do escopo 1-arg desta função.
+    case FnKind::None:
+    case FnKind::EvEqual:
+    case FnKind::EvNotEqual:
+    case FnKind::EvLess:
+    case FnKind::EvGreater:
+    case FnKind::EvAnd:
+    case FnKind::EvOr:
+    case FnKind::EvNot:
+    case FnKind::BigO:
+    case FnKind::EvGreaterEq:
+    case FnKind::EvLessEq:
+    case FnKind::Sum:
+    case FnKind::Product:
     case FnKind::Binomial:
-
     case FnKind::PolyGamma:
-
     case FnKind::Beta:
-
+    case FnKind::ZetaDeriv:
     case FnKind::IndefiniteIntegral:
-    default: return std::nullopt;   // Ei/PolyGamma: sem avaliação numérica nesta fatia
+    default: return std::nullopt;
   }
 }
 

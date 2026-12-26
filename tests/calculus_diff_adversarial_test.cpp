@@ -140,9 +140,54 @@ double eval_at(const Expression& e, double pt) {
         case FnKind::Sinh: return std::sinh(u);
         case FnKind::Cosh: return std::cosh(u);
         case FnKind::Tanh: return std::tanh(u);
-        default:           return NAN;   // fora do subconjunto numérico witnessado
+        // Fora do subconjunto numérico witnessado: NAN (ausência honesta).
+        case FnKind::None:
+        case FnKind::ArcSin:
+        case FnKind::ArcCos:
+        case FnKind::ArcTan:
+        case FnKind::Gamma:
+        case FnKind::Abs:
+        case FnKind::Erf:
+        case FnKind::Floor:
+        case FnKind::Sign:
+        case FnKind::EvEqual:
+        case FnKind::EvNotEqual:
+        case FnKind::EvLess:
+        case FnKind::EvGreater:
+        case FnKind::EvAnd:
+        case FnKind::EvOr:
+        case FnKind::EvNot:
+        case FnKind::BigO:
+        case FnKind::EvGreaterEq:
+        case FnKind::EvLessEq:
+        case FnKind::Sum:
+        case FnKind::Product:
+        case FnKind::Binomial:
+        case FnKind::HarmonicNumber:
+        case FnKind::Zeta:
+        case FnKind::PolyGamma:
+        case FnKind::Beta:
+        case FnKind::Si:
+        case FnKind::Ei:
+        case FnKind::LambertW:
+        case FnKind::LambertWm1:
+        case FnKind::ZetaDeriv:
+        case FnKind::IndefiniteIntegral:
+        default:           return NAN;
       }
     }
+    // Fora do subconjunto numérico witnessado: NAN (ausência honesta).
+    case NodeType::Constant:
+    case NodeType::Lambda:
+    case NodeType::Apply:
+    case NodeType::Hold:
+    case NodeType::List:
+    case NodeType::Derivative:
+    case NodeType::Extended:
+    case NodeType::Piecewise:
+    case NodeType::Inactive:
+    case NodeType::RootOf:
+    case NodeType::Complex:
     default: return NAN;
   }
 }
