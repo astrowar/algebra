@@ -796,9 +796,30 @@ Expression normalize_container(const Expression& root, ContainerSelfRule self_ru
   // e vale para TODO contêiner (piragráficas/peel/produto-soma são regras POR NÓ de qualquer
   // tipo; cada uma guarda seu próprio formato internamente).
   Expression reconstructed = root;
-  if (type == NodeType::Add) reconstructed = make_add(rebuilt);
-  else if (type == NodeType::Mul) reconstructed = make_mul(rebuilt);
-  else reconstructed = make_pow(rebuilt[0], rebuilt[1]);
+  switch (type) {
+    case NodeType::Add: reconstructed = make_add(rebuilt); break;
+    case NodeType::Mul: reconstructed = make_mul(rebuilt); break;
+    case NodeType::Pow:
+      reconstructed = make_pow(rebuilt[0], rebuilt[1]);
+      break;
+    case NodeType::Rational:
+    case NodeType::Symbol:
+    case NodeType::Constant:
+    case NodeType::Fn:
+    case NodeType::Lambda:
+    case NodeType::Apply:
+    case NodeType::Hold:
+    case NodeType::List:
+    case NodeType::Derivative:
+    case NodeType::Extended:
+    case NodeType::Piecewise:
+    case NodeType::Inactive:
+    case NodeType::RootOf:
+    case NodeType::Complex:
+    case NodeType::Numeric:
+    default:
+      break;  // fora de Add/Mul/Pow: sem reconstrucao (root inalterado)
+  }
   if (const auto hit = self_rule(reconstructed)) return *hit;
   if (!changed) return root;
   return reconstructed;

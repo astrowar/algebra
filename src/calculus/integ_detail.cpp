@@ -844,10 +844,29 @@ std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   if (calc_detail::free_of(e, var)) return ExprPoly{e};
   std::vector<Expression> children;
   NodeType kind = e.type();
-  if (kind == NodeType::Add || kind == NodeType::Mul) canon_flatten(e, kind, children);
-  else if (kind == NodeType::Pow) children = {ast_arg_at(e, 0)};
-  else if (kind == NodeType::Symbol && expr_equal(e, var)) return ExprPoly{number(0), number(1)};
-  else return std::nullopt;
+  switch (kind) {
+    case NodeType::Add:
+    case NodeType::Mul: canon_flatten(e, kind, children); break;
+    case NodeType::Pow: children = {ast_arg_at(e, 0)}; break;
+    case NodeType::Symbol:
+      if (expr_equal(e, var)) return ExprPoly{number(0), number(1)};
+      return std::nullopt;
+    case NodeType::Rational:
+    case NodeType::Constant:
+    case NodeType::Fn:
+    case NodeType::Lambda:
+    case NodeType::Apply:
+    case NodeType::Hold:
+    case NodeType::List:
+    case NodeType::Derivative:
+    case NodeType::Extended:
+    case NodeType::Piecewise:
+    case NodeType::Inactive:
+    case NodeType::RootOf:
+    case NodeType::Complex:
+    case NodeType::Numeric:
+    default: return std::nullopt;
+  }
   std::optional<ExprPoly> acc;
   for (const Expression& child : children) {
     const auto part = read_poly(child, var);

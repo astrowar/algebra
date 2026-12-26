@@ -606,14 +606,19 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       }
     }
     bool holds;
-    if (order == OrderResult::Less) {
-      holds = (relation == Relation::Less || relation == Relation::LessEqual);
-    } else if (order == OrderResult::Greater) {
-      holds = (relation == Relation::Greater || relation == Relation::GreaterEqual);
-    } else if (order == OrderResult::Equal) {
-      holds = relation_includes_zero(relation);
-    } else {
-      return "constant_order_not_decidable";
+    switch (order) {
+      case OrderResult::Less:
+        holds = (relation == Relation::Less || relation == Relation::LessEqual);
+        break;
+      case OrderResult::Greater:
+        holds = (relation == Relation::Greater || relation == Relation::GreaterEqual);
+        break;
+      case OrderResult::Equal:
+        holds = relation_includes_zero(relation);
+        break;
+      case OrderResult::NotComparable:
+      default:
+        return "constant_order_not_decidable";
     }
     if (holds) {
       result.pieces.push_back(ineq_full_line_piece(variable));

@@ -143,24 +143,31 @@ RuleOutcome scale_both_sides(const InequalityConstraint& constraint, const Expre
   const Sign sign = sign_of(condition_source, hypotheses);
   Relation relation = constraint.relation;
   Assumptions conditions;
-  if (sign == Sign::Positive) {
-    conditions = assumptions({positive(condition_source)});  // condição suficiente PUBLICADA
-    // positive implica nonzero (domínio da divisão)
-  } else if (sign == Sign::Negative) {
-    // §4: c<0 INVERTE o sentido — inversão legitimada pela condição de sinal estabelecida.
-    relation = relation_reverse(relation);
-    conditions = assumptions({less(condition_source, number(0))});
-  } else if (sign == Sign::Zero) {
-    // §4 tabela: c=0 colapsa a estrita (ac=bc) e invalida divisão.
-    return refused(FailureKind::InvalidArgument,
-                   kind == ScaleKind::Multiply ? "zero_multiplier_collapse" : "zero_divisor",
-                   constraint);
-  } else {
-    // Unknown/NonNegative/NonPositive/NonZero: >=0 ainda ADMITE zero (colapso) e <=0 idem;
-    // !=0 não dá direção. Sem sinal ESTRITO estabelecido não há regra sonora (§4).
-    return refused(FailureKind::NotSupported,
-                   kind == ScaleKind::Multiply ? "multiplier_sign_unknown" : "divisor_sign_unknown",
-                   constraint);
+  switch (sign) {
+    case Sign::Positive:
+      conditions = assumptions({positive(condition_source)});  // condição suficiente PUBLICADA
+      // positive implica nonzero (domínio da divisão)
+      break;
+    case Sign::Negative:
+      // §4: c<0 INVERTE o sentido — inversão legitimada pela condição de sinal estabelecida.
+      relation = relation_reverse(relation);
+      conditions = assumptions({less(condition_source, number(0))});
+      break;
+    case Sign::Zero:
+      // §4 tabela: c=0 colapsa a estrita (ac=bc) e invalida divisão.
+      return refused(FailureKind::InvalidArgument,
+                     kind == ScaleKind::Multiply ? "zero_multiplier_collapse" : "zero_divisor",
+                     constraint);
+    case Sign::NonPositive:
+    case Sign::NonNegative:
+    case Sign::NonZero:
+    case Sign::Unknown:
+    default:
+      // >=0 ainda ADMITE zero (colapso) e <=0 idem; !=0 não dá direção.
+      // Sem sinal ESTRITO estabelecido não há regra sonora (§4).
+      return refused(FailureKind::NotSupported,
+                     kind == ScaleKind::Multiply ? "multiplier_sign_unknown" : "divisor_sign_unknown",
+                     constraint);
   }
   const InequalityConstraint result =
       make_constraint(make_mul({constraint.lhs, factor}), relation,
@@ -321,17 +328,24 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
           return true;
       return false;
     };
-    if (sign == Sign::Zero)
-      return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
-    if (sign == Sign::Positive) {
-      conditions = assumptions({positive(coefficient)});
-      sign_basis = positive_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
-    } else if (sign == Sign::Negative) {
-      relation = relation_reverse(relation);
-      conditions = assumptions({less(coefficient, number(0))});
-      sign_basis = negative_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
-    } else {
-      return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
+    switch (sign) {
+      case Sign::Zero:
+        return refused(FailureKind::InvalidArgument, "coefficient_vanishes", constraint);
+      case Sign::Positive:
+        conditions = assumptions({positive(coefficient)});
+        sign_basis = positive_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
+        break;
+      case Sign::Negative:
+        relation = relation_reverse(relation);
+        conditions = assumptions({less(coefficient, number(0))});
+        sign_basis = negative_hypothesis() ? "sinal_via_hipotese" : "sinal_estabelecido";
+        break;
+      case Sign::NonPositive:
+      case Sign::NonNegative:
+      case Sign::NonZero:
+      case Sign::Unknown:
+      default:
+        return refused(FailureKind::NotSupported, "multiplier_sign_unknown", constraint);
     }
   }
   // PROVA DA FORMA ISOLADA (álgebra afim exata; aditividade §3 sem condição de sinal nos elos

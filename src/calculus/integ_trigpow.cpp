@@ -295,11 +295,32 @@ Expression hyperbolic_definition_pass(const Expression& node) {
   if (changed) {
     // FOLD+EXPAND nas reconstruções: o colapso de denominadores (cosh−sinh → e^{−x}) exige
     // DISTRIBUTIVIDADE antes da fusão de monômios exponenciais compartilhados.
-    if (type == NodeType::Add) out = calc_detail::fold_exact(expand(make_add(rebuilt)));
-    else if (type == NodeType::Mul) out = calc_detail::fold_exact(expand(make_mul(rebuilt)));
-    else if (type == NodeType::Pow)
-      out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
-    else out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
+    switch (type) {
+      case NodeType::Add: out = calc_detail::fold_exact(expand(make_add(rebuilt))); break;
+      case NodeType::Mul: out = calc_detail::fold_exact(expand(make_mul(rebuilt))); break;
+      case NodeType::Pow:
+        out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
+        break;
+      case NodeType::Fn:
+        out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
+        break;
+      case NodeType::Rational:
+      case NodeType::Symbol:
+      case NodeType::Constant:
+      case NodeType::Lambda:
+      case NodeType::Apply:
+      case NodeType::Hold:
+      case NodeType::List:
+      case NodeType::Derivative:
+      case NodeType::Extended:
+      case NodeType::Piecewise:
+      case NodeType::Inactive:
+      case NodeType::RootOf:
+      case NodeType::Complex:
+      case NodeType::Numeric:
+      default:
+        break;  // fora de Add/Mul/Pow/Fn: sem reconstrucao (node inalterado)
+    }
   }
   return hyperbolic_definition_node(out);
 }

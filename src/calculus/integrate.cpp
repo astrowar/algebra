@@ -3039,9 +3039,12 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
       calc_integ::transcendental_pole_verdict(expression, var, lower, upper);
   if (verdict == TransPoleVerdict::Clear) return std::nullopt;   // continuidade provada: segue
   IntegrationResult outcome;
-  if (verdict == TransPoleVerdict::Pole && !principal_value_opt_in)
-    outcome.status = IntegrationStatus::Divergent;   // polo de ordem inteira: divergência É o resultado
-  else if (verdict == TransPoleVerdict::Pole) {
+  switch (verdict) {
+    case TransPoleVerdict::Pole:
+      if (!principal_value_opt_in) {
+        outcome.status = IntegrationStatus::Divergent;  // polo de ordem inteira: divergência É o resultado
+        break;
+      } {
     // [OAD-104 / owner ruling option C] CAPACITY channel separated from the MATHEMATICAL DIVERGENCE
     // channel. With an explicitly requested principal value the question is no longer "is there a pole?"
     // but "can symmetric exclusion cancel the logarithmic term?". An ODD total order admits the PV, and
@@ -3059,8 +3062,16 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                  "this engine - named capability refusal, never a divergence claim about the integrand");
       outcome = missing(FailureKind::NotSupported);
     }
-  } else
-    outcome = missing(FailureKind::NotSupported);    // recusa nomeada: continuidade não provável
+      }
+      break;
+    case TransPoleVerdict::Uncertain:
+      outcome = missing(FailureKind::NotSupported);  // recusa nomeada: continuidade não provável
+      break;
+    case TransPoleVerdict::Clear:  // inatingível: Clear retornou acima (nullopt)
+    default:
+      outcome = missing(FailureKind::NotSupported);
+      break;
+  }
   TRACE_STEP("integration/dec55_trans_guard", expression, outcome.value,
              "DEC-55: guard transcendentais da FTC (rede pi/2+pi*k via catalogacao)");
   return outcome;
