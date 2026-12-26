@@ -1,0 +1,9 @@
+{
+  "generated_at": "2026-12-26T15:41:34.542974+00:00",
+  "exe": "ui/build-adapter/smu_adapter",
+  "seeds": 77,
+  "mutators": 23,
+  "prelude_mutators": 4,
+  "variants_tested": 621,
+  "findings": []
+}
