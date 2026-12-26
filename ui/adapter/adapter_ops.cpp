@@ -1536,13 +1536,69 @@ sm_status op_eval_at(const char* const* argv, int argc, sm_result* out) {
   return SYM_OP_OK;
 }
 
+/* [EQ/LIST] Fallback de leitura para os dois argumentos de eq(): 'list(a,b,...)'
+ * e 'eval(e)' são faces de COMANDO (tabela da sessão), não nomes do catálogo
+ * do parser — text_to_expr os recusa como 'unknown function name', então
+ * eq(grad(...), list(2*x,2*y)) falhava. Aqui só o topo do argumento é
+ * desempacotado (itens convertidos recursivamente); a fronteira dump do
+ * parser (c31) segue intacta fora do eq. */
+static bool eq_arg_fallback(const char* text, Expression* out) {
+  if (text == nullptr) return false;
+  const std::string t(text);
+  auto has_outer_call = [&](const char* name) {
+    if (t.rfind(name, 0) != 0) return false;
+    const std::size_t open = 4u;  /* 'list(' e 'eval(' têm o mesmo comprimento */
+    if (open >= t.size() || t[open] != '(') return false;
+    int depth = 0;
+    for (std::size_t i = open; i < t.size(); ++i) {
+      if (t[i] == '(') ++depth;
+      else if (t[i] == ')') {
+        --depth;
+        if (depth == 0) return i + 1u == t.size();
+      }
+    }
+    return false;
+  };
+  if (has_outer_call("list")) {
+    std::vector<Expression> items;
+    int depth = 0;
+    std::size_t start = 5u;
+    for (std::size_t i = 5u; i < t.size(); ++i) {
+      if (t[i] == '(' || t[i] == '[') ++depth;
+      else if (t[i] == ')' || t[i] == ']') --depth;
+      else if (t[i] == ',' && depth == 0) {
+        Expression item;
+        sm_err_cat c = SYM_ERR_NONE;
+        if (!text_to_expr(t.substr(start, i - start).c_str(), &item, &c)) return false;
+        items.push_back(item);
+        start = i + 1u;
+      }
+    }
+    Expression last;
+    sm_err_cat c = SYM_ERR_NONE;
+    if (!text_to_expr(t.substr(start, t.size() - start - 1u).c_str(), &last, &c)) return false;
+    items.push_back(last);
+    *out = list(items);
+    return true;
+  }
+  if (has_outer_call("eval")) {
+    Expression inner;
+    sm_err_cat c = SYM_ERR_NONE;
+    if (!text_to_expr(t.substr(5u, t.size() - 6u).c_str(), &inner, &c)) return false;
+    *out = inner;
+    return true;
+  }
+  return false;
+}
+
 sm_status op_equivalent(const char* const* argv, int argc, sm_result* out) {
   Expression l, r;
   sm_err_cat cat = SYM_ERR_NONE;
   bool decided = false;
   bool too_big = false;
-  if (argc != 2 || !text_to_expr(argv[0], &l, &cat) ||
-      !text_to_expr(argv[1], &r, &cat)) {
+  if (argc != 2 ||
+      !(text_to_expr(argv[0], &l, &cat) || eq_arg_fallback(argv[0], &l)) ||
+      !(text_to_expr(argv[1], &r, &cat) || eq_arg_fallback(argv[1], &r))) {
     return SYM_OP_INVALID_ARG;
   }
 

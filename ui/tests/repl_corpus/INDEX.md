@@ -2477,3 +2477,11 @@ idem `multiplicity_of_gauss`. `roots((x-1)^3,x)` já fechava antes.
 Agora: `NotSupported` com `reason=no_sign_change_in_bracket` (registrado em
 `failure_matrix.hpp`), publicado nas duas rotas (CMD e expressão). Bracket
 com sinal trocado segue convergindo.
+
+## 466_eq_list_eval_aninhados
+`eq()` aceitava só faces de expressão no argumento; `list(...)`/`eval(...)`
+(materiais de comando, fora do catálogo do parser) davam "unknown function
+name" — eq(grad(...), list(2*x,2*y)) falhava. O `preflight_argument` agora
+deixa passar chamadas de topo `list(`/`eval(` e o `op_equivalent` desempacota
+o topo (itens convertidos recursivamente); a fronteira dump do parser (133)
+segue recusando fora do `eq`.

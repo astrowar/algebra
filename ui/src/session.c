@@ -535,6 +535,17 @@ static bool preflight_argument(sm_session* s, const char* text, unsigned col) {
   if (root != (sm_u16)-1) {
     return true;
   }
+  /* [EQ/LIST] Chamada de topo 'list(' / 'eval(' não é nome do catálogo do
+   * parser, mas é face de comando legítima: o op destino valida o conteúdo
+   * (eq tem fallback próprio; demais ops recusam via text_to_expr). Sem
+   * isto, eq(grad(...), list(2*x,2*y)) morria aqui antes do motor. */
+  if (ctx.err.cat == SYM_ERR_UNKNOWN_NAME &&
+      ((text[0] == 'l' && text[1] == 'i' && text[2] == 's' && text[3] == 't' &&
+        text[4] == '(') ||
+       (text[0] == 'e' && text[1] == 'v' && text[2] == 'a' && text[3] == 'l' &&
+        text[4] == '('))) {
+    return true;
+  }
   {
     const char* catname = "sintaxe";
     switch (ctx.err.cat) {

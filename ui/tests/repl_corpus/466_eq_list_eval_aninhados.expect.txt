@@ -1,0 +1,4 @@
+eq(grad(x^2+y^2,[x,y]),list(2*x,2*y))[exato] <decidido> verdadeiro
+eq(eval(x^2),x^2)[exato] <decidido> verdadeiro
+eq(list(2*x,2*y),list(2*x,2*y))[exato] <decidido> verdadeiro
+q[exato] q
