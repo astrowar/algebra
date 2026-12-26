@@ -975,7 +975,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       double worst = 0.0;
       for (const double endpoint : {lo, hi}) {
         if (endpoint == 0.0) return FnErrorBound{true};
-        const auto digitized = num_detail::fn_double(kind, endpoint);
+        const auto digitized = num_detail::digitize_fn(kind, endpoint);
         if (digitized.status != num_detail::FnDigitization::Status::Value || digitized.value == -1.0)
           return FnErrorBound{true};
         worst = std::max(worst, std::fabs(digitized.value / (endpoint * (1.0 + digitized.value))));
@@ -1212,7 +1212,7 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
       if (arg_track.complex_ok || !arg_track.approx_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);
       const num_detail::FnDigitization digitized =
-          num_detail::fn_double(kind, arg_track.approx_value);
+          num_detail::digitize_fn(kind, arg_track.approx_value);
       if (digitized.status == num_detail::FnDigitization::Status::Unsupported) {
         const std::string_view name = fn_kind_name(node.fn_kind());
         return numv_step_fail(NumvRefusal::FunctionOutsideRoute,

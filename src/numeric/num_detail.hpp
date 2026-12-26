@@ -43,7 +43,7 @@ struct FnDigitization {
  * @param arg argumento real.
  * @return FnDigitization com status Value, Unsupported ou DomainError.
  */
-FnDigitization fn_double(FnKind kind, double arg);
+FnDigitization digitize_fn(FnKind kind, double arg);
 
 /**
  * @details Digitaliza uma função bivariada FnKind em double.

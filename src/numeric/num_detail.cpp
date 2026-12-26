@@ -201,7 +201,7 @@ std::optional<double> harmonic_number_value(double arg) {
   return *psi_next - *psi_one;
 }
 
-FnDigitization fn_double(FnKind kind, double arg) {
+FnDigitization digitize_fn(FnKind kind, double arg) {
   if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
   const double magnitude = std::fabs(arg);
   if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
@@ -235,7 +235,7 @@ FnDigitization fn_double(FnKind kind, double arg) {
       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
   static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
-                "fn_double: tabela stdlib fora de sincronia com FnKind");
+                "digitize_fn: tabela stdlib fora de sincronia com FnKind");
   const std::size_t index = static_cast<std::size_t>(kind);
   if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
     return FnDigitization{FnDigitization::Status::Unsupported};
@@ -244,9 +244,6 @@ FnDigitization fn_double(FnKind kind, double arg) {
                           arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0};
   }
   const double result = kStdlib[index](arg);
-  if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
-  return FnDigitization{FnDigitization::Status::Value, result};
-
   if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
   return FnDigitization{FnDigitization::Status::Value, result};
 }
@@ -750,93 +747,24 @@ std::optional<double> combine(const std::vector<Expression>& args, const Express
   return acc;
 }
 
-std::optional<double> si_series(double x);   // definido abaixo (série de Taylor de Si)
-
 /**
  * @details Avalia FnKind em double, devolvendo std::nullopt quando não avaliável.
  * @return Valor em double, ou std::nullopt para domínio, não convergência ou função fora da fatia.
  */
 std::optional<double> fn_double(FnKind kind, double arg) {
-  switch (kind) {
-    case FnKind::Sin: return std::sin(arg);
-    case FnKind::Cos: return std::cos(arg);
-    case FnKind::Tan: return std::tan(arg);
-    case FnKind::ArcSin: return std::asin(arg);
-    case FnKind::ArcCos: return std::acos(arg);
-    case FnKind::ArcTan: return std::atan(arg);
-    case FnKind::Sinh: return std::sinh(arg);
-    case FnKind::Cosh: return std::cosh(arg);
-    case FnKind::Tanh: return std::tanh(arg);
-    case FnKind::Exp: return std::exp(arg);
-    case FnKind::Log: return arg > 0.0 ? std::optional<double>(std::log(arg)) : std::nullopt;
-    case FnKind::Gamma: return std::tgamma(arg);
-    case FnKind::Abs: return std::fabs(arg);
-    case FnKind::Sign: return arg > 0.0 ? std::optional<double>(1.0)
-                              : arg < 0.0 ? std::optional<double>(-1.0)
-                                          : std::optional<double>(0.0);
-    case FnKind::Erf: return std::erf(arg);
-    case FnKind::Floor: return std::floor(arg);
-    case FnKind::LambertW: return lambert_w_principal(arg);
-    case FnKind::LambertWm1: return lambert_w_minus1(arg);
-    case FnKind::Si: return si_series(arg);
-    case FnKind::Ei: return ei_series(arg);
-    case FnKind::Zeta: return zeta_euler_maclaurin(arg);
-    case FnKind::HarmonicNumber: {
-      if (!std::isfinite(arg) || arg < 0.0) return std::nullopt;
-      if (arg == std::floor(arg)) {
-        if (arg > 1000000.0) return std::nullopt;
-        double harmonic = 0.0;
-        for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
-        return harmonic;
-      }
-      const auto psi_next = digamma_real(arg + 1.0);
-      const auto psi_one = digamma_real(1.0);
-      if (!psi_next || !psi_one) return std::nullopt;
-      return std::isfinite(*psi_next - *psi_one) ? std::optional<double>(*psi_next - *psi_one)
-                                                 : std::nullopt;
-    }
-
-    // Não avaliáveis nesta camada (nullopt honesto): None, relacionais Ev*,
-    // BigO, Sum/Product simbólicos, ZetaDeriv e as bivariadas (Binomial/PolyGamma/
-    // Beta) e IndefiniteIntegral — todas fora do escopo 1-arg desta função.
-    case FnKind::None:
-    case FnKind::EvEqual:
-    case FnKind::EvNotEqual:
-    case FnKind::EvLess:
-    case FnKind::EvGreater:
-    case FnKind::EvAnd:
-    case FnKind::EvOr:
-    case FnKind::EvNot:
-    case FnKind::BigO:
-    case FnKind::EvGreaterEq:
-    case FnKind::EvLessEq:
-    case FnKind::Sum:
-    case FnKind::Product:
-    case FnKind::Binomial:
-    case FnKind::PolyGamma:
-    case FnKind::Beta:
-    case FnKind::ZetaDeriv:
-    case FnKind::IndefiniteIntegral:
-    default: return std::nullopt;
-  }
+  // Adaptador: o roteador unico de digitizacao 1-arg e digitize_fn acima
+  // (tabela stdlib + helpers especiais + checagens de dominio). Nao duplicar
+  // aqui: esta versao apenas projeta Value -> optional<double>, ausencia -> nullopt.
+  const FnDigitization digitized = digitize_fn(kind, arg);
+  return digitized.status == FnDigitization::Status::Value
+             ? std::optional<double>(digitized.value)
+             : std::nullopt;
 }
 
 /**
  * @details Calcula Si(x) por série de Taylor.
  * @return Valor de Si(x), ou std::nullopt para x não finito ou não convergente.
  */
-std::optional<double> si_series(double x) {
-  if (!std::isfinite(x)) return std::nullopt;
-  double term = x;   // k = 0: x/(1·1!)
-  double sum = term;
-  for (int k = 0; k < 120; ++k) {
-    const double kk = static_cast<double>(k);
-    term = -term * (x * x) * (2.0 * kk + 1.0) / ((2.0 * kk + 2.0) * (2.0 * kk + 3.0) * (2.0 * kk + 3.0));
-    sum += term;
-    if (std::fabs(term) < 1e-15 * (1.0 + std::fabs(sum))) return sum;
-  }
-  return std::nullopt;
-}
 
 // Caminho EXATO por nó: Adição/Multiplicação reduzem via canon_rat_* (única aritmética racional do
 // projeto); o que foge da trajetória demonstrável devolve nullopt em vez de aproximar.

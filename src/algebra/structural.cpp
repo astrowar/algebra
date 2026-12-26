@@ -651,7 +651,7 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
 std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
   const DoubleView v = as_double(arg);
   if (!v.ok) return std::nullopt;
-  const num_detail::FnDigitization digitized = num_detail::fn_double(kind, v.value);
+  const num_detail::FnDigitization digitized = num_detail::digitize_fn(kind, v.value);
   switch (digitized.status) {
     case num_detail::FnDigitization::Status::Value: return approximate(Numeric{digitized.value});
     case num_detail::FnDigitization::Status::DomainError: return Expression();
