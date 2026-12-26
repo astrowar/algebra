@@ -33,6 +33,19 @@ bool identity_in_range(NodeIdentity identity) {
   return count > 0 && static_cast<std::size_t>(identity.subtype) < count;
 }
 
+bool family_is_valid(NodeFamily family) {
+  return family != NodeFamily::Count &&
+         static_cast<std::uint8_t>(family) < static_cast<std::uint8_t>(NodeFamily::Count);
+}
+
+bool subtype_in_range(NodeFamily family, std::uint16_t subtype) {
+  if (!family_is_valid(family)) return false;
+  const std::size_t count = family_subtype_count(family);
+  // count inclui a sentinela Count da família: subtype < count exclui a própria
+  // sentinela e todo valor extremo (ex.: 65535).
+  return count > 0 && static_cast<std::size_t>(subtype) < count;
+}
+
 }  // namespace
 
 NodeFamily family_of(const Expression& expression) {
@@ -155,6 +168,38 @@ std::string node_identity_name(NodeIdentity identity) {
   const std::string_view subtype = node_subtype_name(identity);
   if (subtype == "?") return "?";
   return std::string(node_family_name(identity.family)) + '.' + std::string(subtype);
+}
+
+bool is_valid_family(NodeFamily family) { return family_is_valid(family); }
+
+bool is_valid_subtype(NodeFamily family, std::uint16_t subtype) {
+  return subtype_in_range(family, subtype);
+}
+
+bool is_valid(NodeIdentity identity) {
+  return is_valid_subtype(identity.family, identity.subtype);
+}
+
+bool is_reserved_identity(NodeIdentity identity) {
+  if (!is_valid(identity)) return false;
+  switch (identity.family) {
+    case NodeFamily::Numeric: return is_kind(identity, NumericNodeType::SpecialFunction);
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::Logic: return false;
+    case NodeFamily::LinearAlgebra: return is_kind(identity, LinearAlgebraNodeType::Tensor);
+    case NodeFamily::Quantum: return true;  // família inteira reservada
+    case NodeFamily::Count: return false;
+  }
+  return false;
+}
+
+bool is_constructible_identity(NodeIdentity identity) {
+  return is_valid(identity) && !is_reserved_identity(identity);
 }
 
 }  // namespace symmath

@@ -16,6 +16,8 @@ struct NodeIdentity {
   std::uint16_t subtype = 0;
 
   constexpr bool operator==(const NodeIdentity& other) const = default;
+  // Ordem total canonica: familia primeiro, depois subtipo — nunca o subtipo sozinho.
+  constexpr auto operator<=>(const NodeIdentity& other) const = default;
 };
 
 }  // namespace symmath

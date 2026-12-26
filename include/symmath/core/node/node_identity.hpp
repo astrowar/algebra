@@ -51,4 +51,47 @@ SYMMATH_API std::string_view node_subtype_name(NodeIdentity identity);
  */
 SYMMATH_API std::string node_identity_name(NodeIdentity identity);
 
+/**
+ * @details Valida uma família: deve ser uma das dez famílias reais, nunca a
+ *          sentinela Count nem um valor fora do enumerador (docs/nodes_passo2.md §3.1).
+ * @param family Família consultada.
+ * @return true apenas para uma família real.
+ */
+SYMMATH_API bool is_valid_family(NodeFamily family);
+
+/**
+ * @details Valida um subtipo dentro da sua família: deve ser um enumerador real
+ *          da família (subtipo < Count da família), nunca a sentinela Count nem
+ *          um valor extremo fora do enum (docs/nodes_passo2.md §3.2).
+ * @param family Família do subtipo.
+ * @param subtype Subtipo consultado.
+ * @return true apenas para um subtipo real da família.
+ */
+SYMMATH_API bool is_valid_subtype(NodeFamily family, std::uint16_t subtype);
+
+/**
+ * @details Valida uma identidade completa: família válida e subtipo válido para
+ *          ela (docs/nodes_passo2.md §3.3). Reservados (Quantum, Tensor,
+ *          SpecialFunction) são identidades VÁLIDAS mas não construtíveis —
+ *          ver is_constructible_identity.
+ * @param identity Identidade consultada.
+ * @return true apenas para família+subtipo reais.
+ */
+SYMMATH_API bool is_valid(NodeIdentity identity);
+
+/**
+ * @details Indica identidade reservada: conhecida e nomeada, mas sem construtor
+ *          real (Quantum inteira, LinearAlgebra::Tensor, Numeric::SpecialFunction).
+ * @param identity Identidade consultada.
+ * @return true apenas para subtipos reservados de famílias válidas.
+ */
+SYMMATH_API bool is_reserved_identity(NodeIdentity identity);
+
+/**
+ * @details Indica identidade construtível: válida e não reservada.
+ * @param identity Identidade consultada.
+ * @return true apenas para identidades com construtor real.
+ */
+SYMMATH_API bool is_constructible_identity(NodeIdentity identity);
+
 }  // namespace symmath

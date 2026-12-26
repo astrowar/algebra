@@ -103,12 +103,16 @@ NodeProperty structural_properties(StructuralNodeType subtype) {
 NodeProperty calculus_properties(CalculusNodeType subtype) {
   switch (subtype) {
     case CalculusNodeType::Derivative:
+      // Sem variável ligada explícita no payload (ordens são uma lista).
+      return NodeProperty::HasChildren | NodeProperty::Evaluatable;
     case CalculusNodeType::Integral:
     case CalculusNodeType::Limit:
     case CalculusNodeType::Sum:
     case CalculusNodeType::Product:
     case CalculusNodeType::Series:
-      return NodeProperty::HasChildren | NodeProperty::Evaluatable;
+      // Variável de integração/limite, índice ligado ou variável de expansão.
+      return NodeProperty::HasChildren | NodeProperty::HasBoundVars |
+             NodeProperty::Evaluatable;
     case CalculusNodeType::Count:
       return NodeProperty::None;
   }
