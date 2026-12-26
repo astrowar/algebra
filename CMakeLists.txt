@@ -535,7 +535,8 @@ symmath_add_family(symmath_math_calculus math_calculus "calculus"
   tests/calculus_limit_api_test.cpp           # [LIMIT-API] porta pública limit: nomes, guardas, forma-equação, Always,
   tests/calculus_blocked_cause_test.cpp       # [ONDA-1/LIB itens 1+3] motivo tipado ComponentBlockCause (OAD-103 intacta) + recusa nomeada diff_order_not_positive_int,
   tests/calculus_sum_product_test.cpp         # [SUM-PROD] Sum/Product, evaluate_sum/product, convergência, séries no infinito/multivariável,
-  tests/calculus_rational_shape_test.cpp)     # [SPRINT-2/F2] analyze_rational (pins S17 cap 11: Ex 11.13/11.9/11.22/11.19)
+  tests/calculus_rational_shape_test.cpp     # [SPRINT-2/F2] analyze_rational (pins S17 cap 11: Ex 11.13/11.9/11.22/11.19)
+  tests/integration_closure_abs_test.cpp)      # [CLOSURE-ABS] D indecidivel (abs) nao vira trap na orbita
 
 
 # Goldens do canal de tracing: so existem no build-diagnostico (-DSYMMATH_TRACE=ON). Verificam PASSOS,

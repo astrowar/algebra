@@ -165,10 +165,14 @@ bool express_in(const std::vector<Coord>& columns, const Coord& target,
  * @details Derivada normalizada do próximo elemento: D + reescritas mecânicas (base piragráfica, conversão definicional, distributividade) para que átomos de passos sucessivos casem.
  * @return Expression produzido pela operação.
  */
-Expression next_orbit_element(const Expression& element, const Expression& var) {
+std::optional<Expression> next_orbit_element(const Expression& element,
+                                             const Expression& var) {
   const auto derivative = differentiate(element, var);
+  if (derivative.is_null()) return std::nullopt;   // D indecidível (ex.: abs): ausência, não trap
   const auto rewritten = power_basis_normalize(hyperbolic_definition_pass(derivative));
-  return calc_detail::fold_exact(expand(rewritten));
+  if (rewritten.is_null()) return std::nullopt;
+  const Expression expanded = calc_detail::fold_exact(expand(rewritten));
+  return expanded.is_null() ? std::nullopt : std::optional<Expression>{expanded};
 }
 
 struct OrbitClosure {
@@ -188,7 +192,9 @@ std::optional<OrbitClosure> build_closure(const Expression& integrand, const Exp
   closure.elements.push_back(integrand);
   closure.coords.push_back(*initial);
   while (closure.elements.size() < static_cast<std::size_t>(kOrbitCap)) {
-    const Expression next = next_orbit_element(closure.elements.back(), var);
+    const auto next_opt = next_orbit_element(closure.elements.back(), var);
+    if (!next_opt) return std::nullopt;   // D/expansão ausente: ausência honesta
+    const Expression& next = *next_opt;
     if (orbit_node_count(next) > kElementNodeCap) return std::nullopt;   // cresce demais: ausência
     const auto coords = coordinates_of(next);
     if (!coords) return std::nullopt;

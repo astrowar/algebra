@@ -10,6 +10,7 @@
 #include "symmath/calculus/differentiate.hpp"
 
 #include "calculus/diff_detail.hpp"
+#include "symmath/algebra/expand.hpp"   // normalizacao por passo em apply_order
 #include "symmath/engine/definitions.hpp"   // rewrite(expression, table)
 
 namespace symmath {
@@ -47,7 +48,18 @@ std::optional<Expression> apply_order(const Expression& expression, const Expres
   for (long long step = 0; step < order; ++step) {
     auto next = diff_core(current, variable, assumptions);
     if (!next) return std::nullopt;   // verificação: fora das regras — ausência, não erro
-    current = *next;
+    // Normaliza SÓ quando a árvore crua estoura o teto: sem isto, cada derivada
+    // incorpora a árvore anterior inteira como fator (diff(exp(x^2),x,6) inchava
+    // exponencialmente e ordem 10 levava 6s+). expand() distribui e coleta termos
+    // semelhantes (identidade de anel, incondicional) sem alterar o valor. Árvores
+    // pequenas ficam byte-a-byte na forma crua (pins de caracterização intactos).
+    if (count_nodes(*next) > 32) {
+      const Expression normalized = expand(*next, assumptions);
+      if (normalized.is_null()) return std::nullopt;
+      current = normalized;
+    } else {
+      current = *next;
+    }
   }
   return current;
 }

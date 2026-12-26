@@ -1679,6 +1679,17 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   const auto seed = ibp_seed_node(e);
   if (!seed || calc_integ::on_trail(trail, e)) return std::nullopt;
+  // Guard de custo (medido: intg(arcsin(cos(x)),x) levava >20s): a derivada de
+  // ArcSin/ArcCos carrega sqrt(1-u^2); com u nao-afim o residual x·du dispara
+  // busca exponencial ate kMaxDepth. Exigir argumento afim (u = a*x+b) SO
+  // para essas duas: Log/ArcTan tem derivada racional em u (u'/u, u'/(1+u^2))
+  // e o residual fecha sem sqrt — bloquea-los regrediu os definitos de log
+  // (log(x^2-a^2), log(x^2-9) em calculus_pole_audit_test).
+  const Expression& inner_fn = seed->type() == identity_of(AlgebraicNodeType::Pow)
+                                   ? ast_arg_at(*seed, 0) : *seed;
+  const FnKind seed_kind = inner_fn.fn_kind();
+  if ((seed_kind == FnKind::ArcSin || seed_kind == FnKind::ArcCos) &&
+      !affine_shape(ast_arg_at(inner_fn, 0), x)) return std::nullopt;
   const Expression du = differentiate(*seed, x);
   if (du.is_null()) return std::nullopt;
   calc_integ::IntegrationTrail deeper = trail;

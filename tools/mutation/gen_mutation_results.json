@@ -1,0 +1,66 @@
+{
+  "mode": "gen",
+  "depth": 3,
+  "seed": 1337,
+  "funcs": [
+    "sin",
+    "cos",
+    "tan",
+    "exp",
+    "sinh",
+    "cosh",
+    "arctan",
+    "abs"
+  ],
+  "expressions": 300,
+  "wrappers": [
+    "eval",
+    "diff",
+    "intg",
+    "simplify",
+    "expand",
+    "solve0",
+    "solve1",
+    "lim0",
+    "taylor"
+  ],
+  "variants_tested": 2700,
+  "by_status": {
+    "OK": 1926,
+    "REFUSAL": 774
+  },
+  "by_wrapper": {
+    "eval": {
+      "OK": 300
+    },
+    "diff": {
+      "OK": 227,
+      "REFUSAL": 73
+    },
+    "intg": {
+      "OK": 59,
+      "REFUSAL": 241
+    },
+    "simplify": {
+      "OK": 300
+    },
+    "expand": {
+      "OK": 300
+    },
+    "solve0": {
+      "OK": 85,
+      "REFUSAL": 215
+    },
+    "solve1": {
+      "OK": 55,
+      "REFUSAL": 245
+    },
+    "lim0": {
+      "OK": 300
+    },
+    "taylor": {
+      "OK": 300
+    }
+  },
+  "findings": []
+}

@@ -605,13 +605,23 @@ std::optional<std::vector<Expression>> laurent_terms(const Expression& f, const 
   const auto shape = quotient_shape(f);
   if (!shape) return std::nullopt;
   const Expression h = denom_product(shape->second);
-  const auto h_coeff = taylor_rational_coeffs(h, x, x0, order + 2 * static_cast<long long>(kMaxOrder));
-  if (!h_coeff) return std::nullopt;
+  // Budget de coeficientes de h: descobrir a valoração com janela pequena
+  // (order+2) e só então pedir exatamente order+valuation. Pedir
+  // order+2*kMaxOrder (131) fazia taylor(1/exp(x^2),x,0,3) levar >30s:
+  // cada coeficiente custa uma derivação repetida de h.
+  auto h_probe = taylor_rational_coeffs(h, x, x0, order + 2);
+  if (!h_probe) return std::nullopt;
   long long valuation = -1;
-  for (std::size_t k = 0; k < h_coeff->size(); ++k)
-    if (!(*h_coeff)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
+  for (std::size_t k = 0; k < h_probe->size(); ++k)
+    if (!(*h_probe)[k].is_zero()) { valuation = static_cast<long long>(k); break; }
   if (valuation < 0 || valuation > order) return std::nullopt;   // valoração fora da janela: ausência
   const long long need = order + valuation;                      // nº de coeficientes de g usados
+  // O loop abaixo usa h_coeff até valuation+need-1 (order+2*valuation-1):
+  // pedir só `need` quebraria valoração > 0 (o pedido de 131 mascarava isto).
+  const long long h_want = order + 2 * valuation;
+  const auto h_coeff = h_want > static_cast<long long>(h_probe->size())
+                           ? taylor_rational_coeffs(h, x, x0, h_want) : h_probe;
+  if (!h_coeff) return std::nullopt;
   const auto g_coeff = taylor_rational_coeffs(
       shape->first.empty() ? number(1)
                            : (shape->first.size() == 1 ? shape->first.front()
