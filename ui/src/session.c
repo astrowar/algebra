@@ -1076,12 +1076,55 @@ static bool try_assign(sm_session* s, const char* p, unsigned len, sm_status* ou
     }
     slot->name[name_end] = '\0';
   }
-  /* Captura de VALOR: vincula o texto JA EXPANDIDO (s->subs), nao o bruto —
-   * 'y = x + 1' com x=2 vincula '2 + 1' e mutar x depois nao muda y. Antes o
-   * bruto era guardado e a expansao era dinamica (alias vivo): eval(y) apos
-   * x=10 devolvia 11 em vez de 3. s->subs (<= 2*SYM_UI_MAX_LINE) cabe em
-   * slot->expr (SYM_UI_MAX_TEXT). */
-  sm_cpy(slot->expr, sizeof(slot->expr), s->subs);
+  /* Captura de VALOR: vincula a forma PRETTY do resultado avaliado APENAS
+   * quando o texto expandido contém uma aplicação D(...) — 'a =
+   * D(D(u*x^3,x),u)' captura '3 * x^2', não o nó de derivada não avaliado,
+   * que os comandos seguintes expandiam textualmente e recusavam
+   * (intg(a*x-b,x) -> <no_verified_primitive>). A forma canônica linear
+   * (res.text, ex. 'mul(3,pow(x,2))') NÃO é sintaxe de entrada, por isso
+   * passa por pretty_block + round-trip (re-parse e reavaliação devem
+   * reproduzir res.text; sem isso, decimais arredondados pela apresentação
+   * contaminariam o binding). Nos demais casos mantém o texto JA
+   * EXPANDIDO (s->subs), nao o bruto: 'y = x + 1' com x=2 vincula '2 + 1'
+   * e mutar x depois nao muda y; :vars segue verbatim. s->subs (<= 2*
+   * SYM_UI_MAX_LINE) cabe em slot->expr (SYM_UI_MAX_TEXT). */
+  bool has_d_application = false;
+  {
+    const char* sp = s->subs;
+    while (*sp != '\0') {
+      if (sp[0] == 'D' && sp[1] == '(') { has_d_application = true; break; }
+      sp++;
+    }
+  }
+  if (res.exact && res.text[0] != '\0' && has_d_application) {
+    char pretty[SYM_UI_MAX_TEXT];
+    pretty_block(res.text, pretty, sizeof(pretty));
+    /* Round-trip: a forma pretty só é guardada se reparsear E reavaliar
+     * reproduzir EXATAMENTE res.text. Sem o round-trip, decimais arredondados
+     * pela apresentação (40.816327 -> 40.82) contaminariam o binding. */
+    bool round_trips = false;
+    if (pretty[0] != '\0' && sm_parse(&s->pctx, pretty) != (sm_u16)-1) {
+      const char* argv_p[1] = {pretty};
+      sm_result re;
+      sm_status st2;
+      {
+        unsigned zi;
+        for (zi = 0u; zi < sizeof(re); zi++) ((char*)&re)[zi] = 0;
+      }
+      st2 = s->engine->invoke(s->engine->user, SYM_OP_EVAL, argv_p, 1, &re);
+      round_trips = st2 == SYM_OP_OK && re.text[0] != '\0' && sm_streq(re.text, res.text);
+    }
+    if (round_trips) {
+      sm_cpy(slot->expr, sizeof(slot->expr), pretty);
+    } else {
+      sm_cpy(slot->expr, sizeof(slot->expr), s->subs);
+    }
+    /* (has_d_application só decide se TENTAR a forma pretty; a guarda
+     * real é o round-trip, que descarta qualquer forma que não reavalie
+     * igual.) */
+  } else {
+    sm_cpy(slot->expr, sizeof(slot->expr), s->subs);
+  }
   slot->kind = 0u; /* [DECL-FIRST] reatribuição volta a VALOR (declaração substituída) */
   return true;
 }

@@ -1,0 +1,4 @@
+a=D(D(u*x^3,x),u)
+intg(a*x-b,x)
+intg(a-b,x)
+q

@@ -2394,3 +2394,13 @@ com `no_verified_primitive` para a aplicação real; a correção restaura as
 aplicações declaradas nas três vias (indefinida, definida e ranges-lista)
 antes de integrar. Controles preservados: `g=function(y); intg(a*x-g(y),x)`
 fecha `1/2*a*x^2 - g(y)*x + C` (constante em `x`).
+
+## 453_binding_D_avaliado_em_intg
+Captura de binding de aplicação `D(...)`: `a = D(D(u*x^3,x),u)` guardava o
+texto não avaliado; `intg(a*x-b,x)` expandia para um nó de derivada e
+recusava `<no_verified_primitive>`. A captura agora guarda a forma pretty
+do resultado avaliado quando (a) o texto expandido contém `D(`, (b) é exato
+e (c) a forma pretty reparseia e reavalia reproduzindo `res.text` — senão
+mantém o texto expandido (semântica de snapshot intacta nos demais casos,
+`:vars` verbatim). `intg(a*x-b,x)` fecha `3/4*x^4 - b*x + C` e
+`intg(a-b,x)` fecha `x^3 - b*x + C`.
