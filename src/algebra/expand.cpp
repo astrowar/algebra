@@ -107,6 +107,36 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
       if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
       return make_pow(base, exponent);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return expression;   // átomo honesto: nada a distribuir aqui
   }
@@ -152,6 +182,36 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
       if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
       return expand(make_pow(base, exponent), assumptions);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return expression;
   }
@@ -224,6 +284,34 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       if (merged->empty()) return number(1);
       return merged->size() == 1 ? merged->front() : make_mul(*merged);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return expression;
   }
 }
@@ -561,6 +649,34 @@ Expression piecewise_expand_node(const Expression& expression) {
       }
       return pow(base, exponent);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: {
       std::vector<Expression> children;
       bool changed = false;

@@ -142,6 +142,10 @@ OdeSupportStatus ode_support_status(const OdeSpec& spec, const SymbolicOdeResult
       // regra de ouro (Riccati sem particular cai aqui).
       return spec.kind == OdeClass::Unspecified ? OdeSupportStatus::Unsupported
                                                 : OdeSupportStatus::Recognized;
+
+    case FailureKind::None:
+
+    case FailureKind::InvalidArgument:
     default:
       return OdeSupportStatus::Unsupported;  // InvalidArgument / demais: nem a forma foi aceita
   }
@@ -160,6 +164,20 @@ OdeFamily ode_family_of_class(OdeClass kind) {
     case OdeClass::ExactDifferential: return OdeFamily::ExactDifferential;
     case OdeClass::Clairaut: return OdeFamily::Clairaut;
     case OdeClass::Lagrange: return OdeFamily::Lagrange;
+
+    case OdeClass::Unspecified:
+
+    case OdeClass::DirectIntegrate:
+
+    case OdeClass::SpecialODE:
+
+    case OdeClass::OrderReduction:
+
+    case OdeClass::GreenFunction:
+
+    case OdeClass::ParametricCoefficients:
+
+    case OdeClass::HermiteEigenfunction:
     default:
       // Sem contraparte direta (Demais classes/famílias têm face própria ou rotas internas):
       // ausência declarada, nunca chute de correspondência.

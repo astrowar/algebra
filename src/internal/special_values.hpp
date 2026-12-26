@@ -53,4 +53,11 @@ std::optional<Expression> extended_value_rule(const Expression& node);
  */
 std::optional<Expression> inverse_rule(const Expression& node);
 
+
+/**
+ * @details Calcula o resíduo exato de um racional módulo um período inteiro, em [0, período).
+ * @return Resíduo, ou std::nullopt quando numerador ou denominador não cabem em long long.
+ */
+std::optional<Rational> periodic_residue(const Rational& value, int period);
+
 }  // namespace symmath

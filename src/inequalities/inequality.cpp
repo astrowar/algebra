@@ -36,14 +36,20 @@ bool relation_from_expression(const Expression& expression, Relation* out) {
   if (out == nullptr) return false;
   if (expression.is_null() || expression.type() != NodeType::Fn) return false;
   if (ast_arg_count(expression) != 2) return false;
-  switch (expression.fn_kind()) {
-    case FnKind::EvEqual: *out = Relation::Equal; return true;
-    case FnKind::EvNotEqual: *out = Relation::NotEqual; return true;
-    case FnKind::EvLess: *out = Relation::Less; return true;
-    case FnKind::EvLessEq: *out = Relation::LessEqual; return true;
-    case FnKind::EvGreater: *out = Relation::Greater; return true;
-    case FnKind::EvGreaterEq: *out = Relation::GreaterEqual; return true;
-    default: return false;   // logicos EvAnd/EvOr/EvNot e funções comuns ficam FORA
+  // Relacoes via RelationKind (segunda camada de FnKind::Ev*): mesma
+  // projecao usada em qualquer outro sítio que precise da familia.
+  const auto kind = relation_kind_of(expression.fn_kind());
+  if (!kind) return false;
+  switch (*kind) {
+    case RelationKind::Equal: *out = Relation::Equal; return true;
+    case RelationKind::NotEqual: *out = Relation::NotEqual; return true;
+    case RelationKind::Less: *out = Relation::Less; return true;
+    case RelationKind::LessEq: *out = Relation::LessEqual; return true;
+    case RelationKind::Greater: *out = Relation::Greater; return true;
+    case RelationKind::GreaterEq: *out = Relation::GreaterEqual; return true;
+    case RelationKind::And: case RelationKind::Or: case RelationKind::Not:
+      return false;
+
   }
 }
 

@@ -95,6 +95,78 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
     case FnKind::Cosh:
       return make_add({make_mul({fa, make_fn(FnKind::Cosh, {b})}),
                        make_mul({make_fn(FnKind::Sinh, {a}), make_fn(FnKind::Sinh, {b})})});
+
+    case FnKind::None:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default:
       return quotient_formula(kind, fa, fb);   // Tan e Tanh
   }
@@ -173,6 +245,78 @@ std::optional<Expression> half_angle_power(const Expression& node, long long exp
     case FnKind::Cos:  inner = FnKind::Cos;  sign = 1;  break;
     case FnKind::Sinh: inner = FnKind::Cosh; sign = -1; break;   // sinh²t=(cosh2t−1)/2
     case FnKind::Cosh: inner = FnKind::Cosh; sign = 1;  break;
+
+    case FnKind::None:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return std::nullopt;
   }
   const Expression core = make_fn(inner, {doubled});
@@ -293,6 +437,74 @@ std::optional<Expression> exponential_conversion(const Expression& node) {
     case FnKind::Cosh: return make_mul({rational(1, 2), exp_pair(angle, false)});
     case FnKind::Tanh:
       return make_mul({exp_pair(angle, true), make_pow(exp_pair(angle, false), number(-1))});
+
+    case FnKind::None:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return std::nullopt;
   }
 }

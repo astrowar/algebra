@@ -124,6 +124,26 @@ bool integrand_continuous_em_todo_R(const Expression& expr) {
       }
       return true;   // composição de contínuas é contínua
     }
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       return false;   // qualquer outra forma: AUSÊNCIA structural — nunca Continuidade por palpite
   }
@@ -2200,6 +2220,32 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
       }
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return std::nullopt;                         // formas fora da tabela: ausência
   }
 }

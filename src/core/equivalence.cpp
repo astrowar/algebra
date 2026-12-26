@@ -317,6 +317,30 @@ int compare_payload(const Expression& left, const Expression& right) {
                           static_cast<int>(extended_kind_of(right));
       return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
     }
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       return 0;   // payload é só o filho: desempate fica para a varredura lexicográfica
   }

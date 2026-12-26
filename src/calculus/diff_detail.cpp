@@ -568,6 +568,22 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
       // [DIFF-OP] antes caía no default (ausência silenciosa em TODAS as formas — medição do
       // dono: differentiate(der(y,1),x)=NULL). Agora é operação estrutural de primeira classe.
       return diff_derivative_atom(expression, ctx);
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
     default:
       return std::nullopt;   // Lambda/Apply/Hold/Piecewise/...: ausencia honesta
   }
@@ -624,6 +640,38 @@ ComponentBlockCause classify_node(const Expression& expression, const Expression
       // differentiate_with_reason) — quando chegam aqui sem reason, nada estrutural adicional
       // a atribuir: Unknown mantém o contrato kind-only INTACTO.
       return ComponentBlockCause::Unknown;
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       break;
   }

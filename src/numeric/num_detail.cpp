@@ -97,151 +97,156 @@ std::optional<double> zeta_euler_maclaurin(double s) {
   return std::isfinite(sum) ? std::optional<double>(sum) : std::nullopt;
 }
 
+// --- Helpers extraidos de fn_double (mesma logica, mesma prova de convergencia) ---
+
+std::optional<double> lambert_w_principal(double arg) {
+  // W principal (ramo W_0): Newton-Raphson em f(w) = w·e^w − x, f'(w) = e^w·(w+1).
+  // Dominio real: x >= -1/e; abaixo disso nao ha ramo real (nullopt, nunca NaN).
+  // Chute inicial robusto: x >= e -> log(x) - log(log(x)); caso contrario w = x.
+  // Nao-convergencia em 100 iteracoes ou passo nao-finito -> nullopt.
+  if (arg < -1.0 / std::exp(1.0)) return std::nullopt;
+  if (arg == 0.0) return 0.0;
+  double w = (arg >= std::exp(1.0)) ? std::log(arg) - std::log(std::log(arg)) : arg;
+  bool converged = false;
+  for (int iter = 0; iter < 100; ++iter) {
+    const double ew = std::exp(w);
+    const double df = ew * (w + 1.0);
+    if (!std::isfinite(ew) || df == 0.0) return std::nullopt;
+    const double w_new = w - (w * ew - arg) / df;
+    if (!std::isfinite(w_new)) return std::nullopt;
+    w = w_new;
+    /* Criterio em w, nao em residual: erro ~ residual/|f'(w)|. Perto da
+     * ramificacao f'(w)=e^w(w+1) -> 0 e residual pequeno NAO limita o erro
+     * em w (o criterio antigo publicava w errado com confianca). */
+    const double ew2 = std::exp(w);
+    const double df2 = ew2 * (w + 1.0);
+    if (std::isfinite(ew2) && df2 != 0.0 &&
+        std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
+      converged = true;
+      break;
+    }
+  }
+  if (!converged) return std::nullopt;
+  return w;
+}
+
+std::optional<double> lambert_w_minus1(double arg) {
+  // W_-1 (segundo ramo real): Newton-Raphson em f(w) = w·e^w − x com a
+  // salvaguarda w < -1 (iterada que cruza -1 volta para (w-1)/2). Dominio
+  // real [-1/e, 0); fora dele nullopt (nunca NaN). Chute: log(-x), refinado
+  // por log(-x) - log(-log(-x)) para x > -0.1.
+  const double minus_inv_e = -1.0 / std::exp(1.0);
+  if (arg < minus_inv_e || arg >= 0.0) return std::nullopt;
+  if (arg == minus_inv_e) return -1.0;
+  double w = std::log(-arg);
+  if (arg > -0.1) w = std::log(-arg) - std::log(-std::log(-arg));
+  bool converged = false;
+  for (int iter = 0; iter < 100; ++iter) {
+    const double ew = std::exp(w);
+    const double df = ew * (w + 1.0);
+    if (!std::isfinite(ew) || df == 0.0) return std::nullopt;
+    double w_new = w - (w * ew - arg) / df;
+    if (!std::isfinite(w_new)) return std::nullopt;
+    if (w_new > -1.0) w_new = (w - 1.0) / 2.0;   // salvaguarda: ramo e (-inf, -1)
+    w = w_new;
+    /* Criterio em w, nao em residual: erro ~ residual/|f'(w)| (mesma
+     * correcao do ramo principal — perto da ramificacao f' -> 0). */
+    const double ew2 = std::exp(w);
+    const double df2 = ew2 * (w + 1.0);
+    if (std::isfinite(ew2) && df2 != 0.0 &&
+        std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
+      converged = true;
+      break;
+    }
+  }
+  if (!converged) return std::nullopt;
+  return w;
+}
+
+std::optional<double> zeta_value(double arg) {
+  // Zeros triviais: zeta(-2m) = 0 exatamente (equacao funcional: seno se anula).
+  if (arg < 0.0 && arg == std::floor(arg) && std::fmod(arg, 2.0) == 0.0) return 0.0;
+  if (arg < 0.0) {
+    // s<0 via REFLEXAO (DLMF 25.2.2): a EM e assintotica e cancela
+    // catastróficamente para s<<0 (medido: zeta(-9) errava 2.3e-3 com bound
+    // 7e-15; zeta(-31) dava 1.4e27 vs 4.7e8). A reflexao move para 1-s>1,
+    // onde a EM e precisa. Gamma(1-s) estoura p/ s<-170 => ausencia honesta.
+    const double t = 1.0 - arg;
+    const auto zeta_t = zeta_euler_maclaurin(t);
+    const double gamma_t = std::tgamma(t);
+    if (!zeta_t || !std::isfinite(gamma_t)) return std::nullopt;
+    const double reflected = std::pow(2.0, arg) * std::pow(M_PI, arg - 1.0) *
+                             std::sin(M_PI * arg / 2.0) * gamma_t * *zeta_t;
+    if (!std::isfinite(reflected)) return std::nullopt;
+    return reflected;
+  }
+  const auto value = zeta_euler_maclaurin(arg);
+  if (!value) return std::nullopt;
+  return *value;
+}
+
+std::optional<double> harmonic_number_value(double arg) {
+  // H(n) = soma_{k=1}^n 1/k para inteiro n em [0, 10^6] (soma direta);
+  // fracionario x >= 0 via H(x) = psi(x+1) + gamma = psi(x+1) - psi(1) (digamma_real).
+  if (!std::isfinite(arg) || arg < 0.0) return std::nullopt;
+  if (arg == std::floor(arg)) {
+    if (arg > 1000000.0) return std::nullopt;
+    double harmonic = 0.0;
+    for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
+    return harmonic;
+  }
+  const auto psi_next = digamma_real(arg + 1.0);
+  const auto psi_one = digamma_real(1.0);
+  if (!psi_next || !psi_one || !std::isfinite(*psi_next - *psi_one)) return std::nullopt;
+  return *psi_next - *psi_one;
+}
+
 FnDigitization fn_double(FnKind kind, double arg) {
   if (kind == FnKind::Log && arg <= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
   const double magnitude = std::fabs(arg);
   if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
     return FnDigitization{FnDigitization::Status::DomainError};
-  double result = 0.0;
-  switch (kind) {
-    case FnKind::Sin: result = std::sin(arg); break;
-    case FnKind::Cos: result = std::cos(arg); break;
-    case FnKind::Tan: result = std::tan(arg); break;
-    case FnKind::ArcSin: result = std::asin(arg); break;
-    case FnKind::ArcCos: result = std::acos(arg); break;
-    case FnKind::ArcTan: result = std::atan(arg); break;
-    case FnKind::Sinh: result = std::sinh(arg); break;
-    case FnKind::Cosh: result = std::cosh(arg); break;
-    case FnKind::Tanh: result = std::tanh(arg); break;
-    case FnKind::Exp: result = std::exp(arg); break;
-    case FnKind::Log: result = std::log(arg); break;
-    case FnKind::Gamma: result = std::tgamma(arg); break;   // polo em inteiros <= 0 -> inf -> DomainError
-    case FnKind::Erf: result = std::erf(arg); break;
-    case FnKind::Si: {
-      const auto si = si_taylor(arg);
-      if (!si) return FnDigitization{FnDigitization::Status::DomainError};
-      result = *si;
-      break;
-    }
-    case FnKind::Ei: {
-      const auto ei = ei_series(arg);
-      if (!ei) return FnDigitization{FnDigitization::Status::DomainError};
-      result = *ei;
-      break;
-    }
-    case FnKind::LambertW: {
-      // W principal (ramo W_0): Newton-Raphson em f(w) = w·e^w − x, f'(w) = e^w·(w+1).
-      // Domínio real: x ≥ −1/e; abaixo disso não há ramo real (DomainError, nunca NaN).
-      // Chute inicial robusto: x ≥ e → log(x) − log(log(x)); caso contrário w = x.
-      // Não-convergência em 100 iterações ou passo não-finito → DomainError (ausência
-      // honesta, mesmo padrão do Si acima).
-      if (arg < -1.0 / std::exp(1.0)) return FnDigitization{FnDigitization::Status::DomainError};
-      if (arg == 0.0) return FnDigitization{FnDigitization::Status::Value, 0.0};
-      double w = (arg >= std::exp(1.0)) ? std::log(arg) - std::log(std::log(arg)) : arg;
-      bool converged = false;
-      for (int iter = 0; iter < 100; ++iter) {
-        const double ew = std::exp(w);
-        const double df = ew * (w + 1.0);
-        if (!std::isfinite(ew) || df == 0.0) return FnDigitization{FnDigitization::Status::DomainError};
-        const double w_new = w - (w * ew - arg) / df;
-        if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
-        w = w_new;
-        /* Critério em w, não em residual: erro ≈ residual/|f′(w)|. Perto da
-         * ramificação f′(w)=e^w(w+1) → 0 e residual pequeno NÃO limita o erro
-         * em w (o critério antigo publicava w errado com confiança). */
-        const double ew2 = std::exp(w);
-        const double df2 = ew2 * (w + 1.0);
-        if (std::isfinite(ew2) && df2 != 0.0 &&
-            std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
-          converged = true;
-          break;
-        }
-      }
-      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
-      result = w;
-      break;
-    }
-    case FnKind::LambertWm1: {
-      // W_−1 (segundo ramo real): Newton-Raphson em f(w) = w·e^w − x com a
-      // salvaguarda w < −1 (iterada que cruza −1 volta para (w−1)/2). Domínio
-      // real [−1/e, 0); fora dele DomainError (nunca NaN). Chute: log(−x), refinado
-      // por log(−x) − log(−log(−x)) para x > −0.1.
-      const double minus_inv_e = -1.0 / std::exp(1.0);
-      if (arg < minus_inv_e || arg >= 0.0) return FnDigitization{FnDigitization::Status::DomainError};
-      if (arg == minus_inv_e) return FnDigitization{FnDigitization::Status::Value, -1.0};
-      double w = std::log(-arg);
-      if (arg > -0.1) w = std::log(-arg) - std::log(-std::log(-arg));
-      bool converged = false;
-      for (int iter = 0; iter < 100; ++iter) {
-        const double ew = std::exp(w);
-        const double df = ew * (w + 1.0);
-        if (!std::isfinite(ew) || df == 0.0) return FnDigitization{FnDigitization::Status::DomainError};
-        double w_new = w - (w * ew - arg) / df;
-        if (!std::isfinite(w_new)) return FnDigitization{FnDigitization::Status::DomainError};
-        if (w_new > -1.0) w_new = (w - 1.0) / 2.0;   // salvaguarda: ramo é (−∞, −1)
-        w = w_new;
-        /* Critério em w, não em residual: erro ≈ residual/|f′(w)| (mesma
-         * correção do ramo principal — perto da ramificação f′ → 0). */
-        const double ew2 = std::exp(w);
-        const double df2 = ew2 * (w + 1.0);
-        if (std::isfinite(ew2) && df2 != 0.0 &&
-            std::fabs(w * ew2 - arg) / std::fabs(df2) <= 1e-13 * std::max(1.0, std::fabs(w))) {
-          converged = true;
-          break;
-        }
-      }
-      if (!converged) return FnDigitization{FnDigitization::Status::DomainError};
-      result = w;
-      break;
-    }
-    case FnKind::Floor: result = std::floor(arg); break;
-    case FnKind::Sign: result = arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0; break;
-    case FnKind::Zeta: {
-      // Zeros triviais: ζ(-2m) = 0 exatamente (equação funcional: seno se anula).
-      if (arg < 0.0 && arg == std::floor(arg) && std::fmod(arg, 2.0) == 0.0) {
-        result = 0.0;
-        break;
-      }
-      if (arg < 0.0) {
-        // s<0 via REFLEXÃO (DLMF 25.2.2): a EM é assintótica e cancela
-        // catastróficamente para s<<0 (medido: ζ(-9) errava 2.3e-3 com bound
-        // 7e-15; ζ(-31) dava 1.4e27 vs 4.7e8). A reflexão move para 1-s>1,
-        // onde a EM é precisa. Γ(1-s) estoura p/ s<-170 ⇒ ausência honesta.
-        const double t = 1.0 - arg;
-        const auto zeta_t = zeta_euler_maclaurin(t);
-        const double gamma_t = std::tgamma(t);
-        if (!zeta_t || !std::isfinite(gamma_t)) return FnDigitization{FnDigitization::Status::DomainError};
-        const double reflected = std::pow(2.0, arg) * std::pow(M_PI, arg - 1.0) *
-                                 std::sin(M_PI * arg / 2.0) * gamma_t * *zeta_t;
-        if (!std::isfinite(reflected)) return FnDigitization{FnDigitization::Status::DomainError};
-        result = reflected;
-        break;
-      }
-      const auto value = zeta_euler_maclaurin(arg);
-      if (!value) return FnDigitization{FnDigitization::Status::DomainError};
-      result = *value;
-      break;
-    }
-    case FnKind::HarmonicNumber: {
-      // H(n) = Σ_{k=1}^n 1/k para inteiro n em [0, 10^6] (soma direta);
-      // fracionário x >= 0 via H(x) = ψ(x+1) + γ = ψ(x+1) − ψ(1) (digamma_real).
-      if (!std::isfinite(arg) || arg < 0.0) return FnDigitization{FnDigitization::Status::DomainError};
-      if (arg == std::floor(arg)) {
-        if (arg > 1000000.0) return FnDigitization{FnDigitization::Status::DomainError};
-        double harmonic = 0.0;
-        for (long long k = 1; k <= static_cast<long long>(arg); ++k) harmonic += 1.0 / k;
-        result = harmonic;
-        break;
-      }
-      const auto psi_next = digamma_real(arg + 1.0);
-      const auto psi_one = digamma_real(1.0);
-      if (!psi_next || !psi_one || !std::isfinite(*psi_next - *psi_one))
-        return FnDigitization{FnDigitization::Status::DomainError};
-      result = *psi_next - *psi_one;
-      break;
-    }
-    default: return FnDigitization{FnDigitization::Status::Unsupported};
+  // Casos especiais (helpers acima) antes da tabela std::.
+  if (kind == FnKind::Si || kind == FnKind::Ei || kind == FnKind::LambertW ||
+      kind == FnKind::LambertWm1 || kind == FnKind::Zeta || kind == FnKind::HarmonicNumber) {
+    const std::optional<double> v =
+        kind == FnKind::Si ? si_taylor(arg)
+        : kind == FnKind::Ei ? ei_series(arg)
+        : kind == FnKind::LambertW ? lambert_w_principal(arg)
+        : kind == FnKind::LambertWm1 ? lambert_w_minus1(arg)
+        : kind == FnKind::Zeta ? zeta_value(arg)
+        : harmonic_number_value(arg);
+    if (!v) return FnDigitization{FnDigitization::Status::DomainError};
+    const double result = *v;
+    if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
+    return FnDigitization{FnDigitization::Status::Value, result};
   }
+  // Tabela de despacho std:: (indexada por FnKind; nullptr = nao-stdlib).
+  // Ordem: None, Sin, Cos, Tan, ArcSin, ArcCos, ArcTan, Sinh, Cosh, Tanh,
+  // Exp, Log, Gamma, Abs, Erf, Floor, Sign, Ev* (6), BigO, EvGreaterEq,
+  // EvLessEq, Sum, Product, Binomial, HarmonicNumber, Zeta, PolyGamma,
+  // Beta, Si, Ei, LambertW, LambertWm1, ZetaDeriv, IndefiniteIntegral.
+  using StdFn = double (*)(double);
+  static constexpr StdFn kStdlib[] = {
+      nullptr, &std::sin, &std::cos, &std::tan, &std::asin, &std::acos, &std::atan,
+      &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log, &std::tgamma,
+      nullptr, &std::erf, &std::floor, nullptr,
+      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+  static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
+                "fn_double: tabela stdlib fora de sincronia com FnKind");
+  const std::size_t index = static_cast<std::size_t>(kind);
+  if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
+    return FnDigitization{FnDigitization::Status::Unsupported};
+  if (kind == FnKind::Sign) {
+    return FnDigitization{FnDigitization::Status::Value,
+                          arg > 0.0 ? 1.0 : arg < 0.0 ? -1.0 : 0.0};
+  }
+  const double result = kStdlib[index](arg);
+  if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
+  return FnDigitization{FnDigitization::Status::Value, result};
+
   if (!std::isfinite(result)) return FnDigitization{FnDigitization::Status::DomainError};
   return FnDigitization{FnDigitization::Status::Value, result};
 }
@@ -591,6 +596,78 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
       return FnDigitization{FnDigitization::Status::Value, *value};
     }
+
+    case FnKind::None:
+
+    case FnKind::Sin:
+
+    case FnKind::Cos:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Sinh:
+
+    case FnKind::Cosh:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::IndefiniteIntegral:
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   }
 }
@@ -729,6 +806,46 @@ std::optional<double> fn_double(FnKind kind, double arg) {
       return std::isfinite(*psi_next - *psi_one) ? std::optional<double>(*psi_next - *psi_one)
                                                  : std::nullopt;
     }
+
+    case FnKind::None:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return std::nullopt;   // Ei/PolyGamma: sem avaliação numérica nesta fatia
   }
 }
@@ -816,6 +933,30 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
     case NodeType::Rational: return expr.rational_value();
     case NodeType::Symbol:
       return same_var(expr, var) ? std::optional<Rational>(point) : std::nullopt;
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
   }
 }
@@ -923,6 +1064,26 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
       if (same_var(expr, var)) return std::optional<double>(rational_double(point));
       if (bindings) return bound_value_of(expr, *bindings);
       return std::nullopt;
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: return std::nullopt;
   }
 }

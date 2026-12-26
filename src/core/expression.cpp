@@ -52,6 +52,75 @@ const char* node_type_name(NodeType type) {
   return "?";
 }
 
+NodeCategory node_category(NodeType type) {
+  switch (type) {
+    case NodeType::Rational: case NodeType::Symbol: case NodeType::Constant:
+    case NodeType::Complex: case NodeType::Numeric: case NodeType::Extended:
+      return NodeCategory::Atom;
+    case NodeType::Add: case NodeType::Mul: case NodeType::Pow:
+      return NodeCategory::Algebraic;
+    case NodeType::Fn: case NodeType::Lambda: case NodeType::Apply:
+      return NodeCategory::Function;
+    case NodeType::List: case NodeType::Derivative: case NodeType::Piecewise:
+    case NodeType::RootOf:
+      return NodeCategory::Structure;
+    case NodeType::Hold: case NodeType::Inactive:
+      return NodeCategory::Wrapper;
+  }
+  return NodeCategory::Atom;  // inatingível: todos os enumeradores cobertos
+}
+
+const char* node_category_name(NodeCategory category) {
+  switch (category) {
+    case NodeCategory::Atom: return "atom";
+    case NodeCategory::Algebraic: return "algebraic";
+    case NodeCategory::Function: return "function";
+    case NodeCategory::Structure: return "structure";
+    case NodeCategory::Wrapper: return "wrapper";
+  }
+  return "?";
+}
+
+std::optional<RelationKind> relation_kind_of(FnKind kind) {
+  switch (kind) {
+    case FnKind::EvEqual: return RelationKind::Equal;
+    case FnKind::EvNotEqual: return RelationKind::NotEqual;
+    case FnKind::EvLess: return RelationKind::Less;
+    case FnKind::EvGreater: return RelationKind::Greater;
+    case FnKind::EvGreaterEq: return RelationKind::GreaterEq;
+    case FnKind::EvLessEq: return RelationKind::LessEq;
+    case FnKind::EvAnd: return RelationKind::And;
+    case FnKind::EvOr: return RelationKind::Or;
+    case FnKind::EvNot: return RelationKind::Not;
+    case FnKind::None: case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
+    case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
+    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh: case FnKind::Exp:
+    case FnKind::Log: case FnKind::Gamma: case FnKind::Abs: case FnKind::Erf:
+    case FnKind::Floor: case FnKind::Sign: case FnKind::BigO: case FnKind::Sum:
+    case FnKind::Product: case FnKind::Binomial: case FnKind::HarmonicNumber:
+    case FnKind::Zeta: case FnKind::PolyGamma: case FnKind::Beta: case FnKind::Si:
+    case FnKind::Ei: case FnKind::LambertW: case FnKind::LambertWm1:
+    case FnKind::ZetaDeriv: case FnKind::IndefiniteIntegral:
+      return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+FnKind fn_kind_of(RelationKind kind) {
+  switch (kind) {
+    case RelationKind::Equal: return FnKind::EvEqual;
+    case RelationKind::NotEqual: return FnKind::EvNotEqual;
+    case RelationKind::Less: return FnKind::EvLess;
+    case RelationKind::Greater: return FnKind::EvGreater;
+    case RelationKind::GreaterEq: return FnKind::EvGreaterEq;
+    case RelationKind::LessEq: return FnKind::EvLessEq;
+    case RelationKind::And: return FnKind::EvAnd;
+    case RelationKind::Or: return FnKind::EvOr;
+    case RelationKind::Not: return FnKind::EvNot;
+  }
+  return FnKind::None;
+}
+
 const char* extended_kind_name(ExtendedKind kind) {
   switch (kind) {
     case ExtendedKind::PosInfinity: return "+infinity";
@@ -173,6 +242,30 @@ void node_construct_payload(Node* node, NodeType type) {
     case NodeType::Constant: new (&node->symbol_id) Identifier(); break;
     case NodeType::Fn: new (&node->fn_payload) FnPayload(); break;
     case NodeType::Extended: new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate); break;
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: break;   // storage cru: payload inexistente para este tipo
   }
 }
@@ -187,6 +280,32 @@ void node_destroy_payload(Node* node) {
     case NodeType::Symbol:
     case NodeType::Constant: node->symbol_id.~Identifier(); break;
     case NodeType::Fn: node->fn_payload.~FnPayload(); break;
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: break;   // triviais ou sem membro: nada a destruir
   }
 }
@@ -205,6 +324,30 @@ Node::Node(const Node& other) : type(other.type), args(other.args) {
     case NodeType::Constant: new (&symbol_id) Identifier(other.symbol_id); break;
     case NodeType::Fn: new (&fn_payload) FnPayload(other.fn_payload); break;
     case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: break;
   }
 }
@@ -218,6 +361,30 @@ Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)
     case NodeType::Constant: new (&symbol_id) Identifier(std::move(other.symbol_id)); break;
     case NodeType::Fn: new (&fn_payload) FnPayload(std::move(other.fn_payload)); break;
     case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: break;
   }
 }
@@ -637,6 +804,30 @@ bool expr_equal(const Expression& a, const Expression& b) {
       if (a.node()->fn_payload.identity != b.node()->fn_payload.identity) return false;   // funções custom
       break;
     }
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default: break;
   }
   if (ast_arg_count(a) != ast_arg_count(b)) return false;

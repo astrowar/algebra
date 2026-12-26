@@ -2,6 +2,7 @@
 #include "engine/term_apply.hpp"
 
 #include "internal/ast_args.hpp"
+#include "internal/free_symbols.hpp"
 #include "internal/node_build.hpp"
 #include "symmath/core/identifier_generator.hpp"
 
@@ -21,57 +22,6 @@ struct SubstituteCtx {
   std::vector<Identifier> shadow;       // params nao-renomeados dos lambdas atravessados
   unsigned long long fresh_round = 0;   // desempate deterministico de nomes alfa
 };
-
-/**
- * @details Testa se um identificador pertence a uma lista de identificadores.
- * @param ids Lista consultada.
- * @param id Identificador pesquisado.
- * @return true quando id aparece em ids.
- */
-bool id_in(const std::vector<Identifier>& ids, const Identifier& id) {
-  for (const Identifier& known : ids)
-    if (known == id) return true;
-  return false;
-}
-
-/**
- * @details Coleta os símbolos livres de uma expressão, respeitando parâmetros de Lambda.
- * @param expression Expressão percorrida.
- * @param bound Identificadores já ligados, excluídos da coleta.
- * @param out Símbolos livres coletados, sem duplicatas.
- * @note Em Lambda, apenas o corpo é analisado, com os parâmetros tratados como ligados.
- */
-void collect_free_into(const Expression& expression, const std::vector<Identifier>& bound,
-                       std::vector<Identifier>& out) {
-  if (expression.is_null()) return;
-  if (expression.type() == NodeType::Symbol) {
-    const Identifier id = expression.symbol_identity();
-    if (!id_in(bound, id) && !id_in(out, id)) out.push_back(id);
-    return;
-  }
-  if (expression.type() == NodeType::Lambda && ast_arg_count(expression) > 0) {
-    // Params sao binders; o corpo (ultimo operando) e analizado fora deles.
-    std::vector<Identifier> inner = bound;
-    const std::size_t count = ast_arg_count(expression);
-    for (std::size_t i = 0; i + 1 < count; ++i)
-      inner.push_back(ast_arg_at(expression, i).symbol_identity());
-    collect_free_into(ast_arg_at(expression, count - 1), inner, out);
-    return;
-  }
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    collect_free_into(ast_arg_at(expression, i), bound, out);
-}
-
-/**
- * @details Coleta os símbolos livres de uma expressão.
- * @param expression Expressão percorrida.
- * @return Símbolos livres em ordem de primeira aparição, sem duplicatas.
- */
-std::vector<Identifier> free_symbols_of(const Expression& expression) {
-  std::vector<Identifier> out;
-  collect_free_into(expression, {}, out);
-  return out;
-}
 
 /**
  * @details Substitui o valor de uma ligação existente ou acrescenta uma nova ligação.
@@ -112,12 +62,12 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx);
 Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
   if (ast_arg_count(e) == 0) return e;  // Lambda sem corpo: sem operando a substituir.
   const Expression body = ast_arg_at(e, ast_arg_count(e) - 1);
-  const std::vector<Identifier> body_free = free_symbols_of(body);
+  const std::vector<Identifier> body_free = internal::free_symbols_of(body);
   std::size_t pushed = 0;
   std::vector<Expression> new_params;
   for (std::size_t i = 0; i + 1 < ast_arg_count(e); ++i) {
     const Identifier param = ast_arg_at(e, i).symbol_identity();
-    const bool collision = id_in(ctx.free_values, param) && id_in(body_free, param);
+    const bool collision = internal::id_in(ctx.free_values, param) && internal::id_in(body_free, param);
     if (collision) {
       new_params.push_back(alpha_rename(param, &ctx));
     } else {
@@ -144,7 +94,7 @@ Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   if (expression.is_null()) return expression;
   if (expression.type() == NodeType::Symbol) {
     const Identifier id = expression.symbol_identity();
-    if (id_in(ctx.shadow, id)) return expression;
+    if (internal::id_in(ctx.shadow, id)) return expression;
     for (const Binding& binding : ctx.bindings)
       if (binding.first == id) return binding.second;  // valor ja pronto: nunca re-substituir
     return expression;
@@ -167,7 +117,7 @@ Expression substitution(const Expression& expression, const Identifier& param,
                         const Expression& value) {
   SubstituteCtx ctx;
   ctx.bindings.emplace_back(param, value);
-  ctx.free_values = free_symbols_of(value);
+  ctx.free_values = internal::free_symbols_of(value);
   return subst_node(expression, ctx);
 }
 

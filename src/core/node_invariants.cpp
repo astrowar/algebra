@@ -23,6 +23,36 @@ bool leaf_invariants_hold(const Expression& expression) {
     case NodeType::Symbol:
     case NodeType::Constant:
       return ast_arg_count(expression) == 0 && !expression.symbol_identity().empty();
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return false;
   }
@@ -58,6 +88,36 @@ bool term_invariants_hold(const Expression& expression) {
       return arity >= 1;
     case NodeType::Hold:
       return arity >= 1 && hold_mode_is_typed(expression);
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return false;
   }
@@ -83,6 +143,28 @@ bool structural_invariants_hold(const Expression& expression) {
     case NodeType::Extended:
     case NodeType::Numeric:
       return arity == 0;                   // payload escalar, sem operandos
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       return false;
   }
@@ -118,6 +200,32 @@ bool special_invariants_hold(const Expression& expression) {
       // verificavel aqui e arity >= 2; a fabrica rejeita entrada de tamanho ímpar.
       return arity >= 2;
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Extended:
+
+    case NodeType::Inactive:
+
+    case NodeType::Numeric:
     default:
       return false;
   }

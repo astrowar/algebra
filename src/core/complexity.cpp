@@ -93,6 +93,34 @@ std::size_t estimate_footprint(const Expression& expression) {
       if (!identity.empty()) bytes += identifier_bytes(identity);
       break;
     }
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       break;                              // demais tipos não carregam payload extra
   }

@@ -435,6 +435,10 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
       if (kind == FnKind::Abs || kind == FnKind::Cosh) return positive_infinity();
       if (kind == FnKind::Sinh) return negative_infinity();
       return std::nullopt;   // log(-∞) e sqrt(-∞): fora do domínio real, intactos
+
+    case ExtendedKind::ComplexInfinity:
+
+    case ExtendedKind::Indeterminate:
     default:
       return std::nullopt;
   }

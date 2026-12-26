@@ -80,6 +80,12 @@ int rule_index_of(SpecialFunction kind) {
     case SpecialFunction::BesselY: return 1;
     case SpecialFunction::ModifiedBesselI: return 2;
     case SpecialFunction::ModifiedBesselK: return 3;
+
+    case SpecialFunction::None:
+
+    case SpecialFunction::AiryAi:
+
+    case SpecialFunction::AiryBi:
     default: return -1;
   }
 }
@@ -93,6 +99,16 @@ std::string_view airy_token(SpecialFunction kind) {
   switch (kind) {
     case SpecialFunction::AiryAi: return "AiryAi";
     case SpecialFunction::AiryBi: return "AiryBi";
+
+    case SpecialFunction::None:
+
+    case SpecialFunction::BesselJ:
+
+    case SpecialFunction::BesselY:
+
+    case SpecialFunction::ModifiedBesselI:
+
+    case SpecialFunction::ModifiedBesselK:
     default: return std::string_view();
   }
 }
@@ -106,6 +122,16 @@ std::string_view airy_prime_token(SpecialFunction kind) {
   switch (kind) {
     case SpecialFunction::AiryAi: return "AiryAiPrime";
     case SpecialFunction::AiryBi: return "AiryBiPrime";
+
+    case SpecialFunction::None:
+
+    case SpecialFunction::BesselJ:
+
+    case SpecialFunction::BesselY:
+
+    case SpecialFunction::ModifiedBesselI:
+
+    case SpecialFunction::ModifiedBesselK:
     default: return std::string_view();
   }
 }
@@ -709,6 +735,28 @@ std::optional<Expression> special_derivative(const Expression& expression,
       return power_rule(ast_arg_at(expression, 0), ast_arg_at(expression, 1), variable);
     case NodeType::Fn:
       return fn_derivative(expression, variable);
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;   // Lambda/Derivative/...: ausência tipada
   }

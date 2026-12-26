@@ -31,6 +31,36 @@ std::optional<Identifier> subject_of(const Expression& node) {
     case NodeType::Fn:
       if (!node.node()->fn_payload.identity.empty()) return node.node()->fn_payload.identity;
       return std::nullopt;
+
+    case NodeType::Rational:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;
   }

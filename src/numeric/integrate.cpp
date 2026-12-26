@@ -728,6 +728,16 @@ Halt status_to_halt(NumericStatus status) {
     case NumericStatus::Diverged: return Halt::Diverged;
     case NumericStatus::NonIntegrableSingularity: return Halt::Singularity;
     case NumericStatus::RecursionLimit: return Halt::Depth;
+
+    case NumericStatus::Converged:
+
+    case NumericStatus::GoalNotReached:
+
+    case NumericStatus::EvaluationLimit:
+
+    case NumericStatus::StepTooSmall:
+
+    case NumericStatus::NotConverged:
     default: return Halt::Budget;   // EvaluationLimit/GoalNotReached/NotConverged: subclasse de recurso
   }
 }
@@ -780,6 +790,32 @@ bool bound_is_rational_shape(const Expression& edge) {
     case NodeType::Pow: {
       return ast_arg_count(edge) == 2 && bound_is_rational_shape(ast_arg_at(edge, 0));
     }
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return false;
   }
@@ -859,6 +895,32 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
       if (!exponent->numerator().fits_long_long()) return std::nullopt;
       return num_detail::exact_power(*base, exponent->numerator().to_long_long());
     }
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;
   }

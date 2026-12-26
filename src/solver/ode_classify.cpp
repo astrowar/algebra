@@ -371,6 +371,36 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
         return std::make_pair(*expanded, true);
       return std::make_pair(cand, changed);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::make_pair(in, false);
   }
@@ -502,6 +532,32 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
       node = make_fn(e.fn_kind(), rebuilt);
       break;
     case NodeType::List: node = list(rebuilt); break;
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return e;  /* formas fora do vocabulário algébrico: intactas */
   }
   if (mentions_symbol(node, dependent) || ode_classify_subtree_has_derivative(node))
@@ -563,6 +619,36 @@ Expression ode_classify_distribute(const Expression& e) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), args);
       return make_fn(e.fn_kind(), args);
     case NodeType::List: return list(args);
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return e;
   }
 }

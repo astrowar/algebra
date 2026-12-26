@@ -185,6 +185,7 @@ bool operation_is_stub(Operation operation) {
     case Operation::LimitMultivariate:     // failure=NotSupported (control leg re-verified)
     case Operation::IntegrateOverRegion:   // SEM API publica -- gap formal documentado
       return true;
+
     default:
       return false;
   }

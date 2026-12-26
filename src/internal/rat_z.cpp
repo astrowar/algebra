@@ -120,6 +120,36 @@ std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& bu
       return std::string("S:") + std::string(expr.symbol_identity().text());
     case NodeType::Constant:
       return std::string("K:") + std::string(expr.symbol_identity().text());
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return fn_atom_key(expr, budget);
   }

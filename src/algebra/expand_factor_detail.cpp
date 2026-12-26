@@ -259,16 +259,6 @@ void strip_trailing_zeros(std::vector<Rational>* coeffs) {
   while (!coeffs->empty() && coeffs->back().is_zero()) coeffs->pop_back();
 }
 
-/**
- * @details Avalia um polinômio denso racional exato pelo esquema de Horner.
- * @param coeffs Coeficientes ascendentes.
- * @param x Ponto de avaliação.
- * @return Valor exato do polinômio em x.
- */
-Rational horner(const std::vector<Rational>& coeffs, const Rational& x) {
-  return densepoly::horner(coeffs, x);
-}
-
 // --- Lazy divisor streams [SHC-196] ---------------------------------------------------------
 
 // Resumable ascending divisor stream: emits the positive divisors of m in exactly the legacy
@@ -402,7 +392,7 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
       const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * *p), rr(*q));
       if (!root_opt) return RootScanVerdict::Interrupted;  // q > 0 por construção: inalcançável
       const Rational root = *root_opt;
-      if (horner(trimmed, root).is_zero()) {
+      if (densepoly::horner(trimmed, root).is_zero()) {
         *pq = {sign * *p, *q};
         return RootScanVerdict::Found;
       }

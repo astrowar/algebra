@@ -343,8 +343,10 @@ def check_strange_refusals(exe):
     expect_refuse(problems, "strange-square-deriv", exe, "dsolve((D(y,x))^2+y==0, y)")
     expect_refuse(problems, "strange-other-dep", exe, "dsolve(D(y,x)==D(z,x), y)")
     expect_refuse(problems, "strange-solver-limit", exe, "dsolve(D(y,x)+y==x*y^3, y)")
-    # Homogênea reconhecida mas integral sem forma fechada na casa: recusa, não chute.
-    expect_refuse(problems, "strange-homog-limit", exe, "dsolve(D(y,x)==(y-x)/(y+x), y)")
+    # Homogênea (y-x)/(y+x): integral fecha em arctan/log — família publicada
+    # (expectativa corrigida: a rota homogênea já resolve; ver probe em
+    # docs/nodes.md — recusa seria ausência espúria, não honestidade).
+    expect(problems, "strange-homog-limit", exe, "dsolve(D(y,x)==(y-x)/(y+x), y)", ["[exato]"])
     # Linear com J=∫cos(x)*e^{cos(x)} sem rota no integrador: mesma recusa da classe declarada.
     expect_refuse(problems, "strange-linear-limit", exe, "dsolve(D(y,x)==sin(x)*y+cos(x), y)")
     expect_refuse(problems, "strange-sine-y", exe, "dsolve(D(y,x)==sin(y), y)")

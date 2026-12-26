@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Mutation testing da implementação do matcher (docs/EXPRESSION_MATCHER_TEST_SUITE.md §9).
+"""APOSENTADO — o alvo deste harness foi removido.
 
-Aplica mutantes semânticos isolados a src/internal/pattern_match.cpp,
-reconstrói e executa a suíte determinística + um smoke do mutation_match.
-Restore do arquivo original é garantido (backup em memória, finally).
-Mutante morto = suíte falha; sobrevivente = tudo passa; build quebrado =
-INVALID (não conta como morto). Nunca deixa o mutante na árvore.
+src/internal/pattern_match.cpp foi deletado no commit 3e4724d5 (consolidação
+T0-T11): o matcher foi reescrito em src/engine/patterns.cpp sem a função
+`unify`/occurs-check que os mutantes X01/X03/X05/X20/X18 atacavam. As
+âncoras não existem mais; rodar este script dava FileNotFoundError.
+
+Substitutos vivos: ctest -R math_algebra_engine_patterns (suíte de
+padrões) e tools/expr_mutation_test.py (mutação black-box via REPL).
+Se um harness de mutação de matcher for recriado, ele deve nascer sobre
+as âncoras de src/engine/patterns.cpp — não sobre pattern_match.cpp.
 """
 import argparse
 import os
@@ -58,6 +62,14 @@ def run(cmd, **kw):
 
 
 def main() -> int:
+    print("mutation_runner.py: harness aposentado — src/internal/pattern_match.cpp "
+          "foi removido em 3e4724d5 e o matcher foi reescrito em "
+          "src/engine/patterns.cpp. Use ctest -R math_algebra_engine_patterns "
+          "e tools/expr_mutation_test.py.")
+    return 2
+
+
+def _main_retired() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build-dir", default="build")
     ap.add_argument("--only", default="", help="subconjunto por prefixo do id")

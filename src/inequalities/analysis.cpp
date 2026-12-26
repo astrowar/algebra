@@ -31,6 +31,7 @@
 #include "symmath/core/machine_precision.hpp"
 #include "internal/notable_angles.hpp"
 #include "internal/poly_canon.hpp"
+#include "internal/special_values.hpp"
 
 namespace symmath {
 
@@ -63,26 +64,6 @@ std::optional<Rational> angle_coefficient(const Expression& argument) {
     if (saw_pi) return factor;
   }
   return std::nullopt;
-}
-
-/**
- * @details Calcula o resíduo de um racional módulo um período inteiro em [0, período).
- * @param value Valor a reduzir.
- * @param period Período inteiro.
- * @return Resíduo, ou nullopt quando numerador/denominador não cabem em long long ou há risco de overflow.
- * @note A guarda de overflow é feita antes de qualquer conversão para long long.
- */
-std::optional<Rational> residue_mod(const Rational& value, int period) {
-  // Guarda ANTES de qualquer to_long_long() (denominador fora de long long trapa em
-  // reject_overflow — mesmo bug que special_values::periodic_residue tinha).
-  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
-    return std::nullopt;
-  const long long denominator = value.denominator().to_long_long();
-  if (denominator > (std::numeric_limits<long long>::max() / period)) return std::nullopt;
-  const long long scale = denominator * period;
-  long long rem = value.numerator().to_long_long() % scale;
-  if (rem < 0) rem += scale;
-  return Rational(rem, denominator);
 }
 
 /**
@@ -141,12 +122,40 @@ std::optional<Rational> eval_exact(const Expression& expression) {
         return std::nullopt;
       const auto coefficient = angle_coefficient(ast_arg_at(expression, 0));
       if (!coefficient) return std::nullopt;
-      const auto residue = residue_mod(*coefficient, kind == FnKind::Tan ? 1 : 2);
+      const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
       if (!residue) return std::nullopt;
       const std::optional<Expression> value = internal::pi_special_at(kind, *residue);
       if (!value) return std::nullopt;   // fora das marcas (polos, sextos-radiciais...): AUSÊNCIA
       return value->try_rational();
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;
   }
@@ -241,9 +250,94 @@ std::optional<double> eval_double(const Expression& expression) {
         case FnKind::Sinh: return std::sinh(*arg);
         case FnKind::Cosh: return std::cosh(*arg);
         case FnKind::Tanh: return std::tanh(*arg);
+
+        case FnKind::None:
+
+        case FnKind::Gamma:
+
+        case FnKind::Erf:
+
+        case FnKind::Floor:
+
+        case FnKind::Sign:
+
+        case FnKind::EvEqual:
+
+        case FnKind::EvNotEqual:
+
+        case FnKind::EvLess:
+
+        case FnKind::EvGreater:
+
+        case FnKind::EvAnd:
+
+        case FnKind::EvOr:
+
+        case FnKind::EvNot:
+
+        case FnKind::BigO:
+
+        case FnKind::EvGreaterEq:
+
+        case FnKind::EvLessEq:
+
+        case FnKind::Sum:
+
+        case FnKind::Product:
+
+        case FnKind::Binomial:
+
+        case FnKind::HarmonicNumber:
+
+        case FnKind::Zeta:
+
+        case FnKind::PolyGamma:
+
+        case FnKind::Beta:
+
+        case FnKind::Si:
+
+        case FnKind::Ei:
+
+        case FnKind::LambertW:
+
+        case FnKind::LambertWm1:
+
+        case FnKind::ZetaDeriv:
+
+        case FnKind::IndefiniteIntegral:
+
         default: return std::nullopt;   // relacional/logico/BigO/etc.: fora desta camada
       }
     }
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
+
     default:
       return std::nullopt;   // Symbol/Complex/Extended/List/...: ausência honesta
   }
@@ -287,6 +381,8 @@ Sign combine_sum(const std::vector<Sign>& parts) {
       case Sign::NonNegative: any_nonnegative = true; all_zero = false; break;
       case Sign::NonPositive: any_nonpositive = true; all_zero = false; break;
       case Sign::NonZero: return Sign::Unknown;   // |valor|!=0 sem direção: soma vira indecisa
+
+      case Sign::Unknown:
       default: break;
     }
   }
@@ -436,6 +532,34 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
         return Sign::Positive;   // e^x > 0 para todo x real (spec §7: exp é ℝ↑ sempre positiva)
       return Sign::Unknown;      // sin/cos/log/... sem prova local: AUSÊNCIA honesta
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return Sign::Unknown;      // Symbol/Constant(pi,e sem prova aqui)/List/...: ausência
   }
@@ -467,6 +591,14 @@ bool sign_implies(Sign known, Sign wanted) {
       return wanted == Sign::NonPositive || wanted == Sign::NonZero;
     case Sign::Zero:
       return wanted == Sign::NonNegative || wanted == Sign::NonPositive;
+
+    case Sign::NonPositive:
+
+    case Sign::NonNegative:
+
+    case Sign::NonZero:
+
+    case Sign::Unknown:
     default:
       return false;   // NonPositive/NonZero não enfraquecem para classes estritas
   }

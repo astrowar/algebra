@@ -835,6 +835,34 @@ Expression fold_exact(const Expression& expr) {
     }
     case NodeType::Pow: return fold_pow(expr);
     case NodeType::Fn: return fold_fn(expr);
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default: return expr;   // folhas e formas fora da aritmética: intactas (ausência honesta)
   }
 }

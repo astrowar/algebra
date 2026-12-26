@@ -173,6 +173,78 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
         return ast_arg_at(ast_arg_at(node, 0), 0);
       return std::nullopt;
     }
+
+    case FnKind::None:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Sinh:
+
+    case FnKind::Cosh:
+
+    case FnKind::Tanh:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default:
       return inverse_composition_rule(node, assumptions);   // DEC-04=B: ramos principais
   }

@@ -802,6 +802,34 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
       }
       return numv_step_fail(NumvRefusal::SymbolNotBound);
     }
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       return numv_step_fail(NumvRefusal::UnsupportedForm);
   }
@@ -963,6 +991,42 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::Zeta: case FnKind::HarmonicNumber: {
       FnErrorBound b; b.legacy = true; return b;
     }
+
+    case FnKind::None:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return FnErrorBound{true};
   }
 }
@@ -1206,6 +1270,32 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       out.method = "fn_digitizada";
       return numv_step_ok(out);
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Numeric:
     default:
       /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
        * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */

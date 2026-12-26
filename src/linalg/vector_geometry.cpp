@@ -97,6 +97,34 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
       if (n < 0) return Rational(denominator, powered);   // 1/(b^|n|) com normalização de sinal
       return Rational(powered, denominator);
     }
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;
   }

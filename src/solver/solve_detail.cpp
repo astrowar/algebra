@@ -639,6 +639,28 @@ std::optional<CasusMatch> casus_of_item(const Assumption& item, const CanonPoly&
       if ((lhs_disc && rhs_zero) || (lhs_zero && rhs_disc))
         return CasusMatch{DiscCasus::Zero, item, true};
       break;
+
+    case PredicateKind::Real:
+
+    case PredicateKind::Integer:
+
+    case PredicateKind::Positive:
+
+    case PredicateKind::Nonzero:
+
+    case PredicateKind::Even:
+
+    case PredicateKind::Odd:
+
+    case PredicateKind::Periodic:
+
+    case PredicateKind::Injective:
+
+    case PredicateKind::Increasing:
+
+    case PredicateKind::Decreasing:
+
+    case PredicateKind::FunctionOf:
     default:
       break;
   }

@@ -389,6 +389,23 @@ void test_dec52_rootof_indices() {
         "DEC-52/SHC-075: k positivo maior segue válido (gate não estreitou o legítimo)");
 }
 
+void test_categorias_node_e_relacao() {
+  check(node_category(NodeType::Rational) == NodeCategory::Atom &&
+        node_category(NodeType::Symbol) == NodeCategory::Atom &&
+        node_category(NodeType::Add) == NodeCategory::Algebraic &&
+        node_category(NodeType::Fn) == NodeCategory::Function &&
+        node_category(NodeType::List) == NodeCategory::Structure &&
+        node_category(NodeType::Hold) == NodeCategory::Wrapper,
+        "node_category classifica as cinco categorias");
+  check(std::string(node_category_name(NodeCategory::Algebraic)) == "algebraic",
+        "node_category_name nomeia categorias");
+  check(relation_kind_of(FnKind::EvGreaterEq) == RelationKind::GreaterEq &&
+        relation_kind_of(FnKind::EvAnd) == RelationKind::And &&
+        !relation_kind_of(FnKind::Sin).has_value() &&
+        fn_kind_of(RelationKind::LessEq) == FnKind::EvLessEq,
+        "RelationKind projeta Ev* de FnKind e volta");
+}
+
 }  // namespace
 
 static int symmath_suite_core_integrity() {
@@ -410,6 +427,7 @@ static int symmath_suite_core_integrity() {
   scenario("indices_e_traps", test_indices_e_traps);
   scenario("motivos_de_falha", test_motivos_de_falha);
   scenario("gr_f2_cabeca_ausencia_e_lookup", test_gr_f2_cabeca_ausencia_e_lookup);
+  scenario("categorias_node_e_relacao", test_categorias_node_e_relacao);
   scenario("dec52_convencao_aridade_vazia", test_dec52_convencao_aridade_vazia);
   scenario("dec52_rootof_indices", test_dec52_rootof_indices);
   return report("core-integrity valida");

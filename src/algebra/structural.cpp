@@ -564,6 +564,80 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
       if (floored > *rat) floored = canon_rat_add(floored, Rational{Integer{-1}});
       return canon_rat_expr(floored);
     }
+
+    case FnKind::None:
+
+    case FnKind::Sin:
+
+    case FnKind::Cos:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Sinh:
+
+    case FnKind::Cosh:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Erf:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvNotEqual:
+
+    case FnKind::EvLess:
+
+    case FnKind::EvGreater:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::EvGreaterEq:
+
+    case FnKind::EvLessEq:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return std::nullopt;
   }
 }
@@ -686,6 +760,32 @@ Expression eval_numeric_node(const Expression& expression) {
     case NodeType::Pow: return eval_pow_node(expression);
     case NodeType::Fn: return eval_fn_node(expression);
     case NodeType::Complex: return eval_complex_node(expression);
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Numeric:
     default: return expression;
   }
 }

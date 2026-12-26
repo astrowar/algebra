@@ -180,10 +180,11 @@ def check_ode_residuals(exe, timeout):
                           f"diff(({family}),x,2)+4*(({family}))")
     else:
         problems.append("dsolve(D(y,x,2)+4*y==0): familia ausente ou identica a +1")
-    # Recusa honesta: não-linear fora do vocabulário de classes.
+    # y' = y^2 é separável (Riccati com q1=0 delega para separável): família
+    # publicada — expectativa corrigida (a recusa antiga era ausência espúria).
     rc, _out, _err = run(exe, ["-c", "dsolve(D(y,x)==y^2, y)"], timeout)
-    if rc == 0:
-        problems.append("dsolve(D(y,x)==y^2): esperado recusa, obtido sucesso")
+    if rc != 0:
+        problems.append("dsolve(D(y,x)==y^2): esperado sucesso (separável), obtido rc=%d" % rc)
     return problems
 
 

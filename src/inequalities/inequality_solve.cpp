@@ -16,6 +16,7 @@
 // adaptador virou `roots.failure != FailureKind::None`, equivalente para os
 // quatro valores de FailureKind.
 #include "internal/ast_args.hpp"
+#include "internal/free_symbols.hpp"  // coleta de símbolos livres (dono único)
 #include "internal/poly_canon.hpp"   // canon_rat_* (aritmética canônica única)
 #include "symmath/inequalities/inequality_solve.hpp"
 
@@ -53,16 +54,11 @@ namespace {
  * @note Entrada nula não altera `acc`.
  */
 void ineq_collect_symbols(const Expression& expression, std::vector<Expression>& acc) {
-  if (expression.is_null()) return;
-  if (expression.type() == NodeType::Symbol) {
-    for (const Expression& seen : acc)
-      if (seen == expression) return;
-    acc.push_back(expression);
-    return;
-  }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    const Expression child = ast_arg_at(expression, ast_arg_i);
-    ineq_collect_symbols(child, acc);
+  // Versao unica binder-aware em internal::free_symbols_of (antes: varredura
+  // ingênua sem respeito a binders de Lambda). Dedup contra acc preservado.
+  for (const Identifier& id : internal::free_symbols_of(expression)) {
+    const Expression expr = symbol(id);
+    if (std::find(acc.begin(), acc.end(), expr) == acc.end()) acc.push_back(expr);
   }
 }
 
@@ -105,6 +101,10 @@ bool relation_accepts_sign(Relation relation, int sign) {
     case Relation::Greater:
     case Relation::GreaterEqual:
       return sign > 0;
+
+    case Relation::Equal:
+
+    case Relation::NotEqual:
     default:
       return false; /* Equal/NotEqual gateados antes desta função */
   }
@@ -523,6 +523,10 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       case Relation::LessEqual: holds = lhs_rank <= rhs_rank; break;
       case Relation::Greater: holds = lhs_rank > rhs_rank; break;
       case Relation::GreaterEqual: holds = lhs_rank >= rhs_rank; break;
+
+      case Relation::Equal:
+
+      case Relation::NotEqual:
       default: holds = false; break;
     }
     if (holds) {
@@ -562,6 +566,10 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       case Relation::LessEqual: flipped = Relation::GreaterEqual; break;
       case Relation::Greater: flipped = Relation::Less; break;
       case Relation::GreaterEqual: flipped = Relation::LessEqual; break;
+
+      case Relation::Equal:
+
+      case Relation::NotEqual:
       default: flipped = Relation::Less; break;
     }
     const auto normalized = relation_to_expression(flipped, variable, constraint.lhs);

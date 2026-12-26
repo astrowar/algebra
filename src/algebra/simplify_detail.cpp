@@ -311,6 +311,36 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
       const auto flipped = rf_reciprocal(*base, budget);
       return flipped ? rf_pow(*flipped, *negative, budget) : std::nullopt;
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;   // forma fora do domínio racional: ausência honesta
   }

@@ -304,6 +304,22 @@ Identifier effective_name(const Pattern& pattern) {
       return pattern.parts.empty() ? Identifier() : effective_name(pattern.parts[0]);
     case PatternKind::Except:
       return pattern.parts.size() >= 2 ? effective_name(pattern.parts[1]) : Identifier();
+
+    case PatternKind::Any:
+
+    case PatternKind::OfType:
+
+    case PatternKind::Alternative:
+
+    case PatternKind::SequenceAny:
+
+    case PatternKind::Satisfying:
+
+    case PatternKind::Headed:
+
+    case PatternKind::Literal:
+
+    case PatternKind::Sequence:
     default:
       return Identifier();
   }
@@ -606,6 +622,14 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
                       " ResourceLimits excedido por forma intermediaria (o canal-geral rewrite()"
                       " reporta o mesmo limite como ResourceLimit)");
       break;
+
+    case internal::IterateStatus::Cycle:
+
+    case internal::IterateStatus::AdoptionMemory:
+
+    case internal::IterateStatus::NullStep:
+
+    case internal::IterateStatus::IterationCeiling:
     default:  // IterationCeiling (Cycle/AdoptionMemory/NullStep inatingíveis: flags acima)
       reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
                       " ResourceLimits esgotadas sem convergencia");

@@ -208,6 +208,36 @@ NumericFromExpression numeric_from_expression(const Expression& expression) {
       // ±∞/indeterminado NÃO viram double (§6 da spec): recusa nomeada.
       result.refusal = NumericRefusal::Estendido;
       return result;
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       // Symbol/Constant (pi,e,i)/Add/Mul/Pow/Fn/... — forma composta ou constante simbólica não
       // dobra em número sem prova (mesma disciplina do numv(pi) recusante).

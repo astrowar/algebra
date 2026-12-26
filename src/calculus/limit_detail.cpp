@@ -171,6 +171,28 @@ EvVal eval_at(const Expression& expression, const Expression& variable, const Ra
       return ast_arg_count(expression) == 2 ? eval_pow(expression, variable, target) : unsupported();
     case NodeType::Fn:
       return eval_fn(expression, variable, target);
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return unsupported();
   }
@@ -343,6 +365,36 @@ std::optional<Parts> parse_expr(const Expression& expression, const Expression& 
     case NodeType::Pow:
       return ast_arg_count(expression) == 2 ? parse_power(expression, var, var_atom, budget)
                                            : std::nullopt;
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return parts_of(expression, var, var_atom, budget);
   }
@@ -497,6 +549,12 @@ PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
       result.status = LimitStatus::Exists;
       result.value = extreme_for(flip_below ? -sign : sign);
       return result;
+
+    case DirectionKind::TwoSided:
+
+    case DirectionKind::Complex:
+
+    case DirectionKind::Angle:
     default:   // TwoSided
       if (multiplicity % 2 == 0) {
         result.status = LimitStatus::Exists;
@@ -1126,6 +1184,68 @@ bool is_relational_kind(FnKind kind) {
     case FnKind::EvEqual: case FnKind::EvNotEqual: case FnKind::EvLess: case FnKind::EvGreater:
     case FnKind::EvLessEq: case FnKind::EvGreaterEq: case FnKind::EvAnd: case FnKind::EvOr:
     case FnKind::EvNot: return true;
+
+    case FnKind::None:
+
+    case FnKind::Sin:
+
+    case FnKind::Cos:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Sinh:
+
+    case FnKind::Cosh:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::BigO:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default: return false;
   }
 }
@@ -1200,6 +1320,22 @@ bool publishable_value(const Expression& value, const Expression& variable) {
     case NodeType::Rational: case NodeType::Add: case NodeType::Mul: case NodeType::Pow:
     case NodeType::Constant: case NodeType::Symbol: case NodeType::Complex:
     case NodeType::Extended: case NodeType::RootOf: case NodeType::Fn: break;
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::Numeric:
     default: return false;
   }
   return domain_hazard_free(value);

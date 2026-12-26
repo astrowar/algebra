@@ -168,6 +168,32 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
       out += "X#";
       out += std::to_string(static_cast<int>(extended_kind_of(expr)));
       return true;
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
     default:
       return false;
   }
@@ -602,6 +628,26 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
     }
     case NodeType::Pow:
       return poly_pow(expr, assumptions, budget, registry);
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
   }
@@ -1324,6 +1370,28 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
     }
     case NodeType::Pow:
       return rat_of_pow(expr, assumptions, budget, registry);
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
   }

@@ -26,6 +26,7 @@
 
 #include "symmath/algebra/complex.hpp"          // complex_conjugate/real_part (bases reais)
 #include "symmath/algebra/expand.hpp"           // expand: apresentação canônica do polinômio de Hermite
+#include "symmath/algebra/rational.hpp"         // together: forma racional de gy (condição de divisão)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
 #include "symmath/calculus/differentiate.hpp"  // value_of(differentiate(e, x, ordem))
 #include "symmath/calculus/integrate.hpp"      // oraculo de primitivas
@@ -529,6 +530,34 @@ Expression normalize_powers(const Expression& expression) {
         return normalize_powers(*distributed);
       return rebuild(NodeType::Pow, {base, exponent});
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return expression;
   }
@@ -738,6 +767,18 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   g_integral = integrate(number(1) / spec.gy, unknown_symbol, Assumptions{}, options);
   bool g_fallback = false;
   if (!integrable_step(g_integral)) {
+    /* gy expandido (ex.: y - 1/y, do classificador) nao racionaliza em integrate;
+     * a forma racionalizada y/(y^2-1) fecha. Retry so no caminho de falha —
+     * a prova de solve_separable continua contra o gy original. together()
+     * racionaliza as duas formas (y ∓ 1/y); full_simplify so a negativa. */
+    for (const Expression rationalized : {together(number(1) / spec.gy),
+                                          full_simplify(number(1) / spec.gy)}) {
+      if (rationalized.is_null() || expr_equal(rationalized, number(1) / spec.gy)) continue;
+      const IntegrationResult retry = integrate(rationalized, unknown_symbol, Assumptions{}, options);
+      if (integrable_step(retry)) { g_integral = retry; break; }
+    }
+  }
+  if (!integrable_step(g_integral)) {
     /* [INDEF-INTEGRAL] gy com função declarada desconhecida: G(y) = intg(1/gy, y)
      * não avaliado (prova dG/dy == 1/gy por FTC em solve_separable). */
     if (const auto prim = ode_unevaluated_primitive(number(1) / spec.gy, unknown_symbol)) {
@@ -748,6 +789,14 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   }
   f_integral = integrate(spec.fx, variable, Assumptions{}, options);
   bool f_fallback = false;
+  if (!integrable_step(f_integral)) {
+    /* Mesmo retry racionalizado para fx (forma expandida que integrate nao fecha). */
+    for (const Expression rationalized : {together(spec.fx), full_simplify(spec.fx)}) {
+      if (rationalized.is_null() || expr_equal(rationalized, spec.fx)) continue;
+      const IntegrationResult retry = integrate(rationalized, variable, Assumptions{}, options);
+      if (integrable_step(retry)) { f_integral = retry; break; }
+    }
+  }
   if (!integrable_step(f_integral)) {
     /* [INDEF-INTEGRAL] fx com função declarada desconhecida: F(x) = intg(fx, x). */
     if (const auto prim = ode_unevaluated_primitive(spec.fx, variable)) {
@@ -792,8 +841,11 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   result.implicit_form = true;
   result.constants.push_back(constants[0].first);
   result.singular = singular_constants(spec.gy, unknown_symbol);
+  // Condição de divisão sobre a forma racional de gy (together): o
+  // pretty-printer decompõe nonzero((y^2-1)/y) em y != 1, y != -1, y != 0;
+  // sobre a forma expandida (y - 1/y) ele só imprimiria nonzero(y - y^(-1)).
   result.conditions = conjunction(g_integral.conditions, f_integral.conditions)
-                          .with(detail::nonzero_canonical(spec.gy));
+                          .with(detail::nonzero_canonical(together(spec.gy)));
   result.residual_verified = true;
   result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;   // divisão perde ramos: completude NUNCA alegada
@@ -912,6 +964,34 @@ Expression unfold_exp_of_logs(const Expression& expression) {
       }
       return changed ? rebuild(expression.type(), arguments) : expression;
     }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return expression;
   }
@@ -1880,6 +1960,34 @@ Expression fold_rational_constants(const Expression& expression) {
         return rebuilt;
       }
       return expression;   // demais funções: intactas (conservador)
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return expression;
   }
@@ -2425,6 +2533,34 @@ Expression fold_same_base_powers(const Expression& node) {
         }
         return make_fn(node.fn_kind(), arguments);
       }
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return node;
   }

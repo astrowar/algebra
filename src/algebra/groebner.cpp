@@ -631,6 +631,32 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
         return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
       return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
     }
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
   }
@@ -1756,6 +1782,14 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
       case GroebnerStatus::InvalidInput:
         result.failure = FailureKind::InvalidArgument;
         break;
+
+      case GroebnerStatus::Ok:
+
+      case GroebnerStatus::Unsupported:
+
+      case GroebnerStatus::Cancelled:
+
+      case GroebnerStatus::InternalError:
       default:
         result.failure = FailureKind::NotSupported;
         break;

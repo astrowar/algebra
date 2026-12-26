@@ -105,6 +105,76 @@ bool is_inequality_filter(const Expression& constraint) {
     case FnKind::EvGreaterEq:
     case FnKind::EvNotEqual:
       return true;
+
+    case FnKind::None:
+
+    case FnKind::Sin:
+
+    case FnKind::Cos:
+
+    case FnKind::Tan:
+
+    case FnKind::ArcSin:
+
+    case FnKind::ArcCos:
+
+    case FnKind::ArcTan:
+
+    case FnKind::Sinh:
+
+    case FnKind::Cosh:
+
+    case FnKind::Tanh:
+
+    case FnKind::Exp:
+
+    case FnKind::Log:
+
+    case FnKind::Gamma:
+
+    case FnKind::Abs:
+
+    case FnKind::Erf:
+
+    case FnKind::Floor:
+
+    case FnKind::Sign:
+
+    case FnKind::EvEqual:
+
+    case FnKind::EvAnd:
+
+    case FnKind::EvOr:
+
+    case FnKind::EvNot:
+
+    case FnKind::BigO:
+
+    case FnKind::Sum:
+
+    case FnKind::Product:
+
+    case FnKind::Binomial:
+
+    case FnKind::HarmonicNumber:
+
+    case FnKind::Zeta:
+
+    case FnKind::PolyGamma:
+
+    case FnKind::Beta:
+
+    case FnKind::Si:
+
+    case FnKind::Ei:
+
+    case FnKind::LambertW:
+
+    case FnKind::LambertWm1:
+
+    case FnKind::ZetaDeriv:
+
+    case FnKind::IndefiniteIntegral:
     default:
       return false;
   }

@@ -65,6 +65,28 @@ SYMMATH_API const char* extended_kind_name(ExtendedKind kind);
  */
 SYMMATH_API const char* node_type_name(NodeType type);
 
+// Segunda camada de classificacao sobre NodeType (camada 1, estrutural):
+// agrupa os 17 tipos em categorias de tratamento, para switches que ja
+// agrupavam os mesmos conjuntos. Atom = folha sem estrutura (Rational,
+// Symbol, Constant, Complex, Numeric, Extended); Algebraic = Add/Mul/Pow;
+// Function = Fn/Lambda/Apply; Structure = List/Derivative/Piecewise/RootOf;
+// Wrapper = Hold/Inactive (formas que preservam/inerizam o conteudo).
+enum class NodeCategory { Atom, Algebraic, Function, Structure, Wrapper };
+
+/**
+ * @details Classifica um NodeType na sua categoria de tratamento (segunda camada).
+ * @param type Tipo estrutural consultado.
+ * @return Categoria correspondente.
+ */
+SYMMATH_API NodeCategory node_category(NodeType type);
+
+/**
+ * @details Retorna o nome diagnóstico de um NodeCategory.
+ * @param category Categoria consultada.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* node_category_name(NodeCategory category);
+
 // Funcoes elementares conhecidas pelo nucleo (identidade, nao implementacao).
 // BigO existe para o termo residual de series: O(x)^k e parte da arvore tipada,
 // nunca uma string solta. As demais cobrem o que Limit/Derivative/Integrate usam nos
@@ -135,6 +157,25 @@ enum class FnKind {
   // tem precedência em convert) — o nó só nasce programaticamente.
   IndefiniteIntegral
 };
+
+// Segunda camada sobre os enumeradores relacionais/logicos de FnKind (Ev*):
+// nome proprio para a familia, sem tocar nos valores estaveis de FnKind.
+// inequalities::Relation e a mesma familia para desigualdades (Equal, ...).
+enum class RelationKind { Equal, NotEqual, Less, Greater, GreaterEq, LessEq, And, Or, Not };
+
+/**
+ * @details Projeta um FnKind relacional/logico (Ev*) para RelationKind.
+ * @param kind Enumerador de FnKind consultado.
+ * @return RelationKind correspondente; nullopt para funcoes elementares.
+ */
+SYMMATH_API std::optional<RelationKind> relation_kind_of(FnKind kind);
+
+/**
+ * @details Converte um RelationKind de volta para o FnKind relacional (Ev*).
+ * @param kind Relacao consultada.
+ * @return Enumerador Ev* correspondente.
+ */
+SYMMATH_API FnKind fn_kind_of(RelationKind kind);
 
 /**
  * @details Converte um nome externo no enumerador do catálogo de funções.

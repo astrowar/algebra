@@ -404,6 +404,8 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Injective: return "injective";
     case PredicateKind::Increasing: return "increasing";
     case PredicateKind::Decreasing: return "decreasing";
+
+    case PredicateKind::FunctionOf: ;
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
   // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
@@ -457,6 +459,8 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
       out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
       dump(assumption.rhs, out);
       break;
+
+    case PredicateKind::FunctionOf: ;
   }
 }
 

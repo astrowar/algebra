@@ -76,6 +76,34 @@ Head head(const Expression& expression) {
     case NodeType::Constant:
       // Definicoes do usuario se prendem a esta identidade.
       return Head::symbolic(expression.symbol_identity());
+
+    case NodeType::Rational:
+
+    case NodeType::Add:
+
+    case NodeType::Mul:
+
+    case NodeType::Pow:
+
+    case NodeType::Lambda:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Complex:
+
+    case NodeType::Numeric:
     default:
       break;
   }

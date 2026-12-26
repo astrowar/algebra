@@ -262,6 +262,30 @@ bool walks_into(const Expression& node) {
     case NodeType::Fn:
     case NodeType::List:
       return true;
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Numeric:
     default:
       return false;   // Hold/Inactive/Lambda/Apply etc.: formas inertes/intencionais não se tocam
   }
@@ -278,6 +302,34 @@ std::optional<Expression> reduce_node(const Expression& node) {
     case NodeType::Mul: return fold_mul(node);
     case NodeType::Pow: return fold_pow(node);
     case NodeType::Complex: return collapse_zero_im(node);
+
+    case NodeType::Rational:
+
+    case NodeType::Symbol:
+
+    case NodeType::Constant:
+
+    case NodeType::Fn:
+
+    case NodeType::Lambda:
+
+    case NodeType::Apply:
+
+    case NodeType::Hold:
+
+    case NodeType::List:
+
+    case NodeType::Derivative:
+
+    case NodeType::Extended:
+
+    case NodeType::Piecewise:
+
+    case NodeType::Inactive:
+
+    case NodeType::RootOf:
+
+    case NodeType::Numeric:
     default: return std::nullopt;
   }
 }
