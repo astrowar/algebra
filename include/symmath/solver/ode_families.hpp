@@ -187,8 +187,8 @@ SYMMATH_API SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& s
 // que e a condicao "R = 0 define solucao" sem precisar de diferenciacao total no motor.
 struct OdeHomogeneousSpec {
   Expression ratio_function;  // F(v): arvore na variavel auxiliar v
-  Expression variable;        // variavel independente (nula => symbol("x"))
-  Expression dependent;       // dependente (nula => symbol("y")); usada so na relacao publicada
+  Expression variable{};        // variavel independente (nula => symbol("x"))
+  Expression dependent{};       // dependente (nula => symbol("y")); usada so na relacao publicada
 };
 
 /**

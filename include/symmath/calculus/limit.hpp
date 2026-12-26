@@ -38,7 +38,7 @@ SYMMATH_API const char* direction_kind_name(DirectionKind kind);   // diagnostic
 
 struct Direction {
   DirectionKind kind = DirectionKind::TwoSided;
-  Expression angle;   // usado apenas com DirectionKind::Angle
+  Expression angle{};   // usado apenas com DirectionKind::Angle
 };
 
 struct LimitPoint {

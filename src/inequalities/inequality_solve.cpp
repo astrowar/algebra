@@ -534,7 +534,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     } else {
       result.empty_proven = true;
     }
-    return std::move(result);
+    return result;
   }
   if (is_extended(constraint.lhs) || is_extended(constraint.rhs)) {
     return "non_polynomial_inequality";
@@ -556,7 +556,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
   };
   if (expr_equal(constraint.lhs, variable) && !has_variable(constraint.rhs)) {
     result.pieces.push_back(relation_node);
-    return std::move(result);
+    return result;
   }
   if (expr_equal(constraint.rhs, variable) && !has_variable(constraint.lhs)) {
     // Inverte a relação para a forma canônica (variável à esquerda).
@@ -577,7 +577,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
       return "relation_form_lost";
     }
     result.pieces.push_back(*normalized);
-    return std::move(result);
+    return result;
   }
 
   /* Passo 1: f = together(lhs - rhs). SEM simplify: simplify cancela fatores
@@ -625,7 +625,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     } else {
       result.empty_proven = true;
     }
-    return std::move(result);
+    return result;
   }
 
   /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
@@ -649,7 +649,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
   if (den_deg.is_zero) {
     /* denominador identicamente zero: f indefinida em todo o eixo */
     result.empty_proven = true;
-    return std::move(result);
+    return result;
   }
   const bool numerator_zero = num_deg.is_zero;
   const bool denominator_const = den_deg.degree == 0;
@@ -782,7 +782,7 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
      * partição completa (cada ponto da reta foi coberto por algum teste acima). */
     result.empty_proven = true;
   }
-  return std::move(result);
+  return result;
 }
 
 }  // namespace

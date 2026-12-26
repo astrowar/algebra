@@ -149,7 +149,7 @@ std::optional<Expression> extended_product_value(const std::vector<Expression>& 
     finite_sign *= *s;
   }
   if (!saw_infinity) return std::nullopt;
-  const bool negative = finite_sign < 0 != (negative_infinities % 2 == 1);
+  const bool negative = (finite_sign < 0) != (negative_infinities % 2 == 1);
   return negative ? negative_infinity() : positive_infinity();
 }
 

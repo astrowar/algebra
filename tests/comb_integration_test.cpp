@@ -195,8 +195,6 @@ double rat_to_double(const Rational& r) {
          std::atof(r.denominator().to_decimal().c_str());
 }
 
-std::string fmt(const Expression& e) { return format(e); }
-
 // Símbolo da k-ésima constante arbitrária publicada (espelho do padrão quântico-1d: nomes via
 // r.constants para não acoplar literal que o identificador protege).
 Expression result_const(const SymbolicOdeResult& r, std::size_t index) {

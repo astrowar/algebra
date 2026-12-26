@@ -24,11 +24,6 @@ Expression A() { return symbol("a"); }
 
 Expression fold_expr(const Expression& e) { return e; }  // identidade: equivalent() prova as identidades
 
-Expression shifted(const Expression& e, long long delta) {
-  if (const auto r = e.try_rational(); r && r->is_integer() && r->numerator().fits_long_long())
-    return number(r->numerator().to_long_long() + delta);
-  return make_add({e, number(delta)});
-}
 
 bool eq_val(const SumOutcome& outcome, const Expression& expected) {
   return outcome.resolved() && equivalent(outcome.value, expected);

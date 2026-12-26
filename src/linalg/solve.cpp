@@ -1309,7 +1309,7 @@ Result<Expression> cofactor(const Matrix& matrix, long long row, long long colum
   return ((row + column) % 2 == 0) ? det.value : negated(det.value);
 }
 
-Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {
+Result<Matrix> adjugate(const Matrix& matrix, [[maybe_unused]] const LinalgOptions& options) {
   if (!require_square(matrix) || matrix.empty())
     return Error{FailureKind::InvalidArgument, "adjugate: matriz quadrada não-vazia exigida"};
   if (matrix.rows() == 1) return Matrix::identity(1);  // adj([[a]]) = [[1]]

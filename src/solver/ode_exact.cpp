@@ -771,7 +771,7 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
      * a forma racionalizada y/(y^2-1) fecha. Retry so no caminho de falha —
      * a prova de solve_separable continua contra o gy original. together()
      * racionaliza as duas formas (y ∓ 1/y); full_simplify so a negativa. */
-    for (const Expression rationalized : {together(number(1) / spec.gy),
+    for (const Expression& rationalized : {together(number(1) / spec.gy),
                                           full_simplify(number(1) / spec.gy)}) {
       if (rationalized.is_null() || expr_equal(rationalized, number(1) / spec.gy)) continue;
       const IntegrationResult retry = integrate(rationalized, unknown_symbol, Assumptions{}, options);
@@ -791,7 +791,7 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   bool f_fallback = false;
   if (!integrable_step(f_integral)) {
     /* Mesmo retry racionalizado para fx (forma expandida que integrate nao fecha). */
-    for (const Expression rationalized : {together(spec.fx), full_simplify(spec.fx)}) {
+    for (const Expression& rationalized : {together(spec.fx), full_simplify(spec.fx)}) {
       if (rationalized.is_null() || expr_equal(rationalized, spec.fx)) continue;
       const IntegrationResult retry = integrate(rationalized, variable, Assumptions{}, options);
       if (integrable_step(retry)) { f_integral = retry; break; }

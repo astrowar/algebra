@@ -207,7 +207,7 @@ std::optional<std::pair<Expression, long long>> ode_classify_derivative_term(
   return ode_classify_monomial(term, dependent, variable, true);
 }
 
-/* [DECL-FIRST/cadeia] CONSTRUÇÃO formal de d^extra/dx^extra sobre expressões compostas
+/* [DECL-FIRST/cadeia] CONSTRUÇÃO formal de d^extra/dx^extra sobre expressões compostas. */
 
 /**
  * @details Calcula o coeficiente binomial C(n, k) por recorrência multiplicativa exata, para n até 64.

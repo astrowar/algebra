@@ -60,8 +60,6 @@ bool mat_equal(const Matrix& a, const Matrix& b) {
 
 Matrix mat_of(const std::vector<Vector>& rows) { return value_of(Matrix::from_rows(rows)); }
 
-Expression imag_unit() { return complex_number(number(0), number(1)); }  // i
-
 Matrix identity2() { return value_of(Matrix::identity(2)); }
 
 // ---------- ESTÁGIO 1: tabela ε e sua contração ----------

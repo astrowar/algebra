@@ -402,7 +402,7 @@ RootFinding quartic_stuck_set(const DensePoly& coeffs, const Expression& var, So
  * @param trial_limit teto de tentativas
  * @return raízes mescladas com as encontradas, ou recusa nomeada.
  */
-RootFinding stuck_dispatch(const DensePoly& original, const DensePoly& residual,
+RootFinding stuck_dispatch([[maybe_unused]] const DensePoly& original, const DensePoly& residual,
                            const Expression& var, const std::vector<Rational>& found,
                            SolveDomain domain, ClosedFormPolicy policy, std::size_t trial_limit) {
   if (policy == ClosedFormPolicy::Auto && domain != SolveDomain::Real) {
@@ -1352,7 +1352,7 @@ std::optional<SolutionSet> rational_degenerate_set(
  * @param period período do núcleo da função
  * @return família completa parametrizada por k; nullopt para cúbica com p não nulo ou outra forma.
  */
-std::optional<SolutionSet> exp_complex_family(const Expression& equation, const Expression& var,
+std::optional<SolutionSet> exp_complex_family([[maybe_unused]] const Expression& equation, const Expression& var,
                                               const solver_detail::DensePoly& coeffs,
                                               const Expression& period) {
   const Expression param = (var == symbol("k")) ? symbol("n") : symbol("k");
@@ -1724,7 +1724,7 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
  * @param options domínio e limites
  * @return família completa sob Complex; raízes reais únicas sob domínio real; nullopt para c simbólico ou A não afim.
  */
-std::optional<SolutionSet> exp_sum_route(const Expression& equation, const Expression& var,
+std::optional<SolutionSet> exp_sum_route([[maybe_unused]] const Expression& equation, const Expression& var,
                                          const Expression& lhs, const Expression& rhs,
                                          const SolveOptions& options) {
   std::vector<Expression> terms;
@@ -1830,7 +1830,7 @@ std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expres
  * @param is_log se a função externa é log
  * @return raízes em termos de W; nullopt para coeficientes afins ausentes ou nulos.
  */
-std::optional<SolutionSet> lambert_route(const Expression& equation, const Expression& var,
+std::optional<SolutionSet> lambert_route([[maybe_unused]] const Expression& equation, const Expression& var,
                                          const Expression& lhs, const Expression& rhs,
                                          const SolveOptions& options, bool is_log) {
   const auto arg_coeffs = affine_expr_coeffs(ast_arg_at(lhs, 0), var);

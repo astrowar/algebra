@@ -1178,7 +1178,7 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
   if (const auto r = folded.try_rational(); r && r->is_zero()) return evaluated(number(0));
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
     return infinite_sum(folded, index, lower, hypotheses);
-  long long lo_v, hi_v;
+  long long lo_v = 0, hi_v = 0;
   const bool int_bounds = int_literal(lower, lo_v) && int_literal(upper, hi_v);
   if (int_bounds && lo_v > hi_v) return evaluated(number(0));  // soma vazia
   if (!mentions(folded, index))
@@ -1543,7 +1543,7 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
   if (is_extended(upper) && extended_kind_of(upper) == ExtendedKind::PosInfinity)
     return evaluate_product_infinite_upper(term, index, lower, upper).value_or(
         product_preserved(term, index, lower, upper));
-  long long lo_v, hi_v;
+  long long lo_v = 0, hi_v = 0;
   const bool int_bounds = int_literal(lower, lo_v) && int_literal(upper, hi_v);
   if (int_bounds && lo_v > hi_v) return product_evaluated(number(1));  // produto vazio
   const Expression folded = fold_exact(term);

@@ -52,12 +52,6 @@ const char* numeric_warning_name(NumericWarning warning) {
 namespace {
 
 /**
- * @details Devolve uma aproximação ausente sem alegação, com bound Unknown.
- * @return Approximation default, sem valor confiável.
- */
-Approximation absent() { return Approximation{}; }
-
-/**
  * @details Avalia a trajetória exata de uma expressão fechada em Q.
  * @return Valor racional exato, ou std::nullopt fora da aritmética exata.
  */

@@ -698,7 +698,6 @@ double integer_ratio_double(const Integer& numerator, const Integer& denominator
   double accumulated = static_cast<double>(scaled_quotient.to_long_long());   // ≤53 bits
   // fração do quociente escalonado: remainder/b em [0,1) — mesmo laço de 60 passos;
   // o expoente é aplicado ao final sobre (quociente + fração).
-  const double fraction_scale = std::ldexp(1.0, -scale_exp);
   Integer rest = remainder;
   const Integer two(2);
   double scale = 0.5;

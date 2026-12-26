@@ -315,7 +315,6 @@ void test_multiplicativa_inverte_so_com_sinal() {
   // SOMENTE por negativo INVERTE — e a inversão vem com a condição less(m,0) publicada.
   const InequalityConstraint menos_dois_x_menos_que_seis =
       make_constraint(make_mul({N(-2), x}), Relation::Less, N(6));
-  RuleOutputInverso:;
   RuleOutcome inversao = divide_both_sides(menos_dois_x_menos_que_seis, N(-2));
   check(inversao.ok() && inversao.result.constraints[0].relation == Relation::Greater,
         "§4: −2x<6 dividido por −2 vira > (INVERSÃO legitimada pelo sinal estabelecido)") ;

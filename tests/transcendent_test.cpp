@@ -607,6 +607,7 @@ int symmath_suite_transcendent() {
   scenario("nv07_promocao_proibida_nos_dois_sentidos", test_nv07_promocao_proibida_nos_dois_sentidos);
   scenario("nv08_funcao_fora_da_rota_motivo_nomeado", test_nv08_funcao_fora_da_rota_motivo_nomeado);
   scenario("nv09_potencia_inteira_contra_oraculo", test_nv09_potencia_inteira_contra_oraculo);
+  scenario("nv10_precisao_consultada_e_binary32", test_nv10_precisao_consultada_e_binary32);
   scenario("nv11_cotas_por_derivada_perto_de_singularidade", test_nv11_cotas_por_derivada_perto_de_singularidade);
   scenario("nv12_beta_lgamma_e_w_erro_em_w", test_nv12_beta_lgamma_e_w_erro_em_w);
   scenario("nv13_numv_complexo", test_nv13_numv_complexo);

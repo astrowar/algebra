@@ -1065,8 +1065,8 @@ std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, con
     const Expression constant_term =
         ast_arg_at(reciprocal->denominator, static_cast<std::size_t>(1 - slot));
     const auto a = quadratic_coeff_in_x(quad_term, x);
-    if (!a || !free_of(constant_term, x) || constant_term.type() == NodeType::Symbol &&
-        expr_equal(constant_term, x))
+    if (!a || !free_of(constant_term, x) ||
+        (constant_term.type() == NodeType::Symbol && expr_equal(constant_term, x)))
       continue;
     const int sign_a = proven_sign(*a, options.assumptions);
     const int sign_c = proven_sign(constant_term, options.assumptions);
@@ -4037,32 +4037,13 @@ std::optional<IntegrationResult> integrate_definite_symmetric_odd(const Expressi
   return closed_by_symmetry;
 }
 
-IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
-                                     const Assumptions& assumptions, const IntegrateOptions& options) {
-  const IntegRun run{options, assumptions};
-  (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
-                             // principal_value é intenção registrada — pela política C o status
-                             // declarativo sai igual com ou sem o flag (QV2 item 6).
-  if (expression.is_null() || range.variable.is_null()) {
-    IntegrationResult refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
-  }
-  if (const auto named = integrate_definite_named_theorems(expression, range.variable, range))
-    return *named;
-  if (const auto symmetric = integrate_definite_symmetric_odd(expression, range, run))
-    return *symmetric;
-  // [DEC-FUT-01] ORDEM DOS GATES: o gate de sonoridade roda ANTES da busca por primitiva. Motivo
-  // medido: um integrando cuja primitiva é incapaz (x/(x⁴−7x²+10): quartica sem raiz racional sobre
-  // Q) recusava por "sem primitiva" MASCANDO a divergência já provável pelos polos irracionais.
-  // Divergência é afirmação sobre o integrando, não subproduto da primitiva — quem tem prova de polo
-  // interno a publica; a recusa por falta de primitiva continua existindo para os casos SEM polo.
-  /* [DEFNAMED/GATE] Borda com sinal negativo vem CANONICAMENTE como neg(literal) e try_rational() nao
-   * dobra essa forma: medido, intg(1/x,x,-1,1) caía em 'symbolic_bounds_not_rational' apesar de as
-   * bordas serem racionais — nome errado eh pior que ausencia de nome. Fold antes do gate devolve a
-   * forma racional ao analisador e a recusa passa a vir do sitio correto (polo interno, abaixo). */
-  const Expression lower_bound = fold_exact(range.lower);
-  const Expression upper_bound = fold_exact(range.upper);
+/* Gates de semi-reta imprópria (DI-INTEG/DEF-INF): superior +∞, inferior −∞ e
+ * ambas (aditividade em 0), nesta ordem. nullopt = nenhum gate de semi-reta se aplica. */
+std::optional<IntegrationResult> integrate_definite_half_lines(const Expression& expression,
+                                                               const IteratedRange& range,
+                                                               const IntegRun& run,
+                                                               const Expression& lower_bound,
+                                                               const Expression& upper_bound) {
   /* [DI-INTEG/BUG-B] A semi-reta com borda SUPERIOR +∞ não dobra em Rational e morreu AQUI com
    * symbolic_bounds desde a reordenação DEC-FUT-01 dos gates — antes dela (9bb5c24, onde DEF-INF
    * nasceu) improper_upper_limit corria primeiro e ∫₁^∞ x⁻² dx fechava em 1. Capability quebrada é
@@ -4125,17 +4106,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     }
     return missing(FailureKind::NotSupported);
   }
-  /* [SYM-BOUND] Bordas CONSTANTES reais (pi, e): classe FTC-formal de XDO-03 na face única.
-   * A auditoria de intervalo exige racionais exatos (não existem fatos de ordem para e/pi aqui),
-   * então a forma F(b)−F(a) publica como ConditionalUnchecked + formal_substitution — convergência
-   * ASSUMIDA, nunca '[exato]' — sob primitiva confirmada pelo oráculo, guarda de colisão de borda
-   * e recusa quando o integrandocarrega risco de polo de catálogo. Símbolos livres ('a','b') e
-   * infinitas seguem nos caminhos anteriores intactos. Decisão fail-closed registrada no ledger. */
-  // Constante real conhecida: π ou e NU, ou múltiplo RACIONAL deles (π/2, 2π, −π/4...).
-  // Antes só a forma nua casava: π/2 caía em symbolic_bounds_not_rational e as integrais de
-  // Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
-  // continuidade) é o mesmo canal das bordas π/e.
-  const auto known_real_constant = [](const Expression& bound) {
+  return std::nullopt;
+}
+
+bool known_real_constant(const Expression& bound) {
     std::vector<Expression> factors;
     if (bound.type() == NodeType::Mul) canon_flatten(bound, NodeType::Mul, factors);
     else factors.push_back(bound);
@@ -4149,7 +4123,33 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
       if (!factor.try_rational()) return false;
     }
     return saw_constant;
-  };
+}
+
+/* [SYM-BOUND] Bordas CONSTANTES reais (pi, e): classe FTC-formal de XDO-03 na face única.
+ * A auditoria de intervalo exige racionais exatos (não existem fatos de ordem para e/pi aqui),
+ * então a forma F(b)−F(a) publica como ConditionalUnchecked + formal_substitution — convergência
+ * ASSUMIDA, nunca '[exato]' — sob primitiva confirmada pelo oráculo, guarda de colisão de borda
+ * e recusa quando o integrando carrega risco de polo de catálogo. Símbolos livres ('a','b') e
+ * infinitas seguem nos caminhos anteriores intactos. Decisão fail-closed registrada no ledger.
+ * Constante real conhecida: π ou e NU, ou múltiplo RACIONAL deles (π/2, 2π, −π/4...).
+ * Antes só a forma nua casava: π/2 caía em symbolic_bounds_not_rational e as integrais de
+ * Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
+ * continuidade) é o mesmo canal das bordas π/e. */
+std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& expression,
+                                                              const IteratedRange& range,
+                                                              const IntegRun& run,
+                                                              const Expression& lower_bound,
+                                                              const Expression& upper_bound) {
+  /* [SYM-BOUND] Bordas CONSTANTES reais (pi, e): classe FTC-formal de XDO-03 na face única.
+   * A auditoria de intervalo exige racionais exatos (não existem fatos de ordem para e/pi aqui),
+   * então a forma F(b)−F(a) publica como ConditionalUnchecked + formal_substitution — convergência
+   * ASSUMIDA, nunca '[exato]' — sob primitiva confirmada pelo oráculo, guarda de colisão de borda
+   * e recusa quando o integrandocarrega risco de polo de catálogo. Símbolos livres ('a','b') e
+   * infinitas seguem nos caminhos anteriores intactos. Decisão fail-closed registrada no ledger. */
+  // Constante real conhecida: π ou e NU, ou múltiplo RACIONAL deles (π/2, 2π, −π/4...).
+  // Antes só a forma nua casava: π/2 caía em symbolic_bounds_not_rational e as integrais de
+  // Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
+  // continuidade) é o mesmo canal das bordas π/e.
   const bool lower_formal = lower_bound.try_rational().has_value() ||
                             known_real_constant(lower_bound);
   const bool upper_formal = upper_bound.try_rational().has_value() ||
@@ -4193,19 +4193,27 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     }
     return result;
   }
-  /* [FTC-PARAM] Bordas SÍMBOLO-LIVRE ('a','b','x'): a classe FTC-formal da etapa iterada (XDO-03)
-   * chega à face única — ordem ordenada pelo dono (API ja deveria ter suporte a FTC simbolica).
-   * Primitiva CONFIRMADA PELO ORÁCULO ⇒ publica F(b)−F(a) como Expressão paramétrica, com status
-   * honesto segundo o gate estrutural de continuidade:
-   *   - integrando contínuo em toda R (integrand_continuous_em_todo_R): Closed — a FTC vale em
-   *     qualquer intervalo real, nada a assumir (GT WL: Integrate[u²,{u,0,x}]→x³/3);
-   *   - fora do gate (dominio depende do parâmetro): ConditionalUnchecked + FormalSubstitution-
-   *     Unverified — MESMA semântica da via pi/e acima (convergência ASSUMIDA, nunca '[exato]').
-   * Toda caminho de falha devolve a recusa ATUAL SymbolicBounds intata (ausência ≠ palpite); o
-   * veto DEC-55 sobre malhas de catálogo também vale aqui (1/x em [1,a] segue recusado — pin vivo).
-   * Bordas infinitas seguem fora da fatia (os caminhos improper/DI-INTEG anteriores não se movem) e
-   * a autorreferência à própria variável de integração também fica de fora (caso patológico). */
-  const auto bound_is_parametric = [&](const Expression& bound) {
+  return std::nullopt;
+}
+
+/* [FTC-PARAM] Bordas SÍMBOLO-LIVRE ('a','b','x'): a classe FTC-formal da etapa iterada (XDO-03)
+ * chega à face única — ordem ordenada pelo dono (API ja deveria ter suporte a FTC simbolica).
+ * Primitiva CONFIRMADA PELO ORÁCULO ⇒ publica F(b)−F(a) como Expressão paramétrica, com status
+ * honesto segundo o gate estrutural de continuidade:
+ *   - integrando contínuo em toda R (integrand_continuous_em_todo_R): Closed — a FTC vale em
+ *     qualquer intervalo real, nada a assumir (GT WL: Integrate[u²,{u,0,x}]→x³/3);
+ *   - fora do gate (dominio depende do parâmetro): ConditionalUnchecked + FormalSubstitution-
+ *     Unverified — MESMA semântica da via pi/e acima (convergência ASSUMIDA, nunca '[exato]').
+ * Toda caminho de falha devolve a recusa ATUAL SymbolicBounds intata (ausência ≠ palpite); o
+ * veto DEC-55 sobre malhas de catálogo também vale aqui (1/x em [1,a] segue recusado — pin vivo).
+ * Bordas infinitas seguem fora da fatia (os caminhos improper/DI-INTEG anteriores não se movem) e
+ * a autorreferência à própria variável de integração também fica de fora (caso patológico). */
+std::optional<IntegrationResult> integrate_definite_ftc_parametric(const Expression& expression,
+                                                                   const IteratedRange& range,
+                                                                   const IntegRun& run,
+                                                                   const Expression& lower_bound,
+                                                                   const Expression& upper_bound) {
+const auto bound_is_parametric = [&](const Expression& bound) {
     if (bound.is_null() || is_extended(bound)) return false;
     if (bound.try_rational().has_value() || known_real_constant(bound)) return false;
     if (!has_free_symbol(bound)) return false;   // numeral não-racional comum cai adiante
@@ -4249,6 +4257,44 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     }
     return result;
   }
+  return std::nullopt;
+}
+
+IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+                                     const Assumptions& assumptions, const IntegrateOptions& options) {
+  const IntegRun run{options, assumptions};
+  (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
+                             // principal_value é intenção registrada — pela política C o status
+                             // declarativo sai igual com ou sem o flag (QV2 item 6).
+  if (expression.is_null() || range.variable.is_null()) {
+    IntegrationResult refused;
+    refused.failure = FailureKind::InvalidArgument;
+    return refused;
+  }
+  if (const auto named = integrate_definite_named_theorems(expression, range.variable, range))
+    return *named;
+  if (const auto symmetric = integrate_definite_symmetric_odd(expression, range, run))
+    return *symmetric;
+  // [DEC-FUT-01] ORDEM DOS GATES: o gate de sonoridade roda ANTES da busca por primitiva. Motivo
+  // medido: um integrando cuja primitiva é incapaz (x/(x⁴−7x²+10): quartica sem raiz racional sobre
+  // Q) recusava por "sem primitiva" MASCANDO a divergência já provável pelos polos irracionais.
+  // Divergência é afirmação sobre o integrando, não subproduto da primitiva — quem tem prova de polo
+  // interno a publica; a recusa por falta de primitiva continua existindo para os casos SEM polo.
+  /* [DEFNAMED/GATE] Borda com sinal negativo vem CANONICAMENTE como neg(literal) e try_rational() nao
+   * dobra essa forma: medido, intg(1/x,x,-1,1) caía em 'symbolic_bounds_not_rational' apesar de as
+   * bordas serem racionais — nome errado eh pior que ausencia de nome. Fold antes do gate devolve a
+   * forma racional ao analisador e a recusa passa a vir do sitio correto (polo interno, abaixo). */
+  const Expression lower_bound = fold_exact(range.lower);
+  const Expression upper_bound = fold_exact(range.upper);
+  if (const auto half_line = integrate_definite_half_lines(expression, range, run, lower_bound,
+                                                            upper_bound))
+    return *half_line;
+  if (const auto sym = integrate_definite_sym_bound(expression, range, run, lower_bound,
+                                                    upper_bound))
+    return *sym;
+  if (const auto ftc = integrate_definite_ftc_parametric(expression, range, run, lower_bound,
+                                                         upper_bound))
+    return *ftc;
   const auto lower = lower_bound.try_rational();
   const auto upper = upper_bound.try_rational();
   if (!lower || !upper)
