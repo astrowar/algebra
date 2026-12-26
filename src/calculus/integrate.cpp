@@ -2138,64 +2138,67 @@ std::optional<Expression> row_gauss_moment(const Expression& e, const Expression
  * @details Dispositivo central: ordem das linhas por especialização (recíprocas antes do escalamento e da regra de potência generalistas; quociente racional ANTES do núcleo composto — cancellation x/x cai na divisão, não numa proposta log arbitrária) e limite de profundidade.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
-                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
-  // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
-  // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
-  const Expression e = collapse_tower(e_in);
-  if (e.is_null() || depth > kMaxDepth) return std::nullopt;
-  if (free_of(e, x)) return row_constant(e, x);
-  switch (e.type()) {
-    case NodeType::Add: return row_sum(e, x, depth, trail, options);
-    case NodeType::Mul:
-      if (const auto atan_row = row_atan(e, x, options)) return atan_row;
-      if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
-      /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
-         * manterem a forma histórica. */
-      if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
-      if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
-      if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
-      if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
-      if (const auto reduced = row_affine_power_reduce(e, x, depth, trail, options)) return reduced;
-      if (const auto composite = row_composite(e, x)) return composite;
-      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
-      if (const auto pair = row_derivative_pair(e, x)) return pair;
-      if (const auto moment = row_gauss_moment(e, x)) return moment;
-      if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
-      if (const auto ei_row = row_ei_log_exp(e, x)) return ei_row;
-      if (const auto si_row = row_si(e, x)) return si_row;
-      if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
-      if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
-      if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
-        // [7e] órbita fechada sob D + coeficientes indeterminados exatos (G&R 2.66x): o valor
-        // volta ao fluxo geral e continua sendo confirmado pelo oráculo oficial.
-        return closure;
-      }
-      if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
-      return row_identity_candidate(e, x, depth, trail, options);
-    case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
-      if (const auto atan_row = row_atan(e, x, options)) return atan_row;
-      if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
-      /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
-         * manterem a forma histórica. */
-      if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
-      if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
-      if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
-      if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
-      if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
-      if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
-      if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
-      if (const auto power = row_power(e, x)) return power;
-      if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
-      if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
-      if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
-      if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
-      if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
-      if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
-      return row_identity_candidate(e, x, depth, trail, options);
-    case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
-      return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
-    case NodeType::Fn: {
+/* Prefixo comum das cadeias Mul/Pow (ordem historica das tentativas). */
+std::optional<Expression> integrate_common_prefix(const Expression& e, const Expression& x,
+                                                  int depth, const calc_integ::IntegrationTrail& trail,
+                                                  const IntegRun& options) {
+  if (const auto atan_row = row_atan(e, x, options)) return atan_row;
+  if (const auto rational = row_rational(e, x, depth, trail, options)) return rational;
+  /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
+   * manterem a forma histórica. */
+  if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
+  if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
+  if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
+  return std::nullopt;
+}
+
+/* Cadeia de tentativas para NodeType::Mul (apos o prefixo comum). */
+std::optional<Expression> integrate_mul_row(const Expression& e, const Expression& x, int depth,
+                                            const calc_integ::IntegrationTrail& trail,
+                                            const IntegRun& options) {
+  if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
+  if (const auto reduced = row_affine_power_reduce(e, x, depth, trail, options)) return reduced;
+  if (const auto composite = row_composite(e, x)) return composite;
+  if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
+  if (const auto pair = row_derivative_pair(e, x)) return pair;
+  if (const auto moment = row_gauss_moment(e, x)) return moment;
+  if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
+  if (const auto ei_row = row_ei_log_exp(e, x)) return ei_row;
+  if (const auto si_row = row_si(e, x)) return si_row;
+  if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
+  if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
+  if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
+    // [7e] órbita fechada sob D + coeficientes indeterminados exatos (G&R 2.66x): o valor
+    // volta ao fluxo geral e continua sendo confirmado pelo oráculo oficial.
+    return closure;
+  }
+  if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
+  return row_identity_candidate(e, x, depth, trail, options);
+}
+
+/* Cadeia de tentativas para NodeType::Pow (apos o prefixo comum). */
+std::optional<Expression> integrate_pow_row(const Expression& e, const Expression& x, int depth,
+                                           const calc_integ::IntegrationTrail& trail,
+                                           const IntegRun& options) {
+  if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
+  if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
+  if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
+  if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
+  if (const auto power = row_power(e, x)) return power;
+  if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
+  if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
+  if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
+  if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
+  if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
+  if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
+  return row_identity_candidate(e, x, depth, trail, options);
+}
+
+/* Cadeia de tentativas para NodeType::Fn (primitivas elementares e especiais). */
+std::optional<Expression> integrate_fn_row(const Expression& e, const Expression& x, int depth,
+                                          const calc_integ::IntegrationTrail& trail,
+                                          const IntegRun& options) {
+
       /* [ERF] antes da primitiva elementar: e^(−x²) NÃO tem primitiva elementar — a linha erf
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
@@ -2219,8 +2222,26 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
         return scale ? std::optional<Expression>{scale_by(*scale, *body)} : std::nullopt;
       }
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);
-    }
+}
 
+std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
+                                         const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
+  // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
+  // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
+  const Expression e = collapse_tower(e_in);
+  if (e.is_null() || depth > kMaxDepth) return std::nullopt;
+  if (free_of(e, x)) return row_constant(e, x);
+  switch (e.type()) {
+    case NodeType::Add: return row_sum(e, x, depth, trail, options);
+    case NodeType::Mul:
+      if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
+      return integrate_mul_row(e, x, depth, trail, options);
+    case NodeType::Pow:   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
+      if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
+      return integrate_pow_row(e, x, depth, trail, options);
+    case NodeType::Symbol:   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
+      return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
+    case NodeType::Fn: return integrate_fn_row(e, x, depth, trail, options);
     case NodeType::Rational:
 
     case NodeType::Constant:
