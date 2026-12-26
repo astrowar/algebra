@@ -1,0 +1,45 @@
+# Falhas conhecidas (estado em 2026-12-26, branch `v2`)
+
+Última medição: `ctest --test-dir build -j10` → **46/48 testes passam**;
+as 2 falhas abaixo são **pré-existentes** (verificadas no HEAD limpo
+`36be544d` via `git stash`, sem as alterações desta sessão).
+
+## KF-1 — `math_algebra` (#11) e `math_algebra_rational_reduce` (#12)
+
+- **Sintoma:** 4 checks falham, todos no cenário
+  `algebra_rr_tamanho_corte_256` (`tests/algebra_rational_reduce_test.cpp:122`):
+  `"tamanho do componente cru preservado byte-a-byte (face legada)"`.
+  Os outros 3 checks do cenário passam (tamanhos reduzidos 135–167 B,
+  `< SYM_UI_MAX_TEXT=256`, redução efetiva).
+- **Causa:** o pin fixa os tamanhos do formato **cru** dos 4 componentes
+  da Hessiana do Ex. 6.7 (`g = x·y·(x²−y²)/(x²+y²)`) como 487/477/477/527 B
+  (medição da onda 1). A formatação canônica atual produz tamanhos
+  diferentes — drift de formatação, não regressão de `rational_reduce`
+  (os goldens canônicos reduzidos e as recusas nomeadas seguem verdes).
+- **Não é** efeito de: `src/calculus/integrate.cpp`, `FnKind::Erfi`,
+  linhas G&R ou `tools/repl_gen_mutate.py` desta sessão (reproduz no HEAD
+  limpo). Áreas vizinhas intactas: `algebra_rr_idempotente_e_equivalencia`,
+  `algebra_rr_recusas_nomeadas`, `algebra_rr_paridade_norma_matriz`.
+- **Fix (pendente, dono):** re-medir os 4 tamanhos crus na face pública
+  atual e re-pinar os goldens (sem afrouxar os checks de redução
+  `< 256` e `< cru`), ou remover o pin de tamanho cru mantendo os de
+  redução. Não mascarar com `|| true`/`check` relaxado.
+
+## KF-2 — Limitações conhecidas (recusas honestas, não falhas de teste)
+
+| Item | Estado | Referência |
+|---|---|---|
+| `∫arctan(x)/√(a+bx²)³ dx`, caso `a > b` (G&R 2.859) | Recusa honesta — oráculo não prova a forma `log` sem a identidade de produto | `docs/repl_gen_hunt_2026-12-26.md` §10 |
+| `arcsinh`/`arccosh` com `xⁿ` (G&R §2.74x) | Não digitável: sem `FnKind::ArcSinh`/`ArcCosh` no catálogo | `docs/repl_gen_hunt_2026-12-26.md` §9–§10 |
+| `∫exp(x³) dx` e expoentes não-quadráticos | Recusa honesta `<no_verified_primitive>` | `tests/integration_campaign_test.cpp` (pin D1) |
+| `numv(erfi(x))`, `\|x\| > 3` | Recusa honesta — série de Taylor truncada em `\|x\| ≤ 3` | `src/numeric/num_detail.cpp` |
+| `∫arcsin(x)·cosh(x) dx` e família | Recusa honesta `<no_verified_primitive>` (sem primitiva elementar verificável) — hang resolvido em 2026-12-26 | `docs/repl_gen_hunt_2026-12-26.md` §8 |
+| `intg(1/cosh(x))` (sech) | Recusa nomeada `<no_verified_primitive>` — falta lei de expoentes `eˣ·e⁻ˣ=1` na canonização | `src/calculus/integrate.cpp` (bloco `[DONO/cot-sech caso-c]`) |
+
+## Como re-medir
+
+```bash
+cmake --build build -j10
+ctest --test-dir build -j10            # espera 46/48 (só KF-1)
+ctest --test-dir build -R physics_workflow --output-on-failure
+```

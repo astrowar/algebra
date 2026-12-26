@@ -819,6 +819,16 @@ symmath_add_family(symmath_pauli_workflow pauli_workflow "pauli_workflow"
   tests/runner_pauli_workflow.cpp
   tests/pauli_workflow_test.cpp)
 
+# --- Workflow de física/engenharia (álgebra + diferencial encadeados) -----
+# MESMA receita append-only: runner LOCAL + TU autorregistrado (SYM_MATH_
+# REGISTER "physics_workflow") + add_test obrigatório. Estágios 1-6:
+# complexa/matrizes, cálculo vetorial, oscilador harmônico, pacote
+# gaussiano + [x,p], RLC crítico + trabalho, campo de Coulomb — prova por
+# derivação/integração da própria lib, sem dsolve.
+symmath_add_family(symmath_physics_workflow physics_workflow "physics_workflow"
+  tests/runner_physics_workflow.cpp
+  tests/physics_workflow_test.cpp)
+
 # --- Perfil embarcado: flags por executável (um único lugar, após TODOS os alvos) ---
 # Antes: quatro foreach duplicados re-iterando listas parciais (dois deles só cobriam os
 # alvos já declarados naquela altura). SYMMATH_HOST_EXAMPLE_TARGETS e SYMMATH_TEST_TARGETS

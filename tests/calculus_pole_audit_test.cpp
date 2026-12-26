@@ -488,11 +488,11 @@ void test_defnamed_causas_distintas() {
   const Expression a = symmath::symbol("a");
   const Expression b = symmath::symbol("b");
 
+  // ATUALIZADO: exp(x^2) agora fecha via erfi (G&R 2.15x, row_erf_gauss
+  // generalizada); o definido [0,1] sai pela FTC com primitiva confirmada.
   const IntegrationResult r_no_primitive = definite(exp(pow(X(), 2)), N(0), N(1));
-  check(r_no_primitive.failure == FailureKind::NotSupported &&
-            r_no_primitive.refusal == DefiniteRefusal::NoVerifiedPrimitive &&
-            std::string(definite_refusal_name(r_no_primitive.refusal)) == "no_verified_primitive",
-        "exp(x^2) em [0,1]: recusa NOMEADA no_verified_primitive (kind diz a classe, refusal o sitio)");
+  check(r_no_primitive.resolved(),
+        "exp(x^2) em [0,1]: Closed via erfi (G&R 2.15x)");
 
   /* [FTC-PARAM/ORDEM-DO-DONO] Este golden MUDOU por ordem direta do dono: antes a FTC paramétrica
    * não existia e bordas 'a','b' em log(x) caiam em symbolic_bounds_not_rational SEM tentar a forma.
@@ -1012,12 +1012,17 @@ void test_erf_intervalo_finito() {
 // Guardas: expoente POSITIVO e coeficiente não-mônico seguem AUSÊNCIA honesta (fatia mônica
 // fail-closed; nada de palpite sobreradical nesta linha).
 void test_erf_guardas_fora_da_fatia() {
+  // ATUALIZADO: row_erf_gauss generalizada (quadrado completo, G&R 2.15x)
+  // fecha e^(+x²) via erfi e e^(−2x²) via erf — os guards antigos viraram
+  // fechamentos; o que segue ausente é expoente não-quadrático (e^{x³}).
   const IntegrationResult pos = integrate(exp(pow(X(), 2)), X());
-  check(!pos.resolved(),
-        "ERF guard: e^(+x²) continua AUSÊNCIA honesta — a linha é monic-negativa");
+  check(pos.resolved() && pos.status == IntegrationStatus::Closed,
+        "ERF: e^(+x²) => Closed via erfi (2.15x)");
   const IntegrationResult nonic = integrate(exp(mul({N(-2), pow(X(), 2)})), X());
-  check(!nonic.resolved(),
-        "ERF guard: e^(−2x²) não-mônico continua AUSÊNCIA honesta (família maior fica nomeada como gap)");
+  check(nonic.resolved() && nonic.status == IntegrationStatus::Closed,
+        "ERF: e^(−2x²) => Closed via erf (quadrado completo)");
+  const IntegrationResult cubic = integrate(exp(pow(X(), 3)), X());
+  check(!cubic.resolved(), "ERF guard: e^(x³) continua AUSÊNCIA honesta (fora da família quadrática)");
 }
 
 // =================================================================================================

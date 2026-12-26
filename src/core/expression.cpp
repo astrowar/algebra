@@ -163,6 +163,7 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Beta: return "beta";
     case FnKind::Si: return "si";
     case FnKind::Ei: return "ei";
+    case FnKind::Erfi: return "erfi";
     case FnKind::LambertW: return "W";
     case FnKind::LambertWm1: return "Wm1";
     case FnKind::ZetaDeriv: return "zeta_deriv";

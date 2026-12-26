@@ -131,6 +131,9 @@ static bool assume_name_ok(const char* t, unsigned len) {
   return true;
 }
 
+/* Estágios: (1) vazio -> lista hipóteses; (2) 'clear' -> limpa;
+ * (3) localiza o operador (> < >= <= !=); (4) parse LHS/RHS com validação;
+ * (5) registra a hipótese na sessão. */
 static bool run_assume(sm_session* s, const char* rest, unsigned col) {
   const char* p = skip_ws(rest);
   size_t total = 0;
@@ -467,6 +470,11 @@ void sm_banner(char* buf, size_t cap) {
   buf[b.len] = '\0';
 }
 
+/* Despacho de comandos de sessão. Estágios: (1) prefixo ':' (formas
+ * style-Python; desconhecido com ':' -> recusa nomeada); (2) cadeia de
+ * cmd_prefix na ordem help/banner/version/hist/vars/clear/quit/assume/
+ * verbose/format/precision/width/height; (3) sem match -> false (a linha
+ * segue para a gramática de expressões). */
 bool run_session_cmd(sm_session* s, const char* line) {
   cmd_hit hit;
   long v = 0;

@@ -239,10 +239,22 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
       &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log, &std::tgamma,
       nullptr, &std::erf, &std::floor, nullptr,
       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-      nullptr, nullptr,
+      nullptr, nullptr, nullptr,
   };
-  static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 27,
+  static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 28,
                 "digitize_fn: tabela stdlib fora de sincronia com FnKind");
+  if (kind == FnKind::Erfi) {
+    // Série erfi(x) = (2/√π)·Σ x^{2n+1}/(n!(2n+1)); só |x| ≤ 3 (cauda
+    // verificada por termo sucessivo < 1e-16), fora disso ausência honesta.
+    if (std::fabs(arg) > 3.0) return FnDigitization{FnDigitization::Status::Unsupported};
+    double sum = 0.0, term = arg;
+    for (int n = 0; n < 60; ++n) {
+      if (n > 0) term *= arg * arg / (n * (2 * n + 1));
+      sum += term;
+      if (std::fabs(term) < 1e-17 * (std::fabs(sum) + 1e-300)) break;
+    }
+    return FnDigitization{FnDigitization::Status::Value, 2.0 * sum / std::sqrt(std::acos(-1.0))};
+  }
   const std::size_t index = static_cast<std::size_t>(kind);
   if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
     return FnDigitization{FnDigitization::Status::Unsupported};
@@ -646,6 +658,7 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
     case FnKind::Zeta:
     case FnKind::Si:
     case FnKind::Ei:
+    case FnKind::Erfi:
     case FnKind::LambertW:
     case FnKind::LambertWm1:
     

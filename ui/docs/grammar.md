@@ -27,7 +27,7 @@ primary := NUM | SIMBOLO | FUNCAO '(' args ')' | '(' expr ')' | '[' itens ']'
 - Inválidos com erro+coluna: `.5`, `1.`, `1e`, `1e+`.
 
 ### Nomes suportados (catálogo CONFIRMADO na biblioteca — nada inventado)
-- Funções: `sin cos tan exp log gamma abs arcsin arccos arctan sinh cosh tanh erf
+- Funções: `sin cos tan exp log gamma abs arcsin arccos arctan sinh cosh tanh erf erfi
   floor sign` (FnKind de `core/expression.hpp`).
 - Constantes: `pi e I` (identidade SEM valor numérico na biblioteca — ver discovery). `i`, `j`, `k` são símbolos livres (índices na matemática); a unidade imaginária é `I` maiúscula (convenção Wolfram — a lib guarda a identidade interna `"i"`).
 - Qualquer outro nome é símbolo válido (`x`, `foo`, `xy`...).

@@ -59,6 +59,81 @@ void scenario_diff_alta_ordem_normalizada() {
         "[closure-abs] 2a derivada em forma coletada (sem arvore aninhada exponencial)");
 }
 
+// Bug #5 (gerador --mode bound, seed 103): intg(arcsin(x)*cosh(x),x) pendurava
+// >8s. Raiz: pick_liate escolhia u = (1-x^2)^(-3/2) (Radicate < Trig) e du
+// aumentava o expoente negativo (-3/2 -> -5/2 -> ... -> -15/2, coeficientes
+// 105/945/135135). Agora: radical de expoente negativo nunca e' u; recusa
+// honesta Unevaluated rapida. Mesma familia: arccos*exp/cos, arcsin*exp/cos.
+void scenario_arcsin_cosh_nao_travando() {
+  const auto refused = [](const Expression& integrand) {
+    const IntegrationResult r = integrate(integrand, X());
+    return !r.resolved() && r.status == IntegrationStatus::Unevaluated;
+  };
+  check(refused(make_mul({make_fn(FnKind::ArcSin, {X()}), make_fn(FnKind::Cosh, {X()})})),
+        "[closure-abs] intg(arcsin(x)*cosh(x),x) => Unevaluated rapido (antes: >8s)");
+  check(refused(make_mul({make_fn(FnKind::ArcCos, {X()}), make_fn(FnKind::Cosh, {X()})})),
+        "[closure-abs] intg(arccos(x)*cosh(x),x) => Unevaluated rapido (antes: >8s)");
+  check(refused(make_mul({make_fn(FnKind::ArcSin, {X()}), make_fn(FnKind::Exp, {X()})})),
+        "[closure-abs] intg(arcsin(x)*exp(x),x) => Unevaluated rapido (antes: hang)");
+  check(refused(make_mul({make_fn(FnKind::ArcSin, {X()}), make_fn(FnKind::Cos, {X()})})),
+        "[closure-abs] intg(arcsin(x)*cos(x),x) => Unevaluated rapido (antes: hang)");
+  const IntegrationResult def = integrate_definite(
+      make_mul({make_fn(FnKind::ArcSin, {X()}), make_fn(FnKind::Cosh, {X()})}),
+      IteratedRange{X(), number(0), number(1)});
+  check(!def.resolved(), "[closure-abs] intg(arcsin(x)*cosh(x),x,0,1) => sem primitiva (antes: hang)");
+}
+
+// Linhas G&R §2.81–2.83 (transcricoes/pagina_0290–0291.md): (arcsin(x/a))^n
+// (2.811/2.812), x^n·arcsin/arccos (2.831/2.832, via ∫x^{n+1}/√(a²−x²)) e
+// arctan(c·x)/arctan(x/a) (2.822.1). Antes: tudo recusava.
+void scenario_gr_arcsin_powers() {
+  const auto closed = [](const Expression& integrand) {
+    const IntegrationResult r = integrate(integrand, X());
+    return r.resolved() && r.status == IntegrationStatus::Closed;
+  };
+  check(closed(make_pow(make_fn(FnKind::ArcSin, {X()}), number(3))),
+        "[gr] intg(arcsin(x)^3,x) => Closed (2.811)");
+  check(closed(make_pow(make_fn(FnKind::ArcCos, {X()}), number(3))),
+        "[gr] intg(arccos(x)^3,x) => Closed (2.812)");
+  check(closed(make_pow(make_fn(FnKind::ArcSin, {make_mul({rational(1, 2), X()})}), number(3))),
+        "[gr] intg(arcsin(x/2)^3,x) => Closed (2.811 com a=2)");
+  check(closed(make_mul({X(), make_fn(FnKind::ArcSin, {X()})})),
+        "[gr] intg(x*arcsin(x),x) => Closed (2.831)");
+  check(closed(make_mul({make_pow(X(), number(2)), make_fn(FnKind::ArcSin, {X()})})),
+        "[gr] intg(x^2*arcsin(x),x) => Closed (2.831)");
+  check(closed(make_mul({make_pow(X(), number(2)), make_pow(make_add({number(1), make_mul({number(-1), make_pow(X(), number(2))})}), rational(-1, 2))})),
+        "[gr] intg(x^2/sqrt(1-x^2),x) => Closed (residuo 2.831)");
+  check(closed(make_fn(FnKind::ArcTan, {make_mul({X(), make_pow(symbol("a"), number(-1))})})),
+        "[gr] intg(arctan(x/a),x) => Closed (2.822.1)");
+}
+
+// §2.85x (pagina_0294.md): arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²)
+// (2.858), x²·arctan(x)/(1+x²) (2.856.2), arctan(x)/√(a+bx²)³ com a<b (2.859).
+// §2.15x: exp(a·x²+b·x+c) por quadrado completo (erf p/ a<0, erfi p/ a>0).
+void scenario_gr_arctan_and_erfi() {
+  const auto closed = [](const Expression& integrand) {
+    const IntegrationResult r = integrate(integrand, X());
+    return r.resolved() && r.status == IntegrationStatus::Closed;
+  };
+  const auto arctan_x = make_fn(FnKind::ArcTan, {X()});
+  check(closed(make_mul({arctan_x, make_pow(make_add({number(1), X()}), rational(-2, 1))})),
+        "[gr] intg(arctan(x)/(1+x)^2,x) => Closed (2.855)");
+  check(closed(make_mul({X(), arctan_x, make_pow(make_add({number(1), make_mul({number(-1), make_pow(X(), number(2))})}), rational(-1, 2))})),
+        "[gr] intg(x*arctan(x)/sqrt(1-x^2),x) => Closed (2.858)");
+  check(closed(make_mul({make_pow(X(), number(2)), arctan_x, make_pow(make_add({number(1), make_pow(X(), number(2))}), rational(-1, 1))})),
+        "[gr] intg(x^2*arctan(x)/(1+x^2),x) => Closed (2.856.2)");
+  check(closed(make_mul({arctan_x, make_pow(make_add({number(1), make_mul({number(4), make_pow(X(), number(2))})}), rational(-3, 2))})),
+        "[gr] intg(arctan(x)/sqrt(1+4*x^2)^3,x) => Closed (2.859 a<b)");
+  check(closed(make_fn(FnKind::Exp, {make_pow(X(), number(2))})),
+        "[gr] intg(exp(x^2),x) => Closed via erfi (2.15x)");
+  check(closed(make_fn(FnKind::Exp, {make_add({make_pow(X(), number(2)), make_mul({number(2), X()})})})),
+        "[gr] intg(exp(x^2+2*x),x) => Closed via erfi (quadrado completo)");
+  check(closed(make_fn(FnKind::Exp, {make_mul({number(-2), make_pow(X(), number(2))})})),
+        "[gr] intg(exp(-2*x^2),x) => Closed via erf (2.15x)");
+  check(closed(make_fn(FnKind::Erfi, {X()})),
+        "[gr] intg(erfi(x),x) => Closed (primitiva erfi)");
+}
+
 void scenario_cosh_feliz() {
   const IntegrationResult r = integrate(make_fn(FnKind::Cosh, {X()}), X());
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -73,6 +148,9 @@ static int symmath_suite_integration_closure_abs() {
   scenario("arcsin_cos_nao_travando", scenario_arcsin_cos_nao_travando);
   scenario("taylor_reciprocal_exp", scenario_taylor_reciprocal_exp);
   scenario("diff_alta_ordem_normalizada", scenario_diff_alta_ordem_normalizada);
+  scenario("arcsin_cosh_nao_travando", scenario_arcsin_cosh_nao_travando);
+  scenario("gr_arcsin_powers", scenario_gr_arcsin_powers);
+  scenario("gr_arctan_and_erfi", scenario_gr_arctan_and_erfi);
   scenario("cosh_feliz", scenario_cosh_feliz);
   return report("integration-closure-abs valida a guarda de nulidade da orbita");
 }

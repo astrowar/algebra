@@ -1053,6 +1053,7 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
       if (!(lo > 0.0)) return FnErrorBound{true};  // intervalo toca 0: derivada ilimitada
       return lipschitz(1.0 / lo);
     case FnKind::Erf: return lipschitz(2.0 / std::sqrt(std::acos(-1.0)));
+    case FnKind::Erfi: return lipschitz(2.0 * std::exp(hi * hi) / std::sqrt(std::acos(-1.0)));
     case FnKind::Gamma: return fn_error_bound_gamma(lo, hi);
     case FnKind::Floor:
       return FnErrorBound{false, std::floor(lo) != std::floor(hi), false, 0.0};

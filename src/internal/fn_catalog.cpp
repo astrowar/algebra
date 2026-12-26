@@ -39,6 +39,8 @@ const FnSpec kTable[] = {
      * (singularidade logarítmica: Absent). Beta é bivariada: sem derivada nesta fatia. */
     {FnKind::Si,      kFamilyNone,        DerivShape::SinOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
     {FnKind::Ei,      kFamilyNone,        DerivShape::ExpOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    /* [ERFI] erfi′(u) = (2/√π)·e^{u²}·u′ (DerivShape::ImaginaryGaussianExp); erfi(0)=0. */
+    {FnKind::Erfi,    kFamilyNone,        DerivShape::ImaginaryGaussianExp, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
     {FnKind::Beta,    kFamilyNone,        DerivShape::None,               +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
     /* [LAMBERT] W principal (ramo W_0): W·e^W = x, W(0)=0 via NotableAtZero; derivada própria
      * W(u)/(u(1+W(u)))·u' (DerivShape::LambertW). Sem família/primitiva nesta fatia. */

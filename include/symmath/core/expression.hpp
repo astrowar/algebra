@@ -145,6 +145,9 @@ enum class FnKind {
   // Derivada e^u/u·u' (DerivShape::ExpOverU); primitiva de e^{−x}/x e de
   // log(x)·e^{−x} (Ei(1−x)). Numérico fora desta fatia (ausência honesta).
   Ei,
+  // [ERFI] APPEND-ONLY: Erfi(x) = (2/√π)·∫₀^x e^{t²} dt — primitiva de
+  // e^{+ax²} (G&R 2.15x). Derivada (2/√π)·e^{u²}·u' (DerivShape::ImaginaryGaussianExp).
+  Erfi,
   // [LAMBERT] APPEND-ONLY: W(x) = função de Lambert principal (ramo W_0: W·e^W = x).
   // Derivada W(u)/(u(1+W(u)))·u' (DerivShape::LambertW). Fecha log(A)==afim e
   // exp(A)==afim em solve (ramo principal; demais ramos ficam fora — status Unknown).

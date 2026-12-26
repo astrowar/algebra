@@ -226,6 +226,108 @@ static bool is_shadowed(const exp_scope* scope, const char* name, unsigned len) 
   return false;
 }
 
+/* Scanner de token de identificador: devolve o fim (exclusivo) do token em i. */
+static unsigned scan_ident_end(const char* src, unsigned len, unsigned i) {
+  unsigned j = i;
+  while (j < len && ident_cont((unsigned char)src[j])) j++;
+  return j;
+}
+
+static unsigned skip_blank(const char* src, unsigned len, unsigned k) {
+  while (k < len && (src[k] == ' ' || src[k] == '\t')) k++;
+  return k;
+}
+
+/* Fecha o grupo '(' ... ')' aberto em open; brackets != 0 conta tambem '[' ... ']'.
+ * Devolve o indice do fechamento, ou len se desbalanceado. */
+static unsigned find_matching_paren(const char* src, unsigned len, unsigned open, bool brackets) {
+  unsigned depth = 1u, q = open + 1u;
+  while (q < len && depth > 0u) {
+    if (src[q] == '(' || (brackets && src[q] == '[')) depth++;
+    else if (src[q] == ')' || (brackets && src[q] == ']')) { depth--; if (depth == 0u) break; }
+    q++;
+  }
+  return q;
+}
+
+/* Divide src[begin,end) em spans de topo (virgulas em profundidade 0).
+ * Devolve false se estourar max_spans. */
+static bool split_top_spans(const char* src, unsigned begin, unsigned end, unsigned* spans,
+                            unsigned max_spans, unsigned* nspans) {
+  unsigned d = 0, st = begin, t;
+  *nspans = 0;
+  for (t = begin; t <= end; t++) {
+    if (t == end || (src[t] == ',' && d == 0u)) {
+      if (*nspans >= max_spans) return false;
+      spans[(*nspans)++] = st;
+      st = t + 1u;
+    } else if (src[t] == '(' || src[t] == '[') d++;
+    else if (src[t] == ')' || src[t] == ']') d--;
+  }
+  return true;
+}
+
+/* Copia src[begin,end) para out (overflow -> EXP_OVERFLOW com err_col=col). */
+static exp_rc append_span(char* out, size_t cap, size_t* n, const char* src, unsigned begin,
+                          unsigned end, unsigned* err_col, unsigned col) {
+  unsigned t;
+  for (t = begin; t < end; t++) {
+    if (*n + 1u >= cap) { *err_col = col; return EXP_OVERFLOW; }
+    out[(*n)++] = src[t];
+  }
+  return EXP_OK;
+}
+
+/* Coleta os identificadores em src[begin,end) como nomes sombreados em inner. */
+static void collect_shadow_idents(const char* src, unsigned begin, unsigned end, exp_scope* inner) {
+  unsigned t0;
+  for (t0 = begin; t0 < end; t0++) {
+    if (ident_start(src[t0]) && (t0 == begin || !ident_cont((unsigned char)src[t0 - 1u]))) {
+      unsigned t1 = t0, t2;
+      while (t1 < end && ident_cont((unsigned char)src[t1])) t1++;
+      if (inner->n_shadow < SYM_UI_MAX_ARGS && t1 - t0 + 1u <= SYM_UI_MAX_NAME) {
+        for (t2 = 0; t2 < t1 - t0; t2++) inner->shadow[inner->n_shadow][t2] = src[t0 + t2];
+        inner->shadow[inner->n_shadow][t1 - t0] = '\0';
+        inner->n_shadow++;
+      }
+      t0 = t1;
+    }
+  }
+}
+
+static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
+                          const char* src, char* out, size_t cap, size_t* n,
+                          unsigned* err_col);
+
+/* Recursao de binding: resolve a fonte do binding rep_ix em "(<fonte expandida>)"
+ * no escopo DO USO. Guarda de ciclo por es->busy; profundidade por es->depth. */
+static exp_rc expand_binding_ref(sm_session* s, exp_state* es, const exp_scope* scope,
+                                 int rep_ix, unsigned col, char* out, size_t cap, size_t* n,
+                                 unsigned* err_col) {
+  exp_rc rc;
+  if (es->busy[rep_ix]) {
+    *err_col = col;
+    return EXP_CYCLE;
+  }
+  es->busy[rep_ix] = true;
+  es->depth++;
+  if (*n + 1u + 1u >= cap) {
+    *err_col = col;
+    return EXP_OVERFLOW;
+  }
+  out[(*n)++] = '(';
+  rc = expand_walk(s, es, scope, s->vars[rep_ix].expr, out, cap, n, err_col);
+  es->depth--;
+  es->busy[rep_ix] = false;
+  if (rc != EXP_OK) return rc;
+  if (*n + 2u >= cap) {
+    *err_col = col;
+    return EXP_OVERFLOW;
+  }
+  out[(*n)++] = ')';
+  return EXP_OK;
+}
+
 /* Miolo recursivo: expande src em out (buffer do chamador, contador n).
  * Referencias a bindings viram "(<fonte expandida>)"; '_' usa o slot ultimo.
  * Profundidade limitada a SYM_UI_MAX_VARS (cada nivel consome um binding). */
@@ -242,49 +344,29 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
     char c = src[i];
     bool tok_start = ident_start(c) && (i == 0u || !ident_cont((unsigned char)src[i - 1u]));
     if (tok_start) {
-      unsigned j = i;
+      unsigned j = scan_ident_end(src, len, i);
       const char* rep = NULL;
       int rep_ix = -1;
-      while (j < len && ident_cont((unsigned char)src[j])) {
-        j++;
-      }
       /* [BIND-DESIGNATOR] chamada com posicao-designador: expande cada
        * argumento exceto o designador, que vai verbatim. dsolve so tem
        * designador na forma de 2 argumentos (eq, y); nas formas por classe
        * o 2o argumento e expressao/classe e expande normalmente. */
       {
-        unsigned k2 = j;
+        unsigned k2 = skip_blank(src, len, j);
         int dmode = 0;
         unsigned only_when = 0;
-        while (k2 < len && (src[k2] == ' ' || src[k2] == '\t')) k2++;
         if (k2 < len && src[k2] == '(' && find_var(s, src + i, j - i) == NULL) {
           unsigned dmin = 0, dmax = 0;
           dmode = (int)sm_designator_arity(src + i, j - i, &dmin, &dmax, &only_when);
         }
         if (dmode != 0) {
-          unsigned depth = 1u;
-          unsigned q = k2 + 1u;
-          while (q < len && depth > 0u) {
-            if (src[q] == '(' || src[q] == '[') depth++;
-            else if (src[q] == ')' || src[q] == ']') { depth--; if (depth == 0u) break; }
-            q++;
-          }
-          if (q < len && depth == 0u) {
+          unsigned q = find_matching_paren(src, len, k2, true);
+          if (q < len) {
             /* divide o interior em spans de topo (virgulas em profundidade 0) */
             unsigned spans[SYM_UI_MAX_ARGS + 1u];
             unsigned nspans = 0;
-            unsigned d2 = 0;
-            unsigned st = k2 + 1u;
-            unsigned t;
-            bool overflow_spans = false;
-            for (t = k2 + 1u; t <= q; t++) {
-              if (t == q || (src[t] == ',' && d2 == 0u)) {
-                if (nspans < SYM_UI_MAX_ARGS + 1u) spans[nspans++] = st;
-                else overflow_spans = true;
-                st = t + 1u;
-              } else if (src[t] == '(' || src[t] == '[') d2++;
-              else if (src[t] == ')' || src[t] == ']') d2--;
-            }
+            const bool overflow_spans =
+                !split_top_spans(src, k2 + 1u, q, spans, SYM_UI_MAX_ARGS + 1u, &nspans);
             /* designador restrito a aridade (only_when, ex.: dsolve por classe):
              * fora dela, expansao comum de todos os argumentos */
             if (!(only_when != 0u && nspans != only_when) && !overflow_spans && nspans >= 2u) {
@@ -295,40 +377,24 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
                * os nomes designados (identificadores do span-designador, ex.: 'x'
                * ou '[x, y]') para sombrear nos demais argumentos */
               exp_scope inner;
-              unsigned t0;
               inner.parent = (exp_scope*)scope;
               inner.n_shadow = 0;
               {
-                unsigned as0 = spans[di];
-                unsigned ae0 = (di + 1u < nspans) ? spans[di + 1u] - 1u : q;
-                for (t0 = as0; t0 < ae0; t0++) {
-                  if (ident_start(src[t0]) && (t0 == as0 || !ident_cont((unsigned char)src[t0 - 1u]))) {
-                    unsigned t1 = t0;
-                    unsigned t2;
-                    while (t1 < ae0 && ident_cont((unsigned char)src[t1])) t1++;
-                    if (inner.n_shadow < SYM_UI_MAX_ARGS && t1 - t0 + 1u <= SYM_UI_MAX_NAME) {
-                      for (t2 = 0; t2 < t1 - t0; t2++) inner.shadow[inner.n_shadow][t2] = src[t0 + t2];
-                      inner.shadow[inner.n_shadow][t1 - t0] = '\0';
-                      inner.n_shadow++;
-                    }
-                    t0 = t1;
-                  }
-                }
+                const unsigned as0 = spans[di];
+                const unsigned ae0 = (di + 1u < nspans) ? spans[di + 1u] - 1u : q;
+                collect_shadow_idents(src, as0, ae0, &inner);
               }
               /* nome + '(' verbatim */
-              for (t = i; t <= k2 && ok; t++) {
-                if (*n + 1u >= cap) { *err_col = i; return EXP_OVERFLOW; }
-                out[(*n)++] = src[t];
+              if (ok) {
+                const exp_rc rc_name = append_span(out, cap, n, src, i, k2 + 1u, err_col, i);
+                if (rc_name != EXP_OK) return rc_name;
               }
               for (a = 0; a < nspans && ok; a++) {
                 unsigned as = spans[a];
                 unsigned ae = (a + 1u < nspans) ? spans[a + 1u] - 1u : q;
                 if (a == di) {
-                  unsigned t2;
-                  for (t2 = as; t2 < ae; t2++) {
-                    if (*n + 1u >= cap) { *err_col = i; return EXP_OVERFLOW; }
-                    out[(*n)++] = src[t2];
-                  }
+                  const exp_rc rc_span = append_span(out, cap, n, src, as, ae, err_col, i);
+                  if (rc_span != EXP_OK) return rc_span;
                 } else {
                   char abuf[SYM_UI_MAX_LINE];
                   unsigned alen = ae - as;
@@ -366,10 +432,9 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
         /* sombreamento vale para bindings de VALOR; declaracoes de funcao
          * (kind 1) seguem o caminho DECL-FIRST abaixo (y(x) -> y) */
         /* variavel designada pela chamada corrente: copia verbatim */
-        unsigned t;
-        for (t = i; t < j; t++) {
-          if (*n + 1u >= cap) { *err_col = i; return EXP_OVERFLOW; }
-          out[(*n)++] = src[t];
+        {
+          const exp_rc rc_shadow = append_span(out, cap, n, src, i, j, err_col, i);
+          if (rc_shadow != EXP_OK) return rc_shadow;
         }
         i = j;
         continue;
@@ -380,26 +445,18 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
          * símbolo sem qualquer embrulho. Fora da variável declarada ⇒ recusa NOMEADA. */
         const sm_binding* fbind = find_var(s, src + i, j - i);
         if (fbind != NULL && fbind->kind == 1u) {
-          unsigned k2 = j;
-          while (k2 < len && (src[k2] == ' ' || src[k2] == '\t')) k2++;
+          unsigned k2 = skip_blank(src, len, j);
           if (k2 < len && src[k2] == '(') {
-            unsigned depth = 1u;
-            unsigned q = k2 + 1u;
+            unsigned q = find_matching_paren(src, len, k2, false);
             char dvar[SYM_UI_MAX_NAME];
             unsigned a0, a1;
-            while (q < len && depth > 0u) {
-              if (src[q] == '(') depth++;
-              else if (src[q] == ')') { depth--; if (depth == 0u) break; }
-              q++;
-            }
-            if (!(q < len && depth == 0u) ||
+            if (!(q < len) ||
                 !decl_function_var(fbind->expr, dvar, sizeof(dvar))) {
               *err_col = i;
               return EXP_BAD_APPL;
             }
-            a0 = k2 + 1u;
+            a0 = skip_blank(src, len, k2 + 1u);
             a1 = q;
-            while (a0 < a1 && (src[a0] == ' ' || src[a0] == '\t')) a0++;
             while (a1 > a0 && (src[a1 - 1u] == ' ' || src[a1 - 1u] == '\t')) a1--;
             {
               unsigned dv = (unsigned)sm_strlen(dvar);
@@ -449,31 +506,8 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
       }
       if (rep_ix >= 0) {
         /* referencia a binding: resolve RECURSIVAMENTE (escopo pleno) */
-        exp_rc rc;
-        if (es->busy[rep_ix]) {
-          *err_col = i;
-          return EXP_CYCLE;
-        }
-        es->busy[rep_ix] = true;
-        es->depth++;
-        if (*n + 1u + 1u >= cap) {
-          *err_col = i;
-          return EXP_OVERFLOW;
-        }
-        out[(*n)++] = '(';
-        /* fonte do binding resolve no escopo DO USO: designador ativo continua
-         * sombreando dentro da fonte expandida (lexico, nao estatico) */
-        rc = expand_walk(s, es, scope, s->vars[rep_ix].expr, out, cap, n, err_col);
-        es->depth--;
-        es->busy[rep_ix] = false;
-        if (rc != EXP_OK) {
-          return rc;
-        }
-        if (*n + 2u >= cap) {
-          *err_col = i;
-          return EXP_OVERFLOW;
-        }
-        out[(*n)++] = ')';
+        const exp_rc rc = expand_binding_ref(s, es, scope, rep_ix, i, out, cap, n, err_col);
+        if (rc != EXP_OK) return rc;
         i = j;
         continue;
       }
@@ -495,14 +529,8 @@ static exp_rc expand_walk(sm_session* s, exp_state* es, const exp_scope* scope,
         continue;
       }
       {
-        size_t k;
-        for (k = i; k < j; k++) {
-          if (*n + 1u >= cap) {
-            *err_col = i;
-            return EXP_OVERFLOW;
-          }
-          out[(*n)++] = src[k];
-        }
+        const exp_rc rc_tok = append_span(out, cap, n, src, i, j, err_col, i);
+        if (rc_tok != EXP_OK) return rc_tok;
       }
       i = j;
       continue;

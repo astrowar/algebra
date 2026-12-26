@@ -368,6 +368,9 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
     case internal::DerivShape::GaussianExp:
       return mul({number(2), make_pow(constant("pi"), rational(-1, 2)),
                   exp(mul({number(-1), square_of(u)})), inner});
+    case internal::DerivShape::ImaginaryGaussianExp:
+      return mul({number(2), make_pow(constant("pi"), rational(-1, 2)),
+                  exp(square_of(u)), inner});
     /* [SI/EI] formas próprias: Si'(u) = (sin u / u)·u'; Ei'(u) = (e^u / u)·u'. */
     case internal::DerivShape::SinOverU:
       return mul({make_fn(FnKind::Sin, {u}), reciprocal_of(u), inner});

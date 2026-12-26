@@ -611,13 +611,13 @@ void campanha_inv_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-34] inv010: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-35] inv012 — x^2/sqrt(1-x^2) — reducao clasica
+  // [BUG-INT-35] inv012 — x^2/sqrt(1-x^2) — reducao clasica (G&R 2.263/2.83 residuo)
   // GT normalizado (WolframScript): -1/2*(x*Sqrt[1 - x^2]) + ArcSin[x]/2
+  // FECHADO por row_xn_sqrt_quadratic (recorrencia I_m); pin agora Closed.
   {
     const IntegrationResult r = integrar("x^2/sqrt(1-x^2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-35] inv012: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+        "[BUG-INT-35] inv012: x^2/sqrt(1-x^2) => Closed (G&R 2.831 residuo)");
   }
   // [BUG-INT-36] inv016 — x^2*sqrt(x^2+1) — reducao classica
   // GT normalizado (WolframScript): (Sqrt[1 + x^2]*(x + 2*x^3) - ArcSinh[x])/8
@@ -627,13 +627,13 @@ void campanha_inv_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-36] inv016: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-37] inv020 — x*arcsen(x) — partes classico
+  // [BUG-INT-37] inv020 — x*arcsen(x) — partes classico (G&R 2.831)
   // GT normalizado (WolframScript): (x*Sqrt[1 - x^2] + (-1 + 2*x^2)*ArcSin[x])/4
+  // FECHADO por row_xn_arcsin; pin agora Closed.
   {
     const IntegrationResult r = integrar("x*arcsin(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-37] inv020: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+        "[BUG-INT-37] inv020: x*arcsin(x) => Closed (G&R 2.831)");
   }
 }
 
@@ -806,13 +806,13 @@ void campanha_rad_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-46] rad009: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-47] rad015 — x^2/sqrt(a^2-x^2) — reducao
+  // [BUG-INT-47] rad015 — x^2/sqrt(a^2-x^2) — reducao (a=2)
   // GT normalizado (WolframScript): -1/2*(x*Sqrt[4 - x^2]) + 2*ArcSin[x/2]
+  // FECHADO por row_xn_sqrt_quadratic; pin agora Closed.
   {
     const IntegrationResult r = integrar("x^2/sqrt(4-x^2)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-47] rad015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+        "[BUG-INT-47] rad015: x^2/sqrt(4-x^2) => Closed (recorrencia a^2-x^2)");
   }
   // [BUG-INT-48] rad017 — 1/(x^2 sqrt(x^2-1)) = sqrt(x^2-1)/x — simples!
   // GT normalizado (WolframScript): Sqrt[-1 + x^2]/x
@@ -1238,10 +1238,12 @@ void campanha_cot_sech_dono() {
   // Causa-raiz pinada: classify_primitive_failure devolvia None fora da família quadrática —
   // a recusa escapava pelo canal FailureKind SEM causa tipada (tela crua do dono).
   {
-    const IntegrationResult r = integrar("exp(x^2)");
+    // exp(x²) passou a fechar via erfi (G&R 2.15x); o pin do literal canônico
+    // usa agora exp(x³), que segue sem primitiva verificável.
+    const IntegrationResult r = integrar("exp(x^3)");
     check(!r.resolved() && r.failure == FailureKind::NotSupported
               && r.refusal == IntegrationRefusal::NoVerifiedPrimitive,
-          "[DONO/D1] intg(exp(x^2),x) recusa com literal canônico no_verified_primitive "
+          "[DONO/D1] intg(exp(x^3),x) recusa com literal canônico no_verified_primitive "
           "(canal tipado; antes vinha SEM nome)");
     check(std::string(integration_refusal_name(r.refusal)) == "no_verified_primitive",
           "[DONO/D1] o literal publicado é o canônico do enum (ponto único de nome)");

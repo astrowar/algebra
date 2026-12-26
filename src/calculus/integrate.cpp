@@ -1123,52 +1123,88 @@ std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression&
 std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x) {
   if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Exp || ast_arg_count(e) != 1)
     return std::nullopt;
-  // Expoente −x² + C com C livre de x: fatora-se e^C (constante em x) e a primitiva é
-  // e^C·(√π/2)·erf(x) — o caso C = 0 é a linha histórica. C livre é o que destrava a
-  // gaussiana 2D iterada: ∫ e^{−(x²+y²)} dy em y tem C = −x².
-  // Um ÚNICO termo em x: −x² (forma canônica mul(−1, pow(x, 2))); os demais livres de x
-  // formam C. Coeficiente de x² EXATAMENTE −1 (mônico) — qualquer outro valor, termo linear
-  // ou x² duplicado cai fora da classe.
-  // expand distribui −(x²+y²) em −x² − y² (a forma canônica aninha o menos-unário).
-  std::vector<Expression> parts;
-  canon_flatten(expand(ast_arg_at(e, 0)), identity_of(AlgebraicNodeType::Add), parts);
-  Expression rest;
-  bool saw_quadratic = false;
-  for (const Expression& part : parts) {
-    if (!mentions(part, x)) {
-      rest = rest.is_null() ? part : fold_exact(make_add({rest, part}));
-      continue;
-    }
-    if (saw_quadratic || part.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
-    saw_quadratic = true;
-    std::vector<Expression> factors;
-    canon_flatten(part, identity_of(AlgebraicNodeType::Mul), factors);
-    bool saw_pow2 = false;
-    Rational coefficient{1};
-    for (const Expression& factor : factors) {
-      if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
-          expr_equal(ast_arg_at(factor, 0), x) &&
-          ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{2}}) {
-        if (saw_pow2) return std::nullopt;
-        saw_pow2 = true;
+  // G&R 2.15x: expoente QUADRÁTICO denso a·x²+b·x+c (a racional ≠ 0, c livre de x).
+  // Completando o quadrado: a·x²+b·x+c = a·(x + b/(2a))² + (c − b²/(4a)); a primitiva
+  // é exp(c − b²/(4a))·(√π/(2√|a|))·F(√|a|·(x + b/(2a))), F = erf (a<0) ou
+  // erfi (a>0). O caso histórico −x²+C (a=−1, b=0) é o subcaso mônico; o c
+  // livre (ex.: −x²−y² em integração 2D) continua coberto.
+  const auto dense = solver_detail::univariate_coeffs(expand(ast_arg_at(e, 0)), x, Assumptions{});
+  if (!dense || dense->size() != 3) {
+    // Fallback histórico: −x² + C com C livre de x (ex.: gaussiana 2D
+    // exp(−(x²+y²)) em y, onde C = −x² não é racional).
+    std::vector<Expression> parts;
+    canon_flatten(expand(ast_arg_at(e, 0)), identity_of(AlgebraicNodeType::Add), parts);
+    Expression rest;
+    bool saw_quadratic = false;
+    for (const Expression& part : parts) {
+      if (!mentions(part, x)) {
+        rest = rest.is_null() ? part : fold_exact(make_add({rest, part}));
         continue;
       }
-      if (const auto literal = factor.try_rational()) {
-        coefficient = canon_rat_mul(coefficient, *literal);
-        continue;
+      if (saw_quadratic || part.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+      saw_quadratic = true;
+      std::vector<Expression> factors;
+      canon_flatten(part, identity_of(AlgebraicNodeType::Mul), factors);
+      bool saw_pow2 = false;
+      Rational coefficient{1};
+      for (const Expression& factor : factors) {
+        if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+            expr_equal(ast_arg_at(factor, 0), x) &&
+            ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{2}}) {
+          if (saw_pow2) return std::nullopt;
+          saw_pow2 = true;
+          continue;
+        }
+        if (const auto literal = factor.try_rational()) {
+          coefficient = canon_rat_mul(coefficient, *literal);
+          continue;
+        }
+        return std::nullopt;
       }
-      return std::nullopt;
+      if (!saw_pow2 || coefficient != Rational{-1}) return std::nullopt;
     }
-    if (!saw_pow2 || coefficient != Rational{-1}) return std::nullopt;
+    if (!saw_quadratic) return std::nullopt;
+    Expression primitive = fold_exact(make_mul({rational(1, 2), make_pow(constant("pi"), rational(1, 2)),
+                                                make_fn(FnKind::Erf, {x})}));
+    if (!rest.is_null()) primitive = fold_exact(make_mul({exp(rest), primitive}));
+    return primitive;
   }
-  if (!saw_quadratic) return std::nullopt;
-  const Expression root_pi = make_pow(constant("pi"), rational(1, 2));
-  Expression primitive = fold_exact(
-      make_mul({rational(1, 2), root_pi, make_fn(FnKind::Erf, {x})}));
-  if (!rest.is_null()) primitive = fold_exact(make_mul({exp(rest), primitive}));
+  const Rational a = (*dense)[2];
+  const Rational b = (*dense)[1];
+  const Rational c = (*dense)[0];
+  if (a.is_zero()) return std::nullopt;
+  const auto shift_opt = canon_rat_div(b, canon_rat_mul(Rational{2}, a));
+  if (!shift_opt) return std::nullopt;
+  const Rational shift = *shift_opt;
+  const auto b2_over_4a = canon_rat_div(canon_rat_mul(b, b), canon_rat_mul(Rational{4}, a));
+  if (!b2_over_4a) return std::nullopt;
+  const Rational remainder = canon_rat_add(c, canon_rat_neg(*b2_over_4a));
+  const Rational abs_a = a.sign() < 0 ? canon_rat_neg(a) : a;
+  const Expression root_abs_a = make_pow(canon_rat_expr(abs_a), rational(1, 2));
+  const Expression shifted = fold_exact(make_add({x, canon_rat_expr(shift)}));
+  const Expression arg = fold_exact(make_mul({root_abs_a, shifted}));
+  const FnKind special = a.sign() < 0 ? FnKind::Erf : FnKind::Erfi;
+  const Expression coeff = fold_exact(make_mul({rational(1, 2), make_pow(constant("pi"), rational(1, 2)),
+                                                make_pow(root_abs_a, canon_rat_expr(Rational{-1}))}));
+  Expression primitive = fold_exact(make_mul({coeff, make_fn(special, {arg})}));
+  if (!remainder.is_zero()) primitive = fold_exact(make_mul({exp(canon_rat_expr(remainder)), primitive}));
   TRACE_STEP("integrate/erf_gauss", e, primitive,
-             "ERF: e^(−x²+C) → e^C·(√π/2)·erf(x); oráculo confirma via regra GaussianExp do catálogo");
+             "ERF/ERFI: e^(a·x²+b·x+c) por quadrado completo; oráculo confirma via GaussianExp/ImaginaryGaussianExp");
   return primitive;
+}
+
+// ∫erfi(u) du = u·erfi(u) − e^{u²}/√π (análogo de row_erf_primitive, com +u²).
+std::optional<Expression> row_erfi_primitive(const Expression& e, const Expression& x) {
+  if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Erfi || ast_arg_count(e) != 1)
+    return std::nullopt;
+  const Expression u = ast_arg_at(e, 0);
+  const auto affine = affine_shape(u, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  const Expression body = fold_exact(make_add({
+      make_mul({u, e}),
+      scale_by(number(-1), make_mul({make_fn(FnKind::Exp, {make_pow(u, number(2))}),
+                                     make_pow(constant("pi"), rational(-1, 2))}))}));
+  return scale_by(canon_rat_expr(one_over(affine->slope)), body);
 }
 
 /**
@@ -1587,9 +1623,22 @@ std::optional<PartsPick> pick_liate(const Expression& e, const Expression& x) {
   for (std::size_t i = 0; i < cores.size(); ++i) {
     const auto rank = calc_integ::liate_rank(cores[i], x);
     if (!rank) return std::nullopt;                    // fator fora da heurística: ausência
+    // Radical de expoente NEGATIVO nunca e' u: du carrega o mesmo Pow com o
+    // expoente um passo MAIS negativo ((1-x^2)^(-3/2) -> 3x(1-x^2)^(-5/2)),
+    // logo o residual e' estritamente pior e a busca gira ate kMaxDepth —
+    // medido: intg(arcsin(x)*cosh(x),x) >8s subindo -1/2 -> -3/2 -> ... -> -15/2
+    // com coeficientes 105, 945, 135135. Expoente positivo (√x -> 1/(2√x))
+    // simplifica e continua elegivel. LIATE pressupoe du mais simples; aqui
+    // ele nao e', e a ordem de posto Radicate < Trig esconde isso.
+    if (*rank == calc_integ::Radicate && cores[i].type() == identity_of(AlgebraicNodeType::Pow) &&
+        ast_arg_count(cores[i]) == 2) {
+      if (const auto expo = ast_arg_at(cores[i], 1).try_rational())
+        if (expo->is_negative()) continue;
+    }
     if (*rank < best) { best = *rank; winner = static_cast<int>(i); }
     else if (*rank == best) return std::nullopt;       // empate LIATE: escolha ambígua
   }
+  if (winner < 0) return std::nullopt;                 // todos radicais negativos: ausência
   PartsPick pick{cores[winner], number(1)};
   for (std::size_t i = 0; i < cores.size(); ++i)
     if (static_cast<int>(i) != winner)
@@ -1608,13 +1657,23 @@ std::optional<Expression> row_parts(const Expression& e, const Expression& x, in
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
   const auto pick = pick_liate(e, x);
   if (!pick) return std::nullopt;
-  const auto v_prim = integrate_node(pick->v, x, depth + 1, trail, options);
+  // Trilha por caminho: `e` entra na trilha das DUAS recursões. Sem isso, o
+  // par derivativo (u = arcsin x, dv = exp x) re-deriva o próprio `e`
+  // (v_prim de exp é exp; rest de arcsin·exp é exp/√(1−x²), cuja u = exp
+  // re-deriva arcsin·exp) e a busca gira até kMaxDepth — medido: intg(arcsin(x)·cosh(x),x)
+  // >8s com ~300 chamadas de row_parts a profundidade 15–17, sem fechar.
+  // Empurrar o integrando filho (rest) corta o ciclo no primeiro reingresso;
+  // restricoes da trilha so acrescentam, logo a poda e' completa-segura.
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const auto v_prim = integrate_node(pick->v, x, depth + 1, deeper, options);
   if (!v_prim) return std::nullopt;
   const Expression du = differentiate(pick->u, x);
   if (du.is_null()) return std::nullopt;
-  calc_integ::IntegrationTrail deeper = trail;
-  deeper.push_back(e);
-  const auto rest = integrate_node(fold_exact(make_mul({*v_prim, du})), x, depth + 1, deeper, options);
+  const Expression rest_expr = fold_exact(make_mul({*v_prim, du}));
+  calc_integ::IntegrationTrail rest_trail = deeper;
+  rest_trail.push_back(rest_expr);
+  const auto rest = integrate_node(rest_expr, x, depth + 1, rest_trail, options);
   if (!rest) return std::nullopt;
   const Expression primitive = fold_exact(make_add({make_mul({pick->u, *v_prim}), scale_by(number(-1), *rest)}));
   TRACE_STEP("integrate/LIATE_pick", e, primitive,
@@ -1692,9 +1751,11 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
       !affine_shape(ast_arg_at(inner_fn, 0), x)) return std::nullopt;
   const Expression du = differentiate(*seed, x);
   if (du.is_null()) return std::nullopt;
+  const Expression rest_expr = fold_exact(make_mul({x, du}));
   calc_integ::IntegrationTrail deeper = trail;
   deeper.push_back(e);
-  const auto rest = integrate_node(fold_exact(make_mul({x, du})), x, depth + 1, deeper, options);
+  deeper.push_back(rest_expr);  // trilha por caminho: corta reingresso do residual x·du
+  const auto rest = integrate_node(rest_expr, x, depth + 1, deeper, options);
   if (!rest) return std::nullopt;
   const Expression primitive = fold_exact(make_add({make_mul({*seed, x}), scale_by(number(-1), *rest)}));
   TRACE_STEP("integrate/ibp_alone", e, primitive,
@@ -2143,6 +2204,378 @@ std::optional<Expression> integrate_common_prefix(const Expression& e, const Exp
   return std::nullopt;
 }
 
+// --- Linhas G&R §2.81–2.83 (páginas transcricoes/pagina_0290–0291.md) ---------------
+// (arcsin(x/a))^n e (arccos(x/a))^n por fórmula fechada com somas de fatoriais
+// duplos (2.811/2.812); x^n·arcsin(x/a) por redução a ∫x^{n+1}/√(a²−x²) (2.831/
+// 2.832); arctan(c·x) direto (2.822.1). Todas com argumento afim c·x, c racional
+// > 0 (a = 1/c > 0) e expoentes inteiros — o oráculo confirma contra o original.
+namespace {
+Rational gr_binom(long long n, long long k) {
+  if (k < 0 || k > n) return Rational{};
+  long long acc = 1;
+  for (long long i = 1; i <= k; ++i) acc = acc * (n - k + i) / i;  // divisão exata a cada passo
+  return Rational{acc, 1};
+}
+Rational gr_fact(long long n) {
+  long long acc = 1;
+  for (long long i = 2; i <= n; ++i) acc *= i;
+  return Rational{acc, 1};
+}
+// Lê arg = c·x (intercepto zero, c racional > 0); devolve a = 1/c.
+std::optional<Rational> gr_positive_scale(const Expression& arg, const Expression& x) {
+  const auto shape = affine_shape(arg, x);
+  if (!shape || shape->slope.sign() <= 0) return std::nullopt;
+  const auto intercept = shape->intercept.try_rational();
+  if (!intercept || !intercept->is_zero()) return std::nullopt;
+  return canon_rat_div(Rational{1}, shape->slope);
+}
+Expression gr_pow_x(const Expression& x, long long n) {
+  return n == 1 ? x : make_pow(x, number(n));
+}
+}  // namespace
+
+std::optional<Expression> row_arcsin_power(const Expression& e, const Expression& x, int depth,
+                                           const calc_integ::IntegrationTrail& trail) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
+  const Expression& base = ast_arg_at(e, 0);
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(base) != 1) return std::nullopt;
+  const FnKind kind = base.fn_kind();
+  if (kind != FnKind::ArcSin && kind != FnKind::ArcCos) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || !power->is_integer() || power->is_negative() || !power->numerator().fits_long_long())
+    return std::nullopt;
+  const long long n = power->numerator().to_long_long();
+  if (n < 2) return std::nullopt;  // n = 1 já fecha em ibp_alone_row
+  const auto a_opt = gr_positive_scale(ast_arg_at(base, 0), x);
+  if (!a_opt) return std::nullopt;
+  const Rational a = *a_opt;
+  const Expression q = fold_exact(make_add({make_pow(canon_rat_expr(a), number(2)),
+                                            scale_by(number(-1), make_pow(x, number(2)))}));
+  std::vector<Expression> terms;
+  for (long long k = 0; 2 * k <= n; ++k) {
+    const Rational coeff = canon_rat_mul(gr_binom(n, 2 * k), gr_fact(2 * k));
+    const Expression term = fold_exact(make_mul({
+        canon_rat_expr((k % 2 == 0) ? coeff : canon_rat_neg(coeff)), x,
+        make_pow(base, number(n - 2 * k))}));
+    terms.push_back(term);
+  }
+  for (long long k = 1; 2 * k - 1 <= n; ++k) {
+    const Rational coeff = canon_rat_mul(gr_binom(n, 2 * k - 1), gr_fact(2 * k - 1));
+    const bool neg = (kind == FnKind::ArcSin) ? (k % 2 == 0) : (k % 2 == 1);
+    const Expression term = fold_exact(make_mul({
+        canon_rat_expr(neg ? canon_rat_neg(coeff) : coeff), make_pow(q, canon_rat_expr(Rational{1, 2})),
+        make_pow(base, number(n - 2 * k + 1))}));
+    terms.push_back(term);
+  }
+  return fold_exact(make_add(terms));
+}
+
+// ∫x^m/√(a²−x²) dx (a racional > 0): recorrência I_m = [−x^{m−1}√Q + (m−1)a²·I_{m−2}]/m,
+// bases m=0 (arcsin(x/a)) e m=1 (−√Q). É o resíduo que 2.831/2.832 deixam.
+std::optional<Expression> row_xn_sqrt_quadratic(const Expression& e, const Expression& x, int depth,
+                                                const calc_integ::IntegrationTrail& trail,
+                                                const IntegRun& options) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.empty()) factors.push_back(e);
+  long long m = 0;
+  Expression q;
+  bool saw_root = false;
+  Expression const_factor = number(1);
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        expr_equal(ast_arg_at(factor, 0), x)) {
+      const auto p = ast_arg_at(factor, 1).try_rational();
+      if (!p || !p->is_integer() || p->is_negative() || !p->numerator().fits_long_long()) return std::nullopt;
+      m = p->numerator().to_long_long();
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               ast_arg_at(factor, 1).try_rational() &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-1, 2}) {
+      if (saw_root) return std::nullopt;
+      saw_root = true;
+      q = ast_arg_at(factor, 0);
+    } else if (free_of(factor, x)) {
+      const_factor = fold_exact(make_mul({const_factor, factor}));
+    } else {
+      return std::nullopt;  // outro fator dependente: fora
+    }
+  }
+  if (!saw_root || q.is_null()) return std::nullopt;
+  const auto dense = solver_detail::univariate_coeffs(q, x, Assumptions{});
+  if (!dense || dense->size() != 3 || !(*dense)[1].is_zero() || (*dense)[2] != Rational{-1} ||
+      (*dense)[0].sign() <= 0)
+    return std::nullopt;  // Q = a² − x², a racional > 0
+  const Rational a2 = (*dense)[0];
+  const auto a_opt = rational_square_root(a2);
+  if (!a_opt) return std::nullopt;
+  const Rational a = *a_opt;
+  const Expression root = make_pow(q, canon_rat_expr(Rational{1, 2}));
+  auto scaled = [&](const Expression& inner) {
+    return expr_equal(const_factor, number(1)) ? inner : fold_exact(make_mul({const_factor, inner}));
+  };
+  if (m == 0)
+    return scaled(make_fn(FnKind::ArcSin, {fold_exact(make_mul({canon_rat_expr(*canon_rat_div(Rational{1}, a)), x}))}));
+  if (m == 1) return scaled(scale_by(number(-1), root));
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const Expression lower = make_mul({gr_pow_x(x, m - 2), make_pow(q, canon_rat_expr(Rational{-1, 2}))});
+  const auto inner = integrate_node(lower, x, depth + 1, deeper, options);
+  if (!inner) return std::nullopt;
+  const Expression numer = fold_exact(make_add({
+      scale_by(number(-1), make_mul({gr_pow_x(x, m - 1), root})),
+      scale_by(canon_rat_expr(canon_rat_mul(Rational{m - 1}, a2)), *inner)}));
+  const auto inv_m = canon_rat_div(Rational{1}, Rational{m});
+  if (!inv_m) return std::nullopt;
+  return scaled(scale_by(canon_rat_expr(*inv_m), numer));
+}
+
+// x^n·arcsin(x/a) / x^n·arccos(x/a) (n ≥ 1): IBP com dv = dx → x^{n+1}/(n+1)·F
+// ∓ 1/(n+1)·∫x^{n+1}/√(a²−x²) dx (resíduo fechado por row_xn_sqrt_quadratic).
+std::optional<Expression> row_xn_arcsin(const Expression& e, const Expression& x, int depth,
+                                        const calc_integ::IntegrationTrail& trail,
+                                        const IntegRun& options) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 2) return std::nullopt;
+  const Expression* power_factor = nullptr;
+  const Expression* fn_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1 &&
+        (factor.fn_kind() == FnKind::ArcSin || factor.fn_kind() == FnKind::ArcCos)) {
+      fn_factor = &factor;
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               expr_equal(ast_arg_at(factor, 0), x)) {
+      power_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!power_factor || !fn_factor) return std::nullopt;
+  const auto power = ast_arg_at(*power_factor, 1).try_rational();
+  if (!power || !power->is_integer() || power->is_zero() || power->is_negative() ||
+      !power->numerator().fits_long_long())
+    return std::nullopt;
+  const long long n = power->numerator().to_long_long();
+  const auto a_opt = gr_positive_scale(ast_arg_at(*fn_factor, 0), x);
+  if (!a_opt) return std::nullopt;
+  const Rational a = *a_opt;
+  const Expression q = fold_exact(make_add({make_pow(canon_rat_expr(a), number(2)),
+                                            scale_by(number(-1), make_pow(x, number(2)))}));
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  const Expression rest_expr = make_mul({gr_pow_x(x, n + 1), make_pow(q, canon_rat_expr(Rational{-1, 2}))});
+  const auto rest = integrate_node(rest_expr, x, depth + 1, deeper, options);
+  if (!rest) return std::nullopt;
+  const auto one_over_n1_opt = canon_rat_div(Rational{1}, Rational{n + 1});
+  if (!one_over_n1_opt) return std::nullopt;
+  const Rational one_over_n1 = *one_over_n1_opt;
+  const Expression head = fold_exact(make_mul({canon_rat_expr(one_over_n1), gr_pow_x(x, n + 1), *fn_factor}));
+  const Expression tail = scale_by(canon_rat_expr(one_over_n1), *rest);
+  return fn_factor->fn_kind() == FnKind::ArcSin ? fold_exact(make_add({head, scale_by(number(-1), tail)}))
+                                                 : fold_exact(make_add({head, tail}));
+}
+
+// arctan(c·x) (c racional ≠ 0) e arctan(x/a) (a simbolo): x·arctan(...) −
+// ln(1+c²x²)/(2c) resp. x·arctan(x/a) − (a/2)·ln(a²+x²) (2.822.1, a = 1/c).
+std::optional<Expression> row_arctan_scaled(const Expression& e, const Expression& x) {
+  if (e.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(e) != 1 ||
+      e.fn_kind() != FnKind::ArcTan)
+    return std::nullopt;
+  const Expression& arg = ast_arg_at(e, 0);
+  if (const auto shape = affine_shape(arg, x)) {
+    if (shape->slope.is_zero()) return std::nullopt;
+    const auto intercept = shape->intercept.try_rational();
+    if (!intercept || !intercept->is_zero()) return std::nullopt;
+    const Rational c = shape->slope;
+    const Expression denom = fold_exact(make_add({number(1),
+                                                  make_mul({make_pow(canon_rat_expr(c), number(2)), make_pow(x, number(2))})}));
+    const auto inv_2c = canon_rat_div(Rational{-1}, canon_rat_mul(Rational{2}, c));
+    if (!inv_2c) return std::nullopt;
+    return fold_exact(make_add({make_mul({x, e}), scale_by(canon_rat_expr(*inv_2c), log(denom))}));
+  }
+  // arg = x·a^{-1} (a simbolo livre): x·arctan(x/a) − (a/2)·ln(a²+x²).
+  std::vector<Expression> factors;
+  canon_flatten(arg, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 2) return std::nullopt;
+  for (const Expression& factor : factors) {
+    if (expr_equal(factor, x)) continue;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        ast_arg_at(factor, 0).type() == identity_of(AtomicNodeType::Symbol) &&
+        ast_arg_at(factor, 1).try_rational() && *ast_arg_at(factor, 1).try_rational() == Rational{-1}) {
+      const Expression a = ast_arg_at(factor, 0);
+      const Expression denom = fold_exact(make_add({make_pow(a, number(2)), make_pow(x, number(2))}));
+      return fold_exact(make_add({make_mul({x, e}),
+                                  fold_exact(make_mul({canon_rat_expr(Rational{-1, 2}), a, log(denom)}))}));
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+// --- Linhas G&R §2.85x (páginas transcricoes/pagina_0294.md) --------------------
+// arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²) (2.858),
+// x²·arctan(x)/(1+x²) (2.856.2) e arctan(x)/√(a+bx²)³ (2.859, a≠b com
+// √(b−a)/√(a−b) racional). Coeficientes racionais; o oráculo confirma.
+std::optional<Expression> row_arctan_over_square(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 2) return std::nullopt;
+  const Expression* arctan_factor = nullptr;
+  const Expression* denom_factor = nullptr;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::ArcTan &&
+        ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), x)) {
+      arctan_factor = &factor;
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-2}) {
+      denom_factor = &factor;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!arctan_factor || !denom_factor) return std::nullopt;
+  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*denom_factor, 0), x, Assumptions{});
+  if (!dense || dense->size() != 2) return std::nullopt;  // α + β·x, β ≠ 0
+  const Rational alpha = (*dense)[0];
+  const Rational beta = (*dense)[1];
+  if (beta.is_zero()) return std::nullopt;
+  const Rational norm = canon_rat_add(canon_rat_mul(alpha, alpha), canon_rat_mul(beta, beta));
+  if (norm.is_zero()) return std::nullopt;
+  const Expression lin = fold_exact(make_add({canon_rat_expr(alpha),
+                                              make_mul({canon_rat_expr(beta), x})}));
+  const Expression sqrt_one_plus = make_pow(fold_exact(make_add({number(1), make_pow(x, number(2))})),
+                                            canon_rat_expr(Rational{1, 2}));
+  const Expression log_term = log(fold_exact(make_mul({lin, make_pow(sqrt_one_plus, canon_rat_expr(Rational{-1}))})));
+  const Expression ratio = fold_exact(make_mul({
+      make_add({canon_rat_expr(beta), scale_by(number(-1), make_mul({canon_rat_expr(alpha), x}))}),
+      make_pow(lin, canon_rat_expr(Rational{-1}))}));
+  const Expression inner = fold_exact(make_add({log_term, scale_by(number(-1), make_mul({ratio, *arctan_factor}))}));
+  const auto inv_norm = canon_rat_div(Rational{1}, norm);
+  if (!inv_norm) return std::nullopt;
+  return scale_by(canon_rat_expr(*inv_norm), inner);
+}
+
+std::optional<Expression> row_arctan_sqrt_one_minus(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 3) return std::nullopt;
+  bool saw_x = false, saw_arctan = false, saw_root = false;
+  for (const Expression& factor : factors) {
+    if (expr_equal(factor, x)) {
+      saw_x = true;
+    } else if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::ArcTan &&
+               ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), x)) {
+      saw_arctan = true;
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-1, 2}) {
+      const auto dense = solver_detail::univariate_coeffs(ast_arg_at(factor, 0), x, Assumptions{});
+      if (!dense || dense->size() != 3 || (*dense)[0] != Rational{1} || !(*dense)[1].is_zero() ||
+          (*dense)[2] != Rational{-1})
+        return std::nullopt;
+      saw_root = true;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!saw_x || !saw_arctan || !saw_root) return std::nullopt;
+  const Expression arctan_x = make_fn(FnKind::ArcTan, {x});
+  const Expression sqrt_q = make_pow(fold_exact(make_add({number(1),
+                                                          scale_by(number(-1), make_pow(x, number(2)))})) ,
+                                                canon_rat_expr(Rational{1, 2}));
+  const Expression sqrt2 = make_pow(number(2), canon_rat_expr(Rational{1, 2}));
+  const Expression shifted = make_fn(FnKind::ArcTan,
+                                     {fold_exact(make_mul({sqrt2, x, make_pow(sqrt_q, canon_rat_expr(Rational{-1}))}))});
+  return fold_exact(make_add({scale_by(number(-1), make_mul({sqrt_q, arctan_x})),
+                              make_mul({sqrt2, shifted}),
+                              scale_by(number(-1), make_fn(FnKind::ArcSin, {x}))}));
+}
+
+std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 3) return std::nullopt;
+  bool saw_x2 = false, saw_arctan = false, saw_denom = false;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        expr_equal(ast_arg_at(factor, 0), x) && *ast_arg_at(factor, 1).try_rational() == Rational{2}) {
+      saw_x2 = true;
+    } else if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::ArcTan &&
+               ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), x)) {
+      saw_arctan = true;
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-1}) {
+      const auto dense = solver_detail::univariate_coeffs(ast_arg_at(factor, 0), x, Assumptions{});
+      if (!dense || dense->size() != 3 || (*dense)[0] != Rational{1} || !(*dense)[1].is_zero() ||
+          (*dense)[2] != Rational{1})
+        return std::nullopt;
+      saw_denom = true;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!saw_x2 || !saw_arctan || !saw_denom) return std::nullopt;
+  const Expression denom = fold_exact(make_add({number(1), make_pow(x, number(2))}));
+  return fold_exact(make_add({make_mul({x, make_fn(FnKind::ArcTan, {x})}),
+                              scale_by(rational(-1, 2), log(denom)),
+                              scale_by(rational(-1, 2), make_pow(make_fn(FnKind::ArcTan, {x}), number(2)))}));
+}
+
+std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const Expression& x) {
+  std::vector<Expression> factors;
+  canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() != 2) return std::nullopt;
+  const Expression* arctan_factor = nullptr;
+  Expression quad;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::ArcTan &&
+        ast_arg_count(factor) == 1 && expr_equal(ast_arg_at(factor, 0), x)) {
+      arctan_factor = &factor;
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-3, 2}) {
+      quad = ast_arg_at(factor, 0);
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               *ast_arg_at(factor, 1).try_rational() == Rational{-1} &&
+               ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+               ast_arg_count(ast_arg_at(factor, 0)) == 2 &&
+               *ast_arg_at(ast_arg_at(factor, 0), 1).try_rational() == Rational{3} &&
+               ast_arg_at(ast_arg_at(factor, 0), 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+               ast_arg_count(ast_arg_at(ast_arg_at(factor, 0), 0)) == 2 &&
+               *ast_arg_at(ast_arg_at(ast_arg_at(factor, 0), 0), 1).try_rational() == Rational{1, 2}) {
+      // Forma do parser: (√(a+bx²)^3)^(-1) — desmonta para (a+bx²)^(-3/2).
+      quad = ast_arg_at(ast_arg_at(ast_arg_at(factor, 0), 0), 0);
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!arctan_factor || quad.is_null()) return std::nullopt;
+  const auto dense = solver_detail::univariate_coeffs(quad, x, Assumptions{});
+  if (!dense || dense->size() != 3 || !(*dense)[1].is_zero()) return std::nullopt;
+  const Rational a = (*dense)[0];
+  const Rational b = (*dense)[2];
+  if (a.is_zero() || a == b) return std::nullopt;
+  const Expression sqrt_quad = make_pow(quad, canon_rat_expr(Rational{1, 2}));
+  const auto inv_a = canon_rat_div(Rational{1}, a);
+  if (!inv_a) return std::nullopt;
+  const Expression head = fold_exact(make_mul({x, *arctan_factor, canon_rat_expr(*inv_a),
+                                               make_pow(sqrt_quad, canon_rat_expr(Rational{-1}))}));
+  if (b.sign() > 0 && b > a) {
+    // arctan(√((a+bx²)/(b−a))): argumento = √quad / √(b−a) (raiz irracional ok)
+    const Expression root_ba = make_pow(canon_rat_expr(canon_rat_sub(b, a)), canon_rat_expr(Rational{1, 2}));
+    const Expression arg = fold_exact(make_mul({sqrt_quad, make_pow(root_ba, canon_rat_expr(Rational{-1}))}));
+    const Expression tail = fold_exact(make_mul({
+        canon_rat_expr(Rational{-1}), canon_rat_expr(*inv_a),
+        make_pow(root_ba, canon_rat_expr(Rational{-1})), make_fn(FnKind::ArcTan, {arg})}));
+    return fold_exact(make_add({head, tail}));
+  }
+  // Caso a > b (forma log de 2.859) adiado: o oráculo não prova
+  // log((√Q−√(a−b))/(√Q+√(a−b))) sem a identidade (√Q−√(a−b))(√Q+√(a−b))
+  // = bx²+2a−b — recusa honesta em vez de publicar sem prova.
+  return std::nullopt;
+}
+
 /* Cadeia de tentativas para identity_of(AlgebraicNodeType::Mul) (apos o prefixo comum). */
 /**
  * @details Tenta as linhas específicas de identity_of(AlgebraicNodeType::Mul) após o prefixo comum, na ordem histórica.
@@ -2154,6 +2587,12 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
   if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
   if (const auto reduced = row_affine_power_reduce(e, x, depth, trail, options)) return reduced;
   if (const auto composite = row_composite(e, x)) return composite;
+  if (const auto xn_arcsin = row_xn_arcsin(e, x, depth, trail, options)) return xn_arcsin;
+  if (const auto xn_sqrt = row_xn_sqrt_quadratic(e, x, depth, trail, options)) return xn_sqrt;
+  if (const auto arctan_sq = row_arctan_over_square(e, x)) return arctan_sq;
+  if (const auto arctan_sqrt = row_arctan_sqrt_one_minus(e, x)) return arctan_sqrt;
+  if (const auto arctan_x2 = row_arctan_x2_over_one_plus(e, x)) return arctan_x2;
+  if (const auto arctan_cubed = row_arctan_over_sqrt_cubed(e, x)) return arctan_cubed;
   if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
   if (const auto pair = row_derivative_pair(e, x)) return pair;
   if (const auto moment = row_gauss_moment(e, x)) return moment;
@@ -2179,8 +2618,11 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
 std::optional<Expression> integrate_pow_row(const Expression& e, const Expression& x, int depth,
                                            const calc_integ::IntegrationTrail& trail,
                                            const IntegRun& options) {
+  if (const auto xn_sqrt = row_xn_sqrt_quadratic(e, x, depth, trail, options)) return xn_sqrt;
+  if (const auto arctan_cubed = row_arctan_over_sqrt_cubed(e, x)) return arctan_cubed;
   if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
   if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
+  if (const auto arcsin_pow = row_arcsin_power(e, x, depth, trail)) return arcsin_pow;
   if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
   if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
   if (const auto power = row_power(e, x)) return power;
@@ -2207,11 +2649,13 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
       if (const auto erf_prim = row_erf_primitive(e, x)) return erf_prim;
+      if (const auto erfi_prim = row_erfi_primitive(e, x)) return erfi_prim;
       if (const auto lambert = row_lambert(e, x)) return lambert;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);
       const auto body = elementary_primitive(e.fn_kind(), fn_arg);
       if (!body) {
+        if (const auto arctan_scaled = row_arctan_scaled(e, x)) return arctan_scaled;
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);
       }
@@ -4716,5 +5160,6 @@ IntegrationResult& IntegrationResult::operator=(IntegrationResult&&) noexcept = 
 const char* definite_refusal_name(IntegrationRefusal cause) {
   return integration_refusal_name(cause);
 }
+
 
 }  // namespace symmath
