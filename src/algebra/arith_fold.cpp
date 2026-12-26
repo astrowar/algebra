@@ -44,6 +44,15 @@ Expression subst_node(const Expression& expr, const Expression& var, const Expre
                      expr.symbol_identity() == var.symbol_identity();
     return hit ? replacement : expr;
   }
+  if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0 &&
+      var.type() == identity_of(AtomicNodeType::Symbol)) {
+    // Variável ligada por parâmetro: ocorrências no corpo são ligadas, não
+    // substituíveis (e os parâmetros ficam intactos) — capture evitada.
+    for (std::size_t i = 0; i + 1 < ast_arg_count(expr); ++i)
+      if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol) &&
+          ast_arg_at(expr, i).symbol_identity() == var.symbol_identity())
+        return expr;
+  }
   std::vector<Expression> children;
   bool changed = false;
   const std::size_t arg_count = ast_arg_count(expr);

@@ -172,6 +172,14 @@ bool mentions(const Expression& expr, const Expression& needle) {
  */
 bool mentions_symbol(const Expression& expr, const Expression& symbol) {
   if (expr.type() == identity_of(AtomicNodeType::Symbol)) return expr.symbol_identity() == symbol.symbol_identity();
+  if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0) {
+    // Parâmetros ligados (todos os filhos menos o último, o corpo): ocorrência
+    // do símbolo neles é ligada, não livre — não conta como menção.
+    for (std::size_t i = 0; i + 1 < ast_arg_count(expr); ++i)
+      if (ast_arg_at(expr, i).type() == identity_of(AtomicNodeType::Symbol) &&
+          ast_arg_at(expr, i).symbol_identity() == symbol.symbol_identity())
+        return false;
+  }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (mentions_symbol(ast_arg_at(expr, i), symbol)) return true;
   return false;
@@ -183,6 +191,8 @@ bool mentions_symbol(const Expression& expr, const Expression& symbol) {
  */
 bool has_free_symbol(const Expression& expr) {
   if (expr.type() == identity_of(AtomicNodeType::Symbol)) return true;
+  if (is_kind(expr.type(), FunctionalNodeType::Lambda) && ast_arg_count(expr) > 0)
+    return has_free_symbol(ast_arg_at(expr, ast_arg_count(expr) - 1));  // só o corpo: parâmetros são ligados
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (has_free_symbol(ast_arg_at(expr, i))) return true;
   return false;

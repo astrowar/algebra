@@ -86,6 +86,28 @@ Expression replace_children(const Expression& expression,
 Expression replace_deep(const Expression& expression,
                         const std::vector<Replacement>& replacements) {
   if (expression.is_null()) return expression;
+  if (is_kind(expression.type(), FunctionalNodeType::Lambda) && ast_arg_count(expression) > 0) {
+    // Parâmetros ligados (filhos menos o corpo): substituição cujo `from` é um
+    // deles NÃO desce no corpo — a ocorrência é ligada, não livre (capture evitada).
+    std::vector<Replacement> open;
+    for (const Replacement& replacement : replacements) {
+      bool bound = false;
+      if (replacement.from.type() == identity_of(AtomicNodeType::Symbol)) {
+        for (std::size_t i = 0; i + 1 < ast_arg_count(expression); ++i)
+          if (ast_arg_at(expression, i).type() == identity_of(AtomicNodeType::Symbol) &&
+              ast_arg_at(expression, i).symbol_identity() == replacement.from.symbol_identity())
+            bound = true;
+      }
+      if (!bound) open.push_back(replacement);
+    }
+    if (open.empty()) return expression;
+    const Expression body = replace_deep(ast_arg_at(expression, ast_arg_count(expression) - 1), open);
+    if (body == ast_arg_at(expression, ast_arg_count(expression) - 1)) return expression;
+    std::vector<Expression> rebuilt;
+    for (std::size_t i = 0; i + 1 < ast_arg_count(expression); ++i) rebuilt.push_back(ast_arg_at(expression, i));
+    rebuilt.push_back(body);
+    return Expression(rebuild_node(expression, rebuilt, "substitute"));
+  }
   for (const Replacement& replacement : replacements)
     if (expr_equal(expression, replacement.from)) return replacement.to;
   return replace_children(expression, replacements);
