@@ -463,7 +463,7 @@ std::optional<Expression> fold_power_tower(const Expression& base, const Express
   if (!inner_base || !inner_exponent || !outer_exponent) return std::nullopt;
   if (inner_base->is_zero() || inner_base->is_negative()) return std::nullopt;
   const Rational merged = rational_product(*inner_exponent, *outer_exponent);
-  return make_pow(ast_arg_at(base, 0), rational_from_value(merged));
+  return make_pow(ast_arg_at(base, 0), rational((merged).numerator(), (merged).denominator()));
 }
 
 /**
@@ -488,8 +488,8 @@ std::optional<Expression> distribute_integer_power(const Expression& base,
   if (!powered) return std::nullopt;
   std::vector<Expression> terms;
   if (!powered->is_one() && !powered->is_zero())
-    terms.push_back(rational_from_value(*powered));
-  const Expression unit_exponent = rational_from_value(Rational(power, 1));
+    terms.push_back(rational((*powered).numerator(), (*powered).denominator()));
+  const Expression unit_exponent = rational((Rational(power, 1)).numerator(), (Rational(power, 1)).denominator());
   for (const Expression& factor : factors) terms.push_back(make_pow(factor, unit_exponent));
   if (terms.empty()) return number(1);
   if (terms.size() == 1) return terms[0];
@@ -641,7 +641,7 @@ std::optional<Expression> ode_unevaluated_primitive(const Expression& integrand,
     }
     if (!coeff.is_one() && !rest.empty()) {
       const Expression core = rest.size() == 1u ? rest.front() : make_mul(rest);
-      return make_mul({rational_from_value(coeff),
+      return make_mul({rational((coeff).numerator(), (coeff).denominator()),
                        make_fn(FnKind::IndefiniteIntegral, {core, variable})});
     }
   }
@@ -857,7 +857,7 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
       // Expoente INTEIRO apenas: fração sobre base possivelmente negativa teria ambiguidade.
       if (term_coefficient.denominator() != Integer{1}) return std::nullopt;
       factors.push_back(make_pow(is_log ? ast_arg_at(factor, 0) : factor,
-                                 rational_from_value(term_coefficient)));
+                                 rational((term_coefficient).numerator(), (term_coefficient).denominator())));
     }
     /* O coeficiente racional da parcela É o expoente aplicado aos fatores (exp(c·u₁ᵃu₂ᵇ)=u₁^{ca}u₂^{cb});
      * nada adicional a foldar. Parcela puramente racional já devolveu nullopt acima. */
@@ -1162,7 +1162,7 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
   const std::optional<Rational> inv_2a_opt = canon_rat_div(Rational{1}, rational_product(Rational{2}, *a));
   if (!inv_2a_opt) return false;   /* 2a == 0 já está排除ado acima; defensivo, nunca palpite */
   const Rational inv_2a = *inv_2a_opt;
-  const Expression alpha = rational_from_value(rational_product(canon_rat_neg(*b), inv_2a));
+  const Expression alpha = rational((rational_product(canon_rat_neg(*b), inv_2a)).numerator(), (rational_product(canon_rat_neg(*b), inv_2a)).denominator());
 
   /* [EDO-2A/FORMA] Medido: beta e shift saíam como √Δ·(1/2a) — dois fatores que a apresentação não
    * canoniza (y''+4y publicava cos(16^1/2 · 1/2 · x) onde a rota genérica dizia cos(2x)). O mesmo
@@ -1181,7 +1181,7 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
 
   if (disc.is_negative()) {
     /* Δ < 0: par conjugado → cos/sin de β = √(−Δ/(2a)²); exponencial só quando α ≠ 0. */
-    const Expression beta = make_pow(rational_from_value(canon_rat_neg(disc_over_4a_squared)),
+    const Expression beta = make_pow(rational((canon_rat_neg(disc_over_4a_squared)).numerator(), (canon_rat_neg(disc_over_4a_squared)).denominator()),
                                      rational(1, 2));
     const Expression angle = scaled_variable(beta, variable);
     Expression cos_term = make_fn(FnKind::Cos, {angle});
@@ -1198,7 +1198,7 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
   }
 
   /* Δ > 0 irracional: duas exponenciais com raízes simbólicas (−b ± √Δ/(2a)) num radical só. */
-  const Expression shift_base = make_pow(rational_from_value(disc_over_4a_squared), rational(1, 2));
+  const Expression shift_base = make_pow(rational((disc_over_4a_squared).numerator(), (disc_over_4a_squared).denominator()), rational(1, 2));
   const Rational minus_b_over_2a_value = rational_product(canon_rat_neg(*b), inv_2a);
   const Expression shift = scaled_variable(shift_base, variable);
   /* [EDO-2A/PODA] b=0 deixa −b/(2a)=0 no expoente: parcela nula numa soma — identidade removível,
@@ -1206,7 +1206,7 @@ bool second_order_direct_basis(const OdeSpec& spec, const Expression& variable,
   const auto mb_value = minus_b_over_2a_value;
   std::vector<Expression> pos_terms, neg_terms;
   if (!(mb_value.is_zero())) {
-    const Expression constant_term = rational_from_value(minus_b_over_2a_value);
+    const Expression constant_term = rational((minus_b_over_2a_value).numerator(), (minus_b_over_2a_value).denominator());
     pos_terms.push_back(constant_term);
     neg_terms.push_back(constant_term);
   }
@@ -1869,14 +1869,14 @@ Expression fold_rational_constants(const Expression& expression) {
         arguments.push_back(fold_rational_constants(argument));
       }
       const Expression rebuilt = rebuild(expression.type(), arguments);
-      if (auto value = rational_node_value(rebuilt)) return rational_from_value(*value);
+      if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
       return rebuilt;
     }
     case NodeType::Fn:
       if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) != 0) {
         const Expression rebuilt =
             make_fn(FnKind::Exp, {fold_rational_constants(ast_arg_at(expression, 0))});
-        if (auto value = rational_node_value(rebuilt)) return rational_from_value(*value);
+        if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
         return rebuilt;
       }
       return expression;   // demais funções: intactas (conservador)
@@ -2400,12 +2400,12 @@ Expression fold_same_base_powers(const Expression& node) {
       std::vector<Expression> terms;
       if (coefficient.is_zero()) {
         if (!others.empty()) return number(0);
-        return rational_from_value(Rational{0});
+        return rational((Rational{0}).numerator(), (Rational{0}).denominator());
       }
       if (!(coefficient.is_one() && others.size() == 1 && powers.empty()))
-        terms.push_back(rational_from_value(coefficient));
+        terms.push_back(rational((coefficient).numerator(), (coefficient).denominator()));
       for (const auto& entry : powers)
-        terms.push_back(make_pow(entry.first.front(), rational_from_value(entry.second)));
+        terms.push_back(make_pow(entry.first.front(), rational((entry.second).numerator(), (entry.second).denominator())));
       terms.insert(terms.end(), others.begin(), others.end());
       if (terms.empty()) return number(1);
       if (terms.size() == 1) return terms[0];
@@ -2501,7 +2501,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
         const bool negative = square.coefficient.is_negative();
         const Expression scale = *root == Rational{1}
                                      ? square.base
-                                     : make_mul({rational_from_value(*root), square.base});
+                                     : make_mul({rational((*root).numerator(), (*root).denominator()), square.base});
         const Expression angle = scaled_variable(scale, variable);
         std::vector<Expression> basis;
         if (!negative) {
