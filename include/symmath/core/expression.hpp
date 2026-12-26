@@ -463,6 +463,25 @@ struct Node {
    */
   Node& operator=(Node&&) = delete;
 
+  // Acesso VALIDADO à união: cada accessor rejeita via trap se a identidade
+  // do nó não for a espécie do membro. Único ponto de leitura/escrita do
+  // payload fora do ciclo de vida (placement-new/destruição em
+  // node_construct_payload/node_destroy_payload) — acesso direto a
+  // value/symbol_id/fn_payload/... fora daqueles dois pontos é proibido:
+  // membro inativo é storage cru, e lê-lo é UB.
+  const NumericValue& numeric_value_ref() const;    // Numeric::Rational | Numeric::Approximate
+  NumericValue& numeric_value_ref();
+  const Identifier& symbol_id_ref() const;          // Atomic::Symbol | Atomic::Constant
+  Identifier& symbol_id_ref();
+  const FnPayload& fn_payload_ref() const;          // Functional::Fn
+  FnPayload& fn_payload_ref();
+  ExtendedKind& extended_ref();                     // Numeric::Extended
+  ExtendedKind extended_ref() const;
+  RelationKind& relation_ref();                     // Logic::Relation | Logic::LogicalOp
+  RelationKind relation_ref() const;
+  bool& boolean_value_ref();                         // Logic::Boolean
+  bool boolean_value_ref() const;
+
   // QV2 elo 1 (arbitragem VIA D ratificada — docs/archive/questionario_decisoes.md §APÊNDICE QV2 + fila SZ-P4):
   // DESTRUIÇÃO ITERATIVA da floresta de filhos, heap ±0 (worklist na PILHA, sem alocação
   // nova) colapsando a recursão proporcional à profundidade para O(1) por estrutura restante.
@@ -549,7 +568,7 @@ class Expression {
    */
   SYMMATH_API double numeric_payload() const {
     if (!node_ || node_->type != identity_of(NumericNodeType::Approximate)) return 0.0;
-    auto approx = node_->value.to_double();
+    auto approx = node_->numeric_value_ref().to_double();
     return approx ? *approx : 0.0;
   }
   /**

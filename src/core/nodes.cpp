@@ -25,7 +25,7 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
   auto node = new_node(identity_of(EvaluationNodeType::Hold));
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
   auto mode = new_node(identity_of(NumericNodeType::Rational));
-  mode->value = NumericValue(static_cast<long long>(kind));   // [F6] tag tipada como literal exato
+  mode->numeric_value_ref() = NumericValue(static_cast<long long>(kind));   // [F6] tag tipada como literal exato
   node->args.push_back(adopt(std::move(mode)));
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
   return Expression(adopt(std::move(node)));
@@ -93,7 +93,7 @@ bool is_derivative(const Expression& expression) {
  */
 Expression make_extended(ExtendedKind kind) {
   auto node = new_node(identity_of(NumericNodeType::Extended));
-  node->extended = kind;
+  node->extended_ref() = kind;
   return Expression(adopt(std::move(node)));
 }
 
@@ -108,7 +108,7 @@ bool is_extended(const Expression& expression) {
 
 ExtendedKind extended_kind_of(const Expression& expression) {
   if (!is_extended(expression)) return ExtendedKind::Indeterminate;
-  return expression.node()->extended;
+  return expression.node()->extended_ref();
 }
 
 // Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível
@@ -148,14 +148,14 @@ void reject_reserved_name(std::string_view text) {
 Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
   reject_reserved_name(name.text());
   auto node = new_node(identity_of(FunctionalNodeType::Fn));
-  node->fn_payload.identity = name;   // preserva a procedência do token (User ou Generated)
+  node->fn_payload_ref().identity = name;   // preserva a procedência do token (User ou Generated)
   for (const Expression& argument : arguments) push_operand(node, argument, "custom_function");
   return Expression(adopt(std::move(node)));
 }
 
 bool is_custom_function(const Expression& expression) {
   return !expression.is_null() && expression.type() == identity_of(FunctionalNodeType::Fn) &&
-         !expression.node()->fn_payload.identity.empty();
+         !expression.node()->fn_payload_ref().identity.empty();
 }
 
 // Fábrica aditiva da Fase 1 "funções abstratas": o assento é o MESMO nó Fn + fn_identity,
@@ -165,7 +165,7 @@ Expression abstract_function(const Identifier& name) { return custom_function(na
 
 Identifier custom_function_name(const Expression& expression) {
   if (!is_custom_function(expression)) return Identifier();
-  return expression.node()->fn_payload.identity;
+  return expression.node()->fn_payload_ref().identity;
 }
 
 Expression inactive(const Expression& expression) {
@@ -205,7 +205,7 @@ Expression apply_to_args(const Expression& function_term, const Expression& targ
  */
 Expression make_relation(RelationKind kind, const Expression& left, const Expression& right) {
   auto node = new_node(identity_of(LogicNodeType::Relation));
-  node->relation = kind;
+  node->relation_ref() = kind;
   push_operand(node, left, "relation");
   push_operand(node, right, "relation");
   return Expression(adopt(std::move(node)));
@@ -218,7 +218,7 @@ Expression make_relation(RelationKind kind, const Expression& left, const Expres
  */
 Expression make_logical_op(RelationKind kind, const std::vector<Expression>& operands) {
   auto node = new_node(identity_of(LogicNodeType::LogicalOp));
-  node->relation = kind;
+  node->relation_ref() = kind;
   for (const Expression& operand : operands) push_operand(node, operand, "logical_op");
   return Expression(adopt(std::move(node)));
 }
@@ -268,18 +268,18 @@ bool is_conditional(const Expression& expression) {
 std::optional<RelationKind> relation_kind_of(const Expression& expression) {
   if (expression.is_null() || !is_kind(expression.type(), LogicNodeType::Relation))
     return std::nullopt;
-  return expression.node()->relation;
+  return expression.node()->relation_ref();
 }
 
 std::optional<RelationKind> logic_op_of(const Expression& expression) {
   if (expression.is_null() || !is_kind(expression.type(), LogicNodeType::LogicalOp))
     return std::nullopt;
-  return expression.node()->relation;
+  return expression.node()->relation_ref();
 }
 
 Expression boolean_literal(bool value) {
   auto node = new_node(identity_of(LogicNodeType::Boolean));
-  node->boolean_value = value;
+  node->boolean_value_ref() = value;
   return Expression(adopt(std::move(node)));
 }
 
@@ -288,7 +288,7 @@ bool is_boolean(const Expression& expression) {
 }
 
 bool bool_value_of(const Expression& expression) {
-  return is_boolean(expression) ? expression.node()->boolean_value : false;
+  return is_boolean(expression) ? expression.node()->boolean_value_ref() : false;
 }
 
 Expression make_sum(const Expression& term, const Expression& index, const Expression& lower,

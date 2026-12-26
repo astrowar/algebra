@@ -94,7 +94,7 @@ std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudge
 std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budget) {
   if (expr.type() != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
-  key += ":" + std::string(expr.node()->fn_payload.identity.text());
+  key += ":" + std::string(expr.node()->fn_payload_ref().identity.text());
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
     const auto part = atom_key_of(ast_arg_at(expr, i), budget);
     if (!part) return std::nullopt;

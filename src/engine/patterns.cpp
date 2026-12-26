@@ -238,8 +238,8 @@ Identifier head_identifier(const Expression& term) {
   if (term.type() == identity_of(FunctionalNodeType::Fn)) {
     /* identity só existe p/ funções do usuário; catálogo (FnKind) usa o nome
      * canônico — senão `headed(sin, ...)` nunca casaria sin(x) (medido). */
-    if (!term.node()->fn_payload.identity.empty()) return term.node()->fn_payload.identity;
-    return Identifier{std::string(fn_kind_name(term.node()->fn_payload.kind))};
+    if (!term.node()->fn_payload_ref().identity.empty()) return term.node()->fn_payload_ref().identity;
+    return Identifier{std::string(fn_kind_name(term.node()->fn_payload_ref().kind))};
   }
   return Identifier();
 }

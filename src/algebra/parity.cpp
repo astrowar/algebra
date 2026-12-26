@@ -137,7 +137,7 @@ std::optional<Assumption> parity_assumption(const ParityReport& report, const Ex
   // even()/odd() exigem sujeito FN ABSTRATO (contrato da fábrica de assumptions.hpp): detection
   // vira hipótese declarada somente onde a declaração é legítima — nunca se inventa sujeito.
   const bool abstract_fn = subject.type() == identity_of(FunctionalNodeType::Fn) &&
-                           !subject.node()->fn_payload.identity.empty();
+                           !subject.node()->fn_payload_ref().identity.empty();
   if (!abstract_fn) return std::nullopt;
   if (report.kind == Parity::Even) return value_of(even(subject));
   if (report.kind == Parity::Odd) return value_of(odd(subject));

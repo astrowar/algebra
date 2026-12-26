@@ -139,7 +139,7 @@ EvVal eval_pow(const Expression& expression, const Expression& var, const Ration
  * @return Valor exato do ponto notável, ou Unsupported quando o argumento ou o valor exato falta.
  */
 EvVal eval_fn(const Expression& expression, const Expression& var, const Rational& target) {
-  if (ast_arg_count(expression) != 1 || !expression.node()->fn_payload.identity.empty())
+  if (ast_arg_count(expression) != 1 || !expression.node()->fn_payload_ref().identity.empty())
     return unsupported();
   const EvVal inner = eval_at(ast_arg_at(expression, 0), var, target);
   if (!status_is(inner, EvStatus::Value)) return inner;
@@ -627,7 +627,7 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
  */
 bool is_sin_atom(const Expression& expression) {
   return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Sin &&
-         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
 }
 
 struct FactorMono {
@@ -782,7 +782,7 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
  */
 bool is_exp_atom(const Expression& expression) {
   return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Exp &&
-         ast_arg_count(expression) == 1 && expression.node()->fn_payload.identity.empty();
+         ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
 }
 
 struct ExpTerm {
@@ -1689,7 +1689,7 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
     if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
     if (tail || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::ArcTan ||
-        ast_arg_count(factor) != 1 || !factor.node()->fn_payload.identity.empty())
+        ast_arg_count(factor) != 1 || !factor.node()->fn_payload_ref().identity.empty())
       return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
     tail = &factor;
   }

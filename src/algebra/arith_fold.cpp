@@ -206,7 +206,7 @@ std::string_view exp_identity_of(const Expression& node) {
   const Expression base = node.type() == identity_of(AlgebraicNodeType::Pow) ? ast_arg_at(node, 0) : node;
   /* [NODE-UNION] identity pertence apenas a nós Fn; fora dele não há membro ativo para ler. */
   if (base.type() != identity_of(FunctionalNodeType::Fn)) return std::string_view();
-  return base.node()->fn_payload.identity.text();
+  return base.node()->fn_payload_ref().identity.text();
 }
 
 /**

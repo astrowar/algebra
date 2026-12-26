@@ -1,12 +1,14 @@
 // Nucleo: construcao da AST e igualdade estrutural. Nenhum texto participa da
 // semantica; a impressao vive em core/format.cpp.
 #include "symmath/core/expression.hpp"
+#include "symmath/core/node/node_identity.hpp"
 #include "symmath/core/trap.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 #include <algorithm>
 #include <cstring>
+#include <string>
 #include <cstdint>
 #include <optional>
 
@@ -200,6 +202,70 @@ void node_destroy_payload(Node* node) {
 
 }  // namespace
 
+namespace {
+
+[[noreturn]] void reject_wrong_payload(NodeIdentity type, const char* member) {
+  reject(std::string("Node: acesso a membro inativo '") + member + "' em " +
+         node_identity_name(type));
+}
+
+}  // namespace
+
+const NumericValue& Node::numeric_value_ref() const {
+  if (!is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate))
+    reject_wrong_payload(type, "value");
+  return value;
+}
+NumericValue& Node::numeric_value_ref() {
+  if (!is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate))
+    reject_wrong_payload(type, "value");
+  return value;
+}
+const Identifier& Node::symbol_id_ref() const {
+  if (!is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant))
+    reject_wrong_payload(type, "symbol_id");
+  return symbol_id;
+}
+Identifier& Node::symbol_id_ref() {
+  if (!is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant))
+    reject_wrong_payload(type, "symbol_id");
+  return symbol_id;
+}
+const FnPayload& Node::fn_payload_ref() const {
+  if (!is_kind(type, FunctionalNodeType::Fn)) reject_wrong_payload(type, "fn_payload");
+  return fn_payload;
+}
+FnPayload& Node::fn_payload_ref() {
+  if (!is_kind(type, FunctionalNodeType::Fn)) reject_wrong_payload(type, "fn_payload");
+  return fn_payload;
+}
+ExtendedKind& Node::extended_ref() {
+  if (!is_kind(type, NumericNodeType::Extended)) reject_wrong_payload(type, "extended");
+  return extended;
+}
+ExtendedKind Node::extended_ref() const {
+  if (!is_kind(type, NumericNodeType::Extended)) reject_wrong_payload(type, "extended");
+  return extended;
+}
+RelationKind& Node::relation_ref() {
+  if (!is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp))
+    reject_wrong_payload(type, "relation");
+  return relation;
+}
+RelationKind Node::relation_ref() const {
+  if (!is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp))
+    reject_wrong_payload(type, "relation");
+  return relation;
+}
+bool& Node::boolean_value_ref() {
+  if (!is_kind(type, LogicNodeType::Boolean)) reject_wrong_payload(type, "boolean_value");
+  return boolean_value;
+}
+bool Node::boolean_value_ref() const {
+  if (!is_kind(type, LogicNodeType::Boolean)) reject_wrong_payload(type, "boolean_value");
+  return boolean_value;
+}
+
 Node::Node(NodeIdentity node_type) : type(node_type) {
   node_construct_payload(this, type);
 }
@@ -207,34 +273,34 @@ Node::Node(NodeIdentity node_type) : type(node_type) {
 Node::Node(const Node& other) : type(other.type), args(other.args) {
   node_construct_payload(this, type);
   if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
-    new (&value) NumericValue(other.value);
+    new (&value) NumericValue(other.numeric_value_ref());
   } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-    new (&symbol_id) Identifier(other.symbol_id);
+    new (&symbol_id) Identifier(other.symbol_id_ref());
   } else if (is_kind(type, FunctionalNodeType::Fn)) {
-    new (&fn_payload) FnPayload(other.fn_payload);
+    new (&fn_payload) FnPayload(other.fn_payload_ref());
   } else if (is_kind(type, NumericNodeType::Extended)) {
-    new (&extended) ExtendedKind(other.extended);
+    new (&extended) ExtendedKind(other.extended_ref());
   } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    new (&relation) RelationKind(other.relation);
+    new (&relation) RelationKind(other.relation_ref());
   } else if (is_kind(type, LogicNodeType::Boolean)) {
-    new (&boolean_value) bool(other.boolean_value);
+    new (&boolean_value) bool(other.boolean_value_ref());
   }
 }
 
 Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
   node_construct_payload(this, type);
   if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
-    new (&value) NumericValue(std::move(other.value));
+    new (&value) NumericValue(std::move(other.numeric_value_ref()));
   } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
-    new (&symbol_id) Identifier(std::move(other.symbol_id));
+    new (&symbol_id) Identifier(std::move(other.symbol_id_ref()));
   } else if (is_kind(type, FunctionalNodeType::Fn)) {
-    new (&fn_payload) FnPayload(std::move(other.fn_payload));
+    new (&fn_payload) FnPayload(std::move(other.fn_payload_ref()));
   } else if (is_kind(type, NumericNodeType::Extended)) {
-    new (&extended) ExtendedKind(other.extended);
+    new (&extended) ExtendedKind(other.extended_ref());
   } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-    new (&relation) RelationKind(other.relation);
+    new (&relation) RelationKind(other.relation_ref());
   } else if (is_kind(type, LogicNodeType::Boolean)) {
-    new (&boolean_value) bool(other.boolean_value);
+    new (&boolean_value) bool(other.boolean_value_ref());
   }
 }
 
@@ -290,19 +356,19 @@ FnKind Expression::fn_kind() const {
 
 std::optional<Rational> Expression::try_rational() const {
   if (node_ == nullptr || node_->type != identity_of(NumericNodeType::Rational)) return std::nullopt;
-  return node_->value.to_rational();
+  return node_->numeric_value_ref().to_rational();
 }
 
 std::optional<Identifier> Expression::try_symbol_identity() const {
   if (node_ == nullptr) return std::nullopt;
   if (node_->type != identity_of(AtomicNodeType::Symbol) && node_->type != identity_of(AtomicNodeType::Constant))
     return std::nullopt;
-  return node_->symbol_id;
+  return node_->symbol_id_ref();
 }
 
 std::optional<FnKind> Expression::try_fn_kind() const {
   if (node_ == nullptr || node_->type != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
-  return node_->fn_payload.kind;
+  return node_->fn_payload_ref().kind;
 }
 
 // [B2] Mesma disciplina dos tres irmaos defensivos: presenca == "o no é desse tipo".
@@ -311,7 +377,7 @@ std::optional<double> Expression::try_numeric_payload() const {
   if (node_ == nullptr || node_->type != identity_of(NumericNodeType::Approximate)) return std::nullopt;
   /* [F6] MESMA porta do irmão (to_double do campo único): paridade bit-a-bit do [B2] preservada —
    * round-trip Rational/double dentro do variant não altera bits de double. */
-  return node_->value.to_double();
+  return node_->numeric_value_ref().to_double();
 }
 
 std::vector<Expression> Expression::args() const {
@@ -350,7 +416,7 @@ namespace {
 Expression build_nary(NodeIdentity type, FnKind fn_kind, const Expression* operands,
                       std::size_t count, const char* context) {
   auto node = new_node(type);
-  if (fn_kind != FnKind::None) node->fn_payload.kind = fn_kind;
+  if (fn_kind != FnKind::None) node->fn_payload_ref().kind = fn_kind;
   for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
   return Expression(adopt(std::move(node)));
 }
@@ -400,7 +466,7 @@ bool g_static_symbols_ready = false;
  */
 Expression make_number_node(long long value) {
   auto node = new_node(identity_of(NumericNodeType::Rational));
-  node->value = NumericValue(Rational(value));
+  node->numeric_value_ref() = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
@@ -411,7 +477,7 @@ Expression make_number_node(long long value) {
  */
 Expression make_symbol_node(std::string_view name) {
   auto node = new_node(identity_of(AtomicNodeType::Symbol));
-  node->symbol_id = Identifier(name);
+  node->symbol_id_ref() = Identifier(name);
   return Expression(adopt(std::move(node)));
 }
 }  // namespace
@@ -434,13 +500,13 @@ Expression symbol(std::string_view name) {
 
 Expression symbol(const Identifier& id) {
   auto node = new_node(identity_of(AtomicNodeType::Symbol));
-  node->symbol_id = id;
+  node->symbol_id_ref() = id;
   return Expression(adopt(std::move(node)));
 }
 
 Expression constant(std::string_view name) {
   auto node = new_node(identity_of(AtomicNodeType::Constant));
-  node->symbol_id = Identifier(name);
+  node->symbol_id_ref() = Identifier(name);
   return Expression(adopt(std::move(node)));
 }
 
@@ -448,7 +514,7 @@ Expression approximate(Numeric value) {
   auto node = new_node(identity_of(NumericNodeType::Approximate));
   // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
   // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
-  node->value = NumericValue(value.value());   // ctor implícito double → MachineReal
+  node->numeric_value_ref() = NumericValue(value.value());   // ctor implícito double → MachineReal
   return Expression(adopt(std::move(node)));
 }
 
@@ -496,20 +562,20 @@ Expression number(long long value) {
 Expression rational(long long numerator, long long denominator) {
   if (denominator == 1) return number(numerator);  // inteiro: reusa o cache estático
   auto node = new_node(identity_of(NumericNodeType::Rational));
-  node->value = NumericValue(Rational(numerator, denominator));
+  node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
   auto node = new_node(identity_of(NumericNodeType::Rational));
-  node->value = NumericValue(Rational(value));
+  node->numeric_value_ref() = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(const Integer& numerator, const Integer& denominator) {
   auto node = new_node(identity_of(NumericNodeType::Rational));
-  node->value = NumericValue(Rational(numerator, denominator));
+  node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
 
@@ -531,7 +597,7 @@ Expression lambda(const std::vector<Identifier>& parameters, const Expression& b
   // Parametros sao identidades atomicas, guardadas como nos Symbol folha.
   for (const auto& parameter : parameters) {
     auto leaf = new_node(identity_of(AtomicNodeType::Symbol));
-    leaf->symbol_id = parameter;
+    leaf->symbol_id_ref() = parameter;
     node->args.push_back(adopt(std::move(leaf)));
   }
   push_operand(node, body, "lambda");
@@ -649,7 +715,7 @@ bool expr_equal(const Expression& a, const Expression& b) {
   else if (is_any_of(a.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) { return a.symbol_identity() == b.symbol_identity();
     
   }
-  else if (is_kind(a.type(), NumericNodeType::Extended)) { return a.node()->extended == b.node()->extended;
+  else if (is_kind(a.type(), NumericNodeType::Extended)) { return a.node()->extended_ref() == b.node()->extended_ref();
     
   }
   else if (is_kind(a.type(), NumericNodeType::Approximate)) {
@@ -658,13 +724,13 @@ bool expr_equal(const Expression& a, const Expression& b) {
   }
   else if (is_kind(a.type(), FunctionalNodeType::Fn)) {
       if (a.fn_kind() != b.fn_kind()) return false;
-      if (a.node()->fn_payload.identity != b.node()->fn_payload.identity) return false;   // funções custom
+      if (a.node()->fn_payload_ref().identity != b.node()->fn_payload_ref().identity) return false;   // funções custom
   }
   else if (is_any_of(a.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
-      if (a.node()->relation != b.node()->relation) return false;
+      if (a.node()->relation_ref() != b.node()->relation_ref()) return false;
   }
   else if (is_kind(a.type(), LogicNodeType::Boolean)) {
-      if (a.node()->boolean_value != b.node()->boolean_value) return false;
+      if (a.node()->boolean_value_ref() != b.node()->boolean_value_ref()) return false;
   }
   if (ast_arg_count(a) != ast_arg_count(b)) return false;
   for (std::size_t i = 0; i < ast_arg_count(a); ++i)

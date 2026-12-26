@@ -1411,7 +1411,7 @@ NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind 
 
 NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx) {
   const auto kind = node.try_fn_kind();
-  const bool builtin = kind.has_value() && node.node()->fn_payload.identity.empty();
+  const bool builtin = kind.has_value() && node.node()->fn_payload_ref().identity.empty();
   if (builtin && kind && ast_arg_count(node) == 2u) return numv_evaluate_fn_2arg(node, ctx, *kind);
       if (!builtin || ast_arg_count(node) != 1u || !kind || *kind == FnKind::None) {
         const std::string_view name = fn_kind_name(node.fn_kind());

@@ -780,7 +780,7 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
 std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
                                       const Rational& point) {
   if (expr.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(expr) != 1 ||
-      !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+      !expr.node()->fn_payload_ref().identity.empty()) return std::nullopt;
   const auto inner = eval_node(ast_arg_at(expr, 0), var, point);
   if (!inner) return std::nullopt;
   return fn_notable_value(expr.fn_kind(), *inner);
@@ -886,7 +886,7 @@ std::optional<double> bound_value_of(const Expression& expr,
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point,
                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
-  if (expr.type() != identity_of(FunctionalNodeType::Fn) || !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  if (expr.type() != identity_of(FunctionalNodeType::Fn) || !expr.node()->fn_payload_ref().identity.empty()) return std::nullopt;
   if (ast_arg_count(expr) == 2) {
     const auto first = sample_node(ast_arg_at(expr, 0), var, point, bindings);
     const auto second = sample_node(ast_arg_at(expr, 1), var, point, bindings);

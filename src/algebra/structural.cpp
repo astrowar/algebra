@@ -715,7 +715,7 @@ Expression eval_fn_node(const Expression& source) {
   /* [NODE-UNION] identity só existe em nó Fn: o portão por tipo agora é OBRIGATÓRIO (antes a
    * leitura sem guarda tocava bytes alheios na união). Semântica preservada: kind presente
    * implica Fn; fora disso "builtin" é falso e a condição abaixo nem chega em *kind. */
-  const bool builtin = kind.has_value() && source.node()->fn_payload.identity.empty();   // fn custom: forma opaca
+  const bool builtin = kind.has_value() && source.node()->fn_payload_ref().identity.empty();   // fn custom: forma opaca
   if (kind && children.size() == 1 && builtin && *kind != FnKind::None) {
     if (auto folded = fold_fn_exact(*kind, children[0])) return *folded;
     if (auto folded = fold_fn_trans(*kind, children[0])) return *folded;

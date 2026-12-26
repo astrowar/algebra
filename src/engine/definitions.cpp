@@ -31,7 +31,7 @@ std::optional<Identifier> subject_of(const Expression& node) {
     
   }
   else if (is_kind(node.type(), FunctionalNodeType::Fn)) {
-      if (!node.node()->fn_payload.identity.empty()) return node.node()->fn_payload.identity;
+      if (!node.node()->fn_payload_ref().identity.empty()) return node.node()->fn_payload_ref().identity;
       return std::nullopt;
 
     

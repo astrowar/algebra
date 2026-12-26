@@ -404,7 +404,7 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
     if (!mentions_symbol(integrand, *ctx.var)) return number(0);
     return std::nullopt;
   }
-  if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
+  if (!expression.node()->fn_payload_ref().identity.empty()) return diff_abstract_fn(expression, ctx);
   /* zeta_deriv(k, u) é bivariado: d/dx = zeta_deriv(k+1, u)·u′ (ordem sobe,
    * sem rebaixar k=0 — a fábrica já dobra k=0 para zeta). Ordem não-inteira
    * literal é ausência honesta. */
@@ -596,7 +596,7 @@ ComponentBlockCause classify_node(const Expression& expression, const Expression
   if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
     // Função ABSTRATA: aridade ≠ 1 não tem forma derivada DEC-D=D1 — mesmo sitio semântico
     // de "fora das regras" para fins de diagnóstico.
-    if (!expression.node()->fn_payload.identity.empty())
+    if (!expression.node()->fn_payload_ref().identity.empty())
       return ast_arg_count(expression) == 1 ? ComponentBlockCause::Unknown
                                             : ComponentBlockCause::OutsideDerivationRules;
     if (ast_arg_count(expression) != 1) return ComponentBlockCause::OutsideDerivationRules;

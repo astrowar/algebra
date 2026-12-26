@@ -359,7 +359,7 @@ void dump(const Expression& expression, Buffer& out) {
     
   }
   else if (is_kind(expression.type(), NumericNodeType::Extended)) {
-      out.view(extended_kind_name(expression.node()->extended));
+      out.view(extended_kind_name(expression.node()->extended_ref()));
       
     
   }

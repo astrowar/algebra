@@ -197,7 +197,7 @@ bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
     out += '#';
     out += std::to_string(static_cast<int>(expr.fn_kind()));
     out += '#';
-    out.append(expr.node()->fn_payload.identity.text());
+    out.append(expr.node()->fn_payload_ref().identity.text());
   }
   out += '(';
   // [ALLOC-R5] iteração DIRETA sobre o vetor de filhos do nó: args() materializava um
