@@ -226,6 +226,8 @@ struct DeqClassOutcome {
   SymbolicOdeResult result;
 };
 Expression deq_restore_declared(const Expression& e, const Expression& dependent);
+Expression restore_declared_for_solve(const Expression& e,
+                                      const std::vector<Expression>& unknowns);
 DeqClassOutcome deq_class_solve(const std::vector<Expression>& args);
 sm_status op_deq(const char* const* argv, int argc, sm_result* out);
 sm_status op_limit(const char* const* argv, int argc, sm_result* out);

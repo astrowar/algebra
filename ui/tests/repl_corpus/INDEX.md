@@ -2375,3 +2375,14 @@ Estágio 2 do workflow Dirac → Hamiltoniano de Pauli (docs/pauli_hamiltonian_w
 na face REPL: `matmul` das de Pauli. σx² = I; σxσy = iσz, σyσx = −iσz (comutador
 não-nulo: ordem importa); σxσz = −iσy, σzσy = −iσx, σyσz = iσx. Verificado à mão
 pela multiplicação explícita antes de gravar.
+
+## 451_solve_funcao_declarada_nao_constante
+Regressão: `f=function(x); solve(a*x-f(x)==0,x)` publicava `x = f * a^(-1)`
+— a sessão normaliza `f(x)` para o header `f` (convenção DSolve) e o solve
+não restaurava a aplicação, demotando `f(x)` a constante. A biblioteca já
+recusava corretamente (probe: `NotSupported`); a correção restaura as
+aplicações declaradas nas equações antes de chamar o motor (paridade
+CMD≡expressão). `f(x)` é função opaca de `x`: `a·x = f(x)` não tem forma
+fechada em geral ⇒ recusa honesta. Controles preservados: `solve(a*x-b==0,x)`
+fecha `x = b·a⁻¹` e `g=function(y); solve(a*x-g(y)==0,x)` fecha
+`x = g(y)·a⁻¹` (constante em `x`).

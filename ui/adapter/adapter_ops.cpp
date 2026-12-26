@@ -1733,6 +1733,10 @@ sm_status op_solve(const char* const* argv, int argc, sm_result* out) {
   if (unk.empty()) {
     return SYM_OP_INVALID_ARG;
   }
+  /* [SOLVE/DECLARED] A sessão normaliza f(x) -> header f (convenção DSolve);
+   * restaura as aplicações declaradas nas equações antes de qualquer rota
+   * (sem isto, solve(a*x - f(x)==0, x) publicava x = f * a^(-1)). */
+  for (Expression& eq : eqs) eq = restore_declared_for_solve(eq, unk);
   for (const Expression& unknown : unk) {
     if (const auto var_refusal = unbound_variable_refusal(unknown)) {
       copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
@@ -2406,7 +2410,9 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_FUNCTION_EXPAND:
       return run_pure(function_expand, argv[0], out);
     case SYM_OP_POWER_EXPAND:
-      return run_pure_hyps(power_expand, argv, argc, out);
+      /* lambda: o nome power_expand tem dois overloads no header (Assumptions/bool) */
+      return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return power_expand(e, hyps); },
+                           argv, argc, out);
     case SYM_OP_COMPLEX_EXPAND:
       return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return complex_expand(e, hyps); },
                            argv, argc, out);

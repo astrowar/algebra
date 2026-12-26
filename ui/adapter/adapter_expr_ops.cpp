@@ -582,6 +582,9 @@ static bool op_solve(const std::string& name, const sm_parse_ctx& pc,
     } else {
       eqs.push_back(args[0]);
     }
+    /* [SOLVE/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a header
+     * f pela sessão antes de qualquer rota (sem isto, x = f * a^(-1)). */
+    for (Expression& eq : eqs) eq = restore_declared_for_solve(eq, unk);
     /* [DESIG-REPL/INEQ-FACE] paridade CMD≡expressão: mesma core da face de desigualdades
      * (gap nº6) E MESMAS regras de gate do op_solve: relação pura única → engine; sistema com
      * relações puras → recusa nomeada própria; sistema MIXTO [eq,ineq] → motor histórico. */

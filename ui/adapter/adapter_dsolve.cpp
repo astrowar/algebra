@@ -141,10 +141,16 @@ bool deq_declared_var_of(const char* name, const char** var_out) {
   return false;
 }
 
-Expression deq_restore_declared(const Expression& e, const Expression& dependent) {
+/* Núcleo da restauração: `excluded` lista os símbolos que são incógnitas do
+ * problema (nunca restaurados como aplicação); todo outro header de função
+ * declarada volta a custom_function(header, {var_declarada}). */
+static Expression restore_declared_impl(const Expression& e,
+                                        const std::vector<Expression>& excluded) {
   if (e.is_null()) return e;
   if (e.type() == identity_of(AtomicNodeType::Symbol)) {
-    if (!dependent.is_null() && e.symbol_identity() == dependent.symbol_identity()) return e;
+    for (const Expression& excl : excluded) {
+      if (!excl.is_null() && e.symbol_identity() == excl.symbol_identity()) return e;
+    }
     const Identifier id = e.symbol_identity();
     if (!id.empty()) {
       const char* var = nullptr;
@@ -160,7 +166,7 @@ Expression deq_restore_declared(const Expression& e, const Expression& dependent
   std::vector<Expression> rebuilt;
   bool changed = false;
   for (const Expression& child : children) {
-    const Expression restored = deq_restore_declared(child, dependent);
+    const Expression restored = restore_declared_impl(child, excluded);
     if (!restored.is_null() && !expr_equal(restored, child)) changed = true;
     rebuilt.push_back(restored.is_null() ? child : restored);
   }
@@ -177,6 +183,21 @@ Expression deq_restore_declared(const Expression& e, const Expression& dependent
       return make_fn(e.fn_kind(), rebuilt);
   } else if (is_kind(e.type(), StructuralNodeType::List)) {
   return list(rebuilt);
+  } else if (is_kind(e.type(), LogicNodeType::Relation)) {
+      /* Relação (equação/desigualdade): sem este caso a restauração das
+       * crianças era descartada — o solve via o header f como constante. */
+      if (rebuilt.size() != 2u) return e;
+      const auto kind = relation_kind_of(e);
+      if (!kind) return e;
+      switch (*kind) {
+        case RelationKind::Equal: return cond_equal(rebuilt[0], rebuilt[1]);
+        case RelationKind::NotEqual: return cond_not_equal(rebuilt[0], rebuilt[1]);
+        case RelationKind::Less: return cond_less(rebuilt[0], rebuilt[1]);
+        case RelationKind::Greater: return cond_greater(rebuilt[0], rebuilt[1]);
+        case RelationKind::LessEq: return cond_leq(rebuilt[0], rebuilt[1]);
+        case RelationKind::GreaterEq: return cond_geq(rebuilt[0], rebuilt[1]);
+        default: return e;
+      }
   } else if (is_kind(e.type(), CalculusNodeType::Derivative)) {
   {
       if (rebuilt.size() != 2u || !is_list(rebuilt[1])) return e;
@@ -192,6 +213,22 @@ Expression deq_restore_declared(const Expression& e, const Expression& dependent
    return e;
   }
 
+}
+
+Expression deq_restore_declared(const Expression& e, const Expression& dependent) {
+  const std::vector<Expression> excluded = dependent.is_null() ? std::vector<Expression>{}
+                                                              : std::vector<Expression>{dependent};
+  return restore_declared_impl(e, excluded);
+}
+
+/* [SOLVE/DECLARED] Mesma restauração para o solve: a sessão normaliza f(x) ->
+ * header f antes do motor; sem restaurar, solve(a*x - f(x)==0, x) publicava
+ * x = f * a^(-1) (f(x) demotado a constante). Restaura TODAS as incógnitas
+ * como excluídas (sistemas multi-incógnita: um header igual a qualquer
+ * desconhecida permanece símbolo). */
+Expression restore_declared_for_solve(const Expression& e,
+                                      const std::vector<Expression>& unknowns) {
+  return restore_declared_impl(e, unknowns);
 }
 
 /* [DSOLVE-RAIZ] Diagnóstico honesto do caso medido: y'' + (2/5)·y = 0 exige frequência √(2/5), que NÃO é
