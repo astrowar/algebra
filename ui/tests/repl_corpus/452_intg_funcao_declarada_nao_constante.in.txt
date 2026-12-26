@@ -1,0 +1,3 @@
+f=function(x)
+intg(a*x-f(x),x)
+q

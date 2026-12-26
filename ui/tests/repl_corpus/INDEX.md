@@ -2386,3 +2386,11 @@ CMD≡expressão). `f(x)` é função opaca de `x`: `a·x = f(x)` não tem forma
 fechada em geral ⇒ recusa honesta. Controles preservados: `solve(a*x-b==0,x)`
 fecha `x = b·a⁻¹` e `g=function(y); solve(a*x-g(y)==0,x)` fecha
 `x = g(y)·a⁻¹` (constante em `x`).
+
+## 452_intg_funcao_declarada_nao_constante
+Mesma classe do 451, no `intg`: `f=function(x); intg(a*x-f(x),x)` publicava
+`1/2*a*x^2 - f*x + C` (header `f` como constante). A biblioteca já recusava
+com `no_verified_primitive` para a aplicação real; a correção restaura as
+aplicações declaradas nas três vias (indefinida, definida e ranges-lista)
+antes de integrar. Controles preservados: `g=function(y); intg(a*x-g(y),x)`
+fecha `1/2*a*x^2 - g(y)*x + C` (constante em `x`).

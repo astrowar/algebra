@@ -409,9 +409,14 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
        * gates de borda simbólica/domínio; integrate_iterated com 1 range NÃO gateia bordas —
        * medido: intg(y,[x,0,x]) publicava x·y formal onde intg(y,x,0,x) recusa
        * <symbolic_bounds_not_rational>). Multifaixas é o território exclusivo da E6. */
+      /* [INTG/DECLARED] paridade CMD≡expressão: restaura f(x) demotado a
+       * header f pela sessão antes de integrar. */
+      std::vector<Expression> range_vars;
+      for (const IteratedRange& rr : ranges) range_vars.push_back(rr.variable);
+      const Expression body = restore_declared_for_solve(args[0], range_vars);
       IntegrationResult r =
-          ranges.size() == 1u ? integrate_definite(args[0], ranges[0], Assumptions(), opts)
-                              : integrate_iterated(args[0], ranges, Assumptions(), opts);
+          ranges.size() == 1u ? integrate_definite(body, ranges[0], Assumptions(), opts)
+                              : integrate_iterated(body, ranges, Assumptions(), opts);
       if (!r.resolved()) {
         return conv_refuse(r.refusal != IntegrationRefusal::None
                                ? integration_refusal_name(r.refusal)
@@ -427,7 +432,8 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
     }
     if (args.size() == 2u) {
       if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
-      IntegrationResult r = integrate(args[0], args[1], Assumptions(), opts);
+      const Expression body = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
+      IntegrationResult r = integrate(body, args[1], Assumptions(), opts);
       /* Paridade com integrate_one (forma-comando): causa tipada da lib quando classificada;
        * senão o status carrega o veredito (divergent/unresolved — nunca genérico). */
       if (!r.resolved())
@@ -440,7 +446,8 @@ static bool op_intg(const std::string& name, const sm_parse_ctx& pc,
     if (args.size() == 4u) {
       if (const auto var_refusal = unbound_variable_refusal(args[1])) return conv_refuse(*var_refusal);
       IteratedRange range{args[1], args[2], args[3]};
-      IntegrationResult r = integrate_definite(args[0], range, Assumptions(), opts);
+      const Expression body = restore_declared_for_solve(args[0], std::vector<Expression>{args[1]});
+      IntegrationResult r = integrate_definite(body, range, Assumptions(), opts);
       if (!r.resolved())
         return conv_refuse(r.refusal != IntegrationRefusal::None
                                ? integration_refusal_name(r.refusal)

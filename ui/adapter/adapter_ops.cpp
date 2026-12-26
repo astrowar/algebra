@@ -559,6 +559,14 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     if (!text_to_expr(argv[0], &body, &cat)) {
       return SYM_OP_INVALID_ARG;
     }
+    /* [INTG/DECLARED] A sessão normaliza f(x) -> header f; restaura as
+     * aplicações declaradas antes de integrar (sem isto, intg(a*x - f(x), x)
+     * publicava -f*x + C tratando f(x) como constante). */
+    {
+      std::vector<Expression> range_vars;
+      for (const IteratedRange& r : ranges) range_vars.push_back(r.variable);
+      body = restore_declared_for_solve(body, range_vars);
+    }
     IntegrateOptions opts;
     opts.domain = AntiderivativeDomain::Real;   /* mesma política das faces irmãs ([QUAD-PARAM/2a]) */
 
@@ -595,6 +603,9 @@ sm_status op_integrate(const char* const* argv, int argc, sm_result* out) {
     copy_capped(*var_refusal, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     return SYM_OP_INVALID_ARG;
   }
+  /* [INTG/DECLARED] Restaura f(x) demotado a header f pela sessão (mesmo
+   * conserto do solve): sem isto, intg(a*x - f(x), x) publicava -f*x + C. */
+  f = restore_declared_for_solve(f, std::vector<Expression>{x});
 
     if (argc == 2 || argc == 3) {
       /* [QUAD-PARAM/2a] DOMINIO declarado pelo chamador: a interface smu e uma interface REAL — as

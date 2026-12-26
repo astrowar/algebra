@@ -1,0 +1,3 @@
+f=function(x)declared: f = function(x)
+intg(a*x-f(x),x)recusado: operacao nao suportada pelo motor <no_verified_primitive>
+q[exato] q
