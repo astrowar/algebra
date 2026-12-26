@@ -22,10 +22,13 @@ namespace {
  */
 std::optional<Rational> rational_tree_value(const Expression& expr) {
   if (expr.is_null()) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Rational:
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) {
       return expr.rational_value();
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       Rational total;
       if (ast_arg_count(expr) == 0) return std::nullopt;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
@@ -35,7 +38,9 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
       }
       return total;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       Rational product(1);
       if (ast_arg_count(expr) == 0) return std::nullopt;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
@@ -45,7 +50,9 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
       }
       return product;
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
       if (ast_arg_count(expr) != 2u) return std::nullopt;
       const auto exponent = rational_tree_value(ast_arg_at(expr, 1));
       if (!exponent || !exponent->numerator().fits_long_long()) return std::nullopt;
@@ -53,9 +60,9 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
        * colapsa a torre ANTES da avaliacao — (6^(1/2))^(-1) so vira racional
        * apos a segunda potencia; sem o colapso, norm/project_onto de vetores
        * normalizados (1/sqrt(n)) nao dobravam. */
-      if (ast_arg_at(expr, 0).type() == NodeType::Pow) {
+      if (ast_arg_at(expr, 0).type() == identity_of(AlgebraicNodeType::Pow)) {
         const Expression inner = ast_arg_at(expr, 0);
-        if (ast_arg_count(inner) == 2u && ast_arg_at(inner, 0).type() == NodeType::Rational &&
+        if (ast_arg_count(inner) == 2u && ast_arg_at(inner, 0).type() == identity_of(NumericNodeType::Rational) &&
             ast_arg_at(inner, 0).rational_value().sign() > 0) {
           const auto inner_exp = rational_tree_value(ast_arg_at(inner, 1));
           if (inner_exp) {
@@ -98,35 +105,11 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
       return Rational(powered, denominator);
     }
 
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, NumericNodeType::Approximate)) {
       return std::nullopt;
+  
   }
 }
 
@@ -141,8 +124,8 @@ Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denomina
  * @return true se racional > 0 ou Pow de base positiva.
  */
 bool base_positive(const Expression& b) {
-  if (b.type() == NodeType::Rational) return b.rational_value().sign() > 0;
-  if (b.type() == NodeType::Pow && ast_arg_count(b) == 2u)
+  if (b.type() == identity_of(NumericNodeType::Rational)) return b.rational_value().sign() > 0;
+  if (b.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(b) == 2u)
     return base_positive(ast_arg_at(b, 0));
   return false;
 }
@@ -169,7 +152,7 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
     while (!stack.empty()) {
       const Expression f = stack.back();
       stack.pop_back();
-      if (f.type() == NodeType::Mul) {
+      if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(f); ++ast_arg_i) {
           const Expression g = ast_arg_at(f, ast_arg_i);
           stack.push_back(g);
@@ -182,9 +165,9 @@ Expression fold_product(const Expression& left_factor, const Expression& right_f
     std::vector<Expression> out;
     for (const Expression& f : flat) {
       bool merged = false;
-      if (f.type() == NodeType::Pow && ast_arg_count(f) == 2u && base_positive(ast_arg_at(f, 0))) {
+      if (f.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(f) == 2u && base_positive(ast_arg_at(f, 0))) {
         for (Expression& o : out) {
-          if (o.type() == NodeType::Pow && ast_arg_count(o) == 2u &&
+          if (o.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(o) == 2u &&
               expr_equal(ast_arg_at(o, 0), ast_arg_at(f, 0))) {
             o = pow(ast_arg_at(o, 0), add({ast_arg_at(o, 1), ast_arg_at(f, 1)}));
             merged = true;

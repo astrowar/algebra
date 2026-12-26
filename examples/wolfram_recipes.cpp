@@ -120,7 +120,7 @@ void recipe_root_difference_identity() {
     accumulation = accumulation.is_null() ? roots[k] - inner : accumulation + (roots[k] - inner);
   }
   say("  termo construido tem " + std::to_string(count_nodes(accumulation)) + " nos\n");
-  say(std::string("  head do termo: ") + node_type_name(expression_head(accumulation)) +
+  say(std::string("  head do termo: ") + std::string(node_subtype_name(expression_head(accumulation))) +
     "   [construido, nao reduzido]\n\n");
 }
 

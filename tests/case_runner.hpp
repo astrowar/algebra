@@ -376,7 +376,7 @@ inline void note_unclosed_residuals(const SolutionSet& result, const Expression&
     for (const Replacement& replacement : solution) {
       if (replacement.from != unk) continue;
       const Expression residual = full_simplify(substitute(equation, {{unk, replacement.to}}));
-      const bool zero = residual.type() == NodeType::Rational && residual.rational_value().is_zero();
+      const bool zero = residual.type() == identity_of(NumericNodeType::Rational) && residual.rational_value().is_zero();
       if (!zero) engine += ";residuo_nao_fecha_interno=" + format(replacement.to);
     }
   }
@@ -474,12 +474,21 @@ inline std::optional<ExactRat> eval_pow_integral(const Expression& e) {
 
 inline std::optional<ExactRat> eval_exact(const Expression& e) {
   if (e.is_null()) return std::nullopt;
-  switch (e.type()) {
-    case NodeType::Rational: return eval_rational_atom(e);
-    case NodeType::Add:      return eval_sum(e);
-    case NodeType::Mul:      return eval_product(e);
-    case NodeType::Pow:      return eval_pow_integral(e);
-    default:                 return std::nullopt;
+  
+    
+  if (is_kind(e.type(), NumericNodeType::Rational)) { return eval_rational_atom(e);
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Add)) {      return eval_sum(e);
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {      return eval_product(e);
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {      return eval_pow_integral(e);
+    
+  } else {                 return std::nullopt;
+  
   }
 }
 

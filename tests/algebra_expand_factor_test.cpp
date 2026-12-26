@@ -61,7 +61,7 @@ void test_expand_csv_a01_a02() {
   check_form(a02, add({pow(X(), 3), mul({N(3), pow(X(), 2), Y()}),
                        mul({N(3), X(), pow(Y(), 2)}), pow(Y(), 3)}), "A02 (x+y)^3");
   const Expression expanded = expand(a02);
-  check(expanded.type() == NodeType::Add && expanded.args().size() == 4,
+  check(expanded.type() == identity_of(AlgebraicNodeType::Add) && expanded.args().size() == 4,
         "A02 tem exatamente 4 termos (estrutura do desenvolvimento)");
   check(expand(expanded) == expanded, "expand é idempotente em forma canônica");
 }
@@ -101,13 +101,13 @@ void test_expand_potencias_zero_e_um() {
 void test_expand_potencias_negativas_e_orcamento() {
   const Expression inverse = pow(add({X(), N(1)}), N(-1));
   const Expression expanded_inverse = expand(inverse);
-  check(expanded_inverse.type() == NodeType::Pow, "(x+1)^-1 permanece Pow (E6-06)");
+  check(expanded_inverse.type() == identity_of(AlgebraicNodeType::Pow), "(x+1)^-1 permanece Pow (E6-06)");
   check(equivalent(expanded_inverse.args()[0], add({X(), N(1)})), "(x+1)^-1 mantém a base intacta");
   const Expression trinomial = expand(pow(add({X(), Y(), symbol("z")}), 2));
-  check(trinomial.type() == NodeType::Add && trinomial.args().size() == 6,
+  check(trinomial.type() == identity_of(AlgebraicNodeType::Add) && trinomial.args().size() == 6,
         "E6-03: (x+y+z)^2 expande nos 6 monômios");
   const Expression big = expand(pow(add({X(), N(1)}), 20));
-  check(big.type() == NodeType::Add && big.args().size() == 21,
+  check(big.type() == identity_of(AlgebraicNodeType::Add) && big.args().size() == 21,
         "E6-11: (x+1)^20 expande em 21 termos (orçamento contém)");
   check(equivalent(big, pow(add({X(), N(1)}), 20)), "(x+1)^20 é equivalente à origem");
 }
@@ -167,14 +167,14 @@ void test_expand_all_e_hipoteses() {
   const Expression nested =
       mul({add({X(), N(1)}), mul({add({Y(), N(1)}), add({symbol("z"), N(1)})})});
   const Expression spread = expand_all(nested);
-  check(spread.type() == NodeType::Add && spread.args().size() == 8,
+  check(spread.type() == identity_of(AlgebraicNodeType::Add) && spread.args().size() == 8,
         "expand_all distribui produtos aninhados (8 monômios)");
   check(equivalent(spread, expand(nested)), "expand_all concorda com expand quando ambos cabem");
   const Expression with_context = expand(pow(add({X(), Y()}), 3), assumptions({positive(X())}));
   check(equivalent(with_context, pow(add({X(), Y()}), 3)), "hipóteses não rompem a expansão");
   const Expression transcendental = add({make_fn(fn_kind_of("sin"), {X()}), X()});
   const Expression kept = expand(transcendental);
-  check(kept.type() == NodeType::Add && kept.args().size() == 2, "sin(x)+x permanece Aditivo");
+  check(kept.type() == identity_of(AlgebraicNodeType::Add) && kept.args().size() == 2, "sin(x)+x permanece Aditivo");
 }
 
 // --- Fatoração sobre Q -------------------------------------------------------------------------
@@ -264,11 +264,11 @@ void test_factor_terms_a04() {
   // FORMA, não só equivalência: factor_terms degradando para identidade (ex.:
   // variable_atom recusando) passa em equivalent/expand mas NÃO é fatoração.
   // Pin de forma (mutação G03/G04 de factor.cpp): 3 fatores (conteúdo, x, primitiva).
-  check(terms.type() == NodeType::Mul && terms.args().size() == 3,
+  check(terms.type() == identity_of(AlgebraicNodeType::Mul) && terms.args().size() == 3,
         "A04 FORMA: factor_terms(6x^2+9x) é produto de 3 fatores");
   // G10: resto == 1 após retirar conteúdo/potência deve ser OMITIDO (2x^2 -> 2*x^2, 2 fatores).
   const Expression pure = factor_terms(mul({N(2), pow(X(), 2)}), X());
-  check(pure.type() == NodeType::Mul && pure.args().size() == 2,
+  check(pure.type() == identity_of(AlgebraicNodeType::Mul) && pure.args().size() == 2,
         "G10 FORMA: factor_terms(2x^2) é produto de 2 fatores (resto 1 omitido)");
   // G08/G11/G12: entrada nula -> ausência honesta (normalize falha), nunca deref.
   check(factor_list(Expression()).empty(), "G11: factor_list(null) é vazio");

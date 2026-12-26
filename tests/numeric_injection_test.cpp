@@ -39,18 +39,18 @@ double payload_of(const Expression& e) {
 // ---- Ilha NUMERIC: n_evaluate dobra aritmética/trig/potência sobre payloads ---------------
 void scenario_numeric_aritmetica() {
   const Expression soma = n_evaluate(make_add({approx_sqrt2(), approx_sqrt2()}));
-  check(soma.type() == NodeType::Numeric &&
+  check(soma.type() == identity_of(NumericNodeType::Approximate) &&
             std::fabs(payload_of(soma) - 2.0 * std::sqrt(2.0)) <= tol_numeric,
         "[CONTRACT] n_evaluate(~raiz2 + ~raiz2) dobra para ~2.828427");
   const Expression quadrado = n_evaluate(pow(approx_sqrt2(), number(2)));
-  check(quadrado.type() == NodeType::Numeric &&
+  check(quadrado.type() == identity_of(NumericNodeType::Approximate) &&
             std::fabs(payload_of(quadrado) - 2.0) <= tol_numeric,
         "[CONTRACT] n_evaluate((~raiz2)^2) fecha em ~2");
   const Expression seno = n_evaluate(make_fn(FnKind::Sin, {approx_pi()}));
-  check(seno.type() == NodeType::Numeric && std::fabs(payload_of(seno)) <= tol_decimal,
+  check(seno.type() == identity_of(NumericNodeType::Approximate) && std::fabs(payload_of(seno)) <= tol_decimal,
         "[CONTRACT] n_evaluate(sin(~pi)) fecha em ~0");
   const Expression phi_quadrado = n_evaluate(pow(approx_phi(), number(2)));
-  check(phi_quadrado.type() == NodeType::Numeric &&
+  check(phi_quadrado.type() == identity_of(NumericNodeType::Approximate) &&
             std::fabs(payload_of(phi_quadrado) - 2.6180339887498949) <= tol_numeric,
         "[CONTRACT] n_evaluate(phi^2) fecha em ~2.618034 (phi^2 = phi+1)");
 }

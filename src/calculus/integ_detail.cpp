@@ -843,39 +843,33 @@ ExprPoly poly_mul(const ExprPoly& left, const ExprPoly& right) {
 std::optional<ExprPoly> read_poly(const Expression& e, const Expression& var) {
   if (calc_detail::free_of(e, var)) return ExprPoly{e};
   std::vector<Expression> children;
-  NodeType kind = e.type();
-  switch (kind) {
-    case NodeType::Add:
-    case NodeType::Mul: canon_flatten(e, kind, children); break;
-    case NodeType::Pow: children = {ast_arg_at(e, 0)}; break;
-    case NodeType::Symbol:
+  NodeIdentity kind = e.type();
+  
+    
+  if (is_any_of(kind, AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { canon_flatten(e, kind, children); 
+    
+  }
+  else if (is_kind(kind, AlgebraicNodeType::Pow)) { children = {ast_arg_at(e, 0)}; 
+    
+  }
+  else if (is_kind(kind, AtomicNodeType::Symbol)) {
       if (expr_equal(e, var)) return ExprPoly{number(0), number(1)};
       return std::nullopt;
-    case NodeType::Rational:
-    case NodeType::Constant:
-    case NodeType::Fn:
-    case NodeType::Lambda:
-    case NodeType::Apply:
-    case NodeType::Hold:
-    case NodeType::List:
-    case NodeType::Derivative:
-    case NodeType::Extended:
-    case NodeType::Piecewise:
-    case NodeType::Inactive:
-    case NodeType::RootOf:
-    case NodeType::Complex:
-    case NodeType::Numeric:
-    default: return std::nullopt;
+    
+  }
+  else if (is_any_of(kind, NumericNodeType::Rational, NumericNodeType::Approximate)) { return std::nullopt;
+  }
+  else { return std::nullopt;   // default: formas fora da tabela (inclui novos nós)
   }
   std::optional<ExprPoly> acc;
   for (const Expression& child : children) {
     const auto part = read_poly(child, var);
     if (!part) return std::nullopt;
-    if (kind == NodeType::Mul && !acc) acc = *part;
-    else if (kind == NodeType::Mul) acc = poly_mul(*acc, *part);
+    if (kind == identity_of(AlgebraicNodeType::Mul) && !acc) acc = *part;
+    else if (kind == identity_of(AlgebraicNodeType::Mul)) acc = poly_mul(*acc, *part);
     else acc = acc ? poly_add(*acc, *part) : *part;
   }
-  if (kind != NodeType::Pow) return acc;
+  if (kind != identity_of(AlgebraicNodeType::Pow)) return acc;
   const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || !power->is_integer() || power->is_negative()
       || !power->numerator().fits_long_long()) return std::nullopt;
@@ -900,7 +894,7 @@ struct FactorTally {
  */
 std::optional<FactorTally> tally_product(const Expression& product) {
   std::vector<Expression> factors;
-  canon_flatten(product, NodeType::Mul, factors);
+  canon_flatten(product, identity_of(AlgebraicNodeType::Mul), factors);
   FactorTally tally;
   for (const Expression& factor : factors) {
     if (const auto literal = factor.try_rational()) {
@@ -909,7 +903,7 @@ std::optional<FactorTally> tally_product(const Expression& product) {
     }
     Expression base = factor;
     long long exponent = 1;
-    if (factor.type() == NodeType::Pow) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
       const auto power = ast_arg_at(factor, 1).try_rational();
       if (!power || !power->is_integer() || power->is_negative()
           || !power->numerator().fits_long_long()) return std::nullopt;
@@ -974,7 +968,7 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
  * @note NÃO é tabela de respostas prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
  */
 std::optional<Expression> restricted_pole_source(const Expression& node, bool reciprocal) {
-  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   const Expression u = ast_arg_at(node, 0);
   switch (node.fn_kind()) {
     case FnKind::Tan:
@@ -1015,29 +1009,7 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
 
     case FnKind::Sign:
 
-    case FnKind::EvEqual:
-
-    case FnKind::EvNotEqual:
-
-    case FnKind::EvLess:
-
-    case FnKind::EvGreater:
-
-    case FnKind::EvAnd:
-
-    case FnKind::EvOr:
-
-    case FnKind::EvNot:
-
     case FnKind::BigO:
-
-    case FnKind::EvGreaterEq:
-
-    case FnKind::EvLessEq:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
 
     case FnKind::Binomial:
 
@@ -1058,8 +1030,6 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
     case FnKind::LambertWm1:
 
     case FnKind::ZetaDeriv:
-
-    case FnKind::IndefiniteIntegral:
     default:
       break;
   }
@@ -1076,7 +1046,7 @@ std::optional<Expression> restricted_pole_source(const Expression& node, bool re
  */
 Expression peel_power_base(const Expression& base) {
   Expression current = base;
-  for (int depth = 0; depth < detail::kPeelDepthLimit && current.type() == NodeType::Pow &&
+  for (int depth = 0; depth < detail::kPeelDepthLimit && current.type() == identity_of(AlgebraicNodeType::Pow) &&
        ast_arg_count(current) == 2; ++depth) {
     const auto inner_exp = detail::exact_rational_exponent(ast_arg_at(current, 1));
     if (!inner_exp || inner_exp->is_zero()) break;
@@ -1108,7 +1078,7 @@ void publish_restricted_pole(const std::optional<Expression>& source, const Expr
 void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative()) {
         const Expression peeled = peel_power_base(ast_arg_at(node, 0));
@@ -1359,7 +1329,7 @@ std::optional<int> radicate_rank(const Expression& factor, const Expression& /*v
  */
 std::optional<int> monomial_rank(const Expression& factor, const Expression& var) {
   std::vector<Expression> parts;
-  canon_flatten(factor, NodeType::Mul, parts);
+  canon_flatten(factor, identity_of(AlgebraicNodeType::Mul), parts);
   bool saw_var = false;
   for (const Expression& part : parts) {
     if (expr_equal(part, var)) {
@@ -1367,7 +1337,7 @@ std::optional<int> monomial_rank(const Expression& factor, const Expression& var
       saw_var = true;
       continue;
     }
-    if (part.type() == NodeType::Pow && ast_arg_count(part) == 2 &&
+    if (part.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(part) == 2 &&
         expr_equal(ast_arg_at(part, 0), var)) {
       if (saw_var) return std::nullopt;
       const auto power = ast_arg_at(part, 1).try_rational();
@@ -1381,7 +1351,7 @@ std::optional<int> monomial_rank(const Expression& factor, const Expression& var
 }
 
 std::optional<int> liate_rank(const Expression& factor, const Expression& var) {
-  if (factor.type() != NodeType::Fn) {
+  if (factor.type() != identity_of(FunctionalNodeType::Fn)) {
     CanonBudget budget{256};
     if (canon_polynomial(factor, Assumptions{}, budget)) return Algebraic;
     if (const auto mono = monomial_rank(factor, var)) return mono;
@@ -1439,7 +1409,7 @@ bool residue_is_blown_up(const Expression& integrand, const Expression& var,
 bool node_has_interior_pole(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& lower, const Rational& upper) {
   if (node.is_null()) return false;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
         if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
@@ -1472,7 +1442,7 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& edge,
                             bool saw_fractional, bool below) {
   if (node.is_null()) return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
         if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
@@ -1559,7 +1529,7 @@ void node_collect_poles(const Expression& node, const Expression& integrand,
                         const Expression& var, const Rational& lower, const Rational& upper,
                         PoleAudit& audit) {
   if (node.is_null()) return;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
         if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
@@ -1611,11 +1581,11 @@ struct ScaledReciprocal { Rational scale; Rational slope; Rational shift; };
 std::optional<ScaledReciprocal> match_scaled_reciprocal(const Expression& integrand,
                                                         const Expression& var) {
   std::vector<Expression> factors;
-  canon_flatten(integrand, NodeType::Mul, factors);
+  canon_flatten(integrand, identity_of(AlgebraicNodeType::Mul), factors);
   Rational scale(1);
   const Expression* power_node = nullptr;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       if (const auto exponent = ast_arg_at(factor, 1).try_rational())
         if (exponent->is_negative()) {
           if (power_node) return std::nullopt;   // dois polos: fora da fatia
@@ -1763,7 +1733,7 @@ struct PvTermParts {
  */
 std::optional<PvTermParts> parse_pv_term(const Expression& term) {
   std::vector<Expression> factors;
-  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   else factors.push_back(term);
   PvTermParts parts;
   for (const Expression& factor : factors) {
@@ -1771,7 +1741,7 @@ std::optional<PvTermParts> parse_pv_term(const Expression& term) {
       parts.scalar = canon_rat_mul(parts.scalar, *literal);
       continue;
     }
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
         return std::nullopt;                            // expoente nao-inteiro: fora da rota v1
@@ -1807,7 +1777,7 @@ struct PvElementaryTerm {
 std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
                                                      const Expression& var) {
   std::vector<Expression> factors;
-  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   else factors.push_back(term);
   PvElementaryTerm result{Rational{1}, Rational{}, 0};
   bool power_seen = false;
@@ -1816,7 +1786,7 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
       result.coefficient = canon_rat_mul(result.coefficient, *literal);
       continue;
     }
-    if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+    if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2) return std::nullopt;
     const auto exponent = ast_arg_at(factor, 1).try_rational();
     if (!exponent || !exponent->is_negative() || !exponent->is_integer()
         || !exponent->numerator().fits_long_long())
@@ -1832,7 +1802,7 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
     bool linear_seen = false;
     if (expr_equal(base, var)) {
       linear_seen = true;                             // shift 0: polo na origem
-    } else if (base.type() == NodeType::Add && ast_arg_count(base) == 2) {
+    } else if (base.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(base) == 2) {
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(base); ++ast_arg_i) {
         const Expression summand = ast_arg_at(base, ast_arg_i);
         if (expr_equal(summand, var)) { linear_seen = true; continue; }
@@ -1948,7 +1918,7 @@ PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& 
                                  const Rational& lower, const Rational& upper) {
   PvRouteOutcome outcome;
   std::vector<Expression> terms;
-  if (integrand.type() == NodeType::Add) canon_flatten(integrand, NodeType::Add, terms);
+  if (integrand.type() == identity_of(AlgebraicNodeType::Add)) canon_flatten(integrand, identity_of(AlgebraicNodeType::Add), terms);
   else terms.push_back(integrand);
   std::vector<Expression> fragments;
   for (const Expression& term : terms) {
@@ -2044,7 +2014,7 @@ std::optional<Expression> symbolic_square_root(const Expression& radicand) {
     const auto root = solver_detail::exact_sqrt(*value);
     return root ? std::optional<Expression>{canon_rat_expr(*root)} : std::nullopt;
   }
-  if (norm.type() == NodeType::Pow && ast_arg_count(norm) == 2) {
+  if (norm.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(norm) == 2) {
     const auto power = ast_arg_at(norm, 1).try_rational();
     if (!power || !power->is_integer() || power->is_negative()
         || !power->numerator().fits_long_long()) return std::nullopt;
@@ -2055,7 +2025,7 @@ std::optional<Expression> symbolic_square_root(const Expression& radicand) {
                        calc_detail::fold_exact(make_pow(*inner, number(times / 2)))}
                  : std::nullopt;
   }
-  if (norm.type() == NodeType::Mul) {
+  if (norm.type() == identity_of(AlgebraicNodeType::Mul)) {
     const auto tally = tally_product(norm);
     const auto root = tally ? assemble_square_root(*tally) : std::nullopt;
     if (!root) return std::nullopt;
@@ -2119,9 +2089,9 @@ std::optional<Expression> reduce_param_quotient(const Expression& numerator,
  */
 bool integrates_symmetric_argument(const Expression& arg, const Expression& var) {
   if (expr_equal(arg, var)) return true;
-  if (arg.type() != NodeType::Mul || ast_arg_count(arg) != 2) return false;
+  if (arg.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(arg) != 2) return false;
   for (int slot = 0; slot < 2; ++slot)
-    if (ast_arg_at(arg, static_cast<std::size_t>(slot)).type() == NodeType::Rational &&
+    if (ast_arg_at(arg, static_cast<std::size_t>(slot)).type() == identity_of(NumericNodeType::Rational) &&
         expr_equal(ast_arg_at(arg, static_cast<std::size_t>(1 - slot)), var))
       return true;   // a·x homogêneo (a racional qualquer ≠0; sinal negativo só espelha o intervalo)
   return false;
@@ -2227,16 +2197,16 @@ struct RiskMesh {
 std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
   if (node.is_null()) return 0;
   std::size_t found_here = 0;
-  if (node.type() == NodeType::Fn && ast_arg_count(node) == 1 &&
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) == 1 &&
       internal::fn_in_family(node.fn_kind(), internal::kCircularTrig)) {
     if (node.fn_kind() == FnKind::Tan) {   // polos simples de tan: π/2+kπ
       mesh.risks.push_back(RiskNode{true, ast_arg_at(node, 0), 1});
       ++found_here;
     }
   }
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     const Expression base = ast_arg_at(node, 0);   // cópia: args() devolve vetor temporário
-    if (base.type() == NodeType::Fn && ast_arg_count(base) == 1 &&
+    if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
         internal::fn_in_family(base.fn_kind(), internal::kCircularTrig)) {
       const FnKind kind = base.fn_kind();
       const bool catalog_face = kind == FnKind::Cos || kind == FnKind::Sin || kind == FnKind::Tan;
@@ -2270,7 +2240,7 @@ std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
     found_here += child_found;
     if (child_found > 0) ++branches_with_risk;
   }
-  if (node.type() == NodeType::Add && branches_with_risk >= 2) mesh.additive_mix = true;
+  if (node.type() == identity_of(AlgebraicNodeType::Add) && branches_with_risk >= 2) mesh.additive_mix = true;
   return found_here;
 }
 
@@ -2408,7 +2378,7 @@ RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& 
     return saw_undecidable ? RayPoleStatus::Undecidable
                            : saw_fractional ? RayPoleStatus::FractionalPole
                                             : RayPoleStatus::Clear;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
         if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))

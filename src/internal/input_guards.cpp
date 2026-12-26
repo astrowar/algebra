@@ -47,7 +47,7 @@ void require_non_null(const Expression& expression, const char* what) {
  * @param what Mensagem de recusa.
  */
 void require_symbol(const Expression& expression, const char* what) {
-  if (expression.type() != NodeType::Symbol) reject(what);
+  if (expression.type() != identity_of(AtomicNodeType::Symbol)) reject(what);
 }
 
 }  // namespace symmath

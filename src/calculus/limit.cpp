@@ -33,7 +33,7 @@ LimitResult make_unknown() {
  */
 bool carries_approximation(const Expression& expression) {
   if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Numeric) return true;
+  if (expression.type() == identity_of(NumericNodeType::Approximate)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     if (carries_approximation(ast_arg_at(expression, i))) return true;
   return false;
@@ -182,14 +182,14 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
   LimitPoint effective = point;
   // Forma-equação de alvo: lim(f, x, x == a) ≡ lim(f, x, a) (regra de aproximação); vale
   // também com os lados trocados. Alvo x == x vira x — auto-referente, recusado abaixo.
-  if (effective.target.type() == NodeType::Fn && effective.target.fn_kind() == FnKind::EvEqual &&
+  if (relation_kind_of(effective.target) == RelationKind::Equal &&
       ast_arg_count(effective.target) == 2) {
     if (expr_equal(ast_arg_at(effective.target, 0), effective.variable))
       effective.target = ast_arg_at(effective.target, 1);
     else if (expr_equal(ast_arg_at(effective.target, 1), effective.variable))
       effective.target = ast_arg_at(effective.target, 0);
   }
-  if (expression.is_null() || effective.variable.type() != NodeType::Symbol) {
+  if (expression.is_null() || effective.variable.type() != identity_of(AtomicNodeType::Symbol)) {
     LimitResult result;
     result.failure = FailureKind::InvalidArgument;
     return result;

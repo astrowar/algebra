@@ -133,7 +133,7 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
     return true;
   }
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   Rational coeff{1};
   Expression inner;
   for (const Expression& factor : factors) {
@@ -142,7 +142,7 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
     else if (inner.is_null()) inner = factor;
     else return false;
   }
-  if (inner.type() != NodeType::Pow || ast_arg_count(inner) != 2) return false;
+  if (inner.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(inner) != 2) return false;
   const auto exponent = ast_arg_at(inner, 1).try_rational();
   const auto base = ast_arg_at(inner, 0).try_rational();
   if (!exponent || !base || *exponent != Rational(1, 2)) return false;
@@ -162,7 +162,7 @@ std::optional<int> decide_radical_sign(const Expression& expr) {
   Rational total_k;
   Rational radicand;
   std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
   for (const Expression& term : terms.empty() ? std::vector<Expression>{expr} : terms)
     if (!classify_radical_term(term, sum, total_k, radicand)) return std::nullopt;
   if (!total_k.is_zero()) {
@@ -386,7 +386,7 @@ void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitu
   if (!magnitude) return;
   // Slot im = COEFICIENTE REAL canônico (contrato complex.hpp; gr-X01 cross-domain — i dentro do
   // par produzia '0+ii' e |z| falso; mesmo fix do quadratic_roots em solve_detail.cpp).
-  const Expression neg_magnitude = magnitude->type() == NodeType::Rational
+  const Expression neg_magnitude = magnitude->type() == identity_of(NumericNodeType::Rational)
                                        ? canon_rat_expr(canon_rat_neg(magnitude->rational_value()))
                                        : -(*magnitude);
   out.push_back(complex_number(number(0), *magnitude));

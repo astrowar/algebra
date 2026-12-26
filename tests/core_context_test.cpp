@@ -209,7 +209,7 @@ void test_complexidade() {
   check(evaluate_cost(by_nodes, nested) == evaluate_cost(by_leaves, nested),
         "hoje node_count_cost ≡ leaf_count_cost (declarado no código)");
   const ComplexityFunction penalized = with_penalty(by_nodes,
-      [](const Expression& e) { return e.type() == NodeType::Pow ? 100 : 0; });
+      [](const Expression& e) { return e.type() == identity_of(AlgebraicNodeType::Pow) ? 100 : 0; });
   check(evaluate_cost(penalized, nested) > evaluate_cost(by_nodes, nested),
         "with_penalty compõe de forma injetável (sem heurística escondida)");
   check(evaluate_cost(by_nodes, X()) == evaluate_cost(by_nodes, X()),
@@ -236,20 +236,10 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::Floor, make_fn(FnKind::Floor, {x})},
           {FnKind::Sign, make_fn(FnKind::Sign, {x})},
           {FnKind::BigO, make_fn(FnKind::BigO, {x})},
-          {FnKind::EvEqual, cond_equal(x, N(1))},
-          {FnKind::EvNotEqual, cond_not_equal(x, N(1))},
-          {FnKind::EvLess, cond_less(x, N(0))},
-          {FnKind::EvGreater, cond_greater(x, N(0))},
-          // [DESIG-FASE1/spec §1] não-estritos append-only: o corpus é.portão anti-mascaragem
-          // por design — enum novo FORÇA atualizá-lo (comentário do bloco acima).
-          {FnKind::EvGreaterEq, cond_geq(x, N(0))},
-          {FnKind::EvLessEq, cond_leq(x, N(0))},
-          {FnKind::EvAnd, cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
-          {FnKind::EvOr, cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})},
-          {FnKind::EvNot, cond_not(cond_less(x, N(0)))},
-          // [SUM-PROD] Sum/Product/Binomial append-only: amostras pelas fábricas novas.
-          {FnKind::Sum, value_of(make_sum(x, x, N(0), N(1)))},
-          {FnKind::Product, value_of(make_product(x, x, N(0), N(1)))},
+          // Relacionais/lógicos, Sum/Product e integral indefinida NÃO são mais FnKind:
+          // são nós Logic::Relation / Logic::LogicalOp, Calculus::Sum / Calculus::Product
+          // e Calculus::Integral — verificados em test_shc024_nos_migrados, fora do
+          // catálogo nome↔FnKind (fn_kind_of("and"/"or"/"not") == FnKind::None).
           {FnKind::Binomial, value_of(binomial(x, N(1)))},
           // [HARMONIC] append-only: fábrica de HarmonicNumber de dois argumentos.
           {FnKind::HarmonicNumber, value_of(harmonic_number(x, N(2)))},
@@ -265,10 +255,7 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::LambertW, make_fn(FnKind::LambertW, {x})},
           {FnKind::LambertWm1, make_fn(FnKind::LambertWm1, {x})},
           // [ZETA-DERIV] append-only: zeta_deriv(k, s) via make_fn (fábrica em sum_product).
-          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})},
-          // [INDEF-INTEGRAL] append-only: intg(f, x) nao avaliado via make_fn — nasce no
-          // solver de EDO; a borda de expressao o barra via is_expression_op_name.
-          {FnKind::IndefiniteIntegral, make_fn(FnKind::IndefiniteIntegral, {x, x})}};
+          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -286,7 +273,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::IndefiniteIntegral); ++k) {   // [INDEF-INTEGRAL] fim do catálogo cresceu
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // [ZETA-DERIV] fim do catálogo FnKind
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }
@@ -294,7 +281,7 @@ void test_shc024_bijecao_nome_kind() {
   }
   check(bijection_ok,
         "[SHC-024] cada nome EMITIDO casa com exatamente UM kind e fn_kind_of devolve esse kind"
-        " (incluindo and/or/not, ausentes na medição PRE)");
+        " (catálogo FnKind atual; and/or/not não são FnKind — são Logic::LogicalOp)");
   // Cardinalidade + sobreposição: cobertura total DINÂMICA — enumeração nova força atualizar o
   // corpus (portão anti-mascaragem), sem pinar contagem.
   const auto corpus = shc024_corpus();
@@ -306,6 +293,45 @@ void test_shc024_bijecao_nome_kind() {
   check(fn_kind_of("sec") == FnKind::None && fn_kind_of("cot") == FnKind::None &&
             fn_kind_of("NaoExiste") == FnKind::None && fn_kind_of("") == FnKind::None,
         "[SHC-024] nomes fora do catálogo continuam None (contrato de borda preservado)");
+}
+
+// Nós migrados FORA do catálogo FnKind: relações/lógicos (Logic::Relation /
+// Logic::LogicalOp), Sum/Product (Calculus::Sum / Calculus::Product) e integral
+// indefinida (Calculus::Integral). As espécies vêm de relation_kind_of / logic_op_of
+// e a identidade de is_kind(expr.type(), ...), nunca de valores FnKind removidos.
+void test_shc024_nos_migrados() {
+  const Expression x = X();
+  check(is_kind(cond_equal(x, N(1)).type(), LogicNodeType::Relation) &&
+            relation_kind_of(cond_equal(x, N(1))) == RelationKind::Equal &&
+            relation_kind_of(cond_not_equal(x, N(1))) == RelationKind::NotEqual &&
+            relation_kind_of(cond_less(x, N(0))) == RelationKind::Less &&
+            relation_kind_of(cond_greater(x, N(0))) == RelationKind::Greater &&
+            relation_kind_of(cond_geq(x, N(0))) == RelationKind::GreaterEq &&
+            relation_kind_of(cond_leq(x, N(0))) == RelationKind::LessEq,
+        "[SHC-024/migrados] relações são Logic::Relation projetadas por relation_kind_of");
+  check(format(cond_equal(x, N(1))) == "==(x,1)" && format(cond_less(x, N(0))) == "<(x,0)",
+        "[SHC-024/migrados] formato de relação é ==(x,1) / <(x,0)");
+  check(is_kind(cond_and({x, x}).type(), LogicNodeType::LogicalOp) &&
+            logic_op_of(cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})) ==
+                RelationKind::And &&
+            logic_op_of(cond_or({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})) ==
+                RelationKind::Or &&
+            logic_op_of(cond_not(cond_less(x, N(0)))) == RelationKind::Not,
+        "[SHC-024/migrados] lógicos são Logic::LogicalOp projetados por logic_op_of");
+  check(format(cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))})) ==
+            "and(==(x,1),not(<(x,0)))",
+        "[SHC-024/migrados] formato de lógico é and(...) / not(...)");
+  check(!relation_kind_of(sin(x)).has_value() && !logic_op_of(cond_equal(x, N(1))).has_value() &&
+            !relation_kind_of(cond_and({x, x})).has_value(),
+        "[SHC-024/migrados] relation_kind_of/logic_op_of respondem nullopt fora da família");
+  check(is_kind(make_sum(x, symbol("k"), N(0), N(1)).type(), CalculusNodeType::Sum) &&
+            is_kind(make_product(x, symbol("k"), N(0), N(1)).type(), CalculusNodeType::Product) &&
+            !is_kind(make_sum(x, symbol("k"), N(0), N(1)).type(), CalculusNodeType::Product),
+        "[SHC-024/migrados] Sum/Product são Calculus::Sum/Calculus::Product");
+  check(is_kind(integral_term(x, x).type(), CalculusNodeType::Integral) &&
+            is_kind(integral_term(x, x, N(0), N(1)).type(), CalculusNodeType::Integral) &&
+            format(integral_term(x, x)).find("intg(") != std::string::npos,
+        "[SHC-024/migrados] integral indefinida (2 args) e definida (4 args) são Calculus::Integral");
 }
 
 // (b)+(c): cabeçalho IMPRESSO por format() é reparseado por fn_kind_of e make_fn recompõe a
@@ -326,16 +352,16 @@ void test_shc024_roundtrip_format_impresso() {
 
 // Os TRÊS casos literais do card (cases_cycle_004.tsv c4_g1_*): and/or/not leem de volta pelo
 // MESMO formato que os emite; custom_function("and") continua barrado — agora por dono NATIVO
-// legível (EvAnd), fechando a zona morta do card.
+// legível (Logic::LogicalOp), fechando a zona morta do card.
 void test_shc024_card_case_and_or_not() {
   const Expression x = X();
   const Expression logic = cond_and({cond_equal(x, N(1)), cond_not(cond_less(x, N(0)))});
   check(format(logic) == "and(==(x,1),not(<(x,0)))" &&
-            fn_kind_of("and") == FnKind::EvAnd && fn_kind_of("or") == FnKind::EvOr &&
-            fn_kind_of("not") == FnKind::EvNot,
+            fn_kind_of("and") == FnKind::None && fn_kind_of("or") == FnKind::None &&
+            fn_kind_of("not") == FnKind::None,
         "[SHC-024 c4_g1] os três nomes antes mortos leem de volta pelo MESMO formato que os emite");
   EXPECT_REJECT(custom_function(Identifier{"and"}, {X()}),
-                "[SHC-024 c4_deadzone] 'and' como custom ainda é colisão — mas agora com dono EvAnd");
+                "[SHC-024 c4_deadzone] 'and' como custom é colisão com o nó Logic::LogicalOp");
 }
 
 }  // namespace
@@ -398,6 +424,7 @@ static int symmath_suite_core_context() {
   scenario("fabricas_assumptions", test_fabricas_assumptions);
   scenario("complexidade", test_complexidade);
   scenario("shc024_bijecao_nome_kind", test_shc024_bijecao_nome_kind);
+  scenario("shc024_nos_migrados", test_shc024_nos_migrados);
   scenario("shc024_roundtrip_format_impresso", test_shc024_roundtrip_format_impresso);
   scenario("shc024_card_case_and_or_not", test_shc024_card_case_and_or_not);
   return report("core-context valida");

@@ -4,7 +4,7 @@
 namespace symmath {
 
 bool is_symbol(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Symbol;
+  return !expression.is_null() && expression.type() == identity_of(AtomicNodeType::Symbol);
 }
 
 Identifier symbol_of(const Expression& expression) {

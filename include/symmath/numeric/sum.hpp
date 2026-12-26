@@ -4,7 +4,7 @@
 // falha o resultado fica ERRADO sem sinalizar nada na Wolfram. Aqui `method_used` e `warnings` são o que
 // permite ao chamador desconfiar do número, e `convergence_verified` diz se algo foi provado.
 //
-// Lacuna registrada: o núcleo ainda não tem nó de soma (não há Sum em NodeType nem FnKind::Sum). As
+// Núcleo tem nó de soma: Calculus::Sum (make_sum). As
 // funções abaixo aceitam Expressões genéricas justamente para não criar semântica nova por conveniência.
 #pragma once
 

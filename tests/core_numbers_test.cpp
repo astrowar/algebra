@@ -83,7 +83,7 @@ void test_ponte_com_ast() {
   check_dump(number(3), "3", "inteiro como literal na árvore");
   check_dump(rational(1, 2), "1/2", "fração literal preservada na impressão");
   const Expression huge = number(Integer::from_decimal("1208925819614629174706176"));
-  check(huge.type() == NodeType::Rational, "literal arbitrário entra como Rational exato");
+  check(huge.type() == identity_of(NumericNodeType::Rational), "literal arbitrário entra como Rational exato");
   check(!format(huge).empty(), "formatação lida com magnitude fora de long long");
   check(estimate_footprint(huge) > estimate_footprint(number(7)),
         "literais grandes cobram o excedente no orçamento de memória");
@@ -253,7 +253,7 @@ void test_numeric_core_ast_borders() {
   // Facade → Expressão: exato volta EXATO; aproximado volta ROTULADO ~ (D29).
   const auto back_third = expression_from_numeric(NumericValue::rational(Rational(1, 3)));
   check(back_third.has_value() && back_third->try_rational() == Rational(1, 3) &&
-            back_third->type() == NodeType::Rational,
+            back_third->type() == identity_of(NumericNodeType::Rational),
         "[F1/rollout] Rational 1/3 volta à AST como literal exato");
   const auto back_machine = expression_from_numeric(NumericValue::machine(2.5));
   check(back_machine.has_value() && is_approximate(*back_machine) &&

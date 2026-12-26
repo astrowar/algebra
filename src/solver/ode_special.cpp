@@ -443,7 +443,7 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
                      long long& power, unsigned& budget) {
   if (--budget == 0) return false;
   if (expr_equal(expression, variable)) { power = 1; return true; }
-  if (expression.type() == NodeType::Pow) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow)) {
     const auto step = ast_arg_at(expression, 1).try_rational();
     if (!step || step->denominator() != Integer{1}) return false;
     if (!step->numerator().fits_long_long()) return false;
@@ -451,7 +451,7 @@ bool integer_x_power(const Expression& expression, const Expression& variable,
     if (!integer_x_power(ast_arg_at(expression, 0), variable, base_power, budget)) return false;
     return checked_long_product(base_power, step->numerator().to_long_long(), power);
   }
-  if (expression.type() == NodeType::Mul) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     long long sum = 0;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression part = ast_arg_at(expression, ast_arg_i);
@@ -490,7 +490,7 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
     exponent += chain_power;
     return true;
   }
-  if (factor.type() == NodeType::Mul) {
+  if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(factor); ++ast_arg_i) {
       const Expression sub_factor = ast_arg_at(factor, ast_arg_i);
       if (!monomial_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
@@ -512,7 +512,7 @@ bool monomial_factor(const Expression& factor, const Expression& variable, Expre
  */
 bool monomial_of(const Expression& expression, const Expression& variable, Expression& coefficient,
                  long long& exponent, unsigned& budget) {
-  if (expression.type() == NodeType::Mul) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression factor = ast_arg_at(expression, ast_arg_i);
       if (!monomial_factor(factor, variable, coefficient, exponent, budget)) return false;
@@ -541,7 +541,7 @@ bool coefficient_is_provably_zero(const Expression& coefficient) {
 LaurentParse laurent_of(const Expression& expression, const Expression& variable) {
   LaurentParse parsed;
   unsigned budget = LAURENT_BUDGET;
-  if (expression.type() == NodeType::Add) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     LaurentMap accumulator;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
@@ -710,16 +710,20 @@ SpecialFunction special_function_kind(const Expression& expression) {
 std::optional<Expression> special_derivative(const Expression& expression,
                                              const Expression& variable) {
   if (expression.is_null() || variable.is_null()) return std::nullopt;
-  switch (expression.type()) {
-    case NodeType::Rational:
-    case NodeType::Constant:
+  
+    
+  if (is_any_of(expression.type(), NumericNodeType::Rational, AtomicNodeType::Constant)) {
       return number(0);
-    case NodeType::Symbol: {
+    
+  }
+  else if (is_kind(expression.type(), AtomicNodeType::Symbol)) { {
       const auto identity = expression.try_symbol_identity();
       const auto target = variable.try_symbol_identity();
       return (identity && target && *identity == *target) ? number(1) : number(0);
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Add)) { {
       std::vector<Expression> terms;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
         const Expression term = ast_arg_at(expression, ast_arg_i);
@@ -729,36 +733,24 @@ std::optional<Expression> special_derivative(const Expression& expression,
       }
       return make_add(terms);
     }
-    case NodeType::Mul:
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) {
       return product_rule(expression.args(), variable);
-    case NodeType::Pow:
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
       return power_rule(ast_arg_at(expression, 0), ast_arg_at(expression, 1), variable);
-    case NodeType::Fn:
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
       return fn_derivative(expression, variable);
 
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expression.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
       return std::nullopt;   // Lambda/Derivative/...: ausência tipada
+  
   }
 }
 
@@ -795,14 +787,14 @@ struct DistributeCtx {
 void distribute_sum(const Expression& expression, std::vector<Expression>& terms,
                     DistributeCtx& ctx) {
   if (!ctx.ok) return;
-  if (expression.type() == NodeType::Add) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
       distribute_sum(term, terms, ctx);
     }
     return;
   }
-  if (expression.type() != NodeType::Mul) {
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) {
     terms.push_back(expression);
     return;
   }
@@ -923,7 +915,7 @@ void push_bucket(AuditState& state, int index, const Expression& argument, long 
  * @param factors lista de saída que recebe os fatores
  */
 void flatten_mul_factors(const Expression& expression, std::vector<Expression>& factors) {
-  if (expression.type() == NodeType::Mul) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression factor = ast_arg_at(expression, ast_arg_i);
       flatten_mul_factors(factor, factors);
@@ -1169,9 +1161,9 @@ bool contains_airy_node(const Expression& node) {
  * @return potência achatada; fator intacto quando não é cadeia de potências de expoentes racionais.
  */
 Expression flatten_nested_power(const Expression& factor) {
-  if (factor.type() != NodeType::Pow) return factor;
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow)) return factor;
   const Expression base = ast_arg_at(factor, 0);
-  if (base.type() != NodeType::Pow) return factor;
+  if (base.type() != identity_of(AlgebraicNodeType::Pow)) return factor;
   const auto inner_exponent = ast_arg_at(base, 1).try_rational();
   const auto outer_exponent = ast_arg_at(factor, 1).try_rational();
   if (!inner_exponent || !outer_exponent) return factor;
@@ -1188,7 +1180,7 @@ Expression flatten_nested_power(const Expression& factor) {
  */
 Expression fold_power_expression(const Expression& expression, unsigned& budget) {
   if (--budget == 0) return expression;
-  if (expression.type() == NodeType::Add) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> terms;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
@@ -1196,7 +1188,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
     }
     return make_add(terms);
   }
-  if (expression.type() != NodeType::Mul)
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul))
     return flatten_nested_power(expression);
   std::vector<Expression> factors;
   flatten_mul_factors(expression, factors);   // achata Muls aninhados e poda a unidade
@@ -1207,7 +1199,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
   std::vector<Expression> kept;
   for (std::size_t i = 0; i < factors.size(); ++i) {
     if (consumed[i]) continue;
-    if (factors[i].type() != NodeType::Pow) { kept.push_back(factors[i]); continue; }
+    if (factors[i].type() != identity_of(AlgebraicNodeType::Pow)) { kept.push_back(factors[i]); continue; }
     const auto exponent_i = ast_arg_at(factors[i], 1).try_rational();
     if (!exponent_i) { kept.push_back(factors[i]); continue; }
     const Expression base = ast_arg_at(factors[i], 0);
@@ -1215,7 +1207,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
     bool fractional = exponent_i->denominator() != Integer{1};
     std::size_t members = 1;
     for (std::size_t j = i + 1; j < factors.size(); ++j) {
-      if (consumed[j] || factors[j].type() != NodeType::Pow) continue;
+      if (consumed[j] || factors[j].type() != identity_of(AlgebraicNodeType::Pow)) continue;
       if (!expr_equal(base, ast_arg_at(factors[j], 0))) continue;
       const auto exponent_j = ast_arg_at(factors[j], 1).try_rational();
       if (!exponent_j) continue;
@@ -1281,13 +1273,13 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
     redistribute = [&](const Expression& expression, std::vector<Expression>& terms,
                        DistributeCtx& ctx) {
       if (!ctx.ok) return;
-      if (expression.type() == NodeType::Add) {
+      if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
         if (ast_arg_count(expression) == 1u) { redistribute(ast_arg_at(expression, 0), terms, ctx); return; }   // add(t) ≡ t
         for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i)
           redistribute(ast_arg_at(expression, ast_arg_i), terms, ctx);
         return;
       }
-      if (expression.type() != NodeType::Mul) { terms.push_back(expression); return; }
+      if (expression.type() != identity_of(AlgebraicNodeType::Mul)) { terms.push_back(expression); return; }
       std::vector<std::vector<Expression>> factor_terms;
       bool single_term_each = true;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {

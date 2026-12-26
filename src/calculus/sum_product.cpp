@@ -239,9 +239,9 @@ struct GeoRead {
  */
 bool read_exponent(const Expression& expo, const Expression& index, long long& shift, long long& scale) {
   if (expr_equal(expo, index)) { shift = 0; scale = 1; return true; }
-  if (expo.type() == NodeType::Add) {
+  if (expo.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> parts;
-    canon_flatten(expo, NodeType::Add, parts);
+    canon_flatten(expo, identity_of(AlgebraicNodeType::Add), parts);
     bool seen = false;
     long long const_sum = 0;
     for (const Expression& part : parts) {
@@ -257,9 +257,9 @@ bool read_exponent(const Expression& expo, const Expression& index, long long& s
     if (!seen) return false;
     shift = const_sum; scale = 1; return true;
   }
-  if (expo.type() == NodeType::Mul) {
+  if (expo.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> parts;
-    canon_flatten(expo, NodeType::Mul, parts);
+    canon_flatten(expo, identity_of(AlgebraicNodeType::Mul), parts);
     bool seen = false;
     Rational mult(1);
     for (const Expression& part : parts) {
@@ -287,7 +287,7 @@ bool read_exponent(const Expression& expo, const Expression& index, long long& s
  */
 std::optional<GeoRead> read_geometric(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(term);
   GeoRead read;
   std::vector<Expression> rest;
@@ -298,7 +298,7 @@ std::optional<GeoRead> read_geometric(const Expression& term, const Expression& 
       read.poly_factor = true;
       continue;
     }
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
         mentions(ast_arg_at(factor, 1), index)) {
       long long shift = 0, scale = 1;
       if (!read_exponent(ast_arg_at(factor, 1), index, shift, scale)) return std::nullopt;
@@ -324,9 +324,9 @@ std::optional<GeoRead> read_geometric(const Expression& term, const Expression& 
 bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypotheses) {
   for (const Assumption& item : hypotheses.items()) {
     if (item.kind != PredicateKind::Nonzero) continue;
-    if (item.subject.type() != NodeType::Add) continue;
+    if (item.subject.type() != identity_of(AlgebraicNodeType::Add)) continue;
     std::vector<Expression> parts;
-    canon_flatten(item.subject, NodeType::Add, parts);
+    canon_flatten(item.subject, identity_of(AlgebraicNodeType::Add), parts);
     bool has_ratio = false, has_minus_one = false;
     for (const Expression& part : parts) {
       if (expr_equal(part, ratio)) has_ratio = true;
@@ -405,12 +405,12 @@ std::optional<Telescope> telescoping_f(const Expression& term, const Expression&
   const Expression apart_form = apart(term, index);
   if (apart_form.is_null()) return std::nullopt;
   std::vector<Expression> summands;
-  canon_flatten(apart_form, NodeType::Add, summands);
+  canon_flatten(apart_form, identity_of(AlgebraicNodeType::Add), summands);
   if (summands.empty()) summands.push_back(apart_form);
   std::vector<std::pair<long long, Rational>> entries;
   for (const Expression& summand : summands) {
     std::vector<Expression> factors;
-    canon_flatten(summand, NodeType::Mul, factors);
+    canon_flatten(summand, identity_of(AlgebraicNodeType::Mul), factors);
     if (factors.empty()) factors.push_back(summand);
     Rational coeff(1);
     bool fraction_seen = false;
@@ -419,13 +419,13 @@ std::optional<Telescope> telescoping_f(const Expression& term, const Expression&
         coeff = canon_rat_mul(coeff, *lit);
         continue;
       }
-      if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+      if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2) return std::nullopt;
       const auto expo = ast_arg_at(factor, 1).try_rational();
       if (!expo || !expo->is_integer() || !expo->is_negative()) return std::nullopt;
       if (!expo->numerator().fits_long_long() || expo->numerator().to_long_long() != -1)
         return std::nullopt;
       std::vector<Expression> base_parts;
-      canon_flatten(ast_arg_at(factor, 0), NodeType::Add, base_parts);
+      canon_flatten(ast_arg_at(factor, 0), identity_of(AlgebraicNodeType::Add), base_parts);
       bool seen_index = false;
       long long shift = 0;
       for (const Expression& part : base_parts) {
@@ -492,7 +492,7 @@ std::optional<Telescope> telescoping_f(const Expression& term, const Expression&
  */
 bool is_factorial_telescope(const Expression& folded, const Expression& index) {
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
   bool has_index = false, has_gamma = false;
   for (const Expression& factor : factors) {
     if (expr_equal(factor, index)) {
@@ -500,7 +500,7 @@ bool is_factorial_telescope(const Expression& folded, const Expression& index) {
       has_index = true;
       continue;
     }
-    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Gamma &&
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Gamma &&
         ast_arg_count(factor) == 1 &&
         expr_equal(ast_arg_at(factor, 0), fold_exact(make_add({index, number(1)})))) {
       if (has_gamma) return false;
@@ -523,12 +523,12 @@ bool is_factorial_telescope(const Expression& folded, const Expression& index) {
 std::optional<Expression> binomial_sum(const Expression& folded, const Expression& index,
                                        const Expression& lo, const Expression& hi) {
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(folded);
   bool has_nk = false, has_kn = false, has_sign = false, has_index = false;
   Expression n_expr, m_expr;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Binomial &&
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Binomial &&
         ast_arg_count(factor) == 2) {
       if (expr_equal(ast_arg_at(factor, 1), index)) {
         if (has_nk) return std::nullopt;
@@ -543,10 +543,10 @@ std::optional<Expression> binomial_sum(const Expression& folded, const Expressio
       }
       return std::nullopt;
     }
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
         expr_equal(ast_arg_at(factor, 0), number(-1)) &&
         (expr_equal(ast_arg_at(factor, 1), index) ||
-         (ast_arg_at(factor, 1).type() == NodeType::Add && mentions(ast_arg_at(factor, 1), index)))) {
+         (ast_arg_at(factor, 1).type() == identity_of(AlgebraicNodeType::Add) && mentions(ast_arg_at(factor, 1), index)))) {
       if (has_sign) return std::nullopt;
       has_sign = true;
       continue;
@@ -586,13 +586,13 @@ struct PSeriesRead {
  */
 std::optional<Rational> index_power_exponent(const Expression& base, const Expression& index) {
   if (expr_equal(base, index)) return Rational(1);
-  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
     if (expr_equal(ast_arg_at(base, 0), index)) return ast_arg_at(base, 1).try_rational();
     return std::nullopt;
   }
-  if (base.type() == NodeType::Mul) {
+  if (base.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> parts;
-    canon_flatten(base, NodeType::Mul, parts);
+    canon_flatten(base, identity_of(AlgebraicNodeType::Mul), parts);
     Rational total(0);
     for (const Expression& part : parts) {
       const auto e = index_power_exponent(part, index);
@@ -612,12 +612,12 @@ std::optional<Rational> index_power_exponent(const Expression& base, const Expre
  */
 std::optional<PSeriesRead> read_p_series(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(term);
   std::vector<Expression> rest;
   std::optional<Rational> p;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto base_exp = index_power_exponent(ast_arg_at(factor, 0), index);
       const auto expo = ast_arg_at(factor, 1).try_rational();
       if (base_exp && expo && expo->is_negative() && !p) {
@@ -648,12 +648,12 @@ struct AlternatingRead {
  */
 std::optional<AlternatingRead> read_alternating(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(term);
   std::vector<Expression> rest;
   std::optional<long long> shift;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
         expr_equal(ast_arg_at(factor, 0), number(-1)) && mentions(ast_arg_at(factor, 1), index)) {
       long long s = 0, sc = 1;
       if (!read_exponent(ast_arg_at(factor, 1), index, s, sc) || sc != 1 || shift) return std::nullopt;
@@ -676,9 +676,9 @@ std::optional<AlternatingRead> read_alternating(const Expression& term, const Ex
  * @return True somente para Pow(Γ(index+1), −1).
  */
 bool is_factorial_inverse(const Expression& term, const Expression& index) {
-  return term.type() == NodeType::Pow && ast_arg_count(term) == 2 &&
+  return term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2 &&
          expr_equal(ast_arg_at(term, 1), number(-1)) &&
-         ast_arg_at(term, 0).type() == NodeType::Fn &&
+         ast_arg_at(term, 0).type() == identity_of(FunctionalNodeType::Fn) &&
          ast_arg_at(term, 0).fn_kind() == FnKind::Gamma && ast_arg_count(ast_arg_at(term, 0)) == 1 &&
          expr_equal(ast_arg_at(ast_arg_at(term, 0), 0), fold_exact(make_add({index, number(1)})));
 }
@@ -769,12 +769,12 @@ std::optional<Expression> zeta_even(long long p) {
 std::optional<std::vector<std::pair<Rational, Rational>>> parse_simple_poles(
     const Expression& apart_form, const Expression& index) {
   std::vector<Expression> summands;
-  canon_flatten(apart_form, NodeType::Add, summands);
+  canon_flatten(apart_form, identity_of(AlgebraicNodeType::Add), summands);
   if (summands.empty()) summands.push_back(apart_form);
   std::vector<std::pair<Rational, Rational>> entries;
   for (const Expression& summand : summands) {
     std::vector<Expression> factors;
-    canon_flatten(summand, NodeType::Mul, factors);
+    canon_flatten(summand, identity_of(AlgebraicNodeType::Mul), factors);
     if (factors.empty()) factors.push_back(summand);
     Rational coeff(1);
     bool fraction_seen = false;
@@ -783,13 +783,13 @@ std::optional<std::vector<std::pair<Rational, Rational>>> parse_simple_poles(
         coeff = canon_rat_mul(coeff, *lit);
         continue;
       }
-      if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2) return std::nullopt;
+      if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2) return std::nullopt;
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || *exponent != Rational(-1)) return std::nullopt;   // expoente não-racional: fora
       Rational shift(0);
       if (!expr_equal(ast_arg_at(factor, 0), index)) {
         std::vector<Expression> parts;
-        canon_flatten(ast_arg_at(factor, 0), NodeType::Add, parts);
+        canon_flatten(ast_arg_at(factor, 0), identity_of(AlgebraicNodeType::Add), parts);
         bool seen = false;
         for (const Expression& part : parts) {
           if (expr_equal(part, index)) {
@@ -845,7 +845,7 @@ std::optional<std::pair<Rational, int>> poly_term(const Expression& part,
                                                   const Expression& index) {
   if (const auto lit = part.try_rational()) return std::make_pair(*lit, 0);
   if (expr_equal(part, index)) return std::make_pair(Rational(1), 1);
-  if (part.type() == NodeType::Pow && ast_arg_count(part) == 2 &&
+  if (part.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(part) == 2 &&
       expr_equal(ast_arg_at(part, 0), index)) {
     const auto e = ast_arg_at(part, 1).try_rational();
     if (e && e->is_integer() && e->numerator().fits_long_long() &&
@@ -853,9 +853,9 @@ std::optional<std::pair<Rational, int>> poly_term(const Expression& part,
       return std::make_pair(Rational(1), static_cast<int>(e->numerator().to_long_long()));
     return std::nullopt;
   }
-  if (part.type() == NodeType::Mul) {
+  if (part.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(part, NodeType::Mul, factors);
+    canon_flatten(part, identity_of(AlgebraicNodeType::Mul), factors);
     Rational coeff(1);
     int degree = -1;
     for (const Expression& f : factors) {
@@ -883,12 +883,12 @@ std::optional<Expression> quadratic_digamma_sum(const Expression& folded,
                                                 const Expression& lower,
                                                 const Expression& upper, bool infinite) {
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(folded);
   Expression coeff_expr = number(1);
   const Expression* denom_pow = nullptr;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
         expr_equal(ast_arg_at(factor, 1), number(-1))) {
       if (denom_pow) return std::nullopt;
       denom_pow = &factor;
@@ -899,7 +899,7 @@ std::optional<Expression> quadratic_digamma_sum(const Expression& folded,
   }
   if (!denom_pow) return std::nullopt;
   std::vector<Expression> parts;
-  canon_flatten(ast_arg_at(*denom_pow, 0), NodeType::Add, parts);
+  canon_flatten(ast_arg_at(*denom_pow, 0), identity_of(AlgebraicNodeType::Add), parts);
   Rational lead(0), b(0), c(0);
   for (const Expression& part : parts) {
     const auto t = poly_term(part, index);
@@ -960,7 +960,7 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
       if (!r->is_zero()) return divergent();
       return evaluated(number(0));
     }
-    return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
+    return preserved(value_of(sum_node(folded, index, lo, positive_infinity())));
   }
   // Polinômio de grau ≥ 1: termos não tendem a 0 ⇒ diverge.
   if (const auto degree = polynomial_degree(folded, index); degree && *degree >= 1) return divergent();
@@ -1003,13 +1003,13 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
             total = fold_exact(make_add({total, make_mul({number(-1), harmonic_number_expr(number(lo_v - 1), p)})}));
           }
         } else if (!int_literal(lo, lo_v) || lo_v < 1) {
-          return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
+          return preserved(value_of(sum_node(folded, index, lo, positive_infinity())));
         }
         return evaluated(fold_exact(make_mul({ps->coeff, total})));
       }
       if (!ps->p.is_integer() || ps->p.numerator().to_long_long() <= 1)
         return divergent();
-      return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
+      return preserved(value_of(sum_node(folded, index, lo, positive_infinity())));
     }
   }
   // Alternada com magnitude 1/k a partir de 1: Σ(-1)^{k+c}/k = -(-1)^c · ln 2.
@@ -1049,7 +1049,7 @@ SumOutcome infinite_sum(const Expression& folded, const Expression& index, const
   }
   if (const auto d = quadratic_digamma_sum(folded, index, lo, positive_infinity(), true))
     return evaluated(*d);
-  return preserved(value_of(make_sum(folded, index, lo, positive_infinity())));
+  return preserved(value_of(sum_node(folded, index, lo, positive_infinity())));
 }
 
 /**
@@ -1068,18 +1068,26 @@ SumOutcome evaluate_sum_node(const Expression& node) {
 }  // namespace
 
 // --- Nós Sum/Product/Binomial ---------------------------------------------------
-Result<Expression> make_sum(const Expression& term, const Expression& index, const Expression& lower,
+Result<Expression> sum_node(const Expression& term, const Expression& index, const Expression& lower,
                     const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    return Error{FailureKind::InvalidArgument, "make_sum: termo e limites devem ser expressões não-nulas"};
-  return make_fn(FnKind::Sum, {term, list({index, lower, upper})});
+    return Error{FailureKind::InvalidArgument, "sum_node: termo e limites devem ser expressões não-nulas"};
+  // Core factory (Calculus::Sum, Expression-returning): desambiguar do overload
+  // Result-returning acima via ponteiro de função tipado.
+  using CoreMakeSum = Expression (*)(const Expression&, const Expression&, const Expression&,
+                                     const Expression&);
+  return static_cast<CoreMakeSum>(&make_sum)(term, index, lower, upper);
 }
 
-Result<Expression> make_product(const Expression& term, const Expression& index, const Expression& lower,
+Result<Expression> product_node(const Expression& term, const Expression& index, const Expression& lower,
                         const Expression& upper) {
   if (term.is_null() || index.is_null() || lower.is_null() || upper.is_null())
-    return Error{FailureKind::InvalidArgument, "make_product: termo e limites devem ser expressões não-nulas"};
-  return make_fn(FnKind::Product, {term, list({index, lower, upper})});
+    return Error{FailureKind::InvalidArgument, "product_node: termo e limites devem ser expressões não-nulas"};
+  // Core factory (Calculus::Product, Expression-returning): desambiguar do overload
+  // Result-returning acima via ponteiro de função tipado.
+  using CoreMakeProduct = Expression (*)(const Expression&, const Expression&, const Expression&,
+                                         const Expression&);
+  return static_cast<CoreMakeProduct>(&make_product)(term, index, lower, upper);
 }
 
 Result<Expression> binomial(const Expression& n, const Expression& k) {
@@ -1129,47 +1137,48 @@ namespace {
 /**
  * @details Indica se um nó é uma faixa Sum ou Product bem formada com lista de três limites.
  * @param node nó examinado.
- * @param kind Sum ou Product.
- * @return True somente para Fn desse tipo com lista de três argumentos.
+ * @param kind Sum ou Product (CalculusNodeType).
+ * @return True somente para nó Calculus desse tipo com lista de três argumentos.
  */
-bool range_node(const Expression& node, FnKind kind) {
-  return node.type() == NodeType::Fn && node.fn_kind() == kind && ast_arg_count(node) == 2 &&
-         ast_arg_at(node, 1).type() == NodeType::List && ast_arg_count(ast_arg_at(node, 1)) == 3;
+bool range_node(const Expression& node, CalculusNodeType kind) {
+  return is_kind(node.type(), kind) && ast_arg_count(node) == 2 &&
+         is_kind(ast_arg_at(node, 1).type(), StructuralNodeType::List) &&
+         ast_arg_count(ast_arg_at(node, 1)) == 3;
 }
 
 /**
  * @details Lê uma parte da lista de limites de um nó Sum ou Product, devolvendo nulo quando o nó está malformado.
  * @param node nó de faixa.
- * @param kind Sum ou Product.
+ * @param kind Sum ou Product (CalculusNodeType).
  * @param which 0 índice, 1 inferior, 2 superior.
  * @return Expressão lida, ou Expression() quando malformado.
  */
-Expression range_part(const Expression& node, FnKind kind, std::size_t which) {
+Expression range_part(const Expression& node, CalculusNodeType kind, std::size_t which) {
   if (!range_node(node, kind)) return Expression();
   return ast_arg_at(ast_arg_at(node, 1), which);
 }
 
 }  // namespace
 
-bool is_sum_node(const Expression& expression) { return range_node(expression, FnKind::Sum); }
-bool is_product_node(const Expression& expression) { return range_node(expression, FnKind::Product); }
+bool is_sum_node(const Expression& expression) { return range_node(expression, CalculusNodeType::Sum); }
+bool is_product_node(const Expression& expression) { return range_node(expression, CalculusNodeType::Product); }
 bool is_binomial(const Expression& expression) {
-  return expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::Binomial &&
+  return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Binomial &&
          ast_arg_count(expression) == 2;
 }
 Expression sum_term(const Expression& node) { return is_sum_node(node) ? ast_arg_at(node, 0) : Expression(); }
-Expression sum_index(const Expression& node) { return range_part(node, FnKind::Sum, 0); }
-Expression sum_lower(const Expression& node) { return range_part(node, FnKind::Sum, 1); }
-Expression sum_upper(const Expression& node) { return range_part(node, FnKind::Sum, 2); }
+Expression sum_index(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 0); }
+Expression sum_lower(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 1); }
+Expression sum_upper(const Expression& node) { return range_part(node, CalculusNodeType::Sum, 2); }
 Expression product_term(const Expression& node) { return is_product_node(node) ? ast_arg_at(node, 0) : Expression(); }
-Expression product_index(const Expression& node) { return range_part(node, FnKind::Product, 0); }
-Expression product_lower(const Expression& node) { return range_part(node, FnKind::Product, 1); }
-Expression product_upper(const Expression& node) { return range_part(node, FnKind::Product, 2); }
+Expression product_index(const Expression& node) { return range_part(node, CalculusNodeType::Product, 0); }
+Expression product_lower(const Expression& node) { return range_part(node, CalculusNodeType::Product, 1); }
+Expression product_upper(const Expression& node) { return range_part(node, CalculusNodeType::Product, 2); }
 
 // --- evaluate_sum ---------------------------------------------------------------
 SumOutcome evaluate_sum(const Expression& term, const Expression& index, const Expression& lower,
                         const Expression& upper, const Assumptions& hypotheses) {
-  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+  if (index.type() != identity_of(AtomicNodeType::Symbol) || term.is_null() || lower.is_null() || upper.is_null()) {
     SumOutcome refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
@@ -1187,7 +1196,7 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
   // nunca é calculado — mesma política de geometric_split em series_sum).
   {
     std::vector<Expression> summands;
-    canon_flatten(folded, NodeType::Add, summands);
+    canon_flatten(folded, identity_of(AlgebraicNodeType::Add), summands);
     if (summands.size() >= 2) {
       std::vector<Expression> values;
       bool all = true;
@@ -1199,7 +1208,7 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
       }
       if (all)
         return evaluated(values.size() == 1 ? values.front() : fold_exact(make_add(values)));
-      return preserved(value_of(make_sum(term, index, lower, upper)));
+      return preserved(value_of(sum_node(term, index, lower, upper)));
     }
   }
   if (const auto poly = polynomial_sum(folded, index, lower, upper)) return evaluated(*poly);
@@ -1234,16 +1243,16 @@ SumOutcome evaluate_sum(const Expression& term, const Expression& index, const E
         Expression v = calc_detail::subst_var(term, index, number(k));
         if (is_sum_node(v)) {
           SumOutcome inner = evaluate_sum_node(v);
-          if (!inner.resolved()) return preserved(value_of(make_sum(term, index, lower, upper)));
+          if (!inner.resolved()) return preserved(value_of(sum_node(term, index, lower, upper)));
           v = inner.value;
         }
-        if (mentions(v, index)) return preserved(value_of(make_sum(term, index, lower, upper)));
+        if (mentions(v, index)) return preserved(value_of(sum_node(term, index, lower, upper)));
         values.push_back(fold_exact(v));
       }
       return evaluated(values.size() == 1 ? values.front() : fold_exact(make_add(values)));
     }
   }
-  return preserved(value_of(make_sum(term, index, lower, upper)));
+  return preserved(value_of(sum_node(term, index, lower, upper)));
 }
 
 SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange>& ranges,
@@ -1260,10 +1269,10 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
     if (outcome.status == SumStatus::Divergent) return outcome;
     if (!outcome.resolved()) {
       // Preserva do nível que falhou para fora, envolvendo os intervalos restantes.
-      Expression node = value_of(make_sum(current, ranges[level].index, ranges[level].lower,
+      Expression node = value_of(sum_node(current, ranges[level].index, ranges[level].lower,
                                  ranges[level].upper));
       for (std::size_t outer = level + 1; outer < ranges.size(); ++outer)
-        node = value_of(make_sum(node, ranges[outer].index, ranges[outer].lower, ranges[outer].upper));
+        node = value_of(sum_node(node, ranges[outer].index, ranges[outer].lower, ranges[outer].upper));
       return preserved(node);
     }
     current = outcome.value;
@@ -1276,16 +1285,16 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
  */
 bool is_telescoping_ratio(const Expression& folded, const Expression& index) {
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() != 2) return false;
   auto linear_const = [&](const Expression& base, Rational& out) {
     if (expr_equal(base, index)) {  // k puro: a = 0
       out = Rational(0);
       return true;
     }
-    if (base.type() != NodeType::Add) return false;
+    if (base.type() != identity_of(AlgebraicNodeType::Add)) return false;
     std::vector<Expression> parts;
-    canon_flatten(base, NodeType::Add, parts);
+    canon_flatten(base, identity_of(AlgebraicNodeType::Add), parts);
     bool seen = false;
     Rational total(0);
     for (const Expression& part : parts) {
@@ -1307,14 +1316,14 @@ bool is_telescoping_ratio(const Expression& folded, const Expression& index) {
       expo = Rational(1);
       return true;
     }
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto e = ast_arg_at(factor, 1).try_rational();
       if (!e) return false;
       base = ast_arg_at(factor, 0);
       expo = *e;
       return true;
     }
-    if (factor.type() == NodeType::Add) {  // pow(base, 1) dobrado por fold_exact
+    if (factor.type() == identity_of(AlgebraicNodeType::Add)) {  // pow(base, 1) dobrado por fold_exact
       base = factor;
       expo = Rational(1);
       return true;
@@ -1347,7 +1356,7 @@ namespace {
 ProductOutcome product_preserved(const Expression& term, const Expression& index,
                                  const Expression& lower, const Expression& upper) {
   ProductOutcome o;
-  o.value = value_of(make_product(term, index, lower, upper));
+  o.value = value_of(product_node(term, index, lower, upper));
   o.status = ProductStatus::UnevaluatedPreserved;
   o.failure = FailureKind::NotSupported;
   return o;
@@ -1434,12 +1443,12 @@ std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& fol
                                                            const Expression& lower,
                                                            const Expression& upper) {
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() != 2) return std::nullopt;
   auto linear_const = [&](const Expression& base, Rational& out) {
-    if (base.type() != NodeType::Add) return false;
+    if (base.type() != identity_of(AlgebraicNodeType::Add)) return false;
     std::vector<Expression> parts;
-    canon_flatten(base, NodeType::Add, parts);
+    canon_flatten(base, identity_of(AlgebraicNodeType::Add), parts);
     bool seen = false;
     Rational total(0);
     for (const Expression& part : parts) {
@@ -1457,14 +1466,14 @@ std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& fol
     return true;
   };
   auto base_and_expo = [](const Expression& factor, Expression& base, Rational& expo) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto e = ast_arg_at(factor, 1).try_rational();
       if (!e) return false;
       base = ast_arg_at(factor, 0);
       expo = *e;
       return true;
     }
-    if (factor.type() == NodeType::Add) {  // pow(base, 1) dobrado por fold_exact
+    if (factor.type() == identity_of(AlgebraicNodeType::Add)) {  // pow(base, 1) dobrado por fold_exact
       base = factor;
       expo = Rational(1);
       return true;
@@ -1502,9 +1511,9 @@ std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& fo
                                                             bool int_bounds) {
   bool linear = expr_equal(folded, index);  // k puro: a = 0
   Rational a(0);
-  if (folded.type() == NodeType::Add) {
+  if (folded.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> parts;
-    canon_flatten(folded, NodeType::Add, parts);
+    canon_flatten(folded, identity_of(AlgebraicNodeType::Add), parts);
     bool seen = false;
     bool ok = true;
     Rational total(0);
@@ -1563,7 +1572,7 @@ std::optional<ProductOutcome> evaluate_product_direct(const Expression& term,
 
 ProductOutcome evaluate_product(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper) {
-  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+  if (index.type() != identity_of(AtomicNodeType::Symbol) || term.is_null() || lower.is_null() || upper.is_null()) {
     ProductOutcome refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
@@ -1636,7 +1645,7 @@ Assumptions band(const Expression& r) {
 ConvergenceOutcome convergence_analysis(const Expression& term, const Expression& index,
                                         const Expression& lower, const Expression& upper,
                                         const Assumptions& hypotheses) {
-  if (index.type() != NodeType::Symbol || term.is_null() || lower.is_null() || upper.is_null()) {
+  if (index.type() != identity_of(AtomicNodeType::Symbol) || term.is_null() || lower.is_null() || upper.is_null()) {
     ConvergenceOutcome refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
@@ -1676,9 +1685,9 @@ ConvergenceOutcome convergence_analysis(const Expression& term, const Expression
   // Raiz: c^k · polinômio(k), c racional literal.
   {
     std::vector<Expression> factors;
-    canon_flatten(folded, NodeType::Mul, factors);
+    canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
     for (const Expression& factor : factors) {
-      if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 &&
+      if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
           expr_equal(ast_arg_at(factor, 1), index)) {
         const auto c = ast_arg_at(factor, 0).try_rational();
         if (!c) continue;
@@ -1711,7 +1720,7 @@ ConvergenceOutcome convergence_analysis(const Expression& term, const Expression
   // Comparação: multiplicador literal positivo de família conhecida.
   {
     std::vector<Expression> factors;
-    canon_flatten(folded, NodeType::Mul, factors);
+    canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
     Rational coeff(1);
     std::vector<Expression> rest;
     for (const Expression& factor : factors) {

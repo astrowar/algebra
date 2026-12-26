@@ -67,7 +67,7 @@ std::optional<PolyContext> canonicalize(const Expression& expr) {
  * @return true quando há Fn em qualquer profundidade.
  */
 bool has_elementary_fn(const Expression& expr) {
-  if (expr.type() == NodeType::Fn) return true;
+  if (expr.type() == identity_of(FunctionalNodeType::Fn)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (has_elementary_fn(ast_arg_at(expr, i))) return true;
   return false;
@@ -716,7 +716,7 @@ std::vector<Expression> monomial_list(const Expression& expression) {
  */
 std::vector<Expression> terms_list(const Expression& expression) {
   std::vector<Expression> terms;
-  canon_flatten(expression, NodeType::Add, terms);
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Add), terms);
   return terms;
 }
 

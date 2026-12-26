@@ -721,3 +721,66 @@ O princípio central desta arquitetura é:
 A estrutura matemática pertence ao NodeType. As características intrínsecas pertencem ao NodeProperties. As decisões operacionais pertencem aos algoritmos.
 
 Essa separação deve permitir que o CAS cresça em expressividade matemática sem transformar cada nova funcionalidade em uma expansão descontrolada da complexidade interna.
+---
+
+## Status de implementação (migração executada)
+
+Camadas 1–5 implementadas sobre o `NodeType` de armazenamento, que permanece
+como chave interna de `Node` (uniforme, §8) — `NodeIdentity` é derivada e
+validada, não um segundo armazenamento:
+
+- `include/symmath/core/node/node_family.hpp` — `NodeFamily` (10 famílias + sentinela `Count`).
+- `include/symmath/core/node/types/*_node.hpp` — um enum append-only por família
+  (com `Count`), com fábrica `identity_of(subtipo)`.
+- `include/symmath/core/node/node_identity.hpp` + `src/core/node/node_identity.cpp` —
+  `identity_of(NodeType)` / `node_type_of(NodeIdentity)` por tabela única,
+  `identity_of(Expression)`, nomes (`calculus.derivative`, ...) e hash de
+  `NodeIdentity`. Conversão reversa valida família/subtipo e recusa reservados:
+  nenhum `static_cast` identifica tipo sem validar a família.
+- `include/symmath/core/node/node_properties.hpp` + `src/core/node/node_properties.cpp` —
+  `NodeProperties` re-chaveada por `NodeIdentity` (sobrecargas por `NodeType`
+  delegam a `identity_of`). Flags decididas preservadas; reservados/inválidos
+  têm `NodeProperty::None`.
+- `tests/core_node_identity_test.cpp` (família `contract_core`): round-trip dos
+  18 tipos reais, reservados, nomes, hash e propriedades.
+
+Checklist §7: hashing/igualdade/ordem/serialização/impressão/clonagem/
+traversal/substituição/simplificação seguem sobre `NodeType` inalterado —
+inalterados de propósito nesta etapa; só despacho novo usa `NodeIdentity`.
+
+Etapa seguinte (fora desta migração): promover os subtipos RESERVADOS a nós
+reais — `Calculus::{Integral,Limit,Sum,Product,Series}`,
+`LinearAlgebra::{Matrix,Tensor}`, `Logic::{Boolean,Relation,LogicalOp}`,
+`Quantum::*` e `Numeric::SpecialFunction` — cada um exigindo reescrita dos
+algoritmos que hoje os codificam em `FnKind` (`Sum`/`Product`/`Ev*`,
+`IndefiniteIntegral`, `Matrix(...)` custom, `limit()`/`series()` como
+operações). A tabela de identidade/propriedades é o ponto único a estender.
+
+---
+
+## Migração executada (NodeType removido)
+
+O plano original desta seção previa uma camada aditiva. A migração foi
+executada na forma completa, quebrando a API:
+
+- `Node::type` é `NodeIdentity` (família + subtipo `std::uint16_t`). O enum
+  plano `NodeType` foi removido de `core/expression.hpp`; `Expression::type()`
+  devolve `NodeIdentity` e `Expression::family()` a família.
+- Enums por família em `include/symmath/core/node/types/*_node.hpp`
+  (append-only, com sentinela `Count`), `NodeFamily` em `node_family.hpp`,
+  predicados `is_kind`/`is_any_of` e famílias em `expression.hpp`.
+- `NodeProperties` chaveada por `NodeIdentity` (`core/node/node_properties.*`).
+- Promoção dos 9 tipos priorizados (§6): `Calculus::{Integral, Limit, Sum,
+  Product, Series}`, `LinearAlgebra::Matrix`, `Logic::{Boolean, Relation,
+  LogicalOp}` — fábricas `integral_term`, `make_sum`, `make_product`,
+  `series_term`, `matrix_node`, `cond_*`, `boolean_literal` em
+  `core/expression.hpp`. `FnKind::Ev*`, `Sum`, `Product` e
+  `IndefiniteIntegral` foram removidos; relações/lógicos agora vivem no
+  payload `RelationKind` do nó. Matrizes saíram de `Matrix(...)` custom para
+  `LinearAlgebra::Matrix` (linhas `List`).
+- `node_type_name`/`node_category(NodeType)` removidos; nomes via
+  `node_subtype_name`/`node_identity_name` (`core/node/node_identity.*`).
+- Restam reservados apenas: `Numeric::SpecialFunction` (vive em `FnKind`),
+  `LinearAlgebra::Tensor` e a família `Quantum` inteira — sem construtores.
+
+Validação: build `-j10` limpo e `ctest -j10` 45/45.

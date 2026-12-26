@@ -52,7 +52,7 @@ using Hits = std::vector<Rational>;   // expoentes racionais não-inteiros de um
  */
 bool collect_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
   if (expr.is_null()) return true;
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && !exponent->is_integer()) {
       if (!family) family = ast_arg_at(expr, 0);
@@ -116,7 +116,7 @@ Expression subst_radicals(const Expression& expr, const Expression& base, const 
     changed = changed || folded != arg;
     children.push_back(folded);
   }
-  if (expr.type() == NodeType::Pow && children.size() == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && children.size() == 2) {
     const auto exponent = children[1].try_rational();
     const bool root_hit = exponent && !exponent->is_integer() &&
                           expr_equal(children[0], base);
@@ -269,7 +269,7 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
  */
 void collect_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
   if (expr.is_null()) return;
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && !exponent->is_integer()) {
       for (const auto& seen : bases)
@@ -298,7 +298,7 @@ Expression subst_radical_base(const Expression& expr, const Expression& old_b,
     children.push_back(folded);
     changed = changed || folded != arg;
   }
-  if (expr.type() == NodeType::Pow && children.size() == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && children.size() == 2) {
     const auto exponent = children[1].try_rational();
     if (exponent && !exponent->is_integer() && exponent->denominator() == Integer(2) &&
         expr_equal(children[0], old_b)) {

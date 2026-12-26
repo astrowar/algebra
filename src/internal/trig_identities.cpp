@@ -85,8 +85,8 @@ constexpr PythagoreanRow k_pythagorean_table[] = {
  * @return Forma piragráfica equivalente, ou std::nullopt fora dessas potências de expoente 2.
  */
 std::optional<Expression> pythagorean_rule(const Expression& node) {
-  if (node.type() != NodeType::Pow) return std::nullopt;
-  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+  if (node.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
   if (!is_number(ast_arg_at(node, 1), 2)) return std::nullopt;
@@ -119,7 +119,7 @@ std::optional<Expression> tangent_quotient_rule(const Expression& node) {
  */
 bool has_identity_surface(const Expression& expression) {
   if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Fn && internal::covered_kind(expression.fn_kind())) return true;
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && internal::covered_kind(expression.fn_kind())) return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     if (has_identity_surface(ast_arg_at(expression, i))) return true;
   return false;
@@ -137,7 +137,7 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = pythagorean_rule(node)) return hit;   // casa em nós Pow
   if (auto hit = exp_power_rule(node, assumptions, budget)) return hit;
   if (auto hit = exp_product_rule(node, budget)) return hit;   // casa em nós Mul
-  if (node.type() != NodeType::Fn) return std::nullopt;
+  if (node.type() != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   /* ζ/ζ′/Γ/β/ψ/H não têm família (kFamilyNone), mas têm regra própria em
    * special_value_rule (Bernoulli/fatorial/digamma): consultar ANTES do gate. */
   if (node.fn_kind() == FnKind::Zeta || node.fn_kind() == FnKind::ZetaDeriv ||
@@ -153,7 +153,7 @@ std::optional<Expression> trig_id_node_rule(const Expression& node, const Assump
   if (auto hit = inverse_value_rule(node)) return hit;      // inversas trigonométricas notáveis
   if (auto hit = inverse_rule(node)) return hit;
   if (node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1 &&
-      (ast_arg_at(node, 0).type() == NodeType::Mul || ast_arg_at(node, 0).type() == NodeType::Pow))
+      (ast_arg_at(node, 0).type() == identity_of(AlgebraicNodeType::Mul) || ast_arg_at(node, 0).type() == identity_of(AlgebraicNodeType::Pow)))
     return log_decomposition(ast_arg_at(node, 0), assumptions, budget);
   if (auto hit = tangent_quotient_rule(node)) return hit;
   if (auto hit = hyperbolic_exp_rule(node)) return hit;
@@ -178,7 +178,7 @@ Expression trig_id_rewrite(const Expression& expression, const Assumptions& assu
   // [DEC-04=B] Composições função∘inversa precisam ver a forma NUA: descer nos filhos
   // primeiro desdobraria tan(x) em sin/cos (tangent_quotient_rule) e destruiria o padrão
   // arcTan∘tan — mesma racionalidade do pre-check piragráfico acima.
-  if (!expression.is_null() && expression.type() == NodeType::Fn)
+  if (!expression.is_null() && expression.type() == identity_of(FunctionalNodeType::Fn))
     if (const auto hit = inverse_composition_rule(expression, assumptions))
       return trig_id_rewrite(*hit, assumptions, budget);
   std::vector<Expression> children;

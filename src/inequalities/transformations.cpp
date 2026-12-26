@@ -257,7 +257,7 @@ RuleOutcome normalize_linear(const InequalityConstraint& constraint, const Expre
                              const Assumptions& hypotheses) {
   if (!is_valid_constraint(constraint))
     return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
-  if (var.is_null() || var.type() != NodeType::Symbol)
+  if (var.is_null() || var.type() != identity_of(AtomicNodeType::Symbol))
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
   if (!mentions(constraint.lhs, var) && !mentions(constraint.rhs, var))
     return refused(FailureKind::InvalidArgument, "variable_not_present", constraint);
@@ -463,7 +463,7 @@ RuleOutcome absolute_value_expansion(const InequalityConstraint& constraint,
     return refused(FailureKind::InvalidArgument, "constraint_invalid", constraint);
   // Padrão: Fn(Abs,{arg}) R q. Qualquer outro padrão => recusa nomeada (porta fechada).
   const Expression& lhs = constraint.lhs;
-  if (lhs.is_null() || lhs.type() != NodeType::Fn || lhs.fn_kind() != FnKind::Abs ||
+  if (lhs.is_null() || lhs.type() != identity_of(FunctionalNodeType::Fn) || lhs.fn_kind() != FnKind::Abs ||
       ast_arg_count(lhs) != 1)
     return refused(FailureKind::InvalidArgument, "abs_pattern_expected", constraint);
   const Expression arg = ast_arg_at(lhs, 0);

@@ -32,7 +32,7 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
   // do if, o vetor morre antes da leitura = heap-use-after-free (RED medido sob ASAN:
   // evidence/investigate-uaf/red_asan_pre_edit.log, READ size 8 em :770 liberado por :769).
   std::vector<Expression> factors;
-  if (term.type() == NodeType::Mul) {
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
     // [BUG-MATCH-SQUARED-LIFETIME] flatten_mul devolve o vetor POR VALOR: endereços tirados
     // dos elementos morreriam com o temporário ao fim do range-for — `body` leria memória
     // liberada (UB medido sob alocador de quarentena: bloco não-vivo em trig_identities.cpp:765).
@@ -47,11 +47,11 @@ bool match_squared(const Expression& term, FnKind kind, SquareHit& hit) {
     if (rest.size() != 1) return false;
     body = rest.front();
   }
-  if (body->type() != NodeType::Pow || ast_arg_count(*body) != 2 ||
+  if (body->type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(*body) != 2 ||
       !is_number(ast_arg_at(*body, 1), 2))
     return false;
   const Expression base = ast_arg_at(*body, 0);
-  if (base.type() != NodeType::Fn || base.fn_kind() != kind || ast_arg_count(base) != 1)
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || base.fn_kind() != kind || ast_arg_count(base) != 1)
     return false;
   hit = {coefficient, ast_arg_at(base, 0)};
   return true;

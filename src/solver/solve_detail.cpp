@@ -107,7 +107,7 @@ Expression combine_signed(const Rational& real_part, const Expression& term, boo
  * @return par (re + i·im, re − i·im).
  */
 std::vector<Expression> conjugate_pair(const Expression& re_expr, const Expression& imag) {
-  const Expression neg_imag = imag.type() == NodeType::Rational
+  const Expression neg_imag = imag.type() == identity_of(NumericNodeType::Rational)
                                   ? canon_rat_expr(canon_rat_neg(imag.rational_value()))
                                   : -imag;
   return {complex_number(re_expr, imag), complex_number(re_expr, neg_imag)};
@@ -159,13 +159,13 @@ namespace {
 std::optional<std::pair<long long, Expression>> read_x_term(const Expression& term,
                                                             const Expression& var) {
   std::vector<Expression> factors;
-  if (term.type() == NodeType::Mul) canon_flatten(term, NodeType::Mul, factors);
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   else factors.push_back(term);
   long long degree = 0;
   std::vector<Expression> coefficient;
   for (const Expression& factor : factors) {
     if (factor == var) { ++degree; continue; }
-    const bool x_power = factor.type() == NodeType::Pow && ast_arg_at(factor, 0) == var;
+    const bool x_power = factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_at(factor, 0) == var;
     if (x_power) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (!exponent || !exponent->is_integer()) return std::nullopt;
@@ -189,7 +189,7 @@ std::optional<std::pair<long long, Expression>> read_x_term(const Expression& te
  * @return true somente para o racional 1.
  */
 bool is_rational_one(const Expression& value) {
-  return value.type() == NodeType::Rational && value.rational_value() == Rational{1};
+  return value.type() == identity_of(NumericNodeType::Rational) && value.rational_value() == Rational{1};
 }
 
 // SLD-07 — DISTRIBUIÇÃO ESTRUTURAL de somas/produtos/potências em monômios (grau ≤ 2) com
@@ -251,7 +251,7 @@ std::optional<Monomials> read_power_monomials(const Expression& node, const Expr
  */
 std::optional<Monomials> read_product_monomials(const Expression& node, const Expression& var) {
   std::vector<Expression> factors;
-  canon_flatten(node, NodeType::Mul, factors);
+  canon_flatten(node, identity_of(AlgebraicNodeType::Mul), factors);
   Monomials product{{{0, {}}}};
   for (const Expression& factor : factors) {
     const auto read = read_poly_monomials(factor, var);
@@ -270,9 +270,9 @@ std::optional<Monomials> read_product_monomials(const Expression& node, const Ex
  * @return monômios por grau, ou nullopt quando a forma não é polinomial na variável.
  */
 std::optional<Monomials> read_poly_monomials(const Expression& node, const Expression& var) {
-  if (node.type() == NodeType::Add) {
+  if (node.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> parts;
-    canon_flatten(node, NodeType::Add, parts);
+    canon_flatten(node, identity_of(AlgebraicNodeType::Add), parts);
     Monomials sum;
     for (const Expression& part : parts) {
       const auto read = read_poly_monomials(part, var);
@@ -281,8 +281,8 @@ std::optional<Monomials> read_poly_monomials(const Expression& node, const Expre
     }
     return sum;
   }
-  if (node.type() == NodeType::Mul) return read_product_monomials(node, var);
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2)
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) return read_product_monomials(node, var);
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2)
     return read_power_monomials(node, var);
   if (node == var) return Monomials{{{1, {}}}};
   if (!mentions(node, var)) return Monomials{{{0, {node}}}};
@@ -318,7 +318,7 @@ std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
 std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
                                                         const Expression& var) {
   std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
   std::vector<Expression> coeffs(3);   // grau crescente; null == coeficiente zero ausente
   for (const Expression& term : terms) {
     if (is_zero_term(term)) continue;
@@ -338,7 +338,7 @@ std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
  * @return true somente para o racional zero.
  */
 bool is_structural_zero(const Expression& value) {
-  return value.type() == NodeType::Rational && value.rational_value().is_zero();
+  return value.type() == identity_of(NumericNodeType::Rational) && value.rational_value().is_zero();
 }
 
 // Pecas compartilhadas de Bhaskara: denominador 2A e termo cruzado 4AC — fonte unica da
@@ -354,13 +354,13 @@ struct BhaskaraParts {
  * @return produto com fatores racionais fundidos, ou a expressão intacta quando não é produto.
  */
 Expression rationalize_product(const Expression& expr) {
-  if (expr.type() != NodeType::Mul) return expr;
+  if (expr.type() != identity_of(AlgebraicNodeType::Mul)) return expr;
   std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
   Rational product{1};
   std::vector<Expression> others;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Rational) {
+    if (factor.type() == identity_of(NumericNodeType::Rational)) {
       product = canon_rat_mul(product, factor.rational_value());
     } else {
       others.push_back(factor);
@@ -379,13 +379,13 @@ Expression rationalize_product(const Expression& expr) {
  * @return expressão negada.
  */
 Expression negate_clean(const Expression& expr) {
-  if (expr.type() == NodeType::Rational)
+  if (expr.type() == identity_of(NumericNodeType::Rational))
     return canon_rat_expr(canon_rat_neg(expr.rational_value()));
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(expr, NodeType::Mul, factors);
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
     for (Expression& factor : factors) {
-      if (factor.type() == NodeType::Rational) {
+      if (factor.type() == identity_of(NumericNodeType::Rational)) {
         factor = canon_rat_expr(canon_rat_neg(factor.rational_value()));
         return rationalize_product(make_mul(factors));
       }
@@ -401,7 +401,7 @@ Expression negate_clean(const Expression& expr) {
  * @return quociente.
  */
 Expression divide_by(const Expression& expr, const Expression& denominator) {
-  if (denominator.type() == NodeType::Rational) {
+  if (denominator.type() == identity_of(NumericNodeType::Rational)) {
     if (denominator.rational_value() == Rational{1}) return expr;
     const auto reciprocal = canon_rat_div(Rational{1}, denominator.rational_value());
     if (reciprocal)
@@ -416,18 +416,18 @@ Expression divide_by(const Expression& expr, const Expression& denominator) {
  * @return raiz quadrada com fator quadrado racional extraído quando aplicável; formal caso contrário.
  */
 Expression simplified_sqrt(const Expression& disc) {
-  if (disc.type() == NodeType::Rational) {
+  if (disc.type() == identity_of(NumericNodeType::Rational)) {
     if (disc.rational_value().is_negative()) return sqrt(disc);
     if (const auto root = signed_sqrt(Rational{1}, disc.rational_value())) return *root;
     return sqrt(disc);
   }
-  if (disc.type() == NodeType::Mul) {
+  if (disc.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(disc, NodeType::Mul, factors);
+    canon_flatten(disc, identity_of(AlgebraicNodeType::Mul), factors);
     Rational product{1};
     std::vector<Expression> others;
     for (const Expression& factor : factors) {
-      if (factor.type() == NodeType::Rational) {
+      if (factor.type() == identity_of(NumericNodeType::Rational)) {
         product = canon_rat_mul(product, factor.rational_value());
       } else {
         others.push_back(factor);
@@ -438,7 +438,7 @@ Expression simplified_sqrt(const Expression& disc) {
         // Só extrai quando sqrt(P) é RACIONAL (P quadrado perfeito): sqrt(4*a) = 2*sqrt(a).
         // Se sqrt(P) é radical (ex.: sqrt(22/5) = sqrt(110)/5), extrair quebra o radical
         // em dois (sqrt(110) * sqrt(a)) — fica um único sqrt sobre o produto racionalizado.
-        if (root->type() == NodeType::Rational) {
+        if (root->type() == identity_of(NumericNodeType::Rational)) {
           const Expression rest = others.size() == 1 ? others.front() : make_mul(others);
           return make_mul({*root, sqrt(rest)});
         }
@@ -457,16 +457,16 @@ Expression simplified_sqrt(const Expression& disc) {
  */
 Expression sqrt_over_rational_denominator(const Expression& disc,
                                           const Expression& denominator) {
-  if (denominator.type() != NodeType::Rational || denominator.rational_value().is_zero())
+  if (denominator.type() != identity_of(NumericNodeType::Rational) || denominator.rational_value().is_zero())
     return divide_by(simplified_sqrt(disc), denominator);
   const Rational den = denominator.rational_value();
   const Rational den_sq = canon_rat_mul(den, den);
-  if (disc.type() == NodeType::Rational) {
+  if (disc.type() == identity_of(NumericNodeType::Rational)) {
     if (const auto q = canon_rat_div(disc.rational_value(), den_sq))
       return simplified_sqrt(canon_rat_expr(*q));
     return divide_by(simplified_sqrt(disc), denominator);
   }
-  if (disc.type() == NodeType::Mul) {
+  if (disc.type() == identity_of(AlgebraicNodeType::Mul)) {
     if (const auto reciprocal_sq = canon_rat_div(Rational{1}, den_sq))
       return simplified_sqrt(rationalize_product(make_mul({disc, canon_rat_expr(*reciprocal_sq)})));
   }
@@ -541,7 +541,7 @@ struct CasusMatch {
  * @param out vetor de saída que recebe as folhas de símbolo
  */
 void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out) {
-  if (node.type() == NodeType::Symbol) {
+  if (node.type() == identity_of(AtomicNodeType::Symbol)) {
     if (std::find(out.begin(), out.end(), node) == out.end()) out.push_back(node);
     return;
   }
@@ -555,7 +555,7 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
  * @return true quando há folha numérica em qualquer profundidade.
  */
 bool contains_numeric_leaf(const Expression& node) {
-  if (node.type() == NodeType::Numeric) return true;
+  if (node.type() == identity_of(NumericNodeType::Approximate)) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     if (contains_numeric_leaf(ast_arg_at(node, ast_arg_i))) return true;
   }
@@ -813,7 +813,7 @@ namespace {
  */
 std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Expression& var) {
   constexpr std::size_t kDegreeSaturation = 100000;
-  if (expr.type() == NodeType::Add) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     std::size_t degree = 0;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
       const auto child = exact_degree_in_var(ast_arg_at(expr, ast_arg_i), var);
@@ -822,7 +822,7 @@ std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Exp
     }
     return degree;
   }
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::size_t degree = 0;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
       const auto child = exact_degree_in_var(ast_arg_at(expr, ast_arg_i), var);
@@ -832,7 +832,7 @@ std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Exp
     }
     return degree;
   }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (!exponent || !exponent->is_integer() || exponent->is_negative() ||
         !exponent->numerator().fits_long_long())
@@ -845,9 +845,9 @@ std::optional<std::size_t> exact_degree_in_var(const Expression& expr, const Exp
       return std::nullopt;
     return e * *base_degree;
   }
-  if (expr.type() == NodeType::Symbol) return expr_equal(expr, var) ? std::size_t{1} : std::size_t{0};
-  if (expr.type() == NodeType::Rational || expr.type() == NodeType::Constant ||
-      expr.type() == NodeType::Extended)
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return expr_equal(expr, var) ? std::size_t{1} : std::size_t{0};
+  if (expr.type() == identity_of(NumericNodeType::Rational) || expr.type() == identity_of(AtomicNodeType::Constant) ||
+      expr.type() == identity_of(NumericNodeType::Extended))
     return std::size_t{0};
   return std::nullopt;  // Fn e demais cabeçalhos: grau desconhecido
 }
@@ -889,7 +889,7 @@ constexpr std::size_t kMaxRationalDenominators = 64;
  */
 std::optional<std::vector<Expression>> collect_denominator_bases(const Expression& node) {
   std::vector<Expression> out;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     const auto exponent = ast_arg_at(node, 1).try_rational();
     if (exponent && exponent->is_integer() && exponent->is_negative()) {
       const Expression base = ast_arg_at(node, 0);   // cópia: args() devolve vetor temporário
@@ -957,7 +957,7 @@ std::optional<DensePoly> normalize_monic(DensePoly poly) {
 }
 
 std::optional<RootOfParts> root_of_parts(const Expression& node) {
-  if (node.is_null() || node.type() != NodeType::RootOf) return std::nullopt;
+  if (node.is_null() || node.type() != identity_of(AlgebraicNodeType::RootOf)) return std::nullopt;
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).is_null()) return std::nullopt;
   const auto index = ast_arg_at(node, 1).try_rational();
   if (!index || !index->is_integer() || !index->numerator().fits_long_long())

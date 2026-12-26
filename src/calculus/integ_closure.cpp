@@ -52,7 +52,7 @@ std::size_t orbit_node_count(const Expression& node) {
  */
 bool has_exp_family(const Expression& node) {
   if (node.is_null()) return false;
-  if (node.type() == NodeType::Fn &&
+  if (node.type() == identity_of(FunctionalNodeType::Fn) &&
       internal::fn_in_family(node.fn_kind(), internal::kTranscendentalSurface))
     return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
@@ -68,7 +68,7 @@ bool has_exp_family(const Expression& node) {
  */
 std::vector<Expression> additive_terms(const Expression& expr) {
   std::vector<Expression> terms;
-  if (expr.type() == NodeType::Add) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
       const Expression arg = ast_arg_at(expr, ast_arg_i);
       terms.push_back(arg);
@@ -85,7 +85,7 @@ std::vector<Expression> additive_terms(const Expression& expr) {
  */
 bool split_term(const Expression& term, Rational& coeff, Expression& atom) {
   coeff = Rational{1};
-  if (term.type() != NodeType::Mul) {
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) {
     const auto literal = term.try_rational();
     if (literal) { coeff = *literal; atom = term; return true; }   // constante é átomo próprio
     atom = term;

@@ -54,8 +54,8 @@ bool publishes_peelable_form(const Assumptions& conditions, std::string* offende
 // --- Pin direto da regra compartilhada (sem passar por motor) -------------------------------
 void scenario_peel_unitario() {
   // Premissa estrutural: sqrt(b) É uma potencia de expoente racional 1/2 — sem isso o pin abaixo
-  // seria sobre outra coisa (medido: NodeType::Pow com dois argumentos).
-  check(sqrt(K()).type() == NodeType::Pow && ast_arg_count(sqrt(K())) == 2u,
+  // seria sobre outra coisa (medido: identity_of(AlgebraicNodeType::Pow) com dois argumentos).
+  check(sqrt(K()).type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(sqrt(K())) == 2u,
         "[canon-nonzero] premissa: sqrt(k) e represented como Pow(base, 1/2)");
   check(symmath::detail::peel_nonzero_subject(sqrt(K())) == K(),
         "[canon-nonzero] peel: sqrt(k) -> k (mesma regra do calculus, commit 632e9c6)");

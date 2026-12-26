@@ -62,7 +62,7 @@ struct NamedPredicate {
 
 struct Pattern {
   PatternKind kind = PatternKind::Any;
-  NodeType target = NodeType::Rational;      // quando kind == OfType
+  NodeIdentity target = identity_of(NumericNodeType::Rational);      // quando kind == OfType
   Identifier name;                          // quando kind == Variable / Conditional
   std::vector<Pattern> parts;               // Alternative / OptionalPart / SequenceAny
   PatternTest test;                         // Conditional / Satisfying
@@ -80,10 +80,10 @@ struct Pattern {
 SYMMATH_API Pattern any();                                        // _
 /**
  * @details Cria um padrão que casa somente nós de um tipo.
- * @param target NodeType exigido.
+ * @param target NodeIdentity exigido.
  * @return Padrão OfType para o tipo indicado.
  */
-SYMMATH_API Pattern of_type(NodeType target);                     // _Add, _Rational, ...
+SYMMATH_API Pattern of_type(NodeIdentity target);                     // _Add, _Rational, ...
 /**
  * @details Cria um padrão que captura uma subárvore sob um nome.
  * @param name Nome da ligação capturada.

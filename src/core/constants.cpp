@@ -4,7 +4,7 @@
 namespace symmath {
 
 bool is_constant_named(const Expression& expression, std::string_view name) {
-  if (expression.is_null() || expression.type() != NodeType::Constant) return false;
+  if (expression.is_null() || expression.type() != identity_of(AtomicNodeType::Constant)) return false;
   return expression.symbol_identity().text() == std::string_view(name);
 }
 

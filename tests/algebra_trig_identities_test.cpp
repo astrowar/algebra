@@ -25,7 +25,7 @@ double rat_double(const Rational& value) {
 }
 
 double fn_double(FnKind kind, double value) {
-  switch (kind) {
+  
     case FnKind::Sin: return std::sin(value);
     case FnKind::Cos: return std::cos(value);
     case FnKind::Tan: return std::tan(value);
@@ -37,36 +37,51 @@ double fn_double(FnKind kind, double value) {
     case FnKind::Sinh: return std::sinh(value);
     case FnKind::Cosh: return std::cosh(value);
     case FnKind::Tanh: return std::tanh(value);
-    default: return std::nan("");
+    
+  } else { return std::nan("");
+  
   }
 }
 
 double neval(const Expression& expression, double x, double y = 0.0) {
   const auto args = expression.args();
-  switch (expression.type()) {
-    case NodeType::Rational: return rat_double(expression.rational_value());
-    case NodeType::Symbol:
+  
+    
+  if (is_kind(expression.type(), NumericNodeType::Rational)) { return rat_double(expression.rational_value());
+    
+  }
+  else if (is_kind(expression.type(), AtomicNodeType::Symbol)) {
       if (expression == X()) return x;
       if (expression == Y()) return y;
       return std::nan("");
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Add)) { {
       double total = 0.0;
       for (const Expression& term : args) total += neval(term, x, y);
       return total;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) { {
       double product = 1.0;
       for (const Expression& factor : args) product *= neval(factor, x, y);
       return product;
     }
-    case NodeType::Pow:
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
       return args.size() == 2 ? std::pow(neval(args[0], x, y), neval(args[1], x, y))
                               : std::nan("");
-    case NodeType::Fn:
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
       return args.size() == 1 ? fn_double(expression.fn_kind(), neval(args[0], x, y))
                               : std::nan("");
-    default:
+    
+  } else {
       return std::nan("");
+  
   }
 }
 
@@ -307,7 +322,7 @@ void test_dec06_fabricas_acucar() {
   check(csc(X()) == pow(sin(X()), number(-1)), "CSC: csc(x) ≡ pow(sin x,−1)");
   check(sech(Y()) == pow(cosh(Y()), number(-1)), "SECH: sech(y) ≡ pow(cosh y,−1)");
   check(csch(Y()) == pow(sinh(Y()), number(-1)), "CSCH: csch(y) ≡ pow(sinh y,−1)");
-  check(sec(X()).type() == NodeType::Pow && sec(X()).fn_kind() == FnKind::None,
+  check(sec(X()).type() == identity_of(AlgebraicNodeType::Pow) && sec(X()).fn_kind() == FnKind::None,
         "DEC-06: sec(x) é nó Pow sem FnKind dedicado (não há kind Sec na AST)");
   check_dump(sec(X()), "pow(cos(x),-1)", "impressão canônica de sec(x)");
   check_dump(csch(Y()), "pow(sinh(y),-1)", "impressão canônica de csch(y)");

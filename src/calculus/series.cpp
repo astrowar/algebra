@@ -120,7 +120,7 @@ struct PowerPair {
  * @note Sem isso, x·x e x² ficam estruturalmente distintos e a fusão não dispara em argumentos escalados (medido: arcsin(x/2) crescia ≈×3,5 por ordem). expand é identidade algébrica exata (distributividade), então não altera VALOR nenhum — só a forma comparada.
  */
 Expression canonical_base(const Expression& base) {
-  if (base.type() != NodeType::Add && base.type() != NodeType::Mul)
+  if (base.type() != identity_of(AlgebraicNodeType::Add) && base.type() != identity_of(AlgebraicNodeType::Mul))
     return base;
   return calc_detail::fold_exact(expand(base));
 }
@@ -167,7 +167,7 @@ bool base_positive_at(const Expression& base, BranchCtx& ctx) {
  */
 std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, BranchCtx& ctx) {
   const auto opaque = std::vector<PowerPair>{PowerPair{canonical_base(factor), Rational{1}}};
-  if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2)
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
     return opaque;
   const auto exponent = ast_arg_at(factor, 1).try_rational();
   if (!exponent) return opaque;
@@ -189,39 +189,16 @@ std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, Br
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
 bool collect_window_ok(const Expression& expr) {
-  switch (expr.type()) {
-    case NodeType::Rational:
-    case NodeType::Symbol:
-    case NodeType::Constant:
-    case NodeType::Pow:
-    case NodeType::Mul:
-    case NodeType::Add:
-    case NodeType::Fn:
-      break;
+  
+    
+  if (is_any_of(expr.type(), NumericNodeType::Rational, FunctionalNodeType::Fn)) {
+      
 
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
       return false;
+  
   }
   const std::size_t arg_count = ast_arg_count(expr);
   for (std::size_t i = 0; i < arg_count; ++i)
@@ -238,10 +215,10 @@ bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>
                  std::size_t pair_budget, BranchCtx& ctx) {
   coeff = Rational{1};
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(term);
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Rational) {
+    if (factor.type() == identity_of(NumericNodeType::Rational)) {
       coeff = canon_rat_mul(coeff, factor.rational_value());
       continue;
     }
@@ -288,7 +265,7 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
   constexpr std::size_t kPairBudget = 512;
   if (!collect_window_ok(expr)) return expr;
   std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
   if (terms.empty()) terms.push_back(expr);
   std::vector<Rational> coeffs;
   std::vector<std::vector<PowerPair>> shapes;
@@ -321,7 +298,7 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
  */
 bool series_coefficient_ok(const Expression& value) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
-  if (value.type() == NodeType::Fn) return false;          // fatia estreita TRG-03d: sem Fn aplicado
+  if (value.type() == identity_of(FunctionalNodeType::Fn)) return false;          // fatia estreita TRG-03d: sem Fn aplicado
   const std::size_t arg_count = ast_arg_count(value);
   for (std::size_t i = 0; i < arg_count; ++i)
     if (!series_coefficient_ok(ast_arg_at(value, i))) return false;
@@ -371,7 +348,7 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
                                                  const Expression& x0) {
   if (node.is_null()) return 0;
   long long occurrences = 0;
-  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Log && ast_arg_count(node) == 1) {
     const auto arg_at_point = calc_detail::eval_at(ast_arg_at(node, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) ++occurrences;
   }
@@ -391,7 +368,7 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
 bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
                                    const Expression& x0) {
   if (e.is_null()) return false;
-  if (e.type() == NodeType::Fn && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
+  if (e.type() == identity_of(FunctionalNodeType::Fn) && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
     const auto arg_at_point = calc_detail::eval_at(ast_arg_at(e, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) return true;   // átomo inválido: conta-as-ocorrências
   }
@@ -437,7 +414,7 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
  */
 std::optional<std::vector<Expression>> build_terms(const Expression& f, const Expression& x,
                                                    const Expression& x0, long long order) {
-  const bool at_zero = x0.type() == NodeType::Rational && x0.rational_value().is_zero();
+  const bool at_zero = x0.type() == identity_of(NumericNodeType::Rational) && x0.rational_value().is_zero();
   if (at_zero)
     if (const auto fast = polynomial_terms(f, x, order)) {
       TRACE_STEP("series/terms", f, list(*fast),
@@ -496,13 +473,13 @@ struct DenomFactor {
 std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quotient_shape(
     const Expression& f) {
   std::vector<Expression> factors;
-  canon_flatten(f, NodeType::Mul, factors);
-  if (factors.empty() && f.type() != NodeType::Pow) return std::nullopt;
+  canon_flatten(f, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.empty() && f.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
   if (factors.empty()) factors.push_back(f);
   std::vector<Expression> numer;          // vazio ≡ numerador 1
   std::vector<DenomFactor> denom;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto power = ast_arg_at(factor, 1).try_rational();
       if (power && power->is_negative()) {
         if (!power->is_integer()) return std::nullopt;   // Puiseux: fora deste canal
@@ -640,10 +617,10 @@ struct ResidualInfo {
  */
 std::optional<ResidualInfo> find_residual(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
-  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) {
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::BigO) {
     if (ast_arg_count(expression) == 1) {
       const Expression first = ast_arg_at(expression, 0);
-      if (first.type() == NodeType::Pow) {
+      if (first.type() == identity_of(AlgebraicNodeType::Pow)) {
         if (const auto power = int_literal(ast_arg_at(first, 1)))
           return ResidualInfo{ast_arg_at(first, 0), *power};
       }
@@ -662,8 +639,8 @@ std::optional<ResidualInfo> find_residual(const Expression& expression) {
  */
 Expression strip_residual(const Expression& expression) {
   if (expression.is_null()) return expression;
-  if (expression.type() == NodeType::Fn && expression.fn_kind() == FnKind::BigO) return Expression();
-  if (expression.type() != NodeType::Add && expression.type() != NodeType::Mul)
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::BigO) return Expression();
+  if (expression.type() != identity_of(AlgebraicNodeType::Add) && expression.type() != identity_of(AlgebraicNodeType::Mul))
     return expression;
   std::vector<Expression> kept;
   bool changed = false;
@@ -710,12 +687,12 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
   long long exponent = 0;
   bool seen = false;
   std::vector<Expression> factors;
-  canon_flatten(child, NodeType::Mul, factors);
+  canon_flatten(child, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(child);
   for (const Expression& factor : factors) {
     if (factor == base) { exponent += 1; seen = true; continue; }
     if (const auto q = factor.try_rational()) { acc = canon_rat_mul(acc, *q); seen = true; continue; }
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2 && ast_arg_at(factor, 0) == base) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 && ast_arg_at(factor, 0) == base) {
       const auto power = int_literal(ast_arg_at(factor, 1));
       if (!power) return std::nullopt;
       exponent += *power;
@@ -836,7 +813,7 @@ SeriesData integrate_series(const SeriesData& data) {
     return result;
   }
   std::vector<Expression> children;
-  canon_flatten(known_body(data.expression), NodeType::Add, children);
+  canon_flatten(known_body(data.expression), identity_of(AlgebraicNodeType::Add), children);
   std::vector<Expression> terms;
   for (const Expression& child : children) {
     const auto mono = monomial_on_base(child, residual->term);
@@ -885,7 +862,7 @@ SeriesData differentiate_series(const SeriesData& data) {
     return result;
   }
   std::vector<Expression> children;
-  canon_flatten(known_body(data.expression), NodeType::Add, children);
+  canon_flatten(known_body(data.expression), identity_of(AlgebraicNodeType::Add), children);
   std::vector<Expression> terms;
   for (const Expression& child : children) {
     const auto mono = monomial_on_base(child, residual->term);
@@ -973,9 +950,9 @@ constexpr long long kMaxScaleCap = 2048;
  * @return Structural, Plain ou NonStructural conforme a forma do expoente.
  */
 ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, Rational& scale) {
-  if (expo.type() != NodeType::Mul) return ScaleRead::Plain;
+  if (expo.type() != identity_of(AlgebraicNodeType::Mul)) return ScaleRead::Plain;
   std::vector<Expression> parts;
-  canon_flatten(expo, NodeType::Mul, parts);
+  canon_flatten(expo, identity_of(AlgebraicNodeType::Mul), parts);
   Rational mult(1);
   bool index_seen = false;
   bool symbolic_coeff = false;
@@ -1012,11 +989,11 @@ ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, 
 std::optional<GeometricReading> read_geometric(const Expression& folded_term,
                                                const Expression& index) {
   std::vector<Expression> summands;
-  canon_flatten(folded_term, NodeType::Add, summands);
+  canon_flatten(folded_term, identity_of(AlgebraicNodeType::Add), summands);
   if (summands.empty()) summands.push_back(folded_term);
   if (summands.size() > 1) return std::nullopt;             // soma de termos: fora da fatia
   std::vector<Expression> factors;
-  canon_flatten(summands.front(), NodeType::Mul, factors);
+  canon_flatten(summands.front(), identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(summands.front());
   GeometricReading reading{};
   std::vector<Expression> rest;
@@ -1029,7 +1006,7 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
       reading.poly_factor = true;
       continue;
     }
-    const bool is_pow = factor.type() == NodeType::Pow && ast_arg_count(factor) == 2;
+    const bool is_pow = factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2;
     const bool is_power_of_index = is_pow && expr_equal(ast_arg_at(factor, 1), index);
     Rational scale(1);
     bool scaled_hit = false;
@@ -1322,7 +1299,7 @@ SeriesSumOutcome split_published(const Rational& total, std::vector<Expression> 
 std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const Expression& index,
                                                 long long start, const Assumptions& hypotheses) {
   std::vector<Expression> summands;
-  canon_flatten(folded, NodeType::Add, summands);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Add), summands);
   if (summands.size() < 2) return std::nullopt;   // caso único: caminho existente segue intacto
   SplitAccumulator acc;
   bool unproven = false;
@@ -1354,7 +1331,7 @@ std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const 
 
 SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
                             const Expression& lower, const Assumptions& hypotheses) {
-  if (index.type() != NodeType::Symbol)
+  if (index.type() != identity_of(AtomicNodeType::Symbol))
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::InvalidArgument);
   const auto start = validated_start(lower.is_null() ? number(0) : lower);
   if (!start)

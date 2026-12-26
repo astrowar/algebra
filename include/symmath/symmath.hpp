@@ -24,6 +24,8 @@
 #include "symmath/core/integer.hpp"
 #include "symmath/core/machine_precision.hpp"
 #include "symmath/core/rational_value.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node/node_properties.hpp"
 #include "symmath/core/node_invariants.hpp"
 #include "symmath/core/symbol.hpp"
 

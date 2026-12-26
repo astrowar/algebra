@@ -2,7 +2,7 @@
 //
 // CONTRATO CENTRAL (ausência sobre palpite, como no resto da casa): uma somatória que o
 // motor não prova em forma fechada NÃO vira aproximação nem erro — ela é PRESERVADA como
-// nó `FnKind::Sum` (evaluate_sum devolve status UnevaluatedPreserved com `value` = o nó).
+// nó `Calculus::Sum` (evaluate_sum devolve status UnevaluatedPreserved com `value` = o nó).
 // Divergente provado nunca vira número: value nulo + status Divergent nomeado.
 // Famílias fechadas (prova elementar, verificadas contra o Mathematica):
 //   finitas: polinômios em k até grau 7 (Faulhaber, G&R 0.121), geométricas e
@@ -11,7 +11,7 @@
 //   hockey-stick), constantes; infinitas: geométrica via series_sum (DEC-32, hipóteses
 //   declaradas), p-séries com ζ(2m) m≤5, alternada 1/k → ln 2, 1/k! → e, telescópio com
 //   resíduo → 0. Fora dessas famílias ⇒ preservação, nunca valor plausível.
-// Nó: make_sum(termo, índice, inf, sup) = Fn(Sum, {termo, list{índice, inf, sup}});
+// Nó: sum_node(termo, índice, inf, sup) = Calculus::Sum {termo, list{índice, inf, sup}};
 // limites simbólicos são aceitos (sup = símbolo n, sup = ∞ via positive_infinity()).
 #pragma once
 #include "symmath/core/api.hpp"
@@ -35,7 +35,7 @@ struct SumRange {
  * @details Construtores de nó (sem avaliação): o termo fica intacto até evaluate_sum/evaluate_product.
  * @return Result com o valor ou Error com falha estrutural.
  */
-SYMMATH_API Result<Expression> make_sum(const Expression& term, const Expression& index,
+SYMMATH_API Result<Expression> sum_node(const Expression& term, const Expression& index,
                                 const Expression& lower, const Expression& upper);
 /**
  * @details Constrói o nó de produtório Π term(index) sem avaliar.
@@ -45,7 +45,7 @@ SYMMATH_API Result<Expression> make_sum(const Expression& term, const Expression
  * @param upper limite superior
  * @return Result com o nó construído ou recusa nomeada de entrada inválida.
  */
-SYMMATH_API Result<Expression> make_product(const Expression& term, const Expression& index,
+SYMMATH_API Result<Expression> product_node(const Expression& term, const Expression& index,
                                     const Expression& lower, const Expression& upper);
 /**
  * @details Coeficiente binomial C(n, k) como átomo tipado FnKind::Binomial (sem avaliação).

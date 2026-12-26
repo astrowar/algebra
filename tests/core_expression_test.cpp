@@ -26,27 +26,27 @@ void test_builders_operadores() {
   check(make_add({X(), Y()}) == add({X(), Y()}), "make_add == add");
   check(make_mul({X(), Y()}) == mul({X(), Y()}), "make_mul == mul");
   check_dump(pow(X(), 3), "pow(x,3)", "pow com expoente inteiro");
-  check(((X() + 1) * (X() - 1)).type() == NodeType::Mul, "operador * produz Mul diretamente");
-  check((N(1) / X()).type() == NodeType::Mul, "divisão é produto por potência negativa");
+  check(((X() + 1) * (X() - 1)).type() == identity_of(AlgebraicNodeType::Mul), "operador * produz Mul diretamente");
+  check((N(1) / X()).type() == identity_of(AlgebraicNodeType::Mul), "divisão é produto por potência negativa");
 }
 
 // Acessores estruturais: o ciclo type/args/head/rebuild fecha em reconstruir-é-igual.
 void test_nos_estruturais() {
   const Expression expression = add({X(), Y()});
-  check(expression.type() == NodeType::Add, "type() reporta o nó direto");
+  check(expression.type() == identity_of(AlgebraicNodeType::Add), "type() reporta o nó direto");
   check(expression.args().size() == 2, "args() devolve operandos diretos");
   check(count_nodes(pow(add({X(), N(1)}), 3)) == 5, "count_nodes conta a árvore completa (5 nós, à mão)");
-  check(expression_head(add({X(), N(1)})) == NodeType::Add, "expression_head expõe o cabeçalho tipado");
-  check(rebuild(NodeType::Add, expression.args()) == expression, "rebuild reconstrói o mesmo nó");
+  check(expression_head(add({X(), N(1)})) == identity_of(AlgebraicNodeType::Add), "expression_head expõe o cabeçalho tipado");
+  check(rebuild(identity_of(AlgebraicNodeType::Add), expression.args()) == expression, "rebuild reconstrói o mesmo nó");
 }
 
 // Nós especiais: list/hold/inactive são espécies próprias e distinguíveis entre si.
 void test_nos_especiais() {
   check(is_list(list({X(), Y()})) && list({X(), Y()}).args().size() == 2, "list é nó próprio");
   const Expression held = hold(HoldKind::All, {X()});
-  check(held.type() == NodeType::Hold && is_held(held), "hold preserva forma e variante tipada");
+  check(held.type() == identity_of(EvaluationNodeType::Hold) && is_held(held), "hold preserva forma e variante tipada");
   check(hold_kind_of(held) == HoldKind::All, "hold_kind_of recupera a variante (HoldKind::All)");
-  check(inactive(pow(X(), 2)).type() == NodeType::Inactive, "inactive é nó próprio");
+  check(inactive(pow(X(), 2)).type() == identity_of(EvaluationNodeType::Inactive), "inactive é nó próprio");
   check(is_inactive(inactive(X())), "is_inactive distingue inactive de hold");
 }
 
@@ -71,9 +71,9 @@ void test_funcoes_indefinidas_e_lambda() {
   check(is_custom_function(custom), "custom_function é nó Fn com identidade");
   check(custom_function_name(custom) == f, "identidade recuperável por função dedicada");
   const Expression applied = apply_to_args(custom, list({X(), Y()}));
-  check(applied.type() == NodeType::Apply, "apply_to_args usa os ARGUMENTOS do alvo");
+  check(applied.type() == identity_of(FunctionalNodeType::Apply), "apply_to_args usa os ARGUMENTOS do alvo");
   const Expression lam = lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)}));
-  check(lam.type() == NodeType::Lambda, "lambda construída com parâmetros tipados");
+  check(lam.type() == identity_of(FunctionalNodeType::Lambda), "lambda construída com parâmetros tipados");
 }
 
 // Pureza construtiva (contrato funcional C1): consumers não mutam o argumento; sem estado global.
@@ -136,7 +136,7 @@ void test_gr_f1_contrato_try_fn_kind() {
 }
 
 // --- [B2] acessório defensivo `try_numeric_payload()` (design_review §Classe B / §G) ----------
-// DECISÃO SEMÂNTICA REGISTRADA: o opcional está PRESENTE se e somente se o nó é NodeType::Numeric
+// DECISÃO SEMÂNTICA REGISTRADA: o opcional está PRESENTE se e somente se o nó é identity_of(NumericNodeType::Approximate)
 // (a ilha opt-in de D29). Todo outro tipo — inclusive Expression NULA e Extended (+-infinito,
 // Indeterminate, cujo Node também carrega o campo `numeric_payload`) — devolve nullopt. Ou seja:
 // a face NÃO approxima, NÃO converte Rational em double e NÃO publica zero como valor.
@@ -200,7 +200,7 @@ Expression deep_chain(long long additions) {
 // contra a saída da função sob teste. Fronteira INCLUSIVA + destruição recursiva (risco #2).
 void test_depth_abort_dentro_do_limite() {
   const Expression chain = deep_chain(5);   // profundidade final 6 — folga ampla
-  check(chain.type() == NodeType::Add && !chain.is_null(), "construção profunda DENTRO do limite sucede");
+  check(chain.type() == identity_of(AlgebraicNodeType::Add) && !chain.is_null(), "construção profunda DENTRO do limite sucede");
   check(expr_equal(expand(chain), make_mul({number(6), X()})),
         "CORE-DEPTH-ABORT: expand(cadeia esquerda) = 6·x EXATO contra montagem à mão (M1)");
   check_dump(chain, "add(add(add(add(add(x,x),x),x),x),x)",
@@ -217,10 +217,10 @@ void test_depth_abort_dentro_do_limite() {
 // permanece íntegro — a rejeição nunca publica resultado parcial.
 void test_depth_abort_acima_do_limite() {
   Expression chain = deep_chain(depth_ceiling() - 1);   // profundidade exatamente no teto: permitida
-  check(!chain.is_null() && chain.type() == NodeType::Add, "depth == teto constrói (fronteira INCLUSIVA)");
+  check(!chain.is_null() && chain.type() == identity_of(AlgebraicNodeType::Add), "depth == teto constrói (fronteira INCLUSIVA)");
   EXPECT_REJECT(chain = chain + X(),
                 "CORE-DEPTH-ABORT: depth > teto => rejeição nomeada de limite (nunca abort/silêncio)");
-  check(chain.type() == NodeType::Add && static_cast<long long>(count_nodes(chain)) == 2 * depth_ceiling() - 1,
+  check(chain.type() == identity_of(AlgebraicNodeType::Add) && static_cast<long long>(count_nodes(chain)) == 2 * depth_ceiling() - 1,
         "a rejeição NÃO publica parcial: prefixo anterior permanece íntegro e válido");
 }
 
@@ -231,7 +231,7 @@ void test_depth_abort_largura_e_shallow() {
   long long expected_sum = 0;
   for (int k = 1; k <= 200; ++k) { terms.push_back(number(k)); expected_sum += k; }
   const Expression wide = make_add(terms);            // 200 termos, profundidade 1
-  check(wide.type() == NodeType::Add && wide.args().size() == 200,
+  check(wide.type() == identity_of(AlgebraicNodeType::Add) && wide.args().size() == 200,
         "CORE-DEPTH-ABORT: árvore LARGA (profundidade 1) intocada pelo teto");
   check(expr_equal(expand(wide), number(expected_sum)),
         "REGRESSÃO: expand(soma plana 1..200) = 20100 EXATO (soma de Gauss, M1)");
@@ -264,7 +264,7 @@ static void test_node_budget_union() {
         "[CONTRACT-INTEGER-INLINE] Integer=24B / Rational=48B (limbs inline ≤64 bits + sinal no meta-word)");
   // Payloads ativos continuam legíveis pelos accessors públicos (contrato D29 intacto).
   const Expression half = rational(1, 2);
-  check(half.type() == NodeType::Rational && half.rational_value().denominator().to_long_long() == 2,
+  check(half.type() == identity_of(NumericNodeType::Rational) && half.rational_value().denominator().to_long_long() == 2,
         "[CONTRACT-NODE-BUDGET] payload Rational ativo legível após a compactação");
 }
 

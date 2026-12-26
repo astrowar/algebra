@@ -104,7 +104,7 @@ void sec_forma_avancada() {
   const std::size_t n = format_into(cubo, buf, sizeof(buf));
   say("  format_into    => '" + std::string(buf, n) + "'");
   say("  join           => " + join({x, y}, ", "));
-  say("  make_fn/rebuild=> " + format(make_fn(FnKind::Sin, {x})) + " | " + format(rebuild(NodeType::Add, {x, number(1)})));
+  say("  make_fn/rebuild=> " + format(make_fn(FnKind::Sin, {x})) + " | " + format(rebuild(identity_of(AlgebraicNodeType::Add), {x, number(1)})));
   say("  AST condicional=> " + format(cond_and({cond_equal(x, number(1)), cond_not(cond_less(x, number(0)))})));
 }
 // saída real:
@@ -248,10 +248,10 @@ void sec_estrutura() {
   say("  first/last/len => " + format(value_of(first(add({x, y})))) + " " + format(value_of(last(add({x, y})))) +
       " len=" + std::to_string(length(add({x, y, symbol("z")}))));
   say("  substitute     => " + simp(substitute(pow(x, number(2)) + number(1), {{x, y}})));
-  RewriteRule zera_pow = rule_immediate(7u, of_type(NodeType::Pow), number(42));
+  RewriteRule zera_pow = rule_immediate(7u, of_type(identity_of(AlgebraicNodeType::Pow)), number(42));
   say("  replace_all    => " + simp(replace_all(pow(x, number(2)), {zera_pow})));
   say("  eval_numeric   => " + simp(n_evaluate(add({number(1), rational(1, 2)}))) +
-      " head_add=" + std::string(node_type_name(expression_head(add({x, y})))));
+      " head_add=" + std::string(node_subtype_name(expression_head(add({x, y}))))) ;
 }
 // saída real:
 //   part/path      => list(add(pow(x,2),1)) | pow(x,2)
@@ -322,7 +322,7 @@ void sec_simplificacao() {
   say("  full_simplify  => " + format(full_simplify(sin(x) / cos(x))));
   SimplifyOptions opcoes;
   // penalidade EXPLICITA no custo (nao heuristica escondida): Pow custa +8 para o seletor.
-  opcoes.cost = with_penalty(node_count_cost(), [](const Expression& e) { return e.type() == NodeType::Pow ? 8 : 0; });
+  opcoes.cost = with_penalty(node_count_cost(), [](const Expression& e) { return is_kind(e.type(), AlgebraicNodeType::Pow) ? 8 : 0; });
   opcoes.scope = TransformationScope::Extended;
   const Expression cubo = pow(x + number(1), number(3));
   say("  candidatas     => " + std::to_string(candidate_forms(cubo, Assumptions{}, opcoes).size()) +
@@ -530,12 +530,12 @@ void sec_motor_combinatorio() {
   say("  nest          => " + format(nest(number(1), 3, mais_um)));
   say("  fold_left     => " + format(fold_left(number(0), {number(1), number(2), number(3)}, [](const Expression& a, const Expression& b) { return a + b; })));
   say("  nest_while    => " + format(nest_while(number(1), [](const Expression& e) {
-        return e.type() == NodeType::Rational && e.rational_value() < Rational{8}; }, mais_um)) +
+        return is_kind(e.type(), NumericNodeType::Rational) && e.rational_value() < Rational{8}; }, mais_um)) +
       " (predicado para em nao-racional: parada honesta, nao loop)");
   say("  map_terms     => " + format(*map_terms(add({number(1), number(2)}), [](const Expression& e) { return e * number(10); })));
   // map_thread sobre operandos de ARIDADES diferentes: ausencia null antes de fan-out real.
   say("  map_thread    => " + format(map_thread([](const std::vector<Expression>& v) { return make_add(v); }, {list({number(1)}), list({number(2), number(3)})}).value_or(Expression())) + " (null = ausencia declarada)");
-  say("  select/niveis => subexpr(Mul)=" + std::to_string(select_subexpressions(add({mul({number(2), x}), y}), [](const Expression& e) { return e.type() == NodeType::Mul; }).size()) +
+  say("  select/niveis => subexpr(Mul)=" + std::to_string(select_subexpressions(add({mul({number(2), x}), y}), [](const Expression& e) { return is_kind(e.type(), AlgebraicNodeType::Mul); }).size()) +
       " level_eq=" + yes_no(level_spec_equal(including_root(), including_root())));
   say("  compose_fn    => " + format(*compose(x, {mais_um, [](const Expression& e) { return e * number(2); }})));
 }

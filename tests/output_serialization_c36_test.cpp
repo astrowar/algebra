@@ -132,7 +132,7 @@ void test_c36_u64_ceiling_e2e() {
         "BND2: acima do teto exato o canal devolve string vazia (ausência honesta), nunca dígitos "
         "fabricados — política de perfil unificada (docs/size_ledger.md §13)");
   const Expression folded = n_evaluate(make_fn(FnKind::Exp, {number(35)}));
-  check(folded.type() == NodeType::Numeric &&
+  check(folded.type() == identity_of(NumericNodeType::Approximate) &&
             format(folded) == kNumericRangeAbsenceLabel,
         "E2E1: n_evaluate(exp(35)) está além do alcance — o dump publica o rótulo de AUSÊNCIA nomeada; "
         "nenhuma magnitude falsa é publicada neste caminho");
@@ -220,13 +220,13 @@ void test_c36_complex_emission_complements() {
 // through emissão (nenhum valor fabricado). Imunes à decisão de escaping B-10/D17 — controles
 // positivos válidos.
 void test_c36_safe_names_constants() {
-  check(symbol("x").type() == NodeType::Symbol && format(symbol("x")) == "x",
+  check(symbol("x").type() == identity_of(AtomicNodeType::Symbol) && format(symbol("x")) == "x",
         "S01: símbolo simples emite seu nome verbatim");
-  check(symbol("sin").type() == NodeType::Symbol && format(symbol("sin")) == "sin",
+  check(symbol("sin").type() == identity_of(AtomicNodeType::Symbol) && format(symbol("sin")) == "sin",
         "S05: nome de catálogo nus mantido como Symbol emite consistentemente (não vira Fn)");
-  check(constant("pi").type() == NodeType::Constant && format(constant("pi")) == "pi",
+  check(constant("pi").type() == identity_of(AtomicNodeType::Constant) && format(constant("pi")) == "pi",
         "C01: constante pi emite seu nome de identidade; nenhum valor numérico é fabricado");
-  check(constant("I").type() == NodeType::Constant && format(constant("I")) == "I",
+  check(constant("I").type() == identity_of(AtomicNodeType::Constant) && format(constant("I")) == "I",
         "C02: constante I emite seu nome de identidade (distinção de tipo legível na API)");
 }
 

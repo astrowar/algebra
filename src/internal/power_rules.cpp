@@ -19,10 +19,12 @@ namespace {
 Expression power_of_i(long long exponent) {
   long long cycle = exponent % 4;
   if (cycle < 0) cycle += 4;
+  
   switch (cycle) {
     case 0: return number(1);
     case 1: return imaginary_unit();
     case 2: return number(-1);
+    
     default: return make_mul({number(-1), imaginary_unit()});
   }
 }
@@ -37,7 +39,7 @@ Expression power_of_i(long long exponent) {
 std::optional<Expression> power_candidate(const Expression& base) {
   // 1^r -> 1 para qualquer expoente (inclusive simbólico); i^n cíclico (i é unidade
   // imaginária por definição): Pow(i, inteiro) e produtos com fatores i.
-  if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
     // Base estendida: delega à tabela ÚNICA extended_pow_value (mesma de fold_pow).
     if (is_extended(ast_arg_at(base, 0)) && ast_arg_at(base, 1).try_rational())
       return extended_pow_value(extended_kind_of(ast_arg_at(base, 0)),
@@ -57,11 +59,11 @@ std::optional<Expression> power_candidate(const Expression& base) {
         return power_of_i(exponent.numerator().to_long_long());
     }
   }
-  if (base.type() == NodeType::Mul) {
+  if (base.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
     for (std::size_t i = 0; i < ast_arg_count(base); ++i) {
       const Expression f = ast_arg_at(base, i);
-      if (f.type() == NodeType::Mul) {
+      if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t j = 0; j < ast_arg_count(f); ++j) factors.push_back(ast_arg_at(f, j));
       } else {
         factors.push_back(f);

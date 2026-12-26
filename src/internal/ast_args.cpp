@@ -48,14 +48,14 @@ Expression negated(const Expression& expr) { return -expr; }
  */
 bool is_finite_real_term(const Expression& expr) {
   if (expr.try_rational()) return true;
-  if (expr.type() == NodeType::Constant)
+  if (expr.type() == identity_of(AtomicNodeType::Constant))
     return is_constant_named(expr, "pi") || is_constant_named(expr, "e");
-  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
       if (!is_finite_real_term(ast_arg_at(expr, i))) return false;
     return true;
   }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exp = ast_arg_at(expr, 1).try_rational();
     if (!exp || exp->sign() < 0) return false;
     const Expression base = ast_arg_at(expr, 0);
@@ -77,8 +77,8 @@ bool is_finite_real_term(const Expression& expr) {
  */
 std::optional<int> finite_real_sign(const Expression& expr) {
   if (const auto literal = expr.try_rational()) return literal->sign();
-  if (expr.type() == NodeType::Constant) return 1;   // pi/e > 0 (is_finite_real_term garantiu)
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AtomicNodeType::Constant)) return 1;   // pi/e > 0 (is_finite_real_term garantiu)
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     int sign = 1;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
       const auto s = finite_real_sign(ast_arg_at(expr, i));
@@ -88,7 +88,7 @@ std::optional<int> finite_real_sign(const Expression& expr) {
     }
     return sign;
   }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exp = ast_arg_at(expr, 1).try_rational();
     if (!exp) return std::nullopt;
     const Expression base = ast_arg_at(expr, 0);
@@ -171,7 +171,7 @@ bool mentions(const Expression& expr, const Expression& needle) {
  * @return Verdadeiro quando algum nó Symbol tem a identidade de `symbol` (constantes não casam).
  */
 bool mentions_symbol(const Expression& expr, const Expression& symbol) {
-  if (expr.type() == NodeType::Symbol) return expr.symbol_identity() == symbol.symbol_identity();
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return expr.symbol_identity() == symbol.symbol_identity();
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (mentions_symbol(ast_arg_at(expr, i), symbol)) return true;
   return false;
@@ -182,7 +182,7 @@ bool mentions_symbol(const Expression& expr, const Expression& symbol) {
  * @return Verdadeiro quando algum nó é Symbol, em qualquer profundidade.
  */
 bool has_free_symbol(const Expression& expr) {
-  if (expr.type() == NodeType::Symbol) return true;
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (has_free_symbol(ast_arg_at(expr, i))) return true;
   return false;
@@ -193,7 +193,7 @@ bool has_free_symbol(const Expression& expr) {
  * @return Verdadeiro quando algum nó é Fn.
  */
 bool has_fn_node(const Expression& expr) {
-  if (expr.type() == NodeType::Fn) return true;
+  if (expr.type() == identity_of(FunctionalNodeType::Fn)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (has_fn_node(ast_arg_at(expr, i))) return true;
   return false;
@@ -205,7 +205,7 @@ bool has_fn_node(const Expression& expr) {
  */
 bool contains_residual(const Expression& expr) {
   if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Fn && expr.fn_kind() == FnKind::BigO) return true;
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::BigO) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (contains_residual(ast_arg_at(expr, i))) return true;
   return false;

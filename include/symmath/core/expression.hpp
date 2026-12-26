@@ -23,29 +23,55 @@
 #include "symmath/core/numeric_facade.hpp"   // [F6] NumericValue na união: UM campo numérico por nó
 #include "symmath/core/numeric_value.hpp"
 #include "symmath/core/rational_value.hpp"
+// Identidade de nó por famílias (docs/nodes.md): Node::type é NodeIdentity
+// (família + subtipo), não um enum plano. Os enums de família são append-only.
+#include "symmath/core/node/node_family.hpp"
+#include "symmath/core/node/node_identity_fwd.hpp"
+#include "symmath/core/node/types/algebraic_node.hpp"
+#include "symmath/core/node/types/atomic_node.hpp"
+#include "symmath/core/node/types/calculus_node.hpp"
+#include "symmath/core/node/types/evaluation_node.hpp"
+#include "symmath/core/node/types/functional_node.hpp"
+#include "symmath/core/node/types/linear_algebra_node.hpp"
+#include "symmath/core/node/types/logic_node.hpp"
+#include "symmath/core/node/types/numeric_node.hpp"
+#include "symmath/core/node/types/quantum_node.hpp"
+#include "symmath/core/node/types/structural_node.hpp"
 
 namespace symmath {
 
-enum class NodeType {
-  Rational,
-  Symbol,
-  Constant,
-  Add,
-  Mul,
-  Pow,
-  Fn,      // aplicacao de funcao elementar conhecida
-  Lambda,  // termo de funcao anonima: parametros + corpo
-  Apply,   // aplicacao de um termo a argumentos
-  Hold,    // argumento preservado: nao avaliado antes da aplicacao
-  List,    // sequencia ordenada de expressoes (resultados multiplas)
-  Derivative,  // operador de derivacao: funcao + ordens por variavel (Derivative[n][f])
-  Extended,     // valores estendidos: +-infinito, infinito complexo, indeterminado
-  Piecewise,    // casos condicionais: pares (condicao, valor) + valor padrao
-  Inactive,     // forma inerte: calculada nunca, sem segurar argumentos (Inactive[f])
-  RootOf,       // raiz algebraica de polinomio por indice (Solve acima do grau 4)
-  Complex,      // numero complexo: par [parte real, parte imaginaria], ambas REAIS
-  Numeric       // valor APROXIMADO (double) — ilha opt-in; ver core/numeric_value.hpp e D29
-};
+// Predicado de identidade: o substituto de `type == NodeType::X` após a
+// migração para NodeIdentity. Compara a identidade completa (família +
+// subtipo) — nunca só o ordinal do subtipo.
+template <typename FamilyEnum>
+constexpr bool is_kind(NodeIdentity identity, FamilyEnum subtype) {
+  return identity == identity_of(subtype);
+}
+
+// Forma compacta de uma cadeia `is_kind(...) || is_kind(...) || ...` sobre
+// subtipos de famílias (possivelmente distintas): um único predicado.
+template <typename FamilyEnum>
+constexpr bool is_any_of(NodeIdentity identity, FamilyEnum subtype) {
+  return identity == identity_of(subtype);
+}
+template <typename... FamilyEnums>
+constexpr bool is_any_of(NodeIdentity identity, FamilyEnums... subtypes) {
+  return (is_any_of(identity, subtypes) || ...);
+}
+
+// Predicados por família (só a família, sem subtipo): para cadeias que
+// agrupam a família inteira, sem enumerar subtipos.
+constexpr bool is_numeric(NodeIdentity identity) { return identity.family == NodeFamily::Numeric; }
+constexpr bool is_atomic(NodeIdentity identity) { return identity.family == NodeFamily::Atomic; }
+constexpr bool is_algebraic(NodeIdentity identity) { return identity.family == NodeFamily::Algebraic; }
+constexpr bool is_functional(NodeIdentity identity) { return identity.family == NodeFamily::Functional; }
+constexpr bool is_evaluation(NodeIdentity identity) { return identity.family == NodeFamily::Evaluation; }
+constexpr bool is_structural(NodeIdentity identity) { return identity.family == NodeFamily::Structural; }
+constexpr bool is_calculus(NodeIdentity identity) { return identity.family == NodeFamily::Calculus; }
+constexpr bool is_linear_algebra(NodeIdentity identity) {
+  return identity.family == NodeFamily::LinearAlgebra;
+}
+constexpr bool is_logic(NodeIdentity identity) { return identity.family == NodeFamily::Logic; }
 
 // Valores que um racional nao representa. Vivem FORA de Rational: ∞ e Indeterminate nao
 // sao numeros, sao resultados de limites/integrais impróprias.
@@ -58,27 +84,20 @@ enum class ExtendedKind { PosInfinity, NegInfinity, ComplexInfinity, Indetermina
  */
 SYMMATH_API const char* extended_kind_name(ExtendedKind kind);
 
-/**
- * @details Retorna o nome diagnóstico de um NodeType.
- * @param type Tipo consultado.
- * @return Literal ASCII; "?" para valor fora do enum.
- */
-SYMMATH_API const char* node_type_name(NodeType type);
-
-// Segunda camada de classificacao sobre NodeType (camada 1, estrutural):
-// agrupa os 17 tipos em categorias de tratamento, para switches que ja
-// agrupavam os mesmos conjuntos. Atom = folha sem estrutura (Rational,
-// Symbol, Constant, Complex, Numeric, Extended); Algebraic = Add/Mul/Pow;
-// Function = Fn/Lambda/Apply; Structure = List/Derivative/Piecewise/RootOf;
-// Wrapper = Hold/Inactive (formas que preservam/inerizam o conteudo).
+// Segunda camada sobre NodeIdentity (camada 1, estrutural): agrupa identidades
+// em categorias de tratamento, para switches que já agrupavam os mesmos
+// conjuntos. Atom = folha sem estrutura (Rational, Symbol, Constant, Complex,
+// Approximate, Extended); Algebraic = Add/Mul/Pow/RootOf; Function =
+// Fn/Lambda/Apply; Structure = List/Derivative/Piecewise; Wrapper =
+// Hold/Inactive (formas que preservam/inerizam o conteúdo).
 enum class NodeCategory { Atom, Algebraic, Function, Structure, Wrapper };
 
 /**
- * @details Classifica um NodeType na sua categoria de tratamento (segunda camada).
- * @param type Tipo estrutural consultado.
+ * @details Classifica uma identidade na sua categoria de tratamento (segunda camada).
+ * @param identity Identidade consultada.
  * @return Categoria correspondente.
  */
-SYMMATH_API NodeCategory node_category(NodeType type);
+SYMMATH_API NodeCategory node_category(NodeIdentity identity);
 
 /**
  * @details Retorna o nome diagnóstico de um NodeCategory.
@@ -98,22 +117,13 @@ enum class FnKind {
   Sinh, Cosh, Tanh,
   Exp, Log, Gamma, Abs,
   Erf, Floor, Sign,
-  // Relacionais e logicos em nivel Expression (D15): precisam existir porque equacoes
-  // sao Expressions, nao Assumptions. Nomes com prefixo Evitam colisao com as fabricas de
-  // Assumption (equal/greater/less em core/assumptions.hpp).
-  EvEqual, EvNotEqual, EvLess, EvGreater, EvAnd, EvOr, EvNot,
   BigO,
-  // [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<='. APPEND-ONLY no fim do
-  // enumerador (valores 0..BigO estáveis bit-a-bit; format/switch existentes seguem válidos).
-  // Arbitragem do dono (docs/spec_desigualdades.md commit 50f56e7): as seis relações da spec
-  // precisam de portador em AST para round-trip de formatação/parser; Equal/NotEqual/Less/
-  // Greater já existiam acima — faltavam somente os dois não-estritos.
-  EvGreaterEq, EvLessEq,
-  // [SUM-PROD] APPEND-ONLY no fim do enumerador (valores anteriores estáveis): Sum/Product são
-  // nós Fn que PRESERVAM a somatória/produtório simbólica sem expandi-la (ver
-  // calculus/sum_product.hpp); Binomial é o coeficiente binomial como átomo tipado, necessário
-  // para as famílias de somas binomiais (hockey-stick etc.). Formato: sum(termo, list(idx,inf,sup)).
-  Sum, Product, Binomial,
+  // [MIGRAÇÃO docs/nodes.md] Relacionais/lógicos nível expressão saíram de FnKind (Ev*)
+  // para nós próprios: Logic::Relation / Logic::LogicalOp (cond_* em nodes.cpp).
+  // Sum/Product saíram de FnKind para nós próprios: Calculus::Sum / Calculus::Product
+  // (make_sum/make_product). Integral indefinida virou Calculus::Integral (integral_term).
+  // Binomial segue como átomo tipado de FnKind.
+  Binomial,
   // [HARMONIC] APPEND-ONLY: HarmonicNumber(x) = Σ_{k=1}^{x} 1/k; HarmonicNumber(x, p) =
   // Σ_{k=1}^{x} 1/k^p (generalizado) — forma fechada de p-séries de limites simbólicos.
   HarmonicNumber,
@@ -148,34 +158,14 @@ enum class FnKind {
   // zeta_deriv(1, u)·u'); k=0 dobra para zeta(s) na fábrica. Numérico: k=1 via
   // derivada da Euler–Maclaurin (fn_double_2arg); k>=2 fora da fatia.
   ZetaDeriv,
-  // [INDEF-INTEGRAL] APPEND-ONLY: integral INDEFINIDA NÃO AVALIADA intg(f, x)
-  // (2 args: integrando, variável). Existe para famílias de EDO em termos de
-  // funções declaradas desconhecidas (y' = f(x)·y -> C·exp(intg(f(x), x))):
-  // a primitiva não tem forma fechada, mas a família é PROVÁVEL por FTC
-  // (d/dx intg(f,x) = f). Nome "intg" é só impressão; fn_kind_of("intg")
-  // continua sendo barrado pela porta de expressão (is_expression_op_name
-  // tem precedência em convert) — o nó só nasce programaticamente.
-  IndefiniteIntegral
+  // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
+  // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
 };
 
-// Segunda camada sobre os enumeradores relacionais/logicos de FnKind (Ev*):
-// nome proprio para a familia, sem tocar nos valores estaveis de FnKind.
-// inequalities::Relation e a mesma familia para desigualdades (Equal, ...).
+// Espécie de um nó Logic::Relation (comparações) e Logic::LogicalOp (And/Or/Not).
+// inequalities::Relation é a mesma família para desigualdades (Equal, ...).
+// And/Or/Not vivem aqui porque LogicalOp compartilha o payload `relation` do nó.
 enum class RelationKind { Equal, NotEqual, Less, Greater, GreaterEq, LessEq, And, Or, Not };
-
-/**
- * @details Projeta um FnKind relacional/logico (Ev*) para RelationKind.
- * @param kind Enumerador de FnKind consultado.
- * @return RelationKind correspondente; nullopt para funcoes elementares.
- */
-SYMMATH_API std::optional<RelationKind> relation_kind_of(FnKind kind);
-
-/**
- * @details Converte um RelationKind de volta para o FnKind relacional (Ev*).
- * @param kind Relacao consultada.
- * @return Enumerador Ev* correspondente.
- */
-SYMMATH_API FnKind fn_kind_of(RelationKind kind);
 
 /**
  * @details Converte um nome externo no enumerador do catálogo de funções.
@@ -429,25 +419,27 @@ struct FnPayload {
 };
 
 struct Node {
-  NodeType type = NodeType::Rational;
+  NodeIdentity type = identity_of(NumericNodeType::Rational);
   union {
     /* [F6/NODE-VALUE] Medido antes: Rational e double coabitavam como alternativas SEPARADAS da
      * união — dois formatos para "um número". Agora UM campo: NumericValue (variant interno),
-     * servindo NodeType::Rational e NodeType::Numeric; Symbol/Constant/Fn seguem com os seus.
-     * O ciclo de vida manual continua: o switch em expression.cpp trata Rational/Numeric como UM
-     * caso só. */
-    NumericValue value;             // quando type == Rational | Numeric
-    Identifier symbol_id;          // quando type == Symbol / Constant
-    FnPayload fn_payload;          // quando type == Fn
-    ExtendedKind extended;          // quando type == Extended
+     * servindo Numeric::Rational e Numeric::Approximate; Symbol/Constant/Fn seguem com os seus.
+     * O ciclo de vida manual continua: o despacho em expression.cpp trata Rational/Approximate
+     * como UM caso só. */
+    NumericValue value;             // Numeric::Rational | Numeric::Approximate
+    Identifier symbol_id;          // Atomic::Symbol | Atomic::Constant
+    FnPayload fn_payload;          // Functional::Fn
+    ExtendedKind extended;          // Numeric::Extended
+    RelationKind relation;          // Logic::Relation | Logic::LogicalOp (And/Or/Not)
+    bool boolean_value;             // Logic::Boolean
   };
   std::vector<NodePtr> args;       // operandos; Pow usa exatamente 2
 
   /**
    * @details Constrói um nó do tipo pedido, construindo só o membro ativo do payload.
-   * @param node_type Tipo do nó.
+   * @param node_type Identidade do nó.
    */
-  explicit Node(NodeType node_type);
+  explicit Node(NodeIdentity node_type);
   /**
    * @details Copia um nó, incluindo payload ativo e filhos.
    * @param other Nó copiado.
@@ -533,7 +525,18 @@ class Expression {
    * @return Tipo do nó.
    * @note Expressão nula recusa via trap.
    */
-  SYMMATH_API NodeType type() const;
+  /**
+   * @details Retorna a identidade do nó (família + subtipo).
+   * @return Identidade do nó.
+   * @note Expressão nula recusa via trap.
+   */
+  SYMMATH_API NodeIdentity type() const;
+  /**
+   * @details Retorna a família do nó.
+   * @return Família do nó.
+   * @note Expressão nula recusa via trap.
+   */
+  SYMMATH_API NodeFamily family() const { return type().family; }
   /**
    * @details Retorna o valor racional do nó, ou Rational() quando não é racional.
    * @return Valor racional, ou zero defensivo para outros tipos.
@@ -545,7 +548,7 @@ class Expression {
    * @note Use try_numeric_payload() para distinguir ausência de zero legítimo.
    */
   SYMMATH_API double numeric_payload() const {
-    if (!node_ || node_->type != NodeType::Numeric) return 0.0;
+    if (!node_ || node_->type != identity_of(NumericNodeType::Approximate)) return 0.0;
     auto approx = node_->value.to_double();
     return approx ? *approx : 0.0;
   }
@@ -606,6 +609,20 @@ class Expression {
  private:
   NodePtr node_;
 };
+
+/**
+ * @details Projeta um nó Logic::Relation na sua espécie.
+ * @param expression Expressão consultada.
+ * @return Espécie; nullopt quando não é nó Relation.
+ */
+SYMMATH_API std::optional<RelationKind> relation_kind_of(const Expression& expression);
+
+/**
+ * @details Projeta um nó Logic::LogicalOp na sua espécie (And/Or/Not).
+ * @param expression Expressão consultada.
+ * @return Espécie; nullopt quando não é nó LogicalOp.
+ */
+SYMMATH_API std::optional<RelationKind> logic_op_of(const Expression& expression);
 
 // --- Construtores (funcoes puras) ------------------------------------------
 
@@ -783,7 +800,7 @@ SYMMATH_API bool is_list(const Expression& expression);
  * @param arguments Argumentos do nó.
  * @note Payload nasce padrão; não preserva payload de nó-fonte.
  */
-SYMMATH_API Expression rebuild(NodeType head, const std::vector<Expression>& arguments);
+SYMMATH_API Expression rebuild(NodeIdentity head, const std::vector<Expression>& arguments);
 
 /**
  * @details Cria um nó Extended de infinito positivo.
@@ -914,7 +931,7 @@ SYMMATH_API Expression cond_not(const Expression& operand);
 /**
  * @details Testa se a expressão é um relacional ou lógico nível expressão.
  * @param expression Expressão examinada.
- * @return true apenas para Fn relacional/lógico não nulo.
+ * @return true apenas para Relation/LogicalOp não nulo.
  */
 SYMMATH_API bool is_conditional(const Expression& expression);
 
@@ -962,6 +979,81 @@ SYMMATH_API Expression derivative_term(const Expression& function_term,
 SYMMATH_API bool is_derivative(const Expression& expression);
 
 /**
+ * @details Cria um nó Logic::Boolean literal (folha, sem operandos).
+ * @param value Valor booleano.
+ */
+SYMMATH_API Expression boolean_literal(bool value);
+/**
+ * @details Testa se a expressão é um nó Logic::Boolean.
+ * @param expression Expressão examinada.
+ * @return true apenas para Boolean não nulo.
+ */
+SYMMATH_API bool is_boolean(const Expression& expression);
+/**
+ * @details Retorna o valor de um nó Logic::Boolean.
+ * @param expression Expressão examinada.
+ * @return Valor; false defensivo para outros tipos.
+ */
+SYMMATH_API bool bool_value_of(const Expression& expression);
+
+/**
+ * @details Cria um nó Calculus::Sum não avaliado: Σ termo, index de lower a upper.
+ * @param term Termo somado.
+ * @param index Variável de iteração.
+ * @param lower Limite inferior.
+ * @param upper Limite superior.
+ */
+SYMMATH_API Expression make_sum(const Expression& term, const Expression& index,
+                                const Expression& lower, const Expression& upper);
+/**
+ * @details Cria um nó Calculus::Product não avaliado: Π termo, index de lower a upper.
+ * @param term Termo multiplicado.
+ * @param index Variável de iteração.
+ * @param lower Limite inferior.
+ * @param upper Limite superior.
+ */
+SYMMATH_API Expression make_product(const Expression& term, const Expression& index,
+                                    const Expression& lower, const Expression& upper);
+
+/**
+ * @details Cria um nó Calculus::Integral indefinido não avaliado (2 args: integrando, variável).
+ * @param integrand Integrando.
+ * @param variable Variável de integração.
+ */
+SYMMATH_API Expression integral_term(const Expression& integrand, const Expression& variable);
+/**
+ * @details Cria um nó Calculus::Integral definido não avaliado (4 args: integrando, variável, limites).
+ * @param integrand Integrando.
+ * @param variable Variável de integração.
+ * @param lower Limite inferior.
+ * @param upper Limite superior.
+ */
+SYMMATH_API Expression integral_term(const Expression& integrand, const Expression& variable,
+                                      const Expression& lower, const Expression& upper);
+
+/**
+ * @details Cria um nó Calculus::Series não avaliado (4 args: expressão, variável, ponto, ordem).
+ * @param expression Expressão expandida.
+ * @param variable Variável.
+ * @param expansion_point Ponto de expansão.
+ * @param order Primeiro expoente omitido (limite exclusivo).
+ */
+SYMMATH_API Expression series_term(const Expression& expression, const Expression& variable,
+                                   const Expression& expansion_point, long long order);
+
+/**
+ * @details Cria um nó LinearAlgebra::Matrix a partir de linhas (cada linha vira um List).
+ * @param rows Linhas da matriz.
+ */
+SYMMATH_API Expression matrix_node(const std::vector<std::vector<Expression>>& rows);
+/**
+ * @details Testa se a expressão é um nó LinearAlgebra::Matrix.
+ * @param expression Expressão examinada.
+ * @return true apenas para Matrix não nulo.
+ */
+SYMMATH_API bool is_matrix_node(const Expression& expression);
+
+/**
  * @details Cria um nó Apply usando os argumentos de um alvo como entrada.
  * @param function_term Termo aplicado.
  * @param target Expressão cujos argumentos são usados.
@@ -973,7 +1065,7 @@ SYMMATH_API Expression apply_to_args(const Expression& function_term, const Expr
  * @param expression Expressão examinada.
  * @return Tipo do nó; Rational defensivo para nulo.
  */
-SYMMATH_API NodeType expression_head(const Expression& expression);
+SYMMATH_API NodeIdentity expression_head(const Expression& expression);
 
 /**
  * @details Cria um nó Add a partir de uma lista de inicialização.

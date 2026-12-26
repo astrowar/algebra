@@ -31,13 +31,13 @@ namespace symmath {
  */
 inline bool provably_positive_core(const Expression& expr) {
   if (const auto rat = expr.try_rational()) return rat->sign() > 0;
-  if (expr.type() == NodeType::Constant)
+  if (expr.type() == identity_of(AtomicNodeType::Constant))
     return is_constant_named(expr, "pi") || is_constant_named(expr, "e");
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     return ast_arg_at(expr, 1).try_rational().has_value() &&
            provably_positive_core(ast_arg_at(expr, 0));
   }
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     if (ast_arg_count(expr) == 0) return false;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
       if (!provably_positive_core(ast_arg_at(expr, i))) return false;

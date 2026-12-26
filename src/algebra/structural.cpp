@@ -446,7 +446,7 @@ DoubleView rational_to_double(const Rational& value) {
  * @return DoubleView válida para Numeric ou racional convertível; inválida caso contrário.
  */
 DoubleView as_double(const Expression& value) {
-  if (value.type() == NodeType::Numeric) return {true, value.numeric_payload()};
+  if (value.type() == identity_of(NumericNodeType::Approximate)) return {true, value.numeric_payload()};
   const auto rat = value.try_rational();
   return rat ? rational_to_double(*rat) : DoubleView{};
 }
@@ -462,13 +462,13 @@ DoubleView as_double(const Expression& value) {
  */
 bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,
                  double& approx_acc, const Expression& child) {
-  if (!approx_mode && child.type() == NodeType::Numeric) {
+  if (!approx_mode && child.type() == identity_of(NumericNodeType::Approximate)) {
     const DoubleView promoted = rational_to_double(exact_acc);
     if (!promoted.ok) return false;
     approx_acc = is_add ? approx_acc + promoted.value : approx_acc * promoted.value;
     approx_mode = true;
   }
-  if (child.type() == NodeType::Numeric) {
+  if (child.type() == identity_of(NumericNodeType::Approximate)) {
     const double v = child.numeric_payload();
     approx_acc = is_add ? approx_acc + v : approx_acc * v;
     return true;
@@ -532,7 +532,7 @@ std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational&
  */
 std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
   const auto integral = expo.try_rational();
-  if (base.type() == NodeType::Rational && integral && integral->is_integer())
+  if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);
   const DoubleView b = as_double(base);
   const DoubleView x = as_double(expo);
@@ -593,29 +593,18 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
 
     case FnKind::Erf:
 
-    case FnKind::EvEqual:
 
-    case FnKind::EvNotEqual:
 
-    case FnKind::EvLess:
 
-    case FnKind::EvGreater:
 
-    case FnKind::EvAnd:
 
-    case FnKind::EvOr:
 
-    case FnKind::EvNot:
 
     case FnKind::BigO:
 
-    case FnKind::EvGreaterEq:
 
-    case FnKind::EvLessEq:
 
-    case FnKind::Sum:
 
-    case FnKind::Product:
 
     case FnKind::Binomial:
 
@@ -637,7 +626,6 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
 
     case FnKind::ZetaDeriv:
 
-    case FnKind::IndefiniteIntegral:
     default: return std::nullopt;
   }
 }
@@ -695,7 +683,7 @@ Expression eval_add_or_mul(const Expression& source) {
   const auto evaluated = eval_children(source);
   if (!evaluated) return Expression();
   const auto& [children, changed] = *evaluated;
-  if (auto folded = fold_linear(source.type() == NodeType::Add, children)) return *folded;
+  if (auto folded = fold_linear(source.type() == identity_of(AlgebraicNodeType::Add), children)) return *folded;
   return changed ? Expression(rebuild_node(source, children, "n_evaluate")) : source;
 }
 
@@ -754,39 +742,23 @@ Expression eval_complex_node(const Expression& source) {
  * @return Nó avaliado para Add, Mul, Pow, Fn e Complex; entrada preservada para os demais tipos.
  */
 Expression eval_numeric_node(const Expression& expression) {
-  switch (expression.type()) {
-    case NodeType::Add:
-    case NodeType::Mul: return eval_add_or_mul(expression);
-    case NodeType::Pow: return eval_pow_node(expression);
-    case NodeType::Fn: return eval_fn_node(expression);
-    case NodeType::Complex: return eval_complex_node(expression);
+  
+    
+  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { return eval_add_or_mul(expression);
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { return eval_pow_node(expression);
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { return eval_fn_node(expression);
+    
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Complex)) { return eval_complex_node(expression);
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Numeric:
-    default: return expression;
+    
+  }
+  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return expression;
+  
   }
 }
 

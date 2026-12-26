@@ -50,7 +50,7 @@ void test_join_e_hipoteses() {
 
 // Nomes de diagnóstico: disponíveis e estáveis para relatórios (R4: saída observável).
 void test_nomes_de_diagnostico() {
-  check(std::string(node_type_name(NodeType::Add)) == "add", "node_type_name estável");
+  check(std::string(node_subtype_name(identity_of(AlgebraicNodeType::Add))) == "add", "node_subtype_name estável");
   check(std::string(fn_kind_name(FnKind::Sin)) == "sin", "fn_kind_name estável");
   check(std::string(failure_kind_name(FailureKind::NotSupported)) != "", "failure tem diagnóstico");
   check(std::string(index_kind_name(IndexKind::Position)) != "", "index tem diagnóstico");
@@ -60,9 +60,9 @@ void test_nomes_de_diagnostico() {
 
 // Ponteiros de diagnóstico sobrevivem à chamada (static storage); fora do catálogo ⇒ None.
 void test_ponteiros_estaveis() {
-  const char* first = node_type_name(NodeType::Pow);
-  const char* second = node_type_name(NodeType::Pow);
-  check(first != nullptr && std::string(first) == std::string(second),
+  const std::string_view first = node_subtype_name(identity_of(AlgebraicNodeType::Pow));
+  const std::string_view second = node_subtype_name(identity_of(AlgebraicNodeType::Pow));
+  check(!first.empty() && std::string(first) == std::string(second),
         "nomes são reconsultáveis sem realocação visível");
   check(fn_kind_of("NaoExiste") == FnKind::None, "nome fora do catálogo mapeia para None");
 }
@@ -109,12 +109,12 @@ void test_g5_complex_imaginaria_mul_negativa() {
 // writer existe e é exato, o reader NÃO — ausência > palpite (dependência formal DES/parser).
 void test_cpl07_borda_sem_leitor() {
   const Expression handwritten = symbol("3+4i");
-  check(handwritten.type() == NodeType::Symbol &&
+  check(handwritten.type() == identity_of(AtomicNodeType::Symbol) &&
             handwritten != complex_number(number(3), number(4)),
         "CPL-07/D-complex-9: symbol(\"3+4i\") permanece Símbolo opaco (não fabrica Complex)");
   check(!equivalent(handwritten, complex_number(number(3), number(4))),
         "CPL-07: equivalent() recusa a ponte símbolo-literal → Complex (ausência honesta)");
-  check(symbol("3+4 i").type() == NodeType::Symbol,
+  check(symbol("3+4 i").type() == identity_of(AtomicNodeType::Symbol),
         "CPL-07/adversarial: literal malformado \"3+4 i\" permanece opaco");
   const Expression symbolic_z = complex_number(X(), Y());
   check(is_equal(complex_real_part(symbolic_z), X()) && is_equal(complex_imaginary_part(symbolic_z), Y()),
@@ -125,14 +125,14 @@ void test_cpl07_borda_sem_leitor() {
 
 // Controles negativos vivos da fronteira DEC-02=A / D-complex-6 enquanto o lote está na área.
 void test_cpl07_controles_i_opaco() {
-  check(imaginary_unit().type() == NodeType::Constant && symbol("i") != imaginary_unit(),
+  check(imaginary_unit().type() == identity_of(AtomicNodeType::Constant) && symbol("i") != imaginary_unit(),
         "CPL-07/DEC-02: i tipada ≠ symbol(\"i\") opaco — política de átomos preservada");
   const Expression x = X();
   check(equivalent(make_mul({make_add({x, imaginary_unit()}),
                               make_add({x, mul({number(-1), imaginary_unit()})})}),
                     make_add({pow(x, number(2)), number(1)})),
         "CPL-07 D-complex-6 FIXADO: (x+i)(x−i) ≡ x²+1 em equivalent() (canon dobra I²=-1)");
-  check(complex_number(number(3), number(0)).type() == NodeType::Complex,
+  check(complex_number(number(3), number(0)).type() == identity_of(NumericNodeType::Complex),
         "CPL-07: complex_number(3,0) permanece Nó Complex (colapso = transform, não fábrica)");
 }
 
@@ -221,12 +221,12 @@ void test_shc186_canal_honesto_janela_arredondamento() {
 // Pow/Derivative/RootOf/Complex = 2 operandos. Caso FALTA fora daqui de propósito: abort
 // determinístico derrubaria o runner — evidência medida por subprocesso isolado.
 void test_dec52_guard_no_dump() {
-  struct Case { NodeType kind; std::vector<Expression> args; const char* dumped; const char* why; };
+  struct Case { NodeIdentity kind; std::vector<Expression> args; const char* dumped; const char* why; };
   const std::vector<Case> excesso{
-      {NodeType::Pow, {X(), X(), X()}, "<pow-fora-de-arity:3>", "pow(x,x,x) antes era 'pow(x,x)' lossy"},
-      {NodeType::Derivative, {X(), list({number(1)}), X()}, "<derivative-fora-de-arity:3>", "3º operando não some"},
-      {NodeType::RootOf, {pow(X(), 5), number(2), X()}, "<rootof-fora-de-arity:3>", "rootof excedente rotulado"},
-      {NodeType::Complex, {number(1), number(2), number(3)}, "<complex-fora-de-arity:3>", "antes '1+2i' lossy"},
+      {identity_of(AlgebraicNodeType::Pow), {X(), X(), X()}, "<pow-fora-de-arity:3>", "pow(x,x,x) antes era 'pow(x,x)' lossy"},
+      {identity_of(CalculusNodeType::Derivative), {X(), list({number(1)}), X()}, "<derivative-fora-de-arity:3>", "3º operando não some"},
+      {identity_of(AlgebraicNodeType::RootOf), {pow(X(), 5), number(2), X()}, "<rootof-fora-de-arity:3>", "rootof excedente rotulado"},
+      {identity_of(NumericNodeType::Complex), {number(1), number(2), number(3)}, "<complex-fora-de-arity:3>", "antes '1+2i' lossy"},
   };
   for (const Case& c : excesso)
     check_dump(rebuild(c.kind, c.args), c.dumped,
@@ -240,7 +240,7 @@ void test_dec52_wrappers_intactos() {
   check_dump(derivative_term(X(), {1}), "derivative(x,list(1))", "DEC-52: wrapper bem-formado derivative intacto");
   check_dump(complex_number(number(3), number(-4)), "3-4I", "DEC-52: complexo bem-formado mantém notação legível");
   check_dump(sin(X()), "sin(x)", "DEC-52: Fn de catálogo intacto (tem cabeçalho tipado)");
-  const Expression headless = rebuild(NodeType::Fn, {make_fn(FnKind::Sin, {}), X()});
+  const Expression headless = rebuild(identity_of(FunctionalNodeType::Fn), {make_fn(FnKind::Sin, {}), X()});
   check(!node_invariants_hold(headless),
         "DEC-52: Nó Fn sem cabeçalho nem identidade já era inválido na detecção estrutural");
   check(format(headless) == "<fn-sem-cabecalho>",
@@ -271,7 +271,7 @@ void test_nonzero_inequality_format() {
         "[FMT-NONZERO] soma de dois símbolos fora da fatia: segue dump canônico");
   check(format(assumptions({nonzero(make_add({number(-1), Y()}))})) == "y != 1",
         "[FMT-NONZERO] Assumptions com um item imprime a desigualdade");
-  check(nonzero(make_add({number(-1), Y()})).subject.type() == NodeType::Add,
+  check(nonzero(make_add({number(-1), Y()})).subject.type() == identity_of(AlgebraicNodeType::Add),
         "[FMT-NONZERO] interno intacto: Assumption continua nonzero(add(...)) — só a impressão muda");
   // Polinômios fatoráveis: conjunção das raízes distintas (dono: e as demais nonzero(...)).
   check(format(nonzero(make_add({make_mul({number(-1), pow(Y(), 2)}), Y()}))) == "y != 0, y != 1",

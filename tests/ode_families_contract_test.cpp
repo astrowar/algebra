@@ -38,7 +38,7 @@ void suite_ode_families_exact_differential() {
           "[CONTRACT] (2x+y)dx+(x−2y)dy=0 publica sem recusa nomeada");
     check(result.residual_verified, "[CONTRACT] potencial re-provado: ∂F/∂x≡M e ∂F/∂y≡N");
     check(result.implicit_form, "[CONTRACT] solucao implicita declarada como tal (F=C, nao atribuição)");
-    check(!result.family.is_null() && result.family.fn_kind() == FnKind::EvEqual,
+    check(!result.family.is_null() && relation_kind_of(result.family) == RelationKind::Equal,
           "[CONTRACT] a familia e uma relacao cond_equal(...) na arvore");
     check(result.constants.size() == 1 && !result.constants[0].text().empty(),
           "[CONTRACT] exatamente UMA constante arbitraria fresca, identificada");

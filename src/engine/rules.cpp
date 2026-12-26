@@ -50,14 +50,14 @@ std::optional<Rational> folded_constant_value(const Expression& expression);
  * @param kind Add soma os valores; Mul os multiplica.
  * @return Valor racional dobrado, ou nullopt quando algum filho não tem valor constante exato.
  */
-std::optional<Rational> fold_rational_chain(const Expression& expression, NodeType kind) {
+std::optional<Rational> fold_rational_chain(const Expression& expression, NodeIdentity kind) {
   std::optional<Rational> accumulator;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
     const Expression child = ast_arg_at(expression, ast_arg_i);
     const std::optional<Rational> value = folded_constant_value(child);
     if (!value) return std::nullopt;
     accumulator = accumulator ? std::optional<Rational>(
-        kind == NodeType::Add ? canon_rat_add(*accumulator, *value)
+        kind == identity_of(AlgebraicNodeType::Add) ? canon_rat_add(*accumulator, *value)
                               : canon_rat_mul(*accumulator, *value))
                               : value;
   }
@@ -101,9 +101,9 @@ std::optional<Rational> folded_constant_value(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   const auto direct = expression.try_rational();
   if (direct) return direct;                                // literal fast path stays first
-  if (expression.type() == NodeType::Add || expression.type() == NodeType::Mul)
+  if (expression.type() == identity_of(AlgebraicNodeType::Add) || expression.type() == identity_of(AlgebraicNodeType::Mul))
     return fold_rational_chain(expression, expression.type());
-  if (expression.type() == NodeType::Pow) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow)) {
     std::vector<std::optional<Rational>> children;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression child = ast_arg_at(expression, ast_arg_i);
@@ -146,7 +146,7 @@ bool is_zero(const Expression& e) { return integer_literal(e, 0); }
  * @note Guarda estrutural para polos em produtos por zero; expoentes simbólicos não são inferidos.
  */
 bool contains_negative_power(const Expression& expr) {
-  if (expr.type() == NodeType::Pow) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow)) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && exponent->is_negative()) return true;
     // [SHC-232] Folded-exponent sibling: the factories keep constant arithmetic raw, so pow(x, add(1,-2))
@@ -170,7 +170,7 @@ bool contains_negative_power(const Expression& expr) {
  * @return true quando há um nó Extended em qualquer profundidade.
  */
 bool contains_extended_value(const Expression& expr) {
-  if (expr.type() == NodeType::Extended) return true;
+  if (expr.type() == identity_of(NumericNodeType::Extended)) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
     const Expression arg = ast_arg_at(expr, ast_arg_i);
     if (contains_extended_value(arg)) return true;
@@ -225,7 +225,7 @@ constexpr RuleId kExpZero = 601, kLogOne = 602, kAbsZero = 603;
  */
 RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
   return [drop](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Add) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Add)) return RuleResult::not_applicable();
     const std::optional<std::vector<Expression>> kept =
         without(e.args(), [drop](const Expression& f) { return drop(f); });
     if (!kept) return RuleResult::not_applicable();
@@ -242,7 +242,7 @@ RuleFunction drop_from_add(bool (*drop)(const Expression&)) {
  */
 RuleFunction drop_from_mul(long long unit) {
   return [unit](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Mul)) return RuleResult::not_applicable();
     const std::optional<std::vector<Expression>> kept =
         without(e.args(), [unit](const Expression& f) { return integer_literal(f, unit); });
     if (!kept) return RuleResult::not_applicable();
@@ -273,7 +273,7 @@ Rule add_zero_rule() { return make_rule(kAddZero, drop_from_add(is_zero)); }
  */
 Rule mul_zero_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Mul)) return RuleResult::not_applicable();
     const std::size_t factor_count = ast_arg_count(e);
     for (std::size_t i = 0; i < factor_count; ++i) {
       if (!is_zero(ast_arg_at(e, i))) continue;
@@ -307,7 +307,7 @@ Rule mul_one_rule() { return make_rule(kMulOne, drop_from_mul(1)); }
  */
 Rule pow_one_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return RuleResult::not_applicable();
     return integer_literal(ast_arg_at(e, 1), 1) ? RuleResult::produced(ast_arg_at(e, 0))
                                                 : RuleResult::not_applicable();
   };
@@ -323,7 +323,7 @@ Rule pow_zero_rule() {
   // [DEC-13(c)] x⁰→1 SOMENTE com base comprovadamente não-nula; 0⁰ recusado em toda parte
   // (coerente com core/equivalent que já recusa — DEC-09=A alinhado ao engine aqui).
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
-    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return RuleResult::not_applicable();
     if (!integer_literal(ast_arg_at(e, 1), 0)) return RuleResult::not_applicable();
     if (!proven_nonzero_base(ast_arg_at(e, 0), ctx)) return RuleResult::not_applicable();
     return RuleResult::produced(number(1));
@@ -338,10 +338,10 @@ Rule pow_zero_rule() {
  */
 Rule reciprocal_cancel_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext& ctx) -> RuleResult {
-    if (e.type() != NodeType::Mul) return RuleResult::not_applicable();
+    if (e.type() != identity_of(AlgebraicNodeType::Mul)) return RuleResult::not_applicable();
     const std::size_t factor_count = ast_arg_count(e);
     for (std::size_t i = 0; i < factor_count; ++i) {
-      if (ast_arg_at(e, i).type() != NodeType::Pow || ast_arg_count(ast_arg_at(e, i)) != 2) continue;
+      if (ast_arg_at(e, i).type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(ast_arg_at(e, i)) != 2) continue;
       const Expression pair_base = ast_arg_at(ast_arg_at(e, i), 0);
       if (!integer_literal(ast_arg_at(ast_arg_at(e, i), 1), -1)) continue;
       for (std::size_t j = 0; j < factor_count; ++j) {
@@ -371,7 +371,7 @@ Rule reciprocal_cancel_rule() {
 Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
   RuleFunction fn = [kind, result, exact_arity](const Expression& e,
                                                 const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Fn || e.fn_kind() != kind || ast_arg_count(e) == 0 ||
+    if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != kind || ast_arg_count(e) == 0 ||
         (exact_arity && ast_arg_count(e) != 1))
       return RuleResult::not_applicable();
     const bool anchor = kind == FnKind::Log ? integer_literal(ast_arg_at(e, 0), 1)
@@ -398,7 +398,7 @@ Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
  */
 Rule complex_real_rule() {
   RuleFunction fn = [](const Expression& e, const TransformContext&) -> RuleResult {
-    if (e.type() != NodeType::Complex || ast_arg_count(e) != 2) return RuleResult::not_applicable();
+    if (e.type() != identity_of(NumericNodeType::Complex) || ast_arg_count(e) != 2) return RuleResult::not_applicable();
     return is_zero(ast_arg_at(e, 1)) ? RuleResult::produced(ast_arg_at(e, 0))
                                      : RuleResult::not_applicable();
   };

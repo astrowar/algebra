@@ -781,42 +781,19 @@ enum class PrepVerdict { Ok, BindingImpossible, ShapeGap };
  * @return true para Symbol, Rational, Add, Mul e Pow de base racional.
  */
 bool bound_is_rational_shape(const Expression& edge) {
-  switch (edge.type()) {
-    case NodeType::Symbol:
-    case NodeType::Rational:
-    case NodeType::Add:
-    case NodeType::Mul:
+  
+    
+  if (is_any_of(edge.type(), AtomicNodeType::Symbol, AlgebraicNodeType::Mul)) {
       return true;
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(edge.type(), AlgebraicNodeType::Pow)) { {
       return ast_arg_count(edge) == 2 && bound_is_rational_shape(ast_arg_at(edge, 0));
     }
 
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else {   // default: demais formas (inclui novos nós)
       return false;
   }
 }
@@ -862,14 +839,19 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
                                              std::size_t depth,
                                              const std::vector<Rational>& coords) {
   if (bound.is_null()) return std::nullopt;
-  switch (bound.type()) {
-    case NodeType::Rational:
+  
+    
+  if (is_kind(bound.type(), NumericNodeType::Rational)) {
       return bound.try_rational();
-    case NodeType::Symbol:
+    
+  }
+  else if (is_kind(bound.type(), AtomicNodeType::Symbol)) {
       for (std::size_t i = 0; i < depth && i < coords.size(); ++i)
         if (expr_equal(bound, ranges[i].variable)) return coords[i];
       return std::nullopt;
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(bound.type(), AlgebraicNodeType::Add)) { {
       std::optional<Rational> acc;
       for (std::size_t i = 0; i < ast_arg_count(bound); ++i) {
         const auto value = eval_dependent_bound(ast_arg_at(bound, i), ranges, depth, coords);
@@ -878,7 +860,9 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
       }
       return acc;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(bound.type(), AlgebraicNodeType::Mul)) { {
       std::optional<Rational> acc(Rational(1));
       for (std::size_t i = 0; i < ast_arg_count(bound); ++i) {
         const auto value = eval_dependent_bound(ast_arg_at(bound, i), ranges, depth, coords);
@@ -887,7 +871,9 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
       }
       return acc;
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(bound.type(), AlgebraicNodeType::Pow)) { {
       if (ast_arg_count(bound) != 2) return std::nullopt;
       const auto base = eval_dependent_bound(ast_arg_at(bound, 0), ranges, depth, coords);
       const auto exponent = eval_dependent_bound(ast_arg_at(bound, 1), ranges, depth, coords);
@@ -896,32 +882,9 @@ std::optional<Rational> eval_dependent_bound(const Expression& bound,
       return num_detail::exact_power(*base, exponent->numerator().to_long_long());
     }
 
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else {   // default: demais formas (inclui novos nós)
       return std::nullopt;
   }
 }

@@ -521,7 +521,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth);
  */
 std::optional<Poly> parse_pow(Ctx& ctx, const Expression& base_expr, const Expression& exp_expr,
                               int depth) {
-  if (exp_expr.is_null() || exp_expr.type() != NodeType::Rational)
+  if (exp_expr.is_null() || exp_expr.type() != identity_of(NumericNodeType::Rational))
     return ctx.fail(GroebnerStatus::InvalidInput, "exponent_not_integer"), std::nullopt;
   const Rational exponent = exp_expr.rational_value();
   if (!exponent.is_integer() || exponent.is_negative())
@@ -576,8 +576,9 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
     return ctx.fail(GroebnerStatus::InvalidInput, "null_expression"), std::nullopt;
   if (depth > 256)
     return ctx.fail(GroebnerStatus::ResourceLimit, "parse_depth"), std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
       auto coeff = coeff_from_rational(ctx, expr.rational_value());
       if (!coeff) return std::nullopt;
       if (coeff->is_zero()) return Poly{};
@@ -586,7 +587,9 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
       if (!ctx.check_poly(out)) return std::nullopt;
       return out;
     }
-    case NodeType::Symbol: {
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) { {
       const Identifier id = expr.symbol_identity();
       for (std::size_t i = 0; i < ctx.var_ids.size(); ++i) {
         if (id == ctx.var_ids[i]) {
@@ -600,7 +603,9 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
       }
       return ctx.fail(GroebnerStatus::InvalidInput, "undeclared_variable"), std::nullopt;
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       Poly acc;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
         auto part = parse_poly(ctx, ast_arg_at(expr, ast_arg_i), depth + 1);
@@ -611,7 +616,9 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
       }
       return acc;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       Poly acc;
       acc.push_back({ctx.domain.kind == GroebnerDomainKind::GF
                          ? Coeff::gf_value(1, ctx.domain.prime)
@@ -626,39 +633,19 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
       }
       return acc;
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
       if (ast_arg_count(expr) != 2)
         return ctx.fail(GroebnerStatus::InvalidInput, "malformed_pow"), std::nullopt;
       return parse_pow(ctx, ast_arg_at(expr, 0), ast_arg_at(expr, 1), depth);
     }
 
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Constant, NumericNodeType::Approximate)) {
       return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
+  
   }
 }
 
@@ -669,8 +656,7 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
  * @return Polinômio do gerador ou da diferença lhs − rhs quando a forma é aceita; nullopt com o motivo registrado em ctx.
  */
 std::optional<Poly> parse_generator(Ctx& ctx, const Expression& generator) {
-  if (!generator.is_null() && generator.type() == NodeType::Fn &&
-      generator.fn_kind() == FnKind::EvEqual) {
+  if (!generator.is_null() && relation_kind_of(generator) == RelationKind::Equal) {
     if (ast_arg_count(generator) != 2)
       return ctx.fail(GroebnerStatus::InvalidInput, "malformed_equation"), std::nullopt;
     auto lhs = parse_poly(ctx, ast_arg_at(generator, 0), 0);
@@ -916,7 +902,7 @@ std::optional<const char*> validate_domain(const GroebnerDomain& domain) {
 bool validate_vars(const std::vector<Expression>& vars, Ctx& ctx) {
   ctx.vars = vars;
   for (const Expression& v : vars) {
-    if (v.is_null() || v.type() != NodeType::Symbol)
+    if (v.is_null() || v.type() != identity_of(AtomicNodeType::Symbol))
       return ctx.fail(GroebnerStatus::InvalidInput, "variable_not_symbol"), false;
     const Identifier id = v.symbol_identity();
     for (const Identifier& seen : ctx.var_ids)
@@ -1196,8 +1182,8 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
   for (const Expression& e : eliminated) {
     bool found = false;
     for (const Expression& v : vars)
-      if (!v.is_null() && !e.is_null() && v.type() == NodeType::Symbol &&
-          e.type() == NodeType::Symbol && e.symbol_identity() == v.symbol_identity()) {
+      if (!v.is_null() && !e.is_null() && v.type() == identity_of(AtomicNodeType::Symbol) &&
+          e.type() == identity_of(AtomicNodeType::Symbol) && e.symbol_identity() == v.symbol_identity()) {
         found = true;
         break;
       }
@@ -1212,7 +1198,7 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
   for (const Expression& v : vars) {
     bool is_eliminated = false;
     for (const Expression& e : eliminated)
-      if (!v.is_null() && !e.is_null() && e.type() == NodeType::Symbol &&
+      if (!v.is_null() && !e.is_null() && e.type() == identity_of(AtomicNodeType::Symbol) &&
           e.symbol_identity() == v.symbol_identity()) {
         is_eliminated = true;
         break;
@@ -1597,7 +1583,7 @@ namespace {
  * @return Índice da incógnita quando é um símbolo declarado; -1 caso contrário.
  */
 int var_position(const std::vector<Expression>& unknowns, const Expression& expr) {
-  if (expr.type() != NodeType::Symbol) return -1;
+  if (expr.type() != identity_of(AtomicNodeType::Symbol)) return -1;
   for (std::size_t i = 0; i < unknowns.size(); ++i)
     if (expr.symbol_identity() == unknowns[i].symbol_identity()) return static_cast<int>(i);
   return -1;
@@ -1611,7 +1597,7 @@ int var_position(const std::vector<Expression>& unknowns, const Expression& expr
  */
 int max_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
-  if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return var_position(unknowns, expr);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
     best = std::max(best, max_var_position(ast_arg_at(expr, ast_arg_i), unknowns));
   }
@@ -1625,7 +1611,7 @@ int max_var_position(const Expression& expr, const std::vector<Expression>& unkn
  */
 int min_var_position(const Expression& expr, const std::vector<Expression>& unknowns) {
   int best = -1;
-  if (expr.type() == NodeType::Symbol) return var_position(unknowns, expr);
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return var_position(unknowns, expr);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
     const int child_min = min_var_position(ast_arg_at(expr, ast_arg_i), unknowns);
     if (child_min >= 0 && (best < 0 || child_min < best)) best = child_min;
@@ -1730,14 +1716,14 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
     return result;
   }
   for (const Expression& var : unknowns) {
-    if (var.is_null() || var.type() != NodeType::Symbol) {
+    if (var.is_null() || var.type() != identity_of(AtomicNodeType::Symbol)) {
       result.failure = FailureKind::InvalidArgument;
       return result;
     }
   }
   std::vector<Expression> generators;
   for (const Expression& eq : equations) {
-    if (eq.is_null() || eq.type() != NodeType::Fn || eq.fn_kind() != FnKind::EvEqual ||
+    if (eq.is_null() || relation_kind_of(eq) != RelationKind::Equal ||
         ast_arg_count(eq) != 2u) {
       result.failure = FailureKind::InvalidArgument;
       return result;
@@ -1772,6 +1758,7 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
       case GroebnerStatus::Cancelled:
 
       case GroebnerStatus::InternalError:
+        break;
       default:
         result.failure = FailureKind::NotSupported;
         break;

@@ -56,7 +56,7 @@ std::optional<std::pair<Rational, Expression>> log_factor(const Expression& fact
     if (literal->sign() > 0) return std::make_pair(Rational(1), factor);
     return std::nullopt;
   }
-  if (factor.type() == NodeType::Pow) {
+  if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
     if (ast_arg_count(factor) == 2 && ast_arg_at(factor, 1).try_rational() &&
         assumptions.has_positive(ast_arg_at(factor, 0)))
       return std::make_pair(ast_arg_at(factor, 1).rational_value(), ast_arg_at(factor, 0));
@@ -76,9 +76,9 @@ std::optional<std::pair<Rational, Expression>> log_factor(const Expression& fact
 std::optional<Expression> log_decomposition(const Expression& argument,
                                             const Assumptions& assumptions,
                                             CanonBudget& budget) {
-  const bool power_argument = argument.type() == NodeType::Pow;   // log(a^r): caso unitário
+  const bool power_argument = argument.type() == identity_of(AlgebraicNodeType::Pow);   // log(a^r): caso unitário
   std::vector<Expression> factors;
-  if (power_argument || argument.type() == NodeType::Mul) canon_flatten(argument, NodeType::Mul, factors);
+  if (power_argument || argument.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(argument, identity_of(AlgebraicNodeType::Mul), factors);
   else factors.push_back(argument);
   std::vector<Expression> terms;
   for (const Expression& factor : factors) {
@@ -122,7 +122,7 @@ constexpr InverseCompositionRow k_inverse_composition_table[] = {
  */
 std::optional<Expression> inverse_composition_rule(const Expression& node,
                                                    const Assumptions& assumptions) {
-  if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+  if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
   const Expression inner_fn = ast_arg_at(node, 0);
@@ -147,16 +147,17 @@ std::optional<Expression> inverse_composition_rule(const Expression& node,
  */
 std::optional<Expression> conditional_rule(const Expression& node, const Assumptions& assumptions) {
   if (ast_arg_count(node) == 0) return std::nullopt;
+  
   switch (node.fn_kind()) {
     case FnKind::Log:
-      if (ast_arg_count(node) == 1 && ast_arg_at(node, 0).type() == NodeType::Fn &&
+      if (ast_arg_count(node) == 1 && ast_arg_at(node, 0).type() == identity_of(FunctionalNodeType::Fn) &&
           ast_arg_at(node, 0).fn_kind() == FnKind::Exp &&
           ast_arg_count(ast_arg_at(node, 0)) == 1 &&
           assumptions.has_real(ast_arg_at(ast_arg_at(node, 0), 0)))
         return ast_arg_at(ast_arg_at(node, 0), 0);          // log(exp x) = x, x real
       return std::nullopt;
     case FnKind::Exp:
-      if (ast_arg_count(node) == 1 && ast_arg_at(node, 0).type() == NodeType::Fn &&
+      if (ast_arg_count(node) == 1 && ast_arg_at(node, 0).type() == identity_of(FunctionalNodeType::Fn) &&
           ast_arg_at(node, 0).fn_kind() == FnKind::Log &&
           ast_arg_count(ast_arg_at(node, 0)) == 1 &&
           assumptions.has_positive(ast_arg_at(ast_arg_at(node, 0), 0)))
@@ -200,29 +201,18 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
 
     case FnKind::Sign:
 
-    case FnKind::EvEqual:
 
-    case FnKind::EvNotEqual:
 
-    case FnKind::EvLess:
 
-    case FnKind::EvGreater:
 
-    case FnKind::EvAnd:
 
-    case FnKind::EvOr:
 
-    case FnKind::EvNot:
 
     case FnKind::BigO:
 
-    case FnKind::EvGreaterEq:
 
-    case FnKind::EvLessEq:
 
-    case FnKind::Sum:
 
-    case FnKind::Product:
 
     case FnKind::Binomial:
 
@@ -244,9 +234,8 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
 
     case FnKind::ZetaDeriv:
 
-    case FnKind::IndefiniteIntegral:
-    default:
-      return inverse_composition_rule(node, assumptions);   // DEC-04=B: ramos principais
+    
+    default: return inverse_composition_rule(node, assumptions);   // DEC-04=B: ramos principais
   }
 }
 

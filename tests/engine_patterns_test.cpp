@@ -58,7 +58,7 @@ void test_named() {
         "named repetido exige igualdade (h[4] != h[5])");
 
   // f[a^b] /. f[x : _^n_] -> p[x, n]  =>  p[a^b, b]
-  const Pattern pow_pat = of_type(NodeType::Pow);
+  const Pattern pow_pat = of_type(identity_of(AlgebraicNodeType::Pow));
   Pattern pow_parts = pow_pat;
   pow_parts.parts = {any(), variable(X("n"))};
   const MatchResult pow_ok =
@@ -72,10 +72,10 @@ void test_except() {
   const Pattern not_zero = except(literal(number(0)));
   check(match(number(1), not_zero) && !match(number(0), not_zero), "Except[0]");
   // Cases[{a,b,0,1,2,x,y}, Except[_Integer]] => {a,b,x,y}
-  const Pattern not_rational = except(of_type(NodeType::Rational));
+  const Pattern not_rational = except(of_type(identity_of(NumericNodeType::Rational)));
   check(match(A(), not_rational) && !match(number(4), not_rational), "Except[_Rational]");
   // Cases[..., Except[0, _Integer]] => {1,2}
-  const Pattern nonzero_rational = except(literal(number(0)), of_type(NodeType::Rational));
+  const Pattern nonzero_rational = except(literal(number(0)), of_type(identity_of(NumericNodeType::Rational)));
   check(match(number(1), nonzero_rational) && !match(number(0), nonzero_rational) &&
             !match(A(), nonzero_rational),
         "Except[0, _Rational] restringe e exclui");
@@ -92,7 +92,7 @@ void test_sequences() {
         "x__ liga List{a,b,c} (análogo tipado de Sequence)");
 
   // MatchQ[f[1,2], f[__Integer]] True; f[1,a] False
-  const Pattern typed = headed(X("f"), {sequence_one_or_more(of_type(NodeType::Rational))});
+  const Pattern typed = headed(X("f"), {sequence_one_or_more(of_type(identity_of(NumericNodeType::Rational)))});
   check(match(F({number(1), number(2)}), typed) && !match(F({number(1), A()}), typed),
         "__h tipado exige TODOS os elementos do tipo");
 
@@ -165,7 +165,7 @@ void test_replace_all_named() {
 void test_satisfying_and_conditional() {
   // ?teste (Satisfying) e x_ /; teste (Conditional): predicado decide, nome liga.
   const NamedPredicate is_rational{Identifier{"is_rational"},
-                                   [](const Expression& e) { return e.type() == NodeType::Rational; }};
+                                   [](const Expression& e) { return e.type() == identity_of(NumericNodeType::Rational); }};
   check(match(number(3), satisfying(is_rational)) && !match(A(), satisfying(is_rational)),
         "satisfying(?eh_racional) decide por predicado");
   const MatchResult bound =

@@ -55,14 +55,19 @@ std::optional<Rational> pow_at(const Expression& base, long long exponent,
 std::optional<Rational> evaluate_exact(const Expression& expr,
                                        const std::map<std::string, Rational>& env) {
   if (expr.is_null()) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Rational:
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) {
       return expr.rational_value();
-    case NodeType::Symbol: {
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) { {
       const auto found = env.find(std::string(expr.symbol_identity().text()));
       return found == env.end() ? std::nullopt : std::optional<Rational>(found->second);
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       std::optional<Rational> acc;
       for (const Expression& term : expr.args()) {
         const auto part = evaluate_exact(term, env);
@@ -71,7 +76,9 @@ std::optional<Rational> evaluate_exact(const Expression& expr,
       }
       return acc;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       std::optional<Rational> acc;
       for (const Expression& factor : expr.args()) {
         const auto part = evaluate_exact(factor, env);
@@ -80,16 +87,20 @@ std::optional<Rational> evaluate_exact(const Expression& expr,
       }
       return acc;
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
       const auto args = expr.args();
-      if (args.size() != 2 || args[1].type() != NodeType::Rational ||
+      if (args.size() != 2 || args[1].type() != identity_of(NumericNodeType::Rational) ||
           !args[1].rational_value().is_integer() ||
           !args[1].rational_value().numerator().fits_long_long())
         return std::nullopt;
       return pow_at(args[0], args[1].rational_value().numerator().to_long_long(), env);
     }
-    default:
+    
+  } else {
       return std::nullopt;
+  
   }
 }
 
@@ -603,7 +614,7 @@ void test_refine_produto_quadrado_road001() {
 void test_avaliacao_numerica_grande_d7() {
   const Integer big = Integer::from_decimal("12345678901234567890123456789");
   const Expression square = n_evaluate(mul({number(big), number(big)}));
-  check(square.type() == NodeType::Rational && !is_approximate(square),
+  check(square.type() == identity_of(NumericNodeType::Rational) && !is_approximate(square),
         "big·big permanece Rational (sem decimal — D29)");
   check(square == number(big * big), "independente: big·big == big*big calculado à parte");
   check(n_evaluate(pow(number(big), N(2)) - mul({number(big), number(big)})) == number(0),

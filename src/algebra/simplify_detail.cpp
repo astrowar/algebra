@@ -30,8 +30,8 @@ CanonPoly poly_one() {
  */
 void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return;
-  if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Constant ||
-      expr.type() == NodeType::Fn) {
+  if (expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant) ||
+      expr.type() == identity_of(FunctionalNodeType::Fn)) {
     const auto key = canon_atom_key(expr, budget);
     if (key) atoms.emplace(*key, expr);
   }
@@ -101,7 +101,7 @@ std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
  * @return Valor positivo −expoente quando o expoente é inteiro negativo; nullopt caso contrário.
  */
 std::optional<long long> negative_integer_exponent(const Expression& expr) {
-  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != NodeType::Rational)
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != identity_of(NumericNodeType::Rational))
     return std::nullopt;
   const Rational exponent = ast_arg_at(expr, 1).rational_value();
   if (!exponent.is_integer() || exponent.sign() >= 0) return std::nullopt;
@@ -116,7 +116,7 @@ std::optional<long long> negative_integer_exponent(const Expression& expr) {
  * @return true somente para Pow de dois argumentos com expoente inteiro negativo.
  */
 bool is_negative_integer_power(const Expression& expr) {
-  return expr.type() == NodeType::Pow && negative_integer_exponent(expr).has_value();
+  return expr.type() == identity_of(AlgebraicNodeType::Pow) && negative_integer_exponent(expr).has_value();
 }
 
 }  // namespace
@@ -292,18 +292,23 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
   if (expr.is_null()) return std::nullopt;
   const auto canonical = canon_polynomial(expr, assumptions, budget);
   if (canonical) return RatFn{*canonical, poly_one()};
-  switch (expr.type()) {
-    case NodeType::Add: {
+  
+    
+  if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       std::vector<Expression> terms;
-      canon_flatten(expr, NodeType::Add, terms);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
       return add_terms(terms, assumptions, budget);
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       std::vector<Expression> factors;
-      canon_flatten(expr, NodeType::Mul, factors);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
       return mul_factors(factors, assumptions, budget);
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { {
       const auto negative = negative_integer_exponent(expr);
       if (!negative) return std::nullopt;
       const auto base = rf_from_expr(ast_arg_at(expr, 0), assumptions, budget);
@@ -312,38 +317,12 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
       return flipped ? rf_pow(*flipped, *negative, budget) : std::nullopt;
     }
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return std::nullopt;   // forma fora do domínio racional: ausência honesta
   }
+  return std::nullopt;  // demais identidades fora do domínio racional
 }
 
 /**

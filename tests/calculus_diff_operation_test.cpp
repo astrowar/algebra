@@ -71,14 +71,14 @@ int suite() {
 
   group("diff_op_par_misto_explicito");
   // Forma PAR {{v,n}} carrega a variável no próprio nó: soma estrutural DISPENSA hypothesis.
-  const Expression mixed = rebuild(NodeType::Derivative,
+  const Expression mixed = rebuild(identity_of(CalculusNodeType::Derivative),
                                    {y, list({list({x, number(2)}), list({t, number(1)})})});
   check(format(differentiate(mixed, x)) == "derivative(y,list(list(x,3),list(t,1)))",
         "par explícito {{x,2},{t,1}} d/dx -> {{x,3},{t,1}} (estrutura no nó, sem hyp)");
   check(format(differentiate(mixed, t)) == "derivative(y,list(list(x,2),list(t,2)))",
         "mesmo nó d/dt bumpa a entrada t (alvo decidido pela estrutura, não por hipótese)");
   // Par wrt OUTRA variável é genuinamente indeterminável => ausência nomeada (nunca palpite).
-  check(differentiate(rebuild(NodeType::Derivative, {y, list({list({t, number(1)})})}),
+  check(differentiate(rebuild(identity_of(CalculusNodeType::Derivative), {y, list({list({t, number(1)})})}),
                       x, hyp)
             .is_null(),
         "átomo wrt t diferenciado em x com hyp(y,x): ausente (dependência não se prova)");
@@ -106,7 +106,7 @@ int suite() {
   const Expression closed = differentiate_with_reason(dy, x, hyp, &reason);
   check(!closed.is_null() && format(closed) == "derivative(y,list(2))" && reason == nullptr,
         "cadeia declarada FECHA sem motivo dedicado (reason==nullptr em sucesso)");
-  differentiate_with_reason(rebuild(NodeType::Derivative, {y, number(1)}), x, hyp, &reason);
+  differentiate_with_reason(rebuild(identity_of(CalculusNodeType::Derivative), {y, number(1)}), x, hyp, &reason);
   check(reason != nullptr && std::strcmp(reason, "derivative_chain_undetermined") == 0,
         "átomo malformado (ordem fora de List) é recusa nomeada, nunca ilegível-calada");
   differentiate_with_reason(make_add({x, y}), x, Assumptions{}, &reason);

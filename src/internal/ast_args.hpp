@@ -48,7 +48,7 @@ Expression ast_arg_at(const Expression& expression, std::size_t index);
 template <typename Emit>
 void collect_symbol_nodes(const Expression& expr, Emit&& emit) {
   if (expr.is_null()) return;
-  if (expr.type() == NodeType::Symbol) emit(expr);
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) emit(expr);
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     collect_symbol_nodes(ast_arg_at(expr, i), std::forward<Emit>(emit));
 }

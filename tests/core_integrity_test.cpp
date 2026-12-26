@@ -206,7 +206,7 @@ void test_ordem_estrutural() {
         "Extended discrimina ExtendedKind");
 }
 
-// Ordem TOTAL por varredura: um representante por NodeType (18 nós); par completo checado contra
+// Ordem TOTAL por varredura: um representante por NodeIdentity (18 nós); par completo checado contra
 // reflexividade, antissimetria estrita e transitividade amostrada nas pontas.
 void test_ordem_total_node_types() {
   const std::vector<Expression> representatives{
@@ -237,22 +237,22 @@ void test_invariantes_especie() {
       {lambda({}, X()), true, "Lambda exige corpo; lista de parâmetros pode ser vazia"},
       {apply_function(X(), std::vector<Expression>{}), true, "Apply carrega termo aplicado; args opcionais"},
       {hold(HoldKind::Rest, {X()}), true, "Hold com modo tipado válido"},
-      {rebuild(NodeType::Hold, {number(9)}), false, "Hold rejeita modo fora do enumerador HoldKind"},
-      {rebuild(NodeType::Hold, {X()}), false, "Hold sem literal de modo é inválido"},
+      {rebuild(identity_of(EvaluationNodeType::Hold), {number(9)}), false, "Hold rejeita modo fora do enumerador HoldKind"},
+      {rebuild(identity_of(EvaluationNodeType::Hold), {X()}), false, "Hold sem literal de modo é inválido"},
       {add({X()}), true, "arity 1 é legítimo para Add"},
       {mul({X()}), true, "arity 1 é legítimo para Mul"},
       {list(std::vector<Expression>{}), true, "List aceita sequência vazia"},
-      {rebuild(NodeType::RootOf, {X(), X()}), false, "índice de RootOf exige literal numérico exato"},
+      {rebuild(identity_of(AlgebraicNodeType::RootOf), {X(), X()}), false, "índice de RootOf exige literal numérico exato"},
       {root_of(pow(X(), 5), 2), true, "RootOf(p,k) bem formado"},
-      {rebuild(NodeType::Piecewise, {X()}), false, "Piecewise exige ao menos um par (condição, valor)"},
+      {rebuild(identity_of(StructuralNodeType::Piecewise), {X()}), false, "Piecewise exige ao menos um par (condição, valor)"},
       {inactive(X()), true, "Inactive embrulha exatamente uma expressão"},
-      {rebuild(NodeType::Inactive, {X(), Y()}), false, "Inactive com dois operandos viola arity 1"},
+      {rebuild(identity_of(EvaluationNodeType::Inactive), {X(), Y()}), false, "Inactive com dois operandos viola arity 1"},
       {positive_infinity(), true, "Extended sem operandos"},
       {approximate(Numeric{1.5}), true, "Numeric sem operandos"},
       {derivative_term(X(), {1}), true, "Derivative: função + lista de ordens"},
-      {rebuild(NodeType::Derivative, {X(), number(1)}), false, "Derivative exige lista de ordens"},
+      {rebuild(identity_of(CalculusNodeType::Derivative), {X(), number(1)}), false, "Derivative exige lista de ordens"},
       {complex_number(number(1), number(2)), true, "Complex é par real+imaginario"},
-      {rebuild(NodeType::Complex, {number(1)}), false, "Complex exige arity 2"}};
+      {rebuild(identity_of(NumericNodeType::Complex), {number(1)}), false, "Complex exige arity 2"}};
   for (const Case& c : casos)
     check(node_invariants_hold(c.node) == c.holds,
           std::string("invariante/espécie ") + (c.holds ? "ok: " : "viola: ") + c.why);
@@ -265,8 +265,8 @@ void test_invariantes_nucleo() {
   check(node_invariants_hold(add({X(), Y()})) && node_invariants_hold(pow(X(), 2)),
         "nós construídos pelo núcleo satisfazem invariantes");
   check(node_invariants_hold(Expression()), "ausência satisfai trivialmente");
-  check(!node_invariants_hold(rebuild(NodeType::Add, {})) &&
-            !node_invariants_hold(rebuild(NodeType::Mul, {})),
+  check(!node_invariants_hold(rebuild(identity_of(AlgebraicNodeType::Add), {})) &&
+            !node_invariants_hold(rebuild(identity_of(AlgebraicNodeType::Mul), {})),
         "Add/Mul exigem arity>=1 no contrato-de-ESPÉCIE (detecção intacta); a camada canônica "
         "publiciza add({})≡0 / mul({})≡1 como identidades de anel — DEC-52/GAP-AM");
 }
@@ -275,7 +275,7 @@ void test_invariantes_nucleo() {
 void test_cabecalhos() {
   const Head structural = head(add({X(), Y()}));
   check(structural.kind() == HeadKind::Structural &&
-            structural.structural_type() == NodeType::Add, "cabeçalho estrutural carrega o tipo");
+            structural.structural_type() == identity_of(AlgebraicNodeType::Add), "cabeçalho estrutural carrega o tipo");
   const Head symbolic = head(X());
   check(symbolic.kind() == HeadKind::Symbolic && symbolic.symbolic_name().text() == "x",
         "cabeçalho simbólico carrega a identidade");
@@ -345,7 +345,7 @@ void test_gr_f2_cabeca_ausencia_e_lookup() {
   EXPECT_REJECT(head(Expression()),
                 "gr-F2: head(nulo) é trap na fábrica — ausência não se disfarça de Rational");
   check(head(N(7)).kind() == HeadKind::Structural &&
-            head(N(7)).structural_type() == NodeType::Rational,
+            head(N(7)).structural_type() == identity_of(NumericNodeType::Rational),
         "head(7) é Structural Rational legítimo");
   const Identifier myfun{"myfun"};
   const RewriteTable table = RewriteTable().with_rule(myfun, rule_immediate(1u, any(), N(0)));
@@ -390,20 +390,19 @@ void test_dec52_rootof_indices() {
 }
 
 void test_categorias_node_e_relacao() {
-  check(node_category(NodeType::Rational) == NodeCategory::Atom &&
-        node_category(NodeType::Symbol) == NodeCategory::Atom &&
-        node_category(NodeType::Add) == NodeCategory::Algebraic &&
-        node_category(NodeType::Fn) == NodeCategory::Function &&
-        node_category(NodeType::List) == NodeCategory::Structure &&
-        node_category(NodeType::Hold) == NodeCategory::Wrapper,
+  check(node_category(identity_of(NumericNodeType::Rational)) == NodeCategory::Atom &&
+        node_category(identity_of(AtomicNodeType::Symbol)) == NodeCategory::Atom &&
+        node_category(identity_of(AlgebraicNodeType::Add)) == NodeCategory::Algebraic &&
+        node_category(identity_of(FunctionalNodeType::Fn)) == NodeCategory::Function &&
+        node_category(identity_of(StructuralNodeType::List)) == NodeCategory::Structure &&
+        node_category(identity_of(EvaluationNodeType::Hold)) == NodeCategory::Wrapper,
         "node_category classifica as cinco categorias");
   check(std::string(node_category_name(NodeCategory::Algebraic)) == "algebraic",
         "node_category_name nomeia categorias");
-  check(relation_kind_of(FnKind::EvGreaterEq) == RelationKind::GreaterEq &&
-        relation_kind_of(FnKind::EvAnd) == RelationKind::And &&
-        !relation_kind_of(FnKind::Sin).has_value() &&
-        fn_kind_of(RelationKind::LessEq) == FnKind::EvLessEq,
-        "RelationKind projeta Ev* de FnKind e volta");
+  check(relation_kind_of(cond_geq(X(), Y())) == RelationKind::GreaterEq &&
+        logic_op_of(cond_and({X(), Y()})) == RelationKind::And &&
+        !relation_kind_of(sin(X())).has_value(),
+        "RelationKind projeta de nós Relation/LogicalOp");
 }
 
 }  // namespace

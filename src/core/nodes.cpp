@@ -22,9 +22,9 @@ const char* hold_kind_name(HoldKind kind) {
   return "?";
 }
 Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
-  auto node = new_node(NodeType::Hold);
+  auto node = new_node(identity_of(EvaluationNodeType::Hold));
   // O modo de seguranca e guardado como literal tipado: nenhum texto participa.
-  auto mode = new_node(NodeType::Rational);
+  auto mode = new_node(identity_of(NumericNodeType::Rational));
   mode->value = NumericValue(static_cast<long long>(kind));   // [F6] tag tipada como literal exato
   node->args.push_back(adopt(std::move(mode)));
   for (const auto& argument : arguments) push_operand(node, argument, "hold");
@@ -32,8 +32,8 @@ Expression hold(HoldKind kind, const std::vector<Expression>& arguments) {
 }
 
 HoldKind hold_kind_of(const Expression& expression) {
-  if (expression.is_null() || expression.type() != NodeType::Hold) return HoldKind::None;
-  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != NodeType::Rational)
+  if (expression.is_null() || expression.type() != identity_of(EvaluationNodeType::Hold)) return HoldKind::None;
+  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != identity_of(NumericNodeType::Rational))
     return HoldKind::None;
   // Aqui o inteiro pequeno é exigência do domínio (um enumerador de Hold), não do número:
   // fora do intervalo devolvemos None em vez de truncar.
@@ -45,23 +45,23 @@ HoldKind hold_kind_of(const Expression& expression) {
 }
 
 bool is_held(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Hold;
+  return !expression.is_null() && expression.type() == identity_of(EvaluationNodeType::Hold);
 }
 Expression list(std::initializer_list<Expression> elements) {
   return list(std::vector<Expression>(elements));
 }
 
 Expression list(const std::vector<Expression>& elements) {
-  auto node = new_node(NodeType::List);
+  auto node = new_node(identity_of(StructuralNodeType::List));
   for (const auto& element : elements) push_operand(node, element, "list");
   return Expression(adopt(std::move(node)));
 }
 
 bool is_list(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::List;
+  return !expression.is_null() && expression.type() == identity_of(StructuralNodeType::List);
 }
 
-Expression rebuild(NodeType head, const std::vector<Expression>& arguments) {
+Expression rebuild(NodeIdentity head, const std::vector<Expression>& arguments) {
   auto node = new_node(head);
   for (const auto& argument : arguments) push_operand(node, argument, "rebuild");
   return Expression(adopt(std::move(node)));
@@ -77,14 +77,14 @@ Expression derivative_term(const Expression& function_term,
 
   std::vector<Expression> elements;
   for (const long long order : orders) elements.push_back(number(order));
-  auto node = new_node(NodeType::Derivative);
+  auto node = new_node(identity_of(CalculusNodeType::Derivative));
   push_operand(node, function_term, "derivative_term");
   node->args.push_back(list(elements).node());   // lista construída internamente
   return Expression(adopt(std::move(node)));
 }
 
 bool is_derivative(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Derivative;
+  return !expression.is_null() && expression.type() == identity_of(CalculusNodeType::Derivative);
 }
 /**
  * @details Cria um nó Extended da espécie indicada.
@@ -92,7 +92,7 @@ bool is_derivative(const Expression& expression) {
  * @return Nó Extended construído.
  */
 Expression make_extended(ExtendedKind kind) {
-  auto node = new_node(NodeType::Extended);
+  auto node = new_node(identity_of(NumericNodeType::Extended));
   node->extended = kind;
   return Expression(adopt(std::move(node)));
 }
@@ -103,7 +103,7 @@ Expression complex_infinity() { return make_extended(ExtendedKind::ComplexInfini
 Expression indeterminate() { return make_extended(ExtendedKind::Indeterminate); }
 
 bool is_extended(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Extended;
+  return !expression.is_null() && expression.type() == identity_of(NumericNodeType::Extended);
 }
 
 ExtendedKind extended_kind_of(const Expression& expression) {
@@ -147,14 +147,14 @@ void reject_reserved_name(std::string_view text) {
 // symbol(id) e custom_function(id) aceitam o mesmo token (gates simétricos).
 Expression custom_function(Identifier name, const std::vector<Expression>& arguments) {
   reject_reserved_name(name.text());
-  auto node = new_node(NodeType::Fn);
+  auto node = new_node(identity_of(FunctionalNodeType::Fn));
   node->fn_payload.identity = name;   // preserva a procedência do token (User ou Generated)
   for (const Expression& argument : arguments) push_operand(node, argument, "custom_function");
   return Expression(adopt(std::move(node)));
 }
 
 bool is_custom_function(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Fn &&
+  return !expression.is_null() && expression.type() == identity_of(FunctionalNodeType::Fn) &&
          !expression.node()->fn_payload.identity.empty();
 }
 
@@ -169,18 +169,18 @@ Identifier custom_function_name(const Expression& expression) {
 }
 
 Expression inactive(const Expression& expression) {
-  auto node = new_node(NodeType::Inactive);
+  auto node = new_node(identity_of(EvaluationNodeType::Inactive));
   push_operand(node, expression, "inactive");
   return Expression(adopt(std::move(node)));
 }
 
 bool is_inactive(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Inactive;
+  return !expression.is_null() && expression.type() == identity_of(EvaluationNodeType::Inactive);
 }
 
 Expression piecewise(const std::vector<Expression>& condition_value_pairs,
                      const Expression& otherwise) {
-  auto node = new_node(NodeType::Piecewise);
+  auto node = new_node(identity_of(StructuralNodeType::Piecewise));
   if (condition_value_pairs.size() % 2 != 0)
     reject("piecewise: exige pares completos (condição, valor)");
   for (const auto& element : condition_value_pairs) push_operand(node, element, "piecewise");
@@ -189,7 +189,7 @@ Expression piecewise(const std::vector<Expression>& condition_value_pairs,
 }
 
 bool is_piecewise(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::Piecewise;
+  return !expression.is_null() && expression.type() == identity_of(StructuralNodeType::Piecewise);
 }
 
 Expression apply_to_args(const Expression& function_term, const Expression& target) {
@@ -198,140 +198,161 @@ Expression apply_to_args(const Expression& function_term, const Expression& targ
   return apply_function(function_term, target.args());
 }
 /**
- * @details Constrói um relacional ou lógico nível expressão.
- * @param kind Enumerador relacional/lógico.
- * @param operands Operandos do nó.
- * @return Nó Fn construído.
+ * @details Constrói um nó Logic::Relation (2 operandos: esquerda, direita).
+ * @param kind Espécie da comparação.
+ * @param left Primeiro operando.
+ * @param right Segundo operando.
  */
-Expression make_relation(FnKind kind, std::vector<Expression> operands) {
-  return make_fn(kind, std::move(operands));
+Expression make_relation(RelationKind kind, const Expression& left, const Expression& right) {
+  auto node = new_node(identity_of(LogicNodeType::Relation));
+  node->relation = kind;
+  push_operand(node, left, "relation");
+  push_operand(node, right, "relation");
+  return Expression(adopt(std::move(node)));
+}
+
+/**
+ * @details Constrói um nó Logic::LogicalOp (operandos variádicos).
+ * @param kind Espécie do operador (And/Or/Not).
+ * @param operands Operandos do nó.
+ */
+Expression make_logical_op(RelationKind kind, const std::vector<Expression>& operands) {
+  auto node = new_node(identity_of(LogicNodeType::LogicalOp));
+  node->relation = kind;
+  for (const Expression& operand : operands) push_operand(node, operand, "logical_op");
+  return Expression(adopt(std::move(node)));
 }
 
 Expression cond_equal(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvEqual, {left, right});
+  return make_relation(RelationKind::Equal, left, right);
 }
 
 Expression cond_not_equal(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvNotEqual, {left, right});
+  return make_relation(RelationKind::NotEqual, left, right);
 }
 
 Expression cond_less(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvLess, {left, right});
+  return make_relation(RelationKind::Less, left, right);
 }
 
 Expression cond_greater(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvGreater, {left, right});
+  return make_relation(RelationKind::Greater, left, right);
 }
 
 // [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<=' como portadores em AST.
 Expression cond_geq(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvGreaterEq, {left, right});
+  return make_relation(RelationKind::GreaterEq, left, right);
 }
 
 Expression cond_leq(const Expression& left, const Expression& right) {
-  return make_relation(FnKind::EvLessEq, {left, right});
+  return make_relation(RelationKind::LessEq, left, right);
 }
 
 Expression cond_and(std::initializer_list<Expression> operands) {
-  return make_relation(FnKind::EvAnd, std::vector<Expression>(operands));
+  return make_logical_op(RelationKind::And, std::vector<Expression>(operands));
 }
 
 Expression cond_or(std::initializer_list<Expression> operands) {
-  return make_relation(FnKind::EvOr, std::vector<Expression>(operands));
+  return make_logical_op(RelationKind::Or, std::vector<Expression>(operands));
 }
 
 Expression cond_not(const Expression& operand) {
-  return make_relation(FnKind::EvNot, {operand});
+  return make_logical_op(RelationKind::Not, {operand});
 }
 
 bool is_conditional(const Expression& expression) {
-  if (expression.is_null() || expression.type() != NodeType::Fn) return false;
-  switch (expression.fn_kind()) {
-    case FnKind::EvEqual:
-    case FnKind::EvNotEqual:
-    case FnKind::EvLess:
-    case FnKind::EvGreater:
-    case FnKind::EvGreaterEq:
-    case FnKind::EvLessEq:
-    case FnKind::EvAnd:
-    case FnKind::EvOr:
-    case FnKind::EvNot:
-      return true;
-
-    case FnKind::None:
-
-    case FnKind::Sin:
-
-    case FnKind::Cos:
-
-    case FnKind::Tan:
-
-    case FnKind::ArcSin:
-
-    case FnKind::ArcCos:
-
-    case FnKind::ArcTan:
-
-    case FnKind::Sinh:
-
-    case FnKind::Cosh:
-
-    case FnKind::Tanh:
-
-    case FnKind::Exp:
-
-    case FnKind::Log:
-
-    case FnKind::Gamma:
-
-    case FnKind::Abs:
-
-    case FnKind::Erf:
-
-    case FnKind::Floor:
-
-    case FnKind::Sign:
-
-    case FnKind::BigO:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
-
-    case FnKind::Binomial:
-
-    case FnKind::HarmonicNumber:
-
-    case FnKind::Zeta:
-
-    case FnKind::PolyGamma:
-
-    case FnKind::Beta:
-
-    case FnKind::Si:
-
-    case FnKind::Ei:
-
-    case FnKind::LambertW:
-
-    case FnKind::LambertWm1:
-
-    case FnKind::ZetaDeriv:
-
-    case FnKind::IndefiniteIntegral:
-    default:
-      return false;
-  }
+  return !expression.is_null() &&
+         (is_any_of(expression.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp));
 }
+
+std::optional<RelationKind> relation_kind_of(const Expression& expression) {
+  if (expression.is_null() || !is_kind(expression.type(), LogicNodeType::Relation))
+    return std::nullopt;
+  return expression.node()->relation;
+}
+
+std::optional<RelationKind> logic_op_of(const Expression& expression) {
+  if (expression.is_null() || !is_kind(expression.type(), LogicNodeType::LogicalOp))
+    return std::nullopt;
+  return expression.node()->relation;
+}
+
+Expression boolean_literal(bool value) {
+  auto node = new_node(identity_of(LogicNodeType::Boolean));
+  node->boolean_value = value;
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_boolean(const Expression& expression) {
+  return !expression.is_null() && is_kind(expression.type(), LogicNodeType::Boolean);
+}
+
+bool bool_value_of(const Expression& expression) {
+  return is_boolean(expression) ? expression.node()->boolean_value : false;
+}
+
+Expression make_sum(const Expression& term, const Expression& index, const Expression& lower,
+                    const Expression& upper) {
+  auto node = new_node(identity_of(CalculusNodeType::Sum));
+  push_operand(node, term, "sum");
+  push_operand(node, list({index, lower, upper}), "sum");
+  return Expression(adopt(std::move(node)));
+}
+
+Expression make_product(const Expression& term, const Expression& index, const Expression& lower,
+                        const Expression& upper) {
+  auto node = new_node(identity_of(CalculusNodeType::Product));
+  push_operand(node, term, "product");
+  push_operand(node, list({index, lower, upper}), "product");
+  return Expression(adopt(std::move(node)));
+}
+
+Expression integral_term(const Expression& integrand, const Expression& variable) {
+  auto node = new_node(identity_of(CalculusNodeType::Integral));
+  push_operand(node, integrand, "integral");
+  push_operand(node, variable, "integral");
+  return Expression(adopt(std::move(node)));
+}
+
+Expression integral_term(const Expression& integrand, const Expression& variable,
+                         const Expression& lower, const Expression& upper) {
+  auto node = new_node(identity_of(CalculusNodeType::Integral));
+  push_operand(node, integrand, "integral");
+  push_operand(node, variable, "integral");
+  push_operand(node, lower, "integral");
+  push_operand(node, upper, "integral");
+  return Expression(adopt(std::move(node)));
+}
+
+Expression series_term(const Expression& expression, const Expression& variable,
+                       const Expression& expansion_point, long long order) {
+  auto node = new_node(identity_of(CalculusNodeType::Series));
+  push_operand(node, expression, "series");
+  push_operand(node, variable, "series");
+  push_operand(node, expansion_point, "series");
+  node->args.push_back(number(order).node());
+  return Expression(adopt(std::move(node)));
+}
+
+Expression matrix_node(const std::vector<std::vector<Expression>>& rows) {
+  auto node = new_node(identity_of(LinearAlgebraNodeType::Matrix));
+  for (const auto& row : rows) push_operand(node, list(row), "matrix");
+  return Expression(adopt(std::move(node)));
+}
+
+bool is_matrix_node(const Expression& expression) {
+  return !expression.is_null() && is_kind(expression.type(), LinearAlgebraNodeType::Matrix);
+}
+
 Expression root_of(const Expression& polynomial, long long index) {
-  auto node = new_node(NodeType::RootOf);
+  auto node = new_node(identity_of(AlgebraicNodeType::RootOf));
   push_operand(node, polynomial, "root_of");
   node->args.push_back(number(index).node());
   return Expression(adopt(std::move(node)));
 }
 
 bool is_root_object(const Expression& expression) {
-  return !expression.is_null() && expression.type() == NodeType::RootOf;
+  return !expression.is_null() && expression.type() == identity_of(AlgebraicNodeType::RootOf);
 }
 
 }  // namespace symmath

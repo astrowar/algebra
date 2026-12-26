@@ -24,45 +24,21 @@ struct RewriteState {
  * @note A comparação usa texto e origem do Identifier; Symbol, Constant e Fn compartilham um namespace por texto e origem.
  */
 std::optional<Identifier> subject_of(const Expression& node) {
-  switch (node.type()) {
-    case NodeType::Symbol:
-    case NodeType::Constant:
+  
+    
+  if (is_any_of(node.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
       return node.symbol_identity();
-    case NodeType::Fn:
+    
+  }
+  else if (is_kind(node.type(), FunctionalNodeType::Fn)) {
       if (!node.node()->fn_payload.identity.empty()) return node.node()->fn_payload.identity;
       return std::nullopt;
 
-    case NodeType::Rational:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return std::nullopt;
+  
   }
 }
 

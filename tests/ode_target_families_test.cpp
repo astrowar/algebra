@@ -496,8 +496,7 @@ void suite_ode_target_unevaluated_integral() {
           "[INDEF-INTEGRAL] separável y'=f(x)/y publica intg(f(x), x)");
   });
   run([] {
-    const Expression prim =
-        make_fn(FnKind::IndefiniteIntegral, {custom_function(Identifier{"f"}, {X()}), X()});
+    const Expression prim = integral_term(custom_function(Identifier{"f"}, {X()}), X());
     const Expression deriv = differentiate(prim, X());
     check(!deriv.is_null() && expr_equal(deriv, custom_function(Identifier{"f"}, {X()})),
           "[INDEF-INTEGRAL] FTC: d/dx intg(f(x), x) == f(x)");

@@ -19,7 +19,7 @@ namespace {
  * @return Racional, ou nullopt se não é literal Rational.
  */
 std::optional<Rational> exact_rational(const Expression& expr) {
-  if (!expr.is_null() && expr.type() == NodeType::Rational) return expr.rational_value();
+  if (!expr.is_null() && expr.type() == identity_of(NumericNodeType::Rational)) return expr.rational_value();
   return std::nullopt;
 }
 
@@ -58,10 +58,6 @@ Expression accumulate_folded(const Expression& accumulator, const Expression& te
  * @return true se rows > 0 e cols > 0.
  */
 bool require_dimensions(long long rows, long long cols) { return rows > 0 && cols > 0; }
-
-// Tag da ponte Matrix↔Expression ([BUG-07]): token reservado pela convenção do módulo — o gate
-// de custom_function já recusa colisões com o catálogo nativo ("Matrix" não está nele).
-constexpr std::string_view kBridgeTag = "Matrix";
 
 /**
  * @details Lê uma entrada por coordenadas 1-based.
@@ -218,21 +214,20 @@ Matrix Matrix::transpose() const {
 }
 
 Expression to_expression(const Matrix& matrix) {
-  // [BUG-07] Nó AUTODESCRITIVO Matrix(r,c,dados): a tag de origem vive no próprio nó Fn
-  // existente (custom_function — nenhuma mudança de representação, DES-01 intocado). Com as
-  // dimensões viajando explícitas, uma matriz 0×0 legítima (ex. block(span(2,1), all()))
-  // sobrevive à travessia SEM colapsar em ausência, e uma List-aninhada de outro módulo
-  // nunca é confundida com matriz por forma estrutural.
-  std::vector<Expression> data;
-  data.reserve(static_cast<std::size_t>(matrix.rows()));
+  // Nó LinearAlgebra::Matrix (docs/nodes.md): cada linha é um List de entradas;
+  // as dimensões derivam das linhas, sem tag Fn custom. A forma 0×0 é preservada
+  // (nó com zero operandos), e List-aninhada de outro módulo nunca é confundida
+  // com matriz por forma estrutural.
+  std::vector<std::vector<Expression>> rows;
+  rows.reserve(static_cast<std::size_t>(matrix.rows()));
   for (long long row = 1; row <= matrix.rows(); ++row) {
     std::vector<Expression> line;
+    line.reserve(static_cast<std::size_t>(matrix.cols()));
     for (long long column = 1; column <= matrix.cols(); ++column)
       line.push_back(value_of(matrix.at(row, column)));
-    data.push_back(list(line));
+    rows.push_back(std::move(line));
   }
-  return custom_function(Identifier(kBridgeTag),
-                         {number(matrix.rows()), number(matrix.cols()), list(data)});
+  return matrix_node(rows);
 }
 
 namespace {
@@ -241,24 +236,18 @@ namespace {
  * @details Indica se um valor é um nó de ponte Matrix da AST.
  * @return true se é custom_function com nome Matrix.
  */
-bool is_bridge_node(const Expression& value) {
-  return is_custom_function(value) && custom_function_name(value).text() == kBridgeTag;
-}
-
 /**
- * @details Lê um nó autodescritivo Matrix(r, c, dados) verificando as contagens declaradas.
- * @return Matriz, ou nullopt se tag, payload ou contagens inválidos.
+ * @details Lê um nó LinearAlgebra::Matrix verificando que cada operando é um List.
+ * @return Matriz, ou nullopt se não for Matrix ou alguma linha não for List.
  */
-std::optional<Matrix> read_tagged_matrix(const Expression& value) {
-  if (!is_bridge_node(value)) return std::nullopt;
-  if (ast_arg_count(value) != 3 || !is_list(ast_arg_at(value, 2))) return std::nullopt;
-  const Expression data = ast_arg_at(value, 2);
+std::optional<Matrix> read_matrix_node(const Expression& value) {
+  if (!is_matrix_node(value)) return std::nullopt;
   std::vector<Vector> rows;
-  rows.reserve(ast_arg_count(data));
+  rows.reserve(ast_arg_count(value));
   std::size_t width = 0;
   bool first = true;
-  for (std::size_t line_index = 0; line_index < ast_arg_count(data); ++line_index) {
-    const Expression line = ast_arg_at(data, line_index);
+  for (std::size_t line_index = 0; line_index < ast_arg_count(value); ++line_index) {
+    const Expression line = ast_arg_at(value, line_index);
     if (!is_list(line)) return std::nullopt;
     if (first) {
       width = ast_arg_count(line);
@@ -271,29 +260,20 @@ std::optional<Matrix> read_tagged_matrix(const Expression& value) {
     for (std::size_t j = 0; j < ast_arg_count(line); ++j) row.push_back(ast_arg_at(line, j));
     rows.push_back(std::move(row));
   }
-  const long long declared_rows = static_cast<long long>(ast_arg_count(data));
-  const long long declared_cols = first ? 0 : static_cast<long long>(width);
-  if (ast_arg_at(value, 0) != number(declared_rows) || ast_arg_at(value, 1) != number(declared_cols))
-    return std::nullopt;
   const auto matrix = Matrix::from_rows(rows);
   return ok(matrix) ? std::optional<Matrix>{value_of(matrix)} : std::nullopt;
 }
 
 }  // namespace
 
-// LEIURA LEGADA de List-aninhada sem tag ELIMINADA ([BUG-07] sub-item 1): a forma nua é
-// estruturalmente idêntica à de uma coleção de soluções de solver — reler calado publicaria
-// resultado sob hipótese não declarada. A única forma legível é o nó autodescritivo acima;
-// demais entradas viram ausência em try_matrix e recusa NOMEADA em try_matrix_report.
-
 MatrixReadReport try_matrix_report(const Expression& value) {
   MatrixReadReport report;
-  if (auto matrix = read_tagged_matrix(value)) {
+  if (auto matrix = read_matrix_node(value)) {
     report.matrix = std::move(matrix);
     return report;
   }
   report.failure = FailureKind::InvalidArgument;
-  if (is_bridge_node(value)) report.reason = "matrix_tag_payload_malformed";
+  if (is_matrix_node(value)) report.reason = "matrix_tag_payload_malformed";
   else if (is_list(value)) report.reason = "list_without_matrix_origin_tag";
   else report.reason = "expression_not_a_list";
   return report;

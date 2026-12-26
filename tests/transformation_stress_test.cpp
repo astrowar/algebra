@@ -507,7 +507,7 @@ void tstress_complex() {
   // Sites medidos: F7/G4 (diff), C5/F10/G6 (int), H4-H12 (veneno mesmo pré-colapsado via simplify).
   group("tstress_complex_bug");
   {
-    // [BUG-STRESS-05] FIXADO: diff_core ganhou case NodeType::Complex (derivada zero,
+    // [BUG-STRESS-05] FIXADO: diff_core ganhou case identity_of(NumericNodeType::Complex) (derivada zero,
     // como Rational/Constant) — antes o produto caía no default e D[(1+i)x] era null.
     // GT WM (C05 análogo linear): (1+i).
     const Expression cn11 = complex_number(number(1), number(1));

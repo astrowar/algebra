@@ -81,7 +81,7 @@ void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, 
  * @return Valor racional, ou std::nullopt para qualquer outra forma.
  */
 std::optional<Rational> try_rational_entry(const Expression& value) {
-  if (value.is_null() || value.type() != NodeType::Rational) return std::nullopt;
+  if (value.is_null() || value.type() != identity_of(NumericNodeType::Rational)) return std::nullopt;
   return value.rational_value();
 }
 
@@ -91,20 +91,20 @@ std::optional<Rational> try_rational_entry(const Expression& value) {
  */
 std::optional<Rational> literal_rational_of(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
-  if (expr.type() == NodeType::Add || expr.type() == NodeType::Mul) {
-    Rational acc{expr.type() == NodeType::Add ? 1 : 0};
+  if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    Rational acc{expr.type() == identity_of(AlgebraicNodeType::Add) ? 1 : 0};
     bool first = true;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
       const auto part = literal_rational_of(ast_arg_at(expr, i));
       if (!part) return std::nullopt;
       acc = first ? *part
-                  : expr.type() == NodeType::Add ? canon_rat_add(acc, *part)
+                  : expr.type() == identity_of(AlgebraicNodeType::Add) ? canon_rat_add(acc, *part)
                                                  : canon_rat_mul(acc, *part);
       first = false;
     }
     return acc;
   }
-  if (expr.type() == NodeType::Pow && ast_arg_count(expr) == 2) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto base = literal_rational_of(ast_arg_at(expr, 0));
     const auto power = literal_rational_of(ast_arg_at(expr, 1));
     if (!base || !power || !power->is_integer() ||

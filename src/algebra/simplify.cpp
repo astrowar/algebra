@@ -94,7 +94,7 @@ bool unit_denominator(const CanonRatForm& form) {
 bool contains_undetermined_zero_power(const Expression& expression,
                                       const Assumptions& assumptions) {
   if (expression.is_null()) return false;
-  if (expression.type() == NodeType::Pow) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow)) {
     const auto exponent =
         ast_arg_count(expression) == 2 ? ast_arg_at(expression, 1).try_rational() : std::nullopt;
     // [BUG-21] Sob positive(u) DECLARADA a tela NÃO recusa: x>0 prova x≠0 e o domínio positivo
@@ -185,7 +185,7 @@ Expression together_transform(const Expression& expression, void* /*context*/) {
  */
 Expression identity_transform(const Expression& expression, void* /*context*/) {
   // [LAMBERT] W(u·e^u) = u (guarda racional exata) antes do motor trig de identidades.
-  if (expression.type() == NodeType::Fn && ast_arg_count(expression) == 1) {
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expression) == 1) {
     if (const auto folded =
             calc_detail::lambert_self_identity(expression.fn_kind(), {ast_arg_at(expression, 0)}))
       return *folded;
@@ -231,7 +231,7 @@ bool unit_product(const Rational& left, const Rational& right) {
  */
 std::optional<Rational> literal_rational(const Expression& expr) {
   if (const auto value = expr.try_rational()) return value;
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     Rational product(1);
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
       const auto part = literal_rational(ast_arg_at(expr, i));
@@ -241,7 +241,7 @@ std::optional<Rational> literal_rational(const Expression& expr) {
     }
     return product;
   }
-  if (expr.type() != NodeType::Pow) return std::nullopt;
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
   if (ast_arg_count(expr) != 2u) return std::nullopt;
   const auto base = ast_arg_at(expr, 0).try_rational();
   const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -266,8 +266,8 @@ std::optional<Rational> literal_rational(const Expression& expr) {
  * @return Base quando expoentes são recíprocos unitários e a base é positiva; nullopt caso contrário.
  */
 std::optional<Expression> power_radical_rule(const Expression& expr, const Assumptions& assumptions) {
-  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
-      ast_arg_at(expr, 0).type() != NodeType::Pow)
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != identity_of(AlgebraicNodeType::Pow))
     return std::nullopt;
   const Expression inner = ast_arg_at(expr, 0);
   const auto inner_exp = ast_arg_count(inner) == 2u ? literal_rational(ast_arg_at(inner, 1))
@@ -286,8 +286,8 @@ std::optional<Expression> power_radical_rule(const Expression& expr, const Assum
  * @return Fator quando é produto de dois fatores iguais com expoente 1/2 e fator positivo; nullopt caso contrário.
  */
 std::optional<Expression> product_square_rule(const Expression& expr, const Assumptions& assumptions) {
-  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
-      ast_arg_at(expr, 0).type() != NodeType::Mul)
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != identity_of(AlgebraicNodeType::Mul))
     return std::nullopt;
   const auto outer_exp = literal_rational(ast_arg_at(expr, 1));
   if (!outer_exp.has_value() || *outer_exp != Rational(1, 2)) return std::nullopt;
@@ -317,7 +317,7 @@ std::optional<Expression> radical_rule(const Expression& expr, const Assumptions
  * @return Argumento quando positivo sob hipóteses; nullopt caso contrário.
  */
 std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {
-  if (expr.type() != NodeType::Fn || expr.fn_kind() != FnKind::Abs) return std::nullopt;
+  if (expr.type() != identity_of(FunctionalNodeType::Fn) || expr.fn_kind() != FnKind::Abs) return std::nullopt;
   if (ast_arg_count(expr) != 1 || !assumptions.has_positive(ast_arg_at(expr, 0)))
     return std::nullopt;
   return ast_arg_at(expr, 0);
@@ -329,10 +329,10 @@ std::optional<Expression> absolute_rule(const Expression& expr, const Assumption
  * @return Outro operando quando um fator é -1; nullopt caso contrário.
  */
 std::optional<Expression> negated_core(const Expression& u) {
-  if (u.type() != NodeType::Mul || ast_arg_count(u) != 2) return std::nullopt;
+  if (u.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(u) != 2) return std::nullopt;
   const Rational minus_one(-1);
   for (int slot = 0; slot < 2; ++slot)
-    if (ast_arg_at(u, static_cast<std::size_t>(slot)).type() == NodeType::Rational &&
+    if (ast_arg_at(u, static_cast<std::size_t>(slot)).type() == identity_of(NumericNodeType::Rational) &&
         ast_arg_at(u, static_cast<std::size_t>(slot)).rational_value() == minus_one)
       return ast_arg_at(u, static_cast<std::size_t>(1 - slot));
   return std::nullopt;
@@ -386,7 +386,7 @@ bool periodic_declared_for(const Assumption& item, const Expression& f) {
  */
 std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
-  if (ast_arg_count(expr) != 1 || ast_arg_at(expr, 0).type() != NodeType::Add) return std::nullopt;
+  if (ast_arg_count(expr) != 1 || ast_arg_at(expr, 0).type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
   const Expression parts_parent = ast_arg_at(expr, 0);
   if (ast_arg_count(parts_parent) != 2) return std::nullopt;
   for (int slot = 0; slot < 2; ++slot)
@@ -669,7 +669,7 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
  */
 bool is_closed_constant(const Expression& expr) {
   if (expr.is_null()) return false;
-  if (expr.type() == NodeType::Symbol || expr.type() == NodeType::Fn) return false;
+  if (expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(FunctionalNodeType::Fn)) return false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (!is_closed_constant(ast_arg_at(expr, i))) return false;
   return true;

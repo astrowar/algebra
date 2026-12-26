@@ -558,6 +558,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
         im = a_re * b_im + a_im * b_re;
         err = std::hypot(b_re, b_im) * a_err + std::hypot(a_re, a_im) * b_err + a_err * b_err;
         break;
+      
       default: {
         if (numv_denominator_indistinguishable_from_zero(std::hypot(b_re, b_im),
                                                          std::hypot(a_re, a_im)))
@@ -569,6 +570,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
               scale;
         break;
       }
+    
     }
     if (!std::isfinite(re) || !std::isfinite(im))
       return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
@@ -587,7 +589,9 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
         case '+': return numeric_add(l, r);
         case '-': return numeric_sub(l, r);
         case '*': return numeric_mul(l, r);
+        
         default: return numeric_div(l, r);
+      
       }
     }();
     if (!result_opt.has_value()) return numv_step_fail(NumvRefusal::DivisionByZero);
@@ -624,6 +628,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
                                               left.approx_error, right.approx_error);
         out.method = "produto_valores_parciais";
         break;
+      
       default: {
         /* GUARDA HONESTA denominador≈0 (dono): recusa NOMEADA, jamais inf/NaN disfarçado. */
         if (numv_denominator_indistinguishable_from_zero(right.approx_value, left.approx_value))
@@ -633,6 +638,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
                                                left.approx_error, right.approx_error);
         out.method = "quociente_guarda_eps";
       }
+    
     }
   } else {
     out.approx_ok = false;
@@ -737,8 +743,9 @@ NumvStep numv_principal_complex_power(const NumvTrack& base, const Rational& exp
  */
 NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
   NumvTrack track;
-  switch (node.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(node.type(), NumericNodeType::Rational)) { {
       const std::optional<Rational> rat = node.try_rational();
       if (!rat.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
       track.exact_ok = true;
@@ -755,7 +762,9 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
       return track.approx_ok ? numv_step_ok(track)
                              : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
     }
-    case NodeType::Numeric: {
+    
+  }
+  else if (is_kind(node.type(), NumericNodeType::Approximate)) { {
       const std::optional<double> payload = node.try_numeric_payload();
       if (!payload.has_value()) return numv_step_fail(NumvRefusal::UnsupportedForm);
       /* Ilha opt-in de D29: origem desconhecida ⇒ cota por CONVENÇÃO ulp (eps·|v| + eps): tudo que
@@ -768,7 +777,9 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
       return track.approx_ok ? numv_step_ok(track)
                              : numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
     }
-    case NodeType::Constant: {
+    
+  }
+  else if (is_kind(node.type(), AtomicNodeType::Constant)) { {
       if (is_constant_named(node, "I")) {
         NumvTrack unit = numv_complex_track(0.0, 1.0, 0.0, 0.0, "folha_imaginaria");
         return numv_step_ok(unit);
@@ -787,7 +798,9 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
       track.method = "folha_digitada";
       return numv_step_ok(track);
     }
-    case NodeType::Symbol: {
+    
+  }
+  else if (is_kind(node.type(), AtomicNodeType::Symbol)) { {
       if (ctx.bindings == nullptr) return numv_step_fail(NumvRefusal::SymbolNotBound);
       for (const Replacement& binding : *ctx.bindings) {
         if (!expr_equal(binding.from, node)) continue;
@@ -803,35 +816,11 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
       return numv_step_fail(NumvRefusal::SymbolNotBound);
     }
 
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default:
+    
+  }
+  else if (is_any_of(node.type(), AlgebraicNodeType::Add, NumericNodeType::Complex)) {
       return numv_step_fail(NumvRefusal::UnsupportedForm);
+  
   }
 }
 
@@ -1013,29 +1002,18 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
 
     case FnKind::None:
 
-    case FnKind::EvEqual:
 
-    case FnKind::EvNotEqual:
 
-    case FnKind::EvLess:
 
-    case FnKind::EvGreater:
 
-    case FnKind::EvAnd:
 
-    case FnKind::EvOr:
 
-    case FnKind::EvNot:
 
     case FnKind::BigO:
 
-    case FnKind::EvGreaterEq:
 
-    case FnKind::EvLessEq:
 
-    case FnKind::Sum:
 
-    case FnKind::Product:
 
     case FnKind::Binomial:
 
@@ -1045,8 +1023,9 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
 
     case FnKind::ZetaDeriv:
 
-    case FnKind::IndefiniteIntegral:
+    
     default: return FnErrorBound{true};
+  
   }
 }
 
@@ -1269,27 +1248,17 @@ NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind 
           case FnKind::Erf:
           case FnKind::Floor:
           case FnKind::Sign:
-          case FnKind::EvEqual:
-          case FnKind::EvNotEqual:
-          case FnKind::EvLess:
-          case FnKind::EvGreater:
-          case FnKind::EvAnd:
-          case FnKind::EvOr:
-          case FnKind::EvNot:
           case FnKind::BigO:
-          case FnKind::EvGreaterEq:
-          case FnKind::EvLessEq:
-          case FnKind::Sum:
-          case FnKind::Product:
           case FnKind::HarmonicNumber:
           case FnKind::Zeta:
           case FnKind::Si:
           case FnKind::Ei:
           case FnKind::LambertW:
           case FnKind::LambertWm1:
-          case FnKind::IndefiniteIntegral:
+          
           default:
             break;  // inatingivel: kind filtrado na guarda acima
+        
         }
       }
       const std::string_view name = fn_kind_name(node.fn_kind());
@@ -1379,18 +1348,7 @@ double numv_fn_accumulation_floor(FnKind kind, const NumvTrack& arg_track, doubl
     case FnKind::Erf:
     case FnKind::Floor:
     case FnKind::Sign:
-    case FnKind::EvEqual:
-    case FnKind::EvNotEqual:
-    case FnKind::EvLess:
-    case FnKind::EvGreater:
-    case FnKind::EvAnd:
-    case FnKind::EvOr:
-    case FnKind::EvNot:
     case FnKind::BigO:
-    case FnKind::EvGreaterEq:
-    case FnKind::EvLessEq:
-    case FnKind::Sum:
-    case FnKind::Product:
     case FnKind::Binomial:
     case FnKind::PolyGamma:
     case FnKind::Beta:
@@ -1399,9 +1357,10 @@ double numv_fn_accumulation_floor(FnKind kind, const NumvTrack& arg_track, doubl
     case FnKind::LambertW:
     case FnKind::LambertWm1:
     case FnKind::ZetaDeriv:
-    case FnKind::IndefiniteIntegral:
+    
     default:
       return current_error;  // demais espécies: sem piso de acumulação medido
+  
   }
 }
 
@@ -1465,43 +1424,30 @@ NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx) {
 
 NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
-  switch (node.type()) {
-    case NodeType::Add:
+  
+    
+  if (is_kind(node.type(), AlgebraicNodeType::Add)) {
       return numv_fold_children('+', node.args(), ctx);
-    case NodeType::Mul:
+    
+  }
+  else if (is_kind(node.type(), AlgebraicNodeType::Mul)) {
       return numv_fold_children('*', node.args(), ctx);
-    case NodeType::Pow: return numv_evaluate_pow(node, ctx);
-    case NodeType::Complex: return numv_evaluate_complex(node, ctx);
-    case NodeType::Fn: return numv_evaluate_fn(node, ctx);
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_kind(node.type(), AlgebraicNodeType::Pow)) { return numv_evaluate_pow(node, ctx);
+    
+  }
+  else if (is_kind(node.type(), NumericNodeType::Complex)) { return numv_evaluate_complex(node, ctx);
+    
+  }
+  else if (is_kind(node.type(), FunctionalNodeType::Fn)) { return numv_evaluate_fn(node, ctx);
+    
+  }
+  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
        * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
       return numv_leaf(node, ctx);
+  
   }
 }
 

@@ -230,18 +230,17 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
   }
   // Tabela de despacho std:: (indexada por FnKind; nullptr = nao-stdlib).
   // Ordem: None, Sin, Cos, Tan, ArcSin, ArcCos, ArcTan, Sinh, Cosh, Tanh,
-  // Exp, Log, Gamma, Abs, Erf, Floor, Sign, Ev* (6), BigO, EvGreaterEq,
-  // EvLessEq, Sum, Product, Binomial, HarmonicNumber, Zeta, PolyGamma,
-  // Beta, Si, Ei, LambertW, LambertWm1, ZetaDeriv, IndefiniteIntegral.
+  // Exp, Log, Gamma, Abs, Erf, Floor, Sign, BigO, Binomial, HarmonicNumber,
+  // Zeta, PolyGamma, Beta, Si, Ei, LambertW, LambertWm1, ZetaDeriv.
   using StdFn = double (*)(double);
   static constexpr StdFn kStdlib[] = {
       nullptr, &std::sin, &std::cos, &std::tan, &std::asin, &std::acos, &std::atan,
       &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log, &std::tgamma,
       nullptr, &std::erf, &std::floor, nullptr,
       nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-      nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
-  static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
+      nullptr, nullptr,
+  };
+  static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 27,
                 "digitize_fn: tabela stdlib fora de sincronia com FnKind");
   const std::size_t index = static_cast<std::size_t>(kind);
   if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
@@ -620,9 +619,10 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
     case FnKind::Beta: return fn_double_2arg_beta(a, b);
     case FnKind::Binomial: return fn_double_2arg_binomial(a, b);
     case FnKind::PolyGamma: return fn_double_2arg_polygamma(a, b);
-    // Demais FnKind: nenhum é digitizável com dois doubles — IndefiniteIntegral
-    // (integrando+variável) não é um par numérico; os unários e os relacionais
-    // não têm forma bivariada. Unsupported é a resposta honesta para todos.
+    // Demais FnKind: nenhum é digitizável com dois doubles — um nó
+    // Calculus::Integral (integrando+variável) não é um par numérico;
+    // os unários e as relações/lógicas não têm forma bivariada. Unsupported
+    // é a resposta honesta para todos.
     case FnKind::None:
     case FnKind::Sin:
     case FnKind::Cos:
@@ -640,26 +640,16 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
     case FnKind::Erf:
     case FnKind::Floor:
     case FnKind::Sign:
-    case FnKind::EvEqual:
-    case FnKind::EvNotEqual:
-    case FnKind::EvLess:
-    case FnKind::EvGreater:
-    case FnKind::EvAnd:
-    case FnKind::EvOr:
-    case FnKind::EvNot:
     case FnKind::BigO:
-    case FnKind::EvGreaterEq:
-    case FnKind::EvLessEq:
-    case FnKind::Sum:
-    case FnKind::Product:
     case FnKind::HarmonicNumber:
     case FnKind::Zeta:
     case FnKind::Si:
     case FnKind::Ei:
     case FnKind::LambertW:
     case FnKind::LambertWm1:
-    case FnKind::IndefiniteIntegral:
+    
     default: return FnDigitization{FnDigitization::Status::Unsupported};
+  
   }
 }
 
@@ -675,7 +665,7 @@ bool same_var(const Expression& node, const Expression& var) {
   // pós-substituição). Nenhum símbolo casa com var nula — guarda antes de type() (a guarda
   // de Expression::type() trapa em nulo; a suposição de não-nulo era latente aqui).
   if (var.is_null() || node.is_null()) return false;
-  return var.type() == NodeType::Symbol && node.type() == NodeType::Symbol &&
+  return var.type() == identity_of(AtomicNodeType::Symbol) && node.type() == identity_of(AtomicNodeType::Symbol) &&
          node.symbol_identity() == var.symbol_identity();
 }
 
@@ -789,7 +779,7 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
  */
 std::optional<Rational> eval_fn_exact(const Expression& expr, const Expression& var,
                                       const Rational& point) {
-  if (expr.type() != NodeType::Fn || ast_arg_count(expr) != 1 ||
+  if (expr.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(expr) != 1 ||
       !expr.node()->fn_payload.identity.empty()) return std::nullopt;
   const auto inner = eval_node(ast_arg_at(expr, 0), var, point);
   if (!inner) return std::nullopt;
@@ -818,8 +808,9 @@ std::optional<Rational> eval_pow_exact(const Expression& expr, const Expression&
 std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
                                   const Rational& point) {
   if (expr.is_null()) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Add: {
+  
+    
+  if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       if (ast_arg_count(expr) == 0) return std::nullopt;
       Rational total;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
@@ -829,7 +820,9 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
       }
       return total;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       if (ast_arg_count(expr) == 0) return std::nullopt;
       Rational product(1);
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
@@ -839,36 +832,24 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
       }
       return product;
     }
-    case NodeType::Pow: return eval_pow_exact(expr, var, point);
-    case NodeType::Fn: return eval_fn_exact(expr, var, point);
-    case NodeType::Rational: return expr.rational_value();
-    case NodeType::Symbol:
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { return eval_pow_exact(expr, var, point);
+    
+  }
+  else if (is_kind(expr.type(), FunctionalNodeType::Fn)) { return eval_fn_exact(expr, var, point);
+    
+  }
+  else if (is_kind(expr.type(), NumericNodeType::Rational)) { return expr.rational_value();
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) {
       return same_var(expr, var) ? std::optional<Rational>(point) : std::nullopt;
 
-    case NodeType::Constant:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default: return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Constant, NumericNodeType::Approximate)) { return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
+  
   }
 }
 
@@ -905,7 +886,7 @@ std::optional<double> bound_value_of(const Expression& expr,
 std::optional<double> sample_fn(const Expression& expr, const Expression& var,
                                 const Rational& point,
                                 const std::vector<std::pair<Expression, Rational>>* bindings) {
-  if (expr.type() != NodeType::Fn || !expr.node()->fn_payload.identity.empty()) return std::nullopt;
+  if (expr.type() != identity_of(FunctionalNodeType::Fn) || !expr.node()->fn_payload.identity.empty()) return std::nullopt;
   if (ast_arg_count(expr) == 2) {
     const auto first = sample_node(ast_arg_at(expr, 0), var, point, bindings);
     const auto second = sample_node(ast_arg_at(expr, 1), var, point, bindings);
@@ -943,9 +924,12 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
                                   const Rational& point,
                                   const std::vector<std::pair<Expression, Rational>>* bindings) {
   if (expr.is_null()) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Numeric: return expr.numeric_payload();
-    case NodeType::Add: {
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Approximate)) { return expr.numeric_payload();
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       const auto args = expr.args();
       if (args.empty()) return std::nullopt;
       return combine(args, var, point,
@@ -954,7 +938,9 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
                      },
                      double_sum);
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       const auto args = expr.args();
       if (args.empty()) return std::nullopt;
       return combine(args, var, point,
@@ -963,39 +949,33 @@ std::optional<double> sample_node(const Expression& expr, const Expression& var,
                      },
                      double_product);
     }
-    case NodeType::Pow: return sample_pow(expr, var, point, bindings);
-    case NodeType::Fn: return sample_fn(expr, var, point, bindings);
-    case NodeType::Rational: return rational_double(expr.rational_value());
-    case NodeType::Constant:
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) { return sample_pow(expr, var, point, bindings);
+    
+  }
+  else if (is_kind(expr.type(), FunctionalNodeType::Fn)) { return sample_fn(expr, var, point, bindings);
+    
+  }
+  else if (is_kind(expr.type(), NumericNodeType::Rational)) { return rational_double(expr.rational_value());
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Constant)) {
       /* pi/e como constantes numéricas (i é complexo: fora da amostragem double). */
       if (is_constant_named(expr, "pi")) return std::optional<double>(std::acos(-1.0));
       if (is_constant_named(expr, "e")) return std::optional<double>(std::exp(1.0));
       return std::nullopt;
-    case NodeType::Symbol:
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) {
       if (same_var(expr, var)) return std::optional<double>(rational_double(point));
       if (bindings) return bound_value_of(expr, *bindings);
       return std::nullopt;
 
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: return std::nullopt;
+    
+  }
+  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Complex)) { return std::nullopt;
+  
   }
 }
 
@@ -1034,7 +1014,7 @@ std::optional<double> sample_double_with(const Expression& expr, const Expressio
 }
 
 std::optional<Expression> equation_as_function(const Expression& entry) {
-  if (entry.type() == NodeType::Fn && entry.fn_kind() == FnKind::EvEqual) {
+  if (relation_kind_of(entry) == RelationKind::Equal) {
     if (ast_arg_count(entry) != 2) return std::nullopt;
     return make_add({ast_arg_at(entry, 0), make_mul({number(-1), ast_arg_at(entry, 1)})});
   }
@@ -1060,7 +1040,7 @@ namespace {
  * @return Parte real racional, ou std::nullopt quando não é literal achatável.
  */
 std::optional<Rational> gauss_flat_real(const Expression& value) {
-  if (value.type() == NodeType::Rational) return value.rational_value();
+  if (value.type() == identity_of(NumericNodeType::Rational)) return value.rational_value();
   if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
   const auto im = gauss_flat_real(ast_arg_at(value, 1));
   if (im && im->is_zero()) return gauss_flat_real(ast_arg_at(value, 0));
@@ -1073,10 +1053,10 @@ std::optional<Rational> gauss_flat_real(const Expression& value) {
  */
 std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
   if (is_constant_named(value, "I")) return gaussian_value(Rational{}, Rational{1});
-  if (value.type() == NodeType::Rational)
+  if (value.type() == identity_of(NumericNodeType::Rational))
     return gaussian_value(value.rational_value(), Rational{});
   if (depth >= 8) return std::nullopt;
-  if (value.type() == NodeType::Add) {
+  if (value.type() == identity_of(AlgebraicNodeType::Add)) {
     if (ast_arg_count(value) == 0) return std::nullopt;
     std::optional<GaussianValue> acc;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(value); ++ast_arg_i) {
@@ -1086,7 +1066,7 @@ std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
     }
     return acc;
   }
-  if (value.type() == NodeType::Mul) {
+  if (value.type() == identity_of(AlgebraicNodeType::Mul)) {
     if (ast_arg_count(value) == 0) return std::nullopt;
     std::optional<GaussianValue> acc{gaussian_value(Rational{1}, Rational{})};
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(value); ++ast_arg_i) {
@@ -1096,7 +1076,7 @@ std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
     }
     return acc;
   }
-  if (value.type() == NodeType::Pow) {
+  if (value.type() == identity_of(AlgebraicNodeType::Pow)) {
     if (ast_arg_count(value) != 2) return std::nullopt;
     const auto base = gauss_lit(ast_arg_at(value, 0), depth + 1);
     const auto exponent = ast_arg_at(value, 1).try_rational();

@@ -53,7 +53,7 @@ Expression subst_points(const Expression& expression, const std::vector<Expressi
   std::vector<Replacement> replacements;
   replacements.reserve(vars.size());
   for (std::size_t i = 0; i < vars.size(); ++i)
-    if (vars[i].type() == NodeType::Symbol)
+    if (vars[i].type() == identity_of(AtomicNodeType::Symbol))
       replacements.push_back(Replacement{vars[i], canon_rat_expr(point[i])});
   return substitute(expression, replacements);
 }

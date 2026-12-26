@@ -424,7 +424,7 @@ void test_avaliacao_formas_intactas() {
 // FnKind::Sec, logo um padrão por kind NÃO os vê como família própria (gap aceito).
 void test_dec06_acucar_sem_kind() {
   const Expression s = sec(X());
-  check(s.type() == NodeType::Pow && s.fn_kind() == FnKind::None,
+  check(s.type() == identity_of(AlgebraicNodeType::Pow) && s.fn_kind() == FnKind::None,
         "DEC-06: sec(x) é Pow(cos x,-1) — matching por kind não distingue (gap aceito)");
   check(csc(Y()) == pow(sin(Y()), number(-1)) && sech(X()) == pow(cosh(X()), number(-1)) &&
             csch(Y()) == pow(sinh(Y()), number(-1)),
@@ -460,14 +460,16 @@ double eval_host_fn(const Expression& node, double xv, double yv) {
   if (args.size() != 1) return NAN;
   const double value = eval_host(args[0], xv, yv);
   if (value != value) return value;
-  switch (node.fn_kind()) {
+  
     case FnKind::Sin:   return std::sin(value);
     case FnKind::Cos:   return std::cos(value);
     case FnKind::Tan:   return std::tan(value);
     case FnKind::Sinh:  return std::sinh(value);
     case FnKind::Cosh:  return std::cosh(value);
     case FnKind::Tanh:  return std::tanh(value);
-    default:            return NAN;   // especiais (gamma...) fora do alcance: honesto
+    
+  } else {            return NAN;   // especiais (gamma...) fora do alcance: honesto
+  
   }
 }
 
@@ -483,21 +485,34 @@ double eval_fold(const Expression& expression, bool is_add, double xv, double yv
 
 double eval_host(const Expression& expression, double xv, double yv) {
   if (expression.is_null()) return NAN;
-  switch (expression.type()) {
-    case NodeType::Symbol:
+  
+    
+  if (is_kind(expression.type(), AtomicNodeType::Symbol)) {
       return std::string(expression.symbol_identity().text()) == "x" ? xv
              : (std::string(expression.symbol_identity().text()) == "y" ? yv : NAN);
-    case NodeType::Rational: {
+    
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Rational)) { {
       const auto rat = expression.rational_value();
       const double num = std::strtod(rat.numerator().to_decimal().c_str(), nullptr);
       const double den = std::strtod(rat.denominator().to_decimal().c_str(), nullptr);
       return den == 0.0 ? NAN : num / den;
     }
-    case NodeType::Add: return eval_fold(expression, true, xv, yv);
-    case NodeType::Mul: return eval_fold(expression, false, xv, yv);
-    case NodeType::Pow: return eval_host_pow(expression, xv, yv);
-    case NodeType::Fn:  return eval_host_fn(expression, xv, yv);
-    default:            return NAN;
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Add)) { return eval_fold(expression, true, xv, yv);
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) { return eval_fold(expression, false, xv, yv);
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { return eval_host_pow(expression, xv, yv);
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {  return eval_host_fn(expression, xv, yv);
+    
+  } else {            return NAN;
+  
   }
 }
 
@@ -640,7 +655,7 @@ Expression negative_product(int factors) {
 }
 
 std::size_t count_unreduced_i_squares(const Expression& expression) {
-  std::size_t found = expression.type() == NodeType::Pow && expression.args().size() == 2 &&
+  std::size_t found = expression.type() == identity_of(AlgebraicNodeType::Pow) && expression.args().size() == 2 &&
                               expression.args()[0] == constant("I") ? 1 : 0;
   for (const Expression& child : expression.args()) found += count_unreduced_i_squares(child);
   return found;

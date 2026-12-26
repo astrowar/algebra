@@ -2,10 +2,13 @@
 //
 // O Node e uma struct com campos cujo significado depende de `type`, o que permite
 // estados conceitualmente invalidos (Rational com argumentos, Pow com tres operandos,
-// Fn sem funcao). A resposta deste estagio e um verificador explicito por NodeType:
-// cada especie declara o que "no bem formado" significa para ela.
+// Fn sem funcao). A resposta deste estagio e um verificador explicito por NodeIdentity:
+// cada especie declara o que "no bem formado" significa para ela. A classificacao
+// estrutural (folha vs. com filhos) vem da tabela central de NodeProperties
+// (docs/nodes.md §5); as regras de aridade por especie seguem proprias.
 #include "internal/ast_args.hpp"
 #include "symmath/core/node_invariants.hpp"
+#include "symmath/core/node/node_properties.hpp"
 
 namespace symmath {
 
@@ -17,44 +20,21 @@ namespace {
  * @return true apenas para Rational, Symbol ou Constant bem formados.
  */
 bool leaf_invariants_hold(const Expression& expression) {
-  switch (expression.type()) {
-    case NodeType::Rational:
+  // Folha = sem filhos por estrutura (tabela central); Extended/Numeric sao folhas
+  // estruturais mas caem no helper estrutural (payload escalar), nao aqui.
+  if (hasProperty(expression.type(), NodeProperty::HasChildren)) return false;
+  
+    
+  if (is_kind(expression.type(), NumericNodeType::Rational)) {
       return ast_arg_count(expression) == 0;
-    case NodeType::Symbol:
-    case NodeType::Constant:
+    
+  }
+  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
       return ast_arg_count(expression) == 0 && !expression.symbol_identity().empty();
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  } else {
       return false;
+  
   }
 }
 
@@ -64,7 +44,7 @@ bool leaf_invariants_hold(const Expression& expression) {
  * @return true quando args[0] é modo tipado válido.
  */
 bool hold_mode_is_typed(const Expression& expression) {
-  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != NodeType::Rational)
+  if (ast_arg_count(expression) == 0 || ast_arg_at(expression, 0).type() != identity_of(NumericNodeType::Rational))
     return false;
   const Rational mode = ast_arg_at(expression, 0).rational_value();
   if (!mode.is_integer()) return false;
@@ -82,44 +62,19 @@ bool hold_mode_is_typed(const Expression& expression) {
  */
 bool term_invariants_hold(const Expression& expression) {
   const auto arity = ast_arg_count(expression);
-  switch (expression.type()) {
-    case NodeType::Lambda:
-    case NodeType::Apply:
+  
+    
+  if (is_any_of(expression.type(), FunctionalNodeType::Lambda, FunctionalNodeType::Apply)) {
       return arity >= 1;
-    case NodeType::Hold:
+    
+  }
+  else if (is_kind(expression.type(), EvaluationNodeType::Hold)) {
       return arity >= 1 && hold_mode_is_typed(expression);
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  } else {
       return false;
+  
   }
 }
 
@@ -130,43 +85,31 @@ bool term_invariants_hold(const Expression& expression) {
  */
 bool structural_invariants_hold(const Expression& expression) {
   const std::size_t arity = ast_arg_count(expression);
-  switch (expression.type()) {
-    case NodeType::Add:
-    case NodeType::Mul:
+  
+    
+  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) {
       return arity >= 1;
-    case NodeType::List:
+    
+  }
+  else if (is_kind(expression.type(), StructuralNodeType::List)) {
       return true;
-    case NodeType::Pow:
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
       return arity == 2;
-    case NodeType::Inactive:
+    
+  }
+  else if (is_kind(expression.type(), EvaluationNodeType::Inactive)) {
       return arity == 1;                   // embrulha exatamente uma expressao
-    case NodeType::Extended:
-    case NodeType::Numeric:
+    
+  }
+  else if (is_any_of(expression.type(), NumericNodeType::Extended, NumericNodeType::Approximate)) {
       return arity == 0;                   // payload escalar, sem operandos
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default:
+    
+  } else {
       return false;
+  
   }
 }
 
@@ -177,58 +120,26 @@ bool structural_invariants_hold(const Expression& expression) {
  */
 bool special_invariants_hold(const Expression& expression) {
   const std::size_t arity = ast_arg_count(expression);
-  switch (expression.type()) {
-    case NodeType::Fn:
-      // Funcao catalogada OU definida pelo usuario com identidade presente.
-      return arity > 0 &&
-             (expression.fn_kind() != FnKind::None || !expression.node()->fn_payload.identity.empty());
-    case NodeType::Derivative:
+  
+    
+  if (is_any_of(expression.type(), FunctionalNodeType::Fn, CalculusNodeType::Derivative)) {
       return arity == 2 && is_list(ast_arg_at(expression, 1));        // funcao + lista de ordens
-    case NodeType::RootOf:
-      // Polinomio + indice numerico EXATO (root_of guarda o índice como Rational integral) e
-      // NAO-NEGATIVO: indice negativo não nomeia raiz alguma ([DEC-52/SHC-075] gate no detector,
-      // regime único de aridade — fábricas permanecem permissivas por blast-radius da DEC-52).
-      return arity == 2 && ast_arg_at(expression, 1).type() == NodeType::Rational &&
-             ast_arg_at(expression, 1).rational_value().is_integer() &&
-             !ast_arg_at(expression, 1).rational_value().is_negative();
-    case NodeType::Complex:
-      // Par real+imaginario; a prova de REAISIDADE dos operandos e D28 (existe aiantes de mim).
-      return arity == 2;
-    case NodeType::Piecewise: {
+    
+  }
+  else if (is_kind(expression.type(), AlgebraicNodeType::RootOf)) {
+      return arity == 2 && ast_arg_at(expression, 1).try_rational().has_value() &&
+            ast_arg_at(expression, 1).try_rational()->sign() >= 0;
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Complex)) {
+      return arity == 2;  // par (real, imaginário), ambas REAIS
+  }
+  else if (is_kind(expression.type(), StructuralNodeType::Piecewise)) {
       // pares (condicao, valor) + padrao opcional: minimo um par. A PARIDADE par/padrão não é
       // observável de fora (nao ha marcador do slot 'otherwise'), entao a forma maxima
       // verificavel aqui e arity >= 2; a fabrica rejeita entrada de tamanho ímpar.
       return arity >= 2;
-    }
-
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Extended:
-
-    case NodeType::Inactive:
-
-    case NodeType::Numeric:
-    default:
-      return false;
   }
+  return false;
 }
 
 }  // namespace

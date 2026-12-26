@@ -159,7 +159,7 @@ using AtomKey = AtomId;
  * @return true se a entrada é Symbol ou Rational.
  */
 bool entry_is_parameter(const Expression& entry) {
-  return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
+  return entry.type() == identity_of(AtomicNodeType::Symbol) || entry.type() == identity_of(NumericNodeType::Rational);
 }
 
 /**
@@ -167,7 +167,7 @@ bool entry_is_parameter(const Expression& entry) {
  * @return true se o valor é Rational zero.
  */
 bool is_literal_zero(const Expression& value) {
-  return value.type() == NodeType::Rational && value.rational_value().is_zero();
+  return value.type() == identity_of(NumericNodeType::Rational) && value.rational_value().is_zero();
 }
 
 /**
@@ -272,7 +272,7 @@ std::optional<AtomKey> atom_key_of(const Expression& atom, CanonBudget& budget) 
  * @return true se o nó é Pow com expoente 1/2.
  */
 bool is_half_power(const Expression& node) {
-  if (node.type() != NodeType::Pow) return false;
+  if (node.type() != identity_of(AlgebraicNodeType::Pow)) return false;
   const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent.has_value() && *exponent == Rational{1, 2};
 }
@@ -729,7 +729,7 @@ bool classify_split_term(const Expression& term, Rational& u, Rational& w, Ratio
     return true;
   }
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   Rational coeff{1};
   Expression inner;
   for (const Expression& factor : factors) {
@@ -754,7 +754,7 @@ bool classify_split_term(const Expression& term, Rational& u, Rational& w, Ratio
  */
 std::optional<RadicalSplit> split_radical(const Expression& lambda) {
   std::vector<Expression> terms;
-  canon_flatten(lambda, NodeType::Add, terms);
+  canon_flatten(lambda, identity_of(AlgebraicNodeType::Add), terms);
   Rational u;
   Rational w;
   Rational d;
@@ -1030,10 +1030,10 @@ bool dec51_entry_participates(const Expression& entry) {
   while (!pending.empty()) {
     const Expression head = pending.back();
     pending.pop_back();
-    if (head.type() == NodeType::Symbol) return true;
+    if (head.type() == identity_of(AtomicNodeType::Symbol)) return true;
     for (std::size_t i = 0; i < ast_arg_count(head); ++i) pending.push_back(ast_arg_at(head, i));
   }
-  return entry.type() == NodeType::Rational;
+  return entry.type() == identity_of(NumericNodeType::Rational);
 }
 
 /**
@@ -1076,7 +1076,7 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
   while (!pending.empty()) {
     const Expression head = pending.back();
     pending.pop_back();
-    if (head.type() == NodeType::Symbol) {
+    if (head.type() == identity_of(AtomicNodeType::Symbol)) {
       if (symbol_of(head).text() == target) return true;
       continue;
     }
@@ -1088,7 +1088,7 @@ bool shc097_binder_collides(const Matrix& matrix, const Expression& variable) {
 Result<Expression> characteristic_polynomial(const Matrix& matrix, const Expression& variable) {
   if (matrix.rows() != matrix.cols())
     return Error{FailureKind::InvalidArgument, "characteristic_polynomial: exige matriz quadrada"};
-  if (variable.is_null() || variable.type() != NodeType::Symbol)
+  if (variable.is_null() || variable.type() != identity_of(AtomicNodeType::Symbol))
     return Error{FailureKind::InvalidArgument,
                  "characteristic_polynomial: a variavel precisa ser um Symbol"};
   // [SHC-097] Colisao de binder: charpoly(A;t) pressupoem entradas CONSTANTES relativas a t.

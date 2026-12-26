@@ -54,18 +54,18 @@ bool band_declared(const Expression& ratio, const Assumptions& hypotheses) {
 // contrato público de expand permanece intacto.
 Expression combine_same_base_powers(const Expression& expression) {
   if (expression.is_null()) return expression;
-  if (expression.type() == NodeType::Add || expression.type() == NodeType::Fn) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Add) || expression.type() == identity_of(FunctionalNodeType::Fn)) {
     std::vector<Expression> arguments;
     for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
       arguments.push_back(combine_same_base_powers(ast_arg_at(expression, i)));
     // rebuild_node preserva o payload do nó-fonte (fn_kind de Fn etc.) — rebuild() o perderia.
     return Expression(rebuild_node(expression, arguments, "combine_same_base_powers"));
   }
-  if (expression.type() == NodeType::Pow && ast_arg_count(expression) == 2) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2) {
     // Torre (b^e)^m com m inteiro: colapsa antes da varredura de fatores.
     const Expression base = combine_same_base_powers(ast_arg_at(expression, 0));
     const Expression exponent = combine_same_base_powers(ast_arg_at(expression, 1));
-    if (base.type() == NodeType::Pow && ast_arg_count(base) == 2) {
+    if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
       if (const auto m = exponent.try_rational(); m && m->is_integer()) {
         const Expression merged = fold_exact(
             make_mul({ast_arg_at(base, 1), number(m->numerator().to_long_long())}));
@@ -75,9 +75,9 @@ Expression combine_same_base_powers(const Expression& expression) {
     }
     return make_pow(base, exponent);
   }
-  if (expression.type() != NodeType::Mul) return expression;
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return expression;
   std::vector<Expression> factors;
-  canon_flatten(expression, NodeType::Mul, factors);
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
   std::vector<Expression> bases;
   std::vector<Expression> exponents;
   std::vector<Expression> plain;
@@ -85,7 +85,7 @@ Expression combine_same_base_powers(const Expression& expression) {
     const Expression normalized = combine_same_base_powers(factor);
     Expression base;
     Expression exponent;
-    if (normalized.type() == NodeType::Pow && ast_arg_count(normalized) == 2) {
+    if (normalized.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(normalized) == 2) {
       base = ast_arg_at(normalized, 0);
       exponent = ast_arg_at(normalized, 1);
     } else {
@@ -147,7 +147,7 @@ Expression sort_add_children(const Expression& expr) {
     changed = changed || !expr_equal(child, ast_arg_at(expr, i));
     children.push_back(child);
   }
-  if (expr.type() == NodeType::Add) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     std::stable_sort(children.begin(), children.end(),
                      [](const Expression& a, const Expression& b) {
                        return format(a) < format(b);
@@ -243,13 +243,13 @@ bool pow_domain_real(const Rational& base, const Rational& power) {
  */
 bool closed_form_node(const Expression& node) {
   if (node.is_null()) return false;
-  if (node.type() == NodeType::Symbol) return false;      // variável livre ≠ valor fechado
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2) {
+  if (node.type() == identity_of(AtomicNodeType::Symbol)) return false;      // variável livre ≠ valor fechado
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     const auto base = ast_arg_at(node, 0).try_rational();
     const auto power = ast_arg_at(node, 1).try_rational();
     if (base && power && !pow_domain_real(*base, *power)) return false;
   }
-  if (node.type() == NodeType::Fn && node.fn_kind() == FnKind::Log && ast_arg_count(node) != 0) {
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Log && ast_arg_count(node) != 0) {
     const auto arg = ast_arg_at(node, 0).try_rational();
     if (arg && arg->sign() <= 0) return false;          // log(q≤0): fora do domínio real
   }
@@ -270,7 +270,7 @@ bool is_closed_form(const Expression& value) { return closed_form_node(value); }
 long long count_literal_invalid_log_nodes(const Expression& root) {
   if (root.is_null()) return 0;
   long long occurrences = 0;
-  if (root.type() == NodeType::Fn && root.fn_kind() == FnKind::Log && ast_arg_count(root) == 1) {
+  if (root.type() == identity_of(FunctionalNodeType::Fn) && root.fn_kind() == FnKind::Log && ast_arg_count(root) == 1) {
     const auto arg = calc_detail::fold_exact(ast_arg_at(root, 0)).try_rational();
     if (arg && arg->is_negative()) ++occurrences;
   }

@@ -85,7 +85,7 @@ SYMMATH_API RewriteRule rule_delayed(RuleId id, Pattern left,
 //      Evidência: sonda P3/P4/P4b — rules_for(gen)=0 para regra User; rota Generated dispara
 //      apenas sua própria regra (id auditável em RewriteOutcome::applied).
 //   2) NAMESPACE ÚNICO POR DESIGN (estilo Wolfram): symbol f e função custom f(x) compartilham
-//      a entrada 'f' — o lookup por subject descarta o NodeType do nó. Consequência medida
+//      a entrada 'f' — o lookup por subject descarta o NodeIdentity do nó. Consequência medida
 //      (sonda P1): uma definição aridade-agnóstica (padrão sem partes posicionais) alcança
 //      tanto a chamada quanto o símbolo pelado e constantes homónimas (pi/e/i). A barreira
 //      prática é a ARIDADE estrita dos patterns: definição f(t_) NÃO toca o símbolo de 0 args.

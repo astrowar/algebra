@@ -376,7 +376,7 @@ std::optional<Rational> rational_integer_power(const Rational& base, const Ratio
  */
 std::optional<Rational> pi_coefficient(const Expression& angle) {
   std::vector<Expression> parts;
-  if (angle.type() == NodeType::Add) parts = flatten_add(angle);
+  if (angle.type() == identity_of(AlgebraicNodeType::Add)) parts = flatten_add(angle);
   else parts.push_back(angle);
   Rational total(0);
   for (const Expression& part : parts) {
@@ -388,7 +388,7 @@ std::optional<Rational> pi_coefficient(const Expression& angle) {
         factor = canon_rat_mul(factor, *literal);
       } else if (is_constant_named(piece, "pi")) {
         saw_pi = true;
-      } else if (piece.type() == NodeType::Pow && ast_arg_count(piece) == 2) {
+      } else if (piece.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(piece) == 2) {
         const auto base = ast_arg_at(piece, 0).try_rational();
         const auto exponent = ast_arg_at(piece, 1).try_rational();
         if (base && exponent && rational_integer_power(*base, *exponent))
@@ -448,7 +448,7 @@ std::optional<Expression> pi_special_value_rule(const Expression& node) {
  * @return Múltiplo racional de π, ou std::nullopt quando o argumento está fora das linhas tabeladas.
  */
 std::optional<Expression> inverse_value_rule(const Expression& node) {
-  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
   if (kind != FnKind::ArcSin && kind != FnKind::ArcCos && kind != FnKind::ArcTan)
     return std::nullopt;
@@ -456,7 +456,7 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
   if (const auto raw = internal::inverse_raw_row(kind, arg)) return pi_scaled(raw->first, raw->second);
   bool flip = false;
   Expression magnitude = arg;
-  if (kind != FnKind::ArcCos && arg.type() == NodeType::Rational) {
+  if (kind != FnKind::ArcCos && arg.type() == identity_of(NumericNodeType::Rational)) {
     const Rational value = arg.rational_value();
     if (value.is_negative()) {
       flip = true;
@@ -473,6 +473,7 @@ std::optional<Expression> inverse_value_rule(const Expression& node) {
  * @return Valor estendido exato, ou std::nullopt fora da tabela (log(-∞), sin(±∞) e demais).
  */
 std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) {
+  
   switch (infinity) {
     case ExtendedKind::PosInfinity:
       if (kind == FnKind::Exp || kind == FnKind::Log || kind == FnKind::Ei ||
@@ -492,8 +493,8 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
     case ExtendedKind::ComplexInfinity:
 
     case ExtendedKind::Indeterminate:
-    default:
-      return std::nullopt;
+    
+    default: return std::nullopt;
   }
 }
 
@@ -517,13 +518,13 @@ std::optional<Expression> extended_pow_value(ExtendedKind base, const Rational& 
  * @return Valor estendido exato, ou std::nullopt quando o tipo de função não está tabelado para infinitos.
  */
 std::optional<Expression> extended_value_rule(const Expression& node) {
-  if (node.type() != NodeType::Fn || ast_arg_count(node) != 1) return std::nullopt;
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   Expression arg = ast_arg_at(node, 0);
   /* -infinity na borda chega como Mul(-1, +infinity): normaliza para o nó Extended. */
-  if (arg.type() == NodeType::Mul && ast_arg_count(arg) == 2) {
+  if (arg.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(arg) == 2) {
     const auto first = ast_arg_at(arg, 0).try_rational();
     if (first && first->is_integer() && first->numerator() == Integer{-1} &&
-        ast_arg_at(arg, 1).type() == NodeType::Extended &&
+        ast_arg_at(arg, 1).type() == identity_of(NumericNodeType::Extended) &&
         extended_kind_of(ast_arg_at(arg, 1)) == ExtendedKind::PosInfinity)
       arg = negative_infinity();
   }
@@ -537,7 +538,7 @@ std::optional<Expression> extended_value_rule(const Expression& node) {
  */
 std::optional<Expression> inverse_rule(const Expression& node) {
   if (node.fn_kind() != FnKind::Tan) return std::nullopt;
-  if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != NodeType::Fn) return std::nullopt;
+  if (ast_arg_count(node) != 1 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   const Expression inner = ast_arg_at(node, 0);
   if (inner.fn_kind() != FnKind::ArcTan || ast_arg_count(inner) != 1) return std::nullopt;
   return ast_arg_at(inner, 0);

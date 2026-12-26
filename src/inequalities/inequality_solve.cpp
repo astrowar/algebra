@@ -228,13 +228,13 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     // que o filtro Complex abaixo não reconheceria (medido: x²+1 passa a ter
     // raízes ±i verificadas e vazava para algebraic_irrational).
     auto is_provably_imaginary = [](const Expression& v) -> bool {
-      if (v.type() == NodeType::Constant && is_constant_named(v, "I")) return true;
-      if (v.type() == NodeType::Mul) {
+      if (v.type() == identity_of(AtomicNodeType::Constant) && is_constant_named(v, "I")) return true;
+      if (v.type() == identity_of(AlgebraicNodeType::Mul)) {
         bool saw_i = false;
         std::vector<Expression> factors;
-        canon_flatten(v, NodeType::Mul, factors);
+        canon_flatten(v, identity_of(AlgebraicNodeType::Mul), factors);
         for (const Expression& f : factors) {
-          if (f.type() == NodeType::Constant && is_constant_named(f, "I")) saw_i = true;
+          if (f.type() == identity_of(AtomicNodeType::Constant) && is_constant_named(f, "I")) saw_i = true;
           else if (!f.try_rational()) return false;
         }
         return saw_i;
@@ -353,7 +353,7 @@ std::optional<const char*> collect_critical_boundaries(const Expression& poly,
     std::vector<size_t> assignment(algebraic_irrational.size(), std::size_t(-1));
     for (size_t i = 0; i < algebraic_irrational.size(); i++) {
       const Expression approximated = n_evaluate(algebraic_irrational[i]);
-      if (approximated.type() != NodeType::Numeric) {
+      if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
         return "critical_value_not_digitizable";
       }
       const double probe = approximated.numeric_payload();
@@ -416,16 +416,16 @@ std::optional<RationalForm> split_rational_form(const Expression& f) {
     if (!v.has_value() || !v->is_integer()) return std::nullopt;
     return v->numerator().to_long_long();
   };
-  if (f.type() == NodeType::Pow && ast_arg_count(f) == 2u) {
+  if (f.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(f) == 2u) {
     if (const auto e = negative_integer_exp(ast_arg_at(f, 1)); e && *e < 0)
       return RationalForm{number(1), pow(ast_arg_at(f, 0), number(-*e))};
     return RationalForm{f, number(1)};  /* expoente >= 0 ou nao inteiro: numerador (degree decide) */
   }
-  if (f.type() != NodeType::Mul) return RationalForm{f, number(1)};
+  if (f.type() != identity_of(AlgebraicNodeType::Mul)) return RationalForm{f, number(1)};
   std::vector<Expression> num_factors, den_bases;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(f); ++ast_arg_i) {
     const Expression factor = ast_arg_at(f, ast_arg_i);
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2u) {
       if (const auto e = negative_integer_exp(ast_arg_at(factor, 1))) {
         if (*e < 0) {
           den_bases.push_back(pow(ast_arg_at(factor, 0), number(-*e)));
@@ -461,9 +461,9 @@ std::optional<std::variant<InequalityReductionResult, const char*>> inequality_s
   InequalityReductionResult result;
   auto neg_infinity_bound = [](const Expression& bound) {
     if (is_extended(bound)) return extended_kind_of(bound) == ExtendedKind::NegInfinity;
-    if (bound.type() != NodeType::Mul) return false;
+    if (bound.type() != identity_of(AlgebraicNodeType::Mul)) return false;
     std::vector<Expression> factors;
-    canon_flatten(bound, NodeType::Mul, factors);
+    canon_flatten(bound, identity_of(AlgebraicNodeType::Mul), factors);
     bool saw_infinity = false;
     Rational product(1);
     for (const Expression& factor : factors) {
@@ -880,16 +880,16 @@ std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b
  */
 bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& out,
                 bool& is_lower) {
-  if (atom.type() != NodeType::Fn || ast_arg_count(atom) != 2u) return false;
+  if (!is_kind(atom.type(), LogicNodeType::Relation) || ast_arg_count(atom) != 2u) return false;
   if (!expr_equal(ast_arg_at(atom, 0), variable)) return false;
   const Expression bound = ast_arg_at(atom, 1);
-  const FnKind kind = atom.fn_kind();
-  if (kind == FnKind::EvGreater || kind == FnKind::EvGreaterEq) {
+  const auto kind = relation_kind_of(atom);
+  if (kind == RelationKind::Greater || kind == RelationKind::GreaterEq) {
     is_lower = true;
-    out.strict = kind == FnKind::EvGreater;
-  } else if (kind == FnKind::EvLess || kind == FnKind::EvLessEq) {
+    out.strict = kind == RelationKind::Greater;
+  } else if (kind == RelationKind::Less || kind == RelationKind::LessEq) {
     is_lower = false;
-    out.strict = kind == FnKind::EvLess;
+    out.strict = kind == RelationKind::Less;
   } else {
     return false;
   }
@@ -907,7 +907,7 @@ bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& 
  */
 std::optional<PieceInterval> flatten_piece(const Expression& piece, const Expression& variable) {
   PieceInterval interval;
-  if (piece.type() == NodeType::Fn && piece.fn_kind() == FnKind::EvAnd) {
+  if (logic_op_of(piece) == RelationKind::And) {
     for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
       PieceBound bound; bool is_lower = false;
       if (!atom_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;

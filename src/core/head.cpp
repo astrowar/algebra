@@ -6,7 +6,7 @@
 
 namespace symmath {
 
-Head Head::structural(NodeType type) {
+Head Head::structural(NodeIdentity type) {
   Head head;
   head.kind_ = HeadKind::Structural;
   head.structural_type_ = type;
@@ -27,8 +27,8 @@ Head Head::functional(const Expression& term) {
   return head;
 }
 
-NodeType Head::structural_type() const {
-  return kind_ == HeadKind::Structural ? structural_type_ : NodeType::Rational;
+NodeIdentity Head::structural_type() const {
+  return kind_ == HeadKind::Structural ? structural_type_ : identity_of(NumericNodeType::Rational);
 }
 
 Identifier Head::symbolic_name() const {
@@ -63,54 +63,19 @@ Head head(const Expression& expression) {
   // por construcao (mesma politica dos factories de Index: trap na fabrica). Consumidores
   // checam is_null() antes de despachar.
   if (expression.is_null()) reject("head: expressao nula nao tem cabecalho");
-  switch (expression.type()) {
-    case NodeType::Fn:
-      // Funcoes elementares tem identidade tipada propria, nao simbolo.
-      return Head::functional(expression);
-    case NodeType::Apply: {
-      // f[x, y]: a cabeca eh o termo aplicado.
-      if (ast_arg_count(expression) > 0) return Head::functional(ast_arg_at(expression, 0));
-      break;
-    }
-    case NodeType::Symbol:
-    case NodeType::Constant:
-      // Definicoes do usuario se prendem a esta identidade.
-      return Head::symbolic(expression.symbol_identity());
-
-    case NodeType::Rational:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
-      break;
+  if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
+    // Funcoes elementares tem identidade tipada propria, nao simbolo.
+    return Head::functional(expression);
+  }
+  if (is_kind(expression.type(), FunctionalNodeType::Apply)) {
+    // f[x, y]: a cabeca eh o termo aplicado.
+    if (ast_arg_count(expression) > 0) return Head::functional(ast_arg_at(expression, 0));
+  }
+  if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    // Definicoes do usuario se prendem a esta identidade.
+    return Head::symbolic(expression.symbol_identity());
   }
   return Head::structural(expression.type());
 }
-
-// T04: cabecalhos Symbolic devem emergir da RewriteTable (definicoes por
-// simbolo), mantendo Structural e Symbolic distinguiveis no casamento de padroes.
 
 }  // namespace symmath

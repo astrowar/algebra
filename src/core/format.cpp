@@ -12,6 +12,7 @@
 #include "internal/unreachable.hpp"
 #include "symmath/algebra/factor.hpp"  /* factor(): raízes afins de nonzero(P) na impressão */
 #include "symmath/core/format.hpp"
+#include "symmath/core/node/node_identity.hpp"
 #include "symmath/core/constants.hpp"   /* is_constant_named: pi/e provadamente positivos */
 
 #include <string>
@@ -39,9 +40,9 @@ void dump(const Expression& expression, Buffer& out);
  * @param actual Aridade encontrada.
  * @param out Buffer de saída.
  */
-void view_arity_rejection(NodeType type, std::size_t actual, Buffer& out) {
+void view_arity_rejection(NodeIdentity type, std::size_t actual, Buffer& out) {
   out.character('<');
-  out.view(node_type_name(type));
+  out.view(node_subtype_name(type));
   out.view("-fora-de-arity:");
   out.integer(static_cast<long long>(actual));
   out.character('>');
@@ -61,7 +62,7 @@ void dump_two_operand_call(const Expression& expression, Buffer& out) {
   }
   // tamanho < 2 (malformado, inatingível pelas fábricas): ast_arg_at devolve nulo e o dump
   // imprime <null>; a recusa DEC-52 acima governa apenas o excedente (> 2).
-  out.view(node_type_name(expression.type()));
+  out.view(node_subtype_name(expression.type()));
   out.character('(');
   dump(ast_arg_at(expression, 0), out);
   out.character(',');
@@ -82,7 +83,7 @@ static bool provably_positive(const Expression& e) { return provably_positive_co
  * @param out Buffer de saída.
  */
 void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
-  if (expression.type() == NodeType::Mul) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     out.character('(');
     dump(expression, out);
     out.character(')');
@@ -108,12 +109,12 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
   // literais conhecidos; inferir zero de expressão genérica exigiria prova (D28).
   const Expression re = ast_arg_at(expression, 0);
   const Expression im = ast_arg_at(expression, 1);
-  const bool im_literal_zero = im.type() == NodeType::Rational && im.rational_value().is_zero();
+  const bool im_literal_zero = im.type() == identity_of(NumericNodeType::Rational) && im.rational_value().is_zero();
   if (im_literal_zero) {
     dump(re, out);
     return;
   }
-  if (im.type() == NodeType::Mul) {
+  if (im.type() == identity_of(AlgebraicNodeType::Mul)) {
     /* Fração comum: re = p/q e im carrega fator Racional r/q (q > 1) — exibe
      * mul(add(p, mul(r, resto, i)), 1/q) em vez de add(p/q, mul(r/q, resto, i))
      * (medido em solve([x*y==1,x+y==1]): (1 - i√3)/2 saía como duas frações). */
@@ -121,7 +122,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
       std::vector<Expression> flat0;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
         const Expression f = ast_arg_at(im, ast_arg_i);
-        if (f.type() == NodeType::Mul) {
+        if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
           for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
             flat0.push_back(ast_arg_at(f, ast_arg_j));
         } else {
@@ -162,7 +163,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     std::vector<Expression> flat;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
       const Expression f = ast_arg_at(im, ast_arg_i);
-      if (f.type() == NodeType::Mul) {
+      if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
           flat.push_back(ast_arg_at(f, ast_arg_j));
       } else {
@@ -173,7 +174,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     bool rest_positive = true;
     std::vector<Expression> rest;
     for (const Expression& f : flat) {
-      if (f.type() == NodeType::Rational && f.rational_value() == Rational{-1}) {
+      if (f.type() == identity_of(NumericNodeType::Rational) && f.rational_value() == Rational{-1}) {
         ++minus_ones;
       } else {
         rest.push_back(f);
@@ -190,11 +191,11 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         std::vector<Expression> others;
         Expression negative_factor;
         for (Expression f : rest) {
-          if (negative_factor.is_null() && f.type() == NodeType::Rational) {
+          if (negative_factor.is_null() && f.type() == identity_of(NumericNodeType::Rational)) {
             negative_factor = rational(-f.rational_value().numerator(), f.rational_value().denominator());
-          } else if (negative_factor.is_null() && f.type() == NodeType::Pow &&
-                     ast_arg_count(f) == 2 && ast_arg_at(f, 0).type() == NodeType::Rational &&
-                     ast_arg_at(f, 1).type() == NodeType::Rational &&
+          } else if (negative_factor.is_null() && f.type() == identity_of(AlgebraicNodeType::Pow) &&
+                     ast_arg_count(f) == 2 && ast_arg_at(f, 0).type() == identity_of(NumericNodeType::Rational) &&
+                     ast_arg_at(f, 1).type() == identity_of(NumericNodeType::Rational) &&
                      ast_arg_at(f, 1).rational_value() == Rational{-1}) {
             const Rational base = ast_arg_at(f, 0).rational_value();
             if (!base.is_zero())
@@ -217,7 +218,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         std::vector<Expression> flat_with_i;
         for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
           const Expression f = ast_arg_at(im, ast_arg_i);
-          if (f.type() == NodeType::Mul) {
+          if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
             for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
               flat_with_i.push_back(ast_arg_at(f, ast_arg_j));
           } else {
@@ -231,10 +232,10 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     }
   }
   dump(re, out);
-  if (im.type() == NodeType::Rational && im.rational_value().is_negative()) {
+  if (im.type() == identity_of(NumericNodeType::Rational) && im.rational_value().is_negative()) {
     out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
     out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
-  } else if (im.type() == NodeType::Mul) {
+  } else if (im.type() == identity_of(AlgebraicNodeType::Mul)) {
     /* [G5] im = Mul com ÚNICO fator -1 (achatado recursivo) e resto provadamente
      * positivo: a magnitude é legível por LEITURA do -1 explícito (não inferência
      * de sinal — D28 intacto para símbolos/Fn). Antes caía no '+' e vazava a
@@ -242,7 +243,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     std::vector<Expression> factors;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(im); ++ast_arg_i) {
       const Expression f = ast_arg_at(im, ast_arg_i);
-      if (f.type() == NodeType::Mul) {
+      if (f.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t ast_arg_j = 0; ast_arg_j < ast_arg_count(f); ++ast_arg_j)
           factors.push_back(ast_arg_at(f, ast_arg_j));
       } else {
@@ -252,7 +253,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     int minus_ones = 0;
     bool rest_positive = true;
     for (const Expression& f : factors) {
-      if (f.type() == NodeType::Rational && f.rational_value() == Rational{-1}) {
+      if (f.type() == identity_of(NumericNodeType::Rational) && f.rational_value() == Rational{-1}) {
         minus_ones++;
       } else if (!provably_positive(f)) {
         rest_positive = false;
@@ -261,7 +262,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
     if (minus_ones == 1 && rest_positive) {
       std::vector<Expression> rest;
       for (const Expression& f : factors) {
-        if (!(f.type() == NodeType::Rational && f.rational_value() == Rational{-1})) rest.push_back(f);
+        if (!(f.type() == identity_of(NumericNodeType::Rational) && f.rational_value() == Rational{-1})) rest.push_back(f);
       }
       out.character('-');
       if (rest.size() == 1u) {
@@ -291,82 +292,125 @@ void dump(const Expression& expression, Buffer& out) {
     out.view("<null>");
     return;
   }
-  switch (expression.type()) {
-    case NodeType::Rational:
+  
+    
+  if (is_kind(expression.type(), NumericNodeType::Rational)) {
       out.rational(expression.rational_value());
-      break;
-    case NodeType::Symbol:
-    case NodeType::Constant:
+      
+    
+  }
+  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
       out.view(expression.symbol_identity().text());
-      break;
-    case NodeType::Add:
-    case NodeType::Mul:
-      out.view(node_type_name(expression.type()));
+      
+    
+  }
+  else if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) {
+      out.view(node_subtype_name(expression.type()));
       out.character('(');
       dump_arguments(expression, out);
-      break;
-    case NodeType::Pow:
-    case NodeType::Derivative:
-    case NodeType::RootOf:
+      
+    
+  }
+  else if (is_any_of(expression.type(), AlgebraicNodeType::Pow, CalculusNodeType::Derivative,
+                     AlgebraicNodeType::RootOf)) {
       dump_two_operand_call(expression, out);
-      break;
-    case NodeType::Fn: {
+      
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
       // Função do catálogo imprime o nome tipado; função do usuário imprime sua identidade.
       // [DEC-52/SHC-073] Fn sem NENHUMA das duas fontes era impressa com cabeçalho vazio —
       // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
       if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
         out.view("<fn-sem-cabecalho>");
-        break;
+        return;
       }
       out.view(is_custom_function(expression)
                    ? std::string_view(custom_function_name(expression).text())
                    : std::string_view(fn_kind_name(expression.fn_kind())));
       out.character('(');
       dump_arguments(expression, out);
-      break;
     }
-    case NodeType::Hold:
+    
+  }
+  else if (is_kind(expression.type(), EvaluationNodeType::Hold)) {
       out.view("hold(");
       dump_arguments(expression, out);
-      break;
-    case NodeType::Complex:
+      
+    
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Complex)) {
       dump_complex_node(expression, out);
-      break;
-    case NodeType::Numeric: {
+      
+    
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Approximate)) { {
       // Marca explicitamente que é aproximado: "~" evita confusão com exato.
       const std::string digits = Numeric{expression.numeric_payload()}.to_string(kDisplayDecimalPlaces);
       if (digits.empty()) {
         // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
         // §13): label the absence instead of printing a bare "~", which would look like zero.
         out.view("<numeric-fora-de-range>");
-        break;
+        return;
       }
       out.character('~');
       out.view(digits);
-      break;
     }
-    case NodeType::Extended:
+    
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Extended)) {
       out.view(extended_kind_name(expression.node()->extended));
-      break;
-    case NodeType::Inactive:
+      
+    
+  }
+  else if (is_kind(expression.type(), EvaluationNodeType::Inactive)) {
       out.view("inactive(");
       dump_arguments(expression, out);
-      break;
-    case NodeType::Piecewise:
+      
+    
+  }
+  else if (is_kind(expression.type(), StructuralNodeType::Piecewise)) {
       out.view("piecewise(");
       dump_arguments(expression, out);
-      break;
-    case NodeType::List:
+      
+    
+  }
+  else if (is_kind(expression.type(), StructuralNodeType::List)) {
       out.view("list(");
       dump_arguments(expression, out);
-      break;
-    case NodeType::Lambda:
-    case NodeType::Apply:
-      // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
-      out.view(node_type_name(expression.type()));
+  }
+  else if (is_kind(expression.type(), CalculusNodeType::Integral)) {
+      out.view("intg");
       out.character('(');
       dump_arguments(expression, out);
-      break;
+  }
+  else if (is_any_of(expression.type(), CalculusNodeType::Sum, CalculusNodeType::Product,
+                    CalculusNodeType::Limit, CalculusNodeType::Series,
+                    LinearAlgebraNodeType::Matrix)) {
+      out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+  }
+  else if (is_any_of(expression.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+      const auto kind = is_kind(expression.type(), LogicNodeType::Relation)
+                            ? relation_kind_of(expression) : logic_op_of(expression);
+      if (kind) {
+        out.view(kind == RelationKind::Equal ? "==" : kind == RelationKind::NotEqual ? "!="
+                    : kind == RelationKind::Less ? "<" : kind == RelationKind::Greater ? ">"
+                    : kind == RelationKind::GreaterEq ? ">=" : kind == RelationKind::LessEq ? "<="
+                    : kind == RelationKind::And ? "and" : kind == RelationKind::Or ? "or" : "not");
+      }
+      out.character('(');
+      dump_arguments(expression, out);
+  }
+  else if (is_any_of(expression.type(), FunctionalNodeType::Lambda, FunctionalNodeType::Apply)) {
+      // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
+      out.view(node_subtype_name(expression.type()));
+      out.character('(');
+      dump_arguments(expression, out);
+  }
+  else if (is_kind(expression.type(), LogicNodeType::Boolean)) {
+      out.view(bool_value_of(expression) ? "true" : "false");
   }
 }
 
@@ -490,7 +534,7 @@ namespace {
  * @param out Vetor destino de fatores.
  */
 void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
-  if (e.type() == NodeType::Mul) {
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t i = 0; i < ast_arg_count(e); ++i) flat_mul_factors(ast_arg_at(e, i), out);
   } else {
     out->push_back(e);
@@ -505,7 +549,7 @@ void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
  * @return true quando o Add é afim em um símbolo.
  */
 std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression& add) {
-  if (add.type() != NodeType::Add || ast_arg_count(add) != 2u) return std::nullopt;
+  if (add.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(add) != 2u) return std::nullopt;
   Expression symbol;
   Rational coeff{1};
   Rational constant{0};
@@ -513,7 +557,7 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
   bool saw_constant = false;
   for (std::size_t i = 0; i < 2u; ++i) {
     const Expression part = ast_arg_at(add, i);
-    if (part.type() == NodeType::Symbol) {
+    if (part.type() == identity_of(AtomicNodeType::Symbol)) {
       if (saw_symbol) return std::nullopt;
       saw_symbol = true;
       symbol = part;
@@ -525,13 +569,13 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
       constant = *rat;
       continue;
     }
-    if (part.type() == NodeType::Mul) {
+    if (part.type() == identity_of(AlgebraicNodeType::Mul)) {
       std::vector<Expression> factors;
       flat_mul_factors(part, &factors);
       bool this_symbol = false;
       Rational product{1};
       for (const Expression& f : factors) {
-        if (f.type() == NodeType::Symbol) {
+        if (f.type() == identity_of(AtomicNodeType::Symbol)) {
           if (this_symbol) return std::nullopt;
           this_symbol = true;
           symbol = f;
@@ -565,8 +609,8 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
 std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_roots(
     const Expression& e, bool allow_factor) {
   if (e.try_rational()) return std::make_pair(Expression(), std::vector<Rational>{});  /* fator constante: não restringe */
-  if (e.type() == NodeType::Symbol) return std::make_pair(e, std::vector<Rational>{Rational{0}});
-  if (e.type() == NodeType::Mul) {
+  if (e.type() == identity_of(AtomicNodeType::Symbol)) return std::make_pair(e, std::vector<Rational>{Rational{0}});
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
     flat_mul_factors(e, &factors);
     Expression merged_symbol;
@@ -582,12 +626,12 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
     }
     return std::make_pair(merged_symbol, std::move(merged_roots));
   }
-  if (e.type() == NodeType::Pow && ast_arg_count(e) == 2u) {
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2u) {
     const auto exp = ast_arg_at(e, 1).try_rational();
     if (!exp || exp->is_zero()) return std::nullopt;  /* b^e tem o locus de b só se e ≠ 0 */
     return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor);
   }
-  if (e.type() == NodeType::Add) {
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
     if (const auto affine = affine_add_root(e))
       return std::make_pair(affine->first, std::vector<Rational>{affine->second});
     if (!allow_factor) return std::nullopt;
@@ -607,7 +651,7 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
  */
 bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
   if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
-      assumption.subject.type() == NodeType::Symbol || assumption.subject.try_rational())
+      assumption.subject.type() == identity_of(AtomicNodeType::Symbol) || assumption.subject.try_rational())
     return false;  /* símbolo puro e constante pura seguem `nonzero(...)` */
   const auto collected = collect_nonzero_roots(assumption.subject, /*allow_factor=*/true);
   if (!collected || collected->second.empty() || collected->first.is_null()) return false;

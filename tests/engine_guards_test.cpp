@@ -100,7 +100,7 @@ void test_transform_cycle_and_growth() {
   // Regra crescente (x -> x+1): nunca estabiliza; teto nomeia o fim.
   RuleSet grow;
   grow = grow.with_rule(Rule{7, [](const Expression& e, const TransformContext&) {
-           if (e.type() == NodeType::Symbol) return RuleResult::produced(make_add({e, number(1)}));
+           if (e.type() == identity_of(AtomicNodeType::Symbol)) return RuleResult::produced(make_add({e, number(1)}));
            return RuleResult::not_applicable();
          }});
   TransformOptions four;
@@ -141,7 +141,7 @@ void test_walk_guards() {
   const Expression depth1 = rewrite_levels(
       expr, LevelSpec{1, false},
       [](const Expression& e, long long) -> std::optional<Expression> {
-        if (e.type() == NodeType::Mul) return std::optional<Expression>(number(42));
+        if (e.type() == identity_of(AlgebraicNodeType::Mul)) return std::optional<Expression>(number(42));
         return std::nullopt;
       });
   check(expr_equal(depth1, make_add({number(42), number(3)})),
@@ -157,7 +157,7 @@ void test_walk_guards() {
   const Expression post = rewrite_postorder(
       expr, LevelSpec{-1, true},
       [](const Expression& e) -> std::optional<Expression> {
-        if (e.type() == NodeType::Mul) return std::optional<Expression>(number(42));
+        if (e.type() == identity_of(AlgebraicNodeType::Mul)) return std::optional<Expression>(number(42));
         return std::nullopt;
       });
   check(expr_equal(post, make_add({number(42), number(3)})),

@@ -36,7 +36,7 @@ std::string root_list(const SolutionSet& solutions) {
 
 bool residual_is_exact_zero(const Expression& poly, const Expression& root) {
   const Expression residual = full_simplify(substitute(poly, {{symbol("x"), root}}));
-  return residual.type() == NodeType::Rational && residual.rational_value().is_zero();
+  return is_kind(residual.type(), NumericNodeType::Rational) && residual.rational_value().is_zero();
 }
 
 }  // namespace

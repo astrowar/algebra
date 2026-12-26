@@ -188,8 +188,9 @@ NumericFromExpression numeric_from_expression(const Expression& expression) {
     result.refusal = NumericRefusal::NaoNumerico;
     return result;
   }
-  switch (expression.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(expression.type(), NumericNodeType::Rational)) {
       const Rational value = expression.rational_value();
       if (!numeric_accepts(value).accepted) {
         result.refusal = NumericRefusal::ForaDeLongLong;
@@ -198,52 +199,22 @@ NumericFromExpression numeric_from_expression(const Expression& expression) {
       result.value = NumericValue::rational(value);
       result.refusal = NumericRefusal::Accepted;
       return result;
-    }
-    case NodeType::Numeric:
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Approximate)) {
       // A ilha D29 já carrega o double: entrada direta no mundo aproximado.
       result.value = NumericValue::machine(expression.numeric_payload());
       result.refusal = NumericRefusal::Accepted;
       return result;
-    case NodeType::Extended:
+  }
+  else if (is_kind(expression.type(), NumericNodeType::Extended)) {
       // ±∞/indeterminado NÃO viram double (§6 da spec): recusa nomeada.
       result.refusal = NumericRefusal::Estendido;
       return result;
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default:
-      // Symbol/Constant (pi,e,i)/Add/Mul/Pow/Fn/... — forma composta ou constante simbólica não
-      // dobra em número sem prova (mesma disciplina do numv(pi) recusante).
-      result.refusal = NumericRefusal::NaoNumerico;
-      return result;
   }
+  // Symbol/Constant (pi,e,i)/Add/Mul/Pow/Fn/... — forma composta ou constante simbólica não
+  // dobra em número sem prova (mesma disciplina do numv(pi) recusante).
+  result.refusal = NumericRefusal::NaoNumerico;
+  return result;
 }
 
 std::optional<Expression> expression_from_numeric(const NumericValue& value) {

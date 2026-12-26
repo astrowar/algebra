@@ -48,7 +48,7 @@ using LitC = detail::Gauss;
  * @return Valor racional quando o nó é Rational; nullopt caso contrário.
  */
 std::optional<Rational> rat_atom(const Expression& value) {
-  if (value.type() == NodeType::Rational) return value.rational_value();
+  if (value.type() == identity_of(NumericNodeType::Rational)) return value.rational_value();
   return std::nullopt;
 }
 
@@ -130,8 +130,8 @@ std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
   if (is_constant_named(value, "I")) return LitC{Rational{}, Rational{1}};
   if (auto real = rat_atom(value)) return LitC{*real, Rational{}};
   if (depth >= 8) return std::nullopt;
-  if (value.type() == NodeType::Mul) return mul_lit(value.args(), depth);
-  if (value.type() == NodeType::Add) return add_lit(value.args(), depth);
+  if (value.type() == identity_of(AlgebraicNodeType::Mul)) return mul_lit(value.args(), depth);
+  if (value.type() == identity_of(AlgebraicNodeType::Add)) return add_lit(value.args(), depth);
   if (!is_complex_number(value)) return std::nullopt;
   const auto re = flat_real(ast_arg_at(value, 0));
   const auto im = flat_real(ast_arg_at(value, 1));
@@ -254,41 +254,14 @@ std::optional<Expression> collapse_zero_im(const Expression& node) {
  * @return true para Add, Mul, Pow, Complex, Fn e List; false para formas inertes como Hold e Lambda.
  */
 bool walks_into(const Expression& node) {
-  switch (node.type()) {
-    case NodeType::Add:
-    case NodeType::Mul:
-    case NodeType::Pow:
-    case NodeType::Complex:
-    case NodeType::Fn:
-    case NodeType::List:
+  
+    
+  if (is_any_of(node.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul,
+                AlgebraicNodeType::Pow, FunctionalNodeType::Fn, NumericNodeType::Complex,
+                StructuralNodeType::List)) {
       return true;
-
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Numeric:
-    default:
-      return false;   // Hold/Inactive/Lambda/Apply etc.: formas inertes/intencionais não se tocam
   }
+  return false;  // Hold/Inactive/Lambda/Apply etc.: formas inertes/intencionais não se tocam
 }
 
 /**
@@ -297,40 +270,23 @@ bool walks_into(const Expression& node) {
  * @return Forma fechada quando o fechamento é possível; nullopt caso contrário.
  */
 std::optional<Expression> reduce_node(const Expression& node) {
-  switch (node.type()) {
-    case NodeType::Add: return fold_add(node);
-    case NodeType::Mul: return fold_mul(node);
-    case NodeType::Pow: return fold_pow(node);
-    case NodeType::Complex: return collapse_zero_im(node);
+  
+    
+  if (is_kind(node.type(), AlgebraicNodeType::Add)) { return fold_add(node);
+    
+  }
+  else if (is_kind(node.type(), AlgebraicNodeType::Mul)) { return fold_mul(node);
+    
+  }
+  else if (is_kind(node.type(), AlgebraicNodeType::Pow)) { return fold_pow(node);
+    
+  }
+  else if (is_kind(node.type(), NumericNodeType::Complex)) { return collapse_zero_im(node);
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Numeric:
-    default: return std::nullopt;
+    
+  }
+  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return std::nullopt;
+  
   }
 }
 
@@ -452,15 +408,15 @@ std::optional<Expression> complex_conjugate(const Expression& value) {
     if (ast_arg_count(value) != 2) return std::nullopt;
     return complex_number(ast_arg_at(value, 0), negated_part(ast_arg_at(value, 1)));
   }
-  if (value.type() == NodeType::Add)
+  if (value.type() == identity_of(AlgebraicNodeType::Add))
     return distribute_conjugate(value, [](std::vector<Expression> terms) {
       return make_add(terms);
     });
-  if (value.type() == NodeType::Mul)
+  if (value.type() == identity_of(AlgebraicNodeType::Mul))
     return distribute_conjugate(value, [](std::vector<Expression> factors) {
       return make_mul(factors);
     });
-  if (value.type() == NodeType::Pow && integer_exponent(ast_arg_at(value, 1))) {
+  if (value.type() == identity_of(AlgebraicNodeType::Pow) && integer_exponent(ast_arg_at(value, 1))) {
     const auto base = complex_conjugate(ast_arg_at(value, 0));
     if (!base) return std::nullopt;
     return make_pow(*base, ast_arg_at(value, 1));

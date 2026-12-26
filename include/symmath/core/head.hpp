@@ -1,6 +1,6 @@
 // Cabeçalhos extensíveis — identidade tipada da "cabeça" de uma expressão.
 //
-// NodeType classifica a especie de no do nucleo (enumeracao fechada); Head responde
+// NodeIdentity classifica a especie de no do nucleo (enumeracao fechada); Head responde
 // "sob qual identidade esta expressao", incluindo definicoes do usuario. Sem isso o
 // Rule Engine precisaria tratar cabecalhos internos e funcoes definidas pelo usuario
 // em categorias incompativeis.
@@ -27,7 +27,7 @@ class Head {
    * @details Cria um cabeçalho estrutural a partir de um tipo de nó.
    * @param type Tipo estrutural do nó.
    */
-  SYMMATH_API static Head structural(NodeType type);
+  SYMMATH_API static Head structural(NodeIdentity type);
   /**
    * @details Cria um cabeçalho simbólico associado a um símbolo.
    * @param symbol Símbolo do cabeçalho.
@@ -48,7 +48,7 @@ class Head {
    * @details Retorna o tipo estrutural, ou Rational quando não estrutural.
    * @return Tipo estrutural do cabeçalho.
    */
-  SYMMATH_API NodeType structural_type() const;      // NodeType::Rational quando nao for estrutural
+  SYMMATH_API NodeIdentity structural_type() const;      // identity_of(NumericNodeType::Rational) quando nao for estrutural
   /**
    * @details Retorna o nome simbólico, ou Identifier() vazio quando não simbólico.
    * @return Símbolo do cabeçalho.
@@ -70,7 +70,7 @@ class Head {
 
  private:
   HeadKind kind_ = HeadKind::Structural;
-  NodeType structural_type_ = NodeType::Rational;
+  NodeIdentity structural_type_ = identity_of(NumericNodeType::Rational);
   Identifier symbol_;
   Expression term_;
 };

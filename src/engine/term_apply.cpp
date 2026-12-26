@@ -92,14 +92,14 @@ Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
  */
 Expression subst_node(const Expression& expression, SubstituteCtx& ctx) {
   if (expression.is_null()) return expression;
-  if (expression.type() == NodeType::Symbol) {
+  if (expression.type() == identity_of(AtomicNodeType::Symbol)) {
     const Identifier id = expression.symbol_identity();
     if (internal::id_in(ctx.shadow, id)) return expression;
     for (const Binding& binding : ctx.bindings)
       if (binding.first == id) return binding.second;  // valor ja pronto: nunca re-substituir
     return expression;
   }
-  if (expression.type() == NodeType::Lambda) return subst_lambda(expression, ctx);
+  if (expression.type() == identity_of(FunctionalNodeType::Lambda)) return subst_lambda(expression, ctx);
   std::vector<Expression> children;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     children.push_back(subst_node(ast_arg_at(expression, i), ctx));
@@ -128,11 +128,11 @@ Expression substitution(const Expression& expression, const Identifier& param,
  * @note Aplicação parcial, cabeça não-Lambda e Hold ou Inactive permanecem intactos.
  */
 Expression beta_once(const Expression& application) {
-  if (application.is_null() || application.type() != NodeType::Apply || ast_arg_count(application) == 0)
+  if (application.is_null() || application.type() != identity_of(FunctionalNodeType::Apply) || ast_arg_count(application) == 0)
     return application;
   const Expression head = ast_arg_at(application, 0);
   if (is_held(head) || is_inactive(head)) return application;  // Hold/Inactive nunca avaliam
-  if (head.type() != NodeType::Lambda) return application;
+  if (head.type() != identity_of(FunctionalNodeType::Lambda)) return application;
   if (ast_arg_count(head) == 0) return application;
   if (ast_arg_count(application) - 1 != ast_arg_count(head) - 1) return application;  // gap: aplicacao parcial
   Expression result = ast_arg_at(head, ast_arg_count(head) - 1);

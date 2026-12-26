@@ -41,7 +41,7 @@ Rational rational_minus_one(const Rational& r) {   // [CONSTREF] corpo só lê; 
  * publica copia apenas operandos, e sem isso sin(x) perderia o proprio FnKind.
  */
 bool is_rational_value(const Expression& expression, int value) {
-  return expression.type() == NodeType::Rational &&
+  return expression.type() == identity_of(NumericNodeType::Rational) &&
          expression.rational_value() == Rational(value);
 }
 
@@ -89,13 +89,13 @@ Expression tidy(const Expression& expression) {
     changed = changed || !(cleaned == kid);
     kids.push_back(cleaned);
   }
-  const bool container = expression.type() == NodeType::Add ||
-                         expression.type() == NodeType::Mul ||
-                         expression.type() == NodeType::Pow;
+  const bool container = expression.type() == identity_of(AlgebraicNodeType::Add) ||
+                         expression.type() == identity_of(AlgebraicNodeType::Mul) ||
+                         expression.type() == identity_of(AlgebraicNodeType::Pow);
   if (!changed && !container) return expression;   // payloads intocados
-  if (expression.type() == NodeType::Add) return collapse_add(kids);
-  if (expression.type() == NodeType::Mul) return collapse_mul(kids);
-  if (expression.type() == NodeType::Pow && kids.size() == 2) {
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) return collapse_add(kids);
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) return collapse_mul(kids);
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow) && kids.size() == 2) {
     if (is_rational_value(kids[1], 0)) return number(1);
     if (is_rational_value(kids[1], 1)) return kids[0];
   }
@@ -126,7 +126,7 @@ std::optional<Expression> sum_terms(const std::vector<Expression>& terms) {   //
   std::vector<Expression> kept;
   for (const Expression& term : terms) {
     auto cleaned = tidy(term);
-    if (cleaned.type() != NodeType::Rational || !cleaned.rational_value().is_zero())
+    if (cleaned.type() != identity_of(NumericNodeType::Rational) || !cleaned.rational_value().is_zero())
       kept.push_back(cleaned);
   }
   if (kept.empty()) return number(0);
@@ -163,7 +163,7 @@ std::optional<Expression> diff_sum(const std::vector<Expression>& terms, const C
  */
 std::optional<Expression> diff_product(const std::vector<Expression>& factors, const Ctx& ctx) {
   for (const Expression& factor : factors)
-    if (factor.type() == NodeType::Rational && factor.rational_value().is_zero())
+    if (factor.type() == identity_of(NumericNodeType::Rational) && factor.rational_value().is_zero())
       return number(0);
   std::vector<Expression> contributions;
   for (std::size_t i = 0; i < factors.size(); ++i) {
@@ -250,7 +250,7 @@ Expression reciprocal_of(const Expression& expression) { return pow(expression, 
  */
 std::optional<Rational> rational_slope_of(const Expression& u, const Expression& var) {
   if (expr_equal(u, var)) return one_rational();
-  if (u.type() != NodeType::Mul) return std::nullopt;
+  if (u.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
   std::size_t atom_count = 0;
   const std::size_t arg_count = ast_arg_count(u);
@@ -394,17 +394,17 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) {
-  if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
   /* [INDEF-INTEGRAL] FTC: d/dx intg(g, x) = g (variável da integral == variável
    * da derivada). Outra variável: 0 só quando o integrando não depende dela;
    * senão ausência honesta (derivada parcial de integral é outro problema). */
-  if (expression.fn_kind() == FnKind::IndefiniteIntegral && ast_arg_count(expression) == 2u) {
+  if (is_kind(expression.type(), CalculusNodeType::Integral) && ast_arg_count(expression) == 2u) {
     const Expression integrand = ast_arg_at(expression, 0);
     const Expression integral_var = ast_arg_at(expression, 1);
     if (expr_equal(integral_var, *ctx.var)) return integrand;
     if (!mentions_symbol(integrand, *ctx.var)) return number(0);
     return std::nullopt;
   }
+  if (!expression.node()->fn_payload.identity.empty()) return diff_abstract_fn(expression, ctx);
   /* zeta_deriv(k, u) é bivariado: d/dx = zeta_deriv(k+1, u)·u′ (ordem sobe,
    * sem rebaixar k=0 — a fábrica já dobra k=0 para zeta). Ordem não-inteira
    * literal é ausência honesta. */
@@ -495,9 +495,9 @@ std::optional<Expression> diff_derivative_atom(const Expression& expression, con
     if (!matched)
       return std::nullopt;   // derivada wrt OUTRA variável: independência não se prova aqui
     TRACE_STEP("differentiate/derivative_pair", expression,
-               rebuild(NodeType::Derivative, {inner, list(elements)}),
+               rebuild(identity_of(CalculusNodeType::Derivative), {inner, list(elements)}),
                "par explícito: ordem da entrada casada com dx soma +1 (estrutura no nó)");
-    return rebuild(NodeType::Derivative, {inner, list(elements)});
+    return rebuild(identity_of(CalculusNodeType::Derivative), {inner, list(elements)});
   }
 
   // Forma SÓ-DE-ORDENS: caminhar a CADEIA inteira somando as ordens de CADA nível e colapsar
@@ -534,59 +534,35 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
                                     const Assumptions& assumptions) {
   if (expression.is_null() || variable.is_null()) return std::nullopt;
   const Ctx ctx{&variable, &assumptions};
-  switch (expression.type()) {
-    case NodeType::Rational:
-    case NodeType::Complex:    // (a+bi) literal: constante numérica, derivada zero
-    case NodeType::Constant:   // pi, e, i: constantes derivam zero
-    /* [DIFF-GENERIC] Arbitragem do dono: a derivada de uma CONSTANTE é zero independentemente do
-     * tipo numérico — o nó Numeric (ilha opt-in D29) entra no mesmo caso. Antes caía no default e
-     * devolvia ausência SILENCIOSA, quebrando a linearity de todo produto c·f(x) quando c era um
-     * payload aproximado (medido em numeric_injection). Podas por valor (zero em Mul/Add) continuam
-     * só em Rational: double não autoriza decisão de valor sem epsilon nomeado. */
-    case NodeType::Numeric:
-      return number(0);
-    case NodeType::Symbol:
-      // [DIFF-OP] declaração-first: símbolo DECLARADO function_of(var) tem dependência PROVAADA
-      // pelo chamador e deriva a si próprio como nó formal (y' — espelho do que o gate ui já
-      // publicava via declaration registry; agora a lib é a dona da regra). SEM hypothesis o
-      // default permanece IDÊNTICO byte-a-byte (símbolo livre = constante; goldens!).
-      if (expr_equal(expression, variable)) return number(1);
-      if (assumptions.has_function_of(expression, variable))
-        return derivative_term(expression, {1});
-      return number(0);
-    case NodeType::Add:
-      return diff_sum(expression.args(), ctx);
-    case NodeType::Mul:
-      return diff_product(expression.args(), ctx);
-    case NodeType::Pow: {
-      if (ast_arg_count(expression) != 2) return std::nullopt;
-      return diff_power(ast_arg_at(expression, 0), ast_arg_at(expression, 1), ctx);
-    }
-    case NodeType::Fn:
-      return diff_fn(expression, ctx);
-    case NodeType::Derivative:
-      // [DIFF-OP] antes caía no default (ausência silenciosa em TODAS as formas — medição do
-      // dono: differentiate(der(y,1),x)=NULL). Agora é operação estrutural de primeira classe.
-      return diff_derivative_atom(expression, ctx);
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-    default:
-      return std::nullopt;   // Lambda/Apply/Hold/Piecewise/...: ausencia honesta
+  if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate,
+                AtomicNodeType::Constant, NumericNodeType::Complex, NumericNodeType::Extended)) {
+    return number(0);
   }
+  if (is_kind(expression.type(), AtomicNodeType::Symbol)) {
+    // [DIFF-OP] declaração-first: símbolo DECLARADO function_of(var) tem dependência PROVADA
+    // pelo chamador e deriva a si próprio como nó formal (y' — espelho do que o gate ui já
+    // publicava via declaration registry; agora a lib é a dona da regra). SEM hypothesis o
+    // default permanece IDÊNTICO byte-a-byte (símbolo livre = constante; goldens!).
+    if (expr_equal(expression, variable)) return number(1);
+    if (assumptions.has_function_of(expression, variable))
+      return derivative_term(expression, {1});
+    return number(0);
+  }
+  if (is_kind(expression.type(), AlgebraicNodeType::Add)) return diff_sum(expression.args(), ctx);
+  if (is_kind(expression.type(), AlgebraicNodeType::Mul)) return diff_product(expression.args(), ctx);
+  if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
+    if (ast_arg_count(expression) != 2) return std::nullopt;
+    return diff_power(ast_arg_at(expression, 0), ast_arg_at(expression, 1), ctx);
+  }
+  if (is_any_of(expression.type(), FunctionalNodeType::Fn, CalculusNodeType::Integral)) {
+    return diff_fn(expression, ctx);
+  }
+  if (is_kind(expression.type(), CalculusNodeType::Derivative)) {
+    // [DIFF-OP] antes caía no default (ausência silenciosa em TODAS as formas — medição do
+    // dono: differentiate(der(y,1),x)=NULL). Agora é operação estrutural de primeira classe.
+    return diff_derivative_atom(expression, ctx);
+  }
+  return std::nullopt;   // Lambda/Apply/Hold/Piecewise/...: ausencia honesta
 }
 
 // --- [ONDA-1/LIB item1] classificador PRIVADO do motivo do bloqueio ----------------------
@@ -617,64 +593,30 @@ bool abs_fold_available(const Expression& u, const Expression& var, const Assump
 ComponentBlockCause classify_node(const Expression& expression, const Expression& variable,
                                   const Assumptions& assumptions) {
   if (expression.is_null() || variable.is_null()) return ComponentBlockCause::Unknown;
-  switch (expression.type()) {
-    case NodeType::Fn: {
-      // Função ABSTRATA: aridade ≠ 1 não tem forma derivada DEC-D=D1 — mesmo sitio semântico
-      // de "fora das regras" para fins de diagnóstico.
-      if (!expression.node()->fn_payload.identity.empty())
-        return ast_arg_count(expression) == 1 ? ComponentBlockCause::Unknown
-                                              : ComponentBlockCause::OutsideDerivationRules;
-      if (ast_arg_count(expression) != 1) return ComponentBlockCause::OutsideDerivationRules;
-      if (expression.fn_kind() == FnKind::Abs) {
-        if (!abs_fold_available(ast_arg_at(expression, 0), variable, assumptions))
-          return ComponentBlockCause::SignHypothesisUndeclared;   // falta nonzero/positive
-        break;                                                     // fold existe: desce aos filhos
-      }
+  if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
+    // Função ABSTRATA: aridade ≠ 1 não tem forma derivada DEC-D=D1 — mesmo sitio semântico
+    // de "fora das regras" para fins de diagnóstico.
+    if (!expression.node()->fn_payload.identity.empty())
+      return ast_arg_count(expression) == 1 ? ComponentBlockCause::Unknown
+                                            : ComponentBlockCause::OutsideDerivationRules;
+    if (ast_arg_count(expression) != 1) return ComponentBlockCause::OutsideDerivationRules;
+    if (expression.fn_kind() == FnKind::Abs) {
+      if (!abs_fold_available(ast_arg_at(expression, 0), variable, assumptions))
+        return ComponentBlockCause::SignHypothesisUndeclared;   // falta nonzero/positive
+      // fold existe: desce aos filhos (abaixo)
+    } else {
       const auto spec = internal::fn_spec(expression.fn_kind());
       if (!spec || spec->derivative == internal::DerivShape::None)
         return ComponentBlockCause::OutsideDerivationRules;       // família sem regra no catálogo
-      break;
+      // regra existe: desce aos filhos (abaixo)
     }
-    case NodeType::Derivative:
-      // Átomos Derivative têm canal DEDEDICADO ('derivative_chain_undetermined' via
-      // differentiate_with_reason) — quando chegam aqui sem reason, nada estrutural adicional
-      // a atribuir: Unknown mantém o contrato kind-only INTACTO.
-      return ComponentBlockCause::Unknown;
-
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
-      break;
+  } else if (is_kind(expression.type(), CalculusNodeType::Derivative)) {
+    // Átomos Derivative têm canal DEDEDICADO ('derivative_chain_undetermined' via
+    // differentiate_with_reason) — quando chegam aqui sem reason, nada estrutural adicional
+    // a atribuir: Unknown mantém o contrato kind-only INTACTO.
+    return ComponentBlockCause::Unknown;
   }
+  // Demais formas (e Fn com regra/fold): desce aos filhos.
   const std::size_t arg_count = ast_arg_count(expression);
   for (std::size_t i = 0; i < arg_count; ++i) {
     const ComponentBlockCause cause =

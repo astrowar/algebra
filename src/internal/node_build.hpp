@@ -32,7 +32,7 @@ void push_operand(const MutableNode& node, const Expression& operand,
  * @param type Tipo do nó a criar.
  * @return Handle mutável do novo nó.
  */
-MutableNode new_node(NodeType type);
+MutableNode new_node(NodeIdentity type);
 
 /**
  * @details Reconstrói um nó-fonte com novos operandos, preservando todo o seu payload escalar.

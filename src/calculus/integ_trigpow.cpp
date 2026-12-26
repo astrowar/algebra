@@ -50,8 +50,8 @@ std::optional<Expression> squared_reciprocal_of(FnKind kind, const Expression& a
  * @return Expressão reescrita, ou nullopt quando o nó não é quadrado de base coberta.
  */
 std::optional<Expression> pythagorean_node(const Expression& node) {
-  if (node.type() != NodeType::Pow) return std::nullopt;
-  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+  if (node.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
@@ -85,8 +85,8 @@ std::optional<Expression> pythagorean_node(const Expression& node) {
  * antes não prováveis. MEDIDO antes (evidence/bugint/g4_dbg3): primitiva U5 de cos^4 confirmava 0.
  */
 std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
-  if (node.type() != NodeType::Pow) return std::nullopt;
-  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+  if (node.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
@@ -108,8 +108,8 @@ std::optional<Expression> mirrored_pythagorean_node(const Expression& node) {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> odd_peel_node(const Expression& node) {
-  if (node.type() != NodeType::Pow) return std::nullopt;
-  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != NodeType::Fn ||
+  if (node.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
+  if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
@@ -139,7 +139,7 @@ Expression scale_half(const Expression& expr) {
  */
 std::optional<Expression> free_symbol_of(const Expression& node) {
   if (node.is_null()) return std::nullopt;
-  if (node.type() == NodeType::Symbol || node.type() == NodeType::Constant) return node;
+  if (node.type() == identity_of(AtomicNodeType::Symbol) || node.type() == identity_of(AtomicNodeType::Constant)) return node;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
     if (const auto found = free_symbol_of(arg)) return found;
@@ -168,7 +168,7 @@ bool product_data(const Expression& node, Rational& coeff, std::vector<Expressio
     const Expression factor = ast_arg_at(node, ast_arg_i);
     const auto literal = factor.try_rational();
     if (literal) { coeff = canon_rat_mul(coeff, *literal); continue; }
-    const bool trig = factor.type() == NodeType::Fn && ast_arg_count(factor) == 1 &&
+    const bool trig = factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1 &&
                       (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos);
     if (!trig) return false;
     angles.push_back(ast_arg_at(factor, 0));
@@ -205,7 +205,7 @@ std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
  * @note Argumentos passam por normalização de anel (collect): ângulos 2x e x produzem 3x e x.
  */
 std::optional<Expression> product_to_sum_node(const Expression& node) {
-  if (node.type() != NodeType::Mul) return std::nullopt;
+  if (node.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational coeff{1};
   std::vector<Expression> angles;
   std::vector<FnKind> kinds;
@@ -261,7 +261,7 @@ Expression mirrored_power_basis_normalize(const Expression& node) {
  * @note Roda nos DOIS lados de toda comparação (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
  */
 Expression hyperbolic_definition_node(const Expression& node) {
-  const bool hyperbolic = node.type() == NodeType::Fn &&
+  const bool hyperbolic = node.type() == identity_of(FunctionalNodeType::Fn) &&
                           (node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh) &&
                           ast_arg_count(node) == 1;
   if (!hyperbolic) return node;
@@ -280,8 +280,8 @@ Expression hyperbolic_definition_node(const Expression& node) {
 Expression hyperbolic_definition_pass(const Expression& node) {
   if (node.is_null()) return node;
   const auto type = node.type();
-  if (type != NodeType::Add && type != NodeType::Mul && type != NodeType::Pow &&
-      type != NodeType::Fn)
+  if (type != identity_of(AlgebraicNodeType::Add) && type != identity_of(AlgebraicNodeType::Mul) && type != identity_of(AlgebraicNodeType::Pow) &&
+      type != identity_of(FunctionalNodeType::Fn))
     return node;
   std::vector<Expression> rebuilt;
   bool changed = false;
@@ -295,31 +295,27 @@ Expression hyperbolic_definition_pass(const Expression& node) {
   if (changed) {
     // FOLD+EXPAND nas reconstruções: o colapso de denominadores (cosh−sinh → e^{−x}) exige
     // DISTRIBUTIVIDADE antes da fusão de monômios exponenciais compartilhados.
-    switch (type) {
-      case NodeType::Add: out = calc_detail::fold_exact(expand(make_add(rebuilt))); break;
-      case NodeType::Mul: out = calc_detail::fold_exact(expand(make_mul(rebuilt))); break;
-      case NodeType::Pow:
+    
+      
+    if (is_kind(type, AlgebraicNodeType::Add)) { out = calc_detail::fold_exact(expand(make_add(rebuilt))); 
+      
+    }
+    else if (is_kind(type, AlgebraicNodeType::Mul)) { out = calc_detail::fold_exact(expand(make_mul(rebuilt))); 
+      
+    }
+    else if (is_kind(type, AlgebraicNodeType::Pow)) {
         out = calc_detail::fold_exact(make_pow(rebuilt[0], rebuilt[1]));
-        break;
-      case NodeType::Fn:
+        
+      
+    }
+    else if (is_kind(type, FunctionalNodeType::Fn)) {
         out = calc_detail::fold_exact(make_fn(node.fn_kind(), rebuilt));
-        break;
-      case NodeType::Rational:
-      case NodeType::Symbol:
-      case NodeType::Constant:
-      case NodeType::Lambda:
-      case NodeType::Apply:
-      case NodeType::Hold:
-      case NodeType::List:
-      case NodeType::Derivative:
-      case NodeType::Extended:
-      case NodeType::Piecewise:
-      case NodeType::Inactive:
-      case NodeType::RootOf:
-      case NodeType::Complex:
-      case NodeType::Numeric:
-      default:
-        break;  // fora de Add/Mul/Pow/Fn: sem reconstrucao (node inalterado)
+        
+      
+    }
+    else if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
+  // fora de Add/Mul/Pow/Fn: sem reconstrucao (node inalterado)
+    
     }
   }
   return hyperbolic_definition_node(out);

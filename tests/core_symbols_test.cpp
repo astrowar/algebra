@@ -57,7 +57,7 @@ void test_simbolos() {
 // Constantes nomeadas e catálogo de funções: identidade estável para diagnóstico e ferramentas.
 void test_constantes_e_catalogo() {
   const Expression pi = constant("pi");
-  check(pi.type() == NodeType::Constant, "constante é nó próprio, com identidade");
+  check(pi.type() == identity_of(AtomicNodeType::Constant), "constante é nó próprio, com identidade");
   check(is_constant_named(pi, "pi") && !is_constant_named(pi, "e"),
         "consulta por nome só casa a identidade correta");
   check(fn_kind_of("sin") == FnKind::Sin, "borda de parsing externo reconhece nomes do catálogo");
@@ -94,7 +94,7 @@ void test_abstract_function_fase1() {
 // catálogo não colide com o nativo (identidade, não texto).
 void test_gr_f11_gates_simetricos_pos_renomeacao() {
   const Identifier renamed_x = IdentifierGenerator{Identifier{"x"}}.generate();   // x#0
-  check(symbol(renamed_x).type() == NodeType::Symbol,
+  check(symbol(renamed_x).type() == identity_of(AtomicNodeType::Symbol),
         "gr-F11: symbol(token gerado) é aceito (portão de texto não se aplica ao token)");
   const Identifier renamed_f = IdentifierGenerator{Identifier{"f"}}.generate();   // f#0
   const Expression defined = custom_function(renamed_f, {X()});

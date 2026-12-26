@@ -225,14 +225,14 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent);
  * @param flatten_head Head a achatar (Add ou Mul).
  * @param out Vetor de saída com os elementos achatados.
  */
-void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out);
+void canon_flatten(const Expression& expr, NodeIdentity flatten_head, std::vector<Expression>& out);
 
 /**
  * @details Achata somente nós com o head indicado, abortando cedo quando o número de folhas excede `max`.
  * @return Elementos achatados somente se o total final está em [min, max]; std::nullopt caso contrário.
  */
 std::optional<std::vector<Expression>> canon_flatten_range(const Expression& expr,
-                                                           NodeType flatten_head,
+                                                           NodeIdentity flatten_head,
                                                            std::size_t min, std::size_t max);
 
 /**

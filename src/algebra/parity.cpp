@@ -28,12 +28,12 @@ std::optional<std::pair<Expression, Expression>> decompose_fraction(
   if (normalized.is_null()) return std::nullopt;
   std::vector<Expression> num_factors;
   std::vector<Expression> den_factors;
-  const bool is_mul = normalized.type() == NodeType::Mul;
+  const bool is_mul = normalized.type() == identity_of(AlgebraicNodeType::Mul);
   const std::size_t factor_count = is_mul ? ast_arg_count(normalized) : 1;
   for (std::size_t factor_index = 0; factor_index < factor_count; ++factor_index) {
     const Expression factor = is_mul ? ast_arg_at(normalized, factor_index) : normalized;
     bool sent_to_denominator = false;
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2u) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
           exponent->numerator().to_long_long() < 0) {
@@ -47,12 +47,12 @@ std::optional<std::pair<Expression, Expression>> decompose_fraction(
       }
     }
     if (!sent_to_denominator) {
-      if (factor.type() == NodeType::Add) {
+      if (factor.type() == identity_of(AlgebraicNodeType::Add)) {
         // soma solta dentro de fator: só legítima como NUMERADOR quando não há denominador
         if (!den_factors.empty()) return std::nullopt;
       }
       num_factors.push_back(factor);
-    } else if (normalized.type() != NodeType::Mul && !num_factors.empty()) {
+    } else if (normalized.type() != identity_of(AlgebraicNodeType::Mul) && !num_factors.empty()) {
       return std::nullopt;   // forma única com denominador não pode ter outro numerador solto
     }
   }
@@ -136,7 +136,7 @@ std::optional<Assumption> parity_assumption(const ParityReport& report, const Ex
   if (!report.verified || subject.is_null()) return std::nullopt;
   // even()/odd() exigem sujeito FN ABSTRATO (contrato da fábrica de assumptions.hpp): detection
   // vira hipótese declarada somente onde a declaração é legítima — nunca se inventa sujeito.
-  const bool abstract_fn = subject.type() == NodeType::Fn &&
+  const bool abstract_fn = subject.type() == identity_of(FunctionalNodeType::Fn) &&
                            !subject.node()->fn_payload.identity.empty();
   if (!abstract_fn) return std::nullopt;
   if (report.kind == Parity::Even) return value_of(even(subject));

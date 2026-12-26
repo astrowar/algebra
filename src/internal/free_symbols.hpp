@@ -35,12 +35,12 @@ inline void collect_free_into(const Expression& expression,
                               const std::vector<Identifier>& bound,
                               std::vector<Identifier>& out) {
   if (expression.is_null()) return;
-  if (expression.type() == NodeType::Symbol) {
+  if (expression.type() == identity_of(AtomicNodeType::Symbol)) {
     const Identifier id = expression.symbol_identity();
     if (!id_in(bound, id) && !id_in(out, id)) out.push_back(id);
     return;
   }
-  if (expression.type() == NodeType::Lambda && ast_arg_count(expression) > 0) {
+  if (expression.type() == identity_of(FunctionalNodeType::Lambda) && ast_arg_count(expression) > 0) {
     // Params sao binders; o corpo (ultimo operando) e analizado fora deles.
     std::vector<Identifier> inner = bound;
     const std::size_t count = ast_arg_count(expression);

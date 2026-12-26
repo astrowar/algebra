@@ -133,7 +133,7 @@ void test_pattern_select_recusa_e_classe_l() {
   FrontierReport report;
 
   // Recusa: entrada nula no canal try_* (M3/A5: canal completo, nunca so o valor).
-  const bool ok = try_select_subexpressions(Expression(), of_type(NodeType::Fn), matches, report);
+  const bool ok = try_select_subexpressions(Expression(), of_type(identity_of(FunctionalNodeType::Fn)), matches, report);
   check(!ok, "[DEC-FUT-03] try(expr nulo, padrao) marca recusa");
   check(report.failed() && report.failure == FailureKind::InvalidArgument,
         "[DEC-FUT-03] recusa e InvalidArgument estruturada (nao ausencia silenciosa)");
@@ -144,15 +144,15 @@ void test_pattern_select_recusa_e_classe_l() {
 
   // Face pura: entrada nula devolve vetor vazio (mesmo contrato mudo da irma de predicado —
   // collect_matching retorna cedo em no nulo; nenhuma face pura desta familia lana/trapa).
-  check(select_subexpressions(Expression(), of_type(NodeType::Fn)).empty(),
+  check(select_subexpressions(Expression(), of_type(identity_of(FunctionalNodeType::Fn))).empty(),
         "[DEC-FUT-03] face pura com entrada nula devolve vazio (paridade com a irma de predicado)");
 
   // Classe-L legitima: arvore sem nenhum no Fn — procurei e nada achei != erro (norma A1).
   const Expression polynomial = add({pow(X(), N(2)), X()});
-  const std::vector<Expression> empty = select_subexpressions(polynomial, of_type(NodeType::Fn));
+  const std::vector<Expression> empty = select_subexpressions(polynomial, of_type(identity_of(FunctionalNodeType::Fn)));
   check(empty.empty(), "[DEC-FUT-03] x^2+x sem nos Fn: correspondencias ZERO e vetor vazio");
   FrontierReport legitimo;
-  const bool succeeded = try_select_subexpressions(polynomial, of_type(NodeType::Fn), matches, legitimo);
+  const bool succeeded = try_select_subexpressions(polynomial, of_type(identity_of(FunctionalNodeType::Fn)), matches, legitimo);
   check(succeeded && !legitimo.failed(),
         "[DEC-FUT-03] vazio legitimo e SUCESSO tipado (report.failure None, reason nullptr)");
   check(legitimo.failure == FailureKind::None && legitimo.reason == nullptr,
@@ -163,7 +163,7 @@ void test_pattern_select_recusa_e_classe_l() {
 void test_pattern_select_preorder_e_paridade() {
   // Arvore M1 a mao: add(mul(x,y), pow(x,2)) — pos-ordem dos filhos eh a ORDEM DOS ARGS.
   const Expression tree = add({mul({X(), Y()}), pow(X(), N(2))});
-  const Pattern either = alternative({of_type(NodeType::Pow), of_type(NodeType::Mul)});
+  const Pattern either = alternative({of_type(identity_of(AlgebraicNodeType::Pow)), of_type(identity_of(AlgebraicNodeType::Mul))});
   const std::vector<Expression> got = select_subexpressions(tree, either);
   check(got.size() == 2, "[DEC-FUT-03] exatamente os dois nos Mul/Pow sao selecionados");
   check(got.size() == 2 && got[0] == mul({X(), Y()}),
@@ -178,7 +178,7 @@ void test_pattern_select_preorder_e_paridade() {
   // Paridade engine<->seletor: todo devolvido casa via match(); nodes fora casam false.
   const Pattern fn_of_any = satisfying(
       NamedPredicate{Identifier{"eh_no_fn"},
-                     [](const Expression& candidate) { return candidate.type() == NodeType::Fn; }});
+                     [](const Expression& candidate) { return candidate.type() == identity_of(FunctionalNodeType::Fn); }});
   const Expression powered_sin = pow(S(), N(2));  // sin(x)^2
   const std::vector<Expression> hits = select_subexpressions(powered_sin, fn_of_any);
   check(hits.size() == 1, "[DEC-FUT-03] em sin(x)^2 ha UM no Fn (o argumento), nao mais");
@@ -195,15 +195,15 @@ void test_pattern_select_preorder_e_paridade() {
 // fixam o comportamento REAL medido desta representacao interna (nao a expectativa WL textual).
 void test_pattern_select_pegadinha_power_head() {
   const Expression powered_sin = pow(S(), N(2));  // sin(x)^2 == pow(sin(x), 2)
-  check(powered_sin.type() == NodeType::Pow,
+  check(powered_sin.type() == identity_of(AlgebraicNodeType::Pow),
         "[DEC-FUT-03][medido] Sin[x]^2 em SymMath eh no Pow — a cabeca Eh Power (essencia da pegadinha WL)");
   check(powered_sin.fn_kind() == FnKind::None,
         "[DEC-FUT-03][medido] a raiz pow(x,2) NAO e no Fn: fn_kind() == None");
-  check(!match(powered_sin, of_type(NodeType::Fn)),
+  check(!match(powered_sin, of_type(identity_of(FunctionalNodeType::Fn))),
         "[DEC-FUT-03] NEGACAO coerente: padrao _Fn nega a raiz (WL: Cases[Sin[z]^2, Sin[_]] nao pega a raiz)");
 
   // Afirmacao: o mesmo padrao ACHA o no interno sin(x) (Filha da cabeca Power).
-  const std::vector<Expression> found = select_subexpressions(powered_sin, of_type(NodeType::Fn));
+  const std::vector<Expression> found = select_subexpressions(powered_sin, of_type(identity_of(FunctionalNodeType::Fn)));
   check(found.size() == 1 && found[0] == S(),
         "[DEC-FUT-03] AFIRMACAO: traversal alcanca sin(x) dentro do Pow — resultado {sin(x)}");
   check_dump(found.empty() ? Expression() : found[0], "sin(x)",
@@ -212,7 +212,7 @@ void test_pattern_select_pegadinha_power_head() {
   // Padrao ESPECIFICAMENTE sen (predicado identificado sobre fn_kind): mesmo resultado aqui,
   // provando que a especificidade vem do PREDICADO do padrao, nao da seletora.
   const Pattern specifically_sin = conditional(
-      of_type(NodeType::Fn),
+      of_type(identity_of(FunctionalNodeType::Fn)),
       NamedPredicate{Identifier{"eh_sen"},
                      [](const Expression& candidate) {
                        return candidate.try_fn_kind() == FnKind::Sin;

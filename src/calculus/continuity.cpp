@@ -15,7 +15,7 @@ namespace {
  */
 bool is_infinite_value(const Expression& value) {
   if (value.is_null()) return false;
-  if (value.type() != NodeType::Extended) return false;
+  if (value.type() != identity_of(NumericNodeType::Extended)) return false;
   const auto kind = extended_kind_of(value);
   return kind == ExtendedKind::PosInfinity || kind == ExtendedKind::NegInfinity;
 }

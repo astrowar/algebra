@@ -116,7 +116,7 @@ Expression fold_principal_powers(const Expression& expr) {
   }
   Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_principal"))
                                : expr;
-  if (rebuilt.type() == NodeType::Pow && ast_arg_count(rebuilt) == 2) {
+  if (rebuilt.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(rebuilt) == 2) {
     const auto base = detail::literal_rational_of(ast_arg_at(rebuilt, 0));
     const auto power = detail::literal_rational_of(ast_arg_at(rebuilt, 1));
     if (base && power && base->is_zero() && power->is_zero()) return rebuilt;   // 0^0: DEC-09
@@ -136,11 +136,11 @@ Expression fold_principal_powers(const Expression& expr) {
     }
     return rebuilt;
   }
-  if (rebuilt.type() == NodeType::Fn && rebuilt.fn_kind() == FnKind::Exp &&
+  if (rebuilt.type() == identity_of(FunctionalNodeType::Fn) && rebuilt.fn_kind() == FnKind::Exp &&
       ast_arg_count(rebuilt) == 1) {
     const Expression arg = ast_arg_at(rebuilt, 0);
     std::vector<Expression> factors;
-    if (arg.type() == NodeType::Mul) canon_flatten(arg, NodeType::Mul, factors);
+    if (arg.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(arg, identity_of(AlgebraicNodeType::Mul), factors);
     else factors.push_back(arg);
     Rational coefficient{1};
     bool saw_i = false;
@@ -226,8 +226,8 @@ OrderResult compare_values(const Expression& left, const Expression& right) {
   if (left.is_null() || right.is_null()) return OrderResult::NotComparable;
   if (is_complex_number(left) || is_complex_number(right)) return OrderResult::NotComparable;
 
-  const bool left_is_rational = left.type() == NodeType::Rational;
-  const bool right_is_rational = right.type() == NodeType::Rational;
+  const bool left_is_rational = left.type() == identity_of(NumericNodeType::Rational);
+  const bool right_is_rational = right.type() == identity_of(NumericNodeType::Rational);
   if (!left_is_rational || !right_is_rational) return OrderResult::NotComparable;
 
   const Rational lhs = left.rational_value();
@@ -298,52 +298,35 @@ int compare_identifier(const Identifier& left, const Identifier& right) {
  * @return -1, 0 ou +1; 0 quando o payload não discrimina e o desempate fica nos filhos.
  */
 int compare_payload(const Expression& left, const Expression& right) {
-  switch (left.type()) {
-    case NodeType::Rational:
-      // Mesma comparação cruzada exata de compare_values: nada de aproximação em ordem.
+  
+    
+  if (is_kind(left.type(), NumericNodeType::Rational)) {
       return compare_rational(left.rational_value(), right.rational_value());
-    case NodeType::Numeric:
+  }
+  else if (is_kind(left.type(), NumericNodeType::Approximate)) {
       return compare_double(left.numeric_payload(), right.numeric_payload());
-    case NodeType::Symbol:
-    case NodeType::Constant:
+    
+  }
+  else if (is_any_of(left.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
       return compare_identifier(left.symbol_identity(), right.symbol_identity());
-    case NodeType::Fn: {
+    
+  }
+  else if (is_kind(left.type(), FunctionalNodeType::Fn)) { {
       const int by_kind = static_cast<int>(left.fn_kind()) - static_cast<int>(right.fn_kind());
       if (by_kind != 0) return by_kind < 0 ? -1 : 1;
       return compare_identifier(left.node()->fn_payload.identity, right.node()->fn_payload.identity);
     }
-    case NodeType::Extended: {
+    
+  }
+  else if (is_kind(left.type(), NumericNodeType::Extended)) { {
       const int by_kind = static_cast<int>(extended_kind_of(left)) -
                           static_cast<int>(extended_kind_of(right));
       return by_kind < 0 ? -1 : (by_kind > 0 ? 1 : 0);
     }
 
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default:
-      return 0;   // payload é só o filho: desempate fica para a varredura lexicográfica
+    
   }
+  return 0;  // payload é só o filho: desempate fica para a varredura lexicográfica
 }
 
 }  // namespace
@@ -355,7 +338,11 @@ int structural_order(const Expression& left, const Expression& right) {
     return left.is_null() ? -1 : 1;
   }
 
-  const int by_type = static_cast<int>(left.type()) - static_cast<int>(right.type());
+  const int left_key = (static_cast<int>(left.type().family) << 16) |
+                       static_cast<int>(left.type().subtype);
+  const int right_key = (static_cast<int>(right.type().family) << 16) |
+                        static_cast<int>(right.type().subtype);
+  const int by_type = left_key - right_key;
   if (by_type != 0) return by_type < 0 ? -1 : 1;
 
   // Campos que expr_equal ignora (payload escalar/identidade) desempata primeiro.

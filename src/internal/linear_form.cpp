@@ -34,7 +34,7 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
                                                unsigned depth) {
   if (depth > 32u) return std::nullopt;   // teto de recursos local (guarda honesta)
   if (term == var) return std::vector<Monomial>{{1, {}}};
-  if (term.type() == NodeType::Pow && ast_arg_count(term) == 2u && ast_arg_at(term, 0) == var) {
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2u && ast_arg_at(term, 0) == var) {
     const auto exponent = ast_arg_at(term, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
       return std::nullopt;
@@ -42,7 +42,7 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
     if (k < 0 || k > 1) return std::nullopt;   // x^-1/x^2...: fora do mundo linear
     return std::vector<Monomial>{{k, {}}};
   }
-  if (term.type() == NodeType::Add) {
+  if (term.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Monomial> acc;
     for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
       auto part = decompose(ast_arg_at(term, i), var, depth + 1u);
@@ -51,9 +51,9 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
     }
     return acc;
   }
-  if (term.type() == NodeType::Mul) {
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(term, NodeType::Mul, factors);
+    canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
     std::vector<Monomial> acc{{0, {}}};   // identidade multiplicativa: grau 0 sem materiais
     for (const Expression& factor : factors) {
       auto part = decompose(factor, var, depth + 1u);
@@ -91,7 +91,7 @@ std::optional<std::vector<Monomial>> decompose(const Expression& term, const Exp
 std::optional<LinearForm> linear_form(const Expression& expr, const Expression& var) {
   if (expr.is_null() || var.is_null()) return std::nullopt;
   std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
   Expression coeff_slot;   // líder A (grau 1); nulo = ausente (nunca unidade — SOLV-001)
   Expression rest_slot;    // constante B (grau 0); idem
   for (const Expression& term : terms) {

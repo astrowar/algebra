@@ -223,7 +223,7 @@ int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std
  */
 bool extract_one_equation(const Expression& equation, const std::vector<std::optional<std::string>>& keys,
                           CanonBudget& budget, RatVec& coefficients, Rational& constant) {
-  if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
+  if (relation_kind_of(equation) != RelationKind::Equal) return false;
   const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
   const auto poly = canon_polynomial(difference, Assumptions{}, budget);
   if (!poly) return false;
@@ -270,7 +270,7 @@ LinearSystem extract_linear_system(const std::vector<Expression>& equations,
  */
 bool is_linear_unknowns(const std::vector<Expression>& unknowns) {
   for (const Expression& unknown : unknowns)
-    if (unknown.is_null() || unknown.type() != NodeType::Symbol) return false;
+    if (unknown.is_null() || unknown.type() != identity_of(AtomicNodeType::Symbol)) return false;
   for (std::size_t left = 0; left < unknowns.size(); ++left)
     for (std::size_t right = left + 1; right < unknowns.size(); ++right)
       if (unknowns[left] == unknowns[right]) return false;   // duplicatas: array ambiguo
@@ -349,7 +349,7 @@ constexpr std::size_t kMat03Budget = 8192;
  * @return true se a entrada é Symbol ou Rational.
  */
 bool mat03_allowed_entry(const Expression& entry) {
-  return entry.type() == NodeType::Symbol || entry.type() == NodeType::Rational;
+  return entry.type() == identity_of(AtomicNodeType::Symbol) || entry.type() == identity_of(NumericNodeType::Rational);
 }
 
 struct Mat03Canon {

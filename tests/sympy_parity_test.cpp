@@ -675,7 +675,7 @@ void scenario_core_patterns() {
         "[SYMPY test_match] literal(a) casa só a");
   check(match(number(42), variable(id_x)), "[SYMPY test_match] variável casa qualquer átomo");
   const auto selected = select_subexpressions(parse("x^2+3*x+1"),
-                                              [](const Expression& e) { return e.type() == NodeType::Pow; });
+                                              [](const Expression& e) { return e.type() == identity_of(AlgebraicNodeType::Pow); });
   check(selected.size() == 1 && expr_equal(selected[0], parse("x^2")),
         "[SYMPY test_traversal] select_subexpressions acha o único Pow");
   check(is_list(list({number(1), number(2), number(3)})),

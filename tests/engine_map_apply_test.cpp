@@ -123,7 +123,7 @@ void test_apply_fn_troca_de_cabeca() {
   const Expression head = abstract_function(f);
   const Expression args = list({A(), B(), X()});
   const Expression applied = apply_fn(head, args).value();
-  check(!applied.is_null() && applied.type() == NodeType::Apply,
+  check(!applied.is_null() && applied.type() == identity_of(FunctionalNodeType::Apply),
         "apply_fn produz no Apply com a lista como ARGUMENTOS (M3: f[a,b,c])");
   check(applied.args().size() == 4u && applied.args()[0] == head,
         "cabeca preservada + um argumento por elemento da lista");
@@ -154,7 +154,7 @@ void test_apply_fn_troca_de_cabeca() {
   // (cabeça identificada pelo usuário; identidade viaja no no, nunca texto solto).
   const Expression custom = custom_function(f, {A()});
   const Expression via_custom = apply_fn(custom, list({X(), Y()})).value();
-  check(via_custom.type() == NodeType::Apply,
+  check(via_custom.type() == identity_of(FunctionalNodeType::Apply),
         "custom_function como cabeca de apply_fn funciona (composicao lambda/custom)");
 }
 

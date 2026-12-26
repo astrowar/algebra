@@ -78,51 +78,28 @@ std::size_t estimate_footprint(const Expression& expression) {
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
     bytes += estimate_footprint(ast_arg_at(expression, i));   // recursivo hoje: ver D25 (traversal iterativo p/ MCU)
 
-  switch (expression.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(expression.type(), NumericNodeType::Rational)) { {
       const Rational value = expression.rational_value();
       bytes += integer_overflow_bytes(value.numerator()) + integer_overflow_bytes(value.denominator());
-      break;
     }
-    case NodeType::Symbol:
-    case NodeType::Constant:
+    
+  }
+  else if (is_any_of(expression.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
       bytes += identifier_bytes(expression.symbol_identity());
-      break;
-    case NodeType::Fn: {
+      
+    
+  }
+  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
       const Identifier identity = custom_function_name(expression);
       if (!identity.empty()) bytes += identifier_bytes(identity);
-      break;
     }
 
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
-      break;                              // demais tipos não carregam payload extra
+    
+  }
+  else if (is_any_of(expression.type(), AlgebraicNodeType::Add, NumericNodeType::Approximate)) {
+  
   }
   return bytes;
 }

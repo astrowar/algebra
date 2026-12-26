@@ -229,7 +229,7 @@ std::vector<long long> derivative_orders(const Expression& expression) {
   const std::size_t orders_count = ast_arg_count(orders_list);
   for (std::size_t i = 0; i < orders_count; ++i) {
     const Expression element = ast_arg_at(orders_list, i);
-    if (element.type() != NodeType::Rational) continue;
+    if (element.type() != identity_of(NumericNodeType::Rational)) continue;
     // Ordens de derivação são contagens pequenas. Fora do intervalo ignoramos em vez de
     // truncar; copiamos o valor porque rational_value() devolve por valor.
     const Integer order_value = element.rational_value().numerator();
@@ -262,7 +262,7 @@ bool try_derivative_orders(const Expression& expression,
   for (std::size_t i = 0; i < orders_count; ++i) {
     const Expression element = ast_arg_at(orders_list, i);
     // Não-Racional (símbolo 'n' etc.): fora-do-contrato — nunca vira ordem zero fabricated.
-    if (element.type() != NodeType::Rational) {
+    if (element.type() != identity_of(NumericNodeType::Rational)) {
       failure = FailureKind::InvalidArgument;
       return false;
     }
@@ -309,7 +309,7 @@ Result<Expression> mixed_partial_of(const Expression& function_term, const std::
     pairs.push_back(*pair);
   }
   if (entries.empty() || all_zero) return function_term;   // identidade por construção
-  return rebuild(NodeType::Derivative, {function_term, list(pairs)});
+  return rebuild(identity_of(CalculusNodeType::Derivative), {function_term, list(pairs)});
 }
 
 // [BUG-05c/COR-06] Leitor nomeado do canal misto: só lê a forma com variáveis declaradas.

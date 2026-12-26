@@ -67,7 +67,7 @@ Pattern any() {
   return pattern;
 }
 
-Pattern of_type(NodeType target) {
+Pattern of_type(NodeIdentity target) {
   Pattern pattern;
   pattern.kind = PatternKind::OfType;
   pattern.target = target;
@@ -232,10 +232,10 @@ using Bindings = std::vector<std::pair<Identifier, Expression>>;
  * @return Identifier de Symbol, Constant, função customizada ou função do catálogo; vazio quando o termo não tem cabeça identificável.
  */
 Identifier head_identifier(const Expression& term) {
-  if (term.type() == NodeType::Symbol || term.type() == NodeType::Constant)
+  if (term.type() == identity_of(AtomicNodeType::Symbol) || term.type() == identity_of(AtomicNodeType::Constant))
     return term.symbol_identity();
   if (is_custom_function(term)) return custom_function_name(term);
-  if (term.type() == NodeType::Fn) {
+  if (term.type() == identity_of(FunctionalNodeType::Fn)) {
     /* identity só existe p/ funções do usuário; catálogo (FnKind) usa o nome
      * canônico — senão `headed(sin, ...)` nunca casaria sin(x) (medido). */
     if (!term.node()->fn_payload.identity.empty()) return term.node()->fn_payload.identity;
@@ -320,8 +320,10 @@ Identifier effective_name(const Pattern& pattern) {
     case PatternKind::Literal:
 
     case PatternKind::Sequence:
+    
     default:
       return Identifier();
+  
   }
 }
 
@@ -630,6 +632,7 @@ Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRu
     case internal::IterateStatus::NullStep:
 
     case internal::IterateStatus::IterationCeiling:
+    
     default:  // IterationCeiling (Cycle/AdoptionMemory/NullStep inatingíveis: flags acima)
       reject_overflow("replace_all/replace_at_levels: iteration_ceiling_exceeded — iteracoes de"
                       " ResourceLimits esgotadas sem convergencia");

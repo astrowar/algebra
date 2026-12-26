@@ -93,7 +93,7 @@ class ExprParser {
         // sai canonicamente como pow(x,-1), não mul(1, pow(x,-1)) — equivalent()
         // não normaliza multiplicação por 1 hoje (medição @HEAD, probe9).
         bool unit_numerator = false;
-        if (acc.type() == NodeType::Rational) {
+        if (acc.type() == identity_of(NumericNodeType::Rational)) {
           const Rational rv = acc.rational_value();
           unit_numerator = rv.numerator().to_decimal() == "1" && rv.denominator().to_decimal() == "1";
         }

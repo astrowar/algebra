@@ -16,7 +16,7 @@ namespace {
  * @param kind Head (Mul ou Add) a achatar.
  * @return Fatores ou termos achatados de `expr`.
  */
-std::vector<Expression> flat_factors(const Expression& expr, NodeType kind) {
+std::vector<Expression> flat_factors(const Expression& expr, NodeIdentity kind) {
   std::vector<Expression> out;
   canon_flatten(expr, kind, out);
   return out;
@@ -30,13 +30,13 @@ std::vector<Expression> flat_factors(const Expression& expr, NodeType kind) {
  * @return Candidata dobrada componente a componente, ou std::nullopt fora das formas com um ou dois Complex e demais fatores racionais.
  */
 std::optional<Expression> complex_candidate(const Expression& base) {
-  if (base.type() == NodeType::Mul) {
-    const std::vector<Expression> factors = flat_factors(base, NodeType::Mul);
+  if (base.type() == identity_of(AlgebraicNodeType::Mul)) {
+    const std::vector<Expression> factors = flat_factors(base, identity_of(AlgebraicNodeType::Mul));
     std::vector<const Expression*> complex_factors;
     Rational scalar(1);
     bool scalar_only = true;
     for (const Expression& factor : factors) {
-      if (factor.type() == NodeType::Complex) {
+      if (factor.type() == identity_of(NumericNodeType::Complex)) {
         complex_factors.push_back(&factor);
       } else if (const auto rat = factor.try_rational()) {
         scalar = canon_rat_mul(scalar, *rat);
@@ -65,10 +65,10 @@ std::optional<Expression> complex_candidate(const Expression& base) {
       auto scaled = [&](const Expression& part) {
         if (const auto rat = part.try_rational())
           return canon_rat_expr(canon_rat_mul(scalar, *rat));
-        if (part.type() == NodeType::Mul) {
+        if (part.type() == identity_of(AlgebraicNodeType::Mul)) {
           Rational combined(1);
           std::vector<Expression> others;
-          for (const Expression& f : flat_factors(part, NodeType::Mul)) {
+          for (const Expression& f : flat_factors(part, identity_of(AlgebraicNodeType::Mul))) {
             if (const auto r = f.try_rational())
               combined = canon_rat_mul(combined, *r);
             else
@@ -86,12 +86,12 @@ std::optional<Expression> complex_candidate(const Expression& base) {
   }
   // Add com Complex + Racionais: funde componente a componente (Complex(1/2, √3/2) - 1
   // -> Complex(-1/2, √3/2)). Sem isto, -(Complex - 1) não distribui.
-  if (base.type() == NodeType::Add) {
-    const std::vector<Expression> terms = flat_factors(base, NodeType::Add);
+  if (base.type() == identity_of(AlgebraicNodeType::Add)) {
+    const std::vector<Expression> terms = flat_factors(base, identity_of(AlgebraicNodeType::Add));
     bool has_complex = false;
     bool all_complex_or_rat = true;
     for (const Expression& term : terms) {
-      if (term.type() == NodeType::Complex) {
+      if (term.type() == identity_of(NumericNodeType::Complex)) {
         has_complex = true;
         if (ast_arg_count(term) != 2u) all_complex_or_rat = false;
       } else if (!term.try_rational()) {
@@ -101,7 +101,7 @@ std::optional<Expression> complex_candidate(const Expression& base) {
     if (has_complex && all_complex_or_rat) {
       std::vector<Expression> re_parts, im_parts;
       for (const Expression& term : terms) {
-        if (term.type() == NodeType::Complex) {
+        if (term.type() == identity_of(NumericNodeType::Complex)) {
           // Aridade 2 ja garantida pelo loop acima (all_complex_or_rat).
           re_parts.push_back(ast_arg_at(term, 0));
           im_parts.push_back(ast_arg_at(term, 1));

@@ -111,7 +111,7 @@ void test_coth_factory() {
   check(coth(X()) == make_mul({cosh(X()), pow(sinh(X()), number(-1))}),
         "coth(x) ≡ cosh(x)·sinh(x)^(-1) pela construção (DEC-06)");
   check_dump(coth(X()), "mul(cosh(x),pow(sinh(x),-1))", "impressão canônica de coth(x)");
-  check(coth(X()).type() == NodeType::Mul && coth(X()).fn_kind() == FnKind::None,
+  check(coth(X()).type() == identity_of(AlgebraicNodeType::Mul) && coth(X()).fn_kind() == FnKind::None,
         "coth(x) é nó Mul sem FnKind dedicado (sem enum novo)");
   check(fn_kind_of("coth") == FnKind::None,
         "'coth' NÃO é nome de núcleo (parser não ganha entrada — decisão rejeitada)");

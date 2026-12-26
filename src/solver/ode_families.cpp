@@ -331,7 +331,7 @@ SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
  */
 bool relation_proven(const Expression& relation, const Expression& slope,
                      const Expression& x_variable, const Expression& y_variable) {
-  if (relation.is_null() || relation.fn_kind() != FnKind::EvEqual) return false;
+  if (relation.is_null() || relation_kind_of(relation) != RelationKind::Equal) return false;
   if (ast_arg_count(relation) != 2) return false;
   const Expression left_side = ast_arg_at(relation, 0) - ast_arg_at(relation, 1);   // R = lhs − rhs
   const Expression total =

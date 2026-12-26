@@ -75,14 +75,14 @@ std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budg
  * @return Chave prefixada por A: (soma) ou M: (produto), ou std::nullopt fora de Add/Mul ou quando um operando não tem chave.
  */
 std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudget& budget) {
-  if (expr.type() != NodeType::Add && expr.type() != NodeType::Mul) return std::nullopt;
+  if (expr.type() != identity_of(AlgebraicNodeType::Add) && expr.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   std::vector<std::string> parts;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
     const auto part = atom_key_of(ast_arg_at(expr, i), budget);
     if (!part) return std::nullopt;
     parts.push_back(*part);
   }
-  std::string key = expr.type() == NodeType::Add ? "A:" : "M:";
+  std::string key = expr.type() == identity_of(AlgebraicNodeType::Add) ? "A:" : "M:";
   for (const auto& part : parts) key += "|" + part;
   return key;
 }
@@ -92,7 +92,7 @@ std::optional<std::string> composite_atom_key(const Expression& expr, CanonBudge
  * @return Chave prefixada por F<kind>, ou std::nullopt quando o nó não é Fn ou um argumento não tem chave.
  */
 std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budget) {
-  if (expr.type() != NodeType::Fn) return std::nullopt;
+  if (expr.type() != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   std::string key = "F" + std::to_string(static_cast<int>(expr.fn_kind()));
   key += ":" + std::string(expr.node()->fn_payload.identity.text());
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
@@ -108,50 +108,29 @@ std::optional<std::string> fn_atom_key(const Expression& expr, CanonBudget& budg
  * @return Chave prefixada por Q:/S:/K:, ou std::nullopt para racionais fora de long long ou folhas sem chave.
  */
 std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& budget) {
-  switch (expr.type()) {
-    case NodeType::Rational: {   // literais dentro de argumentos compostos (ex.: e^(−x))
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) { {   // literais dentro de argumentos compostos (ex.: e^(−x))
       const auto value = expr.rational_value();
       if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
         return std::nullopt;
       return "Q:" + std::to_string(value.numerator().to_long_long()) + "/" +
              std::to_string(value.denominator().to_long_long());
     }
-    case NodeType::Symbol:
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Symbol)) {
       return std::string("S:") + std::string(expr.symbol_identity().text());
-    case NodeType::Constant:
+    
+  }
+  else if (is_kind(expr.type(), AtomicNodeType::Constant)) {
       return std::string("K:") + std::string(expr.symbol_identity().text());
 
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), AlgebraicNodeType::Add, NumericNodeType::Approximate)) {
       return fn_atom_key(expr, budget);
+  
   }
 }
 
@@ -160,7 +139,7 @@ std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& bu
  * @return Chave no formato P:<base>^<expoente>, ou std::nullopt fora de Pow ou quando base/expoente não têm chave.
  */
 std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& budget) {
-  if (expr.type() != NodeType::Pow) return std::nullopt;
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
   if (ast_arg_count(expr) != 2) return std::nullopt;
   const auto base = atom_key_of(ast_arg_at(expr, 0), budget);
   const auto exponent = atom_key_of(ast_arg_at(expr, 1), budget);
@@ -281,17 +260,17 @@ std::optional<RatZ> rat_of(const Expression& expr, CanonBudget& budget) {
     return RatZ{poly_scale(poly_one(), *literal), poly_one()};
   // Átomo STRUCTURAL: folha indecomponível. Add/Mul/Pow NÃO são átomos aqui — eles seguem a
   // normalização algébrica; a chave profunda existe só para ARGUMENTOS dentro de Fn.
-  const bool atomic = expr.type() == NodeType::Symbol || expr.type() == NodeType::Constant ||
-                      expr.type() == NodeType::Fn;
+  const bool atomic = expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant) ||
+                      expr.type() == identity_of(FunctionalNodeType::Fn);
   if (atomic) {
     const auto key = atom_key_of(expr, budget);
     if (!key) return std::nullopt;
     return RatZ{PolyZ{{MonoZ{{atom_intern(*key), 1u}}, Rational(1)}},
                 poly_one()};   // [ALLOC-R1] chave internada
   }
-  if (expr.type() == NodeType::Add) return fold_operands(false, expr, budget);
-  if (expr.type() == NodeType::Mul) return fold_operands(true, expr, budget);
-  if (expr.type() == NodeType::Pow) return pow_rule(expr, budget);
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) return fold_operands(false, expr, budget);
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) return fold_operands(true, expr, budget);
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow)) return pow_rule(expr, budget);
   return std::nullopt;
 }
 

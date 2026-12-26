@@ -226,7 +226,7 @@ void stage5_hamiltonian(const Expression& stage4_rhs) {
 
 // Achata Mul/Add aninhados (expand() deixa mul aninhado quando Complex está no caminho).
 std::function<Expression(const Expression&, int)> flatten_rec = [](const Expression& e, int depth) -> Expression {
-  if (depth > 8 || (e.type() != NodeType::Mul && e.type() != NodeType::Add)) return e;
+  if (depth > 8 || (e.type() != identity_of(AlgebraicNodeType::Mul) && e.type() != identity_of(AlgebraicNodeType::Add))) return e;
   std::vector<Expression> out;
   for (auto& ch : e.args()) {
     auto fc = flatten_rec(ch, depth + 1);
@@ -237,12 +237,12 @@ std::function<Expression(const Expression&, int)> flatten_rec = [](const Express
       out.push_back(fc);
     }
   }
-  return e.type() == NodeType::Mul ? make_mul(out) : make_add(out);
+  return e.type() == identity_of(AlgebraicNodeType::Mul) ? make_mul(out) : make_add(out);
 };
 
 // Dobra os escalares Rational/Complex de um Mul plano num único coeficiente GaussRat.
 Expression collect_scalars(const Expression& e) {
-  if (e.type() != NodeType::Mul) return e;
+  if (e.type() != identity_of(AlgebraicNodeType::Mul)) return e;
   GaussRat coeff{Rational{1}, Rational{0}};
   std::vector<Expression> rest;
   for (auto& fac : e.args()) {
@@ -255,12 +255,12 @@ Expression collect_scalars(const Expression& e) {
 
 std::function<Expression(const Expression&)> normalize_rec =
     [](const Expression& e) -> Expression {
-      if (e.type() == NodeType::Add) {
+      if (e.type() == identity_of(AlgebraicNodeType::Add)) {
         std::vector<Expression> terms;
         for (auto& ch : e.args()) terms.push_back(normalize_rec(ch));
         return make_add(terms);
       }
-      if (e.type() == NodeType::Mul) {
+      if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
         std::vector<Expression> facs;
         for (auto& ch : e.args()) facs.push_back(normalize_rec(ch));
         return collect_scalars(make_mul(facs));
@@ -272,7 +272,7 @@ Expression normalize_form(const Expression& e) { return normalize_rec(flatten_re
 
 // Coeficiente constante (primeiro fator após normalize) e resto ordenado por format.
 std::pair<GaussRat, Expression> split_coeff(const Expression& term) {
-  if (term.type() != NodeType::Mul) return {{Rational(1), Rational(0)}, term};
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return {{Rational(1), Rational(0)}, term};
   auto args = term.args();
   const Expression& first = args.front();
   std::vector<Expression> rest(args.begin() + 1, args.end());
@@ -289,7 +289,7 @@ bool groups_cancel(const Expression& comm, const Expression& expected) {
   std::map<std::string, GaussRat> sums;
   auto accumulate = [&](const Expression& expr, int sign) {
     std::vector<Expression> terms;
-    if (expr.type() == NodeType::Add) {
+    if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
       auto args = expr.args();
       terms.assign(args.begin(), args.end());
     } else {

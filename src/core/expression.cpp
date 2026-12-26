@@ -28,46 +28,36 @@ std::uint64_t numeric_payload_bits(double value) {
 
 }  // namespace
 
-const char* node_type_name(NodeType type) {
-  switch (type) {
-    case NodeType::Rational: return "rational";
-    case NodeType::Symbol: return "symbol";
-    case NodeType::Constant: return "constant";
-    case NodeType::Add: return "add";
-    case NodeType::Mul: return "mul";
-    case NodeType::Pow: return "pow";
-    case NodeType::Fn: return "fn";
-    case NodeType::Lambda: return "lambda";
-    case NodeType::Apply: return "apply";
-    case NodeType::Hold: return "hold";
-    case NodeType::List: return "list";
-    case NodeType::Derivative: return "derivative";
-    case NodeType::RootOf: return "rootof";
-    case NodeType::Complex: return "complex";
-    case NodeType::Numeric: return "numeric";
-    case NodeType::Extended: return "extended";
-    case NodeType::Piecewise: return "piecewise";
-    case NodeType::Inactive: return "inactive";
-  }
-  return "?";
-}
-
-NodeCategory node_category(NodeType type) {
-  switch (type) {
-    case NodeType::Rational: case NodeType::Symbol: case NodeType::Constant:
-    case NodeType::Complex: case NodeType::Numeric: case NodeType::Extended:
+NodeCategory node_category(NodeIdentity type) {
+  
+    
+  if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Extended)) {
       return NodeCategory::Atom;
-    case NodeType::Add: case NodeType::Mul: case NodeType::Pow:
-      return NodeCategory::Algebraic;
-    case NodeType::Fn: case NodeType::Lambda: case NodeType::Apply:
-      return NodeCategory::Function;
-    case NodeType::List: case NodeType::Derivative: case NodeType::Piecewise:
-    case NodeType::RootOf:
-      return NodeCategory::Structure;
-    case NodeType::Hold: case NodeType::Inactive:
-      return NodeCategory::Wrapper;
+    
   }
-  return NodeCategory::Atom;  // inatingível: todos os enumeradores cobertos
+  else if (is_any_of(type, AlgebraicNodeType::Add, AlgebraicNodeType::Pow)) {
+      return NodeCategory::Algebraic;
+    
+  }
+  else if (is_any_of(type, FunctionalNodeType::Fn, FunctionalNodeType::Apply)) {
+      return NodeCategory::Function;
+    
+  }
+  else if (is_any_of(type, StructuralNodeType::List, AlgebraicNodeType::RootOf)) {
+      return NodeCategory::Structure;
+    
+  }
+  else if (is_any_of(type, EvaluationNodeType::Hold, EvaluationNodeType::Inactive)) {
+      return NodeCategory::Wrapper;
+    
+  }
+  else if (is_any_of(type, CalculusNodeType::Integral, LinearAlgebraNodeType::Matrix)) {
+    return NodeCategory::Structure;
+  }
+  else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::Boolean)) {
+    return NodeCategory::Function;
+  }
+  return NodeCategory::Atom;  // inalcançável para identidades reais
 }
 
 const char* node_category_name(NodeCategory category) {
@@ -79,46 +69,6 @@ const char* node_category_name(NodeCategory category) {
     case NodeCategory::Wrapper: return "wrapper";
   }
   return "?";
-}
-
-std::optional<RelationKind> relation_kind_of(FnKind kind) {
-  switch (kind) {
-    case FnKind::EvEqual: return RelationKind::Equal;
-    case FnKind::EvNotEqual: return RelationKind::NotEqual;
-    case FnKind::EvLess: return RelationKind::Less;
-    case FnKind::EvGreater: return RelationKind::Greater;
-    case FnKind::EvGreaterEq: return RelationKind::GreaterEq;
-    case FnKind::EvLessEq: return RelationKind::LessEq;
-    case FnKind::EvAnd: return RelationKind::And;
-    case FnKind::EvOr: return RelationKind::Or;
-    case FnKind::EvNot: return RelationKind::Not;
-    case FnKind::None: case FnKind::Sin: case FnKind::Cos: case FnKind::Tan:
-    case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
-    case FnKind::Sinh: case FnKind::Cosh: case FnKind::Tanh: case FnKind::Exp:
-    case FnKind::Log: case FnKind::Gamma: case FnKind::Abs: case FnKind::Erf:
-    case FnKind::Floor: case FnKind::Sign: case FnKind::BigO: case FnKind::Sum:
-    case FnKind::Product: case FnKind::Binomial: case FnKind::HarmonicNumber:
-    case FnKind::Zeta: case FnKind::PolyGamma: case FnKind::Beta: case FnKind::Si:
-    case FnKind::Ei: case FnKind::LambertW: case FnKind::LambertWm1:
-    case FnKind::ZetaDeriv: case FnKind::IndefiniteIntegral:
-      return std::nullopt;
-  }
-  return std::nullopt;
-}
-
-FnKind fn_kind_of(RelationKind kind) {
-  switch (kind) {
-    case RelationKind::Equal: return FnKind::EvEqual;
-    case RelationKind::NotEqual: return FnKind::EvNotEqual;
-    case RelationKind::Less: return FnKind::EvLess;
-    case RelationKind::Greater: return FnKind::EvGreater;
-    case RelationKind::GreaterEq: return FnKind::EvGreaterEq;
-    case RelationKind::LessEq: return FnKind::EvLessEq;
-    case RelationKind::And: return FnKind::EvAnd;
-    case RelationKind::Or: return FnKind::EvOr;
-    case RelationKind::Not: return FnKind::EvNot;
-  }
-  return FnKind::None;
 }
 
 const char* extended_kind_name(ExtendedKind kind) {
@@ -150,18 +100,7 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Erf: return "erf";
     case FnKind::Floor: return "floor";
     case FnKind::Sign: return "sign";
-    case FnKind::EvEqual: return "==";
-    case FnKind::EvNotEqual: return "!=";
-    case FnKind::EvLess: return "<";
-    case FnKind::EvGreater: return ">";
-    case FnKind::EvGreaterEq: return ">=";
-    case FnKind::EvLessEq: return "<=";
-    case FnKind::EvAnd: return "and";
-    case FnKind::EvOr: return "or";
-    case FnKind::EvNot: return "not";
     case FnKind::BigO: return "O";
-    case FnKind::Sum: return "sum";
-    case FnKind::Product: return "product";
     case FnKind::Binomial: return "binomial";
     case FnKind::HarmonicNumber: return "harmonic_number";
     case FnKind::Zeta: return "zeta";
@@ -172,16 +111,13 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::LambertW: return "W";
     case FnKind::LambertWm1: return "Wm1";
     case FnKind::ZetaDeriv: return "zeta_deriv";
-    case FnKind::IndefiniteIntegral: return "intg";
   }
   return "?";
 }
 
 std::vector<std::string_view> catalog_fn_names() {
-  // Lista derivada do mesmo switch que imprime: não há uma segunda verdade sobre nomes.
   std::vector<std::string_view> names;
-  for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::IndefiniteIntegral); ++k) {   // [INDEF-INTEGRAL] ultimo do catalogo
+  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -195,7 +131,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::IndefiniteIntegral); ++k) {   // [INDEF-INTEGRAL] ate o fim do catalogo
+       k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }
@@ -234,158 +170,71 @@ namespace {
  * @param node Nó a inicializar.
  * @param type Tipo do nó.
  */
-void node_construct_payload(Node* node, NodeType type) {
-  switch (type) {
-    case NodeType::Rational:
-    case NodeType::Numeric: new (&node->value) NumericValue(); break;   // [F6] um campo, dois tipos
-    case NodeType::Symbol:
-    case NodeType::Constant: new (&node->symbol_id) Identifier(); break;
-    case NodeType::Fn: new (&node->fn_payload) FnPayload(); break;
-    case NodeType::Extended: new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate); break;
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: break;   // storage cru: payload inexistente para este tipo
+void node_construct_payload(Node* node, NodeIdentity type) {
+  if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
+    new (&node->value) NumericValue();  // [F6] um campo, dois tipos
+  } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    new (&node->symbol_id) Identifier();
+  } else if (is_kind(type, FunctionalNodeType::Fn)) {
+    new (&node->fn_payload) FnPayload();
+  } else if (is_kind(type, NumericNodeType::Extended)) {
+    new (&node->extended) ExtendedKind(ExtendedKind::Indeterminate);
+  } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    new (&node->relation) RelationKind(RelationKind::Equal);
+  } else if (is_kind(type, LogicNodeType::Boolean)) {
+    new (&node->boolean_value) bool(false);
   }
+  // Demais identidades: storage cru, sem membro escalar.
 }
-/**
- * @details Destrói o membro ativo do payload conforme o tipo do nó.
- * @param node Nó a destruir.
- */
+
 void node_destroy_payload(Node* node) {
-  switch (node->type) {
-    case NodeType::Rational:
-    case NodeType::Numeric: node->value.~NumericValue(); break;         // [F6] simétrico ao ctor
-    case NodeType::Symbol:
-    case NodeType::Constant: node->symbol_id.~Identifier(); break;
-    case NodeType::Fn: node->fn_payload.~FnPayload(); break;
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: break;   // triviais ou sem membro: nada a destruir
+  if (is_any_of(node->type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
+    node->value.~NumericValue();
+  } else if (is_any_of(node->type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    node->symbol_id.~Identifier();
+  } else if (is_kind(node->type, FunctionalNodeType::Fn)) {
+    node->fn_payload.~FnPayload();
   }
+  // Extended/Relation/Boolean/triviais: nada a destruir.
 }
+
 }  // namespace
 
-Node::Node(NodeType node_type) : type(node_type) {
+Node::Node(NodeIdentity node_type) : type(node_type) {
   node_construct_payload(this, type);
 }
 
 Node::Node(const Node& other) : type(other.type), args(other.args) {
   node_construct_payload(this, type);
-  switch (type) {
-    case NodeType::Rational:
-    case NodeType::Numeric: new (&value) NumericValue(other.value); break;   // [F6]
-    case NodeType::Symbol:
-    case NodeType::Constant: new (&symbol_id) Identifier(other.symbol_id); break;
-    case NodeType::Fn: new (&fn_payload) FnPayload(other.fn_payload); break;
-    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: break;
+  if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
+    new (&value) NumericValue(other.value);
+  } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    new (&symbol_id) Identifier(other.symbol_id);
+  } else if (is_kind(type, FunctionalNodeType::Fn)) {
+    new (&fn_payload) FnPayload(other.fn_payload);
+  } else if (is_kind(type, NumericNodeType::Extended)) {
+    new (&extended) ExtendedKind(other.extended);
+  } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    new (&relation) RelationKind(other.relation);
+  } else if (is_kind(type, LogicNodeType::Boolean)) {
+    new (&boolean_value) bool(other.boolean_value);
   }
 }
 
 Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
   node_construct_payload(this, type);
-  switch (type) {
-    case NodeType::Rational:
-    case NodeType::Numeric: new (&value) NumericValue(std::move(other.value)); break;   // [F6]
-    case NodeType::Symbol:
-    case NodeType::Constant: new (&symbol_id) Identifier(std::move(other.symbol_id)); break;
-    case NodeType::Fn: new (&fn_payload) FnPayload(std::move(other.fn_payload)); break;
-    case NodeType::Extended: new (&extended) ExtendedKind(other.extended); break;
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: break;
+  if (is_any_of(type, NumericNodeType::Rational, NumericNodeType::Approximate)) {
+    new (&value) NumericValue(std::move(other.value));
+  } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    new (&symbol_id) Identifier(std::move(other.symbol_id));
+  } else if (is_kind(type, FunctionalNodeType::Fn)) {
+    new (&fn_payload) FnPayload(std::move(other.fn_payload));
+  } else if (is_kind(type, NumericNodeType::Extended)) {
+    new (&extended) ExtendedKind(other.extended);
+  } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    new (&relation) RelationKind(other.relation);
+  } else if (is_kind(type, LogicNodeType::Boolean)) {
+    new (&boolean_value) bool(other.boolean_value);
   }
 }
 
@@ -413,7 +262,7 @@ Node::~Node() {
   }
 }
 
-NodeType Expression::type() const {
+NodeIdentity Expression::type() const {
   // GUARDA DE NULO: Expression nula é ausência, nunca valor — propagá-la para uma operação
   // é proibido. is_null() é a única sonda legítima; type() em nulo é invariante violada
   // (antes devolvia Rational mágico, mascarando a propagação).
@@ -440,26 +289,26 @@ FnKind Expression::fn_kind() const {
 }
 
 std::optional<Rational> Expression::try_rational() const {
-  if (node_ == nullptr || node_->type != NodeType::Rational) return std::nullopt;
+  if (node_ == nullptr || node_->type != identity_of(NumericNodeType::Rational)) return std::nullopt;
   return node_->value.to_rational();
 }
 
 std::optional<Identifier> Expression::try_symbol_identity() const {
   if (node_ == nullptr) return std::nullopt;
-  if (node_->type != NodeType::Symbol && node_->type != NodeType::Constant)
+  if (node_->type != identity_of(AtomicNodeType::Symbol) && node_->type != identity_of(AtomicNodeType::Constant))
     return std::nullopt;
   return node_->symbol_id;
 }
 
 std::optional<FnKind> Expression::try_fn_kind() const {
-  if (node_ == nullptr || node_->type != NodeType::Fn) return std::nullopt;
+  if (node_ == nullptr || node_->type != identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   return node_->fn_payload.kind;
 }
 
 // [B2] Mesma disciplina dos tres irmaos defensivos: presenca == "o no é desse tipo".
 // A fonte do valor é o MESMO campo que numeric_payload() lê — nenhuma segunda verdade aritmética.
 std::optional<double> Expression::try_numeric_payload() const {
-  if (node_ == nullptr || node_->type != NodeType::Numeric) return std::nullopt;
+  if (node_ == nullptr || node_->type != identity_of(NumericNodeType::Approximate)) return std::nullopt;
   /* [F6] MESMA porta do irmão (to_double do campo único): paridade bit-a-bit do [B2] preservada —
    * round-trip Rational/double dentro do variant não altera bits de double. */
   return node_->value.to_double();
@@ -498,7 +347,7 @@ namespace {
  * @param context Contexto para recusa de operando nulo.
  * @return Nó construído.
  */
-Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
+Expression build_nary(NodeIdentity type, FnKind fn_kind, const Expression* operands,
                       std::size_t count, const char* context) {
   auto node = new_node(type);
   if (fn_kind != FnKind::None) node->fn_payload.kind = fn_kind;
@@ -512,7 +361,7 @@ Expression build_nary(NodeType type, FnKind fn_kind, const Expression* operands,
  * @return Nó Add construído.
  */
 Expression build_add(const std::vector<Expression>& terms) {
-  return build_nary(NodeType::Add, FnKind::None, terms.data(), terms.size(), "add");
+  return build_nary(identity_of(AlgebraicNodeType::Add), FnKind::None, terms.data(), terms.size(), "add");
 }
 
 /**
@@ -521,7 +370,7 @@ Expression build_add(const std::vector<Expression>& terms) {
  * @return Nó Mul construído.
  */
 Expression build_mul(const std::vector<Expression>& factors) {
-  return build_nary(NodeType::Mul, FnKind::None, factors.data(), factors.size(), "mul");
+  return build_nary(identity_of(AlgebraicNodeType::Mul), FnKind::None, factors.data(), factors.size(), "mul");
 }
 
 }  // namespace
@@ -550,7 +399,7 @@ bool g_static_symbols_ready = false;
  * @return Nó Rational construído.
  */
 Expression make_number_node(long long value) {
-  auto node = new_node(NodeType::Rational);
+  auto node = new_node(identity_of(NumericNodeType::Rational));
   node->value = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
@@ -561,7 +410,7 @@ Expression make_number_node(long long value) {
  * @return Nó Symbol construído.
  */
 Expression make_symbol_node(std::string_view name) {
-  auto node = new_node(NodeType::Symbol);
+  auto node = new_node(identity_of(AtomicNodeType::Symbol));
   node->symbol_id = Identifier(name);
   return Expression(adopt(std::move(node)));
 }
@@ -584,19 +433,19 @@ Expression symbol(std::string_view name) {
 }
 
 Expression symbol(const Identifier& id) {
-  auto node = new_node(NodeType::Symbol);
+  auto node = new_node(identity_of(AtomicNodeType::Symbol));
   node->symbol_id = id;
   return Expression(adopt(std::move(node)));
 }
 
 Expression constant(std::string_view name) {
-  auto node = new_node(NodeType::Constant);
+  auto node = new_node(identity_of(AtomicNodeType::Constant));
   node->symbol_id = Identifier(name);
   return Expression(adopt(std::move(node)));
 }
 
 Expression approximate(Numeric value) {
-  auto node = new_node(NodeType::Numeric);
+  auto node = new_node(identity_of(NumericNodeType::Approximate));
   // O double viaja como Rational de bits? Não: guardamos o valor em campo próprio para que a
   // fronteira permaneça visível no tipo do nó (é "numeric", nunca "rational").
   node->value = NumericValue(value.value());   // ctor implícito double → MachineReal
@@ -604,7 +453,7 @@ Expression approximate(Numeric value) {
 }
 
 bool is_approximate(const Expression& value) {
-  return !value.is_null() && value.type() == NodeType::Numeric;
+  return !value.is_null() && value.type() == identity_of(NumericNodeType::Approximate);
 }
 
 Numeric numeric_value_of(const Expression& value) {
@@ -615,11 +464,11 @@ Numeric numeric_value_of(const Expression& value) {
 Expression complex_number(const Expression& real_part, const Expression& imaginary_part) {
   const Expression parts[] = {real_part, imaginary_part};
   // Operando nulo e entrada invalida (D17); a rejeicao vive em push_operand.
-  return build_nary(NodeType::Complex, FnKind::None, parts, 2, "complex_number");
+  return build_nary(identity_of(NumericNodeType::Complex), FnKind::None, parts, 2, "complex_number");
 }
 
 bool is_complex_number(const Expression& value) {
-  return !value.is_null() && value.type() == NodeType::Complex;
+  return !value.is_null() && value.type() == identity_of(NumericNodeType::Complex);
 }
 
 std::optional<Expression> complex_real_part(const Expression& value) {
@@ -646,20 +495,20 @@ Expression number(long long value) {
 
 Expression rational(long long numerator, long long denominator) {
   if (denominator == 1) return number(numerator);  // inteiro: reusa o cache estático
-  auto node = new_node(NodeType::Rational);
+  auto node = new_node(identity_of(NumericNodeType::Rational));
   node->value = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
 
 // Coeficientes arbitrários (D7): mesma construção, corpo vindo de Integer.
 Expression number(const Integer& value) {
-  auto node = new_node(NodeType::Rational);
+  auto node = new_node(identity_of(NumericNodeType::Rational));
   node->value = NumericValue(Rational(value));
   return Expression(adopt(std::move(node)));
 }
 
 Expression rational(const Integer& numerator, const Integer& denominator) {
-  auto node = new_node(NodeType::Rational);
+  auto node = new_node(identity_of(NumericNodeType::Rational));
   node->value = NumericValue(Rational(numerator, denominator));
   return Expression(adopt(std::move(node)));
 }
@@ -670,18 +519,18 @@ Expression make_mul(const std::vector<Expression>& factors) { return build_mul(f
 
 Expression make_pow(const Expression& base, const Expression& exponent) {
   const Expression operands[] = {base, exponent};
-  return build_nary(NodeType::Pow, FnKind::None, operands, 2, "pow");
+  return build_nary(identity_of(AlgebraicNodeType::Pow), FnKind::None, operands, 2, "pow");
 }
 
 Expression make_fn(FnKind kind, const std::vector<Expression>& args) {
-  return build_nary(NodeType::Fn, kind, args.data(), args.size(), "make_fn");
+  return build_nary(identity_of(FunctionalNodeType::Fn), kind, args.data(), args.size(), "make_fn");
 }
 
 Expression lambda(const std::vector<Identifier>& parameters, const Expression& body) {
-  auto node = new_node(NodeType::Lambda);
+  auto node = new_node(identity_of(FunctionalNodeType::Lambda));
   // Parametros sao identidades atomicas, guardadas como nos Symbol folha.
   for (const auto& parameter : parameters) {
-    auto leaf = new_node(NodeType::Symbol);
+    auto leaf = new_node(identity_of(AtomicNodeType::Symbol));
     leaf->symbol_id = parameter;
     node->args.push_back(adopt(std::move(leaf)));
   }
@@ -691,14 +540,14 @@ Expression lambda(const std::vector<Identifier>& parameters, const Expression& b
 
 Expression apply_function(const Expression& function_term,
                           const std::vector<Expression>& arguments) {
-  auto node = new_node(NodeType::Apply);
+  auto node = new_node(identity_of(FunctionalNodeType::Apply));
   push_operand(node, function_term, "apply_function");
   for (const auto& argument : arguments) push_operand(node, argument, "apply_function");
   return Expression(adopt(std::move(node)));
 }
 
-NodeType expression_head(const Expression& expression) {
-  if (expression.is_null()) return NodeType::Rational;
+NodeIdentity expression_head(const Expression& expression) {
+  if (expression.is_null()) return identity_of(NumericNodeType::Rational);
   return expression.type();
 }
 
@@ -792,43 +641,30 @@ bool is_equal(const std::optional<Expression>& a, const std::optional<Expression
 bool expr_equal(const Expression& a, const Expression& b) {
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
   if (a.type() != b.type()) return false;
-  switch (a.type()) {
-    case NodeType::Rational: return a.rational_value() == b.rational_value();
-    case NodeType::Symbol:
-    case NodeType::Constant: return a.symbol_identity() == b.symbol_identity();
-    case NodeType::Extended: return a.node()->extended == b.node()->extended;
-    case NodeType::Numeric:
+  
+    
+  if (is_kind(a.type(), NumericNodeType::Rational)) { return a.rational_value() == b.rational_value();
+    
+  }
+  else if (is_any_of(a.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) { return a.symbol_identity() == b.symbol_identity();
+    
+  }
+  else if (is_kind(a.type(), NumericNodeType::Extended)) { return a.node()->extended == b.node()->extended;
+    
+  }
+  else if (is_kind(a.type(), NumericNodeType::Approximate)) {
       return numeric_payload_bits(a.numeric_payload()) == numeric_payload_bits(b.numeric_payload());
-    case NodeType::Fn: {
+    
+  }
+  else if (is_kind(a.type(), FunctionalNodeType::Fn)) {
       if (a.fn_kind() != b.fn_kind()) return false;
       if (a.node()->fn_payload.identity != b.node()->fn_payload.identity) return false;   // funções custom
-      break;
-    }
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default: break;
+  }
+  else if (is_any_of(a.type(), LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+      if (a.node()->relation != b.node()->relation) return false;
+  }
+  else if (is_kind(a.type(), LogicNodeType::Boolean)) {
+      if (a.node()->boolean_value != b.node()->boolean_value) return false;
   }
   if (ast_arg_count(a) != ast_arg_count(b)) return false;
   for (std::size_t i = 0; i < ast_arg_count(a); ++i)

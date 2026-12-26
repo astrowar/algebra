@@ -26,7 +26,7 @@ std::optional<Rational> exact_rational_exponent(const Expression& exponent) {
 Expression peel_nonzero_subject(const Expression& subject) {
   Expression current = subject;
   for (int depth = 0; depth < kPeelDepthLimit; ++depth) {
-    if (current.type() == NodeType::Add && ast_arg_count(current) == 2u) {
+    if (current.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(current) == 2u) {
       if (const auto zero = ast_arg_at(current, 0).try_rational(); zero && zero->is_zero()) {
         current = ast_arg_at(current, 1);
         continue;
@@ -37,7 +37,7 @@ Expression peel_nonzero_subject(const Expression& subject) {
       }
       break;
     }
-    if (current.type() == NodeType::Pow && ast_arg_count(current) == 2u) {
+    if (current.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(current) == 2u) {
       const auto exponent = exact_rational_exponent(ast_arg_at(current, 1));
       if (!exponent || exponent->is_zero()) break;   // expoente 0/indecidível: para (DEC-09=A)
       current = ast_arg_at(current, 0);

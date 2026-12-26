@@ -74,7 +74,7 @@ using solver_detail::rational_quartic_factor_roots;
 bool valid_unknowns(const std::vector<Expression>& unknowns) {
   if (unknowns.empty()) return false;
   for (std::size_t index = 0; index < unknowns.size(); ++index) {
-    if (unknowns[index].is_null() || unknowns[index].type() != NodeType::Symbol) return false;
+    if (unknowns[index].is_null() || unknowns[index].type() != identity_of(AtomicNodeType::Symbol)) return false;
     for (std::size_t other = index + 1; other < unknowns.size(); ++other)
       if (unknowns[index] == unknowns[other]) return false;
   }
@@ -82,13 +82,12 @@ bool valid_unknowns(const std::vector<Expression>& unknowns) {
 }
 
 /**
- * @details Indica se uma expressão é uma equação, isto é, um nó de igualdade EvEqual não nulo.
+ * @details Indica se uma expressão é uma equação, isto é, um nó de igualdade (Logic::Relation) não nulo.
  * @param equation expressão a testar
  * @return true somente para nó de igualdade.
  */
 bool is_equation(const Expression& equation) {
-  return !equation.is_null() && equation.type() == NodeType::Fn
-         && equation.fn_kind() == FnKind::EvEqual;
+  return relation_kind_of(equation) == RelationKind::Equal;
 }
 
 /**
@@ -97,87 +96,10 @@ bool is_equation(const Expression& equation) {
  * @return true para menor, menor ou igual, maior, maior ou igual e diferente; false para igual e demais formas.
  */
 bool is_inequality_filter(const Expression& constraint) {
-  if (constraint.is_null() || constraint.type() != NodeType::Fn) return false;
-  switch (constraint.fn_kind()) {
-    case FnKind::EvLess:
-    case FnKind::EvLessEq:
-    case FnKind::EvGreater:
-    case FnKind::EvGreaterEq:
-    case FnKind::EvNotEqual:
-      return true;
-
-    case FnKind::None:
-
-    case FnKind::Sin:
-
-    case FnKind::Cos:
-
-    case FnKind::Tan:
-
-    case FnKind::ArcSin:
-
-    case FnKind::ArcCos:
-
-    case FnKind::ArcTan:
-
-    case FnKind::Sinh:
-
-    case FnKind::Cosh:
-
-    case FnKind::Tanh:
-
-    case FnKind::Exp:
-
-    case FnKind::Log:
-
-    case FnKind::Gamma:
-
-    case FnKind::Abs:
-
-    case FnKind::Erf:
-
-    case FnKind::Floor:
-
-    case FnKind::Sign:
-
-    case FnKind::EvEqual:
-
-    case FnKind::EvAnd:
-
-    case FnKind::EvOr:
-
-    case FnKind::EvNot:
-
-    case FnKind::BigO:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
-
-    case FnKind::Binomial:
-
-    case FnKind::HarmonicNumber:
-
-    case FnKind::Zeta:
-
-    case FnKind::PolyGamma:
-
-    case FnKind::Beta:
-
-    case FnKind::Si:
-
-    case FnKind::Ei:
-
-    case FnKind::LambertW:
-
-    case FnKind::LambertWm1:
-
-    case FnKind::ZetaDeriv:
-
-    case FnKind::IndefiniteIntegral:
-    default:
-      return false;
-  }
+  const auto kind = relation_kind_of(constraint);
+  return kind == RelationKind::Less || kind == RelationKind::LessEq ||
+         kind == RelationKind::Greater || kind == RelationKind::GreaterEq ||
+         kind == RelationKind::NotEqual;
 }
 
 /**
@@ -576,7 +498,7 @@ std::optional<bool> root_at_pole(const Expression& root, const Expression& denom
  * @param denom denominador original
  */
 void publish_domain_condition(Assumptions* conditions, const Expression& denom) {
-  if (denom.type() == NodeType::Rational) return;
+  if (denom.type() == identity_of(NumericNodeType::Rational)) return;
   // dedup compara pela MESMA forma publicada: variantes que pelejam para b não duplicam.
   if (conditions->has_nonzero(detail::peel_nonzero_subject(denom))) return;
   *conditions = conditions->with(detail::nonzero_canonical(denom));
@@ -731,7 +653,7 @@ std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Ex
   const auto rhs = ast_arg_at(equation, 1).try_rational();
   if (!rhs || !rhs->is_zero()) return std::nullopt;   // so zero-set literal (outros RHS: ausente)
   const Expression lhs = ast_arg_at(equation, 0);
-  if (lhs.type() != NodeType::Pow || ast_arg_count(lhs) != 2) return std::nullopt;
+  if (lhs.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(lhs) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(lhs, 1).try_rational();
   if (!exponent || exponent->sign() <= 0) return std::nullopt;
   const auto coeffs = solver_detail::univariate_coeffs(ast_arg_at(lhs, 0), var, Assumptions{});
@@ -784,9 +706,9 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
   if (const auto direct = node.try_rational()) return direct;
   // Divisão 1/q dentro de ^ chega como Mul(1, Pow(q, -1)) (o parser não dobra o 1):
   // produto de fatores racionais == 1 com UMA torre literal Pow(q, inteiro) restante.
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(node, NodeType::Mul, factors);
+    canon_flatten(node, identity_of(AlgebraicNodeType::Mul), factors);
     const Expression non_rational = [&] {
       const Expression* only = nullptr;
       Rational product(1);
@@ -804,7 +726,7 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
     if (!non_rational.is_null()) return literal_rational_exponent(non_rational);
     return std::nullopt;
   }
-  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return std::nullopt;
+  if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2) return std::nullopt;
   const auto base = ast_arg_at(node, 0).try_rational();
   const auto power = ast_arg_at(node, 1).try_rational();
   if (!base || !power || !power->is_integer() || !power->numerator().fits_long_long())
@@ -831,7 +753,7 @@ std::optional<PureRootCase> read_pure_root_case(const Expression& equation, cons
   if (ceiling != nullptr) *ceiling = PureRootRead::NotPureRoot;
   if (ast_arg_count(equation) != 2) return std::nullopt;
   const Expression lhs = ast_arg_at(equation, 0);
-  if (lhs.type() != NodeType::Pow || ast_arg_count(lhs) != 2) return std::nullopt;
+  if (lhs.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(lhs) != 2) return std::nullopt;
   const auto exponent = literal_rational_exponent(ast_arg_at(lhs, 1));
   if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
@@ -976,11 +898,11 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
     // positivo). Reduz para a igualdade dos radicandos pelo canon polinomial (mesma porta
     // aditiva). RHS nao-Pow ou expoente diferente: fluxo de hypothesis abaixo intacto.
     const Expression rhs_expr = ast_arg_at(equation, 1);
-    if (rhs_expr.type() == NodeType::Pow && ast_arg_count(rhs_expr) == 2) {
+    if (rhs_expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(rhs_expr) == 2) {
       const auto rhs_exponent = literal_rational_exponent(ast_arg_at(rhs_expr, 1));
       if (rhs_exponent && *rhs_exponent == Rational(matched->numerator, matched->index)) {
         const Expression reduced =
-            make_fn(FnKind::EvEqual, {ast_arg_at(ast_arg_at(equation, 0), 0), ast_arg_at(rhs_expr, 0)});
+            cond_equal(ast_arg_at(ast_arg_at(equation, 0), 0), ast_arg_at(rhs_expr, 0));
         if (const auto poly = normalize_equation(reduced, var, assumptions)) {
           if (poly->empty()) return identity_system_set({equation});
           const std::size_t trial_limit = static_cast<std::size_t>(
@@ -1108,7 +1030,7 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
  * @return true somente para função circular de argumento igual à incógnita.
  */
 bool principal_trig_of(const Expression& term, const Expression& unknown) {
-  if (term.type() != NodeType::Fn || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
+  if (term.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
     return false;
   // [CAT-C] pertinência via CATÁLOGO (TRA-42): solver-trig3 = kCircularOnly {Sen,cos,tan},
   // declarado UMA vez em src/internal/fn_catalog.cpp (mesmo conjunto do gate antigo).
@@ -1123,7 +1045,7 @@ bool principal_trig_of(const Expression& term, const Expression& unknown) {
  */
 bool branch_ambiguous_equation(const Expression& difference, const Expression& unknown) {
   std::vector<Expression> terms;
-  canon_flatten(difference, NodeType::Add, terms);
+  canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
   bool trig_found = false;
   for (const Expression& term : terms) {
     if (principal_trig_of(term, unknown)) { trig_found = true; continue; }
@@ -1159,7 +1081,7 @@ namespace {
  * @return true somente para nó Fn de um argumento daquela família.
  */
 bool is_outer_fn(const Expression& node, FnKind kind) {
-  return node.type() == NodeType::Fn && ast_arg_count(node) == 1 && node.fn_kind() == kind;
+  return node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) == 1 && node.fn_kind() == kind;
 }
 
 /**
@@ -1668,7 +1590,7 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   const Expression exponent = ast_arg_at(lhs, 1);
   // RHS Pow da MESMA base: injetividade a^u==a^v (antes do gate de RHS livre da incógnita:
   // ambos os expoentes podem conter var).
-  if (rhs.type() == NodeType::Pow && ast_arg_count(rhs) == 2 &&
+  if (rhs.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(rhs) == 2 &&
       expr_equal(ast_arg_at(rhs, 0), base))
     return power_injectivity_route(equation, var, base, exponent, ast_arg_at(rhs, 1), assumptions,
                                    options);
@@ -1728,7 +1650,7 @@ std::optional<SolutionSet> exp_sum_route([[maybe_unused]] const Expression& equa
                                          const Expression& lhs, const Expression& rhs,
                                          const SolveOptions& options) {
   std::vector<Expression> terms;
-  canon_flatten(lhs, NodeType::Add, terms);
+  canon_flatten(lhs, identity_of(AlgebraicNodeType::Add), terms);
   if (terms.size() != 2 || mentions(rhs, var)) return std::nullopt;
   const Expression* exp_a = nullptr;
   const Expression* exp_b = nullptr;
@@ -1786,9 +1708,9 @@ std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expres
                                                                     const Expression& var) {
   if (!mentions(expr, var)) return std::make_pair(number(0), expr);
   if (expr_equal(expr, var)) return std::make_pair(number(1), number(0));
-  if (expr.type() == NodeType::Add) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> terms;
-    canon_flatten(expr, NodeType::Add, terms);
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
     Expression slope = number(0), intercept = number(0);
     for (const Expression& term : terms) {
       const auto part = affine_expr_coeffs(term, var);
@@ -1798,9 +1720,9 @@ std::optional<std::pair<Expression, Expression>> affine_expr_coeffs(const Expres
     }
     return std::make_pair(slope, intercept);
   }
-  if (expr.type() == NodeType::Mul) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(expr, NodeType::Mul, factors);
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
     const Expression* var_factor = nullptr;
     Expression const_product = number(1);
     for (const Expression& factor : factors) {
@@ -1886,7 +1808,7 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
   const Expression lhs = ast_arg_at(equation, 0);
   const Expression rhs = ast_arg_at(equation, 1);
   std::optional<SolutionSet> routed;
-  if (lhs.type() == NodeType::Add)
+  if (lhs.type() == identity_of(AlgebraicNodeType::Add))
     routed = exp_sum_route(equation, var, lhs, rhs, options);   // exp(A)+exp(−A)=c
   else if (is_outer_fn(lhs, FnKind::Exp)) {
     routed = exp_side_route(equation, var, lhs, rhs, assumptions, options);
@@ -1895,7 +1817,7 @@ std::optional<SolutionSet> exp_log_equation_set(const Expression& equation, cons
     routed = log_side_route(equation, var, lhs, rhs, assumptions, options);
     if (!routed) routed = lambert_route(equation, var, lhs, rhs, options, true);
   }
-  else if (lhs.type() == NodeType::Pow && ast_arg_count(lhs) == 2)
+  else if (lhs.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(lhs) == 2)
     routed = power_value_route(equation, var, lhs, rhs, assumptions, options);   // [SOLV-F3 fatia-2]
   if (!routed.has_value()) return std::nullopt;
   SolutionSet solved = *routed;
@@ -1970,7 +1892,7 @@ std::optional<SolutionSet> verified_partial_roots(const Expression& equation, co
     candidates.push_back(c);
   };
   std::function<void(const Expression&)> walk = [&](const Expression& node) {
-    if (node.type() == NodeType::Constant) consider(node);
+    if (node.type() == identity_of(AtomicNodeType::Constant)) consider(node);
     for (std::size_t i = 0; i < ast_arg_count(node); ++i) walk(ast_arg_at(node, i));
   };
   walk(equation);
@@ -2012,13 +1934,13 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       // (√2·x)^2-1 nao entra no canon (fator 2^(1/2)), mas expand distribui a
       // potencia inteira sobre o produto -> 2x²-1. expand é preservador de
       // semantica (contrato da API); sistemas multi-equacao mantem o fluxo legado.
-      // expand() não desce em relações (Fn/EvEqual cai no default), logo os lados
+      // expand() não desce em relações (Logic::Relation cai no default), logo os lados
       // são expandidos separadamente e a igualdade remontada.
       if (is_equation(equation) && ast_arg_count(equation) == 2) {
         const Expression lhs = expand(ast_arg_at(equation, 0), assumptions);
         const Expression rhs = expand(ast_arg_at(equation, 1), assumptions);
         if (lhs != ast_arg_at(equation, 0) || rhs != ast_arg_at(equation, 1)) {
-          poly = normalize_equation(make_fn(FnKind::EvEqual, {lhs, rhs}), var, assumptions);
+          poly = normalize_equation(cond_equal(lhs, rhs), var, assumptions);
           // Sem canon mesmo expandido, a Bhaskara paramétrica pode fechar a diferença
           // EXPANDIDA (coeficientes radicais, ex.: 3x²+2√3·x) — empurra-se ela, não a crua.
           if (!poly) expanded_difference = lhs - rhs;
@@ -2058,8 +1980,8 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       // LHS como lado funcional. Tenta a equação com os lados trocados somente quando
       // o fluxo direto devolveu nullopt; recusas nomeadas do fluxo direto ficam intactas.
       if (is_equation(equations.front()) && ast_arg_count(equations.front()) == 2) {
-        const Expression swapped = make_fn(FnKind::EvEqual, {ast_arg_at(equations.front(), 1),
-                                                              ast_arg_at(equations.front(), 0)});
+        const Expression swapped =
+            cond_equal(ast_arg_at(equations.front(), 1), ast_arg_at(equations.front(), 0));
         if (const auto r = radical_zero_set(swapped, var, options)) return *r;
         if (const auto r = radical_rhs_set(swapped, var, assumptions, options)) return *r;
         if (const auto r = exp_log_equation_set(swapped, var, assumptions, options)) return *r;
@@ -2276,7 +2198,7 @@ std::optional<Sld05LinearForm> sld05_linear_form(const std::vector<Expression>& 
  * @return true somente quando há folha de símbolo.
  */
 bool sld05_has_symbol(const Expression& node) {
-  if (node.type() == NodeType::Symbol) return true;
+  if (node.type() == identity_of(AtomicNodeType::Symbol)) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression child = ast_arg_at(node, ast_arg_i);
     if (sld05_has_symbol(child)) return true;
@@ -2500,7 +2422,7 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
  */
 SolutionSet solve_one(const std::vector<Expression>& equations, const Expression& unknown,
                       const Assumptions& assumptions, const SolveOptions& options) {
-  if (unknown.is_null() || unknown.type() != NodeType::Symbol)
+  if (unknown.is_null() || unknown.type() != identity_of(AtomicNodeType::Symbol))
     return failed_set(FailureKind::InvalidArgument);
   if (const auto invalid = validate_solve_equations(equations, options.domain))
     return failed_set(*invalid);

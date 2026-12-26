@@ -111,83 +111,67 @@ GateVerdict gate_residual(const Expression& resid) {
 // Avaliador numérico PRÓPRIO (segundo meio independente — stdlib do host, jamais o produto):
 // cobre Rational/Numeric/Symbol/Add/Mul/Pow/Fn{Exp,Sin,Cos,Log}. Anything else -> NAN (ausência).
 double ev_at(const Expression& e, double pt) {
-  switch (e.type()) {
-    case NodeType::Rational: {
-      auto r = e.try_rational();
-      if (!r) return NAN;
-      return std::atof(r->numerator().to_decimal().c_str()) /
-             std::atof(r->denominator().to_decimal().c_str());
+  if (is_kind(e.type(), NumericNodeType::Rational)) {
+    auto r = e.try_rational();
+    if (!r) return NAN;
+    return std::atof(r->numerator().to_decimal().c_str()) /
+           std::atof(r->denominator().to_decimal().c_str());
+  } else if (is_kind(e.type(), NumericNodeType::Approximate)) {
+    return e.numeric_payload();
+  } else if (is_kind(e.type(), AtomicNodeType::Symbol)) {
+    return pt;
+  } else if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+    double sum = 0;
+    for (const auto& k : e.args()) sum += ev_at(k, pt);
+    return sum;
+  } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+    double prod = 1;
+    for (const auto& k : e.args()) prod *= ev_at(k, pt);
+    return prod;
+  } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
+    const auto a = e.args();
+    return a.size() == 2 ? std::pow(ev_at(a[0], pt), ev_at(a[1], pt)) : NAN;
+  } else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
+    const auto a = e.args();
+    if (a.empty()) return NAN;
+    switch (e.fn_kind()) {
+      case FnKind::Exp: return std::exp(ev_at(a[0], pt));
+      case FnKind::Sin: return std::sin(ev_at(a[0], pt));
+      case FnKind::Cos: return std::cos(ev_at(a[0], pt));
+      case FnKind::Log: return std::log(ev_at(a[0], pt));
+      // Fora do catálogo local deste witness: NAN (ausência honesta).
+      // Relacionais/lógicos, Sum/Product e integral indefinida não são FnKind:
+      // são nós Logic::Relation/LogicalOp, Calculus::Sum/Product e
+      // Calculus::Integral, fora do subconjunto numérico witnessado.
+      case FnKind::None:
+      case FnKind::Tan:
+      case FnKind::ArcSin:
+      case FnKind::ArcCos:
+      case FnKind::ArcTan:
+      case FnKind::Sinh:
+      case FnKind::Cosh:
+      case FnKind::Tanh:
+      case FnKind::Gamma:
+      case FnKind::Abs:
+      case FnKind::Erf:
+      case FnKind::Floor:
+      case FnKind::Sign:
+      case FnKind::BigO:
+      case FnKind::Binomial:
+      case FnKind::HarmonicNumber:
+      case FnKind::Zeta:
+      case FnKind::PolyGamma:
+      case FnKind::Beta:
+      case FnKind::Si:
+      case FnKind::Ei:
+      case FnKind::LambertW:
+      case FnKind::LambertWm1:
+      case FnKind::ZetaDeriv:
+      default: return NAN;
     }
-    case NodeType::Numeric: return e.numeric_payload();
-    case NodeType::Symbol:  return pt;
-    case NodeType::Add: { double sum = 0; for (const auto& k : e.args()) sum += ev_at(k, pt); return sum; }
-    case NodeType::Mul: { double prod = 1; for (const auto& k : e.args()) prod *= ev_at(k, pt); return prod; }
-    case NodeType::Pow: {
-      const auto a = e.args();
-      return a.size() == 2 ? std::pow(ev_at(a[0], pt), ev_at(a[1], pt)) : NAN;
-    }
-    case NodeType::Fn: {
-      const auto a = e.args();
-      if (a.empty()) return NAN;
-      switch (e.fn_kind()) {
-        case FnKind::Exp: return std::exp(ev_at(a[0], pt));
-        case FnKind::Sin: return std::sin(ev_at(a[0], pt));
-        case FnKind::Cos: return std::cos(ev_at(a[0], pt));
-        case FnKind::Log: return std::log(ev_at(a[0], pt));
-        // Fora do catálogo local deste witness: NAN (ausência honesta).
-        case FnKind::None:
-        case FnKind::Tan:
-        case FnKind::ArcSin:
-        case FnKind::ArcCos:
-        case FnKind::ArcTan:
-        case FnKind::Sinh:
-        case FnKind::Cosh:
-        case FnKind::Tanh:
-        case FnKind::Gamma:
-        case FnKind::Abs:
-        case FnKind::Erf:
-        case FnKind::Floor:
-        case FnKind::Sign:
-        case FnKind::EvEqual:
-        case FnKind::EvNotEqual:
-        case FnKind::EvLess:
-        case FnKind::EvGreater:
-        case FnKind::EvAnd:
-        case FnKind::EvOr:
-        case FnKind::EvNot:
-        case FnKind::BigO:
-        case FnKind::EvGreaterEq:
-        case FnKind::EvLessEq:
-        case FnKind::Sum:
-        case FnKind::Product:
-        case FnKind::Binomial:
-        case FnKind::HarmonicNumber:
-        case FnKind::Zeta:
-        case FnKind::PolyGamma:
-        case FnKind::Beta:
-        case FnKind::Si:
-        case FnKind::Ei:
-        case FnKind::LambertW:
-        case FnKind::LambertWm1:
-        case FnKind::ZetaDeriv:
-        case FnKind::IndefiniteIntegral:
-        default: return NAN;
-      }
-    }
-    // Fora do subconjunto witnessado: NAN (ausência honesta).
-    case NodeType::Constant:
-    case NodeType::Lambda:
-    case NodeType::Apply:
-    case NodeType::Hold:
-    case NodeType::List:
-    case NodeType::Derivative:
-    case NodeType::Extended:
-    case NodeType::Piecewise:
-    case NodeType::Inactive:
-    case NodeType::RootOf:
-    case NodeType::Complex:
-    default: return NAN;
   }
+  // Fora do subconjunto witnessado: NAN (ausência honesta).
+  return NAN;
 }
 
 double rat_to_double(const Rational& r) {

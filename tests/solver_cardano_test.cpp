@@ -45,14 +45,17 @@ bool eval_trig(const Expression& e, double& out) {
     out = static_cast<double>(rat->numerator().to_long_long()) / den;
     return true;
   }
-  switch (e.type()) {
-    case NodeType::Constant: {
+  
+    
+  if (is_kind(e.type(), AtomicNodeType::Constant)) { {
       const std::string name(e.symbol_identity().text());
       if (name == "pi") { out = 3.14159265358979323846; return true; }
       if (name == "e") { out = 2.71828182845904523536; return true; }
       return false;
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Add)) { {
       double sum = 0.0;
       for (const auto& a : e.args()) {
         double v;
@@ -62,7 +65,9 @@ bool eval_trig(const Expression& e, double& out) {
       out = sum;
       return true;
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Mul)) { {
       double prod = 1.0;
       for (const auto& a : e.args()) {
         double v;
@@ -72,13 +77,17 @@ bool eval_trig(const Expression& e, double& out) {
       out = prod;
       return true;
     }
-    case NodeType::Pow: {
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Pow)) { {
       double base, exp;
       if (!eval_trig(e.args()[0], base) || !eval_trig(e.args()[1], exp)) return false;
       out = std::pow(base, exp);
       return true;
     }
-    case NodeType::Fn: {
+    
+  }
+  else if (is_kind(e.type(), FunctionalNodeType::Fn)) { {
       double arg;
       if (e.args().empty() || !eval_trig(e.args()[0], arg)) return false;
       if (e.fn_kind() == FnKind::Cos) { out = std::cos(arg); return true; }
@@ -87,20 +96,10 @@ bool eval_trig(const Expression& e, double& out) {
     }
     // Fora das formas de Cardano: sem avaliação (false). Rational é tratado
     // antes do switch; aqui entra só para o switch ser exaustivo.
-    case NodeType::Rational:
-    case NodeType::Symbol:
-    case NodeType::Numeric:
-    case NodeType::Lambda:
-    case NodeType::Apply:
-    case NodeType::Hold:
-    case NodeType::List:
-    case NodeType::Derivative:
-    case NodeType::Extended:
-    case NodeType::Piecewise:
-    case NodeType::Inactive:
-    case NodeType::RootOf:
-    case NodeType::Complex:
-    default: return false;
+    
+  }
+  else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Complex)) { return false;
+  
   }
 }
 

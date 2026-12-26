@@ -45,7 +45,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   // Fold de argumento CONSTANTE canônico: -0*x, 2-2, sin(0)*x... dobram para um Rational
   // via a camada canônica única (Fn viram átomos; polinômio vazio = zero). Sem isso,
   // expand() não desce em Fn e log(-sin(0)*x) ficava log(-0 * x) em vez de log(0).
-  if (base.type() == NodeType::Fn && internal::covered_kind(base.fn_kind()) && ast_arg_count(base) == 1) {
+  if (base.type() == identity_of(FunctionalNodeType::Fn) && internal::covered_kind(base.fn_kind()) && ast_arg_count(base) == 1) {
     CanonBudget fold_budget{256};
     const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_budget);
     if (arg_poly) {
@@ -63,10 +63,10 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   // Decisões de infinito delegadas aos blocos ÚNICOS extended_product_value /
   // extended_sum_value (mesmos de fold_product/fold_sum): c · (±∞)^k e ±∞ + finito real
   // canonicizam para o literal; 0·∞ e ∞ − ∞ ficam intactos (indeterminado).
-  if (base.type() == NodeType::Mul || base.type() == NodeType::Add) {
+  if (base.type() == identity_of(AlgebraicNodeType::Mul) || base.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> children;
     for (std::size_t i = 0; i < ast_arg_count(base); ++i) children.push_back(ast_arg_at(base, i));
-    if (const auto infinity = base.type() == NodeType::Mul ? extended_product_value(children)
+    if (const auto infinity = base.type() == identity_of(AlgebraicNodeType::Mul) ? extended_product_value(children)
                                                            : extended_sum_value(children))
       return std::optional<Expression>(*infinity);
   }
@@ -81,7 +81,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   if (auto hit = power_candidate(base)) return hit;
   // Só regras REDUTORAS aqui: a piragórica/tan-expansivo CRESCEMos o nó e são domínio da
   // prova de equivalência, não da candidata-menor (o colapso abaixo trata os quadrados).
-  if (base.type() == NodeType::Fn) {
+  if (base.type() == identity_of(FunctionalNodeType::Fn)) {
     if (auto hit = special_value_rule(base)) return hit;
     if (auto hit = pi_special_value_rule(base)) return hit;   // TRG-03: caminho do simplify
     if (auto hit = extended_value_rule(base)) return hit;     // exp/log(±infinito)
@@ -112,7 +112,7 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
       }
     }
   }
-  if (base.type() != NodeType::Add) {
+  if (base.type() != identity_of(AlgebraicNodeType::Add)) {
     /* Propaga a reconstrucao quando um filho foi reduzido: medido — descartava-se a forma
      * reconstruida de Mul/Pow, logo simplify(exp(-sin(0)*x)) nunca via o fold aninhado
      * (special_value_rule so chegava ao topo se o topo fosse Fn/Add). Re-expande a forma

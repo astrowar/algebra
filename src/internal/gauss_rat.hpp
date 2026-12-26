@@ -41,7 +41,7 @@ inline GaussRat gauss_scale(const GaussRat& a, const Rational& s) {
  */
 inline std::optional<GaussRat> gauss_of(const Expression& expr) {
   if (const auto r = expr.try_rational()) return GaussRat{*r, Rational{0}};
-  if (expr.type() == NodeType::Complex && expr.args().size() == 2u) {
+  if (expr.type() == identity_of(NumericNodeType::Complex) && expr.args().size() == 2u) {
     const auto re = expr.args()[0].try_rational();
     const auto im = expr.args()[1].try_rational();
     if (re && im) return GaussRat{*re, *im};

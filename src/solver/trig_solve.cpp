@@ -46,7 +46,7 @@ bool rational_within_unit(const Expression& value) {
  */
 std::optional<Rational> rational_of_term(const Expression& term) {
   if (term.try_rational()) return *term.try_rational();
-  if (term.type() != NodeType::Mul) return std::nullopt;
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
   bool any_child = false;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
@@ -68,18 +68,18 @@ std::optional<Rational> rational_of_term(const Expression& term) {
  */
 std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kind,
                                               Expression& argument) {
-  if (term.type() == NodeType::Fn && term.fn_kind() == kind && ast_arg_count(term) == 1) {
+  if (term.type() == identity_of(FunctionalNodeType::Fn) && term.fn_kind() == kind && ast_arg_count(term) == 1) {
     argument = ast_arg_at(term, 0);
     return Rational{1};
   }
-  if (term.type() != NodeType::Mul) return std::nullopt;
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   // A diferença crua aninha mul(-1, mul(2, fn(u))) — achatar o Mul antes de ler os fatores.
   std::vector<Expression> factors;
-  canon_flatten(term, NodeType::Mul, factors);
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   Rational coefficient{1};
   bool fn_seen = false;
   for (const Expression& child : factors) {
-    if (child.type() == NodeType::Fn && child.fn_kind() == kind && ast_arg_count(child) == 1 &&
+    if (child.type() == identity_of(FunctionalNodeType::Fn) && child.fn_kind() == kind && ast_arg_count(child) == 1 &&
         !fn_seen) {
       fn_seen = true;
       argument = ast_arg_at(child, 0);
@@ -111,12 +111,12 @@ bool split_trig_difference(const Expression& difference, FnKind kind,
                            std::vector<Expression>& rest, Expression& argument,
                            Rational& coefficient) {
   std::vector<Expression> terms;
-  canon_flatten(difference, NodeType::Add, terms);
+  canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
   bool fn_seen = false;
   for (const Expression& term : terms) {
     Expression candidate_argument;
     if (!fn_seen && (linear_argument ||
-                     (term.type() == NodeType::Fn && ast_arg_at(term, 0) == unknown))) {
+                     (term.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_at(term, 0) == unknown))) {
       if (const auto coeff = trig_term_coefficient(term, kind, candidate_argument)) {
         fn_seen = true;
         argument = candidate_argument;
@@ -211,7 +211,7 @@ SolutionSet gated_family(const Expression& difference, const Expression& value,
   SolutionSet result;
   result.solutions = std::move(generators);
   result.conditions = Assumptions{}.with(integer(param));
-  result.status = value.type() == NodeType::Rational ? SolveStatus::Complete
+  result.status = value.type() == identity_of(NumericNodeType::Rational) ? SolveStatus::Complete
                                                      : SolveStatus::BranchLimited;
   TRACE_STEP(stage, difference, Expression(),
              result.status == SolveStatus::Complete ? complete_note : branch_note);
@@ -244,16 +244,16 @@ std::optional<SolutionSet> proved_out_of_range(const std::optional<Expression>& 
  * @return true para racionais, π e potências de base racional ou π; false para símbolos e demais folhas.
  */
 bool constant_leaf_allowed(const Expression& node) {
-  if (node.type() == NodeType::Rational || is_constant_named(node, "pi")) return true;
-  if (node.type() == NodeType::Pow && ast_arg_count(node) == 2 &&
-      (ast_arg_at(node, 0).type() == NodeType::Rational || is_constant_named(ast_arg_at(node, 0), "pi")))
+  if (node.type() == identity_of(NumericNodeType::Rational) || is_constant_named(node, "pi")) return true;
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2 &&
+      (ast_arg_at(node, 0).type() == identity_of(NumericNodeType::Rational) || is_constant_named(ast_arg_at(node, 0), "pi")))
     return true;   // base concreta; expoente pode ser símbolo (SHC-052: alcance real declarado)
-  if (node.type() == NodeType::Add || node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Add) || node.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
       if (!constant_leaf_allowed(ast_arg_at(node, ast_arg_i))) return false;
     }
   }
-  if (node.type() == NodeType::Add || node.type() == NodeType::Mul) return true;
+  if (node.type() == identity_of(AlgebraicNodeType::Add) || node.type() == identity_of(AlgebraicNodeType::Mul)) return true;
   return false;   // símbolos/Numeric/etc: fora da dobra concreta (sub-lote D)
 }
 
@@ -265,7 +265,7 @@ bool constant_leaf_allowed(const Expression& node) {
  */
 std::optional<Rational> linear_coefficient(const Expression& term, const Expression& unknown) {
   if (term == unknown) return Rational{1};
-  if (term.type() != NodeType::Mul) return std::nullopt;
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
   int atom_seen = 0;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
@@ -290,7 +290,7 @@ struct AffineArgument { Rational coefficient; Expression offset; };
 std::optional<AffineArgument> read_affine(const Expression& argument,
                                           const Expression& unknown) {
   std::vector<Expression> parts;
-  canon_flatten(argument, NodeType::Add, parts);
+  canon_flatten(argument, identity_of(AlgebraicNodeType::Add), parts);
   AffineArgument affine{};
   bool slope_seen = false;
   for (const Expression& part : parts) {
@@ -393,29 +393,7 @@ const char* family_stage(FnKind kind) {
 
     case FnKind::Sign:
 
-    case FnKind::EvEqual:
-
-    case FnKind::EvNotEqual:
-
-    case FnKind::EvLess:
-
-    case FnKind::EvGreater:
-
-    case FnKind::EvAnd:
-
-    case FnKind::EvOr:
-
-    case FnKind::EvNot:
-
     case FnKind::BigO:
-
-    case FnKind::EvGreaterEq:
-
-    case FnKind::EvLessEq:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
 
     case FnKind::Binomial:
 
@@ -436,8 +414,6 @@ const char* family_stage(FnKind kind) {
     case FnKind::LambertWm1:
 
     case FnKind::ZetaDeriv:
-
-    case FnKind::IndefiniteIntegral:
     default: return "solve/tan_family";
   }
 }
@@ -547,16 +523,16 @@ std::optional<HarmonicTerm> harmonic_term_of(const Expression& term) {
   HarmonicTerm out{};
   bool fn_seen = false;
   Rational factor{1};
-  if (term.type() == NodeType::Fn) {
+  if (term.type() == identity_of(FunctionalNodeType::Fn)) {
     if (ast_arg_count(term) != 1) return std::nullopt;
     out.kind = term.fn_kind();
     out.argument = ast_arg_at(term, 0);
     fn_seen = true;
   } else {
-    if (term.type() != NodeType::Mul) return std::nullopt;
+    if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
       const Expression child = ast_arg_at(term, ast_arg_i);
-      if (child.type() == NodeType::Fn) {
+      if (child.type() == identity_of(FunctionalNodeType::Fn)) {
         if (fn_seen || ast_arg_count(child) != 1) return std::nullopt;   // produto: fora
         out.kind = child.fn_kind();
         out.argument = ast_arg_at(child, 0);
@@ -583,7 +559,7 @@ struct HarmonicRead { HarmonicPair pair; std::vector<Expression> rest; };
  */
 std::optional<HarmonicRead> read_harmonic(const Expression& difference) {
   std::vector<Expression> terms;
-  canon_flatten(difference, NodeType::Add, terms);
+  canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
   HarmonicRead read{};
   int seen_sin = 0;
   int seen_cos = 0;
@@ -681,7 +657,7 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
  */
 std::optional<Expression> symbolic_slope_of(const Expression& term, const Expression& unknown) {
   if (term == unknown) return number(1);
-  if (term.type() != NodeType::Mul) return std::nullopt;
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Expression factor;
   int atom_seen = 0;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
@@ -704,7 +680,7 @@ struct SymbolicLinear { Expression slope; Expression offset; };
 std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
                                                    const Expression& unknown) {
   std::vector<Expression> parts;
-  canon_flatten(argument, NodeType::Add, parts);
+  canon_flatten(argument, identity_of(AlgebraicNodeType::Add), parts);
   SymbolicLinear slot{};
   int slope_terms = 0;
   for (const Expression& part : parts) {
@@ -745,7 +721,7 @@ std::optional<Expression> fresh_parameter(const Expression& unknown,
  * @return true somente para potência de expoente racional negativo.
  */
 bool negative_power_of(const Expression& node) {
-  if (node.type() != NodeType::Pow || ast_arg_count(node) != 2) return false;
+  if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2) return false;
   const auto exponent = ast_arg_at(node, 1).try_rational();
   return exponent && exponent->is_negative();
 }
@@ -768,7 +744,7 @@ void push_unique(std::vector<Expression>& found, const Expression& item) {
  * @param out lista de saída que recebe os fatores
  */
 void collect_factors(const Expression& node, std::vector<Expression>& out) {
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
       collect_factors(ast_arg_at(node, ast_arg_i), out);
     return;

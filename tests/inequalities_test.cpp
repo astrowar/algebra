@@ -84,16 +84,26 @@ void test_relation_tabelas_fechadas() {
 }
 
 void test_portadores_ast_nao_estritos() {
-  // [DESIG-FASE1] '>=' e '<=' existem como nós append-only EvGreaterEq/EvLessEq: roundtrip
-  // nome↔kind pela MESMA borda derivada do switch que imprime (SHC-024 preservado).
-  check(fn_kind_of(">=") == FnKind::EvGreaterEq && fn_kind_of("<=") == FnKind::EvLessEq,
-        "borda pública lê '>='/'<=' para os kinds append-only");
+  // [DESIG-FASE1] '>=' e '<=' são nós Logic::Relation (RelationKind::GreaterEq/LessEq),
+  // projetados por relation_kind_of — relações saíram do catálogo
+  // de funções, então fn_kind_of de '>='/'<=' cai para None (mesma borda do format, SHC-024).
+  check(fn_kind_of(">=") == FnKind::None && fn_kind_of("<=") == FnKind::None,
+        "relações não são FnKind: fn_kind_of de '>='/ '<=' mapeia para None");
   const Expression geq = cond_geq(X(), N(0));
+  check(relation_kind_of(geq) == RelationKind::GreaterEq &&
+            is_kind(geq.type(), LogicNodeType::Relation),
+        "cond_geq projeta para RelationKind::GreaterEq em nó Logic::Relation");
+  check(relation_kind_of(cond_leq(X(), N(0))) == RelationKind::LessEq,
+        "cond_leq projeta para RelationKind::LessEq");
   check(format(geq) == ">=(x,0)", "format emite o cabeçalho canônico '>=' (mesma verdade do switch)");
   check(relation_from_expression(geq) == Relation::GreaterEqual,
         "relation_from_expression reconhece >= como Relation::GreaterEqual");
-  check(!relation_from_expression(cond_and({cond_less(X(), N(0)), cond_greater(X(), N(1))})).has_value(),
-        "lógicos EvAnd/EvOr ficam FORA do reconhecedor de constraint atômica");
+  const Expression conjuncao = cond_and({cond_less(X(), N(0)), cond_greater(X(), N(1))});
+  check(!relation_from_expression(conjuncao).has_value(),
+        "lógicos LogicalOp ficam FORA do reconhecedor de constraint atômica");
+  check(logic_op_of(conjuncao) == RelationKind::And &&
+            !relation_kind_of(conjuncao).has_value(),
+        "cond_and é Logic::LogicalOp (And), não uma Relation atômica");
   check(relation_to_expression(Relation::GreaterEqual, X(), N(0)) == geq,
         "relation_to_expression reproduz o nó cond_geq estruturalmente");
 }

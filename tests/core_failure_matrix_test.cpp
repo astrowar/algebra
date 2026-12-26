@@ -150,7 +150,7 @@ void test_paridade_runtime_engine() {
   // (DEC-35: sem alias redundante; ausência documentada em docs/MIGRATION.md).
   FrontierReport pattern_selected;
   const bool ok_pattern = try_select_subexpressions(
-      Expression(), of_type(NodeType::Fn), matches, pattern_selected);
+      Expression(), of_type(identity_of(FunctionalNodeType::Fn)), matches, pattern_selected);
   check(!ok_pattern && pattern_selected.failed(),
         "select por padrao com entrada nula tambem marca recusa (mesmo contrato A1)");
   check(std::string(pattern_selected.reason) == "select_null_expression",

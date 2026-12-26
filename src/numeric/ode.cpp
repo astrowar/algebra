@@ -102,7 +102,7 @@ std::optional<long long> single_unit_order(const Expression& derivative) {
  * @return true quando a equação é EvEqual(Derivative[1][unknown], rhs).
  */
 bool derivative_row_for(const Expression& equation, const Expression& unknown) {
-  if (equation.type() != NodeType::Fn || equation.fn_kind() != FnKind::EvEqual) return false;
+  if (relation_kind_of(equation) != RelationKind::Equal) return false;
   if (ast_arg_count(equation) != 2 || !is_derivative(ast_arg_at(equation, 0))) return false;
   const Expression derivative = ast_arg_at(equation, 0);
   if (ast_arg_count(derivative) == 0 || !expr_equal(ast_arg_at(derivative, 0), unknown)) return false;
@@ -115,13 +115,13 @@ bool derivative_row_for(const Expression& equation, const Expression& unknown) {
  * @return CoupledShape com lados direitos e identidades, ou std::nullopt para forma fora do escopo.
  */
 std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
-  if (system.unknowns.empty() || system.variable.type() != NodeType::Symbol) return std::nullopt;
+  if (system.unknowns.empty() || system.variable.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
   if (system.equations.size() != system.unknowns.size()) return std::nullopt;
   CoupledShape shape;
   shape.variable = system.variable;
   std::vector<bool> used(system.equations.size(), false);
   for (const Expression& unknown : system.unknowns) {
-    if (unknown.type() != NodeType::Symbol) return std::nullopt;
+    if (unknown.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
     long long match = -1;
     for (std::size_t index = 0; index < system.equations.size(); ++index) {
       if (!used[index] && derivative_row_for(system.equations[index], unknown)) {
@@ -142,7 +142,7 @@ std::optional<CoupledShape> coupled_shape(const OdeSystem& system) {
  * @return Tupla identificador, âncora e valor, ou std::nullopt para forma não canônica.
  */
 std::optional<std::tuple<Identifier, Rational, Rational>> parse_condition(const Expression& condition) {
-  if (condition.type() != NodeType::Fn || condition.fn_kind() != FnKind::EvEqual) return std::nullopt;
+  if (relation_kind_of(condition) != RelationKind::Equal) return std::nullopt;
   if (ast_arg_count(condition) != 2 || !is_custom_function(ast_arg_at(condition, 0)))
     return std::nullopt;
   const Expression arguments = ast_arg_at(condition, 0);
@@ -194,10 +194,10 @@ Expression subst_state(const Expression& expression, const Identifier& var_id,
                        const Expression& x_value,
                        const std::vector<std::pair<Identifier, Expression>>& replacements) {
   if (expression.is_null()) return expression;
-  if (expression.type() == NodeType::Symbol && expression.symbol_identity() == var_id)
+  if (expression.type() == identity_of(AtomicNodeType::Symbol) && expression.symbol_identity() == var_id)
     return x_value;
   if (is_custom_function(expression)) {
-    if (ast_arg_count(expression) == 1 && ast_arg_at(expression, 0).type() == NodeType::Symbol &&
+    if (ast_arg_count(expression) == 1 && ast_arg_at(expression, 0).type() == identity_of(AtomicNodeType::Symbol) &&
         ast_arg_at(expression, 0).symbol_identity() == var_id)
       for (const auto& replacement : replacements)
         if (replacement.first == custom_function_name(expression)) return replacement.second;

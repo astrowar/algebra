@@ -134,7 +134,7 @@ bool AlgebraicNumber::equals(const AlgebraicNumber& other) const {
 AlgebraicFromExpression algebraic_from_expression(const Expression& expression) {
   AlgebraicFromExpression result;
   // Reconhece SOMENTE pow(q, 1/n): base racional positiva + expoente 1/n inteiro ≥2.
-  if (expression.type() != NodeType::Pow) return result;
+  if (expression.type() != identity_of(AlgebraicNodeType::Pow)) return result;
   if (ast_arg_count(expression) != 2) return result;
   const auto base_value = ast_arg_at(expression, 0).try_rational();
   const auto exponent_value = ast_arg_at(expression, 1).try_rational();

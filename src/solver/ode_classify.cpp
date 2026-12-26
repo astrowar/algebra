@@ -117,7 +117,7 @@ Expression ode_classify_add(const Expression& a, const Expression& b) {
  * @return true somente para o símbolo dependente.
  */
 bool ode_classify_is_dependent(const Expression& e, const Expression& dependent) {
-  return e.type() == NodeType::Symbol && dependent.type() == NodeType::Symbol &&
+  return e.type() == identity_of(AtomicNodeType::Symbol) && dependent.type() == identity_of(AtomicNodeType::Symbol) &&
          e.symbol_identity() == dependent.symbol_identity();
 }
 
@@ -128,7 +128,7 @@ bool ode_classify_is_dependent(const Expression& e, const Expression& dependent)
  */
 std::vector<Expression> ode_classify_collect_factors(const Expression& node) {
   if (node.is_null()) return {};
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> out;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
       auto sub = ode_classify_collect_factors(ast_arg_at(node, ast_arg_i));
@@ -155,7 +155,7 @@ std::optional<std::pair<Expression, long long>> ode_classify_monomial(
     if (constants_only && mentions_symbol(node, variable)) return std::nullopt;
     return std::make_pair(node, 0);
   }
-  if (node.type() == NodeType::Symbol) { /* == dependente */
+  if (node.type() == identity_of(AtomicNodeType::Symbol)) { /* == dependente */
     return std::make_pair(number(1), 0);
   }
   if (is_derivative(node)) {
@@ -171,7 +171,7 @@ std::optional<std::pair<Expression, long long>> ode_classify_monomial(
     if (head->second > LLONG_MAX - kk) return std::nullopt; /* overflow adversarial ⇒ recusa nomeada */
     return std::make_pair(head->first, head->second + kk);
   }
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     const auto factors = ode_classify_collect_factors(node);
     Expression acc;
     long long total = 0;
@@ -182,7 +182,7 @@ std::optional<std::pair<Expression, long long>> ode_classify_monomial(
       const Expression& fc = part->first;
       const long long fo = part->second;
       const bool touches = fo > 0 ||
-                           (factor.type() == NodeType::Symbol &&
+                           (factor.type() == identity_of(AtomicNodeType::Symbol) &&
                             factor.symbol_identity() == dependent.symbol_identity());
       if (touches) ++cores;
       total += fo;
@@ -264,7 +264,7 @@ std::optional<Expression> ode_classify_expand_from_base(const Expression& base, 
     m += vi;
     cur = ast_arg_at(cur, 0);
   }
-  if (!(cur.type() == NodeType::Symbol &&
+  if (!(cur.type() == identity_of(AtomicNodeType::Symbol) &&
         cur.symbol_identity() == dependent.symbol_identity())) {
     return std::nullopt; /* núcleo não cala no símbolo dependente (sin(y), y²…) */
   }
@@ -309,7 +309,7 @@ std::optional<Expression> ode_classify_expand_deriv_node(const Expression& node,
   /* Gate cirúrgico: nó que JÁ classifica limpo nunca é tocado (goldens byte-a-byte por construção). */
   if (ode_classify_monomial(node, dependent, variable, true)) return std::nullopt;
   const Expression base = ast_arg_at(node, 0);
-  if (base.type() == NodeType::Add) {
+  if (base.type() == identity_of(AlgebraicNodeType::Add)) {
     /* distributividade: cada parcela expansível individualmente; qualquer uma irrecuperável
      * aborta tudo (ausência ≠ meio-caminho publicado). */
     std::vector<Expression> pieces;
@@ -334,9 +334,9 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
                                                        const Expression& dependent,
                                                        const Expression& variable) {
   if (in.is_null()) return std::make_pair(in, false);
-  switch (in.type()) {
-    case NodeType::Add:
-    case NodeType::Mul: {
+  
+    
+  if (is_any_of(in.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { {
       bool changed = false;
       std::vector<Expression> kids;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(in); ++ast_arg_i) {
@@ -345,10 +345,12 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
         changed = changed || kid_changed;
         kids.push_back(c);
       }
-      return std::make_pair((in.type() == NodeType::Add) ? make_add(kids) : make_mul(kids),
+      return std::make_pair((in.type() == identity_of(AlgebraicNodeType::Add)) ? make_add(kids) : make_mul(kids),
                             changed);
     }
-    case NodeType::Derivative: {
+    
+  }
+  else if (is_kind(in.type(), CalculusNodeType::Derivative)) { {
       /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
        * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
        * que então distribui pela linearidade (ode_classify_expand_deriv_node, ramo Add). */
@@ -372,37 +374,11 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
       return std::make_pair(cand, changed);
     }
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(in.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return std::make_pair(in, false);
+  
   }
 }
 
@@ -413,7 +389,7 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
  */
 bool ode_classify_contains_approximation(const Expression& node) {
   if (!node) return false;
-  if (node.type() == NodeType::Numeric || node.type() == NodeType::Extended) return true;
+  if (node.type() == identity_of(NumericNodeType::Approximate) || node.type() == identity_of(NumericNodeType::Extended)) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     if (ode_classify_contains_approximation(ast_arg_at(node, ast_arg_i))) return true;
   }
@@ -441,7 +417,7 @@ bool ode_classify_subtree_has_derivative(const Expression& e) {
  */
 bool ode_classify_reciprocal_pair(const Expression& a, const Expression& b) {
   auto as_pow = [](const Expression& e, Expression* base, Rational* exp) -> bool {
-    if (e.type() != NodeType::Pow || ast_arg_count(e) != 2u) return false;
+    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2u) return false;
     const auto r = ast_arg_at(e, 1).try_rational();
     if (!r) return false;
     *base = ast_arg_at(e, 0);
@@ -502,10 +478,10 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
   std::vector<Expression> rebuilt;
   for (std::size_t i = 0; i < ast_arg_count(e); ++i)
     rebuilt.push_back(ode_classify_fold_disguises(ast_arg_at(e, i), dependent));
-  if (e.type() == NodeType::Mul) {
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> flat;
     for (const Expression& child : rebuilt) {
-      if (child.type() == NodeType::Mul) {
+      if (child.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t j = 0; j < ast_arg_count(child); ++j) flat.push_back(ast_arg_at(child, j));
       } else {
         flat.push_back(child);
@@ -520,45 +496,32 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
     rebuilt = flat;
   }
   Expression node;
-  switch (e.type()) {
-    case NodeType::Add: node = make_add(rebuilt); break;
-    case NodeType::Mul: node = make_mul(rebuilt); break;
-    case NodeType::Pow:
+  
+    
+  if (is_kind(e.type(), AlgebraicNodeType::Add)) { node = make_add(rebuilt); 
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Mul)) { node = make_mul(rebuilt); 
+    
+  }
+  else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
       if (rebuilt.size() != 2u) return e;
       node = make_pow(rebuilt[0], rebuilt[1]);
-      break;
-    case NodeType::Fn:
+      
+    
+  }
+  else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
       node = make_fn(e.fn_kind(), rebuilt);
-      break;
-    case NodeType::List: node = list(rebuilt); break;
+      
+    
+  }
+  else if (is_kind(e.type(), StructuralNodeType::List)) { node = list(rebuilt); 
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default: return e;  /* formas fora do vocabulário algébrico: intactas */
+    
+  }
+  else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;  /* formas fora do vocabulário algébrico: intactas */
+  
   }
   if (mentions_symbol(node, dependent) || ode_classify_subtree_has_derivative(node))
     return node;  /* topo não dobra; filhos livres já dobraram individualmente */
@@ -573,24 +536,24 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
  */
 Expression ode_classify_distribute(const Expression& e) {
   if (e.is_null() || is_derivative(e)) return e;
-  if (e.type() == NodeType::Add) {
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> kids;
     for (std::size_t i = 0; i < ast_arg_count(e); ++i)
       kids.push_back(ode_classify_distribute(ast_arg_at(e, i)));
     return make_add(kids);
   }
-  if (e.type() == NodeType::Mul) {
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
     for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
       const Expression d = ode_classify_distribute(ast_arg_at(e, i));
-      if (d.type() == NodeType::Mul) {
+      if (d.type() == identity_of(AlgebraicNodeType::Mul)) {
         for (std::size_t j = 0; j < ast_arg_count(d); ++j) factors.push_back(ast_arg_at(d, j));
       } else {
         factors.push_back(d);
       }
     }
     for (std::size_t idx = 0; idx < factors.size(); ++idx) {
-      if (factors[idx].type() != NodeType::Add) continue;
+      if (factors[idx].type() != identity_of(AlgebraicNodeType::Add)) continue;
       std::vector<Expression> out_terms;
       for (std::size_t s = 0; s < ast_arg_count(factors[idx]); ++s) {
         std::vector<Expression> new_factors;
@@ -613,43 +576,22 @@ Expression ode_classify_distribute(const Expression& e) {
     args.push_back(d);
   }
   if (!changed) return e;
-  switch (e.type()) {
-    case NodeType::Pow: return make_pow(args[0], args[1]);
-    case NodeType::Fn:
+  
+    
+  if (is_kind(e.type(), AlgebraicNodeType::Pow)) { return make_pow(args[0], args[1]);
+    
+  }
+  else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
       if (is_custom_function(e)) return custom_function(custom_function_name(e), args);
       return make_fn(e.fn_kind(), args);
-    case NodeType::List: return list(args);
+    
+  }
+  else if (is_kind(e.type(), StructuralNodeType::List)) { return list(args);
 
-    case NodeType::Rational:
-
-    case NodeType::Symbol:
-
-    case NodeType::Constant:
-
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default: return e;
+    
+  }
+  else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;
+  
   }
 }
 
@@ -691,7 +633,7 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
       const Expression node = stack.back();
       stack.pop_back();
       if (node.is_null()) continue;
-      if (node.type() == NodeType::Add) {
+      if (node.type() == identity_of(AlgebraicNodeType::Add)) {
         for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
           stack.push_back(ast_arg_at(node, ast_arg_i));
         continue;
@@ -714,7 +656,7 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
         collection.terms.push_back(OdeClassifyTerm{false, -1, number(1)});
         continue;
       }
-      if (term.type() == NodeType::Mul) {
+      if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
         const auto factors = ode_classify_collect_factors(term);
         Expression coefficient;
         bool kind_set = false;
@@ -1155,7 +1097,7 @@ bool ode_classify_peel_first_order_chain(const Expression& node, const Expressio
     }
     cur = ast_arg_at(cur, 0);
   }
-  if (!(cur.type() == NodeType::Symbol &&
+  if (!(cur.type() == identity_of(AtomicNodeType::Symbol) &&
         cur.symbol_identity() == dependent.symbol_identity()))
     return false;
   *order_out = total;
@@ -1183,7 +1125,7 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
     const Expression node = stack.back();
     stack.pop_back();
     if (node.is_null()) continue;
-    if (node.type() == NodeType::Add) {
+    if (node.type() == identity_of(AlgebraicNodeType::Add)) {
       for (std::size_t i = 0; i < ast_arg_count(node); ++i) stack.push_back(ast_arg_at(node, i));
       continue;
     }
@@ -1201,7 +1143,7 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
       shape.coeff = number(1);
       continue;
     }
-    if (term.type() == NodeType::Mul) {
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
       const auto factors = ode_classify_collect_factors(term);
       int deriv_factors = 0;
       long long deriv_order = 0;
@@ -1348,7 +1290,7 @@ bool ode_classify_split_xy(const Expression& summand, const Expression& variable
  */
 std::vector<Expression> ode_classify_flatten_add(const Expression& e) {
   std::vector<Expression> out;
-  if (e.type() == NodeType::Add) {
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
     for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
       const auto kids = ode_classify_flatten_add(ast_arg_at(e, i));
       out.insert(out.end(), kids.begin(), kids.end());
@@ -1488,10 +1430,10 @@ bool ode_classify_try_bernoulli(const Expression& slope, const Expression& depen
         break;
       }
       dep_seen = true;
-      if (factor.type() == NodeType::Symbol) {
+      if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
         power = Rational{1};
-      } else if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2u &&
-                 ast_arg_at(factor, 0).type() == NodeType::Symbol &&
+      } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2u &&
+                 ast_arg_at(factor, 0).type() == identity_of(AtomicNodeType::Symbol) &&
                  ast_arg_at(factor, 0).symbol_identity() == dependent.symbol_identity()) {
         const auto exp = ast_arg_at(factor, 1).try_rational();
         if (!exp) {

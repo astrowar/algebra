@@ -162,7 +162,7 @@ struct DenominatorShape {
 std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
   std::optional<AtomId> found;
   for (const auto& [key, expr] : atoms) {
-    if (expr.type() != NodeType::Symbol) continue;
+    if (expr.type() != identity_of(AtomicNodeType::Symbol)) continue;
     const AtomId id = atom_intern(key);
     if (found && *found != id) return std::nullopt;   // multiplas variaveis: ambiguo
     found = id;
@@ -180,7 +180,7 @@ std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
 std::optional<DenominatorShape> linear_shape(const Expression& denominator,
                                              AtomId var, const AtomMap& atoms) {
   std::vector<Expression> raw;
-  canon_flatten(denominator, NodeType::Mul, raw);
+  canon_flatten(denominator, identity_of(AlgebraicNodeType::Mul), raw);
   if (raw.empty()) return std::nullopt;
   DenominatorShape shape;
   CanonBudget budget{kWorkBudget};

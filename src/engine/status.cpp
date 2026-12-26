@@ -287,8 +287,10 @@ bool operation_is_stub(Operation operation) {
     case Operation::SeriesExpansion:
     case Operation::EvaluateNumeric:
     case Operation::Transform:
+    
     default:
       return false;
+  
   }
 }
 

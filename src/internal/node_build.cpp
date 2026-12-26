@@ -79,7 +79,7 @@ void push_operand(const MutableNode& node, const Expression& operand,
  * @param type Tipo do nó a criar.
  * @return Handle mutável do novo nó.
  */
-MutableNode new_node(NodeType type) {
+MutableNode new_node(NodeIdentity type) {
   /* [NODE-UNION] O construtor tipado placement-new o membro ativo do pedido — fábricas
    * continuam atribuindo campos SOBRE membro já-construído (mesma forma do layout antigo).
    * [INTRUSIVE-RC] Uma única alocação [rc=1][Node] substitui make_shared (sem controle block). */

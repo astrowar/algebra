@@ -28,7 +28,7 @@ SeriesData asymptotic_series(const Expression& expression, const Expression& var
   data.order = order;
   if (order < 0) { data.failure = FailureKind::InvalidArgument; return data; }
   if (order > 64) { data.failure = FailureKind::ResourceLimit; return data; }
-  if (expression.is_null() || variable.type() != NodeType::Symbol) {
+  if (expression.is_null() || variable.type() != identity_of(AtomicNodeType::Symbol)) {
     data.failure = FailureKind::InvalidArgument; return data;
   }
   if (order == 0) return data;
@@ -41,18 +41,18 @@ SeriesData asymptotic_series(const Expression& expression, const Expression& var
   std::function<Expression(const Expression&)> flatten_towers = [&](const Expression& e) -> Expression {
     // Add/Mul/Pow via rebuild(); Fn de catálogo via make_fn (rebuild perde FnKind);
     // funções customizadas e demais tipos ficam intactos.
-    if (e.type() != NodeType::Add && e.type() != NodeType::Mul && e.type() != NodeType::Pow &&
-        !(e.type() == NodeType::Fn && !is_custom_function(e)))
+    if (e.type() != identity_of(AlgebraicNodeType::Add) && e.type() != identity_of(AlgebraicNodeType::Mul) && e.type() != identity_of(AlgebraicNodeType::Pow) &&
+        !(e.type() == identity_of(FunctionalNodeType::Fn) && !is_custom_function(e)))
       return e;
     std::vector<Expression> rebuilt;
     const std::size_t n = ast_arg_count(e);
     for (std::size_t i = 0; i < n; ++i) rebuilt.push_back(flatten_towers(ast_arg_at(e, i)));
-    if (e.type() == NodeType::Pow && n == 2) {
+    if (e.type() == identity_of(AlgebraicNodeType::Pow) && n == 2) {
       if (const auto outer = rebuilt.back().try_rational())
         if (const auto tower = canon_tower_read(make_pow(rebuilt.front(), rebuilt.back()), *outer))
           return make_pow(tower->first, canon_rat_expr(tower->second));
     }
-    return e.type() == NodeType::Fn ? make_fn(e.fn_kind(), rebuilt) : rebuild(e.type(), rebuilt);
+    return e.type() == identity_of(FunctionalNodeType::Fn) ? make_fn(e.fn_kind(), rebuilt) : rebuild(e.type(), rebuilt);
   };
   const Expression flat = flatten_towers(substituted);
   SeriesData inner = series(flat, u, order, number(0));
@@ -84,7 +84,7 @@ SeriesData multivariate_series(const Expression& expression,
   data.expansion_point = number(0);
   data.order = order;
   for (const Expression& var : variables)
-    if (var.type() != NodeType::Symbol) {
+    if (var.type() != identity_of(AtomicNodeType::Symbol)) {
       data.failure = FailureKind::InvalidArgument;
       return data;
     }
@@ -108,7 +108,7 @@ SeriesData multivariate_series(const Expression& expression,
   // Átomos transcendentes (Fn: sin, exp…) não são polinômio: rejeita em vez de tratar
   // sin(x) como monômio de grau 0 e publicar a entrada como "série".
   for (const auto& atom_entry : registry)
-    if (atom_entry.second.type() == NodeType::Fn) {
+    if (atom_entry.second.type() == identity_of(FunctionalNodeType::Fn)) {
       data.failure = FailureKind::NotSupported;
       return data;
     }
@@ -134,7 +134,7 @@ bool is_polynomial_in(const Expression& e) {
   const auto poly = canon_polynomial(e, Assumptions{}, budget, &registry);
   if (!poly) return false;
   for (const auto& atom_entry : registry)
-    if (atom_entry.second.type() == NodeType::Fn) return false;
+    if (atom_entry.second.type() == identity_of(FunctionalNodeType::Fn)) return false;
   return true;
 }
 
@@ -146,11 +146,11 @@ bool is_polynomial_in(const Expression& e) {
  * @return True somente para essas duas formas.
  */
 bool is_gamma_of_index(const Expression& e, const Expression& index, long long shift) {
-  if (e.type() != NodeType::Fn || e.fn_kind() != FnKind::Gamma || ast_arg_count(e) != 1) return false;
+  if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Gamma || ast_arg_count(e) != 1) return false;
   const Expression arg = ast_arg_at(e, 0);
   if (shift == 0) return expr_equal(arg, index);
   // index + 1 — fold_exact pode publicar add(1, index) ou add(index, 1).
-  if (arg.type() != NodeType::Add || ast_arg_count(arg) != 2) return false;
+  if (arg.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(arg) != 2) return false;
   const auto is_one = [](const Expression& e) {
     const auto v = int_literal(e);
     return v && *v == 1;
@@ -198,7 +198,7 @@ Expression inv_abs_rational(const Rational& value) {
 RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, const Expression& index,
                                                 const Assumptions& hypotheses) {
   (void)hypotheses;  // c simbólico hoje ⇒ unknown (ver header)
-  if (coefficient.is_null() || index.type() != NodeType::Symbol) {
+  if (coefficient.is_null() || index.type() != identity_of(AtomicNodeType::Symbol)) {
     RadiusOfConvergenceResult refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
@@ -211,12 +211,12 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
     return radius_decided(number(1), RadiusDecision::RatioTest);  // a_k constante ≠ 0: razão → 1
 
   std::vector<Expression> factors;
-  canon_flatten(folded, NodeType::Mul, factors);
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
 
   // Fatorial: gamma(k) = (k−1)!, gamma(k+1) = k! ⇒ razão → ∞ (R = 0); inverso ⇒ R = ∞.
   bool has_factorial = false, has_inv_factorial = false;
   for (const Expression& factor : factors) {
-    if (factor.type() == NodeType::Pow && ast_arg_count(factor) == 2) {
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto expo = int_literal(ast_arg_at(factor, 1));
       if (expo && *expo == -1 &&
           (is_gamma_of_index(ast_arg_at(factor, 0), index, 0) ||
@@ -231,7 +231,7 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
 
   // c^k · polinômio(k), c racional literal ⇒ R = 1/|c|.
   for (const Expression& factor : factors) {
-    if (factor.type() != NodeType::Pow || ast_arg_count(factor) != 2 ||
+    if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2 ||
         !expr_equal(ast_arg_at(factor, 1), index))
       continue;
     const auto c = ast_arg_at(factor, 0).try_rational();

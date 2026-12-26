@@ -140,7 +140,7 @@ static int symmath_suite_calculus_blocked_cause() {
   check(std::string(buffer) == "mul(mul(2,x),y)",
         "golden do gradiente preservado byte-a-byte ('mul(mul(2,x),y)')");
   // controle DIFF-OP: átomo Derivative indeterminável mantém seu canal dedicado
-  Expression dy = rebuild(NodeType::Derivative, {y, list({number(1)})});
+  Expression dy = rebuild(identity_of(CalculusNodeType::Derivative), {y, list({number(1)})});
   GradientResult d = gradient(make_mul({dy, x}), xy);
   check(d.failure == FailureKind::InvalidArgument &&
             lit_eq(d.reason, "derivative_chain_undetermined") &&

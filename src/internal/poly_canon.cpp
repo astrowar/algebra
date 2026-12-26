@@ -141,8 +141,9 @@ bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
  * @return Falso quando o tipo não é uma folha suportada, sem escrever nenhum byte.
  */
 bool append_leaf_key(const Expression& expr, std::string& out) {
-  switch (expr.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
       const Rational r = expr.rational_value();
       out += 'R';
       out += r.numerator().to_decimal();
@@ -150,53 +151,36 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
       out += r.denominator().to_decimal();
       return true;
     }
-    case NodeType::Symbol:
-    case NodeType::Constant: {
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant)) { {
       const Identifier id = expr.symbol_identity();
-      out += expr.type() == NodeType::Symbol ? 'S' : 'C';
+      out += expr.type() == identity_of(AtomicNodeType::Symbol) ? 'S' : 'C';
       out += '#';
       out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
       out += '@';
       out += std::to_string(static_cast<int>(id.origin()));
       return true;
     }
-    case NodeType::Numeric:
+    
+  }
+  else if (is_kind(expr.type(), NumericNodeType::Approximate)) {
       out += "N#";
       append_numeric_bits(expr.numeric_payload(), out);
       return true;
-    case NodeType::Extended:
+    
+  }
+  else if (is_kind(expr.type(), NumericNodeType::Extended)) {
       out += "X#";
       out += std::to_string(static_cast<int>(extended_kind_of(expr)));
       return true;
 
-    case NodeType::Add:
-
-    case NodeType::Mul:
-
-    case NodeType::Pow:
-
-    case NodeType::Fn:
-
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), AlgebraicNodeType::Add, NumericNodeType::Complex)) {
       return false;
   }
+  return false;  // demais identidades: folha não suportada
 }
 
 /**
@@ -207,8 +191,8 @@ bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
                      std::string& out) {
   if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return false;
   const auto type = expr.type();
-  out += std::to_string(static_cast<int>(type));
-  if (type == NodeType::Fn) {
+  out += std::to_string((static_cast<int>(type.family) << 16) | static_cast<int>(type.subtype));
+  if (type == identity_of(FunctionalNodeType::Fn)) {
     // Fn carrega DOIS discriminantes além do tipo: catálogo (enum) e identidade de usuário.
     out += '#';
     out += std::to_string(static_cast<int>(expr.fn_kind()));
@@ -390,7 +374,7 @@ CanonPoly prune_zero(CanonPoly poly) {
 std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
                                    CanonAtoms* registry) {
   const auto type = expr.type();
-  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+  if (type != identity_of(AtomicNodeType::Symbol) && type != identity_of(AtomicNodeType::Constant) && type != identity_of(FunctionalNodeType::Fn))
     return std::nullopt;   // gate histórico de atom_key, preservado
   const auto atom = derive_atom_id(expr, budget, registry);
   if (!atom) return std::nullopt;
@@ -443,8 +427,8 @@ std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
  */
 std::optional<Expression> fold_power_of_power(const Expression& base, const Rational& outer,
                                              const Assumptions& assumptions) {
-  if (base.type() != NodeType::Pow || ast_arg_count(base) != 2 ||
-      ast_arg_at(base, 1).type() != NodeType::Rational)
+  if (base.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(base) != 2 ||
+      ast_arg_at(base, 1).type() != identity_of(NumericNodeType::Rational))
     return std::nullopt;
   const Expression inner_base = ast_arg_at(base, 0);
   const Expression inner_exp = ast_arg_at(base, 1);
@@ -465,11 +449,11 @@ std::optional<std::pair<Expression, long long>> pow_normalized(const Expression&
   const Expression base = ast_arg_at(expr, 0);
   const Expression exponent = ast_arg_at(expr, 1);
   const auto direct = rat_is_nonneg_integer(exponent.rational_value());
-  if (exponent.type() == NodeType::Rational && direct) {
+  if (exponent.type() == identity_of(NumericNodeType::Rational) && direct) {
     if (*direct > kMaxMonomialExponent) return std::nullopt;   // trava anti-soufflement
     return std::make_pair(base, *direct);
   }
-  if (exponent.type() != NodeType::Rational) return std::nullopt;
+  if (exponent.type() != identity_of(NumericNodeType::Rational)) return std::nullopt;
   const auto folded = fold_power_of_power(base, exponent.rational_value(), assumptions);
   if (!folded) return std::nullopt;
   const auto merged = rat_is_nonneg_integer(ast_arg_at(*folded, 1).rational_value());
@@ -509,9 +493,9 @@ std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, Cano
  * @return Valor racional exato, ou std::nullopt para outras formas.
  */
 std::optional<Rational> literal_exponent(const Expression& expr) {
-  if (expr.type() == NodeType::Rational) return expr.rational_value();
-  if (expr.type() != NodeType::Pow || ast_arg_count(expr) != 2 ||
-      ast_arg_at(expr, 0).type() != NodeType::Rational)
+  if (expr.type() == identity_of(NumericNodeType::Rational)) return expr.rational_value();
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2 ||
+      ast_arg_at(expr, 0).type() != identity_of(NumericNodeType::Rational))
     return std::nullopt;
   // try_rational OBRIGATORIO: rational_value() devolve 0/1 default para nos nao-Rational e
   // transformaria uma torre de TRES níveis em expoente-zero FABRICADO (pow(2,pow(3,pow(5,2)))
@@ -528,7 +512,7 @@ std::optional<Rational> literal_exponent(const Expression& expr) {
  * @return Polinômio constante, ou std::nullopt quando a base não é literal racional ou o expoente não é inteiro.
  */
 std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
-  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != NodeType::Rational ||
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != identity_of(NumericNodeType::Rational) ||
       !canon_budget_spend(budget, 1))
     return std::nullopt;
   const auto evaluated = literal_exponent(ast_arg_at(expr, 1));
@@ -591,18 +575,22 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Rational: {
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) { {
       const Rational value = expr.rational_value();
       CanonPoly poly;
       if (!value.is_zero()) poly.emplace(MonoKey{}, value);
       return poly;
     }
-    case NodeType::Symbol:
-    case NodeType::Constant:
-    case NodeType::Fn:
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant,
+                     FunctionalNodeType::Fn)) {
       return atom_poly(expr, budget, registry);
-    case NodeType::Complex: {
+    
+  }
+  else if (is_kind(expr.type(), NumericNodeType::Complex)) { {
       // Complex(a,b) com partes RACIONAIS = a + b·I: reusa sum_poly/product_poly
       // e a dobra I² = -1 de canon_poly_mul. Partes não-racionais: ausência
       // honesta (mesma régua das demais formas fora do domínio polinomial).
@@ -616,41 +604,31 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
       if (terms.empty()) return CanonPoly{};
       return sum_poly(terms, assumptions, budget, registry);
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       std::vector<Expression> terms;
-      canon_flatten(expr, NodeType::Add, terms);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
       return sum_poly(terms, assumptions, budget, registry);
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       std::vector<Expression> factors;
-      canon_flatten(expr, NodeType::Mul, factors);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
       return product_poly(factors, assumptions, budget, registry);
     }
-    case NodeType::Pow:
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) {
       return poly_pow(expr, assumptions, budget, registry);
 
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
       return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
   }
+  return std::nullopt;  // demais identidades fora do domínio polinomial
 }
 
 /**
@@ -925,7 +903,7 @@ std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b) {
  */
 std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget) {
   const auto type = atom.type();
-  if (type != NodeType::Symbol && type != NodeType::Constant && type != NodeType::Fn)
+  if (type != identity_of(AtomicNodeType::Symbol) && type != identity_of(AtomicNodeType::Constant) && type != identity_of(FunctionalNodeType::Fn))
     return std::nullopt;   // gate histórico de atom_key, preservado
   const auto id = derive_atom_id(atom, budget, nullptr);
   if (!id) return std::nullopt;
@@ -940,7 +918,7 @@ std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& b
  */
 std::optional<std::pair<Expression, Rational>>
 canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
-  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != NodeType::Pow) return std::nullopt;
+  if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
   const Expression inner = ast_arg_at(expr, 0);
   if (ast_arg_count(inner) != 2) return std::nullopt;
   const auto inner_exp = ast_arg_at(inner, 1).try_rational();
@@ -998,7 +976,7 @@ Expression canon_rat_expr(const Rational& value) {
  * @param flatten_head Head a achatar (Add ou Mul).
  * @param out Vetor de saída com os elementos achatados.
  */
-void canon_flatten(const Expression& expr, NodeType flatten_head, std::vector<Expression>& out) {
+void canon_flatten(const Expression& expr, NodeIdentity flatten_head, std::vector<Expression>& out) {
   if (expr.type() != flatten_head) {
     out.push_back(expr);
     return;
@@ -1013,7 +991,7 @@ namespace {
  * @details Coleta os elementos achatados de uma expressão com parada precoce quando o número de folhas excederia `max`.
  * @return Falso assim que uma folha excederia o teto.
  */
-bool flatten_range_collect(const Expression& expr, NodeType flatten_head,
+bool flatten_range_collect(const Expression& expr, NodeIdentity flatten_head,
                            std::vector<Expression>& out, std::size_t max) {
   if (expr.type() != flatten_head) {
     if (out.size() >= max) return false;   // teto estourado: aborta sem tocar no resto
@@ -1032,7 +1010,7 @@ bool flatten_range_collect(const Expression& expr, NodeType flatten_head,
  * @return Elementos achatados somente se o total final está em [min, max]; std::nullopt caso contrário.
  */
 std::optional<std::vector<Expression>> canon_flatten_range(const Expression& expr,
-                                                           NodeType flatten_head,
+                                                           NodeIdentity flatten_head,
                                                            std::size_t min, std::size_t max) {
   if (min > max) return std::nullopt;
   std::vector<Expression> out;
@@ -1226,9 +1204,9 @@ struct PowGroup {
  * @return Par (base, expoente), ou std::nullopt fora dessas formas.
  */
 std::optional<std::pair<Expression, Rational>> rational_pow_parts(const Expression& factor) {
-  if (factor.type() == NodeType::Symbol || factor.type() == NodeType::Constant)
+  if (factor.type() == identity_of(AtomicNodeType::Symbol) || factor.type() == identity_of(AtomicNodeType::Constant))
     return std::make_pair(factor, Rational{1});
-  if (factor.type() != NodeType::Pow) return std::nullopt;
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow)) return std::nullopt;
   if (ast_arg_count(factor) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(factor, 1).try_rational();
   if (!exponent) return std::nullopt;
@@ -1302,7 +1280,7 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
     if (value && value->sign() > 0) return CanonRatForm{CanonPoly{}, poly_one()};
   }
   const auto exponent_opt = ast_arg_count(expr) == 2 &&
-                                ast_arg_at(expr, 1).type() == NodeType::Rational
+                                ast_arg_at(expr, 1).type() == identity_of(NumericNodeType::Rational)
                                 ? rat_is_integer_exp(ast_arg_at(expr, 1).rational_value())
                                 : std::nullopt;
   if (!exponent_opt) {
@@ -1345,56 +1323,46 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
 std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
                                    CanonBudget& budget, CanonAtoms* registry) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
-  switch (expr.type()) {
-    case NodeType::Rational:
+  
+    
+  if (is_kind(expr.type(), NumericNodeType::Rational)) {
       return rat_unit(expr.rational_value());
-    case NodeType::Symbol:
-    case NodeType::Constant:
-    case NodeType::Fn: {
+    
+  }
+  else if (is_any_of(expr.type(), AtomicNodeType::Symbol, AtomicNodeType::Constant,
+                     FunctionalNodeType::Fn)) { {
       const auto atom = atom_poly(expr, budget, registry);
       if (!atom) return std::nullopt;
       return CanonRatForm{*atom, poly_one()};
     }
-    case NodeType::Add: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Add)) { {
       std::vector<Expression> terms;
-      canon_flatten(expr, NodeType::Add, terms);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
       return rat_of_sum(terms, assumptions, budget, registry);
     }
-    case NodeType::Mul: {
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Mul)) { {
       std::vector<Expression> factors;
-      canon_flatten(expr, NodeType::Mul, factors);
+      canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
       // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
       // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
       return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
                             registry);
     }
-    case NodeType::Pow:
+    
+  }
+  else if (is_kind(expr.type(), AlgebraicNodeType::Pow)) {
       return rat_of_pow(expr, assumptions, budget, registry);
 
-    case NodeType::Lambda:
-
-    case NodeType::Apply:
-
-    case NodeType::Hold:
-
-    case NodeType::List:
-
-    case NodeType::Derivative:
-
-    case NodeType::Extended:
-
-    case NodeType::Piecewise:
-
-    case NodeType::Inactive:
-
-    case NodeType::RootOf:
-
-    case NodeType::Complex:
-
-    case NodeType::Numeric:
-    default:
+    
+  }
+  else if (is_any_of(expr.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
       return std::nullopt;   // Numeric/Lambda/Apply/Hold/...: ausência honesta (NS-05)
   }
+  return std::nullopt;  // demais identidades fora do domínio
 }
 
 }  // namespace
@@ -1533,12 +1501,12 @@ bool operator>(const MonoKey& left, const MonoKey& right) { return right < left;
  * @return Verdadeiro para zero puro ou produto com fator zero.
  */
 bool is_zero_term(const Expression& term) {
-  if (term.type() == NodeType::Rational) return term.rational_value().is_zero();
-  if (term.type() == NodeType::Mul) {
+  if (term.type() == identity_of(NumericNodeType::Rational)) return term.rational_value().is_zero();
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> factors;
-    canon_flatten(term, NodeType::Mul, factors);
+    canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
     for (const Expression& factor : factors)
-      if (factor.type() == NodeType::Rational && factor.rational_value().is_zero()) return true;
+      if (factor.type() == identity_of(NumericNodeType::Rational) && factor.rational_value().is_zero()) return true;
   }
   return false;
 }
@@ -1549,7 +1517,7 @@ bool is_zero_term(const Expression& term) {
  */
 std::vector<Expression> flatten_add(const Expression& expr) {
   std::vector<Expression> terms;
-  canon_flatten(expr, NodeType::Add, terms);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
   return terms;
 }
 
@@ -1559,7 +1527,7 @@ std::vector<Expression> flatten_add(const Expression& expr) {
  */
 std::vector<Expression> flatten_mul(const Expression& expr) {
   std::vector<Expression> factors;
-  canon_flatten(expr, NodeType::Mul, factors);
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
   return factors;
 }
 

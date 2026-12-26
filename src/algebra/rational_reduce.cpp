@@ -32,12 +32,12 @@ struct ReduceTerm {
  */
 void collect_product_factors(const Expression& node, ReduceTerm& out) {
   if (!out.ok) return;
-  if (node.type() == NodeType::Mul) {
+  if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t i = 0; i < ast_arg_count(node); ++i)
       collect_product_factors(ast_arg_at(node, i), out);
     return;
   }
-  if (node.type() == NodeType::Pow) {
+  if (node.type() == identity_of(AlgebraicNodeType::Pow)) {
     if (ast_arg_count(node) != 2) { out.ok = false; return; }
     const auto exponent = ast_arg_at(node, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long()) {
@@ -62,7 +62,7 @@ void collect_product_factors(const Expression& node, ReduceTerm& out) {
  * @return Folhas de produto; marca too_big ao exceder a cota de folhas.
  */
 std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
-  if (root.type() == NodeType::Add) {
+  if (root.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> leaves;
     for (std::size_t i = 0; i < ast_arg_count(root); ++i) {
       auto part = distribute_sums(ast_arg_at(root, i), too_big);
@@ -71,7 +71,7 @@ std::vector<Expression> distribute_sums(const Expression& root, bool& too_big) {
     }
     return leaves;
   }
-  if (root.type() == NodeType::Mul) {
+  if (root.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> products{number(1)};
     for (std::size_t i = 0; i < ast_arg_count(root); ++i) {
       auto factors = distribute_sums(ast_arg_at(root, i), too_big);

@@ -33,11 +33,11 @@ std::optional<Expression> relation_to_expression(Relation relation, const Expres
 }
 
 std::optional<Relation> relation_from_expression(const Expression& expression) {
-  if (expression.is_null() || expression.type() != NodeType::Fn) return std::nullopt;
+  if (expression.is_null() || !is_kind(expression.type(), LogicNodeType::Relation)) return std::nullopt;
   if (ast_arg_count(expression) != 2) return std::nullopt;
-  // Relacoes via RelationKind (segunda camada de FnKind::Ev*): mesma
-  // projecao usada em qualquer outro sítio que precise da familia.
-  const auto kind = relation_kind_of(expression.fn_kind());
+  // Relacoes sao nos Logic::Relation: projeta a especie via relation_kind_of.
+  // (And/Or/Not vivem em Logic::LogicalOp e nao chegam aqui.)
+  const auto kind = relation_kind_of(expression);
   if (!kind) return std::nullopt;
   switch (*kind) {
     case RelationKind::Equal: return Relation::Equal;
@@ -46,10 +46,8 @@ std::optional<Relation> relation_from_expression(const Expression& expression) {
     case RelationKind::LessEq: return Relation::LessEqual;
     case RelationKind::Greater: return Relation::Greater;
     case RelationKind::GreaterEq: return Relation::GreaterEqual;
-    case RelationKind::And: case RelationKind::Or: case RelationKind::Not:
-      return std::nullopt;
   }
-  return std::nullopt;  // inatingivel: todos os RelationKind cobertos acima
+  return std::nullopt;  // inatingivel: todas as especies de Relation cobertas acima
 }
 
 bool relation_is_strict(Relation relation) {
@@ -127,17 +125,18 @@ std::optional<InequalitySystem> system_from_expression(const Expression& express
     return system;
   }
   if (ast_arg_count(expression) == 0) return std::nullopt;
-  // Cabeça do agregador: List n-ária OU raiz lógica EvAnd/EvOr (os dois hosts de sistemas).
-  const bool is_list = expression.type() == NodeType::List;
-  const FnKind head = expression.type() == NodeType::Fn ? expression.fn_kind() : FnKind::None;
-  if (!is_list && head != FnKind::EvAnd && head != FnKind::EvOr) return std::nullopt;
+  // Cabeça do agregador: List n-ária OU raiz lógica And/Or (Logic::LogicalOp).
+  const bool is_list = expression.type() == identity_of(StructuralNodeType::List);
+  const auto logic_op = logic_op_of(expression);
+  const bool is_logical = logic_op && (*logic_op == RelationKind::And || *logic_op == RelationKind::Or);
+  if (!is_list && !is_logical) return std::nullopt;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
     const Expression child = ast_arg_at(expression, i);
     const auto constraint = child_is_constraint(child);
     if (!constraint) return std::nullopt;   // tudo-ou-nada: um filho fora invalida o sistema inteiro
     system.constraints.push_back(*constraint);
   }
-  system.op = (!is_list && head == FnKind::EvOr) ? LogicalOperator::Or : LogicalOperator::And;
+  system.op = (!is_list && logic_op && *logic_op == RelationKind::Or) ? LogicalOperator::Or : LogicalOperator::And;
   return system;
 }
 
@@ -151,10 +150,14 @@ std::optional<Expression> system_to_expression(const InequalitySystem& system) {
   }
   if (nodes.size() == 1) return nodes.front();
   if (nodes.empty()) return std::nullopt;
-  // make_fn direto: cond_and/cond_or aceitam apenas initializer_list (aridade literal);
-  // a vetor aqui é o MESMO caminho interno das fábricas (make_relation => make_fn).
-  return make_fn(system.op == LogicalOperator::Or ? FnKind::EvOr : FnKind::EvAnd,
-                 std::move(nodes));
+  // cond_and/cond_or aceitam apenas initializer_list: dobra binária preserva a
+  // aridade 2 (roundtrip exato) e aninha os demais elos à esquerda.
+  Expression combined = nodes.front();
+  for (std::size_t i = 1; i < nodes.size(); ++i) {
+    combined = system.op == LogicalOperator::Or ? cond_or({combined, nodes[i]})
+                                               : cond_and({combined, nodes[i]});
+  }
+  return combined;
 }
 
 // --- operadores inline extraídos do header (declarações ficam no .hpp) ---

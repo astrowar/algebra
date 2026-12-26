@@ -54,17 +54,24 @@ bool resolves_at_rational(const SumOutcome& outcome, const Expression& from, lon
 
 static int symmath_suite_calculus_sum_product() {
   scenario("nos_sum_product_binomiais", [] {
-    const Expression node = value_of(make_sum(make_pow(K(), number(2)), K(), number(1), N()));
+    const Expression node = make_sum(make_pow(K(), number(2)), K(), number(1), N());
+    check(is_kind(node.type(), CalculusNodeType::Sum) &&
+              !is_kind(node.type(), CalculusNodeType::Product),
+          "make_sum: identidade Calculus::Sum (não Product)");
+    const Expression product_node = make_product(K(), K(), number(1), N());
+    check(is_kind(product_node.type(), CalculusNodeType::Product) &&
+              !is_kind(product_node.type(), CalculusNodeType::Sum),
+          "make_product: identidade Calculus::Product (não Sum)");
     check(is_sum_node(node) && sum_term(node) == make_pow(K(), number(2)) &&
               sum_index(node) == K() && sum_lower(node) == number(1) && sum_upper(node) == N(),
           "make_sum: acessores devolvem termo/índice/limites");
     check(format(node).find("sum(") != std::string::npos, "make_sum: formato prefixado sum(...)");
     check(is_binomial(value_of(binomial(N(), K()))) && !is_binomial(make_pow(K(), number(2))),
           "binomial: nó tipado FnKind::Binomial");
-    check(!is_sum_node(value_of(make_product(K(), K(), number(1), N()))) &&
-              is_product_node(value_of(make_product(K(), K(), number(1), N()))),
+    check(!is_sum_node(make_product(K(), K(), number(1), N())) &&
+              is_product_node(make_product(K(), K(), number(1), N())),
           "make_product: discriminador distinto de Sum");
-    EXPECT_REJECT(value_of(make_sum(K(), K(), number(1), Expression())), "make_sum: limite nulo rejeitado");
+    EXPECT_REJECT(make_sum(K(), K(), number(1), Expression()), "make_sum: limite nulo rejeitado");
   });
 
   scenario("somas_finitas_polinomiais", [] {
@@ -223,7 +230,7 @@ static int symmath_suite_calculus_sum_product() {
   });
 
   scenario("somas_multiplas", [] {
-    const Expression inner = value_of(make_sum(make_pow(K(), number(2)), K(), number(1), N()));
+    const Expression inner = make_sum(make_pow(K(), number(2)), K(), number(1), N());
     const std::vector<SumRange> ranges = {SumRange{K(), number(1), N()}, SumRange{Y(), number(1), number(4)}};
     check(resolves_at(evaluate_sum_multi(make_pow(K(), number(2)), ranges), N(), 3, 4 * 14),
           "Σ_{j=1}^4 Σ_{k=1}^n k² = 4·n(n+1)(2n+1)/6 (índice interno primeiro; n=3 ⇒ 56)");
