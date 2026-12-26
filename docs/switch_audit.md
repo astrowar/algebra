@@ -23,7 +23,7 @@ de CCN alta. Build limpa ao final de cada módulo.
 |---|---|---|---|---|---|
 | core | 26 | OK | OK (spot-check: tabelas de nome/categoria) | — | feito |
 | algebra | 34 | OK | OK (arith_fold: cadeia→switch) | — | feito |
-| calculus | 42 | OK | OK (integ_detail, integ_trigpow, integrate: cadeias→switch) | pendente (integrate_definite, integrate_node, evaluate_product) | parcial |
+| calculus | 42 | OK | OK (integ_detail, integ_trigpow, integrate: cadeias→switch) | OK (integrate_node 67→25, evaluate_product 71→15) | parcial (integrate_definite 75) |
 | engine | 12 | OK | OK (status: Operation exaustivo) | — | feito |
 | inequalities | 13 | OK | OK (inequality_solve, transformations: cadeias→switch) | pendente (inequality_solve_impl) | parcial |
 | internal | 10 | OK | OK (spot-check: conditional_rules exaustivo) | — | feito |
@@ -66,9 +66,10 @@ de CCN alta. Build limpa ao final de cada módulo.
 - `integrate.cpp:3040`: `if/else if` sobre `TransPoleVerdict` → switch
   (Pole com guarda `principal_value_opt_in`; Uncertain → recusa nomeada).
 - Subdivisão feita: `integrate_node` 67→25 (prefixo comum + filas
-  Mul/Pow/Fn; prefixo de 5 tentativas estava duplicado entre Mul e Pow).
-- Pendente de subdivisão: `integrate_definite` (CCN 75), `evaluate_product`
-  (71).
+  Mul/Pow/Fn; prefixo de 5 tentativas estava duplicado entre Mul e Pow);
+  `evaluate_product` 71→15 (estágios por família: infinite_upper,
+  geometric, telescoping, linear_gamma, direct).
+- Pendente de subdivisão: `integrate_definite` (CCN 75, 370 linhas).
 
 ### engine
 - `operation_is_stub`: 95 operações listadas explicitamente (5 stubs +

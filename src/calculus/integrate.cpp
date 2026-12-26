@@ -3997,6 +3997,46 @@ IntegrationResult half_line_via_primitive(const Expression& expression, const Ex
   return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
 }
 
+/* Teoremas nomeados antes de qualquer primitiva (ordem historica): quartica
+ * recíproca simétrica, Beta e Euler–Mascheroni. */
+std::optional<IntegrationResult> integrate_definite_named_theorems(const Expression& expression,
+                                                                   const Expression& variable,
+                                                                   const IteratedRange& range) {
+  // [G&R 3.253.4] Teorema nomeado: 1/(1+x⁴) imprópria (simetria x→1/x) — antes de qualquer
+  // primitiva (a indefinida sobre ℚ(√2) segue fora; a definida imprópria fecha aqui).
+  if (const auto quartic = quartic_reciprocal_definite(expression, variable, range))
+    return *quartic;
+  // [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q) sob p, q > 0 (condições viajam).
+  if (const auto beta_result = beta_definite(expression, variable, range))
+    return *beta_result;
+  // [G&R 3.484.5] Euler–Mascheroni: ∫₀^∞ log(x)·e^{−x} dx = −γ. Prova: Γ'(1) = −γ (derivada
+  // de Γ em 1 é a definição de γ); a primitiva Ei(−x) − e^{−x}·log(x) da row_ei_log_exp tem
+  // cauda 0 em +∞ (ei_tail + log dominado) e limite −γ em 0⁺ (Ei(−x) = γ + log x + O(x)).
+  // Só a definida imprópria [0, ∞) — o limite em 0⁺ é o fato γ, fora do oráculo de derivação.
+  if (const auto gamma_result = euler_gamma_definite(expression, variable, range))
+    return *gamma_result;
+  return std::nullopt;
+}
+
+/* [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
+ * DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
+ * gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST). */
+std::optional<IntegrationResult> integrate_definite_symmetric_odd(const Expression& expression,
+                                                                  const IteratedRange& range,
+                                                                  const IntegRun& run) {
+  const auto symmetric = calc_integ::symmetric_odd_value(expression, range, run.assumptions);
+  if (!symmetric) return std::nullopt;
+  IntegrationResult closed_by_symmetry;
+  closed_by_symmetry.status = IntegrationStatus::Closed;
+  closed_by_symmetry.value = *symmetric;                   // number(0) exato, nunca palpite
+  closed_by_symmetry.conditions = run.assumptions;         // carrier: hipóteses consumidas
+  /* [SPRINT-2/F1] A simetria ímpar delega INTEGRABILIDADE à hipótese DECLARADA pelo chamador:
+   * a origem honesta é UserAssumed (nunca prova — Def 9.1: verificar não valida enunciado);
+   * as condições viajam no campo conditions ao lado. */
+  closed_by_symmetry.origin = ProofOrigin::UserAssumed;
+  return closed_by_symmetry;
+}
+
 IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -4008,33 +4048,10 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
-  // [G&R 3.253.4] Teorema nomeado: 1/(1+x⁴) imprópria (simetria x→1/x) — antes de qualquer
-  // primitiva (a indefinida sobre ℚ(√2) segue fora; a definida imprópria fecha aqui).
-  if (const auto quartic = quartic_reciprocal_definite(expression, range.variable, range))
-    return *quartic;
-  // [G&R 3.381] Beta: ∫₀¹ x^{p−1}(1−x)^{q−1} dx = Beta(p, q) sob p, q > 0 (condições viajam).
-  if (const auto beta_result = beta_definite(expression, range.variable, range))
-    return *beta_result;
-  // [G&R 3.484.5] Euler–Mascheroni: ∫₀^∞ log(x)·e^{−x} dx = −γ. Prova: Γ'(1) = −γ (derivada
-  // de Γ em 1 é a definição de γ); a primitiva Ei(−x) − e^{−x}·log(x) da row_ei_log_exp tem
-  // cauda 0 em +∞ (ei_tail + log dominado) e limite −γ em 0⁺ (Ei(−x) = γ + log x + O(x)).
-  // Só a definida imprópria [0, ∞) — o limite em 0⁺ é o fato γ, fora do oráculo de derivação.
-  if (const auto gamma_result = euler_gamma_definite(expression, range.variable, range))
-    return *gamma_result;
-  // [ABSTRACT-S2B] SIMETRIA ESTRUTURAL antes de qualquer primitiva: ∫₋ₐᵃ f = 0 sob odd(f)
-  // DECLARADA (integrabilidade delegada à hypothesis, publicada em conditions). Par NÃO fecha:
-  // gap formal even→2∫₀ᵃ segue ausência-com-motivo (sem nó de integral incomputada no AST).
-  if (const auto symmetric = calc_integ::symmetric_odd_value(expression, range, run.assumptions)) {
-    IntegrationResult closed_by_symmetry;
-    closed_by_symmetry.status = IntegrationStatus::Closed;
-    closed_by_symmetry.value = *symmetric;                      // number(0) exato, nunca palpite
-    closed_by_symmetry.conditions = run.assumptions;        // carrier: hipóteses consumidas
-    /* [SPRINT-2/F1] A simetria ímpar delega INTEGRABILIDADE à hipótese DECLARADA pelo chamador:
-     * a origem honesta é UserAssumed (nunca prova — Def 9.1: verificar não valida enunciado);
-     * as condições viajam no campo conditions ao lado. */
-    closed_by_symmetry.origin = ProofOrigin::UserAssumed;
-    return closed_by_symmetry;
-  }
+  if (const auto named = integrate_definite_named_theorems(expression, range.variable, range))
+    return *named;
+  if (const auto symmetric = integrate_definite_symmetric_odd(expression, range, run))
+    return *symmetric;
   // [DEC-FUT-01] ORDEM DOS GATES: o gate de sonoridade roda ANTES da busca por primitiva. Motivo
   // medido: um integrando cuja primitiva é incapaz (x/(x⁴−7x²+10): quartica sem raiz racional sobre
   // Q) recusava por "sem primitiva" MASCANDO a divergência já provável pelos polos irracionais.
