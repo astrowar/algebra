@@ -573,8 +573,8 @@ Verificação sob sanitizer: `symmath_contract_core` compilado com ASan+UBSan
 `Matrix`/`Piecewise`/`Inactive`/`Apply`/`Derivative`) e cenário `matriz_de_suporte_pontos_chave`
 verificando pontualmente claims da `algorithm_support_matrix.md`.
 
-**Ainda pendentes (decisões, não código):** `esp32/` ainda em `NodeType` (cópia embarcada);
-`docs/nodes_passo2.md`/`docs/nodes_audit.md` untracked (versionamento é decisão do dono).
+**Ainda pendentes (decisões, não código):** `esp32/` ainda em `NodeType` (cópia embarcada — D-15, congelada);
+`docs/nodes_passo2.md`/`docs/nodes_audit.md` versionados em `00ff144b` (D-16 fechada).
 
 ## I. Status pós-correção (worktree, 2026-12-26)
 
@@ -604,7 +604,7 @@ sobre `395860d0`); “teste” = cenário em `tests/node_identity_intrafamiliar_
 | NI-19 | ✅ | `compare_root_of_families` ligado ao dedup de `RootOf` em `ordered_merge` (`solve.cpp`); `n_value(Apply/Piecewise)` com recusas nomeadas `ApplyNotSupported`/`PiecewiseNotSupported`; ausência de `integrate`/`differentiate` de `Piecewise` pinada em teste | `integrate`/`differentiate` de `Piecewise`/`Apply` em solvers não implementados (decisão mantida: pinar recusas primeiro) |
 | NI-20 | ✅ | Invariantes endurecidos: `Lambda` (parâmetros `Symbol`), `Derivative` (ordens inteiras ≥ 0), `Integral`/`Limit`/`Series` (variável `Symbol`; ordem `Series` inteira ≥ 0), `Sum`/`Product` (índice `Symbol`); `Inactive` proibido de `Evaluatable`; `LogicalOp` `And`/`Or` exigem aridade ≥ 2; `Matrix` vazia rejeitada; `Piecewise` `arity >= 2` já é suficiente (pares + `otherwise` opcional, forma não ambígua); `rebuild()` documentado como escape hatch sem checagem (checagem vive em `deserialize_expression`) | — |
 | NI-21 | ✅ | Documentado e testado: `head(Lambda)` é `Structural` vs `head(Apply(Lambda))` é `Functional`; `headed("add", …)` casa cabeças estruturais por nome de subtipo no casamento (sem tocar `head_identifier`, usado por `head_swap`); `beta_once` parcial já documentado em `term_apply.hpp` | — |
-| NI-22 | ✅ | `docs/nodes.md` sem a seção contraditória; `algorithm_support_matrix.md`/`bound_variables.md`/`node_properties.md` alinhados; `switch_audit.md` com nota pós-migração (178 `switch` em `src/`+`include/`); `format::dump` com `else` terminal rotulado; `Integral` mantém `intg` (rótulo canônico do `format()`, roundtrip testado) | `esp32/` ainda `NodeType` (cópia embarcada, fora do escopo); `nodes_passo2.md`/`nodes_audit.md` untracked (versionamento é decisão do dono) |
+| NI-22 | ✅ | `docs/nodes.md` sem a seção contraditória; `algorithm_support_matrix.md`/`bound_variables.md`/`node_properties.md` alinhados; `switch_audit.md` com nota pós-migração (178 `switch` em `src/`+`include/`); `format::dump` com `else` terminal rotulado; `Integral` mantém `intg` (rótulo canônico do `format()`, roundtrip testado) | `esp32/` ainda `NodeType` (cópia embarcada, fora do escopo); `nodes_passo2.md`/`nodes_audit.md` versionados em `00ff144b` (D-16 fechada) |
 | NI-23 | ✅ | `sign_of`: `Approximate` por `numeric_payload()` e `π`/`e` positivos; `Pow` racional p/q (p par → `NonNegative`); `rat_of`: ramo `Complex` espelhando `canon_polynomial` (teste via `canon_rational_form`); `differentiate` de `Integral` arity 4 (FTC/Leibniz); `collect_ids`/`collect_symbol_leaves` migradas para `free_symbols_of` (binder-aware); `expand_all` documentado como Add/Mul/Pow (`expand.hpp`) | `n_value` ignora `digits` (correto — erro zero) |
 | NI-24 | ✅ | `free_symbol_ids` migrada para `free_symbols_of` (binder-aware); bordas `Approximate` aceitas em `solver::definite_integral` e `numeric::digitize_bound`; `collect_ids` e `collect_symbol_leaves` migradas para `free_symbols_of` | — |
 
