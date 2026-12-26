@@ -36,6 +36,12 @@ static void test_infix_goldens(void) {
   golden("mul(log(x),x)", "log(x) * x");
   golden("[1,2]", "[1,2]");
   golden("(a+b)", "(a+b)"); /* grupo explicito da origem sobrevive */
+  /* [REGRESSAO] Produto de puros sinais: mul(-1,1) deve imprimir '-1' e mul(-1,0)
+   * '0' — antes o descarta de '1'/'-1' deixava um '-' solto (adjugate([[2,1],[1,2]])
+   * saía 'list(list(2,-),...)' e adjugate(I) 'list(list(1,-0),...)'). */
+  golden("mul(-1,1)", "-1");
+  golden("mul(-1,0)", "0");
+  golden("mul(1,1)", "1");
 }
 
 /* Soma dentro de soma e produto dentro de produto sao associativos: sem parentese de ruido. */

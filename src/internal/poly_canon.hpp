@@ -134,6 +134,17 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
                                           CanonBudget& budget, CanonAtoms* registry);
 
 /**
+ * @details Variante opt-in: potências de expoente RACIONAL não inteiro (ex.: x^(1/2), x^(-1), 2^(1/2))
+ * viram ÁTOMOS OPAcos de monômio único, em vez de nullopt — homomorfismo de substituição sound
+ * (sem nenhuma identidade de potência além da igualdade estrutural). Usada pela rota simbólica
+ * do det (linalg); o default (false) preserva o domínio polinomial de expand/factor/equivalence.
+ * @return Polinômio canônico, ou std::nullopt quando a forma não é polynomializável ou o orçamento se esgota.
+ */
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget, CanonAtoms* registry,
+                                          bool radical_powers_as_atoms);
+
+/**
  * @details Soma dois polinômios canônicos, somando coeficientes de monômios comuns.
  */
 CanonPoly canon_poly_add(const CanonPoly& left, const CanonPoly& right);

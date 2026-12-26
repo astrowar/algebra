@@ -341,7 +341,8 @@ InverseResult rational_inverse(const detail::RatGrid& grid) {
 
 using PolyGrid = std::vector<std::vector<CanonPoly>>;
 
-constexpr long long kMat03MaxDim = 3;   // n > 3: gap documentado (custo combinatório vs flash)
+constexpr long long kMat03MaxDim = 7;   // expansao de cofatores: ordem > 7 fora; ordem 5+ densa
+                                        // esgota o orcamento e recusa honestamente (nunca palpite)
 constexpr std::size_t kMat03Budget = 8192;
 
 /**
@@ -359,7 +360,7 @@ struct Mat03Canon {
 };
 
 /**
- * @details Canonicaliza uma matriz quadrada de ordem 1..3 com entradas Rational|Symbol.
+ * @details Canonicaliza uma matriz quadrada de ordem 1..kMat03MaxDim com entradas Rational|Symbol.
  * @return Mat03Canon, ou nullopt fora do domínio ou do teto.
  */
 std::optional<Mat03Canon> mat03_canonicalize(const Matrix& matrix) {
@@ -1213,8 +1214,9 @@ InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
 
 /**
  * @details Calcula o determinante simbólico por cofatores sobre CanonPoly.
- * @return Determinante, ou nullopt se ordem fora de 1..3 ou entrada não polynomializável.
- * @note Átomos opacos (sin(x)) são sound como variáveis.
+ * @return Determinante, ou nullopt se ordem fora de 1..kMat03MaxDim ou entrada não polynomializável.
+ * @note Átomos opacos (sin(x)) são sound como variáveis; potências de expoente racional
+ * não inteiro (sqrt(x), x^(-1)) entram como átomos opacos via radical_powers_as_atoms.
  */
 std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
   const long long n = matrix.rows();
@@ -1225,7 +1227,7 @@ std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
     std::vector<CanonPoly> line;
     for (long long column = 0; column < n; ++column) {
       auto cell = canon_polynomial(value_of(matrix.at(row + 1, column + 1)), Assumptions{},
-                                   canon.budget, &canon.atoms);
+                                   canon.budget, &canon.atoms, true);
       if (!cell) return std::nullopt;
       line.push_back(std::move(*cell));
     }

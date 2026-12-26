@@ -109,12 +109,38 @@ void test_subspaces() {
         "[LINALG] nullspace da matriz zero é o espaço todo");
 }
 
+void test_symbolic_radical_and_order() {
+  group("la04_simb_radical_ordem");
+  // [RADICAL-ATOMO] det simbólico com entradas de expoente racional: x^(1/2) como
+  // átomo opaco => det([[s,1],[1,s]]) = s^2 - 1 (homomorfismo sound, sem identidade extra).
+  const Expression s = make_pow(symbol("x"), rational(1, 2));
+  const Matrix rad = value_of(Matrix::from_rows({{s, number(1)}, {number(1), s}}));
+  const auto det_rad = determinant(rad);
+  // Comparação estrutural (equivalent não prova átomos radicais: canon_polynomial sem o flag).
+  check(!det_rad.failed() && format(det_rad.value) == format(make_add({make_pow(s, number(2)), number(-1)})),
+        "[LINALG] det([[x^(1/2),1],[1,x^(1/2)]]) == (x^(1/2))^2 - 1");
+  // Ordem simbólica até 7 (teto kMat03MaxDim): diagonal 7x7 -> produto das diagonais.
+  std::vector<Vector> diag7;
+  for (int i = 0; i < 7; ++i) {
+    Vector line;
+    for (int j = 0; j < 7; ++j) line.push_back(i == j ? symbol("v" + std::to_string(i)) : number(0));
+    diag7.push_back(std::move(line));
+  }
+  const auto det7 = determinant(value_of(Matrix::from_rows(diag7)));
+  check(!det7.failed(), "[LINALG] det diagonal simbólico 7x7 é resolvido (antes teto 3 recusava)");
+  // Expoente simbólico continua fora do domínio: recusa honesta, nunca palpite.
+  const Matrix sym_exp = value_of(Matrix::from_rows({{make_pow(symbol("x"), symbol("y")), number(1)},
+                                                     {number(1), symbol("x")}}));
+  check(determinant(sym_exp).failed(), "[LINALG] det com expoente simbólico x^y recusado");
+}
+
 }  // namespace
 
 int symmath_suite_linalg_subspaces() {
   scenario("rank_permanente_adjudante", test_rank_permanent_adjugate);
   scenario("minor_cofactor", test_minor_cofactor);
   scenario("subespacos", test_subspaces);
+  scenario("simb_radical_ordem", test_symbolic_radical_and_order);
   return report("linalg_subspaces OK");
 }
 

@@ -712,6 +712,15 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
   bool negative = mul_is_negative(a, idx) != negate;
   bool first = true;
   collect_mul_factors(a, idx, kids, &n);
+  for (i = 0; i < n; i++) {
+    /* Fator zero absorve o produto: imprimir '0', nunca '-0' (medido:
+     * adjugate([[1,0],[0,1]]) saía 'list(list(1,-0),...)'). */
+    if (a->nodes[kids[i]].kind == PK_NUM && a->nodes[kids[i]].len == 1u &&
+        a->src[a->nodes[kids[i]].off] == '0') {
+      sm_buf_ch(out, '0');
+      return;
+    }
+  }
   if (negative) {
     sm_buf_ch(out, '-');
   }
@@ -732,6 +741,12 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
       emit_node(a, k, KID_MUL, out, depth + 1u);
       first = false;
     }
+  }
+  if (first) {
+    /* Nenhum fator sobreviveu aos skips de '1'/'-1' (ex.: mul(-1, 1) vindo de
+     * negated(1) em cofactor/adjugate): imprimir o valor residual, nunca um
+     * '-' solto (medido: adjugate([[2,1],[1,2]]) saía 'list(list(2,-),...)'). */
+    sm_buf_ch(out, '1');
   }
 }
 

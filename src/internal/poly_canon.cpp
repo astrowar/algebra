@@ -15,6 +15,7 @@
 #include "symmath/core/constants.hpp"   // imaginary_unit: átomo I do caso Complex
 #include "symmath/core/identifier.hpp"
 #include "internal/ast_args.hpp"
+#include "internal/rat_detail.hpp"   // literal_rational_of: expoente literal dobrável (ex.: mul(1,pow(2,-1)) do adapter)
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -450,10 +451,10 @@ std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
  */
 std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
                                   const Assumptions& assumptions, CanonBudget& budget,
-                                  CanonAtoms* registry) {
+                                  CanonAtoms* registry, bool radical_powers_as_atoms) {
   CanonPoly acc;
   for (const Expression& term : terms) {
-    const auto part = canon_polynomial(term, assumptions, budget, registry);
+    const auto part = canon_polynomial(term, assumptions, budget, registry, radical_powers_as_atoms);
     if (!part) return std::nullopt;
     acc = canon_poly_add(acc, *part);
   }
@@ -466,10 +467,10 @@ std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
  */
 std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
                                       const Assumptions& assumptions, CanonBudget& budget,
-                                      CanonAtoms* registry) {
+                                      CanonAtoms* registry, bool radical_powers_as_atoms) {
   CanonPoly acc = poly_one();
   for (const Expression& factor : factors) {
-    const auto part = canon_polynomial(factor, assumptions, budget, registry);
+    const auto part = canon_polynomial(factor, assumptions, budget, registry, radical_powers_as_atoms);
     if (!part) return std::nullopt;
     // SOMENTE com todos os fatores validados o zero pode absorver: pular a checagem dos
     // demais proveria 0*(1/x) == 0 — mentira de domínio (a forma fora do polinômio deixa
@@ -592,10 +593,25 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
  * @return Polinômio, ou std::nullopt quando x^0 com base simbólica carece de Nonzero declarado ou a forma está fora do domínio.
  */
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
-                                  CanonBudget& budget, CanonAtoms* registry) {
+                                  CanonBudget& budget, CanonAtoms* registry,
+                                  bool radical_powers_as_atoms) {
   if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
   const auto normalized = pow_normalized(expr, assumptions);
-  if (!normalized) return std::nullopt;
+  if (!normalized) {
+    // [RADICAL-ATOMO] Opt-in: expoente literal-racional não inteiro (x^(1/2), x^(-1),
+    // 2^(1/2)) vira átomo opaco do próprio nó Pow — igualdade só estrutural, sem nenhuma
+    // identidade de potência. literal_rational_of resolve tanto o nó Rational quanto a
+    // forma dobrável do adapter (mul(1,pow(2,-1))). Expoente não literal continua nullopt.
+    if (radical_powers_as_atoms && ast_arg_count(expr) == 2 &&
+        detail::literal_rational_of(ast_arg_at(expr, 1)).has_value()) {
+      const auto atom = derive_atom_id(expr, budget, registry);
+      if (!atom) return std::nullopt;
+      CanonPoly poly;
+      poly.emplace(mono_single(*atom), rat_one());
+      return poly;
+    }
+    return std::nullopt;
+  }
   // [DEC-09=A, docs/archive/questionario_decisoes.md, §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
   // sem hipótese é AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — coerência com o gate de
   // literais EQU-002). Base literal não passa por aqui: constant_pow/rat_pow_integer seguem
@@ -603,7 +619,7 @@ std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& ass
   if (normalized->second == 0 && has_free_symbol(normalized->first) &&
       !assumptions.has_nonzero(normalized->first))
     return std::nullopt;
-  const auto base = canon_polynomial(normalized->first, assumptions, budget, registry);
+  const auto base = canon_polynomial(normalized->first, assumptions, budget, registry, radical_powers_as_atoms);
   if (!base) return std::nullopt;
   return int_pow(*base, normalized->second, budget);
 }
@@ -635,6 +651,16 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
  */
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry) {
+  return canon_polynomial(expr, assumptions, budget, registry, false);
+}
+
+/**
+ * @details Normaliza uma expressão como polinômio, registrando cada átomo visitado quando o registro não é nulo.
+ * @return Polinômio canônico, ou std::nullopt quando a forma não é polynomializável ou o orçamento se esgota.
+ */
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          CanonBudget& budget, CanonAtoms* registry,
+                                          bool radical_powers_as_atoms) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (expr.type().family) {
@@ -658,7 +684,7 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
           if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
           if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
           if (terms.empty()) return CanonPoly{};
-          return sum_poly(terms, assumptions, budget, registry);
+          return sum_poly(terms, assumptions, budget, registry, radical_powers_as_atoms);
         }
         case NumericNodeType::Approximate:
           return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
@@ -680,15 +706,15 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
         case AlgebraicNodeType::Add: {
           std::vector<Expression> terms;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-          return sum_poly(terms, assumptions, budget, registry);
+          return sum_poly(terms, assumptions, budget, registry, radical_powers_as_atoms);
         }
         case AlgebraicNodeType::Mul: {
           std::vector<Expression> factors;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-          return product_poly(factors, assumptions, budget, registry);
+          return product_poly(factors, assumptions, budget, registry, radical_powers_as_atoms);
         }
         case AlgebraicNodeType::Pow:
-          return poly_pow(expr, assumptions, budget, registry);
+          return poly_pow(expr, assumptions, budget, registry, radical_powers_as_atoms);
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count: break;
       }
