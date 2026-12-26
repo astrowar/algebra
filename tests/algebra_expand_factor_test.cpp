@@ -294,6 +294,54 @@ void test_factor_terms_a04() {
         "termo sem x bloqueia a extração (GCD = 1)");
 }
 
+// --- [D-06] factor_list_report: canal de recusa de factor_list ---------------------------------
+// O report carrega as MESMAS entradas de factor_list() em sucesso (failure None, reason nullptr)
+// e nomeia cada recusa. Decisão de zero pinada: entrada zero é RECUSA nomeada
+// ("zero_polynomial_has_no_factors"), não sucesso-vazio — a lista vazia não representa 0;
+// factor_list() preserva o vetor vazio via delegação (pins G11 acima intactos).
+void test_factor_list_report_d06() {
+  const Expression t1 = add({pow(X(), 2), neg(mul({N(5), X()})), N(6)});
+  const FactorListReport ok = factor_list_report(t1);
+  const std::vector<FactorEntry> pure = factor_list(t1);
+  bool entries_agree = ok.entries.size() == pure.size() && !ok.entries.empty();
+  for (std::size_t i = 0; entries_agree && i < ok.entries.size(); ++i)
+    entries_agree = ok.entries[i].exponent == pure[i].exponent &&
+                    expr_equal(ok.entries[i].base, pure[i].base);
+  check(entries_agree, "D-06: factor_list_report entradas == factor_list entradas (elemento a elemento)");
+  check(ok.failure == FailureKind::None && ok.reason == nullptr,
+        "D-06: sucesso de factor_list_report é failure None + reason nullptr");
+  check(has_entry(ok.entries, sub(X(), N(2)), 1) && has_entry(ok.entries, sub(X(), N(3)), 1),
+        "D-06: report de x^2-5x+6 carrega (x-2) e (x-3)");
+  // Recusas de normalização: não-polinomial / x^x / 1/x / nulo — motivo canônico, entradas vazias.
+  // (sin(x) NÃO recusa: o normalizador canônico trata sin(x) como átomo — como x²−2, um único
+  // fator primitivo em sucesso, comportamento legado preservado pela delegação.)
+  const std::vector<std::pair<const char*, Expression>> refusals = {
+      {"x^x", pow(X(), X())}, {"1/x", pow(X(), N(-1))}, {"null", Expression()},
+  };
+  const Expression sine = make_fn(fn_kind_of("sin"), {X()});
+  const FactorListReport sine_report = factor_list_report(sine);
+  check(sine_report.failure == FailureKind::None && sine_report.reason == nullptr &&
+            sine_report.entries.size() == 1 && sine_report.entries[0].exponent == 1 &&
+            equivalent(sine_report.entries[0].base, sine),
+        "D-06: sin(x) é átomo canônico — sucesso com um único fator (não recusa de normalização)");
+  for (const auto& [label, input] : refusals) {
+    const FactorListReport refused = factor_list_report(input);
+    check(refused.entries.empty() && refused.failure == FailureKind::InvalidArgument &&
+              refused.reason != nullptr &&
+              std::string(refused.reason) == "outside_polynomial_domain",
+          std::string("D-06: factor_list_report recusa ") + label +
+              " com InvalidArgument outside_polynomial_domain e entradas vazias");
+    check(factor_list(input).empty(),
+          std::string("D-06: factor_list(") + label + ") preserva vetor vazio (delegação)");
+  }
+  const FactorListReport zero = factor_list_report(number(0));
+  check(zero.entries.empty() && zero.failure == FailureKind::InvalidArgument &&
+            zero.reason != nullptr &&
+            std::string(zero.reason) == "zero_polynomial_has_no_factors",
+        "D-06: zero é recusa nomeada zero_polynomial_has_no_factors (não sucesso-vazio)");
+  check(factor_list(number(0)).empty(), "D-06: factor_list(0) preserva vetor vazio");
+}
+
 // Ciclo factor→expand fecha e o contrato C1 de imutabilidade vale: três rounds de consumers não
 // mutam a origem (byte-idêntica). factor_complete age de fato sobre Q.
 void test_ciclo_completo_e_pureza() {
@@ -572,6 +620,31 @@ void test_square_free_content_e_recusas_road010() {
         "constante: ausencia honesta (nada a decompor)");
 }
 
+// --- [D-06] SquareFreeResult::reason: recusa nomeada por sítio, sucesso sem motivo -------------
+// failure permanece NotSupported em todas as recusas (pins ROAD-010 intactos); reason distingue
+// os sítios. Sucesso: failure None + reason nullptr + resolved() verdadeiro.
+void test_square_free_reason_d06() {
+  const SquareFreeResult ok = square_free_decomposition(sub(pow(X(), 2), number(1)), X());
+  check(ok.failure == FailureKind::None && ok.reason == nullptr && ok.resolved(),
+        "D-06: square_free sucesso é failure None + reason nullptr + resolved()");
+  const SquareFreeResult ruim = square_free_decomposition(sin(X()), X());
+  check(ruim.parts.empty() && ruim.failure == FailureKind::NotSupported && !ruim.resolved() &&
+            ruim.reason != nullptr &&
+            std::string(ruim.reason) == "square_free_outside_polynomial_domain",
+        "D-06: sin(x) recusa com reason square_free_outside_polynomial_domain");
+  const SquareFreeResult constante = square_free_decomposition(number(7), X());
+  check(constante.parts.empty() && constante.failure == FailureKind::NotSupported &&
+            constante.reason != nullptr &&
+            std::string(constante.reason) == "square_free_degree_below_one",
+        "D-06: constante recusa com reason square_free_degree_below_one (grau < 1)");
+  const SquareFreeResult nao_atomica =
+      square_free_decomposition(X(), add({X(), number(1)}));
+  check(nao_atomica.parts.empty() && nao_atomica.failure == FailureKind::NotSupported &&
+            nao_atomica.reason != nullptr &&
+            std::string(nao_atomica.reason) == "square_free_non_atomic_variable",
+        "D-06: variável não atômica recusa com reason square_free_non_atomic_variable");
+}
+
 // --- [SHC-125] líder ≠ ±1: recomposição obrigatoriamente fecha -------------------------------
 // Auditoria ciclo-20 mediu decomposições falhas sob failure=None cuja RECOMPOSIÇÃO não fechava
 // (produto = f/c com c ≠ 1). Esperado INDEPENDENTE: multiplicidades conforme o mapa sympy
@@ -701,6 +774,7 @@ static int symmath_suite_algebra_expand_factor() {
     test_factor_degenerados_exactos();
   });
   scenario("factor_terms_a04", test_factor_terms_a04);
+  scenario("factor_list_report_d06", test_factor_list_report_d06);
   scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
   scenario("alg_budget_parcial_golds", []() {
     check_budget_golden_reconstruction();
@@ -713,6 +787,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("discriminant_road009", test_polynomial_discriminant_road009);
   scenario("square_free_road010", test_square_free_decomposition_road010);
   scenario("square_free_content_recusas_road010", test_square_free_content_e_recusas_road010);
+  scenario("square_free_reason_d06", test_square_free_reason_d06);
   scenario("square_free_lider_shc125", test_square_free_lider_nao_unitario_shc125);
   shc231_cross_stage_work_ceiling_contract();   // [SHC-231] teto de trabalho total entre estágios
   return report("algebra-expand-factor valida");

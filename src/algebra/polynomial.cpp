@@ -1329,17 +1329,34 @@ std::vector<Rational> rat_vec_mul(const std::vector<Rational>& lhs,
  * @return SquareFreeResult com conteúdo racional e partes por multiplicidade; falha nomeada fora de Q[v] ou grau menor que 1.
  */
 SquareFreeResult square_free_decomposition(const Expression& poly, const Expression& variable) {
-  SquareFreeResult result;
+  SquareFreeResult result;   // failure NotSupported por padrão: preservado em toda recusa (D-06)
   const auto key = atom_of(variable);
+  if (!key) {   // variável não atômica: recusa nomeada
+    result.reason = "square_free_non_atomic_variable";
+    return result;
+  }
   const auto slice = rational_slice(poly, variable);
-  if (!key || !slice) return result;                    // fora de Q[v]: ausência honesta
+  if (!slice) {   // fora de Q[v]: ausência honesta (sin(x), coeficiente y, polinômio nulo)
+    result.reason = "square_free_outside_polynomial_domain";
+    return result;
+  }
   const auto primitive = rational_primitive_part(slice->coeffs);
-  if (!primitive || rat_deg(slice->coeffs) < 1) return result;   // constante/nulo: nada a decompor
+  if (!primitive || rat_deg(slice->coeffs) < 1) {   // constante/nulo: nada a decompor
+    result.reason = "square_free_degree_below_one";
+    return result;
+  }
   const auto classes = squarefree_classes(primitive->second);
-  if (!classes) return result;
+  if (!classes) {
+    result.reason = "square_free_deflation_failed";
+    return result;
+  }
   for (const auto& [multiplicity, coeffs] : *classes) {
     const auto factor = render_rational_poly(coeffs, *key, slice->atoms);
-    if (!factor) return SquareFreeResult{};            // renderização falhou: ausência muda
+    if (!factor) {   // renderização falhou: ausência nomeada, sem publicar partes parciais
+      SquareFreeResult refused;
+      refused.reason = "square_free_render_failed";
+      return refused;
+    }
     result.parts.push_back(SquareFreePart{multiplicity, *factor});
   }
   // [SHC-125] Escalar-TOTAL da decomposição: quociente EXATO f/(∏ C_j^m_j) — dobra no content as
@@ -1350,9 +1367,14 @@ SquareFreeResult square_free_decomposition(const Expression& poly, const Express
   for (const auto& [multiplicity, coeffs] : *classes)
     for (long long m = 0; m < multiplicity; ++m) produto = rat_vec_mul(produto, coeffs);
   const auto escalar = rat_exact_quotient(slice->coeffs, produto);
-  if (!escalar || escalar->empty() || rat_deg(*escalar) != 0) return SquareFreeResult{};
+  if (!escalar || escalar->empty() || rat_deg(*escalar) != 0) {   // recomposição não fecha
+    SquareFreeResult refused;
+    refused.reason = "square_free_scalar_quotient_failed";
+    return refused;
+  }
   if (!escalar->front().is_one()) result.content = canon_rat_expr(escalar->front());
   result.failure = FailureKind::None;
+  result.reason = nullptr;   // sucesso: nenhum motivo a declarar
   return result;
 }
 

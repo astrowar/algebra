@@ -47,8 +47,29 @@ struct FactorEntry {
  * @details Lista os fatores de um polinômio sobre Q com multiplicidade.
  * @param expression Expressão fatorada.
  * @return Vetor de FactorEntry; entrada zero ou não-polinomial devolve vetor vazio.
+ * @note Canal puro: delega a factor_list_report() e devolve apenas as entradas, bit-a-bit
+ * idêntico ao comportamento pré-D-06 (vazio em recusa, sem distinguir o motivo).
  */
 SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
+
+// Canal de recusa de factor_list (D-06): mesmo conteúdo de factor_list() em `entries`, mais o
+// motivo nomeado da recusa. `failure == FailureKind::None` (sucesso) implica `reason == nullptr`;
+// sob recusa, `entries` fica vazio e apenas failure+reason significam.
+struct FactorListReport {
+  std::vector<FactorEntry> entries;                       // idêntico a factor_list() em sucesso
+  FailureKind failure = FailureKind::NotSupported;        // None em sucesso; recusa: ver reason
+  const char* reason = nullptr;                           // literal da failure_matrix quando falha
+};
+
+/**
+ * @details Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa.
+ * @param expression Expressão fatorada.
+ * @return FactorListReport com as entradas em sucesso; sob recusa, entradas vazias com
+ * InvalidArgument "outside_polynomial_domain" (normalização falhou), InvalidArgument
+ * "zero_polynomial_has_no_factors" (entrada zero — a lista vazia não representa 0, pois o
+ * produto vazio vale 1) ou ResourceLimit com o motivo nomeado de interrupção da fatoração.
+ */
+SYMMATH_API FactorListReport factor_list_report(const Expression& expression);
 
 /**
  * @details Fatora completamente um polinômio sobre Q.

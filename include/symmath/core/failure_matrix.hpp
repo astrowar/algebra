@@ -386,6 +386,28 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // diagnóstico, nunca por linha desta tabela.
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "diff_order_not_positive_int",
      "gradient/jacobian/hessian/divergence/curl (DiffVar.order); gate REPL diff (borda ui)"},
+
+    // --- algebra/[D-06] factor_list_report + SquareFreeResult::reason (append-only no fim) ----
+    // factor_list_report reusa os literais canonicos InvalidArgument "outside_polynomial_domain"
+    // e ResourceLimit "scan_interrupted_by_budget"/abort_reason de factor_report (sem alias novo);
+    // so o zero nasce aqui: a lista vazia nao representa o polinomio zero (produto vazio == 1),
+    // logo e recusa nomeada em vez de sucesso-vazio. SquareFreeResult preserva failure =
+    // NotSupported em TODAS as recusas (pins existentes); os literais abaixo, todos
+    // NotSupported, distinguem o sitio de cada early-return de square_free_decomposition.
+    {FailureFamily::Algebra, FailureKind::InvalidArgument, "zero_polynomial_has_no_factors",
+     "factor_list_report"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_non_atomic_variable",
+     "square_free_decomposition"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_outside_polynomial_domain",
+     "square_free_decomposition"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_degree_below_one",
+     "square_free_decomposition"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_deflation_failed",
+     "square_free_decomposition"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_render_failed",
+     "square_free_decomposition"},
+    {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_scalar_quotient_failed",
+     "square_free_decomposition"},
 };
 
 /**

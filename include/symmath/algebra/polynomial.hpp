@@ -205,6 +205,10 @@ struct SquareFreeResult {
   Expression content;                    // racional; null quando o conteúdo é 1
   std::vector<SquareFreePart> parts;     // ordenado por multiplicidade crescente
   FailureKind failure = FailureKind::NotSupported;
+  // [D-06] Motivo nomeado da recusa quando failure != None (literal da failure_matrix,
+  // prefixo "square_free_*"); nullptr em sucesso (failure == None). APPEND-ONLY no fim do
+  // agregado, antes de resolved(): não muda resolved() nem parts/content.
+  const char* reason = nullptr;
   /**
    * @details Indica se a decomposição square-free foi resolvida com partes não vazias.
    * @return true somente quando não há falha e parts não é vazio.
@@ -216,7 +220,7 @@ struct SquareFreeResult {
  * @details Decompõe um polinômio em classes de multiplicidade sobre Q na variável indicada.
  * @param poly Polinômio univariado decomposto.
  * @param variable Variável do polinômio.
- * @return SquareFreeResult com conteúdo racional e partes ordenadas por multiplicidade crescente, ou falha nomeada fora do domínio.
+ * @return SquareFreeResult com conteúdo racional e partes ordenadas por multiplicidade crescente, ou recusa com failure nomeado e reason distinto por sítio (nullptr + failure None em sucesso).
  */
 SYMMATH_API SquareFreeResult square_free_decomposition(const Expression& poly,
                                                        const Expression& variable);

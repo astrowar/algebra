@@ -278,25 +278,59 @@ Expression factor_terms(const Expression& expression, const Expression& variable
 }
 
 /**
- * @details Lista os fatores de um polinômio sobre Q com multiplicidade.
+ * @details Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa.
  * @param expression Expressão fatorada.
- * @return FactorEntry por fator com multiplicidade; vetor vazio para entrada zero ou não polinomial.
+ * @return FactorListReport com as entradas em sucesso (failure None, reason nullptr); sob
+ * recusa, entradas vazias com motivo nomeado — normalização falhou, entrada zero ou
+ * fatoração interrompida. Único caminho de implementação: factor_list() delega aqui.
  */
-std::vector<FactorEntry> factor_list(const Expression& expression) {
-  std::vector<FactorEntry> entries;
+FactorListReport factor_list_report(const Expression& expression) {
+  FactorListReport report;
   const auto normalized = ef::normalize(expression, Assumptions{});
-  if (!normalized || canon_is_zero(normalized->poly)) return entries;   // ausência explícita
+  if (!normalized) {   // fora do domínio polinomial (nulo, x^x, 1/x, ...)
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "outside_polynomial_domain";   // literal canônico de factor_report
+    return report;
+  }
+  if (canon_is_zero(normalized->poly)) {
+    // [D-06] Decisão explícita: zero é RECUSA nomeada, não sucesso-vazio. A lista vazia não
+    // representa 0 (o produto vazio vale 1); factor_list() preserva o vetor vazio via
+    // delegação, mas o report distingue zero de polinômio não nulo fatorado.
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "zero_polynomial_has_no_factors";
+    return report;
+  }
   CanonBudget budget{ef::kDefaultBudget};
-  const auto factored = ef::factorize(normalized->poly, budget);
-  if (!factored) return entries;
+  const char* abort_reason = nullptr;
+  const auto factored = ef::factorize(normalized->poly, budget, &abort_reason);
+  if (!factored) {   // busca interrompida por orçamento (COR-02): nunca publicar parcial
+    report.failure = FailureKind::ResourceLimit;
+    report.reason = abort_reason != nullptr ? abort_reason : "scan_interrupted_by_budget";
+    return report;
+  }
+  // abort_reason != nullptr com factored presente: factorize publicou a forma remanescente
+  // como irredutível (contrato de ef::factorize) — as entradas são exatamente as do
+  // factor_list() legado, logo sucesso aqui preserva o comportamento bit-a-bit.
+  report.failure = FailureKind::None;
+  report.reason = nullptr;
   if (!(factored->content == Rational(static_cast<long long>(1))))
-    entries.push_back({content_expression(factored->content), 1});
+    report.entries.push_back({content_expression(factored->content), 1});
   for (const auto& piece : factored->pieces) {
     const Expression base = ef::rebuild(piece.poly, normalized->atoms);
     if (base.is_null() || base == number(1)) continue;
-    entries.push_back({base, piece.exponent});
+    report.entries.push_back({base, piece.exponent});
   }
-  return entries;
+  return report;
+}
+
+/**
+ * @details Lista os fatores de um polinômio sobre Q com multiplicidade.
+ * @param expression Expressão fatorada.
+ * @return FactorEntry por fator com multiplicidade; vetor vazio para entrada zero ou não polinomial.
+ * @note Delegação pura a factor_list_report(): comportamento bit-idêntico ao pré-D-06.
+ */
+std::vector<FactorEntry> factor_list(const Expression& expression) {
+  return factor_list_report(expression).entries;
 }
 
 /**
