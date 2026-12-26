@@ -900,15 +900,11 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
  * @param reason Destino do motivo nomeado.
  * @return true para QQ ou GF(p) com p primo; false com InvalidInput "non_prime_modulus" caso contrário.
  */
-bool validate_domain(const GroebnerDomain& domain, GroebnerStatus& status, const char*& reason) {
-  if (domain.kind == GroebnerDomainKind::GF) {
-    if (domain.prime <= 1 || !groebner_is_prime(domain.prime)) {
-      status = GroebnerStatus::InvalidInput;
-      reason = "non_prime_modulus";
-      return false;
-    }
-  }
-  return true;
+std::optional<const char*> validate_domain(const GroebnerDomain& domain) {
+  if (domain.kind == GroebnerDomainKind::GF &&
+      (domain.prime <= 1 || !groebner_is_prime(domain.prime)))
+    return "non_prime_modulus";
+  return std::nullopt;   // nullopt = domínio válido
 }
 
 /**
@@ -1045,12 +1041,10 @@ const char* groebner_status_name(GroebnerStatus status) {
 GroebnerResult groebner(const std::vector<Expression>& generators,
                         const std::vector<Expression>& vars, GroebnerOrder order,
                         GroebnerDomain domain, const GroebnerLimits& limits) {
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
+  if (const auto domain_refusal = validate_domain(domain)) {
     GroebnerResult result;
-    result.status = status;
-    result.reason = reason;
+    result.status = GroebnerStatus::InvalidInput;
+    result.reason = *domain_refusal;
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
@@ -1090,11 +1084,9 @@ GroebnerReductionResult polynomial_reduce(const Expression& f,
                                           const std::vector<Expression>& vars, GroebnerOrder order,
                                           GroebnerDomain domain, const GroebnerLimits& limits) {
   GroebnerReductionResult result;
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
-    result.status = status;
-    result.reason = reason;
+  if (const auto domain_refusal = validate_domain(domain)) {
+    result.status = GroebnerStatus::InvalidInput;
+    result.reason = *domain_refusal;
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
@@ -1142,9 +1134,7 @@ GroebnerReductionResult polynomial_reduce(const Expression& f,
  */
 bool is_groebner(const std::vector<Expression>& basis, const std::vector<Expression>& vars,
                  GroebnerOrder order, GroebnerDomain domain, const GroebnerLimits& limits) {
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) return false;
+  if (validate_domain(domain)) return false;   // recusa nomeada: non_prime_modulus
   Ctx ctx = make_ctx(vars, order, domain, limits);
   if (!validate_vars(vars, ctx)) return false;
   std::vector<Poly> polys;
@@ -1195,12 +1185,10 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
                          const std::vector<Expression>& vars,
                          const std::vector<Expression>& eliminated, GroebnerDomain domain,
                          const GroebnerLimits& limits) {
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
+  if (const auto domain_refusal = validate_domain(domain)) {
     GroebnerResult result;
-    result.status = status;
-    result.reason = reason;
+    result.status = GroebnerStatus::InvalidInput;
+    result.reason = *domain_refusal;
     return result;
   }
   // Reordena: eliminadas primeiro (na ordem dada), restantes na ordem original.
@@ -1361,11 +1349,9 @@ bool monomials_coprime(const std::vector<long long>& a, const std::vector<long l
 GroebnerExpressionResult groebner_monic(const Expression& f, const std::vector<Expression>& vars,
                                         GroebnerDomain domain) {
   GroebnerExpressionResult result;
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
-    result.status = status;
-    result.reason = reason;
+  if (const auto domain_refusal = validate_domain(domain)) {
+    result.status = GroebnerStatus::InvalidInput;
+    result.reason = *domain_refusal;
     return result;
   }
   Ctx ctx = make_ctx(vars, GroebnerOrder::Lex, domain, GroebnerLimits{});
@@ -1404,11 +1390,9 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
                                                const std::vector<Expression>& vars,
                                                GroebnerOrder order, GroebnerDomain domain) {
   GroebnerExpressionResult result;
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
-    result.status = status;
-    result.reason = reason;
+  if (const auto domain_refusal = validate_domain(domain)) {
+    result.status = GroebnerStatus::InvalidInput;
+    result.reason = *domain_refusal;
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, GroebnerLimits{});
@@ -1482,11 +1466,9 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
                                            const std::vector<Expression>& vars, GroebnerOrder order,
                                            GroebnerDomain domain, const GroebnerLimits& limits) {
   GroebnerVerificationResult result;
-  GroebnerStatus status;
-  const char* reason = nullptr;
-  if (!validate_domain(domain, status, reason)) {
+  if (const auto domain_refusal = validate_domain(domain)) {
     result.verdict = GroebnerVerification::InvalidInput;
-    result.reason = reason;
+    result.reason = *domain_refusal;
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);

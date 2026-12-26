@@ -32,25 +32,24 @@ std::optional<Expression> relation_to_expression(Relation relation, const Expres
   return std::nullopt;
 }
 
-bool relation_from_expression(const Expression& expression, Relation* out) {
-  if (out == nullptr) return false;
-  if (expression.is_null() || expression.type() != NodeType::Fn) return false;
-  if (ast_arg_count(expression) != 2) return false;
+std::optional<Relation> relation_from_expression(const Expression& expression) {
+  if (expression.is_null() || expression.type() != NodeType::Fn) return std::nullopt;
+  if (ast_arg_count(expression) != 2) return std::nullopt;
   // Relacoes via RelationKind (segunda camada de FnKind::Ev*): mesma
   // projecao usada em qualquer outro sítio que precise da familia.
   const auto kind = relation_kind_of(expression.fn_kind());
-  if (!kind) return false;
+  if (!kind) return std::nullopt;
   switch (*kind) {
-    case RelationKind::Equal: *out = Relation::Equal; return true;
-    case RelationKind::NotEqual: *out = Relation::NotEqual; return true;
-    case RelationKind::Less: *out = Relation::Less; return true;
-    case RelationKind::LessEq: *out = Relation::LessEqual; return true;
-    case RelationKind::Greater: *out = Relation::Greater; return true;
-    case RelationKind::GreaterEq: *out = Relation::GreaterEqual; return true;
+    case RelationKind::Equal: return Relation::Equal;
+    case RelationKind::NotEqual: return Relation::NotEqual;
+    case RelationKind::Less: return Relation::Less;
+    case RelationKind::LessEq: return Relation::LessEqual;
+    case RelationKind::Greater: return Relation::Greater;
+    case RelationKind::GreaterEq: return Relation::GreaterEqual;
     case RelationKind::And: case RelationKind::Or: case RelationKind::Not:
-      return false;
+      return std::nullopt;
   }
-  return false;  // inatingivel: todos os RelationKind cobertos acima
+  return std::nullopt;  // inatingivel: todos os RelationKind cobertos acima
 }
 
 bool relation_is_strict(Relation relation) {
@@ -99,12 +98,10 @@ std::optional<Expression> constraint_to_expression(const InequalityConstraint& c
   return relation_to_expression(constraint.relation, constraint.lhs, constraint.rhs);
 }
 
-bool constraint_from_expression(const Expression& expression, InequalityConstraint* out) {
-  if (out == nullptr) return false;
-  Relation relation;
-  if (!relation_from_expression(expression, &relation)) return false;  // aridade 2 garantida aí
-  *out = make_constraint(ast_arg_at(expression, 0), relation, ast_arg_at(expression, 1));
-  return true;
+std::optional<InequalityConstraint> constraint_from_expression(const Expression& expression) {
+  const auto relation = relation_from_expression(expression);
+  if (!relation) return std::nullopt;  // aridade 2 garantida aí
+  return make_constraint(ast_arg_at(expression, 0), *relation, ast_arg_at(expression, 1));
 }
 
 namespace {
@@ -112,39 +109,36 @@ namespace {
 /**
  * @details Indica se um filho é uma constraint atômica válida.
  * @param child Expressão a inspecionar.
- * @param out Destino da constraint quando reconhecida.
- * @return true quando `child` é um nó relacional binário válido e `out` recebe a constraint.
+ * @return Constraint quando `child` é um nó relacional binário válido; nullopt caso contrário.
  */
-bool child_is_constraint(const Expression& child, InequalityConstraint* out) {
-  return constraint_from_expression(child, out);
+std::optional<InequalityConstraint> child_is_constraint(const Expression& child) {
+  return constraint_from_expression(child);
 }
 
 }  // namespace
 
-bool system_from_expression(const Expression& expression, InequalitySystem* out) {
-  if (out == nullptr || expression.is_null()) return false;
+std::optional<InequalitySystem> system_from_expression(const Expression& expression) {
+  if (expression.is_null()) return std::nullopt;
   InequalitySystem system;
   // Nó relacional solto => sistema unitário (identidade legítima, sem operador local visível).
-  if (child_is_constraint(expression, &system.constraints.emplace_back(InequalityConstraint{}))) {
-    out->constraints = system.constraints;
-    out->op = LogicalOperator::And;
-    return true;
+  if (const auto single = child_is_constraint(expression)) {
+    system.constraints.push_back(*single);
+    system.op = LogicalOperator::And;
+    return system;
   }
-  system.constraints.clear();
-  if (ast_arg_count(expression) == 0) return false;
+  if (ast_arg_count(expression) == 0) return std::nullopt;
   // Cabeça do agregador: List n-ária OU raiz lógica EvAnd/EvOr (os dois hosts de sistemas).
   const bool is_list = expression.type() == NodeType::List;
   const FnKind head = expression.type() == NodeType::Fn ? expression.fn_kind() : FnKind::None;
-  if (!is_list && head != FnKind::EvAnd && head != FnKind::EvOr) return false;
+  if (!is_list && head != FnKind::EvAnd && head != FnKind::EvOr) return std::nullopt;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
     const Expression child = ast_arg_at(expression, i);
-    InequalityConstraint constraint;
-    if (!child_is_constraint(child, &constraint)) return false;   // tudo-ou-nada: um filho fora
-    system.constraints.push_back(constraint);                     // invalida o sistema inteiro
+    const auto constraint = child_is_constraint(child);
+    if (!constraint) return std::nullopt;   // tudo-ou-nada: um filho fora invalida o sistema inteiro
+    system.constraints.push_back(*constraint);
   }
-  out->constraints = std::move(system.constraints);
-  out->op = (!is_list && head == FnKind::EvOr) ? LogicalOperator::Or : LogicalOperator::And;
-  return true;
+  system.op = (!is_list && head == FnKind::EvOr) ? LogicalOperator::Or : LogicalOperator::And;
+  return system;
 }
 
 std::optional<Expression> system_to_expression(const InequalitySystem& system) {

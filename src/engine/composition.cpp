@@ -115,10 +115,10 @@ bool aligned_lengths(const std::initializer_list<Expression>& operands) {
  * @return true quando todos são listas de comprimentos alinhados.
  * @note Os motivos são map_thread_operand_not_a_list e map_thread_lists_length_mismatch.
  */
-bool map_thread_classify(const std::initializer_list<Expression>& operands, const char*& refusal) {
-  if (!all_lists(operands)) { refusal = "map_thread_operand_not_a_list"; return false; }
-  if (!aligned_lengths(operands)) { refusal = "map_thread_lists_length_mismatch"; return false; }
-  return true;
+std::optional<const char*> map_thread_classify(const std::initializer_list<Expression>& operands) {
+  if (!all_lists(operands)) return "map_thread_operand_not_a_list";
+  if (!aligned_lengths(operands)) return "map_thread_lists_length_mismatch";
+  return std::nullopt;   // nullopt = operandos classificáveis
 }
 
 /**
@@ -568,9 +568,8 @@ std::optional<Expression> map_thread(ExprMultiFunction function,
 bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expression>& operand_lists,
                     std::vector<Expression>& results, FrontierReport& report) {
   results.clear();
-  const char* refusal = nullptr;
-  if (!map_thread_classify(operand_lists, refusal)) {
-    report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
+  if (const auto refusal = map_thread_classify(operand_lists)) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, *refusal};
     return false;
   }
   std::size_t length = 0;

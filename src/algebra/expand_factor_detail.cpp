@@ -214,7 +214,8 @@ std::vector<std::pair<AtomId, long long>> distinct_atoms(const CanonPoly& poly) 
  * @param out Destino dos coeficientes ascendentes.
  * @return true quando há apenas o átomo e o grau está dentro do teto; false para outro átomo ou grau acima do teto.
  */
-bool to_dense(const CanonPoly& poly, AtomId atom, std::vector<Rational>* out) {
+std::optional<std::vector<Rational>> to_dense(const CanonPoly& poly, AtomId atom) {
+  std::vector<Rational> out;
   long long max_exponent = 0;
   for (const auto& entry : poly) {
     long long position = 0;   // monômio constante (chave vazia) vive no índice 0
@@ -222,16 +223,17 @@ bool to_dense(const CanonPoly& poly, AtomId atom, std::vector<Rational>* out) {
       if (pair.first == atom)   // [POLÍTICA-STRINGS] comparação por id (igualdade unívoca)
         position = pair.second;
       else
-        return false;   // multivariado: este caminho é univariado puro
+        return std::nullopt;   // multivariado: este caminho é univariado puro
     }
-    if (position > kMaxFactorDegree) return false;
-    if (static_cast<std::size_t>(position + 1) > out->size())
-      out->resize(static_cast<std::size_t>(position + 1));
-    (*out)[static_cast<std::size_t>(position)] = entry.second;
+    if (position > kMaxFactorDegree) return std::nullopt;
+    if (static_cast<std::size_t>(position + 1) > out.size())
+      out.resize(static_cast<std::size_t>(position + 1));
+    out[static_cast<std::size_t>(position)] = entry.second;
     if (position > max_exponent) max_exponent = position;
   }
-  out->resize(static_cast<std::size_t>(max_exponent) + 1);
-  return !out->empty();
+  out.resize(static_cast<std::size_t>(max_exponent) + 1);
+  if (out.empty()) return std::nullopt;
+  return out;
 }
 
 /**
@@ -582,14 +584,15 @@ CanonPoly linear_piece(AtomId atom, long long q, long long p) {
 void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
                        ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
                        const char** abort = nullptr) {
-  std::vector<Rational> coeffs;
-  if (!to_dense(poly, atom, &coeffs)) {
+  const auto coeffs_opt = to_dense(poly, atom);
+  if (!coeffs_opt) {
     mark_abort(abort, "degree_ceiling_exceeded");   // [SHC-195] named degree-wall class
     pieces->push_back({poly, 1});
     return;
   }
   // Fator puro x^low primeiro: o deslocamento NÃO pode ser descartado (x³+x = x·(x²+1)).
   long long low = 0;
+  std::vector<Rational> coeffs = *coeffs_opt;
   while (low < static_cast<long long>(coeffs.size()) && coeffs[static_cast<std::size_t>(low)].is_zero()) ++low;
   if (low > 0) {
     CanonPoly pure_var;

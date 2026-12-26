@@ -90,10 +90,9 @@ void test_portadores_ast_nao_estritos() {
         "borda pública lê '>='/'<=' para os kinds append-only");
   const Expression geq = cond_geq(X(), N(0));
   check(format(geq) == ">=(x,0)", "format emite o cabeçalho canônico '>=' (mesma verdade do switch)");
-  Relation parsed;
-  check(relation_from_expression(geq, &parsed) && parsed == Relation::GreaterEqual,
+  check(relation_from_expression(geq) == Relation::GreaterEqual,
         "relation_from_expression reconhece >= como Relation::GreaterEqual");
-  check(!relation_from_expression(cond_and({cond_less(X(), N(0)), cond_greater(X(), N(1))}), &parsed),
+  check(!relation_from_expression(cond_and({cond_less(X(), N(0)), cond_greater(X(), N(1))})).has_value(),
         "lógicos EvAnd/EvOr ficam FORA do reconhecedor de constraint atômica");
   check(relation_to_expression(Relation::GreaterEqual, X(), N(0)) == geq,
         "relation_to_expression reproduz o nó cond_geq estruturalmente");
@@ -101,22 +100,21 @@ void test_portadores_ast_nao_estritos() {
 
 void test_sistemas_pontes() {
   const Expression sys = cond_and({cond_less(X(), N(3)), cond_greater(X(), N(-3))});
-  InequalitySystem out;
-  check(system_from_expression(sys, &out) && out.op == LogicalOperator::And &&
-            out.constraints.size() == 2,
+  const auto out = system_from_expression(sys);
+  check(out && out->op == LogicalOperator::And && out->constraints.size() == 2,
         "§10: cond_and de dois elos vira sistema AND com 2 constraints");
-  check(out.constraints[0].lhs == X() && out.constraints[0].relation == Relation::Less &&
-            out.constraints[0].rhs == N(3),
+  check(out->constraints[0].lhs == X() && out->constraints[0].relation == Relation::Less &&
+            out->constraints[0].rhs == N(3),
         "primeiro elo preserva lados/relation estruturalmente");
   const Expression sys_or = cond_or({cond_less(X(), N(0)), cond_greater(X(), N(0))});
-  check(system_from_expression(sys_or, &out) && out.op == LogicalOperator::Or &&
-            out.constraints.size() == 2,
+  const auto out_or = system_from_expression(sys_or);
+  check(out_or && out_or->op == LogicalOperator::Or && out_or->constraints.size() == 2,
         "cond_or vira sistema OR");
-  check(is_equal(system_to_expression(out), sys_or), "ponte volta ao AST idêntico (roundtrip sistêmico)");
-  check(!system_from_expression(cond_and({cond_less(X(), N(0)), sin_of(X())}), &out),
+  check(is_equal(system_to_expression(*out_or), sys_or), "ponte volta ao AST idêntico (roundtrip sistêmico)");
+  check(!system_from_expression(cond_and({cond_less(X(), N(0)), sin_of(X())})).has_value(),
         "filho NÃO-constraint (sin(x) solto) invalida o sistema inteiro (tudo-ou-nada)");
   //_constraint único solto: sistema unitário legítimo.
-  check(system_from_expression(cond_less(X(), N(0)), &out) && out.constraints.size() == 1,
+  check(system_from_expression(cond_less(X(), N(0)))->constraints.size() == 1,
         "constraint único vira sistema unitário");
 }
 
@@ -185,9 +183,8 @@ void test_verify_afim_exata_ancora_reduce() {
   RelationWitness dentro = verify_relation(ineq, bind(K(), N(0)));   // 1 > 0
   check(dentro.verdict == RelationVerdict::True_ && dentro.exact, "2k+1>0 em k=0 => True EXATO");
   // Forma tipada chega ao MESMO veredicto (face Relation da spec).
-  InequalityConstraint constraint;
-  constraint_from_expression(ineq, &constraint);
-  check(verify_constraint(constraint, bind(K(), rational(-1, 2))).verdict == RelationVerdict::False_,
+  const auto constraint = constraint_from_expression(ineq);
+  check(verify_constraint(*constraint, bind(K(), rational(-1, 2))).verdict == RelationVerdict::False_,
         "verify_constraint (face tipada) reproduz verify_relation");
 }
 

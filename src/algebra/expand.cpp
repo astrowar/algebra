@@ -420,18 +420,18 @@ struct PwCase {
  * @param cases Destino dos casos.
  * @return true quando o nó é Piecewise com pares válidos; false caso contrário.
  */
-bool split_piecewise(const Expression& expression, std::vector<PwCase>* cases) {
-  if (!is_piecewise(expression)) return false;
+std::optional<std::vector<PwCase>> split_piecewise(const Expression& expression) {
+  if (!is_piecewise(expression)) return std::nullopt;
   const std::size_t arg_count = ast_arg_count(expression);
-  if (arg_count == 0) return false;
+  if (arg_count == 0) return std::nullopt;
   const std::size_t pair_count = arg_count % 2u == 1u ? arg_count - 1u : arg_count;
-  if (pair_count == 0u) return false;
-  cases->clear();
+  if (pair_count == 0u) return std::nullopt;
+  std::vector<PwCase> cases;
   for (std::size_t i = 0; i < pair_count; i += 2u)
-    cases->push_back(PwCase{true, ast_arg_at(expression, i), ast_arg_at(expression, i + 1u)});
+    cases.push_back(PwCase{true, ast_arg_at(expression, i), ast_arg_at(expression, i + 1u)});
   if (arg_count % 2u == 1u)
-    cases->push_back(PwCase{false, Expression(), ast_arg_at(expression, arg_count - 1)});
-  return true;
+    cases.push_back(PwCase{false, Expression(), ast_arg_at(expression, arg_count - 1)});
+  return cases;
 }
 
 /**
@@ -590,12 +590,12 @@ Expression piecewise_expand_node(const Expression& expression) {
           if (is_piecewise(children[i])) { hit = i; break; }
         }
         if (hit == children.size()) break;
-        std::vector<PwCase> cases;
-        if (!split_piecewise(children[hit], &cases)) break;
+        const auto cases = split_piecewise(children[hit]);
+        if (!cases) break;
         std::vector<Expression> others;
         for (std::size_t i = 0; i < children.size(); ++i)
           if (i != hit) others.push_back(children[i]);
-        return distribute_add(cases, others);
+        return distribute_add(*cases, others);
       }
       return children.size() == 1u ? children.front() : make_add(children);
     }
@@ -607,9 +607,9 @@ Expression piecewise_expand_node(const Expression& expression) {
       std::vector<Expression> others;
       bool have_piecewise = false;
       for (const Expression& child : children) {
-        std::vector<PwCase> cases;
-        if (split_piecewise(child, &cases)) {
-          acc = have_piecewise ? combine_piecewise(acc, cases) : cases;
+        const auto cases = split_piecewise(child);
+        if (cases) {
+          acc = have_piecewise ? combine_piecewise(acc, *cases) : *cases;
           have_piecewise = true;
         } else {
           others.push_back(child);
@@ -622,12 +622,12 @@ Expression piecewise_expand_node(const Expression& expression) {
       if (ast_arg_count(expression) != 2u) return expression;
       const Expression base = piecewise_expand_node(ast_arg_at(expression, 0));
       const Expression exponent = piecewise_expand_node(ast_arg_at(expression, 1));
-      std::vector<PwCase> cases;
+      const auto cases = split_piecewise(base);
       const auto exp_value = exponent.try_rational();
-      if (is_piecewise(base) && split_piecewise(base, &cases) && exp_value.has_value() &&
+      if (is_piecewise(base) && cases && exp_value.has_value() &&
           exp_value->is_integer() && !exp_value->is_negative()) {
         std::vector<PwCase> out;
-        for (const PwCase& c : cases) {
+        for (const PwCase& c : *cases) {
           Expression mapped;
           const auto inner = c.value.type() == NodeType::Pow && ast_arg_count(c.value) == 2u
                                  ? ast_arg_at(c.value, 1).try_rational()

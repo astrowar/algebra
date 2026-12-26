@@ -573,8 +573,8 @@ const char* relation_verdict_name(RelationVerdict verdict) {
 RelationWitness verify_relation(const Expression& relation,
                                 const std::vector<Replacement>& bindings) {
   RelationWitness witness;
-  Relation parsed;
-  if (!relation_from_expression(relation, &parsed)) {
+  const auto parsed = relation_from_expression(relation);
+  if (!parsed) {
     witness.reason = "relation_expected";   // entrada fora do domínio: node relacional binário
     return witness;
   }
@@ -594,7 +594,7 @@ RelationWitness verify_relation(const Expression& relation,
       // A ordenação recai sobre os VALORES avaliados (nós racionais canônicos), nunca sobre
       // as formas simbólicas — sin(π/6) e 1/2 são o MESMO valor para compare_values.
       if (const auto verdict = decide_by_order(
-              compare_values(canon_rat_expr(*left), canon_rat_expr(*right)), parsed)) {
+              compare_values(canon_rat_expr(*left), canon_rat_expr(*right)), *parsed)) {
         witness.verdict = *verdict;
         witness.exact = true;
         return witness;
@@ -603,8 +603,8 @@ RelationWitness verify_relation(const Expression& relation,
   }
   // Reflexividade/identidade estrutural após dobra (§2): lados IGUAIS decidem sem avaliação.
   if (lhs == rhs) {
-    witness.verdict = (parsed == Relation::Equal || parsed == Relation::LessEqual ||
-                       parsed == Relation::GreaterEqual)
+    witness.verdict = (*parsed == Relation::Equal || *parsed == Relation::LessEqual ||
+                       *parsed == Relation::GreaterEqual)
                           ? RelationVerdict::True_
                           : RelationVerdict::False_;
     witness.exact = true;
@@ -626,7 +626,7 @@ RelationWitness verify_relation(const Expression& relation,
       witness.exact = false;
       const bool less = *left < *right;
       const bool equal = *left == *right;
-      switch (parsed) {
+      switch (*parsed) {
         case Relation::Equal: witness.verdict = equal ? RelationVerdict::True_ : RelationVerdict::False_; break;
         case Relation::NotEqual: witness.verdict = equal ? RelationVerdict::False_ : RelationVerdict::True_; break;
         case Relation::Less: witness.verdict = less ? RelationVerdict::True_ : RelationVerdict::False_; break;

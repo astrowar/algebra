@@ -614,10 +614,9 @@ std::variant<InequalityReductionResult, const char*> inequality_solve_impl(
     const Expression& relation_node, const Expression& variable) {
   InequalityReductionResult result;
 
-  InequalityConstraint constraint;
-  if (!constraint_from_expression(relation_node, &constraint)) {
-    return "relation_not_an_atom";
-  }
+  const auto constraint_opt = constraint_from_expression(relation_node);
+  if (!constraint_opt) return "relation_not_an_atom";
+  const InequalityConstraint& constraint = *constraint_opt;
   const Relation relation = constraint.relation;
   if (relation == Relation::Equal) {
     /* forma de EQUAÇÃO segue a rota solve histórica (nunca interceptada por engano) */

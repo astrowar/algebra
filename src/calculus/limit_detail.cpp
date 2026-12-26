@@ -751,14 +751,19 @@ bool structural_zero(const Expression& inner, const Expression& var, const Ratio
  * @param rest fatores restantes.
  * @return False quando há zero ou mais de um átomo sin.
  */
-bool find_single_sin(const std::vector<Expression>& factors, const Expression** atom,
-                     std::vector<Expression>* rest) {
+std::optional<std::pair<Expression, std::vector<Expression>>> find_single_sin(
+    const std::vector<Expression>& factors) {
+  Expression atom;
+  std::vector<Expression> rest;
+  bool saw_atom = false;
   for (const Expression& factor : factors) {
-    if (!is_sin_atom(factor)) { rest->push_back(factor); continue; }
-    if (*atom) return false;   // dois atomos Sen: fora da classe documentada
-    *atom = &factor;
+    if (!is_sin_atom(factor)) { rest.push_back(factor); continue; }
+    if (saw_atom) return std::nullopt;   // dois atomos Sen: fora da classe documentada
+    saw_atom = true;
+    atom = factor;
   }
-  return *atom != nullptr;
+  if (!saw_atom) return std::nullopt;
+  return std::make_pair(atom, std::move(rest));
 }
 
 /**
@@ -769,14 +774,15 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
                                              const Rational& target) {
   if (expression.type() != NodeType::Mul) return std::nullopt;
   const auto factors = expression.args();
-  std::vector<Expression> rest;
-  const Expression* atom = nullptr;
-  if (!find_single_sin(factors, &atom, &rest)) return std::nullopt;
-  const auto inner = collapse_factors((*atom).args(), var);
+  const auto split = find_single_sin(factors);
+  if (!split) return std::nullopt;
+  const Expression& atom = split->first;
+  const std::vector<Expression>& rest = split->second;
+  const auto inner = collapse_factors(atom.args(), var);
   const auto residue = collapse_factors(rest, var);
   if (!inner || !residue || inner->power != 1 || inner->power + residue->power != 0)
     return std::nullopt;
-  if (ast_arg_count(*atom) != 1 || !structural_zero(ast_arg_at(*atom, 0), var, target))
+  if (ast_arg_count(atom) != 1 || !structural_zero(ast_arg_at(atom, 0), var, target))
     return std::nullopt;
   std::vector<Expression> coeffs = inner->coeff;
   coeffs.insert(coeffs.end(), residue->coeff.begin(), residue->coeff.end());

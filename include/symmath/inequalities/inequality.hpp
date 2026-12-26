@@ -49,11 +49,10 @@ SYMMATH_API std::optional<Expression> relation_to_expression(Relation relation, 
 /**
  * @details Reconhece um nó AST relacional binário e extrai a relação correspondente.
  * @param expression Expressão a inspecionar.
- * @param out Destino da relação quando reconhecida.
- * @return true quando `expression` é um dos seis nós relacionais binários e `out` recebe a relação.
+ * @return Relação quando `expression` é um dos seis nós relacionais binários; nullopt caso contrário.
  * @note `out` nulo ou nó de outra forma devolvem false.
  */
-SYMMATH_API bool relation_from_expression(const Expression& expression, Relation* out);
+SYMMATH_API std::optional<Relation> relation_from_expression(const Expression& expression);
 
 /**
  * @details Indica se uma relação é estrita.
@@ -124,12 +123,11 @@ SYMMATH_API std::optional<Expression> constraint_to_expression(const InequalityC
 /**
  * @details Reconstrói uma constraint a partir de um nó relacional binário.
  * @param expression Expressão a inspecionar.
- * @param out Destino da constraint quando reconhecida.
- * @return true quando `expression` é um nó relacional binário e `out` recebe a constraint.
+ * @return Constraint quando `expression` é um nó relacional binário; nullopt caso contrário.
  * @note `out` nulo ou forma não relacional devolvem false.
  */
-SYMMATH_API bool constraint_from_expression(const Expression& expression,
-                                            InequalityConstraint* out);
+SYMMATH_API std::optional<InequalityConstraint> constraint_from_expression(
+                                            const Expression& expression);
 
 /// §10 — operador lógico de agregação. A árvore lógica RECURSIVA vive em AST
 /// (cond_and/cond_or aninhados); este enum nomeia o laço local de um sistema.
@@ -146,11 +144,11 @@ struct InequalitySystem {
 /**
  * @details Reconstrói um sistema de desigualdades a partir de uma expressão lógica.
  * @param expression Expressão a inspecionar.
- * @param out Destino do sistema quando reconhecido.
- * @return true quando `expression` é um nó relacional único ou uma List/EvAnd/EvOr de constraints atômicas e `out` recebe o sistema.
+ * @return Sistema quando `expression` é um nó relacional único ou uma List/EvAnd/EvOr de constraints atômicas; nullopt caso contrário.
  * @note `out` nulo ou qualquer filho não atômico invalida o sistema inteiro (tudo-ou-nada).
  */
-SYMMATH_API bool system_from_expression(const Expression& expression, InequalitySystem* out);
+SYMMATH_API std::optional<InequalitySystem> system_from_expression(
+                                            const Expression& expression);
 /**
  * @details Converte um sistema de desigualdades para sua expressão lógica.
  * @param system Sistema a converter.

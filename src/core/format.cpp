@@ -504,8 +504,9 @@ void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
  * @param root Raiz -b/a.
  * @return true quando o Add é afim em um símbolo.
  */
-bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) {
-  if (add.type() != NodeType::Add || ast_arg_count(add) != 2u) return false;
+std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression& add) {
+  if (add.type() != NodeType::Add || ast_arg_count(add) != 2u) return std::nullopt;
+  Expression symbol;
   Rational coeff{1};
   Rational constant{0};
   bool saw_symbol = false;
@@ -513,13 +514,13 @@ bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) 
   for (std::size_t i = 0; i < 2u; ++i) {
     const Expression part = ast_arg_at(add, i);
     if (part.type() == NodeType::Symbol) {
-      if (saw_symbol) return false;
+      if (saw_symbol) return std::nullopt;
       saw_symbol = true;
-      *symbol = part;
+      symbol = part;
       continue;
     }
     if (const auto rat = part.try_rational()) {
-      if (saw_constant) return false;
+      if (saw_constant) return std::nullopt;
       saw_constant = true;
       constant = *rat;
       continue;
@@ -531,27 +532,26 @@ bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) 
       Rational product{1};
       for (const Expression& f : factors) {
         if (f.type() == NodeType::Symbol) {
-          if (this_symbol) return false;
+          if (this_symbol) return std::nullopt;
           this_symbol = true;
-          *symbol = f;
+          symbol = f;
         } else if (const auto rat = f.try_rational()) {
           product = Rational{product.numerator() * rat->numerator(),
                              product.denominator() * rat->denominator()};
         } else {
-          return false;
+          return std::nullopt;
         }
       }
-      if (!this_symbol || saw_symbol) return false;
+      if (!this_symbol || saw_symbol) return std::nullopt;
       saw_symbol = true;
       coeff = product;
       continue;
     }
-    return false;
+    return std::nullopt;
   }
-  if (!saw_symbol || !saw_constant || coeff.is_zero()) return false;
-  *root = Rational{-constant.numerator() * coeff.denominator(),
-                   constant.denominator() * coeff.numerator()};
-  return true;
+  if (!saw_symbol || !saw_constant || coeff.is_zero()) return std::nullopt;
+  return std::make_pair(symbol, Rational{-constant.numerator() * coeff.denominator(),
+                                         constant.denominator() * coeff.numerator()});
 }
 
 /**
@@ -562,44 +562,41 @@ bool affine_add_root(const Expression& add, Expression* symbol, Rational* root) 
  * @param roots Raízes coletadas.
  * @return true quando todas as partes são afins no mesmo símbolo.
  */
-bool collect_nonzero_roots(const Expression& e, bool allow_factor, Expression* symbol,
-                           std::vector<Rational>* roots) {
-  if (e.try_rational()) return true;  /* fator constante: não restringe */
-  if (e.type() == NodeType::Symbol) {
-    if (!symbol->is_null() && !expr_equal(e, *symbol)) return false;
-    *symbol = e;
-    roots->push_back(Rational{0});
-    return true;
-  }
+std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_roots(
+    const Expression& e, bool allow_factor) {
+  if (e.try_rational()) return std::make_pair(Expression(), std::vector<Rational>{});  /* fator constante: não restringe */
+  if (e.type() == NodeType::Symbol) return std::make_pair(e, std::vector<Rational>{Rational{0}});
   if (e.type() == NodeType::Mul) {
     std::vector<Expression> factors;
     flat_mul_factors(e, &factors);
-    for (const Expression& f : factors)
-      if (!collect_nonzero_roots(f, allow_factor, symbol, roots)) return false;
-    return true;
+    Expression merged_symbol;
+    std::vector<Rational> merged_roots;
+    for (const Expression& f : factors) {
+      const auto part = collect_nonzero_roots(f, allow_factor);
+      if (!part) return std::nullopt;
+      if (!part->first.is_null()) {
+        if (!merged_symbol.is_null() && !expr_equal(part->first, merged_symbol)) return std::nullopt;
+        merged_symbol = part->first;
+      }
+      merged_roots.insert(merged_roots.end(), part->second.begin(), part->second.end());
+    }
+    return std::make_pair(merged_symbol, std::move(merged_roots));
   }
   if (e.type() == NodeType::Pow && ast_arg_count(e) == 2u) {
     const auto exp = ast_arg_at(e, 1).try_rational();
-    if (!exp || exp->is_zero()) return false;  /* b^e tem o locus de b só se e ≠ 0 */
-    return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor, symbol, roots);
+    if (!exp || exp->is_zero()) return std::nullopt;  /* b^e tem o locus de b só se e ≠ 0 */
+    return collect_nonzero_roots(ast_arg_at(e, 0), allow_factor);
   }
   if (e.type() == NodeType::Add) {
-    Expression sym;
-    Rational root{0};
-    if (affine_add_root(e, &sym, &root)) {
-      if (!symbol->is_null() && !expr_equal(sym, *symbol)) return false;
-      *symbol = sym;
-      roots->push_back(root);
-      return true;
-    }
-    if (!allow_factor) return false;
+    if (const auto affine = affine_add_root(e))
+      return std::make_pair(affine->first, std::vector<Rational>{affine->second});
+    if (!allow_factor) return std::nullopt;
     const Expression factored = factor(e);
-    if (factored.is_null() || expr_equal(factored, e)) return false;  /* irredutível */
-    return collect_nonzero_roots(factored, /*allow_factor=*/false, symbol, roots);
+    if (factored.is_null() || expr_equal(factored, e)) return std::nullopt;  /* irredutível */
+    return collect_nonzero_roots(factored, /*allow_factor=*/false);
   }
-  return false;
+  return std::nullopt;
 }
-
 }  // namespace
 
 /**
@@ -612,11 +609,10 @@ bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
   if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
       assumption.subject.type() == NodeType::Symbol || assumption.subject.try_rational())
     return false;  /* símbolo puro e constante pura seguem `nonzero(...)` */
-  Expression symbol;
-  std::vector<Rational> roots;
-  if (!collect_nonzero_roots(assumption.subject, /*allow_factor=*/true, &symbol, &roots) ||
-      roots.empty() || symbol.is_null())
-    return false;
+  const auto collected = collect_nonzero_roots(assumption.subject, /*allow_factor=*/true);
+  if (!collected || collected->second.empty() || collected->first.is_null()) return false;
+  const Expression& symbol = collected->first;
+  const std::vector<Rational>& roots = collected->second;
   std::vector<Rational> distinct;
   for (const Rational& r : roots) {
     bool seen = false;
