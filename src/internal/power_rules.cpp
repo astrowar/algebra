@@ -93,6 +93,13 @@ std::optional<Expression> power_candidate(const Expression& base) {
     if (is_extended(ast_arg_at(base, 0)) && ast_arg_at(base, 1).try_rational())
       return extended_pow_value(extended_kind_of(ast_arg_at(base, 0)),
                                 ast_arg_at(base, 1).rational_value());
+    // a^0 -> 1 para expoente literal zero e base não-literal-zero (convenção CAS;
+    // 0^0 permanece intacto). Base estendida já foi tratada acima.
+    if (const auto exp_zero = ast_arg_at(base, 1).try_rational();
+        exp_zero && exp_zero->is_zero()) {
+      const auto base_rat = ast_arg_at(base, 0).try_rational();
+      if (!base_rat || !base_rat->is_zero()) return number(1);
+    }
     const auto base_rat = ast_arg_at(base, 0).try_rational();
     // 0^a = 0 para a finito real provavelmente positivo (mesma regra de fold_pow).
     if (base_rat && base_rat->is_zero() && !ast_arg_at(base, 1).try_rational()) {

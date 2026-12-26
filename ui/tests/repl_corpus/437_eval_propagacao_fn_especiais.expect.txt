@@ -250,8 +250,8 @@ eval(si(x))[exato] si(I)
 eval(si(-x))[exato] si(-I)
 eval(ei(x))[exato] ei(I)
 eval(ei(-x))[exato] ei(-I)
-eval(abs(x))[exato] abs(I)
-eval(abs(-x))[exato] abs(-I)
+eval(abs(x))[exato] 1
+eval(abs(-x))[exato] 1
 eval(sinh(x))[exato] sinh(I)
 eval(sinh(-x))[exato] sinh(-I)
 eval(cosh(x))[exato] cosh(I)

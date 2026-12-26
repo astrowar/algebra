@@ -7,6 +7,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/binders.hpp"
 #include "internal/free_symbols.hpp"
+#include "symmath/algebra/complex.hpp"  // complex_abs: |re+im·I| em Q(i) para n_evaluate
 #include "symmath/algebra/structural.hpp"
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/algebra/simplify.hpp"
@@ -641,6 +642,12 @@ std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational&
  */
 std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
   const auto integral = expo.try_rational();
+  if (integral && integral->is_zero() && !is_extended(base)) {
+    // a^0 -> 1 para base não-literal-zero (convenção CAS; 0^0 e bases estendidas
+    // seguem os caminhos abaixo / extended_pow_value).
+    const auto base_rat = base.try_rational();
+    if (!base_rat || !base_rat->is_zero()) return std::optional<Expression>{number(1)};
+  }
   if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);
   const DoubleView b = as_double(base);
@@ -660,7 +667,12 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
  */
 std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
   const auto rat = arg.try_rational();
-  if (!rat) return std::nullopt;
+  if (!rat) {
+    // Abs gaussiano exato (Complex de partes racionais ou Add/Mul em Q(i)):
+    // |re+im·I| = sqrt(re²+im²), raiz exata quando quadrado perfeito.
+    if (kind == FnKind::Abs) return complex_abs(arg);
+    return std::nullopt;
+  }
   switch (kind) {
     case FnKind::Sign: return number(rat->sign());
     case FnKind::Abs:

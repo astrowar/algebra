@@ -955,7 +955,15 @@ sm_status op_numeric(const char* const* argv, int argc, sm_result* out) {
   if (!text_to_expr(argv[0], &e, &cat)) {
     return SYM_OP_INVALID_ARG;
   }
-    Expression val = n_evaluate(e);
+    /* [NUMV/TRANSCENDENTE] Pedido acima da precisão da máquina para π/e BRUTOS:
+     * rota OBRIGATÓRIA pela digitização da lib com os dígitos SOLICITADOS
+     * (transcendental_digits, abaixo), nunca pelo atalho de n_evaluate — a
+     * efetiva continua limitada pela máquina e rotulada solicitada-vs-efetiva.
+     * Racionais/raízes seguem exatamente como antes. */
+    const bool force_transcendent =
+        requested_digits > static_cast<long long>(machine_working_digits()) &&
+        (is_constant_named(e, "pi") || is_constant_named(e, "e"));
+    Expression val = force_transcendent ? e : n_evaluate(e);
     out->n_entries = 1;
     /* [P1-a/Lote-2] Trajetória GAUSSIANA genuína: quando o motor real está ausente E a face irmã
      * n_value_complex fecha em Q(i) com parte imaginária NÃO-ZERO, publica o par exato (re/im

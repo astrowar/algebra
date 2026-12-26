@@ -1,0 +1,5 @@
+abs(3+4*I)
+eval(abs(3+4*I))
+simplify(abs(1+I))
+abs(-3)
+q

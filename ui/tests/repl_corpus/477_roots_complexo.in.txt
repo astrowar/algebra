@@ -1,0 +1,4 @@
+roots(x^2+x+9*I,x)
+roots(x^2-(5+3*I)*x+4+7*I,x)
+roots((x-(1+I))^2,x)
+q

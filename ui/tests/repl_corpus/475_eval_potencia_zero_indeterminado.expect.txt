@@ -1,0 +1,6 @@
+eval((x+1)^0)[exato] 1
+eval(0^0)[exato] 0^0
+eval(inf-inf)[exato] indeterminate
+eval(0*inf)[exato] indeterminate
+eval(inf+inf)[exato] +infinity
+q[exato] q

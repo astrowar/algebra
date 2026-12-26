@@ -12,6 +12,7 @@
 #include "internal/power_rules.hpp"
 #include "internal/square_collapse.hpp"
 
+#include "symmath/algebra/complex.hpp"  // complex_abs: |re+im·I| = sqrt(re²+im²) em Q(i)
 #include "symmath/algebra/expand.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
@@ -98,11 +99,15 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
     // declaração e fica com o caminho refine. Antes só trig_id_node_rule chamava isto.
     if (auto hit = conditional_rule(base, Assumptions{})) return hit;
     // abs de literal racional: |r| por aritmética (abs(3)->3, abs(-1)->1). absolute_rule
-    // só roda sob refine; ±∞ já cai em extended_value_rule.
+    // só roda sob refine; ±∞ já cai em extended_value_rule. Argumento gaussiano
+    // exato (Complex de partes racionais ou Add/Mul de literais em Q(i), ex.
+    // 3+4*I) usa o módulo canônico complex_abs: sqrt(re²+im²) com raiz exata
+    // quando é quadrado perfeito (3+4I -> 5); fora de Q(i) fica intacto.
     if (base.fn_kind() == FnKind::Abs && ast_arg_count(base) == 1) {
       if (const auto lit = ast_arg_at(base, 0).try_rational())
         return lit->sign() < 0 ? make_mul({number(-1), ast_arg_at(base, 0)})
                                 : ast_arg_at(base, 0);
+      if (const auto magnitude = complex_abs(ast_arg_at(base, 0))) return *magnitude;
     }
     // floor/sign de literal racional: mesma disciplina (só literal; domínio estendido
     // já cai em extended_value_rule). floor truncando: ajuste -1 só p/ negativos.

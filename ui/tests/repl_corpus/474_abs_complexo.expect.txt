@@ -1,0 +1,5 @@
+abs(3+4*I)[exato] 5
+eval(abs(3+4*I))[exato] 5
+simplify(abs(1+I))[exato] 2^(1/2)
+abs(-3)[exato] 3
+q[exato] q

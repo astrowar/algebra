@@ -1,0 +1,6 @@
+eval((x+1)^0)
+eval(0^0)
+eval(inf-inf)
+eval(0*inf)
+eval(inf+inf)
+q

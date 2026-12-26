@@ -29,8 +29,10 @@
 #include "internal/rat_detail.hpp"
 #include "internal/trace.hpp"
 #include "num_detail.hpp"
+#include "internal/gauss_rat.hpp"    // gauss_of: literais em Q(i) (re+im·I)
 #include "internal/sqrt_detail.hpp"   // [D6-move] exact_sqrt migrated to shared internal code (called, not edited)
 #include "internal/dense_rat_poly.hpp"   // [R7] densepoly::cauchy_bound (dona única da cota)
+#include "symmath/algebra/expand.hpp"        // expand: forma expandida de (x-a)^2 em Q(i)
 #include "symmath/algebra/polynomial.hpp"   // polynomial_gcd/polynomial_quotient (chamados, não editados)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
@@ -525,6 +527,225 @@ void append_quadratic_pair(RootsResult& result, const CoeffMap& coeffs) {
         Approximation{canon_rat_mul(sign, pair->second), Rational(0), BoundKind::Rigorous}});
 }
 
+// ===== Quadráticas com coeficientes em Q(i) (fallback quando univariate_view falha) =====
+// O caminho racional acima fica intacto (bit-a-bit): só quando o polinômio tem
+// coeficientes genuinamente gaussianos (ex.: 9*I) é que esta vista lê a²x²+bx+c
+// com a,b,c ∈ Q(i). Bhaskara em Q(i): discriminante em Q(i); se for quadrado
+// em Q(i), raízes EXATAS (erro zero, Rigorous); senão, raiz quadrada por
+// intervalos racionais com cota RIGOROSA (erro > 0 pequeno, Rigorous) — nunca
+// uma aproximação sem cota. Grau ≠ 2 ou coeficiente fora de Q(i): ausência.
+
+struct GaussianQuadratic {
+  GaussianValue a;
+  GaussianValue b;
+  GaussianValue c;
+};
+
+/**
+ * @details Lê um termo (exponente ≤ 2, coeficiente em Q(i)) de um quadrático gaussiano.
+ * @return Par (expoente, coeficiente), ou std::nullopt para qualquer outra forma.
+ */
+std::optional<std::pair<long long, GaussianValue>> parse_gaussian_term(
+    const Expression& term, const Expression& variable) {
+  auto to_gauss = [](const GaussRat& pair) { return gaussian_value(pair.first, pair.second); };
+  auto var_exponent = [&](const Expression& factor) -> std::optional<long long> {
+    if (expr_equal(factor, variable)) return 1LL;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && factor.args().size() == 2u &&
+        expr_equal(factor.args()[0], variable)) {
+      const auto exp = factor.args()[1].try_rational();
+      if (exp && exp->is_integer() && exp->numerator().fits_long_long()) {
+        const long long value = exp->numerator().to_long_long();
+        if (value >= 0 && value <= 2) return value;
+      }
+    }
+    return std::nullopt;
+  };
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::optional<long long> exponent;
+    std::optional<GaussianValue> coeff;
+    std::vector<Expression> factors;
+    std::vector<Expression> work{term};
+    while (!work.empty()) {
+      const Expression current = work.back();
+      work.pop_back();
+      if (current.type() == identity_of(AlgebraicNodeType::Mul))
+        for (const Expression& child : current.args()) work.push_back(child);
+      else
+        factors.push_back(current);
+    }
+    for (const Expression& factor : factors) {
+      if (const auto exp = var_exponent(factor)) {
+        if (exponent) return std::nullopt;   // dois fatores na variável: fora
+        exponent = *exp;
+        continue;
+      }
+      const auto part = gauss_of(factor);
+      if (!part) return std::nullopt;
+      const GaussianValue value = to_gauss(*part);
+      coeff = coeff ? gaussian_mul(*coeff, value) : value;
+    }
+    if (!coeff) return std::nullopt;
+    return std::make_pair(exponent.value_or(0LL), *coeff);
+  }
+  if (const auto exp = var_exponent(term)) return std::make_pair(*exp, gaussian_value(Rational{1}, Rational{}));
+  if (const auto part = gauss_of(term)) return std::make_pair(0LL, to_gauss(*part));
+  return std::nullopt;
+}
+
+/**
+ * @details Lê um polinômio de grau exatamente 2 com coeficientes em Q(i).
+ * @return Coeficientes (a, b, c), ou std::nullopt fora do formato.
+ */
+std::optional<GaussianQuadratic> gaussian_quadratic_view(const Expression& polynomial,
+                                                         const Expression& variable) {
+  // Add pode vir aninhado (Add(Add(a,b),c) na borda): achata recursivamente.
+  std::vector<Expression> terms;
+  std::vector<Expression> work{polynomial};
+  while (!work.empty()) {
+    const Expression current = work.back();
+    work.pop_back();
+    if (current.type() == identity_of(AlgebraicNodeType::Add)) {
+      for (const Expression& child : current.args()) work.push_back(child);
+    } else {
+      terms.push_back(current);
+    }
+  }
+  GaussCoeffMap coeffs;
+  for (const Expression& term : terms) {
+    const auto parsed = parse_gaussian_term(term, variable);
+    if (!parsed) return std::nullopt;
+    coeffs[parsed->first] = coeffs[parsed->first].is_zero()
+                                ? parsed->second
+                                : gaussian_add(coeffs[parsed->first], parsed->second);
+  }
+  const auto a = coeffs.find(2);
+  if (coeffs.size() > 3 || a == coeffs.end() || a->second.is_zero()) return std::nullopt;
+  return GaussianQuadratic{a->second, gauss_coeff_at(coeffs, 1), gauss_coeff_at(coeffs, 0)};
+}
+
+/**
+ * @details Raiz quadrada EXATA de um valor em Q(i), quando existe.
+ * @return Raiz gaussiana, ou std::nullopt quando (p+qi)² = z não tem solução em Q(i).
+ */
+std::optional<GaussianValue> gaussian_sqrt_exact(const GaussianValue& z) {
+  const Rational u = z.real_part();
+  const Rational v = z.imaginary_part();
+  const Rational norm_sq = canon_rat_add(canon_rat_mul(u, u), canon_rat_mul(v, v));
+  const auto s = detail::exact_sqrt(norm_sq);
+  if (!s) return std::nullopt;
+  const auto p_sq = detail::exact_sqrt(canon_rat_mul(Rational{1, 2}, canon_rat_add(*s, u)));
+  const auto q_sq = detail::exact_sqrt(canon_rat_mul(Rational{1, 2}, canon_rat_sub(*s, u)));
+  if (!p_sq || !q_sq) return std::nullopt;
+  const Rational q = v.is_zero() ? *q_sq : (v.is_negative() ? canon_rat_neg(*q_sq) : *q_sq);
+  return gaussian_value(*p_sq, q);
+}
+
+/**
+ * @details Maior racional m/S ≤ sqrt(r) (r ≥ 0), por raiz inteira de piso.
+ * @return Piso escalado, ou std::nullopt para r negativo ou fora do teto de bits.
+ */
+std::optional<Rational> sqrt_floor_scaled(const Rational& r, const Integer& scale) {
+  if (r.is_negative()) return std::nullopt;
+  if (r.numerator().bit_length() > 1024 || r.denominator().bit_length() > 1024) return std::nullopt;
+  const Integer scaled = r.numerator() * (scale * scale) / r.denominator();
+  return Rational{detail::isqrt_floor(scaled), scale};
+}
+
+/**
+ * @details Raiz quadrada aproximada em Q(i) com cota RIGOROSA em módulo.
+ * @return Par (aproximação, cota em módulo), ou std::nullopt fora do teto de trabalho.
+ * @note Fórmula p=sqrt((s+u)/2), q=sign(v)·sqrt((s-u)/2), s=sqrt(u²+v²): cada
+ *       intervalo racional contém o valor exato (piso escalado e piso+1/S), logo
+ *       a meia-largura é uma cota demonstrada para cada componente.
+ */
+std::optional<std::pair<GaussianValue, Rational>> gaussian_sqrt_interval(const GaussianValue& z) {
+  const Integer scale = Integer{2}.pow(40);
+  const Rational u = z.real_part();
+  const Rational v = z.imaginary_part();
+  const auto s_lo = sqrt_floor_scaled(canon_rat_add(canon_rat_mul(u, u), canon_rat_mul(v, v)), scale);
+  if (!s_lo) return std::nullopt;
+  const Rational unit{Integer{1}, scale};
+  const Rational s_hi = canon_rat_add(*s_lo, unit);
+  auto component_interval = [&](const Rational& lo_raw, const Rational& hi_raw) -> std::optional<std::pair<Rational, Rational>> {
+    const Rational lo = lo_raw.is_negative() ? Rational{} : lo_raw;
+    const auto p_lo = sqrt_floor_scaled(lo, scale);
+    const auto p_hi_floor = sqrt_floor_scaled(hi_raw, scale);
+    if (!p_lo || !p_hi_floor) return std::nullopt;
+    return std::make_pair(*p_lo, canon_rat_add(*p_hi_floor, unit));
+  };
+  const Rational half{Integer{1}, Integer{2}};
+  const auto p_interval = component_interval(canon_rat_mul(half, canon_rat_add(*s_lo, u)),
+                                             canon_rat_mul(half, canon_rat_add(s_hi, u)));
+  const auto q_interval = component_interval(canon_rat_mul(half, canon_rat_sub(*s_lo, u)),
+                                             canon_rat_mul(half, canon_rat_sub(s_hi, u)));
+  if (!p_interval || !q_interval) return std::nullopt;
+  const Rational p_mid = canon_rat_mul(half, canon_rat_add(p_interval->first, p_interval->second));
+  const Rational p_err = canon_rat_mul(half, canon_rat_sub(p_interval->second, p_interval->first));
+  const Rational q_abs_mid = canon_rat_mul(half, canon_rat_add(q_interval->first, q_interval->second));
+  const Rational q_err = canon_rat_mul(half, canon_rat_sub(q_interval->second, q_interval->first));
+  const Rational q = v.is_negative() ? canon_rat_neg(q_abs_mid) : q_abs_mid;
+  return std::make_pair(gaussian_value(p_mid, q), canon_rat_add(p_err, q_err));
+}
+
+struct GaussianQuadraticOutcome {
+  std::vector<ComplexApproximation> roots;
+  std::vector<long long> multiplicities;
+};
+
+/**
+ * @details Resolve a²x²+bx+c=0 em Q(i) por Bhaskara, exato quando possível.
+ * @return Raízes com multiplicidades, ou std::nullopt fora do teto de trabalho.
+ */
+std::optional<GaussianQuadraticOutcome> gaussian_quadratic_roots(const GaussianQuadratic& quad) {
+  const GaussianValue four = gaussian_value(Rational{4}, Rational{});
+  const GaussianValue disc = gaussian_add(
+      gaussian_mul(quad.b, quad.b),
+      gaussian_neg(gaussian_mul(four, gaussian_mul(quad.a, quad.c))));
+  if (disc.is_zero()) {
+    const auto root = gaussian_div(gaussian_neg(quad.b),
+                                   gaussian_mul(quad.a, gaussian_value(Rational{2}, Rational{})));
+    if (!root) return std::nullopt;
+    return GaussianQuadraticOutcome{
+        {ComplexApproximation{Approximation{root->real_part(), Rational{}, BoundKind::Rigorous},
+                              Approximation{root->imaginary_part(), Rational{}, BoundKind::Rigorous}}},
+        {2}};
+  }
+  std::optional<GaussianValue> sqrt_disc;
+  Rational sqrt_err;
+  if (const auto exact = gaussian_sqrt_exact(disc)) {
+    sqrt_disc = exact;
+    sqrt_err = Rational{};
+  } else if (const auto interval = gaussian_sqrt_interval(disc)) {
+    sqrt_disc = interval->first;
+    sqrt_err = interval->second;
+  } else {
+    return std::nullopt;
+  }
+  const auto two_a = gaussian_mul(quad.a, gaussian_value(Rational{2}, Rational{}));
+  const auto plus = gaussian_div(gaussian_add(gaussian_neg(quad.b), *sqrt_disc), two_a);
+  const auto minus = gaussian_div(gaussian_sub(gaussian_neg(quad.b), *sqrt_disc), two_a);
+  if (!plus || !minus) return std::nullopt;
+  Rational bound{};
+  if (!sqrt_err.is_zero()) {
+    // |Δraiz| = |Δsqrt| / |2a| ≤ |Δsqrt| / (2·max(|a_re|,|a_im|)): cota em
+    // módulo, portanto também cota para cada componente re/im.
+    const Rational a_abs = quad.a.real_part().is_negative() ? canon_rat_neg(quad.a.real_part())
+                                                            : quad.a.real_part();
+    const Rational a_abs_im = quad.a.imaginary_part().is_negative() ? canon_rat_neg(quad.a.imaginary_part())
+                                                                    : quad.a.imaginary_part();
+    const Rational lower = a_abs > a_abs_im ? a_abs : a_abs_im;
+    if (lower.is_zero()) return std::nullopt;
+    const auto divided = canon_rat_div(sqrt_err, canon_rat_mul(Rational{2}, lower));
+    if (!divided) return std::nullopt;
+    bound = *divided;
+  }
+  auto witness = [&](const GaussianValue& root) {
+    return ComplexApproximation{Approximation{root.real_part(), bound, BoundKind::Rigorous},
+                                Approximation{root.imaginary_part(), bound, BoundKind::Rigorous}};
+  };
+  return GaussianQuadraticOutcome{{witness(*plus), witness(*minus)}, {1, 1}};
+}
+
 // Newton racional: iteratas exatas em Q; converge quando |passo| <= tol. O bound fica Unknown — o
 // último passo é informativo, não é cota demonstrada (D10/D29). Teto de 64 iterações + guarda de
 // crescimento de bits (divergência em Q explode o denominador).
@@ -563,7 +784,31 @@ NewtonStep newton_once(NewtonState& state, const Expression& func, const Express
 RootsResult n_roots(const Expression& polynomial, const Expression& variable,
                    ClosedFormPolicy, const NumericOptions& options) {
   const auto view = univariate_view(polynomial, variable);
-  if (!view) return RootsResult{};                       // não polinomial/univariado: ausência
+  if (!view) {
+    // Fallback Q(i) só para quadráticas com coeficientes gaussianos: Bhaskara
+    // em Q(i) (exato ou com cota Rigorous). O caminho racional acima fica intacto.
+    auto quad = gaussian_quadratic_view(polynomial, variable);
+    if (!quad) {   // forma não expandida, ex.: (x-(1+I))^2: tenta a forma expandida
+      const Expression expanded = expand(polynomial);
+      if (!expanded.is_null() && !expr_equal(expanded, polynomial))
+        quad = gaussian_quadratic_view(expanded, variable);
+    }
+    if (quad) {
+      if (const auto outcome = gaussian_quadratic_roots(*quad)) {
+        RootsResult result;
+        result.roots = outcome->roots;
+        result.multiplicities = outcome->multiplicities;
+        result.complete = sum_multiplicities(result) == 2;
+        result.status = NumericStatus::Converged;
+        result.failure = FailureKind::None;
+        return result;
+      }
+      RootsResult refusal;
+      refusal.reason = "non_gaussian_root_pair";   // discriminante fora do teto de trabalho
+      return refusal;
+    }
+    return RootsResult{};                           // não polinomial/univariado: ausência
+  }
   const auto bound = cauchy_bound(view->first, view->second);
   if (!bound) return RootsResult{};
   long long budget = options.limits.max_evaluations;

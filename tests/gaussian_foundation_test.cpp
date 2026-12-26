@@ -8,6 +8,8 @@
 //           o pin node_budget_union [F6]; precedente interno: ComplexApproximation é irmão rastreado
 //           de Approximation). Fechamento sem segunda verdade aritmética, ausências nomeadas,
 //           colapso REP01, sem ordenação (ℂ não tem ordem total).
+#include <cmath>
+
 #include "harness.hpp"
 
 #include "symmath/core/failure_matrix.hpp"
@@ -216,6 +218,59 @@ int symmath_suite_gaussian_foundation() {
     const RootsResult realo = n_roots(make_add(std::vector<Expression>{make_pow(X(), number(2)), number(-1)}), X());
     check(realo.complete && realo.roots.size() == 2 && realo.reason == nullptr,
           "x^2-1: caminho antigo intacto (sem reason, completude como antes)");
+  }
+
+  group("quadratica_gaussiana_bhaskara_qi");
+  {
+    // x^2+x+9I: discriminante 1-36I NÃO é quadrado em Q(i) (sqrt(1297) irracional),
+    // mas Bhaskara com raiz quadrada por intervalos publica as DUAS raízes com
+    // cota RIGOROSA (erro <= 1e-9, valores numéricamente iguais às de
+    // solve -> 1/2*(-1 ± (1-36I)^(1/2)): 1.6509848...-2.0920649...I e simétrica).
+    const Expression gauss_quad =
+        make_add(std::vector<Expression>{make_pow(X(), number(2)), X(),
+                                         make_mul(std::vector<Expression>{number(9), constant("I")})});
+    const RootsResult gr = n_roots(gauss_quad, X());
+    check(gr.complete && gr.failure == FailureKind::None && gr.roots.size() == 2,
+          "x^2+x+9I: duas raízes gaussianas publicadas, completude por soma de multiplicidades");
+    bool rig = gr.roots.size() == 2;
+    for (const auto& raiz : gr.roots) {
+      rig = rig && raiz.re.bound == BoundKind::Rigorous && raiz.im.bound == BoundKind::Rigorous &&
+            raiz.re.error < Rational(1, 1000000000LL) && raiz.im.error < Rational(1, 1000000000LL);
+    }
+    check(rig, "x^2+x+9I: testemunhas Rigorous com cota < 1e-9 (intervalos em Q(i)));");
+    auto close_to = [](const Rational& value, double expected) {
+      return std::fabs(static_cast<double>(value.numerator().to_long_long()) /
+                       static_cast<double>(value.denominator().to_long_long()) - expected) < 1e-9;
+    };
+    bool numeric_ok = false;
+    if (gr.roots.size() == 2) {
+      numeric_ok = close_to(gr.roots[0].re.value, 1.650984838705814) &&
+                   close_to(gr.roots[0].im.value, -2.092064955096346) &&
+                   close_to(gr.roots[1].re.value, -2.650984838705814) &&
+                   close_to(gr.roots[1].im.value, 2.092064955096346);
+    }
+    check(numeric_ok, "x^2+x+9I: raízes numericamente iguais às de solve (1/2*(-1±sqrt(1-36I)))");
+
+    // Discriminante quadrado em Q(i): (x-(2+I))(x-(3+2I)) = x^2-(5+3I)x+(4+7I),
+    // disc = 2I = (1+I)^2 -> raízes EXATAS erro zero.
+    const Expression square_quad = make_add(std::vector<Expression>{
+        make_pow(X(), number(2)),
+        make_mul(std::vector<Expression>{number(-1), make_add(std::vector<Expression>{number(5), make_mul(std::vector<Expression>{number(3), constant("I")})}), X()}),
+        make_add(std::vector<Expression>{number(4), make_mul(std::vector<Expression>{number(7), constant("I")})})});
+    const RootsResult sr = n_roots(square_quad, X());
+    bool exact_ok = sr.complete && sr.roots.size() == 2;
+    for (const auto& raiz : sr.roots)
+      exact_ok = exact_ok && raiz.re.error.is_zero() && raiz.im.error.is_zero() &&
+                 raiz.re.bound == BoundKind::Rigorous && raiz.im.bound == BoundKind::Rigorous;
+    check(exact_ok, "disc quadrado em Q(i): raízes EXATAS (erro zero, Rigorous)");
+    bool values_ok = false;
+    if (sr.roots.size() == 2) {
+      values_ok = ((sr.roots[0].re.value == Rational(3) && sr.roots[0].im.value == Rational(2) &&
+                    sr.roots[1].re.value == Rational(2) && sr.roots[1].im.value == Rational(1)) ||
+                   (sr.roots[0].re.value == Rational(2) && sr.roots[0].im.value == Rational(1) &&
+                    sr.roots[1].re.value == Rational(3) && sr.roots[1].im.value == Rational(2)));
+    }
+    check(values_ok, "disc quadrado: raízes 2+I e 3+2I exatas");
   }
 
   return report("gaussian_foundation");

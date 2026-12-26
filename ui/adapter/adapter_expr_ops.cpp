@@ -55,6 +55,74 @@ bool subtree_is_closed_numeric(const Expression& e) {
 
 /* Disciplina funcional: NUNCA muta um nó — a entrada é só lida; filhos dobrados viram
  * handles novos e o resultado é montado por make_add/make_mul/make_pow/list/make_fn. */
+/* [EVAL/INDETERMINADO] Canal estendido da casa para formas indeterminadas:
+ * ±∞ somados com sinal oposto (∞−∞) e 0·∞ são indeterminados — publicam-se
+ * como indeterminate() (ExtendedKind::Indeterminate), nunca como a forma
+ * crua add/mul nem como um valor inventado. A detecção é só de eval:
+ * simplify() permanece como estava (o canal de recusa lá é outro). */
+bool expr_is_extended_kind(const Expression& f, ExtendedKind kind) {
+  return f.type() == identity_of(NumericNodeType::Extended) && extended_kind_of(f) == kind;
+}
+bool expr_is_infinity_factor(const Expression& f) {
+  if (expr_is_extended_kind(f, ExtendedKind::PosInfinity) ||
+      expr_is_extended_kind(f, ExtendedKind::NegInfinity))
+    return true;
+  /* Mul(-1, +∞) é a forma de sinal de -∞ antes da dobra dos filhos. */
+  if (f.type() == identity_of(AlgebraicNodeType::Mul) && f.args().size() == 2u) {
+    const auto is_minus_one = [](const Expression& g) {
+      return g.type() == identity_of(NumericNodeType::Rational) && g.try_rational().has_value() &&
+             *g.try_rational() == Rational{-1};
+    };
+    return (is_minus_one(f.args()[0]) && expr_is_extended_kind(f.args()[1], ExtendedKind::PosInfinity)) ||
+           (is_minus_one(f.args()[1]) && expr_is_extended_kind(f.args()[0], ExtendedKind::PosInfinity));
+  }
+  return false;
+}
+bool expr_is_pos_infinity_factor(const Expression& f) {
+  return expr_is_extended_kind(f, ExtendedKind::PosInfinity);
+}
+bool expr_is_neg_infinity_factor(const Expression& f) {
+  if (expr_is_extended_kind(f, ExtendedKind::NegInfinity)) return true;
+  if (f.type() == identity_of(AlgebraicNodeType::Mul) && f.args().size() == 2u) {
+    const auto is_minus_one = [](const Expression& g) {
+      return g.type() == identity_of(NumericNodeType::Rational) && g.try_rational().has_value() &&
+             *g.try_rational() == Rational{-1};
+    };
+    return (is_minus_one(f.args()[0]) && expr_is_extended_kind(f.args()[1], ExtendedKind::PosInfinity)) ||
+           (is_minus_one(f.args()[1]) && expr_is_extended_kind(f.args()[0], ExtendedKind::PosInfinity));
+  }
+  return false;
+}
+bool children_have_infinity_pattern(const Expression& e, const std::vector<Expression>& children) {
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+    bool pos = false, neg = false;
+    for (const Expression& child : children) {
+      pos = pos || expr_is_pos_infinity_factor(child);
+      neg = neg || expr_is_neg_infinity_factor(child);
+    }
+    return pos && neg;
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+    bool zero = false, infinity = false;
+    for (const Expression& child : children) {
+      zero = zero || (child.type() == identity_of(NumericNodeType::Rational) &&
+                      child.try_rational().has_value() && child.try_rational()->is_zero());
+      infinity = infinity || expr_is_infinity_factor(child);
+    }
+    return zero && infinity;
+  }
+  return false;
+}
+bool subtree_has_infinity_pattern(const Expression& e) {
+  if (e.type() == identity_of(EvaluationNodeType::Hold) ||
+      e.type() == identity_of(EvaluationNodeType::Inactive))
+    return false;
+  if (children_have_infinity_pattern(e, e.args())) return true;
+  for (const Expression& child : e.args())
+    if (subtree_has_infinity_pattern(child)) return true;
+  return false;
+}
+
 Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   if (e.is_null() || e.args().empty()) return e;
   /* Forma de SINAL: Mul(-1, u) e Pow(u, -1) sao representacao de sinal/inverso do parser
@@ -81,7 +149,7 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       e.args()[1].type() == identity_of(NumericNodeType::Rational) && e.args()[1].try_rational().has_value() &&
       *e.args()[1].try_rational() == Rational{-1})
     return e;
-  if (subtree_is_closed_numeric(e)) {
+  if (subtree_is_closed_numeric(e) && !subtree_has_infinity_pattern(e)) {
     const Expression folded = full_simplify(e);
     return folded.is_null() ? e : folded;
   }
@@ -115,6 +183,10 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   };
     if (is_kind(e.type(), AlgebraicNodeType::Add)) {
   {
+      if (std::any_of(rebuilt.begin(), rebuilt.end(),
+                      [](const Expression& term) { return expr_is_extended_kind(term, ExtendedKind::Indeterminate); }) ||
+          children_have_infinity_pattern(e, rebuilt))
+        return indeterminate();
       std::vector<Expression> keep;
       for (const Expression& term : rebuilt) {
         if (is_zero_rat(term)) continue;
@@ -134,6 +206,10 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
     }
   } else if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
   {
+      if (std::any_of(rebuilt.begin(), rebuilt.end(),
+                      [](const Expression& factor) { return expr_is_extended_kind(factor, ExtendedKind::Indeterminate); }) ||
+          children_have_infinity_pattern(e, rebuilt))
+        return indeterminate();
       if (std::any_of(rebuilt.begin(), rebuilt.end(), is_zero_rat) &&
           !std::any_of(rebuilt.begin(), rebuilt.end(), has_unsafe_zero_factor))
         return number(0); /* absorção por zero (guarda D04 acima) */
@@ -153,8 +229,12 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
   } else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
   {
       if (rebuilt.size() != 2u) return e;
+      if (expr_is_extended_kind(rebuilt[0], ExtendedKind::Indeterminate))
+        return indeterminate();
       const auto exp_rat = rebuilt[1].try_rational();
       const auto base_rat = rebuilt[0].try_rational();
+      if (exp_rat && exp_rat->is_zero() && !(base_rat && base_rat->is_zero()))
+        return number(1); /* a^0 -> 1 (base não-literal-zero; 0^0 fica intacto) */
       if (exp_rat && exp_rat->is_one()) return rebuilt[0]; /* u^1 -> u */
       if (base_rat && base_rat->is_one() && exp_rat) return number(1); /* 1^n -> 1 (n racional) */
       if (!changed) return e;
@@ -168,6 +248,8 @@ Expression fold_numeric_subtrees(const Expression& e, bool in_add) {
       // Fn sobre literal estendido (exp(-inf), erf(inf), ...): full_simplify dobra via
       // extended_value_rule (exp(±∞)/log(+∞)). Checa ANTES do early-return !changed:
       // o filho pode já ser -inf literal (sem mudança) e ainda assim dobrar.
+      if (rebuilt.size() == 1u && expr_is_extended_kind(rebuilt.front(), ExtendedKind::Indeterminate))
+        return indeterminate();
       if (rebuilt.size() == 1u && rebuilt.front().type() == identity_of(NumericNodeType::Extended)) {
         const Expression folded = full_simplify(make_fn(e.fn_kind(), rebuilt));
         if (!folded.is_null()) return folded;
@@ -898,6 +980,17 @@ static bool op_numv(const std::string& name, const sm_parse_ctx& pc,
         return conv_refuse("numv_digits_invalid");
       }
       requested_digits = digits_rat->numerator().to_long_long();
+    }
+    /* Pedido acima da precisão da máquina para π/e BRUTOS: rota pela
+     * digitização da lib com os dígitos solicitados (paridade CMD≡expressão);
+     * a efetiva é limitada pela máquina e, aqui, o valor ~ carrega o rótulo. */
+    if (requested_digits > static_cast<long long>(machine_working_digits()) &&
+        (is_constant_named(args[0], "pi") || is_constant_named(args[0], "e"))) {
+      const TranscendentDigits dig = transcendental_digits(args[0], requested_digits);
+      if (dig.available) {
+        *out = approximate(Numeric{dig.value});
+        return true;
+      }
     }
     Expression val = n_evaluate(args[0]);
     if (!val.is_null() && is_approximate(val)) {

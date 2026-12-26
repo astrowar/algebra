@@ -1,0 +1,5 @@
+numv(pi,30)
+numv(e,30)
+numv(1/3)
+numv(sqrt(2))
+q

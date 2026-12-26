@@ -1,0 +1,14 @@
+roots(x^2+x+9*I,x)[aproximado] <converged> resultados:
+1) 7261108109755/4398046511104 - 9200998976765/4398046511104 * I
+2) -11659154620859/4398046511104 + 9200998976765/4398046511104 * I
+condicoes:
+completude:completa
+roots(x^2-(5+3*I)*x+4+7*I,x)[exato] <converged> resultados:
+1) 3 + 2 * I
+2) 2 + I
+condicoes:
+completude:completa
+roots((x-(1+I))^2,x)[exato] <converged> add(1,I) (mult:2)
+condicoes:
+completude:completa
+q[exato] q
