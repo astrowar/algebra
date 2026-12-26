@@ -14,11 +14,15 @@
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/poly_canon.hpp"    /* [REUSE] canon_rat_* — aritmética canônica ÚNICA */
+#include "internal/rat_detail.hpp"    /* literal_rational_of: expoentes dobráveis do adapter */
+#include "solver/solve_detail.hpp"    /* solver_detail::univariate_coeffs (DensePoly) */
 #include "internal/sqrt_detail.hpp"   /* [REUSE] detail::exact_sqrt — raiz exata compartilhada */
 #include "numeric/num_detail.hpp"      /* [REUSE] num_detail::exact_power — potência racional inteira ÚNICA */
 #include "internal/nonzero_canon.hpp"  /* [CANON-NONZERO] forma canônica do sujeito nonzero(...) */
 #include "solver/ode_common.hpp"       // nth_derivative/integrable_step (versões únicas)
 #include "symmath/solver/ode_exact.hpp"
+#include <cstdio>
+#include <chrono>
 #include "symmath/solver/ode_families.hpp"  // dispatch de Bernoulli/homogênea/exata detectadas
 
 #include <algorithm>
@@ -38,7 +42,7 @@
 
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
 
-#include <cstdio>
+#include "symmath/core/format.hpp"
 #include <cstdlib>
 #include "internal/small_sort.hpp"
 
@@ -609,7 +613,10 @@ bool residual_is_zero(const Expression& residual) {
   if (residual_candidate_zero(normalized)) return true;
   if (combined_coefficients_vanish(residual)) return true;
   const Expression expanded = complex_expand(simplified);
-  if (!expr_equal(expanded, simplified)) {
+  // complex_expand devolve NULO em truncamento (orçamento/profundidade): chamar
+  // full_simplify(nulo) aborta por type() sobre Expression nula (medido no resíduo
+  // da família com raízes de Cardano, onde a expansão trunca).
+  if (!expanded.is_null() && !expr_equal(expanded, simplified)) {
     if (residual_candidate_zero(full_simplify(expanded)) ||
         residual_candidate_zero(normalize_powers(expanded)))
       return true;
@@ -1089,6 +1096,115 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
  * @param cap teto de multiplicidade
  * @return multiplicidade provada; zero quando a raiz não satisfaz o polinômio.
  */
+/**
+ * @details Coeficientes depressados (p, q, shift) de um cúbico a3·r³+a2·r²+a1·r+a0 via
+ * univariate_coeffs; nullopt quando não é cúbico de grau exato 3.
+ */
+std::optional<std::array<Rational, 3>> depressed_cubic_of(const Expression& polynomial,
+                                                          const Expression& var) {
+  // full_simplify antes: característica traz pow(var,0) no termo constante, que
+  // univariate_coeffs rejeita; simplify(r^0) -> 1 fecha a forma.
+  const auto coeffs = solver_detail::univariate_coeffs(full_simplify(polynomial), var, Assumptions{});
+  if (!coeffs) { return std::nullopt; }
+  if (coeffs->size() != 4 || coeffs->at(3).is_zero()) return std::nullopt;
+  const Rational& a3 = coeffs->at(3);
+  const Rational& a2 = coeffs->at(2);
+  const Rational& a1 = coeffs->at(1);
+  const Rational& a0 = coeffs->at(0);
+  const auto shift = canon_rat_div(a2, canon_rat_mul(a3, Rational{3}));
+  if (!shift) return std::nullopt;
+  const auto a1_a3 = canon_rat_div(a1, a3);
+  const auto a2sq_term = canon_rat_div(canon_rat_mul(a2, a2),
+                                       canon_rat_mul(canon_rat_mul(a3, a3), Rational{3}));
+  const auto q1 = canon_rat_div(canon_rat_mul(Rational{2}, canon_rat_mul(a2, canon_rat_mul(a2, a2))),
+                                canon_rat_mul(canon_rat_mul(canon_rat_mul(a3, a3), a3), Rational{27}));
+  const auto q2 = canon_rat_div(canon_rat_mul(a1, a2),
+                                canon_rat_mul(canon_rat_mul(a3, a3), Rational{3}));
+  const auto a0_a3 = canon_rat_div(a0, a3);
+  if (!a1_a3 || !a2sq_term || !q1 || !q2 || !a0_a3) return std::nullopt;
+  const Rational p = canon_rat_sub(*a1_a3, *a2sq_term);
+  const Rational q = canon_rat_add(canon_rat_add(*q1, canon_rat_neg(*q2)), *a0_a3);
+  return std::array<Rational, 3>{p, q, *shift};
+}
+
+/**
+ * @details Percorre a árvore coletando subexpressões pow(r, 1/3) distintas (expoente via
+ * literal_rational_of); retorna false se o orçamento estourar.
+ */
+bool collect_cube_roots(const Expression& expr, std::vector<Expression>& out, unsigned& budget) {
+  if (--budget == 0) return false;
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    if (const auto e = detail::literal_rational_of(ast_arg_at(expr, 1)))
+      if (*e == Rational{1, 3} && std::find(out.begin(), out.end(), expr) == out.end())
+        out.push_back(expr);
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (!collect_cube_roots(ast_arg_at(expr, i), out, budget)) return false;
+  return true;
+}
+
+/**
+ * @details Verifica uma raiz de Cardano (uma real ou par conjugado) contra o cúbico:
+ * extrai os dois termos de raiz cúbica u, v da raiz, exige A+B = -q e A·B = -p³/27
+ * (identidades sobre os radicandos, provadas por full_simplify) e casa a raiz com uma
+ * das três formas canônicas (u+v-shift; -(u+v)/2-shift ± i·√3/2·(u-v)) por full_simplify.
+ * Sound porque as identidades implicam uv = -p/3 e u³+v³ = -q — as relações de Cardano.
+ */
+bool cardano_root_verified(const Expression& polynomial, const Expression& var,
+                           const Expression& root) {
+  const auto t0 = std::chrono::steady_clock::now();
+  auto elapsed = [&]() {
+    return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - t0).count();
+  };
+  const auto depressed = depressed_cubic_of(polynomial, var);
+  if (!depressed) return false;
+  const Rational& p = depressed->at(0);
+  const Rational& q = depressed->at(1);
+  const Rational& shift = depressed->at(2);
+  std::vector<Expression> cubes;
+  unsigned budget = 512;
+  if (!collect_cube_roots(root, cubes, budget) || cubes.size() != 2) return false;
+  const Expression A = ast_arg_at(cubes[0], 0);
+  const Expression B = ast_arg_at(cubes[1], 0);
+  if (!expr_equal(full_simplify(make_add({A, B, canon_rat_expr(q)})), number(0))) return false;
+  const Rational p3 = canon_rat_mul(p, canon_rat_mul(p, p));
+  const auto p3_27 = canon_rat_div(p3, Rational{27});
+  if (!p3_27 || !expr_equal(full_simplify(make_add({make_mul({A, B}), canon_rat_expr(*p3_27)})), number(0)))
+    return false;
+  const Expression u = cubes[0];
+  const Expression v = cubes[1];
+  const Expression real_form = make_add({make_add({u, v}), canon_rat_expr(canon_rat_neg(shift))});
+  if (root == real_form) return true;
+  if (!is_complex_number(root) &&
+      expr_equal(full_simplify(root - real_form), number(0)))
+    return true;
+  if (is_complex_number(root) && ast_arg_count(root) == 2) {
+    const Expression re = ast_arg_at(root, 0);
+    const Expression im = ast_arg_at(root, 1);
+    const Expression re_form = make_add({make_mul({canon_rat_expr(Rational{-1, 2}), make_add({u, v})}),
+                                         canon_rat_expr(canon_rat_neg(shift))});
+    if (re == re_form) {
+      for (const Expression& first : {u, v}) {
+        const Expression& second = (first == u) ? v : u;
+        const Expression im_form =
+            make_mul({canon_rat_expr(Rational{1, 2}), sqrt(number(3)), first - second});
+        if (im == im_form || im == -im_form) return true;
+        if (expr_equal(full_simplify(im - im_form), number(0))) return true;
+      }
+    }
+    if (expr_equal(full_simplify(re - re_form), number(0))) {
+      for (const Expression& first : {u, v}) {
+        const Expression& second = (first == u) ? v : u;
+        const Expression im_form =
+            make_mul({canon_rat_expr(Rational{1, 2}), sqrt(number(3)), first - second});
+        if (expr_equal(full_simplify(im - im_form), number(0))) return true;
+      }
+    }
+  }
+  return false;
+}
+
 long long root_multiplicity(const Expression& polynomial, const Expression& symbol_r,
                             const Expression& root, long long cap) {
   // Nó Complex é opaco a full_simplify/complex_expand: converter para re + im·I antes de
@@ -1100,6 +1216,11 @@ long long root_multiplicity(const Expression& polynomial, const Expression& symb
     const Expression im = ast_arg_at(root, 1);
     probe = make_add({re, make_mul({im, imaginary_unit()})});
   }
+  // Raízes de Cardano (∛-formas) não fecham por substituição simples: o provador
+  // dedicado verifica as identidades de construção (A+B=-q, A·B=-p³/27). Δ<0 ⇒ raízes
+  // distintas: multiplicidade exata 1, sem precisar provar o derivado (que é lento
+  // com cubos e sempre falha).
+  if (cardano_root_verified(polynomial, symbol_r, root)) return 1;
   long long multiplicity = 0;
   Expression current = polynomial;
   while (multiplicity < cap) {
@@ -1352,7 +1473,12 @@ bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots
  */
 bool resolve_characteristic_roots(const Expression& characteristic, const Expression& symbol_r,
                                   SolutionSet& roots) {
-  roots = solve({cond_equal(characteristic, number(0))}, {symbol_r});
+  // Auto (não o default RootObjects): tenta formas fechadas (Cardano/Ferrari) antes da
+  // enumeração formal rootof — sem isto, cúbicas com par conjugado caíam em rootof e a base
+  // homogênea recusava por estrutura de raízes não provada.
+  SolveOptions options;
+  options.closed_form = ClosedFormPolicy::Auto;
+  roots = solve({cond_equal(characteristic, number(0))}, {symbol_r}, Assumptions{}, options);
   return roots.status == SolveStatus::Complete && !is_failure(roots.failure);
 }
 
@@ -1381,13 +1507,131 @@ Expression assemble_constant_family(const OdeSpec& spec, const std::vector<Expre
  * @param variable variável independente
  * @return true somente quando o resíduo fecha.
  */
+/**
+ * @details Monta o polinômio característico P(r) = Σ p_k·r^k a partir dos coeficientes da especificação.
+ */
+Expression characteristic_polynomial(const OdeSpec& spec, const Expression& symbol_r);
+
+/**
+ * @details Reduz um resíduo no anel de Cardano Q(u, v, √3, I) com u³=A, v³=B e uv=-p/3:
+ * expande o resíduo, classifica cada fator (u/v por expoente de ∛, I e √3 por paridade,
+ * demais em chave transcendente), reduz expoentes (u³→A, v³→B, uv→-p/3) e exige que
+ * todo coeficiente agrupado zere por full_simplify. Prova o resíduo da família cuja
+ * base usa raízes de Cardano (u, v em expoentes de exp/cos/sin).
+ * @param residual resíduo Σ p_k·y^(k) já montado (não expandido).
+ * @param A radicando de u (∛A).
+ * @param B radicando de v (∛B).
+ * @param p coeficiente p da cúbica depressada.
+ * @return true somente quando a redução fecha em zero.
+ */
+bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
+                              const Expression& B, const Rational& p) {
+  const Expression expanded = expand(residual);
+  if (expanded.is_null()) return false;
+  const Expression u_atom = make_pow(A, canon_rat_expr(Rational{1, 3}));
+  const Expression v_atom = make_pow(B, canon_rat_expr(Rational{1, 3}));
+  const Expression sqrt3_atom = sqrt(number(3));
+  const Expression imag = imaginary_unit();
+  // Coleta termos achatados do Add expandido.
+  std::vector<Expression> terms;
+  std::function<void(const Expression&)> flatten_add = [&](const Expression& e) {
+    if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+      for (std::size_t i = 0; i < ast_arg_count(e); ++i) flatten_add(ast_arg_at(e, i));
+    } else {
+      terms.push_back(e);
+    }
+  };
+  flatten_add(expanded);
+  struct Reduced {
+    long long u_exp = 0, v_exp = 0;
+    Expression other;   // chave transcendente (exp/cos/sin e demais átomos)
+  };
+  // chave -> soma de coeficientes (expressões em Q(√69, √3))
+  std::vector<std::pair<std::tuple<long long, long long, Expression>, Expression>> groups;
+  for (const Expression& term : terms) {
+    std::vector<Expression> factors;
+    std::function<void(const Expression&)> flatten_mul = [&](const Expression& e) {
+      if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+        for (std::size_t i = 0; i < ast_arg_count(e); ++i) flatten_mul(ast_arg_at(e, i));
+      } else {
+        factors.push_back(e);
+      }
+    };
+    flatten_mul(term);
+    Expression coeff = number(1);
+    long long u_exp = 0, v_exp = 0, i_exp = 0, s3_exp = 0;
+    std::vector<Expression> others;
+    for (const Expression& f : factors) {
+      if (f == u_atom) { ++u_exp; continue; }
+      if (f == v_atom) { ++v_exp; continue; }
+      if (f == imag) { ++i_exp; continue; }
+      if (f == sqrt3_atom) { ++s3_exp; continue; }
+      if (f.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(f) == 2) {
+        const auto e = detail::literal_rational_of(ast_arg_at(f, 1));
+        if (e && *e == Rational{2, 3} && ast_arg_at(f, 0) == A) { u_exp += 2; continue; }
+        if (e && *e == Rational{2, 3} && ast_arg_at(f, 0) == B) { v_exp += 2; continue; }
+        if (e && *e == Rational{1, 2} && ast_arg_at(f, 0) == number(3)) { ++s3_exp; continue; }
+      }
+      if (const auto rat = f.try_rational()) { coeff = make_mul({coeff, canon_rat_expr(*rat)}); continue; }
+      others.push_back(f);
+    }
+    if (i_exp % 2 == 1) others.push_back(imag);
+    // I² = -1: cada par de I dobra um fator (-1)^(pares) no coeficiente.
+    if (i_exp / 2 != 0)
+      coeff = make_mul({coeff, canon_rat_expr(Rational{static_cast<long long>(i_exp / 2) % 2 == 0 ? 1 : -1, 1})});
+    if (s3_exp / 2 != 0)
+      coeff = make_mul({coeff, make_pow(number(3), canon_rat_expr(Rational{s3_exp / 2, 1}))});
+    if (s3_exp % 2 == 1) others.push_back(sqrt3_atom);
+    // Redução no anel: u³->A, v³->B, uv->-p/3.
+    while (u_exp >= 3) { u_exp -= 3; coeff = make_mul({coeff, A}); }
+    while (v_exp >= 3) { v_exp -= 3; coeff = make_mul({coeff, B}); }
+    while (u_exp >= 1 && v_exp >= 1) {
+      --u_exp; --v_exp;
+      coeff = make_mul({coeff, canon_rat_expr(canon_rat_neg(*canon_rat_div(p, Rational{3})))});
+    }
+    Expression other_key = others.empty() ? number(1) : (others.size() == 1 ? others[0] : make_mul(others));
+    auto key = std::make_tuple(u_exp, v_exp, other_key);
+    bool found = false;
+    for (auto& [k, sum] : groups)
+      if (k == key) { sum = make_add({sum, coeff}); found = true; break; }
+    if (!found) groups.emplace_back(key, coeff);
+  }
+  for (const auto& [key, sum] : groups) {
+    (void)key;
+    // Somar cadeias aninhadas de add via expand antes de full_simplify: o somatório
+    // acumulado em make_add({sum, coeff}) fica aninhado e full_simplify não o achata.
+    const Expression flat = expand(sum);
+    if (flat.is_null() || !expr_equal(full_simplify(flat), number(0))) return false;
+  }
+  return true;
+}
+
 bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& family,
                                      const Expression& variable) {
   std::vector<Expression> terms;
   for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
     terms.push_back(mul({spec.coeffs[k],
                          nth_derivative(family, variable, static_cast<long long>(k))}));
-  return residual_is_zero(make_add(terms));
+  const Expression residual = make_add(terms);
+  if (residual_is_zero(residual)) return true;
+  // Raízes de Cardano na família (∛-formas em expoentes de exp/cos/sin): prova
+  // dedicada no anel Q(u, v, √3, I) com u³=A, v³=B, uv=-p/3.
+  {
+    std::vector<Expression> cubes;
+    unsigned budget = 512;
+    if (collect_cube_roots(family, cubes, budget) && cubes.size() == 2) {
+      const Expression symbol_r = symbol("r");
+      if (const auto depressed = depressed_cubic_of(characteristic_polynomial(spec, symbol_r), symbol_r)) {
+        if (cardano_residual_is_zero(residual, ast_arg_at(cubes[0], 0), ast_arg_at(cubes[1], 0),
+                                     depressed->at(0)))
+          return true;
+      }
+    }
+  }
+  // Resíduo com raízes de Cardano: expand prévio distribui as potências de somas de
+  // raízes cúbicas antes da prova (a forma não expandida não canonicaliza).
+  const Expression expanded = expand(residual);
+  return !expanded.is_null() && residual_is_zero(expanded);
 }
 
 /**
@@ -1427,20 +1671,19 @@ struct HomogeneousBasis {
  * @param variable variável independente
  * @return base construída quando as raízes são completas e classificadas; falha nomeada caso contrário.
  */
-HomogeneousBasis build_homogeneous_basis(const OdeSpec& spec, const Expression& variable) {
-  HomogeneousBasis built;
+void build_homogeneous_basis(const OdeSpec& spec, const Expression& variable, HomogeneousBasis& built) {
   const Expression symbol_r = symbol("r");
   const Expression characteristic = characteristic_polynomial(spec, symbol_r);
   SolutionSet roots;
   if (!resolve_characteristic_roots(characteristic, symbol_r, roots)) {
     built.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
-    return built;
+    return;
   }
   built.ok = characteristic_basis(characteristic, roots, symbol_r, spec.order, variable,
                                  built.basis) &&
              built.basis.size() == spec.coeffs.size() - 1;
   if (!built.ok) built.failure = FailureKind::ResourceLimit;   // estrutura de raízes não provada
-  return built;
+  return;
 }
 
 /**
@@ -1495,12 +1738,13 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
       return result;
     }
   }
-  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
+  HomogeneousBasis homogeneous;
+  build_homogeneous_basis(spec, variable, homogeneous);
   if (!homogeneous.ok) {
     result.failure = direct ? FailureKind::ResourceLimit : homogeneous.failure;
     return result;
   }
-  const std::vector<Expression>& basis = homogeneous.basis;
+  std::vector<Expression> basis = std::move(homogeneous.basis);
   if (!publish_basis(spec, assemble_constant_family(spec, basis, result.constants), variable,
                      result)) {
     result.failure = FailureKind::ResourceLimit;
@@ -1900,7 +2144,8 @@ SymbolicOdeResult solve_nonhomogeneous(const OdeSpec& spec, const Expression& va
     result.failure = FailureKind::NotSupported;   // qx ausente não é forcing desta classe (defensivo)
     return result;
   }
-  const HomogeneousBasis homogeneous = build_homogeneous_basis(spec, variable);
+  HomogeneousBasis homogeneous;
+  build_homogeneous_basis(spec, variable, homogeneous);
   if (!homogeneous.ok) { result.failure = homogeneous.failure; return result; }
   if (spec.order == 2) return second_order_variation_result(spec, homogeneous, variable);
   return high_order_variation_result(spec, homogeneous, variable);
