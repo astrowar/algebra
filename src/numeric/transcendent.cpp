@@ -820,8 +820,8 @@ NumvStep numv_leaf(const Expression& node, NumvContext& ctx) {
   }
   else if (is_any_of(node.type(), AlgebraicNodeType::Add, NumericNodeType::Complex)) {
       return numv_step_fail(NumvRefusal::UnsupportedForm);
-  
   }
+  return numv_step_fail(NumvRefusal::UnsupportedForm);
 }
 
 /**
@@ -1443,12 +1443,13 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
   else if (is_kind(node.type(), FunctionalNodeType::Fn)) { return numv_evaluate_fn(node, ctx);
     
   }
-  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
+  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate,
+                     AtomicNodeType::Constant, AtomicNodeType::Symbol)) {
       /* Folhas (Rational/Numeric/Constant/Symbol) são decididas por quem as POSSUI — o dispatch
        * acima cobre só os operadores do homomorfismo; qualquer outra forma segue ausência nomeada. */
       return numv_leaf(node, ctx);
-  
   }
+  return numv_step_fail(NumvRefusal::UnsupportedForm);
 }
 
 }  // namespace

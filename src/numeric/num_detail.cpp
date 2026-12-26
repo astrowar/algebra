@@ -849,8 +849,8 @@ std::optional<Rational> eval_node(const Expression& expr, const Expression& var,
     
   }
   else if (is_any_of(expr.type(), AtomicNodeType::Constant, NumericNodeType::Approximate)) { return std::nullopt;   // Numeric/Constant/formas fora: ausência honesta
-  
   }
+  return std::nullopt;
 }
 
 /**

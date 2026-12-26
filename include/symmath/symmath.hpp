@@ -28,6 +28,7 @@
 #include "symmath/core/node/node_properties.hpp"
 #include "symmath/core/node/node_descriptor.hpp"
 #include "symmath/core/free_symbols.hpp"
+#include "symmath/core/serialization.hpp"
 #include "symmath/core/node_invariants.hpp"
 #include "symmath/core/symbol.hpp"
 

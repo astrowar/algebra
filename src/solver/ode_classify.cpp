@@ -378,8 +378,8 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
   }
   else if (is_any_of(in.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return std::make_pair(in, false);
-  
   }
+  return std::make_pair(in, false);
 }
 
 /**

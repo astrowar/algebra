@@ -38,8 +38,8 @@ std::optional<Identifier> subject_of(const Expression& node) {
   }
   else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return std::nullopt;
-  
   }
+  return std::nullopt;
 }
 
 /**

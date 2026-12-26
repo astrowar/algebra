@@ -533,13 +533,11 @@ Expression normalize_powers(const Expression& expression) {
         return normalize_powers(*distributed);
       return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
     }
-
-    
   }
   else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return expression;
-  
   }
+  return expression;  // demais nós voltam intactos
 }
 
 /**
@@ -949,13 +947,11 @@ Expression unfold_exp_of_logs(const Expression& expression) {
       }
       return changed ? rebuild(expression.type(), arguments) : expression;
     }
-
-    
   }
   else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return expression;
-  
   }
+  return expression;  // demais nós voltam intactos
 }
 
 /**
@@ -1912,7 +1908,6 @@ Expression fold_rational_constants(const Expression& expression) {
       if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
       return rebuilt;
     }
-    
   }
   else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
       if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) != 0) {
@@ -1922,13 +1917,11 @@ Expression fold_rational_constants(const Expression& expression) {
         return rebuilt;
       }
       return expression;   // demais funções: intactas (conservador)
-
-    
   }
   else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
       return expression;
-  
   }
+  return expression;
 }
 
 /**

@@ -1,0 +1,284 @@
+// Serialização estrutural validada (docs/nodes_passo2.md §12).
+#include "symmath/core/serialization.hpp"
+
+#include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
+#include "symmath/core/node/node_identity.hpp"
+#include "symmath/core/node_invariants.hpp"
+
+#include <array>
+#include <charconv>
+#include <cmath>
+#include <cstring>
+#include <string>
+#include <utility>
+
+namespace symmath {
+
+namespace {
+
+std::size_t fn_kind_index(FnKind kind) {
+  // Lista espelho da declaração de FnKind em expression.hpp (ordem estável).
+  static constexpr std::array<FnKind, 29> all{
+      FnKind::None, FnKind::Sin, FnKind::Cos, FnKind::Tan, FnKind::ArcSin, FnKind::ArcCos,
+      FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
+      FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
+      FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
+      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv};
+  for (std::size_t i = 0; i < all.size(); ++i)
+    if (all[i] == kind) return i;
+  return all.size();  // inalcançável para FnKind real
+}
+
+std::optional<FnKind> fn_kind_from_index(std::size_t index) {
+  static constexpr std::array<FnKind, 29> all{
+      FnKind::None, FnKind::Sin, FnKind::Cos, FnKind::Tan, FnKind::ArcSin, FnKind::ArcCos,
+      FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
+      FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
+      FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
+      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv};
+  if (index >= all.size()) return std::nullopt;
+  return all[index];
+}
+
+void append_payload(std::string& out, const Expression& expression) {
+  const NodeIdentity type = expression.type();
+  if (is_kind(type, NumericNodeType::Rational)) {
+    const Rational value = expression.rational_value();
+    out += " r:" + value.numerator().to_decimal() + "/" + value.denominator().to_decimal();
+  } else if (is_kind(type, NumericNodeType::Approximate)) {
+    std::uint64_t bits = 0;
+    const double value = expression.numeric_payload();
+    std::memcpy(&bits, &value, 8);
+    out += " a:";
+    for (int shift = 60; shift >= 0; shift -= 4) {
+      const unsigned digit = static_cast<unsigned>((bits >> shift) & 0xfu);
+      out += static_cast<char>(digit < 10 ? '0' + digit : 'a' + digit - 10);
+    }
+  } else if (is_any_of(type, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    const Identifier id = expression.symbol_identity();
+    out += std::string(" s:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+  } else if (is_kind(type, NumericNodeType::Extended)) {
+    out += " e:" + std::to_string(static_cast<int>(extended_kind_of(expression)));
+  } else if (is_kind(type, FunctionalNodeType::Fn)) {
+    if (expression.fn_kind() != FnKind::None)
+      out += " f:" + std::to_string(fn_kind_index(expression.fn_kind()));
+    else {
+      const Identifier id = expression.node()->fn_payload_ref().identity;
+      out += std::string(" c:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+    }
+  } else if (is_any_of(type, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    const auto kind = is_kind(type, LogicNodeType::Relation) ? relation_kind_of(expression)
+                                                             : logic_op_of(expression);
+    out += " k:" + std::to_string(kind.has_value() ? static_cast<int>(*kind) : -1);
+  } else if (is_kind(type, LogicNodeType::Boolean)) {
+    out += bool_value_of(expression) ? " b:1" : " b:0";
+  }
+}
+
+void append_node(std::string& out, const Expression& expression) {
+  if (expression.is_null()) {
+    out += "null";
+    return;
+  }
+  out += node_identity_name(expression.type());
+  append_payload(out, expression);
+  out += " (";
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    if (i) out += ' ';
+    append_node(out, ast_arg_at(expression, i));
+  }
+  out += ')';
+}
+
+struct Parser {
+  std::string_view text;
+  std::size_t pos = 0;
+  void skip_ws() {
+    while (pos < text.size() && (text[pos] == ' ' || text[pos] == '\n' || text[pos] == '\t')) ++pos;
+  }
+  bool consume(char c) {
+    skip_ws();
+    if (pos < text.size() && text[pos] == c) {
+      ++pos;
+      return true;
+    }
+    return false;
+  }
+  std::string_view read_token() {
+    skip_ws();
+    const std::size_t start = pos;
+    while (pos < text.size() && text[pos] != ' ' && text[pos] != '\n' && text[pos] != '\t' &&
+           text[pos] != '(' && text[pos] != ')')
+      ++pos;
+    return text.substr(start, pos - start);
+  }
+};
+
+bool parse_decimal_integer(std::string_view text, Integer& out) {
+  if (text.empty()) return false;
+  std::size_t i = text[0] == '-' ? 1 : 0;
+  if (i == text.size()) return false;
+  for (; i < text.size(); ++i)
+    if (text[i] < '0' || text[i] > '9') return false;
+  out = Integer::from_decimal(text);
+  return true;
+}
+
+bool parse_index(std::string_view text, std::size_t& out) {
+  if (text.empty()) return false;
+  for (const char c : text)
+    if (c < '0' || c > '9') return false;
+  unsigned long long value = 0;
+  const auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+  if (result.ec != std::errc()) return false;
+  out = static_cast<std::size_t>(value);
+  return true;
+}
+
+bool parse_identifier_payload(std::string_view token, Identifier& out) {
+  // Formato "s:O:texto" / "c:O:texto", O em {U,G}; texto pode conter ':'.
+  if (token.size() < 4 || token[1] != ':' || (token[2] != 'U' && token[2] != 'G') ||
+      token[3] != ':')
+    return false;
+  const std::string_view body = token.substr(4);
+  if (body.empty()) return false;
+  if (token[2] == 'U' && body.find('#') != std::string_view::npos) return false;
+  out = Identifier(body, token[2] == 'G' ? Identifier::Origin::Generated : Identifier::Origin::User);
+  return true;
+}
+
+std::optional<Expression> parse_node(Parser& parser) {
+  const std::string_view name = parser.read_token();
+  if (name.empty()) return std::nullopt;
+  if (name == "null") return Expression();
+  // Resolve "familia.subtipo" para identidade.
+  const std::size_t dot = name.find('.');
+  if (dot == std::string_view::npos) return std::nullopt;
+  NodeFamily family = NodeFamily::Count;
+  for (std::uint8_t value = 0; value < static_cast<std::uint8_t>(NodeFamily::Count); ++value) {
+    if (node_family_name(static_cast<NodeFamily>(value)) == name.substr(0, dot)) {
+      family = static_cast<NodeFamily>(value);
+      break;
+    }
+  }
+  if (family == NodeFamily::Count) return std::nullopt;
+  std::uint16_t subtype = 0;
+  bool matched = false;
+  for (std::size_t candidate = 0; candidate < node_identity_count(family); ++candidate) {
+    if (node_subtype_name(NodeIdentity{family, static_cast<std::uint16_t>(candidate)}) ==
+        name.substr(dot + 1)) {
+      subtype = static_cast<std::uint16_t>(candidate);
+      matched = true;
+      break;
+    }
+  }
+  if (!matched) return std::nullopt;
+  const NodeIdentity identity{family, subtype};
+  if (!is_constructible_identity(identity)) return std::nullopt;
+
+  auto node = new_node(identity);
+  // Payload opcional: token antes de '('.
+  parser.skip_ws();
+  std::string_view payload;
+  if (parser.pos < parser.text.size() && parser.text[parser.pos] != '(')
+    payload = parser.read_token();
+  if (is_kind(identity, NumericNodeType::Rational)) {
+    if (payload.rfind("r:", 0) != 0) return std::nullopt;
+    const std::size_t slash = payload.find('/', 2);
+    if (slash == std::string_view::npos) return std::nullopt;
+    Integer numerator, denominator;
+    if (!parse_decimal_integer(payload.substr(2, slash - 2), numerator) ||
+        !parse_decimal_integer(payload.substr(slash + 1), denominator) || denominator.is_zero())
+      return std::nullopt;
+    node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
+  } else if (is_kind(identity, NumericNodeType::Approximate)) {
+    if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return std::nullopt;
+    std::uint64_t bits = 0;
+    for (std::size_t i = 2; i < 18; ++i) {
+      const char c = payload[i];
+      bits <<= 4;
+      if (c >= '0' && c <= '9')
+        bits |= static_cast<std::uint64_t>(c - '0');
+      else if (c >= 'a' && c <= 'f')
+        bits |= static_cast<std::uint64_t>(c - 'a' + 10);
+      else if (c >= 'A' && c <= 'F')
+        bits |= static_cast<std::uint64_t>(c - 'A' + 10);
+      else
+        return std::nullopt;
+    }
+    double value = 0;
+    std::memcpy(&value, &bits, 8);
+    node->numeric_value_ref() = NumericValue(value);
+  } else if (is_any_of(identity, AtomicNodeType::Symbol, AtomicNodeType::Constant)) {
+    Identifier id;
+    if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return std::nullopt;
+    node->symbol_id_ref() = id;
+  } else if (is_kind(identity, NumericNodeType::Extended)) {
+    std::size_t index = 0;
+    if (payload.rfind("e:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 3)
+      return std::nullopt;
+    node->extended_ref() = static_cast<ExtendedKind>(index);
+  } else if (is_kind(identity, FunctionalNodeType::Fn)) {
+    if (payload.rfind("f:", 0) == 0) {
+      std::size_t index = 0;
+      const auto kind = parse_index(payload.substr(2), index) ? fn_kind_from_index(index)
+                                                               : std::nullopt;
+      if (!kind.has_value()) return std::nullopt;
+      node->fn_payload_ref().kind = *kind;
+    } else if (payload.rfind("c:", 0) == 0) {
+      Identifier id;
+      if (!parse_identifier_payload(payload, id)) return std::nullopt;
+      node->fn_payload_ref().identity = id;
+    } else {
+      return std::nullopt;
+    }
+  } else if (is_any_of(identity, LogicNodeType::Relation, LogicNodeType::LogicalOp)) {
+    std::size_t index = 0;
+    if (payload.rfind("k:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 8)
+      return std::nullopt;
+    node->relation_ref() = static_cast<RelationKind>(index);
+  } else if (is_kind(identity, LogicNodeType::Boolean)) {
+    if (payload != "b:0" && payload != "b:1") return std::nullopt;
+    node->boolean_value_ref() = payload == "b:1";
+  } else if (!payload.empty()) {
+    return std::nullopt;  // nó sem payload não aceita token
+  }
+  if (!parser.consume('(')) return std::nullopt;
+  std::vector<Expression> children;
+  for (;;) {
+    parser.skip_ws();
+    if (parser.pos >= parser.text.size()) return std::nullopt;
+    if (parser.text[parser.pos] == ')') {
+      ++parser.pos;
+      break;
+    }
+    auto child = parse_node(parser);
+    if (!child.has_value()) return std::nullopt;
+    if (child->is_null()) return std::nullopt;  // nulo não é filho válido
+    children.push_back(*child);
+  }
+  for (const Expression& child : children) push_operand(node, child, "deserialize");
+  Expression built(adopt(std::move(node)));
+  if (!node_invariants_hold(built)) return std::nullopt;
+  return built;
+}
+
+}  // namespace
+
+std::string serialize_expression(const Expression& expression) {
+  std::string out;
+  append_node(out, expression);
+  return out;
+}
+
+std::optional<Expression> deserialize_expression(std::string_view text) {
+  Parser parser{text, 0};
+  auto parsed = parse_node(parser);
+  if (!parsed.has_value()) return std::nullopt;
+  parser.skip_ws();
+  if (parser.pos != parser.text.size()) return std::nullopt;  // lixo após o nó
+  return parsed;
+}
+
+}  // namespace symmath

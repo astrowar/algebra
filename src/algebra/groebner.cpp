@@ -645,8 +645,8 @@ std::optional<Poly> parse_poly(Ctx& ctx, const Expression& expr, int depth) {
   }
   else if (is_any_of(expr.type(), AtomicNodeType::Constant, NumericNodeType::Approximate)) {
       return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
-  
   }
+  return ctx.fail(GroebnerStatus::InvalidInput, "non_polynomial_expression"), std::nullopt;
 }
 
 /**

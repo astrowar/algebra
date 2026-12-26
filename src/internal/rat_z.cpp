@@ -128,10 +128,8 @@ std::optional<std::string> leaf_atom_key(const Expression& expr, CanonBudget& bu
 
     
   }
-  else if (is_any_of(expr.type(), AlgebraicNodeType::Add, NumericNodeType::Approximate)) {
-      return fn_atom_key(expr, budget);
-  
-  }
+  return std::nullopt;  // qualquer outra espécie não é folha com chave
+                           // (Fn/Add/Mul/Pow entram por fn/composite/pow_atom_key)
 }
 
 /**
@@ -154,6 +152,7 @@ std::optional<std::string> pow_atom_key(const Expression& expr, CanonBudget& bud
 std::optional<std::string> atom_key_of(const Expression& expr, CanonBudget& budget) {
   if (!canon_budget_spend(budget, 1)) return std::nullopt;
   if (auto key = leaf_atom_key(expr, budget)) return key;
+  if (auto key = fn_atom_key(expr, budget)) return key;
   if (auto key = composite_atom_key(expr, budget)) return key;
   return pow_atom_key(expr, budget);
 }
