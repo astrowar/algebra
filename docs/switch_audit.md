@@ -23,7 +23,7 @@ de CCN alta. Build limpa ao final de cada módulo.
 |---|---|---|---|---|---|
 | core | 26 | OK | OK (spot-check: tabelas de nome/categoria) | — | feito |
 | algebra | 34 | OK | OK (arith_fold: cadeia→switch) | — | feito |
-| calculus | 42 | OK | OK (integ_detail, integ_trigpow, integrate: cadeias→switch) | OK (integrate_node 67→25, evaluate_product 71→15) | parcial (integrate_definite 75) |
+| calculus | 42 | OK | OK (integ_detail, integ_trigpow, integrate: cadeias→switch) | OK (integrate_node 67→25, evaluate_product 71→15, integrate_definite prefixo) | parcial (gates DEC-FUT-01) |
 | engine | 12 | OK | OK (status: Operation exaustivo) | — | feito |
 | inequalities | 13 | OK | OK (inequality_solve, transformations: cadeias→switch) | pendente (inequality_solve_impl) | parcial |
 | internal | 10 | OK | OK (spot-check: conditional_rules exaustivo) | — | feito |
@@ -69,7 +69,10 @@ de CCN alta. Build limpa ao final de cada módulo.
   Mul/Pow/Fn; prefixo de 5 tentativas estava duplicado entre Mul e Pow);
   `evaluate_product` 71→15 (estágios por família: infinite_upper,
   geometric, telescoping, linear_gamma, direct).
-- Pendente de subdivisão: `integrate_definite` (CCN 75, 370 linhas).
+- Subdivisão parcial de `integrate_definite`: teoremas nomeados e
+  simetria extraídos (75→73). O restante é o pipeline de gates com
+  contrato de ordem DEC-FUT-01 — subdivisão por gate exige testes de
+  ordem; fica pendente por decisão.
 
 ### engine
 - `operation_is_stub`: 95 operações listadas explicitamente (5 stubs +
