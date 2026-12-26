@@ -500,6 +500,33 @@ std::optional<Expression> distribute_integer_power(const Expression& base,
 }
 
 /**
+ * @details Divide uma potência de expoente racional positivo n/d (n > d) em base^k · base^(r/d),
+ * com k = ⌊n/d⌋ e r = n mod d — identidade formal do monóide de potências, segura para base
+ * racional positiva ou átomo (Symbol/Constant/Fn). Sem isto, resíduos como 3^(3/2) − 3·3^(1/2)
+ * não cancelam (medido: multiplicidade de raiz complexa cúbica falhava na prova).
+ * @return produto dividido, ou nullopt quando a forma não se aplica.
+ */
+std::optional<Expression> split_positive_rational_power(const Expression& base,
+                                                        const Expression& exponent) {
+  const auto exp = exponent.try_rational();
+  if (!exp || exp->is_zero() || exp->is_negative()) return std::nullopt;
+  if (!exp->numerator().fits_long_long() || !exp->denominator().fits_long_long())
+    return std::nullopt;
+  const long long n = exp->numerator().to_long_long();
+  const long long d = exp->denominator().to_long_long();
+  if (d <= 1 || n <= d) return std::nullopt;   // inteiro ou já fracionário reduzido
+  const bool base_ok =
+      (base.type() == identity_of(NumericNodeType::Rational) &&
+       !base.rational_value().is_zero() && !base.rational_value().is_negative()) ||
+      base.type() == identity_of(AtomicNodeType::Symbol) ||
+      base.type() == identity_of(AtomicNodeType::Constant) ||
+      base.type() == identity_of(FunctionalNodeType::Fn);
+  if (!base_ok) return std::nullopt;
+  return make_mul({make_pow(base, canon_rat_expr(Rational{n / d, 1})),
+                   make_pow(base, canon_rat_expr(Rational{n % d, d}))});
+}
+
+/**
  * @details Normaliza potências recursivamente em somas, produtos, potências e funções, dobrando torres sobre base racional positiva, distribuindo potências inteiras pequenas e simplificando expoentes 0 e 1.
  * @param expression expressão a normalizar
  * @return expressão com potências normalizadas; demais nós voltam intactos.
@@ -528,6 +555,8 @@ Expression normalize_powers(const Expression& expression) {
         const auto base_value = base.try_rational();                        // 0⁰ fica intacto:
         if (base_value && !base_value->is_zero()) return number(1);         // DEC-09/EQU-002
       }
+      if (auto split = split_positive_rational_power(base, exponent))
+        return normalize_powers(*split);
       if (auto folded = fold_power_tower(base, exponent))
         return normalize_powers(*folded);
       if (auto distributed = distribute_integer_power(base, exponent))
@@ -1062,10 +1091,19 @@ SymbolicOdeResult solve_first_order_linear(const OdeSpec& spec, const Expression
  */
 long long root_multiplicity(const Expression& polynomial, const Expression& symbol_r,
                             const Expression& root, long long cap) {
+  // Nó Complex é opaco a full_simplify/complex_expand: converter para re + im·I antes de
+  // substituir, para que as potências expandam e a prova de resíduo feche (medido: raiz
+  // complexa cúbica (-1+√3·I)/2 falhava a multiplicidade com o nó intacto).
+  Expression probe = root;
+  if (is_complex_number(root) && ast_arg_count(root) == 2) {
+    const Expression re = ast_arg_at(root, 0);
+    const Expression im = ast_arg_at(root, 1);
+    probe = make_add({re, make_mul({im, imaginary_unit()})});
+  }
   long long multiplicity = 0;
   Expression current = polynomial;
   while (multiplicity < cap) {
-    if (!residual_is_zero(substitute(current, {{symbol_r, root}}))) break;
+    if (!residual_is_zero(substitute(current, {{symbol_r, probe}}))) break;
     ++multiplicity;
     current = differentiate(current, symbol_r);
   }

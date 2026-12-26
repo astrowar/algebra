@@ -89,9 +89,16 @@ std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form);
  * @details Calcula a única raiz real de uma cúbica depressada com discriminante negativo por radicais de cubo aninhados.
  * @param form cúbica depressada do caso de uma raiz real
  * @return raiz real única; nullopt quando o caso não fecha.
- * @note O par complexo conjugado exige extensão complexa de cubos e não é fabricado.
  */
 std::optional<Expression> cubic_one_real_root(const DepressedCubic& form);
+
+/**
+ * @details Calcula as três raízes de uma cúbica depressada com discriminante negativo: a real e o
+ * par conjugado complexo construído dos mesmos termos de Cardano via ω = e^{2πi/3} (gap D28).
+ * @param form cúbica depressada do caso de uma raiz real
+ * @return raiz real seguida do par conjugado; nullopt quando um lado de Cardano é zero.
+ */
+std::optional<std::vector<Expression>> cubic_roots_one_real(const DepressedCubic& form);
 
 /**
  * @details Calcula as raízes racionais de uma cúbica depressada com discriminante zero, incluindo o caso triplo quando p e q são zero.

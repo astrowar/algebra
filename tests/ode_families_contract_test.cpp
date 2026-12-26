@@ -494,6 +494,31 @@ void suite_ode_families_non_regression() {
   });
 }
 
+// [D28] Cúbicas com par conjugado complexo: y''' - y = 0 (raízes 1, -1/2 ± i√3/2) e
+// y''' + 2y'' + 2y' + y = 0 (raízes -1, -1/2 ± i√3/2) fecham via par construído de Cardano.
+void suite_ode_families_cubic_complex_pair() {
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 3;
+    spec.coeffs = {number(-1), number(0), number(0), number(1)};  // -y + y'''
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[D28] y'''-y=0 fecha com residuo provado (par conjugado complexo)");
+    check(result.constants.size() == 3, "[D28] tres constantes independentes na familia");
+  });
+  run([] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 3;
+    spec.coeffs = {number(1), number(2), number(2), number(1)};  // y + 2y' + 2y'' + y'''
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[D28] y'''+2y''+2y'+y=0 fecha com residuo provado");
+    check(result.constants.size() == 3, "[D28] tres constantes independentes na familia");
+  });
+}
+
 }  // namespace
 }  // namespace symmath::testing
 
@@ -507,6 +532,7 @@ int symmath_suite_ode_families() {
   scenario("ode_families/power_series", suite_ode_families_power_series);
   scenario("ode_families/laplace_absence", suite_ode_families_laplace_absence);
   scenario("ode_families/non_regression", suite_ode_families_non_regression);
+  scenario("ode_families/cubic_complex_pair", suite_ode_families_cubic_complex_pair);
   return report("OK suites ode_families");
 }
 

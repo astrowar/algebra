@@ -355,6 +355,30 @@ std::optional<Expression> cubic_one_real_root(const DepressedCubic& form) {
   return add_scalar(single, canon_rat_neg(form.shift));
 }
 
+/**
+ * @details Calcula as TRÊS raízes de uma cúbica depressada com discriminante negativo (uma real,
+ * duas complexas conjugadas), reusando os MESMOS dois termos de raiz cúbica de Cardano u e v da
+ * raiz real: as raízes restantes são ω·u + ω²·v e ω²·u + ω·v com ω = e^{2πi/3} = -1/2 + i·√3/2
+ * — construção puramente algébrica, sem radical novo (fecha o gap D28 para cúbicas sob Complex).
+ * @param form cúbica depressada do caso de uma raiz real
+ * @return raiz real seguida do par conjugado; nullopt quando um lado de Cardano é zero
+ *         (q = 0 degenera o par) ou a construção não fecha.
+ */
+std::optional<std::vector<Expression>> cubic_roots_one_real(const DepressedCubic& form) {
+  const std::vector<Expression> terms = cardano_terms(form);
+  if (terms.size() != 2) return std::nullopt;   // lado zero: par degenera, ausência honesta
+  const Expression u = terms[0];
+  const Expression v = terms[1];
+  const Expression half = canon_rat_expr(Rational{1, 2});
+  const Expression re_depressed = make_mul({canon_rat_expr(Rational{-1, 2}), make_add({u, v})});
+  const Expression im_depressed =
+      make_mul({half, sqrt(number(3)), make_add({u, -v})});   // (√3/2)(u - v)
+  const Expression re = add_scalar(re_depressed, canon_rat_neg(form.shift));
+  const Expression real_root = add_scalar(make_add({u, v}), canon_rat_neg(form.shift));
+  return std::vector<Expression>{real_root, complex_number(re, im_depressed),
+                                 complex_number(re, -im_depressed)};
+}
+
 std::vector<Expression> cubic_multiple_roots(const DepressedCubic& form) {
   if (form.p.is_zero() && form.q.is_zero())   // t³ == 0: raiz tripla em x = −shift
     return {canon_rat_expr(canon_rat_neg(form.shift))};

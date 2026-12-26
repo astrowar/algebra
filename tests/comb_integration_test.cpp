@@ -806,9 +806,11 @@ void suite_comb_c2_cubico_cardano() {
     SolveOptions radicals;
     radicals.closed_form = ClosedFormPolicy::Radicals;
     const SolutionSet rad = solve_one({cond_equal(cubic, number(0))}, xv, {}, radicals);
-    check(rad.size() == 1 && rad.failure == FailureKind::None,
-          "[TODO-COMB-04][CHARACTERIZATION] Radicals devolve UMA solução (real) — completude não "
-          "realegada nos radicais (status medido abaixo); recusa silenciosa NÃO existe");
+    // [D28 FECHADO] Radicals sob Complex agora devolve as TRÊS soluções (real + par conjugado
+    // via ω sobre os termos de Cardano) com status Complete — o pin de caracterização do gap
+    // (uma solução, parcial) foi substituído pela completude.
+    check(rad.size() == 3 && rad.failure == FailureKind::None && rad.status == SolveStatus::Complete,
+          "[D28] Radicals devolve as TRÊS soluções (real + par conjugado), status Complete");
     // WITNESS independentes na MESMA raiz real: Cardano avaliado pelo avaliador local vs
     // testemunha n_roots vs GT WM N[] (1.3247179572447460259…) — convergência dos três.
     check(!rad.solutions.empty(), "[CONTRACT] solução radical presente para avaliar");

@@ -58,6 +58,7 @@ using solver_detail::RationalProbe;
 using solver_detail::RootFinding;
 using solver_detail::cubic_multiple_roots;
 using solver_detail::cubic_one_real_root;
+using solver_detail::cubic_roots_one_real;
 using solver_detail::cubic_three_real_roots;
 using solver_detail::classify_cubic;
 using solver_detail::dense_to_expression;
@@ -268,6 +269,13 @@ RootFinding cubic_stuck_set(const DensePoly& coeffs, const Expression& var, Solv
       result.roots = cubic_multiple_roots(*form);
       return result;
     case CubicCase::OneRealRadical: {
+      if (domain == SolveDomain::Complex) {
+        // [D28] Par conjugado fechado via ω sobre os mesmos termos de Cardano.
+        if (const auto all = cubic_roots_one_real(*form)) {
+          result.roots = *all;
+          return result;   // completo: sem parcial
+        }
+      }
       const auto real_root = cubic_one_real_root(*form);
       if (!real_root) return root_failed(FailureKind::NotSupported);
       result.roots.push_back(*real_root);
