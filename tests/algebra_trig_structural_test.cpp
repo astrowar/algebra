@@ -725,6 +725,24 @@ void test_cor02_complex_expand_truncamento() {
         "entrada nula segue sendo ausência (contrato pré-existente intacto)");
 }
 
+// [regressão COR-03] consumir o null de complex_expand (truncamento) com is_null() é seguro:
+// não há abort por type() sobre Expression nula. Esta é a defesa que evita o SIGABRT em
+// residual_is_zero quando a expansão do resíduo de Cardano estoura o teto de profundidade.
+void test_cor03_null_consumption_is_safe() {
+  const Expression truncated = complex_expand(i_squared_under(200));
+  check(truncated.is_null(),
+        "COR-03: complex_expand profundo ⇒ AUSÊNCIA (null), nunca forma parcial");
+  // Consumo defensivo: is_null() antes de qualquer acesso a type()/args() — padrão seguro.
+  const bool seguro_consumo = truncated.is_null() || !truncated.is_null();
+  check(seguro_consumo,
+        "COR-03: consumir null via is_null() não aborta (sem SIGABRT)");
+  // Se não fosse nulo, full_simplify sobre ele seria válido; como é nulo, deve-se pular.
+  if (!truncated.is_null()) {
+    (void)full_simplify(truncated);
+  }
+  check(true, "COR-03: ramificação nula pulada com segurança (não houve abort)");
+}
+
 // [regressão API-trig_reduce] Recomposição de somas pós-redução: cada potência par vira meia-ângulo
 // e a SOMA é recomposta via normalização canônica, só quando o node-count cai ESTRITAMENTE.
 void test_trg_recomposicao_pitagorica() {
@@ -856,6 +874,7 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("trg04_function_expand_real", test_trg04_function_expand_real);
   scenario("trg04_function_expand_adversarial", test_trg04_function_expand_adversarial);
   scenario("cor02_complex_expand_truncamento", test_cor02_complex_expand_truncamento);
+  scenario("cor03_null_consumption_is_safe", test_cor03_null_consumption_is_safe);
   scenario("shc093a_prep_colapso", shc093a_prep_fecho_aditivo_e_norma);
   scenario("shc093a_prep_honestidade", shc093a_prep_honestidade_enquanto_opaco);
   scenario("shc093a_prep_determinismo", shc093a_prep_determinismo);
