@@ -984,7 +984,8 @@ static bool op_find_root(const std::string& name, const sm_parse_ctx& pc,
     FindRootResult r = find_root_bracketed(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
                                           args[1], *lo, *hi);
     const sm_status fs = map_failure(r.failure);
-    if (fs != SYM_OP_OK) return conv_refuse(failure_kind_name(r.failure));
+    if (fs != SYM_OP_OK)
+      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
     if (r.point.empty()) return conv_refuse("find_root_no_witness");
     *out = complex_point_expr(r.point[0]);
     return true;

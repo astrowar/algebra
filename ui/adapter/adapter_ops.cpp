@@ -1223,7 +1223,7 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
     r = find_root_bracketed(f, var, *lo, *hi);
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
-    deq_refuse_qualifier(failure_kind_name(r.failure), out);
+    deq_refuse_qualifier(r.reason != nullptr ? r.reason : failure_kind_name(r.failure), out);
     return fs;
   }
   if (r.point.empty()) {

@@ -253,7 +253,10 @@ std::optional<CoeffMap> synth_divide(const CoeffMap& coeffs, const Rational& r) 
 long long multiplicity_of(const CoeffMap& coeffs, const Rational& root) {
   CoeffMap current = coeffs;
   long long count = 0;
-  while (count < 64 && current.size() > 1) {
+  // Parar por GRAU (rbegin = maior expoente), não por nº de entradas:
+  // monômio x^n tem UMA entrada não-nula e o loop antigo nem rodava,
+  // devolvendo mult 1 para qualquer x^n (roots(x^3) saía parcial).
+  while (count < 64 && !current.empty() && current.rbegin()->first >= 1) {
     if (!poly_value(current, root).is_zero()) break;
     const auto next = synth_divide(current, root);
     if (!next) break;
@@ -312,7 +315,7 @@ long long multiplicity_of_gauss(const CoeffMap& coeffs, const GaussianValue& roo
   for (const auto& entry : coeffs)
     current[entry.first] = gaussian_value(entry.second, Rational{});
   long long count = 0;
-  while (count < 64 && current.size() > 1) {
+  while (count < 64 && !current.empty() && current.rbegin()->first >= 1) {
     if (!gauss_poly_value(current, root).is_zero()) break;
     const long long top = current.rbegin()->first;
     GaussCoeffMap quotient;
@@ -384,13 +387,16 @@ Expression multiple_root_deflation(const Expression& poly, const Expression& var
  */
 void fill_multiplicities(RootsResult& result, const CoeffMap& original) {
   for (const auto& root : result.roots)
-    // Witness aproximado conta como SIMPLES: sem substituição exata não há prova de multiplicidade
-    // maior — se faltar cópia, a soma fica < grau e completude não é alegada (nunca mágica).
-    if (!root.re.error.is_zero()) {
-      result.multiplicities.push_back(1);
-    } else if (root.im.value.is_zero() && root.im.error.is_zero() &&
-               root.im.bound == BoundKind::Rigorous) {
+    // Multiplicidade real é PROVADA por substituição exata (multiplicity_of
+    // só conta quando poly_value==0 e a divisão sintética fecha): o erro da
+    // testemunha não é o critério — o valor racional candidato é verificado
+    // diretamente. Ex.: x^3 (raiz 0) voltava parcial/mult 1 porque a
+    // testemunha do scan trazia erro != 0; a verificação exata fecha 3.
+    if (root.im.value.is_zero() && root.im.error.is_zero() &&
+        root.im.bound == BoundKind::Rigorous) {
       result.multiplicities.push_back(multiplicity_of(original, root.re.value));
+    } else if (!root.re.error.is_zero()) {
+      result.multiplicities.push_back(1);   // aproximada: sem prova de multiplicidade maior
     } else {
       // [P1-b] Testemunha GAUSSIANA exata: multiplicidade por síntese de Ruffini em Q(i).
       result.multiplicities.push_back(
@@ -800,7 +806,11 @@ FindRootResult find_root_bracketed(const Expression& function, const Expression&
     return witness_result(flo->is_zero() ? lower : upper, Rational(0), BoundKind::Rigorous,
                           NumericStatus::Converged, FailureKind::None, 2);
   if (flo->sign() == fup->sign())
-    return absent_root(FailureKind::InvalidArgument, NumericStatus::GoalNotReached, 2);
+    // Sem troca de sinal não há bracket de Bolzano: ausência de raiz no
+    // intervalo é fato do problema, não entrada inválida (InvalidArgument
+    // é reservado a bordas não racionais / lower >= upper).
+    return absent_named(FailureKind::NotSupported, NumericStatus::GoalNotReached, 2,
+                        "no_sign_change_in_bracket");
   long long budget = options.limits.max_evaluations;
   const BracketWitness witness =
       bisect(function, variable, lower, upper, *flo, num_detail::decimal_unit(num_detail::effective_digits(options)), budget,

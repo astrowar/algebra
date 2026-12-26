@@ -2464,3 +2464,16 @@ publicava `list(degenerate,f)` (valor do header como se fosse `f(0)`).
 Com a restauração a lib não decide o crítico para função opaca: publica
 `list(unverified,f(0))`. Controle: `classify_critical_point(x^2+y^2,[0,0],[x,y])`
 segue `list(strict_min,0)`.
+
+## 464_roots_multiplicidade_zero
+Multiplicidade de monômios `x^n` (raiz 0): `multiplicity_of` parava por
+nº de ENTRADAS (monômio tem 1), devolvendo mult 1 e `completude:parcial`.
+Agora para por grau (rbegin) — `roots(x^3,x)` fecha `0 (mult:3)` completa;
+idem `multiplicity_of_gauss`. `roots((x-1)^3,x)` já fechava antes.
+
+## 465_find_root_sem_troca_de_sinal
+`find_root_bracketed` sem troca de sinal nas bordas publicava
+`InvalidArgument` ("entrada inválida") para um intervalo válido sem raiz.
+Agora: `NotSupported` com `reason=no_sign_change_in_bracket` (registrado em
+`failure_matrix.hpp`), publicado nas duas rotas (CMD e expressão). Bracket
+com sinal trocado segue convergindo.

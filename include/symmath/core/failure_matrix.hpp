@@ -351,6 +351,11 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // medido antes desta linha); a recusa é nomeada até o Newton em Q(i) existir (Lote P2b).
     {FailureFamily::Numeric, FailureKind::InvalidArgument, "find_root_start_not_rational",
      "find_root"},
+    // find_root_bracketed sem troca de sinal nas bordas: o intervalo é válido
+    // e f tem o mesmo sinal nas pontas — ausência de raiz bracketada é fato
+    // do problema (antes: InvalidArgument, que dizia "entrada inválida").
+    {FailureFamily::Numeric, FailureKind::NotSupported, "no_sign_change_in_bracket",
+     "find_root_bracketed"},
 
     // --- numeric/roots: Lote 2 (P1-b) do plano §5.0 — causa tipada da incompletude de n_roots -
     // Varreduras completaram dentro do orçamento mas restou massa: o par conjugado remanescente

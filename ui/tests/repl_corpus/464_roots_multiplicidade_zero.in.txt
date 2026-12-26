@@ -1,0 +1,4 @@
+roots(x^3,x)
+roots(x^2,x)
+roots((x-1)^3,x)
+q

@@ -1,0 +1,6 @@
+find_root(x^2+1,x,-2,2)recusado: operacao nao suportada pelo motor <no_sign_change_in_bracket>
+find_root(x^2-2,x,-1,1)recusado: operacao nao suportada pelo motor <no_sign_change_in_bracket>
+find_root(x^2-2,x,0,2)[aproximado] <converged> 1.41
+condicoes:
+metodo:bissecao_racional
+q[exato] q
