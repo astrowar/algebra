@@ -415,7 +415,8 @@ symmath_add_family(symmath_math_algebra math_algebra "algebra"
   tests/consolidation_characterization_test.cpp
   tests/algebra_refine_literal_test.cpp
   tests/algebra_evaluate_at_test.cpp
-  tests/algebraic_domain_test.cpp)         # [F4] domínio algébrico: radicais puros, igualdade estrutural
+  tests/algebraic_domain_test.cpp         # [F4] domínio algébrico: radicais puros, igualdade estrutural
+  tests/algebra_trig_structural_test.cpp) # [D-08.1] suíte órfã: power_expand(bool) pins (append-only)
 # Entrada ctest PRÓPRIA da suíte (append-only, molde dos blocos integration_campaign/
 # transformation_stress): roda o TU pelo NOME da suíte via filtro argv do suite_main genérico —
 # `ctest -R algebra` continua válido (casa os dois) e o gate do portão vê a nova âncora verde.
@@ -439,6 +440,8 @@ add_test(NAME math_algebra_consolidation_characterization COMMAND symmath_math_a
 add_test(NAME math_algebra_refine_literal COMMAND symmath_math_algebra algebra_refine_literal)
 # algebra/evaluate_at: evaluate_at_replacements (at() do REPL -> lib) + fábrica coth (P0/small, append-only)
 add_test(NAME math_algebra_evaluate_at COMMAND symmath_math_algebra algebra_evaluate_at)
+# algebra/trig_structural: trigometria/complexos como transformações + power_expand(bool) (append-only)
+add_test(NAME math_algebra_trig_structural COMMAND symmath_math_algebra algebra_trig_structural)
 # pattern_match REMOVIDO (consolidação T2, audit SC-22): módulo de unificação
 # desativado por padrão, sem nenhum consumidor em produção (apenas seu próprio
 # teste, também gated). engine/patterns.cpp é o único motor de padrões.

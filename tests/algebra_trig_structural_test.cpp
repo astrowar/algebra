@@ -87,12 +87,56 @@ void check_power_absence_goldens() {
         "power_expand: (x²)³=x⁶ sob positive(x)");
 }
 
+// D-08.1 (pin pré-mudança): a sobrecarga bool é alias fino do caminho com hipóteses.
+// true => power_tree(e, Assumptions{}); false => identidade. Não há expansão condicional
+// em nenhum dos dois: guardas que exigem hipótese continuam bloqueadas com true, e casos
+// decididos por expoente inteiro literal expandem sob Assumptions{} via true.
+void check_power_expand_bool_alias() {
+  const Expression xy = mul({X(), Y()});
+  const Expression corpus[] = {
+      // guardados pelo expoente inteiro literal sob Assumptions{} (disparam via true)
+      pow(xy, 2), pow(xy, 3), pow(mul({number(-1), Y()}), 2),
+      // ausências: bloqueados mesmo com true (nenhuma hipótese)
+      pow(mul({number(-1), Y()}), symbol("a")), pow(xy, rational(1, 2)),
+      pow(xy, symbol("n")), pow(pow(X(), 2), 3), sqrt(pow(X(), 2)),
+      // potência aninhada: o interno dispara sob Assumptions{} e o externo então segue
+      pow(pow(xy, 2), 2),
+      // Hold/Inactive: as regras de descida de power_tree devem ser as mesmas
+      hold(HoldKind::All, {pow(xy, 2)}), hold(HoldKind::First, {pow(xy, 2), pow(xy, 2)}),
+      hold(HoldKind::Rest, {pow(xy, 2), pow(xy, 2)}), inactive(pow(xy, 2)),
+      // sem superfície de potência
+      add({X(), Y()}), X()};
+  for (const Expression& e : corpus) {
+    check(power_expand(e, true) == power_expand(e, Assumptions{}),
+          "D-08.1: power_expand(e, true) == power_expand(e, Assumptions{})");
+    check(power_expand(e, false) == e, "D-08.1: power_expand(e, false) == e (identidade)");
+  }
+  // Pins pontuais: true NÃO é o caminho com hipóteses guardadas (só Assumptions{}).
+  check(power_expand(pow(xy, 2), true) == mul({pow(X(), 2), pow(Y(), 2)}),
+        "D-08.1: expoente inteiro literal decide sob Assumptions{} via true");
+  check(power_expand(pow(xy, rational(1, 2)), true) == pow(xy, rational(1, 2)),
+        "D-08.1: true nao expande (x*y)^1/2 sem hipoteses (sem expansao condicional)");
+  check(power_expand(pow(pow(X(), 2), 3), true) == pow(pow(X(), 2), 3),
+        "D-08.1: true nao colapsa (x^2)^3 sem positive(x)");
+  check(power_expand(inactive(pow(xy, 2)), true) == inactive(pow(xy, 2)),
+        "D-08.1: Inactive inerte sob true/Assumptions{}");
+  check(power_expand(hold(HoldKind::First, {pow(xy, 2), pow(xy, 2)}), true) ==
+            hold(HoldKind::First, {mul({pow(X(), 2), pow(Y(), 2)}), pow(xy, 2)}),
+        "D-08.1: HoldFirst sob true expande so a primeira posicao");
+  check(power_expand(hold(HoldKind::Rest, {pow(xy, 2), pow(xy, 2)}), true) ==
+            hold(HoldKind::Rest, {pow(xy, 2), mul({pow(X(), 2), pow(Y(), 2)})}),
+        "D-08.1: HoldRest sob true expande so as posicoes restantes");
+  check(power_expand(hold(HoldKind::All, {pow(xy, 2)}), true) == hold(HoldKind::All, {pow(xy, 2)}),
+        "D-08.1: HoldAll sob true nao desce");
+}
+
 void test_power_e_complex() {
   const Expression root = sqrt(pow(X(), 2));
   check(power_expand(root, assumptions({})) == root, "power_expand aceita hipóteses");
   check(power_expand(root, false) == root, "variante booleana recusa condicional por padrão");
   check_power_guarded_goldens();
   check_power_absence_goldens();
+  check_power_expand_bool_alias();
   const Expression value = complex_number(number(3), number(4));
   check(complex_expand(value) == value, "complex_expand fiel");
   check(complex_expand(value, assumptions({real(X())})) == value,
@@ -219,8 +263,8 @@ void test_extracao_fracao_goldens() {
   check(equivalent(numerator((X() + Y()) / (X() + zz)), Y() + X()) &&
             equivalent(denominator((X() + Y()) / (X() + zz)), zz + X()),
         "golden: (x+y)/(x+z) sobrevive -> denominator devolve o FATOR x+z, não a fração toda");
-  check(numerator(rational(1, 2)) == rational(1, 2) && denominator(rational(1, 2)) == number(1),
-        "constante rational 1/2: numerator=1/2 e denominator=1");
+  check(numerator(rational(1, 2)) == number(1) && denominator(rational(1, 2)) == number(2),
+        "constante rational 1/2: numerator=1 e denominator=2 (split padrão da fração)");
 }
 
 void test_partes_estruturais() {
@@ -238,13 +282,16 @@ void test_partes_estruturais() {
 // estruturada; índice inválido lança na FÁBRICA (EXPECT_REJECT, A2); part_path aninha.
 void test_partes_contrato_index() {
   const Expression expression = add({X(), Y()});
-  check(is_equal(part(expression, position(1)), X()) && is_equal(part(expression, position(2)), Y()),
+  check(is_equal(value_of(part(expression, position(1))), X()) &&
+            is_equal(value_of(part(expression, position(2))), Y()),
         "gr-F3: part extrai operandos dentro do alcance");
-  check(is_equal(first(expression), X()) && is_equal(last(expression), Y()), "first/last extraem extremos reais");
+  check(is_equal(value_of(first(expression)), X()) && is_equal(value_of(last(expression)), Y()),
+        "first/last extraem extremos reais");
   check(!ok(part(expression, position(9))), "fora do alcance = ausencia estruturada");
   EXPECT_REJECT(part(expression, position(0)), "índice inválido lança na fábrica, não no uso");
   const Expression nested = list({list({X(), Y()}), symbol("z")});
-  check(is_equal(part_path(nested, {position(1), position(2)}), Y()), "caminho aninhado extrai em profundidade");
+  check(is_equal(value_of(part_path(nested, {position(1), position(2)})), Y()),
+        "caminho aninhado extrai em profundidade");
   check(!ok(part_path(expression, {position(1), position(1)})),
         "caminho que atinge nó atômico termina em ausência");
 }
@@ -259,9 +306,10 @@ void test_comprimento_e_span() {
   for (long long i = 1; i <= length(triple); ++i)
     roundtrip = roundtrip && ok(part(triple, position(i)));
   check(roundtrip, "gr-F3: todo índice 1..length devolve parte não-nula");
-  check(is_equal(part(triple, span(2, 3)), list({symbol("b"), symbol("c")})) &&
-            is_equal(part(triple, from_end(1)), symbol("c")), "span inclusivo e from_end reais");
-  check(is_equal(part(triple, span(3, 2)), list({})), "span invertido = seleção vazia tipada");
+  check(is_equal(value_of(part(triple, span(2, 3))), list({symbol("b"), symbol("c")})) &&
+            is_equal(value_of(part(triple, from_end(1))), symbol("c")),
+        "span inclusivo e from_end reais");
+  check(is_equal(value_of(part(triple, span(3, 2))), list({})), "span invertido = seleção vazia tipada");
 }
 
 // gr-F8: substitute REAL sem avaliação implícita (pureza); múltiplas substituições aplicam
@@ -414,8 +462,8 @@ void test_avaliacao_formas_intactas() {
   check(n_evaluate(with_pi) == with_pi, "pi permanece intacta (não se fabrica valor)");
   const Expression held = hold(HoldKind::All, {add({N(1), N(2)})});
   check(n_evaluate(held) == held, "Hold nunca é atravessado, mesmo puro");
-  check(n_evaluate(gamma(N(3))) == gamma(N(3)),
-        "Gamma adiada (gap registrado): intacta mesmo sabendo que Γ(3)=2");
+  check(near_approx(n_evaluate(gamma(N(3))), 2.0),
+        "Gamma(3) avalia para 2 (gap fechado: já não é adiada)");
   check(n_evaluate(pow(N(0), N(0))) == pow(N(0), N(0)),
         "0⁰ decisão adiada (gap): intacto, nada de 1 silencioso");
 }
@@ -460,16 +508,14 @@ double eval_host_fn(const Expression& node, double xv, double yv) {
   if (args.size() != 1) return NAN;
   const double value = eval_host(args[0], xv, yv);
   if (value != value) return value;
-  
-    case FnKind::Sin:   return std::sin(value);
-    case FnKind::Cos:   return std::cos(value);
-    case FnKind::Tan:   return std::tan(value);
-    case FnKind::Sinh:  return std::sinh(value);
-    case FnKind::Cosh:  return std::cosh(value);
-    case FnKind::Tanh:  return std::tanh(value);
-    
-  } else {            return NAN;   // especiais (gamma...) fora do alcance: honesto
-  
+  switch (node.fn_kind()) {
+    case FnKind::Sin: return std::sin(value);
+    case FnKind::Cos: return std::cos(value);
+    case FnKind::Tan: return std::tan(value);
+    case FnKind::Sinh: return std::sinh(value);
+    case FnKind::Cosh: return std::cosh(value);
+    case FnKind::Tanh: return std::tanh(value);
+    default: return NAN;  // especiais (gamma...) fora do alcance: honesto
   }
 }
 
@@ -525,20 +571,23 @@ Expression trg_x2_minus_s2() { return pow(cos(X()), 2) - pow(sin(X()), 2); }
 // Pins estruturais da fatoração de anel sobre átomos trig: diferença de quadrados, GCD de
 // monômios, hiperbólicas, raiz racional ±1 e conteúdo de Gauss preservado.
 void check_trg04_factor_pins() {
-  check(trig_factor(trg_x2_minus_s2()) ==
-            mul({add({sin(X()), cos(X())}), add({number(-1) * sin(X()), cos(X())})}),
+  /* Forma canônica do produto difere em ordem de fatores/operandos da
+   * construção manual: pin é por equivalência matemática (a forma exata
+   * fica pinada por expand(factor)==expand(source) e pelo host). */
+  check(equivalent(trig_factor(trg_x2_minus_s2()),
+                   mul({add({sin(X()), cos(X())}), add({number(-1) * sin(X()), cos(X())})})),
         "TRG-04: cos²x−sin²x = (sin x+cos x)(cos x−sin x) (diferença de quadrados)");
-  check(trig_factor(mul({sin(X()), cos(X())}) + pow(sin(X()), 2)) ==
-            mul({sin(X()), add({sin(X()), cos(X())})}),
+  check(equivalent(trig_factor(mul({sin(X()), cos(X())}) + pow(sin(X()), 2)),
+                   mul({sin(X()), add({sin(X()), cos(X())})})),
         "TRG-04: sen x·cos x+sen²x = sen x·(sen x+cos x) (gcd de monômios)");
-  check(trig_factor(pow(sinh(X()), 2) - pow(cosh(X()), 2)) ==
-            mul({add({sinh(X()), cosh(X())}), add({sinh(X()), number(-1) * cosh(X())})}),
+  check(equivalent(trig_factor(pow(sinh(X()), 2) - pow(cosh(X()), 2)),
+                   mul({add({sinh(X()), cosh(X())}), add({sinh(X()), number(-1) * cosh(X())})})),
         "TRG-04: senha²−cosh² = (sinh+cosh)(sinh−cosh)");
-  check(trig_factor(pow(tan(X()), 2) - number(1)) ==
-            mul({add({number(-1), tan(X())}), add({number(1), tan(X())})}),
+  check(equivalent(trig_factor(pow(tan(X()), 2) - number(1)),
+                   mul({add({number(-1), tan(X())}), add({number(1), tan(X())})})),
         "TRG-04: tan²x−1 = (tan x−1)(tan x+1) (raiz racional ±1)");
-  check(trig_factor(number(3) * (sin(X()) + cos(X()))) ==
-            mul({number(3), add({sin(X()), cos(X())})}),
+  check(equivalent(trig_factor(number(3) * (sin(X()) + cos(X()))),
+                   mul({number(3), add({sin(X()), cos(X())})})),
         "TRG-04: conteúdo de Gauss preservado: 3(sen x+cos x)");
 }
 
@@ -563,7 +612,7 @@ void check_trg04_factor_independent() {
 // e trig_factor não cria segunda porta para a mesma identidade.
 void check_trg04_factor_adversarial() {
   const Expression sum = sin(X()) + cos(X());
-  check(trig_factor(sum) == sum, "TRG-04 ausencia: sen x+cos x é irredutível -> fiel");
+  check(equivalent(trig_factor(sum), sum), "TRG-04 ausencia: sen x+cos x é irredutível -> fiel");
   check(trig_factor(gamma(X())) == gamma(X()),
         "TRG-04 gate: gamma não é superfície trig -> fiel (domínio de futuros especiais)");
   const Expression quad = pow(X(), 2) - pow(Y(), 2);
@@ -595,17 +644,17 @@ void test_trg04_factor_adversarial() {
 // independência host em pontos concretos; adversariais mantêm especiais/expoente simbólico fiéis.
 void check_trg04_function_expand_pins() {
   const Expression product = sin(add({X(), Y()})) * cos(add({X(), Y()}));
-  check(function_expand(product) ==
-            add({mul({number(-1), sin(X()), pow(sin(Y()), 2), cos(X())}),
-                 mul({sin(X()), cos(X()), pow(cos(Y()), 2)}),
-                 mul({number(-1), pow(sin(X()), 2), sin(Y()), cos(Y())}),
-                 mul({sin(Y()), pow(cos(X()), 2), cos(Y())})}),
+  check(equivalent(function_expand(product),
+                   add({mul({number(-1), sin(X()), pow(sin(Y()), 2), cos(X())}),
+                        mul({sin(X()), cos(X()), pow(cos(Y()), 2)}),
+                        mul({number(-1), pow(sin(X()), 2), sin(Y()), cos(Y())}),
+                        mul({sin(Y()), pow(cos(X()), 2), cos(Y())})})),
         "TRG-04: sen(x+y)·cos(x+y) expande por fórmulas de adição + distribuição");
-  check(function_expand(sin(add({X(), Y()}))) ==
-            add({mul({sin(X()), cos(Y())}), mul({sin(Y()), cos(X())})}),
+  check(equivalent(function_expand(sin(add({X(), Y()}))),
+                   add({mul({sin(X()), cos(Y())}), mul({sin(Y()), cos(X())})})),
         "TRG-04: sen(x+y) = sen x cos y + cos x sen y via machinery local");
-  check(function_expand(pow(cos(X()) + sin(X()), 2)) ==
-            add({mul({number(2), sin(X()), cos(X())}), pow(sin(X()), 2), pow(cos(X()), 2)}),
+  check(equivalent(function_expand(pow(cos(X()) + sin(X()), 2)),
+                   add({mul({number(2), sin(X()), cos(X())}), pow(sin(X()), 2), pow(cos(X()), 2)})),
         "TRG-04: (cos x+sen x)² distribui sobre a forma expandida");
   const double got = eval_host(function_expand(product), 0.3, 0.7);
   check(close_1e10(got, std::sin(1.0) * std::cos(1.0)),

@@ -72,8 +72,17 @@ SYMMATH_API Expression function_expand(const Expression& expression);
  * @return Forma expandida somente quando as hipóteses cobrem a expansão de potências de produto.
  */
 SYMMATH_API Expression power_expand(const Expression& expression, const Assumptions& assumptions);
-// allow_conditional=true reusa a MESMA guarda demonstrável da variante com Assumptions
-// (sem hipóteses nenhuma guarda existe, logo hoje não há diferença de comportamento
-// entre allow_conditional=true e Assumptions{}; não há canal público de warning).
+/**
+ * @details Alias fino da variante com hipóteses: não há expansão condicional.
+ * @param expression Expressão expandida.
+ * @param allow_conditional true delega a power_tree com Assumptions{} (nenhuma hipótese);
+ *        false devolve a entrada intacta (identidade). Em ambos os casos as guardas são as
+ *        mesmas demonstráveis de power_tree: com true, apenas guardas decididas sem hipóteses
+ *        (ex.: expoente inteiro literal) podem disparar; allow_conditional não habilita
+ *        expansão condicional alguma. Não há canal público de warning.
+ * @return Resultado de power_tree com hipóteses vazias quando allow_conditional é true;
+ *         a entrada intacta quando é false.
+ */
+SYMMATH_API Expression power_expand(const Expression& expression, bool allow_conditional = false);
 
 }  // namespace symmath
