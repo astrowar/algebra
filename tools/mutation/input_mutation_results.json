@@ -1,9 +1,468 @@
 {
-  "generated_at": "2026-12-26T15:41:34.542974+00:00",
+  "generated_at": "2026-12-26T15:44:28.093785+00:00",
   "exe": "ui/build-adapter/smu_adapter",
-  "seeds": 77,
-  "mutators": 23,
+  "seeds": 110,
+  "mutators": 28,
   "prelude_mutators": 4,
-  "variants_tested": 621,
-  "findings": []
+  "second_order": true,
+  "variants_tested": 2158,
+  "findings": [
+    {
+      "seed": "lim_poly_2",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "lim(x^3+2*x+1,x,2)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(lim(x^3+2*x+1,x,2), lim(x^2+3*x+1,x,2)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(lim(x^3+2*x+1,x,2),lim(x^2+3*x+"
+    },
+    {
+      "seed": "lim_inf",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "lim(((1/x)),x,0)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(lim(((1/x)),x,0), lim(1/x,x,0)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(lim(((1/x)),x,0),lim(1/x,x,0))r"
+    },
+    {
+      "seed": "solve_complex",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "solve(x^x+2+9*I==0,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(x^x+2+9*I==0,x), solve(x^2+x+9*I==0,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(solve(x^x+2+9*I==0,x),solve(x^2"
+    },
+    {
+      "seed": "solve_sys",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "solve((([x+y==3)),x-y==1],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve((([x+y==3)),x-y==1],[x,y]), solve([x+y==3,x-y==1],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(solve((([x+y==3)),x-y==1],[x,y]"
+    },
+    {
+      "seed": "solve_empty",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "solve(1+x==x+2,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(1+x==x+2,x), solve(x+1==x+2,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(solve(1+x==x+2,x),solve(x+1==x+"
+    },
+    {
+      "seed": "solve_empty",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "solve(((x+1==x+2)),x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(((x+1==x+2)),x), solve(x+1==x+2,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(solve(((x+1==x+2)),x),solve(x+1"
+    },
+    {
+      "seed": "eval_arith",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "eval(x*2+3)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(x*2+3), eval(2*x+3)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(x*2+3),eval(2*x+3))erro[no"
+    },
+    {
+      "seed": "eval_arith",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "eval(2*3+x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(2*3+x), eval(2*x+3)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(2*3+x),eval(2*x+3))erro[no"
+    },
+    {
+      "seed": "simplify_frac",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [],
+      "variant": "simplify((x*x-1)/(x-1))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(simplify((x*x-1)/(x-1)), simplify((x^2-1)/(x-1))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(simplify((x*x-1)/(x-1)),simplif"
+    },
+    {
+      "seed": "expand_trig",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "expand(sin(y+x))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(expand(sin(y+x)), expand(sin(x+y))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(expand(sin(y+x)),expand(sin(x+y"
+    },
+    {
+      "seed": "factor_quad",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "factor(x^2-5*6+x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(factor(x^2-5*6+x), factor(x^2-5*x+6)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(factor(x^2-5*6+x),factor(x^2-5*"
+    },
+    {
+      "seed": "grad_sq",
+      "mutator": "known_value",
+      "desc": "eq(seed, valor conhecido) != verdadeiro",
+      "prelude": [],
+      "variant": "grad(x^2+y^2,[x,y])",
+      "status": "WRONG_VALUE",
+      "detail": "sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(x^2+y^2,[x,y]),list(2 * x, 2 * y))erro[nome-de"
+    },
+    {
+      "seed": "grad_sq",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "grad(x^y+2^2,[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(grad(x^y+2^2,[x,y]), grad(x^2+y^2,[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(x^y+2^2,[x,y]),grad(x^2+y^"
+    },
+    {
+      "seed": "grad_sq",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [],
+      "variant": "grad(x*x+y^2,[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(grad(x*x+y^2,[x,y]), grad(x^2+y^2,[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(x*x+y^2,[x,y]),grad(x^2+y^"
+    },
+    {
+      "seed": "grad_cube",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "grad(x^y+3,x,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(grad(x^y+3,x,y), grad(x^3+y,x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(x^y+3,x,y),grad(x^3+y,x,y)"
+    },
+    {
+      "seed": "grad_cube",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [],
+      "variant": "grad(x*x*x+y,x,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(grad(x*x*x+y,x,y), grad(x^3+y,x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(x*x*x+y,x,y),grad(x^3+y,x,"
+    },
+    {
+      "seed": "grad_cube",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "grad(((x^3+y)),x,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(grad(((x^3+y)),x,y), grad(x^3+y,x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(grad(((x^3+y)),x,y),grad(x^3+y,"
+    },
+    {
+      "seed": "jac_sq",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [],
+      "variant": "jac([x*x,y^2],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(jac([x*x,y^2],[x,y]), jac([x^2,y^2],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(jac([x*x,y^2],[x,y]),jac([x^2,y"
+    },
+    {
+      "seed": "jac_sq",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "jac((([x^2)),y^2],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(jac((([x^2)),y^2],[x,y]), jac([x^2,y^2],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(jac((([x^2)),y^2],[x,y]),jac([x"
+    },
+    {
+      "seed": "jac_lin",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "jac((([x+y)),x-y],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(jac((([x+y)),x-y],[x,y]), jac([x+y,x-y],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(jac((([x+y)),x-y],[x,y]),jac([x"
+    },
+    {
+      "seed": "hess_sq",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "hess(x^y+2^2,[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(hess(x^y+2^2,[x,y]), hess(x^2+y^2,[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(hess(x^y+2^2,[x,y]),hess(x^2+y^"
+    },
+    {
+      "seed": "div_xy",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "divergence((([x)),y],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(divergence((([x)),y],[x,y]), divergence([x,y],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(divergence((([x)),y],[x,y]),div"
+    },
+    {
+      "seed": "div_x2",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "divergence((([x^2)),y],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(divergence((([x^2)),y],[x,y]), divergence([x^2,y],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(divergence((([x^2)),y],[x,y]),d"
+    },
+    {
+      "seed": "curl_xyz",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "curl((([x)),y,z],[x,y,z])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(curl((([x)),y,z],[x,y,z]), curl([x,y,z],[x,y,z])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(curl((([x)),y,z],[x,y,z]),curl("
+    },
+    {
+      "seed": "curl_xy",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "curl((([x)),y,z],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(curl((([x)),y,z],[x,y]), curl([x,y,z],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(curl((([x)),y,z],[x,y]),curl([x"
+    },
+    {
+      "seed": "classify_min",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "classify_critical_point(x^y+2^2,[0,0],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(classify_critical_point(x^y+2^2,[0,0],[x,y]), classify_critical_point(x^2+y^2,[0,0],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(classify_critical_point(x^y+2^2"
+    },
+    {
+      "seed": "dsolve_harm",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "dsolve(D(((y)),x,2)+y==0,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(((y)),x,2)+y==0,y), dsolve(D(y,x,2)+y==0,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(((y)),x,2)+y==0,y),dso"
+    },
+    {
+      "seed": "dsolve_direct",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "dsolve(D(y,x)==x*2,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(y,x)==x*2,y), dsolve(D(y,x)==2*x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(y,x)==x*2,y),dsolve(D("
+    },
+    {
+      "seed": "dsolve_direct",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "dsolve(D(((y)),x)==2*x,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(((y)),x)==2*x,y), dsolve(D(y,x)==2*x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(((y)),x)==2*x,y),dsolv"
+    },
+    {
+      "seed": "dsolve_linear",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "dsolve(D(((y)),x)==y,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(((y)),x)==y,y), dsolve(D(y,x)==y,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(((y)),x)==y,y),dsolve("
+    },
+    {
+      "seed": "dsolve_constcoef",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "dsolve(D(y,x,2)+y*4==0,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(y,x,2)+y*4==0,y), dsolve(D(y,x,2)+4*y==0,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(y,x,2)+y*4==0,y),dsolv"
+    },
+    {
+      "seed": "dsolve_constcoef",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "dsolve(D(((y)),x,2)+4*y==0,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(dsolve(D(((y)),x,2)+4*y==0,y), dsolve(D(y,x,2)+4*y==0,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(dsolve(D(((y)),x,2)+4*y==0,y),d"
+    },
+    {
+      "seed": "roots_quad_real",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "roots(x^x+2,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(roots(x^x+2,x), roots(x^2+x,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(roots(x^x+2,x),roots(x^2+x,x))r"
+    },
+    {
+      "seed": "roots_complex_coeff",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "roots(x^2+x+I*9,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(roots(x^2+x+I*9,x), roots(x^2+x+9*I,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(roots(x^2+x+I*9,x),roots(x^2+x+"
+    },
+    {
+      "seed": "roots_complex_coeff",
+      "mutator": "equiv_add_swap",
+      "desc": "troca parcelas da soma",
+      "prelude": [],
+      "variant": "roots(x^x+2+9*I,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(roots(x^x+2+9*I,x), roots(x^2+x+9*I,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(roots(x^x+2+9*I,x),roots(x^2+x+"
+    },
+    {
+      "seed": "roots_complex_coeff",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [],
+      "variant": "roots(x*x+x+9*I,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(roots(x*x+x+9*I,x), roots(x^2+x+9*I,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(roots(x*x+x+9*I,x),roots(x^2+x+"
+    },
+    {
+      "seed": "roots_complex_coeff",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [],
+      "variant": "roots(((x^2+x+9*I)),x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(roots(((x^2+x+9*I)),x), roots(x^2+x+9*I,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(roots(((x^2+x+9*I)),x),roots(x^"
+    },
+    {
+      "seed": "power_expand_sq",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "eval(power_expand((y*x)^2))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(power_expand((y*x)^2)), eval(power_expand((x*y)^2))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(power_expand((y*x)^2)),eva"
+    },
+    {
+      "seed": "power_expand_half",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "eval(power_expand((y*x)^(1/2)))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(power_expand((y*x)^(1/2))), eval(power_expand((x*y)^(1/2)))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(power_expand((y*x)^(1/2)))"
+    },
+    {
+      "seed": "power_expand_cube",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "eval(power_expand((y*x)^3))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(power_expand((y*x)^3)), eval(power_expand((x*y)^3))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(power_expand((y*x)^3)),eva"
+    },
+    {
+      "seed": "power_expand_neg",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [],
+      "variant": "eval(power_expand((-y*1)^2))",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(power_expand((-y*1)^2)), eval(power_expand((-1*y)^2))) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> eq(eval(power_expand((-y*1)^2)),ev"
+    },
+    {
+      "seed": "decl_f_intg",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [
+        "f=function(x)"
+      ],
+      "variant": "intg(x*a-f(x),x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(intg(x*a-f(x),x), intg(a*x-f(x),x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> f=function(x)declared: f = functio"
+    },
+    {
+      "seed": "decl_f_solve",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [
+        "f=function(x)"
+      ],
+      "variant": "solve(x*a-f(x)==0,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(x*a-f(x)==0,x), solve(a*x-f(x)==0,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> f=function(x)declared: f = functio"
+    },
+    {
+      "seed": "decl_f_jac",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [
+        "f=function(x)"
+      ],
+      "variant": "jac([f(x),x*x],[x,y])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(jac([f(x),x*x],[x,y]), jac([f(x),x^2],[x,y])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> f=function(x)declared: f = functio"
+    },
+    {
+      "seed": "decl_f_curl",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [
+        "f=function(x)"
+      ],
+      "variant": "curl((([x)),y,f(x)],[x,y,z])",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(curl((([x)),y,f(x)],[x,y,z]), curl([x,y,f(x)],[x,y,z])) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> f=function(x)declared: f = functio"
+    },
+    {
+      "seed": "decl_g_scalar_curl",
+      "mutator": "equiv_pow_mul",
+      "desc": "x^2 -> x*x (ou x^3 -> x*x*x)",
+      "prelude": [
+        "g=function(y)"
+      ],
+      "variant": "scalar_curl(g(y),x*x,x,y)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(scalar_curl(g(y),x*x,x,y), scalar_curl(g(y),x^2,x,y)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> g=function(y)declared: g = functio"
+    },
+    {
+      "seed": "bind_a_eval",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [
+        "a=2"
+      ],
+      "variant": "eval(x*a)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(eval(x*a), eval(a*x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> a=2[exato] 2\n\n> eq(eval(x*a),eval("
+    },
+    {
+      "seed": "bind_D_solve",
+      "mutator": "equiv_mul_swap",
+      "desc": "troca fatores do produto",
+      "prelude": [
+        "a=D(D(u*x^3,x),u)"
+      ],
+      "variant": "solve(x*a-b==0,x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(x*a-b==0,x), solve(a*x-b==0,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> a=D(D(u*x^3,x),u)[exato] 3 * x^2\n\n"
+    },
+    {
+      "seed": "bind_D_solve",
+      "mutator": "equiv_double_parens",
+      "desc": "argumento em parenteses duplos",
+      "prelude": [
+        "a=D(D(u*x^3,x),u)"
+      ],
+      "variant": "solve(((a*x-b==0)),x)",
+      "status": "EQUIV_DIVERGENCE",
+      "detail": "eq(solve(((a*x-b==0)),x), solve(a*x-b==0,x)) -> sm-ui 0.1 (rev fd00e9b4) | nucleo C99 puro | catalogo confirmado: 123 funcs, 3 consts | digite ':help'\n\n> a=D(D(u*x^3,x),u)[exato] 3 * x^2\n\n"
+    }
+  ]
 }
