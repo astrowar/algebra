@@ -195,6 +195,36 @@ double series_e() {
  * @return Valor aproximado, ou nullopt quando alguma folha está fora das formas suportadas.
  * @note Camada rotulada aproximada: símbolos, complexos e Extended devolvem nullopt.
  */
+// Helpers extraidos de eval_double (mesma logica recursiva, mesmo nullopt).
+std::optional<double> eval_double(const Expression& expression);
+std::optional<double> eval_double_add(const Expression& expression) {
+  double acc = 0.0;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const auto part = eval_double(ast_arg_at(expression, i));
+    if (!part) return std::nullopt;
+    acc += *part;
+  }
+  return acc;
+}
+
+std::optional<double> eval_double_mul(const Expression& expression) {
+  double acc = 1.0;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const auto part = eval_double(ast_arg_at(expression, i));
+    if (!part) return std::nullopt;
+    acc *= *part;
+  }
+  return acc;
+}
+
+std::optional<double> eval_double_pow(const Expression& expression) {
+  if (ast_arg_count(expression) != 2) return std::nullopt;
+  const auto base = eval_double(ast_arg_at(expression, 0));
+  const auto exponent = eval_double(ast_arg_at(expression, 1));
+  if (!base || !exponent) return std::nullopt;
+  return std::pow(*base, *exponent);
+}
+
 std::optional<double> eval_double(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (expression.type() == NodeType::Numeric) return expression.numeric_payload();
@@ -208,107 +238,29 @@ std::optional<double> eval_double(const Expression& expression) {
            static_cast<double>(literal->denominator().to_long_long());
   }
   switch (expression.type()) {
-    case NodeType::Add: {
-      double acc = 0.0;
-      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
-        const auto part = eval_double(ast_arg_at(expression, i));
-        if (!part) return std::nullopt;
-        acc += *part;
-      }
-      return acc;
-    }
-    case NodeType::Mul: {
-      double acc = 1.0;
-      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
-        const auto part = eval_double(ast_arg_at(expression, i));
-        if (!part) return std::nullopt;
-        acc *= *part;
-      }
-      return acc;
-    }
-    case NodeType::Pow: {
-      if (ast_arg_count(expression) != 2) return std::nullopt;
-      const auto base = eval_double(ast_arg_at(expression, 0));
-      const auto exponent = eval_double(ast_arg_at(expression, 1));
-      if (!base || !exponent) return std::nullopt;
-      return std::pow(*base, *exponent);
-    }
+    case NodeType::Add: return eval_double_add(expression);
+    case NodeType::Mul: return eval_double_mul(expression);
+    case NodeType::Pow: return eval_double_pow(expression);
     case NodeType::Fn: {
       if (ast_arg_count(expression) != 1) return std::nullopt;
       const auto arg = eval_double(ast_arg_at(expression, 0));
       if (!arg) return std::nullopt;
-      switch (expression.fn_kind()) {
-        case FnKind::Sin: return std::sin(*arg);
-        case FnKind::Cos: return std::cos(*arg);
-        case FnKind::Tan: return std::tan(*arg);
-        case FnKind::Exp: return std::exp(*arg);
-        case FnKind::Log: return std::log(*arg);
-        case FnKind::Abs: return std::fabs(*arg);
-        case FnKind::ArcSin: return std::asin(*arg);
-        case FnKind::ArcCos: return std::acos(*arg);
-        case FnKind::ArcTan: return std::atan(*arg);
-        case FnKind::Sinh: return std::sinh(*arg);
-        case FnKind::Cosh: return std::cosh(*arg);
-        case FnKind::Tanh: return std::tanh(*arg);
-
-        case FnKind::None:
-
-        case FnKind::Gamma:
-
-        case FnKind::Erf:
-
-        case FnKind::Floor:
-
-        case FnKind::Sign:
-
-        case FnKind::EvEqual:
-
-        case FnKind::EvNotEqual:
-
-        case FnKind::EvLess:
-
-        case FnKind::EvGreater:
-
-        case FnKind::EvAnd:
-
-        case FnKind::EvOr:
-
-        case FnKind::EvNot:
-
-        case FnKind::BigO:
-
-        case FnKind::EvGreaterEq:
-
-        case FnKind::EvLessEq:
-
-        case FnKind::Sum:
-
-        case FnKind::Product:
-
-        case FnKind::Binomial:
-
-        case FnKind::HarmonicNumber:
-
-        case FnKind::Zeta:
-
-        case FnKind::PolyGamma:
-
-        case FnKind::Beta:
-
-        case FnKind::Si:
-
-        case FnKind::Ei:
-
-        case FnKind::LambertW:
-
-        case FnKind::LambertWm1:
-
-        case FnKind::ZetaDeriv:
-
-        case FnKind::IndefiniteIntegral:
-
-        default: return std::nullopt;   // relacional/logico/BigO/etc.: fora desta camada
-      }
+      // Tabela de despacho std:: indexada por FnKind (None..IndefiniteIntegral).
+      // So os 12 kinds abaixo sao avaliados aqui; os demais -> nullopt.
+      using StdFn = double (*)(double);
+      static constexpr StdFn kStdlib[] = {
+          nullptr, &std::sin, &std::cos, &std::tan, &std::asin, &std::acos, &std::atan,
+          &std::sinh, &std::cosh, &std::tanh, &std::exp, &std::log,
+          nullptr, &std::fabs, nullptr, nullptr, nullptr,
+          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
+          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+      static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 40,
+                    "eval_double: tabela stdlib fora de sincronia com FnKind");
+      const std::size_t index = static_cast<std::size_t>(expression.fn_kind());
+      if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
+        return std::nullopt;
+      return kStdlib[index](*arg);
     }
     case NodeType::Rational:
 

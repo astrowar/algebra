@@ -184,10 +184,13 @@ std::optional<Expression> digamma_rational_value(const Rational& arg) {
  * @details Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico.
  * @return Valor especial dobrado, ou std::nullopt quando o nó não está tabelado.
  */
-std::optional<Expression> special_value_rule(const Expression& node) {
-  // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
-  // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
-  if (node.fn_kind() == FnKind::ZetaDeriv && ast_arg_count(node) == 2) {
+/**
+ * @details Avalia zeta_deriv(1, s) para s inteiro (0, -2n).
+ */
+std::optional<Expression> zeta_deriv_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::ZetaDeriv) return std::nullopt;
+  if (ast_arg_count(node) != 2) return std::nullopt;
+
     // ζ'(0) = -½·ln(2π); ζ'(-2n) = (-1)^n (2n)!/(2·(2π)^{2n}) · ζ(2n+1)
     // (derivada da equação funcional; só o termo do seno sobrevive).
     const auto order = ast_arg_at(node, 0).try_rational();
@@ -212,16 +215,28 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       }
     }
     return std::nullopt;
-  }
-  if (node.fn_kind() == FnKind::PolyGamma && ast_arg_count(node) == 2) {
+}
+/**
+ * @details Avalia PolyGamma(0, z) (digamma) em z racional.
+ */
+std::optional<Expression> polygamma_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::PolyGamma) return std::nullopt;
+  if (ast_arg_count(node) != 2) return std::nullopt;
+
     const auto order = ast_arg_at(node, 0).try_rational();
     const auto z_lit = ast_arg_at(node, 1).try_rational();
     if (order && z_lit && order->is_integer() && order->numerator().fits_long_long() &&
         order->numerator().to_long_long() == 0)
       if (const auto folded = digamma_rational_value(*z_lit)) return folded;
     return std::nullopt;
-  }
-  if (node.fn_kind() == FnKind::Binomial && ast_arg_count(node) == 2) {
+}
+/**
+ * @details Avalia C(n,k) exato para inteiros 0<=k<=n<=2000.
+ */
+std::optional<Expression> binomial_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::Binomial) return std::nullopt;
+  if (ast_arg_count(node) != 2) return std::nullopt;
+
     // C(n,k) exato para inteiros 0<=k<=n (orçamento n<=2000, espelho do teto do
     // fn_double_2arg): produto multiplicativo com redução por gcd a cada passo,
     // intermediário sempre inteiro. Fora: k<0, k>n ou n>n-teto => átomo preservado.
@@ -243,23 +258,40 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       }
     }
     return std::nullopt;
-  }
-  if (node.fn_kind() == FnKind::Beta && ast_arg_count(node) == 2) {
+}
+/**
+ * @details Avalia Beta(a, b) em a, b racionais.
+ */
+std::optional<Expression> beta_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::Beta) return std::nullopt;
+  if (ast_arg_count(node) != 2) return std::nullopt;
+
     const auto a_lit = ast_arg_at(node, 0).try_rational();
     const auto b_lit = ast_arg_at(node, 1).try_rational();
     if (a_lit && b_lit)
       if (const auto folded = beta_rational_value(*a_lit, *b_lit)) return folded;
     return std::nullopt;
-  }
+}
+/**
+ * @details Avalia Gamma em argumento racional.
+ */
+std::optional<Expression> gamma_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::Gamma) return std::nullopt;
   if (ast_arg_count(node) != 1) return std::nullopt;
   const Expression arg = ast_arg_at(node, 0);
-  // zeta/gamma não vivem no catálogo (fn_spec ausente): regras próprias.
-  if (node.fn_kind() == FnKind::Gamma) {
+
     if (const auto literal = arg.try_rational())
       if (const auto folded = gamma_rational_value(*literal)) return folded;
     return std::nullopt;
-  }
-  if (node.fn_kind() == FnKind::HarmonicNumber && ast_arg_count(node) == 1) {
+}
+/**
+ * @details Avalia H(n) inteiro (<=20) e H(k+1/2) exatos.
+ */
+std::optional<Expression> harmonic_number_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::HarmonicNumber) return std::nullopt;
+  if (ast_arg_count(node) != 1) return std::nullopt;
+  const Expression arg = ast_arg_at(node, 0);
+
     // H(n) inteiro: Σ 1/k exato (orçamento 20). H(k+1/2) = Σ_{j=1}^{k+1} 2/(2j-1) − 2·ln 2.
     if (const auto literal = arg.try_rational()) {
       if (literal->is_integer() && literal->numerator().fits_long_long()) {
@@ -283,13 +315,34 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       }
     }
     return std::nullopt;
-  }
-  if (node.fn_kind() == FnKind::Zeta) {
+}
+/**
+ * @details Avalia Zeta em argumento racional.
+ */
+std::optional<Expression> zeta_value(const Expression& node) {
+  if (node.fn_kind() != FnKind::Zeta) return std::nullopt;
+  if (ast_arg_count(node) != 1) return std::nullopt;
+  const Expression arg = ast_arg_at(node, 0);
+
     if (const auto literal = arg.try_rational()) {
       if (const auto folded = zeta_integer_value(*literal)) return folded;
     }
     return std::nullopt;
-  }
+}
+
+std::optional<Expression> special_value_rule(const Expression& node) {
+  // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
+  // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
+  if (const auto v = zeta_deriv_value(node)) return v;
+  if (const auto v = polygamma_value(node)) return v;
+  if (const auto v = binomial_value(node)) return v;
+  if (const auto v = beta_value(node)) return v;
+  if (ast_arg_count(node) != 1) return std::nullopt;
+  const Expression arg = ast_arg_at(node, 0);
+  // zeta/gamma não vivem no catálogo (fn_spec ausente): regras próprias.
+  if (const auto v = gamma_value(node)) return v;
+  if (const auto v = harmonic_number_value(node)) return v;
+  if (const auto v = zeta_value(node)) return v;
   const auto spec = internal::fn_spec(node.fn_kind());
   if (!spec) return std::nullopt;
   if (spec->at_zero != internal::NotableAtZero::Absent &&

@@ -546,9 +546,10 @@ std::optional<double> zeta_double_prime_reflected(double s) {
   return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
 }
 
-FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
-  switch (kind) {
-    case FnKind::ZetaDeriv: {
+/**
+ * @details Avalia zeta_deriv(k, s) para k=1,2 (EM/reflexao); k fora -> Unsupported.
+ */
+FnDigitization fn_double_2arg_zeta_deriv(double a, double b) {
       // k=1: EM derivada (s>=0) / reflexão (s<0). k=2: EM 2ª derivada (s>=0) /
       // reflexão 2ª derivada + forma fechada nos zeros triviais (s<0). k>=3 fora.
       if (std::floor(a) != a) return FnDigitization{FnDigitization::Status::Unsupported};
@@ -559,8 +560,12 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
       else return FnDigitization{FnDigitization::Status::Unsupported};
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};
       return FnDigitization{FnDigitization::Status::Value, *value};
-    }
-    case FnKind::Beta: {
+}
+
+/**
+ * @details Avalia Beta(a, b) via lgamma; polos em inteiros <= 0 -> DomainError.
+ */
+FnDigitization fn_double_2arg_beta(double a, double b) {
       // Via lgamma: Γ(200) já estoura double, mas Beta(200,200) é finito (~1e-119).
       // Polos: a, b ou a+b inteiro ≤ 0 (lgamma devolve ±inf lá — guard explícito).
       auto nonpos_integer = [](double v) { return v == std::floor(v) && v <= 0.0; };
@@ -573,8 +578,12 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
       const double value = std::exp(la + lb - lab);
       return std::isfinite(value) ? FnDigitization{FnDigitization::Status::Value, value}
                                   : FnDigitization{FnDigitization::Status::DomainError};
-    }
-    case FnKind::Binomial: {
+}
+
+/**
+ * @details Avalia C(n, k) por produto iterado com simetria k <-> n-k.
+ */
+FnDigitization fn_double_2arg_binomial(double a, double b) {
       if (!std::isfinite(a) || !std::isfinite(b) || a != std::floor(a) || b != std::floor(b) ||
           a < 0.0 || b < 0.0 || b > a || a > 1000.0)
         return FnDigitization{FnDigitization::Status::DomainError};
@@ -587,87 +596,28 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
         if (!std::isfinite(value)) return FnDigitization{FnDigitization::Status::DomainError};
       }
       return FnDigitization{FnDigitization::Status::Value, value};
-    }
-    case FnKind::PolyGamma: {
+}
+
+/**
+ * @details Avalia PolyGamma so na ordem 0 (digamma); ordens >= 1 -> Unsupported.
+ */
+FnDigitization fn_double_2arg_polygamma(double a, double b) {
       // Só ordem 0 (digamma ψ(z)); ordens >= 1 fora da fatia.
       if (a != 0.0 || std::floor(a) != a || !std::isfinite(b))
         return FnDigitization{FnDigitization::Status::Unsupported};
       const auto value = digamma_real(b);
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
       return FnDigitization{FnDigitization::Status::Value, *value};
-    }
+}
 
-    case FnKind::None:
-
-    case FnKind::Sin:
-
-    case FnKind::Cos:
-
-    case FnKind::Tan:
-
-    case FnKind::ArcSin:
-
-    case FnKind::ArcCos:
-
-    case FnKind::ArcTan:
-
-    case FnKind::Sinh:
-
-    case FnKind::Cosh:
-
-    case FnKind::Tanh:
-
-    case FnKind::Exp:
-
-    case FnKind::Log:
-
-    case FnKind::Gamma:
-
-    case FnKind::Abs:
-
-    case FnKind::Erf:
-
-    case FnKind::Floor:
-
-    case FnKind::Sign:
-
-    case FnKind::EvEqual:
-
-    case FnKind::EvNotEqual:
-
-    case FnKind::EvLess:
-
-    case FnKind::EvGreater:
-
-    case FnKind::EvAnd:
-
-    case FnKind::EvOr:
-
-    case FnKind::EvNot:
-
-    case FnKind::BigO:
-
-    case FnKind::EvGreaterEq:
-
-    case FnKind::EvLessEq:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
-
-    case FnKind::HarmonicNumber:
-
-    case FnKind::Zeta:
-
-    case FnKind::Si:
-
-    case FnKind::Ei:
-
-    case FnKind::LambertW:
-
-    case FnKind::LambertWm1:
+FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
+  switch (kind) {
 
     case FnKind::IndefiniteIntegral:
+    case FnKind::ZetaDeriv: return fn_double_2arg_zeta_deriv(a, b);
+    case FnKind::Beta: return fn_double_2arg_beta(a, b);
+    case FnKind::Binomial: return fn_double_2arg_binomial(a, b);
+    case FnKind::PolyGamma: return fn_double_2arg_polygamma(a, b);
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   }
 }
@@ -807,43 +757,11 @@ std::optional<double> fn_double(FnKind kind, double arg) {
                                                  : std::nullopt;
     }
 
-    case FnKind::None:
-
-    case FnKind::EvEqual:
-
-    case FnKind::EvNotEqual:
-
-    case FnKind::EvLess:
-
-    case FnKind::EvGreater:
-
-    case FnKind::EvAnd:
-
-    case FnKind::EvOr:
-
-    case FnKind::EvNot:
-
-    case FnKind::BigO:
-
-    case FnKind::EvGreaterEq:
-
-    case FnKind::EvLessEq:
-
-    case FnKind::Sum:
-
-    case FnKind::Product:
-
     case FnKind::Binomial:
 
     case FnKind::PolyGamma:
 
     case FnKind::Beta:
-
-    case FnKind::LambertW:
-
-    case FnKind::LambertWm1:
-
-    case FnKind::ZetaDeriv:
 
     case FnKind::IndefiniteIntegral:
     default: return std::nullopt;   // Ei/PolyGamma: sem avaliação numérica nesta fatia

@@ -1035,14 +1035,13 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
  * @details Avalia um nó da árvore estruturalmente, despachando operadores, potências, complexos e Fn.
  * @return NumvStep com track avaliado, ou recusa nomeada para forma fora da rota.
  */
-NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
-  if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
-  switch (node.type()) {
-    case NodeType::Add:
-      return numv_fold_children('+', node.args(), ctx);
-    case NodeType::Mul:
-      return numv_fold_children('*', node.args(), ctx);
-    case NodeType::Pow: {
+NumvStep numv_evaluate_pow(const Expression& node, NumvContext& ctx);
+NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx);
+NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx);
+NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind);
+NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind);
+NumvStep numv_evaluate_pow(const Expression& node, NumvContext& ctx) {
+
       if (ast_arg_count(node) != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
       /* Expoente do PARSER ('1/2' vira mul(1,pow(2,-1))) não é nó Rational: lê-se o
        * racional exato via full_simplify (mesma dobra de nonzero_canon). */
@@ -1067,8 +1066,10 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       if (powered.ok && powered.track.method != nullptr)
         powered.track.method = "potencia_inteira_iterada";
       return powered;
-    }
-    case NodeType::Complex: {
+}
+
+NumvStep numv_evaluate_complex(const Expression& node, NumvContext& ctx) {
+
       if (ast_arg_count(node) != 2u) return numv_step_fail(NumvRefusal::UnsupportedForm);
       const NumvStep re_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!re_step.ok) return re_step;
@@ -1082,22 +1083,11 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
                                              im_step.track.approx_value,
                                              re_step.track.approx_error,
                                              im_step.track.approx_error, "complexo"));
-    }
-    case NodeType::Fn: {
-      /* Fn de 1 argumento (builtin): avalia o argumento RECURSIVAMENTE (π/e dentro do
-       * argumento entram como folhas digitadas) e aplica a digitização double ÚNICA
-       * (num_detail::fn_double, mesma de n_evaluate) — antes este caso recusava todo
-       * nó Fn e numv(sin(7)*pi) caía em FunctionOutsideRoute. Espécies fora da tabela
-       * (Ei/PolyGamma...) seguem recusa nomeada via fn_name; argumento complexo
-       * ou domínio violado -> ausência nomeada. */
-      const auto kind = node.try_fn_kind();
-      const bool builtin = kind.has_value() && node.node()->fn_payload.identity.empty();
-      /* Fn de 2 argumentos na tabela bivariada (Beta/Binomial): avalia os dois
-       * argumentos recursivamente e digitiza via fn_double_2arg (mesma dona da
-       * amostragem). Argumento complexo ou domínio violado -> ausência nomeada. */
-      if (builtin && kind && ast_arg_count(node) == 2u &&
-          (*kind == FnKind::Beta || *kind == FnKind::Binomial || *kind == FnKind::ZetaDeriv ||
-           *kind == FnKind::PolyGamma)) {
+}
+
+NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind) {
+      if (kind == FnKind::Beta || kind == FnKind::Binomial || kind == FnKind::ZetaDeriv ||
+          kind == FnKind::PolyGamma) {
         const NumvStep first = numv_evaluate_node(ast_arg_at(node, 0), ctx);
         if (!first.ok) return first;
         const NumvStep second = numv_evaluate_node(ast_arg_at(node, 1), ctx);
@@ -1106,7 +1096,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
             !second.track.approx_ok)
           return numv_step_fail(NumvRefusal::UnsupportedForm);
         const num_detail::FnDigitization digitized =
-            num_detail::fn_double_2arg(*kind, first.track.approx_value, second.track.approx_value);
+            num_detail::fn_double_2arg(kind, first.track.approx_value, second.track.approx_value);
         if (digitized.status == num_detail::FnDigitization::Status::Unsupported) {
           const std::string_view name = fn_kind_name(node.fn_kind());
           return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
@@ -1118,7 +1108,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
          * ∂log Beta/∂a = ψ(a) − ψ(a+b), ∂log Beta/∂b = ψ(b) − ψ(a+b) — ilimitada
          * perto de polos de Γ (medido: Beta(1e-8,1) publicava bound 2.2e-8 com
          * sensibilidade 1e16·δ ≈ 2.2). Intervalo que contém polo ⇒ recusa. */
-        if (*kind == FnKind::Beta) {
+        if (kind == FnKind::Beta) {
           const double a = first.track.approx_value, b = second.track.approx_value;
           const double da = first.track.approx_error, db = second.track.approx_error;
           auto pole_inside = [](double lo, double hi) {
@@ -1143,7 +1133,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
         }
         /* polygamma(0, z): cota por derivada |ψ′(z)|·δz (trigamma) — a genérica
          * mente perto de polos (medido: ψ(1/2) errava 8.9e-16 com bound 6.6e-16). */
-        if (*kind == FnKind::PolyGamma) {
+        if (kind == FnKind::PolyGamma) {
           const double z = second.track.approx_value;
           const double dz = second.track.approx_error;
           if (std::ceil(z - dz) <= 0.0 && std::ceil(z - dz) <= z + dz)
@@ -1170,7 +1160,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
                             machine_eps() * (1.0 + std::fabs(digitized.value));
         /* ζ′ via EM/reflexão: ~40 operações com cancelamento parcial (medido:
          * ζ′(0) difere 54 ulps da referência). Piso de acumulação honesto. */
-        if (*kind == FnKind::ZetaDeriv) {
+        if (kind == FnKind::ZetaDeriv) {
           out.approx_error = std::max(out.approx_error,
                                       64.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
           /* k=2: piso de TRUNCAMENTO assintótico da EM2 (medido, ESTIMADO —
@@ -1197,18 +1187,18 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
         out.method = "folha_digitada_2arg";
         return numv_step_ok(out);
       }
-      if (!builtin || ast_arg_count(node) != 1u || !kind || *kind == FnKind::None) {
-        const std::string_view name = fn_kind_name(node.fn_kind());
-        return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
-                              name.empty() ? nullptr : name.data());
-      }
+      const std::string_view name = fn_kind_name(node.fn_kind());
+      return numv_step_fail(NumvRefusal::FunctionOutsideRoute, name.empty() ? nullptr : name.data());
+}
+
+NumvStep numv_evaluate_fn_1arg(const Expression& node, NumvContext& ctx, FnKind kind) {
       const NumvStep arg_step = numv_evaluate_node(ast_arg_at(node, 0), ctx);
       if (!arg_step.ok) return arg_step;
       const NumvTrack& arg_track = arg_step.track;
       /* [A4] exp de argumento complexo por Euler: exp(re + i·im) = e^re·(cos im + i·sin im).
        * Cota: |d exp(z)/dz| = |exp(z)| ⇒ Δy ≤ |y|·(δ_z + ε). Demais Fn complexas seguem
        * recusa nomeada (fora desta fatia — ausência honesta, não chute). */
-      if (*kind == FnKind::Exp && arg_track.complex_ok) {
+      if (kind == FnKind::Exp && arg_track.complex_ok) {
         const double magnitude = std::exp(arg_track.approx_re);
         if (!std::isfinite(magnitude))
           return numv_step_fail(NumvRefusal::MagnitudeOutsideDouble);
@@ -1222,7 +1212,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
       if (arg_track.complex_ok || !arg_track.approx_ok)
         return numv_step_fail(NumvRefusal::UnsupportedForm);
       const num_detail::FnDigitization digitized =
-          num_detail::fn_double(*kind, arg_track.approx_value);
+          num_detail::fn_double(kind, arg_track.approx_value);
       if (digitized.status == num_detail::FnDigitization::Status::Unsupported) {
         const std::string_view name = fn_kind_name(node.fn_kind());
         return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
@@ -1234,7 +1224,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
        * a cota genérica δ·(1+|f|) mentia perto de singularidades (log→0, tan→π/2,
        * asin→±1, Γ→polo) — a derivada lá é ilimitada, não 1+|f|. Intervalo que toca
        * singularidade ⇒ ausência nomeada em vez de bound falso. */
-      const FnErrorBound fb = fn_error_bound(*kind, arg_track.approx_value, arg_track.approx_error);
+      const FnErrorBound fb = fn_error_bound(kind, arg_track.approx_value, arg_track.approx_error);
       if (fb.refuse) return numv_step_fail(NumvRefusal::UnsupportedForm);
       NumvTrack out;
       out.exact_ok = false;
@@ -1254,7 +1244,7 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
        * soma direta de n parcelas): o arredondamento ACUMULADO excede
        * eps·|valor| (medido: ζ(3) difere 2 ulps da referência). Piso honesto
        * de acumulação — sem ele a cota mentiria por fator ~2. */
-      if (*kind == FnKind::Zeta) {
+      if (kind == FnKind::Zeta) {
         out.approx_error = std::max(out.approx_error, 32.0 * machine_eps() * (1.0 + std::fabs(digitized.value)));
         /* Perto do polo a quantização do argumento double amplifica por |ζ′(s)| ~ 1/h²
          * (medido: ζ(1+1e-6) difere 8e-5 do decimal — é o double, não a fórmula).
@@ -1264,13 +1254,36 @@ NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
           out.approx_error = std::max(out.approx_error,
                                       2.0 * machine_eps() * (1.0 + std::fabs(arg_track.approx_value)) / (h * h));
       }
-      if (*kind == FnKind::HarmonicNumber)
+      if (kind == FnKind::HarmonicNumber)
         out.approx_error = std::max(out.approx_error,
                                     (arg_track.approx_value + 2.0) * machine_eps() * (1.0 + std::fabs(digitized.value)));
       out.method = "fn_digitizada";
       return numv_step_ok(out);
-    }
+}
 
+NumvStep numv_evaluate_fn(const Expression& node, NumvContext& ctx) {
+  const auto kind = node.try_fn_kind();
+  const bool builtin = kind.has_value() && node.node()->fn_payload.identity.empty();
+  if (builtin && kind && ast_arg_count(node) == 2u) return numv_evaluate_fn_2arg(node, ctx, *kind);
+      if (!builtin || ast_arg_count(node) != 1u || !kind || *kind == FnKind::None) {
+        const std::string_view name = fn_kind_name(node.fn_kind());
+        return numv_step_fail(NumvRefusal::FunctionOutsideRoute,
+                              name.empty() ? nullptr : name.data());
+      }
+  return numv_evaluate_fn_1arg(node, ctx, *kind);
+}
+
+
+NumvStep numv_evaluate_node(const Expression& node, NumvContext& ctx) {
+  if (node.is_null()) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  switch (node.type()) {
+    case NodeType::Add:
+      return numv_fold_children('+', node.args(), ctx);
+    case NodeType::Mul:
+      return numv_fold_children('*', node.args(), ctx);
+    case NodeType::Pow: return numv_evaluate_pow(node, ctx);
+    case NodeType::Complex: return numv_evaluate_complex(node, ctx);
+    case NodeType::Fn: return numv_evaluate_fn(node, ctx);
     case NodeType::Rational:
 
     case NodeType::Symbol:
