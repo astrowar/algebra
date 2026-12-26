@@ -591,7 +591,7 @@ NumvStep numv_combine(char op, const NumvTrack& left, const NumvTrack& right) {
       }
     }();
     if (!result_opt.has_value()) return numv_step_fail(NumvRefusal::DivisionByZero);
-    const NumericValue& result = *result_opt;
+    const NumericValue& result = result_opt.value();  // named local: vive o escopo
     const auto rational_result = result.to_rational();   // exato+exato nunca promote (tabela §10)
     out.exact_ok = rational_result.has_value();
     if (out.exact_ok) {

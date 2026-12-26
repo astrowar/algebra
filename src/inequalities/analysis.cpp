@@ -430,9 +430,10 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
   const Sign hypothesized = sign_from_hypotheses(expression, hypotheses);
   if (hypothesized != Sign::Unknown) return hypothesized;
   if (expression.type() == NodeType::Rational) {
-    const Rational& value = *expression.try_rational();
-    if (value.is_zero()) return Sign::Zero;
-    return value.is_negative() ? Sign::Negative : Sign::Positive;
+    const auto value = expression.try_rational();  // valor próprio: *optional temporário pendura
+    if (!value) return Sign::Unknown;
+    if (value->is_zero()) return Sign::Zero;
+    return value->is_negative() ? Sign::Negative : Sign::Positive;
   }
   if (contains_complex(expression)) return Sign::Unknown;   // rota Complex fora destas regras
   switch (expression.type()) {

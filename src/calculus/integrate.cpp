@@ -760,7 +760,7 @@ std::optional<std::pair<Expression, Rational>> squared_mul_term(const Expression
   if (term.type() != NodeType::Mul) return std::nullopt;
   const auto factors_opt = canon_flatten_range(term, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   if (!expr_equal(factors[0], factors[1])) return std::nullopt;
   return std::make_pair(factors[0], Rational{1});
 }
@@ -1982,7 +1982,7 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
 std::optional<Expression> row_si(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   const Expression* sin_factor = nullptr;
   const Expression* reciprocal_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -2015,7 +2015,7 @@ std::optional<Expression> row_si(const Expression& e, const Expression& x) {
 std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   const Expression* log_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -2051,7 +2051,7 @@ std::optional<Expression> row_ei_log_exp(const Expression& e, const Expression& 
 std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   const Expression* power_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -2097,7 +2097,7 @@ std::optional<Expression> row_gauss_odd_moment(const Expression& e, const Expres
 std::optional<Expression> row_gauss_moment(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   const Expression* power_factor = nullptr;
   const Expression* exp_factor = nullptr;
   for (const Expression& factor : factors) {
@@ -3909,7 +3909,7 @@ std::optional<IntegrationResult> beta_definite(const Expression& expression, con
     return std::nullopt;
   const auto factors_opt = canon_flatten_range(fold_exact(expression), NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   Expression p, q;
   bool saw_x = false, saw_one_minus_x = false;
   for (const Expression& factor : factors) {
@@ -3951,7 +3951,7 @@ std::optional<IntegrationResult> euler_gamma_definite(const Expression& expressi
     return std::nullopt;
   const auto factors_opt = canon_flatten_range(fold_exact(expression), NodeType::Mul, 2, 2);
   if (!factors_opt) return std::nullopt;
-  const std::vector<Expression>& factors = *factors_opt;
+  const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
   bool saw_log = false, saw_exp = false;
   for (const Expression& factor : factors) {
     if (factor.type() == NodeType::Fn && factor.fn_kind() == FnKind::Log &&
