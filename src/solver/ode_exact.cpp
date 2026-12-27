@@ -536,39 +536,72 @@ std::optional<Expression> split_positive_rational_power(const Expression& base,
  */
 Expression normalize_powers(const Expression& expression) {
   if (expression.is_null()) return expression;
-  
-    
-  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul,
-                FunctionalNodeType::Fn)) { {
-      std::vector<Expression> arguments;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression argument = ast_arg_at(expression, ast_arg_i);
-        arguments.push_back(normalize_powers(argument));
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> arguments;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(expression, ast_arg_i);
+            arguments.push_back(normalize_powers(argument));
+          }
+          return Expression(rebuild_node(expression, arguments, "normalize_powers"));
+        }
+        case AlgebraicNodeType::Pow: {
+          const Expression base = normalize_powers(ast_arg_at(expression, 0));
+          const Expression exponent = normalize_powers(ast_arg_at(expression, 1));
+          const auto exponent_value = exponent.try_rational();
+          if (exponent_value && exponent_value->is_one()) return base;          // n¹ = n
+          if (exponent_value && exponent_value->is_zero()) {                    // n⁰ = 1 (n ≠ 0;
+            const auto base_value = base.try_rational();                        // 0⁰ fica intacto:
+            if (base_value && !base_value->is_zero()) return number(1);         // DEC-09/EQU-002
+          }
+          if (auto split = split_positive_rational_power(base, exponent))
+            return normalize_powers(*split);
+          if (auto folded = fold_power_tower(base, exponent))
+            return normalize_powers(*folded);
+          if (auto distributed = distribute_integer_power(base, exponent))
+            return normalize_powers(*distributed);
+          return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      return Expression(rebuild_node(expression, arguments, "normalize_powers"));
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { {
-      const Expression base = normalize_powers(ast_arg_at(expression, 0));
-      const Expression exponent = normalize_powers(ast_arg_at(expression, 1));
-      const auto exponent_value = exponent.try_rational();
-      if (exponent_value && exponent_value->is_one()) return base;          // n¹ = n
-      if (exponent_value && exponent_value->is_zero()) {                    // n⁰ = 1 (n ≠ 0;
-        const auto base_value = base.try_rational();                        // 0⁰ fica intacto:
-        if (base_value && !base_value->is_zero()) return number(1);         // DEC-09/EQU-002
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          std::vector<Expression> arguments;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(expression, ast_arg_i);
+            arguments.push_back(normalize_powers(argument));
+          }
+          return Expression(rebuild_node(expression, arguments, "normalize_powers"));
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
       }
-      if (auto split = split_positive_rational_power(base, exponent))
-        return normalize_powers(*split);
-      if (auto folded = fold_power_tower(base, exponent))
-        return normalize_powers(*folded);
-      if (auto distributed = distribute_integer_power(base, exponent))
-        return normalize_powers(*distributed);
-      return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
-    }
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return expression;
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return expression;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return expression;  // demais nós voltam intactos
 }
@@ -645,7 +678,31 @@ bool ode_contains_custom_function(const Expression& e) {
  */
 bool ode_contains_indefinite_integral(const Expression& e) {
   if (e.is_null()) return false;
-  if (is_kind(e.type(), CalculusNodeType::Integral) && ast_arg_count(e) == 2) return true;
+  switch (e.type().family) {
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(e.type().subtype)) {
+        case CalculusNodeType::Integral:
+          if (ast_arg_count(e) == 2) return true;
+          break;
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+  }
   for (std::size_t i = 0; i < ast_arg_count(e); ++i)
     if (ode_contains_indefinite_integral(ast_arg_at(e, i))) return true;
   return false;
@@ -923,7 +980,14 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
       saw_log = true;
       // Expoente INTEIRO apenas: fração sobre base possivelmente negativa teria ambiguidade.
       if (term_coefficient.denominator() != Integer{1}) return std::nullopt;
-      factors.push_back(make_pow(is_log ? ast_arg_at(factor, 0) : factor,
+      // log(|base|): desdobrar para base^c (não |base|^c) — candidato de
+      // apresentação sob PROVA de resíduo (linear_residual_proven), como o
+      // antigo log(base) da primitiva; |base|^c não fecha na rota afim.
+      Expression log_base = ast_arg_at(factor, 0);
+      if (log_base.type() == identity_of(FunctionalNodeType::Fn) && log_base.fn_kind() == FnKind::Abs &&
+          ast_arg_count(log_base) == 1)
+        log_base = ast_arg_at(log_base, 0);
+      factors.push_back(make_pow(log_base,
                                  rational((term_coefficient).numerator(), (term_coefficient).denominator())));
     }
     /* O coeficiente racional da parcela É o expoente aplicado aos fatores (exp(c·u₁ᵃu₂ᵇ)=u₁^{ca}u₂^{cb});
@@ -940,52 +1004,76 @@ std::optional<Expression> unfold_single_exp(const Expression& exp_node) {
  */
 Expression unfold_exp_of_logs(const Expression& expression) {
   if (expression.is_null()) return expression;
-  
-    
-  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> arguments;
-      bool changed = false;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression argument = ast_arg_at(expression, ast_arg_i);
-        const Expression rewritten = unfold_exp_of_logs(argument);
-        changed |= !expr_equal(rewritten, argument);
-        arguments.push_back(rewritten);
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> arguments;
+          bool changed = false;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(expression, ast_arg_i);
+            const Expression rewritten = unfold_exp_of_logs(argument);
+            changed |= !expr_equal(rewritten, argument);
+            arguments.push_back(rewritten);
+          }
+          if (!changed) return expression;
+          return rebuild(expression.type(), arguments);
+        }
+        case AlgebraicNodeType::Pow: {
+          const Expression base = unfold_exp_of_logs(ast_arg_at(expression, 0));
+          const Expression exponent = unfold_exp_of_logs(ast_arg_at(expression, 1));
+          if (expr_equal(base, ast_arg_at(expression, 0)) &&
+              expr_equal(exponent, ast_arg_at(expression, 1)))
+            return expression;
+          return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      if (!changed) return expression;
-      return rebuild(expression.type(), arguments);
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) { {
-      const Expression base = unfold_exp_of_logs(ast_arg_at(expression, 0));
-      const Expression exponent = unfold_exp_of_logs(ast_arg_at(expression, 1));
-      if (expr_equal(base, ast_arg_at(expression, 0)) &&
-          expr_equal(exponent, ast_arg_at(expression, 1)))
-        return expression;
-      return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
-    }
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) { {
-      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1) {
-        if (auto unfolded = unfold_single_exp(expression)) return *unfolded;
-        const Expression argument = unfold_exp_of_logs(ast_arg_at(expression, 0));
-        if (expr_equal(argument, ast_arg_at(expression, 0))) return expression;
-        return make_fn(FnKind::Exp, {argument});
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) == 1) {
+            if (auto unfolded = unfold_single_exp(expression)) return *unfolded;
+            const Expression argument = unfold_exp_of_logs(ast_arg_at(expression, 0));
+            if (expr_equal(argument, ast_arg_at(expression, 0))) return expression;
+            return make_fn(FnKind::Exp, {argument});
+          }
+          std::vector<Expression> arguments;
+          bool changed = false;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(expression, ast_arg_i);
+            const Expression rewritten = unfold_exp_of_logs(argument);
+            changed |= !expr_equal(rewritten, argument);
+            arguments.push_back(rewritten);
+          }
+          return changed ? Expression(rebuild_node(expression, arguments, "unfold_exp_of_logs")) : expression;
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
       }
-      std::vector<Expression> arguments;
-      bool changed = false;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression argument = ast_arg_at(expression, ast_arg_i);
-        const Expression rewritten = unfold_exp_of_logs(argument);
-        changed |= !expr_equal(rewritten, argument);
-        arguments.push_back(rewritten);
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return expression;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
       }
-      return changed ? Expression(rebuild_node(expression, arguments, "unfold_exp_of_logs")) : expression;
-    }
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return expression;
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return expression;  // demais nós voltam intactos
 }
@@ -2444,30 +2532,62 @@ std::optional<Rational> rational_node_value(const Expression& expression);
  */
 Expression fold_rational_constants(const Expression& expression) {
   if (expression.is_null()) return expression;
-  
-    
-  if (is_any_of(expression.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Pow)) { {
-      std::vector<Expression> arguments;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression argument = ast_arg_at(expression, ast_arg_i);
-        arguments.push_back(fold_rational_constants(argument));
+  switch (expression.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Pow: {
+          std::vector<Expression> arguments;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(expression, ast_arg_i);
+            arguments.push_back(fold_rational_constants(argument));
+          }
+          const Expression rebuilt =
+              Expression(rebuild_node(expression, arguments, "fold_rational_constants"));
+          if (auto value = rational_node_value(rebuilt))
+            return rational((*value).numerator(), (*value).denominator());
+          return rebuilt;
+        }
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      const Expression rebuilt = Expression(rebuild_node(expression, arguments, "fold_rational_constants"));
-      if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
-      return rebuilt;
-    }
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
-      if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) != 0) {
-        const Expression rebuilt =
-            make_fn(FnKind::Exp, {fold_rational_constants(ast_arg_at(expression, 0))});
-        if (auto value = rational_node_value(rebuilt)) return rational((*value).numerator(), (*value).denominator());
-        return rebuilt;
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (expression.fn_kind() == FnKind::Exp && ast_arg_count(expression) != 0) {
+            const Expression rebuilt =
+                make_fn(FnKind::Exp, {fold_rational_constants(ast_arg_at(expression, 0))});
+            if (auto value = rational_node_value(rebuilt))
+              return rational((*value).numerator(), (*value).denominator());
+            return rebuilt;
+          }
+          return expression;   // demais funções: intactas (conservador)
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
       }
-      return expression;   // demais funções: intactas (conservador)
-  }
-  else if (is_any_of(expression.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return expression;
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return expression;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return expression;
 }
@@ -2632,20 +2752,110 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
   return true;
 }
 
+// ===== Cauchy-Euler NÃO-homogênea com forcante POLINOMIAL =====
+// Substituição x = e^t (t = ln x, x > 0): x^k·D_x^k vira o fatorial decrescente
+// (D_t)_k, logo o operador de Euler vira o operador de coeficientes constantes
+// F(D_t) com F(r) = Σ a_k·(r)_k (a própria equação indicial). Um monômio
+// forcante c_m·x^m vira c_m·e^{m·t} em t. Por coeficientes a determinar em t:
+// se m tem multiplicidade s como raiz de F, a tentativa A·e^{m·t}·t^s dá
+// F(D_t)·(tentativa) = A·F^{(s)}(m)·e^{m·t} (expansão de F em torno de m:
+// só o termo D^s sobrevive a t^s), donde A = c_m / F^{(s)}(m). De volta a x:
+// e^{m·t} = x^m e t = log x. Forçantes fora de polinômios racionais (exp,
+// trig, 1/x, expoente não-inteiro...) ficam FORA desta fatia: nullopt ⇒
+// NotSupported no chamador; a publicação continua gateada pelo resíduo na
+// EDO original (mesma disciplina da rota de coeficientes constantes).
+std::optional<std::vector<Rational>> euler_indicial_dense(const OdeSpec& spec) {
+  std::vector<Rational> poly;
+  for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
+    const auto ak = rational_coefficient(spec.coeffs[k]);
+    if (!ak) return std::nullopt;
+    std::vector<Rational> falling{Rational{1}};   // (r)_k = r·(r−1)···(r−k+1)
+    for (long long j = 0; j < static_cast<long long>(k); ++j) {
+      std::vector<Rational> next(falling.size() + 1, Rational{0});
+      for (std::size_t i = 0; i < falling.size(); ++i) {
+        next[i] = canon_rat_add(next[i], canon_rat_mul(falling[i], canon_rat_neg(Rational{j, 1})));
+        next[i + 1] = canon_rat_add(next[i + 1], falling[i]);
+      }
+      falling.swap(next);
+    }
+    if (poly.size() < falling.size()) poly.resize(falling.size(), Rational{0});
+    for (std::size_t i = 0; i < falling.size(); ++i)
+      poly[i] = canon_rat_add(poly[i], canon_rat_mul(*ak, falling[i]));
+  }
+  return poly;
+}
+
+std::vector<Rational> euler_dense_derivative(std::vector<Rational> poly) {
+  if (poly.size() <= 1) return std::vector<Rational>{Rational{0}};
+  std::vector<Rational> out;
+  for (std::size_t j = 1; j < poly.size(); ++j)
+    out.push_back(canon_rat_mul(poly[j], Rational{static_cast<long long>(j), 1}));
+  return out;
+}
+
 /**
- * @details Resolve uma equação de Cauchy-Euler homogênea Σ a_k·x^k·y^(k) = 0 pela equação indicial y = x^r, publicando a base somente com o resíduo provado na EDO original.
- * @param spec especificação homogênea com coeficientes racionais
+ * @details Constrói a solução particular de uma EDO de Cauchy-Euler com forcante polinomial Σ c_m·x^m por coeficientes a determinar após x = e^t (ver comentário acima), com potência de log x na ressonância (m raiz da indicial).
+ * @param spec especificação com coeficientes racionais e forcante qx
  * @param variable variável independente
- * @return família verificada com domínio x > 0; NotSupported para forcante presente ou ausência nomeada caso contrário.
+ * @return solução particular em x; nullopt quando qx não é polinômio racional em variable (grau ≤ 64) ou a aritmética não fecha.
+ */
+std::optional<Expression> euler_polynomial_particular(const OdeSpec& spec,
+                                                      const Expression& variable) {
+  if (spec.qx.is_null()) return std::nullopt;
+  const auto forcing = solver_detail::univariate_coeffs(spec.qx, variable, Assumptions{}, 64);
+  if (!forcing) return std::nullopt;   // fora de polinômios: recusa nomeada no chamador
+  const auto indicial = euler_indicial_dense(spec);
+  if (!indicial) return std::nullopt;
+  const Expression log_x = make_fn(FnKind::Log, {variable});
+  std::vector<Expression> terms;
+  for (std::size_t m = 0; m < forcing->size(); ++m) {
+    const Rational& cm = (*forcing)[m];
+    if (cm.is_zero()) continue;
+    std::vector<Rational> current = *indicial;
+    Rational deriv_value{0};
+    long long log_power = 0;
+    bool found = false;
+    for (long long s = 0; s <= spec.order; ++s) {   // F^{(ordem)} é constante ≠ 0 (líder ≠ 0)
+      const Rational value = densepoly::horner(current, Rational{static_cast<long long>(m), 1});
+      if (!value.is_zero()) { deriv_value = value; log_power = s; found = true; break; }
+      current = euler_dense_derivative(current);
+    }
+    if (!found) return std::nullopt;
+    const auto coefficient = canon_rat_div(cm, deriv_value);
+    if (!coefficient) return std::nullopt;
+    Expression term = m == 0 ? number(1) : make_pow(variable, number(static_cast<long long>(m)));
+    if (log_power > 0) term = mul({term, pow(log_x, log_power)});
+    if (!coefficient->is_one()) term = make_mul({canon_rat_expr(*coefficient), term});
+    terms.push_back(term);
+  }
+  if (terms.empty()) return number(0);
+  if (terms.size() == 1) return terms.front();
+  return make_add(terms);
+}
+
+/**
+ * @details Resolve uma equação de Cauchy-Euler Σ a_k·x^k·y^(k) = q(x), com q polinomial (ou homogênea), pela equação indicial mais particular por coeficientes a determinar após x = e^t, publicando somente com o resíduo provado na EDO original.
+ * @param spec especificação com coeficientes racionais e forcante qx (nulo ou polinomial)
+ * @param variable variável independente
+ * @return família verificada com domínio x > 0; NotSupported para forcante não polinomial ou ausência nomeada caso contrário.
  */
 SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   // Reuso do validador dos coeficientes racionais do núcleo (líder ≠ 0, grau consistente).
   const FailureKind input_failure = constant_coeffs_input_failure(spec);
   if (input_failure != FailureKind::None) { result.failure = input_failure; return result; }
-  if (!spec.qx.is_null()) {
-    result.failure = FailureKind::NotSupported;   // fatia NÃO-homogênea segue fora (follow-up)
-    return result;
+  const bool homogeneous = spec.qx.is_null() ||
+      (spec.qx.try_rational().has_value() && spec.qx.try_rational()->is_zero());
+  Expression particular;
+  if (!homogeneous) {
+    const auto built = euler_polynomial_particular(spec, variable);
+    if (!built) {
+      result.failure = FailureKind::NotSupported;   // forcante fora da fatia polinomial
+      return result;
+    }
+    particular = *built;
+    if (const auto zero = particular.try_rational(); zero && zero->is_zero())
+      particular = Expression();   // forcante nulo-de-fato: homogênea, sem termo particular
   }
   const Expression symbol_r = symbol("r");
   const Expression indicial = euler_indicial(spec, symbol_r);
@@ -2661,12 +2871,15 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
     return result;
   }
   result.family = assemble_constant_family(spec, basis, result.constants);
-  // Prova final: Σ a_k·x^k·D^k(família) tem de canonicalizar em zero.
+  if (!particular.is_null()) result.family = make_add({result.family, particular});
+  // Prova final: Σ a_k·x^k·D^k(família) − qx tem de canonicalizar em zero
+  // (qx ausente/nulo-de-fato: o termo é omitido, como na rota homogênea).
   std::vector<Expression> residual_terms;
   for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
     residual_terms.push_back(make_mul({spec.coeffs[k],
         make_mul({pow(variable, static_cast<long long>(k)),
                   nth_derivative(result.family, variable, static_cast<long long>(k))})}));
+  if (!homogeneous) residual_terms.push_back(make_mul({number(-1), spec.qx}));
   if (!residual_is_zero(make_add(residual_terms))) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;
@@ -2953,78 +3166,95 @@ SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
  */
 Expression fold_same_base_powers(const Expression& node) {
   if (node.is_null()) return node;
-  
-    
-  if (is_kind(node.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> arguments;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-        const Expression argument = ast_arg_at(node, ast_arg_i);
-        arguments.push_back(fold_same_base_powers(argument));
-      }
-      return rebuild(identity_of(AlgebraicNodeType::Add), arguments);
-    }
-    
-  }
-  else if (is_kind(node.type(), AlgebraicNodeType::Mul)) { {
-      std::vector<Expression> factors;
-      collect_mul_factors(node, factors);
-      Rational coefficient{1};
-      ExponentMap powers;                       // chave {base}: expoente acumulado
-      std::vector<Expression> others;
-      for (const Expression& factor : factors) {
-        if (auto value = factor.try_rational()) {
-          coefficient = canon_rat_mul(coefficient, *value);
-          continue;
-        }
-        if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
-          const auto exponent = ast_arg_at(factor, 1).try_rational();
-          if (exponent) {
-            const std::vector<Expression> key{ast_arg_at(factor, 0)};
-            powers[key] = rational_sum(powers.count(key) ? powers[key] : Rational{0}, *exponent);
-            prune_zero_exponents(powers);
-            continue;
+  switch (node.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(node.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> arguments;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(node, ast_arg_i);
+            arguments.push_back(fold_same_base_powers(argument));
           }
+          return rebuild(identity_of(AlgebraicNodeType::Add), arguments);
         }
-        others.push_back(factor);
-      }
-      std::vector<Expression> terms;
-      if (coefficient.is_zero()) {
-        if (!others.empty()) return number(0);
-        return rational((Rational{0}).numerator(), (Rational{0}).denominator());
-      }
-      if (!(coefficient.is_one() && others.size() == 1 && powers.empty()))
-        terms.push_back(rational((coefficient).numerator(), (coefficient).denominator()));
-      for (const auto& entry : powers)
-        terms.push_back(make_pow(entry.first.front(), rational((entry.second).numerator(), (entry.second).denominator())));
-      terms.insert(terms.end(), others.begin(), others.end());
-      if (terms.empty()) return number(1);
-      if (terms.size() == 1) return terms[0];
-      return make_mul(terms);
-    }
-    
-  }
-  else if (is_kind(node.type(), AlgebraicNodeType::Pow)) {
-      return rebuild(identity_of(AlgebraicNodeType::Pow),
-                     {fold_same_base_powers(ast_arg_at(node, 0)),
-                      fold_same_base_powers(ast_arg_at(node, 1))});
-    
-  }
-  else if (is_kind(node.type(), FunctionalNodeType::Fn)) {
-      if (node.fn_kind() == FnKind::None) return node;   // custom: identidade intocada (conservador)
-      {
-        std::vector<Expression> arguments;
-        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-          const Expression argument = ast_arg_at(node, ast_arg_i);
-          arguments.push_back(fold_same_base_powers(argument));
+        case AlgebraicNodeType::Mul: {
+          std::vector<Expression> factors;
+          collect_mul_factors(node, factors);
+          Rational coefficient{1};
+          ExponentMap powers;                       // chave {base}: expoente acumulado
+          std::vector<Expression> others;
+          for (const Expression& factor : factors) {
+            if (auto value = factor.try_rational()) {
+              coefficient = canon_rat_mul(coefficient, *value);
+              continue;
+            }
+            if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
+              const auto exponent = ast_arg_at(factor, 1).try_rational();
+              if (exponent) {
+                const std::vector<Expression> key{ast_arg_at(factor, 0)};
+                powers[key] = rational_sum(powers.count(key) ? powers[key] : Rational{0}, *exponent);
+                prune_zero_exponents(powers);
+                continue;
+              }
+            }
+            others.push_back(factor);
+          }
+          std::vector<Expression> terms;
+          if (coefficient.is_zero()) {
+            if (!others.empty()) return number(0);
+            return rational((Rational{0}).numerator(), (Rational{0}).denominator());
+          }
+          if (!(coefficient.is_one() && others.size() == 1 && powers.empty()))
+            terms.push_back(rational((coefficient).numerator(), (coefficient).denominator()));
+          for (const auto& entry : powers)
+            terms.push_back(make_pow(entry.first.front(), rational((entry.second).numerator(), (entry.second).denominator())));
+          terms.insert(terms.end(), others.begin(), others.end());
+          if (terms.empty()) return number(1);
+          if (terms.size() == 1) return terms[0];
+          return make_mul(terms);
         }
-        return make_fn(node.fn_kind(), arguments);
+        case AlgebraicNodeType::Pow:
+          return rebuild(identity_of(AlgebraicNodeType::Pow),
+                         {fold_same_base_powers(ast_arg_at(node, 0)),
+                          fold_same_base_powers(ast_arg_at(node, 1))});
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-
-    
-  }
-  else if (is_any_of(node.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return node;
-  
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(node.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          if (node.fn_kind() == FnKind::None) return node;   // custom: identidade intocada (conservador)
+          std::vector<Expression> arguments;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
+            const Expression argument = ast_arg_at(node, ast_arg_i);
+            arguments.push_back(fold_same_base_powers(argument));
+          }
+          return make_fn(node.fn_kind(), arguments);
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(node.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return node;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return node;  // demais tipos: intactos (nunca retornar valor indeterminado)
 }

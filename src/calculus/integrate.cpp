@@ -1,4 +1,8 @@
 // Integração imediata básica (FASE 4b) — tabela estrutural + substituição linear simples.
+// [log|·|] Primitivas recíprocas/lineares e frações parciais emitem log(|base|)
+// (convenção do livro): a certificação pelo oráculo usa a perna guardada de
+// confirms_antiderivative (nonzero(base) por base Abs), e as condições publicadas
+// seguem em result.conditions via pole_conditions.
 //
 // ARQUITETURA (decisões documentadas):
 //   * a TABELA propõe: cada linha é um par (forma estrutural -> primitiva por formula padrao);
@@ -9,8 +13,9 @@
 //   * ConstantPolicy (GeneratedParameters): NamedConstant incrusta "+C"; IndexedConstants incrusta
 //     "C#n" deterministico via IdentifierGenerator (next_generator sai avancado); None omite.
 //     A constante nunca interfere nas integrais definidas (cancela na diferenca F(b)-F(a)).
-//   * convencao log: integrar 1/x devolve log(x) (ramo principal, valendo para x > 0). O nucleo
-//     nao carrega |x| dentro de Log nem dominios declarados; a convencao fica registrada aqui.
+//   * convencao log: primitivas recíprocas/lineares e frações parciais devolvem log(|base|)
+//     (ramo real do livro, válida em cada lado do polo); a guarda nonzero(base) viaja em
+//     result.conditions via pole_conditions e a certificação usa a perna guardada do oráculo.
 //   * fora do escopo deliberado (gaps do relatorio): partes/reducao (x*sin x, 2x*e^(x^2)),
 //     fracoes parciais gerais, limites simbolicos — tudo isso devolve ausencia estruturada,
 //     nunca palpite. Consequentemente options.opts.conditions segue sem efeito observável nesta fase
@@ -158,6 +163,15 @@ Rational one_over(const Rational& value) {
   const auto inverse = canon_rat_div(Rational{1}, value);
   if (!inverse) reject("integrate: coeficiente com denominador nulo");
   return *inverse;
+}
+
+/**
+ * @details log(|base|) — forma do livro para primitivas recíprocas/lineares e frações parciais.
+ * @param base base da primitiva (pode ser negativa; o Abs carrega o ramo real).
+ * @return log(Abs(base)).
+ */
+Expression log_abs(const Expression& base) {
+  return log(make_fn(FnKind::Abs, {base}));
 }
 
 // --- política de constante (GeneratedParameters) -------------------------------------------
@@ -383,7 +397,7 @@ std::optional<Expression> row_scaled(const Expression& e, const Expression& x, i
 }
 
 /**
- * @details ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(x); base afim u=ax+b divide pelo slope.
+ * @details ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(|x|); base afim u=ax+b divide pelo slope (log(|u|)).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> row_power(const Expression& e, const Expression& x) {
@@ -398,7 +412,7 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
   }
   const Rational slope = direct ? Rational{1} : shape->slope;
   if (*exponent == Rational{-1})
-    return scale_by(canon_rat_expr(one_over(slope)), log(ast_arg_at(e, 0)));
+    return scale_by(canon_rat_expr(one_over(slope)), log_abs(ast_arg_at(e, 0)));
   const Rational shifted = canon_rat_add(*exponent, Rational{1});
   const Rational coefficient = canon_rat_mul(one_over(shifted), one_over(slope));
   return scale_by(canon_rat_expr(coefficient), make_pow(ast_arg_at(e, 0), canon_rat_expr(shifted)));
@@ -892,8 +906,8 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
       calc_detail::fold_exact(make_add({den->base, make_mul({number(-1), root})}));
   const Expression plus_root = calc_detail::fold_exact(make_add({den->base, root}));
   const Expression body = calc_detail::fold_exact(
-      make_add({make_fn(FnKind::Log, {minus_root}),
-                make_mul({number(-1), make_fn(FnKind::Log, {plus_root})})}));
+      make_add({log_abs(minus_root),
+                make_mul({number(-1), log_abs(plus_root)})}));
   Expression primitive = scale_by(scale, body);
   primitive = calc_detail::fold_exact(make_mul({primitive, numerator}));
   TRACE_STEP("integrate/row_log_difference", e, primitive,
@@ -1067,8 +1081,8 @@ std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, con
     } else {
       const Expression minus = fold_exact(make_add({scaled_x, number(-1)}));
       const Expression plus = fold_exact(make_add({scaled_x, number(1)}));
-      const Expression body = fold_exact(make_add({make_fn(FnKind::Log, {minus}),
-                                                   make_mul({number(-1), make_fn(FnKind::Log, {plus})})}));
+      const Expression body = fold_exact(make_add({log_abs(minus),
+                                                   make_mul({number(-1), log_abs(plus)})}));
       const Expression coeff =
           fold_exact(make_mul({number(sign_a), rational(1, 2), ac_inv_sqrt}));
       primitive = fold_exact(make_mul({coeff, body}));
@@ -1282,7 +1296,8 @@ std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
   if (ast_arg_count(factor) != 2) return std::nullopt;
   const auto power = ast_arg_at(factor, 1).try_rational();
   if (!power) return std::nullopt;                       // expoente simbólico: fora
-  if (*power == Rational{-1}) return CompositeKernel{ast_arg_at(factor, 0), log(ast_arg_at(factor, 0))};
+  if (*power == Rational{-1})
+    return CompositeKernel{ast_arg_at(factor, 0), log_abs(ast_arg_at(factor, 0))};
   const Rational shifted = canon_rat_add(*power, Rational{1});
   return CompositeKernel{ast_arg_at(factor, 0), scale_by(canon_rat_expr(one_over(shifted)),
                                                          make_pow(ast_arg_at(factor, 0), canon_rat_expr(shifted)))};
@@ -1830,7 +1845,7 @@ std::optional<Expression> share_of(const Expression& m, const Expression& n,
  * @return log(var − raiz).
  */
 std::optional<Expression> log_of_shift(const Expression& var, const Expression& root) {
-  return std::optional<Expression>{log(param_canon(var - root))};
+  return std::optional<Expression>{log_abs(param_canon(var - root))};
 }
 
 /**
@@ -1910,7 +1925,7 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
 }
 
 /**
- * @details [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx = (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1 (o caso n=−1 é família log — fora desta fatia).
+ * @details [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx = (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1; n = −1 é log(|m·x+b|)/m (família log, esta fatia).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note MEDIDO antes (evidence/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
  * row_pow_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
@@ -1922,10 +1937,11 @@ std::optional<Expression> row_pow_param_affine(const Expression& e, const Expres
   const Expression u = ast_arg_at(e, 0);
   const Expression p = ast_arg_at(e, 1);
   if (const auto n = p.try_rational()) {
-    if (*n == Rational{-1}) return std::nullopt;             // n=-1: família log (outra linha)
     if (calc_detail::free_of(u, x)) return std::nullopt;     // u constante: regra de potência pura
     const auto jac = differentiate(u, x);
     if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
+    if (*n == Rational{-1})   // n=-1: família log com Abs (guarda nonzero(u) no oráculo)
+      return calc_detail::fold_exact(make_mul({log_abs(u), make_pow(jac, rational(-1, 1))}));
     const Rational raised_power = canon_rat_add(*n, Rational{1});
     const Expression raised = make_pow(u, canon_rat_expr(raised_power));
     const Expression denominator = calc_detail::fold_exact(

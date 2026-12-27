@@ -155,6 +155,40 @@ void suite_ode_classify_special_families() {
   });
 
   run([] {
+    // x^2*y'' − 2x*y' + 2y = x^3: Euler NÃO-homogênea com forcante polinomial ⇒
+    // cauchy-euler com coeffs [2,-2,1] e qx = x^3 (lado livre negado); spec resolve.
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({make_mul({make_pow(X(), number(2)), D2()}),
+                        make_mul({make_mul({number(-2), X()}), D1()}),
+                        make_mul({number(2), Y()})}),
+              make_pow(X(), number(3))),
+        Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::CauchyEuler &&
+              r.spec.kind == OdeClass::CauchyEuler && r.spec.order == 2 &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(2)) &&
+              expr_equal(r.spec.coeffs[1], number(-2)) && expr_equal(r.spec.coeffs[2], number(1)),
+          "[CONTRACT] x^2*y''-2x*y'+2y=x^3 -> cauchy-euler com coeffs [2,-2,1]");
+    check(expr_equiv(r.spec.qx, make_pow(X(), number(3))),
+          "[CONTRACT] qx Euler não-homogênea é x^3");
+    const SymbolicOdeResult solved = ode_solve_exact(r.spec);
+    check(solved.failure == FailureKind::None && solved.residual_verified,
+          "[CONTRACT] spec Euler x^3 resolve com resíduo provado");
+  });
+
+  run([] {
+    // Forcante NÃO polinomial (exp(x)): Euler recusado como antes —
+    // coefficient_unsupported_form (fatia contida é só polinômios).
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({make_mul({make_pow(X(), number(2)), D2()}),
+                        make_mul({make_mul({number(-2), X()}), D1()}),
+                        make_mul({number(2), Y()})}),
+              exp(X())),
+        Y(), X());
+    check(!r.ok && r.reason == OdeClassificationReason::CoefficientUnsupportedForm,
+          "[CONTRACT] x^2*y''-2x*y'+2y=exp(x) -> recusa coefficient_unsupported_form");
+  });
+
+  run([] {
     // D(x^2*y', x) = x^2*y'' + 2x*y' (Leibniz): pré-expansão vira Euler [0,2,1].
     const OdeClassificationResult r = classify_ode_equation(
         eq_of(derivative_term(make_mul({make_pow(X(), number(2)), D1()}), {1}), number(0)),

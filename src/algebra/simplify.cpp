@@ -622,6 +622,53 @@ const std::vector<RewriteFunctor>& default_rewrite_functors_cached(Transformatio
 }
 
 /**
+ * @details Dobra sign(u)·|u|^(-1) para u^(-1) num produto (identidade sign(u)/|u| = 1/u).
+ * @param expr Nó Mul candidato.
+ * @param assumptions Hipóteses que habilitam a regra.
+ * @return Produto com os dois fatores fundidos em u^(-1), ou nullopt sem guarda de u != 0.
+ * @note Guarda sobre a BASE: só sob nonzero(u) ou positive(u) declarado (ou u literal
+ * racional não nulo). Sem guarda a forma fica intacta (mesma disciplina de x/x): no
+ * ponto u = 0 ambos os lados são indefinidos, mas o fold publicaria uma forma que o
+ * canal sem hipóteses não pode afirmar. Factores restantes do produto são preservados.
+ */
+std::optional<Expression> sign_abs_reciprocal_candidate(const Expression& expr,
+                                                        const Assumptions& assumptions) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+  std::size_t sign_slot = factors.size(), abs_slot = factors.size();
+  Expression base;
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    const Expression& factor = factors[i];
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Sign &&
+        ast_arg_count(factor) == 1) {
+      if (sign_slot != factors.size()) return std::nullopt;   // dois Sign: ambíguo
+      sign_slot = i;
+      base = ast_arg_at(factor, 0);
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+               ast_arg_at(factor, 0).type() == identity_of(FunctionalNodeType::Fn) &&
+               ast_arg_at(factor, 0).fn_kind() == FnKind::Abs && ast_arg_count(ast_arg_at(factor, 0)) == 1 &&
+               ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{-1}}) {
+      if (abs_slot != factors.size()) return std::nullopt;
+      abs_slot = i;
+      if (sign_slot != factors.size() && !expr_equal(ast_arg_at(ast_arg_at(factor, 0), 0), base))
+        return std::nullopt;   // Sign e Abs sobre bases distintas: não casa
+      base = ast_arg_at(ast_arg_at(factor, 0), 0);
+    }
+  }
+  if (sign_slot == factors.size() || abs_slot == factors.size()) return std::nullopt;
+  const auto literal = base.try_rational();
+  if (!assumptions.has_nonzero(base) && !assumptions.has_positive(base) &&
+      !(literal && !literal->is_zero()))
+    return std::nullopt;
+  std::vector<Expression> rest;
+  for (std::size_t i = 0; i < factors.size(); ++i)
+    if (i != sign_slot && i != abs_slot) rest.push_back(factors[i]);
+  rest.push_back(make_pow(base, number(-1)));
+  return std::optional<Expression>{rest.size() == 1 ? rest.front() : make_mul(rest)};
+}
+
+/**
  * @details Gera, filtra e ordena as candidatas de simplificação para uma expressão.
  * @param expr Expressão de origem.
  * @param assumptions Hipóteses das transformações e do cancelamento.
@@ -655,6 +702,9 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   // a escolha por custo decide se a forma deninhada vence a entrada.
   const Expression denested = powdenest(expr, assumptions);
   if (denested != expr) add_candidate(search, denested, options);
+  // sign(u)/|u| = 1/u sob guarda sobre a base (nonzero/positive de u).
+  if (const auto sign_abs = sign_abs_reciprocal_candidate(expr, assumptions))
+    if (*sign_abs != expr) add_candidate(search, *sign_abs, options);
   // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
   if (guards_covered(expr, assumptions)) {
     const auto cancelled = cancel(expr);

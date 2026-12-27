@@ -13,6 +13,7 @@
 #include "numeric/num_detail.hpp"
 
 #include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/simplify.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
@@ -241,11 +242,30 @@ Expression sort_add_children(const Expression& expr) {
   return changed ? Expression(rebuild_node(expr, children, "oracle_sort")) : expr;
 }
 
+namespace {
+
+/**
+ * @details Coleta as bases de todos os nós Abs da primitiva (deduplicadas por igualdade estrutural).
+ * @param node nó examinado.
+ * @param bases bases coletadas.
+ */
+void collect_abs_bases(const Expression& node, std::vector<Expression>& bases) {
+  if (node.is_null()) return;
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Abs &&
+      ast_arg_count(node) == 1) {
+    const Expression base = ast_arg_at(node, 0);
+    bool seen = false;
+    for (const Expression& existing : bases) seen = seen || expr_equal(existing, base);
+    if (!seen) bases.push_back(base);
+  }
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_abs_bases(ast_arg_at(node, i), bases);
+}
+
+}  // namespace
+
 bool confirms_antiderivative(const Expression& integrand, const Expression& primitive,
                              const Expression& var) {
   if (integrand.is_null() || primitive.is_null()) return false;
-  const Expression derived = differentiate(primitive, var);
-  if (derived.is_null()) return false;
   // Dobra os DOIS lados após expand: funde associações e números exatos, tornando
   // identidades com divisão (f'/f, potências racionais) prováveis por igualdade
   // estrutural sem segundo normalizador — fold/poly_canon são a camada compartilhada.
@@ -253,27 +273,49 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
   // x^I) que expand() não cobre; prova-side, sem tocar o contrato público.
   // expand_fn_args: distribui também DENTRO de argumentos de Fn — e^{−(x²+y²)} só colapsa
   // ao lado expandido do derivado quando o expoente aninhado é distribuído.
-  const Expression left = sort_add_children(combine_same_base_powers(fold_exact(expand_fn_args(derived))));
   const Expression right = sort_add_children(combine_same_base_powers(fold_exact(expand_fn_args(integrand))));
-  if (expr_equal(left, right)) return true;
-  if (equivalent(left, right)) return true;
-  // [L1] Terceira perna: cancelamento RACIONAL canônico (produto cruzado num/den da camada
-  // compartilhada). Prova k*f'/f ≡ numer/f que equivalent() público não prova por contrato de
-  // domínio D01/D04 — aqui o contexto é confirmação matemática genérica (polos excetuados),
-  // então a forma mais forte é correta; o contrato público do core permanece intacto.
-  CanonBudget budget{4096};
-  if (canon_rat_functions_equal(left, right, Assumptions{}, budget)) return true;
-  // [Provador de radicais] Quarta perna: identidades que exigem a RELAÇÃO algébrica da única
-  // família de raízes pow(b, p/q) dos dois lados — ex. (1+x/Q^{1/2})/(x+Q^{1/2}) ≡ Q^{-1/2},
-  // verdadeira só porque (√Q)² = Q. Prova em Q(atomos)[S]/(S^q − b), tudo EXATO via poly_canon;
-  // bases distintas / q > 6 / forma fora do domínio → false honesto.
-  CanonBudget radical_budget{4096};
-  if (calc_integ::radical_forms_equal(left, right, var, radical_budget)) return true;
-  // [Unidade 5] Quinta perna: normalização de BASE DE POTÊNCIAS — potências de sen/cos/sinh/
-  // cosh reescritas na base piragráfica (cos²→1−sin², cosh²→1+sinh², peel ímpar) antes da
-  // comparação canônica; prova as recorrências G&R 2.414/2.511/2.512 sem tocar o core.
-  CanonBudget power_budget{4096};
-  return calc_integ::power_basis_equal(left, right, power_budget);
+  auto matches = [&](const Expression& derived) -> bool {
+    const Expression left = sort_add_children(combine_same_base_powers(fold_exact(expand_fn_args(derived))));
+    if (expr_equal(left, right)) return true;
+    if (equivalent(left, right)) return true;
+    // [L1] Terceira perna: cancelamento RACIONAL canônico (produto cruzado num/den da camada
+    // compartilhada). Prova k*f'/f ≡ numer/f que equivalent() público não prova por contrato de
+    // domínio D01/D04 — aqui o contexto é confirmação matemática genérica (polos excetuados),
+    // então a forma mais forte é correta; o contrato público do core permanece intacto.
+    CanonBudget budget{4096};
+    if (canon_rat_functions_equal(left, right, Assumptions{}, budget)) return true;
+    // [Provador de radicais] Quarta perna: identidades que exigem a RELAÇÃO algébrica da única
+    // família de raízes pow(b, p/q) dos dois lados — ex. (1+x/Q^{1/2})/(x+Q^{1/2}) ≡ Q^{-1/2},
+    // verdadeira só porque (√Q)² = Q. Prova em Q(atomos)[S]/(S^q − b), tudo EXATO via poly_canon;
+    // bases distintas / q > 6 / forma fora do domínio → false honesto.
+    CanonBudget radical_budget{4096};
+    if (calc_integ::radical_forms_equal(left, right, var, radical_budget)) return true;
+    // [Unidade 5] Quinta perna: normalização de BASE DE POTÊNCIAS — potências de sen/cos/sinh/
+    // cosh reescritas na base piragráfica (cos²→1−sin², cosh²→1+sinh², peel ímpar) antes da
+    // comparação canônica; prova as recorrências G&R 2.414/2.511/2.512 sem tocar o core.
+    CanonBudget power_budget{4096};
+    return calc_integ::power_basis_equal(left, right, power_budget);
+  };
+  const Expression derived = differentiate(primitive, var);
+  if (!derived.is_null() && matches(derived)) return true;
+  /* [log|·|] Segunda perna: primitiva com Abs (log(|base|) do book) só deriva sob guarda
+   * nonzero(base) — o público differentiate sem hipóteses devolve null. Re-tenta com
+   * nonzero de CADA base Abs coletada (polos excetuados, como nas pernas acima; as
+   * condições viajam publicadas por pole_conditions em integrate()), e depois dobra
+   * sign(base)/|base| = 1/base via simplify sob as MESMAS guardas. */
+  std::vector<Expression> abs_bases;
+  collect_abs_bases(primitive, abs_bases);
+  if (!abs_bases.empty()) {
+    Assumptions guarded;
+    for (const Expression& base : abs_bases) guarded = guarded.with(nonzero(base));
+    const Expression guarded_derived = differentiate(primitive, var, guarded);
+    if (!guarded_derived.is_null()) {
+      if (matches(guarded_derived)) return true;
+      const Expression folded = simplify(guarded_derived, guarded);
+      if (!folded.is_null() && matches(folded)) return true;
+    }
+  }
+  return false;
 }
 
 std::optional<AffineShape> affine_shape(const Expression& expr, const Expression& var) {

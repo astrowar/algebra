@@ -1270,8 +1270,8 @@ std::optional<Expression> log_branch_primitive(const QuadraticPiece& piece,
   const Rational m = piece.m_coeff;
   const Rational n = piece.n_coeff;
   auto log_term = [&](const Expression& root, const Expression& coeff) {
-    return scale_by(coeff, make_fn(FnKind::Log, {calc_detail::fold_exact(
-                                            make_add({var, make_mul({canon_rat_expr(Rational{-1}), root})}))}));
+    return scale_by(coeff, make_fn(FnKind::Log, {make_fn(FnKind::Abs, {calc_detail::fold_exact(
+                                            make_add({var, make_mul({canon_rat_expr(Rational{-1}), root})}))})}));
   };
   if (const auto root_d = solver_detail::exact_sqrt(disc)) {
     const auto two_a = canon_rat_mul(Rational{2}, a);
@@ -1334,7 +1334,7 @@ std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
   const Rational atan_coeff = canon_rat_add(
       piece.n_coeff, canon_rat_neg(canon_rat_mul(*log_coeff, piece.quad[1])));
   Expression total = scale_by(canon_rat_expr(*log_coeff),
-                              make_fn(FnKind::Log, {quadratic_body(piece, var)}));
+                              make_fn(FnKind::Log, {make_fn(FnKind::Abs, {quadratic_body(piece, var)})}));
   /* [BUG-INT grupo 5] √T irracional NÃO é mais ausência cega: T = 4AC−B² > 0 não-quadrado-perfeito
    * entra como radixal simbólico T^(-1/2) na MESMA fórmula (família única √T — o provador de
    * radicais vigente confirma ou rejeita; MEDIDO antes em evidence/bugint/g5_probe). O caminho com

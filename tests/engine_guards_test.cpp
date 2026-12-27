@@ -183,6 +183,18 @@ void test_differentiate_guards() {
   check(differentiate(abs(x), x).is_null(), "D|x| sem hipótese: ausência honesta");
   check(equivalent(differentiate(abs(x), x, Assumptions{}.with(nonzero(x))), fn1(FnKind::Sign, x)),
         "D|x| sob nonzero(x): sign(x)");
+  // log(|x|): a fórmula v′/v vale exatamente onde log|v| é definida — sem guarda.
+  check(equivalent(differentiate(log(abs(x)), x), make_pow(x, number(-1))),
+        "D log(|x|): x^(-1) (cadeia Abs ensinada)");
+  check(equivalent(differentiate(log(abs(x)), x, Assumptions{}.with(nonzero(x))), make_pow(x, number(-1))),
+        "D log(|x|) sob nonzero(x): x^(-1)");
+  // |2x+1| só deriva sob guarda sobre a BASE (nonzero(2x+1)), não sobre x.
+  const Expression base = make_add({make_mul({number(2), x}), number(1)});
+  check(equivalent(differentiate(abs(base), x, Assumptions{}.with(nonzero(base))),
+                   make_mul({fn1(FnKind::Sign, base), number(2)})),
+        "D|2x+1| sob nonzero(2x+1): 2·sign(2x+1)");
+  check(differentiate(abs(base), x, Assumptions{}.with(nonzero(x))).is_null(),
+        "D|2x+1| sob nonzero(x) só: ausência (guarda precisa ser da base)");
   // Gamma sem regra no catálogo: ausência genérica (reason nulo no canal
   // differentiate_with_reason — o literal é do consumidor).
   check(differentiate(fn1(FnKind::Gamma, x), x).is_null(), "D Gamma(x): ausência (sem regra)");

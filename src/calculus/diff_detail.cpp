@@ -270,13 +270,46 @@ std::optional<Rational> rational_slope_of(const Expression& u, const Expression&
 }
 
 /**
- * @details Deriva |u| somente quando hipótese declarada (nonzero/positive) fixa o ramo, devolvendo sign(u)·inclinação ou 1.
+ * @details Indica se a derivada de |u| pode ser dobrada sob as hipóteses dadas: positive(var) com u == var, nonzero/positive sobre a BASE u (qualquer u derivável), ou nonzero(var) com u na forma q·var.
+ * @param u argumento do valor absoluto.
+ * @param var variável de derivação.
+ * @param hyp hipóteses declaradas.
+ * @return True somente quando uma hipótese fixa o ramo de |u| (u != 0 provado).
+ */
+bool abs_derivable(const Expression& u, const Expression& var, const Assumptions& hyp) {
+  if (hyp.has_positive(var) && expr_equal(u, var)) return true;
+  if (hyp.has_nonzero(u) || hyp.has_positive(u)) return true;   // guarda sobre a base: u != 0
+  return hyp.has_nonzero(var) && rational_slope_of(u, var).has_value();   // q·var com q != 0
+}
+
+/**
+ * @details Deriva |u| somente quando hipótese declarada (nonzero/positive) fixa o ramo, devolvendo sign(u)·u′ ou 1.
  * @param u argumento do valor absoluto.
  * @param ctx contexto com variável e hipóteses.
  * @return Derivada sob hipótese, ou nullopt sem hipótese que fixe o ramo.
+ * @note Guarda sobre a BASE: nonzero(u)/positive(u) prova u != 0 para qualquer u derivável,
+ * logo d|u| = sign(u)·u′ (inclui afim q·x+b, quadráticos e compostos — o que a dobra antiga
+ * q·x não cobria). nonzero(var) sozinho continua bastando só para u = q·var (q != 0), onde
+ * u != 0 equivale a var != 0. positive(var) com u == var mantém a forma histórica 1.
  */
 std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
   const Expression& var = *ctx.var;
+  if (ctx.hyp->has_positive(var) && expr_equal(u, var)) {
+    TRACE_STEP("differentiate/abs", u, number(1), "hipotese positive: d|x| = 1");
+    return number(1);
+  }
+  if (ctx.hyp->has_nonzero(u) || ctx.hyp->has_positive(u)) {
+    const auto inner = diff_child(ctx, u);
+    if (!inner) {
+      TRACE_STEP("differentiate/abs", u, Expression(),
+                 "guarda sobre a base mas u sem derivada: ausencia honesta");
+      return std::nullopt;
+    }
+    const Expression result = tidy(make_mul({make_fn(FnKind::Sign, {u}), *inner}));
+    TRACE_STEP("differentiate/abs", u, result,
+               "hipotese nonzero/positive sobre a base: d|u| = sign(u)*u'");
+    return result;
+  }
   if (ctx.hyp->has_nonzero(var)) {
     const auto slope = rational_slope_of(u, var);
     if (!slope) {
@@ -286,12 +319,8 @@ std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
     }
     const Expression result = tidy(make_mul({make_fn(FnKind::Sign, {u}), canon_rat_expr(*slope)}));
     TRACE_STEP("differentiate/abs", u, result,
-               "hipotese nonzero: d|q*x| = sign(q*x)*q (SHC-DIF-01; q=1 colapsa p/ sign(x))");
+               "hipotese nonzero(var): d|q*x| = sign(q*x)*q (SHC-DIF-01; q=1 colapsa p/ sign(x))");
     return result;
-  }
-  if (ctx.hyp->has_positive(var) && expr_equal(u, var)) {
-    TRACE_STEP("differentiate/abs", u, number(1), "hipotese positive: d|x| = 1");
-    return number(1);
   }
   TRACE_STEP("differentiate/abs", u, Expression(),
              "sem hipotese aplicavel: derivacao AUSENTE (palpite proibido pela politica de falhas)");
@@ -446,6 +475,19 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
   }
   if (ast_arg_count(expression) != 1) return std::nullopt;
   const Expression u = ast_arg_at(expression, 0);
+  /* log(|v|): d log|v| = v′/v, sem guarda — a fórmula vale exatamente onde
+   * log|v| é definida (v != 0), espelhando a precedência do catálogo de
+   * d log(v) = v′/v sem hipóteses. A forma crua sign(v)·v′/|v| dobraria pela
+   * identidade sign(v)/|v| = 1/v (regra de simplify); aqui a cadeia Abs é
+   * ensinada de uma vez, sem deixar o resultado na forma sign/|·|. A guarda
+   * nonzero continua exigida para |v| SOLO (diff_abs) — o Abs sob Log não é
+   * um ramo aberto, é a definição real de log|·|. */
+  if (expression.fn_kind() == FnKind::Log && u.type() == identity_of(FunctionalNodeType::Fn) &&
+      u.fn_kind() == FnKind::Abs && ast_arg_count(u) == 1) {
+    const auto inner_v = diff_child(ctx, ast_arg_at(u, 0));
+    if (!inner_v) return std::nullopt;
+    return fn_rule_result(expression, mul({*inner_v, reciprocal_of(ast_arg_at(u, 0))}));
+  }
   const auto inner = diff_child(ctx, u);
   if (!inner) return std::nullopt;
   if (expression.fn_kind() == FnKind::Abs) return diff_abs(u, ctx);   // rota estrutural própria
@@ -605,15 +647,14 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
 namespace {
 
 /**
- * @details Indica se a derivada de |u| pode ser dobrada sob as hipóteses dadas (nonzero com forma q·x ou positive com u == var).
+ * @details Indica se a derivada de |u| pode ser dobrada sob as hipóteses dadas (mesma régua de abs_derivable do diff_abs).
  * @param u argumento do valor absoluto.
  * @param var variável de derivação.
  * @param hyp hipóteses declaradas.
  * @return True somente quando uma hipótese fixa o ramo de |u|.
  */
 bool abs_fold_available(const Expression& u, const Expression& var, const Assumptions& hyp) {
-  if (hyp.has_nonzero(var)) return rational_slope_of(u, var).has_value();
-  return hyp.has_positive(var) && expr_equal(u, var);
+  return abs_derivable(u, var, hyp);
 }
 
 /**

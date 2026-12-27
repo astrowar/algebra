@@ -103,8 +103,8 @@ void suite_ode_families_homogeneous() {
     check(result.implicit_form, "[CONTRACT] relacao implicita em (x,y), sem fingir explicitabilidade");
     check(result.conditions.has_nonzero(X()),
           "[CONTRACT] dominio x≠0 viaja com o resultado (a separacao divide por x)");
-    check_dump(result.family, "==(mul(y,pow(x,-1)),add(log(x),C#1))",
-               "[CHARACTERIZATION] relação canônica medida: y/x = log(x) + C#1");
+    check_dump(result.family, "==(mul(y,pow(x,-1)),add(log(abs(x)),C#1))",
+               "[CHARACTERIZATION] relação canônica medida: y/x = log(|x|) + C#1 (log|·|)");
   });
 
   run([] {

@@ -1542,6 +1542,27 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   if (const auto lhopital = lhopital_rational(expression, variable, target, direction, budget,
                                               lhopital_depth))
     return *lhopital;
+  // |u| via o limite interno u: |lim u| = lim |u| (continuidade de |·| em R estendido).
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Abs &&
+      ast_arg_count(expression) == 1) {
+    const PointResult inner = finite_limit(ast_arg_at(expression, 0), variable, target, direction, budget, lhopital_depth + 1);
+    if (inner.status == LimitStatus::Exists && inner.value) {
+      if (is_extended(*inner.value)) {
+        result.status = LimitStatus::Exists;
+        result.value = positive_infinity();
+        return result;
+      }
+      if (const auto rat = inner.value->try_rational()) {
+        result.status = LimitStatus::Exists;
+        result.value = canon_rat_expr(rat->sign() < 0 ? canon_rat_neg(*rat) : *rat);
+        return result;
+      }
+    }
+    if (inner.status == LimitStatus::DoesNotExist) {
+      result.status = LimitStatus::DoesNotExist;
+      return result;
+    }
+  }
   // [LOG/EXP-AT-FINITE] exp(u) e log(u) via o limite interno u: exp é homeomorfismo
   // da reta estendida (u -> +inf => +inf; u -> -inf => 0; u sem limite => exp(u)
   // sem limite). log(u) -> +inf quando u -> +inf; log(u) -> -inf quando u -> 0
@@ -1924,9 +1945,14 @@ std::optional<Expression> log_tail(const Expression& expression, const Expressio
     tail = &factor;
   }
   if (!tail) return std::nullopt;
-  const auto shape = calc_detail::affine_shape(ast_arg_at(*tail, 0), variable);
+  Expression log_arg = ast_arg_at(*tail, 0);
+  const bool abs_wrapped = log_arg.type() == identity_of(FunctionalNodeType::Fn) &&
+                           log_arg.fn_kind() == FnKind::Abs && ast_arg_count(log_arg) == 1;
+  if (abs_wrapped) log_arg = ast_arg_at(log_arg, 0);   // log(|afim|): |afim| → +∞ em QUALQUER inclinação ≠ 0
+  const auto shape = calc_detail::affine_shape(log_arg, variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;
   if (scale.is_zero()) return number(0);                        // c=0: log vira nulo
+  if (abs_wrapped) return scale.sign() > 0 ? positive_infinity() : negative_infinity();
   if (shape->slope.sign() > 0) return positive_infinity();      // argumento → +∞: log → +∞
   return std::nullopt;                                          // argumento → −∞: domínio real
 }
@@ -2105,11 +2131,16 @@ bool is_log_term(const Expression& term, Rational& coeff, const Expression& vari
     log_factor = &factor;
   }
   if (!log_factor || scale.is_zero()) return false;
-  const auto dense = solver_detail::univariate_coeffs(ast_arg_at(*log_factor, 0), variable,
-                                                      Assumptions{});
-  if (!dense) return false;
+  Expression log_arg = ast_arg_at(*log_factor, 0);
+  const bool abs_wrapped = log_arg.type() == identity_of(FunctionalNodeType::Fn) &&
+                           log_arg.fn_kind() == FnKind::Abs && ast_arg_count(log_arg) == 1;
+  if (abs_wrapped) log_arg = ast_arg_at(log_arg, 0);   // log(|p|): grau/líder de |p| em +∞
+  const auto dense = solver_detail::univariate_coeffs(log_arg, variable, Assumptions{});
+  if (!dense || dense->empty()) return false;
   coeff = scale;
   poly_out = *dense;
+  if (abs_wrapped && poly_out.back().sign() < 0)
+    for (Rational& entry : poly_out) entry = canon_rat_neg(entry);   // |p| ~ −p para x → +∞
   return true;
 }
 
@@ -2574,6 +2605,28 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
     result.status = LimitStatus::Exists;
     result.value = expression;
     return result;
+  }
+  // |u| em ±∞: lim |u| = |lim u| — argumento → ±∞ dá +∞; argumento → racional r dá |r|.
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Abs &&
+      ast_arg_count(expression) == 1) {
+    CanonBudget local_budget{512};
+    const PointResult inner = infinite_limit(ast_arg_at(expression, 0), variable, kind, local_budget);
+    if (inner.status == LimitStatus::Exists && inner.value) {
+      if (is_extended(*inner.value)) {
+        result.status = LimitStatus::Exists;
+        result.value = positive_infinity();
+        return result;
+      }
+      if (const auto rat = inner.value->try_rational()) {
+        result.status = LimitStatus::Exists;
+        result.value = canon_rat_expr(rat->sign() < 0 ? canon_rat_neg(*rat) : *rat);
+        return result;
+      }
+    }
+    if (inner.status == LimitStatus::DoesNotExist) {
+      result.status = LimitStatus::DoesNotExist;
+      return result;
+    }
   }
   // [COMPOSIÇÃO] lim f(g(x)) = f(lim g(x)) quando lim g(x) é FINITO exato: avalia
   // f(L) por fold_exact e só publica se a dobra decide (nó não-Fn). L fora de pontos

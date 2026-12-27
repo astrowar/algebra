@@ -31,6 +31,7 @@
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/core/integer.hpp"
 #include "solver/ode_common.hpp"  // residual_zero_basic: prova de zero por canonicalizacao
+#include "solver/solve_detail.hpp"  // solver_detail::univariate_coeffs: forcante polinomial da fatia Euler não-homogênea
 
 namespace symmath {
 
@@ -335,50 +336,79 @@ std::pair<Expression, bool> ode_classify_preexpand_tree(const Expression& in,
                                                        const Expression& dependent,
                                                        const Expression& variable) {
   if (in.is_null()) return std::make_pair(in, false);
-  
-    
-  if (is_any_of(in.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) { {
-      bool changed = false;
-      std::vector<Expression> kids;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(in); ++ast_arg_i) {
-        const auto [c, kid_changed] =
-            ode_classify_preexpand_tree(ast_arg_at(in, ast_arg_i), dependent, variable);
-        changed = changed || kid_changed;
-        kids.push_back(c);
+  switch (in.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(in.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul: {
+          bool changed = false;
+          std::vector<Expression> kids;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(in); ++ast_arg_i) {
+            const auto [c, kid_changed] =
+                ode_classify_preexpand_tree(ast_arg_at(in, ast_arg_i), dependent, variable);
+            changed = changed || kid_changed;
+            kids.push_back(c);
+          }
+          return std::make_pair((in.type() == identity_of(AlgebraicNodeType::Add)) ? make_add(kids)
+                                                                                   : make_mul(kids),
+                                changed);
+        }
+        case AlgebraicNodeType::Pow:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
       }
-      return std::make_pair((in.type() == identity_of(AlgebraicNodeType::Add)) ? make_add(kids) : make_mul(kids),
-                            changed);
-    }
-    
-  }
-  else if (is_kind(in.type(), CalculusNodeType::Derivative)) { {
-      /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
-       * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
-       * que então distribui pela linearidade (ode_classify_expand_deriv_node, ramo Add). */
-      if (ast_arg_count(in) != 2u || !is_list(ast_arg_at(in, 1)))
-        return std::make_pair(in, false);
-      const auto [head, head_changed] =
-          ode_classify_preexpand_tree(ast_arg_at(in, 0), dependent, variable);
-      bool changed = head_changed;
-      std::vector<long long> orders;
-      const Expression order_list = ast_arg_at(in, 1);
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(order_list); ++ast_arg_i) {
-        const Expression o = ast_arg_at(order_list, ast_arg_i);
-        const auto q = o.try_rational();
-        if (!q || !q->is_integer() || !q->numerator().fits_long_long())
-          return std::make_pair(in, changed);
-        orders.push_back(q->numerator().to_long_long());
+      break;
+    case NodeFamily::Calculus:
+      switch (static_cast<CalculusNodeType>(in.type().subtype)) {
+        case CalculusNodeType::Derivative: {
+          /* BOTTOM-UP primeiro: filhos são processados ANTES da tentativa de expansão deste nó —
+           * medido no triplamente-aninhado: o filho interno expandido vira SOMA no base do externo,
+           * que então distribui pela linearidade (ode_classify_expand_deriv_node, ramo Add). */
+          if (ast_arg_count(in) != 2u || !is_list(ast_arg_at(in, 1)))
+            return std::make_pair(in, false);
+          const auto [head, head_changed] =
+              ode_classify_preexpand_tree(ast_arg_at(in, 0), dependent, variable);
+          bool changed = head_changed;
+          std::vector<long long> orders;
+          const Expression order_list = ast_arg_at(in, 1);
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(order_list); ++ast_arg_i) {
+            const Expression o = ast_arg_at(order_list, ast_arg_i);
+            const auto q = o.try_rational();
+            if (!q || !q->is_integer() || !q->numerator().fits_long_long())
+              return std::make_pair(in, changed);
+            orders.push_back(q->numerator().to_long_long());
+          }
+          const Expression cand = derivative_term(head, orders);
+          if (const auto expanded = ode_classify_expand_deriv_node(cand, dependent, variable))
+            return std::make_pair(*expanded, true);
+          return std::make_pair(cand, changed);
+        }
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
       }
-      const Expression cand = derivative_term(head, orders);
-      if (const auto expanded = ode_classify_expand_deriv_node(cand, dependent, variable))
-        return std::make_pair(*expanded, true);
-      return std::make_pair(cand, changed);
-    }
-
-    
-  }
-  else if (is_any_of(in.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) {
-      return std::make_pair(in, false);
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(in.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return std::make_pair(in, false);
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Functional:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return std::make_pair(in, false);
 }
@@ -497,32 +527,54 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
     rebuilt = flat;
   }
   Expression node;
-  
-    
-  if (is_kind(e.type(), AlgebraicNodeType::Add)) { node = make_add(rebuilt); 
-    
-  }
-  else if (is_kind(e.type(), AlgebraicNodeType::Mul)) { node = make_mul(rebuilt); 
-    
-  }
-  else if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
-      if (rebuilt.size() != 2u) return e;
-      node = make_pow(rebuilt[0], rebuilt[1]);
-      
-    
-  }
-  else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
-      if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
-      node = make_fn(e.fn_kind(), rebuilt);
-      
-    
-  }
-  else if (is_kind(e.type(), StructuralNodeType::List)) { node = list(rebuilt); 
-
-    
-  }
-  else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;  /* formas fora do vocabulário algébrico: intactas */
-  
+  switch (e.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
+        case AlgebraicNodeType::Add: node = make_add(rebuilt); break;
+        case AlgebraicNodeType::Mul: node = make_mul(rebuilt); break;
+        case AlgebraicNodeType::Pow:
+          if (rebuilt.size() != 2u) return e;
+          node = make_pow(rebuilt[0], rebuilt[1]);
+          break;
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(e.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          if (is_custom_function(e)) return custom_function(custom_function_name(e), rebuilt);
+          node = make_fn(e.fn_kind(), rebuilt);
+          break;
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(e.type().subtype)) {
+        case StructuralNodeType::List: node = list(rebuilt); break;
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(e.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return e;  /* formas fora do vocabulário algébrico: intactas */
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   if (node.is_null()) return Expression(rebuild_node(e, rebuilt, "ode_classify_fold_disguises"));  /* tipo fora do vocabulário: reconstruir com filhos dobrados, nunca propagar nulo */
   if (mentions_symbol(node, dependent) || ode_classify_subtree_has_derivative(node))
@@ -578,22 +630,50 @@ Expression ode_classify_distribute(const Expression& e) {
     args.push_back(d);
   }
   if (!changed) return e;
-  
-    
-  if (is_kind(e.type(), AlgebraicNodeType::Pow)) { return make_pow(args[0], args[1]);
-    
-  }
-  else if (is_kind(e.type(), FunctionalNodeType::Fn)) {
-      if (is_custom_function(e)) return custom_function(custom_function_name(e), args);
-      return make_fn(e.fn_kind(), args);
-    
-  }
-  else if (is_kind(e.type(), StructuralNodeType::List)) { return list(args);
-
-    
-  }
-  else if (is_any_of(e.type(), NumericNodeType::Rational, NumericNodeType::Approximate)) { return e;
-  
+  switch (e.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
+        case AlgebraicNodeType::Pow: return make_pow(args[0], args[1]);
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul:
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(e.type().subtype)) {
+        case FunctionalNodeType::Fn:
+          if (is_custom_function(e)) return custom_function(custom_function_name(e), args);
+          return make_fn(e.fn_kind(), args);
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Structural:
+      switch (static_cast<StructuralNodeType>(e.type().subtype)) {
+        case StructuralNodeType::List: return list(args);
+        case StructuralNodeType::Piecewise:
+        case StructuralNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(e.type().subtype)) {
+        case NumericNodeType::Rational:
+        case NumericNodeType::Approximate: return e;
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return e;  /* tipo fora do vocabulário: preservar (nunca retornar valor indeterminado) */
 }
@@ -815,16 +895,17 @@ bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollecti
 bool decide_ode_class_cauchy_euler(OdeClassificationResult& out,
                                    const OdeTermCollection& collection,
                                    const std::vector<Expression>& coeff_by_order,
-                                   long long max_order, const Expression& variable,
-                                   bool homogeneous) {
-    /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=0, a_k∈Q, HOMOGÊNEA (EDO-010 na lib:
-     * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado).
+                                   long long max_order, const Expression& variable) {
+    /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=q(x), a_k∈Q (EDO-010 na lib:
+     * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado;
+     * a fatia NÃO-homogênea contida admite q(x) POLINOMIAL racional em x, via x=e^t).
      * MEDIDO antes deste bloco: 'dsolve(x^2*D(y,x,2)+3*x*D(y,x,1)-y==0,y)' caía na recusa final com
      * <coefficient_depends_on_y> — nome incorreto (os coeficientes dependem de X, não de y) e, pior,
      * chegava ANTES da família ter chance. Detecção STRUCTURAL, não chute: cada coeficiente da ordem k
      * tem de ser exatamente a_k·x^k com a_k racional — conferir dividindo por x^k (full_simplify fecha
-     * x^2/x^2=1, 3x/x=3). Parcela livre presente ⇒ fora da fatia homogênea (lib recusa qx≠null); o
-     * gate cai para as rotas abaixo e a ausência permanece nomeada.
+     * x^2/x^2=1, 3x/x=3). Parcela livre NÃO polinomial ⇒ fora da fatia contida (a lib recusa qx fora
+     * de polinômio); o gate cai para as rotas abaixo e a ausência permanece nomeada
+     * (coefficient_unsupported_form).
      * ORDEM: depois de ConstantCoefficients (coef racionais PURA seguem a rota já provada do núcleo)
      * e antes de FirstOrderLinear — sem sobreposição possível: EDO de 1ª ordem unitária com p(x)
      * racional é constcoef; p(x)=c/x falha no teste de potência (c/x ≠ racional) e segue linear.
@@ -836,7 +917,15 @@ bool decide_ode_class_cauchy_euler(OdeClassificationResult& out,
      * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
      * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
      * zero é constante em todo domínio conectado, logo o ponto representa o valor — sem aproximação. */
-    if (homogeneous && max_order >= 1) {
+    /* Forcante: zero (homogênea) ou polinômio racional em variable (grau ≤ 64, mesmo teto
+     * do solver) — univariate_coeffs é o dono único da leitura polinomial; fora disso, recusa. */
+    const Expression euler_qx = ode_classify_negated_free_side(collection.free_part);
+    const bool forcing_homogeneous =
+        euler_qx.try_rational().has_value() && euler_qx.try_rational()->is_zero();
+    const bool forcing_polynomial =
+        forcing_homogeneous ||
+        solver_detail::univariate_coeffs(euler_qx, variable, Assumptions{}, 64).has_value();
+    if (forcing_polynomial && max_order >= 1) {
       std::vector<Expression> euler_coeffs;
       bool is_euler = true;
       for (long long k = 0; k <= max_order && is_euler; ++k) {
@@ -932,8 +1021,9 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       const auto fr = ode_classify_fold(collection.free_part).try_rational();
       homogeneous = fr.has_value() && fr->is_zero();
     }
-    if (decide_ode_class_cauchy_euler(out, collection, coeff_by_order, max_order, variable,
-                                      homogeneous))
+    /* O detector Euler avalia o forcante por conta própria (zero ou polinomial);
+     * `homogeneous` abaixo segue só para os detectores Hermite/Airy/paramétrico. */
+    if (decide_ode_class_cauchy_euler(out, collection, coeff_by_order, max_order, variable))
       return;
     /* [QUÂNTICO-1D/CLASSIFICAÇÃO] Segunda ordem HOMOGÊNEA com coeficientes NÃO racionais. Três
      * detector estruturais disjuntos (o de x-dependência separa uns dos outros por construção):

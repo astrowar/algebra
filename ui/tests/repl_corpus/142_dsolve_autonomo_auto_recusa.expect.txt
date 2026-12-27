@@ -1,4 +1,4 @@
-dsolve(D(y,x)==y-y^2,y)[exato] <separable> log(y) - log(-1 + y)==x + C1
+dsolve(D(y,x)==y-y^2,y)[exato] <separable> log(abs(y)) - log(abs(-1 + y))==x + C1
 condicoes:
 nonzero(y), y != 1, y != 0
 solucoes_singulares:1,0

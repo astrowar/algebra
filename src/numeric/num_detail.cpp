@@ -255,6 +255,9 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
     }
     return FnDigitization{FnDigitization::Status::Value, 2.0 * sum / std::sqrt(std::acos(-1.0))};
   }
+  if (kind == FnKind::Abs) {
+    return FnDigitization{FnDigitization::Status::Value, std::fabs(arg)};
+  }
   const std::size_t index = static_cast<std::size_t>(kind);
   if (index >= sizeof(kStdlib) / sizeof(kStdlib[0]) || kStdlib[index] == nullptr)
     return FnDigitization{FnDigitization::Status::Unsupported};

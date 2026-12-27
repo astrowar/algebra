@@ -1120,20 +1120,20 @@ void campanha_fusao_row_repin()
 
   // --- passo 2: trinceta circle/fnparlin/logratio (formas novas medidas na variante trifuse) ---
   check_dump(primitiva("1/(2*x+1)"),
-             "add(mul(1/2,log(add(1/2,x))),C)",
-             "fusao-trinceta/rat004: forma pós-fusão (½log(2x+1)−½log(x+½)=const: D(diff)=0 provado)");
+             "add(mul(1/2,log(abs(add(1/2,x)))),C)",
+             "fusao-trinceta/rat004: forma pós-fusão (½log|2x+1|−½log|x+½|=const: D(diff)=0 provado; log|·|)");
   check_dump(primitiva("1/(3*x-2)"),
-             "add(mul(1/3,log(add(-2/3,x))),C)",
-             "fusao-trinceta/rat005: forma pós-fusão (equivalente-até-constante provado)");
+             "add(mul(1/3,log(abs(add(-2/3,x)))),C)",
+             "fusao-trinceta/rat005: forma pós-fusão (equivalente-até-constante provado; log|·|)");
   check_dump(primitiva("2*x/(x^2-9)"),
-             "add(add(log(add(-3,x)),log(add(3,x))),C)",
-             "fusao-trinceta/rat045: forma pós-fusão log(x²−9)=log(x−3)+log(x+3) até constante (D(diff)=0 provado)");
+             "add(add(log(abs(add(-3,x))),log(abs(add(3,x)))),C)",
+             "fusao-trinceta/rat045: forma pós-fusão log|x²−9|=log|x−3|+log|x+3| até constante (D(diff)=0 provado)");
   check_dump(primitiva("log(3*x+2)"),
-             "add(add(mul(log(add(2,mul(3,x))),x),add(mul(-1,x),mul(2/3,log(add(2/3,x))))),C)",
-             "fusao-trinceta/log004: forma pós-fusão (equivalente-até-constante provado)");
+             "add(add(mul(log(add(2,mul(3,x))),x),add(mul(-1,x),mul(2/3,log(abs(add(2/3,x)))))),C)",
+             "fusao-trinceta/log004: forma pós-fusão (equivalente-até-constante provado; log|·|)");
   check_dump(primitiva("x^2/(x^3+1)"),
-             "add(add(mul(1/3,log(add(1,x))),mul(1/3,log(add(1,mul(-1,x),pow(x,2))))),C)",
-             "fusao-trinceta/rat038: forma pós-fusão por parciais (x³+1=(x+1)(x²−x+1); D(diff)=0 provado)");
+             "add(add(mul(1/3,log(abs(add(1,x)))),mul(1/3,log(abs(add(1,mul(-1,x),pow(x,2)))))),C)",
+             "fusao-trinceta/rat038: forma pós-fusão por parciais (x³+1=(x+1)(x²−x+1); D(diff)=0 provado; log|·|)");
 }
 
 // ---------------------------------------------------------------------------
@@ -1195,8 +1195,8 @@ void campanha_cot_sech_dono() {
     check(residuo_provado("1/tan(2*x)"),
           "[DONO/D2a] intg(1/tan(2x)) FECHA sem regra nova — composição afim herda o mecanismo");
     check_dump(primitiva("1/tan(2*x)"),
-               "add(mul(1/2,log(sin(mul(2,x)))),C)",
-               "[DONO/D2a] forma pública ½·log(sin 2x)+C (espelha arq-coth-composicao)");
+               "add(mul(1/2,log(abs(sin(mul(2,x))))),C)",
+               "[DONO/D2a] forma pública ½·log|sin 2x|+C (espelha arq-coth-composicao; log|·|)");
   }
 
   // --- Caso (a): REGRESSÃO POSITIVA com decimal exato (coth_log vivo) ----------------------
@@ -1319,11 +1319,46 @@ void campanha_cf03_log_quadratic() {
   }
 }
 
+// log|·| do livro: primitivas recíprocas/lineares emitem log(|base|) com nonzero guard
+// publicado em conditions; a certificação é por derivação (D log|base| = base′/base).
+void campanha_log_abs() {
+  group("campanha_log_abs");
+  const auto primitiva = [](const char* dsl) {
+    const IntegrationResult r = integrar(dsl);
+    return (r.resolved() && r.status == IntegrationStatus::Closed) ? r.value : Expression{};
+  };
+  check_dump(primitiva("1/x"), "add(log(abs(x)),C)", "intg(1/x): log(|x|)+C (log|·| do livro)");
+  {
+    const IntegrationResult r = integrar("1/x");
+    check(r.conditions.has_nonzero(symbol("x")), "intg(1/x): condição nonzero(x) publicada (guarda)");
+  }
+  check_dump(primitiva("1/(2*x+1)"), "add(mul(1/2,log(abs(add(1/2,x)))),C)",
+             "intg(1/(2x+1)): ½·log|2x+1| até constante (forma pós-fusão log|·|)");
+  check_dump(primitiva("1/(x^2-1)"),
+             "add(add(mul(1/2,log(abs(add(-1,x)))),mul(-1/2,log(abs(add(1,x))))),C)",
+             "intg(1/(x^2-1)): frações parciais em log|·|");
+  check(residuo_provado("1/x"), "intg(1/x): resíduo d/dx log|x| − 1/x ≡ 0 provado");
+  check(residuo_provado("1/(2*x+1)"), "intg(1/(2x+1)): resíduo provado na forma log|·|");
+  // Elo simplify da cadeia: sign(u)/|u| = 1/u sob guarda sobre a base.
+  const Expression x = symbol("x");
+  const Expression sign_abs = make_mul({make_fn(FnKind::Sign, {x}),
+                                        make_pow(make_fn(FnKind::Abs, {x}), number(-1))});
+  check(simplify(sign_abs, Assumptions{nonzero(x)}) == make_pow(x, number(-1)),
+        "simplify(sign(x)·|x|^(-1)) sob nonzero(x): x^(-1)");
+  check(simplify(sign_abs) == sign_abs, "simplify(sign(x)·|x|^(-1)) SEM hipótese: forma intacta");
+  const Expression base = make_add({make_mul({number(2), x}), number(1)});
+  check(simplify(make_mul({number(2), make_fn(FnKind::Sign, {base}),
+                           make_pow(make_fn(FnKind::Abs, {base}), number(-1))}),
+                 Assumptions{nonzero(base)}) == make_mul({number(2), make_pow(base, number(-1))}),
+        "simplify(2·sign(2x+1)·|2x+1|^(-1)) sob nonzero(2x+1): 2·(2x+1)^(-1)");
+}
+
 int symmath_suite_integration_campaign() {
   campanha_laplace();
   campanha_cf03_log_quadratic();
   campanha_ancoras_derivacao();
   campanha_fusao_row_repin();
+  campanha_log_abs();
   campanha_pol_passa();
   campanha_pol_bugs();
   campanha_rat_passa();

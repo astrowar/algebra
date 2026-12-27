@@ -1,4 +1,4 @@
-dsolve(separable,x,y)[exato] <generic> log(y)==1/2 * x^2 + C1
+dsolve(separable,x,y)[exato] <generic> log(abs(y))==1/2 * x^2 + C1
 condicoes:
 nonzero(y)
 solucoes_singulares:0

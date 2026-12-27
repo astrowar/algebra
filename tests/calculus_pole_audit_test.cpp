@@ -1002,8 +1002,8 @@ void test_lrows_five_rows_are_load_bearing() {
              "[L-ROWS] row_atan_radical: forma (atan(x/√a))/√a (stub muda a forma)");
   const auto log_diff = integrate(N(1) / (pow(X(), 2) - a), X(), Assumptions{positive(a)}, real);
   check_dump(log_diff.value,
-             "add(mul(1/2,pow(a,-1/2),add(log(add(x,mul(-1,pow(a,1/2)))),mul(-1,log(add(x,pow(a,1/2)))))),C)",
-             "[L-ROWS] row_log_difference: 1/(x^2-a) sob positive(a) (stub perde o caso)");
+             "add(mul(1/2,pow(a,-1/2),add(log(abs(add(x,mul(-1,pow(a,1/2))))),mul(-1,log(abs(add(x,pow(a,1/2))))))),C)",
+             "[L-ROWS] row_log_difference: 1/(x^2-a) sob positive(a) (stub perde o caso; log|·| do livro)");
   const auto transcendental = integrate(N(1) / (constant("pi") + mul({N(2), pow(X(), 2)})), X());
   check_dump(transcendental.value,
              "add(mul(pow(mul(2,pi),-1/2),arctan(mul(2,pow(mul(2,pi),-1/2),x))),C)",
@@ -1138,8 +1138,8 @@ void test_symbound_guardas() {
             sym.refusal == DefiniteRefusal::FormalSubstitutionUnverified,
         "SYM-BOUND guard: borda símbolo-livre ('a') em 1/x publica log(a) como condicional não-verificada "
         "(ordem do dono; WL witness Log[a]) — recusa SymbolicBounds reservada aos caminhos sem prova");
-  check_dump(sym.value, "log(a)",
-             "forma publicada = log(a) EXATO — idêntica ao witness WL Log[a]");
+  check_dump(sym.value, "add(log(abs(a)),mul(-1,log(abs(1))))",
+             "forma publicada = log(|a|) − log(|1|) — primitiva log|·| do livro (WL witness Log[a] a menos do termo log|1|)");
   // Autorreferência (borda NA variável de integração) permanece fora da fatia paramétrica:
   const IntegrationResult self_ref =
       integrate_definite(make_mul({X(), X()}), IteratedRange{X(), N(0), X()});

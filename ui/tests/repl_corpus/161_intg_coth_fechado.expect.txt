@@ -1,4 +1,4 @@
-intg(coth(x),x)[exato] <closed> log(sinh(x)) + C
+intg(coth(x),x)[exato] <closed> log(abs(sinh(x))) + C
 condicoes:
 nonzero(sinh(x))
 q[exato] q

@@ -130,16 +130,96 @@ void suite_ode_target_cauchy_euler() {
   });
 
   run([] {
-    // [CONTRACT] Forcante qx presente está FORA da fatia homogênea publicada: recusa nomeada
-    // (ausência != palpite; a rota de variação para Euler fica registrada como follow-up).
+    // [CONTRACT] Não-homogênea polinomial (pin da fatia x=e^t): x²y''−2xy'+2y=x³,
+    // indicial r²−3r+2=(r−1)(r−2), F(3)=2 ⇒ particular x³/2. Família:
+    // C1·x + C2·x² + x³/2 (ordem das constantes segue o solve() da indicial).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(-2), number(1)};
+    spec.qx = make_pow(X(), number(3));
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE não-homogênea x³ publica com resíduo provado na EDO original");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família x³ ausente ou constantes incompletas");
+      return;
+    }
+    const Expression particular = make_mul({rational(1, 2), make_pow(X(), number(3))});
+    const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), X()}),
+                                            make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
+                                            particular});
+    const Expression expected_b = make_add({make_mul({symbol(result.constants[1]), X()}),
+                                            make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
+                                            particular});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família é C1·x + C2·x² + x³/2");
+    check(result.conditions.has_positive(X()),
+          "[CONTRACT] domínio x>0 viaja com a família não-homogênea (t=log x)");
+  });
+
+  run([] {
+    // [CONTRACT] Ressonância: forcante x¹ com m=1 raiz da indicial (F'(1)=−1) ⇒
+    // particular −x·log x (potência de log x igual à multiplicidade em t).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(-2), number(1)};
+    spec.qx = X();
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE ressonante x²y''−2xy'+2y=x publica com resíduo provado");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ressonante ausente");
+      return;
+    }
+    const Expression particular =
+        make_mul({number(-1), make_mul({X(), make_fn(FnKind::Log, {X()})})});
+    const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), X()}),
+                                            make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
+                                            particular});
+    const Expression expected_b = make_add({make_mul({symbol(result.constants[1]), X()}),
+                                            make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
+                                            particular});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família ressonante é C1·x + C2·x² − x·log(x)");
+  });
+
+  run([] {
+    // [CONTRACT] Forcante constante: F(0)=2 ⇒ particular 1/2.
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(-2), number(1)};
+    spec.qx = number(1);
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE com forcante constante 1 publica com resíduo provado");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família constante ausente");
+      return;
+    }
+    const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), X()}),
+                                            make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
+                                            rational(1, 2)});
+    const Expression expected_b = make_add({make_mul({symbol(result.constants[1]), X()}),
+                                            make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
+                                            rational(1, 2)});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família é C1·x + C2·x² + 1/2");
+  });
+
+  run([] {
+    // [CONTRACT] Forcante NÃO polinomial fica FORA da fatia contida: recusa nomeada
+    // (ausência != palpite; exp/trig/1/x seguem residuais).
     OdeSpec spec;
     spec.kind = OdeClass::CauchyEuler;
     spec.order = 2;
     spec.coeffs = {number(1), number(3), number(1)};
-    spec.qx = X();   // CE11-like: x²y''+3xy'+y=2x
+    spec.qx = exp(X());
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::NotSupported,
-          "[CONTRACT] CE com forcante recusa NotSupported (fatia homogênea apenas)");
+          "[CONTRACT] CE com forcante exp(x) recusa NotSupported (só polinômios na fatia)");
     check(result.family.is_null(), "[CONTRACT] recusa não carrega família");
   });
 
