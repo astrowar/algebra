@@ -1,0 +1,5 @@
+groebner([x^2-1, x-1], [x])[exato] list(list((x==1)))
+groebner([x^2-4, x-2], [x])[exato] list(list((x==2)))
+groebner([x^2-1, y^2-1], [x, y])[exato] list(list((x==-1),(y==-1)),list((x==1),(y==-1)),list((x==-1),(y==1)),list((x==1),(y==1)))
+groebner([x^2-1], [x, y])recusado: entrada invalida para esta operacao <groebner_not_zero_dimensional>
+groebner(x^2-1)recusado: entrada invalida para esta operacao <groebner_arity>

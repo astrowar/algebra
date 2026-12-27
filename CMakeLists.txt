@@ -81,6 +81,11 @@ endif()
 
 if(MSVC)
   add_compile_options(/W4 /permissive-)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  # [Q-02] -Wswitch (non-enum) apenas GNU/Clang, sem -Werror: switches sobre
+  # tipos nao-enum precisam de default: explicito. Enum continua coberto por
+  # -Wswitch-enum (promocao a -Werror=switch fica para depois desta limpeza).
+  add_compile_options(-Wall -Wextra -Wpedantic -Wswitch-enum -Wswitch)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic -Wswitch-enum)
 endif()
@@ -385,6 +390,21 @@ symmath_add_family(symmath_contract_core contract_core "core"
   tests/proof_origin_test.cpp)           # [SPRINT-2/F1] ProofOrigin append-only nos Results (pins P4 insights_fundamentos)
 set_tests_properties(contract_core PROPERTIES
                      FAIL_REGULAR_EXPRESSION "HA FALHAS;ERRO NAO ESPERADO")
+
+# [Q-04] Matriz de suporte GERADA: regenera a partir do harness T-05
+# (`support_matrix_emit` em tests/node_identity_intrafamiliar_test.cpp) e faz
+# diff contra o arquivo commitado — drift falha o ctest. Sem Python3 no host,
+# o teste fica fora (o pin in-memory `support_matrix_gerada` em contract_core
+# continua conferindo a geração).
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_FOUND)
+  add_test(NAME support_matrix_generated
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_support_matrix.py
+            --exe $<TARGET_FILE:symmath_contract_core>
+            --matrix ${CMAKE_CURRENT_SOURCE_DIR}/docs/architecture/algorithm_support_matrix.md)
+else()
+  message(WARNING "Python3 não encontrado: ctest support_matrix_generated não registrado (Q-04)")
+endif()
 
 # Família solver — REATIVADA pela fatia de injeção Numeric×solve. Alvo ctest histórico `math_solver`
 # é âncora R3; suítes solver_* futuras entram neste mesmo add_executable (regra das famílias).

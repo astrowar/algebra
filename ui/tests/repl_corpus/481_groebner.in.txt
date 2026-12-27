@@ -1,0 +1,5 @@
+groebner([x^2-1, x-1], [x])
+groebner([x^2-4, x-2], [x])
+groebner([x^2-1, y^2-1], [x, y])
+groebner([x^2-1], [x, y])
+groebner(x^2-1)

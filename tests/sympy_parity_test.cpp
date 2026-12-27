@@ -118,6 +118,39 @@ void scenario_simplify() {
   // equivalent() não distribui Pow(Mul,-1); prova por diferença dobrada em zero.
   check(expr_equal(simplify(together(parse("1/x+1/y")) - parse("(x+y)/(x*y)")), number(0)),
         "[SYMPY test_simplify_expr] together(1/x+1/y) == (x+y)/(x*y)");
+  // [C-F21 — DECISAO ADOTADA 2026-12-27] simplify != together e CONTRATO, nao bug:
+  // together_transform fica SOMENTE no preset Extended (full_simplify); simplify
+  // (Automatic) mantem a forma Pow(-1) de menor custo. Pin de forma estrutural:
+  // Add de dois Pow com expoente -1; a forma juntada vem de together().
+  const Expression summed_fractions = parse("1/x+1/y");
+  const Expression simplified_fractions = simplify(summed_fractions);
+  bool pow_neg_one_form = simplified_fractions.type() == identity_of(AlgebraicNodeType::Add) &&
+                          ast_arg_count(simplified_fractions) == 2;
+  if (pow_neg_one_form) {
+    for (std::size_t i = 0; i < ast_arg_count(simplified_fractions); ++i) {
+      const Expression term = ast_arg_at(simplified_fractions, i);
+      const auto exponent = term.type() == identity_of(AlgebraicNodeType::Pow) &&
+                                    ast_arg_count(term) == 2
+                                ? ast_arg_at(term, 1).try_rational()
+                                : std::nullopt;
+      pow_neg_one_form = pow_neg_one_form && exponent.has_value() && *exponent == Rational{-1};
+    }
+  }
+  check(pow_neg_one_form,
+        "[C-F21] simplify(1/x+1/y) permanece na forma Pow(-1) x^(-1)+y^(-1) (Automatic)");
+  // equivalent() nao prova a forma juntada (Pow(Mul,-1)); prova por diferenca em zero.
+  check(expr_equal(simplify(together(summed_fractions) - parse("(x+y)/(x*y)")), number(0)),
+        "[C-F21] together(1/x+1/y) == (x+y)/(x*y) (juncao explicita)");
+  // together_transform fica SOMENTE no preset Extended: o preset Extended tem
+  // exatamente um functor a mais que o Automatic (o together_transform). A
+  // forma juntada ja aparece como candidata nos DOIS escopos via
+  // rational_canonical_transform — e perde por custo nos dois (pin abaixo);
+  // a diferenca de escopo e a do preset, nao da lista de candidatas deste caso.
+  check(default_rewrite_functors(TransformationScope::Extended).size() ==
+            default_rewrite_functors(TransformationScope::Automatic).size() + 1,
+        "[C-F21] preset Extended tem um functor a mais (together_transform) que o Automatic");
+  check(expr_equal(full_simplify(summed_fractions), simplified_fractions),
+        "[C-F21] full_simplify(1/x+1/y) segue por custo na forma Pow(-1) de simplify");
   check(equiv(simplify(parse("sqrt(4)")), number(2)),
         "[SYMPY test_simplify] sqrt(4) == 2 (dobra de potência perfeita)");
   check(equiv(simplify(parse("sin(x)^2+cos(x)^2")), number(1)),

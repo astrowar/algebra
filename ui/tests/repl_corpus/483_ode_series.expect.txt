@@ -1,0 +1,5 @@
+ode_series([1,0,1], [1,0], [0,5])[exato] 1/24 * x^4 - 1/2 * x^2 + 1
+ode_series([1,1], [2], [0,4])[exato] -1/3 * x^3 + x^2 - 2 * x + 2
+ode_series([1,1], [1], [0,6])[exato] -1/120 * x^5 + 1/24 * x^4 - 1/6 * x^3 + 1/2 * x^2 - x + 1
+ode_series([pi,1], [1])recusado: entrada invalida para esta operacao <not-supported>
+ode_series([1,0,1], [1])recusado: entrada invalida para esta operacao <invalid-argument>

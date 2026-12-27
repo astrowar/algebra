@@ -10,6 +10,15 @@
 // transformacoes (Automatic vs Extended): mesmo criterio, mesmos limites. Ambos sem
 // garantia de forma minima — igual ao comportamento documentado no Wolfram.
 //
+// [C-F21 — DECISAO ADOTADA 2026-12-27] `simplify != together` e CONTRATO, nao bug:
+// a juncao de fracoes (`together_transform`, src/algebra/simplify.cpp:606-620) fica
+// SOMENTE no preset Extended (full_simplify); o preset Automatic de `simplify` nao
+// a contem. Mesmo em Extended, a forma juntada `(x+y)/(x*y)` perde por custo
+// (apply_choice, src/algebra/simplify.cpp:686-699) contra a forma `Pow(-1)`
+// `x^(-1) + y^(-1)` de `simplify(1/x+1/y)`. Promover `together_transform` a
+// Automatic exigiria mudar o modelo de custo e re-pin de goldens — nao e feito.
+// A forma unica (x+y)/(x*y) vem da face explicita `together()` (rational.hpp).
+//
 // Motor real desde a Fase 3: simplify escolhe a menor-candidata com desempate
 // determinístico via structural_order; candidate_forms expõe exatamente a lista auditável
 // que o motor considerou. Sem garantia de forma mínima (igual ao Wolfram documentado).
@@ -86,6 +95,10 @@ struct SimplifyOptions {
  * @note Para o motivo nomeado da recusa, use simplify_report().
  */
 SYMMATH_API Expression simplify(const Expression& expression);
+// [C-F21] Contrato: `simplify` NAO junta fracoes — `simplify(1/x+1/y)` permanece
+// na forma `Pow(-1)` `x^(-1) + y^(-1)` (custo menor que a forma juntada). A juncao
+// fica com `together()` explicita e, como candidata apenas no preset Extended,
+// com `full_simplify` (ver nota de cabecalho).
 /**
  * @details Simplifica uma expressão sob hipóteses.
  * @param expression Expressão simplificada.
@@ -107,6 +120,9 @@ SYMMATH_API Expression simplify(const Expression& expression, const Assumptions&
  * @details Simplifica uma expressão em escopo estendido.
  * @param expression Expressão simplificada.
  * @return Forma simplificada com busca mais ampla; ausência e recusas seguem a disciplina de simplify() e full_simplify_report().
+ * @note [C-F21] O preset Extended inclui `together_transform` como CANDIDATA, mas a
+ * escolha continua por custo: para `1/x+1/y` a forma juntada nao vence a forma
+ * `Pow(-1)` — a juncao garantida e a face explicita `together()`.
  */
 SYMMATH_API Expression full_simplify(const Expression& expression);
 /**

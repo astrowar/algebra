@@ -177,6 +177,72 @@ void test_expand_all_e_hipoteses() {
   check(kept.type() == identity_of(AlgebraicNodeType::Add) && kept.args().size() == 2, "sin(x)+x permanece Aditivo");
 }
 
+// --- [C-F22] expand(expr, Modulus{p}) — expansão sobre Q + redução de coeficientes mod p -----
+// Sem domínio GF(p) no CanonPoly: expand() sobre Q primeiro, redução posterior
+// dos coeficientes em [0, p). Frobenius é consequência (binomiais C(p,k) ≡ 0 mod p).
+void test_expand_modulus_c_f22() {
+  // Frobenius: (x+y)^3 mod 3 -> x^3 + y^3 (coeficientes 3 somem).
+  const Expression frob3 = expand(pow(add({X(), Y()}), 3), Modulus{3});
+  check_form(frob3, add({pow(X(), 3), pow(Y(), 3)}), "[C-F22] (x+y)^3 mod 3 == x^3+y^3");
+  check(frob3.type() == identity_of(AlgebraicNodeType::Add) && frob3.args().size() == 2,
+        "[C-F22] (x+y)^3 mod 3 tem exatamente 2 termos (Frobenius)");
+  // (x+1)^2 mod 2 -> x^2 + 1.
+  check_form(expand(pow(add({X(), N(1)}), 2), Modulus{2}), add({pow(X(), 2), N(1)}),
+             "[C-F22] (x+1)^2 mod 2 == x^2+1");
+  // Frobenius p=5: todos os coeficientes internos são múltiplos de 5.
+  check_form(expand(pow(add({X(), Y()}), 5), Modulus{5}), add({pow(X(), 5), pow(Y(), 5)}),
+             "[C-F22] (x+y)^5 mod 5 == x^5+y^5 (Frobenius)");
+  // Redução de coeficientes: (x^2+2)^2 = x^4+4x^2+4 -> mod 3: x^4+x^2+1.
+  check_form(expand(pow(add({pow(X(), 2), N(2)}), 2), Modulus{3}),
+             add({pow(X(), 4), pow(X(), 2), N(1)}),
+             "[C-F22] (x^2+2)^2 mod 3 == x^4+x^2+1 (4 -> 1)");
+  // Coeficiente negativo vira resíduo em [0, p): (x-1)^2 = x^2-2x+1 -> mod 3: x^2+x+1.
+  check_form(expand(pow(sub(X(), N(1)), 2), Modulus{3}), add({pow(X(), 2), X(), N(1)}),
+             "[C-F22] (x-1)^2 mod 3 == x^2+x+1 (-2 -> 1)");
+  // Coeficiente fracionário com denominador coprimo de p: (1/2)x mod 3 -> 2x (inverso de 2 mod 3).
+  check_form(expand(mul({rational(1, 2), X()}), Modulus{3}), mul({N(2), X()}),
+             "[C-F22] (1/2)x mod 3 == 2x (denominador invertível)");
+  // Report em sucesso: failure None e forma idêntica à face pura.
+  const FrontierReport ok = expand_report(pow(add({X(), Y()}), 3), Modulus{3});
+  check(!ok.failed() && ok.reason == nullptr && ok.expression == expand(pow(add({X(), Y()}), 3), Modulus{3}),
+        "[C-F22] expand_report mod 3 sucesso: None + forma da face pura");
+  // p composto: recusa nomeada no report; face pura devolve a entrada inalterada.
+  const Expression composite_input = pow(add({X(), Y()}), 3);
+  const FrontierReport composite = expand_report(composite_input, Modulus{4});
+  check(composite.failed() && composite.failure == FailureKind::InvalidArgument &&
+            composite.reason != nullptr && std::string(composite.reason) == "modulus_not_prime" &&
+            composite.expression == composite_input,
+        "[C-F22] Modulus{4} recusa nomeada modulus_not_prime (report ecoa a entrada)");
+  check(expand(composite_input, Modulus{4}) == composite_input,
+        "[C-F22] Modulus{4} na face pura devolve a entrada inalterada (sem redução silenciosa)");
+  check(expand_report(composite_input, Modulus{9}).reason != nullptr &&
+            std::string(expand_report(composite_input, Modulus{9}).reason) == "modulus_not_prime",
+        "[C-F22] Modulus{9} (composto) recusa modulus_not_prime");
+  // p <= 1: recusa nomeada modulus_le_one (inclui 0, 1 e negativos).
+  for (const long long bad_p : {1LL, 0LL, -3LL}) {
+    const FrontierReport refused = expand_report(composite_input, Modulus{bad_p});
+    check(refused.failed() && refused.failure == FailureKind::InvalidArgument &&
+              refused.reason != nullptr && std::string(refused.reason) == "modulus_le_one",
+          "[C-F22] Modulus{" + std::to_string(bad_p) + "} recusa nomeada modulus_le_one");
+    check(expand(composite_input, Modulus{bad_p}) == composite_input,
+          "[C-F22] Modulus{" + std::to_string(bad_p) + "} na face pura devolve a entrada");
+  }
+  // Denominador divisível por p: (1/2)x mod 2 não tem resíduo em F_2.
+  const Expression half_x = mul({rational(1, 2), X()});
+  const FrontierReport no_inverse = expand_report(half_x, Modulus{2});
+  check(no_inverse.failed() && no_inverse.failure == FailureKind::InvalidArgument &&
+            no_inverse.reason != nullptr &&
+            std::string(no_inverse.reason) == "modulus_denominator_not_invertible",
+        "[C-F22] (1/2)x mod 2 recusa modulus_denominator_not_invertible");
+  check(expand(half_x, Modulus{2}) == half_x,
+        "[C-F22] (1/2)x mod 2 na face pura devolve a entrada inalterada");
+  // Entrada nula: recusa nomeada null_expression.
+  const FrontierReport null_report = expand_report(Expression(), Modulus{3});
+  check(null_report.failed() && null_report.failure == FailureKind::InvalidArgument &&
+            null_report.reason != nullptr && std::string(null_report.reason) == "null_expression",
+        "[C-F22] expand_report(nulo, Modulus{3}) recusa null_expression");
+}
+
 // --- Fatoração sobre Q -------------------------------------------------------------------------
 
 // A03 + generalizações multivariada/pesada: diferença de quadrados. Julgamento por PRESENÇA de
@@ -764,6 +830,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("expand_r27_produtos", test_expand_r27_produtos);
   scenario("expand_sinais_e_mescla", test_expand_sinais_e_mescla);
   scenario("expand_all_e_hipoteses", test_expand_all_e_hipoteses);
+  scenario("expand_modulus_c_f22", test_expand_modulus_c_f22);
   scenario("factor_diferenca_quadrados", test_factor_diferenca_quadrados);
   scenario("factor_trinomio_racional", []() {
     test_factor_trinomio_racional();

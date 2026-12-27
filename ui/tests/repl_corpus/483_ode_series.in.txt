@@ -1,0 +1,5 @@
+ode_series([1,0,1], [1,0], [0,5])
+ode_series([1,1], [2], [0,4])
+ode_series([1,1], [1], [0,6])
+ode_series([pi,1], [1])
+ode_series([1,0,1], [1])

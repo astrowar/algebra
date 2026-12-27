@@ -1,0 +1,4 @@
+roots_system([x^2-1], [x])[exato] list(-1,1)
+roots_system([x^2-4], [x])[exato] list(-2,2)
+roots_system([x^2-1, y^2-1], [x, y])[exato] list(list(-1,-1),list(-1,1),list(1,-1),list(1,1))
+roots_system([x-1, y-2], [x, y])[exato] list(list(1,2))

@@ -1,0 +1,5 @@
+logistic(1,1)[exato] ==(y,mul(mul(-1,mul(-1,mul(1,pow(add(1,mul(exp(mul(-1,1,x)),C#1)),-1)))),pow(1,-1)))
+logistic(2,3)[exato] ==(y,mul(mul(-1,mul(-1,mul(3,pow(add(1,mul(exp(mul(-1,2,x)),C#1)),-1)))),pow(1,-1)))
+logistic(r,K)[exato] ==(y,mul(mul(-1,mul(-1,mul(K,pow(add(1,mul(exp(mul(-1,r,x)),C#1)),-1)))),pow(1,-1)))
+logistic(1,0)recusado: entrada invalida para esta operacao <invalid-argument>
+logistic(1)recusado: entrada invalida para esta operacao <logistic_arity>

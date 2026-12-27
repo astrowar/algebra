@@ -1,0 +1,7 @@
+transform(sin(0)+x, trigonometric)[exato] x
+transform(x^1+x^0, polynomial)[exato] x + 1
+transform((x+1)*0, algebraic)[exato] 0
+transform(log(1), special_function)[exato] 0
+transform(x*1, algebraic)[exato] x
+transform(x, bogus)recusado: entrada invalida para esta operacao <transform_ruleset_unknown>
+transform(x, 1)recusado: entrada invalida para esta operacao <transform_ruleset_not_symbol>

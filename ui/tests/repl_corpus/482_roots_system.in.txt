@@ -1,0 +1,4 @@
+roots_system([x^2-1], [x])
+roots_system([x^2-4], [x])
+roots_system([x^2-1, y^2-1], [x, y])
+roots_system([x-1, y-2], [x, y])

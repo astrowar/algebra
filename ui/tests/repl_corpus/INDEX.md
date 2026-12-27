@@ -2576,3 +2576,48 @@ TAB no fim do token completa por prefixo no editor de linha (L-TAB):
 (comandos primeiro, depois catalogo, sem duplicatas) e a linha segue como `si`;
 `zz<TAB>` sem candidato e no-op (avalia `zz` sem mensagem). Fontes: verbos de
 sessao, tabela CMD, catalogo fechado de funcoes e constantes. no-gt.
+
+## 481_groebner
+Face `groebner(equacoes, variaveis)` (solve via Groebner): `[x^2-1, x-1]`
+fecha `x=1` (satisfaz as duas; `x=-1` e barrado por `x-1`); `[x^2-4, x-2]`
+fecha `x=2`; `[x^2-1, y^2-1]` enumera os 4 combos `(±1, ±1)` — cada um
+anula as duas equacoes por substituicao direta. `[x^2-1]` em `[x, y]` recusa
+`groebner_not_zero_dimensional` (y livre, nao zero-dimensional); aridade 1
+recusa `groebner_arity`. Oraculo: substituicao manual. no-gt.
+
+## 482_roots_system
+Face `roots_system(polinomios, variaveis)`: `[x^2-1]` -> `{-1, 1}`,
+`[x^2-4]` -> `{-2, 2}` (univariado, via `n_roots`); sistema
+`[x^2-1, y^2-1]` -> os 4 pontos `(±1, ±1)`; `[x-1, y-2]` -> `(1, 2)`.
+Cada coordenada publicada anula seu polinomio por substituicao direta.
+Oraculo: substituicao manual. no-gt.
+
+## 483_ode_series
+Face `ode_series(coeficientes, dados_iniciais, [ponto, termos])`:
+`y''+y=0`, `y(0)=1`, `y'(0)=0` -> cos(x): `1 - x^2/2 + x^4/24`;
+`y'+y=0`, `y(0)=2` -> `2e^{-x}` ate grau 3: `2 - 2x + x^2 - x^3/3`;
+`y(0)=1` -> `e^{-x}` ate grau 5. Coeficiente nao racional (`pi`) recusa
+`not-supported`; dados iniciais a menos recusa `invalid-argument`.
+Oraculo: Taylor de `cos`/`exp` derivado a mao (recorrencia da EDO). no-gt.
+
+## 484_logistic
+Face `logistic(r, K)`: publica a forma canonica `y = K/(1+C#1·e^{-r·x})`
+(verificada por residuo na lib, `oas_logistic`) — o dump canonico carrega
+fatores `(-1)(-1)` e `1^{-1}` nao dobrados, que cancelam; para `(1,1)`,
+`(2,3)` e simbolico `(r, K)` a estrutura e a mesma com `r`/`K` no lugar.
+`K=0` recusa `invalid-argument` (divide por K); aridade 1 recusa
+`logistic_arity`. Oraculo: forma canonica derivada a mao. no-gt.
+
+## 485_transform
+Face `transform(expr, conjunto)` sobre os RuleSets publicos: oraculo =
+tabela de regras de `include/symmath/engine/rules.hpp` + algebra elementar.
+`sin(0)+x -> x`, `x^1+x^0 -> x+1`, `(x+1)*0 -> 0`, `log(1) -> 0`,
+`x*1 -> x`. Conjunto desconhecido recusa `transform_ruleset_unknown`;
+segundo argumento nao-simbolo recusa `transform_ruleset_not_symbol`.
+Oraculo: tabela de regras documentada. no-gt.
+
+## 486_ndsolve_exato
+Complemento exato de `449_ndsolve` (que cobre `y'=-2y`, `-y` e sistema
+`y''+y=0` numericos): casos com oraculo EXATO nodo a nodo. `y'=1`,
+`y(0)=0` -> `y=x` (passo RK exato para lado direito constante); `y'=0`,
+`y(0)=3` -> `y≡3`. Verificado em todos os 11 nos. no-gt.

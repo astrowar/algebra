@@ -24,9 +24,17 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - SymPy (`test_simplify_expr`): `simplify(1/x + 1/y) == (x + y)/(x*y)`.
 - SymMath: `simplify(1/x+1/y)` permanece `x^(-1) + y^(-1)`; só `together`
   produz a forma única.
-- Natureza: `BUG` de cobertura de candidato (ou decisão de forma). Investigar
-  por que `rational_canonical_transform` não propõe a forma conjunta e, se for
-  decisão, documentá-la como contrato (simplify ≠ together).
+- Natureza: `DECISAO DE CONTRATO` (não bug) — **decisão adotada 2026-12-27
+  (C-F21)**: `simplify != together`. `together_transform` fica SOMENTE no
+  preset `Extended` (`full_simplify`, `src/algebra/simplify.cpp:606-620`);
+  o preset `Automatic` de `simplify` não a contém. Mesmo em `Extended`, a
+  forma juntada `(x+y)/(x*y)` perde por custo (`apply_choice`,
+  `src/algebra/simplify.cpp:686-699`) contra a forma `Pow(-1)` de menor custo.
+  A forma única é contrato da face explícita `together()` (e, como candidata
+  apenas, de `full_simplify`). Promover `together_transform` a `Automatic`
+  exigiria mudar o modelo de custo e re-pin de goldens — não é feito. Contrato
+  registrado em `include/symmath/algebra/simplify.hpp` (cabeçalho + faces) e
+  pinado em `tests/sympy_parity_test.cpp` (`[C-F21]`).
 
 ## 3. Cancelamento `(x²−1)/(x−1)` sem hipótese
 

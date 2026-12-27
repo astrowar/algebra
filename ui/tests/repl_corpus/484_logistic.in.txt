@@ -1,0 +1,5 @@
+logistic(1,1)
+logistic(2,3)
+logistic(r,K)
+logistic(1,0)
+logistic(1)

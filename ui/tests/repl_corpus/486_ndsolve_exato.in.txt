@@ -1,0 +1,2 @@
+ndsolve(1,y,x,0,1,0)
+ndsolve(0,y,x,0,1,3)

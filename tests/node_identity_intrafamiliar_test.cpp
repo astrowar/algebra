@@ -5,6 +5,7 @@
 // reduce_inequality_system, groebner sin(x)^0, sign_of, definite_integral.
 #include "harness.hpp"
 
+#include "symmath/algebra/expand.hpp"   // [Q-04] probe de expand da matriz gerada
 #include "symmath/algebra/groebner.hpp"
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/algebra/structural.hpp"
@@ -364,15 +365,17 @@ void test_hold_preservado_em_simplify() {
 
 }  // namespace
 
-// [T-05] Auditoria automatizada de suporte por família (§17.5/D-20): probes
-// construction/validation/equality/hash/clone/printing/serialization/
-// substitution/differentiation/integration sobre um representante por família.
-// Invariantes universais são assertados para TODOS; Differentiate/Integrate
-// declaram status explícito (Implemented = Result ok; Unsupported = Result erro).
-void test_auditoria_suporte_familias() {
+// [T-05/Q-04] Probes de suporte por família (§17.5/D-20): UM representante por
+// família, fonte única para (a) a auditoria `test_auditoria_suporte_familias`
+// e (b) o gerador da matriz `support_matrix_text()` abaixo. `diff_expected`
+// é a expectativa da auditoria: a matriz gerada reporta o status MEDIDO
+// (Implemented/Unsupported), e o cenário `support_matrix_gerada` confere que
+// medido == esperado — nunca o contrário.
+struct SupportProbe { const char* family; Expression node; bool diff_expected; };
+
+std::vector<SupportProbe> support_probes() {
   const Expression x = X(), y = Y();
-  struct Probe { const char* family; Expression node; bool diff_expected; };
-  const std::vector<Probe> probes{
+  return {
       {"numeric.rational", rational(1, 2), true},   {"atomic.symbol", x, true},
       {"atomic.constant", pi(), true},              {"algebraic.add", add({x, y}), true},
       {"algebraic.pow", pow(x, N(2)), true},        {"functional.fn", sin(x), true},
@@ -388,7 +391,17 @@ void test_auditoria_suporte_familias() {
       {"calculus.sum", make_sum(x, symbol("k"), N(0), N(10)), false},
       {"calculus.derivative", derivative_term(y, {1}), false},
       {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false}};
-  for (const Probe& p : probes) {
+}
+
+// [T-05] Auditoria automatizada de suporte por família (§17.5/D-20): probes
+// construction/validation/equality/hash/clone/printing/serialization/
+// substitution/differentiation/integration sobre um representante por família.
+// Invariantes universais são assertados para TODOS; Differentiate/Integrate
+// declaram status explícito (Implemented = Result ok; Unsupported = Result erro).
+void test_auditoria_suporte_familias() {
+  const Expression x = X();
+  const std::vector<SupportProbe> probes = support_probes();
+  for (const SupportProbe& p : probes) {
     const std::string tag = std::string("suporte ") + p.family;
     check(!p.node.is_null(), tag + ": construction não-nula");
     check(node_invariants_hold(p.node), tag + ": validation (invariantes)");
@@ -414,6 +427,107 @@ void test_auditoria_suporte_familias() {
   }
 }
 
+// [Q-04] Gerador da matriz de suporte (decisão adotada 2026-12-27): o texto
+// é construído SÓ a partir de `support_probes()` — cada célula é o resultado
+// MEDIDO de um probe (PASS/FAIL, Implemented/Unsupported, ou o status de
+// `integrate`), nunca uma célula digitada à mão. Determinístico (sem data,
+// rev ou aleatoriedade): a suíte `support_matrix_emit` o imprime entre
+// marcadores e `tools/check_support_matrix.py` (ctest
+// `support_matrix_generated`) faz diff contra
+// `docs/architecture/algorithm_support_matrix.md`, falhando em drift.
+// Escopo contido (fatia): as 19 famílias do harness T-05. Famílias fora
+// dele (rootof, apply, series, logic.*, reservados) NÃO são afirmadas aqui —
+// ver a seção Residual no rodapé gerado.
+std::string support_matrix_text() {
+  const Expression x = X();
+  std::string out;
+  out += "# Matriz de suporte por algoritmo\n\n";
+  out += "> **GERADA** — não editar à mão. Gerada por `support_matrix_text()` em "
+         "`tests/node_identity_intrafamiliar_test.cpp` a partir do harness de "
+         "probes de T-05 (`support_probes()`, 19 famílias) e conferida por "
+         "`tools/check_support_matrix.py` (ctest `support_matrix_generated`): "
+         "regenera e faz diff contra este arquivo, falhando em drift. "
+         "Regeneração offline: "
+         "`python3 tools/check_support_matrix.py --exe <symmath_contract_core> "
+         "--matrix docs/architecture/algorithm_support_matrix.md --record`.\n\n";
+  out += "Cada célula é um resultado MEDIDO sobre o representante da família: "
+         "`PASS`/`FAIL` para construction (nó não-nulo), validation "
+         "(`node_invariants_hold`), equality (reflexiva), clone_hash (cópia + "
+         "`expression_hash`), printing (`format` não-vazio), serialization "
+         "(round-trip `deserialize(serialize(.))`), substitution_identity "
+         "(`substitute` por símbolo ausente é identidade), simplify/expand/" 
+         "evaluate (`simplify`/`expand`/`n_evaluate` devolvem nó não-nulo); "
+         "`Implemented`/`Unsupported` para differentiate (nulo = ausência "
+         "honesta, sem trap); e o status de `integrate` para integrate. "
+         "`PASS` aqui significa apenas que o probe respondeu — a semântica "
+         "(Preserved/Genérico/NotApplicable) da tabela manual anterior fica "
+         "como resíduo não gerado (ver rodapé).\n\n";
+  out += "| Família | construction | validation | equality | clone_hash | "
+         "printing | serialization | substitution_identity | simplify | "
+         "expand | evaluate | differentiate | integrate |\n";
+  out += "|---|---|---|---|---|---|---|---|---|---|---|---|---|\n";
+  for (const SupportProbe& p : support_probes()) {
+    const auto cell = [](bool ok) { return std::string(ok ? "PASS" : "FAIL"); };
+    const Expression cloned(p.node);
+    const auto round_trip = deserialize_expression(serialize_expression(p.node));
+    const bool diff_ok = !differentiate(p.node, x).is_null();
+    out += "| " + std::string(p.family) + " | " + cell(!p.node.is_null()) + " | " +
+           cell(node_invariants_hold(p.node)) + " | " + cell(expr_equal(p.node, p.node)) +
+           " | " + cell(cloned == p.node && expression_hash(cloned) == expression_hash(p.node)) +
+           " | " + cell(!format(p.node).empty()) + " | " +
+           cell(round_trip.has_value() && expr_equal(*round_trip, p.node)) + " | " +
+           cell(expr_equal(substitute(p.node, symbol("z"), N(5)), p.node)) + " | " +
+           cell(!simplify(p.node).is_null()) + " | " + cell(!expand(p.node).is_null()) +
+           " | " + cell(!n_evaluate(p.node).is_null()) + " | " +
+           (diff_ok ? "Implemented" : "Unsupported") + " | " +
+           std::string(integration_status_name(integrate(p.node, x).status)) + " |\n";
+  }
+  out += "\n## Residual (não gerado)\n\n";
+  out += "Famílias SEM representante no harness T-05 — nenhuma célula acima as "
+         "afirma: `algebraic.rootof`, `functional.apply`, `calculus.series`, "
+         "`logic.boolean`/`logic.relation`/`logic.logical_op` (a probe "
+         "`logic.conditional` cobre só `cond_and`), `numeric.special_function`, "
+         "`linear_algebra.tensor` e `quantum.*` (reservados, não construtíveis). "
+         "As alegações semânticas (Preserved/Genérico/NotApplicable) da tabela "
+         "manual anterior para essas e para as 19 famílias continuam "
+         "verificadas apenas pontualmente por "
+         "`matriz_de_suporte_pontos_chave` e pelo restante desta suíte. "
+         "Estender `support_probes()` com um representante novo regera a "
+         "matriz inteira — é o caminho, não editar a tabela.\n";
+  return out;
+}
+
+void test_support_matrix_gerada() {
+  const std::string text = support_matrix_text();
+  check(text.rfind("# Matriz de suporte por algoritmo", 0) == 0,
+        "matriz gerada: começa pelo título gerado");
+  check(text.find("não editar à mão") != std::string::npos,
+        "matriz gerada: cabeçalho marca o artefato como gerado");
+  check(text.find("## Residual (não gerado)") != std::string::npos,
+        "matriz gerada: rodapé declara o residual não gerado");
+  const std::vector<SupportProbe> probes = support_probes();
+  check(probes.size() == 19, "matriz gerada: harness T-05 tem 19 famílias");
+  for (const SupportProbe& p : probes) {
+    const std::string row_marker = "| " + std::string(p.family) + " |";
+    const std::size_t at = text.find(row_marker);
+    check(at != std::string::npos, ("matriz gerada: linha de " + std::string(p.family)).c_str());
+    if (at == std::string::npos) continue;
+    const std::size_t eol = text.find('\n', at);
+    const std::string row = text.substr(at, eol == std::string::npos ? std::string::npos : eol - at);
+    check(row.find(p.diff_expected ? "Implemented" : "Unsupported") != std::string::npos,
+          ("matriz gerada: differentiate de " + std::string(p.family) +
+           " é o status MEDIDO (" + (p.diff_expected ? "Implemented" : "Unsupported") + ")")
+              .c_str());
+    bool integrate_status_seen = false;
+    for (const char* name : {"unresolved", "closed", "conditional",
+                             "conditional-unchecked", "principal-value-only", "divergent",
+                             "proven-non-elementary", "unevaluated"})
+      integrate_status_seen = integrate_status_seen || row.find(name) != std::string::npos;
+    check(integrate_status_seen,
+          ("matriz gerada: integrate de " + std::string(p.family) + " publica um status").c_str());
+  }
+}
+
 static int symmath_suite_node_identity_intrafamiliar() {
   std::cout << "SymMath " << symmath_version() << " — modulo node-identity-intrafamiliar\n";
   scenario("limit_binder", test_limit_binder);
@@ -436,7 +550,21 @@ static int symmath_suite_node_identity_intrafamiliar() {
   scenario("rat_of_complex_e_hold_trig_e_product", test_rat_of_complex_e_hold_trig_e_product);
   scenario("matriz_de_suporte_pontos_chave", test_matriz_de_suporte_pontos_chave);
   scenario("auditoria_suporte_familias", test_auditoria_suporte_familias);
+  scenario("support_matrix_gerada", test_support_matrix_gerada);
   return report("node-identity-intrafamiliar valida");
 }
 
 SYM_MATH_REGISTER("node_identity_intrafamiliar", "core", symmath_suite_node_identity_intrafamiliar)
+
+// [Q-04] Emite `support_matrix_text()` entre marcadores, sem checagens:
+// `tools/check_support_matrix.py` roda `symmath_contract_core
+// support_matrix_emit` e extrai o texto entre os marcadores para diff contra
+// o arquivo commitado. Família própria ("support_matrix") para NÃO rodar
+// dentro de `contract_core` (que seleciona pela família "core").
+int symmath_emit_support_matrix() {
+  std::cout << "__SUPPORT_MATRIX_BEGIN__\n" << support_matrix_text()
+            << "__SUPPORT_MATRIX_END__\n";
+  return 0;
+}
+
+SYM_MATH_REGISTER("support_matrix_emit", "support_matrix", symmath_emit_support_matrix)

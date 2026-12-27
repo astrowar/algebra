@@ -1,0 +1,2 @@
+ndsolve(1,y,x,0,1,0)[exato] list(list(0,0),list(1/10,1/10),list(1/5,1/5),list(3/10,3/10),list(2/5,2/5),list(1/2,1/2),list(3/5,3/5),list(7/10,7/10),list(4/5,4/5),list(9/10,9/10),list(1,1))
+ndsolve(0,y,x,0,1,3)[exato] list(list(0,3),list(1/10,3),list(1/5,3),list(3/10,3),list(2/5,3),list(1/2,3),list(3/5,3),list(7/10,3),list(4/5,3),list(9/10,3),list(1,3))

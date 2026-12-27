@@ -46,8 +46,8 @@ std::optional<Relation> relation_from_expression(const Expression& expression) {
     case RelationKind::LessEq: return Relation::LessEqual;
     case RelationKind::Greater: return Relation::Greater;
     case RelationKind::GreaterEq: return Relation::GreaterEqual;
+    default: return std::nullopt;  // [Q-02] And/Or/Not: especies de LogicalOp, inatingiveis sob a guarda Relation acima
   }
-  return std::nullopt;  // inatingivel: todas as especies de Relation cobertas acima
 }
 
 bool relation_is_strict(Relation relation) {

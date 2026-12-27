@@ -1,0 +1,7 @@
+transform(sin(0)+x, trigonometric)
+transform(x^1+x^0, polynomial)
+transform((x+1)*0, algebraic)
+transform(log(1), special_function)
+transform(x*1, algebraic)
+transform(x, bogus)
+transform(x, 1)

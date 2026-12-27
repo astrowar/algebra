@@ -648,6 +648,167 @@ FrontierReport expand_all_report(const Expression& expression) {
   return expand_all_report(expression, Assumptions{});
 }
 
+// --- [C-F22] expand(expr, Modulus{p}) ------------------------------------------
+// Expansao sobre Q pela maquinaria existente (expand() -> CanonPoly) e SO DEPOIS
+// reducao dos coeficientes racionais modulo p primo, residuo em [0, p). Nao ha
+// dominio GF(p) no CanonPoly: o kernel continua unico sobre Q. Expoentes,
+// Pow e atomos nao-polinomiais (Fn, simbolos) nao sao coeficientes e ficam
+// intactos; so Add/Mul/Rational da forma ja expandida sao percorridos.
+// Coeficiente a/b com p primo e b nao divisivel por p reduz a a*b^{-1} mod p
+// (Fermat); b divisivel por p nao tem resíduo — recusa nomeada no report.
+namespace {
+
+enum class ModulusPrimeVerdict { Prime, NotPrime, BudgetExceeded };
+
+/**
+ * @details Primalidade por trial division impar, com orcamento nomeado.
+ * @param p Valor a testar (o chamador separa p <= 1).
+ * @return Veredito: BudgetExceeded ao estourar o orcamento, sem palpite.
+ */
+ModulusPrimeVerdict modulus_prime_verdict(long long p) {
+  if (p == 2) return ModulusPrimeVerdict::Prime;
+  if ((p % 2) == 0) return ModulusPrimeVerdict::NotPrime;
+  long long tested = 0;
+  constexpr long long kTrialDivisionBudget = 10'000'000;
+  for (long long d = 3; d <= p / d; d += 2) {
+    if (++tested > kTrialDivisionBudget) return ModulusPrimeVerdict::BudgetExceeded;
+    if ((p % d) == 0) return ModulusPrimeVerdict::NotPrime;
+  }
+  return ModulusPrimeVerdict::Prime;
+}
+
+/**
+ * @details Residuo euclidiano de um Integer em [0, p) (p > 0).
+ * @param value Valor reduzido.
+ * @param p Modulo positivo.
+ * @return Residuo nao negativo.
+ */
+Integer euclidean_residue(const Integer& value, const Integer& p) {
+  Integer residue = value % p;
+  if (residue.is_negative()) residue = residue + p;
+  return residue;
+}
+
+/**
+ * @details Potencia modular exata por quadrados binarios (Integer, sem overflow).
+ * @param base Base (qualquer Integer).
+ * @param exponent Expoente nao negativo.
+ * @param p Modulo positivo.
+ * @return base^exponent em [0, p).
+ */
+Integer mod_pow_integer(Integer base, long long exponent, const Integer& p) {
+  Integer result(1);
+  base = euclidean_residue(base, p);
+  while (exponent > 0) {
+    if ((exponent & 1LL) != 0) result = (result * base) % p;
+    base = (base * base) % p;
+    exponent >>= 1;
+  }
+  return result;
+}
+
+/**
+ * @details Reduz um coeficiente racional a/b modulo o primo p (residuo em [0, p)).
+ * @param coefficient Coeficiente racional.
+ * @param p Primo validado.
+ * @param bad_denominator Marcado quando p divide b (sem inverso em F_p).
+ * @return number(residuo); o racional original quando bad_denominator.
+ */
+Expression reduce_rational_mod_p(const Rational& coefficient, long long p,
+                                 bool& bad_denominator) {
+  const Integer p_int(p);
+  const Integer denominator_residue = euclidean_residue(coefficient.denominator(), p_int);
+  if (denominator_residue.is_zero()) {
+    bad_denominator = true;
+    return rational(coefficient.numerator(), coefficient.denominator());
+  }
+  // p primo e denominador coprimo de p: inverso por Fermat, a^(p-2) mod p.
+  const Integer inverse = mod_pow_integer(denominator_residue, p - 2, p_int);
+  const Integer numerator_residue = euclidean_residue(coefficient.numerator(), p_int);
+  const Integer residue = (numerator_residue * inverse) % p_int;
+  return number(residue.to_long_long());  // residuo em [0, p): cabe em long long
+}
+
+/**
+ * @details Reduz os coeficientes de uma forma JA expandida modulo p, sobre Add/Mul.
+ * @param expression Forma expandida sobre Q.
+ * @param p Primo validado.
+ * @param bad_denominator Marcado quando algum denominador e divisivel por p.
+ * @return Forma com coeficientes reduzidos (termos nulos removidos); Pow/atomos intactos.
+ */
+Expression reduce_expanded_mod_p(const Expression& expression, long long p,
+                                 bool& bad_denominator) {
+  if (expression.is_null()) return expression;
+  if (const auto coefficient = expression.try_rational())
+    return reduce_rational_mod_p(*coefficient, p, bad_denominator);
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      Expression term = reduce_expanded_mod_p(ast_arg_at(expression, i), p, bad_denominator);
+      if (const auto value = term.try_rational())
+        if (value->is_zero()) continue;
+      terms.push_back(term);
+    }
+    if (terms.empty()) return number(0);
+    if (terms.size() == 1) return terms.front();
+    return make_add(terms);
+  }
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      Expression factor = reduce_expanded_mod_p(ast_arg_at(expression, i), p, bad_denominator);
+      if (const auto value = factor.try_rational()) {
+        if (value->is_zero()) return number(0);
+        if (value->is_one()) continue;
+      }
+      factors.push_back(factor);
+    }
+    if (factors.empty()) return number(1);
+    if (factors.size() == 1) return factors.front();
+    return make_mul(factors);
+  }
+  return expression;  // Pow / atomos: expoente e nao-coeficiente, intactos
+}
+
+}  // namespace
+
+/**
+ * @details Relata a expansão módulo primo com canal estruturado de recusa.
+ * @param expression Expressão expandida.
+ * @param modulus Módulo primo.
+ * @return FrontierReport com a forma reduzida em sucesso; sob recusa, `.expression` ecoa a entrada.
+ */
+FrontierReport expand_report(const Expression& expression, Modulus modulus) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression"};
+  if (modulus.p <= 1)
+    return FrontierReport{expression, FailureKind::InvalidArgument, "modulus_le_one"};
+  switch (modulus_prime_verdict(modulus.p)) {
+    case ModulusPrimeVerdict::NotPrime:
+      return FrontierReport{expression, FailureKind::InvalidArgument, "modulus_not_prime"};
+    case ModulusPrimeVerdict::BudgetExceeded:
+      return FrontierReport{expression, FailureKind::ResourceLimit,
+                            "modulus_primality_budget_exceeded"};
+    case ModulusPrimeVerdict::Prime: break;
+  }
+  bool bad_denominator = false;
+  const Expression reduced = reduce_expanded_mod_p(expand(expression), modulus.p, bad_denominator);
+  if (bad_denominator)
+    return FrontierReport{expression, FailureKind::InvalidArgument,
+                          "modulus_denominator_not_invertible"};
+  return FrontierReport{reduced, FailureKind::None, nullptr};
+}
+
+/**
+ * @details Expande sobre Q e reduz os coeficientes modulo o primo `p`.
+ * @param expression Expressão expandida.
+ * @param modulus Módulo primo.
+ * @return Forma reduzida em sucesso; entrada inalterada sob recusa (ver expand_report).
+ */
+Expression expand(const Expression& expression, Modulus modulus) {
+  return expand_report(expression, modulus).expression;
+}
+
 // --- PiecewiseExpand ----------------------------------------------------------
 // Distribui aritmetica sobre os casos do Piecewise (medido no oraculo 12.3:
 // 2*Piecewise[{{x,x>0},{-x,x<=0}}] -> Piecewise[{{-2x,x<=0}},2x]; aqui as
