@@ -9,11 +9,17 @@
 // aqui (otimalidade/global não se provam por amostragem — mantém-se vetado); o rotulamento anterior
 // Unknown era excessivo e deixava o contrato NumericalResult tratar tout como ausência.
 // Restrições [C-G01]: filtro de viabilidade por amostragem — candidatos inviáveis são rejeitados
-// (nunca publicados) e a partida viável é procurada numa varredura determinística. Sem certificado
-// KKT: o resultado continua Local/Estimated com aviso ConvergenceNotVerified; viabilidade por
-// amostragem não prova otimalidade restrita, e resolver multiplicadores de Lagrange fica residual.
-// KKT residual: sem solver de multiplicadores nem certificado de gradiente nesta fatia.
+// (nunca publicados) e a partida viável é procurada numa varredura determinística. O resultado
+// continua Local/Estimated com aviso ConvergenceNotVerified: viabilidade por amostragem não prova
+// otimalidade restrita. Certificado KKT exato (fatia contida): quando a busca converge com
+// restrições, gradientes de f e das restrições são calculados via differentiate e avaliados
+// exatamente em Q no ponto publicado; o conjunto ativo é g == 0 exato na forma g <= 0 e os
+// multiplicadores são resolvidos por Gauss–Jordan exato sobre Q, publicados (com resíduo de
+// estacionariedade, vetor zero) só se a solução for ÚNICA e respeitar mu >= 0 nas desigualdades.
+// Qualquer falha de exatidão/unicidade/sinal => kkt nullopt: nenhum certificado fabricado.
 #include "symmath/numeric/optimize.hpp"
+#include "symmath/calculus/differentiate.hpp"  // gradientes do certificado KKT (fatia exata)
+#include "calculus/calc_detail.hpp"             // calc_detail::fold_exact (avaliação exata em Q)
 #include "symmath/core/machine_precision.hpp"   // tetos/resolução derivam da config única
 
 #include <cmath>
@@ -376,6 +382,150 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
   return result;
 }
 
+// --- [C-G01] certificado KKT exato -----------------------------------------------------------
+// Avaliação EXATA (nunca double): substitui o ponto racional e dobra com
+// fold_exact; só try_rational() após a dobra conta como exato. Qualquer
+// resíduo estrutural (raiz irracional, Fn sem valor exato, símbolo livre)
+// é ausência — o certificado não é publicado.
+std::optional<Rational> exact_at_point(const Expression& expr,
+                                       const std::vector<Expression>& vars,
+                                       const std::vector<Rational>& point) {
+  if (vars.size() != point.size()) return std::nullopt;
+  const Expression folded = calc_detail::fold_exact(subst_points(expr, vars, point));
+  return folded.try_rational();
+}
+
+// Gradiente exato via differentiate, avaliado em Q no ponto. differentiate
+// devolve Expression() nula fora das regras formais => ausência.
+std::optional<std::vector<Rational>> gradient_at(const Expression& expr,
+                                                 const std::vector<Expression>& vars,
+                                                 const std::vector<Rational>& point) {
+  std::vector<Rational> gradient;
+  gradient.reserve(vars.size());
+  for (const Expression& var : vars) {
+    const Expression derived = differentiate(expr, var);
+    if (derived.is_null()) return std::nullopt;
+    const auto value = exact_at_point(derived, vars, point);
+    if (!value) return std::nullopt;
+    gradient.push_back(*value);
+  }
+  return gradient;
+}
+
+// Restrição na forma g(x) <= 0 (igualdade: g = lhs - rhs, sinal livre).
+// std::nullopt = forma fora do escopo (não deveria ocorrer após
+// constraint_form_supported, mas o certificado nunca presume).
+struct LeForm {
+  Expression g;
+  bool is_equality = false;
+};
+
+std::optional<LeForm> constraint_le_form(const Expression& constraint) {
+  const auto kind = relation_kind_of(constraint);
+  if (!kind || ast_arg_count(constraint) != 2) return std::nullopt;
+  const Expression left = ast_arg_at(constraint, 0);
+  const Expression right = ast_arg_at(constraint, 1);
+  switch (*kind) {
+    case RelationKind::Equal: return LeForm{left - right, true};
+    case RelationKind::Less:
+    case RelationKind::LessEq: return LeForm{left - right, false};
+    case RelationKind::Greater:
+    case RelationKind::GreaterEq: return LeForm{right - left, false};
+    default: return std::nullopt;
+  }
+}
+
+// Gauss–Jordan exato sobre Q: A (rows x cols) * mu = rhs, só com solução
+// ÚNICA (posto == cols). Subdeterminado (posto < cols) ou inconsistente =>
+// nullopt; a consistência final é conferida pelo chamador via resíduo.
+std::optional<std::vector<Rational>> solve_unique_exact(
+    std::vector<std::vector<Rational>> matrix, std::vector<Rational> rhs) {
+  const std::size_t rows = matrix.size();
+  const std::size_t cols = rows == 0 ? 0 : matrix[0].size();
+  std::vector<std::size_t> pivot_row_of_col(cols, rows);
+  std::size_t pivot_row = 0;
+  for (std::size_t col = 0; col < cols && pivot_row < rows; ++col) {
+    std::size_t sel = rows;
+    for (std::size_t r = pivot_row; r < rows; ++r)
+      if (!matrix[r][col].is_zero()) { sel = r; break; }
+    if (sel == rows) continue;
+    std::swap(matrix[sel], matrix[pivot_row]);
+    std::swap(rhs[sel], rhs[pivot_row]);
+    const Rational pv = matrix[pivot_row][col];
+    for (auto& value : matrix[pivot_row])
+      if (const auto q = canon_rat_div(value, pv)) value = *q;
+    if (const auto q = canon_rat_div(rhs[pivot_row], pv)) rhs[pivot_row] = *q;
+    for (std::size_t r = 0; r < rows; ++r) {
+      if (r == pivot_row || matrix[r][col].is_zero()) continue;
+      const Rational factor = matrix[r][col];
+      for (std::size_t c = col; c < cols; ++c)
+        matrix[r][c] = canon_rat_add(
+            matrix[r][c], canon_rat_neg(canon_rat_mul(factor, matrix[pivot_row][c])));
+      rhs[r] = canon_rat_add(rhs[r], canon_rat_neg(canon_rat_mul(factor, rhs[pivot_row])));
+    }
+    pivot_row_of_col[col] = pivot_row;
+    ++pivot_row;
+  }
+  if (pivot_row != cols) return std::nullopt;
+  std::vector<Rational> solution(cols);
+  for (std::size_t col = 0; col < cols; ++col) solution[col] = rhs[pivot_row_of_col[col]];
+  return solution;
+}
+
+std::optional<KktCertificate> compute_kkt_certificate(
+    const Expression& objective, const std::vector<Expression>& vars,
+    const std::vector<Rational>& point,
+    const std::vector<Expression>& constraints) {
+  if (constraints.empty() || vars.empty() || vars.size() != point.size()) return std::nullopt;
+  const auto grad_f = gradient_at(objective, vars, point);
+  if (!grad_f) return std::nullopt;
+  std::vector<std::size_t> active_indices;
+  std::vector<std::vector<Rational>> active_gradients;
+  std::vector<bool> active_is_equality;
+  for (std::size_t i = 0; i < constraints.size(); ++i) {
+    const auto form = constraint_le_form(constraints[i]);
+    if (!form) return std::nullopt;
+    const auto value = exact_at_point(form->g, vars, point);
+    if (!value) return std::nullopt;
+    if (value->is_zero()) {
+      const auto grad_g = gradient_at(form->g, vars, point);
+      if (!grad_g) return std::nullopt;
+      active_indices.push_back(i);
+      active_gradients.push_back(*grad_g);
+      active_is_equality.push_back(form->is_equality);
+    }
+  }
+  KktCertificate cert;
+  cert.active_constraint_indices = active_indices;
+  if (active_indices.empty()) {
+    for (const Rational& component : *grad_f)
+      if (!component.is_zero()) return std::nullopt;
+    cert.stationarity_residual = *grad_f;
+    return cert;
+  }
+  std::vector<std::vector<Rational>> matrix(vars.size());
+  std::vector<Rational> rhs(vars.size());
+  for (std::size_t r = 0; r < vars.size(); ++r) {
+    rhs[r] = canon_rat_neg((*grad_f)[r]);
+    for (std::size_t c = 0; c < active_gradients.size(); ++c)
+      matrix[r].push_back(active_gradients[c][r]);
+  }
+  const auto multipliers = solve_unique_exact(matrix, rhs);
+  if (!multipliers) return std::nullopt;
+  for (std::size_t c = 0; c < multipliers->size(); ++c)
+    if (!active_is_equality[c] && (*multipliers)[c].sign() < 0) return std::nullopt;
+  std::vector<Rational> residual = *grad_f;
+  for (std::size_t c = 0; c < active_gradients.size(); ++c)
+    for (std::size_t r = 0; r < vars.size(); ++r)
+      residual[r] = canon_rat_add(
+          residual[r], canon_rat_mul((*multipliers)[c], active_gradients[c][r]));
+  for (const Rational& component : residual)
+    if (!component.is_zero()) return std::nullopt;
+  cert.multipliers = *multipliers;
+  cert.stationarity_residual = residual;
+  return cert;
+}
+
 }  // namespace
 
 OptimizationResult find_minimum(const Expression& objective, const std::vector<StartPoint>& starts,
@@ -391,7 +541,12 @@ OptimizationResult find_minimum(const Expression& objective, const std::vector<S
     return refused;
   }
   if (!outcome.state) return OptimizationResult{};  // ausência: partida/objetivo fora do amostrável
-  return assemble_result(*outcome.state, below_resolution(*outcome.state));
+  const bool converged = below_resolution(*outcome.state);
+  OptimizationResult result = assemble_result(*outcome.state, converged);
+  if (converged && !constraints.empty())
+    result.kkt = compute_kkt_certificate(objective, outcome.state->vars,
+                                         outcome.state->point, constraints);
+  return result;
 }
 
 /**
@@ -433,6 +588,10 @@ OptimizationResult extremum_via_negation(const Expression& objective,
   // this is the card's minimal honesty fix, not a policy decision.
   if (!result.point.empty())
     result.value.value = canon_rat_neg(result.value.value);   // volta ao sinal do problema original
+  // O certificado KKT (se algum) foi calculado para -f, não para f: sinal dos
+  // multiplicadores de desigualdade inverteria. Descarta — máximo via negação
+  // não publica certificado KKT (fatia C-G01 é só find_minimum/n_minimize).
+  result.kkt = std::nullopt;
   return result;
 }
 

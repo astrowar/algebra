@@ -344,6 +344,46 @@ void scenario_otimizacao_restrita() {
   check(igualdade.status == NumericStatus::Converged &&
             std::fabs(NumericValue(igualdade.value.value).to_double().value_or(-1.0) - 0.5) <= 1e-6,
         "[C-G01] min x²+y² s.t. x+y==1: valor 1/2");
+  // [C-G01 KKT] Certificado exato: em (1/2,1/2), grad f=(1,1) e g=1-(x+y)
+  // (forma <=0) tem grad (-1,-1); mu=1 fecha grad f + mu*grad g == 0.
+  check(fronteira.kkt.has_value() && fronteira.kkt->active_constraint_indices ==
+                                                std::vector<std::size_t>{0} &&
+            fronteira.kkt->multipliers == std::vector<Rational>{Rational(1)} &&
+            fronteira.kkt->stationarity_residual.size() == 2 &&
+            std::all_of(fronteira.kkt->stationarity_residual.begin(),
+                        fronteira.kkt->stationarity_residual.end(),
+                        [](Rational r) { return r.is_zero(); }),
+        "[C-G01 KKT] min x²+y² s.t. x+y>=1: certificado mu=1, resíduo zero exato");
+  // Igualdade: g=x+y-1, grad (1,1) => mu=-1 (sinal livre para igualdade).
+  check(igualdade.kkt.has_value() &&
+            igualdade.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            igualdade.kkt->multipliers == std::vector<Rational>{Rational(-1)} &&
+            std::all_of(igualdade.kkt->stationarity_residual.begin(),
+                        igualdade.kkt->stationarity_residual.end(),
+                        [](Rational r) { return r.is_zero(); }),
+        "[C-G01 KKT] min x²+y² s.t. x+y==1: certificado mu=-1 (sinal livre), resíduo zero");
+  // Interior: ótimo x=0 com x>=-1 inativo => grad f == 0 exato, sem
+  // multiplicadores; certificado com conjunto ativo vazio é legítimo.
+  const OptimizationResult interior = n_minimize(make_pow(x, number(2)), {x},
+                                                 {cond_geq(x, number(-1))});
+  check(interior.status == NumericStatus::Converged && interior.kkt.has_value() &&
+            interior.kkt->active_constraint_indices.empty() &&
+            interior.kkt->multipliers.empty() &&
+            interior.kkt->stationarity_residual == std::vector<Rational>{Rational(0)},
+        "[C-G01 KKT] min x² s.t. x>=-1 (interior): certificado ativo vazio, grad f == 0");
+  // Multiplicadores NÃO únicos: restrição duplicada ativa (gradientes
+  // idênticos, posto 1 < 2 colunas) => sem solução única, sem certificado.
+  const OptimizationResult duplicada =
+      n_minimize(obj, {x, y}, {cond_geq(make_add({x, y}), number(1)),
+                                cond_geq(make_add({x, y}), number(1))});
+  check(duplicada.status == NumericStatus::Converged && !duplicada.kkt.has_value(),
+        "[C-G01 KKT] restrição duplicada: multiplicadores não únicos => kkt nullopt");
+  // Fronteira não-diádica x>=1/3: o ponto publicado é diádico, nunca 1/3
+  // exato, logo a restrição não é ativa exata => sem certificado fabricado.
+  const OptimizationResult nao_diadica = n_minimize(make_pow(x, number(2)), {x},
+                                                    {cond_geq(x, rational(1, 3))});
+  check(nao_diadica.status == NumericStatus::Converged && !nao_diadica.kkt.has_value(),
+        "[C-G01 KKT] min x² s.t. x>=1/3: ponto diádico não atinge 1/3 exato => kkt nullopt");
   // Sistema inviável (x>=2 e x<=1): varredura sem candidato viável.
   const OptimizationResult inviavel = n_minimize(make_pow(x, number(2)), {x},
                                                   {cond_geq(x, number(2)), cond_leq(x, number(1))});
@@ -360,8 +400,9 @@ void scenario_otimizacao_restrita() {
   // Ir restrito continua idêntico: x² a partir de 1 converge a 0.
   const OptimizationResult livre = find_minimum(make_pow(x, number(2)),
                                                 std::vector<StartPoint>{StartPoint{x, number(1)}});
-  check(livre.status == NumericStatus::Converged && livre.value.value == Rational(0),
-        "[C-G01] irrestrito x² converge a 0 (inalterado)");
+  check(livre.status == NumericStatus::Converged && livre.value.value == Rational(0) &&
+            !livre.kkt.has_value(),
+        "[C-G01] irrestrito x² converge a 0 (inalterado), sem kkt (sem restrições)");
 }
 
 // [C-G04] Euler–Maclaurin explícito: soma parcial + correções de Bernoulli

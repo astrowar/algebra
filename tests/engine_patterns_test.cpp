@@ -208,6 +208,49 @@ void test_match_flat_e_replace_list() {
         "L-FLAT: replace_list vazio quando nenhum nó casa");
 }
 
+// [L-FLAT wired] replace_all falls back to match_flat only after the structural
+// match fails on a headed(add|mul) pattern. A permutation-only match is now
+// replaced; structural matches and non-matching factors are unchanged, and a
+// flat rule whose RHS canonicalizes back to the input stabilizes (no loop).
+void test_replace_all_flat_fallback() {
+  const RewriteRule mul_x2{2, headed(X("mul"), {variable(X()), literal(number(2))}),
+                            [](const MatchResult& m) {
+                              return custom_function(Identifier{"p"}, {*m.bound(X())});
+                            }};
+  // Flat-only: make_mul({2, a}) — structural order would bind x=2 then fail
+  // the literal 2 against a; the multiset reading binds x=a.
+  check(expr_equal(replace_all(make_mul({number(2), A()}), {mul_x2}),
+                   custom_function(Identifier{"p"}, {A()})),
+        "L-FLAT wired: replace_all usa match_flat quando o estrutural falha (mul(2,a) -> p[a])");
+  // Structural path still wins first (mul(a,2) in canonical order).
+  check(expr_equal(replace_all(make_mul({A(), number(2)}), {mul_x2}),
+                   custom_function(Identifier{"p"}, {A()})),
+        "L-FLAT wired: match estrutural de mul(a,2) preservado (p[a])");
+  // No factor 2 present: neither reading matches, input untouched.
+  check(expr_equal(replace_all(make_mul({A(), B()}), {mul_x2}), make_mul({A(), B()})),
+        "L-FLAT wired: mul(a,b) sem fator 2 não é substituído pelo fallback achatado");
+  // Nested occurrence is reached by the same traversal.
+  check(expr_equal(replace_all(list({make_mul({number(2), A()}), B()}), {mul_x2}),
+                   list({custom_function(Identifier{"p"}, {A()}), B()})),
+        "L-FLAT wired: fallback achatado alcança ocorrência aninhada em List");
+  // Add with the literal on the wrong structural side.
+  const RewriteRule add_b_x{3, headed(X("add"), {literal(B()), variable(X())}),
+                             [](const MatchResult& m) {
+                               return custom_function(Identifier{"q"}, {*m.bound(X())});
+                             }};
+  check(expr_equal(replace_all(make_add({A(), B()}), {add_b_x}),
+                   custom_function(Identifier{"q"}, {A()})),
+        "L-FLAT wired: add(a,b) contra add{b,x_} casa por permutação (q[a])");
+  // No oscillation: RHS canonicalizes back to the input mul(2,a) == mul(a,2).
+  const RewriteRule identity_mul{4, headed(X("mul"), {variable(X()), literal(number(2))}),
+                                  [](const MatchResult& m) {
+                                    return make_mul({number(2), *m.bound(X())});
+                                  }};
+  check(expr_equal(replace_all(make_mul({number(2), A()}), {identity_mul}),
+                   make_mul({number(2), A()})),
+        "L-FLAT wired: regra achatada com RHS idêntico estabiliza sem oscilar");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -218,6 +261,7 @@ int symmath_suite_engine_patterns() {
   test_replace_all_named();
   test_satisfying_and_conditional();
   test_match_flat_e_replace_list();
+  test_replace_all_flat_fallback();
   return failures() == 0 ? 0 : 1;
 }
 

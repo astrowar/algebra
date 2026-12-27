@@ -47,7 +47,7 @@ using LitC = detail::Gauss;
  * @param value Expressão consultada.
  * @return Valor racional quando o nó é Rational; nullopt caso contrário.
  */
-std::optional<Rational> rat_atom(const Expression& value) {
+std::optional<Rational> rat_rational_atom(const Expression& value) {
   if (value.type() == identity_of(NumericNodeType::Rational)) return value.rational_value();
   return std::nullopt;
 }
@@ -58,10 +58,10 @@ std::optional<Rational> rat_atom(const Expression& value) {
  * @return Parte real quando racional ou Complex com imaginária literal zero; nullopt caso contrário.
  */
 std::optional<Rational> flat_real(const Expression& value) {
-  if (auto direct = rat_atom(value)) return direct;
+  if (auto direct = rat_rational_atom(value)) return direct;
   if (!is_complex_number(value)) return std::nullopt;
-  const auto im = rat_atom(ast_arg_at(value, 1));
-  if (im && im->is_zero()) return rat_atom(ast_arg_at(value, 0));
+  const auto im = rat_rational_atom(ast_arg_at(value, 1));
+  if (im && im->is_zero()) return rat_rational_atom(ast_arg_at(value, 0));
   return std::nullopt;
 }
 
@@ -128,7 +128,7 @@ std::optional<LitC> add_lit(const std::vector<Expression>& terms, int depth) {
  */
 std::optional<LitC> lit_of_depth(const Expression& value, int depth) {
   if (is_constant_named(value, "I")) return LitC{Rational{}, Rational{1}};
-  if (auto real = rat_atom(value)) return LitC{*real, Rational{}};
+  if (auto real = rat_rational_atom(value)) return LitC{*real, Rational{}};
   if (depth >= 8) return std::nullopt;
   if (value.type() == identity_of(AlgebraicNodeType::Mul)) return mul_lit(value.args(), depth);
   if (value.type() == identity_of(AlgebraicNodeType::Add)) return add_lit(value.args(), depth);
@@ -428,7 +428,7 @@ Expression walk(const Expression& expression, WalkCtx& ctx) {
  * @return Negativo racional dobrado quando literal; unary minus canônica caso contrário.
  */
 Expression negated_part(const Expression& part) {
-  if (auto value = rat_atom(part)) return canon_rat_expr(canon_rat_neg(*value));
+  if (auto value = rat_rational_atom(part)) return canon_rat_expr(canon_rat_neg(*value));
   return -part;
 }
 
@@ -548,7 +548,7 @@ std::optional<Expression> complex_abs(const Expression& value) {
     return sqrt(make_add({make_pow(ast_arg_at(value, 0), number(2)),
                           make_pow(ast_arg_at(value, 1), number(2))}));
   }
-  if (auto real = rat_atom(value))
+  if (auto real = rat_rational_atom(value))
     return canon_rat_expr(real->is_negative() ? canon_rat_neg(*real) : *real);
   return std::nullopt;   // fora do alcance reconhecido: ausencia, nunca palpite
 }

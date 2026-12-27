@@ -177,7 +177,7 @@ std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
  * @param atoms Registro de átomos.
  * @return DenominatorShape com formas lineares; nullopt quando um fator não é linear.
  */
-std::optional<DenominatorShape> linear_shape(const Expression& denominator,
+std::optional<DenominatorShape> linear_mul_shape(const Expression& denominator,
                                              AtomId var, const AtomMap& atoms) {
   std::vector<Expression> raw;
   canon_flatten(denominator, identity_of(AlgebraicNodeType::Mul), raw);
@@ -243,7 +243,7 @@ std::optional<DenominatorShape> rational_linear_shape(const CanonPoly& denominat
 std::optional<DenominatorShape> denominator_shape(const Expression& base,
                                                   const CanonPoly& denominator,
                                                   AtomId var, const AtomMap& atoms) {
-  if (const auto structural = linear_shape(base, var, atoms)) return structural;
+  if (const auto structural = linear_mul_shape(base, var, atoms)) return structural;
   // Registry DONO text-keyed: conversão única id→texto para o Expression da variável.
   const auto variable = atoms.find(atom_key_text(var));
   if (variable == atoms.end()) return std::nullopt;

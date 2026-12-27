@@ -488,6 +488,51 @@ void test_dec_fut05_pv_csc_cot_and_edge() {
         "[L-DEC-FUT-05] cot on [0,4]: pole on the lower edge is one-sided log-divergent even under PV");
 }
 
+// [L-DEC-FUT-05 ordens >= 3] Odd-order >= 3 single faces publish the PV from the reduction
+// recurrences (Laurent: face is odd in t at each pole, so the PV is F(hi)-F(lo)).
+// tan^3: F(u) = tan^2(u)/2 + log|cos u| (d/du: tan*sec^2 - tan = tan^3); on [0,8/5]
+// F(0)=0, so PV = tan^2(8/5)/2 + log|cos(8/5)|. sec^3: F = (1/2)sec(u)tan(u)
+// + (1/2)log|(1+sin u)/cos u| (d/du: (1/2)(2sec^3 - sec) + (1/2)sec = sec^3).
+void test_dec_fut05_pv_order3_tan_and_sec() {
+  const IntegrationResult tan3 = definite_pv(pow(tan(X()), N(3)), N(0), rational(8, 5));
+  check(status_is(tan3, IntegrationStatus::PrincipalValueOnly) && tan3.resolved(),
+        "[L-DEC-FUT-05 ord.3] tan^3 on [0,8/5] with principal_value=true publishes PrincipalValueOnly");
+  check_dump(tan3.value, "add(mul(1/2,pow(tan(8/5),2)),log(abs(cos(8/5))))",
+             "[L-DEC-FUT-05 ord.3] PV(tan^3) = tan^2(8/5)/2 + log|cos(8/5)| (known antiderivative)");
+  const IntegrationResult sec3 = definite_pv(pow(cos(X()), N(-3)), N(0), rational(8, 5));
+  check(status_is(sec3, IntegrationStatus::PrincipalValueOnly) && sec3.resolved(),
+        "[L-DEC-FUT-05 ord.3] sec^3 (cos^-3) on [0,8/5] with principal_value=true publishes PrincipalValueOnly");
+  check_dump(sec3.value,
+             "add(mul(1/2,pow(cos(8/5),-1),tan(8/5)),mul(1/2,log(abs(mul(add(1,sin(8/5)),pow(cos(8/5),-1))))))",
+             "[L-DEC-FUT-05 ord.3] PV(sec^3) = (1/2)sec(8/5)tan(8/5) + (1/2)log|(1+sin(8/5))/cos(8/5)|");
+  // Default channel untouched: improper tan^3 still diverges without the flag.
+  check(status_is(definite(pow(tan(X()), N(3)), N(0), rational(8, 5)), IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 ord.3] tan^3 without principal_value stays PROVEN Divergent");
+  // Affine argument, order 3: pole of tan(2x) at x=pi/4 inside [0,4/5], scale 1/2.
+  check(status_is(definite_pv(pow(tan(mul({N(2), X()})), N(3)), N(0), rational(4, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 ord.3] tan^3(2x) on [0,4/5] (affine) publishes PrincipalValueOnly");
+}
+
+// csc^3 / cot^3 (even lattice {k*pi}, pole at pi inside [1/2,4]) and the remaining
+// refusals: products of faces (odd total order, but not a single face) stay named
+// refusals, and a {k*pi} endpoint pole stays Divergent at order 3.
+void test_dec_fut05_pv_order3_reciprocals_and_refusals() {
+  check(status_is(definite_pv(pow(sin(X()), N(-3)), rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 ord.3] csc^3 (sin^-3) on [1/2,4] publishes PrincipalValueOnly");
+  check(status_is(definite_pv(pow(tan(X()), N(-3)), rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 ord.3] cot^3 (tan^-3) on [1/2,4] publishes PrincipalValueOnly");
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 ord.3] product tan^2*sec (odd total order, not single face) stays a named refusal, not PV/Divergent");
+  check(status_is(definite_pv(pow(tan(X()), N(-3)), N(0), N(4)), IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 ord.3] cot^3 on [0,4]: pole on the lower edge stays Divergent");
+}
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -1287,6 +1332,9 @@ static int symmath_suite_calculus_pole_audit() {
            test_oad104_pv_even_order_pole_stays_true_divergence);
   scenario("dec_fut05_pv_reciprocal_cos_family", test_dec_fut05_pv_reciprocal_cos_family);
   scenario("dec_fut05_pv_csc_cot_and_edge", test_dec_fut05_pv_csc_cot_and_edge);
+  scenario("dec_fut05_pv_order3_tan_and_sec", test_dec_fut05_pv_order3_tan_and_sec);
+  scenario("dec_fut05_pv_order3_reciprocals_and_refusals",
+           test_dec_fut05_pv_order3_reciprocals_and_refusals);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

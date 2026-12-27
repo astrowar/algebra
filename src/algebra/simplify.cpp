@@ -185,7 +185,7 @@ Expression together_transform(const Expression& expression, void* /*context*/) {
  * @param expression Expressão transformada.
  * @return Forma transformada pela primeira identidade aplicável; entrada preservada caso contrário.
  */
-Expression identity_transform(const Expression& expression, void* /*context*/) {
+Expression identity_fn_transform(const Expression& expression, void* /*context*/) {
   // [LAMBERT] W(u·e^u) = u (guarda racional exata) antes do motor trig de identidades.
   if (expression.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expression) == 1) {
     if (const auto folded =
@@ -386,7 +386,7 @@ bool periodic_declared_for(const Assumption& item, const Expression& f) {
  * @param assumptions Hipóteses de periodicidade.
  * @return Aplicação sem o período quando o termo corresponde exatamente; nullopt caso contrário.
  */
-std::optional<Expression> periodic_fold_rule(const Expression& expr, const Assumptions& assumptions) {
+std::optional<Expression> periodic_fold_add_rule(const Expression& expr, const Assumptions& assumptions) {
   if (!is_custom_function(expr)) return std::nullopt;
   if (ast_arg_count(expr) != 1 || ast_arg_at(expr, 0).type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
   const Expression parts_parent = ast_arg_at(expr, 0);
@@ -410,7 +410,7 @@ std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumpti
   if (auto hit = radical_rule(expr, assumptions)) return hit;
   if (auto hit = absolute_rule(expr, assumptions)) return hit;
   if (auto hit = parity_rule(expr, assumptions)) return hit;   // [ABSTRACT] QV2-8
-  if (auto hit = periodic_fold_rule(expr, assumptions)) return hit;   // [ABSTRACT-S2F] f(x+T)=f(x)
+  if (auto hit = periodic_fold_add_rule(expr, assumptions)) return hit;   // [ABSTRACT-S2F] f(x+T)=f(x)
   // Regras condicionais do motor de identidades (log sob positive, inversas acotadas...).
   CanonBudget budget{kWorkBudget};
   return trig_id_node_rule(expr, assumptions, budget);
@@ -609,13 +609,13 @@ const std::vector<RewriteFunctor>& default_rewrite_functors_cached(Transformatio
                                                      {collect_canonical_transform, nullptr},
                                                      {expand_transform, nullptr},
                                                      {factor_transform, nullptr},
-                                                     {identity_transform, nullptr},
+                                                     {identity_fn_transform, nullptr},
                                                      {rational_canonical_transform, nullptr}};
   static const std::vector<RewriteFunctor> extended{{fold_rational_power_transform, nullptr},
                                                     {collect_canonical_transform, nullptr},
                                                     {expand_transform, nullptr},
                                                     {factor_transform, nullptr},
-                                                    {identity_transform, nullptr},
+                                                    {identity_fn_transform, nullptr},
                                                     {rational_canonical_transform, nullptr},
                                                     {together_transform, nullptr}};
   return scope == TransformationScope::Extended ? extended : automatic;

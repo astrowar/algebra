@@ -250,7 +250,7 @@ Expression reciprocal_of(const Expression& expression) { return pow(expression, 
  * (não só racional). Fora da dobra (u símbolo-composto, offset afim, u≠0 não provado pela
  * hipótese) permanece AUSÊNCIA honesta — nonzero(x) sozinho NÃO prova x·y≠0 nem qx+b≠0.
  */
-std::optional<Rational> rational_slope_of(const Expression& u, const Expression& var) {
+std::optional<Rational> rational_slope_mul_of(const Expression& u, const Expression& var) {
   if (expr_equal(u, var)) return one_rational();
   if (u.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
@@ -279,7 +279,7 @@ std::optional<Rational> rational_slope_of(const Expression& u, const Expression&
 bool abs_derivable(const Expression& u, const Expression& var, const Assumptions& hyp) {
   if (hyp.has_positive(var) && expr_equal(u, var)) return true;
   if (hyp.has_nonzero(u) || hyp.has_positive(u)) return true;   // guarda sobre a base: u != 0
-  return hyp.has_nonzero(var) && rational_slope_of(u, var).has_value();   // q·var com q != 0
+  return hyp.has_nonzero(var) && rational_slope_mul_of(u, var).has_value();   // q·var com q != 0
 }
 
 /**
@@ -311,7 +311,7 @@ std::optional<Expression> diff_abs(const Expression& u, const Ctx& ctx) {
     return result;
   }
   if (ctx.hyp->has_nonzero(var)) {
-    const auto slope = rational_slope_of(u, var);
+    const auto slope = rational_slope_mul_of(u, var);
     if (!slope) {
       TRACE_STEP("differentiate/abs", u, Expression(),
                  "nonzero(hyp) mas u fora da dobra q*var: ausencia honesta (prova nao existe)");
@@ -643,7 +643,7 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
 // --- [ONDA-1/LIB item1] classificador PRIVADO do motivo do bloqueio ----------------------
 // Espelho DIAGNOSTICO do dispatch acima (mesmas decisãoes POR FORMA — nenhuma segunda verdade
 // aritmética): em pré-ordem, o primeiro nó que bloqueia a derivação nomeia a causa. As folds de
-// |u| REUSAM os helpers já existentes (rational_slope_of) — mesma régua do diff_abs.
+// |u| REUSAM os helpers já existentes (rational_slope_mul_of) — mesma régua do diff_abs.
 namespace {
 
 /**

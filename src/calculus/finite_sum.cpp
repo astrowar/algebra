@@ -153,7 +153,7 @@ std::optional<GeometricMatch> geometric_match(const Expression& term, const Expr
   return std::nullopt;
 }
 
-bool is_shifted_index(const Expression& e, const Expression& index) {
+bool is_shifted_add_index(const Expression& e, const Expression& index) {
   // k+1 (soma de índice e 1, em qualquer ordem, coeficiente 1).
   if (e.type() != identity_of(AlgebraicNodeType::Add)) return false;
   bool saw_index = false, saw_one = false;
@@ -180,8 +180,8 @@ bool telescope_match(const Expression& term, const Expression& index) {
   std::vector<Expression> factors;
   canon_flatten(base, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() != 2) return false;
-  return (is_index(factors[0], index) && is_shifted_index(factors[1], index)) ||
-         (is_index(factors[1], index) && is_shifted_index(factors[0], index));
+  return (is_index(factors[0], index) && is_shifted_add_index(factors[1], index)) ||
+         (is_index(factors[1], index) && is_shifted_add_index(factors[0], index));
 }
 
 }  // namespace

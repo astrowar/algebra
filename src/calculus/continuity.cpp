@@ -21,7 +21,7 @@ namespace {
  * @param value valor examinado
  * @return True somente para Extended PosInfinity/NegInfinity.
  */
-bool is_infinite_value(const Expression& value) {
+bool is_infinite_extended_value(const Expression& value) {
   if (value.is_null()) return false;
   if (value.type() != identity_of(NumericNodeType::Extended)) return false;
   const auto kind = extended_kind_of(value);
@@ -61,7 +61,7 @@ ContinuityClass classify_from_sides(const Expression& from_below_value,
     return ContinuityClass::Undetermined;
   }
   // Ambos medidos e algum em ±∞ ⇒ polo (Infinita), qualquer que seja o sinal do outro lado.
-  if (is_infinite_value(from_below_value) || is_infinite_value(from_above_value)) {
+  if (is_infinite_extended_value(from_below_value) || is_infinite_extended_value(from_above_value)) {
     return ContinuityClass::Infinite;
   }
   if (!values_equal(from_below_value, from_above_value)) {
@@ -194,13 +194,13 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
 
 // --- Residuos [C-F20] ---------------------------------------------------------
 namespace {
-bool contains_log_node(const Expression& expression) {
+bool contains_log_fn_node(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == identity_of(FunctionalNodeType::Fn) &&
       expression.fn_kind() == FnKind::Log)
     return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (contains_log_node(ast_arg_at(expression, i))) return true;
+    if (contains_log_fn_node(ast_arg_at(expression, i))) return true;
   return false;
 }
 }  // namespace
@@ -212,7 +212,7 @@ ResidueResult residue(const Expression& f, const Expression& variable, const Exp
     result.reason = "residue_null_operand";
     return result;
   }
-  if (contains_log_node(f)) {
+  if (contains_log_fn_node(f)) {
     result.failure = FailureKind::NotSupported;
     result.reason = "residue_log_not_meromorphic";
     return result;

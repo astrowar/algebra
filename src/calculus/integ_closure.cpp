@@ -50,14 +50,14 @@ std::size_t orbit_node_count(const Expression& node) {
  * @note [CAT-C] pertinência via CATÁLOGO (TRA-33): conjunto exp-family7 = kTranscendentalSurface,
  * declarado UMA vez em src/internal/fn_catalog.cpp (mesmos elementos, gate preservado).
  */
-bool has_exp_family(const Expression& node) {
+bool has_exp_fn_family(const Expression& node) {
   if (node.is_null()) return false;
   if (node.type() == identity_of(FunctionalNodeType::Fn) &&
       internal::fn_in_family(node.fn_kind(), internal::kTranscendentalSurface))
     return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    if (has_exp_family(arg)) return true;
+    if (has_exp_fn_family(arg)) return true;
   }
   return false;
 }
@@ -83,7 +83,7 @@ std::vector<Expression> additive_terms(const Expression& expr) {
  * @details Decomposição de UM termo em coeficiente racional × parte atômica; a chave é a forma do átomo.
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
-bool split_term(const Expression& term, Rational& coeff, Expression& atom) {
+bool split_mul_term(const Expression& term, Rational& coeff, Expression& atom) {
   coeff = Rational{1};
   if (term.type() != identity_of(AlgebraicNodeType::Mul)) {
     const auto literal = term.try_rational();
@@ -114,7 +114,7 @@ std::optional<Coord> coordinates_of(const Expression& element) {
   for (const Expression& term : additive_terms(element)) {
     Rational coeff{1};
     Expression atom;
-    if (!split_term(term, coeff, atom)) return std::nullopt;
+    if (!split_mul_term(term, coeff, atom)) return std::nullopt;
     const std::string key = format(atom);
     const auto merged = canon_rat_add(out.count(key) ? out.at(key) : Rational{0}, coeff);
     if (merged.is_zero()) out.erase(key); else out[key] = merged;
@@ -270,7 +270,7 @@ Expression combine_elements(const OrbitClosure& closure, const std::vector<Ratio
 
 std::optional<Expression> closure_antiderivative(const Expression& integrand,
                                                  const Expression& var) {
-  if (!has_exp_family(integrand)) return std::nullopt;   // fora da família: nem tenta
+  if (!has_exp_fn_family(integrand)) return std::nullopt;   // fora da família: nem tenta
   const auto normalized = calc_detail::fold_exact(expand(integrand));
   const auto closure = build_closure(normalized, var);
   if (!closure) return std::nullopt;                     // órbita não fecha: ausência honesta

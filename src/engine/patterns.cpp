@@ -19,6 +19,7 @@
 //     `parts` é o curinga guloso de sequência (contrato acima).
 //
 // REESCRITA: replace_all/replace_at_levels iteram passadas pre-order até ponto fixo ou tetos de
+// (L-FLAT: em cada nó, `match_flat` só é tentado após falha do casamento estrutural — ver first_rewrite)
 // ResourceLimits::default_limits() (iterações e nós) — laços infinitos ficam acotados; cada nó
 // recebe no máximo UMA reescrita por passada (o walker não desce na substituição). apply_at_levels
 // troca o CABEÇALHO de cada nó qualifying preservando operandos: termo simbólico/indefinido vira
@@ -621,11 +622,24 @@ namespace {
  * @param node Nó candidato.
  * @param rules Regras tentadas em ordem.
  * @return Forma produzida pela primeira regra que casa, ou nullopt quando nenhuma regra produz forma não nula.
+ * @note [L-FLAT] Fallback achatado: `match_flat` só é tentado quando o casamento estrutural
+ * falhou neste nó e a regra tem lado direito. `match_flat` restringe-se a padrões
+ * `headed(add|mul)` de aridade exata sobre nós Add/Mul, logo toda outra forma segue o
+ * caminho estrutural intacto. Sem teto novo: a estabilidade/ciclo continua decidida
+ * por `rewrite_to_stable` (forma idêntica estabiliza; ciclo genuíno esgota o teto de
+ * iterações, como já fazia na rota estrutural).
  */
 std::optional<Expression> first_rewrite(const Expression& node,
                                         const std::vector<RewriteRule>& rules) {
   for (const RewriteRule& rule : rules) {
-    const MatchResult found = match_with_bindings(node, rule.left);
+    MatchResult found = match_with_bindings(node, rule.left);
+    if (!found.matched() && rule.right) {
+      // Structural miss: try the AC (flat) reading of the same pattern. A nullopt
+      // from match_flat (non-add/mul head, arity mismatch, no multiset match)
+      // leaves the node to the next rule exactly as before.
+      if (const std::optional<MatchResult> flat = match_flat(node, rule.left))
+        found = *flat;
+    }
     if (!found.matched() || !rule.right) continue;
     const Expression produced = rule.right(found);
     if (!produced.is_null()) return produced;

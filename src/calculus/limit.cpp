@@ -31,11 +31,11 @@ LimitResult make_unknown() {
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  * @note Varredura estrutural barata.
  */
-bool carries_approximation(const Expression& expression) {
+bool carries_approximate_approximation(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == identity_of(NumericNodeType::Approximate)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (carries_approximation(ast_arg_at(expression, i))) return true;
+    if (carries_approximate_approximation(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -203,7 +203,7 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
-  if (carries_approximation(expression)) {   // F6/gap anterior: contrato "nunca aproxima" agora VALIDADO
+  if (carries_approximate_approximation(expression)) {   // F6/gap anterior: contrato "nunca aproxima" agora VALIDADO
     LimitResult result;
     result.failure = FailureKind::InvalidArgument;
     return result;

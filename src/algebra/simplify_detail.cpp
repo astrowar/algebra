@@ -107,7 +107,7 @@ std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
  * @param expr Nó consultado.
  * @return Valor positivo −expoente quando o expoente é inteiro negativo; nullopt caso contrário.
  */
-std::optional<long long> negative_integer_exponent(const Expression& expr) {
+std::optional<long long> negative_integer_rational_exponent(const Expression& expr) {
   if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 1).type() != identity_of(NumericNodeType::Rational))
     return std::nullopt;
   const Rational exponent = ast_arg_at(expr, 1).rational_value();
@@ -124,7 +124,7 @@ std::optional<long long> negative_integer_exponent(const Expression& expr) {
  * @return true somente para Pow de dois argumentos com expoente inteiro negativo.
  */
 bool is_negative_integer_power(const Expression& expr) {
-  return expr.type() == identity_of(AlgebraicNodeType::Pow) && negative_integer_exponent(expr).has_value();
+  return expr.type() == identity_of(AlgebraicNodeType::Pow) && negative_integer_rational_exponent(expr).has_value();
 }
 
 }  // namespace
@@ -338,7 +338,7 @@ std::optional<RatFn> rf_from_expr(const Expression& expr, const Assumptions& ass
           return mul_factors(factors, assumptions, budget);
         }
         case AlgebraicNodeType::Pow: {
-          const auto negative = negative_integer_exponent(expr);
+          const auto negative = negative_integer_rational_exponent(expr);
           if (!negative) return std::nullopt;
           const auto base = rf_from_expr(ast_arg_at(expr, 0), assumptions, budget);
           if (!base) return std::nullopt;

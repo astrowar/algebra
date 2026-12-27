@@ -29,7 +29,7 @@ namespace {
  * @param assumptions Hipóteses da expansão.
  * @return Expansão binomial para 2 ≤ n ≤ 64; nullopt fora do padrão ou teto.
  */
-std::optional<Expression> expand_binomial_pow(const Expression& base, const Expression& exponent,
+std::optional<Expression> expand_binomial_add_pow(const Expression& base, const Expression& exponent,
                                               const Assumptions& assumptions) {
   const auto n = exponent.try_rational();
   if (!n || !n->is_integer() || n->is_negative() || !n->numerator().fits_long_long())
@@ -66,7 +66,7 @@ std::optional<Expression> expand_binomial_pow(const Expression& base, const Expr
 // Caso (i) da família: recíproca de binômio. Só na ENTRADA pública de expand()
 // — dentro de differentiate/hessian expandir Pow(Add,-n) destrói a estrutura
 // que rational_reduce combina por base comum (medido: hessiana 641→1238 B).
-std::optional<Expression> expand_power_base_reciprocal(const Expression& base,
+std::optional<Expression> expand_power_base_add_reciprocal(const Expression& base,
                                                        const Expression& exponent,
                                                        const Assumptions& assumptions) {
   if (const auto n = exponent.try_rational(); n && n->is_integer() && n->is_negative() &&
@@ -80,7 +80,7 @@ std::optional<Expression> expand_power_base_reciprocal(const Expression& base,
 // [C-F08] Potência de meia-inteiro sobre Add: (u)^(n+1/2) = (u)^n · (u)^(1/2)
 // com n inteiro >= 1; o fator inteiro expande por binômio e distribui sobre o
 // radical. q = 1/2 (n = 0) e q negativo ficam intactos (ausência honesta).
-std::optional<Expression> expand_half_integer_power(const Expression& base,
+std::optional<Expression> expand_half_integer_add_power(const Expression& base,
                                                     const Expression& exponent,
                                                     const Assumptions& assumptions) {
   const auto q = exponent.try_rational();
@@ -178,8 +178,8 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
             return expand(make_mul(raised), assumptions);
           }
           if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
-          if (const auto half = expand_half_integer_power(base, exponent, assumptions)) return *half;
-          if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
+          if (const auto half = expand_half_integer_add_power(base, exponent, assumptions)) return *half;
+          if (const auto binomial = expand_binomial_add_pow(base, exponent, assumptions)) return *binomial;
           return make_pow(base, exponent);
         }
         case AlgebraicNodeType::RootOf:
@@ -301,8 +301,8 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
             return expand(make_mul(raised), assumptions);
           }
           if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
-          if (const auto half = expand_half_integer_power(base, exponent, assumptions)) return *half;
-          if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
+          if (const auto half = expand_half_integer_add_power(base, exponent, assumptions)) return *half;
+          if (const auto binomial = expand_binomial_add_pow(base, exponent, assumptions)) return *binomial;
           return expand(make_pow(base, exponent), assumptions);
         }
         case AlgebraicNodeType::RootOf:
@@ -565,7 +565,7 @@ Expression expand(const Expression& expression, const Assumptions& assumptions) 
   // expoentes simbólicos/Add como átomos e nunca chegaria aos sítios de Pow.
   if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2) {
     if (outermost)
-      if (const auto reciprocal = expand_power_base_reciprocal(ast_arg_at(expression, 0),
+      if (const auto reciprocal = expand_power_base_add_reciprocal(ast_arg_at(expression, 0),
                                                                ast_arg_at(expression, 1), assumptions))
         return *reciprocal;
     if (const auto power_base = expand_power_base(ast_arg_at(expression, 0),
