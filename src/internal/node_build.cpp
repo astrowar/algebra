@@ -41,7 +41,7 @@ namespace {
 bool operand_at_depth_ceiling(const Expression& operand) {
   const NodePtr& root = operand.node();
   // [PERF] O(1): altura cacheada em Node::depth (mantida por push_operand).
-  // Mesma semântica do DFS anterior: teto quando a subárvore tem >= 512 níveis.
+  // Mesma semântica do DFS anterior: teto quando a subárvore tem >= stack_budget_max_depth() níveis.
   return root && root->depth >= internal::stack_budget_max_depth();
 }
 }  // namespace

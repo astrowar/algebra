@@ -634,7 +634,91 @@ D-15 (migrar `esp32/`), D-17 (subdividir por gate), D-18 (implementar
 
 ---
 
-## 9. Nota operacional pós-decisão
+## 9. Decisões de pendências legadas (L-*) — distintas de D-01…D-20
+
+> Esta seção registra decisões adotadas para itens de `docs/PENDENCIAS.md` que
+> **não** são D-01…D-20. Em particular, `DEC-02` (abaixo) é o item legado de
+> `docs/reference/pegadinhas_20_cas.md` sobre o átomo `i` — **não** é `D-02`
+> (construtores de `NumericValue`, §8). A colisão de nomes é histórica; não
+> fundir as duas entradas.
+
+### DEC-02 — `i` opaco (A) só para `symbol("i")`; fold `I² = -1` tipado; desaninhamento com prova de sinal/ramo
+- **Adoção:** 2026-12-27 (`docs/PENDENCIAS.md`, L-DEC02).
+- **Fontes:** `docs/reference/pegadinhas_20_cas.md:30,38` (itens 19 e 4–6);
+  `src/internal/poly_canon.cpp` (`fold_imaginary_exponent`, chamado em
+  `canon_poly_mul`); `tests/core_format_test.cpp` (pins CPL-07/DEC-02).
+- **Decisão (A, restrita):** manter `symbol("i")` como átomo opaco. Ele
+  **nunca** colapsa com o `Constant` tipado `imaginary_unit()` (`constant("I")`),
+  em igualdade estrutural nem em `equivalent()`; `i²` de `symbol("i")` e
+  `(x+i)(x-i)` com `i` opaco continuam recusados/ausentes, não falsos.
+- **Fold tipado preservado/estendido sem colapsar tipos:** `I² = -1` vale
+  apenas para o átomo tipado `imaginary_unit()` no `poly_canon`
+  (`fold_imaginary_exponent`); qualquer extensão do fold permanece restrita
+  a esse átomo e não altera a distinção de tipos entre `symbol("i")` e
+  `constant("I")`.
+- **Desaninhamento (sqrt/cbrt) só com prova de sinal/ramo:** desaninhar
+  `√(a ± b√d)` e `∛(a ± b√d)` somente quando uma prova exata de sinal/ramo
+  existe — radicando literal racional com `a ≥ 0`, `d > 0`, discriminante
+  quadrado perfeito racional (sqrt) e, para cbrt, radicando provadamente
+  positivo (comparação exata `a²` vs `b²d`, ou `positive` declarado do
+  radicando). A raiz principal satisfaz `√ ≥ 0`; a escolha do sinal segue a
+  ordem dos termos deninhados (`√x - √y` com `x ≥ y` quando `b < 0`).
+  Identidades formais genéricas são proibidas: sem a prova, a forma
+  permanece fiel (ausência honesta).
+- **Fora do escopo desta decisão (residual explícito):** raiz real de
+  radicando negativo (ex.: `∛(2-√5)`, `(-8)^(1/3)`), que pertence à
+  convenção de ramo real distinta de DEC-04 (ramo principal); soma de
+  raízes cúbicas conjugadas (`∛(2+√5) + ∛(2-√5) == 1`) só fecha sob essa
+  convenção real declarada — não sob o ramo principal por default.
+  Gramática `taut(...)`/conectivos do REPL (L-VALIDATE, segunda onda) também
+  não é alterada por esta decisão.
+- **Registro primeiro:** esta entrada foi escrita **antes** da implementação
+  da fatia contida (`denest_radical`), porque a regra muda a semântica de
+  `equivalent()`/simplificação apenas dentro das provas acima.
+
+### L-CORE-DEC — Teto de stack-budget derivado de `frame_bytes × depth ≤ HWM`; escaping B-10/D17 (nomes grammar-safe)
+- **Adoção:** 2026-12-27 (`docs/PENDENCIAS.md`, L-CORE-DEC; auditoria
+  `/tmp/pendencias_audit/audit_legacy_2b.md` §4). Decisão adotada a partir
+  dos arquivos de arquitetura — **não** é decisão de dono `D-DEC` (§8).
+  Atenção à colisão de nomes: o `D-17` de §8 é a subdivisão de
+  `integrate_definite` por gate (DEC-FUT-01), **não** escaping; o "D17"
+  de B-10 é a questão de escaping de identificadores.
+- **Stack-budget — canal único, teto derivado:** `stack_budget_max_depth()`
+  (`src/internal/stack_budget.hpp`) continua a **única fonte** do teto de
+  profundidade defensiva; nenhum consumidor espelha o número. O teto é
+  calculado como `floor(HWM_auditado / frame_bytes)` por modo de build
+  (`frame_bytes` medido: 144 no perfil embarcado
+  `SYMMATH_NO_EXCEPTIONS`+`SYMMATH_NO_IO`, 224 no host), de modo que
+  `frame_bytes × depth ≤ HWM` vale por construção. Recalibrar o teto é
+  mudar **apenas** a constante de HWM auditado — nunca um número mágico
+  espalhado. Nesta fatia os valores de HWM auditados são os já medidos
+  (512 níveis × frame de cada modo), portanto o teto numérico permanece
+  512 nos dois modos; uma nova medição de HWM dinâmico xtensa ainda não
+  aterrissou, e a bisseção que a completaria segue residual — a fórmula
+  centralizada é o que esta fatia fecha, não um novo número.
+- **Escaping (B-10/D17) — só nomes grammar-safe nus:** nome é grammar-safe
+  quando é um token de nome da gramática do REPL (`ui/src/parser.c`):
+  primeira letra `[A-Za-z_]`, restantes `[A-Za-z0-9_]` — ou, por exceção
+  documentada, um identificador **gerado** no formato da casa
+  (base grammar-safe + `#` + contador decimal, ex.: `C#1`, `x#0`; o `#`
+  pertence ao gerador, D18). Em `format()` (`src/core/format.cpp`), a
+  impressão de nomes de `Symbol`/`Constant` e de cabeças de funções de
+  usuário passa a emitir nomes grammar-safe verbatim e **cita/escapa**
+  qualquer outro texto: aspas duplas com `\\`/`\"`, `\n`, `\t`, `\r`
+  e `\\xNN` (hex minúsculo) para qualquer outro byte fora de
+  `0x20..0x7e`. É uma apresentação do dump (DEC-50: dump não é linguagem
+  reparseável) — não promete que o REPL aceite a forma citada.
+  `serialize()` não é tocado: seu formato já é prefixado/rotulado e faz
+  round-trip por outro canal. Pins de emissão crua de nomes não-seguros
+  ficam proibidos a partir desta decisão.
+- **Registro primeiro:** esta entrada foi escrita **antes** da
+  implementação da fatia contida (derivação centralizada + escaping em
+  `format()`), porque a regra muda a forma de saída de `format()` para
+  nomes não-seguros.
+
+---
+
+## 10. Nota operacional pós-decisão
 
 1. Este arquivo passa a ser a referência de decisão para D-01…D-20.
 2. `docs/PENDENCIAS.md` deve refletir, no próximo commit, a distinção entre:

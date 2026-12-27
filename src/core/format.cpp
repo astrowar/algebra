@@ -40,6 +40,60 @@ void dump(const Expression& expression, Buffer& out);
  * @param actual Aridade encontrada.
  * @param out Buffer de saída.
  */
+// [L-CORE-DEC / B-10] Escaping de nomes (Decisoes.md §9): um nome é grammar-safe
+// quando é um token de nome da gramática do REPL (ui/src/parser.c): primeira letra
+// [A-Za-z_], restantes [A-Za-z0-9_] — ou, por exceção documentada, um identificador
+// GERADO no formato da casa: base grammar-safe + '#' + contador decimal (ex. C#1,
+// x#0; o '#' pertence ao gerador, D18). Grammar-safe sai verbatim; qualquer outro
+// texto é CITADO com aspas duplas e escapes (\\, \", \n, \t, \r, \xNN para
+// bytes fora de 0x20..0x7e), nunca emitido cru. Apresentação do dump (DEC-50):
+// não promete que o REPL aceite a forma citada. serialize() NÃO passa por aqui.
+bool is_name_base_char(char c, bool first) {
+  const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+  if (first) return alpha;
+  return alpha || (c >= '0' && c <= '9');
+}
+bool is_grammar_safe_name(std::string_view name) {
+  if (name.empty() || !is_name_base_char(name[0], true)) return false;
+  for (std::size_t i = 1; i < name.size(); ++i) {
+    if (name[i] == '#') {
+      // Sufixo GERADO: '#' exatamente uma vez, só no fim, seguido de >=1 dígito.
+      if (i + 1 >= name.size()) return false;
+      for (std::size_t k = i + 1; k < name.size(); ++k)
+        if (name[k] < '0' || name[k] > '9') return false;
+      return true;
+    }
+    if (!is_name_base_char(name[i], false)) return false;
+  }
+  return true;
+}
+void dump_name(std::string_view name, Buffer& out) {
+  if (is_grammar_safe_name(name)) {
+    out.view(name);
+    return;
+  }
+  static const char kHex[] = "0123456789abcdef";
+  out.character('"');
+  for (const unsigned char c : name) {
+    switch (c) {
+      case '"': out.view("\\\""); break;
+      case '\\': out.view("\\\\"); break;
+      case '\n': out.view("\\n"); break;
+      case '\t': out.view("\\t"); break;
+      case '\r': out.view("\\r"); break;
+      default:
+        if (c >= 0x20 && c <= 0x7e) {
+          out.character(static_cast<char>(c));
+        } else {
+          out.view("\\x");
+          out.character(kHex[(c >> 4) & 0xF]);
+          out.character(kHex[c & 0xF]);
+        }
+    }
+  }
+  out.character('"');
+}
+
 void view_arity_rejection(NodeIdentity type, std::size_t actual, Buffer& out) {
   out.character('<');
   out.view(node_subtype_name(type));
@@ -333,7 +387,7 @@ void dump(const Expression& expression, Buffer& out) {
       switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant:
-          out.view(expression.symbol_identity().text());
+          dump_name(expression.symbol_identity().text(), out);   // [L-CORE-DEC] grammar-safe verbatim; unsafe quoted/escaped
           break;
         case AtomicNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
@@ -373,9 +427,11 @@ void dump(const Expression& expression, Buffer& out) {
             out.view("<fn-sem-cabecalho>");
             return;
           }
-          out.view(is_custom_function(expression)
-                       ? std::string_view(custom_function_name(expression).text())
-                       : std::string_view(fn_kind_name(expression.fn_kind())));
+          if (is_custom_function(expression)) {
+            dump_name(custom_function_name(expression).text(), out);  // [L-CORE-DEC] nome de usuário: escaping idem
+          } else {
+            out.view(std::string_view(fn_kind_name(expression.fn_kind())));
+          }
           out.character('(');
           dump_arguments(expression, out);
           break;

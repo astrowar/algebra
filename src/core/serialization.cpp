@@ -237,7 +237,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
   // [DESERIALIZE-DEPTH] Teto de recursão ANTES de descer: sem isto, entrada
   // aninhada abortava o processo em push_operand (reject_overflow) em vez
   // de devolver nullopt — o canal de falha documentado desta função.
-  // O teto é o mesmo orçamento de construção da AST (512).
+  // O teto é o mesmo orçamento de construção da AST (canal único stack_budget_max_depth()).
   if (depth > internal::stack_budget_max_depth()) return std::nullopt;
   const std::string_view name = parser.read_token();
   if (name.empty()) return std::nullopt;

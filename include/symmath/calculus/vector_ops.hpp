@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "symmath/calculus/differentiate.hpp"   // DiffVar/diff_var — variáveis com ordem
+#include "symmath/calculus/integrate.hpp"       // IntegrationResult/IteratedRange (L-COV line/green)
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"             // FailureKind
@@ -331,5 +332,123 @@ struct QuadraticFormReport {
  * @return Relatório de definitude com assinatura quando calculável.
  */
 SYMMATH_API QuadraticFormReport classify_quadratic_form(const Matrix& symmetric_a);
+
+// --- L-COV (N9a): change_of_variables_2d — |det J| para substituicao de 2 variaveis ---
+// Fatia contida do N9 (docs/design/api_propostas_calculo.md:894, Thm 11.8): substituicao
+// Phi=(X(u,v), Y(u,v)) como List de 2 expressoes; o helper devolve det J SINALIZADO
+// (via jacobian() + determinant() Bareiss/cofatores, com trig_reduce sobre expand quando
+// equivalente — ex.: polares: r*sin²θ + r*cos²θ -> r) e |det J| DECIDIDO apenas quando
+// o determinante reduz a racional (abs exato em Q); caso contrario |det J| e o no formal
+// Abs(det) com abs_decided=false (sinal nao provado — nunca chute). det J PROVADO zero
+// (equivalent(expand(det), 0)) e recusa nomeada 'change_of_variables_singular_jacobian'.
+// Vars exigidas: exatamente 2, de ordem 1 (ordem != 1 recusa nomeada). Recusa de aridade
+// segue o padrao vector_ops (campo nao-List / nº errado). O canal certificado completo
+// ChangeOfVariables (N9b, integracao transformada com status) e residual.
+struct ChangeOfVariables2dResult {
+  Expression det_jacobian;       // det J sinalizado (trig-reduzido quando equivalente); nulo sob recusa
+  Expression abs_det_jacobian;   // |det J|: abs racional decidido OU Abs(det) formal; nulo sob recusa/singular
+  bool abs_decided = false;      // true somente quando |det J| foi decidido em Q (racional)
+  bool det_is_zero = false;      // det J PROVADO zero (Phi degenerada)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+
+  /**
+   * @details Indica se a substituicao produziu determinante sem falha estrutural.
+   * @return True quando failure é None e det_jacobian está presente.
+   */
+  SYMMATH_API bool complete() const {
+    return failure == FailureKind::None && !det_jacobian.is_null();
+  }
+};
+
+/**
+ * @details Calcula det J e |det J| de uma substituicao 2-variavel Phi=(X(u,v), Y(u,v)).
+ * @param substitution List de exatamente 2 expressoes (coordenadas antigas em termos de u,v)
+ * @param vars exatamente 2 DiffVars de ordem 1 (u, v)
+ * @return det J sinalizado e |det J| decidido em Q quando racional, ou recusa nomeada.
+ */
+SYMMATH_API ChangeOfVariables2dResult change_of_variables_2d(
+    const Expression& substitution, const std::initializer_list<DiffVar>& vars);
+/**
+ * @details Sobrecarga vetor de change_of_variables_2d (mesma semantica, vars dinamicas).
+ * @return ChangeOfVariables2dResult produzido pela operação.
+ */
+SYMMATH_API ChangeOfVariables2dResult change_of_variables_2d(
+    const Expression& substitution, const std::vector<DiffVar>& vars);
+
+// --- L-COV (P3): line_integral — integral de linha de campo 2D sobre curva parametrizada ---
+// Reduzida a integral definida 1-D: F=(p,q) em (x,y), curva gamma(s)=(x(s), y(s)) com
+// x(s)/y(s) expressoes no parametro s; integrando = p(gamma(s))·x'(s) + q(gamma(s))·y'(s)
+// por substituicao simultanea + derivacao formal, integrado por integrate_definite em
+// [lower, upper]. O integrando e publicado para conferencia independente (Green). Recusas
+// estruturais nomeadas; falha da integracao propaga em integral.failure (status tipado),
+// nunca e convertida em valor. Curva de 3D / superficie / integral de superficie: residual.
+struct LineIntegralResult {
+  Expression integrand;          // p(gamma(s))·x'(s) + q(gamma(s))·y'(s) (forma construida)
+  IntegrationResult integral;  // integrate_definite(integrand, {parameter, lower, upper})
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;  // recusa ESTRUTURAL; falha de integracao mora em integral
+
+  /**
+   * @details Indica se a integral de linha fechou sem falha estrutural nem de integracao.
+   * @return True quando failure é None e a integral definida tem valor.
+   */
+  SYMMATH_API bool ok() const {
+    return failure == FailureKind::None && integral.failure == FailureKind::None &&
+           !integral.value.is_null();
+  }
+};
+
+/**
+ * @details Calcula a integral de linha de um campo 2D sobre uma curva parametrizada.
+ * @param field List de 2 componentes (p, q) nas variaveis x, y
+ * @param curve List de 2 componentes (x(s), y(s)) no parametro
+ * @param x variavel do campo (primeira coordenada)
+ * @param y variavel do campo (segunda coordenada)
+ * @param parameter variavel do parametro da curva
+ * @param lower limite inferior do parametro
+ * @param upper limite superior do parametro
+ * @return Integrando publicado e integral definida sobre [lower, upper].
+ */
+SYMMATH_API LineIntegralResult line_integral(const Expression& field, const Expression& curve,
+                                             const Expression& x, const Expression& y,
+                                             const Expression& parameter,
+                                             const Expression& lower, const Expression& upper);
+
+// --- L-COV (P3/P5): green_theorem_2d — verificacao de Green num retangulo concreto ---
+// Duas rotas independentes sobre o MESMO retangulo [x0,x1] × [y0,y1] e campo (p,q):
+//   * area: integrate_iterated(scalar_curl_2d(p,q,x,y) = ∂x q - ∂y p, retangulo);
+//   * circulacao: soma de 4 line_integral sobre os lados interpolados CCW (base -> direita
+//     -> topo -> esquerda), cada um com o parametro s em [0,1].
+// verified=true SOMENTE quando ambas as rotas fecham E equivalent(expand(area),
+// expand(circulacao)) prova a igualdade exata. Sem prova, verified=false (ausencia
+// honesta, nao falso-veredito). Regioes nao-retangulares / superficies (Stokes) e
+// volume (Gauss): residual.
+struct GreenTheoremResult {
+  Expression scalar_curl_value;  // ∂x q - ∂y p (publicado para auditoria)
+  Expression area_integral;      // ∬ (∂x q - ∂y p) dA sobre o retangulo
+  Expression circulation;        // ∮ p dx + q dy, CCW, soma dos 4 lados
+  bool verified = false;         // ambas fecharam E equivalencia exata provada
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Verifica o Teorema de Green sobre um retangulo concreto por duas rotas independentes.
+ * @param field List de 2 componentes (p, q) nas variaveis x, y
+ * @param x primeira variavel do campo
+ * @param y segunda variavel do campo
+ * @param x0 limite inferior em x
+ * @param x1 limite superior em x
+ * @param y0 limite inferior em y
+ * @param y1 limite superior em y
+ * @param parameter variavel do parametro dos lados (s in [0,1] internamente)
+ * @return curl escalar, integral de area e circulacao, com verified somente sob prova exata.
+ */
+SYMMATH_API GreenTheoremResult green_theorem_2d(const Expression& field,
+                                                const Expression& x, const Expression& y,
+                                                const Expression& x0, const Expression& x1,
+                                                const Expression& y0, const Expression& y1,
+                                                const Expression& parameter);
 
 }  // namespace symmath

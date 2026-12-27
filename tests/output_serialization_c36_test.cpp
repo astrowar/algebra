@@ -219,6 +219,40 @@ void test_c36_complex_emission_complements() {
 // Por quê: emissão grammar-safe de nomes nus permanece estável; a constante mantém identidade
 // through emissão (nenhum valor fabricado). Imunes à decisão de escaping B-10/D17 — controles
 // positivos válidos.
+// Grupo c36_escaped_names (L-CORE-DEC/B-10, CONTRACT). Por quê: a decisão adotada
+// 2026-12-27 (Decisoes.md §9) fixa que só nomes grammar-safe saem nus em format();
+// qualquer outro texto é citado/escapado. Grammar-safe = token do REPL
+// ([A-Za-z_][A-Za-z0-9_]*), com exceção do sufixo GERADO base#contador (C#1, x#0).
+// Formas citadas são apresentação do dump (DEC-50), não linguagem reparseável.
+void test_c36_escaped_names() {
+  check(format(symbol("x")) == "x" && format(symbol("_x1")) == "_x1" &&
+            format(symbol("theta2")) == "theta2",
+        "ESC1: nomes grammar-safe saem verbatim (inalterados pela decisão)");
+  check(format(symbol(Identifier{"C#1", Identifier::Origin::Generated})) == "C#1" &&
+            format(symbol(Identifier{"x#0", Identifier::Origin::Generated})) == "x#0",
+        "ESC2: sufixo gerado base#contador sai verbatim (exceção D18 documentada)");
+  check_dump_exact(symbol("x y"), "\"x y\"",
+                   "ESC3: espaço torna o nome não-seguro: citado, nunca cru");
+  check_dump_exact(symbol("2x"), "\"2x\"",
+                   "ESC4: dígito inicial é não-seguro (gramática exige letra/_ primeiro)");
+  check_dump_exact(symbol("x-y"), "\"x-y\"",
+                   "ESC5: hífen é não-seguro: citado (não confundível com subtração)");
+  check_dump_exact(symbol("a\"b"), "\"a\\\"b\"",
+                   "ESC6: aspas internas escapam como \\\"");
+  check_dump_exact(symbol("a\\b"), "\"a\\\\b\"",
+                   "ESC7: barra invertida escapa como \\\"");
+  check_dump_exact(symbol("a\nb"), "\"a\\nb\"",
+                   "ESC8: controle LF escapa como \\n (texto de uma linha, sem quebra real)");
+  check_dump_exact(symbol(std::string("a") + static_cast<char>(1) + "b"), "\"a\\x01b\"",
+                   "ESC9: byte de controle vira \\xNN em hex minúsculo");
+  check_dump_exact(symbol(""), "\"\"",
+                   "ESC10: nome vazio não sai como texto invisível: citado vazio");
+  check_dump_exact(custom_function(Identifier{"f g"}, {symbol("x")}), "\"f g\"(x)",
+                   "ESC11: cabeça de função de usuário não-segura também é citada");
+  check_dump_exact(constant("my const"), "\"my const\"",
+                   "ESC12: Constant não-segura segue a mesma regra de Symbol");
+}
+
 void test_c36_safe_names_constants() {
   check(symbol("x").type() == identity_of(AtomicNodeType::Symbol) && format(symbol("x")) == "x",
         "S01: símbolo simples emite seu nome verbatim");
@@ -244,6 +278,7 @@ static int symmath_suite_output_serialization_c36() {
   scenario("c36_canonical_operator_dumps", test_c36_canonical_operator_dumps);
   scenario("c36_complex_emission_complements", test_c36_complex_emission_complements);
   scenario("c36_safe_names_constants", test_c36_safe_names_constants);
+  scenario("c36_escaped_names", test_c36_escaped_names);
   return report("output-serialization c36 valido");
 }
 

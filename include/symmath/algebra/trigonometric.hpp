@@ -95,5 +95,24 @@ SYMMATH_API Expression power_expand(const Expression& expression, bool allow_con
  * @return Forma deninhada onde as guardas autorizam; entrada fiel caso contrário.
  */
 SYMMATH_API Expression powdenest(const Expression& expression, const Assumptions& assumptions);
+/**
+ * @details Desaninha raízes aninhadas `√(a ± b√d)` e `∛(a ± b√d)` somente
+ * com prova exata de sinal/ramo (DEC-02): `a`, `b`, `d` literais racionais,
+ * `d > 0`, `a ≥ 0` e discriminante `a² - b²d` quadrado perfeito racional
+ * (sqrt); para cbrt, além do cubo exato de `a² - d·b²`, o radicando deve
+ * ser provadamente positivo (comparação exata `a²` vs `b²d`, ou
+ * `positive` declarado do radicando, que substitui só essa prova).
+ * Sem prova, a forma permanece fiel: raiz principal `√ ≥ 0` e cbrt
+ * negativa (ramo real, DEC-04) nunca são deninhados por identidade
+ * formal. `Assumptions` nunca substitui as condições exatas de
+ * discriminante/cubo.
+ * @param expression Expressão percorrida recursivamente (Hold/Inactive
+ * inerte, como em `powdenest`).
+ * @param assumptions Hipóteses consultadas só para a prova de positividade
+ * do radicando cúbico.
+ * @return Forma desaninhada onde a prova autoriza; entrada fiel caso
+ * contrário.
+ */
+SYMMATH_API Expression denest_radical(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

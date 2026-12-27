@@ -17,6 +17,10 @@ namespace {
 // silêncio; quem consome lê daqui. Contrato: função pura C1 (estável entre chamadas), positiva
 // em qualquer modo, nunca acima do máximo auditado no host (512). O valor esperado do modo
 // corrente é fixado pelo #if abaixo — ambos os ramos cobertos na execução dos builds canônicos.
+// [L-CORE-DEC] O teto é DERIVADO, não um literal: floor(HWM auditado / frame medido).
+// Estes pins travam a derivação (HWM e frame são as únicas constantes); o valor 512 segue
+// dos HWM auditados atuais (512 × frame de cada modo), e uma nova medição de HWM xtensa
+// só pode entrar trocando a constante de HWM do header.
 void test_contrato_do_accessor() {
   const int first = internal::stack_budget_max_depth();
   const int second = internal::stack_budget_max_depth();
@@ -24,14 +28,22 @@ void test_contrato_do_accessor() {
   check(first > 0, "teto defensivo é positivo em qualquer modo de compilação");
   check(first <= 512,
         "teto nunca excede o máximo auditado no host (512, folga medida do lote CORE-DEPTH-ABORT)");
+  const long long hwm = internal::stack_budget_hwm_bytes();
+  const int frame = internal::stack_budget_frame_bytes_value();
+  check(frame > 0 && hwm == static_cast<long long>(first) * frame,
+        "derivação L-CORE-DEC: HWM auditado == max_depth × frame (valor apertado, sem folga oculta)");
+  check(static_cast<long long>(first) * frame <= hwm &&
+            static_cast<long long>(first + 1) * frame > hwm,
+        "frame × depth <= HWM < frame × (depth+1): teto é o maior inteiro que respeita o HWM");
+  check(internal::stack_budget_frame_bytes() == frame,
+        "stack_budget_frame_bytes() runtime delega à constante constexpr do header (fonte única)");
 #if defined(SYMMATH_NO_EXCEPTIONS) && defined(SYMMATH_NO_IO)
-  // [PROVISÓRIO] Ramo embarcado TEMPORARIAMENTE no teto auditado do host (512): o valor derivado
-  // de bytes-HWM (16) foi medido INSUFICIENTE para cargas legítimas (bisseção falhava até N=128);
-  // recalibração pendente quando a bisseção completar + HWM dinâmico xtensa landear.
-  check(first == 512, "ramo embarcado usa PROVISORIAMENTE o teto auditado (recalibração pendente)");
+  // Ramo embarcado: 512 derivado de HWM 73728 / frame 144 (auditado). Medição dinâmica
+  // xtensa/bisseção segue residual; o valor 512 NÃO é mais um provisório espelhado.
+  check(first == 512, "ramo embarcado devolve 512 derivado do HWM auditado (73728/144)");
 #else
   // Ramo HOST: teto auditado com folga medida pelo lote CORE-DEPTH-ABORT (abortava >=~1859 com 3,4x).
-  check(first == 512, "ramo host devolve o teto auditado (512 níveis)");
+  check(first == 512, "ramo host devolve o teto auditado (512 níveis, 114688/224)");
 #endif
 }
 
@@ -43,6 +55,8 @@ void test_helpers_de_orcamento() {
   check(frame > 0, "frame por nível é positivo em qualquer modo");
   check(internal::stack_budget_reserved_bytes() == static_cast<long long>(depth) * frame,
         "reserved_bytes = max_depth × frame por construção (leitura pronta p/ HWM, sem refazer conta)");
+  check(internal::stack_budget_reserved_bytes() <= internal::stack_budget_hwm_bytes(),
+        "reserved_bytes <= HWM auditado por construção (derivação L-CORE-DEC)");
 }
 
 }  // namespace

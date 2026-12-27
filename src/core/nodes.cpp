@@ -2,13 +2,16 @@
 // Inactive/relacionais/RootOf). PARTICIONAMENTO MECANICO de expression.cpp: mesmo codigo,
 // mesma semantica — apenas unidade de compilacao separada do nucleo aritmetico.
 #include "symmath/core/expression.hpp"
+#include "symmath/core/logic.hpp"
 #include "symmath/core/trap.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <string_view>
+#include <vector>
 
 namespace symmath {
 
@@ -289,6 +292,123 @@ bool is_boolean(const Expression& expression) {
 
 bool bool_value_of(const Expression& expression) {
   return is_boolean(expression) ? expression.node()->boolean_value_ref() : false;
+}
+
+Expression cond_implies(const Expression& antecedent, const Expression& consequent) {
+  return cond_or({cond_not(antecedent), consequent});
+}
+
+namespace {
+
+// Coleta os átomos Relation distintos em ordem de primeira aparição.
+// Devolve false (recusa nomeada) para qualquer nó fora do fragmento:
+// símbolo aritmético, Add/Mul/Pow, Fn, Hold/List, aridade lógica inválida
+// ou Relation com payload lógico (And/Or/Not). Não avalia relações.
+bool collect_logic_atoms(const Expression& expression, std::vector<Expression>& atoms) {
+  if (is_kind(expression.type(), LogicNodeType::Boolean)) return true;
+  if (is_kind(expression.type(), LogicNodeType::Relation)) {
+    const auto kind = relation_kind_of(expression);
+    if (!kind || *kind == RelationKind::And || *kind == RelationKind::Or ||
+        *kind == RelationKind::Not || ast_arg_count(expression) != 2)
+      return false;
+    const bool present = std::any_of(atoms.begin(), atoms.end(),
+                                     [&](const Expression& atom) { return atom == expression; });
+    if (!present) atoms.push_back(expression);
+    return true;
+  }
+  if (is_kind(expression.type(), LogicNodeType::LogicalOp)) {
+    const auto kind = logic_op_of(expression);
+    if (!kind) return false;
+    if (*kind == RelationKind::Not) {
+      if (ast_arg_count(expression) != 1) return false;
+    } else if (*kind == RelationKind::And || *kind == RelationKind::Or) {
+      if (ast_arg_count(expression) < 2) return false;
+    } else {
+      return false;
+    }
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+      if (!collect_logic_atoms(ast_arg_at(expression, i), atoms)) return false;
+    return true;
+  }
+  return false;
+}
+
+bool eval_logic_formula(const Expression& expression, const std::vector<Expression>& atoms,
+                        const std::vector<bool>& assignment) {
+  if (is_kind(expression.type(), LogicNodeType::Boolean)) return bool_value_of(expression);
+  if (is_kind(expression.type(), LogicNodeType::Relation)) {
+    for (std::size_t i = 0; i < atoms.size(); ++i)
+      if (atoms[i] == expression) return assignment[i];
+    return false;  // inalcançável: collect_logic_atoms já registrou todo Relation
+  }
+  // LogicalOp: And/Or/Not — aridades já validadas na coleta.
+  const auto kind = logic_op_of(expression);
+  if (kind && *kind == RelationKind::Not)
+    return !eval_logic_formula(ast_arg_at(expression, 0), atoms, assignment);
+  bool result = (*kind == RelationKind::And);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const bool child = eval_logic_formula(ast_arg_at(expression, i), atoms, assignment);
+    if (*kind == RelationKind::And) {
+      result = result && child;
+    } else if (*kind == RelationKind::Or) {
+      result = result || child;
+    }
+  }
+  return result;
+}
+
+}  // namespace
+
+ValidityResult validate_formula(const Expression& formula, std::size_t assignment_budget) {
+  ValidityResult result;
+  if (formula.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "empty_formula";
+    return result;
+  }
+  std::vector<Expression> atoms;
+  if (!collect_logic_atoms(formula, atoms)) {
+    result.variables_used = static_cast<long long>(atoms.size());
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "not_propositional";
+    return result;
+  }
+  result.variables_used = static_cast<long long>(atoms.size());
+  // Dobra 2^n só enquanto o resultado permanecer <= assignment_budget:
+  // checked_total <= budget/2 antes de dobrar garante doubling sem overflow
+  // (budget é size_t de 64 bits no host; o teto do loop também vale para
+  // n grande). Qualquer interrupção — ou orçamento zero, que nem 2^0 cabe —
+  // significa 2^n > assignment_budget, sem enumerar.
+  bool within_budget = assignment_budget > 0;
+  unsigned long long checked_total = 1;
+  for (std::size_t i = 0; i < atoms.size() && within_budget; ++i) {
+    if (checked_total > assignment_budget / 2ULL) {
+      within_budget = false;
+      break;
+    }
+    checked_total *= 2ULL;
+  }
+  if (!within_budget) {
+    result.failure = FailureKind::ResourceLimit;
+    result.reason = "assignment_budget_exceeded";
+    return result;
+  }
+  const unsigned long long assignments = checked_total;
+  std::vector<bool> assignment(atoms.size());
+  for (unsigned long long mask = 0; mask < assignments; ++mask) {
+    for (std::size_t i = 0; i < atoms.size(); ++i)
+      assignment[i] = ((mask >> i) & 1ULL) != 0;
+    const bool value = eval_logic_formula(formula, atoms, assignment);
+    if (value && !result.satisfiable) result.witness = assignment;
+    if (!value && !result.falsifiable) result.counterexample = assignment;
+    result.satisfiable = result.satisfiable || value;
+    result.falsifiable = result.falsifiable || !value;
+  }
+  result.assignments_checked = static_cast<long long>(assignments);
+  result.tautology = !result.falsifiable;
+  result.contradiction = !result.satisfiable;
+  result.origin = ProofOrigin::ExhaustiveEnumeration;
+  return result;
 }
 
 Expression make_sum(const Expression& term, const Expression& index, const Expression& lower,

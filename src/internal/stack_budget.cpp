@@ -1,4 +1,6 @@
 // stack_budget.cpp — implementação do canal único (ver stack_budget.hpp para DONO e derivação).
+// [L-CORE-DEC] Nenhum número vive aqui: frame e teto são derivados das constantes
+// constexpr do header (HWM auditado / frame medido); recalibrar é trocar o HWM lá.
 #include "internal/stack_budget.hpp"
 
 namespace symmath {
@@ -8,13 +10,7 @@ namespace internal {
  * @details Devolve o tamanho de frame por nível usado na derivação do teto de profundidade.
  * @return Frame por nível, em bytes, para o modo de build atual.
  */
-int stack_budget_frame_bytes() {
-#if defined(SYMMATH_NO_EXCEPTIONS) && defined(SYMMATH_NO_IO)
-  return 144;  // push_operand sob esp-13.2.0 -Os perfil contratual (ledger §8@7c424ce)
-#else
-  return 224;  // push_operand medido -Os x86-64 (-fstack-usage node_build.cpp); proxy documentado
-#endif
-}
+int stack_budget_frame_bytes() { return stack_budget_frame_bytes_value(); }
 
 /**
  * @details Estima o orçamento reservado de pilha do teto de profundidade.

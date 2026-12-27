@@ -26,6 +26,12 @@ Expression X() { return symbol("x"); }
 Expression Y() { return symbol("y"); }
 Expression Z() { return symbol("z"); }
 Expression W() { return symbol("w"); }
+Expression U() { return symbol("u"); }
+Expression Vv() { return symbol("v"); }
+Expression Rr() { return symbol("r"); }
+Expression Th() { return symbol("theta"); }
+Expression Ss() { return symbol("s"); }
+Expression Tt() { return symbol("t"); }
 
 Expression L2(Expression a, Expression b) { return list({a, b}); }
 std::vector<Expression> V3(Expression a, Expression b, Expression c) { return {a, b, c}; }
@@ -413,6 +419,110 @@ static int symmath_suite_calculus_vector_ops() {
         "N8 não-simétrica: quadratic_form_non_symmetric_input");
   check(std::string(definiteness_name(Definiteness::PositiveSemidefinite)) == "positive_semidefinite",
         "N8 [NOME] positive_semidefinite");
+  });
+
+  scenario("l_cov_change_of_variables_2d", [] {
+  // N9a (Thm 11.8): det J via jacobian()+determinant(), |det J| decidido em Q.
+  const Expression u = U(), v = Vv();
+  const Expression linear = L2(make_add({make_mul({number(2), u}), v}),
+                               make_add({u, make_mul({number(3), v})}));
+  ChangeOfVariables2dResult lin = change_of_variables_2d(linear, {diff_var(u), diff_var(v)});
+  check(lin.complete() && format(lin.det_jacobian) == "5" && format(lin.abs_det_jacobian) == "5" &&
+            lin.abs_decided && !lin.det_is_zero,
+        "L-COV linear (2u+v, u+3v): det=5 e |det|=5 decidido em Q");
+  ChangeOfVariables2dResult neg = change_of_variables_2d(L2(u, make_mul({number(-1), v})),
+                                                          {diff_var(u), diff_var(v)});
+  check(neg.complete() && format(neg.det_jacobian) == "-1" && format(neg.abs_det_jacobian) == "1" &&
+            neg.abs_decided,
+        "L-COV det negativo: det=-1, |det|=1 (sinal vira abs, nao chute)");
+  // Polares: det = r*sin²θ + r*cos²θ — trig_reduce sobre expand prova == r; sinal de r
+  // nao e provado, logo |det| fica Abs(r) formal com abs_decided=false (honesto).
+  const Expression r = Rr(), th = Th();
+  const Expression polar = L2(make_mul({r, make_fn(FnKind::Cos, {th})}),
+                              make_mul({r, make_fn(FnKind::Sin, {th})}));
+  ChangeOfVariables2dResult pol = change_of_variables_2d(polar, {diff_var(r), diff_var(th)});
+  check(pol.complete() && format(pol.det_jacobian) == "r" && format(pol.abs_det_jacobian) == "abs(r)" &&
+            !pol.abs_decided,
+        "L-COV polares: det=r (trig_reduce provado), |det|=Abs(r) formal sinalizado");
+  // Singular: Phi=(u,u) tem det PROVADO 0 — recusa nomeada, nunca |det|=0 silencioso.
+  ChangeOfVariables2dResult sing = change_of_variables_2d(L2(u, u), {diff_var(u), diff_var(v)});
+  check(!sing.complete() && sing.failure == FailureKind::InvalidArgument &&
+            lit_eq(sing.reason, "change_of_variables_singular_jacobian") && sing.det_is_zero,
+        "L-COV singular (u,u): change_of_variables_singular_jacobian com det_is_zero");
+  // Recusas de aridade/ordem nomeadas.
+  check(lit_eq(change_of_variables_2d(linear, {diff_var(u)}).reason,
+               "change_of_variables_needs_two_vars"),
+        "L-COV vars != 2: change_of_variables_needs_two_vars");
+  check(lit_eq(change_of_variables_2d(u, {diff_var(u), diff_var(v)}).reason,
+               "change_of_variables_needs_two_components"),
+        "L-COV substituicao escalar: change_of_variables_needs_two_components");
+  check(lit_eq(change_of_variables_2d(linear, {diff_var(u, number(2)), diff_var(v)}).reason,
+               "change_of_variables_needs_first_order_vars"),
+        "L-COV ordem != 1: change_of_variables_needs_first_order_vars");
+  const char* literals[] = {"change_of_variables_needs_two_components",
+                            "change_of_variables_needs_two_vars",
+                            "change_of_variables_needs_first_order_vars",
+                            "change_of_variables_singular_jacobian",
+                            "line_integral_needs_two_components", "line_integral_variable_null",
+                            "green_theorem_bound_null"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV: todos os literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_line_integral", [] {
+  // Retilineo: F=(x,y), gamma(t)=(t, t²), t em [0,1]: integrando t + 2t³, integral = 1.
+  const Expression x = X(), y = Y(), t = Tt();
+  LineIntegralResult straight = line_integral(L2(x, y), L2(t, make_pow(t, number(2))), x, y, t,
+                                              number(0), number(1));
+  check(straight.ok() && format(straight.integral.value) == "1" &&
+            equivalent(expand(straight.integrand),
+                       expand(make_add({t, make_mul({number(2), make_pow(t, number(3))})}))),
+        "L-COV linha reta: integrando t+2t³ e integral 1 (conferido por expand)");
+  // Circulo unitario CCW: F=(-y,x), gamma=(cos t, sin t): integrando sin²+cos² ≡ 1, integral 2π.
+  LineIntegralResult circle = line_integral(
+      L2(make_mul({number(-1), y}), x),
+      L2(make_fn(FnKind::Cos, {t}), make_fn(FnKind::Sin, {t})), x, y, t, number(0),
+      make_mul({number(2), constant("pi")}));
+  check(circle.ok() && format(circle.integral.value) == "mul(2,pi)" &&
+            equivalent(expand(circle.integrand), number(1)),
+        "L-COV circulo: circulacao 2π com integrando ≡ 1 provado");
+  check(lit_eq(line_integral(list({x}), L2(t, t), x, y, t, number(0), number(1)).reason,
+               "line_integral_needs_two_components"),
+        "L-COV campo de 1 componente: line_integral_needs_two_components");
+  check(lit_eq(line_integral(L2(x, y), L2(t, t), x, y, Expression(), number(0), number(1)).reason,
+               "line_integral_variable_null"),
+        "L-COV parametro nulo: line_integral_variable_null");
+  });
+
+  scenario("l_cov_green_theorem_2d", [] {
+  // Green num retangulo concreto por DUAS rotas independentes (area vs circulacao).
+  const Expression x = X(), y = Y(), s = Ss();
+  const Expression field = L2(make_mul({number(-1), y}), x);  // p=-y, q=x; curl escalar = 2
+  GreenTheoremResult unit = green_theorem_2d(field, x, y, number(0), number(1), number(0),
+                                             number(1), s);
+  // Valores conferidos por equivalent(expand) — a circulacao e soma das 4 integrais de
+  // lado (forma composicional), nao um numeral canonizado: a PROVA e a equivalencia.
+  check(unit.verified && equivalent(expand(unit.scalar_curl_value), number(2)) &&
+            equivalent(expand(unit.area_integral), number(2)) &&
+            equivalent(expand(unit.circulation), number(2)),
+        "L-COV Green [0,1]² (-y,x): curl=2, area=2 e circulacao=2, verified por equivalent(expand)");
+  GreenTheoremResult wide = green_theorem_2d(field, x, y, number(0), number(2), number(0),
+                                             number(1), s);
+  check(wide.verified && equivalent(expand(wide.area_integral), number(4)) &&
+            equivalent(expand(wide.circulation), number(4)),
+        "L-COV Green [0,2]×[0,1] (-y,x): area=4 e circulacao=4 (depende da area, nao de unidade)");
+  // Segundo caso nao-trivial com ambos os lados ZERO (nao e palpite de sinal):
+  // p=x², q=y³ => ∂x q - ∂y p = 0; circulacao tambem 0 por cancelamento dos lados.
+  GreenTheoremResult zero = green_theorem_2d(L2(make_pow(x, number(2)), make_pow(y, number(3))),
+                                             x, y, number(0), number(1), number(0), number(1), s);
+  check(zero.verified && equivalent(expand(zero.scalar_curl_value), number(0)) &&
+            equivalent(expand(zero.area_integral), number(0)) &&
+            equivalent(expand(zero.circulation), number(0)),
+        "L-COV Green (x²,y³): curl=0, area=0 e circulacao=0 — cancelamento dos lados provado");
+  check(lit_eq(green_theorem_2d(field, x, y, Expression(), number(1), number(0), number(1), s).reason,
+               "green_theorem_bound_null"),
+        "L-COV Green limite nulo: green_theorem_bound_null");
   });
 
   return report("operacoes vetoriais multivariadas (N1/N2/N10/N8) validadas contra GT Wolfram");

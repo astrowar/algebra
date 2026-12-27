@@ -7,6 +7,7 @@
 #include "harness.hpp"
 
 #include "internal/stack_budget.hpp"   // canal ÚNICO do teto de profundidade (D4): leitura direta, sem espelho manual
+#include <symmath/core/logic.hpp>       // [L-VALIDATE] validate_formula sobre nós lógicos existentes
 
 #include <cmath>
 #include <string>
@@ -309,6 +310,73 @@ void test_copy_move_por_payload() {
   check(copied_fn.fn_kind() == FnKind::Sin, "copy Fn: fn_kind preservado");
 }
 
+// [L-VALIDATE] validate_formula: enumeração exaustiva sobre átomos Relation
+// distintos (cond_and/or/not + boolean_literal). Implicação é codificação
+// ¬a ∨ b (cond_implies), sem nó novo. Recusas nomeadas: orçamento e
+// não-proposicional; nenhuma alega veredito sem enumeração completa.
+void test_validate_formula_lvalidate() {
+  const Expression p = cond_equal(X(), N(1));
+  const Expression q = cond_less(Y(), N(0));
+  // Tautologia: (p ∨ ¬p) -> true, via cond_implies; também p ∨ ¬p puro.
+  const ValidityResult taut = validate_formula(cond_implies(cond_or({p, cond_not(p)}), boolean_literal(true)));
+  check(taut.failure == FailureKind::None && taut.reason == nullptr && taut.tautology && !taut.falsifiable &&
+            taut.satisfiable && !taut.contradiction,
+        "L-VALIDATE: (p or not p) -> true é tautologia decidida");
+  check(taut.assignments_checked == 2 && taut.variables_used == 1 && taut.counterexample.empty() &&
+            taut.witness.size() == 1 && taut.witness[0] == false &&
+            taut.origin == ProofOrigin::ExhaustiveEnumeration,
+        "L-VALIDATE: tautologia enumera 2^1 atribuições, origem ExhaustiveEnumeration");
+  check(validate_formula(cond_or({p, cond_not(p)})).tautology,
+        "L-VALIDATE: p or not p é tautologia");
+  // Contradição: p ∧ ¬p — nenhuma atribuição satisfaz.
+  const ValidityResult contra = validate_formula(cond_and({p, cond_not(p)}));
+  check(contra.failure == FailureKind::None && contra.contradiction && contra.falsifiable &&
+            !contra.satisfiable && !contra.tautology && contra.assignments_checked == 2 &&
+            contra.counterexample.size() == 1 && !contra.counterexample[0],
+        "L-VALIDATE: p and not p é contradição, primeiro contraexemplo p=false");
+  // Contingente: p ∧ q — satisfaz e falsifica; witnesses em ordem de máscara.
+  const ValidityResult contingent = validate_formula(cond_and({p, q}));
+  check(!contingent.tautology && !contingent.contradiction && contingent.satisfiable &&
+            contingent.falsifiable && contingent.assignments_checked == 4 && contingent.variables_used == 2,
+        "L-VALIDATE: p and q é contingente (2 átomos, 4 atribuições)");
+  check(contingent.counterexample.size() == 2 && !contingent.counterexample[0] &&
+            !contingent.counterexample[1] && contingent.witness.size() == 2 && contingent.witness[0] &&
+            contingent.witness[1],
+        "L-VALIDATE: contingente tem contraexemplo {false,false} e witness {true,true}");
+  // Implicação: p -> q é falso só com p=true,q=false.
+  const ValidityResult impl = validate_formula(cond_implies(p, q));
+  check(!impl.tautology && impl.falsifiable && impl.counterexample.size() == 2 &&
+            impl.counterexample[0] && !impl.counterexample[1],
+        "L-VALIDATE: p -> q falsifica apenas em {p=true,q=false}");
+  // Literal booleano: 0 átomos, 1 atribuição.
+  const ValidityResult lit = validate_formula(boolean_literal(true));
+  check(lit.tautology && lit.assignments_checked == 1 && lit.variables_used == 0,
+        "L-VALIDATE: boolean_literal(true) é tautologia com 0 átomos");
+  // Orçamento: 2 átomos (4 atribuições) com budget 3 recusa nomeada, sem alegar veredito.
+  const ValidityResult over = validate_formula(cond_and({p, q}), 3);
+  check(over.failed() && over.failure == FailureKind::ResourceLimit &&
+            std::string(over.reason) == "assignment_budget_exceeded" && over.assignments_checked == 0 &&
+            !over.tautology && !over.falsifiable && over.origin == ProofOrigin::Unverified &&
+            over.variables_used == 2,
+        "L-VALIDATE: budget 3 < 2^2 recusa assignment_budget_exceeded");
+  const ValidityResult over0 = validate_formula(p, 0);
+  check(over0.failed() && std::string(over0.reason) == "assignment_budget_exceeded",
+        "L-VALIDATE: budget 0 recusa qualquer fórmula");
+  // Não-proposicional: símbolo solto, aritmética e nó fora do fragmento.
+  const ValidityResult nonprop = validate_formula(cond_and({p, X()}));
+  check(nonprop.failed() && nonprop.failure == FailureKind::InvalidArgument &&
+            std::string(nonprop.reason) == "not_propositional" && nonprop.origin == ProofOrigin::Unverified,
+        "L-VALIDATE: cond_and com símbolo solto recusa not_propositional");
+  check(std::string(validate_formula(add({X(), N(1)})).reason) == "not_propositional",
+        "L-VALIDATE: Add não é fórmula proposicional");
+  const ValidityResult empty = validate_formula(Expression());
+  check(empty.failed() && std::string(empty.reason) == "empty_formula",
+        "L-VALIDATE: fórmula nula recusa empty_formula");
+  // cond_implies é exatamente ¬a ∨ b, sem nó novo.
+  check(cond_implies(p, q) == cond_or({cond_not(p), q}),
+        "L-VALIDATE: cond_implies codifica ¬a ∨ b");
+}
+
 static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
   scenario("builders_e_operadores", test_builders_operadores);
@@ -326,6 +394,7 @@ static int symmath_suite_core_expression() {
   scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);
   scenario("node_budget_union", test_node_budget_union);
   scenario("copy_move_por_payload", test_copy_move_por_payload);
+  scenario("validate_formula_lvalidate", test_validate_formula_lvalidate);
   return report("core-expression valida");
 }
 

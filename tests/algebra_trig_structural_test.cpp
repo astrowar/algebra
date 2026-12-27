@@ -185,6 +185,58 @@ void test_powdenest_cf16() {
         "simplify: (x*y)^1/2 não gera candidata deninhada sem hipóteses");
 }
 
+// [L-DEC02] denest_radical: desaninhamento só com prova exata de sinal/ramo
+// (DEC-02, Decisoes.md §9). Pegadinhas 20 #4/#5/#6: o sinal trocado nunca
+// deninha; cbrt de radicando negativo fica fiel no ramo principal.
+void test_denest_radical_dec02() {
+  const Assumptions none;
+  const Expression sqrt6 = sqrt(number(6));
+  // √(5 - 2√6) = √3 - √2 (a=5,b=-2,d=6: Δ=1 quadrado perfeito, x=3,y=2).
+  const Expression nested_sqrt = sqrt(add({number(5), mul({number(-2), sqrt6})}));
+  check(denest_radical(nested_sqrt, none) == add({sqrt(number(3)), mul({number(-1), sqrt(number(2))})}),
+        "L-DEC02: sqrt(5-2*sqrt(6)) = sqrt(3)-sqrt(2) (pegadinha #4)");
+  check(denest_radical(sqrt(add({number(5), mul({number(2), sqrt6})})), none) ==
+            add({sqrt(number(3)), sqrt(number(2))}),
+        "L-DEC02: sqrt(5+2*sqrt(6)) = sqrt(3)+sqrt(2) (sinal b>0)");
+  // Sem prova: Δ não-quadrado perfeito (√(5-√6): Δ=19) e d≤0 ficam fiéis.
+  check(denest_radical(sqrt(add({number(5), mul({number(-1), sqrt6})})), none) ==
+            sqrt(add({number(5), mul({number(-1), sqrt6})})),
+        "L-DEC02: sqrt(5-sqrt(6)) intacto (Δ=19 não quadrado perfeito)");
+  check(denest_radical(sqrt(add({number(1), sqrt(number(-2))})), none) ==
+            sqrt(add({number(1), sqrt(number(-2))})),
+        "L-DEC02: sqrt(1+sqrt(-2)) intacto (d<0, ramo complexo)");
+  // √(8+4√3) = √6+√2 (Δ=16): deninha mesmo sem Assumptions (prova literal).
+  check(denest_radical(sqrt(add({number(8), mul({number(4), sqrt(number(3))})})), none) ==
+            add({sqrt(number(6)), sqrt(number(2))}),
+        "L-DEC02: sqrt(8+4*sqrt(3)) = sqrt(6)+sqrt(2)");
+  // HoldAll é inerte, como powdenest.
+  check(denest_radical(hold(HoldKind::All, {nested_sqrt}), none) == hold(HoldKind::All, {nested_sqrt}),
+        "L-DEC02: HoldAll inerte em denest_radical");
+  // ∛(2+√5) = 1/2 + √5/2 (radicando >0 provado: 2²<... b²d=5>4, prova exata).
+  const Expression cbrt_plus = pow(add({number(2), sqrt(number(5))}), rational(1, 3));
+  check(denest_radical(cbrt_plus, none) ==
+            add({rational(1, 2), mul({rational(1, 2), sqrt(number(5))})}),
+        "L-DEC02: cbrt(2+sqrt(5)) = 1/2 + sqrt(5)/2 (radicando positivo)");
+  // ∛(2-√5) tem radicando negativo: ramo principal não é real — fiel.
+  const Expression cbrt_minus = pow(add({number(2), mul({number(-1), sqrt(number(5))})}), rational(1, 3));
+  check(denest_radical(cbrt_minus, none) == cbrt_minus,
+        "L-DEC02: cbrt(2-sqrt(5)) intacto (radicando negativo, ramo principal)");
+  // Cubo exato de racional positivo: ∛(8) = 2; ∛(-8) fica fiel (principal).
+  check(denest_radical(pow(number(8), rational(1, 3)), none) == number(2),
+        "L-DEC02: cbrt(8) = 2 (cubo perfeito positivo)");
+  check(denest_radical(pow(number(-8), rational(1, 3)), none) == pow(number(-8), rational(1, 3)),
+        "L-DEC02: cbrt(-8) intacto (raiz real é convenção distinta de DEC-04)");
+  // ∛(9-4√5) = 3/2 - √5/2 (norma 81-80=1 cubo; radicando >0 por 81>80).
+  const Expression cbrt_nine = pow(add({number(9), mul({number(-4), sqrt(number(5))})}), rational(1, 3));
+  check(denest_radical(cbrt_nine, none) ==
+            add({rational(3, 2), mul({rational(-1, 2), sqrt(number(5))})}),
+        "L-DEC02: cbrt(9-4*sqrt(5)) = 3/2 - sqrt(5)/2 (radicando positivo por 81>80)");
+  // Sem cubo exato da norma: ∛(2+√2) fica fiel (a²-db² = 4-2=2 não cubo).
+  const Expression cbrt_no = pow(add({number(2), sqrt(number(2))}), rational(1, 3));
+  check(denest_radical(cbrt_no, none) == cbrt_no,
+        "L-DEC02: cbrt(2+sqrt(2)) intacto (norma 2 não cubo perfeito)");
+}
+
 // [T-08] Pin do documento consolidado docs/simplification_hypotheses.md:
 // cada família gated é exercida COM e SEM a hipótese, na mesma regra —
 // sem hipótese a entrada fica intacta (ausência honesta), nunca uma forma
@@ -999,6 +1051,7 @@ static int symmath_suite_algebra_trig_structural() {
   });
   scenario("power_e_complex", test_power_e_complex);
   scenario("powdenest_cf16", test_powdenest_cf16);
+  scenario("denest_radical_dec02", test_denest_radical_dec02);
   scenario("hipoteses_doc_t08", test_simplification_hypotheses_doc_pin);
   scenario("complex_aritmetica_literal", test_complex_aritmetica_literal);
   scenario("complex_potencias_e_simpl", test_complex_potencias_e_simplificacao);

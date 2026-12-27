@@ -413,6 +413,25 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "square_free_decomposition"},
     {FailureFamily::Algebra, FailureKind::NotSupported, "square_free_scalar_quotient_failed",
      "square_free_decomposition"},
+
+    // --- calculus/vector_ops: L-COV fatia contida (N9a |det J| 2-var, integral de linha, Green 2D) ---
+    // Append-only no fim da tabela: InvalidArgument = entrada estrutural fora do dominio
+    // (substituicao/curva/campo com aridade != 2, vars != 2, ordem != 1, variavel/limite nulo);
+    // singular = det J PROVADO zero (Phi degenerada, recusada nomeada, nunca |det|=0 silencioso).
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_two_components",
+     "change_of_variables_2d"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_two_vars",
+     "change_of_variables_2d"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_needs_first_order_vars",
+     "change_of_variables_2d"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "change_of_variables_singular_jacobian",
+     "change_of_variables_2d"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "line_integral_needs_two_components",
+     "line_integral, green_theorem_2d"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "line_integral_variable_null",
+     "line_integral"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "green_theorem_bound_null",
+     "green_theorem_2d"},
 };
 
 /**

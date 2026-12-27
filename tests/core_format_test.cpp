@@ -134,6 +134,18 @@ void test_cpl07_controles_i_opaco() {
         "CPL-07 D-complex-6 FIXADO: (x+i)(x−i) ≡ x²+1 em equivalent() (canon dobra I²=-1)");
   check(complex_number(number(3), number(0)).type() == identity_of(NumericNodeType::Complex),
         "CPL-07: complex_number(3,0) permanece Nó Complex (colapso = transform, não fábrica)");
+  // [L-DEC02] Fold I²=-1 só do átomo TIPADO: potências do i tipado colapsam,
+  // mas symbol("i") opaco jamais colapsa com imaginary_unit() nem com -1.
+  check(equivalent(pow(imaginary_unit(), number(2)), number(-1)),
+        "L-DEC02: I² ≡ -1 para imaginary_unit() tipado (fold em poly_canon)");
+  check(equivalent(pow(imaginary_unit(), number(4)), number(1)),
+        "L-DEC02: I⁴ ≡ 1 para imaginary_unit() tipado");
+  check(!equivalent(pow(symbol("i"), number(2)), number(-1)),
+        "L-DEC02: symbol(\"i\")² NÃO colapsa com -1 (átomo opaco, DEC-02=A)");
+  check(!equivalent(make_mul({make_add({x, symbol("i")}),
+                              make_add({x, mul({number(-1), symbol("i")})})}),
+                    make_add({pow(x, number(2)), number(1)})),
+        "L-DEC02: (x+symbol(\"i\"))(x-symbol(\"i\")) NÃO ≡ x²+1 (sem colapso de tipos)");
 }
 
 // --- Grupos SHC-186 ------------------------------------------------------------------------------

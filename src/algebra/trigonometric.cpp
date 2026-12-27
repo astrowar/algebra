@@ -7,6 +7,7 @@
 #include "symmath/algebra/trigonometric.hpp"
 
 #include "internal/poly_canon.hpp"
+#include "internal/rat_detail.hpp"  // [DEC-02] detail::rational_nth_root: raízes exatas de Q
 #include "internal/fn_catalog.hpp"
 #include "symmath/algebra/expand.hpp"
 #include "symmath/core/assumptions.hpp"
@@ -1314,6 +1315,270 @@ Expression powdenest_tree(const Expression& expr, const Assumptions& assume) {
   return base;
 }
 
+// --- [DEC-02] Desaninhamento sqrt/cbrt só com prova de sinal/ramo -------------------
+// √ (a ± b√d) = √x ± √y com x+y = a e 4xy = b²d: discriminante a²-b²d
+// quadrado perfeito racional e x,y ≥ 0 (a ≥ 0). O sinal segue b e a ordem
+// x ≥ y, logo o resultado é ≥ 0 (ramo principal). ∛(a ± b√d) = u + v√d
+// exige cubo exato de a²-d·b² e radicando provadamente positivo (ramo
+// principal só é real positivo); cubo negativo fica fiel. Sem as provas
+// exatas, a forma permanece intacta.
+constexpr long long kDenestRootBudget = 512;
+
+std::optional<Rational> exact_nth_root_rational(const Rational& value, unsigned degree) {
+  if (value.is_negative()) {
+    if (degree % 2U == 0U) return std::nullopt;
+    const auto root = detail::rational_nth_root(canon_rat_neg(value), degree, kDenestRootBudget);
+    return root ? std::optional<Rational>(canon_rat_neg(*root)) : std::nullopt;
+  }
+  return detail::rational_nth_root(value, degree, kDenestRootBudget);
+}
+
+Expression sqrt_of_rational(const Rational& value) {
+  if (const auto root = exact_nth_root_rational(value, 2)) return canon_rat_expr(*root);
+  return make_pow(canon_rat_expr(value), rational(1, 2));
+}
+
+Expression neg_sqrt_of_rational(const Rational& value) {
+  if (const auto root = exact_nth_root_rational(value, 2)) return canon_rat_expr(canon_rat_neg(*root));
+  return make_mul({number(-1), make_pow(canon_rat_expr(value), rational(1, 2))});
+}
+
+bool parse_sqrt_term(const Expression& term, Rational& coefficient, Rational& d_out) {
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+    const auto exponent = ast_arg_at(term, 1).try_rational();
+    const auto d = ast_arg_at(term, 0).try_rational();
+    if (exponent && *exponent == Rational(1, 2) && d) {
+      coefficient = Rational(1);
+      d_out = *d;
+      return true;
+    }
+    return false;
+  }
+  if (term.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(term) < 2) return false;
+  Rational coefficient_product = Rational(1);
+  bool saw_sqrt = false;
+  for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+    const Expression factor = ast_arg_at(term, i);
+    if (const auto literal = factor.try_rational()) {
+      coefficient_product = canon_rat_mul(coefficient_product, *literal);
+      continue;
+    }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      const auto d = ast_arg_at(factor, 0).try_rational();
+      if (!saw_sqrt && exponent && *exponent == Rational(1, 2) && d) {
+        saw_sqrt = true;
+        d_out = *d;
+        continue;
+      }
+    }
+    return false;
+  }
+  if (!saw_sqrt) return false;
+  coefficient = coefficient_product;
+  return true;
+}
+
+bool parse_radicand_add(const Expression& base, Rational& a, Rational& b, Rational& d) {
+  if (base.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(base) != 2) return false;
+  const Expression first = ast_arg_at(base, 0);
+  const Expression second = ast_arg_at(base, 1);
+  if (const auto literal = first.try_rational()) {
+    Rational coefficient;
+    Rational inner;
+    if (!parse_sqrt_term(second, coefficient, inner) || coefficient.is_zero()) return false;
+    a = *literal;
+    b = coefficient;
+    d = inner;
+    return true;
+  }
+  if (const auto literal = second.try_rational()) {
+    Rational coefficient;
+    Rational inner;
+    if (!parse_sqrt_term(first, coefficient, inner) || coefficient.is_zero()) return false;
+    a = *literal;
+    b = coefficient;
+    d = inner;
+    return true;
+  }
+  return false;
+}
+
+std::optional<Expression> denest_sqrt_node(const Expression& node) {
+  if (const auto literal = ast_arg_at(node, 0).try_rational()) {
+    if (literal->sign() >= 0)
+      if (const auto root = exact_nth_root_rational(*literal, 2)) return canon_rat_expr(*root);
+    return std::nullopt;
+  }
+  Rational a, b, d;
+  if (!parse_radicand_add(ast_arg_at(node, 0), a, b, d) || d.sign() <= 0) return std::nullopt;
+  if (const auto inner_root = exact_nth_root_rational(d, 2)) {
+    // √d racional: o radicando vira um racional; só a raiz perfeita desaninha.
+    const Rational outer_value = canon_rat_add(a, canon_rat_mul(b, *inner_root));
+    if (outer_value.sign() < 0) return std::nullopt;
+    return sqrt_of_rational(outer_value);
+  }
+  if (a.sign() < 0) return std::nullopt;
+  const Rational discriminant =
+      canon_rat_sub(canon_rat_mul(a, a), canon_rat_mul(canon_rat_mul(b, b), d));
+  if (discriminant.sign() < 0) return std::nullopt;
+  const auto sqrt_discriminant = exact_nth_root_rational(discriminant, 2);
+  if (!sqrt_discriminant) return std::nullopt;
+  const auto half = [&](const Rational& value) { return canon_rat_div(value, Rational(2)); };
+  const auto x = half(canon_rat_add(a, *sqrt_discriminant));
+  const auto y = half(canon_rat_sub(a, *sqrt_discriminant));
+  if (!x || !y || x->sign() < 0 || y->sign() < 0) return std::nullopt;
+  if (b.sign() > 0) return make_add({sqrt_of_rational(*x), sqrt_of_rational(*y)});
+  return make_add({sqrt_of_rational(*x), neg_sqrt_of_rational(*y)});  // x ≥ y: resultado ≥ 0
+}
+
+bool radicand_positive_proof(const Rational& a, const Rational& b, const Rational& d) {
+  const Rational a_sq = canon_rat_mul(a, a);
+  const Rational b_sq_d = canon_rat_mul(canon_rat_mul(b, b), d);
+  if (b.sign() > 0) return a.sign() >= 0 || b_sq_d > a_sq;
+  if (b.sign() < 0) return a.sign() > 0 && a_sq > b_sq_d;
+  return a.sign() > 0;
+}
+
+std::vector<long long> positive_divisors(long long n) {
+  std::vector<long long> divisors;
+  if (n <= 0) return divisors;
+  for (long long i = 1; i <= n / i; ++i) {
+    if (n % i == 0) {
+      divisors.push_back(i);
+      if (i != n / i) divisors.push_back(n / i);
+    }
+  }
+  return divisors;
+}
+
+std::optional<Expression> denest_cbrt_node(const Expression& node, const Assumptions& assume) {
+  const Expression base = ast_arg_at(node, 0);
+  if (const auto literal = base.try_rational()) {
+    // Cubo perfeito positivo é a raiz principal; negativo fica fiel.
+    if (literal->sign() > 0)
+      if (const auto root = exact_nth_root_rational(*literal, 3)) return canon_rat_expr(*root);
+    return std::nullopt;
+  }
+  Rational a, b, d;
+  if (!parse_radicand_add(base, a, b, d) || d.sign() <= 0) return std::nullopt;
+  if (const auto inner_root = exact_nth_root_rational(d, 2)) {
+    const Rational outer_value = canon_rat_add(a, canon_rat_mul(b, *inner_root));
+    // Só o cubo de racional positivo é a raiz principal (real); negativo fica fiel.
+    if (outer_value.sign() > 0)
+      if (const auto root = exact_nth_root_rational(outer_value, 3)) return canon_rat_expr(*root);
+    return make_pow(canon_rat_expr(outer_value), rational(1, 3));
+  }
+  if (!radicand_positive_proof(a, b, d) && !assume.has_positive(base)) return std::nullopt;
+  const Rational norm = canon_rat_sub(canon_rat_mul(a, a), canon_rat_mul(d, canon_rat_mul(b, b)));
+  const auto m = exact_nth_root_rational(norm, 3);
+  if (!m) return std::nullopt;
+  // u resolve 4u³ - 3mu - a = 0 (de (u+v√d)³ = a+b√d e u²-dv² = m).
+  // Limpa denominadores: C3 u³ + C1 u + C0 = 0 com C inteiro; raiz racional
+  // r/s tem r | C0 e s | C3 (teorema da raiz racional) — enumera-se só isso.
+  const Integer da = a.denominator();
+  const Integer dm = m->denominator();
+  const Integer c3_int = Integer(4) * da * dm;
+  const Integer c1_int = Integer(-3) * m->numerator() * da;
+  const Integer c0_int = Integer(-1) * a.numerator() * dm;
+  if (!c3_int.fits_long_long() || !c0_int.fits_long_long() || !c1_int.fits_long_long())
+    return std::nullopt;
+  const long long c3 = c3_int.to_long_long();
+  const long long c1 = c1_int.to_long_long();
+  const long long c0 = c0_int.to_long_long();
+  std::vector<long long> numerators;
+  if (c0 == 0) {
+    numerators.push_back(0);
+  } else {
+    for (const long long divisor : positive_divisors(c0 < 0 ? -c0 : c0)) {
+      numerators.push_back(divisor);
+      numerators.push_back(-divisor);
+    }
+  }
+  for (const long long numerator : numerators) {
+    for (const long long denominator : positive_divisors(c3 < 0 ? -c3 : c3)) {
+      const Rational u(numerator, denominator);
+      const Rational u2 = canon_rat_mul(u, u);
+      const Rational poly = canon_rat_add(
+          canon_rat_add(canon_rat_mul(Rational(c3), canon_rat_mul(u2, u)),
+                        canon_rat_mul(Rational(c1), u)),
+          Rational(c0));
+      if (!poly.is_zero()) continue;
+      const auto v_squared = canon_rat_div(canon_rat_sub(u2, *m), d);
+      if (!v_squared || v_squared->sign() < 0) continue;
+      const auto v_abs = exact_nth_root_rational(*v_squared, 2);
+      if (!v_abs) continue;
+      const std::vector<Rational> v_candidates =
+          v_abs->is_zero() ? std::vector<Rational>{Rational(0)}
+                           : std::vector<Rational>{*v_abs, canon_rat_neg(*v_abs)};
+      for (const Rational& v : v_candidates) {
+        const Rational v2 = canon_rat_mul(v, v);
+        const Rational first_part = canon_rat_add(canon_rat_mul(u2, u),
+                                                  canon_rat_mul(canon_rat_mul(Rational(3), u),
+                                                                canon_rat_mul(v2, d)));
+        const Rational second_part = canon_rat_add(canon_rat_mul(canon_rat_mul(Rational(3), u2), v),
+                                                   canon_rat_mul(d, canon_rat_mul(v2, v)));
+        if (first_part != a || second_part != b) continue;
+        if (v.is_zero()) return canon_rat_expr(u);
+        const Expression sqrt_d = make_pow(canon_rat_expr(d), rational(1, 2));
+        if (u.is_zero()) return make_mul({canon_rat_expr(v), sqrt_d});
+        return make_add({canon_rat_expr(u), make_mul({canon_rat_expr(v), sqrt_d})});
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+Expression denest_radical_tree(const Expression& expr, const Assumptions& assume) {
+  if (expr.is_null()) return expr;
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;
+        case EvaluationNodeType::Hold: {
+          std::vector<Expression> children;
+          bool changed = false;
+          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+            const Expression arg = ast_arg_at(expr, i);
+            const Expression next = hold_child_evaluated(expr, i) ? denest_radical_tree(arg, assume) : arg;
+            changed = changed || next != arg;
+            children.push_back(next);
+          }
+          return changed ? rebuild_with(expr, children) : expr;
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
+    const Expression next = denest_radical_tree(arg, assume);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
+    const auto exponent = ast_arg_at(base, 1).try_rational();
+    if (exponent && *exponent == Rational(1, 2))
+      if (const auto hit = denest_sqrt_node(base)) return *hit;
+    if (exponent && *exponent == Rational(1, 3))
+      if (const auto hit = denest_cbrt_node(base, assume)) return *hit;
+  }
+  return base;
+}
+
 }  // namespace
 
 /**
@@ -1357,6 +1622,17 @@ Expression power_expand(const Expression& expression, bool allow_conditional) {
  */
 Expression powdenest(const Expression& expression, const Assumptions& assumptions) {
   return powdenest_tree(expression, assumptions);
+}
+
+/**
+ * @details Desaninha `√(a ± b√d)` e `∛(a ± b√d)` só com prova exata de
+ * sinal/ramo (DEC-02); ver o header para o contrato.
+ * @param expression Expressão percorrida.
+ * @param assumptions Hipóteses só para positividade do radicando cúbico.
+ * @return Resultado de denest_radical_tree; entrada fiel sem prova.
+ */
+Expression denest_radical(const Expression& expression, const Assumptions& assumptions) {
+  return denest_radical_tree(expression, assumptions);
 }
 
 }  // namespace symmath
