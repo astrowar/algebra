@@ -37,13 +37,25 @@
         "SYMMATH_EMBEDDED_PROFILE": "ON",
         "SYMMATH_LTO": "ON",
         "SYMMATH_MOLD_LINKER": "ON"
+    }
+    },
+    {
+      "name": "host-sanitize",
+      "displayName": "Sanitizers (ASan+UBSan, Debug) — gate Q-01",
+      "description": "Gate persistente de sanitizers: Debug + ASan/UBSan (sem cobertura; use build-asan-cov para cobertura). ctest completo via preset de teste.",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-asan",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g"
       }
     }
   ],
   "buildPresets": [
     { "name": "host-dev", "configurePreset": "host-dev" },
     { "name": "host-embed", "configurePreset": "host-embed" },
-    { "name": "wsl-embed", "configurePreset": "wsl-embed" }
+    { "name": "wsl-embed", "configurePreset": "wsl-embed" },
+    { "name": "host-sanitize", "configurePreset": "host-sanitize" }
   ],
   "testPresets": [
     {
@@ -51,6 +63,16 @@
       "configurePreset": "host-dev",
       "output": { "outputOnFailure": true },
       "description": "ctest raiz (suites da biblioteca)"
+    },
+    {
+      "name": "host-sanitize",
+      "configurePreset": "host-sanitize",
+      "output": { "outputOnFailure": true },
+      "environment": {
+        "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1",
+        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1:abort_on_error=1"
+      },
+      "description": "ctest completo sob ASan+UBSan (halt_on_error)"
     }
   ]
 }

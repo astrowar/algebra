@@ -35,11 +35,11 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
 | Capacidade (gaps) | C-G01…G06, C-F01…F22 | 16 | 12 |
-| Testes/cobertura | T-01…T-10 | 1 | 9 |
-| Qualidade/CI/docs | Q-01…Q-11 | 9 | 1 |
+| Testes/cobertura | T-01…T-10 | 1 | 8 |
+| Qualidade/CI/docs | Q-01…Q-11 | 8 | 2 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 (6 limitações) | 3 | 0 |
-| **Total** | | **28** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
+| **Total** | | **29** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
 
 ## D — Decisões do dono (`D-DEC`)
 
@@ -137,7 +137,7 @@ com recusa honesta hoje.
 | [~] T-04 | `docs/nodes_passo2.md` §20: suíte de workflows científicos mapeada por área (§15) — `5e0fdad3` adicionou `physics_workflow` (6 estágios, 18 checks verdes); ainda sem suíte por área (§15.1–15.6) | passo2 §20 |
 | [~] T-05 | `docs/nodes_passo2.md` §20: auditoria automatizada de suporte (§17.5) — hoje só spot-test de 5 pontos | passo2 §17.5 |
 | [ ] T-06 | Fuzzing dedicado de `deserialize`/accessors/clonagem/hash (hoje só property tests determinísticos + corpus `fuzzint` histórico) | passo2 §14.4 |
-| [~] T-07 | `docs/nodes_passo2.md` §20: re-rodar `ctest` completo após commit (re-medido: `build/Testing/Temporary/LastTest.log` cobre só testes 11–21 de 48; `LastTestsFailed.log` = 11/12 = KF-1) | passo2 §20 |
+| [x] T-07 | `docs/nodes_passo2.md` §20: re-rodar `ctest` completo após commit — feito 27/dez em `build-asan-cov` (45/48, só os 3 pré-existentes: shc024 + KF-1 11/12) | passo2 §20 |
 | [~] T-08 | `docs/nodes_passo2.md` §20: documentação consolidada de hipóteses matemáticas por regra de simplificação | passo2 §20 |
 | [~] T-09 | Cobertura de `adapter_main.c` (modos de saída/CLI) | TEST_IMPROVEMENT P4 |
 | [~] T-10 | `core_property_audit_test.cpp` ainda cobre 20 casos do gerador, mas sem `Limit`/`RootOf`/`LogicalOp::Or`/`Matrix`/`Piecewise`/`Inactive`/`Apply`/`Derivative` **em testes de propriedade dedicados além do gerador** | passo2 (ver nota) |
@@ -150,7 +150,7 @@ com recusa honesta hoje.
 
 | ID | Item | Fonte |
 |---|---|---|
-| [ ] Q-01 | Gate persistente de sanitizers (ASan+UBSan) — `tools/sanitize_wsl.sh` aposentado; hoje só runs pontuais | passo2 §20/§17 |
+| [~] Q-01 | Gate persistente de sanitizers (ASan+UBSan) — preset `host-sanitize` + `tools/sanitize_check.sh` (ctest completo com halt_on_error, verde exceto os 3 pré-existentes); falta só gate de CI (Q-09) | passo2 §20/§17 |
 | [ ] Q-02 | `-Wswitch` / `-Werror=switch` (hoje só `-Wswitch-enum`) | passo2 §17 |
 | [ ] Q-03 | `docs/architecture/node_families.md` (arquivo previsto na §16 do passo2, inexistente) | passo2 §16 |
 | [ ] Q-04 | Teste automatizado que verifique `algorithm_support_matrix.md` (hoje spot-check manual; cenário `matriz_de_suporte_pontos_chave` cobre pontos, não a tabela inteira) | NODEIDENTITY §H |

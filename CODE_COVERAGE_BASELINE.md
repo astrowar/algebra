@@ -104,3 +104,31 @@ medição ROM isolada; será coberta pela próxima rodada do ledger.
 - `gcovr` função-nível: 0 funções com execução 0 reportadas (funções
   inlined ou só declaradas não aparecem); o censo de mortos foi feito por
   grep de call sites (ver `UNCOVERED_CODE_INVENTORY.md`).
+
+## Re-medição 2026-12-27 (HEAD `7a71daf4`, pós-otimizações de velocidade)
+
+Build `build-asan-cov` (Debug + ASan/UBSan + `--coverage`, GCC 13), `ctest -j12`
+com `halt_on_error`: **45/48** — só os 3 failures pré-existentes
+(`contract_core` shc024 + KF-1 em 11/12), **zero reports ASan/UBSan**.
+Medição: `.gcda` apagados antes do ctest; `gcovr -j12 --gcov-executable gcov-13
+--gcov-ignore-parse-errors` dentro do diretório do build (gcovr 5.0 não parseia
+o formato de branches do gcov 13 sem a flag; `gcov` do PATH é 11 e lê 0 arquivos).
+Linhas executáveis (gcovr JSON 5.0, sem branches no formato emitido):
+
+| Escopo | Cobertura |
+|---|---|
+| `src/` | **33.824/56.597 = 59,8%** |
+| `include/` | 259/2.573 = 10,1% |
+| `src/`+`include/` | 34.083/59.170 = 57,6% |
+| `tests/` | 14.543/21.468 = 67,7% |
+
+Por módulo (`src/`): algebra 62,5% · calculus 64,3% · core 62,0% · engine 44,5% ·
+inequalities 55,5% · internal 57,8% · linalg 45,9% · numeric 62,9% · solver 58,4%.
+
+**Nota de comparabilidade:** o denominador (56.597 linhas executáveis em `src/`)
+não é o do baseline 25/dez (35.336) — a medição atual inclui todos os alvos
+(exemplos/testes) e headers instanciados por TU no JSON do gcovr 5.0; os
+percentuais absolutos desta seção **não** são diretamente comparáveis aos de
+25/dez (81,2%). O que é comparável: o método (build isolado, `.gcda` limpos,
+ctest completo) e a ausência de regressão de sanitizers. Re-medição limpa em
+`build-cov` (sem sanitizers) fica pendente de um build dedicado.
