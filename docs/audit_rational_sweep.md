@@ -1,6 +1,6 @@
 # Varredura completa de especialização em Rational (src/ + include/)
 
-> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: segunda aritmética racional e `carries_approximation` seguem abertos (L-RAT).
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: **L-RAT fechado 2026-12-27 (`a48c588a`)** — `rational_quotient` migrado para `canon_rat_div` (nullopt em denominador zero); `checked_long_*` mantidos (overflow de `long long`, não aritmética racional) e veto de `carries_approximation` mantido como contrato de exatidão do `limit`.
 
 Pedido do dono: varredura em TODAS as funções de src/include; localizar qualquer uma que tenha
 `Rational` e identificar se é **obrigatório** ou se poderia usar tipo numérico genérico. Executada

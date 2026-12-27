@@ -1,6 +1,6 @@
 # Insights dos livros N3 (Análise Real) + S17 (Funções e Gráficos) + S20 (Sequências e Séries) → backlog de features
 
-> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: backlog §3: P-A e raio feitos; `finite_sum`/`series_convergence` seguem abertos (L-FS/L-SER-CONV).
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: **P-B `finite_sum` fechado 2026-12-27 (`14f44a3f`) e P-C `series_convergence` fechado 2026-12-27 (`a48c588a`)**; backlog §3: P-A e raio feitos.
 
 **Fontes:** `docs/livros/{N3-real-analysis, S17-functions-and-graphs, S20-sequences-and-series}.epub`
 (Math 3.0, © 2026 Duc-Tam Nguyen, CC BY-NC-SA 4.0 — mesma série do N2/A1–A4 já processados).
@@ -244,9 +244,9 @@ demonstram mutuamente.
 1. **P-A** `analyze_rational`: assíntotas verticais/horizontais/oblíquas + buracos (costura S-M sobre
    gcd/divisão/limit; pins ricos do S17 cap 11; habilita P-F).
 2. **P-B** `finite_sum`: somas fechadas em n com CERTIFICATE telescoping (Gauss/anuidades/papiro;
-   composition com solve; financeiro real como corpus).
+   composition com solve; financeiro real como corpus). **[FECHADO 2026-12-27 — `14f44a3f`]**
 3. **P-C** `series_convergence`: RAIO + testes razão/raiz — fecha o card SER-RAD que a própria casa
-   já declarou pendente em series.hpp.
+   já declarou pendente em series.hpp. **[FECHADO 2026-12-27 — `a48c588a`]**
 4. **FACE-PLOTO** `plot(f, a..b)` em ui/ sobre sm_grid+n_value — custo mais baixo, valor visível
    máximo para o nível escolar (§5).
 5. **P-E+P-F** paridade provada/classificador de descontinuidade — dois costs S que usam

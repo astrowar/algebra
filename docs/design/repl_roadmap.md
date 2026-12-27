@@ -1,6 +1,6 @@
 # Roadmap REPL SymMath — APROVADO pelo dono (dez/2026)
 
-> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: sprints 0–3 executados; 4–5 (modular, combinatória, `series_convergence`) seguem sem marcas (L-MOD/L-SER-CONV).
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: sprints 0–3 executados; 4–5 (modular, combinatória) seguem sem marcas (L-MOD). Face de lib `series_convergence` fechada 2026-12-27 (`a48c588a`) — exposição no REPL segue pendente.
 
 Cronograma oficial de evolução da interface e das capacidades que a alimentam, derivado da proposta
 de 12 áreas (`docs/design/repl_evolution_spec.md`, em produção) e dos gaps medidos em

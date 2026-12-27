@@ -2,6 +2,9 @@
 
 > Registro unificado de pendências: `docs/PENDENCIAS.md` (C-F01…F22). Este doc guarda o detalhe; o estado vive lá.
 
+> **Concluídos e removidos das seções abaixo (2026-12-27):**
+> §1 (two-sided polo ímpar → `complex_infinity()`, `3809eea5`), > §4 (ramo log de quadrática `disc<0`, `0e761d26`), > §8 (`solve_linear` + reticulado `Complex`/`Imaginary`, `0e761d26`), > §12 (`expand_power_base`, `14f44a3f`), §16 (π/12, múltiplos, > `sin(atan x)`, `14f44a3f`), §13 (meia-inteiro sobre `Add`), > §14 (`expand_log` sob positividade), §17 (padrão de `Mul` achatado) — > todos em `a48c588a`, suíte 48/48. Estado vivo em `docs/PENDENCIAS.md`.
+
 > **Concluídos e removidos das seções abaixo (2026-12-25, HEAD `32b52bad`):**
 > §15 `Permanent` de matriz — implementado por Ryser em `src/linalg/solve.cpp:1135`
 > (`3d238ff6`). §29 (zeta/derivadas) já estava marcado como implementado.
@@ -15,17 +18,6 @@ capacidade ainda não existe. Não viram pin verde em `tests/sympy_parity_test.c
 — quando implementados, o caso sai daqui e vira análogo.
 
 Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
-
-## 1. Limites two-sided em polo ímpar — `oo`/`zoo` vs `DoesNotExist`
-
-- SymPy (`sympy/series/tests/test_limits.py::test_basic1`):
-  `limit(1/x, x, 0, dir="+-") is zoo`; `limit(1/(x-1), x, 1)` sem direção
-  devolve `oo`.
-- SymMath: `lim(1/x, x, 0)` → `DoesNotExist` (sem valor).
-- Natureza: `CONTRACT_DEFECT` parcial / capacidade. O motor tem
-  `complex_infinity()` e distingue laterais (`FromAbove`/`FromBelow`); falta
-  a classificação two-sided de polo ímpar como infinito complexo.
-  **Futuro:** `limit(1/x, x, 0)` two-sided → `complex_infinity()`.
 
 ## 2. `simplify` não junta frações sozinho — `together` é explícito
 
@@ -45,16 +37,6 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
   `nonzero(x−1)` gerada como condição (precedente: política `Always` de
   limites). **Futuro:** `simplify` com condições geradas para cancelamento
   racional seguro.
-
-## 4. Ramo logarítmico de quadrática com discriminante positivo
-
-- SymPy: `integrate(1/(x**2+3*x+1), x)` fecha em forma logarítmica com `√5`.
-- SymMath: `no_verified_primitive` — `piece_antiderivative` só cobre o ramo
-  `arctan` (discriminante `4AC−B² > 0`); o ramo log (G&R 2.103-4) é gap
-  declarado em `src/calculus/integ_detail.cpp`.
-- Natureza: `CAPABILITY_GAP`. **Futuro:** ramo log de quadrática com
-  discriminante negativo em `disc4` (raízes reais distintas), provado pelo
-  oráculo de derivação.
 
 ## 5. Limites de funções especiais (`gamma`, `AccumBounds`)
 
@@ -84,17 +66,6 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - Natureza: `ARCHITECTURAL_DECISION`. Não portar; o canal de recusa
   nomeada substitui o objeto unevaluated.
 
-## 8. `solve_linear` e grade de assumptions de símbolos
-
-- SymPy: `solve_linear` devolve pares `(var, valor)` para formas lineares
-  em várias incógnitas; `Symbol(x, complex=True, real=False)` infere
-  `is_imaginary is None`, etc.
-- SymMath: `solve` cobre lineares, mas sem a API de pares; `Assumptions`
-  é lista de predicados sem o reticulado de inferência real/complexo/
-  imaginário do SymPy.
-- Natureza: `CAPABILITY_GAP` de conveniência + grade de assumptions.
-  **Futuro:** inferência `real ⇒ complex` etc. em `Assumptions`.
-
 ## 9. Integrais multivariadas e `Poly`
 
 - SymPy: `integrate(Poly(x + x**2*y + y**3, x, y), x)` devolve `Poly`
@@ -122,65 +93,6 @@ Inventário completo e progresso: `docs/sympy_parity_tracker.md`.
 - Natureza: `ARCHITECTURAL_DECISION` parcial (profundidade única) + `CAPABILITY_GAP`
   (modulus). Os pins de `sympy_parity` afirmam igualdade de **valor**
   (`equivalent`), não a forma parcial do SymPy.
-
-## 12. Distribuição de potência com expoente simbólico e potências negativas
-
-- SymPy (`test_expand_power_base`, `test_expand_negative_integer_powers`):
-  `(2*y)^z -> 2^z*y^z`, `2^(a+b) -> 2^a*2^b`, `(x+y)^(-2) -> 1/(x^2+2xy+y^2)`.
-- SymMath (medido): as três formas permanecem intactas em `expand`/`expand_all`
-  (`pow(2*y,z)`, `pow(2,a+b)`, `pow(x+y,-2)`); `equivalent` também não prova
-  as identidades. A DSL de teste exige expoente simbólico entre parênteses
-  (`(2*y)^(z)`) — limitação do parser de teste, não do motor.
-- Natureza: `CAPABILITY_GAP`. **Futuro:** `expand_power_base` com expoente
-  simbólico sob hipóteses declaradas e recíproca expandida de soma elevada a
-  inteiro negativo.
-
-## 13. Distribuição de radicais e de `sqrt(x+y)` sobre produtos
-
-- SymPy (`test_expand_radicals`, `test_issue_5743`): `((x+y)^(1/2))^3 ->
-  x*a+y*a` com `a=(x+y)^(1/2)`; `x*sqrt(x+y)*(1+sqrt(x+y)) -> x^2+xy+x*sqrt(x+y)`.
-- SymMath (medido): a primeira dobra para `(x+y)^(3/2)` e a segunda permanece
-  fatorada; `simplify`/`equivalent` não provam a igualdade nas duas formas.
-- Natureza: `CAPABILITY_GAP` (expansão de radical sobre soma; `sqrt` sobre
-  produto de fatores). **Futuro:** regra de distribuição de `Pow(base, q)` com
-  `q` fracionário sobre `Add`, provada pelo oráculo de derivação/equivalência.
-
-## 14. `expand_log` / expansão de logaritmos
-
-- SymPy (`test_expand_log`): `expand(log(t^2)-log(t^2/4)-2*log(2)) == 0` para
-  `t` positivo.
-- SymMath (medido): `expand` e `simplify` (com `positive(t)`) não expandem
-  `log` de produto/potência nem cancelam o resultado.
-- Natureza: `CAPABILITY_GAP`. **Futuro:** `expand_log` sob hipóteses de
-  positividade declaradas.
-
-## 16. Trigonometria: valores notáveis fora da grade, simetria e ângulo duplo
-
-- SymPy (`test_trigonometric.py`): `sin(pi/3) == sqrt(3)/2`, `sin(pi/12)`,
-  `sin(pi/5)`, `sin(-x) == -sin(x)`, `sin(asin(x)) == x`, `sin(atan(x)) ==
-  x/sqrt(1+x^2)`, `sin(2x).expand(trig=True) == 2*sin(x)*cos(x)`,
-  `cos(3x).expand(trig=True) == 4*cos(x)^3 - 3*cos(x)`.
-- SymMath (medido): `simplify`/`equivalent` dobram só a grade `0, ±pi/2, pi`
-  (`sin(pi/3)`, `sin(pi/5)` permanecem nós — já pinado como ausência honesta
-  em `algebra_trig_identities_test.cpp`); `function_expand` expande `x+y` mas
-  não ângulos duplos/triplos; `trig_reduce` não inverte `2*sin(x)*cos(x)` em
-  `sin(2x)`; composições `sin(asin(x))`/`sin(atan(x))` não dobram.
-- Natureza: `CAPABILITY_GAP` (tabela de ângulos notáveis estendida + regras
-  de simetria/composição + expansão de múltiplos). **Futuro:** estender a
-  grade de `notable_angles` e as regras de `function_expand`/`trig_reduce`.
-
-## 17. `substitute` de padrão repetido e símbolos não-comutativos
-
-- SymPy (`test_subs.py`): `(a*b*a*b).subs(a*b, K) == K^2`; toda a seção
-  `test_subs_noncommutative` (ordem importa: `w*y*x` não vira `w*L`).
-- SymMath (medido): `substitute` substitui o padrão só na **primeira**
-  ocorrência (`a*b*a*b -> K*a*b`); não há símbolos não-comutativos
-  (`symbol()` é sempre comutativo), logo a seção não-comutativa não tem
-  análogo. (Dobramento numérico pós-substituição é decisão de contrato:
-  `mul(2,3)` só vira `6` com `simplify` — pinado assim.)
-- Natureza: `CAPABILITY_GAP`. **Futuro:** varredura de todas as ocorrências
-  não-sobrepostas do padrão; símbolos não-comutativos exigem modelo novo
-  (adiamento, não pin verde).
 
 ## 18. Substituição por nome de função
 

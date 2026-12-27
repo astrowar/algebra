@@ -453,6 +453,13 @@ Ordem: junto de N1 (mesmo módulo, mesma revisão).
 
 ### N3 — `finite_sum` com certificate (S20)
 
+> **IMPLEMENTADO 2026-12-27 (L-FS, `14f44a3f`)** — `finite_sum`/`FiniteSumOutcome` em
+> `include/symmath/calculus/finite_sum.hpp` / `src/calculus/finite_sum.cpp`; fatia entregue:
+> polinômios grau ≤ 3, geométricas `a·r^k` (incl. `r=1`) e telescópicas `1/(k(k+1))` com
+> certificado verificado por equivalência. Pins em `tests/calculus_sum_product_test.cpp`
+> (`finite_sum_l_fs`: 5050, 19607, telescópio, recusa `1/k`). O texto abaixo é a
+> especificação original (snapshot).
+
 #### N3.1 DEFINIÇÃO (livro REAL)
 
 S20 Thm 3.8 (Σ_{k=1}^{n} k = n(n+1)/2 — Gauss Ex 3.1: Σ_{k≤100} k = 5050), Thm 5.2 (geométrica
@@ -534,6 +541,15 @@ persiste — nomes DISTINTOS, docs cruzam; (c) goldens: zero (aditivo). Ordem: s
 por valor demonstrável imediato no nível escolar S20).
 
 ### N4 — SER-RAD: `series_convergence` + raio de convergência
+
+> **IMPLEMENTADO 2026-12-27 (L-SER-CONV, `a48c588a`)** — `series_convergence(term, index,
+> about_var)` + `ConvergenceReport` em `include/symmath/calculus/series.hpp` /
+> `src/calculus/series_extensions.cpp`: raio pela razão para potências `a_k·(x−a)^k`
+> (interior `|x−a| < R`; fronteira não decidida) e delegação a `convergence_analysis`
+> para séries planas. Desvio registrado: o enum é `SeriesConvergenceVerdict` (o nome
+> `ConvergenceVerdict` já pertence a `convergence_analysis`). Pins em
+> `tests/calculus_sum_product_test.cpp` (`series_convergence_l_ser_conv`). O texto
+> abaixo é a especificação original (snapshot).
 
 #### N4.1 DEFINIÇÃO (livro REAL + card da casa)
 
