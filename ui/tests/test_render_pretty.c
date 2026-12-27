@@ -44,6 +44,16 @@ static void test_infix_goldens(void) {
   golden("mul(1,1)", "1");
 }
 
+/* [DIV-APRESENTACAO] Pow(Add-com-Pow, -1) em Mul vira divisao; atomos/funcoes,
+ * exponente != -1 e Adds lineares mantem ^(-1). */
+static void test_pow_minus_one_division(void) {
+  golden("mul(x,pow(add(pow(x,2),mul(-1,2)),-1))", "x / (x^2 - 2)");
+  golden("mul(2,pow(add(pow(x,2),mul(-1,1)),-1))", "2 / (x^2 - 1)");
+  golden("pow(add(pow(x,2),mul(-1,1)),-1)", "(x^2 - 1)^(-1)"); /* fora de Mul: ^(-1) */
+  golden("mul(x,pow(add(x,mul(-1,2)),-1))", "x * (x - 2)^(-1)"); /* Add linear: ^(-1) */
+  golden("pow(cosh(x),-1)", "cosh(x)^(-1)"); /* base funcao: ^(-1) */
+}
+
 /* Soma dentro de soma e produto dentro de produto sao associativos: sem parentese de ruido. */
 static void test_associative_flattening(void) {
   golden("add(mul(2,x),mul(3,x))", "2 * x + 3 * x");
@@ -274,6 +284,7 @@ static void test_relational_goldens(void) {
 int main(void) {
   HT_RUN(test_relational_goldens);
   HT_RUN(test_infix_goldens);
+  HT_RUN(test_pow_minus_one_division);
   HT_RUN(test_associative_flattening);
   HT_RUN(test_integral_readability);
   HT_RUN(test_negative_product_becomes_subtraction);

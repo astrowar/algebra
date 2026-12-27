@@ -464,7 +464,9 @@ static bool op_diff(const std::string& name, const sm_parse_ctx& pc,
           }
           r = next;
         }
-        *out = r;
+        /* [D-NORM-BASICA] mesma política de D: fold só de coeficientes
+         * racionais (1/2*2*x -> x); sem identidades nem coleta de potências. */
+        *out = normalize_basic(r);
         return true;
       }
     }
@@ -2234,6 +2236,12 @@ bool eval_expression_op(const std::string& name, const sm_parse_ctx& pc,
    * Save/restore como em op_eval (processo único, sem reentrada). */
   const bool saved_deriv_mode = g_derivative_computed_mode;
   if (name == "dsolve") g_derivative_computed_mode = false;
+  /* [D-SIMPLIFY] simplify/full_simplify é rota de EXPRESSÃO avaliada: D(...) nos
+   * filhos dobra em derivação REAL (mesma fábrica de diff) antes de simplify da
+   * lib — o nó formal derivative(f,{ordem}) não guarda a variável independente
+   * e simplify não poderia derivá-lo (medido: simplify(D(x^3,x)) publicava o
+   * dump formal). expand e as demais faces mantêm o formal pinado (corpus 159). */
+  if (name == "simplify" || name == "full_simplify") g_derivative_computed_mode = true;
   std::vector<Expression> args;
   const bool collected = collect_call_args(pc, nd, args);
   g_derivative_computed_mode = saved_deriv_mode;

@@ -702,6 +702,28 @@ static bool term_is_negative(const pk_arena* a, unsigned k) {
   return pk_num_negative(a, k);
 }
 
+/* ---- apresentacao de Pow(Add, -1) em Mul como divisao -------------------------
+ * 'mul(x, pow(add(pow(x,2),-2), -1))' imprime 'x / (x^2 - 2)' (pedido do dono:
+ * simplify(D(intg(x/(x^2-2),x),x)) deve ser x/(x^2-2)). Restrito a: exatamente
+ * UM fator Pow com expoente literal '-1' cuja base e Add contendo um Pow no
+ * interior (base nao-linear). Bases atomicas/funcao (x^(-1), cosh(x)^(-1)),
+ * expoente != -1 e Adds lineares (x-2) mantem a forma ^(-1) dos goldens. */
+static bool pk_contains_pow(const pk_arena* a, unsigned idx, unsigned depth) {
+  if (depth > SYM_UI_PRETTY_MAX_DEPTH) return false;
+  if (a->nodes[idx].kind == PK_POW) return true;
+  unsigned i;
+  for (i = 0; i < a->nodes[idx].nkids; i++) {
+    if (pk_contains_pow(a, kid_at(a, idx, i), depth + 1u)) return true;
+  }
+  return false;
+}
+
+static bool pk_num_is_minus_one(const pk_arena* a, unsigned idx) {
+  const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
+  return nd->kind == PK_NUM && nd->len == 2u && a->src[(size_t)nd->off] == '-' &&
+         a->src[(size_t)nd->off + 1u] == '1';
+}
+
 /* Imprime os fatores de um produto ja achatado, com magnitudes: fator negativo perde o
  * sinal (e some se for exatamente '-1'); 'negate' inverte a paridade do sinal geral. */
 static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsigned depth,
@@ -718,6 +740,55 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
     if (a->nodes[kids[i]].kind == PK_NUM && a->nodes[kids[i]].len == 1u &&
         a->src[a->nodes[kids[i]].off] == '0') {
       sm_buf_ch(out, '0');
+      return;
+    }
+  }
+  /* [DIV-APRESENTACAO] exatamente um Pow(Add-com-Pow, -1) em Mul -> divisao. */
+  {
+    unsigned di = 64u;
+    unsigned dcnt = 0;
+    for (i = 0; i < n; i++) {
+      unsigned k = kids[i];
+      if (a->nodes[k].kind == PK_POW && a->nodes[k].nkids == 2u &&
+          pk_num_is_minus_one(a, kid_at(a, k, 1)) &&
+          a->nodes[kid_at(a, k, 0)].kind == PK_ADD &&
+          pk_contains_pow(a, kid_at(a, k, 0), 0u)) {
+        di = i;
+        dcnt++;
+      }
+    }
+    if (dcnt == 1u && n >= 2u) {
+      unsigned base = kid_at(a, kids[di], 0);
+      int nneg = 0;
+      for (i = 0; i < n; i++) {
+        if (i != di && pk_num_negative(a, kids[i])) nneg++;
+      }
+      if ((nneg % 2) != 0) sm_buf_ch(out, '-');
+      {
+        bool first_num = true;
+        for (i = 0; i < n; i++) {
+          if (i == di) continue;
+          unsigned k = kids[i];
+          if (a->nodes[k].kind == PK_NUM && a->nodes[k].len == 1u &&
+              a->src[(size_t)a->nodes[k].off] == '1') {
+            continue;
+          }
+          if (pk_num_negative(a, k)) {
+            unsigned j;
+            bool only_one = (a->nodes[k].len == 2u && a->src[(size_t)a->nodes[k].off + 1u] == '1');
+            if (only_one) continue;
+            if (!first_num) sm_buf_puts(out, " * ");
+            for (j = 1u; j < a->nodes[k].len; j++) sm_buf_ch(out, a->src[(size_t)a->nodes[k].off + j]);
+            first_num = false;
+          } else {
+            if (!first_num) sm_buf_puts(out, " * ");
+            emit_node(a, k, KID_MUL, out, depth + 1u);
+            first_num = false;
+          }
+        }
+      }
+      sm_buf_puts(out, " / ");
+      emit_node(a, base, PP_MUL, out, depth + 1u);
       return;
     }
   }

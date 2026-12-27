@@ -143,6 +143,10 @@ bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
                                 bool* var_covered);
 
 bool declared_function_name(const Expression& e);
+
+/* Normalizacao basica de apresentacao (D/diff): so fold racional/potencia
+ * (1/2*2*x -> x*(...)); sem identidades trigometricas nem coleta de potencias. */
+Expression normalize_basic(const Expression& e);
 sm_status op_declare_fn(const char* const* argv, int argc, sm_result* out);
 bool collect_call_args(const sm_parse_ctx& pc, const sm_node& nd,
                        std::vector<Expression>& args);

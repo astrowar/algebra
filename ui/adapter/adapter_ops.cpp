@@ -384,7 +384,7 @@ sm_status op_diff(const char* const* argv, int argc, sm_result* out) {
       copy_capped("differentiate_absent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
       return SYM_OP_NOT_SUPPORTED;
     }
-    result = value_of(diff_result);
+    result = normalize_basic(value_of(diff_result));
   out->n_entries = 1;
   out->exact = true;
   if (result.is_null()) {
@@ -861,11 +861,17 @@ bool optional_assumptions(const char* const* argv, int argc, Assumptions* out) {
 }
 
 template <typename Fn>
-sm_status run_frontier_report_hyps(Fn fn, const char* const* argv, int argc, sm_result* out) {
+sm_status run_frontier_report_hyps(Fn fn, const char* const* argv, int argc, sm_result* out,
+                                   bool computed_deriv_mode = false) {
   Expression e;
   sm_err_cat cat = SYM_ERR_NONE;
   Assumptions hyps;
-  if (!text_to_expr(argv[0], &e, &cat) || !optional_assumptions(argv, argc, &hyps)) {
+  /* [D-SIMPLIFY] portas simplify/full_simplify convertem com D calculado. */
+  const bool prev_deriv_mode = g_derivative_computed_mode;
+  if (computed_deriv_mode) g_derivative_computed_mode = true;
+  const bool converted = text_to_expr(argv[0], &e, &cat);
+  g_derivative_computed_mode = prev_deriv_mode;
+  if (!converted || !optional_assumptions(argv, argc, &hyps)) {
     return SYM_OP_INVALID_ARG;
   }
 
@@ -2412,7 +2418,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_SIMPLIFY:
       return run_frontier_report_hyps(
           [](const Expression& e, const Assumptions& hyps) { return simplify_report(e, hyps); },
-          argv, argc, out);
+          argv, argc, out, true);
     case SYM_OP_EXPAND:
       return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand(e, hyps); },
                            argv, argc, out);
@@ -2512,7 +2518,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_FULL_SIMPLIFY:
       return run_frontier_report_hyps(
           [](const Expression& e, const Assumptions& hyps) { return full_simplify_report(e, hyps); },
-          argv, argc, out);
+          argv, argc, out, true);
     case SYM_OP_EXPAND_ALL:
       return run_pure_hyps([](const Expression& e, const Assumptions& hyps) { return expand_all(e, hyps); },
                            argv, argc, out);

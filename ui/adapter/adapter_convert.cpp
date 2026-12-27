@@ -8,6 +8,102 @@ NumFail g_num_fail = NF_NONE;
 ConvOutcome g_conv_outcome = CONV_OK;   /* modelo de processo unico: mesmo documentado em text_to_expr */
 const char* g_conv_qualifier = nullptr; /* causa nomeada da recusa-de-avaliacao (snake_case curto) */
 bool g_derivative_computed_mode = false;
+
+Expression normalize_basic(const Expression& e) {
+  if (e.is_null()) return e;
+  std::vector<Expression> kids;
+  kids.reserve(e.args().size());
+  for (const Expression& c : e.args()) kids.push_back(normalize_basic(c));
+  const auto rat_mul = [](const Rational& a, const Rational& b) {
+    return Rational(a.numerator() * b.numerator(), a.denominator() * b.denominator());
+  };
+  const auto rat_add = [](const Rational& a, const Rational& b) {
+    return Rational(a.numerator() * b.denominator() + b.numerator() * a.denominator(),
+                    a.denominator() * b.denominator());
+  };
+  const auto rat_expr = [](const Rational& r) { return rational(r.numerator(), r.denominator()); };
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+    /* achata Muls aninhados (recursivo). Fundem-se SO racionais nao-unitarios
+     * (|r| != 1): 1/2*2*x -> x*(...); -1*2*x fica -sin*2 (ordem do golden);
+     * 2*3*x -> 6*x. Unidades (+-1) e fatores nao-racionais mantem posicao. */
+    std::vector<Expression> flat;
+    const auto collect_mul = [&](const Expression& k, auto&& self) -> void {
+      if (k.type() == identity_of(AlgebraicNodeType::Mul)) {
+        for (const Expression& sub : k.args()) self(sub, self);
+      } else flat.push_back(k);
+    };
+    for (const Expression& k : kids) collect_mul(k, collect_mul);
+    std::vector<Rational> nonunit;
+    for (const Expression& f : flat) {
+      if (const auto r = f.try_rational()) if (*r != Rational(1) && *r != Rational(-1)) nonunit.push_back(*r);
+    }
+    Rational merged_prod(1);
+    if (nonunit.size() >= 2u) for (const Rational& x : nonunit) merged_prod = rat_mul(merged_prod, x);
+    std::vector<Expression> out;
+    bool inserted = false;
+    for (const Expression& f : flat) {
+      if (const auto r = f.try_rational()) {
+        if (*r != Rational(1) && *r != Rational(-1)) {
+          if (!inserted) {
+            if (nonunit.size() >= 2u) {
+              if (merged_prod == Rational(0)) return rat_expr(merged_prod);
+              if (merged_prod != Rational(1)) out.push_back(rat_expr(merged_prod));
+            } else out.push_back(f);
+            inserted = true;
+          }
+        } else out.push_back(f);
+      } else out.push_back(f);
+    }
+    if (out.empty()) return rat_expr(merged_prod);
+    if (out.size() == 1u) return out[0];
+    return make_mul(out);
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+    /* achata Adds aninhados, preservando a ordem; racionais na primeira
+     * posicao racional (soma se >=2, unico se 1); zeros dropados. */
+    std::vector<Expression> flat;
+    const auto collect_add = [&](const Expression& k, auto&& self) -> void {
+      if (k.type() == identity_of(AlgebraicNodeType::Add)) {
+        for (const Expression& sub : k.args()) self(sub, self);
+      } else flat.push_back(k);
+    };
+    for (const Expression& k : kids) collect_add(k, collect_add);
+    std::vector<Rational> rats;
+    for (const Expression& f : flat) if (const auto r = f.try_rational()) rats.push_back(*r);
+    std::vector<Expression> out;
+    bool inserted = false;
+    for (const Expression& f : flat) {
+      if (const auto r = f.try_rational()) {
+        if (!inserted) {
+          if (rats.size() >= 2u) {
+            Rational sum(0);
+            for (const Rational& x : rats) sum = rat_add(sum, x);
+            out.push_back(rat_expr(sum));
+          } else if (*r != Rational(0)) out.push_back(f);
+          inserted = true;
+        }
+      } else out.push_back(f);
+    }
+    if (out.size() == 1u) return out[0];
+    return make_add(out);
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && kids.size() == 2u) {
+    const std::optional<Rational> base = kids[0].try_rational();
+    const std::optional<Rational> exp = kids[1].try_rational();
+    if (base && exp && exp->is_integer()) {
+      const long long n = exp->numerator().to_long_long();
+      if (n >= -1000 && n <= 1000) {
+        if (n == 0) return rat_expr(Rational(1));
+        Rational result(1);
+        Rational factor = *base;
+        if (n < 0) factor = Rational(base->denominator(), base->numerator());
+        for (long long i = 0; i < (n > 0 ? n : -n); ++i) result = rat_mul(result, factor);
+        return rat_expr(result);
+      }
+    }
+  }
+  return e;
+}
 std::string span_to_string(const sm_parse_ctx& ctx, const sm_node& nd) {
   return std::string(ctx.src + nd.text_off, nd.text_len);
 }
@@ -446,6 +542,38 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
      * independente — não se inventa um); ordem de D exige INTEIRO ≥0 (0 = identidade já pinado). */
     if (nd.n_kids < 2u) return conv_refuse("derivative_missing_variable");
     if (nd.n_kids > 3u) return conv_refuse("derivative_arity");
+    /* [FTC-1] D(intg(f,x),x) == f(x): FTC parte 1, interceptada ANTES de
+     * avaliar o intg (avaliado, o integrando some e só resta derivar a
+     * primitiva pela regra da cadeia — forma crua 1/2*2*x*(-2+x^2)^-1).
+     * Só forma indefinida de 2 argumentos e ordem 1; variável de integração
+     * igual (texto) à de D. Definidas/movidas seguem pela derivação normal. */
+    if (g_derivative_computed_mode && nd.n_kids >= 2u) {
+      const sm_node& head_kid = pc.nodes[pc.kids[nd.kids_off]];
+      if (span_to_string(pc, head_kid) == "intg" && head_kid.n_kids == 2u) {
+        long long ftc_order = 1;
+        bool ftc_order_ok = true;
+        if (nd.n_kids == 3u) {
+          Expression order_expr;
+          if (!convert(pc, pc.kids[nd.kids_off + 2], &order_expr)) return false;
+          const auto rat = order_expr.try_rational();
+          if (!rat || !rat->is_integer() || !rat->numerator().fits_long_long())
+            return conv_refuse("derivative_order_invalid");
+          ftc_order = rat->numerator().to_long_long();
+          if (ftc_order < 0) return conv_refuse("derivative_order_invalid");
+          ftc_order_ok = (ftc_order == 1);
+        }
+        if (ftc_order_ok &&
+            span_to_string(pc, pc.nodes[pc.kids[head_kid.kids_off + 1]]) ==
+                span_to_string(pc, pc.nodes[pc.kids[nd.kids_off + 1]])) {
+          Expression integrand;
+          if (!convert(pc, pc.kids[head_kid.kids_off], &integrand)) return false;
+          if (!integrand.is_null()) {
+            *out = integrand;
+            return true;
+          }
+        }
+      }
+    }
     Expression func, variable, order_expr;
     if (!convert(pc, pc.kids[nd.kids_off], &func)) return false;
     if (!convert(pc, pc.kids[nd.kids_off + 1], &variable)) return false;
@@ -507,7 +635,9 @@ bool convert_fn(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) {
         if (rsn != nullptr) return conv_refuse(rsn);
         const Result<Expression> diff_result = differentiate(func, variable, order);
         if (!ok(diff_result)) return conv_refuse("differentiate_absent");
-        *out = value_of(diff_result);
+        /* [D-NORM-BASICA] saida de D/diff normalizada (so fold racional):
+         * 1/2*2*x*(-2+x^2)^-1 -> x*(-2+x^2)^-1. */
+        *out = normalize_basic(value_of(diff_result));
         return true;
       }
     }

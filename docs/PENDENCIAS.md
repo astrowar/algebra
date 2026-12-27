@@ -8,11 +8,22 @@ gaps de capacidade, testes e qualidade. As fontes originais (`docs/gaps.md`,
 detalhe; **este doc guarda o estado**. Ao despachar trabalho, pegue daqui e
 atualize a linha no mesmo commit.
 
-**Baseline:** HEAD `00ff144b` (26/12, branch `v2`), worktree limpo. Última conferência:
-2026-12-26 — auditoria item a item re-medida contra o código (2 agentes simultâneos).
-Contagens abaixo são as auditadas; as fontes originais podem estar desatualizadas
-(ex.: `NODEIDENTITY_INTFAMILIAR_AUDIT.md §I` ainda diz que `nodes_passo2.md`/`nodes_audit.md`
-são untracked — estão versionados em `00ff144b`).
+**Baseline:** HEAD `fa9de3c6` (26/12 19:17, branch `v2`, 2 commits à frente de
+`origin/v2`). Última conferência: 2026-12-26 — re-auditoria item a item de
+`00ff144b..fa9de3c6` (23 commits, 3 agentes: capacidade / testes-qualidade /
+decisões-REPL-KF). Contagens abaixo são as re-auditadas; as fontes originais
+podem estar desatualizadas (ex.: `FUTURE.md §23` ainda diz que
+`solve_linear_recurrence` recusa Fibonacci — fecha em `Q(√D)` desde `ff120989`;
+`docs/gaps.md` B5 ainda diz que casais complexos são invisíveis “sem motivo
+declarado” — `src/numeric/roots.cpp:848` já publica `non_gaussian_root_pair`).
+
+**Worktree NÃO limpo nesta conferência:** fix `D-SIMPLIFY` em `ui/adapter/`
+(`adapter_ops.cpp`/`adapter_expr_ops.cpp` + pin em `ui/tests/test_universal_expr.cpp`,
+**não commitado**) — `simplify`/`full_simplify` agora calculam `D(...)` nos
+filhos (antes publicavam o dump formal `derivative(...)`, que não guarda a
+variável independente); `expand(D(...))` segue formal (corpus 159). Idem 3
+artefatos sem rastrear: `coverage-asan/` e `tools/mutation/repl_results_*.json`
+(re-runs de mutação não commitados — ver R-02).
 
 **Regras:** `[ ]` = pendente · `[~]` = parcial · `[x]`/`NO-ACTION` = fechado com
 evidência (não re-despachar sem re-verificação individual). Decisões marcadas
@@ -23,11 +34,12 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 17 | 11 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 16 | 12 |
 | Testes/cobertura | T-01…T-10 | 1 | 9 |
-| Qualidade/CI/docs | Q-01…Q-11 | 10 | 1 |
+| Qualidade/CI/docs | Q-01…Q-11 | 9 | 1 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
-| **Total** | | **29** | **22** |  *(+ 20 decisões formalizadas em D-01…D-20)* |
+| Falhas conhecidas | KF-1, F-02, KF-2 (6 limitações) | 3 | 0 |
+| **Total** | | **28** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
 
 ## D — Decisões do dono (`D-DEC`)
 
@@ -36,6 +48,11 @@ Fonte normativa atual: `Decisoes.md` §8 (`Decisões preenchidas (deliberação 
 
 **Regra desta seção:** `[x]` indica **decisão formalizada**. Isso não implica
 implementação concluída; execução técnica continua rastreada em C/T/Q/R.
+Em `00ff144b..HEAD` só duas decisões ganharam commit de implementação:
+D-06 (`e8d45e75`: `factor_list_report`/`SquareFreeResult::reason`) e D-08.1
+(`06b40444`: `power_expand(bool)` alinhado às hipóteses) — o restante de
+D-08 (overloads de `limit`, `complex_expand` ignorando `Assumptions`) segue
+não implementado.
 
 | ID | Decisão | Fonte | Dependência |
 |---|---|---|---|
@@ -97,7 +114,7 @@ com recusa honesta hoje.
 | [~] C-F14 | `ceiling`; `exp`/`log` em `Q(i)·π`; regras inversas exp/log sob hipóteses (resto de §20) | §20 |
 | [~] C-F15 | Equação funcional orientada de zeta, `zeta_deriv(k≥3)`, `polygamma` ordem ≥ 1, catálogo de polinômios especiais/Bessel (resto de §21/§29) | §21, §29 |
 | [~] C-F16 | `powdenest` sob hipóteses de positividade | §22 |
-| [ ] C-F17 | Recorrências com raízes em `Q(√d)`; solver diofantino paramétrico | §23 |
+| [~] C-F17 | Recorrências com raízes em `Q(√d)`; solver diofantino paramétrico — `ff120989`: quadráticas com discriminante irracional fecham em `Q(√D)`; restam ordem ≠ 2 e solver diofantino | §23 |
 | [ ] C-F18 | `laplace_transform` (Fourier é só menção no título) | §24 |
 | [ ] C-F19 | `singularities`, diferenças finitas, `Delta`/Gosper/Guess (Euler–Maclaurin = C-G04) | §25 |
 | [ ] C-F20 | Catálogo: Bessel, resíduos, CSE, FU, `gammasimp`, `hyperexpand`, `sqrtdenest`, … (prioridade: Bessel/resíduos) | §28 |
@@ -117,10 +134,10 @@ com recusa honesta hoje.
 | [~] T-01 | Pins de recusa `unsupported_constraints` (B1/C-G01) e de ótimo irrestrito em `linear_programming.cpp`; fronteiras degeneradas | TEST_IMPROVEMENT P1 |
 | [~] T-02 | Corpus: verificar caso a caso as faces novas sem corpus (`groebner`, `roots_system`, `ndsolve`, `ode_series`, `logistic`, `transform`) | TEST_IMPROVEMENT P4 |
 | [~] T-03 | `docs/nodes_passo2.md` §20: copy/move com teste dedicado por tipo de payload e estado pós-move | passo2 §20 |
-| [~] T-04 | `docs/nodes_passo2.md` §20: suíte de workflows científicos mapeada por área (§15) | passo2 §20 |
+| [~] T-04 | `docs/nodes_passo2.md` §20: suíte de workflows científicos mapeada por área (§15) — `5e0fdad3` adicionou `physics_workflow` (6 estágios, 18 checks verdes); ainda sem suíte por área (§15.1–15.6) | passo2 §20 |
 | [~] T-05 | `docs/nodes_passo2.md` §20: auditoria automatizada de suporte (§17.5) — hoje só spot-test de 5 pontos | passo2 §17.5 |
 | [ ] T-06 | Fuzzing dedicado de `deserialize`/accessors/clonagem/hash (hoje só property tests determinísticos + corpus `fuzzint` histórico) | passo2 §14.4 |
-| [~] T-07 | `docs/nodes_passo2.md` §20: re-rodar `ctest` completo após commit (auditoria: `build/` só tem `libsymmath.a`, ctest `Not Run`; só alvos pontuais em `build-asan`/UI passaram) | passo2 §20 |
+| [~] T-07 | `docs/nodes_passo2.md` §20: re-rodar `ctest` completo após commit (re-medido: `build/Testing/Temporary/LastTest.log` cobre só testes 11–21 de 48; `LastTestsFailed.log` = 11/12 = KF-1) | passo2 §20 |
 | [~] T-08 | `docs/nodes_passo2.md` §20: documentação consolidada de hipóteses matemáticas por regra de simplificação | passo2 §20 |
 | [~] T-09 | Cobertura de `adapter_main.c` (modos de saída/CLI) | TEST_IMPROVEMENT P4 |
 | [~] T-10 | `core_property_audit_test.cpp` ainda cobre 20 casos do gerador, mas sem `Limit`/`RootOf`/`LogicalOp::Or`/`Matrix`/`Piecewise`/`Inactive`/`Apply`/`Derivative` **em testes de propriedade dedicados além do gerador** | passo2 (ver nota) |
@@ -139,27 +156,41 @@ com recusa honesta hoje.
 | [ ] Q-04 | Teste automatizado que verifique `algorithm_support_matrix.md` (hoje spot-check manual; cenário `matriz_de_suporte_pontos_chave` cobre pontos, não a tabela inteira) | NODEIDENTITY §H |
 | [ ] Q-05 | `function_census/undocumented.md` (906 linhas, gerado): documentar funções sem `///` (regenerar com `tools/function_census.py`, nunca editar à mão) | function_census |
 | [ ] Q-06 | `function_census/duplicates.md` (142 linhas, gerado): revisar grupos candidatos a duplicação (é sintático, não prova) | function_census |
-| [ ] Q-07 | `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` §I: NI-23 `n_value` ignora `digits` — correto por construção (erro zero), apenas documentado | NODEIDENTITY |
+| [x] Q-07 (NO-ACTION) | `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` §I: NI-23 `n_value` ignora `digits` — correto por construção (erro zero), apenas documentado (`src/numeric/value.cpp:77-94`; `include/symmath/numeric/value.hpp:147-151`) | NODEIDENTITY |
 | [ ] Q-08 | Perfil de suporte auto-gerado por `NodeIdentity` | passo2 §20 (= D-20 — mesma pendência, não duplicar) |
 | [~] Q-09 | CI de identidade (§17.4): hoje teste, não gate de CI | passo2 §17.4 |
-| [ ] Q-10 | Converter as 71 cadeias restantes de despacho por `is_kind`/`is_any_of` dos novos enums para `switch` família/subtipo (arquivos de pipeline: `integrate.cpp`, `sum_product.cpp`, `ode_classify`/`ode_exact`/`ode_special`, `solve*`, `series_extensions`) | ENUM_SWITCH_INVENTORY |
+| [ ] Q-10 | Converter as 71 cadeias restantes de despacho por `is_kind`/`is_any_of` dos novos enums para `switch` família/subtipo (arquivos de pipeline: `integrate.cpp`, `sum_product.cpp`, `ode_classify`/`ode_exact`/`ode_special`, `solve*`, `series_extensions`) — re-medido: 103 linhas `is_kind`/`is_any_of` em `src/`+`include/`; subconjunto pipeline idêntico ao baseline | ENUM_SWITCH_INVENTORY |
 | [ ] Q-11 | Renomear os ~150 helpers restantes de um único enumerador cujos nomes não contêm o enumerador (10 renames já feitos) | ENUM_SWITCH_INVENTORY |
 
 ## R — REPL / mutação
 
 Fonte: `docs/REPL_MUTATION_TESTING.md` (baseline lib 45/45, UI 404/404;
 scores: `adapter_expr_ops` 86,7%, `adapter_ops` 60,0%, `parser.c` 67,4%,
-`session.c` 69,8%).
+`session.c` 69,8%). Registro commitado inalterado desde `00ff144b`; há dois
+re-runs **não commitados** (untracked): `repl_results_catalog.json` 86,7%
+(13K/2S, n=15 — sobram R12/R14, já classificados) e
+`repl_results_adapter_ops.json` 60,0% (45K/30S, n=75 — não comparável ao
+commitado n=45). Até commitarem, valem os números commitados acima.
 
 | ID | Item |
 |---|---|
 | [ ] R-01 | Probes de capacidade exata para mutantes de fronteira de `parser.c`/`session.c`/`adapter_ops` (linhas de 512/513 chars, profundidade limite de `SYM_UI_MAX_DEPTH`/`SYM_UI_MAX_LINE`, guardas de spec-parse) — fora do escopo da campanha |
 | [~] R-02 | Sobreviventes de `adapter_ops.cpp` (18) e `parser.c`/`session.c` (14/13): triagem equivalente/inatingível vs lacuna de oráculo, caso a caso |
 
+## F — Falhas conhecidas (fonte: `docs/known_failures.md`)
+
+| ID | Item | Estado |
+|---|---|---|
+| [ ] KF-1 | `math_algebra` / `math_algebra_rational_reduce`: 4 checks em `algebra_rr_tamanho_corte_256` (`tests/algebra_rational_reduce_test.cpp:122`) — pins de tamanho cru 487/477/477/527 B desatualizados. Confirmado em `fa9de3c6`. Fix pendente: re-medir e re-pinar (ou remover o pin de tamanho cru) | `docs/known_failures.md` |
+| [ ] F-02 | `ctest --test-dir ui/build-adapter`: **11/429 falham no HEAD limpo** (`test_session`, `smoke_adapter`, `test_regressions_c45`, `test_universal_expr`, corpus 11/84/311/357/414/439/443) — idêntico com e sem o fix D-SIMPLIFY. Pelo menos 11/84 + `pin_named_refusal_channel` são obsoletos pós-`erfi` (`intg(exp(x²))` agora fecha); demais por triagem | medido 26/12 |
+| [ ] KF-2 | Limitações/recusas honestas (6 itens: `∫arctan/√(a+bx²)³` a>b, arcsinh/arccosh com `xⁿ`, `∫exp(x³)`, `numv(erfi)` \|x\|>3, `∫arcsin·cosh`, `intg(1/cosh)`). Nenhum fechado em `00ff144b..HEAD`; `5e0fdad3` fechou só o hang de `arcsin·cosh` (a recusa permanece) | `docs/known_failures.md` |
+
 ## Fechados (não re-despachar sem re-verificação)
 
 - **D-01…D-20:** decisões formalizadas em `Decisoes.md` §8.
 - **D-16 (implementação de facto):** `docs/nodes_passo2.md` e `docs/nodes_audit.md` versionados em `00ff144b` (`git ls-files`).
+- **Q-07 (NO-ACTION):** NI-23 documentado; sem ação de código.
+- **D-SIMPLIFY (worktree, não commitado):** `simplify`/`full_simplify` calculam `D(...)` nos filhos (portas CMD em `adapter_ops.cpp` + `eval_expression_op`); `expand(D(...))` segue formal (corpus 159). Pin novo: `pin_simplify_computed_derivative` em `ui/tests/test_universal_expr.cpp`. Normalização básica de `D`/`diff` (`normalize_basic`, só merge de racionais não-unitários em `Mul`/`Add` e potência racional — sem identidades/trig nem `Div`→`Pow(-1)`); `D(intg(f,x),x)` por FTC-1. **Decisão pendente do dono:** golden `441_calc_especiais` linha 59 pinou a forma crua `1/2*(2x)^(-1/2)*2` (o fold `1/2·2→1` a altera) — ou atualizar o golden ou restringir o fold a `D`.
 - **Nodes-passo2 (§20):** 17 de 23 critérios marcados `[x]` no doc
   (identidade, descritores, payload, switches, suporte, igualdade/ordem,
   serialização, binders, testes por nó). Restam os 6 `[~]` acima (T-03…T-08).
@@ -193,4 +224,5 @@ scores: `adapter_expr_ops` 86,7%, `adapter_ops` 60,0%, `parser.c` 67,4%,
 | `TEST_IMPROVEMENT_PLAN.md` | T-01, T-02, T-09 |
 | `docs/switch_audit.md` | D-17 |
 | `docs/REPL_MUTATION_TESTING.md` | R-01, R-02 |
+| `docs/known_failures.md` | KF-1, KF-2, F-02 |
 | `docs/function_census/*` | Q-05, Q-06 |

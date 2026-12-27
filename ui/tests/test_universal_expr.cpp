@@ -827,8 +827,30 @@ void pin_deriv_computed_mode_restored() {
   HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_DECLARE_FN, undecl_y, 1, &ev) == SYM_OP_OK);
 }
 
+/* [D-SIMPLIFY] simplify/full_simplify calculam D(...) nos filhos (o nó formal
+ * derivative(f,{ordem}) não guarda a variável independente e simplify da lib
+ * não o derivaria); expand mantém o formal pinado (corpus 159). Inclui o FTC:
+ * simplify(D(intg(x/(x^2-2),x),x)) fecha a forma da regra da cadeia. */
+void pin_simplify_computed_derivative() {
+  sm_result ev{};
+  /* representação crua do engine (a sessão rende a forma pretty equivalente) */
+  HT_CHECK(invoke_eval("simplify(D(x^3,x))", &ev));
+  HT_CHECK(std::strcmp(ev.text, "mul(3,pow(x,2))") == 0);
+  HT_CHECK(invoke_eval("simplify(D(log(x),x))", &ev));
+  HT_CHECK(std::strcmp(ev.text, "pow(x,-1)") == 0);
+  HT_CHECK(invoke_eval("simplify(D(intg(x/(x^2-2),x),x))", &ev));
+  HT_CHECK(std::strcmp(ev.text, "mul(x,pow(add(pow(x,2),-2),-1))") == 0);
+  /* [D-SIMPLIFY-RESULT] D/diff avulsos também publicam o resultado
+   * simplificado (não a forma crua da regra da cadeia 1/2*2*x*(...)^-1). */
+  HT_CHECK(invoke_eval("D(intg(x/(x^2-2),x),x)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "mul(x,pow(add(pow(x,2),-2),-1))") == 0);
+  HT_CHECK(invoke_eval("diff(intg(x/(x^2-2),x),x)", &ev));
+  HT_CHECK(std::strcmp(ev.text, "mul(x,pow(add(-2,pow(x,2)),-1))") == 0);
+}
+
 int main() {
   symmath_engine_init(&g_engine);
+  HT_RUN(pin_simplify_computed_derivative);
   HT_RUN(guard_every_command_has_expression_form);
   HT_RUN(guard_designators_match_expected);
   HT_RUN(pin_solve_nested_intg_ftc_param);
