@@ -1,5 +1,7 @@
 # Cobertura de linhas (gcov) — solver / calculus / numeric / inequalities / core
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: itens 1–3 do plano feitos; restam Bessel no `dsolve`, halts de quadratura e `cardano_detail.cpp` (L-COVERAGE).
+
 Medida em `build-cov` + `ui/build-cov` (Debug, `-O0 --coverage`), suítes
 38/38 e 390/390 verdes, após a extração de corpos inline dos headers para
 `.cpp` (commit `fae05ee0`). `src/linalg` excluído por decisão do dono
@@ -71,11 +73,4 @@ Feito:
    (Trig/Multiple/real + quárticas biquadráticas sob `Radicals`). ✓
 3. `scenario_n_sum_semi_infinito` em `numeric_result_test.cpp`. ✓
 
-Restante:
-4. API tests: `dsolve` com Bessel J/Y/I/K (família `ode_special`) e
-   `limit` multivariado / `DerivativeVector` inválido.
-5. API tests: halts de quadratura (`Diverged`/`Singularity`) via
-   `n_integrate` divergente e singular, e análise de sinal com fator π.
-6. `cardano_detail.cpp` (60,7%): helpers internos anônimos
-   (`probe_rational_root` capped, `icbrt_floor` correções de fronteira)
-   exigem entradas de magnitude específica — retorno decrescente.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-COVERAGE).

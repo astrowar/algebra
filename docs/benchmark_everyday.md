@@ -1,5 +1,7 @@
 # Benchmark do dia a dia — CPU e memória (caracterização)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: caracterização histórica; as otimizações propostas não foram aplicadas aqui (ver `alloc_churn_hotspots.md`).
+
 Medido em 2026-12-21, build `host-dev` (Release, `-O3`, exceções ligadas),
 MinGW-W64 16.2.0, Windows. **Não são testes de stress**: os workloads são
 operações representativas tiradas das suítes reais da lib (expand, factor,

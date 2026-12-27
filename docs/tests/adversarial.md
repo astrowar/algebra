@@ -1,5 +1,7 @@
 # Domínio adversarial — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: flags SHC-165/171 são **doc-only** (ausentes de `tests/`); DEC-02/DEC-05 pinados como ausência.
+
 Guia legível da família `adversarial`: três suítes que funcionam como **sonda de sonoridade** do
 motor simbólico SymMath. A pergunta que elas respondem não é "o motor calcula?" e sim **"o motor
 alucina?"** — cada fronteira matemática delicada deve devolver recusa-honesta, ausência afirmada via

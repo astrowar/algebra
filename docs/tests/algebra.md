@@ -1,5 +1,7 @@
 # Domínio algebra — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: specs SHC-108/111, SHC-093A e SHC-158 seguem `k*Landado=false` **vivas** em `tests/` (L-SHC).
+
 Guia da família **`algebra`**: os cinco arquivos sob `tests/` que testam manipulação simbólica algébrica
 (~4.9k linhas). Serve para quem vai editar a camada algébrica saber **o que é promessa e o que é ausência
 pinada** antes de mexer em qualquer regra.
@@ -524,26 +526,7 @@ Regressões dos bloqueadores upstream das EDOs com raízes; cada bug traz contro
   qualquer ramo): `pow(0,1/2) → 0`, `pow(0,3/2) → 0`. CONTROLES: `pow(0,−1)` NÃO publica valor; `pow(0,0)` NÃO colapsa para 1
   (DEC-13: `0⁰` recusado em toda parte); `pow(u,0)` com `u` livre segue intacto.
 
-### Specs pendentes `[SHC-108-prep / SHC-111]`
-
-Padrões-canônicos ESPERADO-FALHAR-ATE-LAND. Medição pré-lote (probes `evidence/probe_shc108b.*`, `evidence/probe_shc111.*`): substituir
-raiz quadrática em polinômio deixa `pow(√d)²` NÃO-canonicalizado num único passe — PASSO-ÚNICO mantém o residual aberto
-(`equivalent(residual,0) = FALSE`, honesto hoje) e PASSO-DOIS já fecha em 0; o fold existe, falta normalizar-antes-de-dobrar na
-rota `poly_canon`. A flag `kShc108FoldLandado = false` torna (i)/(ii) pendentes: imprimem PENDENTE e NUNCA falham; no commit da
-arbitragem flipam e viram assert-duro automaticamente.
-
-- `shc108prep_residuo`: corpus de 7 raízes `r = m + s·√d` (`(0,1,2),(0,1,33),(2,1,5),(−3,1,7),(5,1,33),(1,2,2),(0,3,5)`)
-  substituindo o mínimo-monico sobre Q `x² − 2m·x + (m² − s²d)` (montado à mão); spec (i)+(ii): o residual colapsa a zero EM UM PASSE.
-- `shc108prep_honestidade`: caso-central `(5+√33)/2`; asserts-DUROS duráveis entre estados — (iii) o residual jamais se declara
-  igual a literal NÃO-ZERO falso (`1, −1, 2, 66`), verde hoje-com-torre-aberta E pós-land com zero (ausência > suposição,
-  DEC-04/DEC-10); (iv) determinismo C1 repetido → MESMA forma.
-- `shc111prep_idempotencia`: reproduz as medições do auditor ciclo-18 — (C18-02) residual-charpoly de UMA passada mantém
-  `pow(pow(33,1/2),2)` aberto; (C18-03) `full_simplify` NÃO-IDEMPOTENTE (¹=residual, ²=0); paridade quebrada: o publicador
-  colapsa `(√33)²→33` enquanto `equivalent((√33)²,33)=FALSE` (o oráculo `equivalent` só-porta-poly é sistematicamente MAIS FRACO
-  que o publicador — relação-D8 do c18). Specs pendentes: idempotência, residual-zero numa passada e PARIDADE oráculo-vs-publicador
-  para `d ∈ {2, 33}`.
-- `shc111prep_honestidade` (rótulo impresso do grupo `shc111prep_honestidade_c111`): espelho para `r⁻ = (5−√33)/2` — (iii) honestidade (residual nunca afirma valor falso entre
-  `1, −1, 33, 66`) e (iv) determinismo C1 da cadeia.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-SHC).
 
 ## `tests/algebra_trig_structural_test.cpp`
 
@@ -704,20 +687,7 @@ recomposta em `1` EXATO (caso nomeado pelo usuário/demo); `cos²x − sen²x` �
 ≠ 1`, com dump canônico `add(mul(1/2,cos(mul(2,y))),mul(-1/2,cos(mul(2,x))),1)` preservando os dois átomos. Controle: potências
 ISOLADAS mantêm a forma meia-ângulo pinada (recomposição só toca somas).
 
-### Specs pendentes `[SHC-093A-prep]` (três grupos)
-
-Serve BOTH vencedores da arbitragem pendente (fatia-i opção-A do SHC-093 e R2/S2 do design SHC-103). RED medido pré-spec
-(`evidence/probe_shc093a.*`): HOJE os nós Complex são OPACOS à expansão geral MESMO COM PARTES RACIONAIS — `(1+i)+(1−i)` não fecha e
-`equivalent((1+i)(1−i),2) = FALSE`; com radicais idem. Esperados INDEPENDENTES por caso: fórmula à mão validada em python/Fraction
-— `z = a + b√d·i ⇒ z + c̄z = 2a` EXATO e `z·c̄z = a² + d·b²` EXATO (zero estimativa flutuante). Flag `kComplexCollapseLandado =
-false`: hoje imprime PENDENTE e nunca falha; no commit do colapso arbitrado flipa e vira assert-duro automaticamente.
-
-- `shc093a_prep_colapso`: corpus de 16 casos `z = re + coef·√rad·i`, cada um com (i) FECHO-aditivo `z + c̄z = 2·re` EXATO e (ii)
-  NORMA-consistente `z·c̄z = re² + rad·coef²` EXATO.
-- `shc093a_prep_honestidade`: asserts-duros duráveis — enquanto opaco (estado-intermediário sob QUALQUER rota) nenhuma publicação
-  afirma valor FALSO (`sum ≠ 3`, `prod ≠ 4` para `z = 1+√2·i`) e o produto conjugado nunca se confunde com `z·z`. Nota
-  anti-duplicação: o truncamento de orçamento NÃO é re-pinado aqui — COR-02 já o pina no cenário irmão acima nesta mesma suíte.
-- `shc093a_prep_determinismo`: C1 — três repetições produzem MESMAS formas para `z = 2+√3·i`; assert-duro, vale hoje e sob qualquer vencedor.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-SHC).
 
 ## `tests/algebra_trig_identities_test.cpp`
 

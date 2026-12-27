@@ -1,5 +1,7 @@
 # SymMath
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: teto `stack_budget` 512 e as 5 faces stub seguem decisão aberta (L-DEC-STACK); o restante é descrição vigente.
+
 Exact symbolic algebra and calculus as a C++23 static library — purely functional, typed, and designed so that a result it cannot prove is reported as absence instead of a guess.
 
 ## Overview

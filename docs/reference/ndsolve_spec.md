@@ -1,5 +1,7 @@
 # Referência externa — NDSolve (Mathematica 12.3): spec colada pelo dono dez/2026
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: formato de saída decidido (Interpolant/`origin`/`error_witness`); BDF/`WhenEvent`/atraso/DAE/PDE seguem abertos (L-ODE-NUM).
+
 Documento de referência para o par de funcionalidade numérica-EDO da SymMath
 (`n_ode_solve` em `src/numeric/ode.*`, métodos Adams/BDF/RK existentes). Fonte: documentação
 NDSolve do Wolfram Language, transcrita pelo dono como alvo de comparabilidade.

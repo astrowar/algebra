@@ -1,5 +1,7 @@
 # PLANO F3 — REFCONTAGEM INTRUSIVA no ownership do Node (decisão F1 MEDIDA)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: plano F3 executado (`IntrusivePtr` em 17/dez); resta só o risco condicional de L64.
+
 Missão do dono: *"vamos fazer de forma intrusiva"* — executar docs/portabilidade_stdcpp.md §3-F3
 (eliminar `std::shared_ptr<const Node>` / `_Sp_counted_*` do ownership da AST) por refcontagem
 intrusiva, SEM átomos nem locks (contrato single-thread 902a475). Semântica compartilhada é

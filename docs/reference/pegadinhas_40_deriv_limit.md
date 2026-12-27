@@ -1,5 +1,7 @@
 # 40 pegadinhas de DERIVADAS e LIMITES — especificação de soundness/completude
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: D14 já fechou; L20 (multivariado) segue stub e D19 sem implementação (L-LIMITS).
+
 Origem: definição do usuário (2026-12-13), complementar às provas_100_expressoes.md e às
 pegadinhas_20_cas.md. Legenda da casa (idêntica à usada em pegadinhas_20_cas.md):
 - ✅ TRUE: deve provar.

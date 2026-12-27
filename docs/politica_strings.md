@@ -1,5 +1,7 @@
 # Política de strings da biblioteca — arbitragem do dono (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: `CanonAtoms`/`intec_closure` seguem pendentes de aprovação do dono (L-STRINGS).
+
 ## Regra
 
 **A lib não pode ter strings espalhadas.** No máximo `Symbol`s ou IDs, **centralizados em um único
@@ -71,8 +73,4 @@ Plano priorizado por churn (evidence/mem_bench_report.md): P1 poly_canon (alloc-
 P2 algebra/* (69); P3 calculus/* (15); P4 trig_identities — fechado: sem duplicação da cadeia após
 R5, formato próprio RatZ permanece por decisão EQ-23; P5 REF imediato.
 
-### PROPOSTA (F1, não implementada — requer aprovação do dono)
-Variant `CanonAtoms = flat_ordered_map<AtomId, Expression>` com ordem via `atom_key_less`
-(≡ `<` histórico byte-a-byte ⇒ iteração IDÊNTICA) permitiria chaves estruturais sem materializar
-texto nos consumers, deixando `std::string` restrito a DONO+bordas. Implementar SOMENTE após a
-frente A do R5 commitar, com golden byte-a-byte pinado antes/depois.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-STRINGS).

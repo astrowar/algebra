@@ -1,5 +1,7 @@
 # Plano de alocação — arbitragem do dono (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: R2 (pool/slab) segue adiado até benchmarks consolidados (L-ARENA).
+
 Evidências de base: `evidence/memory_sso_report.md` (medido sizeof/alocações), `evidence/peak_memory_report.md`
 (picos por workload), `evidence/mem_bench_report.md` (atribuição por origem via endereço de retorno).
 Ledger ESP32 consolidado em `docs/memoria_embarcada_es32.md`.
@@ -33,16 +35,7 @@ cópia e tempo de execução**, sem tocar imutabilidade da AST nem corretude alg
   ESTRUTURADO (`MemoryBudgetExceeded` / `NodeBudgetExceeded` / `ComputationLimitExceeded`), nunca
   expressão parcialmente construída como resultado válido.
 
-## Ordem de execução
-
-1. **R3** (maior consumidor de churn: 98% dos 945 MB do expandⁿ³⁸⁴ vem de Limbs);
-2. **R1** (strings internas: hashing/comparação/alocação);
-3. **R5** (consolida a infra de scratch criada em R3);
-4. **R4** (contenção previsível e testável por último);
-5. **R2** somente reavaliado após os anteriores + benchmarks consolidados.
-
-Não misturar este trabalho com expansão de famílias de EDO ou Numeric Core: estabilizar primeiro a
-infra de memória/alocação; depois motor numérico e solucionadores novos.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-ARENA).
 
 ## Critérios de aceitação (toda entrega R*)
 

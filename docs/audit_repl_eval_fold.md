@@ -1,5 +1,7 @@
 # Auditoria REPL — avaliação de linha avulsa / expoente negativo / bindings (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: G2/G3 seguem abertos (L-G2G3); G1/G5 são pinados por decisão.
+
 Data: 19/dez/2026 · Base: `9b1fecb` · Alvo: `ui/build-adapter/smu_adapter.exe`
 (doc única desta rodada; segue `docs/audit_repl_bateria.md`, que cobriu E1–E5).
 Escopo final: F1 fold de constantes, F2 expoentes negativos, F3 decisão de `==`,
@@ -191,7 +193,7 @@ publica `<complete> x: qualquer valor` (identidade = todos os valores).
 | # | Caso | Comportamento | Natureza |
 |---|------|---------------|----------|
 | G1 | `abs(-3)`, `sin(pi/2)`, `cos(0)` (linha avulsa), `sqrt(4)`, `i*i`, `i^2` | forma crua | **Pinado por design**: corpus 121 fixa `eval(i*i)` → `i * i` e `numv` recusa; corpus 254 fixa `sqrt(2)` como alias definicional; `i` é símbolo na casa. `simplify` fecha `cos(0)`/`exp(0)`/`log(e)` mas não `abs(-3)`/`sin(pi/2)`/`sqrt(4)` |
-| G2 | `1/0`, `0/0`, `0^0` | `1 * 0^(-1)`, `0^0`, sem `Indeterminate` | Ausência honesta (forma não avaliada, sem erro falso); decisão de disciplina da casa |
-| G3 | `1<2`, `2<=2`, `3>4` | não decidem (só `==` decide) | Lacuna: a redução de desigualdades é só simbólica de variável única por especificação |
 | G5 | `solve(x^3==8, x)` | `x=-1+mul(-1,pow(3,1/2))i` | **Corrigido** no formatador da lib (`dump_complex_node`): im com fator `-1` explícito e resto provadamente positivo colapsa para `-pow(3,1/2)i` (D28 intacto para símbolos). Pin 80 regenerado; teste em `core_format_test` |
 | G6 | `x+1+1` | `x + 1 + 1` | Limite deliberado do fold F1 (só subárvores fechadas) |
+
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-G2G3).

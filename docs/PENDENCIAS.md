@@ -10,6 +10,9 @@ atualize a linha no mesmo commit.
 
 **Baseline:** HEAD `fa9de3c6` (26/12 19:17, branch `v2`, 2 commits à frente de
 `origin/v2`). Última conferência: 2026-12-26 — re-auditoria item a item de
+(§L — Legado, re-auditoria dos `.md` antigos em 2026-12-27 contra HEAD
+`0b1b0750`: pendências vivas de docs de 13–25/dez centralizadas aqui;
+os docs originais são snapshot histórico, não fonte de despacho.)
 `00ff144b..fa9de3c6` (23 commits, 3 agentes: capacidade / testes-qualidade /
 decisões-REPL-KF). Contagens abaixo são as re-auditadas; as fontes originais
 podem estar desatualizadas (ex.: `FUTURE.md §23` ainda diz que
@@ -39,7 +42,8 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Qualidade/CI/docs | Q-01…Q-11 | 8 | 2 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 (6 limitações) | 3 | 0 |
-| **Total** | | **29** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
+| Legado (docs antigos 13–25/dez) | L-* | 40 | 0 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **69** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
 
 ## D — Decisões do dono (`D-DEC`)
 
@@ -185,6 +189,68 @@ commitado n=45). Até commitarem, valem os números commitados acima.
 | [~] F-02 | `ctest --test-dir ui/build-adapter`: triagem 27/12 registrou 11/429 falhando; **audit `604ed856` fechou F-02/F-08/F-09/F-10(311)/F-02(e)**: corpora 11/84/311/357/439 e `test_session`/`smoke_adapter`/`test_regressions_c45`/`test_universal_expr` verdes. **Restam apenas 441 e 443**, deferidos por decisão do dono (441: fold `1/2·2→1` em `normalize_basic`; 443: Cardano vs `rootof`) — ver `docs/audit/REMEDIATION_REPORT.md` (F-10) | `docs/audit/REMEDIATION_REPORT.md` |
 | [ ] KF-2 | Limitações/recusas honestas (6 itens: `∫arctan/√(a+bx²)³` a>b, arcsinh/arccosh com `xⁿ`, `∫exp(x³)`, `numv(erfi)` \|x\|>3, `∫arcsin·cosh`, `intg(1/cosh)`). Nenhum fechado em `00ff144b..HEAD`; `5e0fdad3` fechou só o hang de `arcsin·cosh` (a recusa permanece) | `docs/known_failures.md` |
 
+## L — Legado (docs antigos, re-audit 2026-12-27 vs HEAD `0b1b0750`)
+
+Fonte: inventário dos 1.489 `.md` com último toque ≤ 2026-12-25 14:30
+(planejamento em `/tmp/algebra-old-md-inventory-2026-12-27.md`, fora do
+git). Os docs citados são **snapshot histórico**: vale o que está aqui.
+Fechados já no código e removidos daqui (não re-despachar): `dsolve` IVP
+(`ff120989`), `numv(erf)` (`307f8acc`), D28 par conjugado (`fdfb2257`),
+raio de convergência, OAF-007 Riccati/Clairaut/Cauchy-Euler, DEC-04,
+`n_value` complexo, Gröbner V00–V20 no host. Por que não fecharam: ou
+aguardam decisão do dono, ou exigem redesenho de motor, ou o doc é spec
+sem sprint dono — a fonte diz qual.
+
+| ID | Item | Fonte (doc:linha) |
+|---|---|---|
+| [ ] L-OP1 | Operadores de mutação semânticos fase 4/10 (loop-bound, assignment, dispatch, `DensePoly`, deleção) + build paralelo por worker | `MUTATION_OPERATOR_CATALOG.md:62,78`; `MUTATION_TESTING_ARCHITECTURE.md:69` |
+| [ ] L-MATCHER | Suíte do matcher (oráculo independente, rollback, mutação) — `unify_expressions` ausente do código | `docs/EXPRESSION_MATCHER_TEST_SUITE.md` §15 |
+| [ ] L-DEC-STACK | Teto `stack_budget_max_depth()==512` e 5 stubs (`ExpToTrig`, `FunctionExpand`, `ComplexExpand`, `LimitMultivariate`, `IntegrateOverRegion`) | `README.md:278,284` |
+| [ ] L-LIMITS | Limites com coeficientes simbólicos (motor `CanonPoly` só `Rational`) + D19 delta de Dirac | `docs/design_falha_limites_mono_variavel.md:4`; `docs/reference/pegadinhas_40_deriv_limit.md:72` |
+| [ ] L-E3 | Política de bytes não-ASCII/controle no REPL (descarte silencioso) — decisão do dono | `docs/audit_repl_bateria.md:39` |
+| [ ] L-E5 | Rótulo de causa de literal decimal fora de alcance (`1e400`) | `docs/audit_repl_bateria.md:41` |
+| [ ] L-G2G3 | Desigualdades decidíveis (`1<2`, …) e `Indeterminate` (`1/0`, `0/0`, `0^0`) | `docs/audit_repl_eval_fold.md:189` |
+| [ ] L-RAT | Segunda aritmética racional em `ode_special.cpp` e alinhar `carries_approximation` | `docs/audit_rational_sweep.md:92,132` |
+| [ ] L-DEC-FUT-05 | Paridade WL de valores principais com polos transcendentais; OAD-105/106/107 | `docs/audit_ode_cycle.md:468` |
+| [ ] L-API-SIG | Unificar faces numéricas em `NumericalResult` — decisão do dono | `docs/api_map.md:45` |
+| [ ] L-ARENA | Internamento de monômios e arena/pool de nós | `docs/churn_patterns.md`; `docs/plano_alocacao.md:18` (R2) |
+| [ ] L-LIB-AUDIT | Ataque P0–P3 do `lib_content_audit` (13 itens, “não atacar sem arbitragem”) | `docs/lib_content_audit.md` §8 |
+| [ ] L-FLAT | Casamento `Flat/Orderless` (`Plus`/`Times`) e `ReplaceList` | `docs/patterns_wolfram_replica.md:54` |
+| [ ] L-STRINGS | `CanonAtoms` / `intec_closure` — aprovação do dono | `docs/politica_strings.md:74` |
+| [ ] L-F2B | F2b (small-vector) e re-medição isolada `NO_EXCEPTIONS` | `docs/portabilidade_stdcpp.md:237` |
+| [ ] L-INT-SZ-5 | INT-SZ-5 (gating por compile-definition) e R3 — `BLOCKED` pending owner decision | `docs/size_ledger.md:195,289` |
+| [ ] L-COMPLEX | Complexo: R3 grade complexa, R6b `n_integrate_contour`, R8 `equivalent` em `Q(i)`, R13 nó `Conj` | `docs/analise_complex_como_valor.md:92–104` |
+| [ ] L-ROWS | Remoção gradual de `row_*` (fusão atan, trim, recíprocas) — tudo `[MEDIR-DEPOIS]` | `evidence/audit_row/relatorio_auditoria_rows.md` §5 |
+| [ ] L-TAB | Tab completion do REPL | `ui/docs/cli_extensions.md:193` |
+| [ ] L-FS | `finite_sum` (somas finitas com certificado) | `docs/design/api_propostas_calculo.md:452`; `docs/livros/insights_analise_escola_features.md` §3 |
+| [ ] L-SER-CONV | `series_convergence` (critérios/testes de convergência) | `docs/design/api_propostas_calculo.md:534`; `docs/livros/insights_analise_escola_features.md:111` |
+| [ ] L-LS | `least_squares` nomeada | `docs/livros/insights_algebra_features.md` P3; `ui/tests/repl_corpus/388_wf_minimos_quadrados.md:12` |
+| [ ] L-GS | `gram_schmidt` | `docs/livros/insights_algebra_features.md` P4 |
+| [ ] L-DIAG | Diagonalização (`diagonalize`) | `docs/livros/insights_algebra_features.md` P5 |
+| [ ] L-QFORM | Classificador de forma quadrática (Sylvester/assinatura) | `docs/design/api_propostas_calculo.md:807` |
+| [ ] L-MOD | Toolkit modular: `binomial_coefficient`, `factorial`, `multinomial_coefficient`, `mod_pow`, `primeQ`, `euler_phi`, `chinese_remainder` | `docs/design/api_propostas_abstrata.md:138,242` |
+| [ ] L-VALIDATE | `validate_formula` (fórmulas/validação proposicional) | `docs/design/api_propostas_abstrata.md:472` |
+| [ ] L-COV | Mudança de variáveis `\|det J\|`, curvas/integrais de linha, Green/Stokes/Gauss, Lagrange | `docs/design/api_propostas_calculo.md:876,1008`; `docs/livros/insights_n2_features.md` P3–P8 |
+| [ ] L-DESIGN-B | Follow-ups `design_review` §G: B1 (normas null/optional), B2 (`try_numeric_payload()`), B4 (expansão DES12-F) | `docs/design_review.md` §G |
+| [ ] L-INEQ | Desigualdades: multi-incógnita AND/OR, tautologias polinomiais, predicado `nonnegative(...)` | `docs/desigualdades.md:107,280` |
+| [ ] L-SHC | Specs `k*Landado=false` **vivas**: SHC-108/111, SHC-093A, SHC-158 | `docs/tests/algebra.md:527,707,1010` (flags em `tests/*_test.cpp`) |
+| [ ] L-ODE-NUM | EDO numérico: BDF/Implícito/Extrapolation (sem corpo), Euler/Heun/RK2/RK3/Rosenbrock, BVP, `WhenEvent`, OAF-006 var. de parâmetros ≥3 | `docs/tests/ode_avancado_numerico.md:63–106`; `src/numeric/ode.cpp:26–29` |
+| [ ] L-DEC02 | DEC-02: `i` átomo opaco; desaninhamento sqrt/cbrt | `docs/reference/pegadinhas_20_cas.md:30,38` |
+| [ ] L-CORE-DEC | Recalibrar teto de stack-budget; decisão B-10/D17 (escaping) | `docs/tests/core.md:572,730` |
+| [ ] L-LIN-RECT | `linear_solve` retangular: aceitar ou manter recusa (BUG-12) | `docs/tests/linalg.md:140` |
+| [ ] L-EXACT-SQRT | Promover `exact_sqrt` a API pública | `docs/rational_specialization.md:67` |
+| [ ] L-TRANSC | Digitação de transcendentais compostos (`numv(cos(pi/4))`, `erf`, `pi*pi`) | `docs/transcendentes_digitados.md:57` |
+| [ ] L-COVERAGE | Cobertura: `dsolve` com Bessel, halts de quadratura, `cardano_detail.cpp` | `docs/coverage_solver_calculus_numeric_inequalities_core.md` |
+| [ ] L-NODE-OPT | `node_layout` Opções 2 (limbs fast-path) e 3 (hash-cons de literais) | `docs/node_layout.md:48` |
+| [ ] L-QUANTICO | Bessel / parabólicas cilíndricas `D_ν` | `docs/quantico_1d.md:96` |
+
+> Doc-only (flag/helper **ausentes** do código — não re-despachar como se
+> vivessem; spec pode ser re-landada se a arbitragem ocorrer): SHC-165/171
+> (`docs/tests/adversarial.md`), SHC-110 (`docs/tests/solver.md`), SHC-104
+> (`docs/tests/engine.md`), SHC-100/prep-mesa2 (`docs/tests/cross_domain.md`).
+> Já formalizadas em D-01…D-20: as “decisões pendentes” de
+> `docs/tests/regressions.md:97` e `docs/design_review.md` §F.
+
 ## Fechados (não re-despachar sem re-verificação)
 
 - **D-01…D-20:** decisões formalizadas em `Decisoes.md` §8.
@@ -226,3 +292,4 @@ commitado n=45). Até commitarem, valem os números commitados acima.
 | `docs/REPL_MUTATION_TESTING.md` | R-01, R-02 |
 | `docs/known_failures.md` | KF-1, KF-2, F-02 |
 | `docs/function_census/*` | Q-05, Q-06 |
+| Docs antigos 13–25/dez (inventário `/tmp/algebra-old-md-inventory-2026-12-27.md`) | L-* (§L) |

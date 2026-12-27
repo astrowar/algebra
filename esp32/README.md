@@ -1,5 +1,7 @@
 # Sketches ESP32 — SymMath REPL no M5Stack Cardputer ADV (ESP32-S3)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: `src/lib/` congelado/divergente por decisão registrada (D-15) — divergência intencional, não erro.
+
 Dois sketches **autocontidos** para `arduino-cli`: cada um carrega cópias das fontes
 de biblioteca/UI em `src/` (a compilação não depende de nada fora da pasta do sketch).
 As armadilhas medidas nesta plataforma (flags, stack, serial, flash) estão em

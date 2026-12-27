@@ -1,5 +1,7 @@
 # Réplica do tutorial Wolfram "Patterns" — subconjunto medido no oráculo
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: `Flat/Orderless` e `ReplaceList` seguem não implementados (L-FLAT).
+
 Fonte: https://reference.wolfram.com/language/tutorial/Patterns.html
 Oráculo local: Mathematica/WolframScript 12.3.0 (Windows 64-bit), sonda
 `tmp/patterns_oracle.wl` (149 exemplos do tutorial extraídos; os medidos
@@ -88,10 +90,4 @@ Duas frentes, ambas reproduzíveis:
   (P11 expôs que `Satisfying` não tinha pin — `test_satisfying_and_conditional`
   adicionado antes da campanha.)
 
-## Fora do subconjunto (tutorial inteiro)
-
-Seções não replicadas: `OptionsPattern`/`OptionValue`, `PatternSequence`
-explícito (coberto de fato pelas sequências acima), definições com `:=`,
-`FreeQ`/`MemberQ` como predicados (usar `conditional`/`satisfying` com
-`NamedPredicate` próprio), e o exemplo `integrate` (usa `x_^n_.` com default
-— `optional(inner, fallback)` já existe).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-FLAT).

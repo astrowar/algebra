@@ -1,5 +1,7 @@
 # Roadmap REPL SymMath — APROVADO pelo dono (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: sprints 0–3 executados; 4–5 (modular, combinatória, `series_convergence`) seguem sem marcas (L-MOD/L-SER-CONV).
+
 Cronograma oficial de evolução da interface e das capacidades que a alimentam, derivado da proposta
 de 12 áreas (`docs/design/repl_evolution_spec.md`, em produção) e dos gaps medidos em
 `docs/design/repl_gap_audit.md`. Prioridades P0→P3 na ordem do dono. Cada sprint só fecha quando
@@ -25,12 +27,9 @@ intg com ranges-lista/E6 · n_integrate multidimensional · desigualdades (face)
 dot · transpose · matmul · det · inverse · row_reduce/LU · eigensystem.
 (SPIKE de sintaxe de listas-aninhadas precede; specs N5–N7 do doc de cálculo.)
 
-## Sprint 4 — Teoria dos números e combinatória (P2)
-powmod · isprime · phi · invmod · crt (+golden RSA ponta-a-ponta) · binom · fact · multinomial · irred com certificado ModPrimesJoint.
-(specs prontas: `api_propostas_abstrata.md` A2/A3/A6.)
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-MOD).
 
-## Sprint 5 — Séries e transformadas (P3)
-taylor · series_sum · series_convergence (SER-RAD) · compose_series · integrate_series.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-SER-CONV).
 
 ## Critérios obrigatórios para conclusão de QUALQUER operação nova
 1. disponível na biblioteca pública (include/);

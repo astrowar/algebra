@@ -1,5 +1,7 @@
 # EDO avançado numérico — guia de testes da face declarada
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: BDF/Implícito/Extrapolation sem corpo e Euler/Heun/RK2/RK3/Rosenbrock/BVP seguem ausentes (L-ODE-NUM).
+
 Guia da família **`numeric`** no alvo ctest **`math_ode_advanced`**, que cobre a SUPERFÍCIE DECLARADA
 das lacunas numéricas de EDO do `docs/roadmap_edo.txt` (§2 métodos, §5 valor de contorno, §6 eventos /
 rigidez / jacobiana). Arquivos:
@@ -265,28 +267,4 @@ rodou com `--timeout` e saída capturada em ficheiro.
 
 ---
 
-## Decisões pendentes para o dono
-
-IDs novos usam o prefixo **OAD-nnn**; a faixa 001–014 já está ocupada
-(`docs/BLOCKING.md`, `docs/reference/contrato_apply_at_levels_arity.md`, `docs/roadmap_v0.4.txt`), por
-isso esta frente começa em 015. Nada aqui foi adjudicado: os cards existentes (EDO-002b, SOLV-F4b,
-EDO-005, ROAD-012) continuam sendo os donos das lacunas — este lote só tornou a superfície interrogável.
-
-| ID sugerido | Pergunta | Contexto |
-|---|---|---|
-| OAD-015 | Refinamento de cruzamento de evento: bisseção racional entre nós vizinhos (reusa `src/numeric/roots.cpp`) ou reporting apenas do nó onde o sinal trocou? | Decide a FORMA de `OdeCrossing::position` antes de EDO-002b ter corpo; escolher depois obriga repino do formato público. |
-| OAD-016 | Tangência (`g(node) == 0` exatamente num nó) conta como cruzamento? | Sem resposta ratificada, uma implementação futura teria que CHUTAR — e chute é o que este projeto recusa. Impacta diretamente `OdeEventsOutcome`. |
-| OAD-017 | BVP: qual backend ganha primeiro — shooting, diferenças finitas ou colocação? E a política para valores de borda IRRACIONAIS (recusa hoje via `non_rational_interval_bounds`) | `ode.hpp` declara contorno fora do domínio; a superfície nova declara a borda sem escolher método. Um owner escolha evita dois donos para a mesma lacuna. |
-| OAD-018 | `stiffness_diagnosis`: critério de rigidez declarado (razão de escalas? espectro da jacobiana?) antes de EDO-005 medir | Hoje a face devolve opcionais vazios; o critério precisa existir ANTES do corpo para o pino não ter que ser reescrito. |
-| OAD-021 | Hang PRÉ-EXISTENTE de `math_calculus` no cenário `singularidade_removivel_nao_e_polo` — reproduzido em árvore PRISTINA de HEAD (`git worktree`) sem nenhum arquivo desta frente | Ver §Validação item 5: atribuição medida por worktree limpo; zona é a família integração (cards SHC-248..251 / WIP `integ_detail.cpp`). Registrado aqui só para não se perder a evidência. |
-| OAD-019 | Face pública de jacobiana: expor `ode_jacobian()` própria ou fundir com o açúcar `jacobian` de ROAD-012? | Duas superfícies para a mesma capacidade duplicariam manutenção sob prioridade-TAMANHO; uma fusão é decisão de forma de API (owner). |
-| OAD-020 | Registrar a família `numeric` na tabela de `SYMMATH_MODULE_TEST_TARGETS` / doc de testes como alvo próprio (hoje o alvo existe e roda por `add_test`, mas a tabela canônica de `CMakeLists.txt` segue intocada por append-only) | Evita que a próxima frente duplique o padrão; decisão de infra pertence a INFRA-TEST-SPEED (owner). |
-
-Limitações declaradas deste lote (ausência afirmada, não escondida):
-
-* nenhuma das quatro faces integra, resolve ou estima nada — é superfície + recusa;
-* `bvp_shooting` não tem sibling para diferenças finitas/colocação de propósito (um card, um dono);
-* a validação de `OdeEvent::condition` é estrutural (não nulo, direcao válida) — NÃO valida que a
-  expressão seja amostrável em `x` e nas componentes do sistema; essa capacidade é parte da ausência;
-* o alvo novo não entra em `embedded_min` nem nos portões de módulo (nenhum deles existe mais desde a
-  aposentadoria do `tools/`), e fica DEPOIS dos blocos gc-sections/LTO do perfil embarcado no ficheiro — registrado para o dono decidir se quer o alvo realocado no split de infra.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-ODE-NUM).

@@ -1,5 +1,7 @@
 # Portabilidade std:: — inventário da superfície libstdc++ e plano de replacements
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: F1a efetivamente feito em código; F2b/R2 e re-medição `NO_EXCEPTIONS` seguem abertos (L-F2B).
+
 Diretiva do dono (dez/2026): *"fazer replacements para as partes que usam coisas da stdc++ — o
 código deve ser o mais portável possível"*. Este documento é a **FASE A**: auditoria completa +
 plano faseado. Nenhuma linha de `src/`, `include/` ou `tests/` foi alterada nesta fase.

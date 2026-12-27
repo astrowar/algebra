@@ -1,5 +1,7 @@
 # Expression Matcher — especificação de testes, fuzzing e mutation testing
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: spec da suíte do matcher ainda não implementada — `unify_expressions` ausente do código (L-MATCHER).
+
 ## Propósito e escopo
 
 Construir primeiro uma suíte capaz de detectar defeitos reais de um
@@ -2036,45 +2038,7 @@ Se o motor retornou MATCH/UNIFIED, o testemunho precisa ser válido.
 Explicitar diferença entre testes incompletos e regressões de
 correção; acompanhar contagem de casos não classificados.
 
-## 15. Roadmap para implementar a suíte antes do matcher
-
-| Fase | Entrega | Critério de saída |
-|---|---|---|
-| 0 | contrato/matriz de capacidades | modos, identidade e limites explícitos |
-| 1 | AST neutra + adaptador + regressões P0 | roundtrip validado e negativos do oráculo |
-| 2 | comparador estrutural/AC + oráculo sintático | testemunhos verificados sem chamar produção |
-| 3 | positivos construídos, negativos rotulados e AC-atom | falsos positivos e negativos detectáveis |
-| 4 | oracle AC-group pequeno + backtracking/rollback | A13/A15 e casos de multiplicidade passam ou feature marcada |
-| 5 | occurs-check indireto e unificação bilateral | U01–U28 conforme capacidade |
-| 6 | escopo/Lambda e rewrite | fixtures L/R e regras de contexto |
-| 7 | fuzz reproduzível, metamorfismo, shrinking | falha vira fixture mínima automaticamente |
-| 8 | mutation testing isolado | mutantes P0 relevantes mortos |
-| 9 | stress, telemetria, sanitizers, CI | limites distinguíveis de bugs e relatórios de cobertura |
-| 10 | medir e otimizar produção visando ROM | mesma suíte, build comparável, sem regressões |
-
-O algoritmo de produção pode usar backtracking, unificação,
-hashes estruturais, índices, DAGs ou outras estratégias. A suíte
-não deve ser acoplada a uma delas. Otimizar após os contratos e
-casos fundamentais serem estáveis.
-
-### Definition of Done
-
-- [ ] Matriz de capacidades versionada, incluindo política AC/ACU,
-      função customizada, escopo, aridade e limites.
-- [ ] Oráculo estrutural independente, testado com negativos próprios.
-- [ ] Oráculo de matching pequeno e unificação sintática operacional.
-- [ ] Soundness de cada MATCH/UNIFIED verificada por reconstrução
-      independente, sem circularidade.
-- [ ] Positivos conhecidos e negativos classificados por prova/oráculo.
-- [ ] Regressões determinísticas M/A/U/L/R/T aplicáveis executadas.
-- [ ] Backtracking observado, rollback e ciclos indiretos exercitados.
-- [ ] Determinismo entre replay/builds testado.
-- [ ] Canonicalização e funções semânticas validadas em camada distinta.
-- [ ] Logs suficientes para replay sem seed e minimização automática.
-- [ ] Mutation testing real com relatório de sobreviventes e inconclusivos.
-- [ ] Smoke/normal/heavy/extreme rotulados, limites não contam como PASS.
-- [ ] Testes/geradores externos não aumentam ROM da build release.
-- [ ] Métricas de sucesso por propriedade, não apenas total agregado.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-MATCHER).
 
 ## 16. Orientação para a IA que vai implementar
 

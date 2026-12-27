@@ -1,5 +1,7 @@
 # Bases de Gröbner — especificação de implementação e testes para um CAS embarcado
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: implementação e V00–V20/E01–E09 no host já pousaram no mesmo commit deste doc; restam hardware/stress (ver DoD marcada abaixo).
+
 **Escopo:** implementar uma infraestrutura exata de bases de Gröbner, redução
 polinomial multivariada e eliminação, com prioridade para código pequeno em ROM.
 Destina-se a um CAS em que aumentar o trabalho de CPU e/ou RAM é aceitável, mas
@@ -976,14 +978,18 @@ Sugestões:
 
 ### Definition of Done
 
-- [ ] Operações multivariadas normalizadas com coeficientes exatos e
-      validação de entrada.
-- [ ] LEX e Buchberger corretos; GRLEX/GREVLEX se expostos, testados.
-- [ ] Base reduzida determinística; saída vazia e unitária tratadas.
-- [ ] V00–V19 OK em Q (GF opcional); V20 validado no host, e no alvo se
-      recursos permitirem.
-- [ ] Validadores rejeitam todos os candidatos incorretos da seção 11.
-- [ ] E01–E09 OK e API documenta limitação do ideal de eliminação.
+- [x] Operações multivariadas normalizadas com coeficientes exatos e
+      validação de entrada. *(host, 2026-12-27: `tests/algebra_groebner_test.cpp`)*
+- [x] LEX e Buchberger corretos; GRLEX/GREVLEX se expostos, testados.
+      *(V12/V13, idem)*
+- [x] Base reduzida determinística; saída vazia e unitária tratadas.
+      *(V00/V02, idem)*
+- [x] V00–V19 OK em Q (GF opcional); V20 validado no host, e no alvo se
+      recursos permitirem. *(host — alvo segue pendente)*
+- [x] Validadores rejeitam todos os candidatos incorretos da seção 11.
+      *(`groebner_verify`/`is_groebner` negativos, idem)*
+- [x] E01–E09 OK e API documenta limitação do ideal de eliminação.
+      *(E01–E09, idem)*
 - [ ] Stress smoke e casos metamórficos verificados; perfis altos
       opcionais e status LIMITADOS distinguidos de erros matemáticos.
 - [ ] Limites e falhas de alocação/cancelamento são testados.

@@ -1,5 +1,7 @@
 # Mapa da API numérica — quem manda em quê
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: F6 (`NumericValue`) já executado; unificação em `NumericalResult` segue decisão do dono (L-API-SIG).
+
 O dono apontou (dez/2026): a API está bagunçada — muitos tipos para números e resultados. Este mapa
 é o contrato de CLAREZA: cada papel tem UM dono canônico; os demais tipos ficam congelados como
 formatos de armazenamento/legado com papéis declarados. Nada aqui muda comportamento — muda quem
@@ -42,9 +44,4 @@ Usuario ── NumericValue ──(numeric_from/expression_from_numeric)── A
    paralelo; witnesses legados recebem ponte, não Face nova.
 3. Ponte nova só com motivo nomeado em doc (ponte sem destino vira segunda verdade).
 
-## Alavancas destrutives pendentes (decisão do dono)
-
-- **F6**: `Node` guarda `NumericValue` na união → `Numeric` some como tipo visível (vira detalhe
-  do payload aproximado); uma única representação de número na casa toda.
-- **Assinaturas unificadas**: faces escalares trocam retorno legado por `NumericalResult` (quebra
-  consumers; viável porque o adaptador UI ainda consome os canais antigos por texto).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-API-SIG).

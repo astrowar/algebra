@@ -1,5 +1,7 @@
 # Design Review da API pública SymMath — consistência e auto-documentação
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: A1–A8 aplicados em 16/dez; B1/B2/B4 seguem FOLLOW-UP (L-DESIGN-B).
+
 Data: 2026-12-16 · Escopo: `include/symmath/**` (47 headers, ~4.250 linhas, ~452 declarações
 `SYMMATH_API`) · Regra da missão: **nenhum símbolo público renomeado/removido e nenhum
 comportamento alterado por decisão estética** — tudo que exigiria isso virou PROPOSTA com migração.
@@ -109,14 +111,8 @@ completa 9/9 checks < 1 s; suíte completa 12/12.
 | Pré-existente (NÃO causada por esta revisão) | `math_algebra` falhava em `gcd_parametrico_alg02` (`gcd(a·x²−a, x−1) == x−a` mônico sobre Q(a)[x]) **no baseline verificado via git stash antes das edições**; o alvo saiu da lista ctest por edit concorrente no CMakeLists.txt (outro agente) e não integra este ctest |
 | Ambiente | worktree compartilhado com agentes concorrentes (commits entretanto: `d32ae69 sanitizations` incluiu os headers revisados; `docs/API.md` foi removido nesse commit); ctest roda APENAS em `build-review` dedicado conforme regra operacional |
 
-## F. Propostas que dependem de decisão do dono (resumo)
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-DESIGN-B).
 
-1. Unificar sufixo de canal de falha (A1) — escolher `*_report` como padrão.
-2. Prefixo `n_` para faces aproximadas (A2).
-3. Posicionamento canônico de `Assumptions` (A3) + eventual alias `integrate(..., assumptions, options)`.
-4. Nome canônico select/collect_subexpressions + README (A8).
-5. Aliases aditivos adiados: `factor_content_and_primitive`, `try_numeric_payload` (B2).
-6. Expansão do padrão `*_report` para expand/polynomial/trig (B4).
 ---
 
 ## G. Status de aplicação da unificação (missão 2026-12-16 — dono autorizou ajuste de API)

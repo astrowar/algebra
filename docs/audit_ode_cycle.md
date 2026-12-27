@@ -1,5 +1,7 @@
 # Ciclo de Auditoria Adversarial OAD — zona NOVA (ode_advanced / ode_families / rota PV)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: DEC-FUT-05 e OAD-105/106/107 seguem abertos (L-DEC-FUT-05); OAD-101–104 foram corrigidos.
+
 Data: 2026-06 (sessão única). Auditado em `9b35aff` (HEAD ao iniciar). **Nenhum arquivo de produção
 (src/include/tests) foi alterado** — apenas `evidence/audit_ode/**` e este documento.
 
@@ -61,7 +63,7 @@ Zona auditada (código entregue nos commits `3009ad7`..`9b35aff`):
 | H11 | **PV de polo ímpar ordem ≥3 interno** | **CONFIRMED OAD-101** |
 | H12 | **Soluções singulares homogeneas com variável errada** | **CONFIRMED OAD-102** |
 | H13 | **Budget do walk de polos fail-open** | **CONFIRMED OAD-103** (irmãos PLANOS não somam orçamento — é por profundidade; ataque bem-sucedido exige aninhamento real) |
-| H14 | Gate transcendental precede o opt-in PV (tan tem PV) | GAP-info OAD-104 (tensão entre duas DEC ratificadas; decisão do dono) |
+| H14 | Gate transcendental precede o opt-in PV (tan tem PV) | **RESOLVED OAD-104** — ruling do dono (opção C), `5eb94614` (ver FIX PHASE abaixo) |
 | H15 | Contrato do hpp de events omite canais emitidos pelo corpo | GAP-info OAD-105 |
 | H16 | `recurrence_verified` vacuamente falso quando terms ≤ ordem | GAP-info OAD-106 |
 | H17 | Exata com M=N=0 publica família `(0 = C#1)` | GAP-info OAD-107 |
@@ -163,21 +165,7 @@ invariante de ouro verificada em todos os ataques).
 - **Fix sugerido**: no corte, setar `inconclusive = true` (fail-closed) — uma linha; ou acumular o
   orcamento entre irmas conforme o comentario promete ("orcamento honesto por base polinomial").
 
-## OAD-104 — GAP-info (severidade proposta 2, decisao do dono) — Gate transcendental curto-circuita o opt-in PV: tan(devolve Divergent onde o PV existe e e pedido explicitamente)
-
-- **Onde**: `src/calculus/integrate.cpp:1871` — `transcendental_pole_gate` roda ANTES de qualquer
-  leitura de `principal_value` e devolve `Divergent` direto para polo inteiro de malha trig.
-- **Matematica**: `tan` tem polo SIMPLEM em π/2; a exclusao simetrica cancela o termo log (a mesma
-  demonstracao viva de `principal_value_form`). PV ∫₀^{8/5} tan existe: `Log[-Sec[8/5]] ≈ 3.5336`
-  (WL medido, `wls/witness_pv_tan.out`) — a mao: residuos opostos em π/2 com F = −ln|cos x|.
-- **Evidência literal** (`probes/pv_transcendental_order.out`): `tan em [0,8/5] PV opt-in: status=divergent`.
-- **Por que GAP-info e nao bug**: a precedencia DEC-55 e o escopo racional do DEC-FUT-01 etapa 3 sao
-  decisoes ratificadas que conflitam neste cruzamento; a implementacao segue fielmente o seu proprio
-  bloco normativo. Mas o chamador que pede PV explicitamente recebe "Divergent" — um status que, para
-  polo simples, afirma nao-convergencia do PV quando ela nao existe. Decisao do dono: estender o canal
-  PV a polos simples transcendentais (a formula log ja existe) ou documentar a precedencia no header
-  publico (hoje o hpp de integrate.hpp:59-63 so fala da familia racional).
-- Self-test do verificador: N/A (sem card CONFIRMED); evidencia preservada em arquivo.
+> Card OAD-104 removido na limpeza 2026-12-27 — **resolvido por ruling do dono (opção C)** em `5eb94614`, detalhado em `# FIX PHASE — OAD-104 dispatch` abaixo (pins em `tests/calculus_pole_audit_test.cpp:419+`). O card original, apresentado como `GAP-info` aberto, estava obsoleto e induzia métricas de scan erradas.
 
 ## OAD-105 — GAP-info — Contrato do hpp de `locate_ode_events` omite dois canais emitidos pelo corpo
 
@@ -259,13 +247,13 @@ invariante de ouro verificada em todos os ataques).
 | Classificacao | Qtidade | Cards |
 |---|---|---|
 | CONFIRMED | 3 | OAD-101 (S3), OAD-102 (S3), OAD-103 (S2) |
-| GAP-info | 4 | OAD-104 (S2 proposto, decisao do dono), OAD-105, OAD-106, OAD-107 |
+| GAP-info | 3 | OAD-105, OAD-106, OAD-107 (OAD-104 resolvido por ruling do dono — FIX PHASE abaixo) |
 | Non-defect (pinado) | 10 grupos | lista acima |
 
 Highlights (severity >= 2 primeiro): **OAD-101** (PV declara Divergent em integrais PV-convergentes —
 witness WL 3/8), **OAD-102** (solucao singular homogenea publicada como tautologia `y=1·y`, retas
 verdadeiras omitidas), **OAD-103** (budget fail-open perde Divergent-provado; viola o proprio bloco
-normativo), **OAD-104** (tan-PV opt-in ignorado; tenso DEC-55 × DEC-FUT-01 para o dono).
+normativo) (OAD-104 resolvido por ruling do dono, opção C — ver FIX PHASE.)
 ---
 
 # FIX PHASE — dispatch of the three CONFIRMED cards (2026-06, session 2)
@@ -465,12 +453,4 @@ or removed anywhere; `PvVerdict`, `FailureKind`, `IntegrationStatus` untouched (
   DEC-FUT-05 entry). No public declaration altered or removed (the new query is an internal detail-header
   declaration); no reference data touched; DEC-35 respected; no commit made.
 
-### DEC-FUT-05 — full WL parity for principal values over transcendental lattice poles (OPEN, owner-triggered)
-
-Registered here so the remaining gap is honest rather than implied. Option A of the ruling — proving PV
-existence symbolically for catalog lattice poles (Laurent-order argument at pi/2+k*pi / k*pi, mirroring the
-rational-route proof) and publishing `PrincipalValueOnly` with the exact log/secant form — is NOT
-implemented by this card; the engine refuses by name instead. Trigger to schedule: a real consumer asking
-for `PrincipalValue` on trig-integrand definite integrals (measured WL targets already recorded above:
-`Log[-Sec[8/5]]`, `Log[1 + 2/(-1 + Tan[4/5])]`). Until then the capability gap stays visible through
-`Unevaluated` + `NotSupported`, never laundered into a divergence claim.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-DEC-FUT-05).

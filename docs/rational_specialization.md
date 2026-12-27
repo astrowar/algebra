@@ -1,5 +1,7 @@
 # Especialização em Racional: auditoria, conversão genérica e tabela de tipos
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: `numv(pi)/numv(e)` citado em L69 já está defasado; `exact_sqrt` segue interno (L-EXACT-SQRT).
+
 Arbitragem do dono (dez/2026): *"analise onde há especialização em Racional e tente converter para
 API genérica que aceita qualquer tipo; adicione a cada função o tipo de número que aceita e o porquê"*
 e, na sequência: *"uma das origens desse problema é a falta de reuso de funções — localize trechos de
@@ -63,11 +65,7 @@ como deve ser refatoração.
 | `n_evaluate` | dobra para forma exata quando possível | dobráveis onde há valor definido | ✅ é o destino da ilha (rotulado `~`) | mantém símbolo | Ilha opt-in D29; saída sempre rotulada aproximada |
 | `rat_detail`/linalg (pivôs) | ✅ pura por decisão SLD-05 | — | ❌ absence tipada (nullopt/failure) | pivô simbólico → condição Nonzero | Eliminação com pivô desconhecido exigiria normalização genérica inexistente |
 
-## 4. Follow-ups registrados
-
-1. **Promover `exact_sqrt` a API pública** (ou rota de engine) para eliminar a 3ª cópia no adaptador UI — decisão de superfície de API do dono.
-2. `numv(pi)`/`numv(e)` ainda recusam: constantes não dobram em Numeric dentro de `n_evaluate` (capacidade, tabela pendente).
-3. ODE numéricas (`src/numeric/`) sem comando na UI — capacidade própria, fora desta fatia.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-EXACT-SQRT).
 
 ## 5. Varredura completa src/+include (quatro auditores paralelos)
 

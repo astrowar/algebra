@@ -1,5 +1,7 @@
 # Auditoria profunda de conteúdo — lib `symmath`
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: ataque P0–P3 segue pendente de arbitragem do dono (L-LIB-AUDIT); §3 (`args()`) já tratado.
+
 > **Escopo:** `include/symmath/**` + `src/**` — 236 arquivos, 60.660 linhas.
 > **HEAD auditado:** `c1a50b5` (migrações `args()` → `ast_arg_count`/`ast_arg_at` mergeadas).
 > **Modo:** read-only. Nenhum código editado, nenhum commit/push, `docs/livros/*` não tocado.
@@ -538,38 +540,7 @@ padrão — `CMakeLists.txt`); `trap.cpp` lança apenas sob essa opção.
 
 ---
 
-## 8. Ordem sugerida de ataque (valor × risco)
-
-**P0 — baixo risco, valor alto (fusões mecânicas, pinável):**
-1. D8: `sorted_atom_keys` (3 TUs idênticas) + `predicate_kind_name` (1 dono).
-2. D9: `rat_abs`, `decimal_unit`, `clamp_digits`, `half_of`→`rat_half`,
-   `expand_factor_detail` passa a usar `canon_rat_*` (D9/D15).
-3. D2: `collect_ids`/`fresh_constants` em header de solver + `ode_families` para `ast_arg_*`.
-4. D11: `canon_flatten` em `ast_arg_*` + deletar `flatten_sum`/`collect_mul_factors`
-   (manter poda de unidade de `flatten_mul_factors` como filtro).
-5. D14: `content_of` → `poly_constant_content` (pin de vazio/zero).
-
-**P1 — médio risco, exige pin de comportamento por teto/guarda:**
-6. D1 (parcial): `isqrt_floor`/`icbrt_floor` → Newton genérico `k`; `complex::int_sqrt`
-   → mesmo dono. **Antes:** teste que fixe §5.1 e a invariante de chute.
-7. D10: unificar `periodic_residue`/`residue_mod`; `pi_coefficient` como dono
-   (preservar escopos de `calc_detail`/`inequalities`).
-8. D5 (parcial): Horner denso → `densepoly::horner`; D6: Cauchy densa com guarda.
-9. D4: potência inteira com política de teto explícita (preservar `0^0` por chamador).
-10. D7: donos `degree_in`/`total_degree_of`; wrappers documentados.
-
-**P2 — decisão de política antes do código:**
-11. D1 (restante): unificar os 3 `integer_nth_root` (budget/teto/negativo ímpar).
-12. D12: núcleo de `fold_product`; **antes:** confirmar §5.2. `cardano::scale_by` só
-    após pin de que `fold_exact` não muda o certificado.
-13. D13: `gauss_lit` único. D3: walker genérico G1 (exceto `term_apply`).
-
-**P3 — não atacar sem arbitragem do dono:** D16 (X-macro de enums), D4/D6 tetos
-unificados, qualquer fusão que mude guarda de recusa observável.
-
-**Verificar primeiro (antes de qualquer fusão que toque o arquivo):** §5.1–§5.3.
-Se algum for bug confirmado, corrigir isolado, com teste, antes de unificar —
-unificar sobre bug apenas espalha o bug.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-LIB-AUDIT).
 
 ---
 

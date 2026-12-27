@@ -1,5 +1,7 @@
 # Padrões de churn estrutural — busca e possibilidades (2026-12-21)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: internamento de monômios e arena de nós seguem não implementados (L-ARENA).
+
 Seguimento de `docs/alloc_churn_hotspots.md` após as duas rodadas de
 `args()` → `ast_args`. Restava o churn **estrutural** (não call site):
 criação de nós, monômios e mapas canônicos. Investigado e medido; o que

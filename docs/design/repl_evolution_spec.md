@@ -1,5 +1,7 @@
 # SPEC DE EVOLUÇÃO DEFINITIVA DO REPL — 12 áreas × estado medido × ondas pós-uiA/uiB
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: spec executável de 19/dez; ondas R0–R5 sem critério de conclusão registrado neste arquivo.
+
 **Missão (dono):** transformar a proposta de evolução colada (12 áreas, priorização P0→P2) na
 especificação executável cruzada com o estado ATUAL da casa. **Fase APENAS DOCUMENTOS** — toda a
 implementação vem depois, em onda sequencial (§5), pós-uiA/uiB.

@@ -1,5 +1,7 @@
 # Domínio solver — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: flag SHC-110 é **doc-only** (ausente de `tests/`); D28 já fechou em 26/dez.
+
 Este guia cobre a família **`solver`** do ctest SymMath: os nove arquivos em `tests/` registrados
 com `SYM_MATH_REGISTER(<nome>, "solver", …)` e compilados no binário `symmath_math_solver`.
 As regras de nomenclatura/metodologia que eles seguem estão em [`tests/CONVENTIONS.md`](../../tests/CONVENTIONS.md)

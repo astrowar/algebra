@@ -1,5 +1,7 @@
 # Memória embarcada — ledger medido do INLINE-LIMBS e orçamento ESP32
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: recalibração de `estimate_footprint`/sonda de pico como gate de CI segue proposta aberta.
+
 Data: dez/2026 · Branch: v2 · Commits relacionados: `08728e9` (SSO+fix), `003add0` (pin de regressão)
 
 ## Contexto

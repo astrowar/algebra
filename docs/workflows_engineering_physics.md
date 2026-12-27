@@ -1,5 +1,7 @@
 # Workflows de engenharia/física a partir dos livros — achados e designs
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: W4 (`numv(erf)`) fechado em 22/dez; W2/W3 parciais, W10 (sem laço) segue aberto.
+
 Data: 19/dez/2026 · Casos: corpus 386–392 (`ui/tests/repl_corpus/`, cada um
 com `.md` próprio) · Fontes: série Math 3.0 em `docs/livros/` (N2 cálculo
 multivariado, A1 álgebra linear; gabaritos conferidos à mão, não só contra o
@@ -116,11 +118,4 @@ coeficientes simbólicos (parâmetro `x`) é redesenho do motor, não patch.
 Limites em ±∞ (`lim(exp(-t),t,inf)`) têm o mesmo destino. Achado **W10**
 (lib, feature).
 
-## Lacuna estrutural: não há laço
-
-Nenhum workflow de otimização/numérico consegue iterar de verdade: a
-descida do gradiente é desenrolada à mão com bindings (`x1`, `y1`). Se o
-REPL quer workflows de engenharia, um laço mínimo (`for k in 1..3`?) ou um
-comando `iterate`/`gd` é o maior ganho de usabilidade — mas é feature de
-sessão, não de motor, e merece decisão própria (escopo, segurança de
-terminação, bindings por iteração).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-LIMITS).

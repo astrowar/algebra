@@ -1,5 +1,7 @@
 # Falha de design: motor de limites mono-variável (derivada pela definição é inalcançável)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: motor de limites mono-variável segue aberto — `CanonPoly` só com coeficientes `Rational` (L-LIMITS).
+
 Data: 19/dez/2026 · Severidade: ALTO (bloqueia um workflow canônico) ·
 Status: **aberto** (feature de lib; não é bug de borda)
 
@@ -55,25 +57,7 @@ em ℚ.
   e qualquer limite com parâmetros (famílias de curvas, integrais dependentes
   de parâmetro).
 
-## O que resolveria
-
-Generalizar o motor de limites para **coeficientes simbólicos**:
-
-1. `CanonPoly` com coeficientes `Expression` (ou uma camada de "polinômio
-   em h com coeficientes em ℚ[x]") — `parts_of` aceita outros símbolos como
-   coeficientes constantes em h.
-2. `eval_at` simbólico: substituir a variável do limite e devolver uma
-   `Expression` (não só `Rational`), com as mesmas regras de continuidade
-   (Add/Mul/Pow/Fn com expoentes racionais), mantendo a honestidade de
-   domínio (Fn sem valor notável → `unsupported`).
-3. `leading_quotient_limit`/`pole_route` com coeficientes simbólicos: a
-   razão de líderes `a/b` passa a ser uma expressão em `x` — a derivada
-   pela definição é exatamente esse caso (`(2xh + h²)/h → 2x`).
-4. `infinite_limit` com os mesmos coeficientes simbólicos (exp(−t) → 0,
-   arctan → π/2, erf → ±1 exigem tabelas de valores no infinito).
-
-Alternativa descartada: detectar o padrão `(F(x+h)−F(x))/h` e chamar
-`differentiate` — seria fraude (a derivada não seria *por limites*).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-LIMITS).
 
 ## Evidência
 

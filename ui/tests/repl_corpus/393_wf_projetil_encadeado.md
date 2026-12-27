@@ -1,5 +1,7 @@
 # 393 — Projétil (balística, encadeado)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste caso: W6 teto de 8 bindings (`SYM_UI_MAX_VARS 8`) segue aberto; W7/W8 contornados com workarounds neste caso.
+
 **Problema.** Lançamento a 45° com v0 = 20 m/s, g = 49/5 m/s². Gabaritos:
 alcance R ≈ 40.816327 m, tempo de voo T ≈ 2.886150 s, altura máxima
 H ≈ 10.204082 m, velocidade de impacto = 20 m/s (conservação).

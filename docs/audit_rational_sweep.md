@@ -1,5 +1,7 @@
 # Varredura completa de especialização em Rational (src/ + include/)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: segunda aritmética racional e `carries_approximation` seguem abertos (L-RAT).
+
 Pedido do dono: varredura em TODAS as funções de src/include; localizar qualquer uma que tenha
 `Rational` e identificar se é **obrigatório** ou se poderia usar tipo numérico genérico. Executada
 por quatro auditores paralelos (core/algebra-engine-internal/calculus/solver-linalg-numeric), sem

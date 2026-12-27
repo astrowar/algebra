@@ -1,5 +1,7 @@
 # Domínio engine — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: flag SHC-104 é **doc-only** (ausente de `tests/`).
+
 A família **engine** protege o machinery central do SymMath: o **casamento estrutural de padrões**
 com ligações (bindings) consistentes e curinga guloso, a **reescrita iterativa** (`replace_all`,
 `replace_part`, `replace_at_levels`, motor `transform`) com ponto fixo acotado, e o **motor de

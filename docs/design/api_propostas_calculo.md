@@ -1,5 +1,7 @@
 # Propostas de API — Cálculo multivariado, séries e álgebra linear (recorte: análise/escola/linalg)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: N3–N9 e os 10 `[ADIADO]` de §4 seguem sem implementação (L-FS/L-SER-CONV/L-QFORM/L-COV); N1/N2/N10 já pousaram.
+
 **Missão:** a partir dos EPUBs de `docs/livros/`, DETERMINAR novas APIs a implementar — SEM
 implementar nada. Cada feature ganha: definição matemática com referência REAL do livro,
 equivalência Mathematica **MEDIDA** (wolframscript 1.6.0), API SymMath seguindo as convenções da
@@ -1004,21 +1006,7 @@ símbolos (conditions) antes de codar. Ordem: sprint 4 (deps diretas).
 
 ---
 
-<a id="4-adiado"></a>
-## §4 [ADIADO] — registrado com motivo (anti-bloqueio)
-
-|Feature|Motivo do adiamento|
-|---|---|
-|Curvas parametrizadas/comprimento de arco/integrais de linha/Green/Stokes/Gauss (N2 caps 3,12–15; insight N2-P3/P8)|Custo L com CADEIA de dependências (cross→curl→surface patches→teoremas); o próprio insight marca P8 "por último"; nada deste doc bloqueia — cross(N2.3) e line-integral reduction ficam prontos como alicerce futuro|
-|Taylor multivariado ordem k + Laplaciano (N2-P7 / insight)|Custo M; sem consumidor urgente; SeriesData truncado já cobre o univariado (existente)|
-|Lagrange/KKT simbólico (N2 cap 9 / P5)|Custo M; depende de solve polinomial sistemático maduro; registrado|
-|Piecewise/funções por partes (S17 cap 4)|Nó AST novo (custo L); Abs/Floor/Sign cobrem o essencial escolar (medido no catálogo)|
-|Jordan/minimal_pol (A2 cap 6)|Segunda onda A2 registrada no insight algebra (O1); territories possivelmente shared com o doc irmão — NÃO pisar|
-|SVD/pseudoinversa/Cholesky/PCA (A1 caps 12–14)|Domínio numérico-denso; ROM profile concern (size_ledger §15–17); decisão de escopo é do dono|
-|Formas diferenciais/cap 16 N2; Lebesgue integral (N3 cap 13)|Horizonte longo; análogos Jordan/ConditionalUnchecked já governam|
-|Grupos/anéis/recorrências|Território do agente irmão (api_propostas_abstrata.md) — cross-ref only|
-|Modo gráfico REAL do plot (PBM/PNG no adapter desktop)|Decisão ASCII registrada em E5; opcional futuro sem tocar lib — dono decide|
-|`split_even_odd`, `inverse_function`, chart-de-sinais|Re-pedir/features de módulos irmãos (inequalities Fase 3); registrados, não propostos aqui|
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-FS/L-SER-CONV/L-QFORM/L-COV).
 
 ---
 

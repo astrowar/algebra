@@ -1,5 +1,7 @@
 # REPL Gap Audit — superfície viva × capacidade-lib × propostas de design
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: snapshot de 19/dez (39 gaps); vários já fechados (`matmul`, `grad/jac/hess`, `ProofOrigin`) — estado vivo em §L.
+
 **Missão (dono):** "Terminado, revise o REPL e identifique o que falta ser implementado."
 **Branch:** v2 · HEAD audited `fa2dff8` (v0.5.0 pós-lote-design) · **APENAS DOCUMENTOS + probes.**
 **Probes de medição:** `evidence/repl_audit_read/` (scripts `.txt`, saídas `_out.txt`, probe C++ `probe_red.cpp/.exe`).

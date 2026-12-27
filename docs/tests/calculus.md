@@ -1,5 +1,7 @@
 # Domínio calculus — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: raio de convergência já pousou (22/dez); `capability_gap` é doc-only; demais specs pendentes sem flag viva.
+
 Este guia cobre a família **calculus** da suíte de testes do SymMath (filtros do ctest): sete
 arquivos sob `tests/`, todos registrados pela linha `SYM_MATH_REGISTER(nome, "calculus", fn)` no fim
 de cada arquivo (regra R2 de `tests/CONVENTIONS.md`) e compilados juntos no binário

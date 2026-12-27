@@ -1,5 +1,7 @@
 # Mutation Testing Architecture
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: operadores semânticos fase 4/10 e build paralelo por worker ainda não implementados (L-OP1).
+
 Baseline and results: `MUTATION_BASELINE.md`, `SURVIVING_MUTANTS_ANALYSIS.md`.
 Operators: `MUTATION_OPERATOR_CATALOG.md`. Framework: `tools/mutation/mutate.py`.
 

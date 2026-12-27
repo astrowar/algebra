@@ -1,5 +1,7 @@
 # quântico-1d — coeficiente paramétrico e funções especiais de EDO
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: Bessel/parabólicas cilíndricas seguem `[ADIADO]` (L-QUANTICO).
+
 Missão ordenada pelo dono (frente 'quântico-1d'), branch v2. Documento registra a MATRIZ
 caso→estado com as saídas REAIS medidas no REPL (`ui/build-adapter/smu_adapter.exe --script`),
 a PROVA usada por cada publicação e o limite declarado de cada recusa. Disciplina da casa:

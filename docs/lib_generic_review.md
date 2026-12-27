@@ -1,5 +1,7 @@
 # Revisão de genericidade da lib — relatório
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: adiamentos de §2 seguem sem decisão (manter/remover `leaf_count_cost`, `Frac` duplicada).
+
 **Escopo:** `include/symmath/**` + `src/**`, fora `ui/adapter`, `ui/src` e testes.
 **Princípio (dono):** funções da lib o mais genéricas possível, especializando-se
 **somente no último caso** (fallback) — o genérico cobre o domínio; a especialização
@@ -101,32 +103,7 @@ Também: removidos mortos `gauss_pow_negative` e `fn_catalog::kNone`;
   **simplificado** e tem rodadas com domínio — força de prova deliberadamente
   distinta; fortalecer `families` é decisão de dono, não refatoração.
 
-## 2. Depois (registrado, com justificativa)
-
-| Achado | Por quê depois |
-|---|---|
-| `read_geometric` (series × sum_product) | Semânticas divergem de propósito (cap ±2048, `scale_unproven`, DEC-32). Unificar exige pinar aceite/rejeição atual de ambas. |
-| `fold_product` unificado (calculus × linalg × geometria) | Três semânticas (POW-COMBINE só na geometria; calculus dobra `x·x⁻¹`). Fusão com parâmetro de leitor é M/L e arrisca a política de dobra. |
-| Leitura afim de grau ≤2 (`linear_form` × `read_x_term`) | Representações de monômio distintas; `linear_form` já é dono do grau 1. Generalizar exige preservar ordem byte-idêntica do caminho legado. |
-| Euclid GCD por anel (dense `KFrac`/`Rational`/`ExprPoly`) | Loop idêntico, mas políticas de monic/primitive-part diferem; template de anel é L com risco med-alto. |
-| Raízes n-ésimas ×6 (`integer_nth_root` etc.) | Caps deliberadamente distintos (budget vs 4096 bits vs int64). Unificar exige decidir política de teto primeiro. |
-| `rational_tree_value` × `eval_exact` (inequalities) | Domínios de expoente/trig-laves diferem; flags de recurso, não troca mecânica. |
-| `rational_power` (series) × `exact_power` | Caps ±2048 vs 64 medidos; delegação cega regressaria `c ∈ (64, 2048]`. |
-| `telescoping_f` → `parse_simple_poles` | `parse_simple_poles` é o genérico, mas `telescoping_f` filtra shifts inteiros + emparelhamento; exige teste de aceite. |
-| `row_atan_*` (symbolic/declared_square) | Só o portão difere, mas DEC-29 pinna a precedência de `row_atan`. |
-| `row_power` × `row_pow_param_affine` | Sobreposição em `(ax+b)^n`; exclusão `n == -1` e precedência. |
-| `rational_form_candidate` × `rf_reduce` | `simplify` é hipótese-consciente; não é delegação drop-in. |
-| Provas de resíduo em tier único (`Full`) | Camadas `Full` dependem de maquinaria local de `ode_exact`; fortalecer `families` muda aceitação publicada. |
-| `n_integrate` 1D × `n_integrate_ndim` dispatch/bound-prep | Contabilidade de orçamento por nível difere; não rotear 1D pelo ndim ainda. |
-| `sweep_coordinate` × `n_roots` (critério de completude) | Critérios divergem (contagem distinta vs Σ multiplicidades) — defeito de correção, não só genericidade; orçamento compartilhado. |
-| `eval_exact_with` multi-binding (ndim) | Exigiria não alargar o domínio exato (expoentes inteiros só). |
-| `engine` faces puras `compose`/`nest_list`/`fold_left` → `_core` | **Mantido de propósito:** as faces puras têm `trap` de contagem negativa documentado; o `_core` devolve failure. Delegar mudaria comportamento observável. |
-| `walk` pre/post-order em driver único | Semântica de early-return/ancestral engolindo é pinada por testes. |
-| `Integer::Limbs` special members | Política de capacidade + trap sob `NO_EXCEPTIONS`; só com testes de `Limbs` como gate. |
-| `leaf_count_cost` (alias de `node_count_cost`, sem chamador) | Decidir: implementar contagem real de folhas ou remover a API (manter alias é a pior opção). |
-| `transcendent.cpp:Frac` | Segunda aritmética racional local; só quando o código de séries for tocado por outro motivo. |
-| `poly_div_by_constant` sem guarda de zero (poly_canon) | Delegar a `canon_rat_div` mudaria o modo de falha; auditar chamadores primeiro. |
-| `integer`/`rat_is_*` predicates ×3 | Políticas de sinal/teto diferem; unificar exige um parâmetro de faixa, não queda. |
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L.
 
 ## 3. Mantido (verificado limpo ou especialização legítima)
 

@@ -1,5 +1,7 @@
 # 396 — Pêndulo de pequena amplitude (limites como justificativa)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste caso: W10 (limites mono-variável, `CanonPoly` só `Rational`) segue aberto (L-LIMITS).
+
 **Problema.** Pêndulo de comprimento L = 1, g = 4: θ'' + (g/L)·sin(θ) = 0.
 Para amplitudes pequenas, sin(θ) ≈ θ e a EDO linearizada tem solução
 θ(t) = C1·cos(2t) + C2·sin(2t), período T = π. Gabarito: lim sin θ/θ = 1,

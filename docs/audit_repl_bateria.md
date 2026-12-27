@@ -1,5 +1,7 @@
 # Auditoria REPL — bateria exaustiva pós-ondas (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: E3/E4/E5 seguem abertos (L-E3/L-E5); os demais itens foram corrigidos na bateria seguinte.
+
 Data: 18–19/dez/2026 · Base: v2 `e3dd8aa` · Alvo: `ui/build-adapter/smu_adapter.exe`
 (doc única desta auditoria; `evidence/repl_exhaustivo/` guarda os artefatos brutos —
 casos e runner versionados; saídas capturadas regeneráveis via `run_probe.sh`).
@@ -93,19 +95,4 @@ mover goldens desproporcionalmente. Cosmético — baixa prioridade.
   `matrix_row_not_a_list`, `matrix_singular_proved`.
 - Baterias p1–p7: todas as recusas saem com causa nomeada (dsolve/diff_order/iter_range_inverted…).
 
-## Pendências decorrentes (fila consolidada)
-
-1. **E3** — decisão de política de bytes não-ASCII/imprimíveis (dono).
-2. **E5** — rótulo decimal vs inteiro (cosmético).
-3. **Sprint 3** — faces LU/eigensystem/Part (resolve E4 na raiz) + RSA/combinatório toolkit (Sprint 4).
-4. **feat-sistemas-nl** — branch remoto ainda aguarda ctest completo do worktree + merge coordenado
-   (item 1 do ponto de retomada anterior; NÃO tocado nesta rodada).
-5. **Gauss ℝ² iterada** — adiada com motivo medido (§ evidence/sprint2lib_progress.md): falta caminho de
-   borda −∞ + cisão e^{a+b}; O witness pinado antigo tinha expoente POSITIVO (corrigido nos pins
-   0770897). Porta separada p/ ranges≥2 recuperaria ~6,5 KiB por gc-sections (decisão de API, dono).
-6. **Memoization de painel interno** do quadrador aninhado (alavanca de custo registrada; alteraria
-   valores observáveis de pins GT — exige OK).
-7. **Extensões do harness trocadas nesta sessão**: `@tintinweb/pi-subagents` removido; instalados
-   `pi-agents@0.47.0` + `pi-scheduler@0.3.2` (carregam em sessão nova / `/reload`).
-
-Retomada segura: `git pull`, ler este arquivo + `docs/archive/pontos_de_retomada_2026-12.md`.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-E3/L-E5).

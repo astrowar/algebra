@@ -1,5 +1,7 @@
 # Desigualdades — representação, regras provadas e limites (doc ACUMULATIVO por fase)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: limites adiados de §107 e itens consolidados de L280 seguem abertos (L-INEQ).
+
 Missão ordenada pelo dono em três fases; arbitragem arquitetural integral na spec do dono:
 `docs/spec_desigualdades.md` (commit 50f56e7). Este doc registra as DECISÕES da implementação,
 as regras publicadas com sua prova e os limites adiados — disciplina da casa: sem prova nada
@@ -104,14 +106,7 @@ cobertura total); (ii) probes medidos antes/depois (evidence/desig_probe*.cpp): 
 `fn_kind_of(">=")==None`, `solve_one({2k+1>0}) → InvalidArgument`, `sin(π/6)` sem dobra — todos
 capturados e invertidos pelos pins verdes da suíte `inequalities`.
 
-### Limites adiados (fase 1) — [ADIADO] justificado
-
-- Predicate `nonnegative(...)` NÃO existe em Assumptions hoje; `combine_multiplicative` publica
-  só a parte estrita (positive) das condições. Candidato append-only futuro — registrado, não
-  inventado fora da norma.
-- Fold de sextos-RADICAIS (cos π/6=√3/2 etc.) permanece AUSÊNCIA nomeada da tabela canônica
-  ([SHC-132] presserva a pré-negativa DEC-65/DEC-63 NÃO-arbitrada) — a verificação cai para a
-  camada double rotulada nesses casos, honestamente.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-INEQ).
 
 ### Gramática REPL ([DESIG-FASE1] — arbitragem do dono registrada em ui/docs/grammar.md)
 - Nível `cmp` da gramática infix passou a reconhecer os QUATRO operadores '<' '>' '<=' '>='
@@ -277,12 +272,4 @@ Evolução medida em três passes (corpus 102/103/109 pinam o estado final):
    op_eval pelo transporte posicional do intg: 'k*a+1 > 0' reduz sob positive(a) com base
    'sinal_via_hipotese'; sem hipótese PERMANECE (recusa multiplier_sign_unknown — requisito 4).
 
-### Limites adiados consolidados (missões posteriores candidatas)
-
-- Sistemas AND/OR com múltiplas desconhecidas + filtros (passo 12 parcial — recusa honesta hoje);
-- Determinação de tautologias polinomiais ('x²+1>=0' → True) e uniões paramétricas periódicas
-  (referência GT: Reduce[Sin[k]>0,k,Reals] → Element[C[1],Integers] && 2πC[1]<k<π+2πC[1]);
-- Predicate `nonnegative(...)` em Assumptions (gaps de power_even/combine_multiplicative/√x/ln x);
-- Representação de lado isolado simbólico ('-1 * 1 * a^(-1)' → '-1/a') — cosmético de apresentador;
-- Repertório clássico §9 (triangular/AM-GM/etc.): exige motor geral de provas de desigualdades —
-  fora do alcance medido desta missão ([ADIADO] justificado pela regra anti-bloqueio do dono).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-INEQ).

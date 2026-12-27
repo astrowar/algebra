@@ -1,5 +1,7 @@
 # Transcendentes digitados — numv(pi)/numv(e) com origem e precisão explícitas
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: composição de transcendentais segue `[ADIADO]` (L-TRANSC); π/e brutos digitados.
+
 Missão **passo 3 do roadmap** de consolidação (decisão do dono em
 `docs/arbitragem_rodada_consolidacao.md`, item "Digitação de transcendentes":
 **Aprovar com restrições**). Branch v2; push NÃO autorizado nesta rodada.
@@ -130,8 +132,4 @@ Comparação manual dígito a dígito (convenção INDEX): REPL `~3.141593` / `~
   `ui/adapter/symmath_adapter.cpp`, `tests/transcendent_test.cpp`, `CMakeLists.txt`,
   `ui/tests/repl_corpus/{69,110,111}_*`, `docs/tests/core.md §12`, este documento.
 
-## 8. Fora do escopo (registrado)
-
-* `ArbitraryApproximation` fica RESERVADO (apêndice do enum, não emitido por nenhuma rota ainda).
-* Composição §4 [ADIADO].
-* Recalibração de `estimate_footprint`/gate de pico-CI segue proposta aberta (passo 5 do roadmap).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-TRANSC).

@@ -1,5 +1,7 @@
 # Domínio `ode_families` — famílias simbólicas de EDO do roadmap §3
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: OAF-007 (Riccati/Clairaut/Cauchy-Euler) já fechou em 17/dez; só OAF-006 (var. de parâmetros ≥3) restou (L-ODE-NUM).
+
 Documento da suíte nova `tests/ode_families_contract_test.cpp` (alvo ctest **`math_ode_families`**,
 binário `symmath_math_ode_families`, runner local `tests/runner_math_ode_families.cpp`).
 
@@ -194,21 +196,7 @@ informação; nenhuma ação tomada aqui. Há também um warning pré-existente
 
 ---
 
-## 7. Decisões pendentes para o dono (IDs novos, prefixo `OAF-`)
-
-Colisão verificada por grep em `docs/TODO.md`, `docs/` e no código: nenhum `OAF-*` exists; as séries
-vivas ali são `EDO-006/008/009`, `ROAD-003/012`, `SHC-*`, `SR-*`, `SLD-*`, `INFRA-*`.
-
-| ID | Pergunta | Contexto mínimo |
-|---|---|---|
-| **OAF-001b** | Equações **não-exatas**: entrar como fator integrante na mesma face ou face própria (`ode_solve_linear_factor`)? | hoje `NotSupported` nomeado; a busca de μ(x)/μ(xy) é matemática distinta da exatidão |
-| **OAF-002b** | Detecção automática de homogeneidade (`R(t x, t y) ≡ R(x,y)`) a partir de `M dx+N dy`, ou manter só a forma estruturada `F(v)`? | a forma estruturada é a disciplina da casa; detecção ampliaria alcance mas criaria dispatch ambíguo |
-| **OAF-003b** | Priorizar a normalização de Pow aninhado / dobra `exp(0)` no motor para destravar a publicação de Bernoulli geral? | 7 instâncias medidas (tabelas §4) recusam por prova não fechada; zona engine/algebra compartilhada |
-| **OAF-004b** | Série de potências: ampliar para coeficientes **variáveis** analíticos e ponto ≠ ℚ? Hoje a classe é estrita (Q×Q) e isso está pinado | ampliação exigiria motor de recorrência simbólica nova |
-| **OAF-005b** | Construir a facility de transformada de Laplace em `calculus/` (nova superfície) antes de ativar a rota de IVP? | sem ela a face permanece `NotSupported` por design |
-| **OAF-006** | Variação de parâmetros ordem ≥3 com forçante exponencial: alcance hoje ZERO (registrado em TODO §EDO-009 slice-1). Sequenciar com essa frente? | minha triagem confirmou o gap; coordenação necessária (mesma zona solver) |
-| **OAF-007** | Prioridade das famílias do catálogo ainda inexistentes: Riccati (§1.5), Clairaut (§1.7), Cauchy-Euler (§2.3/§2.4)? | fora do escopo desta entrega; todas exigem método novo, não reuso |
-| **OAF-008** | (informativo) `math_calculus` trava em HEAD no caso `rostoproduct_com_polo_interno` — abrir card na frente calculus? | ver §6; nada a fazer nesta zona |
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-ODE-NUM).
 
 ---
 

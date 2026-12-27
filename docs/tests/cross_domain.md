@@ -1,5 +1,7 @@
 # Domínio cross_domain — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: flags SHC-100/prep-mesa2 são **doc-only**; gaps DES pinados.
+
 A família **cross_domain** protege as MISTURAS matemáticas entre módulos: nada aqui testa um motor
 isolado — cada cenário cruza dois subsistemas e exige que a fronteira se sustente. Os cruzamentos
 cobertos: derivada × linalg (matrizes/vetores), integral × linalg (integrais alimentando matrizes e

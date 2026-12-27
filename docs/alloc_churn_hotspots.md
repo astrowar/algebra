@@ -1,5 +1,7 @@
 # Hotspots de churn de alocação — onde otimizar (caracterização)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: 2ª rodada feita (`args()` 504→31); itens 2/3 residuais seguem abertos.
+
 Complemento de `docs/benchmark_everyday.md` (tempos/alocações por operação).
 Este documento responde **de onde** as alocações nascem. Medido em 2026-12-21,
 build `host-dev` + `-g -fno-omit-frame-pointer` (`build-dbg/`), workloads do

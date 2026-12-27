@@ -1,5 +1,7 @@
 # Core domain test suite — full documentation
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: recalibração de stack-budget e B-10/D17 seguem pendentes (L-CORE-DEC).
+
 This document describes **every test** in the `core` family of the SymMath test suite: what each
 file covers, every group/scenario it runs, the expected result of each case, and — most
 importantly — **why the test exists**. It is the canonical specification of the family; where

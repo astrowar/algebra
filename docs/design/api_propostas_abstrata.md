@@ -1,5 +1,7 @@
 # Propostas de API — recorte álgebra-abstrata + fundamentos/discretos (A3/A4 · F1–F4 · D1)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: A2/A3/A5/A6 seguem sem implementação (L-MOD/L-VALIDATE); A1/A4 já pousaram em 17/dez.
+
 **Status: ESPECIFICAÇÃO EXECUTÁVEL — nada implementado.** Documento de design do lote
 "A3-groups, A4-rings, F1-proofs, F2-logic, F3-set-theory, F4-formal-mathematics,
 D1-discrete-mathematics", sobre branch `v2` (v0.5.0, HEAD 57088b0).
@@ -681,43 +683,7 @@ de cálculo; valor de CONFIANÇA (certificados) + ponte A4↔solver já citada n
 
 ---
 
-<a id="7-fronteira"></a>
-## §7 FRONTEIRA — avaliação argumentada (Smith normal form, ℤ/nℤ, tabelas de Cayley, Sₙ)
-### ⚠️ NÃO É SPEC — decisão do dono pendente desde A3/A4 §5 do lote anterior. Este registro
-### formaliza as três opções de sintaxe sensível pedidas pelo briefing, para decidir SEM reler os EPUBs.
-
-**Medidas que alimentam a decisão:** M5 (todos os símbolos de grupo/anéis ausentes por erro nomeado),
-M10 (`SmithNormalForm` non-evaluated até nesta instalação WL), objeção estrutural do lote anterior
-(sorts tipados vs Expression unificada — elemento∈grupo ≠ escalar), e a posição registrada
-(insights_algebra §5: "slice educativo ultra-mínimo" vs "biblioteca separada").
-
-### 7.1 Avaliações individuais
-
-| Item | WL (medido) | Vale no recorte? | Argumento central |
-|---|---|---|---|
-| **Smith normal form** (A4 cap 9) | `SmithNormalForm` non-evaluated (M10) — paridade WL MESQUINADA | Não agora | Consumidor zero hoje; o loop que ela fecha (Jordan/racional de A2) depende de backlog O1/O3 que nem foram aprovados; algoritmo de redução é L e compete por manutenção sem destravar núcleo |
-| **ℤ/nℤ como objeto** (A4 cap 2/7) | WL usa `Mod[n]`/`Z[n]` implicitamente; sem objeto público análogo | Só como Função-utilitária (já coberta por A3: `invmod`/`crt`/`powmod` decidem em Z/nZ na prática) | Um TIPO `ElementOfZmod` é exatamente a objeção estrutural (sort novo); as PERGUNTAS úteis sobre Z/nZ (existe inverso? ordem? CRT?) já respondem por A3 com inteiros + witnesses |
-| **Tabelas de Cayley** (A3 caps 1–2) | WL: `CayleyTable` não nativo (grpophy Pacote xtract); `GroupOrder`/`Order` existem | Não agora | Entrada exige nested lists + tipagem de operação (símbolo binário); verificação (associatividade? identidade?) é O(n²)/O(n³) sem consumidor; a casa não tem sort de "elemento de grupo" |
-| **Sₙ / permutação como objeto** (A3 cap 6) | `Signature[{2,3,1}]=1` e `Permutations[Range[5]]`=120 Medidos — WL tem NATIVO rico | Parcialmente: CONTAGEM+já está em A2 (`binom`/`fact`); SIGNATURE/composição de permutação-lista é a ÚNICA extensão plausível de baixo custo | Representar permutação como `std::vector<long long>` local (sort LOCAL, não Expression) + `perm_sign(list)`/`perm_compose(a,b)` custaria ~S e serviria M_σM_τ=M_{στ} (A3 Ex 3.2) — mas SEM consumidor hoje; registrar como candidata nº1 SE o dono pedir a fatia educativa |
-
-### 7.2 Opções de sintaze sensível (propostas para DECISÃO, não para implementação)
-1. **ℤ/nℤ notation:** (A) nada novo — perguntas resolvidas por A3; **(B)** `zmod(a,m)` publicando
-   par (representante, n) sem tipo; (C) tipo `ZmodElement` (rejeitado: sort novo, objeção estrutural).
-   Recomendo (A) hoje; (B) só se demanda aparecer.
-2. **Sₙ:** (A) só contagem (`fact(n)`, em A2); (B) listas-de-permutação locais com `perm_sign`/
-   `perm_compose` (sort local, ~S de ROM); (C) grupo-tipado completo (rejeitado). Recomendo (A)
-   agora, (B) como PACOTE educativo se o dono decidir abrir a fronteira.
-3. **Group tables:** (A) rejeitar; (B) comando `cayley(...)` apenas-VERIFICAÇÃO sobre nested lists
-   (identity/inversos/ordem de elemento — sem construir teoria). Recomendo (A); (B) condicionado a
-   demanda explícita (mesmo gate do lote anterior).
-
-### 7.3 Recomendação final (decisão fica com o dono)
-**Manter a fronteira FECHADA nesta rodada; consumir o valor de A3/A4 através das features A2+A3,
-que já exercitam 100% do uso prático desses capítulos (contagem, congruências, inversos, RSA,
-certificados) sem inventar sorts.** Se o dono abrir a fronteira depois, o pacote mínimo recomendado
-é: (B)-permutação-local (custo S) — todo o resto (Smith, Cayley-builder, ℤ/nℤ tipado) permanece
-como biblioteca-separada-candidata com os argumentos CONTRA do lote anterior íntegros e agora com
-evidência adicional (M5+M10).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-MOD/L-VALIDATE/L-COMB).
 
 ---
 
@@ -791,30 +757,7 @@ GT externos (.gt.wl): TODOS já medidos nesta sessão (`wl_comb/wl_mod/wl_taut/w
 
 ---
 
-<a id="11-top-5"></a>
-## §11 Top-5 valor/viabilidade + recomendação final de fronteira
-
-**Top-5 (ordenado por valor ÷ custo):**
-1. **A4 `ProofOrigin` (spec completa)** — custo S, valor MÁXIMO de confiança; já existe o enum
-   (1 KiB medido); o trabalho restante é DISCIPLINA de wiring + invariant ctest. Porta de entrada de tudo.
-2. **A3 toolkit modular + golden RSA** — custo S-M, valor alto (caso-real citado nos livros, pins
-   byte-a-byte prontos, WL medido concordante); pitfalls do cap 9 viram testes de comportamento.
-3. **A2 núcleo combinatório** — custo S, zero dependências novas; quatro canais WL concordantes em
-   MISSISSIPPI dão acceptance criteria raros de qualidade.
-4. **A6 certificado de irredutibilidade (ModPrimesJoint)** — custo M, valor único de CONFIANÇA
-   (nada em WL publica por qual teorema decidiu); golden Ex 6.10 é đẹp do método da casa.
-5. **A1 recorrência: PARIDADE documentada** — custo zero (existe, medido) + A5 lógica como aposta
-   pedagógica opcional (custo M).
-
-**Recomendação final sobre a fronteira álgebra-abstrata (decisão do dono):**
-Manter FECHADA nesta rodada. Argumentos: (i) as features A2+A3 absorvem o valor prático de A3/A4
-(cap 6 permutações-counting, cap 7 CRT, cap 9 RSA) sem sort novo; (ii) a objeção estrutural
-(sorts tipados) segue íntegra e agora com duas evidências medidas novas (M5: 15 símbolos ausentes
-por projeto implícito; M10: até o WL não avalia SmithNormalForm — a paridade que justificaria o
-esforço é parcial nem no padrão-ouro); (iii) ROM/manutenção competiriam com goldens existentes sem
-destravar nada do pipeline; (iv) se aberta depois, o pacote mínimo é permutação-local `perm_sign`/
-`perm_compose` (~S), com tabelas/Smith/Z-mod-tipado como biblioteca-separada-candidata. Os itens
-§7.2 ficam tabelados para decisão sem nova pesquisa.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-MOD/L-VALIDATE/L-COMB).
 
 ---
 

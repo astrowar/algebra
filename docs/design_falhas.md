@@ -1,5 +1,7 @@
 # Falhas de design — registro
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: D1/D2/D3/D7 seguem abertos (L-LIMITS/L-TRANSC); **D5 (porta de IC em `dsolve`) fechou em `ff120989` (26/dez)** — texto abaixo é histórico.
+
 Data: 19/dez/2026 · Escopo: REPL (`ui/`) e borda do adaptador, com
 referências à lib quando a causa mora nela. Distinção desta casa:
 **falha de design** ≠ bug de resultado errado e ≠ lacuna de capacidade.
@@ -67,7 +69,9 @@ chama); o escopo correto é a sessão. Registro e evidência em
 
 ## D5 — `dsolve` sem porta de condições iniciais
 
-**Severidade:** MÉDIO · **Status:** aberto (feature de borda)
+**Severidade:** MÉDIO · **Status:** **fechado em 2026-12-26 (`ff120989`)** —
+`dsolve` aceita condições iniciais e fixa as constantes (corpus 472
+`dsolve_ivp`); descrição abaixo é histórica.
 
 `dsolve` devolve a família com `C1`/`C2` soltos; a condição inicial é
 fixada à mão pelo usuário via `substitute`/`numv` (workflows 394/395).

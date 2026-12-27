@@ -1,5 +1,7 @@
 # MAP e APPLY sobre listas — superfície pública e REPL
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: 5 itens `[ADIADO]` de §5 seguem adiados.
+
 Missão do dono (branch v2): combinadores funcionais `Map`/`Apply` da referência
 Mathematica na API pública (`include/symmath/engine/composition.hpp`) e na gramática
 do REPL (`ui/`). Medição própria no oráculo ANTES de codar:
@@ -115,29 +117,4 @@ Semântica decidida (registrada para não virar mágica):
 Goldens restantes byte-a-byte intactos: aditivo puro (nenhuma assinatura/enum existente
 foi renumerado; ctest raiz 17/17 + corpus ui completos após cada commit).
 
-## 5. Limites registrados ([ADIADO] com motivo — regra anti-bloqueio do dono)
-
-- **[ADIADO] `Apply` sobre alvo não-lista** (M8: `Apply[f,x]→x`): a fatia publica apenas o
-  alvo List; qualquer outra forma cai na porta nomeada `apply_fn_target_not_a_list`. Motivo:
-  a troca-de-cabeça geral exige decidir o que `args()` de um escalar SIGNIFICA na AST tipada
-  (Pow tem exatamente 2 operandos com discriminação fixa — `args()[0]` não é "cabeça" lá);
-  generalizar sem esse vocabulário seria palpite. `rebuild(NodeType,…)` cobre o caso manual.
-- **[ADIADO] beta automático multi-argumento em `apply_fn`**: a forma residual é publicada
-  (paridade com `apply_to_args` e com o comportamento residual do oráculo em M16). Motivo:
-  a redução beta pertence ao Algebra Engine (D10) e a unidade `term_apply` é contrato
-  ARIDADE-ÚNICA hoje; currying multi-parameteria muda esse contrato — fica para missão própria.
-- **[ADIADO] `Thread` como operador dedicado** (M11/M12 medidos): o escopo pedido é
-  Map/Apply; o zip posicional que `Thread` faz JÁ existe na casa como `map_thread`
-  (`try_map_thread`, recusas normatizadas). Publicar `thread_fn` seria um segundo nome para
-  a mesma verdade — alias redundante vetado pela norma [B1].
-- **[ADIADO] lambda dentro de `map` NA SUPERFÍCIE REPL**: a gramática da sessão não tem
-  construto de função anônima (sem `#`/slots nem `Function[...]` no catálogo confirmado);
-  inventar sintaxe aqui excederia o escopo. A composição lambda∘map existe na biblioteca
-  (`map_term`, tabela acima) e o REPL cobre `map` com funções do catálogo. Destravar depois:
-  extensão de gramática própria do dono (como foi `D(f,x,n)`).
-- **[ADIADO] `map` com cabeças variádicas do catálogo em `apply`** (`apply(times,[2,3,4])`
-  à la M5): o núcleo valida aridade POR ESPÉCIE em `make_fn`, então cabeça variádica de
-  catálogo recusa em vez de publicar `times(2,3,4)` residual. Motivo: a aridade dos nós Fn
-  é invariante de construção (node_invariants); afrouxá-la é mudança de esquema do núcleo,
-  fora desta fatia. Cabeças identificador-as (custom) aceitam qualquer número de argumentos
-  e cobrem o caso útil do dia a dia.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L.

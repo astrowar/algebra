@@ -1,5 +1,7 @@
 # Domínio linalg — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: ACCEPT retangular (BUG-12) segue decisão humana (L-LIN-RECT).
+
 Guia legível da suíte `linalg` do SymMath: o que cada grupo de testes existe para proteger,
 qual entrada exercita e qual resultado é esperado — tudo extraído dos comentários e asserts reais
 de `tests/linalg_test.cpp`, com as referências de decisão (`BUG-nn`, `DEC-xx`, cards `MAT-nn`,

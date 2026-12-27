@@ -1,5 +1,7 @@
 # Análise de viabilidade: Complex como valor algébrico CASO esteja marcado como Rational
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: D28 e `n_value` complexo já fechados em 26/dez; restam R3, R6b (stub), R8 e R13 (L-COMPLEX).
+
 **Missão:** mapear onde a lib hoje publica resultados na família RATIONAL e avaliar a
 possibilidade/custo/benefício de generalizar esses pontos para **Complex (ℂ = Q(i), exato)** nesses
 pontos, com semântica nomeada. Este documento é **análise, não implementação**: nenhuma linha de
@@ -193,47 +195,9 @@ nada de mutar `Approximation`.
 > Refinamento do schema registrado em §4.2: fachada IRMÃ `gaussian_value.hpp` em vez de mutar
 > `NumericValue` (medição: contrato `node_budget_union`, sizeof(Node)≤88B).
 
-### 5.0 PROPOSTA de plano reordenado — AGUARDANDO confirmação do dono
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-COMPLEX).
 
-> Diferença entre os dois estados (norma da casa contra auto-atribuição): uma **arbitragem
-> registrada** é decisão tomada e comunicada pelo dono (ex.: "v1 não approximationa domínios",
-> ordenação em ℂ não existe); uma **proposta** é recomendação da análise que o dono ainda vai
-> ratificar ou não. Esta seção era rotulada como arbitragem no commit 2f9e299 — má-atribuição
-> corrigida: abaixo está a PROPOSTA. A autorização efetiva desta sessão cobre os Lotes 0–2
-> (correções P2a/P1-a/P1-b na ordem sugerida pela análise); Lotes 3–4 ficam congelados.
-
-Proposta: **Complex/Q(i) deve ser cidadão de primeira classe** na biblioteca — não um aditivo ao
-redor das rotas racionais. Consequências diretas desta proposta sobre o plano abaixo:
-
-- O P5 (motor polinomial em Q(i)) deixa de ser "long-prazo opcional" e passa a ser a **espinha
-  dorsal estratégica** — PORÉM CONGELADO até o dono confirmar: `leaf_key` injetivo de poly_canon
-  extendido a pares gaussianos, com `equivalent/cancel/apart/together/simplify` decidindo ℂ sem
-  expand manual.
-- A promoção `NumericValue → Gaussian` (§4) é **pré-requisito estrutural** (regra do api_map #1:
-  tipo novo só entra pela fachada) — executada ANTES das rotas que dependem dela, para que nenhuma
-  rota construa ponte paralela.
-- As rotas táticas (P1-a, P2-a, P1-b) continuam válidas como primeiros passos, mas cada uma deve
-  consumir o schema §4 em vez de inventar canal próprio — custo marginal próximo de zero se a
-  fundação vier junto no primeiro lote.
-- Rulings permanentes preservados: ordenação matemática em ℂ NÃO existe (`NotComparable` tipado);
-  prova exige resíduo zero-exato; ausência nomeada ≠ palpite; determinismo léxico via structural_order.
-
-### 5.1 Sequência da proposta (Lotes 0–2 autorizados; 3–4 congelados)
-
-1. **Lote 0 (imedato, barato)** — P2-a honestidade de `find_root` (R4): ~30–60 LOC trocando o
-   `.value_or(Rational())` silencioso por recusa nomeada quando `start` não dobra em Rational +
-   atualização do comentário do header. Corrige o ÚNICO caso medido de comportamento silenciosamente
-   enganoso — inaceitável para um cidadão de primeira classe.
-2. **Lote 1 (fundação)** — schema §4 completo: payload `Gaussian` com dona única da aritmética
-   (LitC migra para detail compartilhado — sem segunda verdade), `NumericKind::Gaussian`
-   append-only, literais de motivo novos primeiro em `failure_matrix.hpp`. Pins RED próprios.
-3. **Lote 2 (rota rápida)** — P1-a `n_value` gaussiana (~100–150 LOC consumindo a fundação) e
-   P1-b reticulado complexo em `n_roots` (~150–250 LOC).
-4. **Lote 3 (motor) — CONGELADO até arbitragem do dono** — P5: canonicalização Q(i) em
-   poly_canon/equivalence; corpus adversarial dedicado; desbloqueia cancel/apart/together/simplify
-   com i automáticos.
-5. **Lote 4 (showcase) — CONGELADO até arbitragem do dono** — P3 `n_integrate_contour` por
-   resíduos racionais (consumindo Lote 3) e cubics-Radicals de solve com par conjugado.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-COMPLEX).
 
 Recomendações anteriores mantidas como avaliação técnica isolada:
 
@@ -252,23 +216,7 @@ Recomendações anteriores mantidas como avaliação técnica isolada:
 simbólicas em paths ℂ (custo XL, benefício baixo), AlgebraicNumber de base negativa além de pares
 (exposição estreita).
 
-## 6. Plano de pins RED-first (caso aprovado)
-
-Ordem = lotes da seção 5.1 (a tabela abaixo mantém os rótulos técnicos P#). Cada pin nasce VERMELHO (assert na expectativa desejada, falha hoje —
-valores atuais confirmados pelos probes acima) e só fica verde com implementação; goldens existentes
-devem permanecer bit-a-bit (nenhuma rota tocada muda output de quem não pede).
-
-| Pacote | Pins proposedos (arquivo alvo) | Expectativa RED hoje | GREEN quando |
-|---|---|---|---|
-| P2-a | tests: find_root start complexo ⇒ `failure != None` + motivo nomeado da failure_matrix | hoje: point=0, failure=none, converge "como se start=0" | recusa nomeada ativa |
-| P1-a | tests: `n_value(i)`/`n_value(3+4i)` ⇒ trusted_value presente, BoundKind::Rigorous, error 0, im≠0; `n_value(Numeric-double)` sigue recusado | hoje: unknown/not trustworthy | trajetória gaussiana fecha |
-| P1-b | tests: reticulado Q(i): `n_roots(x⁴+2x²+1)`-style com raízes gaussianas ⇒ complete; cubic com par não-gaussiano ⇒ motivo nomeado | hoje: complete=false sem motivo | scan complexo + literal na matrix |
-| P3 | tests: `n_integrate_contour(1/z, laço unitário)` ⇒ expressão com constant("i"); polo fora do laço ⇒ 0 provado | hoje: stub vazio | resíduos Q(i) |
-| P5 | tests: `equivalent((1+i)(1−i), 2)` sem expand ⇒ true; pins negativos: identidade falsa em ℂ permanece false | hoje: false | poly_canon Q(i) |
-
-Verificação de não-regressão por pacote: suíte dourada existente + sweep do probe
-`evidence/cplx_route_probe.exe` comparado byte-a-byte nas linhas R1/R3b/R11/R12/R13 (as que não devem
-mudar).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-COMPLEX).
 
 ---
 

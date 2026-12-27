@@ -1,5 +1,7 @@
 # 20 pegadinhas para o CAS — especificação de soundness/completude
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: DEC-04 já fechou; DEC-02 (`i` opaco) e desaninhamento seguem abertos (L-DEC02).
+
 Origem: definição do usuário (2026-12-13), complementar às provas_100_expressoes.md.
 Vereditos esperados:
 - ✅ TRUE: deve provar.

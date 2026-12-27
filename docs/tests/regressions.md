@@ -1,5 +1,7 @@
 # Domínio regressions — Guia de Testes
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: “decisões pendentes” referidas aqui já foram formalizadas em D-01…D-20 (`Decisoes.md` §8) — casos viram pin de ausência.
+
 Este guia documenta a família **`regressions`**: as três frentes da "rede de testes" da missão
 `symmath_net_regression` — regressão permanente dos achados auditados (o arquivo bruto
 evidenciário `docs/audit/failures.jsonl` foi removido junto com `docs/audit/**`; cada achado que ele

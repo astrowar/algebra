@@ -1,5 +1,7 @@
 # Relatório — AUDITOR DE FUSÃO das regras row_* do integrador (dez/2026)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: plano de remoção de §5 segue não medido (`[MEDIR-DEPOIS]`) — L-ROWS.
+
 Missão: mapear cobertura real das 35 regras `row_*` (grep `row_` src/calculus/*.cpp), classificar
 ATALHO-PURO vs ESPECIALIZAÇÃO-JUSTIFICADA por probe empírico, medir custo de ROM por regra e
 ordenar plano de remoção gradual sob a nova restrição do dono: **bytes de flash são gargalo REAL
@@ -136,42 +138,7 @@ elementary_primitive 320, composite_kernel/proposal 1.120.
 arbitragem anterior (ROM-04 REJECT): bytes de código-fonte ≠ bytes de binário após re-link com
 dead-strip/LTO-inexistente; medição final exige antes/depois por sonda, como no §10.2 do ledger.
 
-## 5. PLANO DE REMOÇÃO GRADUAL (ordenado por perdas=0 × ROM recuperada máxima)
-
-Tudo aqui é FASE FUTURA com RED próprio (pins de characterization primeiro). Nada foi removido.
-
-1. **[zero perda] Fusão família atan 5-em-1** — remover row_atan_numeric, row_atan_symbolic,
-   row_atan_radical, row_log_difference, row_atan_general (+helpers exclusivos listados na
-   §3.1); MANTER row_atan_declared_square (limitação de sinal simbólico) e o dispatcher enxuto.
-   Medido: 0 perdas no corpus (variante `atanfuse`); impacto esperado ≈ **11–13 KB [MEDIR-DEPOIS]**.
-   Consequência aceita: 5 primitives mudam de FORMA (equivalentes; exige re-pin de goldens
-   na fase RED).
-2. **[zero perda] Trinceta de atalhos mortos** — remover row_sqrt_circle (hoje não dispara em
-   nenhum caso do corpus), row_fn_param_linear, row_log_ratio. Medido: 0 perdas (`trifuse`);
-   esperado ≈ **2,2 KB direto [MEDIR-DEPOIS]**. Os 5 mudanças-de-forma vêm todos do log_ratio
-   (primitivas iguais até constante — ex.: ½·log(2x+1) vira ½·log(x+½)+const absorbida em C).
-3. **[perda condicional, só com portão] Consolidar recíprocas** — row_reciprocal_split (−log011
-   sem ela) + pool split_reciprocal: fundir NUM ponto só se o item 1 já liberou o dispatcher;
-   ganho líquido esperado <1 KB [MEDIR-DEPOIS]; prioridade baixa.
-4. **[manter com números] Família base-a/p-paramétrica** (pow_base_a 848, pow_parametric/affine
-   ~1.660, param_quadratic 960): sustentam exp007-020, par003-007 — 9 casos com pins BUG-INT
-   ativos; remoção só com generalização que cubra os 9 (nenhuma existe medida hoje).
-5. **[manter com números] Núcleos compostos/partciais/IBP/reduções/erf** (rational, composite,
-   parts, power_reduction+trigpow, sqrt_quadratic, sqrt_reciprocal_linear, sech, ident, expcomb,
-   pair, erf_gauss): 84+ casos combinados; qualquer remoção aqui é regressão de cobertura —
-   fica na tabela como "manter", revisável somente se o orçamento ESP32 apertar com meta de
-   funcionalidade reduzida (decisão do dono).
-
-**Top-5 ROM recuperável** (ordenado, tudo hipético até medição pós-remoção):
-1. Fusão atan 5-em-1 + helpers: **≈11–13 KB [MEDIR-DEPOIS]** — perdas medidas 0.
-2. Trinceta circle/fnparlin/logratio: **≈2,2 KB [MEDIR-DEPOIS]** — perdas medidas 0.
-3. Absorver sqrt_reciprocal_linear na mecânica de radicais (net incerto): **≤2,5 KB bruto /
-   net provavelmente <1 KB [MEDIR-DEPOIS]** — mantém rad003/018.
-4. Dispatcher+declsq compactados após item 1: **≈0,4 KB [MEDIR-DEPOIS]** — cosmético.
-5. Pool recíprocas consolidado (item 3): **<1 KB [MEDIR-DEPOIS]** — depende do item 1.
-
-Total ceiling do plano zero-perda: **~13–15 KB de código-fonte-impactado** no TU integrador
-[HIPÓTESE; binário real só na fase RED com medição antes/depois].
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-ROWS).
 
 ## 6. Riscos e notas honestas
 

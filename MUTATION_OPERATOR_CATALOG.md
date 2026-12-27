@@ -1,5 +1,7 @@
 # Mutation Operator Catalog
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: operadores semânticos fase 4/10 ainda não implementados (L-OP1).
+
 Framework: `tools/mutation/mutate.py` (Phase 2). Two mutant sources:
 hand-authored semantic mutants (catalog) and generated conventional mutants
 (`--generate`). Every mutant is applied as an exact-text replacement with a
@@ -59,16 +61,7 @@ Applied per unique source line (first matching operator wins), `--generate`:
 - **Duplicate prevention:** each line yields at most one generated mutant;
   catalog IDs and generated IDs (`Gnn_…_L<line>`) are disjoint namespaces.
 
-## C. Not yet implemented (Phase 4 backlog)
-
-Mathematical semantic operators beyond the catalog: sign/nonzero decision
-flips (`has_positive` ↔ `has_negative`), budget-ceiling weakening
-(`limits.exceeds` → always false), dispatch/fallback swaps (family solver
-order in `ode_families`), representation mutations (ascending ↔ descending
-coefficient order in `DensePoly`), deletion mutations (remove a whole
-normalization pass — survival rate per mutation.md §25). The consolidation
-audit (`SEMANTIC_CONSOLIDATION_AUDIT.md`) is the discovery source for these:
-each SC finding names an invariant whose mutation should be detected.
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-OP1).
 
 ## D. Existing tools (retained, not duplicated)
 

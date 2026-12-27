@@ -1,5 +1,7 @@
 # NODE-UNION — representação compacta do AST (medido antes/depois)
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: Opções 2/3 de §“Fora deste lote” seguem pendentes de decisão (L-NODE-OPT); F6 executado.
+
 Arbitragem do dono (dez/2026): *"a representação de Dados numéricos é muito ineficiente — Node tem
 espaço de memória para CADA tipo possível"*. Confirmado por medição e corrigido com union-payload.
 
@@ -55,8 +57,5 @@ um caso; a AST fala a mesma língua da facade (`numeric_facade.hpp` foi extraíd
 da AST para quebrar o include cycle). Cópia/movimento/destruição do NumericValue são do variant —
 código manual diminuiu. Verificação: biblioteca 13/13 + adaptador 11/11 + estresse 21 tipos × 10k.
 
-- **Opção 2 (fast-path de limbs inline em `Integer`)**: `Rational` 64→~16 B eliminaria as alocações heap dos
-  limbs de literais pequenos e derrubaria o Node de volta para ~56–72 B MESMO com o variant.
-- **Opção 3 (interning/hash-cons of literais/símbolos)**: complementar — árvores típicas param de
-  realocar as mesmas constantes. Muda identidade de ponteiro (nova capacidade, não regressão).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-NODE-OPT).
 - Arena/índices: NÃO revisitado — recusa estrutural do size_ledger (ROM-12/PAS-4) permanece válida.

@@ -1,5 +1,7 @@
 # Size Ledger — size-reduction mission ledger
 
+> **Re-auditoria 2026-12-27 (HEAD `0b1b0750`) — snapshot histórico.** Pendências vivas centralizadas em `docs/PENDENCIAS.md` §L; estado deste arquivo: INT-SZ-5/R3 seguem `BLOCKED` pending owner decision (L-INT-SZ-5); INT-SZ-4 não implementado.
+
 Official language of this document: English (agents.txt). Every number below comes from a
 reproducible command recorded in §1. Non-exact evidence is labeled as such.
 
@@ -721,20 +723,7 @@ FALHOU lines, none new). Probe exits 0 on both call-site variants.
 | ROM-04 table-driven Mul/Pow dispatch | integrate_node measured at 3,424 B (.text symbol, nm -S on the embed object at this tree). Historical full conversion saved 212 B text+data (Linux, row F). Expected gain here is below the ≥0.5 KiB cluster threshold that §9.3 item 5 already used as refusal precedent on this same toolchain; rules carry individual signatures, assumptions, trail and depth semantics, so conversion cost lands on readability first. | REFUSED with data (authorized skip per brief section 2, ROM-04 option clause + owner speed policy) |
 | ROM-01 extra inline-to-out-of-line moves beyond B+C (e.g., Integer friend comparison operators forwarding to the already out-of-line compare()) | Not attempted as separate commits: the remaining inline faces are one-line forwarders to functions already out-of-line; historical C-class gains were tens-of-bytes scale and the owner policy prioritizes delivery speed. Recorded to stop re-testing. | NOT APPLICABLE (below cluster threshold by construction) |
 
-### 10.5 Recommendation for Phase 2 (ROM-07..11)
-
-Proceed, ranked by the evidence now in hand:
-1. ROM-07 (args() reads without rebuilding vectors) first: 603 textual `.args()` occurrences and
-   the vector-instantiation work above show container machinery dominates linkage; measure per
-   module (integration/trig/limits/solver) with the map, not just totals.
-2. ROM-09 next (flat polynomial storage): poly_canon/integ_detail/solve_detail duplication census
-   (§9.3 item 5) found near-duplicates concentrated exactly there; FlatPolynomial targets the same
-   hot objects that −Oz already compressed, so expect sub-cluster gains — validate per TU.
-3. ROM-08 std::function removal: moderate hope; normalize_container first, isolate per caller.
-4. ROM-10/ROM-11 last: highest risk of duplicating STL machinery that the extern-template work
-   above now centralizes; require a measured per-consumer win before adoption.
-Keep the current two-profile recipe and the rom_probe + ternary harness as the acceptance gate
-for every Phase-2 commit (fresh-link cumulative line per adopted experiment).
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L.
 ---
 ---
 
@@ -1373,22 +1362,7 @@ read_symbolic_radical_den 688, read_log_difference_den 1120, exact_isqrt 96 (+ r
 split_reciprocal 832, generic_reciprocal_denominator 496, monomial_ratio_scale 448,
 proportional_scale_expr 576, elementary_primitive 320, composite_kernel/proposal 1120.
 
-### 14.3 Plano de remoção futura (fase RED própria; impacto = HIPÓTESE [MEDIR-DEPOIS])
-
-Ordenado por (casos perdidos=0 medidos × ROM recuperada máxima); nada removido nesta missão:
-
-1. Fusão atan 5-em-1 (remove numeric/symbolic/radical/log_difference/general + helpers acima;
-   mantém declared_square): perdas medidas 0; esperado ≈ 11–13 KB de código [MEDIR-DEPOIS];
-   exige re-pin de 5 goldens de FORMA (equivalência até constante verificada no corpus).
-2. Trinceta circle/fnparlin/logratio: perdas medidas 0; esperado ≈ 2,2 KB direto [MEDIR-DEPOIS].
-3. Consolidação das recíprocas (reciprocal_split + pool split_reciprocal): ganho líquido esperado
-   <1 KB [MEDIR-DEPOIS], depende do item 1.
-4. Família base-a/p-paramétrica e núcleos compostos/partciais/IBP/reduções/erf: MANTIDOS com
-   números (84+ casos; pins BUG-INT ativos) — remoção seria regressão de cobertura medida.
-
-Teto do plano zero-perda: ≈13–15 KB de código-fonte impactado no TU integrador [HIPÓTESE — bytes
-de fonte ≠ bytes de binário pós-link; lição registrada do REJECT do ROM-04 (§10.4); confirmação
-exige medição antes/depois por sonda como no §10.2].
+> Seção removida na limpeza 2026-12-27 — pendência viva centralizada em `docs/PENDENCIAS.md` §L (L-ROWS).
 
 Test status desta auditoria: nenhuma mudança em src/include/tests/ui; suíte da casa intocada;
 probes e logs em evidence/audit_row/ (scripts versionados; binários/logs grandes ficam fora).
