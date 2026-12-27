@@ -351,8 +351,6 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
             return number(1);
           }
           if (expr_equal(exponent, number(1))) return base;
-          if (base.node() == ast_arg_at(expression, 0).node() && exponent.node() == ast_arg_at(expression, 1).node())
-            return expression;   // [PERF] sem make_pow quando base/expoente intactos
           // Torre só com base interna NÃO-Mul: colapsar (w^e)^m → w^(e·m) com w produto muda a
           // forma que o provador de resíduo (ode_exact::expand_monomials) indexa por base
           // estrutural — medido: Riccati yp=1 perdia a prova (w^(-1)·w^(-1) → w^(-2) distribuído).
@@ -367,6 +365,8 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
                 return combine_powers(make_pow(ast_arg_at(base, 0), merged), assumptions);
             }
           }
+          if (base.node() == ast_arg_at(expression, 0).node() && exponent.node() == ast_arg_at(expression, 1).node())
+            return expression;   // [PERF] sem make_pow quando base/expoente intactos (apos torre)
           return make_pow(base, exponent);
         }
         case AlgebraicNodeType::Mul: {
