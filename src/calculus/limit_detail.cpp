@@ -756,7 +756,7 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
  * @param expression nó examinado.
  * @return True somente para FnKind::Sin com um argumento.
  */
-bool is_sin_atom(const Expression& expression) {
+bool is_fn_sin_atom(const Expression& expression) {
   return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Sin &&
          ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
 }
@@ -859,7 +859,7 @@ std::optional<std::pair<Expression, std::vector<Expression>>> find_single_sin(
   std::vector<Expression> rest;
   bool saw_atom = false;
   for (const Expression& factor : factors) {
-    if (!is_sin_atom(factor)) { rest.push_back(factor); continue; }
+    if (!is_fn_sin_atom(factor)) { rest.push_back(factor); continue; }
     if (saw_atom) return std::nullopt;   // dois atomos Sen: fora da classe documentada
     saw_atom = true;
     atom = factor;
@@ -911,7 +911,7 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
  * esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_linear
  * (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
  */
-bool is_exp_atom(const Expression& expression) {
+bool is_fn_exp_atom(const Expression& expression) {
   return expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Exp &&
          ast_arg_count(expression) == 1 && expression.node()->fn_payload_ref().identity.empty();
 }
@@ -932,7 +932,7 @@ std::optional<ExpTerm> as_exp_term(const Expression& term) {
   ExpTerm extracted;
   bool atom_seen = false;
   for (const Expression& factor : factors) {
-    if (is_exp_atom(factor)) {
+    if (is_fn_exp_atom(factor)) {
       if (atom_seen) return std::nullopt;
       extracted.inner_args = factor.args();
       atom_seen = true;

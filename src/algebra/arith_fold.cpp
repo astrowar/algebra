@@ -289,7 +289,7 @@ Expression merge_exponent(const Expression& left_arg, const Expression& right_ar
  * @param e Nó consultado.
  * @return true somente para Fn Exp com ao menos um argumento.
  */
-bool exp_anchor_alive(const Expression& e) {
+bool fn_exp_anchor_alive(const Expression& e) {
   return e.type() == identity_of(FunctionalNodeType::Fn) && e.fn_kind() == FnKind::Exp && ast_arg_count(e) != 0;
 }
 
@@ -313,7 +313,7 @@ std::vector<Expression> merge_exp_factors(const std::vector<Expression>& rest) {
     for (std::size_t j = i + 1; j < rest.size(); ++j) {
       // Âncora morta (fusões zeraram expoente e fold dobrou exp(0)→1): parar de consumir;
       // fatores restantes re-ancoram no nível externo e fundem entre si.
-      if (!exp_anchor_alive(merged)) break;
+      if (!fn_exp_anchor_alive(merged)) break;
       auto other = exponential_node_of(rest[j]);
       if (!other || consumed[j] || exp_identity_of(*other) != exp_identity_of(*first))
         continue;

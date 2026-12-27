@@ -530,6 +530,93 @@ void suite_quantico_parabolic_cylindrical() {
     check(r.failure == FailureKind::InvalidArgument && r.family.is_null(),
           "[CONTRACT] EDO de D_ν sem parâmetro: InvalidArgument (sem face de dsolve nesta fatia)");
   });
+
+  run([] {
+    // [L-QUANTICO residual] Casamento paramétrico: padrão (nu + 1/2 - x^2/4)
+    // conferido em Laurent exato, com nu extraído — sem publicar família.
+    auto make_spec = [](const Expression& constant_term, const Expression& parameter) {
+      OdeSpec spec;
+      spec.kind = OdeClass::SpecialODE;
+      spec.order = 2;
+      spec.variable = X();
+      spec.parameter = parameter;
+      spec.coeffs = {make_add({constant_term, make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                     number(0), number(1)};
+      return spec;
+    };
+    const ParabolicCylindricalMatch m0 = match_parabolic_cylindrical_ode(make_spec(rational(1, 2), number(0)));
+    check(m0.matched && m0.failure == FailureKind::None && equivalent(expand(m0.nu), number(0)),
+          "[L-QUANTICO] casamento D_0: y''+(1/2-x^2/4)y=0 casa com nu=0 extraído");
+    const ParabolicCylindricalMatch m1 = match_parabolic_cylindrical_ode(make_spec(rational(3, 2), number(1)));
+    check(m1.matched && equivalent(expand(m1.nu), number(1)),
+          "[L-QUANTICO] casamento D_1: y''+(3/2-x^2/4)y=0 casa com nu=1 extraído");
+    const Expression nu_sym = symbol("nu");
+    const ParabolicCylindricalMatch msym =
+        match_parabolic_cylindrical_ode(make_spec(make_add({nu_sym, rational(1, 2)}), nu_sym));
+    check(msym.matched && equivalent(expand(msym.nu), nu_sym),
+          "[L-QUANTICO] casamento simbolico: y''+(nu+1/2-x^2/4)y=0 extrai nu simbolico");
+    // Parâmetro declarado em conflito com o termo constante é recusa, não casamento.
+    const ParabolicCylindricalMatch conflict = match_parabolic_cylindrical_ode(make_spec(rational(1, 2), number(1)));
+    check(!conflict.matched && conflict.failure == FailureKind::NotSupported,
+          "[L-QUANTICO] conflito nu=1 declarado vs constante 1/2 (nu=0): NotSupported");
+    // Sinal oposto ao de Bessel: +x^2/4 pertence à família modificada, não a D_nu.
+    OdeSpec positive;
+    positive.kind = OdeClass::SpecialODE;
+    positive.order = 2;
+    positive.variable = X();
+    positive.parameter = number(0);
+    positive.coeffs = {make_add({rational(1, 2), make_mul({rational(1, 4), make_pow(X(), number(2))})}),
+                       number(0), number(1)};
+    check(!match_parabolic_cylindrical_ode(positive).matched,
+          "[L-QUANTICO] +x^2/4 (sinal de Bessel): recusado — D_nu exige -x^2/4");
+    // Termo y' presente e suporte errado de Q (x^3) recusam.
+    OdeSpec with_first;
+    with_first = make_spec(rational(1, 2), number(0));
+    with_first.coeffs[1] = X();
+    check(!match_parabolic_cylindrical_ode(with_first).matched,
+          "[L-QUANTICO] termo y' presente: fora de y''+Q(x)y=0");
+    OdeSpec cubic;
+    cubic.kind = OdeClass::SpecialODE;
+    cubic.order = 2;
+    cubic.variable = X();
+    cubic.coeffs = {make_add({rational(1, 2), make_mul({rational(-1, 4), make_pow(X(), number(3))})}),
+                    number(0), number(1)};
+    check(!match_parabolic_cylindrical_ode(cubic).matched,
+          "[L-QUANTICO] suporte de Q {0,3}: fora do padrao {0,2}");
+    // Líder != 1 e força não-homogênea são recusas estruturais.
+    OdeSpec lead2 = make_spec(rational(1, 2), number(0));
+    lead2.coeffs[2] = number(2);
+    check(!match_parabolic_cylindrical_ode(lead2).matched &&
+              match_parabolic_cylindrical_ode(lead2).failure == FailureKind::InvalidArgument,
+          "[L-QUANTICO] lider 2: InvalidArgument (padrao canonico exige lider 1)");
+    OdeSpec forced = make_spec(rational(1, 2), number(0));
+    forced.qx = X();
+    check(!match_parabolic_cylindrical_ode(forced).matched,
+          "[L-QUANTICO] nao-homogenea: recusada");
+  });
+
+  run([] {
+    // [L-QUANTICO residual] Fechamento da regra de derivação: D''_nu pela regra
+    // + (nu+1/2-x^2/4)D_nu reduz a zero apos D_{nu+2}=x*D_{nu+1}-(nu+1)D_nu.
+    for (const long long nu : {0LL, 1LL, 2LL}) {
+      const ParabolicCylindricalVerification v =
+          verify_parabolic_cylindrical_equation(number(nu), X());
+      check(v.verified && v.failure == FailureKind::None &&
+                equivalent(expand(v.residual), number(0)),
+            ("[L-QUANTICO] fechamento nu=" + std::to_string(nu) +
+             ": derivada dupla pela regra fecha na equacao de D_nu").c_str());
+    }
+    // Fora da fatia contida: nu fracionario, negativo e simbolico recusam.
+    check(!verify_parabolic_cylindrical_equation(rational(1, 2), X()).verified &&
+              verify_parabolic_cylindrical_equation(rational(1, 2), X()).failure ==
+                  FailureKind::InvalidArgument,
+          "[L-QUANTICO] nu=1/2: InvalidArgument (só nu inteiro >= 0 na fatia)");
+    check(verify_parabolic_cylindrical_equation(number(-1), X()).failure ==
+              FailureKind::InvalidArgument,
+          "[L-QUANTICO] nu=-1: InvalidArgument (só nu >= 0 na fatia)");
+    check(!verify_parabolic_cylindrical_equation(symbol("nu"), X()).verified,
+          "[L-QUANTICO] nu simbolico: fora da verificacao concreta");
+  });
 }
 
 int symmath_suite_quantico_1d() {

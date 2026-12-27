@@ -102,35 +102,71 @@ constexpr int kMaxDepth = 16;
  */
 bool integrand_continuous_em_todo_R(const Expression& expr) {
   if (expr.is_null()) return false;
-  if (is_any_of(expr.type(), NumericNodeType::Rational, AtomicNodeType::Constant,
-                AtomicNodeType::Symbol)) {
-    return true;   // Rational/Numeric/Symbol/Constant: átomos sem singularidade
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expr.type().subtype)) {
+        case NumericNodeType::Rational: return true;  // átomo sem singularidade
+        case NumericNodeType::Complex:
+        case NumericNodeType::Approximate:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Symbol: return true;  // átomos sem singularidade
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
+        case AlgebraicNodeType::Add:
+        case AlgebraicNodeType::Mul: {
+          if (ast_arg_count(expr) == 0) return false;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
+          }
+          return true;  // divisão chega aqui como pow(expoente negativo): o gate Pow rejeita
+        }
+        case AlgebraicNodeType::Pow: {
+          if (ast_arg_count(expr) != 2) return false;  // Pow usa exatamente 2 argumentos
+          const auto exponent = ast_arg_at(expr, 1).try_rational();
+          if (!exponent || !exponent->is_integer() || exponent->is_negative())
+            return false;  // fracionário (raiz) ou negativo (polo): fora do gate, fail-closed
+          return integrand_continuous_em_todo_R(ast_arg_at(expr, 0));
+        }
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
+        case FunctionalNodeType::Fn: {
+          const FnKind kind = expr.fn_kind();
+          if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
+            return false;  // tan/log/abs/erf/…: dominio ou polos dependem do argumento
+          if (ast_arg_count(expr) == 0) return false;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+            if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
+          }
+          return true;  // composição de contínuas é contínua
+        }
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
-  if (is_any_of(expr.type(), AlgebraicNodeType::Add, AlgebraicNodeType::Mul)) {
-    if (ast_arg_count(expr) == 0) return false;
-    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-      if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
-    }
-    return true;   // divisão chega aqui como pow(expoente negativo): o gate Pow rejeita
-  }
-  if (is_kind(expr.type(), AlgebraicNodeType::Pow)) {
-    if (ast_arg_count(expr) != 2) return false;   // Pow usa exatamente 2 argumentos
-    const auto exponent = ast_arg_at(expr, 1).try_rational();
-    if (!exponent || !exponent->is_integer() || exponent->is_negative())
-      return false;   // fracionário (raiz) ou negativo (polo): fora do gate, fail-closed
-    return integrand_continuous_em_todo_R(ast_arg_at(expr, 0));
-  }
-  if (is_kind(expr.type(), FunctionalNodeType::Fn)) {
-    const FnKind kind = expr.fn_kind();
-    if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Exp)
-      return false;   // tan/log/abs/erf/…: dominio ou polos dependem do argumento
-    if (ast_arg_count(expr) == 0) return false;
-    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-      if (!integrand_continuous_em_todo_R(ast_arg_at(expr, ast_arg_i))) return false;
-    }
-    return true;   // composição de contínuas é contínua
-  }
-  return false;   // qualquer outra forma: AUSÊNCIA structural — nunca Continuidade por palpite
+  return false;  // qualquer outra forma: AUSÊNCIA structural — nunca Continuidade por palpite
 }
 
 
@@ -1112,7 +1148,7 @@ std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, con
  * (mesma disciplina das linhas radicais — branches de arcsen em C ficam fora desta fatia).
  * A proposta é confirmada pelo oráculo no topo (verified_primitive) — nunca confiança própria.
  */
-std::optional<Expression> row_sqrt_circle(const Expression& e, const Expression& x,
+std::optional<Expression> row_pow_sqrt_circle(const Expression& e, const Expression& x,
                                           const IntegRun& options) {
   if (options.opts.domain != AntiderivativeDomain::Real) return std::nullopt;
   if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
@@ -2651,7 +2687,7 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
   if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
   if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
   if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
-  if (const auto circle = row_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
+  if (const auto circle = row_pow_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
   if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
   return row_identity_candidate(e, x, depth, trail, options);
 }
@@ -2702,20 +2738,46 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   if (free_of(e, x)) return row_constant(e, x);
   
     
-  if (is_kind(e.type(), AlgebraicNodeType::Add)) return row_sum(e, x, depth, trail, options);
-  if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
-    if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
-    return integrate_mul_row(e, x, depth, trail, options);
+  switch (e.type().family) {
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
+        case AlgebraicNodeType::Add: return row_sum(e, x, depth, trail, options);
+        case AlgebraicNodeType::Mul:
+          if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
+          return integrate_mul_row(e, x, depth, trail, options);
+        case AlgebraicNodeType::Pow:  // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
+          if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
+          return integrate_pow_row(e, x, depth, trail, options);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(e.type().subtype)) {
+        case AtomicNodeType::Symbol:  // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
+          return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
+        case AtomicNodeType::Constant:
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(e.type().subtype)) {
+        case FunctionalNodeType::Fn: return integrate_fn_row(e, x, depth, trail, options);
+        case FunctionalNodeType::Lambda:
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Numeric:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
-  if (is_kind(e.type(), AlgebraicNodeType::Pow)) {   // mesma precedência das recíprocas em forma Pow pura (x^-1 etc.)
-    if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
-    return integrate_pow_row(e, x, depth, trail, options);
-  }
-  if (is_kind(e.type(), AtomicNodeType::Symbol)) {   // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
-    return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
-  }
-  if (is_kind(e.type(), FunctionalNodeType::Fn)) return integrate_fn_row(e, x, depth, trail, options);
-  return std::nullopt;   // formas fora da tabela: ausência
+  return std::nullopt;  // formas fora da tabela: ausência
 }
 
 // --- [DONO/cot-sech caso-c] ∫sech = 2·arctan(eˣ): infraestrutura MEDIDA e ADIADA com plano ----

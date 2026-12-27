@@ -856,4 +856,358 @@ GreenTheoremResult green_theorem_2d(const Expression& field, const Expression& x
   return result;
 }
 
+// --- L-COV residual (a): Stokes 2D no disco -----------------------------------------
+StokesTheoremDiskResult stokes_theorem_disk(const Expression& field, const Expression& x,
+                                            const Expression& y, const Expression& radius,
+                                            const Expression& r_var,
+                                            const Expression& theta_var,
+                                            const Expression& parameter) {
+  StokesTheoremDiskResult result;
+  if (x.is_null() || y.is_null() || r_var.is_null() || theta_var.is_null() ||
+      parameter.is_null() || expr_equal(x, y) || expr_equal(x, r_var) || expr_equal(x, theta_var) ||
+      expr_equal(x, parameter) || expr_equal(y, r_var) || expr_equal(y, theta_var) ||
+      expr_equal(y, parameter) || expr_equal(r_var, theta_var) ||
+      expr_equal(r_var, parameter) || expr_equal(theta_var, parameter)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "line_integral_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 2) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "line_integral_needs_two_components";
+    return result;
+  }
+  const auto radius_value = radius.try_rational();
+  if (!radius_value || radius_value->sign() <= 0) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_disk_radius_not_positive";
+    return result;
+  }
+  const Expression curl = scalar_curl_2d(ast_arg_at(field, 0), ast_arg_at(field, 1), x, y);
+  if (curl.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  result.scalar_curl_value = curl;
+  // Polares via change_of_variables_2d: det J deve PROVAR-se igual a r (fator |det J| = r
+  // para r in [0,R]); qualquer outra forma e recusa — nunca supor o sinal do jacobiano.
+  const Expression polar = list({
+      make_mul({r_var, make_fn(FnKind::Cos, {theta_var})}),
+      make_mul({r_var, make_fn(FnKind::Sin, {theta_var})})});
+  const ChangeOfVariables2dResult cov =
+      change_of_variables_2d(polar, {diff_var(r_var), diff_var(theta_var)});
+  if (!cov.complete()) {
+    result.failure = cov.failure;
+    result.reason = cov.reason;
+    return result;
+  }
+  if (!equivalent(expand(cov.det_jacobian), r_var)) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  const std::vector<Replacement> polar_replacements{
+      {x, make_mul({r_var, make_fn(FnKind::Cos, {theta_var})})},
+      {y, make_mul({r_var, make_fn(FnKind::Sin, {theta_var})})}};
+  const Expression curl_polar = substitute(curl, polar_replacements);
+  if (curl_polar.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const Expression area_integrand = make_mul({curl_polar, cov.det_jacobian});
+  const IntegrationResult area = integrate_iterated(
+      area_integrand,
+      std::vector<IteratedRange>{{r_var, number(0), radius},
+                                 {theta_var, number(0), make_mul({number(2), constant("pi")})}});
+  if (area.failure != FailureKind::None || area.value.is_null()) {
+    result.failure = area.failure;
+    return result;
+  }
+  result.area_integral = area.value;
+  const Expression boundary_curve = list({
+      make_mul({radius, make_fn(FnKind::Cos, {parameter})}),
+      make_mul({radius, make_fn(FnKind::Sin, {parameter})})});
+  const LineIntegralResult boundary = line_integral(
+      field, boundary_curve, x, y, parameter, number(0), make_mul({number(2), constant("pi")}));
+  if (!boundary.ok()) {
+    result.failure = boundary.failure != FailureKind::None ? boundary.failure
+                                                            : boundary.integral.failure;
+    result.reason = boundary.reason;
+    return result;
+  }
+  result.boundary_integral = boundary.integral.value;
+  result.verified = equivalent(expand(result.area_integral), expand(result.boundary_integral));
+  return result;
+}
+
+// --- L-COV residual (b): Gauss no cubo -------------------------------------------------
+GaussTheoremCubeResult gauss_theorem_cube(const Expression& field, const Expression& x,
+                                          const Expression& y, const Expression& z,
+                                          const Expression& x0, const Expression& x1,
+                                          const Expression& y0, const Expression& y1,
+                                          const Expression& z0, const Expression& z1) {
+  GaussTheoremCubeResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || expr_equal(x, y) || expr_equal(x, z) ||
+      expr_equal(y, z)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_cube_variable_null";
+    return result;
+  }
+  if (x0.is_null() || x1.is_null() || y0.is_null() || y1.is_null() || z0.is_null() ||
+      z1.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_cube_bound_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_cube_needs_three_components";
+    return result;
+  }
+  const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!div.ok()) {
+    result.failure = div.failure;
+    result.reason = div.reason;
+    return result;
+  }
+  result.divergence_value = div.value[0];
+  const IntegrationResult volume = integrate_iterated(
+      result.divergence_value,
+      std::vector<IteratedRange>{{x, x0, x1}, {y, y0, y1}, {z, z0, z1}});
+  if (volume.failure != FailureKind::None || volume.value.is_null()) {
+    result.failure = volume.failure;
+    return result;
+  }
+  result.volume_integral = volume.value;
+  // Fluxo: 6 faces, uma por (eixo, limite). Normal exterior: +1 superior, -1 inferior;
+  // coordenada da face fixada por substituicao e as outras duas integradas em ordem.
+  const Expression vars[3] = {x, y, z};
+  const std::pair<const Expression*, const Expression*> bounds[3] = {
+      {&x0, &x1}, {&y0, &y1}, {&z0, &z1}};
+  Expression flux;
+  for (std::size_t axis = 0; axis < 3; ++axis) {
+    for (std::size_t side = 0; side < 2; ++side) {
+      const Expression bound_expr = (side == 0) ? *bounds[axis].first : *bounds[axis].second;
+      const Expression face_integrand =
+          substitute(ast_arg_at(field, axis),
+                     std::vector<Replacement>{{vars[axis], bound_expr}});
+      if (face_integrand.is_null()) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+      const Expression signed_integrand =
+          side == 0 ? make_mul({number(-1), face_integrand}) : face_integrand;
+      std::vector<IteratedRange> ranges;
+      for (std::size_t other = 0; other < 3; ++other) {
+        if (other == axis) continue;
+        ranges.push_back(IteratedRange{vars[other], *bounds[other].first,
+                                       *bounds[other].second});
+      }
+      const IntegrationResult face = integrate_iterated(signed_integrand, ranges);
+      if (face.failure != FailureKind::None || face.value.is_null()) {
+        result.failure = face.failure;
+        return result;
+      }
+      flux = flux.is_null() ? face.value : make_add({flux, face.value});
+    }
+  }
+  result.flux = flux;
+  result.verified = equivalent(expand(result.volume_integral), expand(result.flux));
+  return result;
+}
+
+// --- L-COV residual (c): Lagrange — helpers da fatia afim/quadratica ------------------
+namespace {
+
+Expression rational_expr(const Rational& value) {
+  return rational(value.numerator(), value.denominator());
+}
+
+Expression negated_rational_expr(const Rational& value) {
+  return rational(-value.numerator(), value.denominator());
+}
+
+struct AffineCoefficients {
+  Rational constant_term;
+  Rational x_coefficient;
+  Rational y_coefficient;
+};
+
+std::optional<Rational> rational_at(const Expression& expr, const Expression& x,
+                                    const Expression& y, const Expression& xv,
+                                    const Expression& yv) {
+  const Expression evaluated =
+      n_evaluate(substitute(expr, std::vector<Replacement>{{x, xv}, {y, yv}}));
+  if (evaluated.is_null()) return std::nullopt;
+  return evaluated.try_rational();
+}
+
+std::optional<Rational> rational_difference(const Expression& a, const Expression& b) {
+  const Expression difference = n_evaluate(make_add({a, make_mul({number(-1), b})}));
+  if (difference.is_null()) return std::nullopt;
+  return difference.try_rational();
+}
+
+// Coeficientes afins por avaliacao nos pontos (0,0), (1,0), (0,1) + PROVA de que a
+// forma reconstruida e equivalente a expr (expand+equivalent): avaliacao so nao
+// basta — x^2 avaliada nos mesmos pontos projetaria x, e a prova rejeita.
+std::optional<AffineCoefficients> affine_coefficients(const Expression& expr,
+                                                      const Expression& x,
+                                                      const Expression& y) {
+  const auto at_00 = rational_at(expr, x, y, number(0), number(0));
+  const auto at_10 = rational_at(expr, x, y, number(1), number(0));
+  const auto at_01 = rational_at(expr, x, y, number(0), number(1));
+  if (!at_00 || !at_10 || !at_01) return std::nullopt;
+  const auto x_coeff = rational_difference(rational_expr(*at_10), rational_expr(*at_00));
+  const auto y_coeff = rational_difference(rational_expr(*at_01), rational_expr(*at_00));
+  if (!x_coeff || !y_coeff) return std::nullopt;
+  std::vector<Expression> terms;
+  if (!at_00->is_zero()) terms.push_back(rational_expr(*at_00));
+  if (!x_coeff->is_zero()) terms.push_back(make_mul({rational_expr(*x_coeff), x}));
+  if (!y_coeff->is_zero()) terms.push_back(make_mul({rational_expr(*y_coeff), y}));
+  const Expression reconstructed = terms.empty() ? number(0) : make_add(terms);
+  if (!equivalent(expand(reconstructed), expand(expr))) return std::nullopt;
+  return AffineCoefficients{*at_00, *x_coeff, *y_coeff};
+}
+
+bool proven_zero(const Expression& expr, const std::vector<Replacement>& replacements) {
+  const Expression substituted = substitute(expr, replacements);
+  if (substituted.is_null()) return false;
+  const Expression evaluated = n_evaluate(substituted);
+  if (!evaluated.is_null()) {
+    if (const auto value = evaluated.try_rational()) return value->is_zero();
+  }
+  return equivalent(expand(substituted), number(0));
+}
+
+}  // namespace
+
+const char* lagrange_extremum_kind_name(LagrangeExtremumKind kind) {
+  switch (kind) {
+    case LagrangeExtremumKind::LocalMaximum: return "local_maximum";
+    case LagrangeExtremumKind::LocalMinimum: return "local_minimum";
+    case LagrangeExtremumKind::StationaryOnly: return "stationary_only";
+  }
+  return "?";
+}
+
+LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
+                                             const Expression& constraint,
+                                             const Expression& constraint_value,
+                                             const Expression& x, const Expression& y) {
+  LagrangeMultiplierResult result;
+  if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
+      x.is_null() || y.is_null() || expr_equal(x, y)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_needs_two_vars";
+    return result;
+  }
+  const auto target = constraint_value.try_rational();
+  if (!target) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_constraint_value_not_rational";
+    return result;
+  }
+  const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const GradientResult grad_g = gradient(constraint, {diff_var(x), diff_var(y)});
+  if (!grad_g.complete()) {
+    result.failure = grad_g.failure;
+    result.reason = grad_g.reason;
+    return result;
+  }
+  std::optional<AffineCoefficients> fx = affine_coefficients(grad_f.components[0], x, y);
+  std::optional<AffineCoefficients> fy = affine_coefficients(grad_f.components[1], x, y);
+  std::optional<AffineCoefficients> gx = affine_coefficients(grad_g.components[0], x, y);
+  std::optional<AffineCoefficients> gy = affine_coefficients(grad_g.components[1], x, y);
+  if (!fx || !fy || !gx || !gy) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  // ∇g constante <=> g afim: sem isso o sistema ∇f = λ·∇g nao e linear em (x, y, λ).
+  if (!gx->x_coefficient.is_zero() || !gx->y_coefficient.is_zero() ||
+      !gy->x_coefficient.is_zero() || !gy->y_coefficient.is_zero()) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  const auto constraint_affine = affine_coefficients(constraint, x, y);
+  if (!constraint_affine) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  if (constraint_affine->x_coefficient.is_zero() && constraint_affine->y_coefficient.is_zero()) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  // Sistema linear: fx - λ·gx_const = 0, fy - λ·gy_const = 0, p·x + q·y = c - r.
+  const auto matrix_result = Matrix::from_rows({
+      {rational_expr(fx->x_coefficient), rational_expr(fx->y_coefficient),
+       negated_rational_expr(gx->constant_term)},
+      {rational_expr(fy->x_coefficient), rational_expr(fy->y_coefficient),
+       negated_rational_expr(gy->constant_term)},
+      {rational_expr(constraint_affine->x_coefficient),
+       rational_expr(constraint_affine->y_coefficient), number(0)}});
+  if (!ok(matrix_result)) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  const Expression constraint_rhs = n_evaluate(make_add(
+      {constraint_value, make_mul({number(-1), rational_expr(constraint_affine->constant_term)})}));
+  const auto rhs_value = constraint_rhs.is_null() ? std::nullopt : constraint_rhs.try_rational();
+  if (!rhs_value) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  const LinearSolution solution = linear_solve(
+      value_of(matrix_result),
+      Vector{negated_rational_expr(fx->constant_term), negated_rational_expr(fy->constant_term),
+             rational_expr(*rhs_value)});
+  if (!solution.unique() || solution.particular.size() != 3) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  const Vector point{solution.particular[0], solution.particular[1]};
+  const Expression multiplier = solution.particular[2];
+  const std::vector<Replacement> point_replacements{{x, point[0]}, {y, point[1]}};
+  // Reprova independente: condicao de gradiente e restricao nos ORIGINAIS f e g.
+  const bool grad_x_ok = proven_zero(
+      make_add({grad_f.components[0], make_mul({number(-1), multiplier, grad_g.components[0]})}),
+      point_replacements);
+  const bool grad_y_ok = proven_zero(
+      make_add({grad_f.components[1], make_mul({number(-1), multiplier, grad_g.components[1]})}),
+      point_replacements);
+  const bool constraint_ok = proven_zero(
+      make_add({constraint, make_mul({number(-1), constraint_value})}), point_replacements);
+  const Expression objective_at_point = n_evaluate(substitute(objective, point_replacements));
+  if (!grad_x_ok || !grad_y_ok || !constraint_ok || objective_at_point.is_null()) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  // Segunda ordem reduzida: v ⊥ ∇g com v = (-q, p); H do gradiente afim de f.
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  if (fx->y_coefficient == fy->x_coefficient) {  // H simetrica: h_xy = h_yx
+    const Expression vx = negated_rational_expr(constraint_affine->y_coefficient);
+    const Expression vy = rational_expr(constraint_affine->x_coefficient);
+    const Expression second = n_evaluate(make_add({
+        make_mul({rational_expr(fx->x_coefficient), pow(vx, number(2))}),
+        make_mul({make_mul({number(2), rational_expr(fx->y_coefficient)}), vx, vy}),
+        make_mul({rational_expr(fy->y_coefficient), pow(vy, number(2))})}));
+    if (!second.is_null()) {
+      if (const auto second_value = second.try_rational()) {
+        if (second_value->sign() < 0) extremum = LagrangeExtremumKind::LocalMaximum;
+        else if (second_value->sign() > 0) extremum = LagrangeExtremumKind::LocalMinimum;
+      }
+    }
+  }
+  result.point = point;
+  result.multiplier = multiplier;
+  result.objective_value = objective_at_point;
+  result.extremum = extremum;
+  result.verified = true;
+  return result;
+}
+
 }  // namespace symmath

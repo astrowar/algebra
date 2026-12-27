@@ -53,7 +53,7 @@ Expression rebuild_with(const Expression& expr, const std::vector<Expression>& c
  * @param right Destino do segundo termo.
  * @return true somente para Add de dois argumentos, com os operandos escritos nos destinos.
  */
-bool is_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
+bool is_add_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
   if (arg.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(arg) != 2) return false;
   left = ast_arg_at(arg, 0);
   right = ast_arg_at(arg, 1);
@@ -179,7 +179,7 @@ std::optional<Expression> addition_rule(const Expression& node) {
   if (!internal::fn_in_family(kind, internal::kTrigExpansionMates)) return std::nullopt;
   Expression left;
   Expression right;
-  if (!is_two_term_sum(ast_arg_at(node, 0), left, right)) return std::nullopt;
+  if (!is_add_two_term_sum(ast_arg_at(node, 0), left, right)) return std::nullopt;
   return addition_formula(kind, left, right);
 }
 
@@ -670,7 +670,7 @@ bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
  * @param expr Expressão achatada.
  * @return Fatores diretos da forma Mul ou lista unitária.
  */
-std::vector<Expression> flatten_factors(const Expression& expr);   // fwd
+std::vector<Expression> flatten_mul_factors(const Expression& expr);   // fwd
 
 /**
  * @details Testa se um expoente contém o token imaginário i.
@@ -678,7 +678,7 @@ std::vector<Expression> flatten_factors(const Expression& expr);   // fwd
  * @return true quando algum fator é o constante i.
  */
 bool contains_imaginary(const Expression& exponent) {
-  for (const Expression& factor : flatten_factors(exponent))
+  for (const Expression& factor : flatten_mul_factors(exponent))
     if (is_constant_named(factor, "I")) return true;
   return false;
 }
@@ -692,7 +692,7 @@ bool contains_imaginary(const Expression& exponent) {
 bool strip_imaginary(Expression& exponent, Rational& scale) {
   std::vector<Expression> rest;
   Rational multiplier(1);
-  for (const Expression& factor : flatten_factors(exponent)) {
+  for (const Expression& factor : flatten_mul_factors(exponent)) {
     if (is_constant_named(factor, "I")) continue;
     const auto literal = factor.try_rational();
     if (literal) multiplier = canon_rat_mul(multiplier, *literal);
@@ -709,7 +709,7 @@ bool strip_imaginary(Expression& exponent, Rational& scale) {
  * @param expr Expressão achatada.
  * @return Fatores do produto em ordem, sem achatar outros tipos de nó.
  */
-std::vector<Expression> flatten_factors(const Expression& expr) {
+std::vector<Expression> flatten_mul_factors(const Expression& expr) {
   std::vector<Expression> factors;
   canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
   return factors;

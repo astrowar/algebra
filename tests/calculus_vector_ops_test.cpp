@@ -525,6 +525,139 @@ static int symmath_suite_calculus_vector_ops() {
         "L-COV Green limite nulo: green_theorem_bound_null");
   });
 
+  scenario("l_cov_residual_stokes_disco", [] {
+  // Stokes 2D no disco (Green nao-retangular): area em polares com |det J|=r
+  // (change_of_variables_2d) vs circulacao no circulo (line_integral).
+  const Expression x = X(), y = Y(), r = Rr(), th = Th(), s = Ss();
+  const Expression pi2 = make_mul({number(2), constant("pi")});
+  StokesTheoremDiskResult unit = stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y,
+                                                      number(1), r, th, s);
+  check(unit.verified && equivalent(expand(unit.scalar_curl_value), number(2)) &&
+            equivalent(expand(unit.area_integral), pi2) &&
+            equivalent(expand(unit.boundary_integral), pi2),
+        "L-COV Stokes disco r=1 (-y,x): curl=2, area=2pi e fronteira=2pi, verified por duas rotas");
+  // Segundo campo nao-constante: p=-y^2, q=x => curl=1+2y; area e fronteira valem pi.
+  StokesTheoremDiskResult quad = stokes_theorem_disk(
+      L2(make_mul({rational(-1, 1), make_pow(y, number(2))}), x), x, y, number(1), r, th, s);
+  check(quad.verified && equivalent(expand(quad.area_integral), constant("pi")) &&
+            equivalent(expand(quad.boundary_integral), constant("pi")),
+        "L-COV Stokes disco (-y^2,x): area=pi e fronteira=pi (integral de y cancela nas duas rotas)");
+  // Raio 2: area do circulo x2 => 2 * pi * 4 = 8pi nas duas rotas.
+  StokesTheoremDiskResult big = stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y,
+                                                     number(2), r, th, s);
+  check(big.verified && equivalent(expand(big.area_integral), make_mul({number(8), constant("pi")})) &&
+            equivalent(expand(big.boundary_integral), make_mul({number(8), constant("pi")})) ,
+        "L-COV Stokes disco r=2: area=8pi e fronteira=8pi (escala com a area, nao com o raio)");
+  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, number(0), r, th, s).reason,
+               "stokes_theorem_disk_radius_not_positive"),
+        "L-COV Stokes raio 0: stokes_theorem_disk_radius_not_positive");
+  check(lit_eq(stokes_theorem_disk(L2(make_mul({number(-1), y}), x), x, y, symbol("a"), r, th, s).reason,
+               "stokes_theorem_disk_radius_not_positive"),
+        "L-COV Stokes raio simbolico: recusado (raio racional positivo e o contrato)");
+  check(lit_eq(stokes_theorem_disk(list({x}), x, y, number(1), r, th, s).reason,
+               "line_integral_needs_two_components"),
+        "L-COV Stokes campo de 1 componente: line_integral_needs_two_components");
+  const char* literals[] = {"stokes_theorem_disk_radius_not_positive"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Stokes: literal InvalidArgument novo esta na failure_matrix");
+  });
+
+  scenario("l_cov_residual_gauss_cubo", [] {
+  // Gauss no cubo unitario: volume de div F vs fluxo pelas 6 faces (normais +-).
+  const Expression x = X(), y = Y(), z = Z();
+  const Expression unit_bounds = number(0);  // (apenas para leitura; limites abaixo)
+  (void)unit_bounds;
+  GaussTheoremCubeResult mixed = gauss_theorem_cube(
+      list(V3(make_mul({x, y}), x, make_pow(z, number(2)))), x, y, z,
+      number(0), number(1), number(0), number(1), number(0), number(1));
+  check(mixed.verified && equivalent(expand(mixed.divergence_value),
+                                     make_add({y, make_mul({number(2), z})})) &&
+            equivalent(expand(mixed.volume_integral), rational(3, 2)) &&
+            equivalent(expand(mixed.flux), rational(3, 2)),
+        "L-COV Gauss (xy,x,z^2) no cubo unitario: div=y+2z, volume=3/2 e fluxo=3/2 (faces y=0/y=1 cancelam)");
+  GaussTheoremCubeResult position = gauss_theorem_cube(list(V3(x, y, z)), x, y, z,
+                                                        number(0), number(1), number(0),
+                                                        number(1), number(0), number(1));
+  check(position.verified && equivalent(expand(position.volume_integral), number(3)) &&
+            equivalent(expand(position.flux), number(3)),
+        "L-COV Gauss campo posicao no cubo unitario: div=3, volume=3 e fluxo=3");
+  GaussTheoremCubeResult squares = gauss_theorem_cube(
+      list(V3(make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2)))), x, y, z,
+      number(0), number(1), number(0), number(1), number(0), number(1));
+  check(squares.verified && equivalent(expand(squares.volume_integral), number(3)) &&
+            equivalent(expand(squares.flux), number(3)),
+        "L-COV Gauss (x^2,y^2,z^2): volume=3 e fluxo=3 (uma unidade por face superior)");
+  check(lit_eq(gauss_theorem_cube(list({x, y}), x, y, z, number(0), number(1), number(0),
+                                   number(1), number(0), number(1)).reason,
+               "gauss_theorem_cube_needs_three_components"),
+        "L-COV Gauss campo de 2 componentes: gauss_theorem_cube_needs_three_components");
+  check(lit_eq(gauss_theorem_cube(list(V3(x, y, z)), x, y, z, Expression(), number(1), number(0),
+                                   number(1), number(0), number(1)).reason,
+               "gauss_theorem_cube_bound_null"),
+        "L-COV Gauss limite nulo: gauss_theorem_cube_bound_null");
+  check(lit_eq(gauss_theorem_cube(list(V3(x, y, z)), x, y, Expression(), number(0), number(1),
+                                   number(0), number(1), number(0), number(1)).reason,
+               "gauss_theorem_cube_variable_null"),
+        "L-COV Gauss variavel nula: gauss_theorem_cube_variable_null");
+  const char* literals[] = {"gauss_theorem_cube_variable_null", "gauss_theorem_cube_bound_null",
+                            "gauss_theorem_cube_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Gauss: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_residual_lagrange", [] {
+  // Lagrange: maximizar xy sujeito a x+y=1 => (1/2, 1/2), lambda=1/2, valor 1/4.
+  const Expression x = X(), y = Y();
+  LagrangeMultiplierResult max_xy = lagrange_multiplier(
+      make_mul({x, y}), make_add({x, y}), number(1), x, y);
+  check(max_xy.verified && max_xy.point.size() == 2 &&
+            equivalent(expand(max_xy.point[0]), rational(1, 2)) &&
+            equivalent(expand(max_xy.point[1]), rational(1, 2)) &&
+            equivalent(expand(max_xy.multiplier), rational(1, 2)) &&
+            equivalent(expand(max_xy.objective_value), rational(1, 4)) &&
+            max_xy.extremum == LagrangeExtremumKind::LocalMaximum &&
+            std::string(lagrange_extremum_kind_name(max_xy.extremum)) == "local_maximum",
+        "L-COV Lagrange max xy s.t. x+y=1: (1/2,1/2), lambda=1/2, valor 1/4, local_maximum verificado");
+  // Minimizar x^2+y^2 sujeito a x+y=1 => (1/2, 1/2), lambda=1, valor 1/2.
+  LagrangeMultiplierResult min_sq = lagrange_multiplier(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}), make_add({x, y}), number(1), x, y);
+  check(min_sq.verified && equivalent(expand(min_sq.point[0]), rational(1, 2)) &&
+            equivalent(expand(min_sq.multiplier), number(1)) &&
+            equivalent(expand(min_sq.objective_value), rational(1, 2)) &&
+            min_sq.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange min x^2+y^2 s.t. x+y=1: (1/2,1/2), lambda=1, valor 1/2, local_minimum");
+  // Fora da fatia afim/quadratica: canal TIPADO NotSupported (reason=nullptr,
+  // OAD-103 — zero literais em Calculus×NotSupported), nunca palpite.
+  const LagrangeMultiplierResult non_affine =
+      lagrange_multiplier(make_mul({make_pow(x, number(2)), y}), make_add({x, y}), number(1), x, y);
+  check(non_affine.failure == FailureKind::NotSupported && non_affine.reason == nullptr &&
+            non_affine.point.empty(),
+        "L-COV Lagrange x^2*y (gradiente nao-afim): NotSupported tipado, sem literal");
+  const LagrangeMultiplierResult quad_constraint =
+      lagrange_multiplier(make_mul({x, y}),
+                          make_add({make_pow(x, number(2)), make_pow(y, number(2))}), number(1), x, y);
+  check(quad_constraint.failure == FailureKind::NotSupported &&
+            quad_constraint.reason == nullptr,
+        "L-COV Lagrange x^2+y^2=1 (gradiente da restricao nao-constante): NotSupported tipado");
+  const LagrangeMultiplierResult inconsistent =
+      lagrange_multiplier(x, make_add({x, y}), number(1), x, y);
+  check(inconsistent.failure == FailureKind::NotSupported && inconsistent.reason == nullptr,
+        "L-COV Lagrange max x s.t. x+y=1 (sistema inconsistente): NotSupported tipado");
+  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), symbol("a"), x, y).reason,
+               "lagrange_multiplier_constraint_value_not_rational"),
+        "L-COV Lagrange c simbolico: lagrange_multiplier_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier(make_mul({x, y}), make_add({x, y}), number(1), x, x).reason,
+               "lagrange_multiplier_needs_two_vars"),
+        "L-COV Lagrange variaveis repetidas: lagrange_multiplier_needs_two_vars");
+  const char* literals[] = {"lagrange_multiplier_needs_two_vars",
+                            "lagrange_multiplier_constraint_value_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange: literais InvalidArgument novos estao na failure_matrix");
+  });
+
   return report("operacoes vetoriais multivariadas (N1/N2/N10/N8) validadas contra GT Wolfram");
 }
 

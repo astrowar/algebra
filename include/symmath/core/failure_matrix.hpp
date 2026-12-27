@@ -432,6 +432,22 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "line_integral"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "green_theorem_bound_null",
      "green_theorem_2d"},
+    // --- calculus/vector_ops: L-COV residual (Stokes no disco, Gauss no cubo, Lagrange) ---
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_disk_radius_not_positive",
+     "stokes_theorem_disk"},
+    // Recusas NotSupported destas faces (jacobiano polar inesperado; gradiente/restricao
+    // fora da fatia afim/quadratica; sistema nao-unico; verificacao falha) seguem o
+    // canal TIPADO Calculus (reason=nullptr) — OAD-103: zero literais em NotSupported.
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_variable_null",
+     "gauss_theorem_cube"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_bound_null",
+     "gauss_theorem_cube"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_cube_needs_three_components",
+     "gauss_theorem_cube"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_needs_two_vars",
+     "lagrange_multiplier"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_constraint_value_not_rational",
+     "lagrange_multiplier"},
 };
 
 /**

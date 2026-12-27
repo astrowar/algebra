@@ -1145,9 +1145,57 @@ namespace {
  * @return True somente para nó Calculus desse tipo com lista de três argumentos.
  */
 bool range_node(const Expression& node, CalculusNodeType kind) {
-  return is_kind(node.type(), kind) && ast_arg_count(node) == 2 &&
-         is_kind(ast_arg_at(node, 1).type(), StructuralNodeType::List) &&
-         ast_arg_count(ast_arg_at(node, 1)) == 3;
+  switch (node.type().family) {
+    case NodeFamily::Calculus: {
+      // `kind` é um parâmetro em tempo de execução (Sum ou Product): o switch
+      // interno enumera a família inteira e a igualdade com `kind` decide.
+      bool kind_ok = false;
+      switch (static_cast<CalculusNodeType>(node.type().subtype)) {
+        case CalculusNodeType::Sum:
+        case CalculusNodeType::Product:
+          kind_ok = static_cast<CalculusNodeType>(node.type().subtype) == kind;
+          break;
+        case CalculusNodeType::Derivative:
+        case CalculusNodeType::Integral:
+        case CalculusNodeType::Limit:
+        case CalculusNodeType::Series:
+        case CalculusNodeType::Count: break;
+      }
+      if (!kind_ok || ast_arg_count(node) != 2) break;
+      const Expression bounds = ast_arg_at(node, 1);
+      switch (bounds.type().family) {
+        case NodeFamily::Structural:
+          switch (static_cast<StructuralNodeType>(bounds.type().subtype)) {
+            case StructuralNodeType::List: return ast_arg_count(bounds) == 3;
+            case StructuralNodeType::Piecewise:
+            case StructuralNodeType::Count: break;
+          }
+          break;
+        case NodeFamily::Numeric:
+        case NodeFamily::Atomic:
+        case NodeFamily::Algebraic:
+        case NodeFamily::Functional:
+        case NodeFamily::Evaluation:
+        case NodeFamily::Calculus:
+        case NodeFamily::LinearAlgebra:
+        case NodeFamily::Logic:
+        case NodeFamily::Quantum:
+        case NodeFamily::Count: break;
+      }
+      break;
+    }
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+  }
+  return false;
 }
 
 /**

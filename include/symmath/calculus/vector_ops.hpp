@@ -451,4 +451,123 @@ SYMMATH_API GreenTheoremResult green_theorem_2d(const Expression& field,
                                                 const Expression& y0, const Expression& y1,
                                                 const Expression& parameter);
 
+// --- L-COV residual (a): Stokes 2D no disco — Green para regiao nao-retangular ---
+// Analogue planar de Stokes: circulacao de F=(p,q) ao longo do circulo de raio R
+// (CCW, via line_integral) vs integral de superficie de scalar_curl_2d(p,q,x,y)
+// sobre o disco, calculada em coordenadas polares (x=r·cosθ, y=r·sinθ) com o
+// fator |det J| = r PROVADO por change_of_variables_2d (r in [0,R], R racional
+// > 0). verified=true SOMENTE quando ambas as rotas fecham E
+// equivalent(expand(area), expand(boundary)) prova a igualdade exata. Superficies
+// 3D (z=f(x,y), normal orientada) seguem residuais.
+struct StokesTheoremDiskResult {
+  Expression scalar_curl_value;  // ∂x q - ∂y p (publicado para auditoria)
+  Expression area_integral;      // ∬ (∂x q - ∂y p) dA sobre o disco (via polares)
+  Expression boundary_integral;  // ∮ p dx + q dy no circulo, CCW
+  bool verified = false;         // ambas fecharam E equivalencia exata provada
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Verifica Stokes 2D (Green no disco) por duas rotas independentes: circulacao
+ * no circulo de raio racional positivo e integral de superficie em polares com |det J|=r.
+ * @param field List de 2 componentes (p, q) nas variaveis x, y
+ * @param x primeira variavel do campo
+ * @param y segunda variavel do campo
+ * @param radius raio racional positivo do disco/circulo
+ * @param r_var variavel radial das coordenadas polares (distinta de x, y, theta, parameter)
+ * @param theta_var variavel angular das coordenadas polares
+ * @param parameter variavel do parametro do circulo
+ * @return curl escalar, integral de area e integral de fronteira, com verified somente sob prova exata.
+ */
+SYMMATH_API StokesTheoremDiskResult stokes_theorem_disk(const Expression& field,
+                                                        const Expression& x, const Expression& y,
+                                                        const Expression& radius,
+                                                        const Expression& r_var,
+                                                        const Expression& theta_var,
+                                                        const Expression& parameter);
+
+// --- L-COV residual (b): Gauss (teorema da divergencia) no cubo ---
+// Volume integral de divergence(F) sobre o cubo [x0,x1]×[y0,y1]×[z0,z1] vs fluxo
+// de F pela fronteira: 6 integrais de superficie 2D, uma por face, com o sinal do
+// normal exterior (+1 nos limites superiores, -1 nos inferiores). Cada face e
+// integrada por integrate_iterated apos fixar a coordenada da face. verified=true
+// SOMENTE quando ambas as rotas fecham E equivalent(expand(volume),
+// expand(flux)) prova a igualdade exata. Regioes nao-cubicas (esfera, elipsoide)
+// seguem residuais.
+struct GaussTheoremCubeResult {
+  Expression divergence_value;  // div F (publicado para auditoria)
+  Expression volume_integral;   // ∭ div F dV sobre o cubo
+  Expression flux;              // ∯ F·n dS pela fronteira (soma das 6 faces)
+  bool verified = false;        // ambas fecharam E equivalencia exata provada
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Verifica o teorema da divergencia sobre um cubo concreto por duas rotas independentes.
+ * @param field List de 3 componentes em (x, y, z)
+ * @param x primeira variavel do campo
+ * @param y segunda variavel do campo
+ * @param z terceira variavel do campo
+ * @param x0 limite inferior em x
+ * @param x1 limite superior em x
+ * @param y0 limite inferior em y
+ * @param y1 limite superior em y
+ * @param z0 limite inferior em z
+ * @param z1 limite superior em z
+ * @return divergencia, integral de volume e fluxo, com verified somente sob prova exata.
+ */
+SYMMATH_API GaussTheoremCubeResult gauss_theorem_cube(const Expression& field,
+                                                      const Expression& x, const Expression& y,
+                                                      const Expression& z,
+                                                      const Expression& x0, const Expression& x1,
+                                                      const Expression& y0, const Expression& y1,
+                                                      const Expression& z0, const Expression& z1);
+
+// --- L-COV residual (c): multiplicadores de Lagrange (fatia afim/quadratica) ---
+// Condicao de gradiente ∇f = λ·∇g com g(x,y) = c, restrita a fatia VERIFICAVEL:
+// ∇f afim em (x,y) (f quadratica), ∇g constante (g afim) e c racional — entao o
+// sistema de 3 equacoes em (x, y, λ) e LINEAR e resolvido por linear_solve; a
+// solucao so e publicada se linear_solve for unica E a condicao de gradiente e a
+// restricao forem reprovadas por substituicao em f/g originais. O tipo de extremo
+// vem do teste de segunda ordem reduzido vᵀ·H·v sobre a reta tangente (v ⊥ ∇g):
+// negativo ⇒ maximo local, positivo ⇒ minimo local, nulo/nao-simétrico ⇒
+// StationaryOnly (ponto estacionario verificado, extremo nao decidido).
+// Restricoes nao-afins, f de grau > 2, mais de 2 variaveis e KKT com desigualdades
+// seguem residuais.
+enum class LagrangeExtremumKind { LocalMaximum, LocalMinimum, StationaryOnly };
+
+/**
+ * @details Devolve o literal ASCII canonico de um tipo de extremo de Lagrange.
+ * @param kind tipo de extremo a nomear
+ * @return Literal em snake_case; valor fora do enum cai em "?".
+ */
+SYMMATH_API const char* lagrange_extremum_kind_name(LagrangeExtremumKind kind);   // diagnostico
+
+struct LagrangeMultiplierResult {
+  Vector point;                                // (x*, y*) — vazio sob recusa
+  Expression multiplier;                       // λ da condicao ∇f = λ·∇g
+  Expression objective_value;                  // f(x*, y*) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool verified = false;                       // condicao de gradiente + restricao reprovadas
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve o problema restrito f(x,y) s.t. g(x,y)=constraint_value pela condicao de gradiente.
+ * @param objective funcao f(x, y) (gradiente afim exigido)
+ * @param constraint funcao g(x, y) (gradiente constante exigido)
+ * @param constraint_value valor racional c da restricao g(x, y) = c
+ * @param x primeira variavel
+ * @param y segunda variavel
+ * @return Ponto, multiplicador e tipo de extremo, ou recusa tipada (InvalidArgument com
+ * literal para entrada estrutural; NotSupported sem literal, OAD-103, fora da fatia afim/quadratica).
+ */
+SYMMATH_API LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
+                                                         const Expression& constraint,
+                                                         const Expression& constraint_value,
+                                                         const Expression& x, const Expression& y);
+
 }  // namespace symmath

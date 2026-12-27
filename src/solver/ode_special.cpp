@@ -37,6 +37,7 @@
 #include "internal/canon_flat_map.hpp"   // [MAP-VECTOR] contêiner da casa (vector ordenado de pairs)
 #include "internal/nonzero_canon.hpp"    // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
 
+#include "symmath/algebra/structural.hpp"      // substitute (reducao por recorrencia de D_nu)
 #include "symmath/algebra/expand.hpp"          // segunda chance da prova de zero (distributiva)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: oráculo primário de zero
 #include "symmath/calculus/differentiate.hpp"  // fallback dos nós nativos em special_derivative
@@ -753,47 +754,62 @@ SpecialFunction special_function_kind(const Expression& expression) {
 std::optional<Expression> special_derivative(const Expression& expression,
                                              const Expression& variable) {
   if (expression.is_null() || variable.is_null()) return std::nullopt;
-  
-    
-  if (is_any_of(expression.type(), NumericNodeType::Rational, AtomicNodeType::Constant)) {
-      return number(0);
-    
-  }
-  else if (is_kind(expression.type(), AtomicNodeType::Symbol)) { {
-      const auto identity = expression.try_symbol_identity();
-      const auto target = variable.try_symbol_identity();
-      return (identity && target && *identity == *target) ? number(1) : number(0);
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Add)) { {
-      std::vector<Expression> terms;
-      for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-        const Expression term = ast_arg_at(expression, ast_arg_i);
-        const auto derived = special_derivative(term, variable);
-        if (!derived) return std::nullopt;
-        terms.push_back(*derived);
+  switch (expression.type().family) {
+    case NodeFamily::Numeric:
+      switch (static_cast<NumericNodeType>(expression.type().subtype)) {
+        case NumericNodeType::Rational: return number(0);
+        case NumericNodeType::Approximate: return std::nullopt;  // ausência tipada
+        case NumericNodeType::Complex:
+        case NumericNodeType::Extended:
+        case NumericNodeType::SpecialFunction:
+        case NumericNodeType::Count: break;
       }
-      return make_add(terms);
-    }
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Mul)) {
-      return product_rule(expression.args(), variable);
-    
-  }
-  else if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {
-      return power_rule(ast_arg_at(expression, 0), ast_arg_at(expression, 1), variable);
-    
-  }
-  else if (is_kind(expression.type(), FunctionalNodeType::Fn)) {
-      return fn_derivative(expression, variable);
-
-    
-  }
-  else if (is_any_of(expression.type(), FunctionalNodeType::Lambda, NumericNodeType::Approximate)) {
-      return std::nullopt;   // Lambda/Derivative/...: ausência tipada
-  
+      break;
+    case NodeFamily::Atomic:
+      switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
+        case AtomicNodeType::Constant: return number(0);
+        case AtomicNodeType::Symbol: {
+          const auto identity = expression.try_symbol_identity();
+          const auto target = variable.try_symbol_identity();
+          return (identity && target && *identity == *target) ? number(1) : number(0);
+        }
+        case AtomicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Algebraic:
+      switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
+        case AlgebraicNodeType::Add: {
+          std::vector<Expression> terms;
+          for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+            const Expression term = ast_arg_at(expression, ast_arg_i);
+            const auto derived = special_derivative(term, variable);
+            if (!derived) return std::nullopt;
+            terms.push_back(*derived);
+          }
+          return make_add(terms);
+        }
+        case AlgebraicNodeType::Mul: return product_rule(expression.args(), variable);
+        case AlgebraicNodeType::Pow:
+          return power_rule(ast_arg_at(expression, 0), ast_arg_at(expression, 1), variable);
+        case AlgebraicNodeType::RootOf:
+        case AlgebraicNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Functional:
+      switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
+        case FunctionalNodeType::Fn: return fn_derivative(expression, variable);
+        case FunctionalNodeType::Lambda: return std::nullopt;  // ausência tipada
+        case FunctionalNodeType::Apply:
+        case FunctionalNodeType::Count: break;
+      }
+      break;
+    case NodeFamily::Evaluation:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
   }
   return std::nullopt;  // demais tipos: ausência tipada (nunca retornar valor indeterminado)
 }
@@ -1424,6 +1440,124 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
   return true;
 }
 
+// ===== L-QUANTICO residual: casamento paramétrico de D_nu (sem face de dsolve) =====
+// Padrão de coeficientes (Laurent em x, sistema monizado): P vazio (sem termo y') e
+// Q com suporte exatamente {0, 2}, coeficiente de x^2 exatamente -1/4 e termo
+// constante = nu + 1/2. O sinal -1/4 e o ponto: o padrão de Bessel usa
+// |coeficiente| positivo (x^{2c-2} com b^2 positivo) — um +1/4 aqui seria a
+// família MODIFICADA, recusada por esta camada. Sem publicação em
+// solve_special_ode: só a conferência do padrão e a extração de nu.
+ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
+  ParabolicCylindricalMatch result;
+  result.variable = spec.variable ? spec.variable : symbol("x");
+  if (!spec.qx.is_null() || spec.coeffs.size() != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  // Líder exatamente 1 (não apenas monizável): um líder r != 1 escalarizará Q e
+  // o padrão -1/4 deixará de ser o padrão canônico de D_nu.
+  const LaurentParse leading = laurent_of(spec.coeffs[2], result.variable);
+  if (!leading.ok || leading.terms.size() != 1 || leading.terms.begin()->first != 0) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const auto lead_value = rational_coefficient(leading.terms.begin()->second);
+  if (!lead_value || *lead_value != Rational{1}) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  LaurentMap p_map;
+  LaurentMap q_map;
+  if (!monic_system(spec, result.variable, p_map, q_map)) {
+    result.failure = FailureKind::NotSupported;   // coeficientes fora de Laurent em x
+    return result;
+  }
+  if (!p_map.empty()) {
+    result.failure = FailureKind::NotSupported;   // termo y' presente: fora de y''+Q(x)y=0
+    return result;
+  }
+  if (q_map.size() != 2 || q_map.count(0) == 0 || q_map.count(2) == 0) {
+    result.failure = FailureKind::NotSupported;   // suporte de Q diferente de {0, 2}
+    return result;
+  }
+  const auto quadratic = rational_coefficient(q_map.at(2));
+  if (!quadratic || *quadratic != Rational(-1, 4)) {
+    result.failure = FailureKind::NotSupported;   // sinal/oposto ao de Bessel: +1/4 recusado
+    return result;
+  }
+  // nu = termo constante de Q menos 1/2, canonicalizado por full_simplify.
+  const Expression constant_cleaned = full_simplify(q_map.at(0));
+  const Expression nu_raw =
+      make_add({constant_cleaned.is_null() ? q_map.at(0) : constant_cleaned, rational(-1, 2)});
+  const Expression nu_cleaned = full_simplify(nu_raw);
+  result.nu = nu_cleaned.is_null() ? nu_raw : nu_cleaned;
+  if (!spec.parameter.is_null() && !equivalent(expand(result.nu), expand(spec.parameter))) {
+    result.failure = FailureKind::NotSupported;   // parâmetro declarado conflita com o extraído
+    return result;
+  }
+  result.matched = true;
+  return result;
+}
+
+// Recorrência de ordem de D_nu (DLMF): D_{k+1}(z) = z·D_k(z) - k·D_{k-1}(z).
+// Instanciada em k = nu+1 para eliminar D_{nu+2} do resíduo de segunda derivada.
+Expression parabolic_cylindrical_step(long long nu, const Expression& variable) {
+  const Expression d_nu =
+      special_function(SpecialFunction::ParabolicCylindrical, number(nu), variable);
+  const Expression d_nu1 =
+      special_function(SpecialFunction::ParabolicCylindrical, number(nu + 1), variable);
+  return make_add({make_mul({variable, d_nu1}), make_mul({number(-(nu + 1)), d_nu})});
+}
+
+ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
+    const Expression& nu, const Expression& variable) {
+  ParabolicCylindricalVerification result;
+  if (variable.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const auto nu_value = nu.try_rational();
+  if (!nu_value || nu_value->denominator() != Integer{1} ||
+      !nu_value->numerator().fits_long_long()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const long long nu_int = nu_value->numerator().to_long_long();
+  if (nu_int < 0) {
+    result.failure = FailureKind::InvalidArgument;   // fatia contida: nu >= 0 concreto
+    return result;
+  }
+  const Expression atom =
+      special_function(SpecialFunction::ParabolicCylindrical, number(nu_int), variable);
+  const auto first = special_derivative(atom, variable);
+  if (!first) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const auto second = special_derivative(*first, variable);
+  if (!second) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const Expression coefficient =
+      make_add({make_add({number(nu_int), rational(1, 2)}),
+                make_mul({rational(-1, 4), pow(variable, number(2))})});
+  const Expression residual = make_add({*second, make_mul({coefficient, atom})});
+  // Reduz D_{nu+2} pela recorrência (único átomo acima da janela {D_nu, D_{nu+1}}).
+  const Expression d_nu2 =
+      special_function(SpecialFunction::ParabolicCylindrical, number(nu_int + 2), variable);
+  const Expression reduced =
+      substitute(residual, std::vector<Replacement>{{d_nu2, parabolic_cylindrical_step(nu_int, variable)}});
+  result.residual = reduced;
+  if (reduced.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  result.verified = equivalent(expand(reduced), number(0));
+  if (!result.verified) result.failure = FailureKind::NotSupported;
+  return result;
+}
+
 /**
  * @details Monta o fator de peso x^a de uma família, omitindo-o quando o peso é zero.
  * @param variable variável do peso
@@ -1564,5 +1698,16 @@ SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
 }
 
 }  // namespace special
+
+// Portas publicas (symmath::): delegam para a camada interna special:: acima, que
+// tem acesso aos helpers Laurent/monic_system; nenhuma logica duplicada aqui.
+ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
+  return special::match_parabolic_cylindrical_ode(spec);
+}
+
+ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
+    const Expression& nu, const Expression& variable) {
+  return special::verify_parabolic_cylindrical_equation(nu, variable);
+}
 
 }  // namespace symmath

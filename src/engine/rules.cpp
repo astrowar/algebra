@@ -445,7 +445,7 @@ Rule reciprocal_cancel_rule() {
  * @return Regra que produz o valor âncora quando o primeiro argumento é 0, ou 1 para Log.
  * @note Trigonométricas aceitam aridade maior; especiais exigem exatamente um argumento.
  */
-Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
+Rule zero_anchor_fn_rule(FnKind kind, long long result, RuleId id, bool exact_arity) {
   RuleFunction fn = [kind, result, exact_arity](const Expression& e,
                                                 const TransformContext&) -> RuleResult {
     if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != kind || ast_arg_count(e) == 0 ||
@@ -466,7 +466,7 @@ Rule zero_anchor_rule(FnKind kind, long long result, RuleId id, bool exact_arity
  * @return Regra de âncora zero para a função indicada.
  */
 Rule trig_zero_rule(FnKind kind, long long result, RuleId id) {
-  return zero_anchor_rule(kind, result, id, /*exact_arity=*/false);
+  return zero_anchor_fn_rule(kind, result, id, /*exact_arity=*/false);
 }
 
 /**
@@ -490,7 +490,7 @@ Rule complex_real_rule() {
  * @return Regra de âncora especial para a função indicada.
  */
 Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
-  return zero_anchor_rule(kind, result, id, /*exact_arity=*/true);
+  return zero_anchor_fn_rule(kind, result, id, /*exact_arity=*/true);
 }
 
 // --- Mecanica do ponto fixo ---------------------------------------------------

@@ -1147,7 +1147,7 @@ void publish_restricted_pole(const std::optional<Expression>& source, const Expr
 /**
  * @details (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido; + [DEC-11=A] fontes de polo das funções de domínio restrito em qualquer profundidade da AST.
  */
-void collect_poles(const Expression& node, const Expression& var, Assumptions& conditions,
+void collect_pow_poles(const Expression& node, const Expression& var, Assumptions& conditions,
                    std::size_t& found) {
   if (node.is_null() || found >= kMaxPoleConditions) return;
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
@@ -1161,7 +1161,7 @@ void collect_poles(const Expression& node, const Expression& var, Assumptions& c
   publish_restricted_pole(restricted_pole_source(node, false), var, conditions, found);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    collect_poles(arg, var, conditions, found);
+    collect_pow_poles(arg, var, conditions, found);
   }
 }
 
@@ -1512,7 +1512,7 @@ namespace {
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var) {
   Assumptions conditions;
   std::size_t found = 0;
-  collect_poles(integrand, var, conditions, found);
+  collect_pow_poles(integrand, var, conditions, found);
   if (found == 0) return std::nullopt;
   return conditions;
 }
@@ -1659,7 +1659,7 @@ void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rationa
  * @param audit auditoria acumulada.
  * @return Nenhum; a auditoria é atualizada in place.
  */
-void node_collect_poles(const Expression& node, const Expression& integrand,
+void node_collect_pow_poles(const Expression& node, const Expression& integrand,
                         const Expression& var, const Rational& lower, const Rational& upper,
                         PoleAudit& audit) {
   if (node.is_null()) return;
@@ -1676,7 +1676,7 @@ void node_collect_poles(const Expression& node, const Expression& integrand,
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    node_collect_poles(arg, integrand, var, lower, upper, audit);
+    node_collect_pow_poles(arg, integrand, var, lower, upper, audit);
   }
 }
 
@@ -1685,7 +1685,7 @@ void node_collect_poles(const Expression& node, const Expression& integrand,
 PoleAudit audit_poles(const Expression& integrand, const Expression& var,
                       const Rational& lower, const Rational& upper) {
   PoleAudit audit;
-  node_collect_poles(integrand, integrand, var, lower, upper, audit);
+  node_collect_pow_poles(integrand, integrand, var, lower, upper, audit);
   return audit;
 }
 

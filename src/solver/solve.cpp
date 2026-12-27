@@ -210,13 +210,34 @@ std::vector<Expression> ordered_merge(const std::vector<Rational>& rationals,
       // Dedup de RootOf pela família (NI-19): mesmo polinômio mônico + mesmo
       // índice publicado duas vezes (ex.: resíduo + ramo fechado) colapsa.
       bool duplicate_root = false;
-      if (is_kind(extra.type(), AlgebraicNodeType::RootOf))
-        for (const Expression& seen : symbolic)
-          if (solver_detail::compare_root_of_families(extra, seen) ==
-              solver_detail::RootOfComparison::Identical) {
-            duplicate_root = true;
-            break;
+      switch (extra.type().family) {
+        case NodeFamily::Algebraic:
+          switch (static_cast<AlgebraicNodeType>(extra.type().subtype)) {
+            case AlgebraicNodeType::RootOf:
+              for (const Expression& seen : symbolic)
+                if (solver_detail::compare_root_of_families(extra, seen) ==
+                    solver_detail::RootOfComparison::Identical) {
+                  duplicate_root = true;
+                  break;
+                }
+              break;
+            case AlgebraicNodeType::Add:
+            case AlgebraicNodeType::Mul:
+            case AlgebraicNodeType::Pow:
+            case AlgebraicNodeType::Count: break;
           }
+          break;
+        case NodeFamily::Numeric:
+        case NodeFamily::Atomic:
+        case NodeFamily::Functional:
+        case NodeFamily::Evaluation:
+        case NodeFamily::Structural:
+        case NodeFamily::Calculus:
+        case NodeFamily::LinearAlgebra:
+        case NodeFamily::Logic:
+        case NodeFamily::Quantum:
+        case NodeFamily::Count: break;
+      }
       if (!duplicate_root) symbolic.push_back(extra);
     } else if (!known) all_rationals.push_back(*value);
   }
@@ -2614,8 +2635,26 @@ std::optional<FailureKind> validate_solve_equations(const std::vector<Expression
     if (is_equation(equation) || is_inequality_filter(equation)) continue;
     // Recusa nomeada por espécie: LogicalOp (Not/And/Or) e Boolean não são
     // equações nem filtros — NotSupported, distinto de InvalidArgument genérico.
-    if (is_any_of(equation.type(), LogicNodeType::LogicalOp, LogicNodeType::Boolean))
-      return FailureKind::NotSupported;
+    switch (equation.type().family) {
+      case NodeFamily::Logic:
+        switch (static_cast<LogicNodeType>(equation.type().subtype)) {
+          case LogicNodeType::LogicalOp:
+          case LogicNodeType::Boolean: return FailureKind::NotSupported;
+          case LogicNodeType::Relation:
+          case LogicNodeType::Count: break;
+        }
+        break;
+      case NodeFamily::Numeric:
+      case NodeFamily::Atomic:
+      case NodeFamily::Algebraic:
+      case NodeFamily::Functional:
+      case NodeFamily::Evaluation:
+      case NodeFamily::Structural:
+      case NodeFamily::Calculus:
+      case NodeFamily::LinearAlgebra:
+      case NodeFamily::Quantum:
+      case NodeFamily::Count: break;
+    }
     return FailureKind::InvalidArgument;
   }
   if (domain == SolveDomain::Integer)

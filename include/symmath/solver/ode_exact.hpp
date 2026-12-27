@@ -210,8 +210,10 @@ struct SymbolicIvResult {
 // elementares D_0(z)=e^(−z²/4), D_1(z)=z·e^(−z²/4) e recorrência D_{ν+1}=z·D_ν−ν·D_{ν−1}.
 // Regra de derivação publicada por special_derivative, na janela própria {D_ν, D_{ν+1}}:
 //   D'_ν(z) = (z/2)·D_ν(z) − D_{ν+1}(z)     [equivalente a ν·D_{ν−1}(z) − (z/2)·D_ν(z)]
-// Esta fatia é SÓ fábrica + regra de derivação: sem casamento paramétrico e sem face
-// de dsolve/REPL para D_ν (resíduo declarado). Valores numéricos de D_ν não são publicados.
+// Fábrica + regra de derivação, mais a camada de casamento/verificação de
+// match_parabolic_cylindrical_ode / verify_parabolic_cylindrical_equation
+// (L-QUANTICO residual, ver abaixo). Sem face de dsolve/REPL para D_ν:
+// ode_solve_exact segue recusando a EDO de D_ν. Valores numéricos de D_ν não são publicados.
 enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
                             AiryAi, AiryBi, ParabolicCylindrical };
 
@@ -261,6 +263,50 @@ SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);
  */
 SYMMATH_API std::optional<Expression> special_derivative(const Expression& expression,
                                                           const Expression& variable);
+
+// --- L-QUANTICO (residual): casamento parametrico de D_nu (sem face de dsolve) ---
+// A equacao y'' + (nu + 1/2 - x^2/4)·y = 0 tem o sinal QUADRATICO INVERTIDO em
+// relacao ao padrao de Bessel: o coeficiente de x^2 em Q deve ser exatamente
+// -1/4 (positivo seria a familia modificada, nao D_nu). A camada abaixo so
+// CONFERE o padrao de coeficientes (Laurent em x: P vazio, Q com suporte
+// {0,2}, x^2 = -1/4, constante = nu + 1/2) e, para nu inteiro >= 0 concreto,
+// verifica que a regra de derivacao D'_nu = (x/2)·D_nu - D_{nu+1} fecha na
+// equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu. NENHUMA
+// familia e publicada por ode_solve_exact nesta fatia (residuo declarado):
+// match_parabolic_cylindrical_ode e verify_parabolic_cylindrical_equation sao
+// portas de casamento/verificacao independentes, e ode_solve_exact segue
+// recusando a EDO de D_nu. Avaliacao numerica de D_nu tambem e residual.
+struct ParabolicCylindricalMatch {
+  bool matched = false;                 // padrao (nu + 1/2 - x^2/4) conferido em Q exato
+  Expression nu;                        // nu extraido: termo constante de Q menos 1/2
+  Expression variable;                  // variavel independente da especificacao
+  FailureKind failure = FailureKind::None;   // InvalidArgument estrutural / NotSupported de padrao
+};
+
+/**
+ * @details Confere se a especificacao de segunda ordem homogenea coeffs={c0, c1, c2}
+ * (c2 = 1) tem a forma de D_nu: c1 = 0 e c0 = nu + 1/2 - x^2/4 em Laurent exato.
+ * @param spec especificacao com coeffs, opcionalmente parameter (= nu) e variable
+ * @return casamento com nu extraido, ou recusa tipada (sem literal: canal Solver).
+ */
+SYMMATH_API ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec);
+
+struct ParabolicCylindricalVerification {
+  bool verified = false;                // residuo (apos recorrencia) provado zero
+  Expression residual;                   // residuo reduzido (deve ser 0 quando verified)
+  FailureKind failure = FailureKind::None;
+};
+
+/**
+ * @details Verifica, para nu inteiro >= 0 concreto, que duas derivadas pela regra de
+ * D_nu fecham na equacao y'' + (nu + 1/2 - x^2/4)·y = 0 apos reduzir D_{nu+2}
+ * pela recorrencia. nu nao inteiro/negativo ou derivacao fora da regra: recusa tipada.
+ * @param nu ordem concreta (racional inteiro >= 0)
+ * @param variable variavel independente
+ * @return residuo reduzido e veredito, sem publicar avaliacao numerica de D_nu.
+ */
+SYMMATH_API ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
+    const Expression& nu, const Expression& variable);
 
 /**
  * @details Resolve uma EDO exata da classe pedida, detectando a classe quando ela não é especificada, publicando a família somente com resíduo provadamente zero.

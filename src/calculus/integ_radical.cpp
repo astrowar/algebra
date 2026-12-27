@@ -50,7 +50,7 @@ using Hits = std::vector<Rational>;   // expoentes racionais não-inteiros de um
  * @note Uma família pode viver em APENAS UM lado (ex.: (√Q)² ≡ Q): a prova em Q(atomos)[S]/(S^q−b)
  * continua sound — o representante reduzido nonzero denuncia a identidade falsa.
  */
-bool collect_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
+bool collect_pow_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
   if (expr.is_null()) return true;
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -62,7 +62,7 @@ bool collect_family(const Expression& expr, std::optional<Expression>& family, H
     }
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (!collect_family(ast_arg_at(expr, i), family, hits)) return false;
+    if (!collect_pow_family(ast_arg_at(expr, i), family, hits)) return false;
   return true;
 }
 
@@ -267,7 +267,7 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
 /**
  * @details Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2) dos DOIS lados, preservando a ordem de aparição e deduplicando por igualdade estrutural.
  */
-void collect_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
+void collect_pow_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
   if (expr.is_null()) return;
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
@@ -279,7 +279,7 @@ void collect_radical_bases(const Expression& expr, std::vector<Expression>& base
     }
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    collect_radical_bases(ast_arg_at(expr, i), bases);
+    collect_pow_radical_bases(ast_arg_at(expr, i), bases);
 }
 
 /**
@@ -327,8 +327,8 @@ Expression subst_radical_base(const Expression& expr, const Expression& old_b,
 std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
     const Expression& left, const Expression& right) {
   std::vector<Expression> bases;
-  collect_radical_bases(left, bases);
-  collect_radical_bases(right, bases);
+  collect_pow_radical_bases(left, bases);
+  collect_pow_radical_bases(right, bases);
   if (bases.size() < 2) return std::nullopt;                 // domínio antigo: nada a absorver
   for (const Expression& target : bases) {
     Expression rewritten_left = left;
@@ -345,8 +345,8 @@ std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
     }
     if (!ok) continue;
     std::vector<Expression> remaining;
-    collect_radical_bases(rewritten_left, remaining);
-    collect_radical_bases(rewritten_right, remaining);
+    collect_pow_radical_bases(rewritten_left, remaining);
+    collect_pow_radical_bases(rewritten_right, remaining);
     if (remaining.size() <= 1)   // colapso completo: uma única família nos dois lados
       return std::make_pair(rewritten_left, rewritten_right);
   }
@@ -371,8 +371,8 @@ bool radical_forms_equal(const Expression& left_in, const Expression& right_in,
   std::optional<Expression> right_base;
   Hits left_hits;
   Hits right_hits;
-  if (!collect_family(left, left_base, left_hits)) return false;      // múltiplas bases
-  if (!collect_family(right, right_base, right_hits)) return false;   // múltiplas bases
+  if (!collect_pow_family(left, left_base, left_hits)) return false;      // múltiplas bases
+  if (!collect_pow_family(right, right_base, right_hits)) return false;   // múltiplas bases
   if (!left_base && !right_base) return false;                        // nenhum radical: fora do domínio
   // Famílias de lados distintos precisam ser a MESMA base estrutural (diverge → false honesto).
   if (left_base && right_base && !expr_equal(*left_base, *right_base)) return false;
