@@ -464,7 +464,8 @@ symmath_add_family(symmath_math_linalg math_linalg "linalg"
   tests/runner_contract_tests.cpp          # main genérico suite_main (filtro por argv)
   tests/linalg_vector_geometry_test.cpp    # [SPRINT-1/F1] pins Ex 1.29 + Ex 11.17 + identidade de ortogonalidade
   tests/linalg_subspaces_test.cpp          # rank/permanent/adjudante/nullspace/columnspace/rowspace
-  tests/linalg_eigensystem_test.cpp)       # P1: eigensystem em matrizes singulares (A·v == λ·v)
+  tests/linalg_eigensystem_test.cpp        # P1: eigensystem em matrizes singulares (A·v == λ·v)
+  tests/linalg_least_squares_test.cpp)     # L-LS: least_squares por equações normais
 
 # Família gaps_refusals — pins dos gaps honestos B1–B3/B5 (docs/gaps.md)
 # como contrato de recusa nomeada (ausência honesta ≠ bug).

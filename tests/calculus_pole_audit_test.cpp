@@ -786,6 +786,25 @@ void test_lim_alvos_simbolicos() {
         "LIM-SIMB: alvo auto-referente (x→x+1) = Unknown honesto");
 }
 
+// [C-F01] Polo ímpar two-sided: laterais ±∞ opostos => complex_infinity() (zoo).
+void test_lim_polo_impar_twosided_complex_infinity() {
+  const Expression x = X();
+  const LimitResult simple = limit(N(1) / x, limit_point(x, N(0)));
+  check(simple.status == LimitStatus::Exists && expr_equal(simple.value, complex_infinity()),
+        "C-F01: lim(1/x, x->0) two-sided = complex_infinity() (zoo)");
+  const LimitResult shifted = limit(N(1) / (x - N(1)), limit_point(x, N(1)));
+  check(shifted.status == LimitStatus::Exists && expr_equal(shifted.value, complex_infinity()),
+        "C-F01: lim(1/(x-1), x->1) two-sided = complex_infinity()");
+  // Laterais continuam em ±∞ e polo par two-sided fecha em ±∞ (inalterados).
+  Direction above; above.kind = DirectionKind::FromAbove;
+  const LimitResult from_above = limit(N(1) / x, LimitPoint{x, N(0), above});
+  check(from_above.status == LimitStatus::Exists && expr_equal(from_above.value, positive_infinity()),
+        "C-F01: lim(1/x, x->0+) = +inf (lateral preservada)");
+  const LimitResult even = limit(pow(x, N(-2)), limit_point(x, N(0)));
+  check(even.status == LimitStatus::Exists && expr_equal(even.value, positive_infinity()),
+        "C-F01: lim(1/x^2, x->0) two-sided = +inf (polo par preservado)");
+}
+
 // L'Hôpital (num'/den' pelo motor de derivação; teto de 3; sem Abs/Floor/Sign).
 void test_lim_lhopital() {
   const Expression x = X();
@@ -1245,6 +1264,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("gr_cap3_itens_1_9", test_gr_cap3_itens_1_9);
   scenario("lim_alvos_simbolicos", test_lim_alvos_simbolicos);
   scenario("lim_lhopital", test_lim_lhopital);
+  scenario("lim_polo_impar_twosided_complex_infinity", test_lim_polo_impar_twosided_complex_infinity);
   scenario("fold_exact_radicais", test_fold_exact_radicais);
   scenario("diint_nonzero_declared_names_sign_undetermined",
            test_diint_nonzero_declared_names_sign_undetermined);

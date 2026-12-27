@@ -40,13 +40,13 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 12 | 14 |
-| Testes/cobertura | T-01…T-10 | 1 | 8 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 11 | 14 |
+| Testes/cobertura | T-01…T-10 | 1 | 7 |
 | Qualidade/CI/docs | Q-01…Q-11 | 6 | 4 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 | 1 | 1 |
-| Legado (docs antigos 13–25/dez) | L-* | 31 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
-| **Total** | | **52** | **35** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
+| Legado (docs antigos 13–25/dez) | L-* | 29 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **49** | **34** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
 
 ## P — Lista prioritária (auditoria 2026-12-27, 6 agentes em lotes de 2)
 
@@ -60,15 +60,15 @@ design abaixo foram **adotadas a partir dos arquivos de arquitetura**
 
 ### P1 — implementar primeiro (esforço S/M/L)
 
-- **Capacidade:** C-G01 (L), C-G03 (M), C-G04 (M), C-F01 (S), C-F03 (M),
+- **Capacidade:** C-G01 (L), C-G03 (M), C-G04 (M), C-F03 (M),
   C-F05 (M), C-F07 (M), C-F10 (M), C-F16 (M)
-- **Execução de D já formalizada:** D-01 (L), D-04 (S), D-08.2/3 (L/M:
+- **Execução de D já formalizada:** D-01 (L), D-08.2/3 (L/M:
   `limit`/`complex_expand` consultando `Assumptions`), D-10 (M), D-11 (L),
   D-17 (M: testes de ordem antes de subdividir)
-- **Testes/qualidade:** T-01 (S), T-03 (M), T-05 (L), T-06 (M), T-10 (M),
+- **Testes/qualidade:** T-03 (M), T-05 (L), T-06 (M), T-10 (M),
   Q-01 (S), Q-08 (L), Q-09 (S), R-01 (M)
 - **Legado:** L-G2G3 (M), L-RAT (M), L-FLAT (L), L-FS (M), L-SER-CONV (M),
-  L-LS (S), L-GS (M), L-DIAG (S), L-QFORM (M), L-ODE-NUM (L)
+  L-GS (M), L-QFORM (M), L-ODE-NUM (L)
 - **Falhas:** KF-2.1 (arctan a>b, M), KF-2.2 (arcsinh/arccosh `xⁿ`, L),
   KF-2.6 (`intg(1/cosh)`, plano já medido)
 
@@ -94,6 +94,12 @@ L-F2B, L-INT-SZ-5, L-SHC, L-LIN-RECT.
 ### Redesenho — não fechar por patch
 
 C-G02, L-MATCHER, L-LIMITS, L-INEQ, KF-2 (`numv(erfi)` \|x\|>3).
+
+### Implementado neste lote (2026-12-27, suíte 48/48)
+
+C-F01, D-04 (`gaussian_pow_signed`), T-01, L-LS (`least_squares`), L-DIAG
+(`diagonalize`, real-only). Próximo lote P1 sugerido: C-F03, C-F05, L-GS,
+L-QFORM, T-03.
 
 ### Fechado nesta auditoria (com evidência)
 
@@ -159,7 +165,7 @@ com recusa honesta hoje.
 
 | ID | Item | § |
 |---|---|---|
-| [ ] C-F01 | Limites two-sided de polo ímpar → `complex_infinity()` | §1 |
+| [x] C-F01 | Limites two-sided de polo ímpar → `complex_infinity()` — **fechado 2026-12-27**: `lateral_sign` TwoSided ímpar → `Exists` + `complex_infinity()` (laterais e polo par intactos; pin em `tests/calculus_pole_audit_test.cpp`) | §1 |
 | [~] C-F02 | `simplify` com hipóteses `nonzero` geradas para cancelamento racional — **decisão adotada 2026-12-27 (arquitetura)**: face irmã `simplify_with_domain`/`simplify_report` → `GuardedExpression` (precedente D-06/`cancel_with_domain`); `simplify(Expression)` puro intacto | §3 |
 | [ ] C-F03 | Ramo log de quadrática com `disc < 0` (`disc4`) | §4 |
 | [~] C-F04 | Cauda de `gamma` (Stirling) em limites + `AccumBounds` como `LimitResult` — **decisão adotada 2026-12-27**: campo append-only `accum_bounds` em `LimitResult`; Stirling como regra de `FnKind::Gamma` em `limit_detail.cpp` | §5 |
@@ -192,7 +198,7 @@ com recusa honesta hoje.
 
 | ID | Item | Fonte |
 |---|---|---|
-| [~] T-01 | Pins de recusa `unsupported_constraints` (B1/C-G01) e de ótimo irrestrito em `linear_programming.cpp`; fronteiras degeneradas | TEST_IMPROVEMENT P1 |
+| [x] T-01 | Pins de recusa `unsupported_constraints` e de ótimo irrestrito em `linear_programming.cpp`; fronteiras degeneradas — **fechado 2026-12-27**: `test_b1_trivial_no_constraints_e_degenerado` em `tests/gaps_refusals_test.cpp` (trivial `Optimal 0`/`Unbounded`, duplicada e vértice pinçado) | TEST_IMPROVEMENT P1 |
 | [~] T-02 | Corpus: verificar caso a caso as faces novas sem corpus (`groebner`, `roots_system`, `ndsolve`, `ode_series`, `logistic`, `transform`) | TEST_IMPROVEMENT P4 |
 | [~] T-03 | `docs/nodes_passo2.md` §20: copy/move com teste dedicado por tipo de payload e estado pós-move | passo2 §20 |
 | [~] T-04 | `docs/nodes_passo2.md` §20: suíte de workflows científicos mapeada por área (§15) — `5e0fdad3` adicionou `physics_workflow` (6 estágios, 18 checks verdes); ainda sem suíte por área (§15.1–15.6) | passo2 §20 |
@@ -281,9 +287,9 @@ sem sprint dono — a fonte diz qual.
 | [ ] L-TAB | Tab completion do REPL | `ui/docs/cli_extensions.md:193` |
 | [ ] L-FS | `finite_sum` (somas finitas com certificado) | `docs/design/api_propostas_calculo.md:452`; `docs/livros/insights_analise_escola_features.md` §3 |
 | [ ] L-SER-CONV | `series_convergence` (critérios/testes de convergência) | `docs/design/api_propostas_calculo.md:534`; `docs/livros/insights_analise_escola_features.md:111` |
-| [ ] L-LS | `least_squares` nomeada | `docs/livros/insights_algebra_features.md` P3; `ui/tests/repl_corpus/388_wf_minimos_quadrados.md:12` |
+| [x] L-LS | `least_squares` nomeada — **fechado 2026-12-27**: `least_squares`/`LeastSquaresResult` em `linalg/solve.hpp/.cpp` (equações normais + residual; recusas nomeadas), pins em `tests/linalg_least_squares_test.cpp` (reta 9/10, 9/10; exata; posto-deficiente) | `docs/livros/insights_algebra_features.md` P3; `ui/tests/repl_corpus/388_wf_minimos_quadrados.md:12` |
 | [ ] L-GS | `gram_schmidt` | `docs/livros/insights_algebra_features.md` P4 |
-| [ ] L-DIAG | Diagonalização (`diagonalize`) | `docs/livros/insights_algebra_features.md` P5 |
+| [x] L-DIAG | Diagonalização (`diagonalize`) — **fechado 2026-12-27**: `diagonalize`/`DiagonalizationReport` em `linalg/eigen.hpp/.cpp` (real-only, `decided` distingue base incompleta; `A·P == P·D` conferido), pins Ex 8.30/shear/rotação em `tests/linalg_eigensystem_test.cpp` | `docs/livros/insights_algebra_features.md` P5 |
 | [ ] L-QFORM | Classificador de forma quadrática (Sylvester/assinatura) | `docs/design/api_propostas_calculo.md:807` |
 | [ ] L-MOD | Toolkit modular: `binomial_coefficient`, `factorial`, `multinomial_coefficient`, `mod_pow`, `primeQ`, `euler_phi`, `chinese_remainder` | `docs/design/api_propostas_abstrata.md:138,242` |
 | [~] L-VALIDATE | `validate_formula` — **decisão adotada 2026-12-27**: C++ primeiro (`core/logic.hpp`, `FormulaNode` local, sem tocar parser/core), gramática em segunda onda append-only | `docs/design/api_propostas_abstrata.md:472` |

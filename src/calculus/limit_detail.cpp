@@ -624,7 +624,7 @@ std::optional<std::pair<CanonPoly, int>> strip_pole_roots(const CanonPoly& den,
 }
 
 /**
- * @details O signo C do polo eh sign(num(t)/rest(t)); por cima (x-t>0) o sinal eh C, por baixo inverte quando m eh impar; dois lados só fecham quando m eh par (laterais discordam -> DoesNotExist).
+ * @details O signo C do polo eh sign(num(t)/rest(t)); por cima (x-t>0) o sinal eh C, por baixo inverte quando m eh impar; two-sided de multiplicidade par fecha em ±∞ e de multiplicidade ímpar em complex_infinity() [C-F01].
  * @return PointResult produzido pela operação.
  */
 PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
@@ -641,11 +641,22 @@ PointResult lateral_sign(int sign, int multiplicity, DirectionKind direction) {
       return result;
 
     case DirectionKind::TwoSided:
+      if (multiplicity % 2 == 0) {
+        result.status = LimitStatus::Exists;
+        result.value = extreme_for(sign);
+      } else {
+        // [C-F01] Polo ímpar two-sided: laterais divergem para ±∞ opostos —
+        // o limite bilateral é o infinito complexo (zoo), não DoesNotExist.
+        result.status = LimitStatus::Exists;
+        result.value = complex_infinity();
+      }
+      return result;
 
     case DirectionKind::Complex:
-
     case DirectionKind::Angle:
-    default:   // TwoSided
+    default:
+      // Complex/Angle são interceptados em apply_point (Unknown honesto);
+      // defensivo aqui: sem algoritmo lateral para eles.
       if (multiplicity % 2 == 0) {
         result.status = LimitStatus::Exists;
         result.value = extreme_for(sign);

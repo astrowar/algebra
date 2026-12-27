@@ -122,6 +122,19 @@ int symmath_suite_gaussian_foundation() {
           "0⁰ = 1 por convenção do algoritmo binário (pinado para congelar a semântica)");
     const auto zero_base_pow2 = gaussian_pow(gaussian_value(Rational{}, Rational{}), 2);
     check(zero_base_pow2.has_value() && zero_base_pow2->is_zero(), "0² = 0 (sem crash, sem ausência)");
+    // [D-04] Face assinada: negativos por recíproca; 0^negativo é ausência.
+    const auto i_pow_neg1 = gaussian_pow_signed(i, -1);
+    check(i_pow_neg1.has_value() && *i_pow_neg1 == gaussian_value(Rational{}, Rational(-1)),
+          "i^(-1) = -i (expoente assinado)");
+    const auto three_pow_neg1 = gaussian_pow_signed(gaussian_value(Rational(3), Rational{}), -1);
+    check(three_pow_neg1.has_value() && gaussian_collapsed_rational(*three_pow_neg1) == Rational(1, 3),
+          "3^(-1) = 1/3 (expoente assinado)");
+    const auto two_plus_i_neg2 = gaussian_pow_signed(gaussian_value(Rational(2), Rational(1)), -2);
+    check(two_plus_i_neg2.has_value() && *two_plus_i_neg2 == gaussian_value(Rational(3, 25), Rational(-4, 25)),
+          "(2+i)^(-2) = (3-4i)/25 (expoente assinado)");
+    check(gaussian_pow_signed(i, 4) == i_pow4, "gaussian_pow_signed(i,4) == gaussian_pow(i,4)");
+    check(!gaussian_pow_signed(gaussian_value(Rational{}, Rational{}), -1).has_value(),
+          "0^(-1): nullopt (expoente negativo de base zero)");
 
     // Borda double: só quando im==0 E par cabe em double; im!=0 é AUSÊNCIA (não se descarta a im).
     const auto d = gaussian_to_double(gaussian_value(Rational(1, 2), Rational{}));

@@ -1105,6 +1105,56 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   return gauss_solution(gauss);
 }
 
+LeastSquaresResult least_squares(const Matrix& design, const Vector& y,
+                                  const LinalgOptions& options) {
+  LeastSquaresResult result;
+  if (static_cast<long long>(y.size()) != design.rows()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "design_row_length_mismatch";
+    return result;
+  }
+  if (design.rows() == 0 || design.cols() == 0) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "empty_design";
+    return result;
+  }
+  const auto normal_matrix = matmul(design.transpose(), design);
+  if (!ok(normal_matrix)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "normal_matrix_failed";
+    return result;
+  }
+  const auto normal_rhs = matvec(design.transpose(), y);
+  if (!ok(normal_rhs)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "normal_rhs_failed";
+    return result;
+  }
+  result.normal = linear_solve(value_of(normal_matrix), value_of(normal_rhs), options);
+  if (result.normal.failed()) {
+    result.failure = result.normal.failure;
+    result.reason = "normal_equations_failed";
+    return result;
+  }
+  if (result.normal.consistency == Consistency::Inconsistent) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "normal_equations_inconsistent";
+    return result;
+  }
+  result.coefficients = result.normal.particular;
+  const auto fitted = matvec(design, result.coefficients);
+  if (!ok(fitted)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "residual_failed";
+    return result;
+  }
+  result.residual.reserve(y.size());
+  for (std::size_t row = 0; row < y.size(); ++row)
+    result.residual.push_back(y[row] - value_of(fitted)[row]);
+  result.failure = FailureKind::None;
+  return result;
+}
+
 bool LinearSolution::unique() const {
   // F8: sem calculo concluido (failure!=None ou consistencia nao provada) nao ha unicidade a
   // alegar — um solution-set default com null_space vazio signfica "nada foi resolvido".

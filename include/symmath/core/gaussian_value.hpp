@@ -156,6 +156,17 @@ SYMMATH_API std::optional<GaussianValue> gaussian_div(const GaussianValue& numer
  */
 SYMMATH_API std::optional<GaussianValue> gaussian_pow(const GaussianValue& base,
                                                       unsigned long long exponent);
+/**
+ * @details Eleva um valor gaussiano a potência inteira com expoente assinado [D-04].
+ * @param base Base.
+ * @param exponent Expoente assinado.
+ * @return Potência; nullopt quando base zero com expoente negativo (0^negativo).
+ * @note Face irmã de `gaussian_pow` (expoente unsigned): nome distinto evita a ambiguidade
+ * de sobrecarga com literal inteiro. Expoente não negativo delega a `gaussian_pow`;
+ * negativo recíproca por `gauss_inv` (magnitude tratada em unsigned, segura p/ LLONG_MIN).
+ */
+SYMMATH_API std::optional<GaussianValue> gaussian_pow_signed(const GaussianValue& base,
+                                                              long long exponent);
 
 /**
  * @details Colapsa um valor gaussiano para Rational quando a parte imaginária é zero.

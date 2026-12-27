@@ -1114,4 +1114,67 @@ Result<Expression> characteristic_polynomial(const Matrix& matrix, const Express
   return Error{FailureKind::NotSupported, "characteristic_polynomial: charpoly fora do teto"};
 }
 
+DiagonalizationReport diagonalize(const Matrix& matrix) {
+  DiagonalizationReport report;
+  const EigenResult eigen = eigensystem(matrix);
+  if (eigen.failed()) {
+    report.failure = eigen.failure;
+    report.reason = "eigensystem_failed";
+    return report;   // decided=false: ausência do eigensystem não é prova de não-diagonalizável
+  }
+  for (const Eigenpair& pair : eigen.pairs)
+    if (is_complex_number(pair.value)) {
+      // Real-only: autovalor complexo (par conjugado) diagonaliza sobre ℂ, não sobre ℝ.
+      report.decided = true;
+      report.reason = "diagonalize_real_only";
+      return report;
+    }
+  std::size_t total_basis = 0;
+  bool any_empty_basis = false;
+  for (const Eigenpair& pair : eigen.pairs) {
+    total_basis += pair.eigenspace_basis.size();
+    if (pair.eigenspace_basis.empty()) any_empty_basis = true;
+  }
+  if (eigen.pairs.empty()) {
+    // Real-only: sem par real (ex. rotação [[0,-1],[1,0]], autovalores ±i) — sobre ℂ é
+    // diagonalizável, sobre ℝ não há diagonalização real.
+    report.decided = true;
+    report.reason = "diagonalize_real_only";
+    return report;
+  }
+  if (static_cast<long long>(total_basis) == matrix.rows()) {
+    for (const Eigenpair& pair : eigen.pairs)
+      for (const Vector& vector : pair.eigenspace_basis)
+        if (static_cast<long long>(vector.size()) != matrix.rows()) {
+          report.reason = "eigensystem_basis_incomplete";
+          return report;   // decided=false: vetor fora da dimensão não prova nada
+        }
+    std::vector<Vector> columns;
+    Vector diagonal_entries;
+    for (const Eigenpair& pair : eigen.pairs)
+      for (const Vector& vector : pair.eigenspace_basis) {
+        columns.push_back(vector);
+        diagonal_entries.push_back(pair.value);
+      }
+    std::vector<Vector> rows(static_cast<std::size_t>(matrix.rows()));
+    for (std::size_t row = 0; rows.size() > row; ++row)
+      for (std::size_t col = 0; columns.size() > col; ++col) rows[row].push_back(columns[col][row]);
+    const auto p = Matrix::from_rows(rows);
+    if (!ok(p)) { report.failure = FailureKind::InvalidArgument; report.reason = "eigensystem_failed"; return report; }
+    report.p = value_of(p);
+    report.d = Matrix::diagonal(diagonal_entries);
+    report.diagonalizable = true;
+    report.decided = true;
+    return report;
+  }
+  if (any_empty_basis) {
+    // Base incompleta (RootOf sem prova / ausência geométrica): falso false proibido (N7.6).
+    report.reason = "eigensystem_basis_incomplete";
+    return report;   // decided=false
+  }
+  report.decided = true;
+  report.reason = "not_diagonalizable";   // Σ dim E_λ < n com bases provadas não vazias (ex. shear)
+  return report;
+}
+
 }  // namespace symmath

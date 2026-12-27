@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "symmath/core/api.hpp"
+#include "symmath/core/assumptions.hpp"   // Assumptions (conditions do relatório)
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // Result<T> (erro previsível: matriz não-quadrada)
 #include "symmath/core/failure.hpp"
@@ -45,6 +46,32 @@ struct EigenResult {
  */
 SYMMATH_API EigenResult eigensystem(const Matrix& matrix,
                                     ClosedFormPolicy closed_form = ClosedFormPolicy::RootObjects);
+
+struct DiagonalizationReport {
+  bool diagonalizable = false;
+  bool decided = false;   // false: eigensystem falhou ou bases incompletas — nunca false por palpite
+  Matrix p;               // colunas = bases dos autoespaços coladas; vazia se não diagonalizável
+  Matrix d;               // diag(autovalores, um por coluna de P); vazia se não diagonalizável
+  Assumptions conditions; // condições publicadas por eigensystem (ZeroTest)
+  FailureKind failure = FailureKind::None;
+  /**
+   * @details Indica se o relatório de diagonalização carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+  const char* reason = nullptr;   // "not_diagonalizable" | "diagonalize_real_only" |
+                                  // "eigensystem_basis_incomplete" | "eigensystem_failed"
+};
+
+/**
+ * @details Decide diagonalizabilidade real por política sobre os dados de `eigensystem`:
+ * diagonalizável ⇔ Σ dim E_λ == n. Real-only: sem autovalor real não há diagonalização real
+ * (recusa nomeada `diagonalize_real_only`, ex. rotação [[0,-1],[1,0]]); base incompleta
+ * (RootOf sem prova) nunca vira `diagonalizable=false` — `decided=false`.
+ * @param matrix Matriz quadrada.
+ * @return Relatório com P/D quando diagonalizável, ou decisão/recusa nomeada.
+ */
+SYMMATH_API DiagonalizationReport diagonalize(const Matrix& matrix);
 
 /**
  * @details Calcula o polinômio característico det(x·I − A).

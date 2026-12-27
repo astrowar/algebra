@@ -115,6 +115,32 @@ struct LinearSystem {
 SYMMATH_API LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs,
                                         const LinalgOptions& options = {});
 
+struct LeastSquaresResult {
+  Vector coefficients;            // uma solução particular (equações normais resolvidas)
+  LinearSolution normal;          // AᵀA x = Aᵀy COMPLETO: rank/null_space/conditions
+  Vector residual;                // y − A·coefficients (certificado ⟂ col-space via dot)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  /**
+   * @details Indica se o resultado de mínimos quadrados carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Resolve mínimos quadrados exatos por equações normais AᵀA x = Aᵀy.
+ * @param design Matriz de desenho (linhas = observações, colunas = base).
+ * @param y Vetor de respostas.
+ * @param options ZeroTest injetável e limites de recurso (passados a linear_solve).
+ * @return Coeficientes particulares + sistema normal completo + residual, ou failure nomeada.
+ * @note Costura pura sobre transpose/matmul/matvec/linear_solve — zero taxonomia nova.
+ * Recusa nomeada `design_row_length_mismatch` quando linhas(design) != len(y);
+ * `empty_design` quando design é 0×n ou n×0.
+ */
+SYMMATH_API LeastSquaresResult least_squares(const Matrix& design, const Vector& y,
+                                              const LinalgOptions& options = {});
+
 /**
  * @details Fatora uma matriz quadrada em fatores L e U com permutação.
  * @return Fatores, ou failure quando não quadrada, singular ou pivô simbólico indecidível.

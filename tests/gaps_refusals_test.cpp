@@ -130,8 +130,44 @@ void test_b5_euler_maclaurin_refused() {
 
 }  // namespace
 
+// [T-01] trivial_no_constraints (sem restrições, legacy_shape) e fronteiras degeneradas de LP.
+void test_b1_trivial_no_constraints_e_degenerado() {
+  group("gap_b1_trivial_e_degenerado");
+  // Sem restrições e custos não negativos: ótimo trivial 0 (trivial_no_constraints).
+  LinearProgram all_pos;
+  all_pos.cost = {number(1), number(2)};
+  const LpResult pos = linear_programming(all_pos);
+  check(!pos.failed() && pos.status == LpStatus::Optimal && equivalent(pos.objective, number(0)),
+        "LP sem restrições, custos >= 0: Optimal 0 (trivial_no_constraints)");
+  // Custo negativo sem restrições: ilimitado (direção de descida no cone não negativo).
+  LinearProgram neg;
+  neg.cost = {number(-1)};
+  const LpResult unbounded = linear_programming(neg);
+  check(!unbounded.failed() && unbounded.status == LpStatus::Unbounded,
+        "LP sem restrições, custo -1: Unbounded (trivial_no_constraints)");
+  // Degenerado: restrições redundantes duplicadas — ótimo continua 1.
+  LinearProgram redundant;
+  redundant.cost = {number(1)};
+  redundant.constraints = value_of(Matrix::from_rows({{number(1)}, {number(1)}}));
+  redundant.rhs = {number(1), number(1)};
+  redundant.senses = {ConstraintSense::AtLeast, ConstraintSense::AtLeast};
+  const LpResult dup = linear_programming(redundant);
+  check(dup.status == LpStatus::Optimal && equivalent(dup.objective, number(1)),
+        "LP degenerado (restrição duplicada x>=1): Optimal 1");
+  // Degenerado: vértice onde x>=1 e x<=1 se encontram — ótimo 1.
+  LinearProgram pinch;
+  pinch.cost = {number(1)};
+  pinch.constraints = value_of(Matrix::from_rows({{number(1)}, {number(1)}}));
+  pinch.rhs = {number(1), number(1)};
+  pinch.senses = {ConstraintSense::AtLeast, ConstraintSense::AtMost};
+  const LpResult pinch_result = linear_programming(pinch);
+  check(pinch_result.status == LpStatus::Optimal && equivalent(pinch_result.objective, number(1)),
+        "LP degenerado (x>=1 e x<=1): Optimal 1 (vértice pinçado)");
+}
+
 int symmath_suite_gaps_refusals() {
   test_b1_constraints_refused();
+  test_b1_trivial_no_constraints_e_degenerado();
   test_b2_non_elementary_refused();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();

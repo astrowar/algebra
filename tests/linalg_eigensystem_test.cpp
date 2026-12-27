@@ -137,11 +137,54 @@ void test_recusals() {
 
 }  // namespace
 
+void test_diagonalize() {
+  group("diagonalize");
+  // Ex 8.30: C = [[3,0,0],[1,2,0],[0,0,2]] diagonalizavel; prova independente A·P == P·D.
+  const Matrix c = mat_of({{3, 0, 0}, {1, 2, 0}, {0, 0, 2}});
+  const DiagonalizationReport rc = diagonalize(c);
+  check(rc.decided && rc.diagonalizable && rc.failure == FailureKind::None &&
+            rc.p.rows() == 3 && rc.d.rows() == 3,
+        "diagonalize Ex 8.30: diagonalizable com P e D 3x3");
+  const auto ap = value_of(matmul(c, rc.p));
+  const auto pd = value_of(matmul(rc.p, rc.d));
+  bool ap_eq_pd = true;
+  for (long long r = 1; r <= 3; ++r)
+    for (long long col = 1; col <= 3; ++col)
+      ap_eq_pd = ap_eq_pd && equivalent(value_of(ap.at(r, col)), value_of(pd.at(r, col)));
+  check(ap_eq_pd, "diagonalize Ex 8.30: A·P == P·D conferido por matmul");
+  bool diag_set_ok = false;
+  {
+    long long count3 = 0, count2 = 0;
+    for (long long i = 1; i <= 3; ++i) {
+      if (equivalent(value_of(rc.d.at(i, i)), number(3))) ++count3;
+      if (equivalent(value_of(rc.d.at(i, i)), number(2))) ++count2;
+    }
+    diag_set_ok = count3 == 1 && count2 == 2;
+  }
+  check(diag_set_ok, "diagonalize Ex 8.30: D = diag(3,2,2) a menos de ordem");
+  // Shear: autovalor 1 duplo, dim E1 = 1 => nao diagonalizavel (GT WL).
+  const DiagonalizationReport shear = diagonalize(mat_of({{1, 1}, {0, 1}}));
+  check(shear.decided && !shear.diagonalizable && shear.failure == FailureKind::None &&
+            std::string(shear.reason) == "not_diagonalizable" && shear.p.empty() && shear.d.empty(),
+        "diagonalize shear: false decidido (dim E1=1 < mult. alg. 2)");
+  // Rotacao: autovalores ±i, real-only => false com recusa nomeada.
+  const DiagonalizationReport rot = diagonalize(mat_of({{0, -1}, {1, 0}}));
+  check(rot.decided && !rot.diagonalizable &&
+            std::string(rot.reason) == "diagonalize_real_only",
+        "diagonalize rotacao: real-only (autovalores ±i)");
+  // Nao-quadrada: failure do eigensystem propaga, decidido=false (nao e prova).
+  const DiagonalizationReport ns = diagonalize(mat_of({{1, 2, 3}, {4, 5, 6}}));
+  check(!ns.decided && !ns.diagonalizable && ns.failed() &&
+            std::string(ns.reason) == "eigensystem_failed",
+        "diagonalize nao-quadrada: decidido=false com failure propagado");
+}
+
 int symmath_suite_linalg_eigensystem() {
   test_singular_zero_matrix();
   test_singular_rank_one_and_nilpotent();
   test_singular_jordan_block();
   test_recusals();
+  test_diagonalize();
   return report("linalg_eigensystem OK");
 }
 

@@ -74,6 +74,16 @@ std::optional<GaussianValue> gaussian_pow(const GaussianValue& base, unsigned lo
   return from_pair(*powered);
 }
 
+std::optional<GaussianValue> gaussian_pow_signed(const GaussianValue& base, long long exponent) {
+  if (exponent >= 0)
+    return gaussian_pow(base, static_cast<unsigned long long>(exponent));
+  const auto positive = gaussian_pow(base, 0ULL - static_cast<unsigned long long>(exponent));
+  if (!positive) return std::nullopt;   // base zero elevado a negativo: ausência (0^negativo)
+  const auto inverted = detail::gauss_inv(to_pair(*positive));
+  if (!inverted) return std::nullopt;   // potência positiva zero (base zero): ausência
+  return from_pair(*inverted);
+}
+
 std::optional<Rational> gaussian_collapsed_rational(const GaussianValue& value) {
   return detail::gauss_real_if_collapse(to_pair(value));
 }
