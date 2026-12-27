@@ -21,7 +21,8 @@
       "binaryDir": "${sourceDir}/build-embed",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "MinSizeRel",
-        "SYMMATH_EMBEDDED_PROFILE": "ON"
+        "SYMMATH_EMBEDDED_PROFILE": "ON",
+        "SYMMATH_LTO": "ON"
       }
     },
     {

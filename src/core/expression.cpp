@@ -1040,6 +1040,7 @@ bool is_equal(const std::optional<Expression>& a, const std::optional<Expression
 }
 
 bool expr_equal(const Expression& a, const Expression& b) {
+  if (a.node() == b.node()) return true;   // [PERF] mesmo no imutavel: igual por identidade
   if (a.is_null() || b.is_null()) return a.is_null() && b.is_null();
   if (a.type() != b.type()) return false;
   

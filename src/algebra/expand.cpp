@@ -327,6 +327,7 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
         case AlgebraicNodeType::Add: {
           std::vector<Expression> arguments;
+          arguments.reserve(ast_arg_count(expression));
           bool changed = false;
           for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
             const Expression arg = ast_arg_at(expression, i);
@@ -374,8 +375,10 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
           // guardas deste post-pass: base Mul preservada, fator nu só em grupo Pow e
           // absorção de fração unitária. Soma de expoentes via expand() (não-nulo).
           std::vector<Expression> factors;
+          factors.reserve(ast_arg_count(expression));
           canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
           std::vector<Expression> normalized;
+          normalized.reserve(factors.size());
           for (const Expression& factor : factors) normalized.push_back(combine_powers(factor, assumptions));
           const auto merged = calc_detail::merge_power_factors(
               normalized,
