@@ -131,7 +131,7 @@ em core/internal/engine (predominantemente headers e arquivos só de
 2. **Escadas early-return sobre receptores diferentes** e guardas
    Evaluation/Hold fora das já convertidas — mesma razão do item 1.
 3. **Renames de enum único restantes** (~150 helpers listados na
-   varredura, ex.: `diff_detail::collect_poles` → Pow,
+   varredura, ex.: `integ_detail::collect_poles` → Pow,
    `integrate::row_sqrt_circle` → Pow, `numv_*` já nomeados corretamente,
    `engine::zero_anchor_rule` → Fn). Muitos já têm o enumerador no nome
    (`*_pow`, `*_fn`, `*_mul`, `*_add`); os restantes são renames
