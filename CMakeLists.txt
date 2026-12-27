@@ -396,7 +396,8 @@ symmath_add_family(symmath_math_solver math_solver "solver"
   tests/solver_canon_nonzero_test.cpp     # [CANON-NONZERO-SOLVER] forma canônica nonzero(b) no canal de condições
   tests/solver_parametric_monomial_test.cpp   # [MONOMIAL-PARAM] c*x^n+d=0 (n>=3) sob Complex
   tests/solver_nested_trig_test.cpp           # [NESTED-TRIG] outer(sin/cos(theta))=0: ramo k=0 sob Real, peeling geral sob Complex
-  tests/solver_parametric_cubic_test.cpp)      # [PARAM-CUBIC] A*x^3+B*x^2+C*x+D sobre Complex (Cardano v=-p/(3u))
+  tests/solver_parametric_cubic_test.cpp        # [PARAM-CUBIC] A*x^3+B*x^2+C*x+D sobre Complex (Cardano v=-p/(3u))
+  tests/solver_linear_pairs_test.cpp)           # [C-F05] solve_linear pareada (pares incógnita/valor)
 # Entrada ctest PRÓPRIA da cubica parametrica (molde math_algebra_*):
 add_test(NAME solver_parametric_cubic COMMAND symmath_math_solver solver_parametric_cubic)
 

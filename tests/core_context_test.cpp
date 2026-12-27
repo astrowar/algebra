@@ -151,6 +151,30 @@ void test_assumptions_derivacao() {
         "impressão de hipótese existe (forma é contrato do formatador)");
 }
 
+// [C-F05] Reticulado: Integer/Positive/Real ⇒ Complex; Complex não ⇒ Real; Imaginary declarado.
+void test_assumptions_reticulado_cf05() {
+  const Assumptions integer_declared = assumptions({integer(X())});
+  check(integer_declared.has_complex(X()) && !integer_declared.has_real(X()),
+        "C-F05: Integer ⇒ Complex (sem alterar has_real)");
+  const Assumptions positive_declared = assumptions({positive(X())});
+  check(positive_declared.has_complex(X()), "C-F05: Positive ⇒ Complex");
+  const Assumptions real_declared = assumptions({real(X())});
+  check(real_declared.has_complex(X()), "C-F05: Real ⇒ Complex");
+  const Assumptions complex_declared = assumptions({complex(X())});
+  check(complex_declared.has_complex(X()) && !complex_declared.has_real(X()),
+        "C-F05: Complex declarado não implica Real");
+  const Assumptions imaginary_declared = assumptions({imaginary(X())});
+  check(imaginary_declared.has_imaginary(X()) && !imaginary_declared.has_complex(X()),
+        "C-F05: Imaginary declarado (sem inferência Complex reversa)");
+  check(Assumptions{}.has_complex(N(2)), "C-F05: literal racional é Complex por aritmética");
+  check(!Assumptions{}.has_imaginary(complex_number(N(0), N(0))),
+        "C-F05: Complex(0,0) não é imaginário (parte imaginária zero)");
+  check(Assumptions{}.has_imaginary(complex_number(N(0), N(1))),
+        "C-F05: Complex(0,1) é imaginário puro por leitura do nó");
+  check(format(complex(X())) == "complex(x)" && format(imaginary(X())) == "imaginary(x)",
+        "C-F05: complex/imaginary imprimem por subject");
+}
+
 // Golden COR-07: sob greater(x,0)&&positive(y), (x·y)^½ expande para √x·√y; com greater(x,-1)
 // fica fiel à entrada (adversarial).
 void test_power_expand_inferencia_golden() {
@@ -419,6 +443,7 @@ static int symmath_suite_core_context() {
   scenario("dec33_o1_nomes_impressos", test_dec33_nomes_impressos);
   scenario("assumptions_consulta", test_assumptions_consulta);
   scenario("assumptions_imutaveis", test_assumptions_imutaveis);
+  scenario("assumptions_reticulado_cf05", test_assumptions_reticulado_cf05);
   scenario("assumptions_derivacao", test_assumptions_derivacao);
   scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);

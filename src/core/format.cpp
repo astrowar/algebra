@@ -541,6 +541,8 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Injective: return "injective";
     case PredicateKind::Increasing: return "increasing";
     case PredicateKind::Decreasing: return "decreasing";
+    case PredicateKind::Complex: return "complex";
+    case PredicateKind::Imaginary: return "imaginary";
 
     case PredicateKind::FunctionOf: ;
   }
@@ -578,6 +580,8 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
     case PredicateKind::Nonzero:
     case PredicateKind::Even:   // [ABSTRACT] paridade imprime só o subject
     case PredicateKind::Odd:
+    case PredicateKind::Complex:
+    case PredicateKind::Imaginary:
       dump(assumption.subject, out);
       break;
     case PredicateKind::Periodic:

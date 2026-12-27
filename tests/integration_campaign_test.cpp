@@ -1250,7 +1250,20 @@ void campanha_cot_sech_dono() {
   }
 }
 
+// [C-F03] Ramo log 2.103-4: disc4<0 (raizes reais distintas) fecha por fracoes parciais.
+void campanha_cf03_log_quadratic() {
+  group("campanha_cf03_log_quadratica");
+  for (const char* dsl : {"1/(x^2+3*x+1)", "1/(x^2-3*x+2)", "(2*x+1)/(x^2+3*x+1)",
+                           "1/(x^2+3*x+1)^2"}) {
+    const IntegrationResult r = integrar(dsl);
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          std::string("[C-F03] ") + dsl + " FECHA (ramo log, disc4<0)");
+    check(residuo_provado(dsl), std::string("[C-F03] ") + dsl + ": d/dx(F)-f==0 provado");
+  }
+}
+
 int symmath_suite_integration_campaign() {
+  campanha_cf03_log_quadratic();
   campanha_ancoras_derivacao();
   campanha_fusao_row_repin();
   campanha_pol_passa();

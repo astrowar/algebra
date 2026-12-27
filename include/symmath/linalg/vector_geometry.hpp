@@ -97,4 +97,29 @@ SYMMATH_API Result<Vector> vector_add(const Vector& a, const Vector& b);
  */
 SYMMATH_API Result<Vector> vector_sub(const Vector& a, const Vector& b);
 
+struct GramSchmidtResult {
+  Matrix q;                 // colunas ortonormalizadas (radicais exatos, nunca decimal)
+  Matrix original;          // colunas = entrada, preservada p/ reconstrução A = Q·R
+  Matrix r;                 // R = Qᵀ·original (triangular superior); vazia se matmul falhar
+  bool orthonormal_verified = false;   // QᵀQ == I PROVADO via matmul+equivalent; false honesto
+  FailureKind failure = FailureKind::None;
+  /**
+   * @details Indica se o resultado de Gram-Schmidt carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+  const char* reason = nullptr;   // "gs_input_linearly_dependent" | "gs_dimension_mismatch" | "gs_empty_input"
+};
+
+/**
+ * @details Processo de Gram-Schmidt clássico (columnwise, na ordem de entrada):
+ * cada vetor é ortogonalizado contra os q anteriores via `project_onto` e normalizado
+ * por `norm`; dependência linear (resíduo zero provado) é recusa nomeada.
+ * @param vecs Vetores de entrada, todos de mesma dimensão positiva.
+ * @param options ZeroTest injetável (decide resíduo zero / pivô).
+ * @return Q, A original e R = QᵀA, ou recusa nomeada.
+ */
+SYMMATH_API GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs,
+                                             const LinalgOptions& options = {});
+
 }  // namespace symmath

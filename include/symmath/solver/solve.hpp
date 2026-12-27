@@ -237,6 +237,26 @@ SYMMATH_API SolutionSet solve_one(const std::vector<Expression>& equations,
                                   const Assumptions& assumptions = {},
                                   const SolveOptions& options = {});
 
+struct LinearPairSolution {
+  std::vector<std::pair<Expression, Expression>> pairs;  // (incógnita, valor), na ordem de `unknowns`
+  bool unique = false;   // solução única cobrindo todas as incógnitas
+  FailureKind failure = FailureKind::None;
+  SolveRefusal refusal = SolveRefusal::None;
+  Assumptions conditions;
+};
+
+/**
+ * @details Face pareada de `solve_linear_system` (núcleo interno): resolve um sistema
+ * linear exato e devolve pares (incógnita, valor) na ordem das incógnitas.
+ * @param equations Equações lineares.
+ * @param unknowns Incógnitas a resolver.
+ * @return Pares quando há solução única cobrindo todas as incógnitas; `unique=false`
+ * com falha/recusa nomeada caso contrário (inconsistente, família paramétrica ou fora da fatia).
+ * @note Face fina sobre o núcleo existente — sem novo algoritmo.
+ */
+SYMMATH_API LinearPairSolution solve_linear(const std::vector<Expression>& equations,
+                                             const std::vector<Expression>& unknowns);
+
 // [DEC-15] Canal de procedência das projeções (BUG-17): distingue VALORES PUBLICADOS,
 // PROVA de ausência, RECUSA estruturada e busca PARCIAL (vazio sem prova nem falha — o caso
 // que a API antiga tornava indistinguível). ADDITIVO: nada existente muda; `Values` registra

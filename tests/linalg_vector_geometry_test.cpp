@@ -136,7 +136,38 @@ static int symmath_suite_linalg_vector_geometry() {
         "zero-test UNKNOWN propaga condition (Nonzero(x²)) — padrão ConditionallyInvertible");
   });
 
-  return report("geometria de vetores (cross/norm/angle_cos/project_onto) valida");
+  scenario("gram_schmidt", [] {
+  // [L-GS] Ex 10.12: (3,4),(1,0) => q1=(3/5,4/5), q2=(-4/5,3/5); QᵀQ=I provado.
+  const GramSchmidtResult gs = gram_schmidt({Vector{number(3), number(4)}, Vector{number(1), number(0)}});
+  check(gs.failure == FailureKind::None && gs.q.rows() == 2 && gs.q.cols() == 2,
+        "gram_schmidt Ex 10.12: Q 2x2 sem falha");
+  check(gs.q.rows() == 2 && equivalent(value_of(gs.q.at(1, 1)), rational(3, 5)) &&
+            equivalent(value_of(gs.q.at(2, 1)), rational(4, 5)) &&
+            equivalent(value_of(gs.q.at(1, 2)), rational(4, 5)) &&
+            equivalent(value_of(gs.q.at(2, 2)), rational(-3, 5)),
+        "gram_schmidt Ex 10.12: colunas (3/5,4/5) e (4/5,-3/5)");
+  check(gs.orthonormal_verified, "gram_schmidt Ex 10.12: QᵀQ == I PROVADO");
+  const auto qr = matmul(gs.q, gs.r);
+  check(ok(qr) && equivalent(value_of(value_of(qr).at(1, 1)), number(3)) &&
+            equivalent(value_of(value_of(qr).at(1, 2)), number(1)) &&
+            equivalent(value_of(value_of(qr).at(2, 1)), number(4)) &&
+            equivalent(value_of(value_of(qr).at(2, 2)), number(0)),
+        "gram_schmidt: reconstrução Q·R == A (colunas (3,4) e (1,0))");
+  // Radicais: (1,1),(1,0) => q1=(1/√2,1/√2); dot(q1,q2) == 0 e QᵀQ==I por equivalent.
+  const GramSchmidtResult rad = gram_schmidt({Vector{number(1), number(1)}, Vector{number(1), number(0)}});
+  check(rad.failure == FailureKind::None && rad.orthonormal_verified,
+        "gram_schmidt radicais: QᵀQ == I PROVADO com √2 na árvore");
+  // Dependência linear: (1,2),(2,4) => recusa nomeada.
+  const GramSchmidtResult dep = gram_schmidt({Vector{number(1), number(2)}, Vector{number(2), number(4)}});
+  check(dep.failed() && dep.failure == FailureKind::InvalidArgument &&
+            std::string(dep.reason ? dep.reason : "") == "gs_input_linearly_dependent",
+        "gram_schmidt dependente: gs_input_linearly_dependent");
+  const GramSchmidtResult mismatch = gram_schmidt({Vector{number(1), number(2)}, Vector{number(1)}});
+  check(mismatch.failed() && std::string(mismatch.reason ? mismatch.reason : "") == "gs_dimension_mismatch",
+        "gram_schmidt dimensão mista: gs_dimension_mismatch");
+  });
+
+  return report("geometria de vetores (cross/norm/angle_cos/project_onto/gram_schmidt) valida");
 }
 
 }  // namespace

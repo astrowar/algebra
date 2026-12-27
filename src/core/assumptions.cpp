@@ -28,6 +28,8 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::Decreasing: return "decreasing";
     // [DIFF-OP] append-only no fim do enum (valores estáveis bit-a-bit).
     case PredicateKind::FunctionOf: return "function_of";
+    case PredicateKind::Complex: return "complex";
+    case PredicateKind::Imaginary: return "imaginary";
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
   // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
@@ -155,6 +157,29 @@ bool Assumptions::has_function_of(const Expression& f, const Expression& variabl
   });
 }
 
+// [C-F05] Reticulado sound: Integer ⇒ Real ⇒ Complex; Positive ⇒ Real; x<0 ⇒ Real.
+// Declaração direta tem precedência; has_real/has_integer/has_positive já cobrem
+// literais racionais. Complex não implica Real — nenhuma consulta reversa aqui.
+bool Assumptions::has_complex(const Expression& x) const {
+  if (is_complex_number(x)) return true;
+  if (std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+        return a.kind == PredicateKind::Complex && expr_equal(a.subject, x);
+      }))
+    return true;
+  return has_real(x) || has_integer(x) || has_positive(x) || has_negative(x);
+}
+
+bool Assumptions::has_imaginary(const Expression& x) const {
+  if (std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+        return a.kind == PredicateKind::Imaginary && expr_equal(a.subject, x);
+      }))
+    return true;
+  if (is_complex_number(x))
+    if (const auto imag = complex_imaginary_part(x))
+      if (const auto literal = imag->try_rational()) return !literal->is_zero();
+  return false;
+}
+
 // Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
 bool Assumptions::implies_positive(const Expression& x) const { return has_positive(x); }
 
@@ -184,6 +209,8 @@ Assumptions operator&&(const Assumptions& a, const Assumptions& b) {
   }
 
 SYMMATH_PREDICATE(real, PredicateKind::Real)
+SYMMATH_PREDICATE(complex, PredicateKind::Complex)
+SYMMATH_PREDICATE(imaginary, PredicateKind::Imaginary)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)

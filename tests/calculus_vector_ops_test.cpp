@@ -372,7 +372,50 @@ static int symmath_suite_calculus_vector_ops() {
   check(std::string(hessian_certainty_name(HessianCertainty::ReportedUnverified)) == "reported_unverified", "[NOME] reported-unverified");
   });
 
-  return report("operacoes vetoriais multivariadas (N1/N2/N10) validadas contra GT Wolfram");
+  scenario("n8_classify_quadratic_form", [] {
+  // [L-QFORM] K 3x3 (tridiagonal 2,-1): positiva-definida, assinatura (3,0).
+  const Matrix k = value_of(Matrix::from_rows({{number(2), number(-1), number(0)},
+                                               {number(-1), number(2), number(-1)},
+                                               {number(0), number(-1), number(2)}}));
+  const QuadraticFormReport rk = classify_quadratic_form(k);
+  check(rk.kind == Definiteness::PositiveDefinite && rk.signature_pos == 3 && rk.signature_neg == 0 &&
+            rk.failure == FailureKind::None && rk.leading_minors_ok == std::vector<long long>({1, 1, 1}),
+        "N8 K 3x3: positive_definite (3,0), menores-líderes todos +1");
+  // Elipse Ex 12.9 [[5,2],[2,2]] (λ 6,1) positiva; hipérbole [[1,2],[2,1]] (λ 3,-1) indefinida (1,1).
+  const auto mat2 = [](long long a, long long b, long long c, long long d) {
+    return value_of(Matrix::from_rows({{number(a), number(b)}, {number(c), number(d)}}));
+  };
+  const QuadraticFormReport ellipse = classify_quadratic_form(mat2(5, 2, 2, 2));
+  check(ellipse.kind == Definiteness::PositiveDefinite && ellipse.signature_pos == 2,
+        "N8 elipse [[5,2],[2,2]]: positive_definite");
+  const QuadraticFormReport hyperbola = classify_quadratic_form(mat2(1, 2, 2, 1));
+  check(hyperbola.kind == Definiteness::Indefinite && hyperbola.signature_pos == 1 &&
+            hyperbola.signature_neg == 1,
+        "N8 hipérbole [[1,2],[2,1]]: indefinite assinatura (1,1)");
+  // Semidefinida: diag(0,1) — menor-líder nulo, menores principais >= 0 => PSD (1,0).
+  const QuadraticFormReport semi = classify_quadratic_form(mat2(0, 0, 0, 1));
+  check(semi.kind == Definiteness::PositiveSemidefinite && semi.signature_pos == 1,
+        "N8 diag(0,1): positive_semidefinite (menor-líder nulo não é falso-positivo)");
+  const QuadraticFormReport neg = classify_quadratic_form(mat2(-2, 0, 0, -1));
+  check(neg.kind == Definiteness::NegativeDefinite && neg.signature_neg == 2,
+        "N8 diag(-2,-1): negative_definite (0,2)");
+  // Simbólica: menor-líder 12x^2-4 não é racional => Undecided honesto.
+  const QuadraticFormReport symbolic = classify_quadratic_form(
+      value_of(Matrix::from_rows({{make_add({make_mul({number(12), pow(X(), 2)}), number(-4)}), number(0)},
+                                   {number(0), number(2)}})));
+  check(symbolic.kind == Definiteness::Undecided && symbolic.failure == FailureKind::None &&
+            symbolic.reason != nullptr,
+        "N8 diag(12x^2-4, 2): Undecided honesto (menor simbólico)");
+  // Não-simétrica: recusa nomeada.
+  const QuadraticFormReport asym = classify_quadratic_form(mat2(1, 2, 3, 4));
+  check(asym.failed() && asym.failure == FailureKind::InvalidArgument &&
+            lit_eq(asym.reason, "quadratic_form_non_symmetric_input"),
+        "N8 não-simétrica: quadratic_form_non_symmetric_input");
+  check(std::string(definiteness_name(Definiteness::PositiveSemidefinite)) == "positive_semidefinite",
+        "N8 [NOME] positive_semidefinite");
+  });
+
+  return report("operacoes vetoriais multivariadas (N1/N2/N10/N8) validadas contra GT Wolfram");
 }
 
 }  // namespace

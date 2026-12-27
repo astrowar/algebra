@@ -293,4 +293,43 @@ SYMMATH_API CriticalPointReport classify_critical_point(const Expression& f,
                                                         const Vector& point,
                                                         const std::vector<DiffVar>& vars);
 
+// --- N8: classify_quadratic_form (Sylvester + assinatura) ----------------------
+
+enum class Definiteness {
+  PositiveDefinite, NegativeDefinite, PositiveSemidefinite, NegativeSemidefinite,
+  Indefinite, Undecided   // Undecided carrega reason — nunca falso-positivo
+};
+
+/**
+ * @details Devolve o literal diagnóstico estável da definitude indicada.
+ * @param kind definitude a nomear
+ * @return Literal em snake_case (ex.: "positive_semidefinite"); valor fora do enum cai em "?".
+ */
+SYMMATH_API const char* definiteness_name(Definiteness kind);   // diagnostico
+
+struct QuadraticFormReport {
+  Definiteness kind = Definiteness::Undecided;
+  long long signature_pos = -1;   // (p,q) quando decidido; -1 = assinatura não calculada
+  long long signature_neg = -1;
+  std::vector<long long> leading_minors_ok;  // sinal (+1/0/-1) de cada menor-líder 1..n
+  Expression conditions;   // nulo quando decidido em Q (simbólico cai em Undecided)
+  FailureKind failure = FailureKind::None;
+  /**
+   * @details Indica se o relatório de forma quadrática carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+  const char* reason = nullptr;   // "quadratic_form_non_symmetric_input" | "quadratic_form_minor_undecided" | ...
+};
+
+/**
+ * @details Classifica uma forma quadrática simétrica por menores-líderes (Sylvester,
+ * Bareiss exato em Q) e, quando algum menor-líder é nulo, por todos os menores
+ * principais (PSD/NSD). Entrada não quadrada/vazia ou não simétrica é recusa
+ * nomeada; menor não racional é Undecided honesto, nunca palpite.
+ * @param symmetric_a Matriz quadrada simétrica.
+ * @return Relatório de definitude com assinatura quando calculável.
+ */
+SYMMATH_API QuadraticFormReport classify_quadratic_form(const Matrix& symmetric_a);
+
 }  // namespace symmath

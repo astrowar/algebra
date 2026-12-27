@@ -268,6 +268,47 @@ static void test_node_budget_union() {
         "[CONTRACT-NODE-BUDGET] payload Rational ativo legível após a compactação");
 }
 
+// [T-03] Copy/move por tipo de payload (nodes_passo2 §20): cópia preserva igualdade,
+// accessors e formato; move deixa a origem nula; auto-atribuição é segura.
+void test_copy_move_por_payload() {
+  const Identifier f{"f"};
+  const std::vector<std::pair<const char*, Expression>> payloads{
+      {"Rational", rational(1, 2)},        {"Symbol", X()},
+      {"Constant", pi()},                  {"Add", add({X(), Y()})},
+      {"Pow", pow(X(), 3)},                {"Fn(Sin)", sin(X())},
+      {"List", list({X(), N(1)})},         {"Hold", hold(HoldKind::All, {X()})},
+      {"Inactive", inactive(pow(X(), 2))}, {"Piecewise", piecewise({cond_greater(X(), N(0)), N(1)}, N(-1))},
+      {"Lambda", lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)}))},
+      {"CustomFunction", custom_function(f, {X(), Y()})},
+      {"Apply", apply_to_args(custom_function(f, {X(), Y()}), list({X(), Y()}))},
+      {"Logical", cond_and({cond_equal(X(), N(0)), cond_greater(X(), N(0))})},
+      {"Extended", positive_infinity()}};
+  for (const auto& [name, original] : payloads) {
+    const Expression copied(original);
+    check(copied == original && !copied.is_null() && format(copied) == format(original),
+          std::string("copy [") + name + "] preserva igualdade e formato");
+    Expression assigned;
+    assigned = original;
+    check(assigned == original, std::string("copy-assign [") + name + "] preserva igualdade");
+    Expression moved = std::move(assigned);
+    check(moved == original && assigned.is_null(),
+          std::string("move [") + name + "] transfere e anula a origem");
+    Expression move_assigned;
+    move_assigned = std::move(moved);
+    check(move_assigned == original && moved.is_null(),
+          std::string("move-assign [") + name + "] transfere e anula a origem");
+    Expression self = original;
+    self = self;
+    self = std::move(self);
+    check(self == original, std::string("auto-assign [") + name + "] seguro");
+  }
+  // Accessors pós-cópia: payload Rational e FnKind sobrevivem à cópia.
+  const Expression copied_rational(rational(3, 4));
+  check(copied_rational.rational_value() == Rational(3, 4), "copy Rational: accessor preservado");
+  const Expression copied_fn(sin(X()));
+  check(copied_fn.fn_kind() == FnKind::Sin, "copy Fn: fn_kind preservado");
+}
+
 static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
   scenario("builders_e_operadores", test_builders_operadores);
@@ -284,6 +325,7 @@ static int symmath_suite_core_expression() {
   scenario("core_depth_abort_acima_do_limite", test_depth_abort_acima_do_limite);
   scenario("core_depth_abort_largura_e_shallow", test_depth_abort_largura_e_shallow);
   scenario("node_budget_union", test_node_budget_union);
+  scenario("copy_move_por_payload", test_copy_move_por_payload);
   return report("core-expression valida");
 }
 

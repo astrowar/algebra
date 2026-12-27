@@ -6,6 +6,7 @@
 // poly_canon (mesma nota MAT-NOTA registrada em matrix.cpp/vector_geometry.cpp).
 #include "symmath/calculus/vector_ops.hpp"
 
+#include <algorithm>
 #include <string>
 
 #include "internal/ast_args.hpp"
@@ -16,6 +17,7 @@
 #include "symmath/core/index.hpp"            // span — menores-lideres por block()
 #include "symmath/core/rational_value.hpp"   // Rational::sign/is_zero — decisao exata em Q
 #include "symmath/core/trap.hpp"             // reject — entrada invalida e trap de plataforma
+#include "symmath/linalg/eigen.hpp"         // eigensystem — assinatura de Indefinite (autovalores racionais)
 #include "symmath/linalg/solve.hpp"          // determinant/Bareiss + LinalgOptions
 
 namespace symmath {
@@ -558,6 +560,115 @@ CriticalPointReport classify_critical_point(const Expression& f, const Vector& p
 CriticalPointReport classify_critical_point(const Expression& f, const Vector& point,
                                             const std::vector<DiffVar>& vars) {
   return classify_critical_point_impl(f, point, vars);
+}
+
+const char* definiteness_name(Definiteness kind) {
+  switch (kind) {
+    case Definiteness::PositiveDefinite: return "positive_definite";
+    case Definiteness::NegativeDefinite: return "negative_definite";
+    case Definiteness::PositiveSemidefinite: return "positive_semidefinite";
+    case Definiteness::NegativeSemidefinite: return "negative_semidefinite";
+    case Definiteness::Indefinite: return "indefinite";
+    case Definiteness::Undecided: return "undecided";
+  }
+  return "?";
+}
+
+QuadraticFormReport classify_quadratic_form(const Matrix& a) {
+  QuadraticFormReport report;
+  if (a.rows() != a.cols() || a.rows() == 0) {
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "quadratic_form_not_square";
+    return report;
+  }
+  const long long n = a.rows();
+  for (long long i = 1; i <= n; ++i)
+    for (long long j = i + 1; j <= n; ++j)
+      if (!equivalent(value_of(a.at(i, j)), value_of(a.at(j, i)))) {
+        report.failure = FailureKind::InvalidArgument;
+        report.reason = "quadratic_form_non_symmetric_input";
+        return report;
+      }
+  // Menores-líderes: reutiliza leading_minor_rational (block + determinant Bareiss).
+  std::vector<Rational> leading;
+  for (long long k = 1; k <= n; ++k) {
+    Rational minor;
+    if (!leading_minor_rational(a, k, minor)) {
+      report.reason = "quadratic_form_minor_undecided";
+      return report;   // Undecided: menor não racional, sem palpite
+    }
+    leading.push_back(minor);
+    report.leading_minors_ok.push_back(minor.sign());
+  }
+  bool all_positive = true;
+  bool alternating = true;
+  for (long long k = 1; k <= n; ++k) {
+    const int actual = leading[static_cast<std::size_t>(k - 1)].sign();
+    if (actual != 1) all_positive = false;
+    if (actual != (k % 2 == 0 ? 1 : -1)) alternating = false;
+  }
+  if (all_positive) {
+    report.kind = Definiteness::PositiveDefinite;
+    report.signature_pos = n; report.signature_neg = 0;
+    return report;
+  }
+  if (alternating) {
+    report.kind = Definiteness::NegativeDefinite;
+    report.signature_pos = 0; report.signature_neg = n;
+    return report;
+  }
+  // Menor-líder nulo (ou sinal misto): todos os menores principais decidem PSD/NSD
+  // (teorema: PSD iff todos os menores principais >= 0; NSD iff det_k tem sinal (-1)^k ou 0).
+  bool psd = true, nsd = true;
+  long long rank = 0;
+  for (unsigned mask = 1; mask < (1u << static_cast<unsigned>(n)); ++mask) {
+    std::vector<long long> rows, cols;
+    for (long long i = 0; i < n; ++i)
+      if (mask & (1u << static_cast<unsigned>(i))) { rows.push_back(i + 1); cols.push_back(i + 1); }
+    std::vector<Vector> sub_rows;
+    for (const long long row : rows) {
+      Vector line;
+      for (const long long col : cols) line.push_back(value_of(a.at(row, col)));
+      sub_rows.push_back(std::move(line));
+    }
+    const auto sub = Matrix::from_rows(sub_rows);
+    if (!ok(sub)) { report.reason = "quadratic_form_minor_undecided"; return report; }
+    const DetResult det = determinant(value_of(sub));
+    if (det.failure != FailureKind::None || det.value.is_null() || !det.value.try_rational()) {
+      report.reason = "quadratic_form_minor_undecided";
+      return report;
+    }
+    const Rational value = *det.value.try_rational();
+    const long long k = static_cast<long long>(rows.size());
+    if (!value.is_zero()) rank = std::max(rank, k);
+    if (value.sign() < 0) psd = false;
+    if (value.sign() != 0 && value.sign() != (k % 2 == 0 ? 1 : -1)) nsd = false;
+  }
+  if (psd) {
+    report.kind = Definiteness::PositiveSemidefinite;
+    report.signature_pos = rank; report.signature_neg = 0;
+    return report;
+  }
+  if (nsd) {
+    report.kind = Definiteness::NegativeSemidefinite;
+    report.signature_pos = 0; report.signature_neg = rank;
+    return report;
+  }
+  report.kind = Definiteness::Indefinite;
+  // Assinatura por autovalores racionais quando disponíveis (eigensystem); senão -1 honesto.
+  const EigenResult eigen = eigensystem(a);
+  if (!eigen.failed()) {
+    bool all_rational = true;
+    long long pos = 0, neg = 0;
+    for (const Eigenpair& pair : eigen.pairs) {
+      const auto value = pair.value.try_rational();
+      if (!value) { all_rational = false; break; }
+      if (value->sign() > 0) pos += pair.algebraic_multiplicity;
+      else if (value->sign() < 0) neg += pair.algebraic_multiplicity;
+    }
+    if (all_rational) { report.signature_pos = pos; report.signature_neg = neg; }
+  }
+  return report;
 }
 
 }  // namespace symmath

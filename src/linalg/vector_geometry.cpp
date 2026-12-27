@@ -4,6 +4,9 @@
 // reescreve formas — normalizacao polinomial continua sendo papel do poly_canon/expand.
 #include "symmath/linalg/vector_geometry.hpp"
 
+#include "symmath/core/equivalence.hpp"   // equivalent — prova QᵀQ == I
+
+#include <algorithm>
 #include <optional>
 #include <string>
 
@@ -440,6 +443,99 @@ Result<Vector> vector_sub(const Vector& a, const Vector& b) {
     value.push_back(combine_sub(a[i], b[i]));
   }
   return value;
+}
+
+GramSchmidtResult gram_schmidt(const std::vector<Vector>& vecs, const LinalgOptions& options) {
+  GramSchmidtResult result;
+  if (vecs.empty()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gs_empty_input";
+    return result;
+  }
+  const std::size_t dim = vecs.front().size();
+  if (dim == 0 || std::any_of(vecs.begin(), vecs.end(), [&](const Vector& v) { return v.size() != dim; })) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gs_dimension_mismatch";
+    return result;
+  }
+  // Ortogonalizar SEM normalizar: resíduos ficam em aritmética racional exata
+  // (projeção por coeficientes dobrados); a normalização (única raiz por vetor)
+  // acontece uma só vez no fim, sobre o vetor já ortogonal.
+  std::vector<Vector> orthogonal;
+  for (const Vector& input : vecs) {
+    Vector w = input;
+    for (const Vector& q : orthogonal) {
+      const Expression denom = folded_dot(q, q);
+      if (options.zero_test(denom) == ZeroKind::Zero) {
+        result.failure = FailureKind::InvalidArgument;
+        result.reason = "gs_input_linearly_dependent";
+        return result;
+      }
+      const Expression coeff = fold_quotient(folded_dot(w, q), denom);
+      for (std::size_t i = 0; i < w.size(); ++i)
+        w[i] = combine_sub(w[i], fold_product(coeff, q[i]));
+    }
+    const auto sq = norm_sq(w);
+    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+    const auto folded_sq = rational_tree_value(value_of(sq));
+    if (options.zero_test(value_of(sq)) == ZeroKind::Zero ||
+        (folded_sq && folded_sq->is_zero())) {
+      // Resíduo zero PROVADO (inclusive com radicais dobrados, ex.: (1,2),(2,4)):
+      // dependência linear — nunca normalizar vetor nulo.
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "gs_input_linearly_dependent";
+      return result;
+    }
+    orthogonal.push_back(std::move(w));
+  }
+  std::vector<Vector> columns;
+  for (const Vector& w : orthogonal) {
+    const auto sq = norm_sq(w);
+    if (!ok(sq)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+    Vector q;
+    if (const auto folded = rational_tree_value(value_of(sq))) {
+      // 1/√(p/q) decomposto em bases INTEIRAS √q/√p (pow(p,-1/2)·pow(q,1/2)):
+      // fold_product combina potências de mesma base e dobra o QᵀQ na verificação.
+      const Expression root_num = make_pow(canon_rat_expr(Rational(folded->numerator(), Integer{1})), rational(-1, 2));
+      const Expression root_den = make_pow(canon_rat_expr(Rational(folded->denominator(), Integer{1})), rational(1, 2));
+      for (const Expression& component : w)
+        q.push_back(fold_product(fold_product(component, root_den), root_num));
+    } else {
+      const auto n = norm(w);
+      if (!ok(n)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+      for (const Expression& component : w) q.push_back(fold_quotient(component, value_of(n)));
+    }
+    columns.push_back(std::move(q));
+  }
+  auto columns_to_matrix = [&](const std::vector<Vector>& cols) {
+    std::vector<Vector> rows(dim);
+    for (std::size_t row = 0; row < dim; ++row)
+      for (const Vector& col : cols) rows[row].push_back(col[row]);
+    return Matrix::from_rows(rows);
+  };
+  const auto q = columns_to_matrix(columns);
+  if (!ok(q)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+  result.q = value_of(q);
+  const auto original = columns_to_matrix(vecs);
+  if (!ok(original)) { result.failure = FailureKind::InvalidArgument; result.reason = "gs_dimension_mismatch"; return result; }
+  result.original = value_of(original);
+  const auto r = matmul(result.q.transpose(), result.original);
+  if (ok(r)) result.r = value_of(r);
+  // Verificação por folded_dot (combina potências de mesma base: (2^-1/2)^2 dobra
+  // a 1/2) — matmul usa fold só-racional e deixaria o produto em forma crua.
+  {
+    bool verified = true;
+    for (std::size_t row = 0; verified && row < columns.size(); ++row)
+      for (std::size_t col = 0; verified && col < columns.size(); ++col) {
+        const Expression entry = folded_dot(columns[row], columns[col]);
+        const Rational expected(row == col ? 1 : 0);
+        const auto folded = rational_tree_value(entry);
+        verified = equivalent(entry, number(row == col ? 1 : 0)) ||
+                   (folded && *folded == expected);
+      }
+    result.orthonormal_verified = verified;
+  }
+  return result;
 }
 
 }  // namespace symmath

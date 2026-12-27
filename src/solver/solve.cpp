@@ -2552,7 +2552,30 @@ Expression build_statement(const SolutionSet& solved, const std::vector<Expressi
   return fold_relations(terms, false);
 }
 
-}  // namespace
+}  // namespace (solve_linear_system vive aqui: visível no namespace symmath após este fechamento)
+
+LinearPairSolution solve_linear(const std::vector<Expression>& equations,
+                                const std::vector<Expression>& unknowns) {
+  LinearPairSolution result;
+  const SolutionSet solved = solve_linear_system(equations, unknowns);
+  result.failure = solved.failure;
+  result.refusal = solved.refusal;
+  result.conditions = solved.conditions;
+  if (solved.failure != FailureKind::None) return result;
+  if (solved.solutions.size() != 1) return result;   // vazio (inconsistente) ou família: sem pares
+  const auto& bindings = solved.solutions.front();
+  if (bindings.size() != unknowns.size()) return result;
+  for (const Replacement& binding : bindings) {
+    bool known = false;
+    for (const Expression& unknown : unknowns)
+      if (expr_equal(binding.from, unknown)) known = true;
+    if (!known) return result;
+  }
+  result.pairs.reserve(bindings.size());
+  for (const Replacement& binding : bindings) result.pairs.emplace_back(binding.from, binding.to);
+  result.unique = true;
+  return result;
+}
 
 /**
  * @details Valida equações e domínio compartilhados entre solve e solve_one, na mesma ordem: primeiro equações ou filtros de desigualdade, depois domínio inteiro fora de escopo.

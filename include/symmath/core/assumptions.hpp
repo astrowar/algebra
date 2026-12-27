@@ -37,7 +37,10 @@ enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equa
                            // decidir dependência onde a forma não carrega variável (átomos Derivative só-de-
                            // ordens; símbolo declarado deriva a si próprio como nó formal). Nada é inferido:
                            // só o declarado pelo chamador existe (mesma disciplina de paridade/injective).
-                           FunctionOf };
+                           FunctionOf,
+                           // [C-F05] APPEND-ONLY (valores 0..13 estáveis). Reticulado: Integer/Positive/Real
+                           // ⇒ Complex; Complex não implica Real.
+                           Complex, Imaginary };
 
 /**
  * @details Retorna o nome diagnóstico de um PredicateKind.
@@ -125,6 +128,19 @@ class Assumptions {
    */
   SYMMATH_API bool has_nonzero(const Expression& x) const;
   /**
+   * @details Testa se x foi declarado complexo ou isso decorre do reticulado.
+   * @param x Expressão consultada.
+   * @return true por declaração Complex, ou por Integer/Positive/Real (e has_negative) —
+   * reticulado sound de C-F05; literal racional e nó Complex também contam.
+   */
+  SYMMATH_API bool has_complex(const Expression& x) const;
+  /**
+   * @details Testa se x foi declarado imaginário puro.
+   * @param x Expressão consultada.
+   * @return true por declaração Imaginary, ou por nó Complex com parte imaginária racional não nula.
+   */
+  SYMMATH_API bool has_imaginary(const Expression& x) const;
+  /**
    * @details Testa se f foi declarado par por identidade de função abstrata.
    * @param f Função consultada.
    * @return true quando há item Even com o mesmo token ou igualdade estrutural.
@@ -201,6 +217,16 @@ SYMMATH_API Assumptions operator&&(const Assumptions& a, const Assumptions& b);
  * @param x Expressão declarada real.
  */
 SYMMATH_API Assumption real(const Expression& x);
+/**
+ * @details Cria a hipótese de que x é complexo [C-F05].
+ * @param x Expressão declarada complexa.
+ */
+SYMMATH_API Assumption complex(const Expression& x);
+/**
+ * @details Cria a hipótese de que x é imaginário puro [C-F05].
+ * @param x Expressão declarada imaginária.
+ */
+SYMMATH_API Assumption imaginary(const Expression& x);
 /**
  * @details Cria a hipótese de que n é inteiro.
  * @param n Expressão declarada inteira.

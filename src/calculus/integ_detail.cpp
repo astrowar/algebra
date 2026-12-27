@@ -1255,6 +1255,66 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
 }
 
 /**
+ * @details Ramo log (G&R 2.103-4): parcela (Mx+N)/(Ax²+Bx+C) com disc4 = 4AC−B² < 0
+ * (discriminante B²−4AC = D > 0, raízes reais distintas r± = (−B ± √D)/(2A)).
+ * Frações parciais por cover-up: s± = (M·r± + N)/(±√D) (s₋ com sinal −), primitiva
+ * s₊·log(x−r₊) + s₋·log(x−r₋). Raízes racionais (D quadrado perfeito) usam coeficientes
+ * racionais exatos; D irracional usa √D como radixal simbólico (o oráculo de derivação
+ * confirma ou rejeita — nunca confiança própria).
+ */
+std::optional<Expression> log_branch_primitive(const QuadraticPiece& piece,
+                                               const Expression& var, const Rational& disc4) {
+  const Rational disc = canon_rat_neg(disc4);   // D = B²−4AC > 0
+  const Rational a = piece.quad[2];
+  const Rational b = piece.quad[1];
+  const Rational m = piece.m_coeff;
+  const Rational n = piece.n_coeff;
+  auto log_term = [&](const Expression& root, const Expression& coeff) {
+    return scale_by(coeff, make_fn(FnKind::Log, {calc_detail::fold_exact(
+                                            make_add({var, make_mul({canon_rat_expr(Rational{-1}), root})}))}));
+  };
+  if (const auto root_d = solver_detail::exact_sqrt(disc)) {
+    const auto two_a = canon_rat_mul(Rational{2}, a);
+    const auto r_plus = canon_rat_div(canon_rat_add(canon_rat_neg(b), *root_d), two_a);
+    const auto r_minus = canon_rat_div(canon_rat_add(canon_rat_neg(b), canon_rat_neg(*root_d)), two_a);
+    if (!r_plus || !r_minus) return std::nullopt;
+    const auto s_plus_raw = canon_rat_div(canon_rat_add(canon_rat_mul(m, *r_plus), n), *root_d);
+    const auto s_minus_raw = canon_rat_div(canon_rat_add(canon_rat_mul(m, *r_minus), n), *root_d);
+    if (!s_plus_raw || !s_minus_raw) return std::nullopt;
+    const Rational s_minus = canon_rat_neg(*s_minus_raw);
+    Expression total;
+    if (!s_plus_raw->is_zero())
+      total = log_term(canon_rat_expr(*r_plus), canon_rat_expr(*s_plus_raw));
+    if (!s_minus.is_zero()) {
+      const Expression term = log_term(canon_rat_expr(*r_minus), canon_rat_expr(s_minus));
+      total = total.is_null() ? term : calc_detail::fold_exact(make_add({total, term}));
+    }
+    if (total.is_null()) return std::optional<Expression>{number(0)};
+    return calc_detail::fold_exact(total);
+  }
+  const Expression sqrt_d = make_pow(canon_rat_expr(disc), rational(1, 2));
+  const Expression inv_sqrt_d = make_pow(canon_rat_expr(disc), rational(-1, 2));
+  const Expression half_a = canon_rat_expr(canon_rat_div(Rational{1}, canon_rat_mul(Rational{2}, a)).value_or(Rational{}));
+  auto root_expr = [&](int sign) {
+    return calc_detail::fold_exact(make_mul(
+        {half_a, calc_detail::fold_exact(make_add(
+            {canon_rat_expr(canon_rat_neg(b)),
+             sign > 0 ? sqrt_d : make_mul({canon_rat_expr(Rational{-1}), sqrt_d})}))}));
+  };
+  auto coeff_expr = [&](const Expression& root, int sign) {
+    const Expression numerator = calc_detail::fold_exact(
+        make_add({make_mul({canon_rat_expr(m), root}), canon_rat_expr(n)}));
+    const Expression scaled = calc_detail::fold_exact(make_mul({numerator, inv_sqrt_d}));
+    return sign > 0 ? scaled : calc_detail::fold_exact(make_mul({canon_rat_expr(Rational{-1}), scaled}));
+  };
+  const Expression r_plus = root_expr(1);
+  const Expression r_minus = root_expr(-1);
+  Expression total = log_term(r_plus, coeff_expr(r_plus, 1));
+  total = calc_detail::fold_exact(make_add({total, log_term(r_minus, coeff_expr(r_minus, -1))}));
+  return calc_detail::fold_exact(total);
+}
+
+/**
  * @details Primitiva de UMA parcela (Mx+N)/(Ax²+Bx+C) pela fórmula G&R 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note A parte logarítmica emerge naturalmente (M/2A)·log(Q).
@@ -1267,7 +1327,8 @@ std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
   const Rational disc4 = canon_rat_add(
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
       canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
-  if (disc4.is_negative() || disc4.is_zero()) return std::nullopt;   // ramo log 2.103-4: gap
+  if (disc4.is_negative()) return log_branch_primitive(piece, var, disc4);   // [C-F03] ramo log 2.103-4
+  if (disc4.is_zero()) return std::nullopt;   // raiz dupla: fora das duas famílias
   const auto log_coeff = canon_rat_div(piece.m_coeff, canon_rat_mul(Rational{2}, piece.quad[2]));
   if (!log_coeff) return std::nullopt;
   const Rational atan_coeff = canon_rat_add(
@@ -1376,7 +1437,7 @@ std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, cons
   const Rational disc4 = canon_rat_add(
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
       canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
-  if (disc4.is_negative() || disc4.is_zero()) return std::nullopt;  // mesmo domínio de U₁ (2.103-5)
+  if (disc4.is_zero()) return std::nullopt;  // raiz dupla fora das famílias; disc4<0 via U₁ log [C-F03]
   const auto chain = unit_power_chain(piece, var, disc4);           // U_p completa
   if (!chain) return std::nullopt;
   return calc_detail::fold_exact(
