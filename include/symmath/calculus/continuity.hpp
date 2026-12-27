@@ -76,6 +76,7 @@ struct SingularitiesReport {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;     // motivo nomeado quando houver recusa
 
+  /// True somente quando o conjunto de singularidades é completo e sem falha.
   SYMMATH_API bool resolved() const { return complete && failure == FailureKind::None; }
 };
 

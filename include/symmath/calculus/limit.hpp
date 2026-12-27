@@ -101,10 +101,15 @@ struct LimitResult {
   // portanto o tipo continua aggregate. Um consumidor que copia/destroi um resultado deixa de
   // instanciar as destruccoes aninhadas no proprio objeto.
   SYMMATH_API LimitResult();
+  /// Destrutor defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API ~LimitResult();
+  /// Construtor de cópia defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API LimitResult(const LimitResult&);
+  /// Construtor de movimento defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API LimitResult(LimitResult&&) noexcept;
+  /// Atribuição por cópia defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API LimitResult& operator=(const LimitResult&);
+  /// Atribuição por movimento defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API LimitResult& operator=(LimitResult&&) noexcept;
 };
 

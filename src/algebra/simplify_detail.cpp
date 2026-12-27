@@ -56,23 +56,35 @@ std::optional<Rational> pow_rational(const Rational& value, long long exponent,
   return acc;
 }
 
+/// Dobra uma lista de partes convertidas a `RatFn` com `combine` (rf_add/rf_mul):
+/// converte cada parte e combina no acumulador; qualquer conversão ou combinação
+/// que falhe (incluindo esgotamento de orçamento) devolve nullopt. Sem identidade
+/// neutra no acumulador: a primeira parte vira o acumulador sem combinar.
+template <typename Combine>
+std::optional<RatFn> fold_rat_fn(const std::vector<Expression>& parts,
+                                 const Assumptions& assumptions, CanonBudget& budget,
+                                 Combine combine) {
+  std::optional<RatFn> acc;
+  for (const Expression& part : parts) {
+    const auto converted = rf_from_expr(part, assumptions, budget);
+    if (!converted) return std::nullopt;
+    acc = acc ? combine(*acc, *converted, budget) : converted;
+    if (!acc) return std::nullopt;
+  }
+  return acc;
+}
+
 /**
  * @details Converte e soma termos como razão de polinômios canônicos.
  * @param terms Termos somados.
  * @param assumptions Hipóteses da conversão.
  * @param budget Orçamento consumido.
  * @return RatFn soma quando todos os termos convertem; nullopt caso contrário.
+ * @note Delega a fold_rat_fn com rf_add (único dono do laço de conversão/dobra).
  */
 std::optional<RatFn> add_terms(const std::vector<Expression>& terms,
                                const Assumptions& assumptions, CanonBudget& budget) {
-  std::optional<RatFn> acc;
-  for (const Expression& term : terms) {
-    const auto part = rf_from_expr(term, assumptions, budget);
-    if (!part) return std::nullopt;
-    acc = acc ? rf_add(*acc, *part, budget) : part;
-    if (!acc) return std::nullopt;
-  }
-  return acc;
+  return fold_rat_fn(terms, assumptions, budget, rf_add);
 }
 
 /**
@@ -81,17 +93,11 @@ std::optional<RatFn> add_terms(const std::vector<Expression>& terms,
  * @param assumptions Hipóteses da conversão.
  * @param budget Orçamento consumido.
  * @return RatFn produto quando todos os fatores convertem; nullopt caso contrário.
+ * @note Delega a fold_rat_fn com rf_mul (único dono do laço de conversão/dobra).
  */
 std::optional<RatFn> mul_factors(const std::vector<Expression>& factors,
                                  const Assumptions& assumptions, CanonBudget& budget) {
-  std::optional<RatFn> acc;
-  for (const Expression& factor : factors) {
-    const auto part = rf_from_expr(factor, assumptions, budget);
-    if (!part) return std::nullopt;
-    acc = acc ? rf_mul(*acc, *part, budget) : part;
-    if (!acc) return std::nullopt;
-  }
-  return acc;
+  return fold_rat_fn(factors, assumptions, budget, rf_mul);
 }
 
 // Achatamento associativo (Add/Mul) vive UMA vez em poly_canon::canon_flatten — ver .hpp.

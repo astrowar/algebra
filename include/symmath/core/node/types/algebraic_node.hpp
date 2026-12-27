@@ -14,6 +14,7 @@ enum class AlgebraicNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Algebraic + subtipo) de um subtipo da família Algebraic.
 constexpr NodeIdentity identity_of(AlgebraicNodeType subtype) {
   return NodeIdentity{NodeFamily::Algebraic, static_cast<std::uint16_t>(subtype)};
 }

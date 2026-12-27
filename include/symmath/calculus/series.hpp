@@ -31,8 +31,8 @@ struct SeriesData {
   FailureKind failure = FailureKind::None;
 
   SYMMATH_API bool resolved() const { return !expression.is_null() && failure == FailureKind::None; }
-  SYMMATH_API bool at_infinity() const { return is_extended(expansion_point) &&
-                                   extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
+  /// True somente quando o ponto de expansão é `+∞` (Extended::PosInfinity).
+  SYMMATH_API bool at_infinity() const { return is_extended(expansion_point) && extended_kind_of(expansion_point) == ExtendedKind::PosInfinity; }
 };
 
 /**
@@ -219,6 +219,7 @@ struct ConvergenceReport {
   Assumptions conditions;                // hipóteses declaradas viajando (disciplina DEC-32)
   FailureKind failure = FailureKind::NotSupported;
 
+  /// True somente quando o veredito de convergência foi decidido e sem falha.
   SYMMATH_API bool proven() const {
     return verdict != SeriesConvergenceVerdict::NotDecided && failure == FailureKind::None;
   }

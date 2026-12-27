@@ -204,10 +204,15 @@ SYMMATH_API bool resolved() const { return !value.is_null(); }
   // keeps compiling unchanged. Motivation: a consumer that copies or destroys one result no longer
   // instantiates the destruction of Expression/Assumptions/IdentifierGenerator in its own unit.
   SYMMATH_API IntegrationResult();
+  /// Destrutor defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API ~IntegrationResult();
+  /// Construtor de cópia defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API IntegrationResult(const IntegrationResult&);
+  /// Construtor de movimento defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API IntegrationResult(IntegrationResult&&) noexcept;
+  /// Atribuição por cópia defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API IntegrationResult& operator=(const IntegrationResult&);
+  /// Atribuição por movimento defaulted fora de linha (ver comentário [ROM-PAS-6] acima).
   SYMMATH_API IntegrationResult& operator=(IntegrationResult&&) noexcept;
 };
 
@@ -300,6 +305,7 @@ enum class LaplaceRefusal {
   DifferentiateFailed      // t^n*trig: derivacao em s nao fechou
 };
 
+/// Nome canonico (ASCII snake_case) da causa de recusa de Laplace, ou "?" fora do enum.
 SYMMATH_API const char* laplace_refusal_name(LaplaceRefusal refusal);
 
 struct LaplaceResult {

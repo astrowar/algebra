@@ -17,6 +17,7 @@ enum class QuantumNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Quantum + subtipo) de um subtipo da família Quantum.
 constexpr NodeIdentity identity_of(QuantumNodeType subtype) {
   return NodeIdentity{NodeFamily::Quantum, static_cast<std::uint16_t>(subtype)};
 }

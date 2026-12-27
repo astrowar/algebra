@@ -13,6 +13,7 @@ enum class FunctionalNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Functional + subtipo) de um subtipo da família Functional.
 constexpr NodeIdentity identity_of(FunctionalNodeType subtype) {
   return NodeIdentity{NodeFamily::Functional, static_cast<std::uint16_t>(subtype)};
 }

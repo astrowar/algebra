@@ -402,6 +402,11 @@ if(Python3_FOUND)
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_support_matrix.py
             --exe $<TARGET_FILE:symmath_contract_core>
             --matrix ${CMAKE_CURRENT_SOURCE_DIR}/docs/architecture/algorithm_support_matrix.md)
+  # [Q-08] Perfil de suporte por NodeIdentity (D-20), mesmo motor de probes.
+  add_test(NAME support_profile_generated
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_support_profile.py
+            --exe $<TARGET_FILE:symmath_contract_core>
+            --profile ${CMAKE_CURRENT_SOURCE_DIR}/docs/architecture/node_support_profile.md)
 else()
   message(WARNING "Python3 não encontrado: ctest support_matrix_generated não registrado (Q-04)")
 endif()

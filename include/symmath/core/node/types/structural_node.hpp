@@ -12,6 +12,7 @@ enum class StructuralNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Structural + subtipo) de um subtipo da família Structural.
 constexpr NodeIdentity identity_of(StructuralNodeType subtype) {
   return NodeIdentity{NodeFamily::Structural, static_cast<std::uint16_t>(subtype)};
 }

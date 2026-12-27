@@ -55,6 +55,7 @@ template <typename FamilyEnum>
 constexpr bool is_any_of(NodeIdentity identity, FamilyEnum subtype) {
   return identity == identity_of(subtype);
 }
+/// True quando `identity` é um dos subtipos de família dados (pelo menos um).
 template <typename... FamilyEnums>
 constexpr bool is_any_of(NodeIdentity identity, FamilyEnums... subtypes) {
   return (is_any_of(identity, subtypes) || ...);
@@ -63,15 +64,23 @@ constexpr bool is_any_of(NodeIdentity identity, FamilyEnums... subtypes) {
 // Predicados por família (só a família, sem subtipo): para cadeias que
 // agrupam a família inteira, sem enumerar subtipos.
 constexpr bool is_numeric(NodeIdentity identity) { return identity.family == NodeFamily::Numeric; }
+/// True somente quando a família de `identity` é Atomic.
 constexpr bool is_atomic(NodeIdentity identity) { return identity.family == NodeFamily::Atomic; }
+/// True somente quando a família de `identity` é Algebraic.
 constexpr bool is_algebraic(NodeIdentity identity) { return identity.family == NodeFamily::Algebraic; }
+/// True somente quando a família de `identity` é Functional.
 constexpr bool is_functional(NodeIdentity identity) { return identity.family == NodeFamily::Functional; }
+/// True somente quando a família de `identity` é Evaluation.
 constexpr bool is_evaluation(NodeIdentity identity) { return identity.family == NodeFamily::Evaluation; }
+/// True somente quando a família de `identity` é Structural.
 constexpr bool is_structural(NodeIdentity identity) { return identity.family == NodeFamily::Structural; }
+/// True somente quando a família de `identity` é Calculus.
 constexpr bool is_calculus(NodeIdentity identity) { return identity.family == NodeFamily::Calculus; }
+/// True somente quando a família de `identity` é LinearAlgebra.
 constexpr bool is_linear_algebra(NodeIdentity identity) {
   return identity.family == NodeFamily::LinearAlgebra;
 }
+/// True somente quando a família de `identity` é Logic.
 constexpr bool is_logic(NodeIdentity identity) { return identity.family == NodeFamily::Logic; }
 
 // Valores que um racional nao representa. Vivem FORA de Rational: ∞ e Indeterminate nao
@@ -494,15 +503,25 @@ struct Node {
   // membro inativo é storage cru, e lê-lo é UB.
   const NumericValue& numeric_value_ref() const;    // Numeric::Rational | Numeric::Approximate
   NumericValue& numeric_value_ref();
+  /// Acesso validado (const) ao payload `symbol_id` (Atomic::Symbol | Atomic::Constant).
   const Identifier& symbol_id_ref() const;          // Atomic::Symbol | Atomic::Constant
+  /// Acesso validado (mutável) ao payload `symbol_id` (Atomic::Symbol | Atomic::Constant).
   Identifier& symbol_id_ref();
+  /// Acesso validado (const) ao payload `fn_payload` (Functional::Fn).
   const FnPayload& fn_payload_ref() const;          // Functional::Fn
+  /// Acesso validado (mutável) ao payload `fn_payload` (Functional::Fn).
   FnPayload& fn_payload_ref();
+  /// Acesso validado (mutável) ao payload `extended` (Numeric::Extended).
   ExtendedKind& extended_ref();                     // Numeric::Extended
+  /// Acesso validado (const) ao payload `extended` (Numeric::Extended).
   ExtendedKind extended_ref() const;
+  /// Acesso validado (mutável) ao payload `relation` (Logic::Relation | Logic::LogicalOp).
   RelationKind& relation_ref();                     // Logic::Relation | Logic::LogicalOp
+  /// Acesso validado (const) ao payload `relation` (Logic::Relation | Logic::LogicalOp).
   RelationKind relation_ref() const;
+  /// Acesso validado (mutável) ao payload `boolean` (Logic::Boolean).
   bool& boolean_value_ref();                         // Logic::Boolean
+  /// Acesso validado (const) ao payload `boolean` (Logic::Boolean).
   bool boolean_value_ref() const;
 
   // QV2 elo 1 (arbitragem VIA D ratificada — docs/archive/questionario_decisoes.md §APÊNDICE QV2 + fila SZ-P4):

@@ -15,6 +15,7 @@ struct NodeIdentity {
   NodeFamily family = NodeFamily::Numeric;
   std::uint16_t subtype = 0;
 
+  /// Igualdade por família e subtipo (a identidade completa, nunca só o ordinal).
   constexpr bool operator==(const NodeIdentity& other) const = default;
   // Ordem total canonica: familia primeiro, depois subtipo — nunca o subtipo sozinho.
   constexpr auto operator<=>(const NodeIdentity& other) const = default;

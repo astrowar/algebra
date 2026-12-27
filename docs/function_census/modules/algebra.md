@@ -2,9 +2,9 @@
 
 > Gerado por `tools/function_census.py` — **nao editar a mao**.
 > A coluna *Doc* e o comentario (`///` ou `//`) imediatamente acima da assinatura no codigo-fonte; `⚠️ sem doc` = nenhum comentario adjacente.
-> 662 funcoes · 504 definicoes · 658 com `///` · 2 sem doc.
+> 701 funcoes · 532 definicoes · 687 com `///` · 7 sem doc.
 
-## Public (126)
+## Public (138)
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
@@ -13,17 +13,17 @@
 | `symmath::GroebnerResult::ok` (bool · 0 param) | `include/symmath/algebra/groebner.hpp:113` | 1 | `/**` Indica se o resultado de GroebnerResult corresponde a uma base válida. |
 | `symmath::GroebnerSolveResult::ok` (bool · 0 param) | `include/symmath/algebra/groebner.hpp:233` | 1 | `/**` Indica se o resultado de resolução de sistema de Groebner não sofreu recusa. |
 | `symmath::GroebnerVerificationResult::valid` (bool · 0 param) | `include/symmath/algebra/groebner.hpp:362` | 1 | `/**` Indica se o veredito de verificação de base de Groebner é de validade. |
-| `symmath::SquareFreeResult::resolved` (bool · 0 param) | `include/symmath/algebra/polynomial.hpp:212` | 1 | `/**` Indica se a decomposição square-free foi resolvida com partes não vazias. |
+| `symmath::SquareFreeResult::resolved` (bool · 0 param) | `include/symmath/algebra/polynomial.hpp:216` | 1 | `/**` Indica se a decomposição square-free foi resolvida com partes não vazias. |
 | `symmath::apart` (Expression · 1 param) | `include/symmath/algebra/rational.hpp:27` | 1 | `/**` Decompõe uma expressão racional em frações parciais. |
 | `symmath::apart` (Expression · 2 param) | `include/symmath/algebra/rational.hpp:34` | 1 | `/**` Decompõe uma expressão racional em frações parciais na variável indicada. |
 | `symmath::apart_report` (FrontierReport · 1 param) | `include/symmath/algebra/rational.hpp:76` | 1 | `/**` Relata a decomposição em frações parciais com canal estruturado de recusa. |
 | `symmath::apart_report` (FrontierReport · 2 param) | `include/symmath/algebra/rational.hpp:82` | 1 | `/**` Relata a decomposição em frações parciais na variável indicada com canal estruturado de recusa. |
-| `symmath::apply_rewrite` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:56` | 1 | `/**` Aplica um functor de reescrita a uma expressão. |
-| `symmath::best_candidate` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:147` | 2 | `/**` Escolhe a melhor candidata segundo o critério das opções. |
+| `symmath::apply_rewrite` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:65` | 1 | `/**` Aplica um functor de reescrita a uma expressão. |
+| `symmath::best_candidate` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:163` | 2 | `/**` Escolhe a melhor candidata segundo o critério das opções. |
 | `symmath::cancel` (Expression · 1 param) | `include/symmath/algebra/rational.hpp:41` | 1 | `/**` Cancela fatores comuns entre numerador e denominador. |
 | `symmath::cancel_report` (FrontierReport · 1 param) | `include/symmath/algebra/rational.hpp:87` | 1 | `/**` Relata o cancelamento de fatores comuns com canal estruturado de recusa. |
 | `symmath::cancel_with_domain` (GuardedExpression · 1 param) | `include/symmath/algebra/rational.hpp:64` | 1 | `/**` Cancela fatores comuns preservando as condições de domínio junto à expressão. |
-| `symmath::candidate_forms` (std::vector<Expression> · 3 param) | `include/symmath/algebra/simplify.hpp:136` | 3 | `/**` Lista todas as formas candidatas geradas para uma expressão. |
+| `symmath::candidate_forms` (std::vector<Expression> · 3 param) | `include/symmath/algebra/simplify.hpp:152` | 3 | `/**` Lista todas as formas candidatas geradas para uma expressão. |
 | `symmath::coefficient` (std::optional<Expression> · 2 param) | `include/symmath/algebra/polynomial.hpp:60` | 1 | `/**` Obtém o coeficiente da ordem zero em uma variável. |
 | `symmath::coefficient` (std::optional<Expression> · 3 param) | `include/symmath/algebra/polynomial.hpp:68` | 1 | `/**` Obtém o coeficiente da ordem exata n em uma variável. |
 | `symmath::coefficient_list` (std::vector<Expression> · 2 param) | `include/symmath/algebra/polynomial.hpp:76` | 2 | `/**` Lista os coeficientes de uma expressão em ordem crescente de expoente. |
@@ -38,8 +38,8 @@
 | `symmath::complex_conjugate_report` (FrontierReport · 1 param) | `include/symmath/algebra/complex.hpp:38` | 1 | `/**` Relata o conjugado de um valor com canal estruturado de recusa. |
 | `symmath::complex_expand` (Expression · 1 param) | `include/symmath/algebra/complex.hpp:18` | 1 | `/**` Expande a expressão tratando os componentes como complexos exatos em Q(i). |
 | `symmath::complex_expand` (Expression · 2 param) | `include/symmath/algebra/complex.hpp:25` | 1 | `/**` Expande a expressão como complexo exato em Q(i) sob hipóteses. |
-| `symmath::default_rewrite_functors` (std::vector<RewriteFunctor> · 1 param) | `include/symmath/algebra/simplify.hpp:63` | 1 | `/**` Lista as transformações predefinidas por escopo na representação leve. |
-| `symmath::default_transformations` (std::vector<ExprFunction> · 1 param) | `include/symmath/algebra/simplify.hpp:70` | 1 | `/**` Lista as transformações predefinidas por escopo na representação legada. |
+| `symmath::default_rewrite_functors` (std::vector<RewriteFunctor> · 1 param) | `include/symmath/algebra/simplify.hpp:72` | 1 | `/**` Lista as transformações predefinidas por escopo na representação leve. |
+| `symmath::default_transformations` (std::vector<ExprFunction> · 1 param) | `include/symmath/algebra/simplify.hpp:79` | 1 | `/**` Lista as transformações predefinidas por escopo na representação legada. |
 | `symmath::degree` (DegreeResult · 2 param) | `include/symmath/algebra/polynomial.hpp:125` | 1 | `/**` Obtém o grau de uma expressão em uma variável como resultado triestado. |
 | `symmath::denominator` (Expression · 1 param) | `include/symmath/algebra/structural.hpp:30` | 1 | `/**` Extrai o denominador de uma fração reconhecível. |
 | `symmath::domain_restrictions` (std::vector<DomainRestriction> · 1 param) | `include/symmath/algebra/rational.hpp:118` | 1 | `/**` Lista as restrições de domínio explícitas de uma expressão. |
@@ -48,27 +48,33 @@
 | `symmath::exp_to_trig` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:59` | 1 | `/**` Converte exponenciais de volta para formas trigonométricas. |
 | `symmath::expand` (Expression · 1 param) | `include/symmath/algebra/expand.hpp:31` | 1 | `/**` Expande apenas o nível superior de uma expressão. |
 | `symmath::expand` (Expression · 2 param) | `include/symmath/algebra/expand.hpp:38` | 1 | `/**` Expande apenas o nível superior de uma expressão sob hipóteses. |
-| `symmath::expand_all` (Expression · 1 param) | `include/symmath/algebra/expand.hpp:45` | 1 | `/**` Expande recursivamente todas as subestruturas de uma expressão. |
-| `symmath::expand_all` (Expression · 2 param) | `include/symmath/algebra/expand.hpp:52` | 1 | `/**` Expande recursivamente todas as subestruturas sob hipóteses. |
-| `symmath::expand_all_report` (FrontierReport · 1 param) | `include/symmath/algebra/expand.hpp:70` | 1 | `/**` Relata a expansão recursiva completa com canal estruturado de recusa. |
-| `symmath::expand_all_report` (FrontierReport · 2 param) | `include/symmath/algebra/expand.hpp:75` | 2 | `/**` Relata a expansão recursiva completa sob hipóteses com canal estruturado de recusa. |
-| `symmath::expand_report` (FrontierReport · 1 param) | `include/symmath/algebra/expand.hpp:59` | 1 | `/**` Relata a expansão de nível superior com canal estruturado de recusa. |
-| `symmath::expand_report` (FrontierReport · 2 param) | `include/symmath/algebra/expand.hpp:64` | 1 | `/**` Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa. |
+| `symmath::expand` (Expression · 2 param) | `include/symmath/algebra/expand.hpp:61` | 1 | `/**` Expande sobre Q e reduz os coeficientes módulo o primo `p` (resíduo |
+| `symmath::expand_all` (Expression · 1 param) | `include/symmath/algebra/expand.hpp:82` | 1 | `/**` Expande recursivamente as subestruturas aritméticas (Add/Mul/Pow) de uma expressão. |
+| `symmath::expand_all` (Expression · 2 param) | `include/symmath/algebra/expand.hpp:89` | 1 | `/**` Expande recursivamente todas as subestruturas sob hipóteses. |
+| `symmath::expand_all_report` (FrontierReport · 1 param) | `include/symmath/algebra/expand.hpp:107` | 1 | `/**` Relata a expansão recursiva completa com canal estruturado de recusa. |
+| `symmath::expand_all_report` (FrontierReport · 2 param) | `include/symmath/algebra/expand.hpp:112` | 2 | `/**` Relata a expansão recursiva completa sob hipóteses com canal estruturado de recusa. |
+| `symmath::expand_log` (Expression · 2 param) | `include/symmath/algebra/expand.hpp:131` | 1 | `/**` Decompõe logaritmos sob hipóteses de positividade: log(u·v) = log u + log v |
+| `symmath::expand_report` (FrontierReport · 2 param) | `include/symmath/algebra/expand.hpp:73` | 1 | `/**` Relata a expansão módulo primo com canal estruturado de recusa. |
+| `symmath::expand_report` (FrontierReport · 1 param) | `include/symmath/algebra/expand.hpp:96` | 1 | `/**` Relata a expansão de nível superior com canal estruturado de recusa. |
+| `symmath::expand_report` (FrontierReport · 2 param) | `include/symmath/algebra/expand.hpp:101` | 1 | `/**` Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa. |
 | `symmath::exponent` (std::optional<Expression> · 2 param) | `include/symmath/algebra/polynomial.hpp:118` | 1 | `/**` Obtém o expoente máximo de uma variável na expressão. |
 | `symmath::factor` (Expression · 1 param) | `include/symmath/algebra/factor.hpp:23` | 1 | `/**` Fatora um polinômio sobre Q. |
 | `symmath::factor` (Expression · 2 param) | `include/symmath/algebra/factor.hpp:30` | 1 | `/**` Fatora um polinômio sobre Q sob hipóteses. |
-| `symmath::factor_complete` (Expression · 1 param) | `include/symmath/algebra/factor.hpp:59` | 1 | `/**` Fatora completamente um polinômio sobre Q. |
-| `symmath::factor_complete` (Expression · 2 param) | `include/symmath/algebra/factor.hpp:66` | 1 | `/**` Fatora completamente um polinômio sobre Q sob hipóteses. |
-| `symmath::factor_content_and_primitive` (FactorTermsResult · 1 param) | `include/symmath/algebra/factor.hpp:80` | 1 | `/**` Separa o conteúdo racional de Gauss de um polinômio e sua parte primitiva. |
-| `symmath::factor_list` (std::vector<FactorEntry> · 1 param) | `include/symmath/algebra/factor.hpp:51` | 1 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade. |
-| `symmath::factor_report` (FrontierReport · 1 param) | `include/symmath/algebra/factor.hpp:87` | 1 | `/**` Relata a fatoração sobre Q nomeando interrupções da varredura de raízes. |
-| `symmath::factor_report` (FrontierReport · 2 param) | `include/symmath/algebra/factor.hpp:92` | 2 | `/**` Relata a fatoração sobre Q sob hipóteses nomeando interrupções da varredura de raízes. |
+| `symmath::factor_complete` (Expression · 1 param) | `include/symmath/algebra/factor.hpp:80` | 1 | `/**` Fatora completamente um polinômio sobre Q. |
+| `symmath::factor_complete` (Expression · 2 param) | `include/symmath/algebra/factor.hpp:87` | 1 | `/**` Fatora completamente um polinômio sobre Q sob hipóteses. |
+| `symmath::factor_content_and_primitive` (FactorTermsResult · 1 param) | `include/symmath/algebra/factor.hpp:101` | 1 | `/**` Separa o conteúdo racional de Gauss de um polinômio e sua parte primitiva. |
+| `symmath::factor_list` (std::vector<FactorEntry> · 1 param) | `include/symmath/algebra/factor.hpp:53` | 1 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade. |
+| `symmath::factor_list_report` (FactorListReport · 1 param) | `include/symmath/algebra/factor.hpp:72` | 1 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa. |
+| `symmath::factor_report` (FrontierReport · 1 param) | `include/symmath/algebra/factor.hpp:108` | 1 | `/**` Relata a fatoração sobre Q nomeando interrupções da varredura de raízes. |
+| `symmath::factor_report` (FrontierReport · 2 param) | `include/symmath/algebra/factor.hpp:113` | 2 | `/**` Relata a fatoração sobre Q sob hipóteses nomeando interrupções da varredura de raízes. |
 | `symmath::factor_terms` (Expression · 2 param) | `include/symmath/algebra/factor.hpp:38` | 1 | `/**` Extrai os fatores que não dependem da variável indicada. |
 | `symmath::first` (Result<Expression> · 1 param) | `include/symmath/algebra/structural.hpp:44` | 1 | `/**` Extrai a primeira parte de uma expressão. |
-| `symmath::full_simplify` (Expression · 1 param) | `include/symmath/algebra/simplify.hpp:111` | 1 | `/**` Simplifica uma expressão em escopo estendido. |
-| `symmath::full_simplify` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:118` | 1 | `/**` Simplifica uma expressão em escopo estendido sob hipóteses. |
-| `symmath::full_simplify` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:126` | 2 | `/**` Simplifica uma expressão em escopo estendido com opções explícitas. |
-| `symmath::full_simplify_report` (FrontierReport · 2 param) | `include/symmath/algebra/simplify.hpp:182` | 2 | `/**` Relata a simplificação em escopo estendido com canal estruturado de recusa. |
+| `symmath::full_simplify` (Expression · 1 param) | `include/symmath/algebra/simplify.hpp:127` | 1 | `/**` Simplifica uma expressão em escopo estendido. |
+| `symmath::full_simplify` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:134` | 1 | `/**` Simplifica uma expressão em escopo estendido sob hipóteses. |
+| `symmath::full_simplify` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:142` | 2 | `/**` Simplifica uma expressão em escopo estendido com opções explícitas. |
+| `symmath::full_simplify_report` (FrontierReport · 2 param) | `include/symmath/algebra/simplify.hpp:252` | 2 | `/**` Relata a simplificação em escopo estendido com canal estruturado de recusa. |
+| `symmath::full_simplify_with_domain` (GuardedExpression · 2 param) | `include/symmath/algebra/simplify.hpp:218` | 2 | `/**` Simplifica em escopo estendido com as condições `Nonzero` dos denominadores geradas. |
+| `symmath::full_simplify_with_domain` (GuardedExpression · 3 param) | `include/symmath/algebra/simplify.hpp:227` | 2 | `/**` Simplifica em escopo estendido com condições de domínio geradas e opções explícitas. |
 | `symmath::function_expand` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:66` | 1 | `/**` Expande a superfície trigonométrica e distribui sobre a forma resultante. |
 | `symmath::groebner` (GroebnerResult · 5 param) | `include/symmath/algebra/groebner.hpp:125` | 5 | `/**` Computa a base reduzida de Groebner de um conjunto de geradores. |
 | `symmath::groebner_compare_exponents` (int · 3 param) | `include/symmath/algebra/groebner.hpp:255` | 2 | `/**` Compara dois vetores de expoentes segundo uma ordem monomial. |
@@ -91,15 +97,15 @@
 | `symmath::monomial_list` (std::vector<Expression> · 1 param) | `include/symmath/algebra/polynomial.hpp:96` | 1 | `/**` Lista os monômios distintos de uma expressão. |
 | `symmath::monomial_quotient` (std::optional<std::vector<long long>> · 2 param) | `include/symmath/algebra/groebner.hpp:272` | 2 | `/**` Calcula o quociente de dois monômios dados por vetores de expoentes. |
 | `symmath::monomials_coprime` (bool · 2 param) | `include/symmath/algebra/groebner.hpp:290` | 1 | `/**` Testa se dois monômios dados por vetores de expoentes são coprimos. |
-| `symmath::n_evaluate` (Expression · 1 param) | `include/symmath/algebra/structural.hpp:141` | 1 | `/**` Avalia numericamente os nós exatamente avaliáveis de uma expressão. |
-| `symmath::n_evaluate` (Expression · 2 param) | `include/symmath/algebra/structural.hpp:148` | 1 | `/**` Avalia numericamente os nós exatamente avaliáveis sob hipóteses. |
+| `symmath::n_evaluate` (Expression · 1 param) | `include/symmath/algebra/structural.hpp:153` | 1 | `/**` Avalia numericamente os nós exatamente avaliáveis de uma expressão. |
+| `symmath::n_evaluate` (Expression · 2 param) | `include/symmath/algebra/structural.hpp:160` | 1 | `/**` Avalia numericamente os nós exatamente avaliáveis sob hipóteses. |
 | `symmath::numerator` (Expression · 1 param) | `include/symmath/algebra/structural.hpp:24` | 1 | `/**` Extrai o numerador de uma fração reconhecível. |
 | `symmath::parity` (ParityReport · 2 param) | `include/symmath/algebra/parity.hpp:53` | 1 | `/**` Classifica a paridade de uma função em uma variável provando a identidade por canonicalização. |
 | `symmath::parity_assumption` (std::optional<Assumption> · 2 param) | `include/symmath/algebra/parity.hpp:61` | 2 | `/**` Converte uma paridade provada em hipótese de paridade para um sujeito abstrato. |
 | `symmath::parity_name` (const char* · 1 param) | `include/symmath/algebra/parity.hpp:38` | 1 | `/**` Devolve o nome estável de um tipo de paridade. |
 | `symmath::part` (Result<Expression> · 2 param) | `include/symmath/algebra/structural.hpp:38` | 1 | `/**` Extrai uma parte de uma expressão segundo um índice. |
 | `symmath::part_path` (Result<Expression> · 2 param) | `include/symmath/algebra/structural.hpp:58` | 1 | `/**` Extrai uma parte aninhada por um caminho de índices. |
-| `symmath::piecewise_expand` (Expression · 1 param) | `include/symmath/algebra/expand.hpp:83` | 1 | `/**` Expande Add, Mul e potências de expoente inteiro não negativo literal sobre os casos de um Piecewise. |
+| `symmath::piecewise_expand` (Expression · 1 param) | `include/symmath/algebra/expand.hpp:120` | 1 | `/**` Expande Add, Mul e potências de expoente inteiro não negativo literal sobre os casos de um Piecewise. |
 | `symmath::polynomial_discriminant` (std::optional<Expression> · 2 param) | `include/symmath/algebra/polynomial.hpp:186` | 1 | `/**` Calcula o discriminante clássico de um polinômio sobre Q[v]. |
 | `symmath::polynomial_discriminant_report` (FrontierReport · 2 param) | `include/symmath/algebra/polynomial.hpp:191` | 2 | `/**` Relata o discriminante de um polinômio com canal estruturado de recusa. |
 | `symmath::polynomial_gcd` (Expression · 2 param) | `include/symmath/algebra/polynomial.hpp:151` | 1 | `/**` Calcula o MDC polinomial de dois polinômios sobre Q[v]. |
@@ -109,33 +115,39 @@
 | `symmath::polynomial_remainder` (Expression · 3 param) | `include/symmath/algebra/polynomial.hpp:143` | 2 | `/**` Calcula o resto da divisão polinomial sobre Q[v]. |
 | `symmath::polynomial_resultant` (std::optional<Expression> · 3 param) | `include/symmath/algebra/polynomial.hpp:168` | 2 | `/**` Calcula a resultante de dois polinômios sobre Q[v] com coeficientes racionais exatos. |
 | `symmath::polynomial_resultant_report` (FrontierReport · 3 param) | `include/symmath/algebra/polynomial.hpp:177` | 2 | `/**` Relata a resultante de dois polinômios com canal estruturado de recusa. |
+| `symmath::powdenest` (Expression · 2 param) | `include/symmath/algebra/trigonometric.hpp:97` | 1 | `/**` Deninha potências sob hipóteses: distribui Pow de produto (e colapsa |
 | `symmath::power_expand` (Expression · 2 param) | `include/symmath/algebra/trigonometric.hpp:74` | 1 | `/**` Expande potências de produtos em potências dos fatores sob hipóteses. |
+| `symmath::power_expand` (Expression · 2 param) | `include/symmath/algebra/trigonometric.hpp:86` | 1 | `/**` Alias fino da variante com hipóteses: não há expansão condicional. |
 | `symmath::rational_reduce` (Expression · 1 param) | `include/symmath/algebra/rational.hpp:126` | 1 | `/**` Reduz uma expressão à forma racional canônica num/den. |
 | `symmath::rational_reduce_report` (FrontierReport · 1 param) | `include/symmath/algebra/rational.hpp:132` | 1 | `/**` Relata a redução racional canônica com canal estruturado de recusa. |
-| `symmath::refine` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:157` | 1 | `/**` Aplica avaliação condicional sob hipóteses declaradas. |
-| `symmath::simplify` (Expression · 1 param) | `include/symmath/algebra/simplify.hpp:88` | 1 | `/**` Simplifica uma expressão com conjunto controlado de transformações. |
-| `symmath::simplify` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:95` | 1 | `/**` Simplifica uma expressão sob hipóteses. |
-| `symmath::simplify` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:103` | 2 | `/**` Simplifica uma expressão com critério, transformações e limites explícitos. |
-| `symmath::simplify` (GuardedExpression · 2 param) | `include/symmath/algebra/simplify.hpp:165` | 2 | `/**` Simplifica uma expressão guardada consumindo suas condições como premissas. |
-| `symmath::simplify_report` (FrontierReport · 3 param) | `include/symmath/algebra/simplify.hpp:175` | 3 | `/**` Relata a simplificação com canal estruturado de recusa. |
-| `symmath::square_free_decomposition` (SquareFreeResult · 2 param) | `include/symmath/algebra/polynomial.hpp:221` | 2 | `/**` Decompõe um polinômio em classes de multiplicidade sobre Q na variável indicada. |
+| `symmath::refine` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:173` | 1 | `/**` Aplica avaliação condicional sob hipóteses declaradas. |
+| `symmath::refine_with_domain` (GuardedExpression · 2 param) | `include/symmath/algebra/simplify.hpp:235` | 2 | `/**` Refina com as condições `Nonzero` dos denominadores geradas em vez de exigidas declaradas. |
+| `symmath::simplify` (Expression · 1 param) | `include/symmath/algebra/simplify.hpp:97` | 1 | `/**` Simplifica uma expressão com conjunto controlado de transformações. |
+| `symmath::simplify` (Expression · 2 param) | `include/symmath/algebra/simplify.hpp:108` | 1 | `/**` Simplifica uma expressão sob hipóteses. |
+| `symmath::simplify` (Expression · 3 param) | `include/symmath/algebra/simplify.hpp:116` | 2 | `/**` Simplifica uma expressão com critério, transformações e limites explícitos. |
+| `symmath::simplify` (GuardedExpression · 2 param) | `include/symmath/algebra/simplify.hpp:181` | 2 | `/**` Simplifica uma expressão guardada consumindo suas condições como premissas. |
+| `symmath::simplify_report` (FrontierReport · 3 param) | `include/symmath/algebra/simplify.hpp:245` | 3 | `/**` Relata a simplificação com canal estruturado de recusa. |
+| `symmath::simplify_with_domain` (GuardedExpression · 2 param) | `include/symmath/algebra/simplify.hpp:201` | 2 | `/**` Simplifica com as condições `Nonzero` dos denominadores geradas em vez de exigidas. |
+| `symmath::simplify_with_domain` (GuardedExpression · 3 param) | `include/symmath/algebra/simplify.hpp:210` | 2 | `/**` Simplifica com condições de domínio geradas sob critério, transformações e limites explícitos. |
+| `symmath::square_free_decomposition` (SquareFreeResult · 2 param) | `include/symmath/algebra/polynomial.hpp:225` | 2 | `/**` Decompõe um polinômio em classes de multiplicidade sobre Q na variável indicada. |
 | `symmath::substitute` (Expression · 2 param) | `include/symmath/algebra/structural.hpp:79` | 2 | `/**` Substitui profundamente e simultaneamente pares origem e substituto em uma expressão. |
 | `symmath::substitute` (Expression · 2 param) | `include/symmath/algebra/structural.hpp:87` | 2 | `/**` Substitui profundamente pares origem e substituto vindos de um vetor. |
 | `symmath::substitute` (Expression · 3 param) | `include/symmath/algebra/structural.hpp:107` | 2 | `/**` Substitui uma única ocorrência origem por substituto em uma expressão. |
-| `symmath::substitute` (GuardedExpression · 2 param) | `include/symmath/algebra/structural.hpp:116` | 2 | `/**` Substitui em uma expressão guardada propagando as condições de domínio. |
-| `symmath::substitute` (GuardedExpression · 2 param) | `include/symmath/algebra/structural.hpp:124` | 2 | `/**` Substitui em uma expressão guardada propagando as condições de domínio pela substituição. |
-| `symmath::substitute` (GuardedExpression · 3 param) | `include/symmath/algebra/structural.hpp:133` | 2 | `/**` Substitui uma ocorrência em uma expressão guardada propagando as condições de domínio. |
+| `symmath::substitute` (Expression · 3 param) | `include/symmath/algebra/structural.hpp:120` | 1 | `/**` Substitui a cabeça de todos os nós FnKind::from por FnKind::to, |
+| `symmath::substitute` (GuardedExpression · 2 param) | `include/symmath/algebra/structural.hpp:128` | 2 | `/**` Substitui em uma expressão guardada propagando as condições de domínio. |
+| `symmath::substitute` (GuardedExpression · 2 param) | `include/symmath/algebra/structural.hpp:136` | 2 | `/**` Substitui em uma expressão guardada propagando as condições de domínio pela substituição. |
+| `symmath::substitute` (GuardedExpression · 3 param) | `include/symmath/algebra/structural.hpp:145` | 2 | `/**` Substitui uma ocorrência em uma expressão guardada propagando as condições de domínio. |
 | `symmath::terms_list` (std::vector<Expression> · 1 param) | `include/symmath/algebra/polynomial.hpp:102` | 1 | `/**` Lista os termos somados de uma expressão. |
 | `symmath::together` (Expression · 1 param) | `include/symmath/algebra/rational.hpp:20` | 1 | `/**` Coloca uma soma de frações sobre denominador comum único. |
 | `symmath::together_report` (FrontierReport · 1 param) | `include/symmath/algebra/rational.hpp:71` | 1 | `/**` Relata a colocação sobre denominador comum com canal estruturado de recusa. |
-| `symmath::transformation_scope_name` (const char* · 1 param) | `include/symmath/algebra/simplify.hpp:39` | 1 | `/**` Devolve o nome estável do escopo de transformações de simplificação. |
+| `symmath::transformation_scope_name` (const char* · 1 param) | `include/symmath/algebra/simplify.hpp:48` | 1 | `/**` Devolve o nome estável do escopo de transformações de simplificação. |
 | `symmath::trig_expand` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:28` | 1 | `/**` Reescreve produtos e potências trigonométricas como somas lineares dos mesmos ângulos. |
 | `symmath::trig_factor` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:34` | 1 | `/**` Fatora combinações trigonométricas como polinômio sobre átomos trigonométricos. |
 | `symmath::trig_factor_report` (FrontierReport · 1 param) | `include/symmath/algebra/trigonometric.hpp:40` | 1 | `/**` Relata a fatoração trigonométrica nomeando as frentes de recusa do pipeline. |
 | `symmath::trig_reduce` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:46` | 1 | `/**` Reduz potências e argumentos duplos trigonométricos na direção inversa de trig_expand. |
 | `symmath::trig_to_exp` (Expression · 1 param) | `include/symmath/algebra/trigonometric.hpp:53` | 1 | `/**` Converte formas trigonométricas em exponenciais complexas. |
 
-## Internal (536)
+## Internal (563)
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
@@ -147,155 +159,155 @@
 | `symmath::Ctx::check_poly` (bool · 1 param) | `src/algebra/groebner.cpp:228` | 18 | `/**` Atualiza a telemetria de um polinômio e aplica os tetos de grau, termos e bits. |
 | `symmath::Ctx::check_timeout` (bool · 0 param) | `src/algebra/groebner.cpp:215` | 8 | `/**` Verifica o limite de tempo do contexto de Groebner. |
 | `symmath::Ctx::fail` (bool · 2 param) | `src/algebra/groebner.cpp:204` | 7 | `/**` Registra o primeiro erro de um contexto de Groebner preservando o erro anterior. |
-| `symmath::DoubleView::as_double` (DoubleView · 1 param) | `src/algebra/structural.cpp:448` | 5 | `/**` Lê um valor numérico ou racional como visão double defensiva. |
-| `symmath::DoubleView::eval_add_or_mul` (Expression · 1 param) | `src/algebra/structural.cpp:694` | 7 | `/**` Avalia um nó Add ou Mul dobrando somas e produtos numéricos lineares quando possível. |
-| `symmath::DoubleView::eval_children` (std::optional<std::pair<std::vector<Expression>, bool>> · 1 param) | `src/algebra/structural.cpp:675` | 13 | `/**` Avalia recursivamente os filhos de um nó bottom-up registrando se houve mudança. |
-| `symmath::DoubleView::eval_complex_node` (Expression · 1 param) | `src/algebra/structural.cpp:743` | 7 | `/**` Avalia apenas as partes internas de um nó Complex sem aritmética entre complexos. |
-| `symmath::DoubleView::eval_fn_node` (Expression · 1 param) | `src/algebra/structural.cpp:722` | 15 | `/**` Avalia um nó de função builtin de um argumento dobrando valores exatos ou transcendentais. |
-| `symmath::DoubleView::eval_numeric_node` (Expression · 1 param) | `src/algebra/structural.cpp:668` | 1 | `/**` Declaração antecipada do despachante de avaliação numérica recursiva. |
-| `symmath::DoubleView::eval_numeric_node` (Expression · 1 param) | `src/algebra/structural.cpp:756` | 36 | `/**` Avalia um nó numérico recursivamente despachando por tipo. |
-| `symmath::DoubleView::eval_pow_node` (Expression · 1 param) | `src/algebra/structural.cpp:707` | 9 | `/**` Avalia um nó Pow dobrando a potência numérica de dois argumentos quando possível. |
-| `symmath::DoubleView::fold_fn_exact` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:552` | 92 | `/**` Avalia Sign, Abs ou Floor exatos sobre um racional. |
-| `symmath::DoubleView::fold_fn_trans` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:651` | 11 | `/**` Avalia funções transcendentes sobre literal totalmente avaliado via double. |
-| `symmath::DoubleView::fold_linear` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:494` | 12 | `/**` Dobra uma soma ou produto de filhos já avaliados. |
-| `symmath::DoubleView::fold_pow` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:533` | 12 | `/**` Avalia uma potência pós-avaliação exata ou via double. |
-| `symmath::DoubleView::fold_rat_int_pow` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:513` | 13 | `/**` Eleva uma base racional a expoente inteiro exato. |
-| `symmath::DoubleView::linear_step` (bool · 5 param) | `src/algebra/structural.cpp:463` | 24 | `/**` Acumula um filho numérico em uma soma ou produto exato ou aproximado. |
-| `symmath::DoubleView::rational_to_double` (DoubleView · 1 param) | `src/algebra/structural.cpp:438` | 4 | `/**` Converte um racional em visão double defensiva. |
-| `symmath::absolute_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:319` | 6 | `/**` Remove Abs de um argumento declarado positivo. |
+| `symmath::DoubleView::as_double` (DoubleView · 1 param) | `src/algebra/structural.cpp:645` | 5 | `/**` Lê um valor numérico ou racional como visão double defensiva. |
+| `symmath::DoubleView::eval_add_or_mul` (Expression · 1 param) | `src/algebra/structural.cpp:906` | 7 | `/**` Avalia um nó Add ou Mul dobrando somas e produtos numéricos lineares quando possível. |
+| `symmath::DoubleView::eval_children` (std::optional<std::pair<std::vector<Expression>, bool>> · 1 param) | `src/algebra/structural.cpp:887` | 13 | `/**` Avalia recursivamente os filhos de um nó bottom-up registrando se houve mudança. |
+| `symmath::DoubleView::eval_complex_node` (Expression · 1 param) | `src/algebra/structural.cpp:955` | 7 | `/**` Avalia apenas as partes internas de um nó Complex sem aritmética entre complexos. |
+| `symmath::DoubleView::eval_fn_node` (Expression · 1 param) | `src/algebra/structural.cpp:934` | 15 | `/**` Avalia um nó de função builtin de um argumento dobrando valores exatos ou transcendentais. |
+| `symmath::DoubleView::eval_numeric_node` (Expression · 1 param) | `src/algebra/structural.cpp:880` | 1 | `/**` Declaração antecipada do despachante de avaliação numérica recursiva. |
+| `symmath::DoubleView::eval_numeric_node` (Expression · 1 param) | `src/algebra/structural.cpp:968` | 106 | `/**` Avalia um nó numérico recursivamente despachando por tipo. |
+| `symmath::DoubleView::eval_pow_node` (Expression · 1 param) | `src/algebra/structural.cpp:919` | 9 | `/**` Avalia um nó Pow dobrando a potência numérica de dois argumentos quando possível. |
+| `symmath::DoubleView::fold_fn_exact` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:771` | 85 | `/**` Avalia Sign, Abs ou Floor exatos sobre um racional. |
+| `symmath::DoubleView::fold_fn_trans` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:863` | 11 | `/**` Avalia funções transcendentes sobre literal totalmente avaliado via double. |
+| `symmath::DoubleView::fold_linear` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:691` | 12 | `/**` Dobra uma soma ou produto de filhos já avaliados. |
+| `symmath::DoubleView::fold_pow` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:730` | 34 | `/**` Avalia uma potência pós-avaliação exata ou via double. |
+| `symmath::DoubleView::fold_rat_int_pow` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:710` | 13 | `/**` Eleva uma base racional a expoente inteiro exato. |
+| `symmath::DoubleView::linear_step` (bool · 5 param) | `src/algebra/structural.cpp:660` | 24 | `/**` Acumula um filho numérico em uma soma ou produto exato ou aproximado. |
+| `symmath::DoubleView::rational_to_double` (DoubleView · 1 param) | `src/algebra/structural.cpp:635` | 4 | `/**` Converte um racional em visão double defensiva. |
+| `symmath::absolute_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:321` | 6 | `/**` Remove Abs de um argumento declarado positivo. |
 | `symmath::accumulate_coefficient` (std::optional<CanonPoly> · 3 param) | `src/algebra/polynomial.cpp:122` | 13 | `/**` Acumula os coeficientes dos monômios com o expoente indicado de uma variável. |
 | `symmath::add_c` (LitC · 2 param) | `src/algebra/complex.cpp:73` | 1 | `/**` Soma dois pares literais em Q(i) na representação compartilhada. |
-| `symmath::add_candidate` (void · 3 param) | `src/algebra/simplify.cpp:560` | 9 | `/**` Acrescenta uma candidata à busca respeitando orçamento e unicidade. |
+| `symmath::add_candidate` (void · 3 param) | `src/algebra/simplify.cpp:562` | 9 | `/**` Acrescenta uma candidata à busca respeitando orçamento e unicidade. |
 | `symmath::add_lit` (std::optional<LitC> · 2 param) | `src/algebra/complex.cpp:112` | 10 | `/**` Avalia uma soma de termos como par literal em Q(i) dentro do limite de profundidade. |
 | `symmath::add_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:313` | 22 | `/**` Soma dois polinômios internos cancelando termos de mesmo expoente e mantendo a ordem. |
-| `symmath::addition_formula` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:80` | 94 | `/**` Aplica a fórmula de adição de uma função trigonométrica ou hiperbólica. |
-| `symmath::addition_rule` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:180` | 11 | `/**` Expande uma função da família trigonométrica ou hiperbólica de soma de dois termos. |
-| `symmath::algebra_detail::add_terms` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:65` | 11 | `/**` Converte e soma termos como razão de polinômios canônicos. |
-| `symmath::algebra_detail::as_linear` (std::optional<LinearForm> · 3 param) | `src/algebra/simplify_detail.cpp:540` | 18 | `/**` Extrai a forma linear de um polinômio canônico em um átomo. |
+| `symmath::addition_formula` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:85` | 82 | `/**` Aplica a fórmula de adição de uma função trigonométrica ou hiperbólica. |
+| `symmath::addition_rule` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:173` | 11 | `/**` Expande uma função da família trigonométrica ou hiperbólica de soma de dois termos. |
+| `symmath::algebra_detail::add_terms` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:85` | 4 | `/**` Converte e soma termos como razão de polinômios canônicos. |
+| `symmath::algebra_detail::as_linear` (std::optional<LinearForm> · 3 param) | `src/algebra/simplify_detail.cpp:605` | 18 | `/**` Extrai a forma linear de um polinômio canônico em um átomo. |
 | `symmath::algebra_detail::as_linear` (std::optional<LinearForm> · 3 param) | `src/algebra/simplify_detail.hpp:192` | 2 | `/**` Extrai a forma linear de um polinômio canônico univariado em um átomo. |
-| `symmath::algebra_detail::atom_keys_of` (std::vector<AtomId> · 1 param) | `src/algebra/simplify_detail.cpp:258` | 9 | `/**` Lista os átomos distintos de um polinômio canônico. |
-| `symmath::algebra_detail::collect_atoms` (std::optional<AtomMap> · 2 param) | `src/algebra/simplify_detail.cpp:166` | 7 | `/**` Coleta os átomos expressionalmente presentes na árvore. |
+| `symmath::algebra_detail::atom_keys_of` (std::vector<AtomId> · 1 param) | `src/algebra/simplify_detail.cpp:266` | 9 | `/**` Lista os átomos distintos de um polinômio canônico. |
+| `symmath::algebra_detail::collect_atoms` (std::optional<AtomMap> · 2 param) | `src/algebra/simplify_detail.cpp:174` | 7 | `/**` Coleta os átomos expressionalmente presentes na árvore. |
 | `symmath::algebra_detail::collect_atoms` (std::optional<AtomMap> · 2 param) | `src/algebra/simplify_detail.hpp:32` | 1 | `/**` Coleta os átomos expressionalmente presentes na árvore. |
-| `symmath::algebra_detail::collect_denominators` (void · 2 param) | `src/algebra/simplify_detail.cpp:529` | 3 | `/**` Coleta os denominadores estruturais de uma expressão em pré-ordem com deduplicação. |
+| `symmath::algebra_detail::collect_denominators` (void · 2 param) | `src/algebra/simplify_detail.cpp:594` | 3 | `/**` Coleta os denominadores estruturais de uma expressão em pré-ordem com deduplicação. |
 | `symmath::algebra_detail::collect_denominators` (void · 2 param) | `src/algebra/simplify_detail.hpp:177` | 1 | `/**` Coleta os denominadores estruturais de uma expressão em pré-ordem com deduplicação. |
-| `symmath::algebra_detail::degree_in` (long long · 2 param) | `src/algebra/simplify_detail.cpp:154` | 5 | `/**` Obtém o expoente de um átomo em um monômio. |
+| `symmath::algebra_detail::degree_in` (long long · 2 param) | `src/algebra/simplify_detail.cpp:162` | 5 | `/**` Obtém o expoente de um átomo em um monômio. |
 | `symmath::algebra_detail::degree_in` (long long · 2 param) | `src/algebra/simplify_detail.hpp:56` | 1 | `/**` Obtém o expoente de um átomo em um monômio. |
-| `symmath::algebra_detail::is_negative_integer_power` (bool · 1 param) | `src/algebra/simplify_detail.cpp:118` | 3 | `/**` Testa se uma expressão é uma potência com expoente inteiro negativo. |
-| `symmath::algebra_detail::linear_root` (Rational · 1 param) | `src/algebra/simplify_detail.cpp:564` | 4 | `/**` Obtém a raiz de uma forma linear. |
+| `symmath::algebra_detail::fold_rat_fn` (std::optional<RatFn> · 4 param) | `src/algebra/simplify_detail.cpp:63` | 13 | `/**` Dobra uma lista de partes convertidas a `RatFn` com `combine` (rf_add/rf_mul): |
+| `symmath::algebra_detail::is_negative_integer_power` (bool · 1 param) | `src/algebra/simplify_detail.cpp:126` | 3 | `/**` Testa se uma expressão é uma potência com expoente inteiro negativo. |
+| `symmath::algebra_detail::linear_root` (Rational · 1 param) | `src/algebra/simplify_detail.cpp:629` | 4 | `/**` Obtém a raiz de uma forma linear. |
 | `symmath::algebra_detail::linear_root` (Rational · 1 param) | `src/algebra/simplify_detail.hpp:200` | 1 | `/**` Calcula a raiz de uma forma linear. |
-| `symmath::algebra_detail::monic_scale` (CanonPoly · 1 param) | `src/algebra/simplify_detail.cpp:243` | 9 | `/**` Normaliza um polinômio escalando-o para forma mônica. |
-| `symmath::algebra_detail::mono_mentions` (bool · 2 param) | `src/algebra/simplify_detail.cpp:141` | 6 | `/**` Testa se um monômio menciona um átomo. |
+| `symmath::algebra_detail::monic_scale` (CanonPoly · 1 param) | `src/algebra/simplify_detail.cpp:251` | 9 | `/**` Normaliza um polinômio escalando-o para forma mônica. |
+| `symmath::algebra_detail::mono_mentions` (bool · 2 param) | `src/algebra/simplify_detail.cpp:149` | 6 | `/**` Testa se um monômio menciona um átomo. |
 | `symmath::algebra_detail::mono_mentions` (bool · 2 param) | `src/algebra/simplify_detail.hpp:49` | 1 | `/**` Testa se um monômio menciona um átomo. |
-| `symmath::algebra_detail::mul_factors` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:84` | 11 | `/**` Converte e multiplica fatores como razão de polinômios canônicos. |
-| `symmath::algebra_detail::negative_integer_exponent` (std::optional<long long> · 1 param) | `src/algebra/simplify_detail.cpp:103` | 9 | `/**` Obtém a magnitude de um expoente inteiro negativo de um nó Pow de dois argumentos. |
-| `symmath::algebra_detail::poly_degree_in` (long long · 2 param) | `src/algebra/simplify_detail.cpp:206` | 6 | `/**` Obtém o grau máximo de um átomo em um polinômio. |
+| `symmath::algebra_detail::mul_factors` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:98` | 4 | `/**` Converte e multiplica fatores como razão de polinômios canônicos. |
+| `symmath::algebra_detail::negative_integer_exponent` (std::optional<long long> · 1 param) | `src/algebra/simplify_detail.cpp:110` | 10 | `/**` Obtém a magnitude de um expoente inteiro negativo de um nó Pow de dois argumentos. |
+| `symmath::algebra_detail::poly_degree_in` (long long · 2 param) | `src/algebra/simplify_detail.cpp:214` | 6 | `/**` Obtém o grau máximo de um átomo em um polinômio. |
 | `symmath::algebra_detail::poly_degree_in` (long long · 2 param) | `src/algebra/simplify_detail.hpp:78` | 1 | `/**` Obtém o grau máximo de um átomo em um polinômio canônico. |
-| `symmath::algebra_detail::poly_eval_at` (std::optional<Rational> · 4 param) | `src/algebra/simplify_detail.cpp:221` | 11 | `/**` Avalia um polinômio univariado exatamente em um racional. |
+| `symmath::algebra_detail::poly_eval_at` (std::optional<Rational> · 4 param) | `src/algebra/simplify_detail.cpp:229` | 11 | `/**` Avalia um polinômio univariado exatamente em um racional. |
 | `symmath::algebra_detail::poly_eval_at` (std::optional<Rational> · 4 param) | `src/algebra/simplify_detail.hpp:88` | 2 | `/**` Avalia um polinômio univariado exatamente em um racional. |
-| `symmath::algebra_detail::poly_gcd` (std::optional<CanonPoly> · 3 param) | `src/algebra/simplify_detail.cpp:432` | 15 | `/**` Calcula o gcd mônico de dois polinômios univariados do mesmo átomo por Euclides. |
+| `symmath::algebra_detail::poly_gcd` (std::optional<CanonPoly> · 3 param) | `src/algebra/simplify_detail.cpp:497` | 15 | `/**` Calcula o gcd mônico de dois polinômios univariados do mesmo átomo por Euclides. |
 | `symmath::algebra_detail::poly_gcd` (std::optional<CanonPoly> · 3 param) | `src/algebra/simplify_detail.hpp:167` | 1 | `/**` Calcula o gcd mônico de dois polinômios univariados do mesmo átomo por Euclides. |
-| `symmath::algebra_detail::poly_mentions` (bool · 2 param) | `src/algebra/simplify_detail.cpp:194` | 5 | `/**` Testa se um polinômio menciona um átomo. |
+| `symmath::algebra_detail::poly_mentions` (bool · 2 param) | `src/algebra/simplify_detail.cpp:202` | 5 | `/**` Testa se um polinômio menciona um átomo. |
 | `symmath::algebra_detail::poly_mentions` (bool · 2 param) | `src/algebra/simplify_detail.hpp:71` | 1 | `/**` Testa se um polinômio canônico menciona um átomo. |
-| `symmath::algebra_detail::poly_one` (CanonPoly · 0 param) | `src/algebra/simplify_detail.cpp:18` | 5 | `/**` Constrói o polinômio canônico constante 1. |
-| `symmath::algebra_detail::poly_univariate_in` (bool · 2 param) | `src/algebra/simplify_detail.cpp:181` | 6 | `/**` Testa se um polinômio é univariado em um átomo. |
+| `symmath::algebra_detail::poly_one` (CanonPoly · 0 param) | `src/algebra/simplify_detail.cpp:19` | 5 | `/**` Constrói o polinômio canônico constante 1. |
+| `symmath::algebra_detail::poly_univariate_in` (bool · 2 param) | `src/algebra/simplify_detail.cpp:189` | 6 | `/**` Testa se um polinômio é univariado em um átomo. |
 | `symmath::algebra_detail::poly_univariate_in` (bool · 2 param) | `src/algebra/simplify_detail.hpp:64` | 1 | `/**` Testa se um polinômio é univariado em um átomo. |
-| `symmath::algebra_detail::pow_rational` (std::optional<Rational> · 3 param) | `src/algebra/simplify_detail.cpp:48` | 9 | `/**` Eleva um racional a um expoente inteiro não negativo multiplicando dentro do orçamento. |
-| `symmath::algebra_detail::render_poly` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.cpp:130` | 4 | `/**` Converte um polinômio canônico em expressão usando o registro de átomos. |
+| `symmath::algebra_detail::pow_rational` (std::optional<Rational> · 3 param) | `src/algebra/simplify_detail.cpp:49` | 9 | `/**` Eleva um racional a um expoente inteiro não negativo multiplicando dentro do orçamento. |
+| `symmath::algebra_detail::render_poly` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.cpp:138` | 4 | `/**` Converte um polinômio canônico em expressão usando o registro de átomos. |
 | `symmath::algebra_detail::render_poly` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.hpp:41` | 1 | `/**` Converte um polinômio canônico em expressão usando o registro de átomos. |
-| `symmath::algebra_detail::rf_add` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:356` | 7 | `/**` Soma duas razões de polinômios canônicos. |
+| `symmath::algebra_detail::rf_add` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:421` | 7 | `/**` Soma duas razões de polinômios canônicos. |
 | `symmath::algebra_detail::rf_add` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.hpp:114` | 1 | `/**` Soma duas razões de polinômios canônicos. |
-| `symmath::algebra_detail::rf_den_is_one` (bool · 1 param) | `src/algebra/simplify_detail.cpp:421` | 3 | `/**` Testa se o denominador de uma razão é o polinômio unitário. |
+| `symmath::algebra_detail::rf_den_is_one` (bool · 1 param) | `src/algebra/simplify_detail.cpp:486` | 3 | `/**` Testa se o denominador de uma razão é o polinômio unitário. |
 | `symmath::algebra_detail::rf_den_is_one` (bool · 1 param) | `src/algebra/simplify_detail.hpp:144` | 1 | `/**` Testa se o denominador de uma razão de polinômios é o polinômio unitário. |
-| `symmath::algebra_detail::rf_from_expr` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:290` | 58 | `/**` Converte uma expressão em razão de polinômios canônicos. |
+| `symmath::algebra_detail::rf_from_expr` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:298` | 115 | `/**` Converte uma expressão em razão de polinômios canônicos. |
 | `symmath::algebra_detail::rf_from_expr` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.hpp:105` | 2 | `/**` Converte uma expressão em razão de polinômios canônicos. |
-| `symmath::algebra_detail::rf_mul` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:371` | 6 | `/**` Multiplica duas razões de polinômios canônicos. |
+| `symmath::algebra_detail::rf_mul` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:436` | 6 | `/**` Multiplica duas razões de polinômios canônicos. |
 | `symmath::algebra_detail::rf_mul` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.hpp:122` | 1 | `/**` Multiplica duas razões de polinômios canônicos. |
-| `symmath::algebra_detail::rf_pow` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:396` | 19 | `/**` Eleva uma razão de polinômios a expoente inteiro. |
+| `symmath::algebra_detail::rf_pow` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.cpp:461` | 19 | `/**` Eleva uma razão de polinômios a expoente inteiro. |
 | `symmath::algebra_detail::rf_pow` (std::optional<RatFn> · 3 param) | `src/algebra/simplify_detail.hpp:138` | 1 | `/**` Eleva uma razão de polinômios canônicos a um expoente inteiro. |
-| `symmath::algebra_detail::rf_reciprocal` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.cpp:384` | 4 | `/**` Inverte uma razão de polinômios trocando numerador e denominador. |
+| `symmath::algebra_detail::rf_reciprocal` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.cpp:449` | 4 | `/**` Inverte uma razão de polinômios trocando numerador e denominador. |
 | `symmath::algebra_detail::rf_reciprocal` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.hpp:130` | 1 | `/**` Calcula o recíproco de uma razão de polinômios canônicos. |
-| `symmath::algebra_detail::rf_reduce` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.cpp:454` | 30 | `/**` Cancela fatores comuns entre numerador e denominador de uma razão. |
+| `symmath::algebra_detail::rf_reduce` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.cpp:519` | 30 | `/**` Cancela fatores comuns entre numerador e denominador de uma razão. |
 | `symmath::algebra_detail::rf_reduce` (std::optional<RatFn> · 2 param) | `src/algebra/simplify_detail.hpp:151` | 1 | `/**` Cancela fatores comuns entre numerador e denominador de uma razão. |
-| `symmath::algebra_detail::rf_to_expr` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.cpp:491` | 10 | `/**` Converte uma razão de polinômios em expressão. |
+| `symmath::algebra_detail::rf_to_expr` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.cpp:556` | 10 | `/**` Converte uma razão de polinômios em expressão. |
 | `symmath::algebra_detail::rf_to_expr` (std::optional<Expression> · 2 param) | `src/algebra/simplify_detail.hpp:158` | 1 | `/**` Converte uma razão de polinômios em expressão. |
-| `symmath::algebra_detail::shared_atoms` (std::vector<AtomId> · 1 param) | `src/algebra/simplify_detail.cpp:273` | 7 | `/**` Lista os átomos presentes tanto no numerador quanto no denominador de uma razão. |
-| `symmath::algebra_detail::walk_atoms` (void · 3 param) | `src/algebra/simplify_detail.cpp:31` | 9 | `/**` Registra recursivamente os átomos de uma expressão no mapa de átomos dentro do orçamento. |
-| `symmath::algebra_detail::walk_denominators` (void · 2 param) | `src/algebra/simplify_detail.cpp:512` | 8 | `/**` Coleta recursivamente as bases de potências com expoente inteiro negativo sem duplicar. |
+| `symmath::algebra_detail::shared_atoms` (std::vector<AtomId> · 1 param) | `src/algebra/simplify_detail.cpp:281` | 7 | `/**` Lista os átomos presentes tanto no numerador quanto no denominador de uma razão. |
+| `symmath::algebra_detail::walk_atoms` (void · 3 param) | `src/algebra/simplify_detail.cpp:32` | 9 | `/**` Registra recursivamente os átomos de uma expressão no mapa de átomos dentro do orçamento. |
+| `symmath::algebra_detail::walk_denominators` (void · 2 param) | `src/algebra/simplify_detail.cpp:577` | 8 | `/**` Coleta recursivamente as bases de potências com expoente inteiro negativo sem duplicar. |
 | `symmath::already_condioned` (bool · 2 param) | `src/algebra/rational.cpp:89` | 5 | `/**` Testa se uma condição Nonzero sobre o sujeito já está entre as condições dadas. |
-| `symmath::already_listed` (bool · 2 param) | `src/algebra/simplify.cpp:538` | 5 | `/**` Testa se uma candidata já está na lista de formas geradas. |
+| `symmath::already_listed` (bool · 2 param) | `src/algebra/simplify.cpp:540` | 5 | `/**` Testa se uma candidata já está na lista de formas geradas. |
 | `symmath::apart` (Expression · 1 param) | `src/algebra/rational.cpp:497` | 3 | `/**` Decompõe uma expressão racional em frações parciais. |
 | `symmath::apart` (Expression · 2 param) | `src/algebra/rational.cpp:507` | 5 | `/**` Decompõe uma expressão racional em frações parciais na variável indicada. |
 | `symmath::apart_report` (FrontierReport · 1 param) | `src/algebra/rational.cpp:588` | 3 | `/**` Relata a decomposição em frações parciais com canal estruturado de recusa. |
 | `symmath::apart_report` (FrontierReport · 2 param) | `src/algebra/rational.cpp:598` | 5 | `/**` Relata a decomposição em frações parciais na variável indicada com canal estruturado de recusa. |
 | `symmath::apart_tagged` (Tagged · 2 param) | `src/algebra/rational.cpp:417` | 26 | `/**` Decompõe em frações parciais rotulando o motivo de ausência. |
-| `symmath::append_basis` (bool · 3 param) | `src/algebra/groebner.cpp:740` | 11 | `/**` Acrescenta um polinômio mônico à base descartando duplicatas exatas. |
-| `symmath::apply_choice` (Expression · 3 param) | `src/algebra/simplify.cpp:685` | 16 | `/**` Escolhe entre entrada e candidatas ordenadas por custo com exceção de avaliação fechada. |
-| `symmath::apply_others` (Expression · 3 param) | `src/algebra/expand.cpp:463` | 44 | `/**` Aplica outros operandos aos valores de casos de um Piecewise por soma ou produto. |
-| `symmath::apply_rewrite` (Expression · 2 param) | `src/algebra/simplify.cpp:757` | 4 | `/**` Aplica um functor de reescrita a uma expressão. |
+| `symmath::append_basis` (bool · 3 param) | `src/algebra/groebner.cpp:788` | 11 | `/**` Acrescenta um polinômio mônico à base descartando duplicatas exatas. |
+| `symmath::apply_choice` (Expression · 3 param) | `src/algebra/simplify.cpp:692` | 16 | `/**` Escolhe entre entrada e candidatas ordenadas por custo com exceção de avaliação fechada. |
+| `symmath::apply_others` (Expression · 3 param) | `src/algebra/expand.cpp:873` | 44 | `/**` Aplica outros operandos aos valores de casos de um Piecewise por soma ou produto. |
+| `symmath::apply_rewrite` (Expression · 2 param) | `src/algebra/simplify.cpp:764` | 4 | `/**` Aplica um functor de reescrita a uma expressão. |
 | `symmath::assemble` (Expression · 1 param) | `src/algebra/factor.cpp:25` | 5 | `/**` Monta o produto final de fatores fatorados. |
 | `symmath::assemble_decomposition` (std::optional<Expression> · 4 param) | `src/algebra/rational.cpp:393` | 17 | `/**` Monta a decomposição completa de frações parciais com quociente. |
 | `symmath::assemble_pieces` (Expression · 2 param) | `src/algebra/factor.cpp:46` | 11 | `/**` Monta o produto final de um resultado de fatoração com conteúdo e peças. |
-| `symmath::assemble_trig` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:694` | 13 | `/**` Reconstrói uma função trigonométrica a partir de uma forma de Euler reconhecida. |
+| `symmath::assemble_trig` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:785` | 13 | `/**` Reconstrói uma função trigonométrica a partir de uma forma de Euler reconhecida. |
 | `symmath::atom_of` (std::optional<AtomId> · 1 param) | `src/algebra/polynomial.cpp:81` | 7 | `/**` Obtém o AtomId canônico de uma variável. |
-| `symmath::best_candidate` (Expression · 3 param) | `src/algebra/simplify.cpp:801` | 4 | `/**` Escolhe a melhor candidata segundo o critério das opções. |
-| `symmath::build_candidates` (CandidateSearch · 3 param) | `src/algebra/simplify.cpp:629` | 35 | `/**` Gera, filtra e ordena as candidatas de simplificação para uma expressão. |
-| `symmath::calc_detail::angle_residue` (std::optional<Rational> · 2 param) | `src/algebra/arith_fold.cpp:327` | 8 | `/**` Reduz um ângulo racional a resíduo no intervalo de um período. |
-| `symmath::calc_detail::as_powered_factor` (BasePower · 1 param) | `src/algebra/arith_fold.cpp:637` | 5 | `/**` Representa um fator como par base-expoente, tratando fator nu como expoente 1. |
-| `symmath::calc_detail::assemble_fold` (std::vector<Expression> · 2 param) | `src/algebra/arith_fold.cpp:159` | 21 | `/**` Monta a soma final a partir de peças dobradas na posição de primeira aparição. |
-| `symmath::calc_detail::eval_at` (Expression · 3 param) | `src/algebra/arith_fold.cpp:898` | 3 | `/**` Avalia exatamente uma expressão em um ponto substituindo e dobrando. |
-| `symmath::calc_detail::eval_at` (Expression · 3 param) | `src/algebra/arith_fold.hpp:116` | 1 | `/**` Avalia exatamente uma expressão em um ponto por substituição e dobra. |
-| `symmath::calc_detail::exact_power` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:276` | 9 | `/**` Calcula potência exata de base racional com expoente inteiro ou racional. |
-| `symmath::calc_detail::exp_anchor_alive` (bool · 1 param) | `src/algebra/arith_fold.cpp:231` | 3 | `/**` Testa se um nó é Exp com argumento indexável. |
-| `symmath::calc_detail::exp_identity_of` (std::string_view · 1 param) | `src/algebra/arith_fold.cpp:205` | 6 | `/**` Obtém a view da identidade canônica de um nó exponencial. |
-| `symmath::calc_detail::exponential_node_of` (std::optional<Expression> · 1 param) | `src/algebra/arith_fold.cpp:186` | 13 | `/**` Normaliza um fator como nó exponencial de identidade e^t. |
-| `symmath::calc_detail::fold_exact` (Expression · 1 param) | `src/algebra/arith_fold.cpp:844` | 46 | `/**` Dobra exatamente uma árvore já avaliada sem aproximar. |
-| `symmath::calc_detail::fold_exact` (Expression · 1 param) | `src/algebra/arith_fold.hpp:47` | 1 | `/**` Dobra exatamente uma árvore já avaliada sem aproximar. |
-| `symmath::calc_detail::fold_fn` (Expression · 1 param) | `src/algebra/arith_fold.cpp:407` | 19 | `/**` Dobra exatamente um nó de função após dobrar seus filhos. |
-| `symmath::calc_detail::fold_pow` (Expression · 1 param) | `src/algebra/arith_fold.cpp:580` | 36 | `/**` Dobra exatamente um nó de potência quando seu valor é exato. |
-| `symmath::calc_detail::fold_pow` (Expression · 1 param) | `src/algebra/arith_fold.hpp:82` | 1 | `/**` Dobra exatamente uma potência quando seu valor é exato. |
-| `symmath::calc_detail::fold_product` (Expression · 1 param) | `src/algebra/arith_fold.cpp:513` | 31 | `/**` Dobra exatamente o produto de uma lista de fatores. |
-| `symmath::calc_detail::fold_product` (Expression · 1 param) | `src/algebra/arith_fold.hpp:76` | 1 | `/**` Dobra exatamente o produto de uma lista de fatores. |
-| `symmath::calc_detail::fold_rational_powers` (Expression · 1 param) | `src/algebra/arith_fold.cpp:550` | 24 | `/**` Dobra recursivamente potências de base racional com expoente racional exato. |
-| `symmath::calc_detail::fold_rational_powers` (Expression · 1 param) | `src/algebra/arith_fold.hpp:63` | 1 | `/**` Dobra potências de base racional com expoente racional exato provado. |
-| `symmath::calc_detail::fold_sum` (Expression · 1 param) | `src/algebra/arith_fold.cpp:485` | 22 | `/**` Dobra exatamente a soma de uma lista de termos. |
-| `symmath::calc_detail::fold_sum` (Expression · 1 param) | `src/algebra/arith_fold.hpp:70` | 1 | `/**` Dobra exatamente a soma de uma lista de termos. |
-| `symmath::calc_detail::free_of` (bool · 2 param) | `src/algebra/arith_fold.cpp:758` | 5 | `/**` Testa se um símbolo não aparece livre em uma expressão. |
-| `symmath::calc_detail::free_of` (bool · 2 param) | `src/algebra/arith_fold.hpp:30` | 1 | `/**` Testa se um símbolo não aparece livre em uma expressão. |
-| `symmath::calc_detail::inverse_trig_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:358` | 16 | `/**` Obtém o valor exato de uma função trigonométrica inversa em ramo principal. |
-| `symmath::calc_detail::lambert_self_identity` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:435` | 44 | `/**` Aplica a identidade W(u·e^u) = u quando a faixa do ramo é decidível. |
-| `symmath::calc_detail::lambert_self_identity` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.hpp:55` | 2 | `/**` Aplica a identidade W(u·e^u) = u com guarda de faixa exata. |
-| `symmath::calc_detail::local_identity_fold` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:381` | 20 | `/**` Aplica identidades locais fora de zero para log, exp, arctan e valores notáveis. |
-| `symmath::calc_detail::merge_exp_factors` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.cpp:240` | 29 | `/**` Funde fatores exponenciais da mesma identidade somando seus expoentes. |
-| `symmath::calc_detail::merge_exponent` (Expression · 2 param) | `src/algebra/arith_fold.cpp:218` | 7 | `/**` Soma dois expoentes de exponenciais cancelando soma canonicamente nula. |
-| `symmath::calc_detail::merge_power_factors` (std::optional<std::vector<Expression>> · 5 param) | `src/algebra/arith_fold.cpp:652` | 82 | `/**` Funde potências da mesma base somando expoentes segundo a regra indicada. |
-| `symmath::calc_detail::merge_power_factors` (std::optional<std::vector<Expression>> · 5 param) | `src/algebra/arith_fold.hpp:141` | 4 | `//` Funde potências da mesma base numa lista de fatores segundo a regra de soma indicada. |
-| `symmath::calc_detail::merge_same_base_powers` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.cpp:740` | 10 | `/**` Funde potências da mesma base sem as guardas de expand. |
-| `symmath::calc_detail::merge_same_base_powers` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.hpp:151` | 1 | `/**` Funde potências da mesma base sem as guardas de expand. |
-| `symmath::calc_detail::normalize_container` (Expression · 2 param) | `src/algebra/arith_fold.cpp:782` | 45 | `/**` Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó. |
-| `symmath::calc_detail::normalize_container` (Expression · 2 param) | `src/algebra/arith_fold.hpp:107` | 1 | `/**` Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó reconstruído. |
-| `symmath::calc_detail::notable_fn_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:292` | 7 | `/**` Obtém o valor racional exato de uma função em ponto notável. |
-| `symmath::calc_detail::pi_angle` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.cpp:305` | 15 | `/**` Lê o coeficiente de um ângulo na forma c·π. |
-| `symmath::calc_detail::push_legacy_term` (void · 3 param) | `src/algebra/arith_fold.cpp:92` | 28 | `/**` Acrescenta um termo legado à lista de peças de dobra. |
-| `symmath::calc_detail::rational_exponent_of` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.cpp:833` | 5 | `/**` Obtém o expoente racional de um nó Pow. |
-| `symmath::calc_detail::rational_exponent_of` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.hpp:89` | 1 | `/**` Obtém o expoente racional de um nó Pow. |
-| `symmath::calc_detail::render_like_group` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:147` | 5 | `/**` Renderiza um grupo canônico acumulado como expressão concreta. |
-| `symmath::calc_detail::route_fold_term` (void · 3 param) | `src/algebra/arith_fold.cpp:128` | 12 | `/**` Roteia um termo dobrado para grupo canônico ou caminho legado. |
-| `symmath::calc_detail::scale_by` (Expression · 2 param) | `src/algebra/arith_fold.cpp:908` | 6 | `/**` Multiplica um corpo por um coeficiente exato dobrando números em um único nó Mul. |
-| `symmath::calc_detail::scale_by` (Expression · 2 param) | `src/algebra/arith_fold.hpp:124` | 1 | `/**` Multiplica um corpo por um multiplicador exato. |
-| `symmath::calc_detail::subst_node` (Expression · 3 param) | `src/algebra/arith_fold.cpp:40` | 18 | `/**` Substitui recursivamente um símbolo por uma forma em toda a árvore. |
-| `symmath::calc_detail::subst_var` (Expression · 3 param) | `src/algebra/arith_fold.cpp:772` | 3 | `/**` Substitui puramente estruturalmente um símbolo por uma forma em uma expressão. |
-| `symmath::calc_detail::subst_var` (Expression · 3 param) | `src/algebra/arith_fold.hpp:39` | 1 | `/**` Substitui puramente estruturalmente um símbolo por uma forma. |
-| `symmath::calc_detail::trig_pi_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:342` | 7 | `/**` Obtém o valor exato de uma função trigonométrica em um múltiplo de pi. |
+| `symmath::best_candidate` (Expression · 3 param) | `src/algebra/simplify.cpp:808` | 4 | `/**` Escolhe a melhor candidata segundo o critério das opções. |
+| `symmath::build_candidates` (CandidateSearch · 3 param) | `src/algebra/simplify.cpp:631` | 40 | `/**` Gera, filtra e ordena as candidatas de simplificação para uma expressão. |
+| `symmath::calc_detail::angle_residue` (std::optional<Rational> · 2 param) | `src/algebra/arith_fold.cpp:388` | 8 | `/**` Reduz um ângulo racional a resíduo no intervalo de um período. |
+| `symmath::calc_detail::as_powered_factor` (BasePower · 1 param) | `src/algebra/arith_fold.cpp:698` | 5 | `/**` Representa um fator como par base-expoente, tratando fator nu como expoente 1. |
+| `symmath::calc_detail::assemble_fold` (std::vector<Expression> · 2 param) | `src/algebra/arith_fold.cpp:220` | 21 | `/**` Monta a soma final a partir de peças dobradas na posição de primeira aparição. |
+| `symmath::calc_detail::eval_at` (Expression · 3 param) | `src/algebra/arith_fold.cpp:984` | 3 | `/**` Avalia exatamente uma expressão em um ponto substituindo e dobrando. |
+| `symmath::calc_detail::eval_at` (Expression · 3 param) | `src/algebra/arith_fold.hpp:118` | 1 | `/**` Avalia exatamente uma expressão em um ponto por substituição e dobra. |
+| `symmath::calc_detail::exact_power` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:337` | 9 | `/**` Calcula potência exata de base racional com expoente inteiro ou racional. |
+| `symmath::calc_detail::exp_anchor_alive` (bool · 1 param) | `src/algebra/arith_fold.cpp:292` | 3 | `/**` Testa se um nó é Exp com argumento indexável. |
+| `symmath::calc_detail::exp_identity_of` (std::string_view · 1 param) | `src/algebra/arith_fold.cpp:266` | 6 | `/**` Obtém a view da identidade canônica de um nó exponencial. |
+| `symmath::calc_detail::exponential_node_of` (std::optional<Expression> · 1 param) | `src/algebra/arith_fold.cpp:247` | 13 | `/**` Normaliza um fator como nó exponencial de identidade e^t. |
+| `symmath::calc_detail::fold_exact` (Expression · 1 param) | `src/algebra/arith_fold.cpp:882` | 94 | `/**` Dobra exatamente uma árvore já avaliada sem aproximar. |
+| `symmath::calc_detail::fold_exact` (Expression · 1 param) | `src/algebra/arith_fold.hpp:49` | 1 | `/**` Dobra exatamente uma árvore já avaliada sem aproximar. |
+| `symmath::calc_detail::fold_fn` (Expression · 1 param) | `src/algebra/arith_fold.cpp:468` | 19 | `/**` Dobra exatamente um nó de função após dobrar seus filhos. |
+| `symmath::calc_detail::fold_pow` (Expression · 1 param) | `src/algebra/arith_fold.cpp:641` | 36 | `/**` Dobra exatamente um nó de potência quando seu valor é exato. |
+| `symmath::calc_detail::fold_pow` (Expression · 1 param) | `src/algebra/arith_fold.hpp:84` | 1 | `/**` Dobra exatamente uma potência quando seu valor é exato. |
+| `symmath::calc_detail::fold_product` (Expression · 1 param) | `src/algebra/arith_fold.cpp:574` | 31 | `/**` Dobra exatamente o produto de uma lista de fatores. |
+| `symmath::calc_detail::fold_product` (Expression · 1 param) | `src/algebra/arith_fold.hpp:78` | 1 | `/**` Dobra exatamente o produto de uma lista de fatores. |
+| `symmath::calc_detail::fold_rational_powers` (Expression · 1 param) | `src/algebra/arith_fold.cpp:611` | 24 | `/**` Dobra recursivamente potências de base racional com expoente racional exato. |
+| `symmath::calc_detail::fold_rational_powers` (Expression · 1 param) | `src/algebra/arith_fold.hpp:65` | 1 | `/**` Dobra potências de base racional com expoente racional exato provado. |
+| `symmath::calc_detail::fold_sum` (Expression · 1 param) | `src/algebra/arith_fold.cpp:546` | 22 | `/**` Dobra exatamente a soma de uma lista de termos. |
+| `symmath::calc_detail::fold_sum` (Expression · 1 param) | `src/algebra/arith_fold.hpp:72` | 1 | `/**` Dobra exatamente a soma de uma lista de termos. |
+| `symmath::calc_detail::free_of` (bool · 2 param) | `src/algebra/arith_fold.cpp:736` | 5 | `/**` Testa se um símbolo não aparece livre em uma expressão. |
+| `symmath::calc_detail::free_of` (bool · 2 param) | `src/algebra/arith_fold.hpp:32` | 1 | `/**` Testa se um símbolo não aparece livre em uma expressão. |
+| `symmath::calc_detail::inverse_trig_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:419` | 16 | `/**` Obtém o valor exato de uma função trigonométrica inversa em ramo principal. |
+| `symmath::calc_detail::lambert_self_identity` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:496` | 44 | `/**` Aplica a identidade W(u·e^u) = u quando a faixa do ramo é decidível. |
+| `symmath::calc_detail::lambert_self_identity` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.hpp:57` | 2 | `/**` Aplica a identidade W(u·e^u) = u com guarda de faixa exata. |
+| `symmath::calc_detail::local_identity_fold` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:442` | 20 | `/**` Aplica identidades locais fora de zero para log, exp, arctan e valores notáveis. |
+| `symmath::calc_detail::merge_exp_factors` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.cpp:301` | 29 | `/**` Funde fatores exponenciais da mesma identidade somando seus expoentes. |
+| `symmath::calc_detail::merge_exponent` (Expression · 2 param) | `src/algebra/arith_fold.cpp:279` | 7 | `/**` Soma dois expoentes de exponenciais cancelando soma canonicamente nula. |
+| `symmath::calc_detail::merge_power_factors` (std::optional<std::vector<Expression>> · 5 param) | `src/algebra/arith_fold.hpp:143` | 86 | `//` Funde potências da mesma base numa lista de fatores segundo a regra de soma indicada. |
+| `symmath::calc_detail::merge_same_base_powers` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.cpp:718` | 10 | `/**` Funde potências da mesma base sem as guardas de expand. |
+| `symmath::calc_detail::merge_same_base_powers` (std::vector<Expression> · 1 param) | `src/algebra/arith_fold.hpp:235` | 1 | `/**` Funde potências da mesma base sem as guardas de expand. |
+| `symmath::calc_detail::normalize_container` (Expression · 2 param) | `src/algebra/arith_fold.cpp:760` | 105 | `/**` Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó. |
+| `symmath::calc_detail::normalize_container` (Expression · 2 param) | `src/algebra/arith_fold.hpp:109` | 1 | `/**` Normaliza recursivamente os filhos de Add, Mul e Pow aplicando uma regra ao próprio nó reconstruído. |
+| `symmath::calc_detail::notable_fn_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:353` | 7 | `/**` Obtém o valor racional exato de uma função em ponto notável. |
+| `symmath::calc_detail::pi_angle` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.cpp:366` | 15 | `/**` Lê o coeficiente de um ângulo na forma c·π. |
+| `symmath::calc_detail::push_legacy_term` (void · 3 param) | `src/algebra/arith_fold.cpp:153` | 28 | `/**` Acrescenta um termo legado à lista de peças de dobra. |
+| `symmath::calc_detail::rational_exponent_of` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.cpp:871` | 5 | `/**` Obtém o expoente racional de um nó Pow. |
+| `symmath::calc_detail::rational_exponent_of` (std::optional<Rational> · 1 param) | `src/algebra/arith_fold.hpp:91` | 1 | `/**` Obtém o expoente racional de um nó Pow. |
+| `symmath::calc_detail::render_like_group` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:208` | 5 | `/**` Renderiza um grupo canônico acumulado como expressão concreta. |
+| `symmath::calc_detail::route_fold_term` (void · 3 param) | `src/algebra/arith_fold.cpp:189` | 12 | `/**` Roteia um termo dobrado para grupo canônico ou caminho legado. |
+| `symmath::calc_detail::scale_by` (Expression · 2 param) | `src/algebra/arith_fold.cpp:994` | 6 | `/**` Multiplica um corpo por um coeficiente exato dobrando números em um único nó Mul. |
+| `symmath::calc_detail::scale_by` (Expression · 2 param) | `src/algebra/arith_fold.hpp:126` | 1 | `/**` Multiplica um corpo por um multiplicador exato. |
+| `symmath::calc_detail::subst_node` (Expression · 3 param) | `src/algebra/arith_fold.cpp:41` | 78 | `/**` Substitui recursivamente um símbolo por uma forma em toda a árvore. |
+| `symmath::calc_detail::subst_var` (Expression · 3 param) | `src/algebra/arith_fold.cpp:750` | 3 | `/**` Substitui puramente estruturalmente um símbolo por uma forma em uma expressão. |
+| `symmath::calc_detail::subst_var` (Expression · 3 param) | `src/algebra/arith_fold.hpp:41` | 1 | `/**` Substitui puramente estruturalmente um símbolo por uma forma. |
+| `symmath::calc_detail::trig_pi_value` (std::optional<Expression> · 2 param) | `src/algebra/arith_fold.cpp:403` | 7 | `/**` Obtém o valor exato de uma função trigonométrica em um múltiplo de pi. |
 | `symmath::cancel` (Expression · 1 param) | `src/algebra/rational.cpp:518` | 3 | `/**` Cancela fatores comuns entre numerador e denominador. |
 | `symmath::cancel_report` (FrontierReport · 1 param) | `src/algebra/rational.cpp:609` | 3 | `/**` Relata o cancelamento com canal estruturado de recusa. |
 | `symmath::cancel_tagged` (Tagged · 1 param) | `src/algebra/rational.cpp:461` | 9 | `/**` Cancela fatores comuns de uma expressão racional rotulando o motivo de ausência. |
 | `symmath::cancel_with_domain` (GuardedExpression · 1 param) | `src/algebra/rational.cpp:527` | 9 | `/**` Cancela fatores comuns registrando Nonzero dos denominadores. |
-| `symmath::candidate_forms` (std::vector<Expression> · 3 param) | `src/algebra/simplify.cpp:786` | 7 | `/**` Lista todas as formas candidatas geradas para uma expressão. |
+| `symmath::candidate_forms` (std::vector<Expression> · 3 param) | `src/algebra/simplify.cpp:793` | 7 | `/**` Lista todas as formas candidatas geradas para uma expressão. |
 | `symmath::canon_keys` (std::vector<AtomId> · 1 param) | `src/algebra/rational.cpp:116` | 9 | `/**` Lista os átomos distintos de um polinômio canônico em ordem léxica de chave. |
 | `symmath::canonical_c` (Expression · 1 param) | `src/algebra/complex.cpp:161` | 6 | `/**` Renderiza um par literal em Q(i) na forma canônica de saída. |
 | `symmath::canonicalize` (std::optional<PolyContext> · 1 param) | `src/algebra/polynomial.cpp:48` | 15 | `/**` Canonicaliza uma expressão em polinômio com o registro de átomos de origem. |
-| `symmath::choose_best` (Expression · 3 param) | `src/algebra/simplify.cpp:709` | 6 | `/**` Escolhe a melhor candidata ordenada registrando a decisão de tracing. |
-| `symmath::choose_searched` (Expression · 2 param) | `src/algebra/simplify.cpp:722` | 4 | `/**` Escolhe a melhor forma de uma busca de candidatas respeitando truncamento. |
+| `symmath::choose_best` (Expression · 3 param) | `src/algebra/simplify.cpp:716` | 6 | `/**` Escolhe a melhor candidata ordenada registrando a decisão de tracing. |
+| `symmath::choose_searched` (Expression · 2 param) | `src/algebra/simplify.cpp:729` | 4 | `/**` Escolhe a melhor forma de uma busca de candidatas respeitando truncamento. |
 | `symmath::coeff_add` (Coeff · 2 param) | `src/algebra/groebner.cpp:83` | 11 | `/**` Soma dois coeficientes no corpo vigente de cada um. |
 | `symmath::coeff_div` (Coeff · 2 param) | `src/algebra/groebner.cpp:167` | 1 | `/**` Divide dois coeficientes multiplicando pelo inverso do divisor. |
 | `symmath::coeff_equal` (bool · 2 param) | `src/algebra/groebner.cpp:174` | 3 | `/**` Testa se dois coeficientes são iguais no corpo vigente. |
@@ -303,7 +315,7 @@
 | `symmath::coeff_inv` (Coeff · 1 param) | `src/algebra/groebner.cpp:143` | 17 | `/**` Calcula o inverso de um coeficiente no corpo vigente. |
 | `symmath::coeff_mul` (Coeff · 2 param) | `src/algebra/groebner.cpp:115` | 22 | `/**` Multiplica dois coeficientes no corpo vigente. |
 | `symmath::coeff_neg` (Coeff · 1 param) | `src/algebra/groebner.cpp:100` | 8 | `/**` Nega um coeficiente no corpo vigente. |
-| `symmath::coeff_to_expression` (Expression · 1 param) | `src/algebra/groebner.cpp:690` | 5 | `/**` Renderiza um coeficiente interno como expressão. |
+| `symmath::coeff_to_expression` (Expression · 1 param) | `src/algebra/groebner.cpp:738` | 5 | `/**` Renderiza um coeficiente interno como expressão. |
 | `symmath::coefficient` (std::optional<Expression> · 2 param) | `src/algebra/polynomial.cpp:628` | 3 | `/**` Obtém o coeficiente da ordem 1 em uma variável delegando à sobrecarga com ordem explícita. |
 | `symmath::coefficient` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:639` | 9 | `/**` Obtém o coeficiente da ordem exata n em uma variável. |
 | `symmath::coefficient_list` (std::vector<Expression> · 2 param) | `src/algebra/polynomial.cpp:655` | 19 | `/**` Lista os coeficientes de um polinômio univariado em ordem crescente de expoente. |
@@ -311,171 +323,185 @@
 | `symmath::collapse_zero_im` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:243` | 7 | `/**` Colapsa um Complex com parte imaginária literal zero para sua parte real. |
 | `symmath::collect` (Expression · 2 param) | `src/algebra/polynomial.cpp:473` | 3 | `/**` Coleta termos de uma expressão pela variável indicada. |
 | `symmath::collect` (Expression · 2 param) | `src/algebra/polynomial.cpp:596` | 4 | `/**` Coleta termos de uma expressão pelas variáveis indicadas. |
-| `symmath::collect_canonical_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:42` | 10 | `/**` Aplica a canonicalização polinomial como transformação de simplificação. |
+| `symmath::collect_canonical_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:44` | 10 | `/**` Aplica a canonicalização polinomial como transformação de simplificação. |
 | `symmath::collect_internal` (CollectResult · 2 param) | `src/algebra/polynomial.cpp:544` | 26 | `/**` Aplica a coleta sucessivamente pelas variáveis indicadas registrando o motivo de ausência. |
 | `symmath::collect_powers` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:507` | 17 | `/**` Agrupa os termos de um polinômio por potência de uma variável. |
-| `symmath::collect_product_factors` (void · 2 param) | `src/algebra/rational_reduce.cpp:33` | 24 | `/**` Percorre os fatores de um produto separando denominadores e fragmentos. |
+| `symmath::collect_product_factors` (void · 2 param) | `src/algebra/rational_reduce.cpp:33` | 100 | `/**` Percorre os fatores de um produto separando denominadores e fragmentos. |
 | `symmath::collect_report` (FrontierReport · 2 param) | `src/algebra/polynomial.cpp:607` | 3 | `/**` Relata a coleta por uma variável com canal estruturado de recusa. |
 | `symmath::collect_report` (FrontierReport · 2 param) | `src/algebra/polynomial.cpp:617` | 4 | `/**` Relata a coleta pelas variáveis indicadas com canal estruturado de recusa. |
-| `symmath::collect_trig_factors` (void · 4 param) | `src/algebra/trigonometric.cpp:853` | 8 | `/**` Monta as peças fatoradas em ordem determinística. |
+| `symmath::collect_trig_factors` (void · 4 param) | `src/algebra/trigonometric.cpp:974` | 8 | `/**` Monta as peças fatoradas em ordem determinística. |
 | `symmath::collected_term` (std::optional<Expression> · 5 param) | `src/algebra/polynomial.cpp:486` | 13 | `/**` Monta o termo de uma potência de variável com seu coeficiente K. |
-| `symmath::combine_piecewise` (std::vector<PwCase> · 2 param) | `src/algebra/expand.cpp:542` | 16 | `/**` Combina dois Piecewise por produto cartesiano de casos. |
-| `symmath::combine_powers` (Expression · 2 param) | `src/algebra/expand.cpp:228` | 90 | `/**` Funde potências da mesma base somando ou multiplicando expoentes gerais. |
-| `symmath::complex_abs` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:489` | 18 | `/**` Calcula o módulo de um valor em Q(i) ou racional. |
-| `symmath::complex_abs_report` (FrontierReport · 1 param) | `src/algebra/complex.cpp:513` | 7 | `/**` Relata o módulo com canal estruturado de recusa. |
-| `symmath::complex_conjugate` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:447` | 23 | `/**` Conjuga um valor literal ou distribuível em Q(i). |
-| `symmath::complex_conjugate_report` (FrontierReport · 1 param) | `src/algebra/complex.cpp:476` | 7 | `/**` Relata o conjugado com canal estruturado de recusa. |
-| `symmath::complex_expand` (Expression · 1 param) | `src/algebra/complex.cpp:424` | 5 | `/**` Expande uma expressão tratando os componentes como complexos exatos em Q(i). |
-| `symmath::complex_expand` (Expression · 2 param) | `src/algebra/complex.cpp:436` | 5 | `/**` Expande uma expressão como complexo exato em Q(i) sob hipóteses. |
-| `symmath::compute_basis` (BasisOutcome · 2 param) | `src/algebra/groebner.cpp:765` | 130 | `/**` Computa a base de Groebner reduzida mônica dos polinômios internos dados pelo algoritmo de Buchberger. |
-| `symmath::condition_collapsed` (bool · 1 param) | `src/algebra/structural.cpp:142` | 7 | `/**` Testa se uma condição Nonzero colapsa a zero sob canonicalização. |
-| `symmath::contains_imaginary` (bool · 1 param) | `src/algebra/trigonometric.cpp:588` | 5 | `/**` Testa se um expoente contém o token imaginário i. |
-| `symmath::contains_undetermined_zero_power` (bool · 2 param) | `src/algebra/simplify.cpp:94` | 17 | `/**` Detecta potência zero indeterminada com símbolo livre na base. |
+| `symmath::combine_piecewise` (std::vector<PwCase> · 2 param) | `src/algebra/expand.cpp:952` | 16 | `/**` Combina dois Piecewise por produto cartesiano de casos. |
+| `symmath::combine_powers` (Expression · 2 param) | `src/algebra/expand.cpp:392` | 154 | `/**` Funde potências da mesma base somando ou multiplicando expoentes gerais. |
+| `symmath::complex_abs` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:537` | 18 | `/**` Calcula o módulo de um valor em Q(i) ou racional. |
+| `symmath::complex_abs_report` (FrontierReport · 1 param) | `src/algebra/complex.cpp:561` | 7 | `/**` Relata o módulo com canal estruturado de recusa. |
+| `symmath::complex_conjugate` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:492` | 26 | `/**` Conjuga um valor literal ou distribuível em Q(i). |
+| `symmath::complex_conjugate_report` (FrontierReport · 1 param) | `src/algebra/complex.cpp:524` | 7 | `/**` Relata o conjugado com canal estruturado de recusa. |
+| `symmath::complex_expand` (Expression · 1 param) | `src/algebra/complex.cpp:469` | 5 | `/**` Expande uma expressão tratando os componentes como complexos exatos em Q(i). |
+| `symmath::complex_expand` (Expression · 2 param) | `src/algebra/complex.cpp:481` | 5 | `/**` Expande uma expressão como complexo exato em Q(i) sob hipóteses. |
+| `symmath::compute_basis` (BasisOutcome · 2 param) | `src/algebra/groebner.cpp:813` | 130 | `/**` Computa a base de Groebner reduzida mônica dos polinômios internos dados pelo algoritmo de Buchberger. |
+| `symmath::condition_collapsed` (bool · 1 param) | `src/algebra/structural.cpp:308` | 7 | `/**` Testa se uma condição Nonzero colapsa a zero sob canonicalização. |
+| `symmath::contains_imaginary` (bool · 1 param) | `src/algebra/trigonometric.cpp:679` | 5 | `/**` Testa se um expoente contém o token imaginário i. |
+| `symmath::contains_undetermined_zero_power` (bool · 2 param) | `src/algebra/simplify.cpp:96` | 17 | `/**` Detecta potência zero indeterminada com símbolo livre na base. |
 | `symmath::content_expression` (Expression · 1 param) | `src/algebra/factor.cpp:36` | 3 | `/**` Constrói a expressão racional de um conteúdo de Gauss. |
-| `symmath::cost_sortable` (bool · 2 param) | `src/algebra/simplify.cpp:576` | 3 | `/**` Testa se o custo de uma forma é válido para ordenação. |
-| `symmath::cover_result_denominators` (Assumptions · 2 param) | `src/algebra/structural.cpp:176` | 9 | `/**` Registra Nonzero dos denominadores novos introduzidos pela substituição. |
+| `symmath::cost_sortable` (bool · 2 param) | `src/algebra/simplify.cpp:578` | 3 | `/**` Testa se o custo de uma forma é válido para ordenação. |
+| `symmath::cover_result_denominators` (Assumptions · 2 param) | `src/algebra/structural.cpp:342` | 9 | `/**` Registra Nonzero dos denominadores novos introduzidos pela substituição. |
 | `symmath::cover_up_residue` (std::optional<Rational> · 5 param) | `src/algebra/rational.cpp:285` | 14 | `/**` Calcula o resíduo de um polo por cobertura. |
-| `symmath::decompose_fraction` (std::optional<std::pair<Expression, Expression>> · 1 param) | `src/algebra/parity.cpp:26` | 39 | `/**` Decompõe uma forma já normalizada em numerador e denominador. |
-| `symmath::default_rewrite_functors` (std::vector<RewriteFunctor> · 1 param) | `src/algebra/simplify.cpp:747` | 3 | `/**` Lista as transformações predefinidas por escopo na representação leve. |
-| `symmath::default_rewrite_functors_cached` (const std::vector<RewriteFunctor>& · 1 param) | `src/algebra/simplify.cpp:605` | 16 | `/**` Obtém o preset de transformações por escopo em cache estático. |
-| `symmath::default_transformations` (std::vector<ExprFunction> · 1 param) | `src/algebra/simplify.cpp:767` | 11 | `/**` Lista as transformações predefinidas por escopo na representação legada. |
+| `symmath::decompose_fraction` (std::optional<std::pair<Expression, Expression>> · 1 param) | `src/algebra/parity.cpp:27` | 40 | `/**` Decompõe uma forma já normalizada em numerador e denominador. |
+| `symmath::default_rewrite_functors` (std::vector<RewriteFunctor> · 1 param) | `src/algebra/simplify.cpp:754` | 3 | `/**` Lista as transformações predefinidas por escopo na representação leve. |
+| `symmath::default_rewrite_functors_cached` (const std::vector<RewriteFunctor>& · 1 param) | `src/algebra/simplify.cpp:607` | 16 | `/**` Obtém o preset de transformações por escopo em cache estático. |
+| `symmath::default_transformations` (std::vector<ExprFunction> · 1 param) | `src/algebra/simplify.cpp:774` | 11 | `/**` Lista as transformações predefinidas por escopo na representação legada. |
 | `symmath::degree` (DegreeResult · 2 param) | `src/algebra/polynomial.cpp:743` | 13 | `/**` Obtém o grau de uma expressão em uma variável como resultado triestado. |
-| `symmath::denominator` (Expression · 1 param) | `src/algebra/structural.cpp:246` | 4 | `/**` Obtém o denominador da fração canônica de uma expressão. |
+| `symmath::denominator` (Expression · 1 param) | `src/algebra/structural.cpp:412` | 4 | `/**` Obtém o denominador da fração canônica de uma expressão. |
 | `symmath::denominator_shape` (std::optional<DenominatorShape> · 4 param) | `src/algebra/rational.cpp:243` | 9 | `/**` Analisa a forma de denominador preferindo a forma estrutural e tentando fatoração sobre Q. |
-| `symmath::distribute_add` (Expression · 2 param) | `src/algebra/expand.cpp:514` | 7 | `/**` Distribui uma soma sobre os casos de um Piecewise. |
-| `symmath::distribute_conjugate` (std::optional<Expression> · 2 param) | `src/algebra/complex.cpp:406` | 10 | `/**` Distribui o conjugado sobre um contêiner n-ário exigindo todos os operandos redutíveis. |
-| `symmath::distribute_mul` (Expression · 2 param) | `src/algebra/expand.cpp:528` | 7 | `/**` Distribui um produto sobre os casos de um Piecewise. |
-| `symmath::distribute_sums` (std::vector<Expression> · 2 param) | `src/algebra/rational_reduce.cpp:64` | 26 | `/**` Distribui produtos sobre somas até folhas puras de produto. |
+| `symmath::distribute_add` (Expression · 2 param) | `src/algebra/expand.cpp:924` | 7 | `/**` Distribui uma soma sobre os casos de um Piecewise. |
+| `symmath::distribute_conjugate` (std::optional<Expression> · 2 param) | `src/algebra/complex.cpp:451` | 10 | `/**` Distribui o conjugado sobre um contêiner n-ário exigindo todos os operandos redutíveis. |
+| `symmath::distribute_mul` (Expression · 2 param) | `src/algebra/expand.cpp:938` | 7 | `/**` Distribui um produto sobre os casos de um Piecewise. |
+| `symmath::distribute_sums` (std::vector<Expression> · 2 param) | `src/algebra/rational_reduce.cpp:140` | 103 | `/**` Distribui produtos sobre somas até folhas puras de produto. |
 | `symmath::divide_full` (std::pair<std::optional<Expression>, std::optional<Expression>> · 3 param) | `src/algebra/polynomial.cpp:442` | 22 | `/**` Executa a divisão euclidiana completa de dois polinômios na variável indicada. |
 | `symmath::domain_restrictions` (std::vector<DomainRestriction> · 1 param) | `src/algebra/rational.cpp:542` | 13 | `/**` Lista as restrições de domínio explícitas de uma expressão. |
-| `symmath::ef::DivisorCursor::next` (std::optional<long long> · 0 param) | `src/algebra/expand_factor_detail.cpp:303` | 18 | `/**` Emite o próximo divisor gerado pelo fluxo de divisores. |
-| `symmath::ef::DivisorCursor::rewind` (void · 0 param) | `src/algebra/expand_factor_detail.cpp:297` | 1 | `/**` Rebobina o fluxo de divisores ao prefixo já gerado sem regenerar. |
-| `symmath::ef::DivisorCursor::start` (void · 1 param) | `src/algebra/expand_factor_detail.cpp:284` | 8 | `/**` Reinicia o fluxo preguiçoso de divisores para um novo valor. |
-| `symmath::ef::candidate_cap_crossed` (bool · 2 param) | `src/algebra/expand_factor_detail.cpp:341` | 4 | `/**` Testa se o produto dos prefixos de divisores cruza o teto de candidatos. |
-| `symmath::ef::canon_from_dense` (CanonPoly · 2 param) | `src/algebra/expand_factor_detail.cpp:243` | 9 | `/**` Converte um vetor denso de coeficientes em polinômio canônico univariado. |
-| `symmath::ef::content_of` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:674` | 11 | `/**` Calcula o conteúdo de Gauss de um polinômio canônico. |
+| `symmath::ef::DivisorCursor::next` (std::optional<long long> · 0 param) | `src/algebra/expand_factor_detail.cpp:305` | 18 | `/**` Emite o próximo divisor gerado pelo fluxo de divisores. |
+| `symmath::ef::DivisorCursor::rewind` (void · 0 param) | `src/algebra/expand_factor_detail.cpp:299` | 1 | `/**` Rebobina o fluxo de divisores ao prefixo já gerado sem regenerar. |
+| `symmath::ef::DivisorCursor::start` (void · 1 param) | `src/algebra/expand_factor_detail.cpp:286` | 8 | `/**` Reinicia o fluxo preguiçoso de divisores para um novo valor. |
+| `symmath::ef::candidate_cap_crossed` (bool · 2 param) | `src/algebra/expand_factor_detail.cpp:343` | 4 | `/**` Testa se o produto dos prefixos de divisores cruza o teto de candidatos. |
+| `symmath::ef::canon_from_dense` (CanonPoly · 2 param) | `src/algebra/expand_factor_detail.cpp:245` | 9 | `/**` Converte um vetor denso de coeficientes em polinômio canônico univariado. |
+| `symmath::ef::content_of` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:677` | 11 | `/**` Calcula o conteúdo de Gauss de um polinômio canônico. |
 | `symmath::ef::content_of` (Rational · 1 param) | `src/algebra/expand_factor_detail.hpp:56` | 1 | `/**` Calcula o conteúdo de Gauss de um polinômio canônico. |
-| `symmath::ef::diff_minus` (CanonPoly · 1 param) | `src/algebra/expand_factor_detail.cpp:548` | 6 | `/**` Monta a diferença dos quadrados correspondentes a um par de diferença de quadrados. |
-| `symmath::ef::diff_plus` (CanonPoly · 1 param) | `src/algebra/expand_factor_detail.cpp:536` | 6 | `/**` Monta a soma dos quadrados correspondentes a um par de diferença de quadrados. |
+| `symmath::ef::diff_minus` (CanonPoly · 1 param) | `src/algebra/expand_factor_detail.cpp:550` | 6 | `/**` Monta a diferença dos quadrados correspondentes a um par de diferença de quadrados. |
+| `symmath::ef::diff_plus` (CanonPoly · 1 param) | `src/algebra/expand_factor_detail.cpp:538` | 6 | `/**` Monta a soma dos quadrados correspondentes a um par de diferença de quadrados. |
 | `symmath::ef::distinct_atoms` (std::vector<std::pair<AtomId, long long>> · 1 param) | `src/algebra/expand_factor_detail.cpp:197` | 12 | `/**` Lista os átomos distintos de um polinômio canônico com seus graus. |
-| `symmath::ef::divide_linear` (bool · 4 param) | `src/algebra/expand_factor_detail.cpp:456` | 20 | `/**` Divide sinteticamente um polinômio pelo fator linear q*x - p. |
-| `symmath::ef::factorize` (std::optional<FactorResult> · 3 param) | `src/algebra/expand_factor_detail.cpp:752` | 25 | `/**` Fatora um polinômio canônico sobre Q por conteúdo, raízes racionais e diferença de quadrados. |
+| `symmath::ef::divide_linear` (bool · 4 param) | `src/algebra/expand_factor_detail.cpp:458` | 20 | `/**` Divide sinteticamente um polinômio pelo fator linear q*x - p. |
+| `symmath::ef::factorize` (std::optional<FactorResult> · 3 param) | `src/algebra/expand_factor_detail.cpp:755` | 25 | `/**` Fatora um polinômio canônico sobre Q por conteúdo, raízes racionais e diferença de quadrados. |
 | `symmath::ef::factorize` (std::optional<FactorResult> · 3 param) | `src/algebra/expand_factor_detail.hpp:99` | 2 | `/**` Fatora um polinômio canônico sobre Q. |
-| `symmath::ef::fail_scan` (void · 3 param) | `src/algebra/expand_factor_detail.cpp:330` | 4 | `/**` Finaliza uma interrupção de varredura pelos canais de truncamento e motivo nomeado. |
-| `symmath::ef::find_rational_root` (bool · 6 param) | `src/algebra/expand_factor_detail.cpp:418` | 29 | `/**` Procura uma raiz racional de um polinômio univariado pelo teorema da raiz racional. |
+| `symmath::ef::fail_scan` (void · 3 param) | `src/algebra/expand_factor_detail.cpp:332` | 4 | `/**` Finaliza uma interrupção de varredura pelos canais de truncamento e motivo nomeado. |
+| `symmath::ef::find_rational_root` (bool · 6 param) | `src/algebra/expand_factor_detail.cpp:420` | 29 | `/**` Procura uma raiz racional de um polinômio univariado pelo teorema da raiz racional. |
 | `symmath::ef::leader_is_replaced_by` (bool · 2 param) | `src/algebra/expand_factor_detail.cpp:145` | 10 | `/**` Testa se um termo candidato substitui o líder atual na ordem local. |
-| `symmath::ef::linear_piece` (CanonPoly · 3 param) | `src/algebra/expand_factor_detail.cpp:564` | 6 | `/**` Constrói a peça linear inteira primitiva q·x − p. |
+| `symmath::ef::linear_piece` (CanonPoly · 3 param) | `src/algebra/expand_factor_detail.cpp:566` | 6 | `/**` Constrói a peça linear inteira primitiva q·x − p. |
 | `symmath::ef::mark_abort` (void · 2 param) | `src/algebra/expand_factor_detail.cpp:100` | 3 | `/**` Registra o primeiro motivo nomeado de interrupção de varredura. |
-| `symmath::ef::merge_multiplicities` (std::vector<FactorPiece> · 1 param) | `src/algebra/expand_factor_detail.cpp:656` | 10 | `/**` Mescla peças fatoradas idênticas somando suas multiplicidades. |
+| `symmath::ef::merge_multiplicities` (std::vector<FactorPiece> · 1 param) | `src/algebra/expand_factor_detail.cpp:659` | 10 | `/**` Mescla peças fatoradas idênticas somando suas multiplicidades. |
 | `symmath::ef::mono_degree` (long long · 1 param) | `src/algebra/expand_factor_detail.cpp:133` | 5 | `/**` Calcula o grau total de um monômio somando seus expoentes. |
 | `symmath::ef::negate_poly` (CanonPoly · 1 param) | `src/algebra/expand_factor_detail.cpp:122` | 5 | `/**` Nega todos os coeficientes de um polinômio canônico. |
-| `symmath::ef::normalize` (std::optional<NormalizedPolynomial> · 2 param) | `src/algebra/expand_factor_detail.cpp:722` | 8 | `/**` Canonicaliza uma expressão em polinômio com registro de átomos. |
+| `symmath::ef::normalize` (std::optional<NormalizedPolynomial> · 2 param) | `src/algebra/expand_factor_detail.cpp:725` | 8 | `/**` Canonicaliza uma expressão em polinômio com registro de átomos. |
 | `symmath::ef::normalize` (std::optional<NormalizedPolynomial> · 2 param) | `src/algebra/expand_factor_detail.hpp:41` | 1 | `/**` Canonicaliza uma expressão em polinômio canônico com registro de átomos. |
-| `symmath::ef::rebuild` (Expression · 2 param) | `src/algebra/expand_factor_detail.cpp:737` | 6 | `/**` Reconstrói a expressão concreta de um polinômio canônico por grau decrescente. |
+| `symmath::ef::rebuild` (Expression · 2 param) | `src/algebra/expand_factor_detail.cpp:740` | 6 | `/**` Reconstrói a expressão concreta de um polinômio canônico por grau decrescente. |
 | `symmath::ef::rebuild` (Expression · 2 param) | `src/algebra/expand_factor_detail.hpp:49` | 1 | `/**` Reconstrói a expressão concreta de um polinômio canônico. |
-| `symmath::ef::reciprocal` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:704` | 1 | `/**` Calcula o inverso multiplicativo de um racional. |
+| `symmath::ef::reciprocal` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:707` | 1 | `/**` Calcula o inverso multiplicativo de um racional. |
 | `symmath::ef::reciprocal` (Rational · 1 param) | `src/algebra/expand_factor_detail.hpp:70` | 1 | `/**` Calcula o inverso multiplicativo de um racional. |
 | `symmath::ef::reciprocal_of` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:110` | 1 | `/**` Calcula o inverso multiplicativo de um racional. |
-| `symmath::ef::recurse_factor` (void · 7 param) | `src/algebra/expand_factor_detail.cpp:632` | 18 | `/**` Fatora recursivamente um polinômio por univariada ou diferença de quadrados. |
+| `symmath::ef::recurse_factor` (void · 7 param) | `src/algebra/expand_factor_detail.cpp:635` | 18 | `/**` Fatora recursivamente um polinômio por univariada ou diferença de quadrados. |
 | `symmath::ef::rr` (Rational · 1 param) | `src/algebra/expand_factor_detail.cpp:92` | 1 | `/**` Constrói um Rational a partir de um inteiro. |
-| `symmath::ef::run_sign_pass` (RootScanVerdict · 9 param) | `src/algebra/expand_factor_detail.cpp:361` | 45 | `//` Executa uma passada de sinal sobre os fluxos de divisores preservando a ordem legada. |
-| `symmath::ef::scale_coefficient` (Rational · 2 param) | `src/algebra/expand_factor_detail.cpp:712` | 3 | `/**` Escala um coeficiente racional por um fator racional. |
+| `symmath::ef::run_sign_pass` (RootScanVerdict · 9 param) | `src/algebra/expand_factor_detail.cpp:363` | 45 | `//` Executa uma passada de sinal sobre os fluxos de divisores preservando a ordem legada. |
+| `symmath::ef::scale_coefficient` (Rational · 2 param) | `src/algebra/expand_factor_detail.cpp:715` | 3 | `/**` Escala um coeficiente racional por um fator racional. |
 | `symmath::ef::scale_coefficient` (Rational · 2 param) | `src/algebra/expand_factor_detail.hpp:77` | 1 | `/**` Escala um coeficiente racional por um fator racional. |
-| `symmath::ef::scale_poly` (CanonPoly · 2 param) | `src/algebra/expand_factor_detail.cpp:692` | 5 | `/**` Escala todos os coeficientes de um polinômio canônico. |
+| `symmath::ef::scale_poly` (CanonPoly · 2 param) | `src/algebra/expand_factor_detail.cpp:695` | 5 | `/**` Escala todos os coeficientes de um polinômio canônico. |
 | `symmath::ef::scale_poly` (CanonPoly · 2 param) | `src/algebra/expand_factor_detail.hpp:63` | 1 | `/**` Escala todos os coeficientes de um polinômio canônico por um fator racional. |
 | `symmath::ef::scan_work_spend` (bool · 2 param) | `src/algebra/expand_factor_detail.cpp:79` | 5 | `/**` Desconta unidades de trabalho de uma varredura de fatoração respeitando o limite da conta. |
 | `symmath::ef::select_leader` (std::optional<CanonPoly::value_type> · 1 param) | `src/algebra/expand_factor_detail.cpp:161` | 7 | `/**` Seleciona o monômio líder de um polinômio canônico pela ordem local de grau descendente. |
 | `symmath::ef::split_content_and_primitive` (std::pair<Rational, CanonPoly> · 1 param) | `src/algebra/expand_factor_detail.cpp:174` | 11 | `/**` Separa um polinômio canônico em conteúdo de Gauss e parte primitiva com líder positivo. |
-| `symmath::ef::square_monomial` (std::optional<std::pair<MonoKey, Rational>> · 2 param) | `src/algebra/expand_factor_detail.cpp:492` | 11 | `/**` Extrai a raiz quadrada exata de um monômio quando expoentes e coeficiente são quadrados perfeitos. |
-| `symmath::ef::strip_trailing_zeros` (void · 1 param) | `src/algebra/expand_factor_detail.cpp:258` | 3 | `/**` Remove coeficientes nulos do fim de um vetor denso de coeficientes. |
-| `symmath::ef::to_dense` (bool · 3 param) | `src/algebra/expand_factor_detail.cpp:217` | 19 | `/**` Projeta um polinômio canônico univariado em vetor denso de coeficientes. |
-| `symmath::ef::try_diff_squares` (std::optional<SquarePair> · 1 param) | `src/algebra/expand_factor_detail.cpp:509` | 21 | `/**` Reconhece um polinômio de dois termos como diferença de quadrados perfeitos. |
-| `symmath::ef::univariate_factor` (void · 7 param) | `src/algebra/expand_factor_detail.cpp:582` | 38 | `/**` Fatora um polinômio univariado por raízes racionais acumulando as peças encontradas. |
-| `symmath::eliminate` (GroebnerResult · 5 param) | `src/algebra/groebner.cpp:1194` | 85 | `/**` Elimina variáveis calculando a base LEX sem as variáveis eliminadas. |
-| `symmath::euler_form` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:405` | 6 | `/**` Escreve seno ou cosseno por meio de exponenciais complexas de Euler. |
-| `symmath::evaluate_at_replacements` (std::vector<Expression> · 3 param) | `src/algebra/structural.cpp:340` | 20 | `/**` Avalia um alvo aplicando uma substituição por vez preservando posições. |
-| `symmath::even_exponent_at_least_two` (std::optional<long long> · 1 param) | `src/algebra/trigonometric.cpp:219` | 9 | `/**` Obtém um expoente inteiro par maior ou igual a dois de um nó Pow. |
+| `symmath::ef::square_monomial` (std::optional<std::pair<MonoKey, Rational>> · 2 param) | `src/algebra/expand_factor_detail.cpp:494` | 11 | `/**` Extrai a raiz quadrada exata de um monômio quando expoentes e coeficiente são quadrados perfeitos. |
+| `symmath::ef::strip_trailing_zeros` (void · 1 param) | `src/algebra/expand_factor_detail.cpp:260` | 3 | `/**` Remove coeficientes nulos do fim de um vetor denso de coeficientes. |
+| `symmath::ef::to_dense` (std::optional<std::vector<Rational>> · 2 param) | `src/algebra/expand_factor_detail.cpp:217` | 21 | `/**` Projeta um polinômio canônico univariado em vetor denso de coeficientes. |
+| `symmath::ef::try_diff_squares` (std::optional<SquarePair> · 1 param) | `src/algebra/expand_factor_detail.cpp:511` | 21 | `/**` Reconhece um polinômio de dois termos como diferença de quadrados perfeitos. |
+| `symmath::ef::univariate_factor` (void · 7 param) | `src/algebra/expand_factor_detail.cpp:584` | 39 | `/**` Fatora um polinômio univariado por raízes racionais acumulando as peças encontradas. |
+| `symmath::eliminate` (GroebnerResult · 5 param) | `src/algebra/groebner.cpp:1232` | 83 | `/**` Elimina variáveis calculando a base LEX sem as variáveis eliminadas. |
+| `symmath::euclidean_residue` (Integer · 2 param) | `src/algebra/expand.cpp:686` | 5 | `/**` Residuo euclidiano de um Integer em [0, p) (p > 0). |
+| `symmath::euler_form` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:477` | 6 | `/**` Escreve seno ou cosseno por meio de exponenciais complexas de Euler. |
+| `symmath::evaluate_at_replacements` (std::vector<Expression> · 3 param) | `src/algebra/structural.cpp:537` | 20 | `/**` Avalia um alvo aplicando uma substituição por vez preservando posições. |
+| `symmath::even_exponent_at_least_two` (std::optional<long long> · 1 param) | `src/algebra/trigonometric.cpp:263` | 9 | `/**` Obtém um expoente inteiro par maior ou igual a dois de um nó Pow. |
 | `symmath::exp_add_checked` (bool · 3 param) | `src/algebra/groebner.cpp:255` | 8 | `/**` Soma dois vetores de expoentes verificando overflow. |
 | `symmath::exp_divides` (bool · 2 param) | `src/algebra/groebner.cpp:270` | 5 | `/**` Testa se um vetor de expoentes divide outro componente a componente. |
 | `symmath::exp_equal` (bool · 2 param) | `src/algebra/groebner.cpp:304` | 1 | `/**` Testa se dois vetores de expoentes são iguais. |
 | `symmath::exp_lcm` (ExpVec · 2 param) | `src/algebra/groebner.cpp:294` | 5 | `/**` Calcula o mínimo múltiplo comum componente a componente de dois vetores de expoentes. |
-| `symmath::exp_pair` (Expression · 2 param) | `src/algebra/trigonometric.cpp:386` | 6 | `/**` Monta o par de exponenciais de um ângulo com soma ou diferença conforme o sinal alternante. |
+| `symmath::exp_pair` (Expression · 2 param) | `src/algebra/trigonometric.cpp:458` | 6 | `/**` Monta o par de exponenciais de um ângulo com soma ou diferença conforme o sinal alternante. |
 | `symmath::exp_quotient` (ExpVec · 2 param) | `src/algebra/groebner.cpp:282` | 5 | `/**` Calcula o quociente componente a componente de dois vetores de expoentes. |
-| `symmath::exp_to_trig` (Expression · 1 param) | `src/algebra/trigonometric.cpp:954` | 1 | `/**` Converte exponenciais em funções trigonométricas. |
-| `symmath::expand` (Expression · 2 param) | `src/algebra/expand.cpp:325` | 8 | `/**` Expande o nível superior de uma expressão. |
-| `symmath::expand` (Expression · 1 param) | `src/algebra/expand.cpp:339` | 1 | `/**` Expande o nível superior de uma expressão com hipóteses vazias. |
-| `symmath::expand_all` (Expression · 2 param) | `src/algebra/expand.cpp:347` | 3 | `/**` Expande recursivamente todas as subestruturas sob hipóteses. |
-| `symmath::expand_all` (Expression · 1 param) | `src/algebra/expand.cpp:356` | 3 | `/**` Expande recursivamente todas as subestruturas com hipóteses vazias. |
-| `symmath::expand_all_report` (FrontierReport · 2 param) | `src/algebra/expand.cpp:387` | 5 | `/**` Relata a expansão recursiva sob hipóteses com canal estruturado de recusa. |
-| `symmath::expand_all_report` (FrontierReport · 1 param) | `src/algebra/expand.cpp:398` | 3 | `/**` Relata a expansão recursiva com canal estruturado de recusa. |
-| `symmath::expand_binomial_pow` (std::optional<Expression> · 3 param) | `src/algebra/expand.cpp:31` | 25 | `/**` Expande (a + resto)^n por binômio de Newton quando o canon recusa a base. |
-| `symmath::expand_children` (Expression · 2 param) | `src/algebra/expand.cpp:63` | 81 | `/**` Expande os filhos de um nó preservando apenas cabeças Add, Mul e Pow. |
-| `symmath::expand_node` (Expression · 2 param) | `src/algebra/expand.cpp:151` | 68 | `/**` Expande uma expressão bottom-up aplicando a expansão canônica no nó remontado. |
-| `symmath::expand_report` (FrontierReport · 2 param) | `src/algebra/expand.cpp:366` | 5 | `/**` Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa. |
-| `symmath::expand_report` (FrontierReport · 1 param) | `src/algebra/expand.cpp:377` | 3 | `/**` Relata a expansão de nível superior com canal estruturado de recusa. |
-| `symmath::expand_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:66` | 3 | `/**` Aplica a expansão como transformação de simplificação. |
-| `symmath::expand_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:197` | 14 | `/**` Expande recursivamente uma árvore aplicando a regra de adição aos nós reconstruídos. |
+| `symmath::exp_to_trig` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1075` | 1 | `/**` Converte exponenciais em funções trigonométricas. |
+| `symmath::expand` (Expression · 2 param) | `src/algebra/expand.cpp:558` | 24 | ↪ doc na declaração (header) |
+| `symmath::expand` (Expression · 1 param) | `src/algebra/expand.cpp:588` | 1 | `/**` Expande o nível superior de uma expressão com hipóteses vazias. |
+| `symmath::expand` (Expression · 2 param) | `src/algebra/expand.cpp:808` | 3 | `/**` Expande sobre Q e reduz os coeficientes modulo o primo `p`. |
+| `symmath::expand_all` (Expression · 2 param) | `src/algebra/expand.cpp:596` | 3 | `/**` Expande recursivamente todas as subestruturas sob hipóteses. |
+| `symmath::expand_all` (Expression · 1 param) | `src/algebra/expand.cpp:605` | 3 | `/**` Expande recursivamente todas as subestruturas com hipóteses vazias. |
+| `symmath::expand_all_report` (FrontierReport · 2 param) | `src/algebra/expand.cpp:636` | 5 | `/**` Relata a expansão recursiva sob hipóteses com canal estruturado de recusa. |
+| `symmath::expand_all_report` (FrontierReport · 1 param) | `src/algebra/expand.cpp:647` | 3 | `/**` Relata a expansão recursiva com canal estruturado de recusa. |
+| `symmath::expand_binomial_pow` (std::optional<Expression> · 3 param) | `src/algebra/expand.cpp:32` | 25 | `/**` Expande (a + resto)^n por binômio de Newton quando o canon recusa a base. |
+| `symmath::expand_children` (Expression · 2 param) | `src/algebra/expand.cpp:131` | 129 | `/**` Expande os filhos de um nó preservando apenas cabeças Add, Mul e Pow. |
+| `symmath::expand_half_integer_power` (std::optional<Expression> · 3 param) | `src/algebra/expand.cpp:83` | 13 | `//` [C-F08] Potência de meia-inteiro sobre Add: (u)^(n+1/2) = (u)^n · (u)^(1/2) |
+| `symmath::expand_log` (Expression · 2 param) | `src/algebra/expand.cpp:1168` | 20 | `//` [C-F09] expand_log: percorre a árvore decompondo Log sob hipóteses de |
+| `symmath::expand_node` (Expression · 2 param) | `src/algebra/expand.cpp:267` | 116 | `/**` Expande uma expressão bottom-up aplicando a expansão canônica no nó remontado. |
+| `symmath::expand_power_base` (std::optional<Expression> · 3 param) | `src/algebra/expand.cpp:97` | 27 | ⚠️ **sem doc** |
+| `symmath::expand_power_base_reciprocal` (std::optional<Expression> · 3 param) | `src/algebra/expand.cpp:69` | 10 | `/**` [C-F07] `expand_power_base`: distribui potência sobre a BASE. |
+| `symmath::expand_report` (FrontierReport · 2 param) | `src/algebra/expand.cpp:615` | 5 | `/**` Relata a expansão de nível superior sob hipóteses com canal estruturado de recusa. |
+| `symmath::expand_report` (FrontierReport · 1 param) | `src/algebra/expand.cpp:626` | 3 | `/**` Relata a expansão de nível superior com canal estruturado de recusa. |
+| `symmath::expand_report` (FrontierReport · 2 param) | `src/algebra/expand.cpp:781` | 20 | `/**` Relata a expansão módulo primo com canal estruturado de recusa. |
+| `symmath::expand_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:68` | 3 | `/**` Aplica a expansão como transformação de simplificação. |
+| `symmath::expand_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:190` | 65 | `/**` Expande recursivamente uma árvore aplicando a regra de adição aos nós reconstruídos. |
 | `symmath::exponent` (std::optional<Expression> · 2 param) | `src/algebra/polynomial.cpp:729` | 7 | `/**` Obtém o expoente máximo de uma variável na expressão. |
 | `symmath::exponent_of_variable` (long long · 2 param) | `src/algebra/polynomial.cpp:157` | 5 | `/**` Obtém o expoente de uma variável em um monômio. |
-| `symmath::exponential_conversion` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:429` | 82 | `/**` Converte um nó de função trigonométrica ou hiperbólica em sua forma exponencial. |
-| `symmath::extract_level` (bool · 6 param) | `src/algebra/groebner.cpp:1664` | 68 | `/**` Extrai soluções descendo de idx = n-1 para 0 por gcd univariado. |
+| `symmath::exponential_conversion` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:501` | 71 | `/**` Converte um nó de função trigonométrica ou hiperbólica em sua forma exponencial. |
+| `symmath::extract_level` (bool · 6 param) | `src/algebra/groebner.cpp:1694` | 68 | `/**` Extrai soluções descendo de idx = n-1 para 0 por gcd univariado. |
 | `symmath::factor` (Expression · 2 param) | `src/algebra/factor.cpp:217` | 4 | `/**` Fatora um polinômio sobre Q sob hipóteses. |
 | `symmath::factor` (Expression · 1 param) | `src/algebra/factor.cpp:227` | 1 | `/**` Fatora um polinômio sobre Q com hipóteses vazias. |
 | `symmath::factor_complete` (Expression · 2 param) | `src/algebra/factor.cpp:254` | 6 | `/**` Fatora completamente um polinômio sobre Q sob hipóteses. |
 | `symmath::factor_complete` (Expression · 1 param) | `src/algebra/factor.cpp:266` | 3 | `/**` Fatora completamente um polinômio sobre Q com hipóteses vazias. |
-| `symmath::factor_content_and_primitive` (FactorTermsResult · 1 param) | `src/algebra/factor.cpp:307` | 12 | `/**` Separa o conteúdo de Gauss de um polinômio e sua parte primitiva. |
-| `symmath::factor_list` (std::vector<FactorEntry> · 1 param) | `src/algebra/factor.cpp:285` | 16 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade. |
+| `symmath::factor_content_and_primitive` (FactorTermsResult · 1 param) | `src/algebra/factor.cpp:341` | 12 | `/**` Separa o conteúdo de Gauss de um polinômio e sua parte primitiva. |
+| `symmath::factor_list` (std::vector<FactorEntry> · 1 param) | `src/algebra/factor.cpp:332` | 3 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade. |
+| `symmath::factor_list_report` (FactorListReport · 1 param) | `src/algebra/factor.cpp:287` | 38 | `/**` Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa. |
 | `symmath::factor_polynomial` (std::optional<Expression> · 4 param) | `src/algebra/factor.cpp:70` | 18 | `/**` Fatora um polinômio sobre Q nomeando ausência por domínio ou por interrupção. |
 | `symmath::factor_report` (FrontierReport · 2 param) | `src/algebra/factor.cpp:235` | 3 | `/**` Relata a fatoração sobre Q sob hipóteses. |
 | `symmath::factor_report` (FrontierReport · 1 param) | `src/algebra/factor.cpp:244` | 3 | `/**` Relata a fatoração sobre Q com hipóteses vazias. |
 | `symmath::factor_report_impl` (FrontierReport · 2 param) | `src/algebra/factor.cpp:95` | 17 | `/**` Relata a fatoração delegando a factor_polynomial e traduzindo a ausência nomeada. |
 | `symmath::factor_terms` (Expression · 2 param) | `src/algebra/factor.cpp:276` | 3 | `/**` Extrai os fatores que não dependem da variável indicada. |
 | `symmath::factor_terms_impl` (Expression · 3 param) | `src/algebra/factor.cpp:184` | 24 | `/**` Extrai conteúdo e potência mínima de uma variável da forma fatorada de um polinômio. |
-| `symmath::factor_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:74` | 3 | `/**` Aplica a fatoração sobre Q como transformação de simplificação. |
-| `symmath::first` (Result<Expression> · 1 param) | `src/algebra/structural.cpp:266` | 1 | `/**` Seleciona a primeira parte de uma expressão. |
+| `symmath::factor_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:76` | 3 | `/**` Aplica a fatoração sobre Q como transformação de simplificação. |
+| `symmath::filter_binder` (std::vector<Replacement> · 2 param) | `src/algebra/structural.cpp:93` | 7 | `/**` Substituições cuja origem não é o ligante (ocorrências livres no corpo). |
+| `symmath::first` (Result<Expression> · 1 param) | `src/algebra/structural.cpp:432` | 1 | `/**` Seleciona a primeira parte de uma expressão. |
 | `symmath::flat_real` (std::optional<Rational> · 1 param) | `src/algebra/complex.cpp:60` | 7 | `/**` Obtém a parte real achatada de um literal racional ou Complex com parte imaginária zero. |
-| `symmath::flatten_factors` (std::vector<Expression> · 1 param) | `src/algebra/trigonometric.cpp:581` | 1 | `/**` Declaração antecipada que achata um produto nos fatores diretos. |
-| `symmath::flatten_factors` (std::vector<Expression> · 1 param) | `src/algebra/trigonometric.cpp:620` | 5 | `/**` Achata um produto em sua lista de fatores. |
+| `symmath::flatten_factors` (std::vector<Expression> · 1 param) | `src/algebra/trigonometric.cpp:672` | 1 | `/**` Declaração antecipada que achata um produto nos fatores diretos. |
+| `symmath::flatten_factors` (std::vector<Expression> · 1 param) | `src/algebra/trigonometric.cpp:711` | 5 | `/**` Achata um produto em sua lista de fatores. |
 | `symmath::fold_add` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:187` | 11 | `/**` Fecha um nó Add cujos termos são todos literais em Q(i). |
 | `symmath::fold_mul` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:204` | 11 | `/**` Fecha um nó Mul cujos fatores são todos literais em Q(i). |
 | `symmath::fold_pow` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:221` | 16 | `/**` Fecha um nó Pow de base literal em Q(i) com expoente inteiro limitado. |
-| `symmath::fold_rational_power_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:58` | 3 | `/**` Dobra potências de base e expoente racionais exatos como transformação. |
+| `symmath::fold_rational_power_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:60` | 3 | `/**` Dobra potências de base e expoente racionais exatos como transformação. |
 | `symmath::frontier_collect` (FrontierReport · 2 param) | `src/algebra/polynomial.cpp:577` | 10 | `/**` Converte o resultado interno de coleta em relatório estruturado de recusa. |
 | `symmath::frontier_of` (FrontierReport · 1 param) | `src/algebra/rational.cpp:476` | 4 | `/**` Adapta um resultado rotulado ao canal público FrontierReport. |
-| `symmath::full_simplify` (Expression · 3 param) | `src/algebra/simplify.cpp:929` | 7 | `/**` Simplifica uma expressão em escopo estendido com opções explícitas. |
-| `symmath::full_simplify` (Expression · 2 param) | `src/algebra/simplify.cpp:943` | 3 | `/**` Simplifica uma expressão em escopo estendido sob hipóteses. |
-| `symmath::full_simplify` (Expression · 1 param) | `src/algebra/simplify.cpp:952` | 3 | `/**` Simplifica uma expressão em escopo estendido com hipóteses e opções padrão. |
-| `symmath::full_simplify_report` (FrontierReport · 2 param) | `src/algebra/simplify.cpp:1030` | 7 | `/**` Relata a simplificação em escopo estendido com canal estruturado de recusa. |
-| `symmath::function_expand` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1047` | 5 | `/**` Expande fórmulas de adição trigonométricas e distribui sobre a forma nova. |
+| `symmath::full_simplify` (Expression · 3 param) | `src/algebra/simplify.cpp:1036` | 7 | `/**` Simplifica uma expressão em escopo estendido com opções explícitas. |
+| `symmath::full_simplify` (Expression · 2 param) | `src/algebra/simplify.cpp:1050` | 3 | `/**` Simplifica uma expressão em escopo estendido sob hipóteses. |
+| `symmath::full_simplify` (Expression · 1 param) | `src/algebra/simplify.cpp:1059` | 3 | `/**` Simplifica uma expressão em escopo estendido com hipóteses e opções padrão. |
+| `symmath::full_simplify_report` (FrontierReport · 2 param) | `src/algebra/simplify.cpp:1149` | 7 | `/**` Relata a simplificação em escopo estendido com canal estruturado de recusa. |
+| `symmath::full_simplify_with_domain` (GuardedExpression · 3 param) | `src/algebra/simplify.cpp:1010` | 7 | `/**` Simplifica em escopo estendido com condições de domínio geradas e opções explícitas. |
+| `symmath::full_simplify_with_domain` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:1024` | 4 | `/**` Simplifica em escopo estendido com condições de domínio geradas e opções padrão. |
+| `symmath::function_expand` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1324` | 5 | `/**` Expande fórmulas de adição trigonométricas e distribui sobre a forma nova. |
+| `symmath::fuse_root_factors` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:1217` | 43 | `/**` Funde raízes quadradas positivas de um Mul em uma raiz do produto. |
 | `symmath::gcd_internal` (GcdResult · 2 param) | `src/algebra/polynomial.cpp:917` | 17 | `/**` Calcula o MDC polinomial escolhendo o domínio paramétrico ou univariado conforme os operandos. |
-| `symmath::groebner` (GroebnerResult · 5 param) | `src/algebra/groebner.cpp:1045` | 32 | `/**` Computa a base reduzida de Groebner de um conjunto de geradores. |
-| `symmath::groebner_compare_exponents` (int · 3 param) | `src/algebra/groebner.cpp:1288` | 18 | `/**` Compara dois vetores de expoentes segundo uma ordem monomial. |
-| `symmath::groebner_gf` (GroebnerDomain · 1 param) | `src/algebra/groebner.cpp:998` | 6 | `/**` Constrói o domínio de coeficientes sobre o corpo finito de característica indicada. |
-| `symmath::groebner_is_prime` (bool · 1 param) | `src/algebra/groebner.cpp:1010` | 7 | `/**` Testa se um valor inteiro é primo. |
-| `symmath::groebner_monic` (GroebnerExpressionResult · 3 param) | `src/algebra/groebner.cpp:1361` | 32 | `/**` Normaliza um polinômio dividindo pelo coeficiente líder. |
-| `symmath::groebner_order_name` (const char* · 1 param) | `src/algebra/groebner.cpp:977` | 8 | `/**` Devolve o nome estável da ordem monomial indicada. |
-| `symmath::groebner_qq` (GroebnerDomain · 0 param) | `src/algebra/groebner.cpp:990` | 1 | `/**` Constrói o domínio de coeficientes sobre os racionais. |
-| `symmath::groebner_s_polynomial` (GroebnerExpressionResult · 5 param) | `src/algebra/groebner.cpp:1403` | 44 | `/**` Calcula o S-polinômio de dois polinômios. |
-| `symmath::groebner_solve_system` (GroebnerSolveResult · 3 param) | `src/algebra/groebner.cpp:1742` | 89 | `/**` Resolve um sistema polinomial não-linear pela base LEX sobre QQ com substituição retroativa. |
-| `symmath::groebner_status_name` (const char* · 1 param) | `src/algebra/groebner.cpp:1023` | 12 | `/**` Devolve o nome estável do status de um cálculo de Groebner. |
-| `symmath::groebner_verification_name` (const char* · 1 param) | `src/algebra/groebner.cpp:1453` | 16 | `/**` Devolve o nome estável do veredito de verificação de base de Groebner. |
-| `symmath::groebner_verify` (GroebnerVerificationResult · 6 param) | `src/algebra/groebner.cpp:1480` | 120 | `/**` Verifica independentemente se um candidato é a base reduzida de Groebner dos geradores. |
-| `symmath::grow_children` (Expression · 2 param) | `src/algebra/complex.cpp:351` | 8 | `/**` Reconstrói um nó após expandir recursivamente todos os seus filhos. |
-| `symmath::guards_covered` (bool · 2 param) | `src/algebra/simplify.cpp:206` | 8 | `/**` Testa se todos os denominadores estruturais estão cobertos por hipóteses de não nulo ou positividade. |
-| `symmath::half_angle_power` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:235` | 96 | `/**` Reescreve potências pares de Sin, Cos, Sinh ou Cosh pela forma de meia potência. |
+| `symmath::generate_denominator_conditions` (Assumptions · 2 param) | `src/algebra/simplify.cpp:940` | 10 | `//` [C-F02] Gera Nonzero(d) para cada denominador de `expression` ainda não coberto |
+| `symmath::groebner` (GroebnerResult · 5 param) | `src/algebra/groebner.cpp:1089` | 30 | `/**` Computa a base reduzida de Groebner de um conjunto de geradores. |
+| `symmath::groebner_compare_exponents` (int · 3 param) | `src/algebra/groebner.cpp:1324` | 18 | `/**` Compara dois vetores de expoentes segundo uma ordem monomial. |
+| `symmath::groebner_gf` (GroebnerDomain · 1 param) | `src/algebra/groebner.cpp:1042` | 6 | `/**` Constrói o domínio de coeficientes sobre o corpo finito de característica indicada. |
+| `symmath::groebner_is_prime` (bool · 1 param) | `src/algebra/groebner.cpp:1054` | 7 | `/**` Testa se um valor inteiro é primo. |
+| `symmath::groebner_monic` (GroebnerExpressionResult · 3 param) | `src/algebra/groebner.cpp:1397` | 30 | `/**` Normaliza um polinômio dividindo pelo coeficiente líder. |
+| `symmath::groebner_order_name` (const char* · 1 param) | `src/algebra/groebner.cpp:1021` | 8 | `/**` Devolve o nome estável da ordem monomial indicada. |
+| `symmath::groebner_qq` (GroebnerDomain · 0 param) | `src/algebra/groebner.cpp:1034` | 1 | `/**` Constrói o domínio de coeficientes sobre os racionais. |
+| `symmath::groebner_s_polynomial` (GroebnerExpressionResult · 5 param) | `src/algebra/groebner.cpp:1437` | 42 | `/**` Calcula o S-polinômio de dois polinômios. |
+| `symmath::groebner_solve_system` (GroebnerSolveResult · 3 param) | `src/algebra/groebner.cpp:1772` | 90 | `/**` Resolve um sistema polinomial não-linear pela base LEX sobre QQ com substituição retroativa. |
+| `symmath::groebner_status_name` (const char* · 1 param) | `src/algebra/groebner.cpp:1067` | 12 | `/**` Devolve o nome estável do status de um cálculo de Groebner. |
+| `symmath::groebner_verification_name` (const char* · 1 param) | `src/algebra/groebner.cpp:1485` | 16 | `/**` Devolve o nome estável do veredito de verificação de base de Groebner. |
+| `symmath::groebner_verify` (GroebnerVerificationResult · 6 param) | `src/algebra/groebner.cpp:1512` | 118 | `/**` Verifica independentemente se um candidato é a base reduzida de Groebner dos geradores. |
+| `symmath::grow_children` (Expression · 2 param) | `src/algebra/complex.cpp:396` | 8 | `/**` Reconstrói um nó após expandir recursivamente todos os seus filhos. |
+| `symmath::guard_result` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:953` | 9 | `//` [C-F02] Fecha a guarda sobre a forma produzida: denominadores remanescentes |
+| `symmath::guards_covered` (bool · 2 param) | `src/algebra/simplify.cpp:208` | 8 | `/**` Testa se todos os denominadores estruturais estão cobertos por hipóteses de não nulo ou positividade. |
+| `symmath::half_angle_power` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:279` | 85 | `/**` Reescreve potências pares de Sin, Cos, Sinh ou Cosh pela forma de meia potência. |
 | `symmath::has_elementary_fn` (bool · 1 param) | `src/algebra/polynomial.cpp:69` | 6 | `/**` Testa se uma árvore contém nó de função elementar. |
-| `symmath::has_trig_surface` (bool · 1 param) | `src/algebra/trigonometric.cpp:767` | 7 | `/**` Testa se uma árvore contém alguma função da família trigonométrica em qualquer profundidade. |
-| `symmath::hypothesis_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:407` | 9 | `/**` Aplica as regras condicionais de radical, valor absoluto, paridade, periodicidade e identidades. |
-| `symmath::ideal_contains` (bool · 6 param) | `src/algebra/groebner.cpp:1176` | 8 | `/**` Testa se um polinômio pertence ao ideal pelo resto normal pela base. |
-| `symmath::identity_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:186` | 11 | `/**` Aplica identidades transcendentais e de Lambert como transformação. |
-| `symmath::imaginary_inverse` (Expression · 0 param) | `src/algebra/trigonometric.cpp:397` | 1 | `/**` Constrói o inverso simbólico da unidade imaginária. |
-| `symmath::integer_exponent` (bool · 1 param) | `src/algebra/complex.cpp:395` | 4 | `/**` Testa se um expoente é um número inteiro racional. |
-| `symmath::integer_proof` (bool · 2 param) | `src/algebra/trigonometric.cpp:967` | 5 | `/**` Testa se um expoente é demonstravelmente inteiro por hipótese ou literal. |
+| `symmath::has_trig_surface` (bool · 1 param) | `src/algebra/trigonometric.cpp:888` | 7 | `/**` Testa se uma árvore contém alguma função da família trigonométrica em qualquer profundidade. |
+| `symmath::hypothesis_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:409` | 9 | `/**` Aplica as regras condicionais de radical, valor absoluto, paridade, periodicidade e identidades. |
+| `symmath::ideal_contains` (bool · 6 param) | `src/algebra/groebner.cpp:1214` | 8 | `/**` Testa se um polinômio pertence ao ideal pelo resto normal pela base. |
+| `symmath::identity_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:188` | 11 | `/**` Aplica identidades transcendentais e de Lambert como transformação. |
+| `symmath::imaginary_inverse` (Expression · 0 param) | `src/algebra/trigonometric.cpp:469` | 1 | `/**` Constrói o inverso simbólico da unidade imaginária. |
+| `symmath::integer_exponent` (bool · 1 param) | `src/algebra/complex.cpp:440` | 4 | `/**` Testa se um expoente é um número inteiro racional. |
+| `symmath::integer_proof` (bool · 2 param) | `src/algebra/trigonometric.cpp:1088` | 5 | `/**` Testa se um expoente é demonstravelmente inteiro por hipótese ou literal. |
 | `symmath::inv_c` (std::optional<LitC> · 1 param) | `src/algebra/complex.cpp:154` | 1 | `/**` Calcula o inverso exato de um par literal em Q(i). |
-| `symmath::is_closed_constant` (bool · 1 param) | `src/algebra/simplify.cpp:670` | 7 | `/**` Testa se uma árvore é fechada em constantes sem Symbol ou Fn. |
-| `symmath::is_groebner` (bool · 5 param) | `src/algebra/groebner.cpp:1143` | 22 | `/**` Testa se um conjunto é base de Groebner pelo critério de Buchberger. |
+| `symmath::is_closed_constant` (bool · 1 param) | `src/algebra/simplify.cpp:677` | 7 | `/**` Testa se uma árvore é fechada em constantes sem Symbol ou Fn. |
+| `symmath::is_groebner` (bool · 5 param) | `src/algebra/groebner.cpp:1183` | 20 | `/**` Testa se um conjunto é base de Groebner pelo critério de Buchberger. |
 | `symmath::is_nonzero_constant` (bool · 1 param) | `src/algebra/groebner.cpp:480` | 6 | `/**` Testa se um polinômio interno é uma constante não nula. |
-| `symmath::is_two_term_sum` (bool · 3 param) | `src/algebra/trigonometric.cpp:50` | 6 | `/**` Testa se um argumento é uma soma de exatamente dois termos extraindo seus operandos. |
+| `symmath::is_two_term_sum` (bool · 3 param) | `src/algebra/trigonometric.cpp:55` | 6 | `/**` Testa se um argumento é uma soma de exatamente dois termos extraindo seus operandos. |
 | `symmath::kf_add` (std::optional<KFrac> · 3 param) | `src/algebra/polynomial.cpp:236` | 7 | `/**` Soma duas frações de coeficiente K dentro do orçamento. |
 | `symmath::kf_den_is_one` (bool · 1 param) | `src/algebra/polynomial.cpp:214` | 3 | `/**` Testa se o denominador de uma fração de coeficiente K é o polinômio unitário. |
 | `symmath::kf_div` (std::optional<KFrac> · 3 param) | `src/algebra/polynomial.cpp:276` | 4 | `/**` Divide duas frações de coeficiente K dentro do orçamento. |
@@ -485,88 +511,93 @@
 | `symmath::kf_sub` (std::optional<KFrac> · 3 param) | `src/algebra/polynomial.cpp:251` | 3 | `/**` Subtrai duas frações de coeficiente K dentro do orçamento. |
 | `symmath::kf_zero` (KFrac · 0 param) | `src/algebra/polynomial.cpp:196` | 3 | `/**` Constrói a fração de coeficiente K nula. |
 | `symmath::kfrac_render` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:383` | 13 | `/**` Renderiza uma fração de coeficiente K como expressão. |
-| `symmath::last` (Result<Expression> · 1 param) | `src/algebra/structural.cpp:273` | 3 | `/**` Seleciona a última parte de uma expressão. |
-| `symmath::length` (long long · 1 param) | `src/algebra/structural.cpp:298` | 1 | `/**` Conta os argumentos diretos de uma expressão. |
+| `symmath::last` (Result<Expression> · 1 param) | `src/algebra/structural.cpp:439` | 3 | `/**` Seleciona a última parte de uma expressão. |
+| `symmath::length` (long long · 1 param) | `src/algebra/structural.cpp:464` | 1 | `/**` Conta os argumentos diretos de uma expressão. |
 | `symmath::linear_shape` (std::optional<DenominatorShape> · 3 param) | `src/algebra/rational.cpp:180` | 20 | `/**` Analisa a forma de denominador como produto de fatores lineares na variável. |
 | `symmath::linear_value` (Rational · 2 param) | `src/algebra/rational.cpp:272` | 3 | `/**` Avalia uma forma linear em um ponto racional. |
 | `symmath::lit_of` (std::optional<LitC> · 1 param) | `src/algebra/complex.cpp:147` | 1 | `/**` Reconhece uma expressão como par literal em Q(i) a partir da profundidade inicial. |
 | `symmath::lit_of_depth` (std::optional<LitC> · 2 param) | `src/algebra/complex.cpp:87` | 1 | `/**` Declara o reconhecimento de pares literais em Q(i) com limite de profundidade. |
 | `symmath::lit_of_depth` (std::optional<LitC> · 2 param) | `src/algebra/complex.cpp:129` | 12 | `/**` Reconhece uma expressão como par literal em Q(i) dentro do limite de profundidade. |
-| `symmath::literal_rational` (std::optional<Rational> · 1 param) | `src/algebra/simplify.cpp:232` | 29 | `/**` Obtém o valor racional de um literal, potência inteira ou produto de literais. |
-| `symmath::make_ctx` (Ctx · 4 param) | `src/algebra/groebner.cpp:940` | 8 | `/**` Constrói o contexto interno de um cálculo de Groebner a partir de ordem, domínio e limites. |
+| `symmath::literal_rational` (std::optional<Rational> · 1 param) | `src/algebra/simplify.cpp:234` | 29 | `/**` Obtém o valor racional de um literal, potência inteira ou produto de literais. |
+| `symmath::make_ctx` (Ctx · 4 param) | `src/algebra/groebner.cpp:984` | 8 | `/**` Constrói o contexto interno de um cálculo de Groebner a partir de ordem, domínio e limites. |
 | `symmath::matching_base` (std::optional<Expression> · 2 param) | `src/algebra/rational.cpp:342` | 10 | `/**` Encontra a base estrutural cujo canon casa com o denominador da razão. |
-| `symmath::max_var_position` (int · 2 param) | `src/algebra/groebner.cpp:1630` | 8 | `/**` Obtém a maior posição de variável declarada em qualquer folha de uma expressão. |
+| `symmath::max_symbol_position` (int · 2 param) | `src/algebra/groebner.cpp:1660` | 8 | `/**` Obtém a maior posição de variável declarada em qualquer folha de uma expressão. |
 | `symmath::min_exponent_of` (long long · 2 param) | `src/algebra/factor.cpp:139` | 11 | `/**` Obtém o menor expoente de um átomo nos monômios de um polinômio canônico. |
-| `symmath::min_var_position` (int · 2 param) | `src/algebra/groebner.cpp:1644` | 9 | `/**` Obtém a menor posição de variável declarada em qualquer folha de uma expressão. |
+| `symmath::min_symbol_position` (int · 2 param) | `src/algebra/groebner.cpp:1674` | 9 | `/**` Obtém a menor posição de variável declarada em qualquer folha de uma expressão. |
+| `symmath::mod_pow_integer` (Integer · 3 param) | `src/algebra/expand.cpp:699` | 10 | `/**` Potencia modular exata por quadrados binarios (Integer, sem overflow). |
+| `symmath::modulus_prime_verdict` (ModulusPrimeVerdict · 1 param) | `src/algebra/expand.cpp:668` | 11 | `/**` Primalidade por trial division impar, com orcamento nomeado. |
 | `symmath::monic_normalize` (std::optional<std::vector<Rational>> · 1 param) | `src/algebra/polynomial.cpp:1107` | 10 | `/**` Normaliza um polinômio denso racional dividindo pelo coeficiente líder. |
 | `symmath::monic_poly` (std::optional<Poly> · 2 param) | `src/algebra/groebner.cpp:397` | 8 | `/**` Normaliza um polinômio interno dividindo todos os coeficientes pelo líder. |
 | `symmath::mono_rest_for` (std::optional<MonoKey> · 3 param) | `src/algebra/polynomial.cpp:96` | 18 | `/**` Extrai o resto de um monômio removendo a variável de expoente n. |
-| `symmath::monomial_content` (MonoKey · 1 param) | `src/algebra/trigonometric.cpp:780` | 24 | `/**` Calcula o conteúdo monomial mínimo coordenada a coordenada de um polinômio. |
-| `symmath::monomial_divides` (bool · 2 param) | `src/algebra/groebner.cpp:1313` | 4 | `/**` Testa se um monômio de expoentes divide outro. |
-| `symmath::monomial_lcm` (std::vector<long long> · 2 param) | `src/algebra/groebner.cpp:1336` | 4 | `/**` Calcula o mínimo múltiplo comum de dois monômios por vetores de expoentes. |
+| `symmath::monomial_content` (MonoKey · 1 param) | `src/algebra/trigonometric.cpp:901` | 24 | `/**` Calcula o conteúdo monomial mínimo coordenada a coordenada de um polinômio. |
+| `symmath::monomial_divides` (bool · 2 param) | `src/algebra/groebner.cpp:1349` | 4 | `/**` Testa se um monômio de expoentes divide outro. |
+| `symmath::monomial_lcm` (std::vector<long long> · 2 param) | `src/algebra/groebner.cpp:1372` | 4 | `/**` Calcula o mínimo múltiplo comum de dois monômios por vetores de expoentes. |
 | `symmath::monomial_list` (std::vector<Expression> · 1 param) | `src/algebra/polynomial.cpp:700` | 11 | `/**` Lista os monômios distintos de uma expressão. |
-| `symmath::monomial_quotient` (std::optional<std::vector<long long>> · 2 param) | `src/algebra/groebner.cpp:1324` | 5 | `/**` Calcula o quociente de dois monômios dados por vetores de expoentes. |
-| `symmath::monomials_coprime` (bool · 2 param) | `src/algebra/groebner.cpp:1347` | 6 | `/**` Testa se dois monômios por vetores de expoentes são coprimos. |
+| `symmath::monomial_quotient` (std::optional<std::vector<long long>> · 2 param) | `src/algebra/groebner.cpp:1360` | 5 | `/**` Calcula o quociente de dois monômios dados por vetores de expoentes. |
+| `symmath::monomials_coprime` (bool · 2 param) | `src/algebra/groebner.cpp:1383` | 6 | `/**` Testa se dois monômios por vetores de expoentes são coprimos. |
 | `symmath::mul_c` (LitC · 2 param) | `src/algebra/complex.cpp:79` | 1 | `/**` Multiplica dois pares literais em Q(i) na representação compartilhada. |
 | `symmath::mul_lit` (std::optional<LitC> · 2 param) | `src/algebra/complex.cpp:95` | 10 | `/**` Avalia um produto de fatores como par literal em Q(i) dentro do limite de profundidade. |
+| `symmath::mul_pattern_replace` (std::optional<Expression> · 2 param) | `src/algebra/structural.cpp:215` | 48 | `/**` Reconstrói uma expressão substituindo profundamente seus filhos. |
 | `symmath::mul_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:378` | 12 | `/**` Multiplica dois polinômios internos termo a termo somando os produtos parciais. |
 | `symmath::mul_term` (std::optional<Poly> · 4 param) | `src/algebra/groebner.cpp:357` | 13 | `/**` Multiplica um polinômio interno por um coeficiente e desloca todos os expoentes. |
-| `symmath::n_evaluate` (Expression · 1 param) | `src/algebra/structural.cpp:800` | 8 | `/**` Avalia numericamente uma árvore literal pura bottom-up. |
-| `symmath::n_evaluate` (Expression · 2 param) | `src/algebra/structural.cpp:815` | 3 | `/**` Avalia numericamente uma árvore literal pura ignorando hipóteses explicitamente. |
-| `symmath::negated_argument` (Expression · 1 param) | `src/algebra/trigonometric.cpp:378` | 1 | `/**` Nega um ângulo multiplicando por −1. |
-| `symmath::negated_core` (std::optional<Expression> · 1 param) | `src/algebra/simplify.cpp:331` | 9 | `/**` Extrai o núcleo de um produto mul(-1, v) como v. |
-| `symmath::negated_part` (Expression · 1 param) | `src/algebra/complex.cpp:385` | 4 | `/**` Nega uma parte imaginária literal ou simbólica. |
-| `symmath::nested_power_rule` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:1003` | 12 | `/**` Colapsa uma potência aninhada sob base positiva. |
+| `symmath::n_evaluate` (Expression · 1 param) | `src/algebra/structural.cpp:1082` | 8 | `/**` Avalia numericamente uma árvore literal pura bottom-up. |
+| `symmath::n_evaluate` (Expression · 2 param) | `src/algebra/structural.cpp:1097` | 3 | `/**` Avalia numericamente uma árvore literal pura ignorando hipóteses explicitamente. |
+| `symmath::negated_argument` (Expression · 1 param) | `src/algebra/trigonometric.cpp:450` | 1 | `/**` Nega um ângulo multiplicando por −1. |
+| `symmath::negated_core` (std::optional<Expression> · 1 param) | `src/algebra/simplify.cpp:333` | 9 | `/**` Extrai o núcleo de um produto mul(-1, v) como v. |
+| `symmath::negated_part` (Expression · 1 param) | `src/algebra/complex.cpp:430` | 4 | `/**` Nega uma parte imaginária literal ou simbólica. |
+| `symmath::nested_power_rule` (std::optional<Expression> · 2 param) | `src/algebra/trigonometric.cpp:1124` | 12 | `/**` Colapsa uma potência aninhada sob base positiva. |
 | `symmath::nonzero_of` (Assumption · 1 param) | `src/algebra/rational.cpp:76` | 6 | `/**` Constrói a hipótese de não nulo para um sujeito. |
 | `symmath::normal_form` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:426` | 32 | `/**` Reduz um polinômio interno pelos divisores pela ordem da lista até o resto normal. |
 | `symmath::note_denominator_conditions` (void · 2 param) | `src/algebra/rational.cpp:101` | 7 | `/**` Registra as condições Nonzero dos denominadores de uma expressão em Assumptions. |
-| `symmath::numerator` (Expression · 1 param) | `src/algebra/structural.cpp:236` | 4 | `/**` Obtém o numerador da fração canônica de uma expressão. |
-| `symmath::ordered_candidates` (std::vector<Expression> · 2 param) | `src/algebra/simplify.cpp:586` | 13 | `/**` Ordena as formas candidatas por custo crescente com desempate estrutural. |
+| `symmath::numerator` (Expression · 1 param) | `src/algebra/structural.cpp:402` | 4 | `/**` Obtém o numerador da fração canônica de uma expressão. |
+| `symmath::ordered_candidates` (std::vector<Expression> · 2 param) | `src/algebra/simplify.cpp:588` | 13 | `/**` Ordena as formas candidatas por custo crescente com desempate estrutural. |
 | `symmath::param_main_key` (std::optional<AtomId> · 2 param) | `src/algebra/polynomial.cpp:847` | 16 | `/**` Escolhe a variável principal determinística entre os átomos comuns. |
 | `symmath::parametric_domain` (bool · 2 param) | `src/algebra/polynomial.cpp:831` | 9 | `/**` Testa se dois polinômios têm pelo menos dois átomos livres no universo. |
 | `symmath::parametric_gcd` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:871` | 34 | `/**` Calcula o MDC sobre Q(átomos-livres)[v] por Euclides com coeficientes K. |
-| `symmath::parity` (ParityReport · 2 param) | `src/algebra/parity.cpp:89` | 39 | `/**` Classifica a paridade de uma função em uma variável provando a identidade. |
-| `symmath::parity_assumption` (std::optional<Assumption> · 2 param) | `src/algebra/parity.cpp:135` | 11 | `/**` Converte uma paridade provada em hipótese para um sujeito abstrato. |
-| `symmath::parity_conflicted` (bool · 2 param) | `src/algebra/simplify.cpp:347` | 3 | `/**` Testa se uma função tem hipóteses even e odd declaradas ao mesmo tempo. |
-| `symmath::parity_contradiction` (std::optional<const char*> · 1 param) | `src/algebra/simplify.cpp:992` | 7 | `/**` Detecta contradição even e odd declaradas para o mesmo sujeito. |
-| `symmath::parity_name` (const char* · 1 param) | `src/algebra/parity.cpp:73` | 9 | `/**` Devolve o nome estável de um tipo de paridade. |
-| `symmath::parity_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:357` | 11 | `/**` Reescreve f(−v) a partir de uma hipótese declarada de paridade de função customizada. |
-| `symmath::parse_euler` (std::optional<EulerShape> · 1 param) | `src/algebra/trigonometric.cpp:655` | 21 | `/**` Reconhece uma expressão como imagem da forma exponencial de Euler de uma função trigonométrica. |
-| `symmath::parse_generator` (std::optional<Poly> · 2 param) | `src/algebra/groebner.cpp:671` | 13 | `/**` Converte um gerador em polinômio interno interpretando igualdade como diferença dos lados. |
+| `symmath::parity` (ParityReport · 2 param) | `src/algebra/parity.cpp:91` | 39 | `/**` Classifica a paridade de uma função em uma variável provando a identidade. |
+| `symmath::parity_assumption` (std::optional<Assumption> · 2 param) | `src/algebra/parity.cpp:137` | 11 | `/**` Converte uma paridade provada em hipótese para um sujeito abstrato. |
+| `symmath::parity_conflicted` (bool · 2 param) | `src/algebra/simplify.cpp:349` | 3 | `/**` Testa se uma função tem hipóteses even e odd declaradas ao mesmo tempo. |
+| `symmath::parity_contradiction` (std::optional<const char*> · 1 param) | `src/algebra/simplify.cpp:1111` | 7 | `/**` Detecta contradição even e odd declaradas para o mesmo sujeito. |
+| `symmath::parity_name` (const char* · 1 param) | `src/algebra/parity.cpp:75` | 9 | `/**` Devolve o nome estável de um tipo de paridade. |
+| `symmath::parity_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:359` | 11 | `/**` Reescreve f(−v) a partir de uma hipótese declarada de paridade de função customizada. |
+| `symmath::parse_euler` (std::optional<EulerShape> · 1 param) | `src/algebra/trigonometric.cpp:746` | 21 | `/**` Reconhece uma expressão como imagem da forma exponencial de Euler de uma função trigonométrica. |
+| `symmath::parse_generator` (std::optional<Poly> · 2 param) | `src/algebra/groebner.cpp:720` | 12 | `/**` Converte um gerador em polinômio interno interpretando igualdade como diferença dos lados. |
 | `symmath::parse_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:512` | 1 | `/**` Declara a conversão de uma expressão em polinômio interno. |
-| `symmath::parse_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:574` | 90 | `/**` Converte uma expressão polinomial em polinômio interno nas variáveis do contexto. |
+| `symmath::parse_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:574` | 139 | `/**` Converte uma expressão polinomial em polinômio interno nas variáveis do contexto. |
 | `symmath::parse_pow` (std::optional<Poly> · 4 param) | `src/algebra/groebner.cpp:522` | 44 | `/**` Converte uma potência de expoente inteiro não negativo em polinômio interno por exponenciação binária. |
-| `symmath::part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:257` | 3 | `/**` Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo. |
-| `symmath::part_path` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:283` | 9 | `/**` Aplica uma sequência de índices a uma expressão propagando erros. |
+| `symmath::part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:423` | 3 | `/**` Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo. |
+| `symmath::part_path` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:449` | 9 | `/**` Aplica uma sequência de índices a uma expressão propagando erros. |
 | `symmath::partial_fractions` (std::optional<Expression> · 3 param) | `src/algebra/rational.cpp:319` | 16 | `/**` Decompõe um numerador polinômio em frações parciais sobre a forma de denominador dada. |
-| `symmath::peel_exp_term` (bool · 3 param) | `src/algebra/trigonometric.cpp:556` | 19 | `/**` Extrai sinal e expoente de um termo exponencial simples. |
-| `symmath::peel_summand` (bool · 2 param) | `src/algebra/trigonometric.cpp:632` | 17 | `/**` Reconhece uma soma de dois expoentes com expoentes opostos para montar a forma de Euler. |
-| `symmath::periodic_declared_for` (bool · 2 param) | `src/algebra/simplify.cpp:375` | 5 | `/**` Testa se uma hipótese declara periodicidade para a função dada. |
-| `symmath::periodic_fold_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:387` | 13 | `/**` Reescreve f(x+T) como f(x) quando T é exatamente o período declarado. |
-| `symmath::piecewise_expand` (Expression · 1 param) | `src/algebra/expand.cpp:702` | 4 | `/**` Expande a aritmética sobre os casos de um Piecewise. |
-| `symmath::piecewise_expand_node` (Expression · 1 param) | `src/algebra/expand.cpp:564` | 130 | `/**` Expande recursivamente um nó Piecewise distribuindo Add, Mul e potências inteiras não negativas sobre seus casos. |
+| `symmath::peel_exp_term` (bool · 3 param) | `src/algebra/trigonometric.cpp:647` | 19 | `/**` Extrai sinal e expoente de um termo exponencial simples. |
+| `symmath::peel_summand` (bool · 2 param) | `src/algebra/trigonometric.cpp:723` | 17 | `/**` Reconhece uma soma de dois expoentes com expoentes opostos para montar a forma de Euler. |
+| `symmath::periodic_declared_for` (bool · 2 param) | `src/algebra/simplify.cpp:377` | 5 | `/**` Testa se uma hipótese declara periodicidade para a função dada. |
+| `symmath::periodic_fold_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:389` | 13 | `/**` Reescreve f(x+T) como f(x) quando T é exatamente o período declarado. |
+| `symmath::piecewise_expand` (Expression · 1 param) | `src/algebra/expand.cpp:1160` | 4 | `/**` Expande a aritmética sobre os casos de um Piecewise. |
+| `symmath::piecewise_expand_node` (Expression · 1 param) | `src/algebra/expand.cpp:974` | 178 | `/**` Expande recursivamente um nó Piecewise distribuindo Add, Mul e potências inteiras não negativas sobre seus casos. |
 | `symmath::poles_are_distinct` (bool · 1 param) | `src/algebra/rational.cpp:258` | 7 | `/**` Testa se todos os polos de uma forma de denominador têm raízes distintas. |
 | `symmath::poly_equal` (bool · 2 param) | `src/algebra/groebner.cpp:412` | 6 | `/**` Testa se dois polinômios internos têm os mesmos termos e coeficientes na ordem dada. |
-| `symmath::poly_is_unit` (bool · 1 param) | `src/algebra/rational_reduce.cpp:106` | 3 | `/**` Testa se um polinômio canônico é composto de um único monômio vazio. |
+| `symmath::poly_is_unit` (bool · 1 param) | `src/algebra/rational_reduce.cpp:259` | 3 | `/**` Testa se um polinômio canônico é composto de um único monômio vazio. |
 | `symmath::polynomial_discriminant` (std::optional<Expression> · 2 param) | `src/algebra/polynomial.cpp:1236` | 17 | `/**` Calcula o discriminante clássico de um polinômio sobre Q[v]. |
 | `symmath::polynomial_discriminant_report` (FrontierReport · 2 param) | `src/algebra/polynomial.cpp:1260` | 7 | `/**` Relata o discriminante com canal estruturado de recusa. |
 | `symmath::polynomial_gcd_report` (FrontierReport · 2 param) | `src/algebra/polynomial.cpp:945` | 10 | `/**` Relata o MDC polinomial com o mesmo corpo da face pura. |
 | `symmath::polynomial_quotient` (Expression · 3 param) | `src/algebra/polynomial.cpp:764` | 4 | `/**` Calcula o quociente da divisão polinomial sobre Q[v]. |
-| `symmath::polynomial_reduce` (GroebnerReductionResult · 6 param) | `src/algebra/groebner.cpp:1088` | 45 | `/**` Calcula o resto normal de um polinômio pela lista de divisores. |
+| `symmath::polynomial_reduce` (GroebnerReductionResult · 6 param) | `src/algebra/groebner.cpp:1130` | 43 | `/**` Calcula o resto normal de um polinômio pela lista de divisores. |
 | `symmath::polynomial_remainder` (Expression · 3 param) | `src/algebra/polynomial.cpp:776` | 4 | `/**` Calcula o resto da divisão polinomial sobre Q[v]. |
 | `symmath::polynomial_resultant` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:1205` | 8 | `/**` Calcula a resultante de dois polinômios sobre Q[v]. |
 | `symmath::polynomial_resultant_report` (FrontierReport · 3 param) | `src/algebra/polynomial.cpp:1221` | 8 | `/**` Relata a resultante com canal estruturado de recusa. |
 | `symmath::pow_c_expression` (std::optional<Expression> · 2 param) | `src/algebra/complex.cpp:174` | 5 | `/**` Eleva um par literal em Q(i) a um expoente inteiro não negativo. |
-| `symmath::power_expand` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1059` | 3 | `/**` Expande potências guardadas sob hipóteses demonstradas. |
-| `symmath::power_expand` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1069` | 4 | `/**` Expande potências guardadas quando condicionais são permitidas. |
-| `symmath::power_radical_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:268` | 13 | `/**` Reescreve sqrt(x²) como x sob positividade declarada. |
-| `symmath::power_tree` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1022` | 17 | `/**` Aplica as regras de potência guardadas recursivamente. |
-| `symmath::product_power_rule` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:980` | 16 | `/**` Distribui uma potência sobre um produto sob fatores positivos ou expoente inteiro. |
-| `symmath::product_square_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:288` | 13 | `/**` Reescreve sqrt(x·x) como x sob positividade declarada. |
+| `symmath::powdenest` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1358` | 3 | `/**` Deninha potências sob hipóteses: distribuição de power_tree mais |
+| `symmath::powdenest_tree` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1268` | 48 | `/**` Percorre a árvore deninhando potências e fundindo raízes positivas. |
+| `symmath::power_expand` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1336` | 3 | `/**` Expande potências guardadas sob hipóteses demonstradas. |
+| `symmath::power_expand` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1346` | 4 | `/**` Expande potências guardadas quando condicionais são permitidas. |
+| `symmath::power_radical_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:270` | 13 | `/**` Reescreve sqrt(x²) como x sob positividade declarada. |
+| `symmath::power_tree` (Expression · 2 param) | `src/algebra/trigonometric.cpp:1143` | 47 | `/**` Aplica as regras de potência guardadas recursivamente. |
+| `symmath::product_power_rule` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:1101` | 16 | `/**` Distribui uma potência sobre um produto sob fatores positivos ou expoente inteiro. |
+| `symmath::product_square_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:290` | 13 | `/**` Reescreve sqrt(x·x) como x sob positividade declarada. |
 | `symmath::proper_part` (std::optional<ProperPart> · 5 param) | `src/algebra/rational.cpp:369` | 15 | `/**` Separa a parte própria de uma fração polinômio pelo quociente e o resto da divisão. |
-| `symmath::push_assumption` (Assumption · 2 param) | `src/algebra/structural.cpp:129` | 7 | `/**` Transporta uma hipótese pela mesma substituição aplicada à expressão guardada. |
-| `symmath::push_factored_pieces` (void · 3 param) | `src/algebra/trigonometric.cpp:836` | 8 | `/**` Acrescenta as peças fatoradas reconstruídas como fatores do produto final. |
-| `symmath::pushed_conditions` (std::optional<Assumptions> · 2 param) | `src/algebra/structural.cpp:156` | 11 | `/**` Transporta um conjunto de condições pela substituição rejeitando pontos vetados. |
+| `symmath::push_assumption` (Assumption · 2 param) | `src/algebra/structural.cpp:295` | 7 | `/**` Transporta uma hipótese pela mesma substituição aplicada à expressão guardada. |
+| `symmath::push_factored_pieces` (void · 3 param) | `src/algebra/trigonometric.cpp:957` | 8 | `/**` Acrescenta as peças fatoradas reconstruídas como fatores do produto final. |
+| `symmath::pushed_conditions` (std::optional<Assumptions> · 2 param) | `src/algebra/structural.cpp:322` | 11 | `/**` Transporta um conjunto de condições pela substituição rejeitando pontos vetados. |
 | `symmath::pv_degree` (long long · 1 param) | `src/algebra/polynomial.cpp:288` | 5 | `/**` Obtém o grau de um polinômio sobre o corpo K pela maior posição não nula. |
 | `symmath::pv_divrem` (std::optional<std::pair<PVoly, PVoly>> · 3 param) | `src/algebra/polynomial.cpp:326` | 9 | `/**` Executa a divisão euclidiana sobre o corpo K com coeficientes KFrac. |
 | `symmath::pv_gcd` (std::optional<PVoly> · 3 param) | `src/algebra/polynomial.cpp:361` | 14 | `/**` Calcula o MDC mônico de dois polinômios sobre o corpo K pelo algoritmo de Euclides. |
@@ -574,8 +605,9 @@
 | `symmath::pv_monic` (std::optional<PVoly> · 2 param) | `src/algebra/polynomial.cpp:342` | 11 | `/**` Normaliza um polinômio sobre o corpo K dividindo cada coeficiente pelo líder. |
 | `symmath::pv_render` (std::optional<Expression> · 4 param) | `src/algebra/polynomial.cpp:405` | 15 | `/**` Renderiza um polinômio sobre o corpo K como fração única num/den. |
 | `symmath::pv_split` (std::optional<PVoly> · 3 param) | `src/algebra/polynomial.cpp:301` | 17 | `/**` Converte um polinômio canônico em polinômio sobre o corpo K na variável principal. |
-| `symmath::quotient_formula` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:64` | 8 | `/**` Aplica a fórmula de quociente de tan(a+b) ou tanh(a+b). |
-| `symmath::radical_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:308` | 4 | `/**` Aplica a regra de radical sob hipóteses, priorizando potência e quadrado de produto. |
+| `symmath::quotient_formula` (std::optional<Expression> · 3 param) | `src/algebra/trigonometric.cpp:69` | 8 | `/**` Aplica a fórmula de quociente de tan(a+b) ou tanh(a+b). |
+| `symmath::radical_rule` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:310` | 4 | `/**` Aplica a regra de radical sob hipóteses, priorizando potência e quadrado de produto. |
+| `symmath::radicand_of_root` (bool · 3 param) | `src/algebra/trigonometric.cpp:1198` | 10 | `/**` Extrai o radicando de uma raiz quadrada provadamente positiva. |
 | `symmath::rat_atom` (std::optional<Rational> · 1 param) | `src/algebra/complex.cpp:50` | 4 | `/**` Extrai o valor racional de uma expressão de nó racional. |
 | `symmath::rat_deg` (long long · 1 param) | `src/algebra/polynomial.cpp:1001` | 5 | `/**` Obtém o grau de um polinômio denso racional pela maior posição não nula. |
 | `symmath::rat_derivative` (std::vector<Rational> · 1 param) | `src/algebra/polynomial.cpp:1012` | 7 | `/**` Calcula a derivada formal de um polinômio denso racional. |
@@ -583,95 +615,102 @@
 | `symmath::rat_exact_quotient` (std::optional<std::vector<Rational>> · 2 param) | `src/algebra/polynomial.cpp:1056` | 7 | `/**` Calcula o quociente exato de polinômios densos racionais. |
 | `symmath::rat_gcd` (std::optional<std::vector<Rational>> · 2 param) | `src/algebra/polynomial.cpp:1126` | 15 | `/**` Calcula o MDC mônico de dois polinômios densos sobre os racionais. |
 | `symmath::rat_vec_mul` (std::vector<Rational> · 2 param) | `src/algebra/polynomial.cpp:1312` | 10 | `/**` Multiplica dois polinômios densos racionais por convolução. |
-| `symmath::rational_canonical_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:168` | 4 | `/**` Aplica a forma racional canônica como transformação de simplificação. |
+| `symmath::rational_canonical_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:170` | 4 | `/**` Aplica a forma racional canônica como transformação de simplificação. |
 | `symmath::rational_equivalent` (std::optional<GuardedExpression> · 3 param) | `src/algebra/rational.cpp:563` | 10 | `/**` Prova igualdade como função racional no domínio comum publicado. |
 | `symmath::rational_form` (std::optional<RationalContext> · 1 param) | `src/algebra/rational.cpp:50` | 20 | `/**` Converte uma expressão em razão de polinômios canônicos com o registro de átomos. |
-| `symmath::rational_form_candidate` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:118` | 45 | `/**` Gera uma candidata de forma racional canônica com cancelamento de fatores comuns. |
+| `symmath::rational_form_candidate` (std::optional<Expression> · 2 param) | `src/algebra/simplify.cpp:120` | 45 | `/**` Gera uma candidata de forma racional canônica com cancelamento de fatores comuns. |
 | `symmath::rational_linear_shape` (std::optional<DenominatorShape> · 4 param) | `src/algebra/rational.cpp:209` | 25 | `/**` Decompõe um denominador polinômio em polos simples lineares por fatoração sobre Q. |
 | `symmath::rational_primitive_part` (std::optional<std::pair<Rational, std::vector<Rational>>> · 1 param) | `src/algebra/polynomial.cpp:1069` | 20 | `/**` Separa o conteúdo racional canônico e a parte primitiva de coeficientes racionais. |
-| `symmath::rational_reduce` (Expression · 1 param) | `src/algebra/rational_reduce.cpp:273` | 4 | `/**` Reduz uma expressão à forma racional canônica num/den. |
-| `symmath::rational_reduce_impl` (FrontierReport · 1 param) | `src/algebra/rational_reduce.cpp:115` | 150 | `/**` Reduz uma expressão à forma racional canônica com certificado de igualdade e motivos nomeados de recusa. |
-| `symmath::rational_reduce_report` (FrontierReport · 1 param) | `src/algebra/rational_reduce.cpp:283` | 3 | `/**` Relata a redução racional canônica com canal estruturado de recusa. |
+| `symmath::rational_reduce` (Expression · 1 param) | `src/algebra/rational_reduce.cpp:426` | 4 | `/**` Reduz uma expressão à forma racional canônica num/den. |
+| `symmath::rational_reduce_impl` (FrontierReport · 1 param) | `src/algebra/rational_reduce.cpp:268` | 150 | `/**` Reduz uma expressão à forma racional canônica com certificado de igualdade e motivos nomeados de recusa. |
+| `symmath::rational_reduce_report` (FrontierReport · 1 param) | `src/algebra/rational_reduce.cpp:436` | 3 | `/**` Relata a redução racional canônica com canal estruturado de recusa. |
 | `symmath::rational_resultant_value` (std::optional<Rational> · 2 param) | `src/algebra/polynomial.cpp:1190` | 5 | `/**` Calcula a resultante exata de dois polinômios densos racionais por Bareiss. |
 | `symmath::rational_slice` (std::optional<RationalSlice> · 2 param) | `src/algebra/polynomial.cpp:972` | 23 | `/**` Projeta uma expressão em coeficientes ascendentes racionais de uma única variável. |
-| `symmath::rebuild_piecewise` (Expression · 1 param) | `src/algebra/expand.cpp:442` | 13 | `/**` Reconstrói um Piecewise a partir de casos com e sem condição. |
-| `symmath::rebuild_with` (Expression · 2 param) | `src/algebra/trigonometric.cpp:36` | 6 | `/**` Reconstrói um nó com novos filhos preservando o payload do nó. |
-| `symmath::recombine_sums` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:358` | 11 | `/**` Recombina somas após redução de potências pares normalizando como polinômio sobre átomos transcendentes. |
-| `symmath::reduce_node` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:299` | 37 | `/**` Tenta fechar um nó Add, Mul, Pow ou Complex de operandos literais. |
-| `symmath::reduce_one_poly` (CanonPoly · 0 param) | `src/algebra/rational_reduce.cpp:95` | 5 | `/**` Constrói o polinômio canônico constante 1. |
-| `symmath::reduce_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:337` | 15 | `/**` Reduz recursivamente potências pares de funções trigonométricas ou hiperbólicas por ângulo duplo. |
-| `symmath::refine` (Expression · 2 param) | `src/algebra/simplify.cpp:963` | 23 | `/**` Aplica avaliação condicional sob hipóteses declaradas. |
-| `symmath::render_poly` (Expression · 2 param) | `src/algebra/groebner.cpp:725` | 7 | `/**` Renderiza um polinômio interno como soma de seus termos. |
+| `symmath::rebuild_piecewise` (Expression · 1 param) | `src/algebra/expand.cpp:852` | 13 | `/**` Reconstrói um Piecewise a partir de casos com e sem condição. |
+| `symmath::rebuild_with` (Expression · 2 param) | `src/algebra/trigonometric.cpp:37` | 10 | `/**` Reconstrói um nó com novos filhos preservando o payload do nó. |
+| `symmath::recombine_sums` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:430` | 11 | `/**` Recombina somas após redução de potências pares normalizando como polinômio sobre átomos transcendentes. |
+| `symmath::reduce_expanded_mod_p` (Expression · 3 param) | `src/algebra/expand.cpp:739` | 33 | `/**` Reduz os coeficientes de uma forma JA expandida modulo p, sobre Add/Mul. |
+| `symmath::reduce_node` (std::optional<Expression> · 1 param) | `src/algebra/complex.cpp:272` | 109 | `/**` Tenta fechar um nó Add, Mul, Pow ou Complex de operandos literais. |
+| `symmath::reduce_one_poly` (CanonPoly · 0 param) | `src/algebra/rational_reduce.cpp:248` | 5 | `/**` Constrói o polinômio canônico constante 1. |
+| `symmath::reduce_rational_mod_p` (Expression · 3 param) | `src/algebra/expand.cpp:717` | 14 | `/**` Reduz um coeficiente racional a/b modulo o primo p (residuo em [0, p)). |
+| `symmath::reduce_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:370` | 54 | `/**` Reduz recursivamente potências pares de funções trigonométricas ou hiperbólicas por ângulo duplo. |
+| `symmath::refine` (Expression · 2 param) | `src/algebra/simplify.cpp:1070` | 23 | `/**` Aplica avaliação condicional sob hipóteses declaradas. |
+| `symmath::refine_with_domain` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:1100` | 5 | `/**` Refina com condições de domínio geradas sob hipóteses declaradas. |
+| `symmath::render_poly` (Expression · 2 param) | `src/algebra/groebner.cpp:773` | 7 | `/**` Renderiza um polinômio interno como soma de seus termos. |
 | `symmath::render_rational_poly` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:1149` | 12 | `/**` Renderiza coeficientes ascendentes racionais como expressão polinomial. |
-| `symmath::render_term` (Expression · 2 param) | `src/algebra/groebner.cpp:702` | 16 | `/**` Renderiza um termo interno como expressão usando as variáveis do contexto. |
-| `symmath::replace_children` (Expression · 2 param) | `src/algebra/structural.cpp:77` | 2 | `/**` Substitui profundamente os filhos de uma expressão sem avaliação. |
-| `symmath::replace_children` (Expression · 2 param) | `src/algebra/structural.cpp:100` | 16 | `/**` Reconstrói uma expressão substituindo profundamente seus filhos. |
-| `symmath::replace_deep` (Expression · 2 param) | `src/algebra/structural.cpp:86` | 7 | `/**` Substitui profundamente uma ocorrência igual a uma origem por seu substituto sem avaliar. |
+| `symmath::render_term` (Expression · 2 param) | `src/algebra/groebner.cpp:750` | 16 | `/**` Renderiza um termo interno como expressão usando as variáveis do contexto. |
+| `symmath::replace_children` (Expression · 2 param) | `src/algebra/structural.cpp:82` | 2 | `/**` Substitui profundamente os filhos de uma expressão sem avaliação. |
+| `symmath::replace_children` (Expression · 2 param) | `src/algebra/structural.cpp:264` | 18 | ↪ doc na declaração (header) |
+| `symmath::replace_deep` (Expression · 2 param) | `src/algebra/structural.cpp:102` | 102 | ⚠️ **sem doc** |
 | `symmath::restriction_for` (Expression · 1 param) | `src/algebra/rational.cpp:131` | 17 | `/**` Constrói a restrição de domínio de um denominador. |
-| `symmath::rewrite_with_hypotheses` (Expression · 2 param) | `src/algebra/simplify.cpp:423` | 15 | `/**` Reescreve recursivamente uma expressão aplicando regras sob hipóteses até estabilizar. |
-| `symmath::run_with_parsed` (GroebnerResult · 2 param) | `src/algebra/groebner.cpp:955` | 14 | `/**` Executa o cálculo de base sobre polinômios já convertidos e renderiza o resultado. |
+| `symmath::rewrite_with_hypotheses` (Expression · 2 param) | `src/algebra/simplify.cpp:425` | 15 | `/**` Reescreve recursivamente uma expressão aplicando regras sob hipóteses até estabilizar. |
+| `symmath::run_with_parsed` (GroebnerResult · 2 param) | `src/algebra/groebner.cpp:999` | 14 | `/**` Executa o cálculo de base sobre polinômios já convertidos e renderiza o resultado. |
 | `symmath::s_polynomial` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:466` | 8 | `/**` Constrói o S-polinômio de dois polinômios internos pelo MMC dos monômios líderes. |
-| `symmath::safe_cost` (long long · 2 param) | `src/algebra/simplify.cpp:447` | 4 | `/**` Avalia o custo de uma expressão normalizando valores negativos de custo. |
-| `symmath::scaled_circular_angle` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:682` | 6 | `/**` Monta o ângulo escalado circular sin/cos(k*u) de uma forma de Euler. |
-| `symmath::select_part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:49` | 21 | `/**` Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo. |
+| `symmath::safe_cost` (long long · 2 param) | `src/algebra/simplify.cpp:449` | 4 | `/**` Avalia o custo de uma expressão normalizando valores negativos de custo. |
+| `symmath::scaled_circular_angle` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:773` | 6 | `/**` Monta o ângulo escalado circular sin/cos(k*u) de uma forma de Euler. |
+| `symmath::select_part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:54` | 21 | `/**` Seleciona uma parte de uma expressão segundo posição, fim, todos ou intervalo. |
 | `symmath::shared_atom_gcd` (std::optional<Expression> · 3 param) | `src/algebra/polynomial.cpp:799` | 25 | `/**` Calcula o MDC pelo caminho histórico de um átomo compartilhado. |
 | `symmath::shared_atom_key` (std::optional<AtomId> · 2 param) | `src/algebra/polynomial.cpp:169` | 11 | `/**` Obtém o único átomo compartilhado entre dois polinômios. |
-| `symmath::simplify` (Expression · 3 param) | `src/algebra/simplify.cpp:873` | 4 | `/**` Simplifica uma expressão recursivamente com opções explícitas. |
-| `symmath::simplify` (Expression · 2 param) | `src/algebra/simplify.cpp:884` | 3 | `/**` Simplifica uma expressão sob hipóteses com opções padrão. |
-| `symmath::simplify` (Expression · 1 param) | `src/algebra/simplify.cpp:893` | 3 | `/**` Simplifica uma expressão com hipóteses e opções padrão. |
-| `symmath::simplify` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:909` | 12 | `/**` Simplifica uma expressão guardada consumindo suas condições como premissas. |
-| `symmath::simplify_recursive` (Expression · 4 param) | `src/algebra/simplify.cpp:826` | 37 | `/**` Simplifica recursivamente uma expressão rebuscando candidatas enquanto o custo diminui. |
-| `symmath::simplify_report` (FrontierReport · 3 param) | `src/algebra/simplify.cpp:1007` | 16 | `/**` Relata a simplificação com canal estruturado de recusa. |
+| `symmath::simplify` (Expression · 3 param) | `src/algebra/simplify.cpp:886` | 4 | `/**` Simplifica uma expressão recursivamente com opções explícitas. |
+| `symmath::simplify` (Expression · 2 param) | `src/algebra/simplify.cpp:897` | 3 | `/**` Simplifica uma expressão sob hipóteses com opções padrão. |
+| `symmath::simplify` (Expression · 1 param) | `src/algebra/simplify.cpp:906` | 3 | `/**` Simplifica uma expressão com hipóteses e opções padrão. |
+| `symmath::simplify` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:922` | 12 | `/**` Simplifica uma expressão guardada consumindo suas condições como premissas. |
+| `symmath::simplify_recursive` (Expression · 4 param) | `src/algebra/simplify.cpp:833` | 43 | `/**` Simplifica recursivamente uma expressão rebuscando candidatas enquanto o custo diminui. |
+| `symmath::simplify_report` (FrontierReport · 3 param) | `src/algebra/simplify.cpp:1126` | 16 | `/**` Relata a simplificação com canal estruturado de recusa. |
+| `symmath::simplify_with_domain` (GuardedExpression · 3 param) | `src/algebra/simplify.cpp:972` | 20 | `/**` Simplifica com condições de domínio geradas sob opções explícitas. |
+| `symmath::simplify_with_domain` (GuardedExpression · 2 param) | `src/algebra/simplify.cpp:999` | 3 | `/**` Simplifica com condições de domínio geradas e opções padrão. |
 | `symmath::sole_symbol_id` (std::optional<AtomId> · 1 param) | `src/algebra/rational.cpp:162` | 10 | `/**` Obtém o único símbolo de um registro de átomos. |
 | `symmath::sorted_variables` (std::vector<AtomId> · 1 param) | `src/algebra/polynomial.cpp:141` | 9 | `/**` Lista os átomos distintos de um polinômio em ordem léxica de chave. |
-| `symmath::span_part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:34` | 8 | `/**` Seleciona um intervalo inclusivo de partes. |
-| `symmath::split_fraction` (std::optional<std::pair<Expression, Expression>> · 1 param) | `src/algebra/structural.cpp:212` | 16 | `/**` Separa uma expressão racional em numerador e denominador canônicos. |
-| `symmath::split_piecewise` (bool · 2 param) | `src/algebra/expand.cpp:423` | 13 | `/**` Divide os argumentos de um Piecewise em pares condição/valor e caso padrão. |
-| `symmath::square_free_decomposition` (SquareFreeResult · 2 param) | `src/algebra/polynomial.cpp:1331` | 27 | `/**` Decompõe um polinômio em classes de multiplicidade sobre Q[v]. |
+| `symmath::span_part` (Result<Expression> · 2 param) | `src/algebra/structural.cpp:39` | 8 | `/**` Seleciona um intervalo inclusivo de partes. |
+| `symmath::split_fraction` (std::optional<std::pair<Expression, Expression>> · 1 param) | `src/algebra/structural.cpp:378` | 16 | `/**` Separa uma expressão racional em numerador e denominador canônicos. |
+| `symmath::split_piecewise` (std::optional<std::vector<PwCase>> · 1 param) | `src/algebra/expand.cpp:833` | 13 | `/**` Divide os argumentos de um Piecewise em pares condição/valor e caso padrão. |
+| `symmath::square_free_decomposition` (SquareFreeResult · 2 param) | `src/algebra/polynomial.cpp:1331` | 49 | `/**` Decompõe um polinômio em classes de multiplicidade sobre Q[v]. |
 | `symmath::squarefree_classes` (— · 1 param) | `src/algebra/polynomial.cpp:1277` | 27 | ⚠️ **sem doc** |
-| `symmath::strip_imaginary` (bool · 2 param) | `src/algebra/trigonometric.cpp:600` | 14 | `/**` Remove o token i de um expoente reportando o escalar raspado separadamente. |
-| `symmath::strip_monomial` (CanonPoly · 2 param) | `src/algebra/trigonometric.cpp:811` | 17 | `/**` Divide cada monômio pelo conteúdo monomial comum. |
+| `symmath::strip_imaginary` (bool · 2 param) | `src/algebra/trigonometric.cpp:691` | 14 | `/**` Remove o token i de um expoente reportando o escalar raspado separadamente. |
+| `symmath::strip_monomial` (CanonPoly · 2 param) | `src/algebra/trigonometric.cpp:932` | 17 | `/**` Divide cada monômio pelo conteúdo monomial comum. |
 | `symmath::strip_var_power` (CanonPoly · 4 param) | `src/algebra/factor.cpp:159` | 17 | `/**` Remove conteúdo e potência mínima de uma variável de um polinômio canônico. |
 | `symmath::sub_poly` (std::optional<Poly> · 3 param) | `src/algebra/groebner.cpp:343` | 5 | `/**` Subtrai dois polinômios internos negando os coeficientes do segundo. |
-| `symmath::substitute` (Expression · 2 param) | `src/algebra/structural.cpp:306` | 4 | `/**` Substitui profundamente pares origem e substituto em uma expressão. |
-| `symmath::substitute` (Expression · 2 param) | `src/algebra/structural.cpp:317` | 3 | `/**` Substitui profundamente pares origem e substituto em uma expressão. |
-| `symmath::substitute` (Expression · 3 param) | `src/algebra/structural.cpp:328` | 4 | `/**` Substitui uma origem por um substituto em uma expressão. |
-| `symmath::substitute` (GuardedExpression · 2 param) | `src/algebra/structural.cpp:367` | 5 | `/**` Substitui em uma expressão guardada transportando suas condições. |
-| `symmath::substitute` (GuardedExpression · 2 param) | `src/algebra/structural.cpp:379` | 5 | `/**` Substitui em uma expressão guardada transportando suas condições. |
-| `symmath::substitute` (GuardedExpression · 3 param) | `src/algebra/structural.cpp:392` | 4 | `/**` Substitui uma origem por um substituto em uma expressão guardada. |
-| `symmath::substitute_guarded` (std::optional<GuardedExpression> · 2 param) | `src/algebra/structural.cpp:192` | 8 | `/**` Substitui em uma expressão guardada transportando e completando suas condições de domínio. |
+| `symmath::substitute` (Expression · 2 param) | `src/algebra/structural.cpp:472` | 4 | `/**` Substitui profundamente pares origem e substituto em uma expressão. |
+| `symmath::substitute` (Expression · 2 param) | `src/algebra/structural.cpp:483` | 3 | `/**` Substitui profundamente pares origem e substituto em uma expressão. |
+| `symmath::substitute` (Expression · 3 param) | `src/algebra/structural.cpp:494` | 4 | `/**` Substitui uma origem por um substituto em uma expressão. |
+| `symmath::substitute` (Expression · 3 param) | `src/algebra/structural.cpp:525` | 4 | ↪ doc na declaração (header) |
+| `symmath::substitute` (GuardedExpression · 2 param) | `src/algebra/structural.cpp:564` | 5 | `/**` Substitui em uma expressão guardada transportando suas condições. |
+| `symmath::substitute` (GuardedExpression · 2 param) | `src/algebra/structural.cpp:576` | 5 | `/**` Substitui em uma expressão guardada transportando suas condições. |
+| `symmath::substitute` (GuardedExpression · 3 param) | `src/algebra/structural.cpp:589` | 4 | `/**` Substitui uma origem por um substituto em uma expressão guardada. |
+| `symmath::substitute_guarded` (std::optional<GuardedExpression> · 2 param) | `src/algebra/structural.cpp:358` | 8 | `/**` Substitui em uma expressão guardada transportando e completando suas condições de domínio. |
+| `symmath::substitute_kind_tree` (Expression · 3 param) | `src/algebra/structural.cpp:502` | 21 | `//` [C-F12] Troca de cabeça FnKind: recursão local que preserva argumentos e |
 | `symmath::sylvester_grid` (detail::RatGrid · 2 param) | `src/algebra/polynomial.cpp:1168` | 15 | `/**` Monta a matriz de Sylvester de dois polinômios densos racionais. |
-| `symmath::tangent_euler` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:417` | 6 | `/**` Escreve tangente como quociente das formas exponenciais de seno e cosseno. |
+| `symmath::symbol_position` (int · 2 param) | `src/algebra/groebner.cpp:1647` | 6 | `/**` Obtém a posição de um símbolo entre as incógnitas declaradas. |
+| `symmath::tangent_euler` (std::optional<Expression> · 1 param) | `src/algebra/trigonometric.cpp:489` | 6 | `/**` Escreve tangente como quociente das formas exponenciais de seno e cosseno. |
 | `symmath::term_from_residue` (std::optional<Expression> · 2 param) | `src/algebra/rational.cpp:306` | 5 | `/**` Monta o termo de fração parcial de um resíduo sobre um fator linear. |
 | `symmath::terms_list` (std::vector<Expression> · 1 param) | `src/algebra/polynomial.cpp:717` | 5 | `/**` Lista os termos somados de uma expressão achatando Add. |
-| `symmath::to_exp_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:517` | 14 | `/**` Converte recursivamente uma árvore em formas exponenciais de funções trigonométricas e hiperbólicas. |
-| `symmath::to_trig_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:713` | 14 | `/**` Converte recursivamente uma árvore de formas exponenciais de Euler de volta a funções trigonométricas. |
+| `symmath::to_exp_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:578` | 44 | `/**` Converte recursivamente uma árvore em formas exponenciais de funções trigonométricas e hiperbólicas. |
+| `symmath::to_trig_tree` (Expression · 1 param) | `src/algebra/trigonometric.cpp:804` | 44 | `/**` Converte recursivamente uma árvore de formas exponenciais de Euler de volta a funções trigonométricas. |
 | `symmath::together` (Expression · 1 param) | `src/algebra/rational.cpp:488` | 3 | `/**` Coloca uma soma de frações sobre denominador comum único. |
 | `symmath::together_report` (FrontierReport · 1 param) | `src/algebra/rational.cpp:579` | 3 | `/**` Relata a colocação sobre denominador comum com canal estruturado de recusa. |
 | `symmath::together_tagged` (Tagged · 1 param) | `src/algebra/rational.cpp:449` | 6 | `/**` Coloca sobre denominador comum rotulando o motivo de ausência. |
-| `symmath::together_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:177` | 3 | `/**` Aplica together como transformação de simplificação. |
-| `symmath::trace_cancel_candidate` (void · 2 param) | `src/algebra/simplify.cpp:478` | 3 | `/**` Registra no canal de tracing a geração de uma candidata de cancelamento. |
-| `symmath::trace_cancel_candidate` (void · 2 param) | `src/algebra/simplify.cpp:518` | 1 | `/**` No-op de tracing para candidata de cancelamento quando o canal está desativado. |
-| `symmath::trace_candidate` (void · 4 param) | `src/algebra/simplify.cpp:464` | 7 | `/**` Registra no canal de tracing a geração de uma candidata de simplificação. |
-| `symmath::trace_candidate` (void · 4 param) | `src/algebra/simplify.cpp:512` | 2 | `/**` No-op de tracing para candidata quando o canal de tracing está desativado. |
-| `symmath::trace_decision` (void · 4 param) | `src/algebra/simplify.cpp:500` | 7 | `/**` Registra no canal de tracing a decisão entre entrada e resultado de simplificação. |
-| `symmath::trace_decision` (void · 4 param) | `src/algebra/simplify.cpp:528` | 2 | `/**` No-op de tracing para decisão de simplificação quando o canal está desativado. |
-| `symmath::trace_skipped_cancel` (void · 1 param) | `src/algebra/simplify.cpp:487` | 4 | `/**` Registra no canal de tracing um cancelamento pulado por domínio não coberto. |
-| `symmath::trace_skipped_cancel` (void · 1 param) | `src/algebra/simplify.cpp:523` | 1 | `/**` No-op de tracing para cancelamento pulado quando o canal está desativado. |
-| `symmath::transformation_scope_name` (const char* · 1 param) | `src/algebra/simplify.cpp:734` | 7 | `/**` Devolve o nome estável do escopo de transformações. |
-| `symmath::trig_expand` (Expression · 1 param) | `src/algebra/trigonometric.cpp:735` | 1 | `/**` Expande somas de argumentos trigonométricos. |
-| `symmath::trig_factor` (Expression · 1 param) | `src/algebra/trigonometric.cpp:915` | 3 | `/**` Fatora uma expressão trigonométrica sobre átomos trigonométricos. |
-| `symmath::trig_factor_labeled` (TrigFactorResult · 1 param) | `src/algebra/trigonometric.cpp:876` | 31 | `/**` Fatora uma expressão sobre átomos trigonométricos rotulando o motivo de ausência. |
-| `symmath::trig_factor_report` (FrontierReport · 1 param) | `src/algebra/trigonometric.cpp:924` | 6 | `/**` Relata a fatoração trigonométrica com canal estruturado de recusa. |
-| `symmath::trig_family` (bool · 1 param) | `src/algebra/trigonometric.cpp:756` | 5 | `/**` Testa se um FnKind pertence à família trigonométrica ou hiperbólica de expansão. |
-| `symmath::trig_reduce` (Expression · 1 param) | `src/algebra/trigonometric.cpp:936` | 5 | `/**` Reduz potências trigonométricas e recombina somas quando há ganho estrito. |
-| `symmath::trig_to_exp` (Expression · 1 param) | `src/algebra/trigonometric.cpp:947` | 1 | `/**` Converte funções trigonométricas para suas definições exponenciais. |
-| `symmath::unit_denominator` (bool · 1 param) | `src/algebra/simplify.cpp:83` | 4 | `/**` Testa se o denominador de uma forma racional é o polinômio unitário. |
-| `symmath::unit_product` (bool · 2 param) | `src/algebra/simplify.cpp:223` | 3 | `/**` Testa se o produto de dois racionais é exatamente 1. |
-| `symmath::validate_domain` (bool · 3 param) | `src/algebra/groebner.cpp:903` | 10 | `/**` Valida o domínio de coeficientes de um cálculo de Groebner. |
-| `symmath::validate_vars` (bool · 2 param) | `src/algebra/groebner.cpp:920` | 12 | `/**` Valida e registra as variáveis simbólicas distintas de um cálculo de Groebner. |
-| `symmath::var_position` (int · 2 param) | `src/algebra/groebner.cpp:1617` | 6 | `/**` Obtém a posição de um símbolo entre as incógnitas declaradas. |
+| `symmath::together_transform` (Expression · 2 param) | `src/algebra/simplify.cpp:179` | 3 | `/**` Aplica together como transformação de simplificação. |
+| `symmath::trace_cancel_candidate` (void · 2 param) | `src/algebra/simplify.cpp:480` | 3 | `/**` Registra no canal de tracing a geração de uma candidata de cancelamento. |
+| `symmath::trace_cancel_candidate` (void · 2 param) | `src/algebra/simplify.cpp:520` | 1 | `/**` No-op de tracing para candidata de cancelamento quando o canal está desativado. |
+| `symmath::trace_candidate` (void · 4 param) | `src/algebra/simplify.cpp:466` | 7 | `/**` Registra no canal de tracing a geração de uma candidata de simplificação. |
+| `symmath::trace_candidate` (void · 4 param) | `src/algebra/simplify.cpp:514` | 2 | `/**` No-op de tracing para candidata quando o canal de tracing está desativado. |
+| `symmath::trace_decision` (void · 4 param) | `src/algebra/simplify.cpp:502` | 7 | `/**` Registra no canal de tracing a decisão entre entrada e resultado de simplificação. |
+| `symmath::trace_decision` (void · 4 param) | `src/algebra/simplify.cpp:530` | 2 | `/**` No-op de tracing para decisão de simplificação quando o canal está desativado. |
+| `symmath::trace_skipped_cancel` (void · 1 param) | `src/algebra/simplify.cpp:489` | 4 | `/**` Registra no canal de tracing um cancelamento pulado por domínio não coberto. |
+| `symmath::trace_skipped_cancel` (void · 1 param) | `src/algebra/simplify.cpp:525` | 1 | `/**` No-op de tracing para cancelamento pulado quando o canal está desativado. |
+| `symmath::transformation_scope_name` (const char* · 1 param) | `src/algebra/simplify.cpp:741` | 7 | `/**` Devolve o nome estável do escopo de transformações. |
+| `symmath::trig_expand` (Expression · 1 param) | `src/algebra/trigonometric.cpp:856` | 1 | `/**` Expande somas de argumentos trigonométricos. |
+| `symmath::trig_factor` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1036` | 3 | `/**` Fatora uma expressão trigonométrica sobre átomos trigonométricos. |
+| `symmath::trig_factor_labeled` (TrigFactorResult · 1 param) | `src/algebra/trigonometric.cpp:997` | 31 | `/**` Fatora uma expressão sobre átomos trigonométricos rotulando o motivo de ausência. |
+| `symmath::trig_factor_report` (FrontierReport · 1 param) | `src/algebra/trigonometric.cpp:1045` | 6 | `/**` Relata a fatoração trigonométrica com canal estruturado de recusa. |
+| `symmath::trig_family` (bool · 1 param) | `src/algebra/trigonometric.cpp:877` | 5 | `/**` Testa se um FnKind pertence à família trigonométrica ou hiperbólica de expansão. |
+| `symmath::trig_reduce` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1057` | 5 | `/**` Reduz potências trigonométricas e recombina somas quando há ganho estrito. |
+| `symmath::trig_to_exp` (Expression · 1 param) | `src/algebra/trigonometric.cpp:1068` | 1 | `/**` Converte funções trigonométricas para suas definições exponenciais. |
+| `symmath::unit_denominator` (bool · 1 param) | `src/algebra/simplify.cpp:85` | 4 | `/**` Testa se o denominador de uma forma racional é o polinômio unitário. |
+| `symmath::unit_product` (bool · 2 param) | `src/algebra/simplify.cpp:225` | 3 | `/**` Testa se o produto de dois racionais é exatamente 1. |
+| `symmath::validate_domain` (std::optional<const char*> · 1 param) | `src/algebra/groebner.cpp:951` | 6 | `/**` Valida o domínio de coeficientes de um cálculo de Groebner. |
+| `symmath::validate_symbol_vars` (bool · 2 param) | `src/algebra/groebner.cpp:964` | 12 | `/**` Valida e registra as variáveis simbólicas distintas de um cálculo de Groebner. |
 | `symmath::variable_atom` (std::optional<AtomId> · 2 param) | `src/algebra/factor.cpp:119` | 13 | `/**` Obtém o átomo puro de uma variável para factor_terms. |
-| `symmath::walk` (Expression · 2 param) | `src/algebra/complex.cpp:343` | 1 | `/**` Percorre uma expressão em pós-ordem dobrando nós literais em Q(i). |
-| `symmath::walk` (Expression · 2 param) | `src/algebra/complex.cpp:366` | 13 | `/**` Percorre uma expressão em pós-ordem dobrando nós literais em Q(i) dentro do orçamento. |
-| `symmath::walks_into` (bool · 1 param) | `src/algebra/complex.cpp:256` | 37 | `/**` Testa se um nó pertence a uma das cabeças percorridas pela expansão complexa. |
+| `symmath::walk` (Expression · 2 param) | `src/algebra/complex.cpp:388` | 1 | `/**` Percorre uma expressão em pós-ordem dobrando nós literais em Q(i). |
+| `symmath::walk` (Expression · 2 param) | `src/algebra/complex.cpp:411` | 13 | `/**` Percorre uma expressão em pós-ordem dobrando nós literais em Q(i) dentro do orçamento. |
+| `symmath::walks_into` (bool · 1 param) | `src/algebra/complex.cpp:256` | 10 | `/**` Testa se um nó pertence a uma das cabeças percorridas pela expansão complexa. |

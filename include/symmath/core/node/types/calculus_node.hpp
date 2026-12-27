@@ -20,6 +20,7 @@ enum class CalculusNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Calculus + subtipo) de um subtipo da família Calculus.
 constexpr NodeIdentity identity_of(CalculusNodeType subtype) {
   return NodeIdentity{NodeFamily::Calculus, static_cast<std::uint16_t>(subtype)};
 }

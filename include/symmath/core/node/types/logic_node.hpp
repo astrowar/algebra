@@ -15,6 +15,7 @@ enum class LogicNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Logic + subtipo) de um subtipo da família Logic.
 constexpr NodeIdentity identity_of(LogicNodeType subtype) {
   return NodeIdentity{NodeFamily::Logic, static_cast<std::uint16_t>(subtype)};
 }

@@ -39,6 +39,7 @@ constexpr NodeProperty operator|(NodeProperty lhs, NodeProperty rhs) {
                                    static_cast<std::uint32_t>(rhs));
 }
 
+/// Intersecção (AND) de dois conjuntos de propriedades de nó.
 constexpr NodeProperty operator&(NodeProperty lhs, NodeProperty rhs) {
   return static_cast<NodeProperty>(static_cast<std::uint32_t>(lhs) &
                                    static_cast<std::uint32_t>(rhs));

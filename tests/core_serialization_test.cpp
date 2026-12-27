@@ -4,6 +4,8 @@
 // aridade inválida, lixo trailing). Nome estável, nunca valor de enum.
 #include "harness.hpp"
 
+#include <cstdint>
+#include <string>
 #include <vector>
 
 using namespace symmath;
@@ -101,12 +103,243 @@ void test_corrupcao() {
         "\"null\" decodifica como expressão nula (presença distinguível)");
 }
 
+// --- T-06: fuzz determinístico (§14.4) --------------------------------------
+// Nenhum libFuzzer: PRNG xorshift64 com tabela de sementes FIXAS (8 sementes x
+// 200 textos mutados + 8 x 100 árvores mutadas). Invariantes sob mutação:
+// (a) texto malformado devolve nullopt sem abortar (sobrevivência é o teste;
+//     um trap encerraria o processo e falharia o ctest); (b) texto que
+//     decodifica satisfaz invariantes, clone/hash consistentes e
+//     re-serializa de forma estável; (c) accessors de payload são seguros
+//     sobre qualquer nó decodificado/mutado. Árvores mutadas (folha com
+//     payload alterado ou embrulho estrutural) devem, ao contrário,
+//     round-tripar sempre — foram construídas por fábricas públicas.
+struct FuzzRng {
+  std::uint64_t state;
+  explicit FuzzRng(std::uint64_t seed) : state(seed ? seed : 0x9E3779B97F4A7C15ull) {}
+  std::uint64_t next() {
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return state;
+  }
+  std::size_t pick(std::size_t bound) { return bound ? static_cast<std::size_t>(next() % bound) : 0; }
+  long long range(long long lo, long long hi) {
+    return lo + static_cast<long long>(pick(static_cast<std::size_t>(hi - lo + 1)));
+  }
+  char alpha() {
+    static constexpr char chars[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                    "0123456789.:/()+-#_eE ";
+    return chars[pick(sizeof(chars) - 1)];
+  }
+};
+
+inline constexpr std::uint64_t kFuzzSeeds[] = {
+    1ull, 42ull, 0xC0FFEE123456789ull, 0xDEADBEEFCAFEF00Dull,
+    7ull, 0x123456789ABCDEF0ull, 20261227ull, 0xFFFFFFFFFFFFFFF0ull};
+
+std::vector<Expression> fuzz_bases() {
+  return {number(42), rational(-7, 3), approximate(Numeric{2.5}), X(), constant("pi"),
+          add({X(), mul({number(2), Y()})}), pow(X(), N(2)), sin(X()),
+          complex_number(N(1), N(2)), list({X(), N(1)}), hold(HoldKind::All, {X()}),
+          piecewise({cond_greater(X(), N(0)), X()}), matrix_node({{X(), Y()}, {N(1), N(2)}}),
+          make_sum(pow(symbol("k"), N(2)), symbol("k"), N(0), N(10)),
+          integral_term(pow(X(), N(2)), X()), limit_term(pow(X(), N(2)), X())};
+}
+
+Expression fuzz_leaf(FuzzRng& rng) {
+  switch (rng.pick(8)) {
+    case 0: return number(rng.range(-5, 5));
+    case 1: return rational(rng.range(-5, 5), rng.range(1, 5));  // denominador != 0 por construção
+    case 2:
+      return rng.pick(4) == 0 ? approximate(Numeric{-0.0})
+                              : approximate(Numeric{static_cast<double>(rng.range(-3, 3)) * 0.5});
+    case 3:
+      return rng.pick(4) == 0 ? X() : rng.pick(3) == 0 ? Y() : rng.pick(2) ? symbol("z") : symbol("t");
+    case 4: return constant(rng.pick(2) ? "pi" : "e");
+    case 5:
+      return rng.pick(3) == 0 ? positive_infinity()
+                              : rng.pick(2) ? negative_infinity() : indeterminate();
+    case 6: return boolean_literal(rng.pick(2) == 0);
+    default: return sin(X());
+  }
+}
+
+Expression fuzz_wrap(FuzzRng& rng, const Expression& base) {
+  switch (rng.pick(6)) {
+    case 0: return add({base, fuzz_leaf(rng)});
+    case 1: return mul({base, fuzz_leaf(rng)});
+    case 2: return list({base, fuzz_leaf(rng)});
+    case 3: return hold(HoldKind::All, {base});
+    case 4: return sin(base);
+    default: return pow(base, N(rng.range(0, 3)));
+  }
+}
+
+// Accessors de payload + clone/hash + re-serialização: seguros sobre qualquer
+// nó não-nulo (o trap de type()/args() sobre nulo é contrato, não fuzz).
+void check_fuzz_accessors(const Expression& expr, const std::string& tag) {
+  check(!expr.is_null(), tag + ": nó não-nulo");
+  if (expr.is_null()) return;
+  check(node_invariants_hold(expr), tag + ": invariantes");
+  check(!format(expr).empty(), tag + ": impressão não-vazia");
+  check(expression_hash(expr) == expression_hash(expr), tag + ": hash determinístico");
+  Expression cloned(expr);
+  check(cloned == expr && expression_hash(cloned) == expression_hash(expr),
+        tag + ": clone preserva igualdade e hash");
+  Expression moved = std::move(cloned);
+  check(cloned.is_null() && moved == expr, tag + ": move transfere e anula a origem");
+  (void)expr.try_rational();
+  (void)expr.try_symbol_identity();
+  (void)expr.try_fn_kind();
+  (void)expr.try_numeric_payload();
+  (void)expr.rational_value();
+  (void)expr.numeric_payload();
+  (void)expr.symbol_identity();
+  (void)expr.fn_kind();
+  bool children_non_null = true;
+  for (const Expression& child : expr.args()) children_non_null &= !child.is_null();
+  check(children_non_null, tag + ": filhos diretos não-nulos");
+  const std::string encoded = serialize_expression(expr);
+  const auto again = deserialize_expression(encoded);
+  check(again.has_value() && expr_equal(*again, expr) &&
+            expression_hash(*again) == expression_hash(expr),
+        tag + ": re-serialização estável (\"" + encoded + "\")");
+  if (again) check(serialize_expression(*again) == encoded, tag + ": encoding idempotente");
+}
+
+std::string fuzz_mutate_text(FuzzRng& rng, const std::string& original) {
+  if (original.empty()) return std::string(1, rng.alpha());
+  switch (rng.pick(11)) {
+    case 0: return original.substr(0, rng.pick(original.size() + 1));  // truncamento
+    case 1: {
+      const std::size_t at = rng.pick(original.size());
+      std::string out = original;
+      out.erase(at, 1);
+      return out;
+    }
+    case 2: {
+      std::string out = original;
+      out.insert(rng.pick(original.size() + 1), 1, rng.alpha());
+      return out;
+    }
+    case 3: {
+      std::string out = original;
+      out[rng.pick(original.size())] = rng.alpha();
+      return out;
+    }
+    case 4: {
+      std::string out = original;
+      const std::size_t at = rng.pick(original.size());
+      out.insert(at + 1, 1, original[at]);
+      return out;
+    }
+    case 5: {
+      if (original.size() < 2) return original;
+      std::string out = original;
+      const std::size_t at = rng.pick(original.size() - 1);
+      std::swap(out[at], out[at + 1]);
+      return out;
+    }
+    case 6: {
+      static constexpr const char* junk[] = {"", " ", " lixo", ")", "()", "xyz",
+                                             "numeric.rational r:1/1 ()"};
+      return original + junk[rng.pick(sizeof(junk) / sizeof(junk[0]))];
+    }
+    case 7: {
+      std::vector<std::size_t> digits;
+      for (std::size_t i = 0; i < original.size(); ++i)
+        if (original[i] >= '0' && original[i] <= '9') digits.push_back(i);
+      if (digits.empty()) return original + "9";
+      std::string out = original;
+      const std::size_t at = digits[rng.pick(digits.size())];
+      char replacement;
+      do {
+        replacement = static_cast<char>('0' + rng.range(0, 9));
+      } while (replacement == out[at]);
+      out[at] = replacement;
+      return out;
+    }
+    case 8: {
+      std::string out = original;
+      out.insert(rng.pick(original.size() + 1), 1, ' ');  // espaço: benigno (parser pula)
+      return out;
+    }
+    case 9: return "algebraic.add (" + original + " numeric.rational r:1/1 ())";
+    default: return "algebraic.add (" + original + ")";  // aridade 1: recusa esperada
+  }
+}
+
+void test_fuzz_textos_mutados() {
+  std::size_t total = 0;
+  std::size_t accepted = 0;
+  std::size_t rejected = 0;
+  std::vector<std::string> first_seed_sequence;
+  for (const std::uint64_t seed : kFuzzSeeds) {
+    FuzzRng rng(seed);
+    const std::vector<Expression> bases = fuzz_bases();
+    for (int iter = 0; iter < 200; ++iter) {
+      const std::string base_text = serialize_expression(bases[rng.pick(bases.size())]);
+      const std::string mutated = fuzz_mutate_text(rng, base_text);
+      if (seed == kFuzzSeeds[0]) first_seed_sequence.push_back(mutated);
+      ++total;
+      const auto decoded = deserialize_expression(mutated);
+      const std::string tag = "fuzz texto seed=" + std::to_string(seed) +
+                              " iter=" + std::to_string(iter) + " mut=\"" + mutated + "\"";
+      if (decoded) {
+        ++accepted;
+        check_fuzz_accessors(*decoded, tag);
+      } else {
+        ++rejected;
+      }
+    }
+  }
+  check(total == sizeof(kFuzzSeeds) / sizeof(kFuzzSeeds[0]) * 200,
+        "fuzz texto: 8 sementes x 200 mutações executadas");
+  check(accepted > 0 && rejected > 0,
+        "fuzz texto: mutações aceitas e rejeitadas ambas ocorreram (não-vacuo)");
+  // Determinismo: regenerar a primeira semente do zero reproduz a sequência.
+  {
+    FuzzRng replay(kFuzzSeeds[0]);
+    const std::vector<Expression> bases = fuzz_bases();
+    std::vector<std::string> replayed;
+    for (int iter = 0; iter < 200; ++iter) {
+      const std::string base_text = serialize_expression(bases[replay.pick(bases.size())]);
+      replayed.push_back(fuzz_mutate_text(replay, base_text));
+    }
+    check(replayed == first_seed_sequence, "fuzz texto: mesma semente reproduz a mesma sequência");
+  }
+}
+
+void test_fuzz_arvores_mutadas() {
+  std::size_t total = 0;
+  for (const std::uint64_t seed : kFuzzSeeds) {
+    FuzzRng rng(seed);
+    const std::vector<Expression> bases = fuzz_bases();
+    for (int iter = 0; iter < 100; ++iter) {
+      const Expression base = bases[rng.pick(bases.size())];
+      const Expression mutated = rng.pick(2) == 0 ? fuzz_leaf(rng) : fuzz_wrap(rng, base);
+      ++total;
+      const std::string tag = "fuzz árvore seed=" + std::to_string(seed) +
+                              " iter=" + std::to_string(iter);
+      check_fuzz_accessors(mutated, tag);
+      const auto decoded = deserialize_expression(serialize_expression(mutated));
+      check(decoded.has_value() && expr_equal(*decoded, mutated) &&
+                expression_hash(*decoded) == expression_hash(mutated),
+            tag + ": árvore construída round-tripa");
+    }
+  }
+  check(total == sizeof(kFuzzSeeds) / sizeof(kFuzzSeeds[0]) * 100,
+        "fuzz árvore: 8 sementes x 100 mutações executadas");
+}
+
 }  // namespace
 
 static int symmath_suite_core_serialization() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-serialization\n";
   scenario("round_trips", test_round_trips);
   scenario("corrupcao", test_corrupcao);
+  scenario("fuzz_textos_mutados", test_fuzz_textos_mutados);
+  scenario("fuzz_arvores_mutadas", test_fuzz_arvores_mutadas);
   return report("core-serialization valida");
 }
 

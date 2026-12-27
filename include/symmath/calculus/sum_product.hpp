@@ -331,6 +331,7 @@ struct BinomialResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o cálculo do coeficiente binomial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 struct FactorialResult {
@@ -338,6 +339,7 @@ struct FactorialResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o cálculo do fatorial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 struct MultinomialResult {
@@ -345,6 +347,7 @@ struct MultinomialResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o cálculo do coeficiente multinomial gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
@@ -396,6 +399,7 @@ struct PowModResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando a potência modular gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
@@ -420,6 +424,7 @@ struct PrimalityReport {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o teste de primalidade gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
@@ -452,6 +457,7 @@ struct ModularInverseResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o cálculo do inverso modular gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
@@ -472,6 +478,7 @@ struct EulerPhiResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando o cálculo de phi(n) gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
@@ -494,6 +501,7 @@ struct CrtResult {
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
   ProofOrigin origin = ProofOrigin::Unverified;
+  /// True quando a resolução do sistema de congruências gerou uma falha.
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 

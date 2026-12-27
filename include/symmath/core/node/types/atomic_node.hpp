@@ -12,6 +12,7 @@ enum class AtomicNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Atomic + subtipo) de um subtipo da família Atomic.
 constexpr NodeIdentity identity_of(AtomicNodeType subtype) {
   return NodeIdentity{NodeFamily::Atomic, static_cast<std::uint16_t>(subtype)};
 }

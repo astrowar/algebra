@@ -15,6 +15,7 @@ enum class LinearAlgebraNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família LinearAlgebra + subtipo) de um subtipo da família LinearAlgebra.
 constexpr NodeIdentity identity_of(LinearAlgebraNodeType subtype) {
   return NodeIdentity{NodeFamily::LinearAlgebra, static_cast<std::uint16_t>(subtype)};
 }

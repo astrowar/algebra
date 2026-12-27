@@ -12,6 +12,7 @@ enum class EvaluationNodeType {
   Count  // sentinela: nunca instancia um nó
 };
 
+/// Identidade (família Evaluation + subtipo) de um subtipo da família Evaluation.
 constexpr NodeIdentity identity_of(EvaluationNodeType subtype) {
   return NodeIdentity{NodeFamily::Evaluation, static_cast<std::uint16_t>(subtype)};
 }

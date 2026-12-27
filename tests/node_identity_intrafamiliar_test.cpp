@@ -371,27 +371,55 @@ void test_hold_preservado_em_simplify() {
 // é a expectativa da auditoria: a matriz gerada reporta o status MEDIDO
 // (Implemented/Unsupported), e o cenário `support_matrix_gerada` confere que
 // medido == esperado — nunca o contrário.
-struct SupportProbe { const char* family; Expression node; bool diff_expected; };
+// [Q-08] As expectativas de differentiation/integration/numeric_eval são
+// MEDIDAS pinadas por probe: `test_auditoria_suporte_familias` falha se o
+// status medido divergir daqui; `support_profile_text()`/`support_matrix_text()`
+// reportam o status MEDIDO (nunca o esperado), de modo que o drift-check
+// externo detecta mudança de comportamento. `logic.conditional` é o rótulo
+// histórico do probe (cond_and = LogicalOp), não uma identidade distinta.
+struct SupportProbe {
+  const char* family;
+  Expression node;
+  bool diff_expected;
+  IntegrationStatus integrate_expected;
+  bool numeric_expected;  // n_value(node, 10) é ok()
+};
 
 std::vector<SupportProbe> support_probes() {
+  using S = IntegrationStatus;
   const Expression x = X(), y = Y();
   return {
-      {"numeric.rational", rational(1, 2), true},   {"atomic.symbol", x, true},
-      {"atomic.constant", pi(), true},              {"algebraic.add", add({x, y}), true},
-      {"algebraic.pow", pow(x, N(2)), true},        {"functional.fn", sin(x), true},
-      {"structural.list", list({x, N(1)}), false},  {"evaluation.hold", hold(HoldKind::All, {x}), false},
-      {"evaluation.inactive", inactive(pow(x, N(2))), false},
-      {"functional.lambda", lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)})), false},
-      {"structural.piecewise", piecewise({{cond_greater(x, N(0)), N(1)}}, N(0)), false},
-      {"logic.conditional", cond_and({cond_equal(x, N(0)), cond_greater(x, N(0))}), false},
-      {"numeric.extended", positive_infinity(), true},
-      {"numeric.complex", complex_number(x, N(1)), true},
-      {"calculus.limit", limit_term(pow(x, N(2)), x), false},
-      {"calculus.integral", integral_term(pow(symbol("t"), N(2)), symbol("t")), true},  // FTC: differentiate devolve Result ok
-      {"calculus.sum", make_sum(x, symbol("k"), N(0), N(10)), false},
-      {"calculus.derivative", derivative_term(y, {1}), false},
-      {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false}};
+      {"numeric.rational", rational(1, 2), true, S::Closed, true},
+      {"atomic.symbol", x, true, S::Closed, false},
+      {"atomic.constant", pi(), true, S::Closed, false},
+      {"algebraic.add", add({x, y}), true, S::Closed, false},
+      {"algebraic.pow", pow(x, N(2)), true, S::Closed, false},
+      {"functional.fn", sin(x), true, S::Closed, false},
+      {"structural.list", list({x, N(1)}), false, S::Unevaluated, false},
+      {"evaluation.hold", hold(HoldKind::All, {x}), false, S::Unevaluated, false},
+      {"evaluation.inactive", inactive(pow(x, N(2))), false, S::Unevaluated, false},
+      {"functional.lambda", lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)})), false, S::Unevaluated, false},
+      {"structural.piecewise", piecewise({{cond_greater(x, N(0)), N(1)}}, N(0)), false, S::Unevaluated, false},
+      {"logic.conditional", cond_and({cond_equal(x, N(0)), cond_greater(x, N(0))}), false, S::Unevaluated, false},
+      {"numeric.extended", positive_infinity(), true, S::Closed, false},
+      {"numeric.complex", complex_number(x, N(1)), true, S::Unevaluated, false},
+      {"calculus.limit", limit_term(pow(x, N(2)), x), false, S::Unevaluated, false},
+      {"calculus.integral", integral_term(pow(symbol("t"), N(2)), symbol("t")), true, S::Closed, false},  // FTC
+      {"calculus.sum", make_sum(x, symbol("k"), N(0), N(10)), false, S::Unevaluated, false},
+      {"calculus.derivative", derivative_term(y, {1}), false, S::Unevaluated, false},
+      {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false, S::Unevaluated, false}};
 }
+
+// Identidades registradas em `all_node_descriptors()` (33 no total) SEM
+// representante em `support_probes()` — residuo declarado, não afirmado.
+// `logic.conditional` (probe) cobre apenas LogicalOp via `cond_and`; as
+// demais identidades de Logic continuam sem representante. 19 + 14 = 33.
+inline constexpr const char* kResidualIdentities[] = {
+    "numeric.approximate", "algebraic.mul", "algebraic.rootof", "functional.apply",
+    "calculus.product",    "calculus.series", "logic.boolean", "logic.relation",
+    // Reservados (sem construtor real):
+    "numeric.special_function", "linear_algebra.tensor", "quantum.commutator",
+    "quantum.anticommutator",    "quantum.adjoint",      "quantum.tensor_product"};
 
 // [T-05] Auditoria automatizada de suporte por família (§17.5/D-20): probes
 // construction/validation/equality/hash/clone/printing/serialization/
@@ -417,13 +445,15 @@ void test_auditoria_suporte_familias() {
           tag + ": substitution por símbolo ausente é identidade");
     check(static_cast<bool>(differentiate(p.node, x)) == p.diff_expected,
           tag + ": differentiate status explícito (sem trap)");
-    const IntegrationResult integrated = integrate(p.node, x);   // sem trap: qualquer status é declaração
-    check(integrated.status == IntegrationStatus::Closed ||
-              integrated.status == IntegrationStatus::Unevaluated ||
-              integrated.status == IntegrationStatus::Divergent ||
-              integrated.status == IntegrationStatus::Conditional ||
-              integrated.status == IntegrationStatus::Unresolved,
-          tag + ": integrate devolve status (sem trap)");
+    const IntegrationResult integrated = integrate(p.node, x);  // sem trap: qualquer status é declaração
+    check(integrated.status == p.integrate_expected,
+          tag + ": integrate status medido " + integration_status_name(integrated.status) +
+              " == esperado " + integration_status_name(p.integrate_expected));
+    const bool numeric_ok = ok(n_value(p.node, 10));
+    check(numeric_ok == p.numeric_expected,
+          tag + ": numeric_eval (n_value) medido " +
+              (numeric_ok ? "Implemented" : "Unsupported") + " == esperado " +
+              (p.numeric_expected ? "Implemented" : "Unsupported"));
   }
 }
 
@@ -483,17 +513,22 @@ std::string support_matrix_text() {
            std::string(integration_status_name(integrate(p.node, x).status)) + " |\n";
   }
   out += "\n## Residual (não gerado)\n\n";
-  out += "Famílias SEM representante no harness T-05 — nenhuma célula acima as "
-         "afirma: `algebraic.rootof`, `functional.apply`, `calculus.series`, "
-         "`logic.boolean`/`logic.relation`/`logic.logical_op` (a probe "
-         "`logic.conditional` cobre só `cond_and`), `numeric.special_function`, "
-         "`linear_algebra.tensor` e `quantum.*` (reservados, não construtíveis). "
-         "As alegações semânticas (Preserved/Genérico/NotApplicable) da tabela "
-         "manual anterior para essas e para as 19 famílias continuam "
-         "verificadas apenas pontualmente por "
-         "`matriz_de_suporte_pontos_chave` e pelo restante desta suíte. "
-         "Estender `support_probes()` com um representante novo regera a "
-         "matriz inteira — é o caminho, não editar a tabela.\n";
+  out += "Identidades SEM representante em `support_probes()` — nenhuma célula "
+         "acima as afirma (19 com representante + 14 residuais = 33 descritores): ";
+  for (std::size_t i = 0; i < sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]); ++i) {
+    out += "`";
+    out += kResidualIdentities[i];
+    out += "`";
+    out += (i + 1 == sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0])) ? ". " : ", ";
+  }
+  out += "(a probe `logic.conditional` cobre apenas LogicalOp via `cond_and`; "
+         "`numeric.special_function`, `linear_algebra.tensor` e `quantum.*` são "
+         "reservados, não construtíveis). As alegações semânticas "
+         "(Preserved/Genérico/NotApplicable) da tabela manual anterior para "
+         "essas e para as 19 famílias continuam verificadas apenas "
+         "pontualmente por `matriz_de_suporte_pontos_chave` e pelo restante "
+         "desta suíte. Estender `support_probes()` com um representante novo "
+         "regera a matriz inteira — é o caminho, não editar a tabela.\n";
   return out;
 }
 
@@ -518,13 +553,129 @@ void test_support_matrix_gerada() {
           ("matriz gerada: differentiate de " + std::string(p.family) +
            " é o status MEDIDO (" + (p.diff_expected ? "Implemented" : "Unsupported") + ")")
               .c_str());
-    bool integrate_status_seen = false;
-    for (const char* name : {"unresolved", "closed", "conditional",
-                             "conditional-unchecked", "principal-value-only", "divergent",
-                             "proven-non-elementary", "unevaluated"})
-      integrate_status_seen = integrate_status_seen || row.find(name) != std::string::npos;
-    check(integrate_status_seen,
-          ("matriz gerada: integrate de " + std::string(p.family) + " publica um status").c_str());
+    check(row.find(integration_status_name(p.integrate_expected)) != std::string::npos,
+          ("matriz gerada: integrate de " + std::string(p.family) + " é o status MEDIDO " +
+           integration_status_name(p.integrate_expected))
+              .c_str());
+  }
+}
+
+// [Q-08/D-20] Perfil de suporte por NodeIdentity: mesmo motor de probes de
+// T-05 (`support_probes()`), escopo mínimo formalizado em Decisoes.md D-20
+// (construction, validation, equality, hashing, cloning, printing,
+// serialization, substitution, differentiation, integration, numeric_eval).
+// Cada valor é o resultado MEDIDO sobre o representante (nunca o esperado
+// pinado); `test_support_profile_gerado` confere medido == esperado e
+// `tools/check_support_profile.py` (ctest `support_profile_generated`)
+// faz diff byte a byte contra `docs/architecture/node_support_profile.md`.
+std::string support_profile_text() {
+  const Expression x = X();
+  const auto cell = [](bool ok) { return std::string(ok ? "PASS" : "FAIL"); };
+  std::string out;
+  out += "# Perfil de suporte por NodeIdentity (Q-08 / D-20)\n\n";
+  out += "> **GERADA** — não editar à mão. Gerada por `support_profile_text()` "
+         "em `tests/node_identity_intrafamiliar_test.cpp` a partir de "
+         "`support_probes()` (19 famílias) e conferida por "
+         "`tools/check_support_profile.py` (ctest `support_profile_generated`): "
+         "regenera e faz diff contra este arquivo, falhando em drift. "
+         "Regeneração offline: "
+         "`python3 tools/check_support_profile.py --exe <symmath_contract_core> "
+         "--profile docs/architecture/node_support_profile.md --record`.\n\n";
+  out += "Escopo mínimo de D-20: construction, validation, equality, hashing, "
+         "cloning, printing, serialization, substitution, differentiation, "
+         "integration e numeric_eval. `PASS`/`FAIL` para os oito primeiros; "
+         "`Implemented`/`Unsupported` para differentiation (derivada não-nula) "
+         "e numeric_eval (`n_value(., 10)` ok); o status de `integrate` "
+         "(`integration_status_name`) para integration. Determinístico: sem "
+         "data, revisão ou aleatoriedade.\n\n";
+  for (const SupportProbe& p : support_probes()) {
+    Expression cloned(p.node);
+    Expression moved = std::move(cloned);
+    const auto round_trip = deserialize_expression(serialize_expression(p.node));
+    const IntegrationStatus integrated = integrate(p.node, x).status;
+    const bool numeric_ok = ok(n_value(p.node, 10));
+    const bool diff_ok = !differentiate(p.node, x).is_null();
+    out += "## " + std::string(p.family) + "\n";
+    out += "- construction: " + cell(!p.node.is_null()) + "\n";
+    out += "- validation: " + cell(node_invariants_hold(p.node)) + "\n";
+    out += "- equality: " + cell(expr_equal(p.node, p.node)) + "\n";
+    out += "- hashing: " +
+           cell(expression_hash(p.node) == expression_hash(p.node) &&
+                expression_hash(moved) == expression_hash(p.node)) +
+           "\n";
+    out += "- cloning: " + cell(moved == p.node && cloned.is_null()) + "\n";
+    out += "- printing: " + cell(!format(p.node).empty()) + "\n";
+    out += "- serialization: " +
+           cell(round_trip.has_value() && expr_equal(*round_trip, p.node)) + "\n";
+    out += "- substitution: " +
+           cell(expr_equal(substitute(p.node, symbol("z"), N(5)), p.node)) + "\n";
+    out += "- differentiation: " + std::string(diff_ok ? "Implemented" : "Unsupported") + "\n";
+    out += "- integration: " + std::string(integration_status_name(integrated)) + "\n";
+    out += "- numeric_eval: " + std::string(numeric_ok ? "Implemented" : "Unsupported") + "\n\n";
+  }
+  out += "## Residual (sem representante)\n\n";
+  out += "Identidades registradas em `all_node_descriptors()` sem representante "
+         "em `support_probes()` — nenhuma seção acima as afirma (19 + 14 = 33 "
+         "descritores): ";
+  for (std::size_t i = 0; i < sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]); ++i) {
+    out += "`";
+    out += kResidualIdentities[i];
+    out += "`";
+    out += (i + 1 == sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0])) ? ". " : ", ";
+  }
+  out += "(a probe `logic.conditional` cobre apenas LogicalOp via `cond_and`; "
+         "`numeric.special_function`, `linear_algebra.tensor` e `quantum.*` são "
+         "reservados, não construtíveis). Estender `support_probes()` com um "
+         "representante novo regera o perfil inteiro — é o caminho, não editar "
+         "este arquivo.\n";
+  return out;
+}
+
+void test_support_profile_gerado() {
+  const std::string text = support_profile_text();
+  check(text.rfind("# Perfil de suporte por NodeIdentity", 0) == 0,
+        "perfil gerado: começa pelo título gerado");
+  check(text.find("não editar à mão") != std::string::npos,
+        "perfil gerado: cabeçalho marca o artefato como gerado");
+  const std::vector<SupportProbe> probes = support_probes();
+  check(probes.size() == 19, "perfil gerado: harness T-05 tem 19 famílias");
+  check(all_node_descriptors().size() ==
+            probes.size() + sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]),
+        "perfil gerado: 19 probes + residuais = todos os descritores (33)");
+  static constexpr const char* kOps[] = {"construction", "validation", "equality", "hashing",
+                                         "cloning",     "printing",    "serialization",
+                                         "substitution", "differentiation", "integration",
+                                         "numeric_eval"};
+  for (const SupportProbe& p : probes) {
+    const std::string header = "## " + std::string(p.family) + "\n";
+    const std::size_t at = text.find(header);
+    check(at != std::string::npos, ("perfil gerado: seção de " + std::string(p.family)).c_str());
+    if (at == std::string::npos) continue;
+    const std::size_t end = text.find("\n## ", at + header.size());
+    const std::string section = text.substr(at, end == std::string::npos ? std::string::npos : end - at);
+    for (const char* op : kOps)
+      check(section.find("- " + std::string(op) + ": ") != std::string::npos,
+            ("perfil gerado: " + std::string(p.family) + " tem " + op).c_str());
+    for (const char* core_op : {"construction", "validation", "equality", "hashing", "cloning",
+                                "printing", "serialization", "substitution"})
+      check(section.find(std::string("- ") + core_op + ": PASS") != std::string::npos,
+            ("perfil gerado: " + std::string(p.family) + " " + core_op + " é PASS").c_str());
+    check(section.find(std::string("- differentiation: ") +
+                           (p.diff_expected ? "Implemented" : "Unsupported")) != std::string::npos,
+          ("perfil gerado: differentiation de " + std::string(p.family) + " é o status MEDIDO").c_str());
+    check(section.find(std::string("- integration: ") + integration_status_name(p.integrate_expected)) !=
+              std::string::npos,
+          ("perfil gerado: integration de " + std::string(p.family) + " é o status MEDIDO").c_str());
+    check(section.find(std::string("- numeric_eval: ") +
+                           (p.numeric_expected ? "Implemented" : "Unsupported")) != std::string::npos,
+          ("perfil gerado: numeric_eval de " + std::string(p.family) + " é o status MEDIDO").c_str());
+  }
+  const std::size_t residual_at = text.find("## Residual (sem representante)");
+  check(residual_at != std::string::npos, "perfil gerado: seção de residuais presente");
+  if (residual_at != std::string::npos) {
+    for (const char* name : kResidualIdentities)
+      check(text.find(name, residual_at) != std::string::npos,
+            ("perfil gerado: residual lista " + std::string(name)).c_str());
   }
 }
 
@@ -551,6 +702,7 @@ static int symmath_suite_node_identity_intrafamiliar() {
   scenario("matriz_de_suporte_pontos_chave", test_matriz_de_suporte_pontos_chave);
   scenario("auditoria_suporte_familias", test_auditoria_suporte_familias);
   scenario("support_matrix_gerada", test_support_matrix_gerada);
+  scenario("support_profile_gerado", test_support_profile_gerado);
   return report("node-identity-intrafamiliar valida");
 }
 
@@ -568,3 +720,16 @@ int symmath_emit_support_matrix() {
 }
 
 SYM_MATH_REGISTER("support_matrix_emit", "support_matrix", symmath_emit_support_matrix)
+
+// [Q-08] Emite `support_profile_text()` entre marcadores, sem checagens:
+// `tools/check_support_profile.py` roda `symmath_contract_core
+// support_profile_emit` e extrai o texto para diff contra o perfil
+// commitado. Família própria ("support_profile") para NÃO rodar dentro de
+// `contract_core` (que seleciona pela família "core").
+int symmath_emit_support_profile() {
+  std::cout << "__SUPPORT_PROFILE_BEGIN__\n" << support_profile_text()
+            << "__SUPPORT_PROFILE_END__\n";
+  return 0;
+}
+
+SYM_MATH_REGISTER("support_profile_emit", "support_profile", symmath_emit_support_profile)
