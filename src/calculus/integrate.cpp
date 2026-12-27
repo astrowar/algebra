@@ -3801,7 +3801,7 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
  * enclausura exata (ray_pole_status_pi). Borda e/múltiplos de e seguem fora (sem enclausura
  * de e no motor de polos — ausência honesta).
  */
-std::optional<Rational> pi_coefficient_of(const Expression& bound) {
+std::optional<Rational> pi_coefficient_mul_of(const Expression& bound) {
   // fold_exact normaliza a forma crua do parser (pi·2^{-1} -> (1/2)·pi) antes da leitura.
   const Expression folded = fold_exact(bound);
   std::vector<Expression> factors;
@@ -3847,7 +3847,7 @@ std::optional<IntegrationResult> improper_upper_limit(const Expression& expressi
     }
     if (poles == calc_integ::RayPoleStatus::FractionalPole)
       return std::nullopt;                             // x^(−1/2)-style: converge em ℝ; recusa honrada
-  } else if (const auto coeff = pi_coefficient_of(range.lower)) {
+  } else if (const auto coeff = pi_coefficient_mul_of(range.lower)) {
     // Borda c·π: gate de janela (enclausura exata); Undecidable ⇒ ausência fail-closed.
     const calc_integ::RayPoleStatus poles =
         calc_integ::ray_pole_status_pi(expression, range.variable, *coeff);
@@ -4416,7 +4416,7 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
  * argumento não-afim/irracional ⇒ nullopt (ausência honesta; primitiva indefinida segue
  * recusando como antes).
  */
-void collect_abs_breakpoints(const Expression& expr, const Expression& var,
+void collect_abs_fn_breakpoints(const Expression& expr, const Expression& var,
                              std::vector<Rational>& roots, bool& ok) {
   if (!ok) return;
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
@@ -4431,7 +4431,7 @@ void collect_abs_breakpoints(const Expression& expr, const Expression& var,
     return;
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    collect_abs_breakpoints(ast_arg_at(expr, i), var, roots, ok);
+    collect_abs_fn_breakpoints(ast_arg_at(expr, i), var, roots, ok);
 }
 
 /**
@@ -4441,11 +4441,11 @@ void collect_abs_breakpoints(const Expression& expr, const Expression& var,
  * @param sample ponto de amostra dentro do subintervalo.
  * @return Expressão com Abs resolvido, ou original quando não-afim.
  */
-Expression rewrite_abs_sign(const Expression& expr, const Expression& var, const Rational& sample) {
+Expression rewrite_abs_fn_sign(const Expression& expr, const Expression& var, const Rational& sample) {
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
     const Expression arg = ast_arg_at(expr, 0);
     const auto shape = calc_detail::affine_shape(arg, var);
-    if (!shape) return expr;   // não-afim: não deveria ocorrer após collect_abs_breakpoints
+    if (!shape) return expr;   // não-afim: não deveria ocorrer após collect_abs_fn_breakpoints
     const auto intercept = shape->intercept.try_rational();
     if (!intercept) return expr;
     const Rational value = canon_rat_add(canon_rat_mul(shape->slope, sample), *intercept);
@@ -4456,7 +4456,7 @@ Expression rewrite_abs_sign(const Expression& expr, const Expression& var, const
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-    Expression child = rewrite_abs_sign(ast_arg_at(expr, i), var, sample);
+    Expression child = rewrite_abs_fn_sign(ast_arg_at(expr, i), var, sample);
     changed = changed || !expr_equal(child, ast_arg_at(expr, i));
     children.push_back(child);
   }
@@ -4480,7 +4480,7 @@ std::optional<IntegrationResult> abs_split_definite(const Expression& expression
                                                     const IntegrateOptions& options) {
   std::vector<Rational> roots;
   bool ok = true;
-  collect_abs_breakpoints(expression, var, roots, ok);
+  collect_abs_fn_breakpoints(expression, var, roots, ok);
   if (!ok || roots.empty()) return std::nullopt;
   std::vector<Rational> edges{lower};
   for (const Rational& root : roots)
@@ -4493,7 +4493,7 @@ std::optional<IntegrationResult> abs_split_definite(const Expression& expression
   for (std::size_t i = 0; i + 1 < edges.size(); ++i) {
     const auto sample = canon_rat_div(canon_rat_add(edges[i], edges[i + 1]), Rational{2});
     if (!sample) return std::nullopt;
-    const Expression rewritten = rewrite_abs_sign(expression, var, *sample);
+    const Expression rewritten = rewrite_abs_fn_sign(expression, var, *sample);
     const IntegrationResult piece = integrate_definite(
         rewritten,
         IteratedRange{var, canon_rat_expr(edges[i]), canon_rat_expr(edges[i + 1])},
@@ -4758,7 +4758,7 @@ std::optional<IntegrationResult> integrate_definite_half_lines(const Expression&
    * público; DEC-34 para dobras exatas). Borda inferior infinita e bordas simbólicas seguem fora —
    * ausência honesta inalterada. */
   if (is_extended(upper_bound) && extended_kind_of(upper_bound) == ExtendedKind::PosInfinity &&
-      (range.lower.try_rational() || pi_coefficient_of(range.lower))) {
+      (range.lower.try_rational() || pi_coefficient_mul_of(range.lower))) {
     return half_line_via_primitive(expression, range.variable, run,
                                    IteratedRange{range.variable, lower_bound, range.upper}, true);
   }
@@ -4819,7 +4819,7 @@ std::optional<IntegrationResult> integrate_definite_half_lines(const Expression&
  * @details Indica se a borda é π ou e nu, ou múltiplo racional deles (π/2, 2π, −π/4).
  * @return true quando a borda é constante real conhecida desse tipo.
  */
-bool known_real_constant(const Expression& bound) {
+bool known_real_mul_constant(const Expression& bound) {
     std::vector<Expression> factors;
     if (bound.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(bound, identity_of(AlgebraicNodeType::Mul), factors);
     else factors.push_back(bound);
@@ -4866,9 +4866,9 @@ std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& 
   // Wallis/trigonométricas sobre [0, π/2] recusavam sem motivo — a FTC-formal (com o gate de
   // continuidade) é o mesmo canal das bordas π/e.
   const bool lower_formal = lower_bound.try_rational().has_value() ||
-                            known_real_constant(lower_bound);
+                            known_real_mul_constant(lower_bound);
   const bool upper_formal = upper_bound.try_rational().has_value() ||
-                            known_real_constant(upper_bound);
+                            known_real_mul_constant(upper_bound);
   if (lower_formal && upper_formal &&
       !(lower_bound.try_rational().has_value() && upper_bound.try_rational().has_value())) {
     const auto formal_primitive = verified_primitive(expression, range.variable, run);
@@ -4935,7 +4935,7 @@ std::optional<IntegrationResult> integrate_definite_ftc_parametric(const Express
                                                                    const Expression& upper_bound) {
 const auto bound_is_parametric = [&](const Expression& bound) {
     if (bound.is_null() || is_extended(bound)) return false;
-    if (bound.try_rational().has_value() || known_real_constant(bound)) return false;
+    if (bound.try_rational().has_value() || known_real_mul_constant(bound)) return false;
     if (!has_free_symbol(bound)) return false;   // numeral não-racional comum cai adiante
     return !expr_equal(bound, range.variable);
   };

@@ -10,11 +10,17 @@
 #include "harness.hpp"
 
 #include <symmath/solver/ode_exact.hpp>
+#include <symmath/algebra/expand.hpp>   // expand: variante expandida de h*(lado)
+#include <symmath/algebra/factor.hpp>   // factor: variante fatorada de h*(lado)
 #include <symmath/algebra/simplify.hpp>  // full_simplify: equivalência canônica (mul(1,…) etc.)
+#include <symmath/algebra/structural.hpp>  // substitute: canonização das constantes C#k
 #include <symmath/core/equivalence.hpp>  // equivalent(): identidade provada, não spelling
 #include <symmath/core/format.hpp>
 
+#include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace symmath::testing {
 namespace {
@@ -24,6 +30,7 @@ Expression Y() { return symbol("y"); }
 Expression K() { return symbol("k"); }
 Expression D1() { return derivative_term(Y(), {1}); }
 Expression D2() { return derivative_term(Y(), {2}); }
+Expression D3() { return derivative_term(Y(), {3}); }
 
 // Espelho da montagem do adaptador (deq_equation_route): eq = lhs + (-1)*rhs.
 Expression eq_of(const Expression& lhs, const Expression& rhs) {
@@ -455,6 +462,283 @@ void suite_ode_classify_refusals() {
   });
 }
 
+// ------------------------------------------ Euler metamórfico (h em ambos lados) ---
+// Propriedade: multiplicar os DOIS lados de x^2*y'' - 2x*y' + 2y = x^3 por qualquer
+// h(x) (com h(x) != 0 no domínio) não muda a família geral: a equação é a mesma.
+// A suíte gera, para cada h, a forma crua h*lhs == h*rhs e a expandida, e para um
+// subconjunto também fatorada, com termos permutados, com um termo movido para o
+// outro lado e com tudo movido para um lado (rhs = 0). Cada variante passa pelo
+// caminho de resolução usado pelos testes existentes: classify_ode_equation
+// (eq = lhs + (-1)*rhs) -> ode_solve_exact(spec), e deve (a) classificar como
+// cauchy-euler, (b) resolver com resíduo provado e (c) publicar a MESMA família
+// que a base, a menos da ordem das constantes C#1/C#2 (canonizadas por posição,
+// tentando as duas permutações) e da condição de domínio: a forma crua publicava
+// positive(x) e a generalização genérica publica nonzero(x) (h(x)!=0 é implícito
+// na equivalência, não na forma da condição — por isso a condição NÃO é asserta
+// aqui; asserti-la bloquearia a mudança legítima de domínio).
+// Não há XFAIL/espera de recusa: se a generalização genérica ainda não pousou,
+// as variantes com h não-constante falham aqui e a falha é o relatório.
+Expression sum_terms(const std::vector<Expression>& terms) {
+  return terms.size() == 1 ? terms.front() : make_add(terms);
+}
+
+// Decompõe um Add em seus operandos (true se houver >= 2): base para permutar
+// termos e para mover um termo do lado esquerdo para o direito.
+bool split_add_terms(const Expression& e, std::vector<Expression>& out) {
+  if (e.type() != identity_of(AlgebraicNodeType::Add)) return false;
+  out = e.args();
+  return out.size() >= 2;
+}
+
+// Família com as constantes arbitrárias substituídas por meta_C{perm[i]+1} na
+// ordem dada por result.constants: torna a comparação insensível à numeração
+// gerada, sem fingir que a família é só texto.
+Expression canonical_family(const SymbolicOdeResult& result,
+                            const std::vector<int>& perm) {
+  if (result.constants.size() != perm.size() || result.family.is_null())
+    return Expression();
+  std::vector<Replacement> reps;
+  for (std::size_t i = 0; i < perm.size(); ++i) {
+    reps.push_back(Replacement{symbol(result.constants[i]),
+                               symbol("meta_C" + std::to_string(perm[i] + 1))});
+  }
+  return substitute(result.family, reps);
+}
+
+bool same_euler_family(const SymbolicOdeResult& variant,
+                       const SymbolicOdeResult& base) {
+  if (variant.constants.size() != 2 || base.constants.size() != 2) return false;
+  const Expression base_canon = canonical_family(base, {0, 1});
+  if (base_canon.is_null()) return false;
+  for (const std::vector<int>& perm : std::vector<std::vector<int>>{{0, 1}, {1, 0}}) {
+    if (!canonical_family(variant, perm).is_null() &&
+        expr_equiv(canonical_family(variant, perm), base_canon))
+      return true;
+  }
+  return false;
+}
+
+// Resolve uma variante pelo caminho classify -> ode_solve_exact e asserta as
+// três propriedades metamórficas contra a família da base. Retorna se resolveu.
+bool check_euler_variant(const Expression& lhs, const Expression& rhs,
+                         const SymbolicOdeResult& base, const std::string& label) {
+  const OdeClassificationResult cls =
+      classify_ode_equation(eq_of(lhs, rhs), Y(), X());
+  check(cls.ok && cls.reason == OdeClassificationReason::CauchyEuler,
+        "[EULER-META] " + label + " classifica cauchy-euler (reason=" +
+            std::string(ode_classification_reason_name(cls.reason)) +
+            ", lhs=" + format(lhs) + ", rhs=" + format(rhs) + ")");
+  if (!cls.ok) return false;
+  const SymbolicOdeResult solved = ode_solve_exact(cls.spec);
+  check(solved.failure == FailureKind::None && solved.residual_verified &&
+            !solved.family.is_null(),
+        "[EULER-META] " + label + " resolve com resíduo provado (failure=" +
+            std::to_string(static_cast<int>(solved.failure)) +
+            ", family=" + format(solved.family) + ")");
+  if (solved.failure != FailureKind::None) return false;
+  check(same_euler_family(solved, base),
+        "[EULER-META] " + label + " publica a mesma família da base (family=" +
+            format(solved.family) + ")");
+  return true;
+}
+
+void suite_ode_classify_euler_metamorphic() {
+  run([] {
+    const std::vector<Expression> base_terms = {
+        make_mul({make_pow(X(), number(2)), D2()}),
+        make_mul({make_mul({number(-2), X()}), D1()}),
+        make_mul({number(2), Y()})};
+    const Expression base_lhs = sum_terms(base_terms);
+    const Expression base_rhs = make_pow(X(), number(3));
+
+    const OdeClassificationResult base_cls =
+        classify_ode_equation(eq_of(base_lhs, base_rhs), Y(), X());
+    check(base_cls.ok && base_cls.reason == OdeClassificationReason::CauchyEuler,
+          "[EULER-META] base x^2*y''-2x*y'+2y=x^3 classifica cauchy-euler");
+    if (!base_cls.ok) return;
+    const SymbolicOdeResult base = ode_solve_exact(base_cls.spec);
+    check(base.failure == FailureKind::None && base.residual_verified &&
+              base.constants.size() == 2,
+          "[EULER-META] base resolve com resíduo provado e 2 constantes");
+    if (base.failure != FailureKind::None) return;
+
+    // Transformações estruturais sobre a forma expandida (sem h): permutação
+    // de termos, termo movido de lado, tudo para um lado e fatoração.
+    const Expression base_exp_lhs = expand(base_lhs);
+    const Expression base_exp_rhs = expand(base_rhs);
+    check_euler_variant(base_exp_lhs, base_exp_rhs, base, "base-expanded");
+    check_euler_variant(factor(base_exp_lhs), factor(base_exp_rhs), base,
+                        "base-factored");
+    std::vector<Expression> terms;
+    const bool base_has_terms = split_add_terms(base_exp_lhs, terms);
+    check(base_has_terms, "[EULER-META] base-expanded e um Add de >=2 termos");
+    if (base_has_terms) {
+      std::vector<Expression> reversed = terms;
+      std::reverse(reversed.begin(), reversed.end());
+      check_euler_variant(sum_terms(reversed), base_exp_rhs, base, "base-permuted");
+      std::vector<Expression> rest(terms.begin() + 1, terms.end());
+      check_euler_variant(sum_terms(rest),
+                          make_add({base_exp_rhs,
+                                    make_mul({number(-1), terms.front()})}),
+                          base, "base-side-moved");
+      check_euler_variant(
+          make_add({base_exp_lhs, make_mul({number(-1), base_exp_rhs})}), number(0),
+          base, "base-all-to-one-side");
+    }
+
+    const std::vector<std::pair<std::string, Expression>> hs = {
+        {"7", number(7)},
+        {"x^5", make_pow(X(), number(5))},
+        {"x^-3", make_pow(X(), number(-3))},
+        {"(x+1)/(x-1)",
+         make_mul({make_add({X(), number(1)}),
+                   make_pow(make_add({X(), number(-1)}), number(-1))})},
+        {"exp(x)", exp(X())},
+        {"sin(x)", make_fn(FnKind::Sin, {X()})},
+        {"(x^2+1)", make_add({make_pow(X(), number(2)), number(1)})},
+        {"(x^2-1)", make_add({make_pow(X(), number(2)), number(-1)})}};
+    // Subconjunto com h "de prova" (constante, monômio, trigonométrica,
+    // polinômio fatorável) para as transformações estruturais além de expand.
+    const std::vector<std::size_t> structural = {0, 1, 5, 7};
+    for (std::size_t hi = 0; hi < hs.size(); ++hi) {
+      const Expression& h = hs[hi].second;
+      const std::string hn = hs[hi].first;
+      const Expression lhs_raw = make_mul({h, base_lhs});
+      const Expression rhs_raw = make_mul({h, base_rhs});
+      check_euler_variant(lhs_raw, rhs_raw, base, "h=" + hn + " raw");
+      const Expression lhs_exp = expand(lhs_raw);
+      const Expression rhs_exp = expand(rhs_raw);
+      check_euler_variant(lhs_exp, rhs_exp, base, "h=" + hn + " expanded");
+      if (std::find(structural.begin(), structural.end(), hi) == structural.end())
+        continue;
+      check_euler_variant(factor(lhs_exp), factor(rhs_exp), base,
+                          "h=" + hn + " factored");
+      std::vector<Expression> eterms;
+      const bool has_eterms = split_add_terms(lhs_exp, eterms);
+      check(has_eterms,
+            "[EULER-META] h=" + hn + " expanded e um Add de >=2 termos");
+      if (has_eterms) {
+        std::vector<Expression> reversed = eterms;
+        std::reverse(reversed.begin(), reversed.end());
+        check_euler_variant(sum_terms(reversed), rhs_exp, base,
+                            "h=" + hn + " permuted");
+        std::vector<Expression> rest(eterms.begin() + 1, eterms.end());
+        check_euler_variant(sum_terms(rest),
+                            make_add({rhs_exp,
+                                      make_mul({number(-1), eterms.front()})}),
+                            base, "h=" + hn + " side-moved");
+        check_euler_variant(
+            make_add({lhs_exp, make_mul({number(-1), rhs_exp})}), number(0), base,
+            "h=" + hn + " all-to-one-side");
+      }
+    }
+  });
+}
+
+}  // namespace
+}  // namespace symmath::testing
+
+namespace symmath::testing {
+namespace {
+// --------------------------------- Euler generalizado (a_k, h(x), deslocada) --
+void suite_ode_classify_euler_variants() {
+  auto expect_euler = [](const Expression& lhs, const Expression& rhs,
+                         const std::string& label) {
+    const OdeClassificationResult r = classify_ode_equation(eq_of(lhs, rhs), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::CauchyEuler &&
+              r.spec.kind == OdeClass::CauchyEuler && r.spec.order == 2 &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(2)) &&
+              expr_equal(r.spec.coeffs[1], number(-2)) &&
+              expr_equal(r.spec.coeffs[2], number(1)),
+          "[EULER] " + label + " classifica cauchy-euler coeffs normalizados [2,-2,1]");
+    if (r.ok) {
+      check(expr_equiv(r.spec.qx, make_pow(X(), number(3))),
+            "[EULER] " + label + " qx normalizado é x^3");
+      const SymbolicOdeResult solved = ode_solve_exact(r.spec);
+      check(solved.failure == FailureKind::None && solved.residual_verified,
+            "[EULER] " + label + " resolve com resíduo provado");
+      check(solved.conditions.has_nonzero(X()),
+            "[EULER] " + label + " domínio nonzero(x)");
+    }
+  };
+  run([&] {
+    // Normalizada: y'' - (2/x)y' + (2/x^2)y = x (a_n=1, coeficientes 1/x).
+    expect_euler(make_add({D2(), make_mul({number(-2), make_pow(X(), number(-1)), D1()}),
+                           make_mul({number(2), make_pow(X(), number(-2)), Y()})}),
+                 X(), "normalizada");
+    // Escalonada por 3: 3x^2 y'' - 6x y' + 6y = 3x^3 (a_k normaliza para [2,-2,1]).
+    expect_euler(make_add({make_mul({number(3), make_pow(X(), number(2)), D2()}),
+                           make_mul({number(-6), X(), D1()}), make_mul({number(6), Y()})}),
+                 make_mul({number(3), make_pow(X(), number(3))}), "escalada x3");
+    // Fator comum x: x^3 y'' - 2x^2 y' + 2x y = x^4.
+    expect_euler(make_add({make_mul({make_pow(X(), number(3)), D2()}),
+                           make_mul({number(-2), make_pow(X(), number(2)), D1()}),
+                           make_mul({number(2), X(), Y()})}),
+                 make_pow(X(), number(4)), "fator comum");
+    // Fatorada: x·(x y'' - 2 y' + (2/x) y) = x^3.
+    expect_euler(make_mul({X(), make_add({make_mul({X(), D2()}), make_mul({number(-2), D1()}),
+                                         make_mul({number(2), make_pow(X(), number(-1)), Y()})})}),
+                 make_pow(X(), number(3)), "fatorada");
+    // h(x) agressivos fora da metamórfica: x^10, x^8, x^-2, x^-4 (forma expandida).
+    const std::vector<Expression> base_terms = {
+        make_mul({make_pow(X(), number(2)), D2()}),
+        make_mul({make_mul({number(-2), X()}), D1()}), make_mul({number(2), Y()})};
+    const Expression base_lhs = sum_terms(base_terms);
+    for (long long exponent : {10LL, 8LL, -2LL, -4LL}) {
+      const Expression h = make_pow(X(), number(exponent));
+      expect_euler(expand(make_mul({h, base_lhs})),
+                   expand(make_mul({h, make_pow(X(), number(3))})),
+                   "h=x^" + std::to_string(exponent));
+    }
+  });
+  run([] {
+    // Deslocada: (x-2)^2 y'' - 2(x-2) y' + 2y = (x-2)^3.
+    const Expression u = make_add({X(), number(-2)});
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({make_mul({make_pow(u, number(2)), D2()}),
+                        make_mul({number(-2), u, D1()}), make_mul({number(2), Y()})}),
+              make_pow(u, number(3))),
+        Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::CauchyEuler &&
+              r.spec.coeffs.size() == 3u && expr_equal(r.spec.coeffs[0], number(2)) &&
+              expr_equal(r.spec.coeffs[1], number(-2)) &&
+              expr_equal(r.spec.coeffs[2], number(1)) && expr_equiv(r.spec.euler_base, u),
+          "[EULER] deslocada (x-2) classifica com euler_base=x-2 e coeffs [2,-2,1]");
+    if (r.ok) {
+      check(expr_equiv(r.spec.qx, make_pow(u, number(3))),
+            "[EULER] deslocada qx é (x-2)^3");
+      const SymbolicOdeResult solved = ode_solve_exact(r.spec);
+      check(solved.failure == FailureKind::None && solved.residual_verified &&
+                solved.conditions.has_nonzero(u),
+            "[EULER] deslocada resolve com resíduo provado e domínio nonzero(x-2)");
+    }
+    // Terceira ordem: x^3 y''' - 3x^2 y'' + 6x y' - 6y = 0.
+    const OdeClassificationResult r3 = classify_ode_equation(
+        eq_of(make_add({make_mul({make_pow(X(), number(3)), D3()}),
+                        make_mul({number(-3), make_pow(X(), number(2)), D2()}),
+                        make_mul({number(6), X(), D1()}), make_mul({number(-6), Y()})}),
+              number(0)),
+        Y(), X());
+    check(r3.ok && r3.spec.kind == OdeClass::CauchyEuler && r3.spec.order == 3 &&
+              r3.spec.coeffs.size() == 4u && expr_equal(r3.spec.coeffs[0], number(-6)) &&
+              expr_equal(r3.spec.coeffs[1], number(6)) &&
+              expr_equal(r3.spec.coeffs[2], number(-3)) &&
+              expr_equal(r3.spec.coeffs[3], number(1)),
+          "[EULER] terceira ordem classifica coeffs [-6,6,-3,1]");
+    if (r3.ok)
+      check(ode_solve_exact(r3.spec).failure == FailureKind::None,
+            "[EULER] terceira ordem resolve");
+    // Forçante não polinomial continua recusada.
+    const OdeClassificationResult bad = classify_ode_equation(
+        eq_of(make_add({make_mul({make_pow(X(), number(2)), D2()}),
+                        make_mul({make_mul({number(-2), X()}), D1()}),
+                        make_mul({number(2), Y()})}),
+              make_fn(FnKind::Sin, {X()})),
+        Y(), X());
+    check(!bad.ok && bad.reason == OdeClassificationReason::CoefficientUnsupportedForm,
+          "[CONTRACT] x^2*y''-2x*y'+2y=sin(x) recusa coefficient_unsupported_form");
+  });
+}
 }  // namespace
 }  // namespace symmath::testing
 
@@ -467,6 +751,8 @@ int symmath_suite_ode_classify() {
   scenario("ode_classify/disguises", suite_ode_classify_disguises);
   scenario("ode_classify/special_families", suite_ode_classify_special_families);
   scenario("ode_classify/refusals", suite_ode_classify_refusals);
+  scenario("ode_classify/euler_metamorphic", suite_ode_classify_euler_metamorphic);
+  scenario("ode_classify/euler_variants", suite_ode_classify_euler_variants);
   return report("OK suites ode_classify");
 }
 

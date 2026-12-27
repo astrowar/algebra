@@ -44,7 +44,7 @@ bool rational_within_unit(const Expression& value) {
  * @param term termo a ler
  * @return valor racional, ou nullopt quando há fator não racional.
  */
-std::optional<Rational> rational_of_term(const Expression& term) {
+std::optional<Rational> rational_of_mul_term(const Expression& term) {
   if (term.try_rational()) return *term.try_rational();
   if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
@@ -85,7 +85,7 @@ std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kin
       argument = ast_arg_at(child, 0);
       continue;
     }
-    if (const auto literal = rational_of_term(child)) {
+    if (const auto literal = rational_of_mul_term(child)) {
       coefficient = canon_rat_mul(coefficient, *literal);
       continue;
     }
@@ -138,7 +138,7 @@ bool split_trig_difference(const Expression& difference, FnKind kind,
 std::optional<Expression> literal_rhs(const std::vector<Expression>& rest) {
   Rational total{0};
   for (const Expression& term : rest) {
-    const auto fraction = rational_of_term(term);
+    const auto fraction = rational_of_mul_term(term);
     if (!fraction) return std::nullopt;
     total = canon_rat_add(total, *fraction);
   }
@@ -263,7 +263,7 @@ bool constant_leaf_allowed(const Expression& node) {
  * @param unknown incógnita
  * @return coeficiente q; nullopt para zero ou mais de uma ocorrência, expoente diferente de 1 ou coeficiente não racional.
  */
-std::optional<Rational> linear_coefficient(const Expression& term, const Expression& unknown) {
+std::optional<Rational> linear_mul_coefficient(const Expression& term, const Expression& unknown) {
   if (term == unknown) return Rational{1};
   if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational factor{1};
@@ -299,7 +299,7 @@ std::optional<AffineArgument> read_affine(const Expression& argument,
       affine.offset = affine.offset.is_null() ? part : affine.offset + part;
       continue;
     }
-    const auto slope = linear_coefficient(part, unknown);
+    const auto slope = linear_mul_coefficient(part, unknown);
     if (!slope) return std::nullopt;   // a símbolo/expoente: sub-lote D
     affine.coefficient = slope_seen ? canon_rat_add(affine.coefficient, *slope) : *slope;
     slope_seen = true;
@@ -557,7 +557,7 @@ struct HarmonicRead { HarmonicPair pair; std::vector<Expression> rest; };
  * @param difference diferença a classificar
  * @return par harmônico com coeficientes não nulos, ou nullopt para argumentos diferentes, par incompleto ou coeficiente zero.
  */
-std::optional<HarmonicRead> read_harmonic(const Expression& difference) {
+std::optional<HarmonicRead> read_add_harmonic(const Expression& difference) {
   std::vector<Expression> terms;
   canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
   HarmonicRead read{};
@@ -611,7 +611,7 @@ Expression harmonic_numerator(const Expression& param, const HarmonicPair& pair,
  */
 std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& difference,
                                                       const Expression& unknown) {
-  const auto read = read_harmonic(difference);
+  const auto read = read_add_harmonic(difference);
   if (!read) return std::nullopt;                        // não é par harmônico concreto
   // [HARM-UN] Retry ÚNICO com sinal dobrado via expand_all — MESMA machinery já publicada em
   // trig_affine_folder ([G1]); dispara só quando a leitura crua recusa ⇒ aceitos hoje seguem o
@@ -655,7 +655,7 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
  * @param unknown incógnita
  * @return coeficiente simbólico; nullopt para expoente, múltiplas referências ou coeficiente que menciona a incógnita.
  */
-std::optional<Expression> symbolic_slope_of(const Expression& term, const Expression& unknown) {
+std::optional<Expression> symbolic_slope_mul_of(const Expression& term, const Expression& unknown) {
   if (term == unknown) return number(1);
   if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Expression factor;
@@ -688,7 +688,7 @@ std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
       slot.offset = slot.offset.is_null() ? part : slot.offset + part;
       continue;
     }
-    const auto slope = symbolic_slope_of(part, unknown);
+    const auto slope = symbolic_slope_mul_of(part, unknown);
     if (++slope_terms > 1 || !slope || mentions(*slope, unknown)) return std::nullopt;
     slot.slope = *slope;
   }
@@ -743,10 +743,10 @@ void push_unique(std::vector<Expression>& found, const Expression& item) {
  * @param node expressão a percorrer
  * @param out lista de saída que recebe os fatores
  */
-void collect_factors(const Expression& node, std::vector<Expression>& out) {
+void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-      collect_factors(ast_arg_at(node, ast_arg_i), out);
+      collect_mul_factors(ast_arg_at(node, ast_arg_i), out);
     return;
   }
   if (node.try_rational() || negative_power_of(node)) return;   // potências negativas: abaixo
@@ -776,7 +776,7 @@ void collect_negative_power_bases(const Expression& node, std::vector<Expression
 Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& linear) {
   Assumptions conditions = Assumptions{}.with(integer(param));
   std::vector<Expression> divisors;
-  collect_factors(linear.slope, divisors);
+  collect_mul_factors(linear.slope, divisors);
   collect_negative_power_bases(linear.slope, divisors);
   if (!linear.offset.is_null()) collect_negative_power_bases(linear.offset, divisors);
   for (const Expression& divisor : divisors)

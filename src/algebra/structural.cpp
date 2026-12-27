@@ -657,7 +657,7 @@ DoubleView as_approximate_double(const Expression& value) {
  * @param child Filho acumulado.
  * @return false quando o filho não é numérico ou a promoção exata estoura; true após acumular.
  */
-bool linear_step(bool is_add, bool& approx_mode, Rational& exact_acc,
+bool linear_approximate_step(bool is_add, bool& approx_mode, Rational& exact_acc,
                  double& approx_acc, const Expression& child) {
   if (!approx_mode && child.type() == identity_of(NumericNodeType::Approximate)) {
     const DoubleView promoted = rational_to_double(exact_acc);
@@ -695,7 +695,7 @@ std::optional<Expression> fold_linear(bool is_add, const std::vector<Expression>
   double approx_acc = is_add ? 0.0 : 1.0;
   bool approx_mode = false;
   for (const Expression& child : children)
-    if (!linear_step(is_add, approx_mode, exact_acc, approx_acc, child)) return std::nullopt;
+    if (!linear_approximate_step(is_add, approx_mode, exact_acc, approx_acc, child)) return std::nullopt;
   if (!approx_mode) return canon_rat_expr(exact_acc);
   if (!std::isfinite(approx_acc)) return Expression();   // overflow IEEE -> ausência
   return approximate(Numeric{approx_acc});

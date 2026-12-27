@@ -19,6 +19,7 @@
 // e o adaptador o injeta em result.conditions como nonzero(...), como antes.
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
+#include "internal/poly_canon.hpp"  // canon_rat_mul/div: extração de t em potências perfeitas
 #include "symmath/solver/ode_exact.hpp"
 
 #include <climits>
@@ -614,8 +615,14 @@ Expression ode_classify_distribute(const Expression& e) {
         for (std::size_t j = 0; j < factors.size(); ++j)
           if (j != idx) new_factors.push_back(factors[j]);
         new_factors.push_back(ast_arg_at(factors[idx], s));
-        out_terms.push_back(new_factors.size() == 1u ? new_factors.front()
-                                                     : make_mul(new_factors));
+        const Expression term = new_factors.size() == 1u ? new_factors.front()
+                                                         : make_mul(new_factors);
+        /* Recursão: um produto com DOIS fatores Add (h(x)·(Σ termos)) precisa
+         * distribuir o segundo fator também — sem isto o termo residual ainda
+         * carrega um Add com derivadas e a coleta o descarta (no_derivative_terms
+         * medido em h=x^2+1 / (x+1)/(x-1) raw). Cada expansão reduz o número
+         * de fatores Add do produto, logo a recursão termina. */
+        out_terms.push_back(ode_classify_distribute(term));
       }
       return make_add(out_terms);
     }
@@ -889,79 +896,131 @@ bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollecti
   return false;  // nenhum detector direto fechou: segue na cadeia (constcoef, Euler, ...)
 }
 
-/* Detector Cauchy-Euler: Σ a_k·x^k·y^(k)=0, a_k∈Q, homogênea (EDO-010).
- * Detecção STRUCTURAL por derivação: d/dx(coef·x^-k) canonicaliza em zero ⇔
- * coef = a_k·x^k com a_k constante; o valor de a_k sai por substituição em x=2. */
+/* Detector Cauchy-Euler generalizado: Σ p_k·y^(k) = q, p_k/p_n · U^(n−k)
+ * constante para cada k (critério a_k compartilhado, ode_common), U=x ou
+ * U=α·x+β. O forçante NORMALIZADO q·U^n/p_n deve ser polinômio em x
+ * (grau ≤ 64); sem isto, recusa nomeada (coefficient_unsupported_form). */
+Expression euler_affine_base(const Rational& alpha, const Rational& beta,
+                             const Expression& variable) {
+  Expression slope = alpha.is_one() ? variable
+                                    : make_mul({rational(alpha.numerator(), alpha.denominator()),
+                                                variable});
+  if (beta.is_zero()) return slope;
+  return make_add({slope, rational(beta.numerator(), beta.denominator())});
+}
+
+bool euler_is_rational_zero_expr(const Expression& e) {
+  if (e.is_null()) return false;
+  const auto rat = full_simplify(e).try_rational();
+  return rat.has_value() && rat->is_zero();
+}
+
+bool euler_try_candidate(OdeClassificationResult& out,
+                         const OdeTermCollection& collection,
+                         const std::vector<Expression>& coeff_by_order,
+                         long long max_order, const Expression& variable,
+                         const Expression& base) {
+  if (max_order < 1 || base.is_null()) return false;
+  const auto norm = try_normalize_euler_coeffs(coeff_by_order, max_order, base, variable);
+  if (!norm.ok) return false;
+  const Expression lead =
+      coeff_by_order[static_cast<std::size_t>(max_order)].is_null()
+          ? Expression()
+          : ode_classify_fold(coeff_by_order[static_cast<std::size_t>(max_order)]);
+  if (lead.is_null() || euler_is_rational_zero_expr(lead)) return false;
+  const Expression rhs = ode_classify_negated_free_side(collection.free_part);
+  Expression q_norm;
+  if (rhs.is_null() || euler_is_rational_zero_expr(rhs)) {
+    q_norm = number(0);
+  } else {
+    Expression raw = expand(make_mul({rhs, make_pow(base, number(max_order)),
+                                      make_pow(lead, number(-1))}));
+    if (raw.is_null()) return false;
+    Expression simplified = cancel(full_simplify(raw));
+    q_norm = simplified.is_null() ? raw : simplified;
+  }
+  const bool forcing_polynomial =
+      euler_is_rational_zero_expr(q_norm) ||
+      solver_detail::univariate_coeffs(q_norm, variable, Assumptions{}, 64).has_value();
+  if (!forcing_polynomial) return false;
+  out.ok = true;
+  out.reason = OdeClassificationReason::CauchyEuler;
+  out.spec.kind = OdeClass::CauchyEuler;
+  out.spec.order = max_order;
+  out.spec.coeffs = norm.coeffs;
+  out.spec.qx = ode_classify_nonzero_or_null(q_norm);
+  if (!expr_equal(base, variable)) out.spec.euler_base = base;
+  return true;
+}
+
+/* Candidatos deslocados U=α·x+β, em ordem de preferência: (1) potência
+ * perfeita C·(x+t)^d em p_n ou em p_n/p_k — dá a base natural (x−2, não
+ * 2−x); (2) razão adjacente p_{k+1}/p_k, afim proporcional a U (qualquer
+ * h(x) cancela). Cada candidato é testado pelo critério a_k; ordem aqui
+ * só afeta a apresentação, nunca a correção. */
+std::vector<Expression> euler_shift_candidates(
+    const std::vector<Expression>& coeff_by_order, long long max_order,
+    const Expression& variable) {
+  std::vector<Expression> candidates;
+  auto add_unique = [&](const Expression& candidate) {
+    if (candidate.is_null() || expr_equal(candidate, variable)) return;
+    for (const Expression& seen : candidates)
+      if (expr_equal(seen, candidate)) return;
+    candidates.push_back(candidate);
+  };
+  auto affine_from_poly = [&](const std::vector<Rational>& poly) -> std::optional<Expression> {
+    if (poly.size() != 2u || poly[1].is_zero()) return std::nullopt;
+    return euler_affine_base(poly[1], poly[0], variable);
+  };
+  auto try_ratio_poly = [&](const Expression& ratio, std::size_t expected_degree) {
+    const auto poly = solver_detail::univariate_coeffs(ratio, variable, Assumptions{}, 64);
+    if (!poly || poly->size() != expected_degree + 1u) return;
+    const Rational& lead = (*poly).back();
+    if (lead.is_zero()) return;
+    const auto denom = canon_rat_mul(lead, Rational{static_cast<long long>(expected_degree), 1});
+    const auto t = canon_rat_div((*poly)[expected_degree - 1], denom);
+    if (!t) return;
+    add_unique(euler_affine_base(Rational{1}, *t, variable));
+  };
+  const Expression lead = ode_classify_fold(coeff_by_order[static_cast<std::size_t>(max_order)]);
+  if (!lead.is_null()) try_ratio_poly(lead, static_cast<std::size_t>(max_order));
+  for (long long k = 0; k < max_order; ++k) {
+    const Expression pk = ode_classify_fold(coeff_by_order[static_cast<std::size_t>(k)]);
+    if (pk.is_null() || euler_is_rational_zero_expr(pk) ||
+        euler_is_rational_zero_expr(lead))
+      continue;
+    Expression ratio = cancel(full_simplify(
+        expand(make_mul({lead, make_pow(pk, number(-1))}))));
+    if (!ratio.is_null())
+      try_ratio_poly(ratio, static_cast<std::size_t>(max_order - k));
+  }
+  for (long long k = 0; k < max_order; ++k) {
+    const Expression pk = ode_classify_fold(coeff_by_order[static_cast<std::size_t>(k)]);
+    const Expression pk1 = ode_classify_fold(coeff_by_order[static_cast<std::size_t>(k + 1)]);
+    if (pk.is_null() || pk1.is_null() || euler_is_rational_zero_expr(pk) ||
+        euler_is_rational_zero_expr(pk1))
+      continue;
+    Expression ratio = cancel(full_simplify(
+        expand(make_mul({pk1, make_pow(pk, number(-1))}))));
+    if (ratio.is_null()) continue;
+    const auto poly = solver_detail::univariate_coeffs(ratio, variable, Assumptions{}, 64);
+    if (poly) {
+      if (const auto base = affine_from_poly(*poly); base) add_unique(*base);
+    }
+  }
+  return candidates;
+}
+
 bool decide_ode_class_cauchy_euler(OdeClassificationResult& out,
                                    const OdeTermCollection& collection,
                                    const std::vector<Expression>& coeff_by_order,
                                    long long max_order, const Expression& variable) {
-    /* [DSOLVE/EULER] Família Cauchy-Euler Σ a_k·x^k·y^(k)=q(x), a_k∈Q (EDO-010 na lib:
-     * solve_cauchy_euler publica equação indicial + base real/complexa com resíduo provado;
-     * a fatia NÃO-homogênea contida admite q(x) POLINOMIAL racional em x, via x=e^t).
-     * MEDIDO antes deste bloco: 'dsolve(x^2*D(y,x,2)+3*x*D(y,x,1)-y==0,y)' caía na recusa final com
-     * <coefficient_depends_on_y> — nome incorreto (os coeficientes dependem de X, não de y) e, pior,
-     * chegava ANTES da família ter chance. Detecção STRUCTURAL, não chute: cada coeficiente da ordem k
-     * tem de ser exatamente a_k·x^k com a_k racional — conferir dividindo por x^k (full_simplify fecha
-     * x^2/x^2=1, 3x/x=3). Parcela livre NÃO polinomial ⇒ fora da fatia contida (a lib recusa qx fora
-     * de polinômio); o gate cai para as rotas abaixo e a ausência permanece nomeada
-     * (coefficient_unsupported_form).
-     * ORDEM: depois de ConstantCoefficients (coef racionais PURA seguem a rota já provada do núcleo)
-     * e antes de FirstOrderLinear — sem sobreposição possível: EDO de 1ª ordem unitária com p(x)
-     * racional é constcoef; p(x)=c/x falha no teste de potência (c/x ≠ racional) e segue linear.
-     * HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
-     * normalização), não como ausência — o mesmo nó zero que constcoef já aceita e a lib exige nulo
-     * para qx (ode_classify_nonzero_or_null na rota faz essa conversão).
-     * TESTE ESTRUTURAL MEDIDO (evidence/probe_euler.cpp): o normalizador da casa NÃO dobra potências de
-     * produto (x^2*x^-2 permanece literal — lacuna registrada do núcleo, fora desta borda). O que FECHA
-     * é derivação: d/dx(coef·x^-k) simplifica a zero ⇔ coef·x^-k é CONSTANTE em x ⇔ coef = a_k·x^k com
-     * a_k fixo; o valor de a_k sai por substituição num ponto (x=2 ≠ 0 ≠ dependente): função de derivada
-     * zero é constante em todo domínio conectado, logo o ponto representa o valor — sem aproximação. */
-    /* Forcante: zero (homogênea) ou polinômio racional em variable (grau ≤ 64, mesmo teto
-     * do solver) — univariate_coeffs é o dono único da leitura polinomial; fora disso, recusa. */
-    const Expression euler_qx = ode_classify_negated_free_side(collection.free_part);
-    const bool forcing_homogeneous =
-        euler_qx.try_rational().has_value() && euler_qx.try_rational()->is_zero();
-    const bool forcing_polynomial =
-        forcing_homogeneous ||
-        solver_detail::univariate_coeffs(euler_qx, variable, Assumptions{}, 64).has_value();
-    if (forcing_polynomial && max_order >= 1) {
-      std::vector<Expression> euler_coeffs;
-      bool is_euler = true;
-      for (long long k = 0; k <= max_order && is_euler; ++k) {
-        const Expression coeff = ode_classify_fold(coeff_by_order[static_cast<size_t>(k)]);
-        Expression scaled = coeff;
-        if (k > 0) {
-          scaled = expand(make_mul({coeff, make_pow(variable, number(-k))}));
-        }
-        /* derivada do quociente tem de canonicalizar em zero (constância provada por derivação) */
-        const Expression deriv = full_simplify(differentiate(scaled, variable));
-        const auto dz = deriv.try_rational();
-        if (!dz.has_value() || !dz->is_zero()) {
-          is_euler = false;
-          break;
-        }
-        /* a_k = valor da constante: substituição em x=2 (ponto neutro para Log/pow e distinto da
-         * dependente); se não dobrar em racional, a forma não é EULER de coeficiente racional. */
-        Expression at_point = full_simplify(substitute(scaled, {{variable, number(2)}}));
-        const auto rat = at_point.try_rational();
-        if (!rat) {
-          is_euler = false;
-          break;
-        }
-        euler_coeffs.push_back(rational(rat->numerator(), rat->denominator()));
-      }
-      if (is_euler) {
-        out.ok = true;
-        out.reason = OdeClassificationReason::CauchyEuler;
-        out.spec.kind = OdeClass::CauchyEuler;
-        out.spec.order = max_order;
-        out.spec.coeffs.assign(euler_coeffs.begin(), euler_coeffs.end());
-        out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-        return true;
-      }
-    }
-
+  if (max_order < 1) return false;
+  if (euler_try_candidate(out, collection, coeff_by_order, max_order, variable, variable))
+    return true;
+  for (const Expression& base : euler_shift_candidates(coeff_by_order, max_order, variable))
+    if (euler_try_candidate(out, collection, coeff_by_order, max_order, variable, base))
+      return true;
   return false;
 }
 

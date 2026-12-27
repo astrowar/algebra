@@ -49,14 +49,14 @@ void suite_ode_target_cauchy_euler() {
     }
     const Expression c1 = symbol(result.constants[0]);
     const Expression c2 = symbol(result.constants[1]);
-    const Expression log_x = make_fn(FnKind::Log, {X()});
+    const Expression log_x = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})});
     const Expression expected =
         make_add({make_mul({c1, make_pow(X(), number(2))}),
                   make_mul({c2, make_mul({make_pow(X(), number(2)), log_x})})});
     check(same_family(result.family, expected),
-          "[CONTRACT] família é C1·x² + C2·x²·log(x) (raiz dupla da indicial)");
-    check(result.conditions.has_positive(X()),
-          "[CONTRACT] domínio x>0 viaja com o resultado (log/pow precisam de ramo)");
+          "[CONTRACT] família é C1·x² + C2·x²·log|x| (raiz dupla da indicial)");
+    check(result.conditions.has_nonzero(X()),
+          "[CONTRACT] domínio nonzero(x) viaja com o resultado (log|·|/pow)");
   });
 
   run([] {
@@ -104,8 +104,8 @@ void suite_ode_target_cauchy_euler() {
     const Expression expected =
         make_add({make_mul({symbol(result.constants[0]), inv_x}),
                   make_mul({symbol(result.constants[1]),
-                            make_mul({inv_x, make_fn(FnKind::Log, {X()})})})});
-    check(same_family(result.family, expected), "[CONTRACT] família é (C1 + C2·log x)/x");
+                            make_mul({inv_x, make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})})})})});
+    check(same_family(result.family, expected), "[CONTRACT] família é (C1 + C2·log|x|)/x");
   });
 
   run([] {
@@ -121,12 +121,12 @@ void suite_ode_target_cauchy_euler() {
       check(false, "[CONTRACT] família ausente");
       return;
     }
-    const Expression log_x = make_fn(FnKind::Log, {X()});
+    const Expression log_x = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})});
     const Expression expected =
         make_add({make_mul({symbol(result.constants[0]), make_fn(FnKind::Cos, {log_x})}),
                   make_mul({symbol(result.constants[1]), make_fn(FnKind::Sin, {log_x})})});
     check(same_family(result.family, expected),
-          "[CONTRACT] família é C1·cos(log x) + C2·sin(log x)");
+          "[CONTRACT] família é C1·cos(log|x|) + C2·sin(log|x|)");
   });
 
   run([] {
@@ -154,8 +154,8 @@ void suite_ode_target_cauchy_euler() {
                                             particular});
     check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
           "[CONTRACT] família é C1·x + C2·x² + x³/2");
-    check(result.conditions.has_positive(X()),
-          "[CONTRACT] domínio x>0 viaja com a família não-homogênea (t=log x)");
+    check(result.conditions.has_nonzero(X()),
+          "[CONTRACT] domínio nonzero(x) viaja com a família não-homogênea (t=log|x|)");
   });
 
   run([] {
@@ -174,7 +174,7 @@ void suite_ode_target_cauchy_euler() {
       return;
     }
     const Expression particular =
-        make_mul({number(-1), make_mul({X(), make_fn(FnKind::Log, {X()})})});
+        make_mul({number(-1), make_mul({X(), make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})})})});
     const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), X()}),
                                             make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
                                             particular});
@@ -182,7 +182,7 @@ void suite_ode_target_cauchy_euler() {
                                             make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
                                             particular});
     check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
-          "[CONTRACT] família ressonante é C1·x + C2·x² − x·log(x)");
+          "[CONTRACT] família ressonante é C1·x + C2·x² − x·log|x|");
   });
 
   run([] {
@@ -265,6 +265,116 @@ void suite_ode_target_cauchy_euler() {
     irrational.coeffs = {constant("pi"), number(0), number(1)};
     check(ode_solve_exact(irrational).failure == FailureKind::InvalidArgument,
           "[CONTRACT] CE coeficiente não-racional recusa InvalidArgument");
+  });
+
+  run([] {
+    // [CONTRACT] Ressonância x^2: x^2 y''−2x y'+2y = x^2 (m=2 raiz da indicial,
+    // F'(2)=1) ⇒ particular x^2·ln|x| (t=ln|x| re-expressado com |x|).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(-2), number(1)};
+    spec.qx = make_pow(X(), number(2));
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE ressonante x^2 publica com resíduo provado");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família ressonante x^2 ausente");
+      return;
+    }
+    const Expression log_abs_x = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})});
+    const Expression particular =
+        make_mul({make_pow(X(), number(2)), log_abs_x});
+    const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), X()}),
+                                            make_mul({symbol(result.constants[1]), make_pow(X(), number(2))}),
+                                            particular});
+    const Expression expected_b = make_add({make_mul({symbol(result.constants[1]), X()}),
+                                            make_mul({symbol(result.constants[0]), make_pow(X(), number(2))}),
+                                            particular});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família ressonante x^2 é C1·x + C2·x² + x²·ln|x|");
+    check(result.conditions.has_nonzero(X()),
+          "[CONTRACT] domínio nonzero(x) na ressonância x^2");
+  });
+
+  run([] {
+    // [CONTRACT] Raiz dupla ρ=1: x^2 y''−x y'+y=0 (indicial (r−1)^2) ⇒
+    // x·(C1 + C2·ln|x|).
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(1), number(-1), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified &&
+              result.constants.size() == 2 && !result.family.is_null(),
+          "[CONTRACT] CE raiz dupla ρ=1 publica com prova");
+    if (result.constants.size() != 2 || result.family.is_null()) return;
+    const Expression log_abs_x = make_fn(FnKind::Log, {make_fn(FnKind::Abs, {X()})});
+    const Expression expected = make_add(
+        {make_mul({symbol(result.constants[0]), X()}),
+         make_mul({symbol(result.constants[1]), make_mul({X(), log_abs_x})})});
+    const Expression expected_swapped = make_add(
+        {make_mul({symbol(result.constants[1]), X()}),
+         make_mul({symbol(result.constants[0]), make_mul({X(), log_abs_x})})});
+    check(same_family(result.family, expected) ||
+              same_family(result.family, expected_swapped),
+          "[CONTRACT] família raiz dupla ρ=1 é x·(C1 + C2·ln|x|)");
+  });
+
+  run([] {
+    // [CONTRACT] Terceira ordem: x^3 y'''−3x^2 y''+6x y'−6y=0 (indicial
+    // (r−1)(r−2)(r−3)) ⇒ C1·x + C2·x^2 + C3·x^3, qualquer ordem de constantes.
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 3;
+    spec.coeffs = {number(-6), number(6), number(-3), number(1)};
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified &&
+              result.constants.size() == 3 && !result.family.is_null(),
+          "[CONTRACT] CE terceira ordem publica com prova e 3 constantes");
+    if (result.constants.size() != 3 || result.family.is_null()) return;
+    check(result.conditions.has_nonzero(X()),
+          "[CONTRACT] domínio nonzero(x) na terceira ordem");
+    std::vector<std::vector<int>> perms{
+        {0, 1, 2}, {0, 2, 1}, {1, 0, 2}, {1, 2, 0}, {2, 0, 1}, {2, 1, 0}};
+    bool matched = false;
+    for (const auto& perm : perms) {
+      std::vector<Expression> terms;
+      for (std::size_t i = 0; i < perm.size(); ++i)
+        terms.push_back(make_mul({symbol(result.constants[static_cast<std::size_t>(perm[i])]),
+                                  make_pow(X(), number(static_cast<long long>(i) + 1))}));
+      if (same_family(result.family, make_add(terms))) matched = true;
+    }
+    check(matched, "[CONTRACT] família terceira ordem é C1·x + C2·x² + C3·x³ (a menos da ordem das constantes)");
+  });
+
+  run([] {
+    // [CONTRACT] Deslocada: (x−2)^2 y''−2(x−2) y'+2y=(x−2)^3, base U=x−2,
+    // coeffs normalizados [2,−2,1] ⇒ C1·U + C2·U^2 + U^3/2, domínio U≠0.
+    const Expression u = make_add({X(), number(-2)});
+    OdeSpec spec;
+    spec.kind = OdeClass::CauchyEuler;
+    spec.order = 2;
+    spec.coeffs = {number(2), number(-2), number(1)};
+    spec.qx = make_pow(u, number(3));
+    spec.euler_base = u;
+    const SymbolicOdeResult result = ode_solve_exact(spec);
+    check(result.failure == FailureKind::None && result.residual_verified,
+          "[CONTRACT] CE deslocada (x−2) publica com resíduo provado");
+    if (result.constants.size() != 2 || result.family.is_null()) {
+      check(false, "[CONTRACT] família deslocada ausente");
+      return;
+    }
+    const Expression particular = make_mul({rational(1, 2), make_pow(u, number(3))});
+    const Expression expected_a = make_add({make_mul({symbol(result.constants[0]), u}),
+                                            make_mul({symbol(result.constants[1]), make_pow(u, number(2))}),
+                                            particular});
+    const Expression expected_b = make_add({make_mul({symbol(result.constants[1]), u}),
+                                            make_mul({symbol(result.constants[0]), make_pow(u, number(2))}),
+                                            particular});
+    check(same_family(result.family, expected_a) || same_family(result.family, expected_b),
+          "[CONTRACT] família deslocada é C1·(x−2) + C2·(x−2)² + (x−2)³/2");
+    check(result.conditions.has_nonzero(u), "[CONTRACT] domínio nonzero(x−2) na deslocada");
   });
 }
 

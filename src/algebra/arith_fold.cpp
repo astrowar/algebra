@@ -416,7 +416,7 @@ std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
  * @param arg Argumento consultado.
  * @return Valor exato na tabela de linhas; nullopt fora das linhas conhecidas.
  */
-std::optional<Expression> inverse_trig_value(FnKind kind, const Expression& arg) {
+std::optional<Expression> inverse_trig_rational_value(FnKind kind, const Expression& arg) {
   if (const auto raw = internal::inverse_raw_row(kind, arg))
     return pi_scaled(raw->first, raw->second);                // arccos(-1)=π, arccos(-1/2)=2π/3
   bool flip = false;
@@ -455,7 +455,7 @@ std::optional<Expression> local_identity_fold(FnKind kind, const std::vector<Exp
         return make_mul({rational(-1, 4), pi()});
     }
   if (const auto value = trig_pi_value(kind, children.front())) return value;    // [SER-NOTABLE]
-  if (const auto value = inverse_trig_value(kind, children.front())) return value;  // [SER-NOTABLE]
+  if (const auto value = inverse_trig_rational_value(kind, children.front())) return value;  // [SER-NOTABLE]
   if (const auto value = lambert_self_identity(kind, children)) return *value;
   return std::nullopt;
 }

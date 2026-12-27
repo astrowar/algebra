@@ -166,7 +166,7 @@ bool entry_is_parameter(const Expression& entry) {
  * @details Indica se um valor é literal racional zero.
  * @return true se o valor é Rational zero.
  */
-bool is_literal_zero(const Expression& value) {
+bool is_literal_rational_zero(const Expression& value) {
   return value.type() == identity_of(NumericNodeType::Rational) && value.rational_value().is_zero();
 }
 
@@ -453,7 +453,7 @@ std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eige
  * @return Resultado verificado, ou nullopt se não diagonal ou se a prova falhar.
  */
 std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
-  if (!is_literal_zero(entry_at(matrix, 0, 1)) || !is_literal_zero(entry_at(matrix, 1, 0)))
+  if (!is_literal_rational_zero(entry_at(matrix, 0, 1)) || !is_literal_rational_zero(entry_at(matrix, 1, 0)))
     return std::nullopt;
   const Expression first = entry_at(matrix, 0, 0);
   const Expression second = entry_at(matrix, 1, 1);
@@ -476,8 +476,8 @@ std::optional<EigenResult> parametric_diagonal(const Matrix& matrix) {
 std::optional<EigenResult> parametric_triangular(const Matrix& matrix) {
   const Expression b = entry_at(matrix, 0, 1);
   const Expression c = entry_at(matrix, 1, 0);
-  const bool upper = !is_literal_zero(b) && is_literal_zero(c);
-  const bool lower = is_literal_zero(b) && !is_literal_zero(c);
+  const bool upper = !is_literal_rational_zero(b) && is_literal_rational_zero(c);
+  const bool lower = is_literal_rational_zero(b) && !is_literal_rational_zero(c);
   if (!upper && !lower) return std::nullopt;
   const Expression first = entry_at(matrix, 0, 0);
   const Expression second = entry_at(matrix, 1, 1);
@@ -520,8 +520,8 @@ std::optional<Vector> proven_candidate(const Matrix& matrix, const Expression& l
   const Expression b = entry_at(matrix, 0, 1);
   const Expression c = entry_at(matrix, 1, 0);
   std::optional<Vector> candidate;
-  if (!is_literal_zero(b)) candidate = Vector{b, lambda - entry_at(matrix, 0, 0)};
-  else if (!is_literal_zero(c)) candidate = Vector{lambda - entry_at(matrix, 1, 1), c};
+  if (!is_literal_rational_zero(b)) candidate = Vector{b, lambda - entry_at(matrix, 0, 0)};
+  else if (!is_literal_rational_zero(c)) candidate = Vector{lambda - entry_at(matrix, 1, 1), c};
   if (!candidate) return std::nullopt;   // diagonais puras sao caso proprio
   return verified_vector(matrix, lambda, *candidate);
 }
@@ -721,7 +721,7 @@ struct RadicalSplit { Rational u; Rational w; Rational d; };   // lambda = u + w
  * @param radical_seen Se já houve radical, por referência.
  * @return true se classificável com um único radical; false se multi-átomo ou forma estranha.
  */
-bool classify_split_term(const Expression& term, Rational& u, Rational& w, Rational& d,
+bool classify_split_mul_term(const Expression& term, Rational& u, Rational& w, Rational& d,
                          bool& radical_seen) {
   const auto value = detail::try_rational_entry(term);
   if (value) {
@@ -752,7 +752,7 @@ bool classify_split_term(const Expression& term, Rational& u, Rational& w, Ratio
  * @details Decompõe um autovalor como u + w√d.
  * @return Decomposição, ou nullopt se racional, d quadrado, w zero ou forma multi-átomo.
  */
-std::optional<RadicalSplit> split_radical(const Expression& lambda) {
+std::optional<RadicalSplit> split_add_radical(const Expression& lambda) {
   std::vector<Expression> terms;
   canon_flatten(lambda, identity_of(AlgebraicNodeType::Add), terms);
   Rational u;
@@ -761,7 +761,7 @@ std::optional<RadicalSplit> split_radical(const Expression& lambda) {
   bool radical_seen = false;
   const std::vector<Expression> single{lambda};
   for (const Expression& term : terms.empty() ? single : terms)
-    if (!classify_split_term(term, u, w, d, radical_seen)) return std::nullopt;
+    if (!classify_split_mul_term(term, u, w, d, radical_seen)) return std::nullopt;
   if (!radical_seen || w.is_zero()) return std::nullopt;   // forma racional: outro canal
   if (detail::exact_sqrt(d)) return std::nullopt;   // d quadrado => lambda racional ([D6-move] migrated qualifier)
   return RadicalSplit{u, w, d};
@@ -828,7 +828,7 @@ std::optional<CertifiedRoot> residual_root_entry(const DensePoly& residual,
                                                 const Expression& lambda) {
   if (!root_value_proven(residual, lambda)) return std::nullopt;
   if (is_complex_number(lambda)) return std::nullopt;   // complexo grau>=3: familia D28
-  const auto split = split_radical(lambda);
+  const auto split = split_add_radical(lambda);
   if (!split) return std::nullopt;                      // multiatomico/forma estranha
   const auto multiplicity = certified_multiplicity(residual, *split);
   if (!multiplicity || *multiplicity < 1) return std::nullopt;

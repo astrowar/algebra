@@ -1061,9 +1061,10 @@ void suite_comb_c3_gt_familias_dsolve() {
                                                                   make_pow(xv, number(2))}),
                                                         make_mul({result_const(r, 1),
                                                                   make_pow(xv, number(2)),
-                                                                  make_fn(FnKind::Log, {xv})})});
+                                                                  make_fn(FnKind::Log,
+                                                                          {make_fn(FnKind::Abs, {xv})})})});
       check(is_zero(full_simplify(make_add({r.family, make_mul({number(-1), wm_com_reescalamento})}))),
-            "[OK-C3] CE dupla: bases {x², x²·log x} coincidem com o DSolve sob C[2]_WM = C#2/2 "
+            "[OK-C3] CE dupla: bases {x², x²·log|x|} coincidem com o DSolve sob C[2]_WM = C#2/2 "
             "(span igual; só a escala da constante arbitrária difere — registrado p/ o dono)");
     }
     // GT linha 7: logística EXPLÍCITA E^x/(E^x+E^C[1]) vs relação IMPLÍCITA parcial da casa.

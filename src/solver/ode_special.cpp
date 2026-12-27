@@ -571,14 +571,14 @@ bool coefficient_is_provably_zero(const Expression& coefficient) {
  * @param variable variável da série
  * @return mapa expoente→coeficiente quando a leitura fecha; ok falso caso contrário.
  */
-LaurentParse laurent_of(const Expression& expression, const Expression& variable) {
+LaurentParse laurent_add_of(const Expression& expression, const Expression& variable) {
   LaurentParse parsed;
   unsigned budget = LAURENT_BUDGET;
   if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     LaurentMap accumulator;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
-      const LaurentParse part = laurent_of(term, variable);
+      const LaurentParse part = laurent_add_of(term, variable);
       if (!part.ok) return LaurentParse();
       for (const auto& entry : part.terms) {
         const auto slot = accumulator.find(entry.first);
@@ -1422,9 +1422,9 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
  */
 bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p_map,
                   LaurentMap& q_map) {
-  const LaurentParse leading = laurent_of(spec.coeffs[2], variable);
-  const LaurentParse first_order = laurent_of(spec.coeffs[1], variable);
-  const LaurentParse zeroth_order = laurent_of(spec.coeffs[0], variable);
+  const LaurentParse leading = laurent_add_of(spec.coeffs[2], variable);
+  const LaurentParse first_order = laurent_add_of(spec.coeffs[1], variable);
+  const LaurentParse zeroth_order = laurent_add_of(spec.coeffs[0], variable);
   if (!leading.ok || !first_order.ok || !zeroth_order.ok) return false;
   if (leading.terms.size() != 1) return false;
   const auto entry = leading.terms.begin();
@@ -1456,7 +1456,7 @@ ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
   }
   // Líder exatamente 1 (não apenas monizável): um líder r != 1 escalarizará Q e
   // o padrão -1/4 deixará de ser o padrão canônico de D_nu.
-  const LaurentParse leading = laurent_of(spec.coeffs[2], result.variable);
+  const LaurentParse leading = laurent_add_of(spec.coeffs[2], result.variable);
   if (!leading.ok || leading.terms.size() != 1 || leading.terms.begin()->first != 0) {
     result.failure = FailureKind::InvalidArgument;
     return result;

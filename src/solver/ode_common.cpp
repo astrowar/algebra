@@ -7,7 +7,9 @@
 #include "internal/ast_args.hpp"
 #include "internal/free_symbols.hpp"  // free_symbols_of: binder-aware (dono único)
 #include "symmath/algebra/expand.hpp"
+#include "symmath/algebra/rational.hpp"  // cancel: dobrar h·h⁻¹ e razões racionais
 #include "symmath/algebra/simplify.hpp"
+#include "symmath/algebra/structural.hpp"  // substitute (valor de a_k num ponto)
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/core/identifier_generator.hpp"
@@ -37,6 +39,63 @@ void collect_ids(const Expression& expression, std::vector<Identifier>& out) {
   // ligantes de cálculo e a dummy de RootOf não são nomes ocupados.
   for (const Identifier& id : internal::free_symbols_of(expression))
     if (std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+}
+
+EulerCoeffNormalization try_normalize_euler_coeffs(
+    const std::vector<Expression>& coeff_by_order, long long max_order,
+    const Expression& base, const Expression& variable) {
+  EulerCoeffNormalization out;
+  if (max_order < 1 || base.is_null() || variable.is_null() ||
+      coeff_by_order.size() < static_cast<std::size_t>(max_order) + 1u)
+    return out;
+  const Expression lead =
+      coeff_by_order[static_cast<std::size_t>(max_order)].is_null()
+          ? Expression()
+          : full_simplify(coeff_by_order[static_cast<std::size_t>(max_order)]);
+  if (lead.is_null()) return out;
+  if (const auto lead_rat = lead.try_rational(); lead_rat && lead_rat->is_zero()) return out;
+  std::vector<Expression> coeffs;
+  for (long long k = 0; k <= max_order; ++k) {
+    const Expression coeff =
+        coeff_by_order[static_cast<std::size_t>(k)].is_null()
+            ? number(0)
+            : coeff_by_order[static_cast<std::size_t>(k)];
+    std::vector<Expression> factors{coeff, make_pow(lead, number(-1))};
+    if (max_order - k > 0) factors.push_back(make_pow(base, number(max_order - k)));
+    const Expression scaled = expand(make_mul(factors));
+    if (scaled.is_null()) return out;
+    /* Prova primária: canonicalização fecha a razão em racional (medido:
+     * h·h⁻¹ cancela para h=x^10/x^8, x^-2/x^-4, exp, sin, x²±1 e bases
+     * deslocadas u=x-2, mesmo quando a derivada crua não simplifica). */
+    const Expression cancelled = cancel(full_simplify(scaled));
+    if (!cancelled.is_null()) {
+      if (const auto rat = cancelled.try_rational(); rat) {
+        coeffs.push_back(rational(rat->numerator(), rat->denominator()));
+        continue;
+      }
+    }
+    /* Fallback estrutural (precedente do detector original): d/dx a_k ≡ 0
+     * (constância por derivação) + valor num ponto onde a base não zera.
+     * Vários pontos porque o ponto neutro x=2 pode ser singular para bases
+     * deslocadas (ex.: u=x-2 zera em x=2). */
+    const Expression deriv = full_simplify(differentiate(scaled, variable));
+    const auto dz = deriv.try_rational();
+    if (!dz || !dz->is_zero()) return out;
+    bool found = false;
+    for (long long point : {2LL, 3LL, 4LL, 5LL, -1LL, -2LL, -3LL}) {
+      const Expression at_point =
+          full_simplify(substitute(scaled, {{variable, number(point)}}));
+      if (const auto rat = at_point.try_rational(); rat) {
+        coeffs.push_back(rational(rat->numerator(), rat->denominator()));
+        found = true;
+        break;
+      }
+    }
+    if (!found) return out;
+  }
+  out.coeffs = std::move(coeffs);
+  out.ok = true;
+  return out;
 }
 
 std::vector<std::pair<Identifier, Expression>> fresh_constants(

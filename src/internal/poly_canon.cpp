@@ -251,7 +251,7 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
  * @details Escreve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos.
  * @return Falso quando o orçamento se esgota, a profundidade excede o teto ou um filho não tem chave.
  */
-bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
+bool append_node_fn_key(const Expression& expr, CanonBudget& budget, int depth,
                      std::string& out) {
   if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return false;
   const auto type = expr.type();
@@ -282,7 +282,7 @@ bool append_node_key(const Expression& expr, CanonBudget& budget, int depth,
 bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
                      std::string& out) {
   if (append_leaf_key(expr, out)) return true;
-  return append_node_key(expr, budget, depth, out);
+  return append_node_fn_key(expr, budget, depth, out);
 }
 
 /**
@@ -507,7 +507,7 @@ std::optional<Expression> fold_power_of_power(const Expression& base, const Rati
  * @details Normaliza um nó Pow para o par (base, expoente inteiro não negativo), dobrando torres de potência quando necessário.
  * @return Par normalizado, ou std::nullopt fora das formas ou acima do teto anti-soufflement.
  */
-std::optional<std::pair<Expression, long long>> pow_normalized(const Expression& expr,
+std::optional<std::pair<Expression, long long>> pow_rational_normalized(const Expression& expr,
                                                               const Assumptions& assumptions) {
   if (ast_arg_count(expr) != 2) return std::nullopt;
   const Expression base = ast_arg_at(expr, 0);
@@ -575,7 +575,7 @@ std::optional<Rational> literal_exponent(const Expression& expr) {
  * @details Avalia uma potência de base racional literal e expoente inteiro como polinômio constante exata.
  * @return Polinômio constante, ou std::nullopt quando a base não é literal racional ou o expoente não é inteiro.
  */
-std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budget) {
+std::optional<CanonPoly> constant_rational_pow(const Expression& expr, CanonBudget& budget) {
   if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != identity_of(NumericNodeType::Rational) ||
       !canon_budget_spend(budget, 1))
     return std::nullopt;
@@ -597,8 +597,8 @@ std::optional<CanonPoly> constant_pow(const Expression& expr, CanonBudget& budge
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry,
                                   bool radical_powers_as_atoms) {
-  if (const auto constant = constant_pow(expr, budget)) return constant;   // base literal + expoente
-  const auto normalized = pow_normalized(expr, assumptions);
+  if (const auto constant = constant_rational_pow(expr, budget)) return constant;   // base literal + expoente
+  const auto normalized = pow_rational_normalized(expr, assumptions);
   if (!normalized) {
     // [RADICAL-ATOMO] Opt-in: expoente literal-racional não inteiro (x^(1/2), x^(-1),
     // 2^(1/2)) vira átomo opaco do próprio nó Pow — igualdade só estrutural, sem nenhuma
@@ -616,7 +616,7 @@ std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& ass
   }
   // [DEC-09=A, docs/archive/questionario_decisoes.md, §DEC-09/GAP-01] x^0≡1 vale SOMENTE com Nonzero(base) declarado:
   // sem hipótese é AUSÊNCIA honesta (em x=0, 0^0 é indeterminado — coerência com o gate de
-  // literais EQU-002). Base literal não passa por aqui: constant_pow/rat_pow_integer seguem
+  // literais EQU-002). Base literal não passa por aqui: constant_rational_pow/rat_pow_integer seguem
   // como antes (0^0 recusado; b≠0 raised a 0 vira 1).
   if (normalized->second == 0 && has_free_symbol(normalized->first) &&
       !assumptions.has_nonzero(normalized->first))

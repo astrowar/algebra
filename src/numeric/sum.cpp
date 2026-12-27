@@ -253,7 +253,7 @@ NSumResult absent_sum() {
  * @details Valida índice símbolo e passo racional não zero.
  * @return Par índice e passo, ou std::nullopt para entrada inválida.
  */
-std::optional<std::pair<Expression, Rational>> validated_index_step(
+std::optional<std::pair<Expression, Rational>> validated_index_symbol_step(
     const Expression& index, const Expression& step_expr) {
   if (index.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
   const auto step = step_expr.try_rational();
@@ -269,7 +269,7 @@ std::optional<std::array<Rational, 3>> finite_operands(const Expression& index,
                                                        const Expression& first_expr,
                                                        const Expression& last_expr,
                                                        const Expression& step_expr) {
-  const auto shape = validated_index_step(index, step_expr);
+  const auto shape = validated_index_symbol_step(index, step_expr);
   if (!shape) return std::nullopt;
   const auto first = first_expr.try_rational();
   const auto last = last_expr.try_rational();
@@ -538,7 +538,7 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
  * @details Despacha entre acumulação finita e aceleração semi-infinita.
  * @return NSumResult do caminho aplicável, ou ausência declarada para mistura de extremos.
  */
-NSumResult sum_or_accelerated(const Expression& term, const Expression& index,
+NSumResult sum_or_symbol_accelerated(const Expression& term, const Expression& index,
                               const Expression& first_expr, const Expression& last_expr,
                               const Expression& step_expr, const NSumOptions& options) {
   const auto operands = finite_operands(index, first_expr, last_expr, step_expr);
@@ -554,7 +554,7 @@ NSumResult sum_or_accelerated(const Expression& term, const Expression& index,
 
 NSumResult n_sum(const Expression& term, const Expression& index, const Expression& first_expr,
                 const Expression& last_expr, const Expression& step_expr, const NSumOptions& options) {
-  return sum_or_accelerated(term, index, first_expr, last_expr, step_expr, options);
+  return sum_or_symbol_accelerated(term, index, first_expr, last_expr, step_expr, options);
 }
 
 NSumResult n_product(const Expression& factor, const Expression& index, const Expression& first_expr,

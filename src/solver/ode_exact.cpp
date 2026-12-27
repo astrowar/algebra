@@ -2641,10 +2641,11 @@ std::optional<Rational> rational_node_value(const Expression& expression) {
  * @param symbol_r símbolo da variável do polinômio indicial
  * @return polinômio indicial.
  */
-Expression euler_indicial(const OdeSpec& spec, const Expression& symbol_r) {
+Expression euler_indicial_from_coeffs(const std::vector<Expression>& coeffs,
+                                      const Expression& symbol_r) {
   std::vector<Expression> terms;
-  for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
-    Expression factor = spec.coeffs[k];
+  for (std::size_t k = 0; k < coeffs.size(); ++k) {
+    Expression factor = coeffs[k];
     if (k >= 1) factor = make_mul({factor, symbol_r});                    // primeiro fator: r
     for (long long t = 1; t < static_cast<long long>(k); ++t)
       factor = make_mul({factor, symbol_r - rational(t, 1)});            // (r−t), t=1..k−1
@@ -2654,18 +2655,34 @@ Expression euler_indicial(const OdeSpec& spec, const Expression& symbol_r) {
 }
 
 /**
- * @details Acrescenta à base a cadeia de uma raiz real ρ de multiplicidade m para Cauchy-Euler: x^ρ·(log x)^j para j < m.
+ * @details Potência de envelope U^r na forma real em U ≠ 0: expoente racional inteiro usa U^r (polinômio/racional, sem ramo); expoente não-inteiro usa |U|^r (definido real nos dois lados de U=0).
+ * @param base base U
+ * @param exponent expoente r (racional ou expressão de raiz)
+ * @return U^r ou |U|^r conforme o expoente.
+ */
+Expression euler_power_term(const Expression& base, const Expression& exponent) {
+  if (const auto rat = exponent.try_rational(); rat && rat->is_integer())
+    return make_pow(base, exponent);
+  return make_pow(make_fn(FnKind::Abs, {base}), exponent);
+}
+
+Expression euler_log_abs(const Expression& base) {
+  return make_fn(FnKind::Log, {make_fn(FnKind::Abs, {base})});
+}
+
+/**
+ * @details Acrescenta à base a cadeia de uma raiz real ρ de multiplicidade m para Cauchy-Euler: U^ρ·(log|U|)^j para j < m.
  * @param basis base a acrescentar
  * @param root raiz real
  * @param multiplicity multiplicidade
- * @param variable variável independente
+ * @param base base U (x, ou α·x+β)
  */
 void push_euler_real_chain(std::vector<Expression>& basis, const Expression& root,
-                           long long multiplicity, const Expression& variable) {
-  const Expression power_term = make_pow(variable, root);
-  const Expression log_x = make_fn(FnKind::Log, {variable});
+                           long long multiplicity, const Expression& base) {
+  const Expression power_term = euler_power_term(base, root);
+  const Expression log_base = euler_log_abs(base);
   for (long long j = 0; j < multiplicity; ++j)
-    basis.push_back(j == 0 ? power_term : make_mul({power_term, pow(log_x, j)}));
+    basis.push_back(j == 0 ? power_term : make_mul({power_term, pow(log_base, j)}));
 }
 
 /**
@@ -2678,14 +2695,15 @@ void push_euler_real_chain(std::vector<Expression>& basis, const Expression& roo
  */
 void push_euler_pair_chain(std::vector<Expression>& basis, const Expression& real_part,
                            const Expression& imag_part, long long multiplicity,
-                           const Expression& variable) {
+                           const Expression& base) {
   auto alpha_value = real_part.try_rational();
-  const bool skip_envelope = alpha_value && alpha_value->is_zero();   // x⁰≡1: envelope omitido
-  const Expression envelope = skip_envelope ? Expression() : make_pow(variable, real_part);
-  const Expression log_x = make_fn(FnKind::Log, {variable});
-  const Expression angle = scaled_variable(imag_part, log_x);          // β·ln x
+  const bool skip_envelope = alpha_value && alpha_value->is_zero();   // U⁰≡1: envelope omitido
+  const Expression envelope =
+      skip_envelope ? Expression() : euler_power_term(base, real_part);
+  const Expression log_base = euler_log_abs(base);
+  const Expression angle = scaled_variable(imag_part, log_base);       // β·ln|U|
   for (long long j = 0; j < multiplicity; ++j) {
-    const Expression log_power = j == 0 ? Expression() : pow(log_x, j);
+    const Expression log_power = j == 0 ? Expression() : pow(log_base, j);
     for (FnKind kind : {FnKind::Cos, FnKind::Sin}) {
       Expression term = make_fn(kind, {angle});
       if (log_power) term = make_mul({log_power, term});
@@ -2707,7 +2725,7 @@ void push_euler_pair_chain(std::vector<Expression>& basis, const Expression& rea
  */
 bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet& roots,
                                 const Expression& symbol_r, long long degree,
-                                const Expression& variable, std::vector<Expression>& basis) {
+                                const Expression& base, std::vector<Expression>& basis) {
   std::vector<bool> consumed(roots.solutions.size(), false);
   for (std::size_t i = 0; i < roots.solutions.size(); ++i) {
     if (consumed[i]) continue;
@@ -2725,7 +2743,7 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
     if (multiplicity == 0) return false;
     consumed[i] = true;
     if (!is_complex_number(root)) {
-      push_euler_real_chain(basis, root, multiplicity, variable);
+      push_euler_real_chain(basis, root, multiplicity, base);
       continue;
     }
     bool paired = false;
@@ -2743,7 +2761,7 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
       if (conjugates) {
         consumed[j] = true;
         paired = true;
-        push_euler_pair_chain(basis, *re_r, *im_r, multiplicity, variable);
+        push_euler_pair_chain(basis, *re_r, *im_r, multiplicity, base);
         break;
       }
     }
@@ -2753,22 +2771,23 @@ bool euler_characteristic_basis(const Expression& polynomial, const SolutionSet&
 }
 
 // ===== Cauchy-Euler NÃO-homogênea com forcante POLINOMIAL =====
-// Substituição x = e^t (t = ln x, x > 0): x^k·D_x^k vira o fatorial decrescente
-// (D_t)_k, logo o operador de Euler vira o operador de coeficientes constantes
-// F(D_t) com F(r) = Σ a_k·(r)_k (a própria equação indicial). Um monômio
-// forcante c_m·x^m vira c_m·e^{m·t} em t. Por coeficientes a determinar em t:
-// se m tem multiplicidade s como raiz de F, a tentativa A·e^{m·t}·t^s dá
-// F(D_t)·(tentativa) = A·F^{(s)}(m)·e^{m·t} (expansão de F em torno de m:
-// só o termo D^s sobrevive a t^s), donde A = c_m / F^{(s)}(m). De volta a x:
-// e^{m·t} = x^m e t = log x. Forçantes fora de polinômios racionais (exp,
+// Substituição U = e^t (t = ln|U|, U ≠ 0): U^k·D_x^k vira α^k·(D_t)_k
+// (fatorial decrescente), logo o operador de Euler vira o operador de
+// coeficientes constantes F(D_t) com F(r) = Σ b_k·(r)_k (indicial efetiva
+// b_k = a_k·α^k). Um monômio forcante c_m·U^m vira c_m·e^{m·t} em t. Por
+// coeficientes a determinar em t: se m tem multiplicidade s como raiz de F,
+// a tentativa A·e^{m·t}·t^s dá F(D_t)·(tentativa) = A·F^{(s)}(m)·e^{m·t}
+// (expansão de F em torno de m: só o termo D^s sobrevive a t^s), donde
+// A = c_m / F^{(s)}(m). De volta a U: e^{m·t} = |U|^m (U^m se m inteiro)
+// e t = log|U|. Forçantes fora de polinômios racionais (exp,
 // trig, 1/x, expoente não-inteiro...) ficam FORA desta fatia: nullopt ⇒
 // NotSupported no chamador; a publicação continua gateada pelo resíduo na
 // EDO original (mesma disciplina da rota de coeficientes constantes).
-std::optional<std::vector<Rational>> euler_indicial_dense(const OdeSpec& spec) {
+std::optional<std::vector<Rational>> euler_indicial_dense_from_rats(
+    const std::vector<Rational>& rats) {
   std::vector<Rational> poly;
-  for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
-    const auto ak = rational_coefficient(spec.coeffs[k]);
-    if (!ak) return std::nullopt;
+  for (std::size_t k = 0; k < rats.size(); ++k) {
+    const Rational& ak = rats[k];
     std::vector<Rational> falling{Rational{1}};   // (r)_k = r·(r−1)···(r−k+1)
     for (long long j = 0; j < static_cast<long long>(k); ++j) {
       std::vector<Rational> next(falling.size() + 1, Rational{0});
@@ -2780,7 +2799,7 @@ std::optional<std::vector<Rational>> euler_indicial_dense(const OdeSpec& spec) {
     }
     if (poly.size() < falling.size()) poly.resize(falling.size(), Rational{0});
     for (std::size_t i = 0; i < falling.size(); ++i)
-      poly[i] = canon_rat_add(poly[i], canon_rat_mul(*ak, falling[i]));
+      poly[i] = canon_rat_add(poly[i], canon_rat_mul(ak, falling[i]));
   }
   return poly;
 }
@@ -2793,23 +2812,89 @@ std::vector<Rational> euler_dense_derivative(std::vector<Rational> poly) {
   return out;
 }
 
+struct EulerBaseInfo {
+  Expression base;          // U: variável, ou α·variable+β quando euler_base está setado
+  Rational alpha{1};        // dU/dx
+  Rational beta{0};
+};
+
+bool parse_euler_base(const OdeSpec& spec, const Expression& variable, EulerBaseInfo& info) {
+  if (spec.euler_base.is_null()) {
+    info.base = variable;
+    info.alpha = Rational{1};
+    info.beta = Rational{0};
+    return true;
+  }
+  const auto coeffs = solver_detail::univariate_coeffs(full_simplify(spec.euler_base), variable,
+                                                       Assumptions{}, 64);
+  if (!coeffs || coeffs->size() != 2u) return false;  // base deve ser afim de grau 1
+  info.beta = (*coeffs)[0];
+  info.alpha = (*coeffs)[1];
+  if (info.alpha.is_zero()) return false;
+  info.base = spec.euler_base;
+  return true;
+}
+
+/* Coeficientes efetivos em U: U^k·D_x^k = α^k·U^k·D_U^k, logo b_k = a_k·α^k. */
+std::optional<std::vector<Rational>> euler_effective_coeffs(const OdeSpec& spec,
+                                                            const EulerBaseInfo& base_info) {
+  std::vector<Rational> rats;
+  Rational alpha_pow{1};
+  for (const Expression& coeff : spec.coeffs) {
+    const auto ak = rational_coefficient(coeff);
+    if (!ak) return std::nullopt;
+    rats.push_back(canon_rat_mul(*ak, alpha_pow));
+    alpha_pow = canon_rat_mul(alpha_pow, base_info.alpha);
+  }
+  return rats;
+}
+
+/* Forçante lida como polinômio em x → polinômio em U, com x = (U−β)/α,
+ * por multiplicação iterada por (−β/α + U/α) em aritmética racional exata. */
+std::vector<Rational> euler_forcing_in_base(const std::vector<Rational>& in_x,
+                                            const EulerBaseInfo& base_info) {
+  const auto inv_alpha = canon_rat_div(Rational{1}, base_info.alpha);
+  if (!inv_alpha) return {};
+  const auto shift = canon_rat_mul(canon_rat_neg(base_info.beta), *inv_alpha);
+  std::vector<Rational> result;
+  std::vector<Rational> current{Rational{1}};  // x^0, em U
+  for (std::size_t m = 0; m < in_x.size(); ++m) {
+    if (m >= result.size()) result.resize(m + 1, Rational{0});
+    for (std::size_t j = 0; j < current.size() && j < result.size(); ++j)
+      result[j] = canon_rat_add(result[j], canon_rat_mul(in_x[m], current[j]));
+    if (m + 1 >= in_x.size()) break;
+    std::vector<Rational> next(current.size() + 1, Rational{0});
+    for (std::size_t j = 0; j < current.size(); ++j) {
+      next[j] = canon_rat_add(next[j], canon_rat_mul(current[j], shift));
+      next[j + 1] = canon_rat_add(next[j + 1], canon_rat_mul(current[j], *inv_alpha));
+    }
+    current.swap(next);
+  }
+  return result;
+}
+
 /**
- * @details Constrói a solução particular de uma EDO de Cauchy-Euler com forcante polinomial Σ c_m·x^m por coeficientes a determinar após x = e^t (ver comentário acima), com potência de log x na ressonância (m raiz da indicial).
- * @param spec especificação com coeficientes racionais e forcante qx
+ * @details Constrói a solução particular de uma EDO de Cauchy-Euler com forcante polinomial por coeficientes a determinar após U = e^t (t = ln|U|), com potência de log|U| na ressonância (m raiz da indicial efetiva).
+ * @param spec especificação com coeficientes racionais a_k e forcante qx (polinômio em variable)
  * @param variable variável independente
- * @return solução particular em x; nullopt quando qx não é polinômio racional em variable (grau ≤ 64) ou a aritmética não fecha.
+ * @param base_info base U e α,β; particular sai em U (U^m · log|U|^s)
+ * @return solução particular em U; nullopt quando qx não é polinômio racional em variable (grau ≤ 64) ou a aritmética não fecha.
  */
 std::optional<Expression> euler_polynomial_particular(const OdeSpec& spec,
-                                                      const Expression& variable) {
+                                                      const Expression& variable,
+                                                      const EulerBaseInfo& base_info) {
   if (spec.qx.is_null()) return std::nullopt;
-  const auto forcing = solver_detail::univariate_coeffs(spec.qx, variable, Assumptions{}, 64);
-  if (!forcing) return std::nullopt;   // fora de polinômios: recusa nomeada no chamador
-  const auto indicial = euler_indicial_dense(spec);
+  const auto forcing_x = solver_detail::univariate_coeffs(spec.qx, variable, Assumptions{}, 64);
+  if (!forcing_x) return std::nullopt;   // fora de polinômios: recusa nomeada no chamador
+  const auto effective = euler_effective_coeffs(spec, base_info);
+  if (!effective) return std::nullopt;
+  const auto indicial = euler_indicial_dense_from_rats(*effective);
   if (!indicial) return std::nullopt;
-  const Expression log_x = make_fn(FnKind::Log, {variable});
+  const std::vector<Rational> forcing = euler_forcing_in_base(*forcing_x, base_info);
+  const Expression log_base = euler_log_abs(base_info.base);
   std::vector<Expression> terms;
-  for (std::size_t m = 0; m < forcing->size(); ++m) {
-    const Rational& cm = (*forcing)[m];
+  for (std::size_t m = 0; m < forcing.size(); ++m) {
+    const Rational& cm = forcing[m];
     if (cm.is_zero()) continue;
     std::vector<Rational> current = *indicial;
     Rational deriv_value{0};
@@ -2823,8 +2908,8 @@ std::optional<Expression> euler_polynomial_particular(const OdeSpec& spec,
     if (!found) return std::nullopt;
     const auto coefficient = canon_rat_div(cm, deriv_value);
     if (!coefficient) return std::nullopt;
-    Expression term = m == 0 ? number(1) : make_pow(variable, number(static_cast<long long>(m)));
-    if (log_power > 0) term = mul({term, pow(log_x, log_power)});
+    Expression term = m == 0 ? number(1) : make_pow(base_info.base, number(static_cast<long long>(m)));
+    if (log_power > 0) term = mul({term, pow(log_base, log_power)});
     if (!coefficient->is_one()) term = make_mul({canon_rat_expr(*coefficient), term});
     terms.push_back(term);
   }
@@ -2833,22 +2918,73 @@ std::optional<Expression> euler_polynomial_particular(const OdeSpec& spec,
   return make_add(terms);
 }
 
+/* Remove Abs(v) → v recursivamente (prova de resíduo de segunda camada,
+ * só para envelopes |U|^r com r não-inteiro: d/dx |U|^r via sign(U) não
+ * fecha na segunda derivada genérica, mas U^k·D_x^k atua em |U|^r e em U^r
+ * pelo MESMO fatorial decrescente (U·D_x |U|^r = α·r·|U|^r, pois
+ * sign(U)/|U| = 1/U) — a forma sem Abs é o representante do cálculo em
+ * U>0 e o cálculo em |U| é o mesmo com |U| no lugar de U). */
+Expression euler_strip_abs(const Expression& expression) {
+  if (expression.is_null()) return expression;
+  if (expression.type() == identity_of(FunctionalNodeType::Fn) &&
+      expression.fn_kind() == FnKind::Abs && ast_arg_count(expression) == 1u)
+    return euler_strip_abs(ast_arg_at(expression, 0));
+  if (ast_arg_count(expression) == 0) return expression;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    Expression child = euler_strip_abs(ast_arg_at(expression, i));
+    changed = changed || !expr_equal(child, ast_arg_at(expression, i));
+    children.push_back(child);
+  }
+  if (!changed) return expression;
+  const NodePtr rebuilt = rebuild_node(expression, children, "euler_strip_abs");
+  return Expression(rebuilt);
+}
+
+bool euler_residual_proven(const OdeSpec& spec, const Expression& base,
+                           const Expression& family, const Expression& variable,
+                           bool homogeneous) {
+  auto try_prove = [&](const Expression& candidate) {
+    std::vector<Expression> residual_terms;
+    for (std::size_t k = 0; k < spec.coeffs.size(); ++k) {
+      const Expression derivative =
+          nth_derivative(candidate, variable, static_cast<long long>(k));
+      if (derivative.is_null()) return false;  // |U|^r: derivada genérica ausente
+      residual_terms.push_back(make_mul({spec.coeffs[k],
+          make_mul({pow(base, static_cast<long long>(k)), derivative})}));
+    }
+    if (!homogeneous) residual_terms.push_back(make_mul({number(-1), spec.qx}));
+    return residual_is_zero(make_add(residual_terms));
+  };
+  if (try_prove(family)) return true;
+  const Expression stripped = euler_strip_abs(family);
+  return !expr_equal(stripped, family) && try_prove(stripped);
+}
+
 /**
- * @details Resolve uma equação de Cauchy-Euler Σ a_k·x^k·y^(k) = q(x), com q polinomial (ou homogênea), pela equação indicial mais particular por coeficientes a determinar após x = e^t, publicando somente com o resíduo provado na EDO original.
- * @param spec especificação com coeficientes racionais e forcante qx (nulo ou polinomial)
+ * @details Resolve uma equação de Cauchy-Euler Σ a_k·U^k·y^(k) = q(x) (U=x, ou U=α·x+β deslocada), com q polinomial (ou homogênea), pela equação indicial efetiva mais particular por coeficientes a determinar após U = e^t (t = ln|U|), publicando somente com o resíduo provado.
+ * @param spec especificação com coeficientes racionais a_k e forcante qx (nulo ou polinomial em variable)
  * @param variable variável independente
- * @return família verificada com domínio x > 0; NotSupported para forcante não polinomial ou ausência nomeada caso contrário.
+ * @return família verificada com domínio U ≠ 0 (nonzero(U)); NotSupported para forcante não polinomial ou ausência nomeada caso contrário.
  */
 SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& variable) {
   SymbolicOdeResult result;
   // Reuso do validador dos coeficientes racionais do núcleo (líder ≠ 0, grau consistente).
   const FailureKind input_failure = constant_coeffs_input_failure(spec);
   if (input_failure != FailureKind::None) { result.failure = input_failure; return result; }
+  EulerBaseInfo base_info;
+  if (!parse_euler_base(spec, variable, base_info)) {
+    result.failure = FailureKind::InvalidArgument;  // euler_base não-afim / α=0
+    return result;
+  }
+  const auto effective = euler_effective_coeffs(spec, base_info);
+  if (!effective) { result.failure = FailureKind::InvalidArgument; return result; }
   const bool homogeneous = spec.qx.is_null() ||
       (spec.qx.try_rational().has_value() && spec.qx.try_rational()->is_zero());
   Expression particular;
   if (!homogeneous) {
-    const auto built = euler_polynomial_particular(spec, variable);
+    const auto built = euler_polynomial_particular(spec, variable, base_info);
     if (!built) {
       result.failure = FailureKind::NotSupported;   // forcante fora da fatia polinomial
       return result;
@@ -2857,35 +2993,31 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
     if (const auto zero = particular.try_rational(); zero && zero->is_zero())
       particular = Expression();   // forcante nulo-de-fato: homogênea, sem termo particular
   }
+  std::vector<Expression> effective_exprs;
+  for (const Rational& b : *effective) effective_exprs.push_back(canon_rat_expr(b));
   const Expression symbol_r = symbol("r");
-  const Expression indicial = euler_indicial(spec, symbol_r);
+  const Expression indicial = euler_indicial_from_coeffs(effective_exprs, symbol_r);
   SolutionSet roots;
   if (!resolve_characteristic_roots(indicial, symbol_r, roots)) {
     result.failure = roots.failure != FailureKind::None ? roots.failure : FailureKind::NotSupported;
     return result;
   }
   std::vector<Expression> basis;
-  if (!euler_characteristic_basis(indicial, roots, symbol_r, spec.order, variable, basis) ||
+  if (!euler_characteristic_basis(indicial, roots, symbol_r, spec.order, base_info.base, basis) ||
       basis.size() != spec.coeffs.size() - 1u) {
     result.failure = FailureKind::ResourceLimit;   // estrutura de raízes não provada
     return result;
   }
   result.family = assemble_constant_family(spec, basis, result.constants);
   if (!particular.is_null()) result.family = make_add({result.family, particular});
-  // Prova final: Σ a_k·x^k·D^k(família) − qx tem de canonicalizar em zero
+  // Prova final: Σ a_k·U^k·D^k(família) − qx tem de canonicalizar em zero
   // (qx ausente/nulo-de-fato: o termo é omitido, como na rota homogênea).
-  std::vector<Expression> residual_terms;
-  for (std::size_t k = 0; k < spec.coeffs.size(); ++k)
-    residual_terms.push_back(make_mul({spec.coeffs[k],
-        make_mul({pow(variable, static_cast<long long>(k)),
-                  nth_derivative(result.family, variable, static_cast<long long>(k))})}));
-  if (!homogeneous) residual_terms.push_back(make_mul({number(-1), spec.qx}));
-  if (!residual_is_zero(make_add(residual_terms))) {
+  if (!euler_residual_proven(spec, base_info.base, result.family, variable, homogeneous)) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
-  result.conditions = Assumptions{}.with(positive(variable));   // x>0: ramo de log/pow
+  result.conditions = Assumptions{}.with(detail::nonzero_canonical(base_info.base));  // U≠0: ramo de log|U|/pow
   result.residual_verified = true;
   result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;

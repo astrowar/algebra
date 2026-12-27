@@ -1,6 +1,6 @@
 # Q-11 checklist — helpers de um único enumerador sem o enumerador no nome
 
-**Data da geração:** 2026-12-27 (branch `v2`, HEAD no início do lote Q-10/Q-11). **Lote feito neste passe:** 11 renames em 7 arquivos (marcados `Feito` na Tabela A: `arith_fold`, `trigonometric`, `integ_detail`, `integ_radical`, `integrate`, `limit_detail`, `engine/rules`), cada arquivo com build + ctest dos alvos afetados. Restam 141 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Próximo lote (C-G01/Q-11):** 15 renames em 10 arquivos (`complex`, `expand`, `rational`, `simplify`, `simplify_detail`, `continuity`, `diff_detail`, `finite_sum`, `integ_closure`, `limit`), cada arquivo com build + ctest dos alvos afetados. Restam 126 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27):** 53 renames em 15 arquivos (`core/node_invariants`, `engine/rules`, `inequalities/analysis`, `inequalities/inequality_solve`, `algebra/arith_fold`, `algebra/structural`, `algebra/trigonometric`, `calculus/calc_detail`, `calculus/integ_trigpow`, `calculus/series_extensions`, `calculus/sum_product`, `calculus/series`, `calculus/integ_detail`, `calculus/integrate`, `calculus/limit_detail`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (único arquivo no repo, definição na linha citada, primeiro parâmetro `Expression`) foram renomeados neste lote — nomes também presentes em outros TUs/headers internos e linhas defasadas (`integrate.cpp` 65–68) ficaram residuais. Restam 73 pendentes na Tabela A (+ Tabelas B/C/D, abaixo).
+**Data da geração:** 2026-12-27 (branch `v2`, HEAD no início do lote Q-10/Q-11). **Lote feito neste passe:** 11 renames em 7 arquivos (marcados `Feito` na Tabela A: `arith_fold`, `trigonometric`, `integ_detail`, `integ_radical`, `integrate`, `limit_detail`, `engine/rules`), cada arquivo com build + ctest dos alvos afetados. Restam 141 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Próximo lote (C-G01/Q-11):** 15 renames em 10 arquivos (`complex`, `expand`, `rational`, `simplify`, `simplify_detail`, `continuity`, `diff_detail`, `finite_sum`, `integ_closure`, `limit`), cada arquivo com build + ctest dos alvos afetados. Restam 126 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27):** 53 renames em 15 arquivos (`core/node_invariants`, `engine/rules`, `inequalities/analysis`, `inequalities/inequality_solve`, `algebra/arith_fold`, `algebra/structural`, `algebra/trigonometric`, `calculus/calc_detail`, `calculus/integ_trigpow`, `calculus/series_extensions`, `calculus/sum_product`, `calculus/series`, `calculus/integ_detail`, `calculus/integrate`, `calculus/limit_detail`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (único arquivo no repo, definição na linha citada, primeiro parâmetro `Expression`) foram renomeados neste lote — nomes também presentes em outros TUs/headers internos e linhas defasadas (`integrate.cpp` 65–68) ficaram residuais. Restam 73 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27, Euler-metamórfico/Q-11):** 24 renames em 11 arquivos (`calculus/integrate`, `internal/poly_canon`, `linalg/eigen`, `numeric/sum`, `solver/trig_solve`, `solver/solve_detail`, `internal/special_values`, `algebra/structural`, `algebra/arith_fold`, `numeric/ode`, `solver/ode_special`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (nome em um único arquivo no repo, sem declaração em header interno) foram renomeados — nomes compartilhados via headers internos e os arquivos `solver/ode_exact.cpp`/`solver/ode_classify.cpp` (em trabalho paralelo de generalização Euler) ficaram residuais. Restam 49 pendentes na Tabela A (+ Tabelas B/C/D, abaixo).
 **Origem:** `docs/ENUM_SWITCH_INVENTORY.md` regra 2 e pendência 3 (~150 restantes; 10 renames já feitos, listados abaixo).
 **Escopo:** `src/**/*.cpp` + `src/**/*.hpp` (headers internos). Não é editado à mão o conteúdo da tabela A — regenerar com o método abaixo antes de renomear lotes novos; marcar `Status` ao renomear.
 
@@ -35,7 +35,7 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 1 | `src/algebra/arith_fold.cpp:153` | `push_legacy_term` | Algebraic::Mul | `push_legacy_mul_term` | Feito |
 | 2 | `src/algebra/arith_fold.cpp:292` | `exp_anchor_alive` | Functional::Fn | `fn_exp_anchor_alive` | Feito |
 | 3 | `src/algebra/arith_fold.cpp:366` | `pi_angle` | Algebraic::Mul | `pi_mul_angle` | Pendente |
-| 4 | `src/algebra/arith_fold.cpp:419` | `inverse_trig_value` | Numeric::Rational | `inverse_trig_rational_value` | Pendente |
+| 4 | `src/algebra/arith_fold.cpp:419` | `inverse_trig_value` | Numeric::Rational | `inverse_trig_rational_value` | Feito |
 | 5 | `src/algebra/arith_fold.cpp:871` | `rational_exponent_of` | Algebraic::Pow | `rational_exponent_pow_of` | Pendente |
 | 6 | `src/algebra/arith_fold.cpp:994` | `scale_by` | Numeric::Rational | `scale_rational_by` | Pendente |
 | 7 | `src/algebra/complex.cpp:50` | `rat_atom` | Numeric::Rational | `rat_rational_atom` | Feito |
@@ -48,7 +48,7 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 14 | `src/algebra/simplify.cpp:389` | `periodic_fold_rule` | Algebraic::Add | `periodic_fold_add_rule` | Feito |
 | 15 | `src/algebra/simplify_detail.cpp:110` | `negative_integer_exponent` | Numeric::Rational | `negative_integer_rational_exponent` | Feito |
 | 16 | `src/algebra/structural.cpp:645` | `as_double` | Numeric::Approximate | `as_approximate_double` | Feito |
-| 17 | `src/algebra/structural.cpp:660` | `linear_step` | Numeric::Approximate | `linear_approximate_step` | Pendente |
+| 17 | `src/algebra/structural.cpp:660` | `linear_step` | Numeric::Approximate | `linear_approximate_step` | Feito |
 | 18 | `src/algebra/trigonometric.cpp:56` | `is_two_term_sum` | Algebraic::Add | `is_add_two_term_sum` | Feito |
 | 19 | `src/algebra/trigonometric.cpp:174` | `addition_rule` | Functional::Fn | `addition_fn_rule` | Feito |
 | 20 | `src/algebra/trigonometric.cpp:264` | `even_exponent_at_least_two` | Algebraic::Pow | `even_exponent_at_least_pow_two` | Feito |
@@ -96,10 +96,10 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 62 | `src/calculus/integrate.cpp:2883` | `row_exponent_combine` | Algebraic::Mul | `row_exponent_mul_combine` | Feito |
 | 63 | `src/calculus/integrate.cpp:2906` | `row_affine_power_reduce` | Algebraic::Mul | `row_affine_power_mul_reduce` | Feito |
 | 64 | `src/calculus/integrate.cpp:3367` | `denominator_positive_under` | Algebraic::Add | `denominator_positive_add_under` | Feito |
-| 65 | `src/calculus/integrate.cpp:3725` | `pi_coefficient_of` | Algebraic::Mul | `pi_coefficient_mul_of` | Pendente |
-| 66 | `src/calculus/integrate.cpp:4340` | `collect_abs_breakpoints` | Functional::Fn | `collect_abs_fn_breakpoints` | Pendente |
-| 67 | `src/calculus/integrate.cpp:4365` | `rewrite_abs_sign` | Functional::Fn | `rewrite_abs_fn_sign` | Pendente |
-| 68 | `src/calculus/integrate.cpp:4743` | `known_real_constant` | Algebraic::Mul | `known_real_mul_constant` | Pendente |
+| 65 | `src/calculus/integrate.cpp:3725` | `pi_coefficient_of` | Algebraic::Mul | `pi_coefficient_mul_of` | Feito |
+| 66 | `src/calculus/integrate.cpp:4340` | `collect_abs_breakpoints` | Functional::Fn | `collect_abs_fn_breakpoints` | Feito |
+| 67 | `src/calculus/integrate.cpp:4365` | `rewrite_abs_sign` | Functional::Fn | `rewrite_abs_fn_sign` | Feito |
+| 68 | `src/calculus/integrate.cpp:4743` | `known_real_constant` | Algebraic::Mul | `known_real_mul_constant` | Feito |
 | 69 | `src/calculus/limit.cpp:34` | `carries_approximation` | Numeric::Approximate | `carries_approximate_approximation` | Feito |
 | 70 | `src/calculus/limit_detail.cpp:721` | `has_unbounded_factor` | Algebraic::Pow | `has_unbounded_pow_factor` | Feito |
 | 71 | `src/calculus/limit_detail.cpp:759` | `is_sin_atom` | Functional::Fn | `is_fn_sin_atom` | Feito |
@@ -139,22 +139,22 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 105 | `src/internal/conditional_rules.cpp:123` | `inverse_composition_rule` | Functional::Fn | `inverse_composition_fn_rule` | Pendente |
 | 106 | `src/internal/conditional_rules.cpp:148` | `conditional_rule` | Functional::Fn | `conditional_fn_rule` | Pendente |
 | 107 | `src/internal/linear_form.cpp:92` | `linear_form` | Algebraic::Add | `linear_add_form` | Pendente |
-| 108 | `src/internal/poly_canon.cpp:254` | `append_node_key` | Functional::Fn | `append_node_fn_key` | Pendente |
-| 109 | `src/internal/poly_canon.cpp:510` | `pow_normalized` | Numeric::Rational | `pow_rational_normalized` | Pendente |
-| 110 | `src/internal/poly_canon.cpp:578` | `constant_pow` | Numeric::Rational | `constant_rational_pow` | Pendente |
+| 108 | `src/internal/poly_canon.cpp:254` | `append_node_key` | Functional::Fn | `append_node_fn_key` | Feito |
+| 109 | `src/internal/poly_canon.cpp:510` | `pow_normalized` | Numeric::Rational | `pow_rational_normalized` | Feito |
+| 110 | `src/internal/poly_canon.cpp:578` | `constant_pow` | Numeric::Rational | `constant_rational_pow` | Feito |
 | 111 | `src/internal/poly_canon.cpp:1066` | `canon_tower_read` | Algebraic::Pow | `canon_tower_pow_read` | Pendente |
-| 112 | `src/internal/special_values.cpp:534` | `exp_imaginary_pi_value` | Algebraic::Mul | `exp_imaginary_pi_mul_value` | Pendente |
+| 112 | `src/internal/special_values.cpp:534` | `exp_imaginary_pi_value` | Algebraic::Mul | `exp_imaginary_pi_mul_value` | Feito |
 | 113 | `src/internal/special_values.cpp:791` | `inverse_rule` | Functional::Fn | `inverse_fn_rule` | Pendente |
 | 114 | `src/internal/trig_identities.cpp:120` | `has_identity_surface` | Functional::Fn | `has_identity_fn_surface` | Pendente |
-| 115 | `src/linalg/eigen.cpp:169` | `is_literal_zero` | Numeric::Rational | `is_literal_rational_zero` | Pendente |
-| 116 | `src/linalg/eigen.cpp:724` | `classify_split_term` | Algebraic::Mul | `classify_split_mul_term` | Pendente |
-| 117 | `src/linalg/eigen.cpp:755` | `split_radical` | Algebraic::Add | `split_add_radical` | Pendente |
+| 115 | `src/linalg/eigen.cpp:169` | `is_literal_zero` | Numeric::Rational | `is_literal_rational_zero` | Feito |
+| 116 | `src/linalg/eigen.cpp:724` | `classify_split_term` | Algebraic::Mul | `classify_split_mul_term` | Feito |
+| 117 | `src/linalg/eigen.cpp:755` | `split_radical` | Algebraic::Add | `split_add_radical` | Feito |
 | 118 | `src/numeric/integrate.cpp:569` | `digitize_bound` | Numeric::Approximate | `digitize_approximate_bound` | Pendente |
 | 119 | `src/numeric/num_detail.cpp:1427` | `gauss_flat_real` | Numeric::Rational | `gauss_flat_rational_real` | Pendente |
-| 120 | `src/numeric/ode.cpp:197` | `subst_state` | Atomic::Symbol | `subst_symbol_state` | Pendente |
+| 120 | `src/numeric/ode.cpp:197` | `subst_state` | Atomic::Symbol | `subst_symbol_state` | Feito |
 | 121 | `src/numeric/roots.cpp:599` | `gaussian_quadratic_view` | Algebraic::Add | `gaussian_quadratic_add_view` | Pendente |
-| 122 | `src/numeric/sum.cpp:256` | `validated_index_step` | Atomic::Symbol | `validated_index_symbol_step` | Pendente |
-| 123 | `src/numeric/sum.cpp:541` | `sum_or_accelerated` | Atomic::Symbol | `sum_or_symbol_accelerated` | Pendente |
+| 122 | `src/numeric/sum.cpp:256` | `validated_index_step` | Atomic::Symbol | `validated_index_symbol_step` | Feito |
+| 123 | `src/numeric/sum.cpp:541` | `sum_or_accelerated` | Atomic::Symbol | `sum_or_symbol_accelerated` | Feito |
 | 124 | `src/solver/cardano_detail.cpp:160` | `decide_radical_sign` | Algebraic::Add | `decide_radical_add_sign` | Pendente |
 | 125 | `src/solver/ode_classify.cpp:121` | `ode_classify_is_dependent` | Atomic::Symbol | `ode_classify_is_symbol_dependent` | Pendente |
 | 126 | `src/solver/ode_classify.cpp:131` | `ode_classify_collect_factors` | Algebraic::Mul | `ode_classify_collect_mul_factors` | Pendente |
@@ -165,7 +165,7 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 131 | `src/solver/ode_exact.cpp:1221` | `collect_cube_roots` | Algebraic::Pow | `collect_cube_pow_roots` | Pendente |
 | 132 | `src/solver/ode_exact.cpp:2155` | `collapse_pythagorean` | Algebraic::Add | `collapse_add_pythagorean` | Pendente |
 | 133 | `src/solver/ode_exact.cpp:3117` | `read_symbolic_square` | Algebraic::Pow | `read_symbolic_pow_square` | Pendente |
-| 134 | `src/solver/ode_special.cpp:574` | `laurent_of` | Algebraic::Add | `laurent_add_of` | Pendente |
+| 134 | `src/solver/ode_special.cpp:574` | `laurent_of` | Algebraic::Add | `laurent_add_of` | Feito |
 | 135 | `src/solver/solve.cpp:547` | `publish_domain_condition` | Numeric::Rational | `publish_domain_rational_condition` | Pendente |
 | 136 | `src/solver/solve.cpp:697` | `radical_zero_set` | Algebraic::Pow | `radical_zero_pow_set` | Pendente |
 | 137 | `src/solver/solve.cpp:797` | `read_pure_root_case` | Algebraic::Pow | `read_pure_root_pow_case` | Pendente |
@@ -173,17 +173,17 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 139 | `src/solver/solve.cpp:1294` | `principal_trig_of` | Functional::Fn | `principal_trig_fn_of` | Pendente |
 | 140 | `src/solver/solve.cpp:1308` | `branch_ambiguous_equation` | Algebraic::Add | `branch_ambiguous_add_equation` | Pendente |
 | 141 | `src/solver/solve_detail.cpp:319` | `read_param_coeffs` | Algebraic::Add | `read_param_add_coeffs` | Pendente |
-| 142 | `src/solver/solve_detail.cpp:558` | `contains_numeric_leaf` | Numeric::Approximate | `contains_numeric_approximate_leaf` | Pendente |
-| 143 | `src/solver/solve_detail.cpp:891` | `collect_denominator_bases` | Algebraic::Pow | `collect_denominator_pow_bases` | Pendente |
+| 142 | `src/solver/solve_detail.cpp:558` | `contains_numeric_leaf` | Numeric::Approximate | `contains_numeric_approximate_leaf` | Feito |
+| 143 | `src/solver/solve_detail.cpp:891` | `collect_denominator_bases` | Algebraic::Pow | `collect_denominator_pow_bases` | Feito |
 | 144 | `src/solver/solve_detail.cpp:960` | `root_of_parts` | Algebraic::RootOf | `root_of_rootof_parts` | Pendente |
-| 145 | `src/solver/trig_solve.cpp:47` | `rational_of_term` | Algebraic::Mul | `rational_of_mul_term` | Pendente |
+| 145 | `src/solver/trig_solve.cpp:47` | `rational_of_term` | Algebraic::Mul | `rational_of_mul_term` | Feito |
 | 146 | `src/solver/trig_solve.cpp:205` | `gated_family` | Numeric::Rational | `gated_rational_family` | Pendente |
-| 147 | `src/solver/trig_solve.cpp:266` | `linear_coefficient` | Algebraic::Mul | `linear_mul_coefficient` | Pendente |
+| 147 | `src/solver/trig_solve.cpp:266` | `linear_coefficient` | Algebraic::Mul | `linear_mul_coefficient` | Feito |
 | 148 | `src/solver/trig_solve.cpp:290` | `read_affine` | Algebraic::Add | `read_add_affine` | Pendente |
-| 149 | `src/solver/trig_solve.cpp:560` | `read_harmonic` | Algebraic::Add | `read_add_harmonic` | Pendente |
-| 150 | `src/solver/trig_solve.cpp:658` | `symbolic_slope_of` | Algebraic::Mul | `symbolic_slope_mul_of` | Pendente |
+| 149 | `src/solver/trig_solve.cpp:560` | `read_harmonic` | Algebraic::Add | `read_add_harmonic` | Feito |
+| 150 | `src/solver/trig_solve.cpp:658` | `symbolic_slope_of` | Algebraic::Mul | `symbolic_slope_mul_of` | Feito |
 | 151 | `src/solver/trig_solve.cpp:680` | `read_symbolic_linear` | Algebraic::Add | `read_symbolic_add_linear` | Pendente |
-| 152 | `src/solver/trig_solve.cpp:746` | `collect_factors` | Algebraic::Mul | `collect_mul_factors` | Pendente |
+| 152 | `src/solver/trig_solve.cpp:746` | `collect_factors` | Algebraic::Mul | `collect_mul_factors` | Feito |
 
 ## Tabela B — nome declarado em `include/` (não é lote de helper)
 

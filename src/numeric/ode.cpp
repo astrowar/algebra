@@ -194,7 +194,7 @@ std::optional<InitialValues> read_initial(const OdeSystem& system, const Coupled
  * @details Substitui estruturalmente a variável e os estados por valores racionais.
  * @return Expressão com substituições aplicadas, preservada quando nada muda.
  */
-Expression subst_state(const Expression& expression, const Identifier& var_id,
+Expression subst_symbol_state(const Expression& expression, const Identifier& var_id,
                        const Expression& x_value,
                        const std::vector<std::pair<Identifier, Expression>>& replacements) {
   if (expression.is_null()) return expression;
@@ -210,7 +210,7 @@ Expression subst_state(const Expression& expression, const Identifier& var_id,
   bool changed = false;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
     const Expression argument = ast_arg_at(expression, ast_arg_i);
-    const Expression folded = subst_state(argument, var_id, x_value, replacements);
+    const Expression folded = subst_symbol_state(argument, var_id, x_value, replacements);
     changed = changed || folded != argument;
     children.push_back(folded);
   }
@@ -234,7 +234,7 @@ std::optional<std::vector<double>> sample_slopes(const CoupledShape& shape, cons
   std::vector<double> slopes;
   for (const Expression& rhs : shape.rhs) {
     const auto substituted =
-        subst_state(rhs, shape.variable.symbol_identity(), x_node, replacements);
+        subst_symbol_state(rhs, shape.variable.symbol_identity(), x_node, replacements);
     const auto sampled = sample_double(substituted, Expression(), Rational(0));
     if (!sampled || !std::isfinite(*sampled)) return std::nullopt;
     slopes.push_back(*sampled);

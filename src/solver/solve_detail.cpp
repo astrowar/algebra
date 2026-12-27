@@ -555,10 +555,10 @@ void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out)
  * @param node árvore a inspecionar
  * @return true quando há folha numérica em qualquer profundidade.
  */
-bool contains_numeric_leaf(const Expression& node) {
+bool contains_numeric_approximate_leaf(const Expression& node) {
   if (node.type() == identity_of(NumericNodeType::Approximate)) return true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    if (contains_numeric_leaf(ast_arg_at(node, ast_arg_i))) return true;
+    if (contains_numeric_approximate_leaf(ast_arg_at(node, ast_arg_i))) return true;
   }
   return false;
 }
@@ -742,7 +742,7 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
   collect_symbol_leaves((*coeffs)[2], symbols);
   /* [FOLLOW-UP/nonzero-pivô] líder com payload ~ também carrega a obrigação Nonzero(líder):
    * medição pinou que a rota quadrática publicava raízes com ~2 em condições VAZIAS. */
-  if (symbols.empty() && !contains_numeric_leaf((*coeffs)[2]))
+  if (symbols.empty() && !contains_numeric_approximate_leaf((*coeffs)[2]))
     return Assumptions{};   // lider sem parâmetros nem aproximação: sem valor degenerado pendente
   Assumptions conditions;
   return conditions.with(detail::nonzero_canonical((*coeffs)[2]));
@@ -768,7 +768,7 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   std::vector<Expression> symbols;
   collect_symbol_leaves(leading, symbols);   // líder com símbolo livre ⇒ caso degenerado possível
   /* [FOLLOW-UP/nonzero-pivô] ~payload também exige a obrigação: double opaco não prova ≠0. */
-  if (!symbols.empty() || contains_numeric_leaf(leading))
+  if (!symbols.empty() || contains_numeric_approximate_leaf(leading))
     result.conditions = result.conditions.with(detail::nonzero_canonical(leading));
   return result;
 }
@@ -888,7 +888,7 @@ constexpr std::size_t kMaxRationalDenominators = 64;
  * @param node árvore a percorrer
  * @return bases coletadas, ou nullopt quando o teto de denominadores é estourado.
  */
-std::optional<std::vector<Expression>> collect_denominator_bases(const Expression& node) {
+std::optional<std::vector<Expression>> collect_denominator_pow_bases(const Expression& node) {
   std::vector<Expression> out;
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     const auto exponent = ast_arg_at(node, 1).try_rational();
@@ -902,7 +902,7 @@ std::optional<std::vector<Expression>> collect_denominator_bases(const Expressio
     }
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    const auto sub = collect_denominator_bases(ast_arg_at(node, ast_arg_i));
+    const auto sub = collect_denominator_pow_bases(ast_arg_at(node, ast_arg_i));
     if (!sub) return std::nullopt;
     out.insert(out.end(), sub->begin(), sub->end());
   }
@@ -921,7 +921,7 @@ std::optional<RationalEquationForm> rational_equation_form(const Expression& dif
   CanonBudget budget{4096};
   const auto var_key = canon_atom_key(var, budget);
   if (!var_key) return std::nullopt;
-  const auto denominators = collect_denominator_bases(difference);
+  const auto denominators = collect_denominator_pow_bases(difference);
   if (!denominators) return std::nullopt;   // teto estourado: ausência honesta, nunca truncamento
   RationalEquationForm result;
   result.denominators = *denominators;

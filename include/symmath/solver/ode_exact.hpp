@@ -93,6 +93,12 @@ struct OdeSpec {
   Expression homogeneous_ratio;    // HomogeneousFirstOrder: F(v) com v = y/x (árvore em v).
   Expression exact_mx;             // ExactDifferential: M(x,y), coeficiente de dx.
   Expression exact_nx;             // ExactDifferential: N(x,y), coeficiente de dy.
+  // --- append-only: base deslocada de Cauchy-Euler ---
+  Expression euler_base;           // CauchyEuler deslocado: base U = α·variable + β
+                                   // (α,β racionais, α ≠ 0); nula ⇒ base é a própria
+                                   // variável (Euler clássico). coeffs/qx seguem
+                                   // normalizados pela razão a_k = p_k/p_n · U^(n−k)
+                                   // (a_n ≡ 1); qx é polinômio na variável.
 };
 
 // ===== Classificação por EQUAÇÃO (P0/ode — migrada do adaptador) ==============================

@@ -34,10 +34,10 @@ void suite_ode_oas_domain() {
     spec.coeffs = {number(1), number(-1), number(1)};   // convenção escalar: coeffs[k]·x^k·y^(k)
     const SymbolicOdeResult result = ode_solve_exact(spec);
     check(result.failure == FailureKind::None && result.residual_verified,
-          "[CONTRACT] CE raiz dupla publica: C#1·x + C#2·x·log(x)");
+          "[CONTRACT] CE raiz dupla publica: C#1·x + C#2·x·log|x|");
     check(result.constants.size() == 2, "[CONTRACT] duas constantes independentes na raiz dupla");
-    // GAP declarado (OAS-09 dimensão Domain): a spelling medida usa log(x) — o ramificação |x|
-    // para x<0 NÃO está coberta; ausência declarada > palpite de módulo. Registrado no doc.
+    check(result.conditions.has_nonzero(symbol("x")),
+          "[CONTRACT] CE raiz dupla: domínio nonzero(x) com log|x| (t=ln|x|)");
   });
 
   // ---- OAS-10 [CE3] IVP com dados NO ponto onde o líder zera (x=0) ---------------------------

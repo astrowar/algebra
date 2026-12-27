@@ -531,7 +531,7 @@ std::optional<Expression> zeta_value(const Expression& node) {
 // [C-F14] exp(I·q·π) via Euler: cos(qπ) + I·sin(qπ), publicado SOMENTE quando
 // ambas as tabelas de ângulos notáveis fecham (pi_special_value_rule) — os
 // radicais sextos vetoados (DEC-65/DEC-63) seguem ausência honesta.
-std::optional<Expression> exp_imaginary_pi_value(const Expression& arg) {
+std::optional<Expression> exp_imaginary_pi_mul_value(const Expression& arg) {
   std::vector<Expression> factors =
       arg.type() == identity_of(AlgebraicNodeType::Mul) ? flatten_mul(arg)
                                                         : std::vector<Expression>{arg};
@@ -598,7 +598,7 @@ std::optional<Expression> special_value_rule(const Expression& node) {
     return number(spec->at_zero == internal::NotableAtZero::Zero ? 0 : 1);
   if (node.fn_kind() == FnKind::Exp && is_number(arg, 1)) return euler();  /* exp(1) = e */
   if (node.fn_kind() == FnKind::Exp)
-    if (const auto v = exp_imaginary_pi_value(arg)) return v;
+    if (const auto v = exp_imaginary_pi_mul_value(arg)) return v;
   if (node.fn_kind() == FnKind::Log) {
     if (spec->log_at_one && (is_number(arg, 1) || canonically_is(arg, 1))) return number(0);
     if (is_constant_named(arg, "e")) return number(1);
