@@ -14,7 +14,10 @@ atualize a linha no mesmo commit.
 `0b1b0750`: pendências vivas de docs de 13–25/dez centralizadas aqui;
 os docs originais são snapshot histórico, não fonte de despacho.)
 `00ff144b..fa9de3c6` (23 commits, 3 agentes: capacidade / testes-qualidade /
-decisões-REPL-KF). Contagens abaixo são as re-auditadas; as fontes originais
+decisões-REPL-KF). **Auditoria 2026-12-27 contra HEAD `5dc1ff76`:** 6 agentes
+em lotes de 2 (C · T/Q/R · F/D · L 1ª metade · L 2ª metade 10+10) — ver §P;
+fechados C-G05, C-G06, L-DESIGN-B, L-TRANSC; 13 decisões de design adotadas
+pelos arquivos de arquitetura. Contagens abaixo são as re-auditadas; as fontes originais
 podem estar desatualizadas (ex.: `FUTURE.md §23` ainda diz que
 `solve_linear_recurrence` recusa Fibonacci — fecha em `Q(√D)` desde `ff120989`;
 `docs/gaps.md` B5 ainda diz que casais complexos são invisíveis “sem motivo
@@ -37,13 +40,67 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 16 | 12 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 12 | 14 |
 | Testes/cobertura | T-01…T-10 | 1 | 8 |
-| Qualidade/CI/docs | Q-01…Q-11 | 8 | 2 |
+| Qualidade/CI/docs | Q-01…Q-11 | 6 | 4 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
-| Falhas conhecidas | KF-1, F-02, KF-2 (6 limitações) | 3 | 0 |
-| Legado (docs antigos 13–25/dez) | L-* | 40 | 0 |  *(ver §L; fontes são snapshot, despachar daqui)* |
-| **Total** | | **69** | **23** |  *(+ 20 decisões formalizadas em D-01…D-20; + Q-07 fechado NO-ACTION)* |
+| Falhas conhecidas | KF-1, F-02, KF-2 | 1 | 1 |
+| Legado (docs antigos 13–25/dez) | L-* | 31 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **52** | **35** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
+
+## P — Lista prioritária (auditoria 2026-12-27, 6 agentes em lotes de 2)
+
+Auditoria item a item contra HEAD `5dc1ff76`, relatórios em
+`/tmp/pendencias_audit/`. **Nenhum P0** (todo gap tem recusa honesta; nenhuma
+é defeito de correção). **OBSOLETE: nenhum item inteiro** — só subitens de
+KF-2 (`∫exp(x³)`, `∫arcsin·cosh`: sem primitiva elementar). Decisões de
+design abaixo foram **adotadas a partir dos arquivos de arquitetura**
+(`Decisoes.md`, `docs/design_*`, `docs/architecture/*`, `docs/node_layout.md`)
+— implementá-las continua pendente; decisões de dono continuam bloqueadas.
+
+### P1 — implementar primeiro (esforço S/M/L)
+
+- **Capacidade:** C-G01 (L), C-G03 (M), C-G04 (M), C-F01 (S), C-F03 (M),
+  C-F05 (M), C-F07 (M), C-F10 (M), C-F16 (M)
+- **Execução de D já formalizada:** D-01 (L), D-04 (S), D-08.2/3 (L/M:
+  `limit`/`complex_expand` consultando `Assumptions`), D-10 (M), D-11 (L),
+  D-17 (M: testes de ordem antes de subdividir)
+- **Testes/qualidade:** T-01 (S), T-03 (M), T-05 (L), T-06 (M), T-10 (M),
+  Q-01 (S), Q-08 (L), Q-09 (S), R-01 (M)
+- **Legado:** L-G2G3 (M), L-RAT (M), L-FLAT (L), L-FS (M), L-SER-CONV (M),
+  L-LS (S), L-GS (M), L-DIAG (S), L-QFORM (M), L-ODE-NUM (L)
+- **Falhas:** KF-2.1 (arctan a>b, M), KF-2.2 (arcsinh/arccosh `xⁿ`, L),
+  KF-2.6 (`intg(1/cosh)`, plano já medido)
+
+### P2 — implementar depois
+
+- **Capacidade:** C-F08, C-F09, C-F11, C-F12 (S), C-F13, C-F14, C-F15 (L),
+  C-F17 (L), C-F18 (L), C-F19 (L), C-F20 (L)
+- **Execução de D:** D-07 (S), D-14 (S), D-20/Q-08 (L); residuais D-03
+  (fase 2), D-05, D-06 (sweep `*_report`), D-13 (docs `[ADIADO]`)
+- **Testes/qualidade:** T-02, T-04, T-08, T-09, Q-03, Q-05, Q-06, Q-10,
+  Q-11, R-02
+- **Legado:** L-OP1, L-E5, L-DEC-FUT-05, L-COMPLEX, L-ROWS, L-TAB, L-MOD,
+  L-COVERAGE (M), L-QUANTICO (L)
+- **Decisão adotada, falta implementar:** C-F02, C-F04, C-F06 (só doc),
+  C-F21 (só doc), C-F22, Q-02, Q-04, L-ARENA, L-VALIDATE, L-COV,
+  L-DEC02, L-CORE-DEC, L-EXACT-SQRT (S), L-NODE-OPT
+
+### Bloqueado — decisão do dono (não despachar sem escolha)
+
+F-02 (441/443), L-DEC-STACK, L-E3, L-API-SIG, L-LIB-AUDIT, L-STRINGS,
+L-F2B, L-INT-SZ-5, L-SHC, L-LIN-RECT.
+
+### Redesenho — não fechar por patch
+
+C-G02, L-MATCHER, L-LIMITS, L-INEQ, KF-2 (`numv(erfi)` \|x\|>3).
+
+### Fechado nesta auditoria (com evidência)
+
+C-G05, C-G06, L-DESIGN-B, L-TRANSC. D-02, D-03, D-05, D-06 (escopo
+prioritário), D-08.1, D-09, D-12, D-13 (código), D-15, D-16, D-18, D-19
+têm implementação verificada (decisões de manter/congelar já satisfeitas);
+D-01, D-04, D-07, D-08.2/3, D-10, D-11, D-14, D-17, D-20 ainda não.
 
 ## D — Decisões do dono (`D-DEC`)
 
@@ -92,22 +149,22 @@ com recusa honesta hoje.
 | ID | Item | Natureza |
 |---|---|---|
 | [ ] C-G01 | Otimização com restrições (`n_minimize`/`find_minimize`): filtro de viabilidade (desigualdades) / KKT (igualdades) + critério de otimalidade | B1 |
-| [ ] C-G02 | Integrais não-elementares: `∫sin(exp(x))dx`, `∫erf(x²)dx` | B2 |
+| [ ] C-G02 | Integrais não-elementares: `∫sin(exp(x))dx`, `∫erf(x²)dx` — **REDESENHO** (auditoria 2026-12-27: não fechar por patch; exige nova estratégia de integração numérica/simbólica) | B2 |
 | [~] C-G03 | Equações transcendentais: `exp(sin(x))==exp(sin(1))`, `sin(x²)==0`, `log(A)==affine` sobre `Real` (ramo `W₋₁`), `log(A)==c` simbólico (DEC-28) | B3 |
 | [ ] C-G04 | Euler–Maclaurin explícito para somas infinitas (`n_sum`) | B5 |
-| [ ] C-G05 | Composição de transcendentais `[ADIADO R6]` | B5 |
-| [~] C-G06 | Casais complexos invisíveis à grade real em `find_roots` | B5 |
+| [x] C-G05 | Composição de transcendentais — **fechado na auditoria 2026-12-27**: entregue via `numv_eval` (`tests/transcendent_test.cpp:315-326,572-578`), não via `transcendental_digits` (folha π/e por D-13); recusa `ComposedDeferred` em `src/numeric/transcendent.cpp:210-214` | B5 |
+| [x] C-G06 | Casais complexos — **fechado na auditoria 2026-12-27**: par quadrático exato em `src/numeric/roots.cpp:499-529`, varredura Q(i) p/ grau ≥3 em `:830-848` e causa tipada `non_gaussian_root_pair` em `:849-851` (pins `gaussian_foundation_test.cpp:211-213`, `comb_integration_test.cpp:821-822`) | B5 |
 
 ### FUTURE.md
 
 | ID | Item | § |
 |---|---|---|
 | [ ] C-F01 | Limites two-sided de polo ímpar → `complex_infinity()` | §1 |
-| [~] C-F02 | `simplify` com hipóteses `nonzero` geradas para cancelamento racional | §3 |
+| [~] C-F02 | `simplify` com hipóteses `nonzero` geradas para cancelamento racional — **decisão adotada 2026-12-27 (arquitetura)**: face irmã `simplify_with_domain`/`simplify_report` → `GuardedExpression` (precedente D-06/`cancel_with_domain`); `simplify(Expression)` puro intacto | §3 |
 | [ ] C-F03 | Ramo log de quadrática com `disc < 0` (`disc4`) | §4 |
-| [ ] C-F04 | Cauda de `gamma` (Stirling) em limites + `AccumBounds` como `LimitResult` | §5 |
+| [~] C-F04 | Cauda de `gamma` (Stirling) em limites + `AccumBounds` como `LimitResult` — **decisão adotada 2026-12-27**: campo append-only `accum_bounds` em `LimitResult`; Stirling como regra de `FnKind::Gamma` em `limit_detail.cpp` | §5 |
 | [ ] C-F05 | Inferência `real ⇒ complex` etc. em `Assumptions` (+ API pareada `solve_linear`) | §8 |
-| [ ] C-F06 | Decidir se integrais multivariadas precisam de tipo `Poly` de retorno | §9 |
+| [~] C-F06 | Integrais multivariadas: tipo `Poly` de retorno — **decisão adotada 2026-12-27: NÃO criar `Poly`** (`Expression`+`IntegrationResult` bastam, `CanonPoly` interno; falta só registrar no header de `integrate.hpp`) | §9 |
 | [ ] C-F07 | `expand_power_base` (expoentes simbólicos, recíprocas de inteiro negativo) | §12 |
 | [ ] C-F08 | Distribuição de `Pow(base, q)` fracionário sobre `Add` | §13 |
 | [~] C-F09 | `expand_log` sob hipóteses de positividade | §14 |
@@ -122,8 +179,8 @@ com recusa honesta hoje.
 | [ ] C-F18 | `laplace_transform` (Fourier é só menção no título) | §24 |
 | [ ] C-F19 | `singularities`, diferenças finitas, `Delta`/Gosper/Guess (Euler–Maclaurin = C-G04) | §25 |
 | [ ] C-F20 | Catálogo: Bessel, resíduos, CSE, FU, `gammasimp`, `hyperexpand`, `sqrtdenest`, … (prioridade: Bessel/resíduos) | §28 |
-| [~] C-F21 | Investigar por que `rational_canonical_transform` não propõe junção de frações em `simplify` | §2 |
-| [ ] C-F22 | `expand` de `modulus` (capacidade; profundidade única é decisão de arquitetura) | §11 |
+| [~] C-F21 | Junção de frações em `simplify` — **decisão adotada 2026-12-27**: causa identificada (`together_transform` só no preset `Extended` + perda por custo em `simplify.cpp:606-620,686-699`); `simplify ≠ together` é contrato de `full_simplify`, não bug | §2 |
+| [~] C-F22 | `expand` de `modulus` — **decisão adotada 2026-12-27**: overload aditivo `expand(expr, Modulus{p})` reutilizando a expansão polinomial (sem domínio GF(p) no `CanonPoly`); profundidade única permanece | §11 |
 
 > Não são gaps (decisões registradas — não reabrir sem decisão): `docs/gaps.md`
 > classe D (faces com ponteiros de saída, `esp32` congelado, Clang 14, acumuladores
@@ -155,9 +212,9 @@ com recusa honesta hoje.
 | ID | Item | Fonte |
 |---|---|---|
 | [~] Q-01 | Gate persistente de sanitizers (ASan+UBSan) — preset `host-sanitize` + `tools/sanitize_check.sh` (ctest completo com halt_on_error, verde exceto os 3 pré-existentes); falta só gate de CI (Q-09) | passo2 §20/§17 |
-| [ ] Q-02 | `-Wswitch` / `-Werror=switch` (hoje só `-Wswitch-enum`) | passo2 §17 |
+| [~] Q-02 | `-Wswitch` / `-Werror=switch` (hoje só `-Wswitch-enum`) — **decisão adotada 2026-12-27**: `-Wswitch` (sem `-Werror`) só GNU/Clang, `default:` explícito nos switches não-enum primeiro; promover a `-Werror=switch` só depois | passo2 §17 |
 | [ ] Q-03 | `docs/architecture/node_families.md` (arquivo previsto na §16 do passo2, inexistente) | passo2 §16 |
-| [ ] Q-04 | Teste automatizado que verifique `algorithm_support_matrix.md` (hoje spot-check manual; cenário `matriz_de_suporte_pontos_chave` cobre pontos, não a tabela inteira) | NODEIDENTITY §H |
+| [~] Q-04 | Teste automatizado que verifique `algorithm_support_matrix.md` — **decisão adotada 2026-12-27**: matriz gerada a partir do harness de probes de T-05/Q-08 (artefato gerado, nunca à mão, como `function_census`) | NODEIDENTITY §H |
 | [ ] Q-05 | `function_census/undocumented.md` (906 linhas, gerado): documentar funções sem `///` (regenerar com `tools/function_census.py`, nunca editar à mão) | function_census |
 | [ ] Q-06 | `function_census/duplicates.md` (142 linhas, gerado): revisar grupos candidatos a duplicação (é sintático, não prova) | function_census |
 | [x] Q-07 (NO-ACTION) | `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` §I: NI-23 `n_value` ignora `digits` — correto por construção (erro zero), apenas documentado (`src/numeric/value.cpp:77-94`; `include/symmath/numeric/value.hpp:147-151`) | NODEIDENTITY |
@@ -187,7 +244,7 @@ commitado n=45). Até commitarem, valem os números commitados acima.
 |---|---|---|
 | [x] KF-1 | `math_algebra` / `math_algebra_rational_reduce`: 4 checks em `algebra_rr_tamanho_corte_256` (`tests/algebra_rational_reduce_test.cpp:122`) — pins de tamanho cru 487/477/477/527 B desatualizados. **Fechado em `0587f932` (27/12):** re-pinado para 641/589/589/628 B (reduzidos 135/167/167/135 intactos); suite lib 48/48 | `docs/known_failures.md` |
 | [~] F-02 | `ctest --test-dir ui/build-adapter`: triagem 27/12 registrou 11/429 falhando; **audit `604ed856` fechou F-02/F-08/F-09/F-10(311)/F-02(e)**: corpora 11/84/311/357/439 e `test_session`/`smoke_adapter`/`test_regressions_c45`/`test_universal_expr` verdes. **Restam apenas 441 e 443**, deferidos por decisão do dono (441: fold `1/2·2→1` em `normalize_basic`; 443: Cardano vs `rootof`) — ver `docs/audit/REMEDIATION_REPORT.md` (F-10) | `docs/audit/REMEDIATION_REPORT.md` |
-| [ ] KF-2 | Limitações/recusas honestas (6 itens: `∫arctan/√(a+bx²)³` a>b, arcsinh/arccosh com `xⁿ`, `∫exp(x³)`, `numv(erfi)` \|x\|>3, `∫arcsin·cosh`, `intg(1/cosh)`). Nenhum fechado em `00ff144b..HEAD`; `5e0fdad3` fechou só o hang de `arcsin·cosh` (a recusa permanece) | `docs/known_failures.md` |
+| [ ] KF-2 | Limitações/recusas honestas (6 itens: `∫arctan/√(a+bx²)³` a>b, arcsinh/arccosh com `xⁿ`, `∫exp(x³)`, `numv(erfi)` \|x\|>3, `∫arcsin·cosh`, `intg(1/cosh)`). Auditoria 2026-12-27: `∫exp(x³)` e `∫arcsin·cosh` são **obsoletos** (sem primitiva elementar — recusa é o comportamento correto); `numv(erfi)` \|x\|>3 é **redesenho**; restam P1: arctan a>b, arcsinh/arccosh `xⁿ` e `intg(1/cosh)` | `docs/known_failures.md` |
 
 ## L — Legado (docs antigos, re-audit 2026-12-27 vs HEAD `0b1b0750`)
 
@@ -204,16 +261,16 @@ sem sprint dono — a fonte diz qual.
 | ID | Item | Fonte (doc:linha) |
 |---|---|---|
 | [ ] L-OP1 | Operadores de mutação semânticos fase 4/10 (loop-bound, assignment, dispatch, `DensePoly`, deleção) + build paralelo por worker | `MUTATION_OPERATOR_CATALOG.md:62,78`; `MUTATION_TESTING_ARCHITECTURE.md:69` |
-| [ ] L-MATCHER | Suíte do matcher (oráculo independente, rollback, mutação) — `unify_expressions` ausente do código | `docs/EXPRESSION_MATCHER_TEST_SUITE.md` §15 |
+| [ ] L-MATCHER | Suíte do matcher (oráculo independente, rollback, mutação) — `unify_expressions` ausente do código — **REDESENHO** (auditoria 2026-12-27: só existe em harness órfão `tools/mutation_match_harness.cpp:236`; matcher vivo é `patterns.cpp:547`) | `docs/EXPRESSION_MATCHER_TEST_SUITE.md` §15 |
 | [ ] L-DEC-STACK | Teto `stack_budget_max_depth()==512` e 5 stubs (`ExpToTrig`, `FunctionExpand`, `ComplexExpand`, `LimitMultivariate`, `IntegrateOverRegion`) | `README.md:278,284` |
-| [ ] L-LIMITS | Limites com coeficientes simbólicos (motor `CanonPoly` só `Rational`) + D19 delta de Dirac | `docs/design_falha_limites_mono_variavel.md:4`; `docs/reference/pegadinhas_40_deriv_limit.md:72` |
+| [ ] L-LIMITS | Limites com coeficientes simbólicos (motor `CanonPoly` só `Rational`) + D19 delta de Dirac — **REDESENHO** (auditoria 2026-12-27: `CanonPoly` é `flat_ordered_map<MonoKey, Rational>` em `poly_canon.hpp:109`; fonte proíbe patch na borda) | `docs/design_falha_limites_mono_variavel.md:4`; `docs/reference/pegadinhas_40_deriv_limit.md:72` |
 | [ ] L-E3 | Política de bytes não-ASCII/controle no REPL (descarte silencioso) — decisão do dono | `docs/audit_repl_bateria.md:39` |
 | [ ] L-E5 | Rótulo de causa de literal decimal fora de alcance (`1e400`) | `docs/audit_repl_bateria.md:41` |
 | [ ] L-G2G3 | Desigualdades decidíveis (`1<2`, …) e `Indeterminate` (`1/0`, `0/0`, `0^0`) | `docs/audit_repl_eval_fold.md:189` |
 | [ ] L-RAT | Segunda aritmética racional em `ode_special.cpp` e alinhar `carries_approximation` | `docs/audit_rational_sweep.md:92,132` |
 | [ ] L-DEC-FUT-05 | Paridade WL de valores principais com polos transcendentais; OAD-105/106/107 | `docs/audit_ode_cycle.md:468` |
 | [ ] L-API-SIG | Unificar faces numéricas em `NumericalResult` — decisão do dono | `docs/api_map.md:45` |
-| [ ] L-ARENA | Internamento de monômios e arena/pool de nós | `docs/churn_patterns.md`; `docs/plano_alocacao.md:18` (R2) |
+| [~] L-ARENA | Internamento de monômios e arena/pool de nós — **decisão adotada 2026-12-27: recusar arena/pool** (modelo intrusivo já é 1 alocação/nó, `expression.hpp:194-205`); `MonoId` só como experimento gateado por `alloc_stress` | `docs/churn_patterns.md`; `docs/plano_alocacao.md:18` (R2) |
 | [ ] L-LIB-AUDIT | Ataque P0–P3 do `lib_content_audit` (13 itens, “não atacar sem arbitragem”) | `docs/lib_content_audit.md` §8 |
 | [ ] L-FLAT | Casamento `Flat/Orderless` (`Plus`/`Times`) e `ReplaceList` | `docs/patterns_wolfram_replica.md:54` |
 | [ ] L-STRINGS | `CanonAtoms` / `intec_closure` — aprovação do dono | `docs/politica_strings.md:74` |
@@ -229,19 +286,19 @@ sem sprint dono — a fonte diz qual.
 | [ ] L-DIAG | Diagonalização (`diagonalize`) | `docs/livros/insights_algebra_features.md` P5 |
 | [ ] L-QFORM | Classificador de forma quadrática (Sylvester/assinatura) | `docs/design/api_propostas_calculo.md:807` |
 | [ ] L-MOD | Toolkit modular: `binomial_coefficient`, `factorial`, `multinomial_coefficient`, `mod_pow`, `primeQ`, `euler_phi`, `chinese_remainder` | `docs/design/api_propostas_abstrata.md:138,242` |
-| [ ] L-VALIDATE | `validate_formula` (fórmulas/validação proposicional) | `docs/design/api_propostas_abstrata.md:472` |
-| [ ] L-COV | Mudança de variáveis `\|det J\|`, curvas/integrais de linha, Green/Stokes/Gauss, Lagrange | `docs/design/api_propostas_calculo.md:876,1008`; `docs/livros/insights_n2_features.md` P3–P8 |
-| [ ] L-DESIGN-B | Follow-ups `design_review` §G: B1 (normas null/optional), B2 (`try_numeric_payload()`), B4 (expansão DES12-F) | `docs/design_review.md` §G |
-| [ ] L-INEQ | Desigualdades: multi-incógnita AND/OR, tautologias polinomiais, predicado `nonnegative(...)` | `docs/desigualdades.md:107,280` |
+| [~] L-VALIDATE | `validate_formula` — **decisão adotada 2026-12-27**: C++ primeiro (`core/logic.hpp`, `FormulaNode` local, sem tocar parser/core), gramática em segunda onda append-only | `docs/design/api_propostas_abstrata.md:472` |
+| [~] L-COV | Mudança de variáveis `\|det J\|`, curvas/integrais de linha, Green/Stokes/Gauss, Lagrange — **decisão adotada 2026-12-27: desdobrar** em 4 sub-itens (N9a receita manual primeiro; `Curve`/`Surface` parametrizada antes de linha; Lagrange igualdade-only) | `docs/design/api_propostas_calculo.md:876,1008`; `docs/livros/insights_n2_features.md` P3–P8 |
+| [x] L-DESIGN-B | Follow-ups `design_review` §G — **fechado na auditoria 2026-12-27** (`da6d15e6`): B1 matriz normativa `failure_matrix.hpp`/`failure.hpp:23-27`; B2 `try_numeric_payload()` em `expression.hpp:618`/`expression.cpp:711` (teste `core_expression_test.cpp:138-181`); B4 `expand_report`/`polynomial_gcd_report`/`trig_factor_report` | `docs/design_review.md` §G |
+| [ ] L-INEQ | Desigualdades: multi-incógnita AND/OR, tautologias polinomiais, predicado `nonnegative(...)` — **REDESENHO** (auditoria 2026-12-27: não fecha por patch) | `docs/desigualdades.md:107,280` |
 | [ ] L-SHC | Specs `k*Landado=false` **vivas**: SHC-108/111, SHC-093A, SHC-158 | `docs/tests/algebra.md:527,707,1010` (flags em `tests/*_test.cpp`) |
 | [ ] L-ODE-NUM | EDO numérico: BDF/Implícito/Extrapolation (sem corpo), Euler/Heun/RK2/RK3/Rosenbrock, BVP, `WhenEvent`, OAF-006 var. de parâmetros ≥3 | `docs/tests/ode_avancado_numerico.md:63–106`; `src/numeric/ode.cpp:26–29` |
-| [ ] L-DEC02 | DEC-02: `i` átomo opaco; desaninhamento sqrt/cbrt | `docs/reference/pegadinhas_20_cas.md:30,38` |
-| [ ] L-CORE-DEC | Recalibrar teto de stack-budget; decisão B-10/D17 (escaping) | `docs/tests/core.md:572,730` |
+| [~] L-DEC02 | DEC-02: `i` átomo opaco; desaninhamento sqrt/cbrt — **decisão adotada 2026-12-27**: manter DEC-02=A só para `symbol("i")`; estender fold `I²=−1` (`poly_canon.cpp:830`) sem colapsar tipos; desaninhar só com prova de sinal/ramo (registrar em `Decisoes.md` antes) | `docs/reference/pegadinhas_20_cas.md:30,38` |
+| [~] L-CORE-DEC | Recalibrar teto de stack-budget; decisão B-10/D17 (escaping) — **decisão adotada 2026-12-27**: teto derivado de `frame_bytes × depth ≤ HWM medido` (canal único `stack_budget_max_depth()`); escaping: só nomes grammar-safe, emissão escapada/quoted para não-seguros | `docs/tests/core.md:572,730` |
 | [ ] L-LIN-RECT | `linear_solve` retangular: aceitar ou manter recusa (BUG-12) | `docs/tests/linalg.md:140` |
-| [ ] L-EXACT-SQRT | Promover `exact_sqrt` a API pública | `docs/rational_specialization.md:67` |
-| [ ] L-TRANSC | Digitação de transcendentais compostos (`numv(cos(pi/4))`, `erf`, `pi*pi`) | `docs/transcendentes_digitados.md:57` |
+| [~] L-EXACT-SQRT | Promover `exact_sqrt` a API pública — **decisão adotada 2026-12-27**: `SYMMATH_API std::optional<Rational> exact_sqrt(const Rational&)` em header público de core (append-only), migrando `ui/adapter/adapter_dsolve.cpp:239` | `docs/rational_specialization.md:67` |
+| [x] L-TRANSC | Digitação de transcendentais compostos — **fechado na auditoria 2026-12-27**: via `numv_eval` (`transcendent.cpp:1433-1470`, `num_detail.cpp:234-240`); pins `numv(pi*pi)` `transcendent_test.cpp:177-179` e `numv(erf(1))` corpus 390; resta só atualizar docs `[ADIADO]` defasados | `docs/transcendentes_digitados.md:57` |
 | [ ] L-COVERAGE | Cobertura: `dsolve` com Bessel, halts de quadratura, `cardano_detail.cpp` | `docs/coverage_solver_calculus_numeric_inequalities_core.md` |
-| [ ] L-NODE-OPT | `node_layout` Opções 2 (limbs fast-path) e 3 (hash-cons de literais) | `docs/node_layout.md:48` |
+| [~] L-NODE-OPT | `node_layout` Opções 2 (limbs fast-path) e 3 (hash-cons de literais) — **decisão adotada 2026-12-27**: Opção 2 majoritariamente supersedida pelo inline de 2 limbs (`integer.hpp:175-190`); **não** introduzir hash-cons global de AST (reusar interning só de chaves de canon) | `docs/node_layout.md:48` |
 | [ ] L-QUANTICO | Bessel / parabólicas cilíndricas `D_ν` | `docs/quantico_1d.md:96` |
 
 > Doc-only (flag/helper **ausentes** do código — não re-despachar como se
