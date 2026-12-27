@@ -72,6 +72,18 @@ void scenario_arit_expand() {
   check(equiv(factor(parse("x^2-1")), parse("(x-1)*(x+1)")), "[SYMPY test_arit] factor(x^2-1)");
   check(equiv(factor(parse("x^3-1")), parse("(x-1)*(x^2+x+1)")),
         "[SYMPY test_arit] factor(x^3-1)");
+  // [C-F07] expand_power_base: recíproca de binômio, base Mul simbólica, base 2 com expoente Add.
+  // Recíproca estrutural (equivalent() é ordem-sensível dentro de Pow): (x+y)^-2
+  // vira Pow(expansão de (x+y)^2, -1), com base Add de 3 termos.
+  check(equiv(expand(parse("(x+y)^-2")), pow(expand(parse("(x+y)^2")), number(-1))) &&
+            ast_arg_at(expand(parse("(x+y)^-2")), 1).try_rational() == std::optional<Rational>{Rational{-1}},
+        "[C-F07] expand((x+y)^-2) = 1/(x^2+2xy+y^2) (recíproca da expansão)");
+  check(equiv(expand(parse("(2*y)^(z)")), parse("2^(z)*y^(z)")),
+        "[C-F07] expand((2y)^z) = 2^z*y^z");
+  check(equiv(expand(parse("(x*y)^(z)")), parse("x^(z)*y^(z)")),
+        "[C-F07] expand((x*y)^z) = x^z*y^z");
+  check(equiv(expand(parse("2^(a+b)")), parse("2^(a)*2^(b)")),
+        "[C-F07] expand(2^(a+b)) = 2^a*2^b");
 }
 
 // --- sympy/simplify/tests/test_simplify.py ----------------------------------------------------

@@ -40,13 +40,13 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 9 | 14 |
-| Testes/cobertura | T-01…T-10 | 1 | 6 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 7 | 13 |
+| Testes/cobertura | T-01…T-10 | 1 | 5 |
 | Qualidade/CI/docs | Q-01…Q-11 | 6 | 4 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 | 1 | 1 |
-| Legado (docs antigos 13–25/dez) | L-* | 27 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
-| **Total** | | **45** | **33** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
+| Legado (docs antigos 13–25/dez) | L-* | 26 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **43** | **31** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
 
 ## P — Lista prioritária (auditoria 2026-12-27, 6 agentes em lotes de 2)
 
@@ -60,14 +60,14 @@ design abaixo foram **adotadas a partir dos arquivos de arquitetura**
 
 ### P1 — implementar primeiro (esforço S/M/L)
 
-- **Capacidade:** C-G01 (L), C-G03 (M), C-G04 (M),
-  C-F07 (M), C-F10 (M), C-F16 (M)
+- **Capacidade:** C-G01 (L), C-G03 (M — parcial: resta `exp(sin(x))`), C-G04 (M),
+  C-F16 (M)
 - **Execução de D já formalizada:** D-01 (L), D-08.2/3 (L/M:
   `limit`/`complex_expand` consultando `Assumptions`), D-10 (M), D-11 (L),
   D-17 (M: testes de ordem antes de subdividir)
-- **Testes/qualidade:** T-05 (L), T-06 (M), T-10 (M),
+- **Testes/qualidade:** T-06 (M), T-10 (M),
   Q-01 (S), Q-08 (L), Q-09 (S), R-01 (M)
-- **Legado:** L-G2G3 (M), L-RAT (M), L-FLAT (L), L-FS (M), L-SER-CONV (M),
+- **Legado:** L-G2G3 (M), L-RAT (M), L-FLAT (L), L-SER-CONV (M),
   L-ODE-NUM (L)
 - **Falhas:** KF-2.1 (arctan a>b, M), KF-2.2 (arcsinh/arccosh `xⁿ`, L),
   KF-2.6 (`intg(1/cosh)`, plano já medido)
@@ -101,7 +101,7 @@ C-F01, D-04 (`gaussian_pow_signed`), T-01, L-LS (`least_squares`), L-DIAG
 (`diagonalize`, real-only). Segundo lote P1 (2026-12-27, suíte 48/48): C-F03
 (ramo log), C-F05 (reticulado `Complex`/`Imaginary` + `solve_linear`), L-GS
 (`gram_schmidt`), L-QFORM (`classify_quadratic_form`), T-03 (copy/move por
-payload). Próximo lote P1 sugerido: C-G03, C-F07, C-F10, L-FS, T-05.
+payload). Terceiro lote P1 (2026-12-27, suíte 48/48): C-F07 (`expand_power_base`), C-F10 (π/12, múltiplos, `sin(atan x)`), L-FS (`finite_sum` com certificado), T-05 (auditoria automatizada de suporte), C-G03 parcial (`sin(x²)` Real, `log(A)==c` Real, `W₋₁` Real guardado; `exp(sin(x))==exp(sin(1))` segue recusa nomeada). Próximo lote P1 sugerido: C-F08, C-F09, C-F11, L-RAT, L-SER-CONV.
 
 ### Fechado nesta auditoria (com evidência)
 
@@ -158,7 +158,7 @@ com recusa honesta hoje.
 |---|---|---|
 | [ ] C-G01 | Otimização com restrições (`n_minimize`/`find_minimize`): filtro de viabilidade (desigualdades) / KKT (igualdades) + critério de otimalidade | B1 |
 | [ ] C-G02 | Integrais não-elementares: `∫sin(exp(x))dx`, `∫erf(x²)dx` — **REDESENHO** (auditoria 2026-12-27: não fechar por patch; exige nova estratégia de integração numérica/simbólica) | B2 |
-| [~] C-G03 | Equações transcendentais: `exp(sin(x))==exp(sin(1))`, `sin(x²)==0`, `log(A)==affine` sobre `Real` (ramo `W₋₁`), `log(A)==c` simbólico (DEC-28) | B3 |
+| [~] C-G03 | Equações transcendentais: `exp(sin(x))==exp(sin(1))`, `sin(x²)==0`, `log(A)==affine` sobre `Real` (ramo `W₋₁`), `log(A)==c` simbólico (DEC-28) — **parcial 2026-12-27**: `sin(xⁿ)` par sob Real (`trig_power_zero_folder`), `log(A)==c` sob Real com `real(c)∧positive(A)` publicados, `W₋₁` sob Real guardado por `[-1/e, 0)`; `exp(sin(x))==exp(sin(1))` segue recusa (redução `sin x = sin 1 + 2πik` sem forma fechada em k) | B3 |
 | [ ] C-G04 | Euler–Maclaurin explícito para somas infinitas (`n_sum`) | B5 |
 | [x] C-G05 | Composição de transcendentais — **fechado na auditoria 2026-12-27**: entregue via `numv_eval` (`tests/transcendent_test.cpp:315-326,572-578`), não via `transcendental_digits` (folha π/e por D-13); recusa `ComposedDeferred` em `src/numeric/transcendent.cpp:210-214` | B5 |
 | [x] C-G06 | Casais complexos — **fechado na auditoria 2026-12-27**: par quadrático exato em `src/numeric/roots.cpp:499-529`, varredura Q(i) p/ grau ≥3 em `:830-848` e causa tipada `non_gaussian_root_pair` em `:849-851` (pins `gaussian_foundation_test.cpp:211-213`, `comb_integration_test.cpp:821-822`) | B5 |
@@ -173,10 +173,10 @@ com recusa honesta hoje.
 | [~] C-F04 | Cauda de `gamma` (Stirling) em limites + `AccumBounds` como `LimitResult` — **decisão adotada 2026-12-27**: campo append-only `accum_bounds` em `LimitResult`; Stirling como regra de `FnKind::Gamma` em `limit_detail.cpp` | §5 |
 | [x] C-F05 | Inferência `real ⇒ complex` etc. em `Assumptions` (+ API pareada `solve_linear`) — **fechado 2026-12-27**: predicados append-only `Complex`/`Imaginary` + `has_complex`/`has_imaginary` (reticulado Integer/Positive/Real ⇒ Complex); `solve_linear` pareada devolvendo pares (incógnita, valor) | §8 |
 | [~] C-F06 | Integrais multivariadas: tipo `Poly` de retorno — **decisão adotada 2026-12-27: NÃO criar `Poly`** (`Expression`+`IntegrationResult` bastam, `CanonPoly` interno; falta só registrar no header de `integrate.hpp`) | §9 |
-| [ ] C-F07 | `expand_power_base` (expoentes simbólicos, recíprocas de inteiro negativo) | §12 |
+| [x] C-F07 | `expand_power_base` (expoentes simbólicos, recíprocas de inteiro negativo) — **fechado 2026-12-27**: `expand_power_base` em `src/algebra/expand.cpp` (recíproca de binômio, distribuição sobre `Mul` simbólico, base positiva com expoente `Add`); pins em `tests/sympy_parity_test.cpp` | §12 |
 | [ ] C-F08 | Distribuição de `Pow(base, q)` fracionário sobre `Add` | §13 |
 | [~] C-F09 | `expand_log` sob hipóteses de positividade | §14 |
-| [~] C-F10 | Ângulos notáveis estendidos + simetria/composição + múltiplos ângulos (`function_expand`/`trig_reduce`) | §16 |
+| [x] C-F10 | Ângulos notáveis estendidos + simetria/composição + múltiplos ângulos (`function_expand`/`trig_reduce`) — **fechado 2026-12-27**: marcas π/12 em `notable_angles.cpp`, múltiplos 2x/3x via soma em `expand_tree` (re-expansão), `sin(atan x) = x/√(1+x²)` em `trig_reduce`; pins em `tests/algebra_trig_structural_test.cpp` | §16 |
 | [~] C-F11 | `substitute`: todas as ocorrências não-sobrepostas | §17 |
 | [ ] C-F12 | Sobrecarga de `substitute` por `FnKind` | §18 |
 | [~] C-F13 | Produtos racionais via cofactores de `gamma` + `step` em `SumRange` | §19 |
@@ -204,7 +204,7 @@ com recusa honesta hoje.
 | [~] T-02 | Corpus: verificar caso a caso as faces novas sem corpus (`groebner`, `roots_system`, `ndsolve`, `ode_series`, `logistic`, `transform`) | TEST_IMPROVEMENT P4 |
 | [x] T-03 | `docs/nodes_passo2.md` §20: copy/move com teste dedicado por tipo de payload e estado pós-move — **fechado 2026-12-27**: `test_copy_move_por_payload` em `tests/core_expression_test.cpp` (15 payloads: copy/move/assign/auto-assign, origem nula pós-move) | passo2 §20 |
 | [~] T-04 | `docs/nodes_passo2.md` §20: suíte de workflows científicos mapeada por área (§15) — `5e0fdad3` adicionou `physics_workflow` (6 estágios, 18 checks verdes); ainda sem suíte por área (§15.1–15.6) | passo2 §20 |
-| [~] T-05 | `docs/nodes_passo2.md` §20: auditoria automatizada de suporte (§17.5) — hoje só spot-test de 5 pontos | passo2 §17.5 |
+| [x] T-05 | `docs/nodes_passo2.md` §20: auditoria automatizada de suporte (§17.5) — **fechado 2026-12-27**: `test_auditoria_suporte_familias` em `tests/node_identity_intrafamiliar_test.cpp` (19 famílias: construção, invariantes, reflexividade, clone/hash, impressão, serialização, substituição-idêntica, status de diferenciação/integração) | passo2 §17.5 |
 | [ ] T-06 | Fuzzing dedicado de `deserialize`/accessors/clonagem/hash (hoje só property tests determinísticos + corpus `fuzzint` histórico) | passo2 §14.4 |
 | [x] T-07 | `docs/nodes_passo2.md` §20: re-rodar `ctest` completo após commit — feito 27/dez em `build-asan-cov` (45/48, só os 3 pré-existentes: shc024 + KF-1 11/12) | passo2 §20 |
 | [~] T-08 | `docs/nodes_passo2.md` §20: documentação consolidada de hipóteses matemáticas por regra de simplificação | passo2 §20 |
@@ -287,7 +287,7 @@ sem sprint dono — a fonte diz qual.
 | [ ] L-COMPLEX | Complexo: R3 grade complexa, R6b `n_integrate_contour`, R8 `equivalent` em `Q(i)`, R13 nó `Conj` | `docs/analise_complex_como_valor.md:92–104` |
 | [ ] L-ROWS | Remoção gradual de `row_*` (fusão atan, trim, recíprocas) — tudo `[MEDIR-DEPOIS]` | `evidence/audit_row/relatorio_auditoria_rows.md` §5 |
 | [ ] L-TAB | Tab completion do REPL | `ui/docs/cli_extensions.md:193` |
-| [ ] L-FS | `finite_sum` (somas finitas com certificado) | `docs/design/api_propostas_calculo.md:452`; `docs/livros/insights_analise_escola_features.md` §3 |
+| [x] L-FS | `finite_sum` (somas finitas com certificado) — **fechado 2026-12-27**: `finite_sum`/`FiniteSumCertificate` em `calculus/finite_sum.hpp/.cpp` (polinômios ≤ 3, geométricas, telescópicas; certificado verificado por equivalência); pins em `tests/calculus_sum_product_test.cpp` | `docs/design/api_propostas_calculo.md:452`; `docs/livros/insights_analise_escola_features.md` §3 |
 | [ ] L-SER-CONV | `series_convergence` (critérios/testes de convergência) | `docs/design/api_propostas_calculo.md:534`; `docs/livros/insights_analise_escola_features.md:111` |
 | [x] L-LS | `least_squares` nomeada — **fechado 2026-12-27**: `least_squares`/`LeastSquaresResult` em `linalg/solve.hpp/.cpp` (equações normais + residual; recusas nomeadas), pins em `tests/linalg_least_squares_test.cpp` (reta 9/10, 9/10; exata; posto-deficiente) | `docs/livros/insights_algebra_features.md` P3; `ui/tests/repl_corpus/388_wf_minimos_quadrados.md:12` |
 | [x] L-GS | `gram_schmidt` — **fechado 2026-12-27**: `gram_schmidt`/`GramSchmidtResult` em `linalg/vector_geometry.hpp/.cpp` (ortogonaliza sem normalizar, QᵀQ verificado por folded_dot; recusas nomeadas), pins Ex 10.12/radicais/dependente | `docs/livros/insights_algebra_features.md` P4 |

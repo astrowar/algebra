@@ -55,6 +55,56 @@ std::optional<Expression> expand_binomial_pow(const Expression& base, const Expr
 }
 
 /**
+ * @details [C-F07] `expand_power_base`: distribui potência sobre a BASE.
+ *  (i) expoente inteiro negativo sobre Add: recíproca da expansão binomial positiva;
+ *  (ii) expoente simbólico sobre Mul monomial (fatores literais racionais positivos
+ *      ou símbolos): (a·b)^z = a^z·b^z (classe clássica de expand_power_base);
+ *  (iii) base literal racional positiva com expoente Add: 2^(a+b) = 2^a·2^b.
+ * Fora dessas formas: nullopt (o chamador segue para binomial/forma intacta).
+ */
+// Caso (i) da família: recíproca de binômio. Só na ENTRADA pública de expand()
+// — dentro de differentiate/hessian expandir Pow(Add,-n) destrói a estrutura
+// que rational_reduce combina por base comum (medido: hessiana 641→1238 B).
+std::optional<Expression> expand_power_base_reciprocal(const Expression& base,
+                                                       const Expression& exponent,
+                                                       const Assumptions& assumptions) {
+  if (const auto n = exponent.try_rational(); n && n->is_integer() && n->is_negative() &&
+      base.type() == identity_of(AlgebraicNodeType::Add)) {
+    const Expression expanded = expand(make_pow(base, canon_rat_expr(canon_rat_neg(*n))), assumptions);
+    return expanded.is_null() ? std::nullopt : std::optional<Expression>{make_pow(expanded, number(-1))};
+  }
+  return std::nullopt;
+}
+
+std::optional<Expression> expand_power_base(const Expression& base, const Expression& exponent,
+                                            const Assumptions& assumptions) {
+  if (!exponent.try_rational() && base.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(base, identity_of(AlgebraicNodeType::Mul), factors);
+    if (factors.size() < 2) return std::nullopt;
+    for (const Expression& factor : factors) {
+      const bool safe = factor.type() == identity_of(AtomicNodeType::Symbol) ||
+                        (factor.try_rational() && factor.try_rational()->sign() > 0);
+      if (!safe) return std::nullopt;
+    }
+    std::vector<Expression> raised;
+    for (const Expression& factor : factors) raised.push_back(expand(make_pow(factor, exponent), assumptions));
+    return std::optional<Expression>{expand(make_mul(raised), assumptions)};
+  }
+  if (base.type() == identity_of(NumericNodeType::Rational) && base.rational_value().sign() > 0 &&
+      exponent.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    canon_flatten(exponent, identity_of(AlgebraicNodeType::Add), terms);
+    if (terms.size() < 2) return std::nullopt;
+    std::vector<Expression> factors;
+    for (const Expression& term : terms) factors.push_back(expand(make_pow(base, term), assumptions));
+    // Sem expand() final: recombinaria 2^a·2^b em 2^(a+b) (combine_powers), desfazendo a regra.
+    return std::optional<Expression>{make_mul(factors)};
+  }
+  return std::nullopt;
+}
+
+/**
  * @details Expande os filhos de um nó preservando apenas cabeças Add, Mul e Pow.
  * @param expression Nó expandido.
  * @param assumptions Hipóteses da expansão.
@@ -109,6 +159,7 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
               raised.push_back(expand(make_pow(factor, exponent), assumptions));
             return expand(make_mul(raised), assumptions);
           }
+          if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
           if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
           return make_pow(base, exponent);
         }
@@ -230,6 +281,7 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
               raised.push_back(expand_node(make_pow(factor, exponent), assumptions));
             return expand(make_mul(raised), assumptions);
           }
+          if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
           if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
           return expand(make_pow(base, exponent), assumptions);
         }
@@ -478,7 +530,28 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
  * @param assumptions Hipóteses da expansão.
  * @return Forma expandida normalizada e com potências fundidas; fora da normalização, expansão dos filhos.
  */
+// Profundidade do expand() público: a recíproca de binômio (caso i) só vale
+// na chamada inicial — recursões de expand_children chamam expand() nos
+// filhos e expandi-la quebraria Pow(Add,-n) embutido (hessiana/rational_reduce).
+thread_local int expand_depth = 0;
+
 Expression expand(const Expression& expression, const Assumptions& assumptions) {
+  const bool outermost = expand_depth == 0;
+  ++expand_depth;
+  struct DepthGuard {
+    ~DepthGuard() { --expand_depth; }
+  } guard;
+  // [C-F07] expand_power_base na entrada: o caminho de normalização trata
+  // expoentes simbólicos/Add como átomos e nunca chegaria aos sítios de Pow.
+  if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2) {
+    if (outermost)
+      if (const auto reciprocal = expand_power_base_reciprocal(ast_arg_at(expression, 0),
+                                                               ast_arg_at(expression, 1), assumptions))
+        return *reciprocal;
+    if (const auto power_base = expand_power_base(ast_arg_at(expression, 0),
+                                                   ast_arg_at(expression, 1), assumptions))
+      return *power_base;
+  }
   const auto normalized = ef::normalize(expression, assumptions);
   if (normalized) {
     const Expression rebuilt = ef::rebuild(normalized->poly, normalized->atoms);

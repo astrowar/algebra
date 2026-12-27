@@ -11,8 +11,11 @@
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/calculus/sum_product.hpp"
+#include "symmath/core/constants.hpp"         // pi() — representante atomic.constant
+#include "symmath/core/equivalence.hpp"      // expression_hash — probe de hashing
 #include "symmath/core/free_symbols.hpp"
 #include "symmath/core/node_invariants.hpp"
+#include "symmath/core/serialization.hpp"     // serialize/deserialize — probe de round-trip
 #include "symmath/engine/patterns.hpp"
 #include "symmath/engine/rules.hpp"
 #include "symmath/algebra/trigonometric.hpp"
@@ -361,6 +364,56 @@ void test_hold_preservado_em_simplify() {
 
 }  // namespace
 
+// [T-05] Auditoria automatizada de suporte por família (§17.5/D-20): probes
+// construction/validation/equality/hash/clone/printing/serialization/
+// substitution/differentiation/integration sobre um representante por família.
+// Invariantes universais são assertados para TODOS; Differentiate/Integrate
+// declaram status explícito (Implemented = Result ok; Unsupported = Result erro).
+void test_auditoria_suporte_familias() {
+  const Expression x = X(), y = Y();
+  struct Probe { const char* family; Expression node; bool diff_expected; };
+  const std::vector<Probe> probes{
+      {"numeric.rational", rational(1, 2), true},   {"atomic.symbol", x, true},
+      {"atomic.constant", pi(), true},              {"algebraic.add", add({x, y}), true},
+      {"algebraic.pow", pow(x, N(2)), true},        {"functional.fn", sin(x), true},
+      {"structural.list", list({x, N(1)}), false},  {"evaluation.hold", hold(HoldKind::All, {x}), false},
+      {"evaluation.inactive", inactive(pow(x, N(2))), false},
+      {"functional.lambda", lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)})), false},
+      {"structural.piecewise", piecewise({{cond_greater(x, N(0)), N(1)}}, N(0)), false},
+      {"logic.conditional", cond_and({cond_equal(x, N(0)), cond_greater(x, N(0))}), false},
+      {"numeric.extended", positive_infinity(), true},
+      {"numeric.complex", complex_number(x, N(1)), true},
+      {"calculus.limit", limit_term(pow(x, N(2)), x), false},
+      {"calculus.integral", integral_term(pow(symbol("t"), N(2)), symbol("t")), true},  // FTC: differentiate devolve Result ok
+      {"calculus.sum", make_sum(x, symbol("k"), N(0), N(10)), false},
+      {"calculus.derivative", derivative_term(y, {1}), false},
+      {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false}};
+  for (const Probe& p : probes) {
+    const std::string tag = std::string("suporte ") + p.family;
+    check(!p.node.is_null(), tag + ": construction não-nula");
+    check(node_invariants_hold(p.node), tag + ": validation (invariantes)");
+    check(expr_equal(p.node, p.node), tag + ": equality reflexiva");
+    const Expression cloned(p.node);
+    check(cloned == p.node && expression_hash(cloned) == expression_hash(p.node),
+          tag + ": clone + hash consistentes");
+    check(!format(p.node).empty(), tag + ": printing não-vazio");
+    const auto round_trip = deserialize_expression(serialize_expression(p.node));
+    check(round_trip.has_value() && expr_equal(*round_trip, p.node),
+          tag + ": serialization round-trip");
+    check(expr_equal(substitute(p.node, symbol("z"), N(5)), p.node),
+          tag + ": substitution por símbolo ausente é identidade");
+    check(static_cast<bool>(differentiate(p.node, x)) == p.diff_expected,
+          tag + ": differentiate status explícito (sem trap)");
+    const IntegrationResult integrated = integrate(p.node, x);   // sem trap: qualquer status é declaração
+    check(integrated.status == IntegrationStatus::Closed ||
+              integrated.status == IntegrationStatus::Unevaluated ||
+              integrated.status == IntegrationStatus::Divergent ||
+              integrated.status == IntegrationStatus::Conditional ||
+              integrated.status == IntegrationStatus::Unresolved,
+          tag + ": integrate devolve status (sem trap)");
+  }
+}
+
 static int symmath_suite_node_identity_intrafamiliar() {
   std::cout << "SymMath " << symmath_version() << " — modulo node-identity-intrafamiliar\n";
   scenario("limit_binder", test_limit_binder);
@@ -382,6 +435,7 @@ static int symmath_suite_node_identity_intrafamiliar() {
   scenario("head_e_headed_estrutural", test_head_e_headed_estrutural);
   scenario("rat_of_complex_e_hold_trig_e_product", test_rat_of_complex_e_hold_trig_e_product);
   scenario("matriz_de_suporte_pontos_chave", test_matriz_de_suporte_pontos_chave);
+  scenario("auditoria_suporte_familias", test_auditoria_suporte_familias);
   return report("node-identity-intrafamiliar valida");
 }
 

@@ -847,6 +847,27 @@ void shc093a_prep_determinismo() {
 
 }  // namespace
 
+// [C-F10] Múltiplos de ângulo, π/12 e composição sin(atan x).
+void test_cf10_multiplos_e_pi12() {
+  const Expression x = X();
+  check(function_expand(sin(mul({number(2), x}))) ==
+            mul({number(2), sin(x), cos(x)}),
+        "C-F10: function_expand sin(2x) = 2 sin x cos x");
+  check(function_expand(sin(mul({number(3), x}))) ==
+            add({mul({number(-1), pow(sin(x), 3)}), mul({number(3), sin(x), pow(cos(x), 2)})}),
+        "C-F10: function_expand sin(3x) = -sin^3 x + 3 sin x cos^2 x");
+  check(function_expand(cos(mul({number(3), x}))) ==
+            add({pow(cos(x), 3), mul({number(-3), pow(sin(x), 2), cos(x)})}),
+        "C-F10: function_expand cos(3x) = cos^3 x - 3 sin^2 x cos x");
+  check(simplify(sin(make_mul({rational(1, 12), constant("pi")}))) ==
+            mul({add({pow(number(6), rational(1, 2)), make_mul({number(-1), pow(number(2), rational(1, 2))})}),
+                 rational(1, 4)}),
+        "C-F10: simplify sin(pi/12) = (√6-√2)/4");
+  check(trig_reduce(sin(make_fn(FnKind::ArcTan, {x}))) ==
+            mul({x, pow(add({number(1), pow(x, 2)}), rational(-1, 2))}),
+        "C-F10: trig_reduce sin(atan x) = x/√(1+x²)");
+}
+
 static int symmath_suite_algebra_trig_structural() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes_trig", []() {
@@ -882,6 +903,7 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("shc093a_prep_colapso", shc093a_prep_fecho_aditivo_e_norma);
   scenario("shc093a_prep_honestidade", shc093a_prep_honestidade_enquanto_opaco);
   scenario("shc093a_prep_determinismo", shc093a_prep_determinismo);
+  scenario("cf10_multiplos_e_pi12", test_cf10_multiplos_e_pi12);
   scenario("trg_recomposicao_pitagorica", []() {
     test_trg_recomposicao_pitagorica();
     test_trg_recomposicao_angulos_distintos();

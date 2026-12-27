@@ -1372,7 +1372,8 @@ std::optional<SolutionSet> affine_target_set(const Expression& difference, const
  */
 std::optional<SolutionSet> exp_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
-                                           const Assumptions& assumptions) {
+                                           const Assumptions& assumptions,
+                                           [[maybe_unused]] SolveDomain domain) {
   // Dobrar o valor antes do teste de literal: bindings textuais do REPL inserem
   // expressões não-avaliadas (solve(exp(x)==1+1) chegava como Add, não Rational).
   const Expression folded_value = expand(value);
@@ -1414,15 +1415,26 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
  */
 std::optional<SolutionSet> log_value_route(const Expression& equation, const Expression& var,
                                            const Expression& arg, const Expression& value,
-                                           const Assumptions& assumptions) {
+                                           const Assumptions& assumptions, SolveDomain domain) {
   // Dobrar o valor antes do teste de literal (bindings textuais: log(x)==1+1).
   const Expression folded_value = expand(value);
   const bool literal_value = folded_value.try_rational().has_value();
-  if (!literal_value && !assumptions.has_positive(arg))
-    return refuse_exp_log_route(
-        equation,
-        "SOLV-F3: log(A)=c com c SIMBOLICO sem positive(A) DECLARADO: o dominio do log e hipotese "
-        "que precisa viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
+  if (!literal_value && !assumptions.has_positive(arg)) {
+    // [C-G03] Sob dominio Real o log principal e real: log(A)=c com c simbolico
+    // resolve como A - exp(c) = 0 sob as condicoes publicadas real(c) e positive(A)
+    // (c real e dominio do log viajam no conjunto; sem dominio real, recusa DEC-28).
+    if (domain != SolveDomain::Real)
+      return refuse_exp_log_route(
+          equation,
+          "SOLV-F3: log(A)=c com c SIMBOLICO sem positive(A) DECLARADO: o dominio do log e hipotese "
+          "que precisa viajar (DEC-28 fatia-1) => ausencia nomeada, nunca valor sob dominio presumido");
+    auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {folded_value}), var);
+    if (!solved) return std::nullopt;
+    solved->conditions = Assumptions{}.with(real(folded_value)).with(positive(arg));
+    TRACE_STEP("solve/log_value_route", equation, list({solved->solutions.front()[0].to}),
+               "C-G03: log(A)=c sob Real => A-exp(c)=0 sob real(c) e positive(A) publicados");
+    return solved;
+  }
   auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal_value)
@@ -1639,7 +1651,7 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
 // a rota de valor (pré-condições distintas — mantidas separadas). Único esqueleto.
 using ValueRoute = std::optional<SolutionSet> (*)(const Expression&, const Expression&,
                                                   const Expression&, const Expression&,
-                                                  const Assumptions&);
+                                                  const Assumptions&, SolveDomain);
 /**
  * @details Despacha um lado com função externa: quando o outro lado tem a mesma função, aplica injetividade; quando o outro lado não menciona a incógnita, aplica a rota de valor.
  * @param equation equação original
@@ -1662,7 +1674,7 @@ std::optional<SolutionSet> outer_fn_side_route(const Expression& equation, const
     return injectivity_route(equation, var, ast_arg_at(lhs, 0), ast_arg_at(rhs, 0), assumptions, options,
                              log_injection);
   if (mentions(rhs, var)) return std::nullopt;   // RHS com a incógnita: fora da fatia
-  return value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions);
+  return value_route(equation, var, ast_arg_at(lhs, 0), rhs, assumptions, options.domain);
 }
 
 /**
@@ -2016,8 +2028,10 @@ std::optional<SolutionSet> lambert_route([[maybe_unused]] const Expression& equa
     if (!expr_equal(D, number(0))) root = root - D / C;
   }
   std::vector<Expression> roots{root};
-  if (options.domain != SolveDomain::Real) {
-    // Segundo ramo real W_−1: raiz genuína sobre ℂ (argumento nunca é 0: c≠0).
+  // Segundo ramo W_−1: sobre ℂ é raiz genuína; sob Real só existe quando
+  // w_arg ∈ [−1/e, 0) — publicar com a guarda no conjunto (C-G03), sem
+  // inferir faixa de w_arg simbólico.
+  {
     Expression root_m1 = is_log ? -make_fn(FnKind::LambertWm1, {w_arg}) / C
                                 : -make_fn(FnKind::LambertWm1, {w_arg}) / A;
     if (is_log && !expr_equal(B, number(0))) root_m1 = root_m1 - B / A;
@@ -2025,7 +2039,18 @@ std::optional<SolutionSet> lambert_route([[maybe_unused]] const Expression& equa
     // Ponto de ramificação (w_arg = −1/e): W_0 e W_−1 coincidem, logo as duas
     // formas dobram para a MESMA raiz — publicar uma só (senão o mesmo valor
     // aparece duplicado na lista de resultados).
-    if (!expr_equal(simplify(root), simplify(root_m1))) roots.push_back(root_m1);
+    if (!expr_equal(simplify(root), simplify(root_m1))) {
+      roots.push_back(root_m1);
+      if (options.domain == SolveDomain::Real) {
+        SolutionSet guarded = closed_set(wrap(var, roots));
+        guarded.conditions = Assumptions{}
+                                 .with(greater(w_arg,
+                                                make_mul({number(-1), make_fn(FnKind::Exp, {number(-1)})})))
+                                 .with(less(w_arg, number(0)));
+        guarded.status = SolveStatus::Unknown;
+        return guarded;
+      }
+    }
   }
   SolutionSet solved = closed_set(wrap(var, roots));
   solved.status = SolveStatus::Unknown;   // réplicas complexas infinitas: completude não provada

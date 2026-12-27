@@ -4,6 +4,7 @@
 // provado preserva o nó (never palpite, never aproximação).
 #include "harness.hpp"
 
+#include <symmath/calculus/finite_sum.hpp>
 #include <symmath/calculus/series.hpp>
 #include <symmath/calculus/sum_product.hpp>
 #include <symmath/core/constants.hpp>
@@ -373,6 +374,33 @@ static int symmath_suite_calculus_sum_product() {
           "coeficiente identicamente zero ⇒ R=∞ (série nula)");
     check(!radius_of_convergence(sin(K()), K()).resolved(),
           "a_k=sin(k): razão sem limite ⇒ ausência nomeada");
+  });
+  scenario("finite_sum_l_fs", [] {
+  // [L-FS] GT WL (N3.2): k, k², k³, geométrica, telescópio, literal 5050/19607.
+  const Expression k = K(), n = symbol("n");
+  const auto sum_k = finite_sum(k, k, number(1), n);
+  check(sum_k.status == FiniteSumStatus::ClosedExact &&
+            equivalent(sum_k.value, expand(make_mul({rational(1, 2), make_mul({n, make_add({n, number(1)})})}))),
+        "finite_sum k 1..n = n(n+1)/2");
+  check(equivalent(finite_sum(k, k, number(1), number(100)).value, number(5050)),
+        "finite_sum k 1..100 = 5050");
+  check(equivalent(finite_sum(pow(k, number(2)), k, number(1), n).value,
+                   expand(make_mul({rational(1, 6), make_mul({make_mul({n, make_add({n, number(1)})}), make_add({make_mul({number(2), n}), number(1)})})}))),
+        "finite_sum k^2 1..n = n(n+1)(2n+1)/6");
+  check(equivalent(finite_sum(pow(number(2), k), k, number(0), n).value, expand(make_add({make_pow(number(2), make_add({n, number(1)})), number(-1)}))),
+        "finite_sum 2^k 0..n = 2^(n+1)-1");
+  check(equivalent(finite_sum(pow(number(7), k), k, number(1), number(5)).value, number(19607)),
+        "finite_sum 7^k 1..5 = 19607 (papiro Rhind)");
+  const FiniteSumOutcome telescopio =
+      finite_sum(pow(mul({k, add({k, number(1)})}), number(-1)), k, number(1), n);
+  check(telescopio.status == FiniteSumStatus::ClosedExact && telescopio.certificate.has_value() &&
+            telescopio.certificate->verified &&
+            equivalent(telescopio.value, expand(make_add({number(1), make_mul({number(-1), make_pow(make_add({n, number(1)}), number(-1))})}))),
+        "finite_sum 1/(k(k+1)) = 1-1/(n+1) com certificado verificado");
+  const FiniteSumOutcome harm = finite_sum(pow(k, number(-1)), k, number(1), n);
+  check(harm.status == FiniteSumStatus::RefusedOutOfFamily && harm.failure == FailureKind::NotSupported &&
+            harm.value.is_null(),
+        "finite_sum 1/k: RefusedOutOfFamily (ausência nomeada)");
   });
   return report("calculus_sum_product");
 }

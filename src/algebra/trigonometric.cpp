@@ -228,7 +228,28 @@ Expression expand_tree(const Expression& expr) {
     children.push_back(next);
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (auto hit = addition_rule(base)) return *hit;
+  // [C-F10] Múltiplo de ângulo: f(2x) = f(x+x), f(3x) = f(2x+x) — reescreve o
+  // argumento Mul por inteiro 2/3 como soma e deixa addition_rule expandir
+  // (recursão em expand_tree trata o sin(2x) intermediário).
+  if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+      internal::fn_in_family(base.fn_kind(), internal::kTrigExpansionMates)) {
+    const Expression arg = ast_arg_at(base, 0);
+    if (arg.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(arg) == 2) {
+      const auto mult = ast_arg_at(arg, 0).try_rational();
+      const auto mult2 = ast_arg_at(arg, 1).try_rational();
+      const long long factor = mult && mult->is_integer() ? mult->numerator().to_long_long() : 0;
+      const long long factor2 = mult2 && mult2->is_integer() ? mult2->numerator().to_long_long() : 0;
+      const Expression angle = factor == 2 || factor == 3 ? ast_arg_at(arg, 1) :
+                                (factor2 == 2 || factor2 == 3 ? ast_arg_at(arg, 0) : Expression());
+      const long long n = factor == 2 || factor == 3 ? factor : factor2;
+      if (!angle.is_null() && (n == 2 || n == 3)) {
+        Expression sum = n == 2 ? make_add({angle, angle})
+                                : make_add({make_add({angle, angle}), angle});
+        return expand_tree(make_fn(base.fn_kind(), {sum}));
+      }
+    }
+  }
+  if (auto hit = addition_rule(base)) return expand_tree(*hit);   // [C-F10] re-expande sin(2x) de sin(3x)
   return base;
 }
 
@@ -389,7 +410,16 @@ Expression reduce_tree(const Expression& expr) {
     changed = changed || next != arg;
     children.push_back(next);
   }
-  return changed ? rebuild_with(expr, children) : expr;
+  const Expression rebuilt = changed ? rebuild_with(expr, children) : expr;
+  // [C-F10] Composição sin(atan x) = x/√(1+x²) — reescrita trigonométrica (não
+  // simplificação por custo: vive em trig_reduce, não no gate de simplify).
+  if (rebuilt.type() == identity_of(FunctionalNodeType::Fn) && rebuilt.fn_kind() == FnKind::Sin &&
+      ast_arg_count(rebuilt) == 1 && ast_arg_at(rebuilt, 0).fn_kind() == FnKind::ArcTan &&
+      ast_arg_count(ast_arg_at(rebuilt, 0)) == 1) {
+    const Expression arg = ast_arg_at(ast_arg_at(rebuilt, 0), 0);
+    return make_mul({arg, make_pow(make_add({number(1), make_pow(arg, number(2))}), rational(-1, 2))});
+  }
+  return rebuilt;
 }
 
 /**

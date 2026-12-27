@@ -170,6 +170,7 @@ add_library(symmath
   src/calculus/series.cpp
   src/calculus/series_extensions.cpp   # [SUM-PROD] asymptotic_series/multivariate_series/order_term
   src/calculus/sum_product.cpp         # [SUM-PROD] Sum/Product nós, evaluate_sum/product, convergência
+  src/calculus/finite_sum.cpp          # [L-FS] finite_sum com certificado (fatia N3 declarada)
   src/calculus/calc_detail.cpp
   src/calculus/integ_detail.cpp
   src/calculus/integ_radical.cpp

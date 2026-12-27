@@ -90,18 +90,40 @@ void test_b3_transcendental_frontier() {
       {cond_equal(exp(fn1(FnKind::Sin, x)), exp(fn1(FnKind::Sin, number(1))))}, {x});
   check(exp_sin.empty() && exp_sin.failure == FailureKind::NotSupported,
         "exp(sin(x))==exp(sin(1)): recusa NotSupported, sem soluções");
-  // log(x+1) == c simbólico: faixa de Im(c) indecidível => recusa.
+  // log(x+1) == c simbólico sob Complexo (domínio padrão): recusa tipada.
   const SolutionSet log_symbolic =
       solve({cond_equal(fn1(FnKind::Log, make_add({x, number(1)})), symbol("c"))}, {x});
   check(log_symbolic.empty() && log_symbolic.failure == FailureKind::NotSupported,
-        "log(x+1)==c simbólico: recusa NotSupported");
-  // sin(x²)==0: parcial honesto — publica só x=0 com status Unknown
-  // (a família ±√(kπ) não é fingida como completa).
+        "log(x+1)==c simbólico (Complex): recusa NotSupported");
+  // [C-G03] log(x+1) == c sob Real: x = exp(c) − 1 sob real(c) ∧ positive(x+1)
+  // publicados no conjunto (log principal real).
+  SolveOptions real_log;
+  real_log.domain = SolveDomain::Real;
+  const SolutionSet log_real = solve(
+      {cond_equal(fn1(FnKind::Log, make_add({x, number(1)})), symbol("c"))}, {x}, {}, real_log);
+  check(log_real.size() == 1 && log_real.failure == FailureKind::None &&
+            log_real.conditions.size() == 2 &&
+            equivalent(simplify(log_real.solutions.front()[0].to), exp(symbol("c")) - number(1)),
+        "C-G03: log(x+1)==c sob Real => exp(c)-1 com 2 condições publicadas");
+  // sin(x²)==0 sob Complexo (domínio padrão): parcial honesto — só x=0, Unknown.
   const SolutionSet sin_sq = solve({cond_equal(fn1(FnKind::Sin, make_pow(x, number(2))), number(0))},
                                    {x});
   check(sin_sq.status == SolveStatus::Unknown && sin_sq.size() == 1 &&
             sin_sq.failure == FailureKind::None,
-        "sin(x²)==0: parcial Unknown com só x=0 (família não fingida)");
+        "sin(x²)==0 (Complex): parcial Unknown com só x=0");
+  // [C-G03] sin(x²)==0 sob Real: família ±√(kπ), k inteiro >= 0, Complete.
+  SolveOptions real_trig;
+  real_trig.domain = SolveDomain::Real;
+  const SolutionSet sin_sq_real = solve(
+      {cond_equal(fn1(FnKind::Sin, make_pow(x, number(2))), number(0))}, {x}, {}, real_trig);
+  check(sin_sq_real.status == SolveStatus::Complete && sin_sq_real.size() == 2 &&
+            sin_sq_real.failure == FailureKind::None && sin_sq_real.conditions.size() == 2,
+        "C-G03: sin(x²)==0 sob Real => família ±√(kπ), Complete, 2 geradores");
+  // [C-G03] exp(x)==2x+1 sob Real: W₀ e W₋₁ com guarda [-1/e, 0) no conjunto.
+  const SolutionSet lam_real = solve(
+      {cond_equal(exp(x), make_add({mul({number(2), x}), number(1)}))}, {x}, {}, real_trig);
+  check(lam_real.size() == 2 && lam_real.conditions.size() == 2,
+        "C-G03: exp(x)==2x+1 sob Real => W₀+W₋₁ guardado (2 condições)");
   // exp(x³)==exp(1): JÁ RESOLVIDO — família paramétrica por ramos
   // (3 cubos de e^{1+2πik}); pin contra regressão ao gap histórico.
   const SolutionSet exp_cubic =

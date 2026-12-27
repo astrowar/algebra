@@ -78,6 +78,36 @@ std::optional<Expression> sixth_mark_hit(const Rational& residue, const SixthMar
   return std::nullopt;
 }
 
+// --- [C-F10] DÉCIMOS-SEXTOS: (√6 ± √2)/4 em π/12 e 5π/12 (sin/cos); tan π/12 = 2−√3 ----
+struct TwelfthMark { Rational residue; long long sign6; long long sign2; };
+const TwelfthMark* kTwelfthSin() {
+  static const TwelfthMark v[] = {{Rational(1, 12), 1, -1}, {Rational(5, 12), 1, 1},
+                                  {Rational(7, 12), 1, 1}, {Rational(11, 12), 1, -1}};
+  return v;
+}
+const TwelfthMark* kTwelfthCos() {
+  static const TwelfthMark v[] = {{Rational(1, 12), 1, 1}, {Rational(5, 12), 1, -1},
+                                  {Rational(7, 12), -1, 1}, {Rational(11, 12), -1, -1}};
+  return v;
+}
+Expression twelfth_value(const TwelfthMark& mark) {
+  return make_mul({canon_rat_expr(Rational(1, 4)),
+                   make_add({make_mul({canon_rat_expr(Rational(mark.sign6)), sqrt(number(6))}),
+                             make_mul({canon_rat_expr(Rational(mark.sign2)), sqrt(number(2))})})});
+}
+std::optional<Expression> twelfth_hit(const Rational& residue, const TwelfthMark* marks, int count) {
+  for (int slot = 0; slot < count; ++slot)
+    if (residue == marks[slot].residue) return twelfth_value(marks[slot]);
+  return std::nullopt;
+}
+std::optional<Expression> twelfth_tan(const Rational& residue) {
+  if (residue == Rational(1, 12))
+    return make_add({number(2), make_mul({number(-1), sqrt(number(3))})});
+  if (residue == Rational(5, 12))
+    return make_add({number(2), sqrt(number(3))});
+  return std::nullopt;
+}
+
 // --- Linhas das inversas no ramo principal --------------------------------------------------
 struct MagRow {
   FnKind kind;               // ArcSin | ArcCos | ArcTan
@@ -137,14 +167,18 @@ const RawRow kRawRows[] = {
 std::optional<Expression> pi_special_at(FnKind kind, const Rational& residue) {
   if (kind == FnKind::Sin) {
     if (const auto quarto = mark_hit(residue, kQuarterMarks(), kSinValues, 4)) return quarto;
-    return sixth_mark_hit(residue, kSixthSin(), 4);   // [SHC-132] lattice sextos-racional
+    if (const auto sexto = sixth_mark_hit(residue, kSixthSin(), 4)) return sexto;
+    return twelfth_hit(residue, kTwelfthSin(), 4);   // [C-F10] π/12 e 5π/12
   }
   if (kind == FnKind::Cos) {
     if (const auto quarto = mark_hit(residue, kQuarterMarks(), kCosValues, 4)) return quarto;
-    return sixth_mark_hit(residue, kSixthCos(), 4);   // [SHC-132] lattice sextos-racional
+    if (const auto sexto = sixth_mark_hit(residue, kSixthCos(), 4)) return sexto;
+    return twelfth_hit(residue, kTwelfthCos(), 4);   // [C-F10] π/12 e 5π/12
   }
-  if (kind == FnKind::Tan)
-    return mark_hit(residue, kTanMarks(), kTanValues, 3);
+  if (kind == FnKind::Tan) {
+    if (const auto quarto = mark_hit(residue, kTanMarks(), kTanValues, 3)) return quarto;
+    return twelfth_tan(residue);   // [C-F10] tan π/12 = 2−√3, tan 5π/12 = 2+√3
+  }
   return std::nullopt;   // kinds sem linha TRG-03: fail-closed idêntico ao default antigo
 }
 

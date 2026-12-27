@@ -172,6 +172,13 @@ std::optional<Expression> conditional_rule(const Expression& node, const Assumpt
           ast_arg_count(ast_arg_at(node, 0)) == 1 &&
           bound_between(ast_arg_at(ast_arg_at(node, 0), 0), assumptions))
         return ast_arg_at(ast_arg_at(node, 0), 0);
+      // [C-F10] sin(atan x) = x/√(1+x²) — identidade global (sem faixa/bound).
+      if (node.fn_kind() == FnKind::Sin && ast_arg_count(node) == 1 &&
+          ast_arg_at(node, 0).fn_kind() == FnKind::ArcTan &&
+          ast_arg_count(ast_arg_at(node, 0)) == 1) {
+        const Expression arg = ast_arg_at(ast_arg_at(node, 0), 0);
+        return make_mul({arg, make_pow(make_add({number(1), make_pow(arg, number(2))}), rational(-1, 2))});
+      }
       return std::nullopt;
     }
 

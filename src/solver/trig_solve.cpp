@@ -983,6 +983,46 @@ std::optional<SolutionSet> trig_nested_zero_folder(const Expression& difference,
 // publicar geradores exige rede k-radicals com provas de ramo/polo (design B2, decisão de
 // dono escalada). O NotSupported honesto que sobra é o desfecho CONTRATO desta unidade,
 // nunca uma lacuna a fechar silenciosamente.
+// [C-G03] Zeros com argumento potência par: sin/tan(x^n)=0 => x^n = k*pi;
+// cos(x^n)=0 => x^n = pi/2 + k*pi, n par >= 2, sob dominio Real apenas.
+// Geradores ±(alvo)^(1/n) com k inteiro >= 0 (k > -1). Sob Complex a raiz
+// principal real não cobre as raízes complexas: ausência honesta.
+std::optional<SolutionSet> trig_power_zero_folder(const Expression& difference,
+                                                  const Expression& unknown, SolveDomain domain) {
+  if (domain != SolveDomain::Real) return std::nullopt;
+  for (const FnKind kind : {FnKind::Sin, FnKind::Tan, FnKind::Cos}) {
+    std::vector<Expression> rest;
+    Expression argument;
+    Rational coefficient{1};
+    if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
+      continue;
+    if (!coefficient.is_one()) continue;
+    const auto literal = literal_rhs(rest);
+    if (!literal || !literal->try_rational().value().is_zero()) continue;
+    if (argument.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(argument) != 2)
+      continue;
+    if (ast_arg_at(argument, 0) != unknown) continue;
+    const auto exponent = ast_arg_at(argument, 1).try_rational();
+    if (!exponent || exponent->denominator() != Integer{1} || exponent->numerator() < Integer{2} ||
+        (exponent->numerator() % Integer{2}) != Integer{0})
+      continue;
+    const auto param = family_parameter(unknown, {});
+    if (!param) continue;
+    const Expression target =
+        kind == FnKind::Cos ? pi() / number(2) + pi() * *param : pi() * *param;
+    const Expression root = make_pow(target, rational(Integer{1}, exponent->numerator()));
+    SolutionSet result;
+    result.solutions.push_back({Replacement{unknown, root}});
+    result.solutions.push_back({Replacement{unknown, make_mul({number(-1), root})}});
+    result.conditions = Assumptions{}.with(integer(*param)).with(greater(*param, number(-1)));
+    result.status = SolveStatus::Complete;
+    TRACE_STEP("solve/power_zero_family", difference, Expression(),
+               "C-G03: fn(x^n)=0 sob Real => ±(alvo)^(1/n), k inteiro >= 0");
+    return result;
+  }
+  return std::nullopt;
+}
+
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
                                                const Expression& unknown, SolveDomain domain) {
   // Ordem canônica do despacho: dobras mono-termo (argumento NUA) primeiro — são o caso mais
@@ -1000,6 +1040,7 @@ std::optional<SolutionSet> trig_family_solution(const Expression& difference,
   // exige DOIS kinds (sin E cos) sobre um argumento comum; a ordem é irrelevante matematicamente,
   // mantida após o afim por legibilidade (caso mais específico antes dos famílias simbólicos).
   if (const auto solved = trig_harmonic_zeros_folder(difference, unknown)) return solved;
+  if (const auto solved = trig_power_zero_folder(difference, unknown, domain)) return solved;
   if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Sin)) return solved;
   if (const auto solved = trig_zeros_folder(difference, unknown, FnKind::Cos)) return solved;
   // Trig aninhado de zeros outer(sin/cos(theta))=0: peeling do ramo k=0 sob Real (cota
