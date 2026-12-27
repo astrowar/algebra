@@ -11,6 +11,8 @@
 #pragma once
 
 #include <functional>
+#include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"
 #include <optional>
 #include <vector>
 
@@ -138,10 +140,92 @@ Expression scale_by(const Expression& coeff, const Expression& body);
  * em grupo Pow de base n. Com fold_result, cada fator final passa por fold_exact; sem ela,
  * expoente 0 sai do produto e expoente 1 vira base nua. Sem fusão, devolve `factors`.
  */
+template <typename SumExponents>
 std::optional<std::vector<Expression>> merge_power_factors(
     const std::vector<Expression>& factors,
-    const std::function<std::optional<Expression>(const Expression&, const Expression&)>& sum_exponents,
-    bool preserve_mul_base, bool absorb_unitary_fractions, bool fold_result);
+    SumExponents&& sum_exponents,
+    bool preserve_mul_base, bool absorb_unitary_fractions, bool fold_result) {
+  std::vector<Expression> bases;
+  std::vector<Expression> exponents;
+  bases.reserve(factors.size());
+  exponents.reserve(factors.size());
+  std::vector<bool> group_from_pow;   // guarda: fator nu só funde em grupo criado por Pow
+  std::vector<Expression> preserved;
+  preserved.reserve(factors.size());
+  bool merged_any = false;
+  for (const Expression& factor : factors) {
+    Expression base;
+    Expression exponent;
+    bool is_pow = false;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      if (preserve_mul_base && ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Mul)) {
+        preserved.push_back(factor);   // base Mul: preservado sem fusão (guarda do ODE)
+        continue;
+      }
+      base = ast_arg_at(factor, 0);
+      exponent = ast_arg_at(factor, 1);
+      is_pow = true;
+    } else {
+      if (preserve_mul_base) {
+        bool has_pow_group = false;
+        for (std::size_t s = 0; s < bases.size(); ++s)
+          if (group_from_pow[s] && expr_equal(bases[s], factor)) has_pow_group = true;
+        if (!has_pow_group) {
+          preserved.push_back(factor);
+          continue;
+        }
+      }
+      base = factor;
+      exponent = number(1);
+    }
+    std::size_t slot = 0;
+    while (slot < bases.size() && !expr_equal(bases[slot], base)) ++slot;
+    if (slot == bases.size()) {
+      bases.push_back(base);
+      exponents.push_back(exponent);
+      group_from_pow.push_back(is_pow);
+    } else {
+      const auto merged = sum_exponents(exponents[slot], exponent);
+      if (!merged) {
+        preserved.push_back(make_pow(base, exponent));
+        continue;
+      }
+      exponents[slot] = *merged;
+      merged_any = true;
+    }
+  }
+  if (absorb_unitary_fractions) {
+    for (std::size_t pi = 0; pi < preserved.size();) {
+      const auto rat = preserved[pi].try_rational();
+      if (!rat || rat->numerator().abs() != Integer{1}) { ++pi; continue; }
+      const Expression reciprocal_base =
+          canon_rat_expr(rat->is_negative() ? -rat->denominator() : rat->denominator());
+      std::size_t slot = 0;
+      while (slot < bases.size() && !expr_equal(bases[slot], reciprocal_base)) ++slot;
+      if (slot == bases.size()) { ++pi; continue; }
+      const auto merged = sum_exponents(exponents[slot], number(-1));
+      if (!merged) { ++pi; continue; }
+      exponents[slot] = *merged;
+      merged_any = true;
+      preserved.erase(preserved.begin() + static_cast<std::ptrdiff_t>(pi));
+    }
+  }
+  if (!merged_any) return std::nullopt;   // sem fusão: forma original preservada
+  std::vector<Expression> result = preserved;
+  for (std::size_t i = 0; i < bases.size(); ++i) {
+    if (expr_equal(exponents[i], number(0))) continue;   // b^0 = 1: sai do produto
+    result.push_back(expr_equal(exponents[i], number(1)) ? bases[i]
+                                                         : make_pow(bases[i], exponents[i]));
+  }
+  if (fold_result) {
+    for (Expression& factor : result) {
+      const Expression folded = fold_exact(factor);
+      if (!folded.is_null()) factor = folded;
+    }
+  }
+  if (result.empty()) return std::vector<Expression>{number(1)};
+  return result;
+}
 
 /**
  * @details Funde potências da mesma base sem as guardas de expand.

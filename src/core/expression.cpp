@@ -670,13 +670,6 @@ Node::~Node() {
   }
 }
 
-NodeIdentity Expression::type() const {
-  // GUARDA DE NULO: Expression nula é ausência, nunca valor — propagá-la para uma operação
-  // é proibido. is_null() é a única sonda legítima; type() em nulo é invariante violada
-  // (antes devolvia Rational mágico, mascarando a propagação).
-  if (node_ == nullptr) reject("Expression: type() sobre Expression nula (propagacao proibida)");
-  return node_->type;
-}
 
 // Acessores defensivos delegam aos try_* (portão por tipo único): Rational{} / Identifier{} /
 // FnKind::None são os defaults documentados de cada face. [F6] nó Rational SEMPRE carrega a

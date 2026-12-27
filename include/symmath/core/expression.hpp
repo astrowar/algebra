@@ -23,6 +23,7 @@
 #include "symmath/core/numeric_facade.hpp"   // [F6] NumericValue na união: UM campo numérico por nó
 #include "symmath/core/numeric_value.hpp"
 #include "symmath/core/rational_value.hpp"
+#include "symmath/core/trap.hpp"
 // Identidade de nó por famílias (docs/nodes.md): Node::type é NodeIdentity
 // (família + subtipo), não um enum plano. Os enums de família são append-only.
 #include "symmath/core/node/node_family.hpp"
@@ -556,7 +557,12 @@ class Expression {
    * @return Identidade do nó.
    * @note Expressão nula recusa via trap.
    */
-  SYMMATH_API NodeIdentity type() const;
+  NodeIdentity type() const {
+    // GUARDA DE NULO: Expression nula e ausencia, nunca valor -- type() em nulo e
+    // invariante violada (is_null() e a unica sonda legitima).
+    if (node_ == nullptr) reject("Expression: type() sobre Expression nula (propagacao proibida)");
+    return node_->type;
+  }
   /**
    * @details Retorna a família do nó.
    * @return Família do nó.
