@@ -139,6 +139,147 @@ unsigned sm_command_arity(unsigned i, unsigned* min_args, unsigned* max_args) {
   return 1u;
 }
 
+/* [L-TAB] Completion por prefixo (TAB no editor de linha). Fontes, em ordem
+ * deterministica e sem duplicatas: verbos de sessao despachados por
+ * run_session_cmd, tabela CMD acima, catalogo FECHADO do parser (funcoes)
+ * e constantes. Match unico -> devolve o nome completo (o editor insere
+ * so o sufixo). Multiplos -> NAO insere palpite: lista todos os candidatos
+ * via io.puts (canal de mensagem da sessao) e devolve 0. Nenhum -> 0, sem
+ * mensagem. Ligado apenas em sm_session_repl (loop do editor): run_line
+ * (scripts/-c/--script) nao ve TAB e nao muda um byte. */
+static const char* const completion_verbs[] = {
+  "help", "banner", "version", "hist", "vars", "clear", "quit", "exit",
+  "assume", "verbose", "format", "precision", "width", "height"
+};
+#define N_COMPLETION_VERBS ((int)(sizeof(completion_verbs) / sizeof(completion_verbs[0])))
+
+static bool completion_has_prefix(const char* name, const char* prefix,
+                                  unsigned prefix_len) {
+  unsigned i;
+  if (name == NULL) {
+    return false;
+  }
+  for (i = 0; i < prefix_len; i++) {
+    if (name[i] == '\0' || name[i] != prefix[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+static bool completion_already_seen(const char* candidate,
+                                    const char* const* seen, unsigned n_seen) {
+  unsigned i;
+  for (i = 0; i < n_seen; i++) {
+    if (sm_streq(seen[i], candidate)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static void completion_add(const char** found, unsigned* n_found,
+                           const char* name, const char* prefix,
+                           unsigned prefix_len) {
+  if (!completion_has_prefix(name, prefix, prefix_len)) {
+    return;
+  }
+  if (completion_already_seen(name, found, *n_found)) {
+    return; /* ex.: 'diff' vive na tabela CMD e no catalogo: uma so vez */
+  }
+  if (*n_found >= 256u) {
+    return; /* teto do array local: nunca estourar (catalogo atual: < 200) */
+  }
+  found[*n_found] = name;
+  (*n_found)++;
+}
+
+static void completion_report_ambiguous(sm_session* s, const char* prefix,
+                                       unsigned prefix_len,
+                                       const char** found,
+                                       unsigned n_found) {
+  char pfx[SYM_UI_MAX_LINE];
+  char msg[1024];
+  sm_buf b;
+  unsigned i;
+  if (s->io.puts == NULL || prefix_len == 0 || prefix_len >= sizeof(pfx)) {
+    return;
+  }
+  for (i = 0; i < prefix_len; i++) {
+    pfx[i] = prefix[i];
+  }
+  pfx[prefix_len] = '\0';
+  sm_buf_init(&b, msg, sizeof(msg));
+  sm_buf_puts(&b, "completion: '");
+  sm_buf_puts(&b, pfx);
+  sm_buf_puts(&b, "' matches multiple names: ");
+  for (i = 0; i < n_found; i++) {
+    if (i > 0u) {
+      sm_buf_puts(&b, ", ");
+    }
+    sm_buf_puts(&b, found[i]);
+  }
+  sm_buf_ch(&b, '\n');
+  if (sm_buf_ok(&b)) {
+    s->io.puts(s->io.user, msg);
+    return;
+  }
+  /* Fallback sem truncamento silencioso: cabecalho + cada candidato numa
+   * propria mensagem (o buffer unico de 1024 e folgado para o catalogo
+   * atual - prefixo de 1 char casa no maximo ~17 nomes - mas a lista
+   * nunca e cortada se o catalogo crescer). */
+  s->io.puts(s->io.user, "completion: '");
+  s->io.puts(s->io.user, pfx);
+  s->io.puts(s->io.user, "' matches multiple names:\n");
+  for (i = 0; i < n_found; i++) {
+    s->io.puts(s->io.user, found[i]);
+    s->io.puts(s->io.user, "\n");
+  }
+}
+
+static int session_complete_name(sm_session* s, const char* prefix,
+                                 unsigned prefix_len, char* replacement,
+                                 size_t replacement_cap) {
+  const char* found[256]; /* verbos + CMD + catalogo + constantes: < 200 nomes */
+  unsigned n_found = 0;
+  unsigned i;
+  if (s == NULL || prefix == NULL || replacement == NULL || prefix_len == 0u ||
+      replacement_cap == 0u) {
+    return 0;
+  }
+  for (i = 0; i < (unsigned)N_COMPLETION_VERBS; i++) {
+    completion_add(found, &n_found, completion_verbs[i], prefix, prefix_len);
+  }
+  for (i = 0; i < (unsigned)N_COMMANDS; i++) {
+    completion_add(found, &n_found, commands[i].name, prefix, prefix_len);
+  }
+  for (i = 0; i < sm_catalog_fn_count(); i++) {
+    completion_add(found, &n_found, sm_catalog_fn_name(i), prefix, prefix_len);
+  }
+  for (i = 0; i < sm_catalog_const_count(); i++) {
+    completion_add(found, &n_found, sm_catalog_const_name(i), prefix, prefix_len);
+  }
+  if (n_found == 0u) {
+    return 0; /* sem candidatos: no-op, sem mensagem */
+  }
+  if (n_found == 1u) {
+    if (sm_strlen(found[0]) + 1u > replacement_cap) {
+      return 0; /* nao cabe o nome inteiro: sem insercao parcial */
+    }
+    sm_cpy(replacement, replacement_cap, found[0]);
+    return 1;
+  }
+  completion_report_ambiguous(s, prefix, prefix_len, found, n_found);
+  return 0; /* ambiguo: lista publicada, buffer intacto */
+}
+
+static int session_complete_hook(void* user, const char* prefix,
+                                 unsigned prefix_len, char* replacement,
+                                 size_t replacement_cap) {
+  return session_complete_name((sm_session*)user, prefix, prefix_len,
+                               replacement, replacement_cap);
+}
+
 static const cmd_entry* find_command(const char* name, unsigned len) {
   int i;
   for (i = 0; i < N_COMMANDS; i++) {
@@ -1751,6 +1892,8 @@ void sm_session_repl(sm_session* s, const unsigned char* input, size_t input_len
   echo.user = &re;
   echo.putc = repl_putc;
   echo.mute_insertion = s->echo_external; /* ver [ECHO-CHANNEL] em lineedit.h/session.h */
+  echo.complete_user = s; /* [L-TAB] TAB completa prefixo via catalogo fechado */
+  echo.complete = session_complete_hook;
   sm_edit_reset(&s->edit);
   for (i = 0; i < input_len; i++) {
     if (input[i] == (unsigned char)SYM_KEY_CTRL_C && s->in_cont) {

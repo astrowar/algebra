@@ -61,6 +61,75 @@ static void redraw(sm_edit* e, const sm_echo* io, unsigned old_len) {
   }
 }
 
+static bool insert_char(sm_edit* e, const sm_echo* io, char c);
+
+static bool ident_cont_c(char c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+         (c >= '0' && c <= '9') || c == '_';
+}
+
+/* [L-TAB] Completion por prefixo no fim do token. O editor decide apenas a
+ * fronteira do token e a mecanica do buffer; o catalogo/ambiguidade fica
+ * com o hook (sessao). Sem hook, ou com cursor no meio do token (caracteres
+ * de identificador apos o cursor), ou sem prefixo: TAB ignorado como antes
+ * - nunca insere sobre um token que o cursor nao terminou. */
+static void do_complete(sm_edit* e, const sm_echo* io) {
+  unsigned start;
+  unsigned end;
+  unsigned prefix_len;
+  unsigned rlen;
+  unsigned delta;
+  unsigned i;
+  int rc;
+  char replacement[SYM_UI_MAX_NAME + 8u];
+  if (io->complete == NULL) {
+    return;
+  }
+  start = e->pos;
+  while (start > 0u && ident_cont_c(e->buf[start - 1u])) {
+    start--;
+  }
+  if (start == e->pos) {
+    return; /* prefixo vazio: nada a completar */
+  }
+  end = e->pos;
+  while (end < e->len && ident_cont_c(e->buf[end])) {
+    end++;
+  }
+  if (end != e->pos) {
+    return; /* meio do token: comportamento historico (ignorar) */
+  }
+  prefix_len = e->pos - start;
+  replacement[0] = '\0';
+  rc = io->complete(io->complete_user, e->buf + start, prefix_len,
+                    replacement, sizeof(replacement));
+  if (rc != 1) {
+    return; /* 0: nenhum/ambiguo - callback ja reportou candidatos, se houve */
+  }
+  /* Defesa: so aceita extensao estrita do prefixo digitado. */
+  rlen = 0;
+  while (replacement[rlen] != '\0') {
+    rlen++;
+  }
+  if (rlen <= prefix_len) {
+    return; /* igual ao prefixo (ja completo) ou mais curto: no-op */
+  }
+  for (i = 0; i < prefix_len; i++) {
+    if (replacement[i] != e->buf[start + i]) {
+      return; /* nao e extensao do que foi digitado: nunca adivinhar */
+    }
+  }
+  delta = rlen - prefix_len;
+  if ((unsigned)e->len + delta >= SYM_UI_MAX_LINE) {
+    return; /* nao cabe por inteiro: nada de insercao parcial */
+  }
+  for (i = prefix_len; i < rlen; i++) {
+    if (!insert_char(e, io, replacement[i])) {
+      return; /* inalcancavel apos a checagem de capacidade; sem palpite */
+    }
+  }
+}
+
 static bool insert_char(sm_edit* e, const sm_echo* io, char c) {
   if (e->len + 1u >= SYM_UI_MAX_LINE) {
     return false; /* limite de tamanho: entrada extra e ignorada com clareza */
@@ -213,9 +282,13 @@ bool sm_edit_feed(sm_edit* e, const sm_echo* io, unsigned char b, char* out,
     }
     return false;
   }
+  if (b == SYM_KEY_TAB) {
+    do_complete(e, io); /* [L-TAB] sem hook, ou fora da fronteira do token: ignorado */
+    return false;
+  }
   if (b >= 32u && b < 127u) {
     insert_char(e, io, (char)b);
     return false;
   }
-  return false; /* TAB e demais controles: ignorados (documentado) */
+  return false; /* demais controles: ignorados (documentado) */
 }

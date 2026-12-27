@@ -39,10 +39,28 @@ typedef struct {
   unsigned char esc_stage;        /* 0=normal, 1=viu ESC, 2=viu ESC [ */
 } sm_edit;
 
+/* Completion hook opcional (L-TAB). Chamado por sm_edit_feed em TAB apenas
+ * quando o cursor esta no FIM de um token nao-vazio de identificador
+ * ([A-Za-z0-9_]+ imediatamente antes do cursor, sem caracteres de
+ * identificador apos o cursor). Retornos:
+ *   1 = match unico: `replacement` contem o nome COMPLETO (deve comecar
+ *       pelo prefixo); o editor insere apenas o sufixo alem do prefixo.
+ *   0 = nenhum match ou ambiguo: o editor NAO altera o buffer; reportar
+ *       candidatos (se houver) e responsabilidade do callback, pelo seu
+ *       proprio canal (a sessao usa io.puts - nunca um palpite silencioso).
+ * Com complete == NULL, TAB volta a ser ignorado (comportamento historico).
+ * Os campos complete/complete_user devem ser inicializados (NULL quando
+ * nao usados) - mesma disciplina de mute_insertion. */
+typedef int (*sm_complete_fn)(void* user, const char* prefix,
+                              unsigned prefix_len, char* replacement,
+                              size_t replacement_cap);
+
 /* Callback de saida do editor (eco). user é passado de volta. */
 typedef struct {
   void* user;
   void (*putc)(void* user, int c);
+  void* complete_user;
+  sm_complete_fn complete;
   /* [ECHO-CHANNEL] mute_insertion suprime APENAS o eco puro da inserção de caractere.
    *
    * Por que existe: num console com echo do driver ligado, cada tecla ja e desenhada pelo sistema;

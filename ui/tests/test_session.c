@@ -774,7 +774,133 @@ static void test_assume_command(void) {
     HT_CHECK(s.n_assume == SYM_UI_MAX_ASSUMPTIONS); /* nao cresceu */
     HT_CHECK(has(&g_cap, "erro[tamanho]"));
   }
-}int main(void) {
+}
+/* [L-TAB] Completion por prefixo no loop do editor (sm_session_repl): match
+ * unico insere so o sufixo; ambiguo NAO insere palpite e lista candidatos
+ * via io.puts; sem candidato / prefixo vazio / meio do token: no-op. */
+static void test_repl_completion_unique(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  {
+    static const unsigned char in[] = "dif\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "diff");
+    HT_CHECK(s.edit.pos == 4);
+    HT_CHECK(!has(&g_cap, "completion:")); /* unico: silencio, sem lista */
+  }
+  {
+    static const unsigned char in[] = "gam\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "gamma");
+  }
+  {
+    static const unsigned char in[] = "hel\t"; /* verbo de sessao */
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "help");
+  }
+  {
+    static const unsigned char in[] = "eval(dif\t"; /* token apos '(' */
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "eval(diff");
+    HT_CHECK(s.edit.pos == 9);
+  }
+  {
+    static const unsigned char in[] = "gamma\t"; /* ja exato e unico: no-op */
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "gamma");
+    HT_CHECK(!has(&g_cap, "completion:"));
+  }
+}
+
+static void test_repl_completion_ambiguous_lists_candidates(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  {
+    static const unsigned char in[] = "si\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "si"); /* buffer intacto: nenhum palpite */
+    HT_CHECK(s.edit.pos == 2);
+    HT_CHECK(has(&g_cap,
+                 "completion: 'si' matches multiple names: simplify, sin, sinh, "
+                 "sign, si\n"));
+  }
+  {
+    static const unsigned char in[] = "d\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "d");
+    /* comandos primeiro (diff/dsolve), depois catalogo, cada nome uma vez */
+    HT_CHECK(has(&g_cap,
+                 "completion: 'd' matches multiple names: diff, dsolve, det, dot, "
+                 "divergence, denominator, degree\n"));
+  }
+  {
+    static const unsigned char in[] = "pi\t"; /* piecewise* + constante pi */
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "pi");
+    HT_CHECK(has(&g_cap,
+                 "completion: 'pi' matches multiple names: piecewise_expand, "
+                 "piecewise, pi\n"));
+  }
+  {
+    static const unsigned char in[] = "ver\t"; /* version + verbose */
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "ver");
+    HT_CHECK(has(&g_cap,
+                 "completion: 'ver' matches multiple names: version, verbose\n"));
+  }
+}
+
+static void test_repl_completion_no_candidate_empty_mid_token(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  {
+    static const unsigned char in[] = "zz\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "zz");
+    HT_CHECK(!has(&g_cap, "completion:"));
+  }
+  {
+    static const unsigned char in[] = "\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "");
+    HT_CHECK(!has(&g_cap, "completion:"));
+  }
+  {
+    static const unsigned char in[] = "diff\x1b[D\x1b[D\t";
+    s = make_session(&eng);
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+    HT_CHECK_STR(s.edit.buf, "diff");
+    HT_CHECK(s.edit.pos == 2); /* meio do token: cursor preservado */
+    HT_CHECK(!has(&g_cap, "completion:"));
+  }
+}
+
+static void test_repl_completion_then_enter_executes(void) {
+  sm_engine eng;
+  sm_session s;
+  static const unsigned char in[] = "dif\t(x^2,x)\rquit\r";
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_repl(&s, in, sizeof(in) - 1u);
+  HT_CHECK(has(&g_cap, "TECO-diff")); /* linha completada foi executada */
+  HT_CHECK(s.quit_requested);
+}
+
+int main(void) {
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
   HT_RUN(test_equivalence_shortcut);
@@ -791,5 +917,9 @@ static void test_assume_command(void) {
   HT_RUN(test_ctrl_c_cancels_continuation);
   HT_RUN(test_echo_channel_suppresses_insertion_only);
   HT_RUN(test_assume_command);
+  HT_RUN(test_repl_completion_unique);
+  HT_RUN(test_repl_completion_ambiguous_lists_candidates);
+  HT_RUN(test_repl_completion_no_candidate_empty_mid_token);
+  HT_RUN(test_repl_completion_then_enter_executes);
   return HT_SUMMARY();
 }

@@ -1,0 +1,5 @@
+diff(x^2,x)[exato] 2 * x
+completion: 'si' matches multiple names: simplify, sin, sinh, sign, si
+si[exato] si
+zz[exato] zz
+quit

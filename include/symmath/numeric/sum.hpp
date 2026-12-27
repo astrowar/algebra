@@ -38,6 +38,9 @@ struct NSumResult {
   NumericStatus status = NumericStatus::NotConverged;
   std::vector<NumericWarning> warnings;
   FailureKind failure = FailureKind::NotSupported;
+  // [C-G04] Motivo nomeado da recusa do método explícito (ex.: "em_derivative_unavailable",
+  // "em_bound_uncertified"). nullptr = ausência sem motivo específico. Additive-only.
+  const char* reason = nullptr;
 
   /**
    * @details Verifica se a soma convergiu sem falha tipada.

@@ -1,0 +1,4 @@
+dif	(x^2,x)
+si	
+zz	
+quit

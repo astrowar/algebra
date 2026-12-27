@@ -16,8 +16,11 @@
 // Critério publicável: convergence_verified exige medição genuína acima; F10 intacto — BoundKind
 // jamais promovido a Rigorous aqui. Fora da dobra (razões crescentes tipo 1/k³, termos crescentes
 // tipo Σk, parcela não amostrável) permanece AUSENTE com FailureKind nomeado.
-// GAP mantido: Euler–Maclaurin explícito (pede derivadas/corretivos de Bernoulli com cota própria —
-// fila adjacente) e n_product em limite infinito (aceleração multiplicativa é outra mecânica).
+// Euler–Maclaurin explícito [C-G04]: soma parcial até N + integral da cauda (primitiva verificada
+// por integrate()) + correções de Bernoulli com derivadas via differentiate() até ordem 7, com
+// cota a partir do primeiro termo omitido (×2) e do resíduo de extrapolação da primitiva —
+// Estimated, nunca Rigorous. Recusas nomeadas em NSumResult::reason quando derivadas/integral
+// estão indisponíveis ou a cota não se certifica. n_product em limite infinito segue GAP.
 #include "symmath/numeric/sum.hpp"
 
 #include <array>
@@ -28,6 +31,8 @@
 #include "internal/poly_canon.hpp"
 #include "internal/rat_detail.hpp"   // detail::rat_abs (versão única)
 #include "num_detail.hpp"
+#include "symmath/calculus/differentiate.hpp"  // derivadas do termo (C-G04)
+#include "symmath/calculus/integrate.hpp"      // primitiva da cauda (C-G04)
 #include "symmath/core/trap.hpp"
 
 namespace symmath {
@@ -47,6 +52,7 @@ namespace {
 
 using num_detail::eval_exact;
 using num_detail::rational_of_double;
+using num_detail::rational_to_double;
 using num_detail::sample_double;
 
 struct Accumulator {
@@ -363,14 +369,145 @@ NSumResult ratio_publication(const std::vector<Rational>& terms,
   return estimated_result(SumMethod::WynnEpsilon, *wynn, *radius, verified);
 }
 
+// --- [C-G04] Euler-Maclaurin explícito -----------------------------------------------------------
+// Σ_{k=a}^{∞} f(k) = Σ_{k=a}^{N-1} f(k) + ∫_N^∞ f(x) dx + f(N)/2
+//                    - Σ_{m=1}^{3} B_{2m}/(2m)! f^{(2m-1)}(N) + R_4,
+// com B2=1/6, B4=-1/30, B6=1/42, B8=-1/30. A integral da cauda usa a primitiva
+// F de integrate() (verificada por derivação no oráculo) com F(∞) extrapolado
+// por razões sucessivas das diferenças F(2X)-F(X); a cota soma 2×|primeiro
+// termo omitido| (m=4) + 2×resíduo de extrapolação + arredondamento da soma
+// parcial. Publicação só Estimated: a série de Bernoulli é assintótica e a
+// monotonicidade das correções é MEDIDA, não provada — mesmo nível de
+// honestidade das demais rotas aceleradas deste arquivo.
+
+NSumResult em_refusal(const char* reason) {
+  NSumResult result;
+  result.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+  result.reason = reason;  // failure NotSupported / status NotConverged por padrão
+  return result;
+}
+
+std::optional<double> sample_at(const Expression& expression, const Expression& index,
+                                const Rational& point) {
+  const auto value = sample_double(expression, index, point);
+  if (!value || !std::isfinite(*value)) return std::nullopt;
+  return value;
+}
+
+NSumResult euler_maclaurin_sum(const Expression& term, const Expression& index,
+                               const Rational& first, const Rational& step,
+                               const NSumOptions& options) {
+  if (step != Rational(1)) return em_refusal("em_step_unsupported");
+  if (!first.is_integer() || first < Rational(0)) return em_refusal("em_bound_uncertified");
+  if (options.explicit_terms < 4) return em_refusal("em_bound_uncertified");
+  const Rational n = canon_rat_add(first, Rational(options.explicit_terms));
+  const auto n_double = rational_to_double(n);
+  if (!n_double) return em_refusal("em_bound_uncertified");
+  // Soma parcial em double (k = first .. N-1).
+  double partial = 0.0;
+  double sum_abs = 0.0;
+  for (Rational k = first; k < n; k = canon_rat_add(k, Rational(1))) {
+    const auto value = sample_at(term, index, k);
+    if (!value) return em_refusal("em_term_not_evaluable");
+    partial += *value;
+    sum_abs += std::fabs(*value);
+  }
+  // Derivadas simbólicas até ordem 7 (m=4 omitido), via differentiate() iterado.
+  std::vector<Expression> derivatives;
+  Expression current = term;
+  for (int order = 1; order <= 7; ++order) {
+    const Expression derived = differentiate(current, index);
+    if (derived.is_null()) return em_refusal("em_derivative_unavailable");
+    derivatives.push_back(derived);
+    current = derived;
+  }
+  std::vector<double> derivative_values;
+  for (const Expression& derived : derivatives) {
+    const auto value = sample_at(derived, index, n);
+    if (!value) return em_refusal("em_derivative_unavailable");
+    derivative_values.push_back(*value);
+  }
+  const auto fn_at_n = sample_at(term, index, n);
+  if (!fn_at_n) return em_refusal("em_term_not_evaluable");
+  // Integral da cauda ∫_N^∞ f = F(∞) - F(N), F primitiva verificada por integrate().
+  IntegrateOptions integrate_options;
+  integrate_options.constants = ConstantPolicy::None;  // primitiva sem +C: amostrável
+  const IntegrationResult primitive = integrate(term, index, Assumptions{}, integrate_options);
+  if (!primitive.resolved() || primitive.status == IntegrationStatus::Unevaluated ||
+      primitive.status == IntegrationStatus::Divergent ||
+      primitive.status == IntegrationStatus::Unresolved)
+    return em_refusal("em_antiderivative_unavailable");
+  const Expression& antiderivative = primitive.value;
+  std::vector<double> f_values;
+  double x = *n_double;
+  for (int doubling = 0; doubling < 8; ++doubling) {
+    const auto point = rational_of_double(x, 15);
+    if (!point) return em_refusal("em_antiderivative_unavailable");
+    const auto value = sample_at(antiderivative, index, *point);
+    if (!value) return em_refusal("em_antiderivative_unavailable");
+    f_values.push_back(*value);
+    // Cauda da primitiva já desprezível (ex.: (1/2)^k desborda para 0 em
+    // double): parar antes de diferenças nulas degenerarem a razão.
+    if (f_values.size() >= 3 &&
+        std::fabs(f_values.back() - f_values[f_values.size() - 2]) <=
+            1e-13 * std::max(1.0, std::fabs(f_values.front())))
+      break;
+    x *= 2.0;
+  }
+  // Diferenças F(2X)-F(X): devem ser monotônicas em sinal e estritamente
+  // decrescentes em módulo para a extrapolação geométrica certificar o resíduo.
+  std::vector<double> diffs;
+  for (std::size_t i = 1; i < f_values.size(); ++i) diffs.push_back(f_values[i] - f_values[i - 1]);
+  bool diffs_monotone = true;
+  for (std::size_t i = 1; i < diffs.size(); ++i)
+    if (diffs[i] * diffs[i - 1] <= 0.0 || !(std::fabs(diffs[i]) < std::fabs(diffs[i - 1])))
+      diffs_monotone = false;
+  if (!diffs_monotone || diffs.empty() || diffs.back() == 0.0)
+    return em_refusal("em_bound_uncertified");
+  double remaining = 0.0;
+  double tail_bound = 2.0 * std::fabs(diffs.back());  // cauda truncada: resíduo <= última diferença
+  if (!(std::fabs(diffs.back()) <= 1e-13 * std::max(1.0, std::fabs(f_values.front())))) {
+    if (diffs.size() < 2) return em_refusal("em_bound_uncertified");
+    const double ratio = std::fabs(diffs.back()) / std::fabs(diffs[diffs.size() - 2]);
+    if (!(ratio < 0.95)) return em_refusal("em_bound_uncertified");
+    remaining = diffs.back() * ratio / (1.0 - ratio);
+    tail_bound = 2.0 * std::fabs(diffs.back()) * ratio / (1.0 - ratio);
+  }
+  const double tail_integral = (f_values.back() + remaining) - f_values.front();
+  if (!std::isfinite(tail_integral)) return em_refusal("em_bound_uncertified");
+  // Correções de Bernoulli m=1..4 (m=4 é o primeiro omitido, para a cota).
+  constexpr double kBernoulli[4] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30};
+  std::vector<double> corrections;
+  for (int m = 1; m <= 4; ++m) {
+    double factorial = 1.0;
+    for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
+    corrections.push_back(kBernoulli[m - 1] / factorial * derivative_values[2 * m - 2]);
+  }
+  for (std::size_t i = 1; i < corrections.size(); ++i)
+    if (!(std::fabs(corrections[i]) < std::fabs(corrections[i - 1])))
+      return em_refusal("em_bound_uncertified");
+  const double center = partial + tail_integral + 0.5 * *fn_at_n -
+                        (corrections[0] + corrections[1] + corrections[2]);
+  const double rounding =
+      static_cast<double>(options.explicit_terms) * std::pow(2.0, -53) * sum_abs;
+  const double radius = 2.0 * std::fabs(corrections[3]) + tail_bound + rounding;
+  if (!std::isfinite(center) || !(radius > 0.0)) return em_refusal("em_bound_uncertified");
+  const auto center_rational = rational_of_double(center, 15);
+  const auto radius_rational = rational_of_double(radius, 15);
+  if (!center_rational || !radius_rational) return em_refusal("em_bound_uncertified");
+  return estimated_result(SumMethod::EulerMaclaurin, *center_rational, *radius_rational,
+                          options.verify_convergence);
+}
+
 /**
  * @details Roteia o caminho semi-infinito pelas rotas medidas de aceleração.
  * @return NSumResult publicado pela rota aplicável, ou ausência para método fora da dobra.
  */
 NSumResult accelerated_sum(const Expression& term, const Expression& index, const Rational& first,
                            const Rational& step, const NSumOptions& options) {
-  if (options.method == SumMethod::EulerMaclaurin || options.method == SumMethod::Direct)
-    return uncalled_sum(NumericStatus::NotConverged);      // GAP EM registrado no cabeçalho
+  if (options.method == SumMethod::EulerMaclaurin) return euler_maclaurin_sum(term, index, first, step, options);
+  if (options.method == SumMethod::Direct)
+    return uncalled_sum(NumericStatus::NotConverged);
   const auto terms = sample_window(term, index, first, step, kWindowSamples);
   if (!terms) return absent_sum();                         // parcela não amostrável
   const bool alternating = window_alternating_decreasing(*terms);
@@ -383,8 +520,15 @@ NSumResult accelerated_sum(const Expression& term, const Expression& index, cons
                                                      : NumericStatus::NotConverged);
     return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);
   }
-  if (!alternating && !q)
+  if (!alternating && !q) {
+    // [C-G04] Auto: EM como última rota medível (1/k² não tem razão cotada
+    // nem alternância). Recusa do EM volta para a ausência/Diverged original.
+    if (options.method == SumMethod::Auto) {
+      const NSumResult em = euler_maclaurin_sum(term, index, first, step, options);
+      if (em.converged()) return em;
+    }
     return uncalled_sum(shows_growth(*terms) ? NumericStatus::Diverged : NumericStatus::NotConverged);
+  }
   if (alternating)
     return alternating_publication(*terms, partials, wynn, options.verify_convergence);
   return ratio_publication(*terms, partials, wynn, *q, options.verify_convergence);

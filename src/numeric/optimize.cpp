@@ -8,8 +8,11 @@
 // roots.cpp; junto viaja o aviso ConvergenceNotVerified como DADO. NUNCA há BoundKind::Rigorous
 // aqui (otimalidade/global não se provam por amostragem — mantém-se vetado); o rotulamento anterior
 // Unknown era excessivo e deixava o contrato NumericalResult tratar tout como ausência.
-// GAP declarado: restrições (constraints) não consumidas — enviá-las devolve ausência estruturada,
-// pois ignorá-las em silêncio produziria um "mínimo" fora do domínio viável.
+// Restrições [C-G01]: filtro de viabilidade por amostragem — candidatos inviáveis são rejeitados
+// (nunca publicados) e a partida viável é procurada numa varredura determinística. Sem certificado
+// KKT: o resultado continua Local/Estimated com aviso ConvergenceNotVerified; viabilidade por
+// amostragem não prova otimalidade restrita, e resolver multiplicadores de Lagrange fica residual.
+// KKT residual: sem solver de multiplicadores nem certificado de gradiente nesta fatia.
 #include "symmath/numeric/optimize.hpp"
 #include "symmath/core/machine_precision.hpp"   // tetos/resolução derivam da config única
 
@@ -70,10 +73,85 @@ std::optional<double> objective_at(const Expression& objective, const std::vecto
   return sampled;
 }
 
+// --- [C-G01] filtro de viabilidade -----------------------------------------------------------
+// Restrição = nó Logic::Relation de aridade 2 (==, <, <=, >, >=). Cada lado é
+// substituído pelo ponto racional e amostrado em double (mesma disciplina de
+// objective_at). Igualdade usa tolerância relativa de amostragem (1e-9): as
+// coordenadas da busca são racionais diádicas, mas a soma amostrada pode
+// divergir de 0 em ulps; desigualdades usam a comparação amostrada estrita.
+enum class ConstraintStatus { Feasible, Infeasible, Unevaluable };
+
+ConstraintStatus eval_constraint(const Expression& constraint,
+                                 const std::vector<Expression>& vars,
+                                 const std::vector<Rational>& point) {
+  const auto kind = relation_kind_of(constraint);
+  if (!kind || ast_arg_count(constraint) != 2) return ConstraintStatus::Unevaluable;
+  const auto left = sample_double(subst_points(ast_arg_at(constraint, 0), vars, point),
+                                  Expression(), Rational(0));
+  const auto right = sample_double(subst_points(ast_arg_at(constraint, 1), vars, point),
+                                   Expression(), Rational(0));
+  if (!left || !right || !std::isfinite(*left) || !std::isfinite(*right))
+    return ConstraintStatus::Unevaluable;
+  switch (*kind) {
+    case RelationKind::Equal: {
+      const double tolerance = 1e-9 * std::max({1.0, std::fabs(*left), std::fabs(*right)});
+      return std::fabs(*left - *right) <= tolerance ? ConstraintStatus::Feasible
+                                                    : ConstraintStatus::Infeasible;
+    }
+    case RelationKind::Less: return *left < *right ? ConstraintStatus::Feasible : ConstraintStatus::Infeasible;
+    case RelationKind::LessEq: return *left <= *right ? ConstraintStatus::Feasible : ConstraintStatus::Infeasible;
+    case RelationKind::Greater: return *left > *right ? ConstraintStatus::Feasible : ConstraintStatus::Infeasible;
+    case RelationKind::GreaterEq: return *left >= *right ? ConstraintStatus::Feasible : ConstraintStatus::Infeasible;
+    default: return ConstraintStatus::Unevaluable;
+  }
+}
+
+// Avalia todas as restrições do ponto, registrando o que foi visto (uma
+// restrição não amostrável domina o veredito, mas a flag de inviável provada
+// é mantida para distinguir "constraint_not_evaluable" de "no_feasible_start").
+ConstraintStatus eval_all_constraints(const std::vector<Expression>& constraints,
+                                      const std::vector<Expression>& vars,
+                                      const std::vector<Rational>& point, bool& saw_unevaluable,
+                                      bool& saw_infeasible) {
+  bool unevaluable = false;
+  bool local_infeasible = false;
+  for (const Expression& constraint : constraints) {
+    const ConstraintStatus status = eval_constraint(constraint, vars, point);
+    if (status == ConstraintStatus::Unevaluable) unevaluable = true;
+    if (status == ConstraintStatus::Infeasible) local_infeasible = true;
+  }
+  if (unevaluable) saw_unevaluable = true;
+  if (local_infeasible) saw_infeasible = true;
+  if (unevaluable) return ConstraintStatus::Unevaluable;
+  return local_infeasible ? ConstraintStatus::Infeasible : ConstraintStatus::Feasible;
+}
+
+bool point_feasible(const std::vector<Expression>& constraints,
+                    const std::vector<Expression>& vars, const std::vector<Rational>& point) {
+  bool saw_unevaluable = false;
+  bool saw_infeasible = false;
+  return eval_all_constraints(constraints, vars, point, saw_unevaluable, saw_infeasible) ==
+         ConstraintStatus::Feasible;
+}
+
+bool constraint_form_supported(const Expression& constraint) {
+  const auto kind = relation_kind_of(constraint);
+  if (!kind || ast_arg_count(constraint) != 2) return false;
+  switch (*kind) {
+    case RelationKind::Equal:
+    case RelationKind::Less:
+    case RelationKind::LessEq:
+    case RelationKind::Greater:
+    case RelationKind::GreaterEq: return true;
+    default: return false;
+  }
+}
+
 struct SearchState {
   std::vector<Expression> vars;
   std::vector<Rational> point;
   std::vector<Rational> step;
+  std::vector<Expression> constraints;  // vazio = busca irrestrita (comportamento idêntico)
   double best = 0.0;          // melhor valor visto at� aqui (amostra double)
   const Expression* objective;
   NumericOptions options;
@@ -88,6 +166,28 @@ struct SearchState {
  */
 Rational resolution_floor() { return num_detail::decimal_unit(machine_working_digits() / 2); }
 
+// Tenta um candidato completo: filtro de viabilidade primeiro (restrições),
+// depois a aceitação relativa de [SHC-213]. Sem restrições o caminho é o
+// original (coordenada a coordenada, mesma ordem e mesma contagem).
+bool try_candidate(SearchState& state, const std::vector<Rational>& candidate) {
+  state.evaluations++;
+  if (!state.constraints.empty() &&
+      !point_feasible(state.constraints, state.vars, candidate))
+    return false;
+  const auto value = objective_at(*state.objective, state.vars, candidate);
+  if (!value) return false;
+  const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
+  const std::optional<double> unit =
+      rational_to_double(num_detail::decimal_unit(num_detail::effective_digits(state.options)));
+  const double acceptance_floor = unit ? *unit * magnitude : 0.0;
+  if (*value < state.best - acceptance_floor) {
+    state.point = candidate;
+    state.best = *value;
+    return true;
+  }
+  return false;
+}
+
 /**
  * @details Executa uma varredura coordenada completa, tentando passos em cada coordenada.
  * @return true quando alguma melhora estrita foi aceita.
@@ -98,28 +198,22 @@ bool sweep(SearchState& state) {
     for (const Rational& delta : {state.step[i], canon_rat_neg(state.step[i])}) {
       std::vector<Rational> candidate = state.point;
       candidate[i] = canon_rat_add(candidate[i], delta);
-      const auto value = objective_at(*state.objective, state.vars, candidate);
-      state.evaluations++;
-      // [SHC-213] SCALE-AWARE acceptance (card SHC-213, cycle-43 map §SHC-213): the former ABSOLUTE
-      // threshold (best - 1e-15) froze descent for objectives whose whole landscape lives below the
-      // constant (measured OP2: min x^2*10^-16 from start 1 converged at the START point although a
-      // strictly descending direction existed everywhere within budget; control at 10^-10 descended).
-      // The floor is now RELATIVE to the magnitude currently involved and derived from the SAME
-      // working-precision machinery that governs every other number in this module (value_digits ->
-      // decimal_unit -> rational_to_double): one unit of the last published place AT THAT MAGNITUDE.
-      // No new constant is invented; exact ties and sub-unit wiggles remain rejected, so the
-      // strict-improvement discipline is preserved. Severity classification stays reserved to owner.
-      if (value) {
-        const double magnitude = std::max(std::fabs(state.best), std::fabs(*value));
-        const std::optional<double> unit =
-            rational_to_double(num_detail::decimal_unit(num_detail::effective_digits(state.options)));
-        const double acceptance_floor = unit ? *unit * magnitude : 0.0;
-        if (*value < state.best - acceptance_floor) {
-          state.point[i] = candidate[i];
-          state.best = *value;
-          improved = true;
-        }
-      }
+      if (try_candidate(state, candidate)) improved = true;
+    }
+  }
+  // [C-G01] Movimentos diagonais (todas as coordenadas ao mesmo passo): a
+  // busca coordenada pura não desliza ao longo de fronteiras como x+y>=1
+  // (ótimo (1/2,1/2) a partir de (1,0)) nem atravessa variedades de
+  // igualdade x+y=1. Só com restrições e n<=4 (2^n candidatos por varredura).
+  if (!state.constraints.empty() && state.vars.size() >= 2 && state.vars.size() <= 4) {
+    const std::size_t combos = std::size_t{1} << state.vars.size();
+    for (std::size_t mask = 0; mask < combos; ++mask) {
+      std::vector<Rational> candidate = state.point;
+      for (std::size_t i = 0; i < state.vars.size(); ++i)
+        candidate[i] = canon_rat_add(candidate[i],
+                                     (mask & (std::size_t{1} << i)) ? state.step[i]
+                                                                     : canon_rat_neg(state.step[i]));
+      if (try_candidate(state, candidate)) improved = true;
     }
   }
   return improved;
@@ -139,29 +233,115 @@ bool below_resolution(const SearchState& state) {
  * @details Executa a busca por padrão a partir dos pontos iniciais.
  * @return Estado da busca quando as partidas e o objetivo são amostráveis, ou std::nullopt em caso contrário.
  */
-std::optional<SearchState> run_pattern_search(const Expression& objective,
-                                              const std::vector<StartPoint>& starts,
-                                              const NumericOptions& options) {
+struct PatternSearchOutcome {
+  std::optional<SearchState> state;
+  const char* refusal_reason = nullptr;  // ausência nomeada; nullptr = ausência genérica
+};
+
+std::vector<std::vector<Rational>> start_scan_candidates(const std::vector<Rational>& origin) {
+  std::vector<std::vector<Rational>> candidates{origin};
+  const std::vector<Rational> offsets{Rational(-2), Rational(-1), Rational(-1, 2),
+                                      Rational(1, 2), Rational(1), Rational(2)};
+  const auto push_unique = [&candidates](std::vector<Rational> candidate) {
+    for (const auto& seen : candidates)
+      if (seen == candidate) return;
+    candidates.push_back(std::move(candidate));
+  };
+  for (std::size_t i = 0; i < origin.size(); ++i)
+    for (const Rational& offset : offsets) {
+      std::vector<Rational> candidate = origin;
+      candidate[i] = canon_rat_add(candidate[i], offset);
+      push_unique(std::move(candidate));
+    }
+  if (origin.size() <= 3) {
+    // Grade cartesiana de deslocamentos {-2,-1,-1/2,0,1/2,1,2} (7^n <= 343).
+    const std::vector<Rational> grid{Rational(-2), Rational(-1), Rational(-1, 2), Rational(0),
+                                     Rational(1, 2), Rational(1), Rational(2)};
+    std::vector<Rational> current(origin.size(), Rational(0));
+    const auto build = [&](auto&& self, std::size_t axis) -> void {
+      if (axis == origin.size()) {
+        std::vector<Rational> candidate = origin;
+        for (std::size_t j = 0; j < origin.size(); ++j)
+          candidate[j] = canon_rat_add(origin[j], current[j]);
+        push_unique(std::move(candidate));
+        return;
+      }
+      for (const Rational& offset : grid) {
+        current[axis] = offset;
+        self(self, axis + 1);
+      }
+    };
+    build(build, 0);
+  } else {
+    // n>3: pares de coordenadas deslocadas (1 + n*6 + C(n,2)*36, sem grade 7^n).
+    for (std::size_t i = 0; i < origin.size(); ++i)
+      for (std::size_t j = i + 1; j < origin.size(); ++j)
+        for (const Rational& oi : offsets)
+          for (const Rational& oj : offsets) {
+            std::vector<Rational> candidate = origin;
+            candidate[i] = canon_rat_add(candidate[i], oi);
+            candidate[j] = canon_rat_add(candidate[j], oj);
+            push_unique(std::move(candidate));
+          }
+  }
+  return candidates;
+}
+
+PatternSearchOutcome run_pattern_search(const Expression& objective,
+                                        const std::vector<StartPoint>& starts,
+                                        const NumericOptions& options,
+                                        const std::vector<Expression>& constraints = {}) {
   SearchState state;
   state.objective = &objective;
   state.options = options;
   state.budget = options.limits.max_evaluations;
+  state.constraints = constraints;
   for (const StartPoint& start : starts) {
     const auto value = start.start.try_rational();
-    if (!value) return std::nullopt;             // partida não racional: ausência declarada
+    if (!value) return PatternSearchOutcome{};           // partida não racional: ausência declarada
     state.vars.push_back(start.variable);
     state.point.push_back(*value);
     state.step.push_back(Rational(1));
   }
-  if (state.vars.empty()) return std::nullopt;
-  const auto root_value = objective_at(objective, state.vars, state.point);
-  if (!root_value) return std::nullopt;          // objetivo não amostrável: ausência honesta
-  state.evaluations++;
-  state.best = *root_value;
+  if (state.vars.empty()) return PatternSearchOutcome{};
+  if (constraints.empty()) {
+    const auto root_value = objective_at(objective, state.vars, state.point);
+    if (!root_value) return PatternSearchOutcome{};      // objetivo não amostrável: ausência honesta
+    state.evaluations++;
+    state.best = *root_value;
+  } else {
+    // [C-G01] Forma primeiro: restrição fora do escopo é recusa nomeada, sem busca.
+    for (const Expression& constraint : constraints)
+      if (!constraint_form_supported(constraint))
+        return PatternSearchOutcome{std::nullopt, "unsupported_constraint_form"};
+    bool saw_unevaluable = false;
+    bool saw_infeasible = false;
+    bool accepted_start = false;
+    for (const std::vector<Rational>& candidate : start_scan_candidates(state.point)) {
+      if (state.evaluations >= state.budget) break;
+      state.evaluations++;
+      if (eval_all_constraints(constraints, state.vars, candidate, saw_unevaluable,
+                               saw_infeasible) != ConstraintStatus::Feasible)
+        continue;
+      const auto value = objective_at(objective, state.vars, candidate);
+      if (!value) continue;  // viável mas objetivo não amostrável: tenta o próximo candidato
+      state.point = candidate;
+      state.best = *value;
+      accepted_start = true;
+      break;
+    }
+    if (!accepted_start) {
+      if (saw_unevaluable && !saw_infeasible)
+        return PatternSearchOutcome{std::nullopt, "constraint_not_evaluable"};
+      if (saw_infeasible)
+        return PatternSearchOutcome{std::nullopt, "no_feasible_start"};
+      return PatternSearchOutcome{};  // nenhum candidato sequer avaliado (budget): ausência genérica
+    }
+  }
   while (!below_resolution(state) && state.evaluations < state.budget)
     if (!sweep(state))
       for (Rational& step : state.step) step = detail::rat_half(step);
-  return state;
+  return PatternSearchOutcome{std::optional<SearchState>(std::move(state)), nullptr};
 }
 
 /**
@@ -201,17 +381,17 @@ OptimizationResult assemble_result(const SearchState& state, bool converged) {
 OptimizationResult find_minimum(const Expression& objective, const std::vector<StartPoint>& starts,
                                 const std::vector<Expression>& constraints,
                                 const NumericOptions& options) {
-  // [B1] Restrições não implementadas — ignorá-las produziria ótimo inviável. A ausência
-  // agora carrega o motivo nomeado "unsupported_constraints", distinto de NotConverged
-  // (a busca não rodou) e de outras ausências (partida/objetivo fora do amostrável).
-  if (!constraints.empty()) {
+  // [C-G01] Restrições consumidas pelo filtro de viabilidade (run_pattern_search).
+  // Ausências nomeadas viajam em `reason` (distintas de NotConverged e de ausências
+  // genéricas de partida/objetivo, que seguem sem motivo).
+  const PatternSearchOutcome outcome = run_pattern_search(objective, starts, options, constraints);
+  if (outcome.refusal_reason) {
     OptimizationResult refused;
-    refused.reason = "unsupported_constraints";
+    refused.reason = outcome.refusal_reason;
     return refused;
   }
-  const auto state = run_pattern_search(objective, starts, options);
-  if (!state) return OptimizationResult{};        // ausência: partida/objetivo fora do amostrável
-  return assemble_result(*state, below_resolution(*state));
+  if (!outcome.state) return OptimizationResult{};  // ausência: partida/objetivo fora do amostrável
+  return assemble_result(*outcome.state, below_resolution(*outcome.state));
 }
 
 /**

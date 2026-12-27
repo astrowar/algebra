@@ -2568,3 +2568,11 @@ positivo) e denominador `10^-scale_exp` (fração/expoente negativo) viram
 `NF_DECIMAL_RANGE`; só dígitos inteiros puros mantêm `NF_RANGE` →
 `<integer_fora_do_alcance>` (controle `99999999999999999999` intacto). Controle
 `1.5` segue exato `3/2`. no-gt.
+
+## 480_tab_completion
+TAB no fim do token completa por prefixo no editor de linha (L-TAB):
+`dif<TAB>(x^2,x)` insere so o sufixo `f` e avalia `diff(x^2,x)` = `2 * x`;
+`si<TAB>` e ambiguo e NAO insere palpite — lista `simplify, sin, sinh, sign, si`
+(comandos primeiro, depois catalogo, sem duplicatas) e a linha segue como `si`;
+`zz<TAB>` sem candidato e no-op (avalia `zz` sem mensagem). Fontes: verbos de
+sessao, tabela CMD, catalogo fechado de funcoes e constantes. no-gt.

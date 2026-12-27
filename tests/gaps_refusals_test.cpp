@@ -24,15 +24,15 @@ Expression fn1(FnKind kind, const Expression& arg) {
 
 void test_b1_constraints_refused() {
   group("gap_b1_restricoes");
-  // n_minimize com restrições: recusa nomeada, busca nem começa.
+  // [C-G01] n_minimize com restrição x>=2: o filtro de viabilidade encontra a
+  // partida viável (varredura) e o ótimo cai na fronteira x=2 (valor 4).
   const OptimizationResult constrained =
       n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")},
                  {cond_geq(symbol("x"), number(2))});
-  check(constrained.status == NumericStatus::NotConverged &&
-            constrained.failure == FailureKind::NotSupported &&
-            constrained.reason != nullptr &&
-            std::string(constrained.reason) == "unsupported_constraints",
-        "n_minimize com x>=2: unsupported_constraints (não NotConverged mudo)");
+  check(constrained.status == NumericStatus::Converged && constrained.failure == FailureKind::None &&
+            constrained.reason == nullptr && constrained.value.value == Rational(4) &&
+            constrained.point.size() == 1 && constrained.point.front().re.value == Rational(2),
+        "[C-G01] n_minimize x² s.t. x>=2: fronteira x=2, valor 4");
   // Sem restrições o mesmo problema converge (o gap é a restrição, não o método).
   const OptimizationResult free_min = n_minimize(make_pow(symbol("x"), number(2)), {symbol("x")}, {});
   check(free_min.status == NumericStatus::Converged && free_min.failure == FailureKind::None &&
@@ -138,10 +138,10 @@ void test_b5_euler_maclaurin_refused() {
   opt.method = SumMethod::EulerMaclaurin;
   const NSumResult em = n_sum(make_pow(rational(1, 2), symbol("k")), symbol("k"), number(0),
                               positive_infinity(), number(1), opt);
-  check(!em.converged() && em.status == NumericStatus::NotConverged &&
-            em.failure == FailureKind::NotSupported &&
-            std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin",
-        "n_sum EulerMaclaurin explícito: NotConverged nomeado (método declarado, não implementado)");
+  check(em.converged() && em.method_used == SumMethod::EulerMaclaurin &&
+            std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin" &&
+            std::fabs(NumericValue(em.value.value).to_double().value_or(-1.0) - 2.0) <= 1e-9,
+        "[C-G04] n_sum EulerMaclaurin explícito: Σ(1/2)^k = 2");
   // Auto sobre a mesma série geométrica publica via outro método — o gap
   // é o método explícito, não a soma.
   const NSumResult auto_sum =

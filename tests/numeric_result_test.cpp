@@ -135,16 +135,16 @@ void scenario_rollout_faces() {
     aviso_de_estimativa |= (aviso == NumericWarning::ConvergenceNotVerified);
   check(!minimo.value.trustworthy() || aviso_de_estimativa,
         "[follow-up] estimativa sem prova viaja com ConvergenceNotVerified — nunca silêncio");
-  // [B1] Restrições enviadas a método sem viabilidade: ausência NOMEADA, não NotConverged
-  // genérico — a busca nem começa; o motivo viaja no campo reason (additive-only).
+  // [C-G01] Restrição que não é nó Relation: ausência NOMEADA em `reason`
+  // ("unsupported_constraint_form"), distinta de ausência genérica — a busca nem começa.
   const OptimizationResult com_restricao = find_minimum(
       make_mul({X(), X()}), std::vector<StartPoint>{StartPoint{X(), number(1)}},
-      std::vector<Expression>{make_mul({number(-1), X()})} /* -x < 0 i.e. x > 0 */);
+      std::vector<Expression>{make_mul({number(-1), X()})} /* -x: não é Relation */);
   check(!com_restricao.converged() && com_restricao.failure == FailureKind::NotSupported &&
             com_restricao.reason != nullptr &&
-            std::string(com_restricao.reason) == "unsupported_constraints" &&
+            std::string(com_restricao.reason) == "unsupported_constraint_form" &&
             com_restricao.point.empty(),
-        "[B1] restrições recusadas com motivo nomeado unsupported_constraints (não not_converged mudo)");
+        "[C-G01] restrição não-Relation recusada com motivo nomeado unsupported_constraint_form");
 
   // Soma: convergence_verified=false vira aviso DADO automático na ponte.
   NSumResult soma_nao_verificada;
@@ -204,12 +204,12 @@ void scenario_n_sum_semi_infinito() {
   }();
   check(geo_wynn.converged() && geo_wynn.method_used == SumMethod::Direct,
         "[NSUM] geométrica degenera Wynn (gap nulo) e publica Direct cotada");
-  // Gaps declarados: EulerMaclaurin/Direct semi-infinitos recusam com status honesto.
+  // [C-G04] EulerMaclaurin explícito publica Σ(1/2)^k = 2; Direct semi-infinito segue gap.
   NSumOptions opt_em; opt_em.method = SumMethod::EulerMaclaurin;
-  const NSumResult gap_em = n_sum(geo, k, number(0), oo, number(1), opt_em);
-  check(!gap_em.converged() && gap_em.method_used == SumMethod::Auto &&
-            std::string(sum_method_name(SumMethod::EulerMaclaurin)) == "euler-maclaurin",
-        "[NSUM] EulerMaclaurin semi-infinito é gap declarado (NotConverged, sem palpite)");
+  const NSumResult em_geo = n_sum(geo, k, number(0), oo, number(1), opt_em);
+  check(em_geo.converged() && em_geo.method_used == SumMethod::EulerMaclaurin &&
+            std::fabs(NumericValue(em_geo.value.value).to_double().value_or(-1.0) - 2.0) <= 1e-9,
+        "[C-G04] EulerMaclaurin explícito: Σ(1/2)^k = 2");
   NSumOptions opt_direct; opt_direct.method = SumMethod::Direct;
   check(!n_sum(geo, k, number(0), oo, number(1), opt_direct).converged(),
         "[NSUM] Direct semi-infinito é gap declarado");
@@ -315,6 +315,91 @@ void scenario_n_sum_fallback_double() {
   }
 }
 
+
+// [C-G01] Otimização com restrições: filtro de viabilidade, partida viável e
+// recusas nomeadas. O ótimo restrito cai na fronteira; sem KKT, o resultado
+// continua Local/Estimated (viabilidade por amostragem, não certificado).
+void scenario_otimizacao_restrita() {
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  // min x² + y² s.t. x + y >= 1, partida (0,0) inviável: ótimo (1/2, 1/2), valor 1/2.
+  const Expression obj = make_add({make_pow(x, number(2)), make_pow(y, number(2))});
+  const OptimizationResult fronteira =
+      n_minimize(obj, {x, y}, {cond_geq(make_add({x, y}), number(1))});
+  check(fronteira.status == NumericStatus::Converged && fronteira.failure == FailureKind::None &&
+            fronteira.reason == nullptr && fronteira.point.size() == 2,
+        "[C-G01] min x²+y² s.t. x+y>=1 converge a partir de (0,0) inviável");
+  if (fronteira.point.size() == 2) {
+    const double xv = NumericValue(fronteira.point[0].re.value).to_double().value_or(-1.0);
+    const double yv = NumericValue(fronteira.point[1].re.value).to_double().value_or(-1.0);
+    check(std::fabs(xv - 0.5) <= 1e-6 && std::fabs(yv - 0.5) <= 1e-6 &&
+              std::fabs(NumericValue(fronteira.value.value).to_double().value_or(-1.0) - 0.5) <= 1e-6,
+          "[C-G01] ótimo na fronteira (1/2, 1/2), valor 1/2");
+  }
+  // Igualdade x + y == 1: movimentos diagonais atravessam a variedade.
+  const OptimizationResult igualdade =
+      n_minimize(obj, {x, y}, {cond_equal(make_add({x, y}), number(1))});
+  check(igualdade.status == NumericStatus::Converged &&
+            std::fabs(NumericValue(igualdade.value.value).to_double().value_or(-1.0) - 0.5) <= 1e-6,
+        "[C-G01] min x²+y² s.t. x+y==1: valor 1/2");
+  // Sistema inviável (x>=2 e x<=1): varredura sem candidato viável.
+  const OptimizationResult inviavel = n_minimize(make_pow(x, number(2)), {x},
+                                                  {cond_geq(x, number(2)), cond_leq(x, number(1))});
+  check(!inviavel.converged() && inviavel.point.empty() && inviavel.reason != nullptr &&
+            std::string(inviavel.reason) == "no_feasible_start",
+        "[C-G01] sistema inviável: recusa nomeada no_feasible_start");
+  // Restrição sobre símbolo fora das variáveis: não amostrável.
+  const OptimizationResult nao_amostravel =
+      n_minimize(make_pow(x, number(2)), {x}, {cond_geq(symbol("z"), number(2))});
+  check(!nao_amostravel.converged() && nao_amostravel.point.empty() &&
+            nao_amostravel.reason != nullptr &&
+            std::string(nao_amostravel.reason) == "constraint_not_evaluable",
+        "[C-G01] restrição em símbolo desconhecido: constraint_not_evaluable");
+  // Ir restrito continua idêntico: x² a partir de 1 converge a 0.
+  const OptimizationResult livre = find_minimum(make_pow(x, number(2)),
+                                                std::vector<StartPoint>{StartPoint{x, number(1)}});
+  check(livre.status == NumericStatus::Converged && livre.value.value == Rational(0),
+        "[C-G01] irrestrito x² converge a 0 (inalterado)");
+}
+
+// [C-G04] Euler–Maclaurin explícito: soma parcial + correções de Bernoulli
+// (derivadas via differentiate) + integral da cauda, com cota Estimated.
+void scenario_euler_maclaurin() {
+  const Expression k = symbol("k");
+  const Expression oo = positive_infinity();
+  NSumOptions opt; opt.method = SumMethod::EulerMaclaurin;
+  // Σ_{k=1}^∞ 1/k² = π²/6: erro dentro da cota publicada.
+  const NSumResult zeta2 = n_sum(make_pow(k, number(-2)), k, number(1), oo, number(1), opt);
+  check(zeta2.converged() && zeta2.method_used == SumMethod::EulerMaclaurin &&
+            zeta2.value.bound == BoundKind::Estimated,
+        "[C-G04] Σ1/k² por EulerMaclaurin (Estimated)");
+  if (zeta2.converged()) {
+    const double erro = std::fabs(NumericValue(zeta2.value.value).to_double().value_or(-1.0) -
+                                  1.6449340668482264);
+    const double cota = NumericValue(zeta2.value.error).to_double().value_or(-1.0);
+    check(erro <= cota && erro <= 1e-7, "[C-G04] Σ1/k² = π²/6 dentro da cota publicada");
+  }
+  // Auto cai para EM quando não há razão cotada nem alternância (1/k²).
+  const NSumResult zeta2_auto = n_sum(make_pow(k, number(-2)), k, number(1), oo);
+  check(zeta2_auto.converged() && zeta2_auto.method_used == SumMethod::EulerMaclaurin,
+        "[C-G04] Σ1/k² em Auto: fallback EulerMaclaurin");
+  // Harmônica diverge: primitiva log não tem limite certificado.
+  const NSumResult harm = n_sum(make_pow(k, number(-1)), k, number(1), oo, number(1), opt);
+  check(!harm.converged() && harm.reason != nullptr &&
+            std::string(harm.reason) == "em_bound_uncertified",
+        "[C-G04] harmônica por EM: recusa nomeada em_bound_uncertified");
+  // Gamma(k) não tem derivada no catálogo de differentiate().
+  const NSumResult gamma = n_sum(make_fn(FnKind::Gamma, {k}), k, number(1), oo, number(1), opt);
+  check(!gamma.converged() && gamma.reason != nullptr &&
+            std::string(gamma.reason) == "em_derivative_unavailable",
+        "[C-G04] Γ(k) por EM: recusa nomeada em_derivative_unavailable");
+  // Passo != 1 fora do escopo desta fatia.
+  const NSumResult passo = n_sum(make_pow(k, number(-2)), k, number(1), oo, number(2), opt);
+  check(!passo.converged() && passo.reason != nullptr &&
+            std::string(passo.reason) == "em_step_unsupported",
+        "[C-G04] passo 2 por EM: recusa nomeada em_step_unsupported");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -328,6 +413,8 @@ static int symmath_suite_numeric_result() {
   scenario("maximizacao_e_scope", scenario_maximizacao_e_scope);
   scenario("n_sum_fallback_double", scenario_n_sum_fallback_double);
   scenario("n_roots_system_diagonal", scenario_n_roots_system_diagonal);
+  scenario("otimizacao_restrita", scenario_otimizacao_restrita);
+  scenario("euler_maclaurin", scenario_euler_maclaurin);
   return report("numeric-result valida o contrato unificado");
 }
 

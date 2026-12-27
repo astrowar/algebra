@@ -49,7 +49,15 @@ struct OptimizationResult {
  * @details Encontra um mínimo local da função objetivo a partir dos pontos iniciais.
  * @param starts pontos iniciais de partida.
  * @return Resultado da otimização com valor, ponto, escopo e status.
- * @note Restrições não vazias devolvem ausência com reason "unsupported_constraints"; o valor é Estimated, nunca Rigorous.
+ * @note Restrições (nós Logic::Relation: <, <=, >, >=, ==) são avaliadas por
+ * amostragem em cada candidato: candidatos inviáveis são rejeitados pelo filtro
+ * de viabilidade e a partida é procurada numa varredura determinística de
+ * deslocamentos quando o ponto inicial é inviável. Ausências nomeadas em
+ * `reason`: "unsupported_constraint_form" (forma fora do escopo), "no_feasible_start"
+ * (nenhum candidato da varredura viável) e "constraint_not_evaluable" (restrição
+ * não amostrável). O resultado continua Local/Estimated: a viabilidade é
+ * verificada por amostragem, mas nenhum certificado KKT é produzido — o
+ * critério de otimalidade restrita fica residual (ver src/numeric/optimize.cpp).
  */
 SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
                                             const std::vector<StartPoint>& starts,
