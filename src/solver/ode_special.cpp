@@ -228,14 +228,15 @@ std::optional<Rational> rational_square_root(const Rational& value) {
 }
 
 /**
- * @details Divide dois racionais por construção direta, preservando o canal de falha de denominador zero da casa.
+ * @details Divide dois racionais via canon_rat_div (dono único da divisão
+ * racional — L-RAT): nullopt quando o denominador é zero, preservando o
+ * canal de falha em vez de montar Rational com denominador zero.
  * @param left numerador
  * @param right denominador
- * @return quociente exato left/right.
+ * @return quociente exato left/right; nullopt se right == 0.
  */
-Rational rational_quotient(const Rational& left, const Rational& right) {
-  return Rational(left.numerator() * right.denominator(),
-                  left.denominator() * right.numerator());
+std::optional<Rational> rational_quotient(const Rational& left, const Rational& right) {
+  return canon_rat_div(left, right);
 }
 
 /**
@@ -654,8 +655,10 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
     if (!alpha_value) return proposal;
     alpha = *alpha_value;
   }
-  proposal.weight = rational_quotient(canon_rat_add(Rational{1}, canon_rat_neg(alpha)),
-                                      Rational{2});
+  const auto weight = rational_quotient(canon_rat_add(Rational{1}, canon_rat_neg(alpha)),
+                                        Rational{2});
+  if (!weight) return proposal;   // denominador 2 != 0: defensivo, nunca montar Rational inválido
+  proposal.weight = *weight;
   const auto square = square_term_of(q_map);
   if (!square) return proposal;                 // Q sem quadrático: fora da classe
   const auto square_value = rational_coefficient(square->second);
@@ -665,7 +668,9 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
   if (!root) return proposal;                        // |g| não é quadrado perfeito em Q
   proposal.first = square_value->is_negative() ? 2 : 0;   // pares {I,K}={2,3}, {J,Y}={0,1}
   proposal.power = Rational(square->first + 2, 2);        // c = (2c−2+2)/2 — UMA divisão
-  proposal.multiplier = rational_quotient(*root, proposal.power);
+  const auto multiplier = rational_quotient(*root, proposal.power);
+  if (!multiplier) return proposal;   // power == 0: canal de falha preservado (ok=false)
+  proposal.multiplier = *multiplier;
   proposal.ok = true;
   return proposal;
 }
@@ -1371,9 +1376,11 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
   const auto entry = leading.terms.begin();
   const auto lead_value = rational_coefficient(entry->second);
   if (!lead_value || lead_value->is_zero()) return false;
-  const Expression factor = rational_quotient(Rational{1}, *lead_value) == Rational{1}
+  const auto inverse = rational_quotient(Rational{1}, *lead_value);
+  if (!inverse) return false;   // lead_value != 0 garantido acima: defensivo
+  const Expression factor = *inverse == Rational{1}
                                 ? number(1)
-                                : rational((rational_quotient(Rational{1}, *lead_value)).numerator(), (rational_quotient(Rational{1}, *lead_value)).denominator());
+                                : rational(inverse->numerator(), inverse->denominator());
   p_map = laurent_scaled(first_order.terms, factor, -entry->first);
   q_map = laurent_scaled(zeroth_order.terms, factor, -entry->first);
   return true;

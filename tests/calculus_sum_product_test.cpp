@@ -402,6 +402,35 @@ static int symmath_suite_calculus_sum_product() {
             harm.value.is_null(),
         "finite_sum 1/k: RefusedOutOfFamily (ausência nomeada)");
   });
+  scenario("series_convergence_l_ser_conv", [] {
+    // [L-SER-CONV] Séries de potências: raio pela razão (interior |x−a| < R).
+    const ConvergenceReport xk = series_convergence(pow(X(), K()), K(), X());
+    check(xk.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&
+              equivalent(xk.radius, number(1)) && std::string(xk.decided_by_name) == "ratio_test" &&
+              xk.failure == FailureKind::None,
+          "series_convergence(x^k, k, x): R=1 pela razão");
+    const ConvergenceReport exp_series =
+        series_convergence(make_mul({pow(X(), K()), make_pow(make_fn(FnKind::Gamma, {K()}), number(-1))}), K(), X());
+    check(exp_series.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&
+              is_extended(exp_series.radius) && extended_kind_of(exp_series.radius) == ExtendedKind::PosInfinity,
+          "series_convergence(x^k/Γ(k), k, x): R=+∞ (família e^x)");
+    const ConvergenceReport shifted = series_convergence(pow(make_add({X(), number(-1)}), K()), K(), X());
+    check(shifted.verdict == SeriesConvergenceVerdict::ConvergesAbsolutely &&
+              equivalent(shifted.radius, number(1)),
+          "series_convergence((x−1)^k, k, x): R=1 (centro deslocado)");
+    // Séries planas delegam a convergence_analysis.
+    const ConvergenceReport harmonic = series_convergence(pow(K(), number(-1)), K(), symbol("z"));
+    check(harmonic.verdict == SeriesConvergenceVerdict::DivergesByComparison &&
+              std::string(harmonic.decided_by_name) == "integral_test" && harmonic.failure == FailureKind::None,
+          "series_convergence(1/k, k, z): DivergesByComparison (p-série)");
+    const ConvergenceReport alternating = series_convergence(pow(number(-1), K()), K(), symbol("z"));
+    check(alternating.verdict == SeriesConvergenceVerdict::DivergesByTermTest &&
+              std::string(alternating.decided_by_name) == "term_test" && alternating.failure == FailureKind::None,
+          "series_convergence((-1)^k, k, z): DivergesByTermTest");
+    const ConvergenceReport undecided = series_convergence(pow(number(2), K()), K(), symbol("z"));
+    check(undecided.verdict == SeriesConvergenceVerdict::NotDecided && undecided.failure == FailureKind::NotSupported,
+          "series_convergence(2^k, k, z): NotDecided nomeado (origem ratio_test preservada)");
+  });
   return report("calculus_sum_product");
 }
 

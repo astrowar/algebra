@@ -84,6 +84,26 @@ void scenario_arit_expand() {
         "[C-F07] expand((x*y)^z) = x^z*y^z");
   check(equiv(expand(parse("2^(a+b)")), parse("2^(a)*2^(b)")),
         "[C-F07] expand(2^(a+b)) = 2^a*2^b");
+  // [C-F08] Potência de meia-inteiro sobre Add: (x+y)^(n+1/2) = (x+y)^n·√(x+y)
+  // distribuída; (x+y)^(1/2) permanece intacta. Comparação via expand() dos dois
+  // lados (ordem de Add dentro de Pow é canônica no caminho de expand, não na parse).
+  check(expand(expand(parse("(x+y)^(3/2)"))) == expand(parse("(x+y)*sqrt(x+y)")),
+        "[C-F08] expand((x+y)^(3/2)) = (x+y)·√(x+y) distribuído");
+  check(expand(expand(parse("(x+y)^(5/2)"))) ==
+            expand(parse("(x^2+2*x*y+y^2)*sqrt(x+y)")),
+        "[C-F08] expand((x+y)^(5/2)) = (x²+2xy+y²)·√(x+y)");
+  const Expression half = expand(parse("(x+y)^(1/2)"));
+  check(half.type() == identity_of(AlgebraicNodeType::Pow) &&
+            ast_arg_at(half, 1).try_rational() == std::optional<Rational>{Rational{1, 2}},
+        "[C-F08] expand((x+y)^(1/2)) permanece intacto (Pow com expoente 1/2)");
+  // [C-F09] expand_log sob hipóteses de positividade; sem hipótese, intacto.
+  const Assumptions pos_xy = assumptions({positive(X()), positive(Y())});
+  check(equiv(expand_log(parse("log(x*y)"), pos_xy), parse("log(x)+log(y)")),
+        "[C-F09] expand_log(log(x·y)) = log x + log y sob positive(x), positive(y)");
+  check(equiv(expand_log(parse("log(x*y)"), Assumptions{}), parse("log(x*y)")),
+        "[C-F09] expand_log(log(x·y)) sem hipótese permanece intacto");
+  check(equiv(expand_log(parse("log(x^3)"), pos_xy), parse("3*log(x)")),
+        "[C-F09] expand_log(log(x^3)) = 3·log x sob positive(x)");
 }
 
 // --- sympy/simplify/tests/test_simplify.py ----------------------------------------------------
@@ -264,6 +284,12 @@ void scenario_determinant() {
 void scenario_subs() {
   check(equiv(simplify(substitute(parse("2*x"), X(), number(3))), number(6)),
         "[SYMPY test_subs] (2*x).subs(x, 3) == 6 (após simplify)");
+  // [C-F11] Casamento de padrão de produto modulo achatamento: a*b*a*b
+  // canônico é Mul(a,a,b,b) — substituindo a*b duas vezes, não-sobreposto.
+  check(equiv(simplify(substitute(parse("a*b*a*b"), parse("a*b"), symbol("K"))), parse("K^2")),
+        "[C-F11] (a*b*a*b).subs(a*b, K) == K^2 (todas as ocorrências)");
+  check(equiv(simplify(substitute(parse("a*a*b"), parse("a*b"), symbol("K"))), parse("K*a")),
+        "[C-F11] (a*a*b).subs(a*b, K) == K*a (uma ocorrência não-sobreposta)");
   check(equiv(substitute(parse("2*a"), number(2), number(3)), parse("3*a")),
         "[SYMPY test_subs_simple] (2*a).subs(2, 3) == 3*a");
   check(equiv(substitute(parse("sin(2)"), number(2), number(3)), parse("sin(3)")),

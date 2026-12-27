@@ -84,4 +84,15 @@ SYMMATH_API FrontierReport expand_all_report(const Expression& expression,
  */
 SYMMATH_API Expression piecewise_expand(const Expression& expression);
 
+/**
+ * @details Decompõe logaritmos sob hipóteses de positividade: log(u·v) = log u + log v
+ * e log(u^n) = n·log u, usando apenas fatores/bases declaradas positivas (literais
+ * racionais positivos são decididos por aritmética). Sem positividade declarada, o
+ * logaritmo permanece intacto (ausência honesta — disciplina de `log_decomposition`).
+ * @param expression Expressão com logaritmos a decompor.
+ * @param assumptions Hipóteses de positividade.
+ * @return Forma com os logaritmos decompostos onde as hipóteses autorizam.
+ */
+SYMMATH_API Expression expand_log(const Expression& expression, const Assumptions& assumptions);
+
 }  // namespace symmath

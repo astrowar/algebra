@@ -207,4 +207,36 @@ SYMMATH_API RadiusOfConvergenceResult radius_of_convergence(const Expression& co
                                                             const Expression& index,
                                                             const Assumptions& hypotheses = {});
 
+// --- Convergência unificada (L-SER-CONV / SER-RAD) ---------------------------
+/// Veredito de series_convergence. Append-only.
+enum class SeriesConvergenceVerdict { ConvergesAbsolutely, DivergesByTermTest, DivergesByComparison,
+                                BoundaryUndecided, NotDecided };
+
+struct ConvergenceReport {
+  SeriesConvergenceVerdict verdict = SeriesConvergenceVerdict::NotDecided;
+  Expression radius;                     // R (Extended ∞ quando certável); nulo fora de séries de potências
+  const char* decided_by_name = "none";  // literal canônico da origem (ratio_test, integral_test, …)
+  Assumptions conditions;                // hipóteses declaradas viajando (disciplina DEC-32)
+  FailureKind failure = FailureKind::NotSupported;
+
+  SYMMATH_API bool proven() const {
+    return verdict != SeriesConvergenceVerdict::NotDecided && failure == FailureKind::None;
+  }
+};
+
+/**
+ * @details Veredito unificado de convergência de Σ_{index} term com variável
+ * de série `about_var`: séries de potências a_k·(about_var−a)^k decidem o raio
+ * R pela razão (interior |x−a| < R; fronteira |x−a| = R não decidida —
+ * ausência honesta); séries sem about_var delegam a convergence_analysis
+ * (termo, integral/p-série, razão, raiz). Sem prova ⇒ NotDecided nomeado.
+ * @param term termo geral (coeficiente em `index` e/ou fator de potência em `about_var`).
+ * @param index índice da soma.
+ * @param about_var variável da série de potências (x em (x−a)^k).
+ * @return ConvergenceReport produzido pela operação.
+ */
+SYMMATH_API ConvergenceReport series_convergence(const Expression& term,
+                                                 const Expression& index,
+                                                 const Expression& about_var);
+
 }  // namespace symmath

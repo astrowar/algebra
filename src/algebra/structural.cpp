@@ -19,6 +19,7 @@
 #include "internal/poly_canon.hpp"
 #include "numeric/num_detail.hpp"      // num_detail::rational_to_double (versão única)
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -207,6 +208,59 @@ Expression replace_deep(const Expression& expression,
  * @param replacements Pares origem e substituto aplicados aos filhos.
  * @return Expressão com os filhos substituídos quando houve mudança; entrada preservada caso contrário.
  */
+// [C-F11] Casamento de padrão de produto modulo achatamento: um `from` do
+// tipo Mul(a, b) é reconhecido como multiconjunto de fatores dentro de um
+// Mul plano (ex.: a*b*a*b canônico é Mul(a,a,b,b), sem subnó Mul(a,b)) e
+// substituído não-sobreposto, repetindo até esgotar ocorrências.
+std::optional<Expression> mul_pattern_replace(const Expression& expression,
+                                              const std::vector<Replacement>& replacements) {
+  std::vector<Expression> factors;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() < 2) return std::nullopt;
+  bool changed = false;
+  for (const Replacement& replacement : replacements) {
+    if (replacement.from.type() != identity_of(AlgebraicNodeType::Mul) ||
+        ast_arg_count(replacement.from) < 2)
+      continue;
+    std::vector<Expression> wanted;
+    canon_flatten(replacement.from, identity_of(AlgebraicNodeType::Mul), wanted);
+    if (wanted.size() < 2) continue;
+    bool progress = true;
+    while (progress) {
+      progress = false;
+      std::vector<std::size_t> hit;
+      std::vector<bool> used(factors.size(), false);
+      for (const Expression& factor_wanted : wanted) {
+        bool found = false;
+        for (std::size_t i = 0; i < factors.size(); ++i)
+          if (!used[i] && expr_equal(factors[i], factor_wanted)) {
+            used[i] = true;
+            hit.push_back(i);
+            found = true;
+            break;
+          }
+        if (!found) break;
+      }
+      if (hit.size() != wanted.size()) continue;
+      progress = true;
+      changed = true;
+      std::vector<Expression> next;
+      std::size_t inserted_at = *std::min_element(hit.begin(), hit.end());
+      bool inserted = false;
+      for (std::size_t i = 0; i < factors.size(); ++i) {
+        if (i == inserted_at && !inserted) {
+          next.push_back(replacement.to);
+          inserted = true;
+        }
+        if (!used[i]) next.push_back(factors[i]);
+      }
+      factors = std::move(next);
+    }
+  }
+  if (!changed) return std::nullopt;
+  return factors.size() == 1 ? factors.front() : make_mul(factors);
+}
+
 Expression replace_children(const Expression& expression,
                             const std::vector<Replacement>& replacements) {
   if (ast_arg_count(expression) == 0) return expression;
@@ -219,9 +273,11 @@ Expression replace_children(const Expression& expression,
     changed = changed || !(fresh == child);
     rebuilt.push_back(std::move(fresh));
   }
-  if (!changed) return expression;
-  // Reconstrução via o helper compartilhado (node_build): payload escalar por cópia do Node.
-  return Expression(rebuild_node(expression, rebuilt, "substitute"));
+  const Expression result = changed ? Expression(rebuild_node(expression, rebuilt, "substitute"))
+                                    : expression;
+  if (result.type() == identity_of(AlgebraicNodeType::Mul))
+    if (const auto patterned = mul_pattern_replace(result, replacements)) return *patterned;
+  return result;
 }
 
 // --- [DEC-05 fase 1 / COR-05] Receptáculo de GuardedExpression --------------------

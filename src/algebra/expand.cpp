@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "internal/conditional_rules.hpp"  // [C-F09] log_decomposition: única disciplina de positividade do log
 #include "algebra/arith_fold.hpp"   // calc_detail::merge_power_factors: agrupamento de potências (dono único)
 #include "algebra/expand_factor_detail.hpp"
 #include "internal/ast_args.hpp"
@@ -74,6 +75,23 @@ std::optional<Expression> expand_power_base_reciprocal(const Expression& base,
     return expanded.is_null() ? std::nullopt : std::optional<Expression>{make_pow(expanded, number(-1))};
   }
   return std::nullopt;
+}
+
+// [C-F08] Potência de meia-inteiro sobre Add: (u)^(n+1/2) = (u)^n · (u)^(1/2)
+// com n inteiro >= 1; o fator inteiro expande por binômio e distribui sobre o
+// radical. q = 1/2 (n = 0) e q negativo ficam intactos (ausência honesta).
+std::optional<Expression> expand_half_integer_power(const Expression& base,
+                                                    const Expression& exponent,
+                                                    const Assumptions& assumptions) {
+  const auto q = exponent.try_rational();
+  if (!q || q->denominator() != Integer{2} || (q->numerator() % Integer{2}) != Integer{1} ||
+      q->numerator() < Integer{3})
+    return std::nullopt;
+  if (base.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
+  const long long n = (q->numerator().to_long_long() - 1) / 2;   // q = n + 1/2
+  const Expression polynomial = expand(make_pow(base, number(n)), assumptions);
+  if (polynomial.is_null()) return std::nullopt;
+  return expand(make_mul({polynomial, make_pow(base, rational(1, 2))}), assumptions);
 }
 
 std::optional<Expression> expand_power_base(const Expression& base, const Expression& exponent,
@@ -160,6 +178,7 @@ Expression expand_children(const Expression& expression, const Assumptions& assu
             return expand(make_mul(raised), assumptions);
           }
           if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
+          if (const auto half = expand_half_integer_power(base, exponent, assumptions)) return *half;
           if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
           return make_pow(base, exponent);
         }
@@ -282,6 +301,7 @@ Expression expand_node(const Expression& expression, const Assumptions& assumpti
             return expand(make_mul(raised), assumptions);
           }
           if (const auto power_base = expand_power_base(base, exponent, assumptions)) return *power_base;
+          if (const auto half = expand_half_integer_power(base, exponent, assumptions)) return *half;
           if (const auto binomial = expand_binomial_pow(base, exponent, assumptions)) return *binomial;
           return expand(make_pow(base, exponent), assumptions);
         }
@@ -979,6 +999,30 @@ Expression piecewise_expand_node(const Expression& expression) {
 Expression piecewise_expand(const Expression& expression) {
   if (expression.is_null()) return expression;
   return piecewise_expand_node(expression);
+}
+
+// [C-F09] expand_log: percorre a árvore decompondo Log sob hipóteses de
+// positividade via log_decomposition (dono único). Sem hipótese, o nó Log
+// permanece intacto; filhos são processados recursivamente.
+Expression expand_log(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null() || ast_arg_count(expression) == 0) return expression;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
+    const Expression next = expand_log(child, assumptions);
+    changed = changed || next != child;
+    children.push_back(next);
+  }
+  const Expression rebuilt = changed ? Expression(rebuild_node(expression, children, "expand_log"))
+                                     : expression;
+  if (rebuilt.type() == identity_of(FunctionalNodeType::Fn) && rebuilt.fn_kind() == FnKind::Log &&
+      ast_arg_count(rebuilt) == 1) {
+    CanonBudget budget{512};
+    if (const auto decomposed = log_decomposition(ast_arg_at(rebuilt, 0), assumptions, budget))
+      return *decomposed;
+  }
+  return rebuilt;
 }
 
 }  // namespace symmath

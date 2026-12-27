@@ -40,13 +40,13 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 7 | 13 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 4 | 11 |
 | Testes/cobertura | T-01…T-10 | 1 | 5 |
 | Qualidade/CI/docs | Q-01…Q-11 | 6 | 4 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 | 1 | 1 |
-| Legado (docs antigos 13–25/dez) | L-* | 26 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
-| **Total** | | **43** | **31** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
+| Legado (docs antigos 13–25/dez) | L-* | 24 | 7 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **39** | **29** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
 
 ## P — Lista prioritária (auditoria 2026-12-27, 6 agentes em lotes de 2)
 
@@ -67,14 +67,14 @@ design abaixo foram **adotadas a partir dos arquivos de arquitetura**
   D-17 (M: testes de ordem antes de subdividir)
 - **Testes/qualidade:** T-06 (M), T-10 (M),
   Q-01 (S), Q-08 (L), Q-09 (S), R-01 (M)
-- **Legado:** L-G2G3 (M), L-RAT (M), L-FLAT (L), L-SER-CONV (M),
+- **Legado:** L-G2G3 (M), L-FLAT (L),
   L-ODE-NUM (L)
 - **Falhas:** KF-2.1 (arctan a>b, M), KF-2.2 (arcsinh/arccosh `xⁿ`, L),
   KF-2.6 (`intg(1/cosh)`, plano já medido)
 
 ### P2 — implementar depois
 
-- **Capacidade:** C-F08, C-F09, C-F11, C-F12 (S), C-F13, C-F14, C-F15 (L),
+- **Capacidade:** C-F12 (S), C-F13, C-F14, C-F15 (L),
   C-F17 (L), C-F18 (L), C-F19 (L), C-F20 (L)
 - **Execução de D:** D-07 (S), D-14 (S), D-20/Q-08 (L); residuais D-03
   (fase 2), D-05, D-06 (sweep `*_report`), D-13 (docs `[ADIADO]`)
@@ -101,7 +101,7 @@ C-F01, D-04 (`gaussian_pow_signed`), T-01, L-LS (`least_squares`), L-DIAG
 (`diagonalize`, real-only). Segundo lote P1 (2026-12-27, suíte 48/48): C-F03
 (ramo log), C-F05 (reticulado `Complex`/`Imaginary` + `solve_linear`), L-GS
 (`gram_schmidt`), L-QFORM (`classify_quadratic_form`), T-03 (copy/move por
-payload). Terceiro lote P1 (2026-12-27, suíte 48/48): C-F07 (`expand_power_base`), C-F10 (π/12, múltiplos, `sin(atan x)`), L-FS (`finite_sum` com certificado), T-05 (auditoria automatizada de suporte), C-G03 parcial (`sin(x²)` Real, `log(A)==c` Real, `W₋₁` Real guardado; `exp(sin(x))==exp(sin(1))` segue recusa nomeada). Próximo lote P1 sugerido: C-F08, C-F09, C-F11, L-RAT, L-SER-CONV.
+payload). Terceiro lote P1 (2026-12-27, suíte 48/48): C-F07 (`expand_power_base`), C-F10 (π/12, múltiplos, `sin(atan x)`), L-FS (`finite_sum` com certificado), T-05 (auditoria automatizada de suporte), C-G03 parcial (`sin(x²)` Real, `log(A)==c` Real, `W₋₁` Real guardado; `exp(sin(x))==exp(sin(1))` segue recusa nomeada). Quarto lote P1 (2026-12-27, suíte 48/48): C-F08 (meia-inteiro sobre `Add`), C-F09 (`expand_log` sob positividade), C-F11 (padrão de `Mul` achatado), L-RAT (`rational_quotient` → `canon_rat_div`; veto de `carries_approximation` mantido como contrato de exatidão), L-SER-CONV (`series_convergence` unificado). Próximo lote P1 sugerido: C-F12, C-F13, C-F14, L-G2G3, L-FLAT.
 
 ### Fechado nesta auditoria (com evidência)
 
@@ -174,10 +174,10 @@ com recusa honesta hoje.
 | [x] C-F05 | Inferência `real ⇒ complex` etc. em `Assumptions` (+ API pareada `solve_linear`) — **fechado 2026-12-27**: predicados append-only `Complex`/`Imaginary` + `has_complex`/`has_imaginary` (reticulado Integer/Positive/Real ⇒ Complex); `solve_linear` pareada devolvendo pares (incógnita, valor) | §8 |
 | [~] C-F06 | Integrais multivariadas: tipo `Poly` de retorno — **decisão adotada 2026-12-27: NÃO criar `Poly`** (`Expression`+`IntegrationResult` bastam, `CanonPoly` interno; falta só registrar no header de `integrate.hpp`) | §9 |
 | [x] C-F07 | `expand_power_base` (expoentes simbólicos, recíprocas de inteiro negativo) — **fechado 2026-12-27**: `expand_power_base` em `src/algebra/expand.cpp` (recíproca de binômio, distribuição sobre `Mul` simbólico, base positiva com expoente `Add`); pins em `tests/sympy_parity_test.cpp` | §12 |
-| [ ] C-F08 | Distribuição de `Pow(base, q)` fracionário sobre `Add` | §13 |
-| [~] C-F09 | `expand_log` sob hipóteses de positividade | §14 |
+| [x] C-F08 | Distribuição de `Pow(base, q)` fracionário sobre `Add` — **fechado 2026-12-27**: `expand_half_integer_power` em `src/algebra/expand.cpp` (`(u)^(n+1/2) = (u)^n·(u)^(1/2)` distribuída; `1/2` e negativos intactos); pins em `tests/sympy_parity_test.cpp` | §13 |
+| [x] C-F09 | `expand_log` sob hipóteses de positividade — **fechado 2026-12-27**: `expand_log(expr, Assumptions)` em `algebra/expand.hpp/.cpp` sobre `log_decomposition` (dono único); sem positividade, intacto; pins em `tests/sympy_parity_test.cpp` | §14 |
 | [x] C-F10 | Ângulos notáveis estendidos + simetria/composição + múltiplos ângulos (`function_expand`/`trig_reduce`) — **fechado 2026-12-27**: marcas π/12 em `notable_angles.cpp`, múltiplos 2x/3x via soma em `expand_tree` (re-expansão), `sin(atan x) = x/√(1+x²)` em `trig_reduce`; pins em `tests/algebra_trig_structural_test.cpp` | §16 |
-| [~] C-F11 | `substitute`: todas as ocorrências não-sobrepostas | §17 |
+| [x] C-F11 | `substitute`: todas as ocorrências não-sobrepostas — **fechado 2026-12-27**: `mul_pattern_replace` em `src/algebra/structural.cpp` (casamento de padrão `Mul` modulo achatamento, não-sobreposto); pins `a*b*a*b → K²` em `tests/sympy_parity_test.cpp` | §17 |
 | [ ] C-F12 | Sobrecarga de `substitute` por `FnKind` | §18 |
 | [~] C-F13 | Produtos racionais via cofactores de `gamma` + `step` em `SumRange` | §19 |
 | [~] C-F14 | `ceiling`; `exp`/`log` em `Q(i)·π`; regras inversas exp/log sob hipóteses (resto de §20) | §20 |
@@ -275,7 +275,7 @@ sem sprint dono — a fonte diz qual.
 | [ ] L-E3 | Política de bytes não-ASCII/controle no REPL (descarte silencioso) — decisão do dono | `docs/audit_repl_bateria.md:39` |
 | [ ] L-E5 | Rótulo de causa de literal decimal fora de alcance (`1e400`) | `docs/audit_repl_bateria.md:41` |
 | [ ] L-G2G3 | Desigualdades decidíveis (`1<2`, …) e `Indeterminate` (`1/0`, `0/0`, `0^0`) | `docs/audit_repl_eval_fold.md:189` |
-| [ ] L-RAT | Segunda aritmética racional em `ode_special.cpp` e alinhar `carries_approximation` | `docs/audit_rational_sweep.md:92,132` |
+| [x] L-RAT | Segunda aritmética racional em `ode_special.cpp` e alinhar `carries_approximation` — **fechado 2026-12-27**: `rational_quotient` → `canon_rat_div` (nullopt em denominador zero, 3 sítios adaptados); `checked_long_*` mantidos (overflow de `long long`, fora do escopo racional); veto de `carries_approximation` mantido como contrato de exatidão do `limit` | `docs/audit_rational_sweep.md:92,132` |
 | [ ] L-DEC-FUT-05 | Paridade WL de valores principais com polos transcendentais; OAD-105/106/107 | `docs/audit_ode_cycle.md:468` |
 | [ ] L-API-SIG | Unificar faces numéricas em `NumericalResult` — decisão do dono | `docs/api_map.md:45` |
 | [~] L-ARENA | Internamento de monômios e arena/pool de nós — **decisão adotada 2026-12-27: recusar arena/pool** (modelo intrusivo já é 1 alocação/nó, `expression.hpp:194-205`); `MonoId` só como experimento gateado por `alloc_stress` | `docs/churn_patterns.md`; `docs/plano_alocacao.md:18` (R2) |
@@ -288,7 +288,7 @@ sem sprint dono — a fonte diz qual.
 | [ ] L-ROWS | Remoção gradual de `row_*` (fusão atan, trim, recíprocas) — tudo `[MEDIR-DEPOIS]` | `evidence/audit_row/relatorio_auditoria_rows.md` §5 |
 | [ ] L-TAB | Tab completion do REPL | `ui/docs/cli_extensions.md:193` |
 | [x] L-FS | `finite_sum` (somas finitas com certificado) — **fechado 2026-12-27**: `finite_sum`/`FiniteSumCertificate` em `calculus/finite_sum.hpp/.cpp` (polinômios ≤ 3, geométricas, telescópicas; certificado verificado por equivalência); pins em `tests/calculus_sum_product_test.cpp` | `docs/design/api_propostas_calculo.md:452`; `docs/livros/insights_analise_escola_features.md` §3 |
-| [ ] L-SER-CONV | `series_convergence` (critérios/testes de convergência) | `docs/design/api_propostas_calculo.md:534`; `docs/livros/insights_analise_escola_features.md:111` |
+| [x] L-SER-CONV | `series_convergence` (critérios/testes de convergência) — **fechado 2026-12-27**: `series_convergence(term, index, about_var)` + `ConvergenceReport` em `calculus/series.hpp/.cpp` (raio pela razão p/ potências; delegação a `convergence_analysis` p/ séries planas); pins em `tests/calculus_sum_product_test.cpp` | `docs/design/api_propostas_calculo.md:534`; `docs/livros/insights_analise_escola_features.md:111` |
 | [x] L-LS | `least_squares` nomeada — **fechado 2026-12-27**: `least_squares`/`LeastSquaresResult` em `linalg/solve.hpp/.cpp` (equações normais + residual; recusas nomeadas), pins em `tests/linalg_least_squares_test.cpp` (reta 9/10, 9/10; exata; posto-deficiente) | `docs/livros/insights_algebra_features.md` P3; `ui/tests/repl_corpus/388_wf_minimos_quadrados.md:12` |
 | [x] L-GS | `gram_schmidt` — **fechado 2026-12-27**: `gram_schmidt`/`GramSchmidtResult` em `linalg/vector_geometry.hpp/.cpp` (ortogonaliza sem normalizar, QᵀQ verificado por folded_dot; recusas nomeadas), pins Ex 10.12/radicais/dependente | `docs/livros/insights_algebra_features.md` P4 |
 | [x] L-DIAG | Diagonalização (`diagonalize`) — **fechado 2026-12-27**: `diagonalize`/`DiagonalizationReport` em `linalg/eigen.hpp/.cpp` (real-only, `decided` distingue base incompleta; `A·P == P·D` conferido), pins Ex 8.30/shear/rotação em `tests/linalg_eigensystem_test.cpp` | `docs/livros/insights_algebra_features.md` P5 |

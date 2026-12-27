@@ -14,6 +14,7 @@
 #include "symmath/calculus/limit.hpp"      // [SER-RAD] lim da razão em k → ∞
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/core/trap.hpp"
+#include "symmath/calculus/sum_product.hpp"  // [L-SER-CONV] convergence_analysis p/ séries sem about_var
 
 #include <functional>
 
@@ -265,6 +266,92 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
     return inv.is_null() ? radius_unknown() : radius_decided(inv, RadiusDecision::RatioTest);
   }
   return radius_unknown();
+}
+
+// [L-SER-CONV] series_convergence: decomposição a_k·(about_var−a)^k.
+// Retorna o coeficiente a_k quando o termo é exatamente um fator de potência
+// (about_var ou about_var + constante) elevado a `index` vezes um resto livre
+// de about_var; nullopt caso contrário.
+std::optional<Expression> power_series_coefficient(const Expression& term,
+                                                   const Expression& index,
+                                                   const Expression& about_var) {
+  std::vector<Expression> factors;
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+  for (std::size_t i = 0; i < factors.size(); ++i) {
+    const Expression& factor = factors[i];
+    if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2 ||
+        !expr_equal(ast_arg_at(factor, 1), index))
+      continue;
+    const Expression base = ast_arg_at(factor, 0);
+    if (!mentions(base, about_var)) continue;
+    if (!expr_equal(base, about_var)) {
+      // Base deslocada: Add com exatamente um termo == about_var (coeficiente 1)
+      // e demais termos livres dela (make_add não dobra x + (-x); leitura estrutural).
+      std::vector<Expression> base_terms;
+      canon_flatten(base, identity_of(AlgebraicNodeType::Add), base_terms);
+      int occurrences = 0;
+      bool shifted = base_terms.size() >= 2;
+      for (const Expression& term : base_terms) {
+        if (expr_equal(term, about_var)) ++occurrences;
+        else if (mentions(term, about_var)) shifted = false;
+      }
+      if (!shifted || occurrences != 1) continue;
+    }
+    std::vector<Expression> rest;
+    for (std::size_t j = 0; j < factors.size(); ++j)
+      if (j != i) rest.push_back(factors[j]);
+    const Expression coefficient = rest.empty() ? number(1) : make_mul(rest);
+    if (mentions(coefficient, about_var)) continue;
+    return coefficient;
+  }
+  return std::nullopt;
+}
+
+ConvergenceReport series_convergence(const Expression& term, const Expression& index,
+                                     const Expression& about_var) {
+  ConvergenceReport report;
+  if (term.is_null() || index.is_null() || about_var.is_null() ||
+      index.type() != identity_of(AtomicNodeType::Symbol))
+    return report;   // failure NotSupported (default) p/ entrada inválida
+  if (const auto coefficient = power_series_coefficient(term, index, about_var)) {
+    const RadiusOfConvergenceResult radius = radius_of_convergence(*coefficient, index);
+    if (!radius.resolved()) return report;
+    report.verdict = SeriesConvergenceVerdict::ConvergesAbsolutely;   // interior |x−a| < R
+    report.radius = radius.radius;
+    report.decided_by_name =
+        radius.decided_by == RadiusDecision::RatioTest ? "ratio_test" : "none";
+    report.conditions = radius.conditions;
+    report.failure = FailureKind::None;
+    return report;
+  }
+  if (!mentions(term, about_var)) {
+    const ConvergenceOutcome outcome = convergence_analysis(term, index);
+    if (outcome.verdict == ConvergenceVerdict::ConvergesAbsolutely ||
+        outcome.verdict == ConvergenceVerdict::Converges) {
+      report.verdict = SeriesConvergenceVerdict::ConvergesAbsolutely;
+      report.decided_by_name = convergence_test_name(outcome.test);
+      report.conditions = outcome.conditions;
+      report.failure = FailureKind::None;
+      return report;
+    }
+    if (outcome.verdict == ConvergenceVerdict::Diverges &&
+        outcome.test == ConvergenceTest::TermTest) {
+      report.verdict = SeriesConvergenceVerdict::DivergesByTermTest;
+      report.decided_by_name = convergence_test_name(outcome.test);
+      report.failure = FailureKind::None;
+      return report;
+    }
+    if (outcome.verdict == ConvergenceVerdict::Diverges &&
+        outcome.test == ConvergenceTest::IntegralTest) {
+      report.verdict = SeriesConvergenceVerdict::DivergesByComparison;   // p-série (benchmark)
+      report.decided_by_name = convergence_test_name(outcome.test);
+      report.failure = FailureKind::None;
+      return report;
+    }
+    if (outcome.failure == FailureKind::None) report.decided_by_name = convergence_test_name(outcome.test);
+    return report;   // demais divergências provadas: NotDecided nomeado p/ esta face
+  }
+  return report;   // about_var presente sem forma de potência: ausência honesta
 }
 
 }  // namespace symmath
