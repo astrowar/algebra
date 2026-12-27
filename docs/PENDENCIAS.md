@@ -226,7 +226,7 @@ com recusa honesta hoje.
 | [ ] Q-06 | `function_census/duplicates.md` (142 linhas, gerado): revisar grupos candidatos a duplicação (é sintático, não prova) | function_census |
 | [x] Q-07 (NO-ACTION) | `docs/NODEIDENTITY_INTFAMILIAR_AUDIT.md` §I: NI-23 `n_value` ignora `digits` — correto por construção (erro zero), apenas documentado (`src/numeric/value.cpp:77-94`; `include/symmath/numeric/value.hpp:147-151`) | NODEIDENTITY |
 | [ ] Q-08 | Perfil de suporte auto-gerado por `NodeIdentity` | passo2 §20 (= D-20 — mesma pendência, não duplicar) |
-| [x] Q-09 | CI de identidade (§17.4): hoje teste, não gate de CI — **fechado 2026-12-27**: `.github/workflows/ci.yml` com 3 jobs (`host-dev` completo, `host-sanitize`, `identity`/`function_census`) | passo2 §17.4 |
+| [x] Q-09 | CI de identidade (§17.4): hoje teste, não gate de CI — **fechado 2026-12-27**: `.github/workflows/ci.yml` **local, aguardando push pelo dono** (token sem scope `workflow` — push recusado em `9789945f`) com 3 jobs (`host-dev` completo, `host-sanitize`, `identity`/`function_census`) | passo2 §17.4 |
 | [ ] Q-10 | Converter as 71 cadeias restantes de despacho por `is_kind`/`is_any_of` dos novos enums para `switch` família/subtipo (arquivos de pipeline: `integrate.cpp`, `sum_product.cpp`, `ode_classify`/`ode_exact`/`ode_special`, `solve*`, `series_extensions`) — re-medido: 103 linhas `is_kind`/`is_any_of` em `src/`+`include/`; subconjunto pipeline idêntico ao baseline | ENUM_SWITCH_INVENTORY |
 | [ ] Q-11 | Renomear os ~150 helpers restantes de um único enumerador cujos nomes não contêm o enumerador (10 renames já feitos) | ENUM_SWITCH_INVENTORY |
 
