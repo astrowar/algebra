@@ -209,7 +209,7 @@ if(SMU_BUILD_ADAPTER)
   # --doctor (ambiente de entrada), --probe (registro de bytes brutos),
   # -c (exit/roteamento por fragmento, ABSENT != falha), --script e a
   # exclusao mutua -c/--script. Script CMake: verifica RESULT+stdout+stderr.
-  foreach(_mode doctor probe c_mode script mutual_exclusion)
+  foreach(_mode doctor probe c_mode script mutual_exclusion help version missing_arg repl_oversized repl_eof)
     add_test(NAME adapter_${_mode}
              COMMAND ${CMAKE_COMMAND}
                      -DSMU_ADAPTER_EXE=$<TARGET_FILE:smu_adapter>

@@ -185,6 +185,51 @@ void test_powdenest_cf16() {
         "simplify: (x*y)^1/2 não gera candidata deninhada sem hipóteses");
 }
 
+// [T-08] Pin do documento consolidado docs/simplification_hypotheses.md:
+// cada família gated é exercida COM e SEM a hipótese, na mesma regra —
+// sem hipótese a entrada fica intacta (ausência honesta), nunca uma forma
+// inventada. As checagens espelham as tabelas §3-§7 do documento; se uma
+// regra mudar de guarda, este cenário (e o documento) precisam mudar juntos.
+void test_simplification_hypotheses_doc_pin() {
+  const Expression xy = mul({X(), Y()});
+  const Assumptions pos_xy = assumptions({positive(X()), positive(Y())});
+  // §3 cancelamento: portão guards_covered (Nonzero/Positive por denominador).
+  check(refine(X() / X(), assumptions({nonzero(X())})) == number(1),
+        "T-08 §3: refine(x/x, nonzero(x)) == 1");
+  check(refine(X() / X(), Assumptions()) == X() / X(),
+        "T-08 §3: refine(x/x) sem hipótese fica intacto");
+  // Assimetria §10.5: simplify cancela via rational_form_candidate SEM
+  // portão — medido == 1 também sem hipóteses (refine continua gated).
+  check(simplify(X() / X()) == number(1),
+        "T-08 §3/§10.5: simplify(x/x) == 1 sem hipótese (rational_form_candidate incondicional)");
+  // §4/§5 power_expand/powdenest e fusão de raízes: Positive de cada fator.
+  check(power_expand(pow(pow(X(), 2), 3), Assumptions{}) == pow(pow(X(), 2), 3),
+        "T-08 §4: power_expand((x^2)^3) sem positive(x) fica intacto");
+  check(power_expand(pow(pow(X(), 2), 3), assumptions({positive(X())})) == pow(X(), 6),
+        "T-08 §4: power_expand((x^2)^3) sob positive(x) == x^6");
+  check(powdenest(mul({sqrt(X()), sqrt(Y())}), pos_xy) == sqrt(mul({X(), Y()})),
+        "T-08 §5: sqrt(x)*sqrt(y) funde sob positive(x),positive(y)");
+  check(powdenest(mul({sqrt(X()), sqrt(Y())}), Assumptions{}) ==
+            mul({sqrt(X()), sqrt(Y())}),
+        "T-08 §5: sqrt(x)*sqrt(y) intacto sem positividade (nonzero não basta)");
+  // §6 refine: radical e abs sob Positive.
+  check(refine(sqrt(pow(X(), 2)), assumptions({positive(X())})) == X(),
+        "T-08 §6: refine(sqrt(x^2), positive(x)) == x");
+  check(refine(sqrt(pow(X(), 2)), Assumptions()) == sqrt(pow(X(), 2)),
+        "T-08 §6: refine(sqrt(x^2)) sem positive(x) fica intacto");
+  check(refine(abs(X()), assumptions({positive(X())})) == X(),
+        "T-08 §6: refine(abs(x), positive(x)) == x");
+  check(refine(abs(X()), Assumptions()) == abs(X()),
+        "T-08 §6: refine(abs(x)) sem hipótese fica intacto");
+  // §7 log: decomposição só sob Positive por fator.
+  check(expand_log(log(mul({number(2), X()})), assumptions({positive(X())})) ==
+            add({log(number(2)), log(X())}),
+        "T-08 §7: expand_log(log(2x)) decompõe sob positive(x) (literal 2 vale por forma)");
+  check(expand_log(log(mul({number(2), X()})), Assumptions{}) ==
+            log(mul({number(2), X()})),
+        "T-08 §7: expand_log(log(2x)) sem hipótese fica intacto");
+}
+
 void test_power_e_complex() {
   const Expression root = sqrt(pow(X(), 2));
   check(power_expand(root, assumptions({})) == root, "power_expand aceita hipóteses");
@@ -954,6 +999,7 @@ static int symmath_suite_algebra_trig_structural() {
   });
   scenario("power_e_complex", test_power_e_complex);
   scenario("powdenest_cf16", test_powdenest_cf16);
+  scenario("hipoteses_doc_t08", test_simplification_hypotheses_doc_pin);
   scenario("complex_aritmetica_literal", test_complex_aritmetica_literal);
   scenario("complex_potencias_e_simpl", test_complex_potencias_e_simplificacao);
   scenario("complex_conjugado", test_complex_conjugado);

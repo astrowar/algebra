@@ -25,11 +25,17 @@
 
 #include <symmath/algebra/complex.hpp>
 #include <symmath/algebra/expand.hpp>
+#include <symmath/algebra/factor.hpp>
+#include <symmath/algebra/rational.hpp>
 #include <symmath/algebra/simplify.hpp>
 #include <symmath/algebra/structural.hpp>
 #include <symmath/calculus/differentiate.hpp>
 #include <symmath/calculus/integrate.hpp>
+#include <symmath/calculus/sum_product.hpp>
+#include <symmath/inequalities/analysis.hpp>
+#include <symmath/inequalities/inequality.hpp>
 #include <symmath/linalg/matrix.hpp>
+#include <symmath/linalg/solve.hpp>
 
 #include <algorithm>
 #include <array>
@@ -185,6 +191,347 @@ void stage6_coulomb_field() {
   std::cout << "  [artefato 6] E = -grad(1/r) = -x/r^3; fluxo 1/r^2 = 1\n";
 }
 
+// ---------- T-04: suites por area (docs/nodes_passo2.md §15) -----------------
+// Cada area e' uma suite propria (registro separado, familia "physics_workflow"
+// para o ctest atual executar todas sem mudanca de CMakeLists; o lead pode
+// depois dividi-las em alvos proprios). Moldes: estagios encadeados onde o
+// estagio seguinte consome a saida do anterior e a prova e' por outra
+// operacao da lib (ex.: integral verificada por derivacao, fatoracao por
+// expansao), nunca por palpite.
+
+bool integrate_verified(const E& integrand, const std::string& label) {
+  const IntegrationResult result = integrate(integrand, X);
+  check(result.resolved(), label + ": integrate resolvido");
+  if (!result.resolved()) return false;
+  check(is_zero_diff(differentiate(result.value, X), integrand),
+        label + ": derivada da primitiva devolve o integrando");
+  return true;
+}
+
+void area_algebra_1_expand_factor() {
+  group("area_15.1_algebra_expand_factor");
+  check(is_zero_diff(expand(make_pow(make_add({X, number(1)}), number(3))),
+                     make_add({make_pow(X, number(3)), make_mul({number(3), make_pow(X, number(2))}),
+                               make_mul({number(3), X}), number(1)})),
+        "15.1: (x+1)^3 expandido");
+  check(is_zero_diff(expand(make_mul({make_add({X, number(1)}), make_add({X, number(2)})})),
+                     make_add({make_pow(X, number(2)), make_mul({number(3), X}), number(2)})),
+        "15.1: (x+1)(x+2) expandido");
+  // Fatoracao: prova por expansao (expand(factor(s)) == expand(s)) sobre tabela,
+  // sem pinar a forma fatorada (o motor pode escolher outra fatoracao valida).
+  const std::vector<E> sources = {make_add({make_pow(X, number(2)), number(-1)}),
+                                  make_add({make_pow(X, number(2)), make_mul({number(2), X}), number(1)}),
+                                  make_add({make_pow(X, number(2)), make_mul({number(-2), X}), number(-3)}),
+                                  make_mul({number(2), make_add({X, number(2)})})};
+  for (const E& source : sources)
+    check(is_zero_diff(expand(factor(source)), expand(source)),
+          "15.1: expand(factor(s)) == expand(s)");
+  check(factor(number(0)) == number(0) && factor(number(1)) == number(1) && factor(X) == X,
+        "15.1: factor de 0, 1 e x e' identidade");
+}
+
+void area_algebra_2_powers_rational() {
+  group("area_15.1_algebra_powers_rational");
+  check(simplify(make_pow(make_pow(X, number(2)), number(3))) == make_pow(X, number(6)),
+        "15.1: (x^2)^3 simplifica para x^6");
+  check(simplify(make_mul({make_pow(X, number(2)), make_pow(X, number(3))})) == make_pow(X, number(5)),
+        "15.1: x^2 * x^3 simplifica para x^5");
+  const std::vector<E> table = {make_pow(make_pow(X, number(2)), number(3)),
+                                make_mul({make_pow(X, number(2)), make_pow(X, number(3))}),
+                                make_pow(make_add({X, number(1)}), number(2))};
+  for (const E& expr : table)
+    check(simplify(simplify(expr)) == simplify(expr), "15.1: simplify e' idempotente na tabela");
+  const E joined = together(make_add({make_pow(X, number(-1)), make_pow(symbol("y"), number(-1))}));
+  const E expected = make_mul({make_add({X, symbol("y")}),
+                               make_pow(make_mul({X, symbol("y")}), number(-1))});
+  check(is_zero_expr(make_add({joined, make_mul({number(-1), expected})})),
+        "15.1: together(1/x + 1/y) == (x+y)/(xy)");
+  const E i = complex_number(number(0), number(1));
+  check(is_zero_expr(make_add({complex_expand(make_mul({i, i})), number(1)})),
+        "15.1: i^2 = -1 em expressao complexa");
+}
+
+int symmath_suite_area_algebra() {
+  area_algebra_1_expand_factor();
+  area_algebra_2_powers_rational();
+  return report("area_15.1_algebra OK");
+}
+
+void area_differential_1_rules() {
+  group("area_15.2_differential_rules");
+  check(is_zero_diff(differentiate(make_pow(X, number(3)), X), make_mul({number(3), make_pow(X, number(2))})),
+        "15.2: d/dx x^3 = 3x^2");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Sin, {X}), X), make_fn(FnKind::Cos, {X})),
+        "15.2: d/dx sin(x) = cos(x)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Exp, {X}), X), make_fn(FnKind::Exp, {X})),
+        "15.2: d/dx exp(x) = exp(x)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Log, {X}), X), make_pow(X, number(-1))),
+        "15.2: d/dx log(x) = 1/x");
+  // Regra do produto e da cadeia.
+  check(is_zero_diff(differentiate(make_mul({X, make_fn(FnKind::Sin, {X})}), X),
+                     make_add({make_fn(FnKind::Sin, {X}), make_mul({X, make_fn(FnKind::Cos, {X})})})),
+        "15.2: produto: d/dx (x sin x) = sin x + x cos x");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Sin, {make_pow(X, number(2))}), X),
+                     make_mul({number(2), X, make_fn(FnKind::Cos, {make_pow(X, number(2))})})),
+        "15.2: cadeia: d/dx sin(x^2) = 2x cos(x^2)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Exp, {make_mul({number(2), X})}), X),
+                     make_mul({number(2), make_fn(FnKind::Exp, {make_mul({number(2), X})})})),
+        "15.2: cadeia: d/dx exp(2x) = 2 exp(2x)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::Log, {make_pow(X, number(2))}), X),
+                     make_mul({number(2), make_pow(X, number(-1))})),
+        "15.2: composta: d/dx log(x^2) = 2/x");
+  check(is_zero_diff(differentiate(make_mul({X, make_fn(FnKind::Exp, {X})}), X),
+                     make_mul({make_add({X, number(1)}), make_fn(FnKind::Exp, {X})})),
+        "15.2: produto+cadeia: d/dx (x e^x) = (x+1) e^x");
+}
+
+void area_differential_2_integral_and_sum() {
+  group("area_15.2_differential_integral_sum");
+  const E t = symbol("t"), y = symbol("y");
+  check(expr_equal(simplify(differentiate(integral_term(make_pow(t, number(2)), t, number(0), y), y)),
+                   make_pow(y, number(2))),
+        "15.2: Leibniz: d/da int_0^a t^2 dt = a^2");
+  check(expr_equal(differentiate(integral_term(make_pow(t, number(2)), t, number(0), number(1)), X),
+                   number(0)),
+        "15.2: integral com bordas constantes e' constante");
+  // Somatorio: forma fechada de sum_{k=1}^n k, depois derivada da forma fechada.
+  const E n = symbol("n"), k = symbol("k");
+  const SumOutcome sum = evaluate_sum(k, k, number(1), n);
+  const E closed = make_mul({n, make_add({n, number(1)}), rational(1, 2)});
+  check(sum.resolved() && equivalent(sum.value, closed), "15.2: sum_{k=1}^n k = n(n+1)/2");
+  // (2n+1)/2 == n + 1/2: simplify devolve exatamente essa forma coletada.
+  check(expr_equal(simplify(differentiate(closed, n)), make_add({n, rational(1, 2)})),
+        "15.2: derivada da forma fechada do somatorio = (2n+1)/2");
+  check(is_zero_diff(differentiate(make_add({make_fn(FnKind::Sin, {X}), make_pow(X, number(3))}), X),
+                     make_add({make_fn(FnKind::Cos, {X}), make_mul({number(3), make_pow(X, number(2))})})),
+        "15.2: derivada termo a termo de soma de funcoes");
+}
+
+int symmath_suite_area_differential() {
+  area_differential_1_rules();
+  area_differential_2_integral_and_sum();
+  return report("area_15.2_differential OK");
+}
+
+void area_integral_1_families() {
+  group("area_15.3_integral_families");
+  integrate_verified(make_pow(X, number(2)), "15.3: int x^2");
+  integrate_verified(make_fn(FnKind::Sin, {X}), "15.3: int sin(x)");
+  integrate_verified(make_fn(FnKind::Cos, {X}), "15.3: int cos(x)");
+  integrate_verified(make_fn(FnKind::Exp, {X}), "15.3: int exp(x)");
+  integrate_verified(make_fn(FnKind::Exp, {make_mul({number(-1), X})}), "15.3: int exp(-x)");
+}
+
+void area_integral_2_definite_and_substitution() {
+  group("area_15.3_integral_definite_substitution");
+  const IntegrationResult definite = integrate_definite(make_pow(X, number(2)), IteratedRange{X, number(0), number(1)});
+  check(definite.resolved() && is_zero_diff(definite.value, rational(1, 3)),
+        "15.3: int_0^1 x^2 dx = 1/3");
+  // Consistencia indefinida <-> definida: F(1) - F(0) == integral definida.
+  const IntegrationResult indefinite = integrate(make_pow(X, number(2)), X);
+  check(indefinite.resolved(), "15.3: primitiva de x^2 resolvida");
+  if (indefinite.resolved())
+    check(is_zero_diff(make_add({substitute(indefinite.value, X, number(1)),
+                                 make_mul({number(-1), substitute(indefinite.value, X, number(0))})}),
+                       definite.value),
+          "15.3: F(1)-F(0) reproduz a integral definida");
+  integrate_verified(make_fn(FnKind::Cos, {make_mul({number(2), X})}), "15.3: substituicao int cos(2x)");
+  integrate_verified(make_mul({number(2), X, make_fn(FnKind::Exp, {make_pow(X, number(2))})}),
+                     "15.3: substituicao int 2x exp(x^2)");
+}
+
+int symmath_suite_area_integral() {
+  area_integral_1_families();
+  area_integral_2_definite_and_substitution();
+  return report("area_15.3_integral OK");
+}
+
+void area_linear_1_construction_product() {
+  group("area_15.4_linear_construction_product");
+  const Matrix A = mat_of({{number(1), number(2)}, {number(3), number(4)}});
+  const Matrix B = mat_of({{number(5), number(6)}, {number(7), number(8)}});
+  check(expr_equal(value_of(value_of(matrix_add(A, B)).at(1, 1)), number(6)) &&
+            expr_equal(value_of(value_of(matrix_add(A, B)).at(2, 2)), number(12)),
+        "15.4: soma de matrizes elemento a elemento");
+  check(expr_equal(value_of(value_of(matrix_sub(B, A)).at(1, 2)), number(4)) &&
+            expr_equal(value_of(value_of(matrix_sub(B, A)).at(2, 1)), number(4)),
+        "15.4: subtracao de matrizes");
+  const Matrix AB = value_of(matmul(A, B));
+  check(expr_equal(value_of(AB.at(1, 1)), number(19)) && expr_equal(value_of(AB.at(1, 2)), number(22)) &&
+            expr_equal(value_of(AB.at(2, 1)), number(43)) && expr_equal(value_of(AB.at(2, 2)), number(50)),
+        "15.4: A*B = [[19,22],[43,50]]");
+  const Matrix AI = value_of(matmul(A, value_of(Matrix::identity(2))));
+  check(expr_equal(value_of(AI.at(1, 1)), number(1)) && expr_equal(value_of(AI.at(2, 2)), number(4)),
+        "15.4: A*I = A");
+}
+
+void area_linear_2_determinant_transpose_trace() {
+  group("area_15.4_linear_determinant_transpose_trace");
+  const DetResult det = determinant(mat_of({{number(2), number(1)}, {number(1), number(3)}}));
+  check(!det.failed() && expr_equal(det.value, number(5)), "15.4: det [[2,1],[1,3]] = 5");
+  const DetResult singular = determinant(mat_of({{number(1), number(1)}, {number(2), number(2)}}));
+  check(!singular.failed() && expr_equal(singular.value, number(0)), "15.4: det singular = 0");
+  const DetResult swap = determinant(mat_of({{number(0), number(1)}, {number(1), number(0)}}));
+  check(!swap.failed() && expr_equal(swap.value, number(-1)), "15.4: det com troca de linha = -1");
+  const Matrix A = mat_of({{number(1), number(2)}, {number(3), number(4)}});
+  const Matrix B = mat_of({{number(5), number(6)}, {number(7), number(8)}});
+  check(expr_equal(value_of(A.transpose().at(1, 2)), number(3)) &&
+            expr_equal(value_of(A.transpose().at(2, 1)), number(2)), "15.4: transposta troca linhas/colunas");
+  const Matrix lhs = value_of(matmul(B.transpose(), A.transpose()));
+  const Matrix rhs = value_of(matmul(A, B)).transpose();
+  check(expr_equal(value_of(lhs.at(1, 1)), value_of(rhs.at(1, 1))) &&
+            expr_equal(value_of(lhs.at(2, 1)), value_of(rhs.at(2, 1))) &&
+            expr_equal(value_of(lhs.at(1, 2)), value_of(rhs.at(1, 2))),
+        "15.4: (AB)^T = B^T A^T");
+  check(equivalent(value_of(trace(A)), number(5)), "15.4: trace [[1,2],[3,4]] = 5");
+  const E a = symbol("a"), d = symbol("d");
+  check(equivalent(value_of(trace(mat_of({{a, number(1)}, {number(2), d}}))),
+                   make_add({a, d})),
+        "15.4: trace simbolico = a + d");
+}
+
+void area_linear_3_inverse() {
+  group("area_15.4_linear_inverse");
+  const Matrix A = mat_of({{number(2), number(1)}, {number(1), number(3)}});
+  const InverseResult inv = inverse(A);
+  check(!inv.failed() && inv.status == MatrixStatus::Invertible, "15.4: inverse de [[2,1],[1,3]]");
+  if (inv.failed() || inv.status != MatrixStatus::Invertible) return;
+  check(expr_equal(value_of(inv.value.at(1, 1)), rational(3, 5)) &&
+            expr_equal(value_of(inv.value.at(1, 2)), rational(-1, 5)) &&
+            expr_equal(value_of(inv.value.at(2, 1)), rational(-1, 5)) &&
+            expr_equal(value_of(inv.value.at(2, 2)), rational(2, 5)),
+        "15.4: inversa = (1/5)[[3,-1],[-1,2]]");
+  const Matrix AI = value_of(matmul(A, inv.value));
+  const Matrix IA = value_of(matmul(inv.value, A));
+  check(expr_equal(value_of(AI.at(1, 1)), number(1)) && expr_equal(value_of(AI.at(1, 2)), number(0)) &&
+            expr_equal(value_of(AI.at(2, 1)), number(0)) && expr_equal(value_of(AI.at(2, 2)), number(1)) &&
+            expr_equal(value_of(IA.at(1, 1)), number(1)) && expr_equal(value_of(IA.at(2, 2)), number(1)),
+        "15.4: A*A^-1 = I = A^-1*A");
+}
+
+int symmath_suite_area_linear() {
+  area_linear_1_construction_product();
+  area_linear_2_determinant_transpose_trace();
+  area_linear_3_inverse();
+  return report("area_15.4_linear OK");
+}
+
+void area_logic_1_relations_operators() {
+  group("area_15.5_logic_relations_operators");
+  for (int r = static_cast<int>(Relation::Equal); r <= static_cast<int>(Relation::GreaterEqual); ++r) {
+    const Relation rel = static_cast<Relation>(r);
+    check(relation_reverse(relation_reverse(rel)) == rel, "15.5: reverse e' involucao");
+    check(relation_negate(relation_negate(rel)) == rel, "15.5: negate e' involucao");
+    check(relation_from_expression(relation_to_expression(rel, X, number(0)).value_or(Expression())) == rel,
+          "15.5: ponte relacao <-> AST volta a relacao");
+  }
+  const E sys_and = cond_and({cond_less(X, number(3)), cond_greater(X, number(-3))});
+  const auto parsed_and = system_from_expression(sys_and);
+  check(parsed_and && parsed_and->op == LogicalOperator::And && parsed_and->constraints.size() == 2,
+        "15.5: cond_and vira sistema AND com 2 constraints");
+  const auto back = system_to_expression(*parsed_and);
+  check(back && expr_equal(*back, sys_and), "15.5: sistema AND volta ao AST identico");
+  const E sys_or = cond_or({cond_less(X, number(0)), cond_greater(X, number(0))});
+  const auto parsed_or = system_from_expression(sys_or);
+  check(parsed_or && parsed_or->op == LogicalOperator::Or, "15.5: cond_or vira sistema OR");
+  check(logic_op_of(cond_not(cond_less(X, number(0)))) == RelationKind::Not,
+        "15.5: cond_not projeta para RelationKind::Not");
+}
+
+void area_logic_2_evaluation_piecewise() {
+  group("area_15.5_logic_evaluation_piecewise");
+  const auto bind = [](const E& from, const E& to) {
+    return std::vector<Replacement>{Replacement{from, to}};
+  };
+  const E k = symbol("k");
+  const E ineq = cond_greater(make_add({make_mul({number(2), k}), number(1)}), number(0));
+  check(verify_relation(ineq, bind(k, rational(-1, 4))).verdict == RelationVerdict::True_ &&
+            verify_relation(ineq, bind(k, rational(-1, 4))).exact,
+        "15.5: 2k+1>0 em k=-1/4 => True exato");
+  check(verify_relation(ineq, bind(k, rational(-1, 2))).verdict == RelationVerdict::False_ &&
+            verify_relation(ineq, bind(k, rational(-1, 2))).exact,
+        "15.5: 2k+1>0 na fronteira k=-1/2 => False exato");
+  check(verify_relation(cond_greater(make_fn(FnKind::Sin, {make_mul({constant("pi"), rational(1, 6)})}),
+                                     number(0)),
+                        {}).verdict == RelationVerdict::True_,
+        "15.5: sin(pi/6)>0 => True");
+  check(verify_relation(cond_geq(X, X), {}).verdict == RelationVerdict::True_ &&
+            verify_relation(cond_greater(X, X), {}).verdict == RelationVerdict::False_,
+        "15.5: x>=x reflexiva; x>x irreflexiva");
+  check(verify_relation(cond_greater(k, Y), {}).verdict == RelationVerdict::Undecided,
+        "15.5: lados simbolicos sem prova => Undecided (sem palpite)");
+  check(sign_of(make_pow(X, number(2))) == Sign::NonNegative && sign_of(make_fn(FnKind::Exp, {X})) == Sign::Positive &&
+            sign_of(X) == Sign::Unknown,
+        "15.5: sign analysis: x^2>=0, exp>0, x desconhecido");
+  // Piecewise: distribuicao por piecewise_expand e' a "simplificacao condicional".
+  const E abs_pw = piecewise({cond_greater(X, number(0)), X, cond_leq(X, number(0)), make_mul({number(-1), X})});
+  check(piecewise_expand(make_mul({number(2), abs_pw})) ==
+            piecewise({cond_greater(X, number(0)), make_mul({number(2), X}),
+                       cond_leq(X, number(0)), make_mul({number(-2), X})}),
+        "15.5: 2*|x| piecewise_expand distribui o escalar");
+  check(expr_equal(substitute(abs_pw, X, number(2)),
+                   piecewise({cond_greater(number(2), number(0)), number(2),
+                              cond_leq(number(2), number(0)), make_mul({number(-1), number(2)})})),
+        "15.5: substituicao em Piecewise desce nas condicoes/ramos");
+}
+
+int symmath_suite_area_logic() {
+  area_logic_1_relations_operators();
+  area_logic_2_evaluation_piecewise();
+  return report("area_15.5_logic OK");
+}
+
+void area_complex_1_projections_conjugation() {
+  group("area_15.6_complex_projections_conjugation");
+  check(is_complex_number(complex_number(X, Y)) && expr_equal(complex_real_part(complex_number(X, Y)).value_or(Expression()), X) &&
+            expr_equal(complex_imaginary_part(complex_number(X, Y)).value_or(Expression()), Y),
+        "15.6: Re/Im de complexo simbolico projetam as partes");
+  const std::vector<std::pair<long long, long long>> table = {{3, 4}, {1, 1}, {-2, 5}, {5, 0}};
+  for (const auto& [a, b] : table) {
+    const E z = complex_number(number(a), number(b));
+    const auto conj = complex_conjugate(z);
+    // b == 0 colapsa para o racional a (REP01), logo a involucao vale na
+    // forma colapsada; para b != 0 conj(conj(z)) volta ao Complex original.
+    check(conj.has_value() &&
+              (b == 0 ? expr_equal(*conj, number(a))
+                      : expr_equal(complex_conjugate(*conj).value_or(Expression()), z)),
+          "15.6: conj(conj(z)) = z");
+    check(expr_equal(complex_real_part(z).value_or(Expression()), number(a)) &&
+              expr_equal(complex_imaginary_part(z).value_or(Expression()), number(b)),
+          "15.6: Re/Im de literal recuperam a,b");
+  }
+  check(expr_equal(complex_abs(complex_number(number(3), number(4))).value_or(Expression()), number(5)),
+        "15.6: |3+4i| = 5");
+  check(expr_equal(complex_abs(complex_number(number(1), number(1))).value_or(Expression()),
+                   make_pow(number(2), rational(1, 2))),
+        "15.6: |1+i| = sqrt(2)");
+}
+
+void area_complex_2_products_powers_roots() {
+  group("area_15.6_complex_products_powers_roots");
+  for (const auto& [a, b] : std::vector<std::pair<long long, long long>>{{3, 4}, {1, 1}, {2, -1}}) {
+    const E z = complex_number(number(a), number(b));
+    check(expr_equal(complex_expand(make_pow(z, number(2))),
+                     complex_number(number(a * a - b * b), number(2 * a * b))),
+          "15.6: (a+bi)^2 = (a^2-b^2) + 2ab i");
+    const auto conj = complex_conjugate(z);
+    check(complex_expand(make_mul({z, *conj})).try_rational().has_value() &&
+              *complex_expand(make_mul({z, *conj})).try_rational() == Rational{a * a + b * b},
+          "15.6: z*conj(z) = a^2+b^2");
+    check(is_zero_diff(complex_expand(make_add({z, *conj})), number(2 * a)),
+          "15.6: z + conj(z) = 2a (simplificacao)");
+  }
+  check(expr_equal(complex_expand(make_pow(complex_number(number(1), number(1)), number(2))),
+                   complex_number(number(0), number(2))),
+        "15.6: (1+i)^2 = 2i (raiz/potencia)");
+}
+
+int symmath_suite_area_complex() {
+  area_complex_1_projections_conjugation();
+  area_complex_2_products_powers_roots();
+  return report("area_15.6_complex OK");
+}
+
 }  // namespace
 
 int symmath_suite_physics_workflow() {
@@ -198,3 +545,13 @@ int symmath_suite_physics_workflow() {
 }
 
 SYM_MATH_REGISTER("physics_workflow", "physics_workflow", symmath_suite_physics_workflow)
+
+// T-04: suites por area (docs/nodes_passo2.md §15.1-15.6), todas sob a familia
+// "physics_workflow" para o ctest atual (filtro por familia) executa-las sem
+// mudanca de CMakeLists; separacao em alvos proprios e' trabalho do lead.
+SYM_MATH_REGISTER("area_15.1_algebra", "physics_workflow", symmath_suite_area_algebra)
+SYM_MATH_REGISTER("area_15.2_differential", "physics_workflow", symmath_suite_area_differential)
+SYM_MATH_REGISTER("area_15.3_integral", "physics_workflow", symmath_suite_area_integral)
+SYM_MATH_REGISTER("area_15.4_linear", "physics_workflow", symmath_suite_area_linear)
+SYM_MATH_REGISTER("area_15.5_logic", "physics_workflow", symmath_suite_area_logic)
+SYM_MATH_REGISTER("area_15.6_complex", "physics_workflow", symmath_suite_area_complex)

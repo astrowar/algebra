@@ -10,6 +10,9 @@
  *                              exit 0 em sucesso, 1 em falha de avaliacao).
  *                              -c e --script sao MUTUAMENTE EXCLUSIVOS (exit 2).
  *   smu_adapter --selftest     script fixo com verificacoes; exit!=0 em falha
+ *   smu_adapter --help         uso e codigos de saida; exit 0
+ *   smu_adapter --version      versao/rev; exit 0
+ *   -c/--script sem argumento  erro nomeado; exit 2 (antes caia no REPL)
  *
  * Portabilidade: em plataforma nova troque apenas fgets/printf daqui; o nucleo
  * continua sem stdio. */
@@ -347,6 +350,33 @@ static int run_doctor(const char* argv0) {
   }  return 0;
 }
 
+/* Modo --help: uso dos modos que main() reconhece, em stdout, exit 0.
+ * So argv[1] (como --selftest/--doctor): -c/--script em qualquer
+ * posicao tem precedencia, e --probe continua sendo flag do REPL. */
+static int run_help(void) {
+  printf("sm-ui -- uso\n");
+  printf("  smu                        REPL interativo (linhas do stdin)\n");
+  printf("  smu -c \"codigo\"          executa codigo e sai (exit 0 sucesso, 1 falha de avaliacao)\n");
+  printf("  smu --script arquivo       executa as linhas de arquivo e sai (exit 2 se abrir falhar)\n");
+  printf("  smu --selftest             script fixo de verificacoes\n");
+  printf("  smu --doctor               diagnostico do ambiente de entrada\n");
+  printf("  smu --probe                REPL com registro de bytes brutos em stderr\n");
+  printf("  smu --help                 este uso\n");
+  printf("  smu --version              versao/rev\n");
+  printf("  -c e --script sao mutuamente exclusivos (exit 2); -c/--script sem argumento tambem eh exit 2.\n");
+  return 0;
+}
+
+/* Modo --version: versao + rev quando o build a carimbou (SMU_REV). */
+static int run_version(void) {
+  if (SMU_REV[0] != '\0') {
+    printf("sm-ui 0.1 (rev %s)\n", SMU_REV);
+  } else {
+    printf("sm-ui 0.1\n");
+  }
+  return 0;
+}
+
 /* REPL interativo via editor de linha do nucleo. */
 static int run_repl(int argc, char** argv) {
   sm_engine eng;
@@ -494,16 +524,31 @@ int main(int argc, char** argv) {
   int arg_i;
   int want_script = 0;
   int want_c = 0;
+  const char* missing_arg = NULL;
   const char* script_file = NULL;
   const char* c_code = NULL;
   for (arg_i = 1; arg_i < argc; arg_i++) {
-    if (strcmp(argv[arg_i], "--script") == 0 && arg_i + 1 < argc) {
-      want_script = 1;
-      script_file = argv[++arg_i];
-    } else if (strcmp(argv[arg_i], "-c") == 0 && arg_i + 1 < argc) {
-      want_c = 1;
-      c_code = argv[++arg_i];
+    if (strcmp(argv[arg_i], "--script") == 0) {
+      if (arg_i + 1 < argc) {
+        want_script = 1;
+        script_file = argv[++arg_i];
+      } else if (missing_arg == NULL) {
+        missing_arg = "--script";
+      }
+    } else if (strcmp(argv[arg_i], "-c") == 0) {
+      if (arg_i + 1 < argc) {
+        want_c = 1;
+        c_code = argv[++arg_i];
+      } else if (missing_arg == NULL) {
+        missing_arg = "-c";
+      }
     }
+  }
+  /* -c/--script sem argumento: erro nomeado, exit 2 — antes a guarda
+   * `arg_i + 1 < argc` deixava o comando cair no REPL e ler o stdin. */
+  if (missing_arg != NULL) {
+    fprintf(stderr, "erro[sintaxe] coluna 1: '%s' requer um argumento\n", missing_arg);
+    return 2;
   }
   /* Precedencia DECIDIDA e registrada: -c e --script sao mutuamente exclusivos
    * (erro nomeado, exit 2) - silenciar uma das duas esconderia intencao. */
@@ -524,6 +569,12 @@ int main(int argc, char** argv) {
   }
   if (argc >= 2 && strcmp(argv[1], "--doctor") == 0) {
     return run_doctor(argv[0]);
+  }
+  if (argc >= 2 && strcmp(argv[1], "--help") == 0) {
+    return run_help();
+  }
+  if (argc >= 2 && strcmp(argv[1], "--version") == 0) {
+    return run_version();
   }
   return run_repl(argc, argv);
 }
