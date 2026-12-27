@@ -288,6 +288,29 @@ void scenario_subs() {
   // canônico é Mul(a,a,b,b) — substituindo a*b duas vezes, não-sobreposto.
   check(equiv(simplify(substitute(parse("a*b*a*b"), parse("a*b"), symbol("K"))), parse("K^2")),
         "[C-F11] (a*b*a*b).subs(a*b, K) == K^2 (todas as ocorrências)");
+  // [C-F12] Substituição por nome de função (FnKind): exp(pi).subs(exp, sin).
+  check(equiv(substitute(exp(constant("pi")), FnKind::Exp, FnKind::Sin), sin(constant("pi"))),
+        "[C-F12] exp(pi).subs(exp, sin) == sin(pi)");
+  check(equiv(substitute(parse("cos(exp(x))"), FnKind::Exp, FnKind::Sin), parse("cos(sin(x))")),
+        "[C-F12] cos(exp(x)).subs(exp, sin) == cos(sin(x)) (recursivo)");
+  // [C-F14] Ceiling de literais racionais (par de Floor).
+  check(equiv(simplify(ceiling(rational(7, 2))), number(4)), "[C-F14] ceiling(7/2) == 4");
+  check(equiv(simplify(ceiling(rational(-7, 2))), number(-3)), "[C-F14] ceiling(-7/2) == -3");
+  check(equiv(simplify(ceiling(number(3))), number(3)), "[C-F14] ceiling(3) == 3");
+  // [C-F14] exp/log em Q(i)·π (Euler só quando sin e cos fecham nas tabelas).
+  check(equiv(simplify(exp(make_mul({constant("I"), constant("pi")}))), number(-1)),
+        "[C-F14] exp(I·π) == -1");
+  check(equiv(simplify(exp(make_mul({constant("I"), make_mul({rational(1, 2), constant("pi")})}))),
+              constant("I")),
+        "[C-F14] exp(I·π/2) == I");
+  check(equiv(simplify(make_fn(FnKind::Log, {number(-1)})), make_mul({constant("I"), constant("pi")})),
+        "[C-F14] log(-1) == I·π (ramo principal)");
+  check(equiv(simplify(make_fn(FnKind::Log, {constant("I")})),
+              make_mul({constant("I"), make_mul({rational(1, 2), constant("pi")})})),
+        "[C-F14] log(I) == I·π/2 (ramo principal)");
+  check(!expr_equal(simplify(exp(make_mul({constant("I"), make_mul({rational(1, 3), constant("pi")})}))),
+                    number(-1)),
+        "[C-F14] exp(I·π/3) permanece (sin π/3 é radical vetoado DEC-65)");
   check(equiv(simplify(substitute(parse("a*a*b"), parse("a*b"), symbol("K"))), parse("K*a")),
         "[C-F11] (a*a*b).subs(a*b, K) == K*a (uma ocorrência não-sobreposta)");
   check(equiv(substitute(parse("2*a"), number(2), number(3)), parse("3*a")),

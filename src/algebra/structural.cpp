@@ -496,6 +496,37 @@ Expression substitute(const Expression& expression, const Expression& from,
   return substitute(expression, {Replacement{from, to}});
 }
 
+namespace {
+// [C-F12] Troca de cabeça FnKind: recursão local que preserva argumentos e
+// respeita Hold/Inactive/RootOf (inércia, como replace_deep).
+Expression substitute_kind_tree(const Expression& expression, FnKind from, FnKind to) {
+  if (expression.is_null() || from == to) return expression;
+  if (is_any_of(expression.type(), EvaluationNodeType::Hold, EvaluationNodeType::Inactive) ||
+      is_kind(expression.type(), AlgebraicNodeType::RootOf))
+    return expression;
+  if (ast_arg_count(expression) == 0) return expression;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const Expression child = ast_arg_at(expression, i);
+    const Expression next = substitute_kind_tree(child, from, to);
+    changed = changed || next != child;
+    children.push_back(next);
+  }
+  Expression result = changed ? Expression(rebuild_node(expression, children, "substitute"))
+                              : expression;
+  if (result.type() == identity_of(FunctionalNodeType::Fn) && result.fn_kind() == from &&
+      result.fn_kind() != FnKind::None)
+    return make_fn(to, children);
+  return result;
+}
+}  // namespace
+
+Expression substitute(const Expression& expression, FnKind from, FnKind to) {
+  if (from == FnKind::None || to == FnKind::None) return expression;
+  return substitute_kind_tree(expression, from, to);
+}
+
 /**
  * @details Avalia um alvo aplicando uma substituição por vez preservando posições.
  * @param target Alvo avaliado.

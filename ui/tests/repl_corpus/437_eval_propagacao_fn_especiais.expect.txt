@@ -53,7 +53,7 @@ x = 1[exato] 1
 eval(exp(x))[exato] e
 eval(exp(-x))[exato] exp(-1)
 eval(log(x))[exato] 0
-eval(log(-x))[exato] log(-1)
+eval(log(-x))[exato] I * pi
 eval(sin(x))[exato] sin(1)
 eval(sin(-x))[exato] sin(-1)
 eval(cos(x))[exato] cos(1)
@@ -98,7 +98,7 @@ eval(cosh(-x))[exato] cosh(-2)
 x = -1[exato] -1
 eval(exp(x))[exato] exp(-1)
 eval(exp(-x))[exato] e
-eval(log(x))[exato] log(-1)
+eval(log(x))[exato] I * pi
 eval(log(-x))[exato] 0
 eval(sin(x))[exato] sin(-1)
 eval(sin(-x))[exato] sin(1)
@@ -236,8 +236,8 @@ eval(cosh(-x))[exato] cosh(-e)
 x = I[exato] I
 eval(exp(x))[exato] exp(I)
 eval(exp(-x))[exato] exp(-I)
-eval(log(x))[exato] log(I)
-eval(log(-x))[exato] log(-I)
+eval(log(x))[exato] 1/2 * I * pi
+eval(log(-x))[exato] -1/2 * I * pi
 eval(sin(x))[exato] sin(I)
 eval(sin(-x))[exato] sin(-I)
 eval(cos(x))[exato] cos(I)

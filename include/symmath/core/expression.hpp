@@ -162,6 +162,9 @@ enum class FnKind {
   // zeta_deriv(1, u)·u'); k=0 dobra para zeta(s) na fábrica. Numérico: k=1 via
   // derivada da Euler–Maclaurin (fn_double_2arg); k>=2 fora da fatia.
   ZetaDeriv,
+  // [CEILING] APPEND-ONLY: Ceiling(x) — teto de x (par simétrico de Floor).
+  // Dobra de literais racionais no mesmo sítio de Floor (simplify_candidate).
+  Ceiling,
   // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
   // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
 };
@@ -1341,6 +1344,11 @@ SYMMATH_API Expression erf(const Expression& x);
  * @param x Argumento da função.
  */
 SYMMATH_API Expression floor(const Expression& x);
+/**
+ * @details Constrói o nó Fn ceiling sem avaliar.
+ * @param x Argumento da função.
+ */
+SYMMATH_API Expression ceiling(const Expression& x);
 /**
  * @details Constrói o nó Fn sign sem avaliar.
  * @param x Argumento da função.

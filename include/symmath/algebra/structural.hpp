@@ -108,6 +108,18 @@ SYMMATH_API Expression substitute(const Expression& expression, const Expression
                       const Expression& to);
 
 /**
+ * @details Substitui a cabeça de todos os nós FnKind::from por FnKind::to,
+ * preservando os argumentos (recursivamente reescritos). Sem novo motor:
+ * `exp(pi).subs(exp, sin)` troca a cabeça sem avaliar. Hold/Inactive e
+ * RootOf permanecem intactos (mesma disciplina de `replace_deep`).
+ * @param expression Expressão percorrida.
+ * @param from Cabeça origem.
+ * @param to Cabeça destino.
+ * @return Expressão com as cabeças trocadas; entrada preservada quando from == to.
+ */
+SYMMATH_API Expression substitute(const Expression& expression, FnKind from, FnKind to);
+
+/**
  * @details Substitui em uma expressão guardada propagando as condições de domínio.
  * @param guarded Expressão acompanhada de condições.
  * @param replacements Substituições aplicadas.

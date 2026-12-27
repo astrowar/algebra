@@ -554,6 +554,59 @@ bool match(const Expression& expression, const Pattern& pattern) {
   return match_with_bindings(expression, pattern).matched();
 }
 
+// [L-FLAT] Casamento AC: backtracking de multiconjunto. Cada parte do padrão
+// consome um argumento distinto; bindings via trial (consistência preservada).
+namespace {
+bool match_flat_parts(const std::vector<Expression>& args, const std::vector<bool>& used,
+                      const std::vector<Pattern>& parts, std::size_t part_idx,
+                      Bindings& bindings) {
+  if (part_idx == parts.size())
+    return std::all_of(used.begin(), used.end(), [](bool u) { return u; });
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (used[i]) continue;
+    Bindings trial = bindings;
+    std::vector<bool> next_used = used;
+    next_used[i] = true;
+    if (match_node(args[i], parts[part_idx], trial) &&
+        match_flat_parts(args, next_used, parts, part_idx + 1, trial)) {
+      bindings = std::move(trial);
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
+std::optional<MatchResult> match_flat(const Expression& expression, const Pattern& pattern) {
+  if (expression.is_null() || pattern.kind != PatternKind::Headed) return std::nullopt;
+  const bool is_add = expression.type() == identity_of(AlgebraicNodeType::Add);
+  const bool is_mul = expression.type() == identity_of(AlgebraicNodeType::Mul);
+  const std::string_view head = pattern.name.text();
+  if (!((is_add && head == "add") || (is_mul && head == "mul"))) return std::nullopt;
+  if (expression.args().size() != pattern.parts.size()) return std::nullopt;
+  Bindings bindings;
+  if (!match_flat_parts(expression.args(), std::vector<bool>(expression.args().size(), false),
+                        pattern.parts, 0, bindings))
+    return std::nullopt;
+  return MatchResult::made_from(std::move(bindings));
+}
+
+namespace {
+void replace_list_walk(const Expression& expression, const Pattern& pattern,
+                       std::vector<MatchResult>& out) {
+  if (expression.is_null()) return;
+  if (const MatchResult found = match_with_bindings(expression, pattern); found.matched())
+    out.push_back(found);
+  for (const Expression& child : expression.args()) replace_list_walk(child, pattern, out);
+}
+}  // namespace
+
+std::vector<MatchResult> replace_list(const Expression& expression, const Pattern& pattern) {
+  std::vector<MatchResult> out;
+  replace_list_walk(expression, pattern, out);
+  return out;
+}
+
 // Variante consultiva: mesma semântica de match, com os predicados do padrão avaliados.
 bool match_q(const Expression& expression, const Pattern& pattern) {
   return match_with_bindings(expression, pattern).matched();

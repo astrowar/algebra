@@ -175,6 +175,39 @@ void test_satisfying_and_conditional() {
         "conditional recusa quando o predicado falha");
 }
 
+// [L-FLAT] Casamento AC (Flat/Orderless) opt-in + ReplaceList (todos os matches).
+void test_match_flat_e_replace_list() {
+  // add(b, a) casa headed(add, {x_, y_}) por permutação (match() estrutural não casa).
+  const Pattern add_xy = headed(X("add"), {variable(X()), variable(X("y"))});
+  const auto flat = match_flat(make_add({B(), A()}), add_xy);
+  check(flat.has_value() && bound_eq(*flat, "x", B()) && bound_eq(*flat, "y", A()),
+        "L-FLAT: match_flat casa add(b,a) contra add{x_,y_} por permutação");
+  // mul com argumento literal: backtracking respeita a ordem do literal.
+  const Pattern mul_x2 = headed(X("mul"), {variable(X()), literal(number(2))});
+  const auto flat_mul = match_flat(make_mul({number(2), A()}), mul_x2);
+  check(flat_mul.has_value() && bound_eq(*flat_mul, "x", A()),
+        "L-FLAT: match_flat casa mul(2,a) contra mul{x_,2} (literal no segundo)");
+  // Prova de permutação real: make_add canonicaliza (a,b); o literal b à frente
+  // falha na ordem estrutural, mas casa por multiconjunto.
+  const Pattern add_b_x = headed(X("add"), {literal(B()), variable(X())});
+  check(!match(make_add({A(), B()}), add_b_x),
+        "L-FLAT: match() estrutural exige literal(b) primeiro (sem permutação)");
+  const auto flat_b = match_flat(make_add({A(), B()}), add_b_x);
+  check(flat_b.has_value() && bound_eq(*flat_b, "x", A()),
+        "L-FLAT: match_flat casa add(a,b) contra add{b,x_} (permutação com literal)");
+  check(!match_flat(make_add({A()}), add_xy).has_value(), "L-FLAT: aridade exata (add com 1 argumento não casa)");
+  check(!match_flat(make_add({A(), B()}), headed(X("mul"), {variable(X()), variable(X("y"))})).has_value(),
+        "L-FLAT: cabeça add não casa padrão mul");
+  // ReplaceList: todos os matches em pré-ordem (raiz e aninhado).
+  const auto all = replace_list(F({A(), H(B())}), variable(X()));
+  check(all.size() == 4 && bound_eq(all[0], "x", F({A(), H(B())})) &&
+            bound_eq(all[1], "x", A()) && bound_eq(all[2], "x", H(B())) &&
+            bound_eq(all[3], "x", B()),
+        "L-FLAT: replace_list enumera matches em pré-ordem, incluindo aninhados");
+  check(replace_list(make_add({A(), B()}), literal(D())).empty(),
+        "L-FLAT: replace_list vazio quando nenhum nó casa");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -184,6 +217,7 @@ int symmath_suite_engine_patterns() {
   test_longest_shortest();
   test_replace_all_named();
   test_satisfying_and_conditional();
+  test_match_flat_e_replace_list();
   return failures() == 0 ? 0 : 1;
 }
 

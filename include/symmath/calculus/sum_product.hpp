@@ -29,6 +29,10 @@ struct SumRange {
   Expression index;
   Expression lower;
   Expression upper;
+  // [C-F13] APPEND-ONLY: passo entre termos. Nulo (default) = 1, forma atual
+  // byte-a-byte. Só inteiro literal >= 1 com limites inteiros é reindexado
+  // em evaluate_sum_multi; demais formas são recusa nomeada (ausência honesta).
+  Expression step;
 };
 
 /**

@@ -319,6 +319,31 @@ SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const 
  */
 SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);      // predicado
 
+/**
+ * @details Casamento AC (associativo-comutativo) de padrões `headed` sobre
+ * `add`/`mul`: as partes do padrão casam como MULTISET contra os argumentos
+ * da expressão (permutação com backtracking, bindings consistentes), em
+ * vez da ordem estrutural de `match_node`. Aridade exata exigida. Opt-in:
+ * não altera `match`/`replace_all` (núcleo estrutural intacto). Devolve
+ * nullopt quando o padrão não é `headed(add/mul)` ou a forma foge da fatia.
+ * @param expression Expressão candidata (Add ou Mul).
+ * @param pattern Padrão `headed("add"|"mul", ...)`. 
+ * @return MatchResult casado, ou nullopt fora da fatia / sem casamento AC.
+ */
+SYMMATH_API std::optional<MatchResult> match_flat(const Expression& expression,
+                                                  const Pattern& pattern);
+
+/**
+ * @details Enumera TODOS os casamentos de um padrão na árvore (pré-ordem,
+ * incluindo nós aninhados dentro de um casamento), com as ligações de cada
+ * um — análogo de `ReplaceList` sobre o motor estrutural vigente.
+ * @param expression Expressão percorrida.
+ * @param pattern Padrão a casar.
+ * @return Casamentos encontrados em ordem pré-ordem (vazio quando nenhum).
+ */
+SYMMATH_API std::vector<MatchResult> replace_list(const Expression& expression,
+                                                  const Pattern& pattern);
+
 // ---------------------------------------------------------------------------
 // Regras de reescrita
 // ---------------------------------------------------------------------------

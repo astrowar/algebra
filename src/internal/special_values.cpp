@@ -330,6 +330,56 @@ std::optional<Expression> zeta_value(const Expression& node) {
     return std::nullopt;
 }
 
+// [C-F14] exp(I·q·π) via Euler: cos(qπ) + I·sin(qπ), publicado SOMENTE quando
+// ambas as tabelas de ângulos notáveis fecham (pi_special_value_rule) — os
+// radicais sextos vetoados (DEC-65/DEC-63) seguem ausência honesta.
+std::optional<Expression> exp_imaginary_pi_value(const Expression& arg) {
+  std::vector<Expression> factors =
+      arg.type() == identity_of(AlgebraicNodeType::Mul) ? flatten_mul(arg)
+                                                        : std::vector<Expression>{arg};
+  bool saw_i = false, saw_pi = false;
+  Rational q(1);
+  for (const Expression& factor : factors) {
+    if (const auto lit = factor.try_rational()) {
+      q = canon_rat_mul(q, *lit);
+    } else if (is_constant_named(factor, "I")) {
+      if (saw_i) return std::nullopt;
+      saw_i = true;
+    } else if (is_constant_named(factor, "pi")) {
+      if (saw_pi) return std::nullopt;
+      saw_pi = true;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!saw_i || !saw_pi) return std::nullopt;
+  const Expression angle = make_mul({canon_rat_expr(q), constant("pi")});
+  const auto cos_value = pi_special_value_rule(make_fn(FnKind::Cos, {angle}));
+  const auto sin_value = pi_special_value_rule(make_fn(FnKind::Sin, {angle}));
+  if (!cos_value || !sin_value) return std::nullopt;
+  return make_add({*cos_value, make_mul({constant("I"), *sin_value})});
+}
+
+// [C-F14] Log principal em constantes unitárias: log(−1) = Iπ, log(±I) = ±Iπ/2.
+std::optional<Expression> log_principal_constant_value(const Expression& arg) {
+  const auto i_pi = make_mul({constant("I"), constant("pi")});
+  if (arg.type() == identity_of(NumericNodeType::Rational) && arg.rational_value().is_negative() &&
+      arg.rational_value().numerator() == Integer{-1} && arg.rational_value().denominator() == Integer{1})
+    return i_pi;
+  if (is_constant_named(arg, "I"))
+    return make_mul({constant("I"), make_mul({rational(1, 2), constant("pi")})});
+  if (arg.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(arg) == 2) {
+    const Expression a0 = ast_arg_at(arg, 0), a1 = ast_arg_at(arg, 1);
+    if (is_constant_named(a0, "I") && a1.try_rational() && a1.rational_value().is_negative() &&
+        a1.rational_value().numerator() == Integer{-1})
+      return make_mul({constant("I"), make_mul({rational(-1, 2), constant("pi")})});
+    if (is_constant_named(a1, "I") && a0.try_rational() && a0.rational_value().is_negative() &&
+        a0.rational_value().numerator() == Integer{-1})
+      return make_mul({constant("I"), make_mul({rational(-1, 2), constant("pi")})});
+  }
+  return std::nullopt;
+}
+
 std::optional<Expression> special_value_rule(const Expression& node) {
   // [CAT-C] valores notáveis VIA CATÁLOGO (TRA-11 ≡ TRA-43 fundidos em fn_catalog): o dado
   // (Zero/One em 0, log_at_one) tem UM dono; a lógica de matching permanece aqui uma só vez.
@@ -349,9 +399,12 @@ std::optional<Expression> special_value_rule(const Expression& node) {
       (is_number(arg, 0) || canonically_is(arg, 0)))
     return number(spec->at_zero == internal::NotableAtZero::Zero ? 0 : 1);
   if (node.fn_kind() == FnKind::Exp && is_number(arg, 1)) return euler();  /* exp(1) = e */
+  if (node.fn_kind() == FnKind::Exp)
+    if (const auto v = exp_imaginary_pi_value(arg)) return v;
   if (node.fn_kind() == FnKind::Log) {
     if (spec->log_at_one && (is_number(arg, 1) || canonically_is(arg, 1))) return number(0);
     if (is_constant_named(arg, "e")) return number(1);
+    if (const auto v = log_principal_constant_value(arg)) return v;
   }
   return std::nullopt;
 }

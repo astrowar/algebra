@@ -120,6 +120,13 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
           if (floored > *lit) floored = canon_rat_add(floored, Rational{Integer{-1}});
           return canon_rat_expr(floored);
         }
+        if (base.fn_kind() == FnKind::Ceiling) {
+          // [C-F14] Teto: truncação em direção a 0, +1 quando há fração (lit > trunc).
+          const Integer quotient = lit->numerator() / lit->denominator();  // truncado
+          Rational ceiled{quotient};
+          if (*lit > ceiled) ceiled = canon_rat_add(ceiled, Rational{Integer{1}});
+          return canon_rat_expr(ceiled);
+        }
       }
     }
   }

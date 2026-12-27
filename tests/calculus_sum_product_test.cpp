@@ -402,6 +402,32 @@ static int symmath_suite_calculus_sum_product() {
             harm.value.is_null(),
         "finite_sum 1/k: RefusedOutOfFamily (ausência nomeada)");
   });
+  scenario("cf13_produto_racional_e_step", [] {
+    // [C-F13] Produto racional via cofatores de gamma: ∏(k+1)(k+2) 1..n.
+    const ProductOutcome rat = evaluate_product(
+        make_mul({make_add({K(), number(1)}), make_add({K(), number(2)})}), K(), number(1), symbol("n"));
+    const bool rat_ok = rat.resolved() && equivalent(rat.value, make_mul({
+        gamma(make_add({number(2), symbol("n")})),
+        make_pow(gamma(number(2)), number(-1)),
+        gamma(make_add({number(3), symbol("n")})),
+        make_pow(gamma(number(3)), number(-1))}));
+    check(rat_ok, "C-F13: ∏(k+1)(k+2) 1..n = Γ(n+2)/Γ(2) · Γ(n+3)/Γ(3)");
+    // [C-F13] step em SumRange: Σ k² 0..10 passo 2 = 0+4+16+36+64+100 = 220.
+    SumRange stepped;
+    stepped.index = K();
+    stepped.lower = number(0);
+    stepped.upper = number(10);
+    stepped.step = number(2);
+    const SumOutcome stepped_sum = evaluate_sum_multi(pow(K(), number(2)), {stepped});
+    check(stepped_sum.resolved() && equivalent(stepped_sum.value, number(220)),
+          "C-F13: evaluate_sum_multi com step 2 (k², 0..10) = 220");
+    // step simbólico: recusa nomeada (ausência honesta).
+    SumRange symbolic_step = stepped;
+    symbolic_step.step = symbol("s");
+    check(evaluate_sum_multi(pow(K(), number(2)), {symbolic_step}).failure ==
+              FailureKind::NotSupported,
+          "C-F13: step simbólico ⇒ NotSupported nomeado");
+  });
   scenario("series_convergence_l_ser_conv", [] {
     // [L-SER-CONV] Séries de potências: raio pela razão (interior |x−a| < R).
     const ConvergenceReport xk = series_convergence(pow(X(), K()), K(), X());

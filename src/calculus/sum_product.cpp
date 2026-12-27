@@ -18,6 +18,7 @@ inline constexpr long long kDirectRangeCap = 64;
 #include "internal/trace.hpp"
 
 #include "symmath/algebra/polynomial.hpp"
+#include "symmath/algebra/structural.hpp"  // [C-F13] substitute p/ reindexação de step
 #include "symmath/algebra/rational.hpp"
 #include "symmath/calculus/series.hpp"
 #include "symmath/core/constants.hpp"
@@ -1279,13 +1280,36 @@ SumOutcome evaluate_sum_multi(const Expression& term, const std::vector<SumRange
   }
   Expression current = term;
   for (std::size_t level = 0; level < ranges.size(); ++level) {
-    SumOutcome outcome = evaluate_sum(current, ranges[level].index, ranges[level].lower,
-                                      ranges[level].upper, hypotheses);
+    Expression eff_lower = ranges[level].lower;
+    Expression eff_upper = ranges[level].upper;
+    // [C-F13] step != 1: reindexa k -> lower + (k-1)*step (k = 1..contagem)
+    // apenas com passo e limites inteiros literais; senão, recusa nomeada.
+    if (!ranges[level].step.is_null() &&
+        !(ranges[level].step.try_rational() && ranges[level].step.try_rational()->is_one())) {
+      long long step_v = 0, lo_v = 0, hi_v = 0;
+      const auto step_rat = ranges[level].step.try_rational();
+      if (!step_rat || !step_rat->is_integer() || step_rat->numerator().to_long_long() < 1 ||
+          !int_literal(ranges[level].lower, lo_v) || !int_literal(ranges[level].upper, hi_v)) {
+        SumOutcome refused;
+        refused.failure = FailureKind::NotSupported;
+        return refused;
+      }
+      step_v = step_rat->numerator().to_long_long();
+      const long long count = (hi_v - lo_v) / step_v + 1;
+      current = substitute(current, {Replacement{
+          ranges[level].index,
+          make_add({ranges[level].lower,
+                    make_mul({make_add({ranges[level].index, number(-1)}), number(step_v)})})}});
+      eff_lower = number(1);
+      eff_upper = number(count);
+    }
+    SumOutcome outcome = evaluate_sum(current, ranges[level].index, eff_lower, eff_upper,
+                                      hypotheses);
     if (outcome.status == SumStatus::Divergent) return outcome;
     if (!outcome.resolved()) {
       // Preserva do nível que falhou para fora, envolvendo os intervalos restantes.
-      Expression node = value_of(sum_node(current, ranges[level].index, ranges[level].lower,
-                                 ranges[level].upper));
+      // Com step, a forma preservada usa a faixa reindexada (k = 1..count).
+      Expression node = value_of(sum_node(current, ranges[level].index, eff_lower, eff_upper));
       for (std::size_t outer = level + 1; outer < ranges.size(); ++outer)
         node = value_of(sum_node(node, ranges[outer].index, ranges[outer].lower, ranges[outer].upper));
       return preserved(node);
@@ -1564,6 +1588,66 @@ std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& fo
                                                  make_pow(gamma(canon_rat_expr(start)), number(-1))})));
 }
 
+// [C-F13] Produto racional geral via cofatores de gamma: ∏ ∏_i (k+a_i)^{e_i}
+// = ∏_i (Γ(hi+1+a_i)/Γ(lo+a_i))^{e_i}, e_i inteiro. lo inteiro prova lo+a_i>0
+// (sem polo de Γ); hi simbólico OK. Um único fator linear já é linear_gamma
+// (chamado antes, byte-idêntico); aqui servem produtos de vários fatores.
+std::optional<ProductOutcome> evaluate_product_rational_gamma(const Expression& folded,
+                                                              const Expression& index,
+                                                              const Expression& lower,
+                                                              const Expression& upper) {
+  long long lo_v = 0;
+  if (!int_literal(lower, lo_v)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
+  if (factors.size() < 2) return std::nullopt;
+  auto linear_shift = [&](const Expression& base, Rational& out) {
+    if (expr_equal(base, index)) { out = Rational(0); return true; }
+    if (base.type() != identity_of(AlgebraicNodeType::Add)) return false;
+    std::vector<Expression> parts;
+    canon_flatten(base, identity_of(AlgebraicNodeType::Add), parts);
+    bool seen = false;
+    Rational total(0);
+    for (const Expression& part : parts) {
+      if (expr_equal(part, index)) {
+        if (seen) return false;
+        seen = true;
+        continue;
+      }
+      const auto lit = part.try_rational();
+      if (!lit) return false;
+      total = canon_rat_add(total, *lit);
+    }
+    if (!seen) return false;
+    out = total;
+    return true;
+  };
+  std::vector<std::pair<Rational, Rational>> terms;   // (a_i, e_i)
+  for (const Expression& factor : factors) {
+    Expression base = factor;
+    Rational exponent(1);
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto e = ast_arg_at(factor, 1).try_rational();
+      if (!e || !e->is_integer() || e->is_zero()) return std::nullopt;
+      base = ast_arg_at(factor, 0);
+      exponent = *e;
+    }
+    Rational a;
+    if (!linear_shift(base, a) || canon_rat_add(Rational(lo_v), a).sign() <= 0) return std::nullopt;
+    terms.emplace_back(a, exponent);
+  }
+  if (terms.size() < 2) return std::nullopt;
+  std::vector<Expression> gamma_factors;
+  for (const auto& [a, e] : terms) {
+    const Expression ratio = fold_exact(make_mul({
+        gamma(fold_exact(make_add({upper, canon_rat_expr(a), number(1)}))),
+        make_pow(gamma(canon_rat_expr(canon_rat_add(Rational(lo_v), a))), number(-1))}));
+    if (ratio.is_null()) return std::nullopt;
+    gamma_factors.push_back(e.is_one() ? ratio : make_pow(ratio, canon_rat_expr(e)));
+  }
+  return product_evaluated(fold_exact(make_mul(gamma_factors)));
+}
+
 /* Fallback direto (teto único kDirectRangeCap). */
 /**
  * @details Avalia produtos por enumeração direta sobre bordas inteiras (teto local de kDirectRangeCap termos).
@@ -1611,6 +1695,7 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
   if (const auto lin = evaluate_product_linear_gamma(folded, index, lower, upper, lo_v, hi_v,
                                                      int_bounds))
     return *lin;
+  if (const auto rat = evaluate_product_rational_gamma(folded, index, lower, upper)) return *rat;
   if (const auto direct = evaluate_product_direct(term, index, lo_v, hi_v, int_bounds))
     return *direct;
   return product_preserved(term, index, lower, upper);

@@ -167,6 +167,27 @@ sm_status op_eval(const char* const* argv, int argc, sm_result* out) {
       std::vector<Expression> symbols;
       collect_free_symbols(constraint.lhs, symbols);
       collect_free_symbols(constraint.rhs, symbols);
+      if (symbols.empty()) {
+        /* [L-G2G3] Relação FECHADA (1<2, 2>1, 1<1...): veredito exato via
+         * verify_relation da lib (camada ℚ), publicado na convenção do `==`
+         * ('verdadeiro'/'falso' + qualifier 'decidido'). Undecided ⇒ cai no
+         * caminho histórico (relação preservada, nunca palpite). */
+        const RelationWitness witness = verify_relation(e, {});
+        if (witness.verdict == RelationVerdict::True_) {
+          copy_capped("verdadeiro", out->text, sizeof(out->text), NULL_BOOL());
+          copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          out->n_entries = 1;
+          out->exact = true;
+          return SYM_OP_OK;
+        }
+        if (witness.verdict == RelationVerdict::False_) {
+          copy_capped("falso", out->text, sizeof(out->text), NULL_BOOL());
+          copy_capped("decidido", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+          out->n_entries = 1;
+          out->exact = true;
+          return SYM_OP_OK;
+        }
+      }
       if (!symbols.empty()) {
         /* [DESIG-REPL] Escolha DA DESCONHECIDA entre os símbolos livres: parâmetros legítimos
          * moram nos coeficientes ('k*a+1': isola k sob hipótese sobre a; wrt a o sinal de k é

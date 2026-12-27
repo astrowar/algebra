@@ -167,6 +167,7 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::LambertW: return "W";
     case FnKind::LambertWm1: return "Wm1";
     case FnKind::ZetaDeriv: return "zeta_deriv";
+    case FnKind::Ceiling: return "ceiling";
   }
   return "?";
 }
@@ -992,6 +993,7 @@ SYMMATH_FN(ArcCos, arccos)
 SYMMATH_FN(ArcTan, arctan)
 SYMMATH_FN(Erf, erf)
 SYMMATH_FN(Floor, floor)
+SYMMATH_FN(Ceiling, ceiling)
 SYMMATH_FN(Sign, sign)
 SYMMATH_FN(Sinh, sinh)
 SYMMATH_FN(Cosh, cosh)

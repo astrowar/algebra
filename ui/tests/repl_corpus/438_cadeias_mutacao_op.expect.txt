@@ -63,7 +63,7 @@ eval(z)[exato] 1
 eval(exp(z))[exato] e
 eval(exp(-z))[exato] exp(-1)
 eval(log(z))[exato] 0
-eval(log(-z))[exato] log(-1)
+eval(log(-z))[exato] I * pi
 eval(sin(z))[exato] sin(1)
 eval(sin(-z))[exato] sin(-1)
 eval(cos(z))[exato] cos(1)
@@ -174,7 +174,7 @@ z = a*x + b*y[exato] -1
 eval(z)[exato] -1
 eval(exp(z))[exato] exp(-1)
 eval(exp(-z))[exato] e
-eval(log(z))[exato] log(-1)
+eval(log(z))[exato] I * pi
 eval(log(-z))[exato] 0
 eval(sin(z))[exato] sin(-1)
 eval(sin(-z))[exato] sin(1)
@@ -202,7 +202,7 @@ z = a*x + b*y[exato] -1
 eval(z)[exato] -1
 eval(exp(z))[exato] exp(-1)
 eval(exp(-z))[exato] e
-eval(log(z))[exato] log(-1)
+eval(log(z))[exato] I * pi
 eval(log(-z))[exato] 0
 eval(sin(z))[exato] sin(-1)
 eval(sin(-z))[exato] sin(1)
@@ -399,7 +399,7 @@ eval(z)[exato] 1
 eval(exp(z))[exato] e
 eval(exp(-z))[exato] exp(-1)
 eval(log(z))[exato] 0
-eval(log(-z))[exato] log(-1)
+eval(log(-z))[exato] I * pi
 eval(sin(z))[exato] sin(1)
 eval(sin(-z))[exato] sin(-1)
 eval(cos(z))[exato] cos(1)

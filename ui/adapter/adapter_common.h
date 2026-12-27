@@ -64,6 +64,7 @@
 #include "symmath/solver/solve.hpp"
 #include "symmath/algebra/polynomial.hpp"      /* [DESIG-REPL/INEQ-FACE] degree(): gate polinomial */
 #include "symmath/algebra/groebner.hpp"         /* [GROEBNER-REPL] fallback nao-linear de solve */
+#include "symmath/inequalities/analysis.hpp"   /* [L-G2G3] verify_relation p/ relações fechadas */
 #include "symmath/inequalities/inequality.hpp" /* [DESIG-REPL/INEQ-FACE] Relation/constraint bridge */
 #include "symmath/inequalities/inequality_solve.hpp" /* reduce_inequality_system (conjunções) */
 

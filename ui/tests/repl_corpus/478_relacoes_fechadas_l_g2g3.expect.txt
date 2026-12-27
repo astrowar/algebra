@@ -1,0 +1,8 @@
+eval(1 < 2)[exato] <decidido> verdadeiro
+eval(2 > 1)[exato] <decidido> verdadeiro
+eval(1 < 1)[exato] <decidido> falso
+eval(2 < 1)[exato] <decidido> falso
+eval(1 <= 1)[exato] <decidido> verdadeiro
+eval(3 >= 4)[exato] <decidido> falso
+eval(1/2 < 2/3)[exato] <decidido> verdadeiro
+q[exato] q
