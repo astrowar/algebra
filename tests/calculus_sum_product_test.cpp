@@ -492,6 +492,104 @@ static int symmath_suite_calculus_sum_product() {
           "finite_difference com f nulo => Expression nula");
   });
 
+  scenario("toolkit_modular_l_mod", [] {
+    // Coeficientes exatos (Integer arbitrário).
+    check(!binomial_coefficient(5, 2).failed() && binomial_coefficient(5, 2).value == Integer(10),
+          "L-MOD: binomial_coefficient(5,2) == 10");
+    check(binomial_coefficient(Integer(11), Integer(4)).value == Integer(330),
+          "L-MOD: binomial_coefficient(11,4) == 330");
+    check(binomial_coefficient(3, 5).value == Integer(0) && !binomial_coefficient(3, 5).failed(),
+          "L-MOD: binomial_coefficient(3,5) == 0 (Lemma 7.32, valor não recusa)");
+    check(binomial_coefficient(0, 0).value == Integer(1), "L-MOD: binomial_coefficient(0,0) == 1");
+    check(binomial_coefficient(-1, 2).failed() &&
+              std::string(binomial_coefficient(-1, 2).reason) == "binomial_negative_argument",
+          "L-MOD: binomial_coefficient(-1,2) recusa nomeada binomial_negative_argument");
+    check(factorial(0).value == Integer(1) && factorial(11).value == Integer(39916800),
+          "L-MOD: factorial(0) == 1 e factorial(11) == 39916800");
+    check(factorial(-2).failed() && std::string(factorial(-2).reason) == "factorial_negative",
+          "L-MOD: factorial(-2) recusa nomeada factorial_negative");
+    check(!multinomial_coefficient(4, {1, 2, 1}).failed() &&
+              multinomial_coefficient(4, {1, 2, 1}).value == Integer(12),
+          "L-MOD: multinomial(4; 1,2,1) == 12");
+    const std::vector<long long> mississippi{1, 4, 4, 2};
+    check(multinomial_coefficient(mississippi).value == Integer(34650),
+          "L-MOD: multinomial(1,4,4,2) == 34650 (MISSISSIPPI)");
+    check(multinomial_coefficient(11, {1, 4, 4, 3}).failed() &&
+              std::string(multinomial_coefficient(11, {1, 4, 4, 3}).reason) ==
+                  "multinomial_sum_mismatch",
+          "L-MOD: multinomial com soma != n recusa multinomial_sum_mismatch");
+    // Potência e inverso modulares.
+    check(mod_pow(2, 10, 1000).value == Integer(24), "L-MOD: mod_pow(2,10,1000) == 24");
+    check(mod_pow(7, 100, 10).value == Integer(1), "L-MOD: mod_pow(7,100,10) == 1");
+    check(mod_pow(2, 10, 7).value == Integer(2) && mod_pow(2, 3, 7).value == Integer(1),
+          "L-MOD: mod_pow não reduz o expoente mod phi (2^10 mod 7 == 2)");
+    check(mod_pow(2, -1, 7).failed() &&
+              std::string(mod_pow(2, -1, 7).reason) == "negative_exponent_needs_inverse",
+          "L-MOD: mod_pow com expoente negativo recusa nomeada");
+    check(mod_pow(2, 3, 0).failed() && std::string(mod_pow(2, 3, 0).reason) ==
+                                            "mod_pow_nonpositive_modulus",
+          "L-MOD: mod_pow com modulus 0 recusa nomeada");
+    check(modular_inverse(3, 7).inverse == Integer(5) &&
+              modular_inverse(3, 7).gcd_value == Integer(1),
+          "L-MOD: modular_inverse(3,7) == 5");
+    check(modular_inverse(17, 3120).inverse == Integer(2753),
+          "L-MOD: modular_inverse(17,3120) == 2753 (RSA toy)");
+    check(modular_inverse(2, 6).failed() &&
+              std::string(modular_inverse(2, 6).reason) == "not_coprime" &&
+              modular_inverse(2, 6).gcd_value == Integer(2),
+          "L-MOD: modular_inverse(2,6) recusa not_coprime com gcd 2");
+    // Totiente e primalidade.
+    check(euler_phi(12).value == Integer(4), "L-MOD: euler_phi(12) == 4");
+    check(euler_phi(15).value == Integer(8) && euler_phi(100).value == Integer(40) &&
+              euler_phi(4).value == Integer(2) && euler_phi(1).value == Integer(1),
+          "L-MOD: euler_phi(15)==8, phi(100)==40, phi(4)==2, phi(1)==1");
+    check(euler_phi(3233).value == Integer(3120), "L-MOD: euler_phi(3233) == 3120 (RSA toy)");
+    check(euler_phi(0).failed() && std::string(euler_phi(0).reason) == "euler_phi_nonpositive",
+          "L-MOD: euler_phi(0) recusa nomeada");
+    check(primeQ(17).is_prime && primeQ(17).witness == PrimalityWitness::TrialDivisionBound &&
+              !primeQ(17).failed(),
+          "L-MOD: primeQ(17) == true com witness TrialDivisionBound");
+    check(!primeQ(15).is_prime && primeQ(15).witness == PrimalityWitness::FactorFound &&
+              primeQ(15).certifier == Integer(3),
+          "L-MOD: primeQ(15) == false com fator 3");
+    check(!primeQ(561).is_prime && primeQ(561).certifier == Integer(3),
+          "L-MOD: primeQ(561) == false (Carmichael, fator 3)");
+    check(!primeQ(3233).is_prime && primeQ(3233).certifier == Integer(53),
+          "L-MOD: primeQ(3233) == false com fator 53");
+    check(is_prime(17) && !is_prime(15) && !is_prime(1) && is_prime(2),
+          "L-MOD: is_prime conveniência (17, 2 verdadeiros; 15, 1 falsos)");
+    check(primeQ(-3).failed() && std::string(primeQ(-3).reason) == "primeq_negative",
+          "L-MOD: primeQ(-3) recusa nomeada primeq_negative");
+    // Resto chinês: coprimos e não-coprimos.
+    const std::vector<long long> crt_residues{2, 3};
+    const std::vector<long long> crt_moduli{3, 5};
+    const CrtResult coprime = chinese_remainder(crt_residues, crt_moduli);
+    check(!coprime.failed() && coprime.solution == Integer(8) &&
+              coprime.uniqueness_modulus == Integer(15) &&
+              coprime.congruences_satisfied == 2,
+          "L-MOD: chinese_remainder({2,3},{3,5}) == 8 mod 15");
+    const std::vector<long long> non_coprime_residues{1, 3};
+    const std::vector<long long> non_coprime_moduli{4, 6};
+    const CrtResult non_coprime_ok = chinese_remainder(non_coprime_residues, non_coprime_moduli);
+    check(!non_coprime_ok.failed() && non_coprime_ok.solution == Integer(9) &&
+              non_coprime_ok.uniqueness_modulus == Integer(12),
+          "L-MOD: CRT não-coprimo solúvel {1 mod 4, 3 mod 6} == 9 mod lcm 12");
+    const std::vector<long long> insoluble_residues{1, 2};
+    const std::vector<long long> insoluble_moduli{4, 6};
+    const CrtResult insoluble = chinese_remainder(insoluble_residues, insoluble_moduli);
+    check(insoluble.failed() && std::string(insoluble.reason) == "crt_insoluble",
+          "L-MOD: CRT insolúvel {1 mod 4, 2 mod 6} recusa crt_insoluble");
+    const std::vector<long long> zero_residues{1};
+    const std::vector<long long> zero_moduli{0};
+    check(chinese_remainder(zero_residues, zero_moduli).failed() &&
+              std::string(chinese_remainder(zero_residues, zero_moduli).reason) ==
+                  "crt_nonpositive_modulus",
+          "L-MOD: CRT com modulus 0 recusa nomeada");
+    // Cadeia RSA ponta-a-ponta (Ex 9.31).
+    check(mod_pow(65, 17, 3233).value == Integer(2790) &&
+              mod_pow(2790, 2753, 3233).value == Integer(65),
+          "L-MOD: RSA toy 65 -> 2790 -> 65");
+  });
   scenario("gosper_guess_recusas_nomeadas_c_f19", [] {
     const GosperOutcome g = gosper(pow(K(), number(2)), K());
     check(!g.resolved() && g.value.is_null() && g.failure == FailureKind::NotSupported &&

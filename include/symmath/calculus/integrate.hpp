@@ -256,6 +256,16 @@ SYMMATH_API IntegrationResult integrate_definite(const Expression& expression, c
                                      const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
+// [C-F06 — DECISÃO ADOTADA 2026-12-27, documentação apenas; sem mudança de código]
+// NÃO criar um tipo público `Poly` de retorno para integrais multivariadas.
+// `Expression` + `IntegrationResult` bastam: `integrate_iterated` já devolve
+// `IntegrationResult` (value/status/conditions/refusal/origin) e trata limites
+// dependentes ({x,0,1},{y,0,x}) — pins em tests/noint_multidim_test.cpp (E6).
+// O `CanonPoly` (`src/internal/poly_canon.*`) permanece representação interna de
+// trabalho, como em todo o motor polinomial; as faces públicas de polinômios são
+// funções sobre `Expression`. Reabrir só se o SymMath ganhar `Poly` como valor
+// de primeira classe (FUTURE.md §27) — até lá, qualquer retorno "polinomial"
+// novo é `Expression` dentro de um `*Result`, nunca um tipo `Poly` paralelo.
 /**
  * @details Integrais iteradas/aninhadas: a PRIMEIRA entrada é a mais externa (feita por último).
  * @return IntegrationResult produzido pela operação.

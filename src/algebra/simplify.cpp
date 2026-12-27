@@ -13,6 +13,7 @@
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/factor.hpp"
 #include "symmath/algebra/rational.hpp"
+#include "symmath/algebra/trigonometric.hpp"  // [C-F16] powdenest candidata
 #include "symmath/core/equivalence.hpp"
 #include "internal/ast_args.hpp"
 #include "internal/hold_scope.hpp"
@@ -649,6 +650,11 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
     if (const auto hypothesized = rational_form_candidate(expr, assumptions))
       add_candidate(search, *hypothesized, options);
   }
+  // [C-F16] powdenest como candidata: as guardas de positividade/integer vivem em
+  // powdenest (power_tree + fusão de raízes positivas); aqui só entra na lista —
+  // a escolha por custo decide se a forma deninhada vence a entrada.
+  const Expression denested = powdenest(expr, assumptions);
+  if (denested != expr) add_candidate(search, denested, options);
   // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
   if (guards_covered(expr, assumptions)) {
     const auto cancelled = cancel(expr);
@@ -926,6 +932,100 @@ GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& 
   return GuardedExpression{result, conditions};
 }
 
+namespace {
+
+// [C-F02] Gera Nonzero(d) para cada denominador de `expression` ainda não coberto
+// por nonzero/positive declarados — GERADAS, não exigidas: habilitam guards_covered
+// no pipeline sob a guarda que viaja no GuardedExpression de saída.
+Assumptions generate_denominator_conditions(const Expression& expression,
+                                           const Assumptions& assumptions) {
+  Assumptions generated = assumptions;
+  std::vector<Expression> denominators;
+  collect_denominators(expression, denominators);
+  for (const Expression& denominator : denominators)
+    if (!generated.has_nonzero(denominator) && !generated.has_positive(denominator))
+      generated = generated.with(detail::nonzero_item(denominator));
+  return generated;
+}
+
+// [C-F02] Fecha a guarda sobre a forma produzida: denominadores remanescentes
+// ainda não cobertos entram como Nonzero, como em simplify(GuardedExpression).
+GuardedExpression guard_result(const Expression& result, Assumptions conditions) {
+  if (result.is_null()) return GuardedExpression{};   // malformado/corte: ausencia
+  std::vector<Expression> denominators;
+  collect_denominators(result, denominators);
+  for (const Expression& denominator : denominators)
+    if (!conditions.has_nonzero(denominator) && !conditions.has_positive(denominator))
+      conditions = conditions.with(detail::nonzero_item(denominator));
+  return GuardedExpression{result, conditions};
+}
+
+}  // namespace
+
+/**
+ * @details Simplifica com condições de domínio geradas sob opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @param options Critério, transformações e limites.
+ * @return GuardedExpression com a forma simplificada e as condições geradas; entrada nula devolve GuardedExpression default.
+ */
+GuardedExpression simplify_with_domain(const Expression& expression, const Assumptions& assumptions,
+                                       const SimplifyOptions& options) {
+  if (expression.is_null()) return GuardedExpression{};   // malformado: ausencia
+  // [C-F02] Duas passagens do MESMO pipeline da face pura (simplify_recursive):
+  // a primeira normaliza os filhos (x+(-1·1) -> x-1), dobrando os denominadores
+  // para a forma em que guards_covered os compara — uma condição gerada sobre a
+  // forma crua da entrada NÃO casa com a forma dobrada (has_nonzero é estrutural).
+  // Regenera-se então a guarda a partir da forma normalizada e roda-se o pipeline
+  // de novo: o cancelamento entra como candidato sob a guarda que viaja na saída.
+  const Assumptions generated_input = generate_denominator_conditions(expression, assumptions);
+  const Expression normalized = simplify_recursive(expression, generated_input, options, 0);
+  if (normalized.is_null()) return GuardedExpression{};
+  // A guarda INTERNA da 2ª passagem usa a forma normalizada (é ela que guards_covered
+  // compara); a guarda PUBLICADA volta à forma CRUA da entrada/resultado, como em
+  // cancel_with_domain/simplify(GuardedExpression) — has_nonzero é estrutural e um
+  // consumidor que monta `x - 1` com o operador não casaria com a forma dobrada.
+  const Assumptions generated = generate_denominator_conditions(normalized, assumptions);
+  const Assumptions published = generate_denominator_conditions(expression, assumptions);
+  return guard_result(simplify_recursive(normalized, generated, options, 0), published);
+}
+
+/**
+ * @details Simplifica com condições de domínio geradas e opções padrão.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @return Resultado de simplify_with_domain(expression, assumptions, SimplifyOptions{}).
+ */
+GuardedExpression simplify_with_domain(const Expression& expression, const Assumptions& assumptions) {
+  return simplify_with_domain(expression, assumptions, SimplifyOptions{});
+}
+
+/**
+ * @details Simplifica em escopo estendido com condições de domínio geradas e opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @param options Critério, transformações e limites.
+ * @return GuardedExpression com a forma simplificada em escopo estendido e as condições geradas.
+ */
+GuardedExpression full_simplify_with_domain(const Expression& expression,
+                                            const Assumptions& assumptions,
+                                            const SimplifyOptions& options) {
+  SimplifyOptions extended = options;
+  if (extended.transformations.empty()) extended.scope = TransformationScope::Extended;
+  return simplify_with_domain(expression, assumptions, extended);
+}
+
+/**
+ * @details Simplifica em escopo estendido com condições de domínio geradas e opções padrão.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @return Resultado de full_simplify_with_domain(expression, assumptions, SimplifyOptions{}).
+ */
+GuardedExpression full_simplify_with_domain(const Expression& expression,
+                                            const Assumptions& assumptions) {
+  return full_simplify_with_domain(expression, assumptions, SimplifyOptions{});
+}
+
 /**
  * @details Simplifica uma expressão em escopo estendido com opções explícitas.
  * @param expression Expressão simplificada.
@@ -989,6 +1089,18 @@ Expression refine(const Expression& expression, const Assumptions& assumptions) 
     if (new_cost >= 0 && (keep_cost < 0 || new_cost <= keep_cost)) return rewritten;
   }
   return chosen;
+}
+
+/**
+ * @details Refina com condições de domínio geradas sob hipóteses declaradas.
+ * @param expression Expressão refinada.
+ * @param assumptions Hipóteses declaradas.
+ * @return GuardedExpression com a forma refinada e as condições Nonzero geradas; entrada nula devolve GuardedExpression default.
+ */
+GuardedExpression refine_with_domain(const Expression& expression, const Assumptions& assumptions) {
+  if (expression.is_null()) return GuardedExpression{};   // malformado: ausencia
+  const Assumptions generated = generate_denominator_conditions(expression, assumptions);
+  return guard_result(refine(expression, generated), generated);
 }
 
 /**

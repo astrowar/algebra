@@ -165,6 +165,60 @@ SYMMATH_API Expression refine(const Expression& expression, const Assumptions& a
 SYMMATH_API GuardedExpression simplify(const GuardedExpression& guarded,
                         const Assumptions& premises = Assumptions());
 
+// [C-F02 — DECISÃO ADOTADA 2026-12-27] Face irmã guardada de simplify/full_simplify/
+// refine (D-06): a face pura `simplify(Expression)` continua intacta — sem hipótese
+// declarada, o cancelamento racional permanece vedado (S05/D01). Aqui as condições
+// `Nonzero` dos denominadores NÃO são exigidas declaradas: são GERADAS, viajam em
+// `GuardedExpression.conditions` junto da forma, e só então habilitam o mesmo
+// pipeline de candidatas (guards_covered passa a valer sob as condições geradas).
+// `conditions` = hipóteses declaradas + Nonzero(d) para todo denominador d da
+// entrada e todo denominador remanescente da saída ainda não coberto por
+// nonzero/positive. Entrada nula devolve GuardedExpression default (ausência).
+// `simplify_report`/`full_simplify_report` NÃO mudam de retorno (FrontierReport);
+// esta face é o canal GuardedExpression da decisão.
+/**
+ * @details Simplifica com as condições `Nonzero` dos denominadores geradas em vez de exigidas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas (preservadas nas condições geradas).
+ * @return GuardedExpression com a forma simplificada e as condições Nonzero geradas; entrada nula devolve GuardedExpression default.
+ */
+SYMMATH_API GuardedExpression simplify_with_domain(const Expression& expression,
+                        const Assumptions& assumptions = Assumptions());
+/**
+ * @details Simplifica com condições de domínio geradas sob critério, transformações e limites explícitos.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @param options Critério, transformações e limites.
+ * @return GuardedExpression com a forma simplificada sob as condições geradas.
+ */
+SYMMATH_API GuardedExpression simplify_with_domain(const Expression& expression,
+                        const Assumptions& assumptions, const SimplifyOptions& options);
+/**
+ * @details Simplifica em escopo estendido com as condições `Nonzero` dos denominadores geradas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @return GuardedExpression com a forma simplificada em escopo estendido e as condições geradas.
+ */
+SYMMATH_API GuardedExpression full_simplify_with_domain(const Expression& expression,
+                        const Assumptions& assumptions = Assumptions());
+/**
+ * @details Simplifica em escopo estendido com condições de domínio geradas e opções explícitas.
+ * @param expression Expressão simplificada.
+ * @param assumptions Hipóteses declaradas.
+ * @param options Critério, transformações e limites.
+ * @return GuardedExpression com a forma simplificada em escopo estendido e as condições geradas.
+ */
+SYMMATH_API GuardedExpression full_simplify_with_domain(const Expression& expression,
+                        const Assumptions& assumptions, const SimplifyOptions& options);
+/**
+ * @details Refina com as condições `Nonzero` dos denominadores geradas em vez de exigidas declaradas.
+ * @param expression Expressão refinada.
+ * @param assumptions Hipóteses declaradas (preservadas nas condições geradas).
+ * @return GuardedExpression com a forma refinada e as condições Nonzero geradas; entrada nula devolve GuardedExpression default.
+ */
+SYMMATH_API GuardedExpression refine_with_domain(const Expression& expression,
+                        const Assumptions& assumptions);
+
 /**
  * @details Relata a simplificação com canal estruturado de recusa.
  * @param expression Expressão simplificada.

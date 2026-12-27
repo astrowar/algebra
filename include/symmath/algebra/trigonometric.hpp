@@ -84,5 +84,16 @@ SYMMATH_API Expression power_expand(const Expression& expression, const Assumpti
  *         a entrada intacta quando é false.
  */
 SYMMATH_API Expression power_expand(const Expression& expression, bool allow_conditional = false);
+/**
+ * @details Deninha potências sob hipóteses: distribui Pow de produto (e colapsa
+ * potências aninhadas) via as guardas de power_tree e funde um Mul de raízes
+ * quadradas cujos radicandos são provadamente positivos (declarados ou literais
+ * racionais positivos) em uma única raiz do produto. Sem prova, a forma
+ * permanece fiel — expoente fracionário sobre produto não distribui.
+ * @param expression Expressão deninhada.
+ * @param assumptions Hipóteses que habilitam distribuição e fusão de raízes.
+ * @return Forma deninhada onde as guardas autorizam; entrada fiel caso contrário.
+ */
+SYMMATH_API Expression powdenest(const Expression& expression, const Assumptions& assumptions);
 
 }  // namespace symmath

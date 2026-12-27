@@ -2,6 +2,7 @@
 // (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
 #include "internal/ast_args.hpp"
 #include "internal/positivity.hpp"  // R3/SC-45: núcleo único de provably_positive
+#include "internal/special_values.hpp"  // [C-F04] special_value_rule: gamma(racional) exato (fold_exact não cobre Gamma)
 #include "calculus/limit_detail.hpp"
 
 #include <algorithm>
@@ -2489,6 +2490,81 @@ std::optional<Expression> constant_base_power_tail(const Expression& expression,
   return grows ? positive_infinity() : number(0);
 }
 
+/**
+ * @details [C-F04] Cauda de Gamma por recursão no argumento: lim gamma(z) via lim z.
+ * @param expression nó Fn Gamma de um argumento.
+ * @param variable variável.
+ * @param kind alvo ±∞.
+ * @return PointResult quando o limite do argumento decide a cauda; nullopt fora dela.
+ * @note Dois subcasos, ambos provados pela recursão (nada de lookup de forma famosa):
+ * (i) lim z = +∞ (afim, x², ...) -> Stirling: Gamma(z) ~ sqrt(2π) z^{z-1/2} e^{-z}
+ * -> +∞, e para z >= 2 Gamma é crescente com Gamma(2) = 1, logo a faixa eventual
+ * é (1, +∞) — publicado em accum_bounds. (ii) lim z = racional t -> special_value_rule
+ * (gamma(3) = 2, meios-inteiros, ...); t fora da tabela (ex.: 1/3) devolve ausência.
+ * lim z = -∞ atravessa os polos de Gamma em inteiros <= 0: ausência honesta, sem rota.
+ */
+std::optional<PointResult> gamma_limit_tail(const Expression& expression,
+                                            const Expression& variable, ExtendedKind kind) {
+  if (expression.type() != identity_of(FunctionalNodeType::Fn) ||
+      expression.fn_kind() != FnKind::Gamma || ast_arg_count(expression) != 1)
+    return std::nullopt;
+  CanonBudget local_budget{512};
+  const PointResult inner =
+      infinite_limit(ast_arg_at(expression, 0), variable, kind, local_budget);
+  if (inner.status != LimitStatus::Exists || !inner.value.has_value()) return std::nullopt;
+  if (is_extended(*inner.value)) {
+    if (extended_kind_of(*inner.value) != ExtendedKind::PosInfinity) return std::nullopt;
+    PointResult result;
+    result.status = LimitStatus::Exists;
+    result.value = positive_infinity();
+    result.accum_bounds = std::pair{number(1), positive_infinity()};   // [C-F04] Stirling
+    return result;
+  }
+  if (const auto target = inner.value->try_rational()) {
+    if (const auto folded =
+            special_value_rule(make_fn(FnKind::Gamma, {canon_rat_expr(*target)})))
+      if (folded->type() != identity_of(FunctionalNodeType::Fn)) {
+        PointResult result;
+        result.status = LimitStatus::Exists;
+        result.value = *folded;
+        return result;
+      }
+  }
+  return std::nullopt;
+}
+
+/**
+ * @details [C-F04] Oscilação sin/cos em ±∞: argumento diverge para ±∞ -> Bounded com faixa exata.
+ * @param expression nó Fn Sin/Cos de um argumento.
+ * @param variable variável.
+ * @param kind alvo ±∞.
+ * @return PointResult Bounded com accum_bounds (-1, 1) quando o argumento diverge para ±∞; nullopt caso contrário.
+ * @note `oscillatory()` só detecta argumento com potência negativa (semântica de alvo
+ * FINITO: sin(1/x) em 0). Em ±∞, todo argumento divergente oscila — a recursão em
+ * infinite_limit(argument) decide a divergência (x, x², 2x, ...), sem lookup de forma.
+ * Argumento -> finito já foi decidido pela composição; argumento -> ±∞ é exatamente
+ * a fronteira onde sin/cos não têm limite único mas têm faixa provada [-1, 1].
+ */
+std::optional<PointResult> trig_infinite_bounded(const Expression& expression,
+                                                 const Expression& variable, ExtendedKind kind) {
+  if (expression.type() != identity_of(FunctionalNodeType::Fn) ||
+      (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos) ||
+      ast_arg_count(expression) != 1)
+    return std::nullopt;
+  CanonBudget local_budget{512};
+  const PointResult inner =
+      infinite_limit(ast_arg_at(expression, 0), variable, kind, local_budget);
+  if (inner.status != LimitStatus::Exists || !inner.value.has_value() ||
+      !is_extended(*inner.value) ||
+      (extended_kind_of(*inner.value) != ExtendedKind::PosInfinity &&
+       extended_kind_of(*inner.value) != ExtendedKind::NegInfinity))
+    return std::nullopt;
+  PointResult result;
+  result.status = LimitStatus::Bounded;
+  result.accum_bounds = std::pair{number(-1), number(1)};
+  return result;
+}
+
 PointResult infinite_limit(const Expression& expression, const Expression& variable,
                            ExtendedKind kind, CanonBudget& budget) {
   PointResult result;
@@ -2521,10 +2597,30 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
       }
     }
   }
+  // [C-F04] sin/cos com argumento divergente em ±∞: Bounded com faixa exata.
+  // Vem DEPOIS da composição (argumento -> finito decide o valor) e antes do
+  // detector `oscillatory()` (que só cobre argumento com potência negativa).
+  if (const auto trig_bounded = trig_infinite_bounded(expression, variable, kind)) {
+    result = *trig_bounded;
+    TRACE_STEP("limit/trig_bounded", expression, Expression(),
+               "sin/cos com argumento -> +-inf: oscilacao sem limite unico, faixa (-1, 1) provada");
+    return result;
+  }
   // Oscilação genuína (argumento ilimitado, ex.: sin(x), sin(x^2)): Bounded. Fica DEPOIS
   // da composição, que decide os casos de argumento limitado (sin(1/x) -> 0).
   if (oscillatory(expression, variable)) {
     result.status = LimitStatus::Bounded;
+    // [C-F04] sin/cos: faixa exata [-1, 1] provada — acumulação publicada, status intacto.
+    result.accum_bounds = std::pair{number(-1), number(1)};
+    return result;
+  }
+  // [C-F04] cauda de Gamma (Stirling / valor exato em racional): recursão no
+  // argumento; a composição genérica acima não cobre Gamma porque fold_exact
+  // não avalia gamma(t) nem Gamma(+∞) (tabela extended_fn_value sem Gamma).
+  if (const auto gamma_tail = gamma_limit_tail(expression, variable, kind)) {
+    result = *gamma_tail;
+    TRACE_STEP("limit/gamma_tail", expression, *result.value,
+               "cauda Gamma: lim do argumento decide (Stirling -> +inf com faixa (1,+inf); racional -> valor exato)");
     return result;
   }
   // [DEF-INF] cauda exponencial: f = c·e^{a·x+b} com expoente AFIN em x — em ±∞ o expoente

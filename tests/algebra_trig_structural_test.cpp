@@ -130,6 +130,61 @@ void check_power_expand_bool_alias() {
         "D-08.1: HoldAll sob true nao desce");
 }
 
+// [C-F16] powdenest: distribuição de power_tree + fusão de raízes positivas.
+void test_powdenest_cf16() {
+  const Expression xy = mul({X(), Y()});
+  const Assumptions pos_xy = assumptions({positive(X()), positive(Y())});
+  check(powdenest(pow(xy, 2), pos_xy) == mul({pow(X(), 2), pow(Y(), 2)}),
+        "powdenest: (x*y)^2 = x^2*y^2 sob positive(x), positive(y)");
+  check(powdenest(pow(xy, rational(1, 2)), pos_xy) == mul({sqrt(X()), sqrt(Y())}),
+        "powdenest: (x*y)^1/2 = sqrt(x)*sqrt(y) sob positividade");
+  check(powdenest(pow(xy, rational(1, 2)), assumptions({})) == pow(xy, rational(1, 2)),
+        "powdenest: (x*y)^1/2 intacto sem hipóteses de positividade");
+  check(powdenest(pow(xy, symbol("n")), assumptions({})) == pow(xy, symbol("n")),
+        "powdenest: (x*y)^n intacto sem Integer(n)");
+  check(powdenest(pow(mul({number(-1), Y()}), symbol("a")), assumptions({})) ==
+            pow(mul({number(-1), Y()}), symbol("a")),
+        "powdenest: (-y)^a intacto sem hipóteses");
+  check(powdenest(pow(pow(X(), 2), 3), assumptions({})) == pow(pow(X(), 2), 3),
+        "powdenest: (x^2)^3 intacto sem positive(x)");
+  check(powdenest(pow(pow(X(), 2), 3), assumptions({positive(X())})) == pow(X(), 6),
+        "powdenest: (x^2)^3 = x^6 sob positive(x)");
+  check(powdenest(mul({sqrt(number(2)), sqrt(number(3))}), assumptions({})) == sqrt(number(6)),
+        "powdenest: sqrt(2)*sqrt(3) = sqrt(6) (positividade literal)");
+  check(powdenest(mul({sqrt(number(2)), sqrt(number(3)), sqrt(number(5))}), assumptions({})) ==
+            sqrt(number(30)),
+        "powdenest: sqrt(2)*sqrt(3)*sqrt(5) = sqrt(30)");
+  check(powdenest(mul({number(2), sqrt(number(2)), sqrt(number(3))}), assumptions({})) ==
+            mul({number(2), sqrt(number(6))}),
+        "powdenest: 2*sqrt(2)*sqrt(3) = 2*sqrt(6) (outros fatores preservados)");
+  check(powdenest(mul({sqrt(X()), sqrt(Y())}), pos_xy) == sqrt(mul({X(), Y()})),
+        "powdenest: sqrt(x)*sqrt(y) = sqrt(x*y) sob positividade declarada");
+  check(powdenest(mul({sqrt(X()), sqrt(Y())}), assumptions({})) == mul({sqrt(X()), sqrt(Y())}),
+        "powdenest: sqrt(x)*sqrt(y) intacto sem hipóteses");
+  check(powdenest(inactive(pow(xy, 2)), pos_xy) == inactive(pow(xy, 2)),
+        "powdenest: Inactive inerte sob hipóteses");
+  check(powdenest(hold(HoldKind::All, {pow(xy, 2)}), pos_xy) ==
+            hold(HoldKind::All, {pow(xy, 2)}),
+        "powdenest: HoldAll inerte sob hipóteses");
+  // Conexão com simplify/full_simplify: candidata gerada e escolha por custo.
+  check(simplify(mul({sqrt(number(2)), sqrt(number(3))})) == sqrt(number(6)),
+        "simplify: sqrt(2)*sqrt(3) = sqrt(6) via candidata powdenest");
+  check(full_simplify(mul({sqrt(number(2)), sqrt(number(3))})) == sqrt(number(6)),
+        "full_simplify: sqrt(2)*sqrt(3) = sqrt(6) via candidata powdenest");
+  bool denested_is_candidate = false;
+  for (const Expression& form : candidate_forms(pow(xy, 2), pos_xy, SimplifyOptions{}))
+    denested_is_candidate = denested_is_candidate || form == mul({pow(X(), 2), pow(Y(), 2)});
+  check(denested_is_candidate,
+        "simplify: (x*y)^2 deninhado aparece como candidata sob positividade");
+  bool denested_without_hypotheses = false;
+  for (const Expression& form :
+       candidate_forms(pow(xy, rational(1, 2)), assumptions({}), SimplifyOptions{}))
+    denested_without_hypotheses =
+        denested_without_hypotheses || form == mul({sqrt(X()), sqrt(Y())});
+  check(!denested_without_hypotheses,
+        "simplify: (x*y)^1/2 não gera candidata deninhada sem hipóteses");
+}
+
 void test_power_e_complex() {
   const Expression root = sqrt(pow(X(), 2));
   check(power_expand(root, assumptions({})) == root, "power_expand aceita hipóteses");
@@ -898,6 +953,7 @@ static int symmath_suite_algebra_trig_structural() {
     test_transformacoes_trig_reducoes();
   });
   scenario("power_e_complex", test_power_e_complex);
+  scenario("powdenest_cf16", test_powdenest_cf16);
   scenario("complex_aritmetica_literal", test_complex_aritmetica_literal);
   scenario("complex_potencias_e_simpl", test_complex_potencias_e_simplificacao);
   scenario("complex_conjugado", test_complex_conjugado);

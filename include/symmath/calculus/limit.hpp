@@ -17,6 +17,7 @@
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"   // ConditionPolicy, Assumptions
@@ -75,6 +76,15 @@ struct LimitResult {
   Assumptions conditions;                 // condicoes geradas conforme ConditionPolicy
   FailureKind failure = FailureKind::None;   // stubs se declaram NotSupported
   ProofOrigin origin = ProofOrigin::Unverified;   // [SPRINT-2/F1] append-only no fim; Exists por decisão exata fecha ExactComputation, demais statuses ficam Unverified
+  // [C-F04 — DECISÃO ADOTADA 2026-12-27] Append-only no fim: intervalo provado
+  // (lower, upper) para o conjunto de acumulação/eventual faixa da expressão,
+  // publicado SOMENTE quando um intervalo é provável — nunca inventado. Casos
+  // publicados: sin/cos oscilantes -> Bounded com (-1, 1) (faixa exata da
+  // função); Gamma(z) -> +∞ por Stirling (z -> +∞) -> Exists +∞ com (1, +∞)
+  // (para z >= 2, Gamma é crescente com Gamma(2) = 1). Oscilação sem intervalo
+  // provado (ex.: sin(x)+1) mantém status Bounded/Unknown e accum_bounds vazio;
+  // limites finitos exatos (ex.: gamma(1/x+3) -> 2) também deixam o campo vazio.
+  std::optional<std::pair<Expression, Expression>> accum_bounds;
 
 /**
  * @details Indica se o resultado de limite contém um valor publicado.

@@ -48,6 +48,7 @@ LimitResult from_point(const limit_detail::PointResult& point) {
   LimitResult result;
   result.status = point.status;
   result.failure = point.failure;
+  result.accum_bounds = point.accum_bounds;   // [C-F04] chokepoint único: só propaga o provado
   if (point.value) result.value = *point.value;
   /* [SPRINT-2/F1] chokepoint único PointResult->LimitResult: Exists sem falha estruturada é
    * decisão EXATA da rota racional/estendida (canon_rat / limites estendidos provados em
@@ -221,6 +222,9 @@ LimitResult limit(const Expression& expression, const LimitPoint& point,
                "oscilacao detectada SINTATICAMENTE (sin/cos de argumento nao limitado): Bounded");
     LimitResult result;
     result.status = LimitStatus::Bounded;
+    // [C-F04] sin/cos têm faixa exata provada [-1, 1] em todo R — intervalo de
+    // acumulação publicado; o status Bounded permanece (sem valor único).
+    result.accum_bounds = std::pair{number(-1), number(1)};
     return result;
   }
   CanonBudget budget{options.limits.max_nodes == 0 ? 4096 : options.limits.max_nodes};

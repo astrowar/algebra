@@ -122,6 +122,39 @@ void scenario_simplify() {
         "[SYMPY test_simplify] sqrt(4) == 2 (dobra de potência perfeita)");
   check(equiv(simplify(parse("sin(x)^2+cos(x)^2")), number(1)),
         "[SYMPY test_simplify] sin^2+cos^2 == 1");
+  // [C-F02] Face guardada com Nonzero GERADO: a face pura não cancela sem hipótese
+  // declarada (S05/D01 intacto); simplify_with_domain cancela sob a condição que viaja.
+  const Expression frac = parse("(x^2-1)/(x-1)");
+  check(!expr_equal(simplify(frac), parse("x+1")),
+        "[C-F02] simplify pura sem hipótese NÃO cancela (x^2-1)/(x-1) (S05 intacto)");
+  const GuardedExpression guarded = simplify_with_domain(frac);
+  check(expr_equal(guarded.expression, parse("x+1")),
+        "[C-F02] simplify_with_domain((x^2-1)/(x-1)) == x+1 sob condição gerada");
+  check(guarded.conditions.has_nonzero(parse("x-1")),
+        "[C-F02] condição Nonzero(x-1) gerada viaja no GuardedExpression");
+  const GuardedExpression guarded_full = full_simplify_with_domain(frac);
+  check(expr_equal(guarded_full.expression, parse("x+1")) &&
+            guarded_full.conditions.has_nonzero(parse("x-1")),
+        "[C-F02] full_simplify_with_domain também cancela sob Nonzero(x-1) gerado");
+  check(expr_equal(refine_with_domain(frac, Assumptions{}).expression, parse("x+1")) &&
+            refine_with_domain(frac, Assumptions{}).conditions.has_nonzero(parse("x-1")),
+        "[C-F02] refine_with_domain cancela sob Nonzero(x-1) gerado (refine pura intacta)");
+  check(!expr_equal(refine(frac, Assumptions{}), parse("x+1")),
+        "[C-F02] refine pura sem hipótese NÃO cancela (contraste com refine_with_domain)");
+  const GuardedExpression xx = simplify_with_domain(parse("x/x"));
+  check(expr_equal(xx.expression, number(1)) && xx.conditions.has_nonzero(parse("x")),
+        "[C-F02] simplify_with_domain(x/x) == 1 sob Nonzero(x) gerado");
+  const GuardedExpression plain = simplify_with_domain(parse("x+1"));
+  check(expr_equal(plain.expression, parse("x+1")) && plain.conditions.empty(),
+        "[C-F02] sem denominador, nenhuma condição é fabricada");
+  const GuardedExpression nul = simplify_with_domain(Expression{});
+  check(nul.expression.is_null() && nul.conditions.empty(),
+        "[C-F02] simplify_with_domain de entrada nula devolve ausência explícita");
+  const GuardedExpression with_premise =
+      simplify_with_domain(frac, assumptions({positive(parse("x"))}));
+  check(with_premise.conditions.has_positive(parse("x")) &&
+            with_premise.conditions.has_nonzero(parse("x-1")),
+        "[C-F02] hipóteses declaradas são preservadas junto das condições geradas");
 }
 
 // --- sympy/core/tests/test_diff.py -------------------------------------------------------------

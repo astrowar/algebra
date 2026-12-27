@@ -22,6 +22,8 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/error.hpp"        // ErrorInfo (parâmetro err das faces de retorno nu)
 #include "symmath/core/failure.hpp"
+#include "symmath/core/integer.hpp"
+#include "symmath/core/proof_origin.hpp"
 
 namespace symmath {
 
@@ -317,5 +319,197 @@ struct GuessOutcome {
  * @return GuessOutcome produzido pela operação; nunca publica valor.
  */
 SYMMATH_API GuessOutcome guess(const Expression& term, const Expression& index);
+
+// --- Toolkit modular e combinatório exato [L-MOD] ----------------------------
+// Núcleo sobre Integer (nunca double): coeficientes por laço multiplicativo
+// exato, primalidade por trial division com orçamento nomeado, inverso/CRT por
+// Euclides estendido. Recusas nomeadas via `reason` (FailureKind InvalidArgument
+// para domínio, ResourceLimit para orçamento); k > n vale 0 (Lemma 7.32),
+// não é recusa. Faces `long long` são wrappers finos da face Integer.
+struct BinomialResult {
+  Integer value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+struct FactorialResult {
+  Integer value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+struct MultinomialResult {
+  Integer value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Coeficiente binomial C(n, k) exato em Integer; k > n vale 0.
+ * @return BinomialResult; n ou k negativo é InvalidArgument "binomial_negative_argument".
+ */
+SYMMATH_API BinomialResult binomial_coefficient(const Integer& n, const Integer& k);
+/**
+ * @details Coeficiente binomial C(n, k) exato (face long long).
+ * @return BinomialResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API BinomialResult binomial_coefficient(long long n, long long k);
+/**
+ * @details Fatorial n! exato em Integer.
+ * @return FactorialResult; n negativo é InvalidArgument "factorial_negative".
+ */
+SYMMATH_API FactorialResult factorial(const Integer& n);
+/**
+ * @details Fatorial n! exato (face long long).
+ * @return FactorialResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API FactorialResult factorial(long long n);
+/**
+ * @details Coeficiente multinomial n!/(k1!...km!) exato; a soma das partes deve ser n.
+ * @return MultinomialResult; soma diferente é InvalidArgument "multinomial_sum_mismatch".
+ */
+SYMMATH_API MultinomialResult multinomial_coefficient(const Integer& n,
+                                                       const std::vector<Integer>& parts);
+/**
+ * @details Coeficiente multinomial com n derivado da soma das partes.
+ * @return MultinomialResult com as mesmas recusas da face com n explícito.
+ */
+SYMMATH_API MultinomialResult multinomial_coefficient(const std::vector<Integer>& parts);
+/**
+ * @details Coeficiente multinomial n!/(k1!...km!) exato (face long long).
+ * @return MultinomialResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API MultinomialResult multinomial_coefficient(long long n,
+                                                       const std::vector<long long>& parts);
+/**
+ * @details Coeficiente multinomial com n derivado da soma das partes (face long long).
+ * @return MultinomialResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API MultinomialResult multinomial_coefficient(const std::vector<long long>& parts);
+
+struct PowModResult {
+  Integer value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Potência modular base^exp mod modulus por square-and-multiply exato.
+ * @return PowModResult; modulus <= 0 é "mod_pow_nonpositive_modulus" e exp < 0 é
+ * "negative_exponent_needs_inverse" (sem redução silenciosa do expoente).
+ */
+SYMMATH_API PowModResult mod_pow(const Integer& base, const Integer& exponent, const Integer& modulus);
+/**
+ * @details Potência modular (face long long).
+ * @return PowModResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API PowModResult mod_pow(long long base, long long exponent, long long modulus);
+
+enum class PrimalityWitness : unsigned char { None, FactorFound, TrialDivisionBound };
+
+struct PrimalityReport {
+  bool is_prime = false;
+  PrimalityWitness witness = PrimalityWitness::None;
+  Integer certifier;  // divisor próprio achado, ou maior divisor testado (primo)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Primalidade por trial division determinística até sqrt(n), com
+ * orçamento nomeado: "primeq_budget_exceeded" (ResourceLimit) em n grande.
+ * @return PrimalityReport; n negativo é InvalidArgument "primeq_negative";
+ * 0 e 1 são não-primos decididos (failure None, witness None).
+ */
+SYMMATH_API PrimalityReport primeQ(const Integer& n);
+/**
+ * @details Primalidade (face long long).
+ * @return PrimalityReport com as mesmas recusas da face Integer.
+ */
+SYMMATH_API PrimalityReport primeQ(long long n);
+/**
+ * @details Conveniência booleana de primeQ: true somente com prova (failure None).
+ * @return true se e somente se n é primo provado por trial division.
+ */
+SYMMATH_API bool is_prime(const Integer& n);
+/**
+ * @details Conveniência booleana de primeQ (face long long).
+ * @return true se e somente se n é primo provado por trial division.
+ */
+SYMMATH_API bool is_prime(long long n);
+
+struct ModularInverseResult {
+  Integer inverse;
+  Integer gcd_value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Inverso modular de a mod n em [0, n) via Euclides estendido.
+ * @return ModularInverseResult; gcd(a, n) != 1 é InvalidArgument "not_coprime"
+ * com gcd_value evidenciado; n <= 0 é "modular_inverse_nonpositive_modulus".
+ */
+SYMMATH_API ModularInverseResult modular_inverse(const Integer& a, const Integer& n);
+/**
+ * @details Inverso modular (face long long).
+ * @return ModularInverseResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API ModularInverseResult modular_inverse(long long a, long long n);
+
+struct EulerPhiResult {
+  Integer value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Função totiente de Euler phi(n) por fatoração completa (trial division).
+ * @return EulerPhiResult; n <= 0 é InvalidArgument "euler_phi_nonpositive";
+ * orçamento de fatoração é ResourceLimit "factorization_incomplete".
+ */
+SYMMATH_API EulerPhiResult euler_phi(const Integer& n);
+/**
+ * @details Função totiente de Euler (face long long).
+ * @return EulerPhiResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API EulerPhiResult euler_phi(long long n);
+
+struct CrtResult {
+  Integer solution;
+  Integer uniqueness_modulus;  // produto (coprimos) ou mmc (geral)
+  std::size_t congruences_satisfied = 0;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+  ProofOrigin origin = ProofOrigin::Unverified;
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Sistema de congruências x ≡ residues[i] (mod moduli[i]) por fusão
+ * iterativa; módulos não-coprimos têm solvabilidade decidida por divisibilidade
+ * e unicidade só mod mmc. Solução normalizada em [0, mmc).
+ * @return CrtResult; insolúvel é InvalidArgument "crt_insoluble".
+ */
+SYMMATH_API CrtResult chinese_remainder(const std::vector<Integer>& residues,
+                                        const std::vector<Integer>& moduli);
+/**
+ * @details Sistema de congruências (face long long).
+ * @return CrtResult com as mesmas recusas da face Integer.
+ */
+SYMMATH_API CrtResult chinese_remainder(const std::vector<long long>& residues,
+                                        const std::vector<long long>& moduli);
 
 }  // namespace symmath

@@ -63,6 +63,9 @@ struct PointResult {
   std::optional<Expression> value;
   FailureKind failure = FailureKind::None;
   bool used_cancellation = false;   // alimenta a geracao de condicoes (ConditionPolicy)
+  // [C-F04] Append-only: espelho interno de LimitResult::accum_bounds; só é
+  // preenchido onde um intervalo é provado (oscilação sin/cos, cauda Gamma).
+  std::optional<std::pair<Expression, Expression>> accum_bounds;
 };
 
 /**

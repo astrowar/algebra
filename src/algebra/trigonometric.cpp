@@ -1188,6 +1188,132 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
   return base;
 }
 
+/**
+ * @details Extrai o radicando de uma raiz quadrada provadamente positiva.
+ * @param factor Fator consultado.
+ * @param assume Hipóteses consultadas.
+ * @param radicand Destino do radicando quando o fator é Pow(_, 1/2) com base positiva.
+ * @return true somente para raiz quadrada com base provadamente positiva.
+ */
+bool radicand_of_root(const Expression& factor, const Assumptions& assume, Expression& radicand) {
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
+    return false;
+  const auto exponent = ast_arg_at(factor, 1).try_rational();
+  if (!exponent || *exponent != Rational(1, 2)) return false;
+  const Expression base = ast_arg_at(factor, 0);
+  if (!assume.has_positive(base)) return false;
+  radicand = base;
+  return true;
+}
+
+/**
+ * @details Funde raízes quadradas positivas de um Mul em uma raiz do produto.
+ * @param node Nó Mul consultado.
+ * @param assume Hipóteses consultadas.
+ * @return Raiz fundida (mantendo os outros fatores) quando há ao menos duas
+ * raízes positivas; nullopt caso contrário. Radicandos literais racionais
+ * dobram em um único literal (sqrt(2)*sqrt(3) -> sqrt(6)).
+ */
+std::optional<Expression> fuse_root_factors(const Expression& node, const Assumptions& assume) {
+  if (node.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(node) < 2)
+    return std::nullopt;
+  std::vector<Expression> radicands;
+  std::size_t first_root = static_cast<std::size_t>(-1);
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    Expression radicand;
+    if (radicand_of_root(ast_arg_at(node, i), assume, radicand)) {
+      if (first_root == static_cast<std::size_t>(-1)) first_root = i;
+      radicands.push_back(radicand);
+    }
+  }
+  if (radicands.size() < 2) return std::nullopt;
+  Expression fused;
+  bool all_literal = true;
+  Integer numerator_product(1);
+  Integer denominator_product(1);
+  for (const Expression& radicand : radicands) {
+    const auto value = radicand.try_rational();
+    if (!value) {
+      all_literal = false;
+      break;
+    }
+    numerator_product = numerator_product * value->numerator();
+    denominator_product = denominator_product * value->denominator();
+  }
+  if (all_literal) {
+    fused = make_pow(rational(numerator_product, denominator_product), rational(1, 2));
+  } else {
+    const Expression product = radicands.size() == 1 ? radicands.front() : make_mul(radicands);
+    fused = make_pow(product, rational(1, 2));
+  }
+  std::vector<Expression> parts;
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    if (i == first_root) {
+      parts.push_back(fused);
+      continue;
+    }
+    Expression discarded;
+    if (!radicand_of_root(ast_arg_at(node, i), assume, discarded)) parts.push_back(ast_arg_at(node, i));
+  }
+  return parts.size() == 1 ? parts.front() : make_mul(parts);
+}
+
+/**
+ * @details Percorre a árvore deninhando potências e fundindo raízes positivas.
+ * @param expr Expressão percorrida.
+ * @param assume Hipóteses consultadas.
+ * @return Expressão deninhada; distribuição em Pow tem precedência sobre a
+ * fusão em Mul (uma forma produzida por power_tree não é re-fundida).
+ */
+Expression powdenest_tree(const Expression& expr, const Assumptions& assume) {
+  if (expr.is_null()) return expr;
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;
+        case EvaluationNodeType::Hold: {
+          std::vector<Expression> children;
+          bool changed = false;
+          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+            const Expression arg = ast_arg_at(expr, i);
+            const Expression next = hold_child_evaluated(expr, i) ? powdenest_tree(arg, assume) : arg;
+            changed = changed || next != arg;
+            children.push_back(next);
+          }
+          return changed ? rebuild_with(expr, children) : expr;
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
+    const Expression next = powdenest_tree(arg, assume);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
+    if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
+    if (auto hit = nested_power_rule(base, assume)) return *hit;
+  }
+  if (base.type() == identity_of(AlgebraicNodeType::Mul))
+    if (auto hit = fuse_root_factors(base, assume)) return *hit;
+  return base;
+}
+
 }  // namespace
 
 /**
@@ -1220,6 +1346,17 @@ Expression power_expand(const Expression& expression, const Assumptions& assumpt
 Expression power_expand(const Expression& expression, bool allow_conditional) {
   if (!allow_conditional) return expression;
   return power_tree(expression, Assumptions{});
+}
+
+/**
+ * @details Deninha potências sob hipóteses: distribuição de power_tree mais
+ * fusão de raízes quadradas positivas em Mul.
+ * @param expression Expressão deninhada.
+ * @param assumptions Hipóteses das guardas.
+ * @return Resultado de powdenest_tree; entrada intacta sem prova.
+ */
+Expression powdenest(const Expression& expression, const Assumptions& assumptions) {
+  return powdenest_tree(expression, assumptions);
 }
 
 }  // namespace symmath

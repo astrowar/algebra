@@ -1921,4 +1921,341 @@ GuessOutcome guess(const Expression& term, const Expression& index) {
   return outcome;
 }
 
+// --- Toolkit modular e combinatório exato [L-MOD] -----------------------------
+namespace {
+
+constexpr long long kTrialDivisionBudget = 10000000;  // divisores candidatos por laço
+
+Integer euclidean_mod(const Integer& value, const Integer& modulus) {
+  Integer remainder = value % modulus;
+  if (remainder.is_negative()) remainder = remainder + modulus;
+  return remainder;
+}
+
+struct ExtendedGcd { Integer g; Integer x; Integer y; };
+
+ExtendedGcd extended_gcd(Integer a, Integer b) {  // a, b >= 0; a*x + b*y = g
+  Integer old_r = a;
+  Integer r = b;
+  Integer old_s = Integer(1);
+  Integer s = Integer(0);
+  Integer old_t = Integer(0);
+  Integer t = Integer(1);
+  while (!r.is_zero()) {
+    const Integer q = old_r / r;
+    const Integer next_r = old_r - q * r;
+    const Integer next_s = old_s - q * s;
+    const Integer next_t = old_t - q * t;
+    old_r = r;
+    r = next_r;
+    old_s = s;
+    s = next_s;
+    old_t = t;
+    t = next_t;
+  }
+  return {old_r, old_s, old_t};
+}
+
+std::optional<Integer> modular_inverse_internal(const Integer& a_reduced, const Integer& modulus) {
+  const ExtendedGcd eg = extended_gcd(a_reduced, modulus);
+  if (eg.g != Integer(1)) return std::nullopt;
+  return euclidean_mod(eg.x, modulus);
+}
+
+BinomialResult binomial_core(const Integer& n, const Integer& k) {
+  BinomialResult result;
+  if (n.is_negative() || k.is_negative()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "binomial_negative_argument";
+    return result;
+  }
+  result.origin = ProofOrigin::ExactComputation;
+  if (k > n) {
+    result.value = Integer(0);  // Lemma 7.32: valor provado, não recusa
+    return result;
+  }
+  const Integer k_eff = k < n - k ? k : n - k;
+  Integer value(1);
+  for (Integer i(1); i <= k_eff; i = i + Integer(1)) {
+    const IntegerDivision div = (value * (n - i + Integer(1))).divmod(i);
+    if (!div.remainder.is_zero()) {  // inalcançável: C(n, i) é inteiro
+      result.value = Integer(0);
+      result.failure = FailureKind::NotSupported;
+      result.reason = "binomial_division_not_exact";
+      result.origin = ProofOrigin::Unverified;
+      return result;
+    }
+    value = div.quotient;
+  }
+  result.value = value;
+  return result;
+}
+
+FactorialResult factorial_core(const Integer& n) {
+  FactorialResult result;
+  if (n.is_negative()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "factorial_negative";
+    return result;
+  }
+  result.origin = ProofOrigin::ExactComputation;
+  Integer value(1);
+  for (Integer i(2); i <= n; i = i + Integer(1)) value = value * i;
+  result.value = value;
+  return result;
+}
+
+MultinomialResult multinomial_core(const Integer& n, const std::vector<Integer>& parts) {
+  MultinomialResult result;
+  if (n.is_negative()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "multinomial_negative_total";
+    return result;
+  }
+  if (parts.empty()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "multinomial_empty";
+    return result;
+  }
+  Integer sum(0);
+  for (const Integer& part : parts) {
+    if (part.is_negative()) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "multinomial_negative_part";
+      return result;
+    }
+    sum = sum + part;
+  }
+  if (sum != n) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "multinomial_sum_mismatch";
+    return result;
+  }
+  result.origin = ProofOrigin::ExactComputation;
+  Integer value(1);
+  Integer remaining = n;
+  for (const Integer& part : parts) {
+    value = value * binomial_core(remaining, part).value;
+    remaining = remaining - part;
+  }
+  result.value = value;
+  return result;
+}
+
+}  // namespace
+
+BinomialResult binomial_coefficient(const Integer& n, const Integer& k) { return binomial_core(n, k); }
+BinomialResult binomial_coefficient(long long n, long long k) {
+  return binomial_core(Integer(n), Integer(k));
+}
+FactorialResult factorial(const Integer& n) { return factorial_core(n); }
+FactorialResult factorial(long long n) { return factorial_core(Integer(n)); }
+MultinomialResult multinomial_coefficient(const Integer& n, const std::vector<Integer>& parts) {
+  return multinomial_core(n, parts);
+}
+MultinomialResult multinomial_coefficient(const std::vector<Integer>& parts) {
+  Integer sum(0);
+  for (const Integer& part : parts) sum = sum + part;
+  return multinomial_core(sum, parts);
+}
+MultinomialResult multinomial_coefficient(long long n, const std::vector<long long>& parts) {
+  std::vector<Integer> converted;
+  converted.reserve(parts.size());
+  for (long long part : parts) converted.push_back(Integer(part));
+  return multinomial_core(Integer(n), converted);
+}
+MultinomialResult multinomial_coefficient(const std::vector<long long>& parts) {
+  std::vector<Integer> converted;
+  converted.reserve(parts.size());
+  for (long long part : parts) converted.push_back(Integer(part));
+  Integer sum(0);
+  for (const Integer& part : converted) sum = sum + part;
+  return multinomial_core(sum, converted);
+}
+
+PowModResult mod_pow(const Integer& base, const Integer& exponent, const Integer& modulus) {
+  PowModResult result;
+  if (modulus <= Integer(0)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "mod_pow_nonpositive_modulus";
+    return result;
+  }
+  if (exponent.is_negative()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "negative_exponent_needs_inverse";
+    return result;
+  }
+  result.origin = ProofOrigin::ExactComputation;
+  Integer value = Integer(1) % modulus;
+  Integer current = euclidean_mod(base, modulus);
+  Integer remaining = exponent;
+  while (!remaining.is_zero()) {
+    if ((remaining % Integer(2)) != Integer(0)) value = (value * current) % modulus;
+    remaining = remaining / Integer(2);
+    current = (current * current) % modulus;
+  }
+  result.value = value;
+  return result;
+}
+PowModResult mod_pow(long long base, long long exponent, long long modulus) {
+  return mod_pow(Integer(base), Integer(exponent), Integer(modulus));
+}
+
+PrimalityReport primeQ(const Integer& n) {
+  PrimalityReport report;
+  if (n.is_negative()) {
+    report.failure = FailureKind::InvalidArgument;
+    report.reason = "primeq_negative";
+    return report;
+  }
+  if (n < Integer(2)) {
+    report.origin = ProofOrigin::ExactComputation;  // 0 e 1: não-primos decididos
+    return report;
+  }
+  report.origin = ProofOrigin::ExhaustiveEnumeration;
+  Integer divisor(2);
+  Integer last_tested(1);
+  long long tested = 0;
+  while (divisor <= n / divisor) {
+    if (++tested > kTrialDivisionBudget) {
+      report.is_prime = false;
+      report.origin = ProofOrigin::Unverified;
+      report.failure = FailureKind::ResourceLimit;
+      report.reason = "primeq_budget_exceeded";
+      return report;
+    }
+    if ((n % divisor) == Integer(0)) {
+      report.is_prime = false;
+      report.witness = PrimalityWitness::FactorFound;
+      report.certifier = divisor;
+      return report;
+    }
+    last_tested = divisor;
+    divisor = divisor == Integer(2) ? Integer(3) : divisor + Integer(2);
+  }
+  report.is_prime = true;
+  report.witness = PrimalityWitness::TrialDivisionBound;
+  report.certifier = last_tested;
+  return report;
+}
+PrimalityReport primeQ(long long n) { return primeQ(Integer(n)); }
+bool is_prime(const Integer& n) {
+  const PrimalityReport report = primeQ(n);
+  return report.is_prime && report.failure == FailureKind::None;
+}
+bool is_prime(long long n) { return is_prime(Integer(n)); }
+
+ModularInverseResult modular_inverse(const Integer& a, const Integer& n) {
+  ModularInverseResult result;
+  if (n <= Integer(0)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "modular_inverse_nonpositive_modulus";
+    return result;
+  }
+  result.gcd_value = gcd(a.abs(), n);
+  if (result.gcd_value != Integer(1)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "not_coprime";
+    return result;
+  }
+  const auto inverse = modular_inverse_internal(euclidean_mod(a, n), n);
+  result.origin = ProofOrigin::ExactComputation;
+  result.inverse = inverse ? *inverse : Integer(0);
+  return result;
+}
+ModularInverseResult modular_inverse(long long a, long long n) {
+  return modular_inverse(Integer(a), Integer(n));
+}
+
+EulerPhiResult euler_phi(const Integer& n) {
+  EulerPhiResult result;
+  if (n <= Integer(0)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "euler_phi_nonpositive";
+    return result;
+  }
+  result.origin = ProofOrigin::ExactComputation;
+  Integer remaining = n;
+  Integer value = n;
+  Integer divisor(2);
+  long long tested = 0;
+  while (divisor <= remaining / divisor) {
+    if (++tested > kTrialDivisionBudget) {
+      result.origin = ProofOrigin::Unverified;
+      result.failure = FailureKind::ResourceLimit;
+      result.reason = "factorization_incomplete";
+      return result;
+    }
+    if ((remaining % divisor) == Integer(0)) {
+      while ((remaining % divisor) == Integer(0)) remaining = remaining / divisor;
+      value = value / divisor * (divisor - Integer(1));
+    }
+    divisor = divisor == Integer(2) ? Integer(3) : divisor + Integer(2);
+  }
+  if (remaining > Integer(1)) value = value / remaining * (remaining - Integer(1));
+  result.value = value;
+  return result;
+}
+EulerPhiResult euler_phi(long long n) { return euler_phi(Integer(n)); }
+
+CrtResult chinese_remainder(const std::vector<Integer>& residues, const std::vector<Integer>& moduli) {
+  CrtResult result;
+  if (residues.empty() || moduli.empty()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "crt_empty";
+    return result;
+  }
+  if (residues.size() != moduli.size()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "crt_size_mismatch";
+    return result;
+  }
+  for (const Integer& modulus : moduli)
+    if (modulus <= Integer(0)) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "crt_nonpositive_modulus";
+      return result;
+    }
+  result.origin = ProofOrigin::ExactComputation;
+  Integer solution = euclidean_mod(residues.front(), moduli.front());
+  Integer modulus_lcm = moduli.front();
+  for (std::size_t i = 1; i < moduli.size(); ++i) {
+    const Integer modulus = moduli[i];
+    const Integer target = euclidean_mod(residues[i], modulus);
+    const Integer common = gcd(modulus_lcm, modulus);
+    const Integer difference = target - solution;
+    if ((difference % common) != Integer(0)) {
+      result.origin = ProofOrigin::Unverified;
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "crt_insoluble";
+      return result;
+    }
+    const Integer next_lcm = modulus_lcm / common * modulus;
+    const auto step = modular_inverse_internal(modulus_lcm / common, modulus / common);
+    if (!step) {  // inalcançável: os quocientes são coprimos por construção
+      result.origin = ProofOrigin::Unverified;
+      result.failure = FailureKind::NotSupported;
+      result.reason = "crt_inverse_unavailable";
+      return result;
+    }
+    const Integer t = euclidean_mod((difference / common) * *step, modulus / common);
+    solution = euclidean_mod(solution + modulus_lcm * t, next_lcm);
+    modulus_lcm = next_lcm;
+  }
+  result.solution = solution;
+  result.uniqueness_modulus = modulus_lcm;
+  result.congruences_satisfied = residues.size();
+  return result;
+}
+CrtResult chinese_remainder(const std::vector<long long>& residues,
+                            const std::vector<long long>& moduli) {
+  std::vector<Integer> converted_residues;
+  std::vector<Integer> converted_moduli;
+  converted_residues.reserve(residues.size());
+  converted_moduli.reserve(moduli.size());
+  for (long long value : residues) converted_residues.push_back(Integer(value));
+  for (long long value : moduli) converted_moduli.push_back(Integer(value));
+  return chinese_remainder(converted_residues, converted_moduli);
+}
+
 }  // namespace symmath
