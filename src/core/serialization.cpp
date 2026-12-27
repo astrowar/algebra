@@ -3,6 +3,7 @@
 
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
+#include "internal/stack_budget.hpp"
 #include "symmath/core/node/node_identity.hpp"
 #include "symmath/core/node_invariants.hpp"
 
@@ -24,7 +25,7 @@ std::size_t fn_kind_index(FnKind kind) {
       FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
       FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
       FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
-      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv};
+      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv, FnKind::Erfi};
   for (std::size_t i = 0; i < all.size(); ++i)
     if (all[i] == kind) return i;
   return all.size();  // inalcançável para FnKind real
@@ -36,7 +37,7 @@ std::optional<FnKind> fn_kind_from_index(std::size_t index) {
       FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
       FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
       FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
-      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv};
+      FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv, FnKind::Erfi};
   if (index >= all.size()) return std::nullopt;
   return all[index];
 }
@@ -230,7 +231,12 @@ bool parse_identifier_payload(std::string_view token, Identifier& out) {
   return true;
 }
 
-std::optional<Expression> parse_node(Parser& parser) {
+std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
+  // [DESERIALIZE-DEPTH] Teto de recursão ANTES de descer: sem isto, entrada
+  // aninhada abortava o processo em push_operand (reject_overflow) em vez
+  // de devolver nullopt — o canal de falha documentado desta função.
+  // O teto é o mesmo orçamento de construção da AST (512).
+  if (depth > internal::stack_budget_max_depth()) return std::nullopt;
   const std::string_view name = parser.read_token();
   if (name.empty()) return std::nullopt;
   if (name == "null") return Expression();
@@ -447,7 +453,7 @@ std::optional<Expression> parse_node(Parser& parser) {
       ++parser.pos;
       break;
     }
-    auto child = parse_node(parser);
+    auto child = parse_node(parser, depth + 1);
     if (!child.has_value()) return std::nullopt;
     if (child->is_null()) return std::nullopt;  // nulo não é filho válido
     children.push_back(*child);

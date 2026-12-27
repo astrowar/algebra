@@ -1,1 +1,1 @@
-1+intg(exp(x^2),x)recusado: entrada invalida para esta operacao <no_verified_primitive>
+1+intg(exp(x^2),x)[exato] 1 + 1/2 * pi^(1/2) * erfi(x) + C

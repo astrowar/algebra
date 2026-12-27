@@ -1,6 +1,7 @@
 // diff_detail.cpp — regras de derivacao REAL (ver diff_detail.hpp). Aritmetica de coeficientes
 // vem da camada canonica compartilhada (internal/poly_canon); nada de segunda verdade numerica.
 #include "calculus/diff_detail.hpp"
+#include <climits>
 
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/structural.hpp"  // substitute (Leibniz: integrando avaliado nas bordas)
@@ -432,7 +433,9 @@ std::optional<Expression> diff_fn(const Expression& expression, const Ctx& ctx) 
    * literal é ausência honesta. */
   if (expression.fn_kind() == FnKind::ZetaDeriv && ast_arg_count(expression) == 2) {
     const auto order = ast_arg_at(expression, 0).try_rational();
-    if (!order || !order->is_integer() || !order->numerator().fits_long_long()) return std::nullopt;
+    if (!order || !order->is_integer() || !order->numerator().fits_long_long() ||
+        order->numerator().to_long_long() == LLONG_MAX)
+      return std::nullopt;   // k+1 estouraria LLONG_MAX
     const Expression s = ast_arg_at(expression, 1);
     const auto inner = diff_child(ctx, s);
     if (!inner) return std::nullopt;

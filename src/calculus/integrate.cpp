@@ -38,6 +38,7 @@
 //     Independent verification (WolframScript kernel 12.3): Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]
 //     = Log[-Sec[8/5]] while Integrate[Tan[x]^2,{x,0,8/5}] stays non-evaluable (idiv) — see docs/audit_ode_cycle.md.
 #include "internal/ast_args.hpp"
+#include <climits>
 #include "internal/node_build.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include <algorithm>
@@ -1555,8 +1556,9 @@ std::optional<Expression> expand_reciprocal_power(const Expression& e, const Exp
     if (!expo || !expo->is_integer() || !expo->is_negative() ||
         !expo->numerator().fits_long_long())
       continue;
-    const long long k = -expo->numerator().to_long_long();
-    if (k < 2 || k > 8) continue;
+    const long long raw = expo->numerator().to_long_long();
+    if (raw < -8 || raw > -2) continue;   // k = -raw só vale em [2,8]; LLONG_MIN fica de fora sem negação (UB)
+    const long long k = -raw;
     const Expression base = ast_arg_at(factors[i], 0);
     if (free_of(base, x)) continue;
     const Expression expanded_den = expand(make_pow(base, number(k)));

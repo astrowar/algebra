@@ -5,6 +5,7 @@
 // coeficientes por cover-up (G&R 2.102), quadrática por 2.103-5, classificação LIATE pura.
 // Nenhuma função daqui FECHA resultado: tudo é proposta confirmada pelo oráculo em integrate.cpp.
 #include "internal/ast_args.hpp"
+#include <climits>
 #include "internal/rat_detail.hpp"   // detail::rat_abs (dono único do |·| racional)
 #include "integ_detail.hpp"
 
@@ -1566,7 +1567,8 @@ namespace {
  */
 long long negative_integer_order(const Rational& power) {
   const bool fits = power.is_integer() && power.numerator().fits_long_long();
-  return fits ? -power.numerator().to_long_long() : -1;
+  if (!fits || power.numerator().to_long_long() == LLONG_MIN) return -1;  // -LLONG_MIN: UB
+  return -power.numerator().to_long_long();
 }
 
 /**
@@ -1862,6 +1864,7 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
     if (!exponent || !exponent->is_negative() || !exponent->is_integer()
         || !exponent->numerator().fits_long_long())
       return std::nullopt;                             // expoente estranho: forma fora do contrato
+    if (exponent->numerator().to_long_long() == LLONG_MIN) return std::nullopt;  // -LLONG_MIN: UB
     const long long power = -exponent->numerator().to_long_long();
     if (power < 1) return std::nullopt;
     // Base linear MONICA em var: Symbol puro => r = 0; Add{var, c} => r = -c (linear_term monta

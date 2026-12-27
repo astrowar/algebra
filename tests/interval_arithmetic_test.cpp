@@ -48,6 +48,10 @@ void scenario_sonoridade_das_operacoes() {
   check(powered.has_value() && powered->lower() == Rational(8) && powered->upper() == Rational(27),
         "[F5] [2,3]^3 = [8,27] por produto fechado");
   check(!cube.pow(-1).has_value(), "[F5] expoente negativo é ausência nomeada, não inf silencioso");
+  // Teto de expoente: acima de 1024 devolve ausência (o laço exato cresceria
+  // sem bound); no teto ainda resolve.
+  check(!cube.pow(100000).has_value(), "pow com expoente acima do teto é ausência nomeada");
+  check(cube.pow(1024).has_value(), "pow no teto (1024) resolve");
 }
 
 void scenario_divisao_e_recusas() {

@@ -15,7 +15,7 @@ eval(0 / 2)[exato] 0
 eval(0 ^ 2)[exato] 0
 eval(0 + -1)[exato] -1
 eval(0 - -1)[exato] 1
-eval(0 * -1)[exato] -0
+eval(0 * -1)[exato] 0
 eval(0 / -1)[exato] 0
 eval(0 ^ -1)[exato] 0^(-1)
 eval(0 + -2)[exato] -2
@@ -85,7 +85,7 @@ eval(1 / 2)[exato] 1/2
 eval(1 ^ 2)[exato] 1
 eval(1 + -1)[exato] 0
 eval(1 - -1)[exato] 2
-eval(1 * -1)[exato] -
+eval(1 * -1)[exato] -1
 eval(1 / -1)[exato] -1
 eval(1 ^ -1)[exato] 1^(-1)
 eval(1 + -2)[exato] -1
@@ -210,12 +210,12 @@ eval(2 / -oo)[exato] 0
 eval(2 ^ -oo)[exato] 2^(-infinity)
 eval(-1 + 0)[exato] -1
 eval(-1 - 0)[exato] -1
-eval(-1 * 0)[exato] -0
+eval(-1 * 0)[exato] 0
 eval(-1 / 0)[exato] -0^(-1)
 eval(-1 ^ 0)[exato] -1
 eval(-1 + 1)[exato] 0
 eval(-1 - 1)[exato] -2
-eval(-1 * 1)[exato] -
+eval(-1 * 1)[exato] -1
 eval(-1 / 1)[exato] -1
 eval(-1 ^ 1)[exato] -1
 eval(-1 + 2)[exato] 1
@@ -225,7 +225,7 @@ eval(-1 / 2)[exato] -1/2
 eval(-1 ^ 2)[exato] -1
 eval(-1 + -1)[exato] -2
 eval(-1 - -1)[exato] 0
-eval(-1 * -1)[exato]
+eval(-1 * -1)[exato] 1
 eval(-1 / -1)[exato] 1
 eval(-1 ^ -1)[exato] -1
 eval(-1 + -2)[exato] -3

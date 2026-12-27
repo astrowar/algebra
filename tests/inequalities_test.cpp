@@ -141,6 +141,16 @@ void test_sign_exato_em_q() {
   check(sign_of(make_add({pow(X(), 2LL), N(1)})) == Sign::Positive,
         "§13: x²+1 => Positive (NonNegative+Positive combinados de forma sonora)");
   check(sign_of(sqrt(N(2))) == Sign::NonNegative, "raiz principal pow(x,1/2) => NonNegative");
+  // Base zero: 0^(-1) é pólo (não Zero) e 0^0 é indefinido (DEC-13) —
+  // antes o oráculo devolvia Zero e Positive, respectivamente.
+  check(sign_of(make_pow(N(0), N(-1))) == Sign::Unknown, "0^(-1) => Unknown (pólo, não Zero)");
+  check(sign_of(make_pow(N(0), N(0))) == Sign::Unknown, "0^0 => Unknown (indefinido)");
+  check(sign_of(make_pow(N(0), N(-2))) == Sign::Unknown, "0^(-2) => Unknown (pólo)");
+  check(sign_of(make_pow(N(0), rational(1, 2))) == Sign::NonNegative, "0^(1/2) => NonNegative (ramo da raiz principal)");
+  check(sign_of(make_pow(N(0), rational(-1, 2))) == Sign::Unknown, "0^(-1/2) => Unknown (pólo)");
+  check(sign_of(make_pow(N(0), N(1))) == Sign::Zero && sign_of(make_pow(N(0), N(2))) == Sign::Zero,
+        "0^1 e 0^2 => Zero (expoente positivo)");
+  check(sign_of(make_pow(X(), N(0))) == Sign::Positive, "x^0 => Positive para símbolo livre");
   check(sign_of(exp(X())) == Sign::Positive, "§7: e^x > 0 sempre (exp positiva em ℝ)");
   check(sign_of(symmath::abs(X())) == Sign::NonNegative &&
             sign_of(symmath::abs(N(-7))) == Sign::Positive,

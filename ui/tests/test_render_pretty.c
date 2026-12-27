@@ -42,6 +42,12 @@ static void test_infix_goldens(void) {
   golden("mul(-1,1)", "-1");
   golden("mul(-1,0)", "0");
   golden("mul(1,1)", "1");
+  /* [ZERO-GUARD] Zero NÃO absorve quando outro fator é pólo/infinito:
+   * 0 * x^(-1) e 0 * 0^(-1) (0/0) preservam a forma — antes imprimiam '0'. */
+  golden("mul(0,pow(x,-1))", "0 * x^(-1)");
+  golden("mul(0,pow(0,-1))", "0 * 0^(-1)");
+  golden("mul(0,pow(x,2))", "0");
+  golden("mul(0,pow(x,-1/2))", "0 * x^(-1/2)");
 }
 
 /* [DIV-APRESENTACAO] Pow(Add-com-Pow, -1) em Mul vira divisao; atomos/funcoes,

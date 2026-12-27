@@ -1,6 +1,7 @@
 // simplify_detail.cpp — ver simplify_detail.hpp. Constrói SEMPRE sobre internal/poly_canon:
 // nenhuma segunda verdade canônica vive aqui (requisito do revisor da fase 3).
 #include "internal/ast_args.hpp"
+#include <climits>
 #include "algebra/simplify_detail.hpp"
 
 #include "internal/small_sort.hpp"  // [ROM-05]
@@ -106,7 +107,8 @@ std::optional<long long> negative_integer_exponent(const Expression& expr) {
   const Rational exponent = ast_arg_at(expr, 1).rational_value();
   if (!exponent.is_integer() || exponent.sign() >= 0) return std::nullopt;
   // Expoente gigante fora de long long não é suportado: ausência honesta, nunca trap.
-  if (!exponent.numerator().fits_long_long()) return std::nullopt;
+  if (!exponent.numerator().fits_long_long() || exponent.numerator().to_long_long() == LLONG_MIN)
+    return std::nullopt;   // -LLONG_MIN é UB em long long
   return -exponent.numerator().to_long_long();
 }
 

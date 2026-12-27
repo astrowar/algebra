@@ -285,7 +285,7 @@ static const char* selftest[] = {
   "2x",                       /* -> [exato] eco na forma de apresentacao (infix por padrao) */
   "diff(x^2,x)",              /* derivada matematicamente conhecida: 2*x */
   "lim(1/x,x,0)",             /* inexistente bilateral => canal de ausencia */
-  "intg(exp(x^2),x)",         /* sem primitiva elementar => recusa tipada */
+  "intg(exp(x^3),x)",         /* sem primitiva elementar => recusa tipada (exp(x^2) fecha via erfi) */
   "x == x",                   /* equivalencia decidida: verdadeiro */
   "solve(x^2+1==0,x)",        /* raizes complexas com rotulo de status */
   "1+",                       /* erro de sintaxe com coluna 3 */

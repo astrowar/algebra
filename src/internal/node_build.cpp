@@ -99,6 +99,12 @@ NodePtr rebuild_node(const Expression& source, const std::vector<Expression>& ch
   // Cópia fiel do nó-fonte movida para uma NOVA caixa própria (rc=1); operands trocados abaixo.
   auto node = IntrusivePtr<Node>::make(Node(*source.node()));
   node->args.clear();
+  // [DEPTH-RESET] A cópia herdava o depth cacheado da fonte: reconstruir um
+  // nó profundo com filhos rasos manteria depth alto (estale) e um
+  // push_operand ancestral abortaria falsamente. Recalcular de 1 —
+  // push_operand eleva conforme os filhos reais (mesmo padrão de
+  // rebuild_with em algebra/trigonometric.cpp).
+  node->depth = 1;
   for (const Expression& child : children) push_operand(node, child, context);
   return node;
 }

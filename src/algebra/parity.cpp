@@ -1,5 +1,6 @@
 // Paridade — implementacao. Ver include/symmath/algebra/parity.hpp para as decisoes de design.
 #include "symmath/algebra/parity.hpp"
+#include <climits>
 
 #include <optional>
 #include <utility>
@@ -41,6 +42,7 @@ std::optional<std::pair<Expression, Expression>> decompose_fraction(
         // base^k (k<0) contribui base^(-k) ao denominador. Oexpoente trocado nasce como
         // INTEIRO LITERAL (number(-k)): pow com expoente não-racional cairia em átomo opaco
         // no poly_canon e mataria a prova do produto cruzado (medido no pin RED da F2).
+        if (exponent->numerator().to_long_long() == LLONG_MIN) return std::nullopt;  // -LLONG_MIN: UB
         const long long flipped = -exponent->numerator().to_long_long();
         den_factors.push_back(pow(ast_arg_at(factor, 0), number(flipped)));
         sent_to_denominator = true;

@@ -458,17 +458,49 @@ bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real
 
 }  // namespace
 
+// sqrt(a + b·i) com a,b racionais (b != 0): fórmula exata
+//   sqrt(a+bi) = ±( sqrt((|y|+a)/2) + i·sign(b)·sqrt((|y|-a)/2) ),
+// onde |y| = sqrt(a²+b²). Fecha y complexo de quadratic_roots em
+// radicais (antes: even_quartic_roots devolvia nullopt e r^4+1 caía
+// em rootof). Devolve false quando re/im não são racionais (gap honesto).
+bool append_complex_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
+  if (real_only) return false;
+  const auto re = complex_real_part(y);
+  const auto im = complex_imaginary_part(y);
+  if (!re || !im) return false;
+  const auto a = re->try_rational();
+  const auto b = im->try_rational();
+  if (!a || !b || b->is_zero()) return false;
+  const Rational mod_sq = canon_rat_add(canon_rat_mul(*a, *a), canon_rat_mul(*b, *b));
+  const Expression mod = detail::exact_sqrt(mod_sq)
+                             ? canon_rat_expr(*detail::exact_sqrt(mod_sq))
+                             : make_pow(canon_rat_expr(mod_sq), canon_rat_expr(Rational{1, 2}));
+  auto half_sqrt = [&](const Rational& shift) {
+    Expression inside = make_mul({make_add({mod, canon_rat_expr(shift)}),
+                                  canon_rat_expr(Rational{1, 2})});
+    return make_pow(inside, canon_rat_expr(Rational{1, 2}));
+  };
+  const Expression p_mag = half_sqrt(*a);
+  const Expression q_mag = half_sqrt(canon_rat_neg(*a));
+  const Expression q_signed = b->is_negative() ? -q_mag : q_mag;
+  out.push_back(complex_number(p_mag, q_signed));
+  out.push_back(complex_number(-p_mag, -q_signed));
+  return true;
+}
+
 std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs,
                                                           bool real_only) {
   if (!is_even_quartic(coeffs)) return std::nullopt;
   const auto y_roots = quadratic_roots(coeffs[4], coeffs[2], coeffs[0]);
-  for (const Expression& y : y_roots)
-    if (is_complex_number(y))
-      return std::nullopt;   // y complexo: fechamento exige radicais complexos — gap honesto
   std::vector<Expression> out;
   bool sign_unknown = false;
-  for (const Expression& y : y_roots)
+  for (const Expression& y : y_roots) {
+    if (is_complex_number(y)) {
+      if (!append_complex_y_roots(out, y, real_only)) return std::nullopt;
+      continue;
+    }
     sign_unknown = append_y_roots(out, y, real_only) || sign_unknown;
+  }
   // Sob Real, y de sinal INDECIDIDO pode esconder raizes reais: recusa em vez de Complete dudoso.
   if (sign_unknown && real_only) return std::nullopt;
   out.erase(std::unique(out.begin(), out.end()), out.end());

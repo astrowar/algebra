@@ -649,21 +649,26 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
           if (ast_arg_at(expression, 1) == rational(1, 2)) return Sign::NonNegative;
           const auto exponent = ast_arg_at(expression, 1).try_rational();
           if (!exponent) return Sign::Unknown;
-          if (exponent->is_zero()) return Sign::Positive;  // x⁰ = 1 (x ≠ 0; base zero é 0⁰ indefinido)
+          if (exponent->is_zero()) {
+            // x⁰ = 1 só com base não-nula provada: base zero é 0⁰ (DEC-13,
+            // indefinido) — nunca Positive para 0^0.
+            if (classify(ast_arg_at(expression, 0), hypotheses) == Sign::Zero) return Sign::Unknown;
+            return Sign::Positive;
+          }
           if (!exponent->is_integer()) {
             // Expoente racional p/q (forma reduzida): p par ⇒ >= 0 em ℝ
             // (potência par de x^(1/q)); p ímpar ⇒ sinal da base.
             const Integer p = exponent->numerator();
             if (!p.fits_long_long()) return Sign::Unknown;
             const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
-            if (base == Sign::Zero) return Sign::Zero;
+            if (base == Sign::Zero) return exponent->is_negative() ? Sign::Unknown : Sign::Zero;
             return (p.to_long_long() % 2 == 0) ? Sign::NonNegative : base;
           }
           if (!exponent->numerator().fits_long_long()) return Sign::Unknown;
           const long long k = exponent->numerator().to_long_long();
           if (k < -kMaxPower || k > kMaxPower) return Sign::Unknown;
           const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
-          if (base == Sign::Zero) return Sign::Zero;
+          if (base == Sign::Zero) return k > 0 ? Sign::Zero : Sign::Unknown;  // 0^(-k) é pólo, não zero
           if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
           return base;                               // ímpar: mesmo sinal da base (crescente strict)
         }

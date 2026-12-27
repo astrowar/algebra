@@ -38,6 +38,13 @@ void test_round_trips() {
   check_round_trip(positive_infinity(), "Extended +inf");
   check_round_trip(indeterminate(), "Extended Indeterminate");
   check_round_trip(sin(X()), "Fn de catálogo");
+  // [ERFI-SER] Erfi faltava das tabelas fn_kind_* (array declarada com 29,
+  // 28 inicializadores): serializava como f:29 e não decodificava.
+  check_round_trip(make_fn(FnKind::Erfi, {X()}), "Fn erfi");
+  check_round_trip(make_fn(FnKind::ZetaDeriv, {X()}), "Fn zeta_deriv");
+  check_round_trip(make_fn(FnKind::LambertW, {X()}), "Fn lambert_w");
+  check_round_trip(make_fn(FnKind::Si, {X()}), "Fn si");
+  check_round_trip(make_fn(FnKind::Ei, {X()}), "Fn ei");
   check_round_trip(custom_function(Identifier{"f"}, {X(), Y()}), "Fn custom");
   check_round_trip(abstract_function(Identifier{"g"}), "Fn custom sem operandos");
   check_round_trip(derivative_term(X(), {1, 2}), "Derivative");
@@ -81,6 +88,15 @@ void test_corrupcao() {
   check(!deserialize_expression("numeric.rational r:1/1").has_value(), "sem parênteses de filhos");
   check(!deserialize_expression("atomic.symbol s:U: ()").has_value(), "identificador vazio");
   check(!deserialize_expression("atomic.symbol s:U:a#b ()").has_value(), "'#' em nome de usuário");
+  // [DESERIALIZE-DEPTH] Entrada aninhada acima do teto de construção (512)
+  // devolve nullopt — antes abortava o processo em push_operand.
+  {
+    std::string deep;
+    for (int i = 0; i < 600; ++i) deep += "algebraic.add (";
+    deep += "numeric.rational r:1/1 ()";
+    for (int i = 0; i < 600; ++i) deep += " numeric.rational r:1/1 ())";
+    check(!deserialize_expression(deep).has_value(), "aninhamento 600 devolve nullopt sem abortar");
+  }
   check(deserialize_expression("null").has_value() && deserialize_expression("null")->is_null(),
         "\"null\" decodifica como expressão nula (presença distinguível)");
 }

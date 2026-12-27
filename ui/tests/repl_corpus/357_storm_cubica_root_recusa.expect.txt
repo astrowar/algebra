@@ -1,1 +1,1 @@
-solve(x^3-2*x-2>0,x)recusado: operacao nao suportada pelo motor <critical_points_not_complete>
+solve(x^3-2*x-2>0,x)recusado: operacao nao suportada pelo motor <critical_root_not_verified>

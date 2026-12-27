@@ -15,6 +15,7 @@
 //   * ponto no infinito (positive_infinity()): expansões assintóticas pertencem ao engine de
 //     limites — aqui a expressão fica ausente e os metadados permanecem coerentes (gap).
 #include "internal/ast_args.hpp"
+#include <climits>
 #include "internal/input_guards.hpp"
 #include "symmath/calculus/series.hpp"
 
@@ -574,7 +575,9 @@ std::optional<std::pair<std::vector<Expression>, std::vector<DenomFactor>>> quot
       const auto power = ast_arg_at(factor, 1).try_rational();
       if (power && power->is_negative()) {
         if (!power->is_integer()) return std::nullopt;   // Puiseux: fora deste canal
-        if (!power->numerator().fits_long_long()) return std::nullopt;
+        if (!power->numerator().fits_long_long() ||
+            power->numerator().to_long_long() == LLONG_MIN)
+          return std::nullopt;   // -LLONG_MIN é UB em long long: ausência honesta
         denom.push_back(DenomFactor{ast_arg_at(factor, 0), -power->numerator().to_long_long()});
         continue;
       }

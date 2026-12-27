@@ -466,6 +466,10 @@ void test_avaliacao_formas_intactas() {
         "Gamma(3) avalia para 2 (gap fechado: já não é adiada)");
   check(n_evaluate(pow(N(0), N(0))) == pow(N(0), N(0)),
         "0⁰ decisão adiada (gap): intacto, nada de 1 silencioso");
+  check(n_evaluate(pow(complex_number(N(0), N(0)), N(0))) == pow(complex_number(N(0), N(0)), N(0)),
+        "(0+0i)^0 também intacto — base complexa zero não dobra para 1");
+  check(n_evaluate(pow(approximate(Numeric{0.0}), N(0))) == pow(approximate(Numeric{0.0}), N(0)),
+        "(~0.0)^0 também intacto — base aproximada zero não dobra para 1");
 }
 
 // DEC-06=B — consequência estrutural dos recíprocos-açúcar para matching/patterns: não existe

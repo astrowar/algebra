@@ -726,6 +726,39 @@ static bool pk_num_is_minus_one(const pk_arena* a, unsigned idx) {
 
 /* Imprime os fatores de um produto ja achatado, com magnitudes: fator negativo perde o
  * sinal (e some se for exatamente '-1'); 'negate' inverte a paridade do sinal geral. */
+/* [ZERO-GUARD] A absorção de zero num produto só é apresentação segura
+ * quando nenhum outro fator pode ser infinito/pólo: Pow com expoente
+ * numérico negativo (x^(-1), 0^(-1)) ou folha ±infinity/indeterminate.
+ * 0 * x^(-1) é indeterminado em x=0 (DEC-13/D04, mesma guarda do fold do
+ * REPL) — absorver publicaria '0' onde o AST preservava mul(0,pow(x,-1)).
+ * Varre recursivamente (inclusive dentro de Add/Fn), como o fold. */
+static bool pk_leaf_span_is(const pk_arena* a, unsigned idx, const char* word) {
+  const pk_node* nd = &a->nodes[unwrap_group(a, idx)];
+  size_t len = sm_strlen(word);
+  if ((nd->kind != PK_NUM && nd->kind != PK_SYM) || nd->len != len) return false;
+  size_t j;
+  for (j = 0; j < len; j++)
+    if (a->src[(size_t)nd->off + j] != word[j]) return false;
+  return true;
+}
+static bool pk_pow_has_negative_exponent(const pk_arena* a, unsigned idx) {
+  unsigned ei = unwrap_group(a, kid_at(a, idx, 1));
+  const pk_node* en = &a->nodes[ei];
+  if (en->kind == PK_NEG) return true;
+  return en->kind == PK_NUM && en->len > 0u && a->src[en->off] == '-';
+}
+static bool pk_subtree_has_unsafe_factor(const pk_arena* a, unsigned idx, unsigned depth) {
+  if (idx == PK_NONE || depth > SYM_UI_PRETTY_MAX_DEPTH) return false;
+  const pk_node* nd = &a->nodes[idx];
+  if (nd->kind == PK_POW && nd->nkids == 2u && pk_pow_has_negative_exponent(a, idx)) return true;
+  if (pk_leaf_span_is(a, idx, "+infinity") || pk_leaf_span_is(a, idx, "-infinity") ||
+      pk_leaf_span_is(a, idx, "infinity") || pk_leaf_span_is(a, idx, "indeterminate"))
+    return true;
+  unsigned i;
+  for (i = 0; i < nd->nkids; i++)
+    if (pk_subtree_has_unsafe_factor(a, kid_at(a, idx, i), depth + 1u)) return true;
+  return false;
+}
 static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsigned depth,
                              bool negate) {
   unsigned short kids[64];
@@ -734,11 +767,20 @@ static void emit_mul_factors(const pk_arena* a, unsigned idx, sm_buf* out, unsig
   bool negative = mul_is_negative(a, idx) != negate;
   bool first = true;
   collect_mul_factors(a, idx, kids, &n);
-  for (i = 0; i < n; i++) {
-    /* Fator zero absorve o produto: imprimir '0', nunca '-0' (medido:
-     * adjugate([[1,0],[0,1]]) saía 'list(list(1,-0),...)'). */
-    if (a->nodes[kids[i]].kind == PK_NUM && a->nodes[kids[i]].len == 1u &&
-        a->src[a->nodes[kids[i]].off] == '0') {
+  /* Fator zero absorve o produto: imprimir '0', nunca '-0' (medido:
+   * adjugate([[1,0],[0,1]]) saía 'list(list(1,-0),...)') — só sem fator
+   * inseguro (pólo/infinito) em outro fator (ZERO-GUARD acima). */
+  {
+    bool has_zero = false;
+    bool unsafe = false;
+    for (i = 0; i < n; i++) {
+      if (a->nodes[kids[i]].kind == PK_NUM && a->nodes[kids[i]].len == 1u &&
+          a->src[a->nodes[kids[i]].off] == '0')
+        has_zero = true;
+      else if (pk_subtree_has_unsafe_factor(a, kids[i], 0u))
+        unsafe = true;
+    }
+    if (has_zero && !unsafe) {
       sm_buf_ch(out, '0');
       return;
     }

@@ -230,7 +230,7 @@ void pin_calculus_family() {
 void pin_named_refusal_channel() {
   sm_result ev{};
   std::memset(&ev, 0, sizeof(ev));
-  const char* argv[1] = {"intg(exp(x^2),x)"}; /* sem primitiva elementar: ausência honesta */
+  const char* argv[1] = {"intg(exp(x^3),x)"}; /* sem primitiva elementar: ausência honesta (exp(x^2) passou a fechar via erfi) */
   sm_status st = g_engine.invoke(g_engine.user, SYM_OP_EVAL, argv, 1, &ev);
   HT_CHECK(st == SYM_OP_INVALID_ARG);
   printf("refusal qualifier=[%s]\n", ev.qualifier);

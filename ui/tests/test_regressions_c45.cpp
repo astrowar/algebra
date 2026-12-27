@@ -318,10 +318,15 @@ int main() {
              SYM_OP_NOT_SUPPORTED);
     HT_CHECK_STR(tan_sym.qualifier, "symbolic_bounds_not_rational");
 
+    /* [ERFI] exp(x^2) passou a fechar via erfi (d/dx[sqrt(pi)/2 * erfi(x)] = exp(x^2),
+     * verificado por diferenciação): o pin de recusa migra para exp(x^3), ainda sem primitiva. */
     sm_result no_primitive{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x", "0", "1"}, &no_primitive) ==
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^3)", "x", "0", "1"}, &no_primitive) ==
              SYM_OP_NOT_SUPPORTED);
     HT_CHECK_STR(no_primitive.qualifier, "no_verified_primitive");
+    sm_result erfi_definite{};
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x", "0", "1"}, &erfi_definite) == SYM_OP_OK);
+    HT_CHECK(std::strstr(erfi_definite.text, "erfi") != nullptr);
   }
   {
     /* [QUAD-PARAM] Recusa de denominador quadratico com parametro livre passa a dizer O QUE falta.
@@ -456,7 +461,7 @@ int main() {
 
     /* Nao-regressao: outras recusas mantem o literal anterior (o diagnostico novo nao rouba classes). */
     sm_result other{};
-    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^2)", "x"}, &other) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK(invoke_list(SYM_OP_INTEGRATE, {"exp(x^3)", "x"}, &other) == SYM_OP_NOT_SUPPORTED);
     /* [D1/6b3b786] ATUALIZADO DE PROPOSITO: o fix do irmÃ£o calc-cot-sech passou a classificar a
      * recusa generica de intg-indefinida como NoVerifiedPrimitive â€” o literal canÃ´nico EXISTENTE
      * 'no_verified_primitive' (failure_matrix append-only) agora viaja no canal; o pin antigo

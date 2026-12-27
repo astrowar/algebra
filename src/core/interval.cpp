@@ -89,8 +89,14 @@ RationalInterval RationalInterval::scale(const Rational& factor) const {
   return mul(point);
 }
 
+// Teto de expoente para pow(): o laço multiplica racionais exatos a cada
+// passo, cujos numeradores crescem sem bound — sem teto, exponent grande
+// (ex.: 1e8) loopa indefinidamente. Mesma disciplina de recusa por teto
+// dos demais caminhos exatos (exact_power ≤64, integer_root ≤4096).
+constexpr long long kPowExponentCap = 1024;
+
 std::optional<RationalInterval> RationalInterval::pow(long long exponent) const {
-  if (exponent < 0) return std::nullopt;   // expoente negativo pode abrir fora de Q (1/x^n): ausente
+  if (exponent < 0 || exponent > kPowExponentCap) return std::nullopt;   // expoente negativo pode abrir fora de Q (1/x^n): ausente; acima do teto: ausência honesta
   if (exponent == 0) {
     RationalInterval unit;
     unit.lower_ = Rational{1};

@@ -6,6 +6,7 @@
 // (Numeric aproximado, expoente fraco/negativo, Lambda/Apply/Hold/List/Derivative/
 // Extended/Piecewise/Inactive/RootOf/Complex). Ausência ≠ palpite: quem chama decide o fallback.
 #include "internal/poly_canon.hpp"
+#include <climits>
 
 #include <algorithm>
 #include <cstdint>
@@ -91,6 +92,7 @@ std::optional<long long> rat_is_integer(const Rational& r) {
  */
 std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent) {
   if (exponent == 0) return base.is_zero() ? std::nullopt : std::optional<Rational>{rat_one()};
+  if (exponent == LLONG_MIN) return std::nullopt;  // -LLONG_MIN é UB em long long
   const long long magnitude = exponent < 0 ? -exponent : exponent;
   if (magnitude > kMaxMonomialExponent || base.numerator().is_zero()) return std::nullopt;
   // Sinal preservado NATIVAMENTE por Integer::pow (expoente ímpar mantém negativo, par vira

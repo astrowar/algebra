@@ -643,10 +643,26 @@ std::optional<Expression> fold_rat_int_pow(const Rational& base, const Rational&
 std::optional<Expression> fold_pow(const Expression& base, const Expression& expo) {
   const auto integral = expo.try_rational();
   if (integral && integral->is_zero() && !is_extended(base)) {
-    // a^0 -> 1 para base não-literal-zero (convenção CAS; 0^0 e bases estendidas
-    // seguem os caminhos abaixo / extended_pow_value).
-    const auto base_rat = base.try_rational();
-    if (!base_rat || !base_rat->is_zero()) return std::optional<Expression>{number(1)};
+    // a^0 -> 1 para base não-zero (convenção CAS; 0^0 e bases estendidas
+    // seguem os caminhos abaixo / extended_pow_value). Base zero em qualquer
+    // representação (racional, aproximada ~0.0 ou complexa 0+0i) NÃO dobra
+    // para 1 — a checagem só-racional deixava (0+0i)^0 virar 1.
+    const auto is_zero_base = [&]() -> bool {
+      if (const auto r = base.try_rational(); r) return r->is_zero();
+      if (base.type() == identity_of(NumericNodeType::Approximate)) return base.numeric_payload() == 0.0;
+      if (is_complex_number(base)) {
+        const auto re = complex_real_part(base);
+        const auto im = complex_imaginary_part(base);
+        if (!re || !im) return false;
+        const auto part_zero = [](const Expression& part) -> bool {
+          if (const auto r = part.try_rational(); r) return r->is_zero();
+          return part.type() == identity_of(NumericNodeType::Approximate) && part.numeric_payload() == 0.0;
+        };
+        return part_zero(*re) && part_zero(*im);
+      }
+      return false;
+    };
+    if (!is_zero_base()) return std::optional<Expression>{number(1)};
   }
   if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);

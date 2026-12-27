@@ -43,7 +43,6 @@
 #include "solver/ode_special.hpp"              // EDO-008: cascate de funções especiais definidas por EDO
 
 #include "symmath/core/format.hpp"
-#include <cstdlib>
 #include "internal/small_sort.hpp"
 
 namespace symmath {
@@ -1428,15 +1427,25 @@ bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots
                           const Expression& symbol_r, long long degree,
                           const Expression& variable, std::vector<Expression>& basis) {
   std::vector<bool> consumed(roots.solutions.size(), false);
+  std::vector<Expression> processed_roots;   // raízes distintas já com cadeia na base
   for (std::size_t i = 0; i < roots.solutions.size(); ++i) {
     if (consumed[i]) continue;                 // parceiros já procesçados no par
     if (roots.solutions[i].size() != 1) return false;
     const Expression root = roots.solutions[i][0].to;
+    // solve() devolve uma entrada por ocorrência (raiz múltipla racional
+    // aparece repetida, ex.: 0 duas vezes em r^2(r-1)(r^2+4)). A
+    // multiplicidade é calculada uma vez por raiz distinta — pular a
+    // ocorrência duplicada evita duplicar a cadeia e estourar o grau.
+    bool duplicate = false;
+    for (const Expression& seen : processed_roots)
+      if (expr_equal(root, seen)) { duplicate = true; break; }
+    if (duplicate) { consumed[i] = true; continue; }
     const long long multiplicity = root_multiplicity(polynomial, symbol_r, root, degree + 1);
     if (multiplicity == 0) return false;   // raiz não verificada ⇒ nada publicado
     consumed[i] = true;
     if (!is_complex_number(root)) {
       push_real_chain(basis, root, multiplicity, variable);
+      processed_roots.push_back(root);
       continue;
     }
     bool paired = false;
@@ -1456,6 +1465,8 @@ bool characteristic_basis(const Expression& polynomial, const SolutionSet& roots
         consumed[j] = true;
         paired = true;
         push_pair_chain(basis, *re_r, *im_r, multiplicity, variable);
+        processed_roots.push_back(root);
+        processed_roots.push_back(candidate);
         break;
       }
     }
@@ -1530,7 +1541,6 @@ bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
   if (expanded.is_null()) return false;
   const Expression u_atom = make_pow(A, canon_rat_expr(Rational{1, 3}));
   const Expression v_atom = make_pow(B, canon_rat_expr(Rational{1, 3}));
-  const Expression sqrt3_atom = sqrt(number(3));
   const Expression imag = imaginary_unit();
   // Coleta termos achatados do Add expandido.
   std::vector<Expression> terms;
@@ -1559,18 +1569,92 @@ bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
     };
     flatten_mul(term);
     Expression coeff = number(1);
-    long long u_exp = 0, v_exp = 0, i_exp = 0, s3_exp = 0;
+    long long u_exp = 0, v_exp = 0, i_exp = 0;
     std::vector<Expression> others;
+    // Radicais racionais (base, contagem de fatores base^(1/2)): expand()
+    // produz pow(3,3/2), pow(69,1/2), pow(3,1/2)*pow(69,1/2) etc. — o caso
+    // especial só para √3 deixava essas formas em chaves distintas e os
+    // grupos que deveriam somar zero ficavam separados (medido: cúbica
+    // r^3-2r^2+r-1, 24 grupos não-zero). Normalizar TODOS os radicais
+    // racionais para base^(inteiro) * base^(1/2) une as chaves.
+    std::map<Rational, long long> radical_counts;
+    auto coeff_times_rat_pow = [&](const Rational& base, long long k) {
+      if (base.is_zero()) return;
+      Rational value{1};
+      for (long long t = 0; t < k; ++t) value = canon_rat_mul(value, base);
+      for (long long t = 0; t < -k; ++t) {
+        const auto divided = canon_rat_div(value, base);
+        if (!divided) return;
+        value = *divided;
+      }
+      coeff = make_mul({coeff, canon_rat_expr(value)});
+    };
     for (const Expression& f : factors) {
       if (f == u_atom) { ++u_exp; continue; }
       if (f == v_atom) { ++v_exp; continue; }
       if (f == imag) { ++i_exp; continue; }
-      if (f == sqrt3_atom) { ++s3_exp; continue; }
+      if (f == A) { coeff = make_mul({coeff, A}); continue; }
+      if (f == B) { coeff = make_mul({coeff, B}); continue; }
       if (f.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(f) == 2) {
         const auto e = detail::literal_rational_of(ast_arg_at(f, 1));
+        if (e && (ast_arg_at(f, 0) == A || ast_arg_at(f, 0) == B)) {
+          // pow(A, k/3) / pow(B, k/3) com k>=3: expand() colapsa u^3->A
+          // direto (ou produz pow(A,4/3) etc.). Decompor k = 3*m + r:
+          // A^m vai para o coeficiente, r (0..2) para u_exp/v_exp.
+          const auto three_e = canon_rat_mul(*e, Rational{3, 1});
+          if (three_e.denominator() == Integer{1}) {
+            const long long k = static_cast<long long>(three_e.numerator().to_long_long());
+            const long long m = k >= 0 ? k / 3 : -((-k + 2) / 3);
+            const long long r = k - 3 * m;
+            const Expression& base_expr = (ast_arg_at(f, 0) == A) ? A : B;
+            for (long long t = 0; t < m; ++t) coeff = make_mul({coeff, base_expr});
+            for (long long t = 0; t < -m; ++t) coeff = make_mul({coeff, make_pow(base_expr, canon_rat_expr(Rational{-1, 1}))});
+            if (ast_arg_at(f, 0) == A) u_exp += r; else v_exp += r;
+            continue;
+          }
+        }
         if (e && *e == Rational{2, 3} && ast_arg_at(f, 0) == A) { u_exp += 2; continue; }
         if (e && *e == Rational{2, 3} && ast_arg_at(f, 0) == B) { v_exp += 2; continue; }
-        if (e && *e == Rational{1, 2} && ast_arg_at(f, 0) == number(3)) { ++s3_exp; continue; }
+        if (e && e->numerator().fits_long_long() && e->denominator().fits_long_long()) {
+          if (const auto base_rat = ast_arg_at(f, 0).try_rational()) {
+            // exp = inteiro + fração em [0,1) (denominador > 0 por normalização)
+            const long long num = e->numerator().to_long_long();
+            const long long den = e->denominator().to_long_long();
+            const long long int_part = num >= 0 ? num / den : -((-num + den - 1) / den);
+            const Rational frac = canon_rat_sub(*e, Rational{int_part, 1});
+            if (frac.is_zero()) { coeff_times_rat_pow(*base_rat, int_part); continue; }
+            if (frac == Rational{1, 2}) {
+              coeff_times_rat_pow(*base_rat, int_part);
+              // Decompõe base = quadrado * livre-de-quadrado: √207 -> 3·√23.
+              // Sem isso, pow(207,1/2) e pow(3,1/2)*pow(23,1/2) ficam em
+              // chaves distintas e os grupos não cancelam.
+              Rational square_part{1}, squarefree_part{1};
+              if (base_rat->numerator().fits_long_long() && base_rat->denominator().fits_long_long()) {
+                auto split_int = [](long long value, long long& square, long long& free_part) {
+                  square = 1; free_part = 1;
+                  for (long long p = 2; p * p <= value; ++p) {
+                    int exp = 0;
+                    while (value % p == 0) { value /= p; ++exp; }
+                    for (int t = 0; t < exp / 2; ++t) square *= p;
+                    if (exp % 2) free_part *= p;
+                  }
+                  if (value > 1) free_part *= value;
+                };
+                long long sq_n, free_n, sq_d, free_d;
+                split_int(base_rat->numerator().to_long_long(), sq_n, free_n);
+                split_int(base_rat->denominator().to_long_long(), sq_d, free_d);
+                square_part = Rational{sq_n, sq_d};
+                squarefree_part = Rational{free_n, free_d};
+              } else {
+                squarefree_part = *base_rat;
+              }
+              if (!square_part.is_one()) coeff_times_rat_pow(square_part, 1);
+              if (!squarefree_part.is_one()) ++radical_counts[squarefree_part];
+              else coeff_times_rat_pow(Rational{1}, 0);  // base era quadrado puro: nada sobra
+              continue;
+            }
+          }
+        }
       }
       if (const auto rat = f.try_rational()) { coeff = make_mul({coeff, canon_rat_expr(*rat)}); continue; }
       others.push_back(f);
@@ -1579,9 +1663,10 @@ bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
     // I² = -1: cada par de I dobra um fator (-1)^(pares) no coeficiente.
     if (i_exp / 2 != 0)
       coeff = make_mul({coeff, canon_rat_expr(Rational{static_cast<long long>(i_exp / 2) % 2 == 0 ? 1 : -1, 1})});
-    if (s3_exp / 2 != 0)
-      coeff = make_mul({coeff, make_pow(number(3), canon_rat_expr(Rational{s3_exp / 2, 1}))});
-    if (s3_exp % 2 == 1) others.push_back(sqrt3_atom);
+    for (const auto& [base, count] : radical_counts) {
+      coeff_times_rat_pow(base, count / 2);
+      if (count % 2 == 1) others.push_back(make_pow(canon_rat_expr(base), canon_rat_expr(Rational{1, 2})));
+    }
     // Redução no anel: u³->A, v³->B, uv->-p/3.
     while (u_exp >= 3) { u_exp -= 3; coeff = make_mul({coeff, A}); }
     while (v_exp >= 3) { v_exp -= 3; coeff = make_mul({coeff, B}); }
@@ -1589,6 +1674,13 @@ bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
       --u_exp; --v_exp;
       coeff = make_mul({coeff, canon_rat_expr(canon_rat_neg(*canon_rat_div(p, Rational{3})))});
     }
+    // Canoniza a ordem dos átomos 'other': flatten_mul devolve fatores na
+    // ordem do termo, e make_mul não ordena — a mesma chave transcendental
+    // aparecia como mul(C,cos,exp) e mul(C,exp,cos), dividindo grupos que
+    // deveriam cancelar (medido: cúbica r^3-2r^2+r-1, +1/8 e -1/8 separados).
+    std::sort(others.begin(), others.end(), [](const Expression& a, const Expression& b) {
+      return format(a) < format(b);
+    });
     Expression other_key = others.empty() ? number(1) : (others.size() == 1 ? others[0] : make_mul(others));
     auto key = std::make_tuple(u_exp, v_exp, other_key);
     bool found = false;
@@ -1601,7 +1693,9 @@ bool cardano_residual_is_zero(const Expression& residual, const Expression& A,
     // Somar cadeias aninhadas de add via expand antes de full_simplify: o somatório
     // acumulado em make_add({sum, coeff}) fica aninhado e full_simplify não o achata.
     const Expression flat = expand(sum);
-    if (flat.is_null() || !expr_equal(full_simplify(flat), number(0))) return false;
+    if (flat.is_null() || !expr_equal(full_simplify(flat), number(0))) {
+      return false;
+    }
   }
   return true;
 }
@@ -1707,6 +1801,171 @@ bool publish_basis(const OdeSpec& spec, const Expression& family, const Expressi
   return true;
 }
 
+// ===== Característica BINÔMIA: r^n + c (só p0 e pn não-nulos) =====
+// Causa raiz dos gaps r^4+1 / r^5±1 / r^6+1 / Φ5: solve() devolve
+// rootof para quártica/quíntica ciclotômica, e o caminho genérico
+// exige raízes explícitas. Mas as raízes de r^n = R são raízes da
+// unidade escaladas: ρ·e^{iπ·m/n}, com ρ = |R|^{1/n} — forma fechada
+// trigonométrica, provada por de Moivre (ver binomial_residual_proven).
+struct BinomialProof {
+  bool is_pair = false;
+  Expression root;             // raiz real (is_pair == false)
+  Expression alpha, beta;      // par: α = ρ·cos θ, β = ρ·sin θ
+  long long m = 0;             // θ = π·m/n
+  long long n = 0;
+  Rational R;                  // r^n = R
+  Expression rho;              // |R|^{1/n}
+};
+
+bool binomial_basis(const OdeSpec& spec, const Expression& variable,
+                    std::vector<Expression>& basis,
+                    std::vector<BinomialProof>& proofs) {
+  const long long n = spec.order;
+  if (n < 2 || spec.coeffs.size() != static_cast<std::size_t>(n) + 1) return false;
+  const auto p0 = rational_coefficient(spec.coeffs[0]);
+  const auto pn = rational_coefficient(spec.coeffs.back());
+  if (!p0 || !pn || p0->is_zero() || pn->is_zero()) return false;
+  for (std::size_t k = 1; k < spec.coeffs.size() - 1; ++k) {
+    const auto mid = rational_coefficient(spec.coeffs[k]);
+    if (!mid || !mid->is_zero()) return false;   // não é binômio
+  }
+  const auto R = canon_rat_div(canon_rat_neg(*p0), *pn);   // r^n = -p0/pn
+  if (!R) return false;
+  const Rational abs_R = R->is_negative() ? canon_rat_neg(*R) : *R;
+  const Expression rho = abs_R.is_one()
+                             ? number(1)
+                             : make_pow(canon_rat_expr(abs_R), canon_rat_expr(Rational{1, n}));
+  auto angle = [&](long long m) {
+    return make_mul({canon_rat_expr(Rational{m, n}), pi()});
+  };
+  const long long first_m = R->is_negative() ? 1 : 0;
+  for (long long m = first_m; m < 2 * n; m += 2) {
+    if (m == 0) {
+      basis.push_back(exp(scaled_variable(rho, variable)));
+      proofs.push_back(BinomialProof{false, rho, Expression(), Expression(), 0, n, *R, rho});
+    } else if (m == n) {
+      const Expression neg_rho = make_mul({number(-1), rho});
+      basis.push_back(exp(scaled_variable(neg_rho, variable)));
+      proofs.push_back(BinomialProof{false, neg_rho, Expression(), Expression(), m, n, *R, rho});
+    } else if (m < n) {
+      const Expression alpha = make_mul({rho, make_fn(FnKind::Cos, {angle(m)})});
+      const Expression beta = make_mul({rho, make_fn(FnKind::Sin, {angle(m)})});
+      push_pair_chain(basis, alpha, beta, 1, variable);
+      for (int t = 0; t < 2; ++t)
+        proofs.push_back(BinomialProof{true, Expression(), alpha, beta, m, n, *R, rho});
+    }
+    // m > n: conjugado já coberto pelo par m < n
+  }
+  return basis.size() == static_cast<std::size_t>(n) && proofs.size() == basis.size();
+}
+
+bool binomial_residual_proven(const OdeSpec& spec,
+                              const std::vector<BinomialProof>& proofs) {
+  const auto p0 = rational_coefficient(spec.coeffs[0]);
+  const auto pn = rational_coefficient(spec.coeffs.back());
+  if (!p0 || !pn) return false;
+  auto simplifies_to_zero = [](const Expression& e) {
+    return !e.is_null() && expr_equal(full_simplify(e), number(0));
+  };
+  for (const BinomialProof& proof : proofs) {
+    if (!proof.is_pair) {
+      // Raiz real r = ±ρ: resíduo = e^{rx}·(pn·r^n + p0); pn·r^n dobra
+      // por simplificação de (ρ)^n -> |R| (medido no motor).
+      const Expression check = make_add({make_mul({canon_rat_expr(*pn),
+                                                   make_pow(proof.root, canon_rat_expr(Rational{proof.n, 1}))}),
+                                         canon_rat_expr(*p0)});
+      if (!simplifies_to_zero(check)) return false;
+      continue;
+    }
+    // Par: z = α + iβ = ρ·e^{iθ}, θ = π·m/n. Por de Moivre,
+    // z^n = ρ^n·(cos π·m + i·sin π·m) = ρ^n·(-1)^m (sin π·m = 0).
+    // As três avaliações abaixo são checadas NO motor; o resto é
+    // aritmética racional (pn·(-1)^m·|R| + p0 == 0) — sem palpite.
+    const Rational abs_R = proof.R.is_negative() ? canon_rat_neg(proof.R) : proof.R;
+    if (!simplifies_to_zero(make_add({make_pow(proof.rho, canon_rat_expr(Rational{proof.n, 1})),
+                                      make_mul({number(-1), canon_rat_expr(abs_R)})})))
+      return false;
+    const Expression pi_m = make_mul({canon_rat_expr(Rational{proof.m, 1}), pi()});
+    const Rational sign = (proof.m % 2 == 0) ? Rational{1} : Rational{-1};
+    if (!simplifies_to_zero(make_add({make_fn(FnKind::Cos, {pi_m}), make_mul({number(-1), canon_rat_expr(sign)})})))
+      return false;
+    if (!simplifies_to_zero(make_fn(FnKind::Sin, {pi_m}))) return false;
+    const Rational check = canon_rat_add(canon_rat_mul(*pn, canon_rat_mul(sign, abs_R)), *p0);
+    if (!check.is_zero()) return false;
+  }
+  return true;
+}
+
+bool binomial_fallback_publish(const OdeSpec& spec, const Expression& variable,
+                               SymbolicOdeResult& result) {
+  std::vector<Expression> basis;
+  std::vector<BinomialProof> proofs;
+  if (!binomial_basis(spec, variable, basis, proofs)) return false;
+  if (!binomial_residual_proven(spec, proofs)) return false;
+  std::vector<Identifier> names;
+  result.family = assemble_constant_family(spec, basis, names);
+  result.constants.swap(names);
+  result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;
+  result.status = SolveStatus::Generic;
+  return true;
+}
+
+// Ciclotômico primo Φ_p(r) = 1 + r + ... + r^{p-1} (grau p-1, p primo
+// ímpar): raízes e^{2πi·k/p}, k=1..p-1 — primitivas, sem raiz real.
+// Mesma prova por de Moivre: z^p = 1 (ρ=1, ângulo π·2k/p) e z ≠ 1
+// (ângulo não é múltiplo de 2π), logo (z^p-1)/(z-1) = Φ_p(z) = 0.
+bool is_prime_small(long long v) {
+  if (v < 2) return false;
+  for (long long d = 2; d * d <= v; ++d)
+    if (v % d == 0) return false;
+  return true;
+}
+
+bool cyclotomic_prime_fallback_publish(const OdeSpec& spec, const Expression& variable,
+                                       SymbolicOdeResult& result) {
+  const long long n = spec.order;   // grau p-1
+  if (n < 2 || !is_prime_small(n + 1) || spec.coeffs.size() != static_cast<std::size_t>(n) + 1)
+    return false;
+  const auto first = rational_coefficient(spec.coeffs[0]);
+  if (!first || first->is_zero()) return false;
+  for (const Expression& c : spec.coeffs) {
+    const auto value = rational_coefficient(c);
+    if (!value || *value != *first) return false;   // coeficientes todos iguais
+  }
+  const long long p = n + 1;
+  std::vector<Expression> basis;
+  std::vector<BinomialProof> proofs;
+  for (long long k = 1; k <= n / 2; ++k) {
+    const long long m = 2 * k;   // θ = π·m/p
+    const Expression alpha = make_fn(FnKind::Cos, {make_mul({canon_rat_expr(Rational{m, p}), pi()})});
+    const Expression beta = make_fn(FnKind::Sin, {make_mul({canon_rat_expr(Rational{m, p}), pi()})});
+    push_pair_chain(basis, alpha, beta, 1, variable);
+    for (int t = 0; t < 2; ++t)
+      proofs.push_back(BinomialProof{true, Expression(), alpha, beta, m, p, Rational{1}, number(1)});
+  }
+  if (basis.size() != static_cast<std::size_t>(n)) return false;
+  // Prova: para cada par, de Moivre com ρ=1: z^p = cos(π·m)+i·sin(π·m).
+  auto simplifies_to_zero = [](const Expression& e) {
+    return !e.is_null() && expr_equal(full_simplify(e), number(0));
+  };
+  for (const BinomialProof& proof : proofs) {
+    const Expression pi_m = make_mul({canon_rat_expr(Rational{proof.m, 1}), pi()});
+    if (!simplifies_to_zero(make_add({make_fn(FnKind::Cos, {pi_m}), number(-1)}))) return false;
+    if (!simplifies_to_zero(make_fn(FnKind::Sin, {pi_m}))) return false;
+    // z ≠ 1: θ = π·m/p com 0 < m < p (k <= n/2 < p/2*2) — ângulo não é
+    // múltiplo de 2π por construção; sem isso Φ_p(1) = p ≠ 0.
+    if (proof.m <= 0 || proof.m >= 2 * proof.n) return false;
+  }
+  std::vector<Identifier> names;
+  result.family = assemble_constant_family(spec, basis, names);
+  result.constants.swap(names);
+  result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;
+  result.status = SolveStatus::Generic;
+  return true;
+}
+
 /**
  * @details Resolve uma EDO homogênea de coeficientes constantes racionais, tentando primeiro a construção direta de segunda ordem com discriminante irracional e depois o caminho genérico pela equação característica.
  * @param spec especificação homogênea
@@ -1741,12 +2000,17 @@ SymbolicOdeResult solve_constant_coefficients(const OdeSpec& spec, const Express
   HomogeneousBasis homogeneous;
   build_homogeneous_basis(spec, variable, homogeneous);
   if (!homogeneous.ok) {
+    if (binomial_fallback_publish(spec, variable, result)) return result;
+    if (cyclotomic_prime_fallback_publish(spec, variable, result)) return result;
     result.failure = direct ? FailureKind::ResourceLimit : homogeneous.failure;
     return result;
   }
   std::vector<Expression> basis = std::move(homogeneous.basis);
   if (!publish_basis(spec, assemble_constant_family(spec, basis, result.constants), variable,
                      result)) {
+    result.constants.clear();   // família não publicada: nomes não viajam
+    if (binomial_fallback_publish(spec, variable, result)) return result;
+    if (cyclotomic_prime_fallback_publish(spec, variable, result)) return result;
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
