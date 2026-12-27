@@ -365,10 +365,10 @@ Expression collect_powers(const Expression& expr, BranchCtx ctx) {
 
 // Ponto de expansão "constante": nenhuma folha Symbol (racionais, pi/e/I e
 // compostas numéricas como sqrt(2) contam; parâmetros como `a` não contam).
-bool series_point_is_constant(const Expression& point) {
+bool series_point_is_symbol_constant(const Expression& point) {
   if (point.type() == identity_of(AtomicNodeType::Symbol)) return false;
   for (std::size_t i = 0; i < ast_arg_count(point); ++i)
-    if (!series_point_is_constant(ast_arg_at(point, i))) return false;
+    if (!series_point_is_symbol_constant(ast_arg_at(point, i))) return false;
   return true;
 }
 
@@ -382,13 +382,13 @@ bool series_point_is_constant(const Expression& point) {
  *   comportamento histórico preservado byte-a-byte (em x0=0 os valores notáveis
  *   já dobram para racionais; em x0 simbólico cos(a) seria parâmetro, não valor).
  */
-bool series_coefficient_ok(const Expression& value, bool allow_fn_at_point = false) {
+bool series_coefficient_fn_ok(const Expression& value, bool allow_fn_at_point = false) {
   if (!calc_detail::is_closed_form(value)) return false;   // símbolo livre/fora-do-domínio
   if (value.type() == identity_of(FunctionalNodeType::Fn) && !allow_fn_at_point)
     return false;                                          // fatia estreita TRG-03d: sem Fn aplicado
   const std::size_t arg_count = ast_arg_count(value);
   for (std::size_t i = 0; i < arg_count; ++i)
-    if (!series_coefficient_ok(ast_arg_at(value, i), allow_fn_at_point)) return false;
+    if (!series_coefficient_fn_ok(ast_arg_at(value, i), allow_fn_at_point)) return false;
   return true;
 }
 
@@ -430,7 +430,7 @@ bool push_series_term(std::vector<Expression>& terms, const Expression& value,
  * is not merged with the integration/limit site. Plain recursion over the tree: no std::function
  * type-erasure state is instantiated for this walk.
  */
-long long series_count_literal_invalid_log_nodes(const Expression& node,
+long long series_count_literal_invalid_log_fn_nodes(const Expression& node,
                                                  const Expression& x,
                                                  const Expression& x0) {
   if (node.is_null()) return 0;
@@ -441,7 +441,7 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
   }
   const std::size_t arg_count = ast_arg_count(node);
   for (std::size_t i = 0; i < arg_count; ++i)
-    occurrences += series_count_literal_invalid_log_nodes(ast_arg_at(node, i), x, x0);
+    occurrences += series_count_literal_invalid_log_fn_nodes(ast_arg_at(node, i), x, x0);
   return occurrences;
 }
 
@@ -452,14 +452,14 @@ long long series_count_literal_invalid_log_nodes(const Expression& node,
  * @param x0 ponto de expansão.
  * @return True quando há log inválido único na raiz ou pelo menos dois logs inválidos na árvore.
  */
-bool carries_duplicate_invalid_log(const Expression& e, const Expression& x,
+bool carries_duplicate_invalid_fn_log(const Expression& e, const Expression& x,
                                    const Expression& x0) {
   if (e.is_null()) return false;
   if (e.type() == identity_of(FunctionalNodeType::Fn) && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
     const auto arg_at_point = calc_detail::eval_at(ast_arg_at(e, 0), x, x0).try_rational();
     if (arg_at_point && arg_at_point->is_negative()) return true;   // átomo inválido: conta-as-ocorrências
   }
-  return series_count_literal_invalid_log_nodes(e, x, x0) >= 2;
+  return series_count_literal_invalid_log_fn_nodes(e, x, x0) >= 2;
 }
 
 /**
@@ -475,7 +475,7 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
   // Fn avaliado em constante não-nula (sin(1), cos(1)) é coeficiente exato;
   // x0 = 0 mantém o portão histórico (valores notáveis já dobram p/ racional).
   const bool allow_fn_at_point =
-      series_point_is_constant(x0) &&
+      series_point_is_symbol_constant(x0) &&
       !(x0.type() == identity_of(NumericNodeType::Rational) && x0.rational_value().is_zero());
   const Expression shifted = shift_term(x, x0);
   std::vector<Expression> terms;
@@ -485,9 +485,9 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
     // [CLUSTER-harm / B-03] Pre-folding gate: identical log(-1) - log(-1) pairs die inside the fold
     // before any gate sees them; refusing here keeps limit() and the single-term sisters consistent
     // (owner directive DIR-8).
-    if (carries_duplicate_invalid_log(derived, x, x0)) return std::nullopt;
+    if (carries_duplicate_invalid_fn_log(derived, x, x0)) return std::nullopt;
     const Expression value = calc_detail::eval_at(derived, x, x0);
-    if (!series_coefficient_ok(value, allow_fn_at_point)) return std::nullopt;   // não-exato/indeterminado: ausência
+    if (!series_coefficient_fn_ok(value, allow_fn_at_point)) return std::nullopt;   // não-exato/indeterminado: ausência
     if (!push_series_term(terms, value, shifted, k, factorial)) return std::nullopt;
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);
@@ -504,7 +504,7 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
  * @details Monta os termos conhecidos: polinômio em Maclaurin usa o caminho exato direto; qualquer outro caso (ponto arbitrário, funções transcendentais) passa pelo oráculo de derivação pública.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<std::vector<Expression>> build_terms(const Expression& f, const Expression& x,
+std::optional<std::vector<Expression>> build_rational_terms(const Expression& f, const Expression& x,
                                                    const Expression& x0, long long order) {
   const bool at_zero = x0.type() == identity_of(NumericNodeType::Rational) && x0.rational_value().is_zero();
   if (at_zero)
@@ -672,7 +672,7 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   // series returned only the O(x^3) residual). Counting invalid-domain logarithm atoms here places the
   // refusal before any folding path; the per-coefficient gate inside derivative_terms stays as second
   // line of defense for derived trees.
-  if (carries_duplicate_invalid_log(expression, variable, data.expansion_point)) {
+  if (carries_duplicate_invalid_fn_log(expression, variable, data.expansion_point)) {
     data.failure = FailureKind::InvalidArgument;
     return data;
   }
@@ -683,7 +683,7 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   if (terms)
     TRACE_STEP("series/terms", expression, list(*terms),
                "canal LAURENT: divisao de series de potencias em Q exato apos valoration de h");
-  if (!terms) terms = build_terms(expression, variable, data.expansion_point, order);
+  if (!terms) terms = build_rational_terms(expression, variable, data.expansion_point, order);
   if (!terms) {
     data.failure = FailureKind::NotSupported;   // avaliação inexata no ponto: ausência honesta
     return data;
@@ -1053,7 +1053,7 @@ constexpr long long kMaxScaleCap = 2048;
  * @param scale escala inteira lida, quando estrutural.
  * @return Structural, Plain ou NonStructural conforme a forma do expoente.
  */
-ScaleRead read_scaled_exponent(const Expression& expo, const Expression& index, Rational& scale) {
+ScaleRead read_scaled_mul_exponent(const Expression& expo, const Expression& index, Rational& scale) {
   if (expo.type() != identity_of(AlgebraicNodeType::Mul)) return ScaleRead::Plain;
   std::vector<Expression> parts;
   canon_flatten(expo, identity_of(AlgebraicNodeType::Mul), parts);
@@ -1115,7 +1115,7 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
     Rational scale(1);
     bool scaled_hit = false;
     if (is_pow && !is_power_of_index && mentions(ast_arg_at(factor, 1), index)) {
-      const ScaleRead scaled = read_scaled_exponent(ast_arg_at(factor, 1), index, scale);
+      const ScaleRead scaled = read_scaled_mul_exponent(ast_arg_at(factor, 1), index, scale);
       if (scaled == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
         reading.scale_unproven = true;
         return reading;

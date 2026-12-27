@@ -272,9 +272,9 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 Expression collapse_tower(const Expression& node);
-std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> row_exponent_mul_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options);
-std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> row_affine_power_mul_reduce(const Expression& e, const Expression& x, int depth,
                                                  const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 std::optional<Expression> row_power_reduction(const Expression& e, const Expression& x, int depth,
                                              const calc_integ::IntegrationTrail& trail, const IntegRun& options);
@@ -292,7 +292,7 @@ bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget)
  * @note Precedente-da-casa: BUG-22 establishou pow(0,−1) como-jamais-publicado na simplify; aqui wire-análogo cobre a FAMÍLIA cross-portas (mesmo-princípio-do-SHC-137).
  * A política-de-polos-completa é do SHC-135 (gatilho-incondito — NÃO aberto aqui).
  */
-bool carries_div_zero_atom(const Expression& e) {
+bool carries_div_zero_pow_atom(const Expression& e) {
   if (e.is_null()) return false;
   if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2) {
     const auto base = ast_arg_at(e, 0).try_rational();
@@ -301,7 +301,7 @@ bool carries_div_zero_atom(const Expression& e) {
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(e); ++ast_arg_i) {
     const Expression child = ast_arg_at(e, ast_arg_i);
-    if (carries_div_zero_atom(child)) return true;
+    if (carries_div_zero_pow_atom(child)) return true;
   }
   return false;
 }
@@ -339,7 +339,7 @@ bool has_zero_value_after_folding(const Expression& value) {
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  * @note Conservative scope registered: only CONSTANT arguments that fold to a negative rational count here (symbolic arguments need an expansion point, which this face does not have); the family keeps refusing where it already refuses.
  */
-bool carries_duplicate_literal_invalid_log(const Expression& e, int budget_remaining) {
+bool carries_duplicate_literal_invalid_fn_log(const Expression& e, int budget_remaining) {
   if (e.is_null() || budget_remaining <= 0) return false;
   if (e.type() == identity_of(FunctionalNodeType::Fn) && e.fn_kind() == FnKind::Log && ast_arg_count(e) == 1) {
     const auto arg = calc_detail::fold_exact(ast_arg_at(e, 0)).try_rational();
@@ -377,9 +377,9 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
   // pow(0,−1) depois-da-checagem-pré-existente — medido: fold_exact dos três denominadores = 0.
   // Completamento da claim-de-cobertura-da-mesma-família (NÃO extensão-de-escopo; política-completa
   //-de-polos permanece SHC-135 gatilho-incondito, NÃO aberto aqui).
-  if (carries_div_zero_atom(e) || carries_div_zero_atom(calc_detail::fold_exact(e)) ||
+  if (carries_div_zero_pow_atom(e) || carries_div_zero_pow_atom(calc_detail::fold_exact(e)) ||
       carries_pow_zero_zero(e) || carries_pow_zero_zero(calc_detail::fold_exact(e)) ||
-      carries_duplicate_literal_invalid_log(e, 64))
+      carries_duplicate_literal_invalid_fn_log(e, 64))
     return std::nullopt;   // [SHC-138 + CLUSTER-harm + SHC-233] typed refusal on every sibling face
   return calc_detail::fold_exact(make_mul({e, x}));
 }
@@ -1247,8 +1247,8 @@ std::optional<Expression> row_erf_gauss(const Expression& e, const Expression& x
   return primitive;
 }
 
-// ∫erfi(u) du = u·erfi(u) − e^{u²}/√π (análogo de row_erf_primitive, com +u²).
-std::optional<Expression> row_erfi_primitive(const Expression& e, const Expression& x) {
+// ∫erfi(u) du = u·erfi(u) − e^{u²}/√π (análogo de row_erf_fn_primitive, com +u²).
+std::optional<Expression> row_erfi_fn_primitive(const Expression& e, const Expression& x) {
   if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Erfi || ast_arg_count(e) != 1)
     return std::nullopt;
   const Expression u = ast_arg_at(e, 0);
@@ -1266,7 +1266,7 @@ std::optional<Expression> row_erfi_primitive(const Expression& e, const Expressi
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Só argumento AFIM u = a·x+b (a,b ∈ Q, a≠0): dx = du/a escala a primitiva por 1/a. u não-afim (∫erf(x²)) não tem forma fechada nesta fatia — ausência honesta. A confirmação é do ORÁCULO no topo (verified_primitive): a derivada da proposta fecha por parts + regra GaussianExp do catálogo, sem confiança própria.
  */
-std::optional<Expression> row_erf_primitive(const Expression& e, const Expression& x) {
+std::optional<Expression> row_erf_fn_primitive(const Expression& e, const Expression& x) {
   if (e.type() != identity_of(FunctionalNodeType::Fn) || e.fn_kind() != FnKind::Erf || ast_arg_count(e) != 1)
     return std::nullopt;
   const Expression u = ast_arg_at(e, 0);
@@ -1287,7 +1287,7 @@ std::optional<Expression> row_erf_primitive(const Expression& e, const Expressio
  * @note Vale para os dois ramos reais.
  * Só argumento AFIM u = a·x+b (a≠0): escala por 1/a. u não-afim: ausência honesta.
  */
-std::optional<Expression> row_lambert(const Expression& e, const Expression& x) {
+std::optional<Expression> row_fn_lambert(const Expression& e, const Expression& x) {
   if (e.type() != identity_of(FunctionalNodeType::Fn) || (e.fn_kind() != FnKind::LambertW && e.fn_kind() != FnKind::LambertWm1) ||
       ast_arg_count(e) != 1)
     return std::nullopt;
@@ -1364,7 +1364,7 @@ std::optional<Expression> composite_proposal(const std::vector<Expression>& fact
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Dois núcleos genuínos (x·sen x) ou jacobiana não proporcional caem em ausência honesta.
  */
-std::optional<Expression> row_composite(const Expression& e, const Expression& x) {
+std::optional<Expression> row_mul_composite(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
   for (std::size_t i = 0; i < factors.size(); ++i) {
@@ -1380,7 +1380,7 @@ std::optional<Expression> row_composite(const Expression& e, const Expression& x
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Hypothesis honesta por construção: expoente simbólico, jacobiana não-proporcional a 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
  */
-std::optional<Expression> row_pow_parametric(const Expression& e, const Expression& x) {
+std::optional<Expression> row_pow_fn_parametric(const Expression& e, const Expression& x) {
   if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() == identity_of(FunctionalNodeType::Fn)) return std::nullopt;
   const auto kernel = composite_kernel(e);
   if (!kernel) return std::nullopt;
@@ -1392,7 +1392,7 @@ std::optional<Expression> row_pow_parametric(const Expression& e, const Expressi
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Exatamente DOIS núcleos + constantes opcionais; sem esse formato, ausência honesta. O oráculo confirma no topo (verified_primitive).
  */
-std::optional<Expression> row_derivative_pair(const Expression& e, const Expression& x) {
+std::optional<Expression> row_derivative_mul_pair(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
   std::vector<Expression> constants;
@@ -1964,7 +1964,7 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
  * @details [BUG-INT/campanha grupo 6] Regra da potência PARAMÉTRICA afim: ∫(m·x+b)^n dx = (m·x+b)^(n+1)/((n+1)·m) para n ≠ −1; n = −1 é log(|m·x+b|)/m (família log, esta fatia).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note MEDIDO antes (evidence/bugint/g6_probe): (ax+b)^2 e (ax+b)^(1/2) confirmam=1. Registrada DEPOIS de
- * row_pow_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
+ * row_pow_fn_parametric/row_pow_base_a na ordem do dispatcher — todos os saimentos pré-existentes
  * permanecem byte-idênticos. Exige u-dependente-em-x com jacobiana CONSTANTE (livre de x,
  * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores.
  */
@@ -2641,9 +2641,9 @@ std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const 
 std::optional<Expression> integrate_mul_row(const Expression& e, const Expression& x, int depth,
                                             const calc_integ::IntegrationTrail& trail,
                                             const IntegRun& options) {
-  if (const auto combined = row_exponent_combine(e, x, depth, trail, options)) return combined;
-  if (const auto reduced = row_affine_power_reduce(e, x, depth, trail, options)) return reduced;
-  if (const auto composite = row_composite(e, x)) return composite;
+  if (const auto combined = row_exponent_mul_combine(e, x, depth, trail, options)) return combined;
+  if (const auto reduced = row_affine_power_mul_reduce(e, x, depth, trail, options)) return reduced;
+  if (const auto composite = row_mul_composite(e, x)) return composite;
   if (const auto xn_arcsin = row_xn_arcsin(e, x, depth, trail, options)) return xn_arcsin;
   if (const auto xn_sqrt = row_xn_sqrt_quadratic(e, x, depth, trail, options)) return xn_sqrt;
   if (const auto arctan_sq = row_arctan_over_square(e, x)) return arctan_sq;
@@ -2651,7 +2651,7 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
   if (const auto arctan_x2 = row_arctan_x2_over_one_plus(e, x)) return arctan_x2;
   if (const auto arctan_cubed = row_arctan_over_sqrt_cubed(e, x)) return arctan_cubed;
   if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
-  if (const auto pair = row_derivative_pair(e, x)) return pair;
+  if (const auto pair = row_derivative_mul_pair(e, x)) return pair;
   if (const auto moment = row_gauss_moment(e, x)) return moment;
   if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
   if (const auto ei_row = row_ei_log_exp(e, x)) return ei_row;
@@ -2683,7 +2683,7 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
   if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
   if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
   if (const auto power = row_power(e, x)) return power;
-  if (const auto param = row_pow_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
+  if (const auto param = row_pow_fn_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
   if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
   if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
   if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
@@ -2705,9 +2705,9 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
       /* [ERF] antes da primitiva elementar: e^(−x²) NÃO tem primitiva elementar — a linha erf
        * (não-elementar por natureza, com a função ESPECIAL no catálogo) responde nesta fatia. */
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
-      if (const auto erf_prim = row_erf_primitive(e, x)) return erf_prim;
-      if (const auto erfi_prim = row_erfi_primitive(e, x)) return erfi_prim;
-      if (const auto lambert = row_lambert(e, x)) return lambert;
+      if (const auto erf_prim = row_erf_fn_primitive(e, x)) return erf_prim;
+      if (const auto erfi_prim = row_erfi_fn_primitive(e, x)) return erfi_prim;
+      if (const auto lambert = row_fn_lambert(e, x)) return lambert;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);
       const auto body = elementary_primitive(e.fn_kind(), fn_arg);
@@ -2880,7 +2880,7 @@ Expression collapse_tower(const Expression& node) {
  * @note Delegação ao dono único calc_detail::merge_same_base_powers (expoentes GERAIS: x^I·x^(2I) →
  * x^(3I) ⇒ linha de potência geral; antes só racionais e o produto recusava).
  */
-std::optional<Expression> row_exponent_combine(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> row_exponent_mul_combine(const Expression& e, const Expression& x, int depth,
                                                const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2903,7 +2903,7 @@ std::optional<Expression> row_exponent_combine(const Expression& e, const Expres
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Quociente de grau ≥ 1 permanece ausência honesta (território de redução completa/Hermite).
  */
-std::optional<Expression> row_affine_power_reduce(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> row_affine_power_mul_reduce(const Expression& e, const Expression& x, int depth,
                                                  const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -3364,7 +3364,7 @@ bool term_is_nonnegative(const Expression& node, const Assumptions& assumptions)
  * @note Com isso a FTC vale inteira e o valor deixa de ser "substituição formal": passa a forma fechada condicional às hipóteses PUBLICADAS (conditions carrega o que foi assumido — nada de premissa invisível).
  * Fora desta família a função devolve false e o comportamento anterior permanece intacto.
  */
-bool denominator_positive_under(const Expression& den, const Expression& var,
+bool denominator_positive_add_under(const Expression& den, const Expression& var,
                                 const Assumptions& assumptions) {
   (void)var;   /* prova identiana em todos os átomos: nenhuma hipótese sobre a variável é usada */
   if (den.is_null()) return false;
@@ -5090,7 +5090,7 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
    * linha: 'assume a > 0' + intg(1/(x*x+a),x,1,2) saía como <formal_substitution> com "dominio_real_nao
    * provedo", rotulando de DESCONHECIDO um estado que as próprias hipóteses do chamador decidem. */
   if (const auto den = reciprocal_denominator_of(expression, run.assumptions)) {
-    if (denominator_positive_under(*den, range.variable, run.assumptions)) {
+    if (denominator_positive_add_under(*den, range.variable, run.assumptions)) {
       IntegrationResult result;
       result.status = IntegrationStatus::Closed;
       result.value = closed_value;

@@ -92,6 +92,69 @@ SYMMATH_API Result<Expression> polygamma(const Expression& n, const Expression& 
  */
 SYMMATH_API Result<Expression> digamma(const Expression& z);
 
+// --- Polinômios especiais [C-F15] ----------------------------------------------
+// Fábricas públicas de polinômios clássicos em `x`, para inteiro n >= 0,
+// calculados pelas recorrências de três termos com coeficientes exatos em ℚ
+// e devolvidos EXPANDIDOS (polinômio racional puro, sem Fn): a avaliação
+// numérica passa pela substituição de `x` seguida de n_value/numv_eval.
+// n < 0 (ou não-inteiro, na face Expression) é recusa nomeada
+// InvalidArgument; n > 64 é ResourceLimit (teto local, mesmo do Hermite
+// de ode_exact). P_n: P_0=1, P_1=x, (n+1)P_{n+1}=(2n+1)x P_n - n P_{n-1}.
+// T_n/U_n (Chebyshev): T_0=1, T_1=x; U_0=1, U_1=2x; Q_{n+1}=2x Q_n - Q_{n-1}.
+// L_n (Laguerre, 1ª espécie): L_0=1, L_1=1-x,
+// (n+1)L_{n+1}=(2n+1-x)L_n - n L_{n-1}.
+// H_n (Hermite físico): H_0=1, H_1=2x, H_{n+1}=2x H_n - 2n H_{n-1}.
+/**
+ * @details Polinômio de Legendre P_n(x) expandido, para n >= 0.
+ * @return Result com o polinômio; n negativo é InvalidArgument nomeado.
+ */
+SYMMATH_API Result<Expression> legendre_p(long long n, const Expression& x);
+/**
+ * @details Polinômio de Legendre P_n(x) com n inteiro literal em Expression.
+ * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> legendre_p(const Expression& n, const Expression& x);
+/**
+ * @details Polinômio de Chebyshev de 1ª espécie T_n(x) expandido, para n >= 0.
+ * @return Result com o polinômio; n negativo é InvalidArgument nomeado.
+ */
+SYMMATH_API Result<Expression> chebyshev_t(long long n, const Expression& x);
+/**
+ * @details Polinômio de Chebyshev de 1ª espécie T_n(x) com n inteiro literal.
+ * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> chebyshev_t(const Expression& n, const Expression& x);
+/**
+ * @details Polinômio de Chebyshev de 2ª espécie U_n(x) expandido, para n >= 0.
+ * @return Result com o polinômio; n negativo é InvalidArgument nomeado.
+ */
+SYMMATH_API Result<Expression> chebyshev_u(long long n, const Expression& x);
+/**
+ * @details Polinômio de Chebyshev de 2ª espécie U_n(x) com n inteiro literal.
+ * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> chebyshev_u(const Expression& n, const Expression& x);
+/**
+ * @details Polinômio de Laguerre L_n(x) de 1ª espécie expandido, para n >= 0.
+ * @return Result com o polinômio; n negativo é InvalidArgument nomeado.
+ */
+SYMMATH_API Result<Expression> laguerre_l(long long n, const Expression& x);
+/**
+ * @details Polinômio de Laguerre L_n(x) com n inteiro literal em Expression.
+ * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> laguerre_l(const Expression& n, const Expression& x);
+/**
+ * @details Polinômio de Hermite físico H_n(x) expandido, para n >= 0.
+ * @return Result com o polinômio; n negativo é InvalidArgument nomeado.
+ */
+SYMMATH_API Result<Expression> hermite_h(long long n, const Expression& x);
+/**
+ * @details Polinômio de Hermite físico H_n(x) com n inteiro literal.
+ * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> hermite_h(const Expression& n, const Expression& x);
+
 /**
  * @details Indica se a expressão é um nó de somatório.
  * @param expression expressão examinada
@@ -286,23 +349,34 @@ SYMMATH_API Expression finite_difference(const Expression& f, const Expression& 
 SYMMATH_API Result<Expression> finite_difference(const Expression& f, const Expression& variable,
                                                  const Expression& step, long long order);
 
-// --- Gosper/Guess [C-F19] — recusas nomeadas (residual L) --------------------
-// Gosper (soma indefinida hipergeometrica com certificado polinomial) e Guess
-// (adivinhacao de recorrencia/forma fechada a partir de valores) sao fatias
-// L separadas: a deteccao telescopica existente vive em evaluate_sum/
-// evaluate_product, mas nenhum certificado de Gosper e publicado aqui.
-// Estas faces existem para nomear a ausencia: nunca publicam valor.
+// --- Gosper/Guess [C-F19] -----------------------------------------------------
+// Gosper (soma indefinida hipergeometrica com certificado polinomial) para
+// termos cuja razao T(k+1)/T(k) e funcao racional em k de coeficientes em Q:
+// fatora a razao na forma de Gosper r(k) = A(k)/B(k) * C(k+1)/C(k), com
+// gcd(A(k), B(k+1)) = 1 apos a extracao de deslocamentos (e gcd(A,B) = 1),
+// resolve a equacao polinomial A(k) X(k+1) - B(k-1) X(k) = C(k) para X
+// polinomial de grau limitado, e publica S(k) = R(k) T(k) com
+// R(k) = B(k-1) X(k)/C(k), VERIFICADO pela diferenca S(k+1)-S(k) == T(k)
+// calculada sobre a razao racional (numerador identicamente nulo). Sem
+// certificado dentro do teto de grau: recusa nomeada
+// `gosper_no_telescoping_certificate` (ausencia honesta, nunca palpite).
+// Guess (adivinhacao de recorrencia/forma fechada) segue como recusa nomeada.
 struct GosperOutcome {
-  Expression value;  // sempre nula nesta fatia
+  Expression value;  // resolvido: S(k), o certificado telescopico (S(k+1)-S(k) == term)
+  Expression ratio;  // resolvido: R(k) racional em `index`, com value == R(k) * term
+  bool verified = false;  // resolvido: diferenca verificada por aritmetica racional exata
   FailureKind failure = FailureKind::NotSupported;
-  const char* reason = "gosper_outside_slice";
+  const char* reason = "gosper_no_telescoping_certificate";
 
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
 
 /**
- * @details Gosper sobre o termo `term` em `index` — recusa nomeada `gosper_outside_slice` (residual L).
- * @return GosperOutcome produzido pela operação; nunca publica valor.
+ * @details Gosper sobre o termo `term` em `index`: publica S(k) e R(k) verificados
+ * quando a razao e racional de coeficientes em Q e o certificado existe;
+ * caso contrario, recusa nomeada (`gosper_not_hypergeometric`,
+ * `gosper_no_telescoping_certificate`, `gosper_verification_failed`, ...).
+ * @return GosperOutcome produzido pela operação.
  */
 SYMMATH_API GosperOutcome gosper(const Expression& term, const Expression& index);
 

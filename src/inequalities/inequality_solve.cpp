@@ -878,7 +878,7 @@ std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b
  * @param is_lower Recebe true para limite inferior e false para superior.
  * @return true quando `atom` é maior/maior-ou-igual (inferior) ou menor/menor-ou-igual (superior) e `out`/`is_lower` são preenchidos; fronteiras ±∞ devolvem false.
  */
-bool atom_bound(const Expression& atom, const Expression& variable, PieceBound& out,
+bool atom_relation_bound(const Expression& atom, const Expression& variable, PieceBound& out,
                 bool& is_lower) {
   if (!is_kind(atom.type(), LogicNodeType::Relation) || ast_arg_count(atom) != 2u) return false;
   if (!expr_equal(ast_arg_at(atom, 0), variable)) return false;
@@ -923,13 +923,13 @@ std::optional<std::vector<PieceInterval>> flatten_pieces(const Expression& piece
     for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
       if (logic_op_of(ast_arg_at(piece, i)) == RelationKind::Or) return std::nullopt;
       PieceBound bound; bool is_lower = false;
-      if (!atom_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;
+      if (!atom_relation_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;
       if (is_lower) interval.lower = bound; else interval.upper = bound;
     }
     return std::vector<PieceInterval>{interval};
   }
   PieceBound bound; bool is_lower = false;
-  if (!atom_bound(piece, variable, bound, is_lower)) return std::nullopt;
+  if (!atom_relation_bound(piece, variable, bound, is_lower)) return std::nullopt;
   if (is_lower) interval.lower = bound; else interval.upper = bound;
   return std::vector<PieceInterval>{interval};
 }

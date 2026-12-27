@@ -249,7 +249,7 @@ namespace {
  * @param node nó examinado.
  * @param bases bases coletadas.
  */
-void collect_abs_bases(const Expression& node, std::vector<Expression>& bases) {
+void collect_abs_fn_bases(const Expression& node, std::vector<Expression>& bases) {
   if (node.is_null()) return;
   if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Abs &&
       ast_arg_count(node) == 1) {
@@ -258,7 +258,7 @@ void collect_abs_bases(const Expression& node, std::vector<Expression>& bases) {
     for (const Expression& existing : bases) seen = seen || expr_equal(existing, base);
     if (!seen) bases.push_back(base);
   }
-  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_abs_bases(ast_arg_at(node, i), bases);
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_abs_fn_bases(ast_arg_at(node, i), bases);
 }
 
 }  // namespace
@@ -304,7 +304,7 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
    * condições viajam publicadas por pole_conditions em integrate()), e depois dobra
    * sign(base)/|base| = 1/base via simplify sob as MESMAS guardas. */
   std::vector<Expression> abs_bases;
-  collect_abs_bases(primitive, abs_bases);
+  collect_abs_fn_bases(primitive, abs_bases);
   if (!abs_bases.empty()) {
     Assumptions guarded;
     for (const Expression& base : abs_bases) guarded = guarded.with(nonzero(base));

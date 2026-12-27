@@ -171,7 +171,7 @@ std::optional<Expression> addition_formula(FnKind kind, const Expression& a,
  * @param node Nó Fn candidato.
  * @return Forma expandida pela fórmula de adição; nullopt fora da família ou sem soma de dois termos.
  */
-std::optional<Expression> addition_rule(const Expression& node) {
+std::optional<Expression> addition_fn_rule(const Expression& node) {
   if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   const FnKind kind = node.fn_kind();
   // [CAT-C] porta de família via CATÁLOGO (TRA-04): trig6 = kTrigExpansionMates, declarado UMA
@@ -230,7 +230,7 @@ Expression expand_tree(const Expression& expr) {
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
   // [C-F10] Múltiplo de ângulo: f(2x) = f(x+x), f(3x) = f(2x+x) — reescreve o
-  // argumento Mul por inteiro 2/3 como soma e deixa addition_rule expandir
+  // argumento Mul por inteiro 2/3 como soma e deixa addition_fn_rule expandir
   // (recursão em expand_tree trata o sin(2x) intermediário).
   if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
       internal::fn_in_family(base.fn_kind(), internal::kTrigExpansionMates)) {
@@ -250,7 +250,7 @@ Expression expand_tree(const Expression& expr) {
       }
     }
   }
-  if (auto hit = addition_rule(base)) return expand_tree(*hit);   // [C-F10] re-expande sin(2x) de sin(3x)
+  if (auto hit = addition_fn_rule(base)) return expand_tree(*hit);   // [C-F10] re-expande sin(2x) de sin(3x)
   return base;
 }
 
@@ -261,7 +261,7 @@ Expression expand_tree(const Expression& expr) {
  * @param expr Nó consultado.
  * @return Valor do expoente quando par e maior ou igual a 2; nullopt caso contrário.
  */
-std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
+std::optional<long long> even_exponent_at_least_pow_two(const Expression& expr) {
   if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(expr, 1).try_rational();
   if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
@@ -277,7 +277,7 @@ std::optional<long long> even_exponent_at_least_two(const Expression& expr) {
  * @param exponent Expoente par.
  * @return Forma-base elevada a exponent/2; nullopt quando o nó não é potência de função de ângulo.
  */
-std::optional<Expression> half_angle_power(const Expression& node, long long exponent) {
+std::optional<Expression> half_angle_fn_power(const Expression& node, long long exponent) {
   if (ast_arg_count(node) != 2 || ast_arg_at(node, 0).type() != identity_of(FunctionalNodeType::Fn) ||
       ast_arg_count(ast_arg_at(node, 0)) != 1)
     return std::nullopt;
@@ -400,8 +400,8 @@ Expression reduce_tree(const Expression& expr) {
       }
       break;
   }
-  if (const auto exponent = even_exponent_at_least_two(expr)) {
-    if (auto hit = half_angle_power(expr, *exponent)) return *hit;
+  if (const auto exponent = even_exponent_at_least_pow_two(expr)) {
+    if (auto hit = half_angle_fn_power(expr, *exponent)) return *hit;
   }
   std::vector<Expression> children;
   bool changed = false;
@@ -428,7 +428,7 @@ Expression reduce_tree(const Expression& expr) {
  * @param reduced Expressão reduzida inspecionada.
  * @return Forma recombinada somente quando o count cai estritamente; nullopt caso contrário.
  */
-std::optional<Expression> recombine_sums(const Expression& reduced) {
+std::optional<Expression> recombine_add_sums(const Expression& reduced) {
   if (reduced.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;   // só somas recompoem
   CanonAtoms registry;
   CanonBudget budget{kRecombineBudget};
@@ -499,7 +499,7 @@ std::optional<Expression> tangent_euler(const Expression& angle) {
  * @param node Nó Fn candidato.
  * @return Forma exponencial para Sin, Cos, Tan, Sinh, Cosh e Tanh; nullopt caso contrário.
  */
-std::optional<Expression> exponential_conversion(const Expression& node) {
+std::optional<Expression> exponential_fn_conversion(const Expression& node) {
   if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   const Expression angle = ast_arg_at(node, 0);
   switch (node.fn_kind()) {
@@ -617,7 +617,7 @@ Expression to_exp_tree(const Expression& expr) {
     children.push_back(next);
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
-  if (auto hit = exponential_conversion(base)) return *hit;
+  if (auto hit = exponential_fn_conversion(base)) return *hit;
   return base;
 }
 
@@ -721,7 +721,7 @@ std::vector<Expression> flatten_mul_factors(const Expression& expr) {
  * @param shape Forma de Euler preenchida.
  * @return true somente para dois expoentes opostos com sinais consistentes.
  */
-bool peel_summand(const Expression& sum, EulerShape& shape) {
+bool peel_add_summand(const Expression& sum, EulerShape& shape) {
   std::vector<Expression> terms;
   canon_flatten(sum, identity_of(AlgebraicNodeType::Add), terms);
   if (terms.size() != 2) return false;
@@ -762,7 +762,7 @@ std::optional<EulerShape> parse_euler(const Expression& node) {
       return std::nullopt;
     }
   }
-  if (!summand || !peel_summand(*summand, shape)) return std::nullopt;
+  if (!summand || !peel_add_summand(*summand, shape)) return std::nullopt;
   return shape;
 }
 
@@ -876,7 +876,7 @@ namespace {
  * @return true somente para os FnKind da família do catálogo.
  */
 bool trig_family(FnKind kind) {
-  // [CAT-C] duplicata literal do gate de addition_rule fundida no CATÁLOGO (TRA-04 ≡ TRA-09):
+  // [CAT-C] duplicata literal do gate de addition_fn_rule fundida no CATÁLOGO (TRA-04 ≡ TRA-09):
   // UM critério consultável, mesmo conjunto {Sen,cos,tan,sinh,cosh,tanh} de antes.
   return internal::fn_in_family(kind, internal::kTrigExpansionMates);
 }
@@ -886,11 +886,11 @@ bool trig_family(FnKind kind) {
  * @param expression Árvore inspecionada.
  * @return true somente quando há Fn de família trig/hiperbólica.
  */
-bool has_trig_surface(const Expression& expression) {
+bool has_trig_fn_surface(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == identity_of(FunctionalNodeType::Fn) && trig_family(expression.fn_kind())) return true;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    if (has_trig_surface(ast_arg_at(expression, i))) return true;
+    if (has_trig_fn_surface(ast_arg_at(expression, i))) return true;
   return false;
 }
 
@@ -998,7 +998,7 @@ struct TrigFactorResult {
 TrigFactorResult trig_factor_labeled(const Expression& expression) {
   TrigFactorResult out;
   out.value = expression;                                          // identidade fiel por padrão (D3)
-  if (!has_trig_surface(expression)) {                             // não-trig: domínio de factor()
+  if (!has_trig_fn_surface(expression)) {                             // não-trig: domínio de factor()
     out.failure = FailureKind::InvalidArgument;
     out.reason = "outside_trig_family";
     return out;
@@ -1057,7 +1057,7 @@ FrontierReport trig_factor_report(const Expression& expression) {
  */
 Expression trig_reduce(const Expression& expression) {
   const Expression reduced = reduce_tree(expression);
-  if (const auto recomposed = recombine_sums(reduced)) return *recomposed;
+  if (const auto recomposed = recombine_add_sums(reduced)) return *recomposed;
   return reduced;   // sem ganho estrito: forma reduzida permanece (ausência honesta)
 }
 
@@ -1099,7 +1099,7 @@ bool integer_proof(const Expression& exponent, const Assumptions& assume) {
  * @param assume Hipóteses consultadas.
  * @return Produto das potências dos fatores; nullopt fora das guardas.
  */
-std::optional<Expression> product_power_rule(const Expression& base, const Expression& exponent,
+std::optional<Expression> product_power_mul_rule(const Expression& base, const Expression& exponent,
                                              const Assumptions& assume) {
   if (base.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(base) < 2) return std::nullopt;
   bool positive_factors = true;
@@ -1183,7 +1183,7 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
   if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
-    if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
+    if (auto hit = product_power_mul_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
     if (auto hit = nested_power_rule(base, assume)) return *hit;
   }
   return base;
@@ -1196,7 +1196,7 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
  * @param radicand Destino do radicando quando o fator é Pow(_, 1/2) com base positiva.
  * @return true somente para raiz quadrada com base provadamente positiva.
  */
-bool radicand_of_root(const Expression& factor, const Assumptions& assume, Expression& radicand) {
+bool radicand_of_pow_root(const Expression& factor, const Assumptions& assume, Expression& radicand) {
   if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
     return false;
   const auto exponent = ast_arg_at(factor, 1).try_rational();
@@ -1215,14 +1215,14 @@ bool radicand_of_root(const Expression& factor, const Assumptions& assume, Expre
  * raízes positivas; nullopt caso contrário. Radicandos literais racionais
  * dobram em um único literal (sqrt(2)*sqrt(3) -> sqrt(6)).
  */
-std::optional<Expression> fuse_root_factors(const Expression& node, const Assumptions& assume) {
+std::optional<Expression> fuse_root_mul_factors(const Expression& node, const Assumptions& assume) {
   if (node.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(node) < 2)
     return std::nullopt;
   std::vector<Expression> radicands;
   std::size_t first_root = static_cast<std::size_t>(-1);
   for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
     Expression radicand;
-    if (radicand_of_root(ast_arg_at(node, i), assume, radicand)) {
+    if (radicand_of_pow_root(ast_arg_at(node, i), assume, radicand)) {
       if (first_root == static_cast<std::size_t>(-1)) first_root = i;
       radicands.push_back(radicand);
     }
@@ -1254,7 +1254,7 @@ std::optional<Expression> fuse_root_factors(const Expression& node, const Assump
       continue;
     }
     Expression discarded;
-    if (!radicand_of_root(ast_arg_at(node, i), assume, discarded)) parts.push_back(ast_arg_at(node, i));
+    if (!radicand_of_pow_root(ast_arg_at(node, i), assume, discarded)) parts.push_back(ast_arg_at(node, i));
   }
   return parts.size() == 1 ? parts.front() : make_mul(parts);
 }
@@ -1307,11 +1307,11 @@ Expression powdenest_tree(const Expression& expr, const Assumptions& assume) {
   }
   const Expression base = changed ? rebuild_with(expr, children) : expr;
   if (base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2) {
-    if (auto hit = product_power_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
+    if (auto hit = product_power_mul_rule(ast_arg_at(base, 0), ast_arg_at(base, 1), assume)) return *hit;
     if (auto hit = nested_power_rule(base, assume)) return *hit;
   }
   if (base.type() == identity_of(AlgebraicNodeType::Mul))
-    if (auto hit = fuse_root_factors(base, assume)) return *hit;
+    if (auto hit = fuse_root_mul_factors(base, assume)) return *hit;
   return base;
 }
 
@@ -1588,7 +1588,7 @@ Expression denest_radical_tree(const Expression& expr, const Assumptions& assume
  */
 Expression function_expand(const Expression& expression) {
   const Expression angles = expand_tree(expression);            // sen(a+b) -> sen a cos b + ...
-  if (!has_trig_surface(angles)) return angles;                 // sem superfície trig: fiel
+  if (!has_trig_fn_surface(angles)) return angles;                 // sem superfície trig: fiel
   return expand(angles);                                       // distribuição sobre a forma nova
 }
 

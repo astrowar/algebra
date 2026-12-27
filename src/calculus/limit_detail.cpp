@@ -718,7 +718,7 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
  * @param var variável.
  * @return True somente quando há fator de expoente negativo com base dependente da variável.
  */
-bool has_unbounded_factor(const Expression& expression, const Expression& var) {
+bool has_unbounded_pow_factor(const Expression& expression, const Expression& var) {
   if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2) {
     const auto exponent = ast_arg_at(expression, 1).try_rational();
     if (exponent && exponent->is_negative() && mentions(ast_arg_at(expression, 0), var))
@@ -726,7 +726,7 @@ bool has_unbounded_factor(const Expression& expression, const Expression& var) {
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
     const Expression kid = ast_arg_at(expression, ast_arg_i);
-    if (has_unbounded_factor(kid, var)) return true;
+    if (has_unbounded_pow_factor(kid, var)) return true;
   }
   return false;
 }
@@ -788,7 +788,7 @@ std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factor
  * @details Contribuição de UM fator ao monômio (achatando produto aninhado: sin(mul(3,x)) chega com o argumento Mul); nullopt => conteúdo com a variável fora do padrão monomial (gate de variável livre).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<FactorMono> absorb_factor(const Expression& factor, const Expression& var) {
+std::optional<FactorMono> absorb_mul_factor(const Expression& factor, const Expression& var) {
   if (factor.type() == identity_of(AlgebraicNodeType::Mul)) return collapse_factors(factor.args(), var);
   if (const auto delta = take_var_power(factor, var))
     return FactorMono{std::vector<Expression>{}, *delta};
@@ -806,7 +806,7 @@ std::optional<FactorMono> collapse_factors(const std::vector<Expression>& factor
                                            const Expression& var) {
   FactorMono mono;
   for (const Expression& factor : factors) {
-    const auto part = absorb_factor(factor, var);
+    const auto part = absorb_mul_factor(factor, var);
     if (!part) return std::nullopt;
     mono.power += part->power;
     mono.coeff.insert(mono.coeff.end(), part->coeff.begin(), part->coeff.end());
@@ -872,7 +872,7 @@ std::optional<std::pair<Expression, std::vector<Expression>>> find_single_sin(
  * @details Regra CPL-08: expr = sin(u)·R, u = coef·x^1, R colapsavel, expoente liquido zero e u(t)=0.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> squeeze_sin_linear(const Expression& expression, const Expression& var,
+std::optional<Expression> squeeze_sin_mul_linear(const Expression& expression, const Expression& var,
                                              const Rational& target) {
   if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   const auto factors = expression.args();
@@ -908,7 +908,7 @@ std::optional<Expression> squeeze_sin_linear(const Expression& expression, const
  * Coerência degenerada (R3): a=0 literal publica 0 — o fator principal cu vale 0, exatamente o
  * que a fórmula geral dá; nenhum caso especial hardcoded existe para isso.
  * PRECEDÊNCIA vs CPL-08 (escolha consciente registrada): classes estruturalmente DISJUNTAS —
- * esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_linear
+ * esta regra exige um átomo Exp no numerador; sen(x)/x continua disparando em squeeze_sin_mul_linear
  * (hook anterior, golden CPL-08 intacto). Nenhum golden do CPL-08 regrediu (suíte verde).
  */
 bool is_fn_exp_atom(const Expression& expression) {
@@ -925,7 +925,7 @@ struct ExpTerm {
  * @details Termo = fatores RACIONAIS × UM átomo Exp; qualquer outra forma (coeficiente-paramétrico externo, segundo átomo, Fn misto) cai fora da classe documentada.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<ExpTerm> as_exp_term(const Expression& term) {
+std::optional<ExpTerm> as_exp_mul_term(const Expression& term) {
   std::vector<Expression> factors;
   if (term.type() == identity_of(AlgebraicNodeType::Mul)) canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   else factors.push_back(term);
@@ -1014,7 +1014,7 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
   std::optional<ExpTerm> exp_term;
   Rational offset{0};
   for (const Expression& term : terms) {
-    if (const auto extracted = as_exp_term(term)) {
+    if (const auto extracted = as_exp_mul_term(term)) {
       if (exp_term) return std::nullopt;   // dois átomos Exp: fora da classe documentada
       exp_term = extracted;
       continue;
@@ -1040,7 +1040,7 @@ std::optional<Expression> squeeze_exp_principal(const Expression& expression, co
 }
 
 // --- ∞−∞ ordem-2 por coeficientes diferenciais [CPL-10] — família Ex3.1.4-f --------------
-// Classe [DEC-36-B: generalizada de DOIS para N>=2 — ver a regra difference_of_reciprocals]:
+// Classe [DEC-36-B: generalizada de DOIS para N>=2 — ver a regra difference_of_add_reciprocals]:
 // soma de recíprocos escalados s_i/D_i (sinais já embutidos nos escalares) cujos DENOMINADORES
 // compartilham um zero SIMPLES exato no alvo — todos os termos divergem e o cancelamento do
 // dominante é isolado por expansão aditiva multi-singular até o termo constante.
@@ -1149,7 +1149,7 @@ std::optional<ReciprocalData> reciprocal_term(const Expression& term, const Expr
  * Paridade lateral preservada: todos os coeficientes vêm de Taylor PAR em t (derivadas avaliadas
  * no ponto), logo o valor é independente da direção — mesmo argumento do original.
  */
-std::optional<Expression> difference_of_reciprocals(const Expression& expression,
+std::optional<Expression> difference_of_add_reciprocals(const Expression& expression,
                                                     const Expression& var, const Rational& target) {
   if (expression.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
   std::vector<Expression> terms;
@@ -1490,7 +1490,7 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   }
   // [CPL-08] Esmagamento por fator principal (0/0 com atomo Sen de fator linear):
   // sen(a·x)/(b·x) -> a/b por sin(u)/u -> 1; fronteira exata nos comentarios da regra.
-  if (auto squeezed = squeeze_sin_linear(expression, variable, target)) {
+  if (auto squeezed = squeeze_sin_mul_linear(expression, variable, target)) {
     TRACE_STEP("limit/squeeze_principal", expression, *squeezed,
                "sin(coef*x) pelo fator principal x: sin(u)/u -> 1; publica produto dos coeficientes");
     PointResult squeezed_result;
@@ -1512,7 +1512,7 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
   // comum e guard Σs_i/a_i==0 exato; coeficientes assintóticos vêm das próprias derivadas do
   // motor. Pre-condições, prova de subsumição do par original e argumento de sonoridade com
   // polos coincidentes comentados na regra.
-  if (auto cancelled = difference_of_reciprocals(expression, variable, target)) {
+  if (auto cancelled = difference_of_add_reciprocals(expression, variable, target)) {
     TRACE_STEP("limit/asymptotic_difference", expression, *cancelled,
                "s_i/D_i multi-singular com zero simples comum e soma(s_i/a_i)=0: "
                "constante -soma(s_i*c_i/(2*a_i^2))");
@@ -1881,7 +1881,7 @@ std::optional<int> affine_slope_sign(const Expression& argument, const Expressio
   return slope_sign;
 }
 
-bool known_positive_constant(const Expression& expression);   // definido abaixo (erf_tail)
+bool known_positive_pow_constant(const Expression& expression);   // definido abaixo (erf_tail)
 
 /**
  * @details Avalia a cauda de c·arctan(a·x+b) em ±∞ como ±c·π/2 quando o sinal da inclinação é decidível.
@@ -1901,7 +1901,7 @@ std::optional<Expression> arctan_tail(const Expression& expression, const Expres
   for (const Expression& factor : factors) {
     const auto literal = factor.try_rational();
     if (literal) { scale = canon_rat_mul(scale, *literal); continue; }
-    if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
+    if (known_positive_pow_constant(factor)) { rest.push_back(factor); continue; }
     if (tail || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::ArcTan ||
         ast_arg_count(factor) != 1 || !factor.node()->fn_payload_ref().identity.empty())
       return std::nullopt;   // segundo átomo ou forma estranha: fora da classe documentada
@@ -2017,14 +2017,14 @@ std::optional<Expression> log_power_ratio_tail(const Expression& expression,
  * @param expression expressão examinada.
  * @return True somente para formas de positividade fechada.
  */
-bool known_positive_constant(const Expression& expression) {
+bool known_positive_pow_constant(const Expression& expression) {
   if (expression.is_null()) return false;
   if (const auto literal = expression.try_rational()) return literal->sign() > 0;
   if (expr_equal(expression, constant("pi")) || expr_equal(expression, constant("e")))
     return true;
   if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2u)
     return ast_arg_at(expression, 1).try_rational().has_value() &&
-           known_positive_constant(ast_arg_at(expression, 0));
+           known_positive_pow_constant(ast_arg_at(expression, 0));
   return false;
 }
 
@@ -2043,7 +2043,7 @@ std::optional<Expression> erf_tail(const Expression& expression, const Expressio
   const Expression* tail = nullptr;
   for (const Expression& factor : factors) {
     if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
-    if (known_positive_constant(factor)) { rest.push_back(factor); continue; }
+    if (known_positive_pow_constant(factor)) { rest.push_back(factor); continue; }
     if (tail || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::Erf ||
         ast_arg_count(factor) != 1)
       return std::nullopt;
@@ -2106,7 +2106,7 @@ std::optional<Expression> si_tail(const Expression& expression, const Expression
 // decide a cauda em +∞ — D > 0 ⇒ +∞, D < 0 ⇒ −∞, D = 0 com todos os coeficientes lideres 1 ⇒ 0
 // (o produto p_i^{c_i} -> 1). Fecha o cancelamento de 1/(1+x^3): (1/3)·log(1+x) − (1/6)·log(x^2)
 // tem D = 0 e lideres 1 ⇒ 0. Termos não-log com limite infinito ⇒ ausência (fail-closed).
-std::optional<Expression> log_combination_tail(const Expression& expression,
+std::optional<Expression> log_combination_add_tail(const Expression& expression,
                                                const Expression& variable, ExtendedKind kind);
 
 /**
@@ -2464,7 +2464,7 @@ bool oscillatory(const Expression& expression, const Expression& variable);
  * @details Comparação de base FECHADA real com 0 e 1: +1 se b>1, -1 se 0<b<1, 0 se b==1, -2 se b==0, -3 se b<0; nullopt se indecidível (símbolos, Fn, bases compostas).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<int> constant_vs_zero_one(const Expression& base) {
+std::optional<int> constant_vs_zero_pow_one(const Expression& base) {
   if (const auto rat = base.try_rational()) {
     if (rat->is_zero()) return -2;
     if (rat->sign() < 0) return -3;
@@ -2507,7 +2507,7 @@ std::optional<Expression> constant_base_power_tail(const Expression& expression,
     effective_base = ast_arg_at(base, 0);
     exponent = make_mul({ast_arg_at(base, 1), exponent});
   }
-  const auto cmp = constant_vs_zero_one(calc_detail::fold_exact(effective_base));
+  const auto cmp = constant_vs_zero_pow_one(calc_detail::fold_exact(effective_base));
   if (!cmp) return std::nullopt;
   const auto shape = calc_detail::affine_shape(exponent, variable);
   if (!shape || shape->slope.is_zero()) return std::nullopt;
@@ -2534,7 +2534,7 @@ std::optional<Expression> constant_base_power_tail(const Expression& expression,
  * (gamma(3) = 2, meios-inteiros, ...); t fora da tabela (ex.: 1/3) devolve ausência.
  * lim z = -∞ atravessa os polos de Gamma em inteiros <= 0: ausência honesta, sem rota.
  */
-std::optional<PointResult> gamma_limit_tail(const Expression& expression,
+std::optional<PointResult> gamma_limit_fn_tail(const Expression& expression,
                                             const Expression& variable, ExtendedKind kind) {
   if (expression.type() != identity_of(FunctionalNodeType::Fn) ||
       expression.fn_kind() != FnKind::Gamma || ast_arg_count(expression) != 1)
@@ -2576,7 +2576,7 @@ std::optional<PointResult> gamma_limit_tail(const Expression& expression,
  * Argumento -> finito já foi decidido pela composição; argumento -> ±∞ é exatamente
  * a fronteira onde sin/cos não têm limite único mas têm faixa provada [-1, 1].
  */
-std::optional<PointResult> trig_infinite_bounded(const Expression& expression,
+std::optional<PointResult> trig_infinite_fn_bounded(const Expression& expression,
                                                  const Expression& variable, ExtendedKind kind) {
   if (expression.type() != identity_of(FunctionalNodeType::Fn) ||
       (expression.fn_kind() != FnKind::Sin && expression.fn_kind() != FnKind::Cos) ||
@@ -2653,7 +2653,7 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   // [C-F04] sin/cos com argumento divergente em ±∞: Bounded com faixa exata.
   // Vem DEPOIS da composição (argumento -> finito decide o valor) e antes do
   // detector `oscillatory()` (que só cobre argumento com potência negativa).
-  if (const auto trig_bounded = trig_infinite_bounded(expression, variable, kind)) {
+  if (const auto trig_bounded = trig_infinite_fn_bounded(expression, variable, kind)) {
     result = *trig_bounded;
     TRACE_STEP("limit/trig_bounded", expression, Expression(),
                "sin/cos com argumento -> +-inf: oscilacao sem limite unico, faixa (-1, 1) provada");
@@ -2670,7 +2670,7 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
   // [C-F04] cauda de Gamma (Stirling / valor exato em racional): recursão no
   // argumento; a composição genérica acima não cobre Gamma porque fold_exact
   // não avalia gamma(t) nem Gamma(+∞) (tabela extended_fn_value sem Gamma).
-  if (const auto gamma_tail = gamma_limit_tail(expression, variable, kind)) {
+  if (const auto gamma_tail = gamma_limit_fn_tail(expression, variable, kind)) {
     result = *gamma_tail;
     TRACE_STEP("limit/gamma_tail", expression, *result.value,
                "cauda Gamma: lim do argumento decide (Stirling -> +inf com faixa (1,+inf); racional -> valor exato)");
@@ -2734,7 +2734,7 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
                "Si(affine) -> +/-pi/2 pelo sinal da inclinação (Si ímpar, limitada)");
     return result;
   }
-  if (const auto log_combo = log_combination_tail(expression, variable, kind)) {
+  if (const auto log_combo = log_combination_add_tail(expression, variable, kind)) {
     result.status = LimitStatus::Exists;
     result.value = *log_combo;
     TRACE_STEP("limit/log_combination", expression, *log_combo,
@@ -2796,7 +2796,7 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
  * @param kind +∞ (único alvo desta fatia).
  * @return ±∞ ou valor finito das demais parcelas, ou nullopt fora da classe.
  */
-std::optional<Expression> log_combination_tail(const Expression& expression,
+std::optional<Expression> log_combination_add_tail(const Expression& expression,
                                                const Expression& variable, ExtendedKind kind) {
   if (kind != ExtendedKind::PosInfinity) return std::nullopt;
   if (expression.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
@@ -2923,7 +2923,7 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
         } else if (literal->sign() < 0) {
           sign = -sign;
         }
-      } else if (known_positive_constant(limit_value)) {
+      } else if (known_positive_pow_constant(limit_value)) {
         continue;
       } else {
         return std::nullopt;   // fator finito de sinal não decidível: ausência honesta
@@ -2963,7 +2963,7 @@ bool oscillatory(const Expression& expression, const Expression& variable) {
     return false;
   if (ast_arg_count(expression) != 1) return false;
   return mentions(ast_arg_at(expression, 0), variable) &&
-         has_unbounded_factor(ast_arg_at(expression, 0), variable);
+         has_unbounded_pow_factor(ast_arg_at(expression, 0), variable);
 }
 
 }  // namespace limit_detail

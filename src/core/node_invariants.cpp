@@ -17,7 +17,7 @@ bool is_list_of(const Expression& expression, std::size_t count) {
   return is_list(expression) && ast_arg_count(expression) == count;
 }
 
-bool hold_mode_is_typed(const Expression& expression) {
+bool hold_mode_is_rational_typed(const Expression& expression) {
   if (ast_arg_count(expression) == 0 ||
       ast_arg_at(expression, 0).type() != identity_of(NumericNodeType::Rational))
     return false;
@@ -90,7 +90,7 @@ bool invariants_hold(const Expression& expression) {
     case NodeFamily::Evaluation:
       switch (static_cast<EvaluationNodeType>(type.subtype)) {
         case EvaluationNodeType::Hold:
-          return arity >= 1 && hold_mode_is_typed(expression);
+          return arity >= 1 && hold_mode_is_rational_typed(expression);
         case EvaluationNodeType::Inactive:
           return arity == 1;
         case EvaluationNodeType::Count: break;

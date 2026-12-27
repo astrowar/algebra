@@ -17,14 +17,20 @@ inline constexpr long long kDirectRangeCap = 64;
 #include "internal/poly_canon.hpp"
 #include "internal/trace.hpp"
 
+#include "symmath/algebra/expand.hpp"     // expand: apresentação canônica dos polinômios
 #include "symmath/algebra/polynomial.hpp"
+#include "symmath/algebra/simplify.hpp"   // simplify: razão de Gosper (precedente radius_of_convergence)
 #include "symmath/algebra/structural.hpp"  // [C-F13] substitute p/ reindexação de step
 #include "symmath/algebra/rational.hpp"
 #include "symmath/calculus/series.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/trap.hpp"
 
+#include "internal/dense_rat_poly.hpp"  // [C-F19] gcd/divisão densos exatos de Gosper
+#include "limit_detail.hpp"              // [C-F19] split_rat: razão racional de Gosper
+
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -1136,6 +1142,132 @@ Result<Expression> polygamma(const Expression& n, const Expression& z) {
 
 Result<Expression> digamma(const Expression& z) { return polygamma(number(0), z); }
 
+// --- Polinômios especiais [C-F15] ---------------------------------------------
+// Driver único das recorrências de três termos: P_0/P_1 explícitos, depois
+// step(P_{k-1}, P_k, k) -> P_{k+1} para k = 1..n-1, com coeficientes
+// exatos em ℚ (Integer/Rational da casa). A forma final é expandida.
+namespace {
+constexpr long long kSpecialPolyNMax = 64;  // teto local (mesmo do Hermite de ode_exact)
+
+Result<Expression> special_poly_recurrence(long long n, const Expression& x, const char* family,
+                                          Expression p0, Expression p1,
+                                          const std::function<Expression(const Expression&, const Expression&,
+                                                                         long long)>& step) {
+  (void)family;
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+  if (n < 0)
+    return Error{FailureKind::InvalidArgument, "special_polynomial: n negativo"};
+  if (n > kSpecialPolyNMax)
+    return Error{FailureKind::ResourceLimit, "special_polynomial: n acima do teto local 64"};
+  Expression current = (n == 0) ? p0 : (n == 1 ? p1 : p0);
+  if (n >= 2) {
+    Expression previous = p0;
+    current = p1;
+    for (long long k = 1; k < n; ++k) {
+      Expression next = step(previous, current, k);
+      if (next.is_null())
+        return Error{FailureKind::NotSupported, "special_polynomial: recorrência sem forma"};
+      previous = current;
+      current = next;
+    }
+  }
+  const Expression expanded = expand(current);
+  return expanded.is_null() ? current : expanded;
+}
+
+Result<Expression> special_poly_from_expression(const Expression& n_expr, const Expression& x,
+                                               const char* family,
+                                               Result<Expression> (*make)(long long, const Expression&)) {
+  (void)family;
+  if (n_expr.is_null() || x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+  const auto order = n_expr.try_rational();
+  if (!order || !order->is_integer() || !order->numerator().fits_long_long())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: n deve ser inteiro >= 0"};
+  return make(order->numerator().to_long_long(), x);
+}
+}  // namespace
+
+Result<Expression> legendre_p(long long n, const Expression& x) {
+  return special_poly_recurrence(n, x, "legendre_p", number(1), x,
+                                 [&](const Expression& previous, const Expression& current,
+                                     long long k) {
+                                   // (n+1)P_{n+1} = (2n+1)x P_n - n P_{n-1}
+                                   const Expression numerator = fold_exact(make_add({
+                                       make_mul({number(2 * k + 1), x, current}),
+                                       make_mul({number(-k), previous})}));
+                                   return fold_exact(make_mul({canon_rat_expr(Rational(1, k + 1)), numerator}));
+                                 });
+}
+Result<Expression> legendre_p(const Expression& n, const Expression& x) {
+  return special_poly_from_expression(n, x, "legendre_p", &legendre_p);
+}
+
+Result<Expression> chebyshev_t(long long n, const Expression& x) {
+  return special_poly_recurrence(n, x, "chebyshev_t", number(1), x,
+                                 [&](const Expression& previous, const Expression& current,
+                                     long long) {
+                                   // T_{n+1} = 2x T_n - T_{n-1}
+                                   return fold_exact(make_add({make_mul({number(2), x, current}),
+                                                               make_mul({number(-1), previous})}));
+                                 });
+}
+Result<Expression> chebyshev_t(const Expression& n, const Expression& x) {
+  return special_poly_from_expression(n, x, "chebyshev_t", &chebyshev_t);
+}
+
+Result<Expression> chebyshev_u(long long n, const Expression& x) {
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+  return special_poly_recurrence(n, x, "chebyshev_u", number(1),
+                                 fold_exact(make_mul({number(2), x})),
+                                 [&](const Expression& previous, const Expression& current,
+                                     long long) {
+                                   // U_{n+1} = 2x U_n - U_{n-1}
+                                   return fold_exact(make_add({make_mul({number(2), x, current}),
+                                                               make_mul({number(-1), previous})}));
+                                 });
+}
+Result<Expression> chebyshev_u(const Expression& n, const Expression& x) {
+  return special_poly_from_expression(n, x, "chebyshev_u", &chebyshev_u);
+}
+
+Result<Expression> laguerre_l(long long n, const Expression& x) {
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+  return special_poly_recurrence(n, x, "laguerre_l", number(1),
+                                 fold_exact(make_add({number(1), make_mul({number(-1), x})})),
+                                 [&](const Expression& previous, const Expression& current,
+                                     long long k) {
+                                   // (n+1)L_{n+1} = (2n+1-x) L_n - n L_{n-1}
+                                   const Expression numerator = fold_exact(make_add({
+                                       make_mul({make_add({number(2 * k + 1), make_mul({number(-1), x})}),
+                                                 current}),
+                                       make_mul({number(-k), previous})}));
+                                   return fold_exact(make_mul({canon_rat_expr(Rational(1, k + 1)), numerator}));
+                                 });
+}
+Result<Expression> laguerre_l(const Expression& n, const Expression& x) {
+  return special_poly_from_expression(n, x, "laguerre_l", &laguerre_l);
+}
+
+Result<Expression> hermite_h(long long n, const Expression& x) {
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+  return special_poly_recurrence(n, x, "hermite_h", number(1),
+                                 fold_exact(make_mul({number(2), x})),
+                                 [&](const Expression& previous, const Expression& current,
+                                     long long k) {
+                                   // H_{n+1} = 2x H_n - 2n H_{n-1}
+                                   return fold_exact(make_add({make_mul({number(2), x, current}),
+                                                               make_mul({number(-2 * k), previous})}));
+                                 });
+}
+Result<Expression> hermite_h(const Expression& n, const Expression& x) {
+  return special_poly_from_expression(n, x, "hermite_h", &hermite_h);
+}
+
 namespace {
 
 /**
@@ -1590,7 +1722,7 @@ std::optional<ProductOutcome> evaluate_product_telescoping(const Expression& fol
  * @details Avalia polinômios lineares (k+a): Π = Γ(hi+a+1)/Γ(lo+a), com razão de fatoriais exata quando ambos inteiros.
  * @return Outcome fechado quando a forma é linear, ou nullopt quando não é.
  */
-std::optional<ProductOutcome> evaluate_product_linear_gamma(const Expression& folded,
+std::optional<ProductOutcome> evaluate_product_linear_add_gamma(const Expression& folded,
                                                             const Expression& index,
                                                             const Expression& lower,
                                                             const Expression& upper,
@@ -1740,7 +1872,7 @@ ProductOutcome evaluate_product(const Expression& term, const Expression& index,
                                                   int_bounds))
     return *geo;
   if (const auto tele = evaluate_product_telescoping(folded, index, lower, upper)) return *tele;
-  if (const auto lin = evaluate_product_linear_gamma(folded, index, lower, upper, lo_v, hi_v,
+  if (const auto lin = evaluate_product_linear_add_gamma(folded, index, lower, upper, lo_v, hi_v,
                                                      int_bounds))
     return *lin;
   if (const auto rat = evaluate_product_rational_gamma(folded, index, lower, upper)) return *rat;
@@ -1950,13 +2082,507 @@ Result<Expression> finite_difference(const Expression& f, const Expression& vari
   return current;
 }
 
-// --- Gosper/Guess [C-F19] — recusas nomeadas (residual L) --------------------
+// --- Gosper/Guess [C-F19] -----------------------------------------------------
+// Gosper sobre a razao racional r(k) = P(k)/Q(k) de coeficientes em Q:
+//   1) fatoracao de Gosper r(k) = A(k)/B(k) * C(k+1)/C(k) por extracao
+//      iterada de gcd_monic(A(k), B(k+1)) (deslocamento de grau 1):
+//      A /= g(k), B /= g(k-1), C *= g(k-1); termina com gcd(A, B(k+1)) = 1
+//      e gcd(A,B) = 1 (P/Q reduzido antes). A fatoracao preserva r porque
+//      g(k-1)/g(k) * g(k)/g(k-1) = 1 em cada passo.
+//   2) equacao polinomial A(k) X(k+1) - B(k-1) X(k) = C(k). Com
+//      S(k) = B(k-1) X(k)/C(k) * T(k), a diferenca S(k+1)-S(k) vale
+//      [A(k) X(k+1) - B(k-1) X(k)]/C(k) * T(k), logo vale T(k) sse X
+//      resolve a equacao. Teto de grau: deg A > deg B -> deg C - deg A;
+//      caso contrario deg C - deg A + deg B + 1, e o grau critico de
+//      cancelamento de lideres (L*d + K = 0) quando deg A == deg B e os
+//      lideres coincidem — acima dele a diferenca teria grau > deg C, e
+//      no grau critico o lider cancela por construcao (logo o teto e
+//      suficiente: sem solucao ate ele, nao ha certificado polinomial).
+//   3) verificacao DIRETA: R(k+1) r(k) - R(k) - 1 como funcao racional
+//      densa deve ter numerador identicamente nulo.
+namespace {
+using GosperDense = densepoly::Dense;
+constexpr long long kGosperDegreeCap = 32;
+constexpr long long kGosperUnknownCap = 64;
+
+void gosper_trim(GosperDense& poly) { densepoly::trim_high(poly); }
+long long gosper_degree(const GosperDense& poly) {
+  GosperDense trimmed = poly;
+  gosper_trim(trimmed);
+  return trimmed.empty() ? -1 : static_cast<long long>(trimmed.size()) - 1;
+}
+
+GosperDense gosper_poly_sub(const GosperDense& a, const GosperDense& b) {
+  GosperDense result(std::max(a.size(), b.size()), Rational(0LL));
+  for (std::size_t i = 0; i < a.size(); ++i) result[i] = canon_rat_add(result[i], a[i]);
+  for (std::size_t i = 0; i < b.size(); ++i) result[i] = canon_rat_sub(result[i], b[i]);
+  gosper_trim(result);
+  return result;
+}
+GosperDense gosper_poly_mul(const GosperDense& a, const GosperDense& b) {
+  if (a.empty() || b.empty()) return GosperDense{};
+  GosperDense result(a.size() + b.size() - 1, Rational(0LL));
+  for (std::size_t i = 0; i < a.size(); ++i)
+    if (!a[i].is_zero())
+      for (std::size_t j = 0; j < b.size(); ++j)
+        result[i + j] = canon_rat_add(result[i + j], canon_rat_mul(a[i], b[j]));
+  gosper_trim(result);
+  return result;
+}
+
+long long gosper_binom(long long n, long long k) {
+  if (k < 0 || k > n) return 0;
+  long long result = 1;
+  for (long long j = 1; j <= k; ++j) result = result * (n - k + j) / j;
+  return result;
+}
+// P(k+delta) para delta inteiro: expansao binomial exata.
+GosperDense gosper_poly_shift(const GosperDense& poly, long long delta) {
+  GosperDense trimmed = poly;
+  gosper_trim(trimmed);
+  if (trimmed.empty()) return GosperDense{};
+  GosperDense result(trimmed.size(), Rational(0LL));
+  for (std::size_t i = 0; i < trimmed.size(); ++i) {
+    if (trimmed[i].is_zero()) continue;
+    for (long long j = 0; j <= static_cast<long long>(i); ++j) {
+      // (k+delta)^i = sum_j C(i,j) delta^(i-j) k^j
+      long long delta_pow = 1;
+      for (long long e = 0; e < static_cast<long long>(i) - j; ++e) delta_pow *= delta;
+      const Rational term = canon_rat_mul(
+          canon_rat_mul(trimmed[i], Rational(gosper_binom(static_cast<long long>(i), j))),
+          Rational(delta_pow));
+      result[static_cast<std::size_t>(j)] = canon_rat_add(result[static_cast<std::size_t>(j)], term);
+    }
+  }
+  gosper_trim(result);
+  return result;
+}
+
+Expression gosper_expr_from_dense(const GosperDense& coeffs, const Expression& x) {
+  std::vector<Expression> terms;
+  for (std::size_t i = 0; i < coeffs.size(); ++i) {
+    if (coeffs[i].is_zero()) continue;
+    const Expression coeff = canon_rat_expr(coeffs[i]);
+    if (i == 0) terms.push_back(coeff);
+    else if (i == 1) terms.push_back(fold_exact(make_mul({coeff, x})));
+    else terms.push_back(fold_exact(make_mul({coeff, make_pow(x, number(static_cast<long long>(i)))})));
+  }
+  if (terms.empty()) return number(0);
+  if (terms.size() == 1) return terms.front();
+  return fold_exact(make_add(terms));
+}
+
+std::optional<GosperDense> gosper_dense_from_canon(const CanonPoly& poly, AtomId var_atom) {
+  std::size_t max_deg = 0;
+  bool any = false;
+  for (const auto& entry : poly) {
+    const MonoKey& key = entry.first;
+    if (key.empty()) { any = true; continue; }
+    if (key.size() != 1 || key[0].first != var_atom) return std::nullopt;
+    max_deg = std::max(max_deg, static_cast<std::size_t>(key[0].second));
+    any = true;
+  }
+  GosperDense coeffs(max_deg + 1, Rational(0LL));
+  for (const auto& entry : poly) {
+    const std::size_t deg = entry.first.empty() ? 0 : static_cast<std::size_t>(entry.first[0].second);
+    coeffs[deg] = entry.second;
+  }
+  gosper_trim(coeffs);
+  if (coeffs.empty() && !any) return GosperDense{};
+  return coeffs;
+}
+
+// split_rat de um fator como par denso (numerador, denominador).
+bool gosper_split_dense(const Expression& expr, const Expression& index, GosperDense& num_out,
+                        GosperDense& den_out) {
+  CanonBudget budget{65536};
+  const auto parts = limit_detail::split_rat(expr, index, budget);
+  if (!parts) return false;
+  const auto key = canon_atom_key(index, budget);
+  if (!key) return false;
+  const AtomId var_atom = atom_intern(*key);
+  auto num = gosper_dense_from_canon(parts->num, var_atom);
+  auto den = gosper_dense_from_canon(parts->den, var_atom);
+  if (!num || !den || den->empty()) return false;
+  num_out = *num;
+  den_out = *den;
+  return true;
+}
+
+GosperDense gosper_poly_pow(const GosperDense& poly, long long exponent) {
+  GosperDense result{Rational(1LL)};
+  for (long long i = 0; i < exponent; ++i) result = gosper_poly_mul(result, poly);
+  return result;
+}
+bool gosper_rational_pow(const Rational& base, long long exponent, Rational& out) {
+  if (exponent < 0 && base.is_zero()) return false;
+  Rational result(1LL);
+  for (long long i = 0; i < (exponent < 0 ? -exponent : exponent); ++i)
+    result = canon_rat_mul(result, base);
+  if (exponent < 0) {
+    const auto inv = canon_rat_div(Rational(1LL), result);
+    if (!inv) return false;
+    out = *inv;
+  } else {
+    out = result;
+  }
+  return true;
+}
+
+// Razao de UM fator: fator(k+1)/fator(k) como par denso. Famílias:
+// constante (1), potência de expoente inteiro (recursão na base),
+// r^(a*k+b) com r em Q e a inteiro (razão constante r^a),
+// Gamma(k+a) (razão k+a), e qualquer função racional em k (deslocamento
+// de num/den). Fora destas: false (não-hipergeométrico nesta fatia).
+bool gosper_factor_ratio_dense(const Expression& factor, const Expression& index, GosperDense& num_out,
+                               GosperDense& den_out) {
+  if (const auto constant = factor.try_rational()) {
+    if (constant->is_zero()) return false;
+    num_out = GosperDense{Rational(1LL)};
+    den_out = GosperDense{Rational(1LL)};
+    return true;
+  }
+  if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> subfactors;
+    canon_flatten(factor, identity_of(AlgebraicNodeType::Mul), subfactors);
+    GosperDense num{Rational(1LL)}, den{Rational(1LL)};
+    for (const Expression& sub : subfactors) {
+      GosperDense sub_num, sub_den;
+      if (!gosper_factor_ratio_dense(sub, index, sub_num, sub_den)) return false;
+      num = gosper_poly_mul(num, sub_num);
+      den = gosper_poly_mul(den, sub_den);
+    }
+    num_out = num;
+    den_out = den;
+    return true;
+  }
+  if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+    const Expression base = ast_arg_at(factor, 0);
+    const Expression exponent = ast_arg_at(factor, 1);
+    if (const auto e = exponent.try_rational(); e && e->is_integer() && e->numerator().fits_long_long()) {
+      GosperDense base_num, base_den;
+      if (!gosper_factor_ratio_dense(base, index, base_num, base_den)) return false;
+      const long long power = e->numerator().to_long_long();
+      if (power >= 0) {
+        num_out = gosper_poly_pow(base_num, power);
+        den_out = gosper_poly_pow(base_den, power);
+      } else {
+        num_out = gosper_poly_pow(base_den, -power);
+        den_out = gosper_poly_pow(base_num, -power);
+      }
+      return true;
+    }
+    if (const auto base_rational = base.try_rational()) {
+      if (const auto affine = calc_detail::affine_shape(exponent, index)) {
+        const auto intercept = affine->intercept.try_rational();
+        if (intercept && affine->slope.is_integer() && affine->slope.numerator().fits_long_long()) {
+          Rational power_value;
+          if (!gosper_rational_pow(*base_rational, affine->slope.numerator().to_long_long(), power_value))
+            return false;
+          num_out = GosperDense{power_value};
+          den_out = GosperDense{Rational(1LL)};
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+  if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Gamma &&
+      ast_arg_count(factor) == 1) {
+    if (const auto affine = calc_detail::affine_shape(ast_arg_at(factor, 0), index)) {
+      const auto intercept = affine->intercept.try_rational();
+      if (intercept && affine->slope == Rational(1LL)) {
+        num_out = GosperDense{*intercept, Rational(1LL)};  // k + a
+        den_out = GosperDense{Rational(1LL)};
+        return true;
+      }
+    }
+    return false;
+  }
+  GosperDense num, den;
+  if (!gosper_split_dense(factor, index, num, den)) return false;
+  num_out = gosper_poly_mul(gosper_poly_shift(num, 1), den);
+  den_out = gosper_poly_mul(gosper_poly_shift(den, 1), num);
+  return true;
+}
+
+// Razao T(k+1)/T(k) como par denso P/Q: primeiro split_rat sobre a razao
+// dobrada/simplificada (precedente radius_of_convergence); se a razao
+// mantem Pow de Mul nao distribuido (ex.: (k*2^k)^{-1}), cai para a
+// decomposicao estrutural fator a fator acima.
+std::optional<std::pair<GosperDense, GosperDense>> gosper_ratio_dense(const Expression& folded,
+                                                                      const Expression& index) {
+  const Expression shifted = substitute(folded, index, fold_exact(make_add({index, number(1)})));
+  if (shifted.is_null()) return std::nullopt;
+  const Expression ratio_raw = fold_exact(make_mul({shifted, make_pow(folded, number(-1))}));
+  if (ratio_raw.is_null()) return std::nullopt;
+  Expression ratio = simplify(ratio_raw);
+  if (ratio.is_null()) ratio = ratio_raw;
+  GosperDense num, den;
+  if (gosper_split_dense(ratio, index, num, den))
+    return std::pair<GosperDense, GosperDense>{num, den};
+  std::vector<Expression> factors;
+  canon_flatten(folded, identity_of(AlgebraicNodeType::Mul), factors);
+  GosperDense total_num{Rational(1LL)}, total_den{Rational(1LL)};
+  for (const Expression& factor : factors) {
+    GosperDense factor_num, factor_den;
+    if (!gosper_factor_ratio_dense(factor, index, factor_num, factor_den)) return std::nullopt;
+    total_num = gosper_poly_mul(total_num, factor_num);
+    total_den = gosper_poly_mul(total_den, factor_den);
+  }
+  if (total_den.empty()) return std::nullopt;
+  return std::pair<GosperDense, GosperDense>{total_num, total_den};
+}
+
+struct GosperRatFunc { GosperDense num; GosperDense den; };
+GosperRatFunc gosper_rat_mul(const GosperRatFunc& a, const GosperRatFunc& b) {
+  return GosperRatFunc{gosper_poly_mul(a.num, b.num), gosper_poly_mul(a.den, b.den)};
+}
+GosperRatFunc gosper_rat_sub(const GosperRatFunc& a, const GosperRatFunc& b) {
+  return GosperRatFunc{gosper_poly_sub(gosper_poly_mul(a.num, b.den), gosper_poly_mul(b.num, a.den)),
+                       gosper_poly_mul(a.den, b.den)};
+}
+
+bool gosper_factor_ratio(const GosperDense& p, const GosperDense& q, GosperDense& a_out,
+                         GosperDense& b_out, GosperDense& c_out) {
+  GosperDense a = p, b = q, c{Rational(1LL)};
+  for (int iter = 0; iter < 64; ++iter) {
+    GosperDense g = densepoly::poly_gcd_monic(a, gosper_poly_shift(b, 1));
+    gosper_trim(g);
+    if (gosper_degree(g) <= 0) break;
+    const auto a_q = densepoly::poly_exact_quotient(a, g);
+    if (!a_q) return false;
+    const GosperDense g_minus = gosper_poly_shift(g, -1);
+    const auto b_q = densepoly::poly_exact_quotient(b, g_minus);
+    if (!b_q) return false;
+    c = gosper_poly_mul(c, g_minus);
+    a = *a_q;
+    b = *b_q;
+  }
+  a_out = a;
+  b_out = b;
+  c_out = c;
+  return true;
+}
+
+std::optional<long long> gosper_degree_bound(const GosperDense& a, const GosperDense& b,
+                                             const GosperDense& c) {
+  if (a.empty() || b.empty()) return std::nullopt;
+  const long long deg_a = gosper_degree(a);
+  const long long deg_b = gosper_degree(b);
+  const long long deg_c = gosper_degree(c);
+  long long bound = deg_a > deg_b ? deg_c - deg_a : deg_c - deg_a + deg_b + 1;
+  if (deg_a == deg_b && deg_a > 0 && a.back() == b.back()) {
+    // Cancelamento de lideres: lider da diferenca vale L*(d + deg) + (a1-b1);
+    // some exatamente no grau critico d = -(a1-b1+deg*L)/L (se inteiro).
+    const Rational lead = a.back();
+    const Rational k_coeff = canon_rat_add(canon_rat_sub(a[static_cast<std::size_t>(deg_a - 1)],
+                                                         b[static_cast<std::size_t>(deg_b - 1)]),
+                                           canon_rat_mul(Rational(deg_a), lead));
+    if (const auto d_crit = canon_rat_div(canon_rat_neg(k_coeff), lead);
+        d_crit && d_crit->is_integer() && d_crit->numerator().fits_long_long()) {
+      const long long d_val = d_crit->numerator().to_long_long();
+      if (d_val >= 0) bound = std::max(bound, d_val);
+    }
+  }
+  if (bound < 0) return std::nullopt;
+  return bound;
+}
+
+// Gauss-Jordan exato em Q; nullopt se inconsistente.
+std::optional<std::vector<Rational>> gosper_solve_linear(std::vector<std::vector<Rational>> mat,
+                                                         std::vector<Rational> rhs) {
+  const std::size_t n_eq = mat.size();
+  const std::size_t n_var = n_eq == 0 ? 0 : mat[0].size();
+  std::vector<std::vector<Rational>> aug(n_eq, std::vector<Rational>(n_var + 1));
+  for (std::size_t i = 0; i < n_eq; ++i) {
+    for (std::size_t j = 0; j < n_var; ++j) aug[i][j] = mat[i][j];
+    aug[i][n_var] = rhs[i];
+  }
+  std::vector<int> where(n_var, -1);
+  std::size_t row = 0;
+  for (std::size_t col = 0; col < n_var && row < n_eq; ++col) {
+    std::size_t pivot = n_eq;
+    for (std::size_t r = row; r < n_eq; ++r)
+      if (!aug[r][col].is_zero()) { pivot = r; break; }
+    if (pivot == n_eq) continue;
+    std::swap(aug[pivot], aug[row]);
+    where[col] = static_cast<int>(row);
+    const Rational pivot_val = aug[row][col];
+    for (std::size_t j = col; j <= n_var; ++j)
+      aug[row][j] = *canon_rat_div(aug[row][j], pivot_val);
+    for (std::size_t r = 0; r < n_eq; ++r) {
+      if (r == row || aug[r][col].is_zero()) continue;
+      const Rational factor = aug[r][col];
+      for (std::size_t j = col; j <= n_var; ++j)
+        aug[r][j] = canon_rat_sub(aug[r][j], canon_rat_mul(factor, aug[row][j]));
+    }
+    ++row;
+  }
+  for (std::size_t i = 0; i < n_eq; ++i) {
+    bool all_zero = true;
+    for (std::size_t j = 0; j < n_var; ++j)
+      if (!aug[i][j].is_zero()) all_zero = false;
+    if (all_zero && !aug[i][n_var].is_zero()) return std::nullopt;
+  }
+  std::vector<Rational> solution(n_var, Rational(0LL));
+  for (std::size_t col = 0; col < n_var; ++col)
+    if (where[col] >= 0) solution[col] = aug[static_cast<std::size_t>(where[col])][n_var];
+  return solution;
+}
+
+std::optional<GosperDense> gosper_solve_equation(const GosperDense& a, const GosperDense& b,
+                                                const GosperDense& c, long long max_degree) {
+  std::vector<GosperDense> contributions;
+  long long max_deg = gosper_degree(c);
+  for (long long j = 0; j <= max_degree; ++j) {
+    GosperDense unit(static_cast<std::size_t>(j) + 1, Rational(0LL));
+    unit[static_cast<std::size_t>(j)] = Rational(1LL);
+    const GosperDense term_a = gosper_poly_mul(a, gosper_poly_shift(unit, 1));
+    const GosperDense term_b = gosper_poly_mul(gosper_poly_shift(b, -1), unit);
+    contributions.push_back(gosper_poly_sub(term_a, term_b));
+    max_deg = std::max(max_deg, gosper_degree(contributions.back()));
+  }
+  std::vector<std::vector<Rational>> mat;
+  std::vector<Rational> rhs;
+  for (long long p = 0; p <= max_deg; ++p) {
+    std::vector<Rational> row;
+    for (long long j = 0; j <= max_degree; ++j)
+      row.push_back(p < gosper_degree(contributions[static_cast<std::size_t>(j)]) + 1 &&
+                            static_cast<std::size_t>(p) < contributions[static_cast<std::size_t>(j)].size()
+                        ? contributions[static_cast<std::size_t>(j)][static_cast<std::size_t>(p)]
+                        : Rational(0LL));
+    mat.push_back(row);
+    rhs.push_back(p < static_cast<long long>(c.size()) ? c[static_cast<std::size_t>(p)] : Rational(0LL));
+  }
+  const auto solution = gosper_solve_linear(mat, rhs);
+  if (!solution) return std::nullopt;
+  GosperDense x = *solution;
+  gosper_trim(x);
+  return x;
+}
+
+// Verificacao direta: R(k+1) r(k) - R(k) - 1 deve ser identicamente zero,
+// com R(k) = B(k-1) X(k)/C(k) e r = P/Q — aritmetica racional densa exata.
+bool gosper_verify(const GosperDense& p, const GosperDense& q, const GosperDense& b,
+                   const GosperDense& c, const GosperDense& x) {
+  const GosperDense r_num = gosper_poly_mul(gosper_poly_shift(b, -1), x);
+  const GosperDense r_den = c;
+  if (r_den.empty()) return false;
+  GosperRatFunc diff = gosper_rat_sub(gosper_rat_mul(GosperRatFunc{gosper_poly_shift(r_num, 1),
+                                                                  gosper_poly_shift(r_den, 1)},
+                                                     GosperRatFunc{p, q}),
+                                      GosperRatFunc{r_num, r_den});
+  diff = gosper_rat_sub(diff, GosperRatFunc{GosperDense{Rational(1LL)}, GosperDense{Rational(1LL)}});
+  if (diff.den.empty()) return false;
+  gosper_trim(diff.num);
+  return diff.num.empty();
+}
+}  // namespace
+
 GosperOutcome gosper(const Expression& term, const Expression& index) {
   GosperOutcome outcome;
   if (term.is_null() || index.is_null()) {
     outcome.failure = FailureKind::InvalidArgument;
     outcome.reason = "gosper_null_operand";
+    return outcome;
   }
+  if (index.type() != identity_of(AtomicNodeType::Symbol)) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "gosper_non_symbol_index";
+    return outcome;
+  }
+  const Expression folded = fold_exact(term);
+  if (folded.is_null()) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_not_hypergeometric";
+    return outcome;
+  }
+  if (const auto zero = folded.try_rational(); zero && zero->is_zero()) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_zero_term";
+    return outcome;
+  }
+  const auto ratio = gosper_ratio_dense(folded, index);
+  if (!ratio) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_not_hypergeometric";
+    return outcome;
+  }
+  GosperDense p = ratio->first;
+  GosperDense q = ratio->second;
+  if (p.empty()) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_zero_ratio";
+    return outcome;
+  }
+  if (gosper_degree(p) > kGosperDegreeCap || gosper_degree(q) > kGosperDegreeCap) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "gosper_budget_exceeded";
+    return outcome;
+  }
+  // Reduz P/Q por gcd monico (condicao gcd(A,B) = 1 da fatoracao).
+  {
+    const GosperDense g = densepoly::poly_gcd_monic(p, q);
+    if (gosper_degree(g) > 0) {
+      const auto p_q = densepoly::poly_exact_quotient(p, g);
+      const auto q_q = densepoly::poly_exact_quotient(q, g);
+      if (!p_q || !q_q) {
+        outcome.failure = FailureKind::NotSupported;
+        outcome.reason = "gosper_factorization_failed";
+        return outcome;
+      }
+      p = *p_q;
+      q = *q_q;
+    }
+  }
+  GosperDense a, b, c;
+  if (!gosper_factor_ratio(p, q, a, b, c)) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_factorization_failed";
+    return outcome;
+  }
+  const auto bound = gosper_degree_bound(a, b, c);
+  if (!bound) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_no_telescoping_certificate";
+    return outcome;
+  }
+  if (*bound > kGosperUnknownCap) {
+    outcome.failure = FailureKind::ResourceLimit;
+    outcome.reason = "gosper_budget_exceeded";
+    return outcome;
+  }
+  const auto x_poly = gosper_solve_equation(a, b, c, *bound);
+  if (!x_poly) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_no_telescoping_certificate";
+    return outcome;
+  }
+  if (!gosper_verify(p, q, b, c, *x_poly)) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_verification_failed";
+    return outcome;
+  }
+  const Expression r_num_expr = gosper_expr_from_dense(gosper_poly_mul(gosper_poly_shift(b, -1), *x_poly), index);
+  const Expression r_den_expr = gosper_expr_from_dense(c, index);
+  if (r_num_expr.is_null() || r_den_expr.is_null()) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_verification_failed";
+    return outcome;
+  }
+  const Expression ratio_expr = fold_exact(make_mul({r_num_expr, make_pow(r_den_expr, number(-1))}));
+  const Expression s_expr = ratio_expr.is_null() ? Expression() : fold_exact(make_mul({ratio_expr, folded}));
+  if (ratio_expr.is_null() || s_expr.is_null()) {
+    outcome.failure = FailureKind::NotSupported;
+    outcome.reason = "gosper_verification_failed";
+    return outcome;
+  }
+  outcome.value = s_expr;
+  outcome.ratio = ratio_expr;
+  outcome.verified = true;
+  outcome.failure = FailureKind::None;
+  outcome.reason = "gosper_telescoping_found";
   return outcome;
 }
 

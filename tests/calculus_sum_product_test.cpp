@@ -8,6 +8,7 @@
 #include <symmath/calculus/series.hpp>
 #include <symmath/calculus/sum_product.hpp>
 #include <symmath/core/constants.hpp>
+#include <symmath/numeric/value.hpp>  // [C-F15] n_value dos polinomios especiais substituidos
 
 #include <string>
 
@@ -590,17 +591,151 @@ static int symmath_suite_calculus_sum_product() {
               mod_pow(2790, 2753, 3233).value == Integer(65),
           "L-MOD: RSA toy 65 -> 2790 -> 65");
   });
-  scenario("gosper_guess_recusas_nomeadas_c_f19", [] {
-    const GosperOutcome g = gosper(pow(K(), number(2)), K());
-    check(!g.resolved() && g.value.is_null() && g.failure == FailureKind::NotSupported &&
-              std::string(g.reason) == "gosper_outside_slice",
-          "gosper: recusa nomeada gosper_outside_slice, sem valor");
+  scenario("polinomios_especiais_c_f15", [] {
+    // Pins exigidos: P_3, T_4, L_2, H_2, U_2 (recorrencias de tres termos, Q exato).
+    check(ok(legendre_p(3, X())) &&
+              equivalent(value_of(legendre_p(3, X())),
+                         make_mul({rational(1, 2),
+                                   make_add({make_mul({number(5), pow(X(), number(3))}),
+                                             make_mul({number(-3), X()})})})),
+          "C-F15: P_3(x) = (5x^3-3x)/2");
+    check(ok(chebyshev_t(4, X())) &&
+              equivalent(value_of(chebyshev_t(4, X())),
+                         make_add({make_mul({number(8), pow(X(), number(4))}),
+                                   make_mul({number(-8), pow(X(), number(2))}), number(1)})),
+          "C-F15: T_4(x) = 8x^4-8x^2+1");
+    check(ok(laguerre_l(2, X())) &&
+              equivalent(value_of(laguerre_l(2, X())),
+                         make_mul({rational(1, 2),
+                                   make_add({pow(X(), number(2)), make_mul({number(-4), X()}), number(2)})})),
+          "C-F15: L_2(x) = (x^2-4x+2)/2");
+    check(ok(hermite_h(2, X())) &&
+              equivalent(value_of(hermite_h(2, X())),
+                         make_add({make_mul({number(4), pow(X(), number(2))}), number(-2)})),
+          "C-F15: H_2(x) = 4x^2-2");
+    check(ok(chebyshev_u(2, X())) &&
+              equivalent(value_of(chebyshev_u(2, X())),
+                         make_add({make_mul({number(4), pow(X(), number(2))}), number(-1)})),
+          "C-F15: U_2(x) = 4x^2-1");
+    // Casos-base e grau seguinte (identidade via equivalent).
+    check(equivalent(value_of(legendre_p(0, X())), number(1)) &&
+              equivalent(value_of(legendre_p(1, X())), X()) &&
+              equivalent(value_of(legendre_p(2, X())),
+                         make_mul({rational(1, 2),
+                                   make_add({make_mul({number(3), pow(X(), number(2))}), number(-1)})})),
+          "C-F15: P_0=1, P_1=x, P_2=(3x^2-1)/2");
+    check(equivalent(value_of(chebyshev_t(2, X())),
+                     make_add({make_mul({number(2), pow(X(), number(2))}), number(-1)})) &&
+              equivalent(value_of(chebyshev_u(1, X())), make_mul({number(2), X()})) &&
+              equivalent(value_of(laguerre_l(1, X())),
+                         make_add({number(1), make_mul({number(-1), X()})})) &&
+              equivalent(value_of(hermite_h(1, X())), make_mul({number(2), X()})),
+          "C-F15: T_2, U_1, L_1, H_1");
+    check(equivalent(value_of(legendre_p(4, X())),
+                     make_mul({rational(1, 8),
+                               make_add({make_mul({number(35), pow(X(), number(4))}),
+                                         make_mul({number(-30), pow(X(), number(2))}), number(3)})})) &&
+              equivalent(value_of(chebyshev_t(3, X())),
+                         make_add({make_mul({number(4), pow(X(), number(3))}),
+                                   make_mul({number(-3), X()})})) &&
+              equivalent(value_of(chebyshev_u(3, X())),
+                         make_add({make_mul({number(8), pow(X(), number(3))}),
+                                   make_mul({number(-4), X()})})) &&
+              equivalent(value_of(laguerre_l(3, X())),
+                         make_mul({rational(1, 6),
+                                   make_add({make_mul({number(-1), pow(X(), number(3))}),
+                                             make_mul({number(9), pow(X(), number(2))}),
+                                             make_mul({number(-18), X()}), number(6)})})) &&
+              equivalent(value_of(hermite_h(3, X())),
+                         make_add({make_mul({number(8), pow(X(), number(3))}),
+                                   make_mul({number(-12), X()})})),
+          "C-F15: P_4, T_3, U_3, L_3, H_3");
+    check(ok(legendre_p(number(3), X())) &&
+              equivalent(value_of(legendre_p(number(3), X())), value_of(legendre_p(3, X()))),
+          "C-F15: face Expression legendre_p(number(3), x) == face long long");
+    // n negativo / nao-inteiro / nulo: recusa nomeada InvalidArgument, sem valor.
+    check(!ok(legendre_p(-1, X())) && error_of(legendre_p(-1, X())).kind == FailureKind::InvalidArgument &&
+              !ok(chebyshev_t(number(-2), X())) &&
+              !ok(hermite_h(rational(3, 2), X())) && !ok(laguerre_l(1, Expression())),
+          "C-F15: n negativo/nao-inteiro/variavel nula => InvalidArgument");
+    // Compatibilidade com n_value: polinomio racional puro, x=1/2 -> P_3 = -7/16 exato.
+    const Expression p3_at_half = substitute(value_of(legendre_p(3, X())), X(), rational(1, 2));
+    const auto p3_value = n_value(p3_at_half, 16);
+    check(ok(p3_value) && value_of(p3_value).value == Rational(-7, 16) &&
+              value_of(p3_value).error.is_zero(),
+          "C-F15: n_value(P_3(1/2)) = -7/16 exato");
+    check(simplify(substitute(value_of(legendre_p(5, X())), X(), number(1))).try_rational() ==
+              std::optional<Rational>(Rational(1)),
+          "C-F15: P_5(1) = 1 (pin de borda)");
+  });
+
+  scenario("gosper_c_f19", [] {
+    // Pin: k*2^k telescopa via Gosper. S(k) = (k-2) 2^k, R(k) = (k-2)/k.
+    const GosperOutcome g = gosper(make_mul({K(), pow(number(2), K())}), K());
+    check(g.resolved() && g.verified && g.failure == FailureKind::None && !g.value.is_null() &&
+              !g.ratio.is_null(),
+          "gosper(k*2^k): resolvido e verificado, com S e R");
+    if (g.resolved()) {
+      const auto at = [](const Expression& e, long long v) {
+        return simplify(substitute(e, K(), number(v))).try_rational();
+      };
+      check(at(g.value, 1) == std::optional<Rational>(Rational(-2)) &&
+                at(g.value, 3) == std::optional<Rational>(Rational(8)) &&
+                at(g.value, 4) == std::optional<Rational>(Rational(32)),
+            "gosper(k*2^k): S(1)=-2, S(3)=8, S(4)=32");
+      check(at(g.ratio, 3) == std::optional<Rational>(Rational(1, 3)),
+            "gosper(k*2^k): R(3) = (3-2)/3 = 1/3");
+      // Pinos consecutivos implicam a diferenca direta: S(4)-S(3) = 32-8 = 24 = 3*2^3,
+      // e S(5)-S(4) = 96-32 = 64 = 4*2^4.
+      check(at(g.value, 5) == std::optional<Rational>(Rational(96)),
+            "gosper(k*2^k): S(5) = 96 (diferencas consecutivas fecham os termos)");
+    }
+    // Pin: k^2 telescopa. S(k) = (k-1)k(2k-1)/6.
+    const GosperOutcome squares = gosper(pow(K(), number(2)), K());
+    check(squares.resolved() && squares.verified &&
+              simplify(substitute(squares.value, K(), number(3))).try_rational() ==
+                  std::optional<Rational>(Rational(5)),
+          "gosper(k^2): resolvido, S(3) = 5");
+    // Pin: 2^k telescopa com S(k) = 2^k.
+    const GosperOutcome geom = gosper(pow(number(2), K()), K());
+    check(geom.resolved() && geom.verified &&
+              simplify(substitute(geom.value, K(), number(2))).try_rational() ==
+                  std::optional<Rational>(Rational(4)),
+          "gosper(2^k): resolvido, S(2) = 4");
+    // Pin: 1/k^2 nao tem certificado hipergeometrico de Gosper -> recusa nomeada.
+    const GosperOutcome harmonic_sq = gosper(pow(K(), number(-2)), K());
+    check(!harmonic_sq.resolved() && harmonic_sq.value.is_null() &&
+              harmonic_sq.failure == FailureKind::NotSupported &&
+              std::string(harmonic_sq.reason) == "gosper_no_telescoping_certificate",
+          "gosper(1/k^2): sem certificado -> gosper_no_telescoping_certificate");
+    // Extras: k*(1/2)^k e (1/2)^k telescopam; 1/(k+1) nao tem certificado.
+    const GosperOutcome half_poly = gosper(make_mul({K(), pow(rational(1, 2), K())}), K());
+    check(half_poly.resolved() && half_poly.verified,
+          "gosper(k*(1/2)^k): resolvido e verificado");
+    const GosperOutcome half_geom = gosper(pow(rational(1, 2), K()), K());
+    check(half_geom.resolved() && half_geom.verified &&
+              simplify(substitute(half_geom.value, K(), number(2))).try_rational() ==
+                  std::optional<Rational>(Rational(-1, 2)),
+          "gosper((1/2)^k): resolvido, S(2) = -1/2");
+    const GosperOutcome recip = gosper(pow(make_add({K(), number(1)}), number(-1)), K());
+    check(!recip.resolved() && std::string(recip.reason) == "gosper_no_telescoping_certificate",
+          "gosper(1/(k+1)): sem certificado -> gosper_no_telescoping_certificate");
+    // Termo fora do dominio racional de coeficientes em Q.
+    const GosperOutcome trig = gosper(sin(K()), K());
+    check(!trig.resolved() && trig.value.is_null() &&
+              std::string(trig.reason) == "gosper_not_hypergeometric",
+          "gosper(sin(k)): fora do dominio -> gosper_not_hypergeometric");
+    check(gosper(Expression(), K()).failure == FailureKind::InvalidArgument &&
+              std::string(gosper(Expression(), K()).reason) == "gosper_null_operand",
+          "gosper com termo nulo => InvalidArgument gosper_null_operand");
+    check(gosper(K(), number(1)).failure == FailureKind::InvalidArgument &&
+              std::string(gosper(K(), number(1)).reason) == "gosper_non_symbol_index",
+          "gosper com indice nao-simbolo => InvalidArgument");
+    // Guess segue como recusa nomeada (fora de escopo deste lote).
     const GuessOutcome gu = guess(pow(number(2), K()), K());
     check(!gu.resolved() && gu.value.is_null() && gu.failure == FailureKind::NotSupported &&
               std::string(gu.reason) == "guess_outside_slice",
           "guess: recusa nomeada guess_outside_slice, sem valor");
-    check(gosper(Expression(), K()).failure == FailureKind::InvalidArgument,
-          "gosper com termo nulo => InvalidArgument");
   });
   return report("calculus_sum_product");
 }

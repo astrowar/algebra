@@ -161,7 +161,7 @@ Expression ring_angle(const Expression& angle) {
  * @details Coleta os três dados do nó (coeficiente racional + DOIS fatores trig single-arg).
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
-bool product_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
+bool product_fn_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
                   std::vector<FnKind>& kinds) {
   coeff = Rational{1};
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
@@ -204,12 +204,12 @@ std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Argumentos passam por normalização de anel (collect): ângulos 2x e x produzem 3x e x.
  */
-std::optional<Expression> product_to_sum_node(const Expression& node) {
+std::optional<Expression> product_to_sum_mul_node(const Expression& node) {
   if (node.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   Rational coeff{1};
   std::vector<Expression> angles;
   std::vector<FnKind> kinds;
-  if (!product_data(node, coeff, angles, kinds)) return std::nullopt;
+  if (!product_fn_data(node, coeff, angles, kinds)) return std::nullopt;
   const Expression sum_arg = ring_angle(calc_detail::fold_exact(make_add({angles[0], angles[1]})));
   const Expression negated = calc_detail::fold_exact(
       make_mul({number(-1), angles[1]}));
@@ -227,7 +227,7 @@ std::optional<Expression> product_to_sum_node(const Expression& node) {
 std::optional<Expression> basis_self_rule(const Expression& node) {
   if (const auto hit = pythagorean_node(node)) return power_basis_normalize(*hit);
   if (const auto peeled = odd_peel_node(node)) return power_basis_normalize(*peeled);
-  if (const auto summed = product_to_sum_node(node)) return power_basis_normalize(*summed);
+  if (const auto summed = product_to_sum_mul_node(node)) return power_basis_normalize(*summed);
   return std::nullopt;
 }
 
@@ -241,7 +241,7 @@ std::optional<Expression> mirrored_basis_self_rule(const Expression& node) {
     return calc_detail::normalize_container(*hit, mirrored_basis_self_rule);
   if (const auto peeled = odd_peel_node(node))
     return calc_detail::normalize_container(*peeled, mirrored_basis_self_rule);
-  if (const auto summed = product_to_sum_node(node))
+  if (const auto summed = product_to_sum_mul_node(node))
     return calc_detail::normalize_container(*summed, mirrored_basis_self_rule);
   return std::nullopt;
 }
@@ -260,7 +260,7 @@ Expression mirrored_power_basis_normalize(const Expression& node) {
  * @return Expression produzido pela operação.
  * @note Roda nos DOIS lados de toda comparação (mesma base de átomos ⇖ álgebra RatZ fecha racionais hiperbólicos tipo cosh−sinh = e^{−x}).
  */
-Expression hyperbolic_definition_node(const Expression& node) {
+Expression hyperbolic_definition_fn_node(const Expression& node) {
   const bool hyperbolic = node.type() == identity_of(FunctionalNodeType::Fn) &&
                           (node.fn_kind() == FnKind::Sinh || node.fn_kind() == FnKind::Cosh) &&
                           ast_arg_count(node) == 1;
@@ -386,7 +386,7 @@ Expression hyperbolic_definition_pass(const Expression& node) {
       case NodeFamily::Count: break;
     }
   }
-  return hyperbolic_definition_node(out);
+  return hyperbolic_definition_fn_node(out);
 }
 
 

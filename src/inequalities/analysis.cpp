@@ -45,7 +45,7 @@ constexpr int kMaxPower = 64;   // teto local de expoentes inteiros avaliados (g
  * @return Coeficiente c, ou nullopt quando o argumento não é pi sozinho nem produto de pi por racionais.
  * @note Somente folhas e Mul são reconhecidas; somas de ângulos ficam fora.
  */
-std::optional<Rational> angle_coefficient(const Expression& argument) {
+std::optional<Rational> angle_mul_coefficient(const Expression& argument) {
   if (argument.is_null()) return std::nullopt;
   if (is_constant_named(argument, "pi")) return Rational(1);
   if (argument.type() == identity_of(AlgebraicNodeType::Mul)) {
@@ -131,7 +131,7 @@ std::optional<Rational> eval_exact(const Expression& expression) {
           const FnKind kind = expression.fn_kind();
           if (kind != FnKind::Sin && kind != FnKind::Cos && kind != FnKind::Tan)
             return std::nullopt;
-          const auto coefficient = angle_coefficient(ast_arg_at(expression, 0));
+          const auto coefficient = angle_mul_coefficient(ast_arg_at(expression, 0));
           if (!coefficient) return std::nullopt;
           const auto residue = periodic_residue(*coefficient, kind == FnKind::Tan ? 1 : 2);
           if (!residue) return std::nullopt;

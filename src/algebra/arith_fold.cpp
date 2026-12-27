@@ -150,7 +150,7 @@ struct FoldPiece {
  * @param absorb true para resíduos O(...), com absorção; false para formas não polinomiais.
  * @return Nenhum valor; termos não absorventes fundem por resto igual com coeficiente racional acumulado.
  */
-void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded,
+void push_legacy_mul_term(std::vector<FoldPiece>& pieces, const Expression& folded,
                       bool absorb) {
   // Legacy NÃO-absorvente: extrai o coeficiente racional de um Mul (fold_product já
   // funde os racionais num só fator) e funde por igualdade do RESTO — √2 + (−1)·√2
@@ -187,9 +187,9 @@ void push_legacy_term(std::vector<FoldPiece>& pieces, const Expression& folded,
  * @return Nenhum valor; polinômios identicamente nulos desaparecem.
  */
 void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, LikeFold& fold) {
-  if (contains_residual(folded)) { push_legacy_term(pieces, folded, true); return; }
+  if (contains_residual(folded)) { push_legacy_mul_term(pieces, folded, true); return; }
   const auto poly = canon_polynomial(folded, Assumptions{}, fold.budget, &fold.atoms);
-  if (!poly) { push_legacy_term(pieces, folded, false); return; }  // forma fora do domínio: soma
+  if (!poly) { push_legacy_mul_term(pieces, folded, false); return; }  // forma fora do domínio: soma
   if (canon_is_zero(*poly)) return;                          // provadamente zero: some
   FoldPiece piece;
   piece.mergeable = true;

@@ -1039,7 +1039,7 @@ void collect_base_poles(const Expression& base, const Expression& var, Assumptio
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note NÃO é tabela de respostas prontas: formas fora daqui caem em ausência honesta (Cosh ≥ 1 nunca anula em R; arcos têm domínio ACOTADO sem polo — onda ramos DEC-04 fora deste escopo).
  */
-std::optional<Expression> restricted_pole_source(const Expression& node, bool reciprocal) {
+std::optional<Expression> restricted_pole_fn_source(const Expression& node, bool reciprocal) {
   if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1) return std::nullopt;
   const Expression u = ast_arg_at(node, 0);
   switch (node.fn_kind()) {
@@ -1155,10 +1155,10 @@ void collect_pow_poles(const Expression& node, const Expression& var, Assumption
       if (power->is_negative()) {
         const Expression peeled = peel_power_base(ast_arg_at(node, 0));
         collect_base_poles(peeled, var, conditions, found);
-        publish_restricted_pole(restricted_pole_source(peeled, true), var, conditions, found);
+        publish_restricted_pole(restricted_pole_fn_source(peeled, true), var, conditions, found);
       }
   }
-  publish_restricted_pole(restricted_pole_source(node, false), var, conditions, found);
+  publish_restricted_pole(restricted_pole_fn_source(node, false), var, conditions, found);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
     collect_pow_poles(arg, var, conditions, found);
@@ -1539,7 +1539,7 @@ bool residue_is_blown_up(const Expression& integrand, const Expression& var,
  * @param upper limite superior inclusivo.
  * @return True somente para raiz racional de base de expoente negativo com resíduo não dobrável.
  */
-bool node_has_interior_pole(const Expression& node, const Expression& integrand,
+bool node_has_interior_pow_pole(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& lower, const Rational& upper) {
   if (node.is_null()) return false;
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
@@ -1553,7 +1553,7 @@ bool node_has_interior_pole(const Expression& node, const Expression& integrand,
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    if (node_has_interior_pole(arg, integrand, var, lower, upper)) return true;
+    if (node_has_interior_pow_pole(arg, integrand, var, lower, upper)) return true;
   }
   return false;
 }
@@ -1562,16 +1562,16 @@ bool node_has_interior_pole(const Expression& node, const Expression& integrand,
 
 bool has_interior_pole(const Expression& integrand, const Expression& var,
                        const Rational& lower, const Rational& upper) {
-  return node_has_interior_pole(integrand, integrand, var, lower, upper);
+  return node_has_interior_pow_pole(integrand, integrand, var, lower, upper);
 }
 
 namespace {
 
 /**
- * @details Varredura da semi-reta [edge,+∞): mesmo critério racional de node_has_interior_pole (raízes racionais das bases + resíduo que NÃO dobra), mas classify: expoente inteiro negativo ⇒ divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
+ * @details Varredura da semi-reta [edge,+∞): mesmo critério racional de node_has_interior_pow_pole (raízes racionais das bases + resíduo que NÃO dobra), mas classify: expoente inteiro negativo ⇒ divergência PROVADA; expoente fracionário ⇒ apenas blow-up (convergência possível — recusa).
  * @return RayPoleStatus produzido pela operação.
  */
-RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
+RayPoleStatus node_ray_pow_scan(const Expression& node, const Expression& integrand,
                             const Expression& var, const Rational& edge,
                             bool saw_fractional, bool below) {
   if (node.is_null()) return saw_fractional ? RayPoleStatus::FractionalPole : RayPoleStatus::Clear;
@@ -1592,7 +1592,7 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    const RayPoleStatus deeper = node_ray_scan(arg, integrand, var, edge, saw_fractional, below);
+    const RayPoleStatus deeper = node_ray_pow_scan(arg, integrand, var, edge, saw_fractional, below);
     if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
     if (deeper == RayPoleStatus::FractionalPole) saw_fractional = true;
   }
@@ -1603,7 +1603,7 @@ RayPoleStatus node_ray_scan(const Expression& node, const Expression& integrand,
 
 RayPoleStatus ray_pole_status(const Expression& integrand, const Expression& var,
                               const Rational& edge, bool below) {
-  return node_ray_scan(integrand, integrand, var, edge, false, below);
+  return node_ray_pow_scan(integrand, integrand, var, edge, false, below);
 }
 
 // --- [XDO-07 / QV2 item 6] valor principal de Cauchy — auditoria + fatia recíproca-linear -----.
@@ -2506,7 +2506,7 @@ NodeOrder risk_node_order(const RiskNode& r, const Expression& var, const Ration
  * @return RayPoleStatus produzido pela operação.
  * @note Pole (expoente negativo inteiro) só quando root > coeff·π é PROVADO (pi_scaled_side == Below); root na janela de incerteza ⇒ Undecidable; expoente fracionário ⇒ FractionalPole (mesma semântica do ray_pole_status racional).
  */
-RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& integrand,
+RayPoleStatus ray_pole_status_pi_pow_impl(const Expression& node, const Expression& integrand,
                                       const Expression& var, const Rational& coeff,
                                       bool saw_fractional, bool saw_undecidable) {
   if (node.is_null())
@@ -2532,7 +2532,7 @@ RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& 
           }
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    const RayPoleStatus deeper = ray_pole_status_pi_impl(ast_arg_at(node, ast_arg_i), integrand,
+    const RayPoleStatus deeper = ray_pole_status_pi_pow_impl(ast_arg_at(node, ast_arg_i), integrand,
                                                          var, coeff, saw_fractional,
                                                          saw_undecidable);
     if (deeper == RayPoleStatus::Pole) return RayPoleStatus::Pole;
@@ -2547,7 +2547,7 @@ RayPoleStatus ray_pole_status_pi_impl(const Expression& node, const Expression& 
 
 RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& var,
                                  const Rational& coeff) {
-  return ray_pole_status_pi_impl(integrand, integrand, var, coeff, false, false);
+  return ray_pole_status_pi_pow_impl(integrand, integrand, var, coeff, false, false);
 }
 
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,

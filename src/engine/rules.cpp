@@ -50,7 +50,7 @@ std::optional<Rational> folded_constant_value(const Expression& expression);
  * @param kind Add soma os valores; Mul os multiplica.
  * @return Valor racional dobrado, ou nullopt quando algum filho não tem valor constante exato.
  */
-std::optional<Rational> fold_rational_chain(const Expression& expression, NodeIdentity kind) {
+std::optional<Rational> fold_rational_add_chain(const Expression& expression, NodeIdentity kind) {
   std::optional<Rational> accumulator;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
     const Expression child = ast_arg_at(expression, ast_arg_i);
@@ -107,7 +107,7 @@ std::optional<Rational> folded_constant_value(const Expression& expression) {
       switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
         case AlgebraicNodeType::Add:
         case AlgebraicNodeType::Mul:
-          return fold_rational_chain(expression, expression.type());
+          return fold_rational_add_chain(expression, expression.type());
         case AlgebraicNodeType::Pow: {
           std::vector<std::optional<Rational>> children;
           for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {

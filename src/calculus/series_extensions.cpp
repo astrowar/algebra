@@ -129,7 +129,7 @@ namespace {
  * @details Polinômio em `index` puro: canon_polynomial aceita, e nenhum átomo Fn (gamma etc.) — espelha o gate de multivariate_series.
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
-bool is_polynomial_in(const Expression& e) {
+bool is_polynomial_fn_in(const Expression& e) {
   CanonBudget budget{4096};
   CanonAtoms registry;
   const auto poly = canon_polynomial(e, Assumptions{}, budget, &registry);
@@ -241,7 +241,7 @@ RadiusOfConvergenceResult radius_of_convergence(const Expression& coefficient, c
     for (const Expression& other : factors)
       if (!expr_equal(other, factor)) rest.push_back(other);
     const Expression remainder = rest.empty() ? number(1) : calc_detail::fold_exact(make_mul(rest));
-    if (remainder.is_null() || !is_polynomial_in(remainder)) continue;
+    if (remainder.is_null() || !is_polynomial_fn_in(remainder)) continue;
     if (c->is_zero())  // 0^k: série finita (só k = 0)
       return radius_decided(positive_infinity(), RadiusDecision::RatioTest);
     const Expression inv = inv_abs_rational(*c);

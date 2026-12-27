@@ -117,3 +117,62 @@ lote; o que muda é o veredito registrado e os pins da fronteira já existente.
   seu escopo atual. Se um workload concreto medir repetição massiva de literais
   idênticos, a forma aceita é interner POR-WORKLOAD (escopo de uma operação, sem
   estado global), gated por medição — nunca tabela global de AST.
+
+## L-ARENA — veredito (2026-12-27, decisão adotada)
+
+Veredito registrado; nenhuma linha de `src/`/`include/` muda neste lote — não
+foi construído interner `MonoId` nem arena/pool de nós.
+
+### Decisão
+
+1. **Arena/pool de nós: RECUSADO.** O modelo intrusivo já é uma alocação por
+   nó — `[u32 rc + pad][Node]`, `UMA chamada de ::operator new por nó`, com
+   destruição iterativa em rc→0 (`include/symmath/core/expression.hpp`, comentário
+   `[INTRUSIVE-RC]` — citado como `:194-205` no HEAD da auditoria
+   `/tmp/pendencias_audit/audit_legacy_1.md` §11 e localizado em `:218-228` no
+   HEAD atual). Um pool exigiria casar a liberação do bloco com `~Node()` e
+   promover slots de volta a nós independentes em toda fronteira pública, sem
+   evidência de ganho (o desenho e o risco estão em `docs/churn_patterns.md`
+   Padrão 4 e `docs/plano_alocacao.md` R2, adiado até benchmarks consolidados).
+   Mantém-se também a recusa estrutural do `size_ledger` (ROM-12/PAS-4) já
+   registrada acima.
+2. **`MonoId` (internamento de monômios): apenas experimento gateado.** O
+   desenho existe (`docs/churn_patterns.md` Padrão 2: entrada do mapa 72→56 B,
+   cópia da chave = 4 B, ordem léxica por conteúdo preservada), mas só pode
+   virar representação se vencer o gate abaixo. Antes disso, mantém-se a
+   representação atual.
+
+### Estado atual pinado (verificado no HEAD atual)
+
+- `MonoKey` é `std::vector<MonoEntry>` — `src/internal/poly_canon.hpp:85`
+  (`MonoEntry = std::pair<AtomId, std::uint32_t>`, `:84`).
+- `CanonPoly` é `flat_ordered_map<MonoKey, Rational>` —
+  `src/internal/poly_canon.hpp:109`.
+- Internamento de **átomos** existe e é o ponto único dono de nomes/textos:
+  `src/internal/atom_intern.hpp` (política/contrato single-thread sem lock em
+  `:13-16`; `using AtomId = std::uint32_t` em `:50`; `class AtomInterner` em
+  `:52`). Não há `MonoId` em `src/`/`include/` (grep vazio).
+- SBO de `MonoKey` (cap. 1 wash / cap. 2 regredia `expand384`) já foi medido e
+  revertido — `docs/churn_patterns.md` Padrão 1.
+
+### Medição (2026-12-27, sobre a árvore com os 53 renames Q-11 — renames puros)
+
+- Alvo ctest: `alloc_stress` (`CMakeLists.txt:312-315`, `tests/alloc_stress_test.cpp`).
+- `timeout 300 ctest --test-dir build -R '^alloc_stress$'` — **PASS**
+  (1/1, 0.41 s).
+- Execução direta do binário para os números dos pins:
+  `624 verificações, 0 falhas`; em particular `expand384` —
+  `churn/R5/expand384_bytes` medido 25 911 500 B ≤ teto 26 300 000 B e
+  `alloc/R5/expand384_alocs` medido 872 804 ≤ teto 910 000.
+  (O `alloc_stress` é o gate que inclui `expand384`; `integrate` é coberto
+  indiretamente pelos pins `churn/ode_lin2_*` / `factor_grau5_x20` do mesmo
+  alvo — nenhum golden de `integrate`/`expand384` foi alterado por renames.)
+
+### Gate para o experimento `MonoId` — não iniciado
+
+O experimento só deve prosseguir se, medido antes/depois na mesma árvore,
+(a) o `alloc_stress` passar com ganho mensurável nos pins de `expand384`
+(bytes/alocs), e (b) os goldens de `expand384`/`integrate` ficarem
+byte-a-byte idênticos (ordem léxica por conteúdo, nunca por id). Sem vencer
+os dois, manter `std::vector<MonoEntry>`. Estado: **não iniciado** — esta
+entrega é só o veredito + a medição de baseline acima.

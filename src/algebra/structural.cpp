@@ -642,7 +642,7 @@ DoubleView rational_to_double(const Rational& value) {
  * @param value Expressão lida.
  * @return DoubleView válida para Numeric ou racional convertível; inválida caso contrário.
  */
-DoubleView as_double(const Expression& value) {
+DoubleView as_approximate_double(const Expression& value) {
   if (value.type() == identity_of(NumericNodeType::Approximate)) return {true, value.numeric_payload()};
   const auto rat = value.try_rational();
   return rat ? rational_to_double(*rat) : DoubleView{};
@@ -753,8 +753,8 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
   }
   if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);
-  const DoubleView b = as_double(base);
-  const DoubleView x = as_double(expo);
+  const DoubleView b = as_approximate_double(base);
+  const DoubleView x = as_approximate_double(expo);
   if (!b.ok || !x.ok) return std::nullopt;
   if (b.value == 0.0 && x.value == 0.0) return std::nullopt;   // 0^0 segue a política exata
   const double result = std::pow(b.value, x.value);
@@ -861,7 +861,7 @@ std::optional<Expression> fold_fn_exact(FnKind kind, const Expression& arg) {
  * @return Aproximação double; Expression nula para domínio violado ou resultado não finito; nullopt para espécie fora da tabela.
  */
 std::optional<Expression> fold_fn_trans(FnKind kind, const Expression& arg) {
-  const DoubleView v = as_double(arg);
+  const DoubleView v = as_approximate_double(arg);
   if (!v.ok) return std::nullopt;
   const num_detail::FnDigitization digitized = num_detail::digitize_fn(kind, v.value);
   switch (digitized.status) {
