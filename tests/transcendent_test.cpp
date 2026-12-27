@@ -393,8 +393,37 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
             std::fabs(digamma_half.value.to_double().value_or(0.0) + 1.9635100260214235) <=
                 digamma_half.absolute_error_bound,
         "[NUMV-POLYGAMMA] polygamma(0,1/2) == -γ − 2·ln 2 == -1.9635100260214235");
-  check(!numv_eval(value_of(polygamma(number(1), number(1))), 16).available,
-        "[NUMV-POLYGAMMA] polygamma(1,1): ordem >= 1 fora da fatia ⇒ ausência");
+  // [C-F15] Poligama de ordem >= 1: ψ₁(1)=ζ(2)=π²/6, ψ₁(1/2)=π²/2,
+  // ψ₂(1)=-2ζ(3), ψ₃(1)=6ζ(4)=π⁴/15 (oráculos mpmath).
+  const NumvEvaluated tri_one = numv_eval(value_of(polygamma(number(1), number(1))), 16);
+  check(tri_one.available &&
+            std::fabs(tri_one.value.to_double().value_or(0.0) - 1.6449340668482264) <=
+                tri_one.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(1,1) == pi^2/6");
+  const NumvEvaluated tri_half = numv_eval(value_of(polygamma(number(1), rational(1, 2))), 16);
+  check(tri_half.available &&
+            std::fabs(tri_half.value.to_double().value_or(0.0) - 4.934802200544679) <=
+                tri_half.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(1,1/2) == pi^2/2");
+  const NumvEvaluated psi2_one = numv_eval(value_of(polygamma(number(2), number(1))), 16);
+  check(psi2_one.available &&
+            std::fabs(psi2_one.value.to_double().value_or(0.0) + 2.4041138063191886) <=
+                psi2_one.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(2,1) == -2*zeta(3)");
+  const NumvEvaluated psi3_one = numv_eval(value_of(polygamma(number(3), number(1))), 16);
+  check(psi3_one.available &&
+            std::fabs(psi3_one.value.to_double().value_or(0.0) - 6.493939402266829) <=
+                psi3_one.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(3,1) == 6*zeta(4) == pi^4/15");
+  const NumvEvaluated psi2_neg_half = numv_eval(value_of(polygamma(number(2), rational(-1, 2))), 16);
+  check(psi2_neg_half.available &&
+            std::fabs(psi2_neg_half.value.to_double().value_or(0.0) + 0.8287966442343199) <=
+                psi2_neg_half.absolute_error_bound,
+        "[NUMV-POLYGAMMA] polygamma(2,-1/2) (recorrência p/ z<0) == -0.8287966442343199");
+  check(!numv_eval(value_of(polygamma(number(1), number(0))), 16).available,
+        "[NUMV-POLYGAMMA] polygamma(1,0): polo de Gamma ⇒ ausência nomeada");
+  check(!numv_eval(value_of(polygamma(number(11), number(1))), 16).available,
+        "[NUMV-POLYGAMMA] polygamma(11,·): ordem > 10 fora da fatia ⇒ ausência");
   /* Continuação analítica: a mesma Euler–Maclaurin vale p/ todo s≠1 (função, não
    * a série). Zeros triviais são exatos; 1/2 e -1/2 via continuação. */
   const NumvEvaluated zeta_half = numv_eval(make_fn(FnKind::Zeta, {rational(1, 2)}), 16);
@@ -430,7 +459,7 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
   const NumvEvaluated zp_pole = zeta_prime_int(1);
   check(!zp_pole.available, "[NUMV-ZETA] zeta'(1): polo ⇒ ausência nomeada");
   /* ζ″(s) (k=2): EM 2ª derivada (s>=0) / reflexão 2ª derivada + forma fechada
-   * nos zeros triviais (s<0). k>=3 fora da fatia. */
+   * nos zeros triviais (s<0). k=3..8: EM genérica / reflexão com Bell (abaixo). */
   const NumvEvaluated zp2_2 = numv_eval(value_of(zeta_deriv(number(2), number(2))), 16);
   check(zp2_2.available && std::fabs(zp2_2.value.to_double().value_or(0.0) - 1.989280234298901) <= zp2_2.absolute_error_bound,
         "[NUMV-ZETA] zeta''(2) == 1.989280234298901 (2ª derivada da EM)");
@@ -443,8 +472,58 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
   const NumvEvaluated zp2_0 = numv_eval(value_of(zeta_deriv(number(2), number(0))), 16);
   check(zp2_0.available && std::fabs(zp2_0.value.to_double().value_or(0.0) + 2.006356455908585) <= zp2_0.absolute_error_bound,
         "[NUMV-ZETA] zeta''(0) == -2.006356455908585 (piso de truncamento EM2)");
-  const NumvEvaluated zp_k3 = numv_eval(value_of(zeta_deriv(number(3), number(2))), 16);
-  check(!zp_k3.available, "[NUMV-ZETA] zeta_deriv(3, ·): k>=3 fora da fatia ⇒ ausência");
+  // [C-F15] k=3..8: EM genérica (s>=0) / reflexão com Bell (s<0). Oráculos mpmath.
+  const auto zeta_deriv_k = [](long long k, const Expression& s) {
+    return numv_eval(value_of(zeta_deriv(number(k), s)), 16);
+  };
+  const NumvEvaluated z3_0 = zeta_deriv_k(3, number(0));
+  check(z3_0.available && std::fabs(z3_0.value.to_double().value_or(0.0) + 6.004711166862254) <=
+                         z3_0.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,0) == -6.004711166862254 (EM genérica)");
+  const NumvEvaluated z3_half = zeta_deriv_k(3, rational(1, 2));
+  check(z3_half.available &&
+            std::fabs(z3_half.value.to_double().value_or(0.0) + 96.00330924531907) <=
+                z3_half.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,1/2) == -96.00330924531907 (EM genérica)");
+  const NumvEvaluated z3_2 = zeta_deriv_k(3, number(2));
+  check(z3_2.available && std::fabs(z3_2.value.to_double().value_or(0.0) + 6.000145802843045) <=
+                         z3_2.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,2) == -6.000145802843045 (EM genérica)");
+  const NumvEvaluated z3_3 = zeta_deriv_k(3, number(3));
+  check(z3_3.available && std::fabs(z3_3.value.to_double().value_or(0.0) + 0.3740436823861513) <=
+                         z3_3.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,3) == -0.3740436823861513 (EM genérica)");
+  const NumvEvaluated z3_neg1 = zeta_deriv_k(3, number(-1));
+  check(z3_neg1.available &&
+            std::fabs(z3_neg1.value.to_double().value_or(0.0) + 0.3825315249197723) <=
+                z3_neg1.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,-1) == -0.3825315249197723 (reflexão com Bell)");
+  const NumvEvaluated z3_neg2 = zeta_deriv_k(3, number(-2));
+  check(z3_neg2.available &&
+            std::fabs(z3_neg2.value.to_double().value_or(0.0) + 0.08321244017943273) <=
+                z3_neg2.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,-2) == -0.08321244017943273 (zero trivial, reflexão)");
+  const NumvEvaluated z3_neg_half = zeta_deriv_k(3, rational(-1, 2));
+  check(z3_neg_half.available &&
+            std::fabs(z3_neg_half.value.to_double().value_or(0.0) + 1.1913520887358415) <=
+                z3_neg_half.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(3,-1/2) == -1.1913520887358415 (reflexão)");
+  const NumvEvaluated z4_2 = zeta_deriv_k(4, number(2));
+  check(z4_2.available && std::fabs(z4_2.value.to_double().value_or(0.0) - 24.00148639373646) <=
+                         z4_2.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(4,2) == 24.00148639373646 (EM genérica)");
+  const NumvEvaluated z4_neg1 = zeta_deriv_k(4, number(-1));
+  check(z4_neg1.available &&
+            std::fabs(z4_neg1.value.to_double().value_or(0.0) + 0.7474864328370221) <=
+                z4_neg1.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(4,-1) == -0.7474864328370221 (reflexão)");
+  const NumvEvaluated z5_neg2 = zeta_deriv_k(5, number(-2));
+  check(z5_neg2.available &&
+            std::fabs(z5_neg2.value.to_double().value_or(0.0) + 0.16135339882384532) <=
+                z5_neg2.absolute_error_bound,
+        "[NUMV-ZETA] zeta_deriv(5,-2) == -0.16135339882384532 (reflexão)");
+  check(!zeta_deriv_k(9, number(2)).available,
+        "[NUMV-ZETA] zeta_deriv(9,·): k>8 fora da fatia ⇒ ausência nomeada");
   /* Símbolo livre: ausência mantida (causa própria, não 'transcendental'). */
   const NumvEvaluated log_x = numv_eval(make_fn(FnKind::Log, {symbol("x")}), 16);
   check(!log_x.available,

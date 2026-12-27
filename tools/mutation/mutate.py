@@ -10,11 +10,24 @@ tools/mutation_patterns.py) into one engine:
     mutation_expand_simplify.py and hand-authored rat_detail mutants.
   * Generated conventional mutants (--generate FILE): arithmetic/relational/
     boolean/constant token swaps applied per unique source line.
+  * Phase 4/10 semantic generated operators (--generate FILE --operators ...):
+    loop-bound (`++` -> `+= 2`, `i <= n` -> `i < n` in for/while headers),
+    assignment (`x = x + 1` -> `x = x`, initializer `= 0` <-> `= 1`) and
+    return-value (`return x + 1` -> `return x`, `return <const>` -> `+1`).
+    One mutant per unique line, first matching class in the order
+    loop-bound, assignment, return-value, conventional.
 
 Classification: KILLED (targeted suite fails), SURVIVED (suite passes),
 INVALID (anchor not unique or build breaks — never counted as killed).
 Restore is guaranteed in `finally` + a clean rebuild at the end; a mutant is
 never left in the tree. Results are written as JSON and printed as a summary.
+
+Parallel campaigns (--jobs N>1): mutants are partitioned by source file and
+one partition runs per worker process, each against its own pre-configured
+build directory (<build-dir>, <build-dir>-w1, ...). Partitions on disjoint
+files never edit the same source, so this is safe; if a worker build dir is
+missing the campaign falls back to sequential. Sequential remains the
+default and the contract when --jobs is 1.
 
 Usage:
   python tools/mutation/mutate.py [--build-dir build] [--only E04]
@@ -22,10 +35,13 @@ Usage:
   python tools/mutation/mutate.py --generate src/internal/rat_detail.cpp \
       --max 20 --build-target symmath_math_linalg \
       --suite '^(math_linalg|math_solver)$' [--only G01]
+  python tools/mutation/mutate.py --generate src/algebra/expand.cpp \
+      --operators semantic --jobs 2
 
 Exit 0 iff no valid mutant survived.
 """
 import argparse
+import concurrent.futures
 import json
 import os
 import re
@@ -196,12 +212,98 @@ GENERATED_OPS = [
 ]
 
 
+# Phase 4/10 semantic generated operators. Each entry is
+# (pattern, replacement, label, requires_loop_header). The replacement may
+# reference capture groups (\1, \2). requires_loop_header gates the relational
+# loop-bound swaps to `for`/`while` lines, where an off-by-one is a bound
+# mutation rather than an arbitrary condition flip.
+LOOP_BOUND_OPS = [
+    (r"\b([A-Za-z_]\w*)\s*\+\+", r"\1 += 2", "loop_inc_to_plus2", False),
+    (r"\+\+\s*([A-Za-z_]\w*)", r"\1 += 2", "loop_preinc_to_plus2", False),
+    (r"\b([A-Za-z_]\w*)\s*--", r"\1 -= 2", "loop_dec_to_minus2", False),
+    (r"--\s*([A-Za-z_]\w*)", r"\1 -= 2", "loop_predec_to_minus2", False),
+    (r"\+=\s*1\b", r"+= 2", "loop_plus1_to_plus2", False),
+    (r"-=\s*1\b", r"-= 2", "loop_minus1_to_minus2", False),
+    (r"\b([A-Za-z_]\w*)\s*<=\s*([A-Za-z_]\w*|\d+)", r"\1 < \2", "loop_le_to_lt", True),
+    (r"\b([A-Za-z_]\w*)\s*<\s*([A-Za-z_]\w*|\d+)", r"\1 <= \2", "loop_lt_to_le", True),
+]
+
+ASSIGNMENT_OPS = [
+    (r"\b([A-Za-z_]\w*)\s*=\s*\1\s*\+\s*1\b", r"\1 = \1", "assign_self_plus1_to_self", False),
+    (r"\b([A-Za-z_]\w*)\s*=\s*\1\s*-\s*1\b", r"\1 = \1", "assign_self_minus1_to_self", False),
+    (r"\b([A-Za-z_]\w*)\s*=\s*0\b", r"\1 = 1", "assign_init0_to_1", False),
+    (r"\b([A-Za-z_]\w*)\s*=\s*1\b", r"\1 = 0", "assign_init1_to_0", False),
+    (r"\b([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*;", r"\1 = \2 + 1;", "assign_to_assign_plus1", False),
+]
+
+RETURN_VALUE_OPS = [
+    (r"return\s+([A-Za-z_]\w*)\s*\+\s*1\s*;", r"return \1;", "return_plus1_to_identity", False),
+    (r"return\s+([A-Za-z_]\w*)\s*-\s*1\s*;", r"return \1;", "return_minus1_to_identity", False),
+    (r"return\s+(\d+)\s*;", r"return \1 + 1;", "return_const_to_plus1", False),
+    (r"return\s+true\s*;", r"return false;", "return_true_to_false", False),
+    (r"return\s+false\s*;", r"return true;", "return_false_to_true", False),
+    (r"return\s+([A-Za-z_]\w*)\s*;", r"return -\1;", "return_negate", False),
+]
+
+# Class name -> op table. Conventional ops are 3-tuples, normalized below.
+OPERATOR_CLASSES = {
+    "conventional": [(p, r, label, False) for p, r, label in GENERATED_OPS],
+    "loop-bound": LOOP_BOUND_OPS,
+    "assignment": ASSIGNMENT_OPS,
+    "return-value": RETURN_VALUE_OPS,
+}
+# Generation priority: semantic classes first, so a line carrying both a loop
+# bound and a conventional token yields the semantic mutant.
+_OPERATOR_PRIORITY = ("loop-bound", "assignment", "return-value", "conventional")
+
+
+def parse_operators(spec):
+    """Parse a --operators value into an ordered class-name tuple.
+
+    Accepts comma-separated names, plus aliases: `semantic` = the three
+    Phase 4/10 classes, `all` = semantic + conventional, `none` = empty.
+    Unknown names raise ValueError (fail loudly, never silently drop a class).
+    """
+    if not spec:
+        return ("conventional",)
+    names = [part.strip() for part in spec.split(",") if part.strip()]
+    expanded = []
+    for name in names:
+        if name == "semantic":
+            expanded.extend(["loop-bound", "assignment", "return-value"])
+        elif name == "all":
+            expanded.extend(["loop-bound", "assignment", "return-value", "conventional"])
+        elif name == "none":
+            pass
+        elif name in OPERATOR_CLASSES:
+            expanded.append(name)
+        else:
+            raise ValueError(f"unknown mutation operator class: {name!r}")
+    # De-duplicate, preserving priority order.
+    seen, ordered = set(), []
+    for name in _OPERATOR_PRIORITY:
+        if name in expanded and name not in seen:
+            ordered.append(name)
+            seen.add(name)
+    return tuple(ordered)
+
+
 def run(cmd, **kw):
     return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, **kw)
 
 
-def generate_mutants(path, max_n):
-    """Conventional mutants from unique source lines of `path`."""
+def generate_mutants(path, max_n, operators=None):
+    """Generated mutants from unique source lines of `path`.
+
+    `operators` is a class-name iterable (see parse_operators); None means
+    conventional only (historical behaviour). Classes are tried in priority
+    order per line; the first matching operator wins and a line yields at
+    most one mutant. Non-unique anchor lines yield no mutant (INVALID guard
+    at campaign time is then never needed for generation).
+    """
+    if operators is None:
+        operators = ("conventional",)
+    op_tables = [OPERATOR_CLASSES[name] for name in operators]
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     out = []
@@ -209,67 +311,108 @@ def generate_mutants(path, max_n):
         stripped = line.strip()
         if not stripped or stripped.startswith("//") or stripped.startswith("*"):
             continue
-        for pattern, repl, label in GENERATED_OPS:
-            m = re.search(pattern, line)
-            if not m:
-                continue
-            mutated_line = line[: m.start()] + repl + line[m.end():]
-            if mutated_line == line:
+        if text.count(line) != 1:
+            continue
+        for table in op_tables:
+            matched = False
+            for pattern, repl, label, requires_loop_header in table:
+                if requires_loop_header and "for" not in line and "while" not in line:
+                    continue
+                m = re.search(pattern, line)
+                if not m:
+                    continue
+                try:
+                    mutated_line = line[: m.start()] + m.expand(repl) + line[m.end():]
+                except re.error:
+                    continue
+                if mutated_line == line:
+                    continue
+                out.append((path, f"G{len(out) + 1:02d}_{label}_L{lineno}",
+                            f"{label} em linha {lineno}: {stripped[:80]}",
+                            line, mutated_line + "  // MUTANTE", None, None))
+                matched = True
                 break
-            anchor = line
-            if text.count(anchor) != 1:
+            if matched:
                 break
-            out.append((path, f"G{len(out) + 1:02d}_{label}_L{lineno}",
-                        f"{label} em linha {lineno}: {stripped[:80]}",
-                        anchor, mutated_line + "  // MUTANTE", None, None))
-            break
         if len(out) >= max_n:
             break
     return out
 
 
-def run_campaign(mutants, build_dir, build_target_default, suite_default, only, results_path):
+def _read_originals(mutants):
     originals = {}
     for target, *_ in mutants:
         if target not in originals:
             with open(target, encoding="utf-8", newline="") as fh:
                 originals[target] = fh.read()
+    return originals
 
-    def restore():
-        for target, content in originals.items():
-            with open(target, "w", encoding="utf-8", newline="") as fh:
-                fh.write(content)
 
+def _restore_all(originals):
+    for target, content in originals.items():
+        with open(target, "w", encoding="utf-8", newline="") as fh:
+            fh.write(content)
+
+
+def _run_one_mutant(mutant, build_dir, build_target_default, suite_default, only, originals):
+    """Run one mutant against `originals` (read once by the caller).
+
+    Returns the result dict, or None when filtered out by `only`. The target
+    file is restored in `finally`, so a build/test crash never leaves a
+    mutant in the tree.
+    """
+    target, mid, desc, old, new, build_target, suite = mutant
+    if only and not mid.startswith(only):
+        return None
+    original = originals[target]
+    if original.count(old) != 1:
+        print(f"{mid}: INVALID (âncora encontrada {original.count(old)}x)")
+        return {"id": mid, "verdict": "INVALID", "reason": f"anchor count {original.count(old)}"}
+    with open(target, "w", encoding="utf-8", newline="") as fh:
+        fh.write(original.replace(old, new, 1))
+    try:
+        build = run(["cmake", "--build", os.path.join(ROOT, build_dir), "--target",
+                     build_target or build_target_default, "-j12"])
+        if build.returncode != 0:
+            print(f"{mid}: INVALID (build quebrou)")
+            return {"id": mid, "verdict": "INVALID", "reason": "build failure"}
+        check = run(["ctest", "--test-dir", os.path.join(ROOT, build_dir),
+                     "-R", suite or suite_default, "--output-on-failure"])
+        verdict = "KILLED" if check.returncode != 0 else "SURVIVED"
+        print(f"{mid}: {verdict} — {desc}")
+        return {"id": mid, "file": os.path.relpath(target, ROOT),
+                "description": desc, "verdict": verdict,
+                "suite": suite or suite_default}
+    finally:
+        _restore_all({target: original})
+
+
+def partition_by_file(mutants):
+    """Group mutants by target file, preserving first-seen order."""
+    partitions = {}
+    for mutant in mutants:
+        partitions.setdefault(mutant[0], []).append(mutant)
+    return list(partitions.values())
+
+
+def _run_partition(partition, build_dir, build_target_default, suite_default, only):
+    """Sequential campaign for one file partition in its own build dir."""
+    originals = _read_originals(partition)
     results = []
     try:
-        for target, mid, desc, old, new, build_target, suite in mutants:
-            if only and not mid.startswith(only):
-                continue
-            original = originals[target]
-            if original.count(old) != 1:
-                print(f"{mid}: INVALID (âncora encontrada {original.count(old)}x)")
-                results.append({"id": mid, "verdict": "INVALID", "reason": f"anchor count {original.count(old)}"})
-                continue
-            with open(target, "w", encoding="utf-8", newline="") as fh:
-                fh.write(original.replace(old, new, 1))
-            build = run(["cmake", "--build", os.path.join(ROOT, build_dir), "--target",
-                         build_target or build_target_default, "-j12"])
-            if build.returncode != 0:
-                print(f"{mid}: INVALID (build quebrou)")
-                results.append({"id": mid, "verdict": "INVALID", "reason": "build failure"})
-                continue
-            check = run(["ctest", "--test-dir", os.path.join(ROOT, build_dir),
-                         "-R", suite or suite_default, "--output-on-failure"])
-            verdict = "KILLED" if check.returncode != 0 else "SURVIVED"
-            print(f"{mid}: {verdict} — {desc}")
-            results.append({"id": mid, "file": os.path.relpath(target, ROOT),
-                            "description": desc, "verdict": verdict,
-                            "suite": suite or suite_default})
-            restore()
+        for mutant in partition:
+            result = _run_one_mutant(mutant, build_dir, build_target_default,
+                                     suite_default, only, originals)
+            if result is not None:
+                results.append(result)
     finally:
-        restore()
+        _restore_all(originals)
         run(["cmake", "--build", os.path.join(ROOT, build_dir), "--target",
              build_target_default, "-j12"])
+    return results
+
+
+def _write_results(results, results_path, build_dir):
     valid = [r for r in results if r["verdict"] != "INVALID"]
     killed = sum(1 for r in valid if r["verdict"] == "KILLED")
     print(f"mutation score: {killed}/{len(valid)} mortos "
@@ -281,6 +424,54 @@ def run_campaign(mutants, build_dir, build_target_default, suite_default, only, 
     return 0 if all(r["verdict"] == "KILLED" for r in valid) else 1
 
 
+def run_campaign(mutants, build_dir, build_target_default, suite_default, only, results_path):
+    originals = _read_originals(mutants)
+    results = []
+    try:
+        for mutant in mutants:
+            result = _run_one_mutant(mutant, build_dir, build_target_default,
+                                     suite_default, only, originals)
+            if result is not None:
+                results.append(result)
+    finally:
+        _restore_all(originals)
+        run(["cmake", "--build", os.path.join(ROOT, build_dir), "--target",
+             build_target_default, "-j12"])
+    return _write_results(results, results_path, build_dir)
+
+
+def run_campaign_parallel(mutants, build_dir, build_target_default, suite_default, only,
+                          results_path, jobs=1):
+    """Parallel campaign: one worker process per file partition.
+
+    Safety invariant: partitions touch disjoint source files, so workers
+    never edit the same file; each worker builds/tests only its own
+    pre-configured build directory. Falls back to sequential when jobs<=1,
+    there is a single partition, or a worker build dir is missing.
+    """
+    partitions = partition_by_file(mutants)
+    if jobs <= 1 or len(partitions) <= 1:
+        return run_campaign(mutants, build_dir, build_target_default, suite_default,
+                            only, results_path)
+    worker_dirs = [build_dir] + [f"{build_dir}-w{i}" for i in range(1, len(partitions))]
+    missing = [d for d in worker_dirs if not os.path.isdir(os.path.join(ROOT, d))]
+    if missing:
+        print(f"parallel: worker build dirs ausentes {missing} — caindo para sequencial")
+        return run_campaign(mutants, build_dir, build_target_default, suite_default,
+                            only, results_path)
+    import multiprocessing
+    with concurrent.futures.ProcessPoolExecutor(
+            max_workers=min(jobs, len(partitions)),
+            mp_context=multiprocessing.get_context("fork")) as pool:
+        futures = [pool.submit(_run_partition, partition, worker_dir, build_target_default,
+                               suite_default, only)
+                   for partition, worker_dir in zip(partitions, worker_dirs)]
+        results = []
+        for future in futures:
+            results.extend(future.result())
+    return _write_results(results, results_path, build_dir)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build-dir", default="build")
@@ -290,15 +481,26 @@ def main() -> int:
     ap.add_argument("--max", type=int, default=20)
     ap.add_argument("--build-target", default="symmath_math_linalg")
     ap.add_argument("--suite", default="^(math_linalg|math_solver)$")
+    ap.add_argument("--operators", default="conventional",
+                    help="classes geradas: conventional|loop-bound|assignment|return-value|semantic|all (separadas por vírgula)")
+    ap.add_argument("--jobs", type=int, default=1,
+                    help="workers paralelos por partição de arquivo (1 = sequencial)")
     args = ap.parse_args()
     if args.generate:
-        mutants = generate_mutants(os.path.join(ROOT, args.generate), args.max)
+        try:
+            operators = parse_operators(args.operators)
+        except ValueError as exc:
+            ap.error(str(exc))
+        mutants = generate_mutants(os.path.join(ROOT, args.generate), args.max, operators)
         # Generated mutants carry no per-mutant target/suite: use the CLI defaults.
-        return run_campaign(mutants, args.build_dir, args.build_target, args.suite,
-                            args.only, args.results or
-                            os.path.join(ROOT, "tools/mutation/generated_results.json"))
-    return run_campaign(CATALOG, args.build_dir, "symmath_math_algebra", SUITE_PW,
-                        args.only, args.results or os.path.join(ROOT, "tools/mutation/catalog_results.json"))
+        return run_campaign_parallel(mutants, args.build_dir, args.build_target, args.suite,
+                                     args.only, args.results or
+                                     os.path.join(ROOT, "tools/mutation/generated_results.json"),
+                                     jobs=args.jobs)
+    return run_campaign_parallel(CATALOG, args.build_dir, "symmath_math_algebra", SUITE_PW,
+                                 args.only, args.results or
+                                 os.path.join(ROOT, "tools/mutation/catalog_results.json"),
+                                 jobs=args.jobs)
 
 
 if __name__ == "__main__":

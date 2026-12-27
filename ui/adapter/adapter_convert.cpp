@@ -165,7 +165,9 @@ Expression number_from_text(const std::string& t, bool* ok) {
     *ok = false;
     return Expression();
   }
+  bool has_exponent = false;
   if (i < t.size()) { /* expoente opcional */
+    has_exponent = true;
     i++;
     long sign = 1;
     if (i < t.size() && (t[i] == '+' || t[i] == '-')) {
@@ -182,7 +184,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
         return Expression();
       }
       if (exp_val > 100000) {
-        g_num_fail = NF_RANGE;
+        g_num_fail = NF_DECIMAL_RANGE; /* expoente: origem decimal, nunca inteiro */
         *ok = false;
         return Expression();
       }
@@ -200,7 +202,8 @@ Expression number_from_text(const std::string& t, bool* ok) {
   long num = 0;
   for (size_t k = 0; k < digits.size(); k++) {
     if (num > (LONG_MAX_C - (digits[k] - '0')) / 10) {
-      g_num_fail = NF_RANGE;
+      /* mantissa com '.' ou expoente = decimal; so digitos inteiros puros ficam NF_RANGE */
+      g_num_fail = (seen_dot || has_exponent) ? NF_DECIMAL_RANGE : NF_RANGE;
       *ok = false;
       return Expression();
     }
@@ -209,7 +212,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
   if (scale_exp >= 0) {
     for (long k = 0; k < scale_exp; k++) {
       if (num > LONG_MAX_C / 10) {
-        g_num_fail = NF_RANGE;
+        g_num_fail = NF_DECIMAL_RANGE; /* expansao do expoente (scale_exp so positivo via expoente) */
         *ok = false;
         return Expression();
       }
@@ -221,7 +224,7 @@ Expression number_from_text(const std::string& t, bool* ok) {
     long den = 1;
     for (long k = 0; k < -scale_exp; k++) {
       if (den > LONG_MAX_C / 10) {
-        g_num_fail = NF_RANGE;
+        g_num_fail = NF_DECIMAL_RANGE; /* denominador 10^-scale_exp: fracao decimal ou expoente negativo */
         *ok = false;
         return Expression();
       }
@@ -490,8 +493,15 @@ bool convert_number(const sm_parse_ctx& pc, const sm_node& nd, Expression* out) 
   g_conv_detail_ptr = nullptr;   /* detalhe sempre fresco: recusa anterior nunca vaza */
   Expression e = number_from_text(span_to_string(pc, nd), &ok);
   if (!ok) {
+    if (g_num_fail == NF_DECIMAL_RANGE) {
+      /* [L-E5] literal DECIMAL fora de alcance (expoente/scale_exp/fracao): token proprio
+       * append-only, nunca rotulado como inteiro. Mesma disciplina de coluna do SHC-174. */
+      snprintf(g_conv_detail, sizeof(g_conv_detail), "coluna %u", (unsigned)(nd.text_off + 1u));
+      g_conv_detail_ptr = g_conv_detail;
+      return conv_refuse("decimal_fora_do_alcance");
+    }
     if (g_num_fail == NF_RANGE) {
-      /* [SHC-174/DEC-49-Q3] sem big decimal nesta camada: recusa NOMEADA + coluna posicional
+      /* [SHC-174/DEC-49-Q3] so digitos inteiros puros: recusa NOMEADA + coluna posicional
        * (arbitragem do dono). Formatos invalidos seguem no canal antigo (mutos). */
       snprintf(g_conv_detail, sizeof(g_conv_detail), "coluna %u", (unsigned)(nd.text_off + 1u));
       g_conv_detail_ptr = g_conv_detail;

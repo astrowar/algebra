@@ -1250,6 +1250,63 @@ void campanha_cot_sech_dono() {
   }
 }
 
+// [C-F18] Laplace: tabela sobre polinomios/exponenciais/trig, verificada por integral quando fecha.
+void campanha_laplace() {
+  group("campanha_laplace");
+  const Expression x = symbol("x");
+  auto lap = [&](const char* dsl) { return laplace_transform(net::parse_expression(dsl), x); };
+  auto espera = [&](const char* dsl, const char* esperado, bool verificado = false) {
+    const LaplaceResult r = lap(dsl);
+    check(r.resolved(), std::string("[C-F18] laplace(") + dsl + ") resolve");
+    const bool diff_zero = r.resolved() &&
+        full_simplify(r.value - net::parse_expression(esperado)).try_rational().has_value() &&
+        full_simplify(r.value - net::parse_expression(esperado)).try_rational()->is_zero();
+    const bool eq_ok = r.resolved() &&
+        (equivalent(expand(r.value), expand(net::parse_expression(esperado))) ||
+         equivalent(expand(full_simplify(r.value)), expand(full_simplify(net::parse_expression(esperado)))) ||
+         diff_zero);
+    check(eq_ok, std::string("[C-F18] laplace(") + dsl + ") == " + esperado);
+    if (verificado)
+      check(r.verified_by_integral,
+            std::string("[C-F18] laplace(") + dsl + ") verificado pela integral de integrate()");
+  };
+  espera("1", "1/s", true);
+  espera("2", "2/s");
+  espera("exp(a*x)", "1/(s-a)", true);
+  espera("exp(2*x)", "1/(s-2)");
+  espera("sin(x)", "1/(s^2+1)");
+  espera("cos(x)", "s/(s^2+1)");
+  espera("sin(3*x)", "3/(s^2+9)");
+  espera("x", "1/s^2");
+  espera("x^2", "2/s^3");
+  espera("x^3", "6/s^4");
+  espera("2*x+1", "2/s^2+1/s");
+  espera("exp(a*x)*sin(x)", "1/((s-a)^2+1)");
+  espera("x*exp(2*x)", "1/(s-2)^2");
+  espera("x*sin(x)", "2*s*(s^2+1)^(-2)");
+  check(!lap("log(x)").resolved() && lap("log(x)").failure == FailureKind::NotSupported &&
+            lap("log(x)").refusal == LaplaceRefusal::OutOfTable,
+        "[C-F18] log(x) fora da tabela: recusa nomeada OutOfTable");
+  check(lap("1/x").refusal == LaplaceRefusal::NegativePower,
+        "[C-F18] 1/x: recusa NegativePower");
+  check(lap("x^(1/2)").refusal == LaplaceRefusal::NonIntegerPower,
+        "[C-F18] x^(1/2): recusa NonIntegerPower");
+  check(lap("exp(x^2)").refusal == LaplaceRefusal::ExpArgumentNotLinear,
+        "[C-F18] exp(x^2): recusa ExpArgumentNotLinear");
+  check(lap("sin(x^2)").refusal == LaplaceRefusal::TrigArgumentNotLinear,
+        "[C-F18] sin(x^2): recusa TrigArgumentNotLinear");
+  check(lap("sin(x+1)").refusal == LaplaceRefusal::TrigPhaseUnsupported,
+        "[C-F18] sin(x+1): fase nao nula recusada (TrigPhaseUnsupported)");
+  check(laplace_transform(net::parse_expression("1"), x, symbol("x")).failure ==
+            FailureKind::InvalidArgument,
+        "[C-F18] variavel de transformacao == variavel: InvalidArgument");
+  check(equivalent(simplify(laplace_transform(net::parse_expression("1"), x, symbol("p")).value),
+                   simplify(net::parse_expression("1/p"))),
+        "[C-F18] variavel de transformacao customizada p: 1/p");
+  check(!lap("exp(a*x)").conditions.empty(),
+        "[C-F18] exp(a*x) publica condicao de convergencia greater(s,a)");
+}
+
 // [C-F03] Ramo log 2.103-4: disc4<0 (raizes reais distintas) fecha por fracoes parciais.
 void campanha_cf03_log_quadratic() {
   group("campanha_cf03_log_quadratica");
@@ -1263,6 +1320,7 @@ void campanha_cf03_log_quadratic() {
 }
 
 int symmath_suite_integration_campaign() {
+  campanha_laplace();
   campanha_cf03_log_quadratic();
   campanha_ancoras_derivacao();
   campanha_fusao_row_repin();

@@ -40,13 +40,13 @@ evidência (não re-despachar sem re-verificação individual). Decisões marcad
 | Classe | IDs | Aberto | Parcial |
 |---|---|---|---|
 | Decisões do dono | D-01…D-20 | 0 | 0 |
-| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 1 | 10 |
+| Capacidade (gaps) | C-G01…G06, C-F01…F22 | 0 | 11 |
 | Testes/cobertura | T-01…T-10 | 1 | 5 |
 | Qualidade/CI/docs | Q-01…Q-11 | 6 | 4 |
 | REPL / mutação | R-01…R-02 | 1 | 1 |
 | Falhas conhecidas | KF-1, F-02, KF-2 | 1 | 1 |
-| Legado (docs antigos 13–25/dez) | L-* | 22 | 9 |  *(ver §L; fontes são snapshot, despachar daqui)* |
-| **Total** | | **35** | **31** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
+| Legado (docs antigos 13–25/dez) | L-* | 20 | 9 |  *(ver §L; fontes são snapshot, despachar daqui)* |
+| **Total** | | **32** | **32** |  *(+ 20 decisões formalizadas em D-01…D-20; fechados com evidência nesta auditoria: C-G05, C-G06, L-DESIGN-B, L-TRANSC)* |
 
 ## P — Lista prioritária (auditoria 2026-12-27, 6 agentes em lotes de 2)
 
@@ -73,13 +73,12 @@ design abaixo foram **adotadas a partir dos arquivos de arquitetura**
 
 ### P2 — implementar depois
 
-- **Capacidade:** C-F15 (L),
-  C-F17 (L), C-F18 (L), C-F19 (L), C-F20 (L)
+- **Capacidade:** C-F19 (L), C-F20 (L)
 - **Execução de D:** D-07 (S), D-14 (S), D-20/Q-08 (L); residuais D-03
   (fase 2), D-05, D-06 (sweep `*_report`), D-13 (docs `[ADIADO]`)
 - **Testes/qualidade:** T-02, T-04, T-08, T-09, Q-03, Q-05, Q-06, Q-10,
   Q-11, R-02
-- **Legado:** L-OP1, L-E5, L-DEC-FUT-05, L-COMPLEX, L-ROWS, L-TAB, L-MOD,
+- **Legado:** L-DEC-FUT-05, L-COMPLEX, L-ROWS, L-TAB, L-MOD,
   L-COVERAGE (M), L-QUANTICO (L)
 - **Decisão adotada, falta implementar:** C-F02, C-F04, C-F06 (só doc),
   C-F21 (só doc), C-F22, Q-02, Q-04, L-ARENA, L-VALIDATE, L-COV,
@@ -100,7 +99,7 @@ C-F01, D-04 (`gaussian_pow_signed`), T-01, L-LS (`least_squares`), L-DIAG
 (`diagonalize`, real-only). Segundo lote P1 (2026-12-27, suíte 48/48): C-F03
 (ramo log), C-F05 (reticulado `Complex`/`Imaginary` + `solve_linear`), L-GS
 (`gram_schmidt`), L-QFORM (`classify_quadratic_form`), T-03 (copy/move por
-payload). Terceiro lote P1 (2026-12-27, suíte 48/48): C-F07 (`expand_power_base`), C-F10 (π/12, múltiplos, `sin(atan x)`), L-FS (`finite_sum` com certificado), T-05 (auditoria automatizada de suporte), C-G03 parcial (`sin(x²)` Real, `log(A)==c` Real, `W₋₁` Real guardado; `exp(sin(x))==exp(sin(1))` segue recusa nomeada). Quarto lote P1 (2026-12-27, suíte 48/48): C-F08 (meia-inteiro sobre `Add`), C-F09 (`expand_log` sob positividade), C-F11 (padrão de `Mul` achatado), L-RAT (`rational_quotient` → `canon_rat_div`; veto de `carries_approximation` mantido como contrato de exatidão), L-SER-CONV (`series_convergence` unificado). Quinto lote P1 (2026-12-27, suíte 48/48): C-F12 (`substitute` por `FnKind`), C-F13 (produto racional via gammas + `step`), C-F14 (`Ceiling` + `exp`/`log` em `Q(i)·π`), L-G2G3 parcial (veredito de relações fechadas; `1/0`/`0^0` seguem disciplina DEC-13/pins), L-FLAT parcial (`match_flat` opt-in + `replace_list`; não ligado a `replace_all`). Próximo lote P1 sugerido: C-F15, C-F17, C-F18, L-OP1, L-E5.
+payload). Terceiro lote P1 (2026-12-27, suíte 48/48): C-F07 (`expand_power_base`), C-F10 (π/12, múltiplos, `sin(atan x)`), L-FS (`finite_sum` com certificado), T-05 (auditoria automatizada de suporte), C-G03 parcial (`sin(x²)` Real, `log(A)==c` Real, `W₋₁` Real guardado; `exp(sin(x))==exp(sin(1))` segue recusa nomeada). Quarto lote P1 (2026-12-27, suíte 48/48): C-F08 (meia-inteiro sobre `Add`), C-F09 (`expand_log` sob positividade), C-F11 (padrão de `Mul` achatado), L-RAT (`rational_quotient` → `canon_rat_div`; veto de `carries_approximation` mantido como contrato de exatidão), L-SER-CONV (`series_convergence` unificado). Quinto lote P1 (2026-12-27, suíte 48/48): C-F12 (`substitute` por `FnKind`), C-F13 (produto racional via gammas + `step`), C-F14 (`Ceiling` + `exp`/`log` em `Q(i)·π`), L-G2G3 parcial (veredito de relações fechadas; `1/0`/`0^0` seguem disciplina DEC-13/pins), L-FLAT parcial (`match_flat` opt-in + `replace_list`; não ligado a `replace_all`). Sexto lote P1 (2026-12-27, suíte 48/48, dois agentes): C-F15 parcial (`zeta_deriv` k=3..8, `polygamma` ≥1, equação funcional orientada; catálogo Bessel residual), C-F17 parcial (recorrência ordem ≥3 com residual quadrático em `Q(√D)` + diofantino paramétrico; par complexo residual), C-F18 parcial (`laplace_transform` com verificação por integral; IVP-por-Laplace residual), L-OP1 (operadores loop-bound/assignment/return-value + campanha paralela com fallback sequencial), L-E5 (rótulo `decimal_fora_do_alcance`). Próximo lote P1 sugerido: C-F19, C-F20, L-DEC-FUT-05, L-COMPLEX, L-ROWS.
 
 ### Fechado nesta auditoria (com evidência)
 
@@ -180,10 +179,10 @@ com recusa honesta hoje.
 | [x] C-F12 | Sobrecarga de `substitute` por `FnKind` — **fechado 2026-12-27**: `substitute(expr, FnKind from, FnKind to)` em `algebra/structural.hpp/.cpp` (troca de cabeça recursiva, Hold/Inactive intactos); pins em `tests/sympy_parity_test.cpp` | §18 |
 | [x] C-F13 | Produtos racionais via cofactores de `gamma` + `step` em `SumRange` — **fechado 2026-12-27**: `evaluate_product_rational_gamma` (∏(k+a_i)^e_i) e `SumRange::step` append-only com reindexação (limites inteiros; simbólico ⇒ NotSupported); pins em `tests/calculus_sum_product_test.cpp` | §19 |
 | [x] C-F14 | `ceiling`; `exp`/`log` em `Q(i)·π`; regras inversas exp/log sob hipóteses (resto de §20) — **fechado 2026-12-27**: `FnKind::Ceiling` append-only com dobra racional; `exp(I·qπ)` via Euler só quando `sin`/`cos` fecham nas tabelas; `log(-1)=Iπ`, `log(±I)=±Iπ/2` (ramo principal); radicais sextos seguem veto DEC-65/63; pins em `tests/sympy_parity_test.cpp` | §20 |
-| [~] C-F15 | Equação funcional orientada de zeta, `zeta_deriv(k≥3)`, `polygamma` ordem ≥ 1, catálogo de polinômios especiais/Bessel (resto de §21/§29) | §21, §29 |
+| [~] C-F15 | Equação funcional orientada de zeta, `zeta_deriv(k≥3)`, `polygamma` ordem ≥ 1, catálogo de polinômios especiais/Bessel (resto de §21/§29) — **parcial 2026-12-27**: `zeta_deriv` k=3..8 (Euler–Maclaurin + reflexão orientada com polinômios de Bell), `polygamma` ordem 1..10 numérico e simbólico em inteiros/meios-inteiros, `zeta_deriv(k,−2n)` k=3..6 simbólico; catálogo Bessel/polionômios especiais residual | §21, §29 |
 | [~] C-F16 | `powdenest` sob hipóteses de positividade | §22 |
-| [~] C-F17 | Recorrências com raízes em `Q(√d)`; solver diofantino paramétrico — `ff120989`: quadráticas com discriminante irracional fecham em `Q(√D)`; restam ordem ≠ 2 e solver diofantino | §23 |
-| [ ] C-F18 | `laplace_transform` (Fourier é só menção no título) | §24 |
+| [~] C-F17 | Recorrências com raízes em `Q(√d)`; solver diofantino paramétrico — **parcial 2026-12-27**: ordem ≥ 3 com residual quadrático irracional único em `Q(√D)` (Gauss–Jordan sobre `QuadElem`) e `solve_diophantine_linear` (Euclides estendido, vereditos nomeados); par complexo (D<0), dois residuais quadráticos e forçamento residuais | §23 |
+| [~] C-F18 | `laplace_transform` (Fourier é só menção no título) — **parcial 2026-12-27**: `laplace_transform` em `calculus/integrate` (tabela com linearidade, shift, `tⁿ·trig` via derivação, verificação por integral); resolver IVP via Laplace (inversa + álgebra) residual | §24 |
 | [ ] C-F19 | `singularities`, diferenças finitas, `Delta`/Gosper/Guess (Euler–Maclaurin = C-G04) | §25 |
 | [ ] C-F20 | Catálogo: Bessel, resíduos, CSE, FU, `gammasimp`, `hyperexpand`, `sqrtdenest`, … (prioridade: Bessel/resíduos) | §28 |
 | [~] C-F21 | Junção de frações em `simplify` — **decisão adotada 2026-12-27**: causa identificada (`together_transform` só no preset `Extended` + perda por custo em `simplify.cpp:606-620,686-699`); `simplify ≠ together` é contrato de `full_simplify`, não bug | §2 |
@@ -267,12 +266,12 @@ sem sprint dono — a fonte diz qual.
 
 | ID | Item | Fonte (doc:linha) |
 |---|---|---|
-| [ ] L-OP1 | Operadores de mutação semânticos fase 4/10 (loop-bound, assignment, dispatch, `DensePoly`, deleção) + build paralelo por worker | `MUTATION_OPERATOR_CATALOG.md:62,78`; `MUTATION_TESTING_ARCHITECTURE.md:69` |
+| [x] L-OP1 | Operadores de mutação semânticos fase 4/10 (loop-bound, assignment, dispatch, `DensePoly`, deleção) + build paralelo por worker — **fechado 2026-12-27**: operadores loop-bound/assignment/return-value em `tools/mutation/mutate.py` (prioridade e unicidade pinadas, 12 unittests) + campanha `--jobs N` por partição com fallback sequencial; dispatch/`DensePoly`/deleção seguem fora da fatia entregue | `MUTATION_OPERATOR_CATALOG.md:62,78`; `MUTATION_TESTING_ARCHITECTURE.md:69` |
 | [ ] L-MATCHER | Suíte do matcher (oráculo independente, rollback, mutação) — `unify_expressions` ausente do código — **REDESENHO** (auditoria 2026-12-27: só existe em harness órfão `tools/mutation_match_harness.cpp:236`; matcher vivo é `patterns.cpp:547`) | `docs/EXPRESSION_MATCHER_TEST_SUITE.md` §15 |
 | [ ] L-DEC-STACK | Teto `stack_budget_max_depth()==512` e 5 stubs (`ExpToTrig`, `FunctionExpand`, `ComplexExpand`, `LimitMultivariate`, `IntegrateOverRegion`) | `README.md:278,284` |
 | [ ] L-LIMITS | Limites com coeficientes simbólicos (motor `CanonPoly` só `Rational`) + D19 delta de Dirac — **REDESENHO** (auditoria 2026-12-27: `CanonPoly` é `flat_ordered_map<MonoKey, Rational>` em `poly_canon.hpp:109`; fonte proíbe patch na borda) | `docs/design_falha_limites_mono_variavel.md:4`; `docs/reference/pegadinhas_40_deriv_limit.md:72` |
 | [ ] L-E3 | Política de bytes não-ASCII/controle no REPL (descarte silencioso) — decisão do dono | `docs/audit_repl_bateria.md:39` |
-| [ ] L-E5 | Rótulo de causa de literal decimal fora de alcance (`1e400`) | `docs/audit_repl_bateria.md:41` |
+| [x] L-E5 | Rótulo de causa de literal decimal fora de alcance (`1e400`) — **fechado 2026-12-27**: `NF_DECIMAL_RANGE` append-only em `adapter_convert.cpp` (`decimal_fora_do_alcance` p/ expoentes; `integer_fora_do_alcance` só p/ dígitos inteiros); corpus 479 | `docs/audit_repl_bateria.md:41` |
 | [~] L-G2G3 | Desigualdades decidíveis (`1<2`, …) e `Indeterminate` (`1/0`, `0/0`, `0^0`) — **parcial 2026-12-27**: relações fechadas publicam veredito via `verify_relation` (`verdadeiro`/`falso` + `decidido`, corpus 478); `1/0`/`0^0` seguem disciplina DEC-13 e pins do corpus (decisão de publicação pendente) | `docs/audit_repl_eval_fold.md:189` |
 | [x] L-RAT | Segunda aritmética racional em `ode_special.cpp` e alinhar `carries_approximation` — **fechado 2026-12-27**: `rational_quotient` → `canon_rat_div` (nullopt em denominador zero, 3 sítios adaptados); `checked_long_*` mantidos (overflow de `long long`, fora do escopo racional); veto de `carries_approximation` mantido como contrato de exatidão do `limit` | `docs/audit_rational_sweep.md:92,132` |
 | [ ] L-DEC-FUT-05 | Paridade WL de valores principais com polos transcendentais; OAD-105/106/107 | `docs/audit_ode_cycle.md:468` |

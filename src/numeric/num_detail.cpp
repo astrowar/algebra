@@ -421,21 +421,50 @@ std::optional<double> digamma_real(double z) {
   return value ? std::optional<double>(*value - shift) : std::nullopt;
 }
 
-std::optional<double> trigamma_real(double z) {
-  if (!std::isfinite(z) || (z == std::floor(z) && z <= 0.0)) return std::nullopt;  // polo de Γ
+std::optional<double> polygamma_real(int order, double z) {
+  // [C-F15] Poligama de ordem m>=1: recorrência ψ_m(z+1) = ψ_m(z) + (-1)^m m! / z^{m+1}
+  // até z>=8, depois assintótica derivada termo a termo da assintótica de ψ
+  // (ln z - 1/(2z) - Σ B_{2k}/(2k z^{2k})):
+  //   ψ_m(z) ~ (-1)^{m+1} (m-1)! [ z^{-m} + (m/2) z^{-(m+1)}
+  //         + Σ_{k>=1} B_{2k} (m+2k-1)! / (2k (2k-1)! (m-1)!) z^{-(m+2k)} ]
+  // Ordem 0 delega a digamma_real (dona única de ψ). Polos: z inteiro <= 0.
+  if (!std::isfinite(z) || order < 0 || order > 10) return std::nullopt;
+  if (order == 0) return digamma_real(z);
+  if (z == std::floor(z) && z <= 0.0) return std::nullopt;  // polo de Γ
+  if (z < -2000.0) return std::nullopt;  // teto de recorrência: ausência honesta
+  const auto factorial_double = [](int n) {
+    double f = 1.0;
+    for (int i = 2; i <= n; ++i) f *= static_cast<double>(i);
+    return f;
+  };
+  const double sign_m1 = (order % 2 == 1) ? 1.0 : -1.0;  // (-1)^{m+1}
+  const double fact_m = factorial_double(order);
   double shift = 0.0;
-  while (z <= 0.0) { shift += 1.0 / (z * z); z += 1.0; }  // ψ₁(z) = ψ₁(z+1) + 1/z²
-  while (z < 8.0) { shift += 1.0 / (z * z); z += 1.0; }
-  // assintótica: 1/z + 1/(2z²) + Σ B_{2m}/z^{2m+1} (B₂=1/6, B₄=-1/30, B₆=1/42, ...)
-  constexpr double kBernoulli[6] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
-                                    5.0 / 66, -691.0 / 2730};
-  double value = 1.0 / z + 1.0 / (2.0 * z * z);
-  double power = 1.0 / (z * z * z);  // 1/z³
-  for (int m = 0; m < 6; ++m) {
-    value += kBernoulli[m] * power;
-    power /= (z * z);
+  double zz = z;
+  for (int steps = 0; zz < 8.0; ++steps) {
+    if (steps > 10000) return std::nullopt;
+    shift += sign_m1 * fact_m * std::pow(zz, -static_cast<double>(order) - 1.0);
+    zz += 1.0;
   }
-  return std::isfinite(value) ? std::optional<double>(value + shift) : std::nullopt;
+  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
+                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
+  double bracket = std::pow(zz, -static_cast<double>(order)) +
+                   (static_cast<double>(order) / 2.0) * std::pow(zz, -static_cast<double>(order) - 1.0);
+  double power = std::pow(zz, -static_cast<double>(order) - 2.0);  // k=1: z^{-(m+2)}
+  for (int k = 1; k <= 8; ++k) {
+    const double coeff = factorial_double(order + 2 * k - 1) /
+                         (2.0 * static_cast<double>(k) * factorial_double(2 * k - 1) *
+                          factorial_double(order - 1));
+    bracket += kBernoulli[k - 1] * coeff * power;
+    power /= (zz * zz);
+  }
+  const double value = sign_m1 * factorial_double(order - 1) * bracket + shift;
+  return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
+}
+
+std::optional<double> trigamma_real(double z) {
+  // Wrapper de compatibilidade: ψ₁ é o caso m=1 de polygamma_real.
+  return polygamma_real(1, z);
 }
 
 /**
@@ -562,18 +591,134 @@ std::optional<double> zeta_double_prime_reflected(double s) {
   return std::isfinite(value) ? std::optional<double>(value) : std::nullopt;
 }
 
+namespace {
+double zeta_fact(int n) {
+  double f = 1.0;
+  for (int i = 2; i <= n; ++i) f *= static_cast<double>(i);
+  return f;
+}
+double zeta_comb(int n, int k) {
+  if (k < 0 || k > n) return 0.0;
+  double c = 1.0;
+  for (int i = 1; i <= k; ++i) c = c * static_cast<double>(n - k + i) / static_cast<double>(i);
+  return c;
+}
+}  // namespace
+
 /**
- * @details Avalia zeta_deriv(k, s) para k=1,2 (EM/reflexao); k fora -> Unsupported.
+ * @details Derivada k-ésima (k=3..8) de zeta(s) pela derivada da Euler–Maclaurin, s>=0.
+ * @return Valor de zeta^{(k)}(s), ou std::nullopt para s não finito, s=1 ou k fora de 3..8.
+ * @note Mesma expansão de zeta_euler_maclaurin (N=60, B até B24) derivada k vezes:
+ *   termo do polo e^{-h·ln N}/h por Leibniz; termo de Bernoulli por Leibniz entre
+ *   o polinômio crescente (s)_{2m-1} (coeficientes iterados) e o fator exponencial.
+ */
+std::optional<double> zeta_kth_euler_maclaurin(int k, double s) {
+  if (!std::isfinite(s) || s == 1.0 || k < 3 || k > 8) return std::nullopt;
+  constexpr int kN = 60;
+  constexpr int kM = 12;
+  constexpr double kBernoulli[12] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66,
+                                     -691.0 / 2730, 7.0 / 6, -3617.0 / 510, -43867.0 / 798,
+                                     174611.0 / 330, 854513.0 / 138, -236364091.0 / 2730};
+  const double log_n = std::log(static_cast<double>(kN));
+  const double h = s - 1.0;
+  double result = 0.0;
+  for (int kk = 1; kk < kN; ++kk)
+    result += std::pow(-std::log(static_cast<double>(kk)), k) * std::pow(static_cast<double>(kk), -s);
+  const double exp_factor = std::exp(-log_n * h);
+  for (int i = 0; i <= k; ++i)
+    result += zeta_comb(k, i) * std::pow(-log_n, i) * exp_factor * std::pow(-1.0, k - i) *
+              zeta_fact(k - i) * std::pow(h, -(k - i) - 1.0);
+  result += 0.5 * std::pow(-log_n, k) * std::pow(static_cast<double>(kN), -s);
+  for (int m = 1; m <= kM; ++m) {
+    const int degree = 2 * m - 1;
+    std::vector<double> coeff{1.0};
+    for (int ii = 0; ii < degree; ++ii) {
+      std::vector<double> next(coeff.size() + 1, 0.0);
+      for (std::size_t p = 0; p < coeff.size(); ++p) {
+        next[p] += coeff[p] * static_cast<double>(ii);
+        next[p + 1] += coeff[p];
+      }
+      coeff = std::move(next);
+    }
+    double term = 0.0;
+    for (int i = 0; i <= k; ++i) {
+      double rising_deriv = 0.0;
+      for (int p = i; p < static_cast<int>(coeff.size()); ++p)
+        rising_deriv += coeff[static_cast<std::size_t>(p)] * (zeta_fact(p) / zeta_fact(p - i)) *
+                        std::pow(s, p - i);
+      term += zeta_comb(k, i) * rising_deriv * std::pow(-log_n, k - i);
+    }
+    result += kBernoulli[m - 1] / zeta_fact(2 * m) *
+              std::pow(static_cast<double>(kN), -s - 2.0 * static_cast<double>(m) + 1.0) * term;
+  }
+  return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
+}
+
+/**
+ * @details Derivada k-ésima (k=3..8) de zeta(s) para s<0 pela equação funcional.
+ * @return Valor de zeta^{(k)}(s), ou std::nullopt para s>=0, não finito ou k fora de 3..8.
+ * @note ζ(s) = A(s)·Γ(1-s)·ζ(1-s): Leibniz sobre os três fatores, com d^jΓ(1-s)
+ *   via polinômios de Bell de ψ(t), ψ₁(t), … e ζ^{(ℓ)}(1-s) pela Euler–Maclaurin.
+ *   Só a direção s<0 -> t=1-s>1 (orientada, nunca inversa).
+ */
+std::optional<double> zeta_kth_reflected(int k, double s) {
+  if (!std::isfinite(s) || s >= 0.0 || k < 3 || k > 8) return std::nullopt;
+  const double t = 1.0 - s;
+  if (t > 170.0) return std::nullopt;
+  std::vector<std::optional<double>> zeta_t_deriv(static_cast<std::size_t>(k) + 1);
+  zeta_t_deriv[0] = zeta_euler_maclaurin(t);
+  zeta_t_deriv[1] = zeta_prime_euler_maclaurin(t);
+  zeta_t_deriv[2] = zeta_double_prime_euler_maclaurin(t);
+  for (int l = 3; l <= k; ++l)
+    zeta_t_deriv[static_cast<std::size_t>(l)] = zeta_kth_euler_maclaurin(l, t);
+  for (const auto& v : zeta_t_deriv)
+    if (!v) return std::nullopt;
+  const double gamma_t = std::tgamma(t);
+  if (!std::isfinite(gamma_t)) return std::nullopt;
+  std::vector<double> bell(static_cast<std::size_t>(k) + 1, 0.0);
+  bell[0] = 1.0;
+  for (int n = 1; n <= k; ++n) {
+    double sum = 0.0;
+    for (int i = 1; i <= n; ++i) {
+      const auto a_i = polygamma_real(i - 1, t);
+      if (!a_i) return std::nullopt;
+      sum += zeta_comb(n - 1, i - 1) * *a_i * bell[static_cast<std::size_t>(n - i)];
+    }
+    bell[static_cast<std::size_t>(n)] = sum;
+  }
+  const double log_2pi = std::log(2.0 * M_PI);
+  double result = 0.0;
+  for (int i = 0; i <= k; ++i) {
+    double a_deriv = 0.0;
+    for (int p = 0; p <= i; ++p) {
+      const int q = i - p;
+      a_deriv += zeta_comb(i, p) * std::pow(log_2pi, p) * (std::pow(2.0 * M_PI, s) / M_PI) *
+                 std::pow(M_PI / 2.0, q) * std::sin(M_PI * s / 2.0 + q * M_PI / 2.0);
+    }
+    for (int j = 0; j + i <= k; ++j) {
+      const int l = k - i - j;
+      const double g_deriv =
+          (j == 0) ? gamma_t : std::pow(-1.0, j) * gamma_t * bell[static_cast<std::size_t>(j)];
+      result += zeta_comb(k, i) * zeta_comb(k - i, j) * a_deriv * g_deriv *
+                std::pow(-1.0, l) * *zeta_t_deriv[static_cast<std::size_t>(l)];
+    }
+  }
+  return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
+}
+
+/**
+ * @details Avalia zeta_deriv(k, s) para k=1..8 (EM/reflexao); k fora -> Unsupported.
  */
 FnDigitization fn_double_2arg_zeta_deriv(double a, double b) {
-      // k=1: EM derivada (s>=0) / reflexão (s<0). k=2: EM 2ª derivada (s>=0) /
-      // reflexão 2ª derivada + forma fechada nos zeros triviais (s<0). k>=3 fora.
-      if (std::floor(a) != a) return FnDigitization{FnDigitization::Status::Unsupported};
+      if (std::floor(a) != a || a < 1.0 || a > 8.0 || !std::isfinite(b))
+        return FnDigitization{FnDigitization::Status::Unsupported};
+      const int k = static_cast<int>(a);
       std::optional<double> value;
-      if (a == 1.0) value = b < 0.0 ? zeta_prime_reflected(b) : zeta_prime_euler_maclaurin(b);
-      else if (a == 2.0)
+      if (k == 1) value = b < 0.0 ? zeta_prime_reflected(b) : zeta_prime_euler_maclaurin(b);
+      else if (k == 2)
         value = b < 0.0 ? zeta_double_prime_reflected(b) : zeta_double_prime_euler_maclaurin(b);
-      else return FnDigitization{FnDigitization::Status::Unsupported};
+      else
+        value = b < 0.0 ? zeta_kth_reflected(k, b) : zeta_kth_euler_maclaurin(k, b);
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};
       return FnDigitization{FnDigitization::Status::Value, *value};
 }
@@ -615,13 +760,12 @@ FnDigitization fn_double_2arg_binomial(double a, double b) {
 }
 
 /**
- * @details Avalia PolyGamma so na ordem 0 (digamma); ordens >= 1 -> Unsupported.
+ * @details Avalia PolyGamma de ordem 0..10 (digamma e ordens >= 1 via polygamma_real).
  */
 FnDigitization fn_double_2arg_polygamma(double a, double b) {
-      // Só ordem 0 (digamma ψ(z)); ordens >= 1 fora da fatia.
-      if (a != 0.0 || std::floor(a) != a || !std::isfinite(b))
+      if (std::floor(a) != a || a < 0.0 || a > 10.0 || !std::isfinite(b))
         return FnDigitization{FnDigitization::Status::Unsupported};
-      const auto value = digamma_real(b);
+      const auto value = polygamma_real(static_cast<int>(a), b);
       if (!value) return FnDigitization{FnDigitization::Status::DomainError};  // polo de Γ
       return FnDigitization{FnDigitization::Status::Value, *value};
 }

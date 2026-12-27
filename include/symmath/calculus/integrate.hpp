@@ -268,5 +268,46 @@ SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
+// ===== Transformada de Laplace (C-F18) =====================================================
+// L{f(t)}(s) = integral_0^inf exp(-s*t) * f(t) dt. Tabela sobre as familias de
+// `integrate` (polinomios, exponenciais, trig): a tabela propoe o candidato e a
+// integral indefinida de integrate() (avaliada em 0) verifica-o quando fecha;
+// `verified_by_integral` distingue candidato verificado por integral de
+// candidato de tabela (ex.: t^n*trig, via derivacao em s). Fora da tabela:
+// recusa nomeada tipada (LaplaceRefusal), nunca palpite. Fourier fora de escopo.
+// Convergencia: `conditions` carrega greater(s, deslocamento) por termo
+// (Re(s) acima do deslocamento exponencial/trig de cada termo).
+enum class LaplaceRefusal {
+  None = 0,
+  InvalidInput,            // entrada nula / variavel de transformacao igual a da funcao
+  OutOfTable,              // forma fora das familias da tabela (polinomio/exp/trig)
+  ExpArgumentNotLinear,    // exp(arg) com arg nao afim em t
+  TrigArgumentNotLinear,   // sin/cos(arg) com arg nao afim em t
+  TrigPhaseUnsupported,    // sin/cos(b*t + fase) com fase nao nula
+  NegativePower,           // t^n com n < 0
+  NonIntegerPower,         // t^n com n nao inteiro
+  PowerTooLarge,           // n acima do teto local
+  DifferentiateFailed      // t^n*trig: derivacao em s nao fechou
+};
+
+SYMMATH_API const char* laplace_refusal_name(LaplaceRefusal refusal);
+
+struct LaplaceResult {
+  Expression value;                       // forma fechada; nula sob ausencia nomeada
+  FailureKind failure = FailureKind::NotSupported;
+  LaplaceRefusal refusal = LaplaceRefusal::None;
+  Assumptions conditions;                 // convergencia: greater(s, deslocamento) por termo
+  bool verified_by_integral = false;      // primitiva de integrate() de exp(-s*t)*f confirmou -G(0)
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
+};
+
+/**
+ * @details Transformada de Laplace de `expression` na variavel `variable`, na variavel de transformacao `transform_variable` (padrao s).
+ * @return LaplaceResult com a forma fechada da tabela quando a familia fecha; recusa tipada (NotSupported/InvalidArgument) fora dela.
+ * @note Linhas: c -> c/s; t^n -> n!/s^(n+1); exp(a*t) -> 1/(s-a); sin(b*t) -> b/(s^2+b^2); cos(b*t) -> s/(s^2+b^2); deslocamento exp(a*t)*g(t) -> G(s-a); linearidade por soma/multiplicacao por constante livre de t.
+ */
+SYMMATH_API LaplaceResult laplace_transform(const Expression& expression, const Expression& variable,
+                                            const Expression& transform_variable = symbol("s"),
+                                            const Assumptions& assumptions = {});
 
 }  // namespace symmath

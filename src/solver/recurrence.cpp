@@ -235,6 +235,136 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   return result;
 }
 
+// --- [QUADR-RESIDUAL] charpoly com residual quadrático irredutível sobre Q ---
+// Ordem >= 3: raízes racionais (com multiplicidades) + UMA quadrática mônica
+// residual r² + c1·r + c0 com D = c1² − 4c0 > 0 não-quadrado. As bases
+// n^i·r^n (raízes racionais) e r±^n (r± = (−c1 ± √D)/2) formam um sistema de
+// ordem equações resolvido por Gauss-Jordan sobre o campo Q(√D) (mesma
+// aritmética QuadElem da quadrática de ordem 2). Coeficientes de raízes
+// racionais SAIEM racionais (checagem explícita: se não saírem, recusa).
+// Verificação exata em Q(√D) nos termos gerados. Forcante e D <= 0 recusam.
+bool quad_is_zero(const QuadElem& e) { return e.u.is_zero() && e.v.is_zero(); }
+
+struct ResidualBasisTerm {
+  bool is_quad = false;
+  Rational rational_root;   // quando !is_quad
+  unsigned power = 0;       // expoente de n (raízes racionais com multiplicidade)
+  QuadElem quad_root;       // quando is_quad
+};
+
+std::optional<RecurrenceSolutionResult> solve_quadratic_residual(
+    const RecurrenceSpec& spec, const std::vector<Rational>& initials,
+    const std::vector<Rational>& terms, std::size_t verify_len,
+    const std::optional<long long>& period, const densepoly::RootScanResult& scan) {
+  if (!scan.complete || !scan.residual || scan.residual->size() != 3) return std::nullopt;
+  const densepoly::Dense& residual = *scan.residual;
+  if (!residual[2].is_one()) return std::nullopt;  // mônica (charpoly mônica)
+  const Rational d = canon_rat_sub(canon_rat_mul(residual[1], residual[1]),
+                                   canon_rat_mul(Rational(4LL), residual[0]));
+  if (d.is_zero() || d.is_negative() || solver_detail::exact_sqrt(d)) return std::nullopt;
+  const auto half_c1 = canon_rat_div(canon_rat_neg(residual[1]), Rational(2LL));
+  if (!half_c1) return std::nullopt;
+  const QuadElem r1{*half_c1, Rational(1LL, 2LL)};
+  const QuadElem r2{*half_c1, Rational(-1LL, 2LL)};
+  std::vector<ResidualBasisTerm> basis;
+  for (const auto& [root, mult] : scan.roots) {
+    if (root.is_zero() && mult > 1) return std::nullopt;  // n^i·0^n (i>0) é zero idêntico
+    for (unsigned i = 0; i < mult; ++i) {
+      if (root.is_zero() && i > 0) continue;
+      basis.push_back(ResidualBasisTerm{false, root, i, QuadElem{}});
+    }
+  }
+  basis.push_back(ResidualBasisTerm{true, Rational{}, 0, r1});
+  basis.push_back(ResidualBasisTerm{true, Rational{}, 0, r2});
+  if (basis.size() != spec.coefficients.size()) return std::nullopt;
+  const auto basis_value_at = [&](const ResidualBasisTerm& term, std::size_t n) {
+    if (!term.is_quad) {
+      Rational value = rational_pow(term.rational_root, static_cast<long long>(n));
+      if (term.power > 0)
+        value = canon_rat_mul(value, rational_pow(Rational(static_cast<long long>(n)),
+                                                  static_cast<long long>(term.power)));
+      return QuadElem{value, Rational{}};
+    }
+    QuadElem p{Rational(1LL), Rational{}};
+    for (std::size_t i = 0; i < n; ++i) p = quad_mul(p, term.quad_root, d);
+    return p;
+  };
+  // Gauss-Jordan sobre Q(√D), sistema aumentado ordem × (ordem + 1).
+  const std::size_t order = basis.size();
+  std::vector<std::vector<QuadElem>> aug(order, std::vector<QuadElem>(order + 1));
+  for (std::size_t row = 0; row < order; ++row) {
+    for (std::size_t col = 0; col < order; ++col) aug[row][col] = basis_value_at(basis[col], row);
+    aug[row][order] = QuadElem{initials[row], Rational{}};
+  }
+  for (std::size_t col = 0; col < order; ++col) {
+    std::size_t pivot = col;
+    while (pivot < order && quad_is_zero(aug[pivot][col])) ++pivot;
+    if (pivot == order) return std::nullopt;  // singular: sem forma (recusa)
+    if (pivot != col) std::swap(aug[pivot], aug[col]);
+    const auto inv_pivot = quad_div({Rational(1LL), Rational{}}, aug[col][col], d);
+    if (!inv_pivot) return std::nullopt;
+    for (std::size_t c = col; c <= order; ++c) aug[col][c] = quad_mul(aug[col][c], *inv_pivot, d);
+    for (std::size_t row = 0; row < order; ++row) {
+      if (row == col || quad_is_zero(aug[row][col])) continue;
+      const QuadElem factor = aug[row][col];
+      for (std::size_t c = col; c <= order; ++c)
+        aug[row][c] = quad_sub(aug[row][c], quad_mul(factor, aug[col][c], d));
+    }
+  }
+  std::vector<QuadElem> coefficients(order);
+  for (std::size_t i = 0; i < order; ++i) coefficients[i] = aug[i][order];
+  const Expression n_symbol = symbol("n");
+  std::vector<Expression> summands;
+  for (std::size_t j = 0; j < order; ++j) {
+    if (quad_is_zero(coefficients[j])) continue;
+    if (basis[j].is_quad) {
+      summands.push_back(make_mul({quad_to_expression(coefficients[j], d),
+                                   make_pow(quad_to_expression(basis[j].quad_root, d), n_symbol)}));
+    } else {
+      if (!coefficients[j].v.is_zero()) return std::nullopt;  // coeficiente de raiz racional não-racional
+      std::vector<Expression> factors{canon_rat_expr(coefficients[j].u)};
+      if (basis[j].power > 0)
+        factors.push_back(make_pow(n_symbol, number(static_cast<long long>(basis[j].power))));
+      if (!basis[j].rational_root.is_one())
+        factors.push_back(make_pow(canon_rat_expr(basis[j].rational_root), n_symbol));
+      summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+    }
+  }
+  RecurrenceSolutionResult result;
+  result.generated_terms = terms;
+  result.period = period;
+  result.closed_form = summands.empty() ? number(0)
+                       : summands.size() == 1 ? simplify(summands[0])
+                                              : simplify(make_add(summands));
+  const auto field_value_at = [&](std::size_t n) -> std::optional<Rational> {
+    QuadElem total{Rational{}, Rational{}};
+    for (std::size_t j = 0; j < order; ++j)
+      total = quad_add(total, quad_mul(coefficients[j], basis_value_at(basis[j], n), d));
+    if (!total.v.is_zero()) return std::nullopt;
+    return total.u;
+  };
+  const std::size_t budget = std::min(terms.size(), verify_len);
+  std::size_t checked = 0;
+  bool all_matched = budget > 0;
+  for (std::size_t n = 0; n < budget; ++n) {
+    const Expression at_n = simplify(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}}));
+    auto got = at_n.try_rational();
+    if (!got || !(*got == terms[n])) {
+      const Expression expanded = simplify(expand(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}})));
+      got = expanded.try_rational();
+    }
+    if (!got || !(*got == terms[n])) got = field_value_at(n);
+    if (!got || !(*got == terms[n])) { all_matched = false; break; }
+    ++checked;
+  }
+  result.rule_verified = all_matched && checked == budget;
+  result.terms_checked = checked;
+  result.verdict = RecurrenceVerdict::Solved;
+  result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
+                                       : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
+  return result;
+}
+
 }  // namespace
 
 RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
@@ -277,6 +407,12 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
     // [QUADR-IRRACIONAL] discriminante > 0 não-quadrado: A·r1^n + B·r2^n em Q(√D).
     if (const auto irrational = solve_quadratic_irrational(spec, initials, terms, verify_len, period))
       return *irrational;
+  }
+  if (!split_complete && order >= 3 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
+      scan.complete && scan.residual && scan.residual->size() == 3) {
+    // [QUADR-RESIDUAL] raízes racionais + uma quadrática irredutível em Q(√D) (D>0).
+    if (const auto residual = solve_quadratic_residual(spec, initials, terms, verify_len, period, scan))
+      return *residual;
   }
   if (!split_complete) {
     // Par complexo/irracional ou factor residual além da varredura: NENHUMA forma fechada é
@@ -429,6 +565,84 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
                                        : (period ? ProofOrigin::ExhaustiveEnumeration
                                                  : ProofOrigin::Unverified);
+  return result;
+}
+
+const char* diophantine_verdict_name(DiophantineVerdict verdict) {
+  switch (verdict) {
+    case DiophantineVerdict::Solved: return "solved";
+    case DiophantineVerdict::NoSolution: return "no_solution";
+    case DiophantineVerdict::Degenerate: return "degenerate";
+  }
+  return "?";
+}
+
+DiophantineSolution solve_diophantine_linear(const Integer& a, const Integer& b, const Integer& c) {
+  // [C-F17] a·x + b·y = c em ℤ por Euclides estendido em Integer (sem teto de
+  // magnitude): u·a + v·b = d = gcd(a,b) >= 0. Solução geral: x = x0 + (b/d)·t,
+  // y = y0 − (a/d)·t, t ∈ ℤ. d ∤ c => sem solução; a=b=0,c=0 => degenerada.
+  DiophantineSolution result;
+  result.gcd_value = gcd(a, b);
+  const Integer d = result.gcd_value;
+  if (a.is_zero() && b.is_zero()) {
+    result.verdict = c.is_zero() ? DiophantineVerdict::Degenerate : DiophantineVerdict::NoSolution;
+    result.failure = FailureKind::None;
+    result.origin = ProofOrigin::Unverified;
+    return result;
+  }
+  // Euclides estendido iterativo: s·r0 + t·r1 = r com r0=a, r1=b inicialmente.
+  Integer r0 = a, r1 = b;
+  Integer s0{1}, t0{0};
+  Integer s1{0}, t1{1};
+  while (!r1.is_zero()) {
+    const auto dm = r0.divmod(r1);
+    const Integer q = dm.quotient;
+    const Integer r_next = dm.remainder;
+    const Integer s_next = s0 - q * s1;
+    const Integer t_next = t0 - q * t1;
+    r0 = r1; r1 = r_next;
+    s0 = s1; t0 = t1;
+    s1 = s_next; t1 = t_next;
+  }
+  // Agora s0·a + t0·b = r0 (o resto final, que pode ser -d: divmod truncado
+  // preserva o sinal do dividendo). Normaliza o sinal para r0 = +d antes de escalar.
+  if (r0.is_negative()) { s0 = -s0; t0 = -t0; r0 = -r0; }
+  if (r0 != d) {  // invariante do Euclides estendido: defesa, nunca palpite
+    result.verdict = DiophantineVerdict::NoSolution;
+    result.failure = FailureKind::NotSupported;
+    result.origin = ProofOrigin::Unverified;
+    return result;
+  }
+  // Divisibilidade: c/d exato?
+  if (d.is_zero() || c % d != Integer{}) {
+    result.verdict = DiophantineVerdict::NoSolution;
+    result.failure = FailureKind::None;
+    result.origin = ProofOrigin::Unverified;
+    return result;
+  }
+  const Integer scale = c / d;
+  result.particular_x = s0 * scale;
+  result.particular_y = t0 * scale;
+  result.step_x = b / d;
+  result.step_y = -a / d;
+  // Auto-conferência exata: particular deve satisfazer a equação.
+  if (!(a * result.particular_x + b * result.particular_y == c)) {
+    result.verdict = DiophantineVerdict::NoSolution;
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const Expression t_symbol = symbol("t");
+  const auto affine = [](const Integer& constant, const Integer& step) {
+    if (step.is_zero()) return canon_rat_expr(Rational(constant));
+    if (constant.is_zero()) return make_mul({canon_rat_expr(Rational(step)), symbol("t")});
+    return make_add({canon_rat_expr(Rational(constant)),
+                     make_mul({canon_rat_expr(Rational(step)), symbol("t")})});
+  };
+  result.x_expression = affine(result.particular_x, result.step_x);
+  result.y_expression = affine(result.particular_y, result.step_y);
+  result.verdict = DiophantineVerdict::Solved;
+  result.failure = FailureKind::None;
+  result.origin = ProofOrigin::ExactComputation;
   return result;
 }
 

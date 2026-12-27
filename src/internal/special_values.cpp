@@ -181,11 +181,195 @@ std::optional<Expression> digamma_rational_value(const Rational& arg) {
 }
 
 /**
+ * @details Avalia poligama psi_m(z) (m>=1) em z positivo inteiro ou meia-inteiro.
+ * @return Valor exato em zeta(m+1) (dobrado em pi quando m+1 par), ou std::nullopt fora do teto.
+ * @note Inteiro n: psi_m(n) = (-1)^{m+1} m! [zeta(m+1) - sum_{k<n} k^{-(m+1)}].
+ *   Meia-inteiro k+1/2: psi_m(1/2) = (-1)^{m+1} m! (2^{m+1}-1) zeta(m+1), mais a
+ *   recorrência psi_m(z+1) = psi_m(z) + (-1)^m m! z^{-(m+1)} em cada passo.
+ *   Polos (z <= 0) e tetos (inteiro <= 20, meia-inteiro k <= 20, m <= 10) recusam.
+ */
+std::optional<Expression> polygamma_rational_value(const Rational& z, long long m) {
+  if (m < 1 || m > 10 || !z.numerator().fits_long_long() || !z.denominator().fits_long_long())
+    return std::nullopt;
+  const long long num = z.numerator().to_long_long();
+  const long long den = z.denominator().to_long_long();
+  if (num < 1) return std::nullopt;  // polo de Gamma
+  Rational fact_m(1);
+  for (long long i = 2; i <= m; ++i) fact_m = canon_rat_mul(fact_m, Rational(i));
+  Rational two_pow(1);
+  for (long long i = 0; i <= m; ++i) two_pow = canon_rat_mul(two_pow, Rational(2));  // 2^{m+1}
+  const Rational sign_m1 = (m % 2 == 1) ? Rational(1) : Rational(-1);  // (-1)^{m+1}
+  const Expression zeta_m1 = zeta_integer_value(Rational(m + 1))
+                                 ? *zeta_integer_value(Rational(m + 1))
+                                 : make_fn(FnKind::Zeta, {number(m + 1)});
+  if (den == 1) {
+    if (num > 20) return std::nullopt;
+    Rational sum(0);
+    for (long long k = 1; k < num; ++k) {
+      Rational pk(1);
+      for (long long i = 0; i <= m; ++i) pk = canon_rat_mul(pk, Rational(k));
+      const auto term = canon_rat_div(Rational(1), pk);
+      if (!term) return std::nullopt;
+      sum = canon_rat_add(sum, *term);
+    }
+    const Expression bracket = sum.is_zero()
+                                   ? zeta_m1
+                                   : make_add({zeta_m1, canon_rat_expr(canon_rat_neg(sum))});
+    return make_mul({canon_rat_expr(canon_rat_mul(sign_m1, fact_m)), bracket});
+  }
+  if (den == 2 && num % 2 == 1) {
+    const long long k = (num - 1) / 2;
+    if (k > 20) return std::nullopt;
+    const Rational base_coeff = canon_rat_mul(canon_rat_mul(sign_m1, fact_m),
+                                              canon_rat_sub(two_pow, Rational(1)));
+    const Expression base = make_mul({canon_rat_expr(base_coeff), zeta_m1});
+    Rational correction(0);
+    const Rational sign_m = (m % 2 == 1) ? Rational(-1) : Rational(1);  // (-1)^m
+    for (long long j = 0; j < k; ++j) {
+      Rational odd_pow(1);
+      for (long long i = 0; i <= m; ++i) odd_pow = canon_rat_mul(odd_pow, Rational(2 * j + 1));
+      const auto term = canon_rat_div(canon_rat_mul(canon_rat_mul(sign_m, fact_m), two_pow), odd_pow);
+      if (!term) return std::nullopt;
+      correction = canon_rat_add(correction, *term);
+    }
+    if (correction.is_zero()) return base;
+    return make_add({base, canon_rat_expr(correction)});
+  }
+  return std::nullopt;
+}
+
+/**
  * @details Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico.
  * @return Valor especial dobrado, ou std::nullopt quando o nó não está tabelado.
  */
+std::optional<Expression> polygamma_value(const Expression& node);  // definido abaixo
+
+/** @details Soma de Expressoes: 0 termos -> 0, 1 termo -> o termo, demais -> make_add. */
+Expression zeta_deriv_sum(const std::vector<Expression>& terms) {
+  if (terms.empty()) return number(0);
+  if (terms.size() == 1) return terms[0];
+  return make_add(terms);
+}
+
 /**
- * @details Avalia zeta_deriv(1, s) para s inteiro (0, -2n).
+ * @details Derivada i-ésima de A(s) = (2π)^s/π · sin(πs/2) em s = -2n.
+ * @return Expressao exata; A(-2n) = 0 (seno se anula), termos com q par somem.
+ */
+Expression zeta_deriv_a_deriv(long long i, long long n) {
+  const Expression log_2pi = log(make_mul({number(2), pi()}));
+  std::vector<Expression> terms;
+  for (long long p = 0; p <= i; ++p) {
+    const long long q = i - p;
+    if (q % 2 == 0) continue;  // sin(qπ/2) = 0 para q par
+    Rational coeff(1);
+    // C(i,p) * (-1)^n * sin(qπ/2) / 2^{2n+q}
+    for (long long sgn = 0; sgn < ((n % 2 != 0) ? 1 : 0); ++sgn) coeff = canon_rat_mul(coeff, Rational(-1));
+    if (q % 4 == 3) coeff = canon_rat_mul(coeff, Rational(-1));  // sin(3π/2) = -1
+    for (long long e = 0; e < 2 * n + q; ++e) coeff = canon_rat_mul(coeff, Rational(1, 2));
+    // C(i,p)
+    Rational binom(1);
+    for (long long t = 1; t <= p; ++t)
+      binom = canon_rat_mul(binom, Rational(i - p + t));
+    for (long long t = 1; t <= p; ++t) {
+      const auto divided = canon_rat_div(binom, Rational(t));
+      if (!divided) return number(0);
+      binom = *divided;
+    }
+    coeff = canon_rat_mul(coeff, binom);
+    std::vector<Expression> factors{canon_rat_expr(coeff)};
+    if (q - 2 * n - 1 != 0) factors.push_back(make_pow(pi(), number(q - 2 * n - 1)));
+    if (p == 1) factors.push_back(log_2pi);
+    else if (p > 1) factors.push_back(make_pow(log_2pi, number(p)));
+    terms.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+  }
+  return zeta_deriv_sum(terms);
+}
+
+/**
+ * @details Derivada j-ésima de Gamma(1-s) em s = -2n (t = 2n+1) via Bell de poligamas.
+ * @return Expressao exata: (-1)^j · (2n)! · Bell_j(psi(t), psi_1(t), ...).
+ */
+Expression zeta_deriv_gamma_deriv(long long j, long long n) {
+  const long long t = 2 * n + 1;
+  if (j == 0) return canon_rat_expr(factorial_rat(2 * n));  // Gamma(2n+1) = (2n)!
+  std::vector<Expression> bell;
+  bell.push_back(number(1));
+  for (long long nn = 1; nn <= j; ++nn) {
+    std::vector<Expression> terms;
+    for (long long ii = 1; ii <= nn; ++ii) {
+      Rational binom(1);
+      for (long long tt = 1; tt <= ii - 1; ++tt) binom = canon_rat_mul(binom, Rational(nn - ii + tt));
+      for (long long tt = 1; tt <= ii - 1; ++tt) {
+        const auto divided = canon_rat_div(binom, Rational(tt));
+        if (!divided) return number(0);
+        binom = *divided;
+      }
+      const Expression a_node = make_fn(FnKind::PolyGamma, {number(ii - 1), number(t)});
+      // Ordem 0 fica como átomo polygamma: dobrá-la introduziria a constante
+      // γ (que numv_eval não digitiza), quebrando a avaliabilidade numérica
+      // da forma fechada. Ordens >= 1 dobram em zeta (sem γ).
+      const auto folded = (ii - 1 >= 1) ? polygamma_value(a_node) : std::nullopt;
+      const Expression a_expr = folded ? *folded : a_node;
+      std::vector<Expression> factors;
+      if (!binom.is_one()) factors.push_back(canon_rat_expr(binom));
+      factors.push_back(a_expr);
+      if (nn - ii != 0) factors.push_back(bell[static_cast<std::size_t>(nn - ii)]);
+      terms.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+    }
+    bell.push_back(zeta_deriv_sum(terms));
+  }
+  Rational coeff = factorial_rat(2 * n);
+  if (j % 2 == 1) coeff = canon_rat_neg(coeff);
+  return make_mul({canon_rat_expr(coeff), bell[static_cast<std::size_t>(j)]});
+}
+
+/**
+ * @details ζ^{(k)}(-2n) pela equação funcional (orientada: só s<0 -> 1-s>1).
+ * @return Expressao em zeta_deriv/poligamas de 2n+1, ou nullopt fora de k=3..6, 2n<=50.
+ */
+std::optional<Expression> zeta_deriv_trivial_zero_value(long long k, long long n) {
+  if (k < 3 || k > 6 || n < 1 || 2 * n > 50) return std::nullopt;
+  const long long t = 2 * n + 1;
+  std::vector<Expression> terms;
+  for (long long i = 1; i <= k; ++i) {  // i=0: A(-2n)=0, termo some
+    const Expression a_deriv = zeta_deriv_a_deriv(i, n);
+    for (long long j = 0; j + i <= k; ++j) {
+      const long long l = k - i - j;
+      Rational binom(1);
+      for (long long tt = 1; tt <= i; ++tt) binom = canon_rat_mul(binom, Rational(k - i + tt));
+      for (long long tt = 1; tt <= i; ++tt) {
+        const auto divided = canon_rat_div(binom, Rational(tt));
+        if (!divided) return std::nullopt;
+        binom = *divided;
+      }
+      Rational binom2(1);
+      for (long long tt = 1; tt <= j; ++tt) binom2 = canon_rat_mul(binom2, Rational(k - i - j + tt));
+      for (long long tt = 1; tt <= j; ++tt) {
+        const auto divided = canon_rat_div(binom2, Rational(tt));
+        if (!divided) return std::nullopt;
+        binom2 = *divided;
+      }
+      Expression z_deriv;
+      if (l == 0) z_deriv = make_fn(FnKind::Zeta, {number(t)});
+      else {
+        z_deriv = make_fn(FnKind::ZetaDeriv, {number(l), number(t)});
+        if (l % 2 == 1) z_deriv = make_mul({number(-1), z_deriv});  // (-1)^l
+      }
+      std::vector<Expression> factors;
+      const Rational total_binom = canon_rat_mul(binom, binom2);
+      if (!total_binom.is_one()) factors.push_back(canon_rat_expr(total_binom));
+      factors.push_back(a_deriv);
+      factors.push_back(zeta_deriv_gamma_deriv(j, n));
+      factors.push_back(z_deriv);
+      terms.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+    }
+  }
+  if (terms.empty()) return std::nullopt;
+  return zeta_deriv_sum(terms);
+}
+
+/**
+ * @details Avalia zeta_deriv em inteiros: k=1 em (0, -2n); k=3..6 nos zeros triviais -2n.
  */
 std::optional<Expression> zeta_deriv_value(const Expression& node) {
   if (node.fn_kind() != FnKind::ZetaDeriv) return std::nullopt;
@@ -214,6 +398,16 @@ std::optional<Expression> zeta_deriv_value(const Expression& node) {
         }
       }
     }
+    // [C-F15] k=3..6 nos zeros triviais s=-2n pela equação funcional, orientada
+    // só para 1-s=2n+1>1 (zeta_deriv/poligama de argumento positivo). Argumento
+    // positivo/s>=0 NUNCA é reescrito via equação funcional (sem ida e volta).
+    if (order && s_lit && order->is_integer() && order->numerator().fits_long_long() &&
+        s_lit->is_integer() && s_lit->numerator().fits_long_long()) {
+      const long long kv = order->numerator().to_long_long();
+      const long long sv = s_lit->numerator().to_long_long();
+      if (kv >= 3 && kv <= 6 && sv < 0 && sv % 2 == 0 && sv >= -50)
+        if (const auto folded = zeta_deriv_trivial_zero_value(kv, -sv / 2)) return folded;
+    }
     return std::nullopt;
 }
 /**
@@ -225,9 +419,13 @@ std::optional<Expression> polygamma_value(const Expression& node) {
 
     const auto order = ast_arg_at(node, 0).try_rational();
     const auto z_lit = ast_arg_at(node, 1).try_rational();
-    if (order && z_lit && order->is_integer() && order->numerator().fits_long_long() &&
-        order->numerator().to_long_long() == 0)
-      if (const auto folded = digamma_rational_value(*z_lit)) return folded;
+    if (order && z_lit && order->is_integer() && order->numerator().fits_long_long()) {
+      const long long m = order->numerator().to_long_long();
+      if (m == 0)
+        if (const auto folded = digamma_rational_value(*z_lit)) return folded;
+      if (m >= 1)
+        if (const auto folded = polygamma_rational_value(*z_lit, m)) return folded;
+    }
     return std::nullopt;
 }
 /**

@@ -2558,3 +2558,13 @@ com variavel inferida do primeiro `D(...)`, e forma com `y'(x0)` extra).
 `[2,0]` fecha `x/2`; `[1,0,1]` (controle) segue `cos(x)·C1 + sin(x)·C2`;
 `[0,0]` (sem equacao) recusa `invalid-argument`; `[1]` (ordem 0 explicita)
 tambem publica `y = q`.
+
+## 479_decimal_fora_do_alcance
+`1e400`/`-1e400`/`1e-400` recusam com `<decimal_fora_do_alcance>` (token
+append-only, coluna do token) — literal decimal fora da faixa do transportador
+textual, nunca rotulado como inteiro. A origem decimal é decidida em
+`number_from_text`: expoente >100000, expansão de `scale_exp` (expoente
+positivo) e denominador `10^-scale_exp` (fração/expoente negativo) viram
+`NF_DECIMAL_RANGE`; só dígitos inteiros puros mantêm `NF_RANGE` →
+`<integer_fora_do_alcance>` (controle `99999999999999999999` intacto). Controle
+`1.5` segue exato `3/2`. no-gt.

@@ -92,4 +92,43 @@ struct RecurrenceSolutionResult {
  */
 SYMMATH_API RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec);
 
+/// Veredito tipado da equação diofantina linear de duas incógnitas (append-only).
+enum class DiophantineVerdict {
+  Solved,       ///< forma paramétrica completa publicada (x0,y0 + passos)
+  NoSolution,   ///< gcd(a,b) não divide c: sem solução inteira
+  Degenerate,   ///< a=b=0 e c=0: toda par inteira é solução (sem passo único)
+};
+
+/**
+ * @details Devolve o literal ASCII canônico do veredito diofantino.
+ * @param verdict veredito a nomear
+ * @return literal ASCII do veredito; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* diophantine_verdict_name(DiophantineVerdict verdict);
+
+struct DiophantineSolution {
+  DiophantineVerdict verdict = DiophantineVerdict::NoSolution;
+  FailureKind failure = FailureKind::None;
+  ProofOrigin origin = ProofOrigin::Unverified;  ///< Solved fecha ExactComputation
+
+  Integer gcd_value;                 ///< d = gcd(a,b) >= 0 (0 somente quando a=b=0)
+  Integer particular_x;               ///< solução particular x0
+  Integer particular_y;               ///< solução particular y0
+  Integer step_x;                     ///< passo de x: x = x0 + step_x * t
+  Integer step_y;                     ///< passo de y: y = y0 + step_y * t
+  Expression x_expression;            ///< x0 + step_x * t em símbolo "t" (Solved)
+  Expression y_expression;            ///< y0 + step_y * t em símbolo "t" (Solved)
+};
+
+/**
+ * @details Resolve a equação diofantina linear a·x + b·y = c em inteiros.
+ * @param a coeficiente de x (Integer exato)
+ * @param b coeficiente de y (Integer exato)
+ * @param c termo independente (Integer exato)
+ * @return solução paramétrica completa x = x0 + (b/d)·t, y = y0 − (a/d)·t, t ∈ ℤ,
+ *   com d = gcd(a,b) (Euclides estendido em Integer); recusa nomeada quando d ∤ c.
+ */
+SYMMATH_API DiophantineSolution solve_diophantine_linear(const Integer& a, const Integer& b,
+                                                         const Integer& c);
+
 }  // namespace symmath

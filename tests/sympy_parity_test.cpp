@@ -47,8 +47,11 @@
 #include <symmath/solver/solve.hpp>
 
 #include "calculus/calc_detail.hpp"
+#include "internal/special_values.hpp"  // [C-F15] fold simbólico direto de zeta_deriv/poligama (gate de custo do simplify retém o átomo)
 
+#include <array>
 #include <iostream>
+#include <tuple>
 
 using namespace symmath;
 using namespace symmath::testing;
@@ -920,6 +923,58 @@ void scenario_zeta_values() {
         "[SYMPY test_polygamma_functions] polygamma(0,1/2) == -γ − 2·ln 2");
   check(expr_equal(digamma_of(number(0)), value_of(polygamma(number(0), number(0)))),
         "[SYMPY test_polygamma_functions] polygamma(0,0) preservado (polo)");
+  /* [C-F15] Poligama de ordem >= 1: inteiros/meia-inteiros via zeta(m+1).
+   * Ordens ímpares dobram em potências de pi via simplify; ordens pares
+   * dobram em -m!·zeta(m+1) (pin no fold de special_value_rule: o gate de
+   * custo do simplify retém o átomo, como ζ'(-2n) no k=1). */
+  const auto polygamma_of = [](long long m, const Expression& a) {
+    return simplify(value_of(polygamma(number(m), a)));
+  };
+  check(equiv(polygamma_of(1, number(1)), parse("pi^2/6")),
+        "[SYMPY test_polygamma_functions] polygamma(1,1) == pi^2/6");
+  check(equiv(polygamma_of(1, number(2)), parse("pi^2/6 - 1")),
+        "[SYMPY test_polygamma_functions] polygamma(1,2) == pi^2/6 - 1");
+  check(equiv(polygamma_of(1, rational(1, 2)), parse("pi^2/2")),
+        "[SYMPY test_polygamma_functions] polygamma(1,1/2) == pi^2/2");
+  check(equiv(polygamma_of(1, rational(3, 2)), parse("pi^2/2 - 4")),
+        "[SYMPY test_polygamma_functions] polygamma(1,3/2) == pi^2/2 - 4");
+  check(equiv(polygamma_of(3, number(1)), parse("pi^4/15")),
+        "[SYMPY test_polygamma_functions] polygamma(3,1) == pi^4/15");
+  check(equiv(polygamma_of(3, rational(1, 2)), parse("pi^4")),
+        "[SYMPY test_polygamma_functions] polygamma(3,1/2) == pi^4");
+  check(equiv(polygamma_of(3, number(2)), parse("pi^4/15 - 6")),
+        "[SYMPY test_polygamma_functions] polygamma(3,2) == pi^4/15 - 6");
+  check(expr_equal(special_value_rule(value_of(polygamma(number(2), number(1)))).value_or(number(0)),
+                   make_mul({number(-2), value_of(zeta(number(3)))})),
+        "[SYMPY test_polygamma_functions] polygamma(2,1) == -2*zeta(3) (fold simbólico)");
+  check(expr_equal(special_value_rule(value_of(polygamma(number(2), rational(1, 2)))).value_or(number(0)),
+                   make_mul({number(-14), value_of(zeta(number(3)))})),
+        "[SYMPY test_polygamma_functions] polygamma(2,1/2) == -14*zeta(3) (fold simbólico)");
+  check(expr_equal(special_value_rule(value_of(polygamma(number(4), number(1)))).value_or(number(0)),
+                   make_mul({number(-24), value_of(zeta(number(5)))})),
+        "[SYMPY test_polygamma_functions] polygamma(4,1) == -24*zeta(5) (fold simbólico)");
+  check(expr_equal(polygamma_of(1, number(0)), value_of(polygamma(number(1), number(0)))),
+        "[SYMPY test_polygamma_functions] polygamma(1,0) preservado (polo)");
+  /* [C-F15] zeta_deriv k=3..6 nos zeros triviais: fold via equação funcional
+   * orientada (só s=-2n -> argumento 2n+1>1), avaliável numericamente. */
+  const std::array<std::tuple<long long, long long, double>, 4> trivial_oracles{{
+      {3, -2, -0.08321244017943273}, {4, -4, -0.016276612524829001808},
+      {5, -2, -0.16135339882384531724}, {6, -6, 0.0087884506589286094765}}};
+  for (const auto& [k, s, oracle] : trivial_oracles) {
+    const auto folded = special_value_rule(value_of(zeta_deriv(number(k), number(s))));
+    check(folded.has_value(), "[SYMPY test_zeta_functions] zeta_deriv(k,-2n) tem fold funcional");
+    if (folded) {
+      const NumvEvaluated ev = numv_eval(*folded, 16);
+      check(ev.available && std::fabs(ev.value.to_double().value_or(0.0) - oracle) <= 1e-9,
+            "[SYMPY test_zeta_functions] zeta_deriv(k,-2n) dobrada confere oráculo mpmath");
+    }
+  }
+  check(expr_equal(simplify(value_of(zeta_deriv(number(3), number(2)))),
+                   value_of(zeta_deriv(number(3), number(2)))),
+        "[SYMPY test_zeta_functions] zeta_deriv(3,2) permanece átomo (equação funcional só s<0 -> 1-s)");
+  check(expr_equal(simplify(value_of(zeta_deriv(number(3), number(-1)))),
+                   value_of(zeta_deriv(number(3), number(-1)))),
+        "[SYMPY test_zeta_functions] zeta_deriv(3,-1) permanece átomo (não é zero trivial)");
 }
 
 }  // namespace

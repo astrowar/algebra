@@ -119,7 +119,7 @@ struct InequalitySolution {
  * como antes da Fase 3 — modelo de processo unico documentado em cada uso) */
 extern char g_conv_detail[96];
 extern const char* g_conv_detail_ptr;
-enum NumFail { NF_NONE = 0, NF_FORMAT, NF_RANGE };
+enum NumFail { NF_NONE = 0, NF_FORMAT, NF_RANGE, NF_DECIMAL_RANGE }; /* NF_DECIMAL_RANGE append-only: literal decimal (ponto/expoente) fora de alcance; NF_RANGE fica so para digitos inteiros puros */
 extern NumFail g_num_fail;
 enum ConvOutcome { CONV_OK = 0, CONV_OP_REFUSED };
 extern ConvOutcome g_conv_outcome;

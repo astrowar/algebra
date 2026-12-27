@@ -74,7 +74,7 @@ SYMMATH_API Result<Expression> harmonic_number(const Expression& x, const Expres
  */
 SYMMATH_API Result<Expression> zeta(const Expression& p);
 /**
- * @details Derivada de ordem k (inteiro >= 0 literal) de ζ(s): representação canônica de d^k/ds^k ζ(s). k=0 dobra para zeta(s); k não-inteiro/negativo é recusa nomeada. k>=1 numérico só p/ k=1 (derivada da Euler–Maclaurin).
+ * @details Derivada de ordem k (inteiro >= 0 literal) de ζ(s): representação canônica de d^k/ds^k ζ(s). k=0 dobra para zeta(s); k não-inteiro/negativo é recusa nomeada. Numérico: k=1, 2 especiais e k=3..8 via Euler–Maclaurin genérica / reflexão (num_detail).
  * @return Result com o valor ou Error com falha estrutural.
  */
 SYMMATH_API Result<Expression> zeta_deriv(const Expression& k, const Expression& s);

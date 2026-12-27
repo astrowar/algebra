@@ -1198,19 +1198,26 @@ NumvStep numv_fn_2arg_beta_bound(const NumvTrack& first, const NumvTrack& second
  * @return Passo avaliado com cota por derivada, ou recusa quando um intervalo contém polo de Γ.
  * @note Polo de Γ no intervalo devolve recusa nomeada.
  */
-NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& second, double value) {
+NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& first, const NumvTrack& second,
+                                       double value) {
+  // [C-F15] Cota por derivada para ψ_m(z): d/dz ψ_m(z) = ψ_{m+1}(z) (não trigamma
+  // salvo m=0). Piso maior que o de digamma: recorrência + assintótica de ordem m
+  // acumula mais arredondamentos.
   const double z = second.approx_value;
   const double dz = second.approx_error;
   if (std::ceil(z - dz) <= 0.0 && std::ceil(z - dz) <= z + dz)
     return numv_step_fail(NumvRefusal::UnsupportedForm);  // polo de Γ no intervalo
-  const auto tri = num_detail::trigamma_real(z);
-  if (!tri) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  const int order = static_cast<int>(first.approx_value);
+  if (order < 0 || order > 10) return numv_step_fail(NumvRefusal::UnsupportedForm);
+  const auto deriv = num_detail::polygamma_real(order + 1, z);
+  if (!deriv) return numv_step_fail(NumvRefusal::UnsupportedForm);
   NumvTrack out;
   out.exact_ok = false;
   out.approx_ok = true;
   out.approx_value = value;
-  out.approx_error = std::max(std::fabs(*tri) * dz + machine_eps() * std::fabs(value),
-                              16.0 * machine_eps() * (1.0 + std::fabs(value)));
+  out.approx_error = std::max(std::fabs(*deriv) * dz + machine_eps() * std::fabs(value),
+                              (order == 0 ? 16.0 : 64.0) * machine_eps() *
+                                  (1.0 + std::fabs(value)));
   out.method = "folha_digitada_2arg";
   return numv_step_ok(out);
 }
@@ -1231,7 +1238,18 @@ NumvStep numv_fn_2arg_polygamma_bound(const NumvTrack& second, double value) {
  */
 double numv_fn_2arg_zeta_deriv_error(const NumvTrack& first, const NumvTrack& second,
                                      double value, double base_error) {
-  double error = std::max(base_error, 64.0 * machine_eps() * (1.0 + std::fabs(value)));
+  const double order = first.approx_value;
+  // [C-F15] k>=3 (EM genérica / reflexão com Bell): piso de acumulação maior
+  // (mais termos que k<=2). k=1,2 mantêm o piso histórico de 64·eps.
+  const double floor_eps = order >= 3.0 ? 1024.0 : 64.0;
+  double error = std::max(base_error, floor_eps * machine_eps() * (1.0 + std::fabs(value)));
+  if (order >= 3.0 && second.approx_value < 0.0) {
+    // Reflexão em s<0: os termos de Leibniz usam zeta^{(l)}(1-s) ~ l! perto de
+    // s=-1 (t=2), logo o cancelamento amplifica o arredondamento de entrada por
+    // ~10^2-10^3 (medido: zeta_deriv(3,-1) erra 3.5e-12 com piso de 256·eps).
+    // Piso medido e conservador: 1e-9 relativo — a cota é frouxa, não mentida.
+    error = std::max(error, 1e-9 * (1.0 + std::fabs(value)));
+  }
   if (first.approx_value == 2.0) {
     // s<0 usa EM2 em t=1-s (reflexão): o truncamento segue t, não s.
     const double s_arg = second.approx_value >= 0.0 ? second.approx_value
@@ -1240,12 +1258,15 @@ double numv_fn_2arg_zeta_deriv_error(const NumvTrack& first, const NumvTrack& se
     if (trunc > 0.0) error = std::max(error, trunc * (1.0 + std::fabs(value)));
   }
   const double h = second.approx_value - 1.0;
-  const double order = first.approx_value;
-  if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01 && (order == 1.0 || order == 2.0))
-    error = std::max(error,
-                     (order == 2.0 ? 6.0 : 2.0) * machine_eps() *
-                         (1.0 + std::fabs(second.approx_value)) /
-                         std::pow(std::fabs(h), order + 2.0));
+  if (std::fabs(h) > 0.0 && std::fabs(h) < 0.01 && order >= 1.0 &&
+      std::floor(order) == order) {
+    // Amplificação do polo: ζ^{(k)} ~ (-1)^k k!/h^{k+1}, logo a quantização do
+    // argumento amplifica por |ζ^{(k+1)}| ~ (k+1)! / h^{k+2} (k=1: 2, k=2: 6).
+    double factorial = 1.0;
+    for (int i = 2; i <= static_cast<int>(order) + 1; ++i) factorial *= static_cast<double>(i);
+    error = std::max(error, factorial * machine_eps() * (1.0 + std::fabs(second.approx_value)) /
+                                std::pow(std::fabs(h), order + 2.0));
+  }
   return error;
 }
 
@@ -1272,7 +1293,7 @@ NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind 
           case FnKind::Beta:
             return numv_fn_2arg_beta_bound(first.track, second.track, digitized.value);
           case FnKind::PolyGamma:
-            return numv_fn_2arg_polygamma_bound(second.track, digitized.value);
+            return numv_fn_2arg_polygamma_bound(first.track, second.track, digitized.value);
           case FnKind::ZetaDeriv: {
             NumvTrack out;
             out.exact_ok = false;

@@ -164,6 +164,87 @@ static int symmath_suite_solver_recurrence() {
           "D<0 (par complexo) permanece recusado nomeadamente");
   });
 
+  scenario("ordem_3_raiz_racional_mais_quadratica_irracional", [&] {
+    // charpoly (r-2)(r²-3r-1) = r³-5r²+5r+2: raiz racional 2 + par em Q(√13).
+    // a_n = 5a_{n-1} - 5a_{n-2} - 2a_{n-3}, a0=1, a1=2, a2=3.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(5LL), Rational(-5LL), Rational(-2LL)},
+                              std::nullopt, {number(1), number(2), number(3)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "ordem 3 com residual quadratico resolvido em Q(sqrt(13))");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "forma fechada verificada exata em Q(sqrt(13)) nos termos gerados");
+    check(r.generated_terms.size() > 5u && r.generated_terms[3] == Rational(3LL) &&
+              r.generated_terms[4] == Rational(-4LL) && r.generated_terms[5] == Rational(-41LL),
+          "geracao exata pela recorrencia: a3=3, a4=-4, a5=-41 (oraculo independente)");
+  });
+
+  scenario("ordem_4_duas_racionais_mais_quadratica", [&] {
+    // charpoly (r-1)(r-2)(r²-r-1) = r⁴-4r³+4r²+r-2 (raizes 1, 2 e par Fibonacci).
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(4LL), Rational(-4LL), Rational(-1LL),
+                                                     Rational(2LL)},
+                              std::nullopt, {number(1), number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 16u,
+          "ordem 4 com duas raizes racionais + residual resolvido");
+    check(r.generated_terms.size() > 6u && r.generated_terms[4] == Rational(2LL) &&
+              r.generated_terms[5] == Rational(8LL) && r.generated_terms[6] == Rational(24LL),
+          "geracao exata: a4=2, a5=8, a6=24");
+  });
+
+  scenario("residual_quadratico_discriminante_negativo_recusa", [&] {
+    // charpoly (r-1)(r²-r+1) = r³-2r²+2r-1: D = -3 (par complexo) => recusa nomeada.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL), Rational(-2LL), Rational(1LL)},
+                              std::nullopt, {number(1), number(1), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
+              r.closed_form.is_null(),
+          "D<0 no residual quadratico permanece CharacteristicRootsIncomplete");
+  });
+
+  scenario("diofantina_linear_parametrica", [&] {
+    const auto satisfies_at = [](const DiophantineSolution& sol, const Integer& a,
+                                 const Integer& b, const Integer& c, long long t) {
+      const Integer x = sol.particular_x + sol.step_x * Integer{t};
+      const Integer y = sol.particular_y + sol.step_y * Integer{t};
+      return a * x + b * y == c;
+    };
+    const DiophantineSolution dio = solve_diophantine_linear(Integer{6}, Integer{10}, Integer{14});
+    check(dio.verdict == DiophantineVerdict::Solved && dio.gcd_value == Integer{2} &&
+              dio.origin == ProofOrigin::ExactComputation,
+          "6x+10y=14: gcd=2, origem ExactComputation");
+    check(dio.step_x == Integer{5} && dio.step_y == Integer{-3},
+          "passo (b/d, -a/d) = (5, -3)");
+    check(satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, -1) &&
+              satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 0) &&
+              satisfies_at(dio, Integer{6}, Integer{10}, Integer{14}, 3),
+          "forma parametrica satisfaz a equacao para t=-1, 0, 3");
+    const DiophantineSolution negative = solve_diophantine_linear(Integer{-6}, Integer{10}, Integer{14});
+    check(negative.verdict == DiophantineVerdict::Solved &&
+              satisfies_at(negative, Integer{-6}, Integer{10}, Integer{14}, 2),
+          "-6x+10y=14 (sinal no Euclides) resolvida e verificada");
+    const DiophantineSolution none = solve_diophantine_linear(Integer{6}, Integer{10}, Integer{7});
+    check(none.verdict == DiophantineVerdict::NoSolution &&
+              std::strcmp(diophantine_verdict_name(none.verdict), "no_solution") == 0,
+          "6x+10y=7: d=2 nao divide 7 => no_solution nomeado");
+    const DiophantineSolution one_sided = solve_diophantine_linear(Integer{0}, Integer{4}, Integer{8});
+    check(one_sided.verdict == DiophantineVerdict::Solved && one_sided.particular_y == Integer{2} &&
+              one_sided.step_x == Integer{1} && one_sided.step_y == Integer{0},
+          "0x+4y=8: y=2, x=t (passo (1,0))");
+    check(solve_diophantine_linear(Integer{0}, Integer{0}, Integer{0}).verdict ==
+              DiophantineVerdict::Degenerate,
+          "0x+0y=0: degenerada (toda par inteira)");
+    check(solve_diophantine_linear(Integer{0}, Integer{0}, Integer{5}).verdict ==
+              DiophantineVerdict::NoSolution,
+          "0x+0y=5: sem solucao");
+    const DiophantineSolution coprime = solve_diophantine_linear(Integer{3}, Integer{5}, Integer{-1});
+    check(coprime.verdict == DiophantineVerdict::Solved && coprime.particular_x == Integer{-2} &&
+              coprime.particular_y == Integer{1},
+          "3x+5y=-1: particular (-2, 1) via Euclides estendido");
+  });
+
   scenario("recusas_nomeadas_append_only", [&] {
     // ordem declarada != número de condições iniciais: recusa tipada (não silêncio).
     const RecurrenceSpec bad{std::vector<Rational>{Rational(1LL), Rational(6LL)},
