@@ -468,7 +468,7 @@ Node::Node(NodeIdentity node_type) : type(node_type) {
   node_construct_payload(this, type);
 }
 
-Node::Node(const Node& other) : type(other.type), args(other.args) {
+Node::Node(const Node& other) : type(other.type), depth(other.depth), args(other.args) {
   node_construct_payload(this, type);
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (type.family) {
@@ -557,7 +557,7 @@ Node::Node(const Node& other) : type(other.type), args(other.args) {
   }
 }
 
-Node::Node(Node&& other) noexcept : type(other.type), args(std::move(other.args)) {
+Node::Node(Node&& other) noexcept : type(other.type), depth(other.depth), args(std::move(other.args)) {
   node_construct_payload(this, type);
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (type.family) {
@@ -940,7 +940,7 @@ Expression lambda(const std::vector<Identifier>& parameters, const Expression& b
   for (const auto& parameter : parameters) {
     auto leaf = new_node(identity_of(AtomicNodeType::Symbol));
     leaf->symbol_id_ref() = parameter;
-    node->args.push_back(adopt(std::move(leaf)));
+    { const Expression leaf_expr(adopt(std::move(leaf))); node->args.push_back(leaf_expr.node()); note_child_depth(node, leaf_expr); }
   }
   push_operand(node, body, "lambda");
   return Expression(adopt(std::move(node)));

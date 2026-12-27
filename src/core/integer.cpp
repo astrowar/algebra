@@ -514,6 +514,29 @@ IntegerDivision Integer::divmod(const Integer& divisor) const {
   if (la < lb || (la == lb && compare_magnitude(magnitude_, divisor.magnitude_) < 0))
     return IntegerDivision{Integer{}, *this};
 
+  // [PERF] Divisor de UMA limb: divisao 64-bit palavra a palavra, O(la).
+  if (lb == 1u) {
+    const std::uint32_t d = divisor.magnitude_[0];
+    Integer quotient;
+    quotient.magnitude_.resize(la);
+    std::uint64_t rem = 0;
+    for (std::size_t i = la; i-- > 0;) {
+      const std::uint64_t cur = (rem << kLimbBits) | magnitude_[i];
+      quotient.magnitude_[i] = static_cast<std::uint32_t>(cur / d);
+      rem = cur % d;
+    }
+    while (!quotient.magnitude_.empty() && quotient.magnitude_.back() == 0u)
+      quotient.magnitude_.pop_back();
+    quotient.magnitude_.set_negative(magnitude_.is_negative() != divisor.magnitude_.is_negative());
+    if (quotient.magnitude_.empty()) quotient.magnitude_.clear_sign();
+    Integer remainder;
+    if (rem != 0u) {
+      remainder.magnitude_.push_back(static_cast<std::uint32_t>(rem));
+      remainder.magnitude_.set_negative(magnitude_.is_negative());
+    }
+    return IntegerDivision{std::move(quotient), std::move(remainder)};
+  }
+
   // [ALLOC-R3] Divisão longa binária restaurada em ARRANÇOS planos com scratch estático
   // reusado entre operações: desce bit a bit de |dividendo|, deslocando o resto e subtraindo
   // quando couber. O MESMO algoritmo de antes (mesmos resultados bit a bit), porém sem
@@ -522,27 +545,67 @@ IntegerDivision Integer::divmod(const Integer& divisor) const {
   // (regra do dono): vive fora de qualquer nó imutável, invisível publicamente.
   // [PORT-ESP32] `static`, não `thread_local`: ver a nota em mul_magnitude — ctor de TLS rodava
   // pré-scheduler e crashava em Integer::divmod no ESP32-S3; contrato single-thread ⇒ igual.
-  static std::vector<std::uint32_t> remainder_scratch;   // la+1 words: 2·resto cabe sempre
-  static std::vector<std::uint32_t> quotient_scratch;    // ceil(bit_count/32) ≤ la words
-  remainder_scratch.assign(la + 1u, 0u);
-  const std::size_t bit_count = span_bit_length(magnitude_.begin(), la);
-  const std::size_t quot_words = (bit_count + kLimbBits - 1u) / kLimbBits;
-  quotient_scratch.assign(quot_words, 0u);
-
-  const std::uint32_t* dividend = magnitude_.begin();
-  const std::uint32_t* divider = divisor.magnitude_.begin();
-  for (std::size_t bit = bit_count; bit-- > 0;) {
-    shift_left_one(remainder_scratch.data(), la + 1u);
-    if (((dividend[bit >> 5] >> static_cast<std::uint32_t>(bit & (kLimbBits - 1u))) & 1u) != 0u)
-      remainder_scratch[0] |= 1u;
-    if (compare_padded(remainder_scratch.data(), la + 1u, divider, lb) >= 0) {
-      sub_padded(remainder_scratch.data(), la + 1u, divider, lb);
-      quotient_scratch[bit >> 5] |= 1u << static_cast<std::uint32_t>(bit & (kLimbBits - 1u));
+  // [PERF] Knuth Algorithm D (divisores multi-limb): O(la*lb) em vez de
+  // O(la*bits*la) da divisao binaria bit a bit -- dominava `gaussian` (99%).
+  const std::size_t n = lb;
+  const std::size_t m = la - lb;
+  unsigned shift = 0;
+  for (std::uint32_t top = divisor.magnitude_[lb - 1]; top < 0x80000000u; top <<= 1) ++shift;
+  std::vector<std::uint32_t> v(n + 1u, 0u);
+  std::vector<std::uint32_t> u(m + n + 1u, 0u);
+  for (std::size_t i = 0; i < lb; ++i) {
+    const std::uint64_t val = static_cast<std::uint64_t>(divisor.magnitude_[i]) << shift;
+    v[i] |= static_cast<std::uint32_t>(val);  // parte alta de i-1 ja acumulada em v[i]
+    if (shift != 0u && i + 1u <= n) v[i + 1u] |= static_cast<std::uint32_t>(val >> 32u);
+  }
+  for (std::size_t i = 0; i < la; ++i) {
+    const std::uint64_t val = static_cast<std::uint64_t>(magnitude_[i]) << shift;
+    u[i] |= static_cast<std::uint32_t>(val);
+    if (shift != 0u && i + 1u <= m + n) u[i + 1u] |= static_cast<std::uint32_t>(val >> 32u);
+  }
+  std::vector<std::uint32_t> q(m + 1u, 0u);
+  for (std::size_t jj = m + 1u; jj-- > 0;) {
+    const std::uint64_t numer = (static_cast<std::uint64_t>(u[jj + n]) << 32u) | u[jj + n - 1u];
+    std::uint64_t qhat = numer / v[n - 1u];
+    std::uint64_t rhat = numer % v[n - 1u];
+    while (qhat >= (std::uint64_t{1} << 32u) ||
+           qhat * v[n - 2u] > ((rhat << 32u) | u[jj + n - 2u])) {
+      --qhat;
+      rhat += v[n - 1u];
+      if (rhat >= (std::uint64_t{1} << 32u)) break;
+    }
+    std::int64_t borrow = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+      const std::uint64_t p = qhat * v[i];
+      const std::int64_t t = static_cast<std::int64_t>(u[jj + i]) - static_cast<std::int64_t>(p & kLimbMask) - borrow;
+      u[jj + i] = static_cast<std::uint32_t>(t & static_cast<std::int64_t>(kLimbMask));
+      borrow = static_cast<std::int64_t>(p >> 32u) - (t >> 32u);
+    }
+    std::int64_t t = static_cast<std::int64_t>(u[jj + n]) - borrow;
+    u[jj + n] = static_cast<std::uint32_t>(t & static_cast<std::int64_t>(kLimbMask));
+    if (t < 0) {
+      --qhat;
+      std::uint64_t carry = 0;
+      for (std::size_t i = 0; i < n; ++i) {
+        const std::uint64_t sum = static_cast<std::uint64_t>(u[jj + i]) + v[i] + carry;
+        u[jj + i] = static_cast<std::uint32_t>(sum);
+        carry = sum >> 32u;
+      }
+      u[jj + n] = static_cast<std::uint32_t>(static_cast<std::uint64_t>(u[jj + n]) + carry);
+    }
+    q[jj] = static_cast<std::uint32_t>(qhat);
+  }
+  std::vector<std::uint32_t> remainder_scratch(n, 0u);
+  {
+    std::uint64_t carry = 0;
+    for (std::size_t i = n; i-- > 0;) {
+      const std::uint64_t cur = (carry << 32u) | u[i];
+      remainder_scratch[i] = static_cast<std::uint32_t>(cur >> shift);
+      carry = cur & ((std::uint64_t{1} << shift) - 1u);
     }
   }
+  std::vector<std::uint32_t> quotient_scratch = q;
 
-  // Materiaização dos resultados: trimmed ao topo significativos, sinal conforme a convenção
-  // documentada (quociente = XOR dos sinais; resto acompanha o dividendo e zera o sinal no zero).
   auto populate = [](Limbs& destination, const std::vector<std::uint32_t>& source) {
     std::size_t significant = source.size();
     while (significant > 0 && source[significant - 1] == 0u) --significant;

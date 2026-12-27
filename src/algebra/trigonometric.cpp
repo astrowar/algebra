@@ -37,7 +37,11 @@ constexpr std::size_t kRecombineBudget = 4096;
 Expression rebuild_with(const Expression& expr, const std::vector<Expression>& children) {
   Node copy = *expr.node();
   copy.args.clear();
-  for (const Expression& child : children) copy.args.push_back(child.node());
+  copy.depth = 1;
+  for (const Expression& child : children) {
+    copy.args.push_back(child.node());
+    if (child.node()->depth >= copy.depth) copy.depth = static_cast<std::uint16_t>(child.node()->depth + 1);
+  }
   return Expression(symmath::IntrusivePtr<symmath::Node>::make(std::move(copy)));
 }
 

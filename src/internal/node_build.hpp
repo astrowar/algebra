@@ -24,6 +24,9 @@ NodePtr adopt(MutableNode node);
  * @param operand Operando a acrescentar.
  * @param context Contexto usado na mensagem de recusa.
  */
+/* Atualiza Node::depth apos insercao direta de um filho (sites que nao usam push_operand). */
+void note_child_depth(MutableNode node, const Expression& child);
+
 void push_operand(const MutableNode& node, const Expression& operand,
                   const char* context);
 

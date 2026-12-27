@@ -423,6 +423,10 @@ struct FnPayload {
 
 struct Node {
   NodeIdentity type = identity_of(NumericNodeType::Rational);
+  /* [PERF] Altura da subárvore (folha = 1), mantida em push_operand: fica no
+   * padding após `type` (alinhamento 8 da união) — sizeof(Node) segue 88 B.
+   * operand_at_depth_ceiling vira leitura O(1) em vez de DFS por inserção. */
+  std::uint16_t depth = 1;
   union {
     /* [F6/NODE-VALUE] Medido antes: Rational e double coabitavam como alternativas SEPARADAS da
      * união — dois formatos para "um número". Agora UM campo: NumericValue (variant interno),

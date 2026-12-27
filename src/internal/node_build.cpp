@@ -40,22 +40,10 @@ namespace {
  */
 bool operand_at_depth_ceiling(const Expression& operand) {
   const NodePtr& root = operand.node();
-  if (!root || root->args.empty()) return false;   // folha: nunca excede
-  std::vector<std::pair<const Node*, long long>> stack{{root.get(), 1}};
-  // Capacidade inicial: 8 cobre a DFS de árvores binárias rasas sem realloc; 16 foi medido
-  // +67 kB de churn sobre o teto de alloc_stress (push_operand chama esta função a cada operando,
-  // inclusive rasos) — o ganho em árvores profundas vem do crescimento 8→16→… em vez de 1→2→4.
-  stack.reserve(8);
-  while (!stack.empty()) {
-    const auto entry = stack.back();
-    stack.pop_back();
-    if (entry.second >= internal::stack_budget_max_depth()) return true;
-    for (const NodePtr& child : entry.first->args)
-      stack.emplace_back(child.get(), entry.second + 1);
-  }
-  return false;
+  // [PERF] O(1): altura cacheada em Node::depth (mantida por push_operand).
+  // Mesma semântica do DFS anterior: teto quando a subárvore tem >= 512 níveis.
+  return root && root->depth >= internal::stack_budget_max_depth();
 }
-
 }  // namespace
 
 /**
@@ -73,6 +61,8 @@ void push_operand(const MutableNode& node, const Expression& operand,
   if (operand_at_depth_ceiling(operand))
     reject_overflow("construcao recusada: profundidade acima do limite defensivo da AST");
   node->args.push_back(operand.node());
+  const std::uint16_t operand_depth = operand.node() ? operand.node()->depth : 1;
+  if (operand_depth >= node->depth) node->depth = static_cast<std::uint16_t>(operand_depth + 1);
 }
 
 /**
@@ -80,6 +70,11 @@ void push_operand(const MutableNode& node, const Expression& operand,
  * @param type Tipo do nó a criar.
  * @return Handle mutável do novo nó.
  */
+void note_child_depth(MutableNode node, const Expression& child) {
+  if (!child.is_null() && child.node()->depth >= node->depth)
+    node->depth = static_cast<std::uint16_t>(child.node()->depth + 1);
+}
+
 MutableNode new_node(NodeIdentity type) {
   // Porta de construção: identidade inválida ou reservada (Quantum, Tensor,
   // SpecialFunction) nunca vira nó — rejeição nomeada antes de qualquer

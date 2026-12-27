@@ -13,8 +13,11 @@ namespace internal {
 /**
  * @details Devolve o teto defensivo de aninhamento/recursão sobre nós owned, em níveis.
  * @return Teto em níveis para o modo de build atual.
+ * [PERF] constexpr: chamado a cada push_operand (operand_at_depth_ceiling);
+ * a função em stack_budget.cpp era uma chamada por operando. Ambos os ramos
+ * históricos valiam 512; o valor continua 512 nos dois modos.
  */
-int stack_budget_max_depth();
+constexpr int stack_budget_max_depth() { return 512; }
 
 /**
  * @details Devolve o tamanho de frame por nível usado na derivação do teto de profundidade.
