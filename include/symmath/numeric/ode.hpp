@@ -39,8 +39,14 @@ struct OdeRange {
 // ordem e os números dos enumeradores legados não mudam um bit. Nenhum slot morto foi reservado:
 // Bogacki-Shampine 3(2) segue FORA deste lote porque sua tabela pública foi medida INVÁLIDA
 // (ordem empírica ~1) e exigiria derivação de coeficientes antes de existir corpo.
+// AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001); RungeKuttaFehlberg45 = RKF 4(5) de Fehlberg
+// com par embarcado 4(5) e controlador adaptativo próprio (EDO-R-MULT/DEC-35).
+// [L-ODE-NUM] `Euler`, `Heun`, `RK2` (ponto médio) e `RK3` (Kutta clássico) entram DEPOIS de
+// `RungeKuttaFehlberg45`: métodos EXPLÍCITOS de passo fixo, mesmo contrato de `run_rk4`
+// (passo aparado ao alvo, nós racionais, BoundKind::Unknown). Rosenbrock segue FORA
+// (sem corpo, sem superfície).
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-                      AdaptiveRungeKutta, RungeKuttaFehlberg45 };   // AdaptiveRungeKuta = Dormand–Prince RK5(4)7M (EDO-001); RungeKuttaFehlberg45 = RKF 4(5) de Fehlberg com par embarcado 4(5) e controlador adaptativo próprio (EDO-R-MULT/DEC-35)
+                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3 };
 
 /**
  * @details Devolve o nome diagnóstico do método de EDO.

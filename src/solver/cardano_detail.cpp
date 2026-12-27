@@ -673,7 +673,7 @@ std::optional<IntegerFactorPair> find_factor_pair(const std::vector<Rational>& b
       canon_rat_mul(quad, quad),
       canon_rat_neg(canon_rat_mul(Rational{4},
           canon_rat_add(big[2], canon_rat_neg(canon_rat_mul(Rational{2}, c))))));
-  const auto root = exact_sqrt(disc);
+  const auto root = solver_detail::exact_sqrt(disc);
   if (!root.has_value() || !root->is_integer()) return std::nullopt;
   // disc ≡ A² (mod 4) ⇒ √disc ≡ A (mod 2) ⇒ b inteiro; a guarda de expansão revalida mesmo isso.
   const auto b_half = canon_rat_div(canon_rat_sub(quad, *root), Rational{2});

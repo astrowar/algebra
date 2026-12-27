@@ -384,6 +384,76 @@ void test_denso_output_e_marcha_para_tras() {
         "integracao para tras: ancora em x=1 marcha ate reached == 0 (direcao -1 ja suportada)");
 }
 
+// --- GRUPO 7: métodos explícitos de baixa ordem (L-ODE-NUM) ------------------------------------
+
+OdeSystem growth_system() {   // y'(x) = y(x), y(0) = 1  ⇒ y(1) = e
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), custom_function(y.symbol_identity(), {X()}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+// e truncado a 15 casas (2718281828459045/10^15): erro de truncatura ~1e-16, muito abaixo do
+// erro global medido em qualquer grade pinada aqui (h >= 1/16), logo não contamina os comparadores.
+const Rational GT_E(2718281828459045LL, 1000000000000000LL);
+
+// Erro absoluto EXATO |valor - e| como Rational (produto cruzado em Integer, sem double).
+Rational low_order_error(const Rational& value) {
+  Integer diff = value.numerator() * GT_E.denominator() - GT_E.numerator() * value.denominator();
+  if (diff.is_negative()) diff = -diff;
+  return Rational(diff, value.denominator() * GT_E.denominator());
+}
+
+Rational low_order_final(OdeMethod method, long long denom) {
+  OdeOptions options;
+  options.method = method;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(growth_system(), OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == denom,
+        "baixo-ordem converge e atinge x=1 em exatamente `denom` passos fixos");
+  return value_of(interpolate(out.branches.front(), 0, Rational(1))).value;
+}
+
+// Por que: cada método novo precisa ser um CORPO real (não RK4 rotulado): o erro global em
+// y'=y tem de diminuir ESTRITAMENTE ao refinar o passo — comportamento de ordem 1/2/2/3.
+void test_metodos_baixa_ordem_convergem_para_e() {
+  const std::pair<OdeMethod, const char*> methods[] = {{OdeMethod::Euler, "euler"},
+                                                       {OdeMethod::Heun, "heun"},
+                                                       {OdeMethod::RK2, "rk2"},
+                                                       {OdeMethod::RK3, "rk3"}};
+  for (const auto& [method, name] : methods) {
+    check(std::string(ode_method_name(method)) == name, "nome diagnóstico do método de baixa ordem");
+    Rational previous;
+    bool first = true;
+    for (const long long denom : {2LL, 4LL, 8LL, 16LL}) {
+      const Rational error = low_order_error(low_order_final(method, denom));
+      check(error > Rational(0), "erro estritamente positivo (método de baixa ordem não é exato)");
+      if (!first) check(error < previous, "erro diminui estritamente ao refinar o passo");
+      previous = error;
+      first = false;
+    }
+  }
+}
+
+// Por que: ordem maior tem de aparecer no MEDIDO, não só na tabela: a mesmo h, Heun e RK3
+// (ordens 2 e 3) batem Euler (ordem 1), e RK3 bate Heun — se RK3 rodasse a tabela de RK2,
+// este pino quebraria.
+void test_metodos_baixa_ordem_ordem_relativa() {
+  for (const long long denom : {2LL, 4LL}) {
+    const Rational euler = low_order_error(low_order_final(OdeMethod::Euler, denom));
+    const Rational heun = low_order_error(low_order_final(OdeMethod::Heun, denom));
+    const Rational rk2 = low_order_error(low_order_final(OdeMethod::RK2, denom));
+    const Rational rk3 = low_order_error(low_order_final(OdeMethod::RK3, denom));
+    check(heun < euler && rk3 < euler, "Heun/RK3 mais precisos que Euler ao mesmo passo");
+    check(rk2 < euler, "RK2 (ponto médio, ordem 2) mais preciso que Euler ao mesmo passo");
+    check(rk3 < heun, "RK3 (ordem 3) mais preciso que Heun (ordem 2) ao mesmo passo");
+  }
+}
+
 // Por que: fora dos nos nao ha extrapolacao silenciosa — recusa LANÇADA (reject/domain_error) e nao
 // canal tipado, contract ja estabelecido em ode.hpp. EXPECT_REJECT cobre os dois perfis de build.
 void test_extrapolacao_fora_dos_nos_e_recusada() {
@@ -420,6 +490,8 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("metodos_com_corpo_integram", test_metodos_com_corpo_integram);
   scenario("denso_output_e_marcha_para_tras", test_denso_output_e_marcha_para_tras);
   scenario("extrapolacao_fora_dos_nos_e_recusada", test_extrapolacao_fora_dos_nos_e_recusada);
+  scenario("metodos_baixa_ordem_convergem_para_e", test_metodos_baixa_ordem_convergem_para_e);
+  scenario("metodos_baixa_ordem_ordem_relativa", test_metodos_baixa_ordem_ordem_relativa);
   return report("contrato da face avancada de EDO valido");
 }
 

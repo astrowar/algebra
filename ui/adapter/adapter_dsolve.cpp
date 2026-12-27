@@ -236,23 +236,10 @@ Expression restore_declared_for_solve(const Expression& e,
  * MOTIVO. Aqui a causa vira nome a partir da FORMA: para ordem 2 com coeficientes racionais, a razão
  * −p0/p2 tem raiz quadrada racional exatamente quando numerador e denominador são quadrados perfeitos.
  * Nada aqui muda veredicto: continua recusa; só deixa de ser genérica. */
-bool deq_rational_is_square(const Rational& value) {
-  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) return false;
-  const long long num = value.numerator().to_long_long();
-  const long long den = value.denominator().to_long_long();
-  if (num < 0 || den <= 0) return false;
-  auto is_square = [](long long v, long long* root) {
-    if (v < 0) return false;
-    long long guess = static_cast<long long>(std::sqrt(static_cast<double>(v)));
-    while (guess * guess > v) --guess;
-    while ((guess + 1) * (guess + 1) <= v) ++guess;
-    if (guess * guess != v) return false;
-    *root = guess;
-    return true;
-  };
-  long long rn = 0, rd = 0;
-  return is_square(num, &rn) && is_square(den, &rd);
-}
+/* [L-EXACT-SQRT] Duplicata eliminada: delega à face pública exact_sqrt (dono único em
+ * src/internal/sqrt_detail via src/core/rational_value.cpp). A cópia anterior tinha teto
+ * long long (quadrados grandes devolviam false); a delegação é mais forte e sem teto. */
+bool deq_rational_is_square(const Rational& value) { return exact_sqrt(value).has_value(); }
 
 /* [DSOLVE-ZERO] Famílias chegam com parcelas nulas da solução particular ('- (cos(2*x) * 0)'). Removê-las
  * é IDENTIDADE matemática — soma de zero não muda valor — e a linha ganha legibilidade sem tocar na prova:

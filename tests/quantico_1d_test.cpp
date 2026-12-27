@@ -430,6 +430,108 @@ void suite_quantico_airy_parametric() {
   });
 }
 
+// ------------------------------------------------ ITEM 2c (fatia contida): D_ν ---------
+// Só fábrica + regra de derivação (ver include/symmath/solver/ode_exact.hpp). Sem
+// casamento paramétrico nem face de dsolve: o pin de escopo no fim fixa essa ausência.
+void suite_quantico_parabolic_cylindrical() {
+  run([] {
+    // [CONTRACT] Fábrica aridade 2, nome e round-trip; Airy (aridade 1) recusa D_ν.
+    check(std::string(special_function_name(SpecialFunction::ParabolicCylindrical)) ==
+              "ParabolicCylindrical",
+          "[CONTRACT] special_function_name(ParabolicCylindrical)");
+    const Expression d0 = special_function(SpecialFunction::ParabolicCylindrical, number(0), X());
+    check(!d0.is_null() && is_special_function(d0) &&
+              special_function_kind(d0) == SpecialFunction::ParabolicCylindrical,
+          "[CONTRACT] special_function(ParabolicCylindrical, 0, x) round-trip");
+    check(special_function(SpecialFunction::ParabolicCylindrical, Expression{}, X()).is_null() &&
+              special_function(SpecialFunction::ParabolicCylindrical, number(0), Expression{}).is_null(),
+          "[CONTRACT] special_function(D_ν) com ordem/argumento nulo: ausência");
+    check(airy_function(SpecialFunction::ParabolicCylindrical, X()).is_null(),
+          "[CONTRACT] airy_function(ParabolicCylindrical): aridade 1 recusa (fábrica separada)");
+  });
+
+  run([] {
+    // [CONTRACT] Regra de derivação na janela {D_ν, D_{ν+1}}:
+    // D'_ν(x) = (x/2)·D_ν(x) − D_{ν+1}(x), para ν=0,1,2 e ν simbólico.
+    for (const long long nu : {0LL, 1LL, 2LL}) {
+      const Expression d_nu =
+          special_function(SpecialFunction::ParabolicCylindrical, number(nu), X());
+      const Expression d_nu1 =
+          special_function(SpecialFunction::ParabolicCylindrical, number(nu + 1), X());
+      const auto derived = special_derivative(d_nu, X());
+      const Expression expected = make_add({
+          make_mul({rational(1, 2), X(), d_nu}), make_mul({number(-1), d_nu1})});
+      check(derived.has_value() && equivalent(*derived, expected),
+            ("[CONTRACT] D'" + std::to_string(nu) + "(x) ≡ (x/2)·D" + std::to_string(nu) +
+             "(x) − D" + std::to_string(nu + 1) + "(x)").c_str());
+    }
+    const Expression nu = symbol("nu");
+    const Expression d_nu =
+        special_function(SpecialFunction::ParabolicCylindrical, nu, X());
+    const Expression d_nu1 =
+        special_function(SpecialFunction::ParabolicCylindrical, make_add({nu, number(1)}), X());
+    const auto derived = special_derivative(d_nu, X());
+    check(derived.has_value() &&
+              equivalent(*derived,
+                         make_add({make_mul({rational(1, 2), X(), d_nu}),
+                                   make_mul({number(-1), d_nu1})})),
+          "[CONTRACT] D'_ν(x) ≡ (x/2)·D_ν(x) − D_{ν+1}(x) com ν simbólico");
+  });
+
+  run([] {
+    // [CONTRACT] Cadeia no argumento: D_1(2x) → 2·[(2x/2)·D_1(2x) − D_2(2x)].
+    const Expression two_x = make_mul({number(2), X()});
+    const Expression d1 = special_function(SpecialFunction::ParabolicCylindrical, number(1), two_x);
+    const Expression d2 = special_function(SpecialFunction::ParabolicCylindrical, number(2), two_x);
+    const auto derived = special_derivative(d1, X());
+    const Expression expected = make_mul({
+        number(2), make_add({make_mul({X(), d1}), make_mul({number(-1), d2})})});
+    check(derived.has_value() && equivalent(*derived, expected),
+          "[CONTRACT] cadeia: D'[D_1(2x)] ≡ 2·[x·D_1(2x) − D_2(2x)]");
+  });
+
+  run([] {
+    // [CONTRACT] Âncoras elementares + recorrência fixam o sinal/fator da regra:
+    // D_0 = e^(−x²/4), D_1 = x·e^(−x²/4), D_2 = x·D_1 − D_0 = (x²−1)·e^(−x²/4).
+    const Expression anchor = exp(make_mul({rational(-1, 4), make_pow(X(), number(2))}));
+    const auto d_anchor = special_derivative(anchor, X());
+    check(d_anchor.has_value() && equivalent(*d_anchor, make_mul({rational(-1, 2), X(), anchor})),
+          "[CONTRACT] D[e^(−x²/4)] ≡ −(x/2)·e^(−x²/4) (âncora D_0)");
+    // Regra de D_0 com D_0/D_1 identificados pelas âncoras reproduz essa derivada.
+    check(equivalent(make_add({make_mul({rational(1, 2), X(), anchor}),
+                               make_mul({number(-1), make_mul({X(), anchor})})}),
+                     *d_anchor),
+          "[CONTRACT] regra D'_0 com âncoras ≡ derivada de e^(−x²/4) (D_1 = x·âncora)");
+    const Expression d1_anchor = make_mul({X(), anchor});
+    const auto d_d1 = special_derivative(d1_anchor, X());
+    check(d_d1.has_value() &&
+              equivalent(*d_d1, make_add({anchor, make_mul({rational(-1, 2), make_pow(X(), number(2)), anchor})})),
+          "[CONTRACT] D[x·e^(−x²/4)] ≡ (1 − x²/2)·e^(−x²/4) (âncora D_1)");
+    const Expression d2_anchor = make_add({make_mul({make_pow(X(), number(2)), anchor}),
+                                           make_mul({number(-1), anchor})});
+    check(equivalent(d2_anchor, make_add({make_mul({X(), d1_anchor}), make_mul({number(-1), anchor})})),
+          "[CONTRACT] recorrência D_2 = x·D_1 − D_0 sobre as âncoras");
+    check(equivalent(make_add({make_mul({rational(1, 2), X(), d1_anchor}),
+                               make_mul({number(-1), d2_anchor})}),
+                     *d_d1),
+          "[CONTRACT] regra D'_1 com âncoras/recorrência ≡ derivada de x·e^(−x²/4)");
+  });
+
+  run([] {
+    // [CONTRACT] ESCOPO: sem parâmetro, a EDO de D_ν (y''+(ν+½−x²/4)y=0) NÃO é
+    // publicada por SpecialODE nesta fatia — ausência tipada, nunca família chutada.
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.coeffs = {make_add({make_add({symbol("nu"), rational(1, 2)}),
+                             make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                   number(0), number(1)};
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::InvalidArgument && r.family.is_null(),
+          "[CONTRACT] EDO de D_ν sem parâmetro: InvalidArgument (sem face de dsolve nesta fatia)");
+  });
+}
+
 int symmath_suite_quantico_1d() {
   std::cout << "SymMath — quântico-1d (paramétrico + Airy + Hermite)\n";
   scenario("quantico_parametric_k_squared", suite_quantico_parametric_k_squared);
@@ -437,6 +539,7 @@ int symmath_suite_quantico_1d() {
   scenario("quantico_airy", suite_quantico_airy);
   scenario("quantico_airy_parametric", suite_quantico_airy_parametric);
   scenario("quantico_hermite", suite_quantico_hermite);
+  scenario("quantico_parabolic_cylindrical", suite_quantico_parabolic_cylindrical);
   return report("quântico-1d valida coeficiente paramétrico e funções especiais de EDO");
 }
 

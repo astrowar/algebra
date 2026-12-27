@@ -25,9 +25,9 @@
 //     logo NÃO promete tolerância nenhuma (pedir é aceitável; prometer seria fingir);
 //   CORRIGIDO: method — pedir BDF/ImplicitRungeKutta/Extrapolation devolve ausência
 //     estruturada NotSupported (antes rodava RK4 silencioso: fingir integração, classe do CPL-07);
-//     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta, (EDO-007) Adams e (EDO-R-MULT/DEC-35)
-//     RungeKuttaFehlberg45 são aceitos; BDF/ImplicitRungeKutta/Extrapolation seguem SEM corpo e
-//     devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
+//     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta, (EDO-007) Adams, (EDO-R-MULT/DEC-35)
+//     RungeKuttaFehlberg45 e (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) são aceitos;
+//     BDF/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
 //     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
 //     difference_order != 0 também vira ausência (não há
 //     diferença discreta neste contrato);
@@ -68,6 +68,10 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::Extrapolation: return "extrapolation";
     case OdeMethod::AdaptiveRungeKutta: return "adaptive-runge-kutta";
     case OdeMethod::RungeKuttaFehlberg45: return "runge-kutta-fehlberg-45";   // EDO-R-MULT (DEC-35)
+    case OdeMethod::Euler: return "euler";   // [L-ODE-NUM] ordem 1, um estágio
+    case OdeMethod::Heun: return "heun";     // [L-ODE-NUM] trapezoidal explícito, ordem 2
+    case OdeMethod::RK2: return "rk2";       // [L-ODE-NUM] ponto médio, ordem 2
+    case OdeMethod::RK3: return "rk3";       // [L-ODE-NUM] Kutta clássico de 3 estágios, ordem 3
   }
   return "?";
 }
@@ -474,6 +478,143 @@ OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, con
   solution.reached = walk.current;
   solution.steps = walk.steps;
   solution.evaluations = walk.steps * 4 * initial.values.size();
+  solution.failure =
+      status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  return solution;
+}
+
+// ============ L-ODE-NUM: explícitos de baixa ordem, passo fixo (Euler/Heun/RK2/RK3) ============
+// Mesmo contrato de `run_rk4`: `prepare_walk` (âncora/passo inicial), `dp_effective_step`
+// (passo aparado ao alvo), `shrink_after_pole` em polo e nós BoundKind::Unknown. Tabelas
+// (ordem verificada por condições de ordem, não por memória):
+//   Euler: y += h·k1                                                          ordem 1
+//   Heun:  y += h/2·(k1 + k2), k2 em (t+h, y + h·k1)                          ordem 2
+//   RK2:   y += h·k2, k2 em (t+h/2, y + h/2·k1) [ponto médio]                 ordem 2
+//   RK3:   y += h/6·(k1 + 4k2 + k3), k2 em (t+h/2, y + h/2·k1),
+//          k3 em (t+h, y − h·k1 + 2h·k2) [Kutta clássico]                     ordem 3
+// A reta densa (EDO-004) é reamostrada no estado FINAL do passo — como no PECE do Adams —
+// pois os últimos estágios de Heun/RK3 avaliam o estado predito/intermediário, não o final.
+// Avaliações por passo aceito = estágios + 1 (reamostragem de borda).
+enum class LowOrderMethod { Euler, Heun, RK2, RK3 };
+
+/**
+ * @details Devolve quantos estágios o método de baixa ordem amostra por passo.
+ * @return Número de estágios (1, 2 ou 3).
+ */
+int low_order_stages(LowOrderMethod method) {
+  switch (method) {
+    case LowOrderMethod::Euler: return 1;
+    case LowOrderMethod::Heun: return 2;
+    case LowOrderMethod::RK2: return 2;
+    case LowOrderMethod::RK3: return 3;
+  }
+  return 1;
+}
+
+/**
+ * @details Mapeia o OdeMethod público para o método interno de baixa ordem.
+ * @return Método correspondente; chamador só invoca para Euler/Heun/RK2/RK3.
+ */
+LowOrderMethod low_order_method_of(OdeMethod method) {
+  switch (method) {
+    case OdeMethod::Heun: return LowOrderMethod::Heun;
+    case OdeMethod::RK2: return LowOrderMethod::RK2;
+    case OdeMethod::RK3: return LowOrderMethod::RK3;
+    case OdeMethod::Euler: default: return LowOrderMethod::Euler;
+  }
+}
+
+/**
+ * @details Executa um passo explícito de baixa ordem sobre o estado completo.
+ * @return Advance indicando conclusão, encolhimento ou parada (mesmo protocolo de advance_once).
+ */
+Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMethod method) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return Advance::Stalled;
+  const double h = *converted;
+  const Rational half_h = canon_rat_div(step, Rational(2)).value_or(step);
+  const Rational t_next = canon_rat_add(walk.current, step);
+  std::vector<double> next;
+  const auto k1 = sample_slopes(shape, walk.current, walk.state, walk.digits);
+  if (!k1) return shrink_after_pole(walk, step);
+  switch (method) {
+    case LowOrderMethod::Euler:
+      next = state_plus(walk.state, *k1, h);
+      break;
+    case LowOrderMethod::Heun: {
+      const auto k2 = sample_slopes(shape, t_next, state_plus(walk.state, *k1, h), walk.digits);
+      if (!k2) return shrink_after_pole(walk, step);
+      next.assign(walk.state.size(), 0.0);
+      for (std::size_t component = 0; component < next.size(); ++component)
+        next[component] = walk.state[component] + h / 2.0 * ((*k1)[component] + (*k2)[component]);
+      break;
+    }
+    case LowOrderMethod::RK2: {
+      const auto k2 = sample_slopes(shape, canon_rat_add(walk.current, half_h),
+                                    state_plus(walk.state, *k1, h / 2.0), walk.digits);
+      if (!k2) return shrink_after_pole(walk, step);
+      next = state_plus(walk.state, *k2, h);
+      break;
+    }
+    case LowOrderMethod::RK3: {
+      const auto k2 = sample_slopes(shape, canon_rat_add(walk.current, half_h),
+                                    state_plus(walk.state, *k1, h / 2.0), walk.digits);
+      if (!k2) return shrink_after_pole(walk, step);
+      const auto k3 = sample_slopes(shape, t_next,
+                                    state_plus(state_plus(walk.state, *k1, -h), *k2, 2.0 * h),
+                                    walk.digits);
+      if (!k3) return shrink_after_pole(walk, step);
+      next.assign(walk.state.size(), 0.0);
+      for (std::size_t component = 0; component < next.size(); ++component)
+        next[component] = walk.state[component] +
+            h / 6.0 * ((*k1)[component] + 4.0 * (*k2)[component] + (*k3)[component]);
+      break;
+    }
+  }
+  const auto right = sample_slopes(shape, t_next, next, walk.digits);
+  if (!right) return shrink_after_pole(walk, step);
+  walk.state = next;
+  walk.current = t_next;
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, *right, walk.digits);
+  walk.steps++;
+  return Advance::Done;
+}
+
+/**
+ * @details Integra o sistema por um método explícito de baixa ordem com passo fixo aparado ao alvo.
+ * @return OdeSolution com o mesmo contrato de run_rk4 (ramos, status, alcance, passos e avaliações).
+ */
+OdeSolution run_low_order(const CoupledShape& shape, const InitialValues& initial,
+                          const OdeRange& range, const OdeOptions& options,
+                          LowOrderMethod method) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
+    solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  NumericStatus status = NumericStatus::Converged;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    if (advance_low_order(walk, shape, method) == Advance::Stalled) {
+      status = NumericStatus::StepTooSmall; break;
+    }
+  }
+  if (status == NumericStatus::Converged && walk.current != walk.target)
+    status = NumericStatus::EvaluationLimit;            // teto de passos alcançado
+  solution.branches.push_back(interpolant);
+  solution.status = status;
+  solution.reached = walk.current;
+  solution.steps = walk.steps;
+  solution.evaluations = walk.steps * (low_order_stages(method) + 1) *
+                         static_cast<long long>(initial.values.size());
   solution.failure =
       status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
   return solution;
@@ -1076,9 +1217,11 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   const bool adaptive = options.method == OdeMethod::AdaptiveRungeKutta;
   const bool adams = options.method == OdeMethod::Adams;    // slot do enum JÁ existia (preenchido)
   const bool rkf45 = options.method == OdeMethod::RungeKuttaFehlberg45;   // EDO-R-MULT (DEC-35)
-  if (!adaptive && !adams && !rkf45 && options.method != OdeMethod::Auto &&
+  const bool low_order = options.method == OdeMethod::Euler || options.method == OdeMethod::Heun ||
+                         options.method == OdeMethod::RK2 || options.method == OdeMethod::RK3;
+  if (!adaptive && !adams && !rkf45 && !low_order && options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
-    return OdeSolution{};
+    return OdeSolution{};   // BDF/ImplicitRungeKutta/Extrapolation: sem corpo, ausência (acima)
   const auto shape = coupled_shape(system);
   if (!shape) return OdeSolution{};                   // forma fora do escopo: ausência declarada
   const auto initial = read_initial(system, *shape);
@@ -1089,6 +1232,7 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
     return incomplete;
   }
   if (adams) return run_adams(*shape, *initial, range, options);
+  if (low_order) return run_low_order(*shape, *initial, range, options, low_order_method_of(options.method));
   if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
   return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)
                   : run_rk4(*shape, *initial, range, options);

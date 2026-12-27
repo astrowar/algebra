@@ -294,6 +294,35 @@ bool derivative_is_zero(const Expression& derived) {
   return value && value->is_zero();
 }
 
+// [L-QUANTICO — fatia contida] Parabólicas cilíndricas D_ν (Weber), SEPARADAS de RULE_TABLE:
+// a regra de Bessel (s1·Z_{ν−1} + s2·(ν/x)·Z_ν) não expressa a regra de D_ν. Convenção
+// DLMF (argumento real): D_ν satisfaz y''+(ν+½−z²/4)y=0, D_0(z)=e^(−z²/4),
+// D_1(z)=z·e^(−z²/4), recorrência D_{ν+1}=z·D_ν−ν·D_{ν−1}. Derivação na janela
+// própria {D_ν, D_{ν+1}}: D'_ν(z) = (z/2)·D_ν(z) − D_{ν+1}(z) — o sinal/fator ½ é
+// fixado pelas âncoras D_0/D_1 (ver pins em tests/quantico_1d_test.cpp), não por
+// ambiguidade de convenção. SEM casamento paramétrico e SEM face de dsolve nesta fatia:
+// match_parametric/residual_audit_proven continuam Bessel-only, de propósito.
+bool is_parabolic_cylindrical_atom(const Expression& expression) {
+  if (!is_custom_function(expression) || ast_arg_count(expression) != 2) return false;
+  return custom_function_name(expression).text() == "ParabolicCylindrical";
+}
+
+std::optional<Expression> parabolic_cylindrical_chain_rule(const Expression& atom,
+                                                           const Expression& variable) {
+  const Expression order = ast_arg_at(atom, 0);
+  const Expression argument = ast_arg_at(atom, 1);
+  const auto inner_derivative = special_derivative(argument, variable);
+  if (!inner_derivative) return std::nullopt;
+  // shifted_exponent normaliza ordem racional (0+1 -> 1, não add(0,1) como átomo distinto).
+  const Expression shifted = special_function(SpecialFunction::ParabolicCylindrical,
+                                              shifted_exponent(order, 1), argument);
+  const Expression rule_value = make_add({
+      make_mul({rational(1, 2), argument, atom}),
+      make_mul({number(-1), shifted})});
+  if (auto unit = inner_derivative->try_rational(); unit && unit->is_one()) return rule_value;
+  return make_mul({*inner_derivative, rule_value});
+}
+
 /**
  * @details Aplica a regra do produto n-ária a uma lista de fatores, omitindo termos cuja própria derivada é provadamente nula.
  * @param factors fatores do produto
@@ -379,6 +408,8 @@ std::optional<Expression> fn_derivative(const Expression& expression,
     const Expression cleaned = full_simplify(rule_value);
     return cleaned.is_null() ? rule_value : cleaned;
   }
+  if (is_parabolic_cylindrical_atom(expression))
+    return parabolic_cylindrical_chain_rule(expression, variable);
   const int index = atom_family_index(expression);
   if (index >= 0) return atom_chain_rule(expression, index, variable);
   const Expression fallback = differentiate(expression, variable);
@@ -680,6 +711,7 @@ MatchProposal match_parametric(const LaurentMap& p_map, const LaurentMap& q_map)
 // ===== Superfície pública (adições EDO-008 em ode_exact.hpp) =====
 
 const char* special_function_name(SpecialFunction kind) {
+  if (kind == SpecialFunction::ParabolicCylindrical) return "ParabolicCylindrical";
   // quântico-1d (ITEM-2a): nomes Airy fora da tabela de Bessel (ARIDADE 1, sem ordem).
   const auto airy = airy_token(kind);
   if (!airy.empty()) return airy.data();
@@ -690,6 +722,11 @@ const char* special_function_name(SpecialFunction kind) {
 
 Expression special_function(SpecialFunction kind, const Expression& order,
                             const Expression& argument) {
+  if (kind == SpecialFunction::ParabolicCylindrical) {
+    if (order.is_null() || argument.is_null()) return Expression();
+    return custom_function(Identifier{"ParabolicCylindrical", Identifier::Origin::User},
+                           {order, argument});
+  }
   const int index = rule_index_of(kind);
   if (index < 0 || order.is_null() || argument.is_null()) return Expression();
   const Identifier name{family_token(index), Identifier::Origin::User};
@@ -705,10 +742,11 @@ Expression airy_function(SpecialFunction kind, const Expression& argument) {
 }
 
 bool is_special_function(const Expression& expression) {
-  return atom_family_index(expression) >= 0;
+  return atom_family_index(expression) >= 0 || is_parabolic_cylindrical_atom(expression);
 }
 
 SpecialFunction special_function_kind(const Expression& expression) {
+  if (is_parabolic_cylindrical_atom(expression)) return SpecialFunction::ParabolicCylindrical;
   return kind_at(atom_family_index(expression));
 }
 

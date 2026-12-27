@@ -204,8 +204,16 @@ struct SymbolicIvResult {
 // quântico-1d (ITEM-2a) — ADITIVO no fim do enumerador: funções AIRY definidas pela EDO y''=x·y
 // (Ai) e a parceira linearmente independente Bi. Aridade 1 (sem ordem): construídas por
 // airy_function(), NUNCA por special_function().
+// [L-QUANTICO, fatia contida] — append-only no fim: PARABÓLICAS CILÍNDRICAS D_ν (Weber),
+// aridade 2 (ordem ν, argumento z) via special_function(), NUNCA via airy_function().
+// Convenção fixada (DLMF, argumento real): D_ν satisfaz y''+(ν+½−z²/4)y=0, com âncoras
+// elementares D_0(z)=e^(−z²/4), D_1(z)=z·e^(−z²/4) e recorrência D_{ν+1}=z·D_ν−ν·D_{ν−1}.
+// Regra de derivação publicada por special_derivative, na janela própria {D_ν, D_{ν+1}}:
+//   D'_ν(z) = (z/2)·D_ν(z) − D_{ν+1}(z)     [equivalente a ν·D_{ν−1}(z) − (z/2)·D_ν(z)]
+// Esta fatia é SÓ fábrica + regra de derivação: sem casamento paramétrico e sem face
+// de dsolve/REPL para D_ν (resíduo declarado). Valores numéricos de D_ν não são publicados.
 enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
-                            AiryAi, AiryBi };
+                            AiryAi, AiryBi, ParabolicCylindrical };
 
 /**
  * @details Devolve o literal ASCII canônico de uma família de função especial.

@@ -13,6 +13,8 @@
 #include <symmath/numeric/roots.hpp>
 #include <symmath/numeric/sum.hpp>
 
+#include <algorithm>
+
 using namespace symmath;
 using namespace symmath::testing;
 
@@ -400,6 +402,72 @@ void scenario_euler_maclaurin() {
         "[C-G04] passo 2 por EM: recusa nomeada em_step_unsupported");
 }
 
+// [L-COVERAGE] Halts de quadratura (src/numeric/integrate.cpp: Halt interno) pinados
+// VIA n_integrate, não pelo enum interno: o que se contrata é o mapeamento classify()
+// para NumericStatus/failure/avisos públicos. Cada halt é alcançado por um gatilho
+// mínimo e determinístico; os valores esperados vêm da tabela de classify(), não de
+// qualquer caminho que passe por `Converged`.
+void scenario_quadratura_halts() {
+  const Expression x = symbol("x");
+  const auto range = [](const Expression& variable, long long lo, long long hi) {
+    return std::vector<IteratedRange>{IteratedRange{variable, rational(lo, 1), rational(hi, 1)}};
+  };
+  const auto has_warning = [](const NIntegrationResult& result, NumericWarning warning) {
+    return std::find(result.warnings.begin(), result.warnings.end(), warning) !=
+           result.warnings.end();
+  };
+  const Expression reciprocal = make_pow(x, number(-1));  // 1/x: polo real em 0
+
+  // Diverged — borda não avaliável: a escada INT-10 sonda o peso eps*|f|; para 1/x o
+  // peso é CONGELADO (1), logo divergência declarada, nunca valor de escada.
+  const NIntegrationResult diverged = n_integrate(reciprocal, range(x, 0, 1));
+  check(diverged.status == NumericStatus::Diverged &&
+            diverged.failure == FailureKind::InvalidArgument && !diverged.converged(),
+        "[HALT-DIVERGED] n_integrate(1/x, [0,1]) => Diverged/InvalidArgument");
+  check(!diverged.value.trustworthy(),
+        "[HALT-DIVERGED] Diverged não publica valor confiável (zero-mágico proibido)");
+
+  // Singularity — polo no INTERIOR: bordas finitas, amostra do ponto médio não-finita
+  // em ponto representável (pow(0,-1) = inf, não nullopt de exaustão de representação).
+  const NIntegrationResult singularity = n_integrate(reciprocal, range(x, -1, 1));
+  check(singularity.status == NumericStatus::NonIntegrableSingularity &&
+            singularity.failure == FailureKind::InvalidArgument && !singularity.converged(),
+        "[HALT-SINGULARITY] n_integrate(1/x, [-1,1]) => NonIntegrableSingularity");
+  check(has_warning(singularity, NumericWarning::InteriorSingularity),
+        "[HALT-SINGULARITY] aviso InteriorSingularity viaja como dado");
+
+  // Budget — orçamento de avaliações exaurido antes de aceitar um painel: com
+  // max_evaluations=1 a crítica |S2-S1|/15 de x^4 em [0,1] não fecha e o kernel
+  // reporta EvaluationLimit, não convergência fingida. (x^2 NÃO serve: Simpson é
+  // exato para grau ≤3, o gap zera e o painel é aceito antes do teto.)
+  NIntegrateOptions budget_options;
+  budget_options.limits.max_evaluations = 1;
+  const NIntegrationResult budget =
+      n_integrate(make_pow(x, number(4)), range(x, 0, 1), budget_options);
+  check(budget.status == NumericStatus::EvaluationLimit &&
+            budget.failure == FailureKind::ResourceLimit && !budget.converged(),
+        "[HALT-BUDGET] max_evaluations=1 em x^4 => EvaluationLimit/ResourceLimit");
+  check(has_warning(budget, NumericWarning::SlowConvergence),
+        "[HALT-BUDGET] aviso SlowConvergence acompanha o orçamento exaurido");
+
+  // Depth — profundidade máxima 0: o primeiro painel já excede o teto (mesma crítica
+  // não fechada de x^4), com orçamento de avaliações intacto => RecursionLimit.
+  NIntegrateOptions depth_options;
+  depth_options.limits.max_recursion = 0;
+  const NIntegrationResult depth =
+      n_integrate(make_pow(x, number(4)), range(x, 0, 1), depth_options);
+  check(depth.status == NumericStatus::RecursionLimit &&
+            depth.failure == FailureKind::ResourceLimit && !depth.converged(),
+        "[HALT-DEPTH] max_recursion=0 em x^4 => RecursionLimit/ResourceLimit");
+  check(has_warning(depth, NumericWarning::ConvergenceNotVerified),
+        "[HALT-DEPTH] aviso ConvergenceNotVerified acompanha o teto de profundidade");
+
+  // Controle positivo: a mesma família x^2 com limites padrão converge (os halts acima
+  // são do gatilho, não de uma recusa estrutural do integrando).
+  check(n_integrate(make_pow(x, number(2)), range(x, 0, 1)).converged(),
+        "[HALT-CONTROLE] n_integrate(x^2, [0,1]) com limites padrão converge");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -415,6 +483,7 @@ static int symmath_suite_numeric_result() {
   scenario("n_roots_system_diagonal", scenario_n_roots_system_diagonal);
   scenario("otimizacao_restrita", scenario_otimizacao_restrita);
   scenario("euler_maclaurin", scenario_euler_maclaurin);
+  scenario("quadratura_halts", scenario_quadratura_halts);
   return report("numeric-result valida o contrato unificado");
 }
 

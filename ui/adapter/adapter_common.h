@@ -39,6 +39,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/format.hpp"
 #include "symmath/core/failure.hpp"
+#include "symmath/core/rational_value.hpp"  /* [L-EXACT-SQRT] exact_sqrt público (adapter_dsolve) */
 #include "symmath/core/symbol.hpp"   /* [REPL-COV] is_symbol (LP senses) */
 #include "symmath/engine/patterns.hpp"     /* [PATTERNS-REPL] match/replace_all sobre Pattern */
 #include "symmath/engine/composition.hpp"  /* [MAP/APPLY] map_list/try_map_list + recusas nomeadas */

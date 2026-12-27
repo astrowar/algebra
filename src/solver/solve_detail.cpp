@@ -68,7 +68,7 @@ std::optional<std::pair<Integer, Integer>> split_square_factor(const Integer& va
 
 std::optional<Expression> signed_sqrt(const Rational& coeff, const Rational& radicand) {
   if (coeff.is_zero()) return std::nullopt;
-  const auto root = exact_sqrt(radicand);
+  const auto root = solver_detail::exact_sqrt(radicand);
   if (root) return canon_rat_expr(canon_rat_mul(coeff, *root));   // quadrado perfeito => puro
   if (radicand.is_negative()) return std::nullopt;                // i e papel do consumidor
   // ALG-03 forma canonica c*sqrt(r) com r SEM fator quadrado perfeito: sqrt(n/d) =
@@ -121,7 +121,7 @@ std::vector<Expression> quadratic_roots(const Rational& a, const Rational& b, co
   const Rational real_part = canon_rat_neg(canon_rat_div(b, double_a).value_or(Rational{}));
   const Rational disc = detail::rat_sub(canon_rat_mul(b, b), canon_rat_mul(Rational{4}, canon_rat_mul(a, c)));
   if (disc.is_zero()) return {canon_rat_expr(real_part)};
-  const auto square = exact_sqrt(disc);
+  const auto square = solver_detail::exact_sqrt(disc);
   if (square) {
     // exato >= 0 => re - offset < re + offset: ordem crescente já vem da fórmula; valores
     // racionais saem por canon_rat_expr (sem árvore não-reduzida tipo mul(-1,1)).

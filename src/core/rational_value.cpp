@@ -3,6 +3,8 @@
 #include "symmath/core/rational_value.hpp"
 #include "symmath/core/trap.hpp"
 
+#include "internal/sqrt_detail.hpp"  // [L-EXACT-SQRT] dono único da matemática (detail::exact_sqrt)
+
 #include <ostream>
 
 namespace symmath {
@@ -62,6 +64,39 @@ Rational::Rational(long long numerator, long long denominator)
     : Rational{Integer{numerator}, Integer{denominator}} {}
 
 Integer igcd(const Integer& a, const Integer& b) { return gcd(a, b); }
+
+// [L-EXACT-SQRT] Face pública: delega à implementação única interna. A classificação
+// da recusa usa só o sinal (negativo) — existência é decidida por detail::exact_sqrt.
+const char* exact_sqrt_refusal_name(ExactSqrtRefusal refusal) {
+  switch (refusal) {
+    case ExactSqrtRefusal::None: return "none";
+    case ExactSqrtRefusal::NegativeRadicand: return "negative_radicand";
+    case ExactSqrtRefusal::NotPerfectSquare: return "not_perfect_square";
+  }
+  return "?";
+}
+
+ExactSqrtResult exact_sqrt_report(const Rational& value) {
+  ExactSqrtResult result;
+  if (value.is_negative()) {
+    result.refusal = ExactSqrtRefusal::NegativeRadicand;
+    return result;
+  }
+  const auto root = detail::exact_sqrt(value);
+  if (!root) {
+    result.refusal = ExactSqrtRefusal::NotPerfectSquare;
+    return result;
+  }
+  result.root = *root;
+  result.refusal = ExactSqrtRefusal::None;
+  return result;
+}
+
+ExactSqrtResult exact_sqrt_report(const Integer& value) { return exact_sqrt_report(Rational(value)); }
+
+std::optional<Rational> exact_sqrt(const Rational& value) { return exact_sqrt_report(value).root; }
+
+std::optional<Rational> exact_sqrt(const Integer& value) { return exact_sqrt_report(value).root; }
 
 #ifndef SYMMATH_NO_IO
 std::ostream& operator<<(std::ostream& os, const Rational& value) {

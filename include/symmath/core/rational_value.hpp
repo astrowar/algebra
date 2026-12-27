@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <iosfwd>
+#include <optional>
 
 #include "symmath/core/integer.hpp"
 
@@ -161,6 +162,58 @@ class Rational {
  * @return MDC.
  */
 SYMMATH_API Integer igcd(const Integer& a, const Integer& b);
+
+// [L-EXACT-SQRT] Raiz quadrada EXATA promovida a API pública de core (append-only): a
+// implementação única continua sendo `detail::exact_sqrt` (src/internal/sqrt_detail.*);
+// esta face só a expõe. Raiz existe apenas quando numerador e denominador são quadrados
+// perfeitos (e o valor não é negativo). A face `std::optional` segue a decisão adotada em
+// docs/PENDENCIAS.md §L; `exact_sqrt_report` carrega a MESMA recusa em forma NOMEADA
+// (NegativeRadicand vs NotPerfectSquare), para quem precisa distinguir as duas ausências.
+enum class ExactSqrtRefusal {
+  None,              // raiz exata encontrada
+  NegativeRadicand,  // valor negativo: sem raiz real (recusa, nunca zero/i silencioso)
+  NotPerfectSquare   // valor não-negativo sem raiz racional (ex.: 2)
+};
+
+/**
+ * @details Retorna o nome diagnóstico de um ExactSqrtRefusal.
+ * @param refusal Motivo consultado.
+ * @return Literal ASCII; "?" para valor fora do enum.
+ */
+SYMMATH_API const char* exact_sqrt_refusal_name(ExactSqrtRefusal refusal);
+
+struct ExactSqrtResult {
+  std::optional<Rational> root;  // presente exatamente quando refusal == None
+  ExactSqrtRefusal refusal = ExactSqrtRefusal::NotPerfectSquare;
+};
+
+/**
+ * @details Calcula a raiz quadrada exata de um racional, com recusa nomeada.
+ * @param value Racional examinado.
+ * @return Raiz exata quando existe; caso contrário root vazio e motivo nomeado.
+ */
+SYMMATH_API ExactSqrtResult exact_sqrt_report(const Rational& value);
+
+/**
+ * @details Calcula a raiz quadrada exata de um inteiro, com recusa nomeada.
+ * @param value Inteiro examinado (promovido a Rational n/1).
+ * @return Raiz exata quando existe; caso contrário root vazio e motivo nomeado.
+ */
+SYMMATH_API ExactSqrtResult exact_sqrt_report(const Integer& value);
+
+/**
+ * @details Calcula a raiz quadrada exata de um racional.
+ * @param value Racional examinado.
+ * @return Raiz exata, ou std::nullopt quando não existe (negativo ou não-quadrado-perfeito).
+ */
+SYMMATH_API std::optional<Rational> exact_sqrt(const Rational& value);
+
+/**
+ * @details Calcula a raiz quadrada exata de um inteiro.
+ * @param value Inteiro examinado.
+ * @return Raiz exata (Rational), ou std::nullopt quando não existe.
+ */
+SYMMATH_API std::optional<Rational> exact_sqrt(const Integer& value);
 
 #ifdef SYMMATH_NO_IO
 // Perfil embarcado: numerador/denominador ficam acessíveis; impressão é tarefa do visor.

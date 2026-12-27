@@ -302,6 +302,39 @@ void test_recognize_rational() {
         "[reconhecer] zero é representado exatamente, sem convergente");
 }
 
+// [L-EXACT-SQRT] Face pública de exact_sqrt: pins do enunciado (4→2, 1/4→1/2, 2 e negativo
+// recusam) + recusa nomeada que distingue as duas ausências + overload Integer + zero/grandes.
+void test_exact_sqrt_publico() {
+  const auto four = exact_sqrt(Rational{4});
+  check(four.has_value() && *four == Rational{2}, "[L-EXACT-SQRT] exact_sqrt(4) == 2");
+  const auto quarter = exact_sqrt(Rational{1, 4});
+  check(quarter.has_value() && *quarter == Rational{1, 2}, "[L-EXACT-SQRT] exact_sqrt(1/4) == 1/2");
+  check(!exact_sqrt(Rational{2}).has_value(), "[L-EXACT-SQRT] exact_sqrt(2) recusa (sem raiz racional)");
+  check(!exact_sqrt(Rational{-1}).has_value(), "[L-EXACT-SQRT] exact_sqrt(-1) recusa (radicando negativo)");
+  check(exact_sqrt(Rational{0}).has_value() && *exact_sqrt(Rational{0}) == Rational{0},
+        "[L-EXACT-SQRT] exact_sqrt(0) == 0");
+  check(exact_sqrt(Integer{9}).has_value() && *exact_sqrt(Integer{9}) == Rational{3},
+        "[L-EXACT-SQRT] overload Integer: exact_sqrt(9) == 3");
+  check(!exact_sqrt(Integer{-4}).has_value(), "[L-EXACT-SQRT] overload Integer: exact_sqrt(-4) recusa");
+  const Integer big_root = Integer::from_decimal("100000000000000000000");  // 10^20, além de long long
+  const Rational big_square(big_root * big_root);
+  check(exact_sqrt(big_square).has_value() && *exact_sqrt(big_square) == Rational(big_root),
+        "[L-EXACT-SQRT] quadrado perfeito além de 64 bits fecha exato (sem teto long long)");
+  const ExactSqrtResult two = exact_sqrt_report(Rational{2});
+  check(!two.root.has_value() && two.refusal == ExactSqrtRefusal::NotPerfectSquare,
+        "[L-EXACT-SQRT] recusa nomeada: 2 → NotPerfectSquare");
+  const ExactSqrtResult negative = exact_sqrt_report(Rational{-9, 4});
+  check(!negative.root.has_value() && negative.refusal == ExactSqrtRefusal::NegativeRadicand,
+        "[L-EXACT-SQRT] recusa nomeada: -9/4 → NegativeRadicand");
+  const ExactSqrtResult found = exact_sqrt_report(Rational{9, 16});
+  check(found.root.has_value() && *found.root == Rational{3, 4} &&
+            found.refusal == ExactSqrtRefusal::None,
+        "[L-EXACT-SQRT] report de sucesso: 9/16 → 3/4 com refusal None");
+  check(std::string(exact_sqrt_refusal_name(ExactSqrtRefusal::NegativeRadicand)) == "negative_radicand" &&
+            std::string(exact_sqrt_refusal_name(ExactSqrtRefusal::NotPerfectSquare)) == "not_perfect_square",
+        "[L-EXACT-SQRT] nomes diagnósticos estáveis das recusas");
+}
+
 }  // namespace
 
 // [INLINE-DISPACHO-POR-PROPIEDAD] RED do bug de cópia que travava o load dos binários de teste:
@@ -323,6 +356,50 @@ void test_inline_limbs_dispatch_por_propriedade() {
         "[CONTRACT-INTEGER-INLINE-COPY] gcd do gatilho real (kPiLo) fecha em 1 — sem laço infinito");
 }
 
+// [L-NODE-OPT Opção 2] Fronteira inline/heap de Limbs (kInlineCapacity=2, integer.hpp:175-190),
+// pinada pelos PROXIES OBSERVÁVEIS: o ponteiro heap é privado por design, logo o teste não
+// inspeciona heap_words_ diretamente — fixa limbs(), fits_long_long() e o comportamento
+// (cópia/atribuição/aritmética) em cada lado da fronteira, incluindo o cruzamento 2->3 limbs.
+// Veredito registrado em docs/node_layout.md: nenhum fast-path >2 limbs (ver nota).
+void test_integer_limbs_inline_limite_e_heap() {
+  check(sizeof(Integer) == 24, "[L-NODE-OPT] sizeof(Integer)==24B (2 limbs inline + meta-word)");
+  check(Integer(0).limbs() == 0 && Integer(255).limbs() == 1 &&
+            Integer(4294967295LL).limbs() == 1,
+        "[L-NODE-OPT] 0/1-limb: zero vazio, 255 e 2^32-1 em 1 limb");
+  check(Integer(4294967296LL).limbs() == 2 && Integer(4294967297LL).limbs() == 2,
+        "[L-NODE-OPT] 2 limbs: 2^32 e 2^32+1 (caso heap-trimado de cima) sem teto de 32 bits");
+  check(Integer(9223372036854775807LL).limbs() == 2 &&
+            Integer(9223372036854775807LL).fits_long_long(),
+        "[L-NODE-OPT] LLONG_MAX: 2 limbs e cabe em long long");
+  const Integer llong_min = Integer::from_decimal("-9223372036854775808");
+  check(llong_min.limbs() == 2 && llong_min.fits_long_long() &&
+            llong_min.to_long_long() == (-9223372036854775807LL - 1LL),
+        "[L-NODE-OPT] LLONG_MIN: 2 limbs, cabe (magnitude 2^63) e round-trip exato");
+  const Integer two_64_minus_1 = Integer::from_decimal("18446744073709551615");
+  check(two_64_minus_1.limbs() == 2 && !two_64_minus_1.fits_long_long() &&
+            two_64_minus_1.to_decimal() == "18446744073709551615",
+        "[L-NODE-OPT] 2^64-1: ainda 2 limbs (inline), mas NÃO cabe em long long");
+  const Integer two_64 = Integer::from_decimal("18446744073709551616");
+  check(two_64.limbs() == 3 && !two_64.fits_long_long() &&
+            two_64.to_decimal() == "18446744073709551616",
+        "[L-NODE-OPT] 2^64: 3 limbs — primeiro valor acima da capacidade inline");
+  check(Integer(2).pow(64) == two_64,
+        "[L-NODE-OPT] 2^64 via pow: cruza a fronteira 2->3 limbs por aritmética");
+  check((two_64_minus_1 + Integer(1)) == two_64 && (two_64 - Integer(1)) == two_64_minus_1,
+        "[L-NODE-OPT] aritmética cruza 2<->3 limbs nos dois sentidos");
+  const Integer copied(two_64);
+  Integer assigned;
+  assigned = two_64;
+  check(copied == two_64 && assigned == two_64 && copied.limbs() == 3,
+        "[L-NODE-OPT] cópia/atribuição preservam valor de 3 limbs (ramo heap)");
+  const Integer neg_two_64 = Integer::from_decimal("-18446744073709551616");
+  check(neg_two_64.limbs() == 3 && neg_two_64.is_negative() && neg_two_64.abs() == two_64,
+        "[L-NODE-OPT] -2^64: 3 limbs com sinal, abs() devolve 2^64");
+  const Integer two_128 = Integer::from_decimal("340282366920938463463374607431768211456");
+  check(two_128.limbs() == 5 && two_128.to_decimal() == "340282366920938463463374607431768211456",
+        "[L-NODE-OPT] 2^128: 5 limbs (heap), round-trip decimal intacto");
+}
+
 static int symmath_suite_core_numbers() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-numbers\n";
   scenario("integer_aritmetica", test_integer_aritmetica);
@@ -335,6 +412,8 @@ static int symmath_suite_core_numbers() {
   scenario("numeric_core_facade", test_numeric_core_facade);
   scenario("numeric_core_ast_borders", test_numeric_core_ast_borders);
   scenario("recognize_rational", test_recognize_rational);
+  scenario("exact_sqrt_publico", test_exact_sqrt_publico);
+  scenario("integer_limbs_inline_limite_e_heap", test_integer_limbs_inline_limite_e_heap);
   return report("core-numbers valida");
 }
 
