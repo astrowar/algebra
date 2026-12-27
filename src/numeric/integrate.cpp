@@ -38,6 +38,8 @@
 #include "num_detail.hpp"
 #include "symmath/numeric/transcendent.hpp"   // [SPRINT-0/DEF-1] transcendental_digits: canal de digitalização já existente
 #include "internal/poly_canon.hpp"   // canon_rat_*: aritmética racional compartilhada
+#include "internal/gauss_detail.hpp"  // [R6b] aritmética Q(i) dona-única para resíduos
+#include "internal/rat_detail.hpp"    // [R6b] integer_lcm para polinômios gaussianos inteiros
 #include "internal/trace.hpp"
 
 namespace symmath {
@@ -1092,11 +1094,301 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
 
 }  // namespace
 
-ComplexApproximation n_integrate_contour(const Expression&, const Expression&,
-                                        const std::vector<Expression>&, const NIntegrateOptions&) {
-  // Contorno complexo exige avaliação complexa no núcleo (par real/imag sem prova de realidade,
-  // D28): ausência declarada em vez de parte real fingida.
-  return ComplexApproximation{};
+namespace {
+
+// [R6b] Contour integral of a RATIONAL integrand by the residue theorem, exact in Q(i).
+// Slice (declared, fail-closed outside): integrand parses as P(z)/Q(z) with P,Q polynomials
+// over Q(i) (degree <= 16, Gaussian-literal coefficients); waypoints are Q(i) literals forming
+// a closed simple polygon (>= 3 vertices, first == last). The denominator must factor
+// completely over Q(i) (Gaussian-integer rational-root theorem + deflation); a residual
+// factor with no Gaussian-rational root, a pole on the contour, or any other shape returns
+// the empty ComplexApproximation (absence, never a guessed value). Residues use the Taylor
+// shift at the pole, exact in Q(i). The value 2*pi*i*sign*sum(res) is irrational (pi), so it
+// is published as Estimated via rational_of_double (same convention as n_integrate), except
+// when the residue sum is 0 (exact Rigorous zero).
+using ContourGauss = detail::Gauss;
+using detail::gauss_add;
+using detail::gauss_mul;
+using detail::gauss_sub;
+
+bool gauss_is_zero_val(const ContourGauss& g) { return g.re.is_zero() && g.im.is_zero(); }
+void poly_trim(std::vector<ContourGauss>& p) {
+  while (!p.empty() && gauss_is_zero_val(p.back())) p.pop_back();
+}
+std::vector<ContourGauss> poly_add_c(const std::vector<ContourGauss>& a, const std::vector<ContourGauss>& b) {
+  std::vector<ContourGauss> r(std::max(a.size(), b.size()), ContourGauss{});
+  for (std::size_t i = 0; i < a.size(); ++i) r[i] = gauss_add(r[i], a[i]);
+  for (std::size_t i = 0; i < b.size(); ++i) r[i] = gauss_add(r[i], b[i]);
+  poly_trim(r); return r;
+}
+std::vector<ContourGauss> poly_mul_c(const std::vector<ContourGauss>& a, const std::vector<ContourGauss>& b) {
+  if (a.empty() || b.empty()) return {};
+  std::vector<ContourGauss> r(a.size() + b.size() - 1, ContourGauss{});
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j) r[i + j] = gauss_add(r[i + j], gauss_mul(a[i], b[j]));
+  poly_trim(r); return r;
+}
+std::optional<std::vector<ContourGauss>> poly_pow_c(const std::vector<ContourGauss>& base, unsigned long long k) {
+  if (base.empty()) { if (k == 0) return std::vector<ContourGauss>{ContourGauss{Rational{1}, Rational{}}}; return std::nullopt; }
+  std::vector<ContourGauss> result{ContourGauss{Rational{1}, Rational{}}};
+  std::vector<ContourGauss> cur = base;
+  while (k) {
+    if (k & 1ULL) result = poly_mul_c(result, cur);
+    k >>= 1ULL;
+    if (k) { cur = poly_mul_c(cur, cur); if (cur.size() > 17) return std::nullopt; }
+  }
+  return result;
+}
+std::optional<ContourGauss> poly_eval(const std::vector<ContourGauss>& p, const ContourGauss& z) {
+  ContourGauss acc{};
+  for (std::size_t i = p.size(); i-- > 0;) { acc = gauss_mul(acc, z); acc = gauss_add(acc, p[i]); }
+  return acc;
+}
+struct RatFunc { std::vector<ContourGauss> num, den; };
+std::optional<RatFunc> parse_rat_func(const Expression& e, const Expression& var, int depth) {
+  if (depth > 24) return std::nullopt;
+  if (const auto lit = num_detail::eval_gauss(e))
+    return RatFunc{std::vector<ContourGauss>{ContourGauss{lit->real_part(), lit->imaginary_part()}},
+                   {ContourGauss{Rational{1}, Rational{}}}};
+  if (e.type() == identity_of(AtomicNodeType::Symbol) && expr_equal(e, var))
+    return RatFunc{{ContourGauss{}, ContourGauss{Rational{1}, Rational{}}}, {ContourGauss{Rational{1}, Rational{}}}};
+  if (e.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::optional<RatFunc> acc;
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+      auto term = parse_rat_func(ast_arg_at(e, i), var, depth + 1);
+      if (!term) return std::nullopt;
+      if (!acc) acc = term;
+      else {
+        auto num = poly_add_c(poly_mul_c(acc->num, term->den), poly_mul_c(term->num, acc->den));
+        auto den = poly_mul_c(acc->den, term->den);
+        if (num.size() > 17 || den.size() > 17) return std::nullopt;
+        acc = RatFunc{num, den};
+      }
+    }
+    return acc;
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
+    RatFunc acc{{ContourGauss{Rational{1}, Rational{}}}, {ContourGauss{Rational{1}, Rational{}}}};
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+      auto factor = parse_rat_func(ast_arg_at(e, i), var, depth + 1);
+      if (!factor) return std::nullopt;
+      acc.num = poly_mul_c(acc.num, factor->num);
+      acc.den = poly_mul_c(acc.den, factor->den);
+      if (acc.num.size() > 17 || acc.den.size() > 17) return std::nullopt;
+    }
+    return acc;
+  }
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2) {
+    const auto exp = ast_arg_at(e, 1).try_rational();
+    if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long()) return std::nullopt;
+    const long long k = exp->numerator().to_long_long();
+    if (k < -16 || k > 16) return std::nullopt;
+    auto base = parse_rat_func(ast_arg_at(e, 0), var, depth + 1);
+    if (!base || base->num.empty()) return std::nullopt;
+    if (k >= 0) {
+      auto n = poly_pow_c(base->num, static_cast<unsigned long long>(k));
+      auto d = poly_pow_c(base->den, static_cast<unsigned long long>(k));
+      if (!n || !d) return std::nullopt;
+      return RatFunc{*n, *d};
+    }
+    auto n = poly_pow_c(base->den, static_cast<unsigned long long>(-k));
+    auto d = poly_pow_c(base->num, static_cast<unsigned long long>(-k));
+    if (!n || !d) return std::nullopt;
+    return RatFunc{*n, *d};
+  }
+  return std::nullopt;
+}
+// Taylor shift: coefficients of P(a + t), ascending in t (binomial, exact in Q(i)).
+std::vector<ContourGauss> poly_shift(const std::vector<ContourGauss>& p, const ContourGauss& a) {
+  std::vector<ContourGauss> result(p.size());
+  for (std::size_t k = 0; k < p.size(); ++k) {
+    Integer binom{1};
+    for (std::size_t j = 0; j <= k; ++j) {
+      if (j > 0) binom = binom * Integer{static_cast<long long>(k - j + 1)} / Integer{static_cast<long long>(j)};
+      const auto power = detail::gauss_pow(a, static_cast<unsigned long long>(k - j));
+      if (!power) return {};
+      ContourGauss term = gauss_mul(p[k], *power);
+      const Rational scale{binom.to_long_long(), 1};
+      term.re = canon_rat_mul(term.re, scale);
+      term.im = canon_rat_mul(term.im, scale);
+      result[j] = gauss_add(result[j], term);
+    }
+  }
+  poly_trim(result); return result;
+}
+// Residue of P/Q at pole a, via series division of shifted polys.
+std::optional<ContourGauss> residue_at(const std::vector<ContourGauss>& num, const std::vector<ContourGauss>& den,
+                                       const ContourGauss& a) {
+  const auto num_shift = poly_shift(num, a);
+  const auto den_shift = poly_shift(den, a);
+  if (num_shift.empty() || den_shift.empty()) return std::nullopt;
+  std::size_t m = 0;
+  while (m < den_shift.size() && gauss_is_zero_val(den_shift[m])) ++m;
+  if (m == 0 || m >= den_shift.size()) return std::nullopt;
+  std::vector<ContourGauss> h(den_shift.begin() + static_cast<std::ptrdiff_t>(m), den_shift.end());
+  if (h.empty() || gauss_is_zero_val(h.front())) return std::nullopt;
+  std::vector<ContourGauss> series(m, ContourGauss{});
+  for (std::size_t n = 0; n < m; ++n) {
+    ContourGauss acc = n < num_shift.size() ? num_shift[n] : ContourGauss{};
+    for (std::size_t i = 1; i <= n && i < h.size(); ++i) acc = gauss_sub(acc, gauss_mul(h[i], series[n - i]));
+    auto q = detail::gauss_div(acc, h.front());
+    if (!q) return std::nullopt;
+    series[n] = *q;
+  }
+  return series[m - 1];
+}
+struct GaussInt { long long re = 0, im = 0; };
+bool gauss_int_divides(const GaussInt& d, const GaussInt& c, GaussInt& q) {
+  const long long norm = d.re * d.re + d.im * d.im;
+  if (norm == 0) return false;
+  const long long num_re = c.re * d.re + c.im * d.im;
+  const long long num_im = c.im * d.re - c.re * d.im;
+  if (num_re % norm != 0 || num_im % norm != 0) return false;
+  q = GaussInt{num_re / norm, num_im / norm}; return true;
+}
+std::vector<GaussInt> gauss_int_divisors(const GaussInt& c) {
+  const long long norm_c = c.re * c.re + c.im * c.im;
+  std::vector<GaussInt> out;
+  if (norm_c == 0 || norm_c > 10000) return out;   // cap: enumeration stays <= ~4e4 candidates
+  for (long long x = -100; x <= 100; ++x) for (long long y = -100; y <= 100; ++y) {
+    if (x == 0 && y == 0) continue;
+    const long long n = x * x + y * y;
+    if (n > 10000 || norm_c % n != 0) continue;
+    GaussInt q; if (gauss_int_divides(GaussInt{x, y}, c, q)) out.push_back(GaussInt{x, y});
+  }
+  return out;
+}
+std::optional<std::vector<GaussInt>> integer_form(const std::vector<ContourGauss>& p) {
+  std::vector<Integer> dens;
+  for (const auto& c : p) { dens.push_back(c.re.denominator()); dens.push_back(c.im.denominator()); }
+  const Integer scale = detail::integer_lcm(dens);
+  if (!scale.fits_long_long()) return std::nullopt;
+  std::vector<GaussInt> out;
+  for (const auto& c : p) {
+    const Rational re_s = canon_rat_mul(c.re, Rational{scale.to_long_long(), 1});
+    const Rational im_s = canon_rat_mul(c.im, Rational{scale.to_long_long(), 1});
+    if (!re_s.is_integer() || !im_s.is_integer() || !re_s.numerator().fits_long_long() ||
+        !im_s.numerator().fits_long_long()) return std::nullopt;
+    out.push_back(GaussInt{re_s.numerator().to_long_long(), im_s.numerator().to_long_long()});
+  }
+  return out;
+}
+std::optional<ContourGauss> find_one_gauss_root(const std::vector<ContourGauss>& p) {
+  if (p.size() < 2) return std::nullopt;
+  auto ints = integer_form(p);
+  if (!ints) return std::nullopt;
+  while (!ints->empty() && (*ints)[ints->size() - 1].re == 0 && (*ints)[ints->size() - 1].im == 0) ints->pop_back();
+  if (ints->size() < 2) return std::nullopt;
+  if ((*ints).front().re == 0 && (*ints).front().im == 0) return ContourGauss{};
+  const auto p_divs = gauss_int_divisors((*ints).front());
+  const auto q_divs = gauss_int_divisors((*ints).back());
+  if (p_divs.empty() || q_divs.empty()) return std::nullopt;
+  for (const auto& pn : p_divs) for (const auto& qd : q_divs) {
+    const auto cand = detail::gauss_div(ContourGauss{Rational{pn.re, 1}, Rational{pn.im, 1}},
+                                        ContourGauss{Rational{qd.re, 1}, Rational{qd.im, 1}});
+    if (!cand) continue;
+    const auto ev = poly_eval(p, *cand);
+    if (ev && gauss_is_zero_val(*ev)) return cand;
+  }
+  return std::nullopt;
+}
+std::optional<std::vector<ContourGauss>> deflate_by(const std::vector<ContourGauss>& p, const ContourGauss& a) {
+  if (p.size() < 2) return std::nullopt;
+  std::vector<ContourGauss> q(p.size() - 1);
+  q.back() = p.back();
+  for (std::size_t k = p.size() - 1; k-- > 1;) q[k - 1] = gauss_add(p[k], gauss_mul(a, q[k]));
+  if (!gauss_is_zero_val(gauss_add(p.front(), gauss_mul(a, q.front())))) return std::nullopt;
+  poly_trim(q); return q;
+}
+std::optional<std::vector<std::pair<ContourGauss, std::size_t>>> factor_denominator(
+    const std::vector<ContourGauss>& den) {
+  std::vector<std::pair<ContourGauss, std::size_t>> poles;
+  auto current = den;
+  while (current.size() > 1) {
+    auto root = find_one_gauss_root(current);
+    if (!root) return std::nullopt;
+    auto quotient = deflate_by(current, *root);
+    if (!quotient) return std::nullopt;
+    bool found = false;
+    for (auto& entry : poles) if (entry.first.re == root->re && entry.first.im == root->im) { ++entry.second; found = true; }
+    if (!found) poles.emplace_back(*root, 1);
+    current = *quotient;
+  }
+  return poles;
+}
+Rational cross2(const ContourGauss& a, const ContourGauss& b) {
+  return canon_rat_sub(canon_rat_mul(a.re, b.im), canon_rat_mul(a.im, b.re));
+}
+bool pole_on_boundary(const ContourGauss& a, const std::vector<ContourGauss>& verts) {
+  for (std::size_t i = 0; i + 1 < verts.size(); ++i) {
+    const auto edge = ContourGauss{canon_rat_sub(verts[i + 1].re, verts[i].re), canon_rat_sub(verts[i + 1].im, verts[i].im)};
+    const auto to_a = ContourGauss{canon_rat_sub(a.re, verts[i].re), canon_rat_sub(a.im, verts[i].im)};
+    if (!cross2(edge, to_a).is_zero()) continue;
+    if (std::min(verts[i].re, verts[i + 1].re) <= a.re && a.re <= std::max(verts[i].re, verts[i + 1].re) &&
+        std::min(verts[i].im, verts[i + 1].im) <= a.im && a.im <= std::max(verts[i].im, verts[i + 1].im)) return true;
+  }
+  return false;
+}
+bool pole_inside(const ContourGauss& a, const std::vector<ContourGauss>& verts) {
+  bool inside = false;
+  for (std::size_t i = 0; i + 1 < verts.size(); ++i) {
+    const auto& p = verts[i]; const auto& q = verts[i + 1];
+    if ((p.im > a.im) != (q.im > a.im)) {
+      const auto denom = canon_rat_sub(q.im, p.im);
+      const auto x_int = canon_rat_add(p.re, canon_rat_mul(canon_rat_sub(a.im, p.im),
+          canon_rat_div(canon_rat_sub(q.re, p.re), denom).value_or(Rational{})));
+      if (a.re < x_int) inside = !inside;
+    }
+  }
+  return inside;
+}
+}  // namespace
+
+ComplexApproximation n_integrate_contour(const Expression& integrand, const Expression& variable,
+                                        const std::vector<Expression>& waypoints,
+                                        const NIntegrateOptions& options) {
+  if (integrand.is_null() || variable.is_null() || waypoints.size() < 4) return ComplexApproximation{};
+  std::vector<ContourGauss> verts;
+  for (const Expression& wp : waypoints) {
+    const auto lit = num_detail::eval_gauss(wp);
+    if (!lit) return ComplexApproximation{};
+    verts.push_back(ContourGauss{lit->real_part(), lit->imaginary_part()});
+  }
+  if (!(verts.front().re == verts.back().re && verts.front().im == verts.back().im)) return ComplexApproximation{};
+  std::size_t distinct = 0;
+  for (std::size_t i = 1; i < verts.size(); ++i)
+    if (!(verts[i].re == verts[0].re && verts[i].im == verts[0].im)) ++distinct;
+  if (distinct < 3) return ComplexApproximation{};
+  Rational area2{};
+  for (std::size_t i = 0; i + 1 < verts.size(); ++i) area2 = canon_rat_add(area2, cross2(verts[i], verts[i + 1]));
+  if (area2.is_zero()) return ComplexApproximation{};
+  const long long sign = area2.is_negative() ? -1 : 1;
+  auto rf = parse_rat_func(integrand, variable, 0);
+  if (!rf || rf->den.empty() || rf->num.empty()) return ComplexApproximation{};
+  auto poles = factor_denominator(rf->den);
+  if (!poles) return ComplexApproximation{};
+  ContourGauss total{};
+  for (const auto& entry : *poles) {
+    if (pole_on_boundary(entry.first, verts)) return ComplexApproximation{};
+    if (!pole_inside(entry.first, verts)) continue;
+    const auto residue = residue_at(rf->num, rf->den, entry.first);
+    if (!residue) return ComplexApproximation{};
+    total = gauss_add(total, *residue);
+  }
+  if (gauss_is_zero_val(total))
+    return ComplexApproximation{Approximation{Rational{}, Rational{}, BoundKind::Rigorous},
+                                Approximation{Rational{}, Rational{}, BoundKind::Rigorous}};
+  const double pi = std::acos(-1.0);
+  const auto re_d = num_detail::rational_to_double(total.im);
+  const auto im_d = num_detail::rational_to_double(total.re);
+  if (!re_d || !im_d) return ComplexApproximation{};
+  const long long digits = num_detail::effective_digits(options);
+  const double re_acc = -static_cast<double>(sign) * 2.0 * pi * *re_d;
+  const double im_acc = static_cast<double>(sign) * 2.0 * pi * *im_d;
+  auto re = assemble_value(re_acc, 1e-12 * std::max(1.0, std::fabs(re_acc)), digits);
+  auto im = assemble_value(im_acc, 1e-12 * std::max(1.0, std::fabs(im_acc)), digits);
+  if (!re.trustworthy() || !im.trustworthy()) return ComplexApproximation{};
+  return ComplexApproximation{re, im};
 }
 
 }  // namespace symmath

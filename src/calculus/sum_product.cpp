@@ -1876,4 +1876,49 @@ const char* convergence_test_name(ConvergenceTest test) {
   return "?";
 }
 
+// --- Diferencas finitas [C-F19] ----------------------------------------------
+Expression finite_difference(const Expression& f, const Expression& variable,
+                             const Expression& step) {
+  if (f.is_null() || variable.is_null() || step.is_null()) return Expression();
+  const Expression shifted = substitute(f, variable, fold_exact(make_add({variable, step})));
+  if (shifted.is_null()) return Expression();
+  return fold_exact(make_add({shifted, make_mul({number(-1), f})}));
+}
+
+Result<Expression> finite_difference(const Expression& f, const Expression& variable,
+                                    const Expression& step, long long order) {
+  if (f.is_null() || variable.is_null() || step.is_null())
+    return Error{FailureKind::InvalidArgument, "finite_difference: operando nulo"};
+  if (order < 0)
+    return Error{FailureKind::InvalidArgument, "finite_difference: ordem negativa"};
+  if (order > 64)
+    return Error{FailureKind::InvalidArgument, "finite_difference: ordem acima do teto local 64"};
+  Expression current = f;
+  for (long long step_order = 0; step_order < order; ++step_order) {
+    current = finite_difference(current, variable, step);
+    if (current.is_null())
+      return Error{FailureKind::NotSupported, "finite_difference: iteracao sem forma"};
+  }
+  return current;
+}
+
+// --- Gosper/Guess [C-F19] — recusas nomeadas (residual L) --------------------
+GosperOutcome gosper(const Expression& term, const Expression& index) {
+  GosperOutcome outcome;
+  if (term.is_null() || index.is_null()) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "gosper_null_operand";
+  }
+  return outcome;
+}
+
+GuessOutcome guess(const Expression& term, const Expression& index) {
+  GuessOutcome outcome;
+  if (term.is_null() || index.is_null()) {
+    outcome.failure = FailureKind::InvalidArgument;
+    outcome.reason = "guess_null_operand";
+  }
+  return outcome;
+}
+
 }  // namespace symmath

@@ -457,6 +457,53 @@ static int symmath_suite_calculus_sum_product() {
     check(undecided.verdict == SeriesConvergenceVerdict::NotDecided && undecided.failure == FailureKind::NotSupported,
           "series_convergence(2^k, k, z): NotDecided nomeado (origem ratio_test preservada)");
   });
+
+  scenario("diferencas_finitas_c_f19", [] {
+    const Expression h = symbol("h");
+    // Delta_h x^2 = (x+h)^2 - x^2 = 2xh + h^2 (prova por equivalent, canon polinomial).
+    check(equivalent(finite_difference(pow(X(), number(2)), X(), h),
+                     make_add({make_mul({number(2), X(), h}), pow(h, number(2))})),
+          "finite_difference(x^2, x, h) == 2xh + h^2");
+    // Delta_1 x^2 = 2x + 1; Delta_1 x^3 = 3x^2 + 3x + 1.
+    check(equivalent(finite_difference(pow(X(), number(2)), X()),
+                     make_add({make_mul({number(2), X()}), number(1)})),
+          "finite_difference(x^2, x) default h=1 == 2x + 1");
+    check(equivalent(finite_difference(pow(X(), number(3)), X()),
+                     make_add({make_mul({number(3), pow(X(), number(2))}),
+                               make_mul({number(3), X()}), number(1)})),
+          "finite_difference(x^3, x, 1) == 3x^2 + 3x + 1");
+    // Constante: Delta_h c = 0; linear: Delta_h (ax) = a*h (independente de x).
+    check(equivalent(finite_difference(number(7), X(), h), number(0)),
+          "finite_difference(7, x, h) == 0");
+    check(equivalent(finite_difference(make_mul({number(3), X()}), X(), h), make_mul({number(3), h})),
+          "finite_difference(3x, x, h) == 3h");
+    // Ordem 2: Delta_1^2 x^2 = 2 (Delta_1 (2x+1) = 2); ordem 0 = identidade.
+    const Result<Expression> second = finite_difference(pow(X(), number(2)), X(), number(1), 2);
+    check(ok(second) && equivalent(value_of(second), number(2)),
+          "finite_difference(x^2, x, 1, 2) == 2 (segunda diferenca constante)");
+    const Result<Expression> zero_order = finite_difference(pow(X(), number(2)), X(), number(1), 0);
+    check(ok(zero_order) && equivalent(value_of(zero_order), pow(X(), number(2))),
+          "finite_difference(..., ordem 0) == identidade");
+    // Ordem negativa: recusa tipada, nunca valor.
+    const Result<Expression> negative = finite_difference(pow(X(), number(2)), X(), number(1), -1);
+    check(!ok(negative) && error_of(negative).kind == FailureKind::InvalidArgument,
+          "finite_difference ordem negativa => InvalidArgument");
+    check(finite_difference(Expression(), X()).is_null(),
+          "finite_difference com f nulo => Expression nula");
+  });
+
+  scenario("gosper_guess_recusas_nomeadas_c_f19", [] {
+    const GosperOutcome g = gosper(pow(K(), number(2)), K());
+    check(!g.resolved() && g.value.is_null() && g.failure == FailureKind::NotSupported &&
+              std::string(g.reason) == "gosper_outside_slice",
+          "gosper: recusa nomeada gosper_outside_slice, sem valor");
+    const GuessOutcome gu = guess(pow(number(2), K()), K());
+    check(!gu.resolved() && gu.value.is_null() && gu.failure == FailureKind::NotSupported &&
+              std::string(gu.reason) == "guess_outside_slice",
+          "guess: recusa nomeada guess_outside_slice, sem valor");
+    check(gosper(Expression(), K()).failure == FailureKind::InvalidArgument,
+          "gosper com termo nulo => InvalidArgument");
+  });
   return report("calculus_sum_product");
 }
 

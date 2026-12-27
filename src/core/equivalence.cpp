@@ -234,6 +234,20 @@ bool equivalent(const Expression& left, const Expression& right, const Assumptio
   return equivalent(left, right, EquivalenceQuery{assumptions, 4096});
 }
 
+// DEC-13 (0^0 indeterminado): presença de Pow(0,0) em qualquer subárvore.
+namespace {
+bool contains_zero_pow_zero(const Expression& e) {
+  if (e.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(e) == 2) {
+    const auto b = ast_arg_at(e, 0).try_rational();
+    const auto ex = ast_arg_at(e, 1).try_rational();
+    if (b && ex && b->is_zero() && ex->is_zero()) return true;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(e); ++i)
+    if (contains_zero_pow_zero(ast_arg_at(e, i))) return true;
+  return false;
+}
+}  // namespace
+
 bool equivalent(const Expression& left, const Expression& right, const EquivalenceQuery& query) {
   if (expr_equal(left, right)) return true;          // identidade estrutural já é prova
   if (left.is_null() || right.is_null()) return false;
@@ -243,6 +257,17 @@ bool equivalent(const Expression& left, const Expression& right, const Equivalen
   const Expression folded_left = fold_principal_powers(left);
   const Expression folded_right = fold_principal_powers(right);
   if (expr_equal(folded_left, folded_right)) return true;
+  // [R8] Trajetória gaussiana pura: quando AMBOS os lados são literais fechados em Q(i)
+  // (incl. divisões (1+i)/(1-i) que o normalizador polinomial recusa), a decisão é exata
+  // por eval_gauss (dona única num_detail). Um lado só literal não decide: segue o motor.
+  // DEC-13: 0^0 é indeterminado em toda parte — a trajetória gaussiana o avaliaria
+  // como 1; presença de Pow(0,0) em qualquer lado veta o pré-passo.
+  if (!contains_zero_pow_zero(folded_left) && !contains_zero_pow_zero(folded_right)) {
+    if (const auto gl = num_detail::eval_gauss(folded_left)) {
+      if (const auto gr = num_detail::eval_gauss(folded_right))
+        return gl->real_part() == gr->real_part() && gl->imaginary_part() == gr->imaginary_part();
+    }
+  }
   // Hipóteses simples (positive/nonzero) habilitam regras seguras DENTRO do normalizador
   // (ex.: (b^m)^q -> b^(m*q) só com positive(b)); sem elas a mesma pergunta devolve false.
   if (polynomial_equivalence(folded_left, folded_right, query)) return true;

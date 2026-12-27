@@ -1272,7 +1272,7 @@ double numv_fn_2arg_zeta_deriv_error(const NumvTrack& first, const NumvTrack& se
 
 NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind kind) {
       if (kind == FnKind::Beta || kind == FnKind::Binomial || kind == FnKind::ZetaDeriv ||
-          kind == FnKind::PolyGamma) {
+          kind == FnKind::PolyGamma || kind == FnKind::BesselJ || kind == FnKind::BesselY) {
         const NumvStep first = numv_evaluate_node(ast_arg_at(node, 0), ctx);
         if (!first.ok) return first;
         const NumvStep second = numv_evaluate_node(ast_arg_at(node, 1), ctx);
@@ -1306,7 +1306,9 @@ NumvStep numv_evaluate_fn_2arg(const Expression& node, NumvContext& ctx, FnKind 
             out.method = "folha_digitada_2arg";
             return numv_step_ok(out);
           }
-          case FnKind::Binomial: {
+          case FnKind::Binomial:
+          case FnKind::BesselJ:
+          case FnKind::BesselY: {
             NumvTrack out;
             out.exact_ok = false;
             out.approx_ok = true;

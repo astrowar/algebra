@@ -72,7 +72,7 @@ SYMMATH_API NIntegrationResult n_integrate_black_box(
  * @details Integra numericamente o integrando ao longo de um contorno no plano complexo.
  * @param waypoints vértices do contorno; repete o primeiro para fechar o laço.
  * @return Aproximação complexa do valor da integral ao longo do contorno.
- * @note Atualmente devolve ComplexApproximation vazio, pois a avaliação complexa no núcleo é ausência declarada.
+ * @note Fatia R6b: integrandos racionais P(z)/Q(z) com coeficientes em Q(i) sobre polígono simples fechado devolvem 2πi·ΣRes (Estimated; zero exato Rigorous quando ΣRes=0). Fora da fatia (denominador não fatorável em Q(i), polo na borda, integrando não-racional) devolve ComplexApproximation vazio — ausência, nunca palpite.
  */
 SYMMATH_API ComplexApproximation n_integrate_contour(const Expression& integrand,
                                                     const Expression& variable,

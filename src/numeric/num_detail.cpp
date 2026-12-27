@@ -770,8 +770,128 @@ FnDigitization fn_double_2arg_polygamma(double a, double b) {
       return FnDigitization{FnDigitization::Status::Value, *value};
 }
 
+// --- Bessel J/Y [C-F20] -----------------------------------------------------
+// J_nu(x) = sum_m (-1)^m (x/2)^{2m+nu} / (m! Gamma(m+nu+1)), recorrencia de
+// termos t_{m+1} = -t_m * (x/2)^2 / ((m+1)(m+nu+1)) (mesma disciplina de
+// si_taylor/ei_series: teto de termos, parada por termo relativo). Fatia
+// declarada: |x| <= 15, |nu| <= 20 (inteiro) ou nu nao-inteiro qualquer com
+// Gamma(nu+1) finito; fora disso Unsupported (cancelamento de series de
+// potencias para |x| grande nao e coberto — ausencia honesta, nunca valor
+// duvidoso). Ordem inteira negativa usa J_{-n}=(-1)^n J_n.
+// Nucleo da serie para x > 0 (nu qualquer com Gamma(nu+1) finito).
+std::optional<double> bessel_j_series_positive(double nu, double x) {
+  const double gamma_nu1 = std::tgamma(nu + 1.0);
+  if (!std::isfinite(gamma_nu1) || gamma_nu1 == 0.0) return std::nullopt;
+  double term = std::pow(x / 2.0, nu) / gamma_nu1;
+  double sum = term;
+  for (int m = 0; m < 200; ++m) {
+    term = -term * (x / 2.0) * (x / 2.0) / (static_cast<double>(m + 1) * (static_cast<double>(m) + nu + 1.0));
+    sum += term;
+    if (std::fabs(term) < 1e-16 * (1.0 + std::fabs(sum))) return sum;
+  }
+  return std::nullopt;
+}
+
+std::optional<double> bessel_j_series(double nu, double x) {
+  if (!std::isfinite(nu) || !std::isfinite(x) || std::fabs(x) > 15.0) return std::nullopt;
+  if (nu == std::floor(nu)) {
+    if (nu < -20.0 || nu > 20.0) return std::nullopt;
+    const long long n = static_cast<long long>(nu);
+    if (x == 0.0) return n == 0 ? std::optional<double>(1.0) : std::optional<double>(0.0);
+    const long long m = n < 0 ? -n : n;  // J_{-m}(x)=(-1)^m J_m(x); J_m(-x)=(-1)^m J_m(x)
+    const auto base = bessel_j_series_positive(static_cast<double>(m), x < 0.0 ? -x : x);
+    if (!base) return std::nullopt;
+    const bool odd = (m % 2 != 0);
+    const bool flip = odd && (n < 0 || x < 0.0);
+    return flip ? std::optional<double>(-*base) : base;
+  }
+  if (x == 0.0) return nu > 0.0 ? std::optional<double>(0.0) : std::nullopt;
+  if (x < 0.0) return std::nullopt;  // nu nao-inteiro: J_nu(-x) e complexo
+  return bessel_j_series_positive(nu, x);
+}
+
+// Y_n inteiro n >= 0, x > 0. Sementes Y_0/Y_1 por series de potencias com
+// numeros harmonicos (DLMF 10.8.2):
+//   Y_0(x) = (2/pi)(ln(x/2)+gamma) J_0(x)
+//            + (2/pi) sum_{m>=1} (-1)^{m-1} H_m (x/2)^{2m} / (m!^2)
+//   Y_1(x) = -Y_0'(x) = -(2/pi)(J_0(x)/x) + (2/pi)(ln(x/2)+gamma) J_1(x)
+//            - (2/pi) sum_{m>=1} (-1)^{m-1} H_m * m (x/2)^{2m-1} / (m!^2)
+// (gamma = -psi(1); H_m harmonico). Ordens n>=2 pela recorrencia de tres
+// termos Y_{k+1} = (2k/x) Y_k - Y_{k-1} (ascendente, estavel para Y).
+// Verificado contra mpmath: Y_0(1), Y_1(1), Y_0(2), Y_1(2), Y_2(1).
+std::optional<double> bessel_y_integer_series(long long n, double x) {
+  if (n < 0 || n > 20 || !(x > 0.0) || x > 15.0 || !std::isfinite(x)) return std::nullopt;
+  const auto j0 = bessel_j_series_positive(0.0, x);
+  const auto j1 = bessel_j_series_positive(1.0, x);
+  if (!j0 || !j1) return std::nullopt;
+  const double gamma_euler = -digamma_real(1.0).value_or(0.5772156649015328606);
+  const double log_term = std::log(x / 2.0) + gamma_euler;
+  double y0_series = 0.0;   // sum_{m>=1} (-1)^{m-1} H_m (x/2)^{2m} / (m!^2)
+  double y1_series = 0.0;   // derivada da mesma soma (fator m e expoente 2m-1)
+  double harmonic = 0.0;    // H_m acumulado
+  double power = (x / 2.0) * (x / 2.0);  // (x/2)^2
+  double factorial_sq = 1.0;            // (m!)^2
+  for (long long m = 1; m <= 200; ++m) {
+    harmonic += 1.0 / static_cast<double>(m);
+    factorial_sq *= static_cast<double>(m) * static_cast<double>(m);
+    const double sign = (m % 2 != 0) ? 1.0 : -1.0;  // (-1)^{m-1}
+    const double t0 = sign * harmonic * power / factorial_sq;
+    y0_series += t0;
+    y1_series += sign * harmonic * static_cast<double>(m) * (power / (x / 2.0)) / factorial_sq;
+    if (std::fabs(t0) < 1e-17 * (1.0 + std::fabs(y0_series))) break;
+    if (m == 200) return std::nullopt;
+    power *= (x / 2.0) * (x / 2.0);
+  }
+  const double y0 = (2.0 / M_PI) * log_term * *j0 + (2.0 / M_PI) * y0_series;
+  const double y1 = -(2.0 / M_PI) * (*j0 / x) + (2.0 / M_PI) * log_term * *j1 -
+                    (2.0 / M_PI) * y1_series;
+  if (!std::isfinite(y0) || !std::isfinite(y1)) return std::nullopt;
+  if (n == 0) return std::optional<double>(y0);
+  if (n == 1) return std::optional<double>(y1);
+  double prev = y0, current = y1;
+  for (long long k = 1; k < n; ++k) {
+    const double next = (2.0 * static_cast<double>(k) / x) * current - prev;
+    if (!std::isfinite(next)) return std::nullopt;
+    prev = current;
+    current = next;
+  }
+  return std::optional<double>(current);
+}
+
+FnDigitization fn_double_2arg_bessel_j(double nu, double x) {
+  if (!std::isfinite(nu) || !std::isfinite(x)) return FnDigitization{FnDigitization::Status::DomainError};
+  const auto value = bessel_j_series(nu, x);
+  if (!value) {
+    const bool outside = std::fabs(x) > 15.0 || (nu == std::floor(nu) && (nu < -20.0 || nu > 20.0));
+    return FnDigitization{outside ? FnDigitization::Status::Unsupported : FnDigitization::Status::DomainError};
+  }
+  return FnDigitization{FnDigitization::Status::Value, *value};
+}
+
+FnDigitization fn_double_2arg_bessel_y(double nu, double x) {
+  if (!std::isfinite(nu) || !std::isfinite(x) || x <= 0.0)
+    return FnDigitization{FnDigitization::Status::DomainError};  // Y: dominio real x > 0
+  if (nu == std::floor(nu)) {
+    if (nu < -20.0 || nu > 20.0) return FnDigitization{FnDigitization::Status::Unsupported};
+    const long long n = static_cast<long long>(nu);
+    const auto value = bessel_y_integer_series(n < 0 ? -n : n, x);
+    if (!value) return FnDigitization{FnDigitization::Status::DomainError};
+    return FnDigitization{FnDigitization::Status::Value, (n < 0 && n % 2 != 0) ? -*value : *value};
+  }
+  const double sin_nu_pi = std::sin(M_PI * nu);
+  if (std::fabs(sin_nu_pi) < 1e-12) return FnDigitization{FnDigitization::Status::DomainError};
+  const auto j_plus = bessel_j_series(nu, x);
+  const auto j_minus = bessel_j_series(-nu, x);
+  if (!j_plus || !j_minus) return FnDigitization{FnDigitization::Status::DomainError};
+  const double value = (*j_plus * std::cos(M_PI * nu) - *j_minus) / sin_nu_pi;
+  return std::isfinite(value) ? FnDigitization{FnDigitization::Status::Value, value}
+                              : FnDigitization{FnDigitization::Status::DomainError};
+}
+
 FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
   switch (kind) {
+    case FnKind::BesselJ: return fn_double_2arg_bessel_j(a, b);
+    case FnKind::BesselY: return fn_double_2arg_bessel_y(a, b);
     case FnKind::ZetaDeriv: return fn_double_2arg_zeta_deriv(a, b);
     case FnKind::Beta: return fn_double_2arg_beta(a, b);
     case FnKind::Binomial: return fn_double_2arg_binomial(a, b);
@@ -805,7 +925,7 @@ FnDigitization fn_double_2arg(FnKind kind, double a, double b) {
     case FnKind::Erfi:
     case FnKind::LambertW:
     case FnKind::LambertWm1:
-    
+    case FnKind::Ceiling:
     default: return FnDigitization{FnDigitization::Status::Unsupported};
   
   }

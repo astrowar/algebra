@@ -165,6 +165,18 @@ enum class FnKind {
   // [CEILING] APPEND-ONLY: Ceiling(x) — teto de x (par simétrico de Floor).
   // Dobra de literais racionais no mesmo sítio de Floor (simplify_candidate).
   Ceiling,
+  // [BESSEL] APPEND-ONLY: BesselJ(nu, x) / BesselY(nu, x) — funções de Bessel de
+  // primeira e segunda espécie (2 args: ordem, argumento). Sem derivada simbólica
+  // nesta fatia (fail-closed no fn_catalog: derivar via special_function/EDO);
+  // numérico via série de potências em fn_double_2arg (num_detail) com tetos
+  // nomeados (|x| <= 15, ordem inteira |nu| <= 20 ou nu não-inteiro); numv_eval
+  // herda a digitização. J(0,0)=1, J(nu>0,0)=0; Y definido só para x > 0 real.
+  BesselJ,
+  BesselY,
+  // [CONJ] APPEND-ONLY: Conj(x) — conjugado complexo inerte. Dobra de Q(i) literais /
+  // formas distribuíveis via complex_expand/complex_conjugate; Conj(Conj(x)) involui;
+  // fora disso permanece inerte (nunca palpite). Sem entrada no fn_catalog (sem derivada).
+  Conj,
   // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
   // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
 };
@@ -1285,6 +1297,18 @@ SYMMATH_API Expression gamma(const Expression& x);
  */
 SYMMATH_API Expression beta(const Expression& a, const Expression& b);
 /**
+ * @details Constrói o nó Fn BesselJ(nu, x) sem avaliar (função de Bessel de 1ª espécie).
+ * @param order ordem nu.
+ * @param argument argumento x.
+ */
+SYMMATH_API Expression bessel_j(const Expression& order, const Expression& argument);
+/**
+ * @details Constrói o nó Fn BesselY(nu, x) sem avaliar (função de Bessel de 2ª espécie).
+ * @param order ordem nu.
+ * @param argument argumento x.
+ */
+SYMMATH_API Expression bessel_y(const Expression& order, const Expression& argument);
+/**
  * @details Constrói o nó Fn si sem avaliar.
  * @param x Argumento da função.
  */
@@ -1349,6 +1373,11 @@ SYMMATH_API Expression floor(const Expression& x);
  * @param x Argumento da função.
  */
 SYMMATH_API Expression ceiling(const Expression& x);
+/**
+ * @details Constrói o nó Fn Conj sem avaliar (conjugado complexo inerte; ver FnKind::Conj).
+ * @param x Argumento da função.
+ */
+SYMMATH_API Expression conj(const Expression& x);
 /**
  * @details Constrói o nó Fn sign sem avaliar.
  * @param x Argumento da função.

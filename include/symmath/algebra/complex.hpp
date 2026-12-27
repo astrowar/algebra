@@ -27,7 +27,7 @@ SYMMATH_API Expression complex_expand(const Expression& expression, const Assump
 /**
  * @details Conjuga um complexo literal em Q(i) invertendo o sinal da parte imaginária.
  * @param value Valor conjugado.
- * @return Conjugado quando a forma é literal ou distribui sobre soma, produto ou potência inteira de operandos redutíveis; nullopt fora desse alcance.
+ * @return Conjugado quando a forma é literal ou distribui sobre soma, produto ou potência inteira de operandos redutíveis (ou Conj(x), que involui em x); nullopt fora desse alcance — a representação inerte é o nó Conj via conj().
  */
 SYMMATH_API std::optional<Expression> complex_conjugate(const Expression& value);
 /**

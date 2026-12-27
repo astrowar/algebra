@@ -315,6 +315,11 @@ std::optional<Expression> reduce_node(const Expression& node) {
     case NodeFamily::Functional:
       switch (static_cast<FunctionalNodeType>(node.type().subtype)) {
         case FunctionalNodeType::Fn:
+          // [R13] Conj(arg): fold via complex_conjugate (Q(i) literal/distributable, involution);
+          // nullopt keeps the inert Conj node built by walk() (symbolic argument, no guess).
+          if (node.fn_kind() == FnKind::Conj && ast_arg_count(node) == 1)
+            return complex_conjugate(ast_arg_at(node, 0));
+          break;
         case FunctionalNodeType::Lambda:
         case FunctionalNodeType::Apply:
         case FunctionalNodeType::Count: break;
@@ -486,6 +491,9 @@ Expression complex_expand(const Expression& expression, const Assumptions&) {
  */
 std::optional<Expression> complex_conjugate(const Expression& value) {
   if (value.is_null()) return std::nullopt;
+  // [R13] Conj(x) involui: conj(Conj(x)) = x.
+  if (value.type() == identity_of(FunctionalNodeType::Fn) && value.fn_kind() == FnKind::Conj &&
+      ast_arg_count(value) == 1) return ast_arg_at(value, 0);
   if (auto literal = lit_of(value))
     return canonical_c(LitC{literal->re, canon_rat_neg(literal->im)});
   if (is_complex_number(value)) {
@@ -505,7 +513,7 @@ std::optional<Expression> complex_conjugate(const Expression& value) {
     if (!base) return std::nullopt;
     return make_pow(*base, ast_arg_at(value, 1));
   }
-  return std::nullopt;   // ausência honesta: sem representação de conj inerte na AST
+  return std::nullopt;   // ausência honesta: símbolo livre segue sem redução (a representação inerte é conj(), não uma redução de complex_conjugate)
 }
 
 /**

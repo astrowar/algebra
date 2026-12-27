@@ -111,7 +111,7 @@ struct OdeEventsOutcome {
  * @details Localiza cruzamentos de eventos ao longo da solução do sistema.
  * @param events condições de evento monitoradas.
  * @return OdeEventsOutcome com cruzamentos quando medidos, ou ausência nomeada.
- * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "no_event_detection_hook", pois ainda não há gancho de detecção.
+ * @note Entrada malformada devolve InvalidArgument com um destes literais (mesma ordem de checagem do corpo): "empty_event_list", "null_condition", "direction_out_of_range", "system_without_unknowns" (equações ou unknowns ausentes), "system_without_variable" ou "non_rational_interval_bounds"; entrada bem-formada devolve NotSupported "no_event_detection_hook", pois ainda não há gancho de detecção.
  */
 SYMMATH_API OdeEventsOutcome locate_ode_events(const OdeSystem& system, const OdeRange& range,
                                               const std::vector<OdeEvent>& events);

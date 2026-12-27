@@ -281,7 +281,14 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           // [ZETA-DERIV] append-only: zeta_deriv(k, s) via make_fn (fábrica em sum_product).
           {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})},
           // [ERFI] append-only: Erfi(x) via make_fn (primitiva de e^{x^2}, commit 5e0fdad3).
-          {FnKind::Erfi, make_fn(FnKind::Erfi, {x})}};
+          {FnKind::Erfi, make_fn(FnKind::Erfi, {x})},
+          // [CEILING] append-only: Ceiling(x) via make_fn (par de Floor).
+          {FnKind::Ceiling, make_fn(FnKind::Ceiling, {x})},
+          // [BESSEL] append-only: BesselJ(nu, x)/BesselY(nu, x) via fábricas.
+          {FnKind::BesselJ, bessel_j(N(1), x)},
+          {FnKind::BesselY, bessel_y(N(1), x)},
+          // [CONJ] append-only: Conj(x) inerte via fábrica conj.
+          {FnKind::Conj, conj(x)}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -299,7 +306,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // [ZETA-DERIV] fim do catálogo FnKind
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Conj); ++k) {   // [CONJ] fim do catálogo FnKind
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

@@ -82,6 +82,12 @@ void suite_ode_families_exact_differential() {
     OdeExactSpec same_variable{Y(), X(), X(), X()};
     check(ode_solve_exact_differential(same_variable).failure == FailureKind::InvalidArgument,
           "[CONTRACT] duas variaveis identicas recusa InvalidArgument");
+    // [OAD-107] M ≡ N ≡ 0: 0·dx+0·dy=0 nao tem familia F=C informativa (qualquer superficie
+    // satisfaz) — recusa nomeada, nunca (0 = C#1) com failure=None.
+    OdeExactSpec zero_field{number(0), number(0), Expression(), Expression()};
+    const SymbolicOdeResult zero_result = ode_solve_exact_differential(zero_field);
+    check(zero_result.failure == FailureKind::InvalidArgument && zero_result.family.is_null(),
+          "[OAD-107] M=N=0 recusa InvalidArgument sem familia (nao publica (0 = C#1))");
   });
 }
 
@@ -282,6 +288,20 @@ void suite_ode_families_power_series() {
     OdePowerSeriesSpec too_small{{number(1)}, Expression(), Expression(), 4, std::vector<Expression>{}};
     check(ode_solve_power_series(too_small).failure == FailureKind::InvalidArgument,
           "[CONTRACT] menos de dois coeficientes (ordem < 1) recusa InvalidArgument");
+  });
+
+  run([] {
+    // [OAD-106] terms == ordem: nenhuma derivada >= ordem foi gerada pela recorrencia, logo o
+    // laco de re-conferencia e vazio. recurrence_verified=false DELIBERADO (nada conferido),
+    // com failure=None e serie presente — nao um `true` vacuo, nao uma recusa.
+    OdePowerSeriesSpec vacuous{{number(1), number(1)}, Expression(), Expression(), 1,
+                               std::vector<Expression>{number(2)}};   // y'+y=0, y(0)=2, terms=1
+    const SymbolicSeriesSolution solution = ode_solve_power_series(vacuous);
+    check(solution.failure == FailureKind::None && !solution.series.is_null(),
+          "[OAD-106] y'+y=0 com terms==ordem publica serie sem recusa");
+    check(!solution.recurrence_verified,
+          "[OAD-106] terms<=ordem: recurrence_verified=false por vacuidade declarada (nenhuma "
+          "derivada >= ordem a re-conferir), nao por falha");
   });
 
   run([] {

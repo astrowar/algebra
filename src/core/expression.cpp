@@ -168,13 +168,16 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::LambertWm1: return "Wm1";
     case FnKind::ZetaDeriv: return "zeta_deriv";
     case FnKind::Ceiling: return "ceiling";
+    case FnKind::BesselJ: return "besselj";
+    case FnKind::BesselY: return "bessely";
+    case FnKind::Conj: return "conj";
   }
   return "?";
 }
 
 std::vector<std::string_view> catalog_fn_names() {
   std::vector<std::string_view> names;
-  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {
+  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Conj); ++k) {
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -188,7 +191,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::ZetaDeriv); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
+       k <= static_cast<int>(FnKind::Conj); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }
@@ -994,6 +997,7 @@ SYMMATH_FN(ArcTan, arctan)
 SYMMATH_FN(Erf, erf)
 SYMMATH_FN(Floor, floor)
 SYMMATH_FN(Ceiling, ceiling)
+SYMMATH_FN(Conj, conj)
 SYMMATH_FN(Sign, sign)
 SYMMATH_FN(Sinh, sinh)
 SYMMATH_FN(Cosh, cosh)
@@ -1008,6 +1012,14 @@ SYMMATH_FN(Ei, ei)
 #undef SYMMATH_FN
 
 Expression beta(const Expression& a, const Expression& b) { return make_fn(FnKind::Beta, {a, b}); }
+
+Expression bessel_j(const Expression& order, const Expression& argument) {
+  return make_fn(FnKind::BesselJ, {order, argument});
+}
+
+Expression bessel_y(const Expression& order, const Expression& argument) {
+  return make_fn(FnKind::BesselY, {order, argument});
+}
 
 Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }
 

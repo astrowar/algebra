@@ -218,6 +218,29 @@ void test_complex_conjugado() {
         "CM05: conj((2+i)³·i)=(2-i)³·(-i) (distribuição)");
   check(!complex_conjugate(X()).has_value(), "conj(x) fora do alcance = ausencia");
   check(!complex_abs(X()).has_value(), "|x| fora do alcance = ausencia");
+  // [R13] Nó Conj inerte (append-only FnKind): fábrica constrói sem avaliar; complex_expand
+  // dobra Q(i) literais/distribuíveis e involui Conj(Conj(x)); símbolo livre permanece inerte.
+  check(format(conj(X())) == "conj(x)", "[R13] conj(x) é nó Fn Conj inerte");
+  check(is_equal(complex_expand(conj(cz(3, 4))), cz(3, -4)), "[R13] complex_expand(conj(3+4i)) = 3-4i");
+  check(is_equal(complex_expand(conj(add({number(1), mul({number(2), constant("I")})}))), cz(1, -2)),
+        "[R13] complex_expand(conj(1+2i)) distribui e dobra em 1-2i");
+  check(is_equal(complex_expand(conj(conj(X()))), X()), "[R13] conj(conj(x)) involui em x");
+  check(format(complex_expand(conj(X()))) == "conj(x)", "[R13] complex_expand(conj(x)) permanece inerte");
+  check(is_equal(complex_conjugate(conj(X())), X()), "[R13] complex_conjugate(conj(x)) involui em x");
+  // [R8] equivalent em Q(i) sem expand manual: (1+i)(1-i)=2 e (x+i)(x-i)=x^2+1 já dobram
+  // pelo normalizador (fold_imaginary_exponent); divisão de literais puros fecha pela
+  // trajetória gaussiana em equivalent(). Falso-negativo continua falso.
+  check(equivalent(mul({add({number(1), constant("I")}), add({number(1), mul({number(-1), constant("I")})})}),
+                   number(2)),
+        "[R8] equivalent((1+i)(1-i), 2) sem expand manual");
+  check(equivalent(mul({add({X(), constant("I")}), add({X(), mul({number(-1), constant("I")})})}),
+                   add({pow(X(), number(2)), number(1)})),
+        "[R8] equivalent((x+i)(x-i), x^2+1) em Q(i)[x]");
+  check(equivalent(add({number(1), constant("I")}) / add({number(1), mul({number(-1), constant("I")})}),
+                   constant("I")),
+        "[R8] equivalent((1+i)/(1-i), i) via trajetória gaussiana");
+  check(!equivalent(mul({number(2), constant("I")}), mul({number(-2), constant("I")})),
+        "[R8] 2i != -2i (decisão gaussiana não é sempre-verdade)");
 }
 
 // Módulo exato quando quadrado perfeito e simbólico (definição clássica) quando não; D28: par

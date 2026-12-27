@@ -356,6 +356,41 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
         "[NUMV-2ARG] binomial(10,3) == 120");
   const NumvEvaluated binom_bad = numv_eval(make_fn(FnKind::Binomial, {number(5), number(7)}), 16);
   check(!binom_bad.available, "[NUMV-2ARG] binomial(5,7): k>n ⇒ ausência nomeada");
+  /* [C-F20] BesselJ/BesselY via série de potências (num_detail::fn_double_2arg):
+   * oráculos mpmath dps30. J inteiro/fracionário, J_{-1}=-J_1, pontos em 0,
+   * Y inteiro via digamma e Y_{1/2} via fórmula de conexão. */
+  auto bessel_check = [&](FnKind kind, const Expression& order, const Expression& arg,
+                           double expected, const char* label) {
+    const NumvEvaluated ev = numv_eval(make_fn(kind, {order, arg}), 16);
+    check(ev.available &&
+              std::fabs(ev.value.to_double().value_or(0.0) - expected) <=
+                  std::max(1e-12, ev.absolute_error_bound + 1e-12),
+          label);
+  };
+  bessel_check(FnKind::BesselJ, number(0), number(1), 0.7651976865579666, "[BESSEL] J_0(1) == 0.7651976865579666");
+  bessel_check(FnKind::BesselJ, number(1), number(1), 0.4400505857449335, "[BESSEL] J_1(1) == 0.4400505857449335");
+  bessel_check(FnKind::BesselJ, number(2), number(1), 0.1149034849319005, "[BESSEL] J_2(1) == 0.1149034849319005");
+  bessel_check(FnKind::BesselJ, number(0), number(2), 0.22389077914123562, "[BESSEL] J_0(2) == 0.22389077914123562");
+  bessel_check(FnKind::BesselJ, number(1), number(2), 0.5767248077568736, "[BESSEL] J_1(2) == 0.5767248077568736");
+  bessel_check(FnKind::BesselJ, number(-1), number(1), -0.4400505857449335, "[BESSEL] J_{-1}(1) == -J_1(1)");
+  bessel_check(FnKind::BesselJ, rational(1, 2), number(1), 0.6713967071418039, "[BESSEL] J_{1/2}(1) == sqrt(2/pi)*sin(1)");
+  bessel_check(FnKind::BesselJ, rational(3, 2), number(2), 0.49129377868716273, "[BESSEL] J_{3/2}(2) fracionário");
+  bessel_check(FnKind::BesselJ, number(0), number(0), 1.0, "[BESSEL] J_0(0) == 1");
+  bessel_check(FnKind::BesselJ, number(1), number(0), 0.0, "[BESSEL] J_1(0) == 0");
+  bessel_check(FnKind::BesselY, number(0), number(1), 0.088256964215677, "[BESSEL] Y_0(1) == 0.088256964215677");
+  bessel_check(FnKind::BesselY, number(1), number(1), -0.7812128213002889, "[BESSEL] Y_1(1) == -0.7812128213002889");
+  bessel_check(FnKind::BesselY, number(0), number(2), 0.5103756726497453, "[BESSEL] Y_0(2) == 0.5103756726497453");
+  bessel_check(FnKind::BesselY, number(1), number(2), -0.1070324315409375, "[BESSEL] Y_1(2) == -0.1070324315409375");
+  bessel_check(FnKind::BesselY, rational(1, 2), number(1), -0.4310988680183761, "[BESSEL] Y_{1/2}(1) via conexão");
+  check(!numv_eval(make_fn(FnKind::BesselY, {number(0), number(-1)}), 16).available,
+        "[BESSEL] Y_0(-1): domínio real x>0 ⇒ ausência nomeada");
+  check(!numv_eval(make_fn(FnKind::BesselY, {number(0), number(0)}), 16).available,
+        "[BESSEL] Y_0(0): singularidade logarítmica ⇒ ausência nomeada");
+  check(!numv_eval(make_fn(FnKind::BesselJ, {number(0), number(20)}), 16).available,
+        "[BESSEL] J_0(20): fora do teto |x|<=15 da série ⇒ ausência nomeada");
+  check(bessel_j(number(1), number(2)).fn_kind() == FnKind::BesselJ &&
+            bessel_y(number(1), number(2)).fn_kind() == FnKind::BesselY,
+        "[BESSEL] fábricas bessel_j/bessel_y constroem nós FnKind corretos");
   const NumvEvaluated zeta_2 = numv_eval(make_fn(FnKind::Zeta, {number(2)}), 16);
   check(zeta_2.available &&
             std::fabs(zeta_2.value.to_double().value_or(0.0) - kPiRef * kPiRef / 6.0) <=

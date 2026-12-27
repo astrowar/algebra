@@ -259,6 +259,14 @@ SymbolicOdeResult solve_exact_differential(const OdeExactSpec& spec) {
     result.failure = FailureKind::InvalidArgument;   // dx e dy sobre a MESMA variavel nao e EDO
     return result;
   }
+  // [OAD-107] Campo identicamente nulo (M ≡ N ≡ 0): a equacao degenera em 0·dx+0·dy=0, cuja
+  // solucao e QUALQUER superficie — publicar (0 = C#1) seria verbalmente verdadeiro mas
+  // informacionalmente vazio. Recusa nomeada (InvalidArgument: entrada fora do dominio da
+  // familia exata, como os campos ausentes acima), jamais familia vazia.
+  if (residual_zero(spec.mx) && residual_zero(spec.nx)) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
 
   // Camada 1 — PROVA DA EXATIDAO: ∂M/∂y − ∂N/∂x tem de ser identicamente zero. Sem isso a forma
   // pedida pertence a classe "nao-exata" (fator integrante), declaradamente fora do escopo.
@@ -681,6 +689,10 @@ SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
   solution.terms = spec.terms;
   solution.truncated_at = spec.terms;                   // limite exclusivo (semantica do O(x)^n)
   solution.derivative_values = values;
+  // [OAD-106] terms <= order: o laco de re-conferencia e vazio (nenhuma derivada >= ordem foi
+  // gerada pela recorrencia); `verified` vale vácuo mas nada foi conferido. O `spec.terms > order`
+  // abaixo mantem recurrence_verified=false nesse caso — falso-negativo deliberado e declarado no
+  // header, nunca um `true` vácuo sobre dados iniciais nao re-conferidos.
   solution.recurrence_verified = verified && checked == spec.terms - order && spec.terms > order;
   solution.conditions = Assumptions{};
   if (!verified) {                                     // corpo que nao reproduz seus proprios dados

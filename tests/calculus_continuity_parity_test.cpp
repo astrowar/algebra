@@ -17,6 +17,7 @@
 #include <symmath/calculus/continuity.hpp>
 #include <symmath/calculus/limit.hpp>
 #include <symmath/core/assumptions.hpp>
+#include <symmath/core/constants.hpp>
 
 #include <string>
 
@@ -124,6 +125,87 @@ static int symmath_suite_calculus_continuity_parity() {
     check(osc.from_below.status == LimitStatus::Bounded &&
               osc.from_above.status == LimitStatus::Bounded,
           "sin(1/x): statuses medidos Bounded preservados no diagnostico");
+  });
+
+  scenario("singularities_via_denominador", [&] {
+    auto contains = [](const SingularitiesReport& r, const Expression& point) {
+      for (const Expression& p : r.points) if (expr_equal(p, point)) return true;
+      return false;
+    };
+    SingularitiesReport inv_x = singularities(number(1) / x, x);
+    check(inv_x.complete && inv_x.failure == FailureKind::None && inv_x.points.size() == 1 &&
+              expr_equal(inv_x.points.front(), number(0)),
+          "singularities(1/x, x) == {0} completo");
+    SingularitiesReport poly = singularities(pow(x, number(2)), x);
+    check(poly.complete && poly.points.empty(), "singularities(x^2, x) == {} completo");
+    SingularitiesReport quad = singularities(number(1) / (pow(x, number(2)) - number(1)), x);
+    check(quad.complete && quad.points.size() == 2 && contains(quad, number(1)) &&
+              contains(quad, number(-1)),
+          "singularities(1/(x^2-1), x) == {-1, 1} completo");
+    SingularitiesReport complex_quad =
+        singularities(number(1) / (pow(x, number(2)) + number(1)), x);
+    check(complex_quad.complete && complex_quad.points.size() == 2 &&
+              contains(complex_quad, complex_number(number(0), number(1))) &&
+              contains(complex_quad, complex_number(number(0), number(-1))),
+          "singularities(1/(x^2+1), x) == {i, -i} (dominio Complex)");
+    SingularitiesReport irrational =
+        singularities(number(1) / (pow(x, number(2)) - number(2)), x);
+    check(irrational.complete && irrational.points.size() == 2 &&
+              contains(irrational, pow(number(2), rational(1, 2))) &&
+              contains(irrational, make_mul({number(-1), pow(number(2), rational(1, 2))})),
+          "singularities(1/(x^2-2), x) == {sqrt(2), -sqrt(2)} completo");
+    SingularitiesReport double_pole = singularities(number(1) / pow(x - number(2), number(2)), x);
+    check(double_pole.complete && double_pole.points.size() == 1 &&
+              expr_equal(double_pole.points.front(), number(2)),
+          "singularities(1/(x-2)^2, x) == {2} (raiz dupla deduplicada)");
+    SingularitiesReport removable =
+        singularities((pow(x, number(2)) - number(1)) / (x - number(1)), x);
+    check(removable.complete && contains(removable, number(1)),
+          "singularities((x^2-1)/(x-1), x) inclui buraco removivel 1 (denominador sem gcd)");
+    SingularitiesReport trans = singularities(sin(x), x);
+    check(trans.failure == FailureKind::NotSupported && trans.reason != nullptr &&
+              std::string(trans.reason) == "singularities_not_rational" && trans.points.empty(),
+          "singularities(sin(x), x): recusa nomeada singularities_not_rational");
+    check(singularities(Expression(), x).failure == FailureKind::InvalidArgument,
+          "singularities com f nulo => InvalidArgument");
+  });
+
+  scenario("residuo_escada_de_polos", [&] {
+    auto is_rat = [](const ResidueResult& r, long long num, long long den = 1) {
+      const auto v = r.value.try_rational();
+      return r.resolved() && v && *v == Rational(num, den);
+    };
+    ResidueResult inv_x = residue(number(1) / x, x, number(0));
+    check(is_rat(inv_x, 1) && inv_x.pole_order == 1, "residue(1/x, x, 0) == 1, polo simples");
+    ResidueResult shifted = residue(number(1) / (x - number(1)), x, number(1));
+    check(is_rat(shifted, 1) && shifted.pole_order == 1, "residue(1/(x-1), x, 1) == 1");
+    ResidueResult frac = residue(x / (pow(x, number(2)) - number(1)), x, number(1));
+    check(is_rat(frac, 1, 2) && frac.pole_order == 1, "residue(x/(x^2-1), x, 1) == 1/2");
+    ResidueResult frac_neg = residue(x / (pow(x, number(2)) - number(1)), x, number(-1));
+    check(is_rat(frac_neg, 1, 2), "residue(x/(x^2-1), x, -1) == +1/2 (x/(x-1) em -1)");
+    ResidueResult double_pole = residue(number(1) / pow(x, number(2)), x, number(0));
+    check(is_rat(double_pole, 0) && double_pole.pole_order == 2,
+          "residue(1/x^2, x, 0) == 0, polo duplo (escada m=2)");
+    ResidueResult triple_pole = residue(number(1) / pow(x, number(3)), x, number(0));
+    check(is_rat(triple_pole, 0) && triple_pole.pole_order == 3,
+          "residue(1/x^3, x, 0) == 0, polo triplo (escada m=3)");
+    ResidueResult mixed = residue(number(1) / (pow(x, number(2)) * (x + number(1))), x, number(0));
+    check(is_rat(mixed, -1) && mixed.pole_order == 2,
+          "residue(1/(x^2(x+1)), x, 0) == -1 (polo duplo com termo simples)");
+    ResidueResult exp_pole = residue(exp(x) / x, x, number(0));
+    check(is_rat(exp_pole, 1) && exp_pole.pole_order == 1, "residue(exp(x)/x, x, 0) == 1");
+    ResidueResult regular = residue(sin(x) / x, x, number(0));
+    check(is_rat(regular, 0) && regular.pole_order == 0, "residue(sin(x)/x, x, 0) == 0, regular");
+    ResidueResult above_cap = residue(number(1) / pow(x - number(1), number(5)), x, number(1));
+    check(!above_cap.resolved() && above_cap.reason != nullptr &&
+              std::string(above_cap.reason) == "residue_pole_order_above_cap",
+          "residue(1/(x-1)^5): teto m<=4 => recusa residue_pole_order_above_cap");
+    ResidueResult log_branch = residue(log(x) / x, x, number(0));
+    check(!log_branch.resolved() && log_branch.reason != nullptr &&
+              std::string(log_branch.reason) == "residue_log_not_meromorphic",
+          "residue(log(x)/x): ramo logaritmico => recusa nomeada");
+    check(residue(Expression(), x, number(0)).failure == FailureKind::InvalidArgument,
+          "residue com f nulo => InvalidArgument");
   });
 
   return report("parity/classify_continuity_at validos");

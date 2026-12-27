@@ -418,25 +418,23 @@ void test_oad103_frontier_profundidade_characterization() {
 // ------------------------------------------------------------------------------------------------
 // [OAD-104 / owner ruling option C] CAPACITY channel separated from MATHEMATICAL DIVERGENCE channel.
 //
-// The transcendental pole gate runs BEFORE any read of `principal_value`, so an explicitly requested
-// principal value used to receive `Divergent` for catalog poles where the Cauchy principal value
-// EXISTS (a simple pole at pi/2 whose odd Laurent term cancels under symmetric exclusion).
 // Measured independently in WolframScript kernel 12.3:
 //   Integrate[Tan[x], {x, 0, 8/5}, PrincipalValue -> True]  = Log[-Sec[8/5]]  (converges)
 //   Integrate[Tan[x]^2, {x, 0, 8/5}]                        = IntegralNonElemental/idiv (true divergence)
-// A named capability refusal (Unevaluated + NotSupported) is the honest outcome: the engine has no
-// exact-form coverage for transcendental lattice poles (the wide PV route covers the rational-Q
-// family only). Publishing `Divergent` there would assert non-convergence that is false.
-void test_oad104_pv_transcendental_simple_pole_named_refusal() {
+// [L-DEC-FUT-05] A single simple-pole catalog face now publishes PrincipalValueOnly in log|.| form:
+// -log|cos(8/5)| = log|sec(8/5)| = Log[-Sec[8/5]] (sec(8/5) < 0, hence the absolute value).
+// Publishing `Divergent` there would assert non-convergence that is false.
+void test_dec_fut05_pv_tan_simple_pole() {
   const IntegrationResult r = definite_pv(tan(X()), N(0), rational(8, 5));   // 8/5 > pi/2: interior pole
-  check(!status_is(r, IntegrationStatus::Divergent),
-        "[OAD-104] tan on [0,8/5] with principal_value=true may NOT publish Divergent: WL measures a "
-        "convergent principal value (Log[-Sec[8/5]]) — divergence would be a false claim");
-  check(!status_is(r, IntegrationStatus::Closed) && !r.resolved(),
-        "[OAD-104] the engine still has no exact form for this family: no value is published here");
-  check(r.status == IntegrationStatus::Unevaluated && r.failure == FailureKind::NotSupported,
-        "[OAD-104] typed refusal (Unevaluated + NotSupported): 'principal value requested but "
-        "exact-form coverage requires the rational-Q family' (pv_transcendental_unsupported trace)");
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05] tan on [0,8/5] with principal_value=true publishes PrincipalValueOnly "
+        "(odd Laurent order: log terms cancel under symmetric exclusion)");
+  check_dump(r.value, "mul(-1,log(abs(cos(8/5))))",
+             "[L-DEC-FUT-05] PV(tan) = -log|cos(8/5)| = log|sec(8/5)| = WL Log[-Sec[8/5]]");
+  // Affine argument: PV of tan(2x) on [0,4/5] is the same pole, scaled by 1/2.
+  const IntegrationResult scaled = definite_pv(tan(mul({N(2), X()})), N(0), rational(4, 5));
+  check_dump(scaled.value, "mul(-1/2,log(abs(cos(8/5))))",
+             "[L-DEC-FUT-05] PV(tan(2x)) on [0,4/5] = -(1/2)log|cos(8/5)|");
 }
 
 // Mirror pin, same integrand WITHOUT the flag: the default path keeps its proven `Divergent`
@@ -459,18 +457,35 @@ void test_oad104_pv_even_order_pole_stays_true_divergence() {
         "the principal value itself diverge (WL: idiv) — true claim preserved, not a refusal");
 }
 
-// Reciprocal-family witness (cos^-1 = sec): the zero set of cos is the same odd lattice pi/2+k*pi,
-// so the same rule applies — named capability refusal under the flag, proven divergence without it.
-void test_oad104_pv_reciprocal_cos_family_capacity_refusal() {
+// Reciprocal-family witness (cos^-1 = sec): same odd lattice pi/2+k*pi. PV form
+// log|(1+sin(8/5))/cos(8/5)|: d/du log|(1+sin u)/cos u| = sec u, and (1+sin)/cos = (1+tan(u/2))/(1-tan(u/2))
+// has absolute value equal to WL's Log[1 + 2/(-1 + Tan[4/5])] target (docs/consulta_wolfram_decisoes.md:192+).
+void test_dec_fut05_pv_reciprocal_cos_family() {
   const Expression secant = N(1) / cos(X());
-  const IntegrationResult refused = definite_pv(secant, N(0), rational(8, 5));
-  check(refused.status == IntegrationStatus::Unevaluated
-            && refused.failure == FailureKind::NotSupported && !refused.resolved(),
-        "[OAD-104] 1/cos(x) on [0,8/5] with principal_value=true: simple pole on the pi/2+k*pi lattice "
-        "=> typed capability refusal (same cause as tan, different catalog face)");
+  const IntegrationResult pv = definite_pv(secant, N(0), rational(8, 5));
+  check(status_is(pv, IntegrationStatus::PrincipalValueOnly) && pv.resolved(),
+        "[L-DEC-FUT-05] 1/cos(x) on [0,8/5] with principal_value=true publishes PrincipalValueOnly");
+  check_dump(pv.value, "log(abs(mul(add(1,sin(8/5)),pow(cos(8/5),-1))))",
+             "[L-DEC-FUT-05] PV(sec) = log|(1+sin(8/5))/cos(8/5)| (WL secant form, absolute value)");
   const IntegrationResult divergent = definite(secant, N(0), rational(8, 5));
   check(status_is(divergent, IntegrationStatus::Divergent),
         "[OAD-104] 1/cos(x) without the flag keeps the proven Divergent publication (default intact)");
+}
+
+// csc/cot on {k*pi}: pole at pi inside [1/2,4]; endpoint poles (arg 0) stay Divergent even under PV.
+void test_dec_fut05_pv_csc_cot_and_edge() {
+  const IntegrationResult csc = definite_pv(N(1) / sin(X()), rational(1, 2), N(4));
+  check(status_is(csc, IntegrationStatus::PrincipalValueOnly) && csc.resolved(),
+        "[L-DEC-FUT-05] 1/sin(x) on [1/2,4] (pole at pi) publishes PrincipalValueOnly");
+  check_dump(csc.value,
+             "add(log(abs(mul(add(1,mul(-1,cos(4))),pow(sin(4),-1)))),mul(-1,log(abs(mul(add(1,mul(-1,cos(1/2))),pow(sin(1/2),-1))))))",
+             "[L-DEC-FUT-05] PV(csc) = log|(1-cos 4)/sin 4| - log|(1-cos(1/2))/sin(1/2)|");
+  const IntegrationResult cot = definite_pv(N(1) / tan(X()), rational(1, 2), N(4));
+  check_dump(cot.value, "add(log(abs(sin(4))),mul(-1,log(abs(sin(1/2)))))",
+             "[L-DEC-FUT-05] PV(cot) = log|sin 4| - log|sin(1/2)|");
+  const IntegrationResult edge = definite_pv(N(1) / tan(X()), N(0), N(4));
+  check(status_is(edge, IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05] cot on [0,4]: pole on the lower edge is one-sided log-divergent even under PV");
 }
 
 }  // namespace
@@ -970,6 +985,32 @@ void test_sqcircle_guardas_fora_da_fatia() {
         "SQ-CIRCLE guard: domínio Complex default continua recusando (gate Real é design declarado)");
 }
 
+// [L-ROWS] Characterization pins: the five remaining row_* shortcuts were stub-tested one by one
+// (2026-12-27): stubbing any of them loses a case or changes the published form, so NONE is
+// byte-identical after fusion and all stay. These pins lock the load-bearing forms.
+void test_lrows_five_rows_are_load_bearing() {
+  IntegrateOptions real;
+  real.domain = AntiderivativeDomain::Real;
+  const Expression b = symbol("b");
+  const Expression a = symbol("a");
+  const auto by_nonzero = integrate(N(1) / (pow(X(), 2) + pow(b, 2)), X(),
+                                    Assumptions{nonzero(b)}, real);
+  check_dump(by_nonzero.value, "add(mul(arctan(mul(pow(b,-1),x)),pow(b,-1)),C)",
+             "[L-ROWS] row_atan_symbolic: 1/(x^2+b^2) sob nonzero(b) apenas (stub perde o caso)");
+  const auto radical = integrate(N(1) / (pow(X(), 2) + a), X(), Assumptions{positive(a)}, real);
+  check_dump(radical.value, "add(mul(arctan(mul(pow(a,-1/2),x)),pow(a,-1/2)),C)",
+             "[L-ROWS] row_atan_radical: forma (atan(x/√a))/√a (stub muda a forma)");
+  const auto log_diff = integrate(N(1) / (pow(X(), 2) - a), X(), Assumptions{positive(a)}, real);
+  check_dump(log_diff.value,
+             "add(mul(1/2,pow(a,-1/2),add(log(add(x,mul(-1,pow(a,1/2)))),mul(-1,log(add(x,pow(a,1/2)))))),C)",
+             "[L-ROWS] row_log_difference: 1/(x^2-a) sob positive(a) (stub perde o caso)");
+  const auto transcendental = integrate(N(1) / (constant("pi") + mul({N(2), pow(X(), 2)})), X());
+  check_dump(transcendental.value,
+             "add(mul(pow(mul(2,pi),-1/2),arctan(mul(2,pow(mul(2,pi),-1/2),x))),C)",
+             "[L-ROWS] row_atan_transcendental_coeff: 1/(π+2x^2) via radical único (stub perde o caso)");
+  // row_sqrt_circle is pinned above (test_sqcircle_*); its stub fails 4 checks in math_calculus.
+}
+
 // =================================================================================================
 // [GAMMA-TAIL] cauda exponencial dominante no motor de limites: poly(x)·e^(−k·x), k>0 racional,
 // em +∞ vale 0 (dominância: n aplicações de l'Hôpital reduzem o grau até constante/e^{kx}).
@@ -1239,14 +1280,13 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("oad103_wide_face_sibling_accumulation", test_oad103_wide_face_sibling_accumulation);
   scenario("oad103_frontier_profundidade_characterization",
            test_oad103_frontier_profundidade_characterization);
-  scenario("oad104_pv_transcendental_simple_pole_named_refusal",
-           test_oad104_pv_transcendental_simple_pole_named_refusal);
+  scenario("dec_fut05_pv_tan_simple_pole", test_dec_fut05_pv_tan_simple_pole);
   scenario("oad104_default_without_pv_stays_proven_divergent",
            test_oad104_default_without_pv_stays_proven_divergent);
   scenario("oad104_pv_even_order_pole_stays_true_divergence",
            test_oad104_pv_even_order_pole_stays_true_divergence);
-  scenario("oad104_pv_reciprocal_cos_family_capacity_refusal",
-           test_oad104_pv_reciprocal_cos_family_capacity_refusal);
+  scenario("dec_fut05_pv_reciprocal_cos_family", test_dec_fut05_pv_reciprocal_cos_family);
+  scenario("dec_fut05_pv_csc_cot_and_edge", test_dec_fut05_pv_csc_cot_and_edge);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",
@@ -1274,6 +1314,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("sqcircle_indefinida_real_fecha", test_sqcircle_indefinida_real_fecha);
   scenario("sqcircle_definida_quarto_de_circulo", test_sqcircle_definida_quarto_de_circulo);
   scenario("sqcircle_guardas_fora_da_fatia", test_sqcircle_guardas_fora_da_fatia);
+  scenario("lrows_five_rows_are_load_bearing", test_lrows_five_rows_are_load_bearing);
   scenario("gammatail_limite_domancia", test_gammatail_limite_domancia);
   scenario("erf_indefinida_gaussiana", test_erf_indefinida_gaussiana);
   scenario("erf_meia_reta_gaussiana", test_erf_meia_reta_gaussiana);

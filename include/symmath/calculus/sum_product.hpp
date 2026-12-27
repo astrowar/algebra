@@ -264,4 +264,58 @@ SYMMATH_API const char* convergence_verdict_name(ConvergenceVerdict verdict);
  */
 SYMMATH_API const char* convergence_test_name(ConvergenceTest test);
 
+// --- Diferencas finitas [C-F19] ----------------------------------------------
+// Operador de diferenca Delta_h f(x) = f(x+h) - f(x) (h simbolico ou literal;
+// default h=1). A iteracao e a diferenca de ordem n: Delta_h^n f(x). Fatia
+// declarada: forma FORMAL por substituicao + dobra exata (equivalencia
+// provada por equivalent() nos testes); nenhum valor numerico e publicado.
+// Ordem negativa e entrada invalida (Result com InvalidArgument, espelho de
+// differentiate(..., ordem)); ordem 0 e identidade. Teto local de ordem 64.
+/**
+ * @details Diferenca finita de primeira ordem Delta_step f(x) = f(x+step) - f(x).
+ * @return Expressao produzida pela operação; nula para operando nulo.
+ */
+SYMMATH_API Expression finite_difference(const Expression& f, const Expression& variable,
+                                         const Expression& step = number(1));
+/**
+ * @details Diferenca finita de ordem `order`: Delta_step^order f(x) (0 = identidade).
+ * @return Result com a diferenca, ou Error InvalidArgument para ordem negativa/nula.
+ */
+SYMMATH_API Result<Expression> finite_difference(const Expression& f, const Expression& variable,
+                                                 const Expression& step, long long order);
+
+// --- Gosper/Guess [C-F19] — recusas nomeadas (residual L) --------------------
+// Gosper (soma indefinida hipergeometrica com certificado polinomial) e Guess
+// (adivinhacao de recorrencia/forma fechada a partir de valores) sao fatias
+// L separadas: a deteccao telescopica existente vive em evaluate_sum/
+// evaluate_product, mas nenhum certificado de Gosper e publicado aqui.
+// Estas faces existem para nomear a ausencia: nunca publicam valor.
+struct GosperOutcome {
+  Expression value;  // sempre nula nesta fatia
+  FailureKind failure = FailureKind::NotSupported;
+  const char* reason = "gosper_outside_slice";
+
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
+};
+
+/**
+ * @details Gosper sobre o termo `term` em `index` — recusa nomeada `gosper_outside_slice` (residual L).
+ * @return GosperOutcome produzido pela operação; nunca publica valor.
+ */
+SYMMATH_API GosperOutcome gosper(const Expression& term, const Expression& index);
+
+struct GuessOutcome {
+  Expression value;  // sempre nula nesta fatia
+  FailureKind failure = FailureKind::NotSupported;
+  const char* reason = "guess_outside_slice";
+
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
+};
+
+/**
+ * @details Guess sobre o termo `term` em `index` — recusa nomeada `guess_outside_slice` (residual L).
+ * @return GuessOutcome produzido pela operação; nunca publica valor.
+ */
+SYMMATH_API GuessOutcome guess(const Expression& term, const Expression& index);
+
 }  // namespace symmath

@@ -22,6 +22,8 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/failure.hpp"
 
+#include <vector>
+
 namespace symmath {
 
 enum class ContinuityClass { Continuous, Removable, Jump, Infinite, Oscillatory, Undetermined };
@@ -59,5 +61,54 @@ struct ContinuityReport {
 SYMMATH_API ContinuityReport classify_continuity_at(const Expression& f,
                                                     const Expression& variable,
                                                     const Expression& point);
+
+// --- Singularidades [C-F19] ---------------------------------------------------
+// Fatia declarada: f racional univariada em `variable`. As singularidades
+// publicadas sao as raizes do denominador (forma racional canonica de
+// split_rat, sem reducao por gcd: inclui buracos removiveis, onde o
+// denominador tambem se anula). Raizes via `solve` (dominio Complex,
+// Complete, Auto): `complete` so e true com status Complete e sem falha;
+// fora da familia racional => recusa nomeada `singularities_not_rational`
+// (ex.: tan(x), log(x), exp(x) — polos transcendentais fora desta fatia).
+struct SingularitiesReport {
+  std::vector<Expression> points;   // raizes do denominador (vazio = nenhuma, se complete)
+  bool complete = false;            // conjunto provadamente completo (solve Complete)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;     // motivo nomeado quando houver recusa
+
+  SYMMATH_API bool resolved() const { return complete && failure == FailureKind::None; }
+};
+
+/**
+ * @details Singularidades de f em `variable` (raizes do denominador, via solve).
+ * @return SingularitiesReport produzido pela operação.
+ */
+SYMMATH_API SingularitiesReport singularities(const Expression& f, const Expression& variable);
+
+// --- Residuos [C-F20] ---------------------------------------------------------
+// Resíduo de f em `point`: coeficiente de (x-point)^{-1} no desenvolvimento
+// de Laurent. Fatia declarada: escada de polos de ordem m=1..4 sobre o motor
+// de limites existente: Res = (1/(m-1)!) * lim_{x->point} d^{m-1}/dx^{m-1}
+// [(x-point)^m f(x)] — o primeiro m cujo limite existe e finito e a ordem
+// do polo (limite divergente em m-1 prova ordem >= m). Limite Unknown/
+// Bounded => recusa nomeada (nunca palpite); ordem > 4 =>
+// `residue_pole_order_above_cap`. n_integrate_contour devolve vazio hoje
+// (avaliacao complexa declarada ausente), por isso a rota e a escada de
+// limites, nao contorno.
+struct ResidueResult {
+  Expression value;                 // nulo = nao computado (ausencia nomeada)
+  FailureKind failure = FailureKind::NotSupported;
+  const char* reason = nullptr;
+  unsigned pole_order = 0;          // ordem do polo quando valor publicado (0 = regular)
+
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
+};
+
+/**
+ * @details Resíduo de f em `point` (escada de polos m=1..4 via limit/differentiate).
+ * @return ResidueResult produzido pela operação.
+ */
+SYMMATH_API ResidueResult residue(const Expression& f, const Expression& variable,
+                                  const Expression& point);
 
 }  // namespace symmath

@@ -251,7 +251,7 @@ struct SymbolicSeriesSolution {
   long long terms = 0;                     // termos efetivamente publicados
   long long truncated_at = 0;              // primeiro expoente OMITIDO (limite exclusivo)
   std::vector<Expression> derivative_values;   // y^(k)(x₀) usados na construcao, k = 0..terms−1
-  bool recurrence_verified = false;        // true ⇔ toda derivada >= ordem foi re-conferida
+  bool recurrence_verified = false;        // true ⇔ >=1 derivada >= ordem foi re-conferida E todas o foram; terms <= ordem é vazio por construção (nenhuma derivada >= ordem a re-conferir) => false com failure=None, nunca um `true` vácuo
   Assumptions conditions;                  // dominios que viajam (hoje: apenas o proprio corpo)
   FailureKind failure = FailureKind::None;
 };

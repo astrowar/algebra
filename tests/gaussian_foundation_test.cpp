@@ -16,6 +16,7 @@
 #include "symmath/core/gaussian_value.hpp"
 #include "symmath/core/constants.hpp"
 #include "symmath/core/numeric_value.hpp"
+#include "symmath/numeric/integrate.hpp"
 #include "symmath/numeric/roots.hpp"
 #include "symmath/numeric/value.hpp"
 
@@ -284,6 +285,61 @@ int symmath_suite_gaussian_foundation() {
                     sr.roots[1].re.value == Rational(3) && sr.roots[1].im.value == Rational(2)));
     }
     check(values_ok, "disc quadrado: raízes 2+I e 3+2I exatas");
+  }
+
+  group("r6b_n_integrate_contour_residues");
+  {
+    // [R6b] Residue theorem, exact in Q(i): square [-2,2]^2, CCW. Helpers local:
+    // approx value of a Rational via double (tolerance 1e-6, Estimated bound).
+    const std::vector<Expression> square{
+        complex_number(number(-2), number(-2)), complex_number(number(2), number(-2)),
+        complex_number(number(2), number(2)), complex_number(number(-2), number(2)),
+        complex_number(number(-2), number(-2))};
+    const std::vector<Expression> square_cw{
+        complex_number(number(-2), number(-2)), complex_number(number(-2), number(2)),
+        complex_number(number(2), number(2)), complex_number(number(2), number(-2)),
+        complex_number(number(-2), number(-2))};
+    const double two_pi = 2.0 * std::acos(-1.0);
+    const auto near = [](const Rational& v, double expected) {
+      if (!v.numerator().fits_long_long() || !v.denominator().fits_long_long()) return false;
+      const double got = static_cast<double>(v.numerator().to_long_long()) /
+                         static_cast<double>(v.denominator().to_long_long());
+      return std::fabs(got - expected) < 1e-6;
+    };
+    // ∮ dz/z = 2πi (Res at 0 = 1). re ~ 0, im ~ 2π, Estimated.
+    const ComplexApproximation unit = n_integrate_contour(number(1) / X(), X(), square);
+    check(unit.re.trustworthy() && unit.im.trustworthy() && unit.im.bound == BoundKind::Estimated &&
+              near(unit.im.value, two_pi) && near(unit.re.value, 0.0),
+          "[R6b] ∮ dz/z sobre quadrado CCW = 2πi (Estimated)");
+    // Orientation reverses the sign.
+    const ComplexApproximation reversed = n_integrate_contour(number(1) / X(), X(), square_cw);
+    check(near(reversed.im.value, -two_pi) && near(reversed.re.value, 0.0),
+          "[R6b] quadrado CW inverte o sinal: -2πi");
+    // Gaussian pole: ∮ dz/(z-i) = 2πi (Res at i = 1); ∮ z/(z^2+1) dz = 2πi (Res i + Res -i = 1/2+1/2).
+    const ComplexApproximation gauss_pole =
+        n_integrate_contour(number(1) / make_add({X(), make_mul({number(-1), constant("I")})}), X(), square);
+    check(near(gauss_pole.im.value, two_pi), "[R6b] ∮ dz/(z-i) = 2πi (polo gaussiano)");
+    const ComplexApproximation quad = n_integrate_contour(X() / make_add({make_pow(X(), number(2)), number(1)}), X(), square);
+    check(near(quad.im.value, two_pi) && near(quad.re.value, 0.0), "[R6b] ∮ z/(z^2+1) dz = 2πi");
+    // Double pole with zero residue: ∮ dz/z^2 = 0 EXACTLY (Rigorous, error 0).
+    const ComplexApproximation double_pole = n_integrate_contour(number(1) / make_pow(X(), number(2)), X(), square);
+    check(double_pole.re.exact() && double_pole.im.exact() && double_pole.im.value.is_zero(),
+          "[R6b] ∮ dz/z^2 = 0 Rigorous (resíduo de polo duplo é 0)");
+    // Pole outside the contour: exact zero.
+    const ComplexApproximation outside = n_integrate_contour(number(1) / make_add({X(), number(-3)}), X(), square);
+    check(outside.im.exact() && outside.im.value.is_zero(), "[R6b] polo fora do contorno: integral 0 Rigorous");
+    // Pole ON the contour (z=2 is a vertex): absence, never a guessed value.
+    const ComplexApproximation on_edge = n_integrate_contour(number(1) / make_add({X(), number(-2)}), X(), square);
+    check(!on_edge.re.trustworthy() && !on_edge.im.trustworthy(),
+          "[R6b] polo na borda do contorno: ausência (vazio), não palpite");
+    // Denominator with an irrational (non-Gaussian) root: z^2-2 has poles ±√2 in Q, not Q(i)
+    // as Gaussian rationals? ±√2 are real irrational: factorization over Q(i) fails => absence.
+    const ComplexApproximation irrational =
+        n_integrate_contour(number(1) / make_add({make_pow(X(), number(2)), number(-2)}), X(), square);
+    check(!irrational.im.trustworthy(), "[R6b] denominador com raiz irracional fora de Q(i): ausência");
+    // Non-rational integrand (sin) is outside the slice: absence.
+    const ComplexApproximation trig = n_integrate_contour(make_fn(FnKind::Sin, {X()}), X(), square);
+    check(!trig.im.trustworthy(), "[R6b] integrando trigonométrico fora da fatia racional: ausência");
   }
 
   return report("gaussian_foundation");

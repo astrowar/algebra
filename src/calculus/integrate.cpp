@@ -30,11 +30,12 @@
 //     channel. When options.opts.principal_value == true meets a catalog TRANSCENDENTAL lattice pole, the
 //     transcendental guard no longer short-circuits to `Divergent`: it reads the PARITY of the proven pole
 //     order (calc_integ::transcendental_pole_parity). Odd total order => the Cauchy principal value exists
-//     mathematically but this engine has no exact form for the family (coverage is rational-Q only), so the
-//     typed named refusal Unevaluated + NotSupported is published with the trace cause
-//     'pv_transcendental_unsupported'. Even total order (tan^2, sec^2, tan·sec) => the PV itself diverges,
-//     `Divergent` remains a TRUE claim and is kept. Without the flag every path above is unchanged: the
-//     improper integral at an integer-order pole still publishes its PROVEN Divergent (idiv stays idiv).
+//     mathematically; [L-DEC-FUT-05] a single simple-pole face (tan/cot/sec/csc, affine-rational argument)
+//     now publishes PrincipalValueOnly in log|.| form, other odd forms keep the typed named refusal
+//     Unevaluated + NotSupported with trace cause 'pv_transcendental_unsupported'. Even total order
+//     (tan^2, sec^2, tan·sec) => the PV itself diverges, `Divergent` remains a TRUE claim and is kept.
+//     Without the flag every path above is unchanged: the improper integral at an integer-order pole still
+//     publishes its PROVEN Divergent (idiv stays idiv).
 //     Independent verification (WolframScript kernel 12.3): Integrate[Tan[x],{x,0,8/5},PrincipalValue->True]
 //     = Log[-Sec[8/5]] while Integrate[Tan[x]^2,{x,0,8/5}] stays non-evaluable (idiv) — see docs/audit_ode_cycle.md.
 #include "internal/ast_args.hpp"
@@ -3475,6 +3476,93 @@ std::optional<Expression> tail_minus_edge(const Expression& tail_value,
 
 namespace {
 
+// [L-DEC-FUT-05] PV slice for a SINGLE simple (order-1) catalog face with affine-rational
+// argument u = a*x+b (a != 0). Laurent proof: at each lattice pole the expansion contains only
+// odd powers of 1/(x-c) (tan(c+t)=-cot t; sec(c+t)=-csc t; csc/cot analogously), so under
+// symmetric exclusion the log(e) terms from a log|.| antiderivative cancel locally, exactly as
+// for a simple rational pole — the PV exists and equals the log-absolute antiderivative
+// difference F(b)-F(a) with F' the face (verified by the formulas below; e.g. d/du log|(1+sin u)/cos u|
+// = sec u, d/du log|(1-cos u)/sin u| = csc u). Even orders / products / non-affine arguments
+// stay outside (Undecided or EvenOrderPole, handled by the caller). Endpoint poles on the
+// {k*pi} lattice (argument 0 at a rational bound; the {pi/2+k*pi} lattice never meets Q) are
+// one-sided log divergences: EdgePole -> Divergent, never a PV.
+struct PvTransOutcome { enum class Kind { Unsupported, EdgePole, Value } kind; Expression value; };
+
+PvTransOutcome pv_transcendental_simple(const Expression& expression, const Expression& var,
+                                        const Rational& lower, const Rational& upper) {
+  const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
+  // Match: optional rational scale x (bare Tan | Pow(trig,-1)) — division 1/cos canonicalizes
+  // to Mul(1, Pow(cos,-1)), so a Mul of rationals + exactly one trig face is unwrapped.
+  FnKind face = FnKind::None;   // Tan | Cos^-1(sec) | Sin^-1(csc) | Tan^-1(cot)
+  Expression arg;
+  bool is_reciprocal_pow = false;
+  Rational scale{1};
+  const auto match_face = [&](const Expression& cand, FnKind& out_face, Expression& out_arg,
+                              bool& out_reciprocal) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
+        ast_arg_count(cand) == 1) { out_face = FnKind::Tan; out_arg = ast_arg_at(cand, 0); out_reciprocal = false; return true; }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && *exponent == Rational{-1} &&
+          (base.fn_kind() == FnKind::Cos || base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Tan)) {
+        out_face = base.fn_kind(); out_arg = ast_arg_at(base, 0); out_reciprocal = true; return true;
+      }
+    }
+    return false;
+  };
+  if (match_face(expression, face, arg, is_reciprocal_pow)) {
+    // single face, scale 1
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors; canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    bool saw_face = false;
+    for (const Expression& factor : factors) {
+      if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+      FnKind f; Expression a; bool r;
+      if (!match_face(factor, f, a, r) || saw_face) return unsupported;
+      face = f; arg = a; is_reciprocal_pow = r; saw_face = true;
+    }
+    if (!saw_face) return unsupported;
+  } else return unsupported;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 2) return unsupported;   // affine rational only
+  const Rational slope = (*dense)[1]; const Rational shift = (*dense)[0];
+  if (slope.is_zero()) return unsupported;
+  const Rational arg_lo = canon_rat_add(canon_rat_mul(slope, lower), shift);
+  const Rational arg_hi = canon_rat_add(canon_rat_mul(slope, upper), shift);
+  // Lattice: Cos^-1 (sec) and bare Tan live on {pi/2+k*pi}; Sin^-1 (csc) and Tan^-1 (cot) on {k*pi}.
+  const bool on_even_lattice = (face == FnKind::Sin) || (is_reciprocal_pow && face == FnKind::Tan);
+  if (on_even_lattice && (arg_lo.is_zero() || arg_hi.is_zero()))
+    return PvTransOutcome{PvTransOutcome::Kind::EdgePole, Expression()};
+  const auto fn_at = [&](FnKind kind, const Rational& at) {
+    return make_fn(kind, {canon_rat_expr(at)});
+  };
+  const auto body_at = [&](const Rational& at) -> Expression {
+    if (at.is_zero() && !on_even_lattice) return number(1);   // cos(0)=1 / sec body (1+0)/1=1 (odd lattice only)
+    Expression raw;
+    if (face == FnKind::Tan && !is_reciprocal_pow) raw = fn_at(FnKind::Cos, at);  // tan: F = -(1/a) log|cos u|
+    else if (face == FnKind::Cos)                                           // sec: F = (1/a) log|(1+sin u)/cos u|
+      raw = make_mul({make_add({number(1), fn_at(FnKind::Sin, at)}), make_pow(fn_at(FnKind::Cos, at), number(-1))});
+    else if (face == FnKind::Sin)                                           // csc: F = (1/a) log|(1-cos u)/sin u|
+      raw = make_mul({make_add({number(1), make_mul({number(-1), fn_at(FnKind::Cos, at)})}), make_pow(fn_at(FnKind::Sin, at), number(-1))});
+    else raw = fn_at(FnKind::Sin, at);                                      // cot: F = (1/a) log|sin u| (reciprocal Tan)
+    return fold_exact(raw);   // cos(0)->1, sin(0)->0 etc. at rational bounds
+  };
+  const auto log_abs = [](const Expression& e) {
+    if (const auto v = e.try_rational(); v && *v == Rational{1}) return number(0);   // log|1| = 0 (fold_exact leaves it)
+    return make_fn(FnKind::Log, {make_fn(FnKind::Abs, {e})});
+  };
+  // PV = (sign/a) * (log|body(hi)| - log|body(lo)|), sign=-1 for tan only.
+  Expression diff = make_add({log_abs(body_at(arg_hi)), make_mul({number(-1), log_abs(body_at(arg_lo))})});
+  if (face == FnKind::Tan && !is_reciprocal_pow) diff = make_mul({number(-1), diff});
+  const auto total_scale = canon_rat_div(scale, slope);
+  if (!total_scale) return unsupported;
+  Expression value = *total_scale == Rational{1} ? fold_exact(diff)
+                                                  : fold_exact(make_mul({canon_rat_expr(*total_scale), diff}));
+  return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
+}
+
 /**
  * @details [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de raízes RACIONAIS).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -3506,7 +3594,24 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
         calc_integ::transcendental_pole_parity(expression, var, lower, upper);
     if (parity == calc_integ::TransPoleParity::EvenOrderPole)
       outcome.status = IntegrationStatus::Divergent;   // divergência VERDADEIRA mesmo sob PV: manter
-    else {
+    else if (parity == calc_integ::TransPoleParity::OddOrderPole) {
+      // [L-DEC-FUT-05] Slice verificável: single simple-pole catalog face (tan/cot/sec/csc,
+      // affine-rational argument) publishes PrincipalValueOnly with the log|.| form above;
+      // edge poles stay Divergent; everything else keeps the named capacity refusal.
+      const PvTransOutcome pv = pv_transcendental_simple(expression, var, lower, upper);
+      if (pv.kind == PvTransOutcome::Kind::EdgePole) {
+        outcome.status = IntegrationStatus::Divergent;
+      } else if (pv.kind == PvTransOutcome::Kind::Value) {
+        outcome.status = IntegrationStatus::PrincipalValueOnly;
+        outcome.value = pv.value;
+      } else {
+        TRACE_STEP("integration/oad104_pv_capacity_refusal", expression, Expression(),
+                   "[OAD-104] principal value requested but exact-form coverage requires the rational-Q "
+                   "family (pv_transcendental_unsupported): catalog lattice poles have no exact PV form in "
+                   "this engine - named capability refusal, never a divergence claim about the integrand");
+        outcome = missing(FailureKind::NotSupported);
+      }
+    } else {
       TRACE_STEP("integration/oad104_pv_capacity_refusal", expression, Expression(),
                  "[OAD-104] principal value requested but exact-form coverage requires the rational-Q "
                  "family (pv_transcendental_unsupported): catalog lattice poles have no exact PV form in "
