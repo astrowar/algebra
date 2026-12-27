@@ -1,8 +1,9 @@
 # Falhas conhecidas (estado em 2026-12-26, branch `v2`)
 
-Última medição: `ctest --test-dir build -j10` → **46/48 testes passam**;
-as 2 falhas abaixo são **pré-existentes** (verificadas no HEAD limpo
-`36be544d` via `git stash`, sem as alterações desta sessão).
+Última medição: `ctest --test-dir build -j10` → **48/48 testes passam**
+(verificado após o re-pin KF-1 em `0587f932`). As falhas abaixo foram
+**pré-existentes** (verificadas no HEAD limpo `36be544d` via `git stash`,
+sem as alterações da sessão) e estão fechadas como indicado em cada seção.
 
 ## KF-1 — `math_algebra` (#11) e `math_algebra_rational_reduce` (#12)
 
