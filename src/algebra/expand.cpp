@@ -327,8 +327,14 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
       switch (static_cast<AlgebraicNodeType>(expression.type().subtype)) {
         case AlgebraicNodeType::Add: {
           std::vector<Expression> arguments;
-          for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-            arguments.push_back(combine_powers(ast_arg_at(expression, i), assumptions));
+          bool changed = false;
+          for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+            const Expression arg = ast_arg_at(expression, i);
+            const Expression next = combine_powers(arg, assumptions);
+            changed = changed || next.node() != arg.node();  // identidade do no (nao expr_equal)
+            arguments.push_back(next);
+          }
+          if (!changed) return expression;   // [PERF] sem rebuild quando nada mudou
           return Expression(rebuild_node(expression, arguments, "expand/combine_powers"));
         }
         case AlgebraicNodeType::Pow: {
@@ -344,6 +350,8 @@ Expression combine_powers(const Expression& expression, const Assumptions& assum
             return number(1);
           }
           if (expr_equal(exponent, number(1))) return base;
+          if (base.node() == ast_arg_at(expression, 0).node() && exponent.node() == ast_arg_at(expression, 1).node())
+            return expression;   // [PERF] sem make_pow quando base/expoente intactos
           // Torre só com base interna NÃO-Mul: colapsar (w^e)^m → w^(e·m) com w produto muda a
           // forma que o provador de resíduo (ode_exact::expand_monomials) indexa por base
           // estrutural — medido: Riccati yp=1 perdia a prova (w^(-1)·w^(-1) → w^(-2) distribuído).

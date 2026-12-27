@@ -31,14 +31,21 @@ namespace symmath {
  * @details Conta os operandos diretos de uma expressão.
  * @return Número de operandos diretos; 0 para uma expressão nula.
  */
-std::size_t ast_arg_count(const Expression& expression);
+inline std::size_t ast_arg_count(const Expression& expression) {
+  const NodePtr& node = expression.node();
+  return node ? node->args.size() : 0;
+}
 
 /**
  * @details Devolve o operando direto na posição indicada.
  * @param index Posição do operando entre os operandos diretos.
  * @return Operando na posição `index`, ou uma expressão nula se o receptor ou o índice estiverem ausentes.
  */
-Expression ast_arg_at(const Expression& expression, std::size_t index);
+inline Expression ast_arg_at(const Expression& expression, std::size_t index) {
+  const NodePtr& node = expression.node();
+  if (!node || index >= node->args.size()) return Expression();
+  return Expression(node->args[index]);
+}
 
 /**
  * @details Emite cada nó Symbol encontrado, em ordem de travessia.
