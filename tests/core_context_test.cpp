@@ -255,7 +255,9 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::LambertW, make_fn(FnKind::LambertW, {x})},
           {FnKind::LambertWm1, make_fn(FnKind::LambertWm1, {x})},
           // [ZETA-DERIV] append-only: zeta_deriv(k, s) via make_fn (fábrica em sum_product).
-          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})}};
+          {FnKind::ZetaDeriv, make_fn(FnKind::ZetaDeriv, {N(1), x})},
+          // [ERFI] append-only: Erfi(x) via make_fn (primitiva de e^{x^2}, commit 5e0fdad3).
+          {FnKind::Erfi, make_fn(FnKind::Erfi, {x})}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").

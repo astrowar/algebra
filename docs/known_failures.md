@@ -20,10 +20,13 @@ as 2 falhas abaixo são **pré-existentes** (verificadas no HEAD limpo
   linhas G&R ou `tools/repl_gen_mutate.py` desta sessão (reproduz no HEAD
   limpo). Áreas vizinhas intactas: `algebra_rr_idempotente_e_equivalencia`,
   `algebra_rr_recusas_nomeadas`, `algebra_rr_paridade_norma_matriz`.
-- **Fix (pendente, dono):** re-medir os 4 tamanhos crus na face pública
-  atual e re-pinar os goldens (sem afrouxar os checks de redução
-  `< 256` e `< cru`), ou remover o pin de tamanho cru mantendo os de
-  redução. Não mascarar com `|| true`/`check` relaxado.
+- **Fix (fechado 27/12, exceção do dono):** re-medidos os 4 tamanhos
+  crus na face pública atual (sonda `hessian(G67())`): **641/589/589/628 B**
+  — re-pinados em `tests/algebra_rational_reduce_test.cpp` preservando
+  os reduzidos 135/167/167/135 e os checks `< 256` / `< cru`. Suite lib
+  48/48 verde. Decisão de contrato (re-pin vs remoção do pin cru) fica
+  para revisão calma posterior — o re-pin mantém a caracterização
+  byte-a-byte, apenas com os novos valores medidos.
 
 ## KF-2 — Limitações conhecidas (recusas honestas, não falhas de teste)
 
@@ -40,6 +43,6 @@ as 2 falhas abaixo são **pré-existentes** (verificadas no HEAD limpo
 
 ```bash
 cmake --build build -j10
-ctest --test-dir build -j10            # espera 46/48 (só KF-1)
+ctest --test-dir build -j10            # espera 48/48 (KF-1 e shc024 fechados 27/12)
 ctest --test-dir build -R physics_workflow --output-on-failure
 ```

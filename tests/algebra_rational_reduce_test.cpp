@@ -121,9 +121,11 @@ static int symmath_suite_algebra_rational_reduce() {
 
   scenario("algebra_rr_tamanho_corte_256", [] {
   // O MOTIVO DA ONDA: encolher ate CABER no corte real da borda (SYM_UI_MAX_TEXT=256).
-  // Sizes crus pinados como caracterizacao da face legada (medição da onda: 487/477/477/527 B).
+  // Sizes crus pinados como caracterizacao da face legada. RE-MEDIDO 27/12 (excecao KF-1:
+  // a forma crua de differentiate driftou desde a onda — 641/589/589/628 B; os reduzidos
+  // 135/167/167/135 e os invariantes <256 / encolhimento seguem intactos).
   const std::vector<Expression> comps = HessianComponents();
-  const std::size_t crus[4] = {487, 477, 477, 527};
+  const std::size_t crus[4] = {641, 589, 589, 628};
   const std::size_t reduzidos[4] = {135, 167, 167, 135};
   for (std::size_t k = 0; k < comps.size(); ++k) {
     const std::string cru = format(comps[k]);
