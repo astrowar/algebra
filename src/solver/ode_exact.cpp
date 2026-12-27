@@ -478,7 +478,7 @@ std::optional<Expression> fold_power_tower(const Expression& base, const Express
  * @param exponent expoente inteiro pequeno
  * @return produto das potências dos fatores; nullopt fora do padrão de produto e expoente inteiro até 64.
  */
-std::optional<Expression> distribute_integer_power(const Expression& base,
+std::optional<Expression> distribute_integer_mul_power(const Expression& base,
                                                   const Expression& exponent) {
   if (base.type() != identity_of(AlgebraicNodeType::Mul) || !small_integer_exponent(exponent, 64))
     return std::nullopt;
@@ -561,7 +561,7 @@ Expression normalize_powers(const Expression& expression) {
             return normalize_powers(*split);
           if (auto folded = fold_power_tower(base, exponent))
             return normalize_powers(*folded);
-          if (auto distributed = distribute_integer_power(base, exponent))
+          if (auto distributed = distribute_integer_mul_power(base, exponent))
             return normalize_powers(*distributed);
           return rebuild(identity_of(AlgebraicNodeType::Pow), {base, exponent});
         }
@@ -714,7 +714,7 @@ bool ode_contains_indefinite_integral(const Expression& e) {
  * @param variable variável de integração
  * @return expressão de integral indefinida; nullopt quando o integrando não contém função declarada desconhecida.
  */
-std::optional<Expression> ode_unevaluated_primitive(const Expression& integrand,
+std::optional<Expression> ode_unevaluated_mul_primitive(const Expression& integrand,
                                                     const Expression& variable) {
   if (!ode_contains_custom_function(integrand)) return std::nullopt;
   /* Fator racional fora da integral: intg(-f, x) -> -intg(f, x), intg(2*f, x)
@@ -768,7 +768,7 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
     }
     IntegrationResult step = integrate(current, variable, Assumptions{}, options);
     if (!integrable_step(step)) {
-      if (const auto prim = ode_unevaluated_primitive(current, variable)) {
+      if (const auto prim = ode_unevaluated_mul_primitive(current, variable)) {
         current = *prim;  /* intg(f(x),x) não avaliado: prova por FTC no resíduo abaixo */
         continue;
       }
@@ -852,7 +852,7 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   if (!integrable_step(g_integral)) {
     /* [INDEF-INTEGRAL] gy com função declarada desconhecida: G(y) = intg(1/gy, y)
      * não avaliado (prova dG/dy == 1/gy por FTC em solve_separable). */
-    if (const auto prim = ode_unevaluated_primitive(number(1) / spec.gy, unknown_symbol)) {
+    if (const auto prim = ode_unevaluated_mul_primitive(number(1) / spec.gy, unknown_symbol)) {
       g_integral.value = *prim;
       g_integral.failure = FailureKind::None;
       g_fallback = true;
@@ -870,7 +870,7 @@ bool separable_primitives(const OdeSpec& spec, const Expression& unknown_symbol,
   }
   if (!integrable_step(f_integral)) {
     /* [INDEF-INTEGRAL] fx com função declarada desconhecida: F(x) = intg(fx, x). */
-    if (const auto prim = ode_unevaluated_primitive(spec.fx, variable)) {
+    if (const auto prim = ode_unevaluated_mul_primitive(spec.fx, variable)) {
       f_integral.value = *prim;
       f_integral.failure = FailureKind::None;
       f_fallback = true;
@@ -1095,7 +1095,7 @@ bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
   if (!integrable_step(i_integral)) {
     /* [INDEF-INTEGRAL] p com função declarada desconhecida: I = intg(p, x) não
      * avaliado (prova dI/dx == p por FTC em solve_first_order_linear). */
-    if (const auto prim = ode_unevaluated_primitive(spec.px, variable)) {
+    if (const auto prim = ode_unevaluated_mul_primitive(spec.px, variable)) {
       i_integral.value = *prim;
       i_integral.failure = FailureKind::None;
       i_fallback = true;
@@ -1115,7 +1115,7 @@ bool integrating_primitives(const OdeSpec& spec, const Expression& variable,
   }
   /* [INDEF-INTEGRAL] J sem forma fechada (px/qx com função declarada): preservar
    * J = intg(q·e^I, x) não avaliado — a prova de resíduo fecha por FTC. */
-  if (const auto prim = ode_unevaluated_primitive(raw_integrand, variable)) {
+  if (const auto prim = ode_unevaluated_mul_primitive(raw_integrand, variable)) {
     j_integral.value = *prim;
     j_integral.failure = FailureKind::None;
     return true;
@@ -1218,7 +1218,7 @@ std::optional<std::array<Rational, 3>> depressed_cubic_of(const Expression& poly
  * @details Percorre a árvore coletando subexpressões pow(r, 1/3) distintas (expoente via
  * literal_rational_of); retorna false se o orçamento estourar.
  */
-bool collect_cube_roots(const Expression& expr, std::vector<Expression>& out, unsigned& budget) {
+bool collect_cube_pow_roots(const Expression& expr, std::vector<Expression>& out, unsigned& budget) {
   if (--budget == 0) return false;
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     if (const auto e = detail::literal_rational_of(ast_arg_at(expr, 1)))
@@ -1226,7 +1226,7 @@ bool collect_cube_roots(const Expression& expr, std::vector<Expression>& out, un
         out.push_back(expr);
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (!collect_cube_roots(ast_arg_at(expr, i), out, budget)) return false;
+    if (!collect_cube_pow_roots(ast_arg_at(expr, i), out, budget)) return false;
   return true;
 }
 
@@ -1251,7 +1251,7 @@ bool cardano_root_verified(const Expression& polynomial, const Expression& var,
   const Rational& shift = depressed->at(2);
   std::vector<Expression> cubes;
   unsigned budget = 512;
-  if (!collect_cube_roots(root, cubes, budget) || cubes.size() != 2) return false;
+  if (!collect_cube_pow_roots(root, cubes, budget) || cubes.size() != 2) return false;
   const Expression A = ast_arg_at(cubes[0], 0);
   const Expression B = ast_arg_at(cubes[1], 0);
   if (!expr_equal(full_simplify(make_add({A, B, canon_rat_expr(q)})), number(0))) return false;
@@ -1801,7 +1801,7 @@ bool constant_coeffs_residual_proven(const OdeSpec& spec, const Expression& fami
   {
     std::vector<Expression> cubes;
     unsigned budget = 512;
-    if (collect_cube_roots(family, cubes, budget) && cubes.size() == 2) {
+    if (collect_cube_pow_roots(family, cubes, budget) && cubes.size() == 2) {
       const Expression symbol_r = symbol("r");
       if (const auto depressed = depressed_cubic_of(characteristic_polynomial(spec, symbol_r), symbol_r)) {
         if (cardano_residual_is_zero(residual, ast_arg_at(cubes[0], 0), ast_arg_at(cubes[1], 0),
@@ -2152,7 +2152,7 @@ bool is_unit_power_of(const Expression& term, FnKind kind, Expression& angle) {
  * @param expression expressão a colapsar
  * @return expressão com identidades pitagóricas colapsadas.
  */
-Expression collapse_pythagorean(const Expression& expression) {
+Expression collapse_add_pythagorean(const Expression& expression) {
   if (expression.is_null()) return expression;
   if (expression.type() != identity_of(AlgebraicNodeType::Add)) return expression;
   std::vector<bool> used(ast_arg_count(expression), false);
@@ -2161,7 +2161,7 @@ Expression collapse_pythagorean(const Expression& expression) {
     if (used[i]) continue;
     Expression angle_i;
     if (!is_unit_power_of(ast_arg_at(expression, i), FnKind::Sin, angle_i)) {
-      kept.push_back(collapse_pythagorean(ast_arg_at(expression, i)));
+      kept.push_back(collapse_add_pythagorean(ast_arg_at(expression, i)));
       continue;
     }
     bool paired = false;
@@ -2205,7 +2205,7 @@ struct CleanForcing {
  */
 CleanForcing clean_forcing(const Expression& qx) {
   CleanForcing out;
-  const Expression collapsed = collapse_pythagorean(qx);
+  const Expression collapsed = collapse_add_pythagorean(qx);
   if (!expr_equal(collapsed, qx)) {
     out.ok = true;
     out.candidates.push_back(collapsed);
@@ -2255,7 +2255,7 @@ VariationPrimitives variation_primitives(const OdeSpec& spec,
   }
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
-  const Expression wronskian = collapse_pythagorean(
+  const Expression wronskian = collapse_add_pythagorean(
       full_simplify(wronskian_of_pair(homogeneous.basis[0], homogeneous.basis[1], variable)));
   for (const Expression& form : forcing.candidates) {
     const IntegrationResult j_first =
@@ -2379,7 +2379,7 @@ HighOrderVariation high_order_variation(const OdeSpec& spec,
   IntegrateOptions options;
   options.constants = ConstantPolicy::None;
   const auto rows = wronskian_rows(homogeneous.basis, variable);
-  const Expression wronskian = collapse_pythagorean(full_simplify(local_determinant(rows)));
+  const Expression wronskian = collapse_add_pythagorean(full_simplify(local_determinant(rows)));
   const CleanForcing forcing = clean_forcing(spec.qx);
   if (!forcing.ok) {
     built.failure = FailureKind::ResourceLimit;   // reescrita sem prova ⇒ ausência tipada
@@ -3246,7 +3246,7 @@ struct SymbolicSquareReadout {
  * @param variable variável independente
  * @return leitura com base e fator racional quando a forma quadrada fecha; ok falso caso contrário.
  */
-SymbolicSquareReadout read_symbolic_square(const Expression& monic_coefficient,
+SymbolicSquareReadout read_symbolic_pow_square(const Expression& monic_coefficient,
                                            const Expression& variable) {
   SymbolicSquareReadout out;
   std::vector<Expression> factors;
@@ -3453,7 +3453,7 @@ SymbolicOdeResult solve_parametric_coefficients(const OdeSpec& spec, const Expre
   for (const Expression& monic : spellings) {
     // Regra 1/2 — quadrado simbólico: c = g·u². g>0 quadrado PERFECTO em Q ⇒ base trig
     // cos/sin(m·u·x); g<0 ⇒ exponencial e^{±m·u·x}. m=√|g| exato (aritmética Integer, sem palpite).
-    const SymbolicSquareReadout square = read_symbolic_square(monic, variable);
+    const SymbolicSquareReadout square = read_symbolic_pow_square(monic, variable);
     if (square.ok) {
       const auto root = detail::exact_sqrt(square.coefficient.is_negative()
                                                ? canon_rat_neg(square.coefficient)

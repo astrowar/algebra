@@ -596,7 +596,7 @@ std::optional<std::pair<long long, GaussianValue>> parse_gaussian_term(
  * @details Lê um polinômio de grau exatamente 2 com coeficientes em Q(i).
  * @return Coeficientes (a, b, c), ou std::nullopt fora do formato.
  */
-std::optional<GaussianQuadratic> gaussian_quadratic_view(const Expression& polynomial,
+std::optional<GaussianQuadratic> gaussian_quadratic_add_view(const Expression& polynomial,
                                                          const Expression& variable) {
   // Add pode vir aninhado (Add(Add(a,b),c) na borda): achata recursivamente.
   std::vector<Expression> terms;
@@ -787,11 +787,11 @@ RootsResult n_roots(const Expression& polynomial, const Expression& variable,
   if (!view) {
     // Fallback Q(i) só para quadráticas com coeficientes gaussianos: Bhaskara
     // em Q(i) (exato ou com cota Rigorous). O caminho racional acima fica intacto.
-    auto quad = gaussian_quadratic_view(polynomial, variable);
+    auto quad = gaussian_quadratic_add_view(polynomial, variable);
     if (!quad) {   // forma não expandida, ex.: (x-(1+I))^2: tenta a forma expandida
       const Expression expanded = expand(polynomial);
       if (!expanded.is_null() && !expr_equal(expanded, polynomial))
-        quad = gaussian_quadratic_view(expanded, variable);
+        quad = gaussian_quadratic_add_view(expanded, variable);
     }
     if (quad) {
       if (const auto outcome = gaussian_quadratic_roots(*quad)) {

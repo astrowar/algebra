@@ -7,6 +7,7 @@
 #include "symmath/calculus/vector_ops.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "internal/ast_args.hpp"
@@ -1206,6 +1207,398 @@ LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
   result.multiplier = multiplier;
   result.objective_value = objective_at_point;
   result.extremum = extremum;
+  result.verified = true;
+  return result;
+}
+
+// --- L-COV residual: Gauss na esfera -------------------------------------------------
+GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field, const Expression& x,
+                                              const Expression& y, const Expression& z,
+                                              const Expression& radius, const Expression& r_var,
+                                              const Expression& phi_var,
+                                              const Expression& theta_var) {
+  GaussTheoremSphereResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || r_var.is_null() || phi_var.is_null() ||
+      theta_var.is_null() || expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) ||
+      expr_equal(x, r_var) || expr_equal(x, phi_var) || expr_equal(x, theta_var) ||
+      expr_equal(y, r_var) || expr_equal(y, phi_var) || expr_equal(y, theta_var) ||
+      expr_equal(z, r_var) || expr_equal(z, phi_var) || expr_equal(z, theta_var) ||
+      expr_equal(r_var, phi_var) || expr_equal(r_var, theta_var) ||
+      expr_equal(phi_var, theta_var)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_sphere_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_sphere_needs_three_components";
+    return result;
+  }
+  const auto radius_value = radius.try_rational();
+  if (!radius_value || radius_value->sign() <= 0) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_sphere_radius_not_positive";
+    return result;
+  }
+  const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!div.ok()) {
+    result.failure = div.failure;
+    result.reason = div.reason;
+    return result;
+  }
+  result.divergence_value = div.value[0];
+  const Expression sin_phi = make_fn(FnKind::Sin, {phi_var});
+  const Expression cos_phi = make_fn(FnKind::Cos, {phi_var});
+  const Expression cos_theta = make_fn(FnKind::Cos, {theta_var});
+  const Expression sin_theta = make_fn(FnKind::Sin, {theta_var});
+  const std::vector<Expression> spherical{
+      make_mul({r_var, sin_phi, cos_theta}), make_mul({r_var, sin_phi, sin_theta}),
+      make_mul({r_var, cos_phi})};
+  const Expression spherical_list = list(spherical);
+  const JacobianResult jac =
+      jacobian(spherical_list, {diff_var(r_var), diff_var(phi_var), diff_var(theta_var)});
+  if (!jac.complete()) {
+    result.failure = jac.failure;
+    result.reason = jac.reason;
+    return result;
+  }
+  const DetResult det = determinant(jac.jacobian);
+  if (det.failure != FailureKind::None || det.value.is_null()) {
+    result.failure = det.failure;
+    return result;
+  }
+  // Prova do fator de volume: det J = r^2*sin(phi) por expand+equivalent.
+  const Expression volume_factor = make_mul({make_pow(r_var, number(2)), sin_phi});
+  if (!equivalent(expand(det.value), expand(volume_factor))) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Replacement> polar_replacements{{x, spherical[0]}, {y, spherical[1]},
+                                                    {z, spherical[2]}};
+  const Expression div_polar = substitute(result.divergence_value, polar_replacements);
+  if (div_polar.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const IntegrationResult volume = integrate_iterated(
+      make_mul({div_polar, volume_factor}),
+      std::vector<IteratedRange>{{r_var, number(0), radius}, {phi_var, number(0), constant("pi")},
+                                 {theta_var, number(0), make_mul({number(2), constant("pi")})}});
+  if (volume.failure != FailureKind::None || volume.value.is_null()) {
+    result.failure = volume.failure;
+    return result;
+  }
+  result.volume_integral = volume.value;
+  // Fluxo: elemento de area = d_phi X x d_theta X avaliado em r=R, por derivadas
+  // formais (produto vetorial construido abaixo), sem fator pre-assumido.
+  std::vector<Expression> d_phi, d_theta;
+  for (const Expression& component : spherical) {
+    const DiffComponentOutcome dp = diff_component(component, DiffVar{phi_var, number(1)});
+    const DiffComponentOutcome dt = diff_component(component, DiffVar{theta_var, number(1)});
+    if (dp.value.is_null() || dt.value.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    d_phi.push_back(dp.value);
+    d_theta.push_back(dt.value);
+  }
+  const auto cross_component = [](const Expression& a, const Expression& b,
+                                  const Expression& c, const Expression& d) {
+    return make_add({make_mul({a, b}), make_mul({number(-1), c, d})});
+  };
+  const std::vector<Expression> cross{
+      cross_component(d_phi[1], d_theta[2], d_phi[2], d_theta[1]),
+      cross_component(d_phi[2], d_theta[0], d_phi[0], d_theta[2]),
+      cross_component(d_phi[0], d_theta[1], d_phi[1], d_theta[0])};
+  const std::vector<Replacement> at_radius{{r_var, radius}};
+  Expression flux_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression f_on = substitute(ast_arg_at(field, static_cast<long long>(i)),
+                                       polar_replacements);
+    const Expression cross_on = substitute(cross[i], at_radius);
+    if (f_on.is_null() || cross_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    // F esta em coordenadas cartesianas; o elemento de area ja esta em r=R,
+    // mas F precisa ser avaliado na esfera (r=R) e nao em r generico.
+    const Expression f_on_sphere = substitute(f_on, at_radius);
+    if (f_on_sphere.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({f_on_sphere, cross_on});
+    flux_integrand = flux_integrand.is_null() ? term : make_add({flux_integrand, term});
+  }
+  const IntegrationResult flux = integrate_iterated(
+      flux_integrand,
+      std::vector<IteratedRange>{{phi_var, number(0), constant("pi")},
+                                 {theta_var, number(0), make_mul({number(2), constant("pi")})}});
+  if (flux.failure != FailureKind::None || flux.value.is_null()) {
+    result.failure = flux.failure;
+    return result;
+  }
+  result.flux = flux.value;
+  result.verified = equivalent(expand(result.volume_integral), expand(result.flux));
+  return result;
+}
+
+namespace {
+
+// Integral de linha 3D: F.(dr/ds) sobre curva parametrizada (integrate_definite 1-D).
+IntegrationResult line_integral_3d(const Expression& field, const Expression& curve,
+                                   const Expression& x, const Expression& y,
+                                   const Expression& z, const Expression& parameter,
+                                   const Expression& lower, const Expression& upper) {
+  Expression integrand;
+  const std::vector<Expression> vars{x, y, z};
+  for (std::size_t i = 0; i < 3; ++i) {
+    const DiffComponentOutcome d = diff_component(ast_arg_at(curve, static_cast<long long>(i)),
+                                                  DiffVar{parameter, number(1)});
+    if (d.value.is_null()) return IntegrationResult{};
+    const std::vector<Replacement> replacements{{x, ast_arg_at(curve, 0)},
+                                                {y, ast_arg_at(curve, 1)},
+                                                {z, ast_arg_at(curve, 2)}};
+    const Expression f_on = substitute(ast_arg_at(field, static_cast<long long>(i)), replacements);
+    if (f_on.is_null()) return IntegrationResult{};
+    const Expression term = make_mul({f_on, d.value});
+    integrand = integrand.is_null() ? term : make_add({integrand, term});
+  }
+  return integrate_definite(integrand, IteratedRange{parameter, lower, upper});
+}
+
+}  // namespace
+
+// --- L-COV residual: Stokes 3D num triangulo plano -----------------------------------
+StokesTheoremTriangleResult stokes_theorem_triangle(const Expression& field,
+                                                     const Expression& x, const Expression& y,
+                                                     const Expression& z,
+                                                     const Expression& parameter) {
+  StokesTheoremTriangleResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || parameter.is_null() || expr_equal(x, y) ||
+      expr_equal(x, z) || expr_equal(y, z) || expr_equal(x, parameter) ||
+      expr_equal(y, parameter) || expr_equal(z, parameter)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_triangle_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_triangle_needs_three_components";
+    return result;
+  }
+  const VectorFieldOutcome curl_out =
+      curl(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!curl_out.ok()) {
+    result.failure = curl_out.failure;
+    result.reason = curl_out.reason;
+    return result;
+  }
+  result.curl_value = curl_out.value;
+  const Expression one_minus_x =
+      make_add({number(1), make_mul({number(-1), x})});
+  const IntegrationResult surface = integrate_iterated(
+      curl_out.value[2],
+      std::vector<IteratedRange>{{x, number(0), number(1)}, {y, number(0), one_minus_x}});
+  if (surface.failure != FailureKind::None || surface.value.is_null()) {
+    result.failure = surface.failure;
+    return result;
+  }
+  result.surface_integral = surface.value;
+  const Expression zero = number(0), one = number(1);
+  const std::vector<Expression> sides{
+      list({parameter, zero, zero}),
+      list({make_add({one, make_mul({number(-1), parameter})}), parameter, zero}),
+      list({zero, make_add({one, make_mul({number(-1), parameter})}), zero})};
+  Expression circulation;
+  for (const Expression& side : sides) {
+    const IntegrationResult part =
+        line_integral_3d(field, side, x, y, z, parameter, zero, one);
+    if (part.failure != FailureKind::None || part.value.is_null()) {
+      result.failure = part.failure;
+      return result;
+    }
+    circulation = circulation.is_null() ? part.value : make_add({circulation, part.value});
+  }
+  result.circulation = circulation;
+  result.verified = equivalent(expand(result.surface_integral), expand(result.circulation));
+  return result;
+}
+
+namespace {
+
+std::optional<double> rational_to_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    return std::nullopt;
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+// Avalia expressao em (px,py) por substituicao com approximate + n_evaluate.
+std::optional<double> eval_double_at(const Expression& expr, const Expression& x,
+                                     const Expression& y, double px, double py) {
+  const Expression evaluated = n_evaluate(substitute(
+      expr, std::vector<Replacement>{{x, approximate(Numeric{px})},
+                                     {y, approximate(Numeric{py})}}));
+  if (evaluated.is_null()) return std::nullopt;
+  if (const auto payload = evaluated.try_numeric_payload()) return payload;
+  if (const auto rat = evaluated.try_rational()) return rational_to_double(*rat);
+  return std::nullopt;
+}
+
+// Resolve A*d = rhs (3x3) por eliminacao gaussiana com pivoteo parcial.
+bool solve_3x3(const double a[3][3], const double rhs[3], double out[3]) {
+  double m[3][4];
+  for (int i = 0; i < 3; ++i) {
+    for (int j = 0; j < 3; ++j) m[i][j] = a[i][j];
+    m[i][3] = rhs[i];
+  }
+  for (int col = 0; col < 3; ++col) {
+    int pivot = col;
+    for (int r = col + 1; r < 3; ++r)
+      if (std::fabs(m[r][col]) > std::fabs(m[pivot][col])) pivot = r;
+    if (std::fabs(m[pivot][col]) < 1e-14) return false;
+    if (pivot != col)
+      for (int j = col; j < 4; ++j) std::swap(m[pivot][j], m[col][j]);
+    for (int r = col + 1; r < 3; ++r) {
+      const double factor = m[r][col] / m[col][col];
+      for (int j = col; j < 4; ++j) m[r][j] -= factor * m[col][j];
+    }
+  }
+  for (int r = 2; r >= 0; --r) {
+    double sum = m[r][3];
+    for (int j = r + 1; j < 3; ++j) sum -= m[r][j] * out[j];
+    out[r] = sum / m[r][r];
+  }
+  return true;
+}
+
+}  // namespace
+
+// --- L-COV residual: Lagrange nao-linear por Newton ----------------------------------
+LagrangeNewtonResult lagrange_multiplier_newton(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const Expression& x, const Expression& y,
+    const Vector& initial_point, const Expression& initial_multiplier) {
+  LagrangeNewtonResult result;
+  if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
+      x.is_null() || y.is_null() || expr_equal(x, y) || initial_point.size() != 2 ||
+      initial_multiplier.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_newton_needs_two_vars";
+    return result;
+  }
+  const auto target = constraint_value.try_rational();
+  const auto lam0 = initial_multiplier.try_rational();
+  const auto x0 = initial_point[0].try_rational();
+  const auto y0 = initial_point[1].try_rational();
+  if (!target) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_newton_constraint_value_not_rational";
+    return result;
+  }
+  if (!lam0 || !x0 || !y0 || !rational_to_double(*target) || !rational_to_double(*lam0) ||
+      !rational_to_double(*x0) || !rational_to_double(*y0)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_newton_initial_point_not_rational";
+    return result;
+  }
+  const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
+  const GradientResult grad_g = gradient(constraint, {diff_var(x), diff_var(y)});
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  if (!grad_g.complete()) {
+    result.failure = grad_g.failure;
+    result.reason = grad_g.reason;
+    return result;
+  }
+  const HessianResult hess_f = hessian(objective, {diff_var(x), diff_var(y)});
+  const HessianResult hess_g = hessian(constraint, {diff_var(x), diff_var(y)});
+  if (hess_f.failure != FailureKind::None || hess_g.failure != FailureKind::None) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const Expression fx = grad_f.components[0], fy = grad_f.components[1];
+  const Expression gx = grad_g.components[0], gy = grad_g.components[1];
+  const Expression fxx = value_of(hess_f.hessian.at(1, 1)), fxy = value_of(hess_f.hessian.at(1, 2));
+  const Expression fyy = value_of(hess_f.hessian.at(2, 2));
+  const Expression gxx = value_of(hess_g.hessian.at(1, 1)), gxy = value_of(hess_g.hessian.at(1, 2));
+  const Expression gyy = value_of(hess_g.hessian.at(2, 2));
+  double px = *rational_to_double(*x0), py = *rational_to_double(*y0);
+  double lam = *rational_to_double(*lam0);
+  const double c = *rational_to_double(*target);
+  bool converged = false;
+  for (long long iteration = 1; iteration <= 50; ++iteration) {
+    const auto fxv = eval_double_at(fx, x, y, px, py);
+    const auto fyv = eval_double_at(fy, x, y, px, py);
+    const auto gxv = eval_double_at(gx, x, y, px, py);
+    const auto gyv = eval_double_at(gy, x, y, px, py);
+    const auto gv = eval_double_at(constraint, x, y, px, py);
+    if (!fxv || !fyv || !gxv || !gyv || !gv) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const double residual[3] = {*fxv - lam * *gxv, *fyv - lam * *gyv, *gv - c};
+    if (std::fabs(residual[0]) < 1e-12 && std::fabs(residual[1]) < 1e-12 &&
+        std::fabs(residual[2]) < 1e-12) {
+      converged = true;
+      result.iterations = iteration - 1;
+      break;
+    }
+    const auto fxxv = eval_double_at(fxx, x, y, px, py);
+    const auto fxyv = eval_double_at(fxy, x, y, px, py);
+    const auto fyyv = eval_double_at(fyy, x, y, px, py);
+    const auto gxxv = eval_double_at(gxx, x, y, px, py);
+    const auto gxyv = eval_double_at(gxy, x, y, px, py);
+    const auto gyyv = eval_double_at(gyy, x, y, px, py);
+    if (!fxxv || !fxyv || !fyyv || !gxxv || !gxyv || !gyyv) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const double jac[3][3] = {{*fxxv - lam * *gxxv, *fxyv - lam * *gxyv, -*gxv},
+                              {*fxyv - lam * *gxyv, *fyyv - lam * *gyyv, -*gyv},
+                              {*gxv, *gyv, 0.0}};
+    const double rhs[3] = {-residual[0], -residual[1], -residual[2]};
+    double step[3];
+    if (!solve_3x3(jac, rhs, step)) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    px += step[0];
+    py += step[1];
+    lam += step[2];
+    if (iteration == 50) result.iterations = 50;
+  }
+  if (!converged) {
+    // Ultima chance: o passo 50 pode ter aterrissado no residuo (loop saiu sem
+    // reavaliar). Reavalia abaixo; se nao for < 1e-12, a verificacao final
+    // (tolerancia 1e-9) decide.
+    result.iterations = 50;
+  }
+  // Verificacao INDEPENDENTE por substituicao nas equacoes originais.
+  const auto fxv = eval_double_at(fx, x, y, px, py);
+  const auto fyv = eval_double_at(fy, x, y, px, py);
+  const auto gxv = eval_double_at(gx, x, y, px, py);
+  const auto gyv = eval_double_at(gy, x, y, px, py);
+  const auto gv = eval_double_at(constraint, x, y, px, py);
+  const auto obj = eval_double_at(objective, x, y, px, py);
+  if (!fxv || !fyv || !gxv || !gyv || !gv || !obj) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const double max_residual = std::max({std::fabs(*fxv - lam * *gxv),
+                                        std::fabs(*fyv - lam * *gyv), std::fabs(*gv - c)});
+  result.max_residual = approximate(Numeric{max_residual});
+  if (max_residual > 1e-9) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  result.point = Vector{approximate(Numeric{px}), approximate(Numeric{py})};
+  result.multiplier = approximate(Numeric{lam});
+  result.objective_value = approximate(Numeric{*obj});
   result.verified = true;
   return result;
 }

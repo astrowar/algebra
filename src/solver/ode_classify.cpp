@@ -119,7 +119,7 @@ Expression ode_classify_add(const Expression& a, const Expression& b) {
  * @param dependent símbolo dependente
  * @return true somente para o símbolo dependente.
  */
-bool ode_classify_is_dependent(const Expression& e, const Expression& dependent) {
+bool ode_classify_is_symbol_dependent(const Expression& e, const Expression& dependent) {
   return e.type() == identity_of(AtomicNodeType::Symbol) && dependent.type() == identity_of(AtomicNodeType::Symbol) &&
          e.symbol_identity() == dependent.symbol_identity();
 }
@@ -129,12 +129,12 @@ bool ode_classify_is_dependent(const Expression& e, const Expression& dependent)
  * @param node nó a achatar
  * @return fatores do produto; lista unitária para nó que não é produto; vazio para nulo.
  */
-std::vector<Expression> ode_classify_collect_factors(const Expression& node) {
+std::vector<Expression> ode_classify_collect_mul_factors(const Expression& node) {
   if (node.is_null()) return {};
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
     std::vector<Expression> out;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-      auto sub = ode_classify_collect_factors(ast_arg_at(node, ast_arg_i));
+      auto sub = ode_classify_collect_mul_factors(ast_arg_at(node, ast_arg_i));
       out.insert(out.end(), sub.begin(), sub.end());
     }
     return out;
@@ -175,7 +175,7 @@ std::optional<std::pair<Expression, long long>> ode_classify_monomial(
     return std::make_pair(head->first, head->second + kk);
   }
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
-    const auto factors = ode_classify_collect_factors(node);
+    const auto factors = ode_classify_collect_mul_factors(node);
     Expression acc;
     long long total = 0;
     int cores = 0;
@@ -240,7 +240,7 @@ long long ode_classify_binomial_small(long long n, long long k) {
 std::optional<Expression> ode_classify_expand_from_base(const Expression& base, long long k,
                                                        const Expression& dependent,
                                                        const Expression& variable) {
-  const auto factors = ode_classify_collect_factors(base);
+  const auto factors = ode_classify_collect_mul_factors(base);
   Expression core;
   std::vector<Expression> smooth;
   for (const Expression& f : factors) {
@@ -447,7 +447,7 @@ bool ode_classify_subtree_has_derivative(const Expression& e) {
  * @param b segundo fator
  * @return true somente para par recíproco.
  */
-bool ode_classify_reciprocal_pair(const Expression& a, const Expression& b) {
+bool ode_classify_reciprocal_pow_pair(const Expression& a, const Expression& b) {
   auto as_pow = [](const Expression& e, Expression* base, Rational* exp) -> bool {
     if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2u) return false;
     const auto r = ast_arg_at(e, 1).try_rational();
@@ -484,7 +484,7 @@ bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
     if (drop[i] || ode_classify_subtree_has_derivative(factors[i])) continue;
     for (std::size_t j = i + 1; j < factors.size(); ++j) {
       if (drop[j] || ode_classify_subtree_has_derivative(factors[j])) continue;
-      if (ode_classify_reciprocal_pair(factors[i], factors[j])) {
+      if (ode_classify_reciprocal_pow_pair(factors[i], factors[j])) {
         drop[i] = drop[j] = true;
         any = true;
         break;
@@ -742,12 +742,12 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
                                         part->first.is_null() ? number(1) : part->first});
         continue;
       }
-      if (ode_classify_is_dependent(term, dependent)) {
+      if (ode_classify_is_symbol_dependent(term, dependent)) {
         collection.terms.push_back(OdeClassifyTerm{false, -1, number(1)});
         continue;
       }
       if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
-        const auto factors = ode_classify_collect_factors(term);
+        const auto factors = ode_classify_collect_mul_factors(term);
         Expression coefficient;
         bool kind_set = false;
         long long factor_order = 0;
@@ -761,7 +761,7 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
             deriv_coeff = part->first;
             continue;
           }
-          if (ode_classify_is_dependent(factor, dependent)) {
+          if (ode_classify_is_symbol_dependent(factor, dependent)) {
             if (kind_set) { factor_ok = false; break; }
             kind_set = true; factor_order = -1; factor_is_y = true;
             continue;
@@ -1152,6 +1152,42 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
           out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
           return;
         }
+        /* L-QUANTICO: P ≡ nu + 1/2 - x^2/4 com nu inteiro >= 0 (D_nu). Rotula SOMENTE:
+         * a publicação continua gateada pela prova de resíduo em solve_special_ode, e o
+         * parâmetro nu viaja no spec. nu não inteiro (ex.: P = 1 - x^2/4) segue a recusa
+         * anterior — este detector só casa o padrão completo, com diferença provada zero. */
+        {
+          const Expression shifted = full_simplify(make_add(
+              {monic, make_mul({rational(1, 4), make_pow(variable, number(2))})}));
+          const auto constant = shifted.try_rational();
+          bool parabolic_ok = false;
+          long long parabolic_nu = 0;
+          if (constant && !ode_classify_contains_approximation(c0)) {
+            const Rational nu_rat = canon_rat_add(*constant, Rational(-1, 2));
+            if (nu_rat.is_integer() && !nu_rat.is_negative() &&
+                nu_rat.numerator().fits_long_long()) {
+              parabolic_nu = nu_rat.numerator().to_long_long();
+              const Expression target = make_add({
+                  number(parabolic_nu), rational(1, 2),
+                  make_mul({rational(-1, 4), make_pow(variable, number(2))})});
+              const Expression difference =
+                  full_simplify(make_add({monic, make_mul({number(-1), target})}));
+              const auto zero_check = difference.try_rational();
+              parabolic_ok = zero_check.has_value() && zero_check->is_zero();
+            }
+          }
+          if (parabolic_ok) {
+            out.ok = true;
+            out.reason = OdeClassificationReason::SpecialODE;
+            out.spec.kind = OdeClass::SpecialODE;
+            out.spec.order = max_order;
+            out.spec.variable = variable;
+            out.spec.parameter = number(parabolic_nu);
+            out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+            out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
+            return;
+          }
+        }
         /* AIRY-PARAMETRICO (roadmap passo 4 — aprovação do dono): P ≡ K·x com K SIMBÓLICO constante
          * em x PROVADA por derivação (mesma técnica do detector ParametricCoefficients; as formas
          * literais ±x já foram capturadas acima pela rota Airy). Rotula SOMENTE: a publicação continua
@@ -1296,7 +1332,7 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
       continue;
     }
     if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
-      const auto factors = ode_classify_collect_factors(term);
+      const auto factors = ode_classify_collect_mul_factors(term);
       int deriv_factors = 0;
       long long deriv_order = 0;
       Expression coeff;
@@ -1420,7 +1456,7 @@ bool ode_classify_split_xy(const Expression& summand, const Expression& variable
   }
   Expression fx;
   Expression gy;
-  for (const Expression& factor : ode_classify_collect_factors(e)) {
+  for (const Expression& factor : ode_classify_collect_mul_factors(e)) {
     const bool has_x = mentions_symbol(factor, variable);
     const bool has_y = mentions_symbol(factor, dependent);
     if (has_x && has_y) return false;
@@ -1572,7 +1608,7 @@ bool ode_classify_try_bernoulli(const Expression& slope, const Expression& depen
     bool dep_seen = false;
     Rational power{0};
     bool bad = false;
-    for (const Expression& factor : ode_classify_collect_factors(s)) {
+    for (const Expression& factor : ode_classify_collect_mul_factors(s)) {
       if (!mentions_symbol(factor, dependent)) {
         coeff = coeff.is_null() ? factor : ode_classify_fold(make_mul({coeff, factor}));
         continue;

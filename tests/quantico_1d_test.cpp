@@ -11,6 +11,7 @@
 #include "harness.hpp"
 
 #include <symmath/solver/ode_exact.hpp>
+#include <symmath/core/constants.hpp>     // imaginary_unit: argumento I*x da 2a solucao de D_nu
 #include <symmath/core/equivalence.hpp>   // oráculo equivalent(): identidade provada, não spelling
 #include <symmath/core/format.hpp>
 
@@ -518,8 +519,8 @@ void suite_quantico_parabolic_cylindrical() {
   });
 
   run([] {
-    // [CONTRACT] ESCOPO: sem parâmetro, a EDO de D_ν (y''+(ν+½−x²/4)y=0) NÃO é
-    // publicada por SpecialODE nesta fatia — ausência tipada, nunca família chutada.
+    // [CONTRACT] ESCOPO preservado: sem parâmetro e com ν simbólico, a EDO de D_ν
+    // continua recusa tipada (InvalidArgument) — nunca família chutada.
     OdeSpec spec;
     spec.kind = OdeClass::SpecialODE;
     spec.order = 2;
@@ -528,7 +529,97 @@ void suite_quantico_parabolic_cylindrical() {
                    number(0), number(1)};
     const SymbolicOdeResult r = ode_solve_exact(spec);
     check(r.failure == FailureKind::InvalidArgument && r.family.is_null(),
-          "[CONTRACT] EDO de D_ν sem parâmetro: InvalidArgument (sem face de dsolve nesta fatia)");
+          "[CONTRACT] EDO de D_ν com ν simbólico: InvalidArgument (sem publicação)");
+  });
+
+  run([] {
+    // [L-QUANTICO] Publicação dsolve: y''+(nu+1/2-x^2/4)y=0, nu=0,1,2, publica
+    // C#1*D_nu(x) + C#2*D_{-nu-1}(I*x), cada termo provado por resíduo zero.
+    // D_{-nu-1}(x) sozinha NÃO satisfaz a EDO (coeficiente -nu-1/2); o argumento
+    // I*x é o que inverte o sinal do termo x^2/4 via (I*x)^2 = -x^2.
+    for (const long long nu : {0LL, 1LL, 2LL}) {
+      OdeSpec spec;
+      spec.kind = OdeClass::SpecialODE;
+      spec.order = 2;
+      spec.variable = X();
+      spec.parameter = number(nu);
+      spec.coeffs = {make_add({make_add({number(nu), rational(1, 2)}),
+                               make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                     number(0), number(1)};
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      check(r.failure == FailureKind::None && !r.family.is_null() && r.residual_verified &&
+                r.constants.size() == 2u,
+            ("[L-QUANTICO] dsolve nu=" + std::to_string(nu) +
+             ": familia D_nu publicada com residuo provado e duas constantes").c_str());
+      if (r.constants.size() != 2u) continue;
+      const Expression expected = make_add({
+          make_mul({c_symbol(r, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, number(nu), X())}),
+          make_mul({c_symbol(r, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, number(-nu - 1),
+                                     make_mul({imaginary_unit(), X()}))})});
+      check(expr_equal(expected, r.family),
+            ("[L-QUANTICO] dsolve nu=" + std::to_string(nu) +
+             ": familia ≡ C#1*D_nu(x) + C#2*D_{-nu-1}(I*x)").c_str());
+      check(r.status == SolveStatus::Generic,
+            ("[L-QUANTICO] dsolve nu=" + std::to_string(nu) +
+             ": completude Generic (independencia da base nao provada por maquina)").c_str());
+    }
+  });
+
+  run([] {
+    // [L-QUANTICO] Recusas preservadas: nu nao inteiro, nu negativo e lider != 1.
+    OdeSpec half;
+    half.kind = OdeClass::SpecialODE;
+    half.order = 2;
+    half.variable = X();
+    half.parameter = rational(1, 2);
+    half.coeffs = {make_add({number(1), make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                   number(0), number(1)};
+    const SymbolicOdeResult rh = ode_solve_exact(half);
+    check(rh.failure == FailureKind::InvalidArgument && rh.family.is_null(),
+          "[L-QUANTICO] dsolve nu=1/2: recusa nomeada (InvalidArgument), sem familia");
+    OdeSpec neg;
+    neg.kind = OdeClass::SpecialODE;
+    neg.order = 2;
+    neg.variable = X();
+    neg.parameter = number(-1);
+    neg.coeffs = {make_add({make_add({number(-1), rational(1, 2)}),
+                            make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                  number(0), number(1)};
+    const SymbolicOdeResult rn = ode_solve_exact(neg);
+    check(rn.failure == FailureKind::InvalidArgument && rn.family.is_null(),
+          "[L-QUANTICO] dsolve nu=-1: recusa nomeada (InvalidArgument), sem familia");
+  });
+
+  run([] {
+    // [L-QUANTICO] Avaliação numérica por recorrência: D_0/D_1 âncoras e
+    // D_{k+1} = x*D_k - k*D_{k-1}. D_2(x) = (x^2-1)*exp(-x^2/4) (forma direta,
+    // independente da recorrência do produto): em x=2, 3*exp(-1); em x=1, 0.
+    const auto v0 = parabolic_cylindrical_value(0, 1.0);
+    check(v0 && std::fabs(*v0 - std::exp(-0.25)) < 1e-12,
+          "[L-QUANTICO] D_0(1) ≡ exp(-1/4) por recorrência");
+    const auto v1 = parabolic_cylindrical_value(1, 2.0);
+    check(v1 && std::fabs(*v1 - 2.0 * std::exp(-1.0)) < 1e-12,
+          "[L-QUANTICO] D_1(2) ≡ 2*exp(-1) por recorrência");
+    const auto v2 = parabolic_cylindrical_value(2, 2.0);
+    check(v2 && std::fabs(*v2 - 3.0 * std::exp(-1.0)) < 1e-12,
+          "[L-QUANTICO] D_2(2) por recorrência ≡ forma direta (x^2-1)*exp(-x^2/4) = 3*exp(-1)");
+    const auto v2_one = parabolic_cylindrical_value(2, 1.0);
+    check(v2_one && std::fabs(*v2_one) < 1e-12,
+          "[L-QUANTICO] D_2(1) ≡ 0 por recorrência (forma direta (1-1)*exp(-1/4))" );
+    const auto v3 = parabolic_cylindrical_value(3, 1.0);
+    check(v3 && std::fabs(*v3 + 2.0 * std::exp(-0.25)) < 1e-12,
+          "[L-QUANTICO] D_3(1) ≡ -2*exp(-1/4) por recorrência (polinômio x^3-3x em x=1)");
+    // Fronteira |x|=10 permitida; fora dos limites, ausência tipada (nullopt).
+    check(parabolic_cylindrical_value(1, -10.0).has_value(),
+          "[L-QUANTICO] D_1(-10): fronteira |x|=10 permitida");
+    check(!parabolic_cylindrical_value(-1, 1.0).has_value(),
+          "[L-QUANTICO] D_{-1}: nullopt (nu >= 0)");
+    check(!parabolic_cylindrical_value(0, 10.5).has_value(),
+          "[L-QUANTICO] D_0(10.5): nullopt (|x| <= 10)");
+    check(!parabolic_cylindrical_value(0, std::nan("")).has_value(),
+          "[L-QUANTICO] D_0(NaN): nullopt (x não-finito)");
   });
 
   run([] {

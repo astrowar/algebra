@@ -218,8 +218,11 @@ struct SymbolicIvResult {
 //   D'_ν(z) = (z/2)·D_ν(z) − D_{ν+1}(z)     [equivalente a ν·D_{ν−1}(z) − (z/2)·D_ν(z)]
 // Fábrica + regra de derivação, mais a camada de casamento/verificação de
 // match_parabolic_cylindrical_ode / verify_parabolic_cylindrical_equation
-// (L-QUANTICO residual, ver abaixo). Sem face de dsolve/REPL para D_ν:
-// ode_solve_exact segue recusando a EDO de D_ν. Valores numéricos de D_ν não são publicados.
+// (ver abaixo). Publicação em ode_solve_exact (SpecialODE) para ν inteiro ≥ 0
+// concreto: C₁·D_ν(x) + C₂·D_{−ν−1}(I·x) — D_{−ν−1} com argumento I·x é a
+// segunda solução (D_{−ν−1}(x) sozinha satisfaz a EDO com −ν−1/2, não ν+1/2);
+// cada termo é provado por resíduo zero na EDO original antes de publicar.
+// Avaliação numérica: parabolic_cylindrical_value (recorrência, |x| ≤ 10).
 enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
                             AiryAi, AiryBi, ParabolicCylindrical };
 
@@ -270,18 +273,18 @@ SYMMATH_API SpecialFunction special_function_kind(const Expression& expression);
 SYMMATH_API std::optional<Expression> special_derivative(const Expression& expression,
                                                           const Expression& variable);
 
-// --- L-QUANTICO (residual): casamento parametrico de D_nu (sem face de dsolve) ---
+// --- L-QUANTICO: casamento parametrico de D_nu (ligado a SpecialODE) ---
 // A equacao y'' + (nu + 1/2 - x^2/4)·y = 0 tem o sinal QUADRATICO INVERTIDO em
 // relacao ao padrao de Bessel: o coeficiente de x^2 em Q deve ser exatamente
-// -1/4 (positivo seria a familia modificada, nao D_nu). A camada abaixo so
+// -1/4 (positivo seria a familia modificada, nao D_nu). A camada abaixo
 // CONFERE o padrao de coeficientes (Laurent em x: P vazio, Q com suporte
 // {0,2}, x^2 = -1/4, constante = nu + 1/2) e, para nu inteiro >= 0 concreto,
 // verifica que a regra de derivacao D'_nu = (x/2)·D_nu - D_{nu+1} fecha na
-// equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu. NENHUMA
-// familia e publicada por ode_solve_exact nesta fatia (residuo declarado):
-// match_parabolic_cylindrical_ode e verify_parabolic_cylindrical_equation sao
-// portas de casamento/verificacao independentes, e ode_solve_exact segue
-// recusando a EDO de D_nu. Avaliacao numerica de D_nu tambem e residual.
+// equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu.
+// ode_solve_exact publica a familia para nu inteiro >= 0 (segunda solucao
+// D_{−nu−1}(I·x), provada termo a termo); nu nao inteiro/simbólico/negativo
+// continua recusa nomeada. match_parabolic_cylindrical_ode e
+// verify_parabolic_cylindrical_equation sao as portas independentes.
 struct ParabolicCylindricalMatch {
   bool matched = false;                 // padrao (nu + 1/2 - x^2/4) conferido em Q exato
   Expression nu;                        // nu extraido: termo constante de Q menos 1/2
@@ -309,10 +312,21 @@ struct ParabolicCylindricalVerification {
  * pela recorrencia. nu nao inteiro/negativo ou derivacao fora da regra: recusa tipada.
  * @param nu ordem concreta (racional inteiro >= 0)
  * @param variable variavel independente
- * @return residuo reduzido e veredito, sem publicar avaliacao numerica de D_nu.
+ * @return residuo reduzido e veredito.
  */
 SYMMATH_API ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
     const Expression& nu, const Expression& variable);
+
+/**
+ * @details Avalia D_nu(x) numericamente (double) por recorrência a partir das
+ * âncoras D_0(x) = exp(-x^2/4) e D_1(x) = x*exp(-x^2/4), com
+ * D_{k+1}(x) = x*D_k(x) - k*D_{k-1}(x).
+ * @param nu ordem inteira >= 0
+ * @param x argumento real com |x| <= 10
+ * @return valor quando nu e x estão dentro dos limites; nullopt caso contrário
+ * (nu negativo, |x| > 10, x não-finito ou resultado não-finito).
+ */
+SYMMATH_API std::optional<double> parabolic_cylindrical_value(long long nu, double x);
 
 /**
  * @details Resolve uma EDO exata da classe pedida, detectando a classe quando ela não é especificada, publicando a família somente com resíduo provadamente zero.

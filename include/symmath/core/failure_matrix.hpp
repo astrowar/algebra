@@ -448,6 +448,23 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "lagrange_multiplier"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_constraint_value_not_rational",
      "lagrange_multiplier"},
+    // --- calculus/vector_ops: L-COV residual (Gauss na esfera, Stokes no triangulo, Newton) ---
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_variable_null",
+     "gauss_theorem_sphere"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_radius_not_positive",
+     "gauss_theorem_sphere"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_sphere_needs_three_components",
+     "gauss_theorem_sphere"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_triangle_variable_null",
+     "stokes_theorem_triangle"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_triangle_needs_three_components",
+     "stokes_theorem_triangle"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_needs_two_vars",
+     "lagrange_multiplier_newton"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_constraint_value_not_rational",
+     "lagrange_multiplier_newton"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_initial_point_not_rational",
+     "lagrange_multiplier_newton"},
 };
 
 /**

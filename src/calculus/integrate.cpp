@@ -3568,18 +3568,229 @@ namespace {
 //   csc:  K_n = -csc^(n-2)*cot/(n-1) + (n-2)/(n-1)*K_(n-2)
 //   cot:  L_n = -cot^(n-1)/(n-1) - L_(n-2)                (cot^(n-2)*(csc^2-1))
 // with the order-1 bases above; unrolling by 2 preserves oddness/evenness at every step.
-// Even orders / products / non-affine arguments stay outside (EvenOrderPole or the named
-// refusal, handled by the caller). Endpoint poles on the {k*pi} lattice (argument 0 at a
-// rational bound; the {pi/2+k*pi} lattice never meets Q) are one-sided divergences:
-// EdgePole -> Divergent, never a PV.
+// Even orders / non-affine arguments stay outside (EvenOrderPole or the named refusal,
+// handled by the caller). Products of exactly two faces sharing the same affine argument
+// are handled by pv_transcendental_product below (sin^p*cos^q reduction via the
+// Pythagorean identities, then the same reduction recurrences). Endpoint poles on the
+// {k*pi} lattice (argument 0 at a rational bound; the {pi/2+k*pi} lattice never meets Q)
+// are one-sided divergences: EdgePole -> Divergent, never a PV.
 struct PvTransOutcome { enum class Kind { Unsupported, EdgePole, Value } kind; Expression value; };
 
 enum class PvTransFaceKind { Tan, Sec, Csc, Cot };
 struct ParsedPvFace { PvTransFaceKind kind = PvTransFaceKind::Tan; long long order = 1; };
 constexpr long long kMaxPvTransOrder = 31;
 
+// [L-DEC-FUT-05 residual] Two-face product: tan^a*sec^b (a+b odd), cot^a*csc^b,
+// or a sin/cos power pair, all sharing one affine argument u = slope*x + shift.
+// Returns nullopt when the expression is not a Mul of exactly two trig faces plus a
+// rational scale (caller falls through to the single-face logic); otherwise decides
+// Value / EdgePole / Unsupported. Reduction: each face becomes sin^p*cos^q
+// (tan^e -> (e,-e), sec/cos^e -> (0,e), sin^e -> (e,0)), then sin^2 = 1-cos^2 /
+// cos^2 = 1-sin^2 steps lower the exponents until a single-face (sec/csc)
+// recurrence, a sin*cos^q or cos*sin^p closed form, or an entire sin^p/cos^q
+// recurrence applies. Only single-lattice products are handled: p>=0, q<0 with
+// -q odd (cos poles) or p<0, q>=0 with -p odd (sin poles); poles on both lattices
+// (csc*sec) stay outside, as do sums and non-affine arguments. The antiderivative
+// F(u) is odd-in-t at the pole in every step, so F is even in t and the PV is
+// (scale/slope)*(F(hi)-F(lo)) exactly as for a single face.
+std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expression,
+                                                        const Expression& var,
+                                                        const Rational& lower,
+                                                        const Rational& upper) {
+  const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  struct ProductFace { long long p = 0; long long q = 0; Expression arg; };
+  Rational scale{1};
+  std::vector<ProductFace> faces;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) {
+      scale = canon_rat_mul(scale, *literal);
+      continue;
+    }
+    ProductFace face;
+    bool parsed = false;
+    const auto parse_pow = [&](const Expression& base, const Expression& exponent_expr) {
+      const auto exponent = exponent_expr.try_rational();
+      if (!exponent || !exponent->is_integer() || exponent->is_zero() ||
+          !exponent->numerator().fits_long_long()) return;
+      const long long e = exponent->numerator().to_long_long();
+      if (e > kMaxPvTransOrder || e < -kMaxPvTransOrder) return;
+      face.arg = ast_arg_at(base, 0);
+      switch (base.fn_kind()) {
+        case FnKind::Tan: face.p = e; face.q = -e; break;
+        case FnKind::Cos: face.p = 0; face.q = e; break;
+        case FnKind::Sin: face.p = e; face.q = 0; break;
+        default: return;
+      }
+      parsed = true;
+    };
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1) {
+      face.arg = ast_arg_at(factor, 0);
+      switch (factor.fn_kind()) {
+        case FnKind::Tan: face.p = 1; face.q = -1; parsed = true; break;
+        case FnKind::Cos: face.p = 0; face.q = 1; parsed = true; break;
+        case FnKind::Sin: face.p = 1; face.q = 0; parsed = true; break;
+        default: break;
+      }
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) &&
+               ast_arg_count(factor) == 2) {
+      const Expression base = ast_arg_at(factor, 0);
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1)
+        parse_pow(base, ast_arg_at(factor, 1));
+    }
+    if (!parsed) return std::nullopt;
+    faces.push_back(face);
+  }
+  if (faces.size() != 2u) return std::nullopt;
+  if (!equivalent(faces[0].arg, faces[1].arg)) return unsupported;
+  const long long p = faces[0].p + faces[1].p;
+  const long long q = faces[0].q + faces[1].q;
+  if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
+      q < -kMaxPvTransOrder)
+    return unsupported;
+  const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
+  const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
+  if (!cos_lattice && !sin_lattice) return unsupported;
+  const Expression arg = faces[0].arg;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 2u) return unsupported;
+  const Rational slope = (*dense)[1];
+  const Rational shift = (*dense)[0];
+  if (slope.is_zero()) return unsupported;
+  const Rational arg_lo = canon_rat_add(canon_rat_mul(slope, lower), shift);
+  const Rational arg_hi = canon_rat_add(canon_rat_mul(slope, upper), shift);
+  if (sin_lattice && (arg_lo.is_zero() || arg_hi.is_zero()))
+    return PvTransOutcome{PvTransOutcome::Kind::EdgePole, Expression()};
+  const auto fn_at = [&](FnKind kind, const Rational& at) { return make_fn(kind, {canon_rat_expr(at)}); };
+  const auto pow_at = [&](FnKind kind, long long exp, const Rational& at) {
+    return make_pow(fn_at(kind, at), number(exp));
+  };
+  const auto log_abs = [](const Expression& e) {
+    if (const auto v = e.try_rational(); v && *v == Rational{1}) return number(0);
+    return make_fn(FnKind::Log, {make_fn(FnKind::Abs, {e})});
+  };
+  const auto body_at = [&](bool is_sec, const Rational& at) -> Expression {
+    if (at.is_zero() && is_sec) return number(1);
+    Expression raw;
+    if (is_sec)
+      raw = make_mul({make_add({number(1), fn_at(FnKind::Sin, at)}),
+                      make_pow(fn_at(FnKind::Cos, at), number(-1))});
+    else
+      raw = make_mul({make_add({number(1), make_mul({number(-1), fn_at(FnKind::Cos, at)})}),
+                      make_pow(fn_at(FnKind::Sin, at), number(-1))});
+    return fold_exact(raw);
+  };
+  const auto single_face_f = [&](bool is_sec, long long order, const Rational& at) -> Expression {
+    std::vector<Expression> terms;
+    const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
+      if (coeff == Rational{1}) terms.push_back(factor);
+      else if (coeff == Rational{-1}) terms.push_back(make_mul({number(-1), factor}));
+      else terms.push_back(make_mul({canon_rat_expr(coeff), factor}));
+    };
+    Rational ratio{1};
+    for (long long m = order; m >= 3; m -= 2) {
+      const auto coeff = canon_rat_div(ratio, Rational{m - 1});
+      if (!coeff) return Expression();
+      if (is_sec)
+        add_coeff_term(*coeff, make_mul({pow_at(FnKind::Cos, -(m - 2), at), fn_at(FnKind::Tan, at)}));
+      else
+        add_coeff_term(canon_rat_neg(*coeff),
+                       make_mul({pow_at(FnKind::Sin, -(m - 2), at), pow_at(FnKind::Tan, -1, at)}));
+      const auto next = canon_rat_div(canon_rat_mul(ratio, Rational{m - 2}), Rational{m - 1});
+      if (!next) return Expression();
+      ratio = *next;
+    }
+    add_coeff_term(ratio, log_abs(body_at(is_sec, at)));
+    return fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
+  };
+  std::function<std::optional<Expression>(long long, long long, const Rational&)> f_at;
+  f_at = [&](long long pp, long long qq, const Rational& at) -> std::optional<Expression> {
+    if (pp < -64 || pp > 64 || qq < -64 || qq > 64) return std::nullopt;
+    const auto subtract = [&](const Expression& a, const Expression& b) -> std::optional<Expression> {
+      if (a.is_null() || b.is_null()) return std::nullopt;
+      const Expression combined = fold_exact(make_add({a, make_mul({number(-1), b})}));
+      return combined.is_null() ? std::nullopt : std::optional<Expression>{combined};
+    };
+    const auto scaled_pow = [&](const Rational& coeff, const Expression& factor) -> Expression {
+      if (coeff == Rational{1}) return factor;
+      if (coeff == Rational{-1}) return make_mul({number(-1), factor});
+      return make_mul({canon_rat_expr(coeff), factor});
+    };
+    if (pp == 0 && qq < 0) {
+      const Expression f = single_face_f(true, -qq, at);
+      return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+    }
+    if (qq == 0 && pp < 0) {
+      const Expression f = single_face_f(false, -pp, at);
+      return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+    }
+    if (pp == 1 && qq == -1) return make_mul({number(-1), log_abs(fn_at(FnKind::Cos, at))});
+    if (qq == 1 && pp == -1) return log_abs(fn_at(FnKind::Sin, at));
+    if (pp == 1 && qq < 0) {
+      const auto coeff = canon_rat_div(Rational{-1}, Rational{qq + 1});
+      return coeff ? std::optional<Expression>{scaled_pow(*coeff, pow_at(FnKind::Cos, qq + 1, at))}
+                   : std::nullopt;
+    }
+    if (qq == 1 && pp < 0) {
+      const auto coeff = canon_rat_div(Rational{1}, Rational{pp + 1});
+      return coeff ? std::optional<Expression>{scaled_pow(*coeff, pow_at(FnKind::Sin, pp + 1, at))}
+                   : std::nullopt;
+    }
+    if (pp >= 0 && qq < 0 && pp >= 2) {
+      const auto first = f_at(pp - 2, qq, at);
+      const auto second = f_at(pp - 2, qq + 2, at);
+      return first && second ? subtract(*first, *second) : std::nullopt;
+    }
+    if (pp < 0 && qq >= 0 && qq >= 2) {
+      const auto first = f_at(pp, qq - 2, at);
+      const auto second = f_at(pp + 2, qq - 2, at);
+      return first && second ? subtract(*first, *second) : std::nullopt;
+    }
+    if (pp >= 0 && qq >= 0) {
+      if (qq >= 2) {
+        const auto first = f_at(pp, qq - 2, at);
+        const auto second = f_at(pp + 2, qq - 2, at);
+        return first && second ? subtract(*first, *second) : std::nullopt;
+      }
+      if (qq == 1) {
+        const auto coeff = canon_rat_div(Rational{1}, Rational{pp + 1});
+        return coeff ? std::optional<Expression>{scaled_pow(*coeff, pow_at(FnKind::Sin, pp + 1, at))}
+                     : std::nullopt;
+      }
+      if (qq == 0) {
+        if (pp == 0) return canon_rat_expr(at);
+        if (pp == 1) return make_mul({number(-1), fn_at(FnKind::Cos, at)});
+        const auto rest = f_at(pp - 2, 0, at);
+        if (!rest) return std::nullopt;
+        const auto first_coeff = canon_rat_div(Rational{-1}, Rational{pp});
+        const auto second_coeff = canon_rat_div(Rational{pp - 1}, Rational{pp});
+        if (!first_coeff || !second_coeff) return std::nullopt;
+        const Expression combined = fold_exact(make_add({
+            scaled_pow(*first_coeff, make_mul({fn_at(FnKind::Cos, at), pow_at(FnKind::Sin, pp - 1, at)})),
+            scaled_pow(*second_coeff, *rest)}));
+        return combined.is_null() ? std::nullopt : std::optional<Expression>{combined};
+      }
+    }
+    return std::nullopt;
+  };
+  const auto f_hi = f_at(p, q, arg_hi);
+  const auto f_lo = f_at(p, q, arg_lo);
+  if (!f_hi || !f_lo) return unsupported;
+  const Expression diff = fold_exact(make_add({*f_hi, make_mul({number(-1), *f_lo})}));
+  if (diff.is_null()) return unsupported;
+  const auto total_scale = canon_rat_div(scale, slope);
+  if (!total_scale) return unsupported;
+  Expression value = *total_scale == Rational{1} ? diff
+                                                 : fold_exact(make_mul({canon_rat_expr(*total_scale), diff}));
+  return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
+}
+
 PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const Expression& var,
                                         const Rational& lower, const Rational& upper) {
+  if (const auto product = pv_transcendental_product(expression, var, lower, upper))
+    return *product;   // two-face product slice (decided above); else single-face below
   const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
   // Match: optional rational scale x (bare Tan | Pow(trig, integer exponent)) — division
   // 1/cos canonicalizes to Mul(1, Pow(cos,-1)), so a Mul of rationals + exactly one
@@ -3752,9 +3963,11 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
       outcome.status = IntegrationStatus::Divergent;   // divergência VERDADEIRA mesmo sob PV: manter
     else if (parity == calc_integ::TransPoleParity::OddOrderPole) {
       // [L-DEC-FUT-05] Slice verificável: a single catalog face (tan/cot/sec/csc,
-      // affine-rational argument) of odd order 1 or >= 3 publishes PrincipalValueOnly
-      // via pv_transcendental_odd_order; edge poles stay Divergent; products, even
-      // orders and other odd forms keep the named capacity refusal.
+      // affine-rational argument) of odd order 1 or >= 3, and products of two faces
+      // sharing the same affine argument (single-lattice, odd total pole order),
+      // publish PrincipalValueOnly via pv_transcendental_odd_order; edge poles stay
+      // Divergent; other products, even orders and other odd forms keep the named
+      // capacity refusal.
       const PvTransOutcome pv = pv_transcendental_odd_order(expression, var, lower, upper);
       if (pv.kind == PvTransOutcome::Kind::EdgePole) {
         outcome.status = IntegrationStatus::Divergent;

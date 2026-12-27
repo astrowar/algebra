@@ -515,8 +515,9 @@ void test_dec_fut05_pv_order3_tan_and_sec() {
 }
 
 // csc^3 / cot^3 (even lattice {k*pi}, pole at pi inside [1/2,4]) and the remaining
-// refusals: products of faces (odd total order, but not a single face) stay named
-// refusals, and a {k*pi} endpoint pole stays Divergent at order 3.
+// refusals: a {k*pi} endpoint pole stays Divergent at order 3. The former
+// tan^2*sec product refusal is now published by the two-face product slice
+// (see test_dec_fut05_pv_product_two_faces below).
 void test_dec_fut05_pv_order3_reciprocals_and_refusals() {
   check(status_is(definite_pv(pow(sin(X()), N(-3)), rational(1, 2), N(4)),
                   IntegrationStatus::PrincipalValueOnly),
@@ -524,13 +525,71 @@ void test_dec_fut05_pv_order3_reciprocals_and_refusals() {
   check(status_is(definite_pv(pow(tan(X()), N(-3)), rational(1, 2), N(4)),
                   IntegrationStatus::PrincipalValueOnly),
         "[L-DEC-FUT-05 ord.3] cot^3 (tan^-3) on [1/2,4] publishes PrincipalValueOnly");
-  const IntegrationResult product = definite_pv(
-      mul({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
-  check(product.status == IntegrationStatus::Unevaluated &&
-            product.failure == FailureKind::NotSupported && !product.resolved(),
-        "[L-DEC-FUT-05 ord.3] product tan^2*sec (odd total order, not single face) stays a named refusal, not PV/Divergent");
+  check(status_is(definite_pv(mul({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 product] tan^2*sec on [0,8/5] now publishes PrincipalValueOnly");
   check(status_is(definite_pv(pow(tan(X()), N(-3)), N(0), N(4)), IntegrationStatus::Divergent),
         "[L-DEC-FUT-05 ord.3] cot^3 on [0,4]: pole on the lower edge stays Divergent");
+}
+
+// [L-DEC-FUT-05 residual] Two-face products sharing the affine argument, reduced
+// to sin^p*cos^q via Pythagorean identities and then the reduction recurrences.
+// tan^2*sec = sin^2/cos^3 = sec^3 - sec (tan^2 = sec^2 - 1), so F = (1/2)sec*tan
+// - (1/2)log|(1+sin)/cos| (d/du: (1/2)(2sec^3-sec) - (1/2)sec = sec^3 - sec).
+// sin^2*sec: F(2,-1) = F(0,-1) - F(0,1) = log|(1+sin)/cos| - sin(u)
+// (d/du: sec - cos = sin^2/cos). cot^2*csc (p=-3, q=2) reduces symmetrically.
+void test_dec_fut05_pv_product_two_faces() {
+  const IntegrationResult tan_sec = definite_pv(
+      mul({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
+  check(status_is(tan_sec, IntegrationStatus::PrincipalValueOnly) && tan_sec.resolved(),
+        "[L-DEC-FUT-05 product] tan^2*sec on [0,8/5] publishes PrincipalValueOnly");
+  check_dump(tan_sec.value,
+             "add(mul(1/2,pow(cos(8/5),-1),tan(8/5)),mul(-1/2,log(abs(mul(add(1,sin(8/5)),pow(cos(8/5),-1))))))",
+             "[L-DEC-FUT-05 product] PV(tan^2*sec) = (1/2)sec(8/5)tan(8/5) - (1/2)log|(1+sin(8/5))/cos(8/5)|");
+  check(status_is(definite(mul({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5)),
+                    IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 product] tan^2*sec without the flag stays PROVEN Divergent");
+  const IntegrationResult sin_sec = definite_pv(
+      mul({pow(sin(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
+  check(status_is(sin_sec, IntegrationStatus::PrincipalValueOnly) && sin_sec.resolved(),
+        "[L-DEC-FUT-05 product] sin^2*sec on [0,8/5] publishes PrincipalValueOnly");
+  check_dump(sin_sec.value,
+             "add(log(abs(mul(add(1,sin(8/5)),pow(cos(8/5),-1)))),mul(-1,sin(8/5)))",
+             "[L-DEC-FUT-05 product] PV(sin^2*sec) = log|(1+sin(8/5))/cos(8/5)| - sin(8/5)");
+  check(status_is(definite_pv(mul({pow(tan(X()), N(2)), pow(tan(X()), N(-1))}),
+                              rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 product] tan^2*cot = tan on [1/2,4] publishes PrincipalValueOnly");
+  check(status_is(definite_pv(mul({pow(tan(X()), N(-2)), pow(sin(X()), N(-1))}),
+                              rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 product] cot^2*csc (tan^-2*sin^-1) on [1/2,4] publishes PrincipalValueOnly");
+  // Affine product: tan^2(2x)*sec(2x) on [0,4/5] is the same pole, scaled by 1/2.
+  const IntegrationResult scaled = definite_pv(
+      mul({pow(tan(mul({N(2), X()})), N(2)), pow(cos(mul({N(2), X()})), N(-1))}),
+      N(0), rational(4, 5));
+  check(status_is(scaled, IntegrationStatus::PrincipalValueOnly) && scaled.resolved(),
+        "[L-DEC-FUT-05 product] tan^2(2x)*sec(2x) on [0,4/5] (affine) publishes PrincipalValueOnly");
+  // Residuals kept as refusals / true divergences.
+  const IntegrationResult mismatched = definite_pv(
+      mul({pow(tan(X()), N(2)), pow(cos(mul({N(2), X()})), N(-1))}), N(0), rational(8, 5));
+  check(mismatched.status == IntegrationStatus::Unevaluated &&
+            mismatched.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 product] tan^2(x)*sec(2x): different arguments stay a named refusal");
+  const IntegrationResult sum = definite_pv(
+      make_add({pow(tan(X()), N(2)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
+  check(sum.status == IntegrationStatus::Unevaluated &&
+            sum.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 product] sum tan^2 + sec stays a named refusal (not a product)");
+  check(status_is(definite_pv(mul({pow(tan(X()), N(2)), pow(cos(X()), N(-2))}), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 product] tan^2*sec^2 (even total order) stays true Divergent");
+  const IntegrationResult non_affine = definite_pv(
+      mul({pow(tan(make_pow(X(), N(2))), N(2)), pow(cos(make_pow(X(), N(2))), N(-1))}),
+      N(0), rational(8, 5));
+  check(non_affine.status == IntegrationStatus::Unevaluated &&
+            non_affine.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 product] tan^2(x^2)*sec(x^2): non-affine argument stays a named refusal");
 }
 
 }  // namespace
@@ -1335,6 +1394,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_order3_tan_and_sec", test_dec_fut05_pv_order3_tan_and_sec);
   scenario("dec_fut05_pv_order3_reciprocals_and_refusals",
            test_dec_fut05_pv_order3_reciprocals_and_refusals);
+  scenario("dec_fut05_pv_product_two_faces", test_dec_fut05_pv_product_two_faces);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

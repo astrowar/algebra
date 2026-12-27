@@ -570,4 +570,76 @@ SYMMATH_API LagrangeMultiplierResult lagrange_multiplier(const Expression& objec
                                                          const Expression& constraint_value,
                                                          const Expression& x, const Expression& y);
 
+// --- L-COV residual: Gauss na esfera (volume em coordenadas esfericas) ---
+// Volume integral de divergence(F) sobre a bola de raio racional positivo R vs
+// fluxo pela esfera: elemento de area via produto vetorial das derivadas
+// parciais da parametrizacao esferica em r=R (sem fator pre-assumido). O fator
+// de volume r^2*sin(phi) e PROVADO por jacobian()+determinant() com
+// equivalent(expand(det), expand(r^2*sin(phi))); sem a prova, recusa tipada.
+// verified=true SOMENTE quando ambas as rotas fecham E equivalent(expand)
+// prova a igualdade exata.
+struct GaussTheoremSphereResult {
+  Expression divergence_value;  // div F (publicado para auditoria)
+  Expression volume_integral;   // proint div F dV sobre a bola
+  Expression flux;              // proi F.n dS pela esfera
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field,
+                                                           const Expression& x,
+                                                           const Expression& y,
+                                                           const Expression& z,
+                                                           const Expression& radius,
+                                                           const Expression& r_var,
+                                                           const Expression& phi_var,
+                                                           const Expression& theta_var);
+
+// --- L-COV residual: Stokes 3D num triangulo plano (z=0) ---
+// Superficie integral de (curl F).n (n=+z) sobre o triangulo (0,0,0),(1,0,0),
+// (0,1,0) por integrate_iterated com limite dependente y in [0,1-x] vs
+// circulacao de F ao longo dos 3 lados parametrizados (integral de linha 3D).
+// verified=true SOMENTE quando ambas as rotas fecham E equivalent(expand)
+// prova a igualdade exata.
+struct StokesTheoremTriangleResult {
+  std::vector<Expression> curl_value;  // curl F (3 componentes)
+  Expression surface_integral;         // proi (curl F).n dS
+  Expression circulation;              // poi F.dr nos 3 lados
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API StokesTheoremTriangleResult stokes_theorem_triangle(const Expression& field,
+                                                                 const Expression& x,
+                                                                 const Expression& y,
+                                                                 const Expression& z,
+                                                                 const Expression& parameter);
+
+// --- L-COV residual: Lagrange nao-linear por Newton no sistema KKT ---
+// Newton (double, maximo 50 iteracoes, eliminacao gaussiana com pivoteo
+// parcial) sobre F=(fx-lam*gx, fy-lam*gy, g-c) com gradientes/Hessianas
+// obtidos por differentiate. O candidato e REVERIFICADO por substituicao
+// independente nas equacoes originais (gradientes de f e g, restricao):
+// verified=true somente se o residuo maximo recomputado <= 1e-9. Isto e
+// verificacao NUMERICA, nao prova racional exata (contraste com
+// lagrange_multiplier, que e exata na fatia afim/quadratica). Ponto e
+// multiplicador saem como approximate(Numeric) rotulados por construcao.
+struct LagrangeNewtonResult {
+  Vector point;                // (x*, y*) aproximados; vazio sob recusa
+  Expression multiplier;       // lambda aproximado
+  Expression objective_value;  // f(x*, y*) aproximado
+  long long iterations = 0;    // iteracoes de Newton executadas
+  Expression max_residual;     // maior |residuo| recomputado por substituicao
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API LagrangeNewtonResult lagrange_multiplier_newton(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const Expression& x, const Expression& y,
+    const Vector& initial_point, const Expression& initial_multiplier);
+
 }  // namespace symmath

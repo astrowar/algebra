@@ -694,7 +694,7 @@ namespace {
  * @param options domínio, política de forma fechada e limites
  * @return raízes do radicando; nullopt para expoente não positivo, lado direito não nulo ou radicando não polinomial.
  */
-std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Expression& var,
+std::optional<SolutionSet> radical_zero_pow_set(const Expression& equation, const Expression& var,
                                             const SolveOptions& options) {
   if (ast_arg_count(equation) != 2) return std::nullopt;
   const auto rhs = ast_arg_at(equation, 1).try_rational();
@@ -712,7 +712,7 @@ std::optional<SolutionSet> radical_zero_set(const Expression& equation, const Ex
   if (found.failure != FailureKind::None) return failed_set(found.failure);
   SolutionSet solved = closed_set(wrap(var, found.roots));
   if (found.partial) solved.status = SolveStatus::Unknown;   // par conjugado pendente: sem Complete
-  TRACE_STEP("solve/radical_zero_set", equation, list(found.roots),
+  TRACE_STEP("solve/radical_zero_pow_set", equation, list(found.roots),
              "BUG-22: pow(u,r)=0 (r racional>0) <=> u=0 sem hipotese de base (|u^r|=|u|^r ne 0 "
              "para u!=0 em qualquer ramo): raizes do radicando completas por prova");
   return solved;
@@ -794,7 +794,7 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
  * @param ceiling saída opcional indicando se o único bloqueio é o teto de iterações
  * @return radicando, lado direito e índice quando o caso se encaixa; nullopt caso contrário.
  */
-std::optional<PureRootCase> read_pure_root_case(const Expression& equation, const Expression& var,
+std::optional<PureRootCase> read_pure_root_pow_case(const Expression& equation, const Expression& var,
                                                 const ResourceLimits& limits,
                                                 PureRootRead* ceiling = nullptr) {
   if (ceiling != nullptr) *ceiling = PureRootRead::NotPureRoot;
@@ -927,7 +927,7 @@ std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Exp
                                            const Assumptions& assumptions,
                                            const SolveOptions& options) {
   PureRootRead read = PureRootRead::NotPureRoot;
-  const auto matched = read_pure_root_case(equation, var, options.limits, &read);
+  const auto matched = read_pure_root_pow_case(equation, var, options.limits, &read);
   if (!matched) {
     // [SLD-08c] Index above the declared iteration ceiling: route through the established named
     // refusal family (same stage and same FailureKind as the other RAD-01 refusals, no new channel),
@@ -1067,7 +1067,7 @@ std::optional<std::pair<long long, Expression>> monomial_term_read(const Express
   return std::pair{degree, coeff};
 }
 }  // namespace
-std::optional<SolutionSet> parametric_monomial_set(const Expression& difference,
+std::optional<SolutionSet> parametric_monomial_add_set(const Expression& difference,
                                                     const Expression& var,
                                                     SolveDomain domain) {
   if (domain != SolveDomain::Complex) return std::nullopt;  // Real: sinal indecidível
@@ -1254,7 +1254,7 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
     }
     // [MONOMIAL-PARAM] c·x^n + d = 0 (n >= 3) sobre Complex: todas as n raízes
     // (-d/c)^(1/n)·ω^k. Real cai fora (sinal indecidível) — helper devolve nullopt.
-    if (const auto monomial = parametric_monomial_set(refused.front(), var, domain))
+    if (const auto monomial = parametric_monomial_add_set(refused.front(), var, domain))
       return monomial;
     // [PARAM-CUBIC] cubica parametrica geral (A*x^3+B*x^2+C*x+D) sobre Complex:
     // Cardano v=-p/(3u) apos depressegamento formal. Real cai fora (sinal do
@@ -1291,7 +1291,7 @@ std::optional<SolutionSet> parametric_refusal_set(const std::vector<Expression>&
  * @param unknown incógnita
  * @return true somente para função circular de argumento igual à incógnita.
  */
-bool principal_trig_of(const Expression& term, const Expression& unknown) {
+bool principal_trig_fn_of(const Expression& term, const Expression& unknown) {
   if (term.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(term) != 1 || ast_arg_at(term, 0) != unknown)
     return false;
   // [CAT-C] pertinência via CATÁLOGO (TRA-42): solver-trig3 = kCircularOnly {Sen,cos,tan},
@@ -1305,12 +1305,12 @@ bool principal_trig_of(const Expression& term, const Expression& unknown) {
  * @param unknown incógnita
  * @return true somente para forma de ramo genuinamente ambígua.
  */
-bool branch_ambiguous_equation(const Expression& difference, const Expression& unknown) {
+bool branch_ambiguous_add_equation(const Expression& difference, const Expression& unknown) {
   std::vector<Expression> terms;
   canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
   bool trig_found = false;
   for (const Expression& term : terms) {
-    if (principal_trig_of(term, unknown)) { trig_found = true; continue; }
+    if (principal_trig_fn_of(term, unknown)) { trig_found = true; continue; }
     if (mentions(term, unknown)) return false;   // forma não-reconhecida: NotSupported
   }
   return trig_found;
@@ -2149,7 +2149,7 @@ SolutionSet refusal_solution(const std::vector<Expression>& refused, const Expre
         solver_detail::trig_family_solution(refused.front(), var, options.domain);
     if (family) return *family;
   }
-  if (refused.size() == 1 && branch_ambiguous_equation(refused.front(), var)) {
+  if (refused.size() == 1 && branch_ambiguous_add_equation(refused.front(), var)) {
     TRACE_STEP("solve/branch_limited", refused.front(), Expression(),
                "DEC-04=B: sin/cos/tan = c depende de ramo inverso + periodicidade: "
                "status BranchLimited sem publicar valores (hipoteses de intervalo destravam "
@@ -2253,7 +2253,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       if (reduced.has_value()) return *reduced;
       // [BUG-22] Zero-set de radicais (mesma porta aditiva da redução racional única):
       // pow(u,r)=0 ⇒ raizes de u, sem hipótese de base (prova no cabeçalho do helper).
-      const auto radical = radical_zero_set(equations.front(), var, options);
+      const auto radical = radical_zero_pow_set(equations.front(), var, options);
       if (radical.has_value()) return *radical;
       // [RAD-01] Raiz com RHS literal não-nulo: pow(u,1/q)=c ⇒ raízes de u−c^q para c∈Q≥0
       // (hipótese decidida por aritmética; ausência nomeada caso contrário — ver helper).
@@ -2270,7 +2270,7 @@ SolutionSet solve_single_unknown(const std::vector<Expression>& equations, const
       if (is_equation(equations.front()) && ast_arg_count(equations.front()) == 2) {
         const Expression swapped =
             cond_equal(ast_arg_at(equations.front(), 1), ast_arg_at(equations.front(), 0));
-        if (const auto r = radical_zero_set(swapped, var, options)) return *r;
+        if (const auto r = radical_zero_pow_set(swapped, var, options)) return *r;
         if (const auto r = radical_rhs_set(swapped, var, assumptions, options)) return *r;
         if (const auto r = exp_log_equation_set(swapped, var, assumptions, options)) return *r;
       }

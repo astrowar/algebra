@@ -658,6 +658,94 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange: literais InvalidArgument novos estao na failure_matrix");
   });
 
+  scenario("l_cov_gauss_esfera", [] {
+  // Gauss nao-cubico: bola de raio R, volume em esfericas (det J provado)
+  // vs fluxo via produto vetorial das derivadas da parametrizacao.
+  const Expression x = X(), y = Y(), z = Z(), r = Rr(), ph = symbol("phi"), th = Th();
+  GaussTheoremSphereResult unit = gauss_theorem_sphere(list(V3(x, y, z)), x, y, z, number(1), r, ph, th);
+  check(unit.verified && equivalent(expand(unit.divergence_value), number(3)) &&
+            equivalent(expand(unit.volume_integral), make_mul({number(4), constant("pi")})) &&
+            equivalent(expand(unit.flux), make_mul({number(4), constant("pi")})),
+        "L-COV Gauss esfera R=1 (x,y,z): div=3, volume=4pi e fluxo=4pi");
+  GaussTheoremSphereResult big = gauss_theorem_sphere(list(V3(x, y, z)), x, y, z, number(2), r, ph, th);
+  check(big.verified && equivalent(expand(big.volume_integral), make_mul({number(32), constant("pi")})) &&
+            equivalent(expand(big.flux), make_mul({number(32), constant("pi")})),
+        "L-COV Gauss esfera R=2 (x,y,z): volume=32pi e fluxo=32pi (escala R^3)");
+  GaussTheoremSphereResult mixed = gauss_theorem_sphere(
+      list(V3(make_pow(x, number(2)), y, z)), x, y, z, number(1), r, ph, th);
+  check(mixed.verified && equivalent(expand(mixed.volume_integral), make_mul({rational(8, 3), constant("pi")})) &&
+            equivalent(expand(mixed.flux), make_mul({rational(8, 3), constant("pi")})),
+        "L-COV Gauss esfera (x^2,y,z): volume=8pi/3 e fluxo=8pi/3");
+  check(lit_eq(gauss_theorem_sphere(list(V3(x, y, z)), x, y, z, number(0), r, ph, th).reason,
+               "gauss_theorem_sphere_radius_not_positive"),
+        "L-COV Gauss esfera raio 0: gauss_theorem_sphere_radius_not_positive");
+  check(lit_eq(gauss_theorem_sphere(list({x, y}), x, y, z, number(1), r, ph, th).reason,
+               "gauss_theorem_sphere_needs_three_components"),
+        "L-COV Gauss esfera campo de 2: gauss_theorem_sphere_needs_three_components");
+  const char* literals[] = {"gauss_theorem_sphere_variable_null",
+                            "gauss_theorem_sphere_radius_not_positive",
+                            "gauss_theorem_sphere_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Gauss esfera: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_stokes_triangulo_3d", [] {
+  // Stokes 3D: triangulo (0,0,0),(1,0,0),(0,1,0), n=+z, limite y in [0,1-x].
+  const Expression x = X(), y = Y(), z = Z(), s = Ss();
+  StokesTheoremTriangleResult rot = stokes_theorem_triangle(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, s);
+  check(rot.verified && equivalent(expand(rot.surface_integral), number(1)) &&
+            equivalent(expand(rot.circulation), number(1)),
+        "L-COV Stokes triangulo (-y,x,0): superficie=1 e circulacao=1");
+  StokesTheoremTriangleResult quad = stokes_theorem_triangle(
+      list(V3(number(0), make_pow(x, number(2)), number(0))), x, y, z, s);
+  check(quad.verified && equivalent(expand(quad.surface_integral), rational(1, 3)) &&
+            equivalent(expand(quad.circulation), rational(1, 3)),
+        "L-COV Stokes triangulo (0,x^2,0): superficie=1/3 e circulacao=1/3");
+  check(lit_eq(stokes_theorem_triangle(list({x, y}), x, y, z, s).reason,
+               "stokes_theorem_triangle_needs_three_components"),
+        "L-COV Stokes triangulo campo de 2: stokes_theorem_triangle_needs_three_components");
+  const char* literals[] = {"stokes_theorem_triangle_variable_null",
+                            "stokes_theorem_triangle_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Stokes triangulo: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_lagrange_newton", [] {
+  // Nao-quadratico / nao-afim: f=x^2+y^3, g=x^2+y^2=1, Newton no KKT
+  // a partir de (2,1,0); verificacao por substituicao independente.
+  const Expression x = X(), y = Y();
+  const Expression objective = make_add({make_pow(x, number(2)), make_pow(y, number(3))});
+  const Expression constraint = make_add({make_pow(x, number(2)), make_pow(y, number(2))});
+  LagrangeNewtonResult r = lagrange_multiplier_newton(
+      objective, constraint, number(1), x, y, Vector{number(2), number(1)}, number(0));
+  check(r.verified && r.point.size() == 2 && r.iterations >= 1 && r.iterations <= 50,
+        "L-COV Lagrange Newton x^2+y^3 s.t. x^2+y^2=1: verificado por substituicao em <=50 iteracoes");
+  const auto resid = r.max_residual.try_numeric_payload();
+  check(resid.has_value() && *resid <= 1e-9, "L-COV Lagrange Newton: residuo recomputado <= 1e-9");
+  const auto px = r.point[0].try_numeric_payload();
+  const auto py = r.point[1].try_numeric_payload();
+  check(px.has_value() && py.has_value() && std::abs(*px * *px + *py * *py - 1.0) <= 1e-9,
+        "L-COV Lagrange Newton: ponto satisfaz x^2+y^2=1 (substituicao na restricao)");
+  // A fatia exata continua recusando a mesma entrada nao-linear (contraste).
+  const LagrangeMultiplierResult exact =
+      lagrange_multiplier(objective, constraint, number(1), x, y);
+  check(exact.failure == FailureKind::NotSupported && exact.reason == nullptr,
+        "L-COV Lagrange exato segue recusando x^2+y^3 / x^2+y^2 (Newton e a rota nao-linear)");
+  check(lit_eq(lagrange_multiplier_newton(objective, constraint, symbol("a"), x, y,
+                                          Vector{number(2), number(1)}, number(0)).reason,
+               "lagrange_multiplier_newton_constraint_value_not_rational"),
+        "L-COV Lagrange Newton c simbolico: lagrange_multiplier_newton_constraint_value_not_rational");
+  const char* literals[] = {"lagrange_multiplier_newton_needs_two_vars",
+                            "lagrange_multiplier_newton_constraint_value_not_rational",
+                            "lagrange_multiplier_newton_initial_point_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange Newton: literais novos estao na failure_matrix");
+  });
+
   return report("operacoes vetoriais multivariadas (N1/N2/N10/N8) validadas contra GT Wolfram");
 }
 

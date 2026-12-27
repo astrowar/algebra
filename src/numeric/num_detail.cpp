@@ -1424,11 +1424,11 @@ namespace {
  * @details Achata um valor para parte real racional, aceitando Complex com imaginação zero.
  * @return Parte real racional, ou std::nullopt quando não é literal achatável.
  */
-std::optional<Rational> gauss_flat_real(const Expression& value) {
+std::optional<Rational> gauss_flat_rational_real(const Expression& value) {
   if (value.type() == identity_of(NumericNodeType::Rational)) return value.rational_value();
   if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
-  const auto im = gauss_flat_real(ast_arg_at(value, 1));
-  if (im && im->is_zero()) return gauss_flat_real(ast_arg_at(value, 0));
+  const auto im = gauss_flat_rational_real(ast_arg_at(value, 1));
+  if (im && im->is_zero()) return gauss_flat_rational_real(ast_arg_at(value, 0));
   return std::nullopt;
 }
 
@@ -1556,8 +1556,8 @@ std::optional<GaussianValue> gauss_lit(const Expression& value, int depth) {
   }
   if (depth >= 8) return std::nullopt;
   if (!is_complex_number(value) || ast_arg_count(value) != 2) return std::nullopt;
-  const auto re = gauss_flat_real(ast_arg_at(value, 0));
-  const auto im = gauss_flat_real(ast_arg_at(value, 1));
+  const auto re = gauss_flat_rational_real(ast_arg_at(value, 0));
+  const auto im = gauss_flat_rational_real(ast_arg_at(value, 1));
   if (!re || !im) return std::nullopt;
   return gaussian_value(*re, *im);
 }

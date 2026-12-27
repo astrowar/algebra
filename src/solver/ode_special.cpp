@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <functional>
 #include <optional>
 #include <string_view>
@@ -41,6 +42,7 @@
 #include "symmath/algebra/expand.hpp"          // segunda chance da prova de zero (distributiva)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: oráculo primário de zero
 #include "symmath/calculus/differentiate.hpp"  // fallback dos nós nativos em special_derivative
+#include "symmath/core/constants.hpp"         // imaginary_unit: argumento I*x da 2a solucao de D_nu
 #include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
 
@@ -301,8 +303,9 @@ bool derivative_is_zero(const Expression& derived) {
 // D_1(z)=z·e^(−z²/4), recorrência D_{ν+1}=z·D_ν−ν·D_{ν−1}. Derivação na janela
 // própria {D_ν, D_{ν+1}}: D'_ν(z) = (z/2)·D_ν(z) − D_{ν+1}(z) — o sinal/fator ½ é
 // fixado pelas âncoras D_0/D_1 (ver pins em tests/quantico_1d_test.cpp), não por
-// ambiguidade de convenção. SEM casamento paramétrico e SEM face de dsolve nesta fatia:
-// match_parametric/residual_audit_proven continuam Bessel-only, de propósito.
+// ambiguidade de convenção. Casamento/publicação vivem em
+// solve_parabolic_cylindrical_layer (mais abaixo); match_parametric/
+// residual_audit_proven continuam Bessel-only, de propósito.
 bool is_parabolic_cylindrical_atom(const Expression& expression) {
   if (!is_custom_function(expression) || ast_arg_count(expression) != 2) return false;
   return custom_function_name(expression).text() == "ParabolicCylindrical";
@@ -1440,13 +1443,14 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
   return true;
 }
 
-// ===== L-QUANTICO residual: casamento paramétrico de D_nu (sem face de dsolve) =====
+// ===== L-QUANTICO: casamento paramétrico de D_nu (ligado a solve_special_ode) =====
 // Padrão de coeficientes (Laurent em x, sistema monizado): P vazio (sem termo y') e
 // Q com suporte exatamente {0, 2}, coeficiente de x^2 exatamente -1/4 e termo
 // constante = nu + 1/2. O sinal -1/4 e o ponto: o padrão de Bessel usa
 // |coeficiente| positivo (x^{2c-2} com b^2 positivo) — um +1/4 aqui seria a
-// família MODIFICADA, recusada por esta camada. Sem publicação em
-// solve_special_ode: só a conferência do padrão e a extração de nu.
+// família MODIFICADA, recusada por esta camada. Publicação em
+// solve_parabolic_cylindrical_layer (abaixo): só a conferência do padrão e a
+// extração de nu vivem aqui.
 ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
   ParabolicCylindricalMatch result;
   result.variable = spec.variable ? spec.variable : symbol("x");
@@ -1558,6 +1562,91 @@ ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
   return result;
 }
 
+// ===== L-QUANTICO: camada de publicação de D_nu em SpecialODE =====
+// Recorrência em alpha qualquer (inteiro, possivelmente negativo):
+// D_{alpha+2}(z) = z*D_{alpha+1}(z) - (alpha+1)*D_alpha(z), instanciada em
+// k = alpha+1. Usada para reduzir o único átomo acima da janela {D_alpha,
+// D_{alpha+1}} no resíduo de D_alpha(z) com z = x ou z = I*x.
+Expression parabolic_cylindrical_step_at(long long alpha, const Expression& argument) {
+  const Expression d_alpha =
+      special_function(SpecialFunction::ParabolicCylindrical, number(alpha), argument);
+  const Expression d_alpha1 =
+      special_function(SpecialFunction::ParabolicCylindrical, number(alpha + 1), argument);
+  return make_add({make_mul({argument, d_alpha1}),
+                   make_mul({number(-(alpha + 1)), d_alpha})});
+}
+
+// Prova de resíduo de UM termo D_alpha(z), z = x (use_i=false) ou z = I*x,
+// contra a EDO ORIGINAL da spec (coeffs[0..2], não só a forma canônica):
+// deriva duas vezes pela regra declarada, reduz D_{alpha+2}(z) pela
+// recorrência acima e exige zero provado (expand, depois full_simplify como
+// segunda chance — mesma disciplina de proof_zero, sem nova verdade).
+bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& variable,
+                                       long long alpha, bool use_i) {
+  if (spec.coeffs.size() != 3u) return false;
+  const Expression argument =
+      use_i ? make_mul({imaginary_unit(), variable}) : variable;
+  const Expression atom =
+      special_function(SpecialFunction::ParabolicCylindrical, number(alpha), argument);
+  const auto first = special_derivative(atom, variable);
+  if (!first) return false;
+  const auto second = special_derivative(*first, variable);
+  if (!second) return false;
+  const Expression residual = make_add({make_mul({spec.coeffs[0], atom}),
+                                        make_mul({spec.coeffs[1], *first}),
+                                        make_mul({spec.coeffs[2], *second})});
+  const Expression d_alpha2 =
+      special_function(SpecialFunction::ParabolicCylindrical, number(alpha + 2), argument);
+  const Expression reduced = substitute(
+      residual, std::vector<Replacement>{{d_alpha2, parabolic_cylindrical_step_at(alpha, argument)}});
+  if (reduced.is_null()) return false;
+  if (equivalent(expand(reduced), number(0))) return true;
+  if (expr_equal(full_simplify(reduced), number(0))) return true;
+  const Expression expanded = expand(reduced);
+  return !expanded.is_null() && expr_equal(full_simplify(expanded), number(0));
+}
+
+/**
+ * @details Publica C1*D_nu(x) + C2*D_{-nu-1}(I*x) para y''+(nu+1/2-x^2/4)y=0,
+ * nu inteiro >= 0, provando cada termo por resíduo zero na EDO original.
+ * @param spec especificação com coeffs, opcionalmente parameter (= nu) e variable
+ * @return família verificada e flag indicando se o padrão casou; InvalidArgument
+ * quando o padrão casa mas nu não é inteiro >= 0 concreto (recusa preservada),
+ * ResourceLimit quando casou mas a prova do resíduo falhou.
+ */
+std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSpec& spec) {
+  SymbolicOdeResult result;
+  const ParabolicCylindricalMatch match =
+      ::symmath::special::match_parabolic_cylindrical_ode(spec);
+  if (!match.matched) return std::make_pair(result, false);
+  const Expression variable = match.variable;
+  const auto nu_value = match.nu.try_rational();
+  if (!nu_value || nu_value->denominator() != Integer{1} ||
+      !nu_value->numerator().fits_long_long() || nu_value->numerator().is_negative()) {
+    result.failure = FailureKind::InvalidArgument;   // nu simbólico/fracionário/negativo: fora da fatia
+    return std::make_pair(result, true);
+  }
+  const long long nu_int = nu_value->numerator().to_long_long();
+  const Expression second_argument = make_mul({imaginary_unit(), variable});
+  const Expression first_atom =
+      special_function(SpecialFunction::ParabolicCylindrical, number(nu_int), variable);
+  const Expression second_atom = special_function(SpecialFunction::ParabolicCylindrical,
+                                                  number(-nu_int - 1), second_argument);
+  if (!parabolic_cylindrical_term_proven(spec, variable, nu_int, false) ||
+      !parabolic_cylindrical_term_proven(spec, variable, -nu_int - 1, true)) {
+    result.failure = FailureKind::ResourceLimit;   // padrão casou, prova não fechou: nada publicado
+    return std::make_pair(result, true);
+  }
+  const auto constants =
+      fresh_constants({spec.coeffs[0], spec.coeffs[1], spec.coeffs[2], match.nu}, 2);
+  result.family = make_add({make_mul({constants[0].second, first_atom}),
+                            make_mul({constants[1].second, second_atom})});
+  for (const auto& constant : constants) result.constants.push_back(constant.first);
+  result.residual_verified = true;
+  result.status = SolveStatus::Generic;   // independência da base não provada por máquina
+  return std::make_pair(result, true);
+}
+
 /**
  * @details Monta o fator de peso x^a de uma família, omitindo-o quando o peso é zero.
  * @param variable variável do peso
@@ -1665,8 +1754,19 @@ SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
   if (spec.parameter.is_null()) {
     const auto [airy, shape_matched] = solve_airy_layer(spec);
     if (shape_matched || !airy.family.is_null()) return airy;
+    /* L-QUANTICO: sem parâmetro, o casamento de D_nu extrai nu do termo constante
+     * (nu + 1/2). Padrão casado com nu não inteiro/simbólico segue InvalidArgument
+     * (contrato anterior preservado); nu inteiro >= 0 publica a família provada. */
+    const auto [parabolic, parabolic_matched] = solve_parabolic_cylindrical_layer(spec);
+    if (parabolic_matched) return parabolic;
     result.failure = FailureKind::InvalidArgument;
     return result;
+  }
+  /* L-QUANTICO: com parâmetro, o padrão de D_nu tem precedência sobre o casamento
+   * de Bessel (sinal -1/4, incompatível com o padrão paramétrico de Bessel). */
+  {
+    const auto [parabolic, parabolic_matched] = solve_parabolic_cylindrical_layer(spec);
+    if (parabolic_matched) return parabolic;
   }
   const FailureKind gate = special_input_failure(spec);
   if (gate != FailureKind::None) { result.failure = gate; return result; }
@@ -1708,6 +1808,21 @@ ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
 ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
     const Expression& nu, const Expression& variable) {
   return special::verify_parabolic_cylindrical_equation(nu, variable);
+}
+
+std::optional<double> parabolic_cylindrical_value(long long nu, double x) {
+  if (nu < 0 || !std::isfinite(x) || std::fabs(x) > 10.0) return std::nullopt;
+  const double envelope = std::exp(-x * x / 4.0);
+  if (nu == 0) return envelope;
+  double previous = envelope;   // D_0
+  double current = x * envelope;   // D_1
+  for (long long k = 1; k < nu; ++k) {
+    const double next = x * current - static_cast<double>(k) * previous;
+    previous = current;
+    current = next;
+    if (!std::isfinite(current)) return std::nullopt;
+  }
+  return current;
 }
 
 }  // namespace symmath

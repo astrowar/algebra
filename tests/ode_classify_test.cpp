@@ -240,6 +240,27 @@ void suite_ode_classify_special_families() {
               rq.spec.kind == OdeClass::ParametricCoefficients,
           "[CONTRACT] y''+k^2*y=0 -> parametric-coefficients");
   });
+
+  run([] {
+    // [L-QUANTICO] y''+(1/2-x^2/4)y=0: D_0, SpecialODE com parameter=0; spec pronto resolve.
+    const Expression coeff = make_add({rational(1, 2),
+                                       make_mul({rational(-1, 4), make_pow(X(), number(2))})});
+    const OdeClassificationResult r = classify_ode_equation(
+        eq_of(make_add({D2(), make_mul({coeff, Y()})}), number(0)), Y(), X());
+    check(r.ok && r.reason == OdeClassificationReason::SpecialODE &&
+              r.spec.kind == OdeClass::SpecialODE && expr_equiv(r.spec.parameter, number(0)) &&
+              r.spec.variable == X(),
+          "[L-QUANTICO] y''+(1/2-x^2/4)y=0 -> special-ode com parameter=0");
+    check(ode_solve_exact(r.spec).failure == FailureKind::None &&
+              ode_solve_exact(r.spec).residual_verified,
+          "[L-QUANTICO] spec D_0 classificado resolve com residuo provado");
+    // nu=1/2 (P = 1 - x^2/4) fica fora do detector: recusa preservada, sem chute.
+    const Expression half_coeff = make_add({number(1),
+                                            make_mul({rational(-1, 4), make_pow(X(), number(2))})});
+    const OdeClassificationResult half = classify_ode_equation(
+        eq_of(make_add({D2(), make_mul({half_coeff, Y()})}), number(0)), Y(), X());
+    check(!half.ok, "[L-QUANTICO] y''+(1-x^2/4)y=0 (nu=1/2): nao classificado como D_nu");
+  });
 }
 
 // -------------------------------------------------- fallback de primeira ordem --
