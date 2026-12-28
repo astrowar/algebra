@@ -4421,6 +4421,141 @@ std::optional<PvTransOutcome> pv_transcendental_x_factor(const Expression& expre
   return std::optional<PvTransOutcome>{pv_transcendental_odd_order(rewritten, u_var, u_lo, u_hi)};
 }
 
+// [L-DEC-FUT-05 quartic x^3-factor cancellation] x^3 * face1(a*x^4+b) *
+// face2(a*x^4+b) * ... (>= 1 catalog faces, all on the SAME pure-quartic
+// argument a*x^4+b, a != 0, no x^3/x^2/x term) DOES close, unlike
+// x*face(a*x^4+b): with u = a*x^4+b, du = 4a*x^3*dx, so the prefactor
+// x^3 cancels the Jacobian exactly (x^3*dx = du/(4a)) and the integral
+// is (scale/(4a)) * F(u) evaluated at u(lo), u(hi), where F is the
+// ordinary antiderivative of the face PRODUCT in u -- the single-face
+// recurrences for one face, or the >2-face / net-exponent machinery
+// (pv_transcendental_product) for >= 2 faces. The interval must not
+// straddle x = 0 (u(x) is then monotone and the substitution is a
+// diffeomorphism away from x = 0, so the PV in x and the PV in u
+// agree, as for the quadratic x-factor slice). Any lower-degree term
+// breaks the cancellation: du/dx = 4a*x^3 + 3c*x^2 + 2d*x + e is not
+// a constant multiple of x^3, and x^3*dx/du is non-constant in u.
+// Delegation: rebuild every face in a dummy variable u with endpoints
+// u(lo)/u(hi) and total scale scale/(4a) and call
+// pv_transcendental_odd_order there -- its affine slope is 1, so it
+// returns exactly (scale/(4a))*(F(u_hi)-F(u_lo)), including the
+// {k*pi} endpoint (EdgePole) check on the u endpoints. Publishing
+// happens only when the u-space net exponents are odd on every
+// hitting lattice (the same parity gate as pv_transcendental_product);
+// even / over-cap nets fall through (nullopt) so the generic gate
+// decides. Faces on DIFFERENT pure-quartic arguments are decided
+// Unsupported here (no common u, no delegation) -- the caller
+// refuses by name. Returns nullopt when the shape does not match
+// (caller falls through); otherwise a decided PvTransOutcome.
+std::optional<PvTransOutcome> pv_transcendental_x3_quartic_factor(
+    const Expression& expression, const Expression& var,
+    const Rational& lower, const Rational& upper) {
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
+  struct X3FactorFace { FnKind kind = FnKind::Tan; long long exponent = 1; Expression arg; };
+  const auto match_face = [&](const Expression& cand, X3FactorFace& out) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(cand) == 1 &&
+        (cand.fn_kind() == FnKind::Sin || cand.fn_kind() == FnKind::Cos ||
+         cand.fn_kind() == FnKind::Tan)) {
+      out = X3FactorFace{cand.fn_kind(), 1, ast_arg_at(cand, 0)};
+      return true;
+    }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Cos ||
+           base.fn_kind() == FnKind::Tan) &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        if (e > kMaxPvTransOrder || e < -kMaxPvTransOrder) return false;
+        out = X3FactorFace{base.fn_kind(), e, ast_arg_at(base, 0)};
+        return true;
+      }
+    }
+    return false;
+  };
+  std::vector<Expression> factors;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  Rational scale{1};
+  std::vector<X3FactorFace> faces;
+  long long x_exponent = 0;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (expr_equal(factor, var)) { ++x_exponent; continue; }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        expr_equal(ast_arg_at(factor, 0), var)) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
+        x_exponent += exponent->numerator().to_long_long();
+        continue;
+      }
+      return std::nullopt;
+    }
+    X3FactorFace f;
+    if (!match_face(factor, f)) return std::nullopt;
+    faces.push_back(f);
+  }
+  if (faces.empty() || x_exponent != 3) return std::nullopt;
+  // Every face must sit on a pure quartic a*x^4+b (ascending [b, 0, 0, 0, a]).
+  std::optional<DensePoly> first_dense;
+  for (const X3FactorFace& face : faces) {
+    const auto dense = solver_detail::univariate_coeffs(face.arg, var, Assumptions{});
+    if (!dense || dense->size() != 5u || (*dense)[4].is_zero() || !(*dense)[1].is_zero() ||
+        !(*dense)[2].is_zero() || !(*dense)[3].is_zero())
+      return std::nullopt;   // non-quartic argument or lower term: du/dx != 4a*x^3
+    if (!first_dense) first_dense = dense;
+  }
+  if (lower.sign() < 0 && upper.sign() > 0) return std::nullopt;  // u(x) not monotone across 0
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!equivalent(faces[i].arg, faces[0].arg)) return std::optional<PvTransOutcome>{unsupported};
+  const Rational a = (*first_dense)[4];
+  const Rational b = (*first_dense)[0];
+  // Net sin^p*cos^q exponents, as in pv_transcendental_product. Only
+  // odd nets on every hitting lattice delegate; the rest fall through.
+  long long p = 0;
+  long long q = 0;
+  for (const X3FactorFace& face : faces) {
+    switch (face.kind) {
+      case FnKind::Tan: p += face.exponent; q -= face.exponent; break;
+      case FnKind::Sin: p += face.exponent; break;
+      case FnKind::Cos: q += face.exponent; break;
+      default: return std::nullopt;
+    }
+  }
+  if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
+      q < -kMaxPvTransOrder)
+    return std::nullopt;
+  const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
+  const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
+  const bool both_lattice = p < 0 && q < 0 && ((-p) % 2 != 0) && ((-q) % 2 != 0);
+  if (!cos_lattice && !sin_lattice && !both_lattice) return std::nullopt;
+  const auto u_at = [&](const Rational& x) {
+    const Rational x2 = canon_rat_mul(x, x);
+    return canon_rat_add(canon_rat_mul(a, canon_rat_mul(x2, x2)), b);
+  };
+  const Rational u_lo = u_at(lower);
+  const Rational u_hi = u_at(upper);
+  const auto total_scale = canon_rat_div(scale, canon_rat_mul(Rational{4}, a));
+  if (!total_scale) return std::optional<PvTransOutcome>{unsupported};
+  // Rebuild every face in the dummy variable u (see header comment).
+  const Expression u_var = symbol("u");
+  std::vector<Expression> rewritten_faces;
+  for (const X3FactorFace& face : faces) {
+    const Expression base = make_fn(face.kind, {u_var});
+    rewritten_faces.push_back(face.exponent == 1 ? base : make_pow(base, number(face.exponent)));
+  }
+  const Expression rewritten_product = rewritten_faces.size() == 1u ? rewritten_faces[0]
+                                                                     : make_mul(rewritten_faces);
+  const Expression rewritten = *total_scale == Rational{1}
+      ? rewritten_product
+      : make_mul({canon_rat_expr(*total_scale), rewritten_product});
+  return std::optional<PvTransOutcome>{pv_transcendental_odd_order(rewritten, u_var, u_lo, u_hi)};
+}
+
 // [L-DEC-FUT-05 quadratic] Attempt (recognition only) for a SINGLE catalog
 // face of odd order <= cap with a GENERAL quadratic argument
 // u = a*x^2 + c*x + b (a != 0; c and b arbitrary rationals), optionally
@@ -4645,9 +4780,9 @@ bool quartic_single_face_attempt(const Expression& expression, const Expression&
 // value in x is licensed. Returning true therefore means
 // "attempted and did not close"; the caller refuses with a named
 // NotSupported, never a value. (The x^3 prefactor WOULD cancel
-// du for the pure a*x^4+b case, but that shape is not recognised
-// here and stays outside this contained slice; even/over-cap nets
-// and different arguments fall through to the generic gate.)
+// du for the pure a*x^4+b case; that distinct shape is handled
+// separately by pv_transcendental_x3_quartic_factor. Even/over-cap
+// nets and different arguments fall through to the generic gate.)
 bool quartic_x_factor_attempt(const Expression& expression, const Expression& var) {
   if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return false;
   struct QuarticXFace { FnKind kind = FnKind::Tan; long long exponent = 1; Expression arg; };
@@ -4739,6 +4874,28 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
         IntegrationResult published;
         published.status = IntegrationStatus::PrincipalValueOnly;
         published.value = x_factor->value;
+        return published;
+      }
+      return missing(FailureKind::NotSupported);
+    }
+  }
+  // [L-DEC-FUT-05 quartic x^3-factor] PV opt-in only: x^3 * face1(a*x^4+b) *
+  // face2(a*x^4+b) * ... closes via du = 4a*x^3*dx (the x^3 cancels the
+  // Jacobian) and publishes through the face-product machinery in u
+  // (pv_transcendental_x3_quartic_factor). Decided outcomes mirror the PV
+  // Pole branch below; the default (no-PV) channel is untouched and
+  // reaches the generic gate.
+  if (principal_value_opt_in) {
+    if (const auto x3_quartic = pv_transcendental_x3_quartic_factor(expression, var, lower, upper)) {
+      if (x3_quartic->kind == PvTransOutcome::Kind::EdgePole) {
+        IntegrationResult edge;
+        edge.status = IntegrationStatus::Divergent;
+        return edge;
+      }
+      if (x3_quartic->kind == PvTransOutcome::Kind::Value) {
+        IntegrationResult published;
+        published.status = IntegrationStatus::PrincipalValueOnly;
+        published.value = x3_quartic->value;
         return published;
       }
       return missing(FailureKind::NotSupported);

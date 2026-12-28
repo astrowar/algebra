@@ -1552,6 +1552,119 @@ void test_gram_sos_senary_degree_le_2() {
         "L-INEQ Gram SOS senary: 7 variables stay Undecided");
 }
 
+// L-INEQ residual (septenary SOS, total degree <= 2): Gram over the
+// basis [1, x, y, z, w, v, u, t] (degree <= 1, 8 basis functions,
+// Gram 8x8). The coefficient equations are square: 36 symmetric Gram
+// variables against 36 equations (28 of them degree-2 row monomials),
+// so the free dimension is 0: the only candidate is the particular
+// Gram, tested by the O(n^3) symmetric-elimination PSD test
+// (is_psd_elim) and, for Positive, the kernel test -- never by
+// enumerating the 2^36-1 principal minors. (x+y+z+w+v+u+t)^2+1 has
+// the singular PSD Gram diag(1, J_7), so Positive goes through the
+// kernel test. x^2-y^2-z^2-w^2-v^2-u^2-t^2 is indefinite and must
+// stay Undecided; degree > 2 in seven variables and an eighth
+// variable stay Undecided.
+void test_gram_sos_septenary_degree_le_2() {
+  group("gram_sos_septenary_degree_le_2");
+  const Expression x = X();
+  const Expression y = Y();
+  const Expression z = symbol("z");
+  const Expression w = symbol("w");
+  const Expression v = symbol("v");
+  const Expression u = symbol("u");
+  const Expression t = symbol("t");
+  const Expression x2 = make_pow(x, N(2));
+  const Expression y2 = make_pow(y, N(2));
+  const Expression z2 = make_pow(z, N(2));
+  const Expression w2 = make_pow(w, N(2));
+  const Expression v2 = make_pow(v, N(2));
+  const Expression u2 = make_pow(u, N(2));
+  const Expression t2 = make_pow(t, N(2));
+  const Expression sum_plus_one = make_add({x2, y2, z2, w2, v2, u2, t2, N(1)});
+  check(prove(sum_plus_one, Property::Positive) == TruthValue::True &&
+            prove(sum_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS septenary: x^2+y^2+z^2+w^2+v^2+u^2+t^2+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(sum_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS septenary: 0 < / 0 <= x^2+y^2+z^2+w^2+v^2+u^2+t^2+1 True_, sign Positive");
+  const Expression cross_plus_one =
+      make_add({x2, y2, z2, w2, v2, u2, t2,
+                make_mul({N(2), x, y}), make_mul({N(2), x, z}), make_mul({N(2), x, w}),
+                make_mul({N(2), x, v}), make_mul({N(2), x, u}), make_mul({N(2), x, t}),
+                make_mul({N(2), y, z}), make_mul({N(2), y, w}), make_mul({N(2), y, v}),
+                make_mul({N(2), y, u}), make_mul({N(2), y, t}), make_mul({N(2), z, w}),
+                make_mul({N(2), z, v}), make_mul({N(2), z, u}), make_mul({N(2), z, t}),
+                make_mul({N(2), w, v}), make_mul({N(2), w, u}), make_mul({N(2), w, t}),
+                make_mul({N(2), v, u}), make_mul({N(2), v, t}), make_mul({N(2), u, t}), N(1)});
+  check(prove(cross_plus_one, Property::Positive) == TruthValue::True &&
+            prove(cross_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS septenary: (x+y+z+w+v+u+t)^2+1 Positive/NonNegative (singular PSD Gram)");
+  check(decide_strict_inequality(N(0), cross_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), cross_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(cross_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS septenary: 0 < / 0 <= (x+y+z+w+v+u+t)^2+1 True_, sign Positive");
+  // Unexpanded Pow form: expand() must reach the same Gram system.
+  const Expression square_plus_one =
+      make_add({make_pow(make_add({x, y, z, w, v, u, t}), N(2)), N(1)});
+  check(prove(square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS septenary: (x+y+z+w+v+u+t)^2+1 via Pow Positive (expand path)");
+  // With a constant inside the square: linear Gram entries Q_0i = 1 and
+  // a singular PSD Gram whose kernel vectors have first component 0.
+  const Expression shifted_square_plus_one =
+      make_add({make_pow(make_add({x, y, z, w, v, u, t, N(1)}), N(2)), N(1)});
+  check(prove(shifted_square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(shifted_square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), shifted_square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS septenary: (x+y+z+w+v+u+t+1)^2+1 Positive (kernel, linear entries)");
+  // Expanded square without constant: PSD Gram, but kernel vector e0
+  // (first component 1) refutes Positive (zero at the origin).
+  const Expression cross_no_constant =
+      make_add({x2, y2, z2, w2, v2, u2, t2,
+                make_mul({N(2), x, y}), make_mul({N(2), x, z}), make_mul({N(2), x, w}),
+                make_mul({N(2), x, v}), make_mul({N(2), x, u}), make_mul({N(2), x, t}),
+                make_mul({N(2), y, z}), make_mul({N(2), y, w}), make_mul({N(2), y, v}),
+                make_mul({N(2), y, u}), make_mul({N(2), y, t}), make_mul({N(2), z, w}),
+                make_mul({N(2), z, v}), make_mul({N(2), z, u}), make_mul({N(2), z, t}),
+                make_mul({N(2), w, v}), make_mul({N(2), w, u}), make_mul({N(2), w, t}),
+                make_mul({N(2), v, u}), make_mul({N(2), v, t}), make_mul({N(2), u, t})});
+  check(prove(cross_no_constant, Property::NonNegative) == TruthValue::True &&
+            prove(cross_no_constant, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS septenary: (x+y+z+w+v+u+t)^2 NonNegative, Positive Unknown (kernel e0)");
+  const Expression diff = make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2}),
+                                    make_mul({N(-1), w2}), make_mul({N(-1), v2}),
+                                    make_mul({N(-1), u2}), make_mul({N(-1), t2})});
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown &&
+            sign_of(diff) == Sign::Unknown,
+        "L-INEQ Gram SOS septenary: x^2-y^2-z^2-w^2-v^2-u^2-t^2 stays Undecided");
+  check(decide_non_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS septenary: 0 <= / 0 < x^2-y^2-z^2-w^2-v^2-u^2-t^2 stay Undecided");
+  const Expression x4 = make_pow(x, N(4));
+  const Expression y4 = make_pow(y, N(4));
+  const Expression z4 = make_pow(z, N(4));
+  const Expression w4 = make_pow(w, N(4));
+  const Expression v4 = make_pow(v, N(4));
+  const Expression u4 = make_pow(u, N(4));
+  const Expression t4 = make_pow(t, N(4));
+  const Expression quartic_diff =
+      make_add({x4, make_mul({N(-1), y4}), make_mul({N(-1), z4}), make_mul({N(-1), w4}),
+                make_mul({N(-1), v4}), make_mul({N(-1), u4}), make_mul({N(-1), t4}), N(1)});
+  check(prove(quartic_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS septenary: degree > 2 in 7 variables (x^4-y^4-z^4-w^4-v^4-u^4-t^4+1) stays Undecided");
+  const Expression eight_vars =
+      make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2}), make_mul({N(-1), w2}),
+                make_mul({N(-1), v2}), make_mul({N(-1), u2}), make_mul({N(-1), t2}),
+                make_mul({N(-1), make_pow(symbol("s"), N(2))})});
+  check(prove(eight_vars, Property::NonNegative) == TruthValue::Unknown &&
+            prove(eight_vars, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS septenary: 8 variables stay Undecided");
+}
+
 // L-INEQ residual (univariate degree <= 12): the Gram basis rises to
 // [1, x, ..., x^6] (n=7, 127 principal minors per descent evaluation,
 // eval_budget 1500). x^12+1 closes at the particular Gram
@@ -1739,6 +1852,7 @@ static int symmath_suite_inequalities() {
   test_gram_sos_quadrivariate_degree_le_4();
   test_gram_sos_quinary_degree_le_2();
   test_gram_sos_senary_degree_le_2();
+  test_gram_sos_septenary_degree_le_2();
   test_gram_sos_univariate_degree_le_10();
   test_gram_sos_univariate_degree_le_12();
   test_decide_strict_inequality_by_pi_lattice_poly();

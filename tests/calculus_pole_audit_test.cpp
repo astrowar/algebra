@@ -1317,6 +1317,157 @@ void test_dec_fut05_pv_quartic_x_factor_no_close() {
         "stays Unevaluated/NotSupported");
 }
 
+// [L-DEC-FUT-05 quartic x^3-factor cancellation] x^3*face(a*x^4+b)
+// closes where x*face(a*x^4+b) does not: du = 4a*x^3*dx, so the
+// prefactor x^3 cancels the Jacobian exactly (x^3*dx = du/(4a)) and
+// the integral is (scale/(4a))*F(u) with F the ordinary antiderivative
+// of the face product in u, at u(lo), u(hi). For x^3*tan^3(x^4) on
+// [0,1] (u in [0,1], no pole) the value is (1/4)F(1) with
+// F(u) = tan^2(u)/2 + log|cos u|, i.e. tan^2(1)/8 + (1/4)log|cos 1|;
+// the antiderivative H(x) = F(x^4)/4 is verified by differentiation
+// below (dH/dx = x^3*tan(x^4)*sec^2(x^4) - x^3*tan(x^4), the
+// x^3 analogue of the x*tan^3(x^2) differentiation check). The sec
+// and tan^2*sec product analogues use the same 1/4 scale. Even net
+// order, straddling intervals, any lower-degree term in the quartic
+// (du/dx != 4a*x^3), and the no-PV-flag channel stay refusals.
+void test_dec_fut05_pv_quartic_x3_factor_cancellation() {
+  const Expression x4 = make_pow(X(), N(4));
+  const Expression x3 = make_pow(X(), N(3));
+  const Expression integrand = mul({x3, pow(tan(x4), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=4x^3*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 8), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 quartic x^3-factor] PV(x^3*tan^3(x^4)) on [0,1] = tan^2(1)/8 + "
+        "(1/4)log|cos 1| (hand value (1/4)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^4)/4.
+  const Expression h = make_add({
+      make_mul({rational(1, 8), pow(tan(x4), N(2))}),
+      make_mul({rational(1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x4)})})})});
+  const Expression direct = make_add({
+      mul({pow(X(), N(3)), tan(x4), pow(cos(x4), N(-2))}),
+      mul({N(-1), pow(X(), N(3)), tan(x4)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 quartic x^3-factor] d/dx[F(x^4)/4] = "
+        "x^3*tan(x^4)*sec^2(x^4) - x^3*tan(x^4) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,16] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 8), pow(tan(N(16)), N(2))}),
+      make_mul({rational(1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(16))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/4)F(16)");
+  // sec analogue on [0,1]: value (1/4)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x3, pow(cos(x4), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 8), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 8),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*sec^3(x^4) on [0,1] publishes PV = (1/4)F_sec(1)");
+  // Product analogue: x^3*tan^2(x^4)*sec(x^4) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x3, pow(tan(x4), N(2)), pow(cos(x4), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 8), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 8),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^2(x^4)*sec(x^4) on [0,1] "
+        "publishes PV = (1/4)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure quartics.
+  check(status_is(definite_pv(mul({N(2), x3, pow(tan(x4), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] 2*x^3*tan^3(x^4) on [0,1] publishes PV (scale/(4a)=1/2)");
+  const Expression shifted = make_add({mul({N(2), x4}), N(1)});
+  check(status_is(definite_pv(mul({x3, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(2x^4+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) on [-1,0] publishes PV (u monotone on [-1,0])");
+  check(status_is(definite_pv(mul({x3, pow(tan(mul({N(-1), x4})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(-x^4) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor.
+  check(status_is(definite_pv(mul({X(), X(), X(), pow(tan(x4), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] x*x*x*tan^3(x^4) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x3, pow(tan(x4), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^129(x^4) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x3, pow(sin(x4), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*csc^3(x^4) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x3, pow(tan(x4), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^2(x^4) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x3, pow(tan(x4), N(2)), pow(cos(x4), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^2(x^4)*sec^2(x^4) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x2_r =
+      definite_pv(mul({make_pow(X(), N(2)), pow(tan(x4), N(3))}), N(0), N(1));
+  check(x2_r.status == IntegrationStatus::Unevaluated &&
+            x2_r.failure == FailureKind::NotSupported && !x2_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^2*tan^3(x^4) (prefactor != x^3) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x4, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x3, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4+x) stays a named refusal "
+        "(linear term: du/dx=4x^3+1, x^3 does not cancel the Jacobian)");
+  const Expression biquad = make_add({x4, make_pow(X(), N(2))});
+  check(definite_pv(mul({x3, pow(tan(biquad), N(3))}), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(mul({x3, pow(tan(biquad), N(3))}), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4+x^2) stays a named refusal "
+        "(x^2 term: du/dx=4x^3+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x3, pow(tan(x4), N(2)), pow(cos(mul({N(2), x4})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^2(x^4)*sec(2x^4): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x3, pow(tan(x4), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^257(x^4) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -2323,6 +2474,8 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_quartic_no_close", test_dec_fut05_pv_quartic_no_close);
   scenario("dec_fut05_pv_quartic_x_factor_no_close",
            test_dec_fut05_pv_quartic_x_factor_no_close);
+  scenario("dec_fut05_pv_quartic_x3_factor_cancellation",
+           test_dec_fut05_pv_quartic_x3_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
