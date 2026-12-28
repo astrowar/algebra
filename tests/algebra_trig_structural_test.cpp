@@ -1385,6 +1385,49 @@ void test_complex_expand_assumptions() {
         "ComplexExpand: operation_is_stub(ComplexExpand) == false apos D-08 ordem 3");
 }
 
+// [§1/S-12] complex_expand_report espelha a face pura e marca honestamente se as
+// hipoteses foram consultadas: sem overload de Assumptions -> false; com -> true
+// (o percurso avalia as hipoteses, mesmo quando nenhuma regra guardada dispara).
+void test_complex_expand_report() {
+  const Expression I = constant("I");
+  const Expression neg_x = mul({number(-1), X()});
+  const Expression sqrt_neg_x = sqrt(neg_x);
+  // Sucesso espelha a face pura, sem hipoteses.
+  const auto plain = complex_expand_report(pow(I, number(2)));
+  check(!plain.failed() && plain.failure == FailureKind::None && plain.expression == number(-1) &&
+            !plain.assumptions_consulted,
+        "complex_expand_report(i^2): None, -1, assumptions_consulted == false");
+  // Com hipoteses: consultadas (true) e sqrt(-x) sob positive(x) -> I*sqrt(x).
+  const auto assumed = complex_expand_report(sqrt_neg_x, assumptions({positive(X())}));
+  check(!assumed.failed() && assumed.expression == mul({I, sqrt(X())}) && assumed.assumptions_consulted,
+        "complex_expand_report(sqrt(-x), positive(x)): I*sqrt(x), assumptions_consulted == true");
+  // Realidade indecidivel: identidade, mas as hipoteses foram consultadas.
+  const auto undecidable =
+      complex_expand_report(conj(add({X(), mul({I, Y()})})), assumptions({real(X())}));
+  check(!undecidable.failed() && undecidable.expression == conj(add({X(), mul({I, Y()})})) &&
+            undecidable.assumptions_consulted,
+        "complex_expand_report(conj(x+I*y), real(x)): identidade, assumptions_consulted == true");
+  // Entrada nula: InvalidArgument nomeada nos dois overloads.
+  const auto null_plain = complex_expand_report(Expression());
+  const auto null_assumed = complex_expand_report(Expression(), assumptions({positive(X())}));
+  check(null_plain.failure == FailureKind::InvalidArgument &&
+            std::string(null_plain.reason) == "null_expression" && null_plain.expression.is_null() &&
+            !null_plain.assumptions_consulted,
+        "complex_expand_report(null): InvalidArgument null_expression, sem consulta");
+  check(null_assumed.failure == FailureKind::InvalidArgument && null_assumed.assumptions_consulted,
+        "complex_expand_report(null, hipoteses): InvalidArgument, assumptions_consulted == true");
+  // Truncamento (COR-02): BudgetExhausted tipado, nunca forma parcial.
+  const auto truncated = complex_expand_report(i_squared_under(200));
+  check(truncated.failure == FailureKind::BudgetExhausted &&
+            std::string(truncated.reason) == "budget_exhausted" && truncated.expression.is_null(),
+        "complex_expand_report(depth 200): BudgetExhausted, expression nula (sem parcial)");
+  // DEC-13: 0^0 intacto tambem no canal report.
+  const auto zero_zero =
+      complex_expand_report(make_pow(number(0), number(0)), assumptions({positive(X())}));
+  check(!zero_zero.failed() && zero_zero.expression == make_pow(number(0), number(0)),
+        "complex_expand_report(0^0): intacto, nunca 1 (DEC-13)");
+}
+
 static int symmath_suite_algebra_trig_structural() {
   std::cout << "SymMath " << symmath_version() << " — modulo algebra-trig-structural\n";
   scenario("transformacoes_trig", []() {
@@ -1431,6 +1474,7 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("exp_to_trig_single_exp", test_exp_to_trig_single_exp);
   scenario("function_expand_gamma_rational", test_function_expand_gamma_rational);
   scenario("complex_expand_assumptions", test_complex_expand_assumptions);
+  scenario("complex_expand_report", test_complex_expand_report);
   scenario("trg_recomposicao_pitagorica", []() {
     test_trg_recomposicao_pitagorica();
     test_trg_recomposicao_angulos_distintos();

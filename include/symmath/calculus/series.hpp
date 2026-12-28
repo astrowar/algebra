@@ -153,10 +153,10 @@ enum class SeriesSumStatus { ConvergedConditional, RefusedDivergent, RefusedOutO
 struct SeriesSumOutcome {
   Expression value;        // nulo = AUSÊNCIA nomeada (nunca um divergente disfarçado)
   SeriesSumStatus status = SeriesSumStatus::RefusedOutOfFamily;
-  FailureKind failure = FailureKind::NotSupported;   // motivo nominal da recusa/ausência
+  FailureKind failure = FailureKind::NotProven;   // E-01: default = prova não fechada (ver nota abaixo)
   Assumptions conditions;  // condições sob as quais o valor vale (viajam do chamador/prova)
 
-  // Valor publicado exige failure == None: ConvergedConditional + NotSupported (hipótese |r|<1
+  // Valor publicado exige failure == None: ConvergedConditional + NotProven (hipótese |r|<1
   // não declarada) é família condicional sem prova — NÃO é sucesso.
   SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
 };
@@ -167,7 +167,8 @@ struct SeriesSumOutcome {
  * @note Leitor ESTRUTURAL privado em series.cpp — não é um motor CAS genérico de somas.
  * MAPEAMENTOS DE AUSÊNCIA (todos com value nulo; nunca valor silencioso):
  * * hipóteses INSUFICIENTES para um ratio simbólico ⇒ status ConvergedConditional (a família é
- * condicional) + FailureKind::NotSupported — a condição |r|<1 não foi estabelecida;
+ * condicional) + FailureKind::NotProven — a condição |r|<1 não foi estabelecida (E-01: candidato
+ * existe, gate de verificação não fechou; distinto de fora-de-família, que segue NotSupported);
  * * razão LITERAL zero ⇒ RefusedOutOfFamily nomeada: 0⁰ fica indeterminado em k=lower quando
  * lower≤0, fora da fatia por construção;
  * * coeficiente literal ZERO ⇒ publica 0 COMVERGIDO mesmo com |r|≥1: todos os termos são
@@ -207,7 +208,7 @@ enum class RadiusDecision { None, RatioTest };
 struct RadiusOfConvergenceResult {
   Expression radius;  // R; positive_infinity() = ∞; nulo = indeterminado (ausência nomeada)
   RadiusDecision decided_by = RadiusDecision::None;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;   // E-01: default = prova não fechada
   Assumptions conditions;
 
   SYMMATH_API bool resolved() const { return !radius.is_null() && failure == FailureKind::None; }
@@ -237,7 +238,7 @@ struct ConvergenceReport {
   Expression radius;                     // R (Extended ∞ quando certável); nulo fora de séries de potências
   const char* decided_by_name = "none";  // literal canônico da origem (ratio_test, integral_test, …)
   Assumptions conditions;                // hipóteses declaradas viajando (disciplina DEC-32)
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;   // E-01: default = veredito não provado
 
   /// True somente quando o veredito de convergência foi decidido e sem falha.
   SYMMATH_API bool proven() const {

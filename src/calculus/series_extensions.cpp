@@ -168,11 +168,12 @@ bool is_gamma_of_index(const Expression& e, const Expression& index, long long s
 
 /**
  * @details Monta um resultado de raio de convergência indeterminado, com falha nomeada em vez de palpite.
- * @return RadiusOfConvergenceResult sem raio e com failure NotSupported.
+ * @return RadiusOfConvergenceResult sem raio e com failure NotProven (E-01: o teste da razão/limite
+ *         foi tentado e não fechou — não é fora-de-família).
  */
 RadiusOfConvergenceResult radius_unknown() {
   RadiusOfConvergenceResult result;
-  result.failure = FailureKind::NotSupported;
+  result.failure = FailureKind::NotProven;
   return result;
 }
 
@@ -317,8 +318,10 @@ ConvergenceReport series_convergence(const Expression& term, const Expression& i
                                      const Expression& about_var) {
   ConvergenceReport report;
   if (term.is_null() || index.is_null() || about_var.is_null() ||
-      index.type() != identity_of(AtomicNodeType::Symbol))
-    return report;   // failure NotSupported (default) p/ entrada inválida
+      index.type() != identity_of(AtomicNodeType::Symbol)) {
+    report.failure = FailureKind::InvalidArgument;  // entrada fora do domínio (não é NotProven)
+    return report;
+  }
   if (const auto coefficient = power_series_coefficient(term, index, about_var)) {
     const RadiusOfConvergenceResult radius = radius_of_convergence(*coefficient, index);
     if (!radius.resolved()) return report;

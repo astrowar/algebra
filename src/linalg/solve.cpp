@@ -1191,7 +1191,7 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
     // SLD-05: condicional ou ausência. O fallback paramétrico foi tentado e não
-    // provou: NotProven (S-11), nunca o default NotSupported de LinearSolution{}.
+    // provou: NotProven (S-11), nunca o default neutro (None) de LinearSolution{}.
     return parametric_linear_system(matrix, rhs).value_or(refused_linear(FailureKind::NotProven));
   // BUG-12 (LIN-RECT-UB): só o caminho QUADRADO alcança rat_gauss_solve/back_substitute — com
   // m≠n rhs[row] indexaria fora de bounds. Portão no mesmo padrão de require_square de lu_factor;
@@ -1352,8 +1352,9 @@ LUFactors lu_factor(const Matrix& matrix, const LinalgOptions& options) {
 
 LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs) {
   // Propaga a recusa tipada apenas de uma fatoração DECIDIDA (status !=
-  // Undecided, ex.: Singular). Um LUFactors default (Undecided + default
-  // NotSupported) nunca passou por lu_factor: é fatoração incompleta.
+  // Undecided, ex.: Singular). Um LUFactors default (Undecided + failure None,
+  // default neutro §33) nunca passou por lu_factor: é fatoração incompleta e
+  // cai no NotProven do guarda de `upper` vazia abaixo.
   if (factors.failure != FailureKind::None && factors.status != FactorizationStatus::Undecided)
     return refused_linear(factors.failure);   // propaga a recusa tipada da fatoração (ex.: singular)
   if (factors.upper.empty() ||
@@ -1409,7 +1410,7 @@ InverseResult inverse(const Matrix& matrix, const LinalgOptions& options) {
   if (grid) return rational_inverse(*grid);
   // MAT-03 [DEC-05/OPCAO_C fase 2]: entradas Racional|Symbol podem publicar a inversao
   // FORMAL sob a condicao det != 0 (prova A·A^-1 = I ja embutida). Sem prova: ausência.
-  // Caminho tentado sem prova: NotProven (S-11), nunca o default NotSupported.
+  // Caminho tentado sem prova: NotProven (S-11), nunca o default neutro (None).
   return parametric_inverse(matrix).value_or(refused_inverse(FailureKind::NotProven));
 }
 

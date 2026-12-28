@@ -55,7 +55,10 @@ struct LinearSolution {
   long long rank = 0;
   Consistency consistency = Consistency::Unknown;
   Expression conditions;              // sob quais fatos sobre parâmetros isto vale
-  FailureKind failure = FailureKind::NotSupported;
+  // E-05 (§33): default neutro "ainda não decidido"; recusas tipadas
+  // (BudgetExhausted/NotProven/SingularityEncountered/InvalidArgument) sao setadas
+  // explicitamente em src/linalg/solve.cpp (refused_*), nunca herdadas do default.
+  FailureKind failure = FailureKind::None;
 
   /**
    * @details Indica se a solução é única incondicionalmente.
@@ -87,7 +90,7 @@ struct LUFactors {
   std::vector<long long> permutation;   // 1-based, como Index
   Expression conditions;
   FactorizationStatus status = FactorizationStatus::Undecided;  // S-11: status tipado (additive)
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em lu_factor
   /**
    * @details Indica se a fatoração carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.
@@ -99,7 +102,7 @@ struct RowReduceResult {
   Matrix rref;
   std::vector<long long> pivot_columns;
   Expression conditions;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em row_reduce
   /**
    * @details Indica se o resultado de redução carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.
@@ -110,7 +113,7 @@ struct RowReduceResult {
 struct LinearSystem {
   Matrix a;
   Vector b;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em coefficient_arrays
   /**
    * @details Indica se o sistema carregado carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.
@@ -137,7 +140,7 @@ struct RectangularLinearSolution {
   long long rank = 0;
   Consistency consistency = Consistency::Unknown;
   Expression conditions;              // sob quais fatos sobre parâmetros isto vale
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em linear_solve_rectangular
   /**
    * @details Indica se a solução é única incondicionalmente.
    * @return true somente com failure None, consistência, núcleo vazio e sem condições.
@@ -204,7 +207,7 @@ SYMMATH_API LUFactors lu_factor(const Matrix& matrix, const LinalgOptions& optio
  * @return Solução única, ou recusa tipada propagada se a fatoração falhou.
  * @note Aplicável à fatoração racional bem-sucedida. Uma fatoração recusada
  * propaga a FailureKind original (ex.: SingularityEncountered); fatores
- * não racionais reportam NotProven — nunca o default NotSupported.
+ * não racionais reportam NotProven — nunca o default neutro (None).
  */
 SYMMATH_API LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs);
 
@@ -235,7 +238,7 @@ struct InverseResult {
   Matrix value;
   Expression conditions;
   MatrixStatus status = MatrixStatus::Unknown;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em inverse
   /**
    * @details Indica se o resultado de inversa carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.
@@ -252,7 +255,7 @@ SYMMATH_API InverseResult inverse(const Matrix& matrix, const LinalgOptions& opt
 
 struct DetResult {
   Expression value;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::None;  // E-05 (§33): default neutro; recusa tipada setada em determinant
   /**
    * @details Indica se o resultado de determinante carrega uma falha nomeada.
    * @return true quando failure difere de FailureKind::None.

@@ -83,6 +83,12 @@ struct FrontierReport {
   Expression expression;
   FailureKind failure = FailureKind::None;
   const char* reason = nullptr;
+  // APPEND-ONLY (S-12 / include-others.md §1): sinal maquina-legivel de que a face `*_report`
+  // consultou o parametro `Assumptions` recebido. Default false: faces sem `Assumptions` e
+  // chamadas pre-existentes (3 campos) nao afirmam consulta; `complex_expand_report(...,
+  // assumptions)` marca true porque o percurso de `walk` avalia as hipoteses (revalidacao:
+  // o overload nao e mais compatibilidade sem efeito).
+  bool assumptions_consulted = false;
   /**
    * @details Testa se o relatório carrega falha.
    * @return true quando failure não é FailureKind::None.

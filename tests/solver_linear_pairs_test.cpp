@@ -32,6 +32,44 @@ void test_unique_pairs() {
         "solve_linear 2x2: pares (x, 9/5), (y, 7/5) na ordem das incógnitas");
 }
 
+void test_report_first_projections() {
+  group("solve_values_report_primario");
+  // T-05: *_report é a face primária; a legada é projeção dela (mesmos valores,
+  // procedência descartada). Sistema 2x + y = 5; x + 3y = 6 ⇒ x = 9/5, y = 7/5.
+  const std::vector<Expression> equations{
+      cond_equal(make_add({make_mul({number(2), X()}), Y()}), number(5)),
+      cond_equal(make_add({X(), make_mul({number(3), Y()})}), number(6))};
+  const std::vector<Expression> unknowns{X(), Y()};
+  SolveProvenance provenance;
+  const auto reported = solve_values_report(equations, unknowns, {}, {}, provenance);
+  const auto legacy = solve_values(equations, unknowns);
+  // project_values: um valor por SOLUÇÃO (o primeiro binding), não por incógnita.
+  check(reported.size() == 1 && reported[0].size() == 1 &&
+            equivalent(reported[0].front(), rational(9, 5)) &&
+            provenance.status == ProjectionStatus::Values &&
+            provenance.failure == FailureKind::None,
+        "solve_values_report: valor publicado com procedência Values");
+  check(legacy.size() == reported.size() && legacy.size() == 1 &&
+            equivalent(legacy[0].front(), rational(9, 5)),
+        "solve_values (legado): mesma projeção do valor de solve_values_report");
+  SolveProvenance instance_provenance;
+  const auto instance_report = find_instance_report(equations, unknowns, {}, {}, instance_provenance);
+  const auto instance = find_instance(equations, unknowns);
+  check(instance.has_value() && instance_report.has_value() &&
+            instance_provenance.status == ProjectionStatus::Values &&
+            instance->size() == 2 && equivalent(instance->front().to, rational(9, 5)),
+        "find_instance_report: testemunha com procedência Values; legado projeta a mesma");
+  // Prova de ausência: a procedência distingue o que o vetor vazio/nullopt não diz.
+  const std::vector<Expression> inconsistent{
+      cond_equal(make_add({X(), Y()}), number(1)), cond_equal(make_add({X(), Y()}), number(2))};
+  SolveProvenance empty_provenance;
+  check(solve_values_report(inconsistent, unknowns, {}, {}, empty_provenance).empty() &&
+            empty_provenance.status == ProjectionStatus::ProvenEmpty &&
+            solve_values(inconsistent, unknowns).empty() &&
+            !find_instance(inconsistent, unknowns).has_value(),
+        "inconsistente: report prova ausência (ProvenEmpty); legados devolvem vazio/nullopt");
+}
+
 void test_inconsistent_and_nonlinear() {
   group("solve_linear_recusas");
   // x + y = 1; x + y = 2: inconsistente — prova de ausência, sem falha.
@@ -54,6 +92,7 @@ void test_inconsistent_and_nonlinear() {
 
 int symmath_suite_solver_linear_pairs() {
   test_unique_pairs();
+  test_report_first_projections();
   test_inconsistent_and_nonlinear();
   return report("solver_linear_pairs OK");
 }

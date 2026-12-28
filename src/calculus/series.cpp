@@ -1333,13 +1333,13 @@ SeriesSumOutcome rational_path(const Rational& a, const Rational& r, long long s
 }
 
 /**
- * @details Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele, AUSÊNCIA nomeada (value nulo + NotSupported) — jamais valor silencioso.
+ * @details Caminho SIMBÓLICO (DEC-32(ii)): publica a/(1−r) SOMENTE com o par |r|<1 declarado; sem ele, AUSÊNCIA nomeada (value nulo + NotProven, E-01) — jamais valor silencioso.
  * @return SeriesSumOutcome produzido pela operação.
  */
 SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long long start,
                                const Assumptions& hypotheses, bool poly) {
   if (!calc_detail::band_declared(r, hypotheses))
-    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotProven);
   SeriesSumOutcome outcome;
   outcome.value = poly ? symbolic_poly_closed_form(a, r, start)
                        : symbolic_closed_form(a, r, start);
@@ -1356,12 +1356,12 @@ SeriesSumOutcome symbolic_path(const Expression& a, const Expression& r, long lo
  * |s|<1 por aritmética exata (DEC-32(i)); simbólicos exigem a band DECLARADA sobre s PRÓPRIA
  * (nada é inferido de bands sobre r: inferência é vedada pela política da casa — "só o declarado
  * pelo chamador viaja"). c não-inteiro-estrutural ⇒ AUSÊNCIA nomeada (ConvergedConditional+
- * NotSupported, value nulo): mesmo canal da hipótese insuficiente de DEC-32(ii).
+ * NotProven, value nulo, E-01): mesmo canal da hipótese insuficiente de DEC-32(ii).
  */
 SeriesSumOutcome classify_reading(const GeometricReading& reading, long long start,
                                   const Assumptions& hypotheses) {
   if (reading.scale_unproven)
-    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotProven);
   const auto ratio = reading.ratio.try_rational();
   const auto coeff = reading.coeff.try_rational();
   if (ratio && coeff) {
@@ -1488,7 +1488,7 @@ std::optional<SeriesSumOutcome> geometric_add_split(const Expression& folded, co
     }
   }
   if (unproven)
-    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotSupported);
+    return named_refusal(SeriesSumStatus::ConvergedConditional, FailureKind::NotProven);  // E-01
   if (!acc.symbolic) return rational_outcome(acc.total);
   return split_published(acc.total, acc.parts, acc.merged);
 }

@@ -180,6 +180,83 @@ void test_corrupcao() {
         "\"null\" decodifica como expressão nula (presença distinguível)");
 }
 
+// [§42 S-04/T-08] deserialize_report(): face rica sobre deserialize_expression.
+// Classifica a recusa (DeserializationRefusal + FailureKind + reason), respeita
+// o orçamento de profundidade (só aperta o teto auditado) e a projeção legada
+// segue sendo o .value dela. DEC-13 não se aplica aqui: nenhum 0^0 é dobrado.
+void test_deserialize_report() {
+  const auto ok = deserialize_report(serialize_expression(add({X(), number(2)})));
+  check(ok.accepted() && !ok.refused() && ok.value.has_value() &&
+            ok.refusal == DeserializationRefusal::None && ok.failure == FailureKind::None &&
+            ok.reason == nullptr,
+        "deserialize_report: sucesso carrega value e None/None");
+  check(ok.value.has_value() && expr_equal(*ok.value, add({X(), number(2)})),
+        "deserialize_report: round-trip preserva a expressão");
+  // "null" decodifica como expressão nula presente (não é recusa).
+  const auto null_result = deserialize_report("null");
+  check(null_result.accepted() && null_result.value.has_value() && null_result.value->is_null(),
+        "deserialize_report: \"null\" é aceito como expressão nula");
+  // Identidade desconhecida / reservada: UnknownIdentity + InvalidArgument.
+  const auto unknown_family = deserialize_report("bogus.rational r:1/1 ()");
+  check(unknown_family.refused() && !unknown_family.value.has_value() &&
+            unknown_family.refusal == DeserializationRefusal::UnknownIdentity &&
+            unknown_family.failure == FailureKind::InvalidArgument &&
+            unknown_family.reason != nullptr,
+        "deserialize_report: família desconhecida -> UnknownIdentity");
+  const auto reserved = deserialize_report("quantum.commutator ()");
+  check(reserved.refusal == DeserializationRefusal::UnknownIdentity &&
+            std::string(deserialization_refusal_name(reserved.refusal)) == "unknown_identity",
+        "deserialize_report: reservada -> UnknownIdentity com nome diagnóstico");
+  // Payload defeituoso: BadPayload + InvalidArgument (distinto de identidade).
+  const auto bad_payload = deserialize_report("numeric.rational r:1/0 ()");
+  check(bad_payload.refusal == DeserializationRefusal::BadPayload &&
+            bad_payload.failure == FailureKind::InvalidArgument &&
+            std::string(deserialization_refusal_name(bad_payload.refusal)) == "bad_payload",
+        "deserialize_report: denominador zero -> BadPayload");
+  check(deserialize_report("numeric.rational ()").refusal == DeserializationRefusal::BadPayload,
+        "deserialize_report: payload ausente -> BadPayload");
+  check(deserialize_report("numeric.rational r:1/1 () lixo").refusal ==
+            DeserializationRefusal::BadPayload,
+        "deserialize_report: lixo trailing -> BadPayload");
+  // Aridade: invariante de filhos e lista não fechada.
+  check(deserialize_report("algebraic.add ()").refusal == DeserializationRefusal::Arity,
+        "deserialize_report: Add vazio -> Arity");
+  check(deserialize_report("algebraic.pow (atomic.symbol s:U:x)").refusal ==
+            DeserializationRefusal::Arity,
+        "deserialize_report: Pow com um operando -> Arity");
+  check(deserialize_report("numeric.rational r:1/1").refusal == DeserializationRefusal::Arity,
+        "deserialize_report: sem '(' de filhos -> Arity");
+  // Orçamento: max_depth pequeno recusa aninhamento e reporta BudgetExhausted;
+  // orçamento 0 / maior que o teto auditado usa o teto auditado (só aperta).
+  const std::string nested = "algebraic.add (algebraic.add (numeric.rational r:1/1 () "
+                             "numeric.rational r:1/1 ()) numeric.rational r:1/1 ())";
+  check(deserialize_report(nested).accepted(), "deserialize_report: aninhamento 2 aceito por padrão");
+  const auto tight = deserialize_report(nested, DeserializeBudget{1});
+  check(tight.refused() && tight.refusal == DeserializationRefusal::DepthBudget &&
+            tight.failure == FailureKind::BudgetExhausted && tight.budget.max_depth == 1,
+        "deserialize_report: max_depth=1 -> DepthBudget/BudgetExhausted");
+  const auto default_budget = deserialize_report(serialize_expression(X()));
+  check(default_budget.budget.max_depth > 0 && default_budget.budget.max_depth <= 512,
+        "deserialize_report: orçamento 0 resolve para o teto auditado (<= 512)");
+  const auto loose = deserialize_report(serialize_expression(X()), DeserializeBudget{100000});
+  check(loose.accepted() && loose.budget.max_depth == default_budget.budget.max_depth,
+        "deserialize_report: orçamento maior que o teto auditado é limitado ao teto");
+  // Mapeamento refusal -> FailureKind é total e o nome diagnóstico existe.
+  check(deserialization_refusal_failure_kind(DeserializationRefusal::None) == FailureKind::None &&
+            deserialization_refusal_failure_kind(DeserializationRefusal::DepthBudget) ==
+                FailureKind::BudgetExhausted &&
+            deserialization_refusal_failure_kind(DeserializationRefusal::Arity) ==
+                FailureKind::InvalidArgument &&
+            std::string(deserialization_refusal_name(static_cast<DeserializationRefusal>(99))) == "?",
+        "deserialize_report: mapeamento refusal->FailureKind e nome diagnóstico");
+  // Projeção legada: mesmo veredito aceito/recusado que o report.
+  check(deserialize_expression(serialize_expression(X())).has_value() &&
+            deserialize_report(serialize_expression(X())).accepted() &&
+            !deserialize_expression("numeric.rational r:1/0 ()").has_value() &&
+            !deserialize_report("numeric.rational r:1/0 ()").accepted(),
+        "deserialize_report: projeção legada preserva aceitação/recusa");
+}
+
 // --- T-06: fuzz determinístico (§14.4) --------------------------------------
 // Nenhum libFuzzer: PRNG xorshift64 com tabela de sementes FIXAS (8 sementes x
 // 200 textos mutados + 8 x 100 árvores mutadas). Invariantes sob mutação:
@@ -416,6 +493,7 @@ static int symmath_suite_core_serialization() {
   scenario("round_trips", test_round_trips);
   scenario("nomes_com_caracteres_especiais", test_nomes_com_caracteres_especiais);
   scenario("corrupcao", test_corrupcao);
+  scenario("deserialize_report", test_deserialize_report);
   scenario("fuzz_textos_mutados", test_fuzz_textos_mutados);
   scenario("fuzz_arvores_mutadas", test_fuzz_arvores_mutadas);
   return report("core-serialization valida");

@@ -8,6 +8,7 @@
 #include "symmath/core/node/node_identity.hpp"
 #include "symmath/core/node_invariants.hpp"
 
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cmath>
@@ -273,18 +274,35 @@ bool parse_identifier_payload(std::string_view token, Identifier& out) {
   return true;
 }
 
-std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
+struct ParseOutcome {
+  std::optional<Expression> value;
+  DeserializationRefusal refusal = DeserializationRefusal::None;
+  const char* reason = nullptr;
+};
+
+ParseOutcome refused(DeserializationRefusal refusal, const char* reason) {
+  return ParseOutcome{std::nullopt, refusal, reason};
+}
+
+ParseOutcome accepted(Expression value) {
+  return ParseOutcome{std::move(value), DeserializationRefusal::None, nullptr};
+}
+
+ParseOutcome parse_node(Parser& parser, int depth, std::size_t max_depth) {
   // [DESERIALIZE-DEPTH] Teto de recursão ANTES de descer: sem isto, entrada
   // aninhada abortava o processo em push_operand (reject_overflow) em vez
   // de devolver nullopt — o canal de falha documentado desta função.
-  // O teto é o mesmo orçamento de construção da AST (canal único stack_budget_max_depth()).
-  if (depth > internal::stack_budget_max_depth()) return std::nullopt;
+  // O teto é o orçamento efetivo de deserialize_report() (min do pedido e
+  // do teto auditado de construção da AST, canal único stack_budget_max_depth()).
+  if (static_cast<std::size_t>(depth) > max_depth)
+    return refused(DeserializationRefusal::DepthBudget, "depth_budget");
   const std::string_view name = parser.read_token();
-  if (name.empty()) return std::nullopt;
-  if (name == "null") return Expression();
+  if (name.empty()) return refused(DeserializationRefusal::BadPayload, "empty_name");
+  if (name == "null") return accepted(Expression());
   // Resolve "familia.subtipo" para identidade.
   const std::size_t dot = name.find('.');
-  if (dot == std::string_view::npos) return std::nullopt;
+  if (dot == std::string_view::npos)
+    return refused(DeserializationRefusal::UnknownIdentity, "missing_family_separator");
   NodeFamily family = NodeFamily::Count;
   for (std::uint8_t value = 0; value < static_cast<std::uint8_t>(NodeFamily::Count); ++value) {
     if (node_family_name(static_cast<NodeFamily>(value)) == name.substr(0, dot)) {
@@ -292,7 +310,8 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
       break;
     }
   }
-  if (family == NodeFamily::Count) return std::nullopt;
+  if (family == NodeFamily::Count)
+    return refused(DeserializationRefusal::UnknownIdentity, "unknown_family");
   std::uint16_t subtype = 0;
   bool matched = false;
   for (std::size_t candidate = 0; candidate < node_identity_count(family); ++candidate) {
@@ -303,9 +322,11 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
       break;
     }
   }
-  if (!matched) return std::nullopt;
+  if (!matched)
+    return refused(DeserializationRefusal::UnknownIdentity, "unknown_subtype");
   const NodeIdentity identity{family, subtype};
-  if (!is_constructible_identity(identity)) return std::nullopt;
+  if (!is_constructible_identity(identity))
+    return refused(DeserializationRefusal::UnknownIdentity, "reserved_identity");
 
   auto node = new_node(identity);
   // Payload opcional: token antes de '(' (citado pode conter delimitadores).
@@ -316,18 +337,18 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
     case NodeFamily::Numeric:
       switch (static_cast<NumericNodeType>(identity.subtype)) {
         case NumericNodeType::Rational: {
-          if (payload.rfind("r:", 0) != 0) return std::nullopt;
+          if (payload.rfind("r:", 0) != 0) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           const std::size_t slash = payload.find('/', 2);
-          if (slash == std::string_view::npos) return std::nullopt;
+          if (slash == std::string_view::npos) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           Integer numerator, denominator;
           if (!parse_decimal_integer(payload.substr(2, slash - 2), numerator) ||
               !parse_decimal_integer(payload.substr(slash + 1), denominator) || denominator.is_zero())
-            return std::nullopt;
+            return refused(DeserializationRefusal::BadPayload, "bad_payload");
           node->numeric_value_ref() = NumericValue(Rational(numerator, denominator));
           break;
         }
         case NumericNodeType::Approximate: {
-          if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return std::nullopt;
+          if (payload.rfind("a:", 0) != 0 || payload.size() != 18) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           std::uint64_t bits = 0;
           for (std::size_t i = 2; i < 18; ++i) {
             const char c = payload[i];
@@ -339,7 +360,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
             else if (c >= 'A' && c <= 'F')
               bits |= static_cast<std::uint64_t>(c - 'A' + 10);
             else
-              return std::nullopt;
+              return refused(DeserializationRefusal::BadPayload, "bad_payload");
           }
           double value = 0;
           std::memcpy(&value, &bits, 8);
@@ -349,7 +370,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case NumericNodeType::Extended: {
           std::size_t index = 0;
           if (payload.rfind("e:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 3)
-            return std::nullopt;
+            return refused(DeserializationRefusal::BadPayload, "bad_payload");
           node->extended_ref() = static_cast<ExtendedKind>(index);
           break;
         }
@@ -357,7 +378,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case NumericNodeType::SpecialFunction:  // reservado
         case NumericNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;  // nó sem payload não aceita token
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");  // nó sem payload não aceita token
           break;
       }
       break;
@@ -366,13 +387,13 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant: {
           Identifier id;
-          if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return std::nullopt;
+          if (payload.rfind("s:", 0) != 0 || !parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           node->symbol_id_ref() = id;
           break;
         }
         case AtomicNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -384,7 +405,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -395,21 +416,21 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
             std::size_t index = 0;
             const auto kind = parse_index(payload.substr(2), index) ? fn_kind_from_index(index)
                                                                      : std::nullopt;
-            if (!kind.has_value()) return std::nullopt;
+            if (!kind.has_value()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
             node->fn_payload_ref().kind = *kind;
           } else if (payload.rfind("c:", 0) == 0) {
             Identifier id;
-            if (!parse_identifier_payload(payload, id)) return std::nullopt;
+            if (!parse_identifier_payload(payload, id)) return refused(DeserializationRefusal::BadPayload, "bad_payload");
             node->fn_payload_ref().identity = id;
           } else {
-            return std::nullopt;
+            return refused(DeserializationRefusal::BadPayload, "bad_payload");
           }
           break;
         case FunctionalNodeType::Lambda:
         case FunctionalNodeType::Apply:
         case FunctionalNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -419,7 +440,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case EvaluationNodeType::Inactive:
         case EvaluationNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -429,7 +450,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case StructuralNodeType::Piecewise:
         case StructuralNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -443,7 +464,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case CalculusNodeType::Series:
         case CalculusNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -453,7 +474,7 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case LinearAlgebraNodeType::Tensor:  // reservado
         case LinearAlgebraNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
@@ -463,44 +484,46 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
         case LogicNodeType::LogicalOp: {
           std::size_t index = 0;
           if (payload.rfind("k:", 0) != 0 || !parse_index(payload.substr(2), index) || index > 8)
-            return std::nullopt;
+            return refused(DeserializationRefusal::BadPayload, "bad_payload");
           node->relation_ref() = static_cast<RelationKind>(index);
           break;
         }
         case LogicNodeType::Boolean:
-          if (payload != "b:0" && payload != "b:1") return std::nullopt;
+          if (payload != "b:0" && payload != "b:1") return refused(DeserializationRefusal::BadPayload, "bad_payload");
           node->boolean_value_ref() = payload == "b:1";
           break;
         case LogicNodeType::Count:
         default:
-          if (!payload.empty()) return std::nullopt;
+          if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");
           break;
       }
       break;
     case NodeFamily::Quantum:  // família inteira reservada
     case NodeFamily::Count:
     default:
-      if (!payload.empty()) return std::nullopt;  // nó sem payload não aceita token
+      if (!payload.empty()) return refused(DeserializationRefusal::BadPayload, "bad_payload");  // nó sem payload não aceita token
       break;
   }
-  if (!parser.consume('(')) return std::nullopt;
+  if (!parser.consume('(')) return refused(DeserializationRefusal::Arity, "missing_children_list");
   std::vector<Expression> children;
   for (;;) {
     parser.skip_ws();
-    if (parser.pos >= parser.text.size()) return std::nullopt;
+    if (parser.pos >= parser.text.size())
+      return refused(DeserializationRefusal::Arity, "unterminated_children");
     if (parser.text[parser.pos] == ')') {
       ++parser.pos;
       break;
     }
-    auto child = parse_node(parser, depth + 1);
-    if (!child.has_value()) return std::nullopt;
-    if (child->is_null()) return std::nullopt;  // nulo não é filho válido
-    children.push_back(*child);
+    const ParseOutcome child = parse_node(parser, depth + 1, max_depth);
+    if (!child.value.has_value()) return child;  // propaga a recusa do filho verbatim
+    if (child.value->is_null()) return refused(DeserializationRefusal::Arity, "null_child");
+    children.push_back(*child.value);
   }
   for (const Expression& child : children) push_operand(node, child, "deserialize");
   Expression built(adopt(std::move(node)));
-  if (!node_invariants_hold(built)) return std::nullopt;
-  return built;
+  if (!node_invariants_hold(built))
+    return refused(DeserializationRefusal::Arity, "arity_invariant");
+  return accepted(built);
 }
 
 }  // namespace
@@ -511,13 +534,57 @@ std::string serialize_expression(const Expression& expression) {
   return out;
 }
 
-std::optional<Expression> deserialize_expression(std::string_view text) {
+const char* deserialization_refusal_name(DeserializationRefusal refusal) {
+  switch (refusal) {
+    case DeserializationRefusal::None: return "none";
+    case DeserializationRefusal::DepthBudget: return "depth_budget";
+    case DeserializationRefusal::UnknownIdentity: return "unknown_identity";
+    case DeserializationRefusal::BadPayload: return "bad_payload";
+    case DeserializationRefusal::Arity: return "arity";
+  }
+  return "?";
+}
+
+FailureKind deserialization_refusal_failure_kind(DeserializationRefusal refusal) {
+  switch (refusal) {
+    case DeserializationRefusal::None: return FailureKind::None;
+    case DeserializationRefusal::DepthBudget: return FailureKind::BudgetExhausted;
+    case DeserializationRefusal::UnknownIdentity: return FailureKind::InvalidArgument;
+    case DeserializationRefusal::BadPayload: return FailureKind::InvalidArgument;
+    case DeserializationRefusal::Arity: return FailureKind::InvalidArgument;
+  }
+  return FailureKind::InvalidArgument;
+}
+
+DeserializeResult deserialize_report(std::string_view text, DeserializeBudget budget) {
+  const std::size_t stack_cap = static_cast<std::size_t>(internal::stack_budget_max_depth());
+  DeserializeBudget effective;
+  // 0 resolve para o teto auditado; um pedido maior nunca afrouxa a
+  // proteção de pilha (min) — o orçamento só aperta.
+  effective.max_depth = budget.max_depth == 0 ? stack_cap : std::min(budget.max_depth, stack_cap);
+  DeserializeResult result;
+  result.budget = effective;
   Parser parser{text, 0};
-  auto parsed = parse_node(parser);
-  if (!parsed.has_value()) return std::nullopt;
-  parser.skip_ws();
-  if (parser.pos != parser.text.size()) return std::nullopt;  // lixo após o nó
-  return parsed;
+  ParseOutcome parsed = parse_node(parser, 0, effective.max_depth);
+  if (!parsed.value.has_value()) {
+    result.refusal = parsed.refusal;
+    result.reason = parsed.reason;
+  } else {
+    parser.skip_ws();
+    if (parser.pos != parser.text.size()) {
+      result.refusal = DeserializationRefusal::BadPayload;  // lixo após o nó
+      result.reason = "trailing_input";
+    } else {
+      result.value = std::move(*parsed.value);
+    }
+  }
+  result.failure = deserialization_refusal_failure_kind(result.refusal);
+  return result;
+}
+
+std::optional<Expression> deserialize_expression(std::string_view text) {
+  // Projeção legada: só o .value de deserialize_report() (mesmo comportamento).
+  return deserialize_report(text).value;
 }
 
 }  // namespace symmath

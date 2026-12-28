@@ -82,3 +82,31 @@
 // e a rota de Laplace (face DECLARADA com recusa nomeada: a casa nao tem transformada). Ver
 // docs/tests/ode_familias_simbolicas.md. Nenhum include acima muda de lugar.
 #include "symmath/solver/ode_families.hpp"
+
+// APPEND-ONLY (DEC-35 / S-13, docs/architecture/modules/include-others.md §51): os 15 headers
+// de escopo nao-core que o guarda-chuva omitia (algebra/parity, calculus/{continuity,finite_sum,
+// rational_shape,vector_ops}, inequalities/*, linalg/vector_geometry, numeric/result e
+// solver/{algebraic,ode_exact,recurrence,root_isolation}) mais os 4 headers core nomeados na
+// revalidacao de 28/dez/2026 (core/{failure_matrix,gaussian_value,interval,numeric_core}).
+// Nenhum include acima muda de lugar; cada header incluido e autocontido (verificado com
+// -fsyntax-only C++20). Headers core restantes (api/error/node/*, numeric_facade/numeric_value,
+// proof_origin, trap) sao fragmentos/implementacao interna e ficam fora desta face publica.
+#include "symmath/core/failure_matrix.hpp"
+#include "symmath/core/gaussian_value.hpp"
+#include "symmath/core/interval.hpp"
+#include "symmath/core/numeric_core.hpp"
+#include "symmath/algebra/parity.hpp"
+#include "symmath/calculus/continuity.hpp"
+#include "symmath/calculus/finite_sum.hpp"
+#include "symmath/calculus/rational_shape.hpp"
+#include "symmath/calculus/vector_ops.hpp"
+#include "symmath/inequalities/analysis.hpp"
+#include "symmath/inequalities/inequality.hpp"
+#include "symmath/inequalities/inequality_solve.hpp"
+#include "symmath/inequalities/transformations.hpp"
+#include "symmath/linalg/vector_geometry.hpp"
+#include "symmath/numeric/result.hpp"
+#include "symmath/solver/algebraic.hpp"
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/recurrence.hpp"
+#include "symmath/solver/root_isolation.hpp"

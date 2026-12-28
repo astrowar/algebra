@@ -276,20 +276,6 @@ struct SolveProvenance {
 };
 
 /**
- * @details Projeta a resolução de um sistema apenas nos valores encontrados para cada incógnita.
- * @param equations equações a resolver
- * @param unknowns incógnitas a resolver
- * @param assumptions hipóteses sobre parâmetros
- * @param options modo, domínio e política de forma fechada
- * @return valores por incógnita; vetor vazio cobre tanto prova de ausência quanto busca parcial.
- * @note Projeção lossy: use solve_values_report para distinguir prova de ausência, recusa e busca parcial.
- */
-SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
-                                                 const std::vector<Expression>& unknowns,
-                                                 const Assumptions& assumptions = {},
-                                                 const SolveOptions& options = {});
-
-/**
  * @details Projeta a resolução de um sistema nos valores encontrados para cada incógnita, registrando no canal de procedência se os valores foram publicados, se a ausência foi provada, se houve recusa ou se a busca foi parcial.
  * @param equations equações a resolver
  * @param unknowns incógnitas a resolver
@@ -297,10 +283,26 @@ SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<
  * @param options modo, domínio e política de forma fechada
  * @param provenance saída preenchida com o status de procedência da projeção
  * @return mesmos valores da projeção simples, com procedência registrada em provenance.
+ * @note Face primária (T-05): a projeção lossy `solve_values` é definida sobre esta.
  */
 SYMMATH_API std::vector<std::vector<Expression>> solve_values_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
+
+/**
+ * @details Projeta a resolução de um sistema apenas nos valores encontrados para cada incógnita.
+ * @param equations equações a resolver
+ * @param unknowns incógnitas a resolver
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return valores por incógnita; vetor vazio cobre tanto prova de ausência quanto busca parcial.
+ * @note Projeção legada de solve_values_report(): devolve só os valores; para
+ *       distinguir prova de ausência, recusa e busca parcial, use solve_values_report().
+ */
+SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
+                                                 const std::vector<Expression>& unknowns,
+                                                 const Assumptions& assumptions = {},
+                                                 const SolveOptions& options = {});
 
 /**
  * @details Reduz um sistema de equações à condição lógica completa sobre as incógnitas, no estilo de Reduce.
@@ -316,19 +318,6 @@ SYMMATH_API ReductionResult reduce_equations(const std::vector<Expression>& equa
                                  const SolveOptions& options = {});
 
 /**
- * @details Procura uma única testemunha — um conjunto de substituições satisfazendo as equações — quando uma existe.
- * @param equations equações a satisfazer
- * @param unknowns incógnitas da testemunha
- * @param assumptions hipóteses sobre parâmetros
- * @param options modo, domínio e política de forma fechada
- * @return uma testemunha quando encontrada; nullopt cobre tanto prova de ausência quanto ausência de decisão.
- * @note Projeção lossy: use find_instance_report para distinguir prova de ausência, recusa e busca parcial.
- */
-SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
-    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
-    const Assumptions& assumptions = {}, const SolveOptions& options = {});
-
-/**
  * @details Procura uma única testemunha para um sistema de equações, registrando no canal de procedência se ela foi publicada, se a ausência foi provada, se houve recusa ou se a busca foi parcial.
  * @param equations equações a satisfazer
  * @param unknowns incógnitas da testemunha
@@ -336,9 +325,24 @@ SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
  * @param options modo, domínio e política de forma fechada
  * @param provenance saída preenchida com o status de procedência da busca
  * @return uma testemunha quando encontrada, com procedência registrada em provenance.
+ * @note Face primária (T-05): a projeção lossy `find_instance` é definida sobre esta.
  */
 SYMMATH_API std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance);
+
+/**
+ * @details Procura uma única testemunha — um conjunto de substituições satisfazendo as equações — quando uma existe.
+ * @param equations equações a satisfazer
+ * @param unknowns incógnitas da testemunha
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return uma testemunha quando encontrada; nullopt cobre tanto prova de ausência quanto ausência de decisão.
+ * @note Projeção legada de find_instance_report(): devolve só a testemunha;
+ *       para distinguir prova de ausência, recusa e busca parcial, use find_instance_report().
+ */
+SYMMATH_API std::optional<std::vector<Replacement>> find_instance(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions = {}, const SolveOptions& options = {});
 
 }  // namespace symmath

@@ -138,6 +138,70 @@ void test_propriedades_por_identidade() {
         "hasProperty(..., None) é sempre false");
 }
 
+// try_identity_of (§27-§36, C-05): face sem-trap de identity_of. Devolve a
+// identidade apenas para subtipos construtiveis; Count, valores fora do
+// enumerador e reservados (Tensor, SpecialFunction, Quantum inteira)
+// devolvem nullopt — identity_of segue existindo (unchecked) para nomear
+// as identidades reservadas/invalidas.
+void test_try_identity_of() {
+  check(try_identity_of(AlgebraicNodeType::Add) == identity_of(AlgebraicNodeType::Add) &&
+            try_identity_of(AlgebraicNodeType::RootOf) == identity_of(AlgebraicNodeType::RootOf),
+        "try_identity_of(Algebraic real) == identity_of");
+  check(try_identity_of(AtomicNodeType::Symbol) == identity_of(AtomicNodeType::Symbol) &&
+            try_identity_of(AtomicNodeType::Constant) == identity_of(AtomicNodeType::Constant),
+        "try_identity_of(Atomic real) == identity_of");
+  check(try_identity_of(CalculusNodeType::Integral) == identity_of(CalculusNodeType::Integral) &&
+            try_identity_of(CalculusNodeType::Series) == identity_of(CalculusNodeType::Series),
+        "try_identity_of(Calculus real) == identity_of");
+  check(try_identity_of(EvaluationNodeType::Hold) == identity_of(EvaluationNodeType::Hold) &&
+            try_identity_of(EvaluationNodeType::Inactive) == identity_of(EvaluationNodeType::Inactive),
+        "try_identity_of(Evaluation real) == identity_of");
+  check(try_identity_of(FunctionalNodeType::Fn) == identity_of(FunctionalNodeType::Fn) &&
+            try_identity_of(FunctionalNodeType::Apply) == identity_of(FunctionalNodeType::Apply),
+        "try_identity_of(Functional real) == identity_of");
+  check(try_identity_of(LinearAlgebraNodeType::Matrix) ==
+            identity_of(LinearAlgebraNodeType::Matrix),
+        "try_identity_of(Matrix) == identity_of");
+  check(try_identity_of(LogicNodeType::Boolean) == identity_of(LogicNodeType::Boolean) &&
+            try_identity_of(LogicNodeType::LogicalOp) == identity_of(LogicNodeType::LogicalOp),
+        "try_identity_of(Logic real) == identity_of");
+  check(try_identity_of(NumericNodeType::Rational) == identity_of(NumericNodeType::Rational) &&
+            try_identity_of(NumericNodeType::Extended) == identity_of(NumericNodeType::Extended),
+        "try_identity_of(Numeric real) == identity_of");
+  check(try_identity_of(StructuralNodeType::List) == identity_of(StructuralNodeType::List) &&
+            try_identity_of(StructuralNodeType::Piecewise) ==
+                identity_of(StructuralNodeType::Piecewise),
+        "try_identity_of(Structural real) == identity_of");
+  // Sentinela Count: nullopt nas dez familias, nunca identidade fabricada.
+  check(!try_identity_of(AlgebraicNodeType::Count).has_value() &&
+            !try_identity_of(AtomicNodeType::Count).has_value() &&
+            !try_identity_of(CalculusNodeType::Count).has_value() &&
+            !try_identity_of(EvaluationNodeType::Count).has_value() &&
+            !try_identity_of(FunctionalNodeType::Count).has_value() &&
+            !try_identity_of(LinearAlgebraNodeType::Count).has_value() &&
+            !try_identity_of(LogicNodeType::Count).has_value() &&
+            !try_identity_of(NumericNodeType::Count).has_value() &&
+            !try_identity_of(QuantumNodeType::Count).has_value() &&
+            !try_identity_of(StructuralNodeType::Count).has_value(),
+        "try_identity_of(Count) é nullopt nas dez famílias");
+  // Fora do enumerador: nullopt, sem fabricar ordinal extremo.
+  check(!try_identity_of(static_cast<AlgebraicNodeType>(99)).has_value() &&
+            !try_identity_of(static_cast<NumericNodeType>(99)).has_value() &&
+            !try_identity_of(static_cast<AlgebraicNodeType>(-1)).has_value(),
+        "try_identity_of fora do enumerador é nullopt");
+  // Reservados: nullopt (identity_of continua nomeando-os).
+  check(!try_identity_of(LinearAlgebraNodeType::Tensor).has_value(),
+        "try_identity_of(Tensor reservado) é nullopt");
+  check(!try_identity_of(NumericNodeType::SpecialFunction).has_value(),
+        "try_identity_of(SpecialFunction reservado) é nullopt");
+  check(!try_identity_of(QuantumNodeType::Commutator).has_value() &&
+            !try_identity_of(QuantumNodeType::TensorProduct).has_value(),
+        "try_identity_of(Quantum reservada) é nullopt");
+  check(is_valid(identity_of(LinearAlgebraNodeType::Tensor)) &&
+            is_reserved_identity(identity_of(LinearAlgebraNodeType::Tensor)),
+        "identity_of(Tensor) segue nomeando o reservado (unchecked preservado)");
+}
+
 }  // namespace
 
 static int symmath_suite_core_node_identity() {
@@ -147,6 +211,7 @@ static int symmath_suite_core_node_identity() {
   scenario("familias_nomes_e_hash", test_familias_nomes_e_hash);
   scenario("is_kind", test_is_kind);
   scenario("propriedades_por_identidade", test_propriedades_por_identidade);
+  scenario("try_identity_of", test_try_identity_of);
   return report("core-node-identity valida");
 }
 

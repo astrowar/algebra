@@ -3940,39 +3940,39 @@ bool fix_initial_value_equations(const Expression& family,
                                  const Expression& variable,
                                  const std::vector<Expression>& unknowns,
                                  std::vector<Expression>* equations,
-                                 const char** reason, FailureKind* failure) {
+                                 FixConstantsRefusal* refusal, FailureKind* failure) {
   for (const OdeInitialValue& condition : conditions) {
     if (condition.order < 0 || condition.point.is_null() || condition.value.is_null()) {
       *failure = FailureKind::InvalidArgument;
-      *reason = nullptr;
+      *refusal = FixConstantsRefusal::None;
       return false;
     }
     const Expression derived = nth_derivative(family, variable, condition.order);
     if (derived.is_null()) {
       *failure = FailureKind::NotSupported;
-      *reason = "derivative_absent";
+      *refusal = FixConstantsRefusal::DerivativeAbsent;
       return false;
     }
     const Expression evaluated = substitute(derived, {{variable, condition.point}});
     if (evaluated.is_null()) {
       *failure = FailureKind::NotSupported;
-      *reason = "evaluation_absent";
+      *refusal = FixConstantsRefusal::EvaluationAbsent;
       return false;
     }
     const Expression folded = fold_rational_constants(full_simplify(evaluated));
     if (folded.is_null()) {
       *failure = FailureKind::NotSupported;
-      *reason = "evaluation_absent";
+      *refusal = FixConstantsRefusal::EvaluationAbsent;
       return false;
     }
     if (fix_contains_zero_pow_zero(folded)) {
       *failure = FailureKind::NotSupported;
-      *reason = "zero_pow_zero";   // DEC-13: nunca dobrar 0^0
+      *refusal = FixConstantsRefusal::ZeroPowZero;   // DEC-13: nunca dobrar 0^0
       return false;
     }
     if (!unknowns.empty() && !fix_is_linear_in_unknowns(folded, unknowns)) {
       *failure = FailureKind::NotSupported;
-      *reason = "nonlinear_constant";   // ex. C1^2 / C1*C2 / sin(C1): recusa, não chute
+      *refusal = FixConstantsRefusal::NonlinearConstant;   // ex. C1^2 / C1*C2 / sin(C1): recusa, não chute
       return false;
     }
     const Expression simplified = full_simplify(folded);
@@ -3992,26 +3992,43 @@ const char* fix_constants_verdict_name(FixConstantsVerdict verdict) {
   return "?";
 }
 
+const char* fix_constants_refusal_name(FixConstantsRefusal refusal) {
+  switch (refusal) {
+    case FixConstantsRefusal::None: return nullptr;  // sem recusa: `reason` segue nullptr
+    case FixConstantsRefusal::ConditionContainsConstant: return "condition_contains_constant";
+    case FixConstantsRefusal::DerivativeAbsent: return "derivative_absent";
+    case FixConstantsRefusal::EvaluationAbsent: return "evaluation_absent";
+    case FixConstantsRefusal::ZeroPowZero: return "zero_pow_zero";
+    case FixConstantsRefusal::NonlinearConstant: return "nonlinear_constant";
+    case FixConstantsRefusal::ConditionUndecided: return "condition_undecided";
+    case FixConstantsRefusal::NonRationalCoefficient: return "non_rational_coefficient";
+    case FixConstantsRefusal::SubstitutionAbsent: return "substitution_absent";
+  }
+  return "?";
+}
+
 FixConstantsResult fix_constants(const Expression& general_solution,
                                   const Expression& variable,
                                   const std::vector<OdeInitialValue>& conditions) {
   FixConstantsResult result;
   result.general = general_solution;
-  auto refuse = [&](FailureKind f, const char* reason) -> FixConstantsResult {
+  // Fonte única tipada: `reason` é projeção de `refusal` (E-02).
+  auto refuse = [&](FailureKind f, FixConstantsRefusal refusal) -> FixConstantsResult {
     result.failure = f;
-    result.reason = reason;
+    result.refusal = refusal;
+    result.reason = fix_constants_refusal_name(refusal);
     return result;
   };
   if (general_solution.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol))
-    return refuse(FailureKind::InvalidArgument, nullptr);
-  if (conditions.empty()) return refuse(FailureKind::InvalidArgument, nullptr);
+    return refuse(FailureKind::InvalidArgument, FixConstantsRefusal::None);
+  if (conditions.empty()) return refuse(FailureKind::InvalidArgument, FixConstantsRefusal::None);
   for (const OdeInitialValue& condition : conditions) {
     if (condition.order < 0 || condition.point.is_null() || condition.value.is_null())
-      return refuse(FailureKind::InvalidArgument, nullptr);
+      return refuse(FailureKind::InvalidArgument, FixConstantsRefusal::None);
     if (fix_contains_constant_atom(condition.point) ||
         fix_contains_constant_atom(condition.value))
-      return refuse(FailureKind::InvalidArgument, "condition_contains_constant");
+      return refuse(FailureKind::InvalidArgument, FixConstantsRefusal::ConditionContainsConstant);
   }
   std::vector<Expression> raw_unknowns;
   fix_collect_constants(general_solution, raw_unknowns);
@@ -4045,17 +4062,17 @@ FixConstantsResult fix_constants(const Expression& general_solution,
     const Expression simplified = full_simplify(family);
     if (!simplified.is_null()) {
       if (fix_contains_zero_pow_zero(simplified))
-        return refuse(FailureKind::NotSupported, "zero_pow_zero");
+        return refuse(FailureKind::NotSupported, FixConstantsRefusal::ZeroPowZero);
       if (!unknowns.empty() && !fix_is_linear_in_unknowns(simplified, unknowns))
-        return refuse(FailureKind::NotSupported, "nonlinear_constant");
+        return refuse(FailureKind::NotSupported, FixConstantsRefusal::NonlinearConstant);
     }
   }
-  const char* reason = nullptr;
+  FixConstantsRefusal refusal = FixConstantsRefusal::None;
   FailureKind failure = FailureKind::None;
   std::vector<Expression> equations;
   if (!fix_initial_value_equations(family, conditions, variable, unknowns, &equations,
-                                   &reason, &failure))
-    return refuse(failure, reason);
+                                   &refusal, &failure))
+    return refuse(failure, refusal);
   if (unknowns.empty()) {
     // Sem constantes livres: as condições decidem a família como está (provado em Q).
     bool any_proved_false = false;
@@ -4073,14 +4090,14 @@ FixConstantsResult fix_constants(const Expression& general_solution,
       result.verdict = FixConstantsVerdict::Inconsistent;
       return result;
     }
-    if (undecided) return refuse(FailureKind::NotSupported, "condition_undecided");
+    if (undecided) return refuse(FailureKind::NotSupported, FixConstantsRefusal::ConditionUndecided);
     result.solution = family;
     result.verdict = FixConstantsVerdict::Determined;
     return result;
   }
   const LinearSystem system = coefficient_arrays(equations, unknowns);
   if (system.failure != FailureKind::None)
-    return refuse(system.failure, "non_rational_coefficient");
+    return refuse(system.failure, FixConstantsRefusal::NonRationalCoefficient);
   // Sistema AMPLIADO [A|b] via RREF exata (mesmo mecanismo de ode_solve_ivp:
   // cobre sobredeterminado e subdeterminado sem quadratura fingida).
   std::vector<std::vector<Expression>> augmented_rows;
@@ -4090,7 +4107,7 @@ FixConstantsResult fix_constants(const Expression& general_solution,
     augmented_rows.push_back(augmented_line);
   }
   const RowReduceResult reduced = row_reduce(value_of(Matrix::from_rows(augmented_rows)));
-  if (reduced.failure != FailureKind::None) return refuse(reduced.failure, nullptr);
+  if (reduced.failure != FailureKind::None) return refuse(reduced.failure, FixConstantsRefusal::None);
   const long long columns = reduced.rref.cols();
   for (long long row = 0; row < reduced.rref.rows(); ++row) {
     bool coefficients_zero = true;
@@ -4123,7 +4140,7 @@ FixConstantsResult fix_constants(const Expression& general_solution,
                             value_of(reduced.rref.at(static_cast<long long>(index) + 1, columns))});
   }
   result.solution = substitute(family, replacements);
-  if (result.solution.is_null()) return refuse(FailureKind::NotSupported, "substitution_absent");
+  if (result.solution.is_null()) return refuse(FailureKind::NotSupported, FixConstantsRefusal::SubstitutionAbsent);
   result.verdict = FixConstantsVerdict::Determined;
   return result;
 }

@@ -697,6 +697,35 @@ void suite_ode_families_cubic_complex_pair() {
   });
 }
 
+// E-02 (exemplar ode_exact, só esta face): FixConstantsResult carrega `refusal`
+// tipado; `reason` é a projeção literal dele via fix_constants_refusal_name().
+void suite_fix_constants_typed_refusal() {
+  run([] {
+    check(FixConstantsResult{}.refusal == FixConstantsRefusal::None &&
+              FixConstantsResult{}.reason == nullptr,
+          "E-02 default: sem recusa ⇒ refusal None e reason nullptr");
+    check(fix_constants_refusal_name(FixConstantsRefusal::None) == nullptr &&
+              std::string(fix_constants_refusal_name(FixConstantsRefusal::NonlinearConstant)) ==
+                  "nonlinear_constant",
+          "E-02 fix_constants_refusal_name: None ⇒ nullptr, NonlinearConstant ⇒ literal");
+    // Família C1^2: dependência não-linear ⇒ recusa tipada (antes: só string).
+    const FixConstantsResult nonlinear = fix_constants(
+        make_pow(symbol("C1"), number(2)), X(), {{0, number(0), number(0)}});
+    check(nonlinear.failure == FailureKind::NotSupported &&
+              nonlinear.refusal == FixConstantsRefusal::NonlinearConstant &&
+              std::string(nonlinear.reason) == "nonlinear_constant",
+          "E-02 C1^2 ⇒ refusal NonlinearConstant com reason projetado");
+    // DEC-13: 0^0 na família ⇒ ZeroPowZero, nunca dobrado.
+    const FixConstantsResult zero_pow_zero = fix_constants(
+        make_add({symbol("C1"), make_pow(number(0), number(0))}), X(),
+        {{0, number(0), number(0)}});
+    check(zero_pow_zero.failure == FailureKind::NotSupported &&
+              zero_pow_zero.refusal == FixConstantsRefusal::ZeroPowZero &&
+              std::string(zero_pow_zero.reason) == "zero_pow_zero",
+          "E-02 0^0 ⇒ refusal ZeroPowZero (DEC-13) com reason projetado");
+  });
+}
+
 }  // namespace
 }  // namespace symmath::testing
 
@@ -712,6 +741,7 @@ int symmath_suite_ode_families() {
   scenario("ode_families/laplace_second_order", suite_ode_families_laplace_second_order);
   scenario("ode_families/non_regression", suite_ode_families_non_regression);
   scenario("ode_families/cubic_complex_pair", suite_ode_families_cubic_complex_pair);
+  scenario("fix_constants/typed_refusal", suite_fix_constants_typed_refusal);
   return report("OK suites ode_families");
 }
 

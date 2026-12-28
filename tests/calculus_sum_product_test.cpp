@@ -412,6 +412,20 @@ static int symmath_suite_calculus_sum_product() {
           "coeficiente identicamente zero ⇒ R=∞ (série nula)");
     check(!radius_of_convergence(sin(K()), K()).resolved(),
           "a_k=sin(k): razão sem limite ⇒ ausência nomeada");
+    // E-01: gate tentado sem fechamento é NotProven, não NotSupported.
+    check(radius_of_convergence(sin(K()), K()).failure == FailureKind::NotProven,
+          "E-01 a_k=sin(k): raio não provado ⇒ NotProven");
+    check(RadiusOfConvergenceResult{}.failure == FailureKind::NotProven &&
+              SeriesSumOutcome{}.failure == FailureKind::NotProven &&
+              ConvergenceReport{}.failure == FailureKind::NotProven,
+          "E-01 defaults de series.hpp: prova não fechada ⇒ NotProven");
+    // Σ r^k com r simbólico e sem hipótese |r|<1: candidato existe, gate não fechou.
+    const SeriesSumOutcome unproven = series_sum(make_pow(R(), K()), K(), number(0));
+    check(unproven.status == SeriesSumStatus::ConvergedConditional &&
+              unproven.failure == FailureKind::NotProven && unproven.value.is_null(),
+          "E-01 Σ r^k sem hipótese |r|<1 ⇒ ConvergedConditional + NotProven");
+    check(series_convergence(Expression{}, K(), X()).failure == FailureKind::InvalidArgument,
+          "series_convergence entrada nula ⇒ InvalidArgument (não NotProven)");
   });
   scenario("finite_sum_l_fs", [] {
   // [L-FS] GT WL (N3.2): k, k², k³, geométrica, telescópio, literal 5050/19607.
@@ -492,8 +506,8 @@ static int symmath_suite_calculus_sum_product() {
               std::string(alternating.decided_by_name) == "term_test" && alternating.failure == FailureKind::None,
           "series_convergence((-1)^k, k, z): DivergesByTermTest");
     const ConvergenceReport undecided = series_convergence(pow(number(2), K()), K(), symbol("z"));
-    check(undecided.verdict == SeriesConvergenceVerdict::NotDecided && undecided.failure == FailureKind::NotSupported,
-          "series_convergence(2^k, k, z): NotDecided nomeado (origem ratio_test preservada)");
+    check(undecided.verdict == SeriesConvergenceVerdict::NotDecided && undecided.failure == FailureKind::NotProven,
+          "series_convergence(2^k, k, z): NotDecided nomeado (E-01: NotProven; origem ratio_test preservada)");
   });
 
   scenario("diferencas_finitas_c_f19", [] {

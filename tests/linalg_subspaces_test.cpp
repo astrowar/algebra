@@ -331,6 +331,17 @@ void test_s11_typed_refusals_and_options() {
   // O default continua intacto: mesmo sistema com options default resolve.
   check(!linear_solve(mat_of({{1, 0}, {0, 1}}), vec_of({1, 2})).failed(),
         "[S-11] default options: identidade resolve normalmente");
+  // [§33/E-05] default-construido nao e "nao implementado": os sete resultados de
+  // solve.hpp nascem com failure == None (neutro), e as recusas tipadas
+  // (BudgetExhausted/NotProven/SingularityEncountered acima) so surgem de faces.
+  check(LinearSolution{}.failure == FailureKind::None && !LinearSolution{}.unique() &&
+            LUFactors{}.failure == FailureKind::None &&
+            RowReduceResult{}.failure == FailureKind::None &&
+            LinearSystem{}.failure == FailureKind::None &&
+            RectangularLinearSolution{}.failure == FailureKind::None &&
+            InverseResult{}.failure == FailureKind::None && DetResult{}.failure == FailureKind::None,
+        "[§33] defaults de LinearSolution/LUFactors/RowReduceResult/LinearSystem/"
+        "RectangularLinearSolution/InverseResult/DetResult: failure == None");
 }
 
 }  // namespace

@@ -2865,19 +2865,30 @@ std::optional<std::vector<Replacement>> project_instance(const SolutionSet& solv
   return solved.solutions.front();
 }
 
+std::vector<std::vector<Expression>> solve_values_report(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
+  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
+  fill_provenance(provenance, solved);
+  return project_values(solved);
+}
+
 /**
- * @details Projeta a resolução de um sistema apenas nos valores encontrados para cada incógnita, via solve.
+ * @details Projeção legada de solve_values_report(): devolve só os valores.
  * @param equations equações a resolver
  * @param unknowns incógnitas a resolver
  * @param assumptions hipóteses sobre parâmetros
  * @param options modo, domínio e política de forma fechada
  * @return valores por solução; vazio cobre prova de ausência e busca parcial.
+ * @note Espelha deserialize_expression() sobre deserialize_report(): uma única
+ *       chamada a solve(), via o canal de procedência (descartado aqui).
  */
 std::vector<std::vector<Expression>> solve_values(const std::vector<Expression>& equations,
                                                   const std::vector<Expression>& unknowns,
                                                   const Assumptions& assumptions,
                                                   const SolveOptions& options) {
-  return project_values(solve(equations, unknowns, assumptions, options));
+  SolveProvenance provenance;
+  return solve_values_report(equations, unknowns, assumptions, options, provenance);
 }
 
 /**
@@ -2911,34 +2922,29 @@ ReductionResult reduce_equations(const std::vector<Expression>& equations,
   return result;
 }
 
-/**
- * @details Procura uma única testemunha satisfazendo as equações, projetando a primeira solução de solve.
- * @param equations equações a satisfazer
- * @param unknowns incógnitas da testemunha
- * @param assumptions hipóteses sobre parâmetros
- * @param options modo, domínio e política de forma fechada
- * @return uma testemunha quando encontrada; nullopt cobre prova de ausência e ausência de decisão.
- */
-std::optional<std::vector<Replacement>> find_instance(
-    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
-    const Assumptions& assumptions, const SolveOptions& options) {
-  return project_instance(solve(equations, unknowns, assumptions, options));
-}
-
-std::vector<std::vector<Expression>> solve_values_report(
-    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
-    const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
-  const SolutionSet solved = solve(equations, unknowns, assumptions, options);
-  fill_provenance(provenance, solved);
-  return project_values(solved);
-}
-
 std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
   fill_provenance(provenance, solved);
   return project_instance(solved);
+}
+
+/**
+ * @details Projeção legada de find_instance_report(): devolve só a testemunha.
+ * @param equations equações a satisfazer
+ * @param unknowns incógnitas da testemunha
+ * @param assumptions hipóteses sobre parâmetros
+ * @param options modo, domínio e política de forma fechada
+ * @return uma testemunha quando encontrada; nullopt cobre prova de ausência e ausência de decisão.
+ * @note Espelha deserialize_expression() sobre deserialize_report(): uma única
+ *       chamada a solve(), via o canal de procedência (descartado aqui).
+ */
+std::optional<std::vector<Replacement>> find_instance(
+    const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
+    const Assumptions& assumptions, const SolveOptions& options) {
+  SolveProvenance provenance;
+  return find_instance_report(equations, unknowns, assumptions, options, provenance);
 }
 
 

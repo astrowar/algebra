@@ -29,6 +29,31 @@ SYMMATH_API Expression complex_expand(const Expression& expression);
  * @return Forma expandida em Q(i); formas fora do alcance reconhecido permanecem intactas.
  */
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
+/**
+ * @details Relata a expansao complexa em Q(i) com canal estruturado de recusa.
+ * @param expression Expressao expandida.
+ * @return FrontierReport cuja `expression` coincide com `complex_expand(expression)` em
+ *         sucesso; InvalidArgument "null_expression" para entrada nula e BudgetExhausted
+ *         "budget_exhausted" quando o percurso e truncado por orcamento/profundidade
+ *         (COR-02: nunca publica forma parcial). `assumptions_consulted` e false: nao ha
+ *         parametro de hipoteses neste overload.
+ */
+SYMMATH_API FrontierReport complex_expand_report(const Expression& expression);
+/**
+ * @details Relata a expansao complexa em Q(i) sob hipoteses avaliadas, com canal
+ *         estruturado de recusa.
+ * @param expression Expressao expandida.
+ * @param assumptions Hipoteses declaradas, consultadas pelo percurso (ver
+ *         `complex_expand(const Expression&, const Assumptions&)`).
+ * @return FrontierReport cuja `expression` coincide com `complex_expand(expression,
+ *         assumptions)` em sucesso; InvalidArgument "null_expression" para entrada nula e
+ *         BudgetExhausted "budget_exhausted" quando o percurso e truncado por
+ *         orcamento/profundidade (COR-02: nunca publica forma parcial).
+ *         `assumptions_consulted` e true: as hipoteses foram avaliadas, mesmo que nenhuma
+ *         regra guardada disparasse para esta entrada.
+ */
+SYMMATH_API FrontierReport complex_expand_report(const Expression& expression,
+                                                  const Assumptions& assumptions);
 
 /**
  * @details Conjuga um complexo literal em Q(i) invertendo o sinal da parte imaginária.

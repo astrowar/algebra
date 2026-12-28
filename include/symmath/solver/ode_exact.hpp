@@ -238,11 +238,13 @@ struct SymbolicIvResult {
 //                     (disciplina de `ode_solve_ivp`: não-único nunca vira chute);
 //                     `remaining_constants` lista as constantes fora do conjunto-pivô.
 // `verdict` só é significativo quando `failure == FailureKind::None`. Em recusa,
-// `reason` (append-only, literal snake_case) nomeia a causa: "nonlinear_constant"
+// `refusal` (append-only, `FixConstantsRefusal`) nomeia a causa; `reason` é a
+// projeção literal dela via `fix_constants_refusal_name()`: "nonlinear_constant"
 // (dependência não-linear num constante, ex. C1^2 ou C1*C2 — nunca um palpite),
 // "zero_pow_zero" (DEC-13: 0^0 nunca é dobrado), "derivative_absent" /
-// "evaluation_absent" (derivação/avaliação não fechou) ou "non_rational_coefficient"
-// (coeficiente fora de Q no sistema avaliado).
+// "evaluation_absent" (derivação/avaliação não fechou), "condition_contains_constant",
+// "condition_undecided", "non_rational_coefficient" (coeficiente fora de Q no
+// sistema avaliado) ou "substitution_absent".
 
 // ===== EDO-008 — funções especiais DEFINIDAS pela própria EDO ======================
 // Uma função especial aqui NÃO tem corpo elementar: ela É "a solução da EDO canônica com
@@ -428,6 +430,30 @@ enum class FixConstantsVerdict {
  */
 SYMMATH_API const char* fix_constants_verdict_name(FixConstantsVerdict verdict);
 
+// Motivo tipado da recusa de `fix_constants` (E-02: exemplar `ode_exact` — só esta
+// face; os demais `const char* reason` do repo seguem na fila). APPEND-ONLY:
+// valores novos só no fim; os literais são os mesmos de antes, agora nomeados
+// uma única vez em `fix_constants_refusal_name()`.
+//   None — sem recusa (sucesso, Inconsistent ou Underdetermined).
+enum class FixConstantsRefusal {
+  None,
+  ConditionContainsConstant,  // "condition_contains_constant"
+  DerivativeAbsent,            // "derivative_absent"
+  EvaluationAbsent,            // "evaluation_absent"
+  ZeroPowZero,                 // "zero_pow_zero" (DEC-13: 0^0 nunca é dobrado)
+  NonlinearConstant,           // "nonlinear_constant"
+  ConditionUndecided,          // "condition_undecided"
+  NonRationalCoefficient,      // "non_rational_coefficient"
+  SubstitutionAbsent           // "substitution_absent"
+};
+
+/**
+ * @details Devolve o literal ASCII canônico de um motivo de recusa de `fix_constants`.
+ * @param refusal motivo a nomear
+ * @return literal ASCII do motivo; nullptr para None (sem recusa); "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* fix_constants_refusal_name(FixConstantsRefusal refusal);
+
 // Resultado de `fix_constants`: ver canais acima. `general` é sempre a família de
 // entrada recebida (nunca a normalização interna); `solution` só existe em Determined.
 struct FixConstantsResult {
@@ -437,7 +463,8 @@ struct FixConstantsResult {
   std::vector<Identifier> remaining_constants;   // não-pivôs em Underdetermined (demais: vazio)
   FixConstantsVerdict verdict = FixConstantsVerdict::Underdetermined;  // válido só se failure==None
   FailureKind failure = FailureKind::None;
-  const char* reason = nullptr;                  // literal nomeado da recusa (append-only)
+  const char* reason = nullptr;                  // PROJEÇÃO de `refusal` (literal via fix_constants_refusal_name)
+  FixConstantsRefusal refusal = FixConstantsRefusal::None;  // APPEND-ONLY no fim; fonte tipada de `reason`
 };
 
 /**
@@ -445,7 +472,7 @@ struct FixConstantsResult {
  * @param general_solution família geral com constantes C#k / C<k> (Symbol ou nó constant)
  * @param variable variável independente (Symbol)
  * @param conditions condições iniciais y^(ordem)(ponto) = valor (`OdeInitialValue`)
- * @return solução fixada quando única; veredicto Inconsistent/Underdetermined, ou recusa nomeada (`failure`/`reason`) quando a avaliação não fecha ou a dependência nas constantes é não-linear.
+ * @return solução fixada quando única; veredicto Inconsistent/Underdetermined, ou recusa nomeada (`failure`/`refusal`, com `reason` como projeção) quando a avaliação não fecha ou a dependência nas constantes é não-linear.
  */
 SYMMATH_API FixConstantsResult fix_constants(const Expression& general_solution,
                                               const Expression& variable,

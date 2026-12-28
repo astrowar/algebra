@@ -746,6 +746,41 @@ Expression complex_expand(const Expression& expression, const Assumptions& assum
 }
 
 /**
+ * @details Relata a expansao complexa sem hipoteses, espelhando a face pura.
+ * @param expression Expressao expandida.
+ * @return FrontierReport com a forma de `complex_expand(expression)` em sucesso;
+ *         InvalidArgument "null_expression" para entrada nula e BudgetExhausted
+ *         "budget_exhausted" quando o resultado puro e nulo por truncamento (COR-02:
+ *         `walk` so devolve nulo a partir de entrada nao-nula quando `truncated`).
+ */
+FrontierReport complex_expand_report(const Expression& expression) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression", false};
+  const Expression expanded = complex_expand(expression);
+  if (expanded.is_null())
+    return FrontierReport{Expression(), FailureKind::BudgetExhausted, "budget_exhausted", false};
+  return FrontierReport{expanded, FailureKind::None, nullptr, false};
+}
+
+/**
+ * @details Relata a expansao complexa sob hipoteses, espelhando a face pura.
+ * @param expression Expressao expandida.
+ * @param assumptions Hipoteses avaliadas pelo percurso (canal honesto S-12: consultadas).
+ * @return FrontierReport com a forma de `complex_expand(expression, assumptions)` em
+ *         sucesso; InvalidArgument "null_expression" para entrada nula e BudgetExhausted
+ *         "budget_exhausted" quando truncado (COR-02). `assumptions_consulted` e true.
+ */
+FrontierReport complex_expand_report(const Expression& expression,
+                                     const Assumptions& assumptions) {
+  if (expression.is_null())
+    return FrontierReport{Expression(), FailureKind::InvalidArgument, "null_expression", true};
+  const Expression expanded = complex_expand(expression, assumptions);
+  if (expanded.is_null())
+    return FrontierReport{Expression(), FailureKind::BudgetExhausted, "budget_exhausted", true};
+  return FrontierReport{expanded, FailureKind::None, nullptr, true};
+}
+
+/**
  * @details Conjuga um valor literal ou distribuível em Q(i).
  * @param value Valor conjugado.
  * @return Conjugado quando literal ou distribuível sobre soma, produto ou potência inteira; nullopt fora do alcance.
