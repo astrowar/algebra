@@ -4557,6 +4557,161 @@ bool cubic_single_face_attempt(const Expression& expression, const Expression& v
                                   // still non-constant (see above)
 }
 
+// [L-DEC-FUT-05 quartic] Attempt (recognition only) for a SINGLE catalog
+// face of odd order <= cap with an even quartic argument
+// u = a*x^4 + c*x^2 + b (a != 0; odd coefficients zero; the pure
+// a*x^4+b case is c = 0), optionally times a rational scale. Set
+// y = x^2 and complete the square in y: u = a*(y + c/(2a))^2 +
+// (b - c^2/(4a)) =: a*z^2 + b', with z = y + c/(2a). Inverting
+// that square gives y = z - c/(2a) with z = ((u-b')/a)^(1/2), and
+// inverting y = x^2 gives the second square root x = (y)^(1/2):
+// dx/du = 1/(4a*x*z) is a nested fractional power of u, not a
+// rational function of u and not constant. For the pure case c = 0
+// it collapses to dx/du = (1/(4a))*((u-b)/a)^(-3/4). The affine
+// recurrences integrate face^n(u) (F'(u) = face^n(u)); after
+// substitution the integrand is instead face^n(u)*dx/du, and
+// differentiating any F(u) candidate introduces (u-b')^(-3/2)
+// (and, for c != 0, nested-radical derivative) terms the
+// recurrences -- rational in sin/cos of u -- cannot absorb. Hence
+// the substitution NEVER closes for a != 0 (constant Jacobian
+// would require a == 0, i.e. the affine slice above): no F(hi)-F(lo)
+// value in x is licensed. Returning true therefore means
+// "attempted and did not close"; the caller refuses with a named
+// NotSupported, never a value. Products, odd-coefficient quartics
+// (a*x^4 + c3*x^3 + ...) and even/over-cap orders are outside this
+// slice and fall through to the generic gate.
+bool quartic_single_face_attempt(const Expression& expression, const Expression& var) {
+  ParsedPvFace parsed;
+  Expression arg;
+  const auto match_face = [&](const Expression& cand, ParsedPvFace& out, Expression& out_arg) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
+        ast_arg_count(cand) == 1) { out = {PvTransFaceKind::Tan, 1}; out_arg = ast_arg_at(cand, 0); return true; }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() && exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        switch (base.fn_kind()) {
+          case FnKind::Tan: out = e > 0 ? ParsedPvFace{PvTransFaceKind::Tan, e}
+                                        : ParsedPvFace{PvTransFaceKind::Cot, -e}; break;
+          case FnKind::Cos: if (e < 0) { out = {PvTransFaceKind::Sec, -e}; break; } return false;
+          case FnKind::Sin: if (e < 0) { out = {PvTransFaceKind::Csc, -e}; break; } return false;
+          default: return false;
+        }
+        out_arg = ast_arg_at(base, 0);
+        return true;
+      }
+    }
+    return false;
+  };
+  bool have_face = false;
+  if (match_face(expression, parsed, arg)) {
+    have_face = true;
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors; canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.try_rational()) continue;  // rational scale only
+      ParsedPvFace f; Expression a;
+      if (!match_face(factor, f, a) || have_face) return false;
+      parsed = f; arg = a; have_face = true;
+    }
+  } else {
+    return false;
+  }
+  if (!have_face) return false;
+  if (parsed.order < 1 || parsed.order % 2 == 0 || parsed.order > kMaxPvTransOrder) return false;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 5u) return false;   // ascending [b, 0, c, 0, a]
+  return !(*dense)[4].is_zero() && (*dense)[1].is_zero() && (*dense)[3].is_zero();
+}
+
+// [L-DEC-FUT-05 quartic x-factor] Attempt (recognition only) for
+// x * face1(a*x^4+c*x^2+b) * face2(...) * ... (>= 1 catalog faces
+// on the SAME even quartic argument, odd net sin^p*cos^q order on
+// every hitting lattice, optionally times a rational scale). Unlike
+// the quadratic x-factor slice, the prefactor x does NOT cancel
+// the Jacobian here: du = (4a*x^3+2c*x)*dx, so
+// x*dx/du = 1/(4a*x^2+2c). For the pure case c = 0, x/(4a*x^3) =
+// (1/(4a))*((u-b)/a)^(-1/2) -- a non-constant fractional power of
+// u, the same obstruction as the bare quadratic face -- and for
+// c != 0 the remaining factor involves x^2 = z - c/(2a) with
+// z = ((u-b')/a)^(1/2), a nested square root. The integrand in u is
+// therefore face-product(u) times a non-constant, non-rational
+// function of u, and differentiating an F(u)-candidate introduces
+// (u-b')^(-3/2)-type terms the recurrences cannot absorb. Hence
+// this shape NEVER closes by the u-substitution: no F(hi)-F(lo)
+// value in x is licensed. Returning true therefore means
+// "attempted and did not close"; the caller refuses with a named
+// NotSupported, never a value. (The x^3 prefactor WOULD cancel
+// du for the pure a*x^4+b case, but that shape is not recognised
+// here and stays outside this contained slice; even/over-cap nets
+// and different arguments fall through to the generic gate.)
+bool quartic_x_factor_attempt(const Expression& expression, const Expression& var) {
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+  struct QuarticXFace { FnKind kind = FnKind::Tan; long long exponent = 1; Expression arg; };
+  const auto match_face = [&](const Expression& cand, QuarticXFace& out) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(cand) == 1 &&
+        (cand.fn_kind() == FnKind::Sin || cand.fn_kind() == FnKind::Cos ||
+         cand.fn_kind() == FnKind::Tan)) {
+      out = QuarticXFace{cand.fn_kind(), 1, ast_arg_at(cand, 0)};
+      return true;
+    }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Cos ||
+           base.fn_kind() == FnKind::Tan) &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        if (e > kMaxPvTransOrder || e < -kMaxPvTransOrder) return false;
+        out = QuarticXFace{base.fn_kind(), e, ast_arg_at(base, 0)};
+        return true;
+      }
+    }
+    return false;
+  };
+  std::vector<Expression> factors;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  std::vector<QuarticXFace> faces;
+  int x_factors = 0;
+  for (const Expression& factor : factors) {
+    if (factor.try_rational()) continue;  // rational scale only
+    if (expr_equal(factor, var)) { ++x_factors; continue; }
+    QuarticXFace f;
+    if (!match_face(factor, f)) return false;
+    faces.push_back(f);
+  }
+  if (faces.empty() || x_factors != 1) return false;
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!equivalent(faces[i].arg, faces[0].arg)) return false;
+  const auto dense = solver_detail::univariate_coeffs(faces[0].arg, var, Assumptions{});
+  if (!dense || dense->size() != 5u || (*dense)[4].is_zero() || !(*dense)[1].is_zero() ||
+      !(*dense)[3].is_zero())
+    return false;   // ascending [b, 0, c, 0, a]: even quartic only
+  long long p = 0;
+  long long q = 0;
+  for (const QuarticXFace& face : faces) {
+    switch (face.kind) {
+      case FnKind::Tan: p += face.exponent; q -= face.exponent; break;
+      case FnKind::Sin: p += face.exponent; break;
+      case FnKind::Cos: q += face.exponent; break;
+      default: return false;
+    }
+  }
+  if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
+      q < -kMaxPvTransOrder)
+    return false;
+  const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
+  const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
+  const bool both_lattice = p < 0 && q < 0 && ((-p) % 2 != 0) && ((-q) % 2 != 0);
+  return cos_lattice || sin_lattice || both_lattice;   // odd net only; even falls through
+}
+
 /**
  * @details [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de raízes RACIONAIS).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -4620,6 +4775,40 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                "does not close (completing the cube: u = a*y^3+p*y+q, Jacobian "
                "du/dy = 3a*y^2+p is non-constant in u; the face recurrences do not "
                "absorb the (3a*y^2+p)^(-2) terms) - named NotSupported refusal, no "
+               "F(hi)-F(lo) value published in x");
+    return missing(FailureKind::NotSupported);
+  }
+  // [L-DEC-FUT-05 quartic] PV opt-in only: a single odd-order face on
+  // an even quartic argument a*x^4+c*x^2+b is attempted
+  // (quartic_single_face_attempt) and the substitution provably does
+  // not close (completing the square in y=x^2 gives u = a*z^2+b' with
+  // z = y+c/(2a); inverting the two square roots leaves dx/du a
+  // nested fractional power of u, (u-b)^(-3/4) for the pure case);
+  // refuse by name here, before the affine-only lattice verdict
+  // would answer the same status with a generic reason. The default
+  // (no-PV) channel is untouched.
+  if (principal_value_opt_in && quartic_single_face_attempt(expression, var)) {
+    TRACE_STEP("integration/dec_fut05_quartic_no_close", expression, Expression(),
+               "[L-DEC-FUT-05] quartic single face: substitution u = a*x^4+c*x^2+b does "
+               "not close (completing the square in y=x^2: u = a*(y+c/(2a))^2+const, "
+               "Jacobian dx/du is a nested fractional power of u, (u-const)^(-3/4) for "
+               "c=0; the face recurrences do not absorb the (u-const)^(-3/2) terms) - "
+               "named NotSupported refusal, no F(hi)-F(lo) value published in x");
+    return missing(FailureKind::NotSupported);
+  }
+  // [L-DEC-FUT-05 quartic x-factor] PV opt-in only: x * faces on an
+  // even quartic argument a*x^4+c*x^2+b is attempted
+  // (quartic_x_factor_attempt) and the substitution provably does not
+  // close either: du = (4a*x^3+2c*x)*dx, so x does not cancel the
+  // Jacobian -- x*dx/du = 1/(4a*x^2+2c) is (1/(4a))*((u-b)/a)^(-1/2)
+  // for the pure case, a non-constant fractional power of u. Refuse
+  // by name here; the default (no-PV) channel is untouched.
+  if (principal_value_opt_in && quartic_x_factor_attempt(expression, var)) {
+    TRACE_STEP("integration/dec_fut05_quartic_x_factor_no_close", expression, Expression(),
+               "[L-DEC-FUT-05] quartic x-factor: substitution u = a*x^4+c*x^2+b does not "
+               "close for x*face(u) (du = (4a*x^3+2c*x)*dx, x*dx/du = 1/(4a*x^2+2c) is "
+               "(u-const)^(-1/2)-like in u, not constant; the face recurrences do not "
+               "absorb the (u-const)^(-3/2) terms) - named NotSupported refusal, no "
                "F(hi)-F(lo) value published in x");
     return missing(FailureKind::NotSupported);
   }

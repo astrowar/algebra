@@ -1144,6 +1144,179 @@ void test_dec_fut05_pv_cubic_no_close() {
         "[L-DEC-FUT-05 cubic] tan^3(x^3) without the flag keeps the named refusal");
 }
 
+// [L-DEC-FUT-05 quartic] Single faces on an even quartic argument
+// a*x^4+c*x^2+b never close by the u-substitution. Setting y=x^2 and
+// completing the square in y gives u = a*z^2+b' with z = y+c/(2a);
+// inverting the two square roots (z = ((u-b')/a)^(1/2), then
+// x = (z-c/(2a))^(1/2)) leaves dx/du a nested fractional power of u
+// -- (u-b)^(-3/4) for the pure a*x^4+b case -- not a rational
+// function of u and not constant, so the face recurrences (rational
+// in sin/cos of u) cannot absorb the (u-const)^(-3/2) terms that
+// differentiating an F(u) candidate introduces. Hence every
+// odd-order single face on such an argument stays a named
+// NotSupported refusal under PV -- no F(hi)-F(lo) value in x is
+// licensed. Even orders and products fall through the odd-only,
+// single-face slice and stay named refusals (the generic gate
+// cannot prove the quartic lattice hit to claim Divergent).
+void test_dec_fut05_pv_quartic_no_close() {
+  const Expression x4 = make_pow(X(), N(4));
+  const IntegrationResult tan3_x4 = definite_pv(pow(tan(x4), N(3)), N(0), N(1));
+  check(tan3_x4.status == IntegrationStatus::Unevaluated &&
+            tan3_x4.failure == FailureKind::NotSupported && !tan3_x4.resolved(),
+        "[L-DEC-FUT-05 quartic] tan^3(x^4) on [0,1] stays a named refusal "
+        "(dx/du = (1/4)*((u)/1)^(-3/4) fractional power, substitution does not close)");
+  // sec^3(x^4+1): u in [1,2] on [0,1] contains pi/2 in u.
+  const Expression sec_arg = make_add({x4, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported && !sec3.resolved(),
+        "[L-DEC-FUT-05 quartic] sec^3(x^4+1) on [0,1] stays a named refusal");
+  // Shifted pure quartic 2x^4+1, bare order 1.
+  const Expression shifted = make_add({mul({N(2), x4}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] tan(2x^4+1) on [0,1] stays a named refusal");
+  // Biquadratic a*x^4+c*x^2+b: x^4+x^2 (c=1, b=0) and 2x^4+3x^2+1.
+  const Expression biquad = make_add({x4, make_pow(X(), N(2))});
+  check(definite_pv(pow(tan(biquad), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(biquad), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] tan^3(x^4+x^2) on [0,1] stays a named refusal "
+        "(completing the square in y=x^2 still leaves a nested fractional power)");
+  const Expression biquad_full =
+      make_add({mul({N(2), x4}), mul({N(3), make_pow(X(), N(2))}), N(1)});
+  check(definite_pv(pow(tan(biquad_full), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(biquad_full), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] tan^3(2x^4+3x^2+1) on [0,1] stays a named refusal");
+  // csc^3 on x^4+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] csc^3(x^4+1) on [1/2,4] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x4), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] tan^129(x^4) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x4), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] 2*tan^3(x^4) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) quartic slice and stays a
+  // named refusal: the generic gate cannot prove the quartic lattice
+  // hit to claim Divergent, same as the cubic even-order pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x4), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 quartic] tan^2(x^4) on [0,2] stays a named refusal (even order)");
+  // Products on a quartic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x4), N(2)), pow(cos(x4), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 quartic] tan^2(x^4)*sec(x^4) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x4), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic] tan^3(x^4) without the flag keeps the named refusal");
+}
+
+// [L-DEC-FUT-05 quartic x-factor] x*face(a*x^4+b) does NOT close,
+// unlike x*face(a*x^2+b): du = 4a*x^3*dx, so the prefactor x leaves
+// x/(4a*x^3) = (1/(4a))*((u-b)/a)^(-1/2) -- a non-constant
+// fractional power of u, the same obstruction as the bare quadratic
+// face. The naive u-substitution candidate H0(x) = F(x^4)/4
+// (F(u) = tan^2(u)/2 + log|cos u|) is verified by differentiation
+// below to differentiate to x^3*tan^3(x^4), NOT x*tan^3(x^4): the
+// Jacobian leaves an extra x^2. Hence x*tan^3(x^4) on [0,1] stays a
+// named refusal under PV (it does not publish). The biquadratic
+// x*face(a*x^4+c*x^2+b) is worse (x*dx/du = 1/(4a*x^2+2c), a nested
+// square root in u). The x^3 prefactor would cancel du for the pure
+// case but is a different shape and stays outside this slice.
+void test_dec_fut05_pv_quartic_x_factor_no_close() {
+  const Expression x4 = make_pow(X(), N(4));
+  const Expression integrand = mul({X(), pow(tan(x4), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(r.status == IntegrationStatus::Unevaluated &&
+            r.failure == FailureKind::NotSupported && !r.resolved(),
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^3(x^4) on [0,1] stays a named refusal "
+        "(du=4a*x^3*dx: x does not cancel the Jacobian, (u-b)^(-1/2) remains)");
+  // Differentiation verification of the obstruction: H0(x) = F(x^4)/4
+  // differentiates to x^3*tan(x^4)*sec^2(x^4) - x^3*tan(x^4), i.e. to
+  // x^3*tan^3(x^4) in direct form -- an extra x^2 versus the integrand.
+  const Expression h0 = make_add({
+      make_mul({rational(1, 8), pow(tan(x4), N(2))}),
+      make_mul({rational(1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x4)})})})});
+  const Expression direct_x3 = make_add({
+      mul({pow(X(), N(3)), tan(x4), pow(cos(x4), N(-2))}),
+      mul({N(-1), pow(X(), N(3)), tan(x4)})});
+  check(equivalent(differentiate(h0, X()), direct_x3),
+        "[L-DEC-FUT-05 quartic x-factor] d/dx[F(x^4)/4] = "
+        "x^3*tan(x^4)*sec^2(x^4) - x^3*tan(x^4) (verified by differentiation: "
+        "naive candidate gives x^3, not x, so x*tan^3(x^4) does not close)");
+  check(!equivalent(differentiate(h0, X()), integrand),
+        "[L-DEC-FUT-05 quartic x-factor] d/dx[F(x^4)/4] is not x*tan^3(x^4) "
+        "(Jacobian leaves an extra x^2)");
+  // sec analogue on the pure quartic.
+  const IntegrationResult sec_r = definite_pv(mul({X(), pow(cos(x4), N(-3))}), N(0), N(1));
+  check(sec_r.status == IntegrationStatus::Unevaluated &&
+            sec_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x-factor] x*sec^3(x^4) on [0,1] stays a named refusal");
+  // Biquadratic argument: du/dx = x*(4x^2+2), x/(du/dx) = 1/(4x^2+2).
+  const Expression biquad = make_add({x4, make_pow(X(), N(2))});
+  const IntegrationResult biquad_r =
+      definite_pv(mul({X(), pow(tan(biquad), N(3))}), N(0), N(1));
+  check(biquad_r.status == IntegrationStatus::Unevaluated &&
+            biquad_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^3(x^4+x^2) on [0,1] stays a "
+        "named refusal (du/dx = x*(4x^2+2), x does not cancel the Jacobian)");
+  // Product on the same quartic argument: odd net, still no closure.
+  const IntegrationResult product_r = definite_pv(
+      mul({X(), pow(tan(x4), N(2)), pow(cos(x4), N(-1))}), N(0), N(1));
+  check(product_r.status == IntegrationStatus::Unevaluated &&
+            product_r.failure == FailureKind::NotSupported && !product_r.resolved(),
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^2(x^4)*sec(x^4) on [0,1] "
+        "stays a named refusal (odd net, but x leaves (u-b)^(-1/2))");
+  // Shifted pure quartic 2x^4+1 and a rational scale: same obstruction.
+  const Expression shifted = make_add({mul({N(2), x4}), N(1)});
+  check(definite_pv(mul({X(), pow(tan(shifted), N(3))}), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(mul({X(), pow(tan(shifted), N(3))}), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^3(2x^4+1) on [0,1] stays a named refusal");
+  const IntegrationResult scaled_r =
+      definite_pv(mul({N(2), X(), pow(tan(x4), N(3))}), N(0), N(1));
+  check(scaled_r.status == IntegrationStatus::Unevaluated &&
+            scaled_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x-factor] 2*x*tan^3(x^4) on [0,1] stays a named refusal");
+  // Pole interior in u on [0,2] (u in [0,16] contains pi/2): still refusal.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  check(pole_r.status == IntegrationStatus::Unevaluated &&
+            pole_r.failure == FailureKind::NotSupported && !pole_r.resolved(),
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^3(x^4) on [0,2] (pole pi/2 in u) "
+        "stays a named refusal");
+  // Even order falls through the (odd-net-only) x-factor slice.
+  const IntegrationResult even_r =
+      definite_pv(mul({X(), pow(tan(x4), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^2(x^4) (even order) stays a named refusal");
+  // Default channel untouched: no PV publication without the flag.
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 quartic x-factor] x*tan^3(x^4) without the PV flag "
+        "stays Unevaluated/NotSupported");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -2147,6 +2320,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_x_factor_cancellation", test_dec_fut05_pv_x_factor_cancellation);
   scenario("dec_fut05_pv_x_factor_product", test_dec_fut05_pv_x_factor_product);
   scenario("dec_fut05_pv_cubic_no_close", test_dec_fut05_pv_cubic_no_close);
+  scenario("dec_fut05_pv_quartic_no_close", test_dec_fut05_pv_quartic_no_close);
+  scenario("dec_fut05_pv_quartic_x_factor_no_close",
+           test_dec_fut05_pv_quartic_x_factor_no_close);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
