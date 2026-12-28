@@ -246,7 +246,57 @@ bool canon_budget_spend(BudgetLease& lease, std::size_t units);
 // comparam CONTEÚDO de chave via interner — iteração/ordem dos mapas dependentes IDÊNTICAS às
 // de antes (golden de formatação preservado; determinismo independente de ordem de inserção).
 using MonoEntry = std::pair<AtomId, std::uint32_t>;
-using MonoKey = std::vector<MonoEntry>;
+
+/**
+ * @details Chave de monômio (vetor ordenado de (AtomId, expoente)) com
+ * armazenamento inline para até 2 entradas — o caso univar/bivar, dominante em
+ * CanonPoly, nunca aloca heap. Acima disso, buffer heap com crescimento por
+ * dobramento (capacidade preservada entre cópias/atribuições).
+ * @note Semântica IDÊNTICA à antiga `std::vector<MonoEntry>`: mesma ordem,
+ * mesma comparação (operadores abaixo), mesma iteração. Só muda o
+ * armazenamento.
+ */
+class MonoKey {
+ public:
+  MonoKey() = default;
+  MonoKey(std::initializer_list<MonoEntry> init);
+  MonoKey(const MonoKey& other);
+  MonoKey(MonoKey&& other) noexcept;
+  MonoKey& operator=(const MonoKey& other);
+  MonoKey& operator=(MonoKey&& other) noexcept;
+  ~MonoKey();
+
+  std::size_t size() const { return size_; }
+  bool empty() const { return size_ == 0; }
+  const MonoEntry& operator[](std::size_t index) const { return data()[index]; }
+  MonoEntry& operator[](std::size_t index) { return data()[index]; }
+  const MonoEntry* begin() const { return data(); }
+  const MonoEntry* end() const { return data() + size_; }
+  MonoEntry* begin() { return data(); }
+  MonoEntry* end() { return data() + size_; }
+  const MonoEntry& back() const { return data()[size_ - 1]; }
+  MonoEntry& back() { return data()[size_ - 1]; }
+  const MonoEntry& front() const { return data()[0]; }
+  MonoEntry& front() { return data()[0]; }
+  MonoEntry* erase(MonoEntry* it);
+  void clear() { size_ = 0; }
+  void emplace_back(AtomId atom, std::uint32_t exponent);
+  void emplace_back(MonoEntry entry);
+  void push_back(MonoEntry entry) { emplace_back(std::move(entry)); }
+  void pop_back() { --size_; }
+  void reserve(std::size_t count);
+
+ private:
+  static constexpr std::size_t kInlineCapacity = 2;
+  MonoEntry inline_words_[kInlineCapacity];
+  MonoEntry* heap_words_ = nullptr;
+  std::size_t size_ = 0;
+  std::size_t cap_ = kInlineCapacity;
+  MonoEntry* data();
+  const MonoEntry* data() const;
+  void discard_heap();
+  void grow_to(std::size_t count);
+};
 
 /**
  * @details Compara dois monômios lexicograficamente pelo conteúdo de suas chaves-átomo e expoentes.
@@ -270,7 +320,27 @@ bool operator!=(const MonoKey& left, const MonoKey& right);
 bool operator>(const MonoKey& left, const MonoKey& right);
 // [ROM-09] Armazenamento plano ordenado no lugar da árvore rubro-negra de std::map:
 // iteração em ordem léxica idêntica, chaves únicas preservadas. Ver internal/canon_flat_map.hpp.
-using CanonPoly = flat_ordered_map<MonoKey, Rational>;              // monômio -> coeficiente
+/**
+ * @details Ordem do CanonPoly: léxica NUMÉRICA por (AtomId, expoente) —
+ * reproduz EXATAMENTE o `std::vector::operator<` que regia o mapa quando
+ * `MonoKey` era `std::vector<MonoEntry>` (o `flat_key_less` resolvia para
+ * ele, não para `symmath::operator<` de ordem de conteúdo). Manter esta
+ * ordem é o que preserva os goldens byte-a-byte; `operator<` de conteúdo
+ * continua disponível para os sítios que o chamam diretamente.
+ */
+struct MonoKeyNumericLess {
+  bool operator()(const MonoKey& left, const MonoKey& right) const {
+    const std::size_t common = left.size() < right.size() ? left.size() : right.size();
+    for (std::size_t position = 0; position < common; ++position) {
+      if (left[position].first != right[position].first)
+        return left[position].first < right[position].first;
+      if (left[position].second != right[position].second)
+        return left[position].second < right[position].second;
+    }
+    return left.size() < right.size();
+  }
+};
+using CanonPoly = flat_ordered_map<MonoKey, Rational, MonoKeyNumericLess>;  // monômio -> coeficiente
 
 /**
  * @details Testa se um polinômio canônico é identicamente nulo.

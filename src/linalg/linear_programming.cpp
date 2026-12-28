@@ -471,7 +471,8 @@ EquiSystem collect_equality_system(const ParsedProgram& parsed, const BoundSet& 
 }
 
 // Mapa monomio -> vetor de coeficientes nas variaveis de decisao.
-using MonomialVectors = flat_ordered_map<MonoKey, RatVec>;   // [MAP-VECTOR] vector de pairs da casa
+// Mesma ordem NUMÉRICA histórica de MonoKey (ver MonoKeyNumericLess).
+using MonomialVectors = flat_ordered_map<MonoKey, RatVec, MonoKeyNumericLess>;   // [MAP-VECTOR] vector de pairs da casa
 
 /**
  * @details Agrega os monômios do custo em vetores de coeficientes por variável.

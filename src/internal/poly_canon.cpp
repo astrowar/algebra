@@ -35,6 +35,95 @@ bool canon_budget_spend(CanonBudget& budget, std::size_t units) {
 
 bool canon_budget_spend(BudgetLease& lease, std::size_t units) { return lease.spend(units); }
 
+// --- MonoKey (small-buffer): inline até 2 entradas, heap com dobramento acima ---
+MonoKey::MonoKey(std::initializer_list<MonoEntry> init) {
+  reserve(init.size());
+  for (const MonoEntry& entry : init) data()[size_++] = entry;
+}
+MonoKey::MonoKey(const MonoKey& other) : size_(other.size_), cap_(other.cap_) {
+  if (other.heap_words_) {
+    heap_words_ = new MonoEntry[cap_];   // folga preservada: cap_ >= size_ e e' o teto real
+    std::copy(other.heap_words_, other.heap_words_ + size_, heap_words_);
+  } else {
+    std::copy(other.inline_words_, other.inline_words_ + size_, inline_words_);
+  }
+}
+MonoKey::MonoKey(MonoKey&& other) noexcept
+    : heap_words_(other.heap_words_), size_(other.size_), cap_(other.cap_) {
+  if (heap_words_) {
+    other.heap_words_ = nullptr;
+  } else {
+    std::copy(other.inline_words_, other.inline_words_ + size_, inline_words_);
+  }
+  other.size_ = 0;
+  other.cap_ = kInlineCapacity;
+}
+MonoKey& MonoKey::operator=(const MonoKey& other) {
+  if (this == &other) return *this;
+  if (other.heap_words_) {
+    if (other.size_ <= cap_ && heap_words_ != nullptr) {
+      std::copy(other.heap_words_, other.heap_words_ + other.size_, heap_words_);
+    } else {
+      discard_heap();
+      heap_words_ = new MonoEntry[other.size_];
+      std::copy(other.heap_words_, other.heap_words_ + other.size_, heap_words_);
+      cap_ = other.size_;
+    }
+  } else if (heap_words_) {
+    discard_heap();
+    std::copy(other.inline_words_, other.inline_words_ + other.size_, inline_words_);
+  } else {
+    std::copy(other.inline_words_, other.inline_words_ + other.size_, inline_words_);
+  }
+  size_ = other.size_;
+  return *this;
+}
+MonoKey& MonoKey::operator=(MonoKey&& other) noexcept {
+  if (this == &other) return *this;
+  discard_heap();
+  heap_words_ = other.heap_words_;
+  size_ = other.size_;
+  cap_ = other.cap_;
+  if (!heap_words_) std::copy(other.inline_words_, other.inline_words_ + size_, inline_words_);
+  other.heap_words_ = nullptr;
+  other.size_ = 0;
+  other.cap_ = kInlineCapacity;
+  return *this;
+}
+MonoKey::~MonoKey() { delete[] heap_words_; }
+MonoEntry* MonoKey::data() { return heap_words_ ? heap_words_ : inline_words_; }
+const MonoEntry* MonoKey::data() const { return heap_words_ ? heap_words_ : inline_words_; }
+void MonoKey::discard_heap() {
+  delete[] heap_words_;
+  heap_words_ = nullptr;
+  cap_ = kInlineCapacity;
+}
+void MonoKey::grow_to(std::size_t count) {
+  const std::size_t next_cap = std::max(count, cap_ * 2);
+  MonoEntry* next = new MonoEntry[next_cap];
+  std::copy(data(), data() + size_, next);
+  discard_heap();
+  heap_words_ = next;
+  cap_ = next_cap;
+}
+void MonoKey::reserve(std::size_t count) {
+  if (count > cap_) grow_to(count);
+}
+MonoEntry* MonoKey::erase(MonoEntry* it) {
+  const std::ptrdiff_t offset = it - data();
+  std::move(data() + offset + 1, data() + size_, data() + offset);
+  --size_;
+  return data() + offset;
+}
+void MonoKey::emplace_back(AtomId atom, std::uint32_t exponent) {
+  if (size_ == cap_) grow_to(size_ + 1);
+  data()[size_++] = MonoEntry{atom, exponent};
+}
+void MonoKey::emplace_back(MonoEntry entry) {
+  if (size_ == cap_) grow_to(size_ + 1);
+  data()[size_++] = entry;
+}
+
 namespace {
 
 constexpr int kMaxDepth = 64;            // profundidade máxima da chave estrutural
@@ -45,7 +134,13 @@ constexpr long long kMaxMonomialExponent = 1000000;   // trava anti-soufflement
 /**
  * @details Devolve o racional 1.
  */
-Rational rat_one() { return Rational(static_cast<long long>(1)); }
+Rational rat_one() {
+  // [PERF] Constante estatica: copiar dois Limbs inline (memcpy) e' bem mais
+  // barato que Integer(long long) + normalizacao a cada chamada (rat_one e'
+  // chamado por atom_poly/canon_poly_mul em cada termo).
+  static const Rational one{1};
+  return one;
+}
 
 /**
  * @details Nega um racional pela aritmética privada.
