@@ -460,27 +460,35 @@ Sign combine_sum(const std::vector<Sign>& parts) {
  * @note Qualquer fator Zero torna o produto Zero; Unknown em qualquer fator contamina.
  */
 Sign combine_product(const std::vector<Sign>& parts) {
+  if (parts.empty()) return Sign::Unknown;
   bool seen_zero = false;
-  bool negative = false;          // paridade de fatores estritamente negativos
-  bool any_strict = false;        // algum fator Positive/Negative estrito
-  bool all_nonzero = true;        // todos os fatores NonZero => produto NonZero (sonoro em ℝ)
+  bool any_weak = false;          // algum fator fraco (>=0 / <=0: pode ser zero)
+  bool all_strict = true;         // todos Positive/Negative estritos
+  bool all_sign_known = true;     // todos Positive/Negative/NonNegative/NonPositive
+  bool all_nonzero = true;        // todos Positive/Negative/NonZero (não-nulos)
+  int negative_side = 0;          // paridade de fatores do lado negativo (Negative/NonPositive)
   for (const Sign part : parts) {
     switch (part) {
-      case Sign::Zero: seen_zero = true; break;
-      case Sign::Positive: any_strict = true; break;
-      case Sign::Negative: negative = !negative; any_strict = true; break;
-      case Sign::NonNegative:
-      case Sign::NonPositive:
-      case Sign::NonZero: all_nonzero = false; break;
+      case Sign::Zero: seen_zero = true; all_strict = false; all_sign_known = false; all_nonzero = false; break;
+      case Sign::Positive: break;
+      case Sign::Negative: ++negative_side; break;
+      case Sign::NonNegative: any_weak = true; all_strict = false; all_nonzero = false; break;
+      case Sign::NonPositive: any_weak = true; ++negative_side; all_strict = false; all_nonzero = false; break;
+      case Sign::NonZero: all_strict = false; all_sign_known = false; break;
       case Sign::Unknown: return Sign::Unknown;
       default: break;
     }
   }
   if (seen_zero) return Sign::Zero;
-  // Fator fraco (>=0 / <=0 / !=0 sem direção): o produto não ganha estricteza extra e, fora
-  // do caso todo-NonZero (produto de nao-nulos é nao-nulo), não há regra geral sonora (§5).
-  if (!any_strict) return all_nonzero && !parts.empty() ? Sign::NonZero : Sign::Unknown;
-  return negative ? Sign::Negative : Sign::Positive;
+  if (all_strict) return (negative_side % 2 != 0) ? Sign::Negative : Sign::Positive;
+  // Fator fraco (>=0 / <=0) pode ser zero: o produto só herda o lado fraco
+  // (paridade do lado negativo), nunca estricteza de um irmão estrito.
+  if (all_sign_known)
+    return (negative_side % 2 != 0) ? Sign::NonPositive : Sign::NonNegative;
+  // Fator NonZero de direção desconhecida: só o fato de ser não-nulo sobra,
+  // e só quando nenhum fator pode ser zero.
+  if (all_nonzero && !any_weak) return Sign::NonZero;
+  return Sign::Unknown;
 }
 
 /**
@@ -669,12 +677,23 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
             return Sign::Positive;
           }
           if (!exponent->is_integer()) {
-            // Expoente racional p/q (forma reduzida): p par ⇒ >= 0 em ℝ
-            // (potência par de x^(1/q)); p ímpar ⇒ sinal da base.
+            // Expoente racional p/q (forma reduzida). q ímpar: raiz real,
+            // sinal preservado (p ímpar ⇒ sinal da base; p par ⇒ >= 0).
+            // q par: ramo principal (definido só para base >= 0): base
+            // negativa => Unknown (nunca o sinal da base); base positiva
+            // => Positive (p/ q != 0); p par e expoente > 0 => NonNegative.
             const Integer p = exponent->numerator();
-            if (!p.fits_long_long()) return Sign::Unknown;
+            const Integer q = exponent->denominator();
+            if (!p.fits_long_long() || !q.fits_long_long()) return Sign::Unknown;
             const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
             if (base == Sign::Zero) return exponent->is_negative() ? Sign::Unknown : Sign::Zero;
+            if (q.to_long_long() % 2 == 0) {
+              if (base == Sign::Positive) return Sign::Positive;
+              if (base == Sign::Negative) return Sign::Unknown;
+              if (p.to_long_long() % 2 == 0 && exponent->sign() > 0) return Sign::NonNegative;
+              if (base == Sign::NonNegative && exponent->sign() > 0) return Sign::NonNegative;
+              return Sign::Unknown;
+            }
             return (p.to_long_long() % 2 == 0) ? Sign::NonNegative : base;
           }
           if (!exponent->numerator().fits_long_long()) return Sign::Unknown;
@@ -682,8 +701,14 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
           if (k < -kMaxPower || k > kMaxPower) return Sign::Unknown;
           const Sign base = classify(ast_arg_at(expression, 0), hypotheses);
           if (base == Sign::Zero) return k > 0 ? Sign::Zero : Sign::Unknown;  // 0^(-k) é pólo, não zero
-          if (k % 2 == 0) return Sign::NonNegative;   // par: paridade even ⇒ >=0 em ℝ (spec §6)
-          return base;                               // ímpar: mesmo sinal da base (crescente strict)
+          if (k % 2 == 0) {
+            // Par: > 0 quando a base é não-nula provada (inclui k < 0, cujo
+            // valor é 1/(base^|k|)); só >= 0 quando a base pode ser zero.
+            return (base == Sign::Positive || base == Sign::Negative || base == Sign::NonZero)
+                       ? Sign::Positive
+                       : Sign::NonNegative;
+          }
+          return base;  // ímpar: mesmo sinal da base (crescente strict)
         }
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count: break;
@@ -693,6 +718,22 @@ Sign classify(const Expression& expression, const Assumptions& hypotheses) {
       switch (static_cast<FunctionalNodeType>(expression.type().subtype)) {
         case FunctionalNodeType::Fn: {
           if (ast_arg_count(expression) == 0) return Sign::Unknown;
+          // sin/cos/tan de múltiplo racional de pi: valor exato tabelado
+          // (eval_exact / pi_special_at) decide o sinal; argumento simbólico
+          // (afim ou não) fica Unknown aqui — prove() cobre quadrantes com
+          // limites racionais do argumento.
+          if (ast_arg_count(expression) == 1 &&
+              (expression.fn_kind() == FnKind::Sin || expression.fn_kind() == FnKind::Cos ||
+               expression.fn_kind() == FnKind::Tan)) {
+            if (const auto exact = eval_exact(expression))
+              return exact->is_zero() ? Sign::Zero
+                                      : (exact->is_negative() ? Sign::Negative : Sign::Positive);
+            // sin(0) = tan(0) = 0 e cos(0) = 1 exatos (argumento racional 0).
+            if (const auto arg0 = ast_arg_at(expression, 0).try_rational(); arg0 && arg0->is_zero()) {
+              if (expression.fn_kind() == FnKind::Cos) return Sign::Positive;
+              return Sign::Zero;
+            }
+          }
           if (expression.fn_kind() == FnKind::Abs) {
             const Sign arg = classify(ast_arg_at(expression, 0), hypotheses);
             if (arg == Sign::Zero) return Sign::Zero;
@@ -813,20 +854,29 @@ bool sign_implies(Sign known, Sign wanted) {
 
 Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {
   if (expression.is_null() || contains_complex(expression)) return Sign::Unknown;
-  // Delegate to prove() where it decides (conservative tri-state: only a
-  // True verdict is used, and Zero is checked first via both weak signs
-  // so 0 does not degrade to NonNegative). SOS / nonnegative / negative
-  // predicates that prove() handles land here; everything else falls
-  // through to classify(), preserving its current behaviour.
+  // Two sound routes, merged by lattice strength (never by precedence):
+  // prove() (SOS / Gram / intervals / Pow-Mul rules, only True verdicts;
+  // Zero first via both weak signs so 0 does not degrade to NonNegative)
+  // and classify() (structural fold, hypotheses, sin/cos at pi multiples).
+  // A route returning a weaker sign (e.g. prove NonZero for x/y with
+  // positive x,y) must not pre-empt a stronger one (classify Positive).
+  // Conflict between incomparable decided signs => Unknown (conservative).
+  Sign proved = Sign::Unknown;
   if (prove(expression, Property::NonNegative, hypotheses) == TruthValue::True &&
       prove(expression, Property::NonPositive, hypotheses) == TruthValue::True)
-    return Sign::Zero;
-  if (prove(expression, Property::Positive, hypotheses) == TruthValue::True) return Sign::Positive;
-  if (prove(expression, Property::Negative, hypotheses) == TruthValue::True) return Sign::Negative;
-  if (prove(expression, Property::NonNegative, hypotheses) == TruthValue::True) return Sign::NonNegative;
-  if (prove(expression, Property::NonPositive, hypotheses) == TruthValue::True) return Sign::NonPositive;
-  if (prove(expression, Property::NonZero, hypotheses) == TruthValue::True) return Sign::NonZero;
-  return classify(expression, hypotheses);
+    proved = Sign::Zero;
+  else if (prove(expression, Property::Positive, hypotheses) == TruthValue::True) proved = Sign::Positive;
+  else if (prove(expression, Property::Negative, hypotheses) == TruthValue::True) proved = Sign::Negative;
+  else if (prove(expression, Property::NonNegative, hypotheses) == TruthValue::True) proved = Sign::NonNegative;
+  else if (prove(expression, Property::NonPositive, hypotheses) == TruthValue::True) proved = Sign::NonPositive;
+  else if (prove(expression, Property::NonZero, hypotheses) == TruthValue::True) proved = Sign::NonZero;
+  const Sign structural = classify(expression, hypotheses);
+  if (proved == structural) return proved;
+  if (proved == Sign::Unknown) return structural;
+  if (structural == Sign::Unknown) return proved;
+  if (sign_implies(proved, structural)) return proved;
+  if (sign_implies(structural, proved)) return structural;
+  return Sign::Unknown;  // decided signs disagree: absence, never a guess
 }
 
 const char* relation_verdict_name(RelationVerdict verdict) {
@@ -1816,6 +1866,172 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
       }
     }
     // Open u-cell: difference lies strictly between total_lo and total_hi.
+    if (!total_lo.is_negative()) cell.verdict = RelationVerdict::True_;
+    else if (total_hi.sign() <= 0) cell.verdict = RelationVerdict::False_;
+    else all_decided = false;
+    decision.cells.push_back(cell);
+  }
+  decision.complete = all_decided;
+  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  return decision;
+}
+
+// --- [L-INEQ residual (b, mixed)] Rede pi/2 com g distinto por termo ---
+// See header: cells are quadrant combinations (one per distinct g), the
+// x-partition is the union of preimages g_i(x) = k*pi/2, and the solve()
+// gate validates one period (k = 0..4) of each distinct g. The interval
+// rule is the same open-cell rule as the common-g poly layer.
+TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
+    const Expression& lhs, const Expression& rhs, const Expression& variable) {
+  TrigPiLatticeMixedDecision decision;
+  if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
+  if (free_ids.empty()) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
+    decision.reason = "trig_lattice_non_univariate";
+    return decision;
+  }
+  struct MixedTrigTerm {
+    FnKind kind = FnKind::None;
+    Rational coeff;
+    std::size_t argument_index = 0;  // index into decision.distinct_arguments
+  };
+  std::vector<MixedTrigTerm> terms;
+  Rational constant{0};
+  bool saw_trig = false;
+  bool bad_term = false;
+  const Expression expanded_diff = expand(difference);
+  std::vector<Expression> diff_terms;
+  if (expanded_diff.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(expanded_diff, identity_of(AlgebraicNodeType::Add), diff_terms);
+  else
+    diff_terms.push_back(expanded_diff);
+  for (const Expression& term : diff_terms) {
+    if (const auto literal = term.try_rational()) {
+      constant = canon_rat_add(constant, *literal);
+      continue;
+    }
+    Expression trig_factor = term;
+    Rational coeff{1};
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      bool found = false;
+      for (const Expression& factor : factors) {
+        if (const auto literal = factor.try_rational())
+          coeff = canon_rat_mul(coeff, *literal);
+        else if (factor.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(factor) == 1 && !found) {
+          trig_factor = factor;
+          found = true;
+        } else {
+          bad_term = true;
+          break;
+        }
+      }
+      if (!found) bad_term = true;
+    } else if (!(term.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (term.fn_kind() == FnKind::Sin || term.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(term) == 1)) {
+      bad_term = true;
+    }
+    if (bad_term) break;
+    const Expression g_expanded = expand(ast_arg_at(trig_factor, 0));
+    if (g_expanded.is_null()) { bad_term = true; break; }
+    std::size_t argument_index = decision.distinct_arguments.size();
+    for (std::size_t i = 0; i < decision.distinct_arguments.size(); ++i) {
+      if (expr_equal(decision.distinct_arguments[i], g_expanded)) { argument_index = i; break; }
+    }
+    if (argument_index == decision.distinct_arguments.size())
+      decision.distinct_arguments.push_back(g_expanded);
+    saw_trig = true;
+    terms.push_back(MixedTrigTerm{trig_factor.fn_kind(), coeff, argument_index});
+  }
+  if (bad_term) {
+    decision.reason = "trig_lattice_term_not_supported";
+    return decision;
+  }
+  if (!saw_trig) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  if (decision.distinct_arguments.size() > 3u) {
+    decision.reason = "trig_lattice_poly_mixed_too_many_arguments";
+    return decision;
+  }
+  for (const Expression& g : decision.distinct_arguments) {
+    const DegreeResult g_degree = degree(g, variable);
+    if (!g_degree.is_polynomial || g_degree.is_zero || g_degree.degree < 1) {
+      decision.reason = "trig_lattice_poly_argument_not_polynomial";
+      return decision;
+    }
+  }
+  // Partition gate: decide g_i(x) = k*pi/2 for k = 0..4 per distinct g via
+  // solve(); collect the union of critical points (deduplicated).
+  for (const Expression& g : decision.distinct_arguments) {
+    for (long long k = 0; k <= 4; ++k) {
+      const Expression pi_term = make_mul({pi(), rational(k, 2)});
+      const Expression equation = make_add({g, make_mul({number(-1), pi_term})});
+      SolutionSet roots = solve({cond_equal(equation, number(0))},
+                                std::vector<Expression>{variable}, Assumptions(), SolveOptions());
+      if (roots.failure != FailureKind::None ||
+          (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
+        decision.reason = "trig_lattice_poly_mixed_partition_incomplete";
+        return decision;
+      }
+      for (const auto& assignment_set : roots.solutions) {
+        for (const auto& rule : assignment_set) {
+          const Expression value = simplify(rule.to);
+          if (value.is_null()) continue;
+          bool duplicate = false;
+          for (const Expression& prior : decision.critical_points)
+            if (prior == value) duplicate = true;
+          if (!duplicate) decision.critical_points.push_back(value);
+        }
+      }
+    }
+  }
+  auto at_quarter = [](FnKind kind, long long kk) -> long long {
+    const long long r = ((kk % 4) + 4) % 4;
+    if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
+    return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+  };
+  const std::size_t distinct = decision.distinct_arguments.size();
+  std::size_t combinations = 1;
+  for (std::size_t i = 0; i < distinct; ++i) combinations *= 4;
+  bool all_decided = true;
+  for (std::size_t combo = 0; combo < combinations; ++combo) {
+    std::vector<long long> residues(distinct);
+    std::size_t rest = combo;
+    for (std::size_t j = 0; j < distinct; ++j) { residues[j] = static_cast<long long>(rest % 4); rest /= 4; }
+    TrigPiLatticeMixedCell cell;
+    for (std::size_t j = 0; j < distinct; ++j) {
+      cell.lower_u_pi.push_back(Rational{residues[j], 2});
+      cell.upper_u_pi.push_back(Rational{residues[j] + 1, 2});
+    }
+    Rational total_lo = constant;
+    Rational total_hi = constant;
+    for (const MixedTrigTerm& term : terms) {
+      const long long r = residues[term.argument_index];
+      const long long v_min = std::min(at_quarter(term.kind, r), at_quarter(term.kind, r + 1));
+      const long long v_max = std::max(at_quarter(term.kind, r), at_quarter(term.kind, r + 1));
+      if (term.coeff.sign() >= 0) {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(term.coeff, Rational{v_min}));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(term.coeff, Rational{v_max}));
+      } else {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(term.coeff, Rational{v_max}));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(term.coeff, Rational{v_min}));
+      }
+    }
     if (!total_lo.is_negative()) cell.verdict = RelationVerdict::True_;
     else if (total_hi.sign() <= 0) cell.verdict = RelationVerdict::False_;
     else all_decided = false;

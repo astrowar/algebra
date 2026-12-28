@@ -314,6 +314,93 @@ bool is_square_of(const Expression& term, FnKind kind, Expression& arg_out) {
   arg_out = ast_arg_at(base, 0); return true;
 }
 
+// Quadrant bounds for sin/cos from a rational interval for the argument,
+// using only 3 < pi < 4 (the interval_of(pi) bounds, strict in reality).
+// lo_above_pi_multiple(m): interval lo provably > m*pi. For m > 0 it
+// suffices lo > 4m (m*pi < 4m); for m < 0, lo > 3m (m*pi < 3m); for m == 0,
+// lo > 0. hi_below_pi_multiple is dual: hi < 3m (m > 0), hi < 4m (m < 0),
+// hi < 0 (m == 0). The non-strict variants use >= / <= with the same
+// thresholds, giving a closed containment (sin/cos may vanish at endpoints).
+bool lo_above_pi_multiple(const Interval& iv, long long m) {
+  if (!iv.lo) return false;
+  if (m == 0) return iv.lo->sign() > 0 || (iv.lo->is_zero() && iv.lo_strict);
+  if (m > 0) return *iv.lo > Rational{4 * m};
+  return *iv.lo > Rational{3 * m};
+}
+bool hi_below_pi_multiple(const Interval& iv, long long m) {
+  if (!iv.hi) return false;
+  if (m == 0) return iv.hi->sign() < 0 || (iv.hi->is_zero() && iv.hi_strict);
+  if (m > 0) return *iv.hi < Rational{3 * m};
+  return *iv.hi < Rational{4 * m};
+}
+bool lo_at_least_pi_multiple(const Interval& iv, long long m) {
+  if (!iv.lo) return false;
+  if (m == 0) return !iv.lo->is_negative();
+  if (m > 0) return *iv.lo >= Rational{4 * m};
+  return *iv.lo >= Rational{3 * m};
+}
+bool hi_at_most_pi_multiple(const Interval& iv, long long m) {
+  if (!iv.hi) return false;
+  if (m == 0) return iv.hi->sign() <= 0;
+  if (m > 0) return *iv.hi <= Rational{3 * m};
+  return *iv.hi <= Rational{4 * m};
+}
+// Half-multiples: lo > m*pi/2 for odd m: lo > 2m (m > 0) or lo > 3m/2 (m < 0);
+// hi < n*pi/2: hi < 3n/2 (n > 0) or hi < 2n (n < 0). Dual non-strict forms.
+bool lo_above_half_pi(const Interval& iv, long long m) {
+  if (!iv.lo) return false;
+  if (m > 0) return *iv.lo > Rational{2 * m};
+  return *iv.lo > Rational{3 * m, 2};
+}
+bool hi_below_half_pi(const Interval& iv, long long n) {
+  if (!iv.hi) return false;
+  if (n > 0) return *iv.hi < Rational{3 * n, 2};
+  return *iv.hi < Rational{2 * n};
+}
+bool lo_at_least_half_pi(const Interval& iv, long long m) {
+  if (!iv.lo) return false;
+  if (m > 0) return *iv.lo >= Rational{2 * m};
+  return *iv.lo >= Rational{3 * m, 2};
+}
+bool hi_at_most_half_pi(const Interval& iv, long long n) {
+  if (!iv.hi) return false;
+  if (n > 0) return *iv.hi <= Rational{3 * n, 2};
+  return *iv.hi <= Rational{2 * n};
+}
+// sin/cos quadrant of the argument interval: (k*pi, (k+1)*pi) has sin
+// > 0 for even k and < 0 for odd k; ((2k-1)*pi/2, (2k+1)*pi/2) has cos > 0
+// for even k and < 0 for odd k. Returns a one-sided interval (0 strict /
+// non-strict) when containment is proved, else std::nullopt.
+std::optional<Interval> trig_quadrant_interval(FnKind kind, const Interval& arg) {
+  if (kind == FnKind::Sin) {
+    for (long long k = -2; k <= 2; ++k) {
+      if (lo_above_pi_multiple(arg, k) && hi_below_pi_multiple(arg, k + 1))
+        return (k % 2 == 0) ? Interval{Rational{0}, std::nullopt, true, false}
+                            : Interval{std::nullopt, Rational{0}, false, true};
+    }
+    for (long long k = -2; k <= 2; ++k) {
+      if (lo_at_least_pi_multiple(arg, k) && hi_at_most_pi_multiple(arg, k + 1))
+        return (k % 2 == 0) ? Interval{Rational{0}, std::nullopt, false, false}
+                            : Interval{std::nullopt, Rational{0}, false, false};
+    }
+    return std::nullopt;
+  }
+  if (kind == FnKind::Cos) {
+    for (long long k = -2; k <= 2; ++k) {
+      if (lo_above_half_pi(arg, 2 * k - 1) && hi_below_half_pi(arg, 2 * k + 1))
+        return (k % 2 == 0) ? Interval{Rational{0}, std::nullopt, true, false}
+                            : Interval{std::nullopt, Rational{0}, false, true};
+    }
+    for (long long k = -2; k <= 2; ++k) {
+      if (lo_at_least_half_pi(arg, 2 * k - 1) && hi_at_most_half_pi(arg, 2 * k + 1))
+        return (k % 2 == 0) ? Interval{Rational{0}, std::nullopt, false, false}
+                            : Interval{std::nullopt, Rational{0}, false, false};
+    }
+    return std::nullopt;
+  }
+  return std::nullopt;
+}
+
 Interval interval_of(const Expression& expr, const Assumptions& assumptions);
 
 Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
@@ -469,7 +556,15 @@ Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
   }
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
     switch (expr.fn_kind()) {
-      case FnKind::Sin: case FnKind::Cos: case FnKind::ArcSin: case FnKind::ArcCos:
+      case FnKind::Sin: case FnKind::Cos: {
+        // Affine (or any bounded) argument inside one quadrant: a one-sided
+        // 0-bound from monotonicity. Falls back to [-1, 1] otherwise.
+        if (const auto quadrant =
+                trig_quadrant_interval(expr.fn_kind(), interval_of(ast_arg_at(expr, 0), assumptions)))
+          return *quadrant;
+        return Interval{Rational{-1}, Rational{1}};
+      }
+      case FnKind::ArcSin: case FnKind::ArcCos:
         return Interval{Rational{-1}, Rational{1}};
       case FnKind::Exp: return Interval{Rational{0}, std::nullopt, true, false};
       case FnKind::Cosh: return Interval{Rational{1}, std::nullopt};
@@ -1115,6 +1210,166 @@ bool is_zero_proved(const Expression& expr, const Assumptions& assumptions) {
   return iv.lo && iv.hi && iv.lo->is_zero() && iv.hi->is_zero();
 }
 
+// --- prove(): Pow / Mul sign rules (quotients, even/odd exponents) -----------------
+// pow_sign: sign of base^n for rational n, from proved signs of the base.
+// Only True/False verdicts are returned; anything else is Unknown so the
+// caller falls through to interval_of / SOS etc. 0^0 stays Unknown (DEC-13).
+TruthValue pow_sign(const Expression& expr, Property prop, const Assumptions& assumptions) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2) return TruthValue::Unknown;
+  const auto e = ast_arg_at(expr, 1).try_rational();
+  if (!e || !e->numerator().fits_long_long() || !e->denominator().fits_long_long()) return TruthValue::Unknown;
+  const Expression base = ast_arg_at(expr, 0);
+  if (is_zero_proved(base, assumptions) && e->is_zero()) return TruthValue::Unknown;  // 0^0 (DEC-13)
+  const bool base_pos = prove(base, Property::Positive, assumptions) == TruthValue::True;
+  const bool base_neg = prove(base, Property::Negative, assumptions) == TruthValue::True;
+  const bool base_nn = prove(base, Property::NonNegative, assumptions) == TruthValue::True;
+  const bool base_np = prove(base, Property::NonPositive, assumptions) == TruthValue::True;
+  const bool base_nz = prove(base, Property::NonZero, assumptions) == TruthValue::True;
+  auto sign_of_base = [&](bool positive_side) -> TruthValue {
+    // The value has the base's sign (odd exponent / odd denominator):
+    // Positive iff base positive, Negative iff base negative, etc.
+    switch (prop) {
+      case Property::Positive: return base_pos ? TruthValue::True : (base_neg ? TruthValue::False : TruthValue::Unknown);
+      case Property::Negative: return base_neg ? TruthValue::True : (base_pos ? TruthValue::False : TruthValue::Unknown);
+      case Property::NonNegative: return base_pos || base_nn ? TruthValue::True : (base_neg ? TruthValue::False : TruthValue::Unknown);
+      case Property::NonPositive: return base_neg || base_np ? TruthValue::True : (base_pos ? TruthValue::False : TruthValue::Unknown);
+      case Property::NonZero: return base_nz || base_pos || base_neg ? TruthValue::True : TruthValue::Unknown;
+      default: return TruthValue::Unknown;
+    }
+    (void)positive_side;
+  };
+  auto positive_value = [&]() -> TruthValue {
+    switch (prop) {
+      case Property::Positive: return TruthValue::True;
+      case Property::Negative: return TruthValue::False;
+      case Property::NonNegative: return TruthValue::True;
+      case Property::NonPositive: return TruthValue::False;
+      case Property::NonZero: return TruthValue::True;
+      default: return TruthValue::Unknown;
+    }
+  };
+  if (e->is_zero()) {
+    if (!base_nz) return TruthValue::Unknown;  // base 0 handled above (Unknown); else interval gives 1
+    return positive_value();
+  }
+  if (e->is_integer()) {
+    const long long n = e->numerator().to_long_long();
+    if (n > 0 && n % 2 == 0) {
+      if (base_nz) return positive_value();
+      switch (prop) {
+        case Property::Negative: return TruthValue::False;
+        case Property::NonNegative: return TruthValue::True;
+        default: return TruthValue::Unknown;
+      }
+    }
+    if (n < 0 && n % 2 == 0) {
+      if (base_nz || base_pos || base_neg) return positive_value();  // 1/(nonzero^even) > 0
+      return TruthValue::Unknown;
+    }
+    // Odd integer exponent: sign follows base, but through a negative
+    // exponent a weak (>=0 / <=0) base sign does not transfer (0 is a pole).
+    if (n < 0 && !base_pos && !base_neg && !base_nz) return TruthValue::Unknown;
+    return sign_of_base(true);  // odd integer exponent: sign follows base
+  }
+  const long long p = e->numerator().to_long_long();
+  const long long q = e->denominator().to_long_long();
+  const bool exp_positive = e->sign() > 0;
+  if (q % 2 == 1) {  // odd denominator: real root, sign preserved
+    if (p % 2 == 0) {
+      if (exp_positive) {
+        if (base_nz) return positive_value();
+        switch (prop) {
+          case Property::Negative: return TruthValue::False;
+          case Property::NonNegative: return TruthValue::True;
+          default: return TruthValue::Unknown;
+        }
+      }
+      if (base_nz || base_pos || base_neg) return positive_value();
+      return TruthValue::Unknown;
+    }
+    // p odd, odd denominator: sign follows base; weak base sign does not
+    // transfer through a negative exponent (pole at 0).
+    if (!exp_positive && !base_pos && !base_neg && !base_nz) return TruthValue::Unknown;
+    return sign_of_base(true);
+  }
+  // Even denominator: principal branch, defined for base >= 0 only.
+  if (base_pos) return positive_value();
+  if (base_neg) return TruthValue::Unknown;  // undefined in R (conservative, never Negative)
+  if (p % 2 == 0 && exp_positive) {
+    switch (prop) {
+      case Property::Negative: return TruthValue::False;
+      case Property::NonNegative: return TruthValue::True;
+      default: return TruthValue::Unknown;
+    }
+  }
+  return TruthValue::Unknown;
+}
+
+enum class FactorSign { Positive, Negative, NonNegative, NonPositive, Zero, NonZero, Unknown };
+FactorSign factor_sign(const Expression& factor, const Assumptions& assumptions) {
+  if (prove(factor, Property::Positive, assumptions) == TruthValue::True) return FactorSign::Positive;
+  if (prove(factor, Property::Negative, assumptions) == TruthValue::True) return FactorSign::Negative;
+  if (is_zero_proved(factor, assumptions)) return FactorSign::Zero;
+  if (prove(factor, Property::NonNegative, assumptions) == TruthValue::True) return FactorSign::NonNegative;
+  if (prove(factor, Property::NonPositive, assumptions) == TruthValue::True) return FactorSign::NonPositive;
+  if (prove(factor, Property::NonZero, assumptions) == TruthValue::True) return FactorSign::NonZero;
+  return FactorSign::Unknown;
+}
+// mul_sign: parity of negative-side factors over proved factor signs.
+// All-strict factors decide Positive/Negative; weak (>=0 / <=0) factors
+// decide only the weak side (a weak factor may be zero, so strictness is
+// never inherited from a strict sibling); a NonZero factor of unknown
+// direction keeps only NonZero when every factor is nonzero.
+TruthValue mul_sign(const Expression& expr, Property prop, const Assumptions& assumptions) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(expr) == 0) return TruthValue::Unknown;
+  bool any_unknown = false, any_zero = false, any_weak = false;
+  bool all_strict = true, all_sign_known = true, all_nonzero = true;
+  int negative_side = 0;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const FactorSign s = factor_sign(ast_arg_at(expr, i), assumptions);
+    switch (s) {
+      case FactorSign::Positive: break;
+      case FactorSign::Negative: ++negative_side; break;
+      case FactorSign::NonNegative: any_weak = true; all_strict = false; break;
+      case FactorSign::NonPositive: any_weak = true; ++negative_side; all_strict = false; break;
+      case FactorSign::Zero: any_zero = true; all_strict = false; all_sign_known = false; all_nonzero = false; break;
+      case FactorSign::NonZero: all_strict = false; all_sign_known = false; break;
+      case FactorSign::Unknown: any_unknown = true; all_strict = false; all_sign_known = false; all_nonzero = false; break;
+    }
+  }
+  if (any_unknown) return TruthValue::Unknown;
+  if (any_zero) {
+    switch (prop) {
+      case Property::Positive: case Property::Negative: case Property::NonZero: return TruthValue::False;
+      case Property::NonNegative: case Property::NonPositive: return TruthValue::True;
+      default: return TruthValue::Unknown;
+    }
+  }
+  if (all_strict) {
+    const bool negative = (negative_side % 2 != 0);
+    switch (prop) {
+      case Property::Positive: return negative ? TruthValue::False : TruthValue::True;
+      case Property::Negative: return negative ? TruthValue::True : TruthValue::False;
+      case Property::NonNegative: return negative ? TruthValue::False : TruthValue::True;
+      case Property::NonPositive: return negative ? TruthValue::True : TruthValue::False;
+      case Property::NonZero: return TruthValue::True;
+      default: return TruthValue::Unknown;
+    }
+  }
+  if (all_sign_known) {  // weak factors present: weak side only
+    const bool negative_side_parity = (negative_side % 2 != 0);
+    switch (prop) {
+      case Property::NonNegative: return negative_side_parity ? TruthValue::Unknown : TruthValue::True;
+      case Property::NonPositive: return negative_side_parity ? TruthValue::True : TruthValue::Unknown;
+      case Property::Positive: return negative_side_parity ? TruthValue::False : TruthValue::Unknown;
+      case Property::Negative: return negative_side_parity ? TruthValue::Unknown : TruthValue::False;
+      default: return TruthValue::Unknown;
+    }
+  }
+  if (all_nonzero) return prop == Property::NonZero ? TruthValue::True : TruthValue::Unknown;
+  return TruthValue::Unknown;
+}
+
 }  // namespace
 
 TruthValue prove(const Expression& expr, Property prop, const Assumptions& assumptions) {
@@ -1145,6 +1400,8 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
   switch (prop) {
     case Property::Positive: {
       if (assumptions.has_positive(expr)) return TruthValue::True;
+      if (const TruthValue v = pow_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
+      if (const TruthValue v = mul_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
       if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
         bool all_pos = ast_arg_count(expr) > 0;
         for (std::size_t i = 0; i < ast_arg_count(expr) && all_pos; ++i)
@@ -1202,6 +1459,8 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
     }
     case Property::Negative: {
       if (assumptions.has_negative(expr)) return TruthValue::True;
+      if (const TruthValue v = pow_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
+      if (const TruthValue v = mul_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
       // Sum: every term NonPositive and at least one term Negative (dual of Positive).
       if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
         bool all_np = true; bool any_neg = false;
@@ -1229,6 +1488,8 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // Declared predicates first: nonnegative(x) (and positive(x), which
       // has_nonnegative already covers) prove NonNegative directly.
       if (assumptions.has_nonnegative(expr)) return TruthValue::True;
+      if (const TruthValue v = pow_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
+      if (const TruthValue v = mul_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
       // SOS certificate: squares of polynomials, scaled squares, and Add
       // of such terms (x^2+y^2, (x+y)^2+1). x^2-y^2 is refused here.
       if (is_sos_nonnegative(expr)) return TruthValue::True;
@@ -1278,6 +1539,8 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
     case Property::NonPositive: {
       // Declared predicates: negative(x) / less(x, c<=0) prove NonPositive.
       if (has_nonpositive_assumption(expr, assumptions)) return TruthValue::True;
+      if (const TruthValue v = pow_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
+      if (const TruthValue v = mul_sign(expr, prop, assumptions); v != TruthValue::Unknown) return v;
       // Sum of NonPositive terms (dual of NonNegative).
       if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
         bool all_np = true;

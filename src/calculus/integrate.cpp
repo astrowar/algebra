@@ -3642,8 +3642,8 @@ std::optional<Expression> tail_minus_edge(const Expression& tail_value,
 
 namespace {
 
-// [L-DEC-FUT-05] PV slice for a SINGLE catalog face of ODD pole order (1, or >= 3 capped at 127;
-// raised from 31 in the residual batch, with the runtime budget guard in
+// [L-DEC-FUT-05] PV slice for a SINGLE catalog face of ODD pole order (1, or >= 3 capped at 255;
+// raised 31 -> 127 -> 255, with the runtime budget guard in
 // pv_transcendental_product below bounding the product-recursion work)
 // with affine-rational argument u = a*x+b (a != 0), optionally times a rational scale.
 // Laurent proof (generalised): each face is an ODD function of t = u-c at every lattice pole
@@ -3673,10 +3673,10 @@ struct ParsedPvFace { PvTransFaceKind kind = PvTransFaceKind::Tan; long long ord
 // parity gate in integ_detail.cpp). Above it the PV slice declines with the
 // named NotSupported refusal; even orders below the cap still publish the
 // true Divergent verdict, and non-affine arguments keep their named refusal.
-constexpr long long kMaxPvTransOrder = 127;
+constexpr long long kMaxPvTransOrder = 255;
 // Intermediate sin^p*cos^q exponents in the product recursion never exceed
 // the sum of the two input exponents (each step lowers one exponent by 2
-// and raises the other by at most 2), so |pp|,|qq| <= 2*127 bounds every
+// and raises the other by at most 2), so |pp|,|qq| <= 2*255 bounds every
 // reachable state; beyond that the state is unreachable and refused.
 constexpr long long kPvTransExponentBound = 2 * kMaxPvTransOrder;
 // Runtime budget guard for pv_transcendental_product: maximum number of
@@ -4297,6 +4297,68 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
   return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
 }
 
+// [L-DEC-FUT-05 quadratic] Attempt (recognition only) for a SINGLE catalog
+// face of odd order <= cap with a pure quadratic argument u = a*x^2 + b
+// (a != 0, no linear term), optionally times a rational scale. The
+// substitution u = a*x^2+b gives du/dx = 2a*x, so the Jacobian correction
+// dx/du = 1/(2a*x) = (1/(2a))*(u-b)^(-1/2) (up to the branch sign of x) is
+// NON-CONSTANT in u. The affine reduction recurrences integrate face^n(u)
+// (F'(u) = face^n(u)); after substitution the integrand is instead
+// face^n(u)*(u-b)^(-1/2), and differentiating any F(u)*(u-b)^(-1/2)
+// candidate introduces a (u-b)^(-3/2) term the recurrences cannot absorb.
+// Hence the substitution NEVER closes for a != 0 (the Jacobian would be
+// constant only for a == 0, i.e. the affine slice above): no F(hi)-F(lo)
+// value in x is licensed. Returning true therefore means "attempted and
+// did not close"; the caller refuses with a named NotSupported, never a
+// value. Products, even/over-cap orders and arguments with a linear term
+// are outside this slice and fall through to the generic gate.
+bool quadratic_single_face_attempt(const Expression& expression, const Expression& var) {
+  ParsedPvFace parsed;
+  Expression arg;
+  const auto match_face = [&](const Expression& cand, ParsedPvFace& out, Expression& out_arg) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
+        ast_arg_count(cand) == 1) { out = {PvTransFaceKind::Tan, 1}; out_arg = ast_arg_at(cand, 0); return true; }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() && exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        switch (base.fn_kind()) {
+          case FnKind::Tan: out = e > 0 ? ParsedPvFace{PvTransFaceKind::Tan, e}
+                                        : ParsedPvFace{PvTransFaceKind::Cot, -e}; break;
+          case FnKind::Cos: if (e < 0) { out = {PvTransFaceKind::Sec, -e}; break; } return false;
+          case FnKind::Sin: if (e < 0) { out = {PvTransFaceKind::Csc, -e}; break; } return false;
+          default: return false;
+        }
+        out_arg = ast_arg_at(base, 0);
+        return true;
+      }
+    }
+    return false;
+  };
+  bool have_face = false;
+  if (match_face(expression, parsed, arg)) {
+    have_face = true;
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors; canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.try_rational()) continue;  // rational scale only
+      ParsedPvFace f; Expression a;
+      if (!match_face(factor, f, a) || have_face) return false;
+      parsed = f; arg = a; have_face = true;
+    }
+  } else {
+    return false;
+  }
+  if (!have_face) return false;
+  if (parsed.order < 1 || parsed.order % 2 == 0 || parsed.order > kMaxPvTransOrder) return false;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 3u) return false;   // ascending [b, linear, a]
+  return (*dense)[1].is_zero() && !(*dense)[2].is_zero();
+}
+
 /**
  * @details [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de raízes RACIONAIS).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -4307,6 +4369,20 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                                                           const Rational& lower,
                                                           const Rational& upper,
                                                           bool principal_value_opt_in) {
+  // [L-DEC-FUT-05 quadratic] PV opt-in only: a single odd-order face on a
+  // pure quadratic argument is attempted (quadratic_single_face_attempt)
+  // and the substitution provably does not close (non-constant Jacobian
+  // (u-b)^(-1/2)); refuse by name here, before the affine-only lattice
+  // verdict would answer the same status with a generic reason. The
+  // default (no-PV) channel is untouched: it reaches the generic gate.
+  if (principal_value_opt_in && quadratic_single_face_attempt(expression, var)) {
+    TRACE_STEP("integration/dec_fut05_quadratic_no_close", expression, Expression(),
+               "[L-DEC-FUT-05] quadratic single face: substitution u = a*x^2+b does not close "
+               "(Jacobian dx/du = 1/(2a*x) is (u-b)^(-1/2) in u, not constant; the face recurrences "
+               "do not absorb the (u-b)^(-3/2) terms) - named NotSupported refusal, no F(hi)-F(lo) "
+               "value published in x");
+    return missing(FailureKind::NotSupported);
+  }
   using calc_integ::TransPoleVerdict;
   const TransPoleVerdict verdict =
       calc_integ::transcendental_pole_verdict(expression, var, lower, upper);

@@ -2643,11 +2643,11 @@ std::optional<TransPoleParity> net_two_face_parity(const Expression& integrand,
           exponent && exponent->is_integer() && !exponent->is_zero() &&
           exponent->numerator().fits_long_long()) {
         const long long e = exponent->numerator().to_long_long();
-        // [L-DEC-FUT-05 residual] Same documented cap as kMaxPvTransOrder in
-        // integrate.cpp (127): parity for net exponents above the cap stays
+        // [L-DEC-FUT-05] Same documented cap as kMaxPvTransOrder in
+        // integrate.cpp (255): parity for net exponents above the cap stays
         // undecided (fallback per-lattice reading) instead of asserting a
         // parity the PV slice cannot publish.
-        if (e > 127 || e < -127) return std::nullopt;
+        if (e > 255 || e < -255) return std::nullopt;
         face.arg = ast_arg_at(base, 0);
         switch (base.fn_kind()) {
           case FnKind::Tan: face.p = e; face.q = -e; parsed = true; break;

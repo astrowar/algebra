@@ -140,7 +140,9 @@ void test_sign_exato_em_q() {
   check(sign_of(pow(X(), 2LL)) == Sign::NonNegative, "§13: x² => NonNegative (par ≥ 0 em ℝ)");
   check(sign_of(make_add({pow(X(), 2LL), N(1)})) == Sign::Positive,
         "§13: x²+1 => Positive (NonNegative+Positive combinados de forma sonora)");
-  check(sign_of(sqrt(N(2))) == Sign::NonNegative, "raiz principal pow(x,1/2) => NonNegative");
+  // sqrt(2) > 0 exato: Positive (reforco de prove Pow q par / base positiva;
+  // antes a delegacao via NonNegative era mais fraca que o valor exato).
+  check(sign_of(sqrt(N(2))) == Sign::Positive, "raiz principal sqrt(2) => Positive");
   // Base zero: 0^(-1) é pólo (não Zero) e 0^0 é indefinido (DEC-13) —
   // antes o oráculo devolvia Zero e Positive, respectivamente.
   check(sign_of(make_pow(N(0), N(-1))) == Sign::Unknown, "0^(-1) => Unknown (pólo, não Zero)");
@@ -1028,6 +1030,71 @@ void test_sos_and_prove_wiring() {
   check(sign_of(N(0)) == Sign::Zero, "L-INEQ sign_of: 0 continua Zero apos delegacao");
 }
 
+// L-INEQ residual (sign_of completo via prove): produtos/quocientes, potencias
+// pares/ímpares (expoentes inteiros e racionais, positivos e negativos),
+// exp/sin/cos de argumentos afins/constantes. Os pins exigidos: x*y sob
+// nonzero(x),nonzero(y) => NonZero; sin(x) sem hipoteses => Unknown;
+// x^3 sob positive(x) => Positive; 0^0 => Unknown (DEC-13). A fusao
+// prove+classify por forca de lattice impede que um NonZero fraco de
+// prove() preempta um Positive estrutural (x/y sob positive).
+void test_sign_of_prove_complete() {
+  group("sign_of_prove_complete");
+  const Expression x = X();
+  const Expression y = Y();
+  // Pins exigidos.
+  check(sign_of(make_mul({x, y}), Assumptions{nonzero(x), nonzero(y)}) == Sign::NonZero,
+        "L-INEQ sign_of completo: x*y sob nonzero(x),nonzero(y) => NonZero");
+  check(sign_of(sin_of(x)) == Sign::Unknown,
+        "L-INEQ sign_of completo: sin(x) sem hipoteses => Unknown");
+  check(sign_of(make_pow(x, N(3)), Assumptions{positive(x)}) == Sign::Positive,
+        "L-INEQ sign_of completo: x^3 sob positive(x) => Positive");
+  check(sign_of(make_pow(N(0), N(0))) == Sign::Unknown,
+        "L-INEQ sign_of completo: 0^0 => Unknown (DEC-13)");
+  // Produtos: paridade de fatores negativos, fatores fracos nao herdam estricteza.
+  check(sign_of(make_mul({x, y}), Assumptions{positive(x), negative(y)}) == Sign::Negative &&
+            sign_of(make_mul({x, y}), Assumptions{nonzero(x), positive(y)}) == Sign::NonZero &&
+            sign_of(make_mul({x, y}), Assumptions{positive(x), nonnegative(y)}) == Sign::NonNegative,
+        "L-INEQ sign_of completo: x*y por paridade (pos/neg, nonzero, fraco)");
+  check(prove(make_mul({make_mul({N(-1), x}), make_mul({N(-1), y})}), Property::Positive,
+              Assumptions{positive(x), positive(y)}) == TruthValue::True,
+        "L-INEQ prove Mul: (-x)*(-y) sob positive => Positive (paridade)");
+  // Quocientes: Pow expoente -1/-2 e base positiva/negativa (via prove).
+  check(sign_of(make_pow(y, N(-1)), Assumptions{positive(y)}) == Sign::Positive &&
+            sign_of(make_pow(y, N(-1)), Assumptions{negative(y)}) == Sign::Negative &&
+            sign_of(make_pow(x, N(-2)), Assumptions{nonzero(x)}) == Sign::Positive &&
+            sign_of(make_mul({x, make_pow(y, N(-1))}), Assumptions{positive(x), positive(y)}) ==
+                Sign::Positive,
+        "L-INEQ sign_of completo: quocientes 1/y, x^-2, x/y sob sinal da base");
+  // Potencias: par/ímpar, expoente negativo e racional (raiz real q ímpar).
+  check(sign_of(make_pow(x, N(-1)), Assumptions{positive(x)}) == Sign::Positive &&
+            sign_of(make_pow(x, N(-3)), Assumptions{negative(x)}) == Sign::Negative &&
+            sign_of(make_pow(x, rational(1, 3)), Assumptions{positive(x)}) == Sign::Positive &&
+            sign_of(make_pow(x, rational(2, 3)), Assumptions{nonzero(x)}) == Sign::Positive &&
+            sign_of(make_pow(x, rational(3, 2)), Assumptions{positive(x)}) == Sign::Positive &&
+            sign_of(make_pow(x, rational(1, 2)), Assumptions{positive(x)}) == Sign::Positive,
+        "L-INEQ sign_of completo: potencias x^-1, x^-3, x^(1/3), x^(2/3), x^(3/2), x^(1/2)");
+  check(sign_of(make_pow(N(0), N(-1))) == Sign::Unknown &&
+            sign_of(make_pow(N(0), N(-2))) == Sign::Unknown,
+        "L-INEQ sign_of completo: 0^(-1)/0^(-2) => Unknown (polo, nao Zero)");
+  // exp de argumento afim: sempre Positive; sin/cos de multiplos de pi e
+  // de argumento afim limitado por hipoteses racionais (quadrantes).
+  check(sign_of(make_fn(FnKind::Exp, {make_add({make_mul({N(2), x}), N(1)})})) == Sign::Positive,
+        "L-INEQ sign_of completo: exp(2x+1) => Positive");
+  check(sign_of(sin_of(pi_times(1, 6))) == Sign::Positive &&
+            sign_of(make_fn(FnKind::Cos, {pi_times(1, 3)})) == Sign::Positive &&
+            sign_of(make_fn(FnKind::Cos, {pi_times(1, 1)})) == Sign::Negative &&
+            sign_of(sin_of(pi_times(1, 1))) == Sign::Zero &&
+            sign_of(sin_of(N(0))) == Sign::Zero,
+        "L-INEQ sign_of completo: sin/cos de multiplos racionais de pi e sin(0)");
+  check(sign_of(make_fn(FnKind::Sin, {x}), Assumptions{greater(x, N(0)), less(x, N(1))}) ==
+            Sign::Positive &&
+        sign_of(make_fn(FnKind::Cos, {x}), Assumptions{greater(x, N(0)), less(x, N(1))}) ==
+            Sign::Positive,
+        "L-INEQ sign_of completo: sin/cos de argumento afim em (0,1) => Positive");
+  check(sign_of(complex_number(N(1), N(1))) == Sign::Unknown,
+        "L-INEQ sign_of completo: guarda contains_complex preservada (Complex => Unknown)");
+}
+
 // L-INEQ residual (general SOS): Gram-matrix completion for univariate
 // polynomials of degree <= 6. The pins are the four required cases plus a
 // degree-6 square; x^2 - 2x - 1 must stay Undecided (its Gram matrix has
@@ -1196,6 +1263,60 @@ void test_decide_strict_inequality_by_pi_lattice_poly() {
         "L-INEQ poly-pi-lattice: sin(|x|) nao polinomial => recusa nomeada");
 }
 
+// L-INEQ residual (b, mixed): g distinto por termo. sin(x^2)+cos(x) < 2:
+// em toda celula aberta da uniao dos criticos, cada termo fica < 1, logo
+// a diferenca 2 - sin(x^2) - cos(x) tem cota inferior aberta >= 0 em
+// TODAS as 4^2 combinacoes de quadrantes => complete. sin(x^2)+cos(x) < 0
+// tem quadrantes com intervalo (-1, 1) => indecidido nomeado. Casos sem
+// particao (argumento nao polinomial, > 3 polinomios distintos) recusam
+// com motivo nomeado.
+void test_decide_strict_inequality_by_pi_lattice_poly_mixed() {
+  group("decide_strict_inequality_by_pi_lattice_poly_mixed");
+  const Expression x = X();
+  const Expression x2 = make_pow(x, N(2));
+  const auto mixed_lt2 = decide_strict_inequality_by_pi_lattice_poly_mixed(
+      make_add({sin_of(x2), make_fn(FnKind::Cos, {x})}), N(2), x);
+  check(mixed_lt2.complete && mixed_lt2.reason == nullptr &&
+            mixed_lt2.distinct_arguments.size() == 2 &&
+            mixed_lt2.cells.size() == 16 &&
+            std::all_of(mixed_lt2.cells.begin(), mixed_lt2.cells.end(),
+                        [](const TrigPiLatticeMixedCell& c) { return c.verdict == RelationVerdict::True_; }),
+        "L-INEQ mixed: sin(x^2)+cos(x) < 2 completo em 16 combinacoes de quadrantes");
+  check(reason_normatized("trig_lattice_poly_mixed_partition_incomplete", FailureKind::NotSupported) &&
+            reason_normatized("trig_lattice_poly_mixed_too_many_arguments", FailureKind::NotSupported),
+        "L-INEQ mixed: literais normatizados (Inequalities/NotSupported)");
+  // Mesmo g repetido colapsa para 1 polinomio distinto: 4 combinacoes.
+  const auto same_g = decide_strict_inequality_by_pi_lattice_poly_mixed(
+      make_add({sin_of(x2), make_fn(FnKind::Cos, {x2})}), N(2), x);
+  check(same_g.complete && same_g.distinct_arguments.size() == 1 && same_g.cells.size() == 4,
+        "L-INEQ mixed: sin(x^2)+cos(x^2) < 2 colapsa para 1 argumento distinto");
+  // Quadrante (0, pi/2) para ambos: sin,cos in (0,1) => diferenca in (-1,1): indecidido.
+  const auto undecided = decide_strict_inequality_by_pi_lattice_poly_mixed(
+      make_add({sin_of(x2), make_fn(FnKind::Cos, {x})}), N(0), x);
+  check(!undecided.complete && undecided.cells.size() == 16 &&
+            std::any_of(undecided.cells.begin(), undecided.cells.end(),
+                        [](const TrigPiLatticeMixedCell& c) { return c.verdict == RelationVerdict::Undecided; }) &&
+            std::string(undecided.reason) == "trig_lattice_cell_not_decided",
+        "L-INEQ mixed: sin(x^2)+cos(x) < 0 quadrante indecidido => 'trig_lattice_cell_not_decided'");
+  // Argumento nao polinomial em um dos termos: sem particao nomeada.
+  check(std::string(decide_strict_inequality_by_pi_lattice_poly_mixed(
+            make_add({sin_of(x2), make_fn(FnKind::Cos, {make_fn(FnKind::Exp, {x})})}), N(2), x)
+            .reason) == "trig_lattice_poly_argument_not_polynomial",
+        "L-INEQ mixed: cos(exp(x)) nao polinomial => 'trig_lattice_poly_argument_not_polynomial'");
+  // Quatro polinomios distintos: acima do teto de combinacoes => recusa nomeada.
+  const auto too_many = decide_strict_inequality_by_pi_lattice_poly_mixed(
+      make_add({sin_of(x2), make_fn(FnKind::Cos, {make_pow(x, N(3))}),
+                sin_of(make_pow(x, N(4))), make_fn(FnKind::Cos, {make_pow(x, N(5))})}),
+      N(4), x);
+  check(!too_many.complete &&
+            std::string(too_many.reason) == "trig_lattice_poly_mixed_too_many_arguments",
+        "L-INEQ mixed: 4 polinomios distintos => 'trig_lattice_poly_mixed_too_many_arguments'");
+  // Termo fora da familia (x*sin(x^2)): recusa nomeada.
+  check(std::string(decide_strict_inequality_by_pi_lattice_poly_mixed(
+            make_mul({x, sin_of(x2)}), N(1), x).reason) == "trig_lattice_term_not_supported",
+        "L-INEQ mixed: x*sin(x^2) termo nao suportado => 'trig_lattice_term_not_supported'");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -1226,10 +1347,12 @@ static int symmath_suite_inequalities() {
   test_decide_strict_inequality_by_pi_lattice();
   test_decide_strict_inequality_system();
   test_sos_and_prove_wiring();
+  test_sign_of_prove_complete();
   test_gram_sos_univariate_degree_le_6();
   test_gram_sos_bivariate_degree_le_4();
   test_gram_sos_univariate_degree_le_8();
   test_decide_strict_inequality_by_pi_lattice_poly();
+  test_decide_strict_inequality_by_pi_lattice_poly_mixed();
   return failures();
 }
 

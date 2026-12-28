@@ -297,6 +297,50 @@ struct TrigPiLatticePolyDecision {
 SYMMATH_API TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
     const Expression& lhs, const Expression& rhs, const Expression& variable);
 
+// --- L-INEQ residual (b, mixed): rede pi/2 com g distinto por termo -------
+// decide_strict_inequality_by_pi_lattice_poly_mixed decide `lhs < rhs`
+// quando cada termo c*sin/cos(g_i(x)) tem seu PRÓPRIO polinômio univariado
+// g_i de grau >= 1 (ex.: sin(x^2) + cos(x)). A partição é em x: a união
+// dos pontos críticos de cada g_i, isto é, as soluções de g_i(x) = k*pi/2
+// para todo k inteiro. Dentro de uma célula aberta dessa união, cada
+// g_i(x) fica estritamente dentro de um quadrante (k*pi/2, (k+1)*pi/2),
+// logo cada sin/cos fica estritamente entre seus valores de extremidade
+// em {-1,0,1} e a soma de intervalos racionais decide o sinal pela mesma
+// regra exata do lattice polinomial comum. O veredito de uma célula
+// depende só do resíduo k mod 4 de cada g_i, então `cells` enumera as
+// 4^d combinações de quadrantes dos d polinômios distintos (d <= 3);
+// `complete` exige que TODAS as combinações decidam E que as equações
+// g_i(x) = k*pi/2 (k = 0..4, um período de cada g_i) sejam decididas por
+// solve() (Complete ou proven_empty), caso contrário `complete=false` com
+// motivo nomeado ("trig_lattice_poly_mixed_partition_incomplete" /
+// "trig_lattice_cell_not_decided"). Como as decisões são sobre células
+// abertas, isto também NÃO promove decide_strict_inequality global (nos
+// pontos críticos algum termo pode atingir ±1). Argumento não polinomial,
+// termo fora da família ou d > 3: recusa nomeada, nunca amostragem.
+struct TrigPiLatticeMixedCell {
+  std::vector<Rational> lower_u_pi;   // um por polinômio distinto: k/2 do quadrante
+  std::vector<Rational> upper_u_pi;   // (k+1)/2 do quadrante
+  RelationVerdict verdict = RelationVerdict::Undecided;
+};
+
+struct TrigPiLatticeMixedDecision {
+  std::vector<TrigPiLatticeMixedCell> cells;    // uma por combinação de quadrantes
+  std::vector<Expression> distinct_arguments;    // polinômios g_i, em ordem de primeira aparição
+  std::vector<Expression> critical_points;       // união das raízes por solve() p/ k=0..4
+  bool complete = false;                         // todas as combinações e a partição decididas
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Decide `lhs < rhs` por células abertas da união dos pontos críticos g_i(x)=k*pi/2 de polinômios univariados distintos, por intervalos exatos de quadrantes.
+ * @param lhs Lado esquerdo da desigualdade estrita.
+ * @param rhs Lado direito da desigualdade estrita.
+ * @param variable Variável univariada dos polinômios g_i.
+ * @return Uma célula por combinação de quadrantes com veredito aberto; recusa nomeada fora da família polinomial distinta.
+ */
+SYMMATH_API TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
+    const Expression& lhs, const Expression& rhs, const Expression& variable);
+
 // --- L-INEQ residual (c): sistemas multi-incógnita AND/OR ---------------------------
 // decide_strict_inequality_system decide um InequalitySystem de átomos
 // ESTRITOS por decisão de cada átomo (prove + soma de quadrados + fatia de

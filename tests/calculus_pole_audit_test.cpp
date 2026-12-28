@@ -693,11 +693,97 @@ void test_dec_fut05_pv_order33_cap_127() {
   check(non_affine.status == IntegrationStatus::Unevaluated &&
             non_affine.failure == FailureKind::NotSupported,
         "[L-DEC-FUT-05 residual] tan^33(x^2): non-affine argument stays a named refusal");
-  // Above the new documented cap: named refusal, not Divergent.
-  const IntegrationResult over_cap = definite_pv(pow(tan(X()), N(129)), N(0), rational(8, 5));
+  // tan^129 is now within the raised cap 255 (pinned in
+  // test_dec_fut05_pv_cap_255); the over-cap pin moves to 257.
+  check(status_is(definite_pv(pow(tan(X()), N(129)), N(0), rational(8, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 cap 255] tan^129 on [0,8/5] publishes PrincipalValueOnly");
+  const IntegrationResult over_cap = definite_pv(pow(tan(X()), N(257)), N(0), rational(8, 5));
   check(over_cap.status == IntegrationStatus::Unevaluated &&
             over_cap.failure == FailureKind::NotSupported,
-        "[L-DEC-FUT-05 residual] tan^129 above cap 127 stays a named refusal");
+        "[L-DEC-FUT-05 cap 255] tan^257 above cap 255 stays a named refusal");
+}
+
+// [L-DEC-FUT-05 cap 255] Single-face cap raised 127 -> 255 (kMaxPvTransOrder;
+// budgets kPvTransCallBudget/kPvTransWorkBudget/kPvTransMaxStateNodes and
+// the intermediate exponent bound +/-2*255 unchanged). The reduction
+// recurrences unroll by 2 from the order-1 log|.| bases, so order 129
+// (and the cap edge 255) close exactly like order 3/33/127: tan^129's
+// leading term is tan^128(8/5)/128, sec^129's is (1/128)sec^127(8/5)tan(8/5),
+// and tan^127 keeps publishing. Even order 128 stays a true Divergent and
+// 257 is a named refusal, not a value.
+void test_dec_fut05_pv_cap_255() {
+  const IntegrationResult tan129 = definite_pv(pow(tan(X()), N(129)), N(0), rational(8, 5));
+  check(status_is(tan129, IntegrationStatus::PrincipalValueOnly) && tan129.resolved(),
+        "[L-DEC-FUT-05 cap 255] tan^129 on [0,8/5] publishes PrincipalValueOnly");
+  check(tan129.resolved() && format(tan129.value).find("pow(tan(8/5),128)") != std::string::npos,
+        "[L-DEC-FUT-05 cap 255] PV(tan^129) carries the leading tan^128(8/5)/128 recurrence term");
+  const IntegrationResult sec129 = definite_pv(pow(cos(X()), N(-129)), N(0), rational(8, 5));
+  check(status_is(sec129, IntegrationStatus::PrincipalValueOnly) && sec129.resolved(),
+        "[L-DEC-FUT-05 cap 255] sec^129 (cos^-129) on [0,8/5] publishes PrincipalValueOnly");
+  check(sec129.resolved() && format(sec129.value).find("pow(cos(8/5),-127)") != std::string::npos,
+        "[L-DEC-FUT-05 cap 255] PV(sec^129) carries the leading sec^127(8/5)*tan(8/5)/128 term");
+  check(status_is(definite_pv(pow(tan(X()), N(127)), N(0), rational(8, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 cap 255] tan^127 on [0,8/5] still publishes PrincipalValueOnly");
+  check(status_is(definite_pv(pow(tan(X()), N(255)), N(0), rational(8, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 cap 255] tan^255 (cap edge) on [0,8/5] publishes PrincipalValueOnly");
+  check(status_is(definite_pv(pow(tan(X()), N(128)), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 cap 255] tan^128 on [0,8/5] stays Divergent (even pole order)");
+}
+
+// [L-DEC-FUT-05 quadratic] Single faces on a pure quadratic argument
+// a*x^2+b are attempted via u = a*x^2+b with Jacobian correction, but the
+// substitution does not close: dx/du = 1/(2a*x) is (u-b)^(-1/2) in u, not
+// a constant, and the face recurrences cannot absorb the (u-b)^(-3/2)
+// terms that differentiating F(u)*(u-b)^(-1/2) introduces. Publishing
+// F(hi)-F(lo) in x would therefore be unsound, so every such face stays a
+// named NotSupported refusal -- including orders inside the cap (tan^129)
+// and scaled faces. The default channel is unchanged (same refusal).
+void test_dec_fut05_pv_quadratic_no_close() {
+  const IntegrationResult tan3_x2 =
+      definite_pv(pow(tan(make_pow(X(), N(2))), N(3)), N(0), rational(8, 5));
+  check(tan3_x2.status == IntegrationStatus::Unevaluated &&
+            tan3_x2.failure == FailureKind::NotSupported && !tan3_x2.resolved(),
+        "[L-DEC-FUT-05 quadratic] tan^3(x^2) on [0,8/5]: substitution u=x^2 does not close "
+        "(non-constant Jacobian) => named refusal, no value");
+  const IntegrationResult tan129_x2 =
+      definite_pv(pow(tan(make_pow(X(), N(2))), N(129)), N(0), rational(8, 5));
+  check(tan129_x2.status == IntegrationStatus::Unevaluated &&
+            tan129_x2.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] tan^129(x^2) within cap 255 still refuses: Jacobian does not close");
+  const IntegrationResult sec3_x2 =
+      definite_pv(pow(cos(make_pow(X(), N(2))), N(-3)), N(0), rational(8, 5));
+  check(sec3_x2.status == IntegrationStatus::Unevaluated &&
+            sec3_x2.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] sec^3(x^2) on [0,8/5] stays a named refusal");
+  // Shifted quadratic 2x^2+1 (a=2, b=1): bare order-1 face, pole at u=pi/2
+  // reached for x in [0,8/5]; still no closure.
+  const Expression shifted = make_add({mul({N(2), make_pow(X(), N(2))}), N(1)});
+  const IntegrationResult tan_shifted = definite_pv(tan(shifted), N(0), rational(8, 5));
+  check(tan_shifted.status == IntegrationStatus::Unevaluated &&
+            tan_shifted.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] tan(2x^2+1) on [0,8/5] stays a named refusal");
+  // csc^3 on x^2+1 (even lattice, u reaches pi inside [1/2,4]).
+  const Expression csc_arg = make_add({make_pow(X(), N(2)), N(1)});
+  const IntegrationResult csc3 = definite_pv(pow(sin(csc_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] csc^3(x^2+1) on [1/2,4] stays a named refusal");
+  // Rational-scaled quadratic face: scale does not absorb the Jacobian.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(make_pow(X(), N(2))), N(3))}), N(0), rational(8, 5));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] 2*tan^3(x^2) on [0,8/5] stays a named refusal");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3_x2 =
+      definite(pow(tan(make_pow(X(), N(2))), N(3)), N(0), rational(8, 5));
+  check(default_tan3_x2.status == IntegrationStatus::Unevaluated &&
+            default_tan3_x2.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quadratic] tan^3(x^2) without the flag keeps the named refusal");
 }
 
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
@@ -1696,6 +1782,8 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_product_two_faces", test_dec_fut05_pv_product_two_faces);
   scenario("dec_fut05_pv_product_both_lattices", test_dec_fut05_pv_product_both_lattices);
   scenario("dec_fut05_pv_order33_cap_127", test_dec_fut05_pv_order33_cap_127);
+  scenario("dec_fut05_pv_cap_255", test_dec_fut05_pv_cap_255);
+  scenario("dec_fut05_pv_quadratic_no_close", test_dec_fut05_pv_quadratic_no_close);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
