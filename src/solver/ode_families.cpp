@@ -835,16 +835,29 @@ SymbolicOdeResult solve_logistic(const OdeLogisticSpec& spec) {
 
 }  // namespace
 
+namespace {
+// [PRED-SIMPL] Mesma publicação simplificada do dsolve (ode_exact.cpp).
+template <typename Result>
+Result publish_conditions(Result result, const Assumptions& conditions) {
+  const SimplifiedConditions simplified = simplify_conditions(conditions);
+  if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
+  return result;
+}
+}  // namespace
+
 SymbolicOdeResult ode_solve_exact_differential(const OdeExactSpec& spec) {
-  return solve_exact_differential(spec);
+  auto result = solve_exact_differential(spec);
+  return publish_conditions(result, result.conditions);
 }
 
 SymbolicOdeResult ode_solve_homogeneous(const OdeHomogeneousSpec& spec) {
-  return solve_homogeneous(spec);
+  auto result = solve_homogeneous(spec);
+  return publish_conditions(result, result.conditions);
 }
 
 SymbolicOdeResult ode_solve_bernoulli(const OdeBernoulliSpec& spec) {
-  return solve_bernoulli(spec);
+  auto result = solve_bernoulli(spec);
+  return publish_conditions(result, result.conditions);
 }
 
 SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec) {
@@ -853,11 +866,13 @@ SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec) {
 
 SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,
                                        const std::vector<OdeInitialValue>& conditions) {
-  return solve_ivp_laplace(spec, conditions);
+  auto result = solve_ivp_laplace(spec, conditions);
+  return publish_conditions(result, result.conditions);
 }
 
 SymbolicOdeResult ode_solve_logistic(const OdeLogisticSpec& spec) {
-  return solve_logistic(spec);
+  auto result = solve_logistic(spec);
+  return publish_conditions(result, result.conditions);
 }
 
 }  // namespace symmath

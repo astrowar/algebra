@@ -397,6 +397,103 @@ void test_shc024_card_case_and_or_not() {
                 "[SHC-024 c4_deadzone] 'and' como custom é colisão com o nó Logic::LogicalOp");
 }
 
+// [PRED-SIMPL] Simplificador genérico de predicados: tabela de equivalências
+// reais sobre Conditions de publicação, preservando domínio (nonzero(x) de x/x
+// nunca é tautologia — só sai quando uma regra prova equivalência/tautologia).
+void test_simplify_conditions_predicados() {
+  const Expression x = X();
+  const Expression y = Y();
+  const auto single_nonzero = [&](const Assumptions& input, const Expression& subject,
+                                  const char* label) {
+    const SimplifiedConditions s = simplify_conditions(input);
+    check(!s.unsatisfiable && s.conditions.size() == 1u && s.conditions.has_nonzero(subject), label);
+  };
+  const auto empty_satisfiable = [&](const Assumptions& input, const char* label) {
+    const SimplifiedConditions s = simplify_conditions(input);
+    check(!s.unsatisfiable && s.conditions.empty(), label);
+  };
+  single_nonzero(assumptions({nonzero(symmath::abs(x))}), x,
+                 "[PRED-SIMPL] nonzero(abs(x)) -> nonzero(x)");
+  single_nonzero(assumptions({nonzero(make_pow(x, number(2)))}), x,
+                 "[PRED-SIMPL] nonzero(x^2) -> nonzero(x)");
+  single_nonzero(assumptions({nonzero(make_pow(x, rational(1, 2)))}), x,
+                 "[PRED-SIMPL] nonzero(x^(1/2)) -> nonzero(x) (expoente racional != 0)");
+  single_nonzero(assumptions({positive(symmath::abs(x))}), x,
+                 "[PRED-SIMPL] positive(abs(x)) -> nonzero(x)");
+  single_nonzero(assumptions({positive(make_pow(x, number(2)))}), x,
+                 "[PRED-SIMPL] positive(x^2) -> nonzero(x)");
+  single_nonzero(assumptions({positive(make_pow(x, number(4)))}), x,
+                 "[PRED-SIMPL] positive(x^4) -> nonzero(x) (expoente par positivo)");
+  empty_satisfiable(assumptions({nonnegative(make_pow(x, number(2)))}),
+                    "[PRED-SIMPL] nonnegative(x^2) -> true (item omitido, satisfiavel)");
+  empty_satisfiable(assumptions({positive(exp(x))}),
+                    "[PRED-SIMPL] positive(exp(x)) -> true");
+  empty_satisfiable(assumptions({nonzero(exp(x))}),
+                    "[PRED-SIMPL] nonzero(exp(x)) -> true");
+  empty_satisfiable(assumptions({nonnegative(symmath::abs(x))}),
+                    "[PRED-SIMPL] nonnegative(abs(x)) -> true");
+  {
+    const Expression product = make_mul({x, make_add({y, number(1)})});
+    const SimplifiedConditions s = simplify_conditions(assumptions({nonzero(product)}));
+    check(!s.unsatisfiable && s.conditions.size() == 2u && s.conditions.has_nonzero(x) &&
+              s.conditions.has_nonzero(make_add({y, number(1)})),
+          "[PRED-SIMPL] nonzero(a*b) -> nonzero(a) && nonzero(b)");
+    const SimplifiedConditions scaled =
+        simplify_conditions(assumptions({nonzero(make_mul({number(2), x}))}));
+    check(!scaled.unsatisfiable && scaled.conditions.size() == 1u &&
+              scaled.conditions.has_nonzero(x),
+          "[PRED-SIMPL] nonzero(2*x) -> nonzero(x) (fator racional != 0 decidido)");
+  }
+  {
+    const SimplifiedConditions s = simplify_conditions(assumptions({positive(x), nonzero(x)}));
+    check(!s.unsatisfiable && s.conditions.size() == 1u && s.conditions.has_positive(x) &&
+              !s.conditions.has_nonzero(x),
+          "[PRED-SIMPL] positive(x) && nonzero(x) -> positive(x)");
+    const SimplifiedConditions upgraded =
+        simplify_conditions(assumptions({nonnegative(x), nonzero(x)}));
+    check(!upgraded.unsatisfiable && upgraded.conditions.size() == 1u &&
+              upgraded.conditions.has_positive(x),
+          "[PRED-SIMPL] nonnegative(x) && nonzero(x) -> positive(x)");
+  }
+  check(simplify_conditions(assumptions({positive(x), negative(x)})).unsatisfiable,
+        "[PRED-SIMPL] positive(x) && negative(x) -> false (kind Negative)");
+  check(simplify_conditions(assumptions({positive(x), less(x, number(0))})).unsatisfiable,
+        "[PRED-SIMPL] positive(x) && less(x,0) -> false (encoding Less)");
+  check(simplify_conditions(assumptions({greater(x, number(0)), less(x, number(0))})).unsatisfiable,
+        "[PRED-SIMPL] greater(x,0) && less(x,0) -> false");
+  // Preservação de domínio: nada fora da tabela é reescrito nem descartado.
+  {
+    const Assumptions input = assumptions({nonzero(x), nonzero(make_pow(x, number(0))) });
+    const SimplifiedConditions s = simplify_conditions(input);
+    check(!s.unsatisfiable && s.conditions.size() == 2u && s.conditions.has_nonzero(x) &&
+              s.conditions.has_nonzero(make_pow(x, number(0))),
+          "[PRED-SIMPL] nonzero(x) e nonzero(x^0) preservados (expoente 0 nao prova base)");
+    check(input.size() == 2u, "[PRED-SIMPL] entrada imutavel: simplify_conditions nao muta");
+  }
+  {
+    const SimplifiedConditions s = simplify_conditions(
+        assumptions({nonzero(x), nonzero(x), positive(make_pow(x, number(3))), real(x)}));
+    check(!s.unsatisfiable && s.conditions.size() == 3u && s.conditions.has_nonzero(x) &&
+              s.conditions.has_positive(make_pow(x, number(3))) && s.conditions.has_real(x),
+          "[PRED-SIMPL] duplicata colapsa; positive(x^3) (expoente impar) e real(x) verbatim");
+  }
+  // Predicados novos: consulta + formato + append-only.
+  check((int)PredicateKind::Negative == 16 && (int)PredicateKind::Nonnegative == 17,
+        "[PRED-SIMPL] Negative/Nonnegative entram no FIM (16/17 apos Complex=14/Imaginary=15, append-only)");
+  check(assumptions({negative(x)}).has_negative(x) &&
+            assumptions({less(x, number(0))}).has_negative(x),
+        "[PRED-SIMPL] has_negative reconhece kind Negative e Less(x,0)");
+  check(assumptions({nonnegative(x)}).has_nonnegative(x) &&
+            assumptions({positive(x)}).has_nonnegative(x) &&
+            assumptions({greater(x, number(1))}).has_nonnegative(x) &&
+            !assumptions({less(x, number(0))}).has_nonnegative(x),
+        "[PRED-SIMPL] has_nonnegative: Nonnegative / positivo / greater(x, c>=0)");
+  check(format(negative(x)) == "negative(x)" && format(nonnegative(x)) == "nonnegative(x)" &&
+            std::string(predicate_kind_name(PredicateKind::Negative)) == "negative" &&
+            std::string(predicate_kind_name(PredicateKind::Nonnegative)) == "nonnegative",
+        "[PRED-SIMPL] negative/nonnegative imprimem por subject com nomes estaveis");
+}
+
 }  // namespace
 
 // Fábricas Result<Assumption>: sucessos e recusas nomeadas (InvalidArgument) por
@@ -451,6 +548,7 @@ static int symmath_suite_core_context() {
   scenario("assumptions_consulta", test_assumptions_consulta);
   scenario("assumptions_imutaveis", test_assumptions_imutaveis);
   scenario("assumptions_reticulado_cf05", test_assumptions_reticulado_cf05);
+  scenario("simplify_conditions_predicados", test_simplify_conditions_predicados);
   scenario("assumptions_derivacao", test_assumptions_derivacao);
   scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);

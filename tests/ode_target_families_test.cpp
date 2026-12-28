@@ -554,14 +554,15 @@ void suite_ode_target_autonomous() {
   });
 
   run([] {
-    // [CHARACTERIZATION] Fronteira medida (corpus AUT03): ∫dy/sin(y) NÃO fecha no oráculo de
-    // primitivas — a ausência ESPELHA o integrador (nunca valor chutado). Gap declarado.
+    // [FIXADO] corpus AUT03: ∫dy/sin(y) fecha por make_log_abs (log|csc-cot|);
+    // y'=sin(y) publica família implícita com resíduo provado.
     OdeSpec spec;
     spec.kind = OdeClass::Autonomous;
     spec.gy = make_fn(FnKind::Sin, {Y()});
     const SymbolicOdeResult result = ode_solve_exact(spec);
-    check(is_failure(result.failure), "[CHARACTERIZATION] y'=sin(y) espelha ausência do oráculo");
-    check(result.family.is_null(), "[CHARACTERIZATION] ausência não carrega família");
+    check(result.failure == FailureKind::None && result.residual_verified &&
+              result.implicit_form && !result.family.is_null(),
+          "[FIXADO] y'=sin(y) publica família implícita com resíduo provado");
   });
 }
 

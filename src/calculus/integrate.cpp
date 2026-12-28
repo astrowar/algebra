@@ -189,6 +189,17 @@ IntegrationResult missing(FailureKind kind,
   return result;
 }
 
+// [PRED-SIMPL] Ponto ÚNICO de publicação de Conditions de integrate(): simplifica
+// (core/assumptions.hpp::simplify_conditions) antes de devolver. Conjunção
+// contraditória (unsatisfiable) preserva as conditions ORIGINAIS — nunca reescreve
+// um conjunto contraditório em coleção vazia (vazia = sem restrição). Usado por
+// integrate()/integrate_definite()/integrate_iterated() via wrappers *_impl.
+IntegrationResult publish_conditions(IntegrationResult result) {
+  const SimplifiedConditions simplified = simplify_conditions(result.conditions);
+  if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
+  return result;
+}
+
 
 
 /**
@@ -201,14 +212,9 @@ Rational one_over(const Rational& value) {
   return *inverse;
 }
 
-/**
- * @details log(|base|) — forma do livro para primitivas recíprocas/lineares e frações parciais.
- * @param base base da primitiva (pode ser negativa; o Abs carrega o ramo real).
- * @return log(Abs(base)).
- */
-Expression log_abs(const Expression& base) {
-  return log(make_fn(FnKind::Abs, {base}));
-}
+// log primitivo: calc_integ::make_log_abs(f, assumptions) (integ_detail) —
+// log(f) sob prova de positividade, log(-f) sob prova de negatividade, senão
+// log(|f|). O helper local log_abs anterior foi aposentado nesta centralização.
 
 // --- política de constante (GeneratedParameters) -------------------------------------------
 
@@ -260,12 +266,12 @@ IntegrationResult resolved(Expression primitive, const IntegRun& options) {
  * kinds sem has_primitive mantêm o default:nullopt antigo (ausência honesta). A identidade
  * tanh ≡ sinh/cosh é entregue pelo motor de identidades ao oráculo oficial (G&R 2.01-24/2.41).
  */
-std::optional<Expression> elementary_primitive(FnKind kind, const Expression& arg) {
+std::optional<Expression> elementary_primitive(FnKind kind, const Expression& arg, const Assumptions& assumptions) {
   const auto spec = internal::fn_spec(kind);
   if (!spec || !spec->has_primitive) return std::nullopt;
   const FnKind target = spec->prim_target == FnKind::None ? kind : spec->prim_target;
   Expression result = make_fn(target, {arg});
-  if (spec->prim_outer == internal::PrimitiveOuter::Log) result = log(result);
+  if (spec->prim_outer == internal::PrimitiveOuter::Log) result = calc_integ::make_log_abs(result, assumptions);
   return spec->prim_sign < 0 ? scale_by(number(-1), result) : result;
 }
 
@@ -436,7 +442,7 @@ std::optional<Expression> row_scaled(const Expression& e, const Expression& x, i
  * @details ∫x^n dx = x^(n+1)/(n+1) (n ≠ −1) e ∫dx/x = log(|x|); base afim u=ax+b divide pelo slope (log(|u|)).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> row_power(const Expression& e, const Expression& x) {
+std::optional<Expression> row_power(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   if (ast_arg_count(e) != 2) return std::nullopt;
   const auto exponent = ast_arg_at(e, 1).try_rational();
   if (!exponent) return std::nullopt;                        // expoente simbólico: fora
@@ -448,7 +454,7 @@ std::optional<Expression> row_power(const Expression& e, const Expression& x) {
   }
   const Rational slope = direct ? Rational{1} : shape->slope;
   if (*exponent == Rational{-1})
-    return scale_by(canon_rat_expr(one_over(slope)), log_abs(ast_arg_at(e, 0)));
+    return scale_by(canon_rat_expr(one_over(slope)), calc_integ::make_log_abs(ast_arg_at(e, 0), assumptions));
   const Rational shifted = canon_rat_add(*exponent, Rational{1});
   const Rational coefficient = canon_rat_mul(one_over(shifted), one_over(slope));
   return scale_by(canon_rat_expr(coefficient), make_pow(ast_arg_at(e, 0), canon_rat_expr(shifted)));
@@ -942,8 +948,8 @@ std::optional<Expression> row_log_difference(const Expression& e, const Expressi
       calc_detail::fold_exact(make_add({den->base, make_mul({number(-1), root})}));
   const Expression plus_root = calc_detail::fold_exact(make_add({den->base, root}));
   const Expression body = calc_detail::fold_exact(
-      make_add({log_abs(minus_root),
-                make_mul({number(-1), log_abs(plus_root)})}));
+      make_add({calc_integ::make_log_abs(minus_root, options.assumptions),
+                make_mul({number(-1), calc_integ::make_log_abs(plus_root, options.assumptions)})}));
   Expression primitive = scale_by(scale, body);
   primitive = calc_detail::fold_exact(make_mul({primitive, numerator}));
   TRACE_STEP("integrate/row_log_difference", e, primitive,
@@ -1117,8 +1123,8 @@ std::optional<Expression> row_atan_transcendental_coeff(const Expression& e, con
     } else {
       const Expression minus = fold_exact(make_add({scaled_x, number(-1)}));
       const Expression plus = fold_exact(make_add({scaled_x, number(1)}));
-      const Expression body = fold_exact(make_add({log_abs(minus),
-                                                   make_mul({number(-1), log_abs(plus)})}));
+      const Expression body = fold_exact(make_add({calc_integ::make_log_abs(minus, options.assumptions),
+                                                   make_mul({number(-1), calc_integ::make_log_abs(plus, options.assumptions)})}));
       const Expression coeff =
           fold_exact(make_mul({number(sign_a), rational(1, 2), ac_inv_sqrt}));
       primitive = fold_exact(make_mul({coeff, body}));
@@ -1321,10 +1327,10 @@ struct CompositeKernel {
  * @param factor fator candidato.
  * @return Argumento interno e primitiva do núcleo, ou nullopt para função sem primitiva elementar ou expoente simbólico.
  */
-std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
+std::optional<CompositeKernel> composite_kernel(const Expression& factor, const Assumptions& assumptions) {
   if (factor.type() == identity_of(FunctionalNodeType::Fn)) {
     if (ast_arg_count(factor) != 1) return std::nullopt;
-    const auto primitive = elementary_primitive(factor.fn_kind(), ast_arg_at(factor, 0));
+    const auto primitive = elementary_primitive(factor.fn_kind(), ast_arg_at(factor, 0), assumptions);
     if (!primitive) return std::nullopt;
     return CompositeKernel{ast_arg_at(factor, 0), *primitive};
   }
@@ -1333,7 +1339,7 @@ std::optional<CompositeKernel> composite_kernel(const Expression& factor) {
   const auto power = ast_arg_at(factor, 1).try_rational();
   if (!power) return std::nullopt;                       // expoente simbólico: fora
   if (*power == Rational{-1})
-    return CompositeKernel{ast_arg_at(factor, 0), log_abs(ast_arg_at(factor, 0))};
+    return CompositeKernel{ast_arg_at(factor, 0), calc_integ::make_log_abs(ast_arg_at(factor, 0), assumptions)};
   const Rational shifted = canon_rat_add(*power, Rational{1});
   return CompositeKernel{ast_arg_at(factor, 0), scale_by(canon_rat_expr(one_over(shifted)),
                                                          make_pow(ast_arg_at(factor, 0), canon_rat_expr(shifted)))};
@@ -1364,11 +1370,11 @@ std::optional<Expression> composite_proposal(const std::vector<Expression>& fact
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Dois núcleos genuínos (x·sen x) ou jacobiana não proporcional caem em ausência honesta.
  */
-std::optional<Expression> row_mul_composite(const Expression& e, const Expression& x) {
+std::optional<Expression> row_mul_composite(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
   for (std::size_t i = 0; i < factors.size(); ++i) {
-    const auto kernel = composite_kernel(factors[i]);
+    const auto kernel = composite_kernel(factors[i], assumptions);
     if (!kernel) continue;
     if (const auto proposal = composite_proposal(factors, i, *kernel, x)) return proposal;
   }
@@ -1380,9 +1386,9 @@ std::optional<Expression> row_mul_composite(const Expression& e, const Expressio
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Hypothesis honesta por construção: expoente simbólico, jacobiana não-proporcional a 1 (ex. bases de grau ≥ 2) e bases Fn (fatia DEC-06=B pinada) seguem recusa-nomeada; o ORÁCULO confirma toda proposta no topo (verified_primitive) — forma estrutural propõe, derivação prova.
  */
-std::optional<Expression> row_pow_fn_parametric(const Expression& e, const Expression& x) {
+std::optional<Expression> row_pow_fn_parametric(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   if (ast_arg_count(e) != 2 || ast_arg_at(e, 0).type() == identity_of(FunctionalNodeType::Fn)) return std::nullopt;
-  const auto kernel = composite_kernel(e);
+  const auto kernel = composite_kernel(e, assumptions);
   if (!kernel) return std::nullopt;
   return composite_proposal({e}, 0, *kernel, x);
 }
@@ -1582,7 +1588,7 @@ std::optional<Expression> proper_primitive(const calc_integ::ProperPlan& plan, c
     primitives.push_back(*part);
   }
   if (plan.quadratic) {
-    const auto quad = calc_integ::quadratic_antiderivative(plan, x);
+    const auto quad = calc_integ::quadratic_antiderivative(plan, x, options.assumptions);
     if (!quad) return std::nullopt;
     primitives.push_back(*quad);
   }
@@ -1880,8 +1886,9 @@ std::optional<Expression> share_of(const Expression& m, const Expression& n,
  * @param root raiz paramétrica.
  * @return log(var − raiz).
  */
-std::optional<Expression> log_of_shift(const Expression& var, const Expression& root) {
-  return std::optional<Expression>{log_abs(param_canon(var - root))};
+std::optional<Expression> log_of_shift(const Expression& var, const Expression& root,
+                                        const Assumptions& assumptions) {
+  return std::optional<Expression>{calc_integ::make_log_abs(param_canon(var - root), assumptions)};
 }
 
 /**
@@ -1890,7 +1897,7 @@ std::optional<Expression> log_of_shift(const Expression& var, const Expression& 
  * @param x variável.
  * @return Primitiva s₊·log(x−r₊) + s₋·log(x−r₋), ou nullopt quando o denominador não é paramétrico ou o grau do numerador excede 1.
  */
-std::optional<Expression> row_param_quadratic(const Expression& e, const Expression& x) {
+std::optional<Expression> row_param_quadratic(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   const auto reciprocal = split_reciprocal(e);
   if (!reciprocal) return std::nullopt;
   const auto quad = calc_integ::read_param_quadratic(reciprocal->denominator, x);
@@ -1907,8 +1914,8 @@ std::optional<Expression> row_param_quadratic(const Expression& e, const Express
   const auto s_minus = share_of(m, n, quad->root_minus, quad->root_plus, lead);
   if (!s_plus || !s_minus) return std::nullopt;
   auto proposal = calc_detail::fold_exact(
-      make_add({scale_by(*s_plus, *log_of_shift(x, quad->root_plus)),
-                scale_by(*s_minus, *log_of_shift(x, quad->root_minus))}));
+      make_add({scale_by(*s_plus, *log_of_shift(x, quad->root_plus, assumptions)),
+                scale_by(*s_minus, *log_of_shift(x, quad->root_minus, assumptions))}));
   return proposal;
 }
 
@@ -1952,7 +1959,7 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
   const auto affine = calc_detail::affine_shape(exponent, x);
   if (!affine || affine->slope.is_zero()) return std::nullopt;   // expoente afim com m ≠ 0
   const Expression denominator = calc_detail::fold_exact(
-      make_mul({canon_rat_expr(affine->slope), make_fn(FnKind::Log, {base})}));
+      make_mul({canon_rat_expr(affine->slope), calc_integ::make_log_abs(base, options.assumptions)}));
   const Expression primitive = calc_detail::fold_exact(
       make_mul({e, make_pow(denominator, rational(-1, 1))}));
   TRACE_STEP("integrate/row_pow_base_a", e, primitive,
@@ -1968,7 +1975,7 @@ std::optional<Expression> row_pow_base_a(const Expression& e, const Expression& 
  * permanecem byte-idênticos. Exige u-dependente-em-x com jacobiana CONSTANTE (livre de x,
  * possivelmente simbólica); bases puramente racionais caem nas linhas anteriores.
  */
-std::optional<Expression> row_pow_param_affine(const Expression& e, const Expression& x) {
+std::optional<Expression> row_pow_param_affine(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
   const Expression u = ast_arg_at(e, 0);
   const Expression p = ast_arg_at(e, 1);
@@ -1977,7 +1984,7 @@ std::optional<Expression> row_pow_param_affine(const Expression& e, const Expres
     const auto jac = differentiate(u, x);
     if (jac.is_null() || !calc_detail::free_of(jac, x)) return std::nullopt;   // jacobiana constante
     if (*n == Rational{-1})   // n=-1: família log com Abs (guarda nonzero(u) no oráculo)
-      return calc_detail::fold_exact(make_mul({log_abs(u), make_pow(jac, rational(-1, 1))}));
+      return calc_detail::fold_exact(make_mul({calc_integ::make_log_abs(u, assumptions), make_pow(jac, rational(-1, 1))}));
     const Rational raised_power = canon_rat_add(*n, Rational{1});
     const Expression raised = make_pow(u, canon_rat_expr(raised_power));
     const Expression denominator = calc_detail::fold_exact(
@@ -2010,7 +2017,7 @@ std::optional<Expression> row_pow_param_affine(const Expression& e, const Expres
  * escala; o oráculo confirma toda proposta no topo. Forma normalizada medida: as entradas chegam
  * como pow(Mul{x, pow(v,±1/2)}, -1) — o leitor abaixo olha ESSA forma.
  */
-std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const Expression& x) {
+std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
   const auto power = ast_arg_at(e, 1).try_rational();
   if (!power || *power != Rational{-1}) return std::nullopt;
@@ -2068,7 +2075,7 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
       scale = *quotient;
     }
     primitive = calc_detail::scale_by(canon_rat_expr(scale),
-                                      make_fn(FnKind::Log, {calc_detail::fold_exact(minus / plus)}));
+                                      calc_integ::make_log_abs(calc_detail::fold_exact(minus / plus), assumptions));
   } else {
     return std::nullopt;
   }
@@ -2256,7 +2263,7 @@ std::optional<Expression> integrate_common_prefix(const Expression& e, const Exp
   /* [A3] coeficientes transcendentes: depois de row_rational, para os racionais
    * manterem a forma histórica. */
   if (const auto trans = row_atan_transcendental_coeff(e, x, options)) return trans;
-  if (const auto param_quad = row_param_quadratic(e, x)) return param_quad;
+  if (const auto param_quad = row_param_quadratic(e, x, options.assumptions)) return param_quad;
   if (const auto split = row_reciprocal_split(e, x, depth, trail, options)) return split;
   return std::nullopt;
 }
@@ -2437,7 +2444,7 @@ std::optional<Expression> row_xn_arcsin(const Expression& e, const Expression& x
 
 // arctan(c·x) (c racional ≠ 0) e arctan(x/a) (a simbolo): x·arctan(...) −
 // ln(1+c²x²)/(2c) resp. x·arctan(x/a) − (a/2)·ln(a²+x²) (2.822.1, a = 1/c).
-std::optional<Expression> row_arctan_scaled(const Expression& e, const Expression& x) {
+std::optional<Expression> row_arctan_scaled(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   if (e.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(e) != 1 ||
       e.fn_kind() != FnKind::ArcTan)
     return std::nullopt;
@@ -2451,7 +2458,7 @@ std::optional<Expression> row_arctan_scaled(const Expression& e, const Expressio
                                                   make_mul({make_pow(canon_rat_expr(c), number(2)), make_pow(x, number(2))})}));
     const auto inv_2c = canon_rat_div(Rational{-1}, canon_rat_mul(Rational{2}, c));
     if (!inv_2c) return std::nullopt;
-    return fold_exact(make_add({make_mul({x, e}), scale_by(canon_rat_expr(*inv_2c), log(denom))}));
+    return fold_exact(make_add({make_mul({x, e}), scale_by(canon_rat_expr(*inv_2c), calc_integ::make_log_abs(denom, assumptions))}));
   }
   // arg = x·a^{-1} (a simbolo livre): x·arctan(x/a) − (a/2)·ln(a²+x²).
   std::vector<Expression> factors;
@@ -2465,7 +2472,7 @@ std::optional<Expression> row_arctan_scaled(const Expression& e, const Expressio
       const Expression a = ast_arg_at(factor, 0);
       const Expression denom = fold_exact(make_add({make_pow(a, number(2)), make_pow(x, number(2))}));
       return fold_exact(make_add({make_mul({x, e}),
-                                  fold_exact(make_mul({canon_rat_expr(Rational{-1, 2}), a, log(denom)}))}));
+                                  fold_exact(make_mul({canon_rat_expr(Rational{-1, 2}), a, calc_integ::make_log_abs(denom, assumptions)}))}));
     }
     return std::nullopt;
   }
@@ -2476,7 +2483,7 @@ std::optional<Expression> row_arctan_scaled(const Expression& e, const Expressio
 // arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²) (2.858),
 // x²·arctan(x)/(1+x²) (2.856.2) e arctan(x)/√(a+bx²)³ (2.859, a≠b com
 // √(b−a)/√(a−b) racional). Coeficientes racionais; o oráculo confirma.
-std::optional<Expression> row_arctan_over_square(const Expression& e, const Expression& x) {
+std::optional<Expression> row_arctan_over_square(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() != 2) return std::nullopt;
@@ -2505,7 +2512,7 @@ std::optional<Expression> row_arctan_over_square(const Expression& e, const Expr
                                               make_mul({canon_rat_expr(beta), x})}));
   const Expression sqrt_one_plus = make_pow(fold_exact(make_add({number(1), make_pow(x, number(2))})),
                                             canon_rat_expr(Rational{1, 2}));
-  const Expression log_term = log(fold_exact(make_mul({lin, make_pow(sqrt_one_plus, canon_rat_expr(Rational{-1}))})));
+  const Expression log_term = calc_integ::make_log_abs(fold_exact(make_mul({lin, make_pow(sqrt_one_plus, canon_rat_expr(Rational{-1}))})), assumptions);
   const Expression ratio = fold_exact(make_mul({
       make_add({canon_rat_expr(beta), scale_by(number(-1), make_mul({canon_rat_expr(alpha), x}))}),
       make_pow(lin, canon_rat_expr(Rational{-1}))}));
@@ -2550,7 +2557,7 @@ std::optional<Expression> row_arctan_sqrt_one_minus(const Expression& e, const E
                               scale_by(number(-1), make_fn(FnKind::ArcSin, {x}))}));
 }
 
-std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const Expression& x) {
+std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.size() != 3) return std::nullopt;
@@ -2576,7 +2583,7 @@ std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const
   if (!saw_x2 || !saw_arctan || !saw_denom) return std::nullopt;
   const Expression denom = fold_exact(make_add({number(1), make_pow(x, number(2))}));
   return fold_exact(make_add({make_mul({x, make_fn(FnKind::ArcTan, {x})}),
-                              scale_by(rational(-1, 2), log(denom)),
+                              scale_by(rational(-1, 2), calc_integ::make_log_abs(denom, assumptions)),
                               scale_by(rational(-1, 2), make_pow(make_fn(FnKind::ArcTan, {x}), number(2)))}));
 }
 
@@ -2643,12 +2650,12 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
                                             const IntegRun& options) {
   if (const auto combined = row_exponent_mul_combine(e, x, depth, trail, options)) return combined;
   if (const auto reduced = row_affine_power_mul_reduce(e, x, depth, trail, options)) return reduced;
-  if (const auto composite = row_mul_composite(e, x)) return composite;
+  if (const auto composite = row_mul_composite(e, x, options.assumptions)) return composite;
   if (const auto xn_arcsin = row_xn_arcsin(e, x, depth, trail, options)) return xn_arcsin;
   if (const auto xn_sqrt = row_xn_sqrt_quadratic(e, x, depth, trail, options)) return xn_sqrt;
-  if (const auto arctan_sq = row_arctan_over_square(e, x)) return arctan_sq;
+  if (const auto arctan_sq = row_arctan_over_square(e, x, options.assumptions)) return arctan_sq;
   if (const auto arctan_sqrt = row_arctan_sqrt_one_minus(e, x)) return arctan_sqrt;
-  if (const auto arctan_x2 = row_arctan_x2_over_one_plus(e, x)) return arctan_x2;
+  if (const auto arctan_x2 = row_arctan_x2_over_one_plus(e, x, options.assumptions)) return arctan_x2;
   if (const auto arctan_cubed = row_arctan_over_sqrt_cubed(e, x)) return arctan_cubed;
   if (const auto sqrt_row = row_sqrt_quadratic(e, x, depth, trail, options)) return sqrt_row;
   if (const auto pair = row_derivative_mul_pair(e, x)) return pair;
@@ -2667,6 +2674,36 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
   return row_identity_candidate(e, x, depth, trail, options);
 }
 
+/**
+ * @details Recíprocas simples de cos/sin (sec/csc, G&R 2.4xx): ∫cos(u)^{-1} = log|sec u + tan u|,
+ * ∫sin(u)^{-1} = log|csc u − cot u|, com u afim racional em x (escala 1/slope). O corpo é
+ * construído em forma estrutural (pow(fn,-1) e Fn tan / cos/sin); make_log_abs decide o
+ * Abs sob prova (sinal desconhecido => log|.|). O oráculo confirma toda proposta.
+ * @note Preserva o gate afim racional: u não-afim segue ausência honesta.
+ */
+std::optional<Expression> row_sec_csc(const Expression& e, const Expression& x,
+                                      const Assumptions& assumptions) {
+  if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || *power != Rational{-1}) return std::nullopt;
+  const Expression base = ast_arg_at(e, 0);
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(base) != 1) return std::nullopt;
+  const FnKind kind = base.fn_kind();
+  if (kind != FnKind::Cos && kind != FnKind::Sin) return std::nullopt;
+  const Expression u = ast_arg_at(base, 0);
+  const auto affine = affine_shape(u, x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  Expression body;
+  if (kind == FnKind::Cos) {
+    body = make_add({make_pow(base, number(-1)), make_fn(FnKind::Tan, {u})});
+  } else {
+    body = make_add({make_pow(base, number(-1)),
+                     make_mul({number(-1), make_fn(FnKind::Cos, {u}) / make_fn(FnKind::Sin, {u})})});
+  }
+  return scale_by(canon_rat_expr(one_over(affine->slope)),
+                  calc_integ::make_log_abs(body, assumptions));
+}
+
 /* Cadeia de tentativas para identity_of(AlgebraicNodeType::Pow) (apos o prefixo comum). */
 /**
  * @details Tenta as linhas específicas de identity_of(AlgebraicNodeType::Pow) após o prefixo comum, na ordem histórica.
@@ -2682,11 +2719,12 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
   if (const auto arcsin_pow = row_arcsin_power(e, x, depth, trail)) return arcsin_pow;
   if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
   if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
-  if (const auto power = row_power(e, x)) return power;
-  if (const auto param = row_pow_fn_parametric(e, x)) return param;      // [SHC-098] afim-paramétrico
+  if (const auto sec_csc = row_sec_csc(e, x, options.assumptions)) return sec_csc;
+  if (const auto power = row_power(e, x, options.assumptions)) return power;
+  if (const auto param = row_pow_fn_parametric(e, x, options.assumptions)) return param;      // [SHC-098] afim-paramétrico
   if (const auto base_a = row_pow_base_a(e, x, options)) return base_a;  // [BUG-INT grupo 2/6] a^(mx+b)
-  if (const auto par_affine = row_pow_param_affine(e, x)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
-  if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x)) return sqrt_recip;   // [BUG-INT grupo 6]
+  if (const auto par_affine = row_pow_param_affine(e, x, options.assumptions)) return par_affine;  // [BUG-INT grupo 6] (mx+b)^n
+  if (const auto sqrt_recip = row_sqrt_reciprocal_linear(e, x, options.assumptions)) return sqrt_recip;   // [BUG-INT grupo 6]
   if (const auto circle = row_pow_sqrt_circle(e, x, options)) return circle;   // [SQ-CIRCLE] √(p−x²) mônico
   if (const auto expanded = row_expand_fallback(e, x, depth, trail, options)) return expanded;
   return row_identity_candidate(e, x, depth, trail, options);
@@ -2710,9 +2748,9 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
       if (const auto lambert = row_fn_lambert(e, x)) return lambert;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);
-      const auto body = elementary_primitive(e.fn_kind(), fn_arg);
+      const auto body = elementary_primitive(e.fn_kind(), fn_arg, options.assumptions);
       if (!body) {
-        if (const auto arctan_scaled = row_arctan_scaled(e, x)) return arctan_scaled;
+        if (const auto arctan_scaled = row_arctan_scaled(e, x, options.assumptions)) return arctan_scaled;
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);
       }
@@ -2755,7 +2793,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
     case NodeFamily::Atomic:
       switch (static_cast<AtomicNodeType>(e.type().subtype)) {
         case AtomicNodeType::Symbol:  // ∫x dx = x²/2; símbolo outro já caiu em free_of acima
-          return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x) : std::nullopt;
+          return expr_equal(e, x) ? row_power(make_pow(x, number(1)), x, options.assumptions) : std::nullopt;
         case AtomicNodeType::Constant:
         case AtomicNodeType::Count: break;
       }
@@ -3055,7 +3093,8 @@ Expression quadratic_from_coeffs(const DensePoly& q, const Expression& var) {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& var,
-                                        const Rational& k, const Expression& root_expression) {
+                                        const Rational& k, const Expression& root_expression,
+                                        const Assumptions& assumptions) {
   const auto intercept = canon_rat_div(q[1], canon_rat_mul(Rational{2}, q[2]));
   const auto inverse = k.is_zero() ? std::nullopt : canon_rat_div(Rational{1}, k);
   if (!intercept || !inverse) return std::nullopt;
@@ -3064,7 +3103,7 @@ std::optional<Expression> sqrt_log_form(const DensePoly& q, const Expression& va
                 calc_detail::fold_exact(make_add({var, canon_rat_expr(*intercept)}))}));
   const Expression inner = calc_detail::fold_exact(
       make_add({completed, make_pow(root_expression, rational(1, 2))}));
-  return scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Log, {inner}));
+  return scale_by(canon_rat_expr(*inverse), calc_integ::make_log_abs(inner, assumptions));
 }
 
 /**
@@ -3085,11 +3124,11 @@ bool perfect_square_degenerate(const DensePoly& q) {
  * @details Forma-padrão ∫dx/√(ax²+bx+c): completa o quadrado e emite log-form (a>0) ou asin-form (a<0).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expression& var) {
+std::optional<Expression> sqrt_standard_form(const DensePoly& q, const Expression& var, const Assumptions& assumptions) {
   if (q.size() != 3 || q[2].is_zero()) return std::nullopt;   // grau ≠ 2: fora daqui
   if (perfect_square_degenerate(q)) return std::nullopt;       // [SHC-137] T=0: recusa nomeada
   const Expression root_expression = quadratic_from_coeffs(q, var);
-  if (const auto k = rational_square_root(q[2])) return sqrt_log_form(q, var, *k, root_expression);
+  if (const auto k = rational_square_root(q[2])) return sqrt_log_form(q, var, *k, root_expression, assumptions);
   const auto k_neg = rational_square_root(canon_rat_neg(q[2]));   // −a = k² → asin-form
   if (!k_neg || k_neg->is_zero()) return std::nullopt;
   const auto b_over_4a =
@@ -3145,7 +3184,7 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
   if (!dense_q) return std::nullopt;
   const Expression numer = rest.empty() ? number(1) : fold_exact(make_mul(rest));
   if (free_of(numer, x)) {   // numerador CONSTANTE: forma-padrão ESCALADA por ele (não descartar!)
-    const auto standard = sqrt_standard_form(*dense_q, x);
+    const auto standard = sqrt_standard_form(*dense_q, x, options.assumptions);
     if (!standard) return std::nullopt;
     return scale_by(numer, *standard);
   }
@@ -3496,7 +3535,8 @@ const char* integration_status_name(IntegrationStatus status) {
   return "?";
 }
 
-IntegrationResult integrate(const Expression& expression, const Expression& variable,
+namespace {
+IntegrationResult integrate_impl(const Expression& expression, const Expression& variable,
                             const Assumptions& assumptions, const IntegrateOptions& options) {
   if (expression.is_null() || variable.is_null()) {
     IntegrationResult refused;
@@ -3529,6 +3569,12 @@ IntegrationResult integrate(const Expression& expression, const Expression& vari
   const auto poles = calc_integ::pole_conditions(expression, variable);
   if (poles) result.conditions = *poles;
   return result;
+}
+}  // namespace
+
+IntegrationResult integrate(const Expression& expression, const Expression& variable,
+                            const Assumptions& assumptions, const IntegrateOptions& options) {
+  return publish_conditions(integrate_impl(expression, variable, assumptions, options));
 }
 
 namespace {
@@ -5193,7 +5239,7 @@ const auto bound_is_parametric = [&](const Expression& bound) {
   return std::nullopt;
 }
 
-IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+IntegrationResult integrate_definite_impl(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
   (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
@@ -5368,6 +5414,12 @@ IntegrationResult integrate_definite(const Expression& expression, const Iterate
                "FORMAL: F(b)-F(a) publicado como expressao condicional; dominio real nao provado");
     return result;
   }
+}
+
+IntegrationResult integrate_definite(const Expression& expression, const IteratedRange& range,
+                                     const Assumptions& assumptions, const IntegrateOptions& options) {
+  return publish_conditions(
+      integrate_definite_impl(expression, range, assumptions, options));
 }
 
 namespace {
@@ -5571,7 +5623,7 @@ IntegrationResult close_outer_stage(const Expression& accumulated,
  * @return IntegrationResult produzido pela operação.
  * @note Estágios com borda simbólica produzem a forma F(b)−F(a) sob primitiva verificada; a etapa externa fecha por FTC racional quando possível.
  */
-IntegrationResult integrate_iterated(const Expression& expression,
+IntegrationResult integrate_iterated_impl(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -5618,6 +5670,13 @@ IntegrationResult integrate_iterated(const Expression& expression,
     }
   }
   return close_outer_stage(*accumulated, ranges, stage_run);
+}
+
+IntegrationResult integrate_iterated(const Expression& expression,
+                                     const std::vector<IteratedRange>& ranges,
+                                     const Assumptions& assumptions, const IntegrateOptions& options) {
+  return publish_conditions(
+      integrate_iterated_impl(expression, ranges, assumptions, options));
 }
 
 // ===== Transformada de Laplace (C-F18) =======================================================
@@ -5947,6 +6006,10 @@ LaplaceResult laplace_transform(const Expression& expression, const Expression& 
   result.failure = FailureKind::None;
   result.refusal = LaplaceRefusal::None;
   result.conditions = conditions;
+  // [PRED-SIMPL] Publicação simplificada (greater(s, deslocamento) intacta:
+  // nenhum item da tabela reescreve Greater; unsatisfiable preserva o original).
+  const SimplifiedConditions simplified_conditions = simplify_conditions(result.conditions);
+  if (!simplified_conditions.unsatisfiable) result.conditions = simplified_conditions.conditions;
   result.verified_by_integral = laplace_verified_by_integral(expression, variable, transform_variable,
                                                              result.value, assumptions);
   return result;

@@ -29,9 +29,25 @@ namespace calc_integ {
 
 using calc_detail::scale_by;
 
+Expression make_log_abs(const Expression& f, const Assumptions& assumptions) {
+  if (prove(f, Property::Positive, assumptions) == TruthValue::True) return log(f);
+  if (prove(f, Property::Negative, assumptions) == TruthValue::True) {
+    // Negate term-wise for Add (sin(x)-2 -> 2-sin(x)) instead of -1*(sin(x)-2).
+    if (f.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(f) > 0) {
+      std::vector<Expression> negated;
+      for (std::size_t i = 0; i < ast_arg_count(f); ++i)
+        negated.push_back(calc_detail::fold_exact(make_mul({number(-1), ast_arg_at(f, i)})));
+      return log(calc_detail::fold_exact(make_add(negated)));
+    }
+    return log(calc_detail::fold_exact(make_mul({number(-1), f})));
+  }
+  return log(make_fn(FnKind::Abs, {f}));
+}
+
 // [INT-03 docs TODO/GAP parciais] Primitiva de parcela com q na POTÊNCIA p≥2 (família G&R
 // 2.173): definida abaixo de quadratic_antiderivative; declarada aqui para o dispatch.
-std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var);
+std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var,
+                                               const Assumptions& assumptions);
 
 namespace {
 
@@ -1263,15 +1279,16 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
  * confirma ou rejeita — nunca confiança própria).
  */
 std::optional<Expression> log_branch_primitive(const QuadraticPiece& piece,
-                                               const Expression& var, const Rational& disc4) {
+                                               const Expression& var, const Rational& disc4,
+                                               const Assumptions& assumptions) {
   const Rational disc = canon_rat_neg(disc4);   // D = B²−4AC > 0
   const Rational a = piece.quad[2];
   const Rational b = piece.quad[1];
   const Rational m = piece.m_coeff;
   const Rational n = piece.n_coeff;
   auto log_term = [&](const Expression& root, const Expression& coeff) {
-    return scale_by(coeff, make_fn(FnKind::Log, {make_fn(FnKind::Abs, {calc_detail::fold_exact(
-                                            make_add({var, make_mul({canon_rat_expr(Rational{-1}), root})}))})}));
+    return scale_by(coeff, make_log_abs(
+                               calc_detail::fold_exact(make_add({var, make_mul({canon_rat_expr(Rational{-1}), root})})), assumptions));
   };
   if (const auto root_d = solver_detail::exact_sqrt(disc)) {
     const auto two_a = canon_rat_mul(Rational{2}, a);
@@ -1321,20 +1338,20 @@ std::optional<Expression> log_branch_primitive(const QuadraticPiece& piece,
  * nullopt fora da dobra exata — ausência honesta, nunca aproximação.
  */
 std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
-                                               const Expression& var) {
-  if (piece.power >= 2) return quad_power_primitive(piece, var);   // [INT-03] recorrência U_k/V_p
+                                               const Expression& var, const Assumptions& assumptions) {
+  if (piece.power >= 2) return quad_power_primitive(piece, var, assumptions);   // [INT-03] recorrência U_k/V_p
   if (piece.quad.size() != 3) return std::nullopt;
   const Rational disc4 = canon_rat_add(
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
       canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
-  if (disc4.is_negative()) return log_branch_primitive(piece, var, disc4);   // [C-F03] ramo log 2.103-4
+  if (disc4.is_negative()) return log_branch_primitive(piece, var, disc4, assumptions);   // [C-F03] ramo log 2.103-4
   if (disc4.is_zero()) return std::nullopt;   // raiz dupla: fora das duas famílias
   const auto log_coeff = canon_rat_div(piece.m_coeff, canon_rat_mul(Rational{2}, piece.quad[2]));
   if (!log_coeff) return std::nullopt;
   const Rational atan_coeff = canon_rat_add(
       piece.n_coeff, canon_rat_neg(canon_rat_mul(*log_coeff, piece.quad[1])));
   Expression total = scale_by(canon_rat_expr(*log_coeff),
-                              make_fn(FnKind::Log, {make_fn(FnKind::Abs, {quadratic_body(piece, var)})}));
+                              make_log_abs(quadratic_body(piece, var), assumptions));
   /* [BUG-INT grupo 5] √T irracional NÃO é mais ausência cega: T = 4AC−B² > 0 não-quadrado-perfeito
    * entra como radixal simbólico T^(-1/2) na MESMA fórmula (família única √T — o provador de
    * radicais vigente confirma ou rejeita; MEDIDO antes em evidence/bugint/g5_probe). O caminho com
@@ -1350,11 +1367,12 @@ std::optional<Expression> piece_antiderivative(const QuadraticPiece& piece,
   return calc_detail::fold_exact(total);
 }
 
-std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var) {
+std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var,
+                                                   const Assumptions& assumptions) {
   Expression total;
   bool any = false;
   for (const QuadraticPiece& piece : plan.quad_pieces) {
-    const auto part = piece_antiderivative(piece, var);
+    const auto part = piece_antiderivative(piece, var, assumptions);
     if (!part) return std::nullopt;              // UMA parcela fora da dobra ⇒ plano inteiro ausente
     total = any ? calc_detail::fold_exact(make_add({total, *part})) : *part;
     any = true;
@@ -1381,9 +1399,9 @@ Expression quadratic_derivative(const QuadraticPiece& piece, const Expression& v
  * @return Cadeia U_p, ou nullopt quando a base U_1 ou um passo da recorrência falha.
  */
 std::optional<Expression> unit_power_chain(const QuadraticPiece& piece, const Expression& var,
-                                           const Rational& disc4) {
+                                           const Rational& disc4, const Assumptions& assumptions) {
   QuadraticPiece unit{piece.quad, Rational{}, Rational{1}, 1};   // numerador 1, potência 1
-  const auto base = piece_antiderivative(unit, var);              // U₁ (log/atan existente)
+  const auto base = piece_antiderivative(unit, var, assumptions);              // U₁ (log/atan existente)
   if (!base) return std::nullopt;
   Expression chain = *base;
   const Expression qb = quadratic_body(piece, var);
@@ -1432,13 +1450,14 @@ Expression linear_power_part(const QuadraticPiece& piece, const Expression& var,
  * @param var variável.
  * @return Primitiva, ou nullopt fora do domínio exato de discriminante positivo.
  */
-std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var) {
+std::optional<Expression> quad_power_primitive(const QuadraticPiece& piece, const Expression& var,
+                                               const Assumptions& assumptions) {
   if (piece.quad.size() != 3 || piece.power < 2) return std::nullopt;
   const Rational disc4 = canon_rat_add(
       canon_rat_mul(Rational{4}, canon_rat_mul(piece.quad[2], piece.quad[0])),
       canon_rat_neg(canon_rat_mul(piece.quad[1], piece.quad[1])));
   if (disc4.is_zero()) return std::nullopt;  // raiz dupla fora das famílias; disc4<0 via U₁ log [C-F03]
-  const auto chain = unit_power_chain(piece, var, disc4);           // U_p completa
+  const auto chain = unit_power_chain(piece, var, disc4, assumptions);           // U_p completa
   if (!chain) return std::nullopt;
   return calc_detail::fold_exact(
       make_add({linear_power_part(piece, var, *chain),

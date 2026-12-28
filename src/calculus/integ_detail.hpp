@@ -31,6 +31,16 @@ namespace calc_integ {
 using IntegrationTrail = std::vector<Expression>;   // integrandos já vistos no caminho da recurse
 
 /**
+ * @details Log primitivo centralizado das primitivas indefinidas: log(f) quando
+ * `prove(f, Positive, assumptions)` e True; log(-f) quando provado negativo;
+ * log(|f|) caso contrario (Unknown = nao provado, nunca negativo). Unico
+ * construtor de log primitivo das linhas de integracao (a convencao log|.| do
+ * livro, com a remocao do Abs so sob prova). Guardas/condicoes dos chamadores
+ * sao preservadas — este helper so escolhe a forma do log.
+ */
+Expression make_log_abs(const Expression& f, const Assumptions& assumptions);
+
+/**
  * @details true quando `e` já consta do trilha (deteccção de ciclo da integração por partes).
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
@@ -97,7 +107,8 @@ std::optional<ProperPlan> plan_proper_rational(const Expression& numerator,
  * @details Primitiva da SOMA das parcelas quadráticas: cada (Mx+N)/(Ax²+Bx+C) fecha pela fórmula G&R 2.103-5 (rama arctan, exige AC > B²/4 com sqrt racional EXATO); qualquer parcela fora da dobra faz o TODO o plano devolver nullopt (ausência honesta, jamais aproximação).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var);
+std::optional<Expression> quadratic_antiderivative(const ProperPlan& plan, const Expression& var,
+                                                   const Assumptions& assumptions);
 
 // --- L7: classificação LIATE ---------------------------------------------------------------
 // Posto determinístico da categoria do fator (menor = escolhido como u):

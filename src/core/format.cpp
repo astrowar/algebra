@@ -599,6 +599,8 @@ const char* predicate_label(PredicateKind kind) {
     case PredicateKind::Decreasing: return "decreasing";
     case PredicateKind::Complex: return "complex";
     case PredicateKind::Imaginary: return "imaginary";
+    case PredicateKind::Negative: return "negative";
+    case PredicateKind::Nonnegative: return "nonnegative";
 
     case PredicateKind::FunctionOf: ;
   }
@@ -638,6 +640,8 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
     case PredicateKind::Odd:
     case PredicateKind::Complex:
     case PredicateKind::Imaginary:
+    case PredicateKind::Negative:
+    case PredicateKind::Nonnegative:
       dump(assumption.subject, out);
       break;
     case PredicateKind::Periodic:

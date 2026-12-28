@@ -397,8 +397,10 @@ void suite_quantico_airy_parametric() {
         make_mul({c_symbol(r, 1), airy_function(SpecialFunction::AiryBi, arg)})});
     check(expr_equal(expected, r.family),
           "[CONTRACT] familia ≡ C#1·AiryAi(-(-k)^(1/3)·x)+C#2·AiryBi(-(-k)^(1/3)·x)");
-    check(r.conditions.has_nonzero(neg_k),
-          "[CONTRACT] condicao append-only nonzero(-k) viaja com o resultado");
+    // [PRED-SIMPL] nonzero(-k) publicado em forma simplificada: o fator racional
+    // -1 é decidido e o sujeito colapsa para nonzero(k) (mesma restrição).
+    check(r.conditions.has_nonzero(symbol("k")),
+          "[CONTRACT] condicao append-only nonzero(k) viaja com o resultado (de nonzero(-k) simplificado)");
   });
 
   run([] {

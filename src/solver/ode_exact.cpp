@@ -3615,7 +3615,21 @@ SymbolicOdeResult solve_hermite_eigenfunction(const OdeSpec& spec, const Express
 
 }  // namespace
 
-SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
+// [PRED-SIMPL] Ponto ÚNICO de publicação de Conditions do dsolve: simplifica
+// (nonzero(abs(x)) -> nonzero(x), dedup, etc.) sem jamais reescrever uma
+// conjunção contraditória em vazio — unsatisfiable preserva o original.
+SymbolicOdeResult publish_conditions(SymbolicOdeResult result) {
+  const SimplifiedConditions simplified = simplify_conditions(result.conditions);
+  if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
+  return result;
+}
+SymbolicIvResult publish_conditions(SymbolicIvResult result) {
+  const SimplifiedConditions simplified = simplify_conditions(result.conditions);
+  if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
+  return result;
+}
+
+SymbolicOdeResult ode_solve_exact_impl(const OdeSpec& spec) {
   SymbolicOdeResult result;
   const Expression variable = spec.variable ? spec.variable : symbol("x");
   OdeClass kind = spec.kind == OdeClass::Unspecified ? detect_class(spec) : spec.kind;
@@ -3789,9 +3803,18 @@ SymbolicIvResult solve_initial_value_problem(const OdeSpec& spec,
   return result;
 }
 
+SymbolicIvResult ode_solve_ivp_impl(const OdeSpec& spec,
+                               const std::vector<OdeInitialValue>& conditions) {
+  return publish_conditions(solve_initial_value_problem(spec, conditions));
+}
+
+SymbolicOdeResult ode_solve_exact(const OdeSpec& spec) {
+  return publish_conditions(ode_solve_exact_impl(spec));
+}
+
 SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
                                const std::vector<OdeInitialValue>& conditions) {
-  return solve_initial_value_problem(spec, conditions);
+  return ode_solve_ivp_impl(spec, conditions);
 }
 
 }  // namespace symmath

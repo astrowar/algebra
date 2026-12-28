@@ -114,8 +114,9 @@ void fronteira_cob_bugs() {
   // Causa TG2 — regras de log trig básicas não generalizadas à composição afim:
   checa_recusa_atual({"tg2002", "tan(2*x+1)^2"}, "[BUG-COB-48] tan²afim");
   checa_recusa_atual({"tg2003", "tan(2*x+1)^3"}, "[BUG-COB-49] tan³afim");
-  checa_recusa_atual({"tg2004", "1/cos(2*x+1)"}, "[BUG-COB-50] sec composto");
-  checa_recusa_atual({"tg2005", "1/sin(2*x+1)"}, "[BUG-COB-51] csc composto");
+  // [BUG-COB-50/51 INVERTIDOS] sec/csc afins fecham por make_log_abs (log|sec+tan|/log|csc-cot|).
+  checa_passa_provado({"tg2004", "1/cos(2*x+1)"});
+  checa_passa_provado({"tg2005", "1/sin(2*x+1)"});
   checa_recusa_atual({"tg2006", "1/cos(2*x+1)^2"}, "[BUG-COB-52] sec²afim");
   checa_recusa_atual({"tg2007", "1/sin(2*x+1)^2"}, "[BUG-COB-53] csc²afim");
   // Causa TG1/HY (^2 de sen/cos/sinh/cosh afins): CORRIGIDA — pins invertidos para

@@ -2607,6 +2607,9 @@ LinearPairSolution solve_linear(const std::vector<Expression>& equations,
   result.failure = solved.failure;
   result.refusal = solved.refusal;
   result.conditions = solved.conditions;
+  // [PRED-SIMPL] Publicação simplificada (unsatisfiable preserva o original).
+  const SimplifiedConditions simplified_linear = simplify_conditions(result.conditions);
+  if (!simplified_linear.unsatisfiable) result.conditions = simplified_linear.conditions;
   if (solved.failure != FailureKind::None) return result;
   if (solved.solutions.size() != 1) return result;   // vazio (inconsistente) ou família: sem pares
   const auto& bindings = solved.solutions.front();
@@ -2705,6 +2708,14 @@ SolutionSet apply_solution_filters(SolutionSet solved, const std::vector<Express
  * @param options modo, domínio e política de forma fechada
  * @return conjunto de soluções com status e condições; recusa nomeada para desigualdade pura ou entrada inválida.
  */
+// [PRED-SIMPL] Ponto ÚNICO de publicação de Conditions do solve(): simplifica
+// antes de devolver; unsatisfiable preserva as conditions originais.
+SolutionSet publish_conditions(SolutionSet result) {
+  const SimplifiedConditions simplified = simplify_conditions(result.conditions);
+  if (!simplified.unsatisfiable) result.conditions = simplified.conditions;
+  return result;
+}
+
 SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
                   const Assumptions& assumptions, const SolveOptions& options) {
   if (!valid_unknowns(unknowns)) return failed_set(FailureKind::InvalidArgument);
@@ -2741,9 +2752,9 @@ SolutionSet solve(const std::vector<Expression>& equations, const std::vector<Ex
     return identity_system_set(equations);
   }
   if (unknowns.size() == 1)
-    return apply_solution_filters(
-        solve_single_unknown(equalities, unknowns[0], assumptions, options), filters);
-  return solve_linear_system(equalities, unknowns);
+    return publish_conditions(apply_solution_filters(
+        solve_single_unknown(equalities, unknowns[0], assumptions, options), filters));
+  return publish_conditions(solve_linear_system(equalities, unknowns));
 }
 
 /**
@@ -2778,8 +2789,8 @@ SolutionSet solve_one(const std::vector<Expression>& equations, const Expression
     }
     return identity_system_set(equations);
   }
-  return apply_solution_filters(
-      solve_single_unknown(equalities, unknown, assumptions, options), filters);
+  return publish_conditions(apply_solution_filters(
+      solve_single_unknown(equalities, unknown, assumptions, options), filters));
 }
 
 /**

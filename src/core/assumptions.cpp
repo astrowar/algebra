@@ -1,11 +1,16 @@
 // ESQUELETO: hipoteses sao comparadas por igualdade estrutural. A impressao vive
 // no formatador (core/format.hpp), nunca aqui.
+#include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"   // canon_rat_* — unica aritmetica racional canonica
 #include "internal/unreachable.hpp"
 #include "symmath/core/assumptions.hpp"
+#include "symmath/core/constants.hpp"
 
 #include "symmath/core/trap.hpp"   // [ABSTRACT-S2F] reject() nas fabricas de paridade/periodicidade
 
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <vector>
 
 namespace symmath {
@@ -30,6 +35,8 @@ const char* predicate_kind_name(PredicateKind kind) {
     case PredicateKind::FunctionOf: return "function_of";
     case PredicateKind::Complex: return "complex";
     case PredicateKind::Imaginary: return "imaginary";
+    case PredicateKind::Negative: return "negative";
+    case PredicateKind::Nonnegative: return "nonnegative";
   }
   // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara -Wswitch/-Wreturn-type em TODOS
   // os modos da casa (fail-loud) e só é alcançável num bug — nunca uma impressao silenciosa '?'.
@@ -76,10 +83,25 @@ bool Assumptions::has_negative(const Expression& x) const {
   // (DI-INTEG/BUG-C: sinal negativo não declarado explicitamente fica INDETERMINADO,
   // nunca nomeado). Literais racionais também ficam fora: os chamadores passam
   // parâmetros simbólicos e a generalização mudaria o veredito publicado.
+  // [PRED-SIMPL] A fábrica negative(x) (kind Negative) é a MESMA declaração x < 0.
   const Expression zero = number(0);
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+    if (a.kind == PredicateKind::Negative && !a.subject.is_null() && expr_equal(a.subject, x))
+      return true;
     return a.kind == PredicateKind::Less && !a.lhs.is_null() && expr_equal(a.lhs, x) &&
            !a.rhs.is_null() && expr_equal(a.rhs, zero);
+  });
+}
+
+bool Assumptions::has_nonnegative(const Expression& x) const {
+  if (const auto literal = x.try_rational()) return !literal->is_negative();
+  if (has_positive(x)) return true;
+  return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
+    if (a.kind == PredicateKind::Nonnegative && !a.subject.is_null() && expr_equal(a.subject, x))
+      return true;
+    if (a.kind != PredicateKind::Greater || !expr_equal(a.lhs, x)) return false;
+    const auto bound = a.rhs.try_rational();
+    return bound && !bound->is_negative();  // x > c >= 0 => x >= 0 (e x > 0); c < 0 nada prova
   });
 }
 
@@ -183,6 +205,542 @@ bool Assumptions::has_imaginary(const Expression& x) const {
 // Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07.
 bool Assumptions::implies_positive(const Expression& x) const { return has_positive(x); }
 
+// --- prove(): motor conservador de propriedades -------------------------------------------
+namespace {
+
+struct Interval {
+  std::optional<Rational> lo;   // nullopt = sem cota inferior provada
+  std::optional<Rational> hi;   // nullopt = sem cota superior provada
+  bool lo_strict = false;       // lo presente: valor > lo (nao >=)
+  bool hi_strict = false;       // hi presente: valor < hi (nao <=)
+};
+
+bool rat_pos(const Rational& r) { return r.sign() > 0; }
+bool rat_neg(const Rational& r) { return r.sign() < 0; }
+
+std::optional<Rational> rat_pow_int(const Rational& base, long long n) {
+  if (n < -64 || n > 64) return std::nullopt;   // teto defensivo: expoente gigante nao prova nada aqui
+  if (n == 0) return Rational{1};
+  if (n < 0) {
+    if (base.is_zero()) return std::nullopt;
+    const auto inv = canon_rat_div(Rational{1}, base);
+    if (!inv) return std::nullopt;
+    Rational acc{1};
+    for (long long i = 0; i < -n; ++i) acc = canon_rat_mul(acc, *inv);
+    return acc;
+  }
+  Rational acc{1};
+  for (long long i = 0; i < n; ++i) acc = canon_rat_mul(acc, base);
+  return acc;
+}
+
+bool interval_includes_zero(const Interval& iv) {
+  if (!iv.lo || !iv.hi) return false;   // cota ausente: nao decidimos inclusao
+  return !rat_pos(*iv.lo) && !rat_neg(*iv.hi);
+}
+bool interval_above_zero(const Interval& iv) {
+  return iv.lo && (rat_pos(*iv.lo) || (*iv.lo == Rational{0} && iv.lo_strict));
+}
+bool interval_below_zero(const Interval& iv) {
+  return iv.hi && (rat_neg(*iv.hi) || (*iv.hi == Rational{0} && iv.hi_strict));
+}
+
+// Coeficientes [C, B, A] de um polinomio de grau <= 2 num unico simbolo (formas
+// canonicas: Add/Mul/Pow de expoente 1/2, x*x, coeficiente racional). nullopt
+// fora dessa forma — a prova por discriminante so dispara nela.
+std::optional<std::array<Rational, 3>> quadratic_coeffs(const Expression& expr) {
+  std::array<Rational, 3> coeffs{Rational{0}, Rational{0}, Rational{0}};
+  std::optional<Expression> base_symbol;
+  auto accumulate = [&](const Expression& /*term*/, int degree, Rational coeff) -> bool {
+    if (degree < 0 || degree > 2) return false;
+    coeffs[static_cast<std::size_t>(degree)] = canon_rat_add(coeffs[static_cast<std::size_t>(degree)], coeff);
+    return true;
+  };
+  // Retorna (grau, coeficiente) de um monomio; false se nao-mononomio.
+  std::function<bool(const Expression&, int&, Rational&)> read_mono =
+      [&](const Expression& term, int& degree, Rational& coeff) -> bool {
+    if (const auto r = term.try_rational()) { degree = 0; coeff = *r; return true; }
+    if (term.type() == identity_of(AtomicNodeType::Symbol)) {
+      if (base_symbol && !expr_equal(*base_symbol, term)) return false;
+      base_symbol = term; degree = 1; coeff = Rational{1}; return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+      const auto e = ast_arg_at(term, 1).try_rational();
+      if (!e || !e->is_integer() || !e->numerator().fits_long_long()) return false;
+      const long long n = e->numerator().to_long_long();
+      if (n != 1 && n != 2) return false;
+      const Expression base = ast_arg_at(term, 0);
+      if (base.type() != identity_of(AtomicNodeType::Symbol)) return false;
+      if (base_symbol && !expr_equal(*base_symbol, base)) return false;
+      base_symbol = base; degree = static_cast<int>(n); coeff = Rational{1}; return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      Rational c{1}; int deg = 0;
+      for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+        const Expression factor = ast_arg_at(term, i);
+        if (const auto r = factor.try_rational()) { c = canon_rat_mul(c, *r); continue; }
+        int fd = 0; Rational fc{1};
+        if (!read_mono(factor, fd, fc)) return false;   // fc e 1 para simbolo/potencia
+        if (fd == 0) { c = canon_rat_mul(c, fc); continue; }
+        deg += fd; c = canon_rat_mul(c, fc);
+      }
+      if (deg > 2) return false;
+      degree = deg; coeff = c; return true;
+    }
+    return false;
+  };
+  std::function<bool(const Expression&)> visit = [&](const Expression& term) -> bool {
+    if (term.type() == identity_of(AlgebraicNodeType::Add)) {
+      for (std::size_t i = 0; i < ast_arg_count(term); ++i) if (!visit(ast_arg_at(term, i))) return false;
+      return true;
+    }
+    int degree = 0; Rational coeff{1};
+    if (!read_mono(term, degree, coeff)) return false;
+    return accumulate(term, degree, coeff);
+  };
+  if (!visit(expr) || !base_symbol) return std::nullopt;
+  return coeffs;
+}
+
+bool is_square_of(const Expression& term, FnKind kind, Expression& arg_out) {
+  if (term.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(term) != 2) return false;
+  const auto e = ast_arg_at(term, 1).try_rational();
+  if (!e || *e != Rational{2}) return false;
+  const Expression base = ast_arg_at(term, 0);
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || base.fn_kind() != kind || ast_arg_count(base) != 1)
+    return false;
+  arg_out = ast_arg_at(base, 0); return true;
+}
+
+Interval interval_of(const Expression& expr, const Assumptions& assumptions);
+
+Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
+  if (expr.is_null()) return Interval{};
+  if (const auto r = expr.try_rational()) return Interval{r, r, false, false};
+  if (expr.type() == identity_of(AtomicNodeType::Constant)) {
+    if (is_constant_named(expr, "pi")) return Interval{Rational{3}, Rational{4}};
+    if (is_constant_named(expr, "e")) return Interval{Rational{2}, Rational{3}};
+    return Interval{};
+  }
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) {
+    Interval iv;
+    if (assumptions.has_positive(expr)) { iv.lo = Rational{0}; iv.lo_strict = true; }
+    if (assumptions.has_negative(expr)) { iv.hi = Rational{0}; iv.hi_strict = true; }
+    for (const auto& a : assumptions.items()) {
+      if (a.lhs.is_null()) continue;
+      if (!expr_equal(a.lhs, expr)) continue;
+      const auto bound = a.rhs.try_rational();
+      if (!bound) continue;
+      if (a.kind == PredicateKind::Greater && (!iv.lo || *bound > *iv.lo)) { iv.lo = *bound; iv.lo_strict = true; }
+      if (a.kind == PredicateKind::Less && (!iv.hi || *bound < *iv.hi)) { iv.hi = *bound; iv.hi_strict = true; }
+    }
+    return iv;
+  }
+  // sin^2(u) + cos^2(u) = 1 (identidade, qualquer ordem)
+  if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) == 2) {
+    Expression s_arg, c_arg;
+    if ((is_square_of(ast_arg_at(expr, 0), FnKind::Sin, s_arg) &&
+         is_square_of(ast_arg_at(expr, 1), FnKind::Cos, c_arg)) ||
+        (is_square_of(ast_arg_at(expr, 0), FnKind::Cos, c_arg) &&
+         is_square_of(ast_arg_at(expr, 1), FnKind::Sin, s_arg))) {
+      if (expr_equal(s_arg, c_arg)) return Interval{Rational{1}, Rational{1}};
+    }
+  }
+  // Quadratica de discriminante < 0: sinal fixo (minimo/maximo racional).
+  if (auto qc = quadratic_coeffs(expr)) {
+    const Rational& C = (*qc)[0]; const Rational& B = (*qc)[1]; const Rational& A = (*qc)[2];
+    if (!A.is_zero()) {
+      const auto disc = canon_rat_sub(canon_rat_mul(B, B), canon_rat_mul(Rational{4}, canon_rat_mul(A, C)));
+      if (disc.sign() < 0) {
+        const auto denom = canon_rat_mul(Rational{4}, A);
+        const auto shifted = canon_rat_div(canon_rat_mul(B, B), denom);
+        if (shifted) {
+          const Rational extremum = canon_rat_sub(C, *shifted);
+          return A.sign() > 0 ? Interval{extremum, std::nullopt} : Interval{std::nullopt, extremum};
+        }
+      }
+      if (disc.is_zero()) return A.sign() > 0 ? Interval{Rational{0}, std::nullopt} : Interval{std::nullopt, Rational{0}};
+    }
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    Interval out;
+    bool have_lo = true, have_hi = true;
+    Rational lo_sum{0}, hi_sum{0};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Interval child = interval_of(ast_arg_at(expr, i), assumptions);
+      if (child.lo) { if (have_lo) lo_sum = canon_rat_add(lo_sum, *child.lo); else have_lo = false; }
+      else have_lo = false;
+      if (!have_lo) { /* lo continua desconhecido */ }
+      if (child.lo && child.lo_strict) out.lo_strict = true;
+      if (child.hi) { if (have_hi) hi_sum = canon_rat_add(hi_sum, *child.hi); }
+      else have_hi = false;
+      if (child.hi && child.hi_strict) out.hi_strict = true;
+    }
+    if (have_lo) out.lo = lo_sum;
+    if (have_hi) out.hi = hi_sum;
+    return out;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    if (ast_arg_count(expr) == 2) {
+      if (const auto rc = ast_arg_at(expr, 0).try_rational()) {
+        const Interval other = interval_of(ast_arg_at(expr, 1), assumptions);
+        if (rc->sign() > 0) return Interval{other.lo ? std::optional<Rational>{canon_rat_mul(*rc, *other.lo)} : std::nullopt,
+                                            other.hi ? std::optional<Rational>{canon_rat_mul(*rc, *other.hi)} : std::nullopt,
+                                            other.lo_strict, other.hi_strict};
+        if (rc->sign() < 0) return Interval{other.hi ? std::optional<Rational>{canon_rat_mul(*rc, *other.hi)} : std::nullopt,
+                                            other.lo ? std::optional<Rational>{canon_rat_mul(*rc, *other.lo)} : std::nullopt,
+                                            other.hi_strict, other.lo_strict};
+        return Interval{Rational{0}, Rational{0}};
+      }
+      if (const auto rc = ast_arg_at(expr, 1).try_rational()) {
+        const Interval other = interval_of(ast_arg_at(expr, 0), assumptions);
+        if (rc->sign() > 0) return Interval{other.lo ? std::optional<Rational>{canon_rat_mul(*rc, *other.lo)} : std::nullopt,
+                                            other.hi ? std::optional<Rational>{canon_rat_mul(*rc, *other.hi)} : std::nullopt,
+                                            other.lo_strict, other.hi_strict};
+        if (rc->sign() < 0) return Interval{other.hi ? std::optional<Rational>{canon_rat_mul(*rc, *other.hi)} : std::nullopt,
+                                            other.lo ? std::optional<Rational>{canon_rat_mul(*rc, *other.lo)} : std::nullopt,
+                                            other.hi_strict, other.lo_strict};
+        return Interval{Rational{0}, Rational{0}};
+      }
+    }
+    // Produto geral: so quando todos os fatores sao limitados nos dois lados.
+    std::vector<Interval> parts;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const Interval child = interval_of(ast_arg_at(expr, i), assumptions);
+      if (!child.lo || !child.hi) return Interval{};
+      parts.push_back(child);
+    }
+    if (parts.empty()) return Interval{};
+    Rational lo = parts[0].lo.value();
+    Rational hi = parts[0].hi.value();
+    // strict conservador no produto geral: extremo pode vir de qualquer fator.
+    const bool lo_strict = false;
+    const bool hi_strict = false;
+    // min/max dos produtos dos extremos (intervalo de produtos, teto pequeno).
+    std::vector<Rational> vals{*parts[0].lo, *parts[0].hi};
+    for (std::size_t pi = 1; pi < parts.size(); ++pi) {
+      std::vector<Rational> next;
+      for (const Rational& v : vals) {
+        next.push_back(canon_rat_mul(v, *parts[pi].lo));
+        next.push_back(canon_rat_mul(v, *parts[pi].hi));
+      }
+      vals = std::move(next);
+    }
+    for (const Rational& v : vals) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    return Interval{lo, hi, lo_strict, hi_strict};   // strict conservador: mantido do 1o fator
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto e = ast_arg_at(expr, 1).try_rational();
+    if (!e) return Interval{};
+    const Interval base = interval_of(ast_arg_at(expr, 0), assumptions);
+    if (e->is_zero()) return Interval{Rational{1}, Rational{1}};
+    if (!e->is_integer() || !e->numerator().fits_long_long()) return Interval{};
+    const long long n = e->numerator().to_long_long();
+    if (n > 0) {
+      if (n % 2 == 0) {
+        if (base.lo && rat_pos(*base.lo)) return Interval{rat_pow_int(*base.lo, n), base.hi ? rat_pow_int(*base.hi, n) : std::nullopt, base.lo_strict, base.hi_strict};
+        if (base.hi && rat_neg(*base.hi)) return Interval{rat_pow_int(*base.hi, n), base.lo ? rat_pow_int(*base.lo, n) : std::nullopt, base.hi_strict, base.lo_strict};
+        if (base.lo && base.hi && interval_includes_zero(base)) {
+          const auto lo_p = rat_pow_int(*base.lo, n); const auto hi_p = rat_pow_int(*base.hi, n);
+          if (lo_p && hi_p) return Interval{Rational{0}, std::max(*lo_p, *hi_p)};
+          return Interval{};
+        }
+        return Interval{};
+      }
+      return Interval{base.lo ? rat_pow_int(*base.lo, n) : std::nullopt,
+                      base.hi ? rat_pow_int(*base.hi, n) : std::nullopt, base.lo_strict, base.hi_strict};
+    }
+    // expoente negativo: exige base afastada de zero nos dois lados.
+    if (!base.lo || !base.hi) return Interval{};
+    if (interval_includes_zero(base)) return Interval{};
+    const auto lo_p = rat_pow_int(*base.lo, n); const auto hi_p = rat_pow_int(*base.hi, n);
+    if (!lo_p || !hi_p) return Interval{};
+    return Interval{std::min(*lo_p, *hi_p), std::max(*lo_p, *hi_p), base.lo_strict, base.hi_strict};
+  }
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
+    switch (expr.fn_kind()) {
+      case FnKind::Sin: case FnKind::Cos: case FnKind::ArcSin: case FnKind::ArcCos:
+        return Interval{Rational{-1}, Rational{1}};
+      case FnKind::Exp: return Interval{Rational{0}, std::nullopt, true, false};
+      case FnKind::Cosh: return Interval{Rational{1}, std::nullopt};
+      case FnKind::Tanh: return Interval{Rational{-1}, Rational{1}, true, true};
+      case FnKind::ArcTan: return Interval{Rational{-2}, Rational{2}};
+      case FnKind::Abs: {
+        const Interval arg = interval_of(ast_arg_at(expr, 0), assumptions);
+        if (!arg.lo || !arg.hi) return Interval{Rational{0}, std::nullopt};
+        const Rational alo = rat_neg(*arg.lo) ? canon_rat_neg(*arg.lo) : *arg.lo;
+        const Rational ahi = rat_neg(*arg.hi) ? canon_rat_neg(*arg.hi) : *arg.hi;
+        if (interval_includes_zero(arg)) return Interval{Rational{0}, std::max(alo, ahi)};
+        return Interval{std::min(alo, ahi), std::max(alo, ahi)};
+      }
+      default: break;
+    }
+  }
+  return Interval{};
+}
+
+bool is_zero_proved(const Expression& expr, const Assumptions& assumptions) {
+  if (const auto r = expr.try_rational()) return r->is_zero();
+  const Interval iv = interval_of(expr, assumptions);
+  return iv.lo && iv.hi && iv.lo->is_zero() && iv.hi->is_zero();
+}
+
+}  // namespace
+
+TruthValue prove(const Expression& expr, Property prop, const Assumptions& assumptions) {
+  if (expr.is_null()) return prop == Property::Defined ? TruthValue::False : TruthValue::Unknown;
+  if (const auto r = expr.try_rational()) {
+    switch (prop) {
+      case Property::Positive: return r->sign() > 0 ? TruthValue::True : (r->sign() <= 0 ? TruthValue::False : TruthValue::Unknown);
+      case Property::Negative: return r->sign() < 0 ? TruthValue::True : TruthValue::False;
+      case Property::NonNegative: return !r->is_negative() ? TruthValue::True : TruthValue::False;
+      case Property::NonPositive: return !rat_pos(*r) ? TruthValue::True : TruthValue::False;
+      case Property::NonZero: return r->is_zero() ? TruthValue::False : TruthValue::True;
+      case Property::Real: return TruthValue::True;
+      case Property::Integer: return r->is_integer() ? TruthValue::True : TruthValue::False;
+      case Property::Defined: return TruthValue::True;
+    }
+  }
+  if (expr.type() == identity_of(AtomicNodeType::Constant)) {
+    if (is_constant_named(expr, "pi") || is_constant_named(expr, "e")) {
+      switch (prop) {
+        case Property::Positive: case Property::NonNegative: case Property::NonZero: case Property::Real: case Property::Defined: return TruthValue::True;
+        case Property::Negative: case Property::NonPositive: case Property::Integer: return TruthValue::False;
+      }
+    }
+    if (prop == Property::Real || prop == Property::Integer) return TruthValue::Unknown;
+  }
+  if (is_complex_number(expr) && (prop == Property::Real || prop == Property::Integer))
+    return TruthValue::False;
+  switch (prop) {
+    case Property::Positive: {
+      if (assumptions.has_positive(expr)) return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all_pos = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_pos; ++i)
+          all_pos = prove(ast_arg_at(expr, i), Property::Positive, assumptions) == TruthValue::True;
+        if (all_pos) return TruthValue::True;
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        const auto e = ast_arg_at(expr, 1).try_rational();
+        if (e && e->is_integer() && e->numerator().fits_long_long()) {
+          const long long n = e->numerator().to_long_long();
+          if (n > 0 && n % 2 == 0 && prove(ast_arg_at(expr, 0), Property::NonZero, assumptions) == TruthValue::True)
+            return TruthValue::True;
+          if (n > 0 && prove(ast_arg_at(expr, 0), Property::Positive, assumptions) == TruthValue::True)
+            return TruthValue::True;
+        }
+      }
+      if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1 &&
+          prove(ast_arg_at(expr, 0), Property::NonZero, assumptions) == TruthValue::True)
+        return TruthValue::True;
+      // linear + sqrt(quad): quad - linear^2 constante > 0 => sqrt(quad) > |linear|.
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) == 2) {
+        for (int order = 0; order < 2; ++order) {
+          const Expression& pow_term = ast_arg_at(expr, static_cast<std::size_t>(order));
+          const Expression& lin_term = ast_arg_at(expr, static_cast<std::size_t>(1 - order));
+          if (pow_term.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(pow_term) != 2) continue;
+          const auto half = ast_arg_at(pow_term, 1).try_rational();
+          if (!half || *half != Rational{1, 2}) continue;
+          const auto qc = quadratic_coeffs(ast_arg_at(pow_term, 0));
+          const auto lc = quadratic_coeffs(lin_term);
+          if (!qc || !lc || !(*lc)[2].is_zero()) continue;   // linear: A == 0
+          const Rational diff_a = canon_rat_sub((*qc)[2], canon_rat_mul((*lc)[1], (*lc)[1]));
+          const Rational diff_b = canon_rat_sub((*qc)[1], canon_rat_mul(Rational{2}, canon_rat_mul((*lc)[0], (*lc)[1])));
+          const Rational diff_c = canon_rat_sub((*qc)[0], canon_rat_mul((*lc)[0], (*lc)[0]));
+          if (diff_a.is_zero() && diff_b.is_zero() && diff_c.sign() > 0) return TruthValue::True;
+        }
+      }
+      const Interval iv = interval_of(expr, assumptions);
+      if (interval_above_zero(iv)) return TruthValue::True;
+      if (iv.hi && (rat_neg(*iv.hi) || iv.hi->is_zero())) return TruthValue::False;
+      return TruthValue::Unknown;
+    }
+    case Property::Negative: {
+      if (assumptions.has_negative(expr)) return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        int negs = 0; bool rest_pos = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+          const auto v = prove(ast_arg_at(expr, i), Property::Negative, assumptions);
+          if (v == TruthValue::True) ++negs;
+          else if (prove(ast_arg_at(expr, i), Property::Positive, assumptions) != TruthValue::True) rest_pos = false;
+        }
+        if (negs == 1 && rest_pos) return TruthValue::True;
+      }
+      const Interval iv = interval_of(expr, assumptions);
+      if (interval_below_zero(iv)) return TruthValue::True;
+      if (iv.lo && rat_pos(*iv.lo)) return TruthValue::False;
+      return TruthValue::Unknown;
+    }
+    case Property::NonNegative: {
+      if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all_nn = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_nn; ++i)
+          all_nn = prove(ast_arg_at(expr, i), Property::NonNegative, assumptions) == TruthValue::True;
+        if (all_nn) return TruthValue::True;
+        int negs = 0; bool rest_np = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+          if (prove(ast_arg_at(expr, i), Property::Negative, assumptions) == TruthValue::True) ++negs;
+          else if (prove(ast_arg_at(expr, i), Property::NonPositive, assumptions) != TruthValue::True) rest_np = false;
+        }
+        if (negs == 1 && rest_np) return TruthValue::True;
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        const auto e = ast_arg_at(expr, 1).try_rational();
+        if (e && e->is_integer() && e->numerator().fits_long_long()) {
+          const long long n = e->numerator().to_long_long();
+          if (n > 0 && n % 2 == 0) return TruthValue::True;
+        }
+      }
+      const Interval iv = interval_of(expr, assumptions);
+      if (iv.lo && !rat_neg(*iv.lo)) return TruthValue::True;
+      if (iv.hi && (rat_neg(*iv.hi) || (iv.hi->is_zero() && iv.hi_strict))) return TruthValue::False;
+      return TruthValue::Unknown;
+    }
+    case Property::NonPositive: {
+      if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all_np = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_np; ++i)
+          all_np = prove(ast_arg_at(expr, i), Property::NonPositive, assumptions) == TruthValue::True;
+        if (all_np) return TruthValue::True;
+        int negs = 0; bool rest_nn = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+          if (prove(ast_arg_at(expr, i), Property::Negative, assumptions) == TruthValue::True) ++negs;
+          else if (prove(ast_arg_at(expr, i), Property::NonNegative, assumptions) != TruthValue::True) rest_nn = false;
+        }
+        if (negs == 1 && rest_nn) return TruthValue::True;
+      }
+      const Interval iv = interval_of(expr, assumptions);
+      if (iv.hi && !rat_pos(*iv.hi)) return TruthValue::True;
+      if (iv.lo && rat_pos(*iv.lo)) return TruthValue::False;
+      return TruthValue::Unknown;
+    }
+    case Property::NonZero: {
+      if (assumptions.has_nonzero(expr)) return TruthValue::True;
+      if (prove(expr, Property::Positive, assumptions) == TruthValue::True ||
+          prove(expr, Property::Negative, assumptions) == TruthValue::True) return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all_nz = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_nz; ++i)
+          all_nz = prove(ast_arg_at(expr, i), Property::NonZero, assumptions) == TruthValue::True;
+        if (all_nz) return TruthValue::True;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+          if (is_zero_proved(ast_arg_at(expr, i), assumptions)) return TruthValue::False;
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        if (ast_arg_at(expr, 1).try_rational() &&
+            prove(ast_arg_at(expr, 0), Property::NonZero, assumptions) == TruthValue::True) return TruthValue::True;
+      }
+      if (expr.type() == identity_of(FunctionalNodeType::Fn) &&
+          (expr.fn_kind() == FnKind::Exp || expr.fn_kind() == FnKind::Cosh)) return TruthValue::True;
+      if (is_zero_proved(expr, assumptions)) return TruthValue::False;
+      return TruthValue::Unknown;
+    }
+    case Property::Real: {
+      if (assumptions.has_real(expr) || assumptions.has_integer(expr) || assumptions.has_positive(expr) ||
+          assumptions.has_negative(expr)) return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all = ast_arg_count(expr) > 0; bool any_false = false;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+          const auto v = prove(ast_arg_at(expr, i), Property::Real, assumptions);
+          if (v != TruthValue::True) all = false;
+          if (v == TruthValue::False) any_false = true;
+        }
+        return all ? TruthValue::True : (any_false ? TruthValue::False : TruthValue::Unknown);
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        const auto e = ast_arg_at(expr, 1).try_rational();
+        if (e && e->is_integer() && prove(ast_arg_at(expr, 0), Property::Real, assumptions) == TruthValue::True)
+          return TruthValue::True;
+        if (e && prove(ast_arg_at(expr, 0), Property::Positive, assumptions) == TruthValue::True)
+          return TruthValue::True;
+        return TruthValue::Unknown;
+      }
+      if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
+        const auto arg = ast_arg_at(expr, 0);
+        switch (expr.fn_kind()) {
+          case FnKind::Sin: case FnKind::Cos: case FnKind::Tan: case FnKind::Exp: case FnKind::Sinh:
+          case FnKind::Cosh: case FnKind::Tanh: case FnKind::ArcSin: case FnKind::ArcCos: case FnKind::ArcTan:
+          case FnKind::Abs: case FnKind::Sign:
+            return prove(arg, Property::Real, assumptions);
+          case FnKind::Log:
+            return prove(arg, Property::Positive, assumptions) == TruthValue::True ? TruthValue::True : TruthValue::Unknown;
+          default: break;
+        }
+      }
+      return TruthValue::Unknown;
+    }
+    case Property::Integer: {
+      if (assumptions.has_integer(expr)) return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all = ast_arg_count(expr) > 0; bool any_false = false;
+        for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+          const auto v = prove(ast_arg_at(expr, i), Property::Integer, assumptions);
+          if (v != TruthValue::True) all = false;
+          if (v == TruthValue::False) any_false = true;
+        }
+        return all ? TruthValue::True : (any_false ? TruthValue::False : TruthValue::Unknown);
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        const auto e = ast_arg_at(expr, 1).try_rational();
+        if (e && e->is_integer() && prove(ast_arg_at(expr, 0), Property::Integer, assumptions) == TruthValue::True)
+          return TruthValue::True;
+      }
+      return TruthValue::Unknown;
+    }
+    case Property::Defined: {
+      if (expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant))
+        return TruthValue::True;
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+        bool all = ast_arg_count(expr) > 0;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all; ++i)
+          all = prove(ast_arg_at(expr, i), Property::Defined, assumptions) == TruthValue::True;
+        return all ? TruthValue::True : TruthValue::Unknown;
+      }
+      if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+        const auto e = ast_arg_at(expr, 1).try_rational();
+        const auto base = ast_arg_at(expr, 0);
+        if (e && e->is_negative() && prove(base, Property::NonZero, assumptions) == TruthValue::True) return TruthValue::True;
+        if (e && e->is_negative() && is_zero_proved(base, assumptions)) return TruthValue::False;
+        if (e && !e->is_negative() && !e->is_zero() && prove(base, Property::Defined, assumptions) == TruthValue::True) return TruthValue::True;
+        if (e && e->is_zero() && is_zero_proved(base, assumptions)) return TruthValue::False;  // 0^0
+        return TruthValue::Unknown;
+      }
+      if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
+        const auto arg = ast_arg_at(expr, 0);
+        if (prove(arg, Property::Defined, assumptions) != TruthValue::True) return TruthValue::Unknown;
+        switch (expr.fn_kind()) {
+          case FnKind::Log:
+            if (prove(arg, Property::Positive, assumptions) == TruthValue::True) return TruthValue::True;
+            if (prove(arg, Property::Negative, assumptions) == TruthValue::True || is_zero_proved(arg, assumptions)) return TruthValue::False;
+            return TruthValue::Unknown;
+          case FnKind::Sin: case FnKind::Cos: case FnKind::Tan: case FnKind::Exp: case FnKind::Sinh:
+          case FnKind::Cosh: case FnKind::Tanh: case FnKind::Abs: case FnKind::ArcSin: case FnKind::ArcCos:
+          case FnKind::ArcTan: case FnKind::Sign:
+            return TruthValue::True;
+          default: break;
+        }
+      }
+      return TruthValue::Unknown;
+    }
+  }
+  return TruthValue::Unknown;
+}
+
+const char* property_name(Property prop) {
+  switch (prop) {
+    case Property::Positive: return "positive";
+    case Property::Negative: return "negative";
+    case Property::NonNegative: return "nonnegative";
+    case Property::NonPositive: return "nonpositive";
+    case Property::NonZero: return "nonzero";
+    case Property::Real: return "real";
+    case Property::Integer: return "integer";
+    case Property::Defined: return "defined";
+  }
+  return "?";
+}
+
 bool Assumptions::has_equal(const Expression& lhs, const Expression& rhs) const {
   return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
     return a.kind == PredicateKind::Equal && expr_equal(a.lhs, lhs) &&
@@ -214,6 +772,8 @@ SYMMATH_PREDICATE(imaginary, PredicateKind::Imaginary)
 SYMMATH_PREDICATE(integer, PredicateKind::Integer)
 SYMMATH_PREDICATE(positive, PredicateKind::Positive)
 SYMMATH_PREDICATE(nonzero, PredicateKind::Nonzero)
+SYMMATH_PREDICATE(negative, PredicateKind::Negative)
+SYMMATH_PREDICATE(nonnegative, PredicateKind::Nonnegative)
 /**
  * @details Fabrica uma hipótese de paridade para uma função abstrata.
  * @param kind Even ou Odd.
@@ -358,6 +918,207 @@ const char* condition_policy_name(ConditionPolicy policy) {
     case ConditionPolicy::RejectConditional: return "reject-conditional";
   }
   return "?";
+}
+
+// ===== Simplificador genérico de predicados [PRED-SIMPL] ===================================
+// Implementação de simplify_conditions(). Convenções: "true" = item omitido;
+// "false" = SimplifiedConditions::unsatisfiable (a coleção original é preservada
+// pelos sítios de publicação — ver integrate.cpp/ode_exact.cpp). Só equivalências
+// reais; sujeito nulo ou fora das formas volta verbatim (fail-closed).
+namespace {
+
+bool is_fn_of(const Expression& e, FnKind kind, std::size_t arity) {
+  return !e.is_null() && e.type() == identity_of(FunctionalNodeType::Fn) &&
+         e.fn_kind() == kind && e.args().size() == arity;
+}
+bool is_pow_of(const Expression& e, Expression* base, Expression* exponent) {
+  if (e.is_null() || e.type() != identity_of(AlgebraicNodeType::Pow)) return false;
+  const auto args = e.args();
+  if (args.size() != 2u) return false;
+  if (base) *base = args[0];
+  if (exponent) *exponent = args[1];
+  return true;
+}
+bool is_positive_even_integer(const Rational& r) {
+  if (!r.is_integer() || r.sign() <= 0) return false;
+  const auto numerator = r.numerator();
+  return numerator.fits_long_long() && (numerator.to_long_long() % 2LL == 0LL);
+}
+bool same_assumption(const Assumption& a, const Assumption& b) {
+  return a.kind == b.kind && expr_equal(a.subject, b.subject) && expr_equal(a.lhs, b.lhs) &&
+         expr_equal(a.rhs, b.rhs);
+}
+
+struct ItemRewrite {
+  bool unsatisfiable = false;
+  std::vector<Assumption> items;  // vazia quando a regra prova "true"
+};
+
+// Reescreve UM item; recursão apenas sobre sujeitos estritamente menores
+// (base de Abs/Pow, fatores de Mul), logo termina. Itens decidíveis em
+// racionais são avaliados: true sai, false é unsatisfiable.
+ItemRewrite expand_item(const Assumption& item) {
+  using Kind = PredicateKind;
+  auto keep = [&]() { return ItemRewrite{false, {item}}; };
+  auto drop_true = [&]() { return ItemRewrite{false, {}}; };
+  auto make_unary = [&](Kind kind, const Expression& subject) { return ItemRewrite{false, {Assumption{kind, subject, Expression(), Expression()}}}; };
+  switch (item.kind) {
+    case Kind::Positive:
+    case Kind::Nonnegative:
+    case Kind::Negative:
+    case Kind::Nonzero: {
+      const Expression subject = item.subject;
+      if (subject.is_null()) return keep();
+      if (const auto literal = subject.try_rational()) {
+        bool value = false;
+        switch (item.kind) {
+          case Kind::Positive: value = literal->sign() > 0; break;
+          case Kind::Nonnegative: value = !literal->is_negative(); break;
+          case Kind::Negative: value = literal->is_negative(); break;
+          case Kind::Nonzero: value = !literal->is_zero(); break;
+          default: break;
+        }
+        return ItemRewrite{!value, {}};  // true => drop; false => unsatisfiable
+      }
+      if (item.kind == Kind::Nonzero) {
+        Expression inner, exponent;
+        if (is_fn_of(subject, FnKind::Exp, 1u)) return drop_true();
+        if (is_fn_of(subject, FnKind::Abs, 1u)) return expand_item(nonzero(subject.args().front()));
+        if (is_pow_of(subject, &inner, &exponent)) {
+          if (const auto exp = exponent.try_rational(); exp && !exp->is_zero())
+            return expand_item(nonzero(inner));
+        }
+        if (subject.type() == identity_of(AlgebraicNodeType::Mul)) {
+          ItemRewrite out;
+          for (const Expression& factor : subject.args()) {
+            const ItemRewrite part = expand_item(nonzero(factor));
+            if (part.unsatisfiable) return ItemRewrite{true, {}};
+            out.items.insert(out.items.end(), part.items.begin(), part.items.end());
+          }
+          return out;
+        }
+        return keep();
+      }
+      if (item.kind == Kind::Positive) {
+        if (is_fn_of(subject, FnKind::Abs, 1u)) return expand_item(nonzero(subject.args().front()));
+        if (is_fn_of(subject, FnKind::Exp, 1u)) return drop_true();
+        Expression base, exponent;
+        if (is_pow_of(subject, &base, &exponent)) {
+          if (const auto exp = exponent.try_rational(); exp && is_positive_even_integer(*exp))
+            return expand_item(nonzero(base));
+        }
+        return keep();
+      }
+      if (item.kind == Kind::Nonnegative) {
+        if (is_fn_of(subject, FnKind::Abs, 1u) || is_fn_of(subject, FnKind::Exp, 1u)) return drop_true();
+        Expression base, exponent;
+        if (is_pow_of(subject, &base, &exponent)) {
+          if (const auto exp = exponent.try_rational(); exp && is_positive_even_integer(*exp))
+            return drop_true();
+        }
+        return keep();
+      }
+      return keep();  // Negative: sem regra estrutural na tabela
+    }
+    case Kind::Greater:
+    case Kind::Less:
+    case Kind::Equal: {
+      const auto lhs = item.lhs.try_rational();
+      const auto rhs = item.rhs.try_rational();
+      if (lhs && rhs) {
+        bool value = false;
+        if (item.kind == Kind::Greater) value = *lhs > *rhs;
+        else if (item.kind == Kind::Less) value = *lhs < *rhs;
+        else value = *lhs == *rhs;
+        return ItemRewrite{!value, {}};
+      }
+      return keep();
+    }
+    default:
+      return keep();
+  }
+}
+
+bool is_positive_like(const Assumption& a, const Expression& subject) {
+  if (a.kind == PredicateKind::Positive && !a.subject.is_null() && expr_equal(a.subject, subject))
+    return true;
+  if (a.kind == PredicateKind::Greater && !a.lhs.is_null() && expr_equal(a.lhs, subject))
+    if (const auto bound = a.rhs.try_rational()) return bound->is_zero();
+  return false;
+}
+bool is_negative_like(const Assumption& a, const Expression& subject) {
+  if (a.kind == PredicateKind::Negative && !a.subject.is_null() && expr_equal(a.subject, subject))
+    return true;
+  if (a.kind == PredicateKind::Less && !a.lhs.is_null() && expr_equal(a.lhs, subject))
+    if (const auto bound = a.rhs.try_rational()) return bound->is_zero();
+  return false;
+}
+}  // namespace
+
+SimplifiedConditions simplify_conditions(const Assumptions& conditions) {
+  std::vector<Assumption> items;
+  for (const Assumption& item : conditions.items()) {
+    const ItemRewrite rewritten = expand_item(item);
+    if (rewritten.unsatisfiable) return SimplifiedConditions{true, Assumptions{}};
+    items.insert(items.end(), rewritten.items.begin(), rewritten.items.end());
+  }
+  // Contradição de sinal no mesmo sujeito: positive && negative (incl. encodings
+  // greater/less com 0). Conjunção falsa — reportada, nunca reescrita em vazio.
+  for (const Assumption& candidate : items) {
+    if (candidate.subject.is_null() && candidate.lhs.is_null()) continue;
+    const Expression subject = !candidate.subject.is_null() ? candidate.subject : candidate.lhs;
+    bool has_positive = false, has_negative = false;
+    for (const Assumption& other : items) {
+      has_positive = has_positive || is_positive_like(other, subject);
+      has_negative = has_negative || is_negative_like(other, subject);
+    }
+    if (has_positive && has_negative) return SimplifiedConditions{true, Assumptions{}};
+  }
+  // nonnegative(x) && nonzero(x) -> positive(x) (antes de positive&&nonzero:
+  // a promoção cria o positivo que depois remove o nonzero).
+  {
+    std::vector<Assumption> promoted;
+    for (const Assumption& item : items) {
+      if (item.kind != PredicateKind::Nonnegative || item.subject.is_null()) {
+        promoted.push_back(item);
+        continue;
+      }
+      bool has_nonzero = false;
+      for (const Assumption& other : items)
+        if (other.kind == PredicateKind::Nonzero && expr_equal(other.subject, item.subject))
+          has_nonzero = true;
+      if (has_nonzero) {
+        Assumption upgraded = item;
+        upgraded.kind = PredicateKind::Positive;
+        promoted.push_back(upgraded);
+      } else {
+        promoted.push_back(item);
+      }
+    }
+    items = std::move(promoted);
+  }
+  // positive(x) cobre nonzero(x) e nonnegative(x) no mesmo sujeito; dedup.
+  std::vector<Assumption> kept;
+  for (const Assumption& item : items) {
+    if (item.kind == PredicateKind::Nonzero && !item.subject.is_null()) {
+      bool covered = false;
+      for (const Assumption& other : items)
+        if (is_positive_like(other, item.subject)) covered = true;
+      if (covered) continue;
+    }
+    if (item.kind == PredicateKind::Nonnegative && !item.subject.is_null()) {
+      bool covered = false;
+      for (const Assumption& other : items)
+        if (other.kind == PredicateKind::Positive && expr_equal(other.subject, item.subject))
+          covered = true;
+      if (covered) continue;
+    }
+    bool duplicate = false;
+    for (const Assumption& seen : kept)
+      if (same_assumption(seen, item)) duplicate = true;
+    if (!duplicate) kept.push_back(item);
+  }
+  return SimplifiedConditions{false, Assumptions(std::move(kept))};
 }
 
 // --- construtores inline extraídos do header (declarações ficam no .hpp) ---

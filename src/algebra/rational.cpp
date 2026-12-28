@@ -531,6 +531,9 @@ GuardedExpression cancel_with_domain(const Expression& expression) {
   for (const Expression& denominator : denominators)
     if (!already_condioned(guarded.conditions, denominator))
       guarded.conditions = guarded.conditions.with(nonzero_of(denominator));
+  // [PRED-SIMPL] Publicação simplificada (unsatisfiable preserva o original).
+  const SimplifiedConditions simplified = simplify_conditions(guarded.conditions);
+  if (!simplified.unsatisfiable) guarded.conditions = simplified.conditions;
   return guarded;
 }
 

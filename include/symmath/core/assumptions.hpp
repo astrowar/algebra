@@ -40,7 +40,15 @@ enum class PredicateKind { Real, Integer, Positive, Nonzero, Greater, Less, Equa
                            FunctionOf,
                            // [C-F05] APPEND-ONLY (valores 0..13 estáveis). Reticulado: Integer/Positive/Real
                            // ⇒ Complex; Complex não implica Real.
-                           Complex, Imaginary };
+                           Complex, Imaginary,
+                           // [PRED-SIMPL] APPEND-ONLY (valores 0..15 estáveis). Predicados de sinal
+                           // unários que faltavam no vocabulário (negative/nonnegative viviam só como
+                           // Less(x,0)/Greater(x,0)): Negative(x) é x < 0, Nonnegative(x) é x >= 0.
+                           // `negative()`/`nonnegative()` são as fábricas; has_negative()/has_nonnegative()
+                           // reconhecem também as encodings Less/Greater existentes. Nenhum outro
+                           // consumidor muda: switches por kind ganham os dois casos (default/UNREACHABLE
+                           // nos restantes, como Complex/Imaginary já faziam).
+                           Negative, Nonnegative };
 
 /**
  * @details Retorna o nome diagnóstico de um PredicateKind.
@@ -191,6 +199,13 @@ class Assumptions {
    * @return true quando has_positive(x) é true.
    */
   SYMMATH_API bool implies_positive(const Expression& x) const;
+  /**
+   * @details Testa se x foi declarado não-negativo (x >= 0).
+   * @param x Expressão consultada.
+   * @return true por declaração Nonnegative, por positividade (has_positive), por
+   * greater(x, c) com c racional não-negativo, ou por literal racional não-negativo.
+   */
+  SYMMATH_API bool has_nonnegative(const Expression& x) const;
 
 
  private:
@@ -242,6 +257,18 @@ SYMMATH_API Assumption positive(const Expression& x);
  * @param x Expressão declarada não nula.
  */
 SYMMATH_API Assumption nonzero(const Expression& x);
+/**
+ * @details Cria a hipótese de que x é negativo (x < 0) [PRED-SIMPL].
+ * @param x Expressão declarada negativa.
+ * @note Equivalência estrutural com less(x, 0): has_negative() reconhece as duas
+ * encodings; simplify_conditions() trata as duas como negativa.
+ */
+SYMMATH_API Assumption negative(const Expression& x);
+/**
+ * @details Cria a hipótese de que x é não-negativo (x >= 0) [PRED-SIMPL].
+ * @param x Expressão declarada não-negativa.
+ */
+SYMMATH_API Assumption nonnegative(const Expression& x);
 /**
  * @details Cria a hipótese de paridade par para uma função abstrata.
  * @param f Função declarada par.
@@ -317,6 +344,65 @@ SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);
  * @param items Hipóteses iniciais.
  */
 SYMMATH_API Assumptions assumptions(std::initializer_list<Assumption> items);
+
+// ===== Simplificador genérico de predicados [PRED-SIMPL] =====================================
+// `simplify_conditions` reescreve uma coleção de hipóteses PUBLICAÇÃO (Assumptions de
+// resultados) em forma canônica, preservando o domínio: cada regra é uma equivalência
+// sobre expressões reais, nunca um descarte silencioso. Regras unárias:
+//   nonzero(abs(x)) -> nonzero(x)          nonzero(x^e) -> nonzero(x)  (e racional != 0)
+//   positive(abs(x)) -> nonzero(x)         positive(x^(2k)) -> nonzero(x) (k inteiro > 0)
+//   nonnegative(x^(2k)) -> true            positive(exp(x)) -> true
+//   nonzero(exp(x)) -> true                nonnegative(abs(x)/exp(x)) -> true
+//   nonzero(a*b) -> nonzero(a) && nonzero(b)  (fatores racionais decididos: != 0 sai, 0 é falso)
+// Regras de conjunto (mesmo sujeito):
+//   positive(x) && nonzero(x) -> positive(x);  nonnegative(x) && nonzero(x) -> positive(x)
+//   positive(x) && negative(x) -> false  (negative = Negative ou less(x, 0); idem
+//   greater(x, 0) contra less(x, 0)); itens duplicados colapsam para o primeiro.
+// "true" é a ausência do item (conjunção sem aquele predicado); "false" é reportado
+// como `unsatisfiable` — NUNCA como coleção vazia (vazia significa sem restrição).
+// Itens fora das regras (real/integer/greater/less/equal/function kinds, potências de
+// expoente par negativo ou ímpar, produtos sob positive, ...) voltam VERBATIM e na ordem.
+// Os chamadores que publicam Conditions usam `unsatisfiable` para preservar a coleção
+// original (sem reescrever uma conjunção contraditória em silêncio).
+struct SimplifiedConditions {
+  bool unsatisfiable = false;  // conjunção provadamente falsa (ex.: positive(x) && negative(x))
+  Assumptions conditions;      // forma simplificada; vazia apenas quando tudo era tautologia
+};
+/**
+ * @details Simplifica uma coleção de hipóteses de publicação preservando domínio.
+ * @param conditions Coleção a simplificar.
+ * @return Forma simplificada, ou `unsatisfiable=true` (conditions ignorada) quando a
+ * conjunção é provadamente falsa. Entrada vazia devolve vazia, satisfiável.
+ * @note Pura e imutável: o chamador original permanece intacto (mesma disciplina de
+ * `with()`/`conjunction()`). Só regras reais do cabeçalho acima; nada de inferência
+ * além das equivalências listadas.
+ */
+SYMMATH_API SimplifiedConditions simplify_conditions(const Assumptions& conditions);
+
+// ===== Inferencia de propriedades (prove) ====================================================
+// Veredito tri-estado de prova conservadora: True = provado; False = provado que a
+// propriedade NAO vale; Unknown = nao provado (nunca significa negativo). O motor
+// cobre literais, potencias (x^2 nao-negativo; positivo sse base nao-nula provada),
+// somas/produtos por intervalos racionais (sin/cos em [-1,1], exp/cosh > 0,
+// sin^2+cos^2 = 1, quadratica de discriminante < 0), Abs e consulta de
+// `Assumptions`. Convenção: intervalos de sin/cos e potencias pares sao os do
+// ramo real (o dominio das primitivas de `integrate`); fora dessas provas
+// devolve Unknown — nunca palpite.
+enum class TruthValue { False, True, Unknown };
+
+enum class Property { Positive, Negative, NonNegative, NonPositive, NonZero, Real, Integer, Defined };
+
+/**
+ * @details Prova (ou refuta) uma propriedade de `expr` sob `assumptions`.
+ * @param expr Expressao examinada.
+ * @param prop Propriedade procurada.
+ * @param assumptions Hipoteses do chamador (lookup direto + limites greater/less).
+ * @return True quando provada, False quando provada falsa, Unknown quando nao provado.
+ */
+SYMMATH_API TruthValue prove(const Expression& expr, Property prop,
+                             const Assumptions& assumptions = Assumptions{});
+/** @details Nome diagnostico de uma Property; "?" fora do enum. */
+SYMMATH_API const char* property_name(Property prop);
 
 // Politica de geracao de condicoes (GenerateConditions do Wolfram): tri-estado, usado por
 // integrate e limit. Vive aqui porque condicionas sao hipoteses, nao detalhe de um modulo.

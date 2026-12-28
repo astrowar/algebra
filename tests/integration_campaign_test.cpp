@@ -25,6 +25,7 @@
 #include <symmath/algebra/simplify.hpp>
 #include <symmath/calculus/differentiate.hpp>
 #include <symmath/calculus/integrate.hpp>
+#include <symmath/solver/ode_exact.hpp>
 
 // Precedente da casa (tests/calculus_pole_audit_test.cpp consome "calculus/integ_radical.hpp"):
 // suítes podem usar a mecânica interna de verificação do módulo calculus.
@@ -410,21 +411,21 @@ void campanha_trig_passa() {
 
 void campanha_trig_bugs() {
   group("campanha_trig_bugs");
-  // [BUG-INT-16] trig014 — sec/csc basicas (formulas de log classicas G&R 2.4xx)
-  // GT normalizado (WolframScript): -Log[Cos[x/2] - Sin[x/2]] + Log[Cos[x/2] + Sin[x/2]]
+  // [BUG-INT-16] trig014 — sec: FIXADO por make_log_abs (log|sec+tan| via f'/f).
   {
     const IntegrationResult r = integrar("1/cos(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-16] trig014: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-16] trig014: 1/cos(x) FECHA (sec via make_log_abs)");
+    check(residuo_provado("1/cos(x)"),
+          "[BUG-INT-16] trig014: prova de resíduo d/dx(F)-sec x≡0");
   }
-  // [BUG-INT-17] trig015 — sec/csc basicas (formulas de log classicas G&R 2.4xx)
-  // GT normalizado (WolframScript): -Log[Cos[x/2]] + Log[Sin[x/2]]
+  // [BUG-INT-17] trig015 — csc: FIXADO por make_log_abs (log|csc-cot| via f'/f).
   {
     const IntegrationResult r = integrar("1/sin(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-17] trig015: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-17] trig015: 1/sin(x) FECHA (csc via make_log_abs)");
+    check(residuo_provado("1/sin(x)"),
+          "[BUG-INT-17] trig015: prova de resíduo d/dx(F)-csc x≡0");
   }
   // [BUG-INT-18] trig018 — FIXADO (campanha-int grupo 3; RE-FECHADO pela arquitetura-int §3 do
   // dono): ∫csc² sai pela COMPLETUDÃO DA FAMÍLIA de recíprocos ao quadrado na row_sech_squared
@@ -468,13 +469,13 @@ void campanha_trig_bugs() {
           r.failure == FailureKind::NotSupported,
         "[BUG-INT-21] trig033: recusa ATUAL documentada (pin de caracterizacao da campanha)");
   }
-  // [BUG-INT-22] trig034 — 1/(sen.cos) = log(tan x) — classico
-  // GT normalizado (WolframScript): -Log[Cos[x]] + Log[Sin[x]]
+  // [BUG-INT-22] trig034 — 1/(sen.cos) = log(tan x) — classico. FIXADO por make_log_abs.
   {
     const IntegrationResult r = integrar("1/(sin(x)*cos(x))");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-22] trig034: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-22] trig034: 1/(sin(x)cos(x)) FECHA (log|tan| via make_log_abs)");
+    check(residuo_provado("1/(sin(x)*cos(x))"),
+          "[BUG-INT-22] trig034: prova de resíduo d/dx(F)-1/(sin·cos)≡0");
   }
   // [BUG-INT-23] trig036 — produto de angles multiplos — produto-soma elementar
   // GT normalizado (WolframScript): Sin[x]/2 - Sin[3*x]/6
@@ -1131,9 +1132,11 @@ void campanha_fusao_row_repin()
   check_dump(primitiva("log(3*x+2)"),
              "add(add(mul(log(add(2,mul(3,x))),x),add(mul(-1,x),mul(2/3,log(abs(add(2/3,x)))))),C)",
              "fusao-trinceta/log004: forma pós-fusão (equivalente-até-constante provado; log|·|)");
+  // [PRED-SIMPL/make_log_abs] x^2-x+1 é provadamente positivo (discriminante < 0):
+  // o segundo log sai SEM Abs; o primeiro (x+1, com zero real) mantém log|·|.
   check_dump(primitiva("x^2/(x^3+1)"),
-             "add(add(mul(1/3,log(abs(add(1,x)))),mul(1/3,log(abs(add(1,mul(-1,x),pow(x,2)))))),C)",
-             "fusao-trinceta/rat038: forma pós-fusão por parciais (x³+1=(x+1)(x²−x+1); D(diff)=0 provado; log|·|)");
+             "add(add(mul(1/3,log(abs(add(1,x)))),mul(1/3,log(add(1,mul(-1,x),pow(x,2))))),C)",
+             "fusao-trinceta/rat038: forma pós-fusão por parciais (x³+1=(x+1)(x²−x+1); D(diff)=0 provado; log|·| só em x+1)");
 }
 
 // ---------------------------------------------------------------------------
@@ -1353,12 +1356,169 @@ void campanha_log_abs() {
         "simplify(2·sign(2x+1)·|2x+1|^(-1)) sob nonzero(2x+1): 2·(2x+1)^(-1)");
 }
 
+
+// Pins de make_log_abs/prove (lote de propriedade): Abs so sob nao-prova; log(f) sob
+// prova de positividade (intervalos sin/cos, quadratica disc<0, cosh/exp) e log(-f)
+// sob prova de negatividade (sin-2). Formas dump sao o contrato.
+void campanha_make_log_abs() {
+  group("campanha_make_log_abs");
+  const auto primitiva = [](const char* dsl) {
+    const IntegrationResult r = integrar(dsl);
+    return (r.resolved() && r.status == IntegrationStatus::Closed) ? r.value : Expression{};
+  };
+  check_dump(primitiva("tan(x)"), "add(mul(-1,log(abs(cos(x)))),C)",
+             "[make_log_abs] intg(tan)= -log(|cos x|)+C");
+  check_dump(primitiva("1/tan(x)"), "add(log(abs(sin(x))),C)",
+             "[make_log_abs] intg(cot)= log(|sin x|)+C");
+  check_dump(primitiva("1/cos(x)"), "add(log(abs(add(pow(cos(x),-1),tan(x)))),C)",
+             "[make_log_abs] intg(sec)= log(|sec+tan|)+C");
+  check_dump(primitiva("1/sin(x)"),
+             "add(log(abs(add(pow(sin(x),-1),mul(-1,cos(x),pow(sin(x),-1))))),C)",
+             "[make_log_abs] intg(csc)= log|csc-cot|+C");
+  check_dump(primitiva("tanh(x)"), "add(log(cosh(x)),C)",
+             "[make_log_abs] intg(tanh)= log(cosh x)+C (sem Abs: cosh>0 provado)");
+  check_dump(primitiva("1/tanh(x)"), "add(log(abs(sinh(x))),C)",
+             "[make_log_abs] intg(coth)= log(|sinh x|)+C");
+  check_dump(primitiva("2*x/(x^2+1)"), "add(log(add(1,pow(x,2))),C)",
+             "[make_log_abs] intg(2x/(x^2+1))= log(1+x^2)+C (sem Abs)");
+  check_dump(primitiva("2*x/(x^2-1)"),
+             "add(add(log(abs(add(-1,x))),log(abs(add(1,x)))),C)",
+             "[make_log_abs] intg(2x/(x^2-1)) mantem soma de log|.|");
+  check_dump(primitiva("cos(x)/(2+sin(x))"), "add(log(add(2,sin(x))),C)",
+             "[make_log_abs] intg(cos/(2+sin))= log(2+sin x)+C (sem Abs)");
+  check_dump(primitiva("cos(x)/(sin(x)-2)"), "add(log(add(2,mul(-1,sin(x)))),C)",
+             "[make_log_abs] intg(cos/(sin-2))= log(2-sin x)+C (negativo -> log(-f))");
+  check_dump(primitiva("1/(x*log(x))"), "add(log(abs(log(x))),C)",
+             "[make_log_abs] intg(1/(x log x))= log(|log x|)+C");
+  check_dump(primitiva("1/sqrt(x^2+1)"),
+             "add(log(add(x,pow(add(1,pow(x,2)),1/2))),C)",
+             "[make_log_abs] intg(1/sqrt(x^2+1)): log(x+sqrt(x^2+1))+C (sqrt(quad)>|linear|)");
+  // prove(): exemplos do motor (conservador: Unknown != negativo).
+  const Expression x = symbol("x");
+  check(prove(net::parse_expression("2+sin(x)"), Property::Positive, Assumptions{}) == TruthValue::True,
+        "[prove] 2+sin(x) Positive (sin em [-1,1])");
+  check(prove(net::parse_expression("1+sin(x)"), Property::NonNegative, Assumptions{}) == TruthValue::True,
+        "[prove] 1+sin(x) NonNegative");
+  check(prove(net::parse_expression("sin(x)-2"), Property::Negative, Assumptions{}) == TruthValue::True,
+        "[prove] sin(x)-2 Negative");
+  check(prove(make_pow(x, number(2)), Property::NonNegative, Assumptions{}) == TruthValue::True,
+        "[prove] x^2 NonNegative");
+  check(prove(make_pow(x, number(2)), Property::Positive, Assumptions{}) == TruthValue::Unknown,
+        "[prove] x^2 Positive sem nonzero(x) e Unknown (nao False)");
+  check(prove(make_pow(x, number(2)), Property::Positive, Assumptions{nonzero(x)}) == TruthValue::True,
+        "[prove] x^2 Positive sob nonzero(x)");
+  check(prove(net::parse_expression("sin(x)^2+cos(x)^2"), Property::Positive, Assumptions{}) == TruthValue::True,
+        "[prove] sin^2+cos^2 Positive (=1)");
+  check(prove(make_fn(FnKind::Cosh, {x}), Property::Positive, Assumptions{}) == TruthValue::True,
+        "[prove] cosh(x) Positive");
+  // dsolve: a primitiva de tan/sec entra na familia via integrate().
+  {
+    OdeSpec spec; spec.kind = OdeClass::DirectIntegrate; spec.order = 1;
+    spec.fx = tan(x); spec.variable = x;
+    const auto r = ode_solve_exact(spec);
+    check(r.residual_verified && format(r.family) == "add(mul(-1,log(abs(cos(x)))),C#1)",
+          "[make_log_abs] dsolve y'=tan(x) mostra log(|cos x|)");
+  }
+  {
+    OdeSpec spec; spec.kind = OdeClass::DirectIntegrate; spec.order = 1;
+    spec.fx = make_pow(cos(x), number(-1)); spec.variable = x;
+    const auto r = ode_solve_exact(spec);
+    check(r.residual_verified &&
+          format(r.family) == "add(log(abs(add(pow(cos(x),-1),tan(x)))),C#1)",
+          "[make_log_abs] dsolve y'=sec(x) mostra log(|sec+tan|)");
+  }
+}
+
+// --- Metamorphic integrator suite [PRED-SIMPL batch 21] -------------------------------------
+// Gera F(x) de uma família, constrói g = F'/F e exige: (1) integrate(g,x) fecha
+// e (2) a primitiva derivada volta a g pela disciplina vigente
+// (calc_detail::confirms_antiderivative, a mesma de residuo_provado) e (3) o
+// domínio publicado não é sobrerestrito: nenhum Log tem Abs em volta de um
+// argumento cuja positividade é PROVÁVEL por prove() (ex.: F=1+x^2 ->
+// log(1+x^2), nunca log(|1+x^2|)). Asserções estritas: família que falha
+// fica vermelha, nunca relaxada.
+bool metamorphic_has_redundant_abs(const Expression& e) {
+  if (e.is_null()) return false;
+  const auto args = e.args();  // copia local: referencia a temporario de args() nao sobrevive
+  if (e.type() == identity_of(FunctionalNodeType::Fn) && e.fn_kind() == FnKind::Log &&
+      args.size() == 1u) {
+    const Expression& arg = args.front();
+    const auto abs_args = arg.args();
+    if (arg.type() == identity_of(FunctionalNodeType::Fn) && arg.fn_kind() == FnKind::Abs &&
+        abs_args.size() == 1u &&
+        prove(abs_args.front(), Property::Positive, Assumptions{}) == TruthValue::True)
+      return true;
+  }
+  for (const Expression& child : args)
+    if (metamorphic_has_redundant_abs(child)) return true;
+  return false;
+}
+
+void metamorphic_case(const char* family, const Expression& f) {
+  const Expression x = symbol("x");
+  const std::string label = std::string("[metamorphic/") + family + "] F=" + format(f);
+  const Expression df = differentiate(f, x);
+  check(!df.is_null(), label + ": F' existe (premissa da derivação logarítmica)");
+  if (df.is_null()) return;
+  const Expression g = make_mul({df, make_pow(f, number(-1))});
+  const IntegrationResult r = integrate(g, x);
+  check(r.resolved() && r.status == IntegrationStatus::Closed,
+        label + ": integrate(F'/F,x) fecha (Closed)");
+  if (!r.resolved()) return;
+  check(calc_detail::confirms_antiderivative(g, r.value, x),
+        label + ": derivada da primitiva volta a F'/F (disciplina residuo_provado)");
+  check(!metamorphic_has_redundant_abs(r.value),
+        label + ": sem Abs redundante em volta de argumento provadamente positivo");
+}
+
+void campanha_metamorfica_log_derivativa() {
+  group("campanha_metamorfica_log_derivativa");
+  const Expression x = symbol("x");
+  const Expression x2 = make_pow(x, number(2));
+  const Expression one_plus_x2 = make_add({number(1), x2});
+  metamorphic_case("polynomial", make_add({x2, make_mul({number(2), x}), number(2)}));
+  metamorphic_case("polynomial", make_add({x, number(2)}));
+  metamorphic_case("rational", make_mul({make_add({x, number(1)}), make_pow(make_add({x, number(2)}), number(-1))}));
+  metamorphic_case("rational", make_mul({one_plus_x2, make_pow(make_add({x, number(2)}), number(-1))}));
+  metamorphic_case("rational", make_mul({make_add({x, number(1)}), make_pow(one_plus_x2, number(-1))}));
+  metamorphic_case("sin", make_fn(FnKind::Sin, {x}));
+  metamorphic_case("sin", make_fn(FnKind::Sin, {make_add({make_mul({number(2), x}), number(1)})}));
+  metamorphic_case("cos", make_fn(FnKind::Cos, {x}));
+  metamorphic_case("cos", make_fn(FnKind::Cos, {make_mul({number(2), x})}));
+  metamorphic_case("exp", make_fn(FnKind::Exp, {x}));
+  metamorphic_case("exp", make_fn(FnKind::Exp, {x2}));
+  metamorphic_case("exp", make_fn(FnKind::Exp, {make_add({make_mul({number(2), x}), number(1)})}));
+  metamorphic_case("1+g^2", one_plus_x2);
+  metamorphic_case("1+g^2", make_add({number(1), make_mul({number(4), x2})}));
+  metamorphic_case("product", make_mul({make_add({x, number(2)}), one_plus_x2}));
+  metamorphic_case("product", make_mul({make_add({x, number(-1)}), one_plus_x2}));
+  metamorphic_case("quotient", make_mul({one_plus_x2, make_pow(make_add({x, number(2)}), number(-1))}));
+  metamorphic_case("power", make_pow(one_plus_x2, number(2)));
+  metamorphic_case("power", make_pow(make_add({x, number(1)}), number(3)));
+  metamorphic_case("power", make_pow(make_fn(FnKind::Sin, {x}), number(2)));
+  // Pin de publicação (PRED-SIMPL): dsolve y''=1/x publica SO nonzero(x).
+  {
+    OdeSpec spec;
+    spec.kind = OdeClass::DirectIntegrate;
+    spec.order = 2;
+    spec.fx = make_pow(x, number(-1));
+    spec.variable = x;
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.residual_verified && r.failure == FailureKind::None,
+          "[PRED-SIMPL] dsolve y''=1/x fecha com resíduo provado (premissa do pin)");
+    check(r.conditions.size() == 1u && r.conditions.has_nonzero(x),
+          "[PRED-SIMPL] dsolve y''=1/x publica SO nonzero(x) (nonzero(abs(x)) colapsado)");
+  }
+}
+
 int symmath_suite_integration_campaign() {
+  campanha_metamorfica_log_derivativa();
   campanha_laplace();
   campanha_cf03_log_quadratic();
   campanha_ancoras_derivacao();
   campanha_fusao_row_repin();
   campanha_log_abs();
+  campanha_make_log_abs();
   campanha_pol_passa();
   campanha_pol_bugs();
   campanha_rat_passa();

@@ -979,6 +979,10 @@ GuardedExpression simplify(const GuardedExpression& guarded, const Assumptions& 
   for (const Expression& denominator : denominators)
     if (!conditions.has_nonzero(denominator) && !conditions.has_positive(denominator))
       conditions = conditions.with(detail::nonzero_item(denominator));
+  // [PRED-SIMPL] Publicação simplificada: nonzero(x) de x/x permanece
+  // (não é tautologia) — o simplificador nunca descarta restrição de domínio.
+  const SimplifiedConditions simplified = simplify_conditions(conditions);
+  if (!simplified.unsatisfiable) conditions = simplified.conditions;
   return GuardedExpression{result, conditions};
 }
 
@@ -998,6 +1002,13 @@ Assumptions generate_denominator_conditions(const Expression& expression,
   return generated;
 }
 
+// [PRED-SIMPL] Publicação simplificada das Conditions de um GuardedExpression
+// (unsatisfiable preserva o original — mesma disciplina de integrate/ode).
+Assumptions simplified_or_original(const Assumptions& conditions) {
+  const SimplifiedConditions simplified = simplify_conditions(conditions);
+  return simplified.unsatisfiable ? conditions : simplified.conditions;
+}
+
 // [C-F02] Fecha a guarda sobre a forma produzida: denominadores remanescentes
 // ainda não cobertos entram como Nonzero, como em simplify(GuardedExpression).
 GuardedExpression guard_result(const Expression& result, Assumptions conditions) {
@@ -1007,7 +1018,7 @@ GuardedExpression guard_result(const Expression& result, Assumptions conditions)
   for (const Expression& denominator : denominators)
     if (!conditions.has_nonzero(denominator) && !conditions.has_positive(denominator))
       conditions = conditions.with(detail::nonzero_item(denominator));
-  return GuardedExpression{result, conditions};
+  return GuardedExpression{result, simplified_or_original(conditions)};
 }
 
 }  // namespace
