@@ -493,6 +493,124 @@ void scenario_otimizacao_restrita() {
         "[C-G01] irrestrito x² converge a 0 (inalterado), sem kkt (sem restrições)");
 }
 
+// [C-G01 KKT máximo] Certificado KKT traduzido de -f para f: mesma forma
+// grad f + sum mu_i * grad g_i == 0, com mu_i = -lambda_i (lambda_i é o
+// multiplicador do mínimo de -f), logo mu_i <= 0 em desigualdades. Espelha
+// os pins de mínimo de scenario_otimizacao_restrita.
+void scenario_maximizacao_kkt_restrita() {
+  const Expression x = symbol("x");
+  const Expression y = symbol("y");
+  // Único (1D): max -x^2 s.t. x >= 1, partida (0) inviável: ótimo x=1, valor
+  // -1. g = 1 - x, grad f = -2, grad g = -1 => -2 + mu*(-1) == 0 => mu = -2
+  // (sinal do máximo; o lambda de min x^2 é +2).
+  const OptimizationResult um_d = n_maximize(make_mul({number(-1), make_pow(x, number(2))}),
+                                              {x}, {cond_geq(x, number(1))});
+  check(um_d.status == NumericStatus::Converged && um_d.failure == FailureKind::None &&
+            um_d.reason == nullptr && um_d.point.size() == 1 &&
+            std::fabs(NumericValue(um_d.point[0].re.value).to_double().value_or(-1.0) - 1.0) <= 1e-6 &&
+            std::fabs(NumericValue(um_d.value.value).to_double().value_or(0.0) + 1.0) <= 1e-6 &&
+            um_d.kkt.has_value() && um_d.kkt->verdict == KktVerdict::Unique && um_d.kkt->determined &&
+            std::string(kkt_verdict_name(um_d.kkt->verdict)) == "unique" &&
+            um_d.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            um_d.kkt->multipliers == std::vector<Rational>{Rational(-2)} &&
+            um_d.kkt->stationarity_residual == std::vector<Rational>{Rational(0)},
+        "[C-G01 KKT] max -x^2 s.t. x>=1: certificado mu=-2, resíduo zero exato (verdict Unique)");
+  // Único (2D, espelho do mínimo): max -x^2 - y^2 s.t. x + y >= 1: ótimo
+  // (1/2, 1/2), valor -1/2. grad f = (-1,-1), grad g = (-1,-1) => mu = -1
+  // (o mínimo análogo publica mu = +1: o sinal inverte com a negação).
+  const Expression obj_max = make_add({make_mul({number(-1), make_pow(x, number(2))}),
+                                       make_mul({number(-1), make_pow(y, number(2))})});
+  const OptimizationResult fronteira_max =
+      n_maximize(obj_max, {x, y}, {cond_geq(make_add({x, y}), number(1))});
+  check(fronteira_max.status == NumericStatus::Converged && fronteira_max.failure == FailureKind::None &&
+            fronteira_max.reason == nullptr && fronteira_max.point.size() == 2 &&
+            std::fabs(NumericValue(fronteira_max.point[0].re.value).to_double().value_or(-1.0) - 0.5) <= 1e-6 &&
+            std::fabs(NumericValue(fronteira_max.point[1].re.value).to_double().value_or(-1.0) - 0.5) <= 1e-6 &&
+            std::fabs(NumericValue(fronteira_max.value.value).to_double().value_or(0.0) + 0.5) <= 1e-6 &&
+            fronteira_max.kkt.has_value() && fronteira_max.kkt->verdict == KktVerdict::Unique &&
+            fronteira_max.kkt->determined &&
+            std::string(kkt_verdict_name(fronteira_max.kkt->verdict)) == "unique" &&
+            fronteira_max.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            fronteira_max.kkt->multipliers == std::vector<Rational>{Rational(-1)} &&
+            fronteira_max.kkt->stationarity_residual.size() == 2 &&
+            std::all_of(fronteira_max.kkt->stationarity_residual.begin(),
+                        fronteira_max.kkt->stationarity_residual.end(),
+                        [](Rational r) { return r.is_zero(); }),
+        "[C-G01 KKT] max -x^2-y^2 s.t. x+y>=1: certificado mu=-1, resíduo zero exato (verdict Unique)");
+  // Interior único: ótimo x=0 com x >= -1 inativo => grad f == 0 exato, sem
+  // multiplicadores; certificado com conjunto ativo vazio é legítimo.
+  const OptimizationResult interior_max =
+      n_maximize(make_mul({number(-1), make_pow(x, number(2))}), {x}, {cond_geq(x, number(-1))});
+  check(interior_max.status == NumericStatus::Converged && interior_max.kkt.has_value() &&
+            interior_max.kkt->verdict == KktVerdict::Unique && interior_max.kkt->determined &&
+            interior_max.kkt->active_constraint_indices.empty() &&
+            interior_max.kkt->multipliers.empty() &&
+            interior_max.kkt->stationarity_residual == std::vector<Rational>{Rational(0)},
+        "[C-G01 KKT] max -x^2 s.t. x>=-1 (interior): certificado ativo vazio, grad f == 0 (verdict Unique)");
+  // Igualdade: g = x + y - 1, grad (1, 1) => mu = +1 (negado do -1 do
+  // mínimo; sinal livre para igualdade).
+  const OptimizationResult igualdade_max =
+      n_maximize(obj_max, {x, y}, {cond_equal(make_add({x, y}), number(1))});
+  check(igualdade_max.status == NumericStatus::Converged && igualdade_max.kkt.has_value() &&
+            igualdade_max.kkt->verdict == KktVerdict::Unique && igualdade_max.kkt->determined &&
+            igualdade_max.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            igualdade_max.kkt->multipliers == std::vector<Rational>{Rational(1)} &&
+            std::all_of(igualdade_max.kkt->stationarity_residual.begin(),
+                        igualdade_max.kkt->stationarity_residual.end(),
+                        [](Rational r) { return r.is_zero(); }),
+        "[C-G01 KKT] max -x^2-y^2 s.t. x+y==1: certificado mu=1 (sinal livre), resíduo zero (verdict Unique)");
+  // Não único: restrição duplicada ativa (gradientes idênticos, posto 1 < 2
+  // colunas) => sistema singular CONSISTENTE. Veredito NonUnique com
+  // determined=true, mas multipliers VAZIOS — multiplicador não único jamais
+  // é publicado, também no lado do máximo.
+  const OptimizationResult duplicada_max =
+      n_maximize(obj_max, {x, y}, {cond_geq(make_add({x, y}), number(1)),
+                                   cond_geq(make_add({x, y}), number(1))});
+  check(duplicada_max.status == NumericStatus::Converged && duplicada_max.failure == FailureKind::None &&
+            duplicada_max.reason == nullptr && duplicada_max.kkt.has_value() &&
+            duplicada_max.kkt->verdict == KktVerdict::NonUnique && duplicada_max.kkt->determined &&
+            std::string(kkt_verdict_name(duplicada_max.kkt->verdict)) == "non-unique" &&
+            duplicada_max.kkt->active_constraint_indices == std::vector<std::size_t>({0, 1}) &&
+            duplicada_max.kkt->multipliers.empty() && duplicada_max.kkt->stationarity_residual.empty(),
+        "[C-G01 KKT] max duplicada: verdict NonUnique, determined, sem multiplicadores");
+  // INCONSISTENTE: max -x^2 s.t. (x-1)^2 <= 0. Único viável x=1, mas grad g =
+  // 2(x-1) = 0 em x=1 enquanto grad f = -2: o sistema 0*mu = 2 não tem
+  // solução em Q. Veredito Inconsistent, determined=false, sem multiplicadores
+  // nem resíduo.
+  const OptimizationResult degenerada_max =
+      n_maximize(make_mul({number(-1), make_pow(x, number(2))}), {x},
+                 {cond_leq(make_pow(make_add({x, number(-1)}), number(2)), number(0))});
+  check(degenerada_max.status == NumericStatus::Converged && degenerada_max.failure == FailureKind::None &&
+            degenerada_max.reason == nullptr && degenerada_max.kkt.has_value() &&
+            degenerada_max.kkt->verdict == KktVerdict::Inconsistent && !degenerada_max.kkt->determined &&
+            std::string(kkt_verdict_name(degenerada_max.kkt->verdict)) == "inconsistent" &&
+            degenerada_max.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            degenerada_max.kkt->multipliers.empty() && degenerada_max.kkt->stationarity_residual.empty(),
+        "[C-G01 KKT] max -x^2 s.t. (x-1)^2<=0: verdict Inconsistent, sem multiplicadores");
+  if (degenerada_max.point.size() == 1) {
+    check(std::fabs(NumericValue(degenerada_max.point[0].re.value).to_double().value_or(-1.0) - 1.0) <= 1e-6 &&
+              std::fabs(NumericValue(degenerada_max.value.value).to_double().value_or(0.0) + 1.0) <= 1e-6,
+          "[C-G01 KKT] max degenerada: ponto publicado é o único viável x=1, valor -1");
+  }
+  // Entrada find_maximum (não só n_maximize): mesma tradução, partida viável 1.
+  const OptimizationResult via_start = find_maximum(
+      make_mul({number(-1), make_pow(x, number(2))}),
+      std::vector<StartPoint>{StartPoint{x, number(1)}}, {cond_geq(x, number(1))});
+  check(via_start.status == NumericStatus::Converged && via_start.kkt.has_value() &&
+            via_start.kkt->verdict == KktVerdict::Unique && via_start.kkt->determined &&
+            via_start.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            via_start.kkt->multipliers == std::vector<Rational>{Rational(-2)} &&
+            via_start.kkt->stationarity_residual == std::vector<Rational>{Rational(0)},
+        "[C-G01 KKT] find_maximum -x^2 s.t. x>=1: certificado mu=-2 traduzido (verdict Unique)");
+  // Irrestrito continua sem kkt (sem restrições), como no lado do mínimo.
+  const OptimizationResult livre_max = find_maximum(
+      make_add({make_mul({number(-1), make_pow(x, number(2))}), number(3)}),
+      std::vector<StartPoint>{StartPoint{x, number(1)}});
+  check(livre_max.status == NumericStatus::Converged && livre_max.value.value == Rational(3) &&
+            !livre_max.kkt.has_value(),
+        "[C-G01] irrestrito max -x^2+3 converge a 3 (inalterado), sem kkt (sem restrições)");
+}
+
 // [C-G04] Euler–Maclaurin explícito: soma parcial + correções de Bernoulli
 // (derivadas via differentiate) + integral da cauda, com cota Estimated.
 void scenario_euler_maclaurin() {
@@ -611,6 +729,7 @@ static int symmath_suite_numeric_result() {
   scenario("n_sum_fallback_double", scenario_n_sum_fallback_double);
   scenario("n_roots_system_diagonal", scenario_n_roots_system_diagonal);
   scenario("otimizacao_restrita", scenario_otimizacao_restrita);
+  scenario("maximizacao_kkt_restrita", scenario_maximizacao_kkt_restrita);
   scenario("euler_maclaurin", scenario_euler_maclaurin);
   scenario("quadratura_halts", scenario_quadratura_halts);
   return report("numeric-result valida o contrato unificado");

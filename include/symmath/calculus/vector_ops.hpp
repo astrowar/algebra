@@ -651,6 +651,55 @@ SYMMATH_API LagrangeMultiplierQuadResult lagrange_multiplier_quad(
     const Expression& objective, const Expression& constraint,
     const Expression& constraint_value, const Expression& x, const Expression& y);
 
+// --- L-COV residual: Lagrange EXATO (racional) com restricao CUBICA ---
+// Fatia contida de 2 variaveis: objetivo f quadratico (pelo menos um termo
+// quadratico, nenhum cubico) e UMA restricao cubica nao-afim h(x,y)=c de
+// grau TOTAL exatamente 3 (pelo menos um termo cubico; a prova por
+// reconstrucao rejeita graus > 3), c racional. O sistema KKT nabla f =
+// lambda*nabla h tem gradiente de f afim e gradiente de h quadratico, logo
+// a eliminacao de lambda por cross-multiplicacao fx*hy - fy*hx = 0 e a
+// restricao h-c=0 formam um sistema de duas cubicas; resolve-se por
+// RESULTANTE em y (Sylvester exato em Q[x], graus reais em y de cada
+// cubica) com solve_one univariado para x e solve_one para y em cada x
+// racional, filtrando por substituicao nas duas cubicas. Um candidato so
+// e publicado se racional, com nabla h != 0 no ponto (lambda unico), e
+// REPROVADO por substituicao nos gradientes/restricao ORIGINAIS. O
+// extremo vem da Hessiana reduzida sobre a tangente (1-dim, v perp. a
+// nabla h): o unico menor-lider de Sylvester, v^T H_f v, em Q. Se varios
+// candidatos racionais verificarem, publica-se o lexicograficamente maior
+// (x, depois y) — regra deterministica, sem alegacao de unicidade.
+// Residual: f ou h de grau fora da fatia, cross-equacao identicamente
+// nula / resultante nula, pontos singulares (nabla h = 0) e candidatos
+// nao-racionais (raizes irracionais/complexas do resultante sao filtradas
+// e, sem nenhum candidato racional verificado, recusadas pelo canal
+// tipado NotSupported — nunca publicadas).
+struct LagrangeMultiplierCubicResult {
+  Vector point;                 // (x*, y*) racional — vazio sob recusa
+  Expression multiplier;        // lambda da condicao nabla f = lambda*nabla h
+  Expression objective_value;   // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool verified = false;        // KKT + restricao reprovados nos originais
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve f(x,y) s.t. h(x,y)=constraint_value exato em Q, com f
+ * quadratico e h cubica de grau exatamente 3 (2 variaveis), pela
+ * eliminacao de lambda por cross-multiplicacao e resultante em y via solve_one.
+ * @param objective funcao f quadratica (pelo menos um termo quadratico)
+ * @param constraint funcao h cubica de grau exatamente 3
+ * @param constraint_value valor racional c da restricao h(x, y) = c
+ * @param x primeira variavel
+ * @param y segunda variavel
+ * @return Ponto, multiplicador e tipo de extremo, ou recusa tipada
+ * (InvalidArgument com literal para entrada estrutural; NotSupported sem
+ * literal, OAD-103, fora da fatia cubica ou sem candidato racional verificado).
+ */
+SYMMATH_API LagrangeMultiplierCubicResult lagrange_multiplier_cubic(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const Expression& x, const Expression& y);
+
 // --- L-COV residual: Lagrange exato com MULTIPLAS restricoes de igualdade ---
 // Generalizacao de lagrange_multiplier_n para m>=2 restricoes afins
 // g_j(x)=c_j (j=1..m) com gradiente de f afim (f quadratica) e valores

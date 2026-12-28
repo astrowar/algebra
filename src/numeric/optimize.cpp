@@ -18,7 +18,10 @@
 // estacionariedade, vetor zero) só se a solução for ÚNICA e respeitar mu >= 0 nas desigualdades.
 // Singular-consistente publica verdict NonUnique (determined=true, sem multiplicadores) e
 // inconsistente publica verdict Inconsistent (determined=false, sem multiplicadores); falha de
-// exatidão/sinal => kkt nullopt: nenhum certificado fabricado.
+// exatidão/sinal => kkt nullopt: nenhum certificado fabricado. O lado do máximo
+// (find_maximum/n_maximize, via negação) traduz o certificado de -f para f:
+// mu_i = -lambda_i, mesma forma grad f + sum mu_i * grad g_i == 0, logo
+// mu_i <= 0 nas desigualdades (recomputado exatamente sobre f antes de publicar).
 #include "symmath/numeric/optimize.hpp"
 #include "symmath/calculus/differentiate.hpp"  // gradientes do certificado KKT (fatia exata)
 #include "calculus/calc_detail.hpp"             // calc_detail::fold_exact (avaliação exata em Q)
@@ -595,6 +598,62 @@ std::optional<KktCertificate> compute_kkt_certificate(
   return cert;
 }
 
+// --- [C-G01] tradução do certificado de -f para o máximo de f ------------------
+// find_minimum(-f) publica multiplicadores lambda para o objetivo negado:
+//   grad(-f) + sum_i lambda_i * grad g_i == 0, lambda_i >= 0 em desigualdades
+// (mesma forma e sinal do lado mínimo). Para o máximo de f mantém-se a MESMA
+// forma de estacionariedade, grad f + sum_i mu_i * grad g_i == 0 — isto é,
+// -grad(-f) + sum_i mu_i * grad g_i == 0 — logo mu_i = -lambda_i, e portanto
+// mu_i <= 0 em desigualdades (igualdade: sinal livre, também negado).
+// Veredito/consistência/unicidade do sistema são independentes do sinal do
+// objetivo (só o lado direito é negado), então NonUnique/Inconsistent são
+// publicados como estão, com índices apenas. Só Unique publica multiplicadores,
+// e só depois de recomputar grad f e os grad g_i ativos exatos e verificar que
+// grad f + sum mu_i * grad g_i é exatamente zero: resíduo não zero ou gradiente
+// não exato => ausência (nullopt), nunca multiplicador fabricado.
+std::optional<KktCertificate> translate_negated_kkt_certificate(
+    const KktCertificate& negated, const Expression& objective,
+    const std::vector<Expression>& vars, const std::vector<Rational>& point,
+    const std::vector<Expression>& constraints) {
+  if (vars.empty() || vars.size() != point.size() || constraints.empty())
+    return std::nullopt;
+  for (const std::size_t index : negated.active_constraint_indices)
+    if (index >= constraints.size()) return std::nullopt;
+  KktCertificate cert;
+  cert.verdict = negated.verdict;
+  cert.determined = negated.determined;
+  cert.active_constraint_indices = negated.active_constraint_indices;
+  // Multiplicadores/resíduo dos demais vereditos ficam vazios por construção:
+  // não há mu único a traduzir.
+  if (negated.verdict != KktVerdict::Unique) return cert;
+  if (negated.multipliers.size() != negated.active_constraint_indices.size())
+    return std::nullopt;
+  const auto grad_f = gradient_at(objective, vars, point);
+  if (!grad_f) return std::nullopt;
+  std::vector<Rational> multipliers;
+  multipliers.reserve(negated.multipliers.size());
+  for (const Rational& lambda : negated.multipliers)
+    multipliers.push_back(canon_rat_neg(lambda));
+  std::vector<Rational> residual = *grad_f;
+  for (std::size_t c = 0; c < negated.active_constraint_indices.size(); ++c) {
+    const auto form = constraint_le_form(constraints[negated.active_constraint_indices[c]]);
+    if (!form) return std::nullopt;
+    // Sinal do lado do máximo: mu_i <= 0 em desigualdades (o lambda_i >= 0 do
+    // lado de -f já foi conferido por compute_kkt_certificate; conferir aqui
+    // torna a tradução independente de como `negated` foi produzido).
+    if (!form->is_equality && multipliers[c].sign() > 0) return std::nullopt;
+    const auto grad_g = gradient_at(form->g, vars, point);
+    if (!grad_g) return std::nullopt;
+    for (std::size_t r = 0; r < vars.size(); ++r)
+      residual[r] = canon_rat_add(residual[r], canon_rat_mul(multipliers[c], (*grad_g)[r]));
+  }
+  for (const Rational& component : residual)
+    if (!component.is_zero()) return std::nullopt;
+  cert.multipliers = std::move(multipliers);
+  cert.stationarity_residual = std::move(residual);
+  return cert;
+}
+
 }  // namespace
 
 OptimizationResult find_minimum(const Expression& objective, const std::vector<StartPoint>& starts,
@@ -657,10 +716,26 @@ OptimizationResult extremum_via_negation(const Expression& objective,
   // this is the card's minimal honesty fix, not a policy decision.
   if (!result.point.empty())
     result.value.value = canon_rat_neg(result.value.value);   // volta ao sinal do problema original
-  // O certificado KKT (se algum) foi calculado para -f, não para f: sinal dos
-  // multiplicadores de desigualdade inverteria. Descarta — máximo via negação
-  // não publica certificado KKT (fatia C-G01 é só find_minimum/n_minimize).
-  result.kkt = std::nullopt;
+  // [C-G01] O certificado KKT (se algum) foi calculado para -f por
+  // find_minimum. Traduz-se para f (mu_i = -lambda_i, mesma forma
+  // grad f + sum mu_i * grad g_i == 0) em vez de descartar: veredito,
+  // determined e índices ativos passam intactos; só Unique republica
+  // multiplicadores/resíduo, recomputados exatamente sobre f (ver
+  // translate_negated_kkt_certificate). Sem certificado para -f, ou se a
+  // recomputação exata falhar, kkt segue nullopt — nunca multiplicador
+  // aproximado nem resíduo tolerado.
+  if (result.kkt && result.status == NumericStatus::Converged &&
+      !constraints.empty() && result.point.size() == starts.size()) {
+    const KktCertificate negated = *result.kkt;
+    std::vector<Expression> vars;
+    vars.reserve(starts.size());
+    for (const StartPoint& start : starts) vars.push_back(start.variable);
+    std::vector<Rational> point;
+    point.reserve(result.point.size());
+    for (const ComplexApproximation& coordinate : result.point)
+      point.push_back(coordinate.re.value);
+    result.kkt = translate_negated_kkt_certificate(negated, objective, vars, point, constraints);
+  }
   return result;
 }
 

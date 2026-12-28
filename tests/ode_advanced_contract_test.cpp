@@ -1094,6 +1094,122 @@ void test_eventos_entrada_invalida_e_metodo_nao_fixo() {
         "evento em AdaptiveRungeKutta => NotSupported (sem corpo de eventos), sem integração fingida");
 }
 
+// --- GRUPO 12: Rosenbrock — dois estágios, ordem 2 (L-ODE-NUM/Rosenbrock) -------------
+
+// Valor de `component` em x = 1 para Rosenbrock com `denom` passos fixos; o check de
+// convergência fica aqui para nenhuma chamada ler trajetória sem antes ler o canal de falha.
+Rational rosenbrock_component_value(const OdeSystem& system, long long denom, long long component) {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == denom && !out.branches.empty(),
+        "Rosenbrock converge e atinge x=1 em exatamente `denom` passos fixos");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, Rational(1))).value;
+}
+
+Rational rosenbrock_error(const OdeSystem& system, const Rational& target, long long denom) {
+  return absolute_rational_diff(rosenbrock_component_value(system, denom, 0), target);
+}
+
+// Por que: ordem 2 é afirmação MEDIDA, não tabela. Ao halvar h, um método de ordem 2 tem
+// erro(h/2)/erro(h) -> 1/4; ordem 1 daria ~1/2 e ordem 3 ~1/8. A faixa (1/5, 1/3)
+// exclui os dois vizinhos e piná-la aqui faz a ordem 2 ser verificável pela suíte.
+// (O conjunto gamma = (1 + 1/sqrt(3))/2 daria razões ~1/8 neste problema linear —
+// medida e rejeitado; o conjunto usado, gamma = 1/2, dá razões ~1/4, como pinado.)
+void test_rosenbrock_segunda_ordem_ao_halvar_h() {
+  check(std::string(ode_method_name(OdeMethod::Rosenbrock)) == "rosenbrock",
+        "nome diagnóstico do Rosenbrock");
+  const long long denoms[] = {8, 16, 32, 64};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = rosenbrock_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    check(error > Rational(0), "Rosenbrock não é exato em y'=-y: erro estritamente positivo");
+    if (!first) {
+      check(less_than_fraction(error, previous, 1, 3),
+            "halvar h corta o erro do Rosenbrock para menos de 1/3 (ordem 2: razão -> 1/4)");
+      check(greater_than_fraction(error, previous, 1, 5),
+            "halvar h não corta o erro do Rosenbrock para menos de 1/5 (não é ordem >= 3)");
+    }
+    previous = error;
+    first = false;
+  }
+  // UMA Jacobiana por passo: com dim = 1, cada passo gasta 4 amostras escalares
+  // (f0 + 1 coluna FD + f do 2o estágio + reta do nó direito). Uma Jacobiana por
+  // estágio gastaria 5 por passo — o contador pina a disciplina de uma só.
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 8);
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.evaluations == 32,
+        "Rosenbrock com 8 passos em dim 1 usa exatamente 32 amostras (4 por passo: uma Jacobiana)");
+}
+
+// Por que: dimensão > 1 e os dois estágios com a MESMA matriz (I - gamma*h*J) precisam
+// fechar nas duas componentes. rotation_system() é y'' = -y em forma de primeira
+// ordem (x' = y, y' = -x), com x(1) = cos(1) e y(1) = -sin(1).
+void test_rosenbrock_oscilador_2d() {
+  const Rational x32 = rosenbrock_component_value(rotation_system(), 32, 0);
+  const Rational y32 = rosenbrock_component_value(rotation_system(), 32, 1);
+  const Rational neg_sin_1(-8414709848078965LL, 10000000000000000LL);
+  check(absolute_rational_diff(x32, GT_COS_1) < Rational(1, 50),
+        "Rosenbrock no oscilador: x(1) dentro de 1/50 de cos(1) com h = 1/32");
+  check(absolute_rational_diff(y32, neg_sin_1) < Rational(1, 50),
+        "Rosenbrock no oscilador: y(1) dentro de 1/50 de -sin(1) com h = 1/32");
+  check(absolute_rational_diff(rosenbrock_component_value(rotation_system(), 64, 0), GT_COS_1) <
+            absolute_rational_diff(rosenbrock_component_value(rotation_system(), 32, 0), GT_COS_1),
+        "Rosenbrock no oscilador: erro em x(1) diminui ao halvar h de 1/32 para 1/64");
+  check(absolute_rational_diff(rosenbrock_component_value(rotation_system(), 64, 1), neg_sin_1) <
+            absolute_rational_diff(rosenbrock_component_value(rotation_system(), 32, 1), neg_sin_1),
+        "Rosenbrock no oscilador: erro em y(1) diminui ao halvar h de 1/32 para 1/64");
+}
+
+OdeSystem growth_twenty_system() {   // y'(x) = 20*y(x), y(0) = 1: Jacobiana quase singular
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), mul({number(20), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+// Por que: com h = 1/10 e gamma = 1/2, I - gamma*h*J = 1 - 0.5*0.1*20 ≈ 0: a matriz
+// comum aos dois estágios é quase singular, o primeiro estágio produz um incremento
+// da ordem de 1e10 e a amostragem seguinte estoura o teto de digitalização da casa
+// (|v| < 1e12). A recusa tem de ser NOMEADA e sem trajetória parcial — o canal dos
+// BDF (NotConverged/ResourceLimit, branches vazio) — não um valor astronômico
+// publicado como se fosse solução. (y' = y^2 NÃO serve aqui: o estágio linear
+// sempre resolve e publica valores enormes; medido, por isso não pinado como recusa.)
+void test_rosenbrock_jacobiana_quase_singular_recusa_nomeada() {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 10);
+  const OdeSolution out = n_ode_solve(growth_twenty_system(), OdeRange{number(0), number(1)}, options);
+  check(!out.converged() && out.status == NumericStatus::NotConverged &&
+            out.failure == FailureKind::ResourceLimit,
+        "Rosenbrock com Jacobiana quase singular recusa: NotConverged/ResourceLimit");
+  check(out.branches.empty() && out.reached < Rational(1),
+        "Rosenbrock recusado não publica trajetória parcial: branches vazio e reached < 1");
+}
+
+// Por que: teto de passos é canal distinto da falha de estágio: EvaluationLimit
+// (não NotConverged), também com failure ResourceLimit e sem ramo.
+void test_rosenbrock_teto_de_passos_evaluation_limit() {
+  OdeOptions options;
+  options.method = OdeMethod::Rosenbrock;
+  options.starting_step = Rational(1, 10);
+  options.max_steps = 1;
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options);
+  check(out.status == NumericStatus::EvaluationLimit && out.failure == FailureKind::ResourceLimit,
+        "Rosenbrock com max_steps = 1 recusa por teto de passos: EvaluationLimit/ResourceLimit");
+  check(out.branches.empty() && out.steps == 1 && out.reached == Rational(1, 10),
+        "Rosenbrock no teto de passos: 1 passo, reached == 1/10 e branches vazio");
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -1139,6 +1255,10 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("eventos_toque_sem_cruzamento_nao_adivinha", test_eventos_toque_sem_cruzamento_nao_adivinha);
   scenario("eventos_baixa_ordem_rk3", test_eventos_baixa_ordem_rk3);
   scenario("eventos_entrada_invalida_e_metodo_nao_fixo", test_eventos_entrada_invalida_e_metodo_nao_fixo);
+  scenario("rosenbrock_segunda_ordem_ao_halvar_h", test_rosenbrock_segunda_ordem_ao_halvar_h);
+  scenario("rosenbrock_oscilador_2d", test_rosenbrock_oscilador_2d);
+  scenario("rosenbrock_jacobiana_quase_singular_recusa_nomeada", test_rosenbrock_jacobiana_quase_singular_recusa_nomeada);
+  scenario("rosenbrock_teto_de_passos_evaluation_limit", test_rosenbrock_teto_de_passos_evaluation_limit);
   return report("contrato da face avancada de EDO valido");
 }
 

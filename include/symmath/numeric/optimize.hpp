@@ -44,7 +44,9 @@ SYMMATH_API const char* kkt_verdict_name(KktVerdict verdict);
 // exatamente sobre Q, e o resíduo de estacionariedade calculado (vetor zero
 // quando publicado). Só existe quando os gradientes (via differentiate) e os
 // valores de g avaliam exatamente em Q no ponto e o sistema de multiplicadores
-// tem solução ÚNICA com mu_i >= 0 para desigualdades. Ausência = sem
+// tem solução ÚNICA com sinal de desigualdade conforme o sentido: mu_i >= 0
+// para mínimos e mu_i <= 0 para máximos (mesma forma de estacionariedade;
+// o máximo é calculado para -f e traduzido com mu_i = -lambda_i). Ausência = sem
 // certificado: OptimizationResult::kkt fica nullopt (nunca multiplicador
 // aproximado nem resíduo tolerado).
 //
@@ -147,7 +149,11 @@ SYMMATH_API OptimizationResult n_minimize(const Expression& objective,
  * @details Encontra um máximo local da função objetivo a partir dos pontos iniciais.
  * @param starts pontos iniciais de partida.
  * @return Resultado da otimização com valor, ponto, escopo e status.
- * @note O escopo é Local; o valor é Estimated, nunca Rigorous.
+ * @note O escopo é Local; o valor é Estimated, nunca Rigorous. Com restrições
+ * e busca convergida, publica o mesmo certificado KKT exato de find_minimum
+ * traduzido para o objetivo original (ver KktCertificate): o certificado de
+ * -f é calculado e mu_i = -lambda_i, com resíduo recomputado exatamente sobre
+ * f; NonUnique/Inconsistent publicam apenas os índices ativos.
  */
 SYMMATH_API OptimizationResult find_maximum(const Expression& objective,
                                             const std::vector<StartPoint>& starts,
@@ -158,7 +164,9 @@ SYMMATH_API OptimizationResult find_maximum(const Expression& objective,
  * @details Encontra um máximo local da função objetivo a partir de zero em cada variável.
  * @param variables variáveis de decisão, partidas do zero.
  * @return Resultado da otimização com valor, ponto, escopo e status.
- * @note O escopo é Local.
+ * @note O escopo é Local; com restrições e busca convergida, tenta o mesmo
+ * certificado KKT exato traduzido de -f para f de find_maximum (ver
+ * KktCertificate; nullopt se a recomputação exata não fechar).
  */
 SYMMATH_API OptimizationResult n_maximize(const Expression& objective,
                                           const std::vector<Expression>& variables,

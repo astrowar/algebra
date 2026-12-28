@@ -29,8 +29,9 @@
 //     RungeKuttaFehlberg45, (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) e
 //     (L-ODE-NUM/BDF1) BDF1 (Euler implícito, passo fixo, Newton com Jacobiana FD) e
 //     (L-ODE-NUM/BDF2) BDF2 (dois passos, passo fixo, Newton com Jacobiana FD, startup BDF1) e
-//     (L-ODE-NUM/BDF3) BDF3 (três passos, passo fixo, Newton com Jacobiana FD, startup RK4 x2)
-//     são aceitos;
+//     (L-ODE-NUM/BDF3) BDF3 (três passos, passo fixo, Newton com Jacobiana FD, startup RK4 x2) e
+//     (L-ODE-NUM/Rosenbrock) Rosenbrock (dois estágios linearmente implícitos, ordem 2,
+//     passo fixo, UMA Jacobiana FD por passo, sem Newton) são aceitos;
 //     BDF (multistep genérico)/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
 //     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
 //     difference_order != 0 também vira ausência (não há
@@ -79,6 +80,7 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::BDF1: return "bdf1";      // [L-ODE-NUM/BDF1] Euler implícito, ordem 1
     case OdeMethod::BDF2: return "bdf2";      // [L-ODE-NUM/BDF2] dois passos, ordem 2
     case OdeMethod::BDF3: return "bdf3";      // [L-ODE-NUM/BDF3] três passos, ordem 3
+    case OdeMethod::Rosenbrock: return "rosenbrock";   // [L-ODE-NUM/Rosenbrock] dois estágios, ordem 2
   }
   return "?";
 }
@@ -1458,6 +1460,177 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
   return solution;
 }
 
+// ============ L-ODE-NUM/Rosenbrock: Rosenbrock-Wanner de dois estágios, ordem 2 ============
+// Conjunto de coeficientes (forma de Rosenbrock-Wanner de Verwer & Wanner /
+// Hairer & Wanner, *Solving ODEs II*): gamma = 1/2, alpha = 1 (abscissa do 2o estágio),
+// beta = 1/2 (peso de k1 no argumento de y do 2o estágio), gamma21 = -1/2, b1 = b2 = 1/2:
+//   (I - gamma*h*J) * k1 = h*f(t_n, y_n)
+//   (I - gamma*h*J) * k2 = h*f(t_n + alpha*h, y_n + beta*k1) + gamma21*h*J*k1
+//   y_{n+1} = y_n + b1*k1 + b2*k2
+// Condições de ordem 2 satisfeitas: b1 + b2 = 1; b2*alpha = 1/2;
+// b1*gamma + b2*(beta + gamma21 + gamma) = 1/2. A condição de ordem 3 em J^2,
+// gamma*(gamma + beta + gamma21) = 1/6, NÃO vale (vale 0): a ordem é 2 também nos
+// problemas lineares — gamma = (1 + 1/sqrt(3))/2 a satisfaria e daria ordem 3 em
+// y' = -y / oscilador, medido e rejeitado por isso (ver cabeçalho em ode.hpp).
+// Disciplina herdada dos BDF: passo fixo via `prepare_walk` e `dp_effective_step`
+// (só aparado ao alvo, sem encolhimento); UMA Jacobiana por passo, por DIFERENÇAS
+// FINITAS à frente em (t_n, y_n), J_{ij} = (f_i(y_n + delta_j e_j) - f_i(y_n))/delta_j,
+// delta_j = 1e-6*max(1, |y_j|) — a mesma matriz (I - gamma*h*J) serve aos dois
+// estágios, resolvidos por `solve_dense_system` (pivô <= 1e-14 => singular => falha
+// do passo); sem iteração de Newton. A reta densa do nó direito é uma amostra extra
+// f(t_{n+1}, y_{n+1}) no estado final (como em `low_order_one_step`), pois o 2o
+// estágio avalia um estado intermediário. Nós seguem BoundKind::Unknown.
+// Falha de estágio (amostra não finita, pivô singular ou incremento não finito) NÃO
+// encolhe o passo nem publica trajetória parcial: `run_rosenbrock` devolve status
+// NotConverged com failure == ResourceLimit e `branches` VAZIO; teto de passos =>
+// EvaluationLimit, também sem ramo. Só uma marcha que atinge o alvo publica a branch.
+constexpr double kRosenbrockGamma = 0.5;         // gamma: (I - gamma*h*J) nos dois estágios
+constexpr double kRosenbrockAlpha = 1.0;         // abscissa c2: t_n + alpha*h (exato: alpha = 1)
+constexpr double kRosenbrockBeta = 0.5;          // peso de k1 no argumento de y do 2o estágio
+constexpr double kRosenbrockGamma21 = -0.5;      // gamma2 da tarefa: termo gamma21*h*J*k1
+constexpr double kRosenbrockB1 = 0.5;            // peso de k1 na atualização final
+constexpr double kRosenbrockB2 = 0.5;            // peso de k2 na atualização final
+constexpr double kRosenbrockJacobianPerturbation = kBdf1JacobianPerturbation;  // delta_j / max(1, |y_j|)
+// Piso do pivô é o de `solve_dense_system` (kBdf1PivotFloor), como nos BDF.
+
+struct RosenbrockRun {
+  long long evaluations = 0;   // amostras escalares contadas (componentes incluídas)
+};
+
+/**
+ * @details Amostra as retas contando cada chamada no contador de avaliações do Rosenbrock.
+ * @return Retas em double, ou std::nullopt para amostra ausente ou não finita.
+ */
+std::optional<std::vector<double>> rosenbrock_sample(const CoupledShape& shape, const Rational& t,
+                                                     const std::vector<double>& state,
+                                                     long long digits, RosenbrockRun& run) {
+  run.evaluations += static_cast<long long>(state.size());
+  return sample_slopes(shape, t, state, digits);
+}
+
+/**
+ * @details Avança um passo de Rosenbrock: UMA Jacobiana FD em (t, state) e dois estágios
+ * lineares com a mesma matriz (I - gamma*h*J).
+ * @return true com o estado final e a reta do nó direito; false em amostra não finita,
+ *         pivô singular ou incremento não finito (o chamador recusa sem publicar).
+ */
+bool rosenbrock_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& state,
+                     const Rational& step, double h, long long digits, RosenbrockRun& run,
+                     std::vector<double>& next, std::vector<double>& right) {
+  const std::size_t dimension = state.size();
+  const Rational t_next = canon_rat_add(t, step);   // alpha == 1: t_n + alpha*h == t_n + h
+  const auto f0 = rosenbrock_sample(shape, t, state, digits, run);
+  if (!f0) return false;
+  // UMA Jacobiana por passo: diferenças finitas à frente em (t, state), coluna a coluna.
+  std::vector<std::vector<double>> jacobian(dimension, std::vector<double>(dimension, 0.0));
+  for (std::size_t column = 0; column < dimension; ++column) {
+    const double delta = kRosenbrockJacobianPerturbation * std::max(1.0, std::fabs(state[column]));
+    std::vector<double> perturbed = state;
+    perturbed[column] += delta;
+    const auto perturbed_slope = rosenbrock_sample(shape, t, perturbed, digits, run);
+    if (!perturbed_slope) return false;
+    for (std::size_t row = 0; row < dimension; ++row) {
+      jacobian[row][column] = ((*perturbed_slope)[row] - (*f0)[row]) / delta;
+      if (!std::isfinite(jacobian[row][column])) return false;
+    }
+  }
+  // Matriz comum aos dois estágios: I - gamma*h*J.
+  std::vector<std::vector<double>> matrix(dimension, std::vector<double>(dimension, 0.0));
+  for (std::size_t row = 0; row < dimension; ++row)
+    for (std::size_t column = 0; column < dimension; ++column) {
+      matrix[row][column] = (row == column ? 1.0 : 0.0) - kRosenbrockGamma * h * jacobian[row][column];
+      if (!std::isfinite(matrix[row][column])) return false;
+    }
+  // Estágio 1: (I - gamma*h*J) * k1 = h*f(t_n, y_n).
+  std::vector<double> rhs1(dimension);
+  for (std::size_t component = 0; component < dimension; ++component) {
+    rhs1[component] = h * (*f0)[component];
+    if (!std::isfinite(rhs1[component])) return false;
+  }
+  std::vector<double> k1;
+  if (!solve_dense_system(matrix, rhs1, k1)) return false;   // pivô singular / solução não finita
+  // Estágio 2: (I - gamma*h*J) * k2 = h*f(t_n + alpha*h, y_n + beta*k1) + gamma21*h*J*k1.
+  const auto f_stage = rosenbrock_sample(shape, t_next, state_plus(state, k1, kRosenbrockBeta),
+                                         digits, run);
+  if (!f_stage) return false;
+  std::vector<double> jk1(dimension, 0.0);   // J * k1, para o termo gamma21*h*J*k1
+  for (std::size_t row = 0; row < dimension; ++row)
+    for (std::size_t column = 0; column < dimension; ++column) jk1[row] += jacobian[row][column] * k1[column];
+  std::vector<double> rhs2(dimension);
+  for (std::size_t component = 0; component < dimension; ++component) {
+    rhs2[component] = h * (*f_stage)[component] + kRosenbrockGamma21 * h * jk1[component];
+    if (!std::isfinite(rhs2[component])) return false;
+  }
+  std::vector<double> k2;
+  if (!solve_dense_system(matrix, rhs2, k2)) return false;
+  next = state;
+  for (std::size_t component = 0; component < dimension; ++component) {
+    next[component] += kRosenbrockB1 * k1[component] + kRosenbrockB2 * k2[component];
+    if (!std::isfinite(next[component])) return false;
+  }
+  // Reta densa do nó direito: amostra extra no estado FINAL (o 2o estágio não é o nó).
+  const auto right_slope = rosenbrock_sample(shape, t_next, next, digits, run);
+  if (!right_slope) return false;
+  right = *right_slope;
+  return true;
+}
+
+/**
+ * @details Executa um passo Rosenbrock sobre o estado completo, usando o passo efetivo aparado ao alvo.
+ * @return true quando o nó foi completado; false em qualquer falha de estágio (sem encolhimento).
+ */
+bool advance_rosenbrock(WalkState& walk, const CoupledShape& shape, RosenbrockRun& run) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return false;
+  std::vector<double> next, right;
+  if (!rosenbrock_step(shape, walk.current, walk.state, step, *converted, walk.digits, run, next,
+                       right))
+    return false;
+  walk.state = next;
+  walk.current = canon_rat_add(walk.current, step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, right, walk.digits);
+  walk.steps++;
+  return true;
+}
+
+/**
+ * @details Integra o sistema por Rosenbrock (dois estágios, ordem 2) com passo fixo aparado ao alvo.
+ * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
+ *         status não-convergido/EvaluationLimit, failure ResourceLimit e `branches` vazio.
+ */
+OdeSolution run_rosenbrock(const CoupledShape& shape, const InitialValues& initial,
+                           const OdeRange& range, const OdeOptions& options) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  RosenbrockRun run;
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
+    solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  bool stage_failed = false;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    if (!advance_rosenbrock(walk, shape, run)) { stage_failed = true; break; }
+  }
+  solution.status = stage_failed ? NumericStatus::NotConverged
+                                 : (walk.current != walk.target ? NumericStatus::EvaluationLimit
+                                                                : NumericStatus::Converged);
+  solution.reached = walk.current;   // escalar: último nó aceito, não trajetória publicada
+  solution.steps = walk.steps;
+  solution.evaluations = run.evaluations;
+  solution.failure =
+      solution.status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  if (solution.status == NumericStatus::Converged) solution.branches.push_back(interpolant);
+  return solution;
+}
+
 // ============ EDO-001 Dormand–Prince 5(4): adaptativo com estimativa de erro LOCAL ============
 //
 // A MATRIZ DE ESTÁGIOS é a de Dormand–Prince (linhas verificáveis: somas das linhas reproduzem as
@@ -2301,7 +2474,8 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   const bool bdf1 = options.method == OdeMethod::BDF1;   // [L-ODE-NUM/BDF1] Euler implícito
   const bool bdf2 = options.method == OdeMethod::BDF2;   // [L-ODE-NUM/BDF2] dois passos, ordem 2
   const bool bdf3 = options.method == OdeMethod::BDF3;   // [L-ODE-NUM/BDF3] três passos, ordem 3
-  if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && !bdf2 && !bdf3 &&
+  const bool rosenbrock = options.method == OdeMethod::Rosenbrock;   // [L-ODE-NUM/Rosenbrock] dois estágios, ordem 2
+  if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && !bdf2 && !bdf3 && !rosenbrock &&
       options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
     return OdeSolution{};   // BDF (multistep)/ImplicitRungeKutta/Extrapolation: sem corpo, ausência
@@ -2324,6 +2498,7 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   if (bdf1) return run_bdf1(*shape, *initial, range, options);
   if (bdf2) return run_bdf2(*shape, *initial, range, options);
   if (bdf3) return run_bdf3(*shape, *initial, range, options);
+  if (rosenbrock) return run_rosenbrock(*shape, *initial, range, options);
   if (low_order) return run_low_order(*shape, *initial, range, options, low_order_method_of(options.method));
   if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
   return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)

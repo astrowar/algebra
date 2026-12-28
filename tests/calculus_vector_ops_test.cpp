@@ -713,6 +713,94 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange quadratico: literais InvalidArgument novos estao na failure_matrix");
   });
 
+  scenario("l_cov_lagrange_cubic", [] {
+  // Lagrange EXATO cubico: min x^2+y^2 s.t. x^3+y^3=1 => candidatos racionais
+  // (0,1) e (1,0) (lambda=2/3, valor 1; a raiz x=y=2^(-1/3) e irracional e
+  // filtrada); publica-se o lexicograficamente maior, (1,0), minimo local
+  // (tangente (0,3), v^T H v = 18 > 0).
+  const Expression x = X(), y = Y();
+  const Expression sumsq = make_add({make_pow(x, number(2)), make_pow(y, number(2))});
+  const Expression sum_cubes = make_add({make_pow(x, number(3)), make_pow(y, number(3))});
+  LagrangeMultiplierCubicResult sum_cubes_1 =
+      lagrange_multiplier_cubic(sumsq, sum_cubes, number(1), x, y);
+  check(sum_cubes_1.verified && sum_cubes_1.failure == FailureKind::None &&
+            sum_cubes_1.point.size() == 2 && equivalent(expand(sum_cubes_1.point[0]), number(1)) &&
+            equivalent(expand(sum_cubes_1.point[1]), number(0)) &&
+            equivalent(expand(sum_cubes_1.multiplier), rational(2, 3)) &&
+            equivalent(expand(sum_cubes_1.objective_value), number(1)) &&
+            sum_cubes_1.extremum == LagrangeExtremumKind::LocalMinimum &&
+            std::string(lagrange_extremum_kind_name(sum_cubes_1.extremum)) == "local_minimum",
+        "L-COV Lagrange cubico x^3+y^3=1: (1,0), lambda=2/3, valor 1, local_minimum verificado");
+  // Cubica cheia x^3+x^2*y+x*y^2+y^3=4 => (1,1) unico racional (grad h=(6,6),
+  // grad f=(2,2), lambda=1/3, valor 2), minimo local (v=(-3,3), v^T H v=36>0).
+  const Expression full_cubic = make_add({make_pow(x, number(3)),
+                                          make_mul({make_pow(x, number(2)), y}),
+                                          make_mul({x, make_pow(y, number(2))}),
+                                          make_pow(y, number(3))});
+  LagrangeMultiplierCubicResult full = lagrange_multiplier_cubic(sumsq, full_cubic, number(4), x, y);
+  check(full.verified && full.point.size() == 2 &&
+            equivalent(expand(full.point[0]), number(1)) &&
+            equivalent(expand(full.point[1]), number(1)) &&
+            equivalent(expand(full.multiplier), rational(1, 3)) &&
+            equivalent(expand(full.objective_value), number(2)) &&
+            full.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange cubico x^3+x^2*y+x*y^2+y^3=4: (1,1), lambda=1/3, valor 2, minimo");
+  // min x^2+y^2 s.t. x^3+y=1 => (0,1) unico racional (grad h=(0,1) em (0,1),
+  // lambda=2, valor 1); o outro ramo 3x^4-3x+1=0 nao tem raiz racional.
+  LagrangeMultiplierCubicResult sparse =
+      lagrange_multiplier_cubic(sumsq, make_add({make_pow(x, number(3)), y}), number(1), x, y);
+  check(sparse.verified && sparse.point.size() == 2 &&
+            equivalent(expand(sparse.point[0]), number(0)) &&
+            equivalent(expand(sparse.point[1]), number(1)) &&
+            equivalent(expand(sparse.multiplier), number(2)) &&
+            equivalent(expand(sparse.objective_value), number(1)) &&
+            sparse.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange cubico x^3+y=1: (0,1), lambda=2, valor 1, local_minimum verificado");
+  // Maximo: max -(x^2+y^2) s.t. x^3+y^3=1 => (1,0) (lexicograficamente
+  // maior), lambda=-2/3, valor -1, local_maximum (v^T H v = -18 < 0).
+  LagrangeMultiplierCubicResult neg = lagrange_multiplier_cubic(
+      make_mul({number(-1), sumsq}), sum_cubes, number(1), x, y);
+  check(neg.verified && neg.point.size() == 2 &&
+            equivalent(expand(neg.point[0]), number(1)) &&
+            equivalent(expand(neg.point[1]), number(0)) &&
+            equivalent(expand(neg.multiplier), rational(-2, 3)) &&
+            equivalent(expand(neg.objective_value), number(-1)) &&
+            neg.extremum == LagrangeExtremumKind::LocalMaximum,
+        "L-COV Lagrange cubico max -(x^2+y^2) x^3+y^3=1: (1,0), lambda=-2/3, valor -1, local_maximum");
+  // Sem candidato racional: x^3+y^3=3 tem apenas criticos irracionais
+  // (x=y=3^(1/3)/2^(1/3) e y=3^(1/3) em x=0) — recusa tipada, nada publicado.
+  const LagrangeMultiplierCubicResult no_rational =
+      lagrange_multiplier_cubic(sumsq, sum_cubes, number(3), x, y);
+  check(no_rational.failure == FailureKind::NotSupported && no_rational.reason == nullptr &&
+            !no_rational.verified && no_rational.point.empty(),
+        "L-COV Lagrange cubico x^3+y^3=3 (sem critico racional): NotSupported tipado, sem literal");
+  // Restricao nao-cubica (quadratica) fica fora da fatia.
+  check(lagrange_multiplier_cubic(sumsq, sumsq, number(1), x, y).failure ==
+            FailureKind::NotSupported,
+        "L-COV Lagrange cubico restricao quadratica x^2+y^2=1: NotSupported tipado");
+  // Grau > 3 (x^4 presente) tambem fora da fatia (prova de reconstrucao).
+  check(lagrange_multiplier_cubic(
+            sumsq, make_add({make_pow(x, number(3)), make_pow(x, number(4))}), number(1), x, y)
+            .failure == FailureKind::NotSupported,
+        "L-COV Lagrange cubico restricao x^3+x^4=1 (grau 4): NotSupported tipado");
+  // Objetivo cubico fora da fatia quadratica.
+  check(lagrange_multiplier_cubic(make_add({make_pow(x, number(3)), make_pow(y, number(2))}),
+                                  sum_cubes, number(1), x, y)
+            .failure == FailureKind::NotSupported,
+        "L-COV Lagrange cubico objetivo x^3+y^2: NotSupported tipado");
+  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, symbol("a"), x, y).reason,
+               "lagrange_multiplier_cubic_constraint_value_not_rational"),
+        "L-COV Lagrange cubico c simbolico: lagrange_multiplier_cubic_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_cubic(sumsq, sum_cubes, number(1), x, x).reason,
+               "lagrange_multiplier_cubic_needs_two_vars"),
+        "L-COV Lagrange cubico variaveis repetidas: lagrange_multiplier_cubic_needs_two_vars");
+  const char* literals[] = {"lagrange_multiplier_cubic_needs_two_vars",
+                            "lagrange_multiplier_cubic_constraint_value_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange cubico: literais InvalidArgument novos estao na failure_matrix");
+  });
+
   scenario("l_cov_stokes_grafica", [] {
   // Superficie grafica z=f(x,y) sobre [0,1]x[0,1]: X_x x X_y = (-f_x,-f_y,1).
   // f=x^2, F=(-y,x,0): curl=(0,0,2) => superficie = 2*area = 2 = circulacao.

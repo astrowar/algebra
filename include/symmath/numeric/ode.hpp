@@ -57,8 +57,28 @@ struct OdeRange {
 // resolvido por Newton com Jacobiana por diferenças finitas; o primeiro passo é um passo
 // BDF1, o segundo um passo BDF2 e os seguintes usam a fórmula de três passos. O `BDF`
 // genérico segue SEM corpo.
+// [L-ODE-NUM/Rosenbrock] `Rosenbrock` entra DEPOIS de `BDF3`: Rosenbrock-Wanner de DOIS
+// estágios, ordem 2, passo fixo, LINEARMENTE implícito — UMA Jacobiana por passo (diferenças
+// finitas à frente de `f`, como nos BDF, jamais analítica) e os dois estágios resolvem
+// sistemas lineares com a MESMA matriz `(I - gamma*h*J)` via `solve_dense_system`, sem
+// iteração de Newton. Conjunto de coeficientes usado (forma de Rosenbrock-Wanner de
+// Verwer & Wanner / Hairer & Wanner, *Solving ODEs II*):
+//   gamma = 1/2, alpha (abscissa do 2o estágio) = 1, beta (peso de k1 em y) = 1/2,
+//   gamma21 = -1/2, b1 = b2 = 1/2, ou seja
+//     (I - gamma*h*J) * k1 = h*f(t_n, y_n);
+//     (I - gamma*h*J) * k2 = h*f(t_n + alpha*h, y_n + beta*k1) + gamma21*h*J*k1;
+//     y_{n+1} = y_n + b1*k1 + b2*k2.
+// Satisfaz as condições de ordem 2 (b1+b2 = 1; b2*alpha = 1/2;
+// b1*gamma + b2*(beta + gamma21 + gamma) = 1/2), sem satisfazer a condição de ordem 3
+// em J^2 (gamma*(gamma+beta+gamma21) = 0 != 1/6): a ordem é 2 também nos problemas
+// lineares. O valor gamma = (1 + 1/sqrt(3))/2, sugerido como alternativa, NÃO foi usado:
+// ele satisfaz gamma*(1-gamma) = 1/6 e promove a ordem 3 nos problemas lineares
+// (y' = -y, oscilador), o que tornaria um pino de "segunda ordem" nesses problemas falso.
+// Falha de estágio (amostra não finita, pivô singular ou incremento não finito) devolve
+// NotConverged/ResourceLimit com `branches` VAZIO; teto de passos devolve
+// EvaluationLimit. O `BDF` genérico e `ImplicitRungeKutta` seguem SEM corpo.
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2, BDF3 };
+                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2, BDF3, Rosenbrock };
 
 /**
  * @details Devolve o nome diagnóstico do método de EDO.
