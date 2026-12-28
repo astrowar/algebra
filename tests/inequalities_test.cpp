@@ -3684,6 +3684,134 @@ void test_gram_sos_icosaedric_degree_le_2() {
         "L-INEQ Gram SOS unvicenesimal: 24 variables stay Undecided");
 }
 
+// L-INEQ residual (unvicenesimal SOS, total degree <= 2): Gram over the
+// basis [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g]
+// (degree <= 1, 25 basis functions, Gram 25x25). The coefficient
+// equations are square: 325 symmetric Gram variables against 325
+// equations (300 of them degree-2 row monomials: 24 squares and
+// 276 unit pairs), so the free dimension is 0: the only candidate
+// is the particular Gram, tested by the O(n^3) symmetric-elimination
+// PSD test (is_psd_elim) and, for Positive, the kernel test -- never
+// by enumerating principal minors. No descent is needed.
+// (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c)^2+1 has the singular PSD Gram
+// diag(1, J_24), so Positive goes through the kernel test.
+// x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2-r^2-q^2-p^2-o^2-n^2-m^2-l^2-k^2-j^2-i^2-h^2-g^2-f^2-e^2-d^2-c^2
+// is indefinite and must stay Undecided; degree > 2 in twenty
+// variables and a twenty-fifth variable stay Undecided. Note: the
+// basis is degree <= 1 (h = 1), not the 210 degree-2 monomials --
+// those are row exponents of the Gram system, not basis functions.
+void test_gram_sos_unicosaedric_degree_le_2() {
+  group("gram_sos_unicosaedric_degree_le_2");
+  const std::vector<Expression> vars = {symbol("x"), symbol("y"), symbol("z"), symbol("w"),
+                                        symbol("v"), symbol("u"), symbol("t"), symbol("s"),
+                                        symbol("r"), symbol("q"), symbol("p"), symbol("o"),
+                                        symbol("n"), symbol("m"), symbol("l"), symbol("k"),
+                                        symbol("j"), symbol("i"), symbol("h"), symbol("g"), symbol("f"), symbol("e"), symbol("d"), symbol("c")};
+  const auto squares = [&] {
+    std::vector<Expression> terms;
+    for (const Expression& v : vars) terms.push_back(make_pow(v, N(2)));
+    return terms;
+  };
+  const auto sum_plus_one = [&] {
+    std::vector<Expression> terms = squares();
+    terms.push_back(N(1));
+    return make_add(terms);
+  }();
+  check(prove(sum_plus_one, Property::Positive) == TruthValue::True &&
+            prove(sum_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS unvicenesimal: x^2+y^2+z^2+w^2+v^2+u^2+t^2+s^2+r^2+q^2+p^2+o^2+n^2+m^2+l^2+k^2+j^2+i^2+h^2+g^2+f^2+e^2+d^2+c^2+e^2+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(sum_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS unvicenesimal: 0 < / 0 <= x^2+y^2+z^2+w^2+v^2+u^2+t^2+s^2+r^2+q^2+p^2+o^2+n^2+m^2+l^2+k^2+j^2+i^2+h^2+g^2+f^2+e^2+d^2+c^2+e^2+1 True_, sign Positive");
+  // Expanded (x+...+g)^2+1: squares plus 2*vi*vj for all 190 pairs, plus 1.
+  const auto expanded_square_plus_one = [&] {
+    std::vector<Expression> terms = squares();
+    for (std::size_t i = 0; i < vars.size(); ++i)
+      for (std::size_t j = i + 1; j < vars.size(); ++j)
+        terms.push_back(make_mul({N(2), vars[i], vars[j]}));
+    terms.push_back(N(1));
+    return make_add(terms);
+  }();
+  check(prove(expanded_square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(expanded_square_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS unvicenesimal: (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c)^2+1 Positive/NonNegative (singular PSD Gram)");
+  check(decide_strict_inequality(N(0), expanded_square_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), expanded_square_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(expanded_square_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS unvicenesimal: 0 < / 0 <= (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c)^2+1 True_, sign Positive");
+  // Unexpanded Pow form: expand() must reach the same Gram system.
+  const Expression square_plus_one = make_add({make_pow(make_add(vars), N(2)), N(1)});
+  check(prove(square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS unvicenesimal: (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c)^2+1 via Pow Positive (expand path)");
+  // With a constant inside the square: linear Gram entries Q_0i = 1 and
+  // a singular PSD Gram whose kernel vectors have first component 0.
+  std::vector<Expression> shifted_vars = vars;
+  shifted_vars.push_back(N(1));
+  const Expression shifted_square_plus_one =
+      make_add({make_pow(make_add(shifted_vars), N(2)), N(1)});
+  check(prove(shifted_square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(shifted_square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), shifted_square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS unvicenesimal: (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c+1)^2+1 Positive (kernel, linear entries)");
+  // Expanded square without constant: PSD Gram, but kernel vector e0
+  // (first component 1) refutes Positive (zero at the origin).
+  const Expression cross_no_constant = [&] {
+    std::vector<Expression> terms = squares();
+    for (std::size_t i = 0; i < vars.size(); ++i)
+      for (std::size_t j = i + 1; j < vars.size(); ++j)
+        terms.push_back(make_mul({N(2), vars[i], vars[j]}));
+    return make_add(terms);
+  }();
+  check(prove(cross_no_constant, Property::NonNegative) == TruthValue::True &&
+            prove(cross_no_constant, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS unvicenesimal: (x+y+z+w+v+u+t+s+r+q+p+o+n+m+l+k+j+i+h+g+f+e+d+c)^2 NonNegative, Positive Unknown (kernel e0)");
+  const Expression diff = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(2))};
+    for (std::size_t i = 1; i < vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(vars[i], N(2))}));
+    return make_add(terms);
+  }();
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown &&
+            sign_of(diff) == Sign::Unknown,
+        "L-INEQ Gram SOS unvicenesimal: x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2-r^2-q^2-p^2-o^2-n^2-m^2-l^2-k^2-j^2-i^2-h^2-g^2-f^2-e^2-d^2-c^2 stays Undecided");
+  check(decide_non_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS unvicenesimal: 0 <= / 0 < x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2-r^2-q^2-p^2-o^2-n^2-m^2-l^2-k^2-j^2-i^2-h^2-g^2-f^2-e^2-d^2-c^2 stay Undecided");
+  // Odd degree stays Undecided (degree gate).
+  const Expression odd = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(3)), N(1)};
+    for (std::size_t i = 1; i < vars.size(); ++i) terms.push_back(make_pow(vars[i], N(2)));
+    return make_add(terms);
+  }();
+  check(prove(odd, Property::NonNegative) == TruthValue::Unknown &&
+            prove(odd, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS unvicenesimal: odd degree x^3+y^2+z^2+w^2+v^2+u^2+t^2+s^2+r^2+q^2+p^2+o^2+n^2+m^2+l^2+k^2+j^2+i^2+h^2+g^2+f^2+e^2+d^2+c^2+e^2+1 stays Undecided");
+  const Expression quartic_diff = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(4)), N(1)};
+    for (std::size_t i = 1; i < vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(vars[i], N(4))}));
+    return make_add(terms);
+  }();
+  check(prove(quartic_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS unvicenesimal: degree > 2 in 24 variables (x^4-y^4-z^4-w^4-v^4-u^4-t^4-s^4-r^4-q^4-p^4-o^4-n^4-m^4-l^4-k^4-j^4-i^4-h^4-g^4-f^4-e^4-d^4-c^4+1) stays Undecided");
+  std::vector<Expression> twentyfive_vars = vars;
+  twentyfive_vars.push_back(symbol("a"));
+  const Expression twentyone_diff = [&] {
+    std::vector<Expression> terms{make_pow(twentyfive_vars[0], N(2))};
+    for (std::size_t i = 1; i < twentyfive_vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(twentyfive_vars[i], N(2))}));
+    return make_add(terms);
+  }();
+  check(prove(twentyone_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(twentyone_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS unvicenesimal: 25 variables stay Undecided");
+}
+
 // L-INEQ residual (univariate degree <= 12): the Gram basis rises to
 // [1, x, ..., x^6] (n=7, 127 principal minors per descent evaluation,
 // eval_budget 1500). x^12+1 closes at the particular Gram
@@ -3888,6 +4016,7 @@ static int symmath_suite_inequalities() {
   test_gram_sos_unvicenesimal_degree_le_2();
   test_gram_sos_enneadecimary_degree_le_2();
   test_gram_sos_icosaedric_degree_le_2();
+  test_gram_sos_unicosaedric_degree_le_2();
   test_gram_sos_univariate_degree_le_10();
   test_gram_sos_univariate_degree_le_12();
   test_decide_strict_inequality_by_pi_lattice_poly();
