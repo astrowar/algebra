@@ -184,18 +184,26 @@ SYMMATH_API Result<Expression> hermite_h(const Expression& n, const Expression& 
 // --- Hipergeométrica de Gauss [C-F20 hyperexpand] ------------------------------
 // `hyperexpand` expande `hypergeometric_2f1(a, b; c; z)` na soma de sua
 // série de Pochhammer `Σ (a)_k (b)_k / (c)_k · z^k / k!`. FATIA CONTIDA:
-// só a série TERMINANTE é expandida — quando a ou b é inteiro <= 0 (o
-// grau é min(n_a, n_b)), a soma é finita e EXATA (recorrência em ℚ dos
-// coeficientes, teto de grau 64). Série não-terminante, `c` polo
+// a série TERMINANTE é expandida — quando a ou b é inteiro <= 0 (o grau
+// é min(n_a, n_b)), a soma é finita e EXATA (recorrência em ℚ dos
+// coeficientes, teto de grau 64). Quando só a forma de Kummer termina —
+// 2F1(a,b;c;z) = (1-z)^(c-a-b) · 2F1(c-a, c-b; c; z) com c-a ou c-b
+// inteiro <= 0 (grau transformado min dos graus não-positivos, teto 64) —
+// publica-se (1-z)^(c-a-b) vezes o polinômio transformado; z racional
+// fora de |z| < 1 recusa nesse caminho (fatia verificada pela série
+// original). Sem terminação em nenhuma das duas formas, `c` polo
 // (0, -1, -2, ...), parâmetros não-racionais ou entrada fora do nó são
 // recusas nomeadas — nunca soma truncada apresentada como igualdade.
 // A derivada de 2F1 (regra (a*b/c)·2F1(a+1,b+1;c+1;·)) fica fora: o nó
 // não tem linha em fn_catalog, logo `differentiate` recusa (fail-closed);
 // a verificação da expansão usa `differentiate` do polinômio expandido.
 /**
- * @details Expande 2F1(a, b; c; z) quando a série termina (a ou b inteiro <= 0).
+ * @details Expande 2F1(a, b; c; z) quando a série termina (a ou b inteiro <= 0),
+ * ou quando só a forma de Kummer termina (c-a ou c-b inteiro <= 0), via
+ * (1-z)^(c-a-b) · 2F1(c-a, c-b; c; z).
  * @param expression Nó `hypergeometric_2f1(a, b; c; z)` a expandir.
- * @return Result com o polinômio exato expandido em z, ou Error nomeado fora da fatia.
+ * @return Result com a forma exata (polinômio, ou (1-z)^(c-a-b) vezes o
+ * polinômio transformado no caminho de Kummer), ou Error nomeado fora da fatia.
  */
 SYMMATH_API Result<Expression> hyperexpand(const Expression& expression);
 

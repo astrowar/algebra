@@ -41,6 +41,7 @@
 #include "symmath/algebra/structural.hpp"      // substitute (reducao por recorrencia de D_nu)
 #include "symmath/algebra/expand.hpp"          // segunda chance da prova de zero (distributiva)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: oráculo primário de zero
+#include "symmath/core/symbol.hpp"              // is_symbol: portão ν simbólico (símbolo livre)
 #include "symmath/calculus/differentiate.hpp"  // fallback dos nós nativos em special_derivative
 #include "symmath/core/constants.hpp"         // imaginary_unit: argumento I*x da 2a solucao de D_nu
 #include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
@@ -1551,11 +1552,82 @@ Expression parabolic_cylindrical_step(long long nu, const Expression& variable) 
   return make_add({make_mul({variable, d_nu1}), make_mul({number(-(nu + 1)), d_nu})});
 }
 
+// Recorrência em alpha SIMBÓLICO (Expression livre de x, ex. símbolo nu):
+// D_{alpha+2}(z) = z*D_{alpha+1}(z) - (alpha+1)*D_alpha(z). Os deslocamentos
+// usam shifted_exponent (o MESMO helper da regra de derivação), de modo que
+// o átomo D_{alpha+2} produzido pela derivação dupla e o alvo desta redução
+// têm spelling idêntico — requisito do substitute. Para alpha racional o
+// chamador usa parabolic_cylindrical_step_at (Rational), sem tocar o caminho
+// existente.
+Expression parabolic_cylindrical_step_at_expr(const Expression& alpha,
+                                              const Expression& argument) {
+  const Expression alpha_plus1 = shifted_exponent(alpha, 1);
+  const Expression d_alpha =
+      special_function(SpecialFunction::ParabolicCylindrical, alpha, argument);
+  const Expression d_alpha1 = special_function(SpecialFunction::ParabolicCylindrical,
+                                               alpha_plus1, argument);
+  return make_add({make_mul({argument, d_alpha1}),
+                   make_mul({make_mul({number(-1), alpha_plus1}), d_alpha})});
+}
+
+// alpha+2 como DOIS deslocamentos de +1 (espelha a derivação dupla, que
+// aplica shifted_exponent duas vezes), não um deslocamento direto de +2.
+Expression parabolic_cylindrical_alpha_plus2(const Expression& alpha) {
+  return shifted_exponent(shifted_exponent(alpha, 1), 1);
+}
+
+// Segunda ordem para nu simbólico: -nu-1 (o D_{-nu-1}(I*x) da segunda
+// solução). Canonicalizado por full_simplify (spelling único); o chamador
+// passa a expressão VERBATIM à prova, de modo que átomo publicado e átomo
+// provado coincidem.
+Expression parabolic_cylindrical_second_alpha(const Expression& alpha) {
+  const Expression raw = make_add({make_mul({number(-1), alpha}), number(-1)});
+  const Expression cleaned = full_simplify(raw);
+  return cleaned.is_null() ? raw : cleaned;
+}
+
 ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
     const Expression& nu, const Expression& variable) {
   ParabolicCylindricalVerification result;
   if (variable.is_null()) {
     result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (is_symbol(nu)) {
+    // ν simbólico (símbolo livre): a regra de derivação e a recorrência
+    // valem com ν mantido simbólico — prova o termo D_ν(x) na equação
+    // canônica y'' + (ν + 1/2 - x^2/4)y = 0, reduzindo D_{ν+2} pela
+    // recorrência em alpha simbólico acima. Sinal de ν é indecidível aqui:
+    // nenhuma condição é imposta (o caminho racional decide ν < 0).
+    const Expression atom =
+        special_function(SpecialFunction::ParabolicCylindrical, nu, variable);
+    const auto first = special_derivative(atom, variable);
+    if (!first) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const auto second = special_derivative(*first, variable);
+    if (!second) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression coefficient =
+        make_add({make_add({nu, rational(1, 2)}),
+                  make_mul({rational(-1, 4), pow(variable, number(2))})});
+    const Expression residual = make_add({*second, make_mul({coefficient, atom})});
+    const Expression d_nu2 = special_function(
+        SpecialFunction::ParabolicCylindrical, parabolic_cylindrical_alpha_plus2(nu),
+        variable);
+    const Expression reduced = substitute(
+        residual, std::vector<Replacement>{{d_nu2, parabolic_cylindrical_step_at_expr(nu, variable)}});
+    result.residual = reduced;
+    if (reduced.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    result.verified = equivalent(expand(reduced), number(0)) ||
+                      expr_equal(full_simplify(reduced), number(0));
+    if (!result.verified) result.failure = FailureKind::NotSupported;
     return result;
   }
   const auto nu_value = nu.try_rational();
@@ -1660,18 +1732,56 @@ bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& va
   return !expanded.is_null() && expr_equal(full_simplify(expanded), number(0));
 }
 
+// Sobrecarga simbólica de parabolic_cylindrical_term_proven: alpha é uma
+// Expression mantida VERBATIM (símbolo livre ν, ou -ν-1 da segunda ordem).
+// Alpha racional delega ao caminho racional acima; alpha não-racional usa
+// special_derivative duas vezes e reduz D_{alpha+2} pela recorrência em
+// alpha simbólico (shifted_exponent), com os mesmos três testes de zero
+// (expand / full_simplify / full_simplify(expand)). Sem nova verdade: a
+// recorrência e a regra de derivação valem para alpha simbólico, e a prova
+// exige o mesmo resíduo provadamente zero na EDO original.
+bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& variable,
+                                       const Expression& alpha, bool use_i,
+                                       const Expression& scale) {
+  if (const auto rational_alpha = alpha.try_rational())
+    return parabolic_cylindrical_term_proven(spec, variable, *rational_alpha, use_i, scale);
+  if (spec.coeffs.size() != 3u) return false;
+  const Expression argument = parabolic_cylindrical_argument(variable, scale, use_i);
+  const Expression atom =
+      special_function(SpecialFunction::ParabolicCylindrical, alpha, argument);
+  const auto first = special_derivative(atom, variable);
+  if (!first) return false;
+  const auto second = special_derivative(*first, variable);
+  if (!second) return false;
+  const Expression residual = make_add({make_mul({spec.coeffs[0], atom}),
+                                        make_mul({spec.coeffs[1], *first}),
+                                        make_mul({spec.coeffs[2], *second})});
+  const Expression d_alpha2 = special_function(
+      SpecialFunction::ParabolicCylindrical, parabolic_cylindrical_alpha_plus2(alpha), argument);
+  const Expression reduced = substitute(
+      residual, std::vector<Replacement>{{d_alpha2, parabolic_cylindrical_step_at_expr(alpha, argument)}});
+  if (reduced.is_null()) return false;
+  if (equivalent(expand(reduced), number(0))) return true;
+  if (expr_equal(full_simplify(reduced), number(0))) return true;
+  const Expression expanded = expand(reduced);
+  return !expanded.is_null() && expr_equal(full_simplify(expanded), number(0));
+}
+
 /**
  * @details Publica C1*D_nu(escala*x) + C2*D_{-nu-1}(I*escala*x) para
  * y''+(A-B*x^2)y=0, com escala = (4B)^{1/4} e nu = A/sqrt(4B) - 1/2, provando cada
  * termo por resíduo zero na EDO original. Forma padrão (B=1/4, escala 1):
  * nu inteiro >= 0, como na fatia anterior. Forma escalada (B != 1/4): nu
- * racional >= 0. Sem parâmetro, nu é extraído de A e B; com parâmetro, ele
- * deve coincidir com o extraído (casamento).
+ * racional >= 0. Forma padrão com nu um SÍMBOLO LIVRE: publica
+ * D_nu(x) + D_{-nu-1}(I*x) mantendo nu simbólico, provando cada termo pela
+ * sobrecarga simbólica de parabolic_cylindrical_term_proven (recorrência e
+ * regra de derivação em alpha simbólico). Sem parâmetro, nu é extraído de A
+ * e B; com parâmetro, ele deve coincidir com o extraído (casamento).
  * @param spec especificação com coeffs, opcionalmente parameter (= nu) e variable
  * @return família verificada e flag indicando se o padrão casou; InvalidArgument
- * quando o padrão casa mas nu está fora da fatia (simbólico/negativo, ou
- * fracionário na forma padrão), ResourceLimit quando casou mas a prova do
- * resíduo falhou.
+ * quando o padrão casa mas nu está fora da fatia (negativo decidível, ou
+ * fracionário na forma padrão, ou não-racional não-simbólico — ex. sqrt(2)),
+ * ResourceLimit quando casou mas a prova do resíduo falhou.
  */
 std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
@@ -1682,7 +1792,33 @@ std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSp
   const Expression scale = match.scale.is_null() ? number(1) : match.scale;
   const auto nu_value = match.nu.try_rational();
   if (!nu_value) {
-    result.failure = FailureKind::InvalidArgument;   // nu simbólico: fora da fatia
+    // ν simbólico: só na forma padrão (escala 1, não-escalada) e só quando
+    // o ν extraído é um SÍMBOLO LIVRE. A forma escalada exige ν racional
+    // (extração A/sqrt(4B) com A, B racionais); ν não-racional não-simbólico
+    // (ex. sqrt(2)) segue recusa nomeada, sem promoção a forma simbólica.
+    if (!match.scaled && is_symbol(match.nu) && !expr_equal(match.nu, variable)) {
+      const Expression second_alpha = parabolic_cylindrical_second_alpha(match.nu);
+      const Expression first_atom = special_function(
+          SpecialFunction::ParabolicCylindrical, match.nu,
+          parabolic_cylindrical_argument(variable, scale, false));
+      const Expression second_atom = special_function(
+          SpecialFunction::ParabolicCylindrical, second_alpha,
+          parabolic_cylindrical_argument(variable, scale, true));
+      if (!parabolic_cylindrical_term_proven(spec, variable, match.nu, false, scale) ||
+          !parabolic_cylindrical_term_proven(spec, variable, second_alpha, true, scale)) {
+        result.failure = FailureKind::ResourceLimit;   // padrão casou, prova não fechou: nada publicado
+        return std::make_pair(result, true);
+      }
+      const auto constants =
+          fresh_constants({spec.coeffs[0], spec.coeffs[1], spec.coeffs[2], match.nu}, 2);
+      result.family = make_add({make_mul({constants[0].second, first_atom}),
+                                make_mul({constants[1].second, second_atom})});
+      for (const auto& constant : constants) result.constants.push_back(constant.first);
+      result.residual_verified = true;
+      result.status = SolveStatus::Generic;   // independência da base não provada por máquina
+      return std::make_pair(result, true);
+    }
+    result.failure = FailureKind::InvalidArgument;   // nu não-racional não-simbólico / forma escalada
     return std::make_pair(result, true);
   }
   if (match.scaled) {
@@ -1826,8 +1962,9 @@ SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
     const auto [airy, shape_matched] = solve_airy_layer(spec);
     if (shape_matched || !airy.family.is_null()) return airy;
     /* L-QUANTICO: sem parâmetro, o casamento de D_nu extrai nu do termo constante
-     * (nu + 1/2). Padrão casado com nu não inteiro/simbólico segue InvalidArgument
-     * (contrato anterior preservado); nu inteiro >= 0 publica a família provada. */
+     * (nu + 1/2). Padrão casado com nu inteiro >= 0 ou ν símbolo livre publica a
+     * família provada; nu fracionário/negativo ou não-racional não-simbólico
+     * segue InvalidArgument (contrato anterior preservado). */
     const auto [parabolic, parabolic_matched] = solve_parabolic_cylindrical_layer(spec);
     if (parabolic_matched) return parabolic;
     result.failure = FailureKind::InvalidArgument;

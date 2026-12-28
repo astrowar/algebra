@@ -524,17 +524,84 @@ void suite_quantico_parabolic_cylindrical() {
   });
 
   run([] {
-    // [CONTRACT] ESCOPO preservado: sem parâmetro e com ν simbólico, a EDO de D_ν
-    // continua recusa tipada (InvalidArgument) — nunca família chutada.
+    // [L-QUANTICO] ν simbólico na forma padrão, sem parâmetro: o casamento
+    // extrai ν do termo constante (ν+1/2) e publica D_ν(x) + D_{-ν-1}(I·x)
+    // mantendo ν simbólico, provando cada termo pela recorrência/regra de
+    // derivação em alpha simbólico (residual_verified).
+    const Expression nu = symbol("nu");
+    const Expression second_order =
+        full_simplify(make_add({make_mul({number(-1), nu}), number(-1)}));
     OdeSpec spec;
     spec.kind = OdeClass::SpecialODE;
     spec.order = 2;
-    spec.coeffs = {make_add({make_add({symbol("nu"), rational(1, 2)}),
+    spec.coeffs = {make_add({make_add({nu, rational(1, 2)}),
                              make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
                    number(0), number(1)};
     const SymbolicOdeResult r = ode_solve_exact(spec);
-    check(r.failure == FailureKind::InvalidArgument && r.family.is_null(),
-          "[CONTRACT] EDO de D_ν com ν simbólico: InvalidArgument (sem publicação)");
+    check(r.failure == FailureKind::None && !r.family.is_null() && r.residual_verified &&
+              r.constants.size() == 2u,
+          "[L-QUANTICO] ν simbólico sem parâmetro: família D_ν publicada com resíduo provado");
+    if (r.constants.size() == 2u) {
+      const Expression expected = make_add({
+          make_mul({c_symbol(r, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, nu, X())}),
+          make_mul({c_symbol(r, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, second_order,
+                                     make_mul({imaginary_unit(), X()}))})});
+      check(expr_equal(expected, r.family),
+            "[L-QUANTICO] ν simbólico sem parâmetro: família ≡ C#1·D_ν(x) + C#2·D_{-ν-1}(I·x)");
+      check(r.status == SolveStatus::Generic,
+            "[L-QUANTICO] ν simbólico: completude Generic (independência não provada por máquina)");
+    }
+    // Mesma publicação com parâmetro declarado ν (rota com parameter=ν).
+    OdeSpec with_parameter = spec;
+    with_parameter.parameter = nu;
+    const SymbolicOdeResult rp = ode_solve_exact(with_parameter);
+    check(rp.failure == FailureKind::None && rp.residual_verified && rp.constants.size() == 2u,
+          "[L-QUANTICO] ν simbólico com parâmetro declarado: família publicada e provada");
+    if (rp.constants.size() == 2u) {
+      const Expression expected = make_add({
+          make_mul({c_symbol(rp, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, nu, X())}),
+          make_mul({c_symbol(rp, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, second_order,
+                                     make_mul({imaginary_unit(), X()}))})});
+      check(expr_equal(expected, rp.family),
+            "[L-QUANTICO] ν simbólico com parâmetro: família ≡ C#1·D_ν(x) + C#2·D_{-ν-1}(I·x)");
+    }
+  });
+
+  run([] {
+    // [L-QUANTICO] Recusas com ν simbólico fora do escopo: ν não-racional
+    // não-simbólico (sqrt(2)) e ν negativo decidível (mesmo escrito como
+    // -2+1, que canonicaliza a -1) seguem InvalidArgument; ν composto
+    // (-ν) não é símbolo livre e também recusa — nunca família chutada.
+    const Expression nu = symbol("nu");
+    auto make_symbolic_spec = [&](const Expression& constant, const Expression& parameter) {
+      OdeSpec spec;
+      spec.kind = OdeClass::SpecialODE;
+      spec.order = 2;
+      spec.variable = X();
+      spec.parameter = parameter;
+      spec.coeffs = {make_add({constant, make_mul({rational(-1, 4), make_pow(X(), number(2))})}),
+                     number(0), number(1)};
+      return spec;
+    };
+    const Expression sqrt2 = pow(number(2), rational(1, 2));
+    const SymbolicOdeResult r_irrational =
+        ode_solve_exact(make_symbolic_spec(make_add({sqrt2, rational(1, 2)}), sqrt2));
+    check(r_irrational.failure == FailureKind::InvalidArgument && r_irrational.family.is_null(),
+          "[L-QUANTICO] ν=sqrt(2) (não-racional não-simbólico): InvalidArgument, sem família");
+    const SymbolicOdeResult r_neg = ode_solve_exact(make_symbolic_spec(
+        make_add({make_add({number(-2), number(1)}), rational(1, 2)}),
+        make_add({number(-2), number(1)})));
+    check(r_neg.failure == FailureKind::InvalidArgument && r_neg.family.is_null(),
+          "[L-QUANTICO] ν=-1 escrito como -2+1 (negativo decidível): InvalidArgument, sem família");
+    const Expression neg_nu = make_mul({number(-1), nu});
+    const SymbolicOdeResult r_composite =
+        ode_solve_exact(make_symbolic_spec(make_add({neg_nu, rational(1, 2)}), neg_nu));
+    check(r_composite.failure == FailureKind::InvalidArgument && r_composite.family.is_null(),
+          "[L-QUANTICO] ν=-ν (composto, não símbolo livre): InvalidArgument, sem família");
   });
 
   run([] {
@@ -710,8 +777,11 @@ void suite_quantico_parabolic_cylindrical() {
     check(verify_parabolic_cylindrical_equation(number(-1), X()).failure ==
               FailureKind::InvalidArgument,
           "[L-QUANTICO] nu=-1: InvalidArgument (só nu >= 0 na fatia)");
-    check(!verify_parabolic_cylindrical_equation(symbol("nu"), X()).verified,
-          "[L-QUANTICO] nu simbolico: fora da verificacao concreta");
+    const ParabolicCylindricalVerification vsym =
+        verify_parabolic_cylindrical_equation(symbol("nu"), X());
+    check(vsym.verified && vsym.failure == FailureKind::None &&
+              expr_equal(full_simplify(vsym.residual), number(0)),
+          "[L-QUANTICO] nu simbolico: fechamento pela regra+recorrencia em alpha simbolico");
   });
 
   run([] {

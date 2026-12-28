@@ -222,6 +222,10 @@ struct SymbolicIvResult {
 // concreto: C₁·D_ν(x) + C₂·D_{−ν−1}(I·x) — D_{−ν−1} com argumento I·x é a
 // segunda solução (D_{−ν−1}(x) sozinha satisfaz a EDO com −ν−1/2, não ν+1/2);
 // cada termo é provado por resíduo zero na EDO original antes de publicar.
+// Na forma padrão (B = 1/4) ν também pode ser um SÍMBOLO LIVRE: a mesma
+// família é publicada mantendo ν simbólico, provando cada termo pela
+// recorrência/regra de derivação em alpha simbólico. ν não-racional
+// não-simbólico (ex. sqrt(2)) e ν negativo decidível seguem recusa nomeada.
 // Avaliação numérica: parabolic_cylindrical_value (recorrência, |x| ≤ 10).
 enum class SpecialFunction { None, BesselJ, BesselY, ModifiedBesselI, ModifiedBesselK,
                             AiryAi, AiryBi, ParabolicCylindrical };
@@ -287,9 +291,10 @@ SYMMATH_API std::optional<Expression> special_derivative(const Expression& expre
 // publica-se D_nu((4B)^{1/4}·x) e D_{-nu-1}(I·(4B)^{1/4}·x), cada termo provado
 // por residuo zero na EDO original. Exige-se sqrt(4B) racional, para que nu
 // seja racional (prova por recorrencia em alpha racional). B = 1/4 preserva a
-// fatia padrao (nu inteiro >= 0 na publicacao); B != 1/4 admite nu racional
-// >= 0. B <= 0, A ou B nao racionais, sqrt(4B) irracional, ou suporte de Q
-// fora de {0,2} (ex.: termo em x) recusam (NotSupported).
+// fatia padrao (nu inteiro >= 0, ou nu um simbolo livre, na publicacao);
+// B != 1/4 admite nu racional >= 0. B <= 0, A ou B nao racionais, sqrt(4B)
+// irracional, ou suporte de Q fora de {0,2} (ex.: termo em x) recusam
+// (NotSupported).
 // match_parabolic_cylindrical_ode e verify_parabolic_cylindrical_equation sao
 // as portas independentes.
 struct ParabolicCylindricalMatch {
@@ -319,10 +324,11 @@ struct ParabolicCylindricalVerification {
 };
 
 /**
- * @details Verifica, para nu inteiro >= 0 concreto, que duas derivadas pela regra de
- * D_nu fecham na equacao y'' + (nu + 1/2 - x^2/4)·y = 0 apos reduzir D_{nu+2}
- * pela recorrencia. nu nao inteiro/negativo ou derivacao fora da regra: recusa tipada.
- * @param nu ordem concreta (racional inteiro >= 0)
+ * @details Verifica, para nu inteiro >= 0 concreto ou nu um símbolo livre, que duas
+ * derivadas pela regra de D_nu fecham na equacao y'' + (nu + 1/2 - x^2/4)·y = 0
+ * apos reduzir D_{nu+2} pela recorrencia (em alpha racional ou simbólico).
+ * nu não inteiro/negativo (decidível) ou derivacao fora da regra: recusa tipada.
+ * @param nu ordem concreta (racional inteiro >= 0) ou símbolo livre
  * @param variable variavel independente
  * @return residuo reduzido e veredito.
  */

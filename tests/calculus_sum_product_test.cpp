@@ -10,6 +10,7 @@
 #include <symmath/core/constants.hpp>
 #include <symmath/numeric/value.hpp>  // [C-F15] n_value dos polinomios especiais substituidos
 
+#include <cmath>
 #include <string>
 
 using namespace symmath;
@@ -941,6 +942,107 @@ static int symmath_suite_calculus_sum_product() {
     check(!gu.resolved() && gu.value.is_null() && gu.failure == FailureKind::NotSupported &&
               std::string(gu.reason) == "guess_outside_slice",
           "guess: recusa nomeada guess_outside_slice, sem valor");
+  });
+  scenario("hyperexpand_kummer_c_f20", [] {
+    // Rota independente (numerica): serie de Pochhammer original em double,
+    // pela recorrencia da definicao, 400 termos em |z| = 1/2 (cauda ~2^-400).
+    // A forma fechada e avaliada diretamente com std::pow no teste; o pin
+    // estrutural (equivalent) amarra hyperexpand a essa forma, logo a serie
+    // original valida a forma fechada publicada, nao a recorrencia interna.
+    const auto series_double = [](double a, double b, double c, double z) {
+      double term = 1.0;
+      double sum = 1.0;
+      for (int k = 1; k <= 400; ++k) {
+        term *= (a + k - 1.0) * (b + k - 1.0) / ((c + k - 1.0) * static_cast<double>(k)) * z;
+        sum += term;
+      }
+      return sum;
+    };
+    const auto close = [](double x, double y) { return std::fabs(x - y) <= 1e-10; };
+    const Expression one_minus_x = make_add({number(1), make_mul({number(-1), X()})});
+    // K1: 2F1(2,1;1;x): c-a = -1, c-b = 0, s = -2 -> (1-x)^-2 * 1.
+    // expand() nos dois lados: canonicaliza a ordem dos termos de Add
+    // (equivalent() e sensivel a essa ordem neste codigo).
+    check(ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), X())))),
+                         expand(make_pow(one_minus_x, number(-2)))) &&
+              value_of(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), rational(1, 2))))
+                      .try_rational() == std::optional<Rational>(Rational(4)) &&
+              close(series_double(2.0, 1.0, 1.0, 0.5), std::pow(0.5, -2.0)) &&
+              close(series_double(2.0, 1.0, 1.0, 0.3), std::pow(0.7, -2.0)),
+          "[C-F20 Kummer] 2F1(2,1;1;x) = (1-x)^-2 (serie original em z=1/2,3/10)");
+    // K2: 2F1(2,1/2;1;x): c-a = -1, s = -3/2, 2F1(-1,1/2;1;x) = 1 - x/2.
+    const Expression k2_expected = make_mul({
+        make_pow(one_minus_x, rational(-3, 2)),
+        make_add({number(1), make_mul({rational(-1, 2), X()})})});
+    check(ok(hyperexpand(hypergeometric_2f1(number(2), rational(1, 2), number(1), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(number(2), rational(1, 2), number(1), X())))),
+                         expand(k2_expected)) &&
+              ok(hyperexpand(hypergeometric_2f1(number(2), rational(1, 2), number(1), rational(1, 2)))) &&
+              close(series_double(2.0, 0.5, 1.0, 0.5), std::pow(0.5, -1.5) * 0.75) &&
+              close(series_double(2.0, 0.5, 1.0, 0.3), std::pow(0.7, -1.5) * 0.85),
+          "[C-F20 Kummer] 2F1(2,1/2;1;x) = (1-x)^-3/2 * (1 - x/2) (serie original)");
+    // K2 simetrica: c-b = -1 (lado b), mesma forma fechada.
+    check(ok(hyperexpand(hypergeometric_2f1(rational(1, 2), number(2), number(1), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(rational(1, 2), number(2), number(1), X())))),
+                         expand(k2_expected)) &&
+              close(series_double(0.5, 2.0, 1.0, 0.5), std::pow(0.5, -1.5) * 0.75),
+          "[C-F20 Kummer] 2F1(1/2,2;1;x) = (1-x)^-3/2 * (1 - x/2) via c-b=-1");
+    // K3: 2F1(3,1/2;1;x): c-a = -2, s = -5/2, 2F1(-2,1/2;1;x) = 1 - x + 3x^2/8.
+    const Expression k3_expected = make_mul({
+        make_pow(one_minus_x, rational(-5, 2)),
+        make_add({number(1), make_mul({number(-1), X()}),
+                  make_mul({rational(3, 8), pow(X(), number(2))})})});
+    check(ok(hyperexpand(hypergeometric_2f1(number(3), rational(1, 2), number(1), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(number(3), rational(1, 2), number(1), X())))),
+                         expand(k3_expected)) &&
+              ok(hyperexpand(hypergeometric_2f1(number(3), rational(1, 2), number(1), rational(1, 2)))) &&
+              close(series_double(3.0, 0.5, 1.0, 0.5),
+                    std::pow(0.5, -2.5) * (1.0 - 0.5 + 3.0 * 0.25 / 8.0)) &&
+              close(series_double(3.0, 0.5, 1.0, 0.3),
+                    std::pow(0.7, -2.5) * (1.0 - 0.3 + 3.0 * 0.09 / 8.0)),
+          "[C-F20 Kummer] 2F1(3,1/2;1;x) = (1-x)^-5/2 * (1 - x + 3x^2/8) (serie original)");
+    // K4: c nao-inteiro: 2F1(5/2,1/2;3/2;x): c-a = -1, s = -3/2,
+    // 2F1(-1,1;3/2;x) = 1 - 2x/3.
+    const Expression k4_expected = make_mul({
+        make_pow(one_minus_x, rational(-3, 2)),
+        make_add({number(1), make_mul({rational(-2, 3), X()})})});
+    check(ok(hyperexpand(hypergeometric_2f1(rational(5, 2), rational(1, 2), rational(3, 2), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(rational(5, 2), rational(1, 2), rational(3, 2), X())))),
+                         expand(k4_expected)) &&
+              close(series_double(2.5, 0.5, 1.5, 0.5), std::pow(0.5, -1.5) * (1.0 - 2.0 * 0.5 / 3.0)) &&
+              close(series_double(2.5, 0.5, 1.5, -0.5), std::pow(1.5, -1.5) * (1.0 + 2.0 * 0.5 / 3.0)),
+          "[C-F20 Kummer] 2F1(5/2,1/2;3/2;x) = (1-x)^-3/2 * (1 - 2x/3) (serie original, c nao-inteiro)");
+    // K5: expoente inteiro via c-b: 2F1(3,1;2;z): c-b = -1, s = -2,
+    // 2F1(1,-1;2;x) = 1 - x/2; em z = 1/2 o valor exato e 4 * 3/4 = 3.
+    check(ok(hyperexpand(hypergeometric_2f1(number(3), number(1), number(2), X()))) &&
+              equivalent(expand(value_of(hyperexpand(hypergeometric_2f1(number(3), number(1), number(2), X())))),
+                         expand(make_mul({make_pow(one_minus_x, number(-2)),
+                                         make_add({number(1), make_mul({rational(-1, 2), X()})})}))) &&
+              value_of(hyperexpand(hypergeometric_2f1(number(3), number(1), number(2), rational(1, 2))))
+                      .try_rational() == std::optional<Rational>(Rational(3)) &&
+              close(series_double(3.0, 1.0, 2.0, 0.5), std::pow(0.5, -2.0) * 0.75),
+          "[C-F20 Kummer] 2F1(3,1;2;x) = (1-x)^-2 * (1 - x/2), z=1/2 => 3");
+    // Nem a original nem a transformada terminam: c-a, c-b > 0.
+    const auto neither = hyperexpand(hypergeometric_2f1(number(1), number(1), number(2), X()));
+    check(!ok(neither) && error_of(neither).kind == FailureKind::NotSupported &&
+              std::string(error_of(neither).reason) == "hyperexpand_series_not_terminating" &&
+              !ok(hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 3), number(2), X()))) &&
+              error_of(hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 3), number(2), X())))
+                      .kind == FailureKind::NotSupported,
+          "[C-F20 Kummer] 2F1(1,1;2;x) e 2F1(1/2,1/3;2;x) recusam 'hyperexpand_series_not_terminating'");
+    // Grau transformado acima do teto (c-a = c-b = -65, grau min = 65)
+    // e z racional fora de |z| < 1.
+    check(!ok(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X()))) &&
+              error_of(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X()))).kind ==
+                  FailureKind::ResourceLimit &&
+              std::string(error_of(hyperexpand(hypergeometric_2f1(number(66), number(66), number(1), X())))
+                              .reason) == "hyperexpand_degree_over_budget" &&
+              !ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(2)))) &&
+              std::string(error_of(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(2))))
+                              .reason) == "hyperexpand_series_not_terminating" &&
+              !ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(1)))),
+          "[C-F20 Kummer] grau transformado >64 => ResourceLimit; z racional |z|>=1 recusa nomeada");
   });
   return report("calculus_sum_product");
 }
