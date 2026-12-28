@@ -45,7 +45,7 @@ enum class OdeFamily {
   HomogeneousFirstOrder,    // y' = F(y/x) — reducao v = y/x para separaveis (OAF-002)
   Bernoulli,                // y' + P(x)·y = Q(x)·y^n — substitucao z = y^(1−n) (OAF-003)
   PowerSeriesLocal,         // Σ p_k·y^(k) = 0, p_k ∈ Q — recursao de potencias (OAF-004)
-  LaplaceInitialValue,      // IVP via transformada de Laplace (OAF-005 — fatia de primeira ordem)
+  LaplaceInitialValue,      // IVP via transformada de Laplace (OAF-005 — ordens 1 e 2 constantes)
   // --- abaixo daqui: EXTENSAO append-only (ordinais acima intocados) — spec do dono -----------
   Separable,                // y' = f(x)·g(y) — rota NUCLEAR OdeClass::Separable/Autonomous (EDO-006.2)
   LinearFirstOrder,         // y' + p(x)y = q(x) — fator integrante (spec) ⇔ OdeClass::FirstOrderLinear
@@ -268,10 +268,10 @@ inline constexpr long long kOdePowerSeriesMaxTerms = 32;
 SYMMATH_API SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec);
 
 /**
- * @details Resolve um IVP de primeira ordem y' + a·y = f(x), y(0)=y0 pela transformada de Laplace (a, y0 racionais; f na tabela de `laplace_transform`): transforma ambos os lados, inverte Y(s) por frações parciais exatas e verifica por substituição. Segunda ordem e coeficientes variáveis seguem recusa nomeada.
- * @param spec especificação estruturada da EDO (FirstOrderLinear com px/qx)
- * @param conditions exatamente uma condição y(0) = y0
- * @return solução determinada quando a inversão e a verificação por substituição fecham; InvalidArgument para entrada malformada, NotSupported para forma fora da fatia e ResourceLimit quando a prova não fecha.
+ * @details Resolve um IVP linear de coeficientes constantes por ordem 1 ou 2 pela transformada de Laplace. Ordem 1: y' + a·y = f(x), y(0)=y0 (a, y0 racionais; f na tabela de `laplace_transform`). Ordem 2: a2·y'' + a1·y' + a0·y = f(x), y(0)=y0, y'(0)=y1 (a0, a1, a2, y0, y1 racionais; `spec.kind` ConstantCoefficients com `coeffs` = {a0, a1, a2} e `qx` = f, nulo para forçante zero), via L{y''} = s^2·Y(s) − s·y0 − y1. Em ambas: transforma ambos os lados, inverte Y(s) por frações parciais exatas e verifica por diferenciação + condições iniciais; sem prova, nada é publicado.
+ * @param spec especificação estruturada da EDO (FirstOrderLinear com px/qx, ou ConstantCoefficients de ordem 2 com coeffs/qx)
+ * @param conditions ordem 1: exatamente uma condição y(0) = y0; ordem 2: exatamente y(0) = y0 e y'(0) = y1
+ * @return solução determinada quando a inversão e a verificação fecham; InvalidArgument para entrada malformada, NotSupported para forma fora da fatia (ordem ≥ 3, coeficiente não-constante/não-racional, condição fora de x=0 ou não-racional, forçante fora da tabela de Laplace) e ResourceLimit quando a prova não fecha.
  * @note Nunca devolve valor não provado.
  */
 SYMMATH_API SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,

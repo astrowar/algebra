@@ -276,6 +276,14 @@ static bool run_assume(sm_session* s, const char* rest, unsigned col) {
     emit_err(s, SYM_ERR_SIZE, col, "assumption capacity exceeded");
     return true;
   }
+  /* Cada lado sozinho cabe (len+1 > TERM_LEN acima), mas a forma guardada
+   * "nome op rhs" precisa caber INTEIRA em assume_preds[i] (TERM_LEN incl.
+   * NUL): sem esta guarda, nome+rhs longos estouravam o buffer local term
+   * e sm_cpy truncava silenciosamente a hipótese (medido sob ASan/UBSan). */
+  if (slen + 1u + olen + 1u + rlen + 1u > sizeof(s->assume_preds[0])) {
+    emit_err(s, SYM_ERR_SIZE, col, "assumption too long");
+    return true;
+  }
   {
     char term[SYM_UI_ASSUME_TERM_LEN];
     size_t w = 0;

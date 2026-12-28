@@ -672,6 +672,7 @@ const char* solve_refusal_name(SolveRefusal refusal) {
     case SolveRefusal::None: return "none";
     case SolveRefusal::NonlinearSystemOutsideSlice: return "nonlinear_system_out_of_slice";
     case SolveRefusal::RelationNotAnEquation: return "relation_not_an_equation";
+    case SolveRefusal::ExpTrigNoClosedForm: return "exp_trig_no_closed_form";
   }
   return "unclassified_solve_refusal";   // fora de faixa: nome honesto, nunca string nula
 }
@@ -1360,6 +1361,33 @@ SolutionSet refuse_exp_log_route(const Expression& equation, const char* reason)
 }
 
 /**
+ * @details Recusa exp(trig(A)) == exp(trig(B)) com a causa tipada ExpTrigNoClosedForm: a
+ * redução trig(A) - trig(B) = 2πik (Complex) não tem forma fechada em k na inversa circular.
+ * @param equation equação recusada
+ * @return conjunto recusado com NotSupported e refusal ExpTrigNoClosedForm.
+ */
+SolutionSet refuse_exp_trig_kernel(const Expression& equation) {
+  TRACE_STEP("solve/exp_trig_refusal", equation, Expression(),
+             "C-G03: exp(trig(A))=exp(trig(B)) reduz a trig(A)-trig(B)=2*pi*i*k "
+             "(Complex) ou =0 (Real); a inversa circular de (constante+2*pi*i*k) "
+             "não tem forma fechada em k => recusa nomeada ExpTrigNoClosedForm, "
+             "sem publicar só a raiz k=0");
+  SolutionSet refused = failed_set(FailureKind::NotSupported);
+  refused.refusal = SolveRefusal::ExpTrigNoClosedForm;
+  return refused;
+}
+
+/**
+ * @details Indica se um nó é uma chamada circular de um argumento (sin/cos/tan), via catálogo.
+ * @param node nó a testar
+ * @return true somente para Fn circular de um argumento.
+ */
+bool is_circular_call(const Expression& node) {
+  return node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) == 1 &&
+         internal::fn_in_family(node.fn_kind(), internal::kCircularOnly);
+}
+
+/**
  * @details Funde hipóteses viajantes em um conjunto de condições alvo, item a item.
  * @param target conjunto de condições a acrescentar
  * @param extra hipóteses a fundir
@@ -1634,6 +1662,13 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
     // Casos degenerados (A≡B identidade; A−B constante ≠ 0 ⇒ vazio) valem em qualquer domínio.
     if (const auto degenerate = rational_degenerate_set(equation, coeffs, traveled))
       return *degenerate;
+    // [C-G03] exp(trig(A)) == exp(trig(B)) na incógnita: sem forma fechada em k na
+    // inversa circular (ex.: exp(sin(x)) == exp(sin(1))). Recusa nomeada ANTES das
+    // rotas afim/polimial e ANTES do fallback de raízes-parciais (que publicaria
+    // só x=1 sob Real, incompleto). Casos degenerados acima já saíram.
+    if (is_circular_call(arg_a) && is_circular_call(arg_b) &&
+        (mentions(arg_a, var) || mentions(arg_b, var)))
+      return refuse_exp_trig_kernel(equation);
     if (options.domain != SolveDomain::Real) {
       if (coeffs) {
         if (const auto family =

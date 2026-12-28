@@ -263,7 +263,8 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "SolveRefusal::solve_refusal_name() [SPRINT-0]"},
     {FailureFamily::Solver, FailureKind::NotSupported, nullptr,
      "solve/solve_values_report: ProjectionStatus::NotSupported + SolveStatus; causa nomeada por "
-     "SolveRefusal (relation_not_an_equation / nonlinear_system_out_of_slice) [SPRINT-0]"},
+     "SolveRefusal (relation_not_an_equation / nonlinear_system_out_of_slice / "
+     "exp_trig_no_closed_form) [SPRINT-0]"},
     {FailureFamily::Solver, FailureKind::ResourceLimit, nullptr,
      "solve/solve_values_report: teto de busca reportado por FailureKind"},
 

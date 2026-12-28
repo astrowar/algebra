@@ -724,12 +724,38 @@ void test_b2_hermite_sqrt_deg34_and_fractional_power() {
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
-  // exp(sin x) == exp(sin 1): reduziria a sin(x) = 1 + 2πik (indecidível
-  // aqui) => recusa tipada, sem soluções publicadas.
+  // [C-G03] exp(sin x) == exp(sin 1): reduziria a sin(x) = sin(1) + 2πik,
+  // cuja inversa circular não tem forma fechada em k => recusa NOMEADA
+  // (SolveRefusal::ExpTrigNoClosedForm / "exp_trig_no_closed_form"), sem
+  // soluções publicadas. Sob Complex o desfecho era NotSupported com
+  // refusal == None (recusa sem nome); sob Real o fallback de raízes
+  // verificadas publicava só x=1 (status Unknown) e reduce_equations o
+  // promovia a Complete x==1 — incompleto e unsound (faltam π−1+2πk e
+  // 1+2πk). A porta exp/trig agora recusa com nome nos dois domínios.
   const SolutionSet exp_sin = solve(
       {cond_equal(exp(fn1(FnKind::Sin, x)), exp(fn1(FnKind::Sin, number(1))))}, {x});
-  check(exp_sin.empty() && exp_sin.failure == FailureKind::NotSupported,
-        "exp(sin(x))==exp(sin(1)): recusa NotSupported, sem soluções");
+  check(exp_sin.empty() && exp_sin.failure == FailureKind::NotSupported &&
+            exp_sin.refusal == SolveRefusal::ExpTrigNoClosedForm &&
+            std::string(solve_refusal_name(exp_sin.refusal)) == "exp_trig_no_closed_form" &&
+            !exp_sin.proven_empty(),
+        "[C-G03] exp(sin(x))==exp(sin(1)): recusa nomeada ExpTrigNoClosedForm, sem soluções");
+  SolveOptions real_exp_sin;
+  real_exp_sin.domain = SolveDomain::Real;
+  const SolutionSet exp_sin_real = solve(
+      {cond_equal(exp(fn1(FnKind::Sin, x)), exp(fn1(FnKind::Sin, number(1))))}, {x}, {},
+      real_exp_sin);
+  check(exp_sin_real.empty() && exp_sin_real.failure == FailureKind::NotSupported &&
+            exp_sin_real.refusal == SolveRefusal::ExpTrigNoClosedForm &&
+            solve_one({cond_equal(exp(fn1(FnKind::Sin, x)),
+                                 exp(fn1(FnKind::Sin, number(1))))},
+                      x, {}, real_exp_sin)
+                .refusal == SolveRefusal::ExpTrigNoClosedForm,
+        "[C-G03] exp(sin(x))==exp(sin(1)) sob Real: recusa nomeada, sem o x=1 parcial");
+  const ReductionResult exp_sin_reduce =
+      reduce_equations({cond_equal(exp(fn1(FnKind::Sin, x)), exp(fn1(FnKind::Sin, number(1))))},
+                       {x}, {}, real_exp_sin);
+  check(exp_sin_reduce.failure == FailureKind::NotSupported && !exp_sin_reduce.resolved(),
+        "[C-G03] reduce(exp(sin(x))==exp(sin(1))) sob Real: falha espelhada, sem Complete x==1");
   // log(x+1) == c simbólico sob Complexo (domínio padrão): recusa tipada.
   const SolutionSet log_symbolic =
       solve({cond_equal(fn1(FnKind::Log, make_add({x, number(1)})), symbol("c"))}, {x});

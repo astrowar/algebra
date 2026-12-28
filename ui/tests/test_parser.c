@@ -131,6 +131,43 @@ static void test_limits(void) {
   memset(&ctx, 0, sizeof(ctx));
   HT_CHECK(sm_parse(&ctx, deep) == (sm_u16)-1);
   HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_DEPTH);
+  /* Fronteira exata de SYM_UI_MAX_DEPTH: MAX parênteses balanceados aceitam
+   * (ctx.depth == MAX); MAX+1 recusam com SYM_ERR_DEPTH. Antes a checagem
+   * comparava o máximo já visto antes de registrar d e aceitava MAX+1. */
+  {
+    char bal[SYM_UI_MAX_DEPTH * 2 + 2];
+    size_t w = 0;
+    unsigned k;
+    for (k = 0; k < SYM_UI_MAX_DEPTH; k++) bal[w++] = '(';
+    bal[w++] = 'x';
+    for (k = 0; k < SYM_UI_MAX_DEPTH; k++) bal[w++] = ')';
+    bal[w] = '\0';
+    memset(&ctx, 0, sizeof(ctx));
+    HT_CHECK(sm_parse(&ctx, bal) != (sm_u16)-1);
+    HT_CHECK(ctx.depth == (sm_u16)SYM_UI_MAX_DEPTH);
+    memset(deep, '(', (size_t)SYM_UI_MAX_DEPTH + 1u);
+    deep[SYM_UI_MAX_DEPTH + 1] = 'x';
+    deep[SYM_UI_MAX_DEPTH + 2] = '\0';
+    memset(&ctx, 0, sizeof(ctx));
+    HT_CHECK(sm_parse(&ctx, deep) == (sm_u16)-1);
+    HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_DEPTH);
+  }
+  /* Cadeia de '-' unário conta para a profundidade: MAX aceita, MAX+1
+   * recusa com SYM_ERR_DEPTH (parse_unary não registrava d). */
+  {
+    char chain[SYM_UI_MAX_DEPTH + 3];
+    memset(chain, '-', (size_t)SYM_UI_MAX_DEPTH);
+    chain[SYM_UI_MAX_DEPTH] = 'x';
+    chain[SYM_UI_MAX_DEPTH + 1] = '\0';
+    memset(&ctx, 0, sizeof(ctx));
+    HT_CHECK(sm_parse(&ctx, chain) != (sm_u16)-1);
+    memset(chain, '-', (size_t)SYM_UI_MAX_DEPTH + 1u);
+    chain[SYM_UI_MAX_DEPTH + 1] = 'x';
+    chain[SYM_UI_MAX_DEPTH + 2] = '\0';
+    memset(&ctx, 0, sizeof(ctx));
+    HT_CHECK(sm_parse(&ctx, chain) == (sm_u16)-1);
+    HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_DEPTH);
+  }
   /* linha longa demais: tokens acima do limite */
   {
     static char big[2 * (SYM_UI_MAX_TOKENS + 8) + 4];

@@ -60,7 +60,7 @@ design abaixo foram **adotadas a partir dos arquivos de arquitetura**
 
 ### P1 — implementar primeiro (esforço S/M/L)
 
-- **Capacidade:** C-G01 (L), C-G03 (M — parcial: resta `exp(sin(x))`), C-G04 (M),
+- **Capacidade:** C-G01 (L), C-G04 (M),
   C-F16 (M)
 - **Execução de D já formalizada:** D-01 (L), D-08.2/3 (L/M:
   `limit`/`complex_expand` consultando `Assumptions`), D-10 (M), D-11 (L),
@@ -157,7 +157,7 @@ com recusa honesta hoje.
 |---|---|---|
 | [~] C-G01 | Otimização com restrições — **parcial 2026-12-27**: filtro de viabilidade, ponto inicial viável e certificado KKT exato (multiplicadores só quando o sistema é único e o resíduo fecha em ℚ); **residual**: sistemas não-únicos/inconsistentes, gradientes não-exatos, fronteiras não-diádicas, rota de máximo por negação | B1 |
 | [~] C-G02 | Integrais sem primitiva elementar (`∫sin(exp(x))dx`, `∫erf(x²)dx`) — **parcial 2026-12-27**: decisão Risch para coeficientes racionais, exponenciais de funções racionais, produtos de >2 fatores, `log(g(x))`, torres de exponenciais, cúbicas/hiperelípticas, Hermite em `Q(√Q)` de grau 3–4 e potências fracionárias `Q^(-1/q)`; **residual**: Risch geral (funções algébricas de grau ≥ 5, logaritmos em torres, construção de primitiva) | B2 |
-| [~] C-G03 | Equações transcendentais: `exp(sin(x))==exp(sin(1))`, `sin(x²)==0`, `log(A)==affine` sobre `Real` (ramo `W₋₁`), `log(A)==c` simbólico (DEC-28) — **parcial 2026-12-27**: `sin(xⁿ)` par sob Real (`trig_power_zero_folder`), `log(A)==c` sob Real com `real(c)∧positive(A)` publicados, `W₋₁` sob Real guardado por `[-1/e, 0)`; `exp(sin(x))==exp(sin(1))` segue recusa (redução `sin x = sin 1 + 2πik` sem forma fechada em k) | B3 |
+| [x] C-G03 | Equações transcendentais: `exp(sin(x))==exp(sin(1))`, `sin(x²)==0`, `log(A)==affine` sobre `Real` (ramo `W₋₁`), `log(A)==c` simbólico (DEC-28) — **fechado 2026-12-28**: `sin(xⁿ)` par sob Real (`trig_power_zero_folder`), `log(A)==c` sob Real com `real(c)∧positive(A)` publicados, `W₋₁` sob Real guardado por `[-1/e, 0)`; `exp(sin(x))==exp(sin(1))` recusa nomeada `exp_trig_no_closed_form` (`SolveRefusal::ExpTrigNoClosedForm` em `injectivity_route` — corrige a publicação unsound `x=1` sob Real) | B3 |
 | [x] C-G04 | Euler–Maclaurin explícito para somas infinitas (`n_sum`) — **fechado 2026-12-27**: `SumMethod::EulerMaclaurin` em `src/numeric/sum.cpp` (soma parcial + integral + correções de Bernoulli m≤3, cota estimada publicada, recusas nomeadas `em_*`); pins `1/k² = π²/6` e fallback `Auto` | B5 |
 | [x] C-G05 | Composição de transcendentais — **fechado na auditoria 2026-12-27**: entregue via `numv_eval` (`tests/transcendent_test.cpp:315-326,572-578`), não via `transcendental_digits` (folha π/e por D-13); recusa `ComposedDeferred` em `src/numeric/transcendent.cpp:210-214` | B5 |
 | [x] C-G06 | Casais complexos — **fechado na auditoria 2026-12-27**: par quadrático exato em `src/numeric/roots.cpp:499-529`, varredura Q(i) p/ grau ≥3 em `:830-848` e causa tipada `non_gaussian_root_pair` em `:849-851` (pins `gaussian_foundation_test.cpp:211-213`, `comb_integration_test.cpp:821-822`) | B5 |
@@ -183,7 +183,7 @@ com recusa honesta hoje.
 | [x] C-F15 | Equação funcional de zeta, `zeta_deriv`, `polygamma`, catálogo de polinômios especiais/Bessel — **fechado 2026-12-27**: `zeta_deriv` k=3..8, `polygamma` ≥1, equação funcional orientada (6º lote) e catálogo Legendre/Chebyshev/Laguerre/Hermite por recorrência exata | §21, §29 |
 | [x] C-F16 | `powdenest` sob hipóteses de positividade — **fechado 2026-12-27**: `powdenest(expr, Assumptions)` pública (distribuição via `power_tree` + fusão `√a·√b → √(ab)`) conectada a `simplify`/`full_simplify` como candidata; pins em `tests/algebra_trig_structural_test.cpp` | §22 |
 | [~] C-F17 | Recorrências com raízes em `Q(√d)`; solver diofantino paramétrico — **parcial 2026-12-27**: ordem ≥ 3 com residual quadrático irracional único em `Q(√D)` (Gauss–Jordan sobre `QuadElem`) e `solve_diophantine_linear` (Euclides estendido, vereditos nomeados); par complexo (D<0), dois residuais quadráticos e forçamento residuais | §23 |
-| [~] C-F18 | `laplace_transform` (Fourier é só menção no título) — **parcial 2026-12-27**: `laplace_transform` em `calculus/integrate` (tabela com linearidade, shift, `tⁿ·trig` via derivação, verificação por integral); resolver IVP via Laplace (inversa + álgebra) residual | §24 |
+| [x] C-F18 | `laplace_transform` (Fourier é só menção no título) — **fechado 2026-12-28**: `laplace_transform` em `calculus/integrate` (tabela com linearidade, shift, `tⁿ·trig` via derivação, verificação por integral); IVP por Laplace de ordem 1 e 2 (`ode_solve_ivp_laplace` via `L{y''}=s²Y−s·y0−y1`, frações parciais exatas, verificado por residual + condições iniciais; recusas nomeadas para força fora da tabela e coeficientes não-constantes) | §24 |
 | [x] C-F19 | `singularities`, diferenças finitas, `Delta`/Gosper/Guess — **fechado 2026-12-27**: `singularities`, `finite_difference` e `residue` (7º lote); `gosper()` implementado (forma de Gosper + verificação direta); `guess()` segue como recusa nomeada | §25 |
 | [~] C-F20 | `BesselJ`/`BesselY` e `residue` — **parcial 2026-12-27**: `sqrtdenest`, `gammasimp`, `fu` e `hyperexpand` ₂F₁ terminante; **residual**: CSE (sem nó `Let`/`Block`), séries não-terminantes, `ₚF_q` | §28 |
 | [x] C-F21 | Junção de frações em `simplify` — **fechado 2026-12-27**: contrato `simplify ≠ together` documentado (`together_transform` só no preset `Extended`; medido: `full_simplify(1/x+1/y)` também fica `Pow(-1)`, só `together()` explícito junta); pin em `tests/sympy_parity_test.cpp` | §2 |
@@ -242,7 +242,7 @@ commitado n=45). Até commitarem, valem os números commitados acima.
 
 | ID | Item |
 |---|---|
-| [ ] R-01 | Probes de capacidade exata para mutantes de fronteira de `parser.c`/`session.c`/`adapter_ops` (linhas de 512/513 chars, profundidade limite de `SYM_UI_MAX_DEPTH`/`SYM_UI_MAX_LINE`, guardas de spec-parse) — fora do escopo da campanha |
+| [x] R-01 | Probes de capacidade exata para mutantes de fronteira de `parser.c`/`session.c`/`adapter_ops` (linhas de 512/513 chars, profundidade limite de `SYM_UI_MAX_DEPTH`/`SYM_UI_MAX_LINE`, guardas de spec-parse) — **fechado 2026-12-28**: probes em `/tmp` (ASan/UBSan); dois bugs reais corrigidos — off-by-one/bypass unário em `depth_ok` (`parser.c`, 9 parênteses/`-` aceitos) e overflow de stack em `assume` (`session_cmds.c`, `term[64]`); pins em `test_parser.c`/`test_session.c`; limites 511/512 confirmados como semântica buffer-incl.-NUL |
 | [~] R-02 | Sobreviventes de `adapter_ops.cpp` (18) e `parser.c`/`session.c` (14/13): triagem equivalente/inatingível vs lacuna de oráculo, caso a caso |
 
 ## F — Falhas conhecidas (fonte: `docs/known_failures.md`)

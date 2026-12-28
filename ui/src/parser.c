@@ -401,9 +401,17 @@ static bool fail(P* p, unsigned off, sm_err_cat cat, const char* msg) {
   return true;
 }
 
-static bool depth_ok(P* p, unsigned off) {
-  if (p->max_depth > SYM_UI_MAX_DEPTH) {
+/* Checa a profundidade ATUAL (d, não o máximo já visto): a versão anterior
+ * comparava max_depth ANTES de registrar d, aceitando SYM_UI_MAX_DEPTH+1
+ * níveis de delimitadores e — como parse_unary nunca registrava d — jamais
+ * recusando cadeias de '-' unário. Agora d > SYM_UI_MAX_DEPTH recusa e d
+ * sempre alimenta ctx->depth. */
+static bool depth_ok(P* p, unsigned off, unsigned d) {
+  if (d > SYM_UI_MAX_DEPTH) {
     return fail(p, off, SYM_ERR_DEPTH, "nesting too deep (limit exceeded)");
+  }
+  if (d > p->max_depth) {
+    p->max_depth = d;
   }
   return false;
 }
@@ -524,11 +532,8 @@ static bool expect_close(P* p, char want) {
 static sm_u16 parse_primary(P* p, unsigned d) {
   tk_type t = cur(p);
   unsigned off = tok_off(p);
-  if (depth_ok(p, off)) {
+  if (depth_ok(p, off, d)) {
     return (sm_u16)-1;
-  }
-  if (d > p->max_depth) {
-    p->max_depth = d;
   }
   switch (t) {
     case TK_NUM: {
@@ -673,7 +678,7 @@ static sm_u16 parse_power(P* p, unsigned d) {
 }
 
 static sm_u16 parse_unary(P* p, unsigned d) {
-  if (depth_ok(p, tok_off(p))) {
+  if (depth_ok(p, tok_off(p), d)) {
     return (sm_u16)-1;
   }
   if (cur(p) == TK_MINUS) {

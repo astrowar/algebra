@@ -66,11 +66,17 @@ SYMMATH_API const char* solve_status_name(SolveStatus status);
  *   RelationNotAnEquation -> entrada RELACIONAL sem equação alguma (ex.: x^2-4>0 sozinho):
  *     solve consome EQUAÇÕES; desigualdades puras pertencem à família inequalities (verificação)
  *     ou ao caminho Reduce/isolate registrado em docs/desigualdades.md. Espelha Solve::nsmet do WM.
+ *   ExpTrigNoClosedForm -> exp(trig(A)) == exp(trig(B)) com A ou B na incógnita
+ *     (ex.: exp(sin(x)) == exp(sin(1))): exp(A) = exp(B) reduz a trig(A) - trig(B) = 2πik
+ *     sob Complex (ou = 0 sob Real), e a inversa circular de (constante + 2πik) não tem
+ *     forma fechada em k — publicar só a raiz k=0 (ex.: x=1) seria incompleto/unsound.
+ *     Recusa NotSupported nomeada, sem soluções publicadas. Append-only.
  * Literais ≤ SYM_UI_MAX_QUAL (32 bytes) — disciplina de ClosedFormNotCertified. Append-only. */
 enum class SolveRefusal {
   None = 0,
   NonlinearSystemOutsideSlice,
-  RelationNotAnEquation
+  RelationNotAnEquation,
+  ExpTrigNoClosedForm
 };
 
 /**

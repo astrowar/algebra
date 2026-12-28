@@ -387,18 +387,9 @@ void suite_ode_families_laplace_first_order() {
               laplace_solution_matches(resonance.solution, expected_res),
           "[C-F18] ressonancia y'+y=exp(-x), y(0)=0 -> x*exp(-x) (fator (s+1)^2)");
   });
-  run([] {
-    // [CONTRACT] Segunda ordem via Laplace segue residual: NotSupported nomeado.
-    OdeSpec spec;
-    spec.kind = OdeClass::ConstantCoefficients;
-    spec.coeffs = {number(1), number(0), number(1)};      // y'' + y = 0
-    spec.qx = X();
-    const SymbolicIvResult result = ode_solve_ivp_laplace(
-        spec, {{0, number(0), number(1)}, {1, number(0), number(0)}});
-    check(result.failure == FailureKind::NotSupported && !result.determined &&
-              !result.inconsistent && result.solution.is_null(),
-          "[CONTRACT] segunda ordem via Laplace recusa NotSupported (residual declarado)");
-  });
+  // Segunda ordem via Laplace é coberta pela suite dedicada
+  // suite_ode_families_laplace_second_order (abaixo) — o antigo pin de
+  // recusa NotSupported para ordem 2 foi substituído por pins de sucesso.
   run([] {
     // [CONTRACT] Validação de forma roda ANTES da capacidade: canais distinguíveis.
     OdeSpec order_zero;
@@ -428,6 +419,104 @@ void suite_ode_families_laplace_first_order() {
     check(ode_solve_ivp_laplace(laplace_first_order(number(1), make_fn(FnKind::Log, {X()})), one).failure ==
               FailureKind::NotSupported,
           "[CONTRACT] f=log(x) fora da tabela de Laplace recusa NotSupported");
+  });
+}
+
+// ---------------------------------------------------- OAF-005 IVP via Laplace (ordem 2)
+OdeSpec laplace_second_order(std::vector<Expression> coeffs, Expression f) {
+  OdeSpec spec;
+  spec.kind = OdeClass::ConstantCoefficients;
+  spec.order = 2;
+  spec.coeffs = std::move(coeffs);   // {a0, a1, a2} multiplicando y, y', y''
+  spec.qx = std::move(f);             // nulo = forçante zero
+  return spec;
+}
+void suite_ode_families_laplace_second_order() {
+  run([] {
+    // Pin: y''+y=0, y(0)=1, y'(0)=0 -> cos(x). (L{y''} = s^2 Y - s·1 - 0.)
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(0), number(1)}, Expression()),
+        {{0, number(0), number(1)}, {1, number(0), number(0)}});
+    check(r.failure == FailureKind::None && r.determined && !r.inconsistent &&
+              laplace_solution_matches(r.solution, make_fn(FnKind::Cos, {X()})),
+          "[C-F18/2] y''+y=0, y(0)=1, y'(0)=0 -> cos(x) via Laplace");
+  });
+  run([] {
+    // Pin (forçante explícita zero + y'(0)≠0): y''+y=0, y(0)=0, y'(0)=1 -> sin(x).
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(0), number(1)}, number(0)),
+        {{0, number(0), number(0)}, {1, number(0), number(1)}});
+    check(r.failure == FailureKind::None && r.determined &&
+              laplace_solution_matches(r.solution, make_fn(FnKind::Sin, {X()})),
+          "[C-F18/2] y''+y=0, y(0)=0, y'(0)=1 -> sin(x) via Laplace");
+  });
+  run([] {
+    // Pin: y''+2y'+y=sin(x), y(0)=0, y'(0)=0 -> ((1+x)·exp(-x) - cos(x))/2.
+    // Frações parciais com (s+1)^2 e quadrática irredutível s^2+1.
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(2), number(1)},
+                             make_fn(FnKind::Sin, {X()})),
+        {{0, number(0), number(0)}, {1, number(0), number(0)}});
+    const Expression expected = make_mul({rational(1, 2),
+                                          make_add({make_mul({make_add({number(1), X()}),
+                                                              exp(make_mul({number(-1), X()}))}),
+                                                    make_mul({number(-1),
+                                                              make_fn(FnKind::Cos, {X()})})})});
+    check(r.failure == FailureKind::None && r.determined &&
+              laplace_solution_matches(r.solution, expected),
+          "[C-F18/2] y''+2y'+y=sin(x), y(0)=0, y'(0)=0 -> ((1+x)exp(-x)-cos(x))/2 via Laplace");
+  });
+  run([] {
+    // Pin: y''=x, y(0)=0, y'(0)=0 -> x^3/6. (Y(s) = 1/s^4.)
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({number(0), number(0), number(1)}, X()),
+        {{0, number(0), number(0)}, {1, number(0), number(0)}});
+    const Expression expected = make_mul({rational(1, 6), make_pow(X(), number(3))});
+    check(r.failure == FailureKind::None && r.determined &&
+              laplace_solution_matches(r.solution, expected),
+          "[C-F18/2] y''=x, y(0)=0, y'(0)=0 -> x^3/6 via Laplace");
+  });
+  run([] {
+    // [CONTRACT] Forçante fora da tabela de Laplace: recusa nomeada
+    // FailureKind::NotSupported (tabela: laplace_out_of_table), sem palpite.
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(0), number(1)},
+                             make_fn(FnKind::Log, {X()})),
+        {{0, number(0), number(0)}, {1, number(0), number(0)}});
+    check(r.failure == FailureKind::NotSupported && !r.determined &&
+              !r.inconsistent && r.solution.is_null(),
+          "[CONTRACT] y''+y=log(x) recusa NotSupported (forçante fora da tabela de Laplace)");
+  });
+  run([] {
+    // [CONTRACT] Coeficiente não-constante: recusa nomeada FailureKind::NotSupported.
+    const SymbolicIvResult r = ode_solve_ivp_laplace(
+        laplace_second_order({X(), number(0), number(1)}, Expression()),
+        {{0, number(0), number(0)}, {1, number(0), number(0)}});
+    check(r.failure == FailureKind::NotSupported && !r.determined &&
+              !r.inconsistent && r.solution.is_null(),
+          "[CONTRACT] y''+x·y=0 recusa NotSupported (coeficiente não-constante coeffs[0]=x)");
+  });
+  run([] {
+    // [CONTRACT] Formas de ordem 2 fora da fatia: faltando y'(0), condição fora
+    // de x=0 e ordem >= 3 recusam NotSupported; entrada malformada é distinta.
+    const SymbolicIvResult missing_y1 = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(0), number(1)}, Expression()),
+        {{0, number(0), number(0)}});
+    check(missing_y1.failure == FailureKind::NotSupported && missing_y1.solution.is_null(),
+          "[CONTRACT] ordem 2 sem y'(0) recusa NotSupported (Laplace exige y(0) e y'(0))");
+    const SymbolicIvResult off_zero = ode_solve_ivp_laplace(
+        laplace_second_order({number(1), number(0), number(1)}, Expression()),
+        {{0, number(1), number(0)}, {1, number(0), number(0)}});
+    check(off_zero.failure == FailureKind::NotSupported && off_zero.solution.is_null(),
+          "[CONTRACT] condição em x=1 recusa NotSupported (Laplace exige x=0)");
+    OdeSpec third;
+    third.kind = OdeClass::ConstantCoefficients;
+    third.order = 3;
+    third.coeffs = {number(1), number(0), number(0), number(1)};
+    const SymbolicIvResult order_three = ode_solve_ivp_laplace(
+        third, {{0, number(0), number(0)}, {1, number(0), number(0)}, {2, number(0), number(0)}});
+    check(order_three.failure == FailureKind::NotSupported && order_three.solution.is_null(),
+          "[CONTRACT] ordem 3 via Laplace recusa NotSupported (fatia: ordens 1 e 2)");
   });
 }
 
@@ -620,6 +709,7 @@ int symmath_suite_ode_families() {
   scenario("ode_families/bernoulli", suite_ode_families_bernoulli);
   scenario("ode_families/power_series", suite_ode_families_power_series);
   scenario("ode_families/laplace_first_order", suite_ode_families_laplace_first_order);
+  scenario("ode_families/laplace_second_order", suite_ode_families_laplace_second_order);
   scenario("ode_families/non_regression", suite_ode_families_non_regression);
   scenario("ode_families/cubic_complex_pair", suite_ode_families_cubic_complex_pair);
   return report("OK suites ode_families");

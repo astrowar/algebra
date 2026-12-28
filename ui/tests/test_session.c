@@ -774,6 +774,17 @@ static void test_assume_command(void) {
     HT_CHECK(s.n_assume == SYM_UI_MAX_ASSUMPTIONS); /* nao cresceu */
     HT_CHECK(has(&g_cap, "erro[tamanho]"));
   }
+  /* caso 6: cada lado cabe em SYM_UI_ASSUME_TERM_LEN, mas "nome op rhs"
+   * combinado estoura o slot guardado: recusa nomeada [tamanho] e nada é
+   * registrado/truncado (antes o buffer local term estourava). */
+  {
+    char line[256];
+    s = make_session(&eng);
+    snprintf(line, sizeof(line), "assume %63s > %63s", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "111111111111111111111111111111111111111111111111111111111111111");
+    sm_session_run_line(&s, line);
+    HT_CHECK(s.n_assume == 0u);
+    HT_CHECK(has(&g_cap, "erro[tamanho]"));
+  }
 }
 /* [L-TAB] Completion por prefixo no loop do editor (sm_session_repl): match
  * unico insere so o sufixo; ambiguo NAO insere palpite e lista candidatos
