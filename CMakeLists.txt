@@ -37,6 +37,13 @@ option(SYMMATH_NO_IO
        "Remove operator<< dos headers: saida só por format_into (perfil ESP32, sem iostream)" OFF)
 option(SYMMATH_EMBEDDED_PROFILE
        "Perfil completo de flash para ESP32: flags de codigo pequeno + gc-sections" OFF)
+# Prova de resíduo de ode_solve_exact: OFF (padrão) exige a prova antes de publicar
+# (residual_verified=true, origin=VerificationBySubstitution). ON (perfil embed):
+# publica SEM prova, marcado residual_verified=false, origin=Unverified — os gates
+# de validade interna (fator integrante, degenerescência de Riccati) continuam
+# provando. Trade-off deliberado: velocidade/flash vs. garantia de soundness.
+option(SYMMATH_SKIP_RESIDUAL_PROOF
+       "Embed: publicar soluções de dsolve sem prova de resíduo (marcadas Unverified)" OFF)
 # [TOOLS-RETIRED] as duas opções que só existiam para registras gates de shell/python
 # (SYMMATH_STRICT_CHECKS -> tools/static_analysis.sh; SYMMATH_SANITIZED_WSL -> tools/sanitize_wsl.sh)
 # foram removidas junto com a árvore tools/: não há mais o que habilitar.
@@ -242,7 +249,10 @@ target_compile_definitions(symmath PUBLIC
   # Perfil embarcado: nem o header declara stream, então nenhum TU puxa iostream por engano.
   $<$<BOOL:${SYMMATH_NO_IO}>:SYMMATH_NO_IO>
   # Toggle de tracing: viaja com o alvo para que testes/consumidores vejam os mesmos modo compilado.
-  $<$<BOOL:${SYMMATH_TRACE}>:SYMMATH_TRACE=1>)
+  $<$<BOOL:${SYMMATH_TRACE}>:SYMMATH_TRACE=1>
+  # Prova de resíduo de dsolve: viaja com o alvo (os headers não usam a macro,
+  # mas consumidores de teste veem o mesmo modo compilado).
+  $<$<BOOL:${SYMMATH_SKIP_RESIDUAL_PROOF}>:SYMMATH_SKIP_RESIDUAL_PROOF>)
 
 if(NOT MSVC)
   # Sem unwind tables nem typeinfo: são os ~15% de .eh_frame/.gcc_except_table medidos com bloaty.

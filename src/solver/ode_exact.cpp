@@ -689,6 +689,26 @@ bool residual_is_zero(const Expression& residual) {
   return residual_oracle_zero(simplified);
 }
 
+// Portão de publicação do resíduo. Com SYMMATH_SKIP_RESIDUAL_PROOF (perfil
+// embed), publica sem prova: residual_verified=false, origin=Unverified — o
+// chamador decide publicar mesmo sem a garantia. Sem a flag, exige a prova
+// (falso => chamador recusa com ResourceLimit, como antes).
+// Gates de VALIDADE interna (fator integrante, degenerescência de Riccati,
+// sondas de singularidade) NÃO usam este helper: continuam provando.
+template <class Proof>
+bool residual_gate(Proof&& proof, SymbolicOdeResult& result) {
+#if defined(SYMMATH_SKIP_RESIDUAL_PROOF)
+  result.residual_verified = false;
+  result.origin = ProofOrigin::Unverified;
+  return true;
+#else
+  if (!proof()) return false;
+  result.residual_verified = true;
+  result.origin = ProofOrigin::VerificationBySubstitution;
+  return true;
+#endif
+}
+
 // nth_derivative/integrable_step: versões únicas em solver/ode_common.hpp.
 
 /**
@@ -820,13 +840,11 @@ SymbolicOdeResult solve_direct_integrate(const OdeSpec& spec, const Expression& 
   result.family = make_add(terms);
   for (auto& constant : constants) result.constants.push_back(constant.first);
   Expression residual = nth_derivative(result.family, variable, spec.order) - spec.fx;
-  if (!residual_is_zero(residual)) {
+  if (!residual_gate([&] { return residual_is_zero(residual); }, result)) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;   // "nao provei" — nunca palpite publicado
     return result;
   }
-  result.residual_verified = true;
-  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;            // conservador: cobertura nao provada maquina
   return result;
 }
@@ -936,7 +954,7 @@ SymbolicOdeResult solve_separable(const OdeSpec& spec, const Expression& variabl
   // Prova da equivalência: derivadas das primitivas voltam EXATAMENTE a 1/g e f.
   const Expression g_check = differentiate(g_integral.value, unknown_symbol) - number(1) / spec.gy;
   const Expression f_check = differentiate(f_integral.value, variable) - spec.fx;
-  if (!residual_is_zero(g_check) || !residual_is_zero(f_check)) {
+  if (!residual_gate([&] { return residual_is_zero(g_check) && residual_is_zero(f_check); }, result)) {
     result.failure = FailureKind::ResourceLimit;   // sem prova, sem publicação
     return result;
   }
@@ -2465,14 +2483,12 @@ SymbolicOdeResult publish_variation(SymbolicOdeResult result, const OdeSpec& spe
                                     const Assumptions& conditions, const Expression& variable) {
   result.family = make_add({assemble_constant_family(spec, homogeneous.basis, result.constants),
                             particular});
-  if (!nonhomogeneous_residual_proven(spec, result.family, variable)) {
+  if (!residual_gate([&] { return nonhomogeneous_residual_proven(spec, result.family, variable); }, result)) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
   result.conditions = conditions;
-  result.residual_verified = true;
-  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -3045,14 +3061,12 @@ SymbolicOdeResult solve_cauchy_euler(const OdeSpec& spec, const Expression& vari
   if (!particular.is_null()) result.family = make_add({result.family, particular});
   // Prova final: Σ a_k·U^k·D^k(família) − qx tem de canonicalizar em zero
   // (qx ausente/nulo-de-fato: o termo é omitido, como na rota homogênea).
-  if (!euler_residual_proven(spec, base_info.base, result.family, variable, homogeneous)) {
+  if (!residual_gate([&] { return euler_residual_proven(spec, base_info.base, result.family, variable, homogeneous); }, result)) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
   result.conditions = Assumptions{}.with(detail::nonzero_canonical(base_info.base));  // U≠0: ramo de log|U|/pow
-  result.residual_verified = true;
-  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   result.status = SolveStatus::Generic;
   return result;
 }
@@ -3075,14 +3089,12 @@ SymbolicOdeResult solve_clairaut(const OdeSpec& spec, const Expression& variable
   const Expression residual = make_add({result.family,
       make_mul({number(-1), make_mul({variable, slope})}),
       make_mul({number(-1), substitute(spec.fx, {{slope_symbol, slope}})})});
-  if (!residual_is_zero(residual)) {
+  if (!residual_gate([&] { return residual_is_zero(residual); }, result)) {
     result.family = Expression();
     result.failure = FailureKind::ResourceLimit;
     return result;
   }
   result.status = SolveStatus::Generic;
-  result.residual_verified = true;
-  result.origin = ProofOrigin::VerificationBySubstitution;   // [SPRINT-2/F1] resíduo exato substituído na regra fecha VerificationBySubstitution
   return result;
 }
 
