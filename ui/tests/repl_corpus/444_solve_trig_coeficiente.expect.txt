@@ -1,11 +1,11 @@
 solve(2*cos(x)==0,x)[exato] <complete> resultados:
-1) x=2 * pi * k + 1/2 * pi
-2) x=2 * pi * k - 1/2 * pi
+1) x=1/2 * pi + 2 * pi * k
+2) x=-1/2 * pi + 2 * pi * k
 condicoes:
 integer(k)
 solve(0==cos(x),x)[exato] <complete> resultados:
-1) x=2 * pi * k + 1/2 * pi
-2) x=2 * pi * k - 1/2 * pi
+1) x=1/2 * pi + 2 * pi * k
+2) x=-1/2 * pi + 2 * pi * k
 condicoes:
 integer(k)
 solve(sin(x)==a,x)[estado-desconhecido] <branch-limited> resultados:

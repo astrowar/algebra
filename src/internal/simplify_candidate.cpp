@@ -1,7 +1,10 @@
 // simplify_candidate.cpp — ver simplify_candidate.hpp.
 #include "internal/simplify_candidate.hpp"
 
+#include <algorithm>
 #include <climits>
+#include <functional>
+#include <string>
 #include <utility>
 
 #include "internal/ast_args.hpp"
@@ -19,6 +22,7 @@
 
 #include "symmath/algebra/complex.hpp"  // complex_abs: |re+im·I| = sqrt(re²+im²) em Q(i)
 #include "symmath/algebra/expand.hpp"
+#include "symmath/engine/patterns.hpp"  // [L-FLAT] match_flat: candidato achatado AC (Add/Mul)
 #include "symmath/core/constants.hpp"
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/gaussian_value.hpp"  // fachada Q(i): gaussian_pow_signed / gaussian_mul / gaussian_add
@@ -606,6 +610,299 @@ std::optional<Expression> gaussian_sqrt_square_candidate(const Expression& base)
   return gaussian_literal_expr(gaussian_value(a, b));
 }
 
+// --- [L-FLAT] Candidato achatado AC (Add/Mul) só após miss estrutural -------
+// candidate_impl é o despacho estrutural: gaussian/complex/exp/power, regras
+// de Fn, colapso sin²/cos² e re-expansão de filhos reduzidos. O fallback
+// achatado abaixo é chamado SÓ nos pontos em que esse despacho devolveria
+// nullopt para o nó atual (Add sem colapso e sem filho alterado; demais nós
+// sem filho alterado), logo um acerto estrutural nunca é preemptado e a
+// recursão bottom-up (filhos já simplificados) é preservada. match_flat é
+// invocado explicitamente (não via match_with_bindings, cuja leitura
+// achatada interna esconderia a tentativa): cada chamada recebe o orçamento
+// padrão novo de match_impl, como no fallback de replace_all, e o lado
+// direito é montado SÓ a partir das ligações — nunca da posição do operando
+// — logo uma permutação achatada não troca identidades de ligação.
+// As regras são axiomas de anel incondicionais sobre um átomo opaco:
+// 0/x/1, cancelamento x+(-x), duplicado e fusão de coeficiente c·x+x.
+// São fail-closed: átomos de raiz não numérica (List/Lambda/Apply/Logic/
+// cálculo/matriz/RootOf/Hold/Inactive/Extended/aproximado) ou que contenham
+// Extended, Approximate, Hold/Inactive ou Pow(0, expoente <= 0) (DEC-13)
+// recusam a regra — é o que mantém 0·∞ e -∞+∞ intactos. Antes de publicar,
+// a candidata passa no portão de custo (count_nodes não cresce — a adoção
+// final em simplify_recursive/apply_choice continua exigindo custo estrito)
+// e na verificação por abstração: cada átomo ligado vira um símbolo fresco e
+// equivalent() (o oráculo de equivalência das provas estruturais) deve
+// provar a instância abstraída. Sem prova, a regra é descartada, nunca
+// publicada sem verificação.
+bool flat_subtree_has_dangerous(const Expression& expr) {
+  if (expr.is_null()) return true;
+  if (is_kind(expr.type(), NumericNodeType::Extended) ||
+      is_kind(expr.type(), NumericNodeType::Approximate) ||
+      is_kind(expr.type(), EvaluationNodeType::Hold) ||
+      is_kind(expr.type(), EvaluationNodeType::Inactive))
+    return true;
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    if (const auto base = ast_arg_at(expr, 0).try_rational())
+      if (base->is_zero())
+        if (const auto exponent = ast_arg_at(expr, 1).try_rational())
+          if (exponent->sign() <= 0) return true;  // DEC-13: Pow(0, <= 0)
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (flat_subtree_has_dangerous(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+bool flat_atom_is_safe(const Expression& atom) {
+  if (atom.is_null() || flat_subtree_has_dangerous(atom)) return false;
+  const NodeIdentity type = atom.type();
+  if (is_kind(type, NumericNodeType::Approximate) ||
+      is_kind(type, NumericNodeType::Extended) ||
+      is_kind(type, NumericNodeType::SpecialFunction) ||
+      is_kind(type, AlgebraicNodeType::RootOf) ||
+      is_kind(type, FunctionalNodeType::Lambda) ||
+      is_kind(type, FunctionalNodeType::Apply) ||
+      is_kind(type, EvaluationNodeType::Hold) ||
+      is_kind(type, EvaluationNodeType::Inactive) ||
+      is_kind(type, StructuralNodeType::List) ||
+      is_kind(type, CalculusNodeType::Derivative) ||
+      is_kind(type, CalculusNodeType::Integral) ||
+      is_kind(type, CalculusNodeType::Limit) ||
+      is_kind(type, CalculusNodeType::Sum) ||
+      is_kind(type, CalculusNodeType::Product) ||
+      is_kind(type, CalculusNodeType::Series) ||
+      is_kind(type, LinearAlgebraNodeType::Matrix) ||
+      is_kind(type, LinearAlgebraNodeType::Tensor) ||
+      is_kind(type, LogicNodeType::Boolean) ||
+      is_kind(type, LogicNodeType::Relation) ||
+      is_kind(type, LogicNodeType::LogicalOp))
+    return false;
+  return true;
+}
+
+bool flat_contains_symbol_name(const Expression& expr, const std::string& name) {
+  if (expr.is_null()) return false;
+  if (expr.type() == identity_of(AtomicNodeType::Symbol) &&
+      std::string(expr.symbol_identity().text()) == name)
+    return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (flat_contains_symbol_name(ast_arg_at(expr, i), name)) return true;
+  return false;
+}
+
+Expression flat_replace_atom(const Expression& expr, const Expression& from,
+                             const Expression& to) {
+  if (expr_equal(expr, from)) return to;
+  if (ast_arg_count(expr) == 0) return expr;
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression next = flat_replace_atom(ast_arg_at(expr, i), from, to);
+    changed = changed || next != ast_arg_at(expr, i);
+    children.push_back(next);
+  }
+  return changed ? Expression(rebuild_node(expr, children, "flat_abstraction")) : expr;
+}
+
+// Prova por abstração: substitui cada átomo ligado (maiores primeiro, para
+// que um átomo dentro de outro já tenha sido abstraído) por um símbolo
+// fresco ausente de ambos os lados e exige equivalent() na instância
+// abstraída — identidade polinomial nos átomos, válida para qualquer valor
+// numérico do átomo original (a segurança do átomo é o guarda acima).
+bool flat_verified_by_abstraction(const Expression& base, const Expression& candidate,
+                                  std::vector<Expression> atoms) {
+  std::vector<Expression> distinct;
+  for (const Expression& atom : atoms) {
+    if (atom.is_null()) return false;
+    // Literais racionais (ex.: o coeficiente c da fusão) NÃO são abstraídos:
+    // trocar 2 por um símbolo fresco destruiria a aritmética c+1=3 que a
+    // verificação precisa provar. Só átomos não literais viram símbolos.
+    if (atom.try_rational()) continue;
+    bool seen = false;
+    for (const Expression& kept : distinct) seen = seen || expr_equal(kept, atom);
+    if (!seen) distinct.push_back(atom);
+  }
+  std::sort(distinct.begin(), distinct.end(),
+            [](const Expression& left, const Expression& right) {
+              return count_nodes(left) > count_nodes(right);
+            });
+  Expression abstracted_base = base;
+  Expression abstracted_candidate = candidate;
+  for (const Expression& atom : distinct) {
+    std::string name;
+    for (long long attempt = 0;; ++attempt) {
+      name = "__flat_atom_" + std::to_string(attempt);
+      if (!flat_contains_symbol_name(abstracted_base, name) &&
+          !flat_contains_symbol_name(abstracted_candidate, name))
+        break;
+    }
+    const Expression fresh = symbol(name);
+    abstracted_base = flat_replace_atom(abstracted_base, atom, fresh);
+    abstracted_candidate = flat_replace_atom(abstracted_candidate, atom, fresh);
+  }
+  return equivalent(abstracted_base, abstracted_candidate);
+}
+
+std::optional<Expression> flat_ac_candidate(const Expression& base) {
+  if (base.is_null() ||
+      !(base.type() == identity_of(AlgebraicNodeType::Add) ||
+        base.type() == identity_of(AlgebraicNodeType::Mul)))
+    return std::nullopt;
+  if (ast_arg_count(base) < 2 || ast_arg_count(base) > 3) return std::nullopt;
+  /* [CHURN] Pré-filtro sem alocação: só tentar flat quando a subárvore tem um
+   * nó fora do conjunto polinomial canônico (símbolo/racional/Add/Mul/Pow/Fn).
+   * Para subárvores puramente polinomiais o rational_form_candidate já trata
+   * tudo (o passo flat é redundante aí) e cada tentativa alocava orçamento +
+   * Bindings + verificação por abstração (medido: churn/ode_lin2 1.6MB > teto
+   * 1.01MB após a tabela static). Piecewise é o caso load-bearing. */
+  {
+    std::vector<Expression> stack{base};
+    bool has_opaque = false;
+    while (!stack.empty() && !has_opaque) {
+      const Expression node = std::move(stack.back());
+      stack.pop_back();
+      const NodeIdentity t = node.type();
+      if (!(t == identity_of(AtomicNodeType::Symbol) ||
+            t == identity_of(NumericNodeType::Rational) ||
+            t == identity_of(NumericNodeType::Complex) ||
+            t == identity_of(AlgebraicNodeType::Add) ||
+            t == identity_of(AlgebraicNodeType::Mul) ||
+            t == identity_of(AlgebraicNodeType::Pow) ||
+            t == identity_of(FunctionalNodeType::Fn)))
+        has_opaque = true;
+      for (std::size_t i = 0; i < ast_arg_count(node); ++i)
+        stack.push_back(ast_arg_at(node, i));
+    }
+    if (!has_opaque) return std::nullopt;
+  }
+  using Builder = std::function<std::optional<Expression>(const MatchResult&)>;
+  // [CHURN] Tabela construída UMA vez (static thread-safe): reconstruí-la a cada
+  // chamada alocava ~14 Patterns + std::functions por nó visitado (medido:
+  // churn/ode_lin2_familia 3.9MB > teto 1.01MB). Captures por VALOR: Identifier
+  // é buffer fixo sem heap, seguro para viver na tabela estática.
+  static const std::vector<std::pair<Pattern, Builder>> rules = [] {
+    const Identifier x{"x"}, y{"y"}, c{"c"}, add{"add"}, mul{"mul"};
+    const Pattern zero = literal(number(0));
+    const Pattern one = literal(number(1));
+    const Pattern minus_one = literal(number(-1));
+    const Pattern neg_x = headed(mul, {minus_one, variable(x)});
+    return std::vector<std::pair<Pattern, Builder>>{
+      // Add, aridade 2: cancelamento, fusão de coeficiente, duplicado, zero.
+      {headed(add, {variable(x), neg_x}),
+       [x](const MatchResult& m) -> std::optional<Expression> {
+         return m.bound(x) ? std::optional<Expression>(number(0)) : std::nullopt;
+       }},
+      {headed(add, {headed(mul, {variable(c), variable(x)}), variable(x)}),
+       [c, x](const MatchResult& m) -> std::optional<Expression> {
+         const auto coeff = m.bound(c);
+         const auto bound_x = m.bound(x);
+         if (!coeff || !bound_x) return std::nullopt;
+         const auto lit = coeff->try_rational();
+         if (!lit || !lit->is_integer() || *lit == Rational{-1} || lit->is_zero() ||
+             lit->is_one())
+           return std::nullopt;
+         return std::optional<Expression>(
+             make_mul(std::vector<Expression>{canon_rat_expr(canon_rat_add(*lit, Rational{1})),
+                                              *bound_x}));
+       }},
+      // Mesma fusão com o coeficiente na segunda posição do Mul (Alternative
+      // comita na primeira branch em match_node, sem backtrack global, logo
+      // regra separada em vez de alternative embutida).
+      {headed(add, {headed(mul, {variable(x), variable(c)}), variable(x)}),
+       [c, x](const MatchResult& m) -> std::optional<Expression> {
+         const auto coeff = m.bound(c);
+         const auto bound_x = m.bound(x);
+         if (!coeff || !bound_x) return std::nullopt;
+         const auto lit = coeff->try_rational();
+         if (!lit || !lit->is_integer() || *lit == Rational{-1} || lit->is_zero() ||
+             lit->is_one())
+           return std::nullopt;
+         return std::optional<Expression>(
+             make_mul(std::vector<Expression>{canon_rat_expr(canon_rat_add(*lit, Rational{1})),
+                                              *bound_x}));
+       }},
+      {headed(add, {variable(x), variable(x)}),
+       [x](const MatchResult& m) -> std::optional<Expression> {
+         const auto bound_x = m.bound(x);
+         if (!bound_x) return std::nullopt;
+         return std::optional<Expression>(
+             make_mul(std::vector<Expression>{number(2), *bound_x}));
+       }},
+      {headed(add, {variable(x), zero}),
+       [x](const MatchResult& m) -> std::optional<Expression> { return m.bound(x); }},
+      // Add, aridade 3: cancelamento com restante, zero, duplicado.
+      {headed(add, {variable(x), neg_x, variable(y)}),
+       [y](const MatchResult& m) -> std::optional<Expression> { return m.bound(y); }},
+      {headed(add, {variable(x), variable(y), zero}),
+       [x, y](const MatchResult& m) -> std::optional<Expression> {
+         const auto first = m.bound(x);
+         const auto second = m.bound(y);
+         if (!first || !second) return std::nullopt;
+         return std::optional<Expression>(
+             make_add(std::vector<Expression>{*first, *second}));
+       }},
+      {headed(add, {variable(x), variable(x), variable(y)}),
+       [x, y](const MatchResult& m) -> std::optional<Expression> {
+         const auto bound_x = m.bound(x);
+         const auto bound_y = m.bound(y);
+         if (!bound_x || !bound_y) return std::nullopt;
+         return std::optional<Expression>(make_add(std::vector<Expression>{
+             make_mul(std::vector<Expression>{number(2), *bound_x}), *bound_y}));
+       }},
+      // Mul, aridade 2: um, zero, duplicado.
+      {headed(mul, {variable(x), one}),
+       [x](const MatchResult& m) -> std::optional<Expression> { return m.bound(x); }},
+      {headed(mul, {variable(x), zero}),
+       [x](const MatchResult& m) -> std::optional<Expression> {
+         return m.bound(x) ? std::optional<Expression>(number(0)) : std::nullopt;
+       }},
+      {headed(mul, {variable(x), variable(x)}),
+       [x](const MatchResult& m) -> std::optional<Expression> {
+         const auto bound_x = m.bound(x);
+         if (!bound_x) return std::nullopt;
+         return std::optional<Expression>(make_pow(*bound_x, number(2)));
+       }},
+      // Mul, aridade 3: um, zero, triplicado.
+      {headed(mul, {variable(x), variable(y), one}),
+       [x, y](const MatchResult& m) -> std::optional<Expression> {
+         const auto first = m.bound(x);
+         const auto second = m.bound(y);
+         if (!first || !second) return std::nullopt;
+         return std::optional<Expression>(
+             make_mul(std::vector<Expression>{*first, *second}));
+       }},
+      {headed(mul, {variable(x), variable(y), zero}),
+       [x, y](const MatchResult& m) -> std::optional<Expression> {
+         return (m.bound(x) && m.bound(y)) ? std::optional<Expression>(number(0))
+                                           : std::nullopt;
+       }},
+      {headed(mul, {variable(x), variable(x), variable(x)}),
+       [x](const MatchResult& m) -> std::optional<Expression> {
+         const auto bound_x = m.bound(x);
+         if (!bound_x) return std::nullopt;
+         return std::optional<Expression>(make_pow(*bound_x, number(3)));
+       }},
+    };
+  }();
+  for (const auto& [pattern, build] : rules) {
+    const auto found = match_flat(base, pattern);  // orçamento fresco por regra
+    if (!found || !found->matched()) continue;
+    const auto candidate = build(*found);
+    if (!candidate || candidate->is_null() || *candidate == base) continue;
+    std::vector<Expression> bound_atoms;
+    bool safe = true;
+    for (const auto& [name, value] : found->bindings()) {
+      (void)name;
+      if (!flat_atom_is_safe(value)) safe = false;
+      bound_atoms.push_back(value);
+    }
+    if (!safe) continue;
+    if (count_nodes(*candidate) > count_nodes(base)) continue;  // sem crescimento
+    if (!flat_verified_by_abstraction(base, *candidate, std::move(bound_atoms))) continue;
+    return candidate;
+  }
+  return std::nullopt;
+}
+
 /**
  * @details Produz a candidata menor para simplificação por recursão bottom-up e despacho ordenado por família de regra.
  * @param expr Expressão a avaliar.
@@ -724,13 +1021,26 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
      * (special_value_rule so chegava ao topo se o topo fosse Fn/Add). Re-expande a forma
      * reconstruida para compor folds (1^(-1)*cos(pi) -> 1^(-1)*(-1) -> -1): simplify e
      * single-pass, sem segunda passada o fold do filho nunca encontra o fold aritmetico. */
-    if (!changed) return std::nullopt;
+    if (!changed) {
+      // [L-FLAT] Despacho estrutural esgotado sem filho alterado: só aqui a
+      // tentativa achatada AC (Add/Mul) entra, com orçamento fresco.
+      if (auto hit = flat_ac_candidate(base)) return hit;
+      return std::nullopt;
+    }
     const Expression reexpanded = expand(base);
     return std::optional<Expression>(reexpanded != base ? reexpanded : base);
   }
   const auto collapsed = collapse_terms(flatten_add(base), budget);
-  if (!collapsed || collapsed->size() == ast_arg_count(base))
-    return changed ? std::optional<Expression>(base) : std::nullopt;
+  if (!collapsed || collapsed->size() == ast_arg_count(base)) {
+    if (!changed) {
+      // [L-FLAT] Colapso estrutural de Add sem acerto e sem filho alterado:
+      // só aqui a tentativa achatada AC entra (Add); acerto estrutural ou
+      // forma reconstruída de filho alterado seguem o caminho anterior.
+      if (auto hit = flat_ac_candidate(base)) return hit;
+      return std::nullopt;
+    }
+    return std::optional<Expression>(base);
+  }
   if (collapsed->size() == 1) return (*collapsed)[0];
   return make_add(*collapsed);
 }

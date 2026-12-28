@@ -278,6 +278,93 @@ void test_depth_abort_largura_e_shallow() {
   check_dump(X() + X(), "add(x,x)", "REGRESSÃO: shallow continua byte-idêntica ao pin existente");
 }
 
+
+// --- [L-FLAT] simplify/full_simplify: candidato achatado AC (match_flat) -------
+// Átomo Piecewise: canon_polynomial/canon_rational_form recusam a família
+// Structural, logo NENHUMA candidata estrutural (collect_canonical,
+// rational_form, expand, factor, collapse_terms) reduz Add(pw, pw) etc. —
+// antes desta fatia simplify devolvia a entrada intacta. O candidato achatado
+// (src/internal/simplify_candidate.cpp, flat_ac_candidate) só entra após o
+// despacho estrutural do nó devolver nullopt, usa match_flat com orçamento
+// fresco por regra, exige count_nodes não crescente e verifica a instância
+// por abstração dos átomos ligados para símbolos frescos via equivalent().
+// Sem prova, sem átomo seguro ou sem ganho de custo: entrada intacta.
+Expression flat_pw_atom() {
+  return piecewise({cond_greater(X(), N(0)), N(1)}, N(-1));
+}
+
+void test_lflat_simplify_flat_candidate() {
+  const Expression pw = flat_pw_atom();
+  const Expression neg_pw = make_mul({number(-1), pw});
+  // Flat-only: duplicado, zero, cancelamento e fusão de coeficiente sobre
+  // átomo Piecewise, em ambas as ordens e aninhado (achatamento AC).
+  check(simplify(make_add({pw, pw})) == make_mul({number(2), pw}),
+        "[L-FLAT simplify] pw+pw -> 2*pw (candidato achatado, estrutural recusava)");
+  check(simplify(make_add({number(0), pw})) == pw &&
+            simplify(make_add({pw, number(0)})) == pw,
+        "[L-FLAT simplify] 0+pw e pw+0 -> pw (zero achatado em qualquer posição)");
+  check(simplify(make_add({neg_pw, pw})) == number(0) &&
+            simplify(make_add({pw, neg_pw})) == number(0),
+        "[L-FLAT simplify] -pw+pw e pw+(-pw) -> 0 (cancelamento achatado)");
+  check(simplify(make_add({make_add({pw, pw}), pw})) == make_mul({number(3), pw}) &&
+            simplify(make_add({pw, make_add({pw, pw})})) == make_mul({number(3), pw}),
+        "[L-FLAT simplify] (pw+pw)+pw e pw+(pw+pw) -> 3*pw (achatamento aninhado)");
+  check(simplify(make_add({make_add({pw, Y()}), neg_pw})) == Y(),
+        "[L-FLAT simplify] (pw+y)+(-pw) -> y (cancelamento aninhado com restante)");
+  check(simplify(make_add({make_mul({number(2), pw}), pw})) == make_mul({number(3), pw}) &&
+            simplify(make_add({pw, make_mul({pw, number(2)})})) == make_mul({number(3), pw}),
+        "[L-FLAT simplify] 2*pw+pw e pw+(pw*2) -> 3*pw (fusão de coeficiente achatada)");
+  check(simplify(make_mul({number(1), pw})) == pw &&
+            simplify(make_mul({pw, number(1)})) == pw &&
+            simplify(make_mul({number(0), pw})) == number(0) &&
+            simplify(make_mul({pw, number(0)})) == number(0),
+        "[L-FLAT simplify] 1*pw, pw*1, 0*pw, pw*0 (Mul achatado)");
+  check(simplify(make_mul({pw, pw})) == make_pow(pw, number(2)),
+        "[L-FLAT simplify] pw*pw -> pw^2 (duplicado achatado)");
+  check(full_simplify(make_add({pw, pw})) == make_mul({number(2), pw}) &&
+            full_simplify(make_add({make_add({pw, pw}), pw})) == make_mul({number(3), pw}),
+        "[L-FLAT full_simplify] candidato achatado também no escopo Extended");
+  // Estrutural continua vencendo: identidade posicional do padrão e colapso
+  // sin²+cos² do despacho estrutural, sem passar pelo achatado.
+  const Pattern cancel_pw = headed(Identifier{"add"},
+                                   {variable(Identifier{"x"}),
+                                    headed(Identifier{"mul"},
+                                           {literal(number(-1)), variable(Identifier{"x"})})});
+  const MatchResult structural = match_with_bindings(make_add({pw, neg_pw}), cancel_pw);
+  check(structural.matched() && structural.has(Identifier{"x"}) &&
+            *structural.bound(Identifier{"x"}) == pw,
+        "[L-FLAT simplify] casamento estrutural de pw+(-pw) liga x=pw (identidade posicional)");
+  const auto flat = match_flat(make_add({neg_pw, pw}), cancel_pw);
+  check(flat.has_value() && flat->has(Identifier{"x"}) && *flat->bound(Identifier{"x"}) == pw,
+        "[L-FLAT simplify] match_flat de (-pw)+pw liga x=pw, não o termo negado");
+  check(simplify(make_add({make_pow(make_fn(FnKind::Sin, {X()}), number(2)),
+                            make_pow(make_fn(FnKind::Cos, {X()}), number(2))})) == number(1),
+        "[L-FLAT simplify] sin²+cos² -> 1 continua pelo colapso estrutural, não pelo achatado");
+  // Portão de custo: candidata achatada que AUMENTA (ou empata) o tamanho é
+  // recusada — Add(x,x,y) casaria {x_,x_,y_} -> Add(2x,y) (5 nós > 4).
+  check(simplify(make_add({X(), X(), Y()})) == make_add({X(), X(), Y()}),
+        "[L-FLAT simplify] Add(x,x,y) intacto: candidata achatada 2x+y aumenta custo");
+  check(simplify(make_add({make_add({X(), Y()}), X()})) == make_add({make_add({X(), Y()}), X()}),
+        "[L-FLAT simplify] Add(Add(x,y),x) intacto: forma achatada não diminui custo");
+  check(simplify(make_mul({X(), X()})) == make_mul({X(), X()}),
+        "[L-FLAT simplify] x*x intacto: x^2 empata em custo com a entrada");
+  // Fail-closed: 0·∞, DEC-13 (0^0), List e aproximado nunca são tocados.
+  check(simplify(make_mul({number(0), positive_infinity()})) ==
+            make_mul({number(0), positive_infinity()}),
+        "[L-FLAT simplify] 0*inf intacto (átomo Extended recusado)");
+  check(simplify(make_add({number(0), make_pow(number(0), number(0))})) ==
+            make_add({number(0), make_pow(number(0), number(0))}) &&
+            simplify(make_mul({number(0), make_pow(number(0), number(0))})) ==
+                make_mul({number(0), make_pow(number(0), number(0))}),
+        "[L-FLAT simplify] 0+0^0 e 0*0^0 intactos (guarda DEC-13)");
+  check(simplify(make_add({number(0), list({X(), N(1)})})) ==
+            make_add({number(0), list({X(), N(1)})}),
+        "[L-FLAT simplify] 0+List intacto (raiz não numérica recusada)");
+  check(simplify(make_add({number(0), approximate(Numeric{0.5})})) ==
+            make_add({number(0), approximate(Numeric{0.5})}),
+        "[L-FLAT simplify] 0+aproximado intacto (Approximate recusado)");
+}
+
 }  // namespace
 
 // [NODE-UNION] Arbitragem do dono (dez/2026): Node carrega espaço PARA CADA tipo possível —
@@ -435,6 +522,7 @@ static int symmath_suite_core_expression() {
   scenario("node_budget_union", test_node_budget_union);
   scenario("copy_move_por_payload", test_copy_move_por_payload);
   scenario("validate_formula_lvalidate", test_validate_formula_lvalidate);
+  scenario("lflat_simplify_flat_candidate", test_lflat_simplify_flat_candidate);
   return report("core-expression valida");
 }
 

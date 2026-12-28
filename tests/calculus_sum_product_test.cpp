@@ -1306,6 +1306,173 @@ static int symmath_suite_calculus_sum_product() {
                       .kind == FailureKind::InvalidArgument,
           "[C-F20 hyperexpand 4F3] parametro simbolico / argumento nulo recusam nomeadas");
   });
+  scenario("hyperexpand_5f4_c_f20", [] {
+    // Espelho de hyperexpand_4f3: hyperexpand_5f4 é entrada por parâmetros
+    // (a1,a2,a3,a4,a5; b1,b2,b3,b4; z) e publica o polinômio terminante
+    // direto. Rota independente: série de Pochhammer ORIGINAL em double
+    // pela recorrência da definição, 400 termos em |z| = 1/2 (após o grau
+    // o fator de um a_i <= 0 zera o termo); o pin estrutural (equivalent)
+    // amarra hyperexpand_5f4 à forma, logo a série original valida o
+    // polinômio publicado, não a recorrência interna. Cada caso publicado
+    // também é avaliado exatamente em ℚ em z = +-1/2.
+    const auto series_double_5f4 = [](double a1, double a2, double a3, double a4, double a5,
+                                        double b1, double b2, double b3, double b4, double z) {
+      double term = 1.0;
+      double sum = 1.0;
+      for (int k = 1; k <= 400; ++k) {
+        term *= (a1 + k - 1.0) * (a2 + k - 1.0) * (a3 + k - 1.0) * (a4 + k - 1.0) *
+                 (a5 + k - 1.0) /
+                ((b1 + k - 1.0) * (b2 + k - 1.0) * (b3 + k - 1.0) * (b4 + k - 1.0) *
+                 static_cast<double>(k)) *
+                z;
+        sum += term;
+      }
+      return sum;
+    };
+    const auto close = [](double x, double y) { return std::fabs(x - y) <= 1e-10; };
+    // Termina em a1 = -1: 5F4(-1, 1/2, 2, 3, 4; 3/2, 4, 2, 3; z) = 1 - z/3
+    // (coeff1 = (-1)(1/2)(2)(3)(4) / ((3/2)(4)(2)(3)) = -1/3).
+    check(ok(hyperexpand_5f4(number(-1), rational(1, 2), number(2), number(3), number(4),
+                             rational(3, 2), number(4), number(2), number(3), X())) &&
+              equivalent(value_of(hyperexpand_5f4(number(-1), rational(1, 2), number(2), number(3),
+                                                  number(4), rational(3, 2), number(4), number(2),
+                                                  number(3), X())),
+                         make_add({number(1), make_mul({rational(-1, 3), X()})})) &&
+              value_of(hyperexpand_5f4(number(-1), rational(1, 2), number(2), number(3), number(4),
+                                       rational(3, 2), number(4), number(2), number(3), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(5, 6)) &&
+              value_of(hyperexpand_5f4(number(-1), rational(1, 2), number(2), number(3), number(4),
+                                       rational(3, 2), number(4), number(2), number(3), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(7, 6)) &&
+              value_of(hyperexpand_5f4(number(-1), rational(1, 2), number(2), number(3), number(4),
+                                       rational(3, 2), number(4), number(2), number(3), number(2)))
+                      .try_rational() == std::optional<Rational>(Rational(1, 3)) &&
+              close(series_double_5f4(-1.0, 0.5, 2.0, 3.0, 4.0, 1.5, 4.0, 2.0, 3.0, 0.5), 5.0 / 6.0) &&
+              close(series_double_5f4(-1.0, 0.5, 2.0, 3.0, 4.0, 1.5, 4.0, 2.0, 3.0, -0.5), 7.0 / 6.0),
+          "[C-F20 hyperexpand 5F4] 5F4(-1,1/2,2,3,4;3/2,4,2,3;x) = 1 - x/3 (termina em a1; serie original)");
+    // Termina em a5 = -2: 5F4(1/2, 2, 3, 4, -2; 2, 3, 4, 5; z) = 1 - z/5 + z^2/40
+    // (coeff1 = (1/2)(2)(3)(4)(-2)/(2·3·4·5) = -1/5;
+    //  coeff2 = coeff1 · ((3/2)(3)(4)(5)(-1))/((3·4·5·6)·2) = (-1/5)(-1/8) = 1/40).
+    check(ok(hyperexpand_5f4(rational(1, 2), number(2), number(3), number(4), number(-2), number(2),
+                             number(3), number(4), number(5), X())) &&
+              equivalent(value_of(hyperexpand_5f4(rational(1, 2), number(2), number(3), number(4),
+                                                  number(-2), number(2), number(3), number(4),
+                                                  number(5), X())),
+                         make_add({number(1), make_mul({rational(-1, 5), X()}),
+                                   make_mul({rational(1, 40), pow(X(), number(2))})})) &&
+              value_of(hyperexpand_5f4(rational(1, 2), number(2), number(3), number(4), number(-2),
+                                       number(2), number(3), number(4), number(5), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(29, 32)) &&
+              value_of(hyperexpand_5f4(rational(1, 2), number(2), number(3), number(4), number(-2),
+                                       number(2), number(3), number(4), number(5), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(177, 160)) &&
+              close(series_double_5f4(0.5, 2.0, 3.0, 4.0, -2.0, 2.0, 3.0, 4.0, 5.0, 0.5), 29.0 / 32.0) &&
+              close(series_double_5f4(0.5, 2.0, 3.0, 4.0, -2.0, 2.0, 3.0, 4.0, 5.0, -0.5),
+                    177.0 / 160.0),
+          "[C-F20 hyperexpand 5F4] 5F4(1/2,2,3,4,-2;2,3,4,5;x) = 1 - x/5 + x^2/40 (termina em a5; serie original)");
+    // Derivada (regra a1·a2·a3·a4·a5/(b1·b2·b3·b4) · 5F4(a_i+1; b_j+1; x)):
+    // d/dx = (-1/5) · 5F4(3/2, 3, 4, 5, -1; 3, 4, 5, 6; x) — verifica o polinômio
+    // de a5 por diferenciação, rota independente da recorrência de coeficientes.
+    const Expression deriv = differentiate(
+        value_of(hyperexpand_5f4(rational(1, 2), number(2), number(3), number(4), number(-2),
+                                 number(2), number(3), number(4), number(5), X())),
+        X());
+    const Expression deriv_expected = make_mul({
+        rational(-1, 5),
+        value_of(hyperexpand_5f4(rational(3, 2), number(3), number(4), number(5), number(-1),
+                                 number(3), number(4), number(5), number(6), X()))});
+    check(equivalent(deriv, deriv_expected),
+          "[C-F20 hyperexpand 5F4] derivada == (a1*a2*a3*a4*a5/(b1*b2*b3*b4)) * hyperexpand_5f4 deslocado");
+    // Termina em a3 = -1: 5F4(1/2, 2, -1, 3, 4; 2, 3, 4, 5; z) = 1 - z/10
+    // (coeff1 = (1/2)(2)(-1)(3)(4)/(2·3·4·5) = -1/10).
+    check(ok(hyperexpand_5f4(rational(1, 2), number(2), number(-1), number(3), number(4), number(2),
+                             number(3), number(4), number(5), X())) &&
+              equivalent(value_of(hyperexpand_5f4(rational(1, 2), number(2), number(-1), number(3),
+                                                  number(4), number(2), number(3), number(4),
+                                                  number(5), X())),
+                         make_add({number(1), make_mul({rational(-1, 10), X()})})) &&
+              value_of(hyperexpand_5f4(rational(1, 2), number(2), number(-1), number(3), number(4),
+                                       number(2), number(3), number(4), number(5), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(19, 20)) &&
+              value_of(hyperexpand_5f4(rational(1, 2), number(2), number(-1), number(3), number(4),
+                                       number(2), number(3), number(4), number(5), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(21, 20)) &&
+              close(series_double_5f4(0.5, 2.0, -1.0, 3.0, 4.0, 2.0, 3.0, 4.0, 5.0, 0.5), 19.0 / 20.0) &&
+              close(series_double_5f4(0.5, 2.0, -1.0, 3.0, 4.0, 2.0, 3.0, 4.0, 5.0, -0.5), 21.0 / 20.0),
+          "[C-F20 hyperexpand 5F4] 5F4(1/2,2,-1,3,4;2,3,4,5;x) = 1 - x/10 (termina em a3; serie original)");
+    // Dois parâmetros terminantes: grau = min(-a1, -a4) = 1 (não o primeiro):
+    // 5F4(-2, 1/2, 2, -1, 3; 2, 3, 4, 5; z) = 1 + z/20
+    // (coeff1 = (-2)(1/2)(2)(-1)(3)/(2·3·4·5) = 1/20).
+    check(ok(hyperexpand_5f4(number(-2), rational(1, 2), number(2), number(-1), number(3), number(2),
+                             number(3), number(4), number(5), X())) &&
+              equivalent(value_of(hyperexpand_5f4(number(-2), rational(1, 2), number(2), number(-1),
+                                                  number(3), number(2), number(3), number(4),
+                                                  number(5), X())),
+                         make_add({number(1), make_mul({rational(1, 20), X()})})) &&
+              value_of(hyperexpand_5f4(number(-2), rational(1, 2), number(2), number(-1), number(3),
+                                       number(2), number(3), number(4), number(5), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(41, 40)) &&
+              value_of(hyperexpand_5f4(number(-2), rational(1, 2), number(2), number(-1), number(3),
+                                       number(2), number(3), number(4), number(5), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(39, 40)) &&
+              close(series_double_5f4(-2.0, 0.5, 2.0, -1.0, 3.0, 2.0, 3.0, 4.0, 5.0, 0.5), 41.0 / 40.0) &&
+              close(series_double_5f4(-2.0, 0.5, 2.0, -1.0, 3.0, 2.0, 3.0, 4.0, 5.0, -0.5), 39.0 / 40.0),
+          "[C-F20 hyperexpand 5F4] grau = min(-a1,-a4) = 1: 5F4(-2,1/2,2,-1,3;2,3,4,5;x) = 1 + x/20");
+    // Recusam: não-terminante (nenhum a_i <= 0 inteiro), grau > 64 (em a5),
+    // polo em b1/b2/b3/b4, parâmetro não-racional e argumento nulo — canais do 2F1/3F2/4F3.
+    const auto nonterminating = hyperexpand_5f4(rational(1, 2), rational(1, 2), rational(1, 2),
+                                                rational(1, 2), rational(1, 2), number(2), number(3),
+                                                number(4), number(5), X());
+    check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
+              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+          "[C-F20 hyperexpand 5F4] 5F4(1/2,1/2,1/2,1/2,1/2;2,3,4,5;x) recusa 'hyperexpand_series_not_terminating'");
+    check(!ok(hyperexpand_5f4(number(1), number(1), number(1), number(1), number(-65), number(2),
+                              number(3), number(4), number(5), X())) &&
+              error_of(hyperexpand_5f4(number(1), number(1), number(1), number(1), number(-65),
+                                       number(2), number(3), number(4), number(5), X()))
+                      .kind == FailureKind::ResourceLimit &&
+              std::string(error_of(hyperexpand_5f4(number(1), number(1), number(1), number(1),
+                                                    number(-65), number(2), number(3), number(4),
+                                                    number(5), X()))
+                              .reason) == "hyperexpand_degree_over_budget",
+          "[C-F20 hyperexpand 5F4] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
+    check(!ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(0),
+                              number(3), number(4), number(5), X())) &&
+              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+                                                    number(1), number(0), number(3), number(4),
+                                                    number(5), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
+                                  number(-1), number(4), number(5), X())) &&
+              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+                                                    number(1), number(2), number(-1), number(4),
+                                                    number(5), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
+                                  number(3), number(-2), number(5), X())) &&
+              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+                                                    number(1), number(2), number(3), number(-2),
+                                                    number(5), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
+                                  number(3), number(4), number(-3), X())) &&
+              std::string(error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1),
+                                                    number(1), number(2), number(3), number(4),
+                                                    number(-3), X()))
+                              .reason) == "hyperexpand_c_pole",
+          "[C-F20 hyperexpand 5F4] b1=0 / b2=-1 / b3=-2 / b4=-3 recusam 'hyperexpand_c_pole'");
+    check(!ok(hyperexpand_5f4(number(1), A(), number(1), number(1), number(1), number(2), number(3),
+                              number(4), number(5), X())) &&
+              error_of(hyperexpand_5f4(number(1), A(), number(1), number(1), number(1), number(2),
+                                       number(3), number(4), number(5), X()))
+                      .kind == FailureKind::NotSupported &&
+              !ok(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1), number(2),
+                                  number(3), number(4), number(5), Expression())) &&
+              error_of(hyperexpand_5f4(number(-1), number(1), number(1), number(1), number(1),
+                                       number(2), number(3), number(4), number(5), Expression()))
+                      .kind == FailureKind::InvalidArgument,
+          "[C-F20 hyperexpand 5F4] parametro simbolico / argumento nulo recusam nomeadas");
+  });
   return report("calculus_sum_product");
 }
 
