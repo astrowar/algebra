@@ -440,17 +440,18 @@ void test_b2_log_general_tower_elliptic_cubic() {
                   "C-G02 eliptica: int(2/sqrt(x^3+1),x) ProvenNonElementary");
   expect_elliptic(make_pow(make_add({make_pow(x, number(3)), x}), rational(-1, 2)),
                   "C-G02 eliptica: int(1/sqrt(x^3+x),x) ProvenNonElementary");
-  check(decide_integral_elementarity(
-                make_mul({x, make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2))}), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
-            decide_integral_elementarity(make_pow(make_pow(x, number(3)), rational(-1, 2)), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
+  // x/sqrt(x^3+1) saiu daqui: Hermite em extensão (grau 3, resto
+  // x, segunda espécie) decide ProvenNonElementary — ver
+  // test_b2_hermite_sqrt_deg34_and_fractional_power. Fator repetido,
+  // expoente 1/2 continuam NotInClass.
+  check(decide_integral_elementarity(make_pow(make_pow(x, number(3)), rational(-1, 2)), x)
+                .verdict == ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(1, 2)), x)
                     .verdict == ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(
                 make_pow(make_mul({make_pow(make_add({x, number(-1)}), number(2)), x_plus_1}), rational(-1, 2)), x)
                     .verdict == ElementarityVerdict::NotInClass,
-        "C-G02 eliptica: x/sqrt(x^3+1), 1/sqrt(x^3), sqrt(x^3+1), 1/sqrt((x-1)^2(x+1)) => NotInClass");
+        "C-G02 eliptica: 1/sqrt(x^3), sqrt(x^3+1), 1/sqrt((x-1)^2(x+1)) => NotInClass");
 }
 
 // [C-G02 hiperelíptica/Hermite] 1/sqrt(Q) livre de quadrados de grau
@@ -478,18 +479,15 @@ void test_b2_hyperelliptic_and_hermite_rational() {
                        "C-G02 hipereliptica: int(2/sqrt(x^4+1),x) ProvenNonElementary");
   expect_hyperelliptic(make_pow(make_add({make_pow(x, number(4)), make_mul({number(-1), x})}), rational(-1, 2)),
                        "C-G02 hipereliptica: int(1/sqrt(x^4-x),x) ProvenNonElementary");
-  // Fora da fatia: coeficiente não constante, fator repetido (gênero
-  // cai) e expoente 1/2 ficam NotInClass. Grau 6 saiu daqui: agora é
-  // ProvenNonElementary (novo teste
-  // test_b2_high_degree_hyperelliptic_log_tower_quadratic).
-  check(decide_integral_elementarity(
-                make_mul({x, make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(-1, 2))}), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
-            decide_integral_elementarity(make_pow(make_pow(x, number(4)), rational(-1, 2)), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
+  // x/sqrt(x^4+1) saiu daqui: resto puro x com Q par =>
+  // HasElementaryForm por u = x^2 (1/2 asinh(x^2)) — ver
+  // test_b2_hermite_sqrt_deg34_and_fractional_power. Fator repetido
+  // (gênero cai) e expoente 1/2 ficam NotInClass.
+  check(decide_integral_elementarity(make_pow(make_pow(x, number(4)), rational(-1, 2)), x)
+                .verdict == ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(1, 2)), x)
                     .verdict == ElementarityVerdict::NotInClass,
-        "C-G02 hipereliptica: x/sqrt(x^4+1), 1/sqrt(x^4), sqrt(x^4+1) => NotInClass");
+        "C-G02 hipereliptica: 1/sqrt(x^4), sqrt(x^4+1) => NotInClass");
   // (b) Hermite: integrais racionais sempre elementares; a redução
   // fecha (sistema A0*G = S*(U'G - U*G') + A1*G^2) => HasElementaryForm.
   auto expect_elementary = [&](const Expression& integrand, const char* label) {
@@ -611,6 +609,118 @@ void test_b2_high_degree_hyperelliptic_log_tower_quadratic() {
         "C-G02 quadratica: int(x/sqrt(x^2+1),x) HasElementaryForm via Euler (e integrate() resolve)");
 }
 
+// [C-G02 Hermite em extensão / potências fracionárias] R/sqrt(Q),
+// Q livre de quadrados de grau 3 ou 4 (redução de grau por (U*y)')
+// e Q^(-1/3) / Q^(-1/4) com deg >= 3 e coeficiente constante.
+// Ver docs/C_G02_NON_ELEMENTARY_INTEGRALS.md §13.
+void test_b2_hermite_sqrt_deg34_and_fractional_power() {
+  group("gap_b2_hermite_extensao_e_potencia_frac");
+  const Expression x = symbol("x");
+  const Expression cubic = make_add({make_pow(x, number(3)), number(1)});   // x^3+1
+  const Expression quartic = make_add({make_pow(x, number(4)), number(1)});  // x^4+1
+  auto expect_hermite_proven = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_hermite_sqrt" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  auto expect_elementary = [&](const Expression& integrand, const char* label) {
+    check(decide_integral_elementarity(integrand, x).verdict ==
+              ElementarityVerdict::HasElementaryForm,
+          label);
+  };
+  // (a) Grau 3: resto a+b*x não nulo => ProvenNonElementary; resto
+  // nulo (x^2 reduz com U=2/3) => HasElementaryForm.
+  expect_hermite_proven(make_mul({x, make_pow(cubic, rational(-1, 2))}),
+                        "C-G02 Hermite: int(x/sqrt(x^3+1),x) ProvenNonElementary (resto x)");
+  expect_hermite_proven(make_mul({make_add({make_pow(x, number(2)), number(1)}),
+                                  make_pow(cubic, rational(-1, 2))}),
+                        "C-G02 Hermite: int((x^2+1)/sqrt(x^3+1),x) ProvenNonElementary (resto 1)");
+  expect_elementary(make_mul({make_pow(x, number(2)), make_pow(cubic, rational(-1, 2))}),
+                    "C-G02 Hermite: int(x^2/sqrt(x^3+1),x) HasElementaryForm (resto nulo, U=2/3)");
+  check(decide_integral_elementarity(make_pow(make_pow(cubic, rational(1, 2)), number(-1)), x)
+                .verdict == ElementarityVerdict::ProvenNonElementary &&
+            std::string(decide_integral_elementarity(make_pow(make_pow(cubic, rational(1, 2)), number(-1)), x).reason) ==
+                "non_elementary_elliptic_cubic",
+        "C-G02 Hermite: int(1/sqrt(x^3+1),x) via Pow(Pow(Q,1/2),-1) ProvenNonElementary (elíptica)");
+  // (a) Grau 4: resto com a ou c não nulo => ProvenNonElementary;
+  // resto nulo => HasElementaryForm; resto puro x com Q par =>
+  // HasElementaryForm por u = x^2 (1/2 asinh(x^2)), correção ao pin
+  // ingênuo de não-elementaridade (ver §13 do documento).
+  expect_hermite_proven(make_mul({make_pow(x, number(2)), make_pow(quartic, rational(-1, 2))}),
+                        "C-G02 Hermite: int(x^2/sqrt(x^4+1),x) ProvenNonElementary (resto x^2)");
+  expect_hermite_proven(make_mul({make_add({x, number(1)}), make_pow(quartic, rational(-1, 2))}),
+                        "C-G02 Hermite: int((1+x)/sqrt(x^4+1),x) ProvenNonElementary (resto 1+x)");
+  expect_elementary(make_mul({make_pow(x, number(3)), make_pow(quartic, rational(-1, 2))}),
+                    "C-G02 Hermite: int(x^3/sqrt(x^4+1),x) HasElementaryForm (resto nulo)");
+  expect_elementary(make_mul({x, make_pow(quartic, rational(-1, 2))}),
+                    "C-G02 Hermite: int(x/sqrt(x^4+1),x) HasElementaryForm (u=x^2, 1/2 asinh(x^2))");
+  expect_elementary(make_mul({make_add({make_pow(x, number(3)), x}), make_pow(quartic, rational(-1, 2))}),
+                    "C-G02 Hermite: int((x^3+x)/sqrt(x^4+1),x) HasElementaryForm (reduz a x)");
+  // (a) Residual: Q não par com resto puro x (terceira espécie),
+  // expoente +1/2 e deg >= 5 com R não constante => NotInClass.
+  const Expression quartic_odd = make_add({make_pow(x, number(4)), make_pow(x, number(3)), number(1)});
+  check(decide_integral_elementarity(make_mul({x, make_pow(quartic_odd, rational(-1, 2))}), x)
+                .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(cubic, rational(1, 2)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_mul({x, make_pow(make_add({make_pow(x, number(6)), number(1)}),
+                                                                rational(-1, 2))}),
+                                          x)
+                    .verdict == ElementarityVerdict::NotInClass,
+        "C-G02 Hermite residual: x/sqrt(x^4+x^3+1), sqrt(x^3+1), x/sqrt(x^6+1) => NotInClass");
+  // Pin quadrática pré-existente (Euler), contraste de grau.
+  expect_elementary(make_pow(make_add({make_pow(x, number(2)), number(1)}), rational(-1, 2)),
+                    "C-G02 Hermite: int(1/sqrt(x^2+1),x) HasElementaryForm (Euler, pré-existente)");
+  // (b) Potências fracionárias Q^(-1/q), q = 3 ou 4, deg >= 3,
+  // coeficiente constante: gênero >= 1 => ProvenNonElementary.
+  auto expect_fractional = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_fractional_power" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  expect_fractional(make_pow(cubic, rational(-1, 3)),
+                    "C-G02 frac: int(1/cbrt(x^3+1),x) ProvenNonElementary (q=3, deg 3)");
+  expect_fractional(make_mul({number(2), make_pow(cubic, rational(-1, 3))}),
+                    "C-G02 frac: int(2/cbrt(x^3+1),x) ProvenNonElementary (constante)");
+  expect_fractional(make_pow(quartic, rational(-1, 3)),
+                    "C-G02 frac: int(1/(x^4+1)^(1/3),x) ProvenNonElementary (q=3, deg 4, holomorfo)");
+  expect_fractional(make_pow(cubic, rational(-1, 4)),
+                    "C-G02 frac: int(1/(x^3+1)^(1/4),x) ProvenNonElementary (q=4, deg 3, polo ordem 2)");
+  expect_fractional(make_pow(quartic, rational(-1, 4)),
+                    "C-G02 frac: int(1/(x^4+1)^(1/4),x) ProvenNonElementary (q=4, deg 4, resíduos ±i)");
+  expect_fractional(make_pow(make_add({make_pow(x, number(5)), number(1)}), rational(-1, 3)),
+                    "C-G02 frac: int(1/(x^5+1)^(1/3),x) ProvenNonElementary (q=3, deg 5)");
+  expect_fractional(make_pow(make_add({make_pow(x, number(3)), x}), rational(-1, 3)),
+                    "C-G02 frac: int(1/cbrt(x^3+x),x) ProvenNonElementary (livre de quadrados)");
+  expect_fractional(make_pow(make_pow(cubic, rational(1, 3)), number(-1)),
+                    "C-G02 frac: int(1/cbrt(x^3+1),x) via Pow(Pow(Q,1/3),-1) ProvenNonElementary");
+  // (b) Residual: R não constante, p != -1, q >= 5, deg < 3, fator
+  // repetido ou expoente +1/q => NotInClass.
+  check(decide_integral_elementarity(make_mul({x, make_pow(cubic, rational(-1, 3))}), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(cubic, rational(-2, 3)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(cubic, rational(-1, 5)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(2)), number(1)}),
+                                                  rational(-1, 3)),
+                                          x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_pow(x, number(3)), rational(-1, 3)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(cubic, rational(1, 3)), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02 frac residual: x/cbrt(x^3+1), (x^3+1)^(-2/3), (x^3+1)^(-1/5), 1/cbrt(x^2+1), 1/cbrt(x^3), cbrt(x^3+1) => NotInClass");
+}
+
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
@@ -727,6 +837,7 @@ int symmath_suite_gaps_refusals() {
   test_b2_log_general_tower_elliptic_cubic();
   test_b2_hyperelliptic_and_hermite_rational();
   test_b2_high_degree_hyperelliptic_log_tower_quadratic();
+  test_b2_hermite_sqrt_deg34_and_fractional_power();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

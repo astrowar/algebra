@@ -7822,6 +7822,196 @@ bool ne_try_hyperelliptic_high_degree(const Expression& expression,
   return ne_try_inv_sqrt_squarefree(expression, variable, 6, kNeMaxDegree);
 }
 
+// [C-G02 Hermite em extensão quadrática] int(R(x)/sqrt(Q), x) com Q
+// livre de quadrados (mdc(Q, Q') constante) de grau 3 ou 4 e R
+// polinomial em Q. O passo de Hermite aqui é a redução de grau do
+// numerador: para y = sqrt(Q),
+//     (U(x)*y)' = (2*Q*U' + Q'*U) / (2*y),
+// logo R/y - (U*y)' = R0/y com R0 = R - (2*Q*U' + Q'*U)/2. Escolhendo
+// deg(U) = deg(R) - deg(Q) + 1 (quando deg(R) >= deg(Q)-1) e
+// resolvendo o sistema linear exato em Q para os coeficientes de U
+// (equações dos graus deg(Q)-1 .. deg(R); o sistema é triangular com
+// diagonal a_d*(2*deg(U)+deg(Q))/2 != 0), o grau cai para
+// deg(R0) <= deg(Q)-2. O resto é a forma canônica: deg 3 => a + b*x;
+// deg 4 => a + b*x + c*x^2. R0 = 0 => a primitiva é U*y (algébrica),
+// HasElementaryForm. deg 3 com R0 != 0: a dx/y (holomorfo) e x dx/y
+// (segunda espécie, polo de ordem 2 no infinito) são não-elementares
+// sobre uma curva de gênero 1. deg 4 com a != 0 (holomorfo) ou
+// c != 0 (segunda espécie) => ProvenNonElementary. Resto puro b*x em
+// grau 4 é terceira espécie (só polos simples no infinito): NÃO se
+// afirma não-elementaridade pelo argumento de gênero — para Q par
+// (Q(x) = Q2(x^2), deg Q2 = 2) a substituição u = x^2 reduz a um
+// radical quadrático, HasElementaryForm (ex.: x/sqrt(x^4+1) =
+// (1/2) asinh(x^2)); para Q não par fica NoMatch (residual: a
+// terceira espécie pode ser especial ou não). Só o expoente -1/2 é
+// coberto (R*sqrt(Q) e expoentes != -1/2 ficam NoMatch); Q com fator
+// repetido (mdc(Q,Q') não constante) também fica NoMatch. O caso de
+// coeficiente constante já é decidido antes, pelos motivos
+// elíptico/hiperelíptico, com precedência preservada.
+enum class NeHermiteSqrtResult { NoMatch, HasElementary, ProvenNonElementary, Incomplete };
+NeHermiteSqrtResult ne_try_hermite_sqrt_deg34(const Expression& expression,
+                                              const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int sqrt_count = 0;
+  NePoly quad;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    bool handled = false;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && *exponent == Rational(-1, 2)) {
+        NePoly q;
+        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
+            (ne_degree(q) == 3 || ne_degree(q) == 4)) {
+          quad = q;
+          handled = true;
+        }
+      } else if (exponent && *exponent == Rational(-1) &&
+                 ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+                 ast_arg_count(ast_arg_at(factor, 0)) == 2) {
+        const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
+        NePoly q;
+        if (inner_exp && *inner_exp == Rational(1, 2) &&
+            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
+            (ne_degree(q) == 3 || ne_degree(q) == 4)) {
+          quad = q;
+          handled = true;
+        }
+      }
+    }
+    if (handled) {
+      if (sqrt_count > 0) return NeHermiteSqrtResult::NoMatch;
+      ++sqrt_count;
+      continue;
+    }
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) return NeHermiteSqrtResult::NoMatch;
+    rest.push_back(factor);
+  }
+  if (sqrt_count == 0) return NeHermiteSqrtResult::NoMatch;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return NeHermiteSqrtResult::NoMatch;
+  }
+  if (ne_is_zero(r)) return NeHermiteSqrtResult::HasElementary;
+  // Livre de quadrados: mdc(Q, Q') constante. Sem isso o gênero cai
+  // (ex.: 1/sqrt(x^3) é racional em sqrt(x)) e o argumento não vale.
+  if (ne_poly_gcd_degree(quad, ne_deriv(quad)) != 0) return NeHermiteSqrtResult::NoMatch;
+  const int d = ne_degree(quad);
+  NePoly remainder = r;
+  if (ne_degree(r) >= d - 1) {
+    const int m = ne_degree(r) - d + 1;
+    const int rows = m + 1;
+    detail::RatGrid matrix(static_cast<std::size_t>(rows),
+                           detail::RatVec(static_cast<std::size_t>(rows), Rational(0)));
+    detail::RatVec rhs(static_cast<std::size_t>(rows), Rational(0));
+    for (int row = 0; row < rows; ++row) {
+      const int k = d - 1 + row;
+      rhs[static_cast<std::size_t>(row)] = ne_coeff(r, k);
+      for (int j = 0; j <= m; ++j) {
+        Rational term(Rational(0));
+        if (j >= 1)
+          term = canon_rat_add(term, canon_rat_mul(Rational(static_cast<long long>(j)),
+                                                   ne_coeff(quad, k - j + 1)));
+        term = canon_rat_add(term, canon_rat_mul(Rational(1, 2), ne_coeff(ne_deriv(quad), k - j)));
+        matrix[static_cast<std::size_t>(row)][static_cast<std::size_t>(j)] = term;
+      }
+    }
+    const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+    if (!solved.decided || !solved.consistent ||
+        solved.particular.size() != static_cast<std::size_t>(rows))
+      return NeHermiteSqrtResult::Incomplete;
+    const NePoly u_poly = solved.particular;
+    NePoly half_qp_u;
+    for (const Rational& coeff : ne_mul(ne_deriv(quad), u_poly))
+      half_qp_u.push_back(canon_rat_mul(coeff, Rational(1, 2)));
+    ne_trim(&half_qp_u);
+    remainder = ne_sub_poly(r, ne_add(ne_mul(quad, ne_deriv(u_poly)), half_qp_u));
+    if (ne_degree(remainder) >= d - 1) return NeHermiteSqrtResult::Incomplete;
+  }
+  if (ne_is_zero(remainder)) return NeHermiteSqrtResult::HasElementary;
+  if (d == 3) return NeHermiteSqrtResult::ProvenNonElementary;
+  const Rational r0 = ne_coeff(remainder, 0);
+  const Rational r1 = ne_coeff(remainder, 1);
+  const Rational r2 = ne_coeff(remainder, 2);
+  if (!r0.is_zero() || !r2.is_zero()) return NeHermiteSqrtResult::ProvenNonElementary;
+  if (!r1.is_zero()) {
+    bool q_even = true;
+    for (std::size_t i = 1; i < quad.size(); i += 2)
+      if (!quad[i].is_zero()) q_even = false;
+    if (q_even) return NeHermiteSqrtResult::HasElementary;  // u = x^2 -> radical quadrático
+    return NeHermiteSqrtResult::NoMatch;  // terceira espécie: não provado por gênero
+  }
+  return NeHermiteSqrtResult::HasElementary;
+}
+
+// [C-G02 potências fracionárias] Q^(-1/q) com q = 3 ou 4, Q livre de
+// quadrados de grau >= 3 e coeficiente constante não nulo. A curva
+// y^q = Q(x) tem gênero >= 1 (deg 3, q = 3: gênero 1; deg 4, q = 4:
+// gênero 3; demais casos deg >= 3: (q-1)(deg-1)/2 >= 1 com a correção
+// de mdc(q, deg), sempre >= 1). O diferencial dx/y é holomorfo em
+// todo o lugar finito (raiz simples de Q: ordem q-2 >= 1) e, exceto
+// (q, deg) = (3, 3), (4, 4) (polos simples no infinito com resíduos
+// em razão uma raiz da unidade, não racionais) e (4, 3) (polo de
+// ordem 2 no infinito, segunda espécie sobre gênero >= 1), é
+// holomorfo também no infinito — em todos os casos não é soma de
+// diferencial exato com diferenciais de logaritmo. Só p = -1 e q <= 4
+// são cobertos; R não constante, Q com fator repetido, deg < 3,
+// p != -1 ou q >= 5 ficam NoMatch (residual documentado em
+// docs/C_G02_NON_ELEMENTARY_INTEGRALS.md §13).
+bool ne_try_fractional_power(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int radical_count = 0;
+  NePoly quad;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    bool handled = false;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && (*exponent == Rational(-1, 3) || *exponent == Rational(-1, 4))) {
+        NePoly q;
+        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) && ne_degree(q) >= 3) {
+          quad = q;
+          handled = true;
+        }
+      } else if (exponent && *exponent == Rational(-1) &&
+                 ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+                 ast_arg_count(ast_arg_at(factor, 0)) == 2) {
+        const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
+        NePoly q;
+        if (inner_exp && (*inner_exp == Rational(1, 3) || *inner_exp == Rational(1, 4)) &&
+            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) && ne_degree(q) >= 3) {
+          quad = q;
+          handled = true;
+        }
+      }
+    }
+    if (handled) {
+      if (radical_count > 0) return false;
+      ++radical_count;
+      continue;
+    }
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) return false;
+    rest.push_back(factor);
+  }
+  if (radical_count == 0) return false;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return false;
+  }
+  if (ne_is_zero(r) || ne_degree(r) != 0) return false;  // só coeficiente constante não nulo
+  return ne_poly_gcd_degree(quad, ne_deriv(quad)) == 0;  // livre de quadrados
+}
+
 // [C-G02 Hermite] Integrais racionais R = A/D em Q, denominador não
 // constante. Redução de Hermite em um passo, construtiva:
 //   1. divisão polinomial A = Q*D + A0 (parte polinomial Q, cuja
@@ -7996,6 +8186,29 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   if (ne_try_hyperelliptic_high_degree(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
     decision.reason = "non_elementary_hyperelliptic_high_degree";
+    return decision;
+  }
+  // [C-G02 Hermite em extensão] R/sqrt(Q) com Q livre de quadrados de
+  // grau 3 ou 4: redução de grau por (U*y)' e sistema linear exato;
+  // resto nulo / puro x com Q par => HasElementaryForm; resto com
+  // parte holomorfa ou de segunda espécie => ProvenNonElementary;
+  // resto puro x com Q não par => NoMatch (terceira espécie).
+  switch (ne_try_hermite_sqrt_deg34(expression, variable)) {
+    case NeHermiteSqrtResult::HasElementary:
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    case NeHermiteSqrtResult::ProvenNonElementary:
+      decision.verdict = ElementarityVerdict::ProvenNonElementary;
+      decision.reason = "non_elementary_hermite_sqrt";
+      return decision;
+    case NeHermiteSqrtResult::Incomplete: return incomplete();
+    case NeHermiteSqrtResult::NoMatch: break;
+  }
+  // [C-G02 potências fracionárias] Q^(-1/3) / Q^(-1/4) com Q livre de
+  // quadrados, deg >= 3, coeficiente constante (gênero >= 1).
+  if (ne_try_fractional_power(expression, variable)) {
+    decision.verdict = ElementarityVerdict::ProvenNonElementary;
+    decision.reason = "non_elementary_fractional_power";
     return decision;
   }
   // [C-G02 torre logarítmica] log(log(x)) com coeficiente constante:

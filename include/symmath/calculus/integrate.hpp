@@ -301,6 +301,22 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // floor((deg-1)/2) >= 2: deg 6 => 2, deg >= 7 => >= 3; motivo
 // non_elementary_hyperelliptic_high_degree); as mesmas exclusões de
 // cima, e deg > 16 fica NotInClass (teto do leitor de polinômios).
+// Hermite em extensão quadrática: R(x)/sqrt(Q) com Q livre de
+// quadrados (mdc(Q,Q') constante) de grau 3 ou 4 e R polinomial —
+// redução de grau por (U*y)' (y = sqrt(Q)), sistema linear exato em
+// Q para U; resto nulo => HasElementaryForm (primitiva U*y) e, em
+// grau 4, resto puro b*x com Q par (u = x^2) => HasElementaryForm;
+// resto não nulo com parte holomorfa (constante) ou de segunda
+// espécie (x em grau 3, x^2 em grau 4) => ProvenNonElementary
+// (motivo non_elementary_hermite_sqrt); resto puro b*x com Q não
+// par => NotInClass (terceira espécie, não provada por gênero).
+// Potências fracionárias: Q^(-1/3) e Q^(-1/4) com Q livre de
+// quadrados, deg(Q) >= 3 e coeficiente constante não nulo =>
+// ProvenNonElementary (motivo non_elementary_fractional_power;
+// y^q = Q tem gênero >= 1 e dx/y é holomorfo, salvo os casos
+// (q,deg) = (3,3), (4,4) de polos simples com resíduos não racionais
+// e (4,3) de polo de ordem 2). p != -1, q >= 5, deg < 3 ou R não
+// constante ficam NotInClass.
 // Torre logarítmica: log(log(x)) com coeficiente constante não nulo =>
 // ProvenNonElementary (redução por partes a li(x), motivo
 // non_elementary_log_log_tower); coeficiente não constante, log(log(g))

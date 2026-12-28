@@ -628,3 +628,136 @@ duas (primitiva publicada, ao contrário das fatias de decisão).
   Hermite em extensões algébricas e integração em termos finitos
   completos seguem residuais — este documento continua não
   fechando C-G02.
+
+## 13. Fatia contida entregue: Hermite em `Q(x, sqrt(Q))` (graus 3–4) e potências fracionárias `q = 3, 4`
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha duas fatias; o
+veredito continua não alterando `integrate()` (casos provados
+seguem `value` nulo + `Unevaluated`, e os casos
+`HasElementaryForm` destas fatias só nomeiam o veredito — não
+publicam primitiva). Pins em `tests/gaps_refusals_test.cpp`
+(`test_b2_hermite_sqrt_deg34_and_fractional_power`). Atualiza
+parcialmente a primeira bala de §12.4: `R` não constante sobre
+`sqrt(Q)` de grau 3 ou 4 deixa de ser residual para expoente
+`-1/2` e `Q` livre de quadrados; potências fracionárias
+`q = 3, 4`, `p = -1`, `deg(Q) >= 3` e coeficiente constante
+também deixam de ser residual. Graus `>= 5` com `R` não constante
+e o restante de §13.3 continuam residuais.
+
+### 13.1 Hermite em extensão quadrática: `R(x)/sqrt(Q)`, `deg(Q) = 3` ou `4`
+
+`ne_try_hermite_sqrt_deg34`, aplicado **depois** das fatias de
+coeficiente constante (§10.3, §11.1, §12.1), que mantêm seus
+motivos (`non_elementary_elliptic_cubic`,
+`non_elementary_hyperelliptic`,
+`non_elementary_hyperelliptic_high_degree`). Só com `Q` livre de
+quadrados — `mdc(Q, Q')` constante por divisão euclidiana em
+`Q` —, `R` polinomial em `Q` e expoente `-1/2` (também na grafia
+`Pow(Pow(Q, 1/2), -1)`). O passo de Hermite aqui é a redução de
+**grau do numerador**, não a redução de denominador do caso
+racional (§11.2): com `y = sqrt(Q)`,
+
+    (U(x)·y)' = (2·Q·U' + Q'·U) / (2·y),
+
+logo `R/y - (U·y)' = R0/y` com `R0 = R - (2·Q·U' + Q'·U)/2`.
+Para `deg(R) >= deg(Q)-1` escolhe-se `deg(U) = deg(R) - deg(Q) + 1`
+e resolve-se o sistema linear exato em `Q` (`rat_gauss_solve`)
+para os coeficientes de `U`, nas equações dos graus
+`deg(Q)-1 .. deg(R)`. O sistema é triangular (a equação de
+grau mais alto envolve só o coeficiente dominante de `U`, com
+coeficiente `a_d·(2·deg(U) + deg(Q))/2 ≠ 0`), logo sempre
+consistente dentro dos tetos; o grau cai para
+`deg(R0) <= deg(Q)-2`. O resto é a forma canônica:
+
+- **Resto nulo** ⇒ a primitiva é `U·y` (algébrica):
+  `HasElementaryForm`. Pins: `x²/sqrt(x³+1)` (`U = 2/3`),
+  `x³/sqrt(x⁴+1)`.
+- **Grau 3, resto `a + b·x` não nulo** ⇒ `ProvenNonElementary`
+  (motivo `non_elementary_hermite_sqrt`): `a·dx/y` é um
+  diferencial holomorfo não nulo sobre uma curva de gênero 1 e
+  `x·dx/y` é de segunda espécie (polo de ordem 2 no infinito).
+  Pins: `x/sqrt(x³+1)`, `(x²+1)/sqrt(x³+1)` (resto `1`).
+- **Grau 4, resto `a + b·x + c·x²` com `a ≠ 0` ou `c ≠ 0`** ⇒
+  `ProvenNonElementary` (mesmo motivo): `a` é a parte holomorfa
+  e `c` a parte de segunda espécie. Pins: `x²/sqrt(x⁴+1)`,
+  `(1+x)/sqrt(x⁴+1)` (resto `1+x`).
+- **Grau 4, resto puro `b·x`** ⇒ terceira espécie (só polos
+  simples no infinito): o argumento de gênero **não** prova
+  não-elementaridade. Se `Q` é par (`Q(x) = Q2(x²)`,
+  `deg Q2 = 2`), a substituição `u = x²` reduz a um radical
+  quadrático e a decisão é `HasElementaryForm` — pin:
+  `x/sqrt(x⁴+1) = (1/2)·asinh(x²)`. Se `Q` não é par, fica
+  `NotInClass` (residual): pin `x/sqrt(x⁴+x³+1)`.
+
+  **Correção registrada de um pin do briefing.** O briefing
+  desta fatia listava `int(x/sqrt(x⁴+1), x)` como
+  `ProvenNonElementary`. Isso é **matematicamente falso**:
+  `d/dx[(1/2)·asinh(x²)] = x/sqrt(x⁴+1)`. A decisão implementada
+  é `HasElementaryForm`, com a prova acima (resto puro `x` +
+  `Q` par). Publicar `ProvenNonElementary` aqui seria o mesmo
+  erro que as fatias anteriores evitavam ao manter
+  `x/sqrt(x⁴+1)` como `NotInClass` (§11.1). A fatia Hermite
+  não "fecha" esse caso por palpite: ela o distingue pelo
+  resto puro `x` e pela paridade de `Q`.
+
+Fora da fatia (⇒ `NotInClass`): `Q` com fator repetido
+(ex.: `1/sqrt(x³)`, `1/sqrt((x-1)²(x+1))` — o gênero cai),
+expoente `+1/2` (`sqrt(x³+1)`, `R·sqrt(Q)`), expoentes
+`≠ -1/2`, `deg(Q) >= 5` com `R` não constante
+(ex.: `x/sqrt(x⁶+1)`), mais de um fator radical e `R` racional
+(não polinomial). `1/sqrt(x²+1)` continua `HasElementaryForm`
+pela via de Euler (§12.3), antes desta fatia.
+
+### 13.2 Potências fracionárias: `Q^(-1/3)` e `Q^(-1/4)`, `deg(Q) >= 3`
+
+`ne_try_fractional_power`: só coeficiente **constante** não
+nulo, `Q` livre de quadrados (`mdc(Q, Q')` constante),
+`deg(Q) >= 3` (teto `kNeMaxDegree = 16` do leitor) e expoente
+`-1/3` ou `-1/4` (também na grafia `Pow(Pow(Q, 1/q), -1)`).
+⇒ `ProvenNonElementary` (motivo
+`non_elementary_fractional_power`). A curva `y^q = Q(x)` tem
+gênero `>= 1` em todos os casos (`(q, deg) = (3, 3)`:
+gênero 1; `(4, 4)`: gênero 3; demais: a fórmula de
+Riemann–Hurwitz dá gênero `>= 1`). O diferencial `dx/y` é
+holomorfo em todo ponto finito (raiz simples de `Q`: ordem
+`q-2 >= 1`), e no infinito é holomorfo exceto em três casos,
+todos tratados: `(q, deg) = (3, 3)` e `(4, 4)` têm polos
+simples no infinito com resíduos em razão uma raiz da unidade
+(não racionais — não são `c` vezes inteiros, como exigiria um
+diferencial de logaritmo), e `(4, 3)` tem polo de ordem 2 no
+infinito (segunda espécie sobre gênero `>= 1`). Pins:
+`1/cbrt(x³+1)`, `2/cbrt(x³+1)`, `1/(x⁴+1)^(1/3)`,
+`1/(x³+1)^(1/4)`, `1/(x⁴+1)^(1/4)`, `1/(x⁵+1)^(1/3)`,
+`1/cbrt(x³+x)`.
+
+Fora da fatia (⇒ `NotInClass`): `R` não constante
+(ex.: `x/cbrt(x³+1)`), `p != -1` (ex.: `(x³+1)^(-2/3)`),
+`q >= 5` (ex.: `(x³+1)^(-1/5)`), `deg(Q) < 3`
+(ex.: `1/cbrt(x²+1)` — a fatia não decide, mesmo que a teoria
+possa valer), `Q` com fator repetido (ex.: `1/cbrt(x³)`) e
+expoente `+1/q` (`cbrt(x³+1)`).
+
+### 13.3 Lacuna Risch restante (não entregue, após esta fatia)
+
+- **Hermite em extensões algébricas gerais**: `R/sqrt(Q)` com
+  `deg(Q) >= 5` e `R` não constante; `R` racional (não só
+  polinomial) sobre `sqrt(Q)`; `R·sqrt(Q)` e expoentes
+  `-3/2, -5/2, ...`; `Q` com fator repetido (reduzir primeiro
+  por `mdc(Q, Q')`); potências fracionárias com `R` não
+  constante, `p != -1` ou `q >= 5`; dois ou mais radicais
+  distintos; radicais aninhados (`sqrt(x + sqrt(x))`, etc.).
+- **Construção da primitiva**: §13.1–13.2 só nomeiam o
+  veredito. `integrate()` não ganhou linhas de primitiva para
+  elas — em particular, o `U` resolvido pela redução de grau
+  não é publicado como primitiva, e a substituição `u = x²`
+  de §13.1 não virou linha de `integrate()`.
+- **Torres e transcendentes gerais**: como em §12.4
+  (`exp`/`sin`/`cos` de `log`/`sqrt`, torres com coeficiente
+  não constante, `erf`/`sin`/`cos` de argumento racional não
+  polinomial, produtos mistos além das reduções existentes).
+- **Risch geral**: teste de elementaridade por diferenciação
+  de torres completo, extensão de Liouville arbitrária,
+  redução de Hermite em extensões algébricas gerais e
+  integração em termos finitos completos seguem residuais —
+  este documento continua não fechando C-G02.

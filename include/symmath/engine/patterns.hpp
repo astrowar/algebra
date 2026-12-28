@@ -309,6 +309,9 @@ SYMMATH_API bool match(const Expression& expression, const Pattern& pattern);   
  * @param expression Expressão candidata.
  * @param pattern Padrão a testar.
  * @return MatchResult casado com ligações em ordem de captura, ou unmatched() com ligações vazias.
+ * @note L-MATCHER Phase 1: adapter estrutural sobre o único `match_impl`
+ * interno (status Match/NoMatch/ResourceLimit + orçamento de visitas de
+ * nó por chamada); ResourceLimit também se apresenta como unmatched().
  */
 SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern);
 /**
@@ -334,6 +337,9 @@ SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern); 
  * @param expression Expressão candidata (Add ou Mul).
  * @param pattern Padrão `headed("add"|"mul", ...)`. 
  * @return MatchResult casado, ou nullopt fora da fatia / sem casamento AC.
+ * @note L-MATCHER Phase 1: adapter ACAtom sobre o mesmo `match_impl`
+ * interno de `match` (modo + status + orçamento de visitas); estouro do
+ * orçamento também se apresenta como nullopt, sem permutação sem teto.
  */
 SYMMATH_API std::optional<MatchResult> match_flat(const Expression& expression,
                                                   const Pattern& pattern);
@@ -345,6 +351,8 @@ SYMMATH_API std::optional<MatchResult> match_flat(const Expression& expression,
  * @param expression Expressão percorrida.
  * @param pattern Padrão a casar.
  * @return Casamentos encontrados em ordem pré-ordem (vazio quando nenhum).
+ * @note L-MATCHER Phase 1: cada nó usa o mesmo `match_impl` estrutural de
+ * `match`, com orçamento de visitas renovado por nó.
  */
 SYMMATH_API std::vector<MatchResult> replace_list(const Expression& expression,
                                                   const Pattern& pattern);

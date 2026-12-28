@@ -340,6 +340,62 @@ void test_match_flat_nested_ac_atom() {
         "L-MATCHER: replace_all flat fallback rewrites nested Add pattern with deep literal");
 }
 
+// [L-MATCHER Phase 1] Unified match_impl: Structural for match/replace_list,
+// ACAtom for match_flat, internal Match/NoMatch/ResourceLimit status and a
+// per-call node-visit budget. Pins below are observable through the public
+// adapters (ResourceLimit surfaces as false/nullopt, never a hang).
+void test_match_impl_unification_phase1() {
+  // Repeated binding (structural): exact structural equality, not "any value".
+  const Pattern xx = headed(X("f"), {variable(X()), variable(X())});
+  const MatchResult same = match_with_bindings(F({A(), A()}), xx);
+  check(same.matched() && bound_eq(same, "x", A()),
+        "Phase1: f{x_,x_} casa f{a,a} com x=a");
+  check(!match(F({A(), B()}), xx) && !match_with_bindings(F({A(), B()}), xx).matched(),
+        "Phase1: f{x_,x_} rejeita f{a,b} (ligacao repetida desigual)");
+  check(match(F({make_add({A(), B()}), make_add({A(), B()})}), xx) &&
+            !match(F({make_add({A(), B()}), make_add({B(), A()})}), xx),
+        "Phase1: f{x_,x_} exige igualdade estrutural exata em Add (a+b != b+a)");
+  check(match(F({make_mul({A(), B()}), make_mul({A(), B()})}), xx) &&
+            !match(F({make_mul({A(), B()}), make_mul({B(), A()})}), xx),
+        "Phase1: f{x_,x_} exige igualdade estrutural exata em Mul (a*b != b*a)");
+  // Repeated binding (flat): same exact equality over flattened operands.
+  const auto flat_xxx_ok = match_flat(make_add({A(), A(), A()}),
+                                       headed(X("add"), {variable(X()), variable(X()), variable(X())}));
+  check(flat_xxx_ok.has_value() && bound_eq(*flat_xxx_ok, "x", A()),
+        "Phase1: match_flat add{x_,x_,x_} casa add(a,a,a)");
+  check(!match_flat(make_add({A(), A(), B()}),
+                    headed(X("add"), {variable(X()), variable(X()), variable(X())}))
+             .has_value(),
+        "Phase1: match_flat add{x_,x_,x_} rejeita add(a,a,b)");
+  // Flat nested case still matches through the unified impl.
+  const auto flat_nested = match_flat(make_mul({make_mul({C(), B()}), A()}),
+                                      headed(X("mul"), {variable(X()), variable(X("y")), variable(X("z"))}));
+  check(flat_nested.has_value() && bound_eq(*flat_nested, "x", C()) && bound_eq(*flat_nested, "y", B()) &&
+            bound_eq(*flat_nested, "z", A()),
+        "Phase1: match_flat aninhado Mul(Mul(c,b),a) casa mul{x_,y_,z_}");
+  // replace_list goes through the same structural match_impl (fresh budget/node).
+  const auto found = replace_list(list({F({A(), A()}), F({A(), B()})}), xx);
+  check(found.size() == 1 && bound_eq(found[0], "x", A()),
+        "Phase1: replace_list usa match_impl estrutural (so f{a,a} casa f{x_,x_})");
+  check(replace_list(F({A(), B()}), xx).empty(),
+        "Phase1: replace_list vazio quando a ligacao repetida difere");
+  // Budget: an unsatisfiable literal forces the AC search over 12! permutations
+  // without a budget. match_impl must return ResourceLimit internally (nullopt
+  // publicly) instead of looping; completing this check at all is the pin.
+  const Pattern doomed = headed(X("add"), {variable(X("x0")), variable(X("x1")), variable(X("x2")),
+                                            variable(X("x3")), variable(X("x4")), variable(X("x5")),
+                                            variable(X("x6")), variable(X("x7")), variable(X("x8")),
+                                            variable(X("x9")), variable(X("x10")), literal(symbol("zzz"))});
+  const Expression twelve = make_add({symbol("s0"), symbol("s1"), symbol("s2"), symbol("s3"),
+                                      symbol("s4"), symbol("s5"), symbol("s6"), symbol("s7"),
+                                      symbol("s8"), symbol("s9"), symbol("s10"), symbol("s11")});
+  check(!match_flat(twelve, doomed).has_value(),
+        "Phase1: orcamento esgotado em match_flat devolve ResourceLimit (nullopt, sem hang)");
+  const auto small_ok = match_flat(make_add({symbol("s0"), symbol("s1")}),
+                                   headed(X("add"), {variable(X("x0")), variable(X("x1"))}));
+  check(small_ok.has_value(), "Phase1: match_flat pequeno ainda casa dentro do orcamento");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -352,6 +408,7 @@ int symmath_suite_engine_patterns() {
   test_match_flat_e_replace_list();
   test_replace_all_flat_fallback();
   test_match_flat_nested_ac_atom();
+  test_match_impl_unification_phase1();
   return failures() == 0 ? 0 : 1;
 }
 
