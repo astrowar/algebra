@@ -29,6 +29,8 @@
 #include "symmath/core/format.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/engine/patterns.hpp"
+#include "symmath/solver/ode_exact.hpp"
+#include "symmath/solver/ode_families.hpp"
 
 using namespace symmath;
 using namespace std::chrono;
@@ -151,6 +153,35 @@ int main(int argc, char** argv) {
   }});
   const Expression build_arg = add({mul({N(3), pow(x, 2)}), mul({N(2), x}), N(5)});
   cases.push_back({"construction add(3x^2,2x,5)", [&] { g_sink += format(build_arg).size(); }});
+  auto dsolve_cc = [&](std::vector<Expression> coeffs, Expression forcing) {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = std::move(coeffs);
+    spec.qx = std::move(forcing);
+    const auto r = ode_solve_exact(spec);
+    g_sink += r.family.is_null() ? 0 : format(r.family).size();
+  };
+  cases.push_back({"dsolve y''+y=0", [&] { dsolve_cc({N(1), N(0), N(1)}, Expression()); }});
+  cases.push_back({"dsolve y''+2y'+y=sin(x)", [&] { dsolve_cc({N(1), N(2), N(1)}, sin(x)); }});
+  cases.push_back({"dsolve y''-y=0", [&] { dsolve_cc({N(-1), N(0), N(1)}, Expression()); }});
+  cases.push_back({"dsolve y'+x*y=0", [&] {
+    OdeSpec spec;
+    spec.kind = OdeClass::FirstOrderLinear;
+    spec.order = 1;
+    spec.px = x;
+    spec.qx = N(0);
+    const auto r = ode_solve_exact(spec);
+    g_sink += r.family.is_null() ? 0 : format(r.family).size();
+  }});
+  cases.push_back({"dsolve IVP y''+y=0 Laplace", [&] {
+    OdeSpec spec;
+    spec.kind = OdeClass::ConstantCoefficients;
+    spec.order = 2;
+    spec.coeffs = {N(1), N(0), N(1)};
+    const auto r = ode_solve_ivp_laplace(spec, {{0, N(0), N(1)}, {1, N(0), N(0)}});
+    g_sink += r.solution.is_null() ? 0 : format(r.solution).size();
+  }});
 
   std::printf("bench_perf — min_ms=%d\n", min_ms);
   for (const auto& c : cases) run_case(c, min_ms);

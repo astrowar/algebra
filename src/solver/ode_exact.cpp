@@ -612,6 +612,13 @@ Expression normalize_powers(const Expression& expression) {
  * @return true somente quando alguma camada prova zero.
  */
 bool residual_candidate_zero(const Expression& candidate) {
+  // [PERF] Gate rápido (mesmo critério de residual_is_zero): polinômio vazio
+  // prova zero sem full_simplify; não-vazio/nullopt cai no caminho completo.
+  {
+    symmath::CanonBudget budget{4096};
+    const auto poly = canon_polynomial(candidate, Assumptions{}, budget);
+    if (poly && poly->empty()) return true;
+  }
   if (expr_equal(full_simplify(candidate), number(0))) return true;
   return combined_coefficients_vanish(candidate);
 }
@@ -639,6 +646,15 @@ bool residual_oracle_zero(const Expression& simplified_residual) {
  */
 bool residual_is_zero(const Expression& residual) {
   if (residual.is_null()) return false;
+  // [PERF] Gate rápido: resíduo polynomializável e polinômio vazio é zero
+  // identicamente (átomos opacos como sin/cos/exp entram como símbolos —
+  // coeficiente zero em cada monômio é prova exata). Não-vazio/nullopt cai
+  // no caminho completo abaixo, sem mudar o resultado.
+  {
+    symmath::CanonBudget budget{4096};
+    const auto poly = canon_polynomial(residual, Assumptions{}, budget);
+    if (poly && poly->empty()) return true;
+  }
   const Expression simplified = full_simplify(residual);
   if (expr_equal(simplified, number(0))) return true;
   const Expression normalized = normalize_powers(simplified);
