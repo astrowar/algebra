@@ -43,6 +43,19 @@ Rational::Rational(const Integer& numerator) : numerator_(numerator), denominato
 Rational::Rational(const Integer& numerator, const Integer& denominator) {
   if (denominator.is_zero()) reject("Rational: denominador zero");
 
+  // [PERF] Fast-paths sem gcd/divisoes: zero e denominador ±1 sao os casos
+  // dominantes em CanonPoly e nao precisam de normalizacao Euclidiana.
+  if (numerator.is_zero()) {
+    numerator_ = Integer{};
+    denominator_ = Integer{1};
+    return;
+  }
+  if (denominator == Integer{1} || denominator == Integer{-1}) {
+    numerator_ = denominator == Integer{-1} ? -numerator : numerator;
+    denominator_ = Integer{1};
+    return;
+  }
+
   // Sinal vive no numerador: -3/2 e 3/-2 são o MESMO número e precisam ser iguais.
   Integer normalized = denominator.is_negative() ? -numerator : numerator;
   Integer magnitude_d = denominator.abs();

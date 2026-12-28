@@ -7,6 +7,7 @@
 #include "symmath/core/trap.hpp"
 
 #include <algorithm>
+#include <numeric>
 #include <ostream>
 #include <string>
 
@@ -500,6 +501,17 @@ Integer Integer::operator+(const Integer& other) const {
 Integer Integer::operator*(const Integer& other) const {
   Integer result;
   if (is_zero() || other.is_zero()) return result;
+  // [PERF] Ambos single-limb: produto uint64 direto (1 ou 2 limbs), sem o
+  // scratch de mul_magnitude nem a copia/trim do acumulador.
+  if (limbs() == 1u && other.limbs() == 1u) {
+    const std::uint64_t product =
+        static_cast<std::uint64_t>(magnitude_[0]) * static_cast<std::uint64_t>(other.magnitude_[0]);
+    result.magnitude_.push_back(static_cast<std::uint32_t>(product & kLimbMask));
+    const std::uint32_t high = static_cast<std::uint32_t>(product >> kLimbBits);
+    if (high != 0u) result.magnitude_.push_back(high);
+    result.magnitude_.set_negative(magnitude_.is_negative() != other.magnitude_.is_negative());
+    return result;
+  }
   result.magnitude_ = mul_magnitude(magnitude_, other.magnitude_);
   result.magnitude_.set_negative(magnitude_.is_negative() != other.magnitude_.is_negative());
   return result;
@@ -644,6 +656,13 @@ Integer Integer::pow(unsigned exponent) const {
 }
 
 Integer gcd(Integer a, Integer b) {
+  // [PERF] Ambos single-limb: gcd uint32 direto, sem Integer temporarios nem divmod.
+  if (a.limbs() == 1u && b.limbs() == 1u) {
+    const std::uint32_t g = std::gcd(a.magnitude_[0], b.magnitude_[0]);
+    Integer result;
+    if (g != 0u) result.magnitude_.push_back(g);
+    return result;
+  }
   while (!b.is_zero()) {
     const Integer rest = a % b;
     a = b;
