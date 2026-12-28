@@ -453,6 +453,85 @@ void test_b2_log_general_tower_elliptic_cubic() {
         "C-G02 eliptica: x/sqrt(x^3+1), 1/sqrt(x^3), sqrt(x^3+1), 1/sqrt((x-1)^2(x+1)) => NotInClass");
 }
 
+// [C-G02 hiperelíptica/Hermite] 1/sqrt(Q) livre de quadrados de grau
+// 4 ou 5 (gênero >= 1) => ProvenNonElementary; integrais racionais
+// decididas por redução de Hermite => HasElementaryForm. Ver
+// docs/C_G02_NON_ELEMENTARY_INTEGRALS.md §11.
+void test_b2_hyperelliptic_and_hermite_rational() {
+  group("gap_b2_hipereliptica_e_hermite");
+  const Expression x = symbol("x");
+  auto expect_hyperelliptic = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_hyperelliptic" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  expect_hyperelliptic(make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(-1, 2)),
+                       "C-G02 hipereliptica: int(1/sqrt(x^4+1),x) ProvenNonElementary (gênero 1)");
+  expect_hyperelliptic(make_pow(make_add({make_pow(x, number(5)), number(1)}), rational(-1, 2)),
+                       "C-G02 hipereliptica: int(1/sqrt(x^5+1),x) ProvenNonElementary (gênero 2)");
+  expect_hyperelliptic(make_mul({number(2),
+                                 make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(-1, 2))}),
+                       "C-G02 hipereliptica: int(2/sqrt(x^4+1),x) ProvenNonElementary");
+  expect_hyperelliptic(make_pow(make_add({make_pow(x, number(4)), make_mul({number(-1), x})}), rational(-1, 2)),
+                       "C-G02 hipereliptica: int(1/sqrt(x^4-x),x) ProvenNonElementary");
+  // Fora da fatia: coeficiente não constante, fator repetido (gênero
+  // cai), grau 6, expoente 1/2 e dupla radical ficam NotInClass.
+  check(decide_integral_elementarity(
+                make_mul({x, make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(-1, 2))}), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_pow(x, number(4)), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass,
+        "C-G02 hipereliptica: x/sqrt(x^4+1), 1/sqrt(x^4), 1/sqrt(x^6+1), sqrt(x^4+1) => NotInClass");
+  // (b) Hermite: integrais racionais sempre elementares; a redução
+  // fecha (sistema A0*G = S*(U'G - U*G') + A1*G^2) => HasElementaryForm.
+  auto expect_elementary = [&](const Expression& integrand, const char* label) {
+    check(decide_integral_elementarity(integrand, x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+          label);
+  };
+  expect_elementary(make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1)),
+                    "C-G02 Hermite: int(1/(x^2+1),x) HasElementaryForm (arctan)");
+  expect_elementary(make_pow(make_add({make_pow(x, number(3)), number(-1)}), number(-1)),
+                    "C-G02 Hermite: int(1/(x^3-1),x) HasElementaryForm");
+  expect_elementary(make_pow(x, number(-1)),
+                    "C-G02 Hermite: int(1/x,x) HasElementaryForm");
+  expect_elementary(make_pow(make_add({make_pow(x, number(2)), number(-1)}), number(-1)),
+                    "C-G02 Hermite: int(1/(x^2-1),x) HasElementaryForm");
+  expect_elementary(make_mul({x, make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+                    "C-G02 Hermite: int(x/(x^2+1),x) HasElementaryForm");
+  expect_elementary(make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-2)),
+                    "C-G02 Hermite: int(1/(x^2+1)^2,x) HasElementaryForm (fator repetido)");
+  expect_elementary(make_pow(x, number(-2)),
+                    "C-G02 Hermite: int(1/x^2,x) HasElementaryForm");
+  expect_elementary(make_mul({make_add({x, number(1)}),
+                              make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+                    "C-G02 Hermite: int((x+1)/(x^2+1),x) HasElementaryForm");
+  expect_elementary(make_mul({make_pow(x, number(3)),
+                              make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+                    "C-G02 Hermite: int(x^3/(x^2+1),x) HasElementaryForm (parte polinomial x)");
+  expect_elementary(make_pow(x, number(-3)),
+                    "C-G02 Hermite: int(1/x^3,x) HasElementaryForm");
+  expect_elementary(make_mul({make_add({x, number(1)}),
+                              make_pow(make_add({make_pow(x, number(2)), number(-1)}), number(-1))}),
+                    "C-G02 Hermite: int((x+1)/(x^2-1),x) HasElementaryForm");
+  expect_elementary(
+      make_pow(make_mul({make_pow(make_add({x, number(-1)}), number(2)), make_add({x, number(1)})}),
+               number(-1)),
+      "C-G02 Hermite: int(1/((x-1)^2(x+1)),x) HasElementaryForm (G=x-1, S=(x-1)(x+1))");
+  expect_elementary(
+      make_add({make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1)),
+                make_pow(make_add({make_pow(x, number(2)), number(-1)}), number(-1))}),
+      "C-G02 Hermite: int(1/(x^2+1)+1/(x^2-1),x) HasElementaryForm");
+}
+
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
@@ -567,6 +646,7 @@ int symmath_suite_gaps_refusals() {
   test_b2_non_elementary_rational_p_and_multi();
   test_b2_log_and_sqrt_quad_decision();
   test_b2_log_general_tower_elliptic_cubic();
+  test_b2_hyperelliptic_and_hermite_rational();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

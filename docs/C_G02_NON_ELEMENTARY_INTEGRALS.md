@@ -462,3 +462,87 @@ expoente `1/2` (`sqrt(x³+1)`) ou `≠ −1/2`.
   torres completo, extensão de Liouville arbitrária, redução de
   Hermite e integração em termos finitos completos seguem residuais —
   este documento continua não fechando C-G02.
+
+## 11. Fatia contida entregue (hiperelíptica graus 4-5 e Hermite para racionais)
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha duas fatias; o
+veredito continua não alterando `integrate()` (casos provados seguem
+`value` nulo + `Unevaluated`). Pins em `tests/gaps_refusals_test.cpp`
+(`test_b2_hyperelliptic_and_hermite_rational`).
+
+### 11.1 Hiperelíptica: `1/sqrt(Q)`, `deg(Q) = 4` ou `5`
+
+Generalização do núcleo de §10.3 (`ne_try_inv_sqrt_squarefree`,
+compartilhado com a cúbica elíptica, que mantém o motivo
+`non_elementary_elliptic_cubic`). Só com **coeficiente constante não
+nulo** e `Q` **livre de quadrados** (`mdc(Q, Q')` constante, por
+divisão euclidiana em `Q`): `ProvenNonElementary` com o motivo
+distinto `non_elementary_hyperelliptic`. A curva `y² = Q` tem gênero
+`g = floor((deg(Q)-1)/2)` — `deg 4` ⇒ `g = 1`, `deg 5` ⇒ `g = 2` — e
+`dx/y` é um diferencial holomorfo não nulo sobre uma curva de gênero
+`>= 1`, sem primitiva elementar. Pins:
+`1/sqrt(x⁴+1)`, `2/sqrt(x⁴+1)`, `1/sqrt(x⁴-x)`,
+`1/sqrt(x⁵+1)` ⇒ `ProvenNonElementary`. Fora (⇒ `NotInClass`):
+coeficiente não constante (ex.: `x/sqrt(x⁴+1)`), fator repetido
+(ex.: `1/sqrt(x⁴)` — gênero 0), grau `>= 6`, expoente `1/2` ou
+`!= -1/2`. Grau 6+ também é não-elementar na teoria (gênero `>= 2`),
+mas fica fora desta fatia contida para não estender o teto sem
+pin dedicado.
+
+### 11.2 Hermite para racionais: `R = A/D` em `Q`
+
+`ne_try_rational_hermite`, aplicado a integrandos racionais puros com
+denominador não constante (antes do despacho transcendente):
+
+1. **Parte polinomial.** Divisão polinomial `A = Q·D + A0`
+   (`deg(A0) < deg(D)`): a primitiva de `Q` é polinomial; só
+   `A0/D` precisa de redução.
+2. **Passo de Hermite (núcleo livre de quadrados).** Com
+   `G = mdc(D, D')` (mônico) e `S = D/G`: se
+   `D = ∏ pᵢ^{eᵢ}`, então `G = ∏ pᵢ^{eᵢ-1}` e
+   `S = ∏ pᵢ` é livre de quadrados — dividir o denominador pelo seu
+   mdc com a derivada deixa exatamente esse núcleo. Busca-se
+   `U` (`deg < deg(G)`) e `A1` (`deg < deg(S)`) com
+   `A0/D = (U/G)' + A1/S`, i.e. em polinômios
+   `A0·G = S·(U'·G − U·G') + A1·G²`, resolvido exatamente em `Q`
+   por Gauss. Sistema consistente ⇒ denominador reduzido a `S`
+   livre de quadrados, cuja primitiva é elementar por frações
+   parciais (logs de fatores lineares, `arctan` de quadráticas
+   sobre `C`) e o termo `(U/G)'` já é primitiva: `HasElementaryForm`.
+   Pins: `1/(x²+1)` (arctan), `1/(x³-1)`, `1/x`, `x/(x²+1)`,
+   `1/(x²+1)²` e `1/((x-1)²(x+1))` (fator repetido), `x³/(x²+1)`
+   (parte polinomial).
+
+   **Nunca `ProvenNonElementary` para racionais**: toda integral de
+   função racional tem primitiva elementar sobre `C`. Sistema
+   inconsistente ou teto de grau (`deg <= 16`, `max_k <= 64`) cai em
+   `Undecided` (`Incomplete`), nunca em prova de não-elementaridade.
+   Decisão de design: denominador constante (polinômio puro) fica
+   `NoMatch` → `NotInClass`, preservando o pin histórico de
+   `x²`; a parte polinomial de um racional *com* denominador não
+   constante é removida no passo 1.
+
+### 11.3 Lacuna Risch restante (não entregue, após esta fatia)
+
+- **Algébricas gerais**: `1/sqrt(Q)` com `deg(Q) >= 6`, `R` não
+  constante sobre `sqrt(Q)` de grau `>= 3`, potências fracionárias
+  `Q^(p/q)` com `q > 2` ou `p != -1`, dois ou mais radicais, e
+  redução de Hermite **em extensões algébricas** (racionais em
+  `sqrt(Q)`), não só em `Q(x)`. O passo de Hermite de §11.2 é só
+  para `Q(x)`.
+- **Logaritmos em torres / racionais**: `R` racional vezes
+  `log(g)^k` com `k >= 2`, `k < 0` (`li`), produtos de `log` de
+  argumentos distintos e `log` em torres com `exp`/`sin`/`cos`.
+- **Torres e transcendentes gerais**: `exp`/`sin`/`cos` de
+  `log`/`sqrt`, torres com coeficiente não constante,
+  `erf`/`sin`/`cos` de argumento racional não polinomial, e
+  produtos mistos além das reduções existentes.
+- **Construção da primitiva**: §11.1-11.2 (como as fatias
+  anteriores) só nomeiam o veredito; `integrate()` não ganhou
+  linhas de primitiva para elas, e o passo de Hermite só *prova*
+  que a primitiva existe — não a publica.
+- **Risch geral**: teste de elementaridade por diferenciação de
+  torres completo, extensão de Liouville arbitrária e integração
+  em termos finitos completos seguem residuais — este documento
+  continua não fechando C-G02.

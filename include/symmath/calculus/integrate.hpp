@@ -292,7 +292,17 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // quadrados (mdc(Q,Q') constante) e coeficiente constante não nulo =>
 // ProvenNonElementary (diferencial dx/y de gênero 1, motivo
 // non_elementary_elliptic_cubic); R não constante, fator repetido ou
-// expoente != -1/2 => NotInClass. Fora da classe
+// expoente != -1/2 => NotInClass. Hiperelíptica graus 4-5: 1/sqrt(Q)
+// com Q livre de quadrados de grau 4 ou 5 e coeficiente constante não
+// nulo => ProvenNonElementary (gênero 1 ou 2, motivo
+// non_elementary_hyperelliptic); as mesmas exclusões de cima. Hermite
+// para racionais: A/D em Q com denominador não constante é decidido
+// removendo a parte polinomial e resolvendo o passo de Hermite
+// A0*G = S*(U'*G - U*G') + A1*G^2 com G = mdc(D, D') e S = D/G livre
+// de quadrados; fechado => HasElementaryForm (frações parciais em S).
+// Nenhum racional é ProvenNonElementary (toda integral racional é
+// elementar sobre C); sistema não fechado => Undecided, e polinômio
+// puro fica NotInClass. Fora da classe
 // (erf com outro fator, argumento de sin/cos não polinomial, ...) =>
 // NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam

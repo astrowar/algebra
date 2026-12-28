@@ -7585,14 +7585,17 @@ bool ne_is_exp_tower_argument(const Expression& h, const Expression& variable) {
   return ne_poly_in_exp_atom(h, variable, &atom_p, &has_atom, &degree_atom) && has_atom &&
          degree_atom >= 1;
 }
-// Cúbica elíptica (fatia estreita): 1/sqrt(Q), Q cúbica livre de
+// Elíptica/hiperelíptica (fatia estreita): 1/sqrt(Q), Q livre de
 // quadrados (mdc(Q, Q') constante), coeficiente constante não nulo.
-// A curva y^2=Q é de gênero 1 e dx/y é diferencial holomorfo não
-// nulo: integral elíptica de primeira espécie, sem primitiva
-// elementar (redução elíptica). R não constante (ex.: x^2/sqrt(x^3+1)
-// é elementar), expoente != -1/2, cúbica com fator repetido (gênero 0)
+// A curva y^2=Q é de gênero g = floor((deg(Q)-1)/2): deg 3 ou 4 =>
+// gênero 1, deg 5 => gênero 2. Em todos, dx/y é um diferencial
+// holomorfo não nulo sobre uma curva de gênero >= 1, logo sem
+// primitiva elementar (redução elíptica/hiperelíptica). R não
+// constante (ex.: x^2/sqrt(x^3+1) é elementar), expoente != -1/2,
+// Q com fator repetido (gênero cai; ex.: 1/sqrt(x^4) é racional)
 // e outros radicais ficam fora => NotInClass. Não é Hermite geral.
-bool ne_try_elliptic_cubic(const Expression& expression, const Expression& variable) {
+bool ne_try_inv_sqrt_squarefree(const Expression& expression, const Expression& variable,
+                                int min_degree, int max_degree) {
   std::vector<Expression> factors;
   if (expression.type() == identity_of(AlgebraicNodeType::Mul))
     canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
@@ -7607,7 +7610,8 @@ bool ne_try_elliptic_cubic(const Expression& expression, const Expression& varia
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && *exponent == Rational(-1, 2)) {
         NePoly q;
-        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) && ne_degree(q) == 3) {
+        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
+            ne_degree(q) >= min_degree && ne_degree(q) <= max_degree) {
           quad = q;
           handled = true;
         }
@@ -7617,7 +7621,8 @@ bool ne_try_elliptic_cubic(const Expression& expression, const Expression& varia
         const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
         NePoly q;
         if (inner_exp && *inner_exp == Rational(1, 2) &&
-            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) && ne_degree(q) == 3) {
+            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
+            ne_degree(q) >= min_degree && ne_degree(q) <= max_degree) {
           quad = q;
           handled = true;
         }
@@ -7639,6 +7644,116 @@ bool ne_try_elliptic_cubic(const Expression& expression, const Expression& varia
   }
   if (ne_is_zero(r) || ne_degree(r) != 0) return false;  // só coeficiente constante não nulo
   return ne_poly_gcd_degree(quad, ne_deriv(quad)) == 0;  // livre de quadrados
+}
+bool ne_try_elliptic_cubic(const Expression& expression, const Expression& variable) {
+  return ne_try_inv_sqrt_squarefree(expression, variable, 3, 3);
+}
+// Graus 4-5: mesma prova de gênero >= 1, motivo nomeado distinto
+// da cúbica elíptica (gênero 1 para deg 4; gênero 2 para deg 5).
+bool ne_try_hyperelliptic_45(const Expression& expression, const Expression& variable) {
+  return ne_try_inv_sqrt_squarefree(expression, variable, 4, 5);
+}
+
+// [C-G02 Hermite] Integrais racionais R = A/D em Q, denominador não
+// constante. Redução de Hermite em um passo, construtiva:
+//   1. divisão polinomial A = Q*D + A0 (parte polinomial Q, cuja
+//      primitiva é polinomial; só o resto A0/D precisa de redução);
+//   2. G = mdc(D, D') (monico) e S = D/G: D = G*S com S livre de
+//      quadrados (se D = prod p_i^{e_i}, G = prod p_i^{e_i-1} e
+//      S = prod p_i). "GCD reduction": a redução divide o
+//      denominador pelo seu mdc com a derivada, deixando o núcleo
+//      livre de quadrados S;
+//   3. buscar polinômios U (deg < deg G) e A1 (deg < deg S) com
+//          A0/D = (U/G)' + A1/S
+//      ou seja, em polinômios (denominador comum G^2*S):
+//          A0*G = S*(U'*G - U*G') + A1*G^2.
+//      Sistema linear exato em Q (rat_gauss_solve). Consistente =>
+//      o denominador foi reduzido a S livre de quadrados, cuja
+//      primitiva é elementar por frações parciais (log de fatores
+//      lineares e arctan de quadráticas sobre C); o termo (U/G)' já
+//      é uma primitiva. Logo HasElementaryForm.
+// NUNCA ProvenNonElementary aqui: toda função racional tem primitiva
+// elementar sobre C (frações parciais). Sistema inconsistente (não
+// esperado dentro dos tetos de grau) cai em Incomplete, nunca em
+// prova de não-elementaridade. Denominador constante (polinômio puro)
+// fica NoMatch para preservar o pin histórico de NotInClass.
+NePoly ne_poly_monic(const NePoly& poly) {
+  if (ne_is_zero(poly)) return NePoly{Rational(0)};
+  const Rational lead = ne_coeff(poly, ne_degree(poly));
+  NePoly out;
+  for (const Rational& coeff : poly) {
+    const auto divided = canon_rat_div(coeff, lead);
+    if (!divided) return NePoly{Rational(0)};
+    out.push_back(*divided);
+  }
+  ne_trim(&out);
+  return out;
+}
+NePoly ne_poly_gcd_poly(NePoly a, NePoly b) {
+  if (ne_is_zero(a)) return ne_poly_monic(b);
+  if (ne_is_zero(b)) return ne_poly_monic(a);
+  while (!ne_is_zero(b)) {
+    NePoly remainder = ne_poly_rem(a, b);
+    a = b;
+    b = remainder;
+  }
+  return ne_poly_monic(a);
+}
+bool ne_poly_exact_div(const NePoly& a, const NePoly& b, NePoly* out) {
+  if (ne_is_zero(b)) return false;
+  const NeDivMod dm = ne_poly_divmod(a, b);
+  if (!ne_is_zero(dm.remainder)) return false;
+  *out = dm.quotient;
+  return true;
+}
+NeDecision ne_try_rational_hermite(const Expression& expression, const Expression& variable) {
+  NeRat r;
+  if (!ne_rational_of(expression, variable, &r)) return NeDecision::NoMatch;
+  if (ne_degree(r.den) < 1) return NeDecision::NoMatch;  // polinômio puro: pin histórico
+  if (ne_degree(r.num) > kNeMaxDegree || ne_degree(r.den) > kNeMaxDegree)
+    return NeDecision::Incomplete;
+  if (ne_is_zero(r.num)) return NeDecision::HasElementary;
+  const NePoly a0 = ne_poly_divmod(r.num, r.den).remainder;  // parte polinomial removida
+  const NePoly g = ne_poly_gcd_poly(r.den, ne_deriv(r.den));
+  if (ne_is_zero(g)) return NeDecision::Incomplete;
+  NePoly s;
+  if (!ne_poly_exact_div(r.den, g, &s)) return NeDecision::Incomplete;
+  const int dG = ne_degree(g);
+  const int dS = ne_degree(s);
+  if (dG < 0 || dS < 1 || dS > kNeMaxDegree) return NeDecision::Incomplete;
+  const std::size_t nU = static_cast<std::size_t>(dG);   // coeficientes U_0..U_{dG-1}
+  const std::size_t nA = static_cast<std::size_t>(dS);   // coeficientes A1_0..A1_{dS-1}
+  const NePoly sg = ne_mul(s, g);
+  const NePoly sgd = ne_mul(s, ne_deriv(g));
+  const NePoly g2 = ne_mul(g, g);
+  const NePoly rhs_poly = ne_mul(a0, g);
+  const int max_k = std::max(ne_degree(rhs_poly), 2 * dG + dS);
+  if (max_k > 64) return NeDecision::Incomplete;
+  detail::RatGrid matrix(static_cast<std::size_t>(max_k + 1),
+                         detail::RatVec(nU + nA, Rational(0)));
+  detail::RatVec rhs(static_cast<std::size_t>(max_k + 1), Rational(0));
+  for (int k = 0; k <= max_k; ++k) {
+    rhs[static_cast<std::size_t>(k)] = ne_coeff(rhs_poly, k);
+    // S*G*U': coeficiente k vem de j * (S*G)_{k-(j-1)} para U_j (j>=1).
+    for (int j = 1; j < dG; ++j) {
+      ne_add_entry(matrix, static_cast<std::size_t>(k), static_cast<std::size_t>(j),
+                   canon_rat_mul(Rational(static_cast<long long>(j)), ne_coeff(sg, k - j + 1)));
+    }
+    // -S*G'*U: coeficiente k vem de -(S*G')_{k-j} para U_j.
+    for (std::size_t j = 0; j < nU; ++j) {
+      ne_add_entry(matrix, static_cast<std::size_t>(k), j,
+                   canon_rat_neg(ne_coeff(sgd, k - static_cast<int>(j))));
+    }
+    // A1*G^2: coeficiente k vem de (G^2)_{k-j} para A1_j.
+    for (std::size_t j = 0; j < nA; ++j) {
+      ne_add_entry(matrix, static_cast<std::size_t>(k), nU + j,
+                   ne_coeff(g2, k - static_cast<int>(j)));
+    }
+  }
+  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+  if (!solved.decided) return NeDecision::Incomplete;
+  // Inconsistência não é prova de não-elementaridade (ver cabeçalho).
+  return solved.consistent ? NeDecision::HasElementary : NeDecision::Incomplete;
 }
 
 }  // namespace
@@ -7699,6 +7814,24 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
     decision.reason = "non_elementary_elliptic_cubic";
     return decision;
+  }
+  // [C-G02 hiperelíptica] 1/sqrt(Q) livre de quadrados de grau 4 ou 5
+  // (gênero 1 ou 2): mesmo diferencial holomorfo dx/y, motivo distinto.
+  if (ne_try_hyperelliptic_45(expression, variable)) {
+    decision.verdict = ElementarityVerdict::ProvenNonElementary;
+    decision.reason = "non_elementary_hyperelliptic";
+    return decision;
+  }
+  // [C-G02 Hermite] Racional puro A/D com denominador não constante:
+  // redução de Hermite (parte polinomial + núcleo livre de quadrados).
+  // Fechou => HasElementaryForm; teto de grau/inconsistente =>
+  // Incomplete. Nunca ProvenNonElementary para racionais.
+  switch (ne_try_rational_hermite(expression, variable)) {
+    case NeDecision::HasElementary:
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    case NeDecision::Incomplete: return incomplete();
+    case NeDecision::NoMatch: break;
   }
   // Fatores: um ou dois fatores transcendentais (Fn Exp/Sin/Cos/Erf) e o
   // resto polinomial OU racional em Q. Dois fatores so sao decididos na

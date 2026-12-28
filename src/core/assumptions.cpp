@@ -799,11 +799,17 @@ QuadCompletion quad_completion(const Expression& expr) {
 }
 
 // --- General SOS via the Gram matrix [L-INEQ residual] ---
-// Univariate degree <= 8 (basis [1, x, ..., x^m], m = degree/2), bivariate
+// Univariate degree <= 10 (basis [1, x, ..., x^m], m = degree/2), bivariate
 // total degree <= 4 (basis [1, x, y, x^2, xy, y^2] for degree 4, [1, x, y]
-// for degree 2) and trivariate total degree <= 4 (basis
+// for degree 2), trivariate total degree <= 4 (basis
 // [1, x, y, z, x^2, xy, xz, y^2, yz, z^2] for degree 4, [1, x, y, z] for
-// degree 2; symbols in first-seen order). A polynomial p is a sum of squares
+// degree 2) and quadrivariate total degree <= 4 (basis
+// [1, x, y, z, w, x^2, xy, xz, xw, y^2, yz, yw, z^2, zw, w^2] (15) for
+// degree 4, [1, x, y, z, w] for degree 2; symbols in first-seen order).
+// The degree-4 quadrivariate Gram (n=15) cannot use all principal minors
+// per evaluation (2^15-1 determinants); PSD there is tested by exact
+// rational symmetric elimination (see is_psd_elim below), which is
+// equivalent to all principal minors >= 0. A polynomial p is a sum of squares
 // iff p = v^T Q v for a symmetric PSD Gram matrix Q over the basis v. The
 // coefficient equations sum_{i+j=k} Q_ij = c_k (Q_ij counted twice for i != j)
 // are linear in Q; they are solved exactly over Q by Gauss-Jordan (particular
@@ -821,27 +827,32 @@ QuadCompletion quad_completion(const Expression& expr) {
 // LDL/Cholesky decomposition: singular PSD Grams (e.g. Q02 = -1/2 for
 // x^4 - x^2 + 1) are accepted without square roots. No candidate closing
 // returns false (conservative Unknown upstream).
+// PSD is tested by exact symmetric elimination in pivot order: a
+// positive pivot is eliminated (its Schur complement is PSD iff the
+// matrix is), a zero pivot forces a zero row/column, and a negative
+// diagonal or a zero pivot with a nonzero row refutes PSD. This is
+// equivalent to all principal minors >= 0, in O(n^3) instead of 2^n.
 bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite) {
   const Expression expanded = expand(expr);
   if (expanded.is_null()) return false;
   std::vector<Expression> symbols;
-  std::map<std::array<int, 3>, Rational> coeffs;
+  std::map<std::array<int, 4>, Rational> coeffs;
   const auto register_symbol = [&](const Expression& sym) -> std::optional<std::size_t> {
     for (std::size_t i = 0; i < symbols.size(); ++i)
       if (expr_equal(symbols[i], sym)) return i;
-    if (symbols.size() >= 3u) return std::nullopt;
+    if (symbols.size() >= 4u) return std::nullopt;
     symbols.push_back(sym);
     return symbols.size() - 1;
   };
   std::function<bool(const Expression&)> parse_term = [&](const Expression& term) -> bool {
     if (const auto lit = term.try_rational()) {
-      coeffs[{0, 0, 0}] = canon_rat_add(coeffs[{0, 0, 0}], *lit);
+      coeffs[{0, 0, 0, 0}] = canon_rat_add(coeffs[{0, 0, 0, 0}], *lit);
       return true;
     }
     if (term.type() == identity_of(AtomicNodeType::Symbol)) {
       const auto idx = register_symbol(term);
       if (!idx) return false;
-      std::array<int, 3> exps{0, 0, 0};
+      std::array<int, 4> exps{0, 0, 0, 0};
       exps[*idx] = 1;
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -856,10 +867,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() ||
           base.type() != identity_of(AtomicNodeType::Symbol)) return false;
       const long long n = exp->numerator().to_long_long();
-      if (n < 0 || n > 8) return false;
+      if (n < 0 || n > 10) return false;
       const auto idx = register_symbol(base);
       if (!idx) return false;
-      std::array<int, 3> exps{0, 0, 0};
+      std::array<int, 4> exps{0, 0, 0, 0};
       exps[*idx] = static_cast<int>(n);
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -868,7 +879,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       std::vector<Expression> factors;
       canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
       Rational coeff{1};
-      std::array<int, 3> exps{0, 0, 0};
+      std::array<int, 4> exps{0, 0, 0, 0};
       for (const Expression& factor : factors) {
         if (const auto lit = factor.try_rational()) { coeff = canon_rat_mul(coeff, *lit); continue; }
         if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
@@ -883,7 +894,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
           if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() ||
               base.type() != identity_of(AtomicNodeType::Symbol)) return false;
           const long long n = exp->numerator().to_long_long();
-          if (n < 0 || n > 8) return false;
+          if (n < 0 || n > 10) return false;
           const auto idx = register_symbol(base);
           if (!idx) return false;
           exps[*idx] += static_cast<int>(n);
@@ -891,53 +902,68 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         }
         return false;
       }
-      if (exps[0] + exps[1] + exps[2] > 8) return false;
+      if (exps[0] + exps[1] + exps[2] + exps[3] > 10) return false;
       coeffs[exps] = canon_rat_add(coeffs[exps], coeff);
       return true;
     }
     return false;
   };
-  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 3u) return false;
+  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 4u) return false;
   int degree = -1;
   for (const auto& [exps, coeff] : coeffs)
-    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2]);
+    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2] + exps[3]);
   if (degree < 2 || degree % 2 != 0) return false;
-  if (symbols.size() == 1u && degree > 8) return false;
-  if (symbols.size() >= 2u && degree > 4) return false;  // bivariate and trivariate: degree <= 4
-  if (const auto it = coeffs.find({0, 0, 0}); it != coeffs.end() && it->second.is_negative()) return false;
+  if (symbols.size() == 1u && degree > 10) return false;
+  if (symbols.size() >= 2u && degree > 4) return false;  // bivariate, trivariate and quadrivariate: degree <= 4
+  if (const auto it = coeffs.find({0, 0, 0, 0}); it != coeffs.end() && it->second.is_negative()) return false;
   if (symbols.size() == 1u) {
-    const auto it = coeffs.find({degree, 0, 0});
+    const auto it = coeffs.find({degree, 0, 0, 0});
     if (it == coeffs.end() || it->second.sign() <= 0) return false;
   }
   const int h = degree / 2;
-  std::vector<std::array<int, 3>> basis;
+  std::vector<std::array<int, 4>> basis;
   if (symbols.size() == 1u) {
-    for (int d = 0; d <= h; ++d) basis.push_back({d, 0, 0});
+    for (int d = 0; d <= h; ++d) basis.push_back({d, 0, 0, 0});
   } else if (symbols.size() == 2u) {
     for (int total = 0; total <= h; ++total)
-      for (int first = total; first >= 0; --first) basis.push_back({first, total - first, 0});
-  } else {
+      for (int first = total; first >= 0; --first) basis.push_back({first, total - first, 0, 0});
+  } else if (symbols.size() == 3u) {
     // Three symbols, by total degree, first exponent descending, then
     // second: for h=2 this is [1, x, y, z, x^2, xy, xz, y^2, yz, z^2];
     // degree-2 inputs stop at h=1 ([1, x, y, z]).
     for (int total = 0; total <= h; ++total)
       for (int first = total; first >= 0; --first)
         for (int second = total - first; second >= 0; --second)
-          basis.push_back({first, second, total - first - second});
+          basis.push_back({first, second, total - first - second, 0});
+  } else {
+    // Four symbols, by total degree, exponents descending: for h=2 this
+    // is [1, x, y, z, w, x^2, xy, xz, xw, y^2, yz, yw, z^2, zw, w^2] (15);
+    // degree-2 inputs stop at h=1 ([1, x, y, z, w]).
+    for (int total = 0; total <= h; ++total)
+      for (int first = total; first >= 0; --first)
+        for (int second = total - first; second >= 0; --second)
+          for (int third = total - first - second; third >= 0; --third)
+            basis.push_back({first, second, third, total - first - second - third});
   }
   // Row exponents: every sum of two basis exponents, in the same order.
-  std::vector<std::array<int, 3>> row_exps;
+  std::vector<std::array<int, 4>> row_exps;
   const int max_total = 2 * h;
   if (symbols.size() == 1u) {
-    for (int d = 0; d <= max_total; ++d) row_exps.push_back({d, 0, 0});
+    for (int d = 0; d <= max_total; ++d) row_exps.push_back({d, 0, 0, 0});
   } else if (symbols.size() == 2u) {
     for (int total = 0; total <= max_total; ++total)
-      for (int first = total; first >= 0; --first) row_exps.push_back({first, total - first, 0});
+      for (int first = total; first >= 0; --first) row_exps.push_back({first, total - first, 0, 0});
+  } else if (symbols.size() == 3u) {
+    for (int total = 0; total <= max_total; ++total)
+      for (int first = total; first >= 0; --first)
+        for (int second = total - first; second >= 0; --second)
+          row_exps.push_back({first, second, total - first - second, 0});
   } else {
     for (int total = 0; total <= max_total; ++total)
       for (int first = total; first >= 0; --first)
         for (int second = total - first; second >= 0; --second)
-          row_exps.push_back({first, second, total - first - second});
+          for (int third = total - first - second; third >= 0; --third)
+            row_exps.push_back({first, second, third, total - first - second - third});
   }
   const int n = static_cast<int>(basis.size());
   std::vector<std::pair<int, int>> var_pairs;
@@ -953,9 +979,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
                                          std::vector<Rational>(static_cast<std::size_t>(nvars) + 1, Rational{0}));
   for (int r = 0; r < nrows; ++r) {
     for (const auto& [i, j] : var_pairs) {
-      const std::array<int, 3> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
+      const std::array<int, 4> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
                                    basis[static_cast<std::size_t>(i)][1] + basis[static_cast<std::size_t>(j)][1],
-                                   basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2]};
+                                   basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2],
+                                   basis[static_cast<std::size_t>(i)][3] + basis[static_cast<std::size_t>(j)][3]};
       if (sum == row_exps[static_cast<std::size_t>(r)])
         aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] =
             Rational{i == j ? 1 : 2};
@@ -1088,23 +1115,111 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     }
     return mat;
   };
-  // All principal minors (by increasing size, for early exit) over the given
-  // index list; entries outside `allowed` (partial search) are not checked.
-  // PSD only (>= 0): strictness for Property::Positive is layered on top
-  // by the kernel test in `acceptable`, not by requiring every minor > 0.
-  const auto minors_ok = [&](const std::vector<std::vector<Rational>>& mat,
-                             const std::vector<int>& allowed) -> bool {
-    const int k = static_cast<int>(allowed.size());
-    for (int sz = 1; sz <= k; ++sz) {
-      for (int mask = 1; mask < (1 << k); ++mask) {
-        int bits = 0; for (int b = mask; b != 0; b >>= 1) bits += b & 1; if (bits != sz) continue;
-        std::vector<int> idx;
-        for (int t = 0; t < k; ++t) if ((mask & (1 << t)) != 0) idx.push_back(allowed[static_cast<std::size_t>(t)]);
-        const Rational d = principal_det(mat, idx);
-        if (d.sign() < 0) return false;
+  // Exact PSD test by symmetric elimination in pivot order (see the
+  // header comment): a positive pivot is eliminated, a zero pivot forces
+  // a zero row/column, a negative diagonal or a zero pivot with a nonzero
+  // row refutes PSD. Equivalent to all principal minors >= 0, in O(k^3)
+  // instead of 2^k determinants -- essential at n=15.
+  const auto is_psd_elim = [](const std::vector<std::vector<Rational>>& mat_in) -> bool {
+    std::vector<std::vector<Rational>> a = mat_in;
+    const int k = static_cast<int>(a.size());
+    std::vector<char> alive(static_cast<std::size_t>(k), 1);
+    for (int p = 0; p < k; ++p) {
+      if (!alive[static_cast<std::size_t>(p)]) continue;
+      const Rational pivot = a[static_cast<std::size_t>(p)][static_cast<std::size_t>(p)];
+      if (pivot.sign() < 0) return false;
+      if (pivot.is_zero()) {
+        for (int q = 0; q < k; ++q)
+          if (alive[static_cast<std::size_t>(q)] && q != p &&
+              !a[static_cast<std::size_t>(p)][static_cast<std::size_t>(q)].is_zero())
+            return false;
+        alive[static_cast<std::size_t>(p)] = 0;
+        continue;
       }
+      for (int q = 0; q < k; ++q) {
+        if (!alive[static_cast<std::size_t>(q)] || q == p) continue;
+        for (int r = 0; r < k; ++r) {
+          if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
+          const auto factor = canon_rat_div(
+              canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
+                            a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)]),
+              pivot);
+          if (!factor) return false;
+          a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)] =
+              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)], *factor);
+        }
+      }
+      alive[static_cast<std::size_t>(p)] = 0;
     }
     return true;
+  };
+  // Violation score for the large-n descent (n > 10): same elimination,
+  // counting negative pivots / zero pivots with nonzero rows and their
+  // magnitude. Score 0 iff PSD (same argument as is_psd_elim), so
+  // descent acceptance on score 0 stays exact; only the gradient is a
+  // heuristic. Eliminating through a negative pivot keeps the score
+  // informative instead of stopping at the first violation.
+  const auto psd_score_elim = [&](const std::vector<std::vector<Rational>>& mat_in,
+                                  long long count_limit) -> std::pair<long long, Rational> {
+    std::vector<std::vector<Rational>> a = mat_in;
+    const int k = static_cast<int>(a.size());
+    std::vector<char> alive(static_cast<std::size_t>(k), 1);
+    long long count = 0;
+    Rational magnitude{0};
+    for (int p = 0; p < k; ++p) {
+      if (!alive[static_cast<std::size_t>(p)]) continue;
+      const Rational pivot = a[static_cast<std::size_t>(p)][static_cast<std::size_t>(p)];
+      if (pivot.sign() < 0) {
+        ++count;
+        magnitude = canon_rat_add(magnitude, canon_rat_neg(pivot));
+        if (count > count_limit) return {count, magnitude};
+      } else if (pivot.is_zero()) {
+        bool bad = false;
+        for (int q = 0; q < k; ++q) {
+          if (!alive[static_cast<std::size_t>(q)] || q == p) continue;
+          const Rational v = a[static_cast<std::size_t>(p)][static_cast<std::size_t>(q)];
+          if (!v.is_zero()) {
+            bad = true;
+            magnitude = canon_rat_add(magnitude, v.sign() < 0 ? canon_rat_neg(v) : v);
+          }
+        }
+        if (bad) {
+          ++count;
+          if (count > count_limit) return {count, magnitude};
+        }
+        alive[static_cast<std::size_t>(p)] = 0;
+        continue;
+      }
+      for (int q = 0; q < k; ++q) {
+        if (!alive[static_cast<std::size_t>(q)] || q == p) continue;
+        for (int r = 0; r < k; ++r) {
+          if (!alive[static_cast<std::size_t>(r)] || r == p) continue;
+          const auto factor = canon_rat_div(
+              canon_rat_mul(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(p)],
+                            a[static_cast<std::size_t>(p)][static_cast<std::size_t>(r)]),
+              pivot);
+          if (!factor) return {count + 1, magnitude};
+          a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)] =
+              canon_rat_sub(a[static_cast<std::size_t>(q)][static_cast<std::size_t>(r)], *factor);
+        }
+      }
+      alive[static_cast<std::size_t>(p)] = 0;
+    }
+    return {count, magnitude};
+  };
+  // PSD on the given index list; entries outside `allowed` (partial
+  // search) are not checked. PSD only (>= 0): strictness for
+  // Property::Positive is layered on top by the kernel test in
+  // `acceptable`, not by requiring every minor > 0.
+  const auto psd_on_allowed = [&](const std::vector<std::vector<Rational>>& mat,
+                                  const std::vector<int>& allowed) -> bool {
+    std::vector<std::vector<Rational>> sub(allowed.size());
+    for (std::size_t r = 0; r < allowed.size(); ++r) {
+      sub[r].resize(allowed.size());
+      for (std::size_t c = 0; c < allowed.size(); ++c)
+        sub[r][c] = mat[static_cast<std::size_t>(allowed[r])][static_cast<std::size_t>(allowed[c])];
+    }
+    return is_psd_elim(sub);
   };
   const auto all_indices = [&] {
     std::vector<int> idx;
@@ -1121,10 +1236,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     return vars;
   };
   // Full-matrix acceptance: PSD, and for the strict variant the kernel
-  // test. Partial (allowed-subset) checks use minors_ok alone, which is a
-  // necessary condition for PSD and therefore a safe prune.
+  // test. Partial (allowed-subset) checks use psd_on_allowed alone,
+  // which is a necessary condition for PSD and therefore a safe prune.
   const auto acceptable = [&](const std::vector<std::vector<Rational>>& mat) -> bool {
-    if (!minors_ok(mat, all_indices())) return false;
+    if (!psd_on_allowed(mat, all_indices())) return false;
     return !require_positive_definite || kernel_first_component_zero(mat);
   };
   if (free_cols.empty()) return acceptable(build_matrix(vars_for({})));
@@ -1160,7 +1275,9 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   // fixed entries must be PSD in every candidate. A negative minor here
   // rejects in O(2^n) instead of exhausting the descent budget (e.g. a
   // degree-4 trivariate form whose degree-2 block is fixed and indefinite).
-  {
+  // Skipped for n > 10 (quadrivariate n=15): the 2^n enumeration is the
+  // cost being avoided there; the fixed-diagonal check above still runs.
+  if (n <= 10) {
     const std::vector<std::vector<Rational>> fixed_mat = build_matrix(particular);
     for (int mask = 1; mask < (1 << n); ++mask) {
       std::vector<int> idx;
@@ -1216,7 +1333,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
           }
           if (determined) allowed.push_back(i);
         }
-        if (!allowed.empty() && !minors_ok(build_matrix(prefix_vars), allowed)) return false;
+        if (!allowed.empty() && !psd_on_allowed(build_matrix(prefix_vars), allowed)) return false;
       }
       if (pos == free_cols.size()) return acceptable(build_matrix(vars_for(assignment)));
       for (const Rational& cand : candidates) {
@@ -1227,25 +1344,30 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     };
     return search(0);
   }
-  // Free dimension >= 4 (degree-8 univariate, degree-4 bivariate and
-  // trivariate): an exhaustive grid is exponential (~200^6) and must NOT
-  // be attempted. Use a hard-budgeted coordinate descent over the bounded
-  // grid instead: only a fully PSD/PD candidate (all principal minors
-  // checked) is accepted, so the heuristic affects speed only, never
-  // soundness. Evaluation budget caps the worst case regardless of the
-  // input. The trivariate degree-4 Gram has n=10 (1023 principal minors
-  // per evaluation vs 63 for n<=6), so its budget is reduced to keep the
-  // wall-time cap comparable; missing the budget is a refusal, not a
-  // disproof, exactly as with the grid bound.
+  // Free dimension >= 4 (degree-10 univariate, degree-4 bivariate,
+  // trivariate and quadrivariate): an exhaustive grid is exponential
+  // (~200^6) and must NOT be attempted. Use a hard-budgeted coordinate
+  // descent over the bounded grid instead: only a fully PSD/PD candidate
+  // (elimination PSD check + kernel test) is accepted, so the heuristic
+  // affects speed only, never soundness. Evaluation budget caps the
+  // worst case regardless of the input. The trivariate degree-4 Gram has
+  // n=10 (1023 principal minors per evaluation vs 63 for n<=6), so its
+  // budget is reduced to keep the wall-time cap comparable; the
+  // quadrivariate Gram (n=15, ~50 free variables) scores with the O(n^3)
+  // elimination score instead of enumerating minors. Missing the budget
+  // is a refusal, not a disproof, exactly as with the grid bound.
   long long eval_budget = n > 6 ? 1500 : 12000;
   bool budget_exhausted = false;
-  // Score: (number of failing principal minors, total violation magnitude).
-  // count_limit: stop as soon as the count exceeds it (candidate worse
-  // than the incumbent by count alone).
+  // Score: (number of violations, total violation magnitude); for n <= 10
+  // violations are failing principal minors, for n > 10 elimination
+  // violations (score 0 iff PSD, as in psd_score_elim). count_limit:
+  // stop as soon as the count exceeds it (candidate worse than the
+  // incumbent by count alone).
   const auto evaluate = [&](const std::vector<Rational>& assignment, long long count_limit) {
     if (budget_exhausted) return std::pair<long long, Rational>{-1, Rational{0}};
     if (--eval_budget < 0) { budget_exhausted = true; return std::pair<long long, Rational>{-1, Rational{0}}; }
     const std::vector<std::vector<Rational>> mat = build_matrix(vars_for(assignment));
+    if (n > 10) return psd_score_elim(mat, count_limit);
     long long count = 0;
     Rational magnitude{0};
     for (int sz = 1; sz <= n; ++sz) {
@@ -1557,7 +1679,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
         }
       }
       if (quad_completion(expr) == QuadCompletion::Positive) return TruthValue::True;
-      // General SOS (univariate degree <= 8, multivariate <= 4): a positive-definite Gram
+      // General SOS (univariate degree <= 10, multivariate <= 4): a positive-definite Gram
       // matrix proves strict positivity (v contains 1). This is the fallback
       // after quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, true)) return TruthValue::True;
@@ -1605,7 +1727,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // Completing the square: expanded squares (x^2+2xy+y^2) and general
       // univariate/bivariate quadratics with non-negative remainder.
       if (quad_completion(expr) != QuadCompletion::None) return TruthValue::True;
-      // General SOS (univariate degree <= 8, multivariate <= 4): a PSD Gram matrix proves
+      // General SOS (univariate degree <= 10, multivariate <= 4): a PSD Gram matrix proves
       // NonNegative when the decomposition closes. Fallback after is_sos /
       // quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, false)) return TruthValue::True;
