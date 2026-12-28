@@ -1,0 +1,6 @@
+assume a > 0hipoteses:
+a > 0
+assume b != 0hipoteses:
+a > 0
+b != 0
+intg(1/(x*x+a),x)[exato] <closed> arctan(a^(-1/2) * x) * a^(-1/2) + C

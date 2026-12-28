@@ -77,6 +77,83 @@ static void test_numbers(void) {
   expect_err("1.", SYM_ERR_SYNTAX, 1);
   expect_err("1e", SYM_ERR_SYNTAX, 1);
   expect_err("1e+", SYM_ERR_SYNTAX, 1);
+  /* Expoente mal formado: 'e' sem digito (nem com sinal) e ponto sem digito a
+   * direita sao erro de sintaxe na coluna do numeral, nao um nome ou produto. */
+  expect_err("1ex", SYM_ERR_SYNTAX, 1);
+  expect_err("1.x", SYM_ERR_SYNTAX, 1);
+  expect_err("1.+2", SYM_ERR_SYNTAX, 1);
+}
+
+/* [EXPONENT-COUNT] '1e3+2' fixa a contagem de tokens/nos: o numeral com
+ * expoente e UM token/nó NUM (span inteiro), nao '1' + nome 'e3'. */
+static void test_number_exponent_token_node_counts(void) {
+  sm_parse_ctx ctx;
+  sm_u16 root;
+  char buf[256];
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, "1e3+2");
+  HT_CHECK(root != (sm_u16)-1);
+  HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_NONE);
+  HT_CHECK(ctx.n_toks == 4u);   /* NUM '1e3', '+', NUM '2', fim */
+  HT_CHECK(ctx.n_nodes == 3u);  /* dois NUM + um ADD */
+  HT_CHECK(ctx.n_kids == 2u);   /* os dois filhos do ADD */
+  if (root != (sm_u16)-1) {
+    sm_render_linear(&ctx, root, buf, sizeof(buf));
+    HT_CHECK_STR(buf, "1e3+2");
+  }
+}
+
+static void expect_err_msg(const char* src, sm_err_cat cat, int col, const char* needle) {
+  sm_parse_ctx ctx;
+  sm_u16 root;
+  memset(&ctx, 0, sizeof(ctx));
+  root = sm_parse(&ctx, src);
+  HT_CHECK(root == (sm_u16)-1);
+  HT_CHECK((int)ctx.err.cat == (int)cat);
+  if (col >= 0) {
+    HT_CHECK((int)ctx.err.col == col);
+  }
+  HT_CHECK(strstr(ctx.err.msg, needle) != NULL);
+}
+
+/* [DELIM-MSG] O erro de delimitador aberto aponta ONDE abriu ('opened at
+ * column 1' para os tres casos), nao apenas a coluna do EOF. */
+static void test_delim_opened_at_column_message(void) {
+  expect_err_msg("(x", SYM_ERR_DELIM, 3, "missing closing ')' (opened at column 1)");
+  expect_err_msg("[x", SYM_ERR_DELIM, 3, "missing closing ']' (opened at column 1)");
+  expect_err_msg("sin(x", SYM_ERR_DELIM, 6, "missing closing ')' (opened at column 1)");
+}
+
+/* [MUL-NODE-LIMIT] Multiplicacao implicita: 150 'x' separados por espaco
+ * geram 150 nos SYM + 149 nos MUL = 299 > SYM_UI_MAX_NODES (256), estourando
+ * o limite de nos (nao de tokens: 151 <= SYM_UI_MAX_TOKENS). Controle: 100
+ * 'x' cabem (199 nos) e analisam. */
+static void test_implicit_mul_node_limit(void) {
+  static char line[400];
+  sm_parse_ctx ctx;
+  size_t n;
+  unsigned i;
+  n = 0;
+  for (i = 0; i < 100u; i++) {
+    if (i) line[n++] = ' ';
+    line[n++] = 'x';
+  }
+  line[n] = '\0';
+  memset(&ctx, 0, sizeof(ctx));
+  HT_CHECK(sm_parse(&ctx, line) != (sm_u16)-1);
+  HT_CHECK(ctx.n_nodes == 199u); /* 100 SYM + 99 MUL */
+  n = 0;
+  for (i = 0; i < 150u; i++) {
+    if (i) line[n++] = ' ';
+    line[n++] = 'x';
+  }
+  line[n] = '\0';
+  memset(&ctx, 0, sizeof(ctx));
+  HT_CHECK(sm_parse(&ctx, line) == (sm_u16)-1);
+  HT_CHECK((int)ctx.err.cat == (int)SYM_ERR_SIZE);
+  HT_CHECK(strstr(ctx.err.msg, "expression too large (node/child limit)") != NULL);
+  HT_CHECK(ctx.n_nodes == SYM_UI_MAX_NODES); /* recusado no teto, sem ultrapassar */
+  HT_CHECK(ctx.n_toks <= SYM_UI_MAX_TOKENS);
 }
 
 static void test_names(void) {
@@ -340,6 +417,9 @@ int main(void) {
   HT_RUN(test_factorial_postfix);
   HT_RUN(test_implicit_mul);
   HT_RUN(test_numbers);
+  HT_RUN(test_number_exponent_token_node_counts);
+  HT_RUN(test_delim_opened_at_column_message);
+  HT_RUN(test_implicit_mul_node_limit);
   HT_RUN(test_names);
   HT_RUN(test_delims);
   HT_RUN(test_eq_and_lists);

@@ -41,6 +41,7 @@ const char* recurrence_verdict_name(RecurrenceVerdict verdict) {
     case RecurrenceVerdict::CharacteristicRootsIncomplete: return "characteristic_roots_incomplete";
     case RecurrenceVerdict::LinearSystemUndetermined: return "linear_system_undetermined";
     case RecurrenceVerdict::NonRationalInitialValue: return "non_rational_initial_value";
+    case RecurrenceVerdict::ForcingUnsupported: return "forcing_unsupported";
   }
   return "?";
 }
@@ -82,6 +83,139 @@ Rational rational_pow(const Rational& base, long long exponent) {
   return result;
 }
 
+// --- FORÇANTE POLINOMIAL P(n) (ordem 1 e 2) ---
+// Canal distinto do legado c·sⁿ: `polynomial_coefficients` não vazio (ascendente
+// em Q). Só base == 1 e coefficient == 0 são aceitos (verificação em
+// solve_linear_recurrence); aqui o particular é por COEFICIENTES INDETERMINADOS
+// com casamento de coeficientes polinomiais (não por avaliação deslocada):
+//   ansatz u_n = n^m·Q(n), Q(n) = Σ_{i=0}^d b_i·n^i,
+//   m = multiplicidade da raiz 1 em χ(r) = r^k − c₁r^{k−1} − … − c_k
+//       (0 quando 1 não é raiz; 1 ou 2 nos casos de ressonância), d = grau de P.
+// L[n^p] = n^p − Σ_j c_j·(n−(j+1))^p é polinômio de grau ≤ p−m para p ≥ m,
+// logo L[u] tem grau ≤ d e igualar coeficientes de n^0..n^d dá sistema
+// QUADRADO (d+1)×(d+1) em Q, decidido por linear_solve. As constantes
+// homogêneas depois usam as condições iniciais DESLOCADAS por u_n (Ex 6.18).
+bool forcing_has_polynomial_channel(const RecurrenceSpec& spec) {
+  return spec.forcing.has_value() && !spec.forcing->polynomial_coefficients.empty();
+}
+bool polynomial_forcing_is_zero(const ForcingTerm& forcing) {
+  for (const Rational& coeff : forcing.polynomial_coefficients)
+    if (!coeff.is_zero()) return false;
+  return true;
+}
+bool polynomial_forcing_active(const RecurrenceSpec& spec) {
+  return forcing_has_polynomial_channel(spec) && !polynomial_forcing_is_zero(*spec.forcing);
+}
+std::vector<Rational> trimmed_polynomial(std::vector<Rational> coeffs) {
+  while (!coeffs.empty() && coeffs.back().is_zero()) coeffs.pop_back();
+  return coeffs;
+}
+Rational polynomial_value_at(const std::vector<Rational>& coeffs, std::size_t n) {
+  Rational value(0LL);
+  for (std::size_t i = 0; i < coeffs.size(); ++i)
+    if (!coeffs[i].is_zero())
+      value = canon_rat_add(
+          value, canon_rat_mul(coeffs[i], rational_pow(Rational(static_cast<long long>(n)),
+                                                       static_cast<long long>(i))));
+  return value;
+}
+unsigned multiplicity_of_one(const std::vector<Rational>& coefficients) {
+  // χ(r) = r^k − c₁r^{k−1} − … − c_k; multiplicidade de 1 = nº de derivadas
+  // consecutivas χ, χ′, … que se anulam em r = 1 (avaliação exata em Q).
+  std::vector<Rational> descending{ Rational(1LL) };
+  for (const Rational& c : coefficients) descending.push_back(canon_rat_neg(c));
+  unsigned multiplicity = 0;
+  std::vector<Rational> current = descending;
+  while (!current.empty()) {
+    Rational value(0LL);
+    for (std::size_t i = 0; i < current.size(); ++i) {
+      const long long exponent = static_cast<long long>(current.size() - 1 - i);
+      value = canon_rat_add(value, canon_rat_mul(current[i], rational_pow(Rational(1LL), exponent)));
+    }
+    if (!value.is_zero()) break;
+    ++multiplicity;
+    std::vector<Rational> derivative;
+    for (std::size_t i = 0; i + 1 < current.size(); ++i) {
+      const long long exponent = static_cast<long long>(current.size() - 1 - i);
+      derivative.push_back(canon_rat_mul(current[i], Rational(exponent)));
+    }
+    current = std::move(derivative);
+  }
+  return multiplicity;
+}
+struct ParticularPolynomialTerm {
+  Rational coefficient;   // b_i (zero nunca publicado)
+  unsigned power;         // expoente de n no ansatz: i + m
+};
+std::optional<std::vector<ParticularPolynomialTerm>> solve_polynomial_particular(
+    const std::vector<Rational>& coefficients, const std::vector<Rational>& forcing) {
+  const std::vector<Rational> target = trimmed_polynomial(forcing);
+  if (target.empty()) return std::vector<ParticularPolynomialTerm>{};
+  const std::size_t degree = target.size() - 1;   // d
+  const unsigned shift = multiplicity_of_one(coefficients);   // m (ressonância)
+  std::vector<std::vector<Expression>> rows;
+  Vector right_hand_side;
+  for (std::size_t t = 0; t <= degree; ++t) {
+    Vector entries;
+    for (std::size_t i = 0; i <= degree; ++i) {
+      const unsigned p = shift + static_cast<unsigned>(i);
+      // L[n^p] = n^p − Σ_j c_j·(n−(j+1))^p, expandido por multiplicação repetida
+      // por (n − shift_j) em Q (sem fórmula binomial — única aritmética canon_rat_*).
+      std::vector<Rational> applied(p + 1, Rational(0LL));
+      applied[p] = Rational(1LL);
+      for (std::size_t j = 0; j < coefficients.size(); ++j) {
+        const long long shift_j = static_cast<long long>(j) + 1;
+        std::vector<Rational> shifted{Rational(1LL)};   // 1
+        for (unsigned step = 0; step < p; ++step) {
+          std::vector<Rational> next(shifted.size() + 1, Rational(0LL));
+          for (std::size_t idx = 0; idx < shifted.size(); ++idx) {
+            next[idx] = canon_rat_add(next[idx],
+                                      canon_rat_mul(shifted[idx], Rational(-shift_j)));
+            next[idx + 1] = canon_rat_add(next[idx + 1], shifted[idx]);
+          }
+          shifted = std::move(next);
+        }
+        for (std::size_t idx = 0; idx < shifted.size(); ++idx)
+          applied[idx] = canon_rat_sub(applied[idx],
+                                       canon_rat_mul(coefficients[j], shifted[idx]));
+      }
+      entries.push_back(canon_rat_expr(t <= p ? applied[t] : Rational(0LL)));
+    }
+    rows.push_back(entries);
+    right_hand_side.push_back(canon_rat_expr(target[t]));
+  }
+  const LinearSolution solved = linear_solve(value_of(Matrix::from_rows(rows)), right_hand_side);
+  if (!solved.unique()) return std::nullopt;
+  std::vector<ParticularPolynomialTerm> terms;
+  for (std::size_t i = 0; i <= degree; ++i) {
+    const std::optional<Rational> value = simplify(solved.particular[i]).try_rational();
+    if (!value) return std::nullopt;
+    if (!value->is_zero())
+      terms.push_back(ParticularPolynomialTerm{*value, shift + static_cast<unsigned>(i)});
+  }
+  return terms;
+}
+Rational polynomial_particular_at(const std::vector<ParticularPolynomialTerm>& terms,
+                                  std::size_t n) {
+  Rational value(0LL);
+  for (const auto& term : terms)
+    value = canon_rat_add(
+        value, canon_rat_mul(term.coefficient,
+                             rational_pow(Rational(static_cast<long long>(n)),
+                                          static_cast<long long>(term.power))));
+  return value;
+}
+void append_polynomial_particular_summands(std::vector<Expression>& summands,
+                                           const std::vector<ParticularPolynomialTerm>& terms,
+                                           const Expression& n_symbol) {
+  for (const auto& term : terms) {
+    std::vector<Expression> factors{canon_rat_expr(term.coefficient)};
+    if (term.power > 0)
+      factors.push_back(make_pow(n_symbol, number(static_cast<long long>(term.power))));
+    summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+  }
+}
+
 /**
  * @details Gera exatamente os primeiros termos de uma recorrência linear pela própria regra, incluindo o forcante c·sⁿ, e pode estender a busca para detectar período por repetição da janela inicial.
  * @param spec especificação da recorrência
@@ -118,7 +252,12 @@ std::pair<std::vector<Rational>, std::optional<long long>> generate_terms(
     Rational value(0LL);
     for (std::size_t j = 0; j < order; ++j)
       value = canon_rat_add(value, canon_rat_mul(spec.coefficients[j], terms[n - 1 - j]));
-    if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+    if (spec.forcing && forcing_has_polynomial_channel(spec)) {
+      power_of_s(n);   // P(n)·sⁿ avaliado no índice alvo n (s=1 no canal aceito)
+      value = canon_rat_add(
+          value, canon_rat_mul(polynomial_value_at(spec.forcing->polynomial_coefficients, n),
+                               powers[n]));
+    } else if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
       power_of_s(n);
       value = canon_rat_add(value, canon_rat_mul(spec.forcing->coefficient, powers[n]));
     }
@@ -172,7 +311,17 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
     const std::vector<Rational>& terms, std::size_t verify_len,
     const std::optional<long long>& period) {
   if (spec.coefficients.size() != 2 || initials.size() != 2) return std::nullopt;
-  if (spec.forcing && !spec.forcing->coefficient.is_zero()) return std::nullopt;
+  // Forcante: só o canal polinomial (base 1, já validado em solve_linear_recurrence)
+  // entra aqui; legado c·sⁿ segue recusa (nullopt -> CharacteristicRootsIncomplete).
+  std::vector<ParticularPolynomialTerm> particular;
+  if (polynomial_forcing_active(spec)) {
+    const auto solved_particular = solve_polynomial_particular(
+        spec.coefficients, spec.forcing->polynomial_coefficients);
+    if (!solved_particular) return std::nullopt;
+    particular = std::move(*solved_particular);
+  } else if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+    return std::nullopt;
+  }
   const Rational c1 = spec.coefficients[0];
   const Rational c2 = spec.coefficients[1];
   const Rational d = canon_rat_add(canon_rat_mul(c1, c1), canon_rat_mul(Rational(4LL), c2));
@@ -182,8 +331,11 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   const QuadElem r1{*half_c1, Rational(1LL, 2LL)};
   const QuadElem r2{*half_c1, Rational(-1LL, 2LL)};
   const QuadElem det = quad_sub(r2, r1);   // r2 − r1 = −√D
-  const auto a_coef = quad_div(quad_sub(quad_mul({initials[0], Rational{}}, r2, d), {initials[1], Rational{}}), det, d);
-  const auto b_coef = quad_div(quad_sub({initials[1], Rational{}}, quad_mul({initials[0], Rational{}}, r1, d)), det, d);
+  // Condições DESLOCADAS pelo particular (Ex 6.18): homogêneo satisfaz a_n − u_n.
+  const Rational eff0 = canon_rat_sub(initials[0], polynomial_particular_at(particular, 0));
+  const Rational eff1 = canon_rat_sub(initials[1], polynomial_particular_at(particular, 1));
+  const auto a_coef = quad_div(quad_sub(quad_mul({eff0, Rational{}}, r2, d), {eff1, Rational{}}), det, d);
+  const auto b_coef = quad_div(quad_sub({eff1, Rational{}}, quad_mul({eff0, Rational{}}, r1, d)), det, d);
   if (!a_coef || !b_coef) return std::nullopt;
   const Expression n_symbol = symbol("n");
   std::vector<Expression> summands;
@@ -194,6 +346,7 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   };
   add_root_term(*a_coef, r1);
   add_root_term(*b_coef, r2);
+  append_polynomial_particular_summands(summands, particular, n_symbol);
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;
@@ -211,7 +364,7 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
     for (std::size_t i = 0; i < n; ++i) { p1 = quad_mul(p1, r1, d); p2 = quad_mul(p2, r2, d); }
     const QuadElem total = quad_add(quad_mul(*a_coef, p1, d), quad_mul(*b_coef, p2, d));
     if (!total.v.is_zero()) return std::nullopt;   // valor não-racional: não fecha
-    return total.u;
+    return canon_rat_add(total.u, polynomial_particular_at(particular, n));
   };
   const std::size_t budget = std::min(terms.size(), verify_len);
   std::size_t checked = 0;
@@ -256,7 +409,17 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
     const std::vector<Rational>& terms, std::size_t verify_len,
     const std::optional<long long>& period) {
   if (spec.coefficients.size() != 2 || initials.size() != 2) return std::nullopt;
-  if (spec.forcing && !spec.forcing->coefficient.is_zero()) return std::nullopt;
+  // Forcante: só o canal polinomial (base 1, já validado em solve_linear_recurrence)
+  // entra aqui; legado c·sⁿ segue recusa. Raízes não-reais => 1 não é raiz (m = 0).
+  std::vector<ParticularPolynomialTerm> particular;
+  if (polynomial_forcing_active(spec)) {
+    const auto solved_particular = solve_polynomial_particular(
+        spec.coefficients, spec.forcing->polynomial_coefficients);
+    if (!solved_particular) return std::nullopt;
+    particular = std::move(*solved_particular);
+  } else if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+    return std::nullopt;
+  }
   const Rational c1 = spec.coefficients[0];
   const Rational c2 = spec.coefficients[1];
   const Rational d = canon_rat_add(canon_rat_mul(c1, c1), canon_rat_mul(Rational(4LL), c2));
@@ -274,8 +437,11 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
   const QuadElem r1{*alpha, Rational(1LL, 2LL)};
   const QuadElem r2{*alpha, Rational(-1LL, 2LL)};
   const QuadElem det = quad_sub(r2, r1);   // r2 - r1 = -√D
-  const auto a_coef = quad_div(quad_sub(quad_mul({initials[0], Rational{}}, r2, d), {initials[1], Rational{}}), det, d);
-  const auto b_coef = quad_div(quad_sub({initials[1], Rational{}}, quad_mul({initials[0], Rational{}}, r1, d)), det, d);
+  // Condições DESLOCADAS pelo particular (Ex 6.18): homogêneo satisfaz a_n − u_n.
+  const Rational eff0 = canon_rat_sub(initials[0], polynomial_particular_at(particular, 0));
+  const Rational eff1 = canon_rat_sub(initials[1], polynomial_particular_at(particular, 1));
+  const auto a_coef = quad_div(quad_sub(quad_mul({eff0, Rational{}}, r2, d), {eff1, Rational{}}), det, d);
+  const auto b_coef = quad_div(quad_sub({eff1, Rational{}}, quad_mul({eff0, Rational{}}, r1, d)), det, d);
   if (!a_coef || !b_coef) return std::nullopt;
   // Defesa: b_coef deve ser o conjugado de a_coef no campo (v -> -v).
   if (!(b_coef->u == a_coef->u && b_coef->v == canon_rat_neg(a_coef->v))) return std::nullopt;
@@ -319,6 +485,7 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
     factors.push_back(make_fn(FnKind::Sin, {angle}));
     summands.push_back(make_mul(factors));
   }
+  append_polynomial_particular_summands(summands, particular, n_symbol);
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;
@@ -332,7 +499,7 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
     for (std::size_t i = 0; i < n; ++i) { p1 = quad_mul(p1, r1, d); p2 = quad_mul(p2, r2, d); }
     const QuadElem total = quad_add(quad_mul(*a_coef, p1, d), quad_mul(*b_coef, p2, d));
     if (!total.v.is_zero()) return std::nullopt;
-    return total.u;
+    return canon_rat_add(total.u, polynomial_particular_at(particular, n));
   };
   const std::size_t budget = std::min(terms.size(), verify_len);
   std::size_t checked = 0;
@@ -657,6 +824,12 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   }
   if (spec.forcing && spec.forcing->base.is_zero())
     return refused(RecurrenceVerdict::OrderUnsupported, FailureKind::InvalidArgument);   // 0ⁿ fora da família
+  // Canal polinomial: nesta fatia só P(n) puro (base 1, coefficient 0) em ordem
+  // 1 e 2. Base != 1 (p. ex. 2ⁿ via este canal), coefficient junto com polinômio
+  // ou ordem >= 3 recusam nomeado — nunca caem no caminho genérico homogêneo.
+  if (polynomial_forcing_active(spec) &&
+      (!spec.forcing->coefficient.is_zero() || !spec.forcing->base.is_one() || order > 2))
+    return refused(RecurrenceVerdict::ForcingUnsupported, FailureKind::NotSupported);
 
   // --- polinômio CARACTERÍSTICO χ(r) = r^k − c₁r^{k−1} − … − c_k (denso ascendente) -----
   densepoly::Dense characteristic;
@@ -677,13 +850,18 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   result.generated_terms = terms;
   result.period = period;
 
-  if (!split_complete && order == 2 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
+  // Legado c·sⁿ ativo (canal polinomial não conta aqui: os dois caminhos de
+  // ordem 2 o tratam explicitamente; ordem >= 3 com polinômio já recusou acima).
+  const bool legacy_forcing_active =
+      spec.forcing.has_value() && !forcing_has_polynomial_channel(spec) &&
+      !spec.forcing->coefficient.is_zero();
+  if (!split_complete && order == 2 && !legacy_forcing_active &&
       scan.complete && scan.roots.empty() && scan.residual && scan.residual->size() == 3) {
     // [QUADR-IRRACIONAL] discriminante > 0 não-quadrado: A·r1^n + B·r2^n em Q(√D).
     if (const auto irrational = solve_quadratic_irrational(spec, initials, terms, verify_len, period))
       return *irrational;
   }
-  if (!split_complete && order == 2 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
+  if (!split_complete && order == 2 && !legacy_forcing_active &&
       scan.complete && scan.roots.empty() && scan.residual && scan.residual->size() == 3) {
     // [PAR-COMPLEXO] discriminante < 0: forma polar A·ρ^n·cos(nθ) + B·ρ^n·sin(nθ).
     if (const auto complex_pair = solve_complex_pair(spec, initials, terms, verify_len, period))
@@ -713,10 +891,20 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
 
   const long long degree = static_cast<long long>(order);   // k para potências s^k
 
-  // --- ESTÁGIO 1: particulares B_i de P(n) = Σ B_i·n^i (ansatz u_n = sⁿP(n), Prop 6.17) --
+  // --- ESTÁGIO 1a: particular polinomial (ordem 1 e 2) por coeficientes indeterminados
+  //     com ansatz n^m·Q(n) (m = multiplicidade da raiz 1; solve_polynomial_particular) --
+  std::vector<ParticularPolynomialTerm> polynomial_particular;
+  if (polynomial_forcing_active(spec)) {
+    const auto solved_polynomial = solve_polynomial_particular(
+        spec.coefficients, spec.forcing->polynomial_coefficients);
+    if (!solved_polynomial)
+      return refused(RecurrenceVerdict::LinearSystemUndetermined, FailureKind::NotSupported);
+    polynomial_particular = std::move(*solved_polynomial);
+  }
+  // --- ESTÁGIO 1b: particulares B_i de P(n) = Σ B_i·n^i (ansatz u_n = sⁿP(n), Prop 6.17) --
   std::vector<Rational> particular_coefficients;                 // B_0..B_μ (vazio sem forcing)
   unsigned particular_power = 0;                                 // μ
-  if (spec.forcing && !spec.forcing->coefficient.is_zero()) {
+  if (!polynomial_forcing_active(spec) && spec.forcing && !spec.forcing->coefficient.is_zero()) {
     const Rational s = spec.forcing->base;
     const Rational c = spec.forcing->coefficient;
     unsigned multiplicity_of_s = 0;
@@ -762,6 +950,8 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
 
   // Valor EXATO do particular em n: sⁿ·P(n) (desloca as condições iniciais — pitfall 6.18).
   const auto particular_at = [&](std::size_t n) {
+    if (polynomial_forcing_active(spec))
+      return polynomial_particular_at(polynomial_particular, n);
     Rational value(0LL);
     for (std::size_t i = 0; i < particular_coefficients.size(); ++i) {
       if (particular_coefficients[i].is_zero()) continue;
@@ -829,8 +1019,13 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   };
   for (std::size_t j = 0; j < homogeneous.size(); ++j)
     add_term(constants[j], homogeneous[j].root, homogeneous[j].power);
-  for (std::size_t i = 0; i < particular_coefficients.size(); ++i)
-    add_term(particular_coefficients[i], spec.forcing->base, static_cast<unsigned>(i));
+  if (polynomial_forcing_active(spec)) {
+    for (const auto& term : polynomial_particular)
+      add_term(term.coefficient, Rational(1LL), term.power);
+  } else {
+    for (std::size_t i = 0; i < particular_coefficients.size(); ++i)
+      add_term(particular_coefficients[i], spec.forcing->base, static_cast<unsigned>(i));
+  }
 
   if (summands.empty()) result.closed_form = number(0);
   else if (summands.size() == 1) result.closed_form = simplify(summands[0]);

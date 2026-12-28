@@ -160,12 +160,51 @@ static void test_unknown_name_suggestions(void) {
   sm_session_run_line(&s, "cox(x)");   /* dist(cox,cos)=1, candidato unico */
   HT_CHECK(has(&g_cap, "did you mean 'cos'?"));
   s = make_session(&eng);
+  sm_session_run_line(&s, "srt(x)");   /* dist(srt,sqrt)=1: falta 'q' */
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(has(&g_cap, "did you mean 'sqrt'?"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "snh(x)");   /* dist(snh,sinh)=1: falta 'i' */
+  HT_CHECK(has(&g_cap, "nome-desconhecido"));
+  HT_CHECK(has(&g_cap, "did you mean 'sinh'?"));
+  s = make_session(&eng);
   sm_session_run_line(&s, "foo(x)");   /* nada proximo no catalogo: sem palpite */
   HT_CHECK(has(&g_cap, "nome-desconhecido"));
   HT_CHECK(!has(&g_cap, "did you mean"));
   s = make_session(&eng);
   sm_session_run_line(&s, "add(x,y)"); /* dump-prefixo: mensagem do parser intacta */
   HT_CHECK(has(&g_cap, "use explicit '*' for products"));
+}
+
+/* [COPY-ARG-BOUNDARY] copy_arg aceita span de 511 bytes (511+1 <= SYM_UI_MAX_LINE
+ * = 512) e recusa 512 (512+1 = 513 > 512). Exercido via split_args: o primeiro
+ * argumento de diff() e um identificador puro de 'a's (preflight de nome nu passa
+ * sem parse; o motor de teste responde TECO-diff), logo a fronteira observada e
+ * a do copy_arg, nao a de outra validacao. */
+static void test_copy_arg_boundary(void) {
+  sm_engine eng;
+  sm_session s;
+  static char line[640];
+  size_t n;
+  unsigned len;
+  test_engine_init(&eng);
+  for (len = 511u; len <= 512u; len++) {
+    n = 0;
+    line[n++] = 'd'; line[n++] = 'i'; line[n++] = 'f'; line[n++] = 'f'; line[n++] = '(';
+    for (size_t i = 0; i < len; i++) line[n++] = 'a';
+    line[n++] = ','; line[n++] = 'x'; line[n++] = ')'; line[n] = '\0';
+    s = make_session(&eng);
+    sm_session_run_line(&s, line);
+    if (len == 511u) {
+      HT_CHECK(has(&g_cap, "TECO-diff"));
+      HT_CHECK(!has(&g_cap, "argument too long"));
+      HT_CHECK(!has(&g_cap, "erro[tamanho]"));
+    } else {
+      HT_CHECK(has(&g_cap, "erro[tamanho]"));
+      HT_CHECK(has(&g_cap, "argument too long"));
+      HT_CHECK(!has(&g_cap, "TECO-diff"));
+    }
+  }
 }
 
 static void test_multiline_continuation(void) {
@@ -917,6 +956,7 @@ int main(void) {
   HT_RUN(test_equivalence_shortcut);
   HT_RUN(test_errors_with_column);
   HT_RUN(test_unknown_name_suggestions);
+  HT_RUN(test_copy_arg_boundary);
   HT_RUN(test_multiline_continuation);
   HT_RUN(test_session_variables);
   HT_RUN(test_hist_command);

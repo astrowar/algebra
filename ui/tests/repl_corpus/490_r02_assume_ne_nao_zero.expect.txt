@@ -1,0 +1,3 @@
+assume b != 2hipoteses:
+b != 2
+intg(1/x,x)recusado: entrada invalida para esta operacao

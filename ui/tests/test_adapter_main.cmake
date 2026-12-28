@@ -148,6 +148,35 @@ elseif(SMU_MODE STREQUAL "c_mode")
                   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
   check_rc("${rc}" 0 "-c absent")
   check_contains(out "<exists> complex-infinity" "-c absent")  # lim(1/x) bilateral: C-F01 publica complex-infinity (nao "ausente")
+  # diff de serie em variavel diferente da da serie: recusa nomeada, exit 1.
+  execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "diff(taylor(x^3,x,0,3), y)"
+                  OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+  check_rc("${rc}" 1 "-c diff(taylor, y)")
+  check_contains(err "recusado:" "-c diff(taylor, y)")
+  check_contains(err "differentiate_absent" "-c diff(taylor, y)")
+  check_not_contains(out "[exato]" "-c diff(taylor, y)")
+  # at() so aplica regras de igualdade: desigualdade na lista de regras e recusa.
+  execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "at(x+y, [x>0])"
+                  OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+  check_rc("${rc}" 1 "-c at(x+y, [x>0])")
+  check_contains(err "recusado:" "-c at(x+y, [x>0])")
+  check_contains(err "at_rule_not_equation" "-c at(x+y, [x>0])")
+  check_not_contains(out "[exato]" "-c at(x+y, [x>0])")
+  # Controle DISTINGUINDO '==' de '>': uma unica regra de igualdade e valida
+  # (medido: [exato] list(1 + y)); recusar aqui confundiria igualdade com
+  # desigualdade, aceitar [x>0] acima confundiria o contrario.
+  execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "at(x+y, [x==1])"
+                  OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+  check_rc("${rc}" 0 "-c at(x+y, [x==1])")
+  check_contains(out "[exato] list(1 + y)" "-c at(x+y, [x==1])")
+  check_not_contains(err "recusado:" "-c at(x+y, [x==1])")
+  # Desigualdade linear em dois simbolos: normaliza isolando y (coeficiente
+  # positivo 2 preserva o sentido de '>').
+  execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "x^2 + 2*y > 0"
+                  OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
+  check_rc("${rc}" 0 "-c x^2 + 2*y > 0")
+  check_contains(out "[exato] y > -x^2 * 2^(-1)" "-c x^2 + 2*y > 0")
+  check_not_contains(err "recusado:" "-c x^2 + 2*y > 0")
 
 elseif(SMU_MODE STREQUAL "script")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/adapter_script.in" "2+2\n")

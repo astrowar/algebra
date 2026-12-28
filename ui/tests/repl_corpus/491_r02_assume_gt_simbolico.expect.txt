@@ -1,0 +1,5 @@
+assume a > xhipoteses:
+a > x
+intg(1/x,x)[exato] <closed> log(abs(x)) + C
+condicoes:
+nonzero(x)

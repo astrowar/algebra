@@ -1,0 +1,2 @@
+assume b != 2
+intg(1/x,x)

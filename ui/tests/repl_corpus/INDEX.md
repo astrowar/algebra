@@ -2645,3 +2645,30 @@ segundo termo segue da mesma EDO em `alpha=-2` pela cadeia com `z = I*x`
 (residuos ~1e-32). `nu` nao inteiro >= 0 (ex.: `1/2`, `-1`, simbolico)
 recusa `invalid-argument` na lib. Oraculo: forma canonica de Weber `D_nu`
 (DLMF). no-gt.
+
+## 489_r02_assume_spec_dois_termos
+Spec de hipoteses com DOIS termos: `assume a > 0` + `assume b != 0` viram
+`a>0;b!=0` em `build_assume_spec` e `parse_assume_spec` avanca `semi + 1`
+para o segundo termo. Se o avanco em `;` falhar (ficar no `;` ou pular um
+caractere), o segundo termo corrompe e `op_integrate` recusa com
+`entrada invalida` em vez de integrar. Com os dois termos intactos,
+`intg(1/(x*x+a),x)` fecha o mesmo `arctan(a^(-1/2) * x) * a^(-1/2) + C`
+do caso 47 (so `a > 0` e matematicamente relevante; `b != 0` prova o
+transporte do segundo termo). no-gt.
+
+## 490_r02_assume_ne_nao_zero
+`assume b != 2` e aceito como DECLARACAO textual (nome e numero cabem no
+vocabulario da sessao), mas `!=` so e vocabulario em `parse_assume_spec`
+com RHS 0 (`nonzero(l)`): RHS 2 devolve `false` e `op_integrate` recusa
+`entrada invalida` ao transportar a spec. Controle: `intg(1/x,x)` sem
+essa hipotese fecha `log(abs(x)) + C` (ver 491). Pin da recusa no
+transporte, nao da aceitacao na sessao. no-gt.
+
+## 491_r02_assume_gt_simbolico
+`assume a > x` tem RHS simbolico: `try_rational()` devolve `nullopt` e o
+ramo `>` de `parse_assume_spec` so pode produzir `greater(a, x)` se o
+teste de zero for de curto-circuito (`has_value() && is_zero()`); com
+`||` a dereferencia de `nullopt` seria indefinida. `intg(1/x,x)` sob a
+hipotese fecha `log(abs(x)) + C` com `nonzero(x)` — mesmo resultado sem
+hipotese, pois `a > x` nao restringe `x`; o pin prova transporte sem
+crash e sem `positive(a)` fingido. no-gt.

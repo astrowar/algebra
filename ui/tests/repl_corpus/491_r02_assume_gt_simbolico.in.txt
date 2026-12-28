@@ -1,0 +1,2 @@
+assume a > x
+intg(1/x,x)
