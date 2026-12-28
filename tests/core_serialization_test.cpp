@@ -69,6 +69,81 @@ void test_round_trips() {
   check_round_trip(apply_function(sin(X()), {N(1)}), "Apply");
 }
 
+// [L-CORE-DEC] Escaping de nomes em serialize_expression/deserialize_expression:
+// o esquema único é text::escape_name (o mesmo de dump_name/format()).
+// Grammar-safe verbatim (byte-idêntico ao formato histórico); demais nomes são
+// citados com aspas duplas e escapes (\\, \", \n, \t, \r, \xNN) e decodificados
+// de volta — antes, espaço/parênteses/controles quebravam o round-trip
+// (payload virava token truncado e '(' era lido como abertura de filhos).
+void test_nomes_com_caracteres_especiais() {
+  // Byte-identidade para nomes grammar-safe (inclusive sufixo gerado).
+  check(serialize_expression(X()) == "atomic.symbol s:U:x ()",
+        "L-CORE-DEC: nome grammar-safe serializa verbatim (byte-idêntico)");
+  check(serialize_expression(constant("pi")) == "atomic.constant s:U:pi ()",
+        "L-CORE-DEC: constante grammar-safe serializa verbatim");
+  check(serialize_expression(symbol(Identifier{"C#1", Identifier::Origin::Generated})) ==
+            "atomic.symbol s:G:C#1 ()",
+        "L-CORE-DEC: sufixo gerado base#contador serializa verbatim");
+  // Formas citadas exatas do esquema único.
+  check(serialize_expression(symbol("x y")) == "atomic.symbol s:U:\"x y\" ()",
+        "L-CORE-DEC: espaço no nome é citado");
+  check(serialize_expression(symbol("a\"b")) == "atomic.symbol s:U:\"a\\\"b\" ()",
+        "L-CORE-DEC: aspa interna escapa como \\\" (serialize)");
+  check(serialize_expression(symbol("a\\b")) == "atomic.symbol s:U:\"a\\\\b\" ()",
+        "L-CORE-DEC: barra invertida escapa como \\\\ (serialize)");
+  check(serialize_expression(symbol("a(b")) == "atomic.symbol s:U:\"a(b\" ()",
+        "L-CORE-DEC: '(' no nome é citado, não abre filhos");
+  check(serialize_expression(symbol("a\nb")) == "atomic.symbol s:U:\"a\\nb\" ()",
+        "L-CORE-DEC: LF escapa como \\n em uma linha");
+  check(serialize_expression(symbol(std::string("a") + static_cast<char>(1) + "b")) ==
+            "atomic.symbol s:U:\"a\\x01b\" ()",
+        "L-CORE-DEC: byte de controle vira \\xNN em hex minúsculo");
+  check(serialize_expression(custom_function(Identifier{"f g"}, {X()})) ==
+            "functional.fn c:U:\"f g\" (atomic.symbol s:U:x ())",
+        "L-CORE-DEC: cabeça de função de usuário não-segura é citada (c:)");
+  // Round-trip completo (decodifica, preserva igualdade e re-serializa igual).
+  check_round_trip(symbol("x y"), "Symbol com espaço");
+  check_round_trip(symbol("a\"b"), "Symbol com aspa");
+  check_round_trip(symbol("a\\b"), "Symbol com barra invertida");
+  check_round_trip(symbol("a(b"), "Symbol com '(' ");
+  check_round_trip(symbol("a)b"), "Symbol com ')' ");
+  check_round_trip(symbol("a\nb"), "Symbol com LF");
+  check_round_trip(symbol("a\tb"), "Symbol com TAB");
+  check_round_trip(symbol("a\rb"), "Symbol com CR");
+  check_round_trip(symbol("2x"), "Symbol com dígito inicial");
+  check_round_trip(symbol("x-y"), "Symbol com hífen");
+  check_round_trip(symbol("a:b"), "Symbol com ':' ");
+  check_round_trip(symbol("a,b"), "Symbol com vírgula");
+  check_round_trip(symbol(std::string("a") + static_cast<char>(1) + "b"), "Symbol com byte 0x01");
+  check_round_trip(symbol(std::string("a") + static_cast<char>(0x7f) + "b"), "Symbol com DEL 0x7f");
+  check_round_trip(symbol(std::string("caf") + static_cast<char>(0xc3) + static_cast<char>(0xa9)),
+                   "Symbol com bytes UTF-8");
+  check_round_trip(constant("my const"), "Constant com espaço");
+  check_round_trip(constant("a\"b"), "Constant com aspa");
+  check_round_trip(add({symbol("x y"), symbol("a(b"), number(1)}), "Add com nomes especiais");
+  check_round_trip(custom_function(Identifier{"f g"}, {symbol("x y")}), "Fn custom com nomes especiais");
+  check_round_trip(custom_function(Identifier{"f\""}, {X()}), "Fn custom com aspa na cabeça");
+  check_round_trip(symbol(Identifier{"x y#0", Identifier::Origin::Generated}),
+                   "Gerado com base não-segura");
+  // Corrupção de payload citado: decodificador recusa, nunca trap.
+  check(!deserialize_expression("atomic.symbol s:U:\"x y ()").has_value(),
+        "L-CORE-DEC: payload citado sem aspa de fechamento é recusado");
+  check(!deserialize_expression("atomic.symbol s:U:\"a\\qb\" ()").has_value(),
+        "L-CORE-DEC: escape desconhecido \\q é recusado");
+  check(!deserialize_expression("atomic.symbol s:U:\"a\\x1\" ()").has_value(),
+        "L-CORE-DEC: \\x com um dígito é recusado");
+  check(!deserialize_expression("atomic.symbol s:U:\"a\\xg1\" ()").has_value(),
+        "L-CORE-DEC: \\x com dígito não-hex é recusado");
+  check(!deserialize_expression("atomic.symbol s:U:\"a#b\" ()").has_value(),
+        "L-CORE-DEC: '#' em nome de usuário citado é recusado");
+  check(!deserialize_expression("atomic.symbol s:U:\"x\"extra ()").has_value(),
+        "L-CORE-DEC: lixo após aspa de fechamento é recusado");
+  // Compatibilidade legada: forma verbatim crua com aspa (sem aspa inicial) segue aceita.
+  check(deserialize_expression("atomic.symbol s:U:a\"b ()").has_value() &&
+            expr_equal(*deserialize_expression("atomic.symbol s:U:a\"b ()"), symbol("a\"b")),
+        "L-CORE-DEC: payload verbatim legado com aspa crua continua decodificando");
+}
+
 void test_corrupcao() {
   check(!deserialize_expression("bogus.rational r:1/1 ()").has_value(), "família desconhecida");
   check(!deserialize_expression("numeric.nope r:1/1 ()").has_value(), "subtipo desconhecido");
@@ -337,6 +412,7 @@ void test_fuzz_arvores_mutadas() {
 static int symmath_suite_core_serialization() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-serialization\n";
   scenario("round_trips", test_round_trips);
+  scenario("nomes_com_caracteres_especiais", test_nomes_com_caracteres_especiais);
   scenario("corrupcao", test_corrupcao);
   scenario("fuzz_textos_mutados", test_fuzz_textos_mutados);
   scenario("fuzz_arvores_mutadas", test_fuzz_arvores_mutadas);

@@ -71,6 +71,101 @@ bool within_exact_range(double value) { return value >= -1e18 && value <= 1e18; 
 
 }  // namespace
 
+namespace {
+
+bool is_name_base_char(char c, bool first) {
+  const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
+  if (first) return alpha;
+  return alpha || (c >= '0' && c <= '9');
+}
+
+int hex_value(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  return -1;
+}
+
+}  // namespace
+
+bool is_grammar_safe_name(std::string_view name) {
+  if (name.empty() || !is_name_base_char(name[0], true)) return false;
+  for (std::size_t i = 1; i < name.size(); ++i) {
+    if (name[i] == '#') {
+      // Sufixo GERADO: '#' exatamente uma vez, só no fim, seguido de >=1 dígito.
+      if (i + 1 >= name.size()) return false;
+      for (std::size_t k = i + 1; k < name.size(); ++k)
+        if (name[k] < '0' || name[k] > '9') return false;
+      return true;
+    }
+    if (!is_name_base_char(name[i], false)) return false;
+  }
+  return true;
+}
+
+std::string escape_name(std::string_view name) {
+  if (is_grammar_safe_name(name)) return std::string(name);
+  static const char kHex[] = "0123456789abcdef";
+  std::string out;
+  out.push_back('"');
+  for (const unsigned char c : name) {
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\t': out += "\\t"; break;
+      case '\r': out += "\\r"; break;
+      default:
+        if (c >= 0x20 && c <= 0x7e) {
+          out.push_back(static_cast<char>(c));
+        } else {
+          out += "\\x";
+          out.push_back(kHex[(c >> 4) & 0xF]);
+          out.push_back(kHex[c & 0xF]);
+        }
+    }
+  }
+  out.push_back('"');
+  return out;
+}
+
+bool decode_escaped_name(std::string_view quoted, std::string& decoded) {
+  if (quoted.size() < 2 || quoted.front() != '"') return false;
+  decoded.clear();
+  decoded.reserve(quoted.size());
+  for (std::size_t i = 1; i < quoted.size(); ++i) {
+    const unsigned char c = static_cast<unsigned char>(quoted[i]);
+    if (c == '"') {
+      if (i + 1 != quoted.size()) return false;  // aspa fechada antes do fim
+      return true;
+    }
+    if (c == '\\') {
+      if (++i >= quoted.size()) return false;
+      switch (quoted[i]) {
+        case '"': decoded.push_back('"'); break;
+        case '\\': decoded.push_back('\\'); break;
+        case 'n': decoded.push_back('\n'); break;
+        case 't': decoded.push_back('\t'); break;
+        case 'r': decoded.push_back('\r'); break;
+        case 'x': {
+          if (i + 2 >= quoted.size()) return false;
+          const int hi = hex_value(quoted[i + 1]);
+          const int lo = hex_value(quoted[i + 2]);
+          if (hi < 0 || lo < 0) return false;
+          decoded.push_back(static_cast<char>((hi << 4) | lo));
+          i += 2;
+          break;
+        }
+        default: return false;  // escape desconhecido
+      }
+      continue;
+    }
+    if (c < 0x20 || c > 0x7e) return false;  // escape_name nunca emite byte bruto fora da faixa
+    decoded.push_back(static_cast<char>(c));
+  }
+  return false;  // aspa não fechada
+}
+
 /**
  * @details Formata um decimal fixo em string, sem facility de ponto flutuante do libc.
  * @param decimals Número de casas decimais (até 18).

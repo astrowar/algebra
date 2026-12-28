@@ -90,6 +90,22 @@ class Buffer {
  */
 bool format_fixed(double value, unsigned decimals, std::string& out);
 
+// [L-CORE-DEC / B-10] ÚNICO esquema de escaping de nomes grammar-safe (Decisoes.md §9).
+// Grammar-safe = token de nome da gramática do REPL: primeira letra [A-Za-z_],
+// restantes [A-Za-z0-9_], com a exceção documentada de identificador GERADO no
+// formato da casa (base grammar-safe + '#' + contador decimal, ex. C#1, x#0).
+// `escape_name` emite nomes grammar-safe verbatim (byte-idêntico) e cita todo
+// outro texto com aspas duplas e escapes (\\, \", \n, \t, \r, \xNN em hex
+// minúsculo para bytes fora de 0x20..0x7e). Consumido por `format()`
+// (src/core/format.cpp, via dump_name), `serialize_expression`
+// (src/core/serialization.cpp) e `format(MatchResult)`
+// (src/engine/patterns.cpp) — nenhum desses sítios inventa um segundo esquema.
+// `decode_escaped_name` é o inverso de `escape_name` apenas para a forma citada:
+// valida escapes e fecha a aspa; a forma verbatim nunca passa por ele.
+bool is_grammar_safe_name(std::string_view name);
+std::string escape_name(std::string_view name);
+bool decode_escaped_name(std::string_view quoted, std::string& decoded);
+
 /**
  * @details Escreve um inteiro sem sinal em decimal diretamente no buffer do chamador.
  * @return Número de caracteres escritos, ou 0 quando o buffer é nulo, vazio ou sem capacidade suficiente.

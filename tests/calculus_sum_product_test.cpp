@@ -1159,6 +1159,153 @@ static int symmath_suite_calculus_sum_product() {
                       .kind == FailureKind::InvalidArgument,
           "[C-F20 hyperexpand 3F2] parametro simbolico / argumento nulo recusam nomeadas");
   });
+  scenario("hyperexpand_4f3_c_f20", [] {
+    // Espelho de hyperexpand_3f2: hyperexpand_4f3 é entrada por parâmetros
+    // (a1,a2,a3,a4; b1,b2,b3; z) e publica o polinômio terminante direto.
+    // Rota independente: série de Pochhammer ORIGINAL em double pela
+    // recorrência da definição, 400 termos em |z| = 1/2 (após o grau o
+    // fator de um a_i <= 0 zera o termo); o pin estrutural (equivalent)
+    // amarra hyperexpand_4f3 à forma, logo a série original valida o
+    // polinômio publicado, não a recorrência interna.
+    const auto series_double_4f3 = [](double a1, double a2, double a3, double a4, double b1,
+                                       double b2, double b3, double z) {
+      double term = 1.0;
+      double sum = 1.0;
+      for (int k = 1; k <= 400; ++k) {
+        term *= (a1 + k - 1.0) * (a2 + k - 1.0) * (a3 + k - 1.0) * (a4 + k - 1.0) /
+                ((b1 + k - 1.0) * (b2 + k - 1.0) * (b3 + k - 1.0) * static_cast<double>(k)) * z;
+        sum += term;
+      }
+      return sum;
+    };
+    const auto close = [](double x, double y) { return std::fabs(x - y) <= 1e-10; };
+    // Termina em a1 = -1: 4F3(-1, 1/2, 2, 3; 3/2, 4, 2; z) = 1 - z/4
+    // (coeff1 = (-1)(1/2)(2)(3) / ((3/2)(4)(2)) = -1/4).
+    check(ok(hyperexpand_4f3(number(-1), rational(1, 2), number(2), number(3), rational(3, 2),
+                             number(4), number(2), X())) &&
+              equivalent(value_of(hyperexpand_4f3(number(-1), rational(1, 2), number(2), number(3),
+                                                  rational(3, 2), number(4), number(2), X())),
+                         make_add({number(1), make_mul({rational(-1, 4), X()})})) &&
+              value_of(hyperexpand_4f3(number(-1), rational(1, 2), number(2), number(3),
+                                       rational(3, 2), number(4), number(2), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(7, 8)) &&
+              value_of(hyperexpand_4f3(number(-1), rational(1, 2), number(2), number(3),
+                                       rational(3, 2), number(4), number(2), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(9, 8)) &&
+              value_of(hyperexpand_4f3(number(-1), rational(1, 2), number(2), number(3),
+                                       rational(3, 2), number(4), number(2), number(2)))
+                      .try_rational() == std::optional<Rational>(Rational(1, 2)) &&
+              close(series_double_4f3(-1.0, 0.5, 2.0, 3.0, 1.5, 4.0, 2.0, 0.5), 7.0 / 8.0) &&
+              close(series_double_4f3(-1.0, 0.5, 2.0, 3.0, 1.5, 4.0, 2.0, -0.5), 9.0 / 8.0),
+          "[C-F20 hyperexpand 4F3] 4F3(-1,1/2,2,3;3/2,4,2;x) = 1 - x/4 (termina em a1; serie original)");
+    // Termina em a4 = -2: 4F3(1/2, 2, 3, -2; 2, 3, 4; z) = 1 - z/4 + 3z^2/80
+    // (coeff1 = (1/2)(2)(3)(-2)/(2·3·4) = -1/4;
+    //  coeff2 = coeff1 · ((3/2)(3)(4)(-1))/((3·4·5)·2) = (-1/4)(-3/20) = 3/80).
+    check(ok(hyperexpand_4f3(rational(1, 2), number(2), number(3), number(-2), number(2),
+                             number(3), number(4), X())) &&
+              equivalent(value_of(hyperexpand_4f3(rational(1, 2), number(2), number(3), number(-2),
+                                                  number(2), number(3), number(4), X())),
+                         make_add({number(1), make_mul({rational(-1, 4), X()}),
+                                   make_mul({rational(3, 80), pow(X(), number(2))})})) &&
+              value_of(hyperexpand_4f3(rational(1, 2), number(2), number(3), number(-2), number(2),
+                                       number(3), number(4), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(283, 320)) &&
+              value_of(hyperexpand_4f3(rational(1, 2), number(2), number(3), number(-2), number(2),
+                                       number(3), number(4), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(363, 320)) &&
+              close(series_double_4f3(0.5, 2.0, 3.0, -2.0, 2.0, 3.0, 4.0, 0.5), 283.0 / 320.0) &&
+              close(series_double_4f3(0.5, 2.0, 3.0, -2.0, 2.0, 3.0, 4.0, -0.5), 363.0 / 320.0),
+          "[C-F20 hyperexpand 4F3] 4F3(1/2,2,3,-2;2,3,4;x) = 1 - x/4 + 3x^2/80 (termina em a4; serie original)");
+    // Derivada (regra a1·a2·a3·a4/(b1·b2·b3) · 4F3(a_i+1; b_j+1; x)):
+    // d/dx = (-1/4) · 4F3(3/2, 3, 4, -1; 3, 4, 5; x) — verifica o polinômio
+    // de a4 por diferenciação, rota independente da recorrência de coeficientes.
+    const Expression deriv = differentiate(
+        value_of(hyperexpand_4f3(rational(1, 2), number(2), number(3), number(-2), number(2),
+                                 number(3), number(4), X())),
+        X());
+    const Expression deriv_expected = make_mul({
+        rational(-1, 4),
+        value_of(hyperexpand_4f3(rational(3, 2), number(3), number(4), number(-1), number(3),
+                                 number(4), number(5), X()))});
+    check(equivalent(deriv, deriv_expected),
+          "[C-F20 hyperexpand 4F3] derivada == (a1*a2*a3*a4/(b1*b2*b3)) * hyperexpand_4f3 deslocado");
+    // Termina em a3 = -1: 4F3(1/2, 2, -1, 3; 2, 3, 4; z) = 1 - z/8
+    // (coeff1 = (1/2)(2)(-1)(3)/(2·3·4) = -1/8).
+    check(ok(hyperexpand_4f3(rational(1, 2), number(2), number(-1), number(3), number(2),
+                             number(3), number(4), X())) &&
+              equivalent(value_of(hyperexpand_4f3(rational(1, 2), number(2), number(-1), number(3),
+                                                  number(2), number(3), number(4), X())),
+                         make_add({number(1), make_mul({rational(-1, 8), X()})})) &&
+              value_of(hyperexpand_4f3(rational(1, 2), number(2), number(-1), number(3), number(2),
+                                       number(3), number(4), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(15, 16)) &&
+              value_of(hyperexpand_4f3(rational(1, 2), number(2), number(-1), number(3), number(2),
+                                       number(3), number(4), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(17, 16)) &&
+              close(series_double_4f3(0.5, 2.0, -1.0, 3.0, 2.0, 3.0, 4.0, 0.5), 15.0 / 16.0) &&
+              close(series_double_4f3(0.5, 2.0, -1.0, 3.0, 2.0, 3.0, 4.0, -0.5), 17.0 / 16.0),
+          "[C-F20 hyperexpand 4F3] 4F3(1/2,2,-1,3;2,3,4;x) = 1 - x/8 (termina em a3; serie original)");
+    // Dois parâmetros terminantes: grau = min(-a1, -a3) = 1 (não o primeiro):
+    // 4F3(-2, 1/2, -1, 2; 2, 3, 4; z) = 1 + z/12
+    // (coeff1 = (-2)(1/2)(-1)(2)/(2·3·4) = 1/12).
+    check(ok(hyperexpand_4f3(number(-2), rational(1, 2), number(-1), number(2), number(2),
+                             number(3), number(4), X())) &&
+              equivalent(value_of(hyperexpand_4f3(number(-2), rational(1, 2), number(-1), number(2),
+                                                  number(2), number(3), number(4), X())),
+                         make_add({number(1), make_mul({rational(1, 12), X()})})) &&
+              value_of(hyperexpand_4f3(number(-2), rational(1, 2), number(-1), number(2), number(2),
+                                       number(3), number(4), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(25, 24)) &&
+              value_of(hyperexpand_4f3(number(-2), rational(1, 2), number(-1), number(2), number(2),
+                                       number(3), number(4), rational(-1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(23, 24)) &&
+              close(series_double_4f3(-2.0, 0.5, -1.0, 2.0, 2.0, 3.0, 4.0, 0.5), 25.0 / 24.0) &&
+              close(series_double_4f3(-2.0, 0.5, -1.0, 2.0, 2.0, 3.0, 4.0, -0.5), 23.0 / 24.0),
+          "[C-F20 hyperexpand 4F3] grau = min(-a1,-a3) = 1: 4F3(-2,1/2,-1,2;2,3,4;x) = 1 + x/12");
+    // Recusam: não-terminante (nenhum a_i <= 0 inteiro), grau > 64 (em a4),
+    // polo em b1/b2/b3, parâmetro não-racional e argumento nulo — canais do 2F1/3F2.
+    const auto nonterminating = hyperexpand_4f3(rational(1, 2), rational(1, 2), rational(1, 2),
+                                                rational(1, 2), number(2), number(3), number(4), X());
+    check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
+              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+          "[C-F20 hyperexpand 4F3] 4F3(1/2,1/2,1/2,1/2;2,3,4;x) recusa 'hyperexpand_series_not_terminating'");
+    check(!ok(hyperexpand_4f3(number(1), number(1), number(1), number(-65), number(2), number(3),
+                              number(4), X())) &&
+              error_of(hyperexpand_4f3(number(1), number(1), number(1), number(-65), number(2),
+                                       number(3), number(4), X()))
+                      .kind == FailureKind::ResourceLimit &&
+              std::string(error_of(hyperexpand_4f3(number(1), number(1), number(1), number(-65),
+                                                    number(2), number(3), number(4), X()))
+                              .reason) == "hyperexpand_degree_over_budget",
+          "[C-F20 hyperexpand 4F3] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
+    check(!ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(0), number(3),
+                              number(4), X())) &&
+              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(0), number(3), number(4), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2),
+                                  number(-1), number(4), X())) &&
+              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(2), number(-1), number(4), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2),
+                                  number(3), number(-2), X())) &&
+              std::string(error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1),
+                                                   number(2), number(3), number(-2), X()))
+                              .reason) == "hyperexpand_c_pole",
+          "[C-F20 hyperexpand 4F3] b1=0 / b2=-1 / b3=-2 recusam 'hyperexpand_c_pole'");
+    check(!ok(hyperexpand_4f3(number(1), A(), number(1), number(1), number(2), number(3),
+                              number(4), X())) &&
+              error_of(hyperexpand_4f3(number(1), A(), number(1), number(1), number(2), number(3),
+                                       number(4), X()))
+                      .kind == FailureKind::NotSupported &&
+              !ok(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2), number(3),
+                                  number(4), Expression())) &&
+              error_of(hyperexpand_4f3(number(-1), number(1), number(1), number(1), number(2),
+                                       number(3), number(4), Expression()))
+                      .kind == FailureKind::InvalidArgument,
+          "[C-F20 hyperexpand 4F3] parametro simbolico / argumento nulo recusam nomeadas");
+  });
   return report("calculus_sum_product");
 }
 

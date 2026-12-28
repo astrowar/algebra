@@ -40,59 +40,13 @@ void dump(const Expression& expression, Buffer& out);
  * @param actual Aridade encontrada.
  * @param out Buffer de saída.
  */
-// [L-CORE-DEC / B-10] Escaping de nomes (Decisoes.md §9): um nome é grammar-safe
-// quando é um token de nome da gramática do REPL (ui/src/parser.c): primeira letra
-// [A-Za-z_], restantes [A-Za-z0-9_] — ou, por exceção documentada, um identificador
-// GERADO no formato da casa: base grammar-safe + '#' + contador decimal (ex. C#1,
-// x#0; o '#' pertence ao gerador, D18). Grammar-safe sai verbatim; qualquer outro
-// texto é CITADO com aspas duplas e escapes (\\, \", \n, \t, \r, \xNN para
-// bytes fora de 0x20..0x7e), nunca emitido cru. Apresentação do dump (DEC-50):
-// não promete que o REPL aceite a forma citada. serialize() NÃO passa por aqui.
-bool is_name_base_char(char c, bool first) {
-  const bool alpha = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-  if (first) return alpha;
-  return alpha || (c >= '0' && c <= '9');
-}
-bool is_grammar_safe_name(std::string_view name) {
-  if (name.empty() || !is_name_base_char(name[0], true)) return false;
-  for (std::size_t i = 1; i < name.size(); ++i) {
-    if (name[i] == '#') {
-      // Sufixo GERADO: '#' exatamente uma vez, só no fim, seguido de >=1 dígito.
-      if (i + 1 >= name.size()) return false;
-      for (std::size_t k = i + 1; k < name.size(); ++k)
-        if (name[k] < '0' || name[k] > '9') return false;
-      return true;
-    }
-    if (!is_name_base_char(name[i], false)) return false;
-  }
-  return true;
-}
-void dump_name(std::string_view name, Buffer& out) {
-  if (is_grammar_safe_name(name)) {
-    out.view(name);
-    return;
-  }
-  static const char kHex[] = "0123456789abcdef";
-  out.character('"');
-  for (const unsigned char c : name) {
-    switch (c) {
-      case '"': out.view("\\\""); break;
-      case '\\': out.view("\\\\"); break;
-      case '\n': out.view("\\n"); break;
-      case '\t': out.view("\\t"); break;
-      case '\r': out.view("\\r"); break;
-      default:
-        if (c >= 0x20 && c <= 0x7e) {
-          out.character(static_cast<char>(c));
-        } else {
-          out.view("\\x");
-          out.character(kHex[(c >> 4) & 0xF]);
-          out.character(kHex[c & 0xF]);
-        }
-    }
-  }
-  out.character('"');
-}
+// [L-CORE-DEC / B-10] Escaping de nomes (Decisoes.md §9) delegado ao esquema
+// único de internal/text (`text::escape_name`): grammar-safe verbatim, qualquer
+// outro texto CITADO com aspas duplas e escapes (\\, \", \n, \t, \r, \xNN),
+// nunca emitido cru. Apresentação do dump (DEC-50): não promete que o REPL
+// aceite a forma citada. O mesmo esquema é reusado por serialize_expression e
+// por format(MatchResult) — este arquivo não mantém cópia da regra.
+void dump_name(std::string_view name, Buffer& out) { out.view(text::escape_name(name)); }
 
 void view_arity_rejection(NodeIdentity type, std::size_t actual, Buffer& out) {
   out.character('<');

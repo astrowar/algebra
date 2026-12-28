@@ -31,6 +31,7 @@
 // replace_part exige índice linear pré-order VÁLIDO e substituto não-nulo: fora disso é entrada
 // inválida → reject(). Nada lança exceção próprio: toda falta vira reject()/ausência (C1/D8/D17).
 #include "internal/iterate.hpp"   // núcleo de ponto fixo compartilhado com composition
+#include "internal/text.hpp"      // [L-CORE-DEC] text::escape_name: esquema único de nomes
 #include "internal/walk.hpp"
 
 #include "symmath/core/complexity.hpp"  // [MEM-BUDGET] estimate_footprint da cobrança pré-alocação
@@ -1001,7 +1002,9 @@ std::string format(const MatchResult& result) {
   const auto bindings = result.bindings();
   for (std::size_t index = 0; index < bindings.size(); ++index) {
     if (index) out += ",";
-    out += std::string_view(bindings[index].first.text());
+    // [L-CORE-DEC] Nome de ligação via text::escape_name (grammar-safe verbatim;
+    // demais citado/escapado, nunca cru) — mesmo esquema de format(Expression).
+    out += text::escape_name(bindings[index].first.text());
     out += "->";
     out += format(bindings[index].second);
   }

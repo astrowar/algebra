@@ -4,6 +4,7 @@
 #include "internal/ast_args.hpp"
 #include "internal/node_build.hpp"
 #include "internal/stack_budget.hpp"
+#include "internal/text.hpp"  // [L-CORE-DEC] text::escape_name / decode_escaped_name: esquema único de nomes
 #include "symmath/core/node/node_identity.hpp"
 #include "symmath/core/node_invariants.hpp"
 
@@ -81,7 +82,9 @@ void append_payload(std::string& out, const Expression& expression) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant: {
           const Identifier id = expression.symbol_identity();
-          out += std::string(" s:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+          // [L-CORE-DEC] grammar-safe verbatim (byte-idêntico ao histórico); demais
+          // citados/escapados via text::escape_name (reconstituído no parse).
+          out += std::string(" s:") + (id.generated() ? "G:" : "U:") + text::escape_name(id.text());
           break;
         }
         case AtomicNodeType::Count: break;
@@ -103,7 +106,7 @@ void append_payload(std::string& out, const Expression& expression) {
             out += " f:" + std::to_string(fn_kind_index(expression.fn_kind()));
           else {
             const Identifier id = expression.node()->fn_payload_ref().identity;
-            out += std::string(" c:") + (id.generated() ? "G:" : "U:") + std::string(id.text());
+            out += std::string(" c:") + (id.generated() ? "G:" : "U:") + text::escape_name(id.text());
           }
           break;
         case FunctionalNodeType::Lambda:
@@ -200,6 +203,30 @@ struct Parser {
       ++pos;
     return text.substr(start, pos - start);
   }
+  // Payload de identificador: a forma citada por text::escape_name pode conter
+  // espaços/parênteses, então varre até a aspa não escapada. Sem payload ou
+  // aspa não fechada devolve vazio (rejeitado pelo chamador como payload ausente).
+  std::string_view read_payload() {
+    skip_ws();
+    if (pos >= text.size() || text[pos] == '(') return {};
+    // Forma citada de identificador: prefixo s:/c: + O(U/G) + ':' e só então a aspa.
+    const bool quoted_id = pos + 4 < text.size() &&
+                           (text[pos] == 's' || text[pos] == 'c') && text[pos + 1] == ':' &&
+                           (text[pos + 2] == 'U' || text[pos + 2] == 'G') && text[pos + 3] == ':' &&
+                           text[pos + 4] == '"';
+    if (!quoted_id) return read_token();
+    const std::size_t start = pos;
+    pos += 5;  // abre na aspa
+    while (pos < text.size()) {
+      const char c = text[pos++];
+      if (c == '\\') {
+        if (pos < text.size()) ++pos;  // caractere escapado não fecha a aspa
+        continue;
+      }
+      if (c == '"') return text.substr(start, pos - start);
+    }
+    return {};
+  }
 };
 
 bool parse_decimal_integer(std::string_view text, Integer& out) {
@@ -225,13 +252,24 @@ bool parse_index(std::string_view text, std::size_t& out) {
 
 bool parse_identifier_payload(std::string_view token, Identifier& out) {
   // Formato "s:O:texto" / "c:O:texto", O em {U,G}; texto pode conter ':'.
+  // Texto citado ("...") é decodificado via text::decode_escaped_name — o
+  // inverso de text::escape_name. Forma verbatim legada (sem aspa inicial)
+  // continua aceita; vazio verbatim é recusado (citado "" decodifica e é
+  // recusado depois pela invariante de identidade não-vazia).
   if (token.size() < 4 || token[1] != ':' || (token[2] != 'U' && token[2] != 'G') ||
       token[3] != ':')
     return false;
   const std::string_view body = token.substr(4);
-  if (body.empty()) return false;
-  if (token[2] == 'U' && body.find('#') != std::string_view::npos) return false;
-  out = Identifier(body, token[2] == 'G' ? Identifier::Origin::Generated : Identifier::Origin::User);
+  std::string decoded;
+  std::string_view name = body;
+  if (!body.empty() && body.front() == '"') {
+    if (!text::decode_escaped_name(body, decoded)) return false;
+    name = decoded;
+  } else {
+    if (body.empty()) return false;
+  }
+  if (token[2] == 'U' && name.find('#') != std::string_view::npos) return false;
+  out = Identifier(name, token[2] == 'G' ? Identifier::Origin::Generated : Identifier::Origin::User);
   return true;
 }
 
@@ -270,11 +308,8 @@ std::optional<Expression> parse_node(Parser& parser, int depth = 0) {
   if (!is_constructible_identity(identity)) return std::nullopt;
 
   auto node = new_node(identity);
-  // Payload opcional: token antes de '('.
-  parser.skip_ws();
-  std::string_view payload;
-  if (parser.pos < parser.text.size() && parser.text[parser.pos] != '(')
-    payload = parser.read_token();
+  // Payload opcional: token antes de '(' (citado pode conter delimitadores).
+  std::string_view payload = parser.read_payload();
   // Switch por família -> subtipo, cobrindo todos os itens de cada família;
   // identidade sem payload (default) recusa token não vazio, como antes.
   switch (identity.family) {

@@ -396,6 +396,35 @@ void test_match_impl_unification_phase1() {
   check(small_ok.has_value(), "Phase1: match_flat pequeno ainda casa dentro do orcamento");
 }
 
+// [L-CORE-DEC] format(MatchResult): nome de ligação via text::escape_name —
+// o mesmo esquema de dump_name/format(Expression). Grammar-safe verbatim
+// (byte-idêntico); demais citado/escapado, nunca cru (antes, {x y->a} / {x"y->a}
+// eram ambíguos com delimitadores `,`/`->`/`{}`).
+void test_format_match_result_nomes_especiais() {
+  const Pattern f_x = headed(X("f"), {variable(X())});
+  check(format(match_with_bindings(F({A()}), f_x)) == "{x->a}",
+        "L-CORE-DEC: format(MatchResult) com nome grammar-safe verbatim");
+  check(format(match_with_bindings(A(), variable(Identifier{"x y"}))) == "{\"x y\"->a}",
+        "L-CORE-DEC: format(MatchResult) cita nome com espaço");
+  check(format(match_with_bindings(A(), variable(Identifier{"x\"y"}))) == "{\"x\\\"y\"->a}",
+        "L-CORE-DEC: format(MatchResult) escapa aspa no nome de ligação");
+  check(format(match_with_bindings(A(), variable(Identifier{"x\\y"}))) == "{\"x\\\\y\"->a}",
+        "L-CORE-DEC: format(MatchResult) escapa barra invertida no nome de ligação");
+  check(format(match_with_bindings(A(), variable(Identifier{"x,y"}))) == "{\"x,y\"->a}",
+        "L-CORE-DEC: format(MatchResult) cita nome com vírgula (separador)");
+  check(format(match_with_bindings(A(), variable(Identifier{"x->y"}))) == "{\"x->y\"->a}",
+        "L-CORE-DEC: format(MatchResult) cita nome com '->' (delimitador)");
+  check(format(match_with_bindings(A(),
+                                   variable(Identifier{"C#1", Identifier::Origin::Generated}))) ==
+            "{C#1->a}",
+        "L-CORE-DEC: format(MatchResult) mantém sufixo gerado base#contador verbatim");
+  // Valor ligado segue format(Expression) (dump_name): símbolo com espaço citado.
+  check(format(match_with_bindings(symbol("a b"), variable(X()))) == "{x->\"a b\"}",
+        "L-CORE-DEC: format(MatchResult) cita valor com espaço via format(Expression)");
+  check(format(MatchResult::unmatched()) == "<no-match>",
+        "L-CORE-DEC: format(MatchResult) sem casamento segue <no-match>");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -409,6 +438,7 @@ int symmath_suite_engine_patterns() {
   test_replace_all_flat_fallback();
   test_match_flat_nested_ac_atom();
   test_match_impl_unification_phase1();
+  test_format_match_result_nomes_especiais();
   return failures() == 0 ? 0 : 1;
 }
 
