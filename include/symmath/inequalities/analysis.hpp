@@ -255,6 +255,48 @@ struct TrigPiLatticeDecision {
 SYMMATH_API TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(
     const Expression& lhs, const Expression& rhs, const Expression& variable);
 
+// --- L-INEQ residual (b, polynomial): rede pi/2 para sin/cos(g(x)), g polinomio ---
+// decide_strict_inequality_by_pi_lattice_poly(lhs, rhs, variable) decide
+// `lhs < rhs` célula a célula no espaço u = g(x) (não em x): para cada
+// sin/cos(g(x)) com o MESMO polinômio univariado g de grau >= 2, os pontos
+// críticos são u = k*pi/2; dentro de uma célula aberta (k*pi/2, (k+1)*pi/2)
+// cada sin/cos é monótono entre dois múltiplos consecutivos de pi/2, logo
+// seu valor vive num intervalo aberto exato de extremos em {-1,0,1} e a
+// soma de intervalos racionais decide o sinal, pela mesma regra exata do
+// lattice afim. Como sin/cos depende só de u, o veredito vale para todo x
+// com g(x) na célula aberta, seja qual for o ramo de x. `cells` cobre um
+// período de 2*pi em u (4 células); `complete` exige as 4 células decididas
+// E que as 5 equações g(x) = k*pi/2 (k=0..4) sejam decididas por solve()
+// (Complete ou proven_empty); caso contrário `complete=false` com motivo
+// nomeado "trig_lattice_poly_partition_incomplete" (partição não fechada
+// por ausência de prova, nunca por amostragem). Nos pontos críticos u
+// múltiplo de pi/2 a diferença pode ser zero, logo isto também NÃO promove
+// decide_strict_inequality global. Argumentos polinomiais distintos entre
+// termos, grau < 2 ou termo fora da família: recusa nomeada.
+struct TrigPiLatticePolyCell {
+  Rational lower_u_pi;   // u/pi inferior da célula aberta (múltiplo de 1/2)
+  Rational upper_u_pi;   // u/pi superior da célula aberta
+  RelationVerdict verdict = RelationVerdict::Undecided;  // veredito na célula aberta em u
+};
+
+struct TrigPiLatticePolyDecision {
+  std::vector<TrigPiLatticePolyCell> cells;  // 4 células de um período em u=g(x)
+  Rational period_u_pi;                      // 2 => período 2*pi em u; zero quando indecidido
+  std::vector<Expression> critical_points;   // raízes reais coletadas por solve() p/ k=0..4, na ordem de k
+  bool complete = false;                     // 4 células decididas e partição g(x)=k*pi/2 decidida
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Decide `lhs < rhs` por células abertas (k*pi/2, (k+1)*pi/2) em u=g(x) para sin/cos de polinômio univariado comum de grau >= 2, por intervalos exatos.
+ * @param lhs Lado esquerdo da desigualdade estrita.
+ * @param rhs Lado direito da desigualdade estrita.
+ * @param variable Variável univariada do polinômio g.
+ * @return Células de um período em u com veredito aberto; recusa nomeada fora da família polinomial comum.
+ */
+SYMMATH_API TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
+    const Expression& lhs, const Expression& rhs, const Expression& variable);
+
 // --- L-INEQ residual (c): sistemas multi-incógnita AND/OR ---------------------------
 // decide_strict_inequality_system decide um InequalitySystem de átomos
 // ESTRITOS por decisão de cada átomo (prove + soma de quadrados + fatia de

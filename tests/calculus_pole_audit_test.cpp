@@ -766,6 +766,77 @@ void test_dec_fut05_pv_sin_pow_cos_minus_pow() {
         "[L-DEC-FUT-05 explosive] sin^33*cos^-33 without the flag stays PROVEN Divergent");
 }
 
+// [L-DEC-FUT-05 residual p != -q] sin^p*cos^-q (p,q>0, q odd) and the mirror
+// cos^q*sin^-p, reduced LINEARLY by 2 in one exponent (see lattice_f in
+// integrate.cpp): each step adds one boundary term instead of branching,
+// so sin^33*cos^-31 publishes where the lifting recursion hit the work
+// budget. Hand values: F(sin^3/cos) = -log|cos| - sin^2/2 (d/dx: tan - sin*cos
+// = sin^3/cos); F(cos^3/sin) = log|sin| + cos^2/2. The 33/31 leading terms
+// come from the tan^31 / cot^31 single-face bases at the intermediate step.
+void test_dec_fut05_pv_sin_pow_cos_minus_q() {
+  const IntegrationResult sin3_cos_m1 = definite_pv(
+      mul({pow(sin(X()), N(3)), pow(cos(X()), N(-1))}), N(0), rational(8, 5));
+  const Expression f_sin3_hi = make_add({
+      make_mul({N(-1), make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(rational(8, 5))})})}),
+      make_mul({rational(-1, 2), pow(sin(rational(8, 5)), N(2))})});
+  check(status_is(sin3_cos_m1, IntegrationStatus::PrincipalValueOnly) &&
+            sin3_cos_m1.resolved() && equivalent(sin3_cos_m1.value, f_sin3_hi),
+        "[L-DEC-FUT-05 p!=-q] PV(sin^3*cos^-1) = -log|cos(8/5)| - sin^2(8/5)/2 (hand antiderivative)");
+  const Expression f_sin3 = make_add({
+      make_mul({N(-1), make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(X())})})}),
+      make_mul({rational(-1, 2), pow(sin(X()), N(2))})});
+  check(equivalent(differentiate(f_sin3, X()),
+                   make_add({tan(X()), make_mul({N(-1), mul({sin(X()), cos(X())})})})),
+        "[L-DEC-FUT-05 p!=-q] d/dx[-log|cos x| - sin^2(x)/2] = tan(x) - sin(x)cos(x) (= sin^3/cos)");
+  const IntegrationResult cos3_sin_m1 = definite_pv(
+      mul({pow(cos(X()), N(3)), pow(sin(X()), N(-1))}), rational(1, 2), N(4));
+  const auto cos3_f = [](const Expression& at) {
+    return make_add({make_fn(FnKind::Log, {make_fn(FnKind::Abs, {sin(at)})}),
+                     make_mul({rational(1, 2), pow(cos(at), N(2))})});
+  };
+  check(status_is(cos3_sin_m1, IntegrationStatus::PrincipalValueOnly) && cos3_sin_m1.resolved() &&
+            equivalent(cos3_sin_m1.value,
+                       make_add({cos3_f(N(4)), make_mul({N(-1), cos3_f(rational(1, 2))})})),
+        "[L-DEC-FUT-05 p!=-q] PV(cos^3*sin^-1) = [log|sin| + cos^2/2]_{1/2}^4 (hand antiderivative)");
+  const IntegrationResult sin33_cos_m31 = definite_pv(
+      mul({pow(sin(X()), N(33)), pow(cos(X()), N(-31))}), N(0), rational(8, 5));
+  check(status_is(sin33_cos_m31, IntegrationStatus::PrincipalValueOnly) && sin33_cos_m31.resolved(),
+        "[L-DEC-FUT-05 p!=-q] sin^33*cos^-31 on [0,8/5] publishes PrincipalValueOnly (linear reduction)");
+  check(sin33_cos_m31.resolved() &&
+            format(sin33_cos_m31.value).find("pow(tan(8/5),30)") != std::string::npos,
+        "[L-DEC-FUT-05 p!=-q] PV(sin^33*cos^-31) carries the tan^30(8/5) term from the tan^31 base");
+  check(status_is(definite_pv(mul({pow(sin(mul({N(2), X()})), N(33)),
+                                   pow(cos(mul({N(2), X()})), N(-31))}),
+                              N(0), rational(4, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 p!=-q] sin^33(2x)*cos^-31(2x) on [0,4/5] publishes (affine)");
+  const IntegrationResult cos33_sin_m31 = definite_pv(
+      mul({pow(cos(X()), N(33)), pow(sin(X()), N(-31))}), rational(1, 2), N(4));
+  check(status_is(cos33_sin_m31, IntegrationStatus::PrincipalValueOnly) && cos33_sin_m31.resolved(),
+        "[L-DEC-FUT-05 p!=-q] cos^33*sin^-31 on [1/2,4] publishes PrincipalValueOnly (mirror)");
+  check(cos33_sin_m31.resolved() &&
+            format(cos33_sin_m31.value).find("pow(tan(4),-30)") != std::string::npos,
+        "[L-DEC-FUT-05 p!=-q] PV(cos^33*sin^-31) carries the cot^30(4) term from the cot^31 base");
+  // Refusals / true divergences kept.
+  check(status_is(definite_pv(mul({pow(sin(X()), N(33)), pow(cos(X()), N(-32))}), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 p!=-q] sin^33*cos^-32 (even cos order) stays true Divergent");
+  const IntegrationResult non_affine = definite_pv(
+      mul({pow(sin(make_pow(X(), N(2))), N(33)), pow(cos(make_pow(X(), N(2))), N(-31))}),
+      N(0), rational(8, 5));
+  check(non_affine.status == IntegrationStatus::Unevaluated &&
+            non_affine.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 p!=-q] sin^33(x^2)*cos^-31(x^2): non-affine stays a named refusal");
+  const IntegrationResult three_faces = definite_pv(
+      mul({pow(sin(X()), N(33)), pow(cos(X()), N(-31)), pow(sin(X()), N(2))}), N(0), rational(8, 5));
+  check(three_faces.status == IntegrationStatus::Unevaluated &&
+            three_faces.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 p!=-q] three faces stay a named refusal");
+  check(status_is(definite(mul({pow(sin(X()), N(33)), pow(cos(X()), N(-31))}), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 p!=-q] sin^33*cos^-31 without the flag stays PROVEN Divergent");
+}
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -1572,6 +1643,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_product_both_lattices", test_dec_fut05_pv_product_both_lattices);
   scenario("dec_fut05_pv_order33_cap_127", test_dec_fut05_pv_order33_cap_127);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
+  scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

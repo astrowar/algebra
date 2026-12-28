@@ -1681,6 +1681,151 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
   return decision;
 }
 
+// --- [L-INEQ residual (b, polynomial)] Rede pi/2 em u = g(x), g polinomio ---
+// See header: decision is in u-space (one 2*pi period, 4 quadrants), valid for
+// every x with g(x) in the open u-cell. The 5 boundary equations
+// g(x) = k*pi/2 (k=0..4) are decided by solve() (Complete or proven_empty);
+// an undecided boundary leaves the partition incomplete (named reason).
+TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
+    const Expression& lhs, const Expression& rhs, const Expression& variable) {
+  TrigPiLatticePolyDecision decision;
+  if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
+  if (free_ids.empty()) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
+    decision.reason = "trig_lattice_non_univariate";
+    return decision;
+  }
+  struct PolyTrigTerm { FnKind kind = FnKind::None; Rational coeff; };
+  std::vector<PolyTrigTerm> terms;
+  Rational constant{0};
+  bool saw_trig = false;
+  bool bad_term = false;
+  Expression common_g;  // expanded polynomial shared by all trig terms
+  const Expression expanded_diff = expand(difference);
+  std::vector<Expression> diff_terms;
+  if (expanded_diff.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(expanded_diff, identity_of(AlgebraicNodeType::Add), diff_terms);
+  else
+    diff_terms.push_back(expanded_diff);
+  for (const Expression& term : diff_terms) {
+    if (const auto literal = term.try_rational()) {
+      constant = canon_rat_add(constant, *literal);
+      continue;
+    }
+    Expression trig_factor = term;
+    Rational coeff{1};
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      bool found = false;
+      for (const Expression& factor : factors) {
+        if (const auto literal = factor.try_rational())
+          coeff = canon_rat_mul(coeff, *literal);
+        else if (factor.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(factor) == 1 && !found) {
+          trig_factor = factor;
+          found = true;
+        } else {
+          bad_term = true;
+          break;
+        }
+      }
+      if (!found) bad_term = true;
+    } else if (!(term.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (term.fn_kind() == FnKind::Sin || term.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(term) == 1)) {
+      bad_term = true;
+    }
+    if (bad_term) break;
+    const Expression g_expanded = expand(ast_arg_at(trig_factor, 0));
+    if (g_expanded.is_null()) { bad_term = true; break; }
+    if (common_g.is_null())
+      common_g = g_expanded;
+    else if (!expr_equal(common_g, g_expanded)) {
+      decision.reason = "trig_lattice_poly_mixed_arguments";
+      return decision;
+    }
+    saw_trig = true;
+    terms.push_back(PolyTrigTerm{trig_factor.fn_kind(), coeff});
+  }
+  if (bad_term) {
+    decision.reason = "trig_lattice_term_not_supported";
+    return decision;
+  }
+  if (!saw_trig) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  const DegreeResult g_degree = degree(common_g, variable);
+  if (!g_degree.is_polynomial || g_degree.degree < 2) {
+    decision.reason = "trig_lattice_poly_argument_not_polynomial";
+    return decision;
+  }
+  // Partition validation: decide g(x) = k*pi/2 for k=0..4 via solve().
+  // Roots are collected for reporting; the verdict itself uses only the
+  // u-intervals, so a proven-empty boundary (no real root) still closes.
+  for (long long k = 0; k <= 4; ++k) {
+    const Expression pi_term = make_mul({pi(), rational(k, 2)});
+    const Expression equation = make_add({common_g, make_mul({number(-1), pi_term})});
+    SolutionSet roots = solve({cond_equal(equation, number(0))},
+                              std::vector<Expression>{variable}, Assumptions(), SolveOptions());
+    if (roots.failure != FailureKind::None ||
+        (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
+      decision.reason = "trig_lattice_poly_partition_incomplete";
+      return decision;
+    }
+    for (const auto& assignment_set : roots.solutions) {
+      for (const auto& rule : assignment_set) {
+        const Expression value = simplify(rule.to);
+        if (!value.is_null()) decision.critical_points.push_back(value);
+      }
+    }
+  }
+  decision.period_u_pi = Rational{2, 1};
+  auto at_quarter = [](FnKind kind, long long kk) -> long long {
+    const long long r = ((kk % 4) + 4) % 4;
+    if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
+    return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+  };
+  bool all_decided = true;
+  for (long long k = 0; k < 4; ++k) {
+    TrigPiLatticePolyCell cell;
+    cell.lower_u_pi = Rational{k, 2};
+    cell.upper_u_pi = Rational{k + 1, 2};
+    Rational total_lo = constant;
+    Rational total_hi = constant;
+    for (const PolyTrigTerm& term : terms) {
+      const long long v_min = std::min(at_quarter(term.kind, k), at_quarter(term.kind, k + 1));
+      const long long v_max = std::max(at_quarter(term.kind, k), at_quarter(term.kind, k + 1));
+      if (term.coeff.sign() >= 0) {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(term.coeff, Rational{v_min}));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(term.coeff, Rational{v_max}));
+      } else {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(term.coeff, Rational{v_max}));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(term.coeff, Rational{v_min}));
+      }
+    }
+    // Open u-cell: difference lies strictly between total_lo and total_hi.
+    if (!total_lo.is_negative()) cell.verdict = RelationVerdict::True_;
+    else if (total_hi.sign() <= 0) cell.verdict = RelationVerdict::False_;
+    else all_decided = false;
+    decision.cells.push_back(cell);
+  }
+  decision.complete = all_decided;
+  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  return decision;
+}
+
 // --- [L-INEQ residual (c)] Sistemas AND/OR de átomos estritos -------------------------
 StrictInequalitySystemDecision decide_strict_inequality_system(
     const InequalitySystem& system, const Assumptions& assumptions) {

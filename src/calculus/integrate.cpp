@@ -3869,11 +3869,21 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     if (coeff == Rational{-1}) return make_mul({number(-1), factor});
     return make_mul({canon_rat_expr(coeff), factor});
   };
+  // Distribute scaling over an Add so fold_exact can combine like terms
+  // (make_mul(-1, Add) alone is not distributed by fold_exact).
+  const auto scale_distributed = [&](const Rational& coeff, const Expression& expr) -> Expression {
+    if (expr.type() != identity_of(AlgebraicNodeType::Add)) return scale_expr(coeff, expr);
+    std::vector<Expression> scaled;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+      scaled.push_back(scale_expr(coeff, ast_arg_at(expr, i)));
+    return scaled.size() == 1u ? scaled[0] : make_add(scaled);
+  };
   const auto pow_factor = [&](FnKind kind, long long exp, const Rational& at) -> Expression {
     if (exp == 0) return number(1);
     return pow_at(kind, exp, at);
   };
   const auto tan_f = [&](long long order, const Rational& at) -> std::optional<Expression> {
+    if (at.is_zero()) return std::optional<Expression>{number(0)};  // F_tan(0)=0 (cos 0 = 1)
     std::vector<Expression> terms;
     const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
       if (coeff == Rational{1}) terms.push_back(factor);
@@ -3940,8 +3950,8 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
             denom == -1
                 ? make_mul({pow_factor(FnKind::Cos, denom, at), pow_factor(FnKind::Tan, m - 1, at)})
                 : make_mul({pow_factor(FnKind::Sin, m - 1, at), pow_factor(FnKind::Cos, qq + 1, at)});
-        const Expression next = fold_exact(make_add({scale_expr(*coeff_prev, *current),
-                                                     scale_expr(*coeff_bound, boundary)}));
+        const Expression next = fold_exact(make_add({scale_distributed(*coeff_prev, *current),
+                                                     scale_distributed(*coeff_bound, boundary)}));
         if (next.is_null()) return std::nullopt;
         current = next;
       }
@@ -3973,8 +3983,8 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
         if (!coeff_prev || !coeff_bound) return std::nullopt;
         const Expression boundary = make_mul({pow_factor(FnKind::Sin, pp + 1, at),
                                               pow_factor(FnKind::Cos, n - 1, at)});
-        const Expression next = fold_exact(make_add({scale_expr(*coeff_prev, *current),
-                                                     scale_expr(*coeff_bound, boundary)}));
+        const Expression next = fold_exact(make_add({scale_distributed(*coeff_prev, *current),
+                                                     scale_distributed(*coeff_bound, boundary)}));
         if (next.is_null()) return std::nullopt;
         current = next;
       }

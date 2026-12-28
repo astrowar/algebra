@@ -991,9 +991,99 @@ void test_sos_and_prove_wiring() {
   check(sign_of(make_add({x, y}), Assumptions{nonnegative(x), nonnegative(y)}) ==
             Sign::NonNegative,
         "L-INEQ sign_of: x+y sob nonnegative(x), nonnegative(y) => NonNegative");
+  // Completing the square (expanded squares): x^2+2xy+y^2+1 = (x+y)^2+1.
+  const Expression expanded_sq_plus1 =
+      make_add({x2, make_mul({N(2), x, y}), y2, N(1)});
+  check(prove(expanded_sq_plus1, Property::Positive) == TruthValue::True &&
+            prove(expanded_sq_plus1, Property::NonNegative) == TruthValue::True,
+        "L-INEQ completing-square: prove(x^2+2xy+y^2+1, Positive/NonNegative) == True sem hipoteses");
+  check(decide_strict_inequality(N(0), expanded_sq_plus1).verdict == RelationVerdict::True_,
+        "L-INEQ completing-square: 0 < x^2+2xy+y^2+1 True_ sem hipoteses ((x+y)^2+1)");
+  check(decide_non_strict_inequality(N(0), expanded_sq_plus1).verdict == RelationVerdict::True_,
+        "L-INEQ completing-square: 0 <= x^2+2xy+y^2+1 True_ sem hipoteses");
+  check(sign_of(expanded_sq_plus1) == Sign::Positive,
+        "L-INEQ completing-square: sign_of(x^2+2xy+y^2+1) == Positive");
+  // Expanded square without constant: NonNegative, not Positive (zero at x=-y).
+  const Expression expanded_sq =
+      make_add({x2, make_mul({N(2), x, y}), y2});
+  check(prove(expanded_sq, Property::NonNegative) == TruthValue::True &&
+            prove(expanded_sq, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ completing-square: x^2+2xy+y^2 NonNegative, Positive Unknown (zero em x=-y)");
+  check(sign_of(expanded_sq) == Sign::NonNegative,
+        "L-INEQ completing-square: sign_of(x^2+2xy+y^2) == NonNegative");
+  // Shifted / scaled bivariate quadratics through the same completion.
+  check(prove(make_add({x2, make_mul({N(2), x}), N(1)}), Property::NonNegative) == TruthValue::True,
+        "L-INEQ completing-square: x^2+2x+1 NonNegative ((x+1)^2)");
+  check(prove(make_add({make_mul({N(2), x2}), make_mul({N(4), x, y}), make_mul({N(2), y2}), N(1)}),
+              Property::Positive) == TruthValue::True,
+        "L-INEQ completing-square: 2x^2+4xy+2y^2+1 Positive (2(x+y)^2+1)");
+  // Indefinite / negative-Schur forms stay Unknown (no guessed sign).
+  check(prove(make_add({x2, make_mul({N(3), x, y}), y2}), Property::NonNegative) == TruthValue::Unknown &&
+            prove(make_add({x2, make_mul({N(3), x, y}), y2}), Property::Positive) == TruthValue::Unknown,
+        "L-INEQ completing-square: x^2+3xy+y^2 (Schur < 0) Unknown");
+  check(prove(make_add({x2, make_mul({N(-2), x, y}), y2, N(1)}), Property::Positive) == TruthValue::True,
+        "L-INEQ completing-square: x^2-2xy+y^2+1 Positive ((x-y)^2+1)");
   check(sign_of(make_pow(N(0), N(0))) == Sign::Unknown,
         "L-INEQ sign_of: 0^0 continua Unknown apos delegacao");
   check(sign_of(N(0)) == Sign::Zero, "L-INEQ sign_of: 0 continua Zero apos delegacao");
+}
+
+// L-INEQ residual (b, polynomial): pi-lattice em u = g(x), g polinomio.
+void test_decide_strict_inequality_by_pi_lattice_poly() {
+  group("decide_strict_inequality_by_pi_lattice_poly");
+  const Expression x = X();
+  const Expression x2 = make_pow(x, N(2));
+  const auto sin_sq = decide_strict_inequality_by_pi_lattice_poly(sin_of(x2), N(1), x);
+  check(sin_sq.complete && sin_sq.reason == nullptr && sin_sq.period_u_pi == Rational{2, 1} &&
+            sin_sq.cells.size() == 4 && sin_sq.cells[0].lower_u_pi == Rational{0, 1} &&
+            sin_sq.cells[0].upper_u_pi == Rational{1, 2} &&
+            sin_sq.cells[3].upper_u_pi == Rational{2, 1},
+        "L-INEQ poly-pi-lattice: sin(x^2) < 1 completo, periodo 2*pi em u, 4 celulas");
+  check(sin_sq.cells.size() == 4 &&
+            std::all_of(sin_sq.cells.begin(), sin_sq.cells.end(),
+                        [](const TrigPiLatticePolyCell& c) { return c.verdict == RelationVerdict::True_; }),
+        "L-INEQ poly-pi-lattice: sin(x^2) < 1 True_ em TODAS as celulas abertas em u");
+  check(reason_normatized("trig_lattice_poly_partition_incomplete", FailureKind::NotSupported) &&
+            reason_normatized("trig_lattice_poly_argument_not_polynomial", FailureKind::NotSupported) &&
+            reason_normatized("trig_lattice_poly_mixed_arguments", FailureKind::NotSupported),
+        "L-INEQ poly-pi-lattice: literais normatizados (Inequalities/NotSupported)");
+  const auto cos_sq = decide_strict_inequality_by_pi_lattice_poly(make_fn(FnKind::Cos, {x2}), N(1), x);
+  check(cos_sq.complete && cos_sq.cells.size() == 4 &&
+            std::all_of(cos_sq.cells.begin(), cos_sq.cells.end(),
+                        [](const TrigPiLatticePolyCell& c) { return c.verdict == RelationVerdict::True_; }),
+        "L-INEQ poly-pi-lattice: cos(x^2) < 1 True_ em todas as celulas abertas em u");
+  const auto sin_sq_0 = decide_strict_inequality_by_pi_lattice_poly(sin_of(x2), N(0), x);
+  check(sin_sq_0.complete && sin_sq_0.cells.size() == 4 &&
+            sin_sq_0.cells[0].verdict == RelationVerdict::False_ &&
+            sin_sq_0.cells[1].verdict == RelationVerdict::False_ &&
+            sin_sq_0.cells[2].verdict == RelationVerdict::True_ &&
+            sin_sq_0.cells[3].verdict == RelationVerdict::True_,
+        "L-INEQ poly-pi-lattice: sin(x^2) < 0 False_/False_/True_/True_ por quadrante em u");
+  // g(x) = x^3 (monotonico, grau 3): mesmo padrao de quadrantes em u.
+  const auto sin_cu = decide_strict_inequality_by_pi_lattice_poly(sin_of(make_pow(x, N(3))), N(1), x);
+  check(sin_cu.complete && std::all_of(sin_cu.cells.begin(), sin_cu.cells.end(),
+                        [](const TrigPiLatticePolyCell& c) { return c.verdict == RelationVerdict::True_; }),
+        "L-INEQ poly-pi-lattice: sin(x^3) < 1 True_ em todas as celulas abertas em u");
+  // Soma indecidida em um quadrante: recusa nomeada, complete=false.
+  const auto sum = decide_strict_inequality_by_pi_lattice_poly(
+      make_add({sin_of(x2), make_fn(FnKind::Cos, {x2})}), N(0), x);
+  check(!sum.complete && sum.reason != nullptr &&
+            std::string(sum.reason) == "trig_lattice_cell_not_decided",
+        "L-INEQ poly-pi-lattice: sin(x^2)+cos(x^2) < 0 quadrante indecidido => recusa nomeada");
+  // Argumentos polinomiais distintos: recusa nomeada.
+  check(std::string(decide_strict_inequality_by_pi_lattice_poly(
+            make_add({sin_of(x2), make_fn(FnKind::Cos, {make_pow(x, N(3))})}), N(0), x)
+            .reason) == "trig_lattice_poly_mixed_arguments",
+        "L-INEQ poly-pi-lattice: g distintos (x^2 vs x^3) => 'trig_lattice_poly_mixed_arguments'");
+  // Afim (grau 1) nao pertence a esta camada; sin(x) => nao-polinomial de grau >= 2.
+  check(std::string(decide_strict_inequality_by_pi_lattice_poly(sin_of(x), N(1), x).reason) ==
+            "trig_lattice_poly_argument_not_polynomial",
+        "L-INEQ poly-pi-lattice: sin(x) afim => 'trig_lattice_poly_argument_not_polynomial'");
+  // Argumento nao polinomial: recusa nomeada.
+  check(std::string(decide_strict_inequality_by_pi_lattice_poly(
+            sin_of(make_fn(FnKind::Abs, {x})), N(1), x).reason) ==
+            "trig_lattice_poly_argument_not_polynomial",
+        "L-INEQ poly-pi-lattice: sin(|x|) nao polinomial => recusa nomeada");
 }
 
 static int symmath_suite_inequalities() {
@@ -1026,6 +1116,7 @@ static int symmath_suite_inequalities() {
   test_decide_strict_inequality_by_pi_lattice();
   test_decide_strict_inequality_system();
   test_sos_and_prove_wiring();
+  test_decide_strict_inequality_by_pi_lattice_poly();
   return failures();
 }
 

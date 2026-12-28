@@ -6,6 +6,7 @@
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/constants.hpp"
 
+#include "symmath/algebra/expand.hpp"  // completing-the-square: expand (x+y)^2 etc. before parsing
 #include "symmath/core/trap.hpp"   // [ABSTRACT-S2F] reject() nas fabricas de paridade/periodicidade
 
 #include <algorithm>
@@ -541,8 +542,167 @@ bool is_sos_nonnegative(const Expression& expr) {
   return false;
 }
 
+// --- Completing-the-square for univariate / bivariate quadratics [L-INEQ residual] ---
+// is_sos_nonnegative above is syntactic: x^2+2*x*y+y^2+1 is NOT an Add of
+// square terms. A quadratic a*x^2+b*x*y+c*y^2+d*x+e*y+f is recognised by
+// sequential completion: pivot on x (when a>0) to a*(x+(b*y+d)/2a)^2 plus a
+// quadratic in y alone, then complete that too. The final remainder is
+// rational and exact: >0 => the form is a sum of squares plus a positive
+// constant (Positive), >=0 => NonNegative. A negative Schur complement or
+// remainder, a zero pivot with a surviving linear term, or a non-quadratic /
+// >2-variable form returns None (conservative Unknown upstream, never a
+// guessed sign). The symmetric y-pivot is used when a==0 and c>0.
+enum class QuadCompletion { None, NonNegative, Positive };
+
+QuadCompletion quad_completion(const Expression& expr) {
+  const Expression expanded = expand(expr);
+  if (expanded.is_null()) return QuadCompletion::None;
+  struct QuadCoeffs {
+    std::vector<Expression> symbols;  // at most 2, in first-seen order
+    Rational a{Rational{0}};  // x^2
+    Rational b{Rational{0}};  // x*y
+    Rational c{Rational{0}};  // y^2
+    Rational d{Rational{0}};  // x
+    Rational e{Rational{0}};  // y
+    Rational f{Rational{0}};  // constant
+    std::optional<std::size_t> register_symbol(const Expression& sym) {
+      for (std::size_t i = 0; i < symbols.size(); ++i)
+        if (expr_equal(symbols[i], sym)) return i;
+      if (symbols.size() >= 2u) return std::nullopt;
+      symbols.push_back(sym);
+      return symbols.size() - 1;
+    }
+  };
+  QuadCoeffs qc;
+  std::function<bool(const Expression&)> parse_term = [&](const Expression& term) -> bool {
+    if (const auto lit = term.try_rational()) {
+      qc.f = canon_rat_add(qc.f, *lit);
+      return true;
+    }
+    if (term.type() == identity_of(AtomicNodeType::Symbol)) {
+      const auto idx = qc.register_symbol(term);
+      if (!idx) return false;
+      if (*idx == 0u) qc.d = canon_rat_add(qc.d, Rational{1});
+      else qc.e = canon_rat_add(qc.e, Rational{1});
+      return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Add)) {
+      for (std::size_t i = 0; i < ast_arg_count(term); ++i)
+        if (!parse_term(ast_arg_at(term, i))) return false;
+      return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+      const auto exp = ast_arg_at(term, 1).try_rational();
+      const Expression base = ast_arg_at(term, 0);
+      if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() ||
+          base.type() != identity_of(AtomicNodeType::Symbol)) return false;
+      const long long n = exp->numerator().to_long_long();
+      const auto idx = qc.register_symbol(base);
+      if (!idx) return false;
+      if (n == 1) {
+        if (*idx == 0u) qc.d = canon_rat_add(qc.d, Rational{1});
+        else qc.e = canon_rat_add(qc.e, Rational{1});
+      } else if (n == 2) {
+        if (*idx == 0u) qc.a = canon_rat_add(qc.a, Rational{1});
+        else qc.c = canon_rat_add(qc.c, Rational{1});
+      } else return false;
+      return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      Rational coeff{1};
+      std::array<long long, 2> exps{0, 0};
+      for (const Expression& factor : factors) {
+        if (const auto lit = factor.try_rational()) {
+          coeff = canon_rat_mul(coeff, *lit);
+          continue;
+        }
+        if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
+          const auto idx = qc.register_symbol(factor);
+          if (!idx) return false;
+          exps[*idx] += 1;
+          continue;
+        }
+        if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+          const auto exp = ast_arg_at(factor, 1).try_rational();
+          const Expression base = ast_arg_at(factor, 0);
+          if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() ||
+              base.type() != identity_of(AtomicNodeType::Symbol)) return false;
+          const auto idx = qc.register_symbol(base);
+          if (!idx) return false;
+          exps[*idx] += exp->numerator().to_long_long();
+          continue;
+        }
+        return false;
+      }
+      if (exps[0] > 2 || exps[1] > 2 || exps[0] + exps[1] > 2) return false;
+      if (exps[0] == 0 && exps[1] == 0) qc.f = canon_rat_add(qc.f, coeff);
+      else if (exps[0] == 1 && exps[1] == 0) qc.d = canon_rat_add(qc.d, coeff);
+      else if (exps[0] == 0 && exps[1] == 1) qc.e = canon_rat_add(qc.e, coeff);
+      else if (exps[0] == 2 && exps[1] == 0) qc.a = canon_rat_add(qc.a, coeff);
+      else if (exps[0] == 0 && exps[1] == 2) qc.c = canon_rat_add(qc.c, coeff);
+      else if (exps[0] == 1 && exps[1] == 1) qc.b = canon_rat_add(qc.b, coeff);
+      else return false;
+      return true;
+    }
+    return false;
+  };
+  if (!parse_term(expanded)) return QuadCompletion::None;
+  if (qc.symbols.empty())
+    return qc.f.sign() > 0 ? QuadCompletion::Positive
+                           : (!qc.f.is_negative() ? QuadCompletion::NonNegative : QuadCompletion::None);
+  // Helper for the final one-variable completion: given leading coeff L>0,
+  // linear coeff M and constant N (already shifted by the first pivot), the
+  // remainder after completing L*t^2+M*t+N is N - M^2/(4L).
+  auto finish_one_var = [](const Rational& leading, const Rational& linear,
+                           const Rational& constant) -> QuadCompletion {
+    if (leading.is_zero())
+      return (linear.is_zero() && !constant.is_negative())
+                 ? (constant.sign() > 0 ? QuadCompletion::Positive : QuadCompletion::NonNegative)
+                 : QuadCompletion::None;
+    if (leading.sign() < 0) return QuadCompletion::None;  // indefinite / unbounded below
+    const Rational four_l = canon_rat_mul(Rational{4}, leading);
+    const auto shift = canon_rat_div(canon_rat_mul(linear, linear), four_l);
+    if (!shift) return QuadCompletion::None;
+    const Rational remainder = canon_rat_sub(constant, *shift);
+    return remainder.sign() > 0 ? QuadCompletion::Positive
+                                : (!remainder.is_negative() ? QuadCompletion::NonNegative : QuadCompletion::None);
+  };
+  if (qc.symbols.size() == 1u) {
+    if (qc.a.is_zero()) return finish_one_var(Rational{0}, qc.d, qc.f);  // linear only
+    if (qc.a.sign() < 0) return QuadCompletion::None;
+    return finish_one_var(qc.a, qc.d, qc.f);
+  }
+  // Bivariate: pivot on x when a>0, else on y when c>0.
+  if (qc.a.sign() > 0) {
+    const Rational four_a = canon_rat_mul(Rational{4}, qc.a);
+    const Rational two_a = canon_rat_mul(Rational{2}, qc.a);
+    // c' = c - b^2/(4a) = (4a*c - b^2)/(4a); e' = e - b*d/(2a); f' = f - d^2/(4a)
+    const auto c_prime = canon_rat_div(canon_rat_sub(canon_rat_mul(four_a, qc.c), canon_rat_mul(qc.b, qc.b)), four_a);
+    const auto be = canon_rat_div(canon_rat_mul(qc.b, qc.d), two_a);
+    const auto dd = canon_rat_div(canon_rat_mul(qc.d, qc.d), four_a);
+    if (!c_prime || !be || !dd) return QuadCompletion::None;
+    const Rational e_prime = canon_rat_sub(qc.e, *be);
+    const Rational f_prime = canon_rat_sub(qc.f, *dd);
+    return finish_one_var(*c_prime, e_prime, f_prime);
+  }
+  if (qc.c.sign() > 0) {
+    const Rational four_c = canon_rat_mul(Rational{4}, qc.c);
+    const Rational two_c = canon_rat_mul(Rational{2}, qc.c);
+    // Symmetric y-pivot: a' = a - b^2/(4c); d' = d - b*e/(2c); f' = f - e^2/(4c)
+    const auto a_prime = canon_rat_div(canon_rat_sub(canon_rat_mul(four_c, qc.a), canon_rat_mul(qc.b, qc.b)), four_c);
+    const auto be = canon_rat_div(canon_rat_mul(qc.b, qc.e), two_c);
+    const auto ee = canon_rat_div(canon_rat_mul(qc.e, qc.e), four_c);
+    if (!a_prime || !be || !ee) return QuadCompletion::None;
+    const Rational d_prime = canon_rat_sub(qc.d, *be);
+    const Rational f_prime = canon_rat_sub(qc.f, *ee);
+    return finish_one_var(*a_prime, d_prime, f_prime);
+  }
+  return QuadCompletion::None;  // a,c <= 0: no positive pivot (b*x*y alone is unbounded below)
+}
+
 // NonPositive via declared predicates: negative(x) (kind or less(x,0)) implies
-// x <= 0, and less(x, c) with rational c <= 0 does too.
 bool has_nonpositive_assumption(const Expression& expr, const Assumptions& assumptions) {
   if (assumptions.has_negative(expr)) return true;
   for (const auto& a : assumptions.items()) {
@@ -635,6 +795,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
           if (diff_a.is_zero() && diff_b.is_zero() && diff_c.sign() > 0) return TruthValue::True;
         }
       }
+      if (quad_completion(expr) == QuadCompletion::Positive) return TruthValue::True;
       const Interval iv = interval_of(expr, assumptions);
       if (interval_above_zero(iv)) return TruthValue::True;
       if (iv.hi && (rat_neg(*iv.hi) || iv.hi->is_zero())) return TruthValue::False;
@@ -672,6 +833,9 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // SOS certificate: squares of polynomials, scaled squares, and Add
       // of such terms (x^2+y^2, (x+y)^2+1). x^2-y^2 is refused here.
       if (is_sos_nonnegative(expr)) return TruthValue::True;
+      // Completing the square: expanded squares (x^2+2xy+y^2) and general
+      // univariate/bivariate quadratics with non-negative remainder.
+      if (quad_completion(expr) != QuadCompletion::None) return TruthValue::True;
       // Sum of NonNegative terms (generalises SOS to exp/abs/sin^2 terms).
       if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
         bool all_nn = true;
