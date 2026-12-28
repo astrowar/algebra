@@ -147,7 +147,7 @@ elseif(SMU_MODE STREQUAL "c_mode")
   execute_process(COMMAND "${SMU_ADAPTER_EXE}" -c "lim(1/x,x,0)"
                   OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE rc)
   check_rc("${rc}" 0 "-c absent")
-  check_contains(out "ausente" "-c absent")
+  check_contains(out "<exists> complex-infinity" "-c absent")  # lim(1/x) bilateral: C-F01 publica complex-infinity (nao "ausente")
 
 elseif(SMU_MODE STREQUAL "script")
   file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/adapter_script.in" "2+2\n")

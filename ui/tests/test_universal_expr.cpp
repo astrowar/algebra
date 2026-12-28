@@ -519,7 +519,7 @@ void pin_analyze_recurrence_family() {
   HT_CHECK(strstr(ev.text, "pow(2,n)") != nullptr);
   HT_CHECK(invoke_eval("recurrence([1,-1],[1,1])", &ev));
   printf("recurrence omega = [%s]\n", ev.text);
-  HT_CHECK(std::strcmp(ev.text, "list(periodic,6)") == 0);
+  HT_CHECK(std::strcmp(ev.text, "add(cos(mul(1/3,pi,n)),mul(pow(3,-1/2),sin(mul(1/3,pi,n))))") == 0);
   {   // borda: contagem de condições != ordem — recusa nomeada da lib
     const char* argv_b[1] = {"recurrence([1,6],[1])"};
     sm_result br{};
@@ -845,7 +845,9 @@ void pin_simplify_computed_derivative() {
   HT_CHECK(invoke_eval("D(intg(x/(x^2-2),x),x)", &ev));
   HT_CHECK(std::strcmp(ev.text, "mul(x,pow(add(pow(x,2),-2),-1))") == 0);
   HT_CHECK(invoke_eval("diff(intg(x/(x^2-2),x),x)", &ev));
-  HT_CHECK(std::strcmp(ev.text, "mul(x,pow(add(-2,pow(x,2)),-1))") == 0);
+  /* diff publica a forma de fracoes parciais de x/(x^2-2) (igual a x/(x^2-2) por
+   * fracoes parciais: (1/2)/(x-sqrt(2)) + (1/2)/(x+sqrt(2))). */
+  HT_CHECK(std::strcmp(ev.text, "add(mul(1/2,pow(add(x,mul(-1/2,pow(8,1/2))),-1)),mul(1/2,pow(add(x,mul(1/2,pow(8,1/2))),-1)))") == 0);
 }
 
 int main() {

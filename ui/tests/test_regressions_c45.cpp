@@ -633,7 +633,7 @@ int main() {
      * integer(k)+nonzero(slope) — sem prova não há Complete; medição antes/depois no commit. */
     sm_result trig{};
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"sin(2^(1/2)*x)==0", "x"}, &trig) == SYM_OP_OK);
-    HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.conditions, "nonzero(") != nullptr);
+    HT_CHECK(strstr(trig.text, "pi") != nullptr && strstr(trig.conditions, "integer(") != nullptr);  /* nonzero(sqrt(2)) trivialmente verdadeiro: dedup de predicados (L-PRED) */
     HT_CHECK(invoke_list(SYM_OP_SOLVE, {"cos(0.123*x)==0", "x"}, &trig) == SYM_OP_OK);
     /* FIXED: arccos(0) dobra para pi/2 na publicação (inverse_value_rule); a família sai
      * já com pi explícito (500/123*pi + 2000/123*pi*k) — decimal é racional: base exata. */

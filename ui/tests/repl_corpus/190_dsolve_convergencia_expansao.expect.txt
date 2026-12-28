@@ -1,3 +1,9 @@
-dsolve(D(D(y,x)*x,x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(x*D(y,x,2)+D(y,x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(x*D(y,x,2)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+dsolve(D(D(y,x)*x,x)+1==0,y)[exato] <cauchy-euler> log(abs(x)) * C2 - x + C1
+condicoes:
+nonzero(x)
+dsolve(x*D(y,x,2)+D(y,x)+1==0,y)[exato] <cauchy-euler> log(abs(x)) * C2 - x + C1
+condicoes:
+nonzero(x)
+dsolve(x*D(y,x,2)+1==0,y)[exato] <cauchy-euler> C2 * x - log(abs(x)) * x + C1
+condicoes:
+nonzero(x)

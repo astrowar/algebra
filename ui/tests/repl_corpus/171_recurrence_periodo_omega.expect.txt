@@ -1,2 +1,2 @@
-recurrence([1,-1],[1,1])[exato] list(periodic,6)
+recurrence([1,-1],[1,1])[exato] cos(1/3 * pi * n) + 3^(-1/2) * sin(1/3 * pi * n)
 q[exato] q

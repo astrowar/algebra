@@ -270,7 +270,7 @@ static int run_selftest(void) {
   int failed = 0;
 static probe probes[] = {
   {"[exato]", false},      /* eval rotulado exato */
-  {"ausente", false},      /* ausencia nomeada (lim 1/x em 0: does-not-exist) */
+  {"<exists> complex-infinity", false},  /* lim(1/x) em 0 bilateral: polo impar -> infinito complexo [C-F01] */
   {"recusado: operacao nao suportada", false}, /* recusa honesta do motor */
   {"<decidido>", false},   /* equivalencia rotulada */
   {"erro[sintaxe] coluna 3", false},

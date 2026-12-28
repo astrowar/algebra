@@ -1578,6 +1578,14 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
       if (inner.status == LimitStatus::Exists && inner.value && is_extended(*inner.value)) {
         const ExtendedKind inner_kind = extended_kind_of(*inner.value);
         if (expression.fn_kind() == FnKind::Exp) {
+          // [BUGFIX] u -> complex-infinity (laterais divergem em +-inf, ex. 1/x em 0
+          // bilateral) ou Indeterminate: exp(u) nao tem limite -- DoesNotExist, nunca 0.
+          if (inner_kind == ExtendedKind::ComplexInfinity ||
+              inner_kind == ExtendedKind::Indeterminate) {
+            PointResult decided;
+            decided.status = LimitStatus::DoesNotExist;
+            return decided;
+          }
           PointResult decided;
           decided.status = LimitStatus::Exists;
           decided.value = inner_kind == ExtendedKind::PosInfinity ? positive_infinity()

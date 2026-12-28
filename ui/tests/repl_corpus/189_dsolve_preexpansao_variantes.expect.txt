@@ -1,6 +1,12 @@
 dsolve(D(D(k*y,x),x)+1==0,y)[exato] <direct> -1/2 * k^(-1) * x^2 + C1 + C2 * x
 condicoes:
 nonzero(k)
-dsolve(D(D(y,x)*x,x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(D(x*D(y,x),x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
-dsolve(D(D(D(y,x)*x,x),x)+1==0,y)recusado: operacao nao suportada pelo motor <coefficient_unsupported_form>
+dsolve(D(D(y,x)*x,x)+1==0,y)[exato] <cauchy-euler> log(abs(x)) * C2 - x + C1
+condicoes:
+nonzero(x)
+dsolve(D(x*D(y,x),x)+1==0,y)[exato] <cauchy-euler> log(abs(x)) * C2 - x + C1
+condicoes:
+nonzero(x)
+dsolve(D(D(D(y,x)*x,x),x)+1==0,y)[exato] <cauchy-euler> -1/4 * x^2 + C3 * x + log(abs(x)) * C2 + C1
+condicoes:
+nonzero(x)
