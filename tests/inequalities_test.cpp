@@ -1205,6 +1205,86 @@ void test_gram_sos_univariate_degree_le_8() {
         "L-INEQ Gram SOS degree 8: x^8-2x^4-1 stays Undecided");
 }
 
+// L-INEQ residual (trivariate SOS, degree <= 4): Gram over the basis
+// [1, x, y, z, x^2, xy, xz, y^2, yz, z^2] (degree 4) / [1, x, y, z]
+// (degree 2), exact over Q. The cross-term pin (x+y+z)^2+1 has a singular
+// PSD Gram diag(1, J_3), so Positive goes through the kernel test (no
+// kernel vector with nonzero first component), not through all minors > 0.
+// x^2-y^2-z^2 is indefinite and must stay Undecided; odd-degree and
+// degree > 4 trivariate forms are outside the slice and stay Undecided.
+void test_gram_sos_trivariate_degree_le_4() {
+  group("gram_sos_trivariate_degree_le_4");
+  const Expression x = X();
+  const Expression y = Y();
+  const Expression z = symbol("z");
+  const Expression x2 = make_pow(x, N(2));
+  const Expression y2 = make_pow(y, N(2));
+  const Expression z2 = make_pow(z, N(2));
+  const Expression sum_plus_one = make_add({x2, y2, z2, N(1)});  // x^2+y^2+z^2+1
+  check(prove(sum_plus_one, Property::Positive) == TruthValue::True &&
+            prove(sum_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: x^2+y^2+z^2+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(sum_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS trivariate: 0 < x^2+y^2+z^2+1 True_, sign Positive");
+  const Expression cross_plus_one = make_add({x2, y2, z2, make_mul({N(2), x, y}),
+                                              make_mul({N(2), y, z}), make_mul({N(2), z, x}), N(1)});
+  check(prove(cross_plus_one, Property::Positive) == TruthValue::True &&
+            prove(cross_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: (x+y+z)^2+1 Positive/NonNegative (singular PSD Gram)");
+  check(decide_strict_inequality(N(0), cross_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(cross_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS trivariate: 0 < (x+y+z)^2+1 True_, sign Positive");
+  const Expression quartic = make_add({make_pow(x, N(4)), make_pow(y, N(4)), make_pow(z, N(4)),
+                                       make_mul({N(2), x2, y2}), make_mul({N(2), x2, z2}),
+                                       make_mul({N(2), y2, z2})});  // (x^2+y^2+z^2)^2
+  check(prove(quartic, Property::NonNegative) == TruthValue::True &&
+            prove(quartic, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS trivariate: (x^2+y^2+z^2)^2 NonNegative, Positive Unknown (zero at 0)");
+  check(decide_non_strict_inequality(N(0), quartic).verdict == RelationVerdict::True_ &&
+            sign_of(quartic) == Sign::NonNegative,
+        "L-INEQ Gram SOS trivariate: 0 <= (x^2+y^2+z^2)^2 True_, sign NonNegative");
+  const Expression diff = make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2})});  // x^2-y^2-z^2
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown &&
+            sign_of(diff) == Sign::Unknown,
+        "L-INEQ Gram SOS trivariate: x^2-y^2-z^2 stays Undecided");
+  check(decide_non_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS trivariate: 0 <= / 0 < x^2-y^2-z^2 stay Undecided");
+  const Expression odd = make_add({make_pow(x, N(3)), y2, z2, N(1)});  // degree 3
+  check(prove(odd, Property::NonNegative) == TruthValue::Unknown &&
+            prove(odd, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS trivariate: odd degree x^3+y^2+z^2+1 stays Undecided");
+  const Expression degree6 = make_add({make_pow(x, N(6)), make_mul({N(-1), make_pow(y, N(6))}),
+                                       make_mul({N(-1), make_pow(z, N(6))}), N(1)});  // degree 6, indefinite
+  check(prove(degree6, Property::NonNegative) == TruthValue::Unknown &&
+            prove(degree6, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS trivariate: degree > 4 (x^6-y^6-z^6+1) stays Undecided");
+  // Degree-4 quartics closing at the particular (free = 0) Gram.
+  const Expression x4 = make_pow(x, N(4));
+  const Expression y4 = make_pow(y, N(4));
+  const Expression z4 = make_pow(z, N(4));
+  check(prove(make_add({x4, y4, z4, N(1)}), Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: x^4+y^4+z^4+1 Positive (PSD + kernel test)");
+  check(prove(make_add({x4, y4, z4, make_mul({N(2), x2, y2}), make_mul({N(2), x2, z2}),
+                        make_mul({N(2), y2, z2}), N(1)}), Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: (x^2+y^2+z^2)^2+1 Positive (PSD + kernel test)");
+  check(prove(make_add({x4, y4, z4, make_mul({N(-2), x2, y2}), make_mul({N(-2), y2, z2}),
+                        make_mul({N(-2), z2, x2})}), Property::NonNegative) == TruthValue::Unknown,
+        "L-INEQ Gram SOS trivariate: x^4+y^4+z^4-2x^2y^2-2y^2z^2-2z^2x^2 stays Undecided");
+  check(prove(make_add({x4, y4, z4, make_mul({N(-1), x2, y2}), make_mul({N(-1), y2, z2}),
+                        make_mul({N(-1), z2, x2})}), Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: x^4+y^4+z^4-x^2y^2-y^2z^2-z^2x^2 NonNegative");
+  check(prove(make_add({x4, make_mul({N(-2), x2, y2}), y4, z4}), Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS trivariate: (x^2-y^2)^2+z^4 NonNegative");
+  const Expression four_vars = make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2}),
+                                         make_mul({N(-1), make_pow(symbol("w"), N(2))})});  // x^2-y^2-z^2-w^2
+  check(prove(four_vars, Property::NonNegative) == TruthValue::Unknown &&
+            prove(four_vars, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS trivariate: 4 variables (x^2-y^2-z^2-w^2) stay Undecided");
+}
+
 // L-INEQ residual (b, polynomial): pi-lattice em u = g(x), g polinomio.
 void test_decide_strict_inequality_by_pi_lattice_poly() {
   group("decide_strict_inequality_by_pi_lattice_poly");
@@ -1351,6 +1431,7 @@ static int symmath_suite_inequalities() {
   test_gram_sos_univariate_degree_le_6();
   test_gram_sos_bivariate_degree_le_4();
   test_gram_sos_univariate_degree_le_8();
+  test_gram_sos_trivariate_degree_le_4();
   test_decide_strict_inequality_by_pi_lattice_poly();
   test_decide_strict_inequality_by_pi_lattice_poly_mixed();
   return failures();
