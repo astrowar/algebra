@@ -359,6 +359,26 @@ std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_ou
 Advance shrink_after_pole(WalkState& walk, const Rational& step);
 
 /**
+ * @details Executa um passo puro de RK4 a partir de (t, state) com o passo dado, sem tocar
+ * na marcha. É a mesma computação que `advance_once` sempre fez; extraída para a bisseção de
+ * eventos re-integrar o passo a partir do seu início com passo reduzido e o mesmo método.
+ * @return true com próximo estado e reta direita (k4); false para qualquer amostra não finita.
+ */
+bool rk4_one_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& state,
+                  const Rational& step, double h, long long digits, std::vector<double>& next,
+                  std::vector<double>& right_slope) {
+  const auto stages = rk4_stages(shape, t, state, step, h, digits);
+  if (!stages.ok) return false;
+  next = state;
+  for (std::size_t component = 0; component < next.size(); ++component)
+    next[component] +=
+        h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
+                   2.0 * stages.k3[component] + stages.k4[component]);
+  right_slope = stages.k4;
+  return true;
+}
+
+/**
  * @details Executa um passo RK4 sobre o estado completo, usando o passo efetivo aparado ao alvo.
  * @return Advance indicando conclusão, encolhimento ou parada.
  */
@@ -366,19 +386,17 @@ Advance advance_once(WalkState& walk, const CoupledShape& shape) {
   Rational step = walk.step;
   const auto converted = dp_effective_step(walk, step);
   if (!converted || *converted == 0.0) return Advance::Stalled;
-  const auto stages = rk4_stages(shape, walk.current, walk.state, step, *converted, walk.digits);
-  if (!stages.ok) return shrink_after_pole(walk, step);
-  const double h = *converted;
-  for (std::size_t component = 0; component < walk.state.size(); ++component)
-    walk.state[component] +=
-        h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
-                   2.0 * stages.k3[component] + stages.k4[component]);
+  std::vector<double> next, right_slope;
+  if (!rk4_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, next,
+                    right_slope))
+    return shrink_after_pole(walk, step);
+  walk.state = next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, stages.k4, walk.digits);   // EDO-004: k4 é a reta no nó direito
+  append_slope(*walk.interpolant, right_slope, walk.digits);   // EDO-004: k4 é a reta no nó direito
   walk.steps++;
   return Advance::Done;
 }
@@ -457,13 +475,151 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
   return true;
 }
 
+// ============ [L-ODE-NUM/WHEN-EVENT] Detecção de eventos nos métodos FIXOS ============
+// Só RK4 clássico (Auto/ExplicitRungeKutta) e Euler/Heun/RK2/RK3: o bracket é o passo fixo
+// já dado e a bisseção re-integra a partir do início desse passo com o MESMO método
+// (`rk4_one_step`/`low_order_one_step`, passo reduzido). Sem `event_function` o laço abaixo
+// é o laço histórico (advance + teto de passos) e `events` sai vazio.
+// Declarações adiantadas: as tabelas de baixa ordem vivem na seção seguinte a esta.
+enum class LowOrderMethod;
+int low_order_stages(LowOrderMethod method);
+bool low_order_one_step(const CoupledShape& shape, const Rational& t,
+                        const std::vector<double>& state, const Rational& step, double h,
+                        long long digits, LowOrderMethod method, std::vector<double>& next,
+                        std::vector<double>& right_slope);
+Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMethod method);
+constexpr int kEventBisectionMaxIterations = 60;   // teto da bisseção; 2^-60 << 1e-10 (padrão)
+
+enum class FixedStepKind { Rk4, LowOrder };
+
 /**
- * @details Integra o sistema por RK4 clássico com passo fixo aparado ao alvo.
- * @return OdeSolution com ramos, status, alcance, passos e avaliações.
+ * @details Despacha um passo puro para o método fixo da marcha (RK4 ou baixa ordem).
+ * @return true com próximo estado e reta direita; false para amostra não finita.
  */
-OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, const OdeRange& range,
-                    const OdeOptions& options) {
+bool fixed_one_step(FixedStepKind kind, LowOrderMethod method, const CoupledShape& shape,
+                    const Rational& t, const std::vector<double>& state, const Rational& step,
+                    double h, long long digits, std::vector<double>& next,
+                    std::vector<double>& right_slope) {
+  if (kind == FixedStepKind::Rk4)
+    return rk4_one_step(shape, t, state, step, h, digits, next, right_slope);
+  return low_order_one_step(shape, t, state, step, h, digits, method, next, right_slope);
+}
+
+/**
+ * @details Amostra g(t, estado) com a mesma substituição estrutural das retas (variável e
+ * custom_functions dos estados por valores racionais digitalizados).
+ * @return Valor em double, ou std::nullopt para amostra ausente/não finita (sem palpite).
+ */
+std::optional<double> sample_event(const CoupledShape& shape, const Expression& event,
+                                   const Rational& t, const std::vector<double>& state,
+                                   long long digits) {
+  std::vector<std::pair<Identifier, Expression>> replacements;
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    const auto value = rational_of_double(state[component], digits);
+    if (!value) return std::nullopt;
+    replacements.emplace_back(shape.ids[component], canon_rat_expr(*value));
+  }
+  const auto substituted =
+      subst_symbol_state(event, shape.variable.symbol_identity(), canon_rat_expr(t), replacements);
+  const auto sampled = sample_double(substituted, Expression(), Rational(0));
+  if (!sampled || !std::isfinite(*sampled)) return std::nullopt;
+  return *sampled;
+}
+
+/**
+ * @details Constrói um evento publicado com o estado digitalizado como os nós (Unknown).
+ * @return OdeEventHit com tempo, estado e valor g amostrado.
+ */
+OdeEventHit make_event_hit(const Rational& t, const std::vector<double>& state, double value,
+                           long long digits) {
+  OdeEventHit hit;
+  hit.time = t;
+  hit.value = value;
+  for (const double component : state) {
+    const auto value_rational = rational_of_double(component, digits);
+    hit.state.push_back(Approximation{value_rational.value_or(Rational()),
+                                      value_rational ? num_detail::decimal_unit(digits)
+                                                     : Rational(0),
+                                      BoundKind::Unknown});
+  }
+  return hit;
+}
+
+/**
+ * @details Localiza por bisseção um cruzamento já Bracketado (sinais estritos opostos nos
+ * extremos). Cada ponto-médio re-integra a partir do INÍCIO do passo com o mesmo método e
+ * passo reduzido (t_mid - t_start). Para quando a largura do bracket <= `tolerance` (em t)
+ * ou após `kEventBisectionMaxIterations` iterações; publica a ponta com menor |g| amostrada.
+ * Zero exato no ponto-médio é aceito de imediato. Falha de re-integração/amostragem não
+ * adivinha: devolve false sem publicar evento.
+ * @return true quando um evento foi acrescentado a `hits`.
+ */
+bool locate_event_by_bisection(FixedStepKind kind, LowOrderMethod method,
+                               const CoupledShape& shape, const Expression& event,
+                               const Rational& t_start, const std::vector<double>& state_start,
+                               const Rational& t_end, const std::vector<double>& state_end,
+                               double g_start, double g_end, long long digits, double tolerance,
+                               std::vector<OdeEventHit>& hits, long long& bisection_steps) {
+  if (g_start == 0.0 || g_end == 0.0) return false;   // chamador trata zero de nó; aqui só bracket
+  Rational lo_t = t_start, hi_t = t_end;
+  std::vector<double> lo_state = state_start, hi_state = state_end;
+  double lo_g = g_start;
+  Rational best_t = std::fabs(g_start) <= std::fabs(g_end) ? t_start : t_end;
+  std::vector<double> best_state = std::fabs(g_start) <= std::fabs(g_end) ? state_start : state_end;
+  double best_g = std::fabs(g_start) <= std::fabs(g_end) ? g_start : g_end;
+  for (int iteration = 0; iteration < kEventBisectionMaxIterations; ++iteration) {
+    const auto width = num_detail::rational_to_double(detail::rat_sub(hi_t, lo_t));
+    if (!width || std::fabs(*width) <= tolerance) break;
+    const auto mid = canon_rat_div(canon_rat_add(lo_t, hi_t), Rational(2));
+    if (!mid || *mid == lo_t || *mid == hi_t) break;
+    const Rational step = canon_rat_sub(*mid, t_start);
+    const auto h = num_detail::rational_to_double(step);
+    if (!h || *h == 0.0) break;
+    std::vector<double> next, right_slope;
+    if (!fixed_one_step(kind, method, shape, t_start, state_start, step, *h, digits, next,
+                        right_slope))
+      return false;   // re-integração falhou: nunca publicar posição chutada
+    ++bisection_steps;
+    const auto g_mid = sample_event(shape, event, *mid, next, digits);
+    if (!g_mid) return false;   // g não amostrável no ponto-médio: bracket não decidível
+    if (*g_mid == 0.0) {
+      hits.push_back(make_event_hit(*mid, next, 0.0, digits));
+      return true;
+    }
+    if (std::fabs(*g_mid) < std::fabs(best_g)) {
+      best_t = *mid; best_state = next; best_g = *g_mid;
+    }
+    if ((*g_mid < 0.0) == (lo_g < 0.0)) {
+      lo_t = *mid; lo_state = next; lo_g = *g_mid;
+    } else {
+      hi_t = *mid; hi_state = next;
+    }
+  }
+  hits.push_back(make_event_hit(best_t, best_state, best_g, digits));
+  return true;
+}
+
+/**
+ * @details Integra por um método FIXO (RK4 ou baixa ordem) com detecção de evento opcional.
+ * Sem evento: laço histórico. Com evento: g é amostrado na âncora e em cada nó aceito;
+ * zero exato no nó é publicado uma vez (na criação do nó); troca de sinal estrita entre os
+ * extremos do passo vai para `locate_event_by_bisection`; `stop_on_event` para após o passo
+ * que contém o evento (nó do fim publicado). Amostra não-finita de g desliga a detecção só
+ * dos passos adjacentes — sem sinal dos dois lados não há bracket.
+ * @return OdeSolution com a branch, status/alcance/passos/avaliações e `events` (quando há).
+ */
+OdeSolution run_fixed_step(const CoupledShape& shape, const InitialValues& initial,
+                           const OdeRange& range, const OdeOptions& options, FixedStepKind kind,
+                           LowOrderMethod method) {
   OdeSolution solution;
+  if (options.event_function) {
+    if (options.event_function->is_null() || !std::isfinite(options.event_tolerance) ||
+        options.event_tolerance <= 0.0) {
+      solution.status = NumericStatus::NotConverged;
+      solution.failure = FailureKind::InvalidArgument;   // evento malformado: sem branches
+      return solution;
+    }
+  }
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
   WalkState walk;
@@ -472,21 +628,67 @@ OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, con
     solution.failure = FailureKind::InvalidArgument;
     return solution;
   }
-  NumericStatus status = NumericStatus::Converged;
-  while (walk.current != walk.target && walk.steps < walk.step_cap) {
-    if (advance_once(walk, shape) == Advance::Stalled) { status = NumericStatus::StepTooSmall; break; }
+  const bool has_event = options.event_function.has_value();
+  std::vector<OdeEventHit> hits;
+  long long bisection_steps = 0;
+  std::optional<double> prev_g;
+  bool stopped_on_event = false;
+  if (has_event) {
+    const auto g_anchor = sample_event(shape, *options.event_function, walk.current, walk.state,
+                                       walk.digits);
+    if (!g_anchor) {   // g não amostrável na âncora: monitorar seria fingir
+      solution.status = NumericStatus::NotConverged;
+      solution.failure = FailureKind::InvalidArgument;
+      return solution;
+    }
+    prev_g = *g_anchor;
+    if (*g_anchor == 0.0) {
+      hits.push_back(make_event_hit(walk.current, walk.state, 0.0, walk.digits));
+      if (options.stop_on_event) stopped_on_event = true;
+    }
   }
-  if (status == NumericStatus::Converged && walk.current != walk.target)
+  NumericStatus status = NumericStatus::Converged;
+  while (!stopped_on_event && walk.current != walk.target && walk.steps < walk.step_cap) {
+    const Rational t_start = walk.current;
+    const std::vector<double> state_start = walk.state;
+    const Advance advance = kind == FixedStepKind::Rk4 ? advance_once(walk, shape)
+                                                       : advance_low_order(walk, shape, method);
+    if (advance == Advance::Stalled) { status = NumericStatus::StepTooSmall; break; }
+    if (advance != Advance::Done || !has_event || !prev_g) continue;
+    const auto g_end = sample_event(shape, *options.event_function, walk.current, walk.state,
+                                    walk.digits);
+    if (!g_end) { prev_g.reset(); continue; }   // sem sinal do lado direito: sem bracket
+    bool found = false;
+    if (*g_end == 0.0) {
+      hits.push_back(make_event_hit(walk.current, walk.state, 0.0, walk.digits));
+      found = true;
+    } else if (*prev_g != 0.0 && ((*prev_g < 0.0) != (*g_end < 0.0))) {
+      found = locate_event_by_bisection(kind, method, shape, *options.event_function, t_start,
+                                        state_start, walk.current, walk.state, *prev_g, *g_end,
+                                        walk.digits, options.event_tolerance, hits,
+                                        bisection_steps);
+    }
+    prev_g = *g_end;
+    if (found && options.stop_on_event) stopped_on_event = true;
+  }
+  if (status == NumericStatus::Converged && walk.current != walk.target && !stopped_on_event)
     status = NumericStatus::EvaluationLimit;            // teto de passos alcançado
   solution.branches.push_back(interpolant);
   solution.status = status;
   solution.reached = walk.current;
   solution.steps = walk.steps;
-  solution.evaluations = walk.steps * 4 * initial.values.size();
+  const long long stages_per_step =
+      kind == FixedStepKind::Rk4 ? 4 : low_order_stages(method) + 1;   // +1 = reamostragem de borda
+  solution.evaluations = (walk.steps + bisection_steps) * stages_per_step *
+                         static_cast<long long>(initial.values.size());
+  solution.events = std::move(hits);
   solution.failure =
       status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
   return solution;
 }
+
+// `run_rk4` é definido abaixo, na seção de baixa ordem, onde o enumerador LowOrderMethod
+// (passado apenas como placeholder no ramo RK4) já está declarado.
 
 // ============ L-ODE-NUM: explícitos de baixa ordem, passo fixo (Euler/Heun/RK2/RK3) ============
 // Mesmo contrato de `run_rk4`: `prepare_walk` (âncora/passo inicial), `dp_effective_step`
@@ -530,6 +732,59 @@ LowOrderMethod low_order_method_of(OdeMethod method) {
 }
 
 /**
+ * @details Executa um passo puro explícito de baixa ordem a partir de (t, state), sem tocar
+ * na marcha: mesma computação que `advance_low_order` sempre fez (estágios + reamostragem de
+ * borda), extraída para a bisseção de eventos re-integrar com o mesmo método.
+ * @return true com próximo estado e reta direita reamostrada; false para amostra não finita.
+ */
+bool low_order_one_step(const CoupledShape& shape, const Rational& t,
+                        const std::vector<double>& state, const Rational& step, double h,
+                        long long digits, LowOrderMethod method, std::vector<double>& next,
+                        std::vector<double>& right_slope) {
+  const Rational half_h = canon_rat_div(step, Rational(2)).value_or(step);
+  const Rational t_next = canon_rat_add(t, step);
+  const auto k1 = sample_slopes(shape, t, state, digits);
+  if (!k1) return false;
+  switch (method) {
+    case LowOrderMethod::Euler:
+      next = state_plus(state, *k1, h);
+      break;
+    case LowOrderMethod::Heun: {
+      const auto k2 = sample_slopes(shape, t_next, state_plus(state, *k1, h), digits);
+      if (!k2) return false;
+      next.assign(state.size(), 0.0);
+      for (std::size_t component = 0; component < next.size(); ++component)
+        next[component] = state[component] + h / 2.0 * ((*k1)[component] + (*k2)[component]);
+      break;
+    }
+    case LowOrderMethod::RK2: {
+      const auto k2 = sample_slopes(shape, canon_rat_add(t, half_h),
+                                    state_plus(state, *k1, h / 2.0), digits);
+      if (!k2) return false;
+      next = state_plus(state, *k2, h);
+      break;
+    }
+    case LowOrderMethod::RK3: {
+      const auto k2 = sample_slopes(shape, canon_rat_add(t, half_h),
+                                    state_plus(state, *k1, h / 2.0), digits);
+      if (!k2) return false;
+      const auto k3 = sample_slopes(shape, t_next,
+                                    state_plus(state_plus(state, *k1, -h), *k2, 2.0 * h), digits);
+      if (!k3) return false;
+      next.assign(state.size(), 0.0);
+      for (std::size_t component = 0; component < next.size(); ++component)
+        next[component] = state[component] +
+            h / 6.0 * ((*k1)[component] + 4.0 * (*k2)[component] + (*k3)[component]);
+      break;
+    }
+  }
+  const auto right = sample_slopes(shape, t_next, next, digits);
+  if (!right) return false;
+  right_slope = *right;
+  return true;
+}
+
+/**
  * @details Executa um passo explícito de baixa ordem sobre o estado completo.
  * @return Advance indicando conclusão, encolhimento ou parada (mesmo protocolo de advance_once).
  */
@@ -537,55 +792,17 @@ Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMe
   Rational step;
   const auto converted = dp_effective_step(walk, step);
   if (!converted || *converted == 0.0) return Advance::Stalled;
-  const double h = *converted;
-  const Rational half_h = canon_rat_div(step, Rational(2)).value_or(step);
-  const Rational t_next = canon_rat_add(walk.current, step);
-  std::vector<double> next;
-  const auto k1 = sample_slopes(shape, walk.current, walk.state, walk.digits);
-  if (!k1) return shrink_after_pole(walk, step);
-  switch (method) {
-    case LowOrderMethod::Euler:
-      next = state_plus(walk.state, *k1, h);
-      break;
-    case LowOrderMethod::Heun: {
-      const auto k2 = sample_slopes(shape, t_next, state_plus(walk.state, *k1, h), walk.digits);
-      if (!k2) return shrink_after_pole(walk, step);
-      next.assign(walk.state.size(), 0.0);
-      for (std::size_t component = 0; component < next.size(); ++component)
-        next[component] = walk.state[component] + h / 2.0 * ((*k1)[component] + (*k2)[component]);
-      break;
-    }
-    case LowOrderMethod::RK2: {
-      const auto k2 = sample_slopes(shape, canon_rat_add(walk.current, half_h),
-                                    state_plus(walk.state, *k1, h / 2.0), walk.digits);
-      if (!k2) return shrink_after_pole(walk, step);
-      next = state_plus(walk.state, *k2, h);
-      break;
-    }
-    case LowOrderMethod::RK3: {
-      const auto k2 = sample_slopes(shape, canon_rat_add(walk.current, half_h),
-                                    state_plus(walk.state, *k1, h / 2.0), walk.digits);
-      if (!k2) return shrink_after_pole(walk, step);
-      const auto k3 = sample_slopes(shape, t_next,
-                                    state_plus(state_plus(walk.state, *k1, -h), *k2, 2.0 * h),
-                                    walk.digits);
-      if (!k3) return shrink_after_pole(walk, step);
-      next.assign(walk.state.size(), 0.0);
-      for (std::size_t component = 0; component < next.size(); ++component)
-        next[component] = walk.state[component] +
-            h / 6.0 * ((*k1)[component] + 4.0 * (*k2)[component] + (*k3)[component]);
-      break;
-    }
-  }
-  const auto right = sample_slopes(shape, t_next, next, walk.digits);
-  if (!right) return shrink_after_pole(walk, step);
+  std::vector<double> next, right_slope;
+  if (!low_order_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, method,
+                          next, right_slope))
+    return shrink_after_pole(walk, step);
   walk.state = next;
-  walk.current = t_next;
+  walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
-  append_slope(*walk.interpolant, *right, walk.digits);
+  append_slope(*walk.interpolant, right_slope, walk.digits);
   walk.steps++;
   return Advance::Done;
 }
@@ -597,32 +814,17 @@ Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMe
 OdeSolution run_low_order(const CoupledShape& shape, const InitialValues& initial,
                           const OdeRange& range, const OdeOptions& options,
                           LowOrderMethod method) {
-  OdeSolution solution;
-  Interpolant interpolant;
-  interpolant.values.resize(initial.values.size());
-  WalkState walk;
-  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
-    solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
-    solution.failure = FailureKind::InvalidArgument;
-    return solution;
-  }
-  NumericStatus status = NumericStatus::Converged;
-  while (walk.current != walk.target && walk.steps < walk.step_cap) {
-    if (advance_low_order(walk, shape, method) == Advance::Stalled) {
-      status = NumericStatus::StepTooSmall; break;
-    }
-  }
-  if (status == NumericStatus::Converged && walk.current != walk.target)
-    status = NumericStatus::EvaluationLimit;            // teto de passos alcançado
-  solution.branches.push_back(interpolant);
-  solution.status = status;
-  solution.reached = walk.current;
-  solution.steps = walk.steps;
-  solution.evaluations = walk.steps * (low_order_stages(method) + 1) *
-                         static_cast<long long>(initial.values.size());
-  solution.failure =
-      status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
-  return solution;
+  return run_fixed_step(shape, initial, range, options, FixedStepKind::LowOrder, method);
+}
+
+/**
+ * @details Integra o sistema por RK4 clássico com passo fixo aparado ao alvo.
+ * @return OdeSolution com ramos, status, alcance, passos e avaliações.
+ */
+OdeSolution run_rk4(const CoupledShape& shape, const InitialValues& initial, const OdeRange& range,
+                    const OdeOptions& options) {
+  return run_fixed_step(shape, initial, range, options, FixedStepKind::Rk4,
+                        LowOrderMethod::Euler);   // método ignorado no ramo RK4
 }
 
 // ============ L-ODE-NUM/BDF1: Euler implícito (BDF de ordem 1), passo fixo ============
@@ -1759,6 +1961,7 @@ OdeSolution run_second_order_bvp(const OdeSystem& system, const OdeRange& range,
     return solution;
   };
   if (options.difference_order != 0) return invalid();   // ordem discreta não é este contrato
+  if (options.event_function) return invalid();   // WHEN-EVENT é do IVP fixo, não do shooting
   if (options.method != OdeMethod::Auto && options.method != OdeMethod::ExplicitRungeKutta)
     return invalid();
   if (options.slope_bracket_lo.has_value() != options.slope_bracket_hi.has_value())
@@ -1871,6 +2074,12 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && !bdf2 && options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
     return OdeSolution{};   // BDF (multistep)/ImplicitRungeKutta/Extrapolation: sem corpo, ausência
+  // [L-ODE-NUM/WHEN-EVENT] Detecção de eventos só existe nos métodos FIXOS (RK4 / baixa
+  // ordem): com evento declarado em método adaptativo/Adams/BDF, devolver ausência em vez
+  // de integrar sem monitorar (campo prometido e ignorado seria fingir).
+  if (options.event_function && !low_order && options.method != OdeMethod::Auto &&
+      options.method != OdeMethod::ExplicitRungeKutta)
+    return OdeSolution{};
   const auto shape = coupled_shape(system);
   if (!shape) return OdeSolution{};                   // forma fora do escopo: ausência declarada
   const auto initial = read_initial(system, *shape);

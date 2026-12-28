@@ -19,13 +19,16 @@
 //     par complexo em ordem >= 4 segue fora da fatia: nenhuma forma fechada é
 //     inventada, e a PERIODICIDADE (quando existe) é MEDIDA por repetição de pares
 //     na geração exata (ExhaustiveEnumeration — pin Ex 6.10 omega período 6);
-//   * forcante polinomial P(n) (coeficientes exatos em Q, via
-//     ForcingTerm::polynomial_coefficients, base 1) em ordem 1 e 2: particular
-//     por coeficientes indeterminados com ansatz n^m·Q(n) — m = multiplicidade
-//     da raiz 1 na charpoly (ressonância) — somado à forma homogênea, com as
-//     condições iniciais deslocadas pelo particular; ordem >= 3 com forcing
-//     polinomial, base != 1 no canal polinomial e forcing fora da família
-//     c·sⁿ => recusa NOMEADA append-only, jamais silêncio;
+//   * forcante polinomial P(n) e geométrico-polinomial P(n)·sⁿ (coeficientes
+//     exatos em Q, via ForcingTerm::polynomial_coefficients; s = base
+//     racional != 0, != 1 no caso geométrico) em ordem 1 e 2: particular por
+//     coeficientes indeterminados com ansatz n^m·sⁿ·Q(n) — m = multiplicidade
+//     da raiz s na charpoly (ressonância; base 1 é o caso puro, m = mult. de
+//     1) — somado à forma homogênea, com as condições iniciais deslocadas
+//     pelo particular; ordem >= 3 com forcing polinomial, coefficient junto
+//     com polinômio e forcing fora da família c·sⁿ => recusa NOMEADA
+//     append-only, jamais silêncio. s não-racional é inexpressível: base é
+//     Rational por tipo;
 //   * Pitfall do livro (Ex 6.18): as condições iniciais se aplicam à solução COMPLETA
 //     u_n + particular — o sistema linear aqui usa exatamente essa composição.
 // =============================================================================
@@ -49,11 +52,11 @@ namespace symmath {
 ///     aqui). c = 0 equivale a ausência de forcing;
 ///   * `polynomial_coefficients` não vazio (canal polinomial): f(n) = P(n)·sⁿ
 ///     com P(n) = Σ_i polynomial_coefficients[i]·n^i em coeficientes ASCENDENTES
-///     exatos em Q. Nesta fatia só `base == 1` (P(n) puro, sem fator geométrico)
-///     e `coefficient == 0` são aceitos, e somente em ordem 1 e 2 — qualquer
-///     outra combinação (base != 1, p. ex. 2ⁿ via este canal; ordem >= 3) é
-///     recusa nomeada `ForcingUnsupported`, jamais reinterpretada como
-///     polinômio. Polinômio identicamente nulo equivale a ausência de forcing.
+///     exatos em Q. Nesta fatia `coefficient == 0` e somente ordem 1 e 2 são
+///     aceitas; `base == 1` é P(n) puro e `base != 1` (racional, não nula) é
+///     o geométrico-polinomial P(n)·sⁿ. Coefficient junto com polinômio ou
+///     ordem >= 3 é recusa nomeada `ForcingUnsupported`. Polinômio
+///     identicamente nulo equivale a ausência de forcing.
 struct ForcingTerm {
   Rational coefficient;   // c ≠ 0 publicado; c = 0 equivale a ausência de forcing
   Rational base{Rational(1LL)};   // s da parte geométrica sⁿ (1 quando puro constante)
@@ -78,8 +81,9 @@ enum class RecurrenceVerdict {
                                   ///  n^i·r^n não enumeráveis nesta fatia — ausência nomeada
   LinearSystemUndetermined,   ///< sistema das condições indeciso em Q (nunca palpite)
   NonRationalInitialValue,    ///< alguma condição inicial não dobra em Rational exato (recusa)
-  ForcingUnsupported,         ///< forcing polinomial fora da fatia (ordem >= 3, base != 1
-                              ///  no canal polinomial, ou coefficient junto com polinômio)
+  ForcingUnsupported,         ///< forcing polinomial fora da fatia (ordem >= 3 ou
+                              ///  coefficient junto com polinômio; s != 1 já é suportado em
+                              ///  ordem 1 e 2 pelo canal geométrico-polinomial)
 };
 
 /**
@@ -107,7 +111,7 @@ struct RecurrenceSolutionResult {
 };
 
 /**
- * @details Resolve a recorrência linear de coeficientes constantes a_n = Σ cⱼ·a_{n−j} + f(n), com as condições iniciais a₀..a_{k−1} dadas, publicando a forma fechada somente quando verificada por substituição. f(n) é c·sⁿ (canal legado) ou, em ordem 1 e 2, um polinômio P(n) exato em Q por coeficientes indeterminados com deslocamento de ressonância n^m (m = multiplicidade da raiz 1).
+ * @details Resolve a recorrência linear de coeficientes constantes a_n = Σ cⱼ·a_{n−j} + f(n), com as condições iniciais a₀..a_{k−1} dadas, publicando a forma fechada somente quando verificada por substituição. f(n) é c·sⁿ (canal legado) ou, em ordem 1 e 2, um polinômio P(n) exato em Q ou um geométrico-polinomial P(n)·sⁿ com s racional != 1, por coeficientes indeterminados com ansatz n^m·sⁿ·Q(n) (m = multiplicidade da raiz s; base 1 é o polinômio puro).
  * @param spec especificação da recorrência, incluindo coeficientes, forcante e condições iniciais
  * @return resultado com veredito tipado, forma fechada quando fechada e termos gerados exatos para verificação.
  */

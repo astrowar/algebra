@@ -831,6 +831,189 @@ void test_bvp_entrada_invalida() {
         "bracket com só uma ponta => InvalidArgument");
 }
 
+// --- GRUPO 11: eventos nos métodos fixos (L-ODE-NUM/WHEN-EVENT) --------------------------
+// pi/2 e ln 2 truncados a 15-16 casas: erro de truncatura ~1e-16, abaixo do erro global de
+// qualquer grade pinada aqui (h >= 1/20), logo não contamina os comparadores. A bisseção
+// (tolerância padrão 1e-10) só refina o bracket do passo; o erro dominante é o global do
+// método fixo, daí as faixas 1e-3 (RK4) e 1e-2 (RK3) — apertar além disso fingiria precisão.
+const Rational GT_PI_OVER_2(3141592653589793LL, 2000000000000000LL);          // pi/2
+const Rational GT_LN2(6931471805599453LL, 10000000000000000LL);               // ln 2
+
+Expression event_x_zero() {   // componente 0 do oscilador: x(t) = cos t
+  const Expression x = symbol("x");
+  return custom_function(x.symbol_identity(), {X()});
+}
+Expression event_y_minus_half() {   // y(t) - 1/2 para y' = -y: cruzamento em t = ln 2
+  const Expression y = symbol("y");
+  return custom_function(y.symbol_identity(), {X()}) - rational(1, 2);
+}
+OdeOptions event_rk4(long long denom, const Expression& event, bool stop = false) {
+  OdeOptions options;
+  options.method = OdeMethod::ExplicitRungeKutta;
+  options.starting_step = Rational(1, denom);
+  options.event_function = event;
+  options.stop_on_event = stop;
+  return options;
+}
+Rational event_final_value(const OdeSolution& out) {
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), 0, out.reached)).value;
+}
+
+// Por que: x = cos t cruza zero em pi/2. Com h = 1/20 o passo [1.55, 1.60] contém o evento:
+// a bisseção re-integrando a partir de 1.55 com o mesmo RK4 tem de publicar tempo e estado
+// (x ~ 0, y ~ -1) próximos do exato, e a marcha (padrão) CONTINUA até o alvo 2.
+void test_eventos_oscilador_pi_sobre_dois() {
+  const OdeSolution out = n_ode_solve(rotation_system(), OdeRange{number(0), number(2)},
+                                      event_rk4(20, event_x_zero()));
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(2) && out.steps == 40,
+        "evento no oscilador: RK4 converge até x=2 (stop_on_event padrão=false: continua)");
+  check(out.events.size() == 1, "evento no oscilador: exatamente um cruzamento x=0 em [0,2]");
+  if (out.events.size() == 1) {
+    check(absolute_rational_diff(out.events[0].time, GT_PI_OVER_2) < Rational(1, 1000),
+          "evento no oscilador: tempo do evento dentro de 1e-3 de pi/2");
+    check(out.events[0].state.size() == 2 &&
+              absolute_rational_diff(out.events[0].state[0].value, Rational(0)) < Rational(1, 100),
+          "evento no oscilador: estado x no evento dentro de 1/100 de 0");
+    check(absolute_rational_diff(out.events[0].state[1].value, Rational(-1)) < Rational(1, 100),
+          "evento no oscilador: estado y no evento dentro de 1/100 de -1");
+    check(out.events[0].value > -0.001 && out.events[0].value < 0.001,
+          "evento no oscilador: g amostrado no evento próximo de zero");
+  }
+}
+
+// Por que: y = e^-t vale 1/2 em t = ln 2. O evento é g = y - 1/2 (exatidão do evento não
+// vem da bisseção, e sim do RK4 com h = 1/20; a faixa 1e-3 deixa margem ~10x sobre o erro
+// global medido sem admitir um erro de método errado).
+void test_eventos_decaimento_ln_dois() {
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                      event_rk4(20, event_y_minus_half()));
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == 20,
+        "evento em y'=-y: RK4 converge até x=1 em 20 passos");
+  check(out.events.size() == 1, "evento em y'=-y: exatamente um cruzamento y=1/2 em [0,1]");
+  if (out.events.size() == 1) {
+    check(absolute_rational_diff(out.events[0].time, GT_LN2) < Rational(1, 1000),
+          "evento em y'=-y: tempo do evento dentro de 1e-3 de ln 2");
+    check(out.events[0].state.size() == 1 &&
+              absolute_rational_diff(out.events[0].state[0].value, Rational(1, 2)) < Rational(1, 100),
+          "evento em y'=-y: estado no evento dentro de 1/100 de 1/2");
+  }
+}
+
+// Por que: g = y - 2 nunca cruza (y em (0,1], g em (-2,-1]). A lista tem de ser VAZIA e a
+// trajetória byte-idêntica à corrida sem evento: detecção não pode perturbar o método.
+void test_eventos_sem_cruzamento_trajetoria_inalterada() {
+  const Expression y = symbol("y");
+  OdeOptions sem_evento;
+  sem_evento.method = OdeMethod::ExplicitRungeKutta;
+  sem_evento.starting_step = Rational(1, 20);
+  const OdeSolution plain = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                        sem_evento);
+  const OdeSolution com_evento = n_ode_solve(
+      decay_minus_one_system(), OdeRange{number(0), number(1)},
+      event_rk4(20, custom_function(y.symbol_identity(), {X()}) - number(2)));
+  check(com_evento.failure == FailureKind::None && com_evento.status == NumericStatus::Converged &&
+            com_evento.reached == Rational(1) && com_evento.steps == 20,
+        "sem cruzamento: corrida com evento converge como a sem evento");
+  check(com_evento.events.empty() && plain.events.empty(),
+        "sem cruzamento: lista de eventos vazia (com e sem evento declarado)");
+  check(!com_evento.branches.empty() && !plain.branches.empty() &&
+            com_evento.branches.front().nodes == plain.branches.front().nodes &&
+            event_final_value(com_evento) == event_final_value(plain),
+        "sem cruzamento: nós e valor final idênticos à corrida sem evento");
+}
+
+// Por que: stop_on_event=true para após o passo que contém o evento. Com h = 1/10 o passo
+// [3/2, 8/5] contém pi/2: reached deve ser 8/5 (nó do fim do passo) e steps 16, não 20.
+void test_eventos_stop_on_event_para_apos_passo() {
+  const OdeSolution out = n_ode_solve(rotation_system(), OdeRange{number(0), number(2)},
+                                      event_rk4(10, event_x_zero(), true));
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(8, 5) && out.steps == 16,
+        "stop_on_event: para após o passo [3/2, 8/5] que contém pi/2 (reached == 8/5, 16 passos)");
+  check(out.events.size() == 1 &&
+            absolute_rational_diff(out.events[0].time, GT_PI_OVER_2) < Rational(1, 100),
+        "stop_on_event: um evento publicado, tempo dentro de 1/100 de pi/2");
+}
+
+// Por que: g = y - 1 vale zero EXATO na âncora (y(0) = 1). O contrato: registrar uma vez
+// naquele nó (não re-registrar nos passos seguintes, não inventar cruzamento). Com stop,
+// para antes de qualquer passo.
+void test_eventos_zero_exato_no_no() {
+  const Expression y = symbol("y");
+  const Expression evento = custom_function(y.symbol_identity(), {X()}) - number(1);
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                      event_rk4(10, evento));
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.events.size() == 1 && out.events[0].time == Rational(0),
+        "zero exato na âncora: um evento em t=0, registrado uma única vez");
+  if (out.events.size() == 1)
+    check(absolute_rational_diff(out.events[0].state[0].value, Rational(1)) < Rational(1, 100),
+          "zero exato na âncora: estado y=1 no evento");
+  const OdeSolution parado = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                         event_rk4(10, evento, true));
+  check(parado.events.size() == 1 && parado.reached == Rational(0) && parado.steps == 0,
+        "zero exato na âncora com stop_on_event: para sem nenhum passo (reached == 0)");
+}
+
+// Por que: g = (y - 1/2)^2 toca zero em ln 2 sem trocar de sinal. Sem bracket não há
+// bisseção: a lista tem de ficar vazia, mesmo que a trajetória passe pelo zero.
+void test_eventos_toque_sem_cruzamento_nao_adivinha() {
+  const Expression y = symbol("y");
+  const Expression evento = pow(custom_function(y.symbol_identity(), {X()}) - rational(1, 2), 2LL);
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)},
+                                      event_rk4(20, evento));
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.events.empty(),
+        "toque sem cruzamento: (y-1/2)^2 não gera evento (sem troca de sinal, sem palpite)");
+}
+
+// Por que: a detecção não é só RK4: o mesmo gancho cobre os fixos de baixa ordem, e a
+// bisseção re-integra com o MESMO método (RK3). Faixa mais larga (1/100) que a do RK4:
+// erro global de ordem 3 com h = 1/20 é ~100x o de ordem 4.
+void test_eventos_baixa_ordem_rk3() {
+  OdeOptions options;
+  options.method = OdeMethod::RK3;
+  options.starting_step = Rational(1, 20);
+  options.event_function = event_y_minus_half();
+  const OdeSolution out = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.events.size() == 1,
+        "evento RK3: um cruzamento y=1/2 localizado com o mesmo método fixo");
+  if (out.events.size() == 1)
+    check(absolute_rational_diff(out.events[0].time, GT_LN2) < Rational(1, 100),
+          "evento RK3: tempo dentro de 1/100 de ln 2");
+}
+
+// Por que: canal de falha espelhado nos demais métodos: evento nulo ou tolerância <= 0 é
+// InvalidArgument sem branches; evento em método adaptativo (sem corpo de eventos) é
+// ausência NotSupported, nunca integração com o evento silenciosamente ignorado.
+void test_eventos_entrada_invalida_e_metodo_nao_fixo() {
+  OdeOptions nulo;
+  nulo.method = OdeMethod::ExplicitRungeKutta;
+  nulo.starting_step = Rational(1, 10);
+  nulo.event_function = Expression();
+  const OdeSolution out_nulo = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, nulo);
+  check(out_nulo.failure == FailureKind::InvalidArgument && out_nulo.branches.empty() &&
+            out_nulo.events.empty(),
+        "evento nulo => InvalidArgument sem branches nem eventos");
+  OdeOptions tol_ruim = event_rk4(10, event_y_minus_half());
+  tol_ruim.event_tolerance = 0.0;
+  const OdeSolution out_tol = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, tol_ruim);
+  check(out_tol.failure == FailureKind::InvalidArgument && out_tol.branches.empty(),
+        "event_tolerance == 0 => InvalidArgument sem branches");
+  OdeOptions adaptativo;
+  adaptativo.method = OdeMethod::AdaptiveRungeKutta;
+  adaptativo.starting_step = Rational(1, 10);
+  adaptativo.event_function = event_y_minus_half();
+  const OdeSolution out_adapt = n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, adaptativo);
+  check(out_adapt.failure == FailureKind::NotSupported && out_adapt.status == NumericStatus::NotConverged &&
+            out_adapt.branches.empty(),
+        "evento em AdaptiveRungeKutta => NotSupported (sem corpo de eventos), sem integração fingida");
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -865,6 +1048,14 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bvp_linear_solucao_t", test_bvp_linear_solucao_t);
   scenario("bvp_y2_recusa_nomeada", test_bvp_y2_recusa_nomeada);
   scenario("bvp_entrada_invalida", test_bvp_entrada_invalida);
+  scenario("eventos_oscilador_pi_sobre_dois", test_eventos_oscilador_pi_sobre_dois);
+  scenario("eventos_decaimento_ln_dois", test_eventos_decaimento_ln_dois);
+  scenario("eventos_sem_cruzamento_trajetoria_inalterada", test_eventos_sem_cruzamento_trajetoria_inalterada);
+  scenario("eventos_stop_on_event_para_apos_passo", test_eventos_stop_on_event_para_apos_passo);
+  scenario("eventos_zero_exato_no_no", test_eventos_zero_exato_no_no);
+  scenario("eventos_toque_sem_cruzamento_nao_adivinha", test_eventos_toque_sem_cruzamento_nao_adivinha);
+  scenario("eventos_baixa_ordem_rk3", test_eventos_baixa_ordem_rk3);
+  scenario("eventos_entrada_invalida_e_metodo_nao_fixo", test_eventos_entrada_invalida_e_metodo_nao_fixo);
   return report("contrato da face avancada de EDO valido");
 }
 

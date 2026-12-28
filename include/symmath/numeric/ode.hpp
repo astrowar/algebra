@@ -86,6 +86,37 @@ struct OdeOptions : NumericOptions {
   // (EDO-R-MULT): mesma estimativa local escalada, mesmo controlador; sem elas vale a derivada dos
   // dígitos com piso de certificação documentado no .cpp. Os métodos fixos (RK4 clássico, Adams)
   // continuam NÃO prometendo tolerância nenhuma.
+  // [L-ODE-NUM/WHEN-EVENT] Evento opcional, só nos métodos FIXOS da família RK4
+  // (Auto/ExplicitRungeKutta = RK4 clássico e Euler/Heun/RK2/RK3 de baixa ordem).
+  // `event_function` é g(t, estado) na MESMA convenção dos lados direitos: a variável como
+  // Symbol e cada componente como custom_function("y_i", {t}), avaliada numericamente (double)
+  // em cada nó aceito. Ausente => comportamento histórico inalterado. Presente em método
+  // adaptativo/Adams/BDF => ausência estruturada (NotSupported, sem branches), nunca integração
+  // fingida com o evento ignorado. Nula (Expression()) ou `event_tolerance` não-finita/<= 0 com
+  // evento presente => InvalidArgument, sem branches.
+  //   * troca de sinal estrita entre os extremos de um passo => bisseção sobre o passo,
+  //     re-integrando a partir do início do passo com o MESMO método e passo reduzido, até a
+  //     largura do bracket ser <= `event_tolerance` (absoluta, em t, padrão 1e-10) ou 60 iterações;
+  //     o evento publicado é a ponta do bracket final com menor |g| amostrada;
+  //   * g == 0 exato num nó é registrado uma única vez naquele nó; g que toca zero sem trocar
+  //     de sinal (ou amostra não-finita) não gera evento — nunca adivinha;
+  //   * `stop_on_event` = false (padrão): registrar e CONTINUAR até o alvo; true: parar após
+  //     completar o passo que contém o evento (o nó do fim desse passo é publicado e `reached`
+  //     é esse nó; evento no próprio nó âncora para antes de qualquer passo). Parar por evento
+  //     publica status Converged/failure None, como uma marcha intencionalmente encerrada.
+  std::optional<Expression> event_function;
+  bool stop_on_event = false;
+  double event_tolerance = 1e-10;   // largura absoluta máxima do bracket de bisseção, em t
+};
+
+// Um evento localizado pela detecção de eventos (WHEN-EVENT): tempo racional digitalizado
+// (mesma convenção dos nós) e estado na ordem dos unknowns, com rastreio BoundKind::Unknown
+// como os nós da trajetória. `value` é g amostrado no ponto publicado (exato zero num nó;
+// pequeno na ponta do bracket final após a bisseção).
+struct OdeEventHit {
+  Rational time;
+  std::vector<Approximation> state;
+  double value = 0.0;
 };
 
 // Solução aproximada: nós racionais por componente, como InterpolatingFunction, mas com o rastreio do
@@ -118,6 +149,10 @@ struct OdeSolution {
   //     0.0 = NÃO MEDIDO (métodos fixos não têm estimativa local — nada é fabricado aqui).
   NumericOrigin origin = NumericOrigin::MachineApproximation;
   double error_witness = 0.0;
+  // [L-ODE-NUM/WHEN-EVENT] (APPEND-ONLY: novo membro só no FIM). Eventos detectados nos
+  // métodos fixos quando `event_function` foi declarada; vazio quando não há evento declarado
+  // ou nenhum cruzamento/zero nodal foi medido. Não é publicado nos demais métodos.
+  std::vector<OdeEventHit> events;
 
   /**
    * @details Verifica se a solução convergiu sem falha tipada.

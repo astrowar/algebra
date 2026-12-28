@@ -245,16 +245,17 @@ static int symmath_suite_solver_recurrence() {
   });
 
   scenario("forcamento_polinomial_recusas_nomeadas", [&] {
-    // 2^n via o CANAL POLINOMIAL (P=1, base 2): não é polinômio — recusa
-    // nomeada, jamais reinterpretado como forcing polinomial.
+    // 2^n via o CANAL POLINOMIAL (P=1, base 2): já NÃO é recusa — é o
+    // geométrico-polinomial de grau 0 (P(n)=1, s=2), resolvido pelo canal
+    // novo em ordem 1 e 2 (pin dedicado em fibonacci_forcante_geometrico_2n).
     const ForcingTerm exp_via_poly{Rational{}, Rational(2LL),
                                    std::vector<Rational>{Rational(1LL)}};
     const RecurrenceSpec bad_poly{std::vector<Rational>{Rational(1LL), Rational(1LL)},
                                   exp_via_poly, {number(0), number(1)}};
     const RecurrenceSolutionResult rp = solve_linear_recurrence(bad_poly);
-    check(rp.verdict == RecurrenceVerdict::ForcingUnsupported && rp.closed_form.is_null() &&
-              !rp.rule_verified && rp.origin == ProofOrigin::Unverified,
-          "2^n via canal polinomial: ForcingUnsupported nomeado, sem forma fechada");
+    check(rp.verdict == RecurrenceVerdict::Solved && !rp.closed_form.is_null() &&
+              rp.rule_verified && rp.terms_checked >= 14u,
+          "2^n via canal polinomial (P=1, base 2): geométrico-polinomial resolvido");
     check(std::strcmp(recurrence_verdict_name(RecurrenceVerdict::ForcingUnsupported),
                       "forcing_unsupported") == 0,
           "literal 'forcing_unsupported'");
@@ -278,6 +279,211 @@ static int symmath_suite_solver_recurrence() {
     check(r3.verdict == RecurrenceVerdict::ForcingUnsupported && r3.closed_form.is_null() &&
               !r3.rule_verified,
           "ordem 3 + n: ForcingUnsupported (fatia limitada a ordem 1 e 2)");
+  });
+
+  scenario("fibonacci_forcante_geometrico_2n_nao_ressonante", [&] {
+    // a_n = a_{n-1} + a_{n-2} + 2^n, a0=0, a1=1: geométrico-polinomial
+    // P(n)=1, s=2, d=0, no caminho irracional-quadrático (D=5). s=2 não é
+    // raiz de r^2-r-1 (χ(2)=1, m=0): particular 4·2^n, homogêneo deslocado
+    // por -4 e -7. (Antes: recusa via canal polinomial; legado c·s^n segue
+    // recusado neste caminho — ver forcamento_polinomial_recusas_nomeadas.)
+    const ForcingTerm forcing{Rational{}, Rational(2LL),
+                              std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(1LL)},
+                              forcing, {number(0), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "Fibonacci + 2^n resolvido (premissa)");
+    // Verificação direta por substituição n=0..13 é a do motor (rule_verified,
+    // budget ordem+12), com fallback exato em Q(√5) para a forma A·r1^n+B·r2^n
+    // + 4·2^n — simplify puro não dobra pow(5,-1/2) (mesmo limite do pin
+    // fibonacci irracional); n=0..10 abaixo é também a geração exata
+    // hardcoded como oráculo independente.
+    check(r.rule_verified && r.terms_checked >= 14u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "Fibonacci + 2^n: forma verificada por substituicao (n=0..13)");
+    const std::vector<Rational> expected{Rational(0LL), Rational(1LL), Rational(5LL),
+                                         Rational(14LL), Rational(35LL), Rational(81LL),
+                                         Rational(180LL), Rational(389LL), Rational(825LL),
+                                         Rational(1726LL), Rational(3575LL)};
+    bool generation_ok = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; generation_ok && n <= 10u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "Fibonacci + 2^n: geracao exata n=0..10: 0,1,5,14,35,81,180,389,825,1726,3575");
+  });
+
+  scenario("fibonacci_forcante_geometrico_polynomial_n_vezes_2n", [&] {
+    // a_n = a_{n-1} + a_{n-2} + n·2^n, a0=0, a1=1: P(n)=n (d=1), s=2, m=0
+    // (2 não é raiz). Particular Q(n) = -16 + 4n: (4n-16)·2^n.
+    const ForcingTerm forcing{Rational{}, Rational(2LL),
+                              std::vector<Rational>{Rational(0LL), Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(1LL)},
+                              forcing, {number(0), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 14u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "Fibonacci + n·2^n: resolvido e verificado por substituicao (n=0..13)");
+    const std::vector<Rational> expected{Rational(0LL), Rational(1LL), Rational(9LL),
+                                         Rational(34LL), Rational(107LL), Rational(301LL),
+                                         Rational(792LL), Rational(1989LL), Rational(4829LL),
+                                         Rational(11426LL), Rational(26495LL)};
+    bool generation_ok = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; generation_ok && n <= 10u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "Fibonacci + n·2^n: geracao exata n=0..10: 0,1,9,34,107,301,792,1989,4829,11426,26495");
+  });
+
+  scenario("ordem_1_forcante_geometrico_ressonante_2n", [&] {
+    // a_n = 2·a_{n-1} + 2^n, a0=0: charpoly r-2, s=2 é raiz de
+    // multiplicidade m=1 (ressonância) => ansatz n·2^n·Q(n), Q constante:
+    // particular n·2^n, homogêneo deslocado nulo. Forma fechada n·2^n.
+    const ForcingTerm forcing{Rational{}, Rational(2LL),
+                              std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL)}, forcing, {number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 13u,
+          "ordem 1 + 2^n (ressonante): resolvido e verificado");
+    const Expression book = make_mul({symbol("n"), make_pow(number(2), symbol("n"))});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "ordem 1 + 2^n: forma fechada == n·2^n PROVADA");
+    bool all_match = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; all_match && n <= 10u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match, "ordem 1 + 2^n: forma publicada confere n=0..10 por avaliacao exata");
+    check(r.generated_terms.size() > 10u && r.generated_terms[10] == Rational(10240LL),
+          "ordem 1 + 2^n: a_10 = 10·2^10 = 10240 na geracao exata");
+  });
+
+  scenario("ordem_1_forcante_geometrico_polynomial_grau_1_ressonante", [&] {
+    // a_n = 2·a_{n-1} + n·2^n, a0=0: P(n)=n (d=1), s=2 com m=1 => ansatz
+    // n·2^n·(b0 + b1·n); casamento dá Q(n) = (1+n)/2, homogêneo nulo.
+    // Forma fechada: (1/2)·n·(n+1)·2^n.
+    const ForcingTerm forcing{Rational{}, Rational(2LL),
+                              std::vector<Rational>{Rational(0LL), Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL)}, forcing, {number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 13u,
+          "ordem 1 + n·2^n (ressonante, d=1): resolvido e verificado");
+    const Expression book = make_mul({rational(1, 2), symbol("n"),
+                                      make_add({symbol("n"), number(1)}),
+                                      make_pow(number(2), symbol("n"))});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "ordem 1 + n·2^n: forma fechada == (1/2)·n·(n+1)·2^n PROVADA");
+    bool all_match = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; all_match && n <= 10u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match, "ordem 1 + n·2^n: forma publicada confere n=0..10 por avaliacao exata");
+  });
+
+  scenario("ordem_2_forcante_geometrico_raiz_dupla_3n", [&] {
+    // a_n = 6·a_{n-1} - 9·a_{n-2} + 3^n, a0=0, a1=0: charpoly (r-3)^2,
+    // s=3 é raiz de multiplicidade m=2 => ansatz n^2·3^n·Q(n), Q constante
+    // 1/2; homogêneo deslocado dá -1/2·n·3^n. Forma: (1/2)·n·(n-1)·3^n.
+    const ForcingTerm forcing{Rational{}, Rational(3LL),
+                              std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(6LL), Rational(-9LL)},
+                              forcing, {number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 14u,
+          "ordem 2 + 3^n (raiz dupla s=3, m=2): resolvido e verificado");
+    const Expression book = make_mul({rational(1, 2), symbol("n"),
+                                      make_add({symbol("n"), number(-1)}),
+                                      make_pow(number(3), symbol("n"))});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "ordem 2 + 3^n: forma fechada == (1/2)·n·(n-1)·3^n PROVADA");
+    bool all_match = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; all_match && n <= 10u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match, "ordem 2 + 3^n: forma publicada confere n=0..10 por avaliacao exata");
+    check(r.generated_terms.size() > 10u && r.generated_terms[10] == Rational(2657205LL),
+          "ordem 2 + 3^n: a_10 = 2657205 na geracao exata");
+  });
+
+  scenario("par_complexo_forcante_geometrico_2n", [&] {
+    // a_n = a_{n-1} - a_{n-2} + 2^n, a0=0, a1=1: par complexo (D=-3).
+    // s=2 racional não é raiz (m=0): particular (4/3)·2^n, homogêneo polar
+    // deslocado. Verificação exata em Q(√-3) (fallback de campo do motor).
+    const ForcingTerm forcing{Rational{}, Rational(2LL),
+                              std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(-1LL)},
+                              forcing, {number(0), number(1)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "par complexo + 2^n resolvido (premissa)");
+    check(r.rule_verified && r.terms_checked >= 14u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "par complexo + 2^n: forma polar + particular verificada (n=0..13)");
+    check(contains_fn(r.closed_form, FnKind::Cos) && contains_fn(r.closed_form, FnKind::Sin),
+          "par complexo + 2^n: forma fechada tem cos e sin");
+    const std::vector<Rational> expected{Rational(0LL), Rational(1LL), Rational(5LL),
+                                         Rational(12LL), Rational(23LL), Rational(43LL),
+                                         Rational(84LL), Rational(169LL), Rational(341LL),
+                                         Rational(684LL), Rational(1367LL)};
+    bool generation_ok = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; generation_ok && n <= 10u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "par complexo + 2^n: geracao exata n=0..10: 0,1,5,12,23,43,84,169,341,684,1367");
+  });
+
+  scenario("ordem_1_forcante_geometrico_base_fracionaria_meio", [&] {
+    // a_n = a_{n-1} + (1/2)^n, a0=0: s=1/2 fracionário (não raiz de r-1,
+    // m=0): particular -(1/2)^n, homogêneo 1 => 1 - (1/2)^n.
+    const ForcingTerm forcing{Rational{}, Rational(1LL, 2LL),
+                              std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL)}, forcing, {number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 13u,
+          "ordem 1 + (1/2)^n: resolvido e verificado");
+    const Expression book = make_add({number(1),
+                                      make_mul({number(-1), make_pow(rational(1, 2), symbol("n"))})});
+    check(!r.closed_form.is_null() && proved_equal(r.closed_form, book),
+          "ordem 1 + (1/2)^n: forma fechada == 1 - (1/2)^n PROVADA");
+    bool all_match = r.generated_terms.size() > 10u;
+    for (std::size_t n = 0; all_match && n <= 10u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match, "ordem 1 + (1/2)^n: forma publicada confere n=0..10 por avaliacao exata");
+  });
+
+  scenario("forcamento_geometrico_polynomial_recusas_nomeadas", [&] {
+    // Ordem >= 3 com geométrico-polinomial P(n)·s^n (P(n)=n, s=2): fora da
+    // fatia (ordens 1 e 2) — recusa nomeada, sem forma fechada.
+    const ForcingTerm geom_n{Rational{}, Rational(2LL),
+                             std::vector<Rational>{Rational(0LL), Rational(1LL)}};
+    const RecurrenceSpec order3{std::vector<Rational>{Rational(1LL), Rational(1LL),
+                                                      Rational(1LL)},
+                                geom_n, {number(0), number(1), number(2)}};
+    const RecurrenceSolutionResult r3 = solve_linear_recurrence(order3);
+    check(r3.verdict == RecurrenceVerdict::ForcingUnsupported && r3.closed_form.is_null() &&
+              !r3.rule_verified && r3.origin == ProofOrigin::Unverified,
+          "ordem 3 + n·2^n: ForcingUnsupported nomeado, sem forma fechada");
+    check(std::strcmp(recurrence_verdict_name(r3.verdict), "forcing_unsupported") == 0,
+          "ordem 3 + n·2^n: literal 'forcing_unsupported'");
+    // Coefficient junto com polinômio (legado + canal) também recusa nomeado.
+    const ForcingTerm mixed{Rational(1LL), Rational(2LL),
+                            std::vector<Rational>{Rational(1LL)}};
+    const RecurrenceSpec mixed_spec{std::vector<Rational>{Rational(2LL)}, mixed, {number(0)}};
+    const RecurrenceSolutionResult rm = solve_linear_recurrence(mixed_spec);
+    check(rm.verdict == RecurrenceVerdict::ForcingUnsupported && rm.closed_form.is_null(),
+          "coefficient 1 junto com P(n) (base 2): ForcingUnsupported nomeado");
+    // s não-racional: inexpressível por tipo — ForcingTerm::base é Rational,
+    // então sqrt(2) não dobra em Rational e nenhum ForcingTerm pode carregar
+    // s = sqrt(2) para ser aproximado silenciosamente (o adaptador recusa
+    // upstream com recurrence_forcing_not_exact pelo mesmo try_rational).
+    check(!sqrt(number(2)).try_rational().has_value() &&
+              !simplify(sqrt(number(2))).try_rational().has_value(),
+          "s = sqrt(2) nao dobra em Rational: base irracional inexpressivel, sem aproximacao");
   });
 
   scenario("ex_6_10_periodicidade_de_raiz_complexa", [&] {
