@@ -1420,6 +1420,82 @@ Result<Expression> hyperexpand(const Expression& expression) {
   return Result<Expression>(combined);
 }
 
+// [C-F20 hyperexpand 3F2] Sem nó FnKind::Hypergeometric3F2 (append-only),
+// a entrada é por parâmetros: 3F2(a1,a2,a3; b1,b2; z) terminante vira o
+// polinômio Σ (a1)_k (a2)_k (a3)_k / ((b1)_k (b2)_k · k!) · z^k pelo
+// mesmo desenho do caminho terminante de 2F1 acima — recorrência exata
+// em ℚ coeff_{k} = coeff_{k-1} · (a1+k-1)(a2+k-1)(a3+k-1)
+// / ((b1+k-1)(b2+k-1)·k), terminação quando algum a_i é inteiro <= 0
+// (grau = min(-a_i), teto 64), refusas nos canais nomeados do 2F1.
+Result<Expression> hyperexpand_3f2(const Expression& a1_expr, const Expression& a2_expr,
+                                   const Expression& a3_expr, const Expression& b1_expr,
+                                   const Expression& b2_expr, const Expression& z_expr) {
+  if (a1_expr.is_null() || a2_expr.is_null() || a3_expr.is_null() || b1_expr.is_null() ||
+      b2_expr.is_null() || z_expr.is_null())
+    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+  const auto a1 = a1_expr.try_rational();
+  const auto a2 = a2_expr.try_rational();
+  const auto a3 = a3_expr.try_rational();
+  const auto b1 = b1_expr.try_rational();
+  const auto b2 = b2_expr.try_rational();
+  if (!a1 || !a2 || !a3 || !b1 || !b2)
+    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+  if ((b1->is_integer() && b1->sign() <= 0) || (b2->is_integer() && b2->sign() <= 0))
+    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+  auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
+    if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
+      return std::nullopt;
+    return -value.numerator().to_long_long();
+  };
+  std::optional<long long> degree;
+  for (const Rational* upper : {&*a1, &*a2, &*a3}) {
+    if (const auto candidate = nonpositive_degree(*upper))
+      degree = degree ? std::min(*degree, *candidate) : *candidate;
+  }
+  if (!degree)
+    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+  if (*degree > kSpecialPolyNMax)
+    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+  const auto z_rational = z_expr.try_rational();
+  Rational coefficient(1);
+  Rational z_power(1);
+  std::vector<Expression> terms;
+  for (long long k = 0; k <= *degree; ++k) {
+    if (k > 0) {
+      const Rational numerator =
+          canon_rat_mul(canon_rat_mul(canon_rat_add(*a1, Rational(k - 1)),
+                                       canon_rat_add(*a2, Rational(k - 1))),
+                         canon_rat_add(*a3, Rational(k - 1)));
+      const Rational denominator =
+          canon_rat_mul(canon_rat_mul(canon_rat_add(*b1, Rational(k - 1)),
+                                       canon_rat_add(*b2, Rational(k - 1))),
+                         Rational(k));
+      if (denominator.is_zero())
+        return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
+      if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      coefficient = *next;
+      if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
+    }
+    if (coefficient.is_zero()) continue;
+    Expression term;
+    if (z_rational) {
+      term = canon_rat_expr(canon_rat_mul(coefficient, z_power));
+    } else if (k == 0) {
+      term = canon_rat_expr(coefficient);
+    } else {
+      term = fold_exact(make_mul({canon_rat_expr(coefficient), make_pow(z_expr, number(k))}));
+    }
+    if (!term.is_null() && !(term.type() == identity_of(NumericNodeType::Rational) &&
+                             term.try_rational().value_or(Rational(0)).is_zero()))
+      terms.push_back(term);
+  }
+  if (terms.empty()) return Result<Expression>(number(0));
+  const Expression joined = terms.size() == 1 ? terms.front() : make_add(terms);
+  const Expression expanded = expand(joined);
+  return Result<Expression>(expanded.is_null() ? joined : expanded);
+}
+
 namespace {
 
 /**

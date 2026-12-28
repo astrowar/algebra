@@ -1044,6 +1044,121 @@ static int symmath_suite_calculus_sum_product() {
               !ok(hyperexpand(hypergeometric_2f1(number(2), number(1), number(1), number(1)))),
           "[C-F20 Kummer] grau transformado >64 => ResourceLimit; z racional |z|>=1 recusa nomeada");
   });
+  scenario("hyperexpand_3f2_c_f20", [] {
+    // Sem nó FnKind::Hypergeometric3F2 (append-only): hyperexpand_3f2 é
+    // entrada por parâmetros (a1,a2,a3; b1,b2; z) e publica o polinômio
+    // terminante direto. Rota independente: série de Pochhammer ORIGINAL
+    // em double pela recorrência da definição, 400 termos em |z| = 1/2
+    // (após o grau o fator de um a_i <= 0 zera o termo); o pin estrutural
+    // (equivalent) amarra hyperexpand_3f2 à forma, logo a série original
+    // valida o polinômio publicado, não a recorrência interna.
+    const auto series_double_3f2 = [](double a1, double a2, double a3, double b1, double b2,
+                                      double z) {
+      double term = 1.0;
+      double sum = 1.0;
+      for (int k = 1; k <= 400; ++k) {
+        term *= (a1 + k - 1.0) * (a2 + k - 1.0) * (a3 + k - 1.0) /
+                ((b1 + k - 1.0) * (b2 + k - 1.0) * static_cast<double>(k)) * z;
+        sum += term;
+      }
+      return sum;
+    };
+    const auto close = [](double x, double y) { return std::fabs(x - y) <= 1e-10; };
+    // Termina em a1 = -1: 3F2(-1, 1/2, 2; 3/2, 4; z) = 1 - z/6
+    // (coeff1 = (-1)(1/2)(2) / ((3/2)(4)) = -1/6).
+    check(ok(hyperexpand_3f2(number(-1), rational(1, 2), number(2), rational(3, 2), number(4), X())) &&
+              equivalent(value_of(hyperexpand_3f2(number(-1), rational(1, 2), number(2),
+                                                  rational(3, 2), number(4), X())),
+                         make_add({number(1), make_mul({rational(-1, 6), X()})})) &&
+              value_of(hyperexpand_3f2(number(-1), rational(1, 2), number(2), rational(3, 2),
+                                       number(4), rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(11, 12)) &&
+              value_of(hyperexpand_3f2(number(-1), rational(1, 2), number(2), rational(3, 2),
+                                       number(4), number(2)))
+                      .try_rational() == std::optional<Rational>(Rational(2, 3)) &&
+              close(series_double_3f2(-1.0, 0.5, 2.0, 1.5, 4.0, 0.5), 11.0 / 12.0) &&
+              close(series_double_3f2(-1.0, 0.5, 2.0, 1.5, 4.0, -0.5), 13.0 / 12.0),
+          "[C-F20 hyperexpand 3F2] 3F2(-1,1/2,2;3/2,4;x) = 1 - x/6 (termina em a1; serie original)");
+    // Termina em a2 = -2: 3F2(1/2, -2, 3; 2, 3; z) = 1 - z/2 + z^2/8
+    // (coeff1 = (1/2)(-2)(3)/(2·3) = -1/2;
+    //  coeff2 = coeff1 · ((3/2)(-1)(4))/((3)(4)·2) = (-1/2)(-1/4) = 1/8).
+    check(ok(hyperexpand_3f2(rational(1, 2), number(-2), number(3), number(2), number(3), X())) &&
+              equivalent(value_of(hyperexpand_3f2(rational(1, 2), number(-2), number(3), number(2),
+                                                  number(3), X())),
+                         make_add({number(1), make_mul({rational(-1, 2), X()}),
+                                   make_mul({rational(1, 8), pow(X(), number(2))})})) &&
+              value_of(hyperexpand_3f2(rational(1, 2), number(-2), number(3), number(2), number(3),
+                                       rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(25, 32)) &&
+              close(series_double_3f2(0.5, -2.0, 3.0, 2.0, 3.0, 0.5), 25.0 / 32.0) &&
+              close(series_double_3f2(0.5, -2.0, 3.0, 2.0, 3.0, -0.5), 41.0 / 32.0),
+          "[C-F20 hyperexpand 3F2] 3F2(1/2,-2,3;2,3;x) = 1 - x/2 + x^2/8 (termina em a2; serie original)");
+    // Derivada (regra a1·a2·a3/(b1·b2) · 3F2(a1+1,a2+1,a3+1; b1+1,b2+1; x)):
+    // d/dx = (-1/2) · 3F2(3/2, -1, 4; 3, 4; x) — verifica o polinômio de a2
+    // por diferenciação, rota independente da recorrência de coeficientes.
+    const Expression deriv = differentiate(
+        value_of(hyperexpand_3f2(rational(1, 2), number(-2), number(3), number(2), number(3), X())), X());
+    const Expression deriv_expected = make_mul({
+        rational(-1, 2),
+        value_of(hyperexpand_3f2(rational(3, 2), number(-1), number(4), number(3), number(4), X()))});
+    check(equivalent(deriv, deriv_expected),
+          "[C-F20 hyperexpand 3F2] derivada == (a1*a2*a3/(b1*b2)) * hyperexpand_3f2 deslocado");
+    // Termina em a3 = -1: 3F2(1/2, 1, -1; 2, 3; z) = 1 - z/12
+    // (coeff1 = (1/2)(1)(-1)/(2·3) = -1/12).
+    check(ok(hyperexpand_3f2(rational(1, 2), number(1), number(-1), number(2), number(3), X())) &&
+              equivalent(value_of(hyperexpand_3f2(rational(1, 2), number(1), number(-1), number(2),
+                                                  number(3), X())),
+                         make_add({number(1), make_mul({rational(-1, 12), X()})})) &&
+              value_of(hyperexpand_3f2(rational(1, 2), number(1), number(-1), number(2), number(3),
+                                       rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(23, 24)) &&
+              close(series_double_3f2(0.5, 1.0, -1.0, 2.0, 3.0, 0.5), 23.0 / 24.0) &&
+              close(series_double_3f2(0.5, 1.0, -1.0, 2.0, 3.0, -0.5), 25.0 / 24.0),
+          "[C-F20 hyperexpand 3F2] 3F2(1/2,1,-1;2,3;x) = 1 - x/12 (termina em a3; serie original)");
+    // Dois parâmetros terminantes: grau = min(-a1, -a3) = 1 (não o primeiro):
+    // 3F2(-2, 1/2, -1; 2, 3; z) = 1 + z/6 (coeff1 = (-2)(1/2)(-1)/(2·3) = 1/6).
+    check(ok(hyperexpand_3f2(number(-2), rational(1, 2), number(-1), number(2), number(3), X())) &&
+              equivalent(value_of(hyperexpand_3f2(number(-2), rational(1, 2), number(-1), number(2),
+                                                  number(3), X())),
+                         make_add({number(1), make_mul({rational(1, 6), X()})})) &&
+              value_of(hyperexpand_3f2(number(-2), rational(1, 2), number(-1), number(2), number(3),
+                                       rational(1, 2)))
+                      .try_rational() == std::optional<Rational>(Rational(13, 12)) &&
+              close(series_double_3f2(-2.0, 0.5, -1.0, 2.0, 3.0, 0.5), 13.0 / 12.0),
+          "[C-F20 hyperexpand 3F2] grau = min(-a1,-a3) = 1: 3F2(-2,1/2,-1;2,3;x) = 1 + x/6");
+    // Recusam: não-terminante (nenhum a_i <= 0 inteiro), grau > 64,
+    // polo em b1/b2, parâmetro não-racional e argumento nulo — canais do 2F1.
+    const auto nonterminating =
+        hyperexpand_3f2(rational(1, 2), rational(1, 2), rational(1, 2), number(2), number(3), X());
+    check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
+              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+          "[C-F20 hyperexpand 3F2] 3F2(1/2,1/2,1/2;2,3;x) recusa 'hyperexpand_series_not_terminating'");
+    check(!ok(hyperexpand_3f2(number(-65), number(1), number(1), number(2), number(3), X())) &&
+              error_of(hyperexpand_3f2(number(-65), number(1), number(1), number(2), number(3), X()))
+                      .kind == FailureKind::ResourceLimit &&
+              std::string(error_of(hyperexpand_3f2(number(-65), number(1), number(1), number(2),
+                                                    number(3), X()))
+                              .reason) == "hyperexpand_degree_over_budget",
+          "[C-F20 hyperexpand 3F2] grau 65 => ResourceLimit 'hyperexpand_degree_over_budget'");
+    check(!ok(hyperexpand_3f2(number(-1), number(1), number(1), number(0), number(3), X())) &&
+              std::string(error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(0),
+                                                    number(3), X()))
+                              .reason) == "hyperexpand_c_pole" &&
+              !ok(hyperexpand_3f2(number(-1), number(1), number(1), number(2), number(-1), X())) &&
+              std::string(error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(2),
+                                                    number(-1), X()))
+                              .reason) == "hyperexpand_c_pole",
+          "[C-F20 hyperexpand 3F2] b1=0 / b2=-1 recusam 'hyperexpand_c_pole'");
+    check(!ok(hyperexpand_3f2(A(), number(1), number(1), number(2), number(3), X())) &&
+              error_of(hyperexpand_3f2(A(), number(1), number(1), number(2), number(3), X()))
+                      .kind == FailureKind::NotSupported &&
+              !ok(hyperexpand_3f2(number(-1), number(1), number(1), number(2), number(3),
+                                   Expression())) &&
+              error_of(hyperexpand_3f2(number(-1), number(1), number(1), number(2), number(3),
+                                        Expression()))
+                      .kind == FailureKind::InvalidArgument,
+          "[C-F20 hyperexpand 3F2] parametro simbolico / argumento nulo recusam nomeadas");
+  });
   return report("calculus_sum_product");
 }
 

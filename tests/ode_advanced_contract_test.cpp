@@ -712,13 +712,11 @@ Rational bdf3_error(const OdeSystem& system, const Rational& target, long long d
   return absolute_rational_diff(bdf3_component_value(system, denom, 0), target);
 }
 
-// Por que: a fórmula de BDF3 é de ordem 3, mas o startup prescrito (BDF1 depois BDF2)
-// entrega história só O(h^2) de precisão — insuficiente para preservar a ordem 3 global.
-// Medido ao halvar h em y' = -y: razões de erro ~0.27, ~0.26, ~0.25 (ordem global efetiva
-// 2), nunca ~1/8. Piná-las em (1/10, 1/6) falharia empiricamente; a faixa (1/5, 1/3) abaixo
-// registra o comportamento observado deste startup e exclui estagnação (~1) e ordem >= 3
-// (~1/8). Startup de ordem >= 3 é decisão fora deste corte — ver o comentário de run_bdf3.
-void test_bdf3_halvar_h_ordem_efetiva_startup() {
+// Por que: a fórmula de BDF3 é de ordem 3 e o startup RK4 (ordem 4, história com erro
+// global O(h^4)) preserva a ordem 3 global. Ao halvar h em y' = -y, as razões de erro
+// tendem a 1/8; a faixa (1/10, 1/6) abaixo exclui ordem 2 (~1/4), estagnação (~1) e
+// ordem >= 4 (~1/16), tornando a ordem 3 medida verificável pela suíte.
+void test_bdf3_terceira_ordem_ao_halvar_h() {
   check(std::string(ode_method_name(OdeMethod::BDF3)) == "bdf3", "nome diagnóstico do BDF3");
   const long long denoms[] = {8, 16, 32, 64};
   Rational previous;
@@ -727,10 +725,10 @@ void test_bdf3_halvar_h_ordem_efetiva_startup() {
     const Rational error = bdf3_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
     check(error > Rational(0), "BDF3 não é exato em y'=-y: erro estritamente positivo");
     if (!first) {
-      check(less_than_fraction(error, previous, 1, 3),
-            "halvar h corta o erro do BDF3 para menos de 1/3 (ordem efetiva >= 2 com o startup)");
-      check(greater_than_fraction(error, previous, 1, 5),
-            "halvar h não corta o erro do BDF3 para menos de 1/5 (startup BDF1+BDF2 limita a ordem efetiva a 2, não é 3)");
+      check(less_than_fraction(error, previous, 1, 6),
+            "halvar h corta o erro do BDF3 para menos de 1/6 (ordem 3: razão -> 1/8)");
+      check(greater_than_fraction(error, previous, 1, 10),
+            "halvar h não corta o erro do BDF3 para menos de 1/10 (não é ordem >= 4)");
     }
     previous = error;
     first = false;
@@ -1126,7 +1124,7 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bdf2_segunda_ordem_ao_halvar_h", test_bdf2_segunda_ordem_ao_halvar_h);
   scenario("bdf2_oscilador_2d", test_bdf2_oscilador_2d);
   scenario("bdf2_blowup_recusa_nomeada", test_bdf2_blowup_recusa_nomeada);
-  scenario("bdf3_halvar_h_ordem_efetiva_startup", test_bdf3_halvar_h_ordem_efetiva_startup);
+  scenario("bdf3_terceira_ordem_ao_halvar_h", test_bdf3_terceira_ordem_ao_halvar_h);
   scenario("bdf3_oscilador_2d", test_bdf3_oscilador_2d);
   scenario("bdf3_blowup_recusa_nomeada", test_bdf3_blowup_recusa_nomeada);
   scenario("bvp_cos_tolerancia_decresce_com_h", test_bvp_cos_tolerancia_decresce_com_h);

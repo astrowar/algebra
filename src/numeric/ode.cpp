@@ -29,7 +29,7 @@
 //     RungeKuttaFehlberg45, (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) e
 //     (L-ODE-NUM/BDF1) BDF1 (Euler implícito, passo fixo, Newton com Jacobiana FD) e
 //     (L-ODE-NUM/BDF2) BDF2 (dois passos, passo fixo, Newton com Jacobiana FD, startup BDF1) e
-//     (L-ODE-NUM/BDF3) BDF3 (três passos, passo fixo, Newton com Jacobiana FD, startup BDF1+BDF2)
+//     (L-ODE-NUM/BDF3) BDF3 (três passos, passo fixo, Newton com Jacobiana FD, startup RK4 x2)
 //     são aceitos;
 //     BDF (multistep genérico)/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
 //     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
@@ -1238,19 +1238,18 @@ OdeSolution run_bdf2(const CoupledShape& shape, const InitialValues& initial,
 // corrente nas três janelas, como o BDF1/BDF2 usam o seu — grades não-uniformes exigem
 // coeficientes distintos e seguem fora deste corte (os pinos usam denominadores que dividem
 // o intervalo).
-// Startup: o primeiro passo é o passo BDF1 existente (`advance_bdf1`), o segundo o passo BDF2
-// existente (`advance_bdf2`) e, a partir de n ≥ 2, cada passo é BDF3 sobre (y_{n−2}, y_{n−1}, y_n).
+// Startup: os dois primeiros passos são RK4 fixo (`advance_rk4_startup` sobre o helper puro
+// `rk4_one_step`, de ordem 4: história com erro global O(h^4), acima da ordem 3 que o BDF3
+// precisa para preservar a ordem 3 global) e, a partir de n ≥ 2, cada passo é BDF3 sobre
+// (y_{n−2}, y_{n−1}, y_n).
 // A disciplina de Newton é a do BDF1/BDF2 — preditor de extrapolação quadrática
 // 3·y_n − 3·y_{n−1} + y_{n−2}, convergência medida no RESÍDUO max_i |G_i| ≤ 1e-10 checada
 // antes de cada correção e uma vez após a última, teto de 50 correções, Jacobiana por
 // DIFERENÇAS FINITAS à frente J = 11·I − 6h·Df/Dy, δ_j = 1e-6·max(1, |y_j|) — e o sistema
 // linear continua em `solve_dense_system` (pivô ≤ 1e-14 ⇒ singular ⇒ falha do passo). Nós
 // seguem BoundKind::Unknown, como nos demais métodos fixos.
-// LIMITAÇÃO MEDIDA do startup prescrito: BDF1/BDF2 entregam história só O(h^2) de precisão,
-// insuficiente para preservar a ordem 3 global — em y' = −y as razões de erro ao halvar h
-// medem ~0.25 (ordem global efetiva 2), não ~1/8. O pin de ordem dos testes registra essa
-// ordem efetiva; startup de ordem ≥ 3 (ex. um passo de ordem maior ou extrapolação de
-// Richardson) é decisão fora deste corte, não fingida aqui.
+// O startup RK4 não encolhe o passo em polo: amostra não finita falha o passo pelo mesmo
+// canal de falha de `run_bdf3` (sem trajetória parcial), preservando a grade fixa.
 // Falha de Newton (teto, pivô singular ou amostra não finita) NÃO encolhe o passo nem
 // publica trajetória parcial: `run_bdf3` devolve status NotConverged com
 // failure == ResourceLimit e `branches` VAZIO; teto de passos ⇒ EvaluationLimit, também
@@ -1388,7 +1387,34 @@ bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double
 }
 
 /**
- * @details Integra o sistema por BDF3 (três passos, startup BDF1+BDF2) com passo fixo aparado ao alvo.
+ * @details Executa um passo RK4 sobre o estado completo para o startup do BDF3, usando o passo
+ * efetivo aparado ao alvo — a mesma computação pura de `rk4_one_step` que `advance_once`
+ * usa na marcha fixa, mas sem o encolhimento de polo de `advance_once`: falha de amostra
+ * vira falha do passo (mesmo protocolo sem encolhimento de `advance_bdf1`/`advance_bdf2`/
+ * `advance_bdf3`), para que o startup preserve a grade fixa e o canal de falha de `run_bdf3`.
+ * @return true quando o nó foi completado; false para amostra não finita.
+ */
+bool advance_rk4_startup(WalkState& walk, const CoupledShape& shape, long long& startup_evaluations) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return false;
+  std::vector<double> next, right;
+  if (!rk4_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, next, right))
+    return false;
+  startup_evaluations += 4LL * static_cast<long long>(walk.state.size());
+  walk.state = next;
+  walk.current = canon_rat_add(walk.current, step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, right, walk.digits);
+  walk.steps++;
+  return true;
+}
+
+/**
+ * @details Integra o sistema por BDF3 (três passos, startup RK4 x2) com passo fixo aparado ao alvo.
  * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
  *         status não-convergido, failure ResourceLimit e `branches` vazio (sem parcial).
  */
@@ -1398,8 +1424,7 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
   WalkState walk;
-  Bdf1Run startup1_run;
-  Bdf2Run startup2_run;
+  long long startup_evaluations = 0;   // 4 estágios escalares por passo RK4 do startup
   Bdf3Run run;
   if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
     solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
@@ -1411,11 +1436,12 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
   bool newton_failed = false;
   while (walk.current != walk.target && walk.steps < walk.step_cap) {
     if (walk.steps == 0) {
-      y_prev = walk.state;   // y_0, antes do primeiro passo (BDF1)
-      if (!advance_bdf1(walk, shape, startup1_run)) { newton_failed = true; break; }
+      y_prev = walk.state;   // y_0, antes do primeiro passo (RK4)
+      if (!advance_rk4_startup(walk, shape, startup_evaluations)) { newton_failed = true; break; }
     } else if (walk.steps == 1) {
-      y_prev2 = y_prev;   // y_0, antes do segundo passo (BDF2); advance_bdf2 deixa y_prev = y_1
-      if (!advance_bdf2(walk, shape, y_prev, startup2_run)) { newton_failed = true; break; }
+      y_prev2 = y_prev;   // y_0, antes do segundo passo (RK4)
+      y_prev = walk.state;   // y_1, antes do segundo passo; advance_rk4_startup deixa walk.state = y_2
+      if (!advance_rk4_startup(walk, shape, startup_evaluations)) { newton_failed = true; break; }
     } else if (!advance_bdf3(walk, shape, y_prev, y_prev2, run)) {
       newton_failed = true; break;
     }
@@ -1425,7 +1451,7 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
                                                                  : NumericStatus::Converged);
   solution.reached = walk.current;   // escalar: último nó aceito, não trajetória publicada
   solution.steps = walk.steps;
-  solution.evaluations = startup1_run.evaluations + startup2_run.evaluations + run.evaluations;
+  solution.evaluations = startup_evaluations + run.evaluations;
   solution.failure =
       solution.status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
   if (solution.status == NumericStatus::Converged) solution.branches.push_back(interpolant);

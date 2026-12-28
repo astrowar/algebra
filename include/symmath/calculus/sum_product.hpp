@@ -207,6 +207,42 @@ SYMMATH_API Result<Expression> hermite_h(const Expression& n, const Expression& 
  */
 SYMMATH_API Result<Expression> hyperexpand(const Expression& expression);
 
+// --- Hipergeométrica generalizada 3F2 [C-F20 hyperexpand, fatia terminante] ---
+// Não há nó `FnKind::Hypergeometric3F2` no catálogo (append-only: o enum
+// FnKind não ganha membro novo nesta fatia), logo `hyperexpand_3f2` é uma
+// entrada por PARÂMETROS: recebe (a1, a2, a3; b1, b2; z) como Expressions e
+// publica diretamente o polinômio terminante de
+// `Σ (a1)_k (a2)_k (a3)_k / ((b1)_k (b2)_k · k!) · z^k`.
+// Critério de terminação: algum de a1, a2, a3 é inteiro <= 0; o grau é o
+// MÍNIMO de (-a_i) sobre esses parâmetros (o primeiro fator nulo da
+// recorrência), com teto de grau 64 (kSpecialPolyNMax, mesmo do 2F1).
+// A recorrência é exata em ℚ: coeff_{k} = coeff_{k-1} ·
+// (a1+k-1)(a2+k-1)(a3+k-1) / ((b1+k-1)(b2+k-1)·k). A forma publicada é a
+// mesma do caminho terminante de `hyperexpand`: soma de `coeff_k · z^k`
+// (z racional vira valor exato em ℚ; z simbólico, `expand()` da soma).
+// Recusas reusam os canais nomeados do 2F1: não-terminante ⇒
+// `hyperexpand_series_not_terminating` (NotSupported), grau > 64 ⇒
+// `hyperexpand_degree_over_budget` (ResourceLimit), parâmetro não-racional
+// ⇒ `hyperexpand_parameters_not_rational`, b1/b2 polo (inteiro <= 0) ⇒
+// `hyperexpand_c_pole`, argumento nulo ⇒ `hyperexpand_invalid_expression`
+// (InvalidArgument). Sem transformações (Kummer-analogas) nesta fatia:
+// fora da terminação direta, recusa — nunca soma truncada como igualdade.
+/**
+ * @details Expande 3F2(a1, a2, a3; b1, b2; z) quando a série termina
+ * (algum a_i inteiro <= 0, grau = min(-a_i) <= 64), via recorrência de
+ * Pochhammer exata em ℚ.
+ * @param a1 Primeiro parâmetro superior (racional).
+ * @param a2 Segundo parâmetro superior (racional).
+ * @param a3 Terceiro parâmetro superior (racional).
+ * @param b1 Primeiro parâmetro inferior (racional, não polo).
+ * @param b2 Segundo parâmetro inferior (racional, não polo).
+ * @param z Argumento da série (racional ou símbolo).
+ * @return Result com o polinômio exato, ou Error nomeado fora da fatia.
+ */
+SYMMATH_API Result<Expression> hyperexpand_3f2(const Expression& a1, const Expression& a2,
+                                               const Expression& a3, const Expression& b1,
+                                               const Expression& b2, const Expression& z);
+
 /**
  * @details Indica se a expressão é um nó de somatório.
  * @param expression expressão examinada
