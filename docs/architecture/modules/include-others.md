@@ -1,12 +1,33 @@
 # Per-file architectural analysis — `include/symmath/*` except `core/`
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, branch `v2`, versão 0.5.0).**
+> Baseline original: 27/dez/2026, HEAD `0587f932`/`0b1b0750`. Desde então, 92 commits
+> `0b1b0750..bb67dd42` (19 lotes de implementação + 17 de arbitragem, conforme a
+> consigna). Método desta segunda passada: leitura dos headers atuais, `grep` por cada
+> tipo/símbolo proposto e `git log --oneline 0b1b0750..HEAD -- <file>` por arquivo.
+> DOCUMENTATION ONLY: apenas este arquivo foi editado — sem código, sem testes, sem
+> build, sem commit/push. A análise original não foi reescrita; este aviso, a seção
+> de vereditos abaixo e o marcador `> **Revalidação 28/dez/2026:**` anexado sob cada
+> `##` são os únicos acréscimos (mais o refresh do inventário acima).
+> **Resultado: 51 propostas de seção (§§1–51): 0 IMPLEMENTED como especificado,
+> 51 STILL OPEN (núcleo), 0 SUPERSEDED em nível de seção.** Os tipos-gating do
+> Before/After nunca aterrissaram — `GateReport`, `QueryResult`, `ComponentwiseResult`,
+> `ProvenParity`, `assumptions_consulted`, `ExpansionCompleteness` têm **0 hits** em
+> `include/symmath/` e não há tipo branded `Variable`, e `FailureKind` continua com 4 valores
+> (`core/failure.hpp:38-43`: `None`/`NotSupported`/`InvalidArgument`/`ResourceLimit` —
+> sem `BudgetExhausted`/`NotProven`). Faces novas adjacentes (`finite_sum`,
+> `integrate_over_rectangle`, `linear_solve_rectangular`, `series_convergence`,
+> `fix_constants`, `results_from_roots_all`, `simplify_with_domain`, `match_q`
+> deprecated, D-06/Q-05) não fecham os Before/After centrais; sub-itens
+> implementados/superseded estão listados na seção de vereditos.
+
 Scope (self-contained): every file from
 
 ```sh
 find include/symmath -type f -not -path '*/core/*' | sort
 ```
 
-— **51 files, 8,411 LOC**: `algebra` (10), `calculus` (8), `engine` (7),
+— **52 files, 11,304 LOC** (revalidated 28/dez/2026, HEAD `bb67dd42`: was 51 files / 8,411 LOC at baseline): `algebra` (10), `calculus` (9, incl. new `finite_sum.hpp` 60 LOC), `engine` (7),
 `inequalities` (4), `linalg` (5), `numeric` (9), `solver` (7) and the
 umbrella `symmath.hpp` (1). `core/` is analysed separately; this document
 does not re-litigate it, but headers here constantly depend on its
@@ -25,6 +46,104 @@ only pre-existing untracked `docs/architecture/*` and tool-output paths
 reverted. `FILE_TRACKER.md` and all other architecture documents were
 left alone.
 
+## Revalidação 28/dez/2026 — vereditos por proposta (HEAD `bb67dd42`)
+
+Veredito por proposta. `IMPLEMENTED` = o Before/After já está no header; `STILL OPEN`
+= o defeito citado permanece nas linhas indicadas (HEAD `bb67dd42`); `SUPERSEDED/OBSOLETE`
+= a afirmação original deixou de ser verdadeira (motivo indicado). Faces novas
+adjacentes são citadas como *adjacentes*, não como implementação da proposta, quando
+não mudam o tipo/predicado em questão. Linhas citadas são do HEAD `bb67dd42`.
+
+### Registro de IDs (cross-cutting)
+
+| ID | Veredito | Evidência (HEAD) |
+|---|---|---|
+| **T-27** `Variable` | STILL OPEN | 0 hits de `class Variable`/branded variable em `include/symmath/`; `IteratedRange.variable` segue `Expression` (`calculus/integrate.hpp:102-107`), `LimitPoint.variable` idem (`calculus/limit.hpp:45-61`). |
+| **T-28** `QueryResult<T>` | STILL OPEN | 0 hits. `polynomial.hpp:106-110` (`DegreeResult`), `structural.hpp:24,30` (null `Expression`), `matrix.hpp` `try_at` `std::optional` (`:104-110`) intactos. |
+| **T-29** `Pattern` factory-only | STILL OPEN | `Pattern` segue agregado público (`engine/patterns.hpp:63-74`, 11 campos); só `match_q` foi deprecated (`:331`, `b636fb5d`/`77c5feac` — sub-item, não T-29). |
+| **T-30** one callback type | STILL OPEN | `std::function` ainda em `composition.hpp:31-40`, `rules.hpp:56`, `definitions.hpp:62,380`, `patterns.hpp:54`; `simplify.hpp:53-60` `RewriteFunctor` continua isolado. |
+| **T-31** `ComponentwiseResult<T>` | STILL OPEN | 0 hits. `DerivativeVectorResult` (`differentiate.hpp:120-130`), `LimitVectorResult` (`limit.hpp:161-172`), `GradientResult`/`JacobianResult` (`vector_ops.hpp:56-118`) seguem hand-copied. |
+| **S-12** honest compatibility overloads | STILL OPEN (uma exceção) | `structural.hpp:153-160` `n_evaluate(Assumptions)` ainda "aceitas por compatibilidade"; `limit.hpp:125-129` idem. Exceção SUPERSEDED: `complex_expand(Assumptions)` agora consulta hipóteses (`algebra/complex.hpp:22-31`, `77c5feac`/`b30b1897`). Nenhum `assumptions_consulted` em nenhum header. |
+| **S-13** umbrella completeness | STILL OPEN | `symmath.hpp` (84 LOC) ainda omite **15** headers: `algebra/parity.hpp`, `calculus/{continuity,finite_sum,rational_shape,vector_ops}.hpp`, `inequalities/*` (4), `linalg/vector_geometry.hpp`, `numeric/result.hpp`, `solver/{algebraic,ode_exact,recurrence,root_isolation}.hpp`. `finite_sum.hpp` (novo, `14f44a3f`) também ficou de fora. |
+| **C-10** `*_name()` discipline | STILL OPEN | Sem tabela/família única: docs ainda divergem — `status.hpp:139` (`operation_name`, "?" no impl), `inequality.hpp:67,75` (out-of-enum → `Equal`), `analysis.hpp:71` (`Undecided`), `finite_sum.hpp:26` ("?"). Sem `OperationFamily`. |
+| **E-08** trap/`reject()` vs `Result` | STILL OPEN | `vector_ops.hpp:280` (`classify_critical_point` `reject()` nomeado), `structural.hpp:4` (trap policy), `differentiate.hpp:12` (comment `std::domain_error`), `total_order` segue `long long` (`:200`). |
+| **X-09** header contract tests | STILL OPEN | Sem tipo/predicado novo a asserir (`GateReport`/`QueryResult` inexistentes) e §51 continua omissa (15 headers); nenhum marcador de contract test nos headers. |
+
+### Padrões cross-cutting (§ "Cross-cutting patterns")
+
+1. **Proof as bare bool** — STILL OPEN: `residual_verified` (`solver/ode_exact.hpp:178`), `verified` (`algebra/parity.hpp:42`), `rule_verified` (`solver/recurrence.hpp:109`), `recurrence_verified` (`solver/ode_families.hpp:254`), `convergence_verified` (`numeric/sum.hpp:37`), `complete` (`numeric/roots.hpp:35`, `solver/root_isolation.hpp:84` via `refusal` only). Sem `GateReport`.
+2. **`NotSupported` as default** — STILL OPEN e piorou: `grep FailureKind::NotSupported` em headers fora de `core/` retorna **36 linhas** (baseline citava 21 sítios): ex. `linalg/solve.hpp:58,78,90,101,128,219,236`, `calculus/sum_product.hpp:400,440,470`, `numeric/ode_advanced.hpp:99,151,180,204`, `algebra/factor.hpp:60`, `algebra/polynomial.hpp:207`, `calculus/finite_sum.hpp:38` (novo).
+3. **`resolved()` = 3 coisas** — STILL OPEN: value-only (`calculus/integrate.hpp:190`, `calculus/limit.hpp:93`, `solver/solve.hpp:127`), value+failure (`calculus/series.hpp:33,161`), status-only (`inequalities/inequality_solve.hpp:53` `failure==None`; `solver/root_isolation.hpp:84` só `refusal`).
+4. **Absence in 4 ways in `polynomial.hpp`** — STILL OPEN: `polynomial.hpp:106-110` `DegreeResult` 3-field, `:207` `SquareFreeResult` default `NotSupported`, `resolved()` `:216` exige `!parts.empty()` (zero provado continua unresolved).
+5. **`_report` uneven** — STILL OPEN: `linalg/solve.hpp` continua sem report channel; `numeric/*` idem (exceto bridges de `result.hpp`, não `*_report`); `differentiate_with_reason` segue `const char**` (`differentiate.hpp:82-84`). D-06 (`factor_list_report`, `e8d45e75`, pré-baseline) e acréscimos `simplify_with_domain`/`results_from_roots_all` são adjacentes, não fecham o padrão.
+6. **Compat params unconsulted** — STILL OPEN (exceto `complex.hpp`, ver S-12): `structural.hpp:153-160`, `limit.hpp:125-129`, `trigonometric.hpp:88-96` `power_expand(bool allow_conditional)` segue com ambos os ramos iguais.
+7. **`Expression` as universal currency** — STILL OPEN: nenhum `Variable`/`ProvenParity`/`GuardedExpression`-class (0 hits de `class GuardedExpression`; segue agregado em `algebra/rational.hpp:57-62`).
+8. **Global mutable config** — STILL OPEN: `default_limits()`/`set_default_limits()` intactos (`engine/limits.hpp:83-90`); `ResourceLimits` segue `0` = sem teto (`:37-46`).
+
+### Sub-itens implementados / superseded (não fecham a seção)
+
+- **IMPLEMENTED (sub-item):** §1 — `complex_expand(Assumptions)` consulta hipóteses (`complex.hpp:22-31`). §22 — `match_q` deprecated (`patterns.hpp:331`). §2 — `expand_report(expr, Modulus)` (`expand.hpp:73`, `98c082c7`). §39 — `results_from_roots_all` (`numeric/result.hpp:102`, `77c5feac` A.7). §41 — `NSumResult.reason` (`numeric/sum.hpp:43`, `91abda0d`).
+- **SUPERSEDED (sub-afirmação):** §1(a) — overload `Assumptions` de `complex_expand` não é mais "compatibilidade sem efeito". §35 — `n_integrate_contour` não é mais "sempre vazio": fatia racional Q(i) (`numeric/integrate.hpp:75-77`, `68da6676`); o `NContourResult` proposto continua aberto. §33 — contagem de defaults `NotSupported` subiu de 6 para 7 com `RectangularLinearSolution` (`linalg/solve.hpp:128`); a face `linear_solve_rectangular` (`:149`) e `least_squares` (`:176`) são novas, não a neutralização de defaults. §51 — a omissão subiu de 14 para 15 headers com `finite_sum.hpp`.
+- **Adjacentes (faces novas, propostas intactas):** `finite_sum` (`calculus/finite_sum.hpp`, `14f44a3f`); `integrate_over_rectangle` com `RectangleIntegrationRefusal` (`calculus/integrate.hpp:440-453`); `series_convergence`/`ConvergenceReport` (`calculus/series.hpp:231-263`); `fix_constants` (`solver/ode_exact.hpp:428`); `simplify_with_domain`/`full_simplify_with_domain` (`algebra/simplify.hpp:201-227`, D-06/C-F02); `fu`/`fu_with_domain` (`algebra/rational.hpp:66-95`); `DiagonalizationReport` (`linalg/eigen.hpp:50`); `singularities`/`residue` (`calculus/continuity.hpp:73-113`); `KktVerdict`/`OptimizationResult` expandido (`numeric/optimize.hpp:81-86`); Q-05 (documentação de headers, `f281dddb`/`e2716d7f`/`33fd008d`/`a6758fd6`) — nenhum mudou `GateReport`/`QueryResult`/defaults/`resolved()`.
+
+### Vereditos por seção
+
+| § | Veredito | Evidência atual (HEAD `bb67dd42`) |
+|---|---|---|
+| 1 | STILL OPEN | `complex_expand_report` ausente; `complex_conjugate` puro `nullopt` (`complex.hpp:38`) vs report (`:44`); sem `assumptions_consulted`. Sub-item (a) superseded — ver acima. |
+| 2 | STILL OPEN | `piecewise_expand` sem report (`expand.hpp:120`); budget-descent doc (`:12-14`); sem `ExpansionCompleteness`. `expand_report(Modulus)` (`:73`) é sub-item. |
+| 3 | STILL OPEN | 0 commits desde baseline. `FactorListReport.failure=NotSupported` (`factor.hpp:60`); `FactorEntry` agregado (`:40-43`). |
+| 4 | STILL OPEN | 0 commits. `GroebnerDomain` agregado (`groebner.hpp:46-49`, primalidade só no cálculo); `GroebnerResult.status=InternalError` (`:104`); `GroebnerLimits` `-1` (`:68-79`). |
+| 5 | STILL OPEN | 0 commits. `ParityReport.verified` bool (`parity.hpp:42`); `parity_assumption` `std::optional` (`:60-63`). |
+| 6 | STILL OPEN | 0 commits. `DegreeResult` (`polynomial.hpp:106-110`); `SquareFreeResult` default `NotSupported` (`:207`) e `resolved()` exige parts (`:216`). |
+| 7 | STILL OPEN | Só `fu`/`fu_with_domain` (`rational.hpp:66-95`, `a6758fd6`). `GuardedExpression` segue agregado; `cancel_with_domain` default (`:58-62`). |
+| 8 | STILL OPEN | `RewriteFunctor` (`simplify.hpp:53-60`) e `SimplifyOptions` agregado (`:81`) intactos; `default_transformations` (`:79`). `simplify_with_domain` (`:201`) é adjacente. |
+| 9 | STILL OPEN | `Replacement` agregado (`structural.hpp:68`); `numerator`/`denominator` `Expression` (`:24,30`) vs `part` `Result` (`:38`); `n_evaluate` compat (`:153-160`). |
+| 10 | STILL OPEN | `power_expand(bool allow_conditional)` intacto (`trigonometric.hpp:96`, docs `:88-93`); sem `power_expand_report`. |
+| 11 | STILL OPEN | `classify_from_sides` raw `Expression` (`continuity.hpp:43-45`); `ContinuityReport` 3 canais (`:47-55`). `singularities`/`residue` (`:73-113`) adjacentes. |
+| 12 | STILL OPEN | 0 commits. `differentiate_with_reason` `const char**` (`differentiate.hpp:82-84`); `DerivativeVectorResult` (`:120-130`); `total_order` `long long` (`:200`). |
+| 13 | STILL OPEN | `IntegrationResult::resolved()` value-only (`integrate.hpp:190`); `IteratedRange.variable` `Expression` (`:102-107`); `principal_value` bool (`:94`). `integrate_over_rectangle` (`:453`) adjacente. |
+| 14 | STILL OPEN | `LimitResult::resolved()` value-only (`limit.hpp:93`); `assumptions` compat (`:125-129`); `LimitVectorResult` (`:161-172`). |
+| 15 | STILL OPEN | 0 commits. `RationalShapeReport.verdict` default `NotARationalRatio` (`rational_shape.hpp:100`); `resolved()` só verdict (`:126`). |
+| 16 | STILL OPEN | `SeriesSumOutcome.failure=NotSupported` (`series.hpp:156`); `resolved()` (`:161`); `SeriesSumStatus` sem `Undecided`. `series_convergence` (`:259`) adjacente. |
+| 17 | STILL OPEN | `SumOutcome`/`ProductOutcome`/`ConvergenceOutcome` defaults `NotSupported` (`sum_product.hpp:400,440,470`); `proven()` só verdict+failure (`:475`); `value` 3 meanings (`:396-407`). |
+| 18 | STILL OPEN | `GradientResult`/`JacobianResult` prefix+blocked (`vector_ops.hpp:56-118`); `classify_critical_point` `reject()` (`:280`); `CriticalPointReport.reason` nullptr (`:274-278`). |
+| 19 | STILL OPEN | 0 commits. `std::function` aliases (`composition.hpp:31-40`); `CompositionOutcome.failed()` (`:174`). |
+| 20 | STILL OPEN | 0 commits. `RewriteOptions` literals 32/1024 (`definitions.hpp:146-154`); `RewriteOutcome.expression` bare (`:159-164`). |
+| 21 | STILL OPEN | 0 commits. `ResourceLimits` `0`=off (`limits.hpp:37-46`); global `default_limits`/`set_default_limits` (`:83-90`). |
+| 22 | STILL OPEN | `Pattern` agregado (`patterns.hpp:63-74`); `pattern_equal` intacto; `MatchResult` bindings vector (`:270-295`). Só `match_q` deprecated (`:331`). |
+| 23 | STILL OPEN | 0 commits. `RuleFunction` `std::function` (`rules.hpp:56`); `TransformOptions` 32/1024 (`:158-166`); `TransformResult` D14 comment (`:189-197`). |
+| 24 | STILL OPEN | 0 commits. `Operation`/`operation_name` (`status.hpp:139`); sem `OperationFamily`/provenance. |
+| 25 | STILL OPEN | 0 commits. `LevelSpec.depth=-1` (`traversal.hpp:13-17`); `level_spec_equal` intacto. |
+| 26 | STILL OPEN | `RelationWitness` `exact`+`double lhs/rhs` (`analysis.hpp:70-78`); `sign_of` bare `Sign` (`:46`). Novos `decide_*` adjacentes. |
+| 27 | STILL OPEN | 0 commits. `relation_reverse`/`_negate` out-of-enum → `Equal` (`inequality.hpp:67,75`); `make_constraint` sem validação (`:138-142`). |
+| 28 | STILL OPEN | 0 commits. `resolved()` só `failure==None` (`inequality_solve.hpp:53`); `empty_proven` bool (`:45`). |
+| 29 | STILL OPEN | 0 commits. `RuleOutcome` string literals (`transformations.hpp:18-28`); `ok()` só failure (`:35`). |
+| 30 | STILL OPEN | `EigenResult.failure=NotSupported` (`eigen.hpp:32`); `eigenspace_basis` vazio ambíguo (`:25`). `DiagonalizationReport` (`:50`) adjacente. |
+| 31 | STILL OPEN | 0 commits. `LinearProgram` agregado (`linear_programming.hpp:40-50`); `LpResult.failure=NotSupported` (`:55`). |
+| 32 | STILL OPEN | 0 commits. `try_at` `std::optional` conflando (`matrix.hpp:104-110`); `try_matrix` vs `try_matrix_report` (`:145-176`). |
+| 33 | STILL OPEN | 7 defaults `NotSupported` (`solve.hpp:58,78,90,101,128,219,236`); `LinalgOptions` sem contrato de consumo. `linear_solve_rectangular` (`:149`) adjacente. |
+| 34 | STILL OPEN | `angle_cos` sem `LinalgOptions` (`vector_geometry.hpp:65`) vs `project_onto` com (`:86-87`); `AngleCosResult` reason string (`:54-62`). |
+| 35 | STILL OPEN | `NIntegrationResult.failure=NotSupported` (`numeric/integrate.hpp:33`); `n_integrate_contour` segue bare `ComplexApproximation` (`:77`). Sub-item "sempre vazio" superseded — ver acima. |
+| 36 | STILL OPEN | 4 defaults `NotSupported` (`numeric/ode_advanced.hpp:99,151,180,204`); `resolved()`/`complete()` bool+count intactos. |
+| 37 | STILL OPEN | `OdeSolution.failure=NotSupported` (`numeric/ode.hpp:164`); `error_witness` double `0.0=NÃO MEDIDO` (`:175`); `Interpolant` agregado (`:148`). |
+| 38 | STILL OPEN | `OptimizationResult.scope=Local` (`numeric/optimize.hpp:84`), `failure=NotSupported` (`:86`); constraints sem kind tipado. |
+| 39 | STILL OPEN | `NumericalResult.failure=None` default (`numeric/result.hpp:63`); `result_from_n_sum` bool→warning (`:119`). `results_from_roots_all` (`:102`) sub-item. |
+| 40 | STILL OPEN | 0 commits. `RootsResult.complete` bool (`numeric/roots.hpp:35`); defaults `NotSupported` (`:37,69`). |
+| 41 | STILL OPEN | `convergence_verified` bool (`numeric/sum.hpp:37`); `failure=NotSupported` (`:40`); `verify_convergence` bool (`:28`). Só `reason` (`:43`) adjacente. |
+| 42 | STILL OPEN | 0 commits. `TranscendentDigits`/`NumvEvaluated` agregados; `is_complex` split (`transcendent.hpp:130`); `method`/`rounding` `const char*` (`:51-52`). |
+| 43 | STILL OPEN | 0 commits. `Approximation` agregado (`value.hpp:78-92`); `NumericLimits.max_recursion` alinhado à mão (`:111-126`). |
+| 44 | STILL OPEN | 0 commits. `AlgebraicNumber() = default` witness-less (`algebraic.hpp:48-49`); `AlgebraicFromExpression.refusal=NaoRadicalPuro` (`:105`). |
+| 45 | STILL OPEN | 0 commits. `BoundedValue` agregado (`solver/numeric.hpp:28-38`); defaults `NotSupported` (`:36,81`). |
+| 46 | STILL OPEN | `SymbolicOdeResult.residual_verified` bool (`ode_exact.hpp:178`); `SymbolicIvResult.determined` bool (`:197`); `OdeSpec` agregado (`:74`). `fix_constants` (`:428`) adjacente. |
+| 47 | STILL OPEN | `OdeFamily` + `ode_family_of_class` (`ode_families.hpp:42,149`); `recurrence_verified` bool (`:254`). |
+| 48 | STILL OPEN | `rule_verified` bool (`recurrence.hpp:109`); `RecurrenceSpec.initial_values` sem validação em construção (`:73-76`); `period` `optional` (`:115`). |
+| 49 | STILL OPEN | 0 commits. `ok()` só `refusal` (`root_isolation.hpp:84`); `point_exact` bool duplicando `lo==hi` (`:52-58`). |
+| 50 | STILL OPEN | `ReductionResult.resolved()` value-only (`solve.hpp:127`); `SolutionSet.empty()` lossy (`:183`); `solve_values`/`find_instance` lossy com `*_report` out-param (`:301,340`) — report é out-param, não retorno. |
+| 51 | STILL OPEN | `symmath.hpp` omite 15 headers (incl. novo `finite_sum.hpp`); ordem append-only pós-`status.hpp` (`:72-84`) intacta. |
+| 52 (novo) | NEW — sem proposta original | `calculus/finite_sum.hpp` (60 LOC, `14f44a3f`): `FiniteSumOutcome.failure=NotSupported` (`:38`) e `verified` bool (`:32`) repetem E-05/proof-as-bool; ausente do umbrella. Não contado nos 51. |
+
+---
 ## Proposal registry
 
 Reused IDs (definitions in the catalogue docs; do not re-read their
@@ -124,6 +243,8 @@ catalogue entry is not a substitute for the per-file analysis.
 
 ## 1. algebra/complex.hpp (52 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `complex_expand_report` ausente e `complex_conjugate` puro `nullopt` (`complex.hpp:38` vs report `:44`); sem `assumptions_consulted`. Sub-item (a) SUPERSEDED: `complex_expand(Assumptions)` agora consulta hipóteses (`:22-31`).
+
 **What it does.** Declares exact complex arithmetic over `Q(i)`:
 `complex_expand` (with and without `Assumptions`), `complex_conjugate`
 and `complex_abs`, each in a pure form returning `Expression` /
@@ -177,6 +298,8 @@ Keep the comment — rejected: comments are exactly what S-12 is about.
 
 ## 2. algebra/expand.hpp (87 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `piecewise_expand` sem report (`expand.hpp:120`); budget-descent segue `failure==None` (doc `:12-14`); sem `ExpansionCompleteness`. `expand_report(Modulus)` (`:73`) é sub-item.
+
 **What it does.** Declares top-level and recursive expansion
 (`expand`, `expand_all`, `piecewise_expand`) over the internal
 `poly_canon` kernel, plus `*_report` siblings that mirror the pure
@@ -225,6 +348,8 @@ descent under `None`; the field only makes it visible.
 **Priority / effort:** P1 / S.
 
 ## 3. algebra/factor.hpp (116 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits desde o baseline. `FactorListReport.failure=NotSupported` (`factor.hpp:60`); `FactorEntry` agregado (`:40-43`).
 
 **What it does.** Declares real factorisation over `Q` (content,
 trinomial, difference of squares): `factor`, `factor_terms`,
@@ -281,6 +406,8 @@ consumers stop re-validating exponents. **Alternatives.** Keep
 E-01 in the same batch. **Priority / effort:** P1 / S.
 
 ## 4. algebra/groebner.hpp (382 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `GroebnerDomain` agregado (`groebner.hpp:46-49`); `GroebnerResult.status=InternalError` (`:104`); `GroebnerLimits` `-1` (`:68-79`).
 
 **What it does.** Declares the exact Gröbner-basis surface over
 `Q[x1..xn]` and `GF(p)[x1..xn]`: monomial orders, coefficient
@@ -360,6 +487,8 @@ discipline is required. **Priority / effort:** P1 / M.
 
 ## 5. algebra/parity.hpp (63 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `ParityReport.verified` bool (`parity.hpp:42`); `parity_assumption` `std::optional` (`:60-63`).
+
 **What it does.** Declares parity classification: `Parity`
 (`Even`/`Odd`/`Neither`/`Unknown`), `ParityReport`, `parity()`,
 and `parity_assumption()` converting a proven parity into an
@@ -413,6 +542,8 @@ the per-gate failure kind (E-02). **Risk.** Low.
 **Priority / effort:** P1 / S.
 
 ## 6. algebra/polynomial.hpp (228 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `DegreeResult` (`polynomial.hpp:106-110`); `SquareFreeResult` default `NotSupported` (`:207`), `resolved()` exige `!parts.empty()` (`:216`).
 
 **What it does.** Declares the polynomial surface over `Q[v]`:
 `collect`, `coefficient`/`coefficient_list`/`coefficient_rules`,
@@ -478,6 +609,8 @@ rejected: the 4-state encoding is a latent bug, not a style issue.
 
 ## 7. algebra/rational.hpp (134 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `GuardedExpression` segue agregado (`rational.hpp:57-62`). Só `fu`/`fu_with_domain` (`:66-95`, `a6758fd6`) aterrissaram — adjacente.
+
 **What it does.** Declares rational-function operations — `together`, `apart`, `cancel`, `cancel_with_domain`, `rational_reduce`, and `rational_equivalent` — plus the `DomainRestriction` and `GuardedExpression` types that carry domain conditions with the value. It is one of the best-designed headers in the set: `cancel` alone can widen the domain, and the header refuses to let a caller drop the conditions without dropping the struct.
 
 **Concerns.** (a) `rational.hpp:57-62`: `GuardedExpression` is a plain aggregate `{Expression expression; Assumptions conditions;}` — nothing prevents a caller from constructing a `GuardedExpression` with conditions that do not belong to the expression, or from re-wrapping a plain `Expression` with empty conditions and calling it guarded. (b) `rational.hpp:70-73`: `cancel_with_domain` returns `GuardedExpression` default on null input — the default is a value with empty expression and empty conditions, indistinguishable from a guarded result whose conditions happen to be empty. (c) `rational.hpp:108-131`: `rational_reduce` returns a null `Expression` for out-of-domain *or* budget refusal, with `rational_reduce_report` as the only named channel; the pure face conflates the two, and the header's own note pins local caps (`|k| ≤ 64`, `≤ 64` distributed leaves, `≤ 8` distinct bases) as if they were mathematics rather than `ResourceLimits` policy. (d) `rational.hpp:95-106`: `rational_equivalent` returns `std::optional<GuardedExpression>` for "no proof" — including budget exhaustion — so a caller cannot retry with a larger budget versus accept a distinct function.
@@ -507,6 +640,8 @@ class GuardedExpression {   // T-04: constructed only by the guarded factories
 **Short-term impact.** `GuardedExpression` becomes a class with two accessors; aggregate initialisation in tests must migrate once. **Long-term impact.** The "domain travels with the value" invariant becomes structural, and `simplify(GuardedExpression)` (§8) can trust its input. **Alternatives.** Keep the aggregate, document "do not hand-build" — rejected: that is today's state and `cancel_with_domain`'s default already violates it. **Risk.** Medium: `GuardedExpression` is used across `simplify`/`structural`. **Priority / effort:** P1 / M.
 
 ## 8. algebra/simplify.hpp (185 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `RewriteFunctor` (`simplify.hpp:53-60`) e `SimplifyOptions` agregado (`:81`) intactos. `simplify_with_domain` (`:201`) é adjacente, não T-30/E-01.
 
 **What it does.** Declares `Simplify`/`FullSimplify`/`Refine` and the audit surface: `candidate_forms`, `best_candidate`, plus `SimplifyOptions` (cost function, rewrite functors, `ResourceLimits`, transformation scope). The header's central design decision is that `simplify` vs `full_simplify` differ only in transformation scope, and that the candidate list is exposed so the choice is auditable.
 
@@ -539,6 +674,8 @@ struct SimplifyOptions {
 
 ## 9. algebra/structural.hpp (150 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `Replacement` agregado (`structural.hpp:68`); `numerator`/`denominator` `Expression` (`:24,30`); `n_evaluate(Assumptions)` compat (`:153-160`).
+
 **What it does.** Declares structural extraction and substitution: `numerator`/`denominator`, `part`/`first`/`last`/`part_path`/`length`, `substitute` (scalar, vector, guarded, and per-replacement `evaluate_at_replacements`), and `n_evaluate`. It is the workhorse that `calculus` and `solver` build on, and it is explicit that extraction outside scope returns a null `Expression`, never a magic zero.
 
 **Concerns.** (a) `structural.hpp:29-49`: `part()` returns `Result<Expression>` for out-of-range coordinates, but `numerator`/`denominator`/`length` return null `Expression` / `long long` — three absence idioms in 20 lines. (b) `structural.hpp:62-66`: `Replacement{Expression from; Expression to;}` defaults both fields to null — a null `from` is a legal-looking value that substitutes nothing (or everything, depending on the implementation), and there is no `try_make`. (c) `structural.hpp:145-148`: `n_evaluate(..., const Assumptions&)` is documented as "Hipóteses aceitas por compatibilidade" — the parameter is not consulted. (d) `structural.hpp:91-105`: `evaluate_at_replacements` returns a `std::vector<Expression>` with null entries in place of failures — positionally aligned but with no kind, so a caller cannot tell "not substitutable" from "substituted to null". (e) `structural.hpp:1-6`: invalid coordinates "por construção" follow the `reject()` trap policy, yet `part()` itself returns `Result` — the header contradicts its own contract in the same file.
@@ -566,6 +703,8 @@ SYMMATH_API Expression n_evaluate(const Expression& expression, const Assumption
 
 ## 10. algebra/trigonometric.hpp (88 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `power_expand(bool allow_conditional)` intacto (`trigonometric.hpp:96`, docs `:88-93`); sem `power_expand_report`.
+
 **What it does.** Declares trigonometric and power transformations — `trig_expand`, `trig_factor`/`trig_factor_report`, `trig_reduce`, `trig_to_exp`, `exp_to_trig`, `function_expand`, and two `power_expand` overloads. Out-of-family input returns the input unchanged (honest identity), and the header documents why only `trig_factor` gets a `_report` sibling.
 
 **Concerns.** (a) `trigonometric.hpp:78-83`: the `power_expand(expression, bool allow_conditional = false)` overload documents that *both* branches do the same guards and that `allow_conditional` enables no conditional expansion — a parameter whose only effect is to lie about the caller's intent. (b) `trigonometric.hpp:17-19`: `power_expand(..., const Assumptions&)` and the bool overload coexist, so "with hypotheses" and "with a flag that does nothing" are two ways to ask for the same thing. (c) `trigonometric.hpp:28-33`: `trig_factor` returns the input unchanged when outside the family, but `trig_factor_report` names `InvalidArgument`/`ResourceLimit` — the pure face cannot distinguish "not factored" from "budget cut".
@@ -590,6 +729,8 @@ SYMMATH_API Expression power_expand(const Expression& expression, bool allow_con
 **Short-term impact.** One overload deprecated; no behaviour change in the `Assumptions` face. **Long-term impact.** The header stops teaching callers that a flag can gate a conditional rule; S-12 gains a second worked example. **Alternatives.** Keep the flag "for Wolfram compatibility" — rejected: the header itself says it does nothing. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 11. calculus/continuity.hpp (62 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `classify_from_sides` raw `Expression` (`continuity.hpp:43-45`); `ContinuityReport` 3 canais (`:47-55`). `singularities`/`residue` (`:73-113`) adjacentes.
 
 **What it does.** Declares continuity classification at a point: `classify_from_sides` (a pure decision function over already-measured one-sided limits) and `classify_continuity_at` (measures both sides via `limit` plus `f(a)` via substitute + `n_evaluate`). The header's honesty rules are explicit: `Oscillatory` is reserved (append-only), `sin(1/x)` at 0 lands in `Undetermined` by design, and a null `value_at_point` means absent, never guessed.
 
@@ -618,6 +759,8 @@ struct ContinuityReport { ContinuityClass kind = ContinuityClass::Undetermined;
 **Short-term impact.** One signature change to an internal-quality pure function (it is already testable in isolation — the header says so). **Long-term impact.** The `limit`-based faces share a measurement type, and `Undetermined` becomes a derived verdict rather than a default. **Alternatives.** Keep raw `Expression` inputs — rejected: the header's own comment admits null is ambiguous. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 12. calculus/differentiate.hpp (225 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `differentiate_with_reason` `const char**` (`differentiate.hpp:82-84`); `DerivativeVectorResult` (`:120-130`); `total_order` `long long` (`:200`).
 
 **What it does.** Declares formal differentiation: `differentiate` (expression form, `Result` order form, mixed partials via `DiffVar`, user `RewriteTable`), `derivative_of`, `is_derivative_operator`, `derivative_orders`/`try_derivative_orders`, and the componentwise `derive_vector`/`DerivativeVectorResult` channel. It distinguishes derivative-as-expression from derivative-as-operator and records that user rules arrive as a value, never as global state.
 
@@ -651,6 +794,8 @@ struct DerivativeVectorResult {
 
 ## 13. calculus/integrate.hpp (272 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `resolved()` value-only (`integrate.hpp:190`); `IteratedRange.variable` `Expression` (`:102-107`); `principal_value` bool (`:94`). `integrate_over_rectangle` (`:453`) adjacente.
+
 **What it does.** Declares the integration surface: `integrate`, `integrate_definite`, `integrate_iterated`, the `IntegrationStatus` (9 values), `IntegrationRefusal` (typed definite-refusal causes), `IntegrateOptions`, `IteratedRange`, and `IntegrationResult`. It is the template the other calculus headers should follow: conditions are a positional `Assumptions` parameter (A3), the refusal is a typed enum with a single canonical name function, and the result carries a `ProofOrigin`.
 
 **Concerns.** (a) `integrate.hpp:190`: `IntegrationResult::resolved()` is `!value.is_null()` — it ignores `status`, `failure` and `refusal`, so an `Unevaluated` result with a non-null value (the header's own comment at :188-190 admits this) reads as resolved. (b) `integrate.hpp:64-88`: `IntegrationStatus` has both `Unresolved` and `Unevaluated`, and both `Conditional` and `ConditionalUnchecked` — four near-synonyms whose distinction (`Conditional` = conditions generated; `ConditionalUnchecked` = convergence assumed) is only in comments. (c) `integrate.hpp:122-130`: `IntegrateOptions::principal_value` is an opt-in that changes `Divergent` to `PrincipalValueOnly` for some poles and to `Unevaluated` for transcendental lattice poles — three outcomes for one flag, documented only in a comment block. (d) `integrate.hpp:180-190`: `IntegrationResult` declares special members out of line (ROM-PAS-6) while `limit.hpp` and `solve.hpp` do the same — a good pattern, but the header gives no guidance on whether `IntegrationResult` is still an aggregate, so callers cannot know if brace-initialisation is safe.
@@ -678,6 +823,8 @@ SYMMATH_API bool unverified() const { return status == IntegrationStatus::Condit
 **Short-term impact.** `resolved()` semantics change — callers relying on the old value-only reading must switch to `has_value()` (they are exactly the callers that were misled). **Long-term impact.** `IntegrationResult` becomes the reference implementation of T-06 for the rest of the calculus headers. **Alternatives.** Keep `resolved()` as-is and document — rejected: the header's own comment already documents the trap. **Risk.** Medium: `resolved()` is called from presentation code. **Priority / effort:** P1 / M.
 
 ## 14. calculus/limit.hpp (171 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `resolved()` value-only (`limit.hpp:93`); `assumptions` compat (`:125-129`); `LimitVectorResult` (`:161-172`).
 
 **What it does.** Declares limits: `limit`, `limit_nested`, `limit_multivariate`, and the componentwise `limit_vector` / `LimitVectorResult`, with `DirectionKind`, `Direction`, `LimitPoint`, `LimitStatus`, `LimitResult`, and `LimitOptions`. The header records the known DEC-10 limitation (no lateral domain check) and that `assumptions` is accepted but not consulted by the scalar routes.
 
@@ -708,6 +855,8 @@ SYMMATH_API LimitResult limit(const Expression& expression, const LimitPoint& po
 
 ## 15. calculus/rational_shape.hpp (143 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `verdict` default `NotARationalRatio` (`rational_shape.hpp:100`); `resolved()` só verdict (`:126`).
+
 **What it does.** Declares `analyze_rational` (numerator/denominator and single-expression faces): horizontal/vertical asymptotes, holes, crossings, and a `RealRootCompleteness` verdict over a `RationalShapeReport`. The header's honesty discipline is strong — `m > n` is an answer ("no horizontal asymptote"), irrational roots are named as not-enumerated rather than guessed, and `RealRootCompleteness` distinguishes proven-no-roots from out-of-scope.
 
 **Concerns.** (a) `rational_shape.hpp:55-75`: four enums (`RationalShapeVerdict`, `HorizontalAsymptoteCase`, `RealRootCompleteness`) each carry an `Unmeasured`/`Unknown` default, but `RationalShapeReport::resolved()` (:126) checks only `verdict == Analyzed` — so a report can be "resolved" while `horizontal_case == Unmeasured` and `real_root_completeness == Unknown`, i.e. resolved does not mean complete. (b) `rational_shape.hpp:90-108`: `Hole` and `RationalSingularity` are plain aggregates with no invariant (`side_above`/`side_below` may be null "se não medido" — unmeasured vs. no-side are indistinguishable, the same ambiguity as §11). (c) `rational_shape.hpp:110-126`: `RationalShapeReport` defaults `verdict` to `NotARationalRatio` — a default-constructed report claims the input was *not* a ratio, which is a positive claim, not "nothing tried yet" (E-05 in verdict form). (d) `rational_shape.hpp:137-143`: the two `analyze_rational` overloads (given numerator/denominator vs. single ratio) have no `_report` sibling, so budget exhaustion is only visible as `OutOfBudget` in the verdict — no kind, no retry hint.
@@ -737,6 +886,8 @@ struct RationalShapeReport {
 **Short-term impact.** `resolved()` gains gates; a default-constructed report no longer claims a verdict. **Long-term impact.** The asymptote report becomes the second worked example of "resolved means complete" (with §13). **Alternatives.** Keep `NotARationalRatio` default — rejected: a default that asserts a mathematical fact is worse than `NotSupported`. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 16. calculus/series.hpp (210 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `SeriesSumOutcome.failure=NotSupported` (`series.hpp:156`), sem `Undecided`. `series_convergence` (`:259`) adjacente.
 
 **What it does.** Declares the series surface: `SeriesData`, `series`/`taylor`, `normal_series`, `compose_series`, `truncate_to_order`/`big_o`, `integrate_series`/`differentiate_series`, `series_coefficient`, geometric `series_sum`, `asymptotic_series`, `multivariate_series`, and `radius_of_convergence`. The header pins the exclusive-order convention (`O[x]^n` retains exponents strictly below `n`) and the DEC-32 honesty rule for infinite geometric sums.
 
@@ -769,6 +920,8 @@ struct SeriesSumOutcome {
 
 ## 17. calculus/sum_product.hpp (263 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — defaults `NotSupported` (`sum_product.hpp:400,440,470`); `proven()` só verdict+failure; `SumOutcome.value` 3 meanings (`:396-407`).
+
 **What it does.** Declares symbolic summation and products: node constructors (`sum_node`, `product_node`, `binomial`, `harmonic_number`, `zeta`, `polygamma`), structural accessors, `evaluate_sum`/`evaluate_sum_multi`, `evaluate_product`, and `convergence_analysis`. Its contract is that an unprovable sum is *preserved* as a `Calculus::Sum` node with status `UnevaluatedPreserved`, never approximated or silently dropped.
 
 **Concerns.** (a) `sum_product.hpp:160,200,230`: `SumOutcome`, `ProductOutcome` and `ConvergenceOutcome` all default `failure` to `NotSupported` (E-05) — and `SumOutcome::resolved()` (:167) requires `status == Evaluated`, so a default-constructed outcome is simultaneously "refused out of family" and "not supported", two different claims. (b) `sum_product.hpp:155-168`: `SumOutcome.value` is the closed form for `Evaluated`, the *node* for `UnevaluatedPreserved`, and null otherwise — one field, three meanings, and `preserved()` (:173) is the only way to tell them apart. (c) `sum_product.hpp:210-240`: `ConvergenceOutcome` carries `verdict` and `test` but no proof that the test applies; `proven()` (:237) checks only `verdict != Unknown && failure == None`, so a verdict produced by a test whose hypotheses were not supplied reads as proven. (d) `sum_product.hpp:95-130`: the accessors (`sum_term`, `sum_index`, ...) return null `Expression` for a malformed node — T-28 again, in a second file.
@@ -799,6 +952,8 @@ struct SumOutcome {
 **Short-term impact.** `SumOutcome.value` becomes a variant; callers that read it as a bare `Expression` migrate to `closed_form()` / `preserved_node()`. **Long-term impact.** "Preserved" stops being a value that looks like a result — the T-05 publish pipeline applies to sums. **Alternatives.** Keep the overloaded `value` field — rejected: it is the exact shape that produced the `preserved()` workaround. **Risk.** Medium: `evaluate_sum` is called from `series` and `solver`. **Priority / effort:** P1 / M.
 
 ## 18. calculus/vector_ops.hpp (295 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `GradientResult`/`JacobianResult` prefix+blocked (`vector_ops.hpp:56-118`); `classify_critical_point` `reject()` (`:280`); `reason` sempre nullptr (`:274-278`).
 
 **What it does.** Declares multivariable calculus over `linalg`'s `Matrix`/`Vector`: `gradient`, `jacobian`, `hessian` (with `HessianCertainty`), `divergence`, `curl`, `scalar_curl_2d`, and `classify_critical_point` (with `CriticalPointClass`). The header records the Schwarz-symmetry discipline: `hessian` publishes `VerifiedSymmetric` only under proof, otherwise `ReportedUnverified` with the mixed partials presented, never silently symmetrised.
 
@@ -833,6 +988,8 @@ SYMMATH_API CriticalPointReport classify_critical_point(const Expression& f, con
 
 ## 19. engine/composition.hpp (353 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `std::function` aliases (`composition.hpp:31-40`); `CompositionOutcome.failed()` (`:174`).
+
 **What it does.** Declares functional composition over the AST: `ExprFunction`/`ExpressionPredicate`/`ExprBinary`/`ExprMultiFunction` aliases, `map_terms`/`map_at_levels`, `compose`/`compose_functions`, `nest`/`nest_list`/`nest_while`, `fold_left`, `fixed_point`, `select_subexpressions`, `map_thread`, `map_list`/`map_term`/`apply_fn`, and the `CompositionOutcome` report channel for the iterative routes. Pure faces keep their historical trap/absence behaviour; `_report` siblings name the stopping reason.
 
 **Concerns.** (a) `composition.hpp:31-39`: all four callback types are `std::function<...>` aliases — the allocation-heavy model that `algebra/simplify.hpp` (:53-60) deliberately replaced with a function-pointer + context. The engine, which is the heaviest user of callbacks, still uses the model this header's neighbour rejected. (b) `composition.hpp:160-175`: `CompositionOutcome` carries `converged` *and* `failure`, with `failed() = !converged || is_failure(failure)` — the header's own comment (:156-159) explains that `None` does not mean success here, unlike `FrontierReport`. Two outcome conventions in one header, and callers must remember which one they are reading. (c) `composition.hpp:90-100`: `nest_while` is documented as having "Sem teto próprio além do orçamento padrão" — the cap is implicit, so a runaway predicate has no header-visible budget (T-12). (d) `composition.hpp:200-353`: the `_report` half of the header uses `bool` + out-params (`try_map_thread`, `try_map_list`, `try_apply_fn` — :200-260) while the iterative half uses `CompositionOutcome` — two report shapes for one module.
@@ -863,6 +1020,8 @@ struct CompositionOutcome {
 **Short-term impact.** Callback types change representation; `std::function` adapters keep lambdas working. **Long-term impact.** The engine's callback cost is the same as `simplify`'s, and "did it stop because it converged, because of the budget, or because of a failure" is one question with one answer. **Alternatives.** Keep `std::function` — rejected: `simplify.hpp` already measured the cost and replaced it. **Risk.** Medium: user lambdas need the adapter; embedded builds benefit most. **Priority / effort:** P2 / L.
 
 ## 20. engine/definitions.hpp (201 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `RewriteOptions` 32/1024 (`definitions.hpp:146-154`); `RewriteOutcome.expression` bare (`:159-164`).
 
 **What it does.** Declares definition tables and directed rewriting: `rule_immediate`/`rule_delayed`, the immutable `RewriteTable` (`with_rule`, `rules_for`), `RewriteOptions`, `RewriteOutcome`, and `rewrite` (three overloads). The header documents the origin-sensitive dispatch contract (User vs Generated identifiers never cross) and the shared namespace for symbols and functions.
 
@@ -897,6 +1056,8 @@ struct RewriteOutcome {
 
 ## 21. engine/limits.hpp (92 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `ResourceLimits` `0`=off (`limits.hpp:37-46`); global `default_limits`/`set_default_limits` (`:83-90`).
+
 **What it does.** Declares `ResourceLimits` (recursion depth, iterations, node cap, time budget, memory budget), the `LimitExceeded` enum with its name function, `over_memory_estimate`, and the global `default_limits()` / `set_default_limits()` accessors. It is the one header that centralises budgets, and it documents the memory-budget rationale (256 KB default, footprint safety factor 2) in detail.
 
 **Concerns.** (a) `limits.hpp:83-90`: `default_limits()` / `set_default_limits()` are global mutable configuration in an otherwise pure library — the header admits the single-thread contract, but no other header's `ResourceLimits` default refers to this global, so "the default" is a fiction that only `default_limits()` itself honours. (b) `limits.hpp:31-46`: `ResourceLimits` uses `0` for "no time budget" and for "no memory budget" ("desligamento EXPLÍCITO") — the same sentinel meaning two different things in one struct, and `iterations`/`recursion_depth` have no "off" value at all. (c) `limits.hpp:55-70`: `exceeds()` / `exceeds_memory()` / `exceeds_memory_estimate()` are three predicates with three different units; a caller must know which one the engine under it uses. (d) `limits.hpp:72-80`: `LimitExceeded` has five values but no `FailureKind` mapping in the header — the caller must translate `NodeBudget` → `ResourceLimit` by hand, and nothing says whether it should be `BudgetExhausted` (E-01) once that exists.
@@ -926,6 +1087,8 @@ SYMMATH_API void set_default_limits(const ResourceLimits& limits);
 **Short-term impact.** `ResourceLimits` becomes optional-cap based; every options struct that embeds it is affected but none changes semantics. **Long-term impact.** The global mutable state (the set's only one) is removed, and every budget in the library speaks one language. **Alternatives.** Keep the global — rejected: it is the only global in the set and no other header uses it. **Risk.** Medium: `ResourceLimits` is embedded everywhere. **Priority / effort:** P1 / M.
 
 ## 22. engine/patterns.hpp (378 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `Pattern` agregado (`patterns.hpp:63-74`). Só `match_q` deprecated (`:331`) — sub-item, não T-29.
 
 **What it does.** Declares patterns and matching: `PatternKind` (12 kinds), `Pattern` (a public aggregate), the pattern factories (`any`, `of_type`, `variable`, `conditional`, `alternative`, `optional`, `sequence*`, `literal`, `named`, `except`, `repeated`), `pattern_equal`/`pattern_equality`, `MatchResult`, `match`/`match_with_bindings`/`match_q`, and the rewriting faces `replace_all`/`replace_part`/`replace_at_levels`/`apply_at_levels`.
 
@@ -958,6 +1121,8 @@ struct Pattern {
 **Short-term impact.** Every direct aggregate construction of `Pattern` migrates to a factory (the header already recommends factories). **Long-term impact.** Nonsense patterns are unrepresentable, and `pattern_equality` is the single comparison. **Alternatives.** Keep the aggregate, document the fields — rejected: the aggregate *is* the bug; the factories already exist. **Risk.** High: `Pattern` is the engine's core type. **Priority / effort:** P1 / L.
 
 ## 23. engine/rules.hpp (240 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `RuleFunction` `std::function` (`rules.hpp:56`); `TransformOptions` 32/1024 (`:158-166`).
 
 **What it does.** Declares the rule engine: `TransformContext`, `RuleResult`, `RuleFunction`, `Rule`, the immutable `RuleSet` (`with_rule`, `operator|`/`union_of`, `transformation_rules`), preset rule sets (`algebraic_rules`, `polynomial_rules`, ...), `TransformOptions`, `StopReason`, `TransformResult`, and `transform` (three overloads). The header's key distinction is "not applied" vs "applied with identical result" — `RuleResult.applied` — which drives cycle detection and fixed-point detection.
 
@@ -992,6 +1157,8 @@ struct TransformResult {
 
 ## 24. engine/status.hpp (148 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `operation_name` (`status.hpp:139`); sem `OperationFamily`/provenance.
+
 **What it does.** Declares the build-diagnostic catalogue: the `Operation` enum (about 80 public operations), `symmath_version()`, `is_debug_stub_build()`, `declared_operations()`, `operation_name()`, and `operation_is_stub()`. The header's claim is that the catalogue is the single source of truth for "what operations exist" and whether each is a real implementation or a stub.
 
 **Concerns.** (a) `status.hpp:10-137`: `Operation` is a hand-maintained enum of ~80 values with no completeness check against the headers — §51 shows the umbrella omits 14 headers, and nothing in this file would notice. `declared_operations()` returning "all operations" is an assertion, not a measurement. (b) `status.hpp:140-148`: `operation_name()` returns `"?"` for an out-of-range value — the C-10 inconsistency: other headers return `"unknown"`, `"undetermined"` or a real value on fall-through. (c) `status.hpp:25-137`: the enum groups operations by family in comments, but the grouping is presentational only — there is no `OperationFamily` type, so a caller cannot ask "all algebra operations" without duplicating the list. (d) `status.hpp:145-148`: `operation_is_stub()` is documented as "true somente para operações medidas sem resolução real" — measured *when*? The header gives no provenance or date, so a stub that became real is a stale fact with no invalidation path.
@@ -1017,6 +1184,8 @@ SYMMATH_API bool operation_is_stub(Operation operation);
 **Short-term impact.** One contract test plus a `family()` accessor. **Long-term impact.** The catalogue becomes a checkable manifest (S-13) instead of a claim. **Alternatives.** Keep the enum, trust the maintainer — rejected: §51 is evidence it already drifted. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 25. engine/traversal.hpp (47 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `LevelSpec.depth=-1` (`traversal.hpp:13-17`); `level_spec_equal` intacto.
 
 **What it does.** Declares `LevelSpec` — the shared "where to apply" value used by `map_at_levels`, `replace_at_levels`, `apply_at_levels` and `rewrite` — plus the `every_level()` / `including_root()` / `at_depth()` / `first_level()` factories and `level_spec_equal`. The header's point is that the level notion is one shared value, not per-module.
 
@@ -1045,6 +1214,8 @@ SYMMATH_API bool level_spec_equal(const LevelSpec& left, const LevelSpec& right)
 **Short-term impact.** `LevelSpec` becomes a class with two factories; `level_spec_equal` callers switch to `==`. **Long-term impact.** The level notion is a value with an identity, usable as a map key (T-03). **Alternatives.** Keep the aggregate — rejected: the `-1` sentinel and the redundant flag are exactly the shape T-04 exists to remove. **Risk.** Low: 47 LOC, four factories. **Priority / effort:** P2 / S.
 
 ## 26. inequalities/analysis.hpp (97 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `RelationWitness` `exact`+`double` (`analysis.hpp:70-78`); `sign_of` bare `Sign` (`:46`).
 
 **What it does.** Declares sign analysis and instantiation verification: the `Sign` lattice (`Negative` … `Unknown`), `sign_implies`, `sign_of`, the tri-state `RelationVerdict`, `RelationWitness`, `verify_relation`, and `verify_constraint`. The header's central rule is that `Unknown` means "the system could not determine the sign", never that the expression is mathematically indeterminate.
 
@@ -1075,6 +1246,8 @@ SYMMATH_API Sign sign_of(const Expression& expression, const Assumptions& hypoth
 
 ## 27. inequalities/inequality.hpp (159 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `relation_reverse`/`_negate` out-of-enum → `Equal` (`inequality.hpp:67,75`); `make_constraint` sem validação (`:138-142`).
+
 **What it does.** Declares the typed inequality face: the closed `Relation` enum (six relations), `relation_symbol`/`relation_to_expression`/`relation_from_expression`, `relation_is_strict`/`relation_reverse`/`relation_negate`, `InequalityConstraint`, `InequalitySystem` (a flat list under one `LogicalOperator`), and the AST conversions `system_from_expression`/`system_to_expression`. The header records the decision that the AST relational node is the single truth and `Relation` is only the typed face over it.
 
 **Concerns.** (a) `inequality.hpp:95-112`: `relation_reverse` and `relation_negate` document "Valor fora do enumerador devolve Equal" — an out-of-enum value silently becomes `Equal`, the most dangerous possible default (it asserts a mathematical fact). `relation_symbol` returns `"?"` and `relation_to_expression` returns `nullopt` for the same input — three different out-of-range behaviours in one header (C-10). (b) `inequality.hpp:125-142`: `InequalityConstraint` is a public aggregate whose validity is checked by a separate `is_valid_constraint` function, and `make_constraint` (:138-142) is documented as "Não valida os lados: quem consome deve checar". (c) `inequality.hpp:145-159`: `InequalitySystem` represents only one operator level — a single constraint is forced to `And` — and `system_to_expression` returns `nullopt` for an empty system or any invalid constraint, with no way to tell which.
@@ -1102,6 +1275,8 @@ SYMMATH_API InequalityConstraint make_constraint(const Expression& lhs, Relation
 **Short-term impact.** `make_constraint` becomes `try_make`; `relation_reverse`/`relation_negate` gain an absence channel. **Long-term impact.** The typed face is a real face — callers stop re-validating constraints in every transformation (§29). **Alternatives.** Keep the `Equal` fall-through — rejected: it is a proof forgery by default branch (P-01). **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 28. inequalities/inequality_solve.hpp (76 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `resolved()` só `failure==None` (`inequality_solve.hpp:53`); `empty_proven` bool (`:45`).
 
 **What it does.** Declares exact univariate inequality solving: `reduce_inequality` (one atomic relation) and `reduce_inequality_system` (conjunction by intersection), returning `InequalityReductionResult` with disjunctive `pieces`, a `proven_empty` flag, `FailureKind` and a `reason` literal. The header documents the method (rational form via `together` without simplify, exact critical boundaries via `solve` + rootness proof, Sturm isolation for irrationals, exact sampling from certificates).
 
@@ -1134,6 +1309,8 @@ struct InequalityReductionResult {
 
 ## 29. inequalities/transformations.hpp (172 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `RuleOutcome` string literals (`transformations.hpp:18-28`); `ok()` só failure (`:35`).
+
 **What it does.** Declares inequality transformation rules with verifiable preconditions: `transitive_chain`, `add_both_sides`, `multiply_both_sides`/`divide_both_sides`, `combine_additive`/`combine_multiplicative`, `normalize_linear`, `power_odd_exponent`/`power_even_exponent`, `reciprocal_transform`, `exp_monotone`, and `absolute_value_expansion`, all returning `RuleOutcome` (result system, sufficient conditions, rule literal, sign basis, failure).
 
 **Concerns.** (a) `transformations.hpp:14-35`: `RuleOutcome` carries `result`, `conditions`, `rule`, `sign_basis`, `failure`, `reason` — three `const char*` diagnostic strings (`rule`, `sign_basis`, `reason`) whose values are presentation literals, and a `result` that "ecoa a entrada RECEBIDA" on failure (the D14 echo, in a comment). (b) `transformations.hpp:85-95`: `combine_multiplicative` requires `NonNegative` on the smaller extremes and refuses with `"sign_premise_missing"` — but the header does not say whether the refusal also publishes a *partial* condition set, so a caller cannot retry with a hypothesis. (c) `transformations.hpp:127-138`: `reciprocal_transform` requires `Positive` on both sides for non-equality relations but only non-zero for equality — a precondition split that lives in a comment, not in the type. (d) `transformations.hpp:21-28`: `sign_basis` is a `const char*` whose values ("divisor_positivo", "divisor_negativo_inverteu", ...) are presentation literals — the proof of *why* a sense flipped is a string.
@@ -1165,6 +1342,8 @@ struct RuleOutcome {
 
 ## 30. linalg/eigen.hpp (57 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `EigenResult.failure=NotSupported` (`eigen.hpp:32`); `eigenspace_basis` vazio ambíguo (`:25`). `DiagonalizationReport` (`:50`) adjacente.
+
 **What it does.** Declares exact eigensystems: `Eigenpair` (value, algebraic multiplicity, eigenspace basis) and `EigenResult`, plus `eigensystem` and `characteristic_polynomial`. The header records the deliberate divergence from Wolfram: missing eigenvectors are *absent* (empty basis), never filled with null vectors.
 
 **Concerns.** (a) `eigen.hpp:31`: `EigenResult.failure` defaults to `NotSupported` (E-05) — a default-constructed result claims "not implemented" when nothing was tried. (b) `eigen.hpp:29-35`: `EigenResult` carries `ProofOrigin origin` appended (SPRINT-2/F1) but no gate information — `origin` is asserted from `failure == None` in the implementation, not derived from a proof that the characteristic polynomial and the deflation closed. (c) `eigen.hpp:21-25`: `Eigenpair.eigenspace_basis` "pode ser vazia: ausência geométrica" — an empty basis is simultaneously "geometric multiplicity 0" (a mathematical fact) and "not computed" (an absence), with no field to distinguish them.
@@ -1192,6 +1371,8 @@ struct EigenResult {
 **Short-term impact.** One default change plus a `GateReport` field. **Long-term impact.** The eigensystem result stops asserting provenance from a failure check. **Alternatives.** Keep `NotSupported` default — rejected: E-05. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 31. linalg/linear_programming.hpp (72 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `LinearProgram` agregado (`linear_programming.hpp:40-50`); `LpResult.failure=NotSupported` (`:55`).
 
 **What it does.** Declares exact linear programming over rationals: `ConstraintSense`, `VariableBounds`, `LinearProgram` (cost, constraints, rhs, senses, bounds, `assume_nonnegative`), `LpStatus`, `LpResult`, and `linear_programming(program, options)`. The header records that the Wolfram numeric placement is wrong for rational data — a rational simplex gives exact answers — and that the lower-bound default is declared in the type, not implicit in the function.
 
@@ -1225,6 +1406,8 @@ struct LpResult { Vector solution; Expression objective; LpStatus status = LpSta
 
 ## 32. linalg/matrix.hpp (247 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `try_at` `std::optional` conflando (`matrix.hpp:104-110`); `try_matrix` vs `try_matrix_report` (`:145-176`).
+
 **What it does.** Declares the immutable `Matrix` value type (rectangularity checked at construction, 1-based indexing), the `Vector` alias, factories `from_rows`/`from_function`/`identity`/`diagonal`, `at`/`try_at`/`with_entry`/`block`/`transpose`, the `to_expression`/`try_matrix`/`try_matrix_report` AST bridge, and the arithmetic faces `matmul`/`matvec`/`dot`/`trace`/`matrix_power`/`matrix_add`/`matrix_sub`/`matrix_scale`/`matrix_negate`/`commutator`.
 
 **Concerns.** (a) `matrix.hpp:82-99`: `Matrix` is a class with private `data_`, `rows_`, `cols_` — a good invariant guard — but `diagonal(const Vector&)` (:69-73) is a non-`Result` factory that cannot signal a bad input, and `transpose()` (:118-120) is non-const in the sense that it always succeeds even for a 0x0 matrix. (b) `matrix.hpp:100-112`: `at()` returns `Result<Expression>` and `try_at()` returns `std::optional<Expression>` — two faces for the same lookup, and `try_at` conflates out-of-range with a null entry (both `nullopt`). (c) `matrix.hpp:160-168`: `MatrixReadReport` is a good named-refusal channel, but `try_matrix` (:145-148) still returns a bare `std::optional<Matrix>` for the same job — two faces, one with reasons, one without. (d) `matrix.hpp:240-247`: `extern template class std::vector<symmath::Vector>` and `std::vector<std::vector<Rational>>` — a ROM discipline note that exists only in a comment; a header-only consumer must supply them itself.
@@ -1249,6 +1432,8 @@ SYMMATH_API std::optional<Matrix> try_matrix(const Expression& value);
 **Short-term impact.** `try_at`/`try_matrix` change shape; `at()` keeps its `Result` contract. **Long-term impact.** `Matrix` becomes the reference invariant-guarded value type for the linalg headers. **Alternatives.** Keep both `at`/`try_at` — rejected: they already disagree about null entries. **Risk.** Medium: `Matrix` is used everywhere. **Priority / effort:** P1 / M.
 
 ## 33. linalg/solve.hpp (246 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 7 defaults `NotSupported` (`solve.hpp:58,78,90,101,128,219,236`). `linear_solve_rectangular` (`:149`) adjacente.
 
 **What it does.** Declares exact linear solving: the injectable `ZeroTest`/`ZeroKind`, `LinalgOptions` (zero test + `ResourceLimits`), `LinearSolution`, `LUFactors`, `RowReduceResult`, `LinearSystem`, `InverseResult`, `DetResult`, and `linear_solve`/`lu_factor`/`lu_solve`/`row_reduce`/`coefficient_arrays`/`inverse`/`determinant`/`rank`/`minor`/`cofactor`/`adjugate`/`permanent`/`nullspace`/`columnspace`/`rowspace`. The header's point is that pivot choice is undecidable in general, so the result carries *conditions* (pivot != 0) rather than guessing.
 
@@ -1280,6 +1465,8 @@ struct LinearSolution {
 
 ## 34. linalg/vector_geometry.hpp (100 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `angle_cos` sem `LinalgOptions` (`vector_geometry.hpp:65`) vs `project_onto` com (`:86-87`); `AngleCosResult` reason string (`:54-62`).
+
 **What it does.** Declares vector geometry over `linalg`'s `Vector`: `cross`, `norm_sq`, `norm`, `angle_cos` (with `AngleCosResult`), `project_onto` (with `ProjectionResult`), `vector_add`, `vector_sub`. The header records the exactness discipline (rational folding via `canon_rat_*`, the injected `ZeroTest` for division by a norm, and `norm` publishing a perfect-square root only when proven).
 
 **Concerns.** (a) `vector_geometry.hpp:50-62`: `AngleCosResult` and `ProjectionResult` carry `FailureKind` + `const char* reason` — the named-refusal channel, but with no typed refusal enum, unlike `IntegrationRefusal` (§13). (b) `vector_geometry.hpp:65-80`: `project_onto` takes `LinalgOptions` and uses the injected `ZeroTest`, but `angle_cos` (:50-62) takes no options at all — the two faces that divide by a norm disagree about whether the zero decision is injectable. (c) `vector_geometry.hpp:28-48`: `cross`/`norm_sq`/`norm` return `Result`, while `angle_cos`/`project_onto` return result structs — two outcome shapes for one module, with no stated rule for which is which. (d) `vector_geometry.hpp:82-100`: `vector_add`/`vector_sub` return `Result<Vector>` and refuse empty vectors — but the header does not say whether an empty vector is `InvalidArgument` or `NotSupported`, leaving the caller to invent the kind.
@@ -1305,6 +1492,8 @@ SYMMATH_API ProjectionResult project_onto(const Vector& v, const Vector& axis, c
 **Short-term impact.** `angle_cos` gains an options parameter; two result structs gain a typed refusal. **Long-term impact.** The zero-decision discipline is uniform across the geometry faces. **Alternatives.** Keep `reason` strings — rejected: E-02. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 35. numeric/integrate.hpp (82 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `NIntegrationResult.failure=NotSupported` (`numeric/integrate.hpp:33`); `n_integrate_contour` bare `ComplexApproximation` (`:77`). Sub-item 'sempre vazio' SUPERSEDED (fatia Q(i) `:75-77`).
 
 **What it does.** Declares numerical integration: `NIntegrateOptions` (extends `NumericOptions`, adds `breakpoints`), `NIntegrationResult` (value, status, warnings, evaluations, failure, `NumericOrigin`), `n_integrate`, `n_integrate_black_box`, and `n_integrate_contour`. The header records that breakpoints (real singularities) and contour waypoints are separate types, and that warnings are data, not text.
 
@@ -1338,6 +1527,8 @@ SYMMATH_API ComplexApproximation n_integrate_contour(const Expression& integrand
 **Short-term impact.** `n_integrate_contour` changes shape; `NIntegrationResult` default changes. **Long-term impact.** The numeric integration faces stop publishing empty values as if they were results. **Alternatives.** Keep the empty return — rejected: it is the "plausible zero" the header itself warns against. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 36. numeric/ode_advanced.hpp (222 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 4 defaults `NotSupported` (`numeric/ode_advanced.hpp:99,151,180,204`); completeness bool+count intacto.
 
 **What it does.** Declares the *declared-but-unimplemented* ODE faces: `ode_advanced_available`/`ode_advanced_face_name`/`ode_advanced_absence_reason`, event detection (`OdeEvent`, `OdeCrossing`, `OdeEventsOutcome`, `locate_ode_events`), boundary-value shooting (`BvpProblem`, `ShootingOutcome`, `bvp_shooting`), stiffness diagnosis (`StiffnessDiagnosis`, `stiffness_diagnosis`), and automatic Jacobian (`JacobianOutcome`, `ode_jacobian`). The header's discipline is explicit: structural validation *before* capacity, malformed input → `InvalidArgument`, well-formed but no body → `NotSupported` with a named literal.
 
@@ -1374,6 +1565,8 @@ struct StiffnessDiagnosis {
 
 ## 37. numeric/ode.hpp (135 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `OdeSolution.failure=NotSupported` (`numeric/ode.hpp:164`); `error_witness` `0.0=NÃO MEDIDO` (`:175`); `Interpolant` agregado (`:148`).
+
 **What it does.** Declares initial-value ODE solving: `OdeSystem`, `OdeRange`, `OdeMethod` (8 methods, append-only), `OdeOptions` (method, difference order, max steps, step bounds, adaptive tolerances, goal-derived tolerances), `Interpolant`, `OdeSolution`, `n_ode_solve`, and `interpolate`. The header records that boundary-value problems, DAEs and delays are out of scope, and that tolerances are per-call, never global.
 
 **Concerns.** (a) `ode.hpp:95`: `OdeSolution.failure` defaults to `NotSupported` (E-05). (b) `ode.hpp:88-112`: `OdeSolution` carries `branches`, `status`, `reached`, `steps`, `evaluations`, `failure`, `origin`, and `error_witness` — `error_witness` is documented as `0.0 = NÃO MEDIDO` (fixed methods have no local estimate), so a `0.0` witness is simultaneously "measured zero error" and "not measured". (c) `ode.hpp:62-84`: `OdeOptions` has two tolerance sources (explicit `abs_tol`/`rel_tol` and goal-derived `goals.accuracy_digits`/`precision_digits`) with a documented priority, but the header does not say what happens when a goal-derived tolerance is *invalid* beyond "InvalidArgument estruturado" — the refusal channel is in the function, not in the options type. (d) `ode.hpp:100-112`: `interpolate` takes a `long long component` index with no bound check in the type, returning `Result` — good — but `Interpolant` (:79-88) is a public aggregate whose `derivs` may be "vazias/desalinhadas" and then `interpolate` silently falls back to linear interpolation. A silent fallback in an interpolant is a correctness risk, not a convenience.
@@ -1405,6 +1598,8 @@ struct OdeSolution {
 
 ## 38. numeric/optimize.hpp (92 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `scope=Local` (`numeric/optimize.hpp:84`), `failure=NotSupported` (`:86`); constraints sem kind tipado.
+
 **What it does.** Declares numeric optimisation: `OptimizationScope` (`Local` / `GlobalAttempt`), `OptimizationResult`, and `find_minimum`/`n_minimize`/`find_maximum`/`n_maximize`. The header records that a local minimum is not a global one, that `n_minimize` never publishes a `Rigorous` bound, and that constraint handling is refused by name (`"unsupported_constraints"`).
 
 **Concerns.** (a) `optimize.hpp:31`: `OptimizationResult.failure` defaults to `NotSupported` (E-05). (b) `optimize.hpp:24-44`: `OptimizationResult` carries `value`, `point`, `scope`, `status`, `failure`, `reason` and `warnings` — `scope` defaults to `Local`, so a default-constructed result claims a local search was attempted, when nothing was. (c) `optimize.hpp:57-92`: all four faces take `std::vector<Expression> constraints` and refuse non-empty ones by name, but the header does not say whether the refusal is `InvalidArgument` or `NotSupported` — the caller must invent the kind. (d) `optimize.hpp:46-48`: `converged()` requires `status == Converged && failure == None`, but `value` may be an `Approximation` with `BoundKind::Estimated` — the header says the value is never `Rigorous`, yet nothing in the type prevents a caller from reading `value.error` as a bound.
@@ -1434,6 +1629,8 @@ struct OptimizationResult {
 **Short-term impact.** One default and one `converged()` change; the constraint refusal gains a kind. **Long-term impact.** The "local only, estimated only" honesty rule is a gate, not a comment. **Alternatives.** Keep `Local` default — rejected: it asserts a search happened. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 39. numeric/result.hpp (131 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `NumericalResult.failure=None` default (`numeric/result.hpp:63`); bool→warning em `result_from_n_sum` (`:119`). `results_from_roots_all` (`:102`) sub-item.
 
 **What it does.** Declares the unified numeric result contract: `NumericalMethod`, `NumericalResult` (optional value, optional residual, declared precision, iterations, method, status, failure, warnings), and the bridge converters `results_from_find_root`, `results_from_roots`, `result_from_n_integration`, `result_from_optimization`, `result_from_n_sum`, `results_from_complex`, `result_from_approximation`. The header's discipline is that bridges transport witnesses without recalculating, and that `value` is `std::optional<Approximation>` so absence is typed, not a magic zero.
 
@@ -1468,6 +1665,8 @@ struct NumericalResult {
 
 ## 40. numeric/roots.hpp (123 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `RootsResult.complete` bool (`numeric/roots.hpp:35`); defaults `NotSupported` (`:37,69`).
+
 **What it does.** Declares numeric root finding: `RootsResult` (roots, multiplicities, points, `complete`, status, failure, typed `reason`), `StartPoint`, `FindRootResult`, and `n_roots`, `n_roots_system`, `find_root`, `find_root_bracketed`. The header's central distinction is that `NSolve` promises a complete set while `FindRoot` promises one witness from a start point, and that only the bracketed route is rigorous.
 
 **Concerns.** (a) `roots.hpp:35-43`: `RootsResult.complete` is a bare bool documented as "true significa que o número de raízes encontradas == grau do polinômio, PROVADO (Σ multiplicidades == grau após deflation)" — a proof claim carried by a flag, with no gate record of the deflation. (b) `roots.hpp:37,69`: both result structs default `failure` to `NotSupported` (E-05). (c) `roots.hpp:59-63`: `StartPoint` is a public aggregate `{Expression variable; Expression start;}` with no validation that `variable` is a symbol or that `start` is rational — the header documents that a non-rational start is a named refusal (`"find_root_start_not_rational"`), but the type does not enforce it at construction. (d) `roots.hpp:86-98`: `n_roots` takes a `ClosedFormPolicy` defaulting to `RootObjects` — a symbolic policy parameter on a *numeric* face, with no statement of what the policy does when the numeric route is taken.
@@ -1498,6 +1697,8 @@ struct StartPoint { Expression variable; Expression start; };
 
 ## 41. numeric/sum.hpp (74 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `convergence_verified` bool (`numeric/sum.hpp:37`); `failure=NotSupported` (`:40`). Só `reason` (`:43`) adjacente.
+
 **What it does.** Declares numeric summation and products: `SumMethod`, `NSumOptions` (method, explicit terms, `verify_convergence`), `NSumResult` (value, `method_used`, `convergence_verified`, status, warnings, failure), and `n_sum` / `n_product`. The header records that Euler–Maclaurin, Wynn epsilon and alternating-sign methods assume term properties, and that when an assumption fails the result is wrong without a signal in the Wolfram model — so `method_used` and `warnings` are the defence here.
 
 **Concerns.** (a) `sum.hpp:35-40`: `NSumResult.convergence_verified` is a bare bool — and §39's bridge converts `false` into a warning, losing "verified false" vs "not verified". (b) `sum.hpp:40`: `NSumResult.failure` defaults to `NotSupported` (E-05). (c) `sum.hpp:25-30`: `NSumOptions.verify_convergence` is a bool that *requests* verification; the header does not say what happens when verification is requested but the method cannot verify — the result's `convergence_verified` then reads as "verification was requested and failed" or "verification was not performed", indistinguishable. (d) `sum.hpp:50-74`: `n_sum`/`n_product` accept arbitrary `Expression`s for term, index, first, last and step, with no validation that `first <= last` or that `step` is non-zero — the header gives no refusal channel for a malformed range.
@@ -1526,6 +1727,8 @@ struct NSumResult {
 **Short-term impact.** `NSumResult` gains a gate report; `verify_convergence` becomes an enum. **Long-term impact.** The §39 bridge stops converting a bool into a warning. **Alternatives.** Keep the bool — rejected: it is the proof-as-bool pattern in its purest form. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 42. numeric/transcendent.hpp (159 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `TranscendentDigits`/`NumvEvaluated` agregados; `is_complex` (`transcendent.hpp:130`); `method`/`rounding` `const char*` (`:51-52`).
 
 **What it does.** Declares digitisation of `pi`/`e` (`TranscendentDigits`, `transcendental_digits`) and the structural `numv` evaluator (`NumvEvaluated`, `numv_eval`) with its two error tracks (exact rational and approximate double), worst-case affine error propagation, and the `NumvRefusal` / `TranscendentRefusal` typed refusal enums. The header's rules are strict: never return to exact, never hard-code precision (consult `machine_precision`), and refuse composed `pi`/`e` trees by name.
 
@@ -1560,6 +1763,8 @@ struct TranscendentDigits {
 
 ## 43. numeric/value.hpp (159 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `Approximation` agregado (`value.hpp:78-92`); `NumericLimits.max_recursion` à mão (`:111-126`).
+
 **What it does.** Declares the numeric value vocabulary: `BoundKind` (`Rigorous`/`Estimated`/`Unknown`), `NumericStatus` (8 values), `NumericWarning`, `Approximation` (rational value + rational error bound), `ComplexApproximation`, `Goals`, `NumericLimits`, `NumericOptions`, and the exact evaluation faces `n_value` / `n_value_complex`. The header records the design decisions: values are rationals with an error radius, not doubles; `BoundKind` distinguishes a proven bound from an adaptive estimate; warnings are data.
 
 **Concerns.** (a) `value.hpp:78-92`: `Approximation` is a public aggregate `{Rational value; Rational error; BoundKind bound;}` with the invariant "error nunca negativo por construção" — but the struct is publicly constructible, so a caller can build `Approximation{value, Rational(-1), BoundKind::Rigorous}` and `exact()` (:88-91) will still report true if `error.is_zero()` is false... actually `exact()` checks `error.is_zero()`, so a negative error reads as not exact — but `trustworthy()` (:85-87) only checks `bound != Unknown`, so a negative-error approximation is "trustworthy". (b) `value.hpp:94-103`: `ComplexApproximation` is a pair of `Approximation`s with no coupling — the two bounds are independent, so a complex result can claim a rigorous real part and an unknown imaginary part with no single status. (c) `value.hpp:111-126`: `NumericLimits` uses `max_recursion = 256` aligned with `ResourceLimits::recursion_depth` "porque a proposta original pedia 12" — a comment that two budget dialects exist and were reconciled by hand, with no shared type. (d) `value.hpp:128-143`: `NumericOptions` carries `record_trace` with a 17-line comment about a module-level collector in `src/internal/trace.cpp` — a side-effect flag on an otherwise pure options struct, whose effect is invisible from the header's contract.
@@ -1590,6 +1795,8 @@ struct NumericLimits { long long min_recursion = 0; long long max_recursion = 25
 
 ## 44. solver/algebraic.hpp (150 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `AlgebraicNumber() = default` witness-less (`algebraic.hpp:48-49`); `refusal=NaoRadicalPuro` (`:105`).
+
 **What it does.** Declares exact algebraic numbers in the solver layer: `AlgebraicNumber` (private polynomial + isolation interval, friend factories), `AlgebraicFromExpression`, `AlgebraicCompareResult`, `AlgebraicOrder` / `AlgebraicComparisonStatus`, and `algebraic_from_expression` / `algebraic_compare` / `algebraic_numbers_equal`. The header's scope is deliberately narrow — pure radicals `x^n - q` with positive rational `q` — and its identity claim is that minimal-polynomial uniqueness makes structural equality sound.
 
 **Concerns.** (a) `algebraic.hpp:52-108`: `AlgebraicNumber` has a public default constructor that creates a number with an empty polynomial and no isolation witness — the header admits this (:52-56: "sem polinômio mínimo nem testemunho"), so a default-constructed `AlgebraicNumber` is a legal-looking value that is not a number. (b) `algebraic.hpp:86-100`: `equals()` requires the same polynomial *and* the same isolation witness — so two algebraic numbers that are the same mathematical value but were isolated with different refinement depths are *not* equal, which contradicts the header's own uniqueness claim (:8-11: "polinômio mínimo é ÚNICO"). (c) `algebraic.hpp:110-126`: `AlgebraicFromExpression` defaults `refusal` to `NaoRadicalPuro` — a default-constructed result claims the input was not a pure radical, a positive mathematical claim (E-05 in refusal form). (d) `algebraic.hpp:128-142`: `AlgebraicComparisonStatus` has only `Decided` and `BudgetExhausted`, but `algebraic_compare` can also fail because one input is a default-constructed (witness-less) number — no refusal for that case.
@@ -1618,6 +1825,8 @@ class AlgebraicNumber {
 **Short-term impact.** `AlgebraicNumber` loses a constructor; `equals()` semantics change (more pairs become equal — correctly). **Long-term impact.** The algebraic-number type becomes the reference for "identity is the minimal polynomial, not the witness". **Alternatives.** Keep the default constructor — rejected: it is the only way to build an invalid value in this header. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 45. solver/numeric.hpp (101 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `BoundedValue` agregado (`solver/numeric.hpp:28-38`); defaults `NotSupported` (`:36,81`).
 
 **What it does.** Declares the numeric equation-solving face, isolated from the exact core: `numeric::BoundedValue` (midpoint, lower, upper, `converged`, typed `failure`/`status`/`bound`), `bounded_roots`, `bracketed_root`, `definite_integral`, `BoundedRootsOutcome`, `bounded_roots_outcome`, and `approximation_of`. The header records the F10 closure: typed failure/state channels so "not supported" no longer collides with "empty".
 
@@ -1648,6 +1857,8 @@ struct BoundedValue {
 **Short-term impact.** `BoundedValue` becomes factory-built; `approximation_of` gains an absence channel. **Long-term impact.** The numeric equation face stops publishing intervals that do not contain their midpoint. **Alternatives.** Keep the aggregate — rejected: the ordering invariant is the whole point of a bracket. **Risk.** Low. **Priority / effort:** P2 / S.
 
 ## 46. solver/ode_exact.hpp (273 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `residual_verified` bool (`ode_exact.hpp:178`); `determined` bool (`:197`); `OdeSpec` agregado (`:74`). `fix_constants` (`:428`) adjacente.
 
 **What it does.** Declares exact ODE solving: the `OdeClass` enum (17 classes), `OdeSpec`, `OdeClassificationReason`, `OdeClassificationResult`, `SymbolicOdeResult`, `OdeInitialValue`, `SymbolicIvResult`, the special-function descriptor (`SpecialFunction`, `special_function`, `airy_function`, `special_derivative`), and `ode_solve_exact` / `ode_solve_ivp`. The header's central contract is that a family is published only when the substitution residual is canonically zero, and that `SolveStatus::Complete` requires constructive coverage.
 
@@ -1681,6 +1892,8 @@ struct SymbolicOdeResult {
 
 ## 47. solver/ode_families.hpp (307 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `OdeFamily`+`ode_family_of_class` (`ode_families.hpp:42,149`); `recurrence_verified` bool (`:254`).
+
 **What it does.** Declares the symbolic ODE families that do not yet have a face in `ode_exact.hpp`: `OdeFamily` (17 values), `OdeSolutionMethod`, `OdeProblemType`, `OdeSupportStatus`, the support-status queries (`ode_family_support_status`, `ode_support_status`, `ode_family_of_class`), and per-family faces (`ode_solve_exact_differential`, `ode_solve_homogeneous`, `ode_solve_bernoulli`, `ode_solve_power_series`, `ode_solve_ivp_laplace`, `ode_solve_logistic`) with their own spec structs.
 
 **Concerns.** (a) `ode_families.hpp:44-58`: `OdeFamily` and `OdeClass` (§46) are two enums for the same mathematical classification with overlapping values (`Separable`, `LinearFirstOrder` vs `FirstOrderLinear`, `ConstantCoefficients`, `CauchyEuler`, `HomogeneousFirstOrder`, `ExactDifferential`) — `ode_family_of_class` is a translation table between two truths, and the header admits the collision with `OdeMethod` in `numeric/ode.hpp` forced a rename. (b) `ode_families.hpp:70-79`: `OdeSupportStatus` has `Unsupported`/`Recognized`/`Solvable`/`Solved`, but `ode_support_status` (:112-118) derives `Solved` from `result.residual_verified` — the bool from §46 — so the support-status layer inherits the proof-as-bool problem. (c) `ode_families.hpp:240-260`: `SymbolicSeriesSolution` carries `recurrence_verified` as a bool with the same problem. (d) `ode_families.hpp:150-165`: `OdeExactSpec`/`OdeHomogeneousSpec`/`OdeBernoulliSpec` are public aggregates whose required fields are checked only at solve time — the same T-04 problem as `OdeSpec`.
@@ -1707,6 +1920,8 @@ SYMMATH_API OdeSupportStatus ode_support_status(const OdeSpec& spec, const Symbo
 **Short-term impact.** `OdeFamily` becomes an alias for `OdeClass`; `ode_support_status` reads the gate report. **Long-term impact.** One classification and one proof channel for the whole ODE surface. **Alternatives.** Keep two enums — rejected: the translation table is already a second truth. **Risk.** Medium: `OdeFamily` is used by presentation code. **Priority / effort:** P1 / M.
 
 ## 48. solver/recurrence.hpp (94 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `rule_verified` bool (`recurrence.hpp:109`); `initial_values` sem validação na construção (`:73-76`); `period` `optional` (`:115`).
 
 **What it does.** Declares linear recurrence solving: `ForcingTerm`, `RecurrenceSpec`, `RecurrenceVerdict`, `RecurrenceSolutionResult`, and `solve_linear_recurrence`. The header records the method (characteristic polynomial, rational root scan, constants from initial conditions via `linear_solve`, and verification by substitution against the first generated terms, with `terms_checked` visible).
 
@@ -1739,6 +1954,8 @@ struct RecurrenceSolutionResult {
 
 ## 49. solver/root_isolation.hpp (97 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — 0 commits. `ok()` só `refusal` (`root_isolation.hpp:84`); `point_exact` duplicando `lo==hi` (`:52-58`).
+
 **What it does.** Declares certified real-root isolation for univariate polynomials over `Q[x]`: `RootIsolationRefusal`, `RootIsolationOptions`, `IsolatedRealRoot`, `RootIsolationResult`, and `isolate_real_roots`. The header's contract is exact: rational certificates (`RationalInterval`), open-interval semantics or exact point singletons, Sturm completeness, and named refusals on budget exhaustion — never a partial, silent result.
 
 **Concerns.** (a) `root_isolation.hpp:60-84`: `RootIsolationResult` carries `roots`, `complete` (bool), `refusal`, `failure`, and `evaluations` — `ok()` (:84) checks only `refusal == None`, so a result with `complete == false` and `failure == ResourceLimit` still reads as "ok" (the refusal is the only channel that says the budget ran out). (b) `root_isolation.hpp:52-58`: `IsolatedRealRoot` carries `interval` plus `point_exact` — a bool that duplicates the interval's own `lo == hi` property, so a caller can construct an `IsolatedRealRoot` with `point_exact == true` and `lo < hi`. (c) `root_isolation.hpp:40-47`: `RootIsolationOptions` uses `max_coefficient_bits = 512` as an `int` and `max_bisection_steps` as a `long long` with no validation that the three caps are non-negative — a negative cap is a legal-looking value that only fails at run time. (d) `root_isolation.hpp:88-97`: `isolate_real_roots` is the only header face in the set that returns a *certificate* result, yet it has no `GateReport` — the completeness claim is a bool, not a record of the Sturm count that proved it.
@@ -1768,6 +1985,8 @@ struct RootIsolationResult {
 **Short-term impact.** `point_exact` becomes a derived method; `ok()` gains the `failure` check. **Long-term impact.** The isolation certificate becomes the reference for "completeness is a gate" (P-02). **Alternatives.** Keep the bool — rejected: `lo == hi` already encodes it. **Risk.** Low. **Priority / effort:** P1 / S.
 
 ## 50. solver/solve.hpp (318 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `ReductionResult.resolved()` value-only (`solve.hpp:127`); `empty()` lossy (`:183`); `*_report` out-param (`:301,340`).
 
 **What it does.** Declares the exact equation-solving core: `SolveMode`, `SolveDomain`, `SolveStatus`, `SolveRefusal`, `ClosedFormPolicy`, `SolveOptions`, `ReductionResult`, `SolutionSet`, `SolveProvenance`, and `solve` / `solve_one` / `solve_values` / `solve_values_report` / `reduce_equations` / `find_instance` / `find_instance_report`. The header's design is that there is one kernel (`solve`, returning the rich `SolutionSet`) and thin projections, with `SolveProvenance` distinguishing published values, proven absence, refusal, and partial search.
 
@@ -1803,6 +2022,8 @@ SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<
 
 ## 51. symmath.hpp (83 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** STILL OPEN — `symmath.hpp` omite 15 headers (incl. novo `finite_sum.hpp`); ordem append-only pós-`status.hpp` (`:72-84`) intacta.
+
 **What it does.** The single entry point: includes `core/*` (attributes, assumptions, complexity, constants, equivalence, failure, expression, format, head, index, identifier, integer, machine_precision, rational_value, node identity/properties/descriptor, free_symbols, serialization, node_invariants, symbol), then `calculus` (differentiate, integrate, limit, series, sum_product), `algebra` (complex, expand, factor, polynomial, groebner, rational, simplify, structural, trigonometric), `engine` (composition, definitions, limits, traversal, patterns, rules), `linalg` (matrix, solve, eigen, linear_programming), `numeric` (value, transcendent, roots, integrate, sum, ode, optimize), `solver/numeric.hpp`, `solver/solve.hpp`, and `engine/status.hpp`, followed by append-only additions `numeric/ode_advanced.hpp` and `solver/ode_families.hpp`.
 
 **Concerns.** (a) **The umbrella omits 14 of the 51 files in scope**: `algebra/parity.hpp`, `calculus/continuity.hpp`, `calculus/rational_shape.hpp`, `calculus/vector_ops.hpp`, all four `inequalities/*`, `linalg/vector_geometry.hpp`, `numeric/result.hpp`, `solver/algebraic.hpp`, `solver/ode_exact.hpp`, `solver/recurrence.hpp`, `solver/root_isolation.hpp`. A consumer including only `symmath.hpp` cannot call `parity()`, `analyze_rational()`, `reduce_inequality()`, `ode_solve_exact()`, `solve_linear_recurrence()` or `isolate_real_roots()` — the "single entry point" claim (line 3) is false for a quarter of the public surface, and `engine/status.hpp`'s catalogue (§24) does not notice. (b) `symmath.hpp:1-83`: the include order is append-only by history (core, calculus, algebra, engine, linalg, numeric, solver), not by dependency — `calculus/vector_ops.hpp` includes `linalg/matrix.hpp` and `solver/ode_families.hpp` includes `solver/ode_exact.hpp`, neither of which is included before it, so a consumer that includes `symmath.hpp` gets them only transitively through other headers. (c) `symmath.hpp:69-83`: the two append-only additions are included *after* `engine/status.hpp`, so `Operation` (§24) cannot enumerate `ode_advanced`/`ode_families` faces — the catalogue lags the umbrella by construction.
@@ -1830,6 +2051,15 @@ SYMMATH_API std::vector<std::vector<Expression>> solve_values(const std::vector<
 ```
 
 **Short-term impact.** 14 includes added; no API change. **Long-term impact.** The umbrella is a real entry point, and §24's catalogue becomes checkable against it. **Alternatives.** Keep the umbrella partial and document "include the header directly" — rejected: that is the current state and it already hid the omission. **Risk.** Low: additive includes only. **Priority / effort:** P1 / S.
+
+## 52. calculus/finite_sum.hpp (60 LOC) — NEW in revalidation
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`):** NEW FILE — no original proposal (landed
+> `14f44a3f`, L-FS, after the 27/dez baseline). Not counted in the 51 above. It already
+> repeats two cross-cutting patterns: `FiniteSumOutcome.failure = FailureKind::NotSupported`
+> (`finite_sum.hpp:38`, E-05) and `FiniteSumCertificate.verified` bare bool (`:32`); it is
+> also omitted from `symmath.hpp` (S-13). No proposal for it was written in the original
+> pass; its audit belongs to a future per-file section, not to a revalidation marker.
 
 ## Verification
 

@@ -1,4 +1,61 @@
-# Module: `src/internal/` (64 files, 10,180 LOC)
+# Module: `src/internal/` (64 files, 11,711 LOC)
+
+## Revalidação 28/dez/2026 (HEAD bb67dd42)
+
+Revalidated 28/dez/2026 against HEAD `bb67dd42ab7fc731c86aa576765985e2ca869a34`
+(branch `v2`, version 0.5.0), superseding the 2026-12-27 baseline
+(`0587f932` / `0b1b0750`). Method: read-only — files read, `grep` for every
+proposed type/symbol, and `git log --oneline -- <file>` / `git diff --stat
+0587f932 HEAD -- src/internal/` for evidence. No builds, no source or test
+code changed, no commit/push. The original analysis below is preserved;
+this note and the per-section `> **Revalidação …**` markers appended under
+each `### §` heading are the only additions.
+
+**Result: 40 section-proposals revalidated — 0 IMPLEMENTED, 40 STILL OPEN,
+0 SUPERSEDED/OBSOLETE** (24 no-proposal sections also rechecked). No proposal
+was implemented as specified: `grep` for every new type/symbol proposed
+below (`RealSignVerdict`, `real_sign`, `AtomRegistry`, `GaussianRational`,
+`CanonResult`, `CanonRefusal`, `BudgetLease`, `PolynomialZeroVerdict`,
+`EqualityVerdict`, `CanonOutcome`, `AtomKeyScheme`, `PowerClass`,
+`GaussVerdict`, `FixedOutcome`, `DistinctSet`, `NodeBuilder`, `GateReport`,
+`AttemptResult`, `SpecialValueBudget`, `ResourceBudget`, `try_at`,
+`insert_sorted`) returns **0 hits** in `src/internal/` (and in `src/` +
+`include/` + the `esp32/` mirror). All 9 new IDs (T-18, T-19, T-20, T-21,
+C-07, S-09, P-05, E-06, X-07) remain open.
+
+**Partial / adjacent landings (sub-elements only — the proposals stay open):**
+§35/§3 — `CanonAtoms` keyed by `AtomId` and the `pow(0, r>0)` fold
+(`77c5feac`, A.9/L-STRINGS; `poly_canon.hpp:130`, `poly_canon.cpp:617-619`);
+§39 — `0^a = 0` for rational `a > 0` and finite-real-positive `a`
+(`77c5feac`, SHC-108/111); §45 — gaussian folding candidates
+(`9063dd99`, `93882726`, `b30b1897`) and `match_flat` (`582d0483`,
+`src/internal/simplify_candidate.cpp:887`) — the file grew 154 → 1,071 LOC
+but `fold_budget`/`Assumptions{}` are untouched; §6/§22 — a `GaussianValue`
+facade (`9063dd99`/`b30b1897`) is a *third* Q(i) representation, not the
+T-20 unification; §36 — `CanonMemoEntry`/`atom_memo` (ALLOC-R5,
+`poly_canon.hpp:53-68`) is memoization, not a lease; §17/§18 — `fn_catalog`
+grew 21 → 23 rows (`Ci`, `ArcSinh`, `ArcCosh`) with no `static_assert`;
+§55 — `stack_budget_max_depth()` is now derived from HWM ÷ frame
+(`stack_budget.hpp:46-51`).
+
+**Inventory refresh (top counts).** Still 64 files. Total LOC 10,180 →
+**11,711**. Only 16 files changed vs the baseline
+(`git diff --stat 0587f932 HEAD -- src/internal/`: +1,588/−49); the other 48
+are byte-identical to the analysed tree. Changed files, baseline → current
+LOC: `ast_args.hpp` 133→202, `conditional_rules.cpp` 249→256,
+`fn_catalog.cpp` 89→99, `fn_catalog.hpp` 118→121, `node_build.cpp` 112→112
+(comment + depth-reset only), `notable_angles.cpp` 178→212,
+`poly_canon.cpp` 1,866→1,901, `poly_canon.hpp` 373→388,
+`power_rules.cpp` 185→190, `simplify_candidate.cpp` 154→1,071,
+`simplify_candidate.hpp` 21→34, `special_values.cpp` 563→847,
+`stack_budget.cpp` 28→24, `stack_budget.hpp` 35→67, `text.cpp` 203→298,
+`text.hpp` 106→122. Per-section headings keep their original LOC for
+traceability; current LOC is given in the status marker where it changed.
+
+Scope: `src/internal/` only (the `esp32/repl_cardputer_slim/src/lib/`
+mirror was not revalidated). Pre-existing working-tree modifications
+present before this revalidation — `docs/architecture/modules/algebra.md`,
+`docs/architecture/modules/core.md`, `.github/` — were left untouched.
 
 Documentation only. Inventory: `find src/internal -type f | sort` (64 files,
 verified with `wc -l`); every file was read completely, chunked for files
@@ -48,6 +105,8 @@ work lives in `src/core`.
 
 ### §1 — `src/internal/ast_args.cpp` — 569 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `finite_real_sign` still `std::optional<int>` with the unchecked precondition (`ast_args.cpp:153`, note at `:151`); `binder_of` duplicate still present (`:343`, used at `:471` and `:516`); two-call protocol still used by `power_rules.cpp:111-114`. File unchanged vs baseline (569 LOC).
+
 **What it does.** Implements the zero-allocation AST readers declared in
 `ast_args.hpp`: `is_finite_real_term` / `finite_real_sign`, extended
 sum/product decisions, `mentions` / `mentions_symbol` / `has_free_symbol`
@@ -92,6 +151,8 @@ recursive descent over `ast_arg_at`, with no budget or state of its own.
 
 ### §2 — `src/internal/ast_args.hpp` — 133 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `std::optional<int> finite_real_sign(...)` still declared (`ast_args.hpp:156`, precondition note at `:154`); no `RealSignVerdict`/`real_sign`. File grew 133 → 202 LOC (declarations/comments only, no signature change).
+
 **What it does.** Declares the internal AST readers: `ast_arg_count` /
 `ast_arg_at` (inline, direct `node->args` access), `collect_symbol_nodes`,
 and the predicates implemented in `ast_args.cpp`, with the contract that
@@ -114,6 +175,8 @@ out-of-range indices yield a null `Expression`, never a guess.
   (header change lands with §1).
 
 ### §3 — `src/internal/atom_intern.hpp` — 123 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial adjacente)** — `AtomInterner::global()` still the process-global owner (`atom_intern.hpp:52-58,99`; `poly_canon.cpp:1804-1805` static); no `AtomRegistry` injection. Adjacent landing only: `CanonAtoms`/`MonoKey` are now keyed by `AtomId` (`77c5feac`, A.9/L-STRINGS; `poly_canon.hpp:130`) — identity by id, not an explicit registry. File unchanged (123 LOC).
 
 **What it does.** Declares the single owner of textual identity:
 `AtomInterner` with `intern` / `find` / `key_of` / `atom_less`, backed by a
@@ -148,6 +211,8 @@ whose references are stable for the process lifetime.
 
 ### §4 — `src/internal/binders.hpp` — 163 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `calculus_binder` still an exhaustive family/subtype switch with `BinderInfo& out` (`binders.hpp:21`, `:152` for `binder_free_slots`); `ast_args.cpp:343` `binder_of` duplicate still exists. File unchanged (163 LOC).
+
 **What it does.** Single table of calculus binders: `calculus_binder`
 extracts the bound symbol for Integral/Series/Limit/Sum/Product and
 `binder_free_slots` lists free child slots, for `free_symbols`,
@@ -180,6 +245,8 @@ extracts the bound symbol for Integral/Series/Limit/Sum/Product and
 
 ### §5 — `src/internal/canon_flat_map.hpp` — 413 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `at()` still `reject()`s on a missing key (`canon_flat_map.hpp:292-304`); mutable `raw()` still exposed (`:372`); no `try_at`/`insert_sorted`. File unchanged (413 LOC).
+
 **What it does.** `flat_ordered_map<Key, Value>`: sorted contiguous storage
 replacing `std::map` for `CanonPoly` / `CanonAtoms`, with binary-search
 `find`, in-place `insert`/`emplace`, `lower_bound`, and iterator
@@ -210,6 +277,8 @@ invalidation on structural change.
   assert, not a release abort. Priority P1, effort M.
 
 ### §6 — `src/internal/complex_rules.cpp` — 225 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial adjacente)** — still reads `complex_factor->args()` (`complex_rules.cpp:129-132`) and folds via the `gauss_rat` pair (`gauss_of`, `:121-122`); no `GaussianRational`. Adjacent: `simplify_candidate.cpp` gained gaussian folding candidates (`9063dd99`, `93882726`) over a new `GaussianValue` facade — a third Q(i) representation, not T-20 unification. File unchanged (225 LOC).
 
 **What it does.** Folds `Complex` nodes: `Add` with Complex/rational terms
 component-wise and `Mul` with one or two rational `Complex` factors via
@@ -242,6 +311,8 @@ Gaussian arithmetic (`gauss_of` / `gauss_mul` from `gauss_rat.hpp`).
 
 ### §7 — `src/internal/complex_rules.hpp` — 21 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** `complex_candidate` signature still at `complex_rules.hpp:19`; the new gaussian entry point landed in the neighbouring `simplify_candidate.hpp:32` (`gaussian_literal_candidate`), not here. File unchanged (21 LOC).
+
 **What it does.** Declares `complex_candidate(const Expression&) ->
 std::optional<Expression>`; the header comment states the `Complex` node
 is first-class `(re, im)`, not an `Add` with `Constant(i)`.
@@ -256,6 +327,8 @@ without the §6 implementation would break the dispatch contract in
 §22; this declaration stays as the stable entry point.
 
 ### §8 — `src/internal/conditional_rules.cpp` — 249 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `default: return inverse_composition_rule(...)` still the fallthrough (`conditional_rules.cpp:245`), empty `case` arms at `:185-242`; no `GateReport`. File grew 249 → 256 LOC (rename `log_factor`→`log_pow_factor` + one `sin(atan x)` row, no dispatcher change).
 
 **What it does.** Conditional rewrites under `Assumptions`: `log_decomposition`
 (positive bases only), `inverse_composition_rule` (principal-branch
@@ -293,6 +366,8 @@ for `log(exp)`, `exp(log)`, and `sin(arcsin)` / `cos(arccos)`.
 
 ### §9 — `src/internal/conditional_rules.hpp` — 41 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** Signatures unchanged; the §8 fallthrough persists in the `.cpp`. File unchanged (41 LOC).
+
 **What it does.** Declares `log_decomposition`, `inverse_composition_rule`,
 and `conditional_rule`; documents that log decomposition uses only
 declared-positive bases.
@@ -305,6 +380,8 @@ the fallible contract (`std::optional` + `Assumptions`); the §8 proposal
 changes the dispatcher body, not these declarations.
 
 ### §10 — `src/internal/dense_rat_poly.cpp` — 226 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `ruffini_deflate` still unchecked (`dense_rat_poly.cpp:57`); `RootScanResult` still `complete`/`aborted` bools (`dense_rat_poly.hpp:61-63`); `poly_gcd_monic` still hand-rolled Euclid (`:144-197`) — `poly_divrem_dense` is used only by `poly_div` (`:199`). File unchanged (226 LOC).
 
 **What it does.** Dense rational polynomial utilities: `horner`,
 `ruffini_deflate`, `cauchy_bound`, `scan_rational_roots` (rational root
@@ -342,6 +419,8 @@ theorem with divisor enumeration), `poly_gcd_monic` (Euclid), and
 
 ### §11 — `src/internal/dense_rat_poly.hpp` — 104 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `using Dense = std::vector<Rational>` still (`dense_rat_poly.hpp:23`); no `Polynomial` class. File unchanged (104 LOC).
+
 **What it does.** Declares the dense-polynomial surface: `Dense` =
 `std::vector<Rational>` ascending, `RootScanResult`, `DivWithRemainder`,
 and the Euclid/division entry points, with `kMaxDivisorMagnitude` as the
@@ -366,6 +445,8 @@ named cap.
 
 ### §12 — `src/internal/embedded_eh_shim.cpp` — 22 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (22 LOC).
+
 **What it does.** Defines a strong `extern "C" __cxa_demangle` that always
 returns `nullptr` with `*status = -1`, so static/no-exceptions links never
 pull the Itanium demangler for terminate paths.
@@ -381,6 +462,8 @@ returns `nullptr`/`-1` — already trivially covered by its single call
 shape.
 
 ### §13 — `src/internal/exp_rules.cpp` — 127 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `exp_arg_add` still fuses by pairwise `expr_equal` (`exp_rules.cpp:58`) after `small_sort` by `structural_less` (`:35-37`); budget spent only in `collect_exp_term` (`:28`). No `DistinctSet<ExpTerm>`. File unchanged (127 LOC).
 
 **What it does.** Folds `exp(u)·exp(v) → exp(u+v)` (`exp_product_rule`) and
 `(e^t)^r → e^(r·t)` (`exp_power_rule`, requiring a real hypothesis for
@@ -409,6 +492,8 @@ non-integer `r`), summing exponents via the `ExpTerm` collector.
 
 ### §14 — `src/internal/exp_rules.hpp` — 30 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (30 LOC).
+
 **What it does.** Declares `exp_product_rule` / `exp_power_rule`; the
 header notes both identities hold unconditionally (in `ℂ`) except the
 non-integer power, which needs a real hypothesis.
@@ -421,6 +506,8 @@ non-integer power, which needs a real hypothesis.
 `.cpp`.
 
 ### §15 — `src/internal/flat_hash_map.cpp` — 106 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** Growth-before-probe ordering still as analysed; file byte-identical vs baseline (106 LOC).
 
 **What it does.** Explicit instantiation of the `flat_hash_map` template
 for its only value type, `AtomId`: FNV-1a hashing, linear probing,
@@ -445,6 +532,8 @@ property test for `find`/`insert`/`grow` is covered by X-01 via
 
 ### §16 — `src/internal/flat_hash_map.hpp` — 104 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (104 LOC).
+
 **What it does.** Declares `flat_hash_map<Value>`: string-keyed, linear
 probing, capacity a power of two, no erase and no iteration by design,
 FNV-1a hash, `std::string_view` lookup without allocation.
@@ -461,6 +550,8 @@ the per-node heap allocation the header exists to remove. Any change
 belongs to T-19 (who owns the registry), not to this container.
 
 ### §17 — `src/internal/fn_catalog.cpp` — 89 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `const FnSpec kTable[]` still a hand-written array scanned linearly (`fn_catalog.cpp:19`, `:75-78`); no `static_assert`, no `kFnKindCount`/`fn_kind_index()`. The table grew 21 → 23 rows (`Ci`, `ArcSinh`, `ArcCosh` added) — the growth the proposal guards against. File 89 → 99 LOC. `tests/modules/internal_fn_catalog_test.cpp` no longer exists in the tree (flattened in `8aa4bd7d`, removed in `7febeaa7`).
 
 **What it does.** The canonical `FnKind` data table: 21 `FnSpec` rows
 (family, derivative shape/sign/partner, primitive, reduction pair,
@@ -493,6 +584,8 @@ notable-at-zero) with linear-scan `fn_spec` / `fn_in_family` /
 
 ### §18 — `src/internal/fn_catalog.hpp` — 118 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `FnSpec` still a flat public-field struct (`fn_catalog.hpp:80`); no validation function, no completeness query on `fn_spec` (`:111`). File 118 → 121 LOC (three new `DerivShape` enumerators only).
+
 **What it does.** Declares the catalog vocabulary: `FamilyClass` bit
 masks, named mask constants, `DerivShape`, `PrimitiveOuter`,
 `NotableAtZero`, the flat `FnSpec` struct, and the three lookup functions.
@@ -518,6 +611,8 @@ masks, named mask constants, `DerivShape`, `PrimitiveOuter`,
   Risk: low. Priority P0, effort S.
 
 ### §19 — `src/internal/free_symbols.hpp` — 169 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `id_in` linear scan still used twice per symbol (`free_symbols.hpp:22`); exhaustive family/subtype switch still at `:40-140` with binder handling as a second phase (`:142-159`). No dispatch table / `BoundSet`. File unchanged (169 LOC).
 
 **What it does.** Binder-aware free-symbol collection: `collect_free_into`
 recurses over all node families, treating `Lambda` parameters and calculus
@@ -548,6 +643,8 @@ binders (via `binders.hpp`) as bound, and `RootOf` as opaque.
 
 ### §20 — `src/internal/gauss_detail.cpp` — 93 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `gauss_pow` still `std::optional<Gauss>` that always succeeds (`gauss_detail.cpp:82-91`); `gauss_inv` still double-checks `canon_rat_div` after the zero check (`:59-67`). File unchanged (93 LOC).
+
 **What it does.** Exact `Q(i)` arithmetic on `Gauss` pairs: negation,
 addition, multiplication, inverse by rationalization, division, and
 binary-exponentiation `gauss_pow` for non-negative exponents.
@@ -576,6 +673,8 @@ binary-exponentiation `gauss_pow` for non-negative exponents.
 
 ### §21 — `src/internal/gauss_detail.hpp` — 81 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `struct Gauss { Rational re; Rational im; }` still public-field (`gauss_detail.hpp:24-27`); no `GaussianRational` factories. File unchanged (81 LOC).
+
 **What it does.** Declares `struct Gauss { Rational re, im; }` with
 `k_gauss_zero`, and the `gauss_*` operations, documented as using only
 `canon_rat_*` ("no second arithmetic truth").
@@ -596,6 +695,8 @@ header-level form of the §20 dead failure channel.
   effort M.
 
 ### §22 — `src/internal/gauss_rat.hpp` — 97 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial adjacente)** — `GaussRat` still a `std::pair`; magic `depth >= 8` at `gauss_rat.hpp:53`; children still read via `expr.args()` (`:48-56`). Adjacent only: `simplify_candidate.cpp` now consumes `gauss_of` via a `GaussianValue` facade (`9063dd99`/`b30b1897`) — the pair header remains the Q(i) reader. File unchanged (97 LOC).
 
 **What it does.** Inline `Q(i)` arithmetic on `GaussRat` =
 `std::pair<Rational, Rational>`: `gauss_mul` / `gauss_add` / `gauss_scale`,
@@ -626,6 +727,8 @@ header-level form of the §20 dead failure channel.
 
 ### §23 — `src/internal/hold_scope.hpp` — 26 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** Fallthrough `return false` still at `hold_scope.hpp:24-25`; file byte-identical vs baseline (26 LOC).
+
 **What it does.** `hold_child_evaluated` decides, for a `Hold` node, which
 children are evaluated positions by `HoldKind` (`First` → child 1,
 `Rest` → children ≥ 2, `All`/`None` → none).
@@ -644,6 +747,8 @@ for four `HoldKind` values would add machinery without removing a real
 risk; the fallthrough is the documented `Inactive` behaviour.
 
 ### §24 — `src/internal/input_guards.cpp` — 53 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `require_non_null` / `require_symbol` still `reject(what)` (`input_guards.cpp:40-51`); `hi < lo` sentinel still at `:24-34`. No `try_non_null`/`try_symbol`. File unchanged (53 LOC).
 
 **What it does.** Single source for integer-literal reading:
 `int_literal`, `int_literal_in_range`, and the `require_non_null` /
@@ -672,6 +777,8 @@ risk; the fallthrough is the documented `Inactive` behaviour.
 
 ### §25 — `src/internal/input_guards.hpp` — 50 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (50 LOC).
+
 **What it does.** Declares the four input-guard helpers and documents the
 contracts: `nullopt` (never truncate) for literals, `hi < lo` = no ceiling,
 `require_*` rejects via the caller's message.
@@ -685,6 +792,8 @@ intended contracts accurately; the §24 proposal changes the bodies
 header.
 
 ### §26 — `src/internal/iterate.hpp` — 90 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — cycle history still `std::vector<Expression> seen` scanned with `operator==` (`iterate.hpp:68-82`); `IterateOutcome` still carries only `status`/`passes`, no `GateReport`. File unchanged (90 LOC).
 
 **What it does.** Shared fixed-point loop: `iterate_until_stable` runs a
 step function with pre-step budget, node-ceiling, adoption-memory, and
@@ -712,6 +821,8 @@ cycle detection, returning `IterateOutcome { value, status, passes }`.
 
 ### §27 — `src/internal/linear_form.cpp` — 118 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — unnamed magic cap `depth > 32u` still (`linear_form.cpp:35`); no `CanonBudget&` / typed refusal. File unchanged (118 LOC).
+
 **What it does.** Single owner of reading an expression as `a·v + b`:
 `decompose` distributes `Mul`/`Pow`/`Add` structurally, `linear_form`
 assembles the `coeff` / `rest` slots (null = absent, never unit).
@@ -737,6 +848,8 @@ assembles the `coeff` / `rest` slots (null = absent, never unit).
 
 ### §28 — `src/internal/linear_form.hpp` — 41 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** Null-means-absent convention unchanged; file byte-identical vs baseline (41 LOC).
+
 **What it does.** Declares `struct LinearForm { Expression coeff, rest; }`
 with the documented null-means-absent convention, and `linear_form`.
 
@@ -753,6 +866,8 @@ consumer-wide migration justified only if a second owner appears; none
 does in this module.
 
 ### §29 — `src/internal/node_build.cpp` — 112 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `push_operand` still `reject()`/`reject_overflow()` and hand-maintains `Node::depth` (`node_build.cpp:55-65`); `note_child_depth` still a public helper (`:73-75`); depth reset in `rebuild_node` still at `:107`. No `NodeBuilder`. File unchanged in LOC (112); vs baseline only a comment + the reset block changed.
 
 **What it does.** Private node construction helpers: `push_operand`
 (depth-ceiling check + `Node::depth` maintenance), `note_child_depth`,
@@ -787,6 +902,8 @@ reset depth, re-push children).
 
 ### §30 — `src/internal/node_build.hpp` — 50 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `note_child_depth` still declared as a public-to-`src/` helper (`node_build.hpp:27-28`); no `NodeBuilder`. File unchanged (50 LOC).
+
 **What it does.** Declares the private construction helpers:
 `MutableNode` (`IntrusivePtr<Node>`), `adopt`, `push_operand`,
 `note_child_depth`, `new_node`, `rebuild_node`.
@@ -807,6 +924,8 @@ statement of which callers may use it.
   it is the F-13 shape. Risk: same as §29. Priority P0, effort M.
 
 ### §31 — `src/internal/nonzero_canon.cpp` — 71 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `exact_rational_exponent` still calls `full_simplify(exponent)` with no budget (`nonzero_canon.cpp:19`); `nonzero_item` still present (`:63-67`) and now has live callers (`src/algebra/structural.cpp:348`, `src/algebra/simplify.cpp:1027,1047,1066`). No `CanonResult`/`CanonRefusal`. File unchanged (71 LOC).
 
 **What it does.** Canonicalizes `nonzero(...)` subjects: `peel_nonzero_subject`
 descends rational `Pow` bases and zero-sums (depth ≤ 4), and
@@ -840,6 +959,8 @@ descends rational `Pow` bases and zero-sums (depth ≤ 4), and
 
 ### §32 — `src/internal/nonzero_canon.hpp` — 56 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** `kPeelDepthLimit = 4` still at `nonzero_canon.hpp:29`; esp32 mirror still at `src/calculus/integ_detail.cpp:1137`. File byte-identical vs baseline (56 LOC).
+
 **What it does.** Declares the `nonzero` canonical-form helpers and the
 `kPeelDepthLimit = 4` constant, documenting why normalization lives at
 the publishing site (not in `Assumptions::with`) and the deliberate
@@ -853,6 +974,8 @@ state the contract; the unbounded `full_simplify` call is §31's defect.
 Unifying the esp32 mirror is an S-05 owner decision, not a header edit.
 
 ### §33 — `src/internal/notable_angles.cpp` — 178 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — tables still function-local statics scanned linearly (`kMagRows` `notable_angles.cpp:132`, `kRawRows` `:155`, `mark_hit` `:40`); no row-enumerating completeness property test found (tests contain only behavioural spot checks, e.g. `tests/algebra_rational_reduce_test.cpp:299-326`). File 178 → 212 LOC.
 
 **What it does.** Canonical data for notable-angle values: quarter marks
 for sin/cos/tan, rational sixth-marks (SHC-132), and principal-branch
@@ -882,6 +1005,8 @@ inverse rows keyed by magnitude (`coeff·√radicand`).
 
 ### §34 — `src/internal/notable_angles.hpp` — 56 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (56 LOC).
+
 **What it does.** Declares `pi_special_at`, `inverse_raw_row`, and
 `inverse_mag_row` — the data-only notable-angle lookups, with the
 division of labour vs `fn_catalog` (zero values) documented.
@@ -894,6 +1019,8 @@ correct data-only boundary; the completeness question is a test
 (X-07, §33), not a signature change.
 
 ### §35 — `src/internal/poly_canon.cpp` — 1,866 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial)** — `canon_polynomial` still `std::optional<CanonPoly>` (`poly_canon.hpp:136-137`); no `CanonResult`/`CanonRefusal` anywhere. Still present: static `atom_key_scratch` (`poly_canon.cpp:120`) and `merge_scratch` (`:354`); `canon_poly_div` guard still `budget.limit + 1` (`:1140`), not `canon_budget_spend`; private `rat_add`/`rat_mul`/`rat_neg`/`rat_pow_integer` still (`:50-93`, re-exported at `:1054-1071`). **Implemented sub-elements:** `CanonAtoms` keyed by `AtomId` (`poly_canon.hpp:130`) and the `pow(0, r>0)` fold incl. Gaussian-zero base (`poly_canon.cpp:607-619`) in `77c5feac` (A.9/L-STRINGS); `CanonMemoEntry`/`atom_memo` (ALLOC-R5, `poly_canon.hpp:53-68`). File 1,866 → 1,901 LOC.
 
 **What it does.** The canonical polynomial kernel: `canon_polynomial`
 (normalizes Add/Mul/Pow/Complex/atoms into `CanonPoly`), `canon_rat_*`
@@ -946,6 +1073,8 @@ arithmetic, `CanonRatForm` normalization (`canon_rational_form`),
 
 ### §36 — `src/internal/poly_canon.hpp` — 373 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial)** — `CanonBudget` still a plain mutable struct (`poly_canon.hpp:61-68`, `limit = 4096`, `atom_memo`); no `lease()`/`BudgetLease`, no `CanonResult`; `CanonRatForm` fields still public (`:313-316`); `#include <map>` still present and unused (`:18`). Adjacent landing only: `CanonMemoEntry`/`atom_memo` (ALLOC-R5) — memoization inside the budget, not sub-allocation. File 373 → 388 LOC.
+
 **What it does.** Declares the canonical kernel vocabulary: `CanonBudget`
 (with `CanonMemoEntry`), `MonoKey` / `CanonPoly`, `CanonAtoms`,
 `canon_rat_*`, `CanonRatForm`, and the render/division entry points.
@@ -978,6 +1107,8 @@ arithmetic, `CanonRatForm` normalization (`canon_rational_form`),
 
 ### §37 — `src/internal/poly_divrem.hpp` — 75 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `poly_divrem_dense` signature still budget-free (`poly_divrem.hpp:40-44`); failure still bare `std::nullopt` (`:50,56,60,62`). File unchanged (75 LOC).
+
 **What it does.** The single dense Euclidean division loop
 `poly_divrem_dense`, parametrized over coefficient operations
 (`div`/`sub`/`mul`/`is_zero`), used by `densepoly::poly_div` and by the
@@ -1002,6 +1133,8 @@ say which convention fired.
   Risk: low; loop body unchanged. Priority P2, effort S.
 
 ### §38 — `src/internal/positivity.hpp` — 126 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `inline bool provably_positive_core(...)` still (`positivity.hpp:32`); `Pow` case still only checks `try_rational()` on the exponent (`:46-49`), no sign/`Nonzero` check, no `RealSignVerdict`/`SignPolicy`. File unchanged (126 LOC).
 
 **What it does.** `provably_positive_core`: structural proof that an
 expression is positive — positive rationals, `pi`/`e`, rational powers
@@ -1030,6 +1163,8 @@ of positive bases, and products of positive factors.
   Priority P1, effort M.
 
 ### §39 — `src/internal/power_rules.cpp` — 185 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial)** — `a^0 → 1` still fires for any non-literal-zero base without a `Nonzero` hypothesis (`power_rules.cpp:102-107`); finite-real check still the two-call `is_finite_real_term` + `finite_real_sign` protocol (`:111-114`); exhaustive switch still (`:33-185`). **Implemented sub-element:** `0^a = 0` for rational `a > 0` and for finite-real-positive `a` (SHC-108/111, `77c5feac`, `:108-121`) — still no `PowerClass` classification. File 185 → 190 LOC.
 
 **What it does.** `power_candidate`: folds `1^r → 1`, `i^n` cyclically,
 `Mul` with ≥ 2 `i` factors, `a^0 → 1` (nonzero base), `0^a → 0` for
@@ -1060,6 +1195,8 @@ provably-positive finite-real `a`, and delegates extended bases to
 
 ### §40 — `src/internal/power_rules.hpp` — 18 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (18 LOC).
+
 **What it does.** Declares `power_candidate(const Expression&) ->
 std::optional<Expression>` for `1^r` / `i^n` / `i`-factor products.
 
@@ -1069,6 +1206,8 @@ std::optional<Expression>` for `1^r` / `i^n` / `i`-factor products.
 correct; the §39 T-09 change is internal to the implementation.
 
 ### §41 — `src/internal/rat_detail.cpp` — 498 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `rat_half` still `canon_rat_div(...).value_or(value)` (`rat_detail.cpp:296-298`); `result.decided = true` unconditional (`:352`) and `consistent` defaulted (`:353,367`); root budget still `spent <= budget` (`:208`). No `GaussVerdict`, no named `ResourceBudget`. File unchanged (498 LOC).
 
 **What it does.** Exact rational linear algebra over `Rational`: literal
 reading (`literal_rational_of`), `integer_nth_root` / `rational_nth_root`,
@@ -1102,6 +1241,8 @@ Lagrange interpolation.
 
 ### §42 — `src/internal/rat_detail.hpp` — 155 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `using RatVec`/`RatGrid` still bare `std::vector` aliases (`rat_detail.hpp:34-35`); `ExactGauss` still `bool consistent`/`bool decided` (`:121-122`). File unchanged (155 LOC).
+
 **What it does.** Declares the rational linear-algebra surface:
 `RatVec` / `RatGrid` aliases, `RrefResult`, `ExactGauss`, and the
 root/determinant/interpolation entry points, documented as rational-only
@@ -1125,6 +1266,8 @@ the header form of the §41 defect.
   migration is mechanical. Priority P1, effort M.
 
 ### §43 — `src/internal/rat_z.cpp` — 436 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `rational_difference_zero` still `bool` (`rat_z.cpp:429-436`, budget failure → `false` at `:432-433`); `integer_power` still linear in the exponent (`:236-256`); forward declarations `rat_of` (`:37`) / `atom_key_of` (`:71`) still definition-less in-file. Adjacent only: `MonoZ` keys interned via `atom_intern` (`:267,299,339,350`). No `AtomKeyScheme`, no `PolynomialZeroVerdict`. File unchanged (436 LOC).
 
 **What it does.** A second rational-function normalization, `rat_of` /
 `RatZ`, over `CanonPoly` with its own atom-key scheme (`Q:`, `S:`, `K:`,
@@ -1165,6 +1308,8 @@ including `integer_power`, `pow_rule` (tower folding via
 
 ### §44 — `src/internal/rat_z.hpp` — 41 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `struct RatZ` still public-field (`rat_z.hpp:25-28`); `rational_difference_zero` still `bool` (`:39`). No `RatZ::from` factory, no verdict type. File unchanged (41 LOC).
+
 **What it does.** Declares `MonoZ` / `PolyZ` aliases, `RatZ` (numerator /
 denominator `PolyZ`), `rat_of`, and `rational_difference_zero`.
 
@@ -1184,6 +1329,8 @@ by the constructors that set `poly_one()`; `rational_difference_zero`'s
   Risk: low. Priority P1, effort M.
 
 ### §45 — `src/internal/simplify_candidate.cpp` — 154 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN (parcial adjacente)** — fresh `CanonBudget fold_budget{256}` still created per `Fn` node (`simplify_candidate.cpp:936`); `exp_power_rule` and `conditional_rule` still called with `Assumptions{}` (`:971`, `:985`). Adjacent landings only: gaussian folding candidates (`gaussian_pow/mul/add/sqrt/conjugate/...`, `9063dd99`, `93882726`, `b30b1897`) and `match_flat` dispatch (`582d0483`, `:887`) — new rules, not budget/hypothesis fixes. File 154 → 1,071 LOC.
 
 **What it does.** The simplify candidate dispatcher: bottom-up recursion
 (`candidate_impl`) with `Hold` scoping, constant-argument folding via
@@ -1218,6 +1365,8 @@ and finally `collapse_terms` for `Add`.
 
 ### §46 — `src/internal/simplify_candidate.hpp` — 21 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked.** `trig_id_candidate` signature unchanged, but the header grew 21 → 34 LOC with the new `gaussian_literal_candidate` declaration (`:32`, from `9063dd99`/`b30b1897`); the §45 budget/hypothesis defects remain in the `.cpp`.
+
 **What it does.** Declares `trig_id_candidate` (keeping the legacy name)
 taking `CanonBudget&`, documented as the ordered rule dispatcher.
 
@@ -1228,6 +1377,8 @@ are §45's.
 the budget; the §45 proposal changes how the implementation spends it.
 
 ### §47 — `src/internal/small_sort.hpp` — 33 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** No size guard added; callers now also include `poly_canon.cpp:1019,1249` (budget-bounded in practice). File byte-identical vs baseline (33 LOC).
 
 **What it does.** Stable insertion sort for small random-access ranges,
 replacing `std::sort` / `std::stable_sort` where shared-code size beats
@@ -1246,6 +1397,8 @@ the overhead the experiment exists to avoid; if a caller exceeds the
 bound, that caller's budget is the defect (see S-09).
 
 ### §48 — `src/internal/special_values.cpp` — 563 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — magic caps still literals: zeta `|s| ≤ 50` (`special_values.cpp:56`), gamma/beta `≤ 41`/`≤ 20` (`:100,160,202`), binomial `n ≤ 2000` (`:479`), `rational_integer_power` `[-32, 32]` (`:646-653`); `canonically_is` still fresh `CanonBudget{256}` (`:20-21`); duplicate `rational_integer_power` call still at `:677-678`. File 563 → 847 LOC.
 
 **What it does.** Exact special-function values: Bernoulli numbers,
 `zeta` / `gamma` / `beta` / `digamma` / `harmonic` rational values,
@@ -1277,6 +1430,8 @@ bound, that caller's budget is the defect (see S-09).
 
 ### §49 — `src/internal/special_values.hpp` — 63 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (63 LOC).
+
 **What it does.** Declares the special-value entry points:
 `pi_scaled`, `special_value_rule`, `pi_special_value_rule`,
 `inverse_value_rule`, `extended_fn_value`, `extended_pow_value`,
@@ -1290,6 +1445,8 @@ fallible contract; the §48 proposal changes bodies and adds a budget
 parameter, not this header's surface.
 
 ### §50 — `src/internal/sqrt_detail.cpp` — 41 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (41 LOC).
 
 **What it does.** `isqrt_floor` (Newton iteration with correction loops)
 and `exact_sqrt` (both numerator and denominator perfect squares).
@@ -1310,6 +1467,8 @@ property here, not a policy. Property coverage is X-01 via
 
 ### §51 — `src/internal/sqrt_detail.hpp` — 28 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (28 LOC).
+
 **What it does.** Declares `exact_sqrt` and `isqrt_floor` in
 `symmath::detail`, documented as a pure relocation (D6) from
 `solve_detail`.
@@ -1320,6 +1479,8 @@ property here, not a policy. Property coverage is X-01 via
 complete surface; the termination argument is §50's.
 
 ### §52 — `src/internal/square_collapse.cpp` — 169 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — O(n²) pair scan still (`square_collapse.cpp:154-159`); budget spent only *after* a `match_squared_pair` hit (`:156-158`). No key-indexed `DistinctSet`. File unchanged (169 LOC).
 
 **What it does.** Collapses `sin² + cos² = 1` and `sinh² − cosh² = 1`
 pairs (unit coefficients) into `1`, `-1`, or `±cos(2t)` / `±cosh(2t)`,
@@ -1349,6 +1510,8 @@ scanning all term pairs.
 
 ### §53 — `src/internal/square_collapse.hpp` — 21 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (21 LOC).
+
 **What it does.** Declares `collapse_terms(std::vector<Expression>,
 CanonBudget&) -> std::optional<std::vector<Expression>>`, preserving
 the order of non-collapsed terms.
@@ -1359,6 +1522,8 @@ the order of non-collapsed terms.
 the budget; the §52 proposal changes the scan, not the declaration.
 
 ### §54 — `src/internal/stack_budget.cpp` — 28 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked.** `stack_budget_reserved_bytes()` still has no consumer in this module; file 28 → 24 LOC (comments only). The derivation improvement landed in the header (§55).
 
 **What it does.** `stack_budget_frame_bytes()` (144 for the embedded
 no-exceptions build, 224 for host `-Os`) and `stack_budget_reserved_bytes()`
@@ -1376,6 +1541,8 @@ unused is a ledger artefact, not a defect; wiring it into a typed
 
 ### §55 — `src/internal/stack_budget.hpp` — 35 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, concern partially addressed.** `stack_budget_max_depth()` is now derived, not a bare literal: `floor(stack_budget_hwm_bytes() / stack_budget_frame_bytes_value())` (`stack_budget.hpp:46-51`, frames 144/224 at `:28-30`). Still not a `ResourceBudget` field. File 35 → 67 LOC.
+
 **What it does.** Declares the single depth ceiling:
 `constexpr int stack_budget_max_depth() { return 512; }` for both build
 modes, plus the frame-byte accessors.
@@ -1390,6 +1557,8 @@ accessor is the intended shape; the T-12 audit (naming/documenting
 caps) is registered at §36/§48, where the caps actually live.
 
 ### §56 — `src/internal/text.cpp` — 203 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `format_fixed` still `bool` + `std::string& out` (`text.cpp:174`, four outcomes via `"nan"`/`"inf"`/`"-inf"`/`false`); `write_unsigned` still returns `0` for null/empty/insufficient capacity (`:252-257`). No `FixedOutcome`/`std::optional`. File 203 → 298 LOC (escaping helpers `escape_name`/`decode_escaped_name` added, unrelated).
 
 **What it does.** The sole text boundary: `Buffer` accumulation,
 `integer` / `rational` decimal rendering, `format_fixed` (fixed decimal
@@ -1419,6 +1588,8 @@ via integer scaling, round-half-up), `decimal_length`, and
 
 ### §57 — `src/internal/text.hpp` — 106 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked.** `format_fixed` (`text.hpp:91`) and `write_unsigned` (`:113`) signatures unchanged; header grew 106 → 122 LOC with the `escape_name`/`decode_escaped_name` declarations (`:97-110`).
+
 **What it does.** Declares `text::Buffer` and the free functions
 `format_fixed`, `write_unsigned`, `decimal_length`, documenting that
 this TU is the only place allowed to touch textual facilities.
@@ -1430,6 +1601,8 @@ point of the header; the §56 proposal changes the return shape, which
 is a call-site migration, not a header redesign.
 
 ### §58 — `src/internal/trace.cpp` — 78 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (78 LOC).
 
 **What it does.** The diagnostic trace collector: function-local static
 `std::vector<TraceStep>` store, `trace_clear` / `trace_drain` /
@@ -1450,6 +1623,8 @@ explicit-context work, not here.
 
 ### §59 — `src/internal/trace.hpp` — 84 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (84 LOC).
+
 **What it does.** Declares `TraceStep`, the trace API, and the
 `TRACE_STEP` macro (no-op `((void)0)` when `SYMMATH_TRACE` is off),
 with `canon_rat_expr` conversion helpers.
@@ -1462,6 +1637,8 @@ property is the design; the §58 race is a documented diagnostic-only
 trade-off.
 
 ### §60 — `src/internal/trig_identities.cpp` — 219 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `trig_id_equal` still `bool` (`trig_identities.cpp:203-215`): `!lhs && !rhs` → `false` (`:207`), then `expr_equal` structural fallback (`:215`); no `EqualityVerdict`/`BudgetLease`/`GateReport`. File unchanged (219 LOC).
 
 **What it does.** The transcendental identity engine: unconditional
 rules (`hyperbolic_exp_rule`, `pythagorean_rule` via a three-row table,
@@ -1500,6 +1677,8 @@ structural fallback).
 
 ### §61 — `src/internal/trig_identities.hpp` — 68 LOC
 
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `bool trig_id_equal(...)` still declared (`trig_identities.hpp:57-58`). File unchanged (68 LOC).
+
 **What it does.** Declares the identity engine: `has_identity_surface`,
 `trig_id_rewrite`, `trig_id_node_rule`, `trig_id_equal`, and
 `trig_id_candidate`, documenting the D3 absence-vs-guess semantics.
@@ -1515,6 +1694,8 @@ but cannot distinguish unproven from proven-not-equal.
 - Short-term/long-term as §60. Risk: low. Priority P1, effort M.
 
 ### §62 — `src/internal/unreachable.hpp` — 38 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): NO PROPOSAL — rechecked, unchanged.** File byte-identical vs baseline (38 LOC).
 
 **What it does.** Portable `[[noreturn]] unreachable_named(context)`:
 `__builtin_unreachable` on GCC/Clang, `__assume(0)` on MSVC, `std::abort`
@@ -1534,6 +1715,8 @@ Callers that need a named failure should use `reject()` (S-04), not
 this macro.
 
 ### §63 — `src/internal/walk.cpp` — 191 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `Hold` handling still duplicated in `rebuild_levels` (`walk.cpp:51-57`) and `rebuild_post` (`:123-131`); `linear_index` still returns `std::vector<const Node*>` (`:168-175`); `form_seen` still a linear `operator==` scan (`:186-189`). File unchanged (191 LOC).
 
 **What it does.** Level-based tree rewriting: `rebuild_levels`
 (pre-order) and `rebuild_post` (post-order) with `Hold` evaluation
@@ -1566,6 +1749,8 @@ scoping, plus `linear_index` (pre-order node pointers) and `form_seen`.
   Priority P2, effort M.
 
 ### §64 — `src/internal/walk.hpp` — 60 LOC
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN** — `std::vector<const Node*> linear_index(const Expression&)` still declared (`walk.hpp:52`); `form_seen` still at `:58`. File unchanged (60 LOC).
 
 **What it does.** Declares `LevelVisitor` / `PostLevelVisitor`
 (`std::function` callbacks), `rewrite_levels`, `rewrite_postorder`,
@@ -1602,3 +1787,9 @@ must remember.
   X-01, X-02, X-03, X-04.
 - No production or test code was modified; pre-existing `git status`
   modifications were preserved untouched.
+- Revalidação 28/dez/2026 (HEAD `bb67dd42`, v2, 0.5.0): 64 sections
+  rechecked, 40 proposals — **0 IMPLEMENTED, 40 STILL OPEN, 0
+  SUPERSEDED/OBSOLETE**; inventory refreshed at the top (64 files,
+  11,711 LOC). Per-section status markers are appended under each
+  `### §` heading; partial/adjacent landings are noted where they exist
+  (`77c5feac`, `9063dd99`, `93882726`, `b30b1897`, `582d0483`).

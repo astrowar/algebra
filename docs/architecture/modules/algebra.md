@@ -8,6 +8,61 @@ analysis; pre-existing working-tree modifications (including
 completely (files >200 lines in 200-line chunks). Companion tracker:
 `docs/architecture/trackers/src-algebra.md`.
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, branch `v2`, versão
+> 0.5.0 — `CMakeLists.txt:17`)** — This revalidation is
+> **documentation-only and append-only**: the original analysis
+> below is preserved verbatim; status notes are appended under the
+> header (this box) and as a `Revalidação` block at the top of each
+> §1–§17 and of the X-07 section. Verified by reading the current
+> code and `git log --oneline <baseline>..HEAD -- <file>` only — no
+> builds, no source/test edits, no commit. Baseline for the
+> original analysis: the document commit `405ff59f` (27/dez/2026,
+> after `0587f932`/`0b1b0750`).
+>
+> **Result: 18 proposal entries revalidated (§1–§17 + X-07) —
+> 0 fully IMPLEMENTED, 18 STILL OPEN, 0 SUPERSEDED/OBSOLETE.**
+> None of the proposed core types/tables (`PowerMergePolicy`,
+> `RationalFunction`, `Factorization`, `FieldElement`/`OrderedPoly`,
+> `GroebnerComputation`, `ParityProof`, `ExpansionReport`,
+> `SimplifyOutcome`, `EulerForm`, `AlgebraHead` dispatch,
+> `BudgetLedger`) occurs anywhere in `src/`/`include/` (verified by
+> grep); the `FailureKind` enum still has only `None`, `NotSupported`,
+> `InvalidArgument`, `ResourceLimit` (`include/symmath/core/failure.hpp:38-43`),
+> so the E-01 `BudgetExhausted`/`NotProven` kinds several proposals
+> require do not exist yet. Nine entries carry a landed *increment*
+> that does **not** close the proposal: §1 (SHC-108/111 `pow(0,r)`
+> folds), §3 (`complex_expand(Assumptions)`), §10/§11/§14 (single
+> `sorted_atom_keys` owner, C-08 in part), §13 (`match_flat` as a
+> candidate), §16 (`pow(0,r)` fold in `n_evaluate`), §17
+> (ExpToTrig/FunctionExpand behaviour), X-07 (example round-trip
+> tests). Seven files are untouched since the analysis commit
+> (`git log 405ff59f..HEAD -- <file>` empty): `arith_fold.hpp`,
+> `expand_factor_detail.hpp`, `factor.cpp`, `groebner.cpp`,
+> `rational_reduce.cpp`, `simplify_detail.hpp` — and `parity.cpp`
+> only via the pre-analysis `604ed856`.
+>
+> **Revalidated inventory (28/dez/2026, `wc -l`): 17 files,
+> 14,651 LOC** (+2,163 vs. the 12,488 baseline):
+> `arith_fold.cpp` 1331, `arith_fold.hpp` 238, `complex.cpp` 829,
+> `expand.cpp` 1384, `expand_factor_detail.cpp` 771,
+> `expand_factor_detail.hpp` 102, `factor.cpp` 353,
+> `groebner.cpp` 1863, `parity.cpp` 148, `polynomial.cpp` 1372,
+> `rational.cpp` 683, `rational_reduce.cpp` 440,
+> `simplify.cpp` 1263, `simplify_detail.cpp` 628,
+> `simplify_detail.hpp` 213, `structural.cpp` 1120,
+> `trigonometric.cpp` 1913. Per-file `git log` since the analysis:
+> 10 files changed (`arith_fold`, `complex`, `expand`,
+> `expand_factor_detail`, `polynomial`, `rational`, `simplify`,
+> `simplify_detail`, `structural`, `trigonometric`), 7 unchanged.
+> The headline post-analysis landings relevant here are
+> `77c5feac` (arbitragem A.1–A.16: SHC-108/111, `complex_expand`
+> `Assumptions`, single-`sorted_atom_keys` owner), `9063dd99`
+> (exact folds: `Pow(Pow)`, `sqrt(x^2)`, …), `582d0483`/`b30b1897`
+> (`match_flat` in `simplify`/`full_simplify`).
+> D-06 (`factor_list_report`) predates this analysis
+> (`e8d45e75`, 26/dez) and is recorded in §7 as already landed,
+> not as a post-analysis increment.
+
 ## How to read this document
 
 Each of §§1–17 is one file, in `find` order, and contains: what the file
@@ -85,9 +140,64 @@ ranges, registered here and in the tracker:
    that `simplify_report` must re-derive by re-running the search
    (`simplify.cpp:1010-1019`). This is T-06/P-01/P-05.
 
+### Revalidação dos achados transversais (28/dez/2026, HEAD `bb67dd42`)
+
+- **1. Exhaustive switches — STILL OPEN.** Now 19
+  `switch (…type().family)` sites in `src/algebra/*.cpp`
+  (`arith_fold.cpp:1216`, `complex.cpp:519`, `expand.cpp:296,432,558,1176`,
+  `groebner.cpp:582`, `rational_reduce.cpp:36,142`,
+  `simplify_detail.cpp:300`, `structural.cpp:992`,
+  `trigonometric.cpp:194,374,582,951,1307,1431,1694,1810`); no
+  `AlgebraHead` dispatch table (C-07) exists.
+- **2. `CanonBudget` literals — STILL OPEN.** `512`
+  (`arith_fold.cpp:133,281`, `expand.cpp:1378`), `2048`/`128`
+  (`complex.cpp:36,670`), `4096` (`complex.cpp:243` is the
+  `|k| ≤ 4096` pow cap), `65536` (`expand_factor_detail.hpp:27`)
+  all remain bare literals; no `BudgetLedger` (S-09), and no
+  `budget.limit + 1` guard was removed (`polynomial.cpp:356,1119`).
+- **3. Three failure channels — STILL OPEN.** `FrontierReport`
+  with free-text `reason` still drives `factor.cpp:100-108`,
+  `rational.cpp:523-525` (`frontier_of` → `InvalidArgument` for
+  every reason) and `trigonometric.cpp` labelled faces;
+  `std::optional` still conflates budget/domain/not-proven.
+- **4. Canonical-form duplication — PARTIALLY IMPROVED, still
+  open.** `77c5feac` made distinct-atom collection a single owner:
+  `sorted_atom_keys` (`src/internal/poly_canon.cpp:1015`), with
+  `polynomial.cpp:141`, `rational.cpp:117` and
+  `simplify_detail.cpp:268` delegating to it, and
+  `poly_constant_content`/`poly_monomial_content`
+  (`poly_canon.cpp:1000,940`) similarly owned — but monomial
+  content is still re-implemented in `trigonometric.cpp:1062`
+  (`monomial_content`) and `factor.cpp:139,159`
+  (`min_exponent_of`/`strip_var_power`). C-08 is therefore
+  partially landed, not closed.
+- **5. Proof as a `bool` — STILL OPEN.** `parity.cpp:117,122`
+  still sets `verified = true` with no closing-identity record;
+  `simplify.cpp:551-568` still carries `CandidateSearch.truncated`
+  and `simplify_report` still re-runs `build_candidates`
+  (`simplify.cpp:1243-1244`).
+
 ---
 
 ## §1 — `src/algebra/arith_fold.cpp` (1,002 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> C-07 + S-09 (T-09/C-03 increment).** Current: 1,331 LOC
+> (was 1,002). `normalize_container` (`arith_fold.cpp:1089`)
+> and `fold_exact` (`:1211`, switch `:1216`) are still exhaustive
+> family/subtype switches; no `AlgebraHead` table. `LikeFold` still
+> carries `CanonBudget budget{512}` (`:133`) and `merge_exponent`
+> still uses `CanonBudget{512}` (`:281`); `assemble_fold` still
+> dedups by linear scan over `emitted` (`:220-236`). No
+> `BudgetLedger` (S-09). Zero-policy increment **partially
+> landed behaviourally**: SHC-108/111 folds `pow(0, r>0)` in
+> `src/internal/power_rules.cpp:104` and
+> `src/internal/poly_canon.cpp:600` (via `77c5feac`/`9063dd99`
+> era), and `fold_pow` (`:970`) now folds `0^a` for proven-positive
+> `a` (`:989-995`) — but the policy is still per-function
+> (`fold_product` `:589`), not a shared `PowerClass`. File changed
+> since the analysis (`git log 405ff59f..HEAD`): 5 commits, last
+> `9063dd99`.
 
 ### What it does
 
@@ -191,6 +301,17 @@ must preserve the exact `return expr` fallback for
 
 ## §2 — `src/algebra/arith_fold.hpp` (238 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-18 `PowerMergePolicy`.** Unchanged since the analysis:
+> `git log 405ff59f..HEAD -- src/algebra/arith_fold.hpp` is
+> empty (last touch `58ec0c67`, pre-analysis). Current: 238
+> LOC. `merge_power_factors` still takes three booleans
+> (`arith_fold.hpp:144-147`); call sites still pass them
+> positionally — `arith_fold.cpp:1054` (`false,false,true`)
+> and `expand.cpp:616-622` (`true,true,false`). No
+> `PowerMergePolicy` type exists. The header-template scan
+> concern is also unchanged (`:161-197`).
+
 ### What it does
 
 Private (non-public) header declaring the exact-fold API
@@ -270,6 +391,22 @@ P1 / M.
 
 ## §3 — `src/algebra/complex.cpp` (560 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> S-09 + E-02 (C-07 increment).** Current: 829 LOC (was 560).
+> Caps unchanged: `depth >= 8` (`:101,118,137`), `|k| <= 4096`
+> (`:243`), `WalkCtx` `budget = 2048` / `depth >= 128`
+> (`:36,670`); `reduce_node` still an exhaustive switch
+> (`:519`); `complex_conjugate_report`/`complex_abs_report`
+> still return `NotSupported, nullptr` (`:789,826`). No
+> `ComplexOutcome`/`BudgetLedger`. **Landed increment (not the
+> proposal):** `complex_expand(const Expression&,
+> const Assumptions&)` (`complex.cpp:741`, header
+> `include/symmath/algebra/complex.hpp:31`) with guarded
+> `assumed_real_expr`/`exp_euler_under` rules — `77c5feac`
+> (arbitragem A.1–A.16, D-08 ordem 3). The SHC-108/111
+> Gaussian-zero fold is also there (`:231`). File changed
+> since the analysis: 3 commits, last `77c5feac`.
+
 ### What it does
 
 Literal arithmetic in `Q(i)`: recognition of `LitC` (alias for the
@@ -338,6 +475,19 @@ functions. **Priority / effort:** P1 / M (outcome) + P2 / S
 ---
 
 ## §4 — `src/algebra/expand.cpp` (910 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> S-03 + C-07 (`ExpansionReport`).** Current: 1,384 LOC
+> (was 910). `expand_report` still returns
+> `FrontierReport{expand(...), FailureKind::None, nullptr}`
+> for every non-null input (`:811-816`); no strategy/
+> `complete` record. Binomial cap still `count > 64`
+> (`:38,202`); four exhaustive switches remain
+> (`:296,432,558,1176`). No `ExpansionReport`/
+> `ExpansionStrategy`. (Behaviour increment only:
+> `9063dd99` added tower/`sqrt(x^2)` folds, e.g.
+> `combine_powers` `Pow` handling `:570-590`.) File changed
+> since the analysis: 5 commits, last `9063dd99`.
 
 ### What it does
 
@@ -413,6 +563,18 @@ re-enter the recursion. **Priority / effort:** P1 / M.
 ---
 
 ## §5 — `src/algebra/expand_factor_detail.cpp` (781 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-20 `Factorization` + S-09.** Current: 771 LOC (was 781).
+> `factorize` still returns `std::optional<FactorResult>` and
+> takes `const char** abort_reason` (`:745-746`); the
+> `bool* truncated` / `const char* abort` threading through
+> `fail_scan`/`find_rational_root`/`univariate_factor`/
+> `recurse_factor` is intact (`:332,365,422,585,637`). No
+> `Factorization`/`BudgetLedger`. Incidental only:
+> `77c5feac` delegated `content_of` to
+> `poly_constant_content` (`:677`). File changed since the
+> analysis: 1 commit (`77c5feac`).
 
 ### What it does
 
@@ -492,6 +654,17 @@ pattern, one more invented kind per caller. **Risk.** Medium:
 
 ## §6 — `src/algebra/expand_factor_detail.hpp` (102 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-20 (header half of §5).** Unchanged since the analysis:
+> `git log 405ff59f..HEAD -- src/algebra/expand_factor_detail.hpp`
+> is empty (last touch `8825d31d`, pre-analysis). Current:
+> 102 LOC. `FactorResult` still has no completeness field
+> (`:86-89`); `factorize` still takes `const char**`
+> (`:99-100`); `reciprocal` still carries the caller-guaranteed
+> `r != 0` precondition (`:70`, defined `:697` in the `.cpp`);
+> `kDefaultBudget = 65536` (`:27`) still a bare literal.
+> No `try_reciprocal` / `Factorization`.
+
 ### What it does
 
 Private header for the expand/factor helpers: `kDefaultBudget =
@@ -556,6 +729,21 @@ Low. **Priority / effort:** P1 / S.
 ---
 
 ## §7 — `src/algebra/factor.cpp` (353 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-20 + E-01/E-05.** Unchanged since the analysis:
+> `git log 405ff59f..HEAD -- src/algebra/factor.cpp` is empty
+> (last touch `e8d45e75`, 26/dez — D-06, pre-analysis).
+> Current: 353 LOC. `FactorFail` still invented here
+> (`:60`) with `factor_polynomial(..., FactorFail*,
+> const char**)` (`:72-73`) and the `OutsideDomain` →
+> `InvalidArgument` / interrupted → `ResourceLimit` mapping
+> (`:100-108`); `FactorListReport::failure` still defaults
+> to `NotSupported` (`include/symmath/algebra/factor.hpp:59`).
+> No `FactorOutcome`/`failure_kind_of` table. D-06 itself
+> (`factor_list_report`, zero-polynomial refusal
+> `factor.cpp:287-324`) was already landed before this
+> analysis and is **not** a post-analysis increment.
 
 ### What it does
 
@@ -633,6 +821,23 @@ medium: `factor_list`'s bit-identical delegation contract
 ---
 
 ## §8 — `src/algebra/groebner.cpp` (1,863 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-21 + T-22 + S-10 (E-01 status map).** Unchanged since
+> the analysis: `git log 405ff59f..HEAD --
+> src/algebra/groebner.cpp` is empty (last touch
+> `00ff144b`, pre-analysis). Current: 1,863 LOC. `Coeff`
+> still a tagged union keyed on `bool gf` (`:23-35`); `Poly`
+> still bare `std::vector<Term>` with the order invariant by
+> comment (`:185`); `Ctx` still mutable first-error/timeout
+> state (`:187-207`); `is_groebner` still bare `bool`
+> (`:1183`); `extract_level` still `bool` + `const char**`
+> (`:1694`); `eliminate` still re-parses the rendered basis
+> (`:1294-1296`); the `groebner_solve_system` status switch
+> still falls `Ok/Unsupported/Cancelled/InternalError`
+> through to `failure` unchanged (see `:1795-1825` in the
+> current file, `Overflow` → `ResourceLimit`). No
+> `FieldElement`/`OrderedPoly`/`GroebnerComputation`.
 
 ### What it does
 
@@ -726,6 +931,17 @@ P1 / L.
 
 ## §9 — `src/algebra/parity.cpp` (148 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> P-05 `ParityProof`.** Unchanged since the analysis:
+> `git log 405ff59f..HEAD -- src/algebra/parity.cpp` is
+> empty. Current: 148 LOC. `report.verified = true` still
+> set after each `equivalent(...)` with no closing-identity
+> record (`:117,122`); `parity_assumption` still trusts the
+> bool (`:138`); `decompose_fraction` failures still collapse
+> to the single reason `"parity_form_outside_rational_domain"`
+> (`:102-111`). No `ParityProof`/`GateReport`. The
+> `LLONG_MIN` guard (`:45`) remains correct as noted.
+
 ### What it does
 
 `parity(f, variable)` proves even/odd by canonization:
@@ -798,6 +1014,19 @@ P1 / S.
 ---
 
 ## §10 — `src/algebra/polynomial.cpp` (1,380 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-19 + T-04 (C-08 in part).** Current: 1,372 LOC (was
+> 1,380). `KFrac` still an unreduced `CanonPoly` fraction
+> with `den` "never zero" by comment (`:179-182`); `PVoly`
+> still `std::vector<KFrac>` (`:273`); `RationalSlice`
+> still a third dense-rational representation (`:953`);
+> `budget.limit + 1` / `kWorkBudget + 1` guards remain
+> (`:356,1119`). No `RationalFunction`/`UnivariatePolynomial`.
+> C-08 increment only: `sorted_variables` now delegates to
+> the single owner `sorted_atom_keys` (`:141`, via
+> `77c5feac`). File changed since the analysis: 1 commit
+> (`77c5feac`).
 
 ### What it does
 
@@ -887,6 +1116,18 @@ predicate on the new type. **Priority / effort:** P1 / M.
 
 ## §11 — `src/algebra/rational.cpp` (619 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-19 + X-07 (E-01/E-02 report mapping).** Current: 683
+> LOC (was 619). `frontier_of` still maps every
+> `Tagged.reason` to `InvalidArgument` (`:523-525`);
+> `Tagged` still carries only `const char* reason`
+> (`simplify_detail.hpp:208`); `rational_equivalent` still
+> returns `std::optional<GuardedExpression>`, publishing
+> `lhs` (`:627-634`). C-08 increment only: `canon_keys` now
+> delegates to `sorted_atom_keys` (`:117`, via `77c5feac`),
+> and `CanonAtoms` lookups are `AtomId`-keyed (A.9/L-STRINGS
+> in the same commit). No typed `RationalRefusal`.
+
 ### What it does
 
 Rational-expression faces over `algebra_detail::RatFn`:
@@ -959,6 +1200,20 @@ inspection.
 
 ## §12 — `src/algebra/rational_reduce.cpp` (440 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> E-01 + S-09 (C-07 for the switches).** Unchanged since
+> the analysis: `git log 405ff59f..HEAD --
+> src/algebra/rational_reduce.cpp` is empty (last touch
+> `00ff144b`, pre-analysis). Current: 440 LOC. Caps still
+> `kMaxExponent = 64`, `kMaxLeaves = 64`, `kMaxBases = 8`
+> (`:16-18`) and still reported as `InvalidArgument` /
+> `"outside_polynomial_domain"` (e.g. `:283,290,318,334,357`);
+> the `canon_rat_functions_equal` certificate still maps
+> failure to `InvalidArgument` / `"rebuild_failed"`
+> (`:410-414`). The two exhaustive switches remain
+> (`:36,142`). No `BudgetExhausted`/`NotProven` kind exists
+> to map to (`failure.hpp:38-43` has only four kinds).
+
 ### What it does
 
 `rational_reduce` / `rational_reduce_report`: distributes sums
@@ -1027,6 +1282,23 @@ function is a leaf face. **Priority / effort:** P1 / M.
 ---
 
 ## §13 — `src/algebra/simplify.cpp` (1,044 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> S-03 + T-05 (C-03/T-09 increment).** Current: 1,263 LOC
+> (was 1,044). `CandidateSearch.truncated` is still a bool
+> (`:551-568`); `choose_searched` still returns
+> `Expression()` on truncation (`:791-792`); and
+> `simplify_report` still re-runs `build_candidates` after
+> `simplify_recursive` (`:1243-1244`) — the second full
+> search this proposal deletes. `contains_undetermined_zero_power`
+> still exempts `positive(u)` only, not `nonzero(u)`
+> (`:98-109`, DEC-09=A); `rational_form_candidate` still
+> returns `number(0)` for a zero numerator (`:122,153`).
+> No `SimplifyOutcome`/`CandidateTrace`. **Landed increment
+> (not the proposal):** `match_flat` as a candidate via
+> `flat_ac_candidate` in `src/internal/simplify_candidate.cpp:745,887,1027,1039`
+> (`582d0483`/`b30b1897`); `simplify.cpp` itself last
+> changed by `9063dd99` (exact folds).
 
 ### What it does
 
@@ -1120,6 +1392,17 @@ must stay. **Priority / effort:** P1 / L.
 
 ## §14 — `src/algebra/simplify_detail.cpp` (628 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-19 + C-08 (E-02 for `Tagged`).** Current: 628 LOC
+> (unchanged). `rf_from_expr` still an exhaustive switch
+> (`:292`); `collect_atoms` still returns `std::nullopt`
+> for an atom-free input (`:176-181`); `rf_reduce` still
+> returns `reduced` silently when a stage is out of domain
+> (`:513-545`); `Tagged` still stringly-typed
+> (`simplify_detail.hpp:208`). C-08 increment only:
+> `atom_keys_of` now delegates to `sorted_atom_keys`
+> (`:268`, via `77c5feac`). No `RationalFunction` type.
+
 ### What it does
 
 Private shared layer for `polynomial`/`rational`/`simplify`:
@@ -1194,6 +1477,15 @@ P1 / M.
 
 ## §15 — `src/algebra/simplify_detail.hpp` (213 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-19 (header half of §14).** Unchanged since the analysis:
+> `git log 405ff59f..HEAD -- src/algebra/simplify_detail.hpp`
+> is empty (last touch `8825d31d`, pre-analysis). Current:
+> 213 LOC. `RatFn` still a bare `num`/`den` struct (`:93-96`);
+> `degree_in`/`poly_degree_in` still return `-1` for absent
+> (`:56,78`); `Tagged` still `const char* reason`
+> (`:208`). No `RationalFunction` class or `RationalRefusal`.
+
 ### What it does
 
 Private header shared by `polynomial`/`rational`/`simplify`:
@@ -1254,6 +1546,21 @@ called from `poly_eval_at`, `as_linear` paths, and
 ---
 
 ## §16 — `src/algebra/structural.cpp` (1,013 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-09 + E-03 (C-07 for the switch).** Current: 1,120 LOC
+> (was 1,013). `n_evaluate` still returns `Expression()` for
+> every failure mode (`:1102-1111`); `eval_numeric_node`
+> still an exhaustive switch (`:992`); `fold_rat_int_pow`
+> still returns `nullopt` for `0^0` (`:710-711`).
+> `replace_deep` still has no budget/depth bound (`:102`).
+> No `EvaluationOutcome`/`PowerClass`. **Landed increment
+> (behaviour only):** `77c5feac` added the SHC-108/111
+> `0^(r>0)` rational fold in `fold_pow` (`:756-775`), so
+> `n_evaluate` no longer falls through to `double` for
+> literal-zero bases — but the `0^0`/`0^-n` decisions are
+> still spread across `fold_rat_int_pow`, `fold_pow` and
+> `fold_linear`.
 
 ### What it does
 
@@ -1327,6 +1634,25 @@ preserved. **Priority / effort:** P1 / M.
 ---
 
 ## §17 — `src/algebra/trigonometric.cpp` (1,194 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN —
+> T-23 + C-07.** Current: 1,913 LOC (was 1,194). `EulerShape`
+> still a loose struct (`:638`), `parse_euler` (`:756`) still
+> fills it and `to_trig_tree` still assembles twice
+> (`:997-998`); `addition_formula`'s `default:` still falls
+> through to `quotient_formula` (`:165`) with `Tan`/`Tanh`
+> in the fall-through list; `rebuild_with` still recomputes
+> `Node::depth` by hand with a `uint16_t` cast and no
+> overflow check (`:28-40`); `monomial_content` still
+> re-implements monomial content (`:1062`); five tree
+> traversals still duplicate the `Evaluation`/`Hold` guard
+> switches (`:194,374,582,951,1694` in the current file).
+> No `EulerForm` factory. **Landed increments (behaviour,
+> not the refactor):** `77c5feac` added single-exp Euler
+> recognition (`single_exp_to_trig`, `:899`) and
+> `function_expand` gamma expansion for positive integers
+> and half-integers (`:1742-1864`); the SHC-108/111 folds
+> are pinned in `tests/algebra_trig_structural_test.cpp:1109-1207`.
 
 ### What it does
 
@@ -1409,6 +1735,25 @@ effort:** P1 / M.
 
 ## Cross-cutting test proposal — X-07 (P1, M)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> No generated, seeded-PRNG property matrix for `src/algebra`
+> exists beside `tests/harness.hpp` (grep for `mt19937` /
+> seeded property generators in `tests/*algebra*` is empty).
+> The eight rows are covered only by *example* tests:
+> `expand(factor(x))` round-trips
+> (`tests/algebra_expand_factor_test.cpp:34,467`),
+> `groebner_verify` checks (`tests/algebra_groebner_test.cpp:244-255`),
+> `exp_to_trig(trig_to_exp(e))` round-trips
+> (`tests/algebra_trig_identities_test.cpp:263-264,605-609`)
+> and `square_free_decomposition` examples
+> (`tests/algebra_expand_factor_test.cpp:693-728`). No
+> property asserts `Factorization::complete` (that type does
+> not exist, §5), `parity` cross-product proof on generated
+> rationals, or `CanonPoly` add/mul commutativity over
+> random sparse polys. The matrix as specified is
+> unimplemented; the example coverage is a partial
+> substitute only.
+
 **Algebra property/oracle matrix** (new, registered here and
 in the tracker). Generated, dependency-free, seeded PRNG
 with shrink-by-retry, beside `tests/harness.hpp`:
@@ -1454,5 +1799,32 @@ documented in §§3 and 16.
   T-13…T-17, C-05/C-06, P-04, S-06…S-08 and X-06 were
   already allocated with different meanings by other module
   analyses. No other file was edited.
+
+### Revalidação — verificação (28/dez/2026, HEAD `bb67dd42`)
+
+- Revalidation was performed by reading the current code
+  (`src/algebra/*`, `src/internal/poly_canon.*`,
+  `src/internal/power_rules.cpp`, `include/symmath/core/failure.hpp`,
+  `include/symmath/algebra/{complex,factor,trigonometric}.hpp`)
+  and `git log --oneline 405ff59f..HEAD -- <file>` / per-file
+  `git log -3 -- <file>`; no build was run. Absence claims
+  (e.g. no `PowerMergePolicy`, `RationalFunction`,
+  `Factorization`, `FieldElement`, `OrderedPoly`,
+  `GroebnerComputation`, `ParityProof`, `ExpansionReport`,
+  `SimplifyOutcome`, `EulerForm`, `AlgebraHead`,
+  `BudgetLedger`, `PowerClass`) are grep results over
+  `src/` + `include/`, not spot checks.
+- Still-open evidence is cited at current `file:line` in
+  each § revalidation block; landed increments are cited
+  with commit (`77c5feac`, `9063dd99`, `582d0483`,
+  `b30b1897`, and pre-analysis `e8d45e75` for D-06).
+  Seven files are untouched since the analysis commit
+  (`arith_fold.hpp`, `expand_factor_detail.hpp`,
+  `factor.cpp`, `groebner.cpp`, `rational_reduce.cpp`,
+  `simplify_detail.hpp`, plus `parity.cpp` with no
+  post-analysis commit).
+- Only this file was edited in the revalidation; no source
+  or test code, no `docs/PENDENCIAS.md`, and no other module
+  document was touched, and nothing was committed or pushed.
 
 

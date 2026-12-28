@@ -1,11 +1,85 @@
 # Module: `src/inequalities/` (per-file architectural analysis)
 
+## Revalidação 28/dez/2026 (HEAD bb67dd42)
+
+Revalidated 28/dez/2026 against HEAD `bb67dd42ab7fc731c86aa576765985e2ca869a34`
+(branch `v2`, version 0.5.0), superseding the 2026-12-27 baseline
+(`0587f932` / `0b1b0750`). Method: read-only — files read, `grep` for every
+proposed type/symbol, and `git log --oneline -- <file>` / `git diff --stat
+0587f932 HEAD -- src/inequalities/ include/symmath/inequalities/` for
+evidence. No builds, no source or test code changed, no commit/push. The
+original analysis below is preserved; this note, the per-section markers
+under each `## N.` heading, the per-proposal `> **Revalidação …**` markers,
+and the per-finding status lines in the cross-cutting list are the only
+additions.
+
+**Result: 8 concrete proposals revalidated — 0 IMPLEMENTED, 8 STILL OPEN,
+0 SUPERSEDED/OBSOLETE.** `grep` for every proposed name (`SignAlgebra`,
+`SignVerdict`, `sign_product`, `sign_sum`, `classify_power`, `PowerClass`,
+`HeadKind`, `head_of`, `RelationWitnessRefusal`, `ResourceBudget`,
+`try_make_constraint`, `try_relation_reverse`, `try_relation_negate`,
+`kReverseTable`, `kNegateTable`, `SignPremise`, `TransformationRefusal`,
+`InequalityRefusal`, `ReductionAttempt`, `RootCertificate`, `Location`,
+`IntersectionOutcome`, `kind_of`) returns **0 hits** in `src/` +
+`include/` (and in the `esp32/` mirror). No proposal was implemented as
+specified; the landings below are sub-element fixes or adjacent layers,
+not the proposals as written.
+
+**Concern-level detail (20 per-file concerns + 5 cross-cutting findings
+rechecked, current `file:line` in the per-section markers):** 2 sub-defects
+were fixed behaviourally, without the proposed design — §1.1
+`combine_product` strictness (`2308862f`) and the §1.2 denominator-parity
+case (`2308862f`); the §2 single-operator-level design (concern 3) and the
+`child_is_constraint` wrapper (concern 4) remain exactly as the original
+analysis decided (no proposal was made for them); every other concern is
+STILL OPEN or only partially mitigated by an adjacent landing (see below).
+
+**Partial / adjacent landings (sub-elements only — proposals stay open):**
+`sign_of` now merges a second route, `prove()` (SOS / Gram / intervals /
+Pow-Mul rules, `67fcfcd6`, `2308862f`), on top of `classify`
+(`src/inequalities/analysis.cpp:855-883`) — decision power grew, but the
+face is still a bare `Sign` and `Unknown` still conflates budget, `Complex`
+and undecided; `decide_strict_inequality` (`33fd008d`, `analysis.cpp:1064`),
+the interval / critical-point layer (`a6758fd6` / `19749038`, `:1298`),
+the pi-lattice layers (`19749038`, `:1553`, `:1739`, `:1884`), the
+non-strict and system deciders (`19749038`, `:1406`, `:2046`) and
+`gram_sos_nonnegative` to 28 variables (`src/core/assumptions.cpp:1042`,
+`d29b9dea`; Motzkin pin `tests/inequalities_test.cpp:972`) landed in
+`analysis.cpp` / `core` — none of them implements T-24, T-25, P-06 or
+T-26; the `nonnegative()` vocabulary P-06 presupposes landed in core
+(`a5096bcf`, `include/symmath/core/assumptions.hpp:271`,
+`PredicateKind::Nonnegative` at `:51`) but `transformations.cpp` is
+byte-identical to baseline and still drops weak premises; a parallel
+`IntervalBoundary` certificate (`analysis.cpp:1095-1099`, `lo == hi`
+means exact) exists in the new interval layer, but
+`inequality_solve.cpp`'s `CriticalBoundary` bools are untouched.
+
+**Inventory refresh (top counts).** Still 4 files under
+`src/inequalities/`. Total LOC 2,707 → **3,941**.
+`git diff --stat 0587f932 HEAD -- src/inequalities/
+include/symmath/inequalities/`: only 4 files changed —
+`src/inequalities/analysis.cpp` 895 (documented as 900) → **2,134** (+1,263/−24),
+`include/symmath/inequalities/analysis.hpp` 97 → **367** (+270/−0),
+`src/inequalities/inequality.cpp` 190 → 190 (+1/−1: `default:` branch in
+`relation_from_expression`, `98c082c7`), `src/inequalities/inequality_solve.cpp`
+1,087 → 1,087 (+3/−3: `atom_bound` → `atom_relation_bound` rename).
+`src/inequalities/transformations.cpp` and
+`include/symmath/inequalities/{inequality,inequality_solve,transformations}.hpp`
+are byte-identical to baseline. Headers now total 774 LOC
+(367 + 159 + 76 + 172). Per-section headings keep their original LOC for
+traceability; current LOC is given in the status marker where it changed.
+
+Pre-existing / parallel-agent working-tree modifications present during
+this revalidation (the other `docs/architecture/modules/*.md` documents
+and `.github/`) were left untouched. Documentation only: this file was
+the only file edited by this revalidation.
+
 Inventory: `find src/inequalities -type f | sort` returns **4 files,
-2,707 LOC** (verified with `wc -l`):
+3,941 LOC** (verified with `wc -l`):
 
 | # | File | LOC |
 |---|---|---|
-| 1 | `src/inequalities/analysis.cpp` | 900 |
+| 1 | `src/inequalities/analysis.cpp` | 2,134 |
 | 2 | `src/inequalities/inequality.cpp` | 190 |
 | 3 | `src/inequalities/inequality_solve.cpp` | 1,087 |
 | 4 | `src/inequalities/transformations.cpp` | 530 |
@@ -69,6 +143,14 @@ allocations, and inventing per-module copies would duplicate them.
    already in the module: `Relation` / `InequalityConstraint`
    (`inequality.cpp`) carry their structure explicitly, while
    `Sign` carries none of its justification (T-24, P-03, P-06).
+
+   > **Revalidação 28/dez/2026:** STILL OPEN, partially mitigated.
+   > `sign_of` still returns a bare `Sign` (`analysis.cpp:855`) and still
+   > collapses `kMaxPower` exhaustion into `Unknown` (`:49`, `:120`, `:701`)
+   > and `Complex` operands (`:856`), but it now merges a second route,
+   > `prove()` (`:864-873`, `67fcfcd6` / `2308862f`), on top of `classify`.
+   > `transformations.cpp` still flips on the bare value (`:144`, `:343`).
+   > No `SignVerdict` / `GateReport` anywhere (T-24 stays open).
 2. **Refusals are `const char*` until the last mile, and then
    guessed.** All four files name refusals with string literals
    (`transformations.cpp` ~35 sites, `inequality_solve.cpp`
@@ -78,12 +160,30 @@ allocations, and inventing per-module copies would duplicate them.
    catch-all maps every unlisted literal — including
    `critical_root_not_verified` and `critical_points_not_complete`
    — to `NotSupported` (E-02, E-01).
+
+   > **Revalidação 28/dez/2026:** STILL OPEN. String reasons everywhere:
+   > `transformations.cpp` 37 `refused(FailureKind::, "…")` sites
+   > (was ~35), `analysis.cpp` 5 `witness.reason =` sites (`:896, 901, 957,
+   > 962, 971`), `inequality_solve.cpp` `std::optional<const char*>` at
+   > `:204` and `std::variant<…, const char*>` at `:459, 534, 577, 613`,
+   > and the new decision structs repeat `const char* reason` in
+   > `include/symmath/inequalities/analysis.hpp:109, 152, 175, 208, 245,
+   > 287, 331, 355`. `failure_kind_for_reason` still maps only 4 literals
+   > to `InvalidArgument`, 2 to `ResourceLimit`, everything else (incl.
+   > `critical_root_not_verified`, `critical_points_not_complete`) to
+   > `NotSupported` (`inequality_solve.cpp:814-829`).
 3. **Opaque `Expression` is the universal currency, but this module
    is where the cost shows.** `InequalityConstraint`, `RuleOutcome`
    and `InequalityReductionResult` are all structs of `Expression`
    plus bools/strings; there is no typed interval, sign or
    boundary type until the proposal types in §§1, 3 and 4.
    `inequality.cpp` shows the alternative already exists in-house.
+
+   > **Revalidação 28/dez/2026:** STILL OPEN. `InequalityConstraint`,
+   > `RuleOutcome` and `InequalityReductionResult` are still structs of
+   > `Expression` plus bools/strings (`transformations.hpp:18-36`); the new
+   > decision structs add `bool complete` + `const char* reason`
+   > (`analysis.hpp:142-152`) instead of a typed interval/sign/boundary.
 4. **State lifetime is the one healthy axis.** No mutable globals
    anywhere in the module; the only `static const` values are
    function-local constants with thread-safe initialisation
@@ -92,6 +192,15 @@ allocations, and inventing per-module copies would duplicate them.
    lexical instead: out-params (`collect_critical_boundaries`'s
    `vector*` at `inequality_solve.cpp:204-211`) and
    strategy-retry state discarded wholesale at `:320-321`.
+
+   > **Revalidação 28/dez/2026:** STILL OPEN (the healthy half still
+   > holds: no mutable globals; `machin_pi` at `analysis.cpp:225` and
+   > `series_e` at `:235` are still function-local `static const`).
+   > Out-params still present: `collect_critical_boundaries`'s
+   > `std::vector<CriticalBoundary>* out` (`inequality_solve.cpp:204-207`),
+   > `rat_to_double_checked`'s `const char**` (`:137-148`), and the
+   > Radicals re-run still clears `critical` / `algebraic_irrational`
+   > wholesale (`:308-309`, `:320`).
 5. **Canonical-form discipline is per-function.** Three different
    rational→expression paths exist (`canon_rat_expr` in
    `analysis.cpp:843` / `transformations.cpp:288`;
@@ -99,9 +208,41 @@ allocations, and inventing per-module copies would duplicate them.
    `number()` elsewhere), and `simplify(...)` is applied only when
    a `try_rational()` succeeds (`transformations.cpp:282-287,366-367`).
 
+   > **Revalidação 28/dez/2026:** STILL OPEN, and a fourth path was
+   > added: `interval_rat_to_expr` (`analysis.cpp:1101-1103`) uses
+   > `simplify(number(num) / number(den))`, same as
+   > `rational_to_expr` (`inequality_solve.cpp:85-87`), while
+   > `canon_rat_expr` is used at `analysis.cpp:915` and
+   > `transformations.cpp:283, 367, 475`.
+
 ---
 
 ## 1. `src/inequalities/analysis.cpp` — 900 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, current 2,134 LOC, +1,263/−24
+> vs baseline; header `include/symmath/inequalities/analysis.hpp` 97 → 367
+> LOC, 9 commits `33fd008d`…`2308862f`):** concern 1 (below) FIXED
+> behaviourally — `combine_product` (`:462-493`) now tracks weak factors
+> separately (`any_weak` / `all_sign_known`) and returns weak sides instead
+> of strict ones (`Positive × NonPositive` → `NonPositive`,
+> `Positive × NonNegative` → `NonNegative`), `2308862f`; concern 2
+> PARTIALLY fixed — denominator parity is now consulted (`:684-699`, q even
+> + negative base → `Unknown`, `2308862f`) and proven-zero bases return
+> `Unknown` for `x^0` (`:678-680`), but the `1/2` arm is still
+> unconditional (`:670`, no base check) and an `Unknown` base still falls
+> through to `Positive` for `x^0`; concern 3 STILL OPEN — four
+> family/subtype switches remain (`eval_exact` `:90`, `eval_double` `:309`,
+> `classify` leaf `:548` and compound `:641`); concern 4 STILL OPEN —
+> `sign_of` still returns bare `Sign` (`:855`), `kMaxPower` still `:49`
+> (`:120`, `:701`), though `prove()` is now merged in (`:864-873`);
+> concern 5 STILL OPEN — double layer still re-implements the relation ×
+> order table inline (`:947-956` vs `decide_by_order` `:411`), witness
+> reasons still `const char*` (`:896, 901, 957, 962, 971`), structural-
+> equality shortcut still leaves `lhs`/`rhs` at `0.0` defaults with
+> `exact = true` (`:923-930`); concern 6 STILL OPEN — `contains_complex`
+> (`:526-534`) is still called at `:639` and `:856` on every `classify`
+> path, and the recursive evaluators still have no depth budget.
+> Proposals A (T-24) and B (C-07/E-02/T-12): STILL OPEN (markers below).
 
 ### What it does
 
@@ -198,6 +339,18 @@ classifier (`classify`) with its `Pow` case.
 
 ### Proposal A — T-24 (new): `SignAlgebra` + proof-carrying `SignVerdict`
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `SignAlgebra`, no `sign_product` / `sign_sum` tables, no `SignVerdict`,
+> no `GateReport`, no `PowerClass` / `classify_power` (`grep` 0 hits in
+> `src/` + `include/`). `combine_sum` (`:431-453`) and `combine_product`
+> (`:462-493`) are still flag functions, and `classify`'s `Pow` arm
+> (`:667-715`) is still an ordered if-sequence. Adjacent landings only:
+> the `combine_product` strictness defect and the denominator-parity case
+> were fixed behaviourally in `2308862f`, and `sign_of` (`:855-883`) now
+> merges `prove()` (`67fcfcd6`) — the public face is still a bare `Sign`
+> and `Unknown` still conflates `kMaxPower` (`:49`), `Complex` (`:856`)
+> and undecided. Priority/effort unchanged: P0 / M.
+
 **Before** (`src/inequalities/analysis.cpp:449-472`, abridged):
 
 ```cpp
@@ -266,6 +419,16 @@ lattice definition, not by hand-writing 49 cases.
 
 ### Proposal B — C-07 (reused) dispatch tables + E-02 typed witness refusal + T-12 named budget
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `HeadKind` / `head_of`, no `RelationWitnessRefusal`, no `ResourceBudget`
+> (`grep` 0 hits). The four family/subtype switches are unchanged in
+> shape (`eval_exact` `:90`, `eval_double` `:309`, `classify` leaf `:548`
+> and compound `:641`), `RelationWitness::reason` is still `const char*`
+> (`include/symmath/inequalities/analysis.hpp:75`; 5 assignment sites
+> `analysis.cpp:896, 901, 957, 962, 971`), and `kMaxPower` is still the
+> bare `constexpr int` at `analysis.cpp:49`. Priority/effort unchanged:
+> P1 / M.
+
 **Before** (`src/inequalities/analysis.cpp:81, 290, 528, 621`):
 
 ```cpp
@@ -329,6 +492,23 @@ kept as a projection for existing consumers).
 
 ## 2. `src/inequalities/inequality.cpp` — 190 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, current 190 LOC, +1/−1 vs
+> baseline — only a `default:` branch in `relation_from_expression`,
+> `98c082c7`):** concern 1 STILL OPEN — `make_constraint` still copies
+> without validation (`:86-91`), `is_valid_constraint` still repeated at
+> 11 `transformations.cpp` sites (`:91, 110, 138, 195, 211, 258, 378, 394,
+> 427, 451, 462`) plus `analysis.cpp:2054`; concern 2 STILL OPEN —
+> `relation_reverse` / `relation_negate` still fall through to
+> `return Relation::Equal;` (`:79`, `:89`) while `relation_symbol` returns
+> `"?"` (`:18`) and `relation_to_expression` returns `nullopt` (`:32`);
+> concern 3 STILL OPEN as a documented design choice — `system_from_expression`
+> still forces a lone constraint into `And` (`:134-137`) and rejects
+> mixed-operator nesting (`:117-126`), `system_to_expression` still folds
+> left-nested (`:157-177`) — no proposal was made for it, decision stands;
+> concern 4 STILL OPEN (cosmetic, no proposal) — `child_is_constraint`
+> still a one-line wrapper (`:112-114`). Proposal A (T-25): STILL OPEN
+> (marker below).
+
 ### What it does
 
 `inequality.cpp` is the module's pure conversion layer between
@@ -385,6 +565,18 @@ and no sign; it only moves structure.
    places; it adds a name, not a check.
 
 ### Proposal A — T-25 (new): validated constraint construction + total Relation tables
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `try_make_constraint`, no `try_relation_reverse` / `try_relation_negate`,
+> no `kReverseTable` / `kNegateTable` (`grep` 0 hits in `src/` +
+> `include/`). `make_constraint` still copies without validation
+> (`src/inequalities/inequality.cpp:86-91`), `relation_reverse` and
+> `relation_negate` still fall through to `return Relation::Equal;`
+> (`:79`, `:89`), and `is_valid_constraint` guards are still repeated
+> downstream (11 sites in `transformations.cpp`). The only change since
+> baseline is a `default: return std::nullopt;` in
+> `relation_from_expression` (`:49`, `98c082c7`). Priority/effort
+> unchanged: P1 / M.
 
 **Before** (`src/inequalities/inequality.cpp:86-91, 67, 79`):
 
@@ -470,6 +662,30 @@ is made for it.
 
 ## 3. `src/inequalities/transformations.cpp` — 530 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, current 530 LOC, byte-
+> identical to baseline — no commit since `0587f932` touches this file or
+> its header):** concern 1 STILL OPEN — `combine_multiplicative` still
+> publishes only strict `Positive` premises (`:236-238`), `power_even_exponent`
+> still publishes only strict premises (`:418-422`), `absolute_value_expansion`
+> `=`/`!=` still builds its outcome by hand with no conditions (`:523-525`
+> after the `Sign::NonNegative` check at `:510`), and `scale_both_sides`
+> still never sets `sign_basis` (`:141-181`); concern 2 STILL OPEN —
+> `refused()` still takes `const char*` (`:28-37`) with 37 call sites
+> (was ~35), `NotSupported` still used for unproven premises (`:223, 348,
+> 400, 411, 434, 442`) and `InvalidArgument` for domain cases (`:158, 277,
+> 295, 333, 382`); concern 3 STILL OPEN — `refused()` still echoes the
+> input into `result` (`:30`) and `accepted()` still always sets `op = And`
+> (`:49`), with three hand-built outcomes in `absolute_value_expansion`
+> (`:489-491, 502-504, 523-525`); concern 4 STILL OPEN — `normalize_linear`
+> still decides rationals by ℚ order (`:289-313`) and symbolic coefficients
+> via `sign_of` with two hypothesis-scanning lambdas (`:319-330`), the
+> dead `exponent < 0 && exponent > -1` guard still stands (`:382`) and
+> `power_even_exponent`'s lower-end selection is still redundant
+> (`:412-414`). The only prerequisite that landed is outside this file:
+> `nonnegative()` / `PredicateKind::Nonnegative` in core (`a5096bcf`) —
+> unused here. Proposals A (P-06) and B (E-02/E-01/E-03/S-02): STILL
+> OPEN (markers below).
+
 ### What it does
 
 `transformations.cpp` implements the eleven §3–§8
@@ -550,6 +766,20 @@ sense justified by `sign_of` or by a hypothesis. The rules are
 
 ### Proposal A — P-06 (new): publish sign premises, including weak ones
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `SignPremise`, no `premises` field on `RuleOutcome`, no
+> `accepted_premised`, no `Origin` enum (`grep` 0 hits).
+> `combine_multiplicative` still publishes only strict `Positive`
+> premises (`src/inequalities/transformations.cpp:236-238`),
+> `power_even_exponent` still only strict ones (`:418-422`), and
+> `absolute_value_expansion` still builds its `=`/`!=` outcome by hand
+> with no conditions (`:523-525`). The vocabulary prerequisite did land:
+> `PredicateKind::Nonnegative` (`include/symmath/core/assumptions.hpp:51`)
+> and the `nonnegative()` factory (`:271`, `a5096bcf`) — but
+> `transformations.cpp` is byte-identical to baseline and still carries
+> the stale comment claiming the predicate does not exist (`:231-233`).
+> Priority/effort unchanged: P1 / M.
+
 **Before** (`src/inequalities/transformations.cpp:234-239`):
 
 ```cpp
@@ -610,6 +840,16 @@ and golden tests; mitigated by deriving `conditions` from
 
 ### Proposal B — E-02 (reused) typed refusals + E-01 kinds + E-03/S-02 publish pipeline
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `TransformationRefusal`, no `kind_of`, no `transformation_refusal_name`
+> (`grep` 0 hits). `refused()` still takes `const char*` (`:28-37`) with
+> 37 literal call sites (was ~35), `FailureKind` is still chosen per call
+> site (`NotSupported` for unproven premises at `:223, 348, 400, 411,
+> 434, 442`; `InvalidArgument` for domain cases at `:158, 277, 295, 333,
+> 382`), and the three hand-built outcomes in `absolute_value_expansion`
+> (`:489-491, 502-504, 523-525`) still bypass `accepted()` / `refused()`.
+> File byte-identical to baseline. Priority/effort unchanged: P1 / M.
+
 **Before** (`src/inequalities/transformations.cpp:28-37, 153-169`):
 
 ```cpp
@@ -665,6 +905,41 @@ review one page instead of thirty-five call sites.
 ---
 
 ## 4. `src/inequalities/inequality_solve.cpp` — 1,087 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, current 1,087 LOC, +3/−3 vs
+> baseline — only the `atom_bound` → `atom_relation_bound` rename, no
+> behavioural commit):** concern 1 STILL OPEN — `collect_critical_boundaries`
+> still returns `std::optional<const char*>` with an out-param (`:204-207`),
+> helpers still return `std::optional<std::variant<…, const char*>>` (`:459,
+> 534, 577`), `inequality_solve_impl` still a bare `variant` (`:613`),
+> `failure_kind_for_reason` still maps 4 literals to `InvalidArgument`, 2 to
+> `ResourceLimit`, everything else (incl. `critical_root_not_verified`,
+> `critical_points_not_complete`) to `NotSupported` (`:814-829`), and
+> `reduce_inequality_system` still invents `relation_not_an_atom` for an
+> empty input list (`:1016-1019`); concern 2 STILL OPEN — `collect` still
+> always returns `true` (`:296`), `expand(poly)` is still recomputed per
+> candidate (`:283`), the Radicals re-run still discards the first attempt
+> (`:308-309`, `:320`); concern 3 STILL OPEN — `CriticalBoundary` still
+> has two independent bools (`:176-182`), dedup by `(sort_lo, sort_hi)` is
+> still implemented twice (`:385-395` and `:685-698`), Sturm-leaf matching
+> still uses an unrigorous `double` probe (`:357-359`) with `std::size_t(-1)`
+> / `SIZE_MAX` sentinels (`:352-353, 360, 370`) and `rat_to_double_checked`
+> still reports overflow via `const char**` (`:137-148`); concern 4 STILL
+> OPEN — `intersect_intervals` still returns `nullopt` for both undecidable
+> and proven-empty (`:944-995`), `reduce_inequality_system` still sets
+> `empty_proven = true` when `next.empty()` (`:1058-1060`), and
+> `atom_relation_bound` still returns `false` for `±∞` bounds (`:896`),
+> so `flatten_pieces` still rejects full-line pieces; concern 5 PARTIALLY
+> mitigated, still open — `ineq_collect_symbols` now delegates to
+> `internal::free_symbols_of` (`:56-67`), but dedup is still a linear `==`
+> scan, `ineq_mentions` still collects the whole vector (`:71-77`),
+> `has_variable` still walks `args()` (`:538-545`), `expr_equal` still
+> used (`:539, 547, 551, 884`), `numv_eval(…, 20)` still hardcoded (`:583,
+> 864`) and the first `solve()` still uses default `SolveOptions()` (`:216`)
+> with only `closed_form` changed on the re-run (`:310-313`); concern 6
+> STILL OPEN — `rational_to_expr` still builds via `simplify(number/number)`
+> (`:85-87`). Proposals A (E-02/E-03), B (T-26) and C (E-03/P-02): STILL
+> OPEN (markers below).
 
 ### What it does
 
@@ -766,6 +1041,19 @@ intersects per-relation solutions as `PieceInterval`s.
 
 ### Proposal A — E-02 (reused) typed `InequalityRefusal` + E-03 attempt shape (+ S-03, E-01)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `InequalityRefusal`, no `ReductionAttempt`, no `AttemptRecord`, no
+> `kind_of` (`grep` 0 hits). `collect_critical_boundaries` still returns
+> `std::optional<const char*>` with an out-param
+> (`src/inequalities/inequality_solve.cpp:204-207`), the boundary helpers
+> still return `std::optional<std::variant<…, const char*>>` (`:459, 534,
+> 577`), `inequality_solve_impl` is still a bare `variant` (`:613`),
+> `failure_kind_for_reason` still maps 4 literals to `InvalidArgument`,
+> 2 to `ResourceLimit` and everything else to `NotSupported` (`:814-829`),
+> and the Radicals re-run still clears `critical` /
+> `algebraic_irrational` (`:308-309`) instead of recording an attempt.
+> Priority/effort unchanged: P1 / M.
+
 **Before** (`src/inequalities/inequality_solve.cpp:204-211, 814-827`):
 
 ```cpp
@@ -832,6 +1120,19 @@ corpus stability).
 
 ### Proposal B — T-26 (new): `RootCertificate` / certified critical boundary
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `RootCertificate`, no `Location` variant, no `RationalInterval` / `merge_boundaries`
+> (`grep` 0 hits). `CriticalBoundary` still has the two independent bools
+> (`src/inequalities/inequality_solve.cpp:176-182`), dedup by
+> `(sort_lo, sort_hi)` is still implemented twice (`:385-395` and
+> `:685-698`), Sturm-leaf matching still uses an unrigorous `double` probe
+> (`:357-359`) with `std::size_t(-1)` / `SIZE_MAX` sentinels (`:352-353,
+> 360, 370`), and `rational_to_expr` still builds via
+> `simplify(number/number)` (`:85-87`). Adjacent only: the new interval
+> layer in `analysis.cpp` has its own `IntervalBoundary` (`:1095-1099`,
+> `lo == hi` = exact) — a parallel certificate, not this proposal.
+> Priority/effort unchanged: P1 / M.
+
 **Before** (`src/inequalities/inequality_solve.cpp:176-182, 352-378`):
 
 ```cpp
@@ -897,6 +1198,17 @@ point, and it must be covered by the X-02 inequalities row
 **Priority / Effort:** P1 / M.
 
 ### Proposal C — E-03 (reused) tri-state interval intersection + P-02 proven emptiness
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** — no
+> `IntersectionOutcome`, no `Intersection` struct, no `GateId`
+> (`grep` 0 hits). `intersect_intervals` still returns
+> `std::optional<PieceInterval>` and returns `std::nullopt` for both
+> undecidable boundaries (`src/inequalities/inequality_solve.cpp:949,
+> 962, 974`) and proven-empty intersections (`:975, 977`),
+> `reduce_inequality_system` still sets `empty_proven = true` whenever
+> `next.empty()` (`:1058-1060`), and `atom_relation_bound` still returns
+> `false` for `±∞` bounds (`:896`), so `flatten_pieces` still rejects
+> full-line pieces. Priority/effort unchanged: P0 / M.
 
 **Before** (`src/inequalities/inequality_solve.cpp:944-994, 1057-1060`):
 
@@ -968,3 +1280,11 @@ proof claim).
   `docs/architecture/modules/inequalities.md` and
   `docs/architecture/trackers/src-inequalities.md` were
   written, and pre-existing modifications were preserved.
+- **Revalidação 28/dez/2026 (HEAD `bb67dd42`, v2, 0.5.0):** 8 proposals
+  revalidated — 0 IMPLEMENTED, 8 STILL OPEN, 0 SUPERSEDED/OBSOLETE;
+  20 per-file concerns + 5 cross-cutting findings rechecked (2 sub-defects
+  fixed behaviourally: §1.1 `combine_product`, §1.2 denominator parity,
+  both in `2308862f`). Status markers are appended in the header, under
+  each `## N.` heading and under each Proposal heading; the original
+  analysis above is unchanged apart from the refreshed inventory/LOC
+  counts at the top.

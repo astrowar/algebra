@@ -1,4 +1,63 @@
-# Module: `src/core/` - Per-file architectural analysis (31 files, 7,194 LOC)
+# Module: `src/core/` - Per-file architectural analysis (31 files, 10,573 LOC at HEAD `bb67dd42`)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, branch `v2`, version `0.5.0` in `CMakeLists.txt`).**
+> This note and the `**Revalidação 28/dez/2026 ...**` marker inserted at the top of every
+> per-file section below are append-only status updates; the original 27/dez/2026 analysis
+> (baseline `0587f932` / `0b1b0750`, 7,194 LOC) is preserved verbatim underneath. Method:
+> the document was re-read completely; for each section the current file was read/grepped
+> and `git log --oneline 0587f932..HEAD -- <file>` was checked. No source/test code was
+> changed, no build was run, and no commit was made. Every marker is one of
+> **IMPLEMENTED**, **PARTIALLY IMPLEMENTED — STILL OPEN**, **STILL OPEN**, or
+> **NO-PROPOSAL CONFIRMED**, with current `file:line` evidence and, where a landing is
+> claimed, its commit.
+>
+> **Inventory refresh (current tree, `find src/core -type f | sort`, `wc -l`).** Still 31
+> files (no file added/removed), now **10,573 LOC** (baseline `0b1b0750`: 7,194; +3,379).
+> Only 10 files changed since the baseline (`git diff --stat 0587f932..HEAD -- src/core/`);
+> the other 21 are byte-for-byte untouched, so their markers below cite the original
+> `file:line` evidence, re-verified in place. Current LOC per file:
+>
+> | File | LOC | File | LOC |
+> |---|---|---|---|
+> | `assumptions.cpp` | 3,424 (+3,081) | `numeric_core.cpp` | 393 |
+> | `attributes.cpp` | 54 | `numeric_value.cpp` | 17 |
+> | `complexity.cpp` | 172 | `proof_origin.cpp` | 20 |
+> | `constants.cpp` | 11 | `rational_value.cpp` | 132 (+35) |
+> | `equivalence.cpp` | 907 (+25) | `serialization.cpp` | 523 (+45 vs `0b1b0750`) |
+> | `expression.cpp` | 1,235 (+77) | `symbol.cpp` | 14 |
+> | `failure.cpp` | 22 | `trap.cpp` | 42 |
+> | `failure_matrix.cpp` | 75 | `node/node_descriptor.cpp` | 95 |
+> | `format.cpp` | 930 (−8) | `node/node_identity.cpp` | 205 |
+> | `free_symbols.cpp` | 14 | `node/node_properties.cpp` | 186 |
+> | `gaussian_value.cpp` | 98 (+10) | `node_invariants.cpp` | 196 |
+> | `head.cpp` | 157 | `nodes.cpp` | 489 (+120) |
+> | `identifier.cpp` | 64 | `interval.cpp` | 153 |
+> | `identifier_generator.cpp` | 35 | `integer.cpp` | 783 |
+> | `identifier.hpp` | 0 | `index.cpp` | 23 |
+> | `machine_precision.cpp` | 104 | — | — |
+>
+> The `assumptions.cpp` growth (+3,081, interval-of / SOS helpers, e.g. `interval_of`
+> at `assumptions.cpp:411`) does **not** touch the `has_*`/`greater`/`less`/`equal`
+> surface T-13 targets (`assumptions.cpp:72-110, 3180-3205`); the `nodes.cpp` growth is
+> `validate_formula`/`cond_implies` (`nodes.cpp:294-413`, `1478795b`), not T-16.
+>
+> **Revalidation counts (23 proposal blocks; 21 unique IDs — T-15, S-07 and X-06 appear
+> twice, E-02 three times; 8 No-proposal sections).** **Fully IMPLEMENTED: 0.**
+> **PARTIALLY IMPLEMENTED — STILL OPEN: 6** blocks (§10 X-01, §17 T-17, §20/§22 X-06,
+> §28 T-08+S-04, §31 C-06). **STILL OPEN with no material change: 17** blocks
+> (§1, §2, §3, §5, §6, §7, §8, §11, §13, §14, §16, §18, §19, §21, §23, §24, §30).
+> **Fully SUPERSEDED/OBSOLETE: 0** proposals (several sub-concerns closed, listed per
+> section). **NO-PROPOSAL CONFIRMED: 8/8** (§4, §9, §12, §15, §25, §26, §27, §29).
+> Adjacent landings outside `src/core` that close nothing in this document:
+> PolyCanon/`CanonAtoms` `AtomId` keying (`src/internal/poly_canon.hpp:84, 121-130`,
+> `AtomId` at `src/internal/atom_intern.hpp:50`), `make_pow` `Pow(Pow)` fold
+> (`src/core/expression.cpp:930-989`, `9063dd99`), `sqrt(x²) -> Abs` in
+> `src/algebra/arith_fold.cpp:608`, `exact_sqrt` face in `src/core/rational_value.cpp:68-102`
+> (`6ebb9f7e`), serialize `text::escape_name` escaping (`serialization.cpp:87, 109`),
+> DEC-02 typed `constant("I")` handling (`src/algebra/trigonometric.cpp:633`), and
+> Q-05 `FnKind` bound updates (`expression.cpp:195, 201`, now `ArcCosh` — the bound is
+> still in two places). The full still-open list with `file:line` evidence is appended
+> after the original Summary.
 
 **Scope and method.** Documentation only. No production or test code was modified, formatted,
 committed, or reverted. Inventory: `find src/core -type f | sort` = 31 files (listed in
@@ -50,9 +109,26 @@ access, and `head()` on null, so fallible consumers (deserializer, formatters, q
 helpers) must either pre-validate everything or risk process abort. S-04 (existing) is
 the umbrella; T-15/T-16 and the per-file proposals are its local increments.
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`) — cross-cutting: STILL OPEN.** Both
+> findings persist across the 21 files with zero commits since the baseline. Dispatch
+> duplication is unchanged (e.g. `complexity.cpp:84-169`, `head.cpp:67-154`,
+> `node_invariants.cpp:50-180`, `serialization.cpp:52-` still repeat the
+> family/subtype switch; no C-05 table exists). The abort-on-invalid boundary is
+> unchanged (`trap.cpp:17-41`; `expression.cpp:413-471`, `head.cpp:65`,
+> `serialization.cpp:272, 500`), with only two mitigations that do not close it:
+> the `serialization.cpp:278-281` depth guard and the `format.cpp:539, 577-581`
+> `FunctionOf` fix (see §28 and §31).
+
 ---
 
 ## 1. `src/core/complexity.cpp` (172 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-14).** Zero commits since
+> the baseline (`git log 0587f932..HEAD -- src/core/complexity.cpp` is empty; still 172
+> LOC). `leaf_count_cost` is still the alias at `complexity.cpp:20-23`, `-1`/`0` sentinels
+> still at `complexity.cpp:25-36`, `estimate_footprint` still recursive and
+> payload-undercounting at `complexity.cpp:74-170`. No `CostVerdict`, `FootprintReport`,
+> or `evaluate_cost_checked` exists anywhere in `src/`/`include/` (grep: no hits).
 
 **What it does.** Defines the complexity criteria as values: `node_count_cost()` returns
 a `ComplexityFunction` that counts nodes via `count_nodes`, `leaf_count_cost()` delegates
@@ -120,6 +196,16 @@ and X-01 (cost properties).
 
 ## 2. `src/core/assumptions.cpp` (343 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-13).** File grew to 3,424
+> LOC (+3,081, interval-of/SOS helpers, e.g. `assumptions.cpp:411` onward) but the T-13
+> surface is untouched: `has_positive`/`has_negative`/`has_nonzero` are still `bool` at
+> `assumptions.cpp:72-110` (note: `has_negative` now also accepts the `Negative` kind at
+> `assumptions.cpp:88-91`, slightly broader than the original "explicit `x < 0` only"
+> reading — still no witness/rule), `implies_positive` is still the alias at
+> `assumptions.cpp:208`, and `greater`/`less`/`equal` still return bare `Assumption`
+> without validation at `assumptions.cpp:3180-3205`. No `AssumptionVerdict` /
+> `positive_verdict` exists (grep: no hits).
+
 **What it does.** Implements `Assumptions` queries (`has_real`, `has_integer`,
 `has_positive`, `has_negative`, `has_nonzero`, parity/property queries, `has_function_of`,
 `has_equal`) as linear scans over stored `Assumption` items using `expr_equal`, plus the
@@ -184,6 +270,11 @@ factories that build assumptions (`real`, `integer`, `positive`, `nonzero` via m
 
 ## 3. `src/core/attributes.cpp` (54 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (C-04).** Zero commits since
+> the baseline; still 54 LOC. Constructors still store the vector as given at
+> `attributes.cpp:48-52` (no normalize/sort/unique), `attribute_name` still returns `"?"`
+> at `attributes.cpp:21`.
+
 **What it does.** Implements the immutable `SymbolAttributes` value: `attribute_name`
 name table, `has` (linear `std::find`), `with` (copy-on-write, no-op if present),
 `without` (filter copy), the `attributes(initializer_list)` factory, and the two
@@ -224,6 +315,10 @@ constructors that move/copy the underlying `std::vector<Attribute>`.
 
 ## 4. `src/core/constants.cpp` (11 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 11 LOC and the same null-guarded predicate at
+> `constants.cpp:6-9`.
+
 **What it does.** Implements the single predicate `is_constant_named(const Expression&,
 std::string_view)`: returns `true` only for a non-null `Atomic::Constant` node whose
 `symbol_identity()` text equals the given name. No arithmetic, no text output.
@@ -237,6 +332,16 @@ pi/e/I handling - that is a property of the callers and of `format.cpp`/`equival
 addressed there under C-05, not by growing an 11-line predicate.
 
 ## 5. `src/core/equivalence.cpp` (882 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (P-04).** Now 907 LOC
+> (+25, `68da6676` only). The `bool` API is unchanged: `equivalent` at
+> `equivalence.cpp:250-276` still conflates null/budget/not-polynomializable/trig
+> failure, `polynomial_equivalence` still passes one shared `CanonBudget` to both
+> sides at `equivalence.cpp:203-210`, and `fold_principal_powers` (now
+> `equivalence.cpp:106-`) still inlines the power classification. New since the
+> baseline is only the DEC-13 `contains_zero_pow_zero` guard (`equivalence.cpp:237-250`)
+> and a Gaussian-literal trajectory (`equivalence.cpp:265-273`) — neither expresses a
+> reason/stage. No `EquivalenceVerdict`/`equivalent_checked` (grep: no hits).
 
 **What it does.** Proves `equivalent(l, r)` by real canonicalization: structural identity
 first, then a `fold_principal_powers` pre-pass for exact literal powers (including the
@@ -309,6 +414,17 @@ T-06 (gate report shape), X-01 (equivalence properties).
 
 ## 6. `src/core/expression.cpp` (1,158 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-15).** Now 1,235 LOC
+> (+77). No fallible payload accessors landed: `reject_wrong_payload` still aborts at
+> `expression.cpp:413-471`, `rational_value()`/`symbol_identity()`/`fn_kind()` still
+> silently default at `expression.cpp:684-697`, payload construction still goes through
+> `node_construct_payload` (`expression.cpp:237`) called from the copy/move constructors
+> at `expression.cpp:479, 568`, and the unguarded `g_static_numbers`/`g_static_symbols`
+> caches are still at `expression.cpp:800-803`. No `try_numeric_value` /
+> `try_symbol_id` / `try_fn_payload` (grep: no hits). Adjacent only: the `Pow(Pow)`
+> construction fold at `expression.cpp:930-989` (`9063dd99`) and `FnKind` bound updates
+> to `ArcCosh` at `expression.cpp:195, 201` (still two loops, Q-05 — not T-15).
+
 **What it does.** The AST core: `Node` payload construction/destruction (placement-new
 dispatch for `Rational`/`Approximate`, `Symbol`/`Constant`, `Fn`, `Extended`,
 `Relation`, `Boolean`), intrusive-refcount iterative teardown for deep trees,
@@ -379,6 +495,11 @@ construction boundary) and C-05 (dispatch table).
 
 ## 7. `src/core/failure.cpp` (22 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (E-01).** Zero commits since
+> the baseline; still 22 LOC. `FailureKind` still has exactly four values
+> (`include/symmath/core/failure.hpp:38-43`) and `failure_kind_name` still falls through
+> to `"?"` at `failure.cpp:13`.
+
 **What it does.** Implements only the name table for the four-value `FailureKind`
 (`None`, `NotSupported`, `InvalidArgument`, `ResourceLimit`), `is_failure(kind)`
 (`kind != None`), and a T05 comment stating that top-level operations should report
@@ -427,6 +548,12 @@ the name-table increment.
 
 ## 8. `src/core/failure_matrix.cpp` (75 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (E-02).** Zero commits since
+> the baseline; still 75 LOC. String lookup still at `failure_matrix.cpp:60-65`, the
+> 256-byte truncating `line_of` still at `failure_matrix.cpp:37-50`, and
+> `failure_family_name` still returns `"?"` at `failure_matrix.cpp:54-58` with no
+> `static_assert` tying `kFamilyNames` to `FailureFamily::Count`.
+
 **What it does.** Diagnostic-only TU for the normative failure matrix
 (`core/failure_matrix.hpp`): `failure_family_name`, linear string lookup
 `failure_matrix_lookup(const char*)`, and `failure_matrix_as_text()` rendering
@@ -472,6 +599,10 @@ It is linked only when a diagnostic face calls it (static-library rule).
 
 ## 9. `src/core/free_symbols.cpp` (14 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 14 LOC, still the single delegation at
+> `free_symbols.cpp:10-12`.
+
 **What it does.** Public facade for free symbols: `free_symbols_of` delegates to
 `internal::free_symbols_of`; a comment states that `mentions_symbol`/`has_free_symbol`
 are already defined in `src/internal/ast_args.cpp` under the same public signature.
@@ -485,6 +616,18 @@ belongs to `internal/ast_args.cpp` and to X-01 property tests for free-symbol
 properties, not to this 14-line delegation.
 
 ## 10. `src/core/gaussian_value.cpp` (88 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (X-01).** The unsigned-exponent concern is closed: `gaussian_pow_signed` landed in
+> `3809eea5` (D-04) at `gaussian_value.cpp:77-85` (negative exponent via reciprocal,
+> `0` to a negative exponent is `nullopt`), declared at
+> `include/symmath/core/gaussian_value.hpp:168`, used at
+> `src/internal/simplify_candidate.cpp:92, 98`, and pinned by fixed examples at
+> `tests/gaussian_foundation_test.cpp:127-137`. Residual: the X-01 property test as
+> sketched (generated `a, b` loops proving `div(mul(a,b), b) == a`, `pow` recurrence,
+> `to_double` iff `imag == 0`) still does not exist — the test file has only fixed
+> examples, no property loops over generated `GaussianValue`s. `gaussian_pow` itself
+> is still unsigned at `gaussian_value.cpp:71-75`.
 
 **What it does.** Public facade for `GaussianValue` (exact `Q(i)` pairs of `Rational`):
 explicit special members, `operator==`, factory `gaussian_value`, and thin wrappers
@@ -521,6 +664,12 @@ and convert back. Division by zero and non-collapsible `to_double` return
 - Risk: low, test-only.
 
 ## 11. `src/core/head.cpp` (157 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-15 + C-05).** Zero commits
+> since the baseline; still 157 LOC. `head()` still rejects on null at `head.cpp:65`,
+> `structural_type()` still fabricates a `Rational` identity at `head.cpp:30-32`,
+> `symbolic_name()` still returns an empty `Identifier` at `head.cpp:34-36`, and the
+> final fallback is still `head.cpp:154`. No `try_head` (grep: no hits).
 
 **What it does.** Implements the typed `Head` value (kinds `Structural`, `Symbolic`,
 `Functional`) with factories, accessors, equality (structural/symbolic by field,
@@ -567,6 +716,10 @@ classifies a node by family/subtype: `Fn` and `Apply` first arg become functiona
 
 ## 12. `src/core/identifier.cpp` (64 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 64 LOC, validation still precedes the copy and the
+> abort-on-invalid constructor is unchanged at `identifier.cpp:12-15`.
+
 **What it does.** Implements `Identifier`: fixed-buffer constructor that validates
 length against `max_length` and rejects `'#'` for user-origin names, copies the text
 with `memcpy`, and defines `empty`, `origin`, `generated`, `length`, `text`, `data`,
@@ -583,6 +736,11 @@ only testability gap (boundary lengths `max_length` and `max_length + 1`) is cov
 by X-01 property tests for value types, not by a change here.
 
 ## 13. `src/core/identifier_generator.cpp` (35 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (S-06).** Zero commits since
+> the baseline; still 35 LOC. `advance()` still does unchecked `counter_ + 1` at
+> `identifier_generator.cpp:31-33` (wraps at `ULLONG_MAX`); no `try_advance` (grep:
+> no hits).
 
 **What it does.** Deterministic `IdentifierGenerator`: stores a base `Identifier` and
 a `counter`, writes `base + '#' + decimal(counter)` into a stack buffer using
@@ -620,6 +778,10 @@ a `counter`, writes `base + '#' + decimal(counter)` into a stack buffer using
 
 ## 14. `src/core/identifier.hpp` (0 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (S-08).** Still present and
+> 0 bytes (`ls -l src/core/identifier.hpp`, zero commits since the baseline); the real
+> header is still `include/symmath/core/identifier.hpp`.
+
 **What it does.** Nothing: the file is empty (0 bytes, verified with `wc -l` and
 `ls -l`). The real `Identifier` header is `include/symmath/core/identifier.hpp`
 (4,411 bytes); `src/core/identifier.cpp` includes `"symmath/core/identifier.hpp"`,
@@ -645,6 +807,10 @@ which resolves via the include path, not via this file.
 
 ## 15. `src/core/index.cpp` (23 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 23 LOC, name table plus field-wise `index_equal` at
+> `index.cpp:6-18` unchanged.
+
 **What it does.** `index_kind_name` for the four `IndexKind` values and
 `index_equal`, which compares `kind`, `start`, and `stop` field-wise. The comment
 states the real part-extraction logic lives in `src/algebra/structural.cpp` and that
@@ -658,6 +824,12 @@ arity, which this TU cannot see. Any future `Index` invariant belongs in the
 extraction boundary, not in a 23-line equality helper.
 
 ## 16. `src/core/integer.cpp` (783 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (S-07 + T-12).** Zero commits
+> since the baseline; still 783 LOC. Mutable function-local statics still at
+> `integer.cpp:263` (`accumulators`) and `integer.cpp:666-667` (`working`/`chunks`), and
+> `Integer::pow` still has no budget at `integer.cpp:634-642` (no `ResourceBudget`
+> anywhere in `include/symmath/core/`/`src/core/`).
 
 **What it does.** Arbitrary-precision signed integer: `Limbs` storage (inline 2-word
 capacity, heap growth with doubling, ownership decided by `heap_words_`, not size),
@@ -707,6 +879,18 @@ registry) and T-12 (existing).
   ALLOC-R3 work removed will return. Benchmark before and after.
 
 ## 17. `src/core/interval.cpp` (153 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (T-17).** One sub-concern closed: `kPowExponentCap = 1024` now caps `pow` at
+> `interval.cpp:96-99` (added in `604ed856`, the audit-remediation batch; the comment
+> there cites the same ceiling discipline as `exact_power`/`integer_root`). The
+> proposal itself is still open: there is no `IntervalResult` (grep: no hits), every
+> operation still returns bare `std::optional` — `pow` at `interval.cpp:98-99`, `div`
+> at `interval.cpp:113-119` (still `canon_rat_div(...).value_or(Rational{})` at
+> `interval.cpp:118-119`, then the defensive `swap`), `sqrt` at `interval.cpp:125-128`
+> (now delegating to `detail::exact_sqrt`, `interval.cpp:126-127`), `intersection` at
+> `interval.cpp:143-146` — and `IntervalRefusal` (`interval.cpp:29-37`) is still never
+> returned by any operation.
 
 **What it does.** Exact closed interval arithmetic over `Rational`:
 `RationalInterval::build` (rejects inverted pairs via `nullopt`), `add`/`neg`/`sub`,
@@ -759,6 +943,13 @@ and E-01 (cap exhaustion maps to `BudgetExhausted`, not `ResourceLimit`).
 
 ## 18. `src/core/machine_precision.cpp` (104 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (S-07).** Zero commits since
+> the baseline; still 104 LOC. `power_table_lookup` still saturates at
+> `machine_precision.cpp:33-37`, `g_machine_precision` is still the unguarded global at
+> `machine_precision.cpp:49`, and `set_machine_precision` still rejects without a lock
+> at `machine_precision.cpp:80-84`. No `try_set_machine_precision` /
+> `machine_power_of_ten_checked` (grep: no hits).
+
 **What it does.** Single point of machine-precision policy: exact decimal-powers
 table (`kDecimalPowers`, exponents -30..18), `machine_precision_measure_binary64`
 (measured from `numeric_limits<double>`), `machine_precision_from_ieee`,
@@ -810,6 +1001,14 @@ helpers `machine_eps`, `machine_decimal_digits`, `machine_working_digits`,
   saturation and setter paths change.
 
 ## 19. `src/core/node_invariants.cpp` (196 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-06).** Only a rename since
+> the baseline (`hold_mode_is_typed` -> `hold_mode_is_rational_typed`, `cf6b3fac`);
+> still 196 LOC. `invariant_violation` still returns the single generic
+> `"invariante de no violada"` at `node_invariants.cpp:191-193`, there is no
+> `InvariantReport`/`check_invariants` (grep: no hits), and the `RootOf` case still
+> reads `ast_arg_at(expression, 1)` before the `arity == 2` check at
+> `node_invariants.cpp:67-70`.
 
 **What it does.** Post-hoc invariant verification for every `NodeIdentity`:
 arity and child-shape rules per family/subtype (e.g. `Complex` arity 2, `Pow`
@@ -864,6 +1063,18 @@ X-06 (conformance property test).
 
 ## 20. `src/core/node/node_descriptor.cpp` (95 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (X-06).** The core conformance test already existed before the baseline
+> (`tests/core_node_descriptor_test.cpp`, `4027c47d`, 2026-12-26):
+> `test_descritores_cobrem_todas_as_identidades` enumerates every family/subtype and
+> checks `is_valid_properties`, `describe()` round-trip, `node_identity_name` and
+> `getNodeProperties` agreement. Residual: the After sketch also required
+> format/serialize agreement on the identity name — no such check exists in
+> `tests/core_node_descriptor_test.cpp` or `tests/node_identity_intrafamiliar_test.cpp`
+> (grep: no hits), and the fragile `Evaluatable * 2u - 1u` known-bits mask is still at
+> `node/node_descriptor.cpp:63`. Production file: zero commits since the baseline,
+> still 95 LOC.
+
 **What it does.** Central `NodeDescriptor` registry: a function-local static
 `DescriptorStore` builds one descriptor per valid identity from
 `node_identity_name`/`getNodeProperties`/`is_reserved_identity`, `describe()`
@@ -907,6 +1118,12 @@ rules (leaf-ness, `Numeric`, `HoldsArguments`, `HasBoundVars`, `HasChildren`,
   the test enumerating all flag combinations for at least one identity.
 
 ## 21. `src/core/node/node_identity.cpp` (205 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (C-05).** Zero commits since
+> the baseline; still 205 LOC. No `NodeIdentityInfo`/`kNodeIdentityInfo` table exists
+> (grep: no hits); `family_subtype_count` still repeats the family-to-`Count` switch at
+> `node_identity.cpp:14-29`, `family_is_valid` still casts to `std::uint8_t` at
+> `node_identity.cpp:36-39`, and the name/reserved switches below it are unchanged.
 
 **What it does.** Pure `NodeIdentity` queries: family/subtype counts, name tables
 (`node_family_name`, `node_subtype_name`, `node_identity_name`), validity
@@ -959,6 +1176,15 @@ before any `static_cast` to a family enum.
 
 ## 22. `src/core/node/node_properties.cpp` (186 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (X-06).** Production file: zero commits since the baseline, still 186 LOC, and
+> `getNodeProperties`/`hasProperty` (`node_properties.cpp:150-183`) are unchanged.
+> The descriptor test (§20) now covers `getNodeProperties` agreement and
+> `is_valid_properties` for every identity, but the exhaustive `hasProperty(id, flag)`
+> agreement for *every* flag (including the unreachable `Count` case flagged here)
+> is still only spot-checked in `test_propriedades_universais`
+> (`tests/core_node_descriptor_test.cpp:100-129`), not enumerated.
+
 **What it does.** Central `NodeProperty` table: one function per family
 (`numeric_properties`, `atomic_properties`, `algebraic_properties`, ...), each
 mapping a subtype to its flag set (`Numeric`, `HasChildren`, `Commutative`,
@@ -995,6 +1221,17 @@ flag.
 - Risk: low, test-only.
 
 ## 23. `src/core/nodes.cpp` (369 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (T-16).** Now 489 LOC
+> (+120, `1478795b`: `validate_formula`/`cond_implies` at `nodes.cpp:294-413`, which
+> use the existing `relation_kind_of`/`logic_op_of` accessors — not T-16). The T-16
+> surface is untouched: `HoldKind` is still stored as a `Rational` child at
+> `nodes.cpp:27-36`, `hold_kind_of` still masks malformed as `HoldKind::None` at
+> `nodes.cpp:37-47`, `extended_kind_of` still defaults to `Indeterminate` at
+> `nodes.cpp:112-115`, `bool_value_of` still defaults to `false` at `nodes.cpp:293-294`,
+> `custom_function` still rejects reserved names at `nodes.cpp:143`, and `piecewise`
+> still rejects odd pair counts at `nodes.cpp:186-188`. No `try_hold_kind` /
+> `try_piecewise` (grep: no hits).
 
 **What it does.** Factories for special node shapes that are partitioned out of
 `expression.cpp`: `hold` (mode stored as a `Rational` literal child), `list`,
@@ -1054,6 +1291,14 @@ Reuses T-15 (fallible accessors).
 
 ## 24. `src/core/numeric_core.cpp` (393 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (E-02 + E-03).** Zero commits
+> since the baseline; still 393 LOC. `numeric_origin_of` still derives origin from
+> `is_machine()` at `numeric_core.cpp:35-37` (so `ArbitraryApproximation`, named at
+> `numeric_core.cpp:30`, is still never returned), `numeric_accepts` still returns a
+> `const char*` refusal at `numeric_core.cpp:164-170`, and `recognize_rational` still
+> returns the default-constructed result on every invalid path at
+> `numeric_core.cpp:310-325`. No `NumericAcceptance` (grep: no hits).
+
 **What it does.** `NumericValue` facade over `std::variant<Rational, double>`:
 kinds/origins naming, constructors from `int`/`long long`/`Rational`/`double`,
 `kind()` derived from the variant, `to_rational`/`to_double` (the latter delegating
@@ -1109,6 +1354,10 @@ to the single `num_detail::rational_to_double`), `numeric_add`/`sub`/`mul`/`div`
 
 ## 25. `src/core/numeric_value.cpp` (17 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 17 LOC, still the single delegation to
+> `text::format_fixed` with empty-string-on-failure at `numeric_value.cpp:11-15`.
+
 **What it does.** Implements `Numeric::to_string(unsigned decimals)` by delegating
 to `internal/text::format_fixed`; on failure it returns an empty `std::string`
 instead of truncating silently, per the comment at `numeric_value.cpp:5-9`.
@@ -1122,6 +1371,10 @@ an empty string is already distinguishable from a real rendering of any number
 `<numeric-fora-de-range>`).
 
 ## 26. `src/core/proof_origin.cpp` (20 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 20 LOC, exhaustive `proof_origin_name` switch unchanged at
+> `proof_origin.cpp:25-36`.
 
 **What it does.** `proof_origin_name(ProofOrigin)`: an exhaustive switch over the
 seven `ProofOrigin` values (`Unverified`, `ExactComputation`,
@@ -1140,6 +1393,15 @@ apply to its consumers.
 
 ## 27. `src/core/rational_value.cpp` (97 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED (expanded, not
+> changed in kind).** Now 132 LOC (+35, `6ebb9f7e` L-EXACT-SQRT): an additive public
+> `exact_sqrt`/`exact_sqrt_report` face at `rational_value.cpp:68-102` delegating to
+> the single internal `detail::exact_sqrt`, plus an `exact_sqrt_refusal_name` table
+> (which keeps the `"?"` fallback at `rational_value.cpp:74`). The normalized-pair
+> invariant and the single `reject` on a zero denominator are unchanged; no proposal
+> is triggered by the new face (it is the delegation pattern this section already
+> defended).
+
 **What it does.** `Rational` as a normalized pair of `Integer`s: construction
 normalizes once (denominator > 0, sign on numerator, `gcd` reduction, zero as
 `0/1`) and then the value is immutable; predicates `is_zero`/`is_one`/
@@ -1156,6 +1418,23 @@ normalization logic; the correct increment, if needed, is a `try_rational`
 factory in the header (owned by another agent), not a change to this TU.
 
 ## 28. `src/core/serialization.cpp` (484 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (T-08 + S-04).** Now 523 LOC (+39 vs `0587f932`; +45 vs the `0b1b0750` snapshot).
+> Landed: (a) the depth guard — `parse_node(parser, depth)` returns `nullopt` when
+> `depth > internal::stack_budget_max_depth()` at `serialization.cpp:278-281`, recursing
+> with `depth + 1` at `serialization.cpp:495`, so deep nesting no longer aborts in
+> `push_operand`; (b) identifier escaping — `text::escape_name`/`decode_escaped_name`
+> at `serialization.cpp:87, 109` and the quoted-payload `read_payload` at
+> `serialization.cpp:206-230` (`8fb4b04c`). Still open: the two hand-synced
+> `std::array<FnKind, 37>` tables are still duplicated at `serialization.cpp:24` and
+> `serialization.cpp:38` (they grew together 29 -> 37 via manual edits in
+> `33fd008d`, `a6758fd6`, `7534e4a4`; no `FN_KIND_REGISTRY`/`kFnKindCount`/
+> `static_assert`, and `fn_kind_index` still returns the `all.size()` sentinel at
+> `serialization.cpp:35`); `parse_identifier_payload` still constructs `Identifier`
+> directly at `serialization.cpp:272` (over-length input still aborts in the
+> `Identifier` constructor — no `try_identifier` fallible factory, grep: no hits);
+> and `push_operand` is still called unguarded at `serialization.cpp:500`.
 
 **What it does.** Structural serialization to a text format and its inverse:
 `append_payload`/`append_node` write `family.subtype` plus payload tokens
@@ -1214,6 +1493,9 @@ fallible factory as a prerequisite.
 
 ## 29. `src/core/symbol.cpp` (14 LOC)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED.** Zero commits
+> since the baseline; still 14 LOC, `is_symbol`/`symbol_of` unchanged.
+
 **What it does.** `is_symbol` (non-null `Atomic::Symbol` identity check) and
 `symbol_of` (returns `symbol_identity()` for symbols, empty `Identifier`
 otherwise).
@@ -1225,6 +1507,13 @@ duplication, or failure channel; adding a `try_symbol_of` or a typed
 nothing about the data model.
 
 ## 30. `src/core/trap.cpp` (42 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (S-04 + E-02).** Zero commits
+> since the baseline; still 42 LOC. `trap` still takes an untyped `int kind` (0/1) at
+> `trap.cpp:17-30`, and `reject`/`reject_overflow` are unchanged at `trap.cpp:34-41`.
+> No `TrapKind` enum (grep: no hits). (The `serialization.cpp` depth guard at
+> `serialization.cpp:278-281` is an S-04-adjacent mitigation; it does not change this
+> TU or the shared abort channel.)
 
 **What it does.** The single abort entry point: internal `trap(context, kind)`
 (0 = malformed parameter, 1 = overflow) honoring an optional compile-time
@@ -1273,6 +1562,18 @@ and E-02 (typed reasons).
   which is the S-04 work, not this TU's.
 
 ## 31. `src/core/format.cpp` (938 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): PARTIALLY IMPLEMENTED — STILL OPEN
+> (C-06).** Now 930 LOC (−8). The live crash is closed: `predicate_label` now delegates
+> to the single `predicate_kind_name` at `format.cpp:539`, `dump_assumption_args`
+> handles `PredicateKind::FunctionOf` at `format.cpp:577-581` (plus `Complex` /
+> `Imaginary` / `Negative` / `Nonnegative` at `format.cpp:569-573`), so
+> `format(Assumption{FunctionOf})` no longer aborts. Also landed: `dump_name` escaping
+> via `text::escape_name` at `format.cpp:50` (used at `format.cpp:345, 386`;
+> `8fb4b04c`, L-CORE-DEC). Still open: `format(const Assumptions&)` still deduplicates
+> by splitting the rendered string on `" , "` at `format.cpp:874-903`, `dump` is still
+> recursive with no depth budget (`format.cpp:299` onward), and
+> `try_format_nonzero_inequality` still calls `factor()` at `format.cpp:13, 815`.
 
 **What it does.** The only AST-to-text unit: a recursive `dump` that renders
 nodes as a stable prefix dump (with special cases for `Complex` notation,
@@ -1345,5 +1646,79 @@ C-01, C-04, P-01, P-03, S-04, E-01, E-02, E-03, X-01, X-03 (via X-01/S-07
 discussions), X-04 (serialization depth fuzzing). New, registered above and
 in the tracker: T-13, T-14, T-15, T-16, T-17, C-05, C-06, P-04, S-06, S-07,
 S-08, X-06. No other new IDs are introduced by this module doc.
+
+---
+
+## Revalidação 28/dez/2026 — resumo (HEAD `bb67dd42`, appended only)
+
+Revalidated: all 31 per-file sections, all 23 proposal blocks (21 unique IDs:
+T-13, T-14, C-04, P-04, T-15, E-01, E-02, X-01, C-05, S-06, S-08, S-07, T-12,
+T-17, T-06, X-06, T-16, E-03, T-08, S-04, C-06), all 8 No-proposal sections, and
+the cross-cutting finding. **Counts: fully IMPLEMENTED 0; PARTIALLY IMPLEMENTED —
+STILL OPEN 6 blocks (§10 X-01, §17 T-17, §20 X-06, §22 X-06, §28 T-08+S-04,
+§31 C-06); STILL OPEN with no material change 17 blocks; fully SUPERSEDED/OBSOLETE
+0 proposals; NO-PROPOSAL CONFIRMED 8/8.** The 21 `src/core` files with zero
+commits since the baseline are the reason most markers are untouched: the
+19 implementation / 17 arbitration batches since the baseline landed almost
+entirely outside `src/core` (algebra/calculus/solver/internal) or in the 10
+changed `src/core` files only in adjacent concerns (see the header note).
+
+**Still-open proposals with current `file:line` evidence** (partial blocks first,
+residual = what is still missing):
+
+- §10 X-01 (partial): signed face landed `gaussian_value.cpp:77-85` (`3809eea5`);
+  generated property test still missing — `tests/gaussian_foundation_test.cpp:127-137`
+  are fixed examples only.
+- §17 T-17 (partial): `kPowExponentCap` at `interval.cpp:96-99`; no `IntervalResult`,
+  `div` still `value_or(Rational{})` at `interval.cpp:118-119`, all operations still
+  bare `std::optional` (`interval.cpp:98, 113, 125, 143`).
+- §20 X-06 (partial): descriptor coverage at `tests/core_node_descriptor_test.cpp`
+  (`4027c47d`, pre-baseline); format/serialize agreement and the
+  `Evaluatable * 2u - 1u` mask at `node/node_descriptor.cpp:63` still open.
+- §22 X-06 (partial): exhaustive `hasProperty` agreement for every flag still only
+  spot-checked at `tests/core_node_descriptor_test.cpp:100-129`.
+- §28 T-08+S-04 (partial): depth guard `serialization.cpp:278-281` and escaping
+  `serialization.cpp:87, 109` landed; duplicated `array<FnKind, 37>` at
+  `serialization.cpp:24, 38`, direct `Identifier(...)` at `serialization.cpp:272`,
+  unguarded `push_operand` at `serialization.cpp:500` still open.
+- §31 C-06 (partial): `FunctionOf` crash closed (`format.cpp:539, 577-581`); string-split
+  dedup at `format.cpp:874-903`, unbounded `dump` recursion at `format.cpp:299`, and
+  `factor()` in `try_format_nonzero_inequality` at `format.cpp:13, 815` still open.
+- §1 T-14: `complexity.cpp:20-36` alias/sentinels, recursive footprint
+  `complexity.cpp:74-170` — no `CostVerdict`/`FootprintReport`.
+- §2 T-13: `bool` queries `assumptions.cpp:72-110`, bare `greater`/`less`/`equal`
+  `assumptions.cpp:3180-3205` — no `AssumptionVerdict`.
+- §3 C-04: constructors `attributes.cpp:48-52` store as given — no normalize.
+- §5 P-04: `bool equivalent` `equivalence.cpp:250-276`, shared `CanonBudget`
+  `equivalence.cpp:203-210` — no `EquivalenceVerdict`.
+- §6 T-15: aborting `*_ref()` `expression.cpp:413-471`, defaults
+  `expression.cpp:684-697` — no `try_*` payload accessors.
+- §7 E-01: four-value `FailureKind` `include/symmath/core/failure.hpp:38-43`,
+  `"?"` at `failure.cpp:13` — no `BudgetExhausted`/`NotProven`/`Incomplete`.
+- §8 E-02: string lookup `failure_matrix.cpp:60-65`, 256-byte `line_of`
+  `failure_matrix.cpp:37-50` — no typed key.
+- §11 T-15+C-05 (head): `reject` on null `head.cpp:65`, fabricated defaults
+  `head.cpp:30-36` — no `try_head`.
+- §13 S-06: unchecked `counter_ + 1` `identifier_generator.cpp:31-33` — no `try_advance`.
+- §14 S-08: `src/core/identifier.hpp` still 0 bytes — not deleted.
+- §16 S-07+T-12: statics `integer.cpp:263, 666-667`, unbounded `pow`
+  `integer.cpp:634-642` — no caller-owned scratch/budget.
+- §18 S-07: saturating `power_table_lookup` `machine_precision.cpp:33-37`, global
+  `machine_precision.cpp:49, 80-84` — no checked setter.
+- §19 T-06: generic `"invariante de no violada"` `node_invariants.cpp:191-193` —
+  no `InvariantReport`.
+- §21 C-05: `family_subtype_count` switch `node_identity.cpp:14-29`, `uint8_t` cast
+  `node_identity.cpp:36-39` — no single dispatch table.
+- §23 T-16: `Rational`-encoded `HoldKind` `nodes.cpp:27-36`, `None`-masking
+  `hold_kind_of` `nodes.cpp:37-47`, `reject` factories `nodes.cpp:143, 186-188` —
+  no `try_*` accessors.
+- §24 E-02+E-03: derived origin `numeric_core.cpp:35-37`, string refusal
+  `numeric_core.cpp:164-170`, default `recognize_rational` `numeric_core.cpp:310-325`.
+- §30 S-04+E-02: untyped `int kind` `trap.cpp:17-30`, `reject` overloads
+  `trap.cpp:34-41` — no `TrapKind`.
+
+No new proposal IDs were introduced by this revalidation; the 21 files with zero
+commits since the baseline and the 8 confirmed No-proposal sections are unchanged
+in substance from the original analysis.
 
 

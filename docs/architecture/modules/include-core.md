@@ -1,5 +1,35 @@
 # Per-file architectural analysis — `include/symmath/core/` (headers only)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, versão 0.5.0, branch `v2`).**
+> Verificação contra a árvore atual por leitura dos headers, `grep` e
+> `git log --oneline -- <file>` / `git diff 0587f932..HEAD` — sem builds,
+> sem alteração de código de produção ou de testes. O texto original
+> (2026-12-27, baseline `0587f932`/`0b1b0750`, 44 arquivos / 5.392 LOC)
+> é preservado como histórico; esta nota e as notas de status por seção
+> são o único acréscimo. **Inventário revalidado:** 45 arquivos,
+> 5.964 LOC (`wc -l`, `find include/symmath/core -type f | sort`) —
+> novo `include/symmath/core/logic.hpp` (90 LOC, `1478795b`); 17 headers
+> mudaram desde a baseline e 28 ficaram intocados. LOC atuais que
+> divergem do título de seção original: `assumptions.hpp` 309→423,
+> `expression.hpp` 1.441→1.534, `failure_matrix.hpp` 458→658,
+> `gaussian_value.hpp` 172→183, `node_identity_fwd.hpp` 37→38,
+> `node_properties.hpp` 65→66, `rational_value.hpp` 194→247 e os nove
+> `node/types/*.hpp` tratados (+1 LOC de comentário cada, `f281dddb`).
+> **Resultado:** 39 propostas com seção (44 seções − 5 sem proposta)
+> revalidadas — **1 IMPLEMENTED** (§13, núcleo: expoente assinado;
+> forma de recusa `GaussianResult` não aterrissou, residual aberto),
+> **38 STILL OPEN**, **0 SUPERSEDED/OBSOLETE**. Nenhum tipo proposto
+> (`ValidatedHead`, `AttributeSet`, `ConstantKind`, `ValidatedIndex`,
+> `SealedLimbs`, `ApiSurfaceMarker`, `AssumptionVerdict`, `CostVerdict`,
+> `EquivalenceVerdict`, `TypedRefusal`, `IntervalResult`, `GateReport`,
+> `NumericConversion`, `DeserializeResult`, `TrapKind`, …) existe em
+> `include/symmath/core/`; `try_identity_of` tem 0 ocorrências. Os
+> incrementos aterrissados desde a baseline são aditivos e fora do
+> desenho das propostas (append-only `FnKind`/`PredicateKind`,
+> `try_*` preexistentes, tabelas de serialização em `src/` 35→37,
+> `NumericalResult` em `include/symmath/numeric/result.hpp`) —
+> evidência por seção nas notas de status abaixo.
+
 Inventory: `find include/symmath/core -type f | sort` — **44 files, 5,392 LOC**
 (verified with `wc -l`). Every file below was read completely, in 200-line
 chunks for the files over 200 lines (`expression.hpp` 1,441; `failure_matrix.hpp`
@@ -47,9 +77,27 @@ All other proposals reuse existing IDs: `T-01`–`T-17`, `T-12`, `S-04`, `S-06`
 `TEST_STRATEGY.md`. Where a reused ID was first defined for a `src/` file,
 the header is the place the fix must land, and this document says so.
 
+> **Revalidação do registry (28/dez/2026, HEAD `bb67dd42`):** os 9 IDs
+> novos seguem **STILL OPEN** — T-27 (§14), T-28 (§3), T-29 (§5),
+> T-30 (§17), T-33 (§18), S-12 (§8, parcial: `try_*` preexistentes),
+> S-13 (§1), E-08 (§10) e X-09 (§1, sem teste de inventário de
+> `SYMMATH_API`/`SYMMATH_STUB`). A única proposta implementada no
+> núcleo é a de §13 (expoente assinado `gaussian_pow_signed()`),
+> que não pertence a este registry. Q-05 aterrissou como
+> documentação/incrementos adjacentes (ex.: `prove()`/`simplify_conditions()`
+> em `assumptions.hpp`, `logic.hpp` em `1478795b`) sem fechar nenhum
+> ID acima.
+
 ---
 
 ## 1. `include/symmath/core/api.hpp` (46 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado desde a baseline (46 LOC). `api.hpp:40,46`:
+> `SYMMATH_API` e `SYMMATH_STUB` seguem textualmente idênticos
+> (`SYMMATH_EXPORT`); sem `SYMMATH_NO_EXPORT`, `dllexport`/`dllimport`
+> ou marcador `SYMMATH_STUB_MARK`; `SYMMATH_STUB` não é usado em nenhum
+> outro header. S-13 e o teste de inventário X-09 não aterrissaram.
 
 **What it does.** Defines the two public-surface markers, `SYMMATH_API` and
 `SYMMATH_STUB`, both expanding to `SYMMATH_EXPORT`, which is
@@ -111,6 +159,16 @@ function is checked for totality over its enum.
 ---
 
 ## 2. `include/symmath/core/assumptions.hpp` (309 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (423 LOC). `struct Assumption` segue agregada em
+> `assumptions.hpp:60-65` (slots por `kind`); fábricas nuas
+> `real()`/`integer()`/`positive()` (`:234`, `:249`, `:254`) coexistem
+> com `Result<Assumption>` (`even()` `:277`); `has_positive()` `:125` e
+> `implies_positive()` `:201` sem `AssumptionVerdict`. Aterrisou
+> adjacente (não satisfaz a proposta): `PredicateKind` append-only
+> `Complex`/`Imaginary`/`Negative`/`Nonnegative`, `prove()` e
+> `simplify_conditions()` (`a5096bcf`). T-13/E-02 ainda abertos.
 
 **What it does.** Defines `PredicateKind`, the `Assumption` struct, and the
 immutable `Assumptions` collection, plus factory functions (`real`, `positive`,
@@ -187,6 +245,12 @@ conversion path for one release. Priority/effort: **P1 / M**.
 
 ## 3. `include/symmath/core/attributes.hpp` (99 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (99 LOC): estado `std::vector<Attribute> attributes_`
+> em `attributes.hpp:89`, `attributes()` expondo o vetor bruto em `:76`.
+> Sem máscara/bitmask `AttributeSet`, sem dedup/canonicalização no
+> construtor. T-28 ainda aberto.
+
 **What it does.** Defines the `Attribute` enum (`HoldAll`, `Flat`, `Orderless`,
 …) and the immutable `SymbolAttributes` value type, whose `with`/`without`
 return new instances. Attributes describe how a symbol's arguments are
@@ -247,6 +311,14 @@ append-only, so a `uint32_t` mask has headroom. Priority/effort: **P2 / S**.
 
 ## 4. `include/symmath/core/complexity.hpp` (55 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (55 LOC): `ComplexityFunction` segue
+> `std::function<long long>` (`complexity.hpp:16`), `-1` rejeição em
+> `:15`/`:33`, `evaluate_cost()` em `:45`, `estimate_footprint()` em
+> `:53` sem orçamento. `leaf_count_cost()` ainda equivale à contagem de
+> nós em `src/core/complexity.cpp:20-23`. Sem `CostVerdict`/`FootprintReport`.
+> T-14 ainda aberto.
+
 **What it does.** Declares the user-swappable complexity criterion used to
 choose between candidate forms in `simplify`/`full_simplify`: a
 `ComplexityFunction` (`std::function<long long(const Expression&)>`), the
@@ -306,6 +378,12 @@ must be ergonomic to return from a lambda. Priority/effort: **P1 / M**.
 
 ## 5. `include/symmath/core/constants.hpp` (36 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (36 LOC): `pi()` segue `constant("pi")` em
+> `constants.hpp:16`; `is_constant_named()` com `std::string_view` em
+> `:34`. Sem `ConstantKind`, `constant_of()` ou `constant_kind_of()`.
+> T-29 ainda aberto.
+
 **What it does.** Provides typed-identity accessors for the mathematical
 constants: `pi()`, `euler()`, and `imaginary_unit()` return `Constant` nodes
 named `"pi"`, `"e"`, `"I"`, and `is_constant_named` tests a node against a
@@ -352,6 +430,11 @@ unchanged. Priority/effort: **P2 / S**.
 ---
 
 ## 6. `include/symmath/core/equivalence.hpp` (118 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (118 LOC): três `equivalent()` retornam `bool`
+> (`equivalence.hpp:40,48,57`); `max_nodes = 4096` mágico em `:30`,
+> sem `ResourceBudget`. Sem `EquivalenceVerdict`. P-04 ainda aberto.
 
 **What it does.** Declares the mathematical-equivalence contract, explicitly
 separated from structural `operator==`: three `equivalent` overloads (plain,
@@ -415,6 +498,12 @@ constructed without extra canonicalization. Priority/effort: **P1 / M**.
 
 ## 7. `include/symmath/core/error.hpp` (96 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (96 LOC): `Error` segue com defaults
+> `kind = InvalidArgument`, `reason = nullptr` (`error.hpp:22-24`);
+> `MaybeResult<T> = variant<optional<T>, Error>` em `:36`.
+> Sem fábricas tipadas nem `TypedRefusal`. E-02/E-03 ainda abertos.
+
 **What it does.** Defines the house error channel: `Error` (a `FailureKind`
 plus a `const char*` reason), `Result<T>` as `std::variant<T, Error>`,
 `MaybeResult<T>` as `std::variant<std::optional<T>, Error>`, and the
@@ -476,6 +565,21 @@ Priority/effort: **P1 / S**.
 ---
 
 ## 8. `include/symmath/core/expression.hpp` (1,441 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (1.534 LOC). Defaults conflitos persistem: `rational_value()`
+> `expression.hpp:628`, `numeric_payload()` retornando `0.0` em `:634-640`,
+> `fn_kind()` em `:648`, `bool_value_of()` em `:1085`;
+> `rebuild()` segue sem validação em `:891`. Os acessores `try_*`
+> (`try_rational()` `:654`, `try_symbol_identity()` `:659`,
+> `try_fn_kind()` `:664`, `try_numeric_payload()` `:670`) já existiam
+> **antes** da baseline (`da6d15e6`, `289d5759`) — incremento parcial,
+> não S-12. Aterrisou append-only (não é C-05/T-08): `FnKind::Ceiling`
+> `:176`, `BesselJ`/`BesselY` `:183-184`, `Conj` `:188`, `Ci` `:193`,
+> `ArcSinh`/`ArcCosh` `:207-208` e fábricas `bessel_j()` `:1337`,
+> `ceiling()`/`conj()`/`arcsinh()`/`arccosh()`; tabelas espelhadas
+> manualmente em `src/core/serialization.cpp:24,38` (35→37).
+> S-12/T-15/C-05 ainda abertos.
 
 **What it does.** The core data model: `IntrusivePtr`/`NodePtr`, the `Node`
 struct with an anonymous union payload (`NumericValue`, `Identifier`,
@@ -555,6 +659,11 @@ X-06 conformance test. Priority/effort: **P1 / L**. Also reuses T-10
 
 ## 9. `include/symmath/core/failure.hpp` (85 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (85 LOC): `FailureKind` segue com exatamente 4
+> valores (`failure.hpp:38-43`); `FrontierReport` com
+> `reason = nullptr` em `:74-77`, sem `GateReport`. E-01 ainda aberto.
+
 **What it does.** Defines `FailureKind` (exactly four values: `None`,
 `NotSupported`, `InvalidArgument`, `ResourceLimit`), `failure_kind_name` /
 `is_failure`, and `FrontierReport`, the rich `{expression, failure, reason}`
@@ -623,6 +732,16 @@ Priority/effort: **P1 / L**.
 
 ## 10. `include/symmath/core/failure_matrix.hpp` (458 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (658 LOC). Tabela cresceu (ocorrências de `FailureFamily::` 123→208)
+> sem validação: nenhum `static_assert` de unicidade/consistência;
+> `failure_matrix_lookup()` segue por texto retornando
+> `const FailureMatrixEntry*` (`failure_matrix.hpp:630`); linhas
+> `FailureKind::None` + razão não-nula persistem em `:160`
+> (`fixed_point_structural_cycle`) e `:437` (`hessian_symmetry_unchecked`).
+> Unicidade é só teste em tempo de execução
+> (`tests/core_failure_matrix_test.cpp:91-92`). E-08 ainda aberto.
+
 **What it does.** A read-only, append-only `constexpr` table
 (`kFailureMatrix`) listing every canonical refusal `reason` literal, its
 `FailureFamily`, and its `FailureKind`, plus lookup/formatting helpers
@@ -685,6 +804,12 @@ migration. Priority/effort: **P1 / M**. Tested by X-09 (name totality).
 
 ## 11. `include/symmath/core/format.hpp` (84 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): SEM PROPOSTA —
+> revalidado, intocado.** Arquivo idêntico à baseline (84 LOC):
+> `format_into()` em `format.hpp:50,60`, `operator<<` sob
+> `SYMMATH_NO_IO` em `:81`. Nada a marcar; C-06/X-06 continuam
+> dependentes da implementação, como no texto original.
+
 **What it does.** Declares the only text-producing boundary in the system:
 `format` for `Expression`, `Assumption`, and `Assumptions`, the allocation-
 free `format_into` buffer forms, and `join`. The header states that no
@@ -720,6 +845,11 @@ when a header change should be proposed — not speculatively now.
 
 ## 12. `include/symmath/core/free_symbols.hpp` (37 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): SEM PROPOSTA —
+> revalidado, intocado.** Arquivo idêntico à baseline (37 LOC):
+> `mentions_symbol()` em `free_symbols.hpp:21`, `free_symbols_of()` em
+> `:35`. Facade de delegação inalterada; sem proposta a marcar.
+
 **What it does.** A public facade for free-symbol analysis:
 `mentions_symbol`, `has_free_symbol`, and `free_symbols_of` (first-
 appearance order, no duplicates). The header states the implementation
@@ -753,6 +883,16 @@ target it — not here.
 ---
 
 ## 13. `include/symmath/core/gaussian_value.hpp` (172 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): IMPLEMENTED**
+> (núcleo; 183 LOC). Expoente assinado aterrissou em
+> `3809eea5` (D-04): `gaussian_pow_signed()` em
+> `gaussian_value.hpp:168-169` (`long long`; `nullopt` sse base zero e
+> expoente negativo), delegado ao `gaussian_pow()` unsigned de `:157`.
+> O nome distinto (em vez de sobrecarga) é a variante do desenho
+> registrada no próprio header (`:164-167`). **Residual aberto:** a
+> forma de recusa `GaussianResult` (valor + `GaussianRefusal`) não
+> aterrissou — `gaussian_div()`/`gaussian_pow()` seguem `std::optional`.
 
 **What it does.** The immutable exact `Q(i)` value type `GaussianValue`
 (real and imaginary parts as normalized `Rational`s), with a private
@@ -806,6 +946,13 @@ implementation after a reciprocal. Priority/effort: **P2 / S**.
 ---
 
 ## 14. `include/symmath/core/head.hpp` (93 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (93 LOC): acessores sentinela em `head.hpp:51`
+> (`structural_type()` → `Rational`), `:56` (`symbolic_name()` →
+> `Identifier()` vazio), `:61` (`functional_term()` → `Expression()`
+> nula); default `kind_ = Structural`, `structural_type_ = Rational`
+> em `:72-73`. Sem `ValidatedHead` (variant). T-27 ainda aberto.
 
 **What it does.** Defines `HeadKind` (`Structural`, `Symbolic`, `Functional`)
 and the `Head` value type, plus `head(const Expression&)`. `Head` answers
@@ -867,6 +1014,11 @@ conformance test (X-06) first. Priority/effort: **P1 / M**.
 
 ## 15. `include/symmath/core/identifier_generator.hpp` (61 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (61 LOC): `advance()` em
+> `identifier_generator.hpp:54` segue incrementando `counter_` sem
+> checagem de overflow; nenhum `try_advance()` existe. S-06 ainda aberto.
+
 **What it does.** A pure, immutable `IdentifierGenerator` that produces
 deterministic derived tokens (`base#counter`) for alpha-renaming, without
 global state. `generate()` returns the token for the current state;
@@ -912,6 +1064,11 @@ counter are affected. Priority/effort: **P2 / S**.
 ---
 
 ## 16. `include/symmath/core/identifier.hpp` (125 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (125 LOC): construtor trap-only em
+> `identifier.hpp:44`; nenhum `try_identifier()` (grep 0 ocorrências).
+> T-15/S-04 ainda abertos.
 
 **What it does.** The atomic name token: a fixed 32-byte inline buffer
 (`max_length = 31`), a `Origin` enum (`User`/`Generated`), text/length
@@ -961,6 +1118,13 @@ Priority/effort: **P1 / M**.
 ---
 
 ## 17. `include/symmath/core/index.hpp` (91 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (91 LOC): agregada pública em `index.hpp:43-47`;
+> `span()` sem validar em `:79-81` (limites negativos seguem sem
+> especificação). A base 1 já estava documentada na baseline
+> (`:6,16-17,54-56` — D-14), o que não satisfaz o selamento T-30:
+> nenhum `Result<Index>`, campos privados ou accessors. T-30 ainda aberto.
 
 **What it does.** Typed part addresses: `IndexKind` (`Position`, `FromEnd`,
 `All`, `Span`) and an `Index` struct with `start`/`stop`, plus factories
@@ -1022,6 +1186,13 @@ documentation does not stop the aggregate construction. Risk: low;
 
 ## 18. `include/symmath/core/integer.hpp` (471 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (471 LOC): mutadores públicos `Limbs::at()`
+> `integer.hpp:95`, `operator[]` `:108`, `pop_back()` `:125`,
+> `push_back()` `:130`; `from_decimal()` `:267`, `to_long_long()` `:304`
+> e `pow(unsigned)` `:363` seguem trap-only, sem `try_*` nem orçamento.
+> T-33 ainda aberto.
+
 **What it does.** Arbitrary-precision integers: the `Limbs` magnitude
 storage (inline up to two 32-bit limbs, heap beyond, sign in a metadata
 word) and the immutable `Integer` class with arithmetic, `divmod`, `pow`,
@@ -1076,6 +1247,12 @@ needs the existing integer test suite as a gate. Priority/effort: **P2 / M**.
 
 ## 19. `include/symmath/core/interval.hpp` (145 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (145 LOC): `IntervalRefusal` existe (`interval.hpp:18`)
+> mas `build()` `:44`, `div()` `:96` e `pow()` `:102` seguem
+> `std::optional<RationalInterval>`; teto de `pow()` não documentado
+> como orçamento. Sem `IntervalResult`. T-17 ainda aberto.
+
 **What it does.** Exact interval arithmetic over rational endpoints:
 `RationalInterval` with `add`/`sub`/`mul`/`neg`/`scale`/`div`/`pow`/
 `sqrt`/`intersection`/`contains`, and an `IntervalRefusal` enum
@@ -1129,6 +1306,14 @@ Risk: low; the type is small and self-contained. Priority/effort: **P1 / M**.
 ---
 
 ## 20. `include/symmath/core/machine_precision.hpp` (91 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (91 LOC): global mutável `machine_precision()`
+> `machine_precision.hpp:55` e `set_machine_precision()` `:61`;
+> `machine_power_of_ten()` retornando `double` em `:90` (saturação).
+> `machine_precision_from_ieee()` `:49` já existia antes da baseline
+> (`e05cb12e`) e não é o valor validado por `Result` proposto.
+> S-07 ainda aberto.
 
 **What it does.** The single source of truth for floating-point machine
 precision: `MachinePrecision` (mantissa/exponent bits, decimal digits,
@@ -1187,6 +1372,12 @@ form must be introduced incrementally. Priority/effort: **P2 / M**.
 
 ## 21. `include/symmath/core/node_invariants.hpp` (29 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (29 LOC): `node_invariants_hold()` em
+> `node_invariants.hpp:20` e `invariant_violation()` retornando
+> `const char*` genérico em `:27`. Sem `InvariantReport`/`GateReport`.
+> T-06 ainda aberto.
+
 **What it does.** Declares the AST well-formedness checker:
 `node_invariants_hold(const Expression&)` and
 `invariant_violation(const Expression&)` returning a problem string or
@@ -1237,6 +1428,12 @@ Priority/effort: **P1 / M**.
 ---
 
 ## 22. `include/symmath/core/node/node_descriptor.hpp` (51 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (51 LOC): `describe()` retornando ponteiro em
+> `node_descriptor.hpp:32`, `all_node_descriptors()` vetor de ponteiros
+> em `:38`. Sem forma `std::optional<NodeDescriptor>`/`std::span`.
+> C-05 ainda aberto.
 
 **What it does.** The central node introspection record: `NodeDescriptor`
 (identity, canonical name, properties, `reserved` flag) and the queries
@@ -1292,6 +1489,11 @@ conformance test. Priority/effort: **P1 / L**.
 
 ## 23. `include/symmath/core/node/node_family.hpp` (30 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): SEM PROPOSTA —
+> revalidado, intocado.** Arquivo idêntico à baseline (30 LOC):
+> sentinela `Count` em `node_family.hpp:27`, regra append-only em `:13`.
+> Sem proposta a marcar.
+
 **What it does.** Defines `NodeFamily`, the first layer of the node
 architecture: ten append-only families (`Numeric` … `Quantum`) plus a
 `Count` sentinel. The header states it is a semantic grouping only, not a
@@ -1323,6 +1525,11 @@ increment, not a separate proposal for this file.
 ---
 
 ## 24. `include/symmath/core/node/node_identity_fwd.hpp` (37 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): SEM PROPOSTA —
+> revalidado (38 LOC).** Apenas +1 LOC de comentário (`f281dddb`);
+> defaults persistem: `family = Numeric`, `subtype = 0` em
+> `node_identity_fwd.hpp:15-16`. Sem proposta a marcar.
 
 **What it does.** The dependency-free forward declaration of `NodeIdentity`:
 a `NodeFamily` plus a `std::uint16_t` subtype, with defaulted equality and
@@ -1358,6 +1565,12 @@ proposal is warranted now.
 ---
 
 ## 25. `include/symmath/core/node/node_identity.hpp` (97 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (97 LOC): `family_of()` trap em
+> `node_identity.hpp:23`, `node_identity_count()` `:31`,
+> `is_valid_subtype()` `:70`. Sem `std::optional<NodeFamily>` nem
+> tabela única de despacho. C-05 ainda aberto.
 
 **What it does.** The query layer over `NodeIdentity`: `family_of`,
 `node_identity_count`, `node_family_name`, `node_subtype_name`,
@@ -1410,6 +1623,12 @@ migration must be incremental. Priority/effort: **P1 / L**.
 
 ## 26. `include/symmath/core/node/node_properties.hpp` (65 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (66 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `getNodeProperties()` segue em `node_properties.hpp:55` retornando
+> `None` ambíguo; nenhum `static_assert` de contiguidade. C-05/X-06
+> ainda abertos.
+
 **What it does.** Defines `NodeProperty` flags (`Commutative`, `Associative`,
 `HasChildren`, `HasBoundVars`, `HoldsArguments`, `Numeric`, `Evaluatable`)
 and the central table queries `getNodeProperties` / `hasProperty`. The
@@ -1461,6 +1680,12 @@ the table is read-only. Priority/effort: **P1 / M**.
 
 ## 27. `include/symmath/core/node/types/algebraic_node.hpp` (21 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (22 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em
+> `algebraic_node.hpp:18`; nenhum `try_identity_of()` (0 ocorrências
+> em `include/symmath/core/`). C-05 ainda aberto.
+
 **What it does.** Declares `AlgebraicNodeType` (`Add`, `Mul`, `Pow`,
 `RootOf`, `Count`) and the constexpr `identity_of` mapping a subtype to its
 `NodeIdentity`. All four subtypes are real nodes.
@@ -1507,6 +1732,11 @@ Priority/effort: **P1 / L** (the L is the shared C-05 work, not this file).
 
 ## 28. `include/symmath/core/node/types/atomic_node.hpp` (19 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (20 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `atomic_node.hpp:16`;
+> sem `try_identity_of()`. C-05 ainda aberto.
+
 **What it does.** Declares `AtomicNodeType` (`Symbol`, `Constant`, `Count`)
 and its `identity_of` mapping. Both subtypes are real leaf nodes.
 
@@ -1547,6 +1777,11 @@ is; keep the mapping and rely on `is_valid` — rejected, same two-step as
 ---
 
 ## 29. `include/symmath/core/node/types/calculus_node.hpp` (27 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (28 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `calculus_node.hpp:24`;
+> sem `try_identity_of()` nem tabela de aridade. C-05 ainda aberto.
 
 **What it does.** Declares `CalculusNodeType` (`Derivative`, `Integral`,
 `Limit`, `Sum`, `Product`, `Series`, `Count`) and its `identity_of`
@@ -1594,6 +1829,11 @@ needs the X-06 conformance test. Priority/effort: **P1 / L** (shared C-05).
 
 ## 30. `include/symmath/core/node/types/evaluation_node.hpp` (19 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (20 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `evaluation_node.hpp:16`;
+> sem `try_identity_of()`. C-05 ainda aberto.
+
 **What it does.** Declares `EvaluationNodeType` (`Hold`, `Inactive`,
 `Count`) and its `identity_of` mapping. Both subtypes are real nodes.
 
@@ -1636,6 +1876,12 @@ dispatchable fact. Risk: low; two subtypes. Priority/effort: **P1 / L**
 
 ## 31. `include/symmath/core/node/types/functional_node.hpp` (20 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (21 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `functional_node.hpp:17`;
+> sem `try_identity_of()` nem registro de payload `FnPayload`. C-05
+> ainda aberto.
+
 **What it does.** Declares `FunctionalNodeType` (`Fn`, `Lambda`, `Apply`,
 `Count`) and its `identity_of` mapping. All three subtypes are real nodes.
 
@@ -1676,6 +1922,11 @@ Priority/effort: **P1 / L** (shared C-05).
 ---
 
 ## 32. `include/symmath/core/node/types/linear_algebra_node.hpp` (22 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (23 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count`/`Tensor` reservado em
+> `linear_algebra_node.hpp:19`; sem `try_identity_of()`. C-05 ainda aberto.
 
 **What it does.** Declares `LinearAlgebraNodeType` (`Matrix`, `Tensor`,
 `Count`) and its `identity_of` mapping. `Matrix` is a real node;
@@ -1721,6 +1972,11 @@ Priority/effort: **P1 / L** (shared C-05).
 
 ## 33. `include/symmath/core/node/types/logic_node.hpp` (22 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (23 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `logic_node.hpp:19`;
+> sem `try_identity_of()`. C-05 ainda aberto.
+
 **What it does.** Declares `LogicNodeType` (`Boolean`, `Relation`,
 `LogicalOp`, `Count`) and its `identity_of` mapping. The header records
 that `Relation`/`LogicalOp` carry a `RelationKind` payload.
@@ -1760,6 +2016,12 @@ subtypes. Priority/effort: **P1 / L** (shared C-05).
 ---
 
 ## 34. `include/symmath/core/node/types/numeric_node.hpp` (28 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado desde a baseline (28 LOC — o único `node/types/*.hpp`
+> sem o +1 de comentário): `identity_of()` segue aceitando `Count` e
+> `SpecialFunction` reservado em `numeric_node.hpp:24`; sem
+> `try_identity_of()`. C-05 ainda aberto.
 
 **What it does.** Declares `NumericNodeType` (`Rational`, `Complex`,
 `Approximate`, `Extended`, `SpecialFunction`, `Count`) and its
@@ -1807,6 +2069,11 @@ keeps its ordinal. Risk: low; five subtypes. Priority/effort: **P1 / L**
 ---
 
 ## 35. `include/symmath/core/node/types/quantum_node.hpp` (24 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (25 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando toda a família reservada em
+> `quantum_node.hpp:21`; sem `try_identity_of()`. C-05 ainda aberto.
 
 **What it does.** Declares `QuantumNodeType` (`Commutator`,
 `AntiCommutator`, `Adjoint`, `TensorProduct`, `Count`) and its
@@ -1857,6 +2124,11 @@ evolution. Risk: low; no real nodes exist yet. Priority/effort: **P1 / L**
 
 ## 36. `include/symmath/core/node/types/structural_node.hpp` (19 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (20 LOC). Apenas +1 LOC de comentário (`f281dddb`);
+> `identity_of()` segue aceitando `Count` em `structural_node.hpp:16`;
+> sem `try_identity_of()`. C-05 ainda aberto.
+
 **What it does.** Declares `StructuralNodeType` (`List`, `Piecewise`,
 `Count`) and its `identity_of` mapping. Both subtypes are real nodes.
 
@@ -1895,6 +2167,12 @@ sentinel hazard as §27. Risk: low; two subtypes. Priority/effort: **P1 / L**
 ---
 
 ## 37. `include/symmath/core/numeric_core.hpp` (50 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (50 LOC): `NumericFromExpression` com
+> `refusal = NaoNumerico` em `numeric_core.hpp:32-34`;
+> `expression_from_numeric()` segue `std::optional<Expression>` em
+> `:49`. Sem `NumericConversion` unificado. E-02/E-03 ainda abertos.
 
 **What it does.** The AST-to-facade bridge for numeric values:
 `NumericRefusal` (`Accepted`, `NaoNumerico`, `ForaDeLongLong`,
@@ -1954,6 +2232,15 @@ carry. Risk: low; self-contained bridge. Priority/effort: **P1 / M**.
 ---
 
 ## 38. `include/symmath/core/numeric_facade.hpp` (225 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (225 LOC): construtores não-`explicit`
+> `NumericValue(int)` `numeric_facade.hpp:48` e `NumericValue(double)`
+> `:63`; `numeric_add()` `std::optional` em `:122`;
+> `numeric_accepts()` em `:166`; sentinelas em `RationalRecognition`
+> `:185`. A ponte `NumericalResult` (D-11) aterrissou fora deste
+> header, em `include/symmath/numeric/result.hpp:53` (`77c5feac`),
+> e não satisfaz a proposta T-16/E-02 para esta facade. Ainda aberto.
 
 **What it does.** The AST-independent numeric facade: the
 `NumericValue` class (a `std::variant<Rational, double>` storage, exact
@@ -2021,6 +2308,12 @@ changes affect every node construction. Priority/effort: **P1 / M**.
 
 ## 39. `include/symmath/core/numeric_value.hpp` (126 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (126 LOC): `approximately_equal()` com default
+> `machine_default_tolerance()` em `numeric_value.hpp:64-65`;
+> `compare()` `:74`; `operator/` propagando inf/NaN em `:103` sem
+> recusa. S-07 ainda aberto.
+
 **What it does.** The `Numeric` approximate-value type (a single `double`,
 `SYMMATH_NO_IO`-aware formatting via `to_string`) with tolerance-based
 `approximately_equal` and `compare`, arithmetic operators, and the
@@ -2074,6 +2367,12 @@ computed under. Risk: low; `Numeric` is a leaf type. Priority/effort:
 
 ## 40. `include/symmath/core/proof_origin.hpp` (49 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): SEM PROPOSTA —
+> revalidado, intocado.** Arquivo idêntico à baseline (49 LOC):
+> `ProofOrigin` append-only em `proof_origin.hpp:30`, sem helper
+> `is_proven()`. Sem proposta a marcar; P-01/T-06 continuam
+> dependentes de result structs em `src/`, como no texto original.
+
 **What it does.** The append-only `ProofOrigin` enum (`Unverified`,
 `ExactComputation`, `VerificationBySubstitution`, `RewritingProved`,
 `ExhaustiveEnumeration`, `StructuralInduction`, `UserAssumed`) and its
@@ -2108,6 +2407,15 @@ than inventing a header-only fix, keeps the vocabulary honest.
 ---
 
 ## 41. `include/symmath/core/rational_value.hpp` (194 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (247 LOC). Construtores trap-only persistem:
+> `Rational(Integer, Integer)` em `rational_value.hpp:58`;
+> nenhum `try_rational()` para `Rational` (os 3 hits de grep são
+> `Expression::try_rational()` em `expression.hpp:654` e comentários).
+> Aterrisou adjacente em `6ebb9f7e`: `exact_sqrt_report()` com recusa
+> nomeada em `:195,202` — padrão análogo, não a fábrica proposta.
+> T-15 ainda aberto.
 
 **What it does.** The exact `Rational` value type (a normalized
 `Integer` numerator/denominator pair, sign on the numerator) with
@@ -2155,6 +2463,15 @@ forgettable. Risk: low; additive only. Priority/effort: **P2 / S**.
 ---
 
 ## 42. `include/symmath/core/serialization.hpp` (35 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Header intocado (35 LOC): `deserialize_expression()` segue
+> `std::optional<Expression>` em `serialization.hpp:33`, sem orçamento
+> nem `DeserializeResult`. Aterrisou em `src/` (não neste header):
+> tabelas `FnKind` de `src/core/serialization.cpp:24,38` 35→37,
+> incluindo `Ceiling`/`BesselJ`/`BesselY`/`Conj`/`Ci`/`Hypergeometric2F1`/`ArcSinh`/`ArcCosh`
+> — sincronia manual mantida, não o registro único T-08. S-04/T-08
+> ainda abertos.
 
 **What it does.** The structural serialization boundary:
 `serialize_expression` (deterministic text, `null` for a null expression)
@@ -2211,6 +2528,12 @@ lands. Priority/effort: **P0 / M**.
 
 ## 43. `include/symmath/core/symbol.hpp` (29 LOC)
 
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (29 LOC): `symbol_of()` segue retornando
+> `Identifier()` vazio para não-símbolos em `symbol.hpp:27`;
+> `is_symbol()` em `:18`. Sem forma `std::optional<Identifier>`.
+> S-12 ainda aberto.
+
 **What it does.** Two symbol predicates: `is_symbol` and `symbol_of`,
 which returns the `Identifier` of a `Symbol` node or an empty
 `Identifier` for any other type.
@@ -2257,6 +2580,17 @@ Risk: low; two functions, one module. Priority/effort: **P2 / S**.
 ---
 
 ## 44. `include/symmath/core/trap.hpp` (41 LOC)
+
+> **Status revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> Arquivo intocado (41 LOC): `reject(const char*)` `trap.hpp:26`,
+> `reject(std::string_view)` `:32` e `reject_overflow()` `:39` seguem
+> três funções distintas; nenhum `TrapKind`. S-04 ainda aberto.
+
+> **Novo arquivo sem seção original:** `include/symmath/core/logic.hpp`
+> (90 LOC, criado em `1478795b`) — fragmento proposicional
+> `validate_formula()`/`cond_implies()` sobre os nós lógicos
+> existentes; fora do escopo da análise original (44 arquivos), sem
+> proposta retroativa nesta revalidação.
 
 **What it does.** The single decision point for how invalid input is
 reported: `reject(const char*)`, `reject(std::string_view)`, and

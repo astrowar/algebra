@@ -8,6 +8,47 @@ in 200-line chunks). The 5 public headers in `include/symmath/linalg/`
 tracker covers the 7 `src/linalg/` files only. No production or test code
 was modified; no other `docs/architecture/` file was edited.
 
+> ## Revalidação 28/dez/2026 (HEAD `bb67dd42`, versão 0.5.0)
+>
+> Revalidation against the current tree (branch `v2`, HEAD
+> `bb67dd42ab7fc731c86aa576765985e2ca869a34`, `CMakeLists.txt:17`:
+> `VERSION 0.5.0`), after 19 implementation batches + 17 arbitration
+> batches since the baseline HEAD `0587f932`/`0b1b0750` (document
+> written 2026-12-27). Method: read the document completely, re-read
+> the 7 `src/linalg/` files and the 5 public headers, `grep` for every
+> cited pattern, and `git log --oneline -- <file>` / `git show` for
+> evidence. Only 4 commits touched this module's files since the
+> baseline: `3809eea5` (L-LS `least_squares`, L-DIAG `diagonalize`),
+> `0e761d26` (L-GS `gram_schmidt`), `afa85b2c` (renames only in
+> `eigen.cpp`), `77c5feac` (L-LIN-RECT `linear_solve_rectangular`,
+> A.1-A.16 consolidation). `classify_quadratic_form` landed outside
+> this module (`src/calculus/vector_ops.cpp:582`). No source or test
+> code was modified and no build was run; this note and the
+> per-proposal markers below are append-only — the original 2026-12-27
+> analysis is preserved verbatim.
+>
+> **Refreshed inventory (supersedes the baseline counts in the Scope
+> paragraph above for the current tree).** `src/linalg/`: 7 files,
+> **4,629 LOC** (baseline 4,380: `eigen.cpp` 1,180, `linear_programming.cpp`
+> 632, `lp_detail.cpp` 237, `lp_detail.hpp` 68, `matrix.cpp` 476,
+> `solve.cpp` 1,501, `vector_geometry.cpp` 535). Public headers
+> `include/symmath/linalg/`: 5 files, **835 LOC** (baseline 722:
+> `eigen.hpp` 84, `linear_programming.hpp` 72, `matrix.hpp` 247,
+> `solve.hpp` 307, `vector_geometry.hpp` 125).
+>
+> **Verdict summary.** Proposals revalidated: **7** per-file sections
+> (§1-§7), covering 6 distinct proposal families (`T-24` spans §3+§4).
+> **Implemented: 0** — no proposal's Before/After was landed; the
+> landed faces are additive and inherit the defects below.
+> **Still open: 7/7 sections.** **Superseded/obsolete: 1 sub-increment**
+> — the §5 T-10 `MatrixIndex` / convert-loops-to-0-based increment,
+> superseded by D-14 decision B.14 ("não uniformizar bases; declarar
+> as atuais", `docs/DECISOES_PENDENTES.md` §A.3/B.14; bases already
+> declared at `matrix.hpp:11,92-100`). The main §5 proposal (C-09)
+> remains open, so §5 as a whole stays STILL OPEN. Per-concern detail
+> and current `file:line` evidence are in the status marker appended
+> to each proposal below.
+
 ## Proposal ID registry for this module
 
 Reused from the catalogue docs (`TYPES_AND_STATES.md`, `ERROR_TAXONOMY.md`,
@@ -31,6 +72,16 @@ here: (1) result structs defaulting `failure` to `NotSupported`
 `linear_programming.hpp:54`) is E-05; (2) magic budget literals
 (`CanonBudget{4096}`, `65536`, `8192`, `64`, `256`) are T-12; (3) `bool`
 proof gates hiding which check failed are T-06/P-01.
+
+> **Revalidação 28/dez/2026 — STILL OPEN (all three).** (1) Defaults
+> `NotSupported` persist (`solve.hpp:58,78,90,101,128,219,236`,
+> `eigen.hpp:32`, `linear_programming.hpp:55`); new faces repeat the
+> pattern — `RectangularLinearSolution` (`solve.hpp:128`, `77c5feac`)
+> and `DiagonalizationReport` defaults `None` + `const char* reason`
+> (`eigen.hpp:56,62`). (2) Magic budgets persist (`eigen.cpp:297,460,
+> 484,541`, `solve.cpp:346,525,1278`, `vector_geometry.cpp:91,93,112`).
+> (3) `bool` proof gates persist (`eigen.cpp:361-382,403-410`). No
+> central gate/budget landed in `3809eea5`/`0e761d26`/`afa85b2c`/`77c5feac`.
 
 ---
 
@@ -154,6 +205,24 @@ basis (that is the point, but it needs a test sweep, X-01/X-02). The
 for recording whether the restricted or retry probe found the root, so
 the T-07 behaviour is observable. Priority/effort: **P1 / M**.
 
+> **Revalidação 28/dez/2026 — STILL OPEN (T-06/P-01, E-01/E-05, T-02/T-12).**
+> All 6 concerns persist at HEAD `bb67dd42`: `finished` still derives
+> `origin` from `failure == None` (`eigen.cpp:992-994`) and the 1x1/2x2
+> rational paths still publish `None` ungated (`eigen.cpp:1014,1018`);
+> `residual_proven_zero` still returns `bool` + `SquareProof&`
+> (`eigen.cpp:376-382`) and `reduce_modulo_square` still caps at 256
+> (`eigen.cpp:361-367`); `charpoly_at`/`two_by_two_pairs` still use
+> `value_or(Rational{})` (`eigen.cpp:64,130`); the `deflate_rationals`
+> empty-`tried` retry persists (`eigen.cpp:654-678`, SHC-210 comment);
+> `finish_higher` O(n²) scan (`eigen.cpp:909-917`) and
+> `rational_entries` `find`/`count` dedup (`eigen.cpp:859-874`); budgets
+> `4096` ×4 (`eigen.cpp:297,460,484,541`), `kSld01ProbeLimit = 64`
+> (`eigen.cpp:610`). No `GateReport`/`EigenProof` exists. Only changes
+> since baseline: `diagonalize` added (`eigen.cpp:1117-1180`,
+> `eigen.hpp:50-84`, `3809eea5`) — a new face that delegates to
+> `eigensystem` and inherits this gate defect — and renames only
+> (`afa85b2c`).
+
 ---
 
 ## 2. `src/linalg/linear_programming.cpp` (632 LOC)
@@ -258,6 +327,17 @@ parameter here alone (deferred to S-11 so both files change together
 and the public header churn happens once). Risk: low - additive only,
 no behaviour change except that previously silent zeros in the cost
 projection become unrepresentable. Priority/effort: **P1 / M**.
+
+> **Revalidação 28/dez/2026 — STILL OPEN (E-02/E-01 + S-11).**
+> `git log --oneline -- src/linalg/linear_programming.cpp` since
+> `0587f932` is empty: the file is byte-identical in structure to the
+> baseline. `unsupported` still discards `reason` with `(void)reason`
+> (`linear_programming.cpp:78-82`), all call sites unchanged
+> (`:361,433,560,565,568,576,580,620,622`); the silent zero cost
+> projection persists (`linear_programming.cpp:169`); the unnamed
+> `LinalgOptions&` is still never read (`linear_programming.cpp:610`);
+> `LpResult::failure` still defaults to `NotSupported`
+> (`linear_programming.hpp:55`) and no `LpRefusal` exists.
 
 ---
 
@@ -376,6 +456,20 @@ current tableau traces with X-01 property tests before refactoring.
 Priority/effort: **P1 / S** (wrapper + `PivotDecision`); the budget
 parameter is **P2 / S**.
 
+> **Revalidação 28/dez/2026 — STILL OPEN (T-24, both parts).**
+> `git log --oneline -- src/linalg/lp_detail.cpp` since `0587f932`
+> is empty. `pivot` still silently returns on a failed inverse
+> (`lp_detail.cpp:101-105`), `run_simplex` still loops `while (true)`
+> with no cap or `PivotOutcome` (`lp_detail.cpp:190-195`); `choose_*`
+> still return `long long` with `-1` sentinels (`lp_detail.cpp:64,77`);
+> `build_standard_form` still indexes `a[row]`/`rhs[row]`/`senses[row]`
+> unchecked (`lp_detail.cpp:163-188`); `read_solution` still returns
+> an always-filled `std::optional` (`lp_detail.cpp:218-225`) and
+> `evaluate_objective` still guards the impossible branch
+> (`lp_detail.cpp:227-232`); `remove_artificials` still rebuilds
+> `kept_rows`/`kept_basis` by hand (`lp_detail.cpp:199-216`). No
+> `SimplexTableau` class, `PivotDecision`, or `SimplexBudget` exists.
+
 ---
 
 ## 4. `src/linalg/lp_detail.hpp` (68 LOC)
@@ -459,6 +553,17 @@ backwards compatibility with the private header (rejected - the
 header is private to the module, so no external compatibility cost).
 Risk: low - private header, one consumer file. Priority/effort:
 **P1 / S**.
+
+> **Revalidação 28/dez/2026 — STILL OPEN (T-24, header half).**
+> `git log --oneline -- src/linalg/lp_detail.hpp` since `0587f932`
+> is empty. `SimplexTableau` is still a public struct of parallel
+> vectors with invariants only in comments (`lp_detail.hpp:28-36`);
+> `run_simplex` still takes no budget (`lp_detail.hpp:48-51`);
+> `read_solution` still returns `std::optional<RatVec>`
+> (`lp_detail.hpp:60-64`); `LpOutcome` still has only
+> `Optimal`/`Infeasible`/`Unbounded` (`lp_detail.hpp:24`). The
+> `build_standard_form` same-length precondition is still unstated
+> (`lp_detail.hpp:39-44`).
 
 ---
 
@@ -558,6 +663,25 @@ output shapes change for rational inputs (they become folded), which
 can break golden expectations; the change is purely presentational
 for rationals, but it must be pinned by X-01/X-02 tests first.
 Priority/effort: **P1 / M** (C-09); **P2 / S** (T-10 increment).
+
+> **Revalidação 28/dez/2026 — STILL OPEN (C-09); T-10 increment
+> SUPERSEDED/OBSOLETE.** `git log --oneline -- src/linalg/matrix.cpp`
+> since `0587f932` is empty. `fold_product`/`accumulate_folded`/
+> `exact_rational` still live only here (`matrix.cpp:21-55`) and
+> duplicated in `vector_geometry.cpp:199` (`fold_product`) / `:26`
+> (`rational_tree_value`); `matvec` still accumulates raw `*`/`+`
+> (`matrix.cpp:303-320`) and `dot` likewise (`matrix.cpp:321-331`);
+> `diagonal` still returns bare `Matrix` (`matrix.cpp:129-139`),
+> `map_pair` still returns `Matrix{}` on empty operands
+> (`matrix.cpp:414-423`) and `matrix_scale` still drops shape on an
+> empty matrix (`matrix.cpp:441-444`); `try_at` still conflates
+> out-of-range with a null entry (`matrix.cpp:148-155`). No
+> `LinalgFold`/`rational_value_of` exists. **Superseded:** the
+> T-10 `MatrixIndex` / convert-internal-loops-to-0-based increment
+> — D-14 was decided as B.14 "não uniformizar bases; declarar as
+> atuais" (bases already declared, `matrix.hpp:11,92-100`); the
+> 1-based loops (`matrix.cpp:97-104,309`) remain by decision, not
+> by oversight. The C-09 fold unification itself is unchanged.
 
 ---
 
@@ -676,6 +800,28 @@ default see no change, but any caller passing a stricter test could
 see different (more conditional) results; that is the intended
 contract. Priority/effort: **P1 / M** (S-11 + E-05/E-01 increments).
 
+> **Revalidação 28/dez/2026 — STILL OPEN (S-11 + E-05/E-01).**
+> `solve.cpp` grew only by additive faces (`3809eea5`, `77c5feac`);
+> no concern was fixed. `linear_solve` still takes an unnamed
+> `LinalgOptions&` (`solve.cpp:1084`) and falls back to
+> `value_or(LinearSolution{})` (`solve.cpp:1093`); `lu_solve` still
+> returns default `LinearSolution{}` on failed/non-rational/missing
+> factors (`solve.cpp:1255,1267`); `lu_factor` still reports a proved
+> singularity as `InvalidArgument` (`solve.cpp:1242`) and `determinant`
+> likewise (`solve.cpp:1360`); `inverse` still uses
+> `value_or(InverseResult{})` (`solve.cpp:1308`). `grep` finds no
+> `options.zero_test`/`options.limits` read anywhere in `solve.cpp`
+> (only the `default_zero_test` definition, `solve.cpp:1067`). Budgets
+> unchanged: `kMat03MaxDim = 7` / `kMat03Budget = 8192`
+> (`solve.cpp:344-346`), `kSld05Limit = 65536` (`solve.cpp:525`),
+> `canon->budget.limit = kSld05Limit` overwrite (`solve.cpp:1034`).
+> Partial/additive only: `least_squares` (`solve.cpp:1154-1179`,
+> `3809eea5`) forwards `options` to `linear_solve`, which still
+> ignores it; `linear_solve_rectangular` (`solve.cpp:1121-1152`,
+> `77c5feac`) takes an unnamed `LinalgOptions&` and preserves the
+> `NotSupported` default (`solve.hpp:128`). No `FactorizationStatus`,
+> no typed refusal.
+
 ---
 
 ## 7. `src/linalg/vector_geometry.cpp` (445 LOC)
@@ -786,6 +932,26 @@ change which normalized vectors fold exactly, so the pins recorded in
 the header (`vector_geometry.hpp:4-16`) need property tests (X-01)
 before the switch is deleted. Priority/effort: **P1 / M**.
 
+> **Revalidação 28/dez/2026 — STILL OPEN (C-01 + T-03/T-12/S-11).**
+> `rational_tree_value` still re-implements the kernel as a
+> per-family switch (`vector_geometry.cpp:26-189`), with literal
+> caps `b > 64`, `a < -64 || a > 64`, `n < -64 || n > 64`
+> (`vector_geometry.cpp:91,93,112`); `fold_product` still merges
+> same-base powers by an O(n²) `expr_equal` scan
+> (`vector_geometry.cpp:228-245`). `angle_cos` still takes no
+> options and hard-codes `default_zero_test`
+> (`vector_geometry.cpp:369,378-379`), while `project_onto` consults
+> `options.zero_test` (`vector_geometry.cpp:390,400`). `norm` still
+> re-runs `rational_tree_value` on `norm_sq`'s result
+> (`vector_geometry.cpp:356-365`). Refusal shapes unchanged:
+> `AngleCosResult`/`ProjectionResult` default `None` + `const char*`
+> `reason` (`vector_geometry.hpp:56-57,75-76`). Additive only:
+> `gram_schmidt` (`vector_geometry.cpp:442-535`, `0e761d26`) reuses
+> `rational_tree_value` (`:474,490,526`) and adds a third
+> `None`+`reason` result (`vector_geometry.hpp:105-111`);
+> `77c5feac` only removed the dead local `rat_neg`. No canonical
+> entry, no `CanonicalKey`, no budget.
+
 ---
 
 ## Verification notes
@@ -802,3 +968,30 @@ before the switch is deleted. Priority/effort: **P1 / M**.
 - Only this module doc and `docs/architecture/trackers/src-linalg.md`
   were written; `FILE_TRACKER.md` and all other module docs were left
   untouched, and no production or test code was modified.
+
+## Revalidation record — 28/dez/2026 (HEAD `bb67dd42`)
+
+Appended only; the sections above are the 2026-12-27 baseline plus
+the per-proposal status markers inserted after each Priority/effort
+line. Evidence was gathered by reading the code and `git log`/`git
+show` only — no build, no source or test change.
+
+| Proposal | Section | Verdict | Decisive current evidence |
+|---|---|---|---|
+| T-06 `GateReport` + P-01 / E-01, E-05, T-02, T-12 | §1 `eigen.cpp` | **STILL OPEN** | `finished` derives `origin` from `failure == None` (`eigen.cpp:992-994`); ungated 1x1/2x2 `None` (`:1014,1018`); `value_or(Rational{})` (`:64,130`) |
+| E-02 typed refusal + E-01 kinds / S-11 | §2 `linear_programming.cpp` | **STILL OPEN** | File untouched since baseline; `(void)reason` (`:78-82`), zero cost (`:169`), unnamed options (`:610`) |
+| T-24 `SimplexTableau` + `PivotDecision` | §3 `lp_detail.cpp` | **STILL OPEN** | File untouched; silent `pivot` no-op (`:101-105`), `while (true)` (`:190-195`) |
+| T-24 header half | §4 `lp_detail.hpp` | **STILL OPEN** | File untouched; public-vector struct (`:28-36`), budgetless `run_simplex` (`:48-51`) |
+| C-09 single `LinalgFold` owner / T-10 increment | §5 `matrix.cpp` | **STILL OPEN** (C-09); T-10 increment **SUPERSEDED** | File untouched; raw `matvec`/`dot` (`:303-331`); T-10 superseded by D-14 B.14 (declare, don't uniformize) |
+| S-11 `LinalgOptions` honesty / E-05, E-01 | §6 `solve.cpp` | **STILL OPEN** | `value_or(LinearSolution{})` (`:1093`), singular as `InvalidArgument` (`:1242,1360`); no `options.*` read |
+| C-01 single canonical entry / T-03, T-12, S-11 | §7 `vector_geometry.cpp` | **STILL OPEN** | `rational_tree_value` switch (`:26-189`); `angle_cos` hard-codes `default_zero_test` (`:378-379`) |
+
+Counts: **7 sections revalidated — 0 implemented, 7 still open,
+1 sub-increment superseded** (the §5 T-10 increment). New faces
+since baseline that do not implement any proposal: `diagonalize`
+(`eigen.cpp:1117`, `3809eea5`), `least_squares` (`solve.cpp:1154`,
+forwards options to an ignoring `linear_solve`), `gram_schmidt`
+(`vector_geometry.cpp:442`, `0e761d26`), `linear_solve_rectangular`
+(`solve.cpp:1121`, `77c5feac`, unnamed options, `NotSupported`
+default). `classify_quadratic_form` landed outside this module
+(`src/calculus/vector_ops.cpp:582`).

@@ -1,4 +1,68 @@
-# Module: `src/calculus/` (23 files, 18,720 LOC)
+# Module: `src/calculus/` (24 files, 35,199 LOC at HEAD `bb67dd42`)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`, branch `v2`, versão `0.5.0` — `CMakeLists.txt:17`).**
+> This revalidation is **documentation-only and append-only**: the original
+> 27/dez/2026 analysis below is preserved verbatim; status notes are appended
+> under this header box and as a `Revalidação` block at the top of each
+> registry proposal (T-13, S-06, X-06) and of each per-file section (§1–§23),
+> plus a new §24 for `finite_sum.cpp`, which did not exist at baseline.
+> Verified by reading the current code and `git log --oneline 0587f932..HEAD -- <file>`
+> only — no builds, no source/test edits, no commit. Baseline for the original
+> analysis: `0587f932` / `0b1b0750` (document commit `405ff59f`).
+>
+> **Result: 26 proposal entries revalidated (23 per-file proposals §1–§23 +
+> 3 registry proposals T-13, S-06, X-06) — 0 IMPLEMENTED, 26 STILL OPEN,
+> 0 SUPERSEDED/OBSOLETE.** Several entries carry a landed *increment* that
+> does **not** close the proposal (listed per section: §8 AtomId-interned
+> `Coord`, §15 extracted definite gates, §4 internal `classify_node` taking
+> `Assumptions`, §19/§15 typed `IntegrationRefusal` on some definite paths).
+> None of the proposed types occurs anywhere in `src/`/`include/` (grep:
+> `VerificationReport`, `AttemptResult`, `GateReport`, `GateResult`,
+> `CanonicalKey`, `PowerClass`/`classify_power`, `TrailGuard`, `DefiniteGate`,
+> `GateOutcome`, `ResourceBudget`, `BudgetExhausted`, `NotProven`,
+> `DifferentiateRefusal`, `ContinuityRefusal`, `LimitRefusal` — no hits;
+> the only `BudgetExhausted` is the unrelated `AlgebraicComparisonStatus`
+> in `include/symmath/solver/algebraic.hpp:114`, and the only `OrbitClosure`
+> is the internal struct at `src/calculus/integ_closure.cpp:172`). The
+> `FailureKind` enum still has only `None`, `NotSupported`, `InvalidArgument`,
+> `ResourceLimit` (`include/symmath/core/failure.hpp:38-43`), so every
+> E-01 proposal requiring `BudgetExhausted`/`NotProven`/`Divergent` kinds
+> (§10, §12, §20, §21, §22, §23) is blocked on that append-only enum change.
+> All 5 cross-cutting findings in the Scope section are also STILL OPEN
+> (re-verified: free-text `differentiate.cpp:194` vs typed
+> `IntegrationRefusal` at `include/symmath/calculus/integrate.hpp:112`;
+> `ResourceLimit`/`NotSupported` still interchangeable at
+> `series.cpp:664,935` and `sum_product.cpp:110-113`;
+> `format(a) < format(b)` still at `calc_detail.cpp:238`;
+> `bool confirms_antiderivative` at `calc_detail.cpp:266` and
+> `bool publishable_value` at `limit_detail.cpp:1358`;
+> caps still bare literals, e.g. `kMaxDepth = 16` at
+> `integrate.cpp:91`, `kMaxOrder = 64` at `series.cpp:42`).
+>
+> **Revalidated inventory (28/dez/2026, `find src/calculus -type f | sort`,
+> `wc -l`): 24 files, 35,199 LOC** (+16,479 vs. the 18,720 baseline).
+> `integrate.cpp` 5,167 → 14,575 (+9,408; 52 commits since baseline, incl.
+> `row_sech`/`row_sech_squared` `integrate.cpp:482,511`,
+> `row_arcsinh_xn` `integrate.cpp:2831`,
+> `integrate_over_rectangle` `integrate.cpp:12310`,
+> `77c5feac` arbitration A.1–A.16 and `7fae3ed3` arctan a>b);
+> `vector_ops.cpp` 562 → 4,603 (+4,041; 14 commits, incl. Gauss cube
+> `vector_ops.cpp:949`, Stokes disk `vector_ops.cpp:866`, Lagrange
+> `vector_ops.cpp:1160`); `sum_product.cpp` 1,794 → 3,349 (+1,555, 13
+> commits); `integ_detail.cpp` 2,561 → 2,747; `limit_detail.cpp` 2,810 → 3,270;
+> `series.cpp` 1,462 → 1,524; `integ_trigpow.cpp` 441 → 590;
+> `series_extensions.cpp` 270 → 363 (incl. `series_convergence`
+> `series_extensions.cpp:316`, `a48c588a` L-SER-CONV);
+> `diff_detail.cpp` 747 → 798; `calc_detail.cpp` 397 → 439;
+> `continuity.cpp` 111 → 268; `integ_detail.hpp` 365 → 379;
+> `limit.cpp` 288 → 292; `limit_detail.hpp` 124 → 127;
+> **new file** `finite_sum.cpp` 260 (added `14f44a3f`, L-FS; §24).
+> Unchanged since baseline (0 commits, LOC identical):
+> `calc_detail.hpp` 101, `diff_detail.hpp` 35, `differentiate.cpp` 383,
+> `integ_closure.hpp` 30, `integ_radical.hpp` 36, `integ_trigpow.hpp` 43,
+> `integ_radical.cpp` 388, `rational_shape.cpp` 322.
+> The still-open list with current `file:line` evidence is appended after
+> the Cross-file proposal summary.
 
 ## Scope and method
 
@@ -48,6 +112,14 @@ vs `{1024}` vs `{65536}` — T-12/E-01).
 
 ### T-13 — `PathScopedTrail` (integration recursion trail, CanonicalKey-backed)
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** No `TrailGuard`
+> or `CanonicalKey` exists (grep: no hits). `IntegrationTrail` is still
+> `using IntegrationTrail = std::vector<Expression>` at
+> `integ_detail.hpp:31`, `on_trail` still scans by `expr_equal` at
+> `integ_detail.cpp:1192`, and copies still happen at every recursive call
+> (`integrate.cpp:1573,1581,1778,1785,1835,1868,1896,2445`). The
+> `arcsin(x)·cosh(x)` spin note is still recorded at `integrate.cpp:1774`.
+
 `calc_integ::IntegrationTrail` is `std::vector<Expression>` with a
 linear `expr_equal` scan (`integ_detail.hpp:30`,
 `integ_detail.cpp:on_trail`), copied by value on every recursive
@@ -68,6 +140,22 @@ key canonicalisation cost on hot rows. **P1 / M.** See also T-03,
 T-07, S-03, E-03.
 
 ### S-06 — Definite-integration gate pipeline as an explicit state machine
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (partial
+> increment, does not close it).** No `DefiniteGate`/`GateOutcome` enum
+> exists (grep: no hits) and the chain still runs in
+> `integrate_definite_impl` at `integrate.cpp:11853` with the
+> `bool& algebraic_inconclusive` out-parameter (`integrate.cpp:11898`,
+> `pole_gate_publication` still takes `bool& inconclusive` at
+> `integrate.cpp:11220-11224`, `if (algebraic_inconclusive)` still at
+> `integrate.cpp:11921`). Increment: the gates were extracted into named
+> helpers — `integrate_definite_named_theorems` `:11569`,
+> `integrate_definite_symmetric_odd` `:11595`,
+> `integrate_definite_half_lines` `:11617`,
+> `integrate_definite_sym_bound` `:11722`,
+> `integrate_definite_ftc_parametric` `:11800` — but they still return
+> `std::optional<IntegrationResult>` and are sequenced by `if` in the
+> caller, not a state machine with `GateOutcome`.
 
 `integrate_definite` (`integrate.cpp:4719`) is an ordered chain
 of `if (const auto … = …)` calls with a `bool& inconclusive`
@@ -91,6 +179,15 @@ soundness order). Risk: medium (gate order is load-bearing).
 
 ### X-06 — Calculus pole / oracle property matrix
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Pole behaviour
+> is still pinned by named examples: `tests/calculus_pole_audit_test.cpp`
+> (7,636 LOC, e.g. `test_shc248_gemeo_sqrt2_diverge` at `:119`) and
+> `test_shc248_*` scenarios — no seeded generator over lattice × position ×
+> order × removable/genuine, and no generated `differentiate∘integrate`
+> property (grep for such a test: no hits; the property-motor landing
+> `a5096bcf` added no calculus pole matrix). The `x²/x` and `(r-1)²`
+> multiplicity classes remain example-pinned, not property-tested.
+
 `X-01`/`X-02` cover pure kernels and a solver/ODE matrix, but no
 generated property ties the derivation oracle to the pole gates.
 Before: pole behaviour is pinned by named examples
@@ -112,6 +209,15 @@ X-01, X-02, T-06, P-01.
 ## Per-file sections
 
 ### 1. `src/calculus/calc_detail.hpp` — 101 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 101 LOC. `bool confirms_antiderivative(...)` still
+> at `calc_detail.hpp:66`, `std::optional<AffineShape> affine_shape(...)`
+> still at `:80`, `count_literal_invalid_log_nodes` still at `:52` with the
+> `>= 2` threshold still local to three callers
+> (`integrate.cpp:358-359`, `limit.cpp:176-177`, `series.cpp:462` own
+> expansion-point scan). No `VerificationReport`, `AttemptResult` or
+> `GateResult` exists (grep: no hits).
 
 **What it does.** Private header for the calculus-integral-series
 helpers shared by `integrate.cpp` and `series.cpp`: exact folding
@@ -156,6 +262,14 @@ drift, E-02). Risk: low — pure refactor of one oracle.
 
 ### 2. `src/calculus/calc_detail.cpp` — 397 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (439 LOC now;
+> 2 commits since baseline: `80178f89`, `cf6b3fac`). `format(a) < format(b)`
+> still at `calc_detail.cpp:238`; `bool confirms_antiderivative` still at
+> `:266` with the same short-circuit leg chain (now `:276-296`, `CanonBudget{4096}`
+> at `:285,291,296`); `pow_domain_real` still at `:359` (not a shared
+> `classify_power`); `CanonBudget{512}` literals still at `:322,416`.
+> No `VerificationReport`/`PowerClass`/`CanonicalKey` exists.
+
 **What it does.** Implements the `calc_detail` helpers:
 `band_declared` by `expr_equal` scanning of `Assumptions`
 (`calc_detail.cpp:34`), the proof-only power combiner
@@ -197,6 +311,15 @@ migration. **P1 / M** (sort alone **P1 / S**).
 
 ### 3. `src/calculus/continuity.cpp` — 111 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (268 LOC now;
+> 3 commits since baseline). `classify_from_sides(...)` still returns a bare
+> `ContinuityClass` at `continuity.cpp:55`; `report.failure` still copied
+> from the side reports at `:93,97` and `report.reason` is still a
+> `const char*` (`:83,125,132`); `ContinuityClass::Oscillatory` is still
+> only a name-table entry marked "reservada: nunca emitida hoje" at `:49`
+> (enum at `include/symmath/calculus/continuity.hpp:29`). No
+> `PublishResult`/`GateReport`/`ContinuityRefusal` exists.
+
 **What it does.** Classifies continuity at a point: it calls
 `limit()` from both sides, evaluates `f(a)` via
 `substitute` + `n_evaluate`, and reduces the three measurements
@@ -236,6 +359,15 @@ Risk: low. **P1 / M.**
 
 ### 4. `src/calculus/diff_detail.hpp` — 35 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 35 LOC. `classify_component_block` still takes only
+> `(expression, variable)` and drops `Assumptions` (header comment
+> "vazias nas portas multivariadas"). Increment only: the internal
+> `classify_node` in `diff_detail.cpp:677` now takes
+> `const Assumptions&` and propagates it recursively (`:785`); the public
+> 2-arg boundary still calls it with `Assumptions{}` at
+> `diff_detail.cpp:795`. No `GateReport` declared.
+
 **What it does.** Private header for the real-derivative kernel:
 `diff_core(expression, variable, assumptions) →
 std::optional<Expression>` (`diff_detail.hpp:22`) and the
@@ -271,6 +403,14 @@ document (rejected: the empty-hypothesis diagnosis is a real
 defect, not a convention). Risk: low. **P1 / S.**
 
 ### 5. `src/calculus/diff_detail.cpp` — 747 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (798 LOC now;
+> 5 commits since baseline, incl. `7534e4a4` arcsinh/arccosh derivatives
+> at `:409-410`). `std::optional<Expression> diff_core` still at
+> `diff_detail.cpp:610`; the diagnostic mirror `classify_node` still exists
+> separately at `:677` (now assumption-aware internally, see §4); `diff_abs`
+> still returns `nullopt` at `:295`; `catalog_derivative` still returns
+> `nullopt` for `DerivShape::None` at `:505`. No `AttemptResult`/`GateReport`.
 
 **What it does.** The formal-derivation kernel: `tidy`,
 `diff_sum`, `diff_product`, `diff_power` (rational and
@@ -315,6 +455,14 @@ sites). **P1 / M.**
 
 ### 6. `src/calculus/differentiate.cpp` — 383 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 383 LOC. Free-text refusal still at
+> `differentiate.cpp:194` (`Error{FailureKind::NotSupported, "differentiate: fora das regras de derivação"}`),
+> repeated at `:211`; `derivative_gap_reason` still returns
+> `std::optional<const char*>` at `:125`; `try_derivative_orders`/`try_mixed_partial`
+> still take `FailureKind&` out-parameters (`:261,330`); `> 32` normalisation
+> threshold still at `:56`. No `DifferentiateRefusal` enum exists.
+
 **What it does.** Public `differentiate` faces: scalar,
 order-`n`, mixed `DiffVar`, user-rewrite, and the
 `Result<Expression>` overloads; `apply_order` iterates
@@ -355,6 +503,11 @@ strings + tests (rejected: E-02). Risk: low. **P1 / M.**
 
 ### 7. `src/calculus/integ_closure.hpp` — 30 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 30 LOC. `std::optional<Expression> closure_antiderivative`
+> still at `integ_closure.hpp:27` (the `.hpp` is unchanged; the `.cpp` is
+> §8). No `AttemptResult`/`strategy`/`GateReport` channel.
+
 **What it does.** Declares the orbit-closure antiderivative:
 `closure_antiderivative(integrand, var) →
 std::optional<Expression>` (`integ_closure.hpp:22`), documented
@@ -386,6 +539,18 @@ attempts are inspectable. Alternatives: keep `nullopt` +
 Risk: low. **P1 / S.**
 
 ### 8. `src/calculus/integ_closure.cpp` — 283 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN (partial increment,
+> does not close it)** (277 LOC now; 2 commits: `d03c7d9b`, `77c5feac`).
+> Increment: `Coord` is now `flat_ordered_map<AtomId, Rational, AtomKeyLess>`
+> (`integ_closure.cpp:29`) and keys are interned at `:112`
+> (`atom_intern(format(atom))`) — but the identity source is still the
+> `format()` string, not a `CanonicalKey` built once per orbit, and
+> `build_closure` still returns bare `nullopt` on cap exhaustion
+> (`:192` `kElementNodeCap`, `kOrbitCap = 8` still at `:33`,
+> `kElementNodeCap = 300` at `:34`). The zero-solution special case is
+> still a `nullopt` branch at `:240-250`. No `ResourceBudget`,
+> `BudgetExhausted`, or `AttemptResult`.
 
 **What it does.** Builds a finite orbit under differentiation:
 `coordinates_of` decomposes terms into `Coord` (a
@@ -424,6 +589,15 @@ Long-term: one identity, typed budgets. Alternatives: keep
 ordering must stay deterministic). **P1 / M.**
 
 ### 9. `src/calculus/integ_detail.hpp` — 365 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (379 LOC now;
+> 2 commits: `a5096bcf`, `277e1c1a`). `ProperPlan` still carries both
+> `bool quadratic` and `std::vector<QuadraticPiece> quad_pieces` at
+> `integ_detail.hpp:92-93`; `std::optional<int> liate_rank` still at `:127`;
+> `PvRouteOutcome` still has only `verdict` + `value` at `:225-228`;
+> `RationalRootDeflation::budget_hit` still a `bool` at `:280`;
+> `bool has_interior_pole` still at `:145` beside typed `ray_pole_status`
+> at `:159`. No `PartsRank` boundary or `GateReport`.
 
 **What it does.** Private header for L7/L8/L9 planning:
 `split_improper`, `plan_proper_rational`, `quadratic_antiderivative`,
@@ -467,6 +641,17 @@ Alternatives: keep flags + comments (rejected: the
 Risk: low. **P1 / M.**
 
 ### 10. `src/calculus/integ_detail.cpp` — 2,561 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (2,747 LOC now;
+> 10 commits since baseline). Local caps still bare literals at
+> `integ_detail.cpp:56-58` (`kCanonBudget = 4096`, `kMaxRootProbes = 1024`,
+> `kMaxPoleConditions = 16`); `RootProbe.probe_budget_hit` still a `bool`
+> (`:178`, set at `:196,205`); planning entry points still return
+> `std::optional`/`nullopt` throughout (122 `std::optional<Expression>`
+> sites in `integrate.cpp` alone); `PvRouteOutcome` per-piece verdicts
+> still discarded (`pv_definite_route` at `:2071`); `solve_linear_exact`
+> still at `:609` with underdetermined/inconsistent conflated. No
+> `AttemptResult`/`ResourceBudget`/`BudgetExhausted`.
 
 **What it does.** The planning engine: `normalize_pair` /
 `split_improper` over `CanonPoly`; rational-root probing
@@ -520,6 +705,11 @@ file; migrate per family. **P1 / L.**
 
 ### 11. `src/calculus/integ_radical.hpp` — 36 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 36 LOC. `bool radical_forms_equal(..., const Expression& var,
+> CanonBudget& budget)` still at `integ_radical.hpp:33-34` — `var` still
+> required and unused, budget still by reference. No `GateResult`/`AttemptResult`.
+
 **What it does.** Declares `radical_forms_equal(left, right,
 var, CanonBudget&) → bool` (`integ_radical.hpp:28`), the
 proof that two sides agree in
@@ -551,6 +741,13 @@ reasons are queryable. Alternatives: keep `bool` + comment
 what debugging needs). Risk: low. **P1 / S.**
 
 ### 12. `src/calculus/integ_radical.cpp` — 388 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Still 388 LOC
+> (2 commits: `bc01021f`, `66d7d5a8`). `radical_forms_equal` still a
+> `return false` chain at `integ_radical.cpp:358-383` (multiple bases
+> `:374-375`, no radicals `:376`, different bases `:378`, `q < 2` `:381`,
+> symbol collision `:383`); `kMaxDenominator = 6` still a local literal
+> at `:43`. No `RadicalProof` report.
 
 **What it does.** Proves radical identities exactly: collects
 the single family (`collect_family`), computes the lcm of
@@ -592,6 +789,12 @@ Alternatives: keep `bool` chain (rejected: T-06). Risk: low.
 
 ### 13. `src/calculus/integ_trigpow.hpp` — 43 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 43 LOC. `bool power_basis_equal(..., CanonBudget& budget)`
+> still at `integ_trigpow.hpp:41`; `power_basis_normalize` /
+> `hyperbolic_definition_pass` still bare `Expression` returns at `:29,35`.
+> No `GateResult` naming the proving attempt.
+
 **What it does.** Declares the power-basis normaliser for the
 integration oracle: `power_basis_normalize`,
 `hyperbolic_definition_pass`, and
@@ -623,6 +826,15 @@ recorded. Alternatives: keep `bool` (rejected: T-06).
 Risk: low. **P1 / S.**
 
 ### 14. `src/calculus/integ_trigpow.cpp` — 441 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (590 LOC now;
+> 2 commits: `cf6b3fac`, `77c5feac`). The twin Pythagorean rule is still
+> duplicated — `pythagorean_node` at `integ_trigpow.cpp:53` beside
+> `pythagorean_rule`/`k_pythagorean_table` in `src/internal/trig_identities.cpp:76,87`,
+> still labelled "GÊMEO CONSCIENTE" at `integ_trigpow.cpp:26`;
+> `power_basis_equal` still returns `bool` at `:556` with A/C/B attempt
+> order only in comments; `hyperbolic_definition_pass` still takes no
+> budget (`:281`). No shared `internal/` rule or `GateResult`.
 
 **What it does.** Implements the trig/hyperbolic power-basis
 rewrites: `pythagorean_node` (`cos²→1−sin²`, `cosh²→1+sinh²`),
@@ -663,6 +875,25 @@ implementations + tests (rejected: C-02). Risk: medium
 (pins are byte-identical per attempt). **P1 / M.**
 
 ### 15. `src/calculus/integrate.cpp` — 5,167 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (14,575 LOC now;
+> 52 commits since baseline — the largest growth in the module, but all
+> capability additions: `row_sech` `:511`, `row_sech_squared` `:482`,
+> `row_arcsinh_xn` `:2831`, arctan a>b `7fae3ed3`, `integrate_over_rectangle`
+> `:12310`, symbolic-coefficient limits in `limit_detail`, definite-gate
+> refinements). The proposal itself is untouched: every `row_*` still
+> returns `std::optional<Expression>` (`integrate_mul_row` at `:2732`,
+> `integrate_node` at `:2921`, `row_rational` at `:1692`); the trail is
+> still `std::vector<Expression>` copied by value (see T-13);
+> `verified_primitive` still returns `std::optional<Expression>` at `:3361`
+> and asserts `ProofOrigin::VerificationBySubstitution` without recording
+> which of its three legs (original/collapsed/expanded, `:3369-3393`)
+> proved it; `kMaxDepth = 16` still at `:91`, `expand_power_of_sum` cap
+> `n > 8` still at `:1531`, `row_gauss_*` cap `n > 20` still at `:2246`;
+> bare `missing(FailureKind::NotSupported)` still occurs at `:9687,9709,...`
+> (73 `missing(FailureKind::NotSupported` sites; the definite path now
+> carries `IntegrationRefusal` at `:11814-11827,11921` — partial only).
+> See also T-13 and S-06 markers above.
 
 **What it does.** The integration engine: a table of `row_*`
 proposers (constant, sum, power, reciprocal, rational,
@@ -725,6 +956,15 @@ Risk: high — largest file, gate order is load-bearing.
 
 ### 16. `src/calculus/limit.cpp` — 288 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (292 LOC now;
+> 2 commits: `028875e2`, `d03c7d9b`). `from_point` still stamps
+> `ProofOrigin::ExactComputation` from `status == Exists && failure == None`
+> at `limit.cpp:58`; `blocking_kind` still invents `FailureKind::NotSupported`
+> at `:129-130`; `limit_multivariate` still returns a bare
+> `FailureKind::NotSupported` at `:249-254` with no typed refusal;
+> `limit_detail_carries_duplicate_literal_invalid_log` still re-checks the
+> `>= 2` threshold at `:176-177`. No `GateReport`/`LimitRefusal`.
+
 **What it does.** Public `limit` face: `apply_point`
 dispatches to `finite_limit` / `symbolic_finite_limit` /
 `infinite_limit`, `from_point` maps `PointResult` to
@@ -761,6 +1001,14 @@ status-based derivation (rejected: P-01). Risk: low.
 **P1 / M.**
 
 ### 17. `src/calculus/limit_detail.hpp` — 124 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (127 LOC now;
+> 1 commit: `028875e2`). `PointResult` still defaults `status` to
+> `LimitStatus::Unknown` and `failure` to `FailureKind::None` at
+> `limit_detail.hpp:58-60`, `used_cancellation` still a bare `bool` at
+> `:61`; `finite_limit`/`symbolic_finite_limit`/`infinite_limit` still
+> take `CanonBudget&` by reference (`:76,95,118`). No `GateReport` and no
+> not-proven sentinel default.
 
 **What it does.** Private header for the real-limit kernel:
 `EvVal`/`EvStatus` exact evaluation, `RatParts`,
@@ -799,6 +1047,16 @@ its proof. Alternatives: keep defaults (rejected: E-05).
 Risk: low. **P1 / S.**
 
 ### 18. `src/calculus/limit_detail.cpp` — 2,810 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (3,270 LOC now;
+> 8 commits since baseline, incl. `b8c00a2a` `exp(±1/x)` fix).
+> `eval_pow` still re-implements the `0^k` matrix at `limit_detail.cpp:111-135`
+> (third copy, with the new non-rational-exponent guard at `:121-124`);
+> `publishable_value` still a `bool` gate at `:1358`; local caps still
+> literals at `:573-574` (`kMaxCancellationRounds = 32`,
+> `kMaxPoleMultiplicity = 64`) and `:1200` (`kMaxSeriesOrder = 8`);
+> `oscillatory` still a syntactic `bool` detector at `:3261`. No
+> `classify_power`, `GateReport`, or `ResourceBudget`.
 
 **What it does.** The limit engine: exact `eval_at`
 (`:159`) over `CanonPoly` (`split_rat`, `:2450`), pole
@@ -844,6 +1102,14 @@ Risk: high — largest limit file, many goldens.
 
 ### 19. `src/calculus/rational_shape.cpp` — 322 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.** Zero commits
+> since baseline; still 322 LOC. `report.origin = ProofOrigin::ExactComputation`
+> still asserted for every `Analyzed` result at `rational_shape.cpp:184`;
+> `RealRootCompleteness` still decided by `residual.size()` / `scan.aborted`
+> heuristic at `:241-254`; `NotARationalRatio` still paired with both
+> `InvalidArgument` (`:164,167,179`) and `NotSupported` (`:173,197,311`);
+> `CanonBudget{65536}` literals still at `:165,309`. No `GateReport`.
+
 **What it does.** `analyze_rational(numerator, denominator,
 variable)` and the single-ratio overload: reduces to lowest
 terms by exact gcd, scans rational roots of `q`
@@ -882,6 +1148,17 @@ not a heuristic. Alternatives: keep enum heuristic
 (rejected: P-02). Risk: low. **P1 / M.**
 
 ### 20. `src/calculus/series.cpp` — 1,462 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (1,524 LOC now;
+> 4 commits since baseline). `kMaxOrder = 64` still at `series.cpp:42`;
+> the `>` vs `>=` boundary mismatch persists (`:664` `order > kMaxOrder`
+> vs `:935` `data.order >= kMaxOrder`), both `FailureKind::ResourceLimit`;
+> `named_refusal` still maps `RefusedDivergent` and `ConvergedConditional`
+> to `NotSupported` at `:1324,1342` (and `RefusedOutOfFamily` to
+> `NotSupported` at `:1475,1482,1491`); the own expansion-point log scan
+> `series_count_literal_invalid_log_fn_nodes` still at `:436-462`
+> (`>= 2` at `:462`). No `BudgetExhausted`/`Divergent`/`NotProven` kinds
+> exist (`failure.hpp:38-43`).
 
 **What it does.** Taylor/Laurent series by repeated public
 `differentiate()` + exact `eval_at` (`derivative_terms`),
@@ -926,6 +1203,15 @@ keep `NotSupported` (rejected: E-01/E-05). Risk: low.
 
 ### 21. `src/calculus/series_extensions.cpp` — 270 LOC
 
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (363 LOC now;
+> 3 commits: `a48c588a`, `cf6b3fac`, `9063dd99`). `order > 64 → ResourceLimit`
+> still a hard-coded literal at `series_extensions.cpp:31`; `radius_unknown()`
+> still returns `FailureKind::NotSupported` at `:173-175`;
+> `multivariate_series` still returns `NotSupported` for non-polynomial
+> input (`:102,119,124`). New since baseline, not a proposal closure:
+> `series_convergence` at `:316` (L-SER-CONV). `flatten_towers` still a
+> `std::function` lambda at `:42-50` — no-proposal note confirmed.
+
 **What it does.** Additive series faces: `asymptotic_series`
 via `x = 1/u` substitution and `series()` (`:22`),
 `multivariate_series` by `canon_polynomial` degree filtering
@@ -964,6 +1250,16 @@ it feeds, and a plain recursive helper would change nothing
 observable — fixing it now would be churn without a defect.
 
 ### 22. `src/calculus/sum_product.cpp` — 1,794 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (3,349 LOC now;
+> 13 commits since baseline). `divergent()` still sets
+> `FailureKind::NotSupported` at `sum_product.cpp:110-113`;
+> `preserved()`/`evaluated()` still convention-set `failure` at `:85-106`;
+> `convergence_analysis` `unknown()` still `NotSupported` at `:2301-2305`;
+> `read_geometric` still duplicated — `GeoRead` reader here at `:299` beside
+> the `GeometricReading` reader in `series.cpp:1084,1155`;
+> `kDirectRangeCap = 64` still a local literal at `sum_product.cpp:12`.
+> No `Divergent`/`NotProven`/`BudgetExhausted` kinds, no `GateReport`.
 
 **What it does.** Closed-form sums and products: Faulhaber
 polynomial sums, geometric / arithmetico-geometric forms,
@@ -1009,6 +1305,21 @@ Alternatives: keep `NotSupported` (rejected: E-01).
 Risk: medium (two readers, one family). **P1 / M.**
 
 ### 23. `src/calculus/vector_ops.cpp` — 562 LOC
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN** (4,603 LOC now;
+> 14 commits since baseline — growth is new capability, not this proposal:
+> Gauss cube `vector_ops.cpp:949`, Stokes disk `:866`, Lagrange
+> `:1160`, KKT `431745e3`). `DiffComponentOutcome` still carries
+> `value + kind + const char* reason + ComponentBlockCause` at `:56-61`;
+> `diff_component` still runs a second diagnostic derivation
+> `differentiate_with_reason(..., Assumptions{}, ...)` at `:84` (now only
+> on the failure path — partial); `hessian_impl` symmetry still a `bool`
+> at `:272` publishing `ReportedUnverified` with string
+> `"hessian_symmetry_unchecked"` at `:287`;
+> `classify_critical_point_impl` still returns `Unverified` for both
+> undecidable derivatives and non-rational minors (`:462,477,484,496`);
+> `normalized_vars` still the identity function at `:37-39`. No
+> `GateReport`-returning single derivation.
 
 **What it does.** Multivariate calculus on `Expression`
 lists: `gradient`, `jacobian`, `hessian` (with Schwarz
@@ -1065,5 +1376,95 @@ double derivation (rejected: drift). Risk: low. **P1 / M.**
 | X-06 pole/oracle property matrix | integrate, limit_detail, integ_detail | P1 | M |
 | E-02 typed refusals | differentiate, continuity, vector_ops, limit | P1 | M |
 | T-05 / E-05 result defaults | continuity, limit, series, rational_shape | P1 | S/M |
+
+### 24. `src/calculus/finite_sum.cpp` — 260 LOC (new since baseline; no original proposal)
+
+> **Revalidação 28/dez/2026 (HEAD `bb67dd42`): NO-PROPOSAL CONFIRMED —
+> new file, not in the original 23-file inventory.** Added `14f44a3f`
+> (L-FS, "somas finitas exatas com certificado"). Current shape:
+> `finite_sum` at `finite_sum.cpp:205` returns `FiniteSumOutcome`
+> (`ClosedExact` / `RefusedOutOfFamily`, `include/symmath/calculus/finite_sum.hpp:21`)
+> with `FailureKind` set by convention (`refused()` / `closed()` at
+> `:17-37`) — i.e. the same E-01/E-02 pattern the proposals above target,
+> but no Before/After, priority or effort was registered for it, so it is
+> not counted among the 26 revalidated proposals. It reuses
+> `expand`/`equivalent`/`substitute` and `poly_canon` (no second arithmetic
+> truth), per its header comment.
+
+## Still-open proposals — consolidated list (28/dez/2026, HEAD `bb67dd42`)
+
+**26 STILL OPEN, 0 IMPLEMENTED, 0 SUPERSEDED/OBSOLETE.** Evidence is the
+per-section marker above; the discriminating checks are: no
+`VerificationReport`/`AttemptResult`/`GateReport`/`CanonicalKey`/`PowerClass`/
+`TrailGuard`/`DefiniteGate`/`ResourceBudget` type exists anywhere in
+`src/`/`include/`, and `FailureKind` still has only 4 values
+(`include/symmath/core/failure.hpp:38-43`).
+
+1. **T-13 PathScopedTrail** — trail still `std::vector<Expression>`
+   (`integ_detail.hpp:31`), linear `expr_equal` scan (`integ_detail.cpp:1192`),
+   copies at `integrate.cpp:1573,1778,1835`.
+2. **S-06 Definite-gate state machine** — chain still in
+   `integrate_definite_impl` (`integrate.cpp:11853`) with `bool&`
+   `algebraic_inconclusive` (`:11898`, `pole_gate_publication` `:11220`).
+3. **X-06 Pole/oracle property matrix** — still named `shc248_*` examples
+   only (`tests/calculus_pole_audit_test.cpp:119,7483`); no seeded generator.
+4. **§1/§2 T-06+E-03/C-01+T-09 — calc_detail oracle** —
+   `bool confirms_antiderivative` (`calc_detail.cpp:266`),
+   `format(a) < format(b)` (`:238`), `pow_domain_real` (`:359`),
+   `CanonBudget{512}` (`:322,416`).
+5. **§3 T-05/T-06+E-02 — continuity** — bare enum from
+   `classify_from_sides` (`continuity.cpp:55`); `Oscillatory` never emitted (`:49`).
+6. **§4 E-03+T-06 — diff_detail.hpp** — `classify_component_block` still
+   2-arg, `Assumptions{}` at `diff_detail.cpp:795`.
+7. **§5 T-06/E-03 — diff_detail.cpp** — `std::optional` `diff_core` (`:610`),
+   separate `classify_node` mirror (`:677`).
+8. **§6 E-02+E-03 — differentiate** — free-text refusal
+   (`differentiate.cpp:194,211`), `FailureKind&` out-params (`:261,330`).
+9. **§7 E-03+S-03 — integ_closure.hpp** — bare `std::optional` return
+   (`integ_closure.hpp:27`).
+10. **§8 C-01/T-03+T-12+T-06 — integ_closure.cpp** — keys still
+    `atom_intern(format(atom))` (`:112`); `kOrbitCap = 8` (`:33`).
+11. **§9 T-10+T-06+E-01 — integ_detail.hpp** — duplicate `quadratic` flag
+    (`:92-93`), `std::optional<int> liate_rank` (`:127`).
+12. **§10 E-03+T-06+T-12 — integ_detail.cpp** — `probe_budget_hit` bool
+    (`:178`), caps `:56-58`, `optional` cascade throughout.
+13. **§11/§12 T-06+E-01 — integ_radical** — `bool radical_forms_equal`
+    (`integ_radical.hpp:33-34`, `integ_radical.cpp:358-383`),
+    `kMaxDenominator = 6` (`:43`).
+14. **§13/§14 T-06+C-02 — integ_trigpow** — `bool power_basis_equal`
+    (`integ_trigpow.hpp:41`, `.cpp:556`); Pythagorean rule still twinned
+    with `src/internal/trig_identities.cpp:87`.
+15. **§15 S-03+E-03+T-13+S-06+T-06 — integrate.cpp** — `row_*` still
+    `std::optional` (`:2732,2921`); `verified_primitive` still `optional`
+    at `:3361`; `kMaxDepth = 16` (`:91`).
+16. **§16 T-06+E-01/E-02 — limit.cpp** — origin asserted from status
+    (`:58`), `blocking_kind` invents `NotSupported` (`:130`),
+    `limit_multivariate` bare refusal (`:249-254`).
+17. **§17 E-05+T-06 — limit_detail.hpp** — `PointResult` defaults
+    `Unknown`/`None` (`:58-60`), `CanonBudget&` by reference (`:76,95,118`).
+18. **§18 T-09+T-06+S-03+T-12 — limit_detail.cpp** — `eval_pow` `0^k`
+    matrix (`:111-135`), `bool publishable_value` (`:1358`), caps `:573-574,1200`.
+19. **§19 T-06+P-02 — rational_shape.cpp** — origin asserted (`:184`),
+    `residual.size()` heuristic (`:241-254`), `CanonBudget{65536}` (`:165`).
+20. **§20 E-01+T-12+T-05 — series.cpp** — `>`/`>=` cap mismatch
+    (`:664` vs `:935`), `NotSupported` for divergent (`:1324`).
+21. **§21 E-01/E-05+T-12 — series_extensions.cpp** — `order > 64`
+    (`:31`), `radius_unknown()` `NotSupported` (`:175`).
+22. **§22 E-01+S-03+C-01 — sum_product.cpp** — `divergent()`
+    `NotSupported` (`:110-113`), duplicated `read_geometric` (`:299`
+    vs `series.cpp:1155`).
+23. **§23 T-06+E-02 — vector_ops.cpp** — `DiffComponentOutcome` 4 channels
+    (`:56-61`), second derivation (`:84`), `bool symmetric` (`:272`).
+
+Cross-cutting findings (1)–(5) in the Scope section remain open for the
+same reasons (see the header box). Capability landings since baseline
+that do **not** close any proposal above: `row_sech`/`row_sech_squared`
+(`integrate.cpp:482,511`), arctan a>b (`7fae3ed3`),
+`row_arcsinh_xn` (`integrate.cpp:2831`, `7534e4a4`),
+`integrate_over_rectangle` (`integrate.cpp:12310`),
+`symbolic_finite_limit` (`limit_detail.cpp:2579`),
+Gauss/Stokes/Lagrange in `vector_ops.cpp` (`:949,866,1160`),
+`finite_sum` (`finite_sum.cpp:205`, §24) and `series_convergence`
+(`series_extensions.cpp:316`).
 
 

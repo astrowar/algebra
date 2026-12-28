@@ -1,4 +1,38 @@
-# Module: `src/solver/` (18 files, 14,961 LOC)
+# Module: `src/solver/` (18 files, 18,399 LOC)
+
+> **Revalidação 28/dez/2026 (HEAD bb67dd42, branch v2, versão 0.5.0)** —
+> Revalidação documental contra a árvore atual (sem builds; só leitura de
+> código e `git log --oneline -- <file>`). A análise original de 27/dez/2026
+> (baseline 0587f932/0b1b0750) está **preservada abaixo sem reescrita**;
+> esta revalidação apenas (a) refresca o inventário/LOC no topo,
+> (b) acrescenta marcadores de status por proposta/concern e (c) anexa a
+> tabela-resumo de revalidação no fim. Veredictos: **IMPLEMENTED**
+> (com commit/evidence), **STILL OPEN** (com `file:line` atual) ou
+> **SUPERSEDED/OBSOLETE** (com motivo).
+>
+> **Resultado: 17 seções com proposta primária (§1–§10, §12–§18): 0
+> IMPLEMENTED, 17 STILL OPEN, 0 SUPERSEDED.** Concerns secundários: 1
+> SUPERSEDED (`half_of`, `root_isolation.cpp`, via 77c5feac →
+> `detail::rat_half`); os demais secundários (E-01/E-04/E-05, T-02/C-02
+> em §8, E-01 em §9, prova em §10) seguem **STILL OPEN**. Capacidades
+> novas desde a baseline (Euler-Cauchy genérico `afa85b2c`, D_ν
+> escalado/simbólico `9063dd99`/`e830ace6`, recorrências ordens 1–3
+> `953d4755`/`b30b1897`, Laplace `cc34f049`) são features, não
+> implementação destas propostas arquiteturais — onde tocaram um
+> concern, o marcador diz isso.
+>
+> **Inventário refrescado (`wc -l src/solver/*`, HEAD bb67dd42):**
+> `algebraic.cpp` 233 · `cardano_detail.cpp` 857 · `cardano_detail.hpp`
+> 198 · `numeric.cpp` 235 · `ode_classify.cpp` 1811 · `ode_common.cpp`
+> 121 · `ode_common.hpp` 90 · `ode_exact.cpp` 4131 · `ode_families.cpp`
+> 1414 · `ode_special.cpp` 2312 · `ode_special.hpp` 24 ·
+> `recurrence.cpp` 1314 · `root_isolation.cpp` 336 · `solve.cpp` 2962 ·
+> `solve_detail.cpp` 1039 · `solve_detail.hpp` 246 · `trig_solve.cpp`
+> 1051 · `trig_solve.hpp` 25 — **total 18 arquivos, 18,399 LOC**
+> (baseline do documento: 14,961 LOC; 12 arquivos tocaram entre
+> 0587f932 e HEAD; 0 commits desde a baseline em `algebraic.cpp`,
+> `cardano_detail.hpp`, `numeric.cpp`, `ode_special.hpp`,
+> `solve_detail.hpp`, `trig_solve.hpp`).
 
 Per-file architectural analysis, documentation only. Every file found by
 `find src/solver -type f | sort` was read completely before its section was
@@ -109,6 +143,15 @@ through `canon_rat_*` and the exact integer-root helpers.
 
 **Proposal T-13 — `AlgebraicWitness` separation (new).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `AlgebraicWitness` em
+> `src/solver/` (grep vazio). `AlgebraicNumber::equals` ainda compara
+> `lower_/upper_` (`algebraic.cpp:129-133`); `kIsolationDepth = 80`
+> (`:17`, usado `:85`) e `kSeparationBudget = 512` (`:208`,
+> `BudgetExhausted` `:229`) intactos; `algebraic_compare` ainda refina
+> cópias `working_left/right` (`:206-226`); `to_expression` ainda
+> assume líder 1 por comentário (`:119-127`). 0 commits em
+> `algebraic.cpp` desde 0587f932.
+
 ```cpp
 // BEFORE — algebraic.cpp:129-133 (identity includes the witness)
 bool AlgebraicNumber::equals(const AlgebraicNumber& other) const {
@@ -172,6 +215,14 @@ even quartics and the squarefree radical handling in `signed_sqrt` callers.
 
 **Proposal C-04 — sort-before-`unique` / `DistinctSet` (reused, P0).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Os três sites continuam
+> com `std::unique` sem sort prévio: `cardano_detail.cpp:506`
+> (`even_quartic_roots`), `:559` (`shift_roots`), `:580`
+> (`ferrari_from_resolvent_root`); só `cubic_multiple_roots` ordena
+> antes (`:390-391`). Sem `DistinctSet`/`CanonicalKey` em
+> `src/solver/` (grep vazio). 3 commits desde a baseline
+> (604ed856, 6ebb9f7e, 277e1c1a) — nenhum tocou estes sites.
+
 ```cpp
 // BEFORE — cardano_detail.cpp:506 (and :559, :580)
 out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -196,7 +247,14 @@ return out.values();                         // sorted by CanonicalKey, determin
   `DistinctSet` permutation property (X-01).
 - Priority: P0. Effort: S.
 
-Secondary: migrate `even_quartic_roots` to an `AttemptResult` (E-03) carrying
+> **Revalidação 28/dez/2026 — STILL OPEN (secundário).**
+> `even_quartic_roots` ainda `std::optional<std::vector<Expression>>`
+> (`cardano_detail.cpp:491-510`): `nullopt` para não-even, `y` complexo
+> não tratável (`append_complex_y_roots`, `:466-488`) e sinal
+> desconhecido sob `real_only`; `append_y_roots` ainda retorna `bool`
+> (`:427`). Sem `AttemptResult`/`GateReport` em `src/solver/`.
+>
+> Secondary: migrate `even_quartic_roots` to an `AttemptResult` (E-03) carrying
 `GateReport` (T-06) distinguishing shape / sign-unknown / complex-`y`
 failure — P1, M, under T-01/T-06; not a separate ID.
 
@@ -231,6 +289,16 @@ map) and documents the soundness claims behind `PolyStructure` in detail.
   `Capped` was a divisor-scan cap or a factor-search cap.
 
 **Proposal T-07 — `DeflationAttempt` RAII owner (reused, P0).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `DeflationAttempt`
+> (grep vazio). `RationalTriedSet` ainda
+> `flat_ordered_map<Rational, Rational>` (`cardano_detail.hpp:33`) e
+> `probe_rational_root` ainda toma `const RationalTriedSet& tried`
+> (`cardano_detail.hpp:50-52`); `find_roots` ainda escopa `tried`
+> dentro do laço (`solve.cpp:468-469`, correto) e
+> `certify_polynomial_structure` ainda declara `tried` fora do laço
+> (`cardano_detail.cpp:719-721`). `cardano_detail.hpp`: 0 commits
+> desde a baseline.
 
 ```cpp
 // BEFORE — cardano_detail.hpp:44-46 / callers manage `tried` lifetime by hand
@@ -295,6 +363,16 @@ Failure travels in additive `failure` / `status` / `bound` fields on
 
 **Proposal T-14 — `NumericProjection` (new).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `NumericProjection`
+> (grep vazio). Discarte silencioso de complexos intacto em
+> `numeric.cpp:153-155` (`purely_real` + `continue`, sem contador);
+> agregação first-failure em `:149`
+> (`aggregate == FailureKind::None`); `NoBracket` →
+> `FailureKind::InvalidArgument` (`:185-188`) e `NotSampleable` →
+> `NotSupported` (`:179-184`); `interval_of` default em `:44-54` e
+> `definite_integral` default `absent` em `:196-220`. `numeric.cpp`:
+> 0 commits desde a baseline.
+
 ```cpp
 // BEFORE — numeric.cpp:153-155 (witnesses vanish without a trace)
 const bool purely_real = root.im.value.is_zero() && root.im.error.is_zero() &&
@@ -326,7 +404,11 @@ NumericProjection project_real_only(const RootsResult& swept);   // pure, testab
   is one producer at a time.
 - Priority: P1. Effort: M.
 
-Secondary: E-04 (split numeric `Halt` values) and E-05 (non-`NotSupported`
+> **Revalidação 28/dez/2026 — STILL OPEN (secundários E-04/E-05).**
+> Sem split de `Halt` nem defaults `NotSupported` em `numeric.cpp`
+> (mesmas evidências de `:44-54`, `:179-188`, `:196-220` acima).
+>
+> Secondary: E-04 (split numeric `Halt` values) and E-05 (non-`NotSupported`
 defaults) apply here and are tracked in the registry.
 
 ### 5. `src/solver/ode_classify.cpp`
@@ -364,6 +446,16 @@ labels.
   `all_rational` alone.
 
 **Proposal S-06 — classification decision value (new).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `ClassificationDecision`
+> (grep vazio). Detectores ainda tomam `OdeClassificationResult& out`
+> e setam `out.ok = true` + `out.reason` separadamente —
+> `decide_ode_class_direct` `ode_classify.cpp:842`,
+> `decide_ode_class_cauchy_euler` `:1014`, `decide_ode_class` `:1027`
+> (e ~20 sites de `out.ok = true`, ex. `:861`, `:883`, `:946`, `:1066`).
+> A novidade desde a baseline é só a capacidade: detector Euler
+> generalizado (`:899-948`) via `try_normalize_euler_coeffs`
+> (`afa85b2c`) — a forma `out&` foi preservada.
 
 ```cpp
 // BEFORE — ode_classify.cpp:879-916 (mutation + redundant flag)
@@ -427,6 +519,15 @@ ClassificationDecision decide_ode_class(const OdeTermCollection&, const Expressi
 
 **Proposal C-05 — single residual-zero oracle (new).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `prove_zero`/
+> `ZeroProof`/`GateReport` em `src/solver/` (grep vazio).
+> `residual_zero_basic` ainda `bool` de 2 estratégias sem domínio
+> (`ode_common.cpp:33-37`); `nth_derivative` ainda sem orçamento
+> (`:15-19`); `collect_ids` ainda out-param com `std::find` linear
+> (`:42-46`). A única adição compartilhada desde a baseline é o
+> `try_normalize_euler_coeffs` (`ode_common.cpp:44-`, `afa85b2c`) —
+> normalização Euler, não oráculo de zero unificado.
+
 ```cpp
 // BEFORE — ode_common.cpp:29-34 (two strategies, no domain, no gate record)
 bool residual_zero_basic(const Expression& candidate) {
@@ -482,6 +583,15 @@ deterministic-freshness contracts. Bodies live in `ode_common.cpp`.
   "resolved but not Closed" must re-inspect `IntegrationResult` itself.
 
 **Proposal C-05 (header part; same ID as §6).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN (mesma proposta de §6).**
+> `ode_common.hpp:48-53` ainda declara só
+> `bool residual_zero_basic(const Expression& candidate)` — sem
+> `Assumptions`, sem `prove_zero`. `collect_ids` out-param em
+> `:55-60` e `fresh_constants` em `:62-68` intactos; o duplicado
+> `fresh_constant_pair` segue em `ode_families.cpp:225` (ver §9).
+> Único acréscimo: `EulerCoeffNormalization`/`try_normalize_euler_coeffs`
+> (`ode_common.hpp:70-90`, `afa85b2c`).
 
 ```cpp
 // BEFORE — ode_common.hpp:48-53
@@ -549,6 +659,18 @@ module (3,435 LOC).
 
 **Proposal T-11 + T-06 + S-02 — `OdeBasis` and publish as a value (reused).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `OdeBasis`/
+> `PublishResult` (grep vazio). `publish_basis` ainda `bool` mutando
+> `SymbolicOdeResult&` e limpando `result.family` (`ode_exact.cpp:1879-1892`);
+> `binomial_basis` ainda retorna `basis`/`proofs` paralelos com
+> `basis.size() == proofs.size()` conferido ao fim (`:1908-1950`);
+> `characteristic_basis` ainda usa `processed_roots` linear
+> (`:1514-1557`) e `euler_characteristic_basis` ainda duplica o
+> pareamento sem dedup de ocorrência (`:2726-2770`, `consumed` bool).
+> `cardano_residual_is_zero` ainda ordena por `format()`
+> (`:1769-1770`). `FailureKind::ResourceLimit`: 17 ocorrências em
+> `ode_exact.cpp` (mesma contagem da baseline; `NotProven`: 0).
+
 ```cpp
 // BEFORE — ode_exact.cpp:1791-1806
 bool publish_basis(const OdeSpec& spec, const Expression& family,
@@ -594,7 +716,14 @@ PublishResult<VerifiedFamily> publish_basis(const OdeSpec&, const OdeBasis&,
   layouts unchanged.
 - Priority: P1. Effort: L.
 
-Secondary: T-02 `RootSet` for `characteristic_basis` consumers (P0) and
+> **Revalidação 28/dez/2026 — STILL OPEN (secundários T-02/C-02).**
+> Sem `RootSet`/`ClosedFormRoot` (grep vazio); o dedup de
+> `characteristic_basis` (`ode_exact.cpp:1528-1536`) não se generalizou
+> para `euler_characteristic_basis` (`:2726-`); a chave por `format()`
+> de `cardano_residual_is_zero` (`:1769-1770`) segue local a esse
+> checker.
+>
+> Secondary: T-02 `RootSet` for `characteristic_basis` consumers (P0) and
 C-02 extraction of the radical key from `cardano_residual_is_zero` (P1) are
 tracked here; neither needs a new ID.
 
@@ -629,7 +758,17 @@ name tables and `ode_family_of_class` / `ode_family_support_status`.
   disagree.
 
 **Proposal C-01 + C-05 — single-owner helpers (reused; fresh-constant
-deletion is a mechanical cleanup under the same ownership rule).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem
+> `prove_zero`/`fresh_constants`-único: `bool residual_zero`
+> (wrapper de `residual_zero_basic`) segue em
+> `ode_families.cpp:200` e `fresh_constant_pair` (out-param
+> `Identifier&`) em `:225-244`, com call sites `:321` e `:1333`.
+> `ode_common::fresh_constants` continua o único usado por
+> `ode_exact.cpp`/`ode_special.cpp`. (Detalhe E-01: ver marcador
+> secundário abaixo — `ResourceLimit` subiu de 14 para 17.)
+>
+> deletion is a mechanical cleanup under the same ownership rule).**
 
 ```cpp
 // BEFORE — ode_families.cpp:222-239 (second generator, out-param shape)
@@ -666,7 +805,18 @@ if (!prove_zero(candidate).proven()) { /* GateReport says which gate */ }   // C
   loop is copied faithfully.
 - Priority: P1. Effort: S.
 
-Secondary: E-01 migration of the fourteen `ResourceLimit` proof-failure
+> **Revalidação 28/dez/2026 — STILL OPEN.** O wrapper
+> `bool residual_zero(const Expression&) { return residual_zero_basic(candidate); }`
+> segue em `ode_families.cpp:200` e `fresh_constant_pair` (out-param
+> `Identifier&`) em `:225-244`, com call sites `:321` e `:1333`;
+> `ode_common::fresh_constants` continua o único usado por
+> `ode_exact.cpp`/`ode_special.cpp`. Contagem de `ResourceLimit`
+> **subiu de 14 para 17** em `ode_families.cpp` (ex.
+> `:297`, `:315`, `:409`, `:514`, `:603`, `:617`) — ainda para
+> "prova não fechou" (E-01), não orçamento. Laplace ordens 1–2
+> (`cc34f049`) é capacidade nova, não migração de helpers.
+>
+> Secondary: E-01 migration of the fourteen `ResourceLimit` proof-failure
 sites to `NotProven` belongs to the same batch as §8.
 
 ### 10. `src/solver/ode_special.cpp`
@@ -704,6 +854,17 @@ is gated by the residual audit in both layers.
   "shape matched, proof failed" from "no shape".
 
 **Proposal T-08 (registry pattern, reused) + C-05 (proof oracle).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** `SpecialRule` ainda sem
+> campo `kind` (`ode_special.cpp:72-80`); os três switches seguem:
+> `rule_index_of` `:84-`, `kind_at` `:180-`, `family_token` `:195-`.
+> `proof_zero` ainda `bool` (`:1064-1084`, `PROOF_ZERO_EXTRA_ROUNDS = 3`
+> em `:1056`); `AuditState` ainda mutável com `ok`/`budget`
+> (`:894-901`); `solve_airy_layer` ainda
+> `std::pair<SymbolicOdeResult, bool>` (`:2176`). D_ν novo
+> (`9063dd99` escalado, `e830ace6` ν simbólico) foi mantido
+> **separado** de `RULE_TABLE` (`:304` "SEPARADAS de RULE_TABLE") e
+> usa a mesma forma `pair<…, bool>` — alargou, não resolveu.
 
 ```cpp
 // BEFORE — ode_special.cpp:100-115, :165-182 (three switches, one table)
@@ -755,7 +916,16 @@ lives in `include/symmath/solver/ode_exact.hpp`.
   `FailureKind`", which is true but coarse; the finer distinction is
   internal to the `.cpp` (`solve_airy_layer`'s `bool`).
 
-**No proposal for this header alone.** The boundary is by-value, single
+**No proposal for this header alone.**
+
+> **Revalidação 28/dez/2026 — STILL OPEN (sem proposta própria).**
+> `ode_special.hpp` inalterado (24 linhas, 0 commits desde a
+> baseline); `solve_special_ode` ainda só retorna
+> `SymbolicOdeResult`. A distinção shape-vs-prova segue interna:
+> `solve_airy_layer` `ode_special.cpp:2176` retorna
+> `std::pair<SymbolicOdeResult, bool>` (shape), com
+> `ResourceLimit` (`:2224`) quando casou mas a prova falhou, vs
+> `InvalidArgument` quando não casou. The boundary is by-value, single
 function, additive-only, and its only defect (shape-vs-proof
 indistinguishability) is an internal `.cpp` concern already covered by the
 §10 proposal and by E-01/E-03: if `solve_airy_layer`'s internal `bool`
@@ -796,6 +966,16 @@ path handles discriminants that are positive non-squares in `Q(√D)`.
   (`:67-73`) is linear repeated multiplication with no cap. T-12 applies.
 
 **Proposal T-16 — `QuadraticField<Q(√D)>` (new).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem classe `QuadraticField`
+> (grep vazio). `QuadElem {u, v}` ainda par livre (`recurrence.cpp:369-372`)
+> e `quad_add/sub/mul/div` ainda threadam `const Rational& d`
+> (`:373-389`). `solve_quadratic_irrational` segue em `:396-`;
+> as ordens 1–3 novas (`953d4755`, `b30b1897`;
+> `solve_order3_complex_residual` `:808-`) **reutilizam** as mesmas
+> funções livres — alargaram o alcance, não encapsularam o campo.
+> `kVerifyTerms = 12` (`:53`), `kMaxPeriodSearch = 64` (`:58`) e
+> `rational_pow` iterativo sem teto (`:80-83`) intactos.
 
 ```cpp
 // BEFORE — recurrence.cpp:143-161 (discriminant threaded through every op)
@@ -861,6 +1041,15 @@ in increasing order with completeness by construction.
   halfway through a bisection would corrupt the interval without a trace.
 
 **Proposal T-12 + E-03 — `ResourceBudget` and `AttemptResult` for the
+
+> **Revalidação 28/dez/2026 — STILL OPEN (exceto `half_of`, ver
+> abaixo).** `class Isolator` ainda com `chain_ready`/
+> `budget_exhausted` mutáveis (`root_isolation.cpp:94-`, `:200-273`);
+> `count_checked` ainda `nullopt` para orçamento e cadeia inválida
+> indistintos (`:230-`); 6 ocorrências de
+> `FailureKind::ResourceLimit` em `run()`/`isolate_real_roots`
+> (`:116`, `:137`, `:146`, `:149`, `:300`, `:330`). Sem
+> `SturmBudget`/`SturmAttempt`/`AttemptResult` (grep vazio).
 isolator (reused).**
 
 ```cpp
@@ -899,6 +1088,14 @@ AttemptResult<IsolatedRealRoot> isolate_node(const SturmNode&, SturmAttempt&);  
   the module, so the refactor must be purely structural (X-01 deflation
   and Sturm-count properties guard it).
 - Priority: P1. Effort: M.
+
+> **Revalidação 28/dez/2026 — SUPERSEDED/OBSOLETE (concern `half_of` apenas).**
+> `half_of` foi removido em `77c5feac` (consolidação da
+> arbitragem A.1–A.16): o ponto médio agora usa o dono único
+> `detail::rat_half` (`root_isolation.cpp:161`, include em `:28`).
+> O concern de "fallback defensivo silencioso" não existe mais;
+> os demais concerns de §13 (flag state, `ResourceLimit` único)
+> seguem STILL OPEN — ver marcador da proposta acima.
 
 ### 14. `src/solver/solve.cpp`
 
@@ -941,6 +1138,16 @@ square systems, and the public projections (`solve_values`,
   fallback (`:2235-2240`).
 
 **Proposal S-03 + T-02 — strategy chain with a dispatch record (reused).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `DispatchRecord`/
+> `RootSet`/`RootFinding2` (grep vazio). `stuck_dispatch` ainda
+> ramificação aninhada por policy/domain (`solve.cpp:369-430`),
+> `ordered_merge` ainda dedup dual por `std::find`/`compare_root_of_families`
+> (`:201-235`), `solve_single_unknown` ainda cadeia de
+> `std::optional<SolutionSet>` com fallthrough silencioso (`:2248-`),
+> `verified_partial_roots` ainda lista fechada de candidatos
+> (`:2206-2237`). `RootFinding::partial` segue o único sinal de
+> completude (`solve_detail.hpp:31-38`).
 
 ```cpp
 // BEFORE — solve.cpp:348-412 (nested policy branches, no record of what ran)
@@ -1015,7 +1222,21 @@ normalization/comparison, and residue checks by Horner.
   with a linear dedup callback.
 
 **Proposal T-04 + T-12 — invariant `Polynomial` wrapper and typed caps
-(reused).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem wrapper
+> `Polynomial` nem `ResourceBudget` (grep vazio). Tetos ainda
+> literais e espalhados: `k_max_power_exponent = 64`
+> (`solve_detail.cpp:203`), `degree > 1024` (`:796`),
+> `kDegreeSaturation = 100000` (`:816`),
+> `kMaxRationalDenominators = 64` (`:884`), `CanonBudget{4096}` em
+> 4 sites (`:610`, `:726`, `:872`, `:921`). Os três leitores
+> quadráticos seguem (`read_x_term` `:160`, `read_poly_monomials`
+> `:205/273`, `cased_quadratic_roots` `:709`), e
+> `collect_denominator_bases` foi renomeado para
+> `collect_denominator_pow_bases` (`:884-`) — dedup global linear
+> por `std::find` intacto.
+>
+> (reused).**
 
 ```cpp
 // BEFORE — solve_detail.cpp:930-955 (degree check is a convention, budget is a literal)
@@ -1077,6 +1298,13 @@ struct.
   plus a `zero_denominator` flag — three absence encodings in one struct.
 
 **Proposal T-01 + T-02 + T-04 — typed root finding (reused).**
+
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `ClosedFormRoot`/
+> `RootSet` (grep vazio). `DensePoly` alias sem invariante
+> (`solve_detail.hpp:28`) e `RootFinding { roots; failure; bool partial; }`
+> (`:31-38`) inalterados; `RationalEquationForm` (`:122-135`) segue
+> com `std::optional<DensePoly>` + vazio==zero + `zero_denominator`.
+> `solve_detail.hpp`: 0 commits desde a baseline.
 
 ```cpp
 // BEFORE — solve_detail.hpp:28-39
@@ -1143,6 +1371,14 @@ and a completeness status.
 
 **Proposal T-15 — `TrigCompleteness` proof carrier (new).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** Sem `TrigCompleteness`
+> (grep vazio). `gated_family` foi renomeado para
+> `gated_rational_family` (`trig_solve.cpp:205-214`) mas o status
+> segue proxy de spelling: `value.type() == Rational ? Complete :
+> BranchLimited`. `split_trig_difference` ainda out-params
+> (`:109-`), `family_parameter` ainda só prova `{"k", "n"}`
+> (`:181-`) — sem carrier de prova.
+
 ```cpp
 // BEFORE — trig_solve.cpp:197-215 (status from the spelling of `value`)
 SolutionSet gated_family(..., const Expression& value, ...) {
@@ -1203,6 +1439,14 @@ completeness proof. It is consumed only by `solve.cpp`'s `refusal_solution`.
 
 **Proposal E-02 — typed refusal at the trig boundary (reused).**
 
+> **Revalidação 28/dez/2026 — STILL OPEN.** `trig_family_solution`
+> ainda `std::optional<SolutionSet>` com default
+> `SolveDomain domain = SolveDomain::Complex` (`trig_solve.hpp:20-24`);
+> sem `TrigFamilyResult`. O único caller (`solve.cpp:2184`) hoje
+> passa `options.domain` explicitamente, mas a assinatura — e o
+> `nullopt` que apaga o motivo da recusa — não mudou.
+> `trig_solve.hpp`: 0 commits desde a baseline.
+
 ```cpp
 // BEFORE — trig_solve.hpp:20-24
 std::optional<SolutionSet> trig_family_solution(const Expression& difference,
@@ -1253,5 +1497,43 @@ TrigFamilyResult trig_family_solution(const Expression& difference,
 - Files left unread: none.
 - No production or test code was modified; only this module doc and the
   tracker fragment were written.
+
+## Revalidação 28/dez/2026 (HEAD bb67dd42) — resumo
+
+Verificação só por leitura de código e `git log --oneline -- <file>`
+(nenhum build, nenhum código fonte/teste alterado). Prioridades e
+efforts são as da análise original — não foram reestimados.
+
+| § | Arquivo | Proposta(s) | Veredito | Evidência atual (HEAD bb67dd42) |
+|---|---|---|---|---|
+| 1 | `algebraic.cpp` | T-13 | **STILL OPEN** | `equals` com `lower_/upper_` `:129-133`; `kIsolationDepth` `:17`; 0 commits desde 0587f932 |
+| 2 | `cardano_detail.cpp` | C-04; E-03 (sec.) | **STILL OPEN** | `std::unique` sem sort `:506`, `:559`, `:580`; `even_quartic_roots` `nullopt` `:491-510` |
+| 3 | `cardano_detail.hpp` | T-07 | **STILL OPEN** | `RationalTriedSet` self-map `:33`; `probe_rational_root(..., tried, ...)` `:50-52`; `tried` fora do laço `cardano_detail.cpp:719` |
+| 4 | `numeric.cpp` | T-14; E-04/E-05 (sec.) | **STILL OPEN** | `purely_real`/`continue` `:153-155`; first-failure `:149`; `NoBracket`→`InvalidArgument` `:185-188`; 0 commits |
+| 5 | `ode_classify.cpp` | S-06 | **STILL OPEN** | `decide_ode_class` `out&` `:1027`; `out.ok = true` `:861`/`:883`/`:946`…; Euler genérico `afa85b2c` manteve `out&` |
+| 6 | `ode_common.cpp` | C-05 | **STILL OPEN** | `residual_zero_basic` `bool` `:33-37`; sem `prove_zero` (grep vazio) |
+| 7 | `ode_common.hpp` | C-05 (header) | **STILL OPEN** | só `bool residual_zero_basic` `:48-53` |
+| 8 | `ode_exact.cpp` | T-11/T-06/S-02; T-02/C-02 (sec.) | **STILL OPEN** | `publish_basis` `bool` `:1879-1892`; `binomial_basis` vetores paralelos `:1908-1950`; `format()` key `:1769-1770`; `ResourceLimit` ×17 |
+| 9 | `ode_families.cpp` | C-01/C-05; E-01 (sec.) | **STILL OPEN** | `residual_zero` `:200`; `fresh_constant_pair` `:225-244`; `ResourceLimit` ×17 (era 14) |
+| 10 | `ode_special.cpp` | T-08/C-05 | **STILL OPEN** | `rule_index_of` `:84`, `kind_at` `:180`, `family_token` `:195`; `proof_zero` `bool` `:1064`; D_ν separado de `RULE_TABLE` (`:304`) |
+| 11 | `ode_special.hpp` | — (nenhuma) | **STILL OPEN** (concern) | header inalterado (24 linhas, 0 commits); `solve_airy_layer` `pair<…, bool>` `ode_special.cpp:2176` |
+| 12 | `recurrence.cpp` | T-16 | **STILL OPEN** | `QuadElem` livre `:369-372`, `quad_*` threadando `d` `:373-389`; ordens 1–3 (`953d4755`/`b30b1897`) reutilizam as funções livres |
+| 13 | `root_isolation.cpp` | T-12/E-03 | **STILL OPEN** (exc. `half_of`) | `chain_ready`/`budget_exhausted` `:200-273`; `ResourceLimit` ×6; **`half_of` SUPERSEDED** — removido em `77c5feac`, agora `detail::rat_half` `:161` |
+| 14 | `solve.cpp` | S-03/T-02 | **STILL OPEN** | `stuck_dispatch` `:369-430`; `ordered_merge` `:201-235`; `RootFinding::partial` `solve_detail.hpp:31-38` |
+| 15 | `solve_detail.cpp` | T-04/T-12 | **STILL OPEN** | `degree > 1024` `:796`; `CanonBudget{4096}` ×4 (`:610`/`:726`/`:872`/`:921`); dedup linear em `collect_denominator_pow_bases` |
+| 16 | `solve_detail.hpp` | T-01/T-02/T-04 | **STILL OPEN** | `DensePoly` alias `:28`; `RootFinding` `bool partial` `:31-38`; 0 commits |
+| 17 | `trig_solve.cpp` | T-15 | **STILL OPEN** | `gated_rational_family` (ex-`gated_family`) proxy `Rational ? Complete : BranchLimited` `:205-214` |
+| 18 | `trig_solve.hpp` | E-02 | **STILL OPEN** | `std::optional<SolutionSet>` + default `Complex` `:20-24`; 0 commits |
+
+**Contagem:** propostas primárias revalidadas: **17** (§1–§10, §12–§18).
+**IMPLEMENTED: 0 · STILL OPEN: 17 · SUPERSEDED: 0** (propostas primárias).
+Concerns secundários: 1 SUPERSEDED (`half_of`, §13), demais STILL OPEN.
+A contagem de `ResourceLimit` por arquivo atualizou-se: `ode_exact.cpp`
+17 (igual), `ode_families.cpp` 17 (era 14), `root_isolation.cpp` 6
+(igual), `ode_special.cpp` 4 — `BudgetExhausted`/`NotProven`: 0 em todo
+`src/solver/`. Os "recent fixes" citados no cabeçalho original seguem
+válidos: `tried` por-polinômio em `solve.cpp:468`, dedup de
+`characteristic_basis` em `ode_exact.cpp:1514-1557`, `append_complex_y_roots`
+em `cardano_detail.cpp:466-488`.
 
 

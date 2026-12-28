@@ -1,11 +1,92 @@
 # Module: `src/numeric/` — per-file architectural analysis
 
+## Revalidação 28/dez/2026 (HEAD bb67dd42)
+
+> **Status note — appended 28/dez/2026, append-only.** The analysis below is
+> the original 27/dez/2026 document against baseline `0587f932`/`0b1b0750`
+> and is **not rewritten**; this note and the per-proposal status blocks
+> added under each `### Proposal — …` heading record only what changed by
+> HEAD `bb67dd42` (branch `v2`, version `0.5.0`, `CMakeLists.txt:17`).
+> Method: documentation only — every claim below was verified by reading
+> the current files, `grep`, and `git log --oneline -- <file>`; no builds,
+> no source or test changes, no commit/push. Range revalidated:
+> `0b1b0750..bb67dd42` (92 commits), including the 19 implementation
+> batches and the 17-arbitration consolidation `77c5feac`.
+>
+> **Verdict counts (11 concrete proposals, one per §1–§11): 0
+> IMPLEMENTED, 11 STILL OPEN, 0 SUPERSEDED/OBSOLETE as whole proposals.**
+> Several *sub-items* did land and are credited individually below; none
+> completes its parent proposal. In particular, the global blocker for
+> §1/§4/§5/§7/§8/§9/§11 is still missing: `FailureKind` in
+> `include/symmath/core/failure.hpp:38-43` still has exactly four values
+> (`None`, `NotSupported`, `InvalidArgument`, `ResourceLimit`) — no
+> `BudgetExhausted`, `NotProven` or `SingularityEncountered` (E-01/E-07),
+> and no `NumericConvergenceProof`/`TrackedValue`/`BindingSet`/
+> `QuadratureAttempt`/`SparsePoly` type exists anywhere in `src/` or
+> `include/` (grep, 28/dez).
+>
+> **Implemented sub-items (not whole proposals).** `results_from_roots_all`
+> — `77c5feac`, `src/numeric/result.cpp:82-95` (all roots; §7 only).
+> `erfi` to `|x| <= 10` with corrected recurrence — `7534e4a4`,
+> `src/numeric/num_detail.cpp:58-95` (`erfi_taylor`, tail bound, ~192
+> terms at `|x|=10`), wired at `:319-324`; the old `|x| <= 3`/60-term
+> version is gone. BDF1/BDF2/BDF3, Rosenbrock, BVP shooting and
+> fixed-step WhenEvent — `6a64218a`, `9063dd99`, `953d4755`/`1996208f`,
+> `431745e3`, `cdc6df01`, `0e17a6fb` respectively, all in
+> `src/numeric/ode.cpp` (not in `ode_advanced.cpp`, which is unchanged —
+> §4 premise partially superseded, E-02 proposal still open).
+> `digitize_fn` gained `ArcSinh`/`ArcCosh` (`7534e4a4`) and its stdlib
+> table keeps the `static_assert(… == 28)` at `num_detail.cpp:303`;
+> `fn_notable_value` delegates to the canonical `internal::fn_spec`
+> catalog (pre-baseline `e2cb2a38`) and `rational_of_double`
+> (`num_detail.cpp:1640-1652`) derives caps from `machine_precision`
+> (pre-baseline `e05cb12e`). These mitigate §2 concerns; they are not the
+> C-07 dispatch tables or the single Bernoulli table.
+>
+> **Refreshed inventory at HEAD `bb67dd42`** (`wc -l`, `find src/numeric
+> -type f | sort` — still **11 files**; the per-§ LOC figures below are
+> the as-written 27/dez values and are superseded by this table):
+>
+> | File | LOC (28/dez) | Last touch |
+> |---|---|---|
+> | `src/numeric/integrate.cpp` | 1,393 | `277e1c1a` (27/dez) |
+> | `src/numeric/num_detail.cpp` | 1,667 | `7534e4a4` |
+> | `src/numeric/num_detail.hpp` | 157 | `140ac694` (27/dez) |
+> | `src/numeric/ode_advanced.cpp` | 200 | `8825d31d` (25/dez) |
+> | `src/numeric/ode.cpp` | 2,583 | `431745e3` |
+> | `src/numeric/optimize.cpp` | 755 | `431745e3` |
+> | `src/numeric/result.cpp` | 153 | `77c5feac` |
+> | `src/numeric/roots.cpp` | 1,098 | `90ee5447` (27/dez) |
+> | `src/numeric/sum.cpp` | 566 | `afa85b2c` (27/dez) |
+> | `src/numeric/transcendent.cpp` | 1,629 | `7534e4a4` |
+> | `src/numeric/value.cpp` | 121 | `00ff144b` (26/dez) |
+> | **Total** | **10,322** | |
+>
+> Public headers `include/symmath/numeric/` are now 1,381 LOC in total
+> (`ode_advanced.hpp` 222, `ode.hpp` 242, `optimize.hpp` 176,
+> `result.hpp` 141, `roots.hpp` 123, `transcendent.hpp` 159,
+> `value.hpp` 159, `integrate.hpp` 82, `sum.hpp` 77).
+>
+> **Per-proposal verdicts** (detail and `file:line` evidence under each
+> proposal): §1 S-11 — STILL OPEN; §2 C-07/Bernoulli — STILL OPEN;
+> §3 T-25 — STILL OPEN; §4 E-02 — STILL OPEN (premise partially
+> superseded: backends in `ode.cpp`, stubs unchanged); §5 P-06/E-01/E-07
+> (ode) — STILL OPEN; §6 T-24 — STILL OPEN; §7 proof-bridge — STILL
+> OPEN (sub-item `results_from_roots_all` IMPLEMENTED); §8 T-04/P-06 —
+> STILL OPEN; §9 P-06 — STILL OPEN; §10 T-24 — STILL OPEN; §11
+> E-01/E-05 — STILL OPEN. The cross-cutting findings (proof-as-bool,
+> failure kinds invented at the boundary, three family/subtype switches,
+> exact/double tracks glued by bools, `long long&` budgets) are likewise
+> all still present; see the per-§ blocks.
+
 ## Scope and method
 
 Documentation only. No production or test code was modified; pre-existing
 working-tree modifications (captured with `git status --short` first) were
 preserved untouched. Inventory: `find src/numeric -type f | sort` yields
-**11 files, 7,600 LOC**, all read completely in 200-line chunks where needed.
+**11 files, 7,600 LOC** (as written 27/dez; refreshed to **10,322 LOC**
+  in the Revalidação note above), all read completely in 200-line chunks
+  where needed.
 Public headers under `include/symmath/numeric/` were consulted only to ground
 boundary claims (result-struct defaults, `Approximation`, `trustworthy()`); the
 tracker contains exactly the 11 `src/` files. Proposal IDs are reused from
@@ -133,6 +214,20 @@ empty refusal.
   the dimension cap.
 
 ### Proposal — S-11 `QuadratureAttempt` + E-04/E-07 halt split (P1, M)
+
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> `status_to_halt` is verbatim at `integrate.cpp:734-750` (default →
+> `Halt::Budget`, comment `subclasse de recurso` at `:749`); `classify`
+> still maps `Diverged`/`Singularity` → `InvalidArgument` at `:253-260`;
+> no `QuadratureAttempt`, `Halt::GoalNotReached` or `merge_halt` exists
+> (`Halt` still 5 values at `:113`, `QuadKernel` at `:115`, mass guard
+> downgrading to `ResourceLimit` at `:508-518`). Partial mitigation only:
+> `worse_halt`/`halt_rank` (`:717-731`, pre-baseline `f59f2a60`) make
+> severity ranking explicit, but `run_dimension` still merges only
+> `if (state.halt == Halt::Ok)` at `:1009-1012`. File last touched by
+> `277e1c1a` (27/dez, rename `digitize_bound` →
+> `digitize_approximate_bound` only). Caps still literals: `:78-88`,
+> `MAX_ITERATED_DIMS = 8` at `:709`.
 
 **Before** — `src/numeric/integrate.cpp:732-747` and `:246-268`:
 
@@ -263,6 +358,22 @@ in Q(i). Digitization policy (caps, `effective_digits`,
 
 ### Proposal — C-07 dispatch table + single Bernoulli table (P1, M)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> No dispatch tables: `eval_node` switch at `num_detail.cpp:1163`,
+> `sample_node` at `:1337`, `gauss_lit` at `:1512` (depth cap `8` still
+> a literal, e.g. `:1519-1525`). Bernoulli table **grew** from 5 to
+> **6** local copies: `:137`, `:426`, `:472`, `:520`, `:579`, `:690`
+> (sizes 8, 8, 8, 8, 12, 12). Absence-semantics divergence unchanged:
+> `eval_node` returns `nullopt` for `Approximate`/`Complex`/`Constant`
+> (`:1202-1206`, `Constant` at `:1213`), `sample_node` returns the payload
+> for `Approximate` (`:1340`) and `nullopt` for `Complex` (`:1342`); `rational_of_double`
+> still truncates then `llround`s (`:1649-1652`, caps only partially
+> derived from `machine_precision`). Implemented separately, not this
+> proposal: `erfi` to `|x| <= 10` with corrected recurrence —
+> `7534e4a4`, `erfi_taylor` at `:58-95`, dispatch at `:319-324`
+> (tests `tests/transcendent_test.cpp:672-734`); `digitize_fn`
+> `ArcSinh`/`ArcCosh` + stdlib `static_assert` at `:303`.
+
 **Before** — `src/numeric/num_detail.cpp:80` and `:825` (representative):
 
 ```cpp
@@ -367,6 +478,16 @@ Private header (not public API) declaring the helpers §2 implements:
 
 ### Proposal — T-25 `BindingSet` (P2, S)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> No `BindingSet` anywhere. Signature unchanged at
+> `num_detail.hpp:97-99` (`vector<pair<Expression, Rational>>`);
+> `bound_value_of` still scans with `expr_equal`, first match wins, at
+> `num_detail.cpp:1282-1287`; `integrate.cpp:923-928` still rebuilds
+> the vector per sample call. Three representations persist:
+> `ode.cpp:208` / `:236` (`vector<pair<Identifier, Expression>>`),
+> `optimize.cpp:74-80` (`Replacement` list in `subst_points`).
+> `num_detail.hpp` last touched by `140ac694` (27/dez).
+
 **Before** — `src/numeric/num_detail.hpp:91-93`:
 
 ```cpp
@@ -456,6 +577,20 @@ pinned by tests.
   guarantee is by discipline).
 
 ### Proposal — E-02 typed refusal enum (P1, S)
+
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (premise partially SUPERSEDED). No `OdeAdvancedRefusal` enum and no
+> `refusal` field: `system_absence_reason` still returns
+> `std::optional<const char*>` at `ode_advanced.cpp:82-86`, all four
+> faces still assign string literals (`:93-125`, `:134-162`,
+> `:170-182`, `:191-197`), header defaults still `NotSupported`
+> (`ode_advanced.hpp:99, 151, 180, 204`), and `ode_advanced_available`
+> still returns `false` for all four faces (`:43-56`). File untouched
+> since `8825d31d` (25/dez); `77c5feac` touched only header comments.
+> What **is** superseded: "no backend" — BVP shooting landed in
+> `ode.cpp` (`n_ode_solve_bvp`/`run_second_order_bvp`, `cdc6df01`,
+> `ode.cpp:2219+`), fixed-step WhenEvent in `0e17a6fb` (`:482-688`),
+> plus BDF1-3/Rosenbrock; the `ode_advanced.*` faces do not use them.
 
 **Before** — `src/numeric/ode_advanced.cpp:82-88, 90-112`:
 
@@ -567,6 +702,23 @@ when `derivs` is aligned, else linear interpolation.
 
 ### Proposal — P-06 `NumericConvergenceProof` + E-01/E-07 stop-cause table (P1, M)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (concern amplified). No `NumericConvergenceProof`/`OdeStopCause`;
+> `error_witness` is still a bare `double` (`ode.hpp:175`), published
+> only by `run_adaptive` (`ode.cpp:2012`). The combined
+> `!prepare_walk(...) || !read_tolerance(...)` → `InvalidArgument`
+> remains at `:1981-1985`; blanket `Converged ? None : ResourceLimit`
+> now appears in **seven** runners (fixed `:690`, BDF1 `:1043`, BDF2
+> `:1231`, BDF3 `:1458`, Rosenbrock `:1629`, adaptive `:2014`, Adams
+> `:2215`) and `BoundKind::Unknown` nodes still carry
+> `decimal_unit(digits)` errors (`append_node`/`append_slope` at
+> `:302-322`). `WalkState` (`:338-360`, still with `tol_abs`/`tol_rel`/
+> `witness` used only by adaptive) is now shared by **more** methods
+> than at baseline: BDF1 `6a64218a`, BDF2 `9063dd99`, BDF3
+> `953d4755`/`1996208f`, Rosenbrock `431745e3`, WhenEvent `0e17a6fb`
+> — capability landed, proof/stop-cause typing did not. Default
+> `OdeSolution{}` for unsupported shapes still at `:2468, 2481, 2487-2489`.
+
 **Before** — `src/numeric/ode.cpp:822-826, 837-867`:
 
 ```cpp
@@ -669,6 +821,21 @@ approximation plus a `ConvergenceNotVerified` warning when converged.
 
 ### Proposal — T-24 `TrackedValue` / `ErrorBound` for the published point (P1, S)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> No `TrackedValue`/`ErrorBound`/proof field: `OptimizationResult`
+> still has `Approximation value` + `failure = NotSupported` default
+> (`optimize.hpp:81-86`). `coordinate_witness` still attaches
+> `decimal_unit(digits)` as `Estimated` (`optimize.cpp:371-376`);
+> `assemble_result` still takes `bool converged` (`:383-396`) derived
+> from `below_resolution` at the caller (`:672`); `SearchState::budget`
+> default `100000` at `:179` is still immediately overwritten from
+> `options.limits.max_evaluations` at `:317`. Partial mitigation only:
+> `extremum_via_negation`'s sign flip now runs on every path carrying
+> a point (`:703-722`, SHC-214) instead of `Converged`-only, and
+> `431745e3` added exact KKT translation for the negated route
+> (`translate_negated_kkt_certificate` at `:614`, invoked `:727-737`)
+> — neither types the route as a proof flag.
+
 **Before** — `src/numeric/optimize.cpp:169-175, 183-196`:
 
 ```cpp
@@ -762,6 +929,21 @@ witness does not carry one.
   it was given.
 
 ### Proposal — bridge from a proof, not from a status (P1, S)
+
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (one sub-item IMPLEMENTED). `results_from_roots_all` landed in
+> `77c5feac`: `result.cpp:82-95`, declared `result.hpp:94-102`,
+> tested `tests/numeric_result_test.cpp:113-172` — every root, re-then-im.
+> The rest is verbatim: `results_from_roots` still publishes only
+> `witness.roots.front()` (`:71-80`); `bridge_component` still sets
+> `precision_digits = 0` (`:46`); `NumericalResult` fields are still
+> non-optional `long long`/`NumericalMethod` (`result.hpp:59-61`);
+> `results_from_find_root` still passes `Unspecified` (`:63-66`);
+> `result_from_n_sum` still pushes `ConvergenceNotVerified` from the
+> bool and then appends `witness.warnings` wholesale (`:125-133`,
+> duplication still possible) and still guesses the method — only
+> `WynnEpsilon` labelled (`:129-130`); `result_from_n_integration`
+> still sets `iterations = evaluations` (`:103`). No proof field.
 
 **Before** — `src/numeric/result.cpp:36-52, 71-80`:
 
@@ -884,6 +1066,23 @@ lattice scan (`run_gauss_scan`, `:350`) cover conjugate pairs;
 
 ### Proposal — T-04 sparse polynomial + P-06 completeness proof (P1, M)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (file untouched since `90ee5447`, 27/dez). No `SparsePoly`; the
+> Q/Q(i) multiplicity loops are still duplicated
+> (`multiplicity_of` `:255`, `multiplicity_of_gauss` `:315`),
+> `CoeffMap`/`GaussCoeffMap` still `flat_ordered_map` (`:211`, `:278`)
+> with degree from `rbegin()`; `record_root` still dedups linearly by
+> value only (`:439-444`); `long long& budget` still at `:137, 349,
+> 451, 475, 767, 953` with `budget_hit`/`stopped` bools. `n_roots`
+> still publishes `Converged`/`None` from `scanned.stopped` and sets
+> completeness only by multiplicity sum at `:842-844`, with the
+> incomplete cause as the string `"non_gaussian_root_pair"` at
+> `:848-849`. `find_root_bracketed` still maps an unverified residual
+> to `InvalidArgument` at `:1088` — the comment at `:1074-1075` still
+> admits no dedicated pole kind exists. (The SHC-177 residual gate
+> itself, `:1063-1083`, is pre-baseline `9b4d7cd3` and remains; only
+> its kind typing is open.)
+
 **Before** — `src/numeric/roots.cpp:211-230, 842-849`:
 
 ```cpp
@@ -996,6 +1195,21 @@ decreasing window (`window_alternating_decreasing`, `:128`) and
 
 ### Proposal — P-06 `NumericConvergenceProof` with measured gates (P1, S)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (file untouched since `afa85b2c`, 27/dez; LOC grew 422 → 566).
+> No `SumProof`/gate record: `estimated_result` still stores the
+> caller-supplied `verified` verbatim as `convergence_verified`
+> (`sum.cpp:215-220`), fed by `options.verify_convergence` at
+> `:498, 521, 533-534`; `double_accumulation` still sets
+> `convergence_verified = true` with an `Estimated` rounding radius
+> at `:305`. `uncalled_sum`/`absent_sum` still rely on the header
+> default `NotSupported` (`:202-209`, `:246-252`; `sum.hpp:40`) and
+> `shows_growth` still picks `Diverged` vs `NotConverged` at
+> `:519-521, 530`. Caps still literals: `kWindowSamples = 24` at
+> `:88`, `kMaxWynnOrder = 12` at `:177`. The Euler–Maclaurin route
+> (`:498-499`) is new surface but passes `verify_convergence`
+> through the same way.
+
 **Before** — `src/numeric/sum.cpp:209-215, 384-390`:
 
 ```cpp
@@ -1107,6 +1321,22 @@ bounds (`fn_error_bound`, `:1020`) and named refusals (`NumvRefusal`).
 
 ### Proposal — T-24 `TrackedValue` variant (P1, M)
 
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN.**
+> No `TrackedValue`/`ErrorBound` variant: `NumvTrack` still carries
+> `exact_ok`/`approx_ok`/`complex_ok` plus `const char* method`
+> (`transcendent.cpp:293-307`); `numv_combine(char op, …)` at `:536`
+> still has three switches whose `default:` performs division
+> (`:547, 588, 612`); `Frac`/`make_frac`/`fadd`/`fmul` still
+> duplicate rational arithmetic at `:40-85`. Per-kind floors still
+> switch-local literals (`numv_fn_accumulation_floor` `:1414+`,
+> 32·eps for `Zeta`; `numv_fn_2arg_zeta_deriv_error` `:1247+`).
+> `fn_error_bound` remains a `switch (kind)` at `:1036+` with
+> `default: return FnErrorBound{true}` (`:1100-1102`) — the
+> derivative-bound machinery itself pre-dates the baseline
+> (`86169520`, `f9c3a54a`); `7534e4a4` only added `ArcSinh`/`ArcCosh`
+> cases (`:1049-1058`) and the `Erfi` case at `:1064` uses
+> `hi*hi`. (The `erfi` digitization fix is credited under §2.)
+
 **Before** — `src/numeric/transcendent.cpp:260-285, 588-640`:
 
 ```cpp
@@ -1209,6 +1439,19 @@ via `eval_gauss`, and otherwise returns a named absence. `trusted_value`
   P-01 pattern in miniature.
 
 ### Proposal — E-01/E-05 kind migration with a typed refusal (P1, S)
+
+> **Status — revalidação 28/dez/2026 (HEAD `bb67dd42`): STILL OPEN**
+> (file untouched since `00ff144b`, 26/dez). No `NValueRefusal` and
+> no `NotProven`: `n_value` still returns `NotSupported` for
+> `Apply`/`Piecewise` and for the outside-exact-trajectory path
+> (`value.cpp:83-93`); `n_value_complex` still returns
+> `NotSupported` at `:117`; `digits` is still validated (`<= 0` at
+> `:79-80, 99-100`) and otherwise ignored on the exact trajectory.
+> Blocked globally by the unchanged 4-value `FailureKind` enum
+> (`include/symmath/core/failure.hpp:38-43`); the Gaussian path
+> itself now goes through `num_detail::eval_gauss` (`:109`, backed by
+> the `gaussian_value` facade in `num_detail.cpp:1507+`), which does
+> not affect the kind migration.
 
 **Before** — `src/numeric/value.cpp:77-93`:
 

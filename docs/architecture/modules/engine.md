@@ -1,15 +1,89 @@
 # Module: `src/engine/` (per-file architectural analysis)
 
-Inventory: `find src/engine -type f | sort` returns **9 files, 3,128 LOC**
-(verified with `wc -l`). Every file below was read completely in
-200-line chunks. Headers under `include/symmath/engine/` were read as
-context for boundary signatures only; the per-file sections cover the
-9 files found under `src/engine/`.
+> **Revalidação 28/dez/2026 (HEAD bb67dd42, branch v2, versão 0.5.0).**
+> Baseline original: 27/dez/2026, HEAD `0587f932`/`0b1b0750` (doc commit
+> `405ff59f`). Desde então, 96 commits `405ff59f..bb67dd42` (19 lotes de
+> implementação + 17 de arbitragem, conforme a consigna). Método desta
+> segunda passada: leitura completa dos 9 arquivos `src/engine/` e dos 7
+> headers `include/symmath/engine/`, `grep` por cada símbolo/linha citado
+> e `git log --oneline 405ff59f..bb67dd42 -- <file>` por arquivo. Resultado
+> resumido (detalhe na tabela abaixo e nas notas de status por seção):
+> **15 propostas do registro: 0 implementadas, 1 parcial (S-09), 14 ainda
+> abertas, 0 substituídas/obsoletas.** Sub-itens concretos implementados
+> desde o baseline (fora do registro, ou só parcialmente): unificação do
+> matcher Phase 1 (`match_impl` + orçamento de visitas), deprecação de
+> `match_q` e os flips de `operation_is_stub` para `ExpToTrig` /
+> `FunctionExpand` / `ComplexExpand` / `IntegrateOverRegion`. Superado/
+obsoleto como afirmação pontual: a lista de stubs da §6 e a versão
+> `0.6.0` citada na §6 (agora `0.5.0`). As notas de status são APÊNDICES:
+> a análise original não foi reescrita; linhas citadas nas notas são do
+> HEAD `bb67dd42`. DOCUMENTATION ONLY: esta passada editou apenas este
+> arquivo — sem código, sem testes, sem build, sem commit/push.
+
+Inventory (revalidação, HEAD `bb67dd42`): `find src/engine -type f | sort`
+returns **9 files, 3,423 LOC** (verified with `wc -l`):
+`composition.cpp` 672, `definitions.cpp` 302, `limits.cpp` 52,
+`patterns.cpp` **1,038 (+273)**, `rules.cpp` 698, `status.cpp` **319 (+22)**,
+`term_apply.cpp` 272, `term_apply.hpp` 55, `traversal.cpp` 15.
+Headers under `include/symmath/engine/`: 7 files, 1,514 LOC
+(`patterns.hpp` 433; os demais inalterados desde o baseline). Desde
+`405ff59f` só mudaram `patterns.cpp`/`patterns.hpp` (6 commits cada),
+`rules.cpp` (2 commits, apenas renames de helpers) e `status.cpp` (4
+commits: flips de stub + bumps de versão); os outros 6 arquivos de
+`src/engine/` têm 0 commits. Every file below was read completely in
+200-line chunks in the original pass and re-read in this revalidation.
+Headers under `include/symmath/engine/` were read as context for boundary
+signatures only; the per-file sections cover the 9 files found under
+`src/engine/`.
 
 No production or test code was modified. Pre-existing working-tree
 modifications captured by `git status --short` before this work were
 preserved untouched; only this module doc and
-`docs/architecture/trackers/src-engine.md` were written.
+`docs/architecture/trackers/src-engine.md` were written in the first
+pass. The revalidation pass edited only this module doc.
+
+## Revalidação 28/dez/2026 — vereditos por proposta (HEAD bb67dd42)
+
+Veredito por ID do registro abaixo. `IMPLEMENTED` = o Before/After do
+projeto correspondente já está no código; `PARTIAL` = parte substantiva
+aterrou mas o núcleo da proposta não; `STILL OPEN` = o defeito citado
+permanece nas linhas indicadas; `SUPERSEDED/OBSOLETE` = a afirmação
+original deixou de ser verdadeira (motivo na nota da seção). Não há
+nenhum `SUPERSEDED/OBSOLETE` em nível de proposta do registro.
+
+| ID | Veredito (28/dez) | Evidência no HEAD bb67dd42 |
+|---|---|---|
+| **T-18** | STILL OPEN | Nenhum `StopRecord`/`StopCause` no repo (`grep`). `CompositionOutcome` `composition.hpp:164-183`, `TransformResult` `rules.hpp:189-203`, `RewriteOutcome` `definitions.hpp:159-178` e `TermApplyOutcome` `term_apply.hpp:41-46` continuam com vocabulários paralelos; `FailureKind` ainda é só `None/NotSupported/InvalidArgument/ResourceLimit` (`failure.hpp:38-43`). |
+| **S-09** | **PARTIAL** | Só `fixed_point`/`nest_while` projetam cores pré-existentes (`composition.cpp:413-415, 512-514`); `nest`/`nest_list` puros seguem loops próprios sem orçamento (`composition.cpp:398-411`, 0 commits desde o baseline). |
+| **S-10** | STILL OPEN | Global `g_default_limits` intacto (`limits.cpp:11, 25-27`); `recursion_depth`/`time_budget` só declarados (`limits.hpp:37, 40`), sem nenhum leitor no repo. |
+| **C-07** | STILL OPEN | `subject_of` switch 95 linhas (`definitions.cpp:26-119`), `folded_constant_value` switch (`rules.cpp:100-198`) e `head_identifier` (`patterns.cpp:301-315`) intactos; sem tabela de dispatch. |
+| **P-05** | STILL OPEN | `RewriteState::applied` (`definitions.cpp:15-19`) e `PassState::applied` (`rules.cpp:498-501`) continuam `std::vector<RuleId>`; nenhum `AppliedRule`/`RewriteProof`. |
+| **X-07** | STILL OPEN | Sem property matrix nos testes de engine (`grep -i property tests/engine*` vazio); só pins por exemplo de `match_flat` e do orçamento (`tests/engine_patterns_test.cpp:467`). |
+| T-06 | STILL OPEN | Nenhum `GateReport`/`ProofReport` no repo. |
+| T-08 | STILL OPEN | Sem registry `Operation`: `declared_operations` (`status.cpp:36-63`), `kNames` (`status.cpp:69-163`) e `operation_is_stub` (`status.cpp:169-317`) continuam hand-synced; `default: return false` em `status.cpp:313-314`. |
+| T-09 | STILL OPEN | Sem `PowerClass`; `fold_rational_power` (`rules.cpp:84-98`) e `contains_negative_power` (`rules.cpp:217-237`) intactos (literal-depois-dobrado). |
+| T-12 | STILL OPEN | `TransformOptions` (`rules.hpp:158-166`) e `RewriteOptions` (`definitions.hpp:146-154`) ainda duplicam `32/1024/256 KB`; `kBetaRounds = 64` mágico (`term_apply.cpp:193`). |
+| E-01 | STILL OPEN | `FailureKind` sem `BudgetExhausted`/`NotProven`/`Incomplete`; ciclo continua `ResourceLimit` em `definitions.cpp:217` e `rules.cpp:684`. |
+| E-02 | STILL OPEN | `reason` continua `const char*` com literais ASCII por sítio (ex. `composition.cpp:147, 151, 155, 163`). |
+| E-03 | STILL OPEN | `first_rewrite` continua pulando silenciosamente RHS nulo (`patterns.cpp:843-856`); `match()` continua `bool` sobre `match_with_bindings` (`patterns.cpp:784-786`). |
+| X-01 | STILL OPEN | Sem property tests para os kernels puros da engine. |
+| X-03 | STILL OPEN | `tools/mutation_patterns.py` inalterado desde `4788a06d` (pré-baseline); nenhum harness de mutação novo sobre os seams da engine. |
+
+Sub-itens implementados desde o baseline (não são IDs do registro):
+**unificação `match_flat` Phase 1** — núcleo único `match_impl`
+(`patterns.cpp:690-718`), `MatchStatus` (`patterns.cpp:248-250`) e
+orçamento de 100k visitas (`patterns.cpp:258-260, 554, 524`), com
+fallback estrutural→ACAtom em `match_with_flat_fallback`
+(`patterns.cpp:731-740`); commits `b636fb5d`, `1ad0f523`, `d03c7d9b`,
+`604a4ac7`, `b30b1897`. **Deprecação de `match_q`** —
+`[[deprecated("use match(...) instead")]]` em `patterns.hpp:331`
+(commit `77c5feac`; o corpo segue delegando, `patterns.cpp:821-823`).
+**Flips de `operation_is_stub`** — `ExpToTrig`/`FunctionExpand`/
+`ComplexExpand` saíram da lista de stubs em `77c5feac`
+(`status.cpp:239-254`) e `IntegrateOverRegion` em `7fae3ed3`
+(`status.cpp:298-301`); só `LimitMultivariate` segue `true`
+(`status.cpp:188-189`). **Versão** — `symmath_version()` é `"0.5.0"`
+(`status.cpp:28`, commit `bb67dd42`; rollback interino `622b7596`).
 
 ## Proposal registry for this module
 
@@ -80,6 +154,16 @@ modules. All other IDs are reused from the canonical catalogues:
    P-01).
 
 ---
+
+> **Revalidação 28/dez/2026 — cross-cutting 1-4: STILL OPEN, todas.**
+> (1) Três vocabulários de parada intactos nas linhas citadas (0 commits
+> em `composition.cpp`/`definitions.cpp`/`rules.hpp` desde `405ff59f`).
+> (2) Duplicação `TransformOptions`/`RewriteOptions` e campos mortos
+> `recursion_depth`/`time_budget` intactos. (3) Switches de
+> `subject_of`/`folded_constant_value` intactos. (4) `applied` continua
+> `std::vector<RuleId>` nas duas engines. O que aterrou desde o baseline
+> foi só fora destes quatro achados: a unificação do matcher (Phase 1)
+> e os flips de stub na §6.
 
 ## 1. `src/engine/composition.cpp` (672 LOC)
 
@@ -193,6 +277,20 @@ Expression nest(...) { return nest_list_core(...).expression; }  // S-09: pure f
 - **Priority / effort.** P1 / L (five cores, two pure faces, header
   change; the largest engine file).
 
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN —
+> T-18 e S-09.** `git log 405ff59f..bb67dd42 -- src/engine/composition.cpp`
+> = 0 commits; todas as linhas citadas seguem exatas:
+> `fixed_point_core` ciclo→`converged=false`, `failure=None`
+> (`composition.cpp:146-148`) vs tetos→`ResourceLimit` (`:153-165`);
+> faces puras `nest`/`nest_list` sem orçamento (`:398-411`) vs
+> `nest_list_core` (`:275-322`); `positive_count` com `reject()`
+> (`:37-40`); `collect_matching` recursão sem profundidade (`:56-62`);
+> `zip_positions` confia no comprimento do chamador (`:216-225`,
+> comprimento vem do primeiro operando em `:576-577`); `apply_term_report`
+> inventa o mapeamento `ResourceLimit`/`reason` (`:345-347`).
+> Parcial pré-existente (não é aterragem pós-baseline): `nest_while` e
+> `fixed_point` já projetam seus cores (`:413-415`, `:512-514`).
+
 ## 2. `src/engine/definitions.cpp` (302 LOC)
 
 **What it does.** Implements symbol-directed rewriting: a
@@ -293,6 +391,18 @@ RewriteOutcome::proof = RewriteProof{...};   // ProofOrigin::RewritingProved der
   table before deleting the switch.
 - **Priority / effort.** P1 / M (C-07 is S, P-05 is M; combined M).
 
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN —
+> C-07, P-05, E-01.** 0 commits em `src/engine/definitions.cpp` desde
+> `405ff59f`. `subject_of` segue o switch de 26-119 (só Symbol/Constant
+> `:33-35` e Fn com identidade `:44-47` agem); `apply_definitions`
+> (`:122-146`) segue rodando todas as regras salvo `stop_on_first_match`
+> e `run_pass` (`:149-161`) segue pré-ordem para `Sequential` e
+> `LeftmostOutermost`; `RewriteState::applied` segue `vector<RuleId>`
+> (`:15-19`) e `commit` (`:173-178`) copia só ids; `run_rewrites`
+> (`:190-221`) mapeia zero-budget `:200`, memória `:209, 214`, nós `:212`,
+> ciclo `:216-217` e iteração `:220` todos para `ResourceLimit`;
+> `form_seen` linear segue em `:216` (`src/internal/walk.cpp:186-190`).
+
 ## 3. `src/engine/limits.cpp` (52 LOC)
 
 **What it does.** Holds the process-wide default `ResourceLimits`
@@ -380,7 +490,18 @@ ResourceLimits default_limits() const;   // unchanged signature; S-10 makes it a
   contract, but the dead fields and triple memory predicates are
   active confusion sources).
 
-## 4. `src/engine/patterns.cpp` (765 LOC)
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN — S-10
+> e T-12.** 0 commits em `src/engine/limits.cpp` desde `405ff59f`.
+> `g_default_limits` global sem mutex (`limits.cpp:11`), acesso por cópia
+> (`:25-27`); três predicados de memória seguem (`exceeds_memory` `:38-40`,
+> `exceeds_memory_estimate` `:42-44`, `over_memory_estimate` `:47-50`);
+> `recursion_depth` (`limits.hpp:37`) e `time_budget` (`limits.hpp:40`)
+> seguem sem nenhum leitor (grep em `src/`+`include/` só encontra a
+> declaração e um comentário em `numeric/value.hpp:120`). Callers de
+> `default_limits()` seguem em `composition.cpp:132, 180, 277, 441` e
+> `patterns.cpp:878`.
+
+## 4. `src/engine/patterns.cpp` (1,038 LOC — revalidação)
 
 **What it does.** The real pattern-matching engine: factory
 functions for all 13 `PatternKind`s, structural `pattern_equal` /
@@ -487,6 +608,30 @@ Expression rewrite_to_stable(...) { return rewrite_to_stable_report(...).express
   change the trap until a caller migrates.
 - **Priority / effort.** P1 / M (new report face + attempt shape;
   X-07 matrix is M on its own).
+
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): PARTIALLY
+> IMPLEMENTED — unificação do matcher aterrou; o restante está aberto.**
+> 6 commits em `patterns.cpp`/`patterns.hpp`. IMPLEMENTED (Phase 1):
+> núcleo único `match_impl` (`patterns.cpp:690-718`, modos Structural/
+> ACAtom), `MatchStatus` interno distinto de NoMatch (`:248-250`) e
+> orçamento de visitas `kDefaultMatchBudget = 100000` (`:258-260`,
+> consumido em `:554` e checado em `:524`) — isto aterra a metade
+> "backtracking sem bound" do `match_sequence_part` (`:462-504`) e o
+> fallback estrutural→achato em `match_with_flat_fallback` (`:731-740`);
+> `match_flat` virou adapter do mesmo núcleo (`:788-799`), commits
+> `b636fb5d`/`1ad0f523`/`d03c7d9b`/`604a4ac7`/`b30b1897`.
+> STILL OPEN: `rewrite_to_stable` (`:876-919`) segue `reject_overflow`
+> em memória `:894-898`, nós `:899-903` e iteração `:913-916`, com
+> `detect_cycles=false` (`:890`); sem face `*_report`. `first_rewrite`
+> (`:843-856`) segue pulando silenciosamente RHS nulo. `pattern_equal`
+> (`:199-211`) segue ignorando predicados vs `pattern_equality`
+> (`:213-222`) Indeterminate. `MatchResult::bind` (`:745-748`) segue
+> marcando `matched_ = true` como efeito colateral — apenas
+> `made_from` (`:766-772`) passou a fixar `matched_` explicitamente.
+> `head_identifier` (`:301-315`) segue duplicando a lógica de
+> `subject_of`. Linhas de `match_node` mudaram de tipo (`return false`
+> → `MatchStatus::NoMatch` em `:626`) mas o fall-through silencioso
+> para um futuro `PatternKind` permanece. X-07: sem property matrix.
 
 ## 5. `src/engine/rules.cpp` (698 LOC)
 
@@ -598,7 +743,23 @@ struct PassState { std::vector<AppliedRule> applied; std::vector<CanonicalKey> s
 - **Priority / effort.** P1 / M (P-05 trail is M; C-07 / T-09
   extraction is S each, folded into the same pass).
 
-## 6. `src/engine/status.cpp` (297 LOC)
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN —
+> P-05, T-18, C-07, T-09, E-01.** Os 2 commits desde `405ff59f`
+> (`bc01021f`, `cf6b3fac`) foram só renames
+> (`zero_anchor_rule`→`zero_anchor_fn_rule`, `fold_rational_chain`→
+> `fold_rational_add_chain`). `folded_constant_value` segue o switch
+> 100-198 (só Add/Mul `:108-111` e Pow `:112-123` agem);
+> `fold_rational_power` (`:84-98`) segue com recusa de `0^0` inline e
+> `contains_negative_power` (`:217-237`) segue literal-depois-dobrado
+> (sem `PowerClass`). `PassState::applied` (`:498-501`) e `step_node`
+> (`:513-522`) seguem só `RuleId`; `proven_nonzero_base` (`:263-269`)
+> segue sem evidência gravada no firing. `stop_reason_name`
+> (`:617-629`) segue nomeando `RecursionLimit`/`TimeBudget` sem nenhum
+> produtor (`transform` 647-695 só emite FixedPoint/MaxIterations/
+> NodeLimit/MemoryBudget/NoRules/CycleDetected; ciclo→`ResourceLimit`
+> em `:684`); `union_of` (`:590-606`) segue first-wins por `RuleId`.
+
+## 6. `src/engine/status.cpp` (319 LOC — revalidação)
 
 **What it does.** Build diagnostics: the version string,
 `is_debug_stub_build`, `declared_operations` (the 95-operation
@@ -682,6 +843,25 @@ bool operation_is_stub(Operation op) { /* lookup; default is "unknown", never fa
   `static_assert`; mitigate by deriving the count from a sentinel
   enumerator, not a literal 95.
 - **Priority / effort.** P1 / S (one table, no call-site changes).
+
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): PARTIALLY
+> IMPLEMENTED (data only) — T-08 STILL OPEN.** 4 commits desde
+> `405ff59f`. IMPLEMENTED como atualização de medição, não como
+> registry: `ExpToTrig`/`FunctionExpand`/`ComplexExpand` saíram da
+> lista de stubs em `77c5feac` (`status.cpp:239-254`) e
+> `IntegrateOverRegion` em `7fae3ed3` (`:298-301`); só
+> `LimitMultivariate` segue `true` (`:188-189`). SUPERSEDED/OBSOLETE:
+> a afirmação original "measured stub list: ExpToTrig,
+> FunctionExpand, ComplexExpand, LimitMultivariate,
+> IntegrateOverRegion" e o `"0.6.0"` em `symmath_version()` (agora
+> `"0.5.0"`, `status.cpp:28`, commit `bb67dd42`). STILL OPEN:
+> `declared_operations` (`:36-63`), `kNames` (`:69-163`) e
+> `operation_is_stub` (`:169-317`) seguem hand-synced (o
+> `static_assert` de `:165` continua contando 95, sem checar
+> `declared_operations` nem o switch); `default: return false`
+> segue em `:313-314`, então um enumerador novo segue reportando
+> "implementado" silenciosamente; `is_debug_stub_build()` segue
+> `return false` (`:34`) e a versão segue literal, não amarrada ao build.
 
 ## 7. `src/engine/term_apply.cpp` (272 LOC)
 
@@ -788,6 +968,19 @@ BetaOutcome beta_run_outcome(const Expression& application, long long round_budg
 - **Priority / effort.** P1 / M (new stop type and outcome face;
   substitution itself untouched).
 
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN —
+> T-18, T-12, E-01.** 0 commits em `term_apply.cpp` desde
+> `405ff59f`; todas as linhas citadas seguem exatas: `beta_run`
+> (`:203-236`) computa `form`/`capped`/`converged_done`, mas
+> `beta_reduce` (`:241-243`) descarta o teto, `term_apply`
+> (`:245-255`) responde `nullopt` no teto e `term_apply_outcome`
+> (`:257-271`) responde `converged = !run.capped` sem `FailureKind`;
+> `Hold`/`Inactive` seguem `converged = true` (`:262-264`).
+> `kBetaRounds = 64` segue mágico em `:193`; `substitution` (`:177-183`)
+> segue criando `SubstituteCtx` novo por parâmetro (`fresh_round`
+> reiniciando em `:45-51`); `beta_once` (`:188-200`) segue no-op em
+> aridade diferente (gap documentado).
+
 ## 8. `src/engine/term_apply.hpp` (55 LOC)
 
 **What it does.** The private (non-public) header for the beta
@@ -873,6 +1066,14 @@ TermApplyOutcome term_apply_outcome(const Expression& function_term, const Expre
 - **Priority / effort.** P1 / S (header change plus the
   `composition.cpp` translation; the `.cpp` work is §7).
 
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): STILL OPEN —
+> T-18, T-12, E-02.** 0 commits em `term_apply.hpp` desde
+> `405ff59f`. `TermApplyOutcome` segue em `term_apply.hpp:41-46`
+> (`expression`/`converged`/`rounds_used` só); sem `FailureKind`,
+> sem `reason`, sem parâmetro de orçamento em `term_apply_outcome`
+> (`:54`). O único consumidor segue inventando o mapeamento
+> `ResourceLimit`/`reason` em `composition.cpp:345-347`.
+
 ## 9. `src/engine/traversal.cpp` (15 LOC)
 
 **What it does.** The whole file is one pure function,
@@ -904,6 +1105,14 @@ translation unit a boundary it does not have. If a validated
 §§1, 2 and 4, which is where `LevelSpec` is consumed, not a
 change to `level_spec_equal` itself.
 
+> **Status revalidação 28/dez/2026 (HEAD bb67dd42): NO-PROPOSAL
+> JUSTIFICATION STILL VALID.** 0 commits em `traversal.cpp` e
+> `include/symmath/engine/traversal.hpp` desde `405ff59f`; o
+> arquivo segue com 15 LOC e a única função `level_spec_equal`
+> (`traversal.cpp:6-8`), e as fábricas (`every_level`,
+> `including_root`, `at_depth`, `first_level`) seguem em
+> `traversal.hpp:24-27`.
+
 ---
 
 ## Verification
@@ -920,5 +1129,27 @@ change to `level_spec_equal` itself.
   `docs/architecture/trackers/src-engine.md` were written. No
   other `docs/architecture/` file (including `FILE_TRACKER.md`)
   was edited, and no production or test code was modified.
+
+## Revalidação 28/dez/2026 — verificação (HEAD bb67dd42)
+
+- Inventory refreshed: **9 files, 3,423 LOC** (`wc -l`); only
+  `patterns.cpp` (1,038, +273) and `status.cpp` (319, +22) grew
+  since `405ff59f`; `rules.cpp` changed by 2 rename-only commits;
+  the other 6 `src/engine/` files have 0 commits in
+  `405ff59f..bb67dd42`.
+- Every per-file section (§§1-9) and every registry proposal
+  (15 IDs) was re-verified against current code and
+  `git log --oneline 405ff59f..bb67dd42 -- <file>`; verdicts:
+  **0 implemented, 1 partial (S-09), 14 still open, 0
+  superseded/obsolete at proposal level.** Implemented
+  sub-items: matcher unification Phase 1, `match_q` deprecation
+  (`77c5feac`), stub flips for `ExpToTrig`/`FunctionExpand`/
+  `ComplexExpand` (`77c5feac`) and `IntegrateOverRegion`
+  (`7fae3ed3`). Superseded/obsolete as point claims only: the
+  §6 stub list and the `0.6.0` version string.
+- DOCUMENTATION ONLY: this pass edited only
+  `docs/architecture/modules/engine.md` — no source, test,
+  `docs/PENDENCIAS.md` or other module document, no new files,
+  no build, no commit/push.
 </atem:parameter>
 <atem:parameter name="path">docs/architecture/modules/engine.md
