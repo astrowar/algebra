@@ -290,6 +290,62 @@ void test_b2_non_elementary_rational_p_and_multi() {
                 );
 }
 
+// [C-G02 residual 30] Logaritmos R*log(x)^k e raizes de quadratica/sqrt(quad).
+void test_b2_log_and_sqrt_quad_decision() {
+  group("gap_b2_log_e_raiz_quadratica");
+  const Expression x = symbol("x");
+  const auto logx = fn1(FnKind::Log, x);
+  check(decide_integral_elementarity(logx, x).verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_pow(logx, number(2)), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, logx}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, make_pow(logx, number(2))}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02 log: int(log(x)), int(log(x)^2), int(x*log(x)), int(x*log(x)^2) => HasElementaryForm");
+  check(decide_integral_elementarity(
+                make_mul({make_add({make_pow(x, number(2)), number(-1)}), make_pow(logx, number(3))}),
+                x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({logx, logx}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02 log: (x^2-1)*log(x)^3 e log(x)*log(x) => HasElementaryForm");
+  // Fora da fatia log: k<0 (integral logaritmica), log de afim, log*exp.
+  check(decide_integral_elementarity(make_pow(logx, number(-1)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Log, make_add({x, number(1)})), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_mul({logx, fn1(FnKind::Exp, x)}), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02 log: 1/log(x), log(x+1), log(x)*exp(x) => NotInClass (fora da fatia)");
+  const auto quad = make_add({make_pow(x, number(2)), number(1)});  // x^2+1
+  const Expression inv_sqrt_quad = make_pow(quad, rational(-1, 2));
+  check(decide_integral_elementarity(inv_sqrt_quad, x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, inv_sqrt_quad}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_pow(quad, rational(1, 2)), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02 sqrt: int(1/sqrt(x^2+1)), int(x/sqrt(x^2+1)), int(sqrt(x^2+1)) => HasElementaryForm");
+  const Expression quad_shifted = make_add({make_pow(x, number(2)), make_mul({number(-2), x}), number(1)});
+  const Expression inv_sqrt_linear = make_pow(make_add({make_mul({number(2), x}), number(1)}), rational(-1, 2));
+  check(decide_integral_elementarity(make_pow(quad_shifted, rational(-1, 2)), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(inv_sqrt_linear, x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_pow(make_pow(quad, rational(1, 2)), number(-1)), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02 sqrt: 1/sqrt((x-1)^2), 1/sqrt(2x+1), 1/(x^2+1)^(1/2) => HasElementaryForm");
+  // Cubica sob a raiz e potencia != +/-1/2 ficam fora da fatia.
+  check(decide_integral_elementarity(
+                make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(quad, rational(-3, 2)), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02 sqrt: 1/sqrt(x^3+1) e 1/(x^2+1)^(3/2) => NotInClass");
+}
+
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
@@ -402,6 +458,7 @@ int symmath_suite_gaps_refusals() {
   test_b2_non_elementary_refused();
   test_b2_non_elementary_decision();
   test_b2_non_elementary_rational_p_and_multi();
+  test_b2_log_and_sqrt_quad_decision();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

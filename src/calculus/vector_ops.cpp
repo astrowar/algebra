@@ -1896,6 +1896,241 @@ LagrangeInequalityResult lagrange_kkt_inequality(
   return result;
 }
 
+// --- L-COV residual: KKT de desigualdade com m>=2 restricoes afins ------------------
+// Enumeracao de todos os subconjuntos de restricoes ativas (2^m, m<=6).
+// Cada subconjunto resolve o sistema KKT linear de igualdade; a
+// verificacao reusa proven_zero_n/substituicao nos originais e a
+// segunda ordem de reduced_extremum_from_basis sobre o nucleo dos
+// gradientes ativos. Nucleos vazios com restricoes ativas (posto n)
+// sao aceitos por primeira ordem: deslocamentos viaveis satisfazem
+// nabla g_j . d <= 0 e, com sinais KKT, nabla f . d <= 0 (max) ou
+// >= 0 (min). Entre candidatos verificados, o de melhor valor em Q.
+LagrangeInequalitiesResult lagrange_kkt_inequalities(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars, bool maximize) {
+  LagrangeInequalitiesResult result;
+  bool vars_ok = vars.size() >= 2;
+  for (std::size_t i = 0; i < vars.size(); ++i) {
+    if (vars[i].is_null()) vars_ok = false;
+    for (std::size_t j = i + 1; j < vars.size(); ++j)
+      if (expr_equal(vars[i], vars[j])) vars_ok = false;
+  }
+  if (!vars_ok) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_kkt_inequalities_needs_vars";
+    return result;
+  }
+  bool constraints_ok = constraints.size() >= 2 && constraints.size() == constraint_values.size();
+  for (std::size_t i = 0; i < constraints.size(); ++i)
+    if (constraints[i].is_null() || constraint_values[i].is_null()) constraints_ok = false;
+  if (objective.is_null() || !constraints_ok) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_kkt_inequalities_needs_constraints";
+    return result;
+  }
+  for (const Expression& cv : constraint_values) {
+    if (!cv.try_rational()) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "lagrange_kkt_inequalities_constraint_value_not_rational";
+      return result;
+    }
+  }
+  const std::size_t n = vars.size();
+  const std::size_t m = constraints.size();
+  if (m > 6) {  // teto de enumeracao 2^m declarado no header
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  std::vector<DiffVar> dv;
+  for (const Expression& v : vars) dv.push_back(diff_var(v));
+  const GradientResult grad_f = gradient(objective, dv);
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  std::vector<std::optional<AffineCoefficientsN>> fx(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    fx[i] = affine_coefficients_n(grad_f.components[i], vars);
+    if (!fx[i]) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+  }
+  std::vector<GradientResult> grad_gs(m);
+  std::vector<std::vector<std::optional<AffineCoefficientsN>>> gx(m);
+  std::vector<std::optional<AffineCoefficientsN>> constraint_affine(m);
+  for (std::size_t j = 0; j < m; ++j) {
+    grad_gs[j] = gradient(constraints[j], dv);
+    if (!grad_gs[j].complete()) {
+      result.failure = grad_gs[j].failure;
+      result.reason = grad_gs[j].reason;
+      return result;
+    }
+    gx[j].assign(n, std::nullopt);
+    for (std::size_t i = 0; i < n; ++i) {
+      gx[j][i] = affine_coefficients_n(grad_gs[j].components[i], vars);
+      if (!gx[j][i]) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+      for (const Rational& coeff : gx[j][i]->coefficients)
+        if (!coeff.is_zero()) {
+          result.failure = FailureKind::NotSupported;  // nabla g_j nao constante
+          return result;
+        }
+    }
+    constraint_affine[j] = affine_coefficients_n(constraints[j], vars);
+    if (!constraint_affine[j]) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    bool any = false;
+    for (const Rational& coeff : constraint_affine[j]->coefficients)
+      if (!coeff.is_zero()) any = true;
+    if (!any) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+  }
+  struct Candidate {
+    Vector point;
+    Vector multipliers;
+    Expression objective_value;
+    LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+    std::vector<bool> active;
+  };
+  std::vector<Candidate> candidates;
+  const std::size_t total_masks = std::size_t(1) << m;
+  for (std::size_t mask = 0; mask < total_masks; ++mask) {
+    std::vector<std::size_t> active_idx;
+    for (std::size_t j = 0; j < m; ++j)
+      if ((mask & (std::size_t(1) << j)) != 0) active_idx.push_back(j);
+    const std::size_t s = active_idx.size();
+    std::vector<Vector> rows;
+    Vector rhs;
+    for (std::size_t i = 0; i < n; ++i) {
+      Vector row;
+      for (std::size_t j = 0; j < n; ++j) row.push_back(rational_expr(fx[i]->coefficients[j]));
+      for (const std::size_t j : active_idx)
+        row.push_back(negated_rational_expr(gx[j][i]->constant_term));
+      rows.push_back(std::move(row));
+      rhs.push_back(negated_rational_expr(fx[i]->constant_term));
+    }
+    bool rhs_ok = true;
+    for (const std::size_t j : active_idx) {
+      Vector row;
+      for (const Rational& coeff : constraint_affine[j]->coefficients)
+        row.push_back(rational_expr(coeff));
+      for (std::size_t t = 0; t < s; ++t) row.push_back(number(0));
+      rows.push_back(std::move(row));
+      const Expression crhs = n_evaluate(make_add({constraint_values[j],
+                                                   make_mul({number(-1),
+                                                             rational_expr(constraint_affine[j]->constant_term)})}));
+      const auto rhs_value = crhs.is_null() ? std::nullopt : crhs.try_rational();
+      if (!rhs_value) {
+        rhs_ok = false;
+        break;
+      }
+      rhs.push_back(rational_expr(*rhs_value));
+    }
+    if (!rhs_ok) continue;
+    const auto matrix_result = Matrix::from_rows(rows);
+    if (!ok(matrix_result)) continue;
+    const LinearSolution solution = linear_solve(value_of(matrix_result), rhs);
+    if (!solution.unique() || solution.particular.size() != n + s) continue;
+    Vector point(solution.particular.begin(), solution.particular.begin() + static_cast<long long>(n));
+    std::vector<Expression> active_lambdas(solution.particular.begin() + static_cast<long long>(n),
+                                           solution.particular.end());
+    bool sign_ok = true;
+    for (const Expression& lam_expr : active_lambdas) {
+      const auto lam = lam_expr.try_rational();
+      if (!lam || (maximize && lam->sign() < 0) || (!maximize && lam->sign() > 0)) sign_ok = false;
+    }
+    if (!sign_ok) continue;
+    std::vector<Replacement> reps;
+    for (std::size_t i = 0; i < n; ++i) reps.push_back({vars[i], point[i]});
+    bool verified_ok = true;
+    for (std::size_t i = 0; i < n && verified_ok; ++i) {
+      Expression expr = grad_f.components[i];
+      for (std::size_t t = 0; t < s && verified_ok; ++t)
+        expr = make_add({expr, make_mul({number(-1), active_lambdas[t], grad_gs[active_idx[t]].components[i]})});
+      verified_ok = proven_zero_n(expr, vars, point);
+    }
+    for (std::size_t t = 0; t < s && verified_ok; ++t) {
+      const std::size_t j = active_idx[t];
+      verified_ok = proven_zero_n(make_add({constraints[j], make_mul({number(-1), constraint_values[j]})}),
+                                  vars, point);
+    }
+    if (!verified_ok) continue;
+    bool inactive_ok = true;
+    for (std::size_t j = 0; j < m && inactive_ok; ++j) {
+      if ((mask & (std::size_t(1) << j)) != 0) continue;
+      const Expression g_at = n_evaluate(substitute(constraints[j], reps));
+      const auto g_value = g_at.is_null() ? std::nullopt : g_at.try_rational();
+      const auto target = constraint_values[j].try_rational();
+      if (!g_value || !target || canon_rat_sub(*g_value, *target).sign() >= 0) inactive_ok = false;
+    }
+    if (!inactive_ok) continue;
+    const Expression objective_at_point = n_evaluate(substitute(objective, reps));
+    if (objective_at_point.is_null()) continue;
+    std::vector<std::vector<Rational>> jacobian;
+    for (const std::size_t j : active_idx) jacobian.push_back(constraint_affine[j]->coefficients);
+    auto basis = nullspace_basis_rational(jacobian);
+    if (s == 0) {  // sem restricoes ativas: Hessiana plena (base identidade)
+      basis.assign(n, std::vector<Rational>(n, Rational(0)));
+      for (std::size_t i = 0; i < n; ++i) basis[i][i] = Rational(1);
+    }
+    LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+    if (s > 0 && basis.empty()) {
+      // Posto n: o ponto e isolado pelas restricoes ativas; primeira ordem basta.
+      extremum = maximize ? LagrangeExtremumKind::LocalMaximum
+                          : LagrangeExtremumKind::LocalMinimum;
+    } else {
+      extremum = reduced_extremum_from_basis(fx, basis);
+      if (maximize ? extremum != LagrangeExtremumKind::LocalMaximum
+                   : extremum != LagrangeExtremumKind::LocalMinimum)
+        continue;
+    }
+    Candidate candidate;
+    candidate.point = point;
+    candidate.multipliers.assign(m, number(0));
+    for (std::size_t t = 0; t < s; ++t) candidate.multipliers[active_idx[t]] = active_lambdas[t];
+    candidate.objective_value = objective_at_point;
+    candidate.extremum = extremum;
+    candidate.active.assign(m, false);
+    for (const std::size_t j : active_idx) candidate.active[j] = true;
+    candidates.push_back(std::move(candidate));
+  }
+  if (candidates.empty()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  // Melhor valor objetivo em Q quando todos fecham em Q; senão, primeiro da enumeracao.
+  std::size_t best = 0;
+  bool all_rational = true;
+  for (const Candidate& cand : candidates)
+    if (!cand.objective_value.try_rational()) all_rational = false;
+  if (all_rational && candidates.size() > 1) {
+    for (std::size_t i = 1; i < candidates.size(); ++i) {
+      const auto value = candidates[i].objective_value.try_rational();
+      const auto best_value = candidates[best].objective_value.try_rational();
+      if (value && best_value &&
+          ((maximize && canon_rat_sub(*value, *best_value).sign() > 0) ||
+           (!maximize && canon_rat_sub(*value, *best_value).sign() < 0)))
+        best = i;
+    }
+  }
+  result.point = candidates[best].point;
+  result.multipliers = candidates[best].multipliers;
+  result.objective_value = candidates[best].objective_value;
+  result.extremum = candidates[best].extremum;
+  result.active = candidates[best].active;
+  result.verified = true;
+  return result;
+}
+
 // --- L-COV residual: Gauss na esfera -------------------------------------------------
 GaussTheoremSphereResult gauss_theorem_sphere(const Expression& field, const Expression& x,
                                               const Expression& y, const Expression& z,
@@ -2948,6 +3183,232 @@ LagrangeNewtonNResult lagrange_multiplier_newton_n(
   for (double value : point) result_point.push_back(approximate(Numeric{value}));
   result.point = result_point;
   result.multiplier = approximate(Numeric{lam});
+  result.objective_value = approximate(Numeric{*obj});
+  result.verified = true;
+  return result;
+}
+
+// --- L-COV residual: Lagrange por Newton com multiplas restricoes nao-afins ---
+// Newton no sistema KKT (n+m equacoes em x e lambdas): residuo
+// (grad f - sum_j lambda_j grad g_j, g_j - c_j) e Jacobiano com
+// Hessianas de f e de cada g_j. Verificacao final independente por
+// substituicao nas equacoes originais (tolerancia 1e-9, como os
+// Newtons de uma restricao).
+LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars, const Vector& initial_point,
+    const Vector& initial_multipliers) {
+  LagrangeNewtonMultiResult result;
+  bool structural = vars.size() >= 2 && constraints.size() >= 1 &&
+                    constraints.size() == constraint_values.size() &&
+                    initial_point.size() == vars.size() &&
+                    initial_multipliers.size() == constraints.size();
+  for (std::size_t i = 0; i < vars.size(); ++i) {
+    if (vars[i].is_null()) structural = false;
+    for (std::size_t j = i + 1; j < vars.size(); ++j)
+      if (expr_equal(vars[i], vars[j])) structural = false;
+  }
+  for (std::size_t i = 0; i < constraints.size(); ++i)
+    if (constraints[i].is_null() || constraint_values[i].is_null()) structural = false;
+  if (objective.is_null() || !structural) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_newton_multi_needs_vars";
+    return result;
+  }
+  std::vector<double> targets;
+  for (const Expression& cv : constraint_values) {
+    const auto value = cv.try_rational();
+    const auto as_double = value ? rational_to_double(*value) : std::nullopt;
+    if (!as_double) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "lagrange_multiplier_newton_multi_constraint_value_not_rational";
+      return result;
+    }
+    targets.push_back(*as_double);
+  }
+  std::vector<double> point;
+  std::vector<double> lam;
+  bool initial_ok = true;
+  for (const Expression& component : initial_point) {
+    const auto as_double = component.try_rational() ? rational_to_double(*component.try_rational()) : std::nullopt;
+    if (!as_double) initial_ok = false;
+    else point.push_back(*as_double);
+  }
+  for (const Expression& component : initial_multipliers) {
+    const auto as_double = component.try_rational() ? rational_to_double(*component.try_rational()) : std::nullopt;
+    if (!as_double) initial_ok = false;
+    else lam.push_back(*as_double);
+  }
+  if (!initial_ok) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_newton_multi_initial_point_not_rational";
+    return result;
+  }
+  std::vector<DiffVar> dv;
+  for (const Expression& v : vars) dv.push_back(diff_var(v));
+  const GradientResult grad_f = gradient(objective, dv);
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const std::size_t n = vars.size();
+  const std::size_t m = constraints.size();
+  std::vector<GradientResult> grad_gs(m);
+  for (std::size_t j = 0; j < m; ++j) {
+    grad_gs[j] = gradient(constraints[j], dv);
+    if (!grad_gs[j].complete()) {
+      result.failure = grad_gs[j].failure;
+      result.reason = grad_gs[j].reason;
+      return result;
+    }
+  }
+  const HessianResult hess_f = hessian(objective, dv);
+  if (hess_f.failure != FailureKind::None) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  std::vector<std::vector<Expression>> hf(n, std::vector<Expression>(n));
+  for (std::size_t i = 0; i < n; ++i)
+    for (std::size_t j = 0; j < n; ++j) {
+      hf[i][j] = value_of(hess_f.hessian.at(static_cast<long long>(i + 1), static_cast<long long>(j + 1)));
+      if (hf[i][j].is_null()) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+    }
+  std::vector<std::vector<std::vector<Expression>>> hg(m);
+  for (std::size_t j = 0; j < m; ++j) {
+    const HessianResult hess_g = hessian(constraints[j], dv);
+    if (hess_g.failure != FailureKind::None) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    hg[j].assign(n, std::vector<Expression>(n));
+    for (std::size_t i = 0; i < n; ++i)
+      for (std::size_t k = 0; k < n; ++k) {
+        hg[j][i][k] = value_of(hess_g.hessian.at(static_cast<long long>(i + 1), static_cast<long long>(k + 1)));
+        if (hg[j][i][k].is_null()) {
+          result.failure = FailureKind::NotSupported;
+          return result;
+        }
+      }
+  }
+  const auto residuals_at = [&](const std::vector<double>& px, const std::vector<double>& pl,
+                                std::vector<double>* residual, bool* ok_eval) {
+    *ok_eval = true;
+    std::vector<double> gf(n), gg(m, 0.0);
+    std::vector<std::vector<double>> ggv(m, std::vector<double>(n, 0.0));
+    for (std::size_t i = 0; i < n; ++i) {
+      const auto value = eval_double_at_n(grad_f.components[i], vars, px);
+      if (!value) { *ok_eval = false; return; }
+      gf[i] = *value;
+    }
+    for (std::size_t j = 0; j < m; ++j) {
+      for (std::size_t i = 0; i < n; ++i) {
+        const auto value = eval_double_at_n(grad_gs[j].components[i], vars, px);
+        if (!value) { *ok_eval = false; return; }
+        ggv[j][i] = *value;
+      }
+      const auto g_value = eval_double_at_n(constraints[j], vars, px);
+      if (!g_value) { *ok_eval = false; return; }
+      gg[j] = *g_value;
+    }
+    residual->assign(n + m, 0.0);
+    for (std::size_t i = 0; i < n; ++i) {
+      double value = gf[i];
+      for (std::size_t j = 0; j < m; ++j) value -= pl[j] * ggv[j][i];
+      (*residual)[i] = value;
+    }
+    for (std::size_t j = 0; j < m; ++j) (*residual)[n + j] = gg[j] - targets[j];
+  };
+  bool converged = false;
+  for (long long iteration = 1; iteration <= 50; ++iteration) {
+    std::vector<double> residual;
+    bool ok_eval = false;
+    residuals_at(point, lam, &residual, &ok_eval);
+    if (!ok_eval) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    bool small = true;
+    for (double value : residual)
+      if (std::fabs(value) >= 1e-12) small = false;
+    if (small) {
+      converged = true;
+      result.iterations = iteration - 1;
+      break;
+    }
+    std::vector<std::vector<double>> jac(n + m, std::vector<double>(n + m, 0.0));
+    bool jac_ok = true;
+    for (std::size_t i = 0; i < n && jac_ok; ++i) {
+      for (std::size_t k = 0; k < n; ++k) {
+        const auto hfv = eval_double_at_n(hf[i][k], vars, point);
+        if (!hfv) { jac_ok = false; break; }
+        double value = *hfv;
+        for (std::size_t j = 0; j < m; ++j) {
+          const auto hgv = eval_double_at_n(hg[j][i][k], vars, point);
+          if (!hgv) { jac_ok = false; break; }
+          value -= lam[j] * *hgv;
+        }
+        if (!jac_ok) break;
+        jac[i][k] = value;
+      }
+      if (!jac_ok) break;
+      for (std::size_t j = 0; j < m; ++j) {
+        const auto g_value = eval_double_at_n(grad_gs[j].components[i], vars, point);
+        if (!g_value) { jac_ok = false; break; }
+        jac[i][n + j] = -*g_value;
+      }
+    }
+    if (!jac_ok) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    for (std::size_t j = 0; j < m; ++j)
+      for (std::size_t k = 0; k < n; ++k) {
+        const auto g_value = eval_double_at_n(grad_gs[j].components[k], vars, point);
+        if (!g_value) {
+          result.failure = FailureKind::NotSupported;
+          return result;
+        }
+        jac[n + j][k] = *g_value;
+      }
+    std::vector<double> rhs(n + m);
+    for (std::size_t i = 0; i < n + m; ++i) rhs[i] = -residual[i];
+    std::vector<double> step;
+    if (!solve_square_system(jac, rhs, step)) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    for (std::size_t i = 0; i < n; ++i) point[i] += step[i];
+    for (std::size_t j = 0; j < m; ++j) lam[j] += step[n + j];
+    if (iteration == 50) result.iterations = 50;
+  }
+  if (!converged) result.iterations = 50;
+  // Verificacao INDEPENDENTE por substituicao nas equacoes originais.
+  std::vector<double> residual;
+  bool ok_eval = false;
+  residuals_at(point, lam, &residual, &ok_eval);
+  const auto obj = eval_double_at_n(objective, vars, point);
+  if (!ok_eval || !obj) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  double max_residual = 0.0;
+  for (double value : residual) max_residual = std::max(max_residual, std::fabs(value));
+  result.max_residual = approximate(Numeric{max_residual});
+  if (max_residual > 1e-9) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  Vector result_point;
+  for (double value : point) result_point.push_back(approximate(Numeric{value}));
+  Vector result_multipliers;
+  for (double value : lam) result_multipliers.push_back(approximate(Numeric{value}));
+  result.point = result_point;
+  result.multipliers = result_multipliers;
   result.objective_value = approximate(Numeric{*obj});
   result.verified = true;
   return result;

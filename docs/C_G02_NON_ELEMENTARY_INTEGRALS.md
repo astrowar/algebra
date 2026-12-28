@@ -311,3 +311,61 @@ dos casos decididos; `erf` com outro fator transcendente segue
   aninhados, redução de Hermite, teste de elementaridade por
   diferenciação de torres e construção da primitiva (hoje só o
   veredito é nomeado; `integrate()` segue `Unevaluated` nos provados).
+
+## 9. Fatia contida entregue (lote 30): logaritmos e raízes de quadrática
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha duas fatias antes do
+despacho `exp`/`trig`/`erf`; o veredito continua não alterando
+`integrate()`.
+
+### 9.1 Logaritmos: `R(x)·log(x)^k` (`ne_try_log_power`)
+
+Para `R` polinomial em `Q` e `k` inteiro `>= 0`, a decisão é
+`HasElementaryForm`. Não é uma asserção pelo grau: `ne_log_power_elementary`
+**constrói** o sistema de redução por partes. Uma primitiva da forma
+`sum_j P_j(x)·log(x)^j` tem derivada `sum_j P_j'·log^j + sum_{j>=1}
+j·P_j/x·log^(j-1)`; igualar coeficientes de `log^j` dá `P_k' = R` e
+`P_j' + (j+1)·P_{j+1}/x = 0`. Escolhendo cada `P_j` com constante de
+integração zero (`P_j(0)=0`), a divisão por `x` é sempre polinomial e o
+sistema fecha de cima para baixo. Pins em
+`tests/gaps_refusals_test.cpp` (`test_b2_log_and_sqrt_quad_decision`):
+`log(x)`, `log(x)^2`, `x·log(x)`, `x·log(x)^2`, `(x^2-1)·log(x)^3` e
+`log(x)·log(x)` ⇒ `HasElementaryForm`. Fora da fatia (⇒ `NotInClass`):
+`k < 0` (ex.: `1/log(x)`, integral logarítmica `li`), `log` de argumento
+otro que `x` (ex.: `log(x+1)`) e `log` combinado a outro fator
+transcendente (ex.: `log(x)·exp(x)`).
+
+### 9.2 Algébricas: `R(x)/sqrt(Q)` e `R(x)·sqrt(Q)` (`ne_try_sqrt_quadratic`)
+
+Para `Q` polinomial de grau 1 ou 2 (coeficiente dominante não nulo) e
+`R` polinomial, a decisão é `HasElementaryForm` pela substituição de
+Euler: a integral se reduz a uma integral racional na nova variável,
+logo elementar para todo `Q` de grau `<= 2`. A forma `R·sqrt(Q)` é
+rebaixada a `(R·Q)/sqrt(Q)`. Aceitam-se também as grafias
+`Pow(Q, -1/2)`, `Pow(Q, 1/2)` e `Pow(Pow(Q, 1/2), -1)`. Pins:
+`1/sqrt(x^2+1)`, `x/sqrt(x^2+1)`, `sqrt(x^2+1)`, `1/sqrt((x-1)^2)`,
+`1/sqrt(2x+1)` ⇒ `HasElementaryForm`. Fora da fatia (⇒ `NotInClass`):
+`Q` de grau `>= 3`, potência de `sqrt(Q)` distinta de `+/-1/2` (ex.:
+`1/(x^2+1)^(3/2)`) e mais de um fator radical.
+
+### 9.3 Lacuna Risch restante (não entregue, após o lote 30)
+
+- **Logaritmos gerais**: `log` de função não-constante (ex.:
+  `log(x+1)`, `log(x^2+1)`), potências negativas de `log` (`li`),
+  coeficientes racionais `A/D` (não só polinomiais) vezes `log^k`, e
+  `log` em torres com `exp`/`sin`/`cos`.
+- **Algébricas gerais**: `Q` de grau `>= 3`, potências fracionárias
+  `Q^(p/q)` com `q > 2` ou `p` fora de `{+/-1}`, dois ou mais radicais
+  distintos, e funções algébricas compostas (`sqrt(x+sqrt(x))`, etc.).
+- **Torres transcendentais**: `exp`/`sin`/`cos` de funções que já são
+  `log`/`sqrt` (ex.: `exp(log(x)^2)`, `sin(sqrt(x))`), torres de
+  expoentes aninhados (`exp(exp(x))`), e a redução de Hermite para
+  funções racionais em extensões algébricas.
+- **Construção da primitiva**: as fatias 9.1–9.2 decidem o veredito
+  (`HasElementaryForm`); `integrate()` não ganhou linhas de primitiva
+  para elas neste lote (a decisão é nomeada, não a antiderivada).
+- **Risch geral**: teste de elementaridade por diferenciação de
+  torres completo, extensão de Liouville arbitrária e integração em
+  termos finitos completos seguem residuais — este documento continua
+  não fechando C-G02.

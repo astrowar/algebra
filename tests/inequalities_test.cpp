@@ -1072,6 +1072,72 @@ void test_gram_sos_univariate_degree_le_6() {
         "L-INEQ Gram SOS: 0 <= x^2-2x-1 Undecided 'non_strict_sign_not_proved'");
 }
 
+// L-INEQ residual (multivariate SOS, degree <= 4): Gram over the basis
+// [1, x, y, x^2, xy, y^2] (degree 4) / [1, x, y] (degree 2), exact over Q.
+// x^2+y^2+2xy+1 = (x+y)^2+1 and x^4+y^4+2x^2y^2 = (x^2+y^2)^2 are the pins;
+// x^2+y^2-2xy-1 = (x-y)^2-1 is negative at x=y=0, so it must stay Undecided.
+void test_gram_sos_bivariate_degree_le_4() {
+  group("gram_sos_bivariate_degree_le_4");
+  const Expression x = X();
+  const Expression y = Y();
+  const Expression x2 = make_pow(x, N(2));
+  const Expression y2 = make_pow(y, N(2));
+  const Expression xy = make_mul({x, y});
+  const Expression plus_one = make_add({x2, y2, make_mul({N(2), xy}), N(1)});  // (x+y)^2 + 1
+  check(prove(plus_one, Property::Positive) == TruthValue::True &&
+            prove(plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS bivariate: x^2+y^2+2xy+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS bivariate: 0 < x^2+y^2+2xy+1 True_, sign Positive");
+  const Expression quartic = make_add({make_pow(x, N(4)), make_pow(y, N(4)),
+                                       make_mul({N(2), x2, y2})});  // (x^2+y^2)^2
+  check(prove(quartic, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS bivariate: x^4+y^4+2x^2y^2 NonNegative (Gram on [1,x,y,x^2,xy,y^2])");
+  check(decide_non_strict_inequality(N(0), quartic).verdict == RelationVerdict::True_ &&
+            sign_of(quartic) == Sign::NonNegative,
+        "L-INEQ Gram SOS bivariate: 0 <= x^4+y^4+2x^2y^2 True_, sign NonNegative");
+  const Expression negative = make_add({x2, y2, make_mul({N(-2), xy}), N(-1)});  // (x-y)^2 - 1
+  check(prove(negative, Property::NonNegative) == TruthValue::Unknown &&
+            prove(negative, Property::Positive) == TruthValue::Unknown &&
+            sign_of(negative) == Sign::Unknown,
+        "L-INEQ Gram SOS bivariate: x^2+y^2-2xy-1 stays Undecided (negative at x=y=0)");
+  check(decide_non_strict_inequality(N(0), negative).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), negative).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS bivariate: 0 <= / 0 < x^2+y^2-2xy-1 stay Undecided");
+}
+
+// L-INEQ residual (univariate degree <= 8): the Gram basis rises to
+// [1, x, ..., x^4] with the same exact grid + principal-minor check.
+// (x^2+1)^4 and (x^4-1)^2 close; a degree-8 polynomial with constant -1
+// stays Undecided.
+void test_gram_sos_univariate_degree_le_8() {
+  group("gram_sos_univariate_degree_le_8");
+  const Expression x = X();
+  const Expression x2 = make_pow(x, N(2));
+  const Expression x4 = make_pow(x, N(4));
+  const Expression x8 = make_pow(x, N(8));
+  const Expression fourth = make_add({x8, make_mul({N(4), make_pow(x, N(6))}),
+                                      make_mul({N(6), x4}), make_mul({N(4), x2}), N(1)});  // (x^2+1)^4
+  check(prove(fourth, Property::NonNegative) == TruthValue::True &&
+            prove(fourth, Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS degree 8: (x^2+1)^4 NonNegative/Positive");
+  check(decide_strict_inequality(N(0), fourth).verdict == RelationVerdict::True_ &&
+            sign_of(fourth) == Sign::Positive,
+        "L-INEQ Gram SOS degree 8: 0 < (x^2+1)^4 True_, sign Positive");
+  const Expression minus_sq = make_add({x8, make_mul({N(-2), x4}), N(1)});  // (x^4-1)^2
+  check(prove(minus_sq, Property::NonNegative) == TruthValue::True &&
+            prove(minus_sq, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS degree 8: (x^4-1)^2 NonNegative, Positive Unknown (zeros at x=+-1)");
+  check(decide_non_strict_inequality(N(0), minus_sq).verdict == RelationVerdict::True_ &&
+            sign_of(minus_sq) == Sign::NonNegative,
+        "L-INEQ Gram SOS degree 8: 0 <= (x^4-1)^2 True_, sign NonNegative");
+  const Expression not_sos = make_add({x8, make_mul({N(-2), x4}), N(-1)});
+  check(prove(not_sos, Property::NonNegative) == TruthValue::Unknown &&
+            sign_of(not_sos) == Sign::Unknown,
+        "L-INEQ Gram SOS degree 8: x^8-2x^4-1 stays Undecided");
+}
+
 // L-INEQ residual (b, polynomial): pi-lattice em u = g(x), g polinomio.
 void test_decide_strict_inequality_by_pi_lattice_poly() {
   group("decide_strict_inequality_by_pi_lattice_poly");
@@ -1161,6 +1227,8 @@ static int symmath_suite_inequalities() {
   test_decide_strict_inequality_system();
   test_sos_and_prove_wiring();
   test_gram_sos_univariate_degree_le_6();
+  test_gram_sos_bivariate_degree_le_4();
+  test_gram_sos_univariate_degree_le_8();
   test_decide_strict_inequality_by_pi_lattice_poly();
   return failures();
 }

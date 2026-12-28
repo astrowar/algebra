@@ -271,8 +271,16 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // transcendentais (exp*exp fundem-se; sin/cos reduzem por soma de
 // produtos par a par) decidem somando os sistemas pareados de <=1 fator
 // trig (deg>=2 inconsistente em algum somando distinto =>
-// ProvenNonElementary). Fora da classe (erf com outro fator, argumento
-// de sin/cos não polinomial, ...) => NotInClass.
+// ProvenNonElementary). Logaritmos: R(x)*log(x)^k com R polinomial em Q
+// e k inteiro >= 0 => HasElementaryForm pelo sistema de redução por
+// partes construído em código (primitiva sum_j P_j*log^j, P_j(0)=0,
+// divisão por x sempre polinomial; k<0 ou log de outro argumento =>
+// NotInClass). Algébricas: R(x)/sqrt(Q) e R(x)*sqrt(Q) com Q polinomial
+// de grau 1 ou 2 => HasElementaryForm pela substituição de Euler
+// (integral racional em t); Q de grau >= 3, potências de sqrt(Q) outras
+// que +/-1/2 ou mais de um fator radical => NotInClass. Fora da classe
+// (erf com outro fator, argumento de sin/cos não polinomial, ...) =>
+// NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam
 // com value nulo e status Unevaluated — só a decisão é nomeada.
 enum class ElementarityVerdict {

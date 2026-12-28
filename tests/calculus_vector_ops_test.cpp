@@ -1097,6 +1097,94 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange Newton n: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_lagrange_newton_multi_e_desigualdades", [] {
+  const Expression x = X(), y = Y(), z = Z();
+  // Restricao nao-afim: minimizar x^2+y^2 s.t. x*y=1, Newton KKT
+  // (m=1) a partir de (2,1,lambda=0) -> (1,1), lambda=2, valor 2,
+  // verificado por substituicao (residuo <= 1e-9).
+  LagrangeNewtonMultiResult xy = lagrange_multiplier_newton_multi(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
+      {make_mul({x, y})}, {number(1)}, {x, y}, Vector{number(2), number(1)}, Vector{number(0)});
+  const auto px = xy.point.size() == 2 ? xy.point[0].try_numeric_payload() : std::nullopt;
+  const auto py = xy.point.size() == 2 ? xy.point[1].try_numeric_payload() : std::nullopt;
+  const auto lam_xy = xy.multipliers.size() == 1 ? xy.multipliers[0].try_numeric_payload() : std::nullopt;
+  const auto obj_xy = xy.objective_value.try_numeric_payload();
+  const auto resid_xy = xy.max_residual.try_numeric_payload();
+  check(xy.verified && px.has_value() && py.has_value() && std::abs(*px - 1.0) <= 1e-6 &&
+            std::abs(*py - 1.0) <= 1e-6 && lam_xy.has_value() && std::abs(*lam_xy - 2.0) <= 1e-6 &&
+            obj_xy.has_value() && std::abs(*obj_xy - 2.0) <= 1e-6 && resid_xy.has_value() &&
+            *resid_xy <= 1e-9,
+        "L-COV Newton multi nao-afim: min x^2+y^2 s.t. x*y=1 => (1,1), lambda=2, valor 2, verificado");
+  // Multiplas restricoes mistas: min x^2+y^2+z^2 s.t. x*y=1, z=1 a
+  // partir de (2,1,1) -> (1,1,1), lambdas (2,0), valor 3.
+  LagrangeNewtonMultiResult multi = lagrange_multiplier_newton_multi(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}),
+      {make_mul({x, y}), z}, {number(1), number(1)}, {x, y, z},
+      Vector{number(2), number(1), number(1)}, Vector{number(0), number(0)});
+  bool multi_point_ok = multi.point.size() == 3;
+  for (const Expression& component : multi.point) {
+    const auto value = component.try_numeric_payload();
+    multi_point_ok = multi_point_ok && value.has_value() && std::abs(*value - 1.0) <= 1e-6;
+  }
+  const auto multi_lam0 = multi.multipliers.size() == 2 ? multi.multipliers[0].try_numeric_payload() : std::nullopt;
+  check(multi.verified && multi_point_ok && multi_lam0.has_value() && std::abs(*multi_lam0 - 2.0) <= 1e-6 &&
+            multi.max_residual.try_numeric_payload().has_value() &&
+            *multi.max_residual.try_numeric_payload() <= 1e-9,
+        "L-COV Newton multi m=2: min x^2+y^2+z^2 s.t. x*y=1, z=1 => (1,1,1), lambda=(2,0)");
+  check(lit_eq(lagrange_multiplier_newton_multi(make_pow(x, number(2)), {make_mul({x, y})}, {symbol("a")},
+                                                {x, y}, Vector{number(1), number(1)}, Vector{number(0)}).reason,
+               "lagrange_multiplier_newton_multi_constraint_value_not_rational"),
+        "L-COV Newton multi c simbolico: lagrange_multiplier_newton_multi_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_newton_multi(make_pow(x, number(2)), {make_mul({x, y})}, {number(1)},
+                                                {x, x}, Vector{number(1), number(1)}, Vector{number(0)}).reason,
+               "lagrange_multiplier_newton_multi_needs_vars"),
+        "L-COV Newton multi variaveis repetidas: lagrange_multiplier_newton_multi_needs_vars");
+  const char* newton_literals[] = {"lagrange_multiplier_newton_multi_needs_vars",
+                                   "lagrange_multiplier_newton_multi_constraint_value_not_rational",
+                                   "lagrange_multiplier_newton_multi_initial_point_not_rational"};
+  bool newton_normed = true;
+  for (const char* lit : newton_literals) newton_normed = newton_normed && failure_matrix_lookup(lit) != nullptr;
+  check(newton_normed, "L-COV Newton multi: literais novos estao na failure_matrix");
+  // Duas desigualdades: max xy s.t. x+y<=1, x-y<=1. Active-set unico
+  // verificado: so a primeira ativa, (1/2,1/2), lambda=(1/2,0),
+  // valor 1/4 (maximo LOCAL na face; a regiao nao-compacta admite
+  // valores maiores fora da face, por isso nao se afirma globalidade).
+  LagrangeInequalitiesResult ineq = lagrange_kkt_inequalities(
+      make_mul({x, y}), {make_add({x, y}), make_add({x, make_mul({number(-1), y})})},
+      {number(1), number(1)}, {x, y}, true);
+  check(ineq.verified && ineq.point.size() == 2 && ineq.multipliers.size() == 2 &&
+            ineq.active.size() == 2 && ineq.active[0] && !ineq.active[1] &&
+            equivalent(expand(ineq.point[0]), rational(1, 2)) &&
+            equivalent(expand(ineq.point[1]), rational(1, 2)) &&
+            equivalent(expand(ineq.multipliers[0]), rational(1, 2)) &&
+            equivalent(expand(ineq.multipliers[1]), number(0)) &&
+            equivalent(expand(ineq.objective_value), rational(1, 4)) &&
+            ineq.extremum == LagrangeExtremumKind::LocalMaximum,
+        "L-COV KKT duas desigualdades: max xy s.t. x+y<=1, x-y<=1 => ativo {1}, (1/2,1/2), lambda (1/2,0), 1/4");
+  // Inativa: min x^2+y^2 s.t. x+y<=1, x-y<=1 => (0,0), ambos inativos.
+  LagrangeInequalitiesResult ineq_min = lagrange_kkt_inequalities(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
+      {make_add({x, y}), make_add({x, make_mul({number(-1), y})})}, {number(1), number(1)}, {x, y},
+      false);
+  check(ineq_min.verified && ineq_min.active.size() == 2 && !ineq_min.active[0] && !ineq_min.active[1] &&
+            equivalent(expand(ineq_min.point[0]), number(0)) &&
+            equivalent(expand(ineq_min.objective_value), number(0)) &&
+            ineq_min.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV KKT duas desigualdades inativas: min x^2+y^2 => (0,0), nenhum ativo, minimo");
+  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y})}, {number(1)}, {x, y}, true).reason,
+               "lagrange_kkt_inequalities_needs_constraints"),
+        "L-COV KKT duas desigualdades uma restricao: lagrange_kkt_inequalities_needs_constraints");
+  check(lit_eq(lagrange_kkt_inequalities(make_mul({x, y}), {make_add({x, y}), make_add({x, y})}, {number(1), symbol("a")}, {x, y}, true).reason,
+               "lagrange_kkt_inequalities_constraint_value_not_rational"),
+        "L-COV KKT duas desigualdades c simbolico: lagrange_kkt_inequalities_constraint_value_not_rational");
+  const char* ineq_literals[] = {"lagrange_kkt_inequalities_needs_vars",
+                                 "lagrange_kkt_inequalities_needs_constraints",
+                                 "lagrange_kkt_inequalities_constraint_value_not_rational"};
+  bool ineq_normed = true;
+  for (const char* lit : ineq_literals) ineq_normed = ineq_normed && failure_matrix_lookup(lit) != nullptr;
+  check(ineq_normed, "L-COV KKT duas desigualdades: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_integrate_iterated_with_change_of_variables", [] {
   // (u,v) = (x+y, x-y) no quadrado unitario: imagem inversa Phi=(u+v)/2,
   // (u-v)/2, |det J| = 1/2 (change_of_variables_2d, decidido em Q). A

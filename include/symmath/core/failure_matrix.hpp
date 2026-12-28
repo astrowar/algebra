@@ -507,6 +507,12 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "lagrange_kkt_inequality"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequality_constraint_value_not_rational",
      "lagrange_kkt_inequality"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_needs_vars",
+     "lagrange_kkt_inequalities"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_needs_constraints",
+     "lagrange_kkt_inequalities"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_kkt_inequalities_constraint_value_not_rational",
+     "lagrange_kkt_inequalities"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_graph_variable_null",
      "stokes_theorem_graph"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_graph_bound_null",
@@ -556,6 +562,12 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "lagrange_multiplier_newton_n"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_n_initial_point_not_rational",
      "lagrange_multiplier_newton_n"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_needs_vars",
+     "lagrange_multiplier_newton_multi"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_constraint_value_not_rational",
+     "lagrange_multiplier_newton_multi"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_multi_initial_point_not_rational",
+     "lagrange_multiplier_newton_multi"},
     // --- calculus/vector_ops: L-COV residual (integrate_iterated_with_change_of_variables) ---
     // InvalidArgument = variaveis nulas/repetidas ou faixas que nao sao exatamente
     // as 2 variaveis de cada sistema de coordenadas; |det J| nao decidido / integracao

@@ -678,6 +678,51 @@ SYMMATH_API LagrangeInequalityResult lagrange_kkt_inequality(
     const Expression& constraint_value, const std::vector<Expression>& vars,
     bool maximize);
 
+// --- L-COV residual: KKT de DESIGUALDADE com m>=2 restricoes g_j(x) <= c_j ---
+// Enumeracao exata de active-sets: para cada subconjunto S das restricoes
+// (m <= 6, teto de enumeracao 2^m), resolve o sistema KKT linear de
+// igualdade g_j = c_j (j em S) com nabla f = sum_{j em S} lambda_j nabla g_j
+// (f quadratica, gradiente afim; g_j afins, c_j racionais). Um candidato
+// so e aceito se unico, reprovado por substituicao nas equacoes
+// originais, com lambda_j de sinal KKT para a direcao pedida
+// (lambda >= 0 ao maximizar, lambda <= 0 ao minimizar), restricoes
+// inativas estritas g_j(ponto) < c_j e segunda ordem reduzida sobre o
+// nucleo das restricoes ativas na direcao pedida (nucleos vazios com
+// posto n sao aceitos pelo argumento de primeira ordem: todo
+// deslocamento viavel satisfaz nabla g_j . d <= 0). Se varios
+// subconjuntos passam, publica-se o de melhor valor objetivo em Q
+// (desempate pela enumeracao); o extremo e LOCAL a face ativa, nao
+// uma prova de otimalidade global (regiao nao-compacta pode ser
+// ilimitada mesmo com candidato KKT verificado). verified=true apenas
+// sob essa reprovacao exata em Q.
+struct LagrangeInequalitiesResult {
+  Vector point;                  // ponto verificado; vazio sob recusa
+  Vector multipliers;            // lambda_j na ordem das restricoes (0 se inativa)
+  Expression objective_value;    // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  std::vector<bool> active;      // active[j]: g_j(ponto) = c_j (estrito <c_j se false)
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve f(x) s.t. g_j(x) <= c_j (j=1..m, m>=2) por KKT com
+ * enumeracao de active-sets (restricoes afins, f quadratica, exato em Q).
+ * @param objective funcao f (gradiente afim exigido)
+ * @param constraints restricoes g_j (gradiente constante exigido)
+ * @param constraint_values valores racionais c_j, um por restricao
+ * @param vars variaveis distintas (n>=2)
+ * @param maximize true para maximizar, false para minimizar
+ * @return Ponto, multiplicadores, conjunto ativo e tipo de extremo, ou
+ * recusa tipada (InvalidArgument com literal para entrada estrutural;
+ * NotSupported sem literal, OAD-103, quando nenhum active-set passa).
+ */
+SYMMATH_API LagrangeInequalitiesResult lagrange_kkt_inequalities(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars, bool maximize);
+
 // --- L-COV residual: Gauss na esfera (volume em coordenadas esfericas) ---
 // Volume integral de divergence(F) sobre a bola de raio racional positivo R vs
 // fluxo pela esfera: elemento de area via produto vetorial das derivadas
@@ -875,6 +920,36 @@ SYMMATH_API LagrangeNewtonNResult lagrange_multiplier_newton_n(
     const Expression& objective, const Expression& constraint,
     const Expression& constraint_value, const std::vector<Expression>& vars,
     const Vector& initial_point, const Expression& initial_multiplier);
+
+// --- L-COV residual: Lagrange por Newton com MULTIPLAS restricoes nao-afins ---
+// Generalizacao de lagrange_multiplier_newton_n para m>=1 restricoes
+// escalares g_j(x)=c_j NAO afins (restricao nao-linear, ex.: x*y=1) e
+// n>=2 variaveis: Newton (double, maximo 50 iteracoes, Gauss com
+// pivoteio parcial de tamanho n+m) sobre F=(grad f - sum_j lambda_j
+// grad g_j, g_j - c_j), com gradientes/Hessianas de gradient()/hessian().
+// Verificacao INDEPENDENTE por substituicao nas equacoes originais:
+// verified somente se residuo maximo recomputado <= 1e-9 (verificacao
+// numerica, nao prova racional exata). A fatia de objetivo quadratico
+// (ex.: minimizar x^2+y^2 s.t. x*y=1) e coberta como caso particular;
+// objetivo/restricoes meramente diferenciaveis tambem entram, como nos
+// Newtons de uma restricao. Restricoes com posto deficiente no ponto
+// (Jacobiano KKT singular) seguem recusa tipada NotSupported.
+struct LagrangeNewtonMultiResult {
+  Vector point;                 // ponto aproximado (n componentes); vazio sob recusa
+  Vector multipliers;           // lambdas aproximados (m componentes, na ordem)
+  Expression objective_value;   // f(ponto) aproximado
+  long long iterations = 0;
+  Expression max_residual;      // maior |residuo| recomputado por substituicao
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars, const Vector& initial_point,
+    const Vector& initial_multipliers);
 
 // --- L-COV residual: integrate_iterated_with_change_of_variables ---
 // Fatia contida da mudanca de variaveis em integrais iteradas (Thm 11.8):

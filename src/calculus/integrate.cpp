@@ -6970,6 +6970,146 @@ bool ne_trig_term_proven_threshold(const NePoly* exp_p, const NeTrigFactor* trig
   return false;
 }
 
+// --- [C-G02 residual 30] Logaritmos e radicais de quadratica ----------------
+// Logaritmo: R(x)*log(x)^k (R polinomial em Q, k inteiro >= 0). Toda
+// integral dessa forma tem primitiva elementar, provada pelo sistema de
+// reducao por partes: uma primitiva candidata sum_j P_j(x)*log(x)^j tem
+// derivada sum_j P_j' log^j + sum_{j>=1} j*P_j/x * log^(j-1). Coeficiente
+// a log^k da P_k' = R; a log^j (j<k) da P_j' + (j+1)*P_{j+1}/x = 0.
+// Escolhendo cada P_j com constante de integracao zero (P_j(0)=0), a
+// divisao por x e sempre polinomial e o sistema fecha de cima para
+// baixo. ne_log_power_elementary CONSTRUI esse sistema; sucesso e a
+// prova, nao uma assercao sobre o grau. k<0 (ex.: 1/log(x)) fica fora
+// da fatia: NoMatch -> NotInClass no chamador.
+// Radical: R(x)/sqrt(Q) (resp. R(x)*sqrt(Q) = (R*Q)/sqrt(Q)) com Q
+// polinomial de grau 1 ou 2. A substituicao de Euler (primeiro tipo,
+// sqrt(Q) = t*x + ... na forma canonica, ou a reducao padrao para
+// racionais em x e sqrt(Q)) transforma a integral num racional em t,
+// logo elementar para todo Q de grau <= 2 com coeficiente dominante
+// nao nulo. Potencias de sqrt(Q) distintas de +/-1/2, mais de um fator
+// radical ou Q de grau >= 3 ficam NoMatch -> NotInClass.
+enum class NeDecision { NoMatch, HasElementary, Incomplete };
+NePoly ne_antiderivative_zero(const NePoly& s) {
+  NePoly out(s.size() + 1, Rational(0));
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    const auto quotient = canon_rat_div(s[i], Rational(static_cast<long long>(i + 1)));
+    if (!quotient) return NePoly{};
+    out[i + 1] = *quotient;
+  }
+  return out;
+}
+bool ne_log_power_elementary(const NePoly& r, int k) {
+  if (k < 0) return false;
+  if (ne_is_zero(r)) return true;
+  NePoly pj = ne_antiderivative_zero(r);  // P_k, com P_k(0)=0 por construcao
+  if (pj.empty()) return false;
+  for (int j = k; j >= 1; --j) {
+    if (pj.empty() || !pj[0].is_zero()) return false;  // P_j(0) != 0: divisao por x nao e polinomial
+    NePoly divided(pj.size() > 1 ? pj.size() - 1 : 0, Rational(0));
+    for (std::size_t i = 0; i < divided.size(); ++i)
+      divided[i] = canon_rat_neg(canon_rat_mul(Rational(static_cast<long long>(j)), pj[i + 1]));
+    pj = ne_antiderivative_zero(divided);
+    if (pj.empty()) return false;
+  }
+  return true;
+}
+bool ne_is_log_of_variable(const Expression& factor, const Expression& variable) {
+  return factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1 &&
+         factor.fn_kind() == FnKind::Log && expr_equal(ast_arg_at(factor, 0), variable);
+}
+NeDecision ne_try_log_power(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int total_k = 0;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    if (ne_is_log_of_variable(factor, variable)) {
+      total_k += 1;
+      continue;
+    }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        ne_is_log_of_variable(ast_arg_at(factor, 0), variable)) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+        return NeDecision::NoMatch;
+      const long long n = exponent->numerator().to_long_long();
+      if (n < 1 || n > 64) return NeDecision::NoMatch;  // k<0 ou gigante: fora da fatia
+      total_k += static_cast<int>(n);
+      continue;
+    }
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) return NeDecision::NoMatch;
+    rest.push_back(factor);
+  }
+  if (total_k == 0) return NeDecision::NoMatch;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+  }
+  return ne_log_power_elementary(r, total_k) ? NeDecision::HasElementary
+                                              : NeDecision::Incomplete;
+}
+NeDecision ne_try_sqrt_quadratic(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int sqrt_count = 0;
+  Rational sqrt_exponent(Rational(0));
+  NePoly quad;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    bool handled = false;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && (*exponent == Rational(-1, 2) || *exponent == Rational(1, 2))) {
+        NePoly q;
+        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
+            (ne_degree(q) == 1 || ne_degree(q) == 2)) {
+          quad = q;
+          sqrt_exponent = *exponent;
+          handled = true;
+        }
+      } else if (exponent && *exponent == Rational(-1) &&
+                 ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+                 ast_arg_count(ast_arg_at(factor, 0)) == 2) {
+        const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
+        NePoly q;
+        if (inner_exp && *inner_exp == Rational(1, 2) &&
+            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
+            (ne_degree(q) == 1 || ne_degree(q) == 2)) {
+          quad = q;
+          sqrt_exponent = Rational(-1, 2);
+          handled = true;
+        }
+      }
+    }
+    if (handled) {
+      if (sqrt_count > 0) return NeDecision::NoMatch;  // mais de um fator radical
+      ++sqrt_count;
+      continue;
+    }
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) return NeDecision::NoMatch;
+    rest.push_back(factor);
+  }
+  if (sqrt_count == 0) return NeDecision::NoMatch;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+  }
+  // R*sqrt(Q) = (R*Q)/sqrt(Q): mesmo argumento de Euler. A validade e
+  // o grau de Q (1 ou 2, ja checado); o polinomio efetivo so e usado
+  // para garantir que o restante e polinomial (checagem acima).
+  if (sqrt_exponent == Rational(1, 2)) r = ne_mul(r, quad);
+  (void)r;
+  return NeDecision::HasElementary;
+}
+
 }  // namespace
 
 const char* elementarity_verdict_name(ElementarityVerdict verdict) {
@@ -6998,6 +7138,24 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   if (expression.is_null() || variable.is_null() ||
       variable.type() != identity_of(AtomicNodeType::Symbol)) {
     return incomplete();
+  }
+  // [C-G02 residual 30] Fatias algebrica/logaritmica antes do despacho
+  // exp/trig/erf: R*log(x)^k (k>=0) e R/sqrt(Q) (Q quadratica ou afim)
+  // decidem HasElementaryForm quando casam; NoMatch cai no fluxo antigo
+  // (que devolve NotInClass para Log/Pow fora da fatia).
+  switch (ne_try_log_power(expression, variable)) {
+    case NeDecision::HasElementary:
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    case NeDecision::Incomplete: return incomplete();
+    case NeDecision::NoMatch: break;
+  }
+  switch (ne_try_sqrt_quadratic(expression, variable)) {
+    case NeDecision::HasElementary:
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    case NeDecision::Incomplete: return incomplete();
+    case NeDecision::NoMatch: break;
   }
   // Fatores: um ou dois fatores transcendentais (Fn Exp/Sin/Cos/Erf) e o
   // resto polinomial OU racional em Q. Dois fatores so sao decididos na
