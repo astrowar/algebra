@@ -310,14 +310,14 @@ void test_b2_log_and_sqrt_quad_decision() {
             decide_integral_elementarity(make_mul({logx, logx}), x).verdict ==
                 ElementarityVerdict::HasElementaryForm,
         "C-G02 log: (x^2-1)*log(x)^3 e log(x)*log(x) => HasElementaryForm");
-  // Fora da fatia log: k<0 (integral logaritmica), log de afim, log*exp.
+  // Fora da fatia log: k<0 (integral logaritmica) e log*exp. log(x+1)
+  // ja saiu daqui: k=1 com g polinomial => HasElementaryForm (novo
+  // teste test_b2_log_general_tower_elliptic_cubic).
   check(decide_integral_elementarity(make_pow(logx, number(-1)), x).verdict ==
-                ElementarityVerdict::NotInClass &&
-            decide_integral_elementarity(fn1(FnKind::Log, make_add({x, number(1)})), x).verdict ==
                 ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_mul({logx, fn1(FnKind::Exp, x)}), x).verdict ==
                 ElementarityVerdict::NotInClass,
-        "C-G02 log: 1/log(x), log(x+1), log(x)*exp(x) => NotInClass (fora da fatia)");
+        "C-G02 log: 1/log(x), log(x)*exp(x) => NotInClass (fora da fatia)");
   const auto quad = make_add({make_pow(x, number(2)), number(1)});  // x^2+1
   const Expression inv_sqrt_quad = make_pow(quad, rational(-1, 2));
   check(decide_integral_elementarity(inv_sqrt_quad, x).verdict ==
@@ -337,13 +337,120 @@ void test_b2_log_and_sqrt_quad_decision() {
                 make_pow(make_pow(quad, rational(1, 2)), number(-1)), x)
                     .verdict == ElementarityVerdict::HasElementaryForm,
         "C-G02 sqrt: 1/sqrt((x-1)^2), 1/sqrt(2x+1), 1/(x^2+1)^(1/2) => HasElementaryForm");
-  // Cubica sob a raiz e potencia != +/-1/2 ficam fora da fatia.
+  // 1/sqrt(x^3+1) (cubica livre de quadrados, coeficiente constante)
+  // ja e ProvenNonElementary pela reducao eliptica de 1a especie
+  // (novo teste test_b2_log_general_tower_elliptic_cubic); potencia
+  // != +/-1/2 continua fora da fatia.
   check(decide_integral_elementarity(
                 make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2)), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
+                .verdict == ElementarityVerdict::ProvenNonElementary &&
             decide_integral_elementarity(make_pow(quad, rational(-3, 2)), x).verdict ==
                 ElementarityVerdict::NotInClass,
-        "C-G02 sqrt: 1/sqrt(x^3+1) e 1/(x^2+1)^(3/2) => NotInClass");
+        "C-G02 sqrt: 1/sqrt(x^3+1) ProvenNonElementary (elíptica), 1/(x^2+1)^(3/2) => NotInClass");
+}
+
+// [C-G02 nova fatia] log(g) polinomial, torres exp(exp(...)) e
+// cubica eliptica 1/sqrt(Q) livre de quadrados. Ver
+// docs/C_G02_NON_ELEMENTARY_INTEGRALS.md §10.
+void test_b2_log_general_tower_elliptic_cubic() {
+  group("gap_b2_log_g_torre_eliptica");
+  const Expression x = symbol("x");
+  const auto log_of = [&](const Expression& g) { return fn1(FnKind::Log, g); };
+  const Expression x_plus_1 = make_add({x, number(1)});
+  const Expression x_sq = make_pow(x, number(2));
+  const Expression x_sq_plus_1 = make_add({x_sq, number(1)});
+  // (a) log de argumento polinomial: k=1 por partes + racional; k>=2
+  // pela construcao P_j*log(g)^j (constante escolhida p/ P_{j+1}*g'
+  // divisivel por g).
+  check(decide_integral_elementarity(log_of(x_sq), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(log_of(x_plus_1), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, log_of(x_plus_1)}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(log_of(x_sq_plus_1), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02 log(g): log(x^2), log(1+x), x*log(1+x), log(x^2+1) => HasElementaryForm");
+  check(decide_integral_elementarity(make_pow(log_of(x_plus_1), number(2)), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, make_pow(log_of(x_plus_1), number(2))}), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_pow(log_of(x_sq), number(2)), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_pow(log_of(make_add({make_mul({number(2), x}), number(1)})), number(3)), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_mul({make_add({x_sq, number(-1)}), make_pow(log_of(x_plus_1), number(3))}), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02 log(g)^k: log(1+x)^2, x*log(1+x)^2, log(x^2)^2, log(2x+1)^3, (x^2-1)*log(1+x)^3 => HasElementaryForm");
+  // Falha da ansatz polinomial nao prova nada: log(x^2+1)^2 fica
+  // NotInClass (nao ProvenNonElementary) e coeficiente racional/log
+  // de dois argumentos tambem.
+  check(decide_integral_elementarity(make_pow(log_of(x_sq_plus_1), number(2)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_mul({make_pow(x, number(-1)), log_of(x)}), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_mul({log_of(x), log_of(x_plus_1)}), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02 log(g): log(x^2+1)^2, log(x)/x, log(x)*log(1+x) => NotInClass");
+  // (b) Torres de exponenciais: coeficiente constante apenas.
+  auto expect_tower = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_exp_exp_tower" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  expect_tower(fn1(FnKind::Exp, fn1(FnKind::Exp, x)),
+               "C-G02 torre: int(exp(exp(x)),x) ProvenNonElementary");
+  expect_tower(fn1(FnKind::Exp, fn1(FnKind::Exp, x_sq)),
+               "C-G02 torre: int(exp(exp(x^2)),x) ProvenNonElementary");
+  expect_tower(fn1(FnKind::Exp, fn1(FnKind::Exp, make_mul({number(2), x}))),
+               "C-G02 torre: int(exp(exp(2x)),x) ProvenNonElementary");
+  expect_tower(fn1(FnKind::Exp, make_pow(fn1(FnKind::Exp, x), number(2))),
+               "C-G02 torre: int(exp(exp(x)^2),x) ProvenNonElementary");
+  expect_tower(fn1(FnKind::Exp, make_add({make_mul({number(2), fn1(FnKind::Exp, x)}), number(1)})),
+               "C-G02 torre: int(exp(2*exp(x)+1),x) ProvenNonElementary");
+  expect_tower(fn1(FnKind::Exp, fn1(FnKind::Exp, fn1(FnKind::Exp, x))),
+               "C-G02 torre: int(exp(exp(exp(x))),x) ProvenNonElementary");
+  check(decide_integral_elementarity(make_mul({x, fn1(FnKind::Exp, fn1(FnKind::Exp, x))}), x)
+                .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Exp, fn1(FnKind::Exp, number(1))), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Exp, fn1(FnKind::Exp, make_pow(x, number(-1)))), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Exp, x), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02 torre: x*exp(exp(x)), exp(exp(1)), exp(exp(1/x)) => NotInClass; exp(x) => HasElementaryForm");
+  // (c) Cubica eliptica estreita: 1/sqrt(Q) livre de quadrados,
+  // coeficiente constante. R nao constante, fator repetido e
+  // expoente 1/2 ficam fora.
+  auto expect_elliptic = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_elliptic_cubic",
+          label);
+  };
+  expect_elliptic(make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2)),
+                  "C-G02 eliptica: int(1/sqrt(x^3+1),x) ProvenNonElementary");
+  expect_elliptic(make_mul({number(2), make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2))}),
+                  "C-G02 eliptica: int(2/sqrt(x^3+1),x) ProvenNonElementary");
+  expect_elliptic(make_pow(make_add({make_pow(x, number(3)), x}), rational(-1, 2)),
+                  "C-G02 eliptica: int(1/sqrt(x^3+x),x) ProvenNonElementary");
+  check(decide_integral_elementarity(
+                make_mul({x, make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(-1, 2))}), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_pow(x, number(3)), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(3)), number(1)}), rational(1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(
+                make_pow(make_mul({make_pow(make_add({x, number(-1)}), number(2)), x_plus_1}), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass,
+        "C-G02 eliptica: x/sqrt(x^3+1), 1/sqrt(x^3), sqrt(x^3+1), 1/sqrt((x-1)^2(x+1)) => NotInClass");
 }
 
 void test_b3_transcendental_frontier() {
@@ -459,6 +566,7 @@ int symmath_suite_gaps_refusals() {
   test_b2_non_elementary_decision();
   test_b2_non_elementary_rational_p_and_multi();
   test_b2_log_and_sqrt_quad_decision();
+  test_b2_log_general_tower_elliptic_cubic();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

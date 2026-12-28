@@ -658,6 +658,61 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange: literais InvalidArgument novos estao na failure_matrix");
   });
 
+  scenario("l_cov_lagrange_quad_nao_afim", [] {
+  // Lagrange EXATO quadratico nao-afim: min x^2+y^2 s.t. xy=1 => (1,1),
+  // lambda=2, valor 2, minimo local (tangente (-1,1), v^T H v = 4 > 0).
+  // (-1,-1) tambem verifica: publica-se o lexicograficamente maior.
+  const Expression x = X(), y = Y();
+  const Expression sumsq = make_add({make_pow(x, number(2)), make_pow(y, number(2))});
+  LagrangeMultiplierQuadResult xy1 = lagrange_multiplier_quad(sumsq, make_mul({x, y}), number(1), x, y);
+  check(xy1.verified && xy1.failure == FailureKind::None && xy1.point.size() == 2 &&
+            equivalent(expand(xy1.point[0]), number(1)) &&
+            equivalent(expand(xy1.point[1]), number(1)) &&
+            equivalent(expand(xy1.multiplier), number(2)) &&
+            equivalent(expand(xy1.objective_value), number(2)) &&
+            xy1.extremum == LagrangeExtremumKind::LocalMinimum &&
+            std::string(lagrange_extremum_kind_name(xy1.extremum)) == "local_minimum",
+        "L-COV Lagrange quadratico xy=1: (1,1), lambda=2, valor 2, local_minimum verificado");
+  // min x^2+y^2 s.t. x^2+y=2: candidato racional verificado (0,2), lambda=4,
+  // valor 4, minimo local (tangente (1,0), v^T H v = 2 > 0); as raizes
+  // irracionais x^2=3/2 sao filtradas (fatia racional).
+  LagrangeMultiplierQuadResult x2y = lagrange_multiplier_quad(
+      sumsq, make_add({make_pow(x, number(2)), y}), number(2), x, y);
+  check(x2y.verified && x2y.point.size() == 2 &&
+            equivalent(expand(x2y.point[0]), number(0)) &&
+            equivalent(expand(x2y.point[1]), number(2)) &&
+            equivalent(expand(x2y.multiplier), number(4)) &&
+            equivalent(expand(x2y.objective_value), number(4)) &&
+            x2y.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange quadratico x^2+y=2: candidato verificado (0,2), lambda=4, valor 4, minimo");
+  // Restricao nao-quadratica (x^3+y=2): fora da fatia — NotSupported tipado.
+  const LagrangeMultiplierQuadResult cubic = lagrange_multiplier_quad(
+      sumsq, make_add({make_pow(x, number(3)), y}), number(2), x, y);
+  check(cubic.failure == FailureKind::NotSupported && cubic.reason == nullptr &&
+            !cubic.verified && cubic.point.empty(),
+        "L-COV Lagrange quadratico x^3+y=2 (nao-quadratica): NotSupported tipado, sem literal");
+  // Objetivo nao-quadratico (x^2*y) tambem fora da fatia.
+  check(lagrange_multiplier_quad(make_mul({make_pow(x, number(2)), y}), make_mul({x, y}),
+                                 number(1), x, y)
+            .failure == FailureKind::NotSupported,
+        "L-COV Lagrange quadratico objetivo x^2*y: NotSupported tipado");
+  // Restricao afim (x+y=1) fica na rota afim: aqui NotSupported (fatia nao-afim).
+  check(lagrange_multiplier_quad(sumsq, make_add({x, y}), number(1), x, y)
+            .failure == FailureKind::NotSupported,
+        "L-COV Lagrange quadratico restricao afim x+y=1: NotSupported (rota afim)");
+  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), symbol("a"), x, y).reason,
+               "lagrange_multiplier_quad_constraint_value_not_rational"),
+        "L-COV Lagrange quadratico c simbolico: lagrange_multiplier_quad_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_quad(sumsq, make_mul({x, y}), number(1), x, x).reason,
+               "lagrange_multiplier_quad_needs_two_vars"),
+        "L-COV Lagrange quadratico variaveis repetidas: lagrange_multiplier_quad_needs_two_vars");
+  const char* literals[] = {"lagrange_multiplier_quad_needs_two_vars",
+                            "lagrange_multiplier_quad_constraint_value_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange quadratico: literais InvalidArgument novos estao na failure_matrix");
+  });
+
   scenario("l_cov_stokes_grafica", [] {
   // Superficie grafica z=f(x,y) sobre [0,1]x[0,1]: X_x x X_y = (-f_x,-f_y,1).
   // f=x^2, F=(-y,x,0): curl=(0,0,2) => superficie = 2*area = 2 = circulacao.

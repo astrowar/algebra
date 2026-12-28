@@ -369,3 +369,96 @@ rebaixada a `(R·Q)/sqrt(Q)`. Aceitam-se também as grafias
   torres completo, extensão de Liouville arbitrária e integração em
   termos finitos completos seguem residuais — este documento continua
   não fechando C-G02.
+
+## 10. Fatia contida entregue: `log(g(x))`, torres `exp(exp(...))` e cúbica elíptica
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha três fatias estreitas;
+o veredito continua não alterando `integrate()` (casos provados
+continuam `value` nulo + `Unevaluated`). Pins em
+`tests/gaps_refusals_test.cpp`
+(`test_b2_log_general_tower_elliptic_cubic`):
+
+### 10.1 Logaritmos de argumento polinomial: `R(x)·log(g(x))^k` (`ne_try_log_general`)
+
+Para `R` polinomial em `Q`, `g` polinomial não constante e `k` inteiro
+`>= 1` (um único argumento `g`; `g` constante, dois argumentos
+distintos ou coeficiente racional ficam `NotInClass`):
+
+- **`k = 1` — sempre `HasElementaryForm`.** Por partes uma vez, com `Q`
+  antiderivada polinomial de `R`: `∫R·log(g) = Q·log(g) − ∫ Q·g'/g`.
+  O segundo termo é uma integral **racional** (`Q·g'/g` tem denominador
+  `g`), logo elementar por frações parciais (logaritmos de fatores
+  lineares e `arctan` de quadráticas sobre `C`). Não se usa a forma
+  `sum_j P_j·log(g)^j` neste caso: ela exigiria `P_1·g'/g` polinomial,
+  o que falha, por exemplo, para `g = x²+1` (`(x+c)·2x/(x²+1)` nunca é
+  polinomial), embora a integral seja elementar. Pins: `log(x²)`,
+  `log(1+x)`, `x·log(1+x)`, `log(x²+1)` ⇒ `HasElementaryForm`.
+- **`k >= 2` — construção polinomial.** Ansatz `sum_j P_j(x)·log(g)^j`
+  com `P_j` polinomiais; derivar dá `P_k' = R` e
+  `P_j' + (j+1)·P_{j+1}·g'/g = 0` (`j < k`). De cima para baixo, a
+  constante de integração de `P_{j+1}` é escolhida (sistema linear de
+  uma incógnita em `Q`, por restos módulo `g` de `P_{j+1}·g'` e de `g'`;
+  sem fatorar `g`) para que `P_{j+1}·g'` seja **divisível por `g`**,
+  o que torna o passo seguinte polinomial. Sucesso da construção é a
+  prova. Cobre potências de um polinômio linear (`g = a·(x−b)^m`:
+  `log(1+x)²`, `x·log(1+x)²`, `(x²−1)·log(1+x)³`, `log(2x+1)³`) e
+  `log(x²)²`. Falha da construção **não** prova nada ⇒ `NotInClass`:
+  `log(x²+1)²` fica `NotInClass` (a ansaz polinomial não fecha; a
+  expansão complexa `log(x²+1) = log(x+i)+log(x−i)` gera termos
+  cruzados do tipo dilogarítmico, fora desta fatia — não se afirma
+  aqui nem elementaridade nem não-elementaridade para esse caso).
+
+### 10.2 Torres de exponenciais: `exp(H)` (`ne_is_exp_tower_argument`)
+
+Com coeficiente **constante** racional apenas, `exp(H)` é
+`ProvenNonElementary` (motivo `non_elementary_exp_exp_tower`) quando
+`H` é torre não constante em `exp(P)` com `P` polinomial não constante:
+`H = exp(P)` (ex.: `exp(exp(x))`, `exp(exp(x²))`, `exp(exp(2x))`),
+`H` polinomial em um único átomo `exp(P)` (ex.: `exp(exp(x)²)`,
+`exp(2·exp(x)+1)`) ou `H = exp(H')` com `H'` torre (`exp(exp(exp(x)))`).
+Esboço: com `u = exp(P)`, `∫exp(Q(u))·(du/u)·(dx/du)` reduz a integrais
+`∫exp(Q(u))/u du` com `Q` polinômio não constante — `Q` afim dá a
+função `Ei`, `deg(Q) >= 2` dá o caso `exp` de polinômio de grau `>= 2`
+de §6, ambos sem primitiva elementar pelo teste de torre de Liouville
+para extensões exponenciais. Coeficiente não constante (ex.:
+`x·exp(exp(x))`), `exp` de constante (`exp(exp(1))`), `exp(exp(1/x))`,
+`sin/cos` de torre e expoentes mistos com `x` ficam `NotInClass` —
+coeficiente proporcional a `P'` pode fechar por substituição, e a
+fatia não decide esses casos. `integrate()` segue `Unevaluated` nos
+casos provados.
+
+### 10.3 Cúbica elíptica estreita: `1/sqrt(Q)`, `deg(Q) = 3` (`ne_try_elliptic_cubic`)
+
+Só com **coeficiente constante não nulo** e `Q` **livre de quadrados**
+(`mdc(Q, Q')` constante, conferido por divisão euclidiana em `Q`):
+`ProvenNonElementary` (motivo `non_elementary_elliptic_cubic`). A curva
+`y² = Q` é de gênero 1 e `dx/y` é um diferencial holomorfo não nulo;
+`∫dx/sqrt(Q)` é integral elíptica de primeira espécie, sem primitiva
+elementar — é a redução elíptica, não uma redução de Hermite
+geral. Pins: `1/sqrt(x³+1)`, `2/sqrt(x³+1)`, `1/sqrt(x³+x)` ⇒
+`ProvenNonElementary`. Fora (⇒ `NotInClass`): `R` não constante (ex.:
+`x/sqrt(x³+1)`; e `x²/sqrt(x³+1)` é elementar, por `u = x³+1`),
+fator repetido (ex.: `1/sqrt(x³)`, `1/sqrt((x−1)²(x+1))` — gênero 0),
+expoente `1/2` (`sqrt(x³+1)`) ou `≠ −1/2`.
+
+### 10.4 Lacuna Risch restante (não entregue, após esta fatia)
+
+- **Hermite / algébricas gerais**: redução de Hermite em extensões
+  algébricas (funções racionais em `sqrt(Q)` para `deg(Q) >= 3`,
+  potências fracionárias `Q^(p/q)`, `q > 2`, vários radicais,
+  `sqrt(x+sqrt(x))`, etc.); apenas o caso estreito 10.3 é decidido.
+- **Logaritmos gerais**: `R` racional (não só polinomial) vezes
+  `log(g)^k` com `k >= 2`, `k < 0` (`li`), produtos de `log` de
+  argumentos distintos, `log` em torres com `exp`/`sin`/`cos`, e
+  construção das primitivas (as fatias 10.1–10.3 só nomeiam o
+  veredito).
+- **Torres e transcendentes gerais**: `exp`/`sin`/`cos` de funções
+  que já são `log`/`sqrt` (ex.: `exp(log(x)²)`, `sin(sqrt(x))`),
+  torres com coeficiente não constante, `erf` de argumento
+  não-polinomial e produtos de tipos mistos além das reduções
+  existentes.
+- **Risch geral**: teste de elementaridade por diferenciação de
+  torres completo, extensão de Liouville arbitrária, redução de
+  Hermite e integração em termos finitos completos seguem residuais —
+  este documento continua não fechando C-G02.

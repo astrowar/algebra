@@ -7186,6 +7186,339 @@ NeDecision ne_try_sqrt_quadratic(const Expression& expression, const Expression&
   return NeDecision::HasElementary;
 }
 
+// --- [C-G02 log(g)/torre/elíptica] Divisão polinomial em Q (para log(g),
+// torre exp(exp(...)) e cúbica elíptica) ---
+struct NeDivMod {
+  NePoly quotient{Rational(0)};
+  NePoly remainder{Rational(0)};
+};
+NeDivMod ne_poly_divmod(const NePoly& a, const NePoly& b) {
+  NeDivMod out;
+  if (ne_is_zero(b)) {
+    out.remainder = a;
+    return out;
+  }
+  const int da = ne_degree(a);
+  const int db = ne_degree(b);
+  if (da < db) {
+    out.remainder = a;
+    return out;
+  }
+  NePoly work = a;
+  out.quotient.assign(static_cast<std::size_t>(da - db + 1), Rational(0));
+  const Rational lead_b = ne_coeff(b, db);
+  for (int k = da - db; k >= 0; --k) {
+    const auto coeff = canon_rat_div(ne_coeff(work, db + k), lead_b);
+    if (!coeff) return NeDivMod{};  // divisor nulo: não esperado (lead_b != 0)
+    out.quotient[static_cast<std::size_t>(k)] = *coeff;
+    for (int i = 0; i <= db; ++i) {
+      work[static_cast<std::size_t>(i + k)] = canon_rat_add(
+          work[static_cast<std::size_t>(i + k)],
+          canon_rat_neg(canon_rat_mul(*coeff, ne_coeff(b, i))));
+    }
+  }
+  ne_trim(&work);
+  ne_trim(&out.quotient);
+  out.remainder = work;
+  return out;
+}
+NePoly ne_poly_rem(const NePoly& a, const NePoly& b) { return ne_poly_divmod(a, b).remainder; }
+int ne_poly_gcd_degree(NePoly a, NePoly b) {
+  while (!ne_is_zero(b)) {
+    NePoly r = ne_poly_rem(a, b);
+    a = b;
+    b = r;
+  }
+  return ne_degree(a);  // 0 se o mdc é constante não nula; >= 1 se há fator comum
+}
+NePoly ne_poly_add_const(const NePoly& p, const Rational& c) {
+  NePoly out = p.empty() ? NePoly{Rational(0)} : p;
+  out[0] = canon_rat_add(out[0], c);
+  return out;
+}
+// Logaritmos de argumento polinomial g (não só x): R(x)*log(g(x))^k.
+// k=1: por partes uma vez, ∫R·log(g) = Q·log(g) - ∫ Q·g'/g com Q
+// antiderivada polinomial de R; o segundo termo é racional, logo
+// elementar (frações parciais). k>=2: primitiva ansatz
+// sum_j P_j(x)·log(g)^j com P_j polinomiais; derivar dá P_k' = R e
+// P_j' + (j+1)·P_{j+1}·g'/g = 0 (j<k). Construindo de cima para
+// baixo, a constante de integração de P_{j+1} é escolhida para que
+// P_{j+1}·g' seja divisível por g (resto de P_{j+1}·g' e de g' módulo
+// g devem cancelar: sistema linear 1-desconhecida em Q, sem fatorar
+// g). Sucesso da construção é a prova; falha NÃO prova nada (ex.:
+// log(x^2+1)^2 pode exigir dilogaritmos) => NoMatch => NotInClass.
+// Cobre log(x^2) (g=x^2), log(1+x), log(2x+1), log((x-1)^2), potências
+// de um polinômio linear, e log(x) já tratado antes. Coeficiente
+// racional ou outros fatores ficam fora.
+bool ne_log_power_polynomial_ansatz(const NePoly& r, const NePoly& g, int k) {
+  if (k < 1 || ne_is_zero(g) || ne_degree(g) < 1) return false;
+  if (ne_is_zero(r)) return true;
+  NePoly pj = ne_antiderivative_zero(r);  // P_k, constante ainda a escolher
+  if (pj.empty()) return false;
+  const NePoly gp = ne_deriv(g);
+  for (int j = k; j >= 1; --j) {
+    const NePoly rem_p = ne_poly_rem(ne_mul(pj, gp), g);
+    const NePoly rem_gp = ne_poly_rem(gp, g);  // deg(g') < deg(g): vale g'
+    bool have_c = false;
+    Rational c{Rational(0)};
+    const std::size_t max_i = std::max(rem_p.size(), rem_gp.size());
+    for (std::size_t i = 0; i < max_i; ++i) {
+      const Rational ai = ne_coeff(rem_p, static_cast<int>(i));
+      const Rational bi = ne_coeff(rem_gp, static_cast<int>(i));
+      if (bi.is_zero()) {
+        if (!ai.is_zero()) return false;
+        continue;
+      }
+      const auto cand = canon_rat_div(canon_rat_neg(ai), bi);
+      if (!cand) return false;
+      if (!have_c) {
+        have_c = true;
+        c = *cand;
+      } else if (*cand != c) {
+        return false;
+      }
+    }
+    if (!have_c) return false;  // g' nula: g constante, excluído acima
+    pj = ne_poly_add_const(pj, c);
+    const NeDivMod dm = ne_poly_divmod(ne_mul(pj, gp), g);
+    if (!ne_is_zero(dm.remainder)) return false;
+    if (j == 1) return true;  // P_0 livre: qualquer constante fecha
+    NePoly scaled;
+    for (const Rational& coeff : dm.quotient)
+      scaled.push_back(canon_rat_mul(canon_rat_neg(Rational(static_cast<long long>(j))), coeff));
+    ne_trim(&scaled);
+    pj = ne_antiderivative_zero(scaled);
+    if (pj.empty()) return false;
+  }
+  return true;
+}
+NeDecision ne_try_log_general(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  bool have_log = false;
+  NePoly g;
+  int total_k = 0;
+  std::vector<Expression> rest;
+  auto read_log_arg = [&](const Expression& arg, NePoly* out) {
+    return ne_poly_of(arg, variable, out) && ne_degree(*out) >= 1;
+  };
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) {
+      if (factor.fn_kind() != FnKind::Log || ast_arg_count(factor) != 1)
+        return NeDecision::NoMatch;
+      NePoly gi;
+      if (!read_log_arg(ast_arg_at(factor, 0), &gi)) return NeDecision::NoMatch;
+      if (!have_log) {
+        have_log = true;
+        g = gi;
+      } else if (!ne_poly_equal(g, gi)) {
+        return NeDecision::NoMatch;
+      }
+      ++total_k;
+      continue;
+    }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        ast_arg_at(factor, 0).type() == identity_of(FunctionalNodeType::Fn) &&
+        ast_arg_at(factor, 0).fn_kind() == FnKind::Log) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+        return NeDecision::NoMatch;
+      const long long n = exponent->numerator().to_long_long();
+      if (n < 1 || n > 64) return NeDecision::NoMatch;
+      NePoly gi;
+      if (!read_log_arg(ast_arg_at(ast_arg_at(factor, 0), 0), &gi)) return NeDecision::NoMatch;
+      if (!have_log) {
+        have_log = true;
+        g = gi;
+      } else if (!ne_poly_equal(g, gi)) {
+        return NeDecision::NoMatch;
+      }
+      total_k += static_cast<int>(n);
+      continue;
+    }
+    rest.push_back(factor);
+  }
+  if (!have_log || total_k == 0) return NeDecision::NoMatch;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+  }
+  if (ne_is_zero(r)) return NeDecision::HasElementary;
+  if (total_k == 1) return NeDecision::HasElementary;  // por partes + racional (ver cabeçalho)
+  return ne_log_power_polynomial_ansatz(r, g, total_k) ? NeDecision::HasElementary
+                                                       : NeDecision::NoMatch;
+}
+// Torres de exponenciais: argumento H de um Exp externo é "torre não
+// constante" se H = exp(P) com P polinomial não constante, H é
+// polinomial (Add/Mul/Pow inteiro >= 0) em um único átomo exp(P),
+// ou H = exp(H') com H' torre/polinomial em átomo. exp(H) com H
+// torre e coeficiente constante => ProvenNonElementary pelo teste
+// de torre de Liouville (integrais de exp(polinômio não constante em
+// exp(P)) reduzem, com u=exp(P), a ∫exp(Q(u))/u du, Q não constante,
+// sem primitiva elementar; o caso Q afim é Ei). Coeficiente não
+// constante, sin/cos de torre e expoentes mistos com x ficam fora.
+bool ne_poly_in_exp_atom(const Expression& expr, const Expression& variable, NePoly* atom_p,
+                         bool* has_atom, int* degree_atom) {
+  if (const auto literal = expr.try_rational()) {
+    *has_atom = false;
+    *degree_atom = 0;
+    return true;
+  }
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Exp &&
+      ast_arg_count(expr) == 1) {
+    NePoly p;
+    if (!ne_poly_of(ast_arg_at(expr, 0), variable, &p) || ne_degree(p) < 1) return false;
+    *atom_p = p;
+    *has_atom = true;
+    *degree_atom = 1;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    bool any_atom = false;
+    int degree = 0;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      NePoly part_p;
+      bool part_atom = false;
+      int part_degree = 0;
+      if (!ne_poly_in_exp_atom(ast_arg_at(expr, i), variable, &part_p, &part_atom, &part_degree))
+        return false;
+      if (part_atom) {
+        if (any_atom && !ne_poly_equal(*atom_p, part_p)) return false;
+        if (!any_atom) *atom_p = part_p;
+        any_atom = true;
+      }
+      degree = std::max(degree, part_degree);
+    }
+    *has_atom = any_atom;
+    *degree_atom = degree;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    bool any_atom = false;
+    int degree = 0;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      NePoly part_p;
+      bool part_atom = false;
+      int part_degree = 0;
+      if (!ne_poly_in_exp_atom(ast_arg_at(expr, i), variable, &part_p, &part_atom, &part_degree))
+        return false;
+      if (part_atom) {
+        if (any_atom && !ne_poly_equal(*atom_p, part_p)) return false;
+        if (!any_atom) *atom_p = part_p;
+        any_atom = true;
+      }
+      degree += part_degree;
+    }
+    *has_atom = any_atom;
+    *degree_atom = degree;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+      return false;
+    const long long n = exponent->numerator().to_long_long();
+    if (n < 0 || n > 64) return false;
+    if (n == 0) {
+      *has_atom = false;
+      *degree_atom = 0;
+      return true;
+    }
+    NePoly base_p;
+    bool base_atom = false;
+    int base_degree = 0;
+    if (!ne_poly_in_exp_atom(ast_arg_at(expr, 0), variable, &base_p, &base_atom, &base_degree))
+      return false;
+    *atom_p = base_p;
+    *has_atom = base_atom;
+    *degree_atom = base_degree * static_cast<int>(n);
+    return true;
+  }
+  return false;
+}
+bool ne_is_exp_tower_function(const Expression& expr, const Expression& variable) {
+  if (expr.type() != identity_of(FunctionalNodeType::Fn) || expr.fn_kind() != FnKind::Exp ||
+      ast_arg_count(expr) != 1)
+    return false;
+  const Expression& inner = ast_arg_at(expr, 0);
+  NePoly p;
+  if (ne_poly_of(inner, variable, &p) && ne_degree(p) >= 1) return true;  // exp(P), P não constante
+  NePoly atom_p;
+  bool has_atom = false;
+  int degree_atom = 0;
+  if (ne_poly_in_exp_atom(inner, variable, &atom_p, &has_atom, &degree_atom) && has_atom &&
+      degree_atom >= 1)
+    return true;  // exp(polinômio não constante em exp(P))
+  return ne_is_exp_tower_function(inner, variable);  // exp(torre)
+}
+bool ne_is_exp_tower_argument(const Expression& h, const Expression& variable) {
+  if (ne_is_exp_tower_function(h, variable)) return true;
+  NePoly atom_p;
+  bool has_atom = false;
+  int degree_atom = 0;
+  return ne_poly_in_exp_atom(h, variable, &atom_p, &has_atom, &degree_atom) && has_atom &&
+         degree_atom >= 1;
+}
+// Cúbica elíptica (fatia estreita): 1/sqrt(Q), Q cúbica livre de
+// quadrados (mdc(Q, Q') constante), coeficiente constante não nulo.
+// A curva y^2=Q é de gênero 1 e dx/y é diferencial holomorfo não
+// nulo: integral elíptica de primeira espécie, sem primitiva
+// elementar (redução elíptica). R não constante (ex.: x^2/sqrt(x^3+1)
+// é elementar), expoente != -1/2, cúbica com fator repetido (gênero 0)
+// e outros radicais ficam fora => NotInClass. Não é Hermite geral.
+bool ne_try_elliptic_cubic(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int sqrt_count = 0;
+  NePoly quad;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    bool handled = false;
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && *exponent == Rational(-1, 2)) {
+        NePoly q;
+        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) && ne_degree(q) == 3) {
+          quad = q;
+          handled = true;
+        }
+      } else if (exponent && *exponent == Rational(-1) &&
+                 ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
+                 ast_arg_count(ast_arg_at(factor, 0)) == 2) {
+        const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
+        NePoly q;
+        if (inner_exp && *inner_exp == Rational(1, 2) &&
+            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) && ne_degree(q) == 3) {
+          quad = q;
+          handled = true;
+        }
+      }
+    }
+    if (handled) {
+      if (sqrt_count > 0) return false;
+      ++sqrt_count;
+      continue;
+    }
+    if (factor.type() == identity_of(FunctionalNodeType::Fn)) return false;
+    rest.push_back(factor);
+  }
+  if (sqrt_count == 0) return false;
+  NePoly r{Rational(1)};
+  if (!rest.empty()) {
+    const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+    if (!ne_poly_of(rest_expr, variable, &r)) return false;
+  }
+  if (ne_is_zero(r) || ne_degree(r) != 0) return false;  // só coeficiente constante não nulo
+  return ne_poly_gcd_degree(quad, ne_deriv(quad)) == 0;  // livre de quadrados
+}
+
 }  // namespace
 
 const char* elementarity_verdict_name(ElementarityVerdict verdict) {
@@ -7232,6 +7565,18 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       return decision;
     case NeDecision::Incomplete: return incomplete();
     case NeDecision::NoMatch: break;
+  }
+  // [C-G02 log(g)/torre/elíptica] log(g)^k com g polinomial (k=1 por
+  // partes; k>=2 pela construção polinomial P_j) e 1/sqrt(cúbica livre
+  // de quadrados) com coeficiente constante (elíptica de 1ª espécie).
+  if (ne_try_log_general(expression, variable) == NeDecision::HasElementary) {
+    decision.verdict = ElementarityVerdict::HasElementaryForm;
+    return decision;
+  }
+  if (ne_try_elliptic_cubic(expression, variable)) {
+    decision.verdict = ElementarityVerdict::ProvenNonElementary;
+    decision.reason = "non_elementary_elliptic_cubic";
+    return decision;
   }
   // Fatores: um ou dois fatores transcendentais (Fn Exp/Sin/Cos/Erf) e o
   // resto polinomial OU racional em Q. Dois fatores so sao decididos na
@@ -7401,6 +7746,13 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
           return incomplete();
         case NeSolve::Undecided: return incomplete();
       }
+    }
+    // Torre exp(H), H não constante em exp(P): teste de torre de
+    // Liouville, só com coeficiente constante racional.
+    if (has_rest_poly && ne_degree(rest) == 0 && ne_is_exp_tower_argument(argument, variable)) {
+      decision.verdict = ElementarityVerdict::ProvenNonElementary;
+      decision.reason = "non_elementary_exp_exp_tower";
+      return decision;
     }
     // P racional nao polinomial: ne_solve_exp_rational_p (ansatz S=U/D
     // completa, sem limiar de grau). P polinomial de grau > kNeMaxDegree

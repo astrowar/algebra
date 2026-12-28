@@ -274,11 +274,25 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // ProvenNonElementary). Logaritmos: R(x)*log(x)^k com R polinomial em Q
 // e k inteiro >= 0 => HasElementaryForm pelo sistema de redução por
 // partes construído em código (primitiva sum_j P_j*log^j, P_j(0)=0,
-// divisão por x sempre polinomial; k<0 ou log de outro argumento =>
-// NotInClass). Algébricas: R(x)/sqrt(Q) e R(x)*sqrt(Q) com Q polinomial
-// de grau 1 ou 2 => HasElementaryForm pela substituição de Euler
-// (integral racional em t); Q de grau >= 3, potências de sqrt(Q) outras
-// que +/-1/2 ou mais de um fator radical => NotInClass. Fora da classe
+// divisão por x sempre polinomial; k<0 => NotInClass). Logaritmos de
+// argumento polinomial: R(x)*log(g(x))^k com g polinomial não constante
+// => k=1 sempre HasElementaryForm (por partes uma vez: o resto é
+// racional Q*g'/g, logo elementar) e k>=2 HasElementaryForm quando a
+// construção sum_j P_j*log(g)^j fecha em Q, escolhendo cada constante
+// de integração para que P_{j+1}*g' seja divisível por g (ex.:
+// log(x^2), log(1+x), log(1+x)^2); falha da construção => NotInClass
+// (não é prova de não-elementaridade). Algébricas: R(x)/sqrt(Q) e
+// R(x)*sqrt(Q) com Q polinomial de grau 1 ou 2 => HasElementaryForm
+// pela substituição de Euler (integral racional em t). Torres:
+// exp(H) com H torre não constante em exp(P) (exp(exp(x)),
+// exp(2*exp(x)+1), exp(exp(exp(x)))...) e coeficiente constante =>
+// ProvenNonElementary pelo teste de torre de Liouville (motivo
+// non_elementary_exp_exp_tower); coeficiente não constante =>
+// NotInClass. Elíptica estreita: 1/sqrt(Q) com Q cúbica livre de
+// quadrados (mdc(Q,Q') constante) e coeficiente constante não nulo =>
+// ProvenNonElementary (diferencial dx/y de gênero 1, motivo
+// non_elementary_elliptic_cubic); R não constante, fator repetido ou
+// expoente != -1/2 => NotInClass. Fora da classe
 // (erf com outro fator, argumento de sin/cos não polinomial, ...) =>
 // NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam

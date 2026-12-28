@@ -605,6 +605,52 @@ SYMMATH_API LagrangeMultiplierNResult lagrange_multiplier_n(
     const Expression& objective, const Expression& constraint,
     const Expression& constraint_value, const std::vector<Expression>& vars);
 
+// --- L-COV residual: Lagrange EXATO (racional) com restricao NAO-afim quadratica ---
+// Fatia contida de 2 variaveis: objetivo f quadratico (pelo menos um termo
+// quadratico) e UMA restricao quadratica nao-afim g(x,y)=c (pelo menos um
+// termo quadratico), c racional. O sistema KKT nabla f = lambda*nabla g tem
+// gradientes afins, logo a eliminacao de lambda por cross-multiplicacao
+// fx*gy - fy*gx = 0 e a restricao g-c=0 formam um sistema de duas
+// quadraticas; resolve-se por RESULTANTE em y (Sylvester exato em Q[x])
+// com solve_one univariado para x e solve_one para y em cada x racional,
+// filtrando por substituicao nas duas quadraticas. Um candidato so e
+// publicado se racional, com nabla g != 0 no ponto (lambda unico), e
+// REPROVADO por substituicao nos gradientes/restricao ORIGINAIS. O
+// extremo vem da Hessiana reduzida sobre a tangente (1-dim, v perp. a
+// nabla g): o unico menor-lider de Sylvester, v^T H_f v, em Q. Se varios
+// candidatos racionais verificarem, publica-se o lexicograficamente maior
+// (x, depois y) — regra deterministica, sem alegacao de unicidade.
+// Residual: f ou g de grau > 2, restricao afim (rota de lagrange_multiplier),
+// cross-equacao identicamente nula / resultante nula, pontos singulares
+// (nabla g = 0) e candidatos nao-racionais.
+struct LagrangeMultiplierQuadResult {
+  Vector point;                 // (x*, y*) racional — vazio sob recusa
+  Expression multiplier;        // lambda da condicao nabla f = lambda*nabla g
+  Expression objective_value;   // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool verified = false;        // KKT + restricao reprovados nos originais
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve f(x,y) s.t. g(x,y)=constraint_value exato em Q, com f
+ * quadratico e g quadratico nao-afim (2 variaveis), pela eliminacao de
+ * lambda por cross-multiplicacao e resultante em y via solve_one.
+ * @param objective funcao f quadratica (pelo menos um termo quadratico)
+ * @param constraint funcao g quadratica nao-afim (pelo menos um termo quadratico)
+ * @param constraint_value valor racional c da restricao g(x, y) = c
+ * @param x primeira variavel
+ * @param y segunda variavel
+ * @return Ponto, multiplicador e tipo de extremo, ou recusa tipada
+ * (InvalidArgument com literal para entrada estrutural; NotSupported sem
+ * literal, OAD-103, fora da fatia quadratica nao-afim ou sem candidato
+ * racional verificado).
+ */
+SYMMATH_API LagrangeMultiplierQuadResult lagrange_multiplier_quad(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const Expression& x, const Expression& y);
+
 // --- L-COV residual: Lagrange exato com MULTIPLAS restricoes de igualdade ---
 // Generalizacao de lagrange_multiplier_n para m>=2 restricoes afins
 // g_j(x)=c_j (j=1..m) com gradiente de f afim (f quadratica) e valores

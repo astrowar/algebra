@@ -7,6 +7,7 @@
 #include "symmath/calculus/vector_ops.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 
@@ -22,6 +23,7 @@
 #include "symmath/core/trap.hpp"             // reject — entrada invalida e trap de plataforma
 #include "symmath/linalg/eigen.hpp"         // eigensystem — assinatura de Indefinite (autovalores racionais)
 #include "symmath/linalg/solve.hpp"          // determinant/Bareiss + LinalgOptions
+#include "symmath/solver/solve.hpp"          // solve_one — eliminacao univariada exata (Lagrange quadratico)
 
 namespace symmath {
 
@@ -1481,6 +1483,410 @@ LagrangeMultiplierNResult lagrange_multiplier_n(
   result.multiplier = multiplier;
   result.objective_value = objective_at_point;
   result.extremum = extremum;
+  result.verified = true;
+  return result;
+}
+
+// --- L-COV residual: Lagrange exato quadratico nao-afim (helpers) ---
+namespace {
+
+struct QuadraticCoefficients {
+  Rational constant_term;
+  Rational x_coefficient;
+  Rational y_coefficient;
+  Rational xx_coefficient;
+  Rational xy_coefficient;
+  Rational yy_coefficient;
+  bool has_quadratic_term() const {
+    return !xx_coefficient.is_zero() || !xy_coefficient.is_zero() || !yy_coefficient.is_zero();
+  }
+  bool is_zero() const {
+    return constant_term.is_zero() && x_coefficient.is_zero() && y_coefficient.is_zero() &&
+           xx_coefficient.is_zero() && xy_coefficient.is_zero() && yy_coefficient.is_zero();
+  }
+};
+
+// Coeficientes quadraticos por avaliacao nos pontos (0,0), (±1,0), (0,±1),
+// (1,1) + PROVA de que a forma reconstruida e equivalente a expr
+// (expand+equivalent) — como affine_coefficients, avaliacao so nao basta:
+// um termo cubico ou transcendente projeta nos mesmos pontos e a prova rejeita.
+// Os pares (±1) separam linear de quadratico: v(1,0)=c+xc+xx e
+// v(-1,0)=c-xc+xx (idem em y); usar so (1,0) misturaria xc com xx.
+std::optional<QuadraticCoefficients> quadratic_coefficients(const Expression& expr,
+                                                            const Expression& x,
+                                                            const Expression& y) {
+  const auto at = [&](long long xv, long long yv) {
+    return rational_at(expr, x, y, number(xv), number(yv));
+  };
+  const auto v00 = at(0, 0);
+  const auto v10 = at(1, 0);
+  const auto vm10 = at(-1, 0);
+  const auto v01 = at(0, 1);
+  const auto v0m1 = at(0, -1);
+  const auto v11 = at(1, 1);
+  if (!v00 || !v10 || !vm10 || !v01 || !v0m1 || !v11) return std::nullopt;
+  const Rational constant = *v00;
+  const auto xc = canon_rat_div(canon_rat_sub(*v10, *vm10), Rational(2));
+  const auto yc = canon_rat_div(canon_rat_sub(*v01, *v0m1), Rational(2));
+  const auto xx = canon_rat_div(canon_rat_add(*v10, *vm10), Rational(2));
+  const auto yy = canon_rat_div(canon_rat_add(*v01, *v0m1), Rational(2));
+  if (!xc || !yc || !xx || !yy) return std::nullopt;
+  // (v(1,0)+v(-1,0))/2 = c + xx, logo xx = essa media - c (idem yy).
+  const Rational xc_v = *xc;
+  const Rational yc_v = *yc;
+  const Rational xx_v = canon_rat_sub(*xx, constant);
+  const Rational yy_v = canon_rat_sub(*yy, constant);
+  Rational xy = canon_rat_sub(*v11, constant);
+  xy = canon_rat_sub(xy, xc_v);
+  xy = canon_rat_sub(xy, yc_v);
+  xy = canon_rat_sub(xy, xx_v);
+  xy = canon_rat_sub(xy, yy_v);
+  std::vector<Expression> terms;
+  if (!constant.is_zero()) terms.push_back(rational_expr(constant));
+  if (!xc_v.is_zero()) terms.push_back(make_mul({rational_expr(xc_v), x}));
+  if (!yc_v.is_zero()) terms.push_back(make_mul({rational_expr(yc_v), y}));
+  if (!xx_v.is_zero()) terms.push_back(make_mul({rational_expr(xx_v), pow(x, number(2))}));
+  if (!xy.is_zero()) terms.push_back(make_mul({rational_expr(xy), x, y}));
+  if (!yy_v.is_zero()) terms.push_back(make_mul({rational_expr(yy_v), pow(y, number(2))}));
+  const Expression reconstructed = terms.empty() ? number(0) : make_add(terms);
+  if (!equivalent(expand(reconstructed), expand(expr))) return std::nullopt;
+  return QuadraticCoefficients{constant, xc_v, yc_v, xx_v, xy, yy_v};
+}
+
+Expression quadratic_to_expression(const QuadraticCoefficients& q, const Expression& x,
+                                   const Expression& y) {
+  std::vector<Expression> terms;
+  if (!q.constant_term.is_zero()) terms.push_back(rational_expr(q.constant_term));
+  if (!q.x_coefficient.is_zero()) terms.push_back(make_mul({rational_expr(q.x_coefficient), x}));
+  if (!q.y_coefficient.is_zero()) terms.push_back(make_mul({rational_expr(q.y_coefficient), y}));
+  if (!q.xx_coefficient.is_zero())
+    terms.push_back(make_mul({rational_expr(q.xx_coefficient), pow(x, number(2))}));
+  if (!q.xy_coefficient.is_zero())
+    terms.push_back(make_mul({rational_expr(q.xy_coefficient), x, y}));
+  if (!q.yy_coefficient.is_zero())
+    terms.push_back(make_mul({rational_expr(q.yy_coefficient), pow(y, number(2))}));
+  return terms.empty() ? number(0) : make_add(terms);
+}
+
+struct AffineCoefficientsQuad {
+  Rational constant_term;
+  Rational x_coefficient;
+  Rational y_coefficient;
+};
+
+Rational affine_at(const AffineCoefficientsQuad& a, const Rational& xv, const Rational& yv) {
+  return canon_rat_add(canon_rat_add(a.constant_term, canon_rat_mul(a.x_coefficient, xv)),
+                       canon_rat_mul(a.y_coefficient, yv));
+}
+
+QuadraticCoefficients affine_product(const AffineCoefficientsQuad& a,
+                                     const AffineCoefficientsQuad& b) {
+  return QuadraticCoefficients{
+      canon_rat_mul(a.constant_term, b.constant_term),
+      canon_rat_add(canon_rat_mul(a.constant_term, b.x_coefficient),
+                    canon_rat_mul(a.x_coefficient, b.constant_term)),
+      canon_rat_add(canon_rat_mul(a.constant_term, b.y_coefficient),
+                    canon_rat_mul(a.y_coefficient, b.constant_term)),
+      canon_rat_mul(a.x_coefficient, b.x_coefficient),
+      canon_rat_add(canon_rat_mul(a.x_coefficient, b.y_coefficient),
+                    canon_rat_mul(a.y_coefficient, b.x_coefficient)),
+      canon_rat_mul(a.y_coefficient, b.y_coefficient)};
+}
+
+QuadraticCoefficients quadratic_difference(const QuadraticCoefficients& a,
+                                           const QuadraticCoefficients& b) {
+  return QuadraticCoefficients{canon_rat_sub(a.constant_term, b.constant_term),
+                              canon_rat_sub(a.x_coefficient, b.x_coefficient),
+                              canon_rat_sub(a.y_coefficient, b.y_coefficient),
+                              canon_rat_sub(a.xx_coefficient, b.xx_coefficient),
+                              canon_rat_sub(a.xy_coefficient, b.xy_coefficient),
+                              canon_rat_sub(a.yy_coefficient, b.yy_coefficient)};
+}
+
+// Polinomio univariado em Q, coeficientes em grau CRESCENTE; vetor vazio = zero.
+using RatPoly = std::vector<Rational>;
+
+RatPoly trim_poly(RatPoly poly) {
+  while (!poly.empty() && poly.back().is_zero()) poly.pop_back();
+  return poly;
+}
+bool poly_is_zero(const RatPoly& poly) { return trim_poly(poly).empty(); }
+RatPoly poly_add(const RatPoly& a, const RatPoly& b) {
+  RatPoly out(std::max(a.size(), b.size()), Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i) out[i] = canon_rat_add(out[i], a[i]);
+  for (std::size_t i = 0; i < b.size(); ++i) out[i] = canon_rat_add(out[i], b[i]);
+  return trim_poly(out);
+}
+RatPoly poly_mul(const RatPoly& a, const RatPoly& b) {
+  if (poly_is_zero(a) || poly_is_zero(b)) return {};
+  RatPoly out(a.size() + b.size() - 1, Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
+  return trim_poly(out);
+}
+Expression poly_to_expression(const RatPoly& poly, const Expression& var) {
+  const RatPoly trimmed = trim_poly(poly);
+  if (trimmed.empty()) return number(0);
+  std::vector<Expression> terms;
+  for (std::size_t k = 0; k < trimmed.size(); ++k) {
+    if (trimmed[k].is_zero()) continue;
+    if (k == 0) terms.push_back(rational_expr(trimmed[k]));
+    else if (k == 1) terms.push_back(make_mul({rational_expr(trimmed[k]), var}));
+    else terms.push_back(make_mul({rational_expr(trimmed[k]), pow(var, number(static_cast<long long>(k)))}));
+  }
+  return terms.empty() ? number(0) : make_add(terms);
+}
+bool expression_is_zero_proven(const Expression& expr) {
+  return !expr.is_null() && equivalent(expand(expr), number(0));
+}
+
+// Resultante em y de duas quadraticas: matriz de Sylvester de tamanho
+// (grau_y(p) + grau_y(q)) sobre Q[x], determinante por permutacoes com
+// sinal. O tamanho usa o grau REAL em y (coeficiente-lider identicamente
+// nulo em Q[x] reduz o grau): um Sylvester 4x4 fixo daria 0 identico
+// quando ambas sao afins em y (ex.: 2x-4xy e x^2+y-2, ambas grau 1 em y).
+// Coeficientes sao polinomios em x de grau <= 2. Graus (0,0) sao
+// degenerados (ambas independentes de y) e recusados pelo chamador.
+RatPoly resultant_y(const QuadraticCoefficients& p, const QuadraticCoefficients& q) {
+  const auto in_y = [](const QuadraticCoefficients& quad) {
+    // Indice = grau em y: [2]=yy, [1]=y+xy*x, [0]=const+x*x+xx*x^2.
+    return std::array<RatPoly, 3>{trim_poly(RatPoly{quad.constant_term, quad.x_coefficient,
+                                                    quad.xx_coefficient}),
+                                  trim_poly(RatPoly{quad.y_coefficient, quad.xy_coefficient}),
+                                  trim_poly(RatPoly{quad.yy_coefficient})};
+  };
+  const std::array<RatPoly, 3> a = in_y(p);
+  const std::array<RatPoly, 3> b = in_y(q);
+  const auto degree_in_y = [](const std::array<RatPoly, 3>& coeffs) {
+    int deg = -1;
+    for (int d = 0; d <= 2; ++d)
+      if (!poly_is_zero(coeffs[d])) deg = d;
+    return deg;
+  };
+  const int m = degree_in_y(a);  // grau_y(p)
+  const int n = degree_in_y(b);  // grau_y(q)
+  if (m < 0 || n < 0) return {};  // um dos dois identicamente nulo
+  const int size = m + n;
+  if (size == 0) return RatPoly{Rational(1)};  // determinante 0x0 (chamador recusa)
+  std::vector<std::vector<RatPoly>> sylvester(static_cast<std::size_t>(size),
+                                              std::vector<RatPoly>(static_cast<std::size_t>(size)));
+  for (int row = 0; row < size; ++row) {
+    const std::array<RatPoly, 3>& coeffs = (row < n) ? a : b;
+    const int deg = (row < n) ? m : n;
+    const int shift = (row < n) ? row : row - n;
+    for (int col = 0; col < size; ++col) {
+      const int exponent = deg - (col - shift);
+      sylvester[row][col] =
+          (exponent >= 0 && exponent <= deg) ? coeffs[exponent] : RatPoly{};
+    }
+  }
+  std::vector<int> perm(static_cast<std::size_t>(size));
+  for (int i = 0; i < size; ++i) perm[i] = i;
+  RatPoly total;
+  do {
+    int inversions = 0;
+    for (int i = 0; i < size; ++i)
+      for (int j = i + 1; j < size; ++j)
+        if (perm[i] > perm[j]) ++inversions;
+    RatPoly product{Rational(1)};
+    for (int row = 0; row < size; ++row)
+      product = poly_mul(product, sylvester[row][perm[row]]);
+    if ((inversions % 2) != 0)
+      for (Rational& coeff : product) coeff = canon_rat_neg(coeff);
+    total = poly_add(total, product);
+  } while (std::next_permutation(perm.begin(), perm.end()));
+  return total;
+}
+
+// Grau em y de uma quadratica (indice do maior coeficiente em y nao-nulo
+// como polinomio em x); -1 se identicamente nula.
+int degree_in_y_quad(const QuadraticCoefficients& quad) {
+  if (!quad.yy_coefficient.is_zero()) return 2;
+  if (!quad.y_coefficient.is_zero() || !quad.xy_coefficient.is_zero()) return 1;
+  if (!quad.constant_term.is_zero() || !quad.x_coefficient.is_zero() || !quad.xx_coefficient.is_zero())
+    return 0;
+  return -1;
+}
+
+// Candidatos racionais y para um x racional fixo: solve_one em UMA das
+// quadraticas substituidas (rota principal) e na outra (rota de reserva,
+// cobre grau-lider que some), filtrando cada raiz por substituicao nas DUAS.
+std::vector<Rational> y_candidates_for_x(const Expression& p_expr, const Expression& q_expr,
+                                         const Rational& x0, const Expression& x,
+                                         const Expression& y) {
+  const Expression p_at = substitute(p_expr, std::vector<Replacement>{{x, rational_expr(x0)}});
+  const Expression q_at = substitute(q_expr, std::vector<Replacement>{{x, rational_expr(x0)}});
+  if (p_at.is_null() || q_at.is_null()) return {};
+  if (expression_is_zero_proven(p_at) && expression_is_zero_proven(q_at)) return {};
+  std::vector<Rational> out;
+  const auto collect_from = [&](const Expression& primary, const Expression& other) {
+    (void)other;
+    if (expression_is_zero_proven(primary)) return;  // rota sem informacao: a outra cobre
+    const SolutionSet solved = solve_one({cond_equal(primary, number(0))}, y);
+    if (solved.failure != FailureKind::None) return;
+    for (const std::vector<Replacement>& sol : solved.solutions) {
+      const auto y_value = substitute(y, sol).try_rational();
+      if (!y_value) continue;
+      bool duplicate = false;
+      for (const Rational& seen : out)
+        if (seen == *y_value) duplicate = true;
+      if (duplicate) continue;
+      const std::vector<Replacement> replacements{{x, rational_expr(x0)},
+                                                  {y, rational_expr(*y_value)}};
+      if (!proven_zero(p_expr, replacements) || !proven_zero(q_expr, replacements)) continue;
+      out.push_back(*y_value);
+    }
+  };
+  collect_from(p_at, q_at);
+  collect_from(q_at, p_at);
+  return out;
+}
+}  // namespace
+
+LagrangeMultiplierQuadResult lagrange_multiplier_quad(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const Expression& x, const Expression& y) {
+  LagrangeMultiplierQuadResult result;
+  if (objective.is_null() || constraint.is_null() || constraint_value.is_null() ||
+      x.is_null() || y.is_null() || expr_equal(x, y)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_quad_needs_two_vars";
+    return result;
+  }
+  const auto target = constraint_value.try_rational();
+  if (!target) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_quad_constraint_value_not_rational";
+    return result;
+  }
+  const GradientResult grad_f = gradient(objective, {diff_var(x), diff_var(y)});
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const GradientResult grad_g = gradient(constraint, {diff_var(x), diff_var(y)});
+  if (!grad_g.complete()) {
+    result.failure = grad_g.failure;
+    result.reason = grad_g.reason;
+    return result;
+  }
+  const auto f_quad = quadratic_coefficients(objective, x, y);
+  const auto g_quad = quadratic_coefficients(constraint, x, y);
+  if (!f_quad || !g_quad || !f_quad->has_quadratic_term() || !g_quad->has_quadratic_term()) {
+    result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103): sem literal
+    return result;
+  }
+  // Gradientes afins a partir das formas quadraticas provadas.
+  const AffineCoefficientsQuad fx{f_quad->x_coefficient, canon_rat_mul(Rational(2), f_quad->xx_coefficient),
+                                  f_quad->xy_coefficient};
+  const AffineCoefficientsQuad fy{f_quad->y_coefficient, f_quad->xy_coefficient,
+                                  canon_rat_mul(Rational(2), f_quad->yy_coefficient)};
+  const AffineCoefficientsQuad gx{g_quad->x_coefficient, canon_rat_mul(Rational(2), g_quad->xx_coefficient),
+                                  g_quad->xy_coefficient};
+  const AffineCoefficientsQuad gy{g_quad->y_coefficient, g_quad->xy_coefficient,
+                                  canon_rat_mul(Rational(2), g_quad->yy_coefficient)};
+  // Eliminacao de lambda por cross-multiplicacao: fx*gy - fy*gx = 0.
+  const QuadraticCoefficients cross =
+      quadratic_difference(affine_product(fx, gy), affine_product(fy, gx));
+  if (cross.is_zero()) {
+    result.failure = FailureKind::NotSupported;  // gradientes sempre paralelos: sem fatia
+    return result;
+  }
+  QuadraticCoefficients constraint_quad = *g_quad;
+  constraint_quad.constant_term = canon_rat_sub(g_quad->constant_term, *target);
+  if (constraint_quad.is_zero()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  if (degree_in_y_quad(cross) == 0 && degree_in_y_quad(constraint_quad) == 0) {
+    result.failure = FailureKind::NotSupported;  // ambas independentes de y: degenerado
+    return result;
+  }
+  const RatPoly resultant = resultant_y(cross, constraint_quad);
+  if (poly_is_zero(resultant)) {
+    result.failure = FailureKind::NotSupported;  // sistemas dependentes: infinito/degenerado
+    return result;
+  }
+  const SolutionSet solved =
+      solve_one({cond_equal(poly_to_expression(resultant, x), number(0))}, x);
+  if (solved.failure != FailureKind::None) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const Expression cross_expr = quadratic_to_expression(cross, x, y);
+  const Expression constraint_expr = quadratic_to_expression(constraint_quad, x, y);
+  struct VerifiedCandidate {
+    Rational xv;
+    Rational yv;
+    Rational lambda;
+    Expression objective_value;
+    LagrangeExtremumKind extremum;
+  };
+  std::vector<VerifiedCandidate> candidates;
+  for (const std::vector<Replacement>& sol : solved.solutions) {
+    const auto x_value = substitute(x, sol).try_rational();
+    if (!x_value) continue;  // so a fatia racional e publicada
+    for (const Rational& y_value : y_candidates_for_x(cross_expr, constraint_expr, *x_value, x, y)) {
+      const Rational fxv = affine_at(fx, *x_value, y_value);
+      const Rational fyv = affine_at(fy, *x_value, y_value);
+      const Rational gxv = affine_at(gx, *x_value, y_value);
+      const Rational gyv = affine_at(gy, *x_value, y_value);
+      if (gxv.is_zero() && gyv.is_zero()) continue;  // singular: lambda nao unico
+      const auto lambda = !gxv.is_zero() ? canon_rat_div(fxv, gxv) : canon_rat_div(fyv, gyv);
+      if (!lambda) continue;
+      if (!canon_rat_sub(fxv, canon_rat_mul(*lambda, gxv)).is_zero() ||
+          !canon_rat_sub(fyv, canon_rat_mul(*lambda, gyv)).is_zero())
+        continue;
+      const std::vector<Replacement> replacements{{x, rational_expr(*x_value)},
+                                                  {y, rational_expr(y_value)}};
+      // Reprova independente nos ORIGINAIS (gradientes de f/g e restricao).
+      const bool grad_x_ok = proven_zero(
+          make_add({grad_f.components[0],
+                    make_mul({number(-1), rational_expr(*lambda), grad_g.components[0]})}),
+          replacements);
+      const bool grad_y_ok = proven_zero(
+          make_add({grad_f.components[1],
+                    make_mul({number(-1), rational_expr(*lambda), grad_g.components[1]})}),
+          replacements);
+      const bool constraint_ok = proven_zero(
+          make_add({constraint, make_mul({number(-1), constraint_value})}), replacements);
+      const Expression objective_at_point = n_evaluate(substitute(objective, replacements));
+      if (!grad_x_ok || !grad_y_ok || !constraint_ok || objective_at_point.is_null() ||
+          !objective_at_point.try_rational())
+        continue;
+      // Segunda ordem reduzida: tangente v = (-gy, gx) (perp. a nabla g);
+      // menor-lider de Sylvester 1x1 da forma reduzida v^T H_f v.
+      LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+      const Rational vx = canon_rat_neg(gyv);
+      const Rational vy = gxv;
+      const Rational hxx = canon_rat_mul(Rational(2), f_quad->xx_coefficient);
+      const Rational hxy = f_quad->xy_coefficient;
+      const Rational hyy = canon_rat_mul(Rational(2), f_quad->yy_coefficient);
+      Rational second = canon_rat_mul(hxx, canon_rat_mul(vx, vx));
+      second = canon_rat_add(second, canon_rat_mul(canon_rat_mul(Rational(2), hxy),
+                                                  canon_rat_mul(vx, vy)));
+      second = canon_rat_add(second, canon_rat_mul(hyy, canon_rat_mul(vy, vy)));
+      if (second.sign() > 0) extremum = LagrangeExtremumKind::LocalMinimum;
+      else if (second.sign() < 0) extremum = LagrangeExtremumKind::LocalMaximum;
+      candidates.push_back(VerifiedCandidate{*x_value, y_value, *lambda, objective_at_point, extremum});
+    }
+  }
+  if (candidates.empty()) {
+    result.failure = FailureKind::NotSupported;  // sem candidato racional verificado
+    return result;
+  }
+  std::sort(candidates.begin(), candidates.end(), [](const VerifiedCandidate& a,
+                                                      const VerifiedCandidate& b) {
+    if (a.xv != b.xv) return a.xv > b.xv;
+    return a.yv > b.yv;
+  });
+  const VerifiedCandidate& chosen = candidates.front();
+  result.point = Vector{rational_expr(chosen.xv), rational_expr(chosen.yv)};
+  result.multiplier = rational_expr(chosen.lambda);
+  result.objective_value = chosen.objective_value;
+  result.extremum = chosen.extremum;
   result.verified = true;
   return result;
 }
