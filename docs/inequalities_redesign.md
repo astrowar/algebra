@@ -129,3 +129,32 @@ Pins (`tests/inequalities_test.cpp`, `test_decide_strict_inequality_via_prove`):
 
 Evidência: `cmake --build --preset host-dev -j8` + `ctest -R inequalities`
 (ver relatório da sessão).
+
+## 6. Residual entregue (lote seguinte)
+
+- **Não-estritos (§2.6):** `decide_non_strict_inequality` (estrito +
+  igualdade via `prove(NonNegative/Negative)` e `simplify(diff) == 0`) e
+  `decide_non_strict_inequality_by_intervals` (reusa a partição aberta da
+  Camada 2 e classifica os pontos críticos por igualdade; `x^2-1 <= 0`
+  decide exatamente `[-1, 1]`, polos não são classificados como igualdade).
+- **Trig (§2.3/§3.4):** `decide_strict_inequality_by_pi_lattice` — rede
+  `pi/2` dos argumentos afins de `sin/cos`; dentro de uma célula aberta
+  cada `sin/cos` é monótono entre dois múltiplos consecutivos de `pi/2`,
+  logo seu intervalo de valores é aberto e exato em `{-1,0,1}`; a soma de
+  intervalos racionais decide o sinal sem double. `sin(x) < 1` decide
+  `True_` em **todas** as células abertas de um período `2pi` (não
+  `Undecided`), mas a decisão é só sobre células abertas: nos pontos
+  críticos `sin = 1`, logo `decide_strict_inequality` global continua
+  conservador. Célula cujo intervalo de soma toca zero fica
+  `trig_lattice_cell_not_decided`.
+- **Multi-incógnita (§2.4):** `decide_strict_inequality_system` sobre
+  `InequalitySystem` AND/OR de átomos estritos, por decisão de cada átomo
+  (`prove` + soma de termos não-estritos com um termo estrito, ex.:
+  `x^2+y^2 > 0` sob `nonzero(x)`, e fatia de intervalos univariados quando
+  o átomo é univariado). `x < y` sem hipóteses é `Undecided`; átomo
+  indecidido deixa o sistema `Undecided` (variável que não se elimina).
+
+Residual restante: `nonnegative`/`negative` não alimentam `prove()` (gap 5
+inalterado), `sign_of` não delega a `prove()`, argumentos não-afins de
+`sin/cos`, termos `x·sin(x)` e potências de `sin/cos` na rede `pi/2`, e
+sistemas cujos átomos precisam de partição conjunta (não só por átomo).

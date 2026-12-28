@@ -49,6 +49,7 @@
 #include "symmath/calculus/integrate.hpp"
 #include <algorithm>
 #include <functional>
+#include <map>
 
 #include "calc_detail.hpp"
 #include "calculus/limit_detail.hpp"   // [REUSE] limit_detail::is_negative_infinity_bound
@@ -57,6 +58,7 @@
 #include "integ_trigpow.hpp"
 #include "internal/poly_canon.hpp"
 #include "internal/fn_catalog.hpp"
+#include "internal/rat_detail.hpp"  // [C-G02] rat_gauss_solve: sistema de Liouville em Q
 #include "internal/trace.hpp"
 #include "solver/solve_detail.hpp"
 
@@ -3640,7 +3642,9 @@ std::optional<Expression> tail_minus_edge(const Expression& tail_value,
 
 namespace {
 
-// [L-DEC-FUT-05] PV slice for a SINGLE catalog face of ODD pole order (1, or >= 3 capped at 31)
+// [L-DEC-FUT-05] PV slice for a SINGLE catalog face of ODD pole order (1, or >= 3 capped at 127;
+// raised from 31 in the residual batch, with the runtime budget guard in
+// pv_transcendental_product below bounding the product-recursion work)
 // with affine-rational argument u = a*x+b (a != 0), optionally times a rational scale.
 // Laurent proof (generalised): each face is an ODD function of t = u-c at every lattice pole
 // (tan(c+t)=-cot t; sec(c+t)=-csc t; csc/cot analogously), so an odd power is odd in t and
@@ -3664,7 +3668,38 @@ struct PvTransOutcome { enum class Kind { Unsupported, EdgePole, Value } kind; E
 
 enum class PvTransFaceKind { Tan, Sec, Csc, Cot };
 struct ParsedPvFace { PvTransFaceKind kind = PvTransFaceKind::Tan; long long order = 1; };
-constexpr long long kMaxPvTransOrder = 31;
+// Documented cap for every PV face/product exponent (single faces and the
+// net sin^p*cos^q exponents of pv_transcendental_product, and the matching
+// parity gate in integ_detail.cpp). Above it the PV slice declines with the
+// named NotSupported refusal; even orders below the cap still publish the
+// true Divergent verdict, and non-affine arguments keep their named refusal.
+constexpr long long kMaxPvTransOrder = 127;
+// Intermediate sin^p*cos^q exponents in the product recursion never exceed
+// the sum of the two input exponents (each step lowers one exponent by 2
+// and raises the other by at most 2), so |pp|,|qq| <= 2*127 bounds every
+// reachable state; beyond that the state is unreachable and refused.
+constexpr long long kPvTransExponentBound = 2 * kMaxPvTransOrder;
+// Runtime budget guard for pv_transcendental_product: maximum number of
+// DISTINCT (pp,qq) expansions per endpoint evaluation. Memoisation makes
+// the distinct-state count polynomial (~(cap/2)^2), so this budget only
+// refuses pathological expansions instead of ever running unbounded; an
+// exhausted budget returns nullopt -> Unsupported -> named NotSupported
+// refusal, never a value built from a truncated recursion.
+constexpr long long kPvTransCallBudget = 32768;
+// Cumulative work budget (Expression node visits) per endpoint evaluation.
+// Distinct-state memoisation alone does not bound the SIZE of the built
+// antiderivative: a state combines two subexpressions, so sizes can double
+// per recursion level (e.g. sin^33*cos^-33). This budget makes such
+// expansions refuse (Unsupported) after bounded work instead of growing
+// without bound; linear-recursion products (tan/sec/csc powers and
+// order-33 both-lattice products) stay far below it.
+constexpr long long kPvTransWorkBudget = 131072;
+// Per-state size limit, checked BEFORE combining two subexpressions: a
+// combination whose inputs already exceed this is refused without running
+// fold_exact on it (fold_exact cost is superlinear in term count, so
+// bounding the cumulative work alone still lets one huge combination
+// dominate the runtime).
+constexpr long long kPvTransMaxStateNodes = 16384;
 
 // [L-DEC-FUT-05 residual] Two-face product: tan^a*sec^b (a+b odd), cot^a*csc^b,
 // or a sin/cos power pair, all sharing one affine argument u = slope*x + shift.
@@ -3797,11 +3832,30 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     add_coeff_term(ratio, log_abs(body_at(is_sec, at)));
     return fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
   };
+  // Memoisation + runtime budget guard (see kPvTransCallBudget): the
+  // memo is keyed only by (pp,qq) and reset by the f_at_endpoint wrapper
+  // before each endpoint (the endpoint value `at` is fixed per evaluation);
+  // the budget counts distinct expansions per endpoint and exhaustion
+  // fails the whole evaluation (Unsupported).
+  std::map<std::pair<long long, long long>, std::optional<Expression>> f_memo;
+  long long f_budget = kPvTransCallBudget;
+  long long f_work = 0;
+  bool f_exhausted = false;
   std::function<std::optional<Expression>(long long, long long, const Rational&)> f_at;
   f_at = [&](long long pp, long long qq, const Rational& at) -> std::optional<Expression> {
-    if (pp < -64 || pp > 64 || qq < -64 || qq > 64) return std::nullopt;
+    if (f_exhausted) return std::nullopt;
+    const auto memo_key = std::make_pair(pp, qq);
+    if (const auto hit = f_memo.find(memo_key); hit != f_memo.end()) return hit->second;
+    if (--f_budget < 0) { f_exhausted = true; return std::nullopt; }
+    const auto compute = [&]() -> std::optional<Expression> {
+    if (pp < -kPvTransExponentBound || pp > kPvTransExponentBound ||
+        qq < -kPvTransExponentBound || qq > kPvTransExponentBound)
+      return std::nullopt;
     const auto subtract = [&](const Expression& a, const Expression& b) -> std::optional<Expression> {
       if (a.is_null() || b.is_null()) return std::nullopt;
+      if (static_cast<long long>(count_nodes(a)) + static_cast<long long>(count_nodes(b)) >
+          kPvTransMaxStateNodes)
+        return std::nullopt;
       const Expression combined = fold_exact(make_add({a, make_mul({number(-1), b})}));
       return combined.is_null() ? std::nullopt : std::optional<Expression>{combined};
     };
@@ -3840,6 +3894,9 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       const auto first = f_at(pp + 2, qq, at);
       const auto second = f_at(pp, qq + 2, at);
       if (!first || !second) return std::nullopt;
+      if (static_cast<long long>(count_nodes(*first)) + static_cast<long long>(count_nodes(*second)) >
+          kPvTransMaxStateNodes)
+        return std::nullopt;
       const Expression combined = fold_exact(make_add({*first, *second}));
       return combined.is_null() ? std::nullopt : std::optional<Expression>{combined};
     }
@@ -3879,9 +3936,23 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       }
     }
     return std::nullopt;
+    }();
+    if (compute) {
+      f_work += static_cast<long long>(count_nodes(*compute));
+      if (f_work > kPvTransWorkBudget) { f_exhausted = true; return std::nullopt; }
+    }
+    f_memo[memo_key] = compute;
+    return compute;
   };
-  const auto f_hi = f_at(p, q, arg_hi);
-  const auto f_lo = f_at(p, q, arg_lo);
+  const auto f_at_endpoint = [&](long long pp, long long qq, const Rational& at) {
+    f_memo.clear();
+    f_budget = kPvTransCallBudget;
+    f_work = 0;
+    f_exhausted = false;
+    return f_at(pp, qq, at);
+  };
+  const auto f_hi = f_at_endpoint(p, q, arg_hi);
+  const auto f_lo = f_at_endpoint(p, q, arg_lo);
   if (!f_hi || !f_lo) return unsupported;
   const Expression diff = fold_exact(make_add({*f_hi, make_mul({number(-1), *f_lo})}));
   if (diff.is_null()) return unsupported;
@@ -6084,6 +6155,318 @@ LaplaceResult laplace_transform(const Expression& expression, const Expression& 
   result.verified_by_integral = laplace_verified_by_integral(expression, variable, transform_variable,
                                                              result.value, assumptions);
   return result;
+}
+
+// --- [C-G02 residual] Decisão de não-elementaridade em classe estreita -------------------
+// Fatia contida, NÃO algoritmo Risch completo. Polinômios são vetores de
+// coeficientes racionais em grau crescente, lidos da forma expandida; o
+// sistema de Liouville S' + P' S = R (resp. o par S sin(P) + T cos(P))
+// é resolvido exatamente em Q por rat_gauss_solve. Completeness do teste
+// polinomial: um S racional com polo teria polo de ordem maior em S'+P'S
+// (P polinomial não cancela), logo R polinomial força S polinomial; para
+// sin/cos, a forma exponencial e^{±iP} reduz ao mesmo argumento sobre Q(i).
+// Sem solução e deg(P) >= 2 => ProvenNonElementary; com solução =>
+// HasElementaryForm. Coeficientes racionais não-polinomiais, argumentos
+// não-polinomiais e mais de um fator transcendental ficam NotInClass.
+namespace {
+
+using NePoly = std::vector<Rational>;  // coeficientes em grau crescente
+constexpr int kNeMaxDegree = 16;
+
+void ne_trim(NePoly* poly) {
+  while (poly->size() > 1 && poly->back().is_zero()) poly->pop_back();
+  if (poly->empty()) *poly = NePoly{Rational(0)};
+}
+bool ne_is_zero(const NePoly& poly) {
+  for (const Rational& c : poly)
+    if (!c.is_zero()) return false;
+  return true;
+}
+int ne_degree(const NePoly& poly) {
+  int d = -1;
+  for (std::size_t i = 0; i < poly.size(); ++i)
+    if (!poly[i].is_zero()) d = static_cast<int>(i);
+  return d;
+}
+NePoly ne_add(const NePoly& a, const NePoly& b) {
+  NePoly out(std::max(a.size(), b.size()), Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i) out[i] = canon_rat_add(out[i], a[i]);
+  for (std::size_t i = 0; i < b.size(); ++i) out[i] = canon_rat_add(out[i], b[i]);
+  ne_trim(&out);
+  return out;
+}
+NePoly ne_mul(const NePoly& a, const NePoly& b) {
+  if (ne_is_zero(a) || ne_is_zero(b)) return NePoly{Rational(0)};
+  NePoly out(a.size() + b.size() - 1, Rational(0));
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
+  ne_trim(&out);
+  return out;
+}
+NePoly ne_deriv(const NePoly& a) {
+  if (a.size() <= 1) return NePoly{Rational(0)};
+  NePoly out(a.size() - 1, Rational(0));
+  for (std::size_t i = 1; i < a.size(); ++i)
+    out[i - 1] = canon_rat_mul(Rational(static_cast<long long>(i)), a[i]);
+  ne_trim(&out);
+  return out;
+}
+// Lê `expr` como polinômio univariado em `variable` com coeficientes em Q.
+bool ne_read_poly(const Expression& expr, const Expression& variable, NePoly* out) {
+  if (const auto literal = expr.try_rational()) {
+    *out = NePoly{*literal};
+    return true;
+  }
+  if (expr_equal(expr, variable)) {
+    *out = NePoly{Rational(0), Rational(1)};
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    NePoly acc{Rational(0)};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      NePoly part;
+      if (!ne_read_poly(ast_arg_at(expr, i), variable, &part)) return false;
+      acc = ne_add(acc, part);
+    }
+    *out = acc;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    NePoly acc{Rational(1)};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      NePoly part;
+      if (!ne_read_poly(ast_arg_at(expr, i), variable, &part)) return false;
+      acc = ne_mul(acc, part);
+      if (ne_degree(acc) > kNeMaxDegree) return false;
+    }
+    *out = acc;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+      return false;
+    const long long n = exponent->numerator().to_long_long();
+    if (n < 0 || n > kNeMaxDegree) return false;
+    NePoly base;
+    if (!ne_read_poly(ast_arg_at(expr, 0), variable, &base)) return false;
+    NePoly acc{Rational(1)};
+    for (long long i = 0; i < n; ++i) acc = ne_mul(acc, base);
+    *out = acc;
+    return true;
+  }
+  return false;
+}
+bool ne_poly_of(const Expression& expr, const Expression& variable, NePoly* out) {
+  return ne_read_poly(expand(expr), variable, out);
+}
+
+// Sistema de Liouville para R * exp(P): S' + P' * S = R, deg(S) <= deg(R).
+enum class NeSolve { Consistent, Inconsistent, Undecided };
+NeSolve ne_solve_exp(const NePoly& r, const NePoly& p) {
+  if (ne_is_zero(r)) return NeSolve::Consistent;  // S = 0
+  const int d = ne_degree(r);
+  const int max_deg = std::max(d, (ne_degree(p) - 1) + d);
+  const NePoly pd = ne_deriv(p);
+  detail::RatGrid matrix(static_cast<std::size_t>(max_deg + 1),
+                         detail::RatVec(static_cast<std::size_t>(d + 1), Rational(0)));
+  detail::RatVec rhs(static_cast<std::size_t>(max_deg + 1), Rational(0));
+  for (int k = 0; k <= max_deg; ++k) {
+    if (k <= d) rhs[static_cast<std::size_t>(k)] = r[static_cast<std::size_t>(k)];
+    // S': coeficiente k vem de (k+1) * s_{k+1}.
+    if (k + 1 <= d) matrix[static_cast<std::size_t>(k)][static_cast<std::size_t>(k + 1)] =
+        canon_rat_add(matrix[static_cast<std::size_t>(k)][static_cast<std::size_t>(k + 1)],
+                      Rational(static_cast<long long>(k + 1)));
+    // P' * S: coeficiente k = sum_i pd[i] * s_{k-i}.
+    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
+      const int j = k - i;
+      if (j < 0 || j > d) continue;
+      matrix[static_cast<std::size_t>(k)][static_cast<std::size_t>(j)] =
+          canon_rat_add(matrix[static_cast<std::size_t>(k)][static_cast<std::size_t>(j)], pd[static_cast<std::size_t>(i)]);
+    }
+  }
+  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+  if (!solved.decided) return NeSolve::Undecided;
+  return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
+}
+
+// Sistema pareado para R * sin(P) / R * cos(P):
+//   S' + P' T = target_sin,   T' - P' S = target_cos.
+NeSolve ne_solve_trig(const NePoly& r, const NePoly& p, bool want_sin) {
+  if (ne_is_zero(r)) return NeSolve::Consistent;
+  const int d = ne_degree(r);
+  const int max_deg = std::max(d, (ne_degree(p) - 1) + d);
+  const NePoly pd = ne_deriv(p);
+  const std::size_t cols = static_cast<std::size_t>(2 * (d + 1));
+  // Duas equações por grau k: linha 2k (sen) e linha 2k+1 (cos).
+  detail::RatGrid matrix(static_cast<std::size_t>(2 * (max_deg + 1)), detail::RatVec(cols, Rational(0)));
+  detail::RatVec rhs(static_cast<std::size_t>(2 * (max_deg + 1)), Rational(0));
+  for (int k = 0; k <= max_deg; ++k) {
+    const Rational target = (k <= d) ? r[static_cast<std::size_t>(k)] : Rational(0);
+    // Equação sen (linha 2k): S' + P' T = target_sin.
+    if (k + 1 <= d) matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>(k + 1)] =
+        canon_rat_add(matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>(k + 1)],
+                      Rational(static_cast<long long>(k + 1)));
+    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
+      const int j = k - i;
+      if (j < 0 || j > d) continue;
+      matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>((d + 1) + j)] =
+          canon_rat_add(matrix[static_cast<std::size_t>(2 * k)][static_cast<std::size_t>((d + 1) + j)],
+                        pd[static_cast<std::size_t>(i)]);
+    }
+    if (want_sin) rhs[static_cast<std::size_t>(2 * k)] = target;
+    // Equação cos (linha 2k+1): T' - P' S = target_cos.
+    if (k + 1 <= d) matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>((d + 1) + k + 1)] =
+        canon_rat_add(matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>((d + 1) + k + 1)],
+                      Rational(static_cast<long long>(k + 1)));
+    for (int i = 0; i <= ne_degree(pd) && i <= k; ++i) {
+      const int j = k - i;
+      if (j < 0 || j > d) continue;
+      matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>(j)] =
+          canon_rat_add(matrix[static_cast<std::size_t>(2 * k + 1)][static_cast<std::size_t>(j)],
+                        canon_rat_neg(pd[static_cast<std::size_t>(i)]));
+    }
+    if (!want_sin) rhs[static_cast<std::size_t>(2 * k + 1)] = target;
+  }
+  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+  if (!solved.decided) return NeSolve::Undecided;
+  return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
+}
+
+}  // namespace
+
+const char* elementarity_verdict_name(ElementarityVerdict verdict) {
+  switch (verdict) {
+    case ElementarityVerdict::Undecided: return "undecided";
+    case ElementarityVerdict::NotInClass: return "not-in-class";
+    case ElementarityVerdict::ProvenNonElementary: return "proven-non-elementary";
+    case ElementarityVerdict::HasElementaryForm: return "has-elementary-form";
+  }
+  return "undecided";
+}
+
+IntegralElementarityDecision decide_integral_elementarity(const Expression& expression,
+                                                          const Expression& variable) {
+  IntegralElementarityDecision decision;
+  auto not_in_class = [&]() {
+    decision.verdict = ElementarityVerdict::NotInClass;
+    decision.reason = "not_in_non_elementary_class";
+    return decision;
+  };
+  auto incomplete = [&]() {
+    decision.verdict = ElementarityVerdict::Undecided;
+    decision.reason = "non_elementary_decision_incomplete";
+    return decision;
+  };
+  if (expression.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    return incomplete();
+  }
+  // Fatores: exatamente um fator transcendental (Fn Exp/Sin/Cos/Erf) e o
+  // resto polinomial racional.
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  Expression transc_factor;
+  std::vector<Expression> rest_factors;
+  int transc_count = 0;
+  for (const Expression& factor : factors) {
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1 &&
+        (factor.fn_kind() == FnKind::Exp || factor.fn_kind() == FnKind::Sin ||
+         factor.fn_kind() == FnKind::Cos || factor.fn_kind() == FnKind::Erf)) {
+      ++transc_count;
+      transc_factor = factor;
+    } else if (factor.type() == identity_of(FunctionalNodeType::Fn)) {
+      return not_in_class();
+    } else {
+      rest_factors.push_back(factor);
+    }
+  }
+  if (transc_count != 1) return not_in_class();
+  NePoly rest{Rational(1)};
+  if (!rest_factors.empty()) {
+    const Expression rest_expr = rest_factors.size() == 1 ? rest_factors.front()
+                                                          : make_mul(rest_factors);
+    if (!ne_poly_of(rest_expr, variable, &rest)) return not_in_class();
+  }
+  const FnKind kind = transc_factor.fn_kind();
+  const Expression argument = ast_arg_at(transc_factor, 0);
+  if (kind == FnKind::Exp) {
+    NePoly p;
+    if (!ne_poly_of(argument, variable, &p)) return not_in_class();
+    switch (ne_solve_exp(rest, p)) {
+      case NeSolve::Consistent:
+        decision.verdict = ElementarityVerdict::HasElementaryForm;
+        return decision;
+      case NeSolve::Inconsistent:
+        if (ne_degree(p) >= 2) {
+          decision.verdict = ElementarityVerdict::ProvenNonElementary;
+          decision.reason = "non_elementary_exp_polynomial";
+          return decision;
+        }
+        return incomplete();
+      case NeSolve::Undecided: return incomplete();
+    }
+  }
+  if (kind == FnKind::Sin || kind == FnKind::Cos) {
+    // sin/cos(exp(P)): só coeficiente constante racional e deg(P) >= 2.
+    if (argument.type() == identity_of(FunctionalNodeType::Fn) && argument.fn_kind() == FnKind::Exp &&
+        ast_arg_count(argument) == 1) {
+      NePoly inner;
+      if (!ne_poly_of(ast_arg_at(argument, 0), variable, &inner)) return not_in_class();
+      if (ne_degree(rest) == 0 && ne_degree(inner) >= 2) {
+        decision.verdict = ElementarityVerdict::ProvenNonElementary;
+        decision.reason = "non_elementary_trig_exp_polynomial";
+        return decision;
+      }
+      return not_in_class();
+    }
+    NePoly p;
+    if (!ne_poly_of(argument, variable, &p)) return not_in_class();
+    switch (ne_solve_trig(rest, p, kind == FnKind::Sin)) {
+      case NeSolve::Consistent:
+        decision.verdict = ElementarityVerdict::HasElementaryForm;
+        return decision;
+      case NeSolve::Inconsistent:
+        if (ne_degree(p) >= 2) {
+          decision.verdict = ElementarityVerdict::ProvenNonElementary;
+          decision.reason = "non_elementary_trig_polynomial";
+          return decision;
+        }
+        return incomplete();
+      case NeSolve::Undecided: return incomplete();
+    }
+  }
+  // Erf(P), deg(P) >= 2: por partes, ∫R erf(P) = Q erf(P) - ∫ Q P' e^{-P^2}
+  // (constante 2/√π irrelevante). Reduz ao caso exp(-P^2).
+  NePoly p;
+  if (!ne_poly_of(argument, variable, &p) || ne_degree(p) < 2) return not_in_class();
+  NePoly q{ Rational(0) };
+  if (!ne_is_zero(rest)) {
+    q.assign(rest.size() + 1, Rational(0));
+    for (std::size_t i = 0; i < rest.size(); ++i) {
+      const auto quotient = canon_rat_div(rest[i], Rational(static_cast<long long>(i + 1)));
+      if (!quotient) return incomplete();
+      q[i + 1] = *quotient;
+    }
+  }
+  NePoly reduced_r = ne_mul(q, ne_deriv(p));
+  NePoly neg_p2 = ne_mul(p, p);
+  for (Rational& c : neg_p2) c = canon_rat_neg(c);
+  switch (ne_solve_exp(reduced_r, neg_p2)) {
+    case NeSolve::Consistent:
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    case NeSolve::Inconsistent:
+      decision.verdict = ElementarityVerdict::ProvenNonElementary;
+      decision.reason = "non_elementary_erf_polynomial";
+      return decision;
+    case NeSolve::Undecided: return incomplete();
+  }
+  return not_in_class();
 }
 
 }  // namespace symmath

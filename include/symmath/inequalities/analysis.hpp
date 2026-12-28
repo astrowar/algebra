@@ -162,4 +162,121 @@ struct StrictInequalityIntervalDecision {
 SYMMATH_API StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
     const Expression& lhs, const Expression& rhs, const Expression& variable);
 
+// --- L-INEQ residual (a): não-estritos por decomposição estrito + igualdade -------
+// decide_non_strict_inequality(lhs, rhs, assumptions) decide `lhs <= rhs`:
+//   * prove(rhs-lhs, NonNegative) => True_; prove(rhs-lhs, Negative) => False_;
+//   * igualdade provada (simplify(diff)==0 ou NonNegative e NonPositive provados)
+//     => True_; diff <= 0 provado sem nunca ser zero (NonPositive e NonZero) => False_;
+//   * estrito provado (decide_strict_inequality True_) => True_.
+// Qualquer outro caso devolve Undecided + "non_strict_sign_not_proved". A
+// decomposição é sobre o sinal de rhs-lhs, nunca sobre double.
+struct NonStrictInequalityDecision {
+  RelationVerdict verdict = RelationVerdict::Undecided;
+  const char* reason = nullptr;   // nullptr quando decidida; literal nomeado quando Undecided
+};
+
+/**
+ * @details Decide `lhs <= rhs` por prova de sinal não-estrito de `rhs - lhs` via `prove()` (estrito + igualdade).
+ * @param lhs Lado esquerdo da desigualdade não-estrita.
+ * @param rhs Lado direito da desigualdade não-estrita.
+ * @param assumptions Hipóteses sob as quais a prova de sinal é tentada.
+ * @return True_ quando `rhs - lhs` é provado não-negativo (ou estrito/igualdade); False_ quando provado negativo; Undecided com "non_strict_sign_not_proved" caso contrário.
+ */
+SYMMATH_API NonStrictInequalityDecision decide_non_strict_inequality(const Expression& lhs,
+                                                                      const Expression& rhs,
+                                                                      const Assumptions& assumptions = {});
+
+// decide_non_strict_inequality_by_intervals: reutiliza a partição aberta de
+// decide_strict_inequality_by_intervals e reinterpreta cada célula aberta
+// (estrito True_ => não-estrito True_; estrito False_ => não-estrito False_),
+// classificando cada ponto crítico como igualdade (diff == 0 => True_ no
+// ponto) ou não-classificado (polo: diff não avaliável). `complete` exige
+// células decididas e todos os pontos críticos classificados como igualdade;
+// o conjunto solução é exatamente a união das células True_ e dos pontos
+// críticos True_. Ex.: x^2-1 <= 0: células False_/True_/False_, críticos -1,1 True_.
+struct NonStrictInequalityInterval {
+  Expression lower;
+  Expression upper;
+  RelationVerdict verdict = RelationVerdict::Undecided;
+};
+
+struct NonStrictInequalityIntervalDecision {
+  std::vector<NonStrictInequalityInterval> intervals;   // células abertas (não-estrito)
+  std::vector<Expression> critical_points;              // pontos críticos exatos, em ordem
+  std::vector<RelationVerdict> critical_verdicts;       // paralelo a critical_points (True_ = igualdade)
+  bool complete = false;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Decide `lhs <= rhs` por células abertas entre os zeros de `rhs - lhs`, com pontos críticos classificados por igualdade.
+ * @param lhs Lado esquerdo da desigualdade não-estrita.
+ * @param rhs Lado direito da desigualdade não-estrita.
+ * @param variable Variável univariada da partição.
+ * @return Partição com veredito por célula aberta e por ponto crítico; recusa nomeada fora da família racional univariada.
+ */
+SYMMATH_API NonStrictInequalityIntervalDecision decide_non_strict_inequality_by_intervals(
+    const Expression& lhs, const Expression& rhs, const Expression& variable);
+
+// --- L-INEQ residual (b): rede pi/2 para sin/cos de argumento afim ------------------
+// decide_strict_inequality_by_pi_lattice(lhs, rhs, variable) decide `lhs < rhs`
+// célula a célula sobre UMA período da rede de pontos críticos: para cada
+// sin/cos(a*x+b) (a,b racionais), os pontos críticos são x com a*x+b múltiplo
+// de pi/2. Dentro de uma célula aberta, cada sin/cos é monótono entre dois
+// múltiplos consecutivos de pi/2, logo seu valor vive num intervalo aberto
+// exato de extremos em {-1,0,1}; a soma de intervalos racionais decide o
+// sinal sem double e sem amostra pontual (intervalo aberto que não toca
+// zero decide; que toca zero é Undecided na célula). Só aceita diferenças
+// que são soma de constantes racionais e termos c*sin/cos(argumento afim).
+// `cells` cobre exatamente um período (period_pi * pi); o padrão se repete.
+// ATENÇÃO: a decisão é sobre células ABERTAS — nos pontos críticos a
+// diferença pode ser zero (ex.: sin(x) < 1: todas as células True_, mas
+// sin(pi/2) = 1), logo isto NÃO promove decide_strict_inequality global.
+struct TrigPiLatticeCell {
+  Rational lower_pi;   // limite inferior em unidades de pi (limite = lower_pi * pi)
+  Rational upper_pi;
+  RelationVerdict verdict = RelationVerdict::Undecided;  // veredito na célula aberta
+};
+
+struct TrigPiLatticeDecision {
+  std::vector<TrigPiLatticeCell> cells;  // células de um período, em ordem
+  Rational period_pi;                     // período em unidades de pi (2 => 2*pi); zero quando indecidido
+  bool complete = false;                  // todas as células de um período decididas
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Decide `lhs < rhs` por células abertas entre múltiplos consecutivos de pi/2 dos argumentos afins de sin/cos, por intervalos exatos de valores monotônicos.
+ * @param lhs Lado esquerdo da desigualdade estrita.
+ * @param rhs Lado direito da desigualdade estrita.
+ * @param variable Variável univariada dos argumentos afins.
+ * @return Células de um período com veredito aberto; recusa nomeada fora da família sin/cos afim.
+ */
+SYMMATH_API TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(
+    const Expression& lhs, const Expression& rhs, const Expression& variable);
+
+// --- L-INEQ residual (c): sistemas multi-incógnita AND/OR ---------------------------
+// decide_strict_inequality_system decide um InequalitySystem de átomos
+// ESTRITOS por decisão de cada átomo (prove + soma de quadrados + fatia de
+// intervalos univariados quando o átomo é univariado numa variável). AND:
+// True_ só se todos os átomos forem True_; False_ se algum átomo for False_.
+// OR: True_ se algum átomo for True_; False_ só se todos forem False_.
+// Qualquer átomo indecidido (variável que não se elimina: ex. x < y sem
+// hipóteses) deixa o sistema Undecided com o motivo do átomo. Átomos não
+// estritos => Undecided + "multi_inequality_non_strict_atom".
+struct StrictInequalitySystemDecision {
+  RelationVerdict verdict = RelationVerdict::Undecided;
+  const char* reason = nullptr;
+  std::vector<RelationVerdict> atom_verdicts;  // um por constraint, na ordem do sistema
+};
+
+/**
+ * @details Decide um sistema AND/OR de desigualdades estritas por decisão de átomos com fatia de intervalos univariados.
+ * @param system Sistema AND/OR de InequalityConstraint estritas.
+ * @param assumptions Hipóteses sob as quais os átomos são provados.
+ * @return Veredito do sistema e veredito por átomo; Undecided quando algum átomo não se decide.
+ */
+SYMMATH_API StrictInequalitySystemDecision decide_strict_inequality_system(
+    const InequalitySystem& system, const Assumptions& assumptions = {});
+
 }  // namespace symmath

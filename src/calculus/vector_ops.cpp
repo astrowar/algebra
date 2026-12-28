@@ -1610,4 +1610,81 @@ LagrangeNewtonResult lagrange_multiplier_newton(
   return result;
 }
 
+// --- L-COV residual: integrate_iterated_with_change_of_variables ------------------------
+ChangeOfVariablesIntegralResult integrate_iterated_with_change_of_variables(
+    const Expression& integrand, const Expression& x, const Expression& y,
+    const Expression& substitution, const Expression& u, const Expression& v,
+    const std::vector<IteratedRange>& original_ranges,
+    const std::vector<IteratedRange>& new_ranges,
+    const Assumptions& assumptions, const IntegrateOptions& options) {
+  ChangeOfVariablesIntegralResult result;
+  const auto reject_variable = [&]() {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "integrate_iterated_with_change_of_variables_variable_null";
+    return result;
+  };
+  if (integrand.is_null() || x.is_null() || y.is_null() || u.is_null() || v.is_null() ||
+      expr_equal(x, y) || expr_equal(x, u) || expr_equal(x, v) || expr_equal(y, u) ||
+      expr_equal(y, v) || expr_equal(u, v))
+    return reject_variable();
+  if (original_ranges.size() != 2u || new_ranges.size() != 2u) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "integrate_iterated_with_change_of_variables_needs_two_ranges";
+    return result;
+  }
+  const auto ranges_cover = [](const std::vector<IteratedRange>& ranges, const Expression& a,
+                               const Expression& b) {
+    return (expr_equal(ranges[0].variable, a) && expr_equal(ranges[1].variable, b)) ||
+           (expr_equal(ranges[0].variable, b) && expr_equal(ranges[1].variable, a));
+  };
+  if (!ranges_cover(original_ranges, x, y) || !ranges_cover(new_ranges, u, v))
+    return reject_variable();
+  // Jacobiano via change_of_variables_2d: singular (det provado zero) e
+  // demais recusas estruturais propagam o literal/kind ja normatizado.
+  const ChangeOfVariables2dResult cov =
+      change_of_variables_2d(substitution, {diff_var(u), diff_var(v)});
+  if (!cov.complete()) {
+    result.failure = cov.failure;
+    result.reason = cov.reason;
+    return result;
+  }
+  if (!cov.abs_decided) {
+    // |det J| formal (Abs nao decidido em Q, ex.: polares): o fator nao
+    // fecha exatamente -- canal tipado, sem literal novo (OAD-103).
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  if (!is_list(substitution) || ast_arg_count(substitution) != 2) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "change_of_variables_needs_two_components";
+    return result;
+  }
+  const std::vector<Replacement> replacements{
+      {x, ast_arg_at(substitution, 0)}, {y, ast_arg_at(substitution, 1)}};
+  const Expression transformed = substitute(integrand, replacements);
+  if (transformed.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  result.transformed_integrand = make_mul({transformed, cov.abs_det_jacobian});
+  result.integral = integrate_iterated(result.transformed_integrand, new_ranges, assumptions, options);
+  if (result.integral.failure != FailureKind::None || !result.integral.resolved()) {
+    result.failure = result.integral.failure != FailureKind::None ? result.integral.failure
+                                                                  : FailureKind::NotSupported;
+    return result;
+  }
+  const IntegrationResult direct =
+      integrate_iterated(integrand, original_ranges, assumptions, options);
+  if (direct.failure != FailureKind::None || !direct.resolved()) {
+    result.failure = direct.failure != FailureKind::None ? direct.failure
+                                                         : FailureKind::NotSupported;
+    return result;
+  }
+  result.direct_value = direct.value;
+  // A igualdade das duas rotas (integracao transformada vs direta) e o
+  // certificado da transformacao de fronteira: sem prova, verified=false.
+  result.verified = equivalent(expand(result.integral.value), expand(direct.value));
+  return result;
+}
+
 }  // namespace symmath

@@ -758,6 +758,178 @@ void test_decide_strict_inequality_by_intervals() {
         "L-INEQ camada 2: lado nulo => 'relation_expected'");
 }
 
+// L-INEQ residual (a): não-estritos por estrito + igualdade.
+void test_decide_non_strict_inequality() {
+  group("decide_non_strict_inequality");
+  const Expression x = X();
+  check(decide_non_strict_inequality(N(1), N(2)).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(1), N(2)).reason == nullptr,
+        "L-INEQ não-estrito: 1 <= 2 True_");
+  check(decide_non_strict_inequality(N(2), N(1)).verdict == RelationVerdict::False_ &&
+            decide_non_strict_inequality(N(2), N(1)).reason == nullptr,
+        "L-INEQ não-estrito: 2 <= 1 False_");
+  check(decide_non_strict_inequality(N(0), make_pow(x, N(2))).verdict == RelationVerdict::True_,
+        "L-INEQ não-estrito: 0 <= x^2 True_ (potência par)");
+  check(decide_non_strict_inequality(sin_of(x), N(1)).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(sin_of(x), N(1)).reason == nullptr,
+        "L-INEQ não-estrito: sin(x) <= 1 True_ (contraste com sin(x) < 1 Undecided)");
+  check(decide_non_strict_inequality(x, x).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(x, make_add({x, N(1)})).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), N(0)).verdict == RelationVerdict::True_,
+        "L-INEQ não-estrito: igualdade provada (x <= x, x <= x+1, 0 <= 0) => True_");
+  const NonStrictInequalityDecision quad = decide_non_strict_inequality(make_pow(x, N(2)), N(1));
+  check(quad.verdict == RelationVerdict::Undecided &&
+            std::string(quad.reason) == "non_strict_sign_not_proved",
+        "L-INEQ não-estrito: x^2 <= 1 globalmente Undecided (nem sempre nem nunca)");
+  check(reason_normatized("non_strict_sign_not_proved", FailureKind::NotSupported),
+        "L-INEQ não-estrito: 'non_strict_sign_not_proved' normatizado");
+  const NonStrictInequalityDecision nula = decide_non_strict_inequality(Expression(), N(1));
+  check(nula.verdict == RelationVerdict::Undecided &&
+            std::string(nula.reason) == "relation_expected",
+        "L-INEQ não-estrito: lado nulo => 'relation_expected'");
+}
+
+// L-INEQ residual (a) por intervalos: x^2-1 <= 0 decidido exatamente em [-1, 1].
+void test_decide_non_strict_inequality_by_intervals() {
+  group("decide_non_strict_inequality_by_intervals");
+  const Expression x = X();
+  const auto quad = decide_non_strict_inequality_by_intervals(
+      make_add({make_pow(x, N(2)), N(-1)}), N(0), x);
+  check(quad.complete && quad.reason == nullptr && quad.critical_points.size() == 2 &&
+            quad.critical_points[0] == N(-1) && quad.critical_points[1] == N(1),
+        "L-INEQ não-estrito intervalos: x^2-1 <= 0 críticos -1, 1");
+  check(quad.intervals.size() == 3 && quad.intervals[0].verdict == RelationVerdict::False_ &&
+            quad.intervals[1].verdict == RelationVerdict::True_ &&
+            quad.intervals[2].verdict == RelationVerdict::False_ &&
+            quad.critical_verdicts.size() == 2 &&
+            quad.critical_verdicts[0] == RelationVerdict::True_ &&
+            quad.critical_verdicts[1] == RelationVerdict::True_,
+        "L-INEQ não-estrito intervalos: x^2-1 <= 0 False_/True_/False_ com igualdade em ±1 => [-1,1]");
+  const auto positive = decide_non_strict_inequality_by_intervals(
+      N(0), make_add({make_pow(x, N(2)), N(1)}), x);
+  check(positive.complete && positive.critical_points.empty() &&
+            positive.intervals.size() == 1 &&
+            positive.intervals[0].verdict == RelationVerdict::True_,
+        "L-INEQ não-estrito intervalos: 0 <= x^2+1 True_ na reta inteira");
+  // Polo: 1/x <= 1 tem célula e ponto de igualdade em 1, mas 0 é polo (não
+  // classificado) => completo=false com motivo nomeado, nunca palpite.
+  const auto pole = decide_non_strict_inequality_by_intervals(N(1) / x, N(1), x);
+  check(!pole.complete && pole.critical_verdicts.size() == 2 &&
+            pole.critical_verdicts[0] == RelationVerdict::Undecided &&
+            pole.critical_verdicts[1] == RelationVerdict::True_ &&
+            std::string(pole.reason) == "non_strict_interval_critical_not_classified",
+        "L-INEQ não-estrito intervalos: 1/x <= 1 polo em 0 não classificado (motivo nomeado)");
+}
+
+// L-INEQ residual (b): rede pi/2 para sin/cos de argumento afim.
+void test_decide_strict_inequality_by_pi_lattice() {
+  group("decide_strict_inequality_by_pi_lattice");
+  const Expression x = X();
+  const auto sin1 = decide_strict_inequality_by_pi_lattice(sin_of(x), N(1), x);
+  check(sin1.complete && sin1.reason == nullptr && sin1.period_pi == Rational(2, 1) &&
+            sin1.cells.size() == 4 &&
+            sin1.cells[0].lower_pi == Rational(0, 1) &&
+            sin1.cells[0].upper_pi == Rational(1, 2) &&
+            sin1.cells[3].upper_pi == Rational(2, 1),
+        "L-INEQ pi-lattice: sin(x) < 1 completo, período 2pi, 4 células a partir de 0");
+  check(sin1.cells.size() == 4 &&
+            sin1.cells[0].verdict == RelationVerdict::True_ &&
+            sin1.cells[1].verdict == RelationVerdict::True_ &&
+            sin1.cells[2].verdict == RelationVerdict::True_ &&
+            sin1.cells[3].verdict == RelationVerdict::True_,
+        "L-INEQ pi-lattice: sin(x) < 1 True_ em TODAS as células abertas (não Undecided)");
+  check(reason_normatized("trig_lattice_cell_not_decided", FailureKind::NotSupported) &&
+            reason_normatized("trig_lattice_argument_not_affine", FailureKind::NotSupported),
+        "L-INEQ pi-lattice: literais normatizados (Inequalities/NotSupported)");
+  const auto cos1 = decide_strict_inequality_by_pi_lattice(make_fn(FnKind::Cos, {x}), N(1), x);
+  check(cos1.complete && cos1.cells.size() == 4 &&
+            cos1.cells[0].verdict == RelationVerdict::True_ &&
+            cos1.cells[1].verdict == RelationVerdict::True_ &&
+            cos1.cells[2].verdict == RelationVerdict::True_ &&
+            cos1.cells[3].verdict == RelationVerdict::True_,
+        "L-INEQ pi-lattice: cos(x) < 1 True_ em todas as células abertas");
+  const auto sin0 = decide_strict_inequality_by_pi_lattice(sin_of(x), N(0), x);
+  check(sin0.complete && sin0.cells.size() == 4 &&
+            sin0.cells[0].verdict == RelationVerdict::False_ &&
+            sin0.cells[1].verdict == RelationVerdict::False_ &&
+            sin0.cells[2].verdict == RelationVerdict::True_ &&
+            sin0.cells[3].verdict == RelationVerdict::True_,
+        "L-INEQ pi-lattice: sin(x) < 0 False_/False_/True_/True_ por célula");
+  const auto sin2x = decide_strict_inequality_by_pi_lattice(sin_of(make_mul({N(2), x})), N(1), x);
+  check(sin2x.complete && sin2x.cells.size() == 8 &&
+            sin2x.cells[0].upper_pi == Rational(1, 4),
+        "L-INEQ pi-lattice: sin(2x) < 1 período 2pi com 8 células (passo pi/4)");
+  const auto sum = decide_strict_inequality_by_pi_lattice(
+      make_add({sin_of(x), make_fn(FnKind::Cos, {x})}), N(0), x);
+  check(!sum.complete && std::string(sum.reason) == "trig_lattice_cell_not_decided",
+        "L-INEQ pi-lattice: sin(x)+cos(x) < 0 célula (pi/2,pi) indecidida => recusa nomeada");
+  check(decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason != nullptr &&
+            std::string(decide_strict_inequality_by_pi_lattice(sin_of(make_pow(x, N(2))), N(1), x).reason) ==
+                "trig_lattice_argument_not_affine",
+        "L-INEQ pi-lattice: sin(x^2) argumento não afim => 'trig_lattice_argument_not_affine'");
+  check(std::string(decide_strict_inequality_by_pi_lattice(N(1), N(2), x).reason) ==
+            "trig_lattice_no_trig_term",
+        "L-INEQ pi-lattice: 1 < 2 sem trig => 'trig_lattice_no_trig_term'");
+  check(std::string(decide_strict_inequality_by_pi_lattice(
+            make_mul({x, sin_of(x)}), N(1), x).reason) == "trig_lattice_term_not_supported",
+        "L-INEQ pi-lattice: x*sin(x) termo não suportado => 'trig_lattice_term_not_supported'");
+}
+
+// L-INEQ residual (c): sistemas AND/OR e soma de quadrados multi-variável.
+void test_decide_strict_inequality_system() {
+  group("decide_strict_inequality_system");
+  const Expression x = X();
+  const Expression y = Y();
+  check(decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), make_pow(y, N(2))}),
+                                 Assumptions{nonzero(x)}).verdict == RelationVerdict::True_ &&
+            decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), make_pow(y, N(2))})).verdict ==
+                RelationVerdict::Undecided,
+        "L-INEQ multi: x^2+y^2 > 0 True_ sob nonzero(x); Undecided sem hipóteses");
+  check(decide_strict_inequality(x, y).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(x, y).reason != nullptr &&
+            std::string(decide_strict_inequality(x, y).reason) == "strict_sign_not_proved",
+        "L-INEQ multi: x < y sem hipóteses => Undecided");
+  InequalitySystem and_pos;
+  and_pos.op = LogicalOperator::And;
+  and_pos.constraints = {make_constraint(N(0), Relation::Less, x),
+                         make_constraint(N(0), Relation::Less, y)};
+  check(decide_strict_inequality_system(and_pos, Assumptions{positive(x), positive(y)}).verdict ==
+            RelationVerdict::True_ &&
+            decide_strict_inequality_system(and_pos, Assumptions{positive(x)}).verdict ==
+                RelationVerdict::Undecided,
+        "L-INEQ sistema AND: 0<x e 0<y True_ sob ambas; Undecided com só positive(x)");
+  InequalitySystem or_pos;
+  or_pos.op = LogicalOperator::Or;
+  or_pos.constraints = {make_constraint(N(0), Relation::Less, x),
+                        make_constraint(N(0), Relation::Less, y)};
+  check(decide_strict_inequality_system(or_pos, Assumptions{positive(x)}).verdict ==
+            RelationVerdict::True_ &&
+            decide_strict_inequality_system(or_pos).verdict == RelationVerdict::Undecided,
+        "L-INEQ sistema OR: 0<x ou 0<y True_ sob positive(x); Undecided sem hipóteses");
+  InequalitySystem sum_sq;
+  sum_sq.op = LogicalOperator::And;
+  sum_sq.constraints = {make_constraint(N(0), Relation::Less,
+                                        make_add({make_pow(x, N(2)), make_pow(y, N(2))}))};
+  const StrictInequalitySystemDecision sum_decision =
+      decide_strict_inequality_system(sum_sq, Assumptions{nonzero(x)});
+  check(sum_decision.verdict == RelationVerdict::True_ && sum_decision.atom_verdicts.size() == 1 &&
+            sum_decision.atom_verdicts[0] == RelationVerdict::True_,
+        "L-INEQ sistema: 0 < x^2+y^2 True_ sob nonzero(x) (fatia de quadrados)");
+  InequalitySystem false_and;
+  false_and.op = LogicalOperator::And;
+  false_and.constraints = {make_constraint(N(1), Relation::Less, N(0)),
+                           make_constraint(N(0), Relation::Less, x)};
+  check(decide_strict_inequality_system(false_and).verdict == RelationVerdict::False_,
+        "L-INEQ sistema AND: átomo 1 < 0 False_ => sistema False_");
+  InequalitySystem non_strict;
+  non_strict.op = LogicalOperator::And;
+  non_strict.constraints = {make_constraint(N(0), Relation::LessEqual, x)};
+  check(decide_strict_inequality_system(non_strict).verdict == RelationVerdict::Undecided &&
+            std::string(decide_strict_inequality_system(non_strict).reason) ==
+                "multi_inequality_non_strict_atom",
+        "L-INEQ sistema: átomo não-estrito => Undecided 'multi_inequality_non_strict_atom'");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -783,6 +955,10 @@ static int symmath_suite_inequalities() {
   test_reduce_inequality_api();
   test_decide_strict_inequality_via_prove();
   test_decide_strict_inequality_by_intervals();
+  test_decide_non_strict_inequality();
+  test_decide_non_strict_inequality_by_intervals();
+  test_decide_strict_inequality_by_pi_lattice();
+  test_decide_strict_inequality_system();
   return failures();
 }
 

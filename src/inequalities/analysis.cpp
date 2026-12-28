@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <optional>
 #include <utility>
 
@@ -909,6 +910,93 @@ RelationWitness verify_constraint(const InequalityConstraint& constraint,
   return verify_relation(*node, bindings);
 }
 
+// [L-INEQ residual (c)] Soma de termos não-estritos de um lado com um termo
+// estrito: x^2+y^2 com nonzero(x) (x^2 estrito, y^2 não-estrito), x^2+y^2+1
+// (constante estrita), (x-y)^2+1. Cada termo é decidido por prove() ou por
+// ser (coeficiente de sinal compatível) * (potência par positiva de uma
+// base), cujo sinal estrito é exatamente nonzero(base) provado. Somente
+// soma de termos TODOS não-estritos do mesmo lado, com ao menos um estrito,
+// prova o estrito — nunca inferência de um termo isolado.
+namespace {
+struct TermSignInfo {
+  bool nonstrict = false;
+  bool strict = false;
+};
+
+bool even_positive_exponent(const Expression& exponent, long long* out) {
+  const auto value = exponent.try_rational();
+  if (!value || !value->is_integer() || !value->numerator().fits_long_long()) return false;
+  const long long n = value->numerator().to_long_long();
+  if (n <= 0 || n % 2 != 0) return false;
+  if (out) *out = n;
+  return true;
+}
+
+TermSignInfo term_sign_info(const Expression& term, bool want_positive,
+                            const Assumptions& assumptions) {
+  TermSignInfo info;
+  if (const auto literal = term.try_rational()) {
+    info.nonstrict = want_positive ? !literal->is_negative() : literal->sign() <= 0;
+    info.strict = want_positive ? literal->sign() > 0 : literal->is_negative();
+    return info;
+  }
+  auto even_power_sign = [&](const Expression& base, long long coeff_sign) -> bool {
+    return coeff_sign != 0 && (want_positive ? coeff_sign > 0 : coeff_sign < 0) &&
+           prove(base, Property::NonZero, assumptions) == TruthValue::True;
+  };
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+    if (even_positive_exponent(ast_arg_at(term, 1), nullptr)) {
+      // Potência par é >= 0: não-estrita só na direção positiva.
+      info.nonstrict = want_positive;
+      info.strict = want_positive && even_power_sign(ast_arg_at(term, 0), 1);
+      return info;
+    }
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+    Rational coeff(1);
+    std::vector<Expression> rest;
+    for (const Expression& factor : factors) {
+      if (const auto literal = factor.try_rational())
+        coeff = canon_rat_mul(coeff, *literal);
+      else
+        rest.push_back(factor);
+    }
+    if (rest.size() == 1u && rest.front().type() == identity_of(AlgebraicNodeType::Pow) &&
+        ast_arg_count(rest.front()) == 2 &&
+        even_positive_exponent(ast_arg_at(rest.front(), 1), nullptr)) {
+      info.nonstrict = (want_positive ? !coeff.is_negative() : coeff.sign() <= 0);
+      info.strict = even_power_sign(ast_arg_at(rest.front(), 0), coeff.sign());
+      return info;
+    }
+  }
+  info.strict = prove(term, want_positive ? Property::Positive : Property::Negative,
+                      assumptions) == TruthValue::True;
+  info.nonstrict = info.strict ||
+                   prove(term, want_positive ? Property::NonNegative : Property::NonPositive,
+                         assumptions) == TruthValue::True;
+  return info;
+}
+
+bool prove_strict_by_sum(const Expression& difference, const Assumptions& assumptions,
+                         bool want_positive) {
+  std::vector<Expression> terms;
+  if (difference.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
+  else
+    terms.push_back(difference);
+  if (terms.empty()) return false;
+  bool any_strict = false;
+  for (const Expression& term : terms) {
+    const TermSignInfo info = term_sign_info(term, want_positive, assumptions);
+    if (!info.nonstrict) return false;
+    any_strict = any_strict || info.strict;
+  }
+  return any_strict;
+}
+}  // namespace
+
 StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const Expression& rhs,
                                                   const Assumptions& assumptions) {
   StrictInequalityDecision decision;
@@ -923,7 +1011,16 @@ StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const E
   switch (prove(difference, Property::Positive, assumptions)) {
     case TruthValue::True: decision.verdict = RelationVerdict::True_; break;
     case TruthValue::False: decision.verdict = RelationVerdict::False_; break;
-    case TruthValue::Unknown: decision.reason = "strict_sign_not_proved"; break;
+    case TruthValue::Unknown:
+      // [L-INEQ residual (c)] soma de quadrados / termos não-estritos
+      // (elimina variáveis por NonNegative/NonZero, sem caso-split).
+      if (prove_strict_by_sum(difference, assumptions, true))
+        decision.verdict = RelationVerdict::True_;
+      else if (prove_strict_by_sum(difference, assumptions, false))
+        decision.verdict = RelationVerdict::False_;
+      else
+        decision.reason = "strict_sign_not_proved";
+      break;
   }
   return decision;
 }
@@ -1238,6 +1335,424 @@ StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
   }
   decision.complete = all_decided;
   if (!all_decided) decision.reason = "interval_layer_sample_not_decidable";
+  return decision;
+}
+
+// --- [L-INEQ residual (a)] Não-estritos: estrito + igualdade -----------------------
+NonStrictInequalityDecision decide_non_strict_inequality(const Expression& lhs, const Expression& rhs,
+                                                         const Assumptions& assumptions) {
+  NonStrictInequalityDecision decision;
+  if (lhs.is_null() || rhs.is_null()) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  // Dobrar a diferença primeiro: x <= x+1 tem diferença formal x+1-x,
+  // cuja prova de sinal só aparece após simplify (=> 1). prove() lê a
+  // forma dobrada (Add/Mul/Pow) sem perda.
+  const Expression difference = simplify(make_add({rhs, make_mul({number(-1), lhs})}));
+  // Não-estrito é estrito OU igualdade: primeiro o sinal não-estrito direto,
+  // depois estrito/negativo, depois a igualdade (forma dobrada ou ambos os
+  // sinais não-estritos provados), depois <= 0 sem zero (NonPositive+NonZero).
+  if (prove(difference, Property::NonNegative, assumptions) == TruthValue::True) {
+    decision.verdict = RelationVerdict::True_;
+    return decision;
+  }
+  if (prove(difference, Property::Negative, assumptions) == TruthValue::True) {
+    decision.verdict = RelationVerdict::False_;
+    return decision;
+  }
+  if (decide_strict_inequality(lhs, rhs, assumptions).verdict == RelationVerdict::True_) {
+    decision.verdict = RelationVerdict::True_;
+    return decision;
+  }
+  const bool equality_proved =
+      simplify(difference) == number(0) ||
+      (prove(difference, Property::NonNegative, assumptions) == TruthValue::True &&
+       prove(difference, Property::NonPositive, assumptions) == TruthValue::True);
+  if (equality_proved) {
+    decision.verdict = RelationVerdict::True_;
+    return decision;
+  }
+  if (prove(difference, Property::NonPositive, assumptions) == TruthValue::True &&
+      prove(difference, Property::NonZero, assumptions) == TruthValue::True) {
+    decision.verdict = RelationVerdict::False_;
+    return decision;
+  }
+  decision.reason = "non_strict_sign_not_proved";
+  return decision;
+}
+
+NonStrictInequalityIntervalDecision decide_non_strict_inequality_by_intervals(
+    const Expression& lhs, const Expression& rhs, const Expression& variable) {
+  NonStrictInequalityIntervalDecision decision;
+  const StrictInequalityIntervalDecision strict =
+      decide_strict_inequality_by_intervals(lhs, rhs, variable);
+  if (!strict.intervals.empty()) {
+    decision.intervals.reserve(strict.intervals.size());
+    for (const StrictInequalityInterval& cell : strict.intervals)
+      decision.intervals.push_back(NonStrictInequalityInterval{cell.lower, cell.upper, cell.verdict});
+  }
+  decision.critical_points = strict.critical_points;
+  if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  if (strict.intervals.empty()) {
+    decision.reason = strict.reason;
+    return decision;
+  }
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  bool all_classified = true;
+  for (const Expression& point : decision.critical_points) {
+    const Expression at_point = simplify(substitute(
+        difference, std::vector<Replacement>{Replacement{variable, point}}));
+    const auto value = expand(at_point).try_rational();
+    if (value && value->is_zero()) {
+      decision.critical_verdicts.push_back(RelationVerdict::True_);
+    } else {
+      decision.critical_verdicts.push_back(RelationVerdict::Undecided);
+      all_classified = false;
+    }
+  }
+  bool all_cells_decided = !decision.intervals.empty();
+  for (const NonStrictInequalityInterval& cell : decision.intervals)
+    if (cell.verdict == RelationVerdict::Undecided) all_cells_decided = false;
+  decision.complete = strict.complete && all_cells_decided && all_classified;
+  if (!decision.complete && decision.reason == nullptr)
+    decision.reason = all_classified ? "interval_layer_sample_not_decidable"
+                                     : "non_strict_interval_critical_not_classified";
+  return decision;
+}
+
+// --- [L-INEQ residual (b)] Rede pi/2 para sin/cos de argumento afim ----------------
+namespace {
+
+// Lê um argumento afim a*var + b (a,b racionais, a != 0) a partir da forma
+// expandida: Add/Mul de racionais e de a*var, sem potências nem Fn.
+bool trig_affine_coeffs(const Expression& argument, const Expression& variable, Rational* slope,
+                        Rational* intercept) {
+  const Expression expanded = expand(argument);
+  Rational a(0);
+  Rational b(0);
+  auto visit = [&](const Expression& term) -> bool {
+    if (const auto literal = term.try_rational()) {
+      b = canon_rat_add(b, *literal);
+      return true;
+    }
+    if (expr_equal(term, variable)) {
+      a = canon_rat_add(a, Rational(1));
+      return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      Rational coeff(1);
+      bool saw_var = false;
+      for (const Expression& factor : factors) {
+        if (const auto literal = factor.try_rational())
+          coeff = canon_rat_mul(coeff, *literal);
+        else if (expr_equal(factor, variable) && !saw_var)
+          saw_var = true;
+        else
+          return false;
+      }
+      if (!saw_var) return false;
+      a = canon_rat_add(a, coeff);
+      return true;
+    }
+    return false;
+  };
+  if (expanded.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    canon_flatten(expanded, identity_of(AlgebraicNodeType::Add), terms);
+    for (const Expression& term : terms)
+      if (!visit(term)) return false;
+  } else if (!visit(expanded)) {
+    return false;
+  }
+  if (a.is_zero()) return false;
+  *slope = a;
+  *intercept = b;
+  return true;
+}
+
+// sin/cos em múltiplo de pi/2: k = 2*u_pi (inteiro). Valores em {-1,0,1}.
+long long trig_at_quarter(FnKind kind, long long k) {
+  const long long r = ((k % 4) + 4) % 4;
+  if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
+  return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+}
+
+}  // namespace
+
+TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& lhs,
+                                                             const Expression& rhs,
+                                                             const Expression& variable) {
+  TrigPiLatticeDecision decision;
+  if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
+  if (free_ids.empty()) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
+    decision.reason = "trig_lattice_non_univariate";
+    return decision;
+  }
+  struct TrigTerm {
+    FnKind kind = FnKind::None;
+    Rational slope;
+    Rational intercept;
+    Rational coeff;
+  };
+  // A diferença é soma de constantes racionais e c*sin/cos(argumento afim).
+  std::vector<TrigTerm> trig_terms;
+  Rational constant(0);
+  bool saw_trig = false;
+  bool bad_term = false;
+  // Distribuir primeiro: -1*(sin+cos) não é um termo c*sin/cos até expand.
+  const Expression expanded_diff = expand(difference);
+  std::vector<Expression> diff_terms;
+  if (expanded_diff.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(expanded_diff, identity_of(AlgebraicNodeType::Add), diff_terms);
+  else
+    diff_terms.push_back(expanded_diff);
+  for (const Expression& term : diff_terms) {
+    if (const auto literal = term.try_rational()) {
+      constant = canon_rat_add(constant, *literal);
+      continue;
+    }
+    // Termo c * sin/cos(arg): Mul com um fator Fn único, ou Fn puro.
+    Expression trig_factor = term;
+    Rational coeff(1);
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors;
+      canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      bool found = false;
+      for (const Expression& factor : factors) {
+        if (const auto literal = factor.try_rational())
+          coeff = canon_rat_mul(coeff, *literal);
+        else if (factor.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(factor) == 1 && !found) {
+          trig_factor = factor;
+          found = true;
+        } else {
+          bad_term = true;
+          break;
+        }
+      }
+      if (!found) bad_term = true;
+    } else if (!(term.type() == identity_of(FunctionalNodeType::Fn) &&
+                 (term.fn_kind() == FnKind::Sin || term.fn_kind() == FnKind::Cos) &&
+                 ast_arg_count(term) == 1)) {
+      bad_term = true;
+    }
+    if (bad_term) break;
+    Rational slope, intercept;
+    if (!trig_affine_coeffs(ast_arg_at(trig_factor, 0), variable, &slope, &intercept)) {
+      decision.reason = "trig_lattice_argument_not_affine";
+      return decision;
+    }
+    saw_trig = true;
+    trig_terms.push_back(TrigTerm{trig_factor.fn_kind(), slope, intercept, coeff});
+  }
+  if (bad_term) {
+    decision.reason = "trig_lattice_term_not_supported";
+    return decision;
+  }
+  if (!saw_trig) {
+    decision.reason = "trig_lattice_no_trig_term";
+    return decision;
+  }
+  // Período comum: P (em pi) com a*P múltiplo par de 1 para todo a: P = 2*lcm
+  // dos denominadores reduzidos dos a (um período válido, talvez não mínimo).
+  long long denom_lcm = 1;
+  for (const TrigTerm& trig : trig_terms) {
+    const Integer den = trig.slope.denominator();
+    if (!den.fits_long_long()) {
+      decision.reason = "trig_lattice_period_too_large";
+      return decision;
+    }
+    const long long d = den.to_long_long();
+    denom_lcm = denom_lcm / std::gcd(denom_lcm, d) * d;
+    if (denom_lcm > 8) {
+      decision.reason = "trig_lattice_period_too_large";
+      return decision;
+    }
+  }
+  const Rational period(2 * denom_lcm, 1);
+  decision.period_pi = period;
+  // Pontos críticos em [0, period): x_pi = (k/2 - b)/a para inteiro k.
+  std::vector<Rational> criticals;
+  for (const TrigTerm& trig : trig_terms) {
+    for (long long k = -64; k < 64; ++k) {
+      const Rational numerator = canon_rat_sub(canon_rat_mul(Rational(k, 2), Rational(1)), trig.intercept);
+      const auto value = canon_rat_div(numerator, trig.slope);
+      if (!value || *value < Rational(0) || !(*value < period)) continue;
+      bool duplicate = false;
+      for (const Rational& prior : criticals)
+        if (prior == *value) duplicate = true;
+      if (!duplicate) criticals.push_back(*value);
+    }
+  }
+  std::sort(criticals.begin(), criticals.end());
+  if (criticals.empty() || criticals.size() > 32u) {
+    decision.reason = "trig_lattice_period_too_large";
+    return decision;
+  }
+  bool all_decided = true;
+  for (std::size_t i = 0; i < criticals.size(); ++i) {
+    const Rational lo = criticals[i];
+    const Rational hi = (i + 1 < criticals.size()) ? criticals[i + 1]
+                                                   : canon_rat_add(criticals.front(), period);
+    TrigPiLatticeCell cell;
+    cell.lower_pi = lo;
+    cell.upper_pi = hi;
+    Rational total_lo = constant;
+    Rational total_hi = constant;
+    bool cell_decidable = true;
+    for (const TrigTerm& trig : trig_terms) {
+      // u_pi nos extremos da célula (ambos múltiplos de 1/2); sin/cos é
+      // monótono entre dois múltiplos consecutivos de pi/2 por quadrante,
+      // e o intervalo da célula está dentro de um quadrante.
+      const auto lo_u = canon_rat_mul(trig.slope, lo);
+      const auto hi_u = canon_rat_mul(trig.slope, hi);
+      const Rational* u_lo = &lo_u;
+      const Rational* u_hi = &hi_u;
+      // canon_rat_mul devolve Rational por valor: reconstruir sem alias.
+      const Rational ulo = *u_lo;
+      const Rational uhi = *u_hi;
+      if (!ulo.numerator().fits_long_long() || !uhi.numerator().fits_long_long() ||
+          !ulo.denominator().fits_long_long() || !uhi.denominator().fits_long_long() ||
+          ulo.denominator().to_long_long() != 2 && ulo.denominator().to_long_long() != 1 ||
+          uhi.denominator().to_long_long() != 2 && uhi.denominator().to_long_long() != 1) {
+        cell_decidable = false;
+        break;
+      }
+      const long long k_lo = (ulo.numerator().to_long_long() * 2) / ulo.denominator().to_long_long();
+      const long long k_hi = (uhi.numerator().to_long_long() * 2) / uhi.denominator().to_long_long();
+      const long long v_lo = trig_at_quarter(trig.kind, k_lo);
+      const long long v_hi = trig_at_quarter(trig.kind, k_hi);
+      const long long v_min = std::min(v_lo, v_hi);
+      const long long v_max = std::max(v_lo, v_hi);
+      if (trig.coeff.sign() >= 0) {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(trig.coeff, Rational(v_min)));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(trig.coeff, Rational(v_max)));
+      } else {
+        total_lo = canon_rat_add(total_lo, canon_rat_mul(trig.coeff, Rational(v_max)));
+        total_hi = canon_rat_add(total_hi, canon_rat_mul(trig.coeff, Rational(v_min)));
+      }
+    }
+    if (!cell_decidable) {
+      all_decided = false;
+    } else if (!total_lo.is_negative()) {
+      // Intervalo aberto com infimo >= 0: valor > infimo >= 0 em toda célula.
+      cell.verdict = RelationVerdict::True_;
+    } else if (total_hi.sign() <= 0) {
+      cell.verdict = RelationVerdict::False_;
+    } else {
+      all_decided = false;
+    }
+    decision.cells.push_back(cell);
+  }
+  decision.complete = all_decided;
+  if (!all_decided) decision.reason = "trig_lattice_cell_not_decided";
+  return decision;
+}
+
+// --- [L-INEQ residual (c)] Sistemas AND/OR de átomos estritos -------------------------
+StrictInequalitySystemDecision decide_strict_inequality_system(
+    const InequalitySystem& system, const Assumptions& assumptions) {
+  StrictInequalitySystemDecision decision;
+  if (system.constraints.empty()) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  for (const InequalityConstraint& constraint : system.constraints) {
+    if (!is_valid_constraint(constraint)) {
+      decision.reason = "relation_expected";
+      return decision;
+    }
+    if (constraint.relation != Relation::Less && constraint.relation != Relation::Greater) {
+      decision.reason = "multi_inequality_non_strict_atom";
+      return decision;
+    }
+  }
+  const char* first_undecided_reason = nullptr;
+  for (const InequalityConstraint& constraint : system.constraints) {
+    // Normaliza para lhs < rhs.
+    const Expression& lo_side = constraint.relation == Relation::Less ? constraint.lhs : constraint.rhs;
+    const Expression& hi_side = constraint.relation == Relation::Less ? constraint.rhs : constraint.lhs;
+    StrictInequalityDecision atom = decide_strict_inequality(lo_side, hi_side, assumptions);
+    if (atom.verdict == RelationVerdict::Undecided) {
+      // Fatia de intervalos univariados: só promove se TODAS as células
+      // decidem uniformemente (True_ sem críticos => global; False_
+      // uniformemente => diff <= 0 em toda a reta, logo estrito falso).
+      const Expression difference = make_add({hi_side, make_mul({number(-1), lo_side})});
+      const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
+      for (const Identifier& id : free_ids) {
+        const Expression var = symbol(id);
+        const StrictInequalityIntervalDecision slice =
+            decide_strict_inequality_by_intervals(lo_side, hi_side, var);
+        if (!slice.complete || slice.intervals.empty()) continue;
+        bool all_true = true;
+        bool all_false = true;
+        for (const StrictInequalityInterval& cell : slice.intervals) {
+          if (cell.verdict != RelationVerdict::True_) all_true = false;
+          if (cell.verdict != RelationVerdict::False_) all_false = false;
+        }
+        if (all_true && slice.critical_points.empty()) {
+          atom.verdict = RelationVerdict::True_;
+          atom.reason = nullptr;
+        } else if (all_false) {
+          atom.verdict = RelationVerdict::False_;
+          atom.reason = nullptr;
+        }
+        if (atom.verdict != RelationVerdict::Undecided) break;
+      }
+    }
+    if (atom.verdict == RelationVerdict::Undecided && first_undecided_reason == nullptr)
+      first_undecided_reason = atom.reason ? atom.reason : "multi_inequality_atom_not_proved";
+    decision.atom_verdicts.push_back(atom.verdict);
+  }
+  if (system.op == LogicalOperator::And) {
+    bool any_false = false;
+    bool all_true = true;
+    for (const RelationVerdict v : decision.atom_verdicts) {
+      if (v == RelationVerdict::False_) any_false = true;
+      if (v != RelationVerdict::True_) all_true = false;
+    }
+    if (all_true) {
+      decision.verdict = RelationVerdict::True_;
+    } else if (any_false) {
+      decision.verdict = RelationVerdict::False_;
+    } else {
+      decision.reason = first_undecided_reason ? first_undecided_reason
+                                               : "multi_inequality_atom_not_proved";
+    }
+  } else {  // Or
+    bool any_true = false;
+    bool all_false = true;
+    for (const RelationVerdict v : decision.atom_verdicts) {
+      if (v == RelationVerdict::True_) any_true = true;
+      if (v != RelationVerdict::False_) all_false = false;
+    }
+    if (any_true) {
+      decision.verdict = RelationVerdict::True_;
+    } else if (all_false) {
+      decision.verdict = RelationVerdict::False_;
+    } else {
+      decision.reason = first_undecided_reason ? first_undecided_reason
+                                               : "multi_inequality_atom_not_proved";
+    }
+  }
   return decision;
 }
 

@@ -86,6 +86,66 @@ void test_b2_non_elementary_refused() {
         "∫erf(x²) dx: Unevaluated (forma citada falha na derivação; gamma incompleta fora do catálogo)");
 }
 
+// [C-G02 residual] Decisão de não-elementaridade em classe estreita:
+// veredito nomeado ProvenNonElementary, mas integrate() segue Unevaluated.
+void test_b2_non_elementary_decision() {
+  group("gap_b2_decisao_nao_elementar");
+  const Expression x = symbol("x");
+  auto expect_proven = [&](const Expression& integrand, const char* reason, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              decision.proven_non_elementary() && decision.reason != nullptr &&
+              std::string(decision.reason) == reason &&
+              std::string(elementarity_verdict_name(decision.verdict)) == "proven-non-elementary",
+          label);
+    check(!integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          std::string(label) + " — integrate() segue Unevaluated");
+  };
+  // exp(x^2) é ProvenNonElementary no sentido elementar (sem forma em
+  // Liouville), mas o motor já tem a forma especial Erfi: o veredito é
+  // sobre elementaridade, não sobre ausência de primitiva especial.
+  {
+    const IntegralElementarityDecision decision =
+        decide_integral_elementarity(fn1(FnKind::Exp, make_pow(x, number(2))), x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_exp_polynomial",
+          "C-G02: int(exp(x^2),x) ProvenNonElementary (exp polinomial grau >= 2, apesar de Erfi)");
+  }
+  expect_proven(fn1(FnKind::Exp, make_pow(x, number(3))), "non_elementary_exp_polynomial",
+                "C-G02: int(exp(x^3),x) ProvenNonElementary");
+  expect_proven(fn1(FnKind::Sin, make_pow(x, number(2))), "non_elementary_trig_polynomial",
+                "C-G02: int(sin(x^2),x) ProvenNonElementary (Fresnel)");
+  expect_proven(fn1(FnKind::Cos, make_pow(x, number(2))), "non_elementary_trig_polynomial",
+                "C-G02: int(cos(x^2),x) ProvenNonElementary");
+  expect_proven(fn1(FnKind::Sin, fn1(FnKind::Exp, make_pow(x, number(2)))),
+                "non_elementary_trig_exp_polynomial",
+                "C-G02: int(sin(exp(x^2)),x) ProvenNonElementary");
+  expect_proven(fn1(FnKind::Erf, make_pow(x, number(2))), "non_elementary_erf_polynomial",
+                "C-G02: int(erf(x^2),x) ProvenNonElementary (redução por partes a exp(-x^4))");
+  // Solução do sistema de Liouville => forma elementar, não provado.
+  check(decide_integral_elementarity(make_mul({x, fn1(FnKind::Exp, make_pow(x, number(2)))}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(fn1(FnKind::Exp, x), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({x, fn1(FnKind::Sin, make_pow(x, number(2)))}), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(fn1(FnKind::Sin, x), x).verdict ==
+                ElementarityVerdict::HasElementaryForm,
+        "C-G02: x*exp(x^2), exp(x), x*sin(x^2), sin(x) => HasElementaryForm (sistema de Liouville)");
+  // Fora da classe estreita: nunca ProvenNonElementary por palpite.
+  check(decide_integral_elementarity(fn1(FnKind::Sin, fn1(FnKind::Exp, x)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Erf, x), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(x, number(2)), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2)))}), x)
+                    .verdict == ElementarityVerdict::NotInClass,
+        "C-G02: sin(exp(x)) (Si), erf(x), polinômio e 1/x*exp(x^2) => NotInClass");
+}
+
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
@@ -196,6 +256,7 @@ int symmath_suite_gaps_refusals() {
   test_b1_constraints_refused();
   test_b1_trivial_no_constraints_e_degenerado();
   test_b2_non_elementary_refused();
+  test_b2_non_elementary_decision();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

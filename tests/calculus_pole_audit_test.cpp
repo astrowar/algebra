@@ -654,6 +654,52 @@ void test_dec_fut05_pv_product_both_lattices() {
         "[L-DEC-FUT-05 both] csc^2*sec on [1/2,4] (ordem par no polo pi) continua Divergent");
 }
 
+// [L-DEC-FUT-05 residual] Cap raised 31 -> 127 (documented kMaxPvTransOrder,
+// with the memoised/budget-guarded product recursion). The reduction
+// recurrences unroll by 2 from the order-1 log|.| bases, so order 33 must
+// close exactly like order 3/31: tan^33 has leading term tan^32(8/5)/32
+// (F(0)=0), sec^33 has leading term (1/32)sec^31(8/5)tan(8/5), and the
+// both-lattice csc^33*sec (orders 33 and 1, odd on both lattices) closes
+// through the sin^2+cos^2=1 lifting. Even orders stay true Divergent and
+// non-affine arguments stay named refusals -- the cap lift must not turn
+// either into a published value or a refusal.
+void test_dec_fut05_pv_order33_cap_127() {
+  const IntegrationResult tan33 = definite_pv(pow(tan(X()), N(33)), N(0), rational(8, 5));
+  check(status_is(tan33, IntegrationStatus::PrincipalValueOnly) && tan33.resolved(),
+        "[L-DEC-FUT-05 residual] tan^33 on [0,8/5] (above the old cap 31) publishes PrincipalValueOnly");
+  check(tan33.resolved() && format(tan33.value).find("pow(tan(8/5),32)") != std::string::npos,
+        "[L-DEC-FUT-05 residual] PV(tan^33) carries the leading tan^32(8/5)/32 recurrence term");
+  const IntegrationResult sec33 = definite_pv(pow(cos(X()), N(-33)), N(0), rational(8, 5));
+  check(status_is(sec33, IntegrationStatus::PrincipalValueOnly) && sec33.resolved(),
+        "[L-DEC-FUT-05 residual] sec^33 (cos^-33) on [0,8/5] publishes PrincipalValueOnly");
+  check(sec33.resolved() && format(sec33.value).find("pow(cos(8/5),-31)") != std::string::npos,
+        "[L-DEC-FUT-05 residual] PV(sec^33) carries the leading sec^31(8/5)*tan(8/5)/32 term");
+  // Regression: the former cap itself still publishes, unchanged in status.
+  check(status_is(definite_pv(pow(tan(X()), N(31)), N(0), rational(8, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 residual] tan^31 on [0,8/5] still publishes PrincipalValueOnly");
+  // Both-lattice product at order 33 on the sin lattice, order 1 on cos.
+  check(status_is(definite_pv(mul({pow(sin(X()), N(-33)), pow(cos(X()), N(-1))}),
+                              rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 residual] csc^33*sec on [1/2,4] (orders 33 and 1) publishes PrincipalValueOnly");
+  // Even order above the old cap: still a true divergence, not a refusal.
+  check(status_is(definite_pv(pow(tan(X()), N(32)), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 residual] tan^32 on [0,8/5] stays Divergent (even pole order)");
+  // Non-affine argument at order 33: named refusal, never a value.
+  const IntegrationResult non_affine = definite_pv(
+      pow(tan(make_pow(X(), N(2))), N(33)), N(0), rational(8, 5));
+  check(non_affine.status == IntegrationStatus::Unevaluated &&
+            non_affine.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 residual] tan^33(x^2): non-affine argument stays a named refusal");
+  // Above the new documented cap: named refusal, not Divergent.
+  const IntegrationResult over_cap = definite_pv(pow(tan(X()), N(129)), N(0), rational(8, 5));
+  check(over_cap.status == IntegrationStatus::Unevaluated &&
+            over_cap.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 residual] tan^129 above cap 127 stays a named refusal");
+}
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -1458,6 +1504,7 @@ static int symmath_suite_calculus_pole_audit() {
            test_dec_fut05_pv_order3_reciprocals_and_refusals);
   scenario("dec_fut05_pv_product_two_faces", test_dec_fut05_pv_product_two_faces);
   scenario("dec_fut05_pv_product_both_lattices", test_dec_fut05_pv_product_both_lattices);
+  scenario("dec_fut05_pv_order33_cap_127", test_dec_fut05_pv_order33_cap_127);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

@@ -242,6 +242,51 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
                             const Assumptions& assumptions = {},
                             const IntegrateOptions& options = {});
 
+// ===== Decisão de não-elementaridade (C-G02 residual, fatia contida Risch) =====
+// decide_integral_elementarity é uma decisão de CLASSE NARRA, não um
+// algoritmo Risch completo: ela só decide integrais da forma (polinômio
+// racional) x (exp(P) | sin(P) | cos(P) | erf(P) | sin/cos(exp(P))), com P
+// polinômio racional de um variável. Para exp(P) e sin/cos(P) ela resolve
+// exatamente em Q o sistema de Liouville S' + P' S = R (resp. o sistema
+// pareado para sin/cos): solução => HasElementaryForm; sem solução e
+// deg(P) >= 2 => ProvenNonElementary (um S racional teria polos que
+// S' + P' S amplifica, logo S seria polinomial — o sistema é completo).
+// erf(P) com deg(P) >= 2 reduz por partes ao caso exp(-P^2) com coeficiente
+// Q*P' (Q antiderivada polinomial do coeficiente). sin/cos(exp(P)) só com
+// coeficiente constante racional e deg(P) >= 2 => ProvenNonElementary.
+// Fora da classe (coeficiente racional não-polinomial, argumento não
+// polinomial, mais de um fator transcendental, ...) => NotInClass.
+// O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam
+// com value nulo e status Unevaluated — só a decisão é nomeada.
+enum class ElementarityVerdict {
+  Undecided,            // dentro da classe, mas a decisão não completou
+  NotInClass,           // fora da classe estreita (não é prova de elementaridade)
+  ProvenNonElementary,  // sem primitiva elementar (sistema de Liouville sem solução)
+  HasElementaryForm     // o sistema de Liouville tem solução polinomial
+};
+
+/**
+ * @details Devolve o literal diagnóstico estável do veredito de elementaridade indicado.
+ * @param verdict Veredito a nomear.
+ * @return Literal em minúsculas com hífens (ex.: "proven-non-elementary"); valor fora do enum cai em "undecided".
+ */
+SYMMATH_API const char* elementarity_verdict_name(ElementarityVerdict verdict);
+
+struct IntegralElementarityDecision {
+  ElementarityVerdict verdict = ElementarityVerdict::Undecided;
+  const char* reason = nullptr;  // literal nomeado quando ProvenNonElementary ou NotInClass
+  SYMMATH_API bool proven_non_elementary() const { return verdict == ElementarityVerdict::ProvenNonElementary; }
+};
+
+/**
+ * @details Decide, na classe estreita documentada, se a integral de `expression` em `variable` tem primitiva elementar.
+ * @param expression Integrando candidato.
+ * @param variable Variável de integração.
+ * @return Veredito ProvenNonElementary com motivo nomeado, HasElementaryForm, NotInClass ou Undecided; integrate() permanece Unevaluated nos casos provados.
+ */
+SYMMATH_API IntegralElementarityDecision decide_integral_elementarity(
+    const Expression& expression, const Expression& variable);
+
 /**
  * @details Integral definida sobre um intervalo simples; convergência segue ConditionPolicy (`options.conditions`).
  * @return IntegrationResult produzido pela operação.

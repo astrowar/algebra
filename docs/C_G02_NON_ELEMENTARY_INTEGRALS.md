@@ -125,3 +125,56 @@ originais — a fatia publica **só** a truncatura de série.
    vier a ser usada rotineiramente em Maclaurin.
 3. **Decisão Risch** (§3.2): redesenho próprio, só após (1)–(2) esgotarem as
    famílias com forma fechada no catálogo.
+
+## 6. Fatia contida entregue (residual C-G02): decisão de classe estreita
+
+`decide_integral_elementarity(expression, variable)` em
+`include/symmath/calculus/integrate.hpp` / `src/calculus/integrate.cpp`
+(`ElementarityVerdict` + `IntegralElementarityDecision`). É uma decisão de
+**classe estreita**, não um algoritmo Risch completo: só decide integrais da
+forma (polinômio racional em `Q`) × (`exp(P)` | `sin(P)` | `cos(P)` | `erf(P)` |
+`sin/cos(exp(P))`), com `P` polinômio racional de uma variável. Fora dessa
+classe (coeficiente racional não-polinomial, argumento não-polinomial, mais
+de um fator transcendental) devolve `NotInClass` — nunca um veredito de
+não-elementaridade por palpite.
+
+Método, por família:
+
+- **`R·exp(P)` e `R·sin(P)` / `R·cos(P)`** — resolve exatamente em `Q` o
+  sistema de Liouville `S' + P'·S = R` (resp. o sistema pareado
+  `S' + P'·T = target_sin`, `T' − P'·S = target_cos` para `S·sin(P) + T·cos(P)`),
+  com `deg(S), deg(T) ≤ deg(R)`, por Gauss exata (`detail::rat_gauss_solve`).
+  Solução ⇒ `HasElementaryForm` (ex.: `x·exp(x²)`, `x·sin(x²)`, `sin(x)`);
+  sem solução e `deg(P) ≥ 2` ⇒ `ProvenNonElementary` (ex.: `exp(x²)`,
+  `exp(x³)`, `sin(x²)`, `cos(x²)`). A completude do teste polinomial usa que
+  um `S` racional com polo teria polo de ordem maior em `S' + P'·S` (com `P`
+  polinomial), logo `R` polinomial força `S` polinomial; para `sin/cos` a
+  forma exponencial `e^{±iP}` reduz ao mesmo argumento sobre `Q(i)`.
+- **`erf(P)`, `deg(P) ≥ 2`** — por partes, `∫R·erf(P) = Q·erf(P) − ∫Q·P'·e^(−P²)`
+  com `Q` antiderivada polinomial de `R` (constante `2/√π` irrelevante):
+  reduz ao caso `exp(−P²)`. Assim `erf(x²)` é `ProvenNonElementary` porque
+  `x²·e^(−x⁴)` não tem `S` polinomial. `erf` afim fica `NotInClass` (linha
+  afim do catálogo).
+- **`sin/cos(exp(P))` só com coeficiente constante racional e `deg(P) ≥ 2`**
+  ⇒ `ProvenNonElementary` (ex.: `sin(exp(x²))`). Coeficiente proporcional a
+  `P'` (substituição `w = exp(P)` que fecha em `Si`/`Ci`) e grau ≤ 1 ficam
+  `NotInClass`.
+
+Contrato preservado: o veredito **não** altera `integrate()` — casos
+`ProvenNonElementary` sem forma especial continuam `value` nulo +
+`Unevaluated` (ex.: `exp(x³)`, `sin(x²)`, `sin(exp(x²))`, `erf(x²)`). O caso
+`exp(x²)` é `ProvenNonElementary` **no sentido elementar** apesar de o motor
+publicar a forma especial `Erfi` — o veredito mede elementaridade no sentido
+de Liouville, não ausência de forma no catálogo. Os motivos nomeados
+(`non_elementary_exp_polynomial`, `non_elementary_trig_polynomial`,
+`non_elementary_trig_exp_polynomial`, `non_elementary_erf_polynomial`,
+`not_in_non_elementary_class`, `non_elementary_decision_incomplete`) são
+literais diagnósticos do veredito — deliberadamente fora da matriz
+normativa: a trava OAD-103 mantém `Calculus×NotSupported` como canal
+tipado com zero literais.
+
+Residual restante: `R` racional não-polinomial (ex.: `(1/x)·exp(x²)`),
+`sin/cos(exp(P))` com coeficiente não-constante, `erf` de argumento
+não-polinomial, produtos de dois fatores transcendentais e qualquer Risch
+geral — todos `NotInClass`/`Undecided` nomeados. Pins em
+`tests/gaps_refusals_test.cpp` (`test_b2_non_elementary_decision`).

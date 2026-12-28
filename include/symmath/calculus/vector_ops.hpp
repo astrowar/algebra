@@ -642,4 +642,66 @@ SYMMATH_API LagrangeNewtonResult lagrange_multiplier_newton(
     const Expression& constraint_value, const Expression& x, const Expression& y,
     const Vector& initial_point, const Expression& initial_multiplier);
 
+// --- L-COV residual: integrate_iterated_with_change_of_variables ---
+// Fatia contida da mudanca de variaveis em integrais iteradas (Thm 11.8):
+// dado f(x,y), a substituicao Phi=(X(u,v), Y(u,v)) como List de 2 expressoes
+// (imagem inversa: x=X(u,v), y=Y(u,v)), as faixas originais em (x,y) e as
+// faixas novas em (u,v) (ambas com exatamente 2 IteratedRange, primeira =
+// mais externa), o integrando transformado e (f o Phi) * |det J|, com
+// |det J| e det J obtidos de change_of_variables_2d (nunca pre-assumido).
+// Publicacao certificada SOMENTE quando (a) o Jacobiano fecha: Phi com 2
+// componentes, det J provado nao-nulo e |det J| decidido em Q
+// (abs_decided; det provado zero recusa com o literal existente
+// 'change_of_variables_singular_jacobian'), e (b) a transformacao de
+// fronteira fecha: integrate_iterated((f o Phi)*|det J|, new_ranges) e
+// integrate_iterated(f, original_ranges) ambas fecham e sao provadas
+// iguais por equivalent(expand(...)). Sem a prova, verified=false
+// (ausencia honesta, como Green/Stokes: valores publicados para
+// auditoria, ok()==false). |det J| formal (Abs nao decidido, ex. polares)
+// ou integracao que nao fecha segue canal tipado NotSupported (OAD-103,
+// reason=nullptr), nunca palpite. Fatia residual: regioes nao-retangulares
+// em (u,v) sao aceitas apenas na forma de limites dependentes que
+// integrate_iterated fecha (ex.: o losango u in [|v|, 2-|v|] para
+// (u,v)=(x+y, x-y) no quadrado unitario); a igualdade das duas rotas e
+// o certificado da fronteira, nao uma checagem geometrica de cantos.
+struct ChangeOfVariablesIntegralResult {
+  Expression transformed_integrand;  // (f o Phi) * |det J| (nulo sob recusa estrutural)
+  IntegrationResult integral;        // integrate_iterated(transformed_integrand, new_ranges)
+  Expression direct_value;           // integrate_iterated(f, original_ranges).value, quando fecha
+  bool verified = false;             // Jacobiano decidido + transformada == direta (provado)
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;      // literal InvalidArgument da failure_matrix, ou nullptr (tipado)
+
+/**
+ * @details Indica se a integral transformada fecha e foi verificada contra a integral direta.
+ * @return True quando failure é None, verified é true e a integral transformada tem valor.
+ */
+  SYMMATH_API bool ok() const {
+    return failure == FailureKind::None && verified && integral.failure == FailureKind::None &&
+           !integral.value.is_null();
+  }
+};
+
+/**
+ * @details Avalia uma integral iterada dupla por mudanca de variaveis Phi=(X(u,v),Y(u,v)),
+ * verificando o Jacobiano e a igualdade com a integral direta.
+ * @param integrand integrando f(x,y) nas coordenadas originais
+ * @param x primeira variavel original
+ * @param y segunda variavel original
+ * @param substitution List de 2 expressoes (X(u,v), Y(u,v))
+ * @param u primeira variavel nova
+ * @param v segunda variavel nova
+ * @param original_ranges exatamente 2 faixas em (x,y) (primeira = mais externa)
+ * @param new_ranges exatamente 2 faixas em (u,v) (primeira = mais externa)
+ * @param assumptions hipoteses repassadas a integrate_iterated
+ * @param options opcoes repassadas a integrate_iterated
+ * @return Integrando transformado, integral transformada e valor direto, com verified somente sob prova.
+ */
+SYMMATH_API ChangeOfVariablesIntegralResult integrate_iterated_with_change_of_variables(
+    const Expression& integrand, const Expression& x, const Expression& y,
+    const Expression& substitution, const Expression& u, const Expression& v,
+    const std::vector<IteratedRange>& original_ranges,
+    const std::vector<IteratedRange>& new_ranges,
+    const Assumptions& assumptions = {}, const IntegrateOptions& options = {});
+
 }  // namespace symmath

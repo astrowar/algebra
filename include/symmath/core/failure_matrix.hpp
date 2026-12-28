@@ -293,6 +293,10 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
     // literais) PERMANECE INTACTA — esta linha não toca aquele par family×kind.
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "derivative_chain_undetermined",
      "differentiate_with_reason, gates REPL (differentiate_absent enriquecido na ponte ui)"},
+    // [C-G02] decide_integral_elementarity NÃO entra aqui: seus motivos
+    // (non_elementary_*, not_in_non_elementary_class) são diagnósticos de
+    // veredito, não recusas — a trava OAD-103 mantém Calculus×NotSupported
+    // como canal tipado com zero literais.
 
     // --- inequalities: verificação por instanciação + regras (§13/spec do dono) ------------
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "relation_expected",
@@ -316,6 +320,28 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "decide_strict_inequality_by_intervals"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "interval_layer_sample_not_decidable",
      "decide_strict_inequality_by_intervals"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_strict_sign_not_proved",
+     "decide_non_strict_inequality"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "non_strict_interval_critical_not_classified",
+     "decide_non_strict_inequality_by_intervals"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_no_trig_term",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_non_univariate",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_unsupported_function",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_argument_not_affine",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_term_not_supported",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_period_too_large",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "trig_lattice_cell_not_decided",
+     "decide_strict_inequality_by_pi_lattice"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "multi_inequality_non_strict_atom",
+     "decide_strict_inequality_system"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "multi_inequality_atom_not_proved",
+     "decide_strict_inequality_system"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "comparison_within_machine_tolerance",
      "verify_relation, verify_constraint"},
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "constraint_invalid",
@@ -480,6 +506,14 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "lagrange_multiplier_newton"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "lagrange_multiplier_newton_initial_point_not_rational",
      "lagrange_multiplier_newton"},
+    // --- calculus/vector_ops: L-COV residual (integrate_iterated_with_change_of_variables) ---
+    // InvalidArgument = variaveis nulas/repetidas ou faixas que nao sao exatamente
+    // as 2 variaveis de cada sistema de coordenadas; |det J| nao decidido / integracao
+    // nao fechada seguem o canal TIPADO NotSupported (reason=nullptr, OAD-103).
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "integrate_iterated_with_change_of_variables_variable_null",
+     "integrate_iterated_with_change_of_variables"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "integrate_iterated_with_change_of_variables_needs_two_ranges",
+     "integrate_iterated_with_change_of_variables"},
 };
 
 /**

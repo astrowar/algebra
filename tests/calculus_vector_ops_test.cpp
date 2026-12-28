@@ -746,6 +746,84 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange Newton: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_integrate_iterated_with_change_of_variables", [] {
+  // (u,v) = (x+y, x-y) no quadrado unitario: imagem inversa Phi=(u+v)/2,
+  // (u-v)/2, |det J| = 1/2 (change_of_variables_2d, decidido em Q). A
+  // fronteira em (u,v) e o losango u in [|v|, 2-|v|], v in [-1,1] --
+  // limite dependente que integrate_iterated fecha; a igualdade com a
+  // integral direta e o certificado da transformacao de fronteira.
+  const Expression x = X(), y = Y(), u = U(), v = Vv();
+  const Expression half = rational(1, 2);
+  const Expression phi = L2(make_add({make_mul({half, u}), make_mul({half, v})}),
+                            make_add({make_mul({half, u}), make_mul({number(-1), half, v})}));
+  const std::vector<IteratedRange> original{{x, number(0), number(1)}, {y, number(0), number(1)}};
+  const Expression abs_v = make_fn(FnKind::Abs, {v});
+  const std::vector<IteratedRange> diamond{
+      {v, number(-1), number(1)},
+      {u, abs_v, make_add({number(2), make_mul({number(-1), abs_v})})}};
+  const ChangeOfVariablesIntegralResult unit =
+      integrate_iterated_with_change_of_variables(number(1), x, y, phi, u, v, original, diamond);
+  check(unit.ok() && unit.verified && equivalent(expand(unit.integral.value), number(1)) &&
+            equivalent(expand(unit.direct_value), number(1)) &&
+            equivalent(expand(unit.transformed_integrand), rational(1, 2)),
+        "L-COV cov-var (u,v)=(x+y,x-y): int_0^1 int_0^1 1 = 1 via losango |det|=1/2, verificado contra a direta");
+  // f=x^2+y^2: direta 2/3 (cada quadrado contribui 1/3); transformada
+  // ((u+v)^2+(u-v)^2)/8 = (u^2+v^2)/4 sobre o losango fecha em 2/3.
+  const ChangeOfVariablesIntegralResult squares = integrate_iterated_with_change_of_variables(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}), x, y, phi, u, v, original, diamond);
+  check(squares.ok() && squares.verified && equivalent(expand(squares.integral.value), rational(2, 3)) &&
+            equivalent(expand(squares.direct_value), rational(2, 3)),
+        "L-COV cov-var x^2+y^2 no quadrado unitario: transformada e direta valem 2/3, verificado");
+  // f=x: direta 1/2; transformada (u+v)/4 sobre o losango tambem 1/2.
+  const ChangeOfVariablesIntegralResult lin = integrate_iterated_with_change_of_variables(
+      x, x, y, phi, u, v, original, diamond);
+  check(lin.ok() && equivalent(expand(lin.integral.value), half) &&
+            equivalent(expand(lin.direct_value), half),
+        "L-COV cov-var f=x: transformada e direta valem 1/2");
+  // Fronteira errada: retangulo u in [0,2] x v in [-1,1] nao e o losango
+  // (transformada vale 2, nao 1) -- sem prova, verified=false (ausencia
+  // honesta, valores publicados para auditoria, ok()==false).
+  const std::vector<IteratedRange> rectangle{{v, number(-1), number(1)}, {u, number(0), number(2)}};
+  const ChangeOfVariablesIntegralResult wrong = integrate_iterated_with_change_of_variables(
+      number(1), x, y, phi, u, v, original, rectangle);
+  check(!wrong.ok() && !wrong.verified && wrong.failure == FailureKind::None &&
+            equivalent(expand(wrong.integral.value), number(2)) &&
+            equivalent(expand(wrong.direct_value), number(1)),
+        "L-COV cov-var fronteira errada (retangulo): transformada 2 != direta 1 => verified=false");
+  // Jacobiano singular: Phi=(u,u) tem det PROVADO zero -- recusa nomeada.
+  const ChangeOfVariablesIntegralResult singular = integrate_iterated_with_change_of_variables(
+      number(1), x, y, L2(u, u), u, v, original, diamond);
+  check(!singular.ok() && !singular.verified && singular.failure == FailureKind::InvalidArgument &&
+            lit_eq(singular.reason, "change_of_variables_singular_jacobian"),
+        "L-COV cov-var singular (u,u): change_of_variables_singular_jacobian nomeada");
+  // |det J| nao decidido em Q (polares: det=r, |det|=Abs(r) formal):
+  // canal tipado NotSupported, sem literal (OAD-103).
+  const Expression r = Rr(), th = Th();
+  const std::vector<IteratedRange> polar_ranges{{th, number(-1), number(1)}, {r, number(0), number(1)}};
+  const ChangeOfVariablesIntegralResult polar = integrate_iterated_with_change_of_variables(
+      number(1), x, y,
+      L2(make_mul({r, make_fn(FnKind::Cos, {th})}), make_mul({r, make_fn(FnKind::Sin, {th})})),
+      r, th, original, polar_ranges);
+  check(!polar.ok() && polar.failure == FailureKind::NotSupported && polar.reason == nullptr,
+        "L-COV cov-var polares: |det J|=Abs(r) nao decidido => NotSupported tipado");
+  // Recusas estruturais nomeadas.
+  check(lit_eq(integrate_iterated_with_change_of_variables(number(1), x, y, phi, u, v,
+                                                            std::vector<IteratedRange>{{x, number(0), number(1)}},
+                                                            diamond).reason,
+               "integrate_iterated_with_change_of_variables_needs_two_ranges"),
+        "L-COV cov-var 1 faixa original: needs_two_ranges");
+  check(lit_eq(integrate_iterated_with_change_of_variables(number(1), Expression(), y, phi, u, v,
+                                                            original, diamond).reason,
+               "integrate_iterated_with_change_of_variables_variable_null"),
+        "L-COV cov-var variavel nula: variable_null");
+  const char* literals[] = {"integrate_iterated_with_change_of_variables_variable_null",
+                            "integrate_iterated_with_change_of_variables_needs_two_ranges",
+                            "change_of_variables_singular_jacobian"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV cov-var: literais InvalidArgument novos estao na failure_matrix");
+  });
+
   return report("operacoes vetoriais multivariadas (N1/N2/N10/N8) validadas contra GT Wolfram");
 }
 
