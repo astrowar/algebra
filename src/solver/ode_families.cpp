@@ -22,8 +22,11 @@
 #include "symmath/core/identifier_generator.hpp"
 #include "symmath/solver/solve.hpp"            // solve(): zeros de F(v)−v para as singularidades
 #include "internal/ast_args.hpp"
+#include "internal/dense_rat_poly.hpp"        // scan de raízes racionais / quocientes exatos em Q
 #include "internal/nonzero_canon.hpp"          // [CANON-NONZERO] forma canônica do sujeito nonzero(...)
+#include "internal/poly_canon.hpp"             // canon_rat_* — aritmética canônica ÚNICA
 #include "solver/ode_common.hpp"               // nth_derivative/integrable_step (versões únicas)
+#include "solver/solve_detail.hpp"             // exact_sqrt: beta quadrada racional
 
 namespace symmath {
 
@@ -103,7 +106,7 @@ OdeSupportStatus ode_family_support_status(OdeFamily family) {
     case OdeFamily::PowerSeriesLocal:
       return OdeSupportStatus::Solvable;      // classe contratual Q-strict truncada honestamente
     case OdeFamily::LaplaceInitialValue:
-      return OdeSupportStatus::Unsupported;   // facility AUSEENTE (recusa nomeada é o resultado certo)
+      return OdeSupportStatus::Solvable;      // fatia contida: primeira ordem constante (Laplace)
     case OdeFamily::Separable:
       return OdeSupportStatus::Solvable;      // núcleo EDO-006.2/Autonomous verificados
     case OdeFamily::LinearFirstOrder:
@@ -704,28 +707,240 @@ SymbolicSeriesSolution solve_power_series(const OdePowerSeriesSpec& spec) {
 }
 
 // =================================================================================================
-// OAF-005 — IVP VIA LAPLACE: facility AUSENTE na casa (grep por "laplace" em include/+src/ nao
-// acha nenhuma transformada). A face existe para deixar a lacuna visivel NA SUPERFICIE PUBLICA com
-// canal nomeado, em vez de simular a rota e devolver valor nao provado. Validacao de forma roda
-// ANTES da recusa, entao InvalidArgument e NotSupported ficam distinguiveis.
+// OAF-005 — IVP VIA LAPLACE, fatia contida: y' + a·y = f(x), y(0) = y0, com a e y0
+// RACIONAIS e f na tabela de laplace_transform (polinômios, exp, sin/cos afins).
+// Rota: L{y'} = s·Y(s) − y0 ⇒ Y(s) = (F(s) + y0)/(s + a), com F = L{f}. A
+// inversão é por frações parciais exatas em Q: denominador fatorado por
+// varredura de raízes racionais (densepoly, dono único) + no máximo UMA
+// quadrática irredutível residual (disc < 0); fatores (s−r)^k invertem para
+// x^{k−1}·e^{r·x}/(k−1)!, quadráticas (s−r)^2+β² para e^{αx}(B·cos βx + D·sin βx)
+// — exatamente as linhas da tabela de laplace_transform, invertidas. O
+// candidato só é publicado com resíduo y' + a·y − f ≡ 0 por substituição
+// (residual_zero) E y(0) = y0 conferidos; sem prova, ResourceLimit.
+// Fora da fatia (segunda ordem, coeficientes variáveis, y0 simbólico, fatores
+// quadráticos repetidos ou residuais de grau > 2): NotSupported nomeado.
 // =================================================================================================
+namespace {
+using LaplaceDense = densepoly::Dense;   // coeficientes ASCENDENTES em Q
+
+long long laplace_poly_degree(const LaplaceDense& poly) {
+  LaplaceDense copy = poly;
+  densepoly::trim_high(copy);
+  return copy.empty() ? -1LL : static_cast<long long>(copy.size() - 1);
+}
+bool laplace_poly_is_zero(const LaplaceDense& poly) { return laplace_poly_degree(poly) < 0; }
+LaplaceDense laplace_poly_add(const LaplaceDense& a, const LaplaceDense& b) {
+  LaplaceDense out(std::max(a.size(), b.size()));
+  for (std::size_t i = 0; i < out.size(); ++i) {
+    const Rational av = i < a.size() ? a[i] : Rational{};
+    const Rational bv = i < b.size() ? b[i] : Rational{};
+    out[i] = canon_rat_add(av, bv);
+  }
+  densepoly::trim_high(out);
+  return out;
+}
+LaplaceDense laplace_poly_scale(const LaplaceDense& a, const Rational& k) {
+  LaplaceDense out;
+  if (k.is_zero()) return out;
+  out.reserve(a.size());
+  for (const Rational& c : a) out.push_back(canon_rat_mul(c, k));
+  densepoly::trim_high(out);
+  return out;
+}
+LaplaceDense laplace_poly_mul(const LaplaceDense& a, const LaplaceDense& b) {
+  if (laplace_poly_is_zero(a) || laplace_poly_is_zero(b)) return {};
+  LaplaceDense out(a.size() + b.size() - 1, Rational{});
+  for (std::size_t i = 0; i < a.size(); ++i)
+    for (std::size_t j = 0; j < b.size(); ++j)
+      out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
+  densepoly::trim_high(out);
+  return out;
+}
+LaplaceDense laplace_poly_pow(const LaplaceDense& base, unsigned exponent) {
+  LaplaceDense result{Rational(1LL)};
+  for (unsigned i = 0; i < exponent; ++i) result = laplace_poly_mul(result, base);
+  return result;
+}
+Rational laplace_factorial(unsigned n) {
+  Rational fact(1LL);
+  for (unsigned k = 2; k <= n; ++k) fact = canon_rat_mul(fact, Rational(static_cast<long long>(k)));
+  return fact;
+}
+
+struct LaplaceRatFunc { LaplaceDense num; LaplaceDense den; };
+// Lê uma expressão em s como função racional sobre Q (só Add/Mul/Pow inteiro
+// e literais racionais). Qualquer outra forma: nullopt (recusa, não palpite).
+std::optional<LaplaceRatFunc> laplace_parse_rat(const Expression& expr, const Expression& s) {
+  if (expr.is_null()) return std::nullopt;
+  if (const auto lit = expr.try_rational()) return LaplaceRatFunc{{*lit}, {Rational(1LL)}};
+  if (expr_equal(expr, s)) return LaplaceRatFunc{{Rational{}, Rational(1LL)}, {Rational(1LL)}};
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    LaplaceRatFunc total{{}, {Rational(1LL)}};
+    for (const Expression& term : expr.args()) {
+      const auto parsed = laplace_parse_rat(term, s);
+      if (!parsed) return std::nullopt;
+      total.num = laplace_poly_add(laplace_poly_mul(parsed->num, total.den),
+                                   laplace_poly_mul(total.num, parsed->den));
+      total.den = laplace_poly_mul(total.den, parsed->den);
+    }
+    return total;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    LaplaceRatFunc total{{Rational(1LL)}, {Rational(1LL)}};
+    for (const Expression& factor : expr.args()) {
+      const auto parsed = laplace_parse_rat(factor, s);
+      if (!parsed) return std::nullopt;
+      total.num = laplace_poly_mul(total.num, parsed->num);
+      total.den = laplace_poly_mul(total.den, parsed->den);
+    }
+    return total;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && expr.args().size() == 2u) {
+    const auto base = laplace_parse_rat(expr.args()[0], s);
+    const auto exponent = expr.args()[1].try_rational();
+    if (!base || !exponent || !exponent->is_integer() ||
+        !exponent->numerator().fits_long_long())
+      return std::nullopt;
+    const long long e = exponent->numerator().to_long_long();
+    if (e < -32 || e > 32) return std::nullopt;
+    if (e >= 0)
+      return LaplaceRatFunc{laplace_poly_pow(base->num, static_cast<unsigned>(e)),
+                            laplace_poly_pow(base->den, static_cast<unsigned>(e))};
+    if (laplace_poly_is_zero(base->num)) return std::nullopt;
+    return LaplaceRatFunc{laplace_poly_pow(base->den, static_cast<unsigned>(-e)),
+                          laplace_poly_pow(base->num, static_cast<unsigned>(-e))};
+  }
+  return std::nullopt;
+}
+struct LaplaceFactor {
+  bool is_quadratic = false;
+  Rational root{};            // linear: (s - root)^mult
+  unsigned mult = 1;
+  LaplaceDense quad{};        // quadrática mônica: s^2 + p·s + q (mult sempre 1)
+};
+std::optional<std::vector<LaplaceFactor>> laplace_factor_denominator(LaplaceDense q) {
+  densepoly::trim_high(q);
+  if (q.empty() || q.back().is_zero()) return std::nullopt;
+  const Rational lead = q.back();
+  if (!lead.is_one()) {
+    LaplaceDense scaled;
+    for (const Rational& c : q) {
+      const auto v = canon_rat_div(c, lead);
+      if (!v) return std::nullopt;
+      scaled.push_back(*v);
+    }
+    q = scaled;
+  }
+  const densepoly::RootScanResult scan = densepoly::scan_rational_roots(q);
+  if (!scan.complete || !scan.residual) return std::nullopt;
+  std::vector<LaplaceFactor> factors;
+  for (const auto& [root, mult] : scan.roots) {
+    if (mult == 0) return std::nullopt;
+    factors.push_back(LaplaceFactor{false, root, mult, {}});
+  }
+  LaplaceDense residual = *scan.residual;
+  densepoly::trim_high(residual);
+  const long long deg = laplace_poly_degree(residual);
+  if (deg == 0) return factors;
+  if (deg == 1) {
+    if (residual.size() != 2u || residual[1].is_zero()) return std::nullopt;
+    const auto root = canon_rat_div(canon_rat_neg(residual[0]), residual[1]);
+    if (!root) return std::nullopt;
+    factors.push_back(LaplaceFactor{false, *root, 1u, {}});
+    return factors;
+  }
+  if (deg == 2) {
+    if (residual.size() != 3u || !residual[2].is_one()) return std::nullopt;
+    const Rational disc = canon_rat_sub(canon_rat_mul(residual[1], residual[1]),
+                                        canon_rat_mul(Rational(4LL), residual[0]));
+    if (!disc.is_negative()) return std::nullopt;   // raízes reais irracionais: fora da fatia
+    factors.push_back(LaplaceFactor{true, Rational{}, 1u, residual});
+    return factors;
+  }
+  return std::nullopt;   // residual grau >= 3 sem raízes racionais: fora da fatia
+}
+struct LaplaceUnknown {
+  bool is_quadratic = false;
+  Rational root{};              // linear
+  unsigned power = 1;           // linear: (s-root)^power
+  LaplaceDense quad{};          // quadrática: termo (B·s + C)/quad
+  bool is_s_term = false;       // quadrática: B (s) vs C (constante)
+};
+std::vector<LaplaceUnknown> laplace_unknowns_for(const std::vector<LaplaceFactor>& factors) {
+  std::vector<LaplaceUnknown> unknowns;
+  for (const LaplaceFactor& factor : factors) {
+    if (!factor.is_quadratic) {
+      for (unsigned k = 1; k <= factor.mult; ++k)
+        unknowns.push_back(LaplaceUnknown{false, factor.root, k, {}, false});
+    } else {
+      unknowns.push_back(LaplaceUnknown{true, Rational{}, 1u, factor.quad, true});
+      unknowns.push_back(LaplaceUnknown{true, Rational{}, 1u, factor.quad, false});
+    }
+  }
+  return unknowns;
+}
+// Resolve P/Q = Σ termos por frações parciais: P = Q·Σ(termo) é um sistema
+// linear quadrado em Q, resolvido por Gauss-Jordan exato.
+std::optional<std::vector<Rational>> laplace_partial_fractions(
+    const LaplaceDense& p, const LaplaceDense& q, const std::vector<LaplaceFactor>& factors) {
+  const std::vector<LaplaceUnknown> unknowns = laplace_unknowns_for(factors);
+  const long long n_eq = laplace_poly_degree(q);
+  if (n_eq < 0 || unknowns.size() != static_cast<std::size_t>(n_eq)) return std::nullopt;
+  std::vector<std::vector<Rational>> aug(static_cast<std::size_t>(n_eq),
+                                         std::vector<Rational>(unknowns.size() + 1, Rational{}));
+  for (std::size_t col = 0; col < unknowns.size(); ++col) {
+    const LaplaceUnknown& u = unknowns[col];
+    const LaplaceDense factor_poly = u.is_quadratic
+                                         ? u.quad
+                                         : laplace_poly_pow({canon_rat_neg(u.root), Rational(1LL)}, u.power);
+    const auto quotient = densepoly::poly_exact_quotient(q, factor_poly);
+    if (!quotient) return std::nullopt;
+    const LaplaceDense contribution = u.is_quadratic && u.is_s_term
+                                          ? laplace_poly_mul(*quotient, {Rational{}, Rational(1LL)})
+                                          : *quotient;
+    for (std::size_t row = 0; row < static_cast<std::size_t>(n_eq); ++row)
+      aug[row][col] = row < contribution.size() ? contribution[row] : Rational{};
+  }
+  for (std::size_t row = 0; row < static_cast<std::size_t>(n_eq); ++row)
+    aug[row][unknowns.size()] = row < p.size() ? p[row] : Rational{};
+  for (std::size_t col = 0; col < unknowns.size(); ++col) {
+    std::size_t pivot = col;
+    while (pivot < unknowns.size() && aug[pivot][col].is_zero()) ++pivot;
+    if (pivot == unknowns.size()) return std::nullopt;
+    if (pivot != col) std::swap(aug[pivot], aug[col]);
+    const auto inv = canon_rat_div(Rational(1LL), aug[col][col]);
+    if (!inv) return std::nullopt;
+    for (std::size_t c = col; c <= unknowns.size(); ++c)
+      aug[col][c] = canon_rat_mul(aug[col][c], *inv);
+    for (std::size_t row = 0; row < unknowns.size(); ++row) {
+      if (row == col || aug[row][col].is_zero()) continue;
+      const Rational factor = aug[row][col];
+      for (std::size_t c = col; c <= unknowns.size(); ++c)
+        aug[row][c] = canon_rat_sub(aug[row][c], canon_rat_mul(factor, aug[col][c]));
+    }
+  }
+  std::vector<Rational> values(unknowns.size());
+  for (std::size_t i = 0; i < unknowns.size(); ++i) values[i] = aug[i][unknowns.size()];
+  return values;
+}
+}  // namespace
 
 /**
- * @details Face declarada de problema de valor inicial via transformada de Laplace que valida a forma da entrada antes de recusar por ausência de facility de Laplace.
- * @param spec especificação estruturada da EDO
- * @param conditions condições iniciais
- * @return InvalidArgument para entrada malformada; NotSupported para forma válida, sem determinar solução.
+ * @details Resolve um IVP de primeira ordem y' + a·y = f(x), y(0)=y0 (a, y0 racionais, f na tabela de Laplace) pela transformada de Laplace, invertendo Y(s) por frações parciais e verificando por substituição.
+ * @param spec especificação estruturada da EDO (FirstOrderLinear com px/qx)
+ * @param conditions exatamente uma condição y(0) = y0
+ * @return solução determinada quando a inversão e a verificação por substituição fecham; InvalidArgument para entrada malformada, NotSupported para forma fora da fatia (ordem ≥ 2, coeficiente variável, etc.) e ResourceLimit quando a prova não fecha.
  */
 SymbolicIvResult solve_ivp_laplace(const OdeSpec& spec,
                                    const std::vector<OdeInitialValue>& conditions) {
   SymbolicIvResult result;
-  // Mesmas validacoes de entrada do núcleo (para que a recusa de capacidade nao mascare lixo):
+  // Validação de entrada roda ANTES da capacidade (canais distinguíveis):
   if (spec.order < 1) {
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
   if (conditions.empty()) {
-    result.failure = FailureKind::InvalidArgument;   // IVP sem condicao nao e IVP
+    result.failure = FailureKind::InvalidArgument;   // IVP sem condição não é IVP
     return result;
   }
   for (const OdeInitialValue& condition : conditions) {
@@ -734,10 +949,195 @@ SymbolicIvResult solve_ivp_laplace(const OdeSpec& spec,
       return result;
     }
   }
-  result.general = Expression();       // nada herdado: a rota de Laplace nao existe nesta casa
-  result.determined = false;
-  result.inconsistent = false;         // ausente != provadamente sem solucao
-  result.failure = FailureKind::NotSupported;
+  if (spec.order != 1 || (spec.kind != OdeClass::FirstOrderLinear &&
+                          spec.kind != OdeClass::Unspecified)) {
+    result.failure = FailureKind::NotSupported;   // segunda ordem+ via Laplace: residual
+    return result;
+  }
+  if (spec.px.is_null() || spec.qx.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  if (conditions.size() != 1u || conditions[0].order != 0) {
+    result.failure = FailureKind::NotSupported;   // Laplace exige exatamente y(0)
+    return result;
+  }
+  const auto y0_rat = conditions[0].value.try_rational();
+  const auto point_rat = conditions[0].point.try_rational();
+  if (!point_rat || !point_rat->is_zero() || !y0_rat) {
+    result.failure = FailureKind::NotSupported;   // ponto ≠ 0 ou y0 não-racional
+    return result;
+  }
+  const Expression x_variable = spec.variable ? spec.variable : symbol("x");
+  const Expression y_variable = spec.unknown ? spec.unknown : symbol("y");
+  if (expr_equal(x_variable, y_variable)) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  const auto a_rat = simplify(spec.px).try_rational();
+  if (!a_rat || mentions_symbol(spec.px, x_variable) || mentions_symbol(spec.px, y_variable) ||
+      mentions_symbol(spec.qx, y_variable)) {
+    result.failure = FailureKind::NotSupported;   // coeficiente variável / dependente em f
+    return result;
+  }
+  const LaplaceResult lap = laplace_transform(spec.qx, x_variable, symbol("s"));
+  if (!lap.resolved()) {
+    result.failure = FailureKind::NotSupported;   // f fora da tabela de Laplace
+    return result;
+  }
+  const auto f_rat = laplace_parse_rat(lap.value, symbol("s"));
+  if (!f_rat || laplace_poly_is_zero(f_rat->den)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  // Y(s) = (F(s) + y0)/(s + a)
+  LaplaceDense y_num = laplace_poly_add(f_rat->num, laplace_poly_scale(f_rat->den, *y0_rat));
+  LaplaceDense y_den = laplace_poly_mul(f_rat->den, {*a_rat, Rational(1LL)});
+  densepoly::trim_high(y_num);
+  densepoly::trim_high(y_den);
+  if (laplace_poly_is_zero(y_den) || laplace_poly_degree(y_num) >= laplace_poly_degree(y_den)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const LaplaceDense gcd = densepoly::poly_gcd_monic(y_num, y_den);
+  if (!gcd.empty() && laplace_poly_degree(gcd) > 0) {
+    const auto reduced_num = densepoly::poly_exact_quotient(y_num, gcd);
+    const auto reduced_den = densepoly::poly_exact_quotient(y_den, gcd);
+    if (!reduced_num || !reduced_den) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    y_num = *reduced_num;
+    y_den = *reduced_den;
+  }
+  const auto factors = laplace_factor_denominator(y_den);
+  if (!factors) {
+    result.failure = FailureKind::NotSupported;   // residual grau >= 3 ou quadrática repetida
+    return result;
+  }
+  // Monicizar Y_den para casar com os fatores monicizados (escala P e Q junto).
+  if (!y_den.empty() && !y_den.back().is_one()) {
+    const Rational lead = y_den.back();
+    LaplaceDense scaled_num;
+    for (const Rational& c : y_num) {
+      const auto v = canon_rat_div(c, lead);
+      if (!v) { result.failure = FailureKind::NotSupported; return result; }
+      scaled_num.push_back(*v);
+    }
+    y_num = scaled_num;
+    LaplaceDense scaled_den;
+    for (const Rational& c : y_den) {
+      const auto v = canon_rat_div(c, lead);
+      if (!v) { result.failure = FailureKind::NotSupported; return result; }
+      scaled_den.push_back(*v);
+    }
+    y_den = scaled_den;
+  }
+  const auto solutions = laplace_partial_fractions(y_num, y_den, *factors);
+  if (!solutions) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<LaplaceUnknown> unknowns = laplace_unknowns_for(*factors);
+  // Inverte pela tabela: C/(s−r)^k -> C·x^{k−1}/(k−1)!·e^{r·x};
+  // (B·s+C)/(s²+ps+q) -> e^{αx}·(B·cos βx + D·sin βx), α=−p/2, β=√(q−α²),
+  // D = (C + B·α)/β.
+  std::vector<Expression> summands;
+  const auto exp_factor = [&](const Rational& rate) -> std::optional<Expression> {
+    if (rate.is_zero()) return std::nullopt;
+    if (rate.is_one()) return exp(x_variable);
+    return exp(make_mul({canon_rat_expr(rate), x_variable}));
+  };
+  const auto trig_factor = [&](FnKind kind, const Expression& beta_expr, bool beta_is_one) {
+    return make_fn(kind, {beta_is_one ? x_variable : make_mul({beta_expr, x_variable})});
+  };
+  std::size_t value_index = 0;
+  for (const LaplaceUnknown& u : unknowns) {
+    if (u.is_quadratic && !u.is_s_term) continue;   // C já consumido junto ao par (B, C)
+    if (value_index >= solutions->size()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Rational value = (*solutions)[value_index++];
+    if (!u.is_quadratic) {
+      if (value.is_zero()) continue;
+      const auto coeff = canon_rat_div(value, laplace_factorial(u.power - 1));
+      if (!coeff) { result.failure = FailureKind::NotSupported; return result; }
+      std::vector<Expression> factors_expr{canon_rat_expr(*coeff)};
+      if (u.power > 1)
+        factors_expr.push_back(make_pow(x_variable, number(static_cast<long long>(u.power - 1))));
+      if (const auto e = exp_factor(u.root)) factors_expr.push_back(*e);
+      summands.push_back(factors_expr.size() == 1 ? factors_expr[0] : make_mul(factors_expr));
+    } else {
+      // Trata o par (B, C) junto: C é o próximo desconhecido.
+      if (value_index >= solutions->size()) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+      const Rational b_coeff = value;
+      const Rational c_coeff = (*solutions)[value_index++];
+      const Rational p = u.quad.size() > 1 ? u.quad[1] : Rational{};
+      const Rational q = u.quad.size() > 0 ? u.quad[0] : Rational{};
+      const auto alpha = canon_rat_div(canon_rat_neg(p), Rational(2LL));
+      if (!alpha) { result.failure = FailureKind::NotSupported; return result; }
+      const Rational beta_sq = canon_rat_sub(q, canon_rat_mul(*alpha, *alpha));
+      if (beta_sq.is_zero() || beta_sq.is_negative()) {
+        result.failure = FailureKind::NotSupported;   // defesa: disc < 0 garante β²>0
+        return result;
+      }
+      const auto beta_rat = solver_detail::exact_sqrt(beta_sq);
+      const Expression beta_expr = beta_rat ? canon_rat_expr(*beta_rat) : sqrt(canon_rat_expr(beta_sq));
+      const bool beta_is_one = beta_rat && beta_rat->is_one();
+      if (!b_coeff.is_zero()) {
+        std::vector<Expression> factors_expr{canon_rat_expr(b_coeff)};
+        if (const auto e = exp_factor(*alpha)) factors_expr.push_back(*e);
+        factors_expr.push_back(trig_factor(FnKind::Cos, beta_expr, beta_is_one));
+        summands.push_back(factors_expr.size() == 1 ? factors_expr[0] : make_mul(factors_expr));
+      }
+      const auto d_num = canon_rat_add(c_coeff, canon_rat_mul(b_coeff, *alpha));
+      if (!d_num.is_zero()) {
+        Expression d_expr;
+        if (beta_rat) {
+          const auto d_rat = canon_rat_div(d_num, *beta_rat);
+          if (!d_rat) { result.failure = FailureKind::NotSupported; return result; }
+          d_expr = canon_rat_expr(*d_rat);
+        } else {
+          d_expr = simplify(make_mul({canon_rat_expr(d_num), make_pow(beta_expr, number(-1))}));
+          if (d_expr.is_null()) { result.failure = FailureKind::NotSupported; return result; }
+        }
+        std::vector<Expression> factors_expr{d_expr};
+        if (const auto e = exp_factor(*alpha)) factors_expr.push_back(*e);
+        factors_expr.push_back(trig_factor(FnKind::Sin, beta_expr, beta_is_one));
+        summands.push_back(factors_expr.size() == 1 ? factors_expr[0] : make_mul(factors_expr));
+      }
+    }
+  }
+  Expression candidate;
+  if (summands.empty()) candidate = number(0);
+  else if (summands.size() == 1u) candidate = simplify(summands[0]);
+  else {
+    const Expression summed = make_add(summands);
+    const Expression simplified = full_simplify(summed);
+    candidate = simplified.is_null() ? summed : simplified;
+  }
+  if (candidate.is_null()) {
+    result.failure = FailureKind::ResourceLimit;
+    return result;
+  }
+  // Verificação por substituição: y' + a·y − f ≡ 0 e y(0) = y0 (oráculo da casa).
+  const Expression residual = differentiate(candidate, x_variable) +
+                              canon_rat_expr(*a_rat) * candidate - spec.qx;
+  const Expression at_zero = simplify(substitute(candidate, {{x_variable, number(0)}}));
+  const auto at_zero_rat = at_zero.try_rational();
+  if (!residual_zero(residual) || !at_zero_rat || !(*at_zero_rat == *y0_rat)) {
+    result.failure = FailureKind::ResourceLimit;   // proposta existe, prova não fechou
+    return result;
+  }
+  result.solution = candidate;
+  result.general = candidate;
+  result.determined = true;
+  result.inconsistent = false;
+  result.failure = FailureKind::None;
   return result;
 }
 

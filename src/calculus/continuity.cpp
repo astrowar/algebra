@@ -194,6 +194,7 @@ SingularitiesReport singularities(const Expression& f, const Expression& variabl
 
 // --- Residuos [C-F20] ---------------------------------------------------------
 namespace {
+/// True quando a árvore contém algum nó Fn(Log) (resíduo com log é recusado).
 bool contains_log_fn_node(const Expression& expression) {
   if (expression.is_null()) return false;
   if (expression.type() == identity_of(FunctionalNodeType::Fn) &&

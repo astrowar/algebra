@@ -89,20 +89,40 @@ SYMMATH_API bool has_residual_term(const Expression& expression);   // presença
 /**
  * @details [SER-CROSS-I] Integração termo-a-termo de série (FTC formal em Q): antiderivada formal que vanece no ponto de expansão — cada monômio c·u^k vira c/(k+1)·u^(k+1) sobre a base u do próprio residual O(u^n), e o resíduo sobe UMA ordem (integrar eleva todo expoente a 1).
  * @return SeriesData produzido pela operação.
- * @note Família coberta: coeficientes RACIONAIS exatos, incluindo polos Laurent inteiros (k≤−2).
- * Fora da família ⇒ AUSÊNCIA honesta (expressão nula): polo simples u⁻¹ (∫du/u=log),
- * coeficiente não-racional (ex.: e em centro ≠ 0), corpo já expandido em torno de centro ≠ 0
- * (formas estruturais reindexadas pelo fold — gap declarado) e expansão no infinito.
- * Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
+ * @note Família coberta: coeficientes CONSTANTES FECHADAS exatas (racionais ou Fn/constantes
+ * avaliadas no ponto — ex.: sin(e), cos(e) em centro 1), incluindo polos Laurent inteiros (k≤−2).
+ * A divisão por k+1 preserva a exatidão (é racional). Fora da família ⇒ AUSÊNCIA honesta
+ * (expressão nula): polo simples u⁻¹ (∫du/u=log), coeficiente com variável livre, corpo já
+ * expandido em torno de centro ≠ 0 (formas estruturais reindexadas pelo fold — gap declarado)
+ * e expansão no infinito. Ordem no teto local (64) estoura ao somar +1 → reject_overflow nomeado.
  */
 SYMMATH_API SeriesData integrate_series(const SeriesData& data);
 
 /**
  * @details [SER-CROSS-D] Derivada termo-a-termo de série (espelho de integrate_series): monômio c·u^k vira k·c·u^{k−1} sobre a base u do próprio residual O(u^n), e o resíduo cai UMA ordem (O(u^n) → O(u^{n−1})); ordem 1 ⇒ série vazia de ordem 0 (só o resíduo O(u) era retido).
  * @return SeriesData produzido pela operação.
- * @note Família: coeficientes RACIONAIS exatos sobre a base do residual (mesma de integrate_series, incl. polos Laurent inteiros). Fora da família ⇒ AUSÊNCIA honesta (expression nula + failure nomeado), nunca palpite.
+ * @note Família: coeficientes CONSTANTES FECHADAS exatas sobre a base do residual (mesma de
+ * integrate_series, incl. polos Laurent inteiros). Fora da família ⇒ AUSÊNCIA honesta
+ * (expression nula + failure nomeado), nunca palpite.
  */
 SYMMATH_API SeriesData differentiate_series(const SeriesData& data);
+
+/**
+ * @details [C-G02] Antiderivada em série: expande `expression` com series() em `expansion_point`
+ * FINITO e integra termo-a-termo (integrate_series). A primitiva publicada é a série de
+ * antiderivada que se ANULA no ponto de expansão, com truncamento nomeado pelo residual
+ * O(u^(order+1)) sobre u = variable − expansion_point (order = ordem da expansão do
+ * integrando; a antiderivada retém expoentes ESTRITAMENTE menores que order+1).
+ * @return SeriesData produzido pela operação.
+ * @note Fatia contida para integráveis sem primitiva elementar (ex.: sin(exp(x)) em x₀=1, cujos
+ * coeficientes sin(e)/cos(e) são constantes fechadas exatas). Recusa nomeada (expression nula +
+ * failure): ponto estendido/infinito, ponto simbólico, order < 0, expansão sem coeficiente exato
+ * no ponto (ex.: sin(exp(x)) em x₀=0, onde sin(1) não dobra para racional — gate histórico de
+ * series()) ou resíduo sem ordem determinável. A rota fechada integrate() segue recusando os
+ * mesmos integrandos: esta face publica SÓ a truncatura de série, nunca uma primitiva exata.
+ */
+SYMMATH_API SeriesData antiderivative_series(const Expression& expression, const Expression& variable,
+                                             long long order, const Expression& expansion_point);
 
 /**
  * @details [SER-COEFF] Acessor nomeado do coeficiente c_k (M7 de docs/reference/ gap_series_limites_wolfram.md): delega para coefficient() da álgebra sobre normal_series(data) — normalizar ANTES é necessário porque um nó BigO contamina coefficient() direto (medido: c₀ lido da árvore crua devolve O(x^n)).

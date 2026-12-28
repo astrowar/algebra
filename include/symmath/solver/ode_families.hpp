@@ -45,7 +45,7 @@ enum class OdeFamily {
   HomogeneousFirstOrder,    // y' = F(y/x) — reducao v = y/x para separaveis (OAF-002)
   Bernoulli,                // y' + P(x)·y = Q(x)·y^n — substitucao z = y^(1−n) (OAF-003)
   PowerSeriesLocal,         // Σ p_k·y^(k) = 0, p_k ∈ Q — recursao de potencias (OAF-004)
-  LaplaceInitialValue,      // IVP via transformada de Laplace (OAF-005 — facility AUSENTE)
+  LaplaceInitialValue,      // IVP via transformada de Laplace (OAF-005 — fatia de primeira ordem)
   // --- abaixo daqui: EXTENSAO append-only (ordinais acima intocados) — spec do dono -----------
   Separable,                // y' = f(x)·g(y) — rota NUCLEAR OdeClass::Separable/Autonomous (EDO-006.2)
   LinearFirstOrder,         // y' + p(x)y = q(x) — fator integrante (spec) ⇔ OdeClass::FirstOrderLinear
@@ -268,11 +268,11 @@ inline constexpr long long kOdePowerSeriesMaxTerms = 32;
 SYMMATH_API SymbolicSeriesSolution ode_solve_power_series(const OdePowerSeriesSpec& spec);
 
 /**
- * @details Face declarada de problema de valor inicial via transformada de Laplace, que valida a forma da entrada antes de recusar por ausência de facility de Laplace na casa.
- * @param spec especificação estruturada da EDO
- * @param conditions condições iniciais
- * @return InvalidArgument para entrada malformada; NotSupported para forma válida, pois a capacidade é ausente.
- * @note Nunca simula a rota nem devolve valor não provado.
+ * @details Resolve um IVP de primeira ordem y' + a·y = f(x), y(0)=y0 pela transformada de Laplace (a, y0 racionais; f na tabela de `laplace_transform`): transforma ambos os lados, inverte Y(s) por frações parciais exatas e verifica por substituição. Segunda ordem e coeficientes variáveis seguem recusa nomeada.
+ * @param spec especificação estruturada da EDO (FirstOrderLinear com px/qx)
+ * @param conditions exatamente uma condição y(0) = y0
+ * @return solução determinada quando a inversão e a verificação por substituição fecham; InvalidArgument para entrada malformada, NotSupported para forma fora da fatia e ResourceLimit quando a prova não fecha.
+ * @note Nunca devolve valor não provado.
  */
 SYMMATH_API SymbolicIvResult ode_solve_ivp_laplace(const OdeSpec& spec,
                                                    const std::vector<OdeInitialValue>& conditions);

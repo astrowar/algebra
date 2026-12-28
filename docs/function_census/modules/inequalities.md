@@ -52,8 +52,8 @@
 | `symmath::absolute_value_expansion` (RuleOutcome · 2 param) | `src/inequalities/transformations.cpp:460` | 70 | ⚠️ **sem doc** |
 | `symmath::accepted` (RuleOutcome · 3 param) | `src/inequalities/transformations.cpp:43` | 9 | `/**` Constrói um RuleOutcome de sucesso com uma constraint equivalente. |
 | `symmath::add_both_sides` (RuleOutcome · 2 param) | `src/inequalities/transformations.cpp:109` | 11 | ↪ doc na declaração (header) |
-| `symmath::angle_coefficient` (std::optional<Rational> · 1 param) | `src/inequalities/analysis.cpp:48` | 20 | `/**` Extrai o coeficiente racional c de um argumento da forma c·π. |
-| `symmath::atom_bound` (bool · 4 param) | `src/inequalities/inequality_solve.cpp:881` | 20 | `/**` Extrai um limite de um átomo relacional com a variável à esquerda. |
+| `symmath::angle_mul_coefficient` (std::optional<Rational> · 1 param) | `src/inequalities/analysis.cpp:48` | 20 | `/**` Extrai o coeficiente racional c de um argumento da forma c·π. |
+| `symmath::atom_relation_bound` (bool · 4 param) | `src/inequalities/inequality_solve.cpp:881` | 20 | `/**` Extrai um limite de um átomo relacional com a variável à esquerda. |
 | `symmath::boundary_less` (bool · 2 param) | `src/inequalities/inequality_solve.cpp:191` | 4 | `/**` Ordena fronteiras críticas por posição certificada. |
 | `symmath::child_is_constraint` (std::optional<InequalityConstraint> · 1 param) | `src/inequalities/inequality.cpp:112` | 3 | `/**` Indica se um filho é uma constraint atômica válida. |
 | `symmath::classify` (Sign · 2 param) | `src/inequalities/analysis.cpp:522` | 239 | `/**` Classifica o sinal de uma expressão sob hipóteses, de forma conservadora. |

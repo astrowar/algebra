@@ -12,9 +12,11 @@
 // de resíduo de EDO; terms_checked visível — nunca além do que foi fechado).
 //
 // HONESTIDADE ESTRUTURAL:
-//   * par complexo conjugado fora da fatia: nenhuma forma fechada é inventada; a
-//     PERIODICIDADE (quando existe) é MEDIDA por repetição de pares na geração exata
-//     (ExhaustiveEnumeration — pin Ex 6.10 omega período 6);
+//   * par complexo conjugado de ORDEM 2: forma polar exata
+//     A·ρ^n·cos(n·θ) + B·ρ^n·sin(n·θ) com θ = acos(α/ρ), verificada em Q(√D);
+//     par complexo em ordem >= 3 segue fora da fatia: nenhuma forma fechada é
+//     inventada, e a PERIODICIDADE (quando existe) é MEDIDA por repetição de pares
+//     na geração exata (ExhaustiveEnumeration — pin Ex 6.10 omega período 6);
 //   * forcante fora da família c·sⁿ => recusa NOMEADA append-only, jamais silêncio;
 //   * Pitfall do livro (Ex 6.18): as condições iniciais se aplicam à solução COMPLETA
 //     u_n + particular — o sistema linear aqui usa exatamente essa composição.

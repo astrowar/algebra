@@ -275,6 +275,7 @@ std::optional<Expression> elementary_primitive(FnKind kind, const Expression& ar
   return spec->prim_sign < 0 ? scale_by(number(-1), result) : result;
 }
 
+/// Despacho por família/subtipo: normaliza torres e roteia cada forma para a sua linha de primitiva.
 std::optional<Expression> integrate_node(const Expression& e, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 Expression collapse_tower(const Expression& node);
@@ -2274,12 +2275,14 @@ std::optional<Expression> integrate_common_prefix(const Expression& e, const Exp
 // 2.832); arctan(c·x) direto (2.822.1). Todas com argumento afim c·x, c racional
 // > 0 (a = 1/c > 0) e expoentes inteiros — o oráculo confirma contra o original.
 namespace {
+/// Binomial C(n,k) exato em Rational (divisão exata a cada passo); 0 fora de 0≤k≤n.
 Rational gr_binom(long long n, long long k) {
   if (k < 0 || k > n) return Rational{};
   long long acc = 1;
   for (long long i = 1; i <= k; ++i) acc = acc * (n - k + i) / i;  // divisão exata a cada passo
   return Rational{acc, 1};
 }
+/// Fatorial n! exato em Rational.
 Rational gr_fact(long long n) {
   long long acc = 1;
   for (long long i = 2; i <= n; ++i) acc *= i;
@@ -2293,11 +2296,13 @@ std::optional<Rational> gr_positive_scale(const Expression& arg, const Expressio
   if (!intercept || !intercept->is_zero()) return std::nullopt;
   return canon_rat_div(Rational{1}, shape->slope);
 }
+/// Potência x^n (n=1 devolve x nu, sem Pow degenerado).
 Expression gr_pow_x(const Expression& x, long long n) {
   return n == 1 ? x : make_pow(x, number(n));
 }
 }  // namespace
 
+/// Linha G&R 2.811/2.812: primitiva de (arcsin/arccos(c·x))^n, n≥2, por somas de fatoriais.
 std::optional<Expression> row_arcsin_power(const Expression& e, const Expression& x, int depth,
                                            const calc_integ::IntegrationTrail& trail) {
   if (calc_integ::on_trail(trail, e)) return std::nullopt;
@@ -2522,6 +2527,7 @@ std::optional<Expression> row_arctan_over_square(const Expression& e, const Expr
   return scale_by(canon_rat_expr(*inv_norm), inner);
 }
 
+/// Linha específica: primitiva de x·arctan(x)/√(1−x²).
 std::optional<Expression> row_arctan_sqrt_one_minus(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2557,6 +2563,7 @@ std::optional<Expression> row_arctan_sqrt_one_minus(const Expression& e, const E
                               scale_by(number(-1), make_fn(FnKind::ArcSin, {x}))}));
 }
 
+/// Linha específica: primitiva de x²·arctan(x)/(1+x²).
 std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2587,6 +2594,7 @@ std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const
                               scale_by(rational(-1, 2), make_pow(make_fn(FnKind::ArcTan, {x}), number(2)))}));
 }
 
+/// Linha específica: primitiva de arctan(x)·(a+bx²)^(-3/2) por partes (a<b fecha; a>b adiado — recusa honesta).
 std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2767,6 +2775,7 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
       return scale_by(canon_rat_expr(one_over(affine->slope)), *body);
 }
 
+/// Despacho por família/subtipo: normaliza torres e roteia cada forma para a sua linha de primitiva.
 std::optional<Expression> integrate_node(const Expression& e_in, const Expression& x, int depth,
                                          const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
@@ -3536,6 +3545,7 @@ const char* integration_status_name(IntegrationStatus status) {
 }
 
 namespace {
+/// Núcleo de integrate(): primitiva verificada pelo oráculo, com recusa nomeada e condições de polo.
 IntegrationResult integrate_impl(const Expression& expression, const Expression& variable,
                             const Assumptions& assumptions, const IntegrateOptions& options) {
   if (expression.is_null() || variable.is_null()) {
@@ -3852,6 +3862,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
   return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
 }
 
+/// Valor principal de integral de face transcendental (tan/sec/csc/cot) em ordem ímpar.
 PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const Expression& var,
                                         const Rational& lower, const Rational& upper) {
   if (const auto product = pv_transcendental_product(expression, var, lower, upper))
@@ -5258,6 +5269,7 @@ const auto bound_is_parametric = [&](const Expression& bound) {
   return std::nullopt;
 }
 
+/// Núcleo de integrate_definite(): teoremas nomeados, simetria, half-lines e FTC antes das bordas racionais.
 IntegrationResult integrate_definite_impl(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   const IntegRun run{options, assumptions};
@@ -5701,6 +5713,7 @@ IntegrationResult integrate_iterated(const Expression& expression,
 // ===== Transformada de Laplace (C-F18) =======================================================
 namespace {
 
+/// True quando var ocorre em algum lugar da árvore de e.
 bool laplace_mentions(const Expression& e, const Expression& var) {
   if (e.is_null()) return false;
   if (expr_equal(e, var)) return true;
@@ -5708,9 +5721,11 @@ bool laplace_mentions(const Expression& e, const Expression& var) {
     if (laplace_mentions(child, var)) return true;
   return false;
 }
+/// True quando e não contém var (negação de laplace_mentions).
 bool laplace_free_of(const Expression& e, const Expression& var) {
   return !laplace_mentions(e, var);
 }
+/// Fatores de e quando e é nó de cabeça head; caso contrário, lista unitária com e.
 std::vector<Expression> laplace_flatten(const Expression& e, NodeIdentity head) {
   if (e.type() == head) return e.args();
   return std::vector<Expression>{e};
@@ -5766,6 +5781,7 @@ LinearArg parse_linear_arg(const Expression& arg, const Expression& var) {
 }
 
 constexpr long long kLaplaceMaxPower = 32;
+/// Fatorial n! como Expression (Integer exato).
 Expression laplace_factorial(long long n) {
   Integer fact(1);
   for (long long k = 2; k <= n; ++k) fact = fact * Integer(k);
@@ -5781,6 +5797,7 @@ struct LaplaceTerm {
   LaplaceRefusal refusal = LaplaceRefusal::None;
 };
 
+/// Decompõe um termo de Laplace em coeficiente × var^power × exp/trig, com recusa tipada fora da tabela.
 LaplaceTerm parse_laplace_term(const Expression& term, const Expression& var) {
   LaplaceTerm parsed;
   for (const Expression& factor : laplace_flatten(term, identity_of(AlgebraicNodeType::Mul))) {
@@ -5832,6 +5849,7 @@ LaplaceTerm parse_laplace_term(const Expression& term, const Expression& var) {
   return parsed;
 }
 
+/// Produto de fatores omitindo fatores 1 (Mul(1, …) não dobra no simplify).
 Expression laplace_mul_nonunit(std::vector<Expression> factors) {
   std::vector<Expression> kept;
   for (const Expression& f : factors) {
@@ -5843,11 +5861,13 @@ Expression laplace_mul_nonunit(std::vector<Expression> factors) {
   if (kept.size() == 1u) return kept.front();
   return make_mul(kept);
 }
+/// True quando e é o racional 1.
 bool laplace_is_unit(const Expression& e) {
   const auto r = e.try_rational();
   return r && r->is_one();
 }
 
+/// Candidato da tabela de Laplace para o termo decomposto (trig via derivação em s, exp via shift).
 std::optional<Expression> laplace_term_candidate(const LaplaceTerm& parsed, const Expression& s,
                                                  LaplaceRefusal& refusal_out) {
   if (parsed.zero_term) return number(0);
@@ -5875,6 +5895,7 @@ std::optional<Expression> laplace_term_candidate(const LaplaceTerm& parsed, cons
   return laplace_is_unit(numerator) ? inv : make_mul({numerator, inv});
 }
 
+/// Compara integral e candidato por simplify/full_simplify/expand (exatamente, sem tolerância).
 bool laplace_matches_integral(const Expression& from_integral, const Expression& candidate) {
   if (equivalent(simplify(from_integral), simplify(candidate))) return true;
   if (equivalent(full_simplify(from_integral), full_simplify(candidate))) return true;
@@ -5910,6 +5931,7 @@ Expression laplace_fold_rational_mul(const Expression& e) {
   return make_mul(factors);
 }
 
+/// Confere o candidato por integral: primitiva de e^(-s·var)·f(var) em 0, com fallback por especialização racional.
 bool laplace_verified_by_integral(const Expression& f, const Expression& var,
                                   const Expression& s, const Expression& candidate,
                                   const Assumptions& assumptions) {

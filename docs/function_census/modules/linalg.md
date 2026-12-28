@@ -101,7 +101,7 @@
 | `symmath::RadicalSplit::append_residual_entries` (bool · 3 param) | `src/linalg/eigen.cpp:888` | 16 | `/**` Adiciona as raízes do resíduo fechado, racionais a found e radicais a roots. |
 | `symmath::RadicalSplit::attempt_higher_degree` (std::optional<EigenResult> · 2 param) | `src/linalg/eigen.cpp:963` | 17 | `/**` Resolve o caso racional de grau >= 3 por charpoly, deflação e fechamento. |
 | `symmath::RadicalSplit::certified_multiplicity` (std::optional<long long> · 2 param) | `src/linalg/eigen.cpp:796` | 14 | `/**` Certifica a multiplicidade de u + w√d por divisões exatas pelo polinômio mínimo. |
-| `symmath::RadicalSplit::classify_split_term` (bool · 5 param) | `src/linalg/eigen.cpp:724` | 26 | `/**` Classifica um termo aditivo como racional ou coef·√m. |
+| `symmath::RadicalSplit::classify_split_mul_term` (bool · 5 param) | `src/linalg/eigen.cpp:724` | 26 | `/**` Classifica um termo aditivo como racional ou coef·√m. |
 | `symmath::RadicalSplit::closed_residual_roots` (std::optional<std::vector<Expression>> · 1 param) | `src/linalg/eigen.cpp:845` | 9 | `/**` Fecha as raízes de resíduos quadráticos, biquadrados ou quartos de Ferrari. |
 | `symmath::RadicalSplit::divide_by_monic_quad` (std::pair<DensePoly, DensePoly> · 3 param) | `src/linalg/eigen.cpp:776` | 14 | `/**` Divide um polinômio por t² + Bt + C mônico. |
 | `symmath::RadicalSplit::finish_higher` (std::optional<EigenResult> · 2 param) | `src/linalg/eigen.cpp:909` | 13 | `/**` Fecha um resultado de grau >= 3 verificando a soma das multiplicidades. |
@@ -110,7 +110,7 @@
 | `symmath::RadicalSplit::root_value_proven` (bool · 2 param) | `src/linalg/eigen.cpp:815` | 6 | `/**` Prova que λ é raiz do resíduo pós-deflação. |
 | `symmath::RadicalSplit::route_residual_rational` (bool · 3 param) | `src/linalg/eigen.cpp:879` | 2 | ⚠️ **sem doc** |
 | `symmath::RadicalSplit::route_residual_rational` (bool · 3 param) | `src/linalg/eigen.cpp:941` | 16 | `/**` Conta a multiplicidade de uma raiz racional por divisões sintéticas exatas. |
-| `symmath::RadicalSplit::split_radical` (std::optional<RadicalSplit> · 1 param) | `src/linalg/eigen.cpp:755` | 14 | `/**` Decompõe um autovalor como u + w√d. |
+| `symmath::RadicalSplit::split_add_radical` (std::optional<RadicalSplit> · 1 param) | `src/linalg/eigen.cpp:755` | 14 | `/**` Decompõe um autovalor como u + w√d. |
 | `symmath::accumulate_folded` (Expression · 2 param) | `src/linalg/matrix.cpp:48` | 7 | `/**` Acumula uma soma com fold (racionais somam exatos). |
 | `symmath::accumulate_folded` (Expression · 2 param) | `src/linalg/vector_geometry.cpp:275` | 7 | `/**` Acumula uma soma com fold racional. |
 | `symmath::accumulate_product` (CanonPoly · 4 param) | `src/linalg/eigen.cpp:342` | 13 | `/**` Acumula coeff·quotient·factor em um polinômio, anulando entradas que zeram. |
@@ -199,7 +199,7 @@
 | `symmath::inverse` (InverseResult · 2 param) | `src/linalg/solve.cpp:1252` | 12 | ⚠️ **sem doc** |
 | `symmath::is_half_power` (bool · 1 param) | `src/linalg/eigen.cpp:274` | 5 | `/**` Indica se um nó é Pow de expoente 1/2 (radical). |
 | `symmath::is_linear_unknowns` (bool · 1 param) | `src/linalg/solve.cpp:271` | 8 | `/**` Testa se as incógnitas são símbolos não nulos e distintos. |
-| `symmath::is_literal_zero` (bool · 1 param) | `src/linalg/eigen.cpp:169` | 3 | `/**` Indica se um valor é literal racional zero. |
+| `symmath::is_literal_rational_zero` (bool · 1 param) | `src/linalg/eigen.cpp:169` | 3 | `/**` Indica se um valor é literal racional zero. |
 | `symmath::kernel_basis` (std::vector<Vector> · 2 param) | `src/linalg/eigen.cpp:694` | 19 | `/**` Calcula uma base do núcleo de A − λI em racionais. |
 | `symmath::least_squares` (LeastSquaresResult · 3 param) | `src/linalg/solve.cpp:1108` | 49 | ⚠️ **sem doc** |
 | `symmath::linear_programming` (LpResult · 2 param) | `src/linalg/linear_programming.cpp:610` | 21 | ⚠️ **sem doc** |

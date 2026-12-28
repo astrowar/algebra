@@ -2,34 +2,35 @@
 
 > Gerado por `tools/function_census.py` — **nao editar a mao**.
 > A coluna *Doc* e o comentario (`///` ou `//`) imediatamente acima da assinatura no codigo-fonte; `⚠️ sem doc` = nenhum comentario adjacente.
-> 1054 funcoes · 576 definicoes · 608 com `///` · 413 sem doc.
+> 1098 funcoes · 607 definicoes · 620 com `///` · 439 sem doc.
 
-## Public (550)
+## Public (564)
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
-| `symmath::Assumptions::Assumptions` (— · 0 param) | `include/symmath/core/assumptions.hpp:65` | 1 | `/**` Cria uma coleção de hipóteses vazia. |
-| `symmath::Assumptions::Assumptions` (— · 1 param) | `include/symmath/core/assumptions.hpp:70` | 1 | `/**` Cria uma coleção a partir de uma lista de hipóteses. |
-| `symmath::Assumptions::Assumptions` (— · 1 param) | `include/symmath/core/assumptions.hpp:75` | 1 | `/**` Cria uma coleção a partir de uma lista de inicialização. |
-| `symmath::Assumptions::empty` (bool · 0 param) | `include/symmath/core/assumptions.hpp:88` | 1 | `/**` Testa se a coleção está vazia. |
-| `symmath::Assumptions::has_complex` (bool · 1 param) | `include/symmath/core/assumptions.hpp:136` | 1 | `/**` Testa se x foi declarado complexo ou isso decorre do reticulado. |
-| `symmath::Assumptions::has_decreasing` (bool · 1 param) | `include/symmath/core/assumptions.hpp:172` | 1 | `/**` Testa se f foi declarado decrescente. |
-| `symmath::Assumptions::has_equal` (bool · 2 param) | `include/symmath/core/assumptions.hpp:186` | 1 | `/**` Testa se foi declarada a igualdade entre lhs e rhs. |
-| `symmath::Assumptions::has_even` (bool · 1 param) | `include/symmath/core/assumptions.hpp:148` | 1 | `/**` Testa se f foi declarado par por identidade de função abstrata. |
-| `symmath::Assumptions::has_function_of` (bool · 2 param) | `include/symmath/core/assumptions.hpp:179` | 1 | `/**` Testa se foi declarado que f depende da variável indicada. |
-| `symmath::Assumptions::has_imaginary` (bool · 1 param) | `include/symmath/core/assumptions.hpp:142` | 1 | `/**` Testa se x foi declarado imaginário puro. |
-| `symmath::Assumptions::has_increasing` (bool · 1 param) | `include/symmath/core/assumptions.hpp:166` | 1 | `/**` Testa se f foi declarado crescente. |
-| `symmath::Assumptions::has_injective` (bool · 1 param) | `include/symmath/core/assumptions.hpp:160` | 1 | `/**` Testa se f foi declarado injetivo. |
-| `symmath::Assumptions::has_integer` (bool · 1 param) | `include/symmath/core/assumptions.hpp:111` | 1 | `/**` Testa se n foi declarado inteiro. |
-| `symmath::Assumptions::has_negative` (bool · 1 param) | `include/symmath/core/assumptions.hpp:123` | 1 | `/**` Testa se foi declarado explicitamente que x é negativo. |
-| `symmath::Assumptions::has_nonzero` (bool · 1 param) | `include/symmath/core/assumptions.hpp:129` | 1 | `/**` Testa se x foi declarado não nulo. |
-| `symmath::Assumptions::has_odd` (bool · 1 param) | `include/symmath/core/assumptions.hpp:154` | 1 | `/**` Testa se f foi declarado ímpar por identidade de função abstrata. |
-| `symmath::Assumptions::has_positive` (bool · 1 param) | `include/symmath/core/assumptions.hpp:117` | 1 | `/**` Testa se x foi declarado positivo ou se isso decorre de declaração maior que racional não negativo. |
-| `symmath::Assumptions::has_real` (bool · 1 param) | `include/symmath/core/assumptions.hpp:105` | 1 | `/**` Testa se x foi declarado real ou é literal racional. |
-| `symmath::Assumptions::implies_positive` (bool · 1 param) | `include/symmath/core/assumptions.hpp:193` | 1 | `/**` Testa se x foi declarado positivo, sem inferência além da declaração. |
-| `symmath::Assumptions::items` (const std::vector<Assumption>& · 0 param) | `include/symmath/core/assumptions.hpp:98` | 1 | `/**` Retorna as hipóteses da coleção. |
-| `symmath::Assumptions::size` (std::size_t · 0 param) | `include/symmath/core/assumptions.hpp:93` | 1 | `/**` Retorna a quantidade de hipóteses. |
-| `symmath::Assumptions::with` (Assumptions · 1 param) | `include/symmath/core/assumptions.hpp:82` | 1 | `/**` Retorna uma nova coleção com o item acrescentado. |
+| `symmath::Assumptions::Assumptions` (— · 0 param) | `include/symmath/core/assumptions.hpp:73` | 1 | `/**` Cria uma coleção de hipóteses vazia. |
+| `symmath::Assumptions::Assumptions` (— · 1 param) | `include/symmath/core/assumptions.hpp:78` | 1 | `/**` Cria uma coleção a partir de uma lista de hipóteses. |
+| `symmath::Assumptions::Assumptions` (— · 1 param) | `include/symmath/core/assumptions.hpp:83` | 1 | `/**` Cria uma coleção a partir de uma lista de inicialização. |
+| `symmath::Assumptions::empty` (bool · 0 param) | `include/symmath/core/assumptions.hpp:96` | 1 | `/**` Testa se a coleção está vazia. |
+| `symmath::Assumptions::has_complex` (bool · 1 param) | `include/symmath/core/assumptions.hpp:144` | 1 | `/**` Testa se x foi declarado complexo ou isso decorre do reticulado. |
+| `symmath::Assumptions::has_decreasing` (bool · 1 param) | `include/symmath/core/assumptions.hpp:180` | 1 | `/**` Testa se f foi declarado decrescente. |
+| `symmath::Assumptions::has_equal` (bool · 2 param) | `include/symmath/core/assumptions.hpp:194` | 1 | `/**` Testa se foi declarada a igualdade entre lhs e rhs. |
+| `symmath::Assumptions::has_even` (bool · 1 param) | `include/symmath/core/assumptions.hpp:156` | 1 | `/**` Testa se f foi declarado par por identidade de função abstrata. |
+| `symmath::Assumptions::has_function_of` (bool · 2 param) | `include/symmath/core/assumptions.hpp:187` | 1 | `/**` Testa se foi declarado que f depende da variável indicada. |
+| `symmath::Assumptions::has_imaginary` (bool · 1 param) | `include/symmath/core/assumptions.hpp:150` | 1 | `/**` Testa se x foi declarado imaginário puro. |
+| `symmath::Assumptions::has_increasing` (bool · 1 param) | `include/symmath/core/assumptions.hpp:174` | 1 | `/**` Testa se f foi declarado crescente. |
+| `symmath::Assumptions::has_injective` (bool · 1 param) | `include/symmath/core/assumptions.hpp:168` | 1 | `/**` Testa se f foi declarado injetivo. |
+| `symmath::Assumptions::has_integer` (bool · 1 param) | `include/symmath/core/assumptions.hpp:119` | 1 | `/**` Testa se n foi declarado inteiro. |
+| `symmath::Assumptions::has_negative` (bool · 1 param) | `include/symmath/core/assumptions.hpp:131` | 1 | `/**` Testa se foi declarado explicitamente que x é negativo. |
+| `symmath::Assumptions::has_nonnegative` (bool · 1 param) | `include/symmath/core/assumptions.hpp:208` | 1 | `/**` Testa se x foi declarado não-negativo (x >= 0). |
+| `symmath::Assumptions::has_nonzero` (bool · 1 param) | `include/symmath/core/assumptions.hpp:137` | 1 | `/**` Testa se x foi declarado não nulo. |
+| `symmath::Assumptions::has_odd` (bool · 1 param) | `include/symmath/core/assumptions.hpp:162` | 1 | `/**` Testa se f foi declarado ímpar por identidade de função abstrata. |
+| `symmath::Assumptions::has_positive` (bool · 1 param) | `include/symmath/core/assumptions.hpp:125` | 1 | `/**` Testa se x foi declarado positivo ou se isso decorre de declaração maior que racional não negativo. |
+| `symmath::Assumptions::has_real` (bool · 1 param) | `include/symmath/core/assumptions.hpp:113` | 1 | `/**` Testa se x foi declarado real ou é literal racional. |
+| `symmath::Assumptions::implies_positive` (bool · 1 param) | `include/symmath/core/assumptions.hpp:201` | 1 | `/**` Testa se x foi declarado positivo, sem inferência além da declaração. |
+| `symmath::Assumptions::items` (const std::vector<Assumption>& · 0 param) | `include/symmath/core/assumptions.hpp:106` | 1 | `/**` Retorna as hipóteses da coleção. |
+| `symmath::Assumptions::size` (std::size_t · 0 param) | `include/symmath/core/assumptions.hpp:101` | 1 | `/**` Retorna a quantidade de hipóteses. |
+| `symmath::Assumptions::with` (Assumptions · 1 param) | `include/symmath/core/assumptions.hpp:90` | 1 | `/**` Retorna uma nova coleção com o item acrescentado. |
 | `symmath::Expression::Expression` (— · 0 param) | `include/symmath/core/expression.hpp:540` | 1 | `/**` Cria uma expressão nula, que representa ausência. |
 | `symmath::Expression::Expression` (— · 1 param) | `include/symmath/core/expression.hpp:549` | 1 | `/**` Copia uma expressão, incrementando a posse do nó. |
 | `symmath::Expression::Expression` (— · 1 param) | `include/symmath/core/expression.hpp:554` | 1 | `/**` Move uma expressão, deixando a origem nula. |
@@ -212,29 +213,29 @@
 | `symmath::NumericValue::rational` (NumericValue · 1 param) | `include/symmath/core/numeric_facade.hpp:76` | 1 | `/**` Fábrica explícita de valor exato racional. |
 | `symmath::NumericValue::to_double` (std::optional<double> · 0 param) | `include/symmath/core/numeric_facade.hpp:109` | 1 | `/**` Converte explicitamente o valor para double. |
 | `symmath::NumericValue::to_rational` (std::optional<Rational> · 0 param) | `include/symmath/core/numeric_facade.hpp:104` | 1 | `/**` Retorna o racional somente quando o valor é exato. |
-| `symmath::Rational::Rational` (— · 0 param) | `include/symmath/core/rational_value.hpp:19` | 1 | `/**` Cria o racional zero, 0/1. |
-| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:28` | 1 | `/**` Copia um racional. |
-| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:33` | 1 | `/**` Move um racional. |
-| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:50` | 1 | `/**` Cria o racional n/1 a partir de um Integer. |
-| `symmath::Rational::Rational` (— · 2 param) | `include/symmath/core/rational_value.hpp:57` | 1 | `/**` Cria um racional normalizado a partir de numerador e denominador arbitrários. |
-| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:63` | 1 | `/**` Cria um racional inteiro a partir de um long long. |
-| `symmath::Rational::Rational` (— · 2 param) | `include/symmath/core/rational_value.hpp:69` | 1 | `/**` Cria um racional a partir de numerador e denominador long long. |
-| `symmath::Rational::denominator` (const Integer& · 0 param) | `include/symmath/core/rational_value.hpp:80` | 1 | `/**` Retorna o denominador normalizado positivo. |
-| `symmath::Rational::is_integer` (bool · 0 param) | `include/symmath/core/rational_value.hpp:101` | 1 | `/**` Testa se o racional é inteiro. |
-| `symmath::Rational::is_negative` (bool · 0 param) | `include/symmath/core/rational_value.hpp:96` | 1 | `/**` Testa se o racional é negativo. |
-| `symmath::Rational::is_one` (bool · 0 param) | `include/symmath/core/rational_value.hpp:91` | 1 | `/**` Testa se o racional é um. |
-| `symmath::Rational::is_zero` (bool · 0 param) | `include/symmath/core/rational_value.hpp:86` | 1 | `/**` Testa se o racional é zero. |
-| `symmath::Rational::numerator` (const Integer& · 0 param) | `include/symmath/core/rational_value.hpp:75` | 1 | `/**` Retorna o numerador normalizado. |
-| `symmath::Rational::operator!=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:121` | 1 | `/**` Testa desigualdade numérica entre racionais. |
-| `symmath::Rational::operator<` (bool · 2 param) | `include/symmath/core/rational_value.hpp:150` | 1 | `/**` Testa se a é menor que b por produto cruzado exato. |
-| `symmath::Rational::operator<=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:128` | 1 | `/**` Testa se a é menor ou igual a b por produto cruzado exato. |
-| `symmath::Rational::operator=` (Rational& · 1 param) | `include/symmath/core/rational_value.hpp:39` | 1 | `/**` Atribui uma cópia de um racional. |
-| `symmath::Rational::operator=` (Rational& · 1 param) | `include/symmath/core/rational_value.hpp:45` | 1 | `/**` Atribui por movimento. |
-| `symmath::Rational::operator==` (bool · 2 param) | `include/symmath/core/rational_value.hpp:114` | 1 | `/**` Testa igualdade numérica entre racionais. |
-| `symmath::Rational::operator>` (bool · 2 param) | `include/symmath/core/rational_value.hpp:135` | 1 | `/**` Testa se a é maior que b. |
-| `symmath::Rational::operator>=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:142` | 1 | `/**` Testa se a é maior ou igual a b. |
-| `symmath::Rational::sign` (int · 0 param) | `include/symmath/core/rational_value.hpp:106` | 1 | `/**` Retorna o sinal do racional. |
-| `symmath::Rational::~Rational` (— · 0 param) | `include/symmath/core/rational_value.hpp:23` | 1 | `/**` Destrói o racional. |
+| `symmath::Rational::Rational` (— · 0 param) | `include/symmath/core/rational_value.hpp:20` | 1 | `/**` Cria o racional zero, 0/1. |
+| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:29` | 1 | `/**` Copia um racional. |
+| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:34` | 1 | `/**` Move um racional. |
+| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:51` | 1 | `/**` Cria o racional n/1 a partir de um Integer. |
+| `symmath::Rational::Rational` (— · 2 param) | `include/symmath/core/rational_value.hpp:58` | 1 | `/**` Cria um racional normalizado a partir de numerador e denominador arbitrários. |
+| `symmath::Rational::Rational` (— · 1 param) | `include/symmath/core/rational_value.hpp:64` | 1 | `/**` Cria um racional inteiro a partir de um long long. |
+| `symmath::Rational::Rational` (— · 2 param) | `include/symmath/core/rational_value.hpp:70` | 1 | `/**` Cria um racional a partir de numerador e denominador long long. |
+| `symmath::Rational::denominator` (const Integer& · 0 param) | `include/symmath/core/rational_value.hpp:81` | 1 | `/**` Retorna o denominador normalizado positivo. |
+| `symmath::Rational::is_integer` (bool · 0 param) | `include/symmath/core/rational_value.hpp:102` | 1 | `/**` Testa se o racional é inteiro. |
+| `symmath::Rational::is_negative` (bool · 0 param) | `include/symmath/core/rational_value.hpp:97` | 1 | `/**` Testa se o racional é negativo. |
+| `symmath::Rational::is_one` (bool · 0 param) | `include/symmath/core/rational_value.hpp:92` | 1 | `/**` Testa se o racional é um. |
+| `symmath::Rational::is_zero` (bool · 0 param) | `include/symmath/core/rational_value.hpp:87` | 1 | `/**` Testa se o racional é zero. |
+| `symmath::Rational::numerator` (const Integer& · 0 param) | `include/symmath/core/rational_value.hpp:76` | 1 | `/**` Retorna o numerador normalizado. |
+| `symmath::Rational::operator!=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:122` | 1 | `/**` Testa desigualdade numérica entre racionais. |
+| `symmath::Rational::operator<` (bool · 2 param) | `include/symmath/core/rational_value.hpp:151` | 1 | `/**` Testa se a é menor que b por produto cruzado exato. |
+| `symmath::Rational::operator<=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:129` | 1 | `/**` Testa se a é menor ou igual a b por produto cruzado exato. |
+| `symmath::Rational::operator=` (Rational& · 1 param) | `include/symmath/core/rational_value.hpp:40` | 1 | `/**` Atribui uma cópia de um racional. |
+| `symmath::Rational::operator=` (Rational& · 1 param) | `include/symmath/core/rational_value.hpp:46` | 1 | `/**` Atribui por movimento. |
+| `symmath::Rational::operator==` (bool · 2 param) | `include/symmath/core/rational_value.hpp:115` | 1 | `/**` Testa igualdade numérica entre racionais. |
+| `symmath::Rational::operator>` (bool · 2 param) | `include/symmath/core/rational_value.hpp:136` | 1 | `/**` Testa se a é maior que b. |
+| `symmath::Rational::operator>=` (bool · 2 param) | `include/symmath/core/rational_value.hpp:143` | 1 | `/**` Testa se a é maior ou igual a b. |
+| `symmath::Rational::sign` (int · 0 param) | `include/symmath/core/rational_value.hpp:107` | 1 | `/**` Retorna o sinal do racional. |
+| `symmath::Rational::~Rational` (— · 0 param) | `include/symmath/core/rational_value.hpp:24` | 1 | `/**` Destrói o racional. |
 | `symmath::RationalInterval::RationalInterval` (— · 0 param) | `include/symmath/core/interval.hpp:37` | 1 | `/**` Cria o ponto zero [0, 0]. |
 | `symmath::RationalInterval::add` (RationalInterval · 1 param) | `include/symmath/core/interval.hpp:67` | 1 | `/**` Soma dois intervalos pela composição finita de extremos. |
 | `symmath::RationalInterval::build` (std::optional<RationalInterval> · 2 param) | `include/symmath/core/interval.hpp:44` | 1 | `/**` Constrói um intervalo validado por ordem. |
@@ -265,6 +266,7 @@
 | `symmath::SymbolAttributes::size` (std::size_t · 0 param) | `include/symmath/core/attributes.hpp:86` | 1 | `/**` Retorna a quantidade de atributos. |
 | `symmath::SymbolAttributes::with` (SymbolAttributes · 1 param) | `include/symmath/core/attributes.hpp:64` | 1 | `/**` Retorna um novo conjunto com o atributo acrescentado. |
 | `symmath::SymbolAttributes::without` (SymbolAttributes · 1 param) | `include/symmath/core/attributes.hpp:70` | 1 | `/**` Retorna um novo conjunto sem o atributo. |
+| `symmath::ValidityResult::failed` (bool · 0 param) | `include/symmath/core/logic.hpp:62` | 1 | `/**` Testa se o resultado carrega uma recusa nomeada. |
 | `symmath::abs` (Expression · 1 param) | `include/symmath/core/expression.hpp:1344` | 1 | `/**` Constrói o nó Fn abs sem avaliar. |
 | `symmath::abstract_function` (Expression · 1 param) | `include/symmath/core/expression.hpp:936` | 1 | `/**` Cria uma função abstrata sem corpo como nó Fn com identidade e sem argumentos. |
 | `symmath::add` (Expression · 1 param) | `include/symmath/core/expression.hpp:1157` | 1 | `/**` Cria um nó Add a partir de uma lista de inicialização. |
@@ -277,7 +279,7 @@
 | `symmath::arccos` (Expression · 1 param) | `include/symmath/core/expression.hpp:1374` | 1 | `/**` Constrói o nó Fn arccos sem avaliar. |
 | `symmath::arcsin` (Expression · 1 param) | `include/symmath/core/expression.hpp:1369` | 1 | `/**` Constrói o nó Fn arcsin sem avaliar. |
 | `symmath::arctan` (Expression · 1 param) | `include/symmath/core/expression.hpp:1379` | 1 | `/**` Constrói o nó Fn arctan sem avaliar. |
-| `symmath::assumptions` (Assumptions · 1 param) | `include/symmath/core/assumptions.hpp:319` | 1 | `/**` Cria uma coleção de hipóteses a partir de uma lista de inicialização. |
+| `symmath::assumptions` (Assumptions · 1 param) | `include/symmath/core/assumptions.hpp:346` | 1 | `/**` Cria uma coleção de hipóteses a partir de uma lista de inicialização. |
 | `symmath::attribute_name` (const char* · 1 param) | `include/symmath/core/attributes.hpp:33` | 1 | `/**` Retorna o nome canônico de um Attribute. |
 | `symmath::attributes` (SymbolAttributes · 1 param) | `include/symmath/core/attributes.hpp:97` | 1 | `/**` Cria um SymbolAttributes a partir de uma lista de inicialização. |
 | `symmath::bessel_j` (Expression · 2 param) | `include/symmath/core/expression.hpp:1323` | 1 | `/**` Constrói o nó Fn BesselJ(nu, x) sem avaliar (função de Bessel de 1ª espécie). |
@@ -288,7 +290,7 @@
 | `symmath::catalog_fn_names` (std::vector<std::string_view> · 0 param) | `include/symmath/core/expression.hpp:214` | 1 | `/**` Retorna os nomes de todas as funções nativas do catálogo. |
 | `symmath::ceiling` (Expression · 1 param) | `include/symmath/core/expression.hpp:1394` | 1 | `/**` Constrói o nó Fn ceiling sem avaliar. |
 | `symmath::compare_values` (OrderResult · 2 param) | `include/symmath/core/equivalence.hpp:77` | 1 | `/**` Ordena matematicamente dois valores quando a ordem é provável. |
-| `symmath::complex` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:224` | 1 | `/**` Cria a hipótese de que x é complexo [C-F05]. |
+| `symmath::complex` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:239` | 1 | `/**` Cria a hipótese de que x é complexo [C-F05]. |
 | `symmath::complex_imaginary_part` (std::optional<Expression> · 1 param) | `include/symmath/core/expression.hpp:747` | 1 | `/**` Retorna a parte imaginária de um Complex. |
 | `symmath::complex_infinity` (Expression · 0 param) | `include/symmath/core/expression.hpp:886` | 1 | `/**` Cria um nó Extended de infinito complexo. |
 | `symmath::complex_number` (Expression · 2 param) | `include/symmath/core/expression.hpp:716` | 1 | `/**` Cria um nó Complex com partes real e imaginária. |
@@ -297,14 +299,15 @@
 | `symmath::cond_equal` (Expression · 2 param) | `include/symmath/core/expression.hpp:955` | 1 | `/**` Cria o relacional nível expressão ==. |
 | `symmath::cond_geq` (Expression · 2 param) | `include/symmath/core/expression.hpp:979` | 1 | `/**` Cria o relacional nível expressão >=. |
 | `symmath::cond_greater` (Expression · 2 param) | `include/symmath/core/expression.hpp:973` | 1 | `/**` Cria o relacional nível expressão >. |
+| `symmath::cond_implies` (Expression · 2 param) | `include/symmath/core/logic.hpp:88` | 1 | `/**` Codifica implicação sem nó novo: `a -> b` é `¬a ∨ b` sobre os |
 | `symmath::cond_leq` (Expression · 2 param) | `include/symmath/core/expression.hpp:985` | 1 | `/**` Cria o relacional nível expressão <=. |
 | `symmath::cond_less` (Expression · 2 param) | `include/symmath/core/expression.hpp:967` | 1 | `/**` Cria o relacional nível expressão <. |
 | `symmath::cond_not` (Expression · 1 param) | `include/symmath/core/expression.hpp:1000` | 1 | `/**` Cria o relacional lógico nível expressão not. |
 | `symmath::cond_not_equal` (Expression · 2 param) | `include/symmath/core/expression.hpp:961` | 1 | `/**` Cria o relacional nível expressão !=. |
 | `symmath::cond_or` (Expression · 1 param) | `include/symmath/core/expression.hpp:995` | 1 | `/**` Cria o relacional lógico nível expressão or. |
-| `symmath::condition_policy_name` (const char* · 1 param) | `include/symmath/core/assumptions.hpp:333` | 1 | `/**` Retorna o nome diagnóstico de uma ConditionPolicy. |
+| `symmath::condition_policy_name` (const char* · 1 param) | `include/symmath/core/assumptions.hpp:419` | 1 | `/**` Retorna o nome diagnóstico de uma ConditionPolicy. |
 | `symmath::conj` (Expression · 1 param) | `include/symmath/core/expression.hpp:1399` | 1 | `/**` Constrói o nó Fn Conj sem avaliar (conjugado complexo inerte; ver FnKind::Conj). |
-| `symmath::conjunction` (Assumptions · 2 param) | `include/symmath/core/assumptions.hpp:206` | 1 | `/**` Concatena duas coleções em uma nova coleção. |
+| `symmath::conjunction` (Assumptions · 2 param) | `include/symmath/core/assumptions.hpp:221` | 1 | `/**` Concatena duas coleções em uma nova coleção. |
 | `symmath::constant` (Expression · 1 param) | `include/symmath/core/expression.hpp:710` | 1 | `/**` Cria um nó Constant com identidade textual sem valor numérico. |
 | `symmath::cos` (Expression · 1 param) | `include/symmath/core/expression.hpp:1291` | 1 | `/**` Constrói o nó Fn cos sem avaliar. |
 | `symmath::cosh` (Expression · 1 param) | `include/symmath/core/expression.hpp:1359` | 1 | `/**` Constrói o nó Fn cosh sem avaliar. |
@@ -314,12 +317,12 @@
 | `symmath::csch` (Expression · 1 param) | `include/symmath/core/expression.hpp:1429` | 1 | `/**` Constrói csch(x) como açúcar estrutural pow(sinh(x), -1). |
 | `symmath::custom_function` (Expression · 2 param) | `include/symmath/core/expression.hpp:911` | 1 | `/**` Cria um nó Fn de função definida pelo usuário. |
 | `symmath::custom_function_name` (Identifier · 1 param) | `include/symmath/core/expression.hpp:929` | 1 | `/**` Retorna a identidade de uma função custom. |
-| `symmath::decreasing_on` (Result<Assumption> · 3 param) | `include/symmath/core/assumptions.hpp:287` | 2 | `/**` Cria a hipótese de que f é decrescente em um intervalo. |
+| `symmath::decreasing_on` (Result<Assumption> · 3 param) | `include/symmath/core/assumptions.hpp:314` | 2 | `/**` Cria a hipótese de que f é decrescente em um intervalo. |
 | `symmath::derivative_term` (Expression · 2 param) | `include/symmath/core/expression.hpp:1042` | 2 | `/**` Cria um nó Derivative com função e ordens por variável. |
 | `symmath::describe` (const NodeDescriptor* · 1 param) | `include/symmath/core/node/node_descriptor.hpp:32` | 1 | `/**` Consulta o descritor de uma identidade. |
 | `symmath::deserialize_expression` (std::optional<Expression> · 1 param) | `include/symmath/core/serialization.hpp:33` | 1 | `/**` Desserializa texto produzido por serialize_expression. |
 | `symmath::ei` (Expression · 1 param) | `include/symmath/core/expression.hpp:1339` | 1 | `/**` Constrói o nó Fn ei sem avaliar. |
-| `symmath::equal` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:313` | 1 | `/**` Cria a hipótese de igualdade lhs == rhs. |
+| `symmath::equal` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:340` | 1 | `/**` Cria a hipótese de igualdade lhs == rhs. |
 | `symmath::equivalent` (bool · 2 param) | `include/symmath/core/equivalence.hpp:40` | 1 | `/**` Testa equivalência matemática entre duas expressões. |
 | `symmath::equivalent` (bool · 3 param) | `include/symmath/core/equivalence.hpp:48` | 2 | `/**` Testa equivalência matemática sob hipóteses declaradas. |
 | `symmath::equivalent` (bool · 3 param) | `include/symmath/core/equivalence.hpp:57` | 2 | `/**` Testa equivalência matemática com orçamento explícito de trabalho. |
@@ -329,7 +332,12 @@
 | `symmath::estimate_footprint` (std::size_t · 1 param) | `include/symmath/core/complexity.hpp:53` | 1 | `/**` Estima a ocupação em bytes da representação de uma expressão. |
 | `symmath::euler` (Expression · 0 param) | `include/symmath/core/constants.hpp:21` | 1 | `/**` Retorna o nó Constant "e", base do logaritmo natural. |
 | `symmath::evaluate_cost` (long long · 2 param) | `include/symmath/core/complexity.hpp:45` | 1 | `/**` Avalia um critério de custo sobre uma expressão. |
-| `symmath::even` (Result<Assumption> · 1 param) | `include/symmath/core/assumptions.hpp:250` | 1 | `/**` Cria a hipótese de paridade par para uma função abstrata. |
+| `symmath::even` (Result<Assumption> · 1 param) | `include/symmath/core/assumptions.hpp:277` | 1 | `/**` Cria a hipótese de paridade par para uma função abstrata. |
+| `symmath::exact_sqrt` (std::optional<Rational> · 1 param) | `include/symmath/core/rational_value.hpp:209` | 1 | `/**` Calcula a raiz quadrada exata de um racional. |
+| `symmath::exact_sqrt` (std::optional<Rational> · 1 param) | `include/symmath/core/rational_value.hpp:216` | 1 | `/**` Calcula a raiz quadrada exata de um inteiro. |
+| `symmath::exact_sqrt_refusal_name` (const char* · 1 param) | `include/symmath/core/rational_value.hpp:183` | 1 | `/**` Retorna o nome diagnóstico de um ExactSqrtRefusal. |
+| `symmath::exact_sqrt_report` (ExactSqrtResult · 1 param) | `include/symmath/core/rational_value.hpp:195` | 1 | `/**` Calcula a raiz quadrada exata de um racional, com recusa nomeada. |
+| `symmath::exact_sqrt_report` (ExactSqrtResult · 1 param) | `include/symmath/core/rational_value.hpp:202` | 1 | `/**` Calcula a raiz quadrada exata de um inteiro, com recusa nomeada. |
 | `symmath::exp` (Expression · 1 param) | `include/symmath/core/expression.hpp:1301` | 1 | `/**` Constrói o nó Fn exp sem avaliar. |
 | `symmath::expr_equal` (bool · 2 param) | `include/symmath/core/expression.hpp:1445` | 1 | `/**` Testa igualdade estrutural entre duas expressões. |
 | `symmath::expression_from_numeric` (std::optional<Expression> · 1 param) | `include/symmath/core/numeric_core.hpp:49` | 1 | `/**` Converte um valor da facade de volta para expressão. |
@@ -337,15 +345,15 @@
 | `symmath::expression_head` (NodeIdentity · 1 param) | `include/symmath/core/expression.hpp:1151` | 1 | `/**` Retorna o cabeçalho estrutural do nó, ou seja, seu tipo. |
 | `symmath::extended_kind_name` (const char* · 1 param) | `include/symmath/core/expression.hpp:95` | 1 | `/**` Retorna o nome diagnóstico de um ExtendedKind. |
 | `symmath::extended_kind_of` (ExtendedKind · 1 param) | `include/symmath/core/expression.hpp:903` | 1 | `/**` Retorna a espécie de um nó Extended. |
-| `symmath::failure_family_name` (const char* · 1 param) | `include/symmath/core/failure_matrix.hpp:423` | 1 | `/**` Retorna o nome diagnóstico de uma família de falha. |
+| `symmath::failure_family_name` (const char* · 1 param) | `include/symmath/core/failure_matrix.hpp:475` | 1 | `/**` Retorna o nome diagnóstico de uma família de falha. |
 | `symmath::failure_kind_name` (const char* · 1 param) | `include/symmath/core/failure.hpp:50` | 1 | `/**` Retorna o nome diagnóstico canônico de um FailureKind. |
-| `symmath::failure_matrix_as_text` (std::string · 0 param) | `include/symmath/core/failure_matrix.hpp:436` | 1 | `/**` Formata a matriz inteira como texto humano, uma linha por entrada. |
-| `symmath::failure_matrix_lookup` (const FailureMatrixEntry* · 1 param) | `include/symmath/core/failure_matrix.hpp:430` | 1 | `/**` Busca um literal canônico em todas as famílias. |
+| `symmath::failure_matrix_as_text` (std::string · 0 param) | `include/symmath/core/failure_matrix.hpp:488` | 1 | `/**` Formata a matriz inteira como texto humano, uma linha por entrada. |
+| `symmath::failure_matrix_lookup` (const FailureMatrixEntry* · 1 param) | `include/symmath/core/failure_matrix.hpp:482` | 1 | `/**` Busca um literal canônico em todas as famílias. |
 | `symmath::family_of` (NodeFamily · 1 param) | `include/symmath/core/node/node_identity.hpp:23` | 1 | `/**` Retorna a família do nó de uma expressão. |
 | `symmath::floor` (Expression · 1 param) | `include/symmath/core/expression.hpp:1389` | 1 | `/**` Constrói o nó Fn floor sem avaliar. |
 | `symmath::fn_kind_name` (std::string_view · 1 param) | `include/symmath/core/expression.hpp:209` | 1 | `/**` Retorna o nome ASCII de um enumerador de função. |
 | `symmath::fn_kind_of` (FnKind · 1 param) | `include/symmath/core/expression.hpp:203` | 1 | `/**` Converte um nome externo no enumerador do catálogo de funções. |
-| `symmath::for_each_failure_matrix_entry` (std::size_t · 1 param) | `include/symmath/core/failure_matrix.hpp:443` | 9 | `/**` Itera somente leitura sobre a matriz chamando o callback por entrada. |
+| `symmath::for_each_failure_matrix_entry` (std::size_t · 1 param) | `include/symmath/core/failure_matrix.hpp:495` | 9 | `/**` Itera somente leitura sobre a matriz chamando o callback por entrada. |
 | `symmath::format` (std::string · 1 param) | `include/symmath/core/format.hpp:27` | 1 | `/**` Formata uma expressão como dump prefixado estável. |
 | `symmath::format` (std::string · 1 param) | `include/symmath/core/format.hpp:34` | 1 | `/**` Formata uma hipótese como texto diagnosticável. |
 | `symmath::format` (std::string · 1 param) | `include/symmath/core/format.hpp:40` | 1 | `/**` Formata uma coleção de hipóteses como conjunção textual. |
@@ -353,7 +361,7 @@
 | `symmath::format_into` (std::size_t · 3 param) | `include/symmath/core/format.hpp:60` | 1 | `/**` Escreve a formatação de hipóteses em buffer do chamador sem alocar. |
 | `symmath::free_symbols_of` (std::vector<Identifier> · 1 param) | `include/symmath/core/free_symbols.hpp:35` | 1 | `/**` Coleta os símbolos livres, em ordem de primeira aparição. |
 | `symmath::from_end` (Index · 1 param) | `include/symmath/core/index.hpp:64` | 4 | `/**` Cria um índice contado a partir do fim. |
-| `symmath::function_of` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:295` | 1 | `/**` Cria a hipótese de que f é função da variável indicada. |
+| `symmath::function_of` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:322` | 1 | `/**` Cria a hipótese de que f é função da variável indicada. |
 | `symmath::gamma` (Expression · 1 param) | `include/symmath/core/expression.hpp:1311` | 1 | `/**` Constrói o nó Fn gamma sem avaliar. |
 | `symmath::gaussian_add` (GaussianValue · 2 param) | `include/symmath/core/gaussian_value.hpp:128` | 1 | `/**` Soma dois valores gaussianos. |
 | `symmath::gaussian_collapsed_rational` (std::optional<Rational> · 1 param) | `include/symmath/core/gaussian_value.hpp:176` | 1 | `/**` Colapsa um valor gaussiano para Rational quando a parte imaginária é zero. |
@@ -366,7 +374,7 @@
 | `symmath::gaussian_to_double` (std::optional<double> · 1 param) | `include/symmath/core/gaussian_value.hpp:182` | 1 | `/**` Converte um valor gaussiano para double quando colapsa para Rational em alcance. |
 | `symmath::gaussian_value` (GaussianValue · 2 param) | `include/symmath/core/gaussian_value.hpp:114` | 1 | `/**` Cria um valor gaussiano a partir das partes reais. |
 | `symmath::getNodeProperties` (NodeProperty · 1 param) | `include/symmath/core/node/node_properties.hpp:55` | 1 | `/**` Retorna o conjunto de propriedades de uma identidade na tabela |
-| `symmath::greater` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:301` | 1 | `/**` Cria a hipótese de desigualdade estrita lhs > rhs. |
+| `symmath::greater` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:328` | 1 | `/**` Cria a hipótese de desigualdade estrita lhs > rhs. |
 | `symmath::hasProperty` (bool · 2 param) | `include/symmath/core/node/node_properties.hpp:64` | 1 | `/**` Testa se uma identidade possui uma propriedade intrínseca. |
 | `symmath::has_free_symbol` (bool · 1 param) | `include/symmath/core/free_symbols.hpp:28` | 1 | `/**` Testa se `expression` contém algum símbolo livre. |
 | `symmath::hash_integer` (std::size_t · 1 param) | `include/symmath/core/integer.hpp:456` | 1 | `/**` Calcula o hash de um inteiro. |
@@ -386,16 +394,16 @@
 | `symmath::identity_of` (NodeIdentity · 1 param) | `include/symmath/core/node/types/numeric_node.hpp:24` | 3 | `//` Fábrica validada de identidade para esta família: o subtipo é o ordinal do |
 | `symmath::identity_of` (NodeIdentity · 1 param) | `include/symmath/core/node/types/quantum_node.hpp:21` | 3 | `/**` Identidade (família Quantum + subtipo) de um subtipo da família Quantum. |
 | `symmath::identity_of` (NodeIdentity · 1 param) | `include/symmath/core/node/types/structural_node.hpp:16` | 3 | `/**` Identidade (família Structural + subtipo) de um subtipo da família Structural. |
-| `symmath::igcd` (Integer · 2 param) | `include/symmath/core/rational_value.hpp:163` | 1 | `/**` Calcula o máximo divisor comum de dois inteiros. |
-| `symmath::imaginary` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:229` | 1 | `/**` Cria a hipótese de que x é imaginário puro [C-F05]. |
+| `symmath::igcd` (Integer · 2 param) | `include/symmath/core/rational_value.hpp:164` | 1 | `/**` Calcula o máximo divisor comum de dois inteiros. |
+| `symmath::imaginary` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:244` | 1 | `/**` Cria a hipótese de que x é imaginário puro [C-F05]. |
 | `symmath::imaginary_unit` (Expression · 0 param) | `include/symmath/core/constants.hpp:26` | 1 | `/**` Retorna o nó Constant "I", a unidade imaginária. |
 | `symmath::inactive` (Expression · 1 param) | `include/symmath/core/expression.hpp:942` | 1 | `/**` Cria um nó Inactive que nunca avalia seu conteúdo. |
-| `symmath::increasing_on` (Result<Assumption> · 3 param) | `include/symmath/core/assumptions.hpp:278` | 2 | `/**` Cria a hipótese de que f é crescente em um intervalo. |
+| `symmath::increasing_on` (Result<Assumption> · 3 param) | `include/symmath/core/assumptions.hpp:305` | 2 | `/**` Cria a hipótese de que f é crescente em um intervalo. |
 | `symmath::indeterminate` (Expression · 0 param) | `include/symmath/core/expression.hpp:891` | 1 | `/**` Cria um nó Extended de valor indeterminado. |
 | `symmath::index_equal` (bool · 2 param) | `include/symmath/core/index.hpp:89` | 1 | `/**` Testa igualdade estrutural entre índices. |
 | `symmath::index_kind_name` (const char* · 1 param) | `include/symmath/core/index.hpp:41` | 1 | `/**` Retorna o nome diagnóstico de um IndexKind. |
-| `symmath::injective` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:270` | 1 | `/**` Cria a hipótese de injetividade de f em um domínio. |
-| `symmath::integer` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:234` | 1 | `/**` Cria a hipótese de que n é inteiro. |
+| `symmath::injective` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:297` | 1 | `/**` Cria a hipótese de injetividade de f em um domínio. |
+| `symmath::integer` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:249` | 1 | `/**` Cria a hipótese de que n é inteiro. |
 | `symmath::integral_term` (Expression · 2 param) | `include/symmath/core/expression.hpp:1093` | 1 | `/**` Cria um nó Calculus::Integral indefinido não avaliado (2 args: integrando, variável). |
 | `symmath::integral_term` (Expression · 4 param) | `include/symmath/core/expression.hpp:1101` | 2 | `/**` Cria um nó Calculus::Integral definido não avaliado (4 args: integrando, variável, limites). |
 | `symmath::interval_order_valid` (bool · 2 param) | `include/symmath/core/interval.hpp:144` | 1 | `/**` Testa se a ordem dos limites é válida. |
@@ -444,7 +452,7 @@
 | `symmath::join` (std::string · 2 param) | `include/symmath/core/format.hpp:68` | 2 | `/**` Concatena os dumps de várias expressões com um separador. |
 | `symmath::lambda` (Expression · 2 param) | `include/symmath/core/expression.hpp:808` | 1 | `/**` Cria um termo lambda com parâmetros e corpo. |
 | `symmath::leaf_count_cost` (ComplexityFunction · 0 param) | `include/symmath/core/complexity.hpp:27` | 1 | `/**` Retorna o critério de custo pela contagem de folhas. |
-| `symmath::less` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:307` | 1 | `/**` Cria a hipótese de desigualdade estrita lhs < rhs. |
+| `symmath::less` (Assumption · 2 param) | `include/symmath/core/assumptions.hpp:334` | 1 | `/**` Cria a hipótese de desigualdade estrita lhs < rhs. |
 | `symmath::limit_term` (Expression · 2 param) | `include/symmath/core/expression.hpp:1109` | 1 | `/**` Cria um nó Calculus::Limit não avaliado (2 args: expressão, variável ligada). |
 | `symmath::list` (Expression · 1 param) | `include/symmath/core/expression.hpp:850` | 1 | `/**` Cria um nó List a partir de uma lista de inicialização. |
 | `symmath::list` (Expression · 1 param) | `include/symmath/core/expression.hpp:855` | 1 | `/**` Cria um nó List a partir de um vetor. |
@@ -467,6 +475,7 @@
 | `symmath::matrix_node` (Expression · 1 param) | `include/symmath/core/expression.hpp:1131` | 1 | `/**` Cria um nó LinearAlgebra::Matrix a partir de linhas (cada linha vira um List). |
 | `symmath::mentions_symbol` (bool · 2 param) | `include/symmath/core/free_symbols.hpp:21` | 1 | `/**` Testa se `symbol` ocorre livremente em `expression`. |
 | `symmath::mul` (Expression · 1 param) | `include/symmath/core/expression.hpp:1162` | 1 | `/**` Cria um nó Mul a partir de uma lista de inicialização. |
+| `symmath::negative` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:266` | 1 | `/**` Cria a hipótese de que x é negativo (x < 0) [PRED-SIMPL]. |
 | `symmath::negative_infinity` (Expression · 0 param) | `include/symmath/core/expression.hpp:882` | 1 | `/**` Cria um nó Extended de infinito negativo. |
 | `symmath::node_category` (NodeCategory · 1 param) | `include/symmath/core/expression.hpp:110` | 1 | `/**` Classifica uma identidade na sua categoria de tratamento (segunda camada). |
 | `symmath::node_category_name` (const char* · 1 param) | `include/symmath/core/expression.hpp:117` | 1 | `/**` Retorna o nome diagnóstico de um NodeCategory. |
@@ -476,7 +485,8 @@
 | `symmath::node_identity_name` (std::string · 1 param) | `include/symmath/core/node/node_identity.hpp:52` | 1 | `/**` Retorna o nome diagnóstico composto "familia.subtipo". |
 | `symmath::node_invariants_hold` (bool · 1 param) | `include/symmath/core/node_invariants.hpp:20` | 1 | `/**` Testa se o nó respeita as aridades e identidades exigidas por sua espécie. |
 | `symmath::node_subtype_name` (std::string_view · 1 param) | `include/symmath/core/node/node_identity.hpp:45` | 1 | `/**` Retorna o nome diagnóstico do subtipo de uma identidade. |
-| `symmath::nonzero` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:244` | 1 | `/**` Cria a hipótese de que x é não nulo. |
+| `symmath::nonnegative` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:271` | 1 | `/**` Cria a hipótese de que x é não-negativo (x >= 0) [PRED-SIMPL]. |
+| `symmath::nonzero` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:259` | 1 | `/**` Cria a hipótese de que x é não nulo. |
 | `symmath::number` (Expression · 1 param) | `include/symmath/core/expression.hpp:759` | 1 | `/**` Cria um nó Rational inteiro a partir de um long long. |
 | `symmath::number` (Expression · 1 param) | `include/symmath/core/expression.hpp:771` | 1 | `/**` Cria um nó Rational a partir de um Integer arbitrário. |
 | `symmath::numeric_accepts` (NumericFacadeBoundary · 1 param) | `include/symmath/core/numeric_facade.hpp:166` | 1 | `/**` Testa se um racional exato cabe no contrato nativo da facade. |
@@ -491,12 +501,12 @@
 | `symmath::numeric_refusal_name` (const char* · 1 param) | `include/symmath/core/numeric_core.hpp:30` | 1 | `/**` Retorna o nome diagnóstico de uma NumericRefusal. |
 | `symmath::numeric_sub` (std::optional<NumericValue> · 2 param) | `include/symmath/core/numeric_facade.hpp:130` | 2 | `/**` Subtrai dois valores promovendo para o mundo aproximado quando necessário. |
 | `symmath::numeric_value_of` (Numeric · 1 param) | `include/symmath/core/expression.hpp:734` | 1 | `/**` Retorna o valor Numeric de uma expressão aproximada. |
-| `symmath::odd` (Result<Assumption> · 1 param) | `include/symmath/core/assumptions.hpp:256` | 1 | `/**` Cria a hipótese de paridade ímpar para uma função abstrata. |
+| `symmath::odd` (Result<Assumption> · 1 param) | `include/symmath/core/assumptions.hpp:283` | 1 | `/**` Cria a hipótese de paridade ímpar para uma função abstrata. |
 | `symmath::ok` ([[nodiscard]] inline bool · 1 param) | `include/symmath/core/error.hpp:43` | 4 | `/**` Testa se um Result contém o valor. |
 | `symmath::ok` ([[nodiscard]] inline bool · 1 param) | `include/symmath/core/error.hpp:53` | 4 | `/**` Testa se um MaybeResult contém o canal de verificação. |
 | `symmath::operator!=` (bool · 2 param) | `include/symmath/core/expression.hpp:416` | 4 | `/**` Testa diferença de handle por ponteiro armazenado. |
 | `symmath::operator&` (NodeProperty · 2 param) | `include/symmath/core/node/node_properties.hpp:43` | 4 | `/**` Intersecção (AND) de dois conjuntos de propriedades de nó. |
-| `symmath::operator&&` (Assumptions · 2 param) | `include/symmath/core/assumptions.hpp:213` | 1 | `/**` Concatena duas coleções em uma nova coleção. |
+| `symmath::operator&&` (Assumptions · 2 param) | `include/symmath/core/assumptions.hpp:228` | 1 | `/**` Concatena duas coleções em uma nova coleção. |
 | `symmath::operator*` (Expression · 2 param) | `include/symmath/core/expression.hpp:1194` | 1 | `/**` Cria um nó Mul com dois operandos. |
 | `symmath::operator*` (Expression · 2 param) | `include/symmath/core/expression.hpp:1262` | 1 | `/**` Cria produto entre uma expressão e um long long. |
 | `symmath::operator+` (Expression · 1 param) | `include/symmath/core/expression.hpp:1170` | 1 | `/**` Retorna a própria expressão sem construir novo nó. |
@@ -510,7 +520,7 @@
 | `symmath::operator<<` (std::ostream& · 2 param) | `include/symmath/core/expression.hpp:1489` | 1 | `/**` Imprime a expressão via o formatador único, em dump prefixado estável. |
 | `symmath::operator<<` (std::ostream& · 2 param) | `include/symmath/core/format.hpp:81` | 1 | `/**` Imprime uma expressão via o formatador único. |
 | `symmath::operator<<` (std::ostream& · 2 param) | `include/symmath/core/integer.hpp:448` | 1 | `/**` Imprime o inteiro decimal em um stream. |
-| `symmath::operator<<` (std::ostream& · 2 param) | `include/symmath/core/rational_value.hpp:174` | 1 | `/**` Imprime o racional como inteiro ou fração. |
+| `symmath::operator<<` (std::ostream& · 2 param) | `include/symmath/core/rational_value.hpp:227` | 1 | `/**` Imprime o racional como inteiro ou fração. |
 | `symmath::operator==` (bool · 2 param) | `include/symmath/core/expression.hpp:406` | 4 | `/**` Testa identidade de handle por ponteiro armazenado. |
 | `symmath::operator==` (bool · 2 param) | `include/symmath/core/expression.hpp:425` | 2 | `/**` Testa se o handle não é nulo. |
 | `symmath::operator^` (Expression · 2 param) | `include/symmath/core/expression.hpp:1206` | 1 | `/**` Cria um nó Pow com base e expoente dados. |
@@ -518,19 +528,21 @@
 | `symmath::operator^` (Expression · 2 param) | `include/symmath/core/expression.hpp:1280` | 1 | `/**` Cria uma potência entre um long long e uma expressão. |
 | `symmath::operator\|` (NodeProperty · 2 param) | `include/symmath/core/node/node_properties.hpp:37` | 4 | ↪ doc na declaração (header) |
 | `symmath::order_result_name` (const char* · 1 param) | `include/symmath/core/equivalence.hpp:69` | 1 | `/**` Retorna o nome diagnóstico de um OrderResult. |
-| `symmath::periodic` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:263` | 1 | `/**` Cria a hipótese de periodicidade para uma função abstrata. |
+| `symmath::periodic` (Result<Assumption> · 2 param) | `include/symmath/core/assumptions.hpp:290` | 1 | `/**` Cria a hipótese de periodicidade para uma função abstrata. |
 | `symmath::pi` (Expression · 0 param) | `include/symmath/core/constants.hpp:16` | 1 | `/**` Retorna o nó Constant "pi". |
 | `symmath::piecewise` (Expression · 2 param) | `include/symmath/core/expression.hpp:1027` | 2 | `/**` Cria um nó Piecewise com pares condição/valor e valor padrão opcional. |
 | `symmath::position` (Index · 1 param) | `include/symmath/core/index.hpp:54` | 4 | `/**` Cria um índice pela posição n-ésima, base 1. |
-| `symmath::positive` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:239` | 1 | `/**` Cria a hipótese de que x é positivo. |
+| `symmath::positive` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:254` | 1 | `/**` Cria a hipótese de que x é positivo. |
 | `symmath::positive_infinity` (Expression · 0 param) | `include/symmath/core/expression.hpp:878` | 1 | `/**` Cria um nó Extended de infinito positivo. |
 | `symmath::pow` (Expression · 2 param) | `include/symmath/core/expression.hpp:1213` | 1 | `/**` Cria um nó Pow com base e expoente dados. |
 | `symmath::pow` (Expression · 2 param) | `include/symmath/core/expression.hpp:1219` | 1 | `/**` Cria um nó Pow com expoente inteiro pequeno. |
-| `symmath::predicate_kind_name` (const char* · 1 param) | `include/symmath/core/assumptions.hpp:50` | 1 | `/**` Retorna o nome diagnóstico de um PredicateKind. |
+| `symmath::predicate_kind_name` (const char* · 1 param) | `include/symmath/core/assumptions.hpp:58` | 1 | `/**` Retorna o nome diagnóstico de um PredicateKind. |
 | `symmath::proof_origin_name` (const char* · 1 param) | `include/symmath/core/proof_origin.hpp:48` | 1 | `/**` Retorna o literal canônico ASCII da origem de validação. |
+| `symmath::property_name` (const char* · 1 param) | `include/symmath/core/assumptions.hpp:405` | 1 | `/**` * @details Nome diagnostico de uma Property; "?" fora do enum. |
+| `symmath::prove` (TruthValue · 3 param) | `include/symmath/core/assumptions.hpp:402` | 2 | `/**` Prova (ou refuta) uma propriedade de `expr` sob `assumptions`. |
 | `symmath::rational` (Expression · 2 param) | `include/symmath/core/expression.hpp:766` | 1 | `/**` Cria um nó Rational exato normalizado. |
 | `symmath::rational` (Expression · 2 param) | `include/symmath/core/expression.hpp:778` | 1 | `/**` Cria um nó Rational exato a partir de numerador e denominador arbitrários. |
-| `symmath::real` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:219` | 1 | `/**` Cria a hipótese de que x é real. |
+| `symmath::real` (Assumption · 1 param) | `include/symmath/core/assumptions.hpp:234` | 1 | `/**` Cria a hipótese de que x é real. |
 | `symmath::rebuild` (Expression · 2 param) | `include/symmath/core/expression.hpp:873` | 1 | `/**` Constrói um nó novo a partir de head e argumentos. |
 | `symmath::recognize_rational` (RationalRecognition · 3 param) | `include/symmath/core/numeric_facade.hpp:196` | 2 | `/**` Reconhece o melhor representante racional de um valor dentro de tolerância. |
 | `symmath::reject` ([[noreturn]] void · 1 param) | `include/symmath/core/trap.hpp:26` | 1 | `/**` Reporta entrada inválida e encerra sem retornar. |
@@ -545,6 +557,7 @@
 | `symmath::set_machine_precision` (void · 1 param) | `include/symmath/core/machine_precision.hpp:61` | 1 | `/**` Define a configuração global de precisão. |
 | `symmath::si` (Expression · 1 param) | `include/symmath/core/expression.hpp:1334` | 1 | `/**` Constrói o nó Fn si sem avaliar. |
 | `symmath::sign` (Expression · 1 param) | `include/symmath/core/expression.hpp:1404` | 1 | `/**` Constrói o nó Fn sign sem avaliar. |
+| `symmath::simplify_conditions` (SimplifiedConditions · 1 param) | `include/symmath/core/assumptions.hpp:380` | 1 | `/**` Simplifica uma coleção de hipóteses de publicação preservando domínio. |
 | `symmath::sin` (Expression · 1 param) | `include/symmath/core/expression.hpp:1286` | 1 | `/**` Constrói o nó Fn sin sem avaliar. |
 | `symmath::sinh` (Expression · 1 param) | `include/symmath/core/expression.hpp:1354` | 1 | `/**` Constrói o nó Fn sinh sem avaliar. |
 | `symmath::span` (Index · 2 param) | `include/symmath/core/index.hpp:79` | 3 | `/**` Cria um índice de intervalo inclusivo. |
@@ -556,31 +569,33 @@
 | `symmath::symbol_of` (Identifier · 1 param) | `include/symmath/core/symbol.hpp:27` | 1 | `/**` Retorna a identidade do símbolo. |
 | `symmath::tan` (Expression · 1 param) | `include/symmath/core/expression.hpp:1296` | 1 | `/**` Constrói o nó Fn tan sem avaliar. |
 | `symmath::tanh` (Expression · 1 param) | `include/symmath/core/expression.hpp:1364` | 1 | `/**` Constrói o nó Fn tanh sem avaliar. |
+| `symmath::validate_formula` (ValidityResult · 2 param) | `include/symmath/core/logic.hpp:78` | 2 | `//` Valida uma fórmula proposicional por enumeração exaustiva de |
 | `symmath::value_of` ([[nodiscard]] inline const T& · 1 param) | `include/symmath/core/error.hpp:90` | 5 | `/**` Extrai o valor de um Result de sucesso. |
 | `symmath::with_penalty` (ComplexityFunction · 2 param) | `include/symmath/core/complexity.hpp:35` | 2 | `/**` Combina um critério base com uma penalidade aditiva. |
 
-## Internal (504)
+## Internal (534)
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
-| `Assumptions::Assumptions` (— · 1 param) | `src/core/assumptions.cpp:364` | 1 | `//`  |
-| `Assumptions::Assumptions` (— · 1 param) | `src/core/assumptions.cpp:366` | 1 | ⚠️ **sem doc** |
-| `Assumptions::has_complex` (bool · 1 param) | `src/core/assumptions.cpp:163` | 8 | `//` [C-F05] Reticulado sound: Integer ⇒ Real ⇒ Complex; Positive ⇒ Real; x<0 ⇒ Real. |
-| `Assumptions::has_decreasing` (bool · 1 param) | `src/core/assumptions.cpp:142` | 4 | ⚠️ **sem doc** |
-| `Assumptions::has_equal` (bool · 2 param) | `src/core/assumptions.cpp:186` | 6 | ⚠️ **sem doc** |
-| `Assumptions::has_even` (bool · 1 param) | `src/core/assumptions.cpp:120` | 4 | ⚠️ **sem doc** |
-| `Assumptions::has_function_of` (bool · 2 param) | `src/core/assumptions.cpp:150` | 9 | `//` [DIFF-OP] Canal de dependência DECLARADA ('y=function(x)' da ponte sessão→lib cai aqui via |
-| `Assumptions::has_imaginary` (bool · 1 param) | `src/core/assumptions.cpp:172` | 10 | ⚠️ **sem doc** |
-| `Assumptions::has_increasing` (bool · 1 param) | `src/core/assumptions.cpp:137` | 4 | ⚠️ **sem doc** |
-| `Assumptions::has_injective` (bool · 1 param) | `src/core/assumptions.cpp:132` | 4 | `//` [DEC-33 O1] Consultas no MESMO padrão de has_even/has_odd (matching por token fn_identity ou |
-| `Assumptions::has_integer` (bool · 1 param) | `src/core/assumptions.cpp:54` | 5 | ⚠️ **sem doc** |
-| `Assumptions::has_negative` (bool · 1 param) | `src/core/assumptions.cpp:73` | 12 | ⚠️ **sem doc** |
-| `Assumptions::has_nonzero` (bool · 1 param) | `src/core/assumptions.cpp:86` | 8 | ⚠️ **sem doc** |
-| `Assumptions::has_odd` (bool · 1 param) | `src/core/assumptions.cpp:125` | 4 | ⚠️ **sem doc** |
-| `Assumptions::has_positive` (bool · 1 param) | `src/core/assumptions.cpp:63` | 9 | `//` COR-07: inferencia Sound e trivial embutida na consulta — greater(x, c) com c racional |
-| `Assumptions::has_real` (bool · 1 param) | `src/core/assumptions.cpp:45` | 8 | ⚠️ **sem doc** |
-| `Assumptions::implies_positive` (bool · 1 param) | `src/core/assumptions.cpp:184` | 1 | `//` Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07. |
-| `Assumptions::with` (Assumptions · 1 param) | `src/core/assumptions.cpp:39` | 5 | ⚠️ **sem doc** |
+| `Assumptions::Assumptions` (— · 1 param) | `src/core/assumptions.cpp:1125` | 1 | `//`  |
+| `Assumptions::Assumptions` (— · 1 param) | `src/core/assumptions.cpp:1127` | 1 | ⚠️ **sem doc** |
+| `Assumptions::has_complex` (bool · 1 param) | `src/core/assumptions.cpp:185` | 8 | `//` [C-F05] Reticulado sound: Integer ⇒ Real ⇒ Complex; Positive ⇒ Real; x<0 ⇒ Real. |
+| `Assumptions::has_decreasing` (bool · 1 param) | `src/core/assumptions.cpp:164` | 4 | ⚠️ **sem doc** |
+| `Assumptions::has_equal` (bool · 2 param) | `src/core/assumptions.cpp:744` | 6 | ⚠️ **sem doc** |
+| `Assumptions::has_even` (bool · 1 param) | `src/core/assumptions.cpp:142` | 4 | ⚠️ **sem doc** |
+| `Assumptions::has_function_of` (bool · 2 param) | `src/core/assumptions.cpp:172` | 9 | `//` [DIFF-OP] Canal de dependência DECLARADA ('y=function(x)' da ponte sessão→lib cai aqui via |
+| `Assumptions::has_imaginary` (bool · 1 param) | `src/core/assumptions.cpp:194` | 10 | ⚠️ **sem doc** |
+| `Assumptions::has_increasing` (bool · 1 param) | `src/core/assumptions.cpp:159` | 4 | ⚠️ **sem doc** |
+| `Assumptions::has_injective` (bool · 1 param) | `src/core/assumptions.cpp:154` | 4 | `//` [DEC-33 O1] Consultas no MESMO padrão de has_even/has_odd (matching por token fn_identity ou |
+| `Assumptions::has_integer` (bool · 1 param) | `src/core/assumptions.cpp:61` | 5 | ⚠️ **sem doc** |
+| `Assumptions::has_negative` (bool · 1 param) | `src/core/assumptions.cpp:80` | 15 | ⚠️ **sem doc** |
+| `Assumptions::has_nonnegative` (bool · 1 param) | `src/core/assumptions.cpp:96` | 11 | ⚠️ **sem doc** |
+| `Assumptions::has_nonzero` (bool · 1 param) | `src/core/assumptions.cpp:108` | 8 | ⚠️ **sem doc** |
+| `Assumptions::has_odd` (bool · 1 param) | `src/core/assumptions.cpp:147` | 4 | ⚠️ **sem doc** |
+| `Assumptions::has_positive` (bool · 1 param) | `src/core/assumptions.cpp:70` | 9 | `//` COR-07: inferencia Sound e trivial embutida na consulta — greater(x, c) com c racional |
+| `Assumptions::has_real` (bool · 1 param) | `src/core/assumptions.cpp:52` | 8 | ⚠️ **sem doc** |
+| `Assumptions::implies_positive` (bool · 1 param) | `src/core/assumptions.cpp:206` | 1 | `//` Sem motor generalizado: apenas declaracao direta + a unica regra sound de COR-07. |
+| `Assumptions::with` (Assumptions · 1 param) | `src/core/assumptions.cpp:46` | 5 | ⚠️ **sem doc** |
 | `Expression::Expression` (— · 1 param) | `src/core/expression.cpp:738` | 1 | `//` [ROM-01 C] Construtor NodePtr fora de linha. |
 | `Expression::Expression` (— · 1 param) | `src/core/expression.cpp:739` | 1 | ⚠️ **sem doc** |
 | `Expression::Expression` (— · 1 param) | `src/core/expression.cpp:740` | 1 | ⚠️ **sem doc** |
@@ -677,17 +692,17 @@
 | `NumericValue::rational` (NumericValue · 1 param) | `src/core/numeric_core.cpp:52` | 1 | ⚠️ **sem doc** |
 | `NumericValue::to_double` (std::optional<double> · 0 param) | `src/core/numeric_core.cpp:81` | 4 | `//` Rational→double: dono ÚNICO é num_detail::rational_to_double (num_detail.cpp) — |
 | `NumericValue::to_rational` (std::optional<Rational> · 0 param) | `src/core/numeric_core.cpp:71` | 5 | ⚠️ **sem doc** |
-| `Rational::Rational` (— · 1 param) | `src/core/rational_value.cpp:12` | 1 | ⚠️ **sem doc** |
-| `Rational::Rational` (— · 1 param) | `src/core/rational_value.cpp:13` | 1 | ⚠️ **sem doc** |
-| `Rational::Rational` (— · 2 param) | `src/core/rational_value.cpp:41` | 17 | ⚠️ **sem doc** |
-| `Rational::denominator` (const Integer& · 0 param) | `src/core/rational_value.cpp:80` | 1 | ⚠️ **sem doc** |
-| `Rational::is_integer` (bool · 0 param) | `src/core/rational_value.cpp:26` | 1 | ⚠️ **sem doc** |
-| `Rational::is_negative` (bool · 0 param) | `src/core/rational_value.cpp:25` | 1 | ⚠️ **sem doc** |
-| `Rational::is_one` (bool · 0 param) | `src/core/rational_value.cpp:22` | 3 | ⚠️ **sem doc** |
-| `Rational::is_zero` (bool · 0 param) | `src/core/rational_value.cpp:21` | 1 | ⚠️ **sem doc** |
-| `Rational::numerator` (const Integer& · 0 param) | `src/core/rational_value.cpp:78` | 1 | ⚠️ **sem doc** |
-| `Rational::sign` (int · 0 param) | `src/core/rational_value.cpp:27` | 1 | ⚠️ **sem doc** |
-| `Rational::~Rational` (— · 0 param) | `src/core/rational_value.cpp:11` | 1 | `//` [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho. |
+| `Rational::Rational` (— · 1 param) | `src/core/rational_value.cpp:14` | 1 | ⚠️ **sem doc** |
+| `Rational::Rational` (— · 1 param) | `src/core/rational_value.cpp:15` | 1 | ⚠️ **sem doc** |
+| `Rational::Rational` (— · 2 param) | `src/core/rational_value.cpp:43` | 17 | ⚠️ **sem doc** |
+| `Rational::denominator` (const Integer& · 0 param) | `src/core/rational_value.cpp:115` | 1 | ⚠️ **sem doc** |
+| `Rational::is_integer` (bool · 0 param) | `src/core/rational_value.cpp:28` | 1 | ⚠️ **sem doc** |
+| `Rational::is_negative` (bool · 0 param) | `src/core/rational_value.cpp:27` | 1 | ⚠️ **sem doc** |
+| `Rational::is_one` (bool · 0 param) | `src/core/rational_value.cpp:24` | 3 | ⚠️ **sem doc** |
+| `Rational::is_zero` (bool · 0 param) | `src/core/rational_value.cpp:23` | 1 | ⚠️ **sem doc** |
+| `Rational::numerator` (const Integer& · 0 param) | `src/core/rational_value.cpp:113` | 1 | ⚠️ **sem doc** |
+| `Rational::sign` (int · 0 param) | `src/core/rational_value.cpp:29` | 1 | ⚠️ **sem doc** |
+| `Rational::~Rational` (— · 0 param) | `src/core/rational_value.cpp:13` | 1 | `//` [ROM-01] Definicoes fora de linha dos membros especiais declarados no cabecalho. |
 | `RationalInterval::add` (RationalInterval · 1 param) | `src/core/interval.cpp:49` | 8 | ⚠️ **sem doc** |
 | `RationalInterval::build` (std::optional<RationalInterval> · 2 param) | `src/core/interval.cpp:39` | 7 | ⚠️ **sem doc** |
 | `RationalInterval::contains` (bool · 1 param) | `src/core/interval.cpp:150` | 3 | ⚠️ **sem doc** |
@@ -704,16 +719,16 @@
 | `SymbolAttributes::has` (bool · 1 param) | `src/core/attributes.cpp:24` | 3 | ⚠️ **sem doc** |
 | `SymbolAttributes::with` (SymbolAttributes · 1 param) | `src/core/attributes.cpp:28` | 6 | ⚠️ **sem doc** |
 | `SymbolAttributes::without` (SymbolAttributes · 1 param) | `src/core/attributes.cpp:35` | 7 | ⚠️ **sem doc** |
-| `std::denominator` ((std::hash<symmath::Integer>{}(value. · 0 param) | `src/core/rational_value.cpp:92` | 1 | ⚠️ **sem doc** |
+| `std::denominator` ((std::hash<symmath::Integer>{}(value. · 0 param) | `src/core/rational_value.cpp:127` | 1 | ⚠️ **sem doc** |
 | `std::origin` (static_cast<std::size_t>(static_cast<int>(id. · 0 param) | `src/core/identifier.cpp:60` | 1 | ⚠️ **sem doc** |
 | `symmath::DescriptorStore::DescriptorStore` (— · 0 param) | `src/core/node/node_descriptor.cpp:24` | 14 | ⚠️ **sem doc** |
 | `symmath::Parser::consume` (bool · 1 param) | `src/core/serialization.cpp:185` | 8 | ⚠️ **sem doc** |
 | `symmath::Parser::read_token` (std::string_view · 0 param) | `src/core/serialization.cpp:193` | 8 | ⚠️ **sem doc** |
 | `symmath::Parser::skip_ws` (void · 0 param) | `src/core/serialization.cpp:182` | 3 | ⚠️ **sem doc** |
-| `symmath::abstract_function` (Expression · 1 param) | `src/core/nodes.cpp:164` | 1 | `//` Fábrica aditiva da Fase 1 "funções abstratas": o assento é o MESMO nó Fn + fn_identity, |
+| `symmath::abstract_function` (Expression · 1 param) | `src/core/nodes.cpp:167` | 1 | `//` Fábrica aditiva da Fase 1 "funções abstratas": o assento é o MESMO nó Fn + fn_identity, |
 | `symmath::add` (Expression · 1 param) | `src/core/expression.cpp:959` | 3 | ↪ doc na declaração (header) |
 | `symmath::add_magnitude` (Limbs · 2 param) | `src/core/integer.cpp:208` | 12 | `/**` Soma duas magnitudes sem sinal. |
-| `symmath::affine_add_root` (std::optional<std::pair<Expression, Rational>> · 1 param) | `src/core/format.cpp:648` | 49 | `/**` Extrai símbolo e raiz de um Add afim a*s + b. |
+| `symmath::affine_add_root` (std::optional<std::pair<Expression, Rational>> · 1 param) | `src/core/format.cpp:708` | 49 | `/**` Extrai símbolo e raiz de um Add afim a*s + b. |
 | `symmath::algebraic_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:41` | 19 | ⚠️ **sem doc** |
 | `symmath::all_node_descriptors` (std::vector<const NodeDescriptor*> · 0 param) | `src/core/node/node_descriptor.cpp:54` | 6 | ↪ doc na declaração (header) |
 | `symmath::alpha_equivalent` (bool · 2 param) | `src/core/equivalence.cpp:904` | 3 | ↪ doc na declaração (header) |
@@ -723,9 +738,9 @@
 | `symmath::append_node` (void · 2 param) | `src/core/serialization.cpp:164` | 14 | ⚠️ **sem doc** |
 | `symmath::append_payload` (void · 2 param) | `src/core/serialization.cpp:47` | 116 | ⚠️ **sem doc** |
 | `symmath::apply_function` (Expression · 2 param) | `src/core/expression.cpp:946` | 7 | ↪ doc na declaração (header) |
-| `symmath::apply_to_args` (Expression · 2 param) | `src/core/nodes.cpp:195` | 5 | ↪ doc na declaração (header) |
+| `symmath::apply_to_args` (Expression · 2 param) | `src/core/nodes.cpp:198` | 5 | ↪ doc na declaração (header) |
 | `symmath::approximate` (Expression · 1 param) | `src/core/expression.cpp:852` | 7 | ↪ doc na declaração (header) |
-| `symmath::assumptions` (Assumptions · 1 param) | `src/core/assumptions.cpp:351` | 1 | ↪ doc na declaração (header) |
+| `symmath::assumptions` (Assumptions · 1 param) | `src/core/assumptions.cpp:911` | 1 | ↪ doc na declaração (header) |
 | `symmath::atomic_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:29` | 11 | ⚠️ **sem doc** |
 | `symmath::attribute_name` (const char* · 1 param) | `src/core/attributes.cpp:8` | 15 | ↪ doc na declaração (header) |
 | `symmath::attributes` (SymbolAttributes · 1 param) | `src/core/attributes.cpp:43` | 3 | ↪ doc na declaração (header) |
@@ -735,14 +750,15 @@
 | `symmath::bessel_j` (Expression · 2 param) | `src/core/expression.cpp:1016` | 3 | ↪ doc na declaração (header) |
 | `symmath::bessel_y` (Expression · 2 param) | `src/core/expression.cpp:1020` | 3 | ↪ doc na declaração (header) |
 | `symmath::beta` (Expression · 2 param) | `src/core/expression.cpp:1014` | 1 | ↪ doc na declaração (header) |
-| `symmath::bool_value_of` (bool · 1 param) | `src/core/nodes.cpp:290` | 3 | ↪ doc na declaração (header) |
-| `symmath::boolean_literal` (Expression · 1 param) | `src/core/nodes.cpp:280` | 5 | ↪ doc na declaração (header) |
+| `symmath::bool_value_of` (bool · 1 param) | `src/core/nodes.cpp:293` | 3 | ↪ doc na declaração (header) |
+| `symmath::boolean_literal` (Expression · 1 param) | `src/core/nodes.cpp:283` | 5 | ↪ doc na declaração (header) |
 | `symmath::build_add` (Expression · 1 param) | `src/core/expression.cpp:768` | 3 | `/**` Constrói um nó Add a partir de um vetor de termos. |
 | `symmath::build_mul` (Expression · 1 param) | `src/core/expression.cpp:777` | 3 | `/**` Constrói um nó Mul a partir de um vetor de fatores. |
 | `symmath::build_nary` (Expression · 5 param) | `src/core/expression.cpp:755` | 7 | `/**` Constrói um nó n-ário a partir de operandos, sem reter ponteiros do chamador. |
 | `symmath::calculus_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:104` | 18 | ⚠️ **sem doc** |
 | `symmath::catalog_fn_names` (std::vector<std::string_view> · 0 param) | `src/core/expression.cpp:178` | 8 | ↪ doc na declaração (header) |
-| `symmath::collect_nonzero_roots` (std::optional<std::pair<Expression, std::vector<Rational>>> · 2 param) | `src/core/format.cpp:706` | 113 | `/**` Coleta raízes não nulas de um sujeito afim no mesmo símbolo, fatorando quando permitido. |
+| `symmath::collect_logic_atoms` (bool · 2 param) | `src/core/nodes.cpp:307` | 28 | `//` Coleta os átomos Relation distintos em ordem de primeira aparição. |
+| `symmath::collect_nonzero_roots` (std::optional<std::pair<Expression, std::vector<Rational>>> · 2 param) | `src/core/format.cpp:766` | 113 | `/**` Coleta raízes não nulas de um sujeito afim no mesmo símbolo, fatorando quando permitido. |
 | `symmath::compare_double` (int · 2 param) | `src/core/equivalence.cpp:315` | 17 | `/**` Compara doubles de forma total, com NaN depois dos finitos. |
 | `symmath::compare_identifier` (int · 2 param) | `src/core/equivalence.cpp:339` | 9 | `/**` Compara identificadores por texto e, em empate, por procedência. |
 | `symmath::compare_magnitude` (int · 2 param) | `src/core/integer.cpp:194` | 7 | `/**` Compara duas magnitudes sem sinal. |
@@ -751,58 +767,65 @@
 | `symmath::compare_rational` (int · 2 param) | `src/core/equivalence.cpp:30` | 5 | `/**` Compara dois racionais exatamente. |
 | `symmath::compare_values` (OrderResult · 2 param) | `src/core/equivalence.cpp:277` | 19 | ↪ doc na declaração (header) |
 | `symmath::complex_imaginary_part` (std::optional<Expression> · 1 param) | `src/core/expression.cpp:884` | 4 | ↪ doc na declaração (header) |
-| `symmath::complex_infinity` (Expression · 0 param) | `src/core/nodes.cpp:102` | 1 | ↪ doc na declaração (header) |
+| `symmath::complex_infinity` (Expression · 0 param) | `src/core/nodes.cpp:105` | 1 | ↪ doc na declaração (header) |
 | `symmath::complex_number` (Expression · 2 param) | `src/core/expression.cpp:869` | 5 | ↪ doc na declaração (header) |
 | `symmath::complex_real_part` (std::optional<Expression> · 1 param) | `src/core/expression.cpp:879` | 4 | ↪ doc na declaração (header) |
-| `symmath::cond_and` (Expression · 1 param) | `src/core/nodes.cpp:251` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_equal` (Expression · 2 param) | `src/core/nodes.cpp:226` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_geq` (Expression · 2 param) | `src/core/nodes.cpp:243` | 3 | `//` [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<=' como portadores em AST. |
-| `symmath::cond_greater` (Expression · 2 param) | `src/core/nodes.cpp:238` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_leq` (Expression · 2 param) | `src/core/nodes.cpp:247` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_less` (Expression · 2 param) | `src/core/nodes.cpp:234` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_not` (Expression · 1 param) | `src/core/nodes.cpp:259` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_not_equal` (Expression · 2 param) | `src/core/nodes.cpp:230` | 3 | ↪ doc na declaração (header) |
-| `symmath::cond_or` (Expression · 1 param) | `src/core/nodes.cpp:255` | 3 | ↪ doc na declaração (header) |
-| `symmath::condition_policy_name` (const char* · 1 param) | `src/core/assumptions.cpp:353` | 9 | ↪ doc na declaração (header) |
-| `symmath::conjunction` (Assumptions · 2 param) | `src/core/assumptions.cpp:193` | 5 | ↪ doc na declaração (header) |
+| `symmath::cond_and` (Expression · 1 param) | `src/core/nodes.cpp:254` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_equal` (Expression · 2 param) | `src/core/nodes.cpp:229` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_geq` (Expression · 2 param) | `src/core/nodes.cpp:246` | 3 | `//` [DESIG-FASE1/spec §1] Relacionais NÃO-ESTRITOS: '>=' e '<=' como portadores em AST. |
+| `symmath::cond_greater` (Expression · 2 param) | `src/core/nodes.cpp:241` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_implies` (Expression · 2 param) | `src/core/nodes.cpp:297` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_leq` (Expression · 2 param) | `src/core/nodes.cpp:250` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_less` (Expression · 2 param) | `src/core/nodes.cpp:237` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_not` (Expression · 1 param) | `src/core/nodes.cpp:262` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_not_equal` (Expression · 2 param) | `src/core/nodes.cpp:233` | 3 | ↪ doc na declaração (header) |
+| `symmath::cond_or` (Expression · 1 param) | `src/core/nodes.cpp:258` | 3 | ↪ doc na declaração (header) |
+| `symmath::condition_policy_name` (const char* · 1 param) | `src/core/assumptions.cpp:913` | 9 | ↪ doc na declaração (header) |
+| `symmath::conjunction` (Assumptions · 2 param) | `src/core/assumptions.cpp:751` | 5 | ↪ doc na declaração (header) |
 | `symmath::constant` (Expression · 1 param) | `src/core/expression.cpp:846` | 5 | ↪ doc na declaração (header) |
 | `symmath::contains_zero_pow_zero` (bool · 1 param) | `src/core/equivalence.cpp:239` | 10 | ⚠️ **sem doc** |
-| `symmath::copy_if_fits` (std::size_t · 3 param) | `src/core/format.cpp:857` | 8 | `/**` Copia texto para um buffer somente quando cabe inteiro, com terminador. |
+| `symmath::copy_if_fits` (std::size_t · 3 param) | `src/core/format.cpp:917` | 8 | `/**` Copia texto para um buffer somente quando cabe inteiro, com terminador. |
 | `symmath::coth` (Expression · 1 param) | `src/core/expression.cpp:1033` | 3 | ↪ doc na declaração (header) |
 | `symmath::count_nodes` (std::size_t · 1 param) | `src/core/expression.cpp:1160` | 6 | ↪ doc na declaração (header) |
 | `symmath::csc` (Expression · 1 param) | `src/core/expression.cpp:1030` | 1 | ↪ doc na declaração (header) |
 | `symmath::csch` (Expression · 1 param) | `src/core/expression.cpp:1032` | 1 | ↪ doc na declaração (header) |
-| `symmath::custom_function` (Expression · 2 param) | `src/core/nodes.cpp:148` | 7 | `//` Portão de '#' (F11): quem chega aqui já passou pela validação do Identifier — texto User |
-| `symmath::custom_function_name` (Identifier · 1 param) | `src/core/nodes.cpp:166` | 4 | ↪ doc na declaração (header) |
-| `symmath::decreasing_on` (Result<Assumption> · 3 param) | `src/core/assumptions.cpp:289` | 3 | ↪ doc na declaração (header) |
-| `symmath::derivative_term` (Expression · 2 param) | `src/core/nodes.cpp:70` | 15 | ↪ doc na declaração (header) |
+| `symmath::custom_function` (Expression · 2 param) | `src/core/nodes.cpp:151` | 7 | `//` Portão de '#' (F11): quem chega aqui já passou pela validação do Identifier — texto User |
+| `symmath::custom_function_name` (Identifier · 1 param) | `src/core/nodes.cpp:169` | 4 | ↪ doc na declaração (header) |
+| `symmath::decreasing_on` (Result<Assumption> · 3 param) | `src/core/assumptions.cpp:849` | 3 | ↪ doc na declaração (header) |
+| `symmath::derivative_term` (Expression · 2 param) | `src/core/nodes.cpp:73` | 15 | ↪ doc na declaração (header) |
 | `symmath::derive_decimal_digits` (std::size_t · 1 param) | `src/core/machine_precision.cpp:44` | 4 | `/**` Deriva os dígitos decimais distinguíveis a partir da mantissa. |
 | `symmath::derived_kind` (NumericKind · 1 param) | `src/core/numeric_core.cpp:62` | 5 | `/**` Deriva a espécie a partir do armazenamento variant. |
 | `symmath::describe` (const NodeDescriptor* · 1 param) | `src/core/node/node_descriptor.cpp:47` | 6 | ↪ doc na declaração (header) |
 | `symmath::deserialize_expression` (std::optional<Expression> · 1 param) | `src/core/serialization.cpp:477` | 8 | ↪ doc na declaração (header) |
 | `symmath::dump` (void · 2 param) | `src/core/format.cpp:35` | 1 | ⚠️ **sem doc** |
-| `symmath::dump` (void · 2 param) | `src/core/format.cpp:290` | 219 | `/**` Imprime uma expressão como dump prefixado estável. |
+| `symmath::dump` (void · 2 param) | `src/core/format.cpp:344` | 221 | `/**` Imprime uma expressão como dump prefixado estável. |
 | `symmath::dump_arguments` (void · 2 param) | `src/core/format.cpp:34` | 1 | ⚠️ **sem doc** |
-| `symmath::dump_arguments` (void · 2 param) | `src/core/format.cpp:515` | 7 | `/**` Imprime somente os operandos e o fechamento, assumindo rótulo já escrito. |
-| `symmath::dump_assumption_args` (void · 2 param) | `src/core/format.cpp:575` | 32 | `/**` Imprime os argumentos de uma hipótese conforme sua espécie. |
-| `symmath::dump_complex_node` (void · 2 param) | `src/core/format.cpp:101` | 182 | `/**` Imprime um nó Complex em notação matemática legível. |
-| `symmath::dump_parenthesized_mul` (void · 2 param) | `src/core/format.cpp:85` | 9 | `/**` Imprime um Mul parentizado para leitura textual. |
-| `symmath::dump_scoped_fn_predicate` (void · 2 param) | `src/core/format.cpp:560` | 9 | `/**` Imprime o sujeito e o escopo de um predicado de função. |
-| `symmath::dump_two_operand_call` (void · 2 param) | `src/core/format.cpp:57` | 15 | `/**` Imprime chamadas de dois operandos como rótulo(a, b). |
-| `symmath::equal` (Assumption · 2 param) | `src/core/assumptions.cpp:343` | 7 | ↪ doc na declaração (header) |
+| `symmath::dump_arguments` (void · 2 param) | `src/core/format.cpp:571` | 7 | `/**` Imprime somente os operandos e o fechamento, assumindo rótulo já escrito. |
+| `symmath::dump_assumption_args` (void · 2 param) | `src/core/format.cpp:633` | 34 | `/**` Imprime os argumentos de uma hipótese conforme sua espécie. |
+| `symmath::dump_complex_node` (void · 2 param) | `src/core/format.cpp:155` | 182 | `/**` Imprime um nó Complex em notação matemática legível. |
+| `symmath::dump_name` (void · 2 param) | `src/core/format.cpp:70` | 26 | ⚠️ **sem doc** |
+| `symmath::dump_parenthesized_mul` (void · 2 param) | `src/core/format.cpp:139` | 9 | `/**` Imprime um Mul parentizado para leitura textual. |
+| `symmath::dump_scoped_fn_predicate` (void · 2 param) | `src/core/format.cpp:618` | 9 | `/**` Imprime o sujeito e o escopo de um predicado de função. |
+| `symmath::dump_two_operand_call` (void · 2 param) | `src/core/format.cpp:111` | 15 | `/**` Imprime chamadas de dois operandos como rótulo(a, b). |
+| `symmath::equal` (Assumption · 2 param) | `src/core/assumptions.cpp:903` | 7 | ↪ doc na declaração (header) |
 | `symmath::equivalent` (bool · 2 param) | `src/core/equivalence.cpp:229` | 3 | ↪ doc na declaração (header) |
 | `symmath::equivalent` (bool · 3 param) | `src/core/equivalence.cpp:233` | 3 | ↪ doc na declaração (header) |
 | `symmath::equivalent` (bool · 3 param) | `src/core/equivalence.cpp:251` | 25 | ↪ doc na declaração (header) |
 | `symmath::estimate_footprint` (std::size_t · 1 param) | `src/core/complexity.cpp:74` | 98 | ↪ doc na declaração (header) |
+| `symmath::eval_logic_formula` (bool · 3 param) | `src/core/nodes.cpp:336` | 23 | ⚠️ **sem doc** |
 | `symmath::evaluate_cost` (long long · 2 param) | `src/core/complexity.cpp:34` | 3 | ↪ doc na declaração (header) |
 | `symmath::evaluation_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:76` | 13 | ⚠️ **sem doc** |
-| `symmath::even` (Result<Assumption> · 1 param) | `src/core/assumptions.cpp:238` | 1 | ↪ doc na declaração (header) |
+| `symmath::even` (Result<Assumption> · 1 param) | `src/core/assumptions.cpp:798` | 1 | ↪ doc na declaração (header) |
+| `symmath::exact_sqrt_refusal_name` (const char* · 1 param) | `src/core/rational_value.cpp:70` | 8 | `//` [L-EXACT-SQRT] Face pública: delega à implementação única interna. A classificação |
+| `symmath::exact_sqrt_report` (ExactSqrtResult · 1 param) | `src/core/rational_value.cpp:79` | 15 | ↪ doc na declaração (header) |
+| `symmath::exact_sqrt_report` (ExactSqrtResult · 1 param) | `src/core/rational_value.cpp:95` | 1 | ↪ doc na declaração (header) |
+| `symmath::expand_item` (ItemRewrite · 1 param) | `src/core/assumptions.cpp:960` | 81 | `//` Reescreve UM item; recursão apenas sobre sujeitos estritamente menores |
 | `symmath::expr_equal` (bool · 2 param) | `src/core/expression.cpp:1056` | 103 | ↪ doc na declaração (header) |
 | `symmath::expression_from_numeric` (std::optional<Expression> · 1 param) | `src/core/numeric_core.cpp:294` | 13 | ↪ doc na declaração (header) |
 | `symmath::expression_hash` (std::size_t · 1 param) | `src/core/equivalence.cpp:626` | 1 | ↪ doc na declaração (header) |
 | `symmath::expression_head` (NodeIdentity · 1 param) | `src/core/expression.cpp:954` | 4 | ↪ doc na declaração (header) |
 | `symmath::extended_kind_name` (const char* · 1 param) | `src/core/expression.cpp:129` | 9 | ↪ doc na declaração (header) |
-| `symmath::extended_kind_of` (ExtendedKind · 1 param) | `src/core/nodes.cpp:109` | 4 | ↪ doc na declaração (header) |
+| `symmath::extended_kind_of` (ExtendedKind · 1 param) | `src/core/nodes.cpp:112` | 4 | ↪ doc na declaração (header) |
 | `symmath::failure_family_name` (const char* · 1 param) | `src/core/failure_matrix.cpp:54` | 5 | ↪ doc na declaração (header) |
 | `symmath::failure_kind_name` (const char* · 1 param) | `src/core/failure.cpp:6` | 9 | ↪ doc na declaração (header) |
 | `symmath::failure_matrix_as_text` (std::string · 0 param) | `src/core/failure_matrix.cpp:67` | 8 | ↪ doc na declaração (header) |
@@ -810,23 +833,23 @@
 | `symmath::family_is_valid` (bool · 1 param) | `src/core/node/node_identity.cpp:36` | 4 | ⚠️ **sem doc** |
 | `symmath::family_of` (NodeFamily · 1 param) | `src/core/node/node_identity.cpp:51` | 3 | ↪ doc na declaração (header) |
 | `symmath::family_subtype_count` (std::size_t · 1 param) | `src/core/node/node_identity.cpp:14` | 16 | ⚠️ **sem doc** |
-| `symmath::flat_mul_factors` (void · 2 param) | `src/core/format.cpp:633` | 7 | `/**` Achatta fatores de um Mul em um vetor de saída. |
+| `symmath::flat_mul_factors` (void · 2 param) | `src/core/format.cpp:693` | 7 | `/**` Achatta fatores de um Mul em um vetor de saída. |
 | `symmath::fn_kind_from_index` (std::optional<FnKind> · 1 param) | `src/core/serialization.cpp:35` | 11 | ⚠️ **sem doc** |
 | `symmath::fn_kind_index` (std::size_t · 1 param) | `src/core/serialization.cpp:21` | 13 | ⚠️ **sem doc** |
 | `symmath::fn_kind_name` (std::string_view · 1 param) | `src/core/expression.cpp:139` | 38 | ↪ doc na declaração (header) |
 | `symmath::fn_kind_of` (FnKind · 1 param) | `src/core/expression.cpp:187` | 13 | ↪ doc na declaração (header) |
-| `symmath::fname` (Assumption · 1 param) | `src/core/assumptions.cpp:204` | 6 | ⚠️ **sem doc** |
+| `symmath::fname` (Assumption · 1 param) | `src/core/assumptions.cpp:762` | 6 | ⚠️ **sem doc** |
 | `symmath::fname` (Expression · 1 param) | `src/core/expression.cpp:989` | 1 | ⚠️ **sem doc** |
 | `symmath::fold_principal_powers` (Expression · 1 param) | `src/core/equivalence.cpp:106` | 89 | `/**` Dobra potências literais exatas e exp(I·c·π) na grade múltipla de π/2. |
-| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:610` | 5 | ↪ doc na declaração (header) |
-| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:876` | 9 | ↪ doc na declaração (header) |
-| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:886` | 30 | ↪ doc na declaração (header) |
-| `symmath::format_into` (std::size_t · 3 param) | `src/core/format.cpp:868` | 7 | ↪ doc na declaração (header) |
-| `symmath::format_into` (std::size_t · 3 param) | `src/core/format.cpp:917` | 4 | ↪ doc na declaração (header) |
+| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:670` | 5 | ↪ doc na declaração (header) |
+| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:936` | 9 | ↪ doc na declaração (header) |
+| `symmath::format` (std::string · 1 param) | `src/core/format.cpp:946` | 30 | ↪ doc na declaração (header) |
+| `symmath::format_into` (std::size_t · 3 param) | `src/core/format.cpp:928` | 7 | ↪ doc na declaração (header) |
+| `symmath::format_into` (std::size_t · 3 param) | `src/core/format.cpp:977` | 4 | ↪ doc na declaração (header) |
 | `symmath::free_symbols_of` (std::vector<Identifier> · 1 param) | `src/core/free_symbols.cpp:10` | 3 | `//` mentions_symbol/has_free_symbol já são definidos em src/internal/ast_args.cpp |
 | `symmath::from_pair` (GaussianValue · 1 param) | `src/core/gaussian_value.cpp:41` | 3 | `/**` Constrói um GaussianValue a partir de um par interno. |
-| `symmath::function_of` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:296` | 11 | `//` [DIFF-OP] Fábrica da dependência declarada: escopo OBRIGATÓRIO validado na fábrica (mesma |
-| `symmath::function_token_of` (Identifier · 1 param) | `src/core/assumptions.cpp:101` | 4 | `/**` Retorna o token de identidade de uma função custom, ou Identifier() vazio. |
+| `symmath::function_of` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:856` | 11 | `//` [DIFF-OP] Fábrica da dependência declarada: escopo OBRIGATÓRIO validado na fábrica (mesma |
+| `symmath::function_token_of` (Identifier · 1 param) | `src/core/assumptions.cpp:123` | 4 | `/**` Retorna o token de identidade de uma função custom, ou Identifier() vazio. |
 | `symmath::functional_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:61` | 14 | ⚠️ **sem doc** |
 | `symmath::gaussian_add` (GaussianValue · 2 param) | `src/core/gaussian_value.cpp:52` | 3 | ↪ doc na declaração (header) |
 | `symmath::gaussian_collapsed_rational` (std::optional<Rational> · 1 param) | `src/core/gaussian_value.cpp:87` | 3 | ↪ doc na declaração (header) |
@@ -840,7 +863,7 @@
 | `symmath::gaussian_value` (GaussianValue · 2 param) | `src/core/gaussian_value.cpp:23` | 3 | ↪ doc na declaração (header) |
 | `symmath::gcd` (Integer · 2 param) | `src/core/integer.cpp:646` | 8 | ⚠️ **sem doc** |
 | `symmath::getNodeProperties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:149` | 31 | ↪ doc na declaração (header) |
-| `symmath::greater` (Assumption · 2 param) | `src/core/assumptions.cpp:327` | 7 | ↪ doc na declaração (header) |
+| `symmath::greater` (Assumption · 2 param) | `src/core/assumptions.cpp:887` | 7 | ↪ doc na declaração (header) |
 | `symmath::half_pi_cos_sin` (std::optional<std::pair<Rational, Rational>> · 1 param) | `src/core/equivalence.cpp:77` | 8 | `/**` Retorna (cos, sin) de um ângulo múltiplo de π/2. |
 | `symmath::hasProperty` (bool · 2 param) | `src/core/node/node_properties.cpp:181` | 4 | ↪ doc na declaração (header) |
 | `symmath::hash_expression_impl` (std::size_t · 1 param) | `src/core/equivalence.cpp:512` | 112 | ⚠️ **sem doc** |
@@ -848,66 +871,80 @@
 | `symmath::hash_integer` (std::size_t · 1 param) | `src/core/integer.cpp:709` | 6 | ↪ doc na declaração (header) |
 | `symmath::head` (Head · 1 param) | `src/core/head.cpp:61` | 95 | ↪ doc na declaração (header) |
 | `symmath::head_kind_name` (std::string_view · 1 param) | `src/core/head.cpp:52` | 8 | ↪ doc na declaração (header) |
-| `symmath::hold` (Expression · 2 param) | `src/core/nodes.cpp:24` | 9 | ↪ doc na declaração (header) |
-| `symmath::hold_kind_name` (const char* · 1 param) | `src/core/nodes.cpp:15` | 9 | ↪ doc na declaração (header) |
-| `symmath::hold_kind_of` (HoldKind · 1 param) | `src/core/nodes.cpp:34` | 12 | ↪ doc na declaração (header) |
-| `symmath::hold_mode_is_typed` (bool · 1 param) | `src/core/node_invariants.cpp:20` | 12 | ⚠️ **sem doc** |
+| `symmath::hold` (Expression · 2 param) | `src/core/nodes.cpp:27` | 9 | ↪ doc na declaração (header) |
+| `symmath::hold_kind_name` (const char* · 1 param) | `src/core/nodes.cpp:18` | 9 | ↪ doc na declaração (header) |
+| `symmath::hold_kind_of` (HoldKind · 1 param) | `src/core/nodes.cpp:37` | 12 | ↪ doc na declaração (header) |
+| `symmath::hold_mode_is_rational_typed` (bool · 1 param) | `src/core/node_invariants.cpp:20` | 12 | ⚠️ **sem doc** |
 | `symmath::identifier_bytes` (std::size_t · 1 param) | `src/core/complexity.cpp:57` | 4 | `/**` Estima os bytes de um identificador na ocupação. |
 | `symmath::identifier_text` (std::string_view · 1 param) | `src/core/identifier.cpp:25` | 1 | ↪ doc na declaração (header) |
 | `symmath::identity_in_range` (bool · 1 param) | `src/core/node/node_identity.cpp:31` | 4 | ⚠️ **sem doc** |
-| `symmath::igcd` (Integer · 2 param) | `src/core/rational_value.cpp:64` | 1 | ↪ doc na declaração (header) |
-| `symmath::inactive` (Expression · 1 param) | `src/core/nodes.cpp:171` | 5 | ↪ doc na declaração (header) |
-| `symmath::increasing_on` (Result<Assumption> · 3 param) | `src/core/assumptions.cpp:286` | 3 | ↪ doc na declaração (header) |
-| `symmath::indeterminate` (Expression · 0 param) | `src/core/nodes.cpp:103` | 1 | ↪ doc na declaração (header) |
+| `symmath::igcd` (Integer · 2 param) | `src/core/rational_value.cpp:66` | 1 | ↪ doc na declaração (header) |
+| `symmath::inactive` (Expression · 1 param) | `src/core/nodes.cpp:174` | 5 | ↪ doc na declaração (header) |
+| `symmath::increasing_on` (Result<Assumption> · 3 param) | `src/core/assumptions.cpp:846` | 3 | ↪ doc na declaração (header) |
+| `symmath::indeterminate` (Expression · 0 param) | `src/core/nodes.cpp:106` | 1 | ↪ doc na declaração (header) |
 | `symmath::index_equal` (bool · 2 param) | `src/core/index.cpp:16` | 3 | ↪ doc na declaração (header) |
 | `symmath::index_kind_name` (const char* · 1 param) | `src/core/index.cpp:6` | 9 | ↪ doc na declaração (header) |
-| `symmath::injective` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:246` | 11 | `//` [DEC-33 O1] Escopo OBRIGATÓRIO validado na fábrica: sujeito e escopo nulos => reject() nomeado |
+| `symmath::injective` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:806` | 11 | `//` [DEC-33 O1] Escopo OBRIGATÓRIO validado na fábrica: sujeito e escopo nulos => reject() nomeado |
 | `symmath::integer_overflow_bytes` (std::size_t · 1 param) | `src/core/complexity.cpp:67` | 4 | `/**` Estima os bytes excedentes de um Integer além da primeira palavra. |
-| `symmath::integral_term` (Expression · 2 param) | `src/core/nodes.cpp:310` | 6 | ↪ doc na declaração (header) |
-| `symmath::integral_term` (Expression · 4 param) | `src/core/nodes.cpp:328` | 9 | ↪ doc na declaração (header) |
+| `symmath::integral_term` (Expression · 2 param) | `src/core/nodes.cpp:430` | 6 | ↪ doc na declaração (header) |
+| `symmath::integral_term` (Expression · 4 param) | `src/core/nodes.cpp:448` | 9 | ↪ doc na declaração (header) |
+| `symmath::interval_above_zero` (bool · 1 param) | `src/core/assumptions.cpp:241` | 3 | ⚠️ **sem doc** |
+| `symmath::interval_below_zero` (bool · 1 param) | `src/core/assumptions.cpp:244` | 3 | ⚠️ **sem doc** |
+| `symmath::interval_includes_zero` (bool · 1 param) | `src/core/assumptions.cpp:237` | 4 | ⚠️ **sem doc** |
+| `symmath::interval_of` (Interval · 2 param) | `src/core/assumptions.cpp:315` | 1 | ⚠️ **sem doc** |
+| `symmath::interval_of` (Interval · 2 param) | `src/core/assumptions.cpp:317` | 164 | ⚠️ **sem doc** |
 | `symmath::interval_order_valid` (bool · 2 param) | `src/core/interval.cpp:47` | 1 | ↪ doc na declaração (header) |
 | `symmath::interval_refusal_name` (const char* · 1 param) | `src/core/interval.cpp:29` | 9 | ↪ doc na declaração (header) |
 | `symmath::invariant_violation` (const char* · 1 param) | `src/core/node_invariants.cpp:191` | 4 | ↪ doc na declaração (header) |
 | `symmath::invariants_hold` (bool · 1 param) | `src/core/node_invariants.cpp:33` | 150 | ⚠️ **sem doc** |
 | `symmath::is_approximate` (bool · 1 param) | `src/core/expression.cpp:860` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_boolean` (bool · 1 param) | `src/core/nodes.cpp:286` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_boolean` (bool · 1 param) | `src/core/nodes.cpp:289` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_complex_number` (bool · 1 param) | `src/core/expression.cpp:875` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_conditional` (bool · 1 param) | `src/core/nodes.cpp:263` | 4 | ↪ doc na declaração (header) |
+| `symmath::is_conditional` (bool · 1 param) | `src/core/nodes.cpp:266` | 4 | ↪ doc na declaração (header) |
 | `symmath::is_constant_named` (bool · 2 param) | `src/core/constants.cpp:6` | 4 | ↪ doc na declaração (header) |
 | `symmath::is_constructible_identity` (bool · 1 param) | `src/core/node/node_identity.cpp:201` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_custom_function` (bool · 1 param) | `src/core/nodes.cpp:156` | 4 | ↪ doc na declaração (header) |
-| `symmath::is_derivative` (bool · 1 param) | `src/core/nodes.cpp:86` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_custom_function` (bool · 1 param) | `src/core/nodes.cpp:159` | 4 | ↪ doc na declaração (header) |
+| `symmath::is_derivative` (bool · 1 param) | `src/core/nodes.cpp:89` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_equal` (bool · 2 param) | `src/core/expression.cpp:1042` | 1 | `//` Igualdade estrutural COMPLETA: além de tipo e operandos, le os payloads discriminantes que |
 | `symmath::is_equal` (bool · 2 param) | `src/core/expression.cpp:1044` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_equal` (bool · 2 param) | `src/core/expression.cpp:1048` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_equal` (bool · 2 param) | `src/core/expression.cpp:1052` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_extended` (bool · 1 param) | `src/core/nodes.cpp:105` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_extended` (bool · 1 param) | `src/core/nodes.cpp:108` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_failure` (bool · 1 param) | `src/core/failure.cpp:16` | 1 | ↪ doc na declaração (header) |
-| `symmath::is_held` (bool · 1 param) | `src/core/nodes.cpp:47` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_inactive` (bool · 1 param) | `src/core/nodes.cpp:177` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_limit` (bool · 1 param) | `src/core/nodes.cpp:324` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_list` (bool · 1 param) | `src/core/nodes.cpp:60` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_fn_of` (bool · 3 param) | `src/core/assumptions.cpp:930` | 4 | ⚠️ **sem doc** |
+| `symmath::is_grammar_safe_name` (bool · 1 param) | `src/core/format.cpp:56` | 14 | ⚠️ **sem doc** |
+| `symmath::is_held` (bool · 1 param) | `src/core/nodes.cpp:50` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_inactive` (bool · 1 param) | `src/core/nodes.cpp:180` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_limit` (bool · 1 param) | `src/core/nodes.cpp:444` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_list` (bool · 1 param) | `src/core/nodes.cpp:63` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_list_of` (bool · 2 param) | `src/core/node_invariants.cpp:16` | 3 | ⚠️ **sem doc** |
-| `symmath::is_matrix_node` (bool · 1 param) | `src/core/nodes.cpp:354` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_piecewise` (bool · 1 param) | `src/core/nodes.cpp:191` | 3 | ↪ doc na declaração (header) |
-| `symmath::is_reserved_function_name` (bool · 1 param) | `src/core/nodes.cpp:117` | 13 | `//` Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível |
+| `symmath::is_matrix_node` (bool · 1 param) | `src/core/nodes.cpp:474` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_name_base_char` (bool · 2 param) | `src/core/format.cpp:51` | 5 | `//` Imprime uma recusa nomeada de aridade excedente para ramos de aridade fixa. |
+| `symmath::is_negative_like` (bool · 2 param) | `src/core/assumptions.cpp:1049` | 7 | ⚠️ **sem doc** |
+| `symmath::is_piecewise` (bool · 1 param) | `src/core/nodes.cpp:194` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_positive_even_integer` (bool · 1 param) | `src/core/assumptions.cpp:942` | 5 | ⚠️ **sem doc** |
+| `symmath::is_positive_like` (bool · 2 param) | `src/core/assumptions.cpp:1042` | 7 | ⚠️ **sem doc** |
+| `symmath::is_pow_of` (bool · 3 param) | `src/core/assumptions.cpp:934` | 8 | ⚠️ **sem doc** |
+| `symmath::is_reserved_function_name` (bool · 1 param) | `src/core/nodes.cpp:120` | 13 | `//` Colisões de nome são recusadas: `custom_function("sin", {x})` impressa é indistinguível |
 | `symmath::is_reserved_identity` (bool · 1 param) | `src/core/node/node_identity.cpp:183` | 17 | ↪ doc na declaração (header) |
-| `symmath::is_root_object` (bool · 1 param) | `src/core/nodes.cpp:365` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_root_object` (bool · 1 param) | `src/core/nodes.cpp:485` | 3 | ↪ doc na declaração (header) |
+| `symmath::is_square_of` (bool · 3 param) | `src/core/assumptions.cpp:305` | 9 | ⚠️ **sem doc** |
 | `symmath::is_symbol` (bool · 1 param) | `src/core/symbol.cpp:6` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_valid` (bool · 1 param) | `src/core/node/node_identity.cpp:179` | 3 | ↪ doc na declaração (header) |
 | `symmath::is_valid_family` (bool · 1 param) | `src/core/node/node_identity.cpp:173` | 1 | ↪ doc na declaração (header) |
 | `symmath::is_valid_properties` (bool · 2 param) | `src/core/node/node_descriptor.cpp:61` | 33 | ↪ doc na declaração (header) |
 | `symmath::is_valid_subtype` (bool · 2 param) | `src/core/node/node_identity.cpp:175` | 3 | ↪ doc na declaração (header) |
-| `symmath::join` (std::string · 2 param) | `src/core/format.cpp:922` | 10 | ↪ doc na declaração (header) |
+| `symmath::is_zero_proved` (bool · 2 param) | `src/core/assumptions.cpp:482` | 5 | ⚠️ **sem doc** |
+| `symmath::join` (std::string · 2 param) | `src/core/format.cpp:982` | 10 | ↪ doc na declaração (header) |
 | `symmath::lambda` (Expression · 2 param) | `src/core/expression.cpp:934` | 11 | ↪ doc na declaração (header) |
 | `symmath::leaf_count_cost` (ComplexityFunction · 0 param) | `src/core/complexity.cpp:20` | 4 | ↪ doc na declaração (header) |
-| `symmath::less` (Assumption · 2 param) | `src/core/assumptions.cpp:335` | 7 | ↪ doc na declaração (header) |
-| `symmath::limit_term` (Expression · 2 param) | `src/core/nodes.cpp:317` | 6 | ↪ doc na declaração (header) |
+| `symmath::less` (Assumption · 2 param) | `src/core/assumptions.cpp:895` | 7 | ↪ doc na declaração (header) |
+| `symmath::limit_term` (Expression · 2 param) | `src/core/nodes.cpp:437` | 6 | ↪ doc na declaração (header) |
 | `symmath::line_of` (std::string · 1 param) | `src/core/failure_matrix.cpp:37` | 14 | `/**` Formata uma entrada da matriz como uma linha de texto. |
 | `symmath::linear_algebra_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:123` | 10 | ⚠️ **sem doc** |
-| `symmath::list` (Expression · 1 param) | `src/core/nodes.cpp:50` | 3 | ↪ doc na declaração (header) |
-| `symmath::list` (Expression · 1 param) | `src/core/nodes.cpp:54` | 5 | ↪ doc na declaração (header) |
-| `symmath::logic_op_of` (std::optional<RelationKind> · 1 param) | `src/core/nodes.cpp:274` | 5 | ↪ doc na declaração (header) |
+| `symmath::list` (Expression · 1 param) | `src/core/nodes.cpp:53` | 3 | ↪ doc na declaração (header) |
+| `symmath::list` (Expression · 1 param) | `src/core/nodes.cpp:57` | 5 | ↪ doc na declaração (header) |
+| `symmath::logic_op_of` (std::optional<RelationKind> · 1 param) | `src/core/nodes.cpp:277` | 5 | ↪ doc na declaração (header) |
 | `symmath::logic_properties` (NodeProperty · 1 param) | `src/core/node/node_properties.cpp:134` | 12 | ⚠️ **sem doc** |
 | `symmath::machine_decimal_digits` (std::size_t · 0 param) | `src/core/machine_precision.cpp:88` | 1 | ↪ doc na declaração (header) |
 | `symmath::machine_default_tolerance` (double · 0 param) | `src/core/machine_precision.cpp:96` | 6 | ↪ doc na declaração (header) |
@@ -918,26 +955,26 @@
 | `symmath::machine_precision_measure_binary64` (MachinePrecision · 0 param) | `src/core/machine_precision.cpp:53` | 12 | ↪ doc na declaração (header) |
 | `symmath::machine_working_digits` (long long · 0 param) | `src/core/machine_precision.cpp:90` | 5 | ↪ doc na declaração (header) |
 | `symmath::make_add` (Expression · 1 param) | `src/core/expression.cpp:921` | 1 | ↪ doc na declaração (header) |
-| `symmath::make_extended` (Expression · 1 param) | `src/core/nodes.cpp:94` | 5 | `/**` Cria um nó Extended da espécie indicada. |
+| `symmath::make_extended` (Expression · 1 param) | `src/core/nodes.cpp:97` | 5 | `/**` Cria um nó Extended da espécie indicada. |
 | `symmath::make_fn` (Expression · 2 param) | `src/core/expression.cpp:930` | 3 | ↪ doc na declaração (header) |
-| `symmath::make_function_parity` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:223` | 14 | `/**` Fabrica uma hipótese de paridade para uma função abstrata. |
-| `symmath::make_logical_op` (Expression · 2 param) | `src/core/nodes.cpp:219` | 6 | `/**` Constrói um nó Logic::LogicalOp (operandos variádicos). |
-| `symmath::make_monotone` (Result<Assumption> · 5 param) | `src/core/assumptions.cpp:267` | 18 | `/**` Fabrica uma hipótese de monotonicidade exigindo os dois limites. |
+| `symmath::make_function_parity` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:783` | 14 | `/**` Fabrica uma hipótese de paridade para uma função abstrata. |
+| `symmath::make_logical_op` (Expression · 2 param) | `src/core/nodes.cpp:222` | 6 | `/**` Constrói um nó Logic::LogicalOp (operandos variádicos). |
+| `symmath::make_monotone` (Result<Assumption> · 5 param) | `src/core/assumptions.cpp:827` | 18 | `/**` Fabrica uma hipótese de monotonicidade exigindo os dois limites. |
 | `symmath::make_mul` (Expression · 1 param) | `src/core/expression.cpp:923` | 1 | ↪ doc na declaração (header) |
 | `symmath::make_number_node` (Expression · 1 param) | `src/core/expression.cpp:806` | 5 | `/**` Constrói um nó Rational a partir de um long long. |
 | `symmath::make_pow` (Expression · 2 param) | `src/core/expression.cpp:925` | 4 | ↪ doc na declaração (header) |
-| `symmath::make_product` (Expression · 4 param) | `src/core/nodes.cpp:302` | 7 | ↪ doc na declaração (header) |
-| `symmath::make_relation` (Expression · 3 param) | `src/core/nodes.cpp:206` | 7 | `/**` Constrói um nó Logic::Relation (2 operandos: esquerda, direita). |
-| `symmath::make_sum` (Expression · 4 param) | `src/core/nodes.cpp:294` | 7 | ↪ doc na declaração (header) |
+| `symmath::make_product` (Expression · 4 param) | `src/core/nodes.cpp:422` | 7 | ↪ doc na declaração (header) |
+| `symmath::make_relation` (Expression · 3 param) | `src/core/nodes.cpp:209` | 7 | `/**` Constrói um nó Logic::Relation (2 operandos: esquerda, direita). |
+| `symmath::make_sum` (Expression · 4 param) | `src/core/nodes.cpp:414` | 7 | ↪ doc na declaração (header) |
 | `symmath::make_symbol_node` (Expression · 1 param) | `src/core/expression.cpp:817` | 5 | `/**` Constrói um nó Symbol a partir de texto. |
-| `symmath::matrix_node` (Expression · 1 param) | `src/core/nodes.cpp:348` | 5 | ↪ doc na declaração (header) |
+| `symmath::matrix_node` (Expression · 1 param) | `src/core/nodes.cpp:468` | 5 | ↪ doc na declaração (header) |
 | `symmath::max_of` (Rational · 2 param) | `src/core/interval.cpp:25` | 1 | `/**` Retorna o maior de dois racionais. |
 | `symmath::min_of` (Rational · 2 param) | `src/core/interval.cpp:18` | 1 | `/**` Retorna o menor de dois racionais. |
 | `symmath::mix_hash` (std::size_t · 2 param) | `src/core/equivalence.cpp:501` | 3 | ⚠️ **sem doc** |
 | `symmath::mix_text` (void · 2 param) | `src/core/equivalence.cpp:504` | 4 | ⚠️ **sem doc** |
 | `symmath::mul` (Expression · 1 param) | `src/core/expression.cpp:963` | 3 | ↪ doc na declaração (header) |
 | `symmath::mul_magnitude` (Limbs · 2 param) | `src/core/integer.cpp:251` | 43 | `/**` Multiplica duas magnitudes sem sinal. |
-| `symmath::negative_infinity` (Expression · 0 param) | `src/core/nodes.cpp:101` | 1 | ↪ doc na declaração (header) |
+| `symmath::negative_infinity` (Expression · 0 param) | `src/core/nodes.cpp:104` | 1 | ↪ doc na declaração (header) |
 | `symmath::node_category` (NodeCategory · 1 param) | `src/core/expression.cpp:33` | 84 | ↪ doc na declaração (header) |
 | `symmath::node_category_name` (const char* · 1 param) | `src/core/expression.cpp:118` | 10 | ↪ doc na declaração (header) |
 | `symmath::node_construct_payload` (void · 2 param) | `src/core/expression.cpp:233` | 88 | `/**` Constrói somente o membro ativo do payload conforme o tipo do nó. |
@@ -965,11 +1002,11 @@
 | `symmath::numeric_refusal_name` (const char* · 1 param) | `src/core/numeric_core.cpp:175` | 9 | ↪ doc na declaração (header) |
 | `symmath::numeric_sub` (std::optional<NumericValue> · 2 param) | `src/core/numeric_core.cpp:117` | 8 | ↪ doc na declaração (header) |
 | `symmath::numeric_value_of` (Numeric · 1 param) | `src/core/expression.cpp:864` | 4 | ↪ doc na declaração (header) |
-| `symmath::odd` (Result<Assumption> · 1 param) | `src/core/assumptions.cpp:239` | 1 | ↪ doc na declaração (header) |
+| `symmath::odd` (Result<Assumption> · 1 param) | `src/core/assumptions.cpp:799` | 1 | ↪ doc na declaração (header) |
 | `symmath::operator!=` (bool · 2 param) | `src/core/identifier.cpp:47` | 1 | ↪ doc na declaração (header) |
 | `symmath::operator!=` (bool · 2 param) | `src/core/integer.cpp:765` | 1 | ↪ doc na declaração (header) |
-| `symmath::operator!=` (bool · 2 param) | `src/core/rational_value.cpp:32` | 1 | ↪ doc na declaração (header) |
-| `symmath::operator&&` (Assumptions · 2 param) | `src/core/assumptions.cpp:199` | 3 | ↪ doc na declaração (header) |
+| `symmath::operator!=` (bool · 2 param) | `src/core/rational_value.cpp:34` | 1 | ↪ doc na declaração (header) |
+| `symmath::operator&&` (Assumptions · 2 param) | `src/core/assumptions.cpp:757` | 3 | ↪ doc na declaração (header) |
 | `symmath::operator*` (Expression · 2 param) | `src/core/expression.cpp:974` | 1 | ↪ doc na declaração (header) |
 | `symmath::operator*` (Integer Integer:: · 1 param) | `src/core/integer.cpp:500` | 7 | ⚠️ **sem doc** |
 | `symmath::operator+` (Expression · 1 param) | `src/core/expression.cpp:969` | 1 | ↪ doc na declaração (header) |
@@ -981,11 +1018,11 @@
 | `symmath::operator-` (Integer Integer:: · 1 param) | `src/core/integer.cpp:759` | 1 | ↪ doc na declaração (header) |
 | `symmath::operator/` (Expression · 2 param) | `src/core/expression.cpp:975` | 3 | ↪ doc na declaração (header) |
 | `symmath::operator<` (bool · 2 param) | `src/core/identifier.cpp:49` | 6 | ↪ doc na declaração (header) |
-| `symmath::operator<` (bool · 2 param) | `src/core/rational_value.cpp:35` | 3 | `//` Comparacao cruzada exata: a/b < c/d <=> a*d < c*b com b,d > 0. Sem truncamento e sem |
-| `symmath::operator<<` (std::ostream& · 2 param) | `src/core/format.cpp:934` | 6 | ↪ doc na declaração (header) |
+| `symmath::operator<` (bool · 2 param) | `src/core/rational_value.cpp:37` | 3 | `//` Comparacao cruzada exata: a/b < c/d <=> a*d < c*b com b,d > 0. Sem truncamento e sem |
+| `symmath::operator<<` (std::ostream& · 2 param) | `src/core/format.cpp:994` | 6 | ↪ doc na declaração (header) |
 | `symmath::operator<<` (std::ostream& · 2 param) | `src/core/integer.cpp:717` | 3 | ↪ doc na declaração (header) |
-| `symmath::operator<<` (std::ostream& · 2 param) | `src/core/rational_value.cpp:67` | 4 | ↪ doc na declaração (header) |
-| `symmath::operator<=` (bool · 2 param) | `src/core/rational_value.cpp:82` | 1 | ⚠️ **sem doc** |
+| `symmath::operator<<` (std::ostream& · 2 param) | `src/core/rational_value.cpp:102` | 4 | ↪ doc na declaração (header) |
+| `symmath::operator<=` (bool · 2 param) | `src/core/rational_value.cpp:117` | 1 | ⚠️ **sem doc** |
 | `symmath::operator=` (Expression& Expression:: · 1 param) | `src/core/expression.cpp:741` | 1 | ⚠️ **sem doc** |
 | `symmath::operator=` (Expression& Expression:: · 1 param) | `src/core/expression.cpp:742` | 1 | ⚠️ **sem doc** |
 | `symmath::operator=` (GaussianValue& GaussianValue:: · 1 param) | `src/core/gaussian_value.cpp:13` | 1 | ⚠️ **sem doc** |
@@ -994,58 +1031,64 @@
 | `symmath::operator=` (Limbs& Limbs:: · 1 param) | `src/core/integer.cpp:110` | 30 | ⚠️ **sem doc** |
 | `symmath::operator=` (Integer& Integer:: · 1 param) | `src/core/integer.cpp:301` | 1 | ⚠️ **sem doc** |
 | `symmath::operator=` (Integer& Integer:: · 1 param) | `src/core/integer.cpp:302` | 1 | ⚠️ **sem doc** |
-| `symmath::operator=` (Rational& Rational:: · 1 param) | `src/core/rational_value.cpp:14` | 1 | ⚠️ **sem doc** |
-| `symmath::operator=` (Rational& Rational:: · 1 param) | `src/core/rational_value.cpp:15` | 1 | ⚠️ **sem doc** |
+| `symmath::operator=` (Rational& Rational:: · 1 param) | `src/core/rational_value.cpp:16` | 1 | ⚠️ **sem doc** |
+| `symmath::operator=` (Rational& Rational:: · 1 param) | `src/core/rational_value.cpp:17` | 1 | ⚠️ **sem doc** |
 | `symmath::operator==` (bool Expression:: · 1 param) | `src/core/expression.cpp:731` | 3 | ⚠️ **sem doc** |
 | `symmath::operator==` (bool · 2 param) | `src/core/gaussian_value.cpp:16` | 3 | ↪ doc na declaração (header) |
 | `symmath::operator==` (bool Head:: · 1 param) | `src/core/head.cpp:42` | 9 | ⚠️ **sem doc** |
 | `symmath::operator==` (bool · 2 param) | `src/core/identifier.cpp:42` | 4 | ↪ doc na declaração (header) |
 | `symmath::operator==` (bool · 2 param) | `src/core/integer.cpp:763` | 1 | ↪ doc na declaração (header) |
-| `symmath::operator==` (bool · 2 param) | `src/core/rational_value.cpp:29` | 3 | ↪ doc na declaração (header) |
+| `symmath::operator==` (bool · 2 param) | `src/core/rational_value.cpp:31` | 3 | ↪ doc na declaração (header) |
 | `symmath::operator>` (bool · 2 param) | `src/core/integer.cpp:771` | 1 | ↪ doc na declaração (header) |
-| `symmath::operator>` (bool · 2 param) | `src/core/rational_value.cpp:84` | 1 | ↪ doc na declaração (header) |
+| `symmath::operator>` (bool · 2 param) | `src/core/rational_value.cpp:119` | 1 | ↪ doc na declaração (header) |
 | `symmath::operator>=` (bool · 2 param) | `src/core/integer.cpp:773` | 1 | ⚠️ **sem doc** |
-| `symmath::operator>=` (bool · 2 param) | `src/core/rational_value.cpp:86` | 1 | ⚠️ **sem doc** |
+| `symmath::operator>=` (bool · 2 param) | `src/core/rational_value.cpp:121` | 1 | ⚠️ **sem doc** |
 | `symmath::operator[]` (std::uint32_t& Limbs:: · 1 param) | `src/core/integer.cpp:731` | 1 | ⚠️ **sem doc** |
 | `symmath::operator[]` (const std::uint32_t& Limbs:: · 1 param) | `src/core/integer.cpp:733` | 1 | ⚠️ **sem doc** |
 | `symmath::operator^` (Expression · 2 param) | `src/core/expression.cpp:978` | 1 | ↪ doc na declaração (header) |
 | `symmath::order_result_name` (const char* · 1 param) | `src/core/equivalence.cpp:297` | 9 | ↪ doc na declaração (header) |
-| `symmath::parity_item_matches` (bool · 3 param) | `src/core/assumptions.cpp:113` | 6 | `/**` Testa se um item casa com a espécie de paridade procurada por token ou igualdade estrutural. |
+| `symmath::parity_item_matches` (bool · 3 param) | `src/core/assumptions.cpp:135` | 6 | `/**` Testa se um item casa com a espécie de paridade procurada por token ou igualdade estrutural. |
 | `symmath::parse_decimal_integer` (bool · 2 param) | `src/core/serialization.cpp:203` | 9 | ⚠️ **sem doc** |
 | `symmath::parse_identifier_payload` (bool · 2 param) | `src/core/serialization.cpp:224` | 11 | ⚠️ **sem doc** |
 | `symmath::parse_index` (bool · 2 param) | `src/core/serialization.cpp:213` | 10 | ⚠️ **sem doc** |
 | `symmath::parse_node` (std::optional<Expression> · 2 param) | `src/core/serialization.cpp:236` | 232 | ⚠️ **sem doc** |
 | `symmath::payload_alpha_equal` (bool · 2 param) | `src/core/equivalence.cpp:637` | 101 | ⚠️ **sem doc** |
-| `symmath::periodic` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:313` | 13 | `//` [ABSTRACT] QV2-8: período no campo lhs existente — zero mudança na struct pública. |
-| `symmath::piecewise` (Expression · 2 param) | `src/core/nodes.cpp:181` | 9 | ↪ doc na declaração (header) |
+| `symmath::periodic` (Result<Assumption> · 2 param) | `src/core/assumptions.cpp:873` | 13 | `//` [ABSTRACT] QV2-8: período no campo lhs existente — zero mudança na struct pública. |
+| `symmath::piecewise` (Expression · 2 param) | `src/core/nodes.cpp:184` | 9 | ↪ doc na declaração (header) |
 | `symmath::polynomial_equivalence` (bool · 3 param) | `src/core/equivalence.cpp:203` | 9 | `/**` Prova equivalência pela canonicização polinomial da diferença. |
-| `symmath::positive_infinity` (Expression · 0 param) | `src/core/nodes.cpp:100` | 1 | ↪ doc na declaração (header) |
+| `symmath::positive_infinity` (Expression · 0 param) | `src/core/nodes.cpp:103` | 1 | ↪ doc na declaração (header) |
 | `symmath::pow` (Expression · 2 param) | `src/core/expression.cpp:980` | 3 | ↪ doc na declaração (header) |
 | `symmath::pow` (Expression · 2 param) | `src/core/expression.cpp:984` | 3 | ↪ doc na declaração (header) |
 | `symmath::power_table_lookup` (double · 1 param) | `src/core/machine_precision.cpp:33` | 5 | `/**` Consulta a tabela exata de potências de dez, saturando as extremidades. |
-| `symmath::predicate_kind_name` (const char* · 1 param) | `src/core/assumptions.cpp:13` | 25 | ↪ doc na declaração (header) |
-| `symmath::predicate_label` (const char* · 1 param) | `src/core/format.cpp:528` | 25 | `/**` Retorna o rótulo textual de uma espécie de predicado. |
+| `symmath::predicate_kind_name` (const char* · 1 param) | `src/core/assumptions.cpp:18` | 27 | ↪ doc na declaração (header) |
+| `symmath::predicate_label` (const char* · 1 param) | `src/core/format.cpp:584` | 27 | `/**` Retorna o rótulo textual de uma espécie de predicado. |
 | `symmath::promote_mixed` (std::optional<NumericValue> · 3 param) | `src/core/numeric_core.cpp:95` | 7 | `/**` Aplica uma operação double após converter ambos os operandos. |
 | `symmath::proof_origin_name` (const char* · 1 param) | `src/core/proof_origin.cpp:8` | 12 | ↪ doc na declaração (header) |
-| `symmath::provably_positive` (bool · 1 param) | `src/core/format.cpp:78` | 1 | `/**` Testa se uma expressão é provadamente positiva por leitura estrutural. |
+| `symmath::property_name` (const char* · 1 param) | `src/core/assumptions.cpp:730` | 13 | ↪ doc na declaração (header) |
+| `symmath::provably_positive` (bool · 1 param) | `src/core/format.cpp:132` | 1 | `/**` Testa se uma expressão é provadamente positiva por leitura estrutural. |
+| `symmath::prove` (TruthValue · 3 param) | `src/core/assumptions.cpp:490` | 239 | ⚠️ **sem doc** |
+| `symmath::quadratic_coeffs` (std::optional<std::array<Rational, 3>> · 1 param) | `src/core/assumptions.cpp:251` | 53 | `//` Coeficientes [C, B, A] de um polinomio de grau <= 2 num unico simbolo (formas |
+| `symmath::rat_pow_int` (std::optional<Rational> · 2 param) | `src/core/assumptions.cpp:221` | 15 | ⚠️ **sem doc** |
 | `symmath::rational` (Expression · 2 param) | `src/core/expression.cpp:901` | 6 | ↪ doc na declaração (header) |
 | `symmath::rational` (Expression · 2 param) | `src/core/expression.cpp:915` | 5 | ↪ doc na declaração (header) |
 | `symmath::real_` (: · 1 param) | `src/core/gaussian_value.cpp:21` | 1 | ⚠️ **sem doc** |
-| `symmath::rebuild` (Expression · 2 param) | `src/core/nodes.cpp:64` | 5 | ↪ doc na declaração (header) |
+| `symmath::rebuild` (Expression · 2 param) | `src/core/nodes.cpp:67` | 5 | ↪ doc na declaração (header) |
 | `symmath::recognize_rational` (RationalRecognition · 3 param) | `src/core/numeric_core.cpp:310` | 83 | ↪ doc na declaração (header) |
 | `symmath::reject` (void · 1 param) | `src/core/trap.cpp:34` | 1 | ↪ doc na declaração (header) |
 | `symmath::reject` (void · 1 param) | `src/core/trap.cpp:36` | 4 | ↪ doc na declaração (header) |
 | `symmath::reject_overflow` (void · 1 param) | `src/core/trap.cpp:41` | 1 | ↪ doc na declaração (header) |
-| `symmath::reject_reserved_name` (void · 1 param) | `src/core/nodes.cpp:138` | 4 | `/**` Recusa um nome reservado ou do catálogo. |
+| `symmath::reject_reserved_name` (void · 1 param) | `src/core/nodes.cpp:141` | 4 | `/**` Recusa um nome reservado ou do catálogo. |
 | `symmath::reject_wrong_payload` ([[noreturn]] void · 2 param) | `src/core/expression.cpp:409` | 4 | ⚠️ **sem doc** |
-| `symmath::relation_kind_of` (std::optional<RelationKind> · 1 param) | `src/core/nodes.cpp:268` | 5 | ↪ doc na declaração (header) |
-| `symmath::root_of` (Expression · 2 param) | `src/core/nodes.cpp:358` | 6 | ↪ doc na declaração (header) |
+| `symmath::relation_kind_of` (std::optional<RelationKind> · 1 param) | `src/core/nodes.cpp:271` | 5 | ↪ doc na declaração (header) |
+| `symmath::root_of` (Expression · 2 param) | `src/core/nodes.cpp:478` | 6 | ↪ doc na declaração (header) |
+| `symmath::same_assumption` (bool · 2 param) | `src/core/assumptions.cpp:947` | 4 | ⚠️ **sem doc** |
 | `symmath::sec` (Expression · 1 param) | `src/core/expression.cpp:1029` | 1 | `//` Açúcar estructural DEC-06=B: los cuatro recíprocos son POW con expoente −1 sobre la función |
 | `symmath::sech` (Expression · 1 param) | `src/core/expression.cpp:1031` | 1 | ↪ doc na declaração (header) |
 | `symmath::serialize_expression` (std::string · 1 param) | `src/core/serialization.cpp:471` | 5 | ↪ doc na declaração (header) |
-| `symmath::series_term` (Expression · 4 param) | `src/core/nodes.cpp:338` | 9 | ↪ doc na declaração (header) |
+| `symmath::series_term` (Expression · 4 param) | `src/core/nodes.cpp:458` | 9 | ↪ doc na declaração (header) |
 | `symmath::set_machine_precision` (void · 1 param) | `src/core/machine_precision.cpp:80` | 5 | ↪ doc na declaração (header) |
 | `symmath::shift_left_one` (void · 2 param) | `src/core/integer.cpp:437` | 8 | `/**` Desloca um arranjo de palavras uma posição para a esquerda. |
+| `symmath::simplify_conditions` (SimplifiedConditions · 1 param) | `src/core/assumptions.cpp:1058` | 65 | ↪ doc na declaração (header) |
 | `symmath::span_bit_length` (std::size_t · 2 param) | `src/core/integer.cpp:401` | 10 | `/**` Conta os bits significativos de um arranjo de palavras. |
 | `symmath::sqrt` (Expression · 1 param) | `src/core/expression.cpp:1024` | 1 | ↪ doc na declaração (header) |
 | `symmath::store` (const DescriptorStore& · 0 param) | `src/core/node/node_descriptor.cpp:40` | 4 | ⚠️ **sem doc** |
@@ -1063,7 +1106,8 @@
 | `symmath::transcendental_equivalence` (bool · 3 param) | `src/core/equivalence.cpp:220` | 6 | `/**` Prova equivalência por identidades transcendentais do catálogo. |
 | `symmath::trap` ([[noreturn]] void · 2 param) | `src/core/trap.cpp:17` | 14 | `/**` Encerra o processo pelo gancho de plataforma, distinguindo parâmetro malformado de overflow. |
 | `symmath::trim` (void · 1 param) | `src/core/integer.cpp:184` | 3 | `/**` Remove palavras zero do topo da magnitude. |
-| `symmath::try_format_nonzero_inequality` (bool · 2 param) | `src/core/format.cpp:827` | 22 | `/**` Tenta formatar uma hipótese nonzero como desigualdades de raízes. |
-| `symmath::view_arity_rejection` (void · 3 param) | `src/core/format.cpp:43` | 7 | `/**` Imprime uma recusa nomeada de aridade excedente para ramos de aridade fixa. |
+| `symmath::try_format_nonzero_inequality` (bool · 2 param) | `src/core/format.cpp:887` | 22 | `/**` Tenta formatar uma hipótese nonzero como desigualdades de raízes. |
+| `symmath::validate_formula` (ValidityResult · 2 param) | `src/core/nodes.cpp:362` | 51 | ⚠️ **sem doc** |
+| `symmath::view_arity_rejection` (void · 3 param) | `src/core/format.cpp:97` | 7 | ⚠️ **sem doc** |
 | `symmath::with_penalty` (ComplexityFunction · 2 param) | `src/core/complexity.cpp:25` | 8 | ↪ doc na declaração (header) |
 | `symmath::within_work_budget` (bool · 3 param) | `src/core/equivalence.cpp:43` | 3 | `/**` Testa se as árvores cabem no orçamento de trabalho. |

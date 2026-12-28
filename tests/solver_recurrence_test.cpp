@@ -8,9 +8,9 @@
 //   * Ex 6.13 raiz 1 tripla => numeros triangulares (n+1)(n+2)/2;
 //   * Prop 6.1 Hanoi T_n = 2 T_{n-1} + 1, T_0=0 => 2^n - 1 (box Lean rec_hanoi_moves);
 //   * Ex 6.20 forcante geometrico: a_n = 3 a_{n-1} + 2^n, a0=0 => 2*3^n - 2^(n+1);
-//   * Ex 6.10 par complexo omega: a_n = a_{n-1} - a_{n-2} TEM PERIODO 6 -- medido por
-//     repeticao de pares na geracao exata (ExhaustiveEnumeration); forma fechada real do par
-//     fica fora desta fatia (ausencia nomeada honesta, jamais chute);
+//   * Ex 6.10 par complexo omega: a_n = a_{n-1} - a_{n-2} TEM PERIODO 6 -- e fecha em
+//     forma polar cos(n*pi/3) + (1/sqrt(3))*sin(n*pi/3) (par complexo de ordem 2;
+//     periodo continua medido por repeticao de pares na geracao exata);
 //   * VERIFICACAO por substituicao/residuo: termos gerados EXATAMENTE pela propria recorrencia
 //     comparados a forma fechada publicada -- mesmo padrão do gate de resíduo do dsolve
 //     constcoef (sem segunda verdade aritmetica: canon_rat_*/Integer/Rational existentes).
@@ -34,6 +34,13 @@ static bool closed_form_matches(const Expression& form, long long n, const Ratio
   const Expression at_n = simplify(substitute(form, {{symbol("n"), number(n)}}));
   const std::optional<Rational> got = at_n.try_rational();
   return got.has_value() && *got == expected;
+}
+
+static bool contains_fn(const Expression& expr, FnKind kind) {
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == kind) return true;
+  for (const Expression& child : expr.args())
+    if (contains_fn(child, kind)) return true;
+  return false;
 }
 
 static bool proved_equal(const Expression& left, const Expression& right) {
@@ -123,17 +130,28 @@ static int symmath_suite_solver_recurrence() {
   });
 
   scenario("ex_6_10_periodicidade_de_raiz_complexa", [&] {
-    // a_n = a_{n-1} - a_{n-2}: chi = r^2 - r + 1 (par complexo no círculo unitário);
-    // sequência 1,1,0,-1,-1,0,... TEM PERÍODO 6 — medido por repetição de pares exatos.
+    // a_n = a_{n-1} - a_{n-2}: chi = r^2 - r + 1 (par complexo (1 ± i√3)/2, |r|=1,
+    // θ=π/3); sequência 1,1,0,-1,-1,0,... TEM PERÍODO 6 — medido por repetição de pares
+    // exatos. Forma polar: cos(n·π/3) + (1/√3)·sin(n·π/3).
     const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(-1LL)},
                               std::nullopt, {number(1), number(1)}};
     const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
     check(r.period.has_value() && *r.period == 6LL,
           "Ex 6.10: periodo 6 DETECTADO por enumeracao exata de pares");
-    check(r.origin == ProofOrigin::ExhaustiveEnumeration,
-          "periodicidade medida por busca finita completa => exhaustive_enumeration");
-    check(r.closed_form.is_null(),
-          "forma fechada real do par complexo fica FORA desta fatia (ausencia nomeada)");
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 12u && r.origin == ProofOrigin::VerificationBySubstitution,
+          "Ex 6.10: par complexo de ordem 2 fecha em forma polar verificada");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Cos) &&
+              contains_fn(r.closed_form, FnKind::Sin),
+          "Ex 6.10: forma fechada tem cos e sin (forma polar, sem raiz complexa)");
+    // simplify dobra cos(n·π/3) mas não sin(π/3) isolado — como no Fibonacci,
+    // o oráculo independente é a geração exata pela recorrência + rule_verified
+    // (fallback em Q(√D) na verificação interna).
+    check(r.generated_terms.size() > 5u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(1LL) && r.generated_terms[2] == Rational(0LL) &&
+              r.generated_terms[3] == Rational(-1LL) && r.generated_terms[4] == Rational(-1LL) &&
+              r.generated_terms[5] == Rational(0LL),
+          "Ex 6.10: geracao exata 1,1,0,-1,-1,0 (oraculo independente)");
   });
 
   scenario("quadratica_irracional_fibonacci", [&] {
@@ -155,13 +173,51 @@ static int symmath_suite_solver_recurrence() {
     check(r.generated_terms.size() > 12u && r.generated_terms[10] == Rational(55LL) &&
               r.generated_terms[12] == Rational(144LL),
           "Fibonacci: a_10 = 55 e a_12 = 144 na geracao exata (oraculo independente)");
-    // Discriminante negativo segue recusado (par complexo fora desta fatia).
+    // Discriminante negativo de ordem 2 fecha em forma polar (ver Ex 6.10).
     const RecurrenceSpec complex{std::vector<Rational>{Rational(1LL), Rational(-1LL)},
                                  std::nullopt, {number(1), number(1)}};
     const RecurrenceSolutionResult rc = solve_linear_recurrence(complex);
-    check(rc.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
-              rc.closed_form.is_null(),
-          "D<0 (par complexo) permanece recusado nomeadamente");
+    check(rc.verdict == RecurrenceVerdict::Solved && rc.rule_verified &&
+              !rc.closed_form.is_null(),
+          "D<0 (par complexo, ordem 2) resolve em forma polar verificada");
+  });
+
+  scenario("par_complexo_hexagonal_menos_menos", [&] {
+    // a_n = -a_{n-1} - a_{n-2}: chi = r^2 + r + 1 (par (-1 ± i√3)/2, |r|=1, θ=2π/3).
+    // a0=1, a1=0 => cos(2πn/3) + (1/√3)·sin(2πn/3); geracao 1,0,-1,1,0,-1 (periodo 3).
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(-1LL), Rational(-1LL)},
+                              std::nullopt, {number(1), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 12u && r.period.has_value() && *r.period == 3LL,
+          "hexagonal (-1,-1): forma polar verificada e periodo 3");
+    check(r.generated_terms.size() > 5u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(0LL) && r.generated_terms[2] == Rational(-1LL) &&
+              r.generated_terms[3] == Rational(1LL) && r.generated_terms[4] == Rational(0LL) &&
+              r.generated_terms[5] == Rational(-1LL),
+          "hexagonal: geracao exata 1,0,-1,1,0,-1 (oraculo independente)");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Cos) &&
+              contains_fn(r.closed_form, FnKind::Sin),
+          "hexagonal: forma fechada cos/sin de 2πn/3");
+  });
+
+  scenario("par_complexo_modulo_irracional_rn_cos_rn_sin", [&] {
+    // a_n = 2a_{n-1} - 5a_{n-2}: chi = r^2 - 2r + 5 (raizes 1 ± 2i, ρ=√5,
+    // cosθ = 1/√5). a0=1, a1=3 => A=1, B=1: (√5)^n·cos(nθ) + (√5)^n·sin(nθ).
+    // Geracao: 1,3,1,-13,... Verificacao exata em Q(√D) (D=-16) via fallback de campo
+    // (θ nao e notavel: simplify nao dobra cos(n·acos(1/√5))).
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL), Rational(-5LL)},
+                              std::nullopt, {number(1), number(3)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && r.rule_verified &&
+              r.terms_checked >= 12u && r.origin == ProofOrigin::VerificationBySubstitution,
+          "modulo irracional: (√5)^n cos(nθ)+(√5)^n sin(nθ) verificado exato");
+    check(r.generated_terms.size() > 3u && r.generated_terms[2] == Rational(1LL) &&
+              r.generated_terms[3] == Rational(-13LL),
+          "modulo irracional: geracao exata a2=1, a3=-13 (oraculo independente)");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Cos) &&
+              contains_fn(r.closed_form, FnKind::Sin),
+          "modulo irracional: forma fechada tem cos e sin com fator (√5)^n");
   });
 
   scenario("ordem_3_raiz_racional_mais_quadratica_irracional", [&] {

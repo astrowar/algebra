@@ -676,6 +676,7 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
 // --- L-COV: change_of_variables_2d / line_integral / green_theorem_2d ------------------------
 namespace {
 
+/// True quando DiffVar é primeira ordem: variável não-nula e ordem exatamente 1.
 bool is_first_order_var(const DiffVar& entry) {
   if (entry.variable.is_null() || entry.order.is_null()) return false;
   const auto order = entry.order.try_rational();
@@ -692,6 +693,7 @@ Expression affine_interp(const Expression& base, const Expression& end,
 
 }  // namespace
 
+/// Núcleo de change_of_variables_2d: Jacobiano, determinante e |det| (formal Abs quando o sinal não é provado).
 static ChangeOfVariables2dResult change_of_variables_2d_impl(
     const Expression& substitution, const std::vector<DiffVar>& vars) {
   ChangeOfVariables2dResult result;
@@ -1019,10 +1021,12 @@ GaussTheoremCubeResult gauss_theorem_cube(const Expression& field, const Express
 // --- L-COV residual (c): Lagrange — helpers da fatia afim/quadratica ------------------
 namespace {
 
+/// Rational como Expression (numerador/denominador literais).
 Expression rational_expr(const Rational& value) {
   return rational(value.numerator(), value.denominator());
 }
 
+/// Rational negado como Expression.
 Expression negated_rational_expr(const Rational& value) {
   return rational(-value.numerator(), value.denominator());
 }
@@ -1033,6 +1037,7 @@ struct AffineCoefficients {
   Rational y_coefficient;
 };
 
+/// Valor racional de expr em (x,y)=(xv,yv) por substituição + avaliação; nullopt se não for racional.
 std::optional<Rational> rational_at(const Expression& expr, const Expression& x,
                                     const Expression& y, const Expression& xv,
                                     const Expression& yv) {
@@ -1042,6 +1047,7 @@ std::optional<Rational> rational_at(const Expression& expr, const Expression& x,
   return evaluated.try_rational();
 }
 
+/// Diferença racional a−b por avaliação; nullopt se não for racional.
 std::optional<Rational> rational_difference(const Expression& a, const Expression& b) {
   const Expression difference = n_evaluate(make_add({a, make_mul({number(-1), b})}));
   if (difference.is_null()) return std::nullopt;
@@ -1070,6 +1076,7 @@ std::optional<AffineCoefficients> affine_coefficients(const Expression& expr,
   return AffineCoefficients{*at_00, *x_coeff, *y_coeff};
 }
 
+/// True quando expr, após substituição, avalia a zero exato (ou expande a 0).
 bool proven_zero(const Expression& expr, const std::vector<Replacement>& replacements) {
   const Expression substituted = substitute(expr, replacements);
   if (substituted.is_null()) return false;

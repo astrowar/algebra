@@ -1149,6 +1149,7 @@ Result<Expression> digamma(const Expression& z) { return polygamma(number(0), z)
 namespace {
 constexpr long long kSpecialPolyNMax = 64;  // teto local (mesmo do Hermite de ode_exact)
 
+/// Driver de recorrência de três termos de polinômio especial (P0, P1, step), com teto n≤64 e expansão final.
 Result<Expression> special_poly_recurrence(long long n, const Expression& x, const char* family,
                                           Expression p0, Expression p1,
                                           const std::function<Expression(const Expression&, const Expression&,
@@ -1176,6 +1177,7 @@ Result<Expression> special_poly_recurrence(long long n, const Expression& x, con
   return expanded.is_null() ? current : expanded;
 }
 
+/// Dispatche o polinômio especial pelo n como Expression (inteiro >= 0); a fábrica make gera a recorrência.
 Result<Expression> special_poly_from_expression(const Expression& n_expr, const Expression& x,
                                                const char* family,
                                                Result<Expression> (*make)(long long, const Expression&)) {
@@ -2105,13 +2107,16 @@ using GosperDense = densepoly::Dense;
 constexpr long long kGosperDegreeCap = 32;
 constexpr long long kGosperUnknownCap = 64;
 
+/// Remove coeficientes nulos de alto grau de um polinômio denso de Gosper.
 void gosper_trim(GosperDense& poly) { densepoly::trim_high(poly); }
+/// Grau do polinômio denso (após trim); -1 quando vazio.
 long long gosper_degree(const GosperDense& poly) {
   GosperDense trimmed = poly;
   gosper_trim(trimmed);
   return trimmed.empty() ? -1 : static_cast<long long>(trimmed.size()) - 1;
 }
 
+/// Subtração densa de polinômios de Gosper em Q, com trim.
 GosperDense gosper_poly_sub(const GosperDense& a, const GosperDense& b) {
   GosperDense result(std::max(a.size(), b.size()), Rational(0LL));
   for (std::size_t i = 0; i < a.size(); ++i) result[i] = canon_rat_add(result[i], a[i]);
@@ -2119,6 +2124,7 @@ GosperDense gosper_poly_sub(const GosperDense& a, const GosperDense& b) {
   gosper_trim(result);
   return result;
 }
+/// Multiplicação densa de polinômios de Gosper em Q, com trim.
 GosperDense gosper_poly_mul(const GosperDense& a, const GosperDense& b) {
   if (a.empty() || b.empty()) return GosperDense{};
   GosperDense result(a.size() + b.size() - 1, Rational(0LL));
@@ -2130,6 +2136,7 @@ GosperDense gosper_poly_mul(const GosperDense& a, const GosperDense& b) {
   return result;
 }
 
+/// Binomial C(n,k) exata em long long (divisão exata a cada passo); 0 fora de 0≤k≤n.
 long long gosper_binom(long long n, long long k) {
   if (k < 0 || k > n) return 0;
   long long result = 1;
@@ -2158,6 +2165,7 @@ GosperDense gosper_poly_shift(const GosperDense& poly, long long delta) {
   return result;
 }
 
+/// Polinômio denso de Gosper de volta para Expression em x (termos zero omitidos).
 Expression gosper_expr_from_dense(const GosperDense& coeffs, const Expression& x) {
   std::vector<Expression> terms;
   for (std::size_t i = 0; i < coeffs.size(); ++i) {
@@ -2172,6 +2180,7 @@ Expression gosper_expr_from_dense(const GosperDense& coeffs, const Expression& x
   return fold_exact(make_add(terms));
 }
 
+/// Polinômio CanonPoly univariado em var_atom como polinômio denso; nullopt com átomo estrangeiro.
 std::optional<GosperDense> gosper_dense_from_canon(const CanonPoly& poly, AtomId var_atom) {
   std::size_t max_deg = 0;
   bool any = false;
@@ -2209,11 +2218,13 @@ bool gosper_split_dense(const Expression& expr, const Expression& index, GosperD
   return true;
 }
 
+/// Potência inteira de polinômio denso por multiplicação repetida.
 GosperDense gosper_poly_pow(const GosperDense& poly, long long exponent) {
   GosperDense result{Rational(1LL)};
   for (long long i = 0; i < exponent; ++i) result = gosper_poly_mul(result, poly);
   return result;
 }
+/// Potência inteira de racional em out; false em 0^(negativo) ou divisão não exata.
 bool gosper_rational_pow(const Rational& base, long long exponent, Rational& out) {
   if (exponent < 0 && base.is_zero()) return false;
   Rational result(1LL);
@@ -2335,14 +2346,17 @@ std::optional<std::pair<GosperDense, GosperDense>> gosper_ratio_dense(const Expr
 }
 
 struct GosperRatFunc { GosperDense num; GosperDense den; };
+/// Produto de funções racionais densas (numeradores e denominadores separados).
 GosperRatFunc gosper_rat_mul(const GosperRatFunc& a, const GosperRatFunc& b) {
   return GosperRatFunc{gosper_poly_mul(a.num, b.num), gosper_poly_mul(a.den, b.den)};
 }
+/// Subtração de funções racionais densas com denominador comum.
 GosperRatFunc gosper_rat_sub(const GosperRatFunc& a, const GosperRatFunc& b) {
   return GosperRatFunc{gosper_poly_sub(gosper_poly_mul(a.num, b.den), gosper_poly_mul(b.num, a.den)),
                        gosper_poly_mul(a.den, b.den)};
 }
 
+/// Fatora razão r(k)=P/Q em a·b(k+1)/b(k)·c (algoritmo de Gosper), por GCD monic iterado.
 bool gosper_factor_ratio(const GosperDense& p, const GosperDense& q, GosperDense& a_out,
                          GosperDense& b_out, GosperDense& c_out) {
   GosperDense a = p, b = q, c{Rational(1LL)};
@@ -2365,6 +2379,7 @@ bool gosper_factor_ratio(const GosperDense& p, const GosperDense& q, GosperDense
   return true;
 }
 
+/// Limite de grau para a solução X(k) de a·X(k+1)−b·X(k)=c (com correção de cancelamento de líderes).
 std::optional<long long> gosper_degree_bound(const GosperDense& a, const GosperDense& b,
                                              const GosperDense& c) {
   if (a.empty() || b.empty()) return std::nullopt;
@@ -2431,6 +2446,7 @@ std::optional<std::vector<Rational>> gosper_solve_linear(std::vector<std::vector
   return solution;
 }
 
+/// Resolve a·X(k+1)−b·X(k)=c por sistema linear exato em Q até max_degree; nullopt se inconsistente.
 std::optional<GosperDense> gosper_solve_equation(const GosperDense& a, const GosperDense& b,
                                                 const GosperDense& c, long long max_degree) {
   std::vector<GosperDense> contributions;
@@ -2600,6 +2616,7 @@ namespace {
 
 constexpr long long kTrialDivisionBudget = 10000000;  // divisores candidatos por laço
 
+/// Resto euclidiano de value módulo modulus (sempre em [0, |modulus|)).
 Integer euclidean_mod(const Integer& value, const Integer& modulus) {
   Integer remainder = value % modulus;
   if (remainder.is_negative()) remainder = remainder + modulus;
@@ -2608,6 +2625,7 @@ Integer euclidean_mod(const Integer& value, const Integer& modulus) {
 
 struct ExtendedGcd { Integer g; Integer x; Integer y; };
 
+/// Euclides estendido: retorna g, x, y com a·x + b·y = g (a, b ≥ 0).
 ExtendedGcd extended_gcd(Integer a, Integer b) {  // a, b >= 0; a*x + b*y = g
   Integer old_r = a;
   Integer r = b;
@@ -2630,12 +2648,14 @@ ExtendedGcd extended_gcd(Integer a, Integer b) {  // a, b >= 0; a*x + b*y = g
   return {old_r, old_s, old_t};
 }
 
+/// Inverso de a_reduced módulo modulus via Euclides estendido; nullopt se mdc ≠ 1.
 std::optional<Integer> modular_inverse_internal(const Integer& a_reduced, const Integer& modulus) {
   const ExtendedGcd eg = extended_gcd(a_reduced, modulus);
   if (eg.g != Integer(1)) return std::nullopt;
   return euclidean_mod(eg.x, modulus);
 }
 
+/// Núcleo de binomial_coefficient: C(n,k) exato em Integer (k>n vale 0; n/k negativos recusam).
 BinomialResult binomial_core(const Integer& n, const Integer& k) {
   BinomialResult result;
   if (n.is_negative() || k.is_negative()) {
@@ -2665,6 +2685,7 @@ BinomialResult binomial_core(const Integer& n, const Integer& k) {
   return result;
 }
 
+/// Núcleo de factorial: n! exato em Integer (negativo recusa).
 FactorialResult factorial_core(const Integer& n) {
   FactorialResult result;
   if (n.is_negative()) {
@@ -2679,6 +2700,7 @@ FactorialResult factorial_core(const Integer& n) {
   return result;
 }
 
+/// Núcleo de multinomial_coefficient: n!/(k1!…km!) por produto de binomials; valida soma das partes.
 MultinomialResult multinomial_core(const Integer& n, const std::vector<Integer>& parts) {
   MultinomialResult result;
   if (n.is_negative()) {

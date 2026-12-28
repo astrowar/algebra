@@ -338,12 +338,48 @@ static int symmath_suite_calculus_sum_product() {
               d_ord1.failure == FailureKind::None,
           "ordem 1: só resíduo O(x) ⇒ derivada é série vazia de ordem 0");
     const SeriesData d_center = differentiate_series(series(exp(X()), X(), 4, number(1)));
-    check(!d_center.resolved() && d_center.failure == FailureKind::NotSupported,
-          "centro ≠ 0: coeficiente e (não-racional) fora da família ⇒ ausência nomeada");
+    check(d_center.resolved() && d_center.order == 3 &&
+              equivalent(d_center.expression, series(exp(X()), X(), 3, number(1)).expression),
+          "centro ≠ 0: coeficiente fechado e (constante exata) agora dentro da família ⇒ D[Series[e^x,4]] = Series[e^x,3]");
+    const SeriesData i_center = integrate_series(series(exp(X()), X(), 4, number(1)));
+    check(i_center.resolved() && i_center.order == 5 && has_residual_term(i_center.expression),
+          "integrate_series em centro 1: ordem 4 ⇒ 5 com resíduo O((x−1)^5)");
     const SeriesData d_inf = differentiate_series(
         asymptotic_series(make_pow(make_add({number(1), X()}), number(-1)), X(), 4));
     check(!d_inf.resolved() && d_inf.failure == FailureKind::NotSupported,
           "expansão no infinito ⇒ ausência nomeada (gap do infinito)");
+  });
+  scenario("antiderivada_em_serie_C_G02", [] {
+    // [C-G02] sin(exp(x)) sem primitiva elementar: integrate() segue recusando (pin em
+    // gaps_refusals); a fatia de série publica a antiderivada em torno de x0 FINITO como
+    // truncatura nomeada pelo resíduo O((x−x0)^(order+1)).
+    const Expression sin_exp = make_fn(FnKind::Sin, std::vector<Expression>{exp(X())});
+    const SeriesData anti = antiderivative_series(sin_exp, X(), 6, number(1));
+    check(anti.resolved() && anti.order == 7 && has_residual_term(anti.expression),
+          "[C-G02] antiderivada_em_serie sin(exp(x)) em x0=1: resolvida, ordem 7, resíduo nomeado");
+    check(simplify(substitute(normal_series(anti), X(), number(1))).try_rational() ==
+              std::optional<Rational>(Rational(0)),
+          "[C-G02] antiderivada some no ponto de expansão (x=1 ⇒ 0 exato)");
+    check(equivalent(differentiate(normal_series(anti), X()),
+                     normal_series(series(sin_exp, X(), 6, number(1)))),
+          "[C-G02] derivada da antiderivada em série recupera a série do integrando");
+    const SeriesData anti_sin = antiderivative_series(sin(X()), X(), 6, number(0));
+    check(anti_sin.resolved() && anti_sin.order == 7 &&
+              equivalent(anti_sin.expression,
+                         add({mul({rational(1, 2), pow(X(), 2)}), mul({rational(-1, 24), pow(X(), 4)}),
+                              mul({rational(1, 720), pow(X(), 6)}), value_of(big_o(X(), 7))})),
+          "[C-G02] controle Maclaurin: ∫sin(x) em ordem 6 = x²/2 − x⁴/24 + x⁶/720 + O(x⁷)");
+    const SeriesData anti_order0 = antiderivative_series(sin_exp, X(), 0, number(1));
+    check(anti_order0.resolved() && anti_order0.order == 1 &&
+              equivalent(anti_order0.expression, value_of(big_o(add({number(-1), X()}), 1))),
+          "[C-G02] ordem 0: expansão vazia ⇒ só o resíduo O((x−1)^1)");
+    const SeriesData anti_zero = antiderivative_series(sin_exp, X(), 6, number(0));
+    check(!anti_zero.resolved() && anti_zero.expression.is_null() &&
+              anti_zero.failure == FailureKind::NotSupported,
+          "[C-G02] sin(exp(x)) em x0=0: coeficiente sin(1) não dobra ⇒ ausência nomeada (gate de series())");
+    const SeriesData anti_inf = antiderivative_series(sin_exp, X(), 6, positive_infinity());
+    check(!anti_inf.resolved() && anti_inf.failure == FailureKind::NotSupported,
+          "[C-G02] ponto no infinito ⇒ ausência nomeada");
   });
   scenario("raio_de_convergencia_SER_RAD", [] {
     // GT Mathematica 12.3 (teste da razão sobre a_k; RadiusOfConvergence da 12.3

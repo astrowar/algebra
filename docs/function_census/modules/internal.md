@@ -2,9 +2,9 @@
 
 > Gerado por `tools/function_census.py` — **nao editar a mao**.
 > A coluna *Doc* e o comentario (`///` ou `//`) imediatamente acima da assinatura no codigo-fonte; `⚠️ sem doc` = nenhum comentario adjacente.
-> 547 funcoes · 361 definicoes · 519 com `///` · 21 sem doc.
+> 551 funcoes · 365 definicoes · 519 com `///` · 25 sem doc.
 
-## Internal (547)
+## Internal (551)
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
@@ -33,7 +33,7 @@
 | `symmath::append_args_key` (bool · 4 param) | `src/internal/poly_canon.cpp:139` | 2 | ⚠️ **sem doc** |
 | `symmath::append_args_key` (bool · 4 param) | `src/internal/poly_canon.cpp:282` | 5 | `/**` Escreve a chave injetiva de uma expressão, tentando folha e, se preciso, a forma de nó composto. |
 | `symmath::append_leaf_key` (bool · 2 param) | `src/internal/poly_canon.cpp:146` | 103 | `/**` Escreve a chave injetiva de uma folha (Rational, Symbol, Constant, Numeric ou Extended) no buffer. |
-| `symmath::append_node_key` (bool · 4 param) | `src/internal/poly_canon.cpp:254` | 23 | `/**` Escreve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos. |
+| `symmath::append_node_fn_key` (bool · 4 param) | `src/internal/poly_canon.cpp:254` | 23 | `/**` Escreve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos. |
 | `symmath::append_numeric_bits` (void · 2 param) | `src/internal/poly_canon.cpp:128` | 10 | `/**` Anexa os 16 dígitos hex fixos dos bits de um double ao buffer de chave. |
 | `symmath::ast_arg_at` (Expression · 2 param) | `src/internal/ast_args.hpp:44` | 5 | `/**` Devolve o operando direto na posição indicada. |
 | `symmath::ast_arg_count` (std::size_t · 1 param) | `src/internal/ast_args.hpp:34` | 4 | `/**` Conta os operandos diretos de uma expressão. |
@@ -52,11 +52,11 @@
 | `symmath::atom_poly` (std::optional<CanonPoly> · 3 param) | `src/internal/poly_canon.cpp:438` | 11 | `/**` Normaliza uma folha Symbol, Constant ou Fn como polinômio de um único monômio de coeficiente 1. |
 | `symmath::base_is_zero_literal` (bool · 1 param) | `src/internal/poly_canon.cpp:1367` | 4 | `/**` Testa se uma base é o literal racional zero. |
 | `symmath::bernoulli_number` (Rational · 1 param) | `src/internal/special_values.cpp:35` | 10 | `/**` Calcula o número de Bernoulli B_n exato por Akiyama–Tanigawa. |
-| `symmath::beta_rational_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:116` | 37 | `/**` Avalia a função beta em racionais inteiros positivos ou meios inteiros dentro de um teto. |
-| `symmath::beta_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:463` | 10 | `/**` Avalia Beta(a, b) em a, b racionais. |
+| `symmath::beta_rational_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:148` | 37 | `/**` Avalia a função beta em racionais inteiros positivos ou meios inteiros dentro de um teto. |
+| `symmath::beta_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:495` | 10 | `/**` Avalia Beta(a, b) em a, b racionais. |
 | `symmath::binder_free_slots` (std::vector<std::size_t> · 1 param) | `src/internal/binders.hpp:152` | 10 | `//` Índices de filhos LIVRES (topo, exceto Sum/Product, cujos livres são os |
 | `symmath::binder_of` (bool · 3 param) | `src/internal/ast_args.cpp:343` | 112 | `//` Binder de Sum/Product/Integral/Series: devolve o símbolo ligado, o índice do |
-| `symmath::binomial_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:434` | 26 | `/**` Avalia C(n,k) exato para inteiros 0<=k<=n<=2000. |
+| `symmath::binomial_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:466` | 26 | `/**` Avalia C(n,k) exato para inteiros 0<=k<=n<=2000. |
 | `symmath::bound_between` (bool · 2 param) | `src/internal/conditional_rules.cpp:42` | 3 | `/**` Testa se hipóteses declaram uma variável estritamente entre -1 e 1. |
 | `symmath::bounded_by` (bool · 4 param) | `src/internal/conditional_rules.cpp:25` | 12 | `/**` Testa se hipóteses declaram uma variável estritamente entre dois limites. |
 | `symmath::calculus_binder` (bool · 2 param) | `src/internal/binders.hpp:21` | 127 | ⚠️ **sem doc** |
@@ -127,7 +127,7 @@
 | `symmath::composite_atom_key` (std::optional<std::string> · 2 param) | `src/internal/rat_z.cpp:77` | 12 | `/**` Constrói a chave-átomo injetiva de um nó Add ou Mul, preservando a ordem dos operandos. |
 | `symmath::conditional_rule` (std::optional<Expression> · 2 param) | `src/internal/conditional_rules.cpp:148` | 100 | `/**` Despacha regras sob hipóteses para logaritmos e composições função∘inversa. |
 | `symmath::conditional_rule` (std::optional<Expression> · 2 param) | `src/internal/conditional_rules.hpp:38` | 2 | `/**` Despacha regras sob hipóteses para logaritmos e composições função∘inversa. |
-| `symmath::constant_pow` (std::optional<CanonPoly> · 2 param) | `src/internal/poly_canon.cpp:578` | 14 | `/**` Avalia uma potência de base racional literal e expoente inteiro como polinômio constante exata. |
+| `symmath::constant_rational_pow` (std::optional<CanonPoly> · 2 param) | `src/internal/poly_canon.cpp:578` | 14 | `/**` Avalia uma potência de base racional literal e expoente inteiro como polinômio constante exata. |
 | `symmath::contains_residual` (bool · 1 param) | `src/internal/ast_args.cpp:561` | 7 | `/**` Testa se uma expressão contém algum resíduo O(...), em qualquer profundidade. |
 | `symmath::contains_residual` (bool · 1 param) | `src/internal/ast_args.hpp:131` | 1 | `/**` Testa se uma expressão contém algum resíduo O(...), em qualquer profundidade. |
 | `symmath::densepoly::DivWithRemainder::poly_div` (std::optional<DivWithRemainder> · 2 param) | `src/internal/dense_rat_poly.hpp:93` | 1 | `/**` Divide um polinômio denso por outro, com quociente e resto. |
@@ -199,25 +199,25 @@
 | `symmath::detail::try_rational_grid` (std::optional<RatGrid> · 1 param) | `src/internal/rat_detail.hpp:75` | 1 | `/**` Converte uma matriz em grade de racionais exatos. |
 | `symmath::detail::try_rational_vector` (std::optional<RatVec> · 1 param) | `src/internal/rat_detail.cpp:236` | 10 | `/**` Converte um vetor de expressões em vetor de racionais exatos. |
 | `symmath::detail::try_rational_vector` (std::optional<RatVec> · 1 param) | `src/internal/rat_detail.hpp:69` | 1 | `/**` Converte um vetor de expressões em vetor de racionais exatos. |
-| `symmath::digamma_rational_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:158` | 24 | `/**` Avalia a função digama em um racional positivo, para inteiros e meios inteiros dentro de um teto. |
+| `symmath::digamma_rational_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:190` | 24 | `/**` Avalia a função digama em um racional positivo, para inteiros e meios inteiros dentro de um teto. |
 | `symmath::division_step` (bool · 4 param) | `src/internal/poly_canon.cpp:1080` | 14 | `/**` Executa um passo da divisão polinomial, zerando o termo líder do resto com um termo de quociente. |
 | `symmath::empty` (bool flat_hash_map<Value>:: · 0 param) | `src/internal/flat_hash_map.cpp:51` | 2 | `/**` Testa se a tabela está vazia. |
 | `symmath::exp_arg_add` (Expression · 3 param) | `src/internal/exp_rules.cpp:49` | 29 | `/**` Soma dois expoentes de exponenciais, fundindo termos fatoriais idênticos. |
-| `symmath::exp_imaginary_pi_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:534` | 26 | `//` [C-F14] exp(I·q·π) via Euler: cos(qπ) + I·sin(qπ), publicado SOMENTE quando |
+| `symmath::exp_imaginary_pi_mul_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:566` | 26 | `//` [C-F14] exp(I·q·π) via Euler: cos(qπ) + I·sin(qπ), publicado SOMENTE quando |
 | `symmath::exp_power_rule` (std::optional<Expression> · 3 param) | `src/internal/exp_rules.cpp:113` | 13 | `/**` Reescreve (e^t)^r como e^(r·t) quando a forma e as hipóteses permitem. |
 | `symmath::exp_power_rule` (std::optional<Expression> · 3 param) | `src/internal/exp_rules.hpp:27` | 2 | `/**` Reescreve (e^t)^r como e^(r·t) quando a forma e as hipóteses permitem. |
 | `symmath::exp_product_rule` (std::optional<Expression> · 2 param) | `src/internal/exp_rules.cpp:85` | 20 | `/**` Funde todos os fatores exponenciais de um produto em uma única exponencial. |
 | `symmath::exp_product_rule` (std::optional<Expression> · 2 param) | `src/internal/exp_rules.hpp:19` | 1 | `/**` Funde todos os fatores exponenciais de um produto em uma única exponencial. |
 | `symmath::exponent_overflow` (bool · 2 param) | `src/internal/poly_canon.cpp:337` | 4 | `/**` Testa se a soma de dois expoentes excede o teto anti-soufflement de monômios. |
-| `symmath::extended_fn_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:726` | 25 | `/**` Devolve o valor de um tipo de função em ±∞, quando tabelado. |
+| `symmath::extended_fn_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:758` | 25 | `/**` Devolve o valor de um tipo de função em ±∞, quando tabelado. |
 | `symmath::extended_fn_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.hpp:37` | 1 | `/**` Devolve o valor de um tipo de função em ±∞, quando tabelado. |
-| `symmath::extended_pow_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:756` | 11 | `/**` Devolve (±∞) elevado a um expoente racional, quando tabelado. |
+| `symmath::extended_pow_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:788` | 11 | `/**` Devolve (±∞) elevado a um expoente racional, quando tabelado. |
 | `symmath::extended_pow_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.hpp:43` | 1 | `/**` Devolve (±∞) elevado a um expoente racional, quando tabelado. |
 | `symmath::extended_product_value` (std::optional<Expression> · 1 param) | `src/internal/ast_args.cpp:298` | 18 | `/**` Decide se um produto de fatores já dobrados é um infinito real estendido. |
 | `symmath::extended_product_value` (std::optional<Expression> · 1 param) | `src/internal/ast_args.hpp:101` | 1 | `/**` Decide se um produto de fatores já dobrados é um infinito real estendido. |
 | `symmath::extended_sum_value` (std::optional<Expression> · 1 param) | `src/internal/ast_args.cpp:278` | 14 | `/**` Decide se uma soma de termos já dobrados é um infinito real estendido. |
 | `symmath::extended_sum_value` (std::optional<Expression> · 1 param) | `src/internal/ast_args.hpp:94` | 1 | `/**` Decide se uma soma de termos já dobrados é um infinito real estendido. |
-| `symmath::extended_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:772` | 14 | `/**` Avalia um nó de função cujo argumento é um infinito real estendido. |
+| `symmath::extended_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:804` | 14 | `/**` Avalia um nó de função cujo argumento é um infinito real estendido. |
 | `symmath::extended_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.hpp:49` | 1 | `/**` Avalia um nó de função cujo argumento é um infinito real estendido. |
 | `symmath::factorial_rat` (Rational · 1 param) | `src/internal/special_values.cpp:82` | 5 | `/**` Calcula n! exato em Rational. |
 | `symmath::find` (std::optional<Value> flat_hash_map<Value>:: · 1 param) | `src/internal/flat_hash_map.cpp:14` | 7 | `/**` Busca o valor associado à chave sem inseri-lo. |
@@ -293,8 +293,8 @@
 | `symmath::fold_same_base_powers` (std::vector<Expression> · 2 param) | `src/internal/poly_canon.cpp:1386` | 28 | `/**` Funde grupos de potências da mesma base com expoentes racionais sob positividade declarada da base. |
 | `symmath::form_seen` (bool · 2 param) | `src/internal/walk.cpp:186` | 4 | `/**` Testa se uma forma já aparece numa lista de formas por igualdade estrutural. |
 | `symmath::form_seen` (bool · 2 param) | `src/internal/walk.hpp:58` | 1 | `/**` Testa se uma forma já aparece numa lista de formas por igualdade estrutural. |
-| `symmath::gamma_rational_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:92` | 19 | `/**` Avalia a função gama em um racional, para inteiros e meios inteiros dentro de um teto. |
-| `symmath::gamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:476` | 9 | `/**` Avalia Gamma em argumento racional. |
+| `symmath::gamma_rational_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:92` | 51 | `/**` Avalia a função gama em um racional, para inteiros e meios inteiros dentro de um teto. |
+| `symmath::gamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:508` | 9 | `/**` Avalia Gamma em argumento racional. |
 | `symmath::gauss_add` (Gauss · 2 param) | `src/internal/gauss_detail.cpp:35` | 3 | `/**` Soma dois pares gaussianos componente a componente. |
 | `symmath::gauss_add` (Gauss · 2 param) | `src/internal/gauss_detail.hpp:50` | 1 | `/**` Soma dois pares gaussianos componente a componente. |
 | `symmath::gauss_add` (GaussRat · 2 param) | `src/internal/gauss_rat.hpp:27` | 3 | `/**` Soma dois racionais gaussianos componente a componente. |
@@ -319,7 +319,7 @@
 | `symmath::gauss_sub` (Gauss · 2 param) | `src/internal/gauss_detail.hpp:55` | 1 | `/**` Subtrai dois pares gaussianos componente a componente. |
 | `symmath::gauss_to_expression` (Expression · 1 param) | `src/internal/gauss_rat.hpp:91` | 5 | `/**` Converte um racional gaussiano de volta para a forma expressional. |
 | `symmath::grow` (void flat_hash_map<Value>:: · 0 param) | `src/internal/flat_hash_map.cpp:91` | 12 | `/**` Dobra a capacidade da tabela e reinsere todas as entradas ocupadas. |
-| `symmath::harmonic_number_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:488` | 29 | `/**` Avalia H(n) inteiro (<=20) e H(k+1/2) exatos. |
+| `symmath::harmonic_number_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:520` | 29 | `/**` Avalia H(n) inteiro (<=20) e H(k+1/2) exatos. |
 | `symmath::has_fn_node` (bool · 1 param) | `src/internal/ast_args.cpp:550` | 6 | `/**` Testa se uma expressão contém algum nó de função, em qualquer profundidade. |
 | `symmath::has_fn_node` (bool · 1 param) | `src/internal/ast_args.hpp:125` | 1 | `/**` Testa se uma expressão contém algum nó de função, em qualquer profundidade. |
 | `symmath::has_free_symbol` (bool · 1 param) | `src/internal/ast_args.cpp:544` | 1 | `/**` Testa se uma expressão contém algum símbolo livre. |
@@ -366,11 +366,15 @@
 | `symmath::internal::pi_special_at` (std::optional<Expression> · 2 param) | `src/internal/notable_angles.hpp:37` | 1 | `/**` Devolve o valor exato de sen, cos ou tan num múltiplo racional de π, quando a marca é tabelada. |
 | `symmath::internal::poly_divrem_dense` (— · 7 param) | `src/internal/poly_divrem.hpp:41` | 32 | ⚠️ **sem doc** |
 | `symmath::internal::small_sort` (void · 3 param) | `src/internal/small_sort.hpp:21` | 2 | `/**` Ordena um intervalo de iteradores de acesso aleatório por inserção estável. |
-| `symmath::internal::stack_budget_frame_bytes` (int · 0 param) | `src/internal/stack_budget.cpp:11` | 7 | `/**` Devolve o tamanho de frame por nível usado na derivação do teto de profundidade. |
-| `symmath::internal::stack_budget_frame_bytes` (int · 0 param) | `src/internal/stack_budget.hpp:26` | 1 | `/**` Devolve o tamanho de frame por nível usado na derivação do teto de profundidade. |
-| `symmath::internal::stack_budget_max_depth` (int · 0 param) | `src/internal/stack_budget.hpp:20` | 1 | `/**` Devolve o teto defensivo de aninhamento/recursão sobre nós owned, em níveis. |
-| `symmath::internal::stack_budget_reserved_bytes` (long long · 0 param) | `src/internal/stack_budget.cpp:23` | 3 | `/**` Estima o orçamento reservado de pilha do teto de profundidade. |
-| `symmath::internal::stack_budget_reserved_bytes` (long long · 0 param) | `src/internal/stack_budget.hpp:32` | 1 | `/**` Estima o orçamento reservado de pilha do teto de profundidade. |
+| `symmath::internal::stack_budget_frame_bytes` (int · 0 param) | `src/internal/stack_budget.cpp:13` | 1 | `/**` Devolve o tamanho de frame por nível usado na derivação do teto de profundidade. |
+| `symmath::internal::stack_budget_frame_bytes` (int · 0 param) | `src/internal/stack_budget.hpp:58` | 1 | `/**` Devolve o tamanho de frame por nível usado na derivação do teto de profundidade. |
+| `symmath::internal::stack_budget_frame_bytes_value` (int · 0 param) | `src/internal/stack_budget.hpp:28` | 1 | ⚠️ **sem doc** |
+| `symmath::internal::stack_budget_frame_bytes_value` (int · 0 param) | `src/internal/stack_budget.hpp:30` | 1 | ⚠️ **sem doc** |
+| `symmath::internal::stack_budget_hwm_bytes` (long long · 0 param) | `src/internal/stack_budget.hpp:39` | 1 | ⚠️ **sem doc** |
+| `symmath::internal::stack_budget_hwm_bytes` (long long · 0 param) | `src/internal/stack_budget.hpp:41` | 1 | ⚠️ **sem doc** |
+| `symmath::internal::stack_budget_max_depth` (int · 0 param) | `src/internal/stack_budget.hpp:50` | 3 | `/**` Devolve o teto defensivo de aninhamento/recursão sobre nós owned, em níveis. |
+| `symmath::internal::stack_budget_reserved_bytes` (long long · 0 param) | `src/internal/stack_budget.cpp:19` | 3 | `/**` Estima o orçamento reservado de pilha do teto de profundidade. |
+| `symmath::internal::stack_budget_reserved_bytes` (long long · 0 param) | `src/internal/stack_budget.hpp:64` | 1 | `/**` Estima o orçamento reservado de pilha do teto de profundidade. |
 | `symmath::internal::trace_expression` (Expression · 1 param) | `src/internal/trace.cpp:65` | 3 | `/**` Converte um Rational para a forma Expression canônica de um campo de TraceStep. |
 | `symmath::internal::trace_expression` (Expression · 1 param) | `src/internal/trace.cpp:73` | 1 | `/**` Devolve a própria expressão para um campo de TraceStep. |
 | `symmath::internal::trace_expression` (Expression · 1 param) | `src/internal/trace.hpp:57` | 1 | `/**` Converte um Rational para a forma Expression canônica de um campo de TraceStep. |
@@ -382,9 +386,9 @@
 | `symmath::inverse_composition_rule` (std::optional<Expression> · 2 param) | `src/internal/conditional_rules.hpp:30` | 2 | `/**` Avalia composições função∘inversa no ramo principal, sob hipóteses de faixa. |
 | `symmath::inverse_mag_row` (std::optional<std::pair<long long, long long>> · 2 param) | `src/internal/notable_angles.cpp:203` | 7 | `/**` Busca a linha do ramo principal de uma função inversa pela magnitude positiva do argumento. |
 | `symmath::inverse_raw_row` (std::optional<std::pair<long long, long long>> · 2 param) | `src/internal/notable_angles.cpp:190` | 7 | `/**` Busca a linha crua de uma função inversa sobre o argumento original, sem flip de ramo. |
-| `symmath::inverse_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:791` | 7 | `/**` Avalia tan(arctan x) como x, válido em todo R. |
+| `symmath::inverse_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:823` | 7 | `/**` Avalia tan(arctan x) como x, válido em todo R. |
 | `symmath::inverse_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.hpp:54` | 1 | `/**` Avalia tan(arctan x) como x, válido em todo R. |
-| `symmath::inverse_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:701` | 20 | `/**` Avalia funções inversas trigonométricas em pontos notáveis do ramo principal. |
+| `symmath::inverse_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:733` | 20 | `/**` Avalia funções inversas trigonométricas em pontos notáveis do ramo principal. |
 | `symmath::inverse_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.hpp:32` | 1 | `/**` Avalia funções inversas trigonométricas em pontos notáveis do ramo principal. |
 | `symmath::is_finite_real_term` (bool · 1 param) | `src/internal/ast_args.cpp:33` | 114 | `/**` Testa se uma expressão é um termo real finito fechado. |
 | `symmath::is_finite_real_term` (bool · 1 param) | `src/internal/ast_args.hpp:80` | 1 | `/**` Testa se uma expressão é um termo real finito fechado. |
@@ -399,8 +403,8 @@
 | `symmath::literal_exponent` (std::optional<Rational> · 1 param) | `src/internal/poly_canon.cpp:559` | 14 | `/**` Avalia um expoente literal sem símbolo livre, incluindo torres de um nível Pow(literal, inteiro). |
 | `symmath::log_decomposition` (std::optional<Expression> · 3 param) | `src/internal/conditional_rules.cpp:76` | 18 | `/**` Decompõe um logaritmo em fatores, usando apenas bases declaradas positivas. |
 | `symmath::log_decomposition` (std::optional<Expression> · 3 param) | `src/internal/conditional_rules.hpp:21` | 3 | `/**` Decompõe um logaritmo em fatores, usando apenas bases declaradas positivas. |
-| `symmath::log_factor` (std::optional<std::pair<Rational, Expression>> · 2 param) | `src/internal/conditional_rules.cpp:52` | 16 | `/**` Extrai o fator de um logaritmo quando sua base é declarada positiva. |
-| `symmath::log_principal_constant_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:562` | 18 | `//` [C-F14] Log principal em constantes unitárias: log(−1) = Iπ, log(±I) = ±Iπ/2. |
+| `symmath::log_pow_factor` (std::optional<std::pair<Rational, Expression>> · 2 param) | `src/internal/conditional_rules.cpp:52` | 16 | `/**` Extrai o fator de um logaritmo quando sua base é declarada positiva. |
+| `symmath::log_principal_constant_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:594` | 18 | `//` [C-F14] Log principal em constantes unitárias: log(−1) = Iπ, log(±I) = ±Iπ/2. |
 | `symmath::match_squared` (bool · 3 param) | `src/internal/square_collapse.cpp:27` | 32 | `/**` Casa um termo na forma coeficiente · kind(ângulo)². |
 | `symmath::match_squared_pair` (std::optional<SquaredPair> · 2 param) | `src/internal/square_collapse.cpp:124` | 21 | `/**` Casa dois termos como um par canônico de quadrados (Sen²/Cosh² primeiro, Cos²/Sinh² segundo). |
 | `symmath::mentions` (bool · 2 param) | `src/internal/ast_args.cpp:322` | 6 | `/**` Testa se uma expressão contém o alvo em qualquer profundidade. |
@@ -431,14 +435,14 @@
 | `symmath::operator==` (bool · 2 param) | `src/internal/poly_canon.hpp:96` | 1 | `/**` Testa a igualdade lexicográfica de dois monômios. |
 | `symmath::operator>` (bool · 2 param) | `src/internal/poly_canon.cpp:1722` | 1 | `/**` Compara dois monômios lexicograficamente, invertendo a ordem de operator<. |
 | `symmath::operator>` (bool · 2 param) | `src/internal/poly_canon.hpp:106` | 1 | `/**` Compara dois monômios lexicograficamente, invertendo a ordem de operator<. |
-| `symmath::periodic_residue` (std::optional<Rational> · 2 param) | `src/internal/special_values.cpp:668` | 12 | `/**` Calcula o resíduo exato de um racional módulo um período inteiro, em [0, período). |
+| `symmath::periodic_residue` (std::optional<Rational> · 2 param) | `src/internal/special_values.cpp:700` | 12 | `/**` Calcula o resíduo exato de um racional módulo um período inteiro, em [0, período). |
 | `symmath::periodic_residue` (std::optional<Rational> · 2 param) | `src/internal/special_values.hpp:61` | 1 | `/**` Calcula o resíduo exato de um racional módulo um período inteiro, em [0, período). |
-| `symmath::pi_coefficient` (std::optional<Rational> · 1 param) | `src/internal/special_values.cpp:628` | 35 | `/**` Coleta o coeficiente racional u de um ângulo escrito como u·π. |
+| `symmath::pi_coefficient` (std::optional<Rational> · 1 param) | `src/internal/special_values.cpp:660` | 35 | `/**` Coleta o coeficiente racional u de um ângulo escrito como u·π. |
 | `symmath::pi_half` (Expression · 0 param) | `src/internal/conditional_rules.cpp:99` | 1 | `/**` Constrói o valor π/2 na forma canônica da casa. |
-| `symmath::pi_scaled` (Expression · 2 param) | `src/internal/special_values.cpp:807` | 6 | `/**` Constrói o múltiplo (num/den)·π na forma canônica da casa. |
+| `symmath::pi_scaled` (Expression · 2 param) | `src/internal/special_values.cpp:839` | 6 | `/**` Constrói o múltiplo (num/den)·π na forma canônica da casa. |
 | `symmath::pi_scaled` (Expression · 2 param) | `src/internal/special_values.hpp:16` | 1 | `/**` Constrói o múltiplo (num/den)·π na forma canônica da casa. |
 | `symmath::pi_special_at` (std::optional<Expression> · 2 param) | `src/internal/notable_angles.cpp:167` | 17 | `/**` Devolve o valor exato de sen, cos ou tan num múltiplo racional de π, quando a marca é tabelada. |
-| `symmath::pi_special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:685` | 9 | `/**` Avalia sen, cos ou tan em múltiplos racionais de π com valor exato. |
+| `symmath::pi_special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:717` | 9 | `/**` Avalia sen, cos ou tan em múltiplos racionais de π com valor exato. |
 | `symmath::pi_special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.hpp:27` | 1 | `/**` Avalia sen, cos ou tan em múltiplos racionais de π com valor exato. |
 | `symmath::poly_constant_content` (Rational · 1 param) | `src/internal/poly_canon.cpp:979` | 10 | `/**` Calcula o maior racional que divide todos os coeficientes de um polinômio. |
 | `symmath::poly_constant_content` (Rational · 1 param) | `src/internal/poly_canon.hpp:181` | 1 | `/**` Calcula o maior racional que divide todos os coeficientes de um polinômio. |
@@ -451,11 +455,11 @@
 | `symmath::poly_one` (PolyZ · 0 param) | `src/internal/rat_z.hpp:23` | 1 | `/**` Constrói a fração canônica 1/1 sobre CanonPoly. |
 | `symmath::poly_pow` (std::optional<CanonPoly> · 5 param) | `src/internal/poly_canon.cpp:597` | 31 | `/**` Normaliza um nó Pow como polinômio: constantes literais direto, demais por expoente normalizado e int_pow. |
 | `symmath::poly_scale` (PolyZ · 2 param) | `src/internal/rat_z.cpp:21` | 8 | `/**` Escala um polinômio denso de CanonPoly por um racional, descartando coeficientes que zeram. |
-| `symmath::polygamma_rational_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:191` | 49 | `/**` Avalia poligama psi_m(z) (m>=1) em z positivo inteiro ou meia-inteiro. |
-| `symmath::polygamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:245` | 1 | `/**` Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico. |
-| `symmath::polygamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:416` | 15 | `/**` Avalia PolyGamma(0, z) (digamma) em z racional. |
+| `symmath::polygamma_rational_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:223` | 49 | `/**` Avalia poligama psi_m(z) (m>=1) em z positivo inteiro ou meia-inteiro. |
+| `symmath::polygamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:277` | 1 | `/**` Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico. |
+| `symmath::polygamma_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:448` | 15 | `/**` Avalia PolyGamma(0, z) (digamma) em z racional. |
 | `symmath::pow_atom_key` (std::optional<std::string> · 2 param) | `src/internal/rat_z.cpp:208` | 8 | `/**` Constrói a chave-átomo injetiva de um nó Pow a partir das chaves da base e do expoente. |
-| `symmath::pow_normalized` (std::optional<std::pair<Expression, long long>> · 2 param) | `src/internal/poly_canon.cpp:510` | 18 | `/**` Normaliza um nó Pow para o par (base, expoente inteiro não negativo), dobrando torres de potência quando necessário. |
+| `symmath::pow_rational_normalized` (std::optional<std::pair<Expression, long long>> · 2 param) | `src/internal/poly_canon.cpp:510` | 18 | `/**` Normaliza um nó Pow para o par (base, expoente inteiro não negativo), dobrando torres de potência quando necessário. |
 | `symmath::pow_rule` (std::optional<RatZ> · 2 param) | `src/internal/rat_z.cpp:274` | 27 | `/**` Normaliza um nó Pow como fração canônica, fundindo torres de potências com expoente inteiro externo. |
 | `symmath::power_atom_key` (std::optional<RatZ> · 3 param) | `src/internal/rat_z.cpp:258` | 11 | `/**` Constrói um átomo opaco para a potência Pot(u, p/q) como fração canônica de um único monômio. |
 | `symmath::power_candidate` (std::optional<Expression> · 1 param) | `src/internal/power_rules.cpp:39` | 145 | `/**` Devolve uma candidata para potências de 1, de i ou produtos com fatores i. |
@@ -492,7 +496,7 @@
 | `symmath::rational_difference_zero` (bool · 3 param) | `src/internal/rat_z.hpp:39` | 1 | `/**` Testa se duas frações canônicas representam o mesmo valor, por produto cruzado. |
 | `symmath::rational_gcd` (Rational · 2 param) | `src/internal/poly_canon.cpp:968` | 6 | `/**` Calcula o máximo divisor comum de dois racionais. |
 | `symmath::rational_gcd` (Rational · 2 param) | `src/internal/poly_canon.hpp:186` | 1 | `/**` Calcula o máximo divisor comum de dois racionais. |
-| `symmath::rational_integer_power` (std::optional<Rational> · 2 param) | `src/internal/special_values.cpp:614` | 9 | `/**` Eleva uma base racional a um expoente inteiro pequeno. |
+| `symmath::rational_integer_power` (std::optional<Rational> · 2 param) | `src/internal/special_values.cpp:646` | 9 | `/**` Eleva uma base racional a um expoente inteiro pequeno. |
 | `symmath::rational_pow_parts` (std::optional<std::pair<Expression, Rational>> · 1 param) | `src/internal/poly_canon.cpp:1353` | 9 | `/**` Extrai (base, expoente racional) de um fator participável: Pow com expoente racional, ou Symbol/Constant como expoente implícito 1. |
 | `symmath::ratz_add` (std::optional<RatZ> · 3 param) | `src/internal/rat_z.cpp:58` | 12 | `/**` Soma duas frações canônicas por produto cruzado. |
 | `symmath::ratz_mul` (std::optional<RatZ> · 3 param) | `src/internal/rat_z.cpp:43` | 10 | `/**` Multiplica duas frações canônicas, multiplicando numeradores e denominadores. |
@@ -511,7 +515,7 @@
 | `symmath::rewrite_postorder` (Expression · 3 param) | `src/internal/walk.hpp:45` | 2 | `/**` Reescreve os nós que qualificam sob o LevelSpec em pós-ordem, filhos antes do nó atual. |
 | `symmath::single_monomial` (CanonPoly · 2 param) | `src/internal/poly_canon.cpp:907` | 5 | `/**` Constrói um polinômio de um único monômio com o coeficiente indicado. |
 | `symmath::size` (std::size_t flat_hash_map<Value>:: · 0 param) | `src/internal/flat_hash_map.cpp:44` | 2 | `/**` Conta os pares inseridos na tabela. |
-| `symmath::special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:581` | 28 | ↪ doc na declaração (header) |
+| `symmath::special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:613` | 28 | ↪ doc na declaração (header) |
 | `symmath::special_value_rule` (std::optional<Expression> · 1 param) | `src/internal/special_values.hpp:22` | 1 | `/**` Avalia valores especiais exatos e incondicionais de um nó de função com argumento numérico. |
 | `symmath::sum_poly` (std::optional<CanonPoly> · 5 param) | `src/internal/poly_canon.cpp:454` | 11 | `/**` Normaliza uma soma de termos como polinômio, somando as normalizações de cada termo. |
 | `symmath::tangent_quotient_rule` (std::optional<Expression> · 1 param) | `src/internal/trig_identities.cpp:107` | 6 | `/**` Reescreve tan(x) como sin(x)/cos(x). |
@@ -548,10 +552,10 @@
 | `symmath::trig_id_node_rule` (std::optional<Expression> · 3 param) | `src/internal/trig_identities.hpp:48` | 2 | `/**` Aplica a tabela de identidades a um único nó, sem recursão nos filhos. |
 | `symmath::trig_id_rewrite` (Expression · 3 param) | `src/internal/trig_identities.cpp:169` | 27 | `/**` Reescreve um nó e seus descendentes pelas identidades incondicionais e, sob hipóteses, pelas condicionais. |
 | `symmath::trig_id_rewrite` (Expression · 3 param) | `src/internal/trig_identities.hpp:39` | 2 | `/**` Reescreve um nó e seus descendentes pelas identidades incondicionais e, sob hipóteses, pelas condicionais. |
-| `symmath::zeta_deriv_a_deriv` (Expression · 2 param) | `src/internal/special_values.cpp:258` | 29 | `/**` Derivada i-ésima de A(s) = (2π)^s/π · sin(πs/2) em s = -2n. |
-| `symmath::zeta_deriv_gamma_deriv` (Expression · 2 param) | `src/internal/special_values.cpp:292` | 33 | `/**` Derivada j-ésima de Gamma(1-s) em s = -2n (t = 2n+1) via Bell de poligamas. |
-| `symmath::zeta_deriv_sum` (Expression · 1 param) | `src/internal/special_values.cpp:248` | 5 | `/**` * @details Soma de Expressoes: 0 termos -> 0, 1 termo -> o termo, demais -> make_add. |
-| `symmath::zeta_deriv_trivial_zero_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:330` | 40 | `/**` ζ^{(k)}(-2n) pela equação funcional (orientada: só s<0 -> 1-s>1). |
-| `symmath::zeta_deriv_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:374` | 39 | `/**` Avalia zeta_deriv em inteiros: k=1 em (0, -2n); k=3..6 nos zeros triviais -2n. |
+| `symmath::zeta_deriv_a_deriv` (Expression · 2 param) | `src/internal/special_values.cpp:290` | 29 | `/**` Derivada i-ésima de A(s) = (2π)^s/π · sin(πs/2) em s = -2n. |
+| `symmath::zeta_deriv_gamma_deriv` (Expression · 2 param) | `src/internal/special_values.cpp:324` | 33 | `/**` Derivada j-ésima de Gamma(1-s) em s = -2n (t = 2n+1) via Bell de poligamas. |
+| `symmath::zeta_deriv_sum` (Expression · 1 param) | `src/internal/special_values.cpp:280` | 5 | `/**` * @details Soma de Expressoes: 0 termos -> 0, 1 termo -> o termo, demais -> make_add. |
+| `symmath::zeta_deriv_trivial_zero_value` (std::optional<Expression> · 2 param) | `src/internal/special_values.cpp:362` | 40 | `/**` ζ^{(k)}(-2n) pela equação funcional (orientada: só s<0 -> 1-s>1). |
+| `symmath::zeta_deriv_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:406` | 39 | `/**` Avalia zeta_deriv em inteiros: k=1 em (0, -2n); k=3..6 nos zeros triviais -2n. |
 | `symmath::zeta_integer_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:51` | 25 | `/**` Avalia zeta(s) em inteiro s diferente de 1. |
-| `symmath::zeta_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:520` | 10 | `/**` Avalia Zeta em argumento racional. |
+| `symmath::zeta_value` (std::optional<Expression> · 1 param) | `src/internal/special_values.cpp:552` | 10 | `/**` Avalia Zeta em argumento racional. |

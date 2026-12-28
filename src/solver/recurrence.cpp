@@ -235,6 +235,126 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   return result;
 }
 
+// --- [PAR-COMPLEXO] charpoly quadrática com discriminante D < 0 ---
+// Raízes conjugadas r± = α ± i·β, α = c1/2, β = √(-D)/2, módulo ρ = √(-c2)
+// (ρ² = α²+β² = -c2 > 0 pois D<0) e ângulo θ = acos(α/ρ) ∈ (0, π).
+// A solução real publicada é a forma polar
+//   A·ρ^n·cos(n·θ) + B·ρ^n·sin(n·θ)
+// com A = a0 e B = (a1 - α·a0)/β. Derivação exata sobre o campo Q(√D)
+// (D<0: √D = i·√(-D)): resolve-se C·r1^n + conj(C)·r2^n no mesmo sistema
+// 2×2 de [QUADR-IRRACIONAL] (conjugado no campo = conjugado complexo) e
+// converte-se C = u + v·√D para A = 2u, B = -2v·√(-D) — sem nenhum
+// ângulo aproximado: θ vive como ArcCos(α/ρ) exato. Verificação exata
+// nos termos gerados: primeiro simplify/expand da forma publicada
+// (fecha quando θ é ângulo notável, ex. π/3 e 2π/3), depois o fallback
+// em Q(√D) sobre a forma complexa equivalente — mesma disciplina do
+// caminho irracional. Ordem >= 3 com par complexo segue recusa: a
+// conversão polar generalizada exigiria bases por fator quadrático.
+std::optional<RecurrenceSolutionResult> solve_complex_pair(
+    const RecurrenceSpec& spec, const std::vector<Rational>& initials,
+    const std::vector<Rational>& terms, std::size_t verify_len,
+    const std::optional<long long>& period) {
+  if (spec.coefficients.size() != 2 || initials.size() != 2) return std::nullopt;
+  if (spec.forcing && !spec.forcing->coefficient.is_zero()) return std::nullopt;
+  const Rational c1 = spec.coefficients[0];
+  const Rational c2 = spec.coefficients[1];
+  const Rational d = canon_rat_add(canon_rat_mul(c1, c1), canon_rat_mul(Rational(4LL), c2));
+  if (d.is_zero() || !d.is_negative()) return std::nullopt;   // D >= 0: outro caminho
+  const auto alpha = canon_rat_div(c1, Rational(2LL));
+  if (!alpha) return std::nullopt;
+  const Rational minus_d = canon_rat_neg(d);
+  const Rational rho_sq = canon_rat_neg(c2);                  // ρ² = -c2 > 0
+  if (rho_sq.is_zero() || rho_sq.is_negative()) return std::nullopt;
+  const auto sqrt_rat_expr = [](const Rational& q) -> Expression {
+    if (const auto sq = solver_detail::exact_sqrt(q)) return canon_rat_expr(*sq);
+    return sqrt(canon_rat_expr(q));
+  };
+  const Expression rho_expr = sqrt_rat_expr(rho_sq);
+  const QuadElem r1{*alpha, Rational(1LL, 2LL)};
+  const QuadElem r2{*alpha, Rational(-1LL, 2LL)};
+  const QuadElem det = quad_sub(r2, r1);   // r2 - r1 = -√D
+  const auto a_coef = quad_div(quad_sub(quad_mul({initials[0], Rational{}}, r2, d), {initials[1], Rational{}}), det, d);
+  const auto b_coef = quad_div(quad_sub({initials[1], Rational{}}, quad_mul({initials[0], Rational{}}, r1, d)), det, d);
+  if (!a_coef || !b_coef) return std::nullopt;
+  // Defesa: b_coef deve ser o conjugado de a_coef no campo (v -> -v).
+  if (!(b_coef->u == a_coef->u && b_coef->v == canon_rat_neg(a_coef->v))) return std::nullopt;
+  const Rational a_rat = canon_rat_mul(Rational(2LL), a_coef->u);
+  const Rational b_coeff = canon_rat_mul(Rational(-2LL), a_coef->v);   // B = b_coeff * √(-D)
+  // θ = acos(α/ρ): racional quando ρ é racional, senão α·ρ^{-1}.
+  Expression theta;
+  if (const auto rho_rat = solver_detail::exact_sqrt(rho_sq)) {
+    const auto arg = canon_rat_div(*alpha, *rho_rat);
+    if (!arg) return std::nullopt;
+    theta = simplify(make_fn(FnKind::ArcCos, {canon_rat_expr(*arg)}));
+  } else if (alpha->is_zero()) {
+    theta = make_fn(FnKind::ArcCos, {number(0)});
+  } else {
+    const Expression arg = simplify(make_mul({canon_rat_expr(*alpha), make_pow(rho_expr, number(-1))}));
+    if (arg.is_null()) return std::nullopt;
+    theta = simplify(make_fn(FnKind::ArcCos, {arg}));
+  }
+  if (theta.is_null()) return std::nullopt;
+  const Expression n_symbol = symbol("n");
+  const Expression angle = make_mul({n_symbol, theta});
+  const auto rho_rat_value = solver_detail::exact_sqrt(rho_sq);
+  const bool rho_is_one = rho_rat_value && rho_rat_value->is_one();
+  std::vector<Expression> summands;
+  const auto add_polar_term = [&](const Rational& coeff, const Expression& coeff_expr,
+                                  FnKind kind) {
+    if (coeff.is_zero()) return;
+    std::vector<Expression> factors{coeff_expr};
+    if (!rho_is_one) factors.push_back(make_pow(rho_expr, n_symbol));
+    factors.push_back(make_fn(kind, {angle}));
+    summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
+  };
+  add_polar_term(a_rat, canon_rat_expr(a_rat), FnKind::Cos);
+  if (!b_coeff.is_zero()) {
+    Expression b_expr = b_coeff.is_one() ? sqrt_rat_expr(minus_d)
+                                         : make_mul({canon_rat_expr(b_coeff), sqrt_rat_expr(minus_d)});
+    const Expression simplified_b = simplify(b_expr);
+    if (!simplified_b.is_null()) b_expr = simplified_b;
+    std::vector<Expression> factors{b_expr};
+    if (!rho_is_one) factors.push_back(make_pow(rho_expr, n_symbol));
+    factors.push_back(make_fn(FnKind::Sin, {angle}));
+    summands.push_back(make_mul(factors));
+  }
+  RecurrenceSolutionResult result;
+  result.generated_terms = terms;
+  result.period = period;
+  Expression raw_closed = summands.empty() ? number(0)
+                        : summands.size() == 1 ? summands[0] : make_add(summands);
+  const Expression simplified_closed = simplify(raw_closed);
+  result.closed_form = simplified_closed.is_null() ? raw_closed : simplified_closed;
+  const auto field_value_at = [&](std::size_t n) -> std::optional<Rational> {
+    QuadElem p1{Rational(1LL), Rational{}};
+    QuadElem p2{Rational(1LL), Rational{}};
+    for (std::size_t i = 0; i < n; ++i) { p1 = quad_mul(p1, r1, d); p2 = quad_mul(p2, r2, d); }
+    const QuadElem total = quad_add(quad_mul(*a_coef, p1, d), quad_mul(*b_coef, p2, d));
+    if (!total.v.is_zero()) return std::nullopt;
+    return total.u;
+  };
+  const std::size_t budget = std::min(terms.size(), verify_len);
+  std::size_t checked = 0;
+  bool all_matched = budget > 0;
+  for (std::size_t n = 0; n < budget; ++n) {
+    const Expression at_n = simplify(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}}));
+    auto got = at_n.try_rational();
+    if (!got || !(*got == terms[n])) {
+      const Expression expanded = simplify(expand(substitute(result.closed_form, {{n_symbol, number(static_cast<long long>(n))}})));
+      got = expanded.try_rational();
+    }
+    if (!got || !(*got == terms[n])) got = field_value_at(n);
+    if (!got || !(*got == terms[n])) { all_matched = false; break; }
+    ++checked;
+  }
+  result.rule_verified = all_matched && checked == budget;
+  result.terms_checked = checked;
+  result.verdict = RecurrenceVerdict::Solved;
+  result.origin = result.rule_verified ? ProofOrigin::VerificationBySubstitution
+                                       : (period ? ProofOrigin::ExhaustiveEnumeration : ProofOrigin::Unverified);
+  return result;
+}
+
 // --- [QUADR-RESIDUAL] charpoly com residual quadrático irredutível sobre Q ---
 // Ordem >= 3: raízes racionais (com multiplicidades) + UMA quadrática mônica
 // residual r² + c1·r + c0 com D = c1² − 4c0 > 0 não-quadrado. As bases
@@ -407,6 +527,12 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
     // [QUADR-IRRACIONAL] discriminante > 0 não-quadrado: A·r1^n + B·r2^n em Q(√D).
     if (const auto irrational = solve_quadratic_irrational(spec, initials, terms, verify_len, period))
       return *irrational;
+  }
+  if (!split_complete && order == 2 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
+      scan.complete && scan.roots.empty() && scan.residual && scan.residual->size() == 3) {
+    // [PAR-COMPLEXO] discriminante < 0: forma polar A·ρ^n·cos(nθ) + B·ρ^n·sin(nθ).
+    if (const auto complex_pair = solve_complex_pair(spec, initials, terms, verify_len, period))
+      return *complex_pair;
   }
   if (!split_complete && order >= 3 && (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
       scan.complete && scan.residual && scan.residual->size() == 3) {

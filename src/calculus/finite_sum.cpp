@@ -18,6 +18,7 @@ namespace symmath {
 
 namespace {
 
+/// Outcome de recusa fora da família: status RefusedOutOfFamily com o FailureKind dado.
 FiniteSumOutcome refused(FailureKind failure) {
   FiniteSumOutcome outcome;
   outcome.status = FiniteSumStatus::RefusedOutOfFamily;
@@ -25,6 +26,7 @@ FiniteSumOutcome refused(FailureKind failure) {
   return outcome;
 }
 
+/// Outcome fechado exato: valor publicado com status ClosedExact e sem falha.
 FiniteSumOutcome closed(Expression value) {
   FiniteSumOutcome outcome;
   outcome.value = std::move(value);
@@ -33,12 +35,14 @@ FiniteSumOutcome closed(Expression value) {
   return outcome;
 }
 
+/// Lê e como inteiro que cabe em long long; em sucesso escreve o valor em out.
 bool int_literal(const Expression& e, long long& out) {
   const auto r = e.try_rational();
   return r && r->is_integer() && r->numerator().fits_long_long() &&
          (out = r->numerator().to_long_long(), true);
 }
 
+/// True quando e é exatamente o símbolo de índice (comparação estrutural).
 bool is_index(const Expression& e, const Expression& index) { return expr_equal(e, index); }
 
 // Coeficientes de grau 0..3 do termo como polinômio em `index` (racionais exatos).
@@ -112,6 +116,7 @@ Expression power_sum_form(long long d, const Expression& m) {
   return expand(make_pow(base, number(2)));
 }
 
+/// Valor fechado de Σ c_d·k^d sobre [lower, upper] via somas de potências de Faulhaber.
 std::optional<Expression> polynomial_value(const std::array<Rational, 4>& coeff,
                                            const Expression& index, const Expression& lower,
                                            const Expression& upper) {
@@ -132,6 +137,7 @@ std::optional<Expression> polynomial_value(const std::array<Rational, 4>& coeff,
 
 struct GeometricMatch { Rational a; Rational r; };
 
+/// Reconhece termo geométrico a·r^index (a, r racionais); nullopt fora da forma.
 std::optional<GeometricMatch> geometric_match(const Expression& term, const Expression& index) {
   auto read_pow = [&](const Expression& e) -> std::optional<Rational> {
     if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
@@ -153,6 +159,7 @@ std::optional<GeometricMatch> geometric_match(const Expression& term, const Expr
   return std::nullopt;
 }
 
+/// True quando e é index+1 (soma com coeficiente 1, em qualquer ordem).
 bool is_shifted_add_index(const Expression& e, const Expression& index) {
   // k+1 (soma de índice e 1, em qualquer ordem, coeficiente 1).
   if (e.type() != identity_of(AlgebraicNodeType::Add)) return false;
@@ -169,6 +176,7 @@ bool is_shifted_add_index(const Expression& e, const Expression& index) {
   return saw_index && saw_one;
 }
 
+/// True quando o termo é 1/(index·(index+1)) — telescópico de ordem 1.
 bool telescope_match(const Expression& term, const Expression& index) {
   if (term.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(term) != 2) return false;
   const auto exponent = ast_arg_at(term, 1).try_rational();

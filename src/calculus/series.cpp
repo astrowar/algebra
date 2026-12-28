@@ -773,21 +773,26 @@ Expression known_body(const Expression& expression) {
 // Monômio c·base^e reconhecido ESTRUTURALMENTE na árvore publicada por series(): aceita as
 // formas emitidas pela casa (constante racional, base pura, potência inteira da base e produto
 // delas). Qualquer átomo estrangeiro ⇒ nullopt (ausência honesta, jamais palpite).
+// Coeficiente CONSTANTE FECHADO exato (não-racional permitido desde a fatia C-G02: sin(e),
+// cos(e), e^k em centro ≠ 0 — constantes avaliadas no ponto, sem variável livre). A integração
+// e a derivação termo-a-termo só dividem/multiplicam por inteiros (k+1 / k), operação exata
+// sobre qualquer constante fechada; o predicado é calc_detail::is_closed_form (sem Symbol, sem
+// log/potência fora de domínio). Coeficiente com variável livre ⇒ fora da família.
 struct MonoTerm {
-  Rational coeff;
+  Expression coeff;   // constante fechada exata (racional é o caso particular)
   long long exponent;
 };
 
 /**
- * @details Reconhece um monômio na base dada, lendo coeficiente racional e expoente inteiro a partir das formas emitidas pela expansão.
+ * @details Reconhece um monômio na base dada, lendo coeficiente constante fechado e expoente inteiro a partir das formas emitidas pela expansão.
  * @param child expressão candidata.
  * @param base base da série.
  * @return Coeficiente e expoente, ou nullopt para átomos estrangeiros.
  */
 std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expression& base) {
-  if (child == base) return MonoTerm{Rational{1}, 1};
-  if (const auto q = child.try_rational()) return MonoTerm{*q, 0};
-  Rational acc(1);
+  if (child == base) return MonoTerm{number(1), 1};
+  if (const auto q = child.try_rational()) return MonoTerm{canon_rat_expr(*q), 0};
+  Expression acc = number(1);
   long long exponent = 0;
   bool seen = false;
   std::vector<Expression> factors;
@@ -795,11 +800,20 @@ std::optional<MonoTerm> monomial_on_base(const Expression& child, const Expressi
   if (factors.empty()) factors.push_back(child);
   for (const Expression& factor : factors) {
     if (factor == base) { exponent += 1; seen = true; continue; }
-    if (const auto q = factor.try_rational()) { acc = canon_rat_mul(acc, *q); seen = true; continue; }
+    if (const auto q = factor.try_rational()) {
+      acc = calc_detail::fold_exact(make_mul({acc, canon_rat_expr(*q)}));
+      seen = true;
+      continue;
+    }
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 && ast_arg_at(factor, 0) == base) {
       const auto power = int_literal(ast_arg_at(factor, 1));
       if (!power) return std::nullopt;
       exponent += *power;
+      seen = true;
+      continue;
+    }
+    if (calc_detail::is_closed_form(factor)) {   // [C-G02] constante fechada: sin(e), cos(e), e^k...
+      acc = calc_detail::fold_exact(make_mul({acc, factor}));
       seen = true;
       continue;
     }
@@ -820,10 +834,15 @@ MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expressio
   if (term.exponent == -1)
     return Error{FailureKind::NotSupported, "integrate_monomial: polo simples fora da família"};
   const long long next = term.exponent + 1;
-  const auto coeff = canon_rat_div(term.coeff, Rational(next));
-  if (!coeff || coeff->is_zero()) return std::nullopt;
+  const auto coeff = canon_rat_div(Rational{1}, Rational(next));
+  if (!coeff) return std::nullopt;
+  if (const auto q = term.coeff.try_rational()) {
+    if (q->is_zero()) return std::nullopt;   // coeficiente zero: termo omitido
+  }
+  const Expression scaled =
+      calc_detail::fold_exact(make_mul({term.coeff, canon_rat_expr(*coeff)}));
   const Expression power = next == 1 ? base : make_pow(base, number(next));
-  return calc_detail::scale_by(canon_rat_expr(*coeff), power);
+  return calc_detail::scale_by(scaled, power);
 }
 
 /**
@@ -833,11 +852,14 @@ MaybeResult<Expression> integrate_monomial(const MonoTerm& term, const Expressio
  */
 std::optional<Expression> differentiate_monomial(const MonoTerm& term, const Expression& base) {
   if (term.exponent == 0) return std::nullopt;
-  const auto coeff = canon_rat_mul(term.coeff, Rational(term.exponent));
-  if (coeff.is_zero()) return std::nullopt;
+  const Expression scaled =
+      calc_detail::fold_exact(make_mul({term.coeff, canon_rat_expr(Rational(term.exponent))}));
+  if (const auto q = scaled.try_rational()) {
+    if (q->is_zero()) return std::nullopt;   // coeficiente zero: derivada some
+  }
   const long long next = term.exponent - 1;
   const Expression power = next == 1 ? base : make_pow(base, number(next));
-  return calc_detail::scale_by(canon_rat_expr(coeff), power);
+  return calc_detail::scale_by(scaled, power);
 }
 
 }  // namespace
@@ -922,7 +944,7 @@ SeriesData integrate_series(const SeriesData& data) {
   for (const Expression& child : children) {
     const auto mono = monomial_on_base(child, residual->term);
     if (!mono) {
-      result.failure = FailureKind::NotSupported;   // forma fora de monômios em Q: ausência honrada
+      result.failure = FailureKind::NotSupported;   // forma fora de monômios em constantes fechadas: ausência honrada
       return result;
     }
     const auto integrated = integrate_monomial(*mono, residual->term);
@@ -971,7 +993,7 @@ SeriesData differentiate_series(const SeriesData& data) {
   for (const Expression& child : children) {
     const auto mono = monomial_on_base(child, residual->term);
     if (!mono) {
-      result.failure = FailureKind::NotSupported;   // forma fora de monômios em Q: ausência honrada
+      result.failure = FailureKind::NotSupported;   // forma fora de monômios em constantes fechadas: ausência honrada
       return result;
     }
     const auto differentiated = differentiate_monomial(*mono, residual->term);
@@ -985,6 +1007,46 @@ SeriesData differentiate_series(const SeriesData& data) {
   result.expression = calc_detail::fold_exact(make_add(terms));
   TRACE_STEP("series/differentiated", data.expression, result.expression,
              "derivacao termo-a-termo: c_k*u^k -> k*c_k*u^{k-1} sobre a base do residual; ordem -1");
+  return result;
+}
+
+// [C-G02] Antiderivada em série: series() + integrate_series(). A primitiva some no ponto de
+// expansão por construção (integrate_series integra monômios sobre u = x − x0, sem termo
+// constante: c0·u^0 vira c0·u^1). Truncamento nomeado pelo residual O(u^(order+1)) do
+// resultado — a condição de validade é exatamente esse residual (interior do raio de
+// convergência, finito por construção: sin(exp(x)) é inteira, raio ∞).
+SeriesData antiderivative_series(const Expression& expression, const Expression& variable,
+                                long long order, const Expression& expansion_point) {
+  SeriesData result;
+  result.variable = variable;
+  result.expansion_point = expansion_point.is_null() ? number(0) : expansion_point;
+  result.order = order;
+  if (order < 0) { result.failure = FailureKind::InvalidArgument; return result; }
+  if (result.at_infinity() || is_extended(result.expansion_point)) {
+    result.failure = FailureKind::NotSupported;   // ponto estendido: série pertence ao engine de limites
+    return result;
+  }
+  const SeriesData expanded = series(expression, variable, order, result.expansion_point);
+  if (expanded.failure != FailureKind::None) { result.failure = expanded.failure; return result; }
+  if (expanded.expression.is_null()) {
+    // order == 0: expansão legítima vazia — a antiderivada é só o residual O(u^1).
+    const auto residuum = big_o(shift_term(variable, result.expansion_point), 1);
+    if (!ok(residuum)) { result.failure = error_of(residuum).kind; return result; }
+    result.expression = value_of(residuum);
+    result.order = 1;
+    result.failure = FailureKind::None;
+    return result;
+  }
+  SeriesData integrated = integrate_series(expanded);
+  if (integrated.failure != FailureKind::None || integrated.expression.is_null()) {
+    result.failure = integrated.failure == FailureKind::None
+                         ? FailureKind::NotSupported   // integrate_series recusou sem motivo tipado
+                         : integrated.failure;
+    return result;
+  }
+  result.expression = integrated.expression;
+  result.order = integrated.order;   // = order + 1: residual O(u^(order+1))
+  result.failure = FailureKind::None;
   return result;
 }
 

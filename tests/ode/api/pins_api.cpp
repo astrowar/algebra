@@ -81,8 +81,8 @@ void suite_ode_api_enums_body() {
           "[OURO] Riccati é Recognized na tabela declarada (rota exige yp verificada)");
     check(ode_family_support_status(OdeFamily::Lagrange) == OdeSupportStatus::Unsupported,
           "[OURO] Lagrange sem face ⇒ Unsupported");
-    check(ode_family_support_status(OdeFamily::LaplaceInitialValue) == OdeSupportStatus::Unsupported,
-          "[OURO] facility Laplace ausente ⇒ Unsupported");
+    check(ode_family_support_status(OdeFamily::LaplaceInitialValue) == OdeSupportStatus::Solvable,
+          "[OURO] LaplaceInitialValue PUBLICOU a fatia de primeira ordem ⇒ Solvable (evolução documentada do pin: C-F18)");
     check(ode_family_support_status(OdeFamily::Separable) == OdeSupportStatus::Solvable,
           "[OURO] Separable tem rota publicada ⇒ Solvable");
     check(ode_family_support_status(OdeFamily::Logistic) == OdeSupportStatus::Solvable,

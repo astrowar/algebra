@@ -2,7 +2,7 @@
 
 > Gerado por `tools/function_census.py` — **nao editar a mao**.
 > A coluna *Doc* e o comentario (`///` ou `//`) imediatamente acima da assinatura no codigo-fonte; `⚠️ sem doc` = nenhum comentario adjacente.
-> 299 funcoes · 196 definicoes · 191 com `///` · 98 sem doc.
+> 299 funcoes · 196 definicoes · 190 com `///` · 98 sem doc.
 
 ## Public (118)
 
@@ -38,7 +38,7 @@
 | `symmath::algebraic_rules` (RuleSet · 0 param) | `include/symmath/engine/rules.hpp:109` | 1 | `/**` Cria o conjunto padrão de regras algébricas de identidade. |
 | `symmath::alternative` (Pattern · 1 param) | `include/symmath/engine/patterns.hpp:105` | 1 | `/**` Cria um padrão alternativo de várias ramificações. |
 | `symmath::any` (Pattern · 0 param) | `include/symmath/engine/patterns.hpp:80` | 1 | `/**` Cria o padrão curinga que casa qualquer expressão. |
-| `symmath::apply_at_levels` (Expression · 3 param) | `include/symmath/engine/patterns.hpp:389` | 2 | `/**` Troca a cabeça dos nós nos níveis endereçados, preservando os operandos. |
+| `symmath::apply_at_levels` (Expression · 3 param) | `include/symmath/engine/patterns.hpp:394` | 2 | `/**` Troca a cabeça dos nós nos níveis endereçados, preservando os operandos. |
 | `symmath::apply_fn` (std::optional<Expression> · 2 param) | `include/symmath/engine/composition.hpp:262` | 1 | `/**` Troca a cabeça de uma lista pelos argumentos fornecidos pelo termo funcional. |
 | `symmath::apply_term` (ExprFunction · 1 param) | `include/symmath/engine/composition.hpp:48` | 1 | `/**` Embrulha um termo simbólico como função executável em C++. |
 | `symmath::apply_term_report` (CompositionOutcome · 2 param) | `include/symmath/engine/composition.hpp:338` | 2 | `/**` Aplica um termo simbólico a um argumento com canal nomeado de teto beta. |
@@ -72,7 +72,7 @@
 | `symmath::map_terms` (std::optional<Expression> · 2 param) | `include/symmath/engine/composition.hpp:58` | 1 | `/**` Aplica uma função a cada termo da AST. |
 | `symmath::map_thread` (std::optional<Expression> · 2 param) | `include/symmath/engine/composition.hpp:154` | 2 | `/**` Aplica uma função nas posições correspondentes de várias listas. |
 | `symmath::match` (bool · 2 param) | `include/symmath/engine/patterns.hpp:306` | 1 | `/**` Testa se um padrão casa na raiz de uma expressão. |
-| `symmath::match_flat` (std::optional<MatchResult> · 2 param) | `include/symmath/engine/patterns.hpp:333` | 2 | `/**` Casamento AC (associativo-comutativo) de padrões `headed` sobre |
+| `symmath::match_flat` (std::optional<MatchResult> · 2 param) | `include/symmath/engine/patterns.hpp:335` | 2 | `//` Casamento AC (associativo-comutativo) de padrões `headed` sobre |
 | `symmath::match_q` (bool · 2 param) | `include/symmath/engine/patterns.hpp:320` | 1 | `/**` Testa se um padrão casa, reservado para padrões com predicado. |
 | `symmath::match_with_bindings` (MatchResult · 2 param) | `include/symmath/engine/patterns.hpp:313` | 1 | `/**` Casa um padrão em uma expressão e devolve as ligações coletadas. |
 | `symmath::named` (Pattern · 2 param) | `include/symmath/engine/patterns.hpp:146` | 1 | `/**` Cria um padrão que casa um padrão interno e liga o candidato inteiro a um nome. |
@@ -94,10 +94,10 @@
 | `symmath::polynomial_rules` (RuleSet · 0 param) | `include/symmath/engine/rules.hpp:114` | 1 | `/**` Cria o conjunto padrão de regras polinomiais. |
 | `symmath::rational_rules` (RuleSet · 0 param) | `include/symmath/engine/rules.hpp:119` | 1 | `/**` Cria o conjunto padrão de regras racionais. |
 | `symmath::repeated` (Pattern · 5 param) | `include/symmath/engine/patterns.hpp:196` | 2 | `/**` Cria um padrão que repete um elemento entre limites de contagem. |
-| `symmath::replace_all` (Expression · 2 param) | `include/symmath/engine/patterns.hpp:365` | 2 | `/**` Reescreve uma expressão em profundidade pelas regras dadas, até estabilizar. |
-| `symmath::replace_at_levels` (Expression · 3 param) | `include/symmath/engine/patterns.hpp:399` | 3 | `/**` Reescreve uma expressão pelas regras dadas somente nos níveis endereçados. |
-| `symmath::replace_list` (std::vector<MatchResult> · 2 param) | `include/symmath/engine/patterns.hpp:344` | 2 | `/**` Enumera TODOS os casamentos de um padrão na árvore (pré-ordem, |
-| `symmath::replace_part` (Result<Expression> · 3 param) | `include/symmath/engine/patterns.hpp:376` | 2 | `/**` Substitui a parte endereçada por um índice tipado. |
+| `symmath::replace_all` (Expression · 2 param) | `include/symmath/engine/patterns.hpp:370` | 2 | `/**` Reescreve uma expressão em profundidade pelas regras dadas, até estabilizar. |
+| `symmath::replace_at_levels` (Expression · 3 param) | `include/symmath/engine/patterns.hpp:404` | 3 | `/**` Reescreve uma expressão pelas regras dadas somente nos níveis endereçados. |
+| `symmath::replace_list` (std::vector<MatchResult> · 2 param) | `include/symmath/engine/patterns.hpp:346` | 2 | `/**` Enumera TODOS os casamentos de um padrão na árvore (pré-ordem, |
+| `symmath::replace_part` (Result<Expression> · 3 param) | `include/symmath/engine/patterns.hpp:381` | 2 | `/**` Substitui a parte endereçada por um índice tipado. |
 | `symmath::rewrite` (RewriteOutcome · 2 param) | `include/symmath/engine/definitions.hpp:179` | 1 | `/**` Reescreve uma expressão pelas definições de uma tabela com opções padrão. |
 | `symmath::rewrite` (RewriteOutcome · 3 param) | `include/symmath/engine/definitions.hpp:187` | 2 | `/**` Reescreve uma expressão pelas definições de uma tabela com opções explícitas. |
 | `symmath::rewrite` (RewriteOutcome · 4 param) | `include/symmath/engine/definitions.hpp:198` | 2 | `/**` Reescreve uma expressão pelas definições de uma tabela em níveis explícitos. |
@@ -131,10 +131,10 @@
 
 | Funcao | Local | Linhas | Doc |
 |---|---|---:|---|
-| `MatchResult::bind` (void · 2 param) | `src/engine/patterns.cpp:519` | 4 | ⚠️ **sem doc** |
-| `MatchResult::bound` (std::optional<Expression> · 1 param) | `src/engine/patterns.cpp:531` | 5 | ⚠️ **sem doc** |
-| `MatchResult::has` (bool · 1 param) | `src/engine/patterns.cpp:524` | 6 | ⚠️ **sem doc** |
-| `MatchResult::made_from` (MatchResult · 1 param) | `src/engine/patterns.cpp:540` | 6 | `//` Construção do MatchResult casado: fábrica pública feita sob medida para o motor de |
+| `MatchResult::bind` (void · 2 param) | `src/engine/patterns.cpp:520` | 4 | ⚠️ **sem doc** |
+| `MatchResult::bound` (std::optional<Expression> · 1 param) | `src/engine/patterns.cpp:532` | 5 | ⚠️ **sem doc** |
+| `MatchResult::has` (bool · 1 param) | `src/engine/patterns.cpp:525` | 6 | ⚠️ **sem doc** |
+| `MatchResult::made_from` (MatchResult · 1 param) | `src/engine/patterns.cpp:541` | 6 | `//` Construção do MatchResult casado: fábrica pública feita sob medida para o motor de |
 | `ResourceLimits::exceeds` (bool · 1 param) | `src/engine/limits.cpp:36` | 1 | ⚠️ **sem doc** |
 | `ResourceLimits::exceeds_memory` (bool · 1 param) | `src/engine/limits.cpp:38` | 3 | ⚠️ **sem doc** |
 | `ResourceLimits::exceeds_memory_estimate` (bool · 1 param) | `src/engine/limits.cpp:42` | 3 | ⚠️ **sem doc** |
@@ -146,9 +146,9 @@
 | `symmath::aligned_lengths` (bool · 1 param) | `src/engine/composition.cpp:101` | 9 | `/**` Testa se todos os operandos têm o mesmo número de argumentos. |
 | `symmath::all_lists` (bool · 1 param) | `src/engine/composition.cpp:83` | 5 | `/**` Testa se todos os operandos são nós List. |
 | `symmath::alpha_rename` (Expression · 2 param) | `src/engine/term_apply.cpp:47` | 6 | `/**` Renomeia um parâmetro para um token gerado determinístico, registrando o novo símbolo. |
-| `symmath::alternative` (Pattern · 1 param) | `src/engine/patterns.cpp:94` | 6 | ↪ doc na declaração (header) |
-| `symmath::any` (Pattern · 0 param) | `src/engine/patterns.cpp:65` | 5 | ↪ doc na declaração (header) |
-| `symmath::apply_at_levels` (Expression · 3 param) | `src/engine/patterns.cpp:796` | 6 | ↪ doc na declaração (header) |
+| `symmath::alternative` (Pattern · 1 param) | `src/engine/patterns.cpp:95` | 6 | ↪ doc na declaração (header) |
+| `symmath::any` (Pattern · 0 param) | `src/engine/patterns.cpp:66` | 5 | ↪ doc na declaração (header) |
+| `symmath::apply_at_levels` (Expression · 3 param) | `src/engine/patterns.cpp:810` | 6 | ↪ doc na declaração (header) |
 | `symmath::apply_definitions` (std::optional<Expression> · 4 param) | `src/engine/definitions.cpp:122` | 16 | `/**` Aplica as regras do assunto de um nó na ordem de inserção da tabela. |
 | `symmath::apply_fn` (std::optional<Expression> · 2 param) | `src/engine/composition.cpp:650` | 5 | ↪ doc na declaração (header) |
 | `symmath::apply_term` (ExprFunction · 1 param) | `src/engine/composition.cpp:326` | 8 | ↪ doc na declaração (header) |
@@ -157,8 +157,8 @@
 | `symmath::beta_reduce` (Expression · 1 param) | `src/engine/term_apply.cpp:241` | 3 | ↪ doc na declaração (header) |
 | `symmath::beta_reduce` (Expression · 1 param) | `src/engine/term_apply.hpp:24` | 1 | `/**` Reduz uma aplicação beta até estabilizar ou até o teto interno de rodadas. |
 | `symmath::beta_run` (BetaRun · 1 param) | `src/engine/term_apply.cpp:214` | 24 | `/**` Reduz uma aplicação beta até estabilizar ou até o teto interno de rodadas. |
-| `symmath::bind_consistent` (bool · 3 param) | `src/engine/patterns.cpp:255` | 7 | `/**` Registra uma ligação somente se for consistente com as já coletadas. |
-| `symmath::collect` (std::vector<RewriteRule> · 1 param) | `src/engine/patterns.cpp:721` | 3 | `/**` Converte uma lista inicial de regras em vetor. |
+| `symmath::bind_consistent` (bool · 3 param) | `src/engine/patterns.cpp:256` | 7 | `/**` Registra uma ligação somente se for consistente com as já coletadas. |
+| `symmath::collect` (std::vector<RewriteRule> · 1 param) | `src/engine/patterns.cpp:735` | 3 | `/**` Converte uma lista inicial de regras em vetor. |
 | `symmath::collect_matching` (void · 3 param) | `src/engine/composition.cpp:56` | 7 | `/**` Coleta em pré-ordem as subexpressões que satisfazem um predicado. |
 | `symmath::collect_pattern_matches` (void · 3 param) | `src/engine/composition.cpp:71` | 6 | `/**` Coleta em pré-ordem as subexpressões que casam com um padrão. |
 | `symmath::commit` (RewriteOutcome · 4 param) | `src/engine/definitions.cpp:173` | 7 | `/**` Consolida um outcome de reescrita com auditoria e status da passada. |
@@ -168,43 +168,43 @@
 | `symmath::compose_core` (CompositionOutcome · 2 param) | `src/engine/composition.cpp:234` | 31 | `/**` Encadeia passos à esquerda com canal estruturado de recusa. |
 | `symmath::compose_functions` (ExprFunction · 2 param) | `src/engine/composition.cpp:392` | 5 | ↪ doc na declaração (header) |
 | `symmath::compose_report` (CompositionOutcome · 2 param) | `src/engine/composition.cpp:496` | 4 | ↪ doc na declaração (header) |
-| `symmath::conditional` (Pattern · 2 param) | `src/engine/patterns.cpp:85` | 8 | ↪ doc na declaração (header) |
+| `symmath::conditional` (Pattern · 2 param) | `src/engine/patterns.cpp:86` | 8 | ↪ doc na declaração (header) |
 | `symmath::contains_extended_value` (bool · 1 param) | `src/engine/rules.cpp:249` | 8 | `/**` Testa se alguma parte de uma árvore é um valor estendido. |
 | `symmath::contains_negative_power` (bool · 1 param) | `src/engine/rules.cpp:225` | 18 | `/**` Testa se alguma potência em uma árvore tem expoente negativo literal ou dobrado. |
-| `symmath::count_fixed` (std::size_t · 2 param) | `src/engine/patterns.cpp:367` | 6 | `/**` Conta quantos padrões posicionais, não-sequência, vêm a partir de uma posição. |
+| `symmath::count_fixed` (std::size_t · 2 param) | `src/engine/patterns.cpp:368` | 6 | `/**` Conta quantos padrões posicionais, não-sequência, vêm a partir de uma posição. |
 | `symmath::declared_operations` (std::vector<Operation> · 0 param) | `src/engine/status.cpp:34` | 28 | ↪ doc na declaração (header) |
 | `symmath::default_limits` (ResourceLimits · 0 param) | `src/engine/limits.cpp:25` | 1 | ↪ doc na declaração (header) |
 | `symmath::definition_table` (RewriteTable · 1 param) | `src/engine/definitions.cpp:279` | 6 | `/**` Monta uma tabela de definições a partir de pares símbolo-regra, na ordem dada. |
 | `symmath::drop_from_mul` (RuleFunction · 1 param) | `src/engine/rules.cpp:320` | 11 | `/**` Cria uma função de regra que remove de um Mul os fatores iguais a uma unidade dada. |
-| `symmath::effective_name` (Identifier · 1 param) | `src/engine/patterns.cpp:298` | 32 | `/**` Obtém o nome capturável efetivo de um padrão, encaminhando padrões compostos. |
+| `symmath::effective_name` (Identifier · 1 param) | `src/engine/patterns.cpp:299` | 32 | `/**` Obtém o nome capturável efetivo de um padrão, encaminhando padrões compostos. |
 | `symmath::evaluation_strategy_name` (const char* · 1 param) | `src/engine/definitions.cpp:226` | 8 | ↪ doc na declaração (header) |
-| `symmath::except` (Pattern · 1 param) | `src/engine/patterns.cpp:146` | 6 | ↪ doc na declaração (header) |
-| `symmath::except` (Pattern · 2 param) | `src/engine/patterns.cpp:153` | 7 | ↪ doc na declaração (header) |
+| `symmath::except` (Pattern · 1 param) | `src/engine/patterns.cpp:147` | 6 | ↪ doc na declaração (header) |
+| `symmath::except` (Pattern · 2 param) | `src/engine/patterns.cpp:154` | 7 | ↪ doc na declaração (header) |
 | `symmath::finish` (void · 3 param) | `src/engine/rules.cpp:551` | 4 | `/**` Preenche o motivo de parada e a falha de um resultado de transformação. |
-| `symmath::first_rewrite` (std::optional<Expression> · 2 param) | `src/engine/patterns.cpp:625` | 10 | `/**` Aplica a primeira regra que casa em um nó, avaliando o lado direito somente em casamento. |
+| `symmath::first_rewrite` (std::optional<Expression> · 2 param) | `src/engine/patterns.cpp:632` | 17 | `/**` Aplica a primeira regra que casa em um nó, avaliando o lado direito somente em casamento. |
 | `symmath::fixed_point` (Expression · 2 param) | `src/engine/composition.cpp:512` | 3 | ↪ doc na declaração (header) |
 | `symmath::fixed_point_core` (CompositionOutcome · 2 param) | `src/engine/composition.cpp:131` | 38 | `/**` Itera uma função até o ponto fixo com canal estruturado de parada. |
 | `symmath::fixed_point_report` (CompositionOutcome · 2 param) | `src/engine/composition.cpp:516` | 3 | ↪ doc na declaração (header) |
 | `symmath::fold_left` (Expression · 3 param) | `src/engine/composition.cpp:423` | 6 | ↪ doc na declaração (header) |
 | `symmath::fold_left_core` (CompositionOutcome · 3 param) | `src/engine/composition.cpp:438` | 57 | `/**` Acumula elementos com uma operação binária e canal estruturado de recusa. |
 | `symmath::fold_left_report` (CompositionOutcome · 3 param) | `src/engine/composition.cpp:506` | 5 | ↪ doc na declaração (header) |
-| `symmath::fold_rational_chain` (std::optional<Rational> · 2 param) | `src/engine/rules.cpp:53` | 13 | `/**` Dobra uma cadeia aditiva ou multiplicativa de constantes racionais exatas. |
+| `symmath::fold_rational_add_chain` (std::optional<Rational> · 2 param) | `src/engine/rules.cpp:53` | 13 | `/**` Dobra uma cadeia aditiva ou multiplicativa de constantes racionais exatas. |
 | `symmath::fold_rational_power` (std::optional<Rational> · 1 param) | `src/engine/rules.cpp:72` | 21 | `/**` Dobra uma potência racional exata de base e expoente inteiros. |
 | `symmath::folded_constant_value` (std::optional<Rational> · 1 param) | `src/engine/rules.cpp:45` | 1 | `//` [BATCH-engine-diag / SHC-207] Fold-aware constant evaluation for anchor tests. Measured gap before |
 | `symmath::folded_constant_value` (std::optional<Rational> · 1 param) | `src/engine/rules.cpp:100` | 93 | `/**` Avalia uma expressão constante racional exata por literal ou dobra exata de Add, Mul e Pow. |
-| `symmath::format` (std::string · 1 param) | `src/engine/patterns.cpp:803` | 14 | ↪ doc na declaração (header) |
-| `symmath::head_identifier` (Identifier · 1 param) | `src/engine/patterns.cpp:235` | 12 | `/**` Obtém a identidade da cabeça de um termo, quando ele carrega uma. |
-| `symmath::head_swap` (Expression · 2 param) | `src/engine/patterns.cpp:710` | 5 | `/**` Troca a cabeça de um nó pelo termo dado, preservando os operandos. |
-| `symmath::headed` (Pattern · 2 param) | `src/engine/patterns.cpp:123` | 7 | ↪ doc na declaração (header) |
-| `symmath::indexed_ord` (Result<long long> · 2 param) | `src/engine/patterns.cpp:757` | 22 | `/**` Resolve um índice tipado para o ordinal pré-ordem da parte selecionada. |
+| `symmath::format` (std::string · 1 param) | `src/engine/patterns.cpp:817` | 14 | ↪ doc na declaração (header) |
+| `symmath::head_identifier` (Identifier · 1 param) | `src/engine/patterns.cpp:236` | 12 | `/**` Obtém a identidade da cabeça de um termo, quando ele carrega uma. |
+| `symmath::head_swap` (Expression · 2 param) | `src/engine/patterns.cpp:724` | 5 | `/**` Troca a cabeça de um nó pelo termo dado, preservando os operandos. |
+| `symmath::headed` (Pattern · 2 param) | `src/engine/patterns.cpp:124` | 7 | ↪ doc na declaração (header) |
+| `symmath::indexed_ord` (Result<long long> · 2 param) | `src/engine/patterns.cpp:771` | 22 | `/**` Resolve um índice tipado para o ordinal pré-ordem da parte selecionada. |
 | `symmath::integer_literal` (bool · 2 param) | `src/engine/rules.cpp:200` | 11 | `/**` Testa se uma expressão é um literal inteiro de valor dado, dobrando constantes quando preciso. |
 | `symmath::is_debug_stub_build` (bool · 0 param) | `src/engine/status.cpp:32` | 1 | `//` [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os |
-| `symmath::is_sequence_part` (bool · 1 param) | `src/engine/patterns.cpp:357` | 3 | `/**` Testa se um padrão é uma parte de sequência dentro de uma lista de padrões. |
+| `symmath::is_sequence_part` (bool · 1 param) | `src/engine/patterns.cpp:358` | 3 | `/**` Testa se um padrão é uma parte de sequência dentro de uma lista de padrões. |
 | `symmath::is_zero` (bool · 1 param) | `src/engine/rules.cpp:217` | 1 | `/**` Testa se uma expressão vale zero. |
 | `symmath::level_spec_equal` (bool · 2 param) | `src/engine/traversal.cpp:6` | 3 | ↪ doc na declaração (header) |
 | `symmath::limit_exceeded_name` (const char* · 1 param) | `src/engine/limits.cpp:14` | 10 | ↪ doc na declaração (header) |
 | `symmath::list_size` (std::size_t · 1 param) | `src/engine/composition.cpp:94` | 1 | `/**` Conta os argumentos de um operando. |
-| `symmath::literal` (Pattern · 1 param) | `src/engine/patterns.cpp:131` | 6 | ↪ doc na declaração (header) |
+| `symmath::literal` (Pattern · 1 param) | `src/engine/patterns.cpp:132` | 6 | ↪ doc na declaração (header) |
 | `symmath::map_at_levels` (std::optional<Expression> · 3 param) | `src/engine/composition.cpp:358` | 24 | ↪ doc na declaração (header) |
 | `symmath::map_list` (std::optional<Expression> · 2 param) | `src/engine/composition.cpp:620` | 6 | ↪ doc na declaração (header) |
 | `symmath::map_list_core` (bool · 4 param) | `src/engine/composition.cpp:600` | 17 | `/**` Aplica uma função a cada elemento de um nó List, com motivo de recusa nomeado. |
@@ -212,22 +212,22 @@
 | `symmath::map_terms` (std::optional<Expression> · 2 param) | `src/engine/composition.cpp:354` | 3 | ↪ doc na declaração (header) |
 | `symmath::map_thread` (std::optional<Expression> · 2 param) | `src/engine/composition.cpp:560` | 7 | ↪ doc na declaração (header) |
 | `symmath::map_thread_classify` (std::optional<const char*> · 1 param) | `src/engine/composition.cpp:118` | 5 | `/**` Classifica os operandos de MapThread e nomeia a recusa, quando houver. |
-| `symmath::match` (bool · 2 param) | `src/engine/patterns.cpp:553` | 3 | ↪ doc na declaração (header) |
-| `symmath::match_alternative` (bool · 3 param) | `src/engine/patterns.cpp:282` | 10 | `/**` Testa um padrão alternativo tentado ramificação a ramificação. |
-| `symmath::match_arguments` (bool · 3 param) | `src/engine/patterns.cpp:451` | 4 | `/**` Casa uma lista de padrões contra uma lista de argumentos, em ordem. |
-| `symmath::match_flat` (std::optional<MatchResult> · 2 param) | `src/engine/patterns.cpp:580` | 13 | ↪ doc na declaração (header) |
-| `symmath::match_flat_parts` (bool · 5 param) | `src/engine/patterns.cpp:560` | 18 | ⚠️ **sem doc** |
-| `symmath::match_node` (bool · 3 param) | `src/engine/patterns.cpp:273` | 1 | ⚠️ **sem doc** |
-| `symmath::match_node` (bool · 3 param) | `src/engine/patterns.cpp:463` | 51 | `/**` Casa um padrão contra um nó, coletando ligações consistentes. |
-| `symmath::match_optional` (bool · 3 param) | `src/engine/patterns.cpp:338` | 13 | `/**` Testa um padrão de parte opcional, usando o fallback quando o interno não casa. |
-| `symmath::match_parts` (bool · 5 param) | `src/engine/patterns.cpp:374` | 2 | ⚠️ **sem doc** |
-| `symmath::match_parts` (bool · 5 param) | `src/engine/patterns.cpp:431` | 12 | `/**` Casa padrões posicionais contra argumentos, com backtracking nas partes de sequência. |
-| `symmath::match_q` (bool · 2 param) | `src/engine/patterns.cpp:611` | 3 | `//` Variante consultiva: mesma semântica de match, com os predicados do padrão avaliados. |
-| `symmath::match_sequence_part` (bool · 5 param) | `src/engine/patterns.cpp:387` | 34 | `/**` Casa uma parte de sequência com backtracking sobre contagens, respeitando limites. |
-| `symmath::match_with_bindings` (MatchResult · 2 param) | `src/engine/patterns.cpp:547` | 5 | ↪ doc na declaração (header) |
+| `symmath::match` (bool · 2 param) | `src/engine/patterns.cpp:554` | 3 | ↪ doc na declaração (header) |
+| `symmath::match_alternative` (bool · 3 param) | `src/engine/patterns.cpp:283` | 10 | `/**` Testa um padrão alternativo tentado ramificação a ramificação. |
+| `symmath::match_arguments` (bool · 3 param) | `src/engine/patterns.cpp:452` | 4 | `/**` Casa uma lista de padrões contra uma lista de argumentos, em ordem. |
+| `symmath::match_flat` (std::optional<MatchResult> · 2 param) | `src/engine/patterns.cpp:581` | 13 | ⚠️ **sem doc** |
+| `symmath::match_flat_parts` (bool · 5 param) | `src/engine/patterns.cpp:561` | 18 | ⚠️ **sem doc** |
+| `symmath::match_node` (bool · 3 param) | `src/engine/patterns.cpp:274` | 1 | ⚠️ **sem doc** |
+| `symmath::match_node` (bool · 3 param) | `src/engine/patterns.cpp:464` | 51 | `/**` Casa um padrão contra um nó, coletando ligações consistentes. |
+| `symmath::match_optional` (bool · 3 param) | `src/engine/patterns.cpp:339` | 13 | `/**` Testa um padrão de parte opcional, usando o fallback quando o interno não casa. |
+| `symmath::match_parts` (bool · 5 param) | `src/engine/patterns.cpp:375` | 2 | ⚠️ **sem doc** |
+| `symmath::match_parts` (bool · 5 param) | `src/engine/patterns.cpp:432` | 12 | `/**` Casa padrões posicionais contra argumentos, com backtracking nas partes de sequência. |
+| `symmath::match_q` (bool · 2 param) | `src/engine/patterns.cpp:612` | 3 | `//` Variante consultiva: mesma semântica de match, com os predicados do padrão avaliados. |
+| `symmath::match_sequence_part` (bool · 5 param) | `src/engine/patterns.cpp:388` | 34 | `/**` Casa uma parte de sequência com backtracking sobre contagens, respeitando limites. |
+| `symmath::match_with_bindings` (MatchResult · 2 param) | `src/engine/patterns.cpp:548` | 5 | ↪ doc na declaração (header) |
 | `symmath::mul_one_rule` (Rule · 0 param) | `src/engine/rules.cpp:379` | 1 | `/**` Cria a regra que remove fatores iguais a 1 de um produto. |
 | `symmath::mul_zero_rule` (Rule · 0 param) | `src/engine/rules.cpp:351` | 23 | `/**` Cria a regra que zera um produto com fator zero, recusando polos e valores estendidos nos demais fatores. |
-| `symmath::named` (Pattern · 2 param) | `src/engine/patterns.cpp:138` | 7 | ↪ doc na declaração (header) |
+| `symmath::named` (Pattern · 2 param) | `src/engine/patterns.cpp:139` | 7 | ↪ doc na declaração (header) |
 | `symmath::nest` (Expression · 3 param) | `src/engine/composition.cpp:398` | 6 | ↪ doc na declaração (header) |
 | `symmath::nest_list` (std::vector<Expression> · 3 param) | `src/engine/composition.cpp:405` | 7 | ↪ doc na declaração (header) |
 | `symmath::nest_list_core` (CompositionOutcome · 4 param) | `src/engine/composition.cpp:275` | 48 | `/**` Aplica uma função repetidamente com histórico e canal estruturado de parada. |
@@ -235,50 +235,50 @@
 | `symmath::nest_while` (Expression · 3 param) | `src/engine/composition.cpp:413` | 4 | ↪ doc na declaração (header) |
 | `symmath::nest_while_core` (CompositionOutcome · 3 param) | `src/engine/composition.cpp:178` | 30 | `/**` Aplica uma função enquanto um predicado se mantém, com canal estruturado de parada. |
 | `symmath::nest_while_report` (CompositionOutcome · 3 param) | `src/engine/composition.cpp:418` | 4 | ↪ doc na declaração (header) |
-| `symmath::of_type` (Pattern · 1 param) | `src/engine/patterns.cpp:71` | 6 | ↪ doc na declaração (header) |
+| `symmath::of_type` (Pattern · 1 param) | `src/engine/patterns.cpp:72` | 6 | ↪ doc na declaração (header) |
 | `symmath::operation_is_stub` (bool · 1 param) | `src/engine/status.cpp:167` | 129 | ↪ doc na declaração (header) |
 | `symmath::operation_name` (const char* · 1 param) | `src/engine/status.cpp:63` | 104 | ↪ doc na declaração (header) |
 | `symmath::operator\|` (RuleSet · 2 param) | `src/engine/rules.cpp:609` | 1 | ↪ doc na declaração (header) |
-| `symmath::optional` (Pattern · 2 param) | `src/engine/patterns.cpp:101` | 7 | ↪ doc na declaração (header) |
+| `symmath::optional` (Pattern · 2 param) | `src/engine/patterns.cpp:102` | 7 | ↪ doc na declaração (header) |
 | `symmath::over_memory_estimate` (bool · 2 param) | `src/engine/limits.cpp:47` | 4 | `//`  |
 | `symmath::over_node_budget` (bool · 2 param) | `src/engine/rules.cpp:562` | 3 | `/**` Testa se uma contagem de nós excede o teto de nós das opções. |
-| `symmath::pattern_equal` (bool · 2 param) | `src/engine/patterns.cpp:189` | 13 | `//` Comparação estrutural: ignora totalmente os predicados (closures nao sao |
-| `symmath::pattern_equality` (PatternEquality · 2 param) | `src/engine/patterns.cpp:203` | 11 | ↪ doc na declaração (header) |
-| `symmath::pattern_equality_name` (const char* · 1 param) | `src/engine/patterns.cpp:215` | 8 | ↪ doc na declaração (header) |
-| `symmath::pattern_kind_name` (const char* · 1 param) | `src/engine/patterns.cpp:46` | 18 | ↪ doc na declaração (header) |
+| `symmath::pattern_equal` (bool · 2 param) | `src/engine/patterns.cpp:190` | 13 | `//` Comparação estrutural: ignora totalmente os predicados (closures nao sao |
+| `symmath::pattern_equality` (PatternEquality · 2 param) | `src/engine/patterns.cpp:204` | 11 | ↪ doc na declaração (header) |
+| `symmath::pattern_equality_name` (const char* · 1 param) | `src/engine/patterns.cpp:216` | 8 | ↪ doc na declaração (header) |
+| `symmath::pattern_kind_name` (const char* · 1 param) | `src/engine/patterns.cpp:47` | 18 | ↪ doc na declaração (header) |
 | `symmath::polynomial_rules` (RuleSet · 0 param) | `src/engine/rules.cpp:578` | 1 | ↪ doc na declaração (header) |
 | `symmath::positive_count` (bool · 1 param) | `src/engine/composition.cpp:37` | 4 | `/**` Valida uma contagem de aplicações, recusando contagem negativa. |
 | `symmath::pow_one_rule` (Rule · 0 param) | `src/engine/rules.cpp:385` | 8 | `/**` Cria a regra que reduz potência de expoente 1 à base. |
 | `symmath::pow_zero_rule` (Rule · 0 param) | `src/engine/rules.cpp:399` | 11 | `/**` Cria a regra que reduz potência de expoente 0 a 1 somente com base comprovadamente não-nula. |
-| `symmath::predicate_holds` (bool · 2 param) | `src/engine/patterns.cpp:269` | 3 | `/**` Testa se um predicado de padrão está presente e é verdadeiro para um candidato. |
+| `symmath::predicate_holds` (bool · 2 param) | `src/engine/patterns.cpp:270` | 3 | `/**` Testa se um predicado de padrão está presente e é verdadeiro para um candidato. |
 | `symmath::proven_nonzero_base` (bool · 2 param) | `src/engine/rules.cpp:265` | 5 | `/**` Testa se uma base é comprovadamente não-nula por literal ou hipótese. |
 | `symmath::rational_rules` (RuleSet · 0 param) | `src/engine/rules.cpp:580` | 1 | ↪ doc na declaração (header) |
 | `symmath::reciprocal_cancel_rule` (Rule · 0 param) | `src/engine/rules.cpp:416` | 22 | `/**` Cria a regra que cancela um fator com sua potência de expoente -1 no mesmo produto. |
-| `symmath::repeated` (Pattern · 5 param) | `src/engine/patterns.cpp:181` | 4 | ⚠️ **sem doc** |
-| `symmath::replace_all` (Expression · 2 param) | `src/engine/patterns.cpp:727` | 3 | ↪ doc na declaração (header) |
-| `symmath::replace_at_levels` (Expression · 3 param) | `src/engine/patterns.cpp:791` | 4 | ↪ doc na declaração (header) |
-| `symmath::replace_at_position` (Expression · 3 param) | `src/engine/patterns.cpp:741` | 9 | `/**` Substitui somente a posição pré-ordem indicada de uma expressão. |
-| `symmath::replace_list` (std::vector<MatchResult> · 2 param) | `src/engine/patterns.cpp:604` | 5 | ↪ doc na declaração (header) |
-| `symmath::replace_list_walk` (void · 3 param) | `src/engine/patterns.cpp:595` | 7 | ⚠️ **sem doc** |
+| `symmath::repeated` (Pattern · 5 param) | `src/engine/patterns.cpp:182` | 4 | ⚠️ **sem doc** |
+| `symmath::replace_all` (Expression · 2 param) | `src/engine/patterns.cpp:741` | 3 | ↪ doc na declaração (header) |
+| `symmath::replace_at_levels` (Expression · 3 param) | `src/engine/patterns.cpp:805` | 4 | ↪ doc na declaração (header) |
+| `symmath::replace_at_position` (Expression · 3 param) | `src/engine/patterns.cpp:755` | 9 | `/**` Substitui somente a posição pré-ordem indicada de uma expressão. |
+| `symmath::replace_list` (std::vector<MatchResult> · 2 param) | `src/engine/patterns.cpp:605` | 5 | ↪ doc na declaração (header) |
+| `symmath::replace_list_walk` (void · 3 param) | `src/engine/patterns.cpp:596` | 7 | ⚠️ **sem doc** |
 | `symmath::replace_or_append` (void · 3 param) | `src/engine/term_apply.cpp:33` | 6 | `/**` Substitui o valor de uma ligação existente ou acrescenta uma nova ligação. |
-| `symmath::replace_part` (Result<Expression> · 3 param) | `src/engine/patterns.cpp:782` | 8 | ↪ doc na declaração (header) |
+| `symmath::replace_part` (Result<Expression> · 3 param) | `src/engine/patterns.cpp:796` | 8 | ↪ doc na declaração (header) |
 | `symmath::rewrite` (RewriteOutcome · 2 param) | `src/engine/definitions.cpp:286` | 4 | ↪ doc na declaração (header) |
 | `symmath::rewrite` (RewriteOutcome · 3 param) | `src/engine/definitions.cpp:291` | 6 | ↪ doc na declaração (header) |
 | `symmath::rewrite` (RewriteOutcome · 4 param) | `src/engine/definitions.cpp:298` | 4 | ↪ doc na declaração (header) |
-| `symmath::rewrite_pass` (Expression · 3 param) | `src/engine/patterns.cpp:643` | 6 | `/**` Executa uma passada de reescrita nos níveis dados, uma reescrita por nó. |
-| `symmath::rewrite_to_stable` (Expression · 3 param) | `src/engine/patterns.cpp:658` | 44 | `/**` Reescreve iteradamente até estabilizar, acotada por tetos de iteração e nós. |
+| `symmath::rewrite_pass` (Expression · 3 param) | `src/engine/patterns.cpp:657` | 6 | `/**` Executa uma passada de reescrita nos níveis dados, uma reescrita por nó. |
+| `symmath::rewrite_to_stable` (Expression · 3 param) | `src/engine/patterns.cpp:672` | 44 | `/**` Reescreve iteradamente até estabilizar, acotada por tetos de iteração e nós. |
 | `symmath::rule_delayed` (RewriteRule · 3 param) | `src/engine/definitions.cpp:245` | 9 | ↪ doc na declaração (header) |
 | `symmath::rule_immediate` (RewriteRule · 3 param) | `src/engine/definitions.cpp:235` | 9 | ↪ doc na declaração (header) |
 | `symmath::run_pass` (Expression · 5 param) | `src/engine/definitions.cpp:149` | 13 | `/**` Executa uma passada de reescrita sobre uma árvore nos níveis dados. |
 | `symmath::run_pass` (Expression · 5 param) | `src/engine/rules.cpp:533` | 11 | `/**` Executa uma passada de transformação sobre uma árvore, em pré-ordem incluindo a raiz. |
 | `symmath::run_rewrites` (RewriteOutcome · 4 param) | `src/engine/definitions.cpp:190` | 33 | `/**` Executa reescritas iteradas até estabilizar, ciclo ou teto. |
-| `symmath::satisfying` (Pattern · 1 param) | `src/engine/patterns.cpp:115` | 7 | ↪ doc na declaração (header) |
+| `symmath::satisfying` (Pattern · 1 param) | `src/engine/patterns.cpp:116` | 7 | ↪ doc na declaração (header) |
 | `symmath::select_subexpressions` (std::vector<Expression> · 2 param) | `src/engine/composition.cpp:520` | 6 | ↪ doc na declaração (header) |
 | `symmath::select_subexpressions` (std::vector<Expression> · 2 param) | `src/engine/composition.cpp:542` | 5 | `//` [DEC-FUT-03] Face por PADRAO ESTRUTURAL: reusa o traversal pre-order acima + match() real de |
-| `symmath::sequence` (Pattern · 5 param) | `src/engine/patterns.cpp:161` | 11 | ⚠️ **sem doc** |
-| `symmath::sequence_any` (Pattern · 0 param) | `src/engine/patterns.cpp:109` | 5 | ↪ doc na declaração (header) |
-| `symmath::sequence_one_or_more` (Pattern · 3 param) | `src/engine/patterns.cpp:173` | 3 | ⚠️ **sem doc** |
-| `symmath::sequence_zero_or_more` (Pattern · 3 param) | `src/engine/patterns.cpp:177` | 3 | ⚠️ **sem doc** |
+| `symmath::sequence` (Pattern · 5 param) | `src/engine/patterns.cpp:162` | 11 | ⚠️ **sem doc** |
+| `symmath::sequence_any` (Pattern · 0 param) | `src/engine/patterns.cpp:110` | 5 | ↪ doc na declaração (header) |
+| `symmath::sequence_one_or_more` (Pattern · 3 param) | `src/engine/patterns.cpp:174` | 3 | ⚠️ **sem doc** |
+| `symmath::sequence_zero_or_more` (Pattern · 3 param) | `src/engine/patterns.cpp:178` | 3 | ⚠️ **sem doc** |
 | `symmath::set_default_limits` (void · 1 param) | `src/engine/limits.cpp:27` | 1 | ↪ doc na declaração (header) |
 | `symmath::special_function_rules` (RuleSet · 0 param) | `src/engine/rules.cpp:590` | 5 | ↪ doc na declaração (header) |
 | `symmath::special_zero_rule` (Rule · 3 param) | `src/engine/rules.cpp:492` | 3 | `/**` Cria uma regra de valor especial em zero, exigindo exatamente um argumento. |
@@ -307,8 +307,8 @@
 | `symmath::try_select_subexpressions` (bool · 4 param) | `src/engine/composition.cpp:527` | 11 | ↪ doc na declaração (header) |
 | `symmath::try_select_subexpressions` (bool · 4 param) | `src/engine/composition.cpp:548` | 11 | ↪ doc na declaração (header) |
 | `symmath::union_of` (RuleSet · 2 param) | `src/engine/rules.cpp:598` | 10 | `//` Deduplicacao por RuleId: mantem a PRIMEIRA ocorrencia de cada id. Duas closures com o mesmo |
-| `symmath::variable` (Pattern · 1 param) | `src/engine/patterns.cpp:78` | 6 | ↪ doc na declaração (header) |
+| `symmath::variable` (Pattern · 1 param) | `src/engine/patterns.cpp:79` | 6 | ↪ doc na declaração (header) |
 | `symmath::without` (std::optional<std::vector<Expression>> · 2 param) | `src/engine/rules.cpp:277` | 9 | `/**` Remove os elementos que satisfazem um predicado de remoção. |
 | `symmath::without` (— · 2 param) | `src/engine/rules.cpp:307` | 1 | ⚠️ **sem doc** |
-| `symmath::zero_anchor_rule` (Rule · 4 param) | `src/engine/rules.cpp:448` | 12 | `/**` Cria uma regra de valor-âncora para funções de um argumento, como trigonométricas e especiais. |
+| `symmath::zero_anchor_fn_rule` (Rule · 4 param) | `src/engine/rules.cpp:448` | 12 | `/**` Cria uma regra de valor-âncora para funções de um argumento, como trigonométricas e especiais. |
 | `symmath::zip_positions` (Expression · 3 param) | `src/engine/composition.cpp:216` | 10 | `/**` Aplica uma função nas posições correspondentes de várias listas, por posição. |
