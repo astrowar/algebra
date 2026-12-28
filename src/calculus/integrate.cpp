@@ -3659,8 +3659,8 @@ namespace {
 //   cot:  L_n = -cot^(n-1)/(n-1) - L_(n-2)                (cot^(n-2)*(csc^2-1))
 // with the order-1 bases above; unrolling by 2 preserves oddness/evenness at every step.
 // Even orders / non-affine arguments stay outside (EvenOrderPole or the named refusal,
-// handled by the caller). Products of exactly two faces sharing the same affine argument
-// are handled by pv_transcendental_product below (sin^p*cos^q reduction via the
+// handled by the caller). Products of >= 2 faces sharing the same affine argument
+// are handled by pv_transcendental_product below (net sin^p*cos^q reduction via the
 // Pythagorean identities, then the same reduction recurrences). Endpoint poles on the
 // {k*pi} lattice (argument 0 at a rational bound; the {pi/2+k*pi} lattice never meets Q)
 // are one-sided divergences: EdgePole -> Divergent, never a PV.
@@ -3701,15 +3701,21 @@ constexpr long long kPvTransWorkBudget = 131072;
 // dominate the runtime).
 constexpr long long kPvTransMaxStateNodes = 16384;
 
-// [L-DEC-FUT-05 residual] Two-face product: tan^a*sec^b (a+b odd), cot^a*csc^b,
-// or a sin/cos power pair, all sharing one affine argument u = slope*x + shift.
-// Returns nullopt when the expression is not a Mul of exactly two trig faces plus a
-// rational scale (caller falls through to the single-face logic); otherwise decides
-// Value / EdgePole / Unsupported. Reduction: each face becomes sin^p*cos^q
-// (tan^e -> (e,-e), sec/cos^e -> (0,e), sin^e -> (e,0)), then sin^2 = 1-cos^2 /
-// cos^2 = 1-sin^2 steps lower the exponents until a single-face (sec/csc)
-// recurrence, a sin*cos^q or cos*sin^p closed form, or an entire sin^p/cos^q
-// recurrence applies. Single-lattice products: p>=0, q<0 with -q odd (cos poles)
+// [L-DEC-FUT-05 residual] Product of >= 2 faces: tan^a*sec^b (a+b odd),
+// cot^a*csc^b, or a sin/cos power pair, all sharing one affine argument
+// u = slope*x + shift. Returns nullopt when the expression is not a Mul of
+// >= 2 trig faces plus a rational scale (caller falls through to the
+// single-face logic); otherwise decides Value / EdgePole / Unsupported.
+// >2 faces are reduced by factoring EVERY face into sin^p*cos^q
+// (tan^e -> (e,-e), sec/cos^e -> (0,e), sin^e -> (e,0)) and summing the net
+// exponents -- exactly the two-face reduction, applied to the net (p,q)
+// instead of a pair -- then sin^2 = 1-cos^2 / cos^2 = 1-sin^2 steps lower
+// the exponents until a single-face (sec/csc) recurrence, a sin*cos^q or
+// cos*sin^p closed form, or an entire sin^p/cos^q recurrence applies.
+// Publishing happens only when every face parses, shares the argument, the
+// net exponents are within cap and odd on every hitting lattice, and the
+// reduction closes at both endpoints; any miss is Unsupported (named
+// refusal upstream), never a partial value. Single-lattice products: p>=0, q<0 with -q odd (cos poles)
 // or p<0, q>=0 with -p odd (sin poles). Both-lattice products [L-DEC-FUT-05
 // residual]: p<0 and q<0 with BOTH -p and -q odd, via sin^2+cos^2=1 lifting
 // (p,q)->(p+2,q)+(p,q+2) until a mixed or single-face case; the base (-1,-1)
@@ -3773,10 +3779,12 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     if (!parsed) return std::nullopt;
     faces.push_back(face);
   }
-  if (faces.size() != 2u) return std::nullopt;
-  if (!equivalent(faces[0].arg, faces[1].arg)) return unsupported;
-  const long long p = faces[0].p + faces[1].p;
-  const long long q = faces[0].q + faces[1].q;
+  if (faces.size() < 2u) return std::nullopt;
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!equivalent(faces[i].arg, faces[0].arg)) return unsupported;
+  long long p = 0;
+  long long q = 0;
+  for (const ProductFace& face : faces) { p += face.p; q += face.q; }
   if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
       q < -kMaxPvTransOrder)
     return unsupported;
@@ -4149,7 +4157,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
 PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const Expression& var,
                                         const Rational& lower, const Rational& upper) {
   if (const auto product = pv_transcendental_product(expression, var, lower, upper))
-    return *product;   // two-face product slice (decided above); else single-face below
+    return *product;   // >=2-face product slice (decided above); else single-face below
   const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
   // Match: optional rational scale x (bare Tan | Pow(trig, integer exponent)) — division
   // 1/cos canonicalizes to Mul(1, Pow(cos,-1)), so a Mul of rationals + exactly one
@@ -4322,8 +4330,8 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
       outcome.status = IntegrationStatus::Divergent;   // divergência VERDADEIRA mesmo sob PV: manter
     else if (parity == calc_integ::TransPoleParity::OddOrderPole) {
       // [L-DEC-FUT-05] Slice verificável: a single catalog face (tan/cot/sec/csc,
-      // affine-rational argument) of odd order 1 or >= 3, and products of two faces
-      // sharing the same affine argument (single-lattice, odd total pole order),
+      // affine-rational argument) of odd order 1 or >= 3, and products of >= 2 faces
+      // sharing the same affine argument (net odd order on every hitting lattice),
       // publish PrincipalValueOnly via pv_transcendental_odd_order; edge poles stay
       // Divergent; other products, even orders and other odd forms keep the named
       // capacity refusal.
@@ -6802,6 +6810,166 @@ NeSolve ne_solve_exp_trig_rational(const NeRat& r, const NePoly& p, const NePoly
   return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
 }
 
+NePoly ne_neg_poly(const NePoly& poly) {
+  NePoly out = poly;
+  for (Rational& c : out) c = canon_rat_neg(c);
+  return out;
+}
+NePoly ne_sub_poly(const NePoly& a, const NePoly& b) { return ne_add(a, ne_neg_poly(b)); }
+
+// [C-G02 rational-P] exp(P) com P RACIONAL (nao polinomial): S' + P' S = R,
+// P = Ap/Dp, R = A/D, ansatz S = U/D. Completeness (polos): se alpha tem
+// polo de ordem r>=1 em P e de ordem s em R, um polo de S de ordem m>=1
+// da polo de ordem m+r+1 em P'S, dominante sobre m+1 em S' e sobre s em
+// R; logo m+r+1 <= s (e, se alpha nao e polo de P, m+1 <= s). Em ambos
+// os casos m <= s-1, logo o denominador reduzido de S divide D. Grau de
+// U: com delta = deg(U)-deg(D), delta <= deg(A)-deg(D) se deg(P')>=0 e
+// delta <= max(deg(A)-deg(D)+1, 0) se deg(P')<=-2 (o termo x^-1 de P'
+// seria resíduo, impossivel para uma derivada racional); logo
+// deg(U) <= max(deg(A)+1, deg(D)) e o sistema e completo quando P' != 0.
+// Multiplicando por D^2*Dp^2:
+//   U'*(D*Dp^2) - U*(D'*Dp^2) + U*((Ap'*Dp - Ap*Dp')*D) = A*D*Dp^2.
+// Inconsistente => nenhuma S racional existe => ProvenNonElementary
+// (sem limiar de grau); consistente => HasElementaryForm.
+NeSolve ne_solve_exp_rational_p(const NeRat& r, const NeRat& p) {
+  if (ne_is_zero(r.num)) return NeSolve::Consistent;
+  if (ne_is_zero(p.den)) return NeSolve::Undecided;
+  const NePoly pd_num =
+      ne_sub_poly(ne_mul(ne_deriv(p.num), p.den), ne_mul(p.num, ne_deriv(p.den)));
+  if (ne_is_zero(pd_num)) return NeSolve::Undecided;  // P constante: P' = 0
+  const int dU = std::max(ne_degree(r.num) + 1, ne_degree(r.den));
+  if (dU > kNeMaxDegree) return NeSolve::Undecided;
+  const NePoly dp2 = ne_pow_poly(p.den, 2);
+  const NePoly term1 = ne_mul(r.den, dp2);
+  const NePoly rhs_poly = ne_mul(ne_mul(r.num, r.den), dp2);
+  int max_k = ne_degree(rhs_poly);
+  if (dU > 0) max_k = std::max(max_k, (dU - 1) + ne_degree(term1));
+  max_k = std::max(max_k, dU + ne_degree(ne_mul(dp2, ne_deriv(r.den))));
+  max_k = std::max(max_k, dU + ne_degree(ne_mul(pd_num, r.den)));
+  if (max_k > 64) return NeSolve::Undecided;
+  detail::RatGrid matrix(static_cast<std::size_t>(max_k + 1),
+                         detail::RatVec(static_cast<std::size_t>(dU + 1), Rational(0)));
+  detail::RatVec rhs(static_cast<std::size_t>(max_k + 1), Rational(0));
+  for (int k = 0; k <= max_k; ++k) {
+    rhs[static_cast<std::size_t>(k)] = ne_coeff(rhs_poly, k);
+    ne_add_deriv_times_poly(matrix, static_cast<std::size_t>(k), dU, 0, term1, k, Rational(1));
+    ne_add_times_two_polys(matrix, static_cast<std::size_t>(k), dU, 0, dp2, ne_deriv(r.den), k,
+                           Rational(-1));
+    ne_add_times_two_polys(matrix, static_cast<std::size_t>(k), dU, 0, pd_num, r.den, k,
+                           Rational(1));
+  }
+  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+  if (!solved.decided) return NeSolve::Undecided;
+  return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
+}
+
+// [C-G02 >2 fatores] Reducao de produtos de trig por soma de produtos:
+//   sin A sin B = (cos(A-B) - cos(A+B))/2, cos A cos B = (cos(A+B) + cos(A-B))/2,
+//   sin A cos B = (sin(A+B) + sin(A-B))/2, cos A sin B = (sin(A+B) + sin(B-A))/2.
+// Cada par e reduzido por vez; o caso de >2 fatores se decide iterando o
+// sistema pareado de 2 fatores em cada somando final (<=1 fator trig).
+// Coeficientes 1/2 nao afetam consistência do sistema linear. sin(0)
+// descarta o somando; cos(0)=1 o deixa sem fator trig. Somandos
+// duplicados sao fundidos: os expoentes exp(P +/- iQ) finais sao
+// distintos, e por Liouville para expoentes distintos um somando sem
+// forma elementar (deg>=2, inconsistente) torna a soma sem forma.
+struct NeTrigFactor {
+  bool is_sin = false;
+  NePoly arg{Rational(0)};
+};
+struct NeTrigSummand {
+  std::vector<NeTrigFactor> factors;
+};
+bool ne_poly_equal(const NePoly& a, const NePoly& b) {
+  if (a.size() != b.size()) return false;
+  for (std::size_t i = 0; i < a.size(); ++i)
+    if (a[i] != b[i]) return false;
+  return true;
+}
+struct NePairTerm {
+  bool drop = false;
+  bool has_factor = false;
+  NeTrigFactor factor;
+};
+NePairTerm ne_pair_term(bool is_sin, const NePoly& arg) {
+  NePairTerm term;
+  if (ne_is_zero(arg)) {
+    if (is_sin) term.drop = true;
+    return term;
+  }
+  term.has_factor = true;
+  term.factor = NeTrigFactor{is_sin, arg};
+  return term;
+}
+std::vector<NePairTerm> ne_combine_trig_pair(const NeTrigFactor& a, const NeTrigFactor& b) {
+  const NePoly sum = ne_add(a.arg, b.arg);
+  const NePoly diff = ne_sub_poly(a.arg, b.arg);
+  const NePoly diff_ba = ne_sub_poly(b.arg, a.arg);
+  if (a.is_sin && b.is_sin) return {ne_pair_term(false, diff), ne_pair_term(false, sum)};
+  if (!a.is_sin && !b.is_sin) return {ne_pair_term(false, sum), ne_pair_term(false, diff)};
+  if (a.is_sin) return {ne_pair_term(true, sum), ne_pair_term(true, diff)};
+  return {ne_pair_term(true, sum), ne_pair_term(true, diff_ba)};
+}
+std::vector<NeTrigSummand> ne_reduce_trig_products(const std::vector<NeTrigFactor>& initial) {
+  std::vector<NeTrigSummand> summands{NeTrigSummand{initial}};
+  std::size_t index = 0;
+  while (index < summands.size()) {
+    if (summands[index].factors.size() < 2) {
+      ++index;
+      continue;
+    }
+    NeTrigSummand current = summands[index];
+    summands.erase(summands.begin() + static_cast<long long>(index));
+    const std::vector<NePairTerm> terms =
+        ne_combine_trig_pair(current.factors[0], current.factors[1]);
+    std::vector<NeTrigSummand> generated;
+    for (const NePairTerm& term : terms) {
+      if (term.drop) continue;
+      NeTrigSummand next;
+      if (term.has_factor) next.factors.push_back(term.factor);
+      for (std::size_t i = 2; i < current.factors.size(); ++i)
+        next.factors.push_back(current.factors[i]);
+      generated.push_back(std::move(next));
+    }
+    summands.insert(summands.begin() + static_cast<long long>(index),
+                    std::make_move_iterator(generated.begin()),
+                    std::make_move_iterator(generated.end()));
+  }
+  std::vector<NeTrigSummand> unique;
+  for (const NeTrigSummand& summand : summands) {
+    bool duplicate = false;
+    for (const NeTrigSummand& kept : unique) {
+      if (kept.factors.size() != summand.factors.size()) continue;
+      if (kept.factors.empty() && summand.factors.empty())
+        duplicate = true;
+      else if (kept.factors.size() == 1 && summand.factors.size() == 1 &&
+               kept.factors[0].is_sin == summand.factors[0].is_sin &&
+               ne_poly_equal(kept.factors[0].arg, summand.factors[0].arg))
+        duplicate = true;
+    }
+    if (!duplicate) unique.push_back(summand);
+  }
+  return unique;
+}
+NeSolve ne_solve_trig_term(bool has_rest_poly, const NePoly& rest, const NeRat& rest_rat,
+                           const NePoly* exp_p, const NeTrigFactor* trig) {
+  if (exp_p == nullptr && trig == nullptr) return NeSolve::Consistent;
+  if (trig == nullptr)
+    return has_rest_poly ? ne_solve_exp(rest, *exp_p) : ne_solve_exp_rational(rest_rat, *exp_p);
+  if (exp_p == nullptr)
+    return has_rest_poly ? ne_solve_trig(rest, trig->arg, trig->is_sin)
+                         : ne_solve_trig_rational(rest_rat, trig->arg, trig->is_sin);
+  return has_rest_poly ? ne_solve_exp_trig(rest, *exp_p, trig->arg, trig->is_sin)
+                       : ne_solve_exp_trig_rational(rest_rat, *exp_p, trig->arg, trig->is_sin);
+}
+bool ne_trig_term_proven_threshold(const NePoly* exp_p, const NeTrigFactor* trig) {
+  if (exp_p != nullptr && trig != nullptr)
+    return std::max(ne_degree(*exp_p), ne_degree(trig->arg)) >= 2;
+  if (exp_p != nullptr) return ne_degree(*exp_p) >= 2;
+  if (trig != nullptr) return ne_degree(trig->arg) >= 2;
+  return false;
+}
+
 }  // namespace
 
 const char* elementarity_verdict_name(ElementarityVerdict verdict) {
@@ -6853,7 +7021,7 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       rest_factors.push_back(factor);
     }
   }
-  if (transc_factors.empty() || transc_factors.size() > 2) return not_in_class();
+  if (transc_factors.empty()) return not_in_class();
   NePoly rest{Rational(1)};
   NeRat rest_rat;
   bool has_rest_poly = true;
@@ -6871,6 +7039,78 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   } else {
     rest_rat = NeRat{NePoly{Rational(1)}, NePoly{Rational(1)}};
     has_rest_rational = true;
+  }
+  // [C-G02 >2 fatores] exceto exp*trig 1+1 (paired system abaixo): Erf
+  // fora; exps fundem-se (exp(A)*exp(B)=exp(A+B), argumentos polinomiais)
+  // e trigs reduzem por soma de produtos; cada somando decide pelo
+  // sistema pareado de <=1 fator trig. Todos consistentes =>
+  // HasElementaryForm; um somando inconsistente com deg>=2 =>
+  // ProvenNonElementary; qualquer Undecided/deg<2 inconsistente =>
+  // Undecided.
+  if (transc_factors.size() >= 2) {
+    int exp_count = 0, trig_count = 0, erf_count = 0;
+    for (const Expression& f : transc_factors) {
+      if (f.fn_kind() == FnKind::Exp) ++exp_count;
+      else if (f.fn_kind() == FnKind::Sin || f.fn_kind() == FnKind::Cos) ++trig_count;
+      else ++erf_count;
+    }
+    if (erf_count == 0 && !(exp_count == 1 && trig_count == 1)) {
+      NePoly exp_sum{Rational(0)};
+      bool has_exp = false;
+      std::vector<NeTrigFactor> trig_factors;
+      bool args_ok = true;
+      for (const Expression& f : transc_factors) {
+        if (f.fn_kind() == FnKind::Exp) {
+          NePoly p;
+          if (!ne_poly_of(ast_arg_at(f, 0), variable, &p)) args_ok = false;
+          else {
+            exp_sum = ne_add(exp_sum, p);
+            has_exp = true;
+          }
+        } else {
+          NePoly p;
+          if (!ne_poly_of(ast_arg_at(f, 0), variable, &p)) args_ok = false;
+          else trig_factors.push_back(NeTrigFactor{f.fn_kind() == FnKind::Sin, p});
+        }
+      }
+      if (!args_ok) return not_in_class();
+      const std::vector<NeTrigSummand> summands = ne_reduce_trig_products(trig_factors);
+      if (summands.empty()) {
+        decision.verdict = ElementarityVerdict::HasElementaryForm;  // sin(0) factor: integrando 0
+        return decision;
+      }
+      bool any_proven = false;
+      bool any_undecided = false;
+      const char* proven_reason = nullptr;
+      for (const NeTrigSummand& summand : summands) {
+        const NePoly* exp_ptr = has_exp ? &exp_sum : nullptr;
+        const NeTrigFactor* trig_ptr =
+            summand.factors.empty() ? nullptr : &summand.factors.front();
+        switch (ne_solve_trig_term(has_rest_poly, rest, rest_rat, exp_ptr, trig_ptr)) {
+          case NeSolve::Consistent: break;
+          case NeSolve::Undecided: any_undecided = true; break;
+          case NeSolve::Inconsistent:
+            if (ne_trig_term_proven_threshold(exp_ptr, trig_ptr)) {
+              any_proven = true;
+              proven_reason = (exp_ptr != nullptr && trig_ptr != nullptr)
+                                  ? "non_elementary_exp_trig_polynomial"
+                                  : (exp_ptr != nullptr ? "non_elementary_exp_polynomial"
+                                                        : "non_elementary_trig_polynomial");
+            } else {
+              any_undecided = true;
+            }
+            break;
+        }
+      }
+      if (any_proven) {
+        decision.verdict = ElementarityVerdict::ProvenNonElementary;
+        decision.reason = proven_reason;
+        return decision;
+      }
+      if (any_undecided) return incomplete();
+      decision.verdict = ElementarityVerdict::HasElementaryForm;
+      return decision;
+    }
   }
   if (transc_factors.size() == 2) {
     Expression exp_factor, trig_factor;
@@ -6907,23 +7147,42 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       case NeSolve::Undecided: return incomplete();
     }
   }
+  if (transc_factors.size() != 1) return not_in_class();  // Erf com >1 fator e demais casos >2
   const Expression transc_factor = transc_factors.front();
   const FnKind kind = transc_factor.fn_kind();
   const Expression argument = ast_arg_at(transc_factor, 0);
   if (kind == FnKind::Exp) {
     NePoly p;
-    if (!ne_poly_of(argument, variable, &p)) return not_in_class();
-    switch (has_rest_poly ? ne_solve_exp(rest, p) : ne_solve_exp_rational(rest_rat, p)) {
+    if (ne_poly_of(argument, variable, &p)) {
+      switch (has_rest_poly ? ne_solve_exp(rest, p) : ne_solve_exp_rational(rest_rat, p)) {
+        case NeSolve::Consistent:
+          decision.verdict = ElementarityVerdict::HasElementaryForm;
+          return decision;
+        case NeSolve::Inconsistent:
+          if (ne_degree(p) >= 2) {
+            decision.verdict = ElementarityVerdict::ProvenNonElementary;
+            decision.reason = "non_elementary_exp_polynomial";
+            return decision;
+          }
+          return incomplete();
+        case NeSolve::Undecided: return incomplete();
+      }
+    }
+    // P racional nao polinomial: ne_solve_exp_rational_p (ansatz S=U/D
+    // completa, sem limiar de grau). P polinomial de grau > kNeMaxDegree
+    // nao entra aqui (denominador constante).
+    NeRat p_rat;
+    if (!ne_rational_of(argument, variable, &p_rat) || ne_degree(p_rat.den) < 1)
+      return not_in_class();
+    const NeRat r_rat = has_rest_poly ? NeRat{rest, NePoly{Rational(1)}} : rest_rat;
+    switch (ne_solve_exp_rational_p(r_rat, p_rat)) {
       case NeSolve::Consistent:
         decision.verdict = ElementarityVerdict::HasElementaryForm;
         return decision;
       case NeSolve::Inconsistent:
-        if (ne_degree(p) >= 2) {
-          decision.verdict = ElementarityVerdict::ProvenNonElementary;
-          decision.reason = "non_elementary_exp_polynomial";
-          return decision;
-        }
-        return incomplete();
+        decision.verdict = ElementarityVerdict::ProvenNonElementary;
+        decision.reason = "non_elementary_exp_rational";
+        return decision;
       case NeSolve::Undecided: return incomplete();
     }
   }

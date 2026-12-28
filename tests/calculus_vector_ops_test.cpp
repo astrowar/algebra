@@ -812,6 +812,89 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange exato n: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_lagrange_multi_e_desigualdade", [] {
+  const Expression x = X(), y = Y(), z = Z();
+  const Expression sumsq = make_add({make_pow(x, number(2)), make_pow(y, number(2)),
+                                    make_pow(z, number(2))});
+  // Duas restricoes: x+y+z=1, x-y=0 => (1/3,1/3,1/3), lambda=(2/3,0), valor 1/3.
+  LagrangeMultiplierMultiResult multi = lagrange_multiplier_multi(
+      sumsq, {make_add({x, y, z}), make_add({x, make_mul({number(-1), y})})}, {number(1), number(0)},
+      {x, y, z});
+  check(multi.verified && multi.point.size() == 3 && multi.multipliers.size() == 2 &&
+            equivalent(expand(multi.point[0]), rational(1, 3)) &&
+            equivalent(expand(multi.point[1]), rational(1, 3)) &&
+            equivalent(expand(multi.point[2]), rational(1, 3)) &&
+            equivalent(expand(multi.multipliers[0]), rational(2, 3)) &&
+            equivalent(expand(multi.multipliers[1]), number(0)) &&
+            equivalent(expand(multi.objective_value), rational(1, 3)) &&
+            multi.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange multi: min x^2+y^2+z^2 s.t. x+y+z=1, x-y=0 => (1/3,1/3,1/3), lambda (2/3,0), 1/3");
+  // Segundo caso com ambos os lambdas nao-nulos: min x^2+2y^2+3z^2 s.t. x+y+z=1, x-y=0
+  // => (2/5,2/5,1/5), lambda (6/5,-2/5), valor 3/5.
+  LagrangeMultiplierMultiResult multi2 = lagrange_multiplier_multi(
+      make_add({make_pow(x, number(2)), make_mul({number(2), make_pow(y, number(2))}),
+                make_mul({number(3), make_pow(z, number(2))})}),
+      {make_add({x, y, z}), make_add({x, make_mul({number(-1), y})})}, {number(1), number(0)},
+      {x, y, z});
+  check(multi2.verified && equivalent(expand(multi2.point[0]), rational(2, 5)) &&
+            equivalent(expand(multi2.point[2]), rational(1, 5)) &&
+            equivalent(expand(multi2.multipliers[0]), rational(6, 5)) &&
+            equivalent(expand(multi2.multipliers[1]), rational(-2, 5)) &&
+            equivalent(expand(multi2.objective_value), rational(3, 5)) &&
+            multi2.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange multi: min x^2+2y^2+3z^2 s.t. x+y+z=1, x-y=0 => (2/5,2/5,1/5), lambda (6/5,-2/5), 3/5");
+  check(lit_eq(lagrange_multiplier_multi(sumsq, {make_add({x, y, z}), make_add({x, y})},
+                                         {number(1), symbol("a")}, {x, y, z}).reason,
+               "lagrange_multiplier_multi_constraint_value_not_rational"),
+        "L-COV Lagrange multi c simbolico: lagrange_multiplier_multi_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_multi(sumsq, {make_add({x, y, z})}, {number(1)}, {x, y, z}).reason,
+               "lagrange_multiplier_multi_needs_constraints"),
+        "L-COV Lagrange multi uma restricao: lagrange_multiplier_multi_needs_constraints");
+  // Desigualdade: maximizar xy s.t. x+y<=1 => ativo (1/2,1/2), lambda 1/2, valor 1/4.
+  LagrangeInequalityResult ineq = lagrange_kkt_inequality(
+      make_mul({x, y}), make_add({x, y}), number(1), {x, y}, true);
+  check(ineq.verified && ineq.constraint_active && ineq.point.size() == 2 &&
+            equivalent(expand(ineq.point[0]), rational(1, 2)) &&
+            equivalent(expand(ineq.point[1]), rational(1, 2)) &&
+            equivalent(expand(ineq.multiplier), rational(1, 2)) &&
+            equivalent(expand(ineq.objective_value), rational(1, 4)) &&
+            ineq.extremum == LagrangeExtremumKind::LocalMaximum,
+        "L-COV KKT desigualdade: max xy s.t. x+y<=1 => ativo (1/2,1/2), lambda 1/2, 1/4, maximo");
+  // Inativo: minimizar x^2+y^2 s.t. x+y<=1 => (0,0), lambda 0, valor 0 (g<c estrito).
+  LagrangeInequalityResult ineq_in = lagrange_kkt_inequality(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}), make_add({x, y}), number(1),
+      {x, y}, false);
+  check(ineq_in.verified && !ineq_in.constraint_active &&
+            equivalent(expand(ineq_in.point[0]), number(0)) &&
+            equivalent(expand(ineq_in.multiplier), number(0)) &&
+            equivalent(expand(ineq_in.objective_value), number(0)) &&
+            ineq_in.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV KKT desigualdade inativa: min x^2+y^2 s.t. x+y<=1 => (0,0), lambda 0, minimo");
+  // Ativo com sinal KKT de minimo: minimizar -xy s.t. x+y<=1 => (1/2,1/2), lambda -1/2.
+  LagrangeInequalityResult ineq_min = lagrange_kkt_inequality(
+      make_mul({number(-1), x, y}), make_add({x, y}), number(1), {x, y}, false);
+  check(ineq_min.verified && ineq_min.constraint_active &&
+            equivalent(expand(ineq_min.multiplier), rational(-1, 2)) &&
+            equivalent(expand(ineq_min.objective_value), rational(-1, 4)) &&
+            ineq_min.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV KKT desigualdade: min -xy s.t. x+y<=1 => ativo, lambda -1/2, -1/4, minimo");
+  check(lit_eq(lagrange_kkt_inequality(make_mul({x, y}), make_add({x, y}), symbol("a"), {x, y}, true)
+                    .reason,
+               "lagrange_kkt_inequality_constraint_value_not_rational"),
+        "L-COV KKT c simbolico: lagrange_kkt_inequality_constraint_value_not_rational");
+  check(lit_eq(lagrange_kkt_inequality(make_mul({x, y}), make_add({x, y}), number(1), {x, x}, true)
+                    .reason,
+               "lagrange_kkt_inequality_needs_vars"),
+        "L-COV KKT variaveis repetidas: lagrange_kkt_inequality_needs_vars");
+  const char* literals[] = {"lagrange_multiplier_multi_needs_constraints",
+                            "lagrange_multiplier_multi_constraint_value_not_rational",
+                            "lagrange_kkt_inequality_needs_vars",
+                            "lagrange_kkt_inequality_constraint_value_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange multi/desigualdade: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_gauss_esfera", [] {
   // Gauss nao-cubico: bola de raio R, volume em esfericas (det J provado)
   // vs fluxo via produto vetorial das derivadas da parametrizacao.

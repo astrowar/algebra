@@ -605,6 +605,79 @@ SYMMATH_API LagrangeMultiplierNResult lagrange_multiplier_n(
     const Expression& objective, const Expression& constraint,
     const Expression& constraint_value, const std::vector<Expression>& vars);
 
+// --- L-COV residual: Lagrange exato com MULTIPLAS restricoes de igualdade ---
+// Generalizacao de lagrange_multiplier_n para m>=2 restricoes afins
+// g_j(x)=c_j (j=1..m) com gradiente de f afim (f quadratica) e valores
+// c_j racionais: o sistema KKT (n+m equacoes em x e nos lambdas
+// lambda_1..lambda_m, nabla f = sum_j lambda_j nabla g_j) e linear e
+// resolvido por linear_solve; publicacao so se unica e reprovada por
+// substituicao nos originais (condicao de gradiente com todos os
+// lambdas e cada restricao). Extremo por segunda ordem reduzida sobre
+// o nucleo de (nabla g_1; ...; nabla g_m) (base racional via RREF em Q,
+// menores-lideres de Sylvester da forma reduzida B^T H B). Residual:
+// restricoes nao-afins, f de grau > 2, sistema KKT nao-unico.
+struct LagrangeMultiplierMultiResult {
+  Vector point;                 // (x1*, ..., xn*) — vazio sob recusa
+  Vector multipliers;           // (lambda_1, ..., lambda_m) na ordem das restricoes
+  Expression objective_value;   // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool verified = false;        // condicao de gradiente + restricoes reprovadas
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve f(x) s.t. g_j(x)=c_j (j=1..m, m>=2) exato em Q (KKT linear).
+ * @param objective funcao f (gradiente afim exigido)
+ * @param constraints restricoes g_j (gradiente constante exigido)
+ * @param constraint_values valores racionais c_j, um por restricao
+ * @param vars variaveis distintas (n>=2)
+ * @return Ponto, multiplicadores e tipo de extremo, ou recusa tipada
+ * (InvalidArgument com literal para entrada estrutural; NotSupported sem
+ * literal, OAD-103, fora da fatia afim/quadratica).
+ */
+SYMMATH_API LagrangeMultiplierMultiResult lagrange_multiplier_multi(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars);
+
+// --- L-COV residual: KKT de DESIGUALDADE (uma restricao g(x) <= c, afim) ---
+// Active-set contido para f quadratica (gradiente afim) e g afim, c
+// racional, n>=2: prova-se primeiro o candidato ATIVO (g=c, KKT de
+// igualdade, lambda com sinal de KKT para a direcao pedida:
+// lambda>=0 ao maximizar, lambda<=0 ao minimizar, com nabla f =
+// lambda*nabla g) e depois o inativo (nabla f=0, lambda=0, g(ponto)<c
+// estrito). Um candidato so e publicado se unico, reprovado por
+// substituicao nos originais e com a segunda ordem reduzida (ativa) ou
+// plena (inativa) definita na direcao pedida; senao NotSupported
+// tipado. verified=true apenas sob essa reprovacao exata em Q.
+struct LagrangeInequalityResult {
+  Vector point;                 // ponto verificado; vazio sob recusa
+  Expression multiplier;         // lambda (0 quando inativo)
+  Expression objective_value;    // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool constraint_active = false;  // true: g(ponto)=c (ativo); false: g(ponto)<c
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve f(x) s.t. g(x) <= c por KKT com active-set (uma desigualdade afim).
+ * @param objective funcao f (gradiente afim exigido)
+ * @param constraint funcao g (gradiente constante exigido)
+ * @param constraint_value valor racional c da restricao g(x) <= c
+ * @param vars variaveis distintas (n>=2)
+ * @param maximize true para maximizar, false para minimizar
+ * @return Ponto, multiplicador e tipo de extremo, ou recusa tipada
+ * (InvalidArgument com literal para entrada estrutural; NotSupported
+ * sem literal, OAD-103, quando nenhum candidato passa nos testes).
+ */
+SYMMATH_API LagrangeInequalityResult lagrange_kkt_inequality(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const std::vector<Expression>& vars,
+    bool maximize);
+
 // --- L-COV residual: Gauss na esfera (volume em coordenadas esfericas) ---
 // Volume integral de divergence(F) sobre a bola de raio racional positivo R vs
 // fluxo pela esfera: elemento de area via produto vetorial das derivadas

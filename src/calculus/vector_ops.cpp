@@ -11,6 +11,7 @@
 #include <string>
 
 #include "internal/ast_args.hpp"
+#include "internal/poly_canon.hpp"            // canon_rat_* — aritmetica canonica em Q
 #include "calculus/diff_detail.hpp"          // classify_component_block (motivo tipado, item1)
 #include "symmath/algebra/expand.hpp"        // expand — achata potencias antes da canonizacao
 #include "symmath/algebra/trigonometric.hpp" // trig_reduce (L-COV: det J de polares r*sin²+r*cos² -> r)
@@ -1481,6 +1482,417 @@ LagrangeMultiplierNResult lagrange_multiplier_n(
   result.objective_value = objective_at_point;
   result.extremum = extremum;
   result.verified = true;
+  return result;
+}
+
+// --- L-COV residual: Lagrange multiplas restricoes / KKT de desigualdade ---
+namespace {
+// Base racional do nucleo de A (m x n) por RREF exato em Q (canon_rat_*).
+// Cada vetor de base tem 1 nas coordenadas livres e -RREF[i][livre] nas pivote.
+std::vector<std::vector<Rational>> nullspace_basis_rational(
+    const std::vector<std::vector<Rational>>& a) {
+  const std::size_t m = a.size();
+  if (m == 0) return {};
+  const std::size_t n = a.front().size();
+  std::vector<std::vector<Rational>> rref = a;
+  std::vector<std::size_t> pivot_cols;
+  std::size_t row = 0;
+  for (std::size_t col = 0; col < n && row < m; ++col) {
+    std::size_t pivot = m;
+    for (std::size_t i = row; i < m; ++i)
+      if (!rref[i][col].is_zero()) { pivot = i; break; }
+    if (pivot == m) continue;
+    if (pivot != row) std::swap(rref[pivot], rref[row]);
+    const auto inv = canon_rat_div(Rational(1), rref[row][col]);
+    if (!inv) return {};
+    for (std::size_t j = 0; j < n; ++j) rref[row][j] = canon_rat_mul(rref[row][j], *inv);
+    for (std::size_t i = 0; i < m; ++i) {
+      if (i == row || rref[i][col].is_zero()) continue;
+      const Rational factor = rref[i][col];
+      for (std::size_t j = 0; j < n; ++j)
+        rref[i][j] = canon_rat_sub(rref[i][j], canon_rat_mul(factor, rref[row][j]));
+    }
+    pivot_cols.push_back(col);
+    ++row;
+  }
+  std::vector<bool> is_pivot(n, false);
+  for (std::size_t c : pivot_cols) is_pivot[c] = true;
+  std::vector<std::vector<Rational>> basis;
+  for (std::size_t free_col = 0; free_col < n; ++free_col) {
+    if (is_pivot[free_col]) continue;
+    std::vector<Rational> vec(n, Rational(0));
+    vec[free_col] = Rational(1);
+    for (std::size_t i = 0; i < pivot_cols.size(); ++i)
+      vec[pivot_cols[i]] = canon_rat_neg(rref[i][free_col]);
+    basis.push_back(std::move(vec));
+  }
+  return basis;
+}
+// Segunda ordem reduzida B^T H B sobre a base dada (H = coeficientes de
+// fx afins). Menores-lideres de Sylvester de B^T H B: todos >0 => minimo,
+// sinais alternando a partir de <0 => maximo; resto (incl. H nao-sim.,
+// base vazia) => StationaryOnly.
+LagrangeExtremumKind reduced_extremum_from_basis(
+    const std::vector<std::optional<AffineCoefficientsN>>& fx,
+    const std::vector<std::vector<Rational>>& basis) {
+  const std::size_t n = fx.size();
+  bool symmetric = n > 0;
+  for (std::size_t i = 0; i < n && symmetric; ++i)
+    for (std::size_t j = 0; j < n; ++j)
+      if (!fx[i] || !fx[j] || fx[i]->coefficients[j] != fx[j]->coefficients[i]) symmetric = false;
+  if (!symmetric || basis.empty()) return LagrangeExtremumKind::StationaryOnly;
+  const std::size_t mm = basis.size();
+  std::vector<std::vector<Rational>> reduced(mm, std::vector<Rational>(mm, Rational(0)));
+  for (std::size_t a = 0; a < mm; ++a)
+    for (std::size_t b = 0; b < mm; ++b) {
+      Rational sum(Rational(0));
+      for (std::size_t i = 0; i < n; ++i)
+        for (std::size_t j = 0; j < n; ++j) {
+          if (basis[a][i].is_zero() || basis[b][j].is_zero() ||
+              fx[i]->coefficients[j].is_zero())
+            continue;
+          sum = canon_rat_add(sum, canon_rat_mul(canon_rat_mul(basis[a][i], fx[i]->coefficients[j]),
+                                                 basis[b][j]));
+        }
+      reduced[a][b] = sum;
+    }
+  bool all_positive = true, all_alternating = true;
+  for (std::size_t k = 1; k <= mm; ++k) {
+    std::vector<Vector> sub_rows;
+    for (std::size_t i = 0; i < k; ++i) {
+      Vector rrow;
+      for (std::size_t j = 0; j < k; ++j) rrow.push_back(rational_expr(reduced[i][j]));
+      sub_rows.push_back(std::move(rrow));
+    }
+    const auto sub = Matrix::from_rows(sub_rows);
+    if (!ok(sub)) return LagrangeExtremumKind::StationaryOnly;
+    const DetResult det = determinant(value_of(sub));
+    if (det.failure != FailureKind::None || det.value.is_null() || !det.value.try_rational())
+      return LagrangeExtremumKind::StationaryOnly;
+    const int sign = det.value.try_rational()->sign();
+    if (sign <= 0) all_positive = false;
+    if (sign != ((k % 2 == 0) ? 1 : -1)) all_alternating = false;
+  }
+  if (all_positive) return LagrangeExtremumKind::LocalMinimum;
+  if (all_alternating) return LagrangeExtremumKind::LocalMaximum;
+  return LagrangeExtremumKind::StationaryOnly;
+}
+}  // namespace
+
+LagrangeMultiplierMultiResult lagrange_multiplier_multi(
+    const Expression& objective, const std::vector<Expression>& constraints,
+    const std::vector<Expression>& constraint_values,
+    const std::vector<Expression>& vars) {
+  LagrangeMultiplierMultiResult result;
+  bool distinct = vars.size() >= 2 && constraints.size() >= 2 &&
+                  constraints.size() == constraint_values.size();
+  for (std::size_t i = 0; i < vars.size(); ++i) {
+    if (vars[i].is_null()) distinct = false;
+    for (std::size_t j = i + 1; j < vars.size(); ++j)
+      if (expr_equal(vars[i], vars[j])) distinct = false;
+  }
+  for (std::size_t i = 0; i < constraints.size(); ++i)
+    if (constraints[i].is_null() || constraint_values[i].is_null()) distinct = false;
+  if (objective.is_null() || !distinct) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_multi_needs_constraints";
+    return result;
+  }
+  for (const Expression& cv : constraint_values)
+    if (!cv.try_rational()) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "lagrange_multiplier_multi_constraint_value_not_rational";
+      return result;
+    }
+  std::vector<DiffVar> dv;
+  for (const Expression& v : vars) dv.push_back(diff_var(v));
+  const GradientResult grad_f = gradient(objective, dv);
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const std::size_t n = vars.size();
+  const std::size_t m = constraints.size();
+  std::vector<GradientResult> grad_gs(m);
+  std::vector<std::optional<AffineCoefficientsN>> fx(n);
+  std::vector<std::vector<std::optional<AffineCoefficientsN>>> gx(m);
+  for (std::size_t i = 0; i < n; ++i) {
+    fx[i] = affine_coefficients_n(grad_f.components[i], vars);
+    if (!fx[i]) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+  }
+  std::vector<std::optional<AffineCoefficientsN>> constraint_affine(m);
+  for (std::size_t j = 0; j < m; ++j) {
+    grad_gs[j] = gradient(constraints[j], dv);
+    if (!grad_gs[j].complete()) {
+      result.failure = grad_gs[j].failure;
+      result.reason = grad_gs[j].reason;
+      return result;
+    }
+    gx[j].assign(n, std::nullopt);
+    for (std::size_t i = 0; i < n; ++i) {
+      gx[j][i] = affine_coefficients_n(grad_gs[j].components[i], vars);
+      if (!gx[j][i]) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+      for (const Rational& coeff : gx[j][i]->coefficients)
+        if (!coeff.is_zero()) {
+          result.failure = FailureKind::NotSupported;  // nabla g_j nao constante
+          return result;
+        }
+    }
+    constraint_affine[j] = affine_coefficients_n(constraints[j], vars);
+    if (!constraint_affine[j]) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    bool any = false;
+    for (const Rational& coeff : constraint_affine[j]->coefficients)
+      if (!coeff.is_zero()) any = true;
+    if (!any) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+  }
+  // KKT linear: H x - sum_j lambda_j * g_j_const = -const_f (i<n);
+  // g_j^T x = c_j - const_j (linha de cada restricao).
+  std::vector<Vector> rows;
+  Vector rhs;
+  for (std::size_t i = 0; i < n; ++i) {
+    Vector row;
+    for (std::size_t j = 0; j < n; ++j) row.push_back(rational_expr(fx[i]->coefficients[j]));
+    for (std::size_t j = 0; j < m; ++j) row.push_back(negated_rational_expr(gx[j][i]->constant_term));
+    rows.push_back(std::move(row));
+    rhs.push_back(negated_rational_expr(fx[i]->constant_term));
+  }
+  for (std::size_t j = 0; j < m; ++j) {
+    Vector row;
+    for (const Rational& coeff : constraint_affine[j]->coefficients)
+      row.push_back(rational_expr(coeff));
+    for (std::size_t t = 0; t < m; ++t) row.push_back(number(0));  // lambdas nao entram
+    rows.push_back(std::move(row));
+    const Expression crhs = n_evaluate(make_add({constraint_values[j],
+                                                 make_mul({number(-1),
+                                                           rational_expr(constraint_affine[j]->constant_term)})}));
+    const auto rhs_value = crhs.is_null() ? std::nullopt : crhs.try_rational();
+    if (!rhs_value) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    rhs.push_back(rational_expr(*rhs_value));
+  }
+  const auto matrix_result = Matrix::from_rows(rows);
+  if (!ok(matrix_result)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const LinearSolution solution = linear_solve(value_of(matrix_result), rhs);
+  if (!solution.unique() || solution.particular.size() != n + m) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  Vector point(solution.particular.begin(), solution.particular.begin() + static_cast<long long>(n));
+  Vector multipliers(solution.particular.begin() + static_cast<long long>(n),
+                     solution.particular.end());
+  std::vector<Replacement> point_replacements;
+  for (std::size_t i = 0; i < n; ++i) point_replacements.push_back({vars[i], point[i]});
+  bool verified_ok = true;
+  for (std::size_t i = 0; i < n && verified_ok; ++i) {
+    Expression expr = grad_f.components[i];
+    for (std::size_t j = 0; j < m; ++j)
+      expr = make_add({expr, make_mul({number(-1), multipliers[j], grad_gs[j].components[i]})});
+    verified_ok = proven_zero_n(expr, vars, point);
+  }
+  for (std::size_t j = 0; j < m && verified_ok; ++j)
+    verified_ok = proven_zero_n(make_add({constraints[j], make_mul({number(-1), constraint_values[j]})}),
+                                vars, point);
+  const Expression objective_at_point = n_evaluate(substitute(objective, point_replacements));
+  if (!verified_ok || objective_at_point.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  std::vector<std::vector<Rational>> jacobian(m, std::vector<Rational>(n));
+  for (std::size_t j = 0; j < m; ++j)
+    for (std::size_t i = 0; i < n; ++i) jacobian[j][i] = constraint_affine[j]->coefficients[i];
+  result.point = point;
+  result.multipliers = multipliers;
+  result.objective_value = objective_at_point;
+  result.extremum = reduced_extremum_from_basis(fx, nullspace_basis_rational(jacobian));
+  result.verified = true;
+  return result;
+}
+
+LagrangeInequalityResult lagrange_kkt_inequality(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const std::vector<Expression>& vars, bool maximize) {
+  LagrangeInequalityResult result;
+  bool distinct = vars.size() >= 2;
+  for (std::size_t i = 0; i < vars.size(); ++i) {
+    if (vars[i].is_null()) distinct = false;
+    for (std::size_t j = i + 1; j < vars.size(); ++j)
+      if (expr_equal(vars[i], vars[j])) distinct = false;
+  }
+  if (objective.is_null() || constraint.is_null() || constraint_value.is_null() || !distinct) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_kkt_inequality_needs_vars";
+    return result;
+  }
+  const auto target = constraint_value.try_rational();
+  if (!target) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_kkt_inequality_constraint_value_not_rational";
+    return result;
+  }
+  std::vector<DiffVar> dv;
+  for (const Expression& v : vars) dv.push_back(diff_var(v));
+  const GradientResult grad_f = gradient(objective, dv);
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const GradientResult grad_g = gradient(constraint, dv);
+  if (!grad_g.complete()) {
+    result.failure = grad_g.failure;
+    result.reason = grad_g.reason;
+    return result;
+  }
+  const std::size_t n = vars.size();
+  std::vector<std::optional<AffineCoefficientsN>> fx(n), gx(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    fx[i] = affine_coefficients_n(grad_f.components[i], vars);
+    gx[i] = affine_coefficients_n(grad_g.components[i], vars);
+    if (!fx[i] || !gx[i]) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    for (const Rational& coeff : gx[i]->coefficients)
+      if (!coeff.is_zero()) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+  }
+  const auto constraint_affine = affine_coefficients_n(constraint, vars);
+  if (!constraint_affine) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  bool any_coeff = false;
+  for (const Rational& coeff : constraint_affine->coefficients)
+    if (!coeff.is_zero()) any_coeff = true;
+  if (!any_coeff) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const auto matches_direction = [](LagrangeExtremumKind kind, bool maximize) {
+    return maximize ? kind == LagrangeExtremumKind::LocalMaximum
+                    : kind == LagrangeExtremumKind::LocalMinimum;
+  };
+  // Candidato ATIVO: KKT de igualdade g=c (sistema linear n+1).
+  {
+    std::vector<Vector> rows;
+    Vector rhs;
+    for (std::size_t i = 0; i < n; ++i) {
+      Vector row;
+      for (std::size_t j = 0; j < n; ++j) row.push_back(rational_expr(fx[i]->coefficients[j]));
+      row.push_back(negated_rational_expr(gx[i]->constant_term));
+      rows.push_back(std::move(row));
+      rhs.push_back(negated_rational_expr(fx[i]->constant_term));
+    }
+    Vector last_row;
+    for (const Rational& coeff : constraint_affine->coefficients)
+      last_row.push_back(rational_expr(coeff));
+    last_row.push_back(number(0));
+    rows.push_back(std::move(last_row));
+    const Expression crhs = n_evaluate(make_add({constraint_value,
+                                                 make_mul({number(-1),
+                                                           rational_expr(constraint_affine->constant_term)})}));
+    const auto rhs_value = crhs.is_null() ? std::nullopt : crhs.try_rational();
+    if (rhs_value) {
+      rhs.push_back(rational_expr(*rhs_value));
+      const auto matrix_result = Matrix::from_rows(rows);
+      if (ok(matrix_result)) {
+        const LinearSolution solution = linear_solve(value_of(matrix_result), rhs);
+        if (solution.unique() && solution.particular.size() == n + 1) {
+          Vector point(solution.particular.begin(),
+                       solution.particular.begin() + static_cast<long long>(n));
+          const Expression multiplier = solution.particular[n];
+          const auto lambda = multiplier.try_rational();
+          bool verified_ok = lambda.has_value();
+          if (lambda) verified_ok = verified_ok && ((maximize && lambda->sign() >= 0) ||
+                                                    (!maximize && lambda->sign() <= 0));
+          for (std::size_t i = 0; i < n && verified_ok; ++i)
+            verified_ok = proven_zero_n(
+                make_add({grad_f.components[i],
+                          make_mul({number(-1), multiplier, grad_g.components[i]})}),
+                vars, point);
+          verified_ok = verified_ok && proven_zero_n(
+              make_add({constraint, make_mul({number(-1), constraint_value})}), vars, point);
+          std::vector<Replacement> reps;
+          for (std::size_t i = 0; i < n; ++i) reps.push_back({vars[i], point[i]});
+          const Expression objective_at_point = n_evaluate(substitute(objective, reps));
+          const LagrangeExtremumKind extremum = reduced_extremum_from_basis(
+              fx, nullspace_basis_rational({constraint_affine->coefficients}));
+          if (verified_ok && !objective_at_point.is_null() && matches_direction(extremum, maximize)) {
+            result.point = point;
+            result.multiplier = multiplier;
+            result.objective_value = objective_at_point;
+            result.extremum = extremum;
+            result.constraint_active = true;
+            result.verified = true;
+            return result;
+          }
+        }
+      }
+    }
+  }
+  // Candidato INATIVO: nabla f = 0, lambda = 0, g(ponto) < c estrito.
+  {
+    std::vector<Vector> rows;
+    Vector rhs;
+    for (std::size_t i = 0; i < n; ++i) {
+      Vector row;
+      for (std::size_t j = 0; j < n; ++j) row.push_back(rational_expr(fx[i]->coefficients[j]));
+      rows.push_back(std::move(row));
+      rhs.push_back(negated_rational_expr(fx[i]->constant_term));
+    }
+    const auto matrix_result = Matrix::from_rows(rows);
+    if (ok(matrix_result)) {
+      const LinearSolution solution = linear_solve(value_of(matrix_result), rhs);
+      if (solution.unique() && solution.particular.size() == n) {
+        const Vector& point = solution.particular;
+        bool verified_ok = true;
+        for (std::size_t i = 0; i < n && verified_ok; ++i)
+          verified_ok = proven_zero_n(grad_f.components[i], vars, point);
+        std::vector<Replacement> reps;
+        for (std::size_t i = 0; i < n; ++i) reps.push_back({vars[i], point[i]});
+        const Expression g_at_point = n_evaluate(substitute(constraint, reps));
+        const auto g_value = g_at_point.is_null() ? std::nullopt : g_at_point.try_rational();
+        const Expression objective_at_point = n_evaluate(substitute(objective, reps));
+        const std::optional<Rational> diff =
+            g_value ? std::optional<Rational>(canon_rat_sub(*g_value, *target))
+                    : std::nullopt;
+        std::vector<std::vector<Rational>> identity(n, std::vector<Rational>(n, Rational(0)));
+        for (std::size_t i = 0; i < n; ++i) identity[i][i] = Rational(1);
+        const LagrangeExtremumKind extremum = reduced_extremum_from_basis(fx, identity);
+        if (verified_ok && g_value && diff && diff->sign() < 0 && !objective_at_point.is_null() &&
+            matches_direction(extremum, maximize)) {
+          result.point = point;
+          result.multiplier = number(0);
+          result.objective_value = objective_at_point;
+          result.extremum = extremum;
+          result.constraint_active = false;
+          result.verified = true;
+          return result;
+        }
+      }
+    }
+  }
+  result.failure = FailureKind::NotSupported;
   return result;
 }
 

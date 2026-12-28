@@ -263,8 +263,16 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // deg(U) <= deg(A)+1) e decide com coeficiente racional Q*P'; sem
 // antiderivada racional (Q logarítmica, ex.: 1/x) => NotInClass.
 // sin/cos(exp(P)) só com coeficiente constante racional e deg(P) >= 2 =>
-// ProvenNonElementary. Fora da classe (argumento não polinomial, mais de
-// dois fatores transcendentais, ...) => NotInClass.
+// ProvenNonElementary. exp(P) com P RACIONAL não polinomial (ex.: exp(1/x),
+// exp(x^2/(x^2+1))) usa S=U/D com P=Ap/Dp e limpeza D^2*Dp^2: o argumento
+// de polo (polo de S de ordem m em polo r de P dá polo m+r+1 em P'S)
+// força o denominador de S a dividir D e deg(U) <= max(deg(A)+1, deg(D)),
+// logo o sistema é completo sem limiar de grau. Produtos de >2 fatores
+// transcendentais (exp*exp fundem-se; sin/cos reduzem por soma de
+// produtos par a par) decidem somando os sistemas pareados de <=1 fator
+// trig (deg>=2 inconsistente em algum somando distinto =>
+// ProvenNonElementary). Fora da classe (erf com outro fator, argumento
+// de sin/cos não polinomial, ...) => NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam
 // com value nulo e status Unevaluated — só a decisão é nomeada.
 enum class ElementarityVerdict {

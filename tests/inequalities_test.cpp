@@ -1028,6 +1028,50 @@ void test_sos_and_prove_wiring() {
   check(sign_of(N(0)) == Sign::Zero, "L-INEQ sign_of: 0 continua Zero apos delegacao");
 }
 
+// L-INEQ residual (general SOS): Gram-matrix completion for univariate
+// polynomials of degree <= 6. The pins are the four required cases plus a
+// degree-6 square; x^2 - 2x - 1 must stay Undecided (its Gram matrix has
+// Q00 = -1, so no PSD Gram closes).
+void test_gram_sos_univariate_degree_le_6() {
+  group("gram_sos_univariate_degree_le_6");
+  const Expression x = X();
+  const Expression x2 = make_pow(x, N(2));
+  const Expression x4 = make_pow(x, N(4));
+  const Expression plus_sq = make_add({x4, make_mul({N(2), x2}), N(1)});  // (x^2+1)^2
+  check(prove(plus_sq, Property::NonNegative) == TruthValue::True &&
+            prove(plus_sq, Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS: x^4+2x^2+1 NonNegative/Positive (Gram diag(1,2,1)) ");
+  check(decide_non_strict_inequality(N(0), plus_sq).verdict == RelationVerdict::True_ &&
+            decide_strict_inequality(N(0), plus_sq).verdict == RelationVerdict::True_ &&
+            sign_of(plus_sq) == Sign::Positive,
+        "L-INEQ Gram SOS: 0 <= x^4+2x^2+1 and 0 < x^4+2x^2+1 True_");
+  const Expression minus_sq = make_add({x4, make_mul({N(-2), x2}), N(1)});  // (x^2-1)^2
+  check(prove(minus_sq, Property::NonNegative) == TruthValue::True &&
+            prove(minus_sq, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS: x^4-2x^2+1 NonNegative, Positive Unknown (zeros at +-1)");
+  check(decide_non_strict_inequality(N(0), minus_sq).verdict == RelationVerdict::True_ &&
+            sign_of(minus_sq) == Sign::NonNegative,
+        "L-INEQ Gram SOS: 0 <= x^4-2x^2+1 True_, sign NonNegative");
+  const Expression completed = make_add({x4, make_mul({N(-1), x2}), N(1)});  // x^4-x^2+1
+  check(prove(completed, Property::NonNegative) == TruthValue::True &&
+            prove(completed, Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS: x^4-x^2+1 NonNegative/Positive via Gram completion (PSD/PD Gram)");
+  check(decide_strict_inequality(N(0), completed).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS: 0 < x^4-x^2+1 True_");
+  const Expression cubic_sq = make_add({make_pow(x, N(6)), make_mul({N(2), make_pow(x, N(3))}), N(1)});  // (x^3+1)^2
+  check(prove(cubic_sq, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS: x^6+2x^3+1 NonNegative (degree 6, (x^3+1)^2)");
+  const Expression not_sos = make_add({x2, make_mul({N(-2), x}), N(-1)});  // x^2-2x-1
+  check(prove(not_sos, Property::NonNegative) == TruthValue::Unknown &&
+            prove(not_sos, Property::Positive) == TruthValue::Unknown &&
+            sign_of(not_sos) == Sign::Unknown,
+        "L-INEQ Gram SOS: x^2-2x-1 stays Undecided (not SOS, Q00 = -1)");
+  const NonStrictInequalityDecision refused = decide_non_strict_inequality(N(0), not_sos);
+  check(refused.verdict == RelationVerdict::Undecided &&
+            std::string(refused.reason) == "non_strict_sign_not_proved",
+        "L-INEQ Gram SOS: 0 <= x^2-2x-1 Undecided 'non_strict_sign_not_proved'");
+}
+
 // L-INEQ residual (b, polynomial): pi-lattice em u = g(x), g polinomio.
 void test_decide_strict_inequality_by_pi_lattice_poly() {
   group("decide_strict_inequality_by_pi_lattice_poly");
@@ -1116,6 +1160,7 @@ static int symmath_suite_inequalities() {
   test_decide_strict_inequality_by_pi_lattice();
   test_decide_strict_inequality_system();
   test_sos_and_prove_wiring();
+  test_gram_sos_univariate_degree_le_6();
   test_decide_strict_inequality_by_pi_lattice_poly();
   return failures();
 }

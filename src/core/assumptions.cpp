@@ -702,6 +702,207 @@ QuadCompletion quad_completion(const Expression& expr) {
   return QuadCompletion::None;  // a,c <= 0: no positive pivot (b*x*y alone is unbounded below)
 }
 
+// --- General SOS via the Gram matrix, univariate degree <= 6 [L-INEQ residual] ---
+// p of even degree 2m (m <= 3) is a sum of squares iff p = v^T Q v for a
+// symmetric PSD Gram matrix Q over v = [1, x, ..., x^m]. The coefficient
+// equations sum_{i+j=k} Q_ij = c_k (Q_ij counted twice for i != j) are linear
+// in Q; they are solved exactly over Q by Gauss-Jordan (particular solution +
+// nullspace basis). The remaining freedom (<= 3 parameters) is searched over a
+// deterministic bounded rational grid; a candidate is accepted only when ALL
+// principal minors are >= 0 (PSD; > 0 for the positive-definite variant used
+// for Property::Positive, where v contains 1). Principal-minor testing is the
+// exact rational analogue of an LDL/Cholesky decomposition: singular PSD
+// Grams (e.g. Q02 = -1/2 for x^4 - x^2 + 1) are accepted without square
+// roots. No candidate closing returns false (conservative Unknown upstream).
+bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite) {
+  const Expression expanded = expand(expr);
+  if (expanded.is_null()) return false;
+  std::vector<Rational> coeffs(7, Rational{0});
+  Expression symbol;
+  std::function<bool(const Expression&)> parse_term = [&](const Expression& term) -> bool {
+    if (const auto lit = term.try_rational()) { coeffs[0] = canon_rat_add(coeffs[0], *lit); return true; }
+    if (term.type() == identity_of(AtomicNodeType::Symbol)) {
+      if (symbol.is_null()) symbol = term; else if (!expr_equal(symbol, term)) return false;
+      coeffs[1] = canon_rat_add(coeffs[1], Rational{1}); return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Add)) {
+      for (std::size_t i = 0; i < ast_arg_count(term); ++i) if (!parse_term(ast_arg_at(term, i))) return false;
+      return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+      const auto exp = ast_arg_at(term, 1).try_rational(); const Expression base = ast_arg_at(term, 0);
+      if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() || base.type() != identity_of(AtomicNodeType::Symbol)) return false;
+      const long long n = exp->numerator().to_long_long(); if (n < 0 || n > 6) return false;
+      if (symbol.is_null()) symbol = base; else if (!expr_equal(symbol, base)) return false;
+      coeffs[static_cast<std::size_t>(n)] = canon_rat_add(coeffs[static_cast<std::size_t>(n)], Rational{1}); return true;
+    }
+    if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+      std::vector<Expression> factors; canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+      Rational coeff{1}; long long degree = 0;
+      for (const Expression& factor : factors) {
+        if (const auto lit = factor.try_rational()) { coeff = canon_rat_mul(coeff, *lit); continue; }
+        if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
+          if (symbol.is_null()) symbol = factor; else if (!expr_equal(symbol, factor)) return false;
+          degree += 1; continue;
+        }
+        if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+          const auto exp = ast_arg_at(factor, 1).try_rational(); const Expression base = ast_arg_at(factor, 0);
+          if (!exp || !exp->is_integer() || !exp->numerator().fits_long_long() || base.type() != identity_of(AtomicNodeType::Symbol)) return false;
+          const long long n = exp->numerator().to_long_long(); if (n < 0 || n > 6) return false;
+          if (symbol.is_null()) symbol = base; else if (!expr_equal(symbol, base)) return false;
+          degree += n; continue;
+        }
+        return false;
+      }
+      if (degree > 6) return false;
+      coeffs[static_cast<std::size_t>(degree)] = canon_rat_add(coeffs[static_cast<std::size_t>(degree)], coeff); return true;
+    }
+    return false;
+  };
+  if (!parse_term(expanded) || symbol.is_null()) return false;
+  int degree = -1;
+  for (int d = 6; d >= 0; --d) if (!coeffs[static_cast<std::size_t>(d)].is_zero()) { degree = d; break; }
+  if (degree < 2 || degree % 2 != 0 || degree > 6) return false;
+  if (coeffs[static_cast<std::size_t>(degree)].sign() <= 0) return false;
+  if (coeffs[0].is_negative()) return false;
+  const int m = degree / 2;
+  std::vector<std::pair<int, int>> var_pairs;
+  std::array<std::array<int, 4>, 4> var_index{};
+  for (auto& r : var_index) r.fill(-1);
+  for (int i = 0; i <= m; ++i) for (int j = i; j <= m; ++j) {
+    var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = static_cast<int>(var_pairs.size());
+    var_pairs.emplace_back(i, j);
+  }
+  const int nvars = static_cast<int>(var_pairs.size());
+  const int nrows = degree + 1;
+  std::vector<std::vector<Rational>> aug(static_cast<std::size_t>(nrows), std::vector<Rational>(static_cast<std::size_t>(nvars) + 1, Rational{0}));
+  for (int k = 0; k <= degree; ++k) {
+    for (int i = 0; i <= m; ++i) {
+      const int j = k - i; if (j < i || j > m) continue;
+      aug[static_cast<std::size_t>(k)][static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] = Rational{i == j ? 1 : 2};
+    }
+    aug[static_cast<std::size_t>(k)][static_cast<std::size_t>(nvars)] = coeffs[static_cast<std::size_t>(k)];
+  }
+  std::vector<int> pivot_row_for_col(static_cast<std::size_t>(nvars), -1);
+  int row = 0;
+  for (int col = 0; col < nvars && row < nrows; ++col) {
+    int pivot = -1;
+    for (int r = row; r < nrows; ++r) if (!aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) { pivot = r; break; }
+    if (pivot < 0) continue;
+    std::swap(aug[static_cast<std::size_t>(row)], aug[static_cast<std::size_t>(pivot)]);
+    const Rational piv = aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(col)];
+    for (int c = col; c <= nvars; ++c) {
+      const auto scaled = canon_rat_div(aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)], piv);
+      if (!scaled) return false;
+      aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)] = *scaled;
+    }
+    for (int r = 0; r < nrows; ++r) {
+      if (r == row || aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) continue;
+      const Rational factor = aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)];
+      for (int c = col; c <= nvars; ++c) {
+        const Rational sub = canon_rat_mul(factor, aug[static_cast<std::size_t>(row)][static_cast<std::size_t>(c)]);
+        aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = canon_rat_sub(aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)], sub);
+      }
+    }
+    pivot_row_for_col[static_cast<std::size_t>(col)] = row; ++row;
+  }
+  for (int r = 0; r < nrows; ++r) {
+    bool all_zero = true;
+    for (int c = 0; c < nvars; ++c) if (!aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)].is_zero()) { all_zero = false; break; }
+    if (all_zero && !aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(nvars)].is_zero()) return false;
+  }
+  std::vector<Rational> particular(static_cast<std::size_t>(nvars), Rational{0});
+  std::vector<int> free_cols;
+  for (int col = 0; col < nvars; ++col) {
+    if (pivot_row_for_col[static_cast<std::size_t>(col)] >= 0)
+      particular[static_cast<std::size_t>(col)] = aug[static_cast<std::size_t>(pivot_row_for_col[static_cast<std::size_t>(col)])][static_cast<std::size_t>(nvars)];
+    else free_cols.push_back(col);
+  }
+  std::vector<std::vector<Rational>> null_basis;
+  for (int f : free_cols) {
+    std::vector<Rational> basis(static_cast<std::size_t>(nvars), Rational{0});
+    basis[static_cast<std::size_t>(f)] = Rational{1};
+    for (int col = 0; col < nvars; ++col)
+      if (pivot_row_for_col[static_cast<std::size_t>(col)] >= 0)
+        basis[static_cast<std::size_t>(col)] = canon_rat_neg(aug[static_cast<std::size_t>(pivot_row_for_col[static_cast<std::size_t>(col)])][static_cast<std::size_t>(f)]);
+    null_basis.push_back(std::move(basis));
+  }
+  auto principal_det = [&](const std::vector<std::vector<Rational>>& mat, const std::vector<int>& idx) -> Rational {
+    const int k = static_cast<int>(idx.size());
+    std::vector<std::vector<Rational>> a(static_cast<std::size_t>(k), std::vector<Rational>(static_cast<std::size_t>(k), Rational{0}));
+    for (int r = 0; r < k; ++r) for (int c = 0; c < k; ++c)
+      a[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = mat[static_cast<std::size_t>(idx[static_cast<std::size_t>(r)])][static_cast<std::size_t>(idx[static_cast<std::size_t>(c)])];
+    Rational det{1}; int sign = 1;
+    for (int col = 0; col < k; ++col) {
+      int pivot = -1;
+      for (int r = col; r < k; ++r) if (!a[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) { pivot = r; break; }
+      if (pivot < 0) return Rational{0};
+      if (pivot != col) { std::swap(a[static_cast<std::size_t>(col)], a[static_cast<std::size_t>(pivot)]); sign = -sign; }
+      const Rational piv = a[static_cast<std::size_t>(col)][static_cast<std::size_t>(col)];
+      det = canon_rat_mul(det, piv);
+      for (int r = col + 1; r < k; ++r) {
+        if (a[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)].is_zero()) continue;
+        const auto factor = canon_rat_div(a[static_cast<std::size_t>(r)][static_cast<std::size_t>(col)], piv);
+        if (!factor) return Rational{0};
+        for (int c = col; c < k; ++c) {
+          const Rational sub = canon_rat_mul(*factor, a[static_cast<std::size_t>(col)][static_cast<std::size_t>(c)]);
+          a[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)] = canon_rat_sub(a[static_cast<std::size_t>(r)][static_cast<std::size_t>(c)], sub);
+        }
+      }
+    }
+    return sign < 0 ? canon_rat_neg(det) : det;
+  };
+  auto matrix_is_psd = [&](const std::vector<Rational>& vars) -> bool {
+    std::vector<std::vector<Rational>> mat(static_cast<std::size_t>(m + 1), std::vector<Rational>(static_cast<std::size_t>(m + 1), Rational{0}));
+    for (const auto& [i, j] : var_pairs) {
+      mat[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)] = vars[static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])];
+      mat[static_cast<std::size_t>(j)][static_cast<std::size_t>(i)] = mat[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)];
+    }
+    const int n = m + 1;
+    for (int mask = 1; mask < (1 << n); ++mask) {
+      std::vector<int> idx;
+      for (int i = 0; i < n; ++i) if ((mask & (1 << i)) != 0) idx.push_back(i);
+      const Rational d = principal_det(mat, idx);
+      if (require_positive_definite ? (d.sign() <= 0) : (d.sign() < 0)) return false;
+    }
+    return true;
+  };
+  auto vars_for = [&](const std::vector<Rational>& assignment) {
+    std::vector<Rational> vars = particular;
+    for (std::size_t t = 0; t < assignment.size(); ++t)
+      for (int v = 0; v < nvars; ++v) {
+        const Rational add = canon_rat_mul(assignment[t], null_basis[t][static_cast<std::size_t>(v)]);
+        vars[static_cast<std::size_t>(v)] = canon_rat_add(vars[static_cast<std::size_t>(v)], add);
+      }
+    return vars;
+  };
+  if (free_cols.empty()) return matrix_is_psd(vars_for({}));
+  if (matrix_is_psd(vars_for(std::vector<Rational>(free_cols.size(), Rational{0})))) return true;
+  // Bounded rational grid, simplest denominators first, bounded by coefficient
+  // size (capped at 8). Missing the grid is a refusal, not a disproof.
+  long long bound = 2;
+  for (const Rational& c : coeffs) {
+    const Rational mag = c.sign() < 0 ? canon_rat_neg(c) : c;
+    while (bound < 8 && mag > Rational{bound}) ++bound;
+  }
+  std::vector<Rational> candidates;
+  for (long long den : {1LL, 2LL, 3LL, 4LL, 6LL, 8LL})
+    for (long long num = -bound * den; num <= bound * den; ++num) {
+      const Rational cand(num, den);
+      if (std::find(candidates.begin(), candidates.end(), cand) == candidates.end()) candidates.push_back(cand);
+    }
+  std::vector<Rational> assignment(free_cols.size(), Rational{0});
+  std::function<bool(std::size_t)> search = [&](std::size_t pos) -> bool {
+    if (pos == free_cols.size()) return matrix_is_psd(vars_for(assignment));
+    for (const Rational& cand : candidates) {
+      assignment[pos] = cand;
+      if (search(pos + 1)) return true;
+    }
+    return false;
+  };
+  return search(0);
+}
+
 // NonPositive via declared predicates: negative(x) (kind or less(x,0)) implies
 bool has_nonpositive_assumption(const Expression& expr, const Assumptions& assumptions) {
   if (assumptions.has_negative(expr)) return true;
@@ -796,6 +997,9 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
         }
       }
       if (quad_completion(expr) == QuadCompletion::Positive) return TruthValue::True;
+      // General SOS (univariate degree <= 6): a positive-definite Gram
+      // matrix proves strict positivity (v contains 1).
+      if (gram_sos_nonnegative(expr, true)) return TruthValue::True;
       const Interval iv = interval_of(expr, assumptions);
       if (interval_above_zero(iv)) return TruthValue::True;
       if (iv.hi && (rat_neg(*iv.hi) || iv.hi->is_zero())) return TruthValue::False;
@@ -836,6 +1040,9 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // Completing the square: expanded squares (x^2+2xy+y^2) and general
       // univariate/bivariate quadratics with non-negative remainder.
       if (quad_completion(expr) != QuadCompletion::None) return TruthValue::True;
+      // General SOS (univariate degree <= 6): a PSD Gram matrix proves
+      // NonNegative when the decomposition closes.
+      if (gram_sos_nonnegative(expr, false)) return TruthValue::True;
       // Sum of NonNegative terms (generalises SOS to exp/abs/sin^2 terms).
       if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
         bool all_nn = true;

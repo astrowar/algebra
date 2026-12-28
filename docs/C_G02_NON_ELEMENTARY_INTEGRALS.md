@@ -1,5 +1,7 @@
 # C-G02 — Integrais sem primitiva elementar: avaliação de redesenho
 
+> §8 (lote atual) acrescenta exp(P racional) e produtos de >2 fatores.
+
 > Avaliação de redesenho (pendência C-G02, `docs/PENDENCIAS.md` §C; citada em
 > `FUTURE.md` como item "needs redesign"). Estado medido contra HEAD `277e1c1a`
 > (branch `v2`), suíte `host-dev`. **Este documento não fecha C-G02**: ele
@@ -239,3 +241,73 @@ Pins novos (`tests/gaps_refusals_test.cpp`):
   elementaridade via diferenciação de torres) e construção da primitiva
   (hoje a decisão só nomeia o veredito; `integrate()` segue `Unevaluated`
   nos casos provados).
+
+## 8. Fatia contida entregue (lote 29): `exp(P)` com P racional e produtos de >2 fatores
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha duas extensões; o
+veredito continua não alterando `integrate()`.
+
+### 8.1 Exponenciais de função racional (`ne_solve_exp_rational_p`)
+
+Para `R·exp(P)`, `P = Ap/Dp` racional não polinomial e `R = A/D`:
+ansatz `S = U/D` e limpeza `D²·Dp²`:
+`U'·(D·Dp²) − U·(D'·Dp²) + U·((Ap'·Dp − Ap·Dp')·D) = A·D·Dp²`.
+Completude sem limiar de grau: um polo de `S` de ordem `m` num polo de
+ordem `r≥1` de `P` dá polo de ordem `m+r+1` em `P'·S` (dominante sobre
+`m+1` em `S'`); logo `m+r+1 ≤` ordem do polo de `R`, e sem polo de `P`
+`m+1 ≤` ordem do polo de `R` — em ambos os casos `m ≤ s−1`, o
+`denominador` reduzido de `S` divide `D`. Em infinito, `deg(P')≥0`
+dá `deg(U) ≤ deg(A)` e `deg(P')≤−2` (o termo `x⁻¹` de uma derivada
+racional é resíduo zero) dá `deg(U) ≤ max(deg(A)+1, deg(D))`. Portanto
+inconsistência do sistema exato em `Q` é `ProvenNonElementary` com o
+motivo `non_elementary_exp_rational`; consistência é
+`HasElementaryForm`. `P` constante (`P'=0`) segue `Undecided`.
+
+Pins (`tests/gaps_refusals_test.cpp`,
+`test_b2_non_elementary_rational_p_and_multi`): `exp(1/x)`,
+`x·exp(1/x)`, `exp(x²/(x²+1))`, `exp(−1/x)` e `exp(1/x)/x` ⇒
+`ProvenNonElementary`; `(x+1)/x·exp(−1/x)` ⇒ `HasElementaryForm`
+(`S = x`).
+
+### 8.2 Produtos de >2 fatores (`ne_reduce_trig_products`)
+
+`exp(A)·exp(B)` funde-se em `exp(A+B)` (argumentos polinomiais) e
+produtos de `sin/cos` reduzem par a par por soma de produtos
+(`sin A·sin B`, `cos A·cos B`, `sin A·cos B`, `cos A·sin B` → soma de
+termos com no máximo um fator trig); cada somando final decide pelo
+sistema pareado de ≤1 fator trig já existente (exp·trig / trig puro /
+exp puro, coeficiente polinomial ou racional). Todos consistentes ⇒
+`HasElementaryForm`; um somando inconsistente com `deg≥2` ⇒
+`ProvenNonElementary` (motivo por tipo de somando). Os somandos
+duplicados são fundidos, de modo que os expoentes `exp(P ± iQ)` finais
+são distintos — a afirmação de que um somando sem forma elementar
+torna a soma sem forma elementar usa a independência de Liouville
+para expoentes distintos (decisão de design deste lote, registrada
+aqui; `sin(0)` descarta o somando, `cos(0)=1` o deixa sem fator trig).
+
+Pins: `exp(x)·sin(x)·cos(x)` ⇒ `HasElementaryForm` (`= ½·exp(x)·sin(2x)`);
+`sin(x)·cos(x)` e `exp(x)·sin(x)²` ⇒ `HasElementaryForm`;
+`exp(x²)·sin(x)·cos(x)` e `sin(x²)·cos(x)` ⇒ `ProvenNonElementary`.
+
+### 8.3 Lacuna Risch restante (não entregue, após o lote 29)
+
+- **`sin/cos` de `exp(P)` com coeficiente não-constante** e `deg(P) < 2`:
+  o limiar `deg≥2` dos sistemas polinomiais permanece; `exp(P)` com `P`
+  racional e `sin/cos(P)` com `P` racional também ficam de fora (só
+  `exp` de `P` racional é decidido).
+- **`erf` de argumento não-polinomial** (ex.: `erf(sin(x))`, `erf(1/x)`):
+  a redução por partes produz `exp(−P²)` com `P` não-polinomial, fora
+dos casos decididos; `erf` com outro fator transcendente segue
+  `NotInClass`.
+- **Produtos com fatores de tipos mistos além de exp·trig** (ex.:
+  `erf(P)·exp(Q)`, `sin(exp(P))·cos(Q)`, potências transcendentais
+  `sin(Q)²` como fator único de ordem >1 em vez de produto, logaritmos
+  como fator): a redução por soma de produtos só cobre `sin/cos` de
+  polinômios e `exp` de polinômios; relações algébricas entre expoentes
+  distintos (`exp(P)·exp(Q)` com `P−Q` constante, etc.) não são
+  tratadas além da fusão `exp(A)·exp(B)=exp(A+B)`.
+- **Risch geral**: funções algébricas, logaritmos, torres de expoentes
+  aninhados, redução de Hermite, teste de elementaridade por
+  diferenciação de torres e construção da primitiva (hoje só o
+  veredito é nomeado; `integrate()` segue `Unevaluated` nos provados).

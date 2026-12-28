@@ -2602,17 +2602,19 @@ bool has_catalog_pole_risk(const Expression& integrand) {
 // misclassified both-lattice products such as csc*sec / csc*tan (order 1 on each lattice, odd at
 // every pole) as even. A hitting lattice with even total order still forces EvenOrderPole; the
 // verdict is OddOrderPole only when EVERY hitting lattice has odd total order.
-// For a two-face product sharing one argument the parity is read from the NET exponents
-// sin^p*cos^q instead: faces can cancel (tan^2*cot = tan has order 1, not 2+1), so summing
-// face orders per lattice overcounts. Net parity only applies to exactly two Sin/Cos/Tan faces
-// (bare or integer Pow, plus rational scale) on one argument; everything else keeps the
-// per-lattice face-order reading above (which preserves the different-arguments refusal).
+// For a product of two or more faces sharing one argument the parity is read
+// from the NET exponents sin^p*cos^q instead: faces can cancel (tan^2*cot =
+// tan has order 1, not 2+1), so summing face orders per lattice overcounts.
+// Net parity only applies to >= 2 Sin/Cos/Tan faces (bare or integer Pow,
+// plus rational scale) on one argument; everything else keeps the per-lattice
+// face-order reading above (which preserves the different-arguments refusal).
 
-// Net-exponent parity for a two-face product sharing one argument: parses exactly
-// two Sin/Cos/Tan faces (bare or integer Pow) plus rational scale factors into
-// sin^p*cos^q, then reads the pole order on each lattice from the net exponent
-// (cos lattice: -q if q<0; sin lattice: -p if p<0). Returns nullopt when the
-// shape does not match (caller keeps the per-lattice face-order reading).
+// Net-exponent parity for a >=2-face product sharing one argument: parses
+// every Sin/Cos/Tan face (bare or integer Pow) plus rational scale factors
+// into sin^p*cos^q, then reads the pole order on each lattice from the net
+// exponent (cos lattice: -q if q<0; sin lattice: -p if p<0). Returns nullopt
+// when the shape does not match (caller keeps the per-lattice face-order
+// reading).
 std::optional<TransPoleParity> net_two_face_parity(const Expression& integrand,
                                                   const Expression& var,
                                                   const Rational& lower,
@@ -2658,10 +2660,13 @@ std::optional<TransPoleParity> net_two_face_parity(const Expression& integrand,
     if (!parsed) return std::nullopt;
     faces.push_back(face);
   }
-  if (faces.size() != 2u) return std::nullopt;
-  if (!expr_equal(faces[0].arg, faces[1].arg)) return std::nullopt;
-  const long long p = faces[0].p + faces[1].p;
-  const long long q = faces[0].q + faces[1].q;
+  if (faces.size() < 2u) return std::nullopt;
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!expr_equal(faces[i].arg, faces[0].arg)) return std::nullopt;
+  long long p = 0;
+  long long q = 0;
+  for (const NetFace& face : faces) { p += face.p; q += face.q; }
+  if (p > 1024 || p < -1024 || q > 1024 || q < -1024) return std::nullopt;
   bool any_hit = false;
   bool any_even_hit = false;
   bool saw_unsure = false;

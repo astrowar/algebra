@@ -236,6 +236,60 @@ void test_b2_non_elementary_decision() {
         "C-G02: sin(exp(x)) (Si), erf(x), polinômio, erf racional e erf(sin(x)) => NotInClass");
 }
 
+// [C-G02 residual 29] exp(P racional) e produtos de >2 fatores.
+void test_b2_non_elementary_rational_p_and_multi() {
+  group("gap_b2_decisao_racional_p_e_multi");
+  const Expression x = symbol("x");
+  auto expect_proven = [&](const Expression& integrand, const char* reason, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              decision.reason != nullptr && std::string(decision.reason) == reason,
+          label);
+  };
+  const Expression exp_inv_x = fn1(FnKind::Exp, make_pow(x, number(-1)));
+  expect_proven(exp_inv_x, "non_elementary_exp_rational",
+                "C-G02: int(exp(1/x),x) ProvenNonElementary (P racional)");
+  expect_proven(make_mul({x, exp_inv_x}), "non_elementary_exp_rational",
+                "C-G02: int(x*exp(1/x),x) ProvenNonElementary (P racional)");
+  const Expression exp_frac = fn1(
+      FnKind::Exp,
+      make_mul({make_pow(x, number(2)), make_pow(make_add({make_pow(x, number(2)), number(1)}),
+                                                 number(-1))}));
+  expect_proven(exp_frac, "non_elementary_exp_rational",
+                "C-G02: int(exp(x^2/(x^2+1)),x) ProvenNonElementary (P racional propria)");
+  expect_proven(fn1(FnKind::Exp, make_mul({number(-1), make_pow(x, number(-1))})),
+                "non_elementary_exp_rational",
+                "C-G02: int(exp(-1/x),x) ProvenNonElementary (P racional)");
+  expect_proven(make_mul({make_pow(x, number(-1)), exp_inv_x}), "non_elementary_exp_rational",
+                "C-G02: int(exp(1/x)/x,x) ProvenNonElementary (R e P racionais)");
+  // S = x: d/dx[x*exp(-1/x)] = (1 + 1/x)*exp(-1/x) => forma elementar.
+  check(decide_integral_elementarity(
+                make_mul({make_add({x, number(1)}), make_pow(x, number(-1)),
+                          fn1(FnKind::Exp, make_mul({number(-1), make_pow(x, number(-1))}))}),
+                x)
+                .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: (x+1)/x*exp(-1/x) => HasElementaryForm (P racional, S=x)");
+  // >2 fatores: exp(x)*sin(x)*cos(x) = (1/2) exp(x)*sin(2x) (soma de produtos).
+  check(decide_integral_elementarity(
+                make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, x), fn1(FnKind::Cos, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: exp(x)*sin(x)*cos(x) => HasElementaryForm (soma de produtos -> sin(2x))");
+  check(decide_integral_elementarity(make_mul({fn1(FnKind::Sin, x), fn1(FnKind::Cos, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, x), fn1(FnKind::Sin, x)}), x)
+                    .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: sin(x)*cos(x) e exp(x)*sin(x)^2 => HasElementaryForm (pares)");
+  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Sin, x),
+                          fn1(FnKind::Cos, x)}),
+                "non_elementary_exp_trig_polynomial",
+                "C-G02: int(exp(x^2)*sin(x)*cos(x),x) ProvenNonElementary (deg P=2)");
+  expect_proven(make_mul({fn1(FnKind::Sin, make_pow(x, number(2))), fn1(FnKind::Cos, x)}),
+                "non_elementary_trig_polynomial",
+                "C-G02: int(sin(x^2)*cos(x),x) ProvenNonElementary (sin(x^2+/-x))"
+                );
+}
+
 void test_b3_transcendental_frontier() {
   group("gap_b3_transcendental");
   const Expression x = symbol("x");
@@ -347,6 +401,7 @@ int symmath_suite_gaps_refusals() {
   test_b1_trivial_no_constraints_e_degenerado();
   test_b2_non_elementary_refused();
   test_b2_non_elementary_decision();
+  test_b2_non_elementary_rational_p_and_multi();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");
