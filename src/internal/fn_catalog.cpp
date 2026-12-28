@@ -55,6 +55,13 @@ const FnSpec kTable[] = {
      * zeta_deriv(k,·) -> zeta_deriv(k+1,·)). Sem primitiva/zero notável nesta fatia. */
     {FnKind::Zeta,       kFamilyNone,     DerivShape::ZetaDeriv,          +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
     {FnKind::ZetaDeriv,  kFamilyNone,     DerivShape::ZetaDeriv,          +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
+    /* [ARCSINH] arcsinh′(u) = u′/√(1+u²) (ReciprocalSqrtOnePlusSq); arcsinh(0)=0 via
+     * NotableAtZero. Sem família/primitiva nesta fatia (a primitiva de arcsinh(xⁿ)
+     * vive em integrate.cpp: row_arcsinh_xn). */
+    {FnKind::ArcSinh,    kFamilyNone,     DerivShape::ReciprocalSqrtOnePlusSq, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    /* [ARCCOSH] arccosh′(u) = u′/√(u²−1) (ReciprocalSqrtSqMinusOne); arccosh(0)
+     * fora do domínio real (≥1): NotableAtZero::Absent. */
+    {FnKind::ArcCosh,    kFamilyNone,     DerivShape::ReciprocalSqrtSqMinusOne, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
 };
 
 }  // namespace

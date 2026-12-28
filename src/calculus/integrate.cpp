@@ -1801,7 +1801,8 @@ std::optional<Expression> row_parts(const Expression& e, const Expression& x, in
 std::optional<Expression> ibp_seed_node(const Expression& e) {
   const auto is_supported_kind = [](FnKind kind) {
     return kind == FnKind::Log || kind == FnKind::ArcTan ||
-           kind == FnKind::ArcSin || kind == FnKind::ArcCos;
+           kind == FnKind::ArcSin || kind == FnKind::ArcCos ||
+           kind == FnKind::ArcSinh || kind == FnKind::ArcCosh;
   };
   if (e.type() == identity_of(FunctionalNodeType::Fn))
     return is_supported_kind(e.fn_kind()) ? std::optional<Expression>{e} : std::nullopt;
@@ -1858,7 +1859,8 @@ std::optional<Expression> ibp_alone_row(const Expression& e, const Expression& x
   const Expression& inner_fn = seed->type() == identity_of(AlgebraicNodeType::Pow)
                                    ? ast_arg_at(*seed, 0) : *seed;
   const FnKind seed_kind = inner_fn.fn_kind();
-  if ((seed_kind == FnKind::ArcSin || seed_kind == FnKind::ArcCos) &&
+  if ((seed_kind == FnKind::ArcSin || seed_kind == FnKind::ArcCos ||
+       seed_kind == FnKind::ArcSinh || seed_kind == FnKind::ArcCosh) &&
       !affine_shape(ast_arg_at(inner_fn, 0), x)) return std::nullopt;
   const Expression du = differentiate(*seed, x);
   if (du.is_null()) return std::nullopt;
@@ -2792,6 +2794,69 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
   return row_identity_candidate(e, x, depth, trail, options);
 }
 
+/* [KF-2/P1 G&R §2.74x] arcsinh(x^n) / arccosh(x^n), n inteiro >= 1, por partes
+ * com dv = dx:  ∫F(x^n) dx = x·F(x^n) − ∫ x · d/dx[F(x^n)] dx
+ *   = x·F(x^n) − n ∫ x^n / sqrt(±(x^{2n} ∓ 1)) dx
+ * (sinal: + no radicando e derivada positiva para arcsinh; radicando x^{2n}−1
+ * para arccosh). CORREÇÃO ao esboço do card: o termo de cabeça é x·F(x^n) e o
+ * residual é n·x^n/√(…), NÃO n·x^{n−1}·F − n·x^{2n−1}/√(…) (essa forma não
+ * diferencia para o integrando). n = 1 fecha em forma fechada (residual
+ * ∫x/√(1±x²) = √(1±x²)); n ≥ 2 delega o residual a integrate_node e só
+ * publica se o motor fechar — o resíduo ∫x^n/√(1+x^{2n}) é elíptico/hiper-
+ * geométrico para n ≥ 2, logo a recusa (nullopt → NoVerifiedPrimitive no
+ * topo) é o fechamento honesto. Toda proposta passa pelo oráculo de derivação
+ * em verified_primitive. n = 0 é excluído (DEC-13: 0^0 indeterminado; pow(x,0)
+ * já dobra para 1 antes de chegar aqui). */
+std::optional<Expression> row_arcsinh_xn(const Expression& e, const Expression& x, int depth,
+                                          const calc_integ::IntegrationTrail& trail,
+                                          const IntegRun& options) {
+  if (calc_integ::on_trail(trail, e)) return std::nullopt;
+  if (e.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(e) != 1) return std::nullopt;
+  const FnKind kind = e.fn_kind();
+  if (kind != FnKind::ArcSinh && kind != FnKind::ArcCosh) return std::nullopt;
+  const Expression arg = ast_arg_at(e, 0);
+  long long n = 1;
+  if (!expr_equal(arg, x)) {
+    if (arg.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(arg) != 2 ||
+        !expr_equal(ast_arg_at(arg, 0), x))
+      return std::nullopt;
+    const auto power = ast_arg_at(arg, 1).try_rational();
+    if (!power || !power->is_integer() || power->is_negative() || power->is_zero() ||
+        !power->numerator().fits_long_long())
+      return std::nullopt;  // n inteiro >= 1 (n=0 excluído por DEC-13)
+    n = power->numerator().to_long_long();
+  }
+  if (n == 1) {
+    // Sem fold_exact no radicando: fold_sum reordena Add para constante-primeiro
+    // (add(-1, x^2)), enquanto a derivada de arccosh (diff_detail) monta
+    // add(x^2, -1) — a ordem diverge e o cancelamento x·F′ − x·(√)⁻¹ não
+    // fecha na perna fraca de equivalence(). Manter a ordem do builder.
+    const Expression radicand = kind == FnKind::ArcSinh
+                                    ? make_add({number(1), make_pow(x, number(2))})
+                                    : make_add({make_pow(x, number(2)), number(-1)});
+    const Expression primitive = make_add({
+        make_mul({x, e}), make_mul({number(-1), make_pow(radicand, rational(1, 2))})});
+    TRACE_STEP("integrate/row_arcsinh_xn", e, primitive,
+               "IBP n=1: x*F(x) - sqrt(1+x^2) resp. x*F(x) - sqrt(x^2-1)");
+    return primitive;
+  }
+  if (n > LLONG_MAX / 2) return std::nullopt;
+  const Expression radicand = kind == FnKind::ArcSinh
+                                  ? make_add({number(1), make_pow(x, number(2 * n))})
+                                  : make_add({make_pow(x, number(2 * n)), number(-1)});
+  const Expression rest_expr = fold_exact(make_mul({make_pow(x, number(n)),
+                                                    make_pow(radicand, rational(-1, 2))}));
+  calc_integ::IntegrationTrail deeper = trail;
+  deeper.push_back(e);
+  deeper.push_back(rest_expr);
+  const auto rest = integrate_node(rest_expr, x, depth + 1, deeper, options);
+  if (!rest) return std::nullopt;  // residual não fecha: recusa nomeada no topo
+  const Expression primitive = fold_exact(make_add({make_mul({x, e}), make_mul({number(-n), *rest})}));
+  TRACE_STEP("integrate/row_arcsinh_xn", e, primitive,
+             "IBP n>=2: x*F(x^n) - n*residual (residual fechado pelo motor)");
+  return primitive;
+}
+
 /* Cadeia de tentativas para identity_of(FunctionalNodeType::Fn) (primitivas elementares e especiais). */
 /**
  * @details Tenta as linhas específicas de identity_of(FunctionalNodeType::Fn) (erf gaussiano, Lambert, primitivas elementares
@@ -2813,6 +2878,7 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
       const Expression fn_arg = ast_arg_at(e, 0);
       const auto body = elementary_primitive(e.fn_kind(), fn_arg, options.assumptions);
       if (!body) {
+        if (const auto arcsinh_xn = row_arcsinh_xn(e, x, depth, trail, options)) return arcsinh_xn;
         if (const auto arctan_scaled = row_arctan_scaled(e, x, options.assumptions)) return arctan_scaled;
         if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;
         return row_expand_fallback(e, x, depth, trail, options);

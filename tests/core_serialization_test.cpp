@@ -47,6 +47,8 @@ void test_round_trips() {
   check_round_trip(make_fn(FnKind::LambertW, {X()}), "Fn lambert_w");
   check_round_trip(make_fn(FnKind::Si, {X()}), "Fn si");
   check_round_trip(make_fn(FnKind::Ei, {X()}), "Fn ei");
+  check_round_trip(arcsinh(X()), "Fn arcsinh");
+  check_round_trip(arccosh(X()), "Fn arccosh");
   check_round_trip(custom_function(Identifier{"f"}, {X(), Y()}), "Fn custom");
   check_round_trip(abstract_function(Identifier{"g"}), "Fn custom sem operandos");
   check_round_trip(derivative_term(X(), {1, 2}), "Derivative");

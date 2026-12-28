@@ -200,6 +200,12 @@ enum class FnKind {
   Hypergeometric2F1,
   // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
   // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
+  // [ARCSINH-ARCCOSH] APPEND-ONLY (D-19: FnKind não é nó novo): ArcSinh(x) =
+  // ln(x+√(x²+1)), derivada 1/√(1+u²) (DerivShape::ReciprocalSqrtOnePlusSq);
+  // ArcCosh(x) = ln(x+√(x²−1)), derivada 1/√(u²−1) (DerivShape::ReciprocalSqrtSqMinusOne).
+  // Aridade 1 (fábricas arcsinh/arccosh); numérico via std::asinh/std::acosh.
+  ArcSinh,
+  ArcCosh,
 };
 
 // Espécie de um nó Logic::Relation (comparações) e Logic::LogicalOp (And/Or/Not).
@@ -1388,6 +1394,16 @@ SYMMATH_API Expression tanh(const Expression& x);
  * @param x Argumento da função.
  */
 SYMMATH_API Expression arcsin(const Expression& x);
+/**
+ * @details Constrói o nó Fn arcsinh sem avaliar.
+ * @param x Argumento da função.
+ */
+SYMMATH_API Expression arcsinh(const Expression& x);
+/**
+ * @details Constrói o nó Fn arccosh sem avaliar.
+ * @param x Argumento da função.
+ */
+SYMMATH_API Expression arccosh(const Expression& x);
 /**
  * @details Constrói o nó Fn arccos sem avaliar.
  * @param x Argumento da função.

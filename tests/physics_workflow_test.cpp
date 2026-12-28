@@ -42,6 +42,7 @@
 #include <functional>
 #include <iostream>
 #include <map>
+#include <tuple>
 #include <vector>
 
 using namespace symmath;
@@ -283,6 +284,26 @@ void area_differential_1_rules() {
   check(is_zero_diff(differentiate(make_mul({X, make_fn(FnKind::Exp, {X})}), X),
                      make_mul({make_add({X, number(1)}), make_fn(FnKind::Exp, {X})})),
         "15.2: produto+cadeia: d/dx (x e^x) = (x+1) e^x");
+  // [KF-2/P1] Inversas hiperbólicas (append-only FnKind ArcSinh/ArcCosh).
+  check(is_zero_diff(differentiate(make_fn(FnKind::ArcSinh, {X}), X),
+                     make_pow(make_add({number(1), make_pow(X, number(2))}), rational(-1, 2))),
+        "15.2: d/dx arcsinh(x) = (1+x^2)^(-1/2)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::ArcCosh, {X}), X),
+                     make_pow(make_add({make_pow(X, number(2)), number(-1)}), rational(-1, 2))),
+        "15.2: d/dx arccosh(x) = (x^2-1)^(-1/2)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::ArcSinh, {make_pow(X, number(2))}), X),
+                     make_mul({number(2), X,
+                               make_pow(make_add({number(1), make_pow(X, number(4))}), rational(-1, 2))})),
+        "15.2: cadeia: d/dx arcsinh(x^2) = 2x(1+x^4)^(-1/2)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::ArcCosh, {make_pow(X, number(2))}), X),
+                     make_mul({number(2), X,
+                               make_pow(make_add({make_pow(X, number(4)), number(-1)}), rational(-1, 2))})),
+        "15.2: cadeia: d/dx arccosh(x^2) = 2x(x^4-1)^(-1/2)");
+  check(is_zero_diff(differentiate(make_fn(FnKind::ArcSinh, {make_mul({number(2), X})}), X),
+                     make_mul({number(2),
+                               make_pow(make_add({number(1), make_pow(make_mul({number(2), X}), number(2))}),
+                                        rational(-1, 2))})),
+        "15.2: cadeia: d/dx arcsinh(2x) = 2(1+4x^2)^(-1/2)");
 }
 
 void area_differential_2_integral_and_sum() {
@@ -340,9 +361,31 @@ void area_integral_2_definite_and_substitution() {
                      "15.3: substituicao int 2x exp(x^2)");
 }
 
+void area_integral_3_arcsinh_xn() {
+  group("area_15.3_integral_arcsinh_xn");
+  // [KF-2/P1 G&R §2.74x] n=1 publicado: x*F(x) - sqrt(1±x^2). integrate_verified
+  // diferencia a primitiva publicada e exige equivalência com o integrando.
+  integrate_verified(make_fn(FnKind::ArcSinh, {X}), "15.3: int arcsinh(x) (n=1)");
+  integrate_verified(make_fn(FnKind::ArcCosh, {X}), "15.3: int arccosh(x) (n=1)");
+  // n>=2: o residual IBP n*∫x^n/sqrt(1±x^{2n}) é elíptico/hipergeométrico —
+  // o motor não fecha, logo recusa NOMEADA (NoVerifiedPrimitive), nunca forma
+  // publicada sem verificação por diferenciação.
+  for (const auto [kind, n, label] :
+       std::vector<std::tuple<FnKind, long long, const char*>>{
+           {FnKind::ArcSinh, 2, "arcsinh(x^2)"}, {FnKind::ArcCosh, 2, "arccosh(x^2)"},
+           {FnKind::ArcSinh, 3, "arcsinh(x^3)"}, {FnKind::ArcCosh, 3, "arccosh(x^3)"}}) {
+    const IntegrationResult r = integrate(make_fn(kind, {make_pow(X, number(n))}), X);
+    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
+              r.refusal == IntegrationRefusal::NoVerifiedPrimitive,
+          std::string("15.3: int ") + label +
+              " recusado com causa nomeada no_verified_primitive (residual n>=2 não fecha)");
+  }
+}
+
 int symmath_suite_area_integral() {
   area_integral_1_families();
   area_integral_2_definite_and_substitution();
+  area_integral_3_arcsinh_xn();
   return report("area_15.3_integral OK");
 }
 

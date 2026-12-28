@@ -67,6 +67,8 @@ enum class DerivShape : std::uint8_t {
   ZetaDeriv,                     // ζ′(u) = zeta_deriv(1, u)·u′; zeta_deriv(k,u) sobe k -> k+1
   ImaginaryGaussianExp,          // f′(u) = c·e^(+u²)·u′     (Erfi+: c = 2/√π — APPEND-ONLY)
   CosOverU,                      // f′(u) = (cos u / u)·u′     (Ci+: primitiva de cos(u)/u)
+  ReciprocalSqrtOnePlusSq,       // f′(u) = u′·(1+u²)^(−1/2) (ArcSinh+ — APPEND-ONLY no fim)
+  ReciprocalSqrtSqMinusOne,      // f′(u) = u′·(u²−1)^(−1/2) (ArcCosh+ — APPEND-ONLY no fim)
 };
 
 // Outer wrapper da primitiva elementar (TRA-17): ∫tan = −log(cos), ∫tanh = +log(cosh).

@@ -406,6 +406,14 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
       return mul({make_fn(FnKind::Sin, {u}), reciprocal_of(u), inner});
     case internal::DerivShape::CosOverU:
       return mul({make_fn(FnKind::Cos, {u}), reciprocal_of(u), inner});
+    /* [ARCSINH/ARCCOSH] formas próprias: arcsinh′(u) = u′·(1+u²)^(−1/2);
+     * arccosh′(u) = u′·(u²−1)^(−1/2) (expoente racional −1/2, sem raiz
+     * explícita — a primitiva de sqrt no oráculo de integração lê a mesma
+     * forma Pow(·, −1/2)). */
+    case internal::DerivShape::ReciprocalSqrtOnePlusSq:
+      return mul({inner, make_pow(add({number(1), square_of(u)}), rational(-1, 2))});
+    case internal::DerivShape::ReciprocalSqrtSqMinusOne:
+      return mul({inner, make_pow(add({square_of(u), number(-1)}), rational(-1, 2))});
     case internal::DerivShape::ExpOverU:
       return mul({exp(u), reciprocal_of(u), inner});
     /* [LAMBERT] forma própria: W'(u) = W(u)/(u·(1+W(u)))·u' (derivação de W·e^W = u).

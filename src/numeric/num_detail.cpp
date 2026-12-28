@@ -55,6 +55,42 @@ std::optional<double> ci_series(double arg) {
 }
 
 /**
+ * @details Calcula erfi(x) por série de Taylor com recorrência de termos, |x| <= 10.
+ * @return Valor de erfi(x), ou std::nullopt fora de |x| <= 10, não finito ou sem
+ *         convergência no teto de iterações.
+ * @note erfi(x) = (2/√π)·Σ_{n>=0} x^{2n+1}/(n!(2n+1)). Para x real todos os
+ *   termos têm o sinal de x (sem cancelação) e a série converge para todo x:
+ *   não é preciso continuação analítica — o corte histórico em |x| <= 3 era
+ *   escolha conservadora do implementador (teto de 60 iterações), sem pin de
+ *   teste nem medida de precisão. A razão de termos
+ *   r_n = t_{n+1}/t_n = x²(2n+1)/((n+1)(2n+3)) decresce com n, logo quando
+ *   r_n < 1 a cauda a partir do próximo termo é majorada pela geométrica
+ *   |t_{n+1}|/(1-r_n) (todas as razões seguintes são <= r_n). Parada: essa
+ *   cota de cauda — sobre o resto ainda não somado, não sobre o último termo
+ *   somado — fica < 1e-15·(1+|soma parcial|). Teto duro de 400 termos
+ *   (medido: |x|=10 fecha em ~192). A recorrência anterior omitia o fator
+ *   (2n+1) da razão e publicava valores errados já em |x| <= 3.
+ */
+std::optional<double> erfi_taylor(double arg) {
+  if (!std::isfinite(arg) || std::fabs(arg) > 10.0) return std::nullopt;
+  if (arg == 0.0) return 0.0;
+  const double x2 = arg * arg;
+  double term = arg;   // n = 0: x
+  double sum = term;
+  for (int n = 0; n < 400; ++n) {
+    const double ratio = x2 * (2.0 * static_cast<double>(n) + 1.0) /
+                         ((static_cast<double>(n) + 1.0) * (2.0 * static_cast<double>(n) + 3.0));
+    const double next = term * ratio;
+    if (ratio < 1.0 && std::fabs(next) / (1.0 - ratio) < 1e-15 * (1.0 + std::fabs(sum)))
+      return 2.0 * sum / std::sqrt(std::acos(-1.0));
+    term = next;
+    sum += term;
+    if (!std::isfinite(term) || !std::isfinite(sum)) return std::nullopt;
+  }
+  return std::nullopt;
+}
+
+/**
  * @details Calcula Ei(x) por série direta ou fração continuada de Lentz.
  * @return Valor de Ei(x), ou std::nullopt para x não finito, zero ou não convergente.
  */
@@ -265,17 +301,27 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
   };
   static_assert(sizeof(kStdlib) / sizeof(kStdlib[0]) == 28,
                 "digitize_fn: tabela stdlib fora de sincronia com FnKind");
+  /* [ARCSINH/ARCCOSH] inversas hiperbólicas via std::asinh/std::acosh (libm);
+   * arccosh só para x >= 1 (domínio real) — fora dele DomainError, nunca NaN
+   * publicado. arcsinh(1) = log(1+sqrt(2)) cai aqui (std::asinh). */
+  if (kind == FnKind::ArcSinh) {
+    if (!std::isfinite(arg)) return FnDigitization{FnDigitization::Status::DomainError};
+    const double result = std::asinh(arg);
+    return std::isfinite(result) ? FnDigitization{FnDigitization::Status::Value, result}
+                                 : FnDigitization{FnDigitization::Status::DomainError};
+  }
+  if (kind == FnKind::ArcCosh) {
+    if (arg < 1.0 || !std::isfinite(arg)) return FnDigitization{FnDigitization::Status::DomainError};
+    const double result = std::acosh(arg);
+    return std::isfinite(result) ? FnDigitization{FnDigitization::Status::Value, result}
+                                 : FnDigitization{FnDigitization::Status::DomainError};
+  }
   if (kind == FnKind::Erfi) {
-    // Série erfi(x) = (2/√π)·Σ x^{2n+1}/(n!(2n+1)); só |x| ≤ 3 (cauda
-    // verificada por termo sucessivo < 1e-16), fora disso ausência honesta.
-    if (std::fabs(arg) > 3.0) return FnDigitization{FnDigitization::Status::Unsupported};
-    double sum = 0.0, term = arg;
-    for (int n = 0; n < 60; ++n) {
-      if (n > 0) term *= arg * arg / (n * (2 * n + 1));
-      sum += term;
-      if (std::fabs(term) < 1e-17 * (std::fabs(sum) + 1e-300)) break;
-    }
-    return FnDigitization{FnDigitization::Status::Value, 2.0 * sum / std::sqrt(std::acos(-1.0))};
+    // Série de Taylor por recorrência com cota de cauda geométrica
+    // (erfi_taylor, |x| <= 10); fora disso ausência honesta (Unsupported).
+    const std::optional<double> value = erfi_taylor(arg);
+    if (!value) return FnDigitization{FnDigitization::Status::Unsupported};
+    return FnDigitization{FnDigitization::Status::Value, *value};
   }
   if (kind == FnKind::Abs) {
     return FnDigitization{FnDigitization::Status::Value, std::fabs(arg)};

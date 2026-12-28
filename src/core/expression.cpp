@@ -173,13 +173,15 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::Conj: return "conj";
     case FnKind::Ci: return "ci";
     case FnKind::Hypergeometric2F1: return "hypergeometric_2f1";
+    case FnKind::ArcSinh: return "arcsinh";
+    case FnKind::ArcCosh: return "arccosh";
   }
   return "?";
 }
 
 std::vector<std::string_view> catalog_fn_names() {
   std::vector<std::string_view> names;
-  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Hypergeometric2F1); ++k) {
+  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::ArcCosh); ++k) {
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -193,7 +195,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::Hypergeometric2F1); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
+       k <= static_cast<int>(FnKind::ArcCosh); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }
@@ -1046,6 +1048,8 @@ SYMMATH_FN(Sin, sin)
 SYMMATH_FN(Cos, cos)
 SYMMATH_FN(Tan, tan)
 SYMMATH_FN(ArcSin, arcsin)
+SYMMATH_FN(ArcSinh, arcsinh)
+SYMMATH_FN(ArcCosh, arccosh)
 SYMMATH_FN(ArcCos, arccos)
 SYMMATH_FN(ArcTan, arctan)
 SYMMATH_FN(Erf, erf)

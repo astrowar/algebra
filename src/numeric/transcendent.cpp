@@ -1046,6 +1046,14 @@ FnErrorBound fn_error_bound(FnKind kind, double x, double delta) {
     case FnKind::ArcSin: case FnKind::ArcCos:
       if (max_abs >= 1.0) return FnErrorBound{true};  // derivada ilimitada em ±1
       return lipschitz(1.0 / std::sqrt(1.0 - max_abs * max_abs));
+    case FnKind::ArcSinh:
+      // arcsinh′(x) = 1/sqrt(1+x²) ≤ 1 para todo x real: cota global 1.
+      return lipschitz(1.0);
+    case FnKind::ArcCosh:
+      // arccosh′(x) = 1/sqrt(x²−1), decrescente para x > 1: máximo em lo;
+      // intervalo que toca x ≤ 1 (singularidade/domínio) ⇒ recusa nomeada.
+      if (!(lo > 1.0)) return FnErrorBound{true};
+      return lipschitz(1.0 / std::sqrt(lo * lo - 1.0));
     case FnKind::Sinh: return lipschitz(std::cosh(max_abs));
     case FnKind::Cosh: return lipschitz(std::sinh(max_abs));
     case FnKind::Exp: return lipschitz(std::exp(hi));

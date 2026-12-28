@@ -28,6 +28,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <optional>
 #include <string>
 
 using namespace symmath;
@@ -668,6 +669,96 @@ void test_nv13_numv_complexo() {
         "[NUMV-COMPLEX] sin(i): Fn complexa fora de exp ⇒ ausência nomeada");
 }
 
+void test_nv15_erfi_taylor_ate_10() {
+  /* [KF-2/A.15-B] numv(erfi(x)) estendido de |x|<=3 para |x|<=10 pela serie de
+   * Taylor por recorrencia com cota de cauda geometrica (erfi_taylor). O corte
+   * em 3 era conservador (teto de 60 iteracoes, sem pin de teste); a recorrencia
+   * antiga tambem omitia o fator (2n+1) da razao e errava ja em |x|<=3. */
+  auto erfi_at = [](const Expression& arg) -> std::optional<double> {
+    const NumvEvaluated ev = numv_eval(make_fn(FnKind::Erfi, {arg}), 16);
+    return ev.available ? ev.value.to_double() : std::nullopt;
+  };
+  auto erfi_int = [&](long long v) { return erfi_at(number(v)); };
+
+  // Pins contra constantes canonicas (double de valores de referencia em alta
+  // precisao, conferidos em desenvolvimento) com tolerancia relativa 1e-12.
+  for (const auto pin : {std::pair<long long, double>{1, 1.6504257587975429},
+                         std::pair<long long, double>{2, 18.564802414575553},
+                         std::pair<long long, double>{3, 1629.9946226015657},
+                         std::pair<long long, double>{5, 8298273880.6768035},
+                         std::pair<long long, double>{10, 1.5243074227086697e42}}) {
+    const auto got = erfi_int(pin.first);
+    check(got.has_value() && std::fabs(*got - pin.second) <= 1e-12 * std::fabs(pin.second),
+          "[ERFI] numv(erfi(" + std::to_string(pin.first) + ")) dentro de 1e-12 relativo");
+  }
+  check(erfi_int(0) == std::optional<double>(0.0), "[ERFI] erfi(0) == 0");
+  const auto neg5 = erfi_at(number(-5));
+  const auto pos5 = erfi_int(5);
+  check(neg5.has_value() && pos5.has_value() && *neg5 == -*pos5,
+        "[ERFI] erfi(-5) == -erfi(5) (impar, exato)");
+  check(neg5.has_value() &&
+            std::fabs(*neg5 + 8298273880.6768035) <= 1e-12 * 8298273880.6768035,
+        "[ERFI] erfi(-5) == -8298273880.6768035 (pin numerico)");
+
+  // Referencia independente (M1): termo DIRETO x^{2n+1}/(n!·(2n+1)) com
+  // fatorial acumulado em long double — sem a razao de recorrencia da
+  // implementacao. Parada em |termo| < 1e-18·(1+|soma|), teto duro de 1000.
+  auto erfi_reference = [](long double x) -> long double {
+    long double factorial = 1.0L;  // n!
+    long double sum = 0.0L;
+    for (int n = 0; n < 1000; ++n) {
+      if (n > 0) factorial *= static_cast<long double>(n);
+      const long double term =
+          std::pow(x, 2 * n + 1) / (factorial * (2.0L * static_cast<long double>(n) + 1.0L));
+      sum += term;
+      if (std::fabs(term) < 1e-18L * (1.0L + std::fabs(sum))) break;
+    }
+    return 2.0L * sum / std::sqrt(static_cast<long double>(kPiRef));
+  };
+  for (const long long v : {1LL, 2LL, 3LL, 5LL, 10LL}) {
+    const auto got = erfi_int(v);
+    const double reference = static_cast<double>(erfi_reference(static_cast<long double>(v)));
+    check(got.has_value() && std::fabs(*got - reference) <= 1e-12 * std::fabs(reference),
+          "[ERFI] numv(erfi(" + std::to_string(v) + ")) bate recorrencia direta long double");
+  }
+
+  // Segunda referencia independente: expansao assintotica em x=10,
+  // erfi(x) ~ e^{x²}/(√π·x)·(1 + 1/(2x²) + 3/(4x⁴) + 15/(8x⁶) + 105/(16x⁸) + 945/(32x¹⁰))
+  // (erro medido ~1.7e-10 relativo; tolerancia 2e-9).
+  const auto erfi_10 = erfi_int(10);
+  const double asymptotic =
+      std::exp(100.0) / (std::sqrt(kPiRef) * 10.0) *
+      (1.0 + 1.0 / 200.0 + 3.0 / 40000.0 + 15.0 / 8000000.0 + 105.0 / 1600000000.0 +
+       945.0 / 320000000000.0);
+  check(erfi_10.has_value() &&
+            std::fabs(*erfi_10 - asymptotic) <= 2e-9 * std::fabs(asymptotic),
+        "[ERFI] erfi(10) bate expansao assintotica (2e-9 relativo)");
+
+  // Derivada: erfi'(x) = (2/√π)·e^{x²}, por diferenca central com h = 5e-5
+  // (argumentos racionais exatos x±h; pontos 1, 2, 5, 9 — 9+h < 10, na fatia).
+  for (const double x : {1.0, 2.0, 5.0, 9.0}) {
+    const long long num = static_cast<long long>(x);  // pontos inteiros
+    const auto plus = erfi_at(rational(20000LL * num + 1, 20000LL));
+    const auto minus = erfi_at(rational(20000LL * num - 1, 20000LL));
+    const double expected = 2.0 / std::sqrt(kPiRef) * std::exp(x * x);
+    check(plus.has_value() && minus.has_value() &&
+              std::fabs((*plus - *minus) / (2.0 * 5e-5) - expected) <= 1e-6 * expected,
+          "[ERFI] derivada numv(erfi) em x=" + std::to_string(x) +
+              " == (2/sqrt(pi))·e^{x²} (dif. central)");
+  }
+
+  // Fronteira: |x| > 10 continua recusa NOMEADA (Unsupported da digitizacao
+  // vira function_outside_route com fn_name="erfi" no numv).
+  for (const long long v : {11LL, -11LL, 20LL}) {
+    const NumvEvaluated ev = numv_eval(make_fn(FnKind::Erfi, {number(v)}), 16);
+    check(!ev.available &&
+              std::strcmp(ev.refusal_name_or_empty(), "function_outside_route") == 0 &&
+              ev.fn_name != nullptr && std::strcmp(ev.fn_name, "erfi") == 0,
+          "[ERFI] numv(erfi(" + std::to_string(v) +
+              ")): |x|>10 recusa nomeada function_outside_route/erfi");
+  }
+}
+
 void test_nv10_precisao_consultada_e_binary32() {
   const NumvEvaluated r = numv_eval(make_mul({pi(), pi()}), 16);
   check(r.mantissa_bits == machine_precision().mantissa_bits &&
@@ -703,6 +794,42 @@ void test_td09_composicao_fica_adiada_com_nome() {
         "[NUMV-DISTRIB] compostas π²/2π/(π+e) fecham por numv_eval (digitação bruta não muda)");
 }
 
+/* [KF-2/P1] ArcSinh/ArcCosh (append-only, D-19: FnKind não é nó): digitização via
+ * std::asinh/std::acosh em num_detail::digitize_fn. GT independente: arcsinh(1) =
+ * log(1+sqrt(2)), arccosh(2) = log(2+sqrt(3)) (formulas log, não a libm). */
+void test_nv14_arcsinh_arccosh() {
+  const double asinh_1 = std::log(1.0 + std::sqrt(2.0));
+  const double asinh_m1 = -asinh_1;
+  const double acosh_2 = std::log(2.0 + std::sqrt(3.0));
+  const NumvEvaluated sh0 = numv_eval(arcsinh(number(0)), 16);
+  check(sh0.available && sh0.value.to_double() == std::optional<double>(0.0),
+        "[ARCSINH] arcsinh(0) == 0 (NotableAtZero / std::asinh)");
+  const NumvEvaluated sh1 = numv_eval(arcsinh(number(1)), 16);
+  check(sh1.available &&
+            std::fabs(sh1.value.to_double().value_or(0.0) - asinh_1) <= sh1.absolute_error_bound,
+        "[ARCSINH] arcsinh(1) == log(1+sqrt(2)) dentro da cota");
+  const NumvEvaluated shm1 = numv_eval(arcsinh(number(-1)), 16);
+  check(shm1.available &&
+            std::fabs(shm1.value.to_double().value_or(0.0) - asinh_m1) <= shm1.absolute_error_bound,
+        "[ARCSINH] arcsinh(-1) == -log(1+sqrt(2)) dentro da cota (ímpar)");
+  const NumvEvaluated co1 = numv_eval(arccosh(number(1)), 16);
+  check(co1.available && co1.value.to_double() == std::optional<double>(0.0),
+        "[ARCCOSH] arccosh(1) == 0");
+  const NumvEvaluated co2 = numv_eval(arccosh(number(2)), 16);
+  check(co2.available &&
+            std::fabs(co2.value.to_double().value_or(0.0) - acosh_2) <= co2.absolute_error_bound,
+        "[ARCCOSH] arccosh(2) == log(2+sqrt(3)) dentro da cota");
+  check(!numv_eval(arccosh(number(0)), 16).available,
+        "[ARCCOSH] arccosh(0): fora do domínio real x>=1 ⇒ ausência nomeada");
+  check(!numv_eval(arccosh(rational(1, 2)), 16).available,
+        "[ARCCOSH] arccosh(1/2): fora do domínio real ⇒ ausência nomeada");
+  check(arcsinh(number(1)).fn_kind() == FnKind::ArcSinh &&
+            arccosh(number(1)).fn_kind() == FnKind::ArcCosh &&
+            fn_kind_name(FnKind::ArcSinh) == "arcsinh" && fn_kind_name(FnKind::ArcCosh) == "arccosh" &&
+            fn_kind_of("arcsinh") == FnKind::ArcSinh && fn_kind_of("arccosh") == FnKind::ArcCosh,
+        "[ARCSINH/ARCCOSH] fábricas/nomes do catálogo (aridade 1)");
+}
+
 int symmath_suite_transcendent() {
   group("transcendent");
   scenario("td01_numeric_origin_append_only", test_td01_numeric_origin_append_only);
@@ -731,6 +858,8 @@ int symmath_suite_transcendent() {
   scenario("nv11_cotas_por_derivada_perto_de_singularidade", test_nv11_cotas_por_derivada_perto_de_singularidade);
   scenario("nv12_beta_lgamma_e_w_erro_em_w", test_nv12_beta_lgamma_e_w_erro_em_w);
   scenario("nv13_numv_complexo", test_nv13_numv_complexo);
+  scenario("nv14_arcsinh_arccosh", test_nv14_arcsinh_arccosh);
+  scenario("nv15_erfi_taylor_ate_10", test_nv15_erfi_taylor_ate_10);
   return report("transcendent valida");
 }
 
