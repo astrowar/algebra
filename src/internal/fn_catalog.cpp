@@ -38,6 +38,9 @@ const FnSpec kTable[] = {
      * sem família (gates trig/exp/log não as veem); Si(0)=0 via NotableAtZero; Ei(0) ausente
      * (singularidade logarítmica: Absent). Beta é bivariada: sem derivada nesta fatia. */
     {FnKind::Si,      kFamilyNone,        DerivShape::SinOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},
+    /* [CI] Ci'(u) = (cos u / u)·u' (forma própria CosOverU no builder); Ci(0+) singular
+     * logarítmica: NotableAtZero::Absent; Ci(+∞) = 0 (special_values). */
+    {FnKind::Ci,      kFamilyNone,        DerivShape::CosOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
     {FnKind::Ei,      kFamilyNone,        DerivShape::ExpOverU,           +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Absent, false},
     /* [ERFI] erfi′(u) = (2/√π)·e^{u²}·u′ (DerivShape::ImaginaryGaussianExp); erfi(0)=0. */
     {FnKind::Erfi,    kFamilyNone,        DerivShape::ImaginaryGaussianExp, +1, FnKind::None, false, FnKind::None, PrimitiveOuter::None, +1, false, FnKind::None, +1, +1, NotableAtZero::Zero, false},

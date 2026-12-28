@@ -186,6 +186,11 @@ enum class FnKind {
   // formas distribuíveis via complex_expand/complex_conjugate; Conj(Conj(x)) involui;
   // fora disso permanece inerte (nunca palpite). Sem entrada no fn_catalog (sem derivada).
   Conj,
+  // [CI] APPEND-ONLY: Ci(x) = -∫_x^∞ cos(t)/t dt — primitiva de cos(u)/u (G&R 2.11x,
+  // par de Si). Derivada cos(u)/u·u' (DerivShape::CosOverU); Ci(0+) singular
+  // (logarítmica: NotableAtZero::Absent), Ci(+∞) = 0. Numérico por série
+  // γ + ln x + Σ (-1)^k x^{2k}/(2k·(2k)!) para 0 < x ≤ 10 (num_detail::ci_series).
+  Ci,
   // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
   // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
 };

@@ -95,4 +95,33 @@ SYMMATH_API RelationWitness verify_relation(const Expression& relation,
 SYMMATH_API RelationWitness verify_constraint(const InequalityConstraint& constraint,
                                               const std::vector<Replacement>& bindings);
 
+// --- Decisão simbólica de desigualdades estritas via prove() (L-INEQ, fatia) -----------------
+// decide_strict_inequality(lhs, rhs, assumptions) decide `lhs < rhs` SEM instanciação:
+// forma `diff = rhs - lhs` e prova de sinal por prove(diff, Property::Positive,
+// assumptions) — o motor conservador de batch 21 (intervalos racionais de sin/cos em
+// [-1,1], discriminante de quadrática, potências pares; ver docs/inequalities_redesign.md).
+// Positive ⇒ True_; Negative ⇒ False_; Unknown ⇒ Undecided com motivo nomeado
+// "strict_sign_not_proved" (Inequalities/NotSupported na matriz normativa) — Unknown NÃO
+// é False: ausência honesta, nunca palpite. `lhs > rhs` normaliza-se trocando os lados
+// (o chamador chama com (rhs, lhs)); relações não estritas ficam fora desta fatia.
+struct StrictInequalityDecision {
+  RelationVerdict verdict = RelationVerdict::Undecided;
+  const char* reason = nullptr;   // nullptr quando decidida; literal nomeado quando Undecided
+};
+
+/**
+ * @details Decide `lhs < rhs` por prova de sinal de `rhs - lhs` via `prove()` (sem avaliação double).
+ * @param lhs Lado esquerdo da desigualdade estrita.
+ * @param rhs Lado direito da desigualdade estrita.
+ * @param assumptions Hipóteses sob as quais a prova de sinal é tentada.
+ * @return True_ quando `rhs - lhs` é provado positivo; False_ quando provado negativo;
+ * Undecided com "strict_sign_not_proved" quando `prove()` devolve Unknown (e com
+ * "relation_expected" quando um lado é nulo).
+ * @note Conservador por construção: intervalo fechado que toca zero (ex.: `sin(x) < 1`,
+ * cuja diferença tem cota inferior 0 não estrita) devolve Undecided, nunca False_.
+ */
+SYMMATH_API StrictInequalityDecision decide_strict_inequality(const Expression& lhs,
+                                                              const Expression& rhs,
+                                                              const Assumptions& assumptions = {});
+
 }  // namespace symmath

@@ -1511,6 +1511,53 @@ void campanha_metamorfica_log_derivativa() {
   }
 }
 
+// C-G02 (fatia): linhas Si/Ci e trig(exp(afim)). Cada primitiva é conferida por
+// residuo_provado (calc_detail::confirms_antiderivative: differentiate + expand +
+// equivalent) — a tabela propõe, a derivação confirma. erf(x²) fica FORA de
+// propósito: a forma citada na avaliação anterior (x·erf(x²) − erf(x) +
+// (2x/√π)·e^{−x²}) NÃO passa na derivação — d/dx[x·erf(x²)] traz e^{−x⁴},
+// sobrando (4x²/√π)(e^{−x⁴} − e^{−x²}); ∫erf(x²) dx exige gamma incompleta,
+// fora do catálogo. O oráculo rejeita e a recusa é o comportamento correto.
+void campanha_c_g02_special_integrals() {
+  group("campanha_c_g02_special_integrals");
+  const auto resolved_with = [](const char* dsl, const char* needle) {
+    const IntegrationResult r = integrar(dsl);
+    return r.resolved() && r.status == IntegrationStatus::Closed &&
+           format(r.value).find(needle) != std::string::npos;
+  };
+  check(resolved_with("sin(x)/x", "si(x)") && residuo_provado("sin(x)/x"),
+        "[C-G02] ∫sin(x)/x = Si(x) (prova por derivação)");
+  check(resolved_with("cos(x)/x", "ci(x)") && residuo_provado("cos(x)/x"),
+        "[C-G02] ∫cos(x)/x = Ci(x) (prova por derivação)");
+  check(resolved_with("sin(2*x+1)/(2*x+1)", "si(") && residuo_provado("sin(2*x+1)/(2*x+1)"),
+        "[C-G02] ∫sin(2x+1)/(2x+1) = Si(2x+1)/2 (afim, prova por derivação)");
+  check(resolved_with("cos(2*x+1)/(2*x+1)", "ci(") && residuo_provado("cos(2*x+1)/(2*x+1)"),
+        "[C-G02] ∫cos(2x+1)/(2x+1) = Ci(2x+1)/2 (afim, prova por derivação)");
+  check(resolved_with("sin(exp(x))", "si(exp(x))") && residuo_provado("sin(exp(x))"),
+        "[C-G02] ∫sin(exp(x)) = Si(exp(x)) (regra da cadeia, prova por derivação)");
+  check(resolved_with("cos(exp(x))", "ci(exp(x))") && residuo_provado("cos(exp(x))"),
+        "[C-G02] ∫cos(exp(x)) = Ci(exp(x)) (regra da cadeia, prova por derivação)");
+  check(resolved_with("sin(exp(2*x))", "si(exp(") && residuo_provado("sin(exp(2*x))"),
+        "[C-G02] ∫sin(exp(2x)) = Si(exp(2x))/2 (afim, prova por derivação)");
+  // Controles pré-existentes: erf afim já resolve (row_erf_fn_primitive);
+  // erf(x²) e argumentos não polinomiais seguem recusa nomeada. A DSL da campanha
+  // não tem erf (parse_error aborta), logo os casos erf constroem-se por make_fn.
+  const Expression x = symbol("x");
+  const auto erf_of = [&](const Expression& arg) {
+    return integrate(make_fn(FnKind::Erf, {arg}), x);
+  };
+  check(erf_of(x).resolved() && erf_of(x).status == IntegrationStatus::Closed &&
+            calc_detail::confirms_antiderivative(make_fn(FnKind::Erf, {x}), erf_of(x).value, x),
+        "[C-G02] ∫erf(x) afim: pré-existente, prova por derivação");
+  check(!erf_of(make_pow(x, number(2))).resolved(),
+        "[C-G02] ∫erf(x^2) recusa (forma da avaliação anterior falha na derivação; gamma incompleta fora do catálogo)");
+  check(!erf_of(make_pow(x, number(3))).resolved() &&
+            !erf_of(make_fn(FnKind::Sin, {x})).resolved(),
+        "[C-G02] ∫erf(x^3)/∫erf(sin(x)): recusa (fora do mônico x²/afin)");
+  check(!integrar("sin(exp(x^2))").resolved() && !integrar("cos(x^2)/x^2").resolved(),
+        "[C-G02] sin(exp(x^2))/cos(x²)/x²: recusa (exp/u não-afins)");
+}
+
 int symmath_suite_integration_campaign() {
   campanha_metamorfica_log_derivativa();
   campanha_laplace();
@@ -1540,6 +1587,7 @@ int symmath_suite_integration_campaign() {
   campanha_par_passa();
   campanha_par_bugs();
   campanha_cot_sech_dono();
+  campanha_c_g02_special_integrals();
   // Bloco NEL/TODO: ver suite_footer abaixo — nada assertado (decisao do dono).
   return 0;
 }

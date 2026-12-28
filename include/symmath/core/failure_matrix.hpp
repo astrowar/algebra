@@ -301,6 +301,8 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "verify_relation, verify_constraint"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "ordering_not_decidable",
      "verify_relation, verify_constraint"},
+    {FailureFamily::Inequalities, FailureKind::NotSupported, "strict_sign_not_proved",
+     "decide_strict_inequality"},
     {FailureFamily::Inequalities, FailureKind::NotSupported, "comparison_within_machine_tolerance",
      "verify_relation, verify_constraint"},
     {FailureFamily::Inequalities, FailureKind::InvalidArgument, "constraint_invalid",

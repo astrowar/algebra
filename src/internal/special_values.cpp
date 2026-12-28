@@ -764,6 +764,7 @@ std::optional<Expression> extended_fn_value(FnKind kind, ExtendedKind infinity) 
         return positive_infinity();
       if (kind == FnKind::Erf) return number(1);
       if (kind == FnKind::Si) return pi_scaled(1, 2);
+      if (kind == FnKind::Ci) return number(0);
       return std::nullopt;
     case ExtendedKind::NegInfinity:
       if (kind == FnKind::Exp || kind == FnKind::Ei) return number(0);

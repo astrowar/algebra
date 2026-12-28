@@ -7,7 +7,10 @@
 // regeneração silenciosa.
 #include "harness.hpp"
 
+#include <string>
+
 #include <symmath/calculus/integrate.hpp>
+#include <symmath/core/format.hpp>
 #include <symmath/linalg/linear_programming.hpp>
 #include <symmath/numeric/optimize.hpp>
 #include <symmath/numeric/sum.hpp>
@@ -70,15 +73,17 @@ void test_b1_constraints_refused() {
 
 void test_b2_non_elementary_refused() {
   group("gap_b2_integrais_nao_elementares");
+  // [C-G02] ∫sin(exp(x)) dx = Si(exp(x)): linha trig(exp(afim)) entregue —
+  // já não é recusa (prova por derivação pinada em integration_campaign).
   const IntegrationResult sin_exp = integrate(fn1(FnKind::Sin, exp(symbol("x"))), symbol("x"));
-  check(!sin_exp.resolved() && sin_exp.value.is_null() &&
-            sin_exp.status == IntegrationStatus::Unevaluated,
-        "∫sin(exp(x)) dx: Unevaluated (não elementar, sem palpite)");
+  check(sin_exp.resolved() && sin_exp.status == IntegrationStatus::Closed &&
+            format(sin_exp.value).find("si(exp(x))") != std::string::npos,
+        "∫sin(exp(x)) dx: Closed Si(exp(x)) (C-G02, não mais recusa)");
   const IntegrationResult erf_sq = integrate(fn1(FnKind::Erf, make_pow(symbol("x"), number(2))),
                                              symbol("x"));
   check(!erf_sq.resolved() && erf_sq.value.is_null() &&
             erf_sq.status == IntegrationStatus::Unevaluated,
-        "∫erf(x²) dx: Unevaluated (erf só tem primitiva afim)");
+        "∫erf(x²) dx: Unevaluated (forma citada falha na derivação; gamma incompleta fora do catálogo)");
 }
 
 void test_b3_transcendental_frontier() {

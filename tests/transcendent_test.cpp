@@ -339,6 +339,12 @@ void test_nv08_funcao_fora_da_rota_motivo_nomeado() {
             std::fabs(si_one.value.to_double().value_or(0.0) - 0.946083070367183) <=
                 si_one.absolute_error_bound + 1e-12,
         "[NUMV-DISTRIB] si(1) digita Si (não sin) dentro da cota (GT mpmath)");
+  /* Ci(1) por série γ + ln x + Σ(-1)^k x^{2k}/(2k·(2k)!): GT mpmath Ci(1) = 0.337403922900968. */
+  const NumvEvaluated ci_one = numv_eval(make_fn(FnKind::Ci, {number(1)}), 16);
+  check(ci_one.available &&
+            std::fabs(ci_one.value.to_double().value_or(0.0) - 0.337403922900968) <=
+                ci_one.absolute_error_bound + 1e-12,
+        "[NUMV-DISTRIB] ci(1) digita Ci dentro da cota (GT mpmath)");
   /* Beta/Binomial bivariados digitizam via fn_double_2arg (Γ·Γ/Γ e produto
    * inteiro com teto); o resíduo FunctionOutsideRoute fica para Ei/PolyGamma. */
   const NumvEvaluated beta_pair = numv_eval(make_fn(FnKind::Beta, {number(1), number(1)}), 16);

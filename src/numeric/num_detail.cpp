@@ -34,6 +34,27 @@ std::optional<double> si_taylor(double arg) {
 }
 
 /**
+ * @details Calcula Ci(x) por série em 0 < x ≤ 10: Ci(x) = γ + ln x + Σ_{k≥1} (-1)^k x^{2k}/(2k·(2k)!).
+ * @return Valor de Ci(x), ou std::nullopt fora de (0,10] ou sem convergência no teto.
+ * @note Ci(0+) é singular (logarítmica) e x ≤ 0 fica fora (ramo real da série é em |x|;
+ * a definição por integral para x<0 passa pela singularidade em 0). Teto de 10: além dele
+ * a cancelação da série degrada a precisão e a ausência é honesta, como no erfi.
+ */
+std::optional<double> ci_series(double arg) {
+  constexpr double kEulerGamma = 0.5772156649015328606;
+  if (!std::isfinite(arg) || arg <= 0.0 || arg > 10.0) return std::nullopt;
+  double term = -arg * arg / 4.0;   // k = 1: -x²/(2·2!)
+  double result = kEulerGamma + std::log(arg) + term;
+  for (int k = 1; k < 200; ++k) {
+    // term_{k+1} = -term_k · x²·(2k) / ((2k+2)·(2k+1)·(2k+2))  [razão dos denominadores]
+    term = -term * (arg * arg) * (2.0 * k) / ((2.0 * k + 2.0) * (2.0 * k + 1.0) * (2.0 * k + 2.0));
+    result += term;
+    if (std::fabs(term) < 1e-15 * (1.0 + std::fabs(result))) return result;
+  }
+  return std::nullopt;
+}
+
+/**
  * @details Calcula Ei(x) por série direta ou fração continuada de Lentz.
  * @return Valor de Ei(x), ou std::nullopt para x não finito, zero ou não convergente.
  */
@@ -215,10 +236,11 @@ FnDigitization digitize_fn(FnKind kind, double arg) {
   if ((kind == FnKind::ArcSin || kind == FnKind::ArcCos) && magnitude > 1.0)
     return FnDigitization{FnDigitization::Status::DomainError};
   // Casos especiais (helpers acima) antes da tabela std::.
-  if (kind == FnKind::Si || kind == FnKind::Ei || kind == FnKind::LambertW ||
+  if (kind == FnKind::Si || kind == FnKind::Ci || kind == FnKind::Ei || kind == FnKind::LambertW ||
       kind == FnKind::LambertWm1 || kind == FnKind::Zeta || kind == FnKind::HarmonicNumber) {
     const std::optional<double> v =
         kind == FnKind::Si ? si_taylor(arg)
+        : kind == FnKind::Ci ? ci_series(arg)
         : kind == FnKind::Ei ? ei_series(arg)
         : kind == FnKind::LambertW ? lambert_w_principal(arg)
         : kind == FnKind::LambertWm1 ? lambert_w_minus1(arg)

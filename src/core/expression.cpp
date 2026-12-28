@@ -171,13 +171,14 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::BesselJ: return "besselj";
     case FnKind::BesselY: return "bessely";
     case FnKind::Conj: return "conj";
+    case FnKind::Ci: return "ci";
   }
   return "?";
 }
 
 std::vector<std::string_view> catalog_fn_names() {
   std::vector<std::string_view> names;
-  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Conj); ++k) {
+  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Ci); ++k) {
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -191,7 +192,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::Conj); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
+       k <= static_cast<int>(FnKind::Ci); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }

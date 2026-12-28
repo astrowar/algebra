@@ -1289,6 +1289,30 @@ std::optional<Expression> row_erf_fn_primitive(const Expression& e, const Expres
 }
 
 /**
+ * @details [TRIG-EXP] C-G02: ∫sin(exp(u)) dx = Si(exp(u))/a e ∫cos(exp(u)) dx = Ci(exp(u))/a,
+ * com u afim a·x+b (a ∈ Q, a≠0). Pela regra da cadeia: d/dx[Si(exp(u))] = sin(exp(u))/exp(u)
+ * · a·exp(u) = a·sin(exp(u)) — a exponencial cancela (mesma identidade de
+ * row_sincos_over_u em u afim; aqui a variável muda é w = exp(u), cuja derivada é a·w). u não-afim (ex. exp(x²))
+ * segue ausência honesta. O oráculo confirma pela derivada do catálogo (SinOverU/CosOverU).
+ * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ */
+std::optional<Expression> row_trig_exp(const Expression& e, const Expression& x) {
+  if (e.type() != identity_of(FunctionalNodeType::Fn) ||
+      (e.fn_kind() != FnKind::Sin && e.fn_kind() != FnKind::Cos) || ast_arg_count(e) != 1)
+    return std::nullopt;
+  const Expression inner = ast_arg_at(e, 0);
+  if (inner.type() != identity_of(FunctionalNodeType::Fn) || inner.fn_kind() != FnKind::Exp ||
+      ast_arg_count(inner) != 1)
+    return std::nullopt;
+  const auto affine = affine_shape(ast_arg_at(inner, 0), x);
+  if (!affine || affine->slope.is_zero()) return std::nullopt;
+  const FnKind special = e.fn_kind() == FnKind::Sin ? FnKind::Si : FnKind::Ci;
+  const auto inverse = canon_rat_div(Rational{1}, affine->slope);
+  if (!inverse) return std::nullopt;
+  return scale_by(canon_rat_expr(*inverse), make_fn(special, {inner}));
+}
+
+/**
  * @details [LAMBERT-PRIM] ∫W(u) du = (u/W(u))·(W(u)² − W(u) + 1) — mesma primitiva de e^W·(W²−W+1) via e^W = u/W, na forma que o ORÁCULO verifica só com a regra de derivada (sem identidade W·e^W = u na camada canônica): d/du[(u/W)(W²−W+1)] = (W²−W+1)/(1+W) + (2W−1)/(1+W) = W.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Vale para os dois ramos reais.
@@ -2087,20 +2111,24 @@ std::optional<Expression> row_sqrt_reciprocal_linear(const Expression& e, const 
 }
 
 /**
- * @details Sinc G&R 2.11x: ∫ sin(u)/u dx = Si(u) com u afim (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a).
+ * @details G&R 2.11x: ∫ sin(u)/u dx = Si(u) e ∫ cos(u)/u dx = Ci(u), com u afim
+ * (∫ sin(a·x+b)/(a·x+b) dx = Si(a·x+b)/a; idem para cos/Ci). Par sin/cos do
+ * catálogo: Si tem derivada sin(u)/u·u' (SinOverU) e Ci, cos(u)/u·u' (CosOverU).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
- * @note O oráculo confirma via derivada sin(u)/u·u' do catálogo (DerivShape::SinOverU).
+ * @note O oráculo confirma pela derivada do catálogo (SinOverU/CosOverU).
  */
-std::optional<Expression> row_si(const Expression& e, const Expression& x) {
+std::optional<Expression> row_sincos_over_u(const Expression& e, const Expression& x) {
   const auto factors_opt = canon_flatten_range(e, identity_of(AlgebraicNodeType::Mul), 2, 2);
   if (!factors_opt) return std::nullopt;
   const std::vector<Expression>& factors = factors_opt.value();  // named local: vive o escopo
-  const Expression* sin_factor = nullptr;
+  const Expression* trig_factor = nullptr;
   const Expression* reciprocal_factor = nullptr;
   for (const Expression& factor : factors) {
-    if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Sin && ast_arg_count(factor) == 1) {
-      if (sin_factor) return std::nullopt;
-      sin_factor = &factor;
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) &&
+        (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos) &&
+        ast_arg_count(factor) == 1) {
+      if (trig_factor) return std::nullopt;
+      trig_factor = &factor;
     } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
                ast_arg_at(factor, 1).try_rational() == std::optional<Rational>{Rational{-1}}) {
       if (reciprocal_factor) return std::nullopt;
@@ -2109,14 +2137,15 @@ std::optional<Expression> row_si(const Expression& e, const Expression& x) {
       return std::nullopt;
     }
   }
-  if (!sin_factor || !reciprocal_factor) return std::nullopt;
-  const Expression inner = ast_arg_at(*sin_factor, 0);
+  if (!trig_factor || !reciprocal_factor) return std::nullopt;
+  const Expression inner = ast_arg_at(*trig_factor, 0);
   if (!expr_equal(inner, ast_arg_at(*reciprocal_factor, 0))) return std::nullopt;
   const auto affine = calc_detail::affine_shape(inner, x);
   if (!affine || affine->slope.is_zero()) return std::nullopt;
   const auto inverse = canon_rat_div(Rational{1}, affine->slope);
   if (!inverse) return std::nullopt;
-  return calc_detail::scale_by(canon_rat_expr(*inverse), make_fn(FnKind::Si, {inner}));
+  const FnKind special = trig_factor->fn_kind() == FnKind::Sin ? FnKind::Si : FnKind::Ci;
+  return calc_detail::scale_by(canon_rat_expr(*inverse), make_fn(special, {inner}));
 }
 
 /**
@@ -2670,7 +2699,7 @@ std::optional<Expression> integrate_mul_row(const Expression& e, const Expressio
   if (const auto moment = row_gauss_moment(e, x)) return moment;
   if (const auto odd_moment = row_gauss_odd_moment(e, x)) return odd_moment;
   if (const auto ei_row = row_ei_log_exp(e, x)) return ei_row;
-  if (const auto si_row = row_si(e, x)) return si_row;
+  if (const auto si_ci_row = row_sincos_over_u(e, x)) return si_ci_row;
   if (const auto parts = row_parts(e, x, depth, trail, options)) return parts;
   if (const auto scaled = row_scaled(e, x, depth, trail, options)) return scaled;
   if (const auto closure = calc_integ::closure_antiderivative(e, x)) {
@@ -2753,6 +2782,7 @@ std::optional<Expression> integrate_fn_row(const Expression& e, const Expression
       if (const auto gauss = row_erf_gauss(e, x)) return gauss;
       if (const auto erf_prim = row_erf_fn_primitive(e, x)) return erf_prim;
       if (const auto erfi_prim = row_erfi_fn_primitive(e, x)) return erfi_prim;
+      if (const auto trig_exp = row_trig_exp(e, x)) return trig_exp;
       if (const auto lambert = row_fn_lambert(e, x)) return lambert;
       if (ast_arg_count(e) != 1) return std::nullopt;
       const Expression fn_arg = ast_arg_at(e, 0);

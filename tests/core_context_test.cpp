@@ -288,7 +288,9 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           {FnKind::BesselJ, bessel_j(N(1), x)},
           {FnKind::BesselY, bessel_y(N(1), x)},
           // [CONJ] append-only: Conj(x) inerte via fábrica conj.
-          {FnKind::Conj, conj(x)}};
+          {FnKind::Conj, conj(x)},
+          // [CI] append-only: Ci(x) via make_fn (primitiva de cos(u)/u, par de Si).
+          {FnKind::Ci, make_fn(FnKind::Ci, {x})}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -306,7 +308,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Conj); ++k) {   // [CONJ] fim do catálogo FnKind
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Ci); ++k) {   // [CI] fim do catálogo FnKind
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

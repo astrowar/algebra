@@ -897,4 +897,23 @@ RelationWitness verify_constraint(const InequalityConstraint& constraint,
   return verify_relation(*node, bindings);
 }
 
+StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const Expression& rhs,
+                                                  const Assumptions& assumptions) {
+  StrictInequalityDecision decision;
+  if (lhs.is_null() || rhs.is_null()) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  // lhs < rhs  <=>  rhs - lhs > 0. A diferença é montada sem dobra: prove() lê
+  // Add/Mul/Pow diretamente (interval_of/quadratic_coeffs), e qualquer fold
+  // canônico seria inútil aqui. Não há avaliação em double nesta fatia.
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  switch (prove(difference, Property::Positive, assumptions)) {
+    case TruthValue::True: decision.verdict = RelationVerdict::True_; break;
+    case TruthValue::False: decision.verdict = RelationVerdict::False_; break;
+    case TruthValue::Unknown: decision.reason = "strict_sign_not_proved"; break;
+  }
+  return decision;
+}
+
 }  // namespace symmath

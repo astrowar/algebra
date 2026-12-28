@@ -404,6 +404,8 @@ std::optional<Expression> catalog_derivative(const internal::FnSpec& spec, const
     /* [SI/EI] formas próprias: Si'(u) = (sin u / u)·u'; Ei'(u) = (e^u / u)·u'. */
     case internal::DerivShape::SinOverU:
       return mul({make_fn(FnKind::Sin, {u}), reciprocal_of(u), inner});
+    case internal::DerivShape::CosOverU:
+      return mul({make_fn(FnKind::Cos, {u}), reciprocal_of(u), inner});
     case internal::DerivShape::ExpOverU:
       return mul({exp(u), reciprocal_of(u), inner});
     /* [LAMBERT] forma própria: W'(u) = W(u)/(u·(1+W(u)))·u' (derivação de W·e^W = u).

@@ -644,6 +644,49 @@ void test_reduce_inequality_api() {
         "reduce_inequality: entrada não-atômica => 'relation_not_an_atom'");
 }
 
+// L-INEQ (fatia): decisão simbólica de `a < b` por prova de sinal de `b - a` via
+// prove() — sem instanciação, sem double. `a > b` entra trocando os lados.
+void test_decide_strict_inequality_via_prove() {
+  group("decide_strict_inequality");
+  const Expression x = X();
+  const StrictInequalityDecision lt12 = decide_strict_inequality(N(1), N(2));
+  check(lt12.verdict == RelationVerdict::True_ && lt12.reason == nullptr,
+        "L-INEQ: 1 < 2 True_ (diferença 1 provada positiva em Q)");
+  const StrictInequalityDecision gt12 = decide_strict_inequality(N(2), N(1));
+  check(gt12.verdict == RelationVerdict::False_ && gt12.reason == nullptr,
+        "L-INEQ: 2 < 1 False_ (diferença -1 provada negativa)");
+  // x²+1 > 0 sem hipóteses: discriminante < 0 em prove() (mínimo 1).
+  const StrictInequalityDecision quad = decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), N(1)}));
+  check(quad.verdict == RelationVerdict::True_ && quad.reason == nullptr,
+        "L-INEQ: x²+1 > 0 True_ sem hipóteses (quadrática de discriminante < 0)");
+  // sin(x) < 2 via intervalo [-1,1] de prove(): diferença em [1,3].
+  const StrictInequalityDecision sin2 = decide_strict_inequality(sin_of(x), N(2));
+  check(sin2.verdict == RelationVerdict::True_ && sin2.reason == nullptr,
+        "L-INEQ: sin(x) < 2 True_ via intervalo sin em [-1,1]");
+  // sin(x) < 1: intervalo só dá diferença em [0,2] (cota inferior 0 NÃO estrita) —
+  // Unknown NÃO vira False_: recusa nomeada, nunca palpite.
+  const StrictInequalityDecision sin1 = decide_strict_inequality(sin_of(x), N(1));
+  check(sin1.verdict == RelationVerdict::Undecided &&
+            std::string(sin1.reason) == "strict_sign_not_proved",
+        "L-INEQ: sin(x) < 1 Undecided 'strict_sign_not_proved' (não é False_)");
+  check(reason_normatized("strict_sign_not_proved", FailureKind::NotSupported),
+        "L-INEQ: 'strict_sign_not_proved' normatizado (Inequalities/NotSupported)");
+  // x²-1 > 0 sem hipóteses: diferença toca zero em x=±1; sem hipótese não decide.
+  const StrictInequalityDecision quad_m1 = decide_strict_inequality(N(0), make_add({make_pow(x, N(2)), N(-1)}));
+  check(quad_m1.verdict == RelationVerdict::Undecided &&
+            std::string(quad_m1.reason) == "strict_sign_not_proved",
+        "L-INEQ: x²-1 > 0 sem hipóteses Undecided (fronteira x=±1)");
+  // Hipótese descarta o caso: 0 < x sob positive(x).
+  check(decide_strict_inequality(N(0), x, Assumptions{positive(x)}).verdict == RelationVerdict::True_,
+        "L-INEQ: 0 < x True_ sob positive(x)");
+  check(decide_strict_inequality(N(0), x).verdict == RelationVerdict::Undecided,
+        "L-INEQ: 0 < x sem hipóteses Undecided");
+  const StrictInequalityDecision nula = decide_strict_inequality(Expression(), N(1));
+  check(nula.verdict == RelationVerdict::Undecided &&
+            std::string(nula.reason) == "relation_expected",
+        "L-INEQ: lado nulo => Undecided 'relation_expected'");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -667,6 +710,7 @@ static int symmath_suite_inequalities() {
   test_valor_absoluto_expansoes();
   test_solve_com_filtro_de_desigualdades();
   test_reduce_inequality_api();
+  test_decide_strict_inequality_via_prove();
   return failures();
 }
 
