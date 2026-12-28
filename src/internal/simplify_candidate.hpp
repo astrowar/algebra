@@ -18,4 +18,14 @@ namespace symmath {
  */
 std::optional<Expression> trig_id_candidate(const Expression& expression, CanonBudget& budget);
 
+/**
+ * @details Dobra um nó Pow/Mul/Add de literais gaussianos em Q(i) (partes racionais).
+ * @param expression Nó a avaliar (filhos já dobrados).
+ * @return Candidata dobrada, ou std::nullopt fora de Q(i) literal / DEC-13 (0^0, 0^neg).
+ * @note Também usado como post-pass em simplify_recursive: o critério de custo de
+ * apply_choice rejeita empates (ex.: Pow(I,-1) e Mul(-1,I) têm 3 nós), mas a dobra
+ * gaussiana é exata e incondicional, como denest/gamma — ver simplify.cpp.
+ */
+std::optional<Expression> gaussian_literal_candidate(const Expression& expression);
+
 }  // namespace symmath

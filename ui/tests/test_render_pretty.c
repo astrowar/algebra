@@ -287,7 +287,26 @@ static void test_relational_goldens(void) {
   golden(">(==(x,1),0)", ">(==(x,1),0)");               /* relação aninhada: verbatim honesto */
 }
 
+/* [CONVENCAO-430] Fracao SOLTA (token unico p/q na entrada do pretty) com expansao
+ * decimal de mais de 2 casas exibe-se arredondada a 2 casas (half-up) — APENAS
+ * apresentacao: corpus 430_fracao_solta_duas_casas + INDEX.md §430. NAO eh erro
+ * de parsing: 1/2 e 3/2 (<=2 casas) mantem p/q; fracoes DENTRO de expressoes
+ * (mul(2/3,x), pow(1806,-1)) nunca passam por try_frac_decimal e saem exatas.
+ * Pins aqui fixam a CONVENCAO atual (2/3 -> 0.67, 1/1806 -> 0.00) para que uma
+ * decisao futura do lead de exibir racionais exatos falhe visivelmente aqui e
+ * nos goldens do corpus, em vez de passar silenciosamente. */
+static void test_bare_fraction_two_decimal_convention(void) {
+  golden("1/2", "1/2");
+  golden("3/2", "3/2");
+  golden("2/3", "0.67");
+  golden("1/1806", "0.00");
+  golden("mul(2/3,x)", "2/3 * x");
+  golden("mul(1/1806,x)", "1/1806 * x");
+  golden("pow(1806,-1)", "1806^(-1)");
+}
+
 int main(void) {
+  HT_RUN(test_bare_fraction_two_decimal_convention);
   HT_RUN(test_relational_goldens);
   HT_RUN(test_infix_goldens);
   HT_RUN(test_pow_minus_one_division);

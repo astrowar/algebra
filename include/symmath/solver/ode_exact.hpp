@@ -275,26 +275,38 @@ SYMMATH_API std::optional<Expression> special_derivative(const Expression& expre
 
 // --- L-QUANTICO: casamento parametrico de D_nu (ligado a SpecialODE) ---
 // A equacao y'' + (nu + 1/2 - x^2/4)·y = 0 tem o sinal QUADRATICO INVERTIDO em
-// relacao ao padrao de Bessel: o coeficiente de x^2 em Q deve ser exatamente
-// -1/4 (positivo seria a familia modificada, nao D_nu). A camada abaixo
+// relacao ao padrao de Bessel: o coeficiente de x^2 em Q deve ser negativo
+// (positivo seria a familia modificada, nao D_nu). A camada abaixo
 // CONFERE o padrao de coeficientes (Laurent em x: P vazio, Q com suporte
-// {0,2}, x^2 = -1/4, constante = nu + 1/2) e, para nu inteiro >= 0 concreto,
-// verifica que a regra de derivacao D'_nu = (x/2)·D_nu - D_{nu+1} fecha na
-// equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu.
-// ode_solve_exact publica a familia para nu inteiro >= 0 (segunda solucao
-// D_{−nu−1}(I·x), provada termo a termo); nu nao inteiro/simbólico/negativo
-// continua recusa nomeada. match_parabolic_cylindrical_ode e
-// verify_parabolic_cylindrical_equation sao as portas independentes.
+// {0,2}) e, para o caso padrao B = 1/4 (coeficiente -1/4, constante =
+// nu + 1/2), verifica que a regra de derivacao D'_nu = (x/2)·D_nu - D_{nu+1}
+// fecha na equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu.
+// FORMA ESCALADA (fatia L-QUANTICO): y'' + (A - B·x^2)·y = 0 com A e B
+// racionais e B > 0. Com u = (4B)^{1/4}·x, d^2/dx^2 = sqrt(4B)·d^2/du^2 e a
+// equacao vira d^2y/du^2 + (nu + 1/2 - u^2/4)·y = 0 com nu = A/sqrt(4B) - 1/2;
+// publica-se D_nu((4B)^{1/4}·x) e D_{-nu-1}(I·(4B)^{1/4}·x), cada termo provado
+// por residuo zero na EDO original. Exige-se sqrt(4B) racional, para que nu
+// seja racional (prova por recorrencia em alpha racional). B = 1/4 preserva a
+// fatia padrao (nu inteiro >= 0 na publicacao); B != 1/4 admite nu racional
+// >= 0. B <= 0, A ou B nao racionais, sqrt(4B) irracional, ou suporte de Q
+// fora de {0,2} (ex.: termo em x) recusam (NotSupported).
+// match_parabolic_cylindrical_ode e verify_parabolic_cylindrical_equation sao
+// as portas independentes.
 struct ParabolicCylindricalMatch {
-  bool matched = false;                 // padrao (nu + 1/2 - x^2/4) conferido em Q exato
-  Expression nu;                        // nu extraido: termo constante de Q menos 1/2
+  bool matched = false;                 // padrao (A - B·x^2) conferido em Q exato
+  Expression nu;                        // nu extraido: A/sqrt(4B) - 1/2 (B=1/4: constante - 1/2)
   Expression variable;                  // variavel independente da especificacao
   FailureKind failure = FailureKind::None;   // InvalidArgument estrutural / NotSupported de padrao
+  Expression scale;                     // (4B)^{1/4}: 1 quando B=1/4; racional quando
+                                        // sqrt(4B) tambem e quadrado perfeito; pow(sqrt(4B), 1/2) caso contrario
+  bool scaled = false;                  // B != 1/4 (forma escalada)
 };
 
 /**
  * @details Confere se a especificacao de segunda ordem homogenea coeffs={c0, c1, c2}
- * (c2 = 1) tem a forma de D_nu: c1 = 0 e c0 = nu + 1/2 - x^2/4 em Laurent exato.
+ * (c2 = 1) tem a forma de D_nu: c1 = 0 e c0 = A - B·x^2 em Laurent exato,
+ * com B racional > 0 (B = 1/4 e a forma padrao; B != 1/4, a escalada, com
+ * A racional e nu = A/sqrt(4B) - 1/2 extraido).
  * @param spec especificacao com coeffs, opcionalmente parameter (= nu) e variable
  * @return casamento com nu extraido, ou recusa tipada (sem literal: canal Solver).
  */

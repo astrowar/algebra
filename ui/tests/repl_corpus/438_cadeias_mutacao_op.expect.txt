@@ -69,7 +69,7 @@ eval(sin(-z))[exato] sin(-1)
 eval(cos(z))[exato] cos(1)
 eval(cos(-z))[exato] cos(-1)
 eval(sqrt(z))[exato] 1
-eval(sqrt(-z))[exato] (-1)^(1/2)
+eval(sqrt(-z))[exato] I
 eval(erf(z))[exato] erf(1)
 eval(erf(-z))[exato] erf(-1)
 eval(si(z))[exato] si(1)
@@ -180,7 +180,7 @@ eval(sin(z))[exato] sin(-1)
 eval(sin(-z))[exato] sin(1)
 eval(cos(z))[exato] cos(-1)
 eval(cos(-z))[exato] cos(1)
-eval(sqrt(z))[exato] (-1)^(1/2)
+eval(sqrt(z))[exato] I
 eval(sqrt(-z))[exato] 1
 eval(erf(z))[exato] erf(-1)
 eval(erf(-z))[exato] erf(1)
@@ -208,7 +208,7 @@ eval(sin(z))[exato] sin(-1)
 eval(sin(-z))[exato] sin(1)
 eval(cos(z))[exato] cos(-1)
 eval(cos(-z))[exato] cos(1)
-eval(sqrt(z))[exato] (-1)^(1/2)
+eval(sqrt(z))[exato] I
 eval(sqrt(-z))[exato] 1
 eval(erf(z))[exato] erf(-1)
 eval(erf(-z))[exato] erf(1)
@@ -405,7 +405,7 @@ eval(sin(-z))[exato] sin(-1)
 eval(cos(z))[exato] cos(1)
 eval(cos(-z))[exato] cos(-1)
 eval(sqrt(z))[exato] 1
-eval(sqrt(-z))[exato] (-1)^(1/2)
+eval(sqrt(-z))[exato] I
 eval(erf(z))[exato] erf(1)
 eval(erf(-z))[exato] erf(-1)
 eval(si(z))[exato] si(1)

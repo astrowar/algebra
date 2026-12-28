@@ -31,6 +31,45 @@ void test_builders_operadores() {
   check((N(1) / X()).type() == identity_of(AlgebraicNodeType::Mul), "divisão é produto por potência negativa");
 }
 
+// [POW-TOWER] make_pow dobra (b^m)^n em b^(m*n) na construcao, espelhando as
+// guardas de fold_pow/tower_self_pow_rule: somente expoente externo INTEIRO
+// (expoente externo fracionario exigiria positividade — canal ausente aqui —
+// e fica aninhado). DEC-13/DEC-09: produto combinado 0 e base 0 com expoente
+// nao positivo ficam aninhados. Avaliacao sequencial fecha potencias de
+// literais racionais com ambos os expoentes inteiros.
+void test_make_pow_tower_fold() {
+  check(make_pow(make_pow(number(2), number(-1)), number(-1)) == number(2),
+        "[POW-TOWER] (2^-1)^-1 == 2 na construcao");
+  check(make_pow(make_pow(X(), number(2)), number(3)) == make_pow(X(), number(6)),
+        "[POW-TOWER] (x^2)^3 == x^6 na construcao");
+  check(make_pow(make_pow(number(2), number(3)), number(2)) == number(64),
+        "[POW-TOWER] (2^3)^2 == 64 na construcao (avaliacao sequencial)");
+  check(make_pow(make_pow(X(), rational(1, 2)), number(2)) == X(),
+        "[POW-TOWER] (x^(1/2))^2 == x na construcao (expoente interno fracionario)");
+  check(make_pow(make_pow(X(), number(2)), number(-1)) == make_pow(X(), number(-2)),
+        "[POW-TOWER] (x^2)^-1 == x^-2 na construcao (divisao via pow(.,-1))");
+  check(make_pow(make_pow(make_pow(X(), number(2)), number(3)), number(4)) == make_pow(X(), number(24)),
+        "[POW-TOWER] cadeia ((x^2)^3)^4 == x^24 pela recursao de make_pow");
+  // Non-fold: expoente externo simbólico ou interno simbólico permanece aninhado.
+  check(make_pow(make_pow(X(), number(2)), Y()).args()[0].type() ==
+            identity_of(AlgebraicNodeType::Pow),
+        "[POW-TOWER] (x^2)^y com expoente externo simbolico permanece Pow(Pow)");
+  check(make_pow(make_pow(X(), Y()), number(2)).args()[0].type() ==
+            identity_of(AlgebraicNodeType::Pow),
+        "[POW-TOWER] (x^y)^2 com expoente interno simbolico permanece Pow(Pow)");
+  // Non-fold: expoente externo fracionario (nao inteiro) permanece aninhado.
+  check(make_pow(make_pow(X(), number(2)), rational(1, 2)).args()[0].type() ==
+            identity_of(AlgebraicNodeType::Pow),
+        "[POW-TOWER] (x^2)^(1/2) permanece Pow(Pow) sem positividade declarada");
+  // Non-fold: produto combinado 0 (0^0-related, DEC-13/DEC-09).
+  check(make_pow(make_pow(X(), number(2)), number(0)).args()[0].type() ==
+            identity_of(AlgebraicNodeType::Pow),
+        "[POW-TOWER] (x^2)^0 permanece Pow(Pow) (produto combinado 0)");
+  check(make_pow(make_pow(number(0), number(-1)), number(-1)).args()[0].type() ==
+            identity_of(AlgebraicNodeType::Pow),
+        "[POW-TOWER] (0^-1)^-1 permanece Pow(Pow) (base 0 com expoente negativo)");
+}
+
 // Acessores estruturais: o ciclo type/args/head/rebuild fecha em reconstruir-é-igual.
 void test_nos_estruturais() {
   const Expression expression = add({X(), Y()});
@@ -380,6 +419,7 @@ void test_validate_formula_lvalidate() {
 static int symmath_suite_core_expression() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-expression\n";
   scenario("builders_e_operadores", test_builders_operadores);
+  scenario("make_pow_tower_fold", test_make_pow_tower_fold);
   scenario("nos_estruturais", test_nos_estruturais);
   scenario("nos_especiais", test_nos_especiais);
   scenario("estendidos_e_logicos", test_estendidos_e_logicos);

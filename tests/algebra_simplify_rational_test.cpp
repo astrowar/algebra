@@ -1366,6 +1366,48 @@ void shc111prep_honestidade_determinismo() {
       "[SHC-108-prep/SHC-111 (iv)] DETERMINISMO C1: cadeia repetida → MESMA forma (vale sempre)");
 }
 
+// sqrt(e^2) -> Abs(e) (fold em fold_rational_powers, primeira transformacao
+// de simplify): expoente exatamente 1/2 sobre base ao quadrado. Real fechado
+// com sinal decidivel resolve para +-e; literal gaussiano segue o ramo
+// principal (Re<0 inverte); complexo simbolico e 0^0 (DEC-13) ficam intactos.
+void test_sqrt_of_square_fold() {
+  const Expression sqrt2 = sqrt(number(2));
+  const Expression sqrt3 = sqrt(number(3));
+  check(simplify(sqrt(make_pow(X(), number(2)))) == abs(X()),
+        "sqrt(x^2) -> Abs(x) (real, sem hipotese de sinal)");
+  const Expression diff = add({sqrt2, make_mul({number(-1), sqrt3})});
+  const Expression resolved = add({sqrt3, make_mul({number(-1), sqrt2})});
+  check(equivalent(simplify(sqrt(make_pow(diff, number(2)))), resolved),
+        "sqrt((sqrt(2)-sqrt(3))^2) -> sqrt(3)-sqrt(2) (sinal fechado decidivel)");
+  check(simplify(make_add({sqrt(make_pow(diff, number(2))), diff})) == number(0),
+        "sqrt((sqrt(2)-sqrt(3))^2) + (sqrt(2)-sqrt(3)) -> 0");
+  const auto gauss = [](long long re, long long im) {
+    return add({number(re), make_mul({number(im), imaginary_unit()})});
+  };
+  check(equivalent(simplify(sqrt(make_pow(gauss(-2, 3), number(2)))),
+                   complex_number(number(2), number(-3))),
+        "sqrt((-2+3I)^2) -> 2-3I (ramo principal: Re<0 inverte)");
+  check(equivalent(simplify(sqrt(make_pow(gauss(2, 3), number(2)))),
+                   complex_number(number(2), number(3))),
+        "sqrt((2+3I)^2) -> 2+3I (ramo principal: Re>=0 mantem)");
+  check(equivalent(simplify(sqrt(make_pow(gauss(-2, -3), number(2)))),
+                   complex_number(number(2), number(3))),
+        "sqrt((-2-3I)^2) -> 2+3I (ramo principal: Re<0 inverte)");
+  const Expression symbolic_complex = add({X(), make_mul({number(2), imaginary_unit()})});
+  const Expression kept_complex = simplify(sqrt(make_pow(symbolic_complex, number(2))));
+  check(kept_complex.type() == identity_of(AlgebraicNodeType::Pow) &&
+            ast_arg_count(kept_complex) == 2 &&
+            ast_arg_at(kept_complex, 1).try_rational() == std::optional<Rational>{Rational{1, 2}} &&
+            kept_complex != abs(symbolic_complex),
+        "sqrt((x+2I)^2) fica intacto (complexo simbolico: Abs seria real-only)");
+  const Expression zero_zero_square = sqrt(make_pow(make_pow(number(0), number(0)), number(2)));
+  const Expression kept_zero_zero = simplify(zero_zero_square);
+  check(kept_zero_zero.type() == identity_of(AlgebraicNodeType::Pow) &&
+            ast_arg_at(kept_zero_zero, 1).try_rational() == std::optional<Rational>{Rational{1, 2}} &&
+            kept_zero_zero != abs(make_pow(number(0), number(0))),
+        "DEC-13: sqrt((0^0)^2) nao dobra para Abs(0^0) (0^0 permanece recusado)");
+}
+
 }  // namespace
 
 static int symmath_suite_algebra_simplify_rational() {
@@ -1436,6 +1478,7 @@ static int symmath_suite_algebra_simplify_rational() {
   scenario("bug21_fusao_positivos", bug21_fusao_positivos);
   scenario("bug21_fusao_controles_negativos", bug21_fusao_controles_negativos);
   scenario("bug22_fold_literal_zero", bug22_fold_literal_zero);
+  scenario("sqrt_of_square_fold", test_sqrt_of_square_fold);
   return report("algebra-simplify-rational valida");
 }
 

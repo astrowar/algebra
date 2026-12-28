@@ -613,6 +613,85 @@ void test_bdf1_blowup_recusa_nomeada() {
   }
 }
 
+// --- GRUPO 9: BDF2 — dois passos, ordem 2 (L-ODE-NUM/BDF2) -------------------------------
+
+// Valor de `component` em x = 1 para BDF2 com `denom` passos fixos; o check de convergência
+// fica aqui para nenhuma chamada ler trajetória sem antes ler o canal de falha.
+Rational bdf2_component_value(const OdeSystem& system, long long denom, long long component) {
+  OdeOptions options;
+  options.method = OdeMethod::BDF2;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == denom && !out.branches.empty(),
+        "BDF2 converge e atinge x=1 em exatamente `denom` passos fixos");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, Rational(1))).value;
+}
+
+Rational bdf2_error(const OdeSystem& system, const Rational& target, long long denom) {
+  return absolute_rational_diff(bdf2_component_value(system, denom, 0), target);
+}
+
+// Por que: ordem 2 é afirmação MEDIDA, não tabela. Ao halvar h, um método de ordem 2 tem
+// erro(h/2)/erro(h) → 1/4; ordem 1 daria ~1/2 e estagnação ~1. A faixa (1/5, 1/3) exclui
+// os dois vizinhos e piná-la aqui faz a ordem 2 ser verificável pela suíte (a faixa também
+// admite o efeito de startup BDF1, de erro local O(h^2) num único passo, que decae junto
+// com h e não muda a taxa assintótica).
+void test_bdf2_segunda_ordem_ao_halvar_h() {
+  check(std::string(ode_method_name(OdeMethod::BDF2)) == "bdf2", "nome diagnóstico do BDF2");
+  const long long denoms[] = {8, 16, 32, 64};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = bdf2_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    check(error > Rational(0), "BDF2 não é exato em y'=-y: erro estritamente positivo");
+    if (!first) {
+      check(less_than_fraction(error, previous, 1, 3), "halvar h corta o erro do BDF2 para menos de 1/3");
+      check(greater_than_fraction(error, previous, 1, 5), "halvar h não corta o erro do BDF2 para menos de 1/5 (não é ordem >= 3)");
+    }
+    previous = error;
+    first = false;
+  }
+}
+
+// Por que: dimensão > 1 e a fórmula de dois passos precisam fechar nas duas componentes
+// do sistema 2×2 de Newton. rotation_system() é y'' = -y em forma de primeira ordem
+// (x' = y, y' = -x), com x(1) = cos(1) e y(1) = -sin(1).
+void test_bdf2_oscilador_2d() {
+  const Rational x32 = bdf2_component_value(rotation_system(), 32, 0);
+  const Rational y32 = bdf2_component_value(rotation_system(), 32, 1);
+  const Rational neg_sin_1(-8414709848078965LL, 10000000000000000LL);
+  check(absolute_rational_diff(x32, GT_COS_1) < Rational(1, 50),
+        "BDF2 no oscilador: x(1) dentro de 1/50 de cos(1) com h = 1/32");
+  check(absolute_rational_diff(y32, neg_sin_1) < Rational(1, 50),
+        "BDF2 no oscilador: y(1) dentro de 1/50 de -sin(1) com h = 1/32");
+  check(absolute_rational_diff(bdf2_component_value(rotation_system(), 64, 0), GT_COS_1) <
+            absolute_rational_diff(bdf2_component_value(rotation_system(), 32, 0), GT_COS_1),
+        "BDF2 no oscilador: erro em x(1) diminui ao halvar h de 1/32 para 1/64");
+  check(absolute_rational_diff(bdf2_component_value(rotation_system(), 64, 1), neg_sin_1) <
+            absolute_rational_diff(bdf2_component_value(rotation_system(), 32, 1), neg_sin_1),
+        "BDF2 no oscilador: erro em y(1) diminui ao halvar h de 1/32 para 1/64");
+}
+
+// Por que: y' = y^2 explode em t = 1; a equação do BDF2 perde a raiz real quando o
+// discriminante 9 − 8h(4·y_n − y_{n−1}) fica negativo, então o Newton não tem para onde
+// convergir. O contrato é recusa NOMEADA e sem trajetória parcial — não divergência
+// silenciosa nem loop infinito (teto de Newton por passo + teto de passos).
+void test_bdf2_blowup_recusa_nomeada() {
+  for (const long long denom : {10LL, 20LL}) {
+    OdeOptions options;
+    options.method = OdeMethod::BDF2;
+    options.starting_step = Rational(1, denom);
+    const OdeSolution out = n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options);
+    check(!out.converged() && out.status == NumericStatus::NotConverged &&
+              out.failure == FailureKind::ResourceLimit,
+          "BDF2 em y'=y^2 recusa por não-convergência de Newton: NotConverged/ResourceLimit");
+    check(out.branches.empty() && out.reached < Rational(1),
+          "BDF2 em blow-up não publica trajetória parcial: branches vazio e reached < 1");
+  }
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -640,6 +719,9 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bdf1_primeira_ordem_ao_halvar_h", test_bdf1_primeira_ordem_ao_halvar_h);
   scenario("bdf1_oscilador_2d", test_bdf1_oscilador_2d);
   scenario("bdf1_blowup_recusa_nomeada", test_bdf1_blowup_recusa_nomeada);
+  scenario("bdf2_segunda_ordem_ao_halvar_h", test_bdf2_segunda_ordem_ao_halvar_h);
+  scenario("bdf2_oscilador_2d", test_bdf2_oscilador_2d);
+  scenario("bdf2_blowup_recusa_nomeada", test_bdf2_blowup_recusa_nomeada);
   return report("contrato da face avancada de EDO valido");
 }
 

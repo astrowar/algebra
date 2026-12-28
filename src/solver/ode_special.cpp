@@ -1445,12 +1445,18 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
 
 // ===== L-QUANTICO: casamento paramétrico de D_nu (ligado a solve_special_ode) =====
 // Padrão de coeficientes (Laurent em x, sistema monizado): P vazio (sem termo y') e
-// Q com suporte exatamente {0, 2}, coeficiente de x^2 exatamente -1/4 e termo
-// constante = nu + 1/2. O sinal -1/4 e o ponto: o padrão de Bessel usa
-// |coeficiente| positivo (x^{2c-2} com b^2 positivo) — um +1/4 aqui seria a
-// família MODIFICADA, recusada por esta camada. Publicação em
+// Q com suporte exatamente {0, 2}, Q = A - B·x^2. O sinal de B e o ponto: o
+// padrão de Bessel usa |coeficiente| positivo (x^{2c-2} com b^2 positivo) — um
+// coeficiente de x^2 positivo (B <= 0) aqui seria a família MODIFICADA,
+// recusada por esta camada. B = 1/4 é a forma padrão (constante = nu + 1/2).
+// Para B != 1/4, com u = (4B)^{1/4}·x (d^2/dx^2 = sqrt(4B)·d^2/du^2), a
+// equação vira d^2y/du^2 + (nu + 1/2 - u^2/4)·y = 0 com nu = A/sqrt(4B) - 1/2
+// — a escala sqrt(4B) na derivada SEGUNDA, não na variável, é o que faz o
+// termo u^2 fechar em 1/4 (com u = sqrt(4B)·x o coeficiente seria 1/(16B),
+// não 1/4). Exige-se A e B racionais (B > 0) e sqrt(4B) racional, para que nu
+// seja racional (a prova por recorrência é em alpha racional). Publicação em
 // solve_parabolic_cylindrical_layer (abaixo): só a conferência do padrão e a
-// extração de nu vivem aqui.
+// extração de nu/escala vivem aqui.
 ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
   ParabolicCylindricalMatch result;
   result.variable = spec.variable ? spec.variable : symbol("x");
@@ -1485,16 +1491,48 @@ ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
     return result;
   }
   const auto quadratic = rational_coefficient(q_map.at(2));
-  if (!quadratic || *quadratic != Rational(-1, 4)) {
-    result.failure = FailureKind::NotSupported;   // sinal/oposto ao de Bessel: +1/4 recusado
+  if (!quadratic || !quadratic->is_negative()) {
+    // Coeficiente de x^2 nao racional ou >= 0 (B <= 0): sinal oposto ao de
+    // Bessel (+1/4 seria a familia modificada) — recusado por esta camada.
+    result.failure = FailureKind::NotSupported;
     return result;
   }
-  // nu = termo constante de Q menos 1/2, canonicalizado por full_simplify.
-  const Expression constant_cleaned = full_simplify(q_map.at(0));
-  const Expression nu_raw =
-      make_add({constant_cleaned.is_null() ? q_map.at(0) : constant_cleaned, rational(-1, 2)});
-  const Expression nu_cleaned = full_simplify(nu_raw);
-  result.nu = nu_cleaned.is_null() ? nu_raw : nu_cleaned;
+  const Rational b_value = canon_rat_neg(*quadratic);   // B > 0 (racional)
+  const Rational four_b = canon_rat_mul(Rational{4}, b_value);
+  if (b_value == Rational(1, 4)) {
+    // Forma padrão: nu = termo constante de Q menos 1/2, canonicalizado por
+    // full_simplify (aceita nu simbólico aqui; a publicação exige inteiro >= 0).
+    result.scale = number(1);
+    result.scaled = false;
+    const Expression constant_cleaned = full_simplify(q_map.at(0));
+    const Expression nu_raw =
+        make_add({constant_cleaned.is_null() ? q_map.at(0) : constant_cleaned, rational(-1, 2)});
+    const Expression nu_cleaned = full_simplify(nu_raw);
+    result.nu = nu_cleaned.is_null() ? nu_raw : nu_cleaned;
+  } else {
+    // Forma escalada: A deve ser racional e sqrt(4B) deve ser racional, para
+    // que nu = A/sqrt(4B) - 1/2 seja racional (prova por recorrência em alpha
+    // racional). A escala é (4B)^{1/4}: racional quando sqrt(4B) também é
+    // quadrado perfeito, senão pow(sqrt(4B), 1/2) — nenhuma raiz aproximada.
+    const auto a_value = rational_coefficient(q_map.at(0));
+    const auto scale_squared = detail::exact_sqrt(four_b);   // sqrt(4B)
+    if (!a_value || !scale_squared) {
+      result.failure = FailureKind::NotSupported;   // A não racional, ou nu irracional
+      return result;
+    }
+    const auto a_over_scale_squared = rational_quotient(*a_value, *scale_squared);
+    if (!a_over_scale_squared) {
+      result.failure = FailureKind::NotSupported;   // sqrt(4B) != 0 (B > 0): defensivo
+      return result;
+    }
+    result.nu = canon_rat_expr(canon_rat_sub(*a_over_scale_squared, Rational(1, 2)));
+    if (const auto root = detail::exact_sqrt(*scale_squared)) {
+      result.scale = canon_rat_expr(*root);
+    } else {
+      result.scale = pow(canon_rat_expr(*scale_squared), rational(1, 2));
+    }
+    result.scaled = true;
+  }
   if (!spec.parameter.is_null() && !equivalent(expand(result.nu), expand(spec.parameter))) {
     result.failure = FailureKind::NotSupported;   // parâmetro declarado conflita com o extraído
     return result;
@@ -1563,31 +1601,46 @@ ParabolicCylindricalVerification verify_parabolic_cylindrical_equation(
 }
 
 // ===== L-QUANTICO: camada de publicação de D_nu em SpecialODE =====
-// Recorrência em alpha qualquer (inteiro, possivelmente negativo):
+// Recorrência em alpha racional qualquer (possivelmente negativo):
 // D_{alpha+2}(z) = z*D_{alpha+1}(z) - (alpha+1)*D_alpha(z), instanciada em
 // k = alpha+1. Usada para reduzir o único átomo acima da janela {D_alpha,
-// D_{alpha+1}} no resíduo de D_alpha(z) com z = x ou z = I*x.
-Expression parabolic_cylindrical_step_at(long long alpha, const Expression& argument) {
+// D_{alpha+1}} no resíduo de D_alpha(z) com z = x, (4B)^{1/4}*x ou I*(4B)^{1/4}*x.
+Expression parabolic_cylindrical_step_at(const Rational& alpha, const Expression& argument) {
+  const Rational alpha_plus1 = canon_rat_add(alpha, Rational{1});
   const Expression d_alpha =
-      special_function(SpecialFunction::ParabolicCylindrical, number(alpha), argument);
-  const Expression d_alpha1 =
-      special_function(SpecialFunction::ParabolicCylindrical, number(alpha + 1), argument);
+      special_function(SpecialFunction::ParabolicCylindrical, canon_rat_expr(alpha), argument);
+  const Expression d_alpha1 = special_function(SpecialFunction::ParabolicCylindrical,
+                                                canon_rat_expr(alpha_plus1), argument);
   return make_add({make_mul({argument, d_alpha1}),
-                   make_mul({number(-(alpha + 1)), d_alpha})});
+                   make_mul({canon_rat_expr(canon_rat_neg(alpha_plus1)), d_alpha})});
 }
 
-// Prova de resíduo de UM termo D_alpha(z), z = x (use_i=false) ou z = I*x,
-// contra a EDO ORIGINAL da spec (coeffs[0..2], não só a forma canônica):
-// deriva duas vezes pela regra declarada, reduz D_{alpha+2}(z) pela
-// recorrência acima e exige zero provado (expand, depois full_simplify como
-// segunda chance — mesma disciplina de proof_zero, sem nova verdade).
+// Argumento escalado de um termo: x ou I*x quando a escala é 1 (forma padrão,
+// spelling histórico preservado); (4B)^{1/4}*x ou I*(4B)^{1/4}*x na forma escalada.
+// Usado tanto na prova quanto na família publicada, para que as duas casem.
+Expression parabolic_cylindrical_argument(const Expression& variable, const Expression& scale,
+                                          bool use_i) {
+  const auto scale_value = scale.is_null() ? std::nullopt : scale.try_rational();
+  if (scale.is_null() || (scale_value && scale_value->is_one()))
+    return use_i ? make_mul({imaginary_unit(), variable}) : variable;
+  return use_i ? make_mul({imaginary_unit(), scale, variable})
+               : make_mul({scale, variable});
+}
+
+// Prova de resíduo de UM termo D_alpha(z), z = escala*x (use_i=false) ou
+// z = I*escala*x, contra a EDO ORIGINAL da spec (coeffs[0..2], não só a forma
+// canônica): deriva duas vezes pela regra declarada (regra da cadeia na
+// escala constante), reduz D_{alpha+2}(z) pela recorrência acima e exige zero
+// provado (expand, depois full_simplify como segunda chance — mesma
+// disciplina de proof_zero, sem nova verdade). Reúsa a mesma maquinaria de
+// D_nu da forma padrão; só alpha/escala são racionais gerais.
 bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& variable,
-                                       long long alpha, bool use_i) {
+                                       const Rational& alpha, bool use_i,
+                                       const Expression& scale) {
   if (spec.coeffs.size() != 3u) return false;
-  const Expression argument =
-      use_i ? make_mul({imaginary_unit(), variable}) : variable;
+  const Expression argument = parabolic_cylindrical_argument(variable, scale, use_i);
   const Expression atom =
-      special_function(SpecialFunction::ParabolicCylindrical, number(alpha), argument);
+      special_function(SpecialFunction::ParabolicCylindrical, canon_rat_expr(alpha), argument);
   const auto first = special_derivative(atom, variable);
   if (!first) return false;
   const auto second = special_derivative(*first, variable);
@@ -1595,8 +1648,9 @@ bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& va
   const Expression residual = make_add({make_mul({spec.coeffs[0], atom}),
                                         make_mul({spec.coeffs[1], *first}),
                                         make_mul({spec.coeffs[2], *second})});
-  const Expression d_alpha2 =
-      special_function(SpecialFunction::ParabolicCylindrical, number(alpha + 2), argument);
+  const Expression d_alpha2 = special_function(
+      SpecialFunction::ParabolicCylindrical, canon_rat_expr(canon_rat_add(alpha, Rational{2})),
+      argument);
   const Expression reduced = substitute(
       residual, std::vector<Replacement>{{d_alpha2, parabolic_cylindrical_step_at(alpha, argument)}});
   if (reduced.is_null()) return false;
@@ -1607,12 +1661,17 @@ bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& va
 }
 
 /**
- * @details Publica C1*D_nu(x) + C2*D_{-nu-1}(I*x) para y''+(nu+1/2-x^2/4)y=0,
- * nu inteiro >= 0, provando cada termo por resíduo zero na EDO original.
+ * @details Publica C1*D_nu(escala*x) + C2*D_{-nu-1}(I*escala*x) para
+ * y''+(A-B*x^2)y=0, com escala = (4B)^{1/4} e nu = A/sqrt(4B) - 1/2, provando cada
+ * termo por resíduo zero na EDO original. Forma padrão (B=1/4, escala 1):
+ * nu inteiro >= 0, como na fatia anterior. Forma escalada (B != 1/4): nu
+ * racional >= 0. Sem parâmetro, nu é extraído de A e B; com parâmetro, ele
+ * deve coincidir com o extraído (casamento).
  * @param spec especificação com coeffs, opcionalmente parameter (= nu) e variable
  * @return família verificada e flag indicando se o padrão casou; InvalidArgument
- * quando o padrão casa mas nu não é inteiro >= 0 concreto (recusa preservada),
- * ResourceLimit quando casou mas a prova do resíduo falhou.
+ * quando o padrão casa mas nu está fora da fatia (simbólico/negativo, ou
+ * fracionário na forma padrão), ResourceLimit quando casou mas a prova do
+ * resíduo falhou.
  */
 std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
@@ -1620,20 +1679,32 @@ std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSp
       ::symmath::special::match_parabolic_cylindrical_ode(spec);
   if (!match.matched) return std::make_pair(result, false);
   const Expression variable = match.variable;
+  const Expression scale = match.scale.is_null() ? number(1) : match.scale;
   const auto nu_value = match.nu.try_rational();
-  if (!nu_value || nu_value->denominator() != Integer{1} ||
-      !nu_value->numerator().fits_long_long() || nu_value->numerator().is_negative()) {
-    result.failure = FailureKind::InvalidArgument;   // nu simbólico/fracionário/negativo: fora da fatia
+  if (!nu_value) {
+    result.failure = FailureKind::InvalidArgument;   // nu simbólico: fora da fatia
     return std::make_pair(result, true);
   }
-  const long long nu_int = nu_value->numerator().to_long_long();
-  const Expression second_argument = make_mul({imaginary_unit(), variable});
-  const Expression first_atom =
-      special_function(SpecialFunction::ParabolicCylindrical, number(nu_int), variable);
-  const Expression second_atom = special_function(SpecialFunction::ParabolicCylindrical,
-                                                  number(-nu_int - 1), second_argument);
-  if (!parabolic_cylindrical_term_proven(spec, variable, nu_int, false) ||
-      !parabolic_cylindrical_term_proven(spec, variable, -nu_int - 1, true)) {
+  if (match.scaled) {
+    if (nu_value->is_negative()) {
+      result.failure = FailureKind::InvalidArgument;   // nu >= 0 na fatia escalada
+      return std::make_pair(result, true);
+    }
+  } else if (nu_value->denominator() != Integer{1} ||
+             !nu_value->numerator().fits_long_long() || nu_value->numerator().is_negative()) {
+    result.failure = FailureKind::InvalidArgument;   // forma padrão: nu inteiro >= 0 concreto
+    return std::make_pair(result, true);
+  }
+  const Rational second_alpha =
+      canon_rat_neg(canon_rat_add(*nu_value, Rational{1}));   // -nu-1
+  const Expression first_atom = special_function(
+      SpecialFunction::ParabolicCylindrical, canon_rat_expr(*nu_value),
+      parabolic_cylindrical_argument(variable, scale, false));
+  const Expression second_atom = special_function(
+      SpecialFunction::ParabolicCylindrical, canon_rat_expr(second_alpha),
+      parabolic_cylindrical_argument(variable, scale, true));
+  if (!parabolic_cylindrical_term_proven(spec, variable, *nu_value, false, scale) ||
+      !parabolic_cylindrical_term_proven(spec, variable, second_alpha, true, scale)) {
     result.failure = FailureKind::ResourceLimit;   // padrão casou, prova não fechou: nada publicado
     return std::make_pair(result, true);
   }

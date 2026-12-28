@@ -112,6 +112,38 @@ void test_expand_potencias_negativas_e_orcamento() {
   check(equivalent(big, pow(add({X(), N(1)}), 20)), "(x+1)^20 é equivalente à origem");
 }
 
+// Rationalizacao de Pow(Add, -n) em P + Q*sqrt(d) (entrada publica de
+// expand apenas, C-F07): (sqrt(2)-1)^-12 colapsa em 19601 + 13860*sqrt(2),
+// a forma conjugada coletada de (sqrt(2)+1)^12; a soma dos conjugados
+// cancela o termo radical e fecha em 39202. Fora da forma P + Q*sqrt(d),
+// a reciproca da expansao positiva permanece (sem palpite).
+void test_expand_rationalizacao_pow_negativo() {
+  const Expression minus_one = add({sqrt(N(2)), N(-1)});
+  const Expression plus_one = add({sqrt(N(2)), N(1)});
+  const Expression expanded = expand(pow(minus_one, N(-12)));
+  check(expanded == add({N(19601), mul({N(13860), sqrt(N(2))})}),
+        "expand((sqrt(2)-1)^-12) -> 19601 + 13860*sqrt(2) (conjugado coletado)");
+  // Forma conjugada independente: (sqrt(2)+1)^-12 coleta em P - Q*sqrt(2).
+  check(expand(pow(plus_one, N(-12))) == add({N(19601), mul({N(-13860), sqrt(N(2))})}),
+        "expand((sqrt(2)+1)^-12) -> 19601 - 13860*sqrt(2) (conjugado coletado)");
+  check(expand(add({pow(minus_one, N(-12)), pow(plus_one, N(-12))})) == N(39202),
+        "expand((sqrt(2)-1)^-12 + (sqrt(2)+1)^-12) -> 39202 (cancelamento conjugado)");
+  check(expand(pow(minus_one, N(-2))) == add({N(3), mul({N(2), sqrt(N(2))})}),
+        "expand((sqrt(2)-1)^-2) -> 3 + 2*sqrt(2) (caso pequeno n=2)");
+  const Expression symbolic = expand(pow(add({X(), sqrt(N(2))}), N(-2)));
+  check(symbolic.type() == identity_of(AlgebraicNodeType::Pow) &&
+            symbolic.args().size() == 2 &&
+            symbolic.args()[1].try_rational() == std::optional<Rational>{Rational{-1}},
+        "expand((x+sqrt(2))^-2) nao colapsa: reciproca da expansao (sem palpite)");
+  const Expression nested = expand(mul({N(2), pow(minus_one, N(-2))}));
+  check(nested.type() == identity_of(AlgebraicNodeType::Mul) && nested.args().size() == 2 &&
+            nested.args()[1].type() == identity_of(AlgebraicNodeType::Pow) &&
+            nested.args()[1].args().size() == 2 &&
+            nested.args()[1].args()[1].try_rational() ==
+                std::optional<Rational>{Rational{-2}},
+        "C-F07: Pow(Add,-n) embutido em Mul nao racionaliza (so entrada publica)");
+}
+
 // R27 (regressões de valor do repositório antigo): produtos de potências mistas, com pares
 // simétricos deliberados (swap de expoentes 2/3 pega inversão de sinal acidental).
 void test_expand_r27_produtos() {
@@ -826,6 +858,7 @@ static int symmath_suite_algebra_expand_factor() {
   scenario("expand_potencias_interiras", []() {
     test_expand_potencias_zero_e_um();
     test_expand_potencias_negativas_e_orcamento();
+    test_expand_rationalizacao_pow_negativo();
   });
   scenario("expand_r27_produtos", test_expand_r27_produtos);
   scenario("expand_sinais_e_mescla", test_expand_sinais_e_mescla);

@@ -603,6 +603,333 @@ Expression fold_product(const std::vector<Expression>& factors) {   // [CONSTREF
   return rest.size() == 1 ? rest.front() : make_mul(rest);
 }
 
+namespace {
+
+// --- sqrt(e^2) -> Abs(e) (simplify fold path, first preset transform) -------
+// Scope (bounded, mirrors fold_rational_powers guards): outer exponent exactly
+// 1/2, inner exponent exactly 2, read via literal_rational_of (REPL division
+// form mul(1, 2^(-1)) included). DEC-13: any Pow(0,0) inside e refuses the
+// fold. e with an even-root (even denominator) top power is left: that case
+// is already handled by the tower folds. Abs is real-only: (a) provably real
+// e -> Abs(e); (b) Gaussian-rational literal e -> principal-branch +-e by
+// Re(e) sign (Re<0 flips); (c) symbolic complex e (contains I) -> no fold.
+// Closed real e with a decidable sign (rational + at most two square roots)
+// resolves directly to e / -e / 0 instead of Abs(e).
+
+std::optional<Rational> rational_of_expr(const Expression& expr) {
+  if (const auto value = expr.try_rational()) return value;
+  return detail::literal_rational_of(expr);
+}
+
+bool contains_zero_zero(const Expression& expr) {
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto base = rational_of_expr(ast_arg_at(expr, 0));
+    const auto exponent = rational_of_expr(ast_arg_at(expr, 1));
+    if (base && exponent && base->is_zero() && exponent->is_zero()) return true;
+  }
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_zero_zero(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+bool is_even_root_top(const Expression& expr) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2)
+    return false;
+  const auto exponent = rational_of_expr(ast_arg_at(expr, 1));
+  return exponent && !exponent->is_zero() && (exponent->denominator() % Integer{2}).is_zero();
+}
+
+bool is_provably_real_expr(const Expression& expr) {
+  if (expr.is_null()) return false;
+  if (expr.try_rational()) return true;
+  if (expr.type() == identity_of(AtomicNodeType::Constant))
+    return is_constant_named(expr, "pi") || is_constant_named(expr, "e");
+  if (expr.type() == identity_of(AtomicNodeType::Symbol)) return true;
+  if (expr.type() == identity_of(AlgebraicNodeType::Add) ||
+      expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+      if (!is_provably_real_expr(ast_arg_at(expr, i))) return false;
+    return true;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto exponent = rational_of_expr(ast_arg_at(expr, 1));
+    if (!exponent) return false;
+    if (exponent->is_integer()) return is_provably_real_expr(ast_arg_at(expr, 0));
+    if (exponent->sign() > 0) return is_finite_real_term(ast_arg_at(expr, 0));
+    return false;
+  }
+  return false;
+}
+
+struct GaussPair {
+  Rational re;
+  Rational im;
+};
+
+std::optional<GaussPair> gauss_of_depth(const Expression& expr, int depth) {
+  if (depth > 8) return std::nullopt;
+  if (const auto value = expr.try_rational()) return GaussPair{*value, Rational{}};
+  if (is_constant_named(expr, "I")) return GaussPair{Rational{}, Rational{1}};
+  if (expr.type() == identity_of(NumericNodeType::Complex) && ast_arg_count(expr) == 2) {
+    const auto left = gauss_of_depth(ast_arg_at(expr, 0), depth + 1);
+    const auto right = gauss_of_depth(ast_arg_at(expr, 1), depth + 1);
+    if (!left || !right) return std::nullopt;
+    // Complex(left, right) = left + right*I
+    return GaussPair{canon_rat_sub(left->re, right->im), canon_rat_add(left->im, right->re)};
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    GaussPair acc{Rational{}, Rational{}};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = gauss_of_depth(ast_arg_at(expr, i), depth + 1);
+      if (!part) return std::nullopt;
+      acc.re = canon_rat_add(acc.re, part->re);
+      acc.im = canon_rat_add(acc.im, part->im);
+    }
+    return acc;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    GaussPair acc{Rational{1}, Rational{}};
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto part = gauss_of_depth(ast_arg_at(expr, i), depth + 1);
+      if (!part) return std::nullopt;
+      acc = GaussPair{canon_rat_sub(canon_rat_mul(acc.re, part->re), canon_rat_mul(acc.im, part->im)),
+                      canon_rat_add(canon_rat_mul(acc.re, part->im), canon_rat_mul(acc.im, part->re))};
+    }
+    return acc;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto exponent = rational_of_expr(ast_arg_at(expr, 1));
+    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
+      return std::nullopt;
+    const long long k = exponent->numerator().to_long_long();
+    if (k < -16 || k > 16) return std::nullopt;
+    const auto base = gauss_of_depth(ast_arg_at(expr, 0), depth + 1);
+    if (!base) return std::nullopt;
+    if (k == 0) {
+      if (base->re.is_zero() && base->im.is_zero()) return std::nullopt;   // 0^0 (DEC-13)
+      return GaussPair{Rational{1}, Rational{}};
+    }
+    GaussPair result{Rational{1}, Rational{}};
+    const long long count = k < 0 ? -k : k;
+    for (long long i = 0; i < count; ++i) {
+      result = GaussPair{canon_rat_sub(canon_rat_mul(result.re, base->re),
+                                        canon_rat_mul(result.im, base->im)),
+                         canon_rat_add(canon_rat_mul(result.re, base->im),
+                                       canon_rat_mul(result.im, base->re))};
+    }
+    if (k >= 0) return result;
+    const Rational norm = canon_rat_add(canon_rat_mul(result.re, result.re),
+                                        canon_rat_mul(result.im, result.im));
+    if (norm.is_zero()) return std::nullopt;
+    const auto inv = canon_rat_div(Rational{1}, norm);
+    if (!inv) return std::nullopt;
+    return GaussPair{canon_rat_mul(canon_rat_mul(*inv, result.re), Rational{1}),
+                     canon_rat_mul(canon_rat_neg(*inv), result.im)};
+  }
+  return std::nullopt;
+}
+
+Expression make_gaussian(const Rational& re, const Rational& im) {
+  if (im.is_zero()) return canon_rat_expr(re);
+  if (re.is_zero() && im == Rational{1}) return imaginary_unit();
+  if (re.is_zero() && im == Rational{-1}) return make_mul({number(-1), imaginary_unit()});
+  return complex_number(canon_rat_expr(re), canon_rat_expr(im));
+}
+
+bool squarefree_decomp_integer_ll(long long n, long long& square_part, long long& kernel) {
+  if (n <= 0 || n > 100'000'000LL) return false;
+  square_part = 1;
+  kernel = 1;
+  long long rest = n;
+  for (long long d = 2; d * d <= rest; ++d) {
+    int exponent = 0;
+    while (rest % d == 0) { rest /= d; ++exponent; }
+    if (exponent % 2 != 0) kernel *= d;
+    for (int i = 0; i < exponent / 2; ++i) square_part *= d;
+  }
+  if (rest > 1) kernel *= rest;
+  return true;
+}
+
+bool squarefree_decomp_rational(const Rational& value, Rational& square_part, Rational& kernel) {
+  if (value.sign() <= 0 || !value.numerator().fits_long_long() ||
+      !value.denominator().fits_long_long())
+    return false;
+  long long sn = 0, kn = 0, sd = 0, kd = 0;
+  if (!squarefree_decomp_integer_ll(value.numerator().to_long_long(), sn, kn) ||
+      !squarefree_decomp_integer_ll(value.denominator().to_long_long(), sd, kd))
+    return false;
+  square_part = Rational(sn, sd);
+  kernel = Rational(kn, kd);
+  return true;
+}
+
+std::optional<Rational> rational_pow_ll(const Rational& base, long long exponent) {
+  if (exponent < 0 || exponent > 64) return std::nullopt;
+  Rational acc{1};
+  for (long long i = 0; i < exponent; ++i) acc = canon_rat_mul(acc, base);
+  return acc;
+}
+
+// One radical term as coeff * sqrt(d) (d == 1 means plain rational coeff).
+bool parse_radical_pow(const Expression& factor, Rational& coeff, Rational& d) {
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
+    return false;
+  const auto base = ast_arg_at(factor, 0).try_rational();
+  const auto exponent = rational_of_expr(ast_arg_at(factor, 1));
+  if (!base || !exponent) return false;
+  if (exponent->is_integer()) {
+    if (!exponent->numerator().fits_long_long()) return false;
+    const auto value = rational_pow_ll(*base, exponent->numerator().to_long_long());
+    if (!value) return false;
+    coeff = *value;
+    d = Rational{1};
+    return true;
+  }
+  if (exponent->denominator() != Integer{2} || !exponent->numerator().fits_long_long())
+    return false;
+  const long long m = exponent->numerator().to_long_long();
+  if (m < 0 || m > 128 || base->sign() <= 0) return false;
+  Rational s, kernel;
+  if (!squarefree_decomp_rational(*base, s, kernel)) return false;
+  const auto power_part = rational_pow_ll(*base, m / 2);
+  if (!power_part) return false;
+  coeff = (m % 2 != 0) ? canon_rat_mul(*power_part, s) : *power_part;
+  d = (m % 2 != 0) ? kernel : Rational{1};
+  return true;
+}
+
+bool parse_radical_term(const Expression& term, Rational& coeff, Rational& d) {
+  if (const auto value = term.try_rational()) {
+    coeff = *value;
+    d = Rational{1};
+    return true;
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Pow)) return parse_radical_pow(term, coeff, d);
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+  std::vector<Expression> factors;
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+  coeff = Rational{1};
+  d = Rational{1};
+  bool saw_radical = false;
+  for (const Expression& factor : factors) {
+    if (const auto value = factor.try_rational()) {
+      coeff = canon_rat_mul(coeff, *value);
+      continue;
+    }
+    Rational factor_coeff, factor_d;
+    if (!parse_radical_pow(factor, factor_coeff, factor_d)) return false;
+    if (factor_d != Rational{1}) {
+      if (saw_radical) return false;
+      saw_radical = true;
+      d = factor_d;
+    }
+    coeff = canon_rat_mul(coeff, factor_coeff);
+  }
+  return true;
+}
+
+// Sign of a closed real sum of rationals and square roots (at most two
+// distinct radical terms, or one radical plus a rational constant).
+std::optional<int> closed_radical_sign(const Expression& expr) {
+  std::vector<Expression> terms;
+  if (expr.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+  else
+    terms.push_back(expr);
+  std::vector<std::pair<Rational, Rational>> collected;  // (d, coeff)
+  for (const Expression& term : terms) {
+    Rational coeff, d;
+    if (!parse_radical_term(term, coeff, d)) return std::nullopt;
+    bool merged = false;
+    for (auto& entry : collected)
+      if (entry.first == d) { entry.second = canon_rat_add(entry.second, coeff); merged = true; break; }
+    if (!merged) collected.push_back({d, coeff});
+  }
+  for (const auto& entry : collected)
+    if (entry.second.is_zero()) return std::nullopt;  // cancellation beyond the bounded shape
+  if (collected.size() == 1) return collected.front().second.sign();
+  if (collected.size() != 2) return std::nullopt;
+  const Rational d1 = collected[0].first, q1 = collected[0].second;
+  const Rational d2 = collected[1].first, q2 = collected[1].second;
+  if (q1.sign() == q2.sign() || q1.sign() == 0 || q2.sign() == 0)
+    return q1.sign() != 0 ? q1.sign() : q2.sign();
+  // Opposite signs: compare q1^2*d1 against q2^2*d2 (radicals are >= 0).
+  const Rational left = canon_rat_mul(canon_rat_mul(q1, q1), d1);
+  const Rational right = canon_rat_mul(canon_rat_mul(q2, q2), d2);
+  if (left == right) return 0;
+  return left > right ? q1.sign() : q2.sign();
+}
+
+std::optional<Expression> sqrt_of_square_fold(const Expression& rebuilt) {
+  if (rebuilt.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(rebuilt) != 2)
+    return std::nullopt;
+  const Expression inner = ast_arg_at(rebuilt, 0);
+  if (inner.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(inner) != 2)
+    return std::nullopt;
+  const auto outer_exp = rational_of_expr(ast_arg_at(rebuilt, 1));
+  const auto inner_exp = rational_of_expr(ast_arg_at(inner, 1));
+  if (!outer_exp || *outer_exp != Rational(1, 2)) return std::nullopt;
+  if (!inner_exp || *inner_exp != Rational{2}) return std::nullopt;
+  const Expression e = ast_arg_at(inner, 0);
+  if (e.is_null() || contains_zero_zero(e) || is_even_root_top(e)) return std::nullopt;
+  if (const auto gauss = gauss_of_depth(e, 0)) {
+    if (gauss->re.is_negative())
+      return make_gaussian(canon_rat_neg(gauss->re), canon_rat_neg(gauss->im));
+    return make_gaussian(gauss->re, gauss->im);
+  }
+  if (!is_provably_real_expr(e)) return std::nullopt;
+  if (!has_free_symbol(e) && !has_fn_node(e)) {
+    if (const auto sign = closed_radical_sign(e)) {
+      if (*sign == 0) return number(0);
+      if (*sign > 0) return e;
+      return fold_exact(make_mul({number(-1), e}));
+    }
+  }
+  return abs(e);
+}
+
+// Principal square root of a Gaussian-rational literal: z = a + b*I with
+// a >= 0 (a == 0 => b >= 0), from a^2 = (s + re)/2, b^2 = (s - re)/2 and
+// s = sqrt(re^2 + im^2) exact in Q. Only fires when all three roots are
+// rational; the candidate is verified by squaring before publication.
+std::optional<Expression> gaussian_sqrt_fold(const Expression& rebuilt) {
+  if (rebuilt.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(rebuilt) != 2)
+    return std::nullopt;
+  const auto exponent = rational_of_expr(ast_arg_at(rebuilt, 1));
+  if (!exponent || *exponent != Rational(1, 2)) return std::nullopt;
+  const auto base = gauss_of_depth(ast_arg_at(rebuilt, 0), 0);
+  if (!base) return std::nullopt;
+  if (base->re.is_zero() && base->im.is_zero()) return number(0);
+  const Rational norm = canon_rat_add(canon_rat_mul(base->re, base->re),
+                                      canon_rat_mul(base->im, base->im));
+  const auto s = detail::rational_nth_root(norm, 2, 512);
+  if (!s) return std::nullopt;
+  const auto half = [&](const Rational& value) { return canon_rat_div(value, Rational{2}); };
+  const auto a2 = half(canon_rat_add(*s, base->re));
+  const auto b2 = half(canon_rat_sub(*s, base->re));
+  if (!a2 || !b2 || a2->sign() < 0 || b2->sign() < 0) return std::nullopt;
+  const auto a = detail::rational_nth_root(*a2, 2, 512);
+  const auto b_abs = detail::rational_nth_root(*b2, 2, 512);
+  if (!a || !b_abs) return std::nullopt;
+  Rational b;
+  if (!a->is_zero()) {
+    const auto denom = canon_rat_mul(Rational{2}, *a);
+    const auto candidate = canon_rat_div(base->im, denom);
+    if (!candidate) return std::nullopt;
+    b = *candidate;
+  } else {
+    if (!base->im.is_zero()) return std::nullopt;
+    b = *b_abs;   // principal: Im >= 0 when Re == 0
+  }
+  // Verify by squaring (guards sign/branch errors before publication).
+  if (canon_rat_sub(canon_rat_mul(*a, *a), canon_rat_mul(b, b)) != base->re) return std::nullopt;
+  if (canon_rat_mul(Rational{2}, canon_rat_mul(*a, b)) != base->im) return std::nullopt;
+  return make_gaussian(*a, b);
+}
+
+}  // namespace
+
 /**
  * @details Dobra recursivamente potências de base racional com expoente racional exato.
  * @param expr Expressão percorrida.
@@ -622,6 +949,8 @@ Expression fold_rational_powers(const Expression& expr) {
   Expression rebuilt = changed ? Expression(rebuild_node(expr, children, "fold_rational_powers"))
                                : expr;
   if (rebuilt.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(rebuilt) != 2) return rebuilt;
+  if (const auto sqrt_square = sqrt_of_square_fold(rebuilt)) return *sqrt_square;
+  if (const auto gauss_sqrt = gaussian_sqrt_fold(rebuilt)) return *gauss_sqrt;
   const auto base = detail::literal_rational_of(ast_arg_at(rebuilt, 0));
   const auto power = detail::literal_rational_of(ast_arg_at(rebuilt, 1));
   if (!base || !power) return rebuilt;

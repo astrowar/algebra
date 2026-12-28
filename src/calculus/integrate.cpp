@@ -3303,8 +3303,17 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
                                          const Assumptions& assumptions, Expression* parameter,
                                          bool* positive_flag) {
   const auto reciprocal = split_reciprocal(e, &assumptions);
-  if (!reciprocal) return false;
-  const Expression den = reciprocal->denominator;
+  Expression den;
+  if (reciprocal) {
+    den = reciprocal->denominator;
+  } else if (e.type() == identity_of(AlgebraicNodeType::Pow)) {
+    /* [FOLD-POW] Forma dobrada Pow(den, -1/2) (fold de Pow(Pow) em make_pow achatou
+     * Pow(Pow(den, 1/2), -1) -> Pow(den, -1/2)): tratar como recíproca de sqrt(den),
+     * restaurando a recusa tipada quadratic_rule_absent para 1/sqrt(a^2-x^2). */
+    const auto power = ast_arg_at(e, 1).try_rational();
+    const Rational minus_half{-1, 2};
+    if (power && *power == minus_half) den = make_pow(ast_arg_at(e, 0), canon_rat_expr(Rational{1, 2}));
+  }
   if (den.is_null()) return false;
 
   /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */

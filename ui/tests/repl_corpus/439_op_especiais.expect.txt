@@ -185,8 +185,8 @@ eval(2 / e)[exato] 2 * e^(-1)
 eval(2 ^ e)[exato] 2^e
 eval(2 + I)[exato] 2 + I
 eval(2 - I)[exato] 2 - I
-eval(2 * I)[exato] 2 * I
-eval(2 / I)[exato] -2 * I
+eval(2 * I)[exato] 0+2I
+eval(2 / I)[exato] 0-2I
 eval(2 ^ I)[exato] 2^I
 eval(2 + inf)[exato] +infinity
 eval(2 - inf)[exato] -infinity
@@ -325,8 +325,8 @@ eval(-2 / e)[exato] -2 * e^(-1)
 eval(-2 ^ e)[exato] -2^e
 eval(-2 + I)[exato] -2 + I
 eval(-2 - I)[exato] -2 - I
-eval(-2 * I)[exato] -2 * I
-eval(-2 / I)[exato] 2 * I
+eval(-2 * I)[exato] 0-2I
+eval(-2 / I)[exato] 0+2I
 eval(-2 ^ I)[exato] -2^I
 eval(-2 + inf)[exato] +infinity
 eval(-2 - inf)[exato] -infinity
@@ -367,12 +367,12 @@ eval(sqrt(3) + -1)[exato] 3^(1/2) - 1
 eval(sqrt(3) - -1)[exato] 3^(1/2) + 1
 eval(sqrt(3) * -1)[exato] -3^(1/2)
 eval(sqrt(3) / -1)[exato] -3^(1/2)
-eval(sqrt(3) ^ -1)[exato] (3^(1/2))^(-1)
+eval(sqrt(3) ^ -1)[exato] 3^(-1/2)
 eval(sqrt(3) + -2)[exato] 3^(1/2) - 2
 eval(sqrt(3) - -2)[exato] 3^(1/2) + 2
 eval(sqrt(3) * -2)[exato] -3^(1/2) * 2
 eval(sqrt(3) / -2)[exato] -3^(1/2) * 1/2
-eval(sqrt(3) ^ -2)[exato] 0.33
+eval(sqrt(3) ^ -2)[exato] 3^(-1)
 eval(sqrt(3) + sqrt(3))[exato] 2 * 3^(1/2)
 eval(sqrt(3) - sqrt(3))[exato] 0
 eval(sqrt(3) * sqrt(3))[exato] 3
@@ -396,7 +396,7 @@ eval(sqrt(3) ^ e)[exato] (3^(1/2))^e
 eval(sqrt(3) + I)[exato] 3^(1/2) + I
 eval(sqrt(3) - I)[exato] 3^(1/2) - I
 eval(sqrt(3) * I)[exato] 3^(1/2) * I
-eval(sqrt(3) / I)[exato] 3^(1/2) * I^(-1)
+eval(sqrt(3) / I)[exato] -3^(1/2) * I
 eval(sqrt(3) ^ I)[exato] (3^(1/2))^I
 eval(sqrt(3) + inf)[exato] +infinity
 eval(sqrt(3) - inf)[exato] -infinity
@@ -465,8 +465,8 @@ eval(999 / e)[exato] 999 * e^(-1)
 eval(999 ^ e)[exato] 999^e
 eval(999 + I)[exato] 999 + I
 eval(999 - I)[exato] 999 - I
-eval(999 * I)[exato] 999 * I
-eval(999 / I)[exato] -999 * I
+eval(999 * I)[exato] 0+999I
+eval(999 / I)[exato] 0-999I
 eval(999 ^ I)[exato] 999^I
 eval(999 + inf)[exato] +infinity
 eval(999 - inf)[exato] -infinity
@@ -640,8 +640,8 @@ eval(I / 1)[exato] I
 eval(I ^ 1)[exato] I
 eval(I + 2)[exato] I + 2
 eval(I - 2)[exato] I - 2
-eval(I * 2)[exato] I * 2
-eval(I / 2)[exato] I * 1/2
+eval(I * 2)[exato] 0+2I
+eval(I / 2)[exato] 0+1/2I
 eval(I ^ 2)[exato] -1
 eval(I + -1)[exato] I - 1
 eval(I - -1)[exato] I + 1
@@ -650,8 +650,8 @@ eval(I / -1)[exato] -I
 eval(I ^ -1)[exato] I^(-1)
 eval(I + -2)[exato] I - 2
 eval(I - -2)[exato] I + 2
-eval(I * -2)[exato] -I * 2
-eval(I / -2)[exato] -I * 1/2
+eval(I * -2)[exato] 0-2I
+eval(I / -2)[exato] 0-1/2I
 eval(I ^ -2)[exato] -1
 eval(I + sqrt(3))[exato] I + 3^(1/2)
 eval(I - sqrt(3))[exato] I - 3^(1/2)
@@ -660,9 +660,9 @@ eval(I / sqrt(3))[exato] I * 3^(-1/2)
 eval(I ^ sqrt(3))[exato] I^3^(1/2)
 eval(I + 999)[exato] I + 999
 eval(I - 999)[exato] I - 999
-eval(I * 999)[exato] I * 999
-eval(I / 999)[exato] I * 1/999
-eval(I ^ 999)[exato] I^999
+eval(I * 999)[exato] 0+999I
+eval(I / 999)[exato] 0+1/999I
+eval(I ^ 999)[exato] -I
 eval(I + pi)[exato] I + pi
 eval(I - pi)[exato] I - pi
 eval(I * pi)[exato] I * pi
@@ -746,7 +746,7 @@ eval(inf ^ e)[exato] pow(+infinity,e)
 eval(inf + I)[exato] add(+infinity,I)
 eval(inf - I)[exato] add(+infinity,mul(-1,I))
 eval(inf * I)[exato] mul(+infinity,I)
-eval(inf / I)[exato] mul(+infinity,pow(I,-1))
+eval(inf / I)[exato] mul(+infinity,mul(-1,I))
 eval(inf ^ I)[exato] pow(+infinity,I)
 eval(inf + inf)[exato] +infinity
 eval(inf - inf)[exato] indeterminate
@@ -816,7 +816,7 @@ eval(-inf ^ e)[exato] mul(-1,pow(+infinity,e))
 eval(-inf + I)[exato] -infinity + I
 eval(-inf - I)[exato] -infinity - I
 eval(-inf * I)[exato] -infinity * I
-eval(-inf / I)[exato] -infinity * I^(-1)
+eval(-inf / I)[exato] infinity * I
 eval(-inf ^ I)[exato] mul(-1,pow(+infinity,I))
 eval(-inf + inf)[exato] indeterminate
 eval(-inf - inf)[exato] -infinity
@@ -886,7 +886,7 @@ eval(oo ^ e)[exato] pow(+infinity,e)
 eval(oo + I)[exato] add(+infinity,I)
 eval(oo - I)[exato] add(+infinity,mul(-1,I))
 eval(oo * I)[exato] mul(+infinity,I)
-eval(oo / I)[exato] mul(+infinity,pow(I,-1))
+eval(oo / I)[exato] mul(+infinity,mul(-1,I))
 eval(oo ^ I)[exato] pow(+infinity,I)
 eval(oo + inf)[exato] +infinity
 eval(oo - inf)[exato] indeterminate
@@ -956,7 +956,7 @@ eval(-oo ^ e)[exato] mul(-1,pow(+infinity,e))
 eval(-oo + I)[exato] -infinity + I
 eval(-oo - I)[exato] -infinity - I
 eval(-oo * I)[exato] -infinity * I
-eval(-oo / I)[exato] -infinity * I^(-1)
+eval(-oo / I)[exato] infinity * I
 eval(-oo ^ I)[exato] mul(-1,pow(+infinity,I))
 eval(-oo + inf)[exato] indeterminate
 eval(-oo - inf)[exato] -infinity
@@ -1581,7 +1581,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e))
 x = 0[exato] 0
 y = I[exato] I
 z = x + y[exato] I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I))
+eval(erf(exp(-z/2)))[exato] erf(exp(0-1/2I))
 x = 0[exato] 0
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1617,7 +1617,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1/2))
 x = 1[exato] 1
 y = I[exato] I
 z = x + y[exato] 1 + I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1/2))
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2-1/2I))
 x = 1[exato] 1
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1653,7 +1653,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e - 1))
 x = 2[exato] 2
 y = I[exato] I
 z = x + y[exato] 2 + I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1))
+eval(erf(exp(-z/2)))[exato] erf(exp(-1-1/2I))
 x = 2[exato] 2
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1689,7 +1689,7 @@ eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * e + 1/2))
 x = -1[exato] -1
 y = I[exato] I
 z = x + y[exato] -1 + I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I + 1/2))
+eval(erf(exp(-z/2)))[exato] erf(exp(1/2-1/2I))
 x = -1[exato] -1
 y = inf[exato] +infinity
 z = x + y[exato] +infinity
@@ -1773,19 +1773,19 @@ eval(erf(exp(-z/2)))[exato] 1
 x = I[exato] I
 y = 0[exato] 0
 z = x + y[exato] I
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I))
+eval(erf(exp(-z/2)))[exato] erf(exp(0-1/2I))
 x = I[exato] I
 y = 1[exato] 1
 z = x + y[exato] I + 1
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1/2))
+eval(erf(exp(-z/2)))[exato] erf(exp(-1/2-1/2I))
 x = I[exato] I
 y = 2[exato] 2
 z = x + y[exato] I + 2
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I - 1))
+eval(erf(exp(-z/2)))[exato] erf(exp(-1-1/2I))
 x = I[exato] I
 y = -1[exato] -1
 z = x + y[exato] I - 1
-eval(erf(exp(-z/2)))[exato] erf(exp(-1/2 * I + 1/2))
+eval(erf(exp(-z/2)))[exato] erf(exp(1/2-1/2I))
 x = I[exato] I
 y = pi[exato] pi
 z = x + y[exato] I + pi
@@ -1895,10 +1895,10 @@ y = 2[exato] 2
 z = x*y[exato] 5
 eval(z)[exato] 5
 r = 3.3[exato] 33/10
-x = r*I[exato] 33/10 * I
+x = r*I[exato] 0+33/10I
 y = 2[exato] 2
-z = x*y[exato] 33/5 * I
-eval(z)[exato] 33/5 * I
+z = x*y[exato] 0+33/5I
+eval(z)[exato] 0+33/5I
 r = 0.25[exato] 1/4
 x = r*sin(pi/2)[exato] 1/4
 y = inf[exato] +infinity

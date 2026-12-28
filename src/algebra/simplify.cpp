@@ -21,6 +21,7 @@
 #include "algebra/simplify_detail.hpp"
 #include "internal/node_build.hpp"
 #include "internal/trig_identities.hpp"
+#include "internal/simplify_candidate.hpp"  // gaussian_literal_candidate: post-pass Q(i)
 #include "internal/special_values.hpp"  // [C-F20] special_value_rule: gammasimp de Gamma racional
 #include "internal/trace.hpp"
 #include "internal/small_sort.hpp"
@@ -956,6 +957,15 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
     if (ast_arg_at(result, 0).try_rational())
       if (const auto hit = special_value_rule(result); hit && *hit != result && !hit->is_null())
         result = *hit;
+  }
+  // Dobra gaussiana Q(i) como post-pass: exata e incondicional (mesma disciplina
+  // de denest/gamma acima). O criterio de custo de best_candidate rejeita
+  // empates -- Pow(I,-1) e Mul(-1,I) tem 3 nos cada, logo i^(-9007199254740993)
+  // ficava intacto mesmo com a candidata presente em candidate_forms; aqui a
+  // dobra e aplicada direto no no reconstruido (filhos ja simplificados).
+  // DEC-13 preservado: gaussian_literal_candidate devolve nullopt p/ 0^0 e 0^neg.
+  if (auto hit = gaussian_literal_candidate(result)) {
+    if (!hit->is_null() && *hit != result) result = *hit;
   }
   return result;
 }

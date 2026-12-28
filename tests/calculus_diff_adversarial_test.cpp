@@ -644,14 +644,14 @@ void suite_das_hyperbolic() {
 void suite_das_inverse() {
   group("das_inverse_functions");
   const Expression darcsin = dx(parse_expression("arcsin(x)"));
-  check(format(darcsin) == "pow(pow(add(1,mul(-1,pow(x,2))),1/2),-1)",
-        "§8 inverse: D(arcsin x)=1/√(1−x²) pinado (InvSqrtSigned +1)");
+  check(format(darcsin) == "pow(add(1,mul(-1,pow(x,2))),-1/2)",
+        "§8 inverse: D(arcsin x)=1/√(1−x²) pinado (InvSqrtSigned +1; [POW-TOWER] make_pow dobra ((1−x²)^(1/2))^-1 -> (1−x²)^(-1/2), mesmo valor)");
   numeric_witness("D(arcsin(x))", darcsin,
                  [](double t) { return 1.0 / std::sqrt(1.0 - t * t); },
                  [](double t) { return std::fabs(t) < 1.0; });   // domínio |x|<1
   const Expression darccos = dx(parse_expression("arccos(x)"));
-  check(format(darccos) == "mul(-1,pow(pow(add(1,mul(-1,pow(x,2))),1/2),-1))",
-        "§8 inverse: D(arccos x)=−1/√(1−x²) (sinal NEGATIVO conferido)");
+  check(format(darccos) == "mul(-1,pow(add(1,mul(-1,pow(x,2))),-1/2))",
+        "§8 inverse: D(arccos x)=−1/√(1−x²) (sinal NEGATIVO conferido; [POW-TOWER] dobra de torre como em arcsin)");
   numeric_witness("D(arccos(x))", darccos,
                  [](double t) { return -1.0 / std::sqrt(1.0 - t * t); },
                  [](double t) { return std::fabs(t) < 1.0; });

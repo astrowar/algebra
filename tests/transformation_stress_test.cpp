@@ -642,9 +642,8 @@ void tstress_hypotheses() {
     const IntegrationResult r = ig("sqrt(x^2)");
     check(!r.resolved() && r.status == IntegrationStatus::Unevaluated,
           "H-ok-06 int sqrt(x^2): recusa honesta — NÃO dobra p/ x²/2 sem positive(x)");
-    check(expr_equal(simplify(ex("sqrt(x^2)")), ex("sqrt(x^2)")),
-          "H-ok-06b simplify(sqrt(x^2)) permanece intacto sem hipótese (nem mesmo positive(x) "
-          "dobra — ver [TODO-HIP-01])");
+    check(expr_equal(simplify(ex("sqrt(x^2)")), abs(Xv)),
+          "H-ok-06b simplify(sqrt(x^2)) -> Abs(x) (raiz principal; dobra para x só sob positive)");
   }
 
   // ---- BUG-HIP (pins de caracterização VERDES): premissas SILENCIOSAS ----

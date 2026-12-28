@@ -342,6 +342,94 @@ int symmath_suite_gaussian_foundation() {
     check(!trig.im.trustworthy(), "[R6b] integrando trigonométrico fora da fatia racional: ausência");
   }
 
+  group("simplify_gaussiano_literal_qi");
+  {
+    // Literal gaussiano como Add/Mul de termos racionais e I (forma do REPL).
+    auto gauss = [](long long re, long long im) {
+      if (im == 0) return number(re);
+      if (im == 1) return make_add({number(re), imaginary_unit()});
+      return make_add({number(re), make_mul({number(im), imaginary_unit()})});
+    };
+    // Pow de literal gaussiano (conjugado p/ expoente -1; binario p/ demais).
+    check(simplify(make_pow(gauss(3, 4), number(-1))) ==
+              complex_number(rational(3, 25), rational(-4, 25)),
+          "simplify((3+4i)^(-1)) = (3-4i)/25 por conjugado");
+    check(simplify(make_pow(gauss(3, 4), number(2))) ==
+              complex_number(number(-7), number(24)),
+          "simplify((3+4i)^2) = -7+24i");
+    check(simplify(make_pow(complex_number(number(3), number(4)), number(-1))) ==
+              complex_number(rational(3, 25), rational(-4, 25)),
+          "simplify(Complex(3,4)^(-1)) = (3-4i)/25");
+    check(simplify(make_pow(gauss(3, 4), number(0))) == number(1),
+          "simplify((3+4i)^0) = 1 (base nao-nula)");
+    // Ciclo de i, inclusive expoente negativo.
+    check(simplify(make_pow(imaginary_unit(), number(4))) == number(1), "simplify(i^4) = 1");
+    check(simplify(make_pow(imaginary_unit(), number(5))) == imaginary_unit(), "simplify(i^5) = i");
+    check(simplify(make_pow(imaginary_unit(), number(3))) ==
+              make_mul({number(-1), imaginary_unit()}), "simplify(i^3) = -i");
+    check(simplify(make_pow(imaginary_unit(), number(-1))) ==
+              make_mul({number(-1), imaginary_unit()}), "simplify(i^(-1)) = -i");
+    check(simplify(make_pow(imaginary_unit(), number(7))) ==
+              make_mul({number(-1), imaginary_unit()}), "simplify(i^7) = -i");
+    // Mul de literais gaussianos e divisao como Mul(a, Pow(b,-1)).
+    check(simplify(make_mul({gauss(3, 4), gauss(3, -4)})) == number(25),
+          "simplify((3+4i)*(3-4i)) = 25");
+    check(simplify(make_mul({gauss(1, 1), gauss(1, -1)})) == number(2),
+          "simplify((1+i)*(1-i)) = 2");
+    check(simplify(make_mul({gauss(3, 4), make_pow(gauss(1, -2), number(-1))})) ==
+              complex_number(number(-1), number(2)),
+          "simplify((3+4i)/(1-2i)) = -1+2i (racionalizacao)");
+    check(simplify(make_pow(make_mul({gauss(3, 4), make_pow(gauss(1, -2), number(-1))}),
+                            number(-2))) ==
+              complex_number(rational(-3, 25), rational(4, 25)),
+          "simplify(((3+4i)/(1-2i))^(-2)) = (-3+4i)/25");
+    // Composicao de recíprocas: cada Pow(-2) dobra antes do Add.
+    check(simplify(make_pow(gauss(1, 1), number(-2))) ==
+              complex_number(number(0), rational(-1, 2)),
+          "simplify((1+i)^(-2)) = -i/2");
+    check(simplify(make_add({make_pow(gauss(1, 1), number(-2)),
+                             make_mul({number(-1), make_pow(gauss(1, -1), number(-2))})})) ==
+              make_mul({number(-1), imaginary_unit()}),
+          "simplify((1+i)^(-2)-(1-i)^(-2)) = -i");
+    // Partes racionais (nao so inteiras).
+    check(simplify(make_pow(make_add({rational(1, 2),
+                                      make_mul({rational(1, 3), imaginary_unit()})}),
+                            number(2))) ==
+              complex_number(rational(5, 36), rational(1, 3)),
+          "simplify((1/2+1/3 i)^2) = 5/36+1/3 i");
+    // Traps 2^64 / 2^53 / 2^63: (1+i)^128 = 2^64; expoente de i reduzido mod 4
+    // sobre o Integer bruto, sem long long/double/interacao.
+    const Integer two64 = Integer::from_decimal("18446744073709551616");
+    check(simplify(make_mul({make_pow(gauss(1, 1), number(-127)), number(two64)})) ==
+              complex_number(number(1), number(1)),
+          "simplify((1+i)^(-127)*2^64) = 1+i");
+    const Integer huge53 = Integer::from_decimal("9007199254740993");  // 2^53+1
+    check(simplify(make_pow(imaginary_unit(), number(huge53))) == imaginary_unit(),
+          "simplify(i^(2^53+1)) = i (mod 4 sem double)");
+    check(simplify(make_pow(imaginary_unit(), number(-huge53))) ==
+              make_mul({number(-1), imaginary_unit()}),
+          "simplify(i^-(2^53+1)) = -i");
+    const Integer huge63 = Integer::from_decimal("9223372036854775809");  // 2^63+1
+    check(simplify(make_pow(imaginary_unit(), number(huge63))) == imaginary_unit(),
+          "simplify(i^(2^63+1)) = i (Integer mod 4, alem de long long)");
+    check(simplify(make_pow(imaginary_unit(), number(-huge63))) ==
+              make_mul({number(-1), imaginary_unit()}),
+          "simplify(i^-(2^63+1)) = -i");
+    // DEC-13 / divisao por zero gaussiano: intacto, sem inf/NaN.
+    check(simplify(make_pow(number(0), number(0))) == make_pow(number(0), number(0)),
+          "simplify(0^0) intacto (DEC-13)");
+    check(simplify(make_pow(complex_number(number(0), number(0)), number(-1))) ==
+              make_pow(number(0), number(-1)),
+          "simplify((0+0i)^(-1)) intacto como 0^(-1)");
+    const std::string div_zero =
+        format(simplify(make_mul({gauss(3, 4), make_pow(complex_number(number(0), number(0)), number(-1))})));
+    check(div_zero.find("pow(0,-1)") != std::string::npos,
+          "simplify((3+4i)/(0+0i)) mantem pow(0,-1), sem inf/NaN");
+    // Expoente simbolico: nao dobra (base vira Complex, expoente preservado).
+    check_dump(simplify(make_pow(gauss(3, 4), symbol("x"))), "pow(3+4I,x)",
+               "simplify((3+4i)^x) intacto (expoente simbolico)");
+  }
+
   return report("gaussian_foundation");
 }
 

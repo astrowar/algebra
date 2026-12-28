@@ -49,9 +49,15 @@ SeriesData asymptotic_series(const Expression& expression, const Expression& var
     const std::size_t n = ast_arg_count(e);
     for (std::size_t i = 0; i < n; ++i) rebuilt.push_back(flatten_towers(ast_arg_at(e, i)));
     if (e.type() == identity_of(AlgebraicNodeType::Pow) && n == 2) {
-      if (const auto outer = rebuilt.back().try_rational())
-        if (const auto tower = canon_tower_read(make_pow(rebuilt.front(), rebuilt.back()), *outer))
+      if (const auto outer = rebuilt.back().try_rational()) {
+        // Leitura via rebuild(), NAO make_pow(): make_pow agora dobra torres
+        // (b^m)^n na construcao, logo o candidato lido ja viria achatado e
+        // canon_tower_read nao veria torre (regressao medido em
+        // asymptotic_series(exp(1/x)): (u^-1)^-1 nao virava u).
+        const Expression candidate = rebuild(e.type(), rebuilt);
+        if (const auto tower = canon_tower_read(candidate, *outer))
           return make_pow(tower->first, canon_rat_expr(tower->second));
+      }
     }
     return e.type() == identity_of(FunctionalNodeType::Fn) ? make_fn(e.fn_kind(), rebuilt) : rebuild(e.type(), rebuilt);
   };

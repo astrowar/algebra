@@ -48,8 +48,11 @@ struct OdeRange {
 // [L-ODE-NUM/BDF1] `BDF1` entra DEPOIS de `RK3`: Euler implícito (BDF de ordem 1), passo fixo,
 // resolvido por Newton com Jacobiana por diferenças finitas (sem Jacobiana analítica). O `BDF`
 // genérico (multistep de ordem > 1) segue SEM corpo e devolve ausência estruturada.
+// [L-ODE-NUM/BDF2] `BDF2` entra DEPOIS de `BDF1`: BDF de ordem 2, dois passos, passo fixo,
+// resolvido por Newton com Jacobiana por diferenças finitas; o primeiro passo é um passo
+// BDF1 e os seguintes usam a fórmula de dois passos. O `BDF` genérico segue SEM corpo.
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1 };
+                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2 };
 
 /**
  * @details Devolve o nome diagnóstico do método de EDO.

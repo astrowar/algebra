@@ -63,6 +63,165 @@ std::optional<Expression> expand_binomial_add_pow(const Expression& base, const 
  *  (iii) base literal racional positiva com expoente Add: 2^(a+b) = 2^a·2^b.
  * Fora dessas formas: nullopt (o chamador segue para binomial/forma intacta).
  */
+// --- Rationalização de Pow(Add, -n) em P + Q*sqrt(d) -------------------------
+// Bounded: n em 1..64 (teto do binômio), expansão de Pow(Add, n) só é
+// aceita quando colapsa em P + Q*sqrt(d) com P, Q racionais e d
+// quadrado-livre racional positivo; senão nullopt (sem palpite) e o
+// chamador cai na recíproca da expansão (C-F07). Só chamada na entrada
+// pública de expand() (Pow no topo, ou filhos diretos de um Add no topo).
+bool squarefree_decomp_integer_ll(long long n, long long& square_part, long long& kernel) {
+  if (n <= 0 || n > 100'000'000LL) return false;
+  square_part = 1;
+  kernel = 1;
+  long long rest = n;
+  for (long long d = 2; d * d <= rest; ++d) {
+    int exponent = 0;
+    while (rest % d == 0) { rest /= d; ++exponent; }
+    if (exponent % 2 != 0) kernel *= d;
+    for (int i = 0; i < exponent / 2; ++i) square_part *= d;
+  }
+  if (rest > 1) kernel *= rest;
+  return true;
+}
+
+bool squarefree_decomp_rational(const Rational& value, Rational& square_part, Rational& kernel) {
+  if (value.sign() <= 0 || !value.numerator().fits_long_long() ||
+      !value.denominator().fits_long_long())
+    return false;
+  long long sn = 0, kn = 0, sd = 0, kd = 0;
+  if (!squarefree_decomp_integer_ll(value.numerator().to_long_long(), sn, kn) ||
+      !squarefree_decomp_integer_ll(value.denominator().to_long_long(), sd, kd))
+    return false;
+  square_part = Rational(sn, sd);
+  kernel = Rational(kn, kd);
+  return true;
+}
+
+std::optional<Rational> rational_pow_ll(const Rational& base, long long exponent) {
+  if (exponent < 0 || exponent > 64) return std::nullopt;
+  Rational acc{1};
+  for (long long i = 0; i < exponent; ++i) acc = canon_rat_mul(acc, base);
+  return acc;
+}
+
+// Pow(racional, m/2) ou Pow(racional, inteiro) como coeff * sqrt(d), d quadrado-livre.
+bool parse_radical_pow_term(const Expression& factor, Rational& coeff, Rational& d) {
+  if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
+    return false;
+  const auto base = ast_arg_at(factor, 0).try_rational();
+  const auto exponent = ast_arg_at(factor, 1).try_rational();
+  if (!base || !exponent) return false;
+  if (exponent->is_integer()) {
+    if (!exponent->numerator().fits_long_long()) return false;
+    const auto value = rational_pow_ll(*base, exponent->numerator().to_long_long());
+    if (!value) return false;
+    coeff = *value;
+    d = Rational{1};
+    return true;
+  }
+  if (exponent->denominator() != Integer{2} || !exponent->numerator().fits_long_long())
+    return false;
+  const long long m = exponent->numerator().to_long_long();
+  if (m < 0 || m > 128 || base->sign() <= 0) return false;
+  Rational s, kernel;
+  if (!squarefree_decomp_rational(*base, s, kernel)) return false;
+  const auto power_part = rational_pow_ll(*base, m / 2);
+  if (!power_part) return false;
+  coeff = (m % 2 != 0) ? canon_rat_mul(*power_part, s) : *power_part;
+  d = (m % 2 != 0) ? kernel : Rational{1};
+  return true;
+}
+
+// Um termo expandido como coeff * sqrt(d) (d == 1: termo racional).
+bool parse_expanded_radical_term(const Expression& term, Rational& coeff, Rational& d) {
+  if (const auto value = term.try_rational()) {
+    coeff = *value;
+    d = Rational{1};
+    return true;
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Pow)) return parse_radical_pow_term(term, coeff, d);
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+  std::vector<Expression> factors;
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+  coeff = Rational{1};
+  d = Rational{1};
+  bool saw_radical = false;
+  for (const Expression& factor : factors) {
+    if (const auto value = factor.try_rational()) {
+      coeff = canon_rat_mul(coeff, *value);
+      continue;
+    }
+    Rational factor_coeff, factor_d;
+    if (!parse_radical_pow_term(factor, factor_coeff, factor_d)) return false;
+    if (factor_d != Rational{1}) {
+      if (saw_radical) return false;
+      saw_radical = true;
+      d = factor_d;
+    }
+    coeff = canon_rat_mul(coeff, factor_coeff);
+  }
+  return true;
+}
+
+bool collect_two_term_radical(const Expression& expanded, Rational& p, Rational& q, Rational& d) {
+  std::vector<Expression> terms;
+  if (expanded.type() == identity_of(AlgebraicNodeType::Add))
+    canon_flatten(expanded, identity_of(AlgebraicNodeType::Add), terms);
+  else
+    terms.push_back(expanded);
+  p = Rational{};
+  q = Rational{};
+  d = Rational{1};
+  bool have_d = false;
+  for (const Expression& term : terms) {
+    Rational coeff, term_d;
+    if (!parse_expanded_radical_term(term, coeff, term_d)) return false;
+    if (term_d == Rational{1}) {
+      p = canon_rat_add(p, coeff);
+    } else if (!have_d) {
+      have_d = true;
+      d = term_d;
+      q = coeff;
+    } else if (term_d == d) {
+      q = canon_rat_add(q, coeff);
+    } else {
+      return false;   // segundo radical distinto: fora da forma P + Q*sqrt(d)
+    }
+  }
+  if (!have_d) q = Rational{};
+  return true;
+}
+
+std::optional<Expression> rationalize_negative_add_pow(const Expression& base,
+                                                       const Expression& exponent,
+                                                       const Assumptions& assumptions) {
+  const auto n = exponent.try_rational();
+  if (!n || !n->is_integer() || !n->is_negative() || !n->numerator().fits_long_long())
+    return std::nullopt;
+  const long long count = -n->numerator().to_long_long();
+  if (count < 1 || count > 64) return std::nullopt;
+  if (base.type() != identity_of(AlgebraicNodeType::Add)) return std::nullopt;
+  const Expression expanded = expand(make_pow(base, number(count)), assumptions);
+  if (expanded.is_null()) return std::nullopt;
+  Rational p, q, d;
+  if (!collect_two_term_radical(expanded, p, q, d)) return std::nullopt;
+  if (q.is_zero()) {
+    if (p.is_zero()) return std::nullopt;
+    const auto reciprocal = canon_rat_div(Rational{1}, p);
+    return reciprocal ? std::optional<Expression>{canon_rat_expr(*reciprocal)} : std::nullopt;
+  }
+  const Rational denom = canon_rat_sub(canon_rat_mul(p, p), canon_rat_mul(d, canon_rat_mul(q, q)));
+  if (denom.is_zero()) return std::nullopt;
+  const auto inv_denom = canon_rat_div(Rational{1}, denom);
+  if (!inv_denom) return std::nullopt;
+  const Expression sqrt_d = make_pow(canon_rat_expr(d), rational(1, 2));
+  const Expression radical_term = make_mul({canon_rat_expr(canon_rat_neg(q)), sqrt_d});
+  const Expression numerator = p.is_zero() ? radical_term
+                                           : make_add({canon_rat_expr(p), radical_term});
+  if (denom == Rational{1}) return expand(numerator, assumptions);
+  return expand(make_mul({canon_rat_expr(*inv_denom), numerator}), assumptions);
+}
+
 // Caso (i) da família: recíproca de binômio. Só na ENTRADA pública de expand()
 // — dentro de differentiate/hessian expandir Pow(Add,-n) destrói a estrutura
 // que rational_reduce combina por base comum (medido: hessiana 641→1238 B).
@@ -71,6 +230,8 @@ std::optional<Expression> expand_power_base_add_reciprocal(const Expression& bas
                                                        const Assumptions& assumptions) {
   if (const auto n = exponent.try_rational(); n && n->is_integer() && n->is_negative() &&
       base.type() == identity_of(AlgebraicNodeType::Add)) {
+    if (const auto rationalized = rationalize_negative_add_pow(base, exponent, assumptions))
+      return rationalized;
     const Expression expanded = expand(make_pow(base, canon_rat_expr(canon_rat_neg(*n))), assumptions);
     return expanded.is_null() ? std::nullopt : std::optional<Expression>{make_pow(expanded, number(-1))};
   }
@@ -571,6 +732,41 @@ Expression expand(const Expression& expression, const Assumptions& assumptions) 
     if (const auto power_base = expand_power_base(ast_arg_at(expression, 0),
                                                    ast_arg_at(expression, 1), assumptions))
       return *power_base;
+  }
+  // [C-F07, preservado] Rationalização só na entrada pública: filhos diretos
+  // de um Add no topo (a soma de conjugados) — nunca em recursões de
+  // expand_children (depth > 0), que preservam Pow(Add,-n) embutido.
+  if (outermost && expression.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expression) >= 2) {
+    std::vector<Expression> rebuilt;
+    rebuilt.reserve(ast_arg_count(expression));
+    bool changed = false;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      const Expression child = ast_arg_at(expression, i);
+      Expression replacement = child;
+      if (child.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(child) == 2)
+        if (const auto rationalized =
+                rationalize_negative_add_pow(ast_arg_at(child, 0), ast_arg_at(child, 1), assumptions))
+          replacement = *rationalized;
+      changed = changed || replacement != child;
+      rebuilt.push_back(replacement);
+    }
+    if (changed) {
+      // Rationalized children are already Adds (P + Q*sqrt(d)): flatten
+      // them (and expand the remaining children) so the like terms
+      // combine — expand() alone leaves duplicate P / Q terms uncombined.
+      std::vector<Expression> flat;
+      for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+        const Expression& child = rebuilt[i];
+        const bool was_rationalized = child != ast_arg_at(expression, i);
+        const Expression expanded_child = was_rationalized ? child : expand(child, assumptions);
+        if (expanded_child.type() == identity_of(AlgebraicNodeType::Add))
+          for (std::size_t j = 0; j < ast_arg_count(expanded_child); ++j)
+            flat.push_back(ast_arg_at(expanded_child, j));
+        else
+          flat.push_back(expanded_child);
+      }
+      return calc_detail::fold_exact(make_add(flat));
+    }
   }
   const auto normalized = ef::normalize(expression, assumptions);
   if (normalized) {

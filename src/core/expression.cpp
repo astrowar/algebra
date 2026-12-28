@@ -925,6 +925,58 @@ Expression make_add(const std::vector<Expression>& terms) { return build_add(ter
 Expression make_mul(const std::vector<Expression>& factors) { return build_mul(factors); }
 
 Expression make_pow(const Expression& base, const Expression& exponent) {
+  // [POW-TOWER] Dobra de construcao de (b^m)^n para b^(m*n), espelhando as guardas
+  // que simplify ja usa: fold_pow (arith_fold.cpp) e tower_self_pow_rule
+  // (integrate.cpp) fundem SOMENTE com expoente externo INTEIRO (produto iterado,
+  // sem cruzar cortes de ramo do log principal). Expoente externo fracionario
+  // exigiria positividade declarada (nested_power_rule, trigonometric.cpp),
+  // canal que make_pow nao tem — fica aninhado, como antes. DEC-13/DEC-09:
+  // produto combinado 0 (m==0 ou n==0) e base interna literal 0 com expoente
+  // nao positivo ficam aninhados (0^0-related); bases estendidas tambem.
+  if (!base.is_null() && !exponent.is_null() &&
+      base.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(base) == 2u) {
+    const auto inner_exp = ast_arg_at(base, 1).try_rational();
+    const auto outer_exp = exponent.try_rational();
+    if (inner_exp && outer_exp && outer_exp->is_integer() && !inner_exp->is_zero() &&
+        !outer_exp->is_zero()) {
+      const Expression inner_base = ast_arg_at(base, 0);
+      const auto zero_base = inner_base.try_rational();
+      const bool zero_base_bad = zero_base && zero_base->is_zero() &&
+                                 (inner_exp->sign() <= 0 || outer_exp->sign() <= 0);
+      if (!zero_base_bad && !is_extended(inner_base)) {
+        auto rational_expr = [](const Rational& value) {
+          return value.is_integer() ? number(value.numerator())
+                                    : rational(value.numerator(), value.denominator());
+        };
+        // Ambos inteiros sobre base racional: avalia sequencialmente (interno,
+        // depois externo) em vez de b^(m*n) — preserva o comportamento de
+        // ramo/polo da sequencia e fecha (2^-1)^-1 -> 2, (2^3)^2 -> 64.
+        // Tetos iguais aos de num_detail::exact_power (num_detail.cpp).
+        auto exact_integer_power = [](const Rational& b, const Rational& e) -> std::optional<Rational> {
+          if (!e.is_integer() || !e.numerator().fits_long_long()) return std::nullopt;
+          const long long exp_ll = e.numerator().to_long_long();
+          if (exp_ll == 0 || exp_ll > 64 || exp_ll < -64) return std::nullopt;
+          if (b.numerator().bit_length() > 4096 || b.denominator().bit_length() > 4096)
+            return std::nullopt;
+          if (b.is_zero() && exp_ll < 0) return std::nullopt;
+          const unsigned magnitude = static_cast<unsigned>(exp_ll < 0 ? -exp_ll : exp_ll);
+          const Integer num = b.numerator().pow(magnitude);
+          const Integer den = b.denominator().pow(magnitude);
+          return exp_ll < 0 ? Rational(den, num) : Rational(num, den);
+        };
+        if (inner_exp->is_integer() && zero_base) {
+          if (const auto inner_value = exact_integer_power(*zero_base, *inner_exp))
+            if (const auto outer_value = exact_integer_power(*inner_value, *outer_exp))
+              return rational_expr(*outer_value);
+        }
+        const Rational combined(inner_exp->numerator() * outer_exp->numerator(),
+                                inner_exp->denominator() * outer_exp->denominator());
+        if (combined.is_one()) return inner_base;  // (b^(1/n))^n == b, n inteiro (zero guardado acima)
+        // Recursao por make_pow: base interna Pow fundida por sua vez.
+        return make_pow(inner_base, rational_expr(combined));
+      }
+    }
+  }
   const Expression operands[] = {base, exponent};
   return build_nary(identity_of(AlgebraicNodeType::Pow), FnKind::None, operands, 2, "pow");
 }
