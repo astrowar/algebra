@@ -946,6 +946,42 @@ SYMMATH_API StokesTheoremGraphResult stokes_theorem_graph(
     const Expression& x0, const Expression& x1, const Expression& y0,
     const Expression& y1, const Expression& parameter);
 
+// --- L-COV residual: Stokes num paraboloides z = x^2+y^2 sobre um disco ---
+// Mesma regiao do gauss_theorem_paraboloid, agora para Stokes: superficie
+// X(r,theta) = (r*cos(theta), r*sin(theta), r^2), r in [0,R], theta in
+// [0,2*pi], com elemento X_r x X_theta por derivadas formais (sem normal
+// pre-assumida: X_r x X_theta = (-2*r^2*cos(theta), -2*r^2*sin(theta), r)).
+// Integral de superficie de (curl F).(X_r x X_theta) vs circulacao de F no
+// circulo de fronteira r=R, z=R^2, CCW visto de cima, via line_integral_3d.
+// verified=true SOMENTE quando ambas as rotas fecham E equivalent(expand)
+// prova a igualdade exata. R racional > 0.
+struct StokesTheoremParaboloidResult {
+  std::vector<Expression> curl_value;  // curl F (3 componentes)
+  Expression surface_integral;         // proi (curl F).(X_r x X_theta) dr dtheta
+  Expression boundary_integral;        // poi F.dr no circulo r=R, z=R^2, CCW
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Verifica Stokes sobre o paraboloides z=x^2+y^2 por duas rotas independentes:
+ * integral de superficie via X_r x X_theta e circulacao no circulo de fronteira.
+ * @param field List de 3 componentes (polinomiais) em (x, y, z)
+ * @param x primeira variavel do campo
+ * @param y segunda variavel do campo
+ * @param z terceira variavel do campo
+ * @param radius raio racional positivo do disco/circulo
+ * @param r_var variavel radial da parametrizacao (distinta de x, y, z, theta, parameter)
+ * @param theta_var variavel angular da parametrizacao
+ * @param parameter variavel do parametro do circulo de fronteira
+ * @return curl, integral de superficie e integral de fronteira, com verified somente sob prova exata.
+ */
+SYMMATH_API StokesTheoremParaboloidResult stokes_theorem_paraboloid(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& radius, const Expression& r_var,
+    const Expression& theta_var, const Expression& parameter);
+
 // --- L-COV residual: Lagrange nao-linear por Newton no sistema KKT ---
 // Newton (double, maximo 50 iteracoes, eliminacao gaussiana com pivoteo
 // parcial) sobre F=(fx-lam*gx, fy-lam*gy, g-c) com gradientes/Hessianas

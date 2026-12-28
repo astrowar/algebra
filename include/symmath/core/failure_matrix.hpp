@@ -594,6 +594,13 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "gauss_theorem_paraboloid"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_needs_three_components",
      "gauss_theorem_paraboloid"},
+    // --- calculus/vector_ops: L-COV residual (Stokes num paraboloides) ---
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_variable_null",
+     "stokes_theorem_paraboloid"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_radius_not_positive",
+     "stokes_theorem_paraboloid"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_needs_three_components",
+     "stokes_theorem_paraboloid"},
 };
 
 /**

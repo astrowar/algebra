@@ -1,6 +1,6 @@
 # Q-11 checklist — helpers de um único enumerador sem o enumerador no nome
 
-**Data da geração:** 2026-12-27 (branch `v2`, HEAD no início do lote Q-10/Q-11). **Lote feito neste passe:** 11 renames em 7 arquivos (marcados `Feito` na Tabela A: `arith_fold`, `trigonometric`, `integ_detail`, `integ_radical`, `integrate`, `limit_detail`, `engine/rules`), cada arquivo com build + ctest dos alvos afetados. Restam 141 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Próximo lote (C-G01/Q-11):** 15 renames em 10 arquivos (`complex`, `expand`, `rational`, `simplify`, `simplify_detail`, `continuity`, `diff_detail`, `finite_sum`, `integ_closure`, `limit`), cada arquivo com build + ctest dos alvos afetados. Restam 126 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27):** 53 renames em 15 arquivos (`core/node_invariants`, `engine/rules`, `inequalities/analysis`, `inequalities/inequality_solve`, `algebra/arith_fold`, `algebra/structural`, `algebra/trigonometric`, `calculus/calc_detail`, `calculus/integ_trigpow`, `calculus/series_extensions`, `calculus/sum_product`, `calculus/series`, `calculus/integ_detail`, `calculus/integrate`, `calculus/limit_detail`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (único arquivo no repo, definição na linha citada, primeiro parâmetro `Expression`) foram renomeados neste lote — nomes também presentes em outros TUs/headers internos e linhas defasadas (`integrate.cpp` 65–68) ficaram residuais. Restam 73 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27, Euler-metamórfico/Q-11):** 24 renames em 11 arquivos (`calculus/integrate`, `internal/poly_canon`, `linalg/eigen`, `numeric/sum`, `solver/trig_solve`, `solver/solve_detail`, `internal/special_values`, `algebra/structural`, `algebra/arith_fold`, `numeric/ode`, `solver/ode_special`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (nome em um único arquivo no repo, sem declaração em header interno) foram renomeados — nomes compartilhados via headers internos e os arquivos `solver/ode_exact.cpp`/`solver/ode_classify.cpp` (em trabalho paralelo de generalização Euler) ficaram residuais. Restam 49 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27, L-COV/Q-11):** 15 renames em 5 arquivos (`numeric/num_detail`, `numeric/roots`, `solver/ode_classify`, `solver/ode_exact`, `solver/solve`), cada arquivo com build + ctest dos alvos afetados; só helpers em exatamente um arquivo em `src`/`include`/`tests`, primeiro parâmetro `Expression` e novo nome sem colisão foram renomeados — helpers compartilhados via headers internos, `run` (método genérico) e `publish_domain_condition` (primeiro parâmetro `Assumptions*`) ficaram residuais. Restam 34 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Auditoria Q-11 (2026-12-28):** 0 renames novos — auditoria dos 34 `Pendente` restantes encontrou 18 já renomeados em `277e1c1a` (marcados `Feito` abaixo, com a linha atual da definição) e 16 irredutíveis (14 compartilhados via header interno, mais `run` genérico e `publish_domain_condition` com primeiro parâmetro `Assumptions*` — marcados `Irredutível` com o motivo na Tabela A). Restam 0 pendentes na Tabela A: 136 `Feito` + 16 `Irredutível` (Tabelas B/C/D intactas).
+**Data da geração:** 2026-12-27 (branch `v2`, HEAD no início do lote Q-10/Q-11). **Lote feito neste passe:** 11 renames em 7 arquivos (marcados `Feito` na Tabela A: `arith_fold`, `trigonometric`, `integ_detail`, `integ_radical`, `integrate`, `limit_detail`, `engine/rules`), cada arquivo com build + ctest dos alvos afetados. Restam 141 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Próximo lote (C-G01/Q-11):** 15 renames em 10 arquivos (`complex`, `expand`, `rational`, `simplify`, `simplify_detail`, `continuity`, `diff_detail`, `finite_sum`, `integ_closure`, `limit`), cada arquivo com build + ctest dos alvos afetados. Restam 126 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27):** 53 renames em 15 arquivos (`core/node_invariants`, `engine/rules`, `inequalities/analysis`, `inequalities/inequality_solve`, `algebra/arith_fold`, `algebra/structural`, `algebra/trigonometric`, `calculus/calc_detail`, `calculus/integ_trigpow`, `calculus/series_extensions`, `calculus/sum_product`, `calculus/series`, `calculus/integ_detail`, `calculus/integrate`, `calculus/limit_detail`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (único arquivo no repo, definição na linha citada, primeiro parâmetro `Expression`) foram renomeados neste lote — nomes também presentes em outros TUs/headers internos e linhas defasadas (`integrate.cpp` 65–68) ficaram residuais. Restam 73 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27, Euler-metamórfico/Q-11):** 24 renames em 11 arquivos (`calculus/integrate`, `internal/poly_canon`, `linalg/eigen`, `numeric/sum`, `solver/trig_solve`, `solver/solve_detail`, `internal/special_values`, `algebra/structural`, `algebra/arith_fold`, `numeric/ode`, `solver/ode_special`), cada arquivo com build + ctest dos alvos afetados; só helpers file-local (nome em um único arquivo no repo, sem declaração em header interno) foram renomeados — nomes compartilhados via headers internos e os arquivos `solver/ode_exact.cpp`/`solver/ode_classify.cpp` (em trabalho paralelo de generalização Euler) ficaram residuais. Restam 49 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Lote seguinte (2026-12-27, L-COV/Q-11):** 15 renames em 5 arquivos (`numeric/num_detail`, `numeric/roots`, `solver/ode_classify`, `solver/ode_exact`, `solver/solve`), cada arquivo com build + ctest dos alvos afetados; só helpers em exatamente um arquivo em `src`/`include`/`tests`, primeiro parâmetro `Expression` e novo nome sem colisão foram renomeados — helpers compartilhados via headers internos, `run` (método genérico) e `publish_domain_condition` (primeiro parâmetro `Assumptions*`) ficaram residuais. Restam 34 pendentes na Tabela A (+ Tabelas B/C/D, abaixo). **Auditoria Q-11 (2026-12-28):** 0 renames novos — auditoria dos 34 `Pendente` restantes encontrou 18 já renomeados em `277e1c1a` (marcados `Feito` abaixo, com a linha atual da definição) e 16 irredutíveis (14 compartilhados via header interno, mais `run` genérico e `publish_domain_condition` com primeiro parâmetro `Assumptions*` — marcados `Irredutível` com o motivo na Tabela A). Restam 0 pendentes na Tabela A: 136 `Feito` + 16 `Irredutível` (Tabelas B/C/D intactas). **Auditoria Q-11 B/C/D (2026-12-28):** 3 renames novos, só na Tabela C (`subst_radicals` → `subst_pow_radicals`, `subst_radical_base` → `subst_radical_pow_base` em `src/calculus/integ_radical.cpp` e `nonzero_minus_one_declared` → `nonzero_minus_one_add_declared` em `src/calculus/sum_product.cpp`; cada arquivo com build + ctest `math_calculus`/`integration_campaign`), com linha de definição verificada no código vivo e demais entradas julgadas caso a caso: Tabela B 0 `Feito` + 16 `Irredutível` (API pública congelada) + 0 já feito; Tabela C 3 `Feito` + 32 `Irredutível` + 0 já feito; Tabela D 0 `Feito` + 19 `Irredutível` (API pública congelada) + 0 já feito. Tabela A intacta neste passe: 136 `Feito` + 16 `Irredutível` + 0 `Pendente`.
 **Origem:** `docs/ENUM_SWITCH_INVENTORY.md` regra 2 e pendência 3 (~150 restantes; 10 renames já feitos, listados abaixo).
 **Escopo:** `src/**/*.cpp` + `src/**/*.hpp` (headers internos). Não é editado à mão o conteúdo da tabela A — regenerar com o método abaixo antes de renomear lotes novos; marcar `Status` ao renomear.
 
@@ -185,90 +185,90 @@ Padrão a seguir: inserir o token do enumerador (minúsculo) junto ao nome, pres
 | 151 | `src/solver/trig_solve.cpp:680` | `read_symbolic_linear` | Algebraic::Add | `read_symbolic_add_linear` | Feito |
 | 152 | `src/solver/trig_solve.cpp:746` | `collect_factors` | Algebraic::Mul | `collect_mul_factors` | Feito |
 
-## Tabela B — nome declarado em `include/` (não é lote de helper)
+## Tabela B — nome declarado em `include/` (não é lote de helper) — 16 `Irredutível` (API pública congelada), 0 `Feito`, 0 já feito
 
-| Arquivo:linha | Atual | Enumerador |
-|---|---|---|
-| `src/algebra/expand.cpp:558` | `expand` | Algebraic::Pow |
-| `src/algebra/parity.cpp:137` | `parity_assumption` | Functional::Fn |
-| `src/algebra/polynomial.cpp:717` | `terms_list` | Algebraic::Add |
-| `src/calculus/series_extensions.cpp:310` | `series_convergence` | Atomic::Symbol |
-| `src/calculus/sum_product.cpp:1217` | `is_binomial` | Functional::Fn |
-| `src/calculus/sum_product.cpp:1720` | `evaluate_product` | Atomic::Symbol |
-| `src/core/expression.cpp:954` | `expression_head` | Numeric::Rational |
-| `src/core/nodes.cpp:50` | `is_held` | Evaluation::Hold |
-| `src/core/nodes.cpp:159` | `is_custom_function` | Functional::Fn |
-| `src/core/nodes.cpp:277` | `logic_op_of` | Logic::LogicalOp |
-| `src/core/nodes.cpp:478` | `root_of` | Algebraic::RootOf |
-| `src/core/nodes.cpp:485` | `is_root_object` | Algebraic::RootOf |
-| `src/inequalities/transformations.cpp:256` | `normalize_linear` | Atomic::Symbol |
-| `src/linalg/eigen.cpp:1088` | `characteristic_polynomial` | Atomic::Symbol |
-| `src/solver/algebraic.cpp:134` | `algebraic_from_expression` | Algebraic::Pow |
-| `src/solver/solve.cpp:2757` | `solve_one` | Atomic::Symbol |
+| Arquivo:linha | Atual | Enumerador | Status |
+|---|---|---|---|
+| `src/algebra/expand.cpp:558` | `expand` | Algebraic::Pow | Irredutível — API pública congelada (declarado em `include/symmath/algebra/expand.hpp:38`; checklist não autoriza renome de header/API) |
+| `src/algebra/parity.cpp:137` | `parity_assumption` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/algebra/parity.hpp:61`; checklist não autoriza renome de header/API) |
+| `src/algebra/polynomial.cpp:717` | `terms_list` | Algebraic::Add | Irredutível — API pública congelada (declarado em `include/symmath/algebra/polynomial.hpp:102`; checklist não autoriza renome de header/API) |
+| `src/calculus/series_extensions.cpp:310` | `series_convergence` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/calculus/series.hpp:259`; checklist não autoriza renome de header/API) |
+| `src/calculus/sum_product.cpp:1418` | `is_binomial` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/calculus/sum_product.hpp:193`; checklist não autoriza renome de header/API) |
+| `src/calculus/sum_product.cpp:1921` | `evaluate_product` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/calculus/sum_product.hpp:307`; checklist não autoriza renome de header/API) |
+| `src/core/expression.cpp:956` | `expression_head` | Numeric::Rational | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:1163`; checklist não autoriza renome de header/API) |
+| `src/core/nodes.cpp:50` | `is_held` | Evaluation::Hold | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:856`; checklist não autoriza renome de header/API) |
+| `src/core/nodes.cpp:159` | `is_custom_function` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:935`; checklist não autoriza renome de header/API) |
+| `src/core/nodes.cpp:277` | `logic_op_of` | Logic::LogicalOp | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:703`; checklist não autoriza renome de header/API) |
+| `src/core/nodes.cpp:478` | `root_of` | Algebraic::RootOf | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:1025`) e nome já carrega `root_of` |
+| `src/core/nodes.cpp:485` | `is_root_object` | Algebraic::RootOf | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:1031`; checklist não autoriza renome de header/API) |
+| `src/inequalities/transformations.cpp:256` | `normalize_linear` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/inequalities/transformations.hpp:113`; checklist não autoriza renome de header/API) |
+| `src/linalg/eigen.cpp:1088` | `characteristic_polynomial` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/linalg/eigen.hpp:82`); há ainda definição homônima distinta em `src/solver/ode_exact.cpp:1835` |
+| `src/solver/algebraic.cpp:134` | `algebraic_from_expression` | Algebraic::Pow | Irredutível — API pública congelada (declarado em `include/symmath/solver/algebraic.hpp:141`; checklist não autoriza renome de header/API) |
+| `src/solver/solve.cpp:2803` | `solve_one` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/solver/solve.hpp:241`; checklist não autoriza renome de header/API) |
 
-## Tabela C — menção única sem guarda no primeiro parâmetro (julgar caso a caso)
+## Tabela C — menção única sem guarda no primeiro parâmetro (julgar caso a caso) — 3 `Feito`, 32 `Irredutível`, 0 já feito
 
-| Arquivo:linha | Atual | Enumerador |
-|---|---|---|
-| `src/algebra/arith_fold.cpp:442` | `local_identity_fold` | Atomic::Constant |
-| `src/algebra/groebner.cpp:522` | `parse_pow` | Numeric::Rational |
-| `src/algebra/structural.cpp:264` | `replace_children` | Algebraic::Mul |
-| `src/calculus/diff_detail.cpp:127` | `sum_terms` | Numeric::Rational |
-| `src/calculus/diff_detail.cpp:166` | `diff_product` | Numeric::Rational |
-| `src/calculus/integ_radical.cpp:107` | `subst_radicals` | Algebraic::Pow |
-| `src/calculus/integ_radical.cpp:290` | `subst_radical_base` | Algebraic::Pow |
-| `src/calculus/integrate.cpp:1793` | `ibp_alone_row` | Algebraic::Pow |
-| `src/calculus/integrate.cpp:3406` | `abs_wrapped_log_args` | Functional::Fn |
-| `src/calculus/integrate.cpp:5543` | `laplace_verified_by_integral` | Atomic::Symbol |
-| `src/calculus/limit_detail.cpp:997` | `squeeze_exp_principal` | Algebraic::Add |
-| `src/calculus/limit_detail.cpp:1454` | `finite_limit` | Functional::Fn |
-| `src/calculus/limit_detail.cpp:2599` | `infinite_limit` | Functional::Fn |
-| `src/calculus/sum_product.cpp:328` | `nonzero_minus_one_declared` | Algebraic::Add |
-| `src/core/expression.cpp:806` | `make_number_node` | Numeric::Rational |
-| `src/core/format.cpp:883` | `try_format_nonzero_inequality` | Atomic::Symbol |
-| `src/core/nodes.cpp:222` | `make_logical_op` | Logic::LogicalOp |
-| `src/inequalities/inequality_solve.cpp:459` | `inequality_solve_extended_boundary` | Algebraic::Mul |
-| `src/internal/poly_canon.cpp:1419` | `rat_of_pow` | Numeric::Rational |
-| `src/internal/trig_identities.cpp:169` | `trig_id_rewrite` | Functional::Fn |
-| `src/linalg/eigen.cpp:1067` | `shc097_binder_collides` | Atomic::Symbol |
-| `src/linalg/solve.cpp:271` | `is_linear_unknowns` | Atomic::Symbol |
-| `src/numeric/ode.cpp:121` | `coupled_shape` | Atomic::Symbol |
-| `src/numeric/optimize.cpp:54` | `subst_points` | Atomic::Symbol |
-| `src/solver/cardano_detail.cpp:408` | `append_imaginary_pair` | Numeric::Rational |
-| `src/solver/ode_classify.cpp:239` | `ode_classify_expand_from_base` | Atomic::Symbol |
-| `src/solver/ode_classify.cpp:300` | `ode_classify_expand_deriv_node` | Algebraic::Add |
-| `src/solver/ode_classify.cpp:1176` | `ode_classify_peel_first_order_chain` | Atomic::Symbol |
-| `src/solver/solve.cpp:77` | `valid_unknowns` | Atomic::Symbol |
-| `src/solver/solve.cpp:926` | `radical_rhs_set` | Algebraic::Pow |
-| `src/solver/solve.cpp:1923` | `exp_sum_route` | Algebraic::Add |
-| `src/solver/solve.cpp:2171` | `verified_partial_roots` | Atomic::Constant |
-| `src/solver/solve_detail.cpp:110` | `conjugate_pair` | Numeric::Rational |
-| `src/solver/solve_detail.cpp:404` | `divide_by` | Numeric::Rational |
-| `src/solver/trig_solve.cpp:938` | `trig_nested_zero_folder` | Functional::Fn |
+| Arquivo:linha | Atual | Enumerador | Status |
+|---|---|---|---|
+| `src/algebra/arith_fold.cpp:442` | `local_identity_fold` | Atomic::Constant | Irredutível — primeiro parâmetro `FnKind`, não `Expression`; `Atomic::Constant` é só uma de várias branches (Log/Exp/ArcTan) |
+| `src/algebra/groebner.cpp:522` | `parse_pow` | Numeric::Rational | Irredutível — primeiro parâmetro `Ctx&`, não `Expression`; `Numeric::Rational` é só o gate de expoente; homônimo lambda distinto em `src/calculus/integrate.cpp:3750` |
+| `src/algebra/structural.cpp:264` | `replace_children` | Algebraic::Mul | Irredutível — walker genérico para todo tipo de nó; `Algebraic::Mul` só no pós-passo `mul_pattern_replace` |
+| `src/calculus/diff_detail.cpp:127` | `sum_terms` | Numeric::Rational | Irredutível — primeiro parâmetro `vector<Expression>`; função homônima distinta em `tests/ode_classify_test.cpp:532`; `Numeric::Rational` só filtra zero |
+| `src/calculus/diff_detail.cpp:166` | `diff_product` | Numeric::Rational | Irredutível — primeiro parâmetro `vector<Expression>`; `Numeric::Rational` só é early-out de fator zero |
+| `src/calculus/integ_radical.cpp:107` | `subst_pow_radicals` | Algebraic::Pow | Feito — `subst_radicals` → `subst_pow_radicals` (definição e call sites em arquivo único; `Algebraic::Pow` é o único caso especial após a recursão) |
+| `src/calculus/integ_radical.cpp:290` | `subst_radical_pow_base` | Algebraic::Pow | Feito — `subst_radical_base` → `subst_radical_pow_base` (definição e call sites em arquivo único; `Algebraic::Pow` é o único caso especial após a recursão) |
+| `src/calculus/integrate.cpp:1826` | `ibp_alone_row` | Algebraic::Pow | Irredutível — `Algebraic::Pow` só desembrulha o seed para o `Fn` interno; a rota é de funções (log/arco), não de potência |
+| `src/calculus/integrate.cpp:3486` | `abs_wrapped_log_args` | Functional::Fn | Irredutível — nome já carrega `log` (`FnKind::Log`); `Functional::Fn` é só o gate do Log |
+| `src/calculus/integrate.cpp:12405` | `laplace_verified_by_integral` | Atomic::Symbol | Irredutível — `Atomic::Symbol` só no lambda de coleta de símbolos livres; a verificação é por integral |
+| `src/calculus/limit_detail.cpp:997` | `squeeze_exp_principal` | Algebraic::Add | Irredutível — `Algebraic::Add` só achata o numerador; o núcleo é a extração do termo exp |
+| `src/calculus/limit_detail.cpp:1454` | `finite_limit` | Functional::Fn | Irredutível — compartilhado via header interno (`limit_detail.hpp:75`; consumidor `limit.cpp:115`) |
+| `src/calculus/limit_detail.cpp:2607` | `infinite_limit` | Functional::Fn | Irredutível — compartilhado via header interno (`limit_detail.hpp:117`; consumidor `limit.cpp`) |
+| `src/calculus/sum_product.cpp:334` | `nonzero_minus_one_add_declared` | Algebraic::Add | Feito — `nonzero_minus_one_declared` → `nonzero_minus_one_add_declared` (definição e call sites em arquivo único; busca a hipótese em forma `Algebraic::Add`) |
+| `src/core/expression.cpp:808` | `make_number_node` | Numeric::Rational | Irredutível — fábrica; primeiro parâmetro `long long`, não `Expression` |
+| `src/core/format.cpp:887` | `try_format_nonzero_inequality` | Atomic::Symbol | Irredutível — primeiro parâmetro `Assumption`; `Atomic::Symbol` é exclusão (retorna false), não guard |
+| `src/core/nodes.cpp:222` | `make_logical_op` | Logic::LogicalOp | Irredutível — fábrica (primeiro parâmetro `RelationKind`) e nome já carrega `logical` |
+| `src/inequalities/inequality_solve.cpp:459` | `inequality_solve_extended_boundary` | Algebraic::Mul | Irredutível — primeiro parâmetro `InequalityConstraint`; `Algebraic::Mul` só no lambda `neg_infinity_bound` |
+| `src/internal/poly_canon.cpp:1419` | `rat_of_pow` | Numeric::Rational | Irredutível — nome já carrega `rat`/`pow`; `Numeric::Rational` é só o gate de expoente inteiro |
+| `src/internal/trig_identities.cpp:169` | `trig_id_rewrite` | Functional::Fn | Irredutível — compartilhado via header interno (`trig_identities.hpp:39`) |
+| `src/linalg/eigen.cpp:1067` | `shc097_binder_collides` | Atomic::Symbol | Irredutível — primeiro parâmetro `Matrix`; `Atomic::Symbol` só inspeciona heads na varredura de colisão de binder |
+| `src/linalg/solve.cpp:271` | `is_linear_unknowns` | Atomic::Symbol | Irredutível — primeiro parâmetro `vector<Expression>`, não `Expression` (critério usado nas Tabelas A) |
+| `src/numeric/ode.cpp:123` | `coupled_shape` | Atomic::Symbol | Irredutível — primeiro parâmetro `OdeSystem`; `Atomic::Symbol` é só o gate de variável/desconhecidas |
+| `src/numeric/optimize.cpp:60` | `subst_points` | Atomic::Symbol | Irredutível — `Atomic::Symbol` só filtra as vars antes do `substitute()` genérico |
+| `src/solver/cardano_detail.cpp:408` | `append_imaginary_pair` | Numeric::Rational | Irredutível — primeiro parâmetro `vector<Expression>&`; `Numeric::Rational` só nega o imaginário condicionalmente |
+| `src/solver/ode_classify.cpp:240` | `ode_classify_expand_from_base` | Atomic::Symbol | Irredutível — `Atomic::Symbol` é só o gate terminal (núcleo igual ao dependente); o núcleo é a expansão de Leibniz |
+| `src/solver/ode_classify.cpp:301` | `ode_classify_expand_deriv_node` | Algebraic::Add | Irredutível — `Algebraic::Add` é só um ramo (distributividade); a função também delega para `expand_from_base` |
+| `src/solver/ode_classify.cpp:1344` | `ode_classify_peel_first_order_chain` | Atomic::Symbol | Irredutível — `Atomic::Symbol` é só o gate terminal da cadeia de derivadas |
+| `src/solver/solve.cpp:77` | `valid_unknowns` | Atomic::Symbol | Irredutível — primeiro parâmetro `vector<Expression>`, não `Expression` (critério usado nas Tabelas A) |
+| `src/solver/solve.cpp:927` | `radical_rhs_set` | Algebraic::Pow | Irredutível — `Algebraic::Pow` só em um ramo (rhs Pow de mesmo expoente); o núcleo é `read_pure_root_pow_case` e o nome já diz radical |
+| `src/solver/solve.cpp:1958` | `exp_sum_route` | Algebraic::Add | Irredutível — `Algebraic::Add` só achata o lhs; o nome `exp_sum` já carrega a soma e o núcleo é `exp(A)+exp(-A)` |
+| `src/solver/solve.cpp:2206` | `verified_partial_roots` | Atomic::Constant | Irredutível — `Atomic::Constant` só no lambda de coleta de candidatos |
+| `src/solver/solve_detail.cpp:110` | `conjugate_pair` | Numeric::Rational | Irredutível — `Numeric::Rational` só nega o imaginário condicionalmente; a função constrói o par conjugado genérico |
+| `src/solver/solve_detail.cpp:404` | `divide_by` | Numeric::Rational | Irredutível — `Numeric::Rational` é só atalho; a divisão genérica fica no fallback |
+| `src/solver/trig_solve.cpp:938` | `trig_nested_zero_folder` | Functional::Fn | Irredutível — nome `trig` já carrega a família `Fn` (Sin/Cos/Tan); `Functional::Fn` é só o gate do inner |
 
-## Tabela D — menção única sem guarda, nome público
+## Tabela D — menção única sem guarda, nome público — 19 `Irredutível` (API pública congelada), 0 `Feito`, 0 já feito
 
-| Arquivo:linha | Atual | Enumerador |
-|---|---|---|
-| `src/algebra/expand.cpp:1168` | `expand_log` | Functional::Fn |
-| `src/algebra/groebner.cpp:1232` | `eliminate` | Atomic::Symbol |
-| `src/algebra/groebner.cpp:1772` | `groebner_solve_system` | Atomic::Symbol |
-| `src/calculus/continuity.cpp:208` | `residue` | Numeric::Extended |
-| `src/calculus/differentiate.cpp:236` | `derivative_orders` | Numeric::Rational |
-| `src/calculus/differentiate.cpp:261` | `try_derivative_orders` | Numeric::Rational |
-| `src/calculus/differentiate.cpp:306` | `mixed_partial_of` | Calculus::Derivative |
-| `src/calculus/finite_sum.cpp:197` | `finite_sum` | Atomic::Symbol |
-| `src/calculus/integrate.cpp:5611` | `laplace_transform` | Algebraic::Add |
-| `src/calculus/limit.cpp:181` | `limit` | Atomic::Symbol |
-| `src/calculus/series.cpp:903` | `integrate_series` | Algebraic::Add |
-| `src/calculus/series.cpp:946` | `differentiate_series` | Algebraic::Add |
-| `src/calculus/series.cpp:1436` | `series_sum` | Atomic::Symbol |
-| `src/core/equivalence.cpp:277` | `compare_values` | Numeric::Rational |
-| `src/core/expression.cpp:909` | `number` | Numeric::Rational |
-| `src/core/nodes.cpp:151` | `custom_function` | Functional::Fn |
-| `src/inequalities/inequality.cpp:140` | `system_from_expression` | Structural::List |
-| `src/inequalities/transformations.cpp:460` | `absolute_value_expansion` | Functional::Fn |
-| `src/solver/numeric.cpp:196` | `definite_integral` | Numeric::Approximate |
+| Arquivo:linha | Atual | Enumerador | Status |
+|---|---|---|---|
+| `src/algebra/expand.cpp:1168` | `expand_log` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/algebra/expand.hpp:131`) |
+| `src/algebra/groebner.cpp:1232` | `eliminate` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/algebra/groebner.hpp:203`) |
+| `src/algebra/groebner.cpp:1772` | `groebner_solve_system` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/algebra/groebner.hpp:243`) |
+| `src/calculus/continuity.cpp:209` | `residue` | Numeric::Extended | Irredutível — API pública congelada (declarado em `include/symmath/calculus/continuity.hpp:112`) |
+| `src/calculus/differentiate.cpp:236` | `derivative_orders` | Numeric::Rational | Irredutível — API pública congelada (declarado em `include/symmath/calculus/differentiate.hpp:182`) |
+| `src/calculus/differentiate.cpp:261` | `try_derivative_orders` | Numeric::Rational | Irredutível — API pública congelada (declarado em `include/symmath/calculus/differentiate.hpp:192`) |
+| `src/calculus/differentiate.cpp:306` | `mixed_partial_of` | Calculus::Derivative | Irredutível — API pública congelada (declarado em `include/symmath/calculus/differentiate.hpp:213`) |
+| `src/calculus/finite_sum.cpp:205` | `finite_sum` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/calculus/finite_sum.hpp:57`) |
+| `src/calculus/integrate.cpp:12473` | `laplace_transform` | Algebraic::Add | Irredutível — API pública congelada (declarado em `include/symmath/calculus/integrate.hpp:444`) |
+| `src/calculus/limit.cpp:181` | `limit` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/calculus/limit.hpp:129`) |
+| `src/calculus/series.cpp:925` | `integrate_series` | Algebraic::Add | Irredutível — API pública congelada (declarado em `include/symmath/calculus/series.hpp:99`) |
+| `src/calculus/series.cpp:968` | `differentiate_series` | Algebraic::Add | Irredutível — API pública congelada (declarado em `include/symmath/calculus/series.hpp:108`) |
+| `src/calculus/series.cpp:1498` | `series_sum` | Atomic::Symbol | Irredutível — API pública congelada (declarado em `include/symmath/calculus/series.hpp:176`) |
+| `src/core/equivalence.cpp:277` | `compare_values` | Numeric::Rational | Irredutível — API pública congelada (declarado em `include/symmath/core/equivalence.hpp:77`) |
+| `src/core/expression.cpp:911` | `number` | Numeric::Rational | Irredutível — API pública congelada (sobre carga `Integer` declarada em `include/symmath/core/expression.hpp:783`; há também a sobrecarga `long long` em `:771`) |
+| `src/core/nodes.cpp:151` | `custom_function` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/core/expression.hpp:923`) |
+| `src/inequalities/inequality.cpp:140` | `system_from_expression` | Structural::List | Irredutível — API pública congelada (declarado em `include/symmath/inequalities/inequality.hpp:150`) |
+| `src/inequalities/transformations.cpp:460` | `absolute_value_expansion` | Functional::Fn | Irredutível — API pública congelada (declarado em `include/symmath/inequalities/transformations.hpp:170`) |
+| `src/solver/numeric.cpp:196` | `definite_integral` | Numeric::Approximate | Irredutível — API pública congelada (declarado em `include/symmath/solver/numeric.hpp:71`) |
 
 ## Regras do lote
 

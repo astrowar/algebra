@@ -3400,6 +3400,120 @@ StokesTheoremGraphResult stokes_theorem_graph(const Expression& field, const Exp
   return result;
 }
 
+// --- L-COV residual: Stokes num paraboloides z = x^2+y^2 ----------------
+// Superficie X(r,theta) = (r*cos, r*sin, r^2) por X_r x X_theta via
+// derivadas formais (sem normal pre-assumida) vs circulacao no circulo
+// r=R, z=R^2 CCW via line_integral_3d. Mesma disciplina de
+// stokes_theorem_graph/gauss_theorem_paraboloid: recusas InvalidArgument
+// nomeadas para variaveis nulas/repetidas, campo sem 3 componentes e R
+// nao-racional/nao-positivo; integracao que nao fecha propaga o canal
+// tipado (NotSupported), nunca valor palpitado.
+StokesTheoremParaboloidResult stokes_theorem_paraboloid(const Expression& field,
+                                                        const Expression& x,
+                                                        const Expression& y,
+                                                        const Expression& z,
+                                                        const Expression& radius,
+                                                        const Expression& r_var,
+                                                        const Expression& theta_var,
+                                                        const Expression& parameter) {
+  StokesTheoremParaboloidResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || r_var.is_null() || theta_var.is_null() ||
+      parameter.is_null() || expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) ||
+      expr_equal(x, r_var) || expr_equal(x, theta_var) || expr_equal(x, parameter) ||
+      expr_equal(y, r_var) || expr_equal(y, theta_var) || expr_equal(y, parameter) ||
+      expr_equal(z, r_var) || expr_equal(z, theta_var) || expr_equal(z, parameter) ||
+      expr_equal(r_var, theta_var) || expr_equal(r_var, parameter) ||
+      expr_equal(theta_var, parameter)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_paraboloid_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_paraboloid_needs_three_components";
+    return result;
+  }
+  const auto radius_value = radius.try_rational();
+  if (!radius_value || radius_value->sign() <= 0) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_paraboloid_radius_not_positive";
+    return result;
+  }
+  const VectorFieldOutcome curl_out = curl(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!curl_out.ok()) {
+    result.failure = curl_out.failure;
+    result.reason = curl_out.reason;
+    return result;
+  }
+  result.curl_value = curl_out.value;
+  const Expression cos_theta = make_fn(FnKind::Cos, {theta_var});
+  const Expression sin_theta = make_fn(FnKind::Sin, {theta_var});
+  const Expression two_pi = make_mul({number(2), constant("pi")});
+  const auto cross_component = [](const Expression& a, const Expression& b,
+                                  const Expression& c, const Expression& d) {
+    return make_add({make_mul({a, b}), make_mul({number(-1), c, d})});
+  };
+  const auto cross_of = [&](const std::vector<Expression>& first,
+                            const std::vector<Expression>& second) {
+    return std::vector<Expression>{
+        cross_component(first[1], second[2], first[2], second[1]),
+        cross_component(first[2], second[0], first[0], second[2]),
+        cross_component(first[0], second[1], first[1], second[0])};
+  };
+  const auto partials = [&](const std::vector<Expression>& surface, const Expression& var,
+                            std::vector<Expression>& out) {
+    for (const Expression& component : surface) {
+      const DiffComponentOutcome d = diff_component(component, DiffVar{var, number(1)});
+      if (d.value.is_null()) return false;
+      out.push_back(d.value);
+    }
+    return true;
+  };
+  // Superficie: X(r,theta) = (r*cos, r*sin, r^2); X_r x X_theta por
+  // derivadas formais (componente z = r > 0: orientacao compatavel com a
+  // fronteira CCW vista de cima, sem normal pre-assumida).
+  const std::vector<Expression> surface{
+      make_mul({r_var, cos_theta}), make_mul({r_var, sin_theta}), make_pow(r_var, number(2))};
+  std::vector<Expression> d_r, d_theta;
+  if (!partials(surface, r_var, d_r) || !partials(surface, theta_var, d_theta)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross = cross_of(d_r, d_theta);
+  const std::vector<Replacement> on_surface{{x, surface[0]}, {y, surface[1]}, {z, surface[2]}};
+  Expression surface_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression curl_on = substitute(result.curl_value[i], on_surface);
+    if (curl_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({curl_on, cross[i]});
+    surface_integrand = surface_integrand.is_null() ? term : make_add({surface_integrand, term});
+  }
+  const IntegrationResult surface_integral = integrate_iterated(
+      surface_integrand,
+      std::vector<IteratedRange>{{theta_var, number(0), two_pi}, {r_var, number(0), radius}});
+  if (surface_integral.failure != FailureKind::None || surface_integral.value.is_null()) {
+    result.failure = surface_integral.failure;
+    return result;
+  }
+  result.surface_integral = surface_integral.value;
+  // Fronteira: circulo r=R, z=R^2, CCW visto de cima.
+  const Expression boundary = list({make_mul({radius, make_fn(FnKind::Cos, {parameter})}),
+                                    make_mul({radius, make_fn(FnKind::Sin, {parameter})}),
+                                    make_pow(radius, number(2))});
+  const IntegrationResult boundary_integral = line_integral_3d(
+      field, boundary, x, y, z, parameter, number(0), two_pi);
+  if (boundary_integral.failure != FailureKind::None || boundary_integral.value.is_null()) {
+    result.failure = boundary_integral.failure;
+    return result;
+  }
+  result.boundary_integral = boundary_integral.value;
+  result.verified = equivalent(expand(result.surface_integral), expand(result.boundary_integral));
+  return result;
+}
+
 namespace {
 
 std::optional<double> rational_to_double(const Rational& value) {

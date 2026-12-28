@@ -705,6 +705,114 @@ static int symmath_suite_calculus_sum_product() {
           "C-F15: P_5(1) = 1 (pin de borda)");
   });
 
+  scenario("laguerre_generalizado_c_f15", [] {
+    // Laguerre generalizado L_n^(alpha), n=0..4, alpha in {0,1,1/2,2}.
+    // Tabela independente (coeficientes baixo->alto): soma explicita
+    // L_n^(alpha)(x) = sum_{k=0..n} (-1)^k C(n+alpha, n-k) x^k/k! (rota (a), Q exato);
+    // re-checada abaixo pelas rotas (b) EDO e (c) derivada, nao pela recorrencia.
+    const std::vector<std::pair<long long, long long>> alphas{{0, 1}, {1, 1}, {1, 2}, {2, 1}};
+    const std::vector<std::vector<std::vector<std::pair<long long, long long>>>> coeffs = {
+        {{{1, 1}}, {{1, 1}, {-1, 1}}, {{1, 1}, {-2, 1}, {1, 2}}, {{1, 1}, {-3, 1}, {3, 2}, {-1, 6}},
+         {{1, 1}, {-4, 1}, {3, 1}, {-2, 3}, {1, 24}}},
+        {{{1, 1}}, {{2, 1}, {-1, 1}}, {{3, 1}, {-3, 1}, {1, 2}}, {{4, 1}, {-6, 1}, {2, 1}, {-1, 6}},
+         {{5, 1}, {-10, 1}, {5, 1}, {-5, 6}, {1, 24}}},
+        {{{1, 1}}, {{3, 2}, {-1, 1}}, {{15, 8}, {-5, 2}, {1, 2}}, {{35, 16}, {-35, 8}, {7, 4}, {-1, 6}},
+         {{315, 128}, {-105, 16}, {63, 16}, {-3, 4}, {1, 24}}},
+        {{{1, 1}}, {{3, 1}, {-1, 1}}, {{6, 1}, {-4, 1}, {1, 2}}, {{10, 1}, {-10, 1}, {5, 2}, {-1, 6}},
+         {{15, 1}, {-20, 1}, {15, 2}, {-1, 1}, {1, 24}}},
+    };
+    const auto expected = [](const std::vector<std::pair<long long, long long>>& cs) {
+      std::vector<Expression> terms;
+      for (std::size_t i = 0; i < cs.size(); ++i) {
+        if (cs[i].first == 0) continue;
+        if (i == 0)
+          terms.push_back(rational(cs[i].first, cs[i].second));
+        else
+          terms.push_back(make_mul({rational(cs[i].first, cs[i].second),
+                                    pow(X(), number(static_cast<long long>(i)))}));
+      }
+      return terms.size() == 1 ? terms[0] : make_add(terms);
+    };
+    for (std::size_t a = 0; a < alphas.size(); ++a) {
+      for (long long n = 0; n <= 4; ++n) {
+        const Rational alpha(alphas[a].first, alphas[a].second);
+        check(ok(laguerre_l_alpha(n, alpha, X())) &&
+                  equivalent(value_of(laguerre_l_alpha(n, alpha, X())),
+                             expected(coeffs[a][static_cast<std::size_t>(n)])),
+              "C-F15: L_" + std::to_string(n) + "^(alpha=" + std::to_string(alphas[a].first) + "/" +
+                  std::to_string(alphas[a].second) + ") pin (soma explicita)");
+      }
+    }
+    // alpha = 0 reduz exatamente a laguerre_l.
+    for (long long n = 0; n <= 4; ++n) {
+      check(ok(laguerre_l_alpha(n, Rational(0), X())) &&
+                equivalent(value_of(laguerre_l_alpha(n, Rational(0), X())), value_of(laguerre_l(n, X()))),
+            "C-F15: L_" + std::to_string(n) + "^(0) == laguerre_l(" + std::to_string(n) + ")");
+    }
+    // Faces Expression (alpha e n literais) dobram para a face Rational/long long.
+    check(ok(laguerre_l_alpha(4, rational(1, 2), X())) &&
+              equivalent(value_of(laguerre_l_alpha(4, rational(1, 2), X())),
+                         value_of(laguerre_l_alpha(4, Rational(1, 2), X()))) &&
+              ok(laguerre_l_alpha(number(3), rational(1, 2), X())) &&
+              equivalent(value_of(laguerre_l_alpha(number(3), rational(1, 2), X())),
+                         value_of(laguerre_l_alpha(3, rational(1, 2), X()))),
+          "C-F15: faces Expression laguerre_l_alpha dobram para a face Rational");
+    // Rota (c): d/dx L_n^(alpha) = -L_{n-1}^(alpha+1), para todo pin com n >= 1.
+    const std::vector<std::pair<long long, long long>> alphas_plus_one{{1, 1}, {2, 1}, {3, 2}, {3, 1}};
+    for (std::size_t a = 0; a < alphas.size(); ++a) {
+      for (long long n = 1; n <= 4; ++n) {
+        const Rational alpha(alphas[a].first, alphas[a].second);
+        const Rational alpha_plus_one(alphas_plus_one[a].first, alphas_plus_one[a].second);
+        check(ok(laguerre_l_alpha(n, alpha, X())) && ok(laguerre_l_alpha(n - 1, alpha_plus_one, X())) &&
+                  equivalent(differentiate(value_of(laguerre_l_alpha(n, alpha, X())), X()),
+                             make_mul({number(-1),
+                                       value_of(laguerre_l_alpha(n - 1, alpha_plus_one, X()))})),
+              "C-F15: d/dx L_" + std::to_string(n) + "^(alpha=" + std::to_string(alphas[a].first) + "/" +
+                  std::to_string(alphas[a].second) + ") = -L_" + std::to_string(n - 1) +
+                  "^(alpha+1)");
+      }
+    }
+    // Rota (b): x*y'' + (alpha+1-x)*y' + n*y = 0 por diferenciacao, para todo pin.
+    for (std::size_t a = 0; a < alphas.size(); ++a) {
+      for (long long n = 0; n <= 4; ++n) {
+        const Rational alpha(alphas[a].first, alphas[a].second);
+        const Expression y = value_of(laguerre_l_alpha(n, alpha, X()));
+        const Expression y1 = differentiate(y, X());
+        const Expression y2 = differentiate(y1, X());
+        const Expression residual = make_add({
+            make_mul({X(), y2}),
+            make_mul({make_add({rational(alphas[a].first + alphas[a].second, alphas[a].second),
+                                make_mul({number(-1), X()})}),
+                      y1}),
+            make_mul({number(n), y})});
+        check(ok(laguerre_l_alpha(n, alpha, X())) && equivalent(expand(residual), number(0)),
+              "C-F15: EDO L_" + std::to_string(n) + "^(alpha=" + std::to_string(alphas[a].first) + "/" +
+                  std::to_string(alphas[a].second) + ")");
+      }
+    }
+    // alpha negativo / nao-racional: recusa nomeada InvalidArgument, sem valor.
+    check(!ok(laguerre_l_alpha(2, Rational(-1, 2), X())) &&
+              error_of(laguerre_l_alpha(2, Rational(-1, 2), X())).kind == FailureKind::InvalidArgument &&
+              !ok(laguerre_l_alpha(2, rational(-1, 1), X())) &&
+              error_of(laguerre_l_alpha(2, rational(-1, 1), X())).kind == FailureKind::InvalidArgument,
+          "C-F15: laguerre_l_alpha alpha negativo => InvalidArgument");
+    check(!ok(laguerre_l_alpha(2, symbol("a"), X())) &&
+              error_of(laguerre_l_alpha(2, symbol("a"), X())).kind == FailureKind::InvalidArgument &&
+              !ok(laguerre_l_alpha(2, pow(number(2), rational(1, 2)), X())) &&
+              error_of(laguerre_l_alpha(2, pow(number(2), rational(1, 2)), X())).kind ==
+                  FailureKind::InvalidArgument &&
+              !ok(laguerre_l_alpha(1, Expression(), X())),
+          "C-F15: laguerre_l_alpha alpha nao-racional/nulo => InvalidArgument");
+    check(!ok(laguerre_l_alpha(-1, Rational(1), X())) &&
+              error_of(laguerre_l_alpha(-1, Rational(1), X())).kind == FailureKind::InvalidArgument &&
+              !ok(laguerre_l_alpha(1, Rational(1), Expression())) &&
+              !ok(laguerre_l_alpha(number(-1), rational(1, 2), X())),
+          "C-F15: laguerre_l_alpha n negativo/variavel nula => InvalidArgument");
+    check(!ok(laguerre_l_alpha(65, Rational(1), X())) &&
+              error_of(laguerre_l_alpha(65, Rational(1), X())).kind == FailureKind::ResourceLimit,
+          "C-F15: laguerre_l_alpha n > 64 => ResourceLimit");
+  });
+
   scenario("hyperexpand_c_f20", [] {
     // 2F1(-1, b; c; z) = 1 - (b/c) z.
     check(ok(hyperexpand(hypergeometric_2f1(number(-1), rational(1, 2), rational(3, 2), X()))) &&

@@ -363,6 +363,63 @@ void test_hold_preservado_em_simplify() {
         "piecewise_expand não desce em Hold");
 }
 
+// [Q-04] Identidades intra-família verificadas para as 8 famílias antes sem
+// representante (os 6 restantes são reservados: sem construtor real). Cada
+// checagem abaixo é uma identidade real, provada pela operação indicada
+// (expansão/derivação/numeric/beta/avaliação de produtório/série ou enumeração
+// exaustiva) — não um pin de status. As expectativas de
+// `support_probes()` abaixo são medidas sobre os mesmos representantes.
+void test_identidades_intrafamiliares_sem_representante() {
+  const Expression x = X(), y = Y();
+  // numeric.approximate: linha de constante — d/dx 2.0 = 0; payload preservado.
+  check(expr_equal(differentiate(approximate(Numeric{2.0}), x), N(0)),
+        "approximate: d/dx 2.0 = 0 (linha de constante)");
+  check(numeric_value_of(approximate(Numeric{2.5})).value() == 2.5,
+        "approximate: payload 2.5 preservado");
+  // algebraic.mul: distributividade por expansão e regra do produto.
+  check(equivalent(expand(make_mul({N(2), make_add({x, N(1)})})),
+                   make_add({make_mul({N(2), x}), N(2)})),
+        "mul: 2*(x+1) = 2x+2 por expand");
+  check(equivalent(differentiate(make_mul({x, x}), x), make_mul({N(2), x})),
+        "mul: d/dx x*x = 2x (regra do produto)");
+  // algebraic.rootof: dummy do polinômio é ligante — alfa-equivalência e
+  // substitute não toca o polinômio.
+  const Expression root = root_of(make_add({pow(x, N(2)), make_mul({N(-1), N(2)})}), 0);
+  check(alpha_equivalent(root, root_of(make_add({pow(y, N(2)), make_mul({N(-1), N(2)})}), 0)),
+        "rootof: RootOf[x^2-2,0] alfa-equiva a RootOf[y^2-2,0] (dummy)");
+  check(expr_equal(substitute(root, x, N(2)), root),
+        "rootof: substitute não toca o polinômio (dummy ligada)");
+  // functional.apply: beta — (λx. x+1) 2 = 3.
+  check(equivalent(beta_reduce(apply_function(
+                          lambda({Identifier{"x"}}, add({symbol(Identifier{"x"}), N(1)})), {N(2)})),
+                   N(3)),
+        "apply: beta((lambda x. x+1) 2) = 2+1 = 3");
+  // calculus.product: Π_{k=1}^3 k = 1*2*3 = 6, avaliado.
+  const ProductOutcome prod = evaluate_product(symbol("k"), symbol("k"), N(1), N(3));
+  check(prod.resolved() && expr_equal(prod.value, N(6)), "product: Π_{k=1}^3 k = 6");
+  // calculus.series: D[Series[e^x,5]] = Series[e^x,4] (ordem cai 1); dummy.
+  const SeriesData d_exp = differentiate_series(taylor(exp(x), x, 5));
+  check(d_exp.resolved() && d_exp.order == 4 &&
+            equivalent(d_exp.expression, taylor(exp(x), x, 4).expression),
+        "series: D[Series[e^x,5]] = Series[e^x,4]");
+  check(alpha_equivalent(series_term(x, x, N(0), 3), series_term(y, y, N(0), 3)),
+        "series: alfa-equivalência renomeia a variável ligada");
+  // logic.boolean: tautologia por enumeração exaustiva; n_evaluate preserva.
+  check(validate_formula(boolean_literal(true)).tautology,
+        "boolean: boolean_literal(true) é tautologia");
+  check(expr_equal(n_evaluate(boolean_literal(true)), boolean_literal(true)),
+        "boolean: n_evaluate preserva Boolean");
+  // logic.relation: espécie Less preservada por substitute; p ∨ ¬p tautologia.
+  check(relation_kind_of(cond_less(x, N(0))).has_value() &&
+            *relation_kind_of(cond_less(x, N(0))) == RelationKind::Less,
+        "relation: cond_less é Relation Less");
+  check(expr_equal(substitute(cond_less(x, N(0)), x, y), cond_less(y, N(0))),
+        "relation: substitute(cond_less(x,0), x, y) = cond_less(y,0)");
+  const Expression p = cond_equal(x, N(1));
+  check(validate_formula(cond_or({p, cond_not(p)})).tautology,
+        "relation: p ∨ ¬p é tautologia com p Relation");
+}
+
 }  // namespace
 
 // [T-05/Q-04] Probes de suporte por família (§17.5/D-20): UM representante por
@@ -407,16 +464,26 @@ std::vector<SupportProbe> support_probes() {
       {"calculus.integral", integral_term(pow(symbol("t"), N(2)), symbol("t")), true, S::Closed, false},  // FTC
       {"calculus.sum", make_sum(x, symbol("k"), N(0), N(10)), false, S::Unevaluated, false},
       {"calculus.derivative", derivative_term(y, {1}), false, S::Unevaluated, false},
-      {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false, S::Unevaluated, false}};
+      {"linear_algebra.matrix", matrix_node({{x, y}, {N(1), N(2)}}), false, S::Unevaluated, false},
+      // [Q-04] As 8 famílias construíveis antes sem representante — identidades
+      // verificadas em `test_identidades_intrafamiliares_sem_representante`.
+      {"numeric.approximate", approximate(Numeric{2.0}), true, S::Closed, false},
+      {"algebraic.mul", make_mul({x, y}), true, S::Closed, false},
+      {"algebraic.rootof", root_of(make_add({pow(x, N(2)), make_mul({N(-1), N(2)})}), 0), false, S::Unevaluated, false},
+      {"functional.apply", apply_function(lambda({Identifier{"x"}}, x), {x}), false, S::Unevaluated, false},
+      {"calculus.product", make_product(symbol("k"), symbol("k"), N(1), N(3)), false, S::Unevaluated, false},
+      {"calculus.series", series_term(sin(x), x, N(0), 3), false, S::Unevaluated, false},
+      {"logic.boolean", boolean_literal(true), false, S::Unevaluated, false},
+      {"logic.relation", cond_less(x, N(0)), false, S::Unevaluated, false}};
 }
 
 // Identidades registradas em `all_node_descriptors()` (33 no total) SEM
 // representante em `support_probes()` — residuo declarado, não afirmado.
-// `logic.conditional` (probe) cobre apenas LogicalOp via `cond_and`; as
-// demais identidades de Logic continuam sem representante. 19 + 14 = 33.
+// Só restam os reservados (sem construtor real): nenhuma identidade
+// construível ficou sem representante. `logic.conditional` (probe) cobre
+// LogicalOp via `cond_and`; logic.boolean/logic.relation têm seus próprios
+// probes. 27 + 6 = 33.
 inline constexpr const char* kResidualIdentities[] = {
-    "numeric.approximate", "algebraic.mul", "algebraic.rootof", "functional.apply",
-    "calculus.product",    "calculus.series", "logic.boolean", "logic.relation",
     // Reservados (sem construtor real):
     "numeric.special_function", "linear_algebra.tensor", "quantum.commutator",
     "quantum.anticommutator",    "quantum.adjoint",      "quantum.tensor_product"};
@@ -465,16 +532,16 @@ void test_auditoria_suporte_familias() {
 // marcadores e `tools/check_support_matrix.py` (ctest
 // `support_matrix_generated`) faz diff contra
 // `docs/architecture/algorithm_support_matrix.md`, falhando em drift.
-// Escopo contido (fatia): as 19 famílias do harness T-05. Famílias fora
-// dele (rootof, apply, series, logic.*, reservados) NÃO são afirmadas aqui —
-// ver a seção Residual no rodapé gerado.
+// Escopo contido (fatia): as 27 famílias construíveis do harness T-05.
+// Só os 6 reservados (sem construtor real) ficam fora — ver a seção
+// Residual no rodapé gerado.
 std::string support_matrix_text() {
   const Expression x = X();
   std::string out;
   out += "# Matriz de suporte por algoritmo\n\n";
   out += "> **GERADA** — não editar à mão. Gerada por `support_matrix_text()` em "
          "`tests/node_identity_intrafamiliar_test.cpp` a partir do harness de "
-         "probes de T-05 (`support_probes()`, 19 famílias) e conferida por "
+         "probes de T-05 (`support_probes()`, 27 famílias) e conferida por "
          "`tools/check_support_matrix.py` (ctest `support_matrix_generated`): "
          "regenera e faz diff contra este arquivo, falhando em drift. "
          "Regeneração offline: "
@@ -514,7 +581,7 @@ std::string support_matrix_text() {
   }
   out += "\n## Residual (não gerado)\n\n";
   out += "Identidades SEM representante em `support_probes()` — nenhuma célula "
-         "acima as afirma (19 com representante + 14 residuais = 33 descritores): ";
+         "acima as afirma (27 com representante + 6 residuais = 33 descritores): ";
   for (std::size_t i = 0; i < sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]); ++i) {
     out += "`";
     out += kResidualIdentities[i];
@@ -525,7 +592,7 @@ std::string support_matrix_text() {
          "`numeric.special_function`, `linear_algebra.tensor` e `quantum.*` são "
          "reservados, não construtíveis). As alegações semânticas "
          "(Preserved/Genérico/NotApplicable) da tabela manual anterior para "
-         "essas e para as 19 famílias continuam verificadas apenas "
+         "essas e para as 27 famílias continuam verificadas apenas "
          "pontualmente por `matriz_de_suporte_pontos_chave` e pelo restante "
          "desta suíte. Estender `support_probes()` com um representante novo "
          "regera a matriz inteira — é o caminho, não editar a tabela.\n";
@@ -541,7 +608,7 @@ void test_support_matrix_gerada() {
   check(text.find("## Residual (não gerado)") != std::string::npos,
         "matriz gerada: rodapé declara o residual não gerado");
   const std::vector<SupportProbe> probes = support_probes();
-  check(probes.size() == 19, "matriz gerada: harness T-05 tem 19 famílias");
+  check(probes.size() == 27, "matriz gerada: harness T-05 tem 27 famílias");
   for (const SupportProbe& p : probes) {
     const std::string row_marker = "| " + std::string(p.family) + " |";
     const std::size_t at = text.find(row_marker);
@@ -575,7 +642,7 @@ std::string support_profile_text() {
   out += "# Perfil de suporte por NodeIdentity (Q-08 / D-20)\n\n";
   out += "> **GERADA** — não editar à mão. Gerada por `support_profile_text()` "
          "em `tests/node_identity_intrafamiliar_test.cpp` a partir de "
-         "`support_probes()` (19 famílias) e conferida por "
+         "`support_probes()` (27 famílias) e conferida por "
          "`tools/check_support_profile.py` (ctest `support_profile_generated`): "
          "regenera e faz diff contra este arquivo, falhando em drift. "
          "Regeneração offline: "
@@ -615,7 +682,7 @@ std::string support_profile_text() {
   }
   out += "## Residual (sem representante)\n\n";
   out += "Identidades registradas em `all_node_descriptors()` sem representante "
-         "em `support_probes()` — nenhuma seção acima as afirma (19 + 14 = 33 "
+         "em `support_probes()` — nenhuma seção acima as afirma (27 + 6 = 33 "
          "descritores): ";
   for (std::size_t i = 0; i < sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]); ++i) {
     out += "`";
@@ -638,10 +705,10 @@ void test_support_profile_gerado() {
   check(text.find("não editar à mão") != std::string::npos,
         "perfil gerado: cabeçalho marca o artefato como gerado");
   const std::vector<SupportProbe> probes = support_probes();
-  check(probes.size() == 19, "perfil gerado: harness T-05 tem 19 famílias");
+  check(probes.size() == 27, "perfil gerado: harness T-05 tem 27 famílias");
   check(all_node_descriptors().size() ==
             probes.size() + sizeof(kResidualIdentities) / sizeof(kResidualIdentities[0]),
-        "perfil gerado: 19 probes + residuais = todos os descritores (33)");
+        "perfil gerado: 27 probes + residuais = todos os descritores (33)");
   static constexpr const char* kOps[] = {"construction", "validation", "equality", "hashing",
                                          "cloning",     "printing",    "serialization",
                                          "substitution", "differentiation", "integration",
@@ -700,6 +767,7 @@ static int symmath_suite_node_identity_intrafamiliar() {
   scenario("head_e_headed_estrutural", test_head_e_headed_estrutural);
   scenario("rat_of_complex_e_hold_trig_e_product", test_rat_of_complex_e_hold_trig_e_product);
   scenario("matriz_de_suporte_pontos_chave", test_matriz_de_suporte_pontos_chave);
+  scenario("identidades_intrafamiliares_sem_representante", test_identidades_intrafamiliares_sem_representante);
   scenario("auditoria_suporte_familias", test_auditoria_suporte_familias);
   scenario("support_matrix_gerada", test_support_matrix_gerada);
   scenario("support_profile_gerado", test_support_profile_gerado);

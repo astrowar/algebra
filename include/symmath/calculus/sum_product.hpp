@@ -103,6 +103,9 @@ SYMMATH_API Result<Expression> digamma(const Expression& z);
 // T_n/U_n (Chebyshev): T_0=1, T_1=x; U_0=1, U_1=2x; Q_{n+1}=2x Q_n - Q_{n-1}.
 // L_n (Laguerre, 1ª espécie): L_0=1, L_1=1-x,
 // (n+1)L_{n+1}=(2n+1-x)L_n - n L_{n-1}.
+// L_n^(alpha) (Laguerre generalizado): L_0^(alpha)=1, L_1^(alpha)=1+alpha-x,
+// (n+1)L_{n+1}^(alpha)=(2n+1+alpha-x)L_n^(alpha) - (n+alpha)L_{n-1}^(alpha),
+// para alpha racional >= 0; alpha = 0 dobra exatamente para laguerre_l.
 // H_n (Hermite físico): H_0=1, H_1=2x, H_{n+1}=2x H_n - 2n H_{n-1}.
 /**
  * @details Polinômio de Legendre P_n(x) expandido, para n >= 0.
@@ -144,6 +147,29 @@ SYMMATH_API Result<Expression> laguerre_l(long long n, const Expression& x);
  * @return Result com o polinômio; n não-inteiro/negativo é InvalidArgument.
  */
 SYMMATH_API Result<Expression> laguerre_l(const Expression& n, const Expression& x);
+/**
+ * @details Polinômio de Laguerre generalizado L_n^(alpha)(x) expandido, para n >= 0
+ * e alpha racional >= 0 (face Rational exata).
+ * @return Result com o polinômio; n negativo ou alpha negativo é InvalidArgument;
+ * alpha = 0 dobra exatamente para laguerre_l(n, x); n > 64 é ResourceLimit.
+ */
+SYMMATH_API Result<Expression> laguerre_l_alpha(long long n, const Rational& alpha,
+                                                const Expression& x);
+/**
+ * @details Polinômio de Laguerre generalizado L_n^(alpha)(x) com alpha literal em
+ * Expression (deve ser racional >= 0).
+ * @return Result com o polinômio; alpha não-racional/negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> laguerre_l_alpha(long long n, const Expression& alpha,
+                                                const Expression& x);
+/**
+ * @details Polinômio de Laguerre generalizado L_n^(alpha)(x) com n e alpha inteiros/
+ * racionais literais em Expression.
+ * @return Result com o polinômio; n não-inteiro/negativo ou alpha não-racional/
+ * negativo é InvalidArgument.
+ */
+SYMMATH_API Result<Expression> laguerre_l_alpha(const Expression& n, const Expression& alpha,
+                                                const Expression& x);
 /**
  * @details Polinômio de Hermite físico H_n(x) expandido, para n >= 0.
  * @return Result com o polinômio; n negativo é InvalidArgument nomeado.

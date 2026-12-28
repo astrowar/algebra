@@ -866,6 +866,84 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Gauss paraboloides: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_stokes_paraboloides", [] {
+  // Stokes no paraboloides z=x^2+y^2: X(r,theta)=(r*cos, r*sin, r^2),
+  // X_r x X_theta = (-2r^2 cos, -2r^2 sin, r) por derivadas formais, vs
+  // circulo r=R, z=R^2 CCW. F=(-y,x,0): curl=(0,0,2), superficie =
+  // 2*int r dr dtheta = 2*pi*R^2 (R=1: 2pi; R=2: 8pi).
+  const Expression x = X(), y = Y(), z = Z(), r = Rr(), th = Th(), s = Ss();
+  const Expression two_pi = make_mul({number(2), constant("pi")});
+  StokesTheoremParaboloidResult rot = stokes_theorem_paraboloid(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, number(1), r, th, s);
+  check(rot.verified && equivalent(expand(rot.surface_integral), two_pi) &&
+            equivalent(expand(rot.boundary_integral), two_pi),
+        "L-COV Stokes paraboloides R=1 (-y,x,0): superficie=2pi e fronteira=2pi");
+  StokesTheoremParaboloidResult big = stokes_theorem_paraboloid(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, number(2), r, th, s);
+  check(big.verified && equivalent(expand(big.surface_integral), make_mul({number(8), constant("pi")})) &&
+            equivalent(expand(big.boundary_integral), make_mul({number(8), constant("pi")})),
+        "L-COV Stokes paraboloides R=2 (-y,x,0): superficie=8pi e fronteira=8pi (escala R^2)");
+  // F=(y,0,0): curl=(0,0,-1) (nao 0: d/dy(F_x)=1); superficie =
+  // -int r dr dtheta = -pi*R^2 e fronteira = -R^2 int sin^2 = -pi (R=1).
+  // O sinal negativo fixa a orientacao (X_r x X_theta / CCW).
+  StokesTheoremParaboloidResult y_only = stokes_theorem_paraboloid(
+      list(V3(y, number(0), number(0))), x, y, z, number(1), r, th, s);
+  check(y_only.verified &&
+            equivalent(expand(y_only.surface_integral), make_mul({number(-1), constant("pi")})) &&
+            equivalent(expand(y_only.boundary_integral), make_mul({number(-1), constant("pi")})),
+        "L-COV Stokes paraboloides R=1 (y,0,0): superficie=-pi e fronteira=-pi (curl=(0,0,-1))");
+  // Par simetrico F=(0,x,0): curl=(0,0,1) => +pi nas duas rotas.
+  StokesTheoremParaboloidResult x_only = stokes_theorem_paraboloid(
+      list(V3(number(0), x, number(0))), x, y, z, number(1), r, th, s);
+  check(x_only.verified && equivalent(expand(x_only.surface_integral), constant("pi")) &&
+            equivalent(expand(x_only.boundary_integral), constant("pi")),
+        "L-COV Stokes paraboloides R=1 (0,x,0): superficie=pi e fronteira=pi");
+  // F=(x,y,z): curl=0 e x dx + y dy se cancela ponto a ponto no circulo
+  // (dz=0) => 0 nas duas rotas (zero nao trivial: integrais nao vazias).
+  StokesTheoremParaboloidResult xyz = stokes_theorem_paraboloid(
+      list(V3(x, y, z)), x, y, z, number(1), r, th, s);
+  check(xyz.verified && equivalent(expand(xyz.surface_integral), number(0)) &&
+            equivalent(expand(xyz.boundary_integral), number(0)),
+        "L-COV Stokes paraboloides R=1 (x,y,z): superficie=0 e fronteira=0");
+  // F=(0,z,0): curl=(-1,0,0); superficie = int 2r^2 cos(theta) = 0 e
+  // fronteira = R^2 int cos = 0 — exercita as componentes x/y do
+  // X_r x X_theta e a dependencia em z=R^2.
+  StokesTheoremParaboloidResult z_only = stokes_theorem_paraboloid(
+      list(V3(number(0), z, number(0))), x, y, z, number(1), r, th, s);
+  check(z_only.verified && equivalent(expand(z_only.surface_integral), number(0)) &&
+            equivalent(expand(z_only.boundary_integral), number(0)),
+        "L-COV Stokes paraboloides R=1 (0,z,0): superficie=0 e fronteira=0");
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th, s).reason,
+               "stokes_theorem_paraboloid_radius_not_positive"),
+        "L-COV Stokes paraboloides R simbolico: stokes_theorem_paraboloid_radius_not_positive");
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th, s).reason,
+               "stokes_theorem_paraboloid_radius_not_positive"),
+        "L-COV Stokes paraboloides R=0: stokes_theorem_paraboloid_radius_not_positive");
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(-1), r, th, s).reason,
+               "stokes_theorem_paraboloid_radius_not_positive"),
+        "L-COV Stokes paraboloides R=-1: stokes_theorem_paraboloid_radius_not_positive");
+  check(lit_eq(stokes_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th, s).reason,
+               "stokes_theorem_paraboloid_needs_three_components"),
+        "L-COV Stokes paraboloides campo de 2: stokes_theorem_paraboloid_needs_three_components");
+  check(lit_eq(stokes_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th, s).reason,
+               "stokes_theorem_paraboloid_variable_null"),
+        "L-COV Stokes paraboloides variavel nula: stokes_theorem_paraboloid_variable_null");
+  // Campo nao-polinomial (0,sin(x),0): fora da fatia polinomial — curl =
+  // (0,0,cos(x)) gera int cos(r*cos(theta))*r, que nao fecha; recusa
+  // tipada (failure != None), jamais valor palpitado. (sin(x),y,z) nao
+  // serve aqui: curl=0 e a fronteira fecha em 0, verificando legitimamente.)
+  const StokesTheoremParaboloidResult nonpoly = stokes_theorem_paraboloid(
+      list(V3(number(0), make_fn(FnKind::Sin, {x}), number(0))), x, y, z, number(1), r, th, s);
+  check(nonpoly.failure != FailureKind::None && !nonpoly.verified,
+        "L-COV Stokes paraboloides campo nao-polinomial (0,sin(x),0): recusa tipada, nao verificado");
+  const char* literals[] = {"stokes_theorem_paraboloid_variable_null",
+                            "stokes_theorem_paraboloid_radius_not_positive",
+                            "stokes_theorem_paraboloid_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Stokes paraboloides: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_lagrange_exato_n", [] {
   // Lagrange EXATO n=3 (KKT linear, nao Newton): minimizar x^2+y^2+z^2
   // s.t. x+2y+3z=6. Sistema: 2x=lambda, 2y=2 lambda, 2z=3 lambda =>

@@ -104,14 +104,14 @@ std::optional<Expression> integer_exponent(const Rational& exponent, long long q
  * @return Expression produzido pela operação.
  * @note Expressão nula propaga recusa (nunca constrói nó com operando nulo — reject() embutido fica intocado).
  */
-Expression subst_radicals(const Expression& expr, const Expression& base, const Expression& sym,
+Expression subst_pow_radicals(const Expression& expr, const Expression& base, const Expression& sym,
                           long long q) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
     const Expression arg = ast_arg_at(expr, ast_arg_i);
-    const Expression folded = subst_radicals(arg, base, sym, q);
+    const Expression folded = subst_pow_radicals(arg, base, sym, q);
     if (folded.is_null()) return Expression();
     changed = changed || folded != arg;
     children.push_back(folded);
@@ -246,8 +246,8 @@ std::optional<CanonPoly> cross_difference(const CanonRatForm& left, const CanonR
  */
 bool prove_in_quotient(const Expression& left, const Expression& right, const Expression& base,
                        const Expression& sym, long long q, CanonBudget& budget) {
-  const Expression ls = subst_radicals(left, base, sym, q);
-  const Expression rs = subst_radicals(right, base, sym, q);
+  const Expression ls = subst_pow_radicals(left, base, sym, q);
+  const Expression rs = subst_pow_radicals(right, base, sym, q);
   if (ls.is_null() || rs.is_null()) return false;
   const auto lhs = rational_side(ls, budget);
   const auto rhs = rational_side(rs, budget);
@@ -287,14 +287,14 @@ void collect_pow_radical_bases(const Expression& expr, std::vector<Expression>& 
  * @return Expression produzido pela operação.
  * @note Somente denominador 2 nesta fatia (famílias circulares escaladas do grupo 1): qualquer outro expoente deixa o nó intacto e a re-coleta denuncia a forma fora do domínio (false honesto). Soundness: c > 0 ⇒ √(c·b) = d·√b na raiz principal (mesmo contexto genérico de confirmação — poços excetuados).
  */
-Expression subst_radical_base(const Expression& expr, const Expression& old_b,
+Expression subst_radical_pow_base(const Expression& expr, const Expression& old_b,
                              const Expression& new_b, const Rational& d) {
   if (expr.is_null()) return expr;
   std::vector<Expression> children;
   bool changed = false;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
     const Expression arg = ast_arg_at(expr, ast_arg_i);
-    const Expression folded = subst_radical_base(arg, old_b, new_b, d);
+    const Expression folded = subst_radical_pow_base(arg, old_b, new_b, d);
     children.push_back(folded);
     changed = changed || folded != arg;
   }
@@ -340,8 +340,8 @@ std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
       if (!scale || scale->is_zero() || scale->is_negative()) { ok = false; break; }
       const auto root = detail::exact_sqrt(*scale);           // c = d² EXATO (quadratura perfeita)
       if (!root || root->is_zero()) { ok = false; break; }
-      rewritten_left = subst_radical_base(rewritten_left, other, target, *root);
-      rewritten_right = subst_radical_base(rewritten_right, other, target, *root);
+      rewritten_left = subst_radical_pow_base(rewritten_left, other, target, *root);
+      rewritten_right = subst_radical_pow_base(rewritten_right, other, target, *root);
     }
     if (!ok) continue;
     std::vector<Expression> remaining;

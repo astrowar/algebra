@@ -331,7 +331,7 @@ std::optional<GeoRead> read_geometric(const Expression& term, const Expression& 
  * @details nonzero(r−1) declarado em qualquer ordem do Add (fold_exact pode inverter operandos).
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
-bool nonzero_minus_one_declared(const Expression& ratio, const Assumptions& hypotheses) {
+bool nonzero_minus_one_add_declared(const Expression& ratio, const Assumptions& hypotheses) {
   for (const Assumption& item : hypotheses.items()) {
     if (item.kind != PredicateKind::Nonzero) continue;
     if (item.subject.type() != identity_of(AlgebraicNodeType::Add)) continue;
@@ -377,7 +377,7 @@ std::optional<Expression> finite_geometric(const GeoRead& read, const Expression
     // Σ a·k·r^k = a·(S(hi) − S(lo−1)), S(m) = (r − (m+1)r^{m+1} + m·r^{m+2})/(1−r)².
     const auto r = read.ratio.try_rational();
     if (r && r->is_one()) return std::nullopt;  // k·1^k é polinômio (caminho anterior)
-    if (!r && !nonzero_minus_one_declared(read.ratio, hypotheses)) return std::nullopt;
+    if (!r && !nonzero_minus_one_add_declared(read.ratio, hypotheses)) return std::nullopt;
     auto S = [&](const Expression& m) {
       const Expression m1 = fold_exact(make_add({m, number(1)}));
       const Expression numer = fold_exact(make_add({read.ratio,
@@ -395,7 +395,7 @@ std::optional<Expression> finite_geometric(const GeoRead& read, const Expression
     if (r->is_one()) return fold_exact(make_mul({read.coeff, count_expr(lo, hi)}));
     return geometric_closed_form(read, lo, hi);
   }
-  if (!nonzero_minus_one_declared(read.ratio, hypotheses)) return std::nullopt;
+  if (!nonzero_minus_one_add_declared(read.ratio, hypotheses)) return std::nullopt;
   return geometric_closed_form(read, lo, hi);
 }
 
@@ -1252,6 +1252,44 @@ Result<Expression> laguerre_l(long long n, const Expression& x) {
 }
 Result<Expression> laguerre_l(const Expression& n, const Expression& x) {
   return special_poly_from_expression(n, x, "laguerre_l", &laguerre_l);
+}
+
+Result<Expression> laguerre_l_alpha(long long n, const Rational& alpha, const Expression& x) {
+  if (alpha.is_negative())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: alpha deve ser racional >= 0"};
+  if (alpha.is_zero()) return laguerre_l(n, x);  // alpha = 0: redução exata a L_n
+  if (x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: variável não-nula exigida"};
+  return special_poly_recurrence(
+      n, x, "laguerre_l_alpha", number(1),
+      fold_exact(make_add({canon_rat_expr(canon_rat_add(Rational(1), alpha)),
+                           make_mul({number(-1), x})})),
+      [&](const Expression& previous, const Expression& current, long long k) {
+        // (k+1)L_{k+1}^(alpha) = (2k+1+alpha-x) L_k^(alpha) - (k+alpha) L_{k-1}^(alpha)
+        const Expression numerator = fold_exact(make_add({
+            make_mul({make_add({canon_rat_expr(canon_rat_add(Rational(2 * k + 1), alpha)),
+                                make_mul({number(-1), x})}),
+                      current}),
+            make_mul({canon_rat_expr(canon_rat_neg(canon_rat_add(Rational(k), alpha))), previous})}));
+        return fold_exact(make_mul({canon_rat_expr(Rational(1, k + 1)), numerator}));
+      });
+}
+Result<Expression> laguerre_l_alpha(long long n, const Expression& alpha, const Expression& x) {
+  if (alpha.is_null() || x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+  const auto alpha_rational = alpha.try_rational();
+  if (!alpha_rational)
+    return Error{FailureKind::InvalidArgument, "special_polynomial: alpha deve ser racional >= 0"};
+  return laguerre_l_alpha(n, *alpha_rational, x);
+}
+Result<Expression> laguerre_l_alpha(const Expression& n, const Expression& alpha,
+                                    const Expression& x) {
+  if (n.is_null() || alpha.is_null() || x.is_null())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: argumentos não-nulos exigidos"};
+  const auto order = n.try_rational();
+  if (!order || !order->is_integer() || !order->numerator().fits_long_long())
+    return Error{FailureKind::InvalidArgument, "special_polynomial: n deve ser inteiro >= 0"};
+  return laguerre_l_alpha(order->numerator().to_long_long(), alpha, x);
 }
 
 Result<Expression> hermite_h(long long n, const Expression& x) {
