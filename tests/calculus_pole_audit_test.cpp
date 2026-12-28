@@ -3659,6 +3659,247 @@ void test_dec_fut05_pv_tridecic_x12_factor_cancellation() {
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
+// [L-DEC-FUT-05 tetradecic] Single faces on a tetradecic (degree-14) argument
+// never close by the u-substitution. Completing the fourteenth power
+// (shift y = x + c/(14a), where c is the x^13 coefficient) depresses
+// a*x^14+c*x^13+d*x^12+e*x^11+f*x^10+g*x^9+h*x^8+k*x^7+m*x^6+n*x^5+p*x^4+
+// q0*x^3+r0*x^2+s0*x+b to a*y^14+q*y^12+r*y^11+s*y^10+t*y^9+v*y^8+w*y^7+
+// z*y^6+d0*y^5+e0*y^4+f0*y^3+g0*y^2+h0*y+d1; the Jacobian du/dy =
+// 14a*y^13+12q*y^11+11r*y^10+10s*y^9+9t*y^8+8v*y^7+7w*y^6+6z*y^5+5d0*y^4+
+// 4e0*y^3+3f0*y^2+2g0*y+h0 is non-constant for every a != 0 (for pure
+// a*x^14+b, dx/du = (1/(14a))*((u-b)/a)^(-13/14)), so after substitution
+// the integrand is face^n(u) times a non-rational function of u and the
+// face recurrences (rational in sin/cos of u) cannot absorb the
+// (u-b)^(-27/14) terms that differentiating an F(u)-candidate
+// introduces. Hence every odd-order single face on a tetradecic argument
+// stays a named NotSupported refusal under PV -- no F(hi)-F(lo) value
+// in x is licensed. Even orders and products fall through the odd-only,
+// single-face slice and stay named refusals (the generic gate cannot
+// prove the tetradecic lattice hit to claim Divergent).
+void test_dec_fut05_pv_tetradecic_no_close() {
+  const Expression x14 = make_pow(X(), N(14));
+  const IntegrationResult tan3_x14 = definite_pv(pow(tan(x14), N(3)), N(0), N(1));
+  check(tan3_x14.status == IntegrationStatus::Unevaluated &&
+            tan3_x14.failure == FailureKind::NotSupported && !tan3_x14.resolved(),
+        "[L-DEC-FUT-05 tetradecic] tan^3(x^14) on [0,1] stays a named refusal "
+        "(dx/du = (1/14)*u^(-13/14), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x14, N(1)});
+  const IntegrationResult shifted_r = definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1));
+  check(shifted_r.status == IntegrationStatus::Unevaluated &&
+            shifted_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan^3(x^14+1) on [0,1] stays a named refusal");
+  // Shifted pure tetradecic 2x^14+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x14}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan(2x^14+1) on [0,1] stays a named refusal");
+  // sec^3 on x^14+1.
+  const Expression sec_arg = make_add({x14, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] sec^3(x^14+1) on [0,1] stays a named refusal");
+  // csc^3 on x^14+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] csc^3(x^14+1) on [1/2,4] stays a named refusal");
+  // General tetradecic: completing the fourteenth power shifts x^14+x^13 by
+  // y = x + 1/14, leaving Jacobian 14y^13+... still non-constant.
+  const Expression general = make_add({x14, make_pow(X(), N(13))});
+  const IntegrationResult general_r = definite_pv(pow(tan(general), N(3)), N(0), N(1));
+  check(general_r.status == IntegrationStatus::Unevaluated &&
+            general_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan^3(x^14+x^13) on [0,1] stays a named refusal "
+        "(completing the fourteenth power: shift y=x+1/14, Jacobian still non-constant)");
+  const Expression general_full = make_add(
+      {x14, make_pow(X(), N(13)), make_pow(X(), N(11)), make_pow(X(), N(9)), X(), N(1)});
+  const IntegrationResult general_full_r = definite_pv(pow(tan(general_full), N(3)), N(0), N(1));
+  check(general_full_r.status == IntegrationStatus::Unevaluated &&
+            general_full_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan^3(x^14+x^13+x^11+x^9+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x14), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan^129(x^14) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x14), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] 2*tan^3(x^14) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) tetradecic slice and stays a
+  // named refusal: the generic gate cannot prove the tetradecic lattice
+  // hit to claim Divergent, same as the tridecic even-order pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x14), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 tetradecic] tan^2(x^14) on [0,2] stays a named refusal (even order)");
+  // Products on a tetradecic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x14), N(2)), pow(cos(x14), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 tetradecic] tan^2(x^14)*sec(x^14) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x14), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic] tan^3(x^14) without the flag keeps the named refusal");
+}
+
+// [L-DEC-FUT-05 tetradecic x^13-factor cancellation] x^13*face(a*x^14+b)
+// closes where the bare tetradecic face does not: du = 14a*x^13*dx, so the
+// prefactor x^13 cancels the Jacobian exactly (x^13*dx = du/(14a)) and
+// the integral is (scale/(14a))*F(u) with F the ordinary antiderivative
+// of the face product in u, at u(lo), u(hi). For x^13*tan^3(x^14) on
+// [0,1] (u in [0,1], no pole) the value is (1/14)F(1) with
+// F(u) = tan^2(u)/2 + log|cos u|, i.e. tan^2(1)/28 + (1/14)log|cos 1|;
+// the antiderivative H(x) = F(x^14)/14 is verified by differentiation
+// below (dH/dx = x^13*tan(x^14)*sec^2(x^14) - x^13*tan(x^14), the x^13
+// analogue of the x^12*tan^3(x^13) differentiation check). The sec
+// and tan^2*sec product analogues use the same 1/14 scale. Even net
+// order, straddling intervals, any lower-degree term in the tetradecic
+// (du/dx != 14a*x^13), and the no-PV-flag channel stay refusals.
+void test_dec_fut05_pv_tetradecic_x13_factor_cancellation() {
+  const Expression x14 = make_pow(X(), N(14));
+  const Expression x13 = make_pow(X(), N(13));
+  const Expression integrand = mul({x13, pow(tan(x14), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=14x^13*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 28), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 14),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] PV(x^13*tan^3(x^14)) on [0,1] = tan^2(1)/28 + "
+        "(1/14)log|cos 1| (hand value (1/14)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^14)/14.
+  const Expression h = make_add({
+      make_mul({rational(1, 28), pow(tan(x14), N(2))}),
+      make_mul({rational(1, 14),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x14)})})})});
+  const Expression direct = make_add({
+      mul({x13, tan(x14), pow(cos(x14), N(-2))}),
+      mul({N(-1), x13, tan(x14)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] d/dx[F(x^14)/14] = "
+        "x^13*tan(x^14)*sec^2(x^14) - x^13*tan(x^14) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,16384] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 28), pow(tan(N(16384)), N(2))}),
+      make_mul({rational(1, 14),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(16384))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/14)F(16384)");
+  // sec analogue on [0,1]: value (1/14)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x13, pow(cos(x14), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 28), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 28),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*sec^3(x^14) on [0,1] publishes PV = (1/14)F_sec(1)");
+  // Product analogue: x^13*tan^2(x^14)*sec(x^14) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x13, pow(tan(x14), N(2)), pow(cos(x14), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 28), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 28),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^2(x^14)*sec(x^14) on [0,1] "
+        "publishes PV = (1/14)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure tetradecics.
+  check(status_is(definite_pv(mul({N(2), x13, pow(tan(x14), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] 2*x^13*tan^3(x^14) on [0,1] publishes PV (scale/(14a)=2/14)");
+  const Expression shifted = make_add({mul({N(2), x14}), N(1)});
+  check(status_is(definite_pv(mul({x13, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(2x^14+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14) on [-1,0] publishes PV (u: 1 to 0)");
+  check(status_is(definite_pv(mul({x13, pow(tan(mul({N(-1), x14})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(-x^14) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor (13 factors).
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), pow(tan(x14), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x*x*x*x*x*x*x*x*x*x*x*x*x*tan^3(x^14) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x13, pow(tan(x14), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^129(x^14) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x13, pow(sin(x14), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*csc^3(x^14) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x13, pow(tan(x14), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^2(x^14) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x13, pow(tan(x14), N(2)), pow(cos(x14), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^2(x^14)*sec^2(x^14) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x12_r =
+      definite_pv(mul({make_pow(X(), N(12)), pow(tan(x14), N(3))}), N(0), N(1));
+  check(x12_r.status == IntegrationStatus::Unevaluated &&
+            x12_r.failure == FailureKind::NotSupported && !x12_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^12*tan^3(x^14) (prefactor != x^13) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x14, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x13, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14+x) stays a named refusal "
+        "(linear term: du/dx=14x^13+1, x^13 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x14, make_pow(X(), N(2))});
+  const IntegrationResult quad_r = definite_pv(mul({x13, pow(tan(quad_term), N(3))}), N(0), N(1));
+  check(quad_r.status == IntegrationStatus::Unevaluated &&
+            quad_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14+x^2) stays a named refusal "
+        "(x^2 term: du/dx=14x^13+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x13, pow(tan(x14), N(2)), pow(cos(mul({N(2), x14})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^2(x^14)*sec(2x^14): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x13, pow(tan(x14), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^257(x^14) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 tetradecic x^13-factor] x^13*tan^3(x^14) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -4694,6 +4935,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_tridecic_no_close", test_dec_fut05_pv_tridecic_no_close);
   scenario("dec_fut05_pv_tridecic_x12_factor_cancellation",
            test_dec_fut05_pv_tridecic_x12_factor_cancellation);
+  scenario("dec_fut05_pv_tetradecic_no_close", test_dec_fut05_pv_tetradecic_no_close);
+  scenario("dec_fut05_pv_tetradecic_x13_factor_cancellation",
+           test_dec_fut05_pv_tetradecic_x13_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
