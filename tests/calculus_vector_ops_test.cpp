@@ -804,6 +804,68 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Gauss elipsoide deslocado: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_gauss_paraboloides", [] {
+  // Paraboloides z=x^2+y^2 sobre disco R: volume em polares (det J=r provado,
+  // z in [0,r^2]) vs fluxo pelas tres faces (paraboloides + base z=0 +
+  // cilindro r=R, sem o qual as rotas nao fecham). F=(x,y,z): div=3,
+  // volume=3*vol=3*pi*R^4/2 (R=1: 3pi/2; R=2: 24pi).
+  const Expression x = X(), y = Y(), z = Z(), r = Rr(), th = Th();
+  GaussTheoremParaboloidResult unit = gauss_theorem_paraboloid(
+      list(V3(x, y, z)), x, y, z, number(1), r, th);
+  check(unit.verified && equivalent(expand(unit.divergence_value), number(3)) &&
+            equivalent(expand(unit.volume_integral), make_mul({rational(3, 2), constant("pi")})) &&
+            equivalent(expand(unit.flux), make_mul({rational(3, 2), constant("pi")})),
+        "L-COV Gauss paraboloides R=1 (x,y,z): div=3, volume=3pi/2 e fluxo=3pi/2");
+  GaussTheoremParaboloidResult big = gauss_theorem_paraboloid(
+      list(V3(x, y, z)), x, y, z, number(2), r, th);
+  check(big.verified && equivalent(expand(big.volume_integral), make_mul({number(24), constant("pi")})) &&
+            equivalent(expand(big.flux), make_mul({number(24), constant("pi")})),
+        "L-COV Gauss paraboloides R=2 (x,y,z): volume=24pi e fluxo=24pi (escala R^4)");
+  // F=(x^2,y^2,z^2): div=2x+2y+2z; termos em x,y cancelam por simetria e
+  // so 2z contribui: volume=2*int_disk int_0^{r^2} z dz dA = pi*R^6/3
+  // (R=1: pi/3), igual ao fluxo (paraboloides pi/3, base e cilindro 0).
+  GaussTheoremParaboloidResult squares = gauss_theorem_paraboloid(
+      list(V3(make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2)))),
+      x, y, z, number(1), r, th);
+  check(squares.verified && equivalent(expand(squares.divergence_value),
+                                       make_add({make_mul({number(2), x}), make_mul({number(2), y}),
+                                                 make_mul({number(2), z})})) &&
+            equivalent(expand(squares.volume_integral), make_mul({rational(1, 3), constant("pi")})) &&
+            equivalent(expand(squares.flux), make_mul({rational(1, 3), constant("pi")})),
+        "L-COV Gauss paraboloides R=1 (x^2,y^2,z^2): volume=pi/3 e fluxo=pi/3");
+  // F=(0,0,1): div=0; paraboloides +pi*R^2 e base -pi*R^2 se cancelam,
+  // cilindro contribui 0 => ambas as rotas valem 0.
+  GaussTheoremParaboloidResult unit_z = gauss_theorem_paraboloid(
+      list(V3(number(0), number(0), number(1))), x, y, z, number(1), r, th);
+  check(unit_z.verified && equivalent(expand(unit_z.volume_integral), number(0)) &&
+            equivalent(expand(unit_z.flux), number(0)),
+        "L-COV Gauss paraboloides R=1 (0,0,1): volume=0 e fluxo=0");
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, symbol("a"), r, th).reason,
+               "gauss_theorem_paraboloid_radius_not_positive"),
+        "L-COV Gauss paraboloides R simbolico: gauss_theorem_paraboloid_radius_not_positive");
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), x, y, z, number(0), r, th).reason,
+               "gauss_theorem_paraboloid_radius_not_positive"),
+        "L-COV Gauss paraboloides R=0: gauss_theorem_paraboloid_radius_not_positive");
+  check(lit_eq(gauss_theorem_paraboloid(list({x, y}), x, y, z, number(1), r, th).reason,
+               "gauss_theorem_paraboloid_needs_three_components"),
+        "L-COV Gauss paraboloides campo de 2: gauss_theorem_paraboloid_needs_three_components");
+  check(lit_eq(gauss_theorem_paraboloid(list(V3(x, y, z)), Expression(), y, z, number(1), r, th).reason,
+               "gauss_theorem_paraboloid_variable_null"),
+        "L-COV Gauss paraboloides variavel nula: gauss_theorem_paraboloid_variable_null");
+  // Campo nao-polinomial (sin(x),y,z): fora da fatia polinomial — a rota
+  // nao fecha; recusa tipada (failure != None), jamais valor palpitado.
+  const GaussTheoremParaboloidResult nonpoly = gauss_theorem_paraboloid(
+      list(V3(make_fn(FnKind::Sin, {x}), y, z)), x, y, z, number(1), r, th);
+  check(nonpoly.failure != FailureKind::None && !nonpoly.verified,
+        "L-COV Gauss paraboloides campo nao-polinomial (sin(x),y,z): recusa tipada, nao verificado");
+  const char* literals[] = {"gauss_theorem_paraboloid_variable_null",
+                            "gauss_theorem_paraboloid_radius_not_positive",
+                            "gauss_theorem_paraboloid_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Gauss paraboloides: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_lagrange_exato_n", [] {
   // Lagrange EXATO n=3 (KKT linear, nao Newton): minimizar x^2+y^2+z^2
   // s.t. x+2y+3z=6. Sistema: 2x=lambda, 2y=2 lambda, 2z=3 lambda =>

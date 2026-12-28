@@ -2630,3 +2630,18 @@ camada SpecialODE da lib (regra de derivada de Bessel); a face de classe
 `dsolve(bessel, nu[, x[, y]])` monta o mesmo `OdeSpec`. `nu` nao-quadrado
 racional (ex.: `1 - 2/x^2`) segue recusa `coefficient_unsupported_form`.
 Oraculo: forma canonica de Bessel de ordem 1. no-gt.
+
+## 488_dsolve_parabolic_cylindrical
+Face de classe `parabolic_cylindrical` em `ui/adapter/adapter_dsolve.cpp`
+(`deq_class_solve`, espelho de `bessel`): `dsolve(parabolic_cylindrical,1)`
+monta o `OdeSpec` SpecialODE de `y'' + (3/2 - x^2/4)y = 0` com `parameter=1`
+e a lib publica `ParabolicCylindrical(1,x)*C1 + ParabolicCylindrical(-2,I*x)*C2`,
+cada termo provado por residuo zero na camada SpecialODE. A forma-equacao
+segue pelo detector de `ode_classify` (mesmo `OdeSpec`). Verificacao
+independente fora da lib: `D_1(x) = x*exp(-x^2/4)` (recorrencia a partir de
+`D_0 = exp(-x^2/4)`) anula `y'' + (3/2 - x^2/4)y` por derivacao direta; o
+segundo termo segue da mesma EDO em `alpha=-2` pela cadeia com `z = I*x`
+(`z^2 = -x^2` inverte o sinal quadratico), conferido numericamente
+(residuos ~1e-32). `nu` nao inteiro >= 0 (ex.: `1/2`, `-1`, simbolico)
+recusa `invalid-argument` na lib. Oraculo: forma canonica de Weber `D_nu`
+(DLMF). no-gt.

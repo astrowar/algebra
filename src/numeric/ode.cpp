@@ -26,8 +26,9 @@
 //   CORRIGIDO: method — pedir BDF/ImplicitRungeKutta/Extrapolation devolve ausência
 //     estruturada NotSupported (antes rodava RK4 silencioso: fingir integração, classe do CPL-07);
 //     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta, (EDO-007) Adams, (EDO-R-MULT/DEC-35)
-//     RungeKuttaFehlberg45 e (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) são aceitos;
-//     BDF/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
+//     RungeKuttaFehlberg45, (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) e
+//     (L-ODE-NUM/BDF1) BDF1 (Euler implícito, passo fixo, Newton com Jacobiana FD) são aceitos;
+//     BDF (multistep genérico)/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
 //     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
 //     difference_order != 0 também vira ausência (não há
 //     diferença discreta neste contrato);
@@ -72,6 +73,7 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::Heun: return "heun";     // [L-ODE-NUM] trapezoidal explícito, ordem 2
     case OdeMethod::RK2: return "rk2";       // [L-ODE-NUM] ponto médio, ordem 2
     case OdeMethod::RK3: return "rk3";       // [L-ODE-NUM] Kutta clássico de 3 estágios, ordem 3
+    case OdeMethod::BDF1: return "bdf1";      // [L-ODE-NUM/BDF1] Euler implícito, ordem 1
   }
   return "?";
 }
@@ -617,6 +619,220 @@ OdeSolution run_low_order(const CoupledShape& shape, const InitialValues& initia
                          static_cast<long long>(initial.values.size());
   solution.failure =
       status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  return solution;
+}
+
+// ============ L-ODE-NUM/BDF1: Euler implícito (BDF de ordem 1), passo fixo ============
+// y_{n+1} = y_n + h·f(t_{n+1}, y_{n+1})  ⇔  G(y) = y − y_n − h·f(t_{n+1}, y) = 0.
+// Passo fixo como nos explícitos de baixa ordem: `prepare_walk` (âncora/passo inicial) e
+// `dp_effective_step` (apenas aparado ao alvo); sem encolhimento e sem controle adaptativo.
+// Newton com chute inicial preditor de Euler (y_n + h·f(t_n, y_n)) e Jacobiana por DIFERENÇAS
+// FINITAS à frente, J = I − h·Df/Dy, perturbação δ_j = 1e-6·max(1, |y_j|) (sem Jacobiana
+// analítica): a coluna j vem de UMA amostra extra em y + δ_j·e_j. Convergência medida no
+// RESÍDUO (não só no passo): max_i |G_i| ≤ 1e-10, checada antes de cada correção e uma vez
+// após a última; teto de 50 correções de Newton. O sistema linear J·correção = −G é
+// resolvido por eliminação gaussiana com pivoteo parcial (pivô ≤ 1e-14 ⇒ singular ⇒ falha
+// do passo). Nós seguem BoundKind::Unknown, como nos demais métodos fixos.
+// Falha de Newton (teto, pivô singular ou amostra não finita) NÃO encolhe o passo nem
+// publica trajetória parcial: `run_bdf1` devolve status NotConverged com
+// failure == ResourceLimit — o canal que os métodos desta família usam para não-
+// convergência — e `branches` VAZIO; teto de passos ⇒ EvaluationLimit, também sem ramo.
+// Só uma marcha que atinge o alvo publica a branch.
+constexpr int kBdf1NewtonMaxIterations = 50;      // teto de correções de Newton por passo
+constexpr double kBdf1NewtonTolerance = 1e-10;    // tolerância do resíduo max_i |G_i|
+constexpr double kBdf1JacobianPerturbation = 1e-6;   // δ_j / max(1, |y_j|), diferenças finitas
+constexpr double kBdf1PivotFloor = 1e-14;         // pivô gaussiano abaixo disto é singular
+
+struct Bdf1Run {
+  long long evaluations = 0;   // amostras escalares contadas (componentes incluídas)
+};
+
+/**
+ * @details Amostra as retas contando cada chamada no contador de avaliações do BDF1.
+ * @return Retas em double, ou std::nullopt para amostra ausente ou não finita.
+ */
+std::optional<std::vector<double>> bdf1_sample(const CoupledShape& shape, const Rational& t,
+                                               const std::vector<double>& state, long long digits,
+                                               Bdf1Run& run) {
+  run.evaluations += static_cast<long long>(state.size());
+  return sample_slopes(shape, t, state, digits);
+}
+
+struct Bdf1Residual {
+  std::vector<double> residual;   // G(y) = y − y_n − h·f(t_{n+1}, y)
+  std::vector<double> slope;      // f(t_{n+1}, y) da mesma amostra
+};
+
+/**
+ * @details Avalia o resíduo G no iterado dado, junto com a reta que o gerou.
+ * @return Resíduo e reta, ou std::nullopt para amostra ausente ou não finita.
+ */
+std::optional<Bdf1Residual> bdf1_residual(const CoupledShape& shape, const Rational& t_next,
+                                          const std::vector<double>& state,
+                                          const std::vector<double>& y_old, double h,
+                                          long long digits, Bdf1Run& run) {
+  const auto slope = bdf1_sample(shape, t_next, state, digits, run);
+  if (!slope) return std::nullopt;
+  Bdf1Residual evaluation;
+  evaluation.slope = *slope;
+  evaluation.residual.assign(state.size(), 0.0);
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    evaluation.residual[component] =
+        state[component] - y_old[component] - h * (*slope)[component];
+    if (!std::isfinite(evaluation.residual[component])) return std::nullopt;
+  }
+  return evaluation;
+}
+
+/**
+ * @details Resolve J·x = rhs por eliminação gaussiana com pivoteo parcial, em double.
+ * @return true quando há solução finita; false para pivô singular ou entrada não finita.
+ */
+bool solve_dense_system(std::vector<std::vector<double>> matrix, std::vector<double> rhs,
+                        std::vector<double>& solution) {
+  const std::size_t dimension = rhs.size();
+  if (dimension == 0 || matrix.size() != dimension) return false;
+  for (const std::vector<double>& row : matrix)
+    if (row.size() != dimension) return false;
+  for (std::size_t column = 0; column < dimension; ++column) {
+    std::size_t pivot_row = column;
+    double best = std::fabs(matrix[column][column]);
+    for (std::size_t row = column + 1; row < dimension; ++row)
+      if (std::fabs(matrix[row][column]) > best) {
+        best = std::fabs(matrix[row][column]);
+        pivot_row = row;
+      }
+    if (!std::isfinite(best) || best <= kBdf1PivotFloor) return false;
+    if (pivot_row != column) {
+      std::swap(matrix[pivot_row], matrix[column]);
+      std::swap(rhs[pivot_row], rhs[column]);
+    }
+    for (std::size_t row = column + 1; row < dimension; ++row) {
+      const double factor = matrix[row][column] / matrix[column][column];
+      if (factor == 0.0) continue;
+      for (std::size_t entry = column; entry < dimension; ++entry)
+        matrix[row][entry] -= factor * matrix[column][entry];
+      rhs[row] -= factor * rhs[column];
+    }
+  }
+  solution.assign(dimension, 0.0);
+  for (std::size_t index = dimension; index-- > 0;) {
+    double accumulator = rhs[index];
+    for (std::size_t entry = index + 1; entry < dimension; ++entry)
+      accumulator -= matrix[index][entry] * solution[entry];
+    solution[index] = accumulator / matrix[index][index];
+    if (!std::isfinite(solution[index])) return false;
+  }
+  return true;
+}
+
+/**
+ * @details Avança um passo de BDF1 por Newton, partindo do preditor de Euler.
+ * @return true com o estado convergido e a reta do nó direito; false em teto, pivô
+ *         singular ou amostra não finita (o chamador recusa sem publicar trajetória).
+ */
+bool bdf1_newton_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& y_old,
+                      const Rational& step, double h, long long digits, Bdf1Run& run,
+                      std::vector<double>& next, std::vector<double>& right) {
+  const Rational t_next = canon_rat_add(t, step);
+  const auto predictor_slope = bdf1_sample(shape, t, y_old, digits, run);
+  if (!predictor_slope) return false;
+  std::vector<double> state = state_plus(y_old, *predictor_slope, h);
+  for (int iteration = 0; iteration < kBdf1NewtonMaxIterations; ++iteration) {
+    const auto evaluation = bdf1_residual(shape, t_next, state, y_old, h, digits, run);
+    if (!evaluation) return false;
+    double worst = 0.0;
+    for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
+    if (worst <= kBdf1NewtonTolerance) {
+      next = state;
+      right = evaluation->slope;   // reta já amostrada no iterado convergido: reutilizada
+      return true;
+    }
+    std::vector<std::vector<double>> jacobian(state.size(), std::vector<double>(state.size(), 0.0));
+    for (std::size_t column = 0; column < state.size(); ++column) {
+      const double delta = kBdf1JacobianPerturbation * std::max(1.0, std::fabs(state[column]));
+      std::vector<double> perturbed = state;
+      perturbed[column] += delta;
+      const auto perturbed_slope = bdf1_sample(shape, t_next, perturbed, digits, run);
+      if (!perturbed_slope) return false;
+      for (std::size_t row = 0; row < state.size(); ++row)
+        jacobian[row][column] = (row == column ? 1.0 : 0.0) -
+                                h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
+    }
+    std::vector<double> rhs(state.size());
+    for (std::size_t component = 0; component < state.size(); ++component)
+      rhs[component] = -evaluation->residual[component];
+    std::vector<double> correction;
+    if (!solve_dense_system(jacobian, rhs, correction)) return false;
+    for (std::size_t component = 0; component < state.size(); ++component) {
+      state[component] += correction[component];
+      if (!std::isfinite(state[component])) return false;
+    }
+  }
+  // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
+  const auto final_evaluation = bdf1_residual(shape, t_next, state, y_old, h, digits, run);
+  if (!final_evaluation) return false;
+  double worst = 0.0;
+  for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
+  if (worst > kBdf1NewtonTolerance) return false;
+  next = state;
+  right = final_evaluation->slope;
+  return true;
+}
+
+/**
+ * @details Executa um passo BDF1 sobre o estado completo, usando o passo efetivo aparado ao alvo.
+ * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
+ */
+bool advance_bdf1(WalkState& walk, const CoupledShape& shape, Bdf1Run& run) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return false;
+  std::vector<double> next, right;
+  if (!bdf1_newton_step(shape, walk.current, walk.state, step, *converted, walk.digits, run,
+                        next, right))
+    return false;
+  walk.state = next;
+  walk.current = canon_rat_add(walk.current, step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, right, walk.digits);
+  walk.steps++;
+  return true;
+}
+
+/**
+ * @details Integra o sistema por BDF1 (Euler implícito) com passo fixo aparado ao alvo.
+ * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
+ *         status não-convergido, failure ResourceLimit e `branches` vazio (sem parcial).
+ */
+OdeSolution run_bdf1(const CoupledShape& shape, const InitialValues& initial,
+                     const OdeRange& range, const OdeOptions& options) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  Bdf1Run run;
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
+    solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  bool newton_failed = false;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    if (!advance_bdf1(walk, shape, run)) { newton_failed = true; break; }
+  }
+  solution.status = newton_failed ? NumericStatus::NotConverged
+                                  : (walk.current != walk.target ? NumericStatus::EvaluationLimit
+                                                                 : NumericStatus::Converged);
+  solution.reached = walk.current;   // escalar: último nó aceito, não trajetória publicada
+  solution.steps = walk.steps;
+  solution.evaluations = run.evaluations;
+  solution.failure =
+      solution.status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  if (solution.status == NumericStatus::Converged) solution.branches.push_back(interpolant);
   return solution;
 }
 
@@ -1219,9 +1435,10 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   const bool rkf45 = options.method == OdeMethod::RungeKuttaFehlberg45;   // EDO-R-MULT (DEC-35)
   const bool low_order = options.method == OdeMethod::Euler || options.method == OdeMethod::Heun ||
                          options.method == OdeMethod::RK2 || options.method == OdeMethod::RK3;
-  if (!adaptive && !adams && !rkf45 && !low_order && options.method != OdeMethod::Auto &&
+  const bool bdf1 = options.method == OdeMethod::BDF1;   // [L-ODE-NUM/BDF1] Euler implícito
+  if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
-    return OdeSolution{};   // BDF/ImplicitRungeKutta/Extrapolation: sem corpo, ausência (acima)
+    return OdeSolution{};   // BDF (multistep)/ImplicitRungeKutta/Extrapolation: sem corpo, ausência
   const auto shape = coupled_shape(system);
   if (!shape) return OdeSolution{};                   // forma fora do escopo: ausência declarada
   const auto initial = read_initial(system, *shape);
@@ -1232,6 +1449,7 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
     return incomplete;
   }
   if (adams) return run_adams(*shape, *initial, range, options);
+  if (bdf1) return run_bdf1(*shape, *initial, range, options);
   if (low_order) return run_low_order(*shape, *initial, range, options, low_order_method_of(options.method));
   if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
   return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)

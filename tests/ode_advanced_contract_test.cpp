@@ -469,6 +469,150 @@ void test_extrapolacao_fora_dos_nos_e_recusada() {
                 "interpolante sem nos: recusa lancada — ausencia afirmada, nunca corda sobre nada");
 }
 
+// --- GRUPO 8: BDF1 — Euler implícito (L-ODE-NUM/BDF1) ---------------------------------------
+
+OdeSystem decay_minus_one_system() {   // y'(x) = -y(x), y(0) = 1  ⇒  y(t) = e^{-t}
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}), mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+OdeSystem blowup_system() {   // y'(x) = y(x)^2, y(0) = 1  ⇒  y(t) = 1/(1-t): blow-up finito em t = 1
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {1}),
+                                 mul({custom_function(y.symbol_identity(), {X()}),
+                                      custom_function(y.symbol_identity(), {X()})}))};
+  system.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1))};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+
+// Constantes truncadas a 16 casas: erro de truncatura ~1e-17, abaixo do erro global de
+// qualquer grade pinada aqui (h >= 1/32), logo não contamina os comparadores.
+const Rational GT_E_MINUS_1(3678794411714423LL, 10000000000000000LL);    // e^{-1}
+const Rational GT_COS_1(5403023058681397LL, 10000000000000000LL);        // cos(1)
+const Rational GT_SIN_1(8414709848078965LL, 10000000000000000LL);        // sin(1)
+
+// Erro absoluto EXATO |valor - alvo| como Rational (produto cruzado em Integer, sem double).
+Rational absolute_rational_diff(const Rational& value, const Rational& target) {
+  Integer diff = value.numerator() * target.denominator() - target.numerator() * value.denominator();
+  if (diff.is_negative()) diff = -diff;
+  return Rational(diff, value.denominator() * target.denominator());
+}
+
+// value < (num/den)·base, por produto cruzado exato em Integer (Rational não tem operador *).
+bool less_than_fraction(const Rational& value, const Rational& base, long long num, long long den) {
+  const Integer left = value.numerator() * base.denominator() * Integer(den);
+  const Integer right = base.numerator() * value.denominator() * Integer(num);
+  return left < right;
+}
+
+// value > (num/den)·base, por produto cruzado exato em Integer.
+bool greater_than_fraction(const Rational& value, const Rational& base, long long num, long long den) {
+  const Integer left = value.numerator() * base.denominator() * Integer(den);
+  const Integer right = base.numerator() * value.denominator() * Integer(num);
+  return left > right;
+}
+
+// Valor de `component` em x = 1 para BDF1 com `denom` passos fixos; o check de convergência
+// fica aqui para nenhuma chamada ler trajetória sem antes ler o canal de falha.
+Rational bdf1_component_value(const OdeSystem& system, long long denom, long long component) {
+  OdeOptions options;
+  options.method = OdeMethod::BDF1;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == denom && !out.branches.empty(),
+        "BDF1 converge e atinge x=1 em exatamente `denom` passos fixos");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, Rational(1))).value;
+}
+
+Rational bdf1_error(const OdeSystem& system, const Rational& target, long long denom) {
+  return absolute_rational_diff(bdf1_component_value(system, denom, 0), target);
+}
+
+// Por que: decaimento linear é o caso em que o Newton de BDF1 resolve em um passo (resíduo
+// linear), mas a precisão GLOBAL é a do método (ordem 1): a tolerância aceitável tem de
+// apertar junto com h. As faixas abaixo são as do valor medido (1/(1+h))^n vs e^{-1}.
+void test_bdf1_decay_tolerancia_decresce_com_h() {
+  check(std::string(ode_method_name(OdeMethod::BDF1)) == "bdf1", "nome diagnóstico do BDF1");
+  const long long denoms[] = {2, 4, 8, 16};
+  const Rational tolerances[] = {Rational(1, 10), Rational(1, 20), Rational(1, 32), Rational(1, 64)};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = bdf1_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    check(error > Rational(0), "BDF1 não é exato em y'=-y: erro estritamente positivo");
+    check(error < tolerances[i], "erro do BDF1 em y'=-y dentro da tolerância decrescente com h");
+    if (!first) check(error < previous, "erro do BDF1 diminui estritamente ao refinar o passo");
+    previous = error;
+    first = false;
+  }
+}
+
+// Por que: ordem 1 é afirmação MEDIDA, não tabela. Ao halvar h, um método de ordem 1 tem
+// erro(h/2)/erro(h) → 1/2; ordem 2 daria ~1/4 e estagnação ~1. A faixa (1/3, 2/3) exclui
+// os dois vizinhos e piná-la aqui faz a ordem 1 ser verificável pela suíte.
+void test_bdf1_primeira_ordem_ao_halvar_h() {
+  const long long denoms[] = {4, 8, 16, 32};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = bdf1_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    if (!first) {
+      check(less_than_fraction(error, previous, 2, 3), "halvar h corta o erro do BDF1 para menos de 2/3");
+      check(greater_than_fraction(error, previous, 1, 3), "halvar h não corta o erro para menos de 1/3 (não é ordem >= 2)");
+    }
+    previous = error;
+    first = false;
+  }
+}
+
+// Por que: dimensão > 1 é parte do contrato herdado (mesmo `prepare_walk`/dimensão dos
+// explícitos). rotation_system() é y'' = -y em forma de primeira ordem (x' = y, y' = -x),
+// com x(1) = cos(1) e y(1) = -sin(1): o sistema 2×2 de Newton tem de fechar nas duas
+// componentes, não só na primeira.
+void test_bdf1_oscilador_2d() {
+  const Rational x32 = bdf1_component_value(rotation_system(), 32, 0);
+  const Rational y32 = bdf1_component_value(rotation_system(), 32, 1);
+  const Rational neg_sin_1(-8414709848078965LL, 10000000000000000LL);
+  check(absolute_rational_diff(x32, GT_COS_1) < Rational(1, 50),
+        "BDF1 no oscilador: x(1) dentro de 1/50 de cos(1) com h = 1/32");
+  check(absolute_rational_diff(y32, neg_sin_1) < Rational(1, 50),
+        "BDF1 no oscilador: y(1) dentro de 1/50 de -sin(1) com h = 1/32");
+  check(absolute_rational_diff(bdf1_component_value(rotation_system(), 32, 0), GT_COS_1) <
+            absolute_rational_diff(bdf1_component_value(rotation_system(), 16, 0), GT_COS_1),
+        "BDF1 no oscilador: erro em x(1) diminui ao halvar h de 1/16 para 1/32");
+  check(absolute_rational_diff(bdf1_component_value(rotation_system(), 32, 1), neg_sin_1) <
+            absolute_rational_diff(bdf1_component_value(rotation_system(), 16, 1), neg_sin_1),
+        "BDF1 no oscilador: erro em y(1) diminui ao halvar h de 1/16 para 1/32");
+}
+
+// Por que: y' = y^2 explode em t = 1; a equação de BDF1 (h·y^2 - y + y_n = 0) perde a
+// raiz real quando y_n > 1/(4h), então o Newton não tem para onde convergir. O contrato é
+// recusa NOMEADA e sem trajetória parcial — não divergência silenciosa nem loop infinito
+// (teto de Newton por passo + teto de passos tornam o retorno em tempo limitado).
+void test_bdf1_blowup_recusa_nomeada() {
+  for (const long long denom : {10LL, 20LL}) {
+    OdeOptions options;
+    options.method = OdeMethod::BDF1;
+    options.starting_step = Rational(1, denom);
+    const OdeSolution out = n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options);
+    check(!out.converged() && out.status == NumericStatus::NotConverged &&
+              out.failure == FailureKind::ResourceLimit,
+          "BDF1 em y'=y^2 recusa por não-convergência de Newton: NotConverged/ResourceLimit");
+    check(out.branches.empty() && out.reached < Rational(1),
+          "BDF1 em blow-up não publica trajetória parcial: branches vazio e reached < 1");
+  }
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -492,6 +636,10 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("extrapolacao_fora_dos_nos_e_recusada", test_extrapolacao_fora_dos_nos_e_recusada);
   scenario("metodos_baixa_ordem_convergem_para_e", test_metodos_baixa_ordem_convergem_para_e);
   scenario("metodos_baixa_ordem_ordem_relativa", test_metodos_baixa_ordem_ordem_relativa);
+  scenario("bdf1_decay_tolerancia_decresce_com_h", test_bdf1_decay_tolerancia_decresce_com_h);
+  scenario("bdf1_primeira_ordem_ao_halvar_h", test_bdf1_primeira_ordem_ao_halvar_h);
+  scenario("bdf1_oscilador_2d", test_bdf1_oscilador_2d);
+  scenario("bdf1_blowup_recusa_nomeada", test_bdf1_blowup_recusa_nomeada);
   return report("contrato da face avancada de EDO valido");
 }
 

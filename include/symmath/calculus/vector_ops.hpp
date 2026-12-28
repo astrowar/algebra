@@ -850,6 +850,35 @@ SYMMATH_API GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
     const Expression& c, const Expression& r_var, const Expression& phi_var,
     const Expression& theta_var);
 
+// --- L-COV residual: Gauss num paraboloides z=x^2+y^2 sobre um disco ---
+// Regiao {(x,y,z): x^2+y^2<=R^2, 0<=z<=x^2+y^2}, R racional >0. Rota de
+// volume: coordenadas polares (x=r*cos(theta), y=r*sin(theta), z) com det J
+// PROVADO igual a r por jacobian()+determinant() (expand/trig_reduce +
+// equivalent, como change_of_variables_2d); z em [0, r^2], r em [0,R].
+// Rota de fluxo: a fronteira tem TRES faces, nao duas — o corte
+// x^2+y^2<=R^2 gera tambem a parede cilindrica r=R, 0<=z<=R^2, cujo
+// fluxo sozinho faz as rotas fecharem (ex.: F=(x,0,0), R=1: paraboloide
+// -pi/2, cilindro +pi, volume +pi/2; omitir o cilindro quebraria o
+// teorema). Paraboloide: X(r,theta)=(r*cos, r*sin, r^2), elemento
+// X_r x X_theta por derivadas formais (normal exterior, z>0). Base
+// z=0: normal (0,0,-1), integrando -F_z(x,y,0)*r em polares. Cilindro:
+// X(theta,z)=(R*cos, R*sin, z), elemento X_theta x X_z por derivadas
+// formais (normal radial exterior). verified=true SOMENTE quando ambas
+// as rotas fecham E equivalent(expand) prova a igualdade exata.
+struct GaussTheoremParaboloidResult {
+  Expression divergence_value;  // div F (publicado para auditoria)
+  Expression volume_integral;   // proint div F dV sobre a regiao (via polares)
+  Expression flux;              // proi F.n dS: paraboloide + base + cilindro r=R
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API GaussTheoremParaboloidResult gauss_theorem_paraboloid(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& radius, const Expression& r_var,
+    const Expression& theta_var);
+
 // --- L-COV residual: Stokes 3D num triangulo plano (z=0) ---
 // Superficie integral de (curl F).n (n=+z) sobre o triangulo (0,0,0),(1,0,0),
 // (0,1,0) por integrate_iterated com limite dependente y in [0,1-x] vs

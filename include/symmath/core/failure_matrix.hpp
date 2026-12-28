@@ -587,6 +587,13 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "integrate_iterated_with_change_of_variables"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "integrate_iterated_with_change_of_variables_needs_two_ranges",
      "integrate_iterated_with_change_of_variables"},
+    // --- calculus/vector_ops: L-COV residual (Gauss num paraboloides) ---
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_variable_null",
+     "gauss_theorem_paraboloid"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_radius_not_positive",
+     "gauss_theorem_paraboloid"},
+    {FailureFamily::Calculus, FailureKind::InvalidArgument, "gauss_theorem_paraboloid_needs_three_components",
+     "gauss_theorem_paraboloid"},
 };
 
 /**

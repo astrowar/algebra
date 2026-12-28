@@ -1,0 +1,1 @@
+dsolve(parabolic_cylindrical,1)[exato] <generic> ParabolicCylindrical(1,x) * C1 + ParabolicCylindrical(-2,I * x) * C2

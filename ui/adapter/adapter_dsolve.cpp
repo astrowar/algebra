@@ -9,7 +9,7 @@ static char g_declared_storage[64][32];
 static char g_declared_var_storage[64][32];
 const char* const kDeqClasses[] = {"direct", "separable", "linear", "constcoef",
                                    "exact",  "homog",    "bernoulli", "riccati", "laplace",
-                                   "bessel"};
+                                   "bessel", "parabolic_cylindrical"};
 
 struct DeqTerm {
   bool is_derivative = false;   /* false ⇒ o próprio y (grau 0 da família) */
@@ -1165,6 +1165,29 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
                                   make_mul({number(-1), make_pow(nu, number(2)),
                                             make_pow(var, number(-2))})}),
                         make_pow(var, number(-1)), number(1)});
+  } else if (cls == "parabolic_cylindrical") {
+    /* [L-QUANTICO] Face de classe da equacao canonica de Weber (D_nu):
+     *   dsolve(parabolic_cylindrical, nu[, variable[, dependent]])
+     *   y'' + (nu + 1/2 - x^2/4)y = 0  ->  SpecialODE com parameter=nu
+     * (D_nu(x) + D_{-nu-1}(I*x), provados termo a termo pela camada
+     * SpecialODE da lib). A forma-equacao dsolve(eq, y, x) segue pela
+     * classificacao automatica (ode_classify). Sem nu: aridade invalida
+     * (shape_ok fica false), nunca chute de ordem; nu nao inteiro >= 0
+     * concreto recusa na lib (InvalidArgument), como na forma-equacao. */
+    Expression nu;
+    if (argc < 2 || !get_arg(1, &nu)) return outcome;
+    Expression dep = default_dependent;
+    if (argc >= 4 && !get_arg(3, &dep)) return outcome;
+    nu = deq_restore_declared(nu, dep);
+    if (argc >= 3 && !get_arg(2, &spec.variable)) return outcome;
+    const Expression var = spec.variable.is_null() ? symbol("x") : spec.variable;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.parameter = nu;
+    spec.unknown = dep;
+    spec.coeffs.assign({make_add({nu, rational(1, 2),
+                                  make_mul({rational(-1, 4), make_pow(var, number(2))})}),
+                        number(0), number(1)});
   } else {
     outcome.unknown_class = true;  /* vocabulário publicado pelo chamador (CMD) */
     return outcome;
@@ -1243,7 +1266,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   const DeqClassOutcome outcome = deq_class_solve(args);
   if (!outcome.shape_ok) {
     if (outcome.unknown_class) {
-      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati,bessel";
+      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati,bessel,parabolic_cylindrical";
       copy_capped(known, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     }
     return SYM_OP_INVALID_ARG;

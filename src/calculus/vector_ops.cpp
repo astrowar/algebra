@@ -2943,6 +2943,188 @@ GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
   return result;
 }
 
+// --- L-COV residual: Gauss num paraboloides z=x^2+y^2 ------------------------
+// Volume em polares (det J provado igual a r) vs fluxo pelas TRES faces
+// da fronteira: paraboloide X(r,theta)=(r*cos, r*sin, r^2) via
+// X_r x X_theta, base z=0 via normal (0,0,-1), e parede cilindrica
+// r=R via X(theta,z) com elemento X_theta x X_z (normal radial
+// exterior). Omitir o cilindro quebraria o teorema para a regiao
+// definida pelo conjunto (ver o header).
+GaussTheoremParaboloidResult gauss_theorem_paraboloid(const Expression& field,
+                                                      const Expression& x,
+                                                      const Expression& y,
+                                                      const Expression& z,
+                                                      const Expression& radius,
+                                                      const Expression& r_var,
+                                                      const Expression& theta_var) {
+  GaussTheoremParaboloidResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || r_var.is_null() || theta_var.is_null() ||
+      expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) || expr_equal(x, r_var) ||
+      expr_equal(x, theta_var) || expr_equal(y, r_var) || expr_equal(y, theta_var) ||
+      expr_equal(z, r_var) || expr_equal(z, theta_var) || expr_equal(r_var, theta_var)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_paraboloid_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_paraboloid_needs_three_components";
+    return result;
+  }
+  const auto radius_value = radius.try_rational();
+  if (!radius_value || radius_value->sign() <= 0) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_paraboloid_radius_not_positive";
+    return result;
+  }
+  const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!div.ok()) {
+    result.failure = div.failure;
+    result.reason = div.reason;
+    return result;
+  }
+  result.divergence_value = div.value[0];
+  const Expression cos_theta = make_fn(FnKind::Cos, {theta_var});
+  const Expression sin_theta = make_fn(FnKind::Sin, {theta_var});
+  const Expression two_pi = make_mul({number(2), constant("pi")});
+  // Volume: (r,theta,z) -> (r*cos, r*sin, z); det J provado igual a r.
+  const std::vector<Expression> polar{
+      make_mul({r_var, cos_theta}), make_mul({r_var, sin_theta}), z};
+  const JacobianResult jac =
+      jacobian(list(polar), {diff_var(r_var), diff_var(theta_var), diff_var(z)});
+  if (!jac.complete()) {
+    result.failure = jac.failure;
+    result.reason = jac.reason;
+    return result;
+  }
+  const DetResult det = determinant(jac.jacobian);
+  if (det.failure != FailureKind::None || det.value.is_null()) {
+    result.failure = det.failure;
+    return result;
+  }
+  const Expression volume_factor = r_var;
+  const Expression expanded_det = expand(det.value);
+  if (!equivalent(expanded_det, volume_factor) &&
+      !equivalent(trig_reduce(expanded_det), volume_factor)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Replacement> polar_replacements{{x, polar[0]}, {y, polar[1]}};
+  const Expression div_polar = substitute(result.divergence_value, polar_replacements);
+  if (div_polar.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const IntegrationResult volume = integrate_iterated(
+      make_mul({div_polar, volume_factor}),
+      std::vector<IteratedRange>{{theta_var, number(0), two_pi},
+                                 {r_var, number(0), radius},
+                                 {z, number(0), make_pow(r_var, number(2))}});
+  if (volume.failure != FailureKind::None || volume.value.is_null()) {
+    result.failure = volume.failure;
+    return result;
+  }
+  result.volume_integral = volume.value;
+  const auto cross_component = [](const Expression& a, const Expression& b,
+                                  const Expression& c, const Expression& d) {
+    return make_add({make_mul({a, b}), make_mul({number(-1), c, d})});
+  };
+  const auto cross_of = [&](const std::vector<Expression>& first,
+                           const std::vector<Expression>& second) {
+    return std::vector<Expression>{
+        cross_component(first[1], second[2], first[2], second[1]),
+        cross_component(first[2], second[0], first[0], second[2]),
+        cross_component(first[0], second[1], first[1], second[0])};
+  };
+  const auto partials = [&](const std::vector<Expression>& surface,
+                            const Expression& var, std::vector<Expression>& out) {
+    for (const Expression& component : surface) {
+      const DiffComponentOutcome d = diff_component(component, DiffVar{var, number(1)});
+      if (d.value.is_null()) return false;
+      out.push_back(d.value);
+    }
+    return true;
+  };
+  // Fluxo no paraboloides: X(r,theta) = (r*cos, r*sin, r^2), X_r x X_theta
+  // (componente z = r > 0: normal exterior, para fora da regiao abaixo).
+  const std::vector<Expression> paraboloid{
+      make_mul({r_var, cos_theta}), make_mul({r_var, sin_theta}), make_pow(r_var, number(2))};
+  std::vector<Expression> d_r, d_theta;
+  if (!partials(paraboloid, r_var, d_r) || !partials(paraboloid, theta_var, d_theta)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross_para = cross_of(d_r, d_theta);
+  const std::vector<Replacement> on_paraboloid{{x, paraboloid[0]}, {y, paraboloid[1]},
+                                              {z, paraboloid[2]}};
+  Expression flux_paraboloid_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression f_on = substitute(ast_arg_at(field, static_cast<long long>(i)), on_paraboloid);
+    if (f_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({f_on, cross_para[i]});
+    flux_paraboloid_integrand =
+        flux_paraboloid_integrand.is_null() ? term : make_add({flux_paraboloid_integrand, term});
+  }
+  const IntegrationResult flux_paraboloid = integrate_iterated(
+      flux_paraboloid_integrand,
+      std::vector<IteratedRange>{{theta_var, number(0), two_pi}, {r_var, number(0), radius}});
+  if (flux_paraboloid.failure != FailureKind::None || flux_paraboloid.value.is_null()) {
+    result.failure = flux_paraboloid.failure;
+    return result;
+  }
+  // Fluxo na base z=0: normal (0,0,-1) => -F_z(x,y,0) * r em polares.
+  const Expression fz_on_base = substitute(
+      ast_arg_at(field, 2),
+      std::vector<Replacement>{{x, polar[0]}, {y, polar[1]}, {z, number(0)}});
+  if (fz_on_base.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const IntegrationResult flux_base = integrate_iterated(
+      make_mul({number(-1), fz_on_base, r_var}),
+      std::vector<IteratedRange>{{theta_var, number(0), two_pi}, {r_var, number(0), radius}});
+  if (flux_base.failure != FailureKind::None || flux_base.value.is_null()) {
+    result.failure = flux_base.failure;
+    return result;
+  }
+  // Fluxo na parede cilindrica r=R: X(theta,z) = (R*cos, R*sin, z),
+  // elemento X_theta x X_z (radial para fora).
+  const std::vector<Expression> cylinder{
+      make_mul({radius, cos_theta}), make_mul({radius, sin_theta}), z};
+  std::vector<Expression> d_theta_cyl, d_z_cyl;
+  if (!partials(cylinder, theta_var, d_theta_cyl) || !partials(cylinder, z, d_z_cyl)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross_cyl = cross_of(d_theta_cyl, d_z_cyl);
+  const std::vector<Replacement> on_cylinder{{x, cylinder[0]}, {y, cylinder[1]}};
+  Expression flux_cylinder_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression f_on = substitute(ast_arg_at(field, static_cast<long long>(i)), on_cylinder);
+    if (f_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({f_on, cross_cyl[i]});
+    flux_cylinder_integrand =
+        flux_cylinder_integrand.is_null() ? term : make_add({flux_cylinder_integrand, term});
+  }
+  const IntegrationResult flux_cylinder = integrate_iterated(
+      flux_cylinder_integrand,
+      std::vector<IteratedRange>{{theta_var, number(0), two_pi},
+                                 {z, number(0), make_pow(radius, number(2))}});
+  if (flux_cylinder.failure != FailureKind::None || flux_cylinder.value.is_null()) {
+    result.failure = flux_cylinder.failure;
+    return result;
+  }
+  result.flux = make_add({flux_paraboloid.value, flux_base.value, flux_cylinder.value});
+  result.verified = equivalent(expand(result.volume_integral), expand(result.flux));
+  return result;
+}
+
 namespace {
 
 // Integral de linha 3D: F.(dr/ds) sobre curva parametrizada (integrate_definite 1-D).
