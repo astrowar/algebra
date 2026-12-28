@@ -578,16 +578,50 @@ bool match_flat_parts(const std::vector<Expression>& args, const std::vector<boo
 }
 }  // namespace
 
+// [L-MATCHER] Achatamento AC-atom: `make_add`/`make_mul` nao achatam nem
+// ordenam, logo Add/Mul aninhados sao representaveis. O casamento AC e sobre
+// o multiconjunto de operandos ACHATADOS (docs/EXPRESSION_MATCHER_TEST_SUITE.md
+// §3.3: o oraculo `norm` achata os DOIS lados; §2.2 AC-atom: cada parte do
+// padrao consome exatamente um operando achatado). So se funde o mesmo
+// operador (Add em Add, Mul em Mul); operadores distintos nunca sao splicados.
+// A aridade e comparada DEPOIS do achatamento (fail-closed): qualquer excesso
+// em qualquer lado e nullopt, nunca casamento parcial.
+namespace {
+void flatten_subject_args(const Expression& expr, NodeIdentity op_type,
+                          std::vector<Expression>& out) {
+  for (const Expression& arg : expr.args()) {
+    if (!arg.is_null() && arg.type() == op_type)
+      flatten_subject_args(arg, op_type, out);
+    else
+      out.push_back(arg);
+  }
+}
+void flatten_pattern_parts(const Pattern& part, std::string_view head,
+                           std::vector<Pattern>& out) {
+  if (part.kind == PatternKind::Headed && !part.name.empty() && part.name.text() == head) {
+    for (const Pattern& sub : part.parts) flatten_pattern_parts(sub, head, out);
+    return;
+  }
+  out.push_back(part);
+}
+}  // namespace
+
 std::optional<MatchResult> match_flat(const Expression& expression, const Pattern& pattern) {
   if (expression.is_null() || pattern.kind != PatternKind::Headed) return std::nullopt;
   const bool is_add = expression.type() == identity_of(AlgebraicNodeType::Add);
   const bool is_mul = expression.type() == identity_of(AlgebraicNodeType::Mul);
   const std::string_view head = pattern.name.text();
   if (!((is_add && head == "add") || (is_mul && head == "mul"))) return std::nullopt;
-  if (expression.args().size() != pattern.parts.size()) return std::nullopt;
+  const NodeIdentity op_type = is_add ? identity_of(AlgebraicNodeType::Add)
+                                      : identity_of(AlgebraicNodeType::Mul);
+  std::vector<Expression> flat_args;
+  flatten_subject_args(expression, op_type, flat_args);
+  std::vector<Pattern> flat_parts;
+  for (const Pattern& part : pattern.parts) flatten_pattern_parts(part, head, flat_parts);
+  if (flat_args.size() != flat_parts.size()) return std::nullopt;
   Bindings bindings;
-  if (!match_flat_parts(expression.args(), std::vector<bool>(expression.args().size(), false),
-                        pattern.parts, 0, bindings))
+  if (!match_flat_parts(flat_args, std::vector<bool>(flat_args.size(), false), flat_parts, 0,
+                        bindings))
     return std::nullopt;
   return MatchResult::made_from(std::move(bindings));
 }

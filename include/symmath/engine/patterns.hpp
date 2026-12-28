@@ -323,7 +323,10 @@ SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern); 
  * @details Casamento AC (associativo-comutativo) de padrões `headed` sobre
  * `add`/`mul`: as partes do padrão casam como MULTISET contra os argumentos
  * da expressão (permutação com backtracking, bindings consistentes), em
- * vez da ordem estrutural de `match_node`. Aridade exata exigida. `match`
+ * vez da ordem estrutural de `match_node`. L-MATCHER: Add/Mul aninhados
+ * são achatados dos DOIS lados (parte `headed` de mesmo operador no padrão
+ * e filhos do mesmo tipo no sujeito) antes do backtracking AC-atom;
+ * aridade exata é exigida DEPOIS do achatamento (fail-closed). `match`
  * permanece estritamente estrutural; `replace_all`/`replace_at_levels`
  * tentam este fallback achatado apenas quando o casamento estrutural falha
  * no nó (ver `first_rewrite`). Devolve

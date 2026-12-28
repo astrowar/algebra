@@ -947,6 +947,203 @@ void test_dec_fut05_pv_x_factor_cancellation() {
         "NotSupported (no PV publication without the flag)");
 }
 
+// [L-DEC-FUT-05 x-factor products] x * face1(a*x^2+b) * face2(a*x^2+b)
+// (and >2 faces) closes by the SAME Jacobian cancellation as the single
+// face: du = 2a*x*dx, so x*dx = du/(2a) and the remaining product is an
+// ordinary >2-face / net-exponent problem in u (pv_transcendental_product),
+// published only when that u-space reduction closes. Hand value for
+// x*tan^2(x^2)*sec(x^2) on [0,1]: (1/2)*F(1) with F(u) = (1/2)sec(u)tan(u)
+// - (1/2)log|(1+sin u)/cos u| the tan^2*sec antiderivative, i.e.
+// (1/4)sec(1)tan(1) - (1/4)log|(1+sin 1)/cos 1|; H(x) = (1/2)F(x^2) is
+// verified by differentiation below. Different arguments (sec(2x^2))
+// do not share a u, so no cancellation delegates and the shape stays a
+// named refusal; even net order keeps the true Divergent verdict.
+void test_dec_fut05_pv_x_factor_product() {
+  const Expression x2 = make_pow(X(), N(2));
+  const Expression integrand =
+      mul({X(), pow(tan(x2), N(2)), pow(cos(x2), N(-1))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec(x^2) on [0,1] with PV "
+        "publishes PrincipalValueOnly (Jacobian cancellation, product in u)");
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const Expression expected = make_add({
+      make_mul({rational(1, 4), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 x-factor product] PV(x*tan^2(x^2)*sec(x^2)) on [0,1] "
+        "= (1/4)sec(1)tan(1) - (1/4)log|(1+sin 1)/cos 1| = (1/2)F(1)");
+  // Independent verification by differentiation of the u-space
+  // antiderivative F(u) = (1/2)sec(u)tan(u) - (1/2)log|body(u)|:
+  // H(x) = (1/2)F(x^2), so dH/dx = x*F'(x^2) by the chain rule -- the
+  // x factor is exactly the Jacobian cancellation. differentiate()
+  // returns the raw sin/cos quotient form (sec' = sin*cos^-2,
+  // body' = 1 + (1+sin)*sin*cos^-2), so the direct form below is
+  // written in that raw style.
+  const Expression f_u = make_add({
+      make_mul({rational(1, 2), pow(cos(X()), N(-1)), tan(X())}),
+      make_mul({rational(-1, 2),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(X())})})})});
+  const Expression body_prime_u = make_add({
+      N(1),
+      make_mul({make_add({N(1), sin(X())}), sin(X()), pow(cos(X()), N(-2))})});
+  const Expression direct_u = make_add({
+      make_mul({rational(1, 2), sin(X()), pow(cos(X()), N(-2)), tan(X())}),
+      make_mul({rational(1, 2), pow(cos(X()), N(-1)), pow(cos(X()), N(-2))}),
+      make_mul({rational(-1, 2),
+                make_mul({body_prime_u, pow(body(X()), N(-1))})})});
+  check(equivalent(differentiate(f_u, X()), direct_u),
+        "[L-DEC-FUT-05 x-factor product] d/du F(u) = (1/2)(sin*cos^-2*tan "
+        "+ cos^-3) - (1/2)*body'/body (verified by differentiation; "
+        "dH/dx = x*F'(x^2) gives x*tan^2*sec)");
+  // Pole interior in u on [0,2]: u in [0,4] contains pi/2; same F-difference.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 4), pow(cos(N(4)), N(-1)), tan(N(4))}),
+      make_mul({rational(-1, 4),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(4))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec(x^2) on [0,2] "
+        "(pole pi/2 in u) publishes PV = (1/2)F(4)");
+  // Rational scale: 2*x*tan^2*sec has total scale 2/(2a) = 1, value F(1).
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), X(), pow(tan(x2), N(2)), pow(cos(x2), N(-1))}), N(0), N(1));
+  const Expression scaled_expected = make_add({
+      make_mul({rational(1, 2), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 2),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(scaled, IntegrationStatus::PrincipalValueOnly) && scaled.resolved() &&
+            equivalent(scaled.value, scaled_expected),
+        "[L-DEC-FUT-05 x-factor product] 2*x*tan^2(x^2)*sec(x^2) on [0,1] "
+        "publishes PV = F(1) (scale/(2a)=1)");
+  // Shifted quadratic 2x^2+1: total scale 1/(2a)=1/4, u in [1,3].
+  const Expression shifted = make_add({mul({N(2), x2}), N(1)});
+  check(status_is(definite_pv(mul({X(), pow(tan(shifted), N(2)), pow(cos(shifted), N(-1))}),
+                              N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(2x^2+1)*sec(2x^2+1) on [0,1] "
+        "publishes PV (a=2, b=1)");
+  // sin^2*sec net (2,-1) in u: (1/2)F(1) with F = log|body| - sin(u).
+  const IntegrationResult sin_sec = definite_pv(
+      mul({X(), pow(sin(x2), N(2)), pow(cos(x2), N(-1))}), N(0), N(1));
+  const Expression sin_sec_expected = make_add({
+      make_mul({rational(1, 2),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})}),
+      make_mul({rational(-1, 2), sin(N(1))})});
+  check(status_is(sin_sec, IntegrationStatus::PrincipalValueOnly) && sin_sec.resolved() &&
+            equivalent(sin_sec.value, sin_sec_expected),
+        "[L-DEC-FUT-05 x-factor product] x*sin^2(x^2)*sec(x^2) on [0,1] "
+        "publishes PV = (1/2)log|body(1)| - (1/2)sin(1)");
+  // >2 faces: net (1,-3) for tan^2*sec*csc in u.
+  check(status_is(definite_pv(mul({X(), pow(tan(x2), N(2)), pow(cos(x2), N(-1)),
+                                   pow(sin(x2), N(-1))}),
+                              N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec(x^2)*csc(x^2) on [0,1] "
+        "publishes PV (>2 faces, net sin*cos^-3 in u)");
+  // Different arguments: no common u, so no delegation -- named refusal.
+  const IntegrationResult mismatched = definite_pv(
+      mul({X(), pow(tan(x2), N(2)), pow(cos(mul({N(2), x2})), N(-1))}), N(0), N(1));
+  check(mismatched.status == IntegrationStatus::Unevaluated &&
+            mismatched.failure == FailureKind::NotSupported && !mismatched.resolved(),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec(2x^2): different "
+        "arguments stay a named refusal");
+  // Even net order: falls through (no u-space delegation -- the net
+  // parity gate only delegates odd nets) and stays a named refusal, not
+  // a published value; the generic gate cannot prove the non-affine
+  // lattice hit to claim Divergent, same as the bare-quadratic slices.
+  const IntegrationResult even_net = definite_pv(
+      mul({X(), pow(tan(x2), N(2)), pow(cos(x2), N(-2))}), N(0), N(2));
+  check(even_net.status == IntegrationStatus::Unevaluated &&
+            even_net.failure == FailureKind::NotSupported && !even_net.resolved(),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec^2(x^2) on [0,2] "
+        "(even net order) stays a named refusal, no value published");
+  // Linear term breaks du = 2a*x*dx: named refusal.
+  const Expression lin = make_add({x2, X()});
+  const IntegrationResult lin_r = definite_pv(
+      mul({X(), pow(tan(lin), N(2)), pow(cos(lin), N(-1))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2+x)*sec(x^2+x) stays a "
+        "named refusal (linear term: du/dx = 2x+1)");
+  // Default channel untouched: no PV publication without the flag.
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 x-factor product] x*tan^2(x^2)*sec(x^2) without the PV "
+        "flag stays Unevaluated/NotSupported");
+}
+
+// [L-DEC-FUT-05 cubic] Single faces on a cubic argument never close by
+// the u-substitution. Completing the cube (shift y = x + c2/(3a), where
+// c2 is the x^2 coefficient) depresses a*x^3+c2*x^2+c1*x+b to
+// a*y^3 + p*y + q; the Jacobian du/dy = 3a*y^2 + p is non-constant for
+// every a != 0 (for the pure a*x^3+b case p = 0 and dx/du is the
+// fractional power (1/(3a))*((u-b)/a)^(-2/3)), so after substitution the
+// integrand is face^n(u) times a non-rational function of u and the
+// face recurrences (rational in sin/cos of u) cannot absorb the
+// (3a*y^2+p)^-2 terms that differentiating an F(u)-candidate
+// introduces. Hence every odd-order single face on a cubic argument
+// stays a named NotSupported refusal under PV -- no F(hi)-F(lo) value
+// in x is licensed. Even orders fall through the odd-only slice and
+// stay a named refusal (the generic gate cannot prove the cubic lattice
+// hit to claim Divergent).
+void test_dec_fut05_pv_cubic_no_close() {
+  const Expression x3 = make_pow(X(), N(3));
+  const IntegrationResult tan3_x3 = definite_pv(pow(tan(x3), N(3)), N(0), N(1));
+  check(tan3_x3.status == IntegrationStatus::Unevaluated &&
+            tan3_x3.failure == FailureKind::NotSupported && !tan3_x3.resolved(),
+        "[L-DEC-FUT-05 cubic] tan^3(x^3) on [0,1]: substitution u=x^3 does not "
+        "close (dx/du = (1/3)*u^(-2/3), fractional power) => named refusal, no value");
+  const IntegrationResult tan_x3 = definite_pv(tan(x3), N(0), N(2));
+  check(tan_x3.status == IntegrationStatus::Unevaluated &&
+            tan_x3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] tan(x^3) on [0,2] (pole pi/2 in u) stays a named refusal");
+  const Expression shifted = make_add({mul({N(2), x3}), N(1)});
+  check(definite_pv(pow(cos(shifted), N(-3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(cos(shifted), N(-3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] sec^3(2x^3+1) on [0,1] stays a named refusal");
+  const Expression csc_arg = make_add({x3, N(1)});
+  check(definite_pv(pow(sin(csc_arg), N(-3)), rational(1, 2), N(4)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(sin(csc_arg), N(-3)), rational(1, 2), N(4)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] csc^3(x^3+1) on [1/2,4] stays a named refusal");
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x3), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] 2*tan^3(x^3) on [0,1] stays a named refusal");
+  // General cubic: completing the cube depresses x^3+x to x^3+x (p=1);
+  // Jacobian 3x^2+1 is still non-constant, so no closure either.
+  const Expression general = make_add({x3, X()});
+  check(definite_pv(pow(tan(general), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(general), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] tan^3(x^3+x) on [0,1] stays a named refusal "
+        "(completing the cube: Jacobian 3x^2+1, non-constant)");
+  // Even order falls through the (odd-only) cubic slice and stays a
+  // named refusal: the generic gate cannot prove the cubic lattice
+  // hit to claim Divergent, same as the bare-quadratic slices.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x3), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 cubic] tan^2(x^3) on [0,2] stays a named refusal (even order)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 =
+      definite(pow(tan(x3), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 cubic] tan^3(x^3) without the flag keeps the named refusal");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -1948,6 +2145,8 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_general_quadratic_no_close",
            test_dec_fut05_pv_general_quadratic_no_close);
   scenario("dec_fut05_pv_x_factor_cancellation", test_dec_fut05_pv_x_factor_cancellation);
+  scenario("dec_fut05_pv_x_factor_product", test_dec_fut05_pv_x_factor_product);
+  scenario("dec_fut05_pv_cubic_no_close", test_dec_fut05_pv_cubic_no_close);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);

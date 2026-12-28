@@ -1357,7 +1357,7 @@ void test_gram_sos_quadrivariate_degree_le_4() {
                                          make_mul({N(-1), make_pow(symbol("v"), N(2))})});
   check(prove(five_vars, Property::NonNegative) == TruthValue::Unknown &&
             prove(five_vars, Property::Positive) == TruthValue::Unknown,
-        "L-INEQ Gram SOS quadrivariate: 5 variables stay Undecided");
+        "L-INEQ Gram SOS quadrivariate: 5 variables degree-2 indefinite stay Undecided");
 }
 
 // L-INEQ residual (univariate degree <= 10): the Gram basis rises to
@@ -1388,9 +1388,9 @@ void test_gram_sos_univariate_degree_le_10() {
   check(prove(not_sos, Property::NonNegative) == TruthValue::Unknown &&
             sign_of(not_sos) == Sign::Unknown,
         "L-INEQ Gram SOS degree 10: x^10-2x^4-1 stays Undecided");
-  check(prove(make_add({make_pow(x, N(12)), make_mul({N(-2), make_pow(x, N(6))}), N(-1)}),
+  check(prove(make_add({make_pow(x, N(14)), make_mul({N(-2), make_pow(x, N(7))}), N(-1)}),
               Property::NonNegative) == TruthValue::Unknown,
-        "L-INEQ Gram SOS degree 10: degree 12 (x^12-2x^6-1) stays Undecided");
+        "L-INEQ Gram SOS degree 10: degree 14 (x^14-2x^7-1) stays Undecided");
   const Expression fifth = make_add({x10, make_mul({N(5), make_pow(x, N(8))}),
                                      make_mul({N(10), make_pow(x, N(6))}),
                                      make_mul({N(10), make_pow(x, N(4))}),
@@ -1398,6 +1398,110 @@ void test_gram_sos_univariate_degree_le_10() {
   check(prove(fifth, Property::NonNegative) == TruthValue::True &&
             prove(fifth, Property::Positive) == TruthValue::True,
         "L-INEQ Gram SOS degree 10: (x^2+1)^5 NonNegative/Positive");
+}
+
+// L-INEQ residual (quinary SOS, total degree <= 2): Gram over the basis
+// [1, x, y, z, w, v] plus all degree-2 monomials (21 basis functions,
+// Gram 21x21). The coefficient equations are then square (21 equations
+// in 21 Gram variables), so the free dimension is 0: the only candidate
+// is the particular Gram, tested by the O(n^3) symmetric-elimination PSD
+// test (is_psd_elim) and, for Positive, the kernel test -- never by
+// enumerating the 2^21-1 principal minors. (x+y+z+w+v)^2+1 has the
+// singular PSD Gram diag(1, J_5), so Positive goes through the kernel
+// test. x^2-y^2-z^2-w^2-v^2 is indefinite and must stay Undecided;
+// degree > 2 in five variables and a sixth variable stay Undecided.
+void test_gram_sos_quinary_degree_le_2() {
+  group("gram_sos_quinary_degree_le_2");
+  const Expression x = X();
+  const Expression y = Y();
+  const Expression z = symbol("z");
+  const Expression w = symbol("w");
+  const Expression v = symbol("v");
+  const Expression x2 = make_pow(x, N(2));
+  const Expression y2 = make_pow(y, N(2));
+  const Expression z2 = make_pow(z, N(2));
+  const Expression w2 = make_pow(w, N(2));
+  const Expression v2 = make_pow(v, N(2));
+  const Expression sum_plus_one = make_add({x2, y2, z2, w2, v2, N(1)});
+  check(prove(sum_plus_one, Property::Positive) == TruthValue::True &&
+            prove(sum_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS quinary: x^2+y^2+z^2+w^2+v^2+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(sum_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS quinary: 0 < / 0 <= x^2+y^2+z^2+w^2+v^2+1 True_, sign Positive");
+  const Expression cross_plus_one = make_add({x2, y2, z2, w2, v2,
+                                              make_mul({N(2), x, y}), make_mul({N(2), x, z}),
+                                              make_mul({N(2), x, w}), make_mul({N(2), x, v}),
+                                              make_mul({N(2), y, z}), make_mul({N(2), y, w}),
+                                              make_mul({N(2), y, v}), make_mul({N(2), z, w}),
+                                              make_mul({N(2), z, v}), make_mul({N(2), w, v}), N(1)});
+  check(prove(cross_plus_one, Property::Positive) == TruthValue::True &&
+            prove(cross_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS quinary: (x+y+z+w+v)^2+1 Positive/NonNegative (singular PSD Gram)");
+  check(decide_strict_inequality(N(0), cross_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), cross_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(cross_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS quinary: 0 < / 0 <= (x+y+z+w+v)^2+1 True_, sign Positive");
+  const Expression diff = make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2}),
+                                    make_mul({N(-1), w2}), make_mul({N(-1), v2})});
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown &&
+            sign_of(diff) == Sign::Unknown,
+        "L-INEQ Gram SOS quinary: x^2-y^2-z^2-w^2-v^2 stays Undecided");
+  check(decide_non_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS quinary: 0 <= / 0 < x^2-y^2-z^2-w^2-v^2 stay Undecided");
+  const Expression quartic_diff = make_add({make_pow(x, N(4)), make_mul({N(-1), make_pow(y, N(4))}),
+                                            make_mul({N(-1), make_pow(z, N(4))}),
+                                            make_mul({N(-1), make_pow(w, N(4))}),
+                                            make_mul({N(-1), make_pow(v, N(4))}), N(1)});
+  check(prove(quartic_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS quinary: degree > 2 in 5 variables (x^4-y^4-z^4-w^4-v^4+1) stays Undecided");
+  const Expression six_vars = make_add({x2, make_mul({N(-1), y2}), make_mul({N(-1), z2}),
+                                        make_mul({N(-1), w2}), make_mul({N(-1), v2}),
+                                        make_mul({N(-1), make_pow(symbol("u"), N(2))})});
+  check(prove(six_vars, Property::NonNegative) == TruthValue::Unknown &&
+            prove(six_vars, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS quinary: 6 variables stay Undecided");
+}
+
+// L-INEQ residual (univariate degree <= 12): the Gram basis rises to
+// [1, x, ..., x^6] (n=7, 127 principal minors per descent evaluation,
+// eval_budget 1500). x^12+1 closes at the particular Gram
+// diag(1, 0, ..., 0, 1); (x^6-1)^2 has a singular PSD Gram and a zero
+// at x=1. Degree 14 stays Undecided.
+void test_gram_sos_univariate_degree_le_12() {
+  group("gram_sos_univariate_degree_le_12");
+  const Expression x = X();
+  const Expression x12 = make_pow(x, N(12));
+  const Expression plus_one = make_add({x12, N(1)});
+  check(prove(plus_one, Property::NonNegative) == TruthValue::True &&
+            prove(plus_one, Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS degree 12: x^12+1 NonNegative/Positive");
+  check(decide_non_strict_inequality(N(0), plus_one).verdict == RelationVerdict::True_ &&
+            decide_strict_inequality(N(0), plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS degree 12: 0 <= / 0 < x^12+1 True_, sign Positive");
+  const Expression minus_sq = make_add({x12, make_mul({N(-2), make_pow(x, N(6))}), N(1)});
+  check(prove(minus_sq, Property::NonNegative) == TruthValue::True &&
+            prove(minus_sq, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS degree 12: (x^6-1)^2 NonNegative, Positive Unknown (zero at x=1)");
+  check(decide_non_strict_inequality(N(0), minus_sq).verdict == RelationVerdict::True_ &&
+            sign_of(minus_sq) == Sign::NonNegative,
+        "L-INEQ Gram SOS degree 12: 0 <= (x^6-1)^2 True_, sign NonNegative");
+  const Expression plus_sq = make_add({x12, make_mul({N(2), make_pow(x, N(6))}), N(1)});
+  check(prove(plus_sq, Property::NonNegative) == TruthValue::True &&
+            prove(plus_sq, Property::Positive) == TruthValue::True,
+        "L-INEQ Gram SOS degree 12: (x^6+1)^2 NonNegative/Positive");
+  const Expression not_sos = make_add({x12, make_mul({N(-2), make_pow(x, N(4))}), N(-1)});
+  check(prove(not_sos, Property::NonNegative) == TruthValue::Unknown &&
+            sign_of(not_sos) == Sign::Unknown,
+        "L-INEQ Gram SOS degree 12: x^12-2x^4-1 stays Undecided");
+  check(prove(make_add({make_pow(x, N(14)), make_mul({N(-2), make_pow(x, N(7))}), N(-1)}),
+              Property::NonNegative) == TruthValue::Unknown,
+        "L-INEQ Gram SOS degree 12: degree 14 (x^14-2x^7-1) stays Undecided");
 }
 
 // L-INEQ residual (b, polynomial): pi-lattice em u = g(x), g polinomio.
@@ -1548,7 +1652,9 @@ static int symmath_suite_inequalities() {
   test_gram_sos_univariate_degree_le_8();
   test_gram_sos_trivariate_degree_le_4();
   test_gram_sos_quadrivariate_degree_le_4();
+  test_gram_sos_quinary_degree_le_2();
   test_gram_sos_univariate_degree_le_10();
+  test_gram_sos_univariate_degree_le_12();
   test_decide_strict_inequality_by_pi_lattice_poly();
   test_decide_strict_inequality_by_pi_lattice_poly_mixed();
   return failures();

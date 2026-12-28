@@ -546,3 +546,85 @@ denominador não constante (antes do despacho transcendente):
   torres completo, extensão de Liouville arbitrária e integração
   em termos finitos completos seguem residuais — este documento
   continua não fechando C-G02.
+
+## 12. Fatia contida entregue (hiperelíptica grau >= 6, torre `log(log(x))` e quadrática via Euler)
+
+`decide_integral_elementarity` (`src/calculus/integrate.cpp`,
+`include/symmath/calculus/integrate.hpp`) ganha duas fatias e um
+pin de via de decisão; o veredito continua não alterando
+`integrate()` (casos provados seguem `value` nulo + `Unevaluated`).
+Pins em `tests/gaps_refusals_test.cpp`
+(`test_b2_high_degree_hyperelliptic_log_tower_quadratic`). Atualiza
+a primeira bala de §11.3 (grau `>= 6` deixa de ser residual para
+coeficiente constante e `Q` livre de quadrados).
+
+### 12.1 Hiperelíptica: `1/sqrt(Q)`, `deg(Q) >= 6` (`ne_try_hyperelliptic_high_degree`)
+
+Mesmo núcleo de §10.3/§11.1 (`ne_try_inv_sqrt_squarefree`), com
+faixa `6..16` e motivo distinto `non_elementary_hyperelliptic_high_degree`.
+Só com **coeficiente constante não nulo** e `Q` **livre de quadrados**
+(`mdc(Q, Q')` constante): `ProvenNonElementary`. A curva `y² = Q`
+tem gênero `g = floor((deg(Q)-1)/2)` — correção de leitura: `deg 6`
+dá `g = 2` e `deg >= 7` dá `g >= 3` (não `>= 3` já no grau 6) — e
+`dx/y` é um diferencial holomorfo não nulo sobre uma curva de
+gênero `>= 1`, sem primitiva elementar. Pins:
+`1/sqrt(x⁶+1)`, `1/sqrt(x⁷+1)`, `1/sqrt(x⁸+1)`, `2/sqrt(x⁶+1)` ⇒
+`ProvenNonElementary` (com `integrate()` `Unevaluated`). Fora
+(⇒ `NotInClass`): coeficiente não constante (ex.:
+`x/sqrt(x⁶+1)`), fator repetido (ex.: `1/sqrt(x⁶)` — gênero cai),
+expoente `1/2`, e `deg(Q) > 16` (teto `kNeMaxDegree` do leitor de
+polinômios: `Pow(x, n)` com `n > 16` não é lido; a teoria continua
+valendo, mas a fatia não decide acima do teto).
+
+### 12.2 Torre logarítmica: `log(log(x))` (`ne_try_log_log_tower`)
+
+Só `Log(Log(x))` com **coeficiente constante não nulo**:
+`ProvenNonElementary` (motivo `non_elementary_log_log_tower`).
+Por partes, `d/dx[x·log(log(x))] = log(log(x)) + 1/log(x)`, logo
+`∫log(log(x)) dx = x·log(log(x)) − li(x)`. Se a primitiva fosse
+elementar, `li(x) = x·log(log(x)) − F(x)` seria elementar (diferença
+de funções elementares), contra o teorema de Liouville para a
+integral logarítmica `∫dx/log(x)`. Fora (⇒ `NotInClass`):
+coeficiente não constante (ex.: `x·log(log(x))` — o resto por
+partes `∫R/(x·log(x))` não é `li`), profundidade `> 2`
+(`log(log(log(x)))`), `log(log(g))` com `g != x` (ex.:
+`log(log(x+1))`) e potências (`log(log(x))²`).
+
+### 12.3 Quadrática em extensão: decisão pela linha de Euler (sem solver novo)
+
+`1/sqrt(x²+1)` e `x/sqrt(x²+1)` já decidiam `HasElementaryForm`
+antes desta fatia — via `ne_try_sqrt_quadratic` (substituição de
+Euler, §9.2), hit **antes** do Hermite racional e das fatias
+hiperelípticas em `decide_integral_elementarity`. Não há solver
+novo de Hermite em `Q(x, sqrt(x²+1))`: para `Q` de grau `<= 2`,
+a redução de Euler já cobre todo `R` polinomial, subsumindo o que
+um passo de Hermite quadrático provaria. A fatia §12.3 só **pinna**
+a via: decisão `HasElementaryForm` **e** `integrate()` resolve as
+duas (primitiva publicada, ao contrário das fatias de decisão).
+
+### 12.4 Lacuna Risch restante (não entregue, após esta fatia)
+
+- **Algébricas gerais**: `1/sqrt(Q)` com `deg(Q) > 16` (teto do
+  leitor), `R` não constante sobre `sqrt(Q)` de grau `>= 3`
+  (ex.: `x/sqrt(x⁶+1)`; em geral exige redução de Hermite em
+  `Q(x, sqrt(Q))` para reduzir a denominador livre de quadrados),
+  potências fracionárias `Q^(p/q)` com `q > 2` ou `p != -1`, dois
+  ou mais radicais, e funções algébricas compostas. §12.3 não é
+  Hermite em extensão: é só Euler para grau `<= 2`.
+- **Logaritmos em torres**: `log(log(g))` com `g` polinomial
+  diferente de `x`, profundidade `>= 3`, `log(log(x))^k` com
+  `k >= 2`, coeficientes não constantes, `R` racional vezes
+  `log(g)^k`, `k < 0` (`li` direta), produtos de `log` de
+  argumentos distintos e `log` em torres com `exp`/`sin`/`cos`.
+- **Torres e transcendentes gerais**: `exp`/`sin`/`cos` de
+  `log`/`sqrt`, torres com coeficiente não constante,
+  `erf`/`sin`/`cos` de argumento racional não polinomial, e
+  produtos mistos além das reduções existentes.
+- **Construção da primitiva**: §12.1–12.2 só nomeiam o veredito;
+  `integrate()` não ganhou linhas de primitiva para elas (o
+  contrário de §12.3, que já publica).
+- **Risch geral**: teste de elementaridade por diferenciação de
+  torres completo, extensão de Liouville arbitrária, redução de
+  Hermite em extensões algébricas e integração em termos finitos
+  completos seguem residuais — este documento continua não
+  fechando C-G02.

@@ -295,7 +295,16 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // expoente != -1/2 => NotInClass. Hiperelíptica graus 4-5: 1/sqrt(Q)
 // com Q livre de quadrados de grau 4 ou 5 e coeficiente constante não
 // nulo => ProvenNonElementary (gênero 1 ou 2, motivo
-// non_elementary_hyperelliptic); as mesmas exclusões de cima. Hermite
+// non_elementary_hyperelliptic); as mesmas exclusões de cima.
+// Hiperelíptica grau >= 6: 1/sqrt(Q) livre de quadrados, deg(Q) 6..16
+// e coeficiente constante não nulo => ProvenNonElementary (gênero
+// floor((deg-1)/2) >= 2: deg 6 => 2, deg >= 7 => >= 3; motivo
+// non_elementary_hyperelliptic_high_degree); as mesmas exclusões de
+// cima, e deg > 16 fica NotInClass (teto do leitor de polinômios).
+// Torre logarítmica: log(log(x)) com coeficiente constante não nulo =>
+// ProvenNonElementary (redução por partes a li(x), motivo
+// non_elementary_log_log_tower); coeficiente não constante, log(log(g))
+// com g != x ou profundidade > 2 => NotInClass. Hermite
 // para racionais: A/D em Q com denominador não constante é decidido
 // removendo a parte polinomial e resolvendo o passo de Hermite
 // A0*G = S*(U'*G - U*G') + A1*G^2 com G = mdc(D, D') e S = D/G livre

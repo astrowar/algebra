@@ -251,6 +251,95 @@ void test_replace_all_flat_fallback() {
         "L-FLAT wired: regra achatada com RHS idêntico estabiliza sem oscilar");
 }
 
+// [L-MATCHER slice 1] match_flat is AC-atom over FLATTENED operands: both the
+// subject (nested Add/Mul children) and the pattern (nested headed add/mul
+// parts) are spliced recursively before the multiset backtracking, per
+// docs/EXPRESSION_MATCHER_TEST_SUITE.md §3.3 (reference norm flattens both
+// sides) and §5.2 A06. Fail-closed: arity is compared AFTER flattening, so a
+// mismatch in either direction is nullopt, never a partial match.
+void test_match_flat_nested_ac_atom() {
+  // A06: nested subject Mul(a, Mul(b,c)) flattens to {a,b,c}.
+  const Pattern mul_xyz = headed(X("mul"), {variable(X()), variable(X("y")), variable(X("z"))});
+  const auto flat_nested_subject = match_flat(make_mul({A(), make_mul({B(), C()})}), mul_xyz);
+  check(flat_nested_subject.has_value() && bound_eq(*flat_nested_subject, "x", A()) &&
+            bound_eq(*flat_nested_subject, "y", B()) && bound_eq(*flat_nested_subject, "z", C()),
+        "L-MATCHER: match_flat flattens nested Mul subject Mul(a,Mul(b,c)) vs mul{x_,y_,z_}");
+  const auto flat_permuted_nested =
+      match_flat(make_mul({make_mul({C(), B()}), A()}), mul_xyz);
+  check(flat_permuted_nested.has_value() && bound_eq(*flat_permuted_nested, "x", C()) &&
+            bound_eq(*flat_permuted_nested, "y", B()) && bound_eq(*flat_permuted_nested, "z", A()),
+        "L-MATCHER: match_flat flattens and permutes nested Mul(Mul(c,b),a)");
+  // Nested pattern: mul{Mul(x_,y_),z_} flattens to {x_,y_,z_}.
+  const Pattern mul_nested_pattern =
+      headed(X("mul"), {headed(X("mul"), {variable(X()), variable(X("y"))}), variable(X("z"))});
+  const auto flat_nested_pattern = match_flat(make_mul({C(), B(), A()}), mul_nested_pattern);
+  check(flat_nested_pattern.has_value() && bound_eq(*flat_nested_pattern, "x", C()) &&
+            bound_eq(*flat_nested_pattern, "y", B()) && bound_eq(*flat_nested_pattern, "z", A()),
+        "L-MATCHER: match_flat flattens nested pattern mul{Mul(x_,y_),z_}");
+  // Nested pattern with a deep literal: add{Add(x_,b),y_} vs add{c, Add(b,a)} -> x=c, y=a.
+  const Pattern add_nested_literal =
+      headed(X("add"), {headed(X("add"), {variable(X()), literal(B())}), variable(X("y"))});
+  const auto flat_deep_literal =
+      match_flat(make_add({C(), make_add({B(), A()})}), add_nested_literal);
+  check(flat_deep_literal.has_value() && bound_eq(*flat_deep_literal, "x", C()) &&
+            bound_eq(*flat_deep_literal, "y", A()),
+        "L-MATCHER: match_flat matches literal deep inside a nested Add pattern");
+  // Repeated variable over flattened operands, with backtracking rollback:
+  // add{x_,x_,b} vs add{b,a,a} only matches if the first x=b attempt is
+  // rolled back and x is re-bound to a (P07).
+  const Pattern add_xx_b = headed(X("add"), {variable(X()), variable(X()), literal(B())});
+  const auto flat_repeated = match_flat(make_add({B(), A(), A()}), add_xx_b);
+  check(flat_repeated.has_value() && bound_eq(*flat_repeated, "x", A()),
+        "L-MATCHER: match_flat repeated x_ rolls back first binding (x=b -> x=a)");
+  const auto flat_repeated_ok = match_flat(make_add({A(), A()}),
+                                           headed(X("add"), {variable(X()), variable(X())}));
+  check(flat_repeated_ok.has_value() && bound_eq(*flat_repeated_ok, "x", A()),
+        "L-MATCHER: match_flat add{x_,x_} matches add(a,a)");
+  check(!match_flat(make_add({A(), B()}),
+                    headed(X("add"), {variable(X()), variable(X())})).has_value(),
+        "L-MATCHER: match_flat add{x_,x_} rejects add(a,b) (repeated-variable consistency)");
+  // Fail-closed after flattening: extra flattened operand or part is a mismatch.
+  check(!match_flat(make_add({A(), B(), C()}),
+                    headed(X("add"),
+                           {headed(X("add"), {variable(X()), variable(X("y"))}), variable(X("z")),
+                            variable(X("w"))}))
+             .has_value(),
+        "L-MATCHER: match_flat rejects pattern flattening to 4 parts vs 3 operands");
+  check(!match_flat(make_add({make_add({A(), B()}), C()}),
+                    headed(X("add"), {variable(X()), variable(X("y"))}))
+             .has_value(),
+        "L-MATCHER: match_flat rejects subject flattening to 3 operands vs 2 parts");
+  check(!match_flat(make_add({make_add({A(), B()}), C()}),
+                    headed(X("mul"), {variable(X()), variable(X("y")), variable(X("z"))}))
+             .has_value(),
+        "L-MATCHER: match_flat rejects add subject (even nested) against mul pattern");
+  // Boundary: flattening splices only the SAME operator; a Mul inside an Add
+  // stays one operand and its internal order stays positional.
+  check(!match_flat(make_add({make_mul({A(), B()}), C()}),
+                    headed(X("add"),
+                           {headed(X("mul"), {literal(B()), variable(X())}), variable(X("y"))}))
+             .has_value(),
+        "L-MATCHER: match_flat does not splice Mul into Add (boundary, positional mul)");
+  // replace_all flat fallback reaches a nested subject via the flattened match.
+  const RewriteRule nested_mul{5, mul_xyz,
+                               [](const MatchResult& m) {
+                                 return custom_function(Identifier{"p"},
+                                                        {*m.bound(X()), *m.bound(X("y")),
+                                                         *m.bound(X("z"))});
+                               }};
+  check(expr_equal(replace_all(make_mul({A(), make_mul({B(), C()})}), {nested_mul}),
+                   custom_function(Identifier{"p"}, {A(), B(), C()})),
+        "L-MATCHER: replace_all flat fallback rewrites nested Mul(a,Mul(b,c))");
+  const RewriteRule nested_add{6, add_nested_literal,
+                               [](const MatchResult& m) {
+                                 return custom_function(Identifier{"q"},
+                                                        {*m.bound(X()), *m.bound(X("y"))});
+                               }};
+  check(expr_equal(replace_all(make_add({C(), make_add({B(), A()})}), {nested_add}),
+                   custom_function(Identifier{"q"}, {C(), A()})),
+        "L-MATCHER: replace_all flat fallback rewrites nested Add pattern with deep literal");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -262,6 +351,7 @@ int symmath_suite_engine_patterns() {
   test_satisfying_and_conditional();
   test_match_flat_e_replace_list();
   test_replace_all_flat_fallback();
+  test_match_flat_nested_ac_atom();
   return failures() == 0 ? 0 : 1;
 }
 

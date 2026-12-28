@@ -479,17 +479,17 @@ void test_b2_hyperelliptic_and_hermite_rational() {
   expect_hyperelliptic(make_pow(make_add({make_pow(x, number(4)), make_mul({number(-1), x})}), rational(-1, 2)),
                        "C-G02 hipereliptica: int(1/sqrt(x^4-x),x) ProvenNonElementary");
   // Fora da fatia: coeficiente não constante, fator repetido (gênero
-  // cai), grau 6, expoente 1/2 e dupla radical ficam NotInClass.
+  // cai) e expoente 1/2 ficam NotInClass. Grau 6 saiu daqui: agora é
+  // ProvenNonElementary (novo teste
+  // test_b2_high_degree_hyperelliptic_log_tower_quadratic).
   check(decide_integral_elementarity(
                 make_mul({x, make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(-1, 2))}), x)
                     .verdict == ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_pow(make_pow(x, number(4)), rational(-1, 2)), x)
                     .verdict == ElementarityVerdict::NotInClass &&
-            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(-1, 2)), x)
-                    .verdict == ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_pow(make_add({make_pow(x, number(4)), number(1)}), rational(1, 2)), x)
                     .verdict == ElementarityVerdict::NotInClass,
-        "C-G02 hipereliptica: x/sqrt(x^4+1), 1/sqrt(x^4), 1/sqrt(x^6+1), sqrt(x^4+1) => NotInClass");
+        "C-G02 hipereliptica: x/sqrt(x^4+1), 1/sqrt(x^4), sqrt(x^4+1) => NotInClass");
   // (b) Hermite: integrais racionais sempre elementares; a redução
   // fecha (sistema A0*G = S*(U'G - U*G') + A1*G^2) => HasElementaryForm.
   auto expect_elementary = [&](const Expression& integrand, const char* label) {
@@ -530,6 +530,85 @@ void test_b2_hyperelliptic_and_hermite_rational() {
       make_add({make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1)),
                 make_pow(make_add({make_pow(x, number(2)), number(-1)}), number(-1))}),
       "C-G02 Hermite: int(1/(x^2+1)+1/(x^2-1),x) HasElementaryForm");
+}
+
+// [C-G02 residual] (a) hiperelíptica grau >= 6 (gênero
+// floor((deg-1)/2) >= 2), (b) torre logarítmica log(log(x)) e (c)
+// Hermite em extensão quadrática sobre Q(x, sqrt(x^2+1)) — os dois
+// casos quadráticos já decidem HasElementaryForm pela linha
+// ne_try_sqrt_quadratic (substituição de Euler), que é hit antes do
+// Hermite racional / hiperelíptica; aqui se pinna essa via de
+// decisão, não um novo solver de Hermite em extensão. Ver
+// docs/C_G02_NON_ELEMENTARY_INTEGRALS.md §12.
+void test_b2_high_degree_hyperelliptic_log_tower_quadratic() {
+  group("gap_b2_grau6_hipereliptica_log_torre_quadratica");
+  const Expression x = symbol("x");
+  auto expect_high_degree = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_hyperelliptic_high_degree" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  // (a) deg 6 => gênero 2; deg 7 => gênero 3; deg 8 => gênero 3.
+  expect_high_degree(make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(-1, 2)),
+                     "C-G02 grau 6: int(1/sqrt(x^6+1),x) ProvenNonElementary (gênero 2)");
+  expect_high_degree(make_pow(make_add({make_pow(x, number(7)), number(1)}), rational(-1, 2)),
+                     "C-G02 grau 7: int(1/sqrt(x^7+1),x) ProvenNonElementary (gênero 3)");
+  expect_high_degree(make_pow(make_add({make_pow(x, number(8)), number(1)}), rational(-1, 2)),
+                     "C-G02 grau 8: int(1/sqrt(x^8+1),x) ProvenNonElementary (gênero 3)");
+  expect_high_degree(make_mul({number(2),
+                                make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(-1, 2))}),
+                     "C-G02 grau 6: int(2/sqrt(x^6+1),x) ProvenNonElementary (coeficiente constante)");
+  // Exclusões: coeficiente não constante, fator repetido (gênero
+  // cai) e expoente 1/2 ficam NotInClass.
+  check(decide_integral_elementarity(
+                make_mul({x, make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(-1, 2))}), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_pow(x, number(6)), rational(-1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(make_add({make_pow(x, number(6)), number(1)}), rational(1, 2)), x)
+                    .verdict == ElementarityVerdict::NotInClass,
+        "C-G02 grau 6: x/sqrt(x^6+1), 1/sqrt(x^6), sqrt(x^6+1) => NotInClass");
+  // (b) log(log(x)): por partes a li(x); só coeficiente constante.
+  const Expression log_log_x = fn1(FnKind::Log, fn1(FnKind::Log, x));
+  auto expect_log_tower = [&](const Expression& integrand, const char* label) {
+    const IntegralElementarityDecision decision = decide_integral_elementarity(integrand, x);
+    const IntegrationResult integrated = integrate(integrand, x);
+    check(decision.verdict == ElementarityVerdict::ProvenNonElementary &&
+              std::string(decision.reason) == "non_elementary_log_log_tower" &&
+              !integrated.resolved() && integrated.value.is_null() &&
+              integrated.status == IntegrationStatus::Unevaluated,
+          label);
+  };
+  expect_log_tower(log_log_x, "C-G02 torre log: int(log(log(x)),x) ProvenNonElementary");
+  expect_log_tower(make_mul({number(2), log_log_x}),
+                   "C-G02 torre log: int(2*log(log(x)),x) ProvenNonElementary (constante)");
+  check(decide_integral_elementarity(make_mul({x, log_log_x}), x).verdict ==
+                ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(
+                fn1(FnKind::Log, fn1(FnKind::Log, fn1(FnKind::Log, x))), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(
+                fn1(FnKind::Log, fn1(FnKind::Log, make_add({x, number(1)}))), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(make_pow(log_log_x, number(2)), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02 torre log: x*log(log(x)), log(log(log(x))), log(log(x+1)), log(log(x))^2 => NotInClass");
+  // (c) Quadrática: 1/sqrt(x^2+1) e x/sqrt(x^2+1) decidem
+  // HasElementaryForm via ne_try_sqrt_quadratic (Euler) — e
+  // integrate() também resolve as duas (primitiva publicada).
+  const Expression inv_sqrt_quad = make_pow(make_add({make_pow(x, number(2)), number(1)}), rational(-1, 2));
+  check(decide_integral_elementarity(inv_sqrt_quad, x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            integrate(inv_sqrt_quad, x).resolved(),
+        "C-G02 quadratica: int(1/sqrt(x^2+1),x) HasElementaryForm via Euler (e integrate() resolve)");
+  check(decide_integral_elementarity(make_mul({x, inv_sqrt_quad}), x).verdict ==
+                ElementarityVerdict::HasElementaryForm &&
+            integrate(make_mul({x, inv_sqrt_quad}), x).resolved(),
+        "C-G02 quadratica: int(x/sqrt(x^2+1),x) HasElementaryForm via Euler (e integrate() resolve)");
 }
 
 void test_b3_transcendental_frontier() {
@@ -647,6 +726,7 @@ int symmath_suite_gaps_refusals() {
   test_b2_log_and_sqrt_quad_decision();
   test_b2_log_general_tower_elliptic_cubic();
   test_b2_hyperelliptic_and_hermite_rational();
+  test_b2_high_degree_hyperelliptic_log_tower_quadratic();
   test_b3_transcendental_frontier();
   test_b5_euler_maclaurin_refused();
   return report("gaps_refusals OK");

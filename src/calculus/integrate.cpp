@@ -4297,48 +4297,58 @@ PvTransOutcome pv_transcendental_odd_order(const Expression& expression, const E
   return value.is_null() ? unsupported : PvTransOutcome{PvTransOutcome::Kind::Value, value};
 }
 
-// [L-DEC-FUT-05 x-factor cancellation] x * face^n(a*x^2+b) (a != 0, no
-// linear term) DOES close, unlike the bare quadratic face above: with
-// u = a*x^2+b, du = 2a*x*dx, so the prefactor x cancels the Jacobian
-// exactly (x*dx = du/(2a)) and the integral is (scale/(2a)) * F(u)
-// evaluated at u(lo), u(hi), where F is the ordinary single-face
-// antiderivative in u (the same reduction recurrences as the affine
-// slice). The interval must not straddle x = 0 (u(x) is then monotone
-// and the substitution is a diffeomorphism away from x = 0, so the PV
-// in x and the PV in u agree: F is even in u-u0 at each pole, and the
-// O(eps^2) asymmetry of the u-exclusion vanishes as eps -> 0). A linear
-// term (du/dx = 2a*x+c) breaks the cancellation and falls through to
-// the quadratic refusal below. Delegation: rebuild the face in a dummy
-// variable u with endpoints u(lo)/u(hi) and total scale scale/(2a) and
-// call pv_transcendental_odd_order there -- its affine slope is 1, so
-// it returns exactly (scale/(2a))*(F(u_hi)-F(u_lo)), including the
-// {k*pi} endpoint (EdgePole) check on the u endpoints. Returns nullopt
-// when the shape does not match (caller falls through); otherwise a
-// decided PvTransOutcome.
+// [L-DEC-FUT-05 x-factor cancellation] x * face1(a*x^2+b) * face2(a*x^2+b)
+// * ... (>= 1 catalog faces, all on the SAME pure-quadratic argument
+// a*x^2+b, a != 0, no linear term) DOES close, unlike the bare quadratic
+// face above: with u = a*x^2+b, du = 2a*x*dx, so the prefactor x
+// cancels the Jacobian exactly (x*dx = du/(2a)) and the integral is
+// (scale/(2a)) * F(u) evaluated at u(lo), u(hi), where F is the
+// ordinary antiderivative of the face PRODUCT in u -- the single-face
+// recurrences for one face, or the >2-face / net-exponent machinery
+// (pv_transcendental_product) for >= 2 faces. The interval must not
+// straddle x = 0 (u(x) is then monotone and the substitution is a
+// diffeomorphism away from x = 0, so the PV in x and the PV in u
+// agree: F is even in u-u0 at each pole, and the O(eps^2) asymmetry of
+// the u-exclusion vanishes as eps -> 0). A linear term (du/dx =
+// 2a*x+c) breaks the cancellation and falls through to the quadratic
+// refusal below. Delegation: rebuild every face in a dummy variable u
+// with endpoints u(lo)/u(hi) and total scale scale/(2a) and call
+// pv_transcendental_odd_order there -- its affine slope is 1, so it
+// returns exactly (scale/(2a))*(F(u_hi)-F(u_lo)), including the
+// {k*pi} endpoint (EdgePole) check on the u endpoints. Publishing
+// happens only when the u-space net exponents are odd on every hitting
+// lattice (the same parity gate as pv_transcendental_product); even /
+// over-cap nets fall through (nullopt) so the generic gate decides.
+// Faces on DIFFERENT pure-quadratic arguments are decided Unsupported
+// here (no common u, no delegation) -- the caller refuses by name.
+// Returns nullopt when the shape does not match (caller falls
+// through); otherwise a decided PvTransOutcome.
 std::optional<PvTransOutcome> pv_transcendental_x_factor(const Expression& expression,
                                                           const Expression& var,
                                                           const Rational& lower,
                                                           const Rational& upper) {
   if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
-  const auto match_face = [&](const Expression& cand, ParsedPvFace& out, Expression& out_arg) -> bool {
-    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
-        ast_arg_count(cand) == 1) { out = {PvTransFaceKind::Tan, 1}; out_arg = ast_arg_at(cand, 0); return true; }
+  struct XFactorFace { FnKind kind = FnKind::Tan; long long exponent = 1; Expression arg; };
+  const auto match_face = [&](const Expression& cand, XFactorFace& out) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(cand) == 1 &&
+        (cand.fn_kind() == FnKind::Sin || cand.fn_kind() == FnKind::Cos ||
+         cand.fn_kind() == FnKind::Tan)) {
+      out = XFactorFace{cand.fn_kind(), 1, ast_arg_at(cand, 0)};
+      return true;
+    }
     if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
       const Expression base = ast_arg_at(cand, 0);
       const auto exponent = ast_arg_at(cand, 1).try_rational();
       if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Cos ||
+           base.fn_kind() == FnKind::Tan) &&
           exponent && exponent->is_integer() && !exponent->is_zero() &&
-          exponent->numerator().fits_long_long() && exponent->numerator().to_long_long() != LLONG_MIN) {
+          exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
         const long long e = exponent->numerator().to_long_long();
-        switch (base.fn_kind()) {
-          case FnKind::Tan: out = e > 0 ? ParsedPvFace{PvTransFaceKind::Tan, e}
-                                        : ParsedPvFace{PvTransFaceKind::Cot, -e}; break;
-          case FnKind::Cos: if (e < 0) { out = {PvTransFaceKind::Sec, -e}; break; } return false;
-          case FnKind::Sin: if (e < 0) { out = {PvTransFaceKind::Csc, -e}; break; } return false;
-          default: return false;
-        }
-        out_arg = ast_arg_at(base, 0);
+        if (e > kMaxPvTransOrder || e < -kMaxPvTransOrder) return false;
+        out = XFactorFace{base.fn_kind(), e, ast_arg_at(base, 0)};
         return true;
       }
     }
@@ -4346,26 +4356,49 @@ std::optional<PvTransOutcome> pv_transcendental_x_factor(const Expression& expre
   };
   std::vector<Expression> factors;
   canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
-  ParsedPvFace parsed;
-  Expression arg;
   Rational scale{1};
-  bool have_face = false;
+  std::vector<XFactorFace> faces;
   int x_factors = 0;
   for (const Expression& factor : factors) {
     if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
     if (expr_equal(factor, var)) { ++x_factors; continue; }
-    ParsedPvFace f; Expression a;
-    if (!match_face(factor, f, a) || have_face) return std::nullopt;
-    parsed = f; arg = a; have_face = true;
+    XFactorFace f;
+    if (!match_face(factor, f)) return std::nullopt;
+    faces.push_back(f);
   }
-  if (!have_face || x_factors != 1) return std::nullopt;
-  if (parsed.order < 1 || parsed.order % 2 == 0 || parsed.order > kMaxPvTransOrder) return std::nullopt;
-  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
-  if (!dense || dense->size() != 3u) return std::nullopt;   // ascending [b, c, a]
-  if ((*dense)[2].is_zero() || !(*dense)[1].is_zero()) return std::nullopt;  // a != 0 and no linear term
-  const Rational a = (*dense)[2];
-  const Rational b = (*dense)[0];
+  if (faces.empty() || x_factors != 1) return std::nullopt;
+  // Every face must sit on a pure quadratic a*x^2+b (ascending [b, c, a]).
+  std::optional<DensePoly> first_dense;
+  for (const XFactorFace& face : faces) {
+    const auto dense = solver_detail::univariate_coeffs(face.arg, var, Assumptions{});
+    if (!dense || dense->size() != 3u || (*dense)[2].is_zero() || !(*dense)[1].is_zero())
+      return std::nullopt;   // non-quadratic argument or linear term: du/dx != 2a*x
+    if (!first_dense) first_dense = dense;
+  }
   if (lower.sign() < 0 && upper.sign() > 0) return std::nullopt;  // u(x) not monotone across 0
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!equivalent(faces[i].arg, faces[0].arg)) return std::optional<PvTransOutcome>{unsupported};
+  const Rational a = (*first_dense)[2];
+  const Rational b = (*first_dense)[0];
+  // Net sin^p*cos^q exponents, as in pv_transcendental_product. Only
+  // odd nets on every hitting lattice delegate; the rest fall through.
+  long long p = 0;
+  long long q = 0;
+  for (const XFactorFace& face : faces) {
+    switch (face.kind) {
+      case FnKind::Tan: p += face.exponent; q -= face.exponent; break;
+      case FnKind::Sin: p += face.exponent; break;
+      case FnKind::Cos: q += face.exponent; break;
+      default: return std::nullopt;
+    }
+  }
+  if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
+      q < -kMaxPvTransOrder)
+    return std::nullopt;
+  const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
+  const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
+  const bool both_lattice = p < 0 && q < 0 && ((-p) % 2 != 0) && ((-q) % 2 != 0);
+  if (!cos_lattice && !sin_lattice && !both_lattice) return std::nullopt;
   const auto u_at = [&](const Rational& x) {
     return canon_rat_add(canon_rat_mul(a, canon_rat_mul(x, x)), b);
   };
@@ -4373,20 +4406,18 @@ std::optional<PvTransOutcome> pv_transcendental_x_factor(const Expression& expre
   const Rational u_hi = u_at(upper);
   const auto total_scale = canon_rat_div(scale, canon_rat_mul(Rational{2}, a));
   if (!total_scale) return std::optional<PvTransOutcome>{unsupported};
-  // Rebuild the face in the dummy variable u (see header comment).
+  // Rebuild every face in the dummy variable u (see header comment).
   const Expression u_var = symbol("u");
-  Expression base;
-  long long signed_exp = 0;
-  switch (parsed.kind) {
-    case PvTransFaceKind::Tan: base = make_fn(FnKind::Tan, {u_var}); signed_exp = parsed.order; break;
-    case PvTransFaceKind::Cot: base = make_fn(FnKind::Tan, {u_var}); signed_exp = -parsed.order; break;
-    case PvTransFaceKind::Sec: base = make_fn(FnKind::Cos, {u_var}); signed_exp = -parsed.order; break;
-    case PvTransFaceKind::Csc: base = make_fn(FnKind::Sin, {u_var}); signed_exp = -parsed.order; break;
+  std::vector<Expression> rewritten_faces;
+  for (const XFactorFace& face : faces) {
+    const Expression base = make_fn(face.kind, {u_var});
+    rewritten_faces.push_back(face.exponent == 1 ? base : make_pow(base, number(face.exponent)));
   }
-  const Expression rewritten_pow = signed_exp == 1 ? base : make_pow(base, number(signed_exp));
+  const Expression rewritten_product = rewritten_faces.size() == 1u ? rewritten_faces[0]
+                                                                     : make_mul(rewritten_faces);
   const Expression rewritten = *total_scale == Rational{1}
-      ? rewritten_pow
-      : make_mul({canon_rat_expr(*total_scale), rewritten_pow});
+      ? rewritten_product
+      : make_mul({canon_rat_expr(*total_scale), rewritten_product});
   return std::optional<PvTransOutcome>{pv_transcendental_odd_order(rewritten, u_var, u_lo, u_hi)};
 }
 
@@ -4457,6 +4488,75 @@ bool quadratic_single_face_attempt(const Expression& expression, const Expressio
                                   // square reduces to the pure a*y^2 + b' case above)
 }
 
+// [L-DEC-FUT-05 cubic] Attempt (recognition only) for a SINGLE catalog
+// face of odd order <= cap with a cubic argument
+// u = a*x^3 + c2*x^2 + c1*x + b (a != 0; the pure a*x^3+b case is
+// c2 = c1 = 0), optionally times a rational scale. Completing the
+// cube -- the shift y = x + c2/(3a) that depresses the cubic --
+// reduces it to u = a*y^3 + p*y + q with p, q rational, so
+// du/dy = 3a*y^2 + p is NON-CONSTANT for every a != 0 (for pure
+// a*x^3+b, p = 0 and dx/du = (1/(3a))*((u-b)/a)^(-2/3), a fractional
+// power; for p != 0, y is a root of a*y^3+p*y+q-u = 0, not a rational
+// function of u). The affine recurrences integrate face^n(u)
+// (F'(u) = face^n(u)); after substitution the integrand is instead
+// face^n(u) * (3a*y^2+p)^(-1), and differentiating any F(u)-candidate
+// introduces (3a*y^2+p)^(-2) terms the recurrences -- rational in
+// sin/cos of u -- cannot absorb. Hence the substitution NEVER closes
+// for a != 0: no F(hi)-F(lo) value in x is licensed. Returning true
+// therefore means "attempted and did not close"; the caller refuses
+// with a named NotSupported, never a value. Products and
+// even/over-cap orders are outside this slice and fall through to
+// the generic gate.
+bool cubic_single_face_attempt(const Expression& expression, const Expression& var) {
+  ParsedPvFace parsed;
+  Expression arg;
+  const auto match_face = [&](const Expression& cand, ParsedPvFace& out, Expression& out_arg) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
+        ast_arg_count(cand) == 1) { out = {PvTransFaceKind::Tan, 1}; out_arg = ast_arg_at(cand, 0); return true; }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() && exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        switch (base.fn_kind()) {
+          case FnKind::Tan: out = e > 0 ? ParsedPvFace{PvTransFaceKind::Tan, e}
+                                        : ParsedPvFace{PvTransFaceKind::Cot, -e}; break;
+          case FnKind::Cos: if (e < 0) { out = {PvTransFaceKind::Sec, -e}; break; } return false;
+          case FnKind::Sin: if (e < 0) { out = {PvTransFaceKind::Csc, -e}; break; } return false;
+          default: return false;
+        }
+        out_arg = ast_arg_at(base, 0);
+        return true;
+      }
+    }
+    return false;
+  };
+  bool have_face = false;
+  if (match_face(expression, parsed, arg)) {
+    have_face = true;
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors; canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.try_rational()) continue;  // rational scale only
+      ParsedPvFace f; Expression a;
+      if (!match_face(factor, f, a) || have_face) return false;
+      parsed = f; arg = a; have_face = true;
+    }
+  } else {
+    return false;
+  }
+  if (!have_face) return false;
+  if (parsed.order < 1 || parsed.order % 2 == 0 || parsed.order > kMaxPvTransOrder) return false;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 4u) return false;   // ascending [b, c1, c2, a]
+  return !(*dense)[3].is_zero();   // a != 0: completing the cube (shift
+                                  // y = x + c2/(3a)) depresses to
+                                  // a*y^3 + p*y + q, Jacobian 3a*y^2+p
+                                  // still non-constant (see above)
+}
+
 /**
  * @details [DEC-55 / SHC-078 fatia-i] Guard fail-closed da FTC para a malha de polos TRANSCENDENTAIS da catalogação (tan, recíprocos de sin/cos/tan — zeros em π/2+kπ e kπ, invisíveis à varredura de raízes RACIONAIS).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
@@ -4467,11 +4567,12 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                                                           const Rational& lower,
                                                           const Rational& upper,
                                                           bool principal_value_opt_in) {
-  // [L-DEC-FUT-05 x-factor] PV opt-in only: x*face^n(a*x^2+b) closes via
-  // du = 2a*x*dx (the x cancels the Jacobian) and publishes through the
-  // single-face recurrence in u (pv_transcendental_x_factor). Decided
-  // outcomes mirror the PV Pole branch below; the default (no-PV)
-  // channel is untouched and reaches the generic gate.
+  // [L-DEC-FUT-05 x-factor] PV opt-in only: x * face1(a*x^2+b) *
+  // face2(a*x^2+b) * ... closes via du = 2a*x*dx (the x cancels the
+  // Jacobian) and publishes through the face-product machinery in u
+  // (pv_transcendental_x_factor). Decided outcomes mirror the PV Pole
+  // branch below; the default (no-PV) channel is untouched and reaches
+  // the generic gate.
   if (principal_value_opt_in) {
     if (const auto x_factor = pv_transcendental_x_factor(expression, var, lower, upper)) {
       if (x_factor->kind == PvTransOutcome::Kind::EdgePole) {
@@ -4503,6 +4604,23 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                "(u-const)^(-1/2) in u, not constant; the face recurrences do not absorb the "
                "(u-const)^(-3/2) terms) - named NotSupported refusal, no F(hi)-F(lo) "
                "value published in x");
+    return missing(FailureKind::NotSupported);
+  }
+  // [L-DEC-FUT-05 cubic] PV opt-in only: a single odd-order face on a
+  // cubic argument a*x^3+c2*x^2+c1*x+b is attempted
+  // (cubic_single_face_attempt) and the substitution provably does
+  // not close (completing the cube depresses to a*y^3+p*y+q with
+  // Jacobian 3a*y^2+p, non-constant; for pure a*x^3+b, dx/du is the
+  // fractional power ((u-b)/a)^(-2/3)); refuse by name here, before
+  // the affine-only lattice verdict would answer the same status with
+  // a generic reason. The default (no-PV) channel is untouched.
+  if (principal_value_opt_in && cubic_single_face_attempt(expression, var)) {
+    TRACE_STEP("integration/dec_fut05_cubic_no_close", expression, Expression(),
+               "[L-DEC-FUT-05] cubic single face: substitution u = a*x^3+c2*x^2+c1*x+b "
+               "does not close (completing the cube: u = a*y^3+p*y+q, Jacobian "
+               "du/dy = 3a*y^2+p is non-constant in u; the face recurrences do not "
+               "absorb the (3a*y^2+p)^(-2) terms) - named NotSupported refusal, no "
+               "F(hi)-F(lo) value published in x");
     return missing(FailureKind::NotSupported);
   }
   using calc_integ::TransPoleVerdict;
@@ -7474,6 +7592,46 @@ NeDecision ne_try_log_general(const Expression& expression, const Expression& va
   return ne_log_power_polynomial_ansatz(r, g, total_k) ? NeDecision::HasElementary
                                                        : NeDecision::NoMatch;
 }
+// [C-G02 torre logarítmica] log(log(x)) com coeficiente constante
+// não nulo. Por partes: d/dx[x*log(log(x))] = log(log(x)) + 1/log(x),
+// logo ∫log(log(x)) dx = x*log(log(x)) - ∫dx/log(x) = x*log(log(x)) -
+// li(x). Se a primitiva fosse elementar, li(x) = x*log(log(x)) - F(x)
+// seria elementar (diferença de funções elementares), contra o
+// teorema de Liouville para a integral logarítmica ∫dx/log(x). Só
+// coeficiente constante e exatamente Log(Log(x)): coeficiente não
+// constante sai da redução (o resto ∫R/(x*log(x)) não é li), profundidade
+// > 2, log(log(g)) com g != x e potências log(log(x))^k ficam fora =>
+// false -> NotInClass no chamador.
+bool ne_is_log_log_of_variable(const Expression& factor, const Expression& variable) {
+  if (factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::Log ||
+      ast_arg_count(factor) != 1)
+    return false;
+  const Expression& inner = ast_arg_at(factor, 0);
+  return inner.type() == identity_of(FunctionalNodeType::Fn) && inner.fn_kind() == FnKind::Log &&
+         ast_arg_count(inner) == 1 && expr_equal(ast_arg_at(inner, 0), variable);
+}
+bool ne_try_log_log_tower(const Expression& expression, const Expression& variable) {
+  std::vector<Expression> factors;
+  if (expression.type() == identity_of(AlgebraicNodeType::Mul))
+    canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  else
+    factors.push_back(expression);
+  int tower_count = 0;
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    if (ne_is_log_log_of_variable(factor, variable)) {
+      ++tower_count;
+      continue;
+    }
+    rest.push_back(factor);
+  }
+  if (tower_count != 1) return false;
+  if (rest.empty()) return true;
+  const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
+  NePoly r{Rational(1)};
+  return ne_poly_of(rest_expr, variable, &r) && ne_degree(r) == 0 && !ne_is_zero(r);
+}
+
 // Torres de exponenciais: argumento H de um Exp externo é "torre não
 // constante" se H = exp(P) com P polinomial não constante, H é
 // polinomial (Add/Mul/Pow inteiro >= 0) em um único átomo exp(P),
@@ -7588,12 +7746,13 @@ bool ne_is_exp_tower_argument(const Expression& h, const Expression& variable) {
 // Elíptica/hiperelíptica (fatia estreita): 1/sqrt(Q), Q livre de
 // quadrados (mdc(Q, Q') constante), coeficiente constante não nulo.
 // A curva y^2=Q é de gênero g = floor((deg(Q)-1)/2): deg 3 ou 4 =>
-// gênero 1, deg 5 => gênero 2. Em todos, dx/y é um diferencial
-// holomorfo não nulo sobre uma curva de gênero >= 1, logo sem
-// primitiva elementar (redução elíptica/hiperelíptica). R não
-// constante (ex.: x^2/sqrt(x^3+1) é elementar), expoente != -1/2,
-// Q com fator repetido (gênero cai; ex.: 1/sqrt(x^4) é racional)
-// e outros radicais ficam fora => NotInClass. Não é Hermite geral.
+// gênero 1, deg 5 => gênero 2, deg 6 => gênero 2 e deg >= 7 =>
+// gênero >= 3. Em todos, dx/y é um diferencial holomorfo não nulo
+// sobre uma curva de gênero >= 1, logo sem primitiva elementar
+// (redução elíptica/hiperelíptica). R não constante (ex.:
+// x^2/sqrt(x^3+1) é elementar), expoente != -1/2, Q com fator
+// repetido (gênero cai; ex.: 1/sqrt(x^4) é racional) e outros
+// radicais ficam fora => NotInClass. Não é Hermite geral.
 bool ne_try_inv_sqrt_squarefree(const Expression& expression, const Expression& variable,
                                 int min_degree, int max_degree) {
   std::vector<Expression> factors;
@@ -7652,6 +7811,15 @@ bool ne_try_elliptic_cubic(const Expression& expression, const Expression& varia
 // da cúbica elíptica (gênero 1 para deg 4; gênero 2 para deg 5).
 bool ne_try_hyperelliptic_45(const Expression& expression, const Expression& variable) {
   return ne_try_inv_sqrt_squarefree(expression, variable, 4, 5);
+}
+// Graus >= 6: mesma prova de gênero (floor((deg-1)/2) >= 2; deg 6 =>
+// gênero 2, deg >= 7 => gênero >= 3), motivo nomeado distinto dos
+// graus 4-5. Teto kNeMaxDegree: o leitor de polinômios já impõe esse
+// teto (Pow x^n com n > 16 não é lido), logo deg > 16 cai em
+// NotInClass, nunca em prova. Não é Hermite geral.
+bool ne_try_hyperelliptic_high_degree(const Expression& expression,
+                                       const Expression& variable) {
+  return ne_try_inv_sqrt_squarefree(expression, variable, 6, kNeMaxDegree);
 }
 
 // [C-G02 Hermite] Integrais racionais R = A/D em Q, denominador não
@@ -7820,6 +7988,21 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   if (ne_try_hyperelliptic_45(expression, variable)) {
     decision.verdict = ElementarityVerdict::ProvenNonElementary;
     decision.reason = "non_elementary_hyperelliptic";
+    return decision;
+  }
+  // [C-G02 hiperelíptica grau >= 6] 1/sqrt(Q) livre de quadrados,
+  // deg(Q) 6..16 (gênero floor((deg-1)/2) >= 2; deg 6 => 2, deg >= 7
+  // => >= 3): mesmo diferencial holomorfo dx/y, motivo distinto.
+  if (ne_try_hyperelliptic_high_degree(expression, variable)) {
+    decision.verdict = ElementarityVerdict::ProvenNonElementary;
+    decision.reason = "non_elementary_hyperelliptic_high_degree";
+    return decision;
+  }
+  // [C-G02 torre logarítmica] log(log(x)) com coeficiente constante:
+  // redução por partes a li(x) (não-elementar por Liouville).
+  if (ne_try_log_log_tower(expression, variable)) {
+    decision.verdict = ElementarityVerdict::ProvenNonElementary;
+    decision.reason = "non_elementary_log_log_tower";
     return decision;
   }
   // [C-G02 Hermite] Racional puro A/D com denominador não constante:
