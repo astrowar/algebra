@@ -123,6 +123,39 @@ int suite() {
   EXPECT_REJECT(function_of(Expression(), x), "function_of com sujeito nulo é reject nomeado");
   EXPECT_REJECT(function_of(y, Expression()), "function_of sem variável é reject nomeado");
 
+  group("diff_op_recusas_tipadas");
+  // §6/E-02: faces Result usam DifferentiateRefusal (literal único em
+  // differentiate_refusal_name), não free-text duplicado.
+  check(std::strcmp(differentiate_refusal_name(DifferentiateRefusal::OutsideRules),
+                    "outside_derivation_rules") == 0,
+        "tabela de nomes: OutsideRules => outside_derivation_rules");
+  check(std::strcmp(differentiate_refusal_name(DifferentiateRefusal::FractionalOrder),
+                    "fractional_order") == 0,
+        "tabela de nomes: FractionalOrder => fractional_order");
+  check(std::strcmp(differentiate_refusal_name(DifferentiateRefusal::NegativeOrder),
+                    "negative_order") == 0,
+        "tabela de nomes: NegativeOrder => negative_order");
+  const Result<Expression> neg = differentiate(pow(x, number(2)), x, -1LL);
+  check(!ok(neg) && error_of(neg).kind == FailureKind::InvalidArgument &&
+            std::strcmp(error_of(neg).reason, "negative_order") == 0,
+        "ordem negativa => InvalidArgument + negative_order (tipado)");
+  const Result<Expression> chain = differentiate(dy, x, 1LL);
+  check(!ok(chain) && error_of(chain).kind == FailureKind::NotSupported &&
+            std::strcmp(error_of(chain).reason, "derivative_chain_undetermined") == 0,
+        "átomo só-de-ordens sem FunctionOf => ChainUndetermined (tipado)");
+  const Result<Expression> sign = differentiate(make_fn(FnKind::Abs, {x}), x, 1LL);
+  check(!ok(sign) && error_of(sign).kind == FailureKind::NotSupported &&
+            std::strcmp(error_of(sign).reason, "sign_hypothesis_undeclared") == 0,
+        "|x| sem hipótese de sinal => SignHypothesisUndeclared (tipado)");
+  const Result<Expression> frac =
+      differentiate(pow(x, number(2)), {diff_var(x, rational(1, 2))});
+  check(!ok(frac) && error_of(frac).kind == FailureKind::NotSupported &&
+            std::strcmp(error_of(frac).reason, "fractional_order") == 0,
+        "DiffVar com ordem fracionária => FractionalOrder (tipado)");
+  const Result<Expression> ok_result = differentiate(pow(x, number(2)), x, 1LL);
+  check(ok(ok_result) && format(value_of(ok_result)) == "mul(2,x)",
+        "caminho feliz inalterado: d/dx(x^2) = 2x");
+
   return failures();
 }
 

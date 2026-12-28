@@ -565,6 +565,52 @@ void test_match_q_deprecated_alias_identical_to_match() {
 #endif
 }
 
+// E-03: RHS nulo é recusa nomeada em `first_rewrite_attempt` (antes: salto
+// silencioso em first_rewrite) e `bind` não marca `matched_` (a construção
+// casada é só de `made_from`, inclusive com ligações vazias).
+void test_first_rewrite_attempt_null_rhs_named() {
+  RewriteRule null_rhs{11, variable(X()),
+                       [](const MatchResult&) { return Expression{}; }};
+  RewriteRule produces{12, variable(X()),
+                       [](const MatchResult& m) {
+                         return custom_function(Identifier{"p"}, {*m.bound(X())});
+                       }};
+  const FirstRewriteAttempt skipped = first_rewrite_attempt(A(), {null_rhs, produces});
+  check(skipped.produced() && expr_equal(*skipped.value,
+                                         custom_function(Identifier{"p"}, {A()})),
+        "E-03: regra de RHS nulo é pulada e a próxima regra produz a forma");
+  check(skipped.refused_null_rhs() && skipped.skipped_null_rhs == std::vector<RuleId>{11},
+        "E-03: salto por RHS nulo é registrado por id (skipped_null_rhs={11})");
+  const FirstRewriteAttempt only_null = first_rewrite_attempt(A(), {null_rhs});
+  check(!only_null.produced() && !only_null.value.has_value() &&
+            only_null.skipped_null_rhs == std::vector<RuleId>{11},
+        "E-03: só RHS nulo => sem forma, mas com a recusa registrada (não é ausência silenciosa)");
+  // replace_all preserva a semântica: pula o RHS nulo e usa a próxima regra.
+  // Regra literal (não `x_`): o resultado `p` não recasa, logo estabiliza.
+  RewriteRule null_literal{14, literal(A()),
+                           [](const MatchResult&) { return Expression{}; }};
+  // Contrátil: `a -> b` não recasa em `b`, logo estabiliza na segunda passada.
+  RewriteRule produce_literal{15, literal(A()), [](const MatchResult&) { return B(); }};
+  check(expr_equal(replace_all(A(), {null_literal, produce_literal}), B()),
+        "E-03: replace_all ainda pula RHS nulo e aplica a regra seguinte");
+  // RHS de regra que NÃO casa nem é avaliado (nenhuma recusa registrada).
+  bool evaluated = false;
+  RewriteRule non_matching{13, literal(B()),
+                           [&evaluated](const MatchResult&) {
+                             evaluated = true;
+                             return Expression{};
+                           }};
+  const FirstRewriteAttempt miss = first_rewrite_attempt(A(), {non_matching});
+  check(!evaluated && miss.skipped_null_rhs.empty() && !miss.refused_null_rhs(),
+        "E-03: padrão sem casamento não avalia o RHS nem registra recusa");
+  // `matched_` é construção, não efeito colateral de `bind`: casado com zero
+  // ligações (Any) e sem ligações vazias via made_from continuam casados.
+  check(MatchResult::made_from({}).matched() && MatchResult::made_from({}).bindings().empty(),
+        "E-03: made_from({}) casa sem ligações (matched_ fixado na construção)");
+  check(MatchResult::unmatched().matched() == false,
+        "E-03: unmatched() continua não casado");
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -581,6 +627,7 @@ int symmath_suite_engine_patterns() {
   test_match_impl_unification_phase1();
   test_format_match_result_nomes_especiais();
   test_match_q_deprecated_alias_identical_to_match();
+  test_first_rewrite_attempt_null_rhs_named();
   return failures() == 0 ? 0 : 1;
 }
 

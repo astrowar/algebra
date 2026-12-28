@@ -16,6 +16,7 @@
 #include <symmath/algebra/structural.hpp>  // substitute: canonização das constantes C#k
 #include <symmath/core/equivalence.hpp>  // equivalent(): identidade provada, não spelling
 #include <symmath/core/format.hpp>
+#include "solver/ode_common.hpp"  // prove_zero/residual_zero_basic: canal tipado de zero (C-05)
 
 #include <algorithm>
 #include <string>
@@ -790,6 +791,64 @@ void suite_ode_classify_euler_variants() {
           "[CONTRACT] x^2*y''-2x*y'+2y=sin(x) recusa coefficient_unsupported_form");
   });
 }
+
+// --- C-05: prova de zero tipada (prove_zero) + face legada bool ---
+void suite_ode_common_zero_proof() {
+  run([] {
+    const ZeroProof plain = prove_zero(make_add({X(), make_mul({number(-1), X()})}));
+    check(plain.proven() && plain.failure == FailureKind::None &&
+              plain.gates.size() == 1u && plain.proven_by() == ZeroGate::PlainSimplify,
+          "[C-05] x−x prova no gate PlainSimplify, sem precisar expandir");
+    const Expression x_minus_x = make_add({X(), make_mul({number(-1), X()})});
+    check(residual_zero_basic(x_minus_x) && prove_zero(x_minus_x).proven(),
+          "[C-05] face legada bool é a projeção de prove_zero");
+    const ZeroProof unproven = prove_zero(X());
+    check(!unproven.proven() && unproven.failure == FailureKind::NotProven &&
+              !unproven.proven_by().has_value() && unproven.gates.size() == 2u &&
+              !unproven.gates[0].proven && !unproven.gates[1].proven &&
+              unproven.gates[0].gate == ZeroGate::PlainSimplify &&
+              unproven.gates[1].gate == ZeroGate::ExpandedSimplify,
+          "[C-05] x não prova: NotProven (não ResourceLimit) com os dois gates registrados");
+    const ZeroProof absent = prove_zero(Expression());
+    check(!absent.proven() && absent.failure == FailureKind::InvalidArgument &&
+              absent.gates.empty(),
+          "[C-05] candidato nulo é InvalidArgument, sem gates tentadas (não é falha de prova)");
+    check(prove_zero(number(0)).proven(), "[C-05] zero literal prova");
+    // Domínio viaja com a prova: |x|−x só prova zero sob positive(x),
+    // pelo gate DomainSimplify (refine sob as hipóteses).
+    const Expression abs_diff =
+        make_add({make_fn(FnKind::Abs, {X()}), make_mul({number(-1), X()})});
+    check(!prove_zero(abs_diff).proven(),
+          "[C-05] |x|−x não prova sem domínio");
+    const ZeroProof with_domain = prove_zero(abs_diff, assumptions({positive(X())}));
+    check(with_domain.proven() && with_domain.proven_by() == ZeroGate::DomainSimplify &&
+              with_domain.gates.size() == 3u,
+          "[C-05] |x|−x prova sob positive(x) pelo gate DomainSimplify");
+  });
+}
+
+
+// --- S-06: decisão de classificação como valor (face aditiva) ---
+void suite_classification_decision() {
+  run([] {
+    const ClassificationDecision direct = classify_ode_equation_decision(
+        eq_of(D2(), make_fn(FnKind::Sin, {X()})), Y(), X());
+    check(direct.accepted() && direct.reason == OdeClassificationReason::Direct &&
+              direct.spec.kind == OdeClass::DirectIntegrate,
+          "[S-06] y''=sin(x): decisão aceita, kind derivado de accepted()");
+    const ClassificationDecision refusal =
+        classify_ode_equation_decision(make_add({X(), number(1)}), Y(), X());
+    check(!refusal.accepted() && refusal.spec.kind == OdeClass::Unspecified &&
+              refusal.reason == OdeClassificationReason::NoDerivativeTerms,
+          "[S-06] sem derivada: decisão recusa com motivo tipado, kind Unspecified");
+    // Concordância com a face legada na mesma equação.
+    const OdeClassificationResult legacy =
+        classify_ode_equation(eq_of(D2(), make_fn(FnKind::Sin, {X()})), Y(), X());
+    check(legacy.ok == direct.accepted() && legacy.reason == direct.reason &&
+              legacy.spec.kind == direct.spec.kind,
+          "[S-06] decisão-valor concorda com classify_ode_equation na mesma equação");
+  });
+}
 }  // namespace
 }  // namespace symmath::testing
 
@@ -804,6 +863,8 @@ int symmath_suite_ode_classify() {
   scenario("ode_classify/refusals", suite_ode_classify_refusals);
   scenario("ode_classify/euler_metamorphic", suite_ode_classify_euler_metamorphic);
   scenario("ode_classify/euler_variants", suite_ode_classify_euler_variants);
+  scenario("ode_common/zero_proof", suite_ode_common_zero_proof);
+  scenario("ode_classify/decision", suite_classification_decision);
   return report("OK suites ode_classify");
 }
 

@@ -10,9 +10,12 @@
 //   * Removable      : laterais coincidem em L, mas f(a) diverge/ausente (buraco — Ex 11.13);
 //   * Jump           : laterais existem e diferem (salto);
 //   * Infinite       : algum lateral é ±∞ (polo — 1/x em 0, lados opostos medidos);
-//   * Oscillatory    : RESERVADA (append-only): exigir prova de oscilação não existe hoje;
-//   * Undetermined   : qualquer outro caso — sin(1/x) em 0 cai AQUI de propósito (o motor declara
-//     Bounded nos laterais; "oscilatória" sem prova seria palpite — pin POSITIVO de humildade).
+//   * Oscillatory    : ambos os laterais medidos Bounded COM faixa de acumulação provada
+//     (accum_bounds presente nos dois LimitResults — só o detector sin/cos de argumento
+//     ilimitado do motor de limites emite Bounded com faixa, §3: sem a faixa provada o
+//     veredicto NÃO é emitido, por humildade);
+//   * Undetermined   : qualquer outro caso — Bounded de UM lado só, Unknown, ou Bounded sem
+//     faixa provada (ausência ≠ palpite).
 // classify_from_sides separa a LÓGICA da decisão (pura, testável com laterais sintéticos) do
 // alcance do motor de limites (medido hoje: sign/piecewise em 0 dão Unknown — ausência nomeada).
 #pragma once
@@ -42,6 +45,17 @@ SYMMATH_API const char* continuity_class_name(ContinuityClass kind);   // diagno
  */
 SYMMATH_API ContinuityClass classify_from_sides(const Expression& from_below_value,
                                                 const Expression& from_above_value,
+                                                const Expression& value_at_point);
+
+/**
+ * @details Sobrecarga por MEDIÇÕES (status-aware): os laterais são os LimitResults brutos.
+ * Ambos Bounded com `accum_bounds` provado nos dois lados ⇒ `Oscillatory` (o motor só emite
+ * Bounded com faixa para sin/cos de argumento ilimitado — oscilação provada, não palpite);
+ * nos demais casos delega à forma por valores (só `Exists` publica valor; sem medição ⇒ nulo).
+ * @return ContinuityClass produzido pela operação.
+ */
+SYMMATH_API ContinuityClass classify_from_sides(const LimitResult& from_below,
+                                                const LimitResult& from_above,
                                                 const Expression& value_at_point);
 
 struct ContinuityReport {

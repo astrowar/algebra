@@ -3,7 +3,9 @@
 // Este arquivo não integra nada: ele DECLARA capacidade e recusa com canal. As quatro funções seguem
 // o mesmo esquema em dois tempos, porque a ordem é contrato:
 //   1) validação estrutural da entrada -> InvalidArgument com motivo próprio (entrada fora do domínio);
-//   2) capacidade -> NotSupported com o literal devolvido por `ode_advanced_absence_reason` (ausência).
+//   2) capacidade -> NotProven com o literal devolvido por `ode_advanced_absence_reason` (ausência).
+// Cada recusa carrega também o `OdeAdvancedRefusal` tipado (E-02) via `set_refusal`; `reason`
+// é apenas o diagnóstico derivado de `ode_advanced_refusal_name`.
 // Nenhuma linha aqui fabrica valor numérico, coeficiente ou cruzamento. A razão é a regra da casa
 // (docs/mission_rules.md): ausência honesta nunca palpite; recusa sem nome é diagnósticos perdido.
 //
@@ -55,14 +57,60 @@ bool ode_advanced_available(OdeAdvancedFace face) {
   return false;
 }
 
+const char* ode_advanced_refusal_name(OdeAdvancedRefusal refusal) {
+  switch (refusal) {
+    case OdeAdvancedRefusal::SystemWithoutUnknowns: return "system_without_unknowns";
+    case OdeAdvancedRefusal::SystemWithoutVariable: return "system_without_variable";
+    case OdeAdvancedRefusal::EmptyEventList: return "empty_event_list";
+    case OdeAdvancedRefusal::NullCondition: return "null_condition";
+    case OdeAdvancedRefusal::DirectionOutOfRange: return "direction_out_of_range";
+    case OdeAdvancedRefusal::NonRationalIntervalBounds: return "non_rational_interval_bounds";
+    case OdeAdvancedRefusal::MissingBoundaryConditions: return "missing_boundary_conditions";
+    case OdeAdvancedRefusal::ComponentOutOfRange: return "component_out_of_range";
+    case OdeAdvancedRefusal::NullBoundaryValue: return "null_boundary_value";
+    case OdeAdvancedRefusal::EventDetectionNotImplemented: return "no_event_detection_hook";
+    case OdeAdvancedRefusal::BvpBackendNotImplemented: return "bvp_backend_not_implemented";
+    case OdeAdvancedRefusal::StiffnessMeasureNotImplemented:
+      return "stiffness_measure_not_implemented";
+    case OdeAdvancedRefusal::JacobianNotImplemented: return "state_back_substitution_not_implemented";
+  }
+  return "?";   // enum fora de faixa: diagnóstico honesto, nunca UB por string nula
+}
+
+FailureKind ode_advanced_refusal_failure_kind(OdeAdvancedRefusal refusal) {
+  switch (refusal) {
+    case OdeAdvancedRefusal::EventDetectionNotImplemented:
+    case OdeAdvancedRefusal::BvpBackendNotImplemented:
+    case OdeAdvancedRefusal::StiffnessMeasureNotImplemented:
+    case OdeAdvancedRefusal::JacobianNotImplemented:
+      return FailureKind::NotProven;  // capacidade ausente (E-05)
+    case OdeAdvancedRefusal::SystemWithoutUnknowns:
+    case OdeAdvancedRefusal::SystemWithoutVariable:
+    case OdeAdvancedRefusal::EmptyEventList:
+    case OdeAdvancedRefusal::NullCondition:
+    case OdeAdvancedRefusal::DirectionOutOfRange:
+    case OdeAdvancedRefusal::NonRationalIntervalBounds:
+    case OdeAdvancedRefusal::MissingBoundaryConditions:
+    case OdeAdvancedRefusal::ComponentOutOfRange:
+    case OdeAdvancedRefusal::NullBoundaryValue:
+      return FailureKind::InvalidArgument;  // defeitos de entrada
+    default:
+      return FailureKind::InvalidArgument;  // valor fora de faixa
+  }
+}
+
 namespace {
 
 /**
- * @details Verifica se o sistema de EDO está declarado com equações, unknowns e variável.
- * @return true quando os três elementos estruturais estão presentes.
+ * @details Publica uma recusa tipada num outcome: `failure` vem da tabela única de
+ * `ode_advanced_refusal_failure_kind`, `reason` é o diagnóstico derivado e `refusal` carrega
+ * o valor tipado. Os quatro outcomes compartilham os três campos (mesma forma).
  */
-bool system_is_declared(const OdeSystem& system) {
-  return !system.equations.empty() && !system.unknowns.empty() && !system.variable.is_null();
+template <typename Outcome>
+void set_refusal(Outcome& outcome, OdeAdvancedRefusal refusal) {
+  outcome.failure = ode_advanced_refusal_failure_kind(refusal);
+  outcome.refusal = refusal;
+  outcome.reason = ode_advanced_refusal_name(refusal);
 }
 
 /**
@@ -76,12 +124,13 @@ bool has_rational_bounds(const OdeRange& range) {
 }
 
 /**
- * @details Devolve o motivo de ausência quando o sistema não está declarado.
- * @return Literal de ausência, ou std::nullopt quando o sistema está declarado.
+ * @details Devolve a recusa tipada quando o sistema não está declarado.
+ * @return OdeAdvancedRefusal, ou std::nullopt quando o sistema está declarado.
  */
-std::optional<const char*> system_absence_reason(const OdeSystem& system) {
-  if (system.equations.empty() || system.unknowns.empty()) return "system_without_unknowns";
-  if (system.variable.is_null()) return "system_without_variable";
+std::optional<OdeAdvancedRefusal> system_absence_reason(const OdeSystem& system) {
+  if (system.equations.empty() || system.unknowns.empty())
+    return OdeAdvancedRefusal::SystemWithoutUnknowns;
+  if (system.variable.is_null()) return OdeAdvancedRefusal::SystemWithoutVariable;
   return std::nullopt;
 }
 
@@ -89,77 +138,65 @@ std::optional<const char*> system_absence_reason(const OdeSystem& system) {
 
 OdeEventsOutcome locate_ode_events(const OdeSystem& system, const OdeRange& range,
                                   const std::vector<OdeEvent>& events) {
-  OdeEventsOutcome outcome;   // default = ausência explícita (NotConverged + NotSupported)
+  OdeEventsOutcome outcome;   // default = ausência explícita (NotConverged + NotProven)
   if (events.empty()) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "empty_event_list";
+    set_refusal(outcome, OdeAdvancedRefusal::EmptyEventList);
     return outcome;
   }
   for (const OdeEvent& event : events) {
     if (event.condition.is_null()) {
-      outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "null_condition";
+      set_refusal(outcome, OdeAdvancedRefusal::NullCondition);
       return outcome;
     }
     if (event.direction < -1 || event.direction > 1) {
-      outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "direction_out_of_range";
+      set_refusal(outcome, OdeAdvancedRefusal::DirectionOutOfRange);
       return outcome;
     }
   }
   const auto missing = system_absence_reason(system);
   if (missing) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = *missing;
+    set_refusal(outcome, *missing);
     return outcome;
   }
   if (!has_rational_bounds(range)) {
     // O intervalo também é ENTRADA: malformado, recusa antes de qualquer capacidade.
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "non_rational_interval_bounds";
+    set_refusal(outcome, OdeAdvancedRefusal::NonRationalIntervalBounds);
     return outcome;
   }
   // Entrada bem-formada: capacidade ausente, nomeada. Nenhum cruzamento é publicado — vazio aqui
   // significa "nada medido", jamais "nenhuma travessia existe".
-  outcome.failure = FailureKind::NotSupported;
-  outcome.reason = ode_advanced_absence_reason(OdeAdvancedFace::Events);
+  set_refusal(outcome, OdeAdvancedRefusal::EventDetectionNotImplemented);
   return outcome;
 }
 
 ShootingOutcome bvp_shooting(const BvpProblem& problem, const OdeOptions& options) {
   ShootingOutcome outcome;   // integrated=false, residual ausente, status de ausência
   (void)options;   // OdeOptions existe como superfície estável da família; sem backend, nada consome
-  const bool declared = system_is_declared(problem.system);
-  if (!declared) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = system_absence_reason(problem.system).value_or(nullptr);
+  const auto missing = system_absence_reason(problem.system);
+  if (missing) {
+    set_refusal(outcome, *missing);
     return outcome;
   }
   if (problem.conditions.empty()) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "missing_boundary_conditions";
+    set_refusal(outcome, OdeAdvancedRefusal::MissingBoundaryConditions);
     return outcome;
   }
   for (const BvpCondition& condition : problem.conditions) {
     if (condition.component >= problem.system.unknowns.size()) {
-      outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "component_out_of_range";
+      set_refusal(outcome, OdeAdvancedRefusal::ComponentOutOfRange);
       return outcome;
     }
     if (condition.at_start.is_null() || condition.at_end.is_null()) {
-      outcome.failure = FailureKind::InvalidArgument;
-      outcome.reason = "null_boundary_value";
+      set_refusal(outcome, OdeAdvancedRefusal::NullBoundaryValue);
       return outcome;
     }
   }
   if (!has_rational_bounds(problem.interval)) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = "non_rational_interval_bounds";
+    set_refusal(outcome, OdeAdvancedRefusal::NonRationalIntervalBounds);
     return outcome;
   }
   // Well-formed mas sem corpo: shooting precisa de laço externo sobre a trajetória (card SOLV-F4b).
-  outcome.failure = FailureKind::NotSupported;
-  outcome.reason = ode_advanced_absence_reason(OdeAdvancedFace::BoundaryValue);
+  set_refusal(outcome, OdeAdvancedRefusal::BvpBackendNotImplemented);
   return outcome;
 }
 
@@ -167,19 +204,16 @@ StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, const OdeRange& 
   StiffnessDiagnosis diagnosis;   // stiff_declared=false, sampled_nodes=0, opcionais vazios
   const auto missing = system_absence_reason(system);
   if (missing) {
-    diagnosis.failure = FailureKind::InvalidArgument;
-    diagnosis.reason = *missing;
+    set_refusal(diagnosis, *missing);
     return diagnosis;
   }
   if (!has_rational_bounds(range)) {
-    diagnosis.failure = FailureKind::InvalidArgument;
-    diagnosis.reason = "non_rational_interval_bounds";
+    set_refusal(diagnosis, OdeAdvancedRefusal::NonRationalIntervalBounds);
     return diagnosis;
   }
   // Sem corpo: rigidez SEM medição não se declara. Nenhum opcional é preenchido — opcionais vazios
   // são a afirmação de que nada foi medido, o contrário de zeros plausíveis.
-  diagnosis.failure = FailureKind::NotSupported;
-  diagnosis.reason = ode_advanced_absence_reason(OdeAdvancedFace::StiffnessDiagnosis);
+  set_refusal(diagnosis, OdeAdvancedRefusal::StiffnessMeasureNotImplemented);
   return diagnosis;
 }
 
@@ -188,13 +222,11 @@ JacobianOutcome ode_jacobian(const OdeSystem& system) {
   outcome.components = system.unknowns.size();
   const auto missing = system_absence_reason(system);
   if (missing) {
-    outcome.failure = FailureKind::InvalidArgument;
-    outcome.reason = *missing;
+    set_refusal(outcome, *missing);
     return outcome;
   }
   // Sem corpo: ∂g_i/∂y_j exige a conversão internal-state -> símbolo livre ainda sem face pública.
-  outcome.failure = FailureKind::NotSupported;
-  outcome.reason = ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian);
+  set_refusal(outcome, OdeAdvancedRefusal::JacobianNotImplemented);
   return outcome;
 }
 

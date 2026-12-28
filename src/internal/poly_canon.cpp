@@ -27,10 +27,13 @@ namespace symmath {
  * @return Falso quando o teto foi atingido (chamador deve abortar).
  */
 bool canon_budget_spend(CanonBudget& budget, std::size_t units) {
-  if (units > budget.limit - std::min(budget.used, budget.limit)) return false;
-  budget.used += units;
-  return budget.used <= budget.limit;
+  // Raiz: só gasta do pool NÃO reservado (fatias vivas têm prioridade sobre o
+  // pool livre); a fatia efêmera reserva e devolve o não gasto ao sair.
+  auto lease = budget.lease(budget.remaining());
+  return lease.spend(units);
 }
+
+bool canon_budget_spend(BudgetLease& lease, std::size_t units) { return lease.spend(units); }
 
 namespace {
 
@@ -107,7 +110,7 @@ std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent
 //
 // expressao_key produz um texto INJETIVO sobre os campos semânticos do nó (não depende de
 // hash nem de float): mesma árvore => mesma chave; árvores distintas => chaves distintas.
-// Falha explícita por budget/profundidade (retorna false), nunca truncamento.
+// Falha explícita por lease/profundidade (retorna false), nunca truncamento.
 //
 // [ALLOC-R5 / FRENTE A] A derivação NÃO re-materia mais uma std::string por ocorrência: os bytes
 // são ACUMULADOS num único buffer estático reaproveitado entre átomos (padrão ÚNICO de buffer
@@ -136,7 +139,7 @@ void append_numeric_bits(double value, std::string& out) {
   }
 }
 
-bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+bool append_args_key(const Expression& expr, BudgetLease& lease, int depth,
                      std::string& out);
 
 /**
@@ -251,9 +254,9 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
  * @details Escreve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos.
  * @return Falso quando o orçamento se esgota, a profundidade excede o teto ou um filho não tem chave.
  */
-bool append_node_fn_key(const Expression& expr, CanonBudget& budget, int depth,
+bool append_node_fn_key(const Expression& expr, BudgetLease& lease, int depth,
                      std::string& out) {
-  if (!canon_budget_spend(budget, 1) || depth > kMaxDepth) return false;
+  if (!lease.spend(1) || depth > kMaxDepth) return false;
   const auto type = expr.type();
   out += std::to_string((static_cast<int>(type.family) << 16) | static_cast<int>(type.subtype));
   if (type == identity_of(FunctionalNodeType::Fn)) {
@@ -268,7 +271,7 @@ bool append_node_fn_key(const Expression& expr, CanonBudget& budget, int depth,
   // vector<Expression> heap por visita; embrulhar NodePtr → Expression copia só o shared_ptr.
   for (const NodePtr& child : expr.node()->args) {
     const Expression wrapped{child};
-    if (!append_args_key(wrapped, budget, depth + 1, out)) return false;
+    if (!append_args_key(wrapped, lease, depth + 1, out)) return false;
     out += ',';
   }
   out += ')';
@@ -279,38 +282,38 @@ bool append_node_fn_key(const Expression& expr, CanonBudget& budget, int depth,
  * @details Escreve a chave injetiva de uma expressão, tentando folha e, se preciso, a forma de nó composto.
  * @return Falso quando nenhuma forma de chave é produzida dentro do orçamento e da profundidade.
  */
-bool append_args_key(const Expression& expr, CanonBudget& budget, int depth,
+bool append_args_key(const Expression& expr, BudgetLease& lease, int depth,
                      std::string& out) {
   if (append_leaf_key(expr, out)) return true;
-  return append_node_fn_key(expr, budget, depth, out);
+  return append_node_fn_key(expr, lease, depth, out);
 }
 
 /**
  * @details Deriva o AtomId de uma expressão pela chave estrutural, com memoização por identidade de nó dentro do orçamento.
  * @return Identificador internado, ou std::nullopt quando a derivação falha por orçamento ou profundidade.
  */
-std::optional<AtomId> derive_atom_id(const Expression& expr, CanonBudget& budget,
+std::optional<AtomId> derive_atom_id(const Expression& expr, BudgetLease& lease,
                                      CanonAtoms* registry) {
   const void* identity = expr.node().get();
   // Busca linear no armazenamento plano (dezenas de entradas por operação — regime medido;
   // ver política §CanonBudget em poly_canon.hpp).
-  for (const CanonMemoEntry& entry : budget.atom_memo) {
-    if (entry.identity != identity) continue;
-    if (!canon_budget_spend(budget, entry.spent)) return std::nullopt;   // replay da contabilidade
-    if (!entry.ok) return std::nullopt;                                 // falha original reproduzida
+  // Memo da raiz via lease (única verdade; o lease é a posse da fatia).
+  if (const CanonMemoEntry* entry = lease.find_memo_entry(identity)) {
+    if (!lease.spend(entry->spent)) return std::nullopt;   // replay da contabilidade
+    if (!entry->ok) return std::nullopt;                   // falha original reproduzida
     // [extensão p3a-expand-factor] registro opcional keyed por AtomId (A.9/L-STRINGS P1):
     // o id já internado é a chave — sem recompor texto.
-    if (registry != nullptr) registry->emplace(entry.id, expr);
-    return entry.id;
+    if (registry != nullptr) registry->emplace(entry->id, expr);
+    return entry->id;
   }
-  const std::size_t used_before = budget.used;
+  const std::size_t used_before = lease.used();
   atom_key_scratch.clear();
-  const bool ok = append_args_key(expr, budget, 0, atom_key_scratch);
-  const std::size_t spent = budget.used - used_before;   // soma EXATA do percurso original
+  const bool ok = append_args_key(expr, lease, 0, atom_key_scratch);
+  const std::size_t spent = lease.used() - used_before;   // soma EXATA do percurso original
   const AtomId id = ok ? atom_intern(std::string_view(atom_key_scratch)) : AtomId{};
   // Âncora mantém o nó vivo enquanto a memo viver: o endereço jamais é reutilizado por outro nó
   // dentro da operação (soundness contra falso-hit pós-morte).
-  budget.atom_memo.push_back(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
+  lease.record_memo(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
   if (!ok) return std::nullopt;
   if (registry != nullptr) registry->emplace(id, expr);
   return id;
@@ -360,7 +363,8 @@ static MonoKey merge_scratch;
 AtomId imaginary_unit_atom_id() {
   static const std::optional<AtomId> cached = [] {
     CanonBudget scratch{4096};
-    return derive_atom_id(imaginary_unit(), scratch, nullptr);
+    auto lease = scratch.lease(scratch.remaining());
+    return derive_atom_id(imaginary_unit(), lease, nullptr);
   }();
   return cached.value_or(AtomId{0});
 }
@@ -435,12 +439,12 @@ CanonPoly prune_zero(CanonPoly poly) {
  * @details Normaliza uma folha Symbol, Constant ou Fn como polinômio de um único monômio de coeficiente 1.
  * @return Polinômio de um monômio, ou std::nullopt para outros tipos ou falha de derivação de átomo.
  */
-std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
+std::optional<CanonPoly> atom_poly(const Expression& expr, BudgetLease& lease,
                                    CanonAtoms* registry) {
   const auto type = expr.type();
   if (type != identity_of(AtomicNodeType::Symbol) && type != identity_of(AtomicNodeType::Constant) && type != identity_of(FunctionalNodeType::Fn))
     return std::nullopt;   // gate histórico de atom_key, preservado
-  const auto atom = derive_atom_id(expr, budget, registry);
+  const auto atom = derive_atom_id(expr, lease, registry);
   if (!atom) return std::nullopt;
   CanonPoly poly;
   poly.emplace(mono_single(*atom), rat_one());
@@ -452,11 +456,11 @@ std::optional<CanonPoly> atom_poly(const Expression& expr, CanonBudget& budget,
  * @return Soma, ou std::nullopt quando algum termo não é polynomializável.
  */
 std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
-                                  const Assumptions& assumptions, CanonBudget& budget,
+                                  const Assumptions& assumptions, BudgetLease& lease,
                                   CanonAtoms* registry, bool radical_powers_as_atoms) {
   CanonPoly acc;
   for (const Expression& term : terms) {
-    const auto part = canon_polynomial(term, assumptions, budget, registry, radical_powers_as_atoms);
+    const auto part = canon_polynomial(term, assumptions, lease, registry, radical_powers_as_atoms);
     if (!part) return std::nullopt;
     acc = canon_poly_add(acc, *part);
   }
@@ -468,17 +472,17 @@ std::optional<CanonPoly> sum_poly(const std::vector<Expression>& terms,
  * @return Produto, ou std::nullopt quando algum fator não é polynomializável ou o orçamento se esgota.
  */
 std::optional<CanonPoly> product_poly(const std::vector<Expression>& factors,
-                                      const Assumptions& assumptions, CanonBudget& budget,
+                                      const Assumptions& assumptions, BudgetLease& lease,
                                       CanonAtoms* registry, bool radical_powers_as_atoms) {
   CanonPoly acc = poly_one();
   for (const Expression& factor : factors) {
-    const auto part = canon_polynomial(factor, assumptions, budget, registry, radical_powers_as_atoms);
+    const auto part = canon_polynomial(factor, assumptions, lease, registry, radical_powers_as_atoms);
     if (!part) return std::nullopt;
     // SOMENTE com todos os fatores validados o zero pode absorver: pular a checagem dos
     // demais proveria 0*(1/x) == 0 — mentira de domínio (a forma fora do polinômio deixa
     // de ser vista). Validação primeiro, absorção depois.
     if (acc.empty()) continue;
-    const auto next = canon_poly_mul(acc, *part, budget);
+    const auto next = canon_poly_mul(acc, *part, lease);
     if (!next) return std::nullopt;
     acc = *next;
   }
@@ -531,21 +535,21 @@ std::optional<std::pair<Expression, long long>> pow_rational_normalized(const Ex
  * @return Potência, ou std::nullopt quando o orçamento se esgota.
  * @note Expoente zero devolve 1, exceto para a base zero (0^0 indeterminado).
  */
-std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, CanonBudget& budget) {
+std::optional<CanonPoly> int_pow(const CanonPoly& base, long long exponent, BudgetLease& lease) {
   if (exponent == 0) return base.empty() ? std::optional<CanonPoly>{} : poly_one();   // 0^0 é indeterminado
   CanonPoly result = poly_one();
   CanonPoly factor = base;
   unsigned long long rem = static_cast<unsigned long long>(exponent);
   while (rem > 0) {
-    if (!canon_budget_spend(budget, 1)) return std::nullopt;
+    if (!lease.spend(1)) return std::nullopt;
     if ((rem & 1ULL) != 0) {
-      const auto next = canon_poly_mul(result, factor, budget);
+      const auto next = canon_poly_mul(result, factor, lease);
       if (!next) return std::nullopt;
       result = *next;
     }
     rem >>= 1;
     if (rem == 0) break;
-    const auto squared = canon_poly_mul(factor, factor, budget);
+    const auto squared = canon_poly_mul(factor, factor, lease);
     if (!squared) return std::nullopt;
     factor = *squared;
   }
@@ -575,9 +579,9 @@ std::optional<Rational> literal_exponent(const Expression& expr) {
  * @details Avalia uma potência de base racional literal e expoente inteiro como polinômio constante exata.
  * @return Polinômio constante, ou std::nullopt quando a base não é literal racional ou o expoente não é inteiro.
  */
-std::optional<CanonPoly> constant_rational_pow(const Expression& expr, CanonBudget& budget) {
+std::optional<CanonPoly> constant_rational_pow(const Expression& expr, BudgetLease& lease) {
   if (ast_arg_count(expr) != 2 || ast_arg_at(expr, 0).type() != identity_of(NumericNodeType::Rational) ||
-      !canon_budget_spend(budget, 1))
+      !lease.spend(1))
     return std::nullopt;
   const auto evaluated = literal_exponent(ast_arg_at(expr, 1));
   if (!evaluated) return std::nullopt;
@@ -595,7 +599,7 @@ std::optional<CanonPoly> constant_rational_pow(const Expression& expr, CanonBudg
  * @return Polinômio, ou std::nullopt quando x^0 com base simbólica carece de Nonzero declarado ou a forma está fora do domínio.
  */
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
-                                  CanonBudget& budget, CanonAtoms* registry,
+                                  BudgetLease& lease, CanonAtoms* registry,
                                   bool radical_powers_as_atoms) {
   // [SHC-108/111 / BUG-22] Fold LITERAL na forma POLINOMIAL (espelho de rat_of_pow): base 0
   // com expoente RACIONAL > 0 vale 0 em qualquer ramo — sem isto pow(0, 1/2) caía em
@@ -618,7 +622,7 @@ std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& ass
       if (const auto exponent = detail::literal_rational_of(ast_arg_at(expr, 1)))
         if (exponent->sign() > 0) return CanonPoly{};   // polinômio zero
   }
-  if (const auto constant = constant_rational_pow(expr, budget)) return constant;   // base literal + expoente
+  if (const auto constant = constant_rational_pow(expr, lease)) return constant;   // base literal + expoente
   const auto normalized = pow_rational_normalized(expr, assumptions);
   if (!normalized) {
     // [RADICAL-ATOMO] Opt-in: expoente literal-racional não inteiro (x^(1/2), x^(-1),
@@ -627,7 +631,7 @@ std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& ass
     // forma dobrável do adapter (mul(1,pow(2,-1))). Expoente não literal continua nullopt.
     if (radical_powers_as_atoms && ast_arg_count(expr) == 2 &&
         detail::literal_rational_of(ast_arg_at(expr, 1)).has_value()) {
-      const auto atom = derive_atom_id(expr, budget, registry);
+      const auto atom = derive_atom_id(expr, lease, registry);
       if (!atom) return std::nullopt;
       CanonPoly poly;
       poly.emplace(mono_single(*atom), rat_one());
@@ -642,9 +646,9 @@ std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& ass
   if (normalized->second == 0 && has_free_symbol(normalized->first) &&
       !assumptions.has_nonzero(normalized->first))
     return std::nullopt;
-  const auto base = canon_polynomial(normalized->first, assumptions, budget, registry, radical_powers_as_atoms);
+  const auto base = canon_polynomial(normalized->first, assumptions, lease, registry, radical_powers_as_atoms);
   if (!base) return std::nullopt;
-  return int_pow(*base, normalized->second, budget);
+  return int_pow(*base, normalized->second, lease);
 }
 
 }  // namespace
@@ -663,9 +667,16 @@ bool canon_is_zero(const CanonPoly& poly) {
  * @details Normaliza uma expressão como polinômio sob as hipóteses dadas.
  * @return Polinômio canônico, ou std::nullopt quando a forma não é polynomializável ou o orçamento se esgota.
  */
+// [S-09] Raiz: carva a fatia de todo o restante (pool não reservado) e delega.
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget) {
-  return canon_polynomial(expr, assumptions, budget, nullptr);
+  auto lease = budget.lease(budget.remaining());
+  return canon_polynomial(expr, assumptions, lease);
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          BudgetLease& lease) {
+  return canon_polynomial(expr, assumptions, lease, nullptr);
 }
 
 /**
@@ -674,7 +685,13 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
  */
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry) {
-  return canon_polynomial(expr, assumptions, budget, registry, false);
+  auto lease = budget.lease(budget.remaining());
+  return canon_polynomial(expr, assumptions, lease, registry);
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          BudgetLease& lease, CanonAtoms* registry) {
+  return canon_polynomial(expr, assumptions, lease, registry, false);
 }
 
 /**
@@ -684,7 +701,14 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
 std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
                                           CanonBudget& budget, CanonAtoms* registry,
                                           bool radical_powers_as_atoms) {
-  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+  auto lease = budget.lease(budget.remaining());
+  return canon_polynomial(expr, assumptions, lease, registry, radical_powers_as_atoms);
+}
+
+std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumptions& assumptions,
+                                          BudgetLease& lease, CanonAtoms* registry,
+                                          bool radical_powers_as_atoms) {
+  if (expr.is_null() || !lease.spend(1)) return std::nullopt;
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (expr.type().family) {
     case NodeFamily::Numeric:
@@ -707,7 +731,7 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
           if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
           if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
           if (terms.empty()) return CanonPoly{};
-          return sum_poly(terms, assumptions, budget, registry, radical_powers_as_atoms);
+          return sum_poly(terms, assumptions, lease, registry, radical_powers_as_atoms);
         }
         case NumericNodeType::Approximate:
           return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
@@ -720,7 +744,7 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
       switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant:
-          return atom_poly(expr, budget, registry);
+          return atom_poly(expr, lease, registry);
         case AtomicNodeType::Count: break;
       }
       break;
@@ -729,15 +753,15 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
         case AlgebraicNodeType::Add: {
           std::vector<Expression> terms;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-          return sum_poly(terms, assumptions, budget, registry, radical_powers_as_atoms);
+          return sum_poly(terms, assumptions, lease, registry, radical_powers_as_atoms);
         }
         case AlgebraicNodeType::Mul: {
           std::vector<Expression> factors;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-          return product_poly(factors, assumptions, budget, registry, radical_powers_as_atoms);
+          return product_poly(factors, assumptions, lease, registry, radical_powers_as_atoms);
         }
         case AlgebraicNodeType::Pow:
-          return poly_pow(expr, assumptions, budget, registry, radical_powers_as_atoms);
+          return poly_pow(expr, assumptions, lease, registry, radical_powers_as_atoms);
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count: break;
       }
@@ -745,7 +769,7 @@ std::optional<CanonPoly> canon_polynomial(const Expression& expr, const Assumpti
     case NodeFamily::Functional:
       switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
         case FunctionalNodeType::Fn:
-          return atom_poly(expr, budget, registry);
+          return atom_poly(expr, lease, registry);
         case FunctionalNodeType::Lambda:
           return std::nullopt;   // forma fora do domínio polinomial: ausência honesta
         case FunctionalNodeType::Apply:
@@ -831,17 +855,21 @@ CanonPoly canon_poly_sub(const CanonPoly& left, const CanonPoly& right) {
  */
 std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
                                         CanonBudget& budget) {
+  auto lease = budget.lease(budget.remaining());
+  return canon_poly_mul(left, right, lease);
+}
+
+std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& right,
+                                        BudgetLease& lease) {
   if (left.empty() || right.empty()) return CanonPoly{};   // zero absorve
   CanonPoly acc;
   // Teto seguro: no máx. um produto por par visitado e pares visitados ≤ orçamento restante,
   // mas reservar o teto inteiro desperdiçaria quando o resultado é muito menor (medido em
   // alloc_stress/expand384). Reserva modesta: cresce amortizado a partir daqui.
-  acc.reserve(std::min({left.size() * right.size(),
-                        budget.limit > budget.used ? budget.limit - budget.used : std::size_t{0},
-                        std::size_t{64}}));
+  acc.reserve(std::min({left.size() * right.size(), lease.remaining(), std::size_t{64}}));
   for (const auto& [mono_l, coeff_l] : left) {
     for (const auto& [mono_r, coeff_r] : right) {
-      if (!canon_budget_spend(budget, 1)) return std::nullopt;
+      if (!lease.spend(1)) return std::nullopt;
       // [ALLOC-R5 / FRENTE B] fusão no scratch reusado: colisão (slot existente) custa ZERO
       // alocação; acerto novo materializa UMA copia (era duas: fusão + cópia na inserção).
       if (!mono_mul_into(mono_l, mono_r, merge_scratch)) return std::nullopt;
@@ -1084,10 +1112,15 @@ std::optional<Rational> canon_rat_div(const Rational& a, const Rational& b) {
  * @return Chave textual, ou std::nullopt fora dessas formas ou quando o orçamento se esgota.
  */
 std::optional<std::string> canon_atom_key(const Expression& atom, CanonBudget& budget) {
+  auto lease = budget.lease(budget.remaining());
+  return canon_atom_key(atom, lease);
+}
+
+std::optional<std::string> canon_atom_key(const Expression& atom, BudgetLease& lease) {
   const auto type = atom.type();
   if (type != identity_of(AtomicNodeType::Symbol) && type != identity_of(AtomicNodeType::Constant) && type != identity_of(FunctionalNodeType::Fn))
     return std::nullopt;   // gate histórico de atom_key, preservado
-  const auto id = derive_atom_id(atom, budget, nullptr);
+  const auto id = derive_atom_id(atom, lease, nullptr);
   if (!id) return std::nullopt;
   // Borda string ISOLADA: contrato público optional<string> inalterado; o texto vem da tabela
   // inversa do interner (única verdade), não de recomposição.
@@ -1113,7 +1146,7 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
  * @return Falso quando o líder do denominador não divide o do resto ou o orçamento se esgota.
  */
 bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
-                   CanonBudget& budget) {
+                   BudgetLease& lease) {
   const auto rest_lead = canon_poly_lead_mono(remainder);
   const auto den_lead = canon_poly_lead_mono(denominator);
   if (!rest_lead || !den_lead) return false;
@@ -1121,7 +1154,7 @@ bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& d
   const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
   const MonoKey shift = mono_quotient(*rest_lead, *den_lead);
   quotient = canon_poly_add(quotient, single_monomial(shift, scale));
-  const auto product = canon_poly_mul(single_monomial(shift, scale), denominator, budget);
+  const auto product = canon_poly_mul(single_monomial(shift, scale), denominator, lease);
   if (!product) return false;
   remainder = canon_poly_sub(remainder, *product);
   return true;
@@ -1133,13 +1166,21 @@ bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& d
  */
 std::optional<std::pair<CanonPoly, CanonPoly>>
 canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, CanonBudget& budget) {
-  if (canon_is_zero(denominator) || !canon_budget_spend(budget, 1)) return std::nullopt;
+  auto lease = budget.lease(budget.remaining());
+  return canon_poly_div(numerator, denominator, lease);
+}
+
+std::optional<std::pair<CanonPoly, CanonPoly>>
+canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, BudgetLease& lease) {
+  if (canon_is_zero(denominator) || !lease.spend(1)) return std::nullopt;
   CanonPoly quotient;
   CanonPoly remainder = numerator;
-  // Cada passo destrói o termo líder em ordem léxica decrescente; o budget contém o laço.
-  long long guard = static_cast<long long>(budget.limit) + 1;
-  while (!canon_is_zero(remainder) && guard-- > 0) {
-    if (!division_step(quotient, remainder, denominator, budget)) break;
+  // Cada passo destrói o termo líder em ordem léxica decrescente e custa 1
+  // unidade DA FATIA (nunca `limit + 1`: o laço não pode rodar além do que
+  // esta fatia reservou, mesmo quando division_step não gasta via mul).
+  while (!canon_is_zero(remainder)) {
+    if (!lease.spend(1)) break;
+    if (!division_step(quotient, remainder, denominator, lease)) break;
   }
   return std::make_pair(prune_zero(quotient), remainder);
 }
@@ -1287,9 +1328,9 @@ std::optional<long long> rat_is_integer_exp(const Rational& value) {
  * @details Normaliza um nó não decomponível como átomo opaco de um único monômio.
  * @return Polinômio de um monômio, ou std::nullopt quando a derivação de átomo falha por orçamento.
  */
-std::optional<CanonPoly> opaque_atom(const Expression& expr, CanonBudget& budget,
+std::optional<CanonPoly> opaque_atom(const Expression& expr, BudgetLease& lease,
                                      CanonAtoms* registry) {
-  const auto atom = derive_atom_id(expr, budget, registry);
+  const auto atom = derive_atom_id(expr, lease, registry);
   if (!atom) return std::nullopt;
   CanonPoly result;
   result.emplace(mono_single(*atom), rat_one());
@@ -1301,10 +1342,10 @@ std::optional<CanonPoly> opaque_atom(const Expression& expr, CanonBudget& budget
  * @return Soma, ou std::nullopt quando o orçamento se esgota.
  */
 std::optional<CanonRatForm> rat_add_forms(const CanonRatForm& left, const CanonRatForm& right,
-                                          CanonBudget& budget) {
-  const auto numer = canon_poly_mul(left.num, right.den, budget);
-  const auto cross = canon_poly_mul(right.num, left.den, budget);
-  const auto denom = canon_poly_mul(left.den, right.den, budget);
+                                          BudgetLease& lease) {
+  const auto numer = canon_poly_mul(left.num, right.den, lease);
+  const auto cross = canon_poly_mul(right.num, left.den, lease);
+  const auto denom = canon_poly_mul(left.den, right.den, lease);
   if (!numer || !cross || !denom) return std::nullopt;
   CanonRatForm merged;
   merged.num = canon_poly_add(*numer, *cross);
@@ -1324,20 +1365,20 @@ CanonRatForm rat_unit(const Rational& value) {   // [CONSTREF] só lê; cópia d
 }
 
 std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
-                                   CanonBudget& budget, CanonAtoms* registry);
+                                   BudgetLease& lease, CanonAtoms* registry);
 
 /**
  * @details Normaliza uma soma de termos como forma racional canônica, somando as normalizações de cada termo.
  * @return Soma, ou std::nullopt quando algum termo não é normalizável.
  */
 std::optional<CanonRatForm> rat_of_sum(const std::vector<Expression>& terms,
-                                       const Assumptions& assumptions, CanonBudget& budget,
+                                       const Assumptions& assumptions, BudgetLease& lease,
                                        CanonAtoms* registry) {
   CanonRatForm acc = rat_unit(Rational{0});   // zero: {vazio, um}
   for (const Expression& term : terms) {
-    const auto part = rat_of(term, assumptions, budget, registry);
+    const auto part = rat_of(term, assumptions, lease, registry);
     if (!part) return std::nullopt;
-    const auto merged = rat_add_forms(acc, *part, budget);
+    const auto merged = rat_add_forms(acc, *part, lease);
     if (!merged) return std::nullopt;
     acc = *merged;
   }
@@ -1349,16 +1390,16 @@ std::optional<CanonRatForm> rat_of_sum(const std::vector<Expression>& terms,
  * @return Produto, ou std::nullopt quando algum fator não é normalizável ou o orçamento se esgota.
  */
 std::optional<CanonRatForm> rat_of_product(const std::vector<Expression>& factors,
-                                           const Assumptions& assumptions, CanonBudget& budget,
+                                           const Assumptions& assumptions, BudgetLease& lease,
                                            CanonAtoms* registry) {
   CanonRatForm acc;
   acc.num = poly_one();
   acc.den = poly_one();
   for (const Expression& factor : factors) {
-    const auto part = rat_of(factor, assumptions, budget, registry);
+    const auto part = rat_of(factor, assumptions, lease, registry);
     if (!part) return std::nullopt;           // TODOS os fatores validados antes de absorver zero
-    const auto numer = canon_poly_mul(acc.num, part->num, budget);
-    const auto denom = canon_poly_mul(acc.den, part->den, budget);
+    const auto numer = canon_poly_mul(acc.num, part->num, lease);
+    const auto denom = canon_poly_mul(acc.den, part->den, lease);
     if (!numer || !denom) return std::nullopt;
     acc.num = prune_zero(*numer);
     acc.den = prune_zero(*denom);
@@ -1452,7 +1493,7 @@ std::vector<Expression> fold_same_base_powers(const std::vector<Expression>& fac
  * @return Forma racional, ou std::nullopt quando o denominador resultante seria zero ou o orçamento se esgota.
  */
 std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions& assumptions,
-                                       CanonBudget& budget, CanonAtoms* registry) {
+                                       BudgetLease& lease, CanonAtoms* registry) {
   // [BUG-22] Fold LITERAL: base 0 com expoente RACIONAL > 0 vale 0 em QUALQUER ramo
   // (0^{p/q}=0 e incondicional p/ p/q>0). Expoente <= 0 segue intacto (0^0 pertence a
   // DEC-09/DEC-13 — recusado em toda parte; 0^{-n} permanece ausencia honesta); base
@@ -1466,7 +1507,7 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
                                 ? rat_is_integer_exp(ast_arg_at(expr, 1).rational_value())
                                 : std::nullopt;
   if (!exponent_opt) {
-    const auto atom = opaque_atom(expr, budget, registry);
+    const auto atom = opaque_atom(expr, lease, registry);
     if (!atom) return std::nullopt;
     return CanonRatForm{*atom, poly_one()};   // expoente fracionário: átomo opaco
   }
@@ -1483,14 +1524,14 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
       base_node = tower->first;
       exponent = merged.numerator().to_long_long();
     } else if (const auto atom =
-                   opaque_atom(make_pow(tower->first, canon_rat_expr(merged)), budget, registry))
+                   opaque_atom(make_pow(tower->first, canon_rat_expr(merged)), lease, registry))
       return CanonRatForm{*atom, poly_one()};
   }
-  const auto base = rat_of(base_node, assumptions, budget, registry);
+  const auto base = rat_of(base_node, assumptions, lease, registry);
   if (!base) return std::nullopt;
   const long long magnitude = exponent < 0 ? -exponent : exponent;
-  const auto up = int_pow(exponent < 0 ? base->den : base->num, magnitude, budget);
-  const auto down = int_pow(exponent < 0 ? base->num : base->den, magnitude, budget);
+  const auto up = int_pow(exponent < 0 ? base->den : base->num, magnitude, lease);
+  const auto down = int_pow(exponent < 0 ? base->num : base->den, magnitude, lease);
   if (!up || !down || down->empty()) return std::nullopt;
   CanonRatForm powered;
   powered.num = prune_zero(*up);
@@ -1503,8 +1544,8 @@ std::optional<CanonRatForm> rat_of_pow(const Expression& expr, const Assumptions
  * @return Forma racional, ou std::nullopt para formas fora do domínio ou orçamento esgotado.
  */
 std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& assumptions,
-                                   CanonBudget& budget, CanonAtoms* registry) {
-  if (expr.is_null() || !canon_budget_spend(budget, 1)) return std::nullopt;
+                                   BudgetLease& lease, CanonAtoms* registry) {
+  if (expr.is_null() || !lease.spend(1)) return std::nullopt;
   
     
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
@@ -1524,7 +1565,7 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
           if (!re->is_zero()) terms.push_back(canon_rat_expr(*re));
           if (!im->is_zero()) terms.push_back(make_mul({canon_rat_expr(*im), imaginary_unit()}));
           if (terms.empty()) return CanonRatForm{CanonPoly{}, poly_one()};
-          return rat_of(terms.size() == 1 ? terms.front() : make_add(terms), assumptions, budget,
+          return rat_of(terms.size() == 1 ? terms.front() : make_add(terms), assumptions, lease,
                         registry);
         }
         case NumericNodeType::Approximate:
@@ -1538,7 +1579,7 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
       switch (static_cast<AtomicNodeType>(expr.type().subtype)) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant: {
-          const auto atom = atom_poly(expr, budget, registry);
+          const auto atom = atom_poly(expr, lease, registry);
           if (!atom) return std::nullopt;
           return CanonRatForm{*atom, poly_one()};
         }
@@ -1550,18 +1591,18 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
         case AlgebraicNodeType::Add: {
           std::vector<Expression> terms;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-          return rat_of_sum(terms, assumptions, budget, registry);
+          return rat_of_sum(terms, assumptions, lease, registry);
         }
         case AlgebraicNodeType::Mul: {
           std::vector<Expression> factors;
           canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
           // [BUG-21] fusão de potências fracionárias da mesma base sob positive(base) DECLARADA
           // (camada única: a forma normalizada já nasce com os expoentes somados — sem segunda verdade).
-          return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, budget,
+          return rat_of_product(fold_same_base_powers(factors, assumptions), assumptions, lease,
                                 registry);
         }
         case AlgebraicNodeType::Pow:
-          return rat_of_pow(expr, assumptions, budget, registry);
+          return rat_of_pow(expr, assumptions, lease, registry);
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count: break;
       }
@@ -1569,7 +1610,7 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
     case NodeFamily::Functional:
       switch (static_cast<FunctionalNodeType>(expr.type().subtype)) {
         case FunctionalNodeType::Fn: {
-          const auto atom = atom_poly(expr, budget, registry);
+          const auto atom = atom_poly(expr, lease, registry);
           if (!atom) return std::nullopt;
           return CanonRatForm{*atom, poly_one()};
         }
@@ -1634,7 +1675,14 @@ std::optional<CanonRatForm> rat_of(const Expression& expr, const Assumptions& as
 std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
                                                 const Assumptions& assumptions,
                                                 CanonBudget& budget) {
-  return rat_of(expr, assumptions, budget, nullptr);
+  auto lease = budget.lease(budget.remaining());
+  return canon_rational_form(expr, assumptions, lease);
+}
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                BudgetLease& lease) {
+  return rat_of(expr, assumptions, lease, nullptr);
 }
 
 /**
@@ -1644,7 +1692,14 @@ std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
 std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
                                                 const Assumptions& assumptions,
                                                 CanonBudget& budget, CanonAtoms* registry) {
-  return rat_of(expr, assumptions, budget, registry);
+  auto lease = budget.lease(budget.remaining());
+  return canon_rational_form(expr, assumptions, lease, registry);
+}
+
+std::optional<CanonRatForm> canon_rational_form(const Expression& expr,
+                                                const Assumptions& assumptions,
+                                                BudgetLease& lease, CanonAtoms* registry) {
+  return rat_of(expr, assumptions, lease, registry);
 }
 
 /**
@@ -1667,8 +1722,14 @@ CanonRatForm canon_rat_form_from_poly(const CanonPoly& numerator) {
  */
 std::optional<CanonRatForm>
 canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
-  auto numer = canon_poly_mul(left.num, right.num, budget);
-  auto denom = canon_poly_mul(left.den, right.den, budget);
+  auto lease = budget.lease(budget.remaining());
+  return canon_rat_form_product(left, right, lease);
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease) {
+  auto numer = canon_poly_mul(left.num, right.num, lease);
+  auto denom = canon_poly_mul(left.den, right.den, lease);
   if (!numer || !denom) return std::nullopt;
   return CanonRatForm{*numer, *denom};
 }
@@ -1679,9 +1740,15 @@ canon_rat_form_product(const CanonRatForm& left, const CanonRatForm& right, Cano
  */
 std::optional<CanonRatForm>
 canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, CanonBudget& budget) {
+  auto lease = budget.lease(budget.remaining());
+  return canon_rat_form_quotient(left, right, lease);
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, BudgetLease& lease) {
   if (canon_rat_form_is_zero(right)) return std::nullopt;   // divisão por zero: ausência
-  auto numer = canon_poly_mul(left.num, right.den, budget);
-  auto denom = canon_poly_mul(left.den, right.num, budget);
+  auto numer = canon_poly_mul(left.num, right.den, lease);
+  auto denom = canon_poly_mul(left.den, right.num, lease);
   if (!numer || !denom) return std::nullopt;
   return CanonRatForm{*numer, *denom};
 }
@@ -1693,9 +1760,16 @@ canon_rat_form_quotient(const CanonRatForm& left, const CanonRatForm& right, Can
 std::optional<CanonRatForm>
 canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
                           CanonBudget& budget) {
-  auto lhs = canon_poly_mul(left.num, right.den, budget);   // L − R sobre denominador comum
-  auto rhs = canon_poly_mul(right.num, left.den, budget);
-  auto denom = canon_poly_mul(left.den, right.den, budget);
+  auto lease = budget.lease(budget.remaining());
+  return canon_rat_form_difference(left, right, lease);
+}
+
+std::optional<CanonRatForm>
+canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
+                          BudgetLease& lease) {
+  auto lhs = canon_poly_mul(left.num, right.den, lease);   // L − R sobre denominador comum
+  auto rhs = canon_poly_mul(right.num, left.den, lease);
+  auto denom = canon_poly_mul(left.den, right.den, lease);
   if (!lhs || !rhs || !denom) return std::nullopt;
   return CanonRatForm{canon_poly_sub(*lhs, *rhs), *denom};
 }
@@ -1706,11 +1780,19 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
  */
 bool canon_rat_functions_equal(const Expression& left, const Expression& right,
                                const Assumptions& assumptions, CanonBudget& budget) {
-  const auto lhs = rat_of(left, assumptions, budget, nullptr);
-  const auto rhs = rat_of(right, assumptions, budget, nullptr);
+  // Uma fatia para a operação inteira (ambos os lados na mesma fatia: o
+  // gasto total fica limitado e atribuível a esta fatia, não a dois pools).
+  auto lease = budget.lease(budget.remaining());
+  return canon_rat_functions_equal(left, right, assumptions, lease);
+}
+
+bool canon_rat_functions_equal(const Expression& left, const Expression& right,
+                               const Assumptions& assumptions, BudgetLease& lease) {
+  const auto lhs = rat_of(left, assumptions, lease, nullptr);
+  const auto rhs = rat_of(right, assumptions, lease, nullptr);
   if (!lhs || !rhs) return false;
-  const auto across = canon_poly_mul(lhs->num, rhs->den, budget);
-  const auto back = canon_poly_mul(rhs->num, lhs->den, budget);
+  const auto across = canon_poly_mul(lhs->num, rhs->den, lease);
+  const auto back = canon_poly_mul(rhs->num, lhs->den, lease);
   if (!across || !back) return false;
   return canon_is_zero(canon_poly_sub(*across, *back));
 }

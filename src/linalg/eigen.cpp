@@ -47,12 +47,25 @@ EigenResult unsupported() {
 }
 
 /**
+ * @details Cria um EigenResult de prova não fechada (T-06/E-01).
+ * @return EigenResult com failure NotProven: um caminho de prova foi tentado
+ * (gate de resíduo, determinante, deflação) e não fechou — distinto de
+ * NotSupported (domínio fora do alcance) e de BudgetExhausted (teto).
+ */
+EigenResult not_proven() {
+  EigenResult result;
+  result.failure = FailureKind::NotProven;
+  return result;
+}
+
+/**
  * @details Avalia det(tI − A) para t inteiro em matriz racional.
  * @param t Ponto inteiro de avaliação.
- * @return Valor exato do determinante (0 se o determinante estiver indisponível).
- * @note Usa Bareiss racional.
+ * @return Valor exato do determinante, ou nullopt se Bareiss não provar um valor.
+ * @note Usa Bareiss racional. Nunca dobra falha para Rational{} (0): um
+ * determinante indisponível invalida a interpolação, não vira coeficiente 0.
  */
-Rational charpoly_at(const RatGrid& matrix, long long t) {
+std::optional<Rational> charpoly_at(const RatGrid& matrix, long long t) {
   const std::size_t n = matrix.size();
   RatGrid shifted(n, RatVec(n, Rational{}));
   for (std::size_t row = 0; row < n; ++row)
@@ -61,7 +74,7 @@ Rational charpoly_at(const RatGrid& matrix, long long t) {
       if (row == column) entry = canon_rat_add(entry, Rational{t});
       shifted[row][column] = entry;
     }
-  return detail::rat_determinant(shifted).value_or(Rational{});
+  return detail::rat_determinant(shifted);
 }
 
 /**
@@ -122,12 +135,14 @@ std::vector<Vector> diagonal_basis(const RatVec& diagonal, const Expression& eig
 
 /**
  * @details Computa os pares autovalor/base para matriz racional 2×2.
- * @return Vetor de Eigenpair, com multiplicidade 2 quando a raiz é repetida.
+ * @return Vetor de Eigenpair, com multiplicidade 2 quando a raiz é repetida,
+ * ou nullopt se o determinante não for provado (nunca dobra falha para 0).
  */
-std::vector<Eigenpair> two_by_two_pairs(const RatGrid& matrix) {
+std::optional<std::vector<Eigenpair>> two_by_two_pairs(const RatGrid& matrix) {
+  const auto determinant = detail::rat_determinant(matrix);
+  if (!determinant) return std::nullopt;
   const auto roots = solver_detail::quadratic_roots(
-      Rational{1}, canon_rat_neg(canon_rat_add(matrix[0][0], matrix[1][1])),
-      detail::rat_determinant(matrix).value_or(Rational{}));
+      Rational{1}, canon_rat_neg(canon_rat_add(matrix[0][0], matrix[1][1])), *determinant);
   const bool repeated = roots.size() == 1;
   std::vector<Eigenpair> pairs;
   for (const Expression& root : roots) {
@@ -353,31 +368,43 @@ CanonPoly accumulate_product(CanonPoly poly, const MonoKey& quotient, const Cano
   return poly;
 }
 
+// Desfecho tipado do gate de resíduo (T-06): um `bool` fundia três causas —
+// resíduo provado não-zero, denominador não constante e teto de passos — e
+// impedia E-01 de nomear a recusa. O teto de 256 passos é BudgetExhausted;
+// resto não nulo é Refuted; forma sem denominador constante é Undecided.
+enum class ResidualOutcome { Proven, Refuted, BudgetExhausted, Undecided };
+
 /**
  * @details Reduz um polinômio módulo (s² − disc), substituindo s² por disc no maior expoente.
- * @return true se o resto é zero dentro de 256 passos; false se o teto é excedido ou o resto é não nulo.
+ * @return Proven se o resto é zero dentro de 256 passos; Refuted se o resto é não nulo;
+ * BudgetExhausted se o teto de 256 passos é excedido.
  */
-bool reduce_modulo_square(CanonPoly poly, const AtomKey& atom, const CanonPoly& disc) {
+ResidualOutcome reduce_modulo_square(CanonPoly poly, const AtomKey& atom, const CanonPoly& disc) {
   for (int step = 0; step <= 256; ++step) {
     const auto victim = top_square_term(poly, atom);
-    if (!victim) return canon_is_zero(poly);
+    if (!victim) return canon_is_zero(poly) ? ResidualOutcome::Proven : ResidualOutcome::Refuted;
     const Rational coeff = victim->second;
     const MonoKey quotient = mono_without(victim->first, atom, 2);
     poly.erase(victim->first);
     poly = accumulate_product(poly, quotient, disc, coeff);
   }
-  return false;
+  return ResidualOutcome::BudgetExhausted;
 }
 
 /**
  * @details Testa se um resíduo é zero como função, direto ou módulo s² = disc.
- * @return true se o zero é provado.
+ * @return Proven se o zero é provado; Undecided quando a igualdade canônica não
+ * fecha ou a forma não é módulo-constante (a API booleana de canon_rat_* não
+ * distingue teto de refutação, logo Undecided é a leitura honesta);
+ * Refuted/BudgetExhausted vêm da redução modular.
  */
-bool residual_proven_zero(const Expression& residual, SquareProof& proof) {
+ResidualOutcome residual_proven_zero(const Expression& residual, SquareProof& proof) {
   if (proof.radical.is_null())
-    return canon_rat_functions_equal(residual, number(0), Assumptions{}, proof.budget);
+    return canon_rat_functions_equal(residual, number(0), Assumptions{}, proof.budget)
+               ? ResidualOutcome::Proven
+               : ResidualOutcome::Undecided;
   const auto form = canon_rational_form(residual, Assumptions{}, proof.budget);
-  if (!form || !denominator_is_constant(form->den)) return false;
+  if (!form || !denominator_is_constant(form->den)) return ResidualOutcome::Undecided;
   return reduce_modulo_square(form->num, proof.radical_key, proof.disc);
 }
 
@@ -398,16 +425,18 @@ Expression row_dot(const Matrix& matrix, std::size_t row, const Vector& vector) 
 
 /**
  * @details Verifica Av = λv linha a linha.
- * @return true se todos os resíduos são provados zero.
+ * @return Proven se todos os resíduos são provados zero; o primeiro desfecho
+ * não-proven encontrado (tamanho errado é Refuted).
  */
-bool vector_proven(const Matrix& matrix, const Expression& lambda, const Vector& vector,
-                   SquareProof& proof) {
-  if (vector.size() != static_cast<std::size_t>(matrix.cols())) return false;
+ResidualOutcome vector_proven(const Matrix& matrix, const Expression& lambda, const Vector& vector,
+                              SquareProof& proof) {
+  if (vector.size() != static_cast<std::size_t>(matrix.cols())) return ResidualOutcome::Refuted;
   for (std::size_t row = 0; row < static_cast<std::size_t>(matrix.rows()); ++row) {
     const Expression residual = row_dot(matrix, row, vector) - lambda * vector[row];
-    if (!residual_proven_zero(residual, proof)) return false;
+    const ResidualOutcome outcome = residual_proven_zero(residual, proof);
+    if (outcome != ResidualOutcome::Proven) return outcome;
   }
-  return true;
+  return ResidualOutcome::Proven;
 }
 
 /**
@@ -417,7 +446,8 @@ bool vector_proven(const Matrix& matrix, const Expression& lambda, const Vector&
 std::optional<Vector> verified_vector(const Matrix& matrix, const Expression& lambda,
                                       const Vector& candidate) {
   auto proof = square_proof(lambda);
-  if (!proof || !vector_proven(matrix, lambda, candidate, *proof)) return std::nullopt;
+  if (!proof || vector_proven(matrix, lambda, candidate, *proof) != ResidualOutcome::Proven)
+    return std::nullopt;
   return candidate;
 }
 
@@ -434,8 +464,12 @@ std::optional<Eigenpair> verify_pair(const Matrix& matrix, Eigenpair pair) {
 }
 
 /**
- * @details Verifica pares e monta um EigenResult com failure None.
- * @return Resultado, ou nullopt se algum par não for verificado.
+ * @details Verifica pares e monta um EigenResult com failure None e canal de prova.
+ * @return Resultado, ou nullopt se algum par não for verificado ou houver valor duplicado.
+ * @note Cada vetor passa por verify_pair (gate ResidualZero) e os valores dos
+ * pares são conferidos distintos (gate Distinctness): os gates registrados
+ * em `result.proof` são exatamente as checagens executadas aqui — é deles
+ * que `eigensystem()` deriva `origin`, não de `failure == None`.
  */
 std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eigenpair> pairs) {
   EigenResult result;
@@ -443,7 +477,12 @@ std::optional<EigenResult> assemble_pairs(const Matrix& matrix, std::vector<Eige
     const auto verified = verify_pair(matrix, pair);
     if (!verified) return std::nullopt;   // prova fechou em algum vetor: nada é publicado
     result.pairs.push_back(std::move(*verified));
+    result.proof.gates.push_back(EigenGate{EigenGateKind::ResidualZero, EigenGateOutcome::Proven});
   }
+  for (std::size_t i = 0; i < result.pairs.size(); ++i)
+    for (std::size_t j = i + 1; j < result.pairs.size(); ++j)
+      if (result.pairs[i].value == result.pairs[j].value) return std::nullopt;   // gate Distinctness refutado
+  result.proof.gates.push_back(EigenGate{EigenGateKind::Distinctness, EigenGateOutcome::Proven});
   result.failure = FailureKind::None;
   return result;
 }
@@ -555,14 +594,8 @@ std::optional<EigenResult> parametric_general(const Matrix& matrix) {
  * @return Resultado verificado, ou nullopt se a prova falhar.
  */
 std::optional<EigenResult> parametric_one_by_one(const Matrix& matrix) {
-  const Eigenpair pair =
-      pair_for(entry_at(matrix, 0, 0), 1, std::vector<Vector>{Vector{number(1)}});
-  const auto verified = verify_pair(matrix, pair);
-  if (!verified) return std::nullopt;
-  EigenResult result;
-  result.pairs.push_back(std::move(*verified));
-  result.failure = FailureKind::None;
-  return result;
+  return assemble_pairs(matrix, {pair_for(entry_at(matrix, 0, 0), 1,
+                                            std::vector<Vector>{Vector{number(1)}})});
 }
 
 /**
@@ -573,13 +606,13 @@ EigenResult parametric_fallback(const Matrix& matrix) {
   for (std::size_t row = 0; row < static_cast<std::size_t>(matrix.rows()); ++row)
     for (std::size_t column = 0; column < static_cast<std::size_t>(matrix.cols()); ++column)
       if (!entry_is_parameter(entry_at(matrix, row, column))) return unsupported();
-  if (matrix.rows() == 1) return parametric_one_by_one(matrix).value_or(unsupported());
+  if (matrix.rows() == 1) return parametric_one_by_one(matrix).value_or(not_proven());
   if (matrix.rows() != 2) return unsupported();
   const std::optional<EigenResult> diagonal = parametric_diagonal(matrix);
   if (diagonal) return *diagonal;
   const std::optional<EigenResult> triangular = parametric_triangular(matrix);
   if (triangular) return *triangular;
-  return parametric_general(matrix).value_or(unsupported());
+  return parametric_general(matrix).value_or(not_proven());   // domínio paramétrico OK; gate não fechou
 }
 
 // ============ SLD-01 — grau >= 3 racional: charpoly geral + deflacao + Cardano/Ferrari ============
@@ -616,12 +649,13 @@ struct CertifiedRoot {
 };
 
 /**
- * @details Cria um EigenResult de limite de recurso.
- * @return Resultado com failure ResourceLimit.
+ * @details Cria um EigenResult de orçamento esgotado na sonda de deflação.
+ * @return Resultado com failure BudgetExhausted (E-01: teto cortou o
+ * trabalho, retentável com maior teto — não é ausência matemática).
  */
 EigenResult resource_limited() {
   EigenResult result;
-  result.failure = FailureKind::ResourceLimit;   // sonda capped: limite honesto, nao ausencia matematica
+  result.failure = FailureKind::BudgetExhausted;
   return result;
 }
 
@@ -634,8 +668,10 @@ std::optional<DensePoly> charpoly_dense(const RatGrid& grid) {
   detail::RatVec xs;
   detail::RatVec ys;
   for (long long point = 0; point <= static_cast<long long>(n); ++point) {
+    const auto value = charpoly_at(grid, point);
+    if (!value) return std::nullopt;   // avaliação não provada invalida a interpolação
     xs.push_back(Rational{point});
-    ys.push_back(charpoly_at(grid, point));
+    ys.push_back(*value);
   }
   const DensePoly coeffs = detail::lagrange_coefficients(xs, ys);
   if (coeffs.size() != n + 1 || coeffs.back() != Rational{1}) return std::nullopt;
@@ -815,8 +851,8 @@ std::optional<long long> certified_multiplicity(const DensePoly& poly, const Rad
 bool root_value_proven(const DensePoly& residual, const Expression& lambda) {
   auto established = square_proof(lambda);   // nao-const: residual_proven_zero consome por referencia
   if (!established) return false;
-  return residual_proven_zero(solver_detail::dense_to_expression(residual, lambda),
-                              *established);
+  return residual_proven_zero(solver_detail::dense_to_expression(residual, lambda), *established) ==
+         ResidualOutcome::Proven;
 }
 
 /**
@@ -909,11 +945,15 @@ bool append_residual_entries(const DensePoly& residual,
 std::optional<EigenResult> finish_higher(const std::vector<CertifiedRoot>& roots, long long degree) {
   long long total = 0;
   for (const CertifiedRoot& root : roots) total += root.multiplicity;
-  if (total != degree) return std::nullopt;
+  if (total != degree) return std::nullopt;   // gate Multiplicity refutado: soma != grau
   for (std::size_t i = 0; i < roots.size(); ++i)
     for (std::size_t j = i + 1; j < roots.size(); ++j)
-      if (roots[i].value == roots[j].value) return std::nullopt;
+      if (roots[i].value == roots[j].value) return std::nullopt;   // gate Distinctness refutado
   EigenResult result;
+  // Gates executados aqui (soma das multiplicidades e ausência de duplicatas);
+  // a prova residual de cada raiz já fechou em append_residual_entries/rational_entries.
+  result.proof.gates.push_back(EigenGate{EigenGateKind::Multiplicity, EigenGateOutcome::Proven});
+  result.proof.gates.push_back(EigenGate{EigenGateKind::Distinctness, EigenGateOutcome::Proven});
   for (const CertifiedRoot& root : roots)
     result.pairs.push_back(pair_for(root.value, root.multiplicity, root.basis));
   result.failure = FailureKind::None;
@@ -980,17 +1020,47 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
 
 }  // namespace
 
+const char* eigen_gate_kind_name(EigenGateKind kind) {
+  switch (kind) {
+    case EigenGateKind::ResidualZero: return "residual-zero";
+    case EigenGateKind::Multiplicity: return "multiplicity";
+    case EigenGateKind::Distinctness: return "distinctness";
+  }
+  return "?";
+}
+
+const char* eigen_gate_outcome_name(EigenGateOutcome outcome) {
+  switch (outcome) {
+    case EigenGateOutcome::Proven: return "proven";
+    case EigenGateOutcome::Refuted: return "refuted";
+    case EigenGateOutcome::BudgetExhausted: return "budget-exhausted";
+    case EigenGateOutcome::Undecided: return "undecided";
+  }
+  return "?";
+}
+
+bool EigenProof::all_proven() const {
+  if (gates.empty()) return false;
+  for (const EigenGate& gate : gates)
+    if (gate.outcome != EigenGateOutcome::Proven) return false;
+  return true;
+}
+
 EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   if (matrix.rows() != matrix.cols()) {
     EigenResult refused;
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
-  /* [SPRINT-2/F1]chokepoint local: pares publicados com failure==None saíram de charpoly+Bareiss
-   * /Cardano/Ruffini (aritmética exata em Q, sem segunda verdade) => ExactComputation; recusas
-   * tipadas (unsupported/parametric fallback sem prova) ficam no default Unverified. */
+  /* [T-06/P-01] chokepoint local: `origin` é DERIVADO do canal de prova
+   * (proof.all_proven()), nunca de `failure == None`. Todo caminho que publica
+   * passa por assemble_pairs (gate ResidualZero por vetor) ou finish_higher
+   * (gates Multiplicity/Distinctness); um None sem gates registrados fica
+   * Unverified. Recusas tipadas ficam no default Unverified. */
   auto finished = [](EigenResult r) {
-    if (r.failure == FailureKind::None) r.origin = ProofOrigin::ExactComputation;
+    r.origin = (r.failure == FailureKind::None && r.proof.all_proven())
+                   ? ProofOrigin::ExactComputation
+                   : ProofOrigin::Unverified;
     return r;
   };
   // [SHC-209] Matriz 0x0: antes caia em indexacao fora de faixa CRUA dentro de two_by_two_pairs
@@ -1003,20 +1073,22 @@ EigenResult eigensystem(const Matrix& matrix, ClosedFormPolicy) {
   if (matrix.rows() > 2) {   // SLD-01: grau >= 3 racional fecha por charpoly + Cardano/Ferrari
     const auto grid = detail::try_rational_grid(matrix);
     if (!grid) return finished(unsupported());       // entradas nao racionais: fronteira MAT-05 intacta
-    return finished(attempt_higher_degree(matrix.rows(), *grid).value_or(unsupported()));
+    // Tentativa SLD-01 feita e sem fechamento: NotProven (BudgetExhausted já vem
+    // tipado de resource_limited(); nullopt aqui é falha de prova/deflação).
+    return finished(attempt_higher_degree(matrix.rows(), *grid).value_or(not_proven()));
   }
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) return finished(parametric_fallback(matrix));   // MAT-05: coeficientes paramétricos simples
-  EigenResult result;
+  // Caminhos racionais 1×1/2×2: MESMO gate de resíduo (assemble_pairs) dos
+  // demais — antes publicavam `failure = None` sem nenhuma checagem de A·v = λ·v.
   if (matrix.rows() == 1) {
-    result.pairs.push_back(pair_for(canon_rat_expr((*grid)[0][0]), 1,
-                                    std::vector<Vector>{Vector{number(1)}}));
-    result.failure = FailureKind::None;
-    return finished(result);
+    const Eigenpair pair = pair_for(canon_rat_expr((*grid)[0][0]), 1,
+                                    std::vector<Vector>{Vector{number(1)}});
+    return finished(assemble_pairs(matrix, {pair}).value_or(not_proven()));
   }
-  result.pairs = two_by_two_pairs(*grid);
-  result.failure = FailureKind::None;
-  return finished(result);
+  const auto pairs = two_by_two_pairs(*grid);
+  if (!pairs) return finished(not_proven());   // determinante não provado
+  return finished(assemble_pairs(matrix, *pairs).value_or(not_proven()));
 }
 
 /**

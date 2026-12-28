@@ -20,7 +20,10 @@
 //
 // ORDEM DE CHECAGEM (contrato único deste arquivo): validação estrutural da entrada ANTES da
 // capacidade. Entrada fora do domínio => `FailureKind::InvalidArgument` com motivo próprio; entrada
-// bem-formada mas sem corpo => `FailureKind::NotSupported` com o literal de `ode_advanced_absence_reason`.
+// bem-formada mas sem corpo => `FailureKind::NotProven` (E-05: ausência de capacidade não é
+// `NotSupported`) com o literal de `ode_advanced_absence_reason`. Desde E-02, cada recusa viaja
+// também como `OdeAdvancedRefusal` tipado no campo `refusal` dos outcomes; `reason` é só o
+// diagnóstico derivado de `ode_advanced_refusal_name`.
 // As faces NUNCA lançam: a ausência volta tipada no resultado, para funcionar igual nos dois perfis
 // (exceções em host e trap embarcado) — pinável em `ctest` sem depender do modo de compilação.
 //
@@ -67,6 +70,43 @@ SYMMATH_API const char* ode_advanced_absence_reason(OdeAdvancedFace face);
  */
 SYMMATH_API bool ode_advanced_available(OdeAdvancedFace face);
 
+// E-02: recusa TIPADA das faces avançadas (docs/architecture/modules/numeric.md §4). Um valor
+// por defeito nomeável; `reason` (const char*) nos outcomes é diagnóstico DERIVADO de
+// `ode_advanced_refusal_name`, nunca a fonte da verdade. Os valores de capacidade são por face
+// (o literal histórico de `ode_advanced_absence_reason` é o nome de cada um), não um genérico
+// único, para que dois defeitos distintos nunca compartilhem um valor.
+// APPEND-ONLY: valores 0..12 estáveis; novos motivos só no fim.
+enum class OdeAdvancedRefusal {
+  SystemWithoutUnknowns,          // equações ou unknowns ausentes (InvalidArgument)
+  SystemWithoutVariable,          // variável nula (InvalidArgument)
+  EmptyEventList,                 // lista de eventos vazia (InvalidArgument)
+  NullCondition,                  // condição de evento nula (InvalidArgument)
+  DirectionOutOfRange,            // direction fora de {-1, 0, +1} (InvalidArgument)
+  NonRationalIntervalBounds,      // borda de intervalo não-racional (InvalidArgument)
+  MissingBoundaryConditions,      // condições de contorno ausentes (InvalidArgument)
+  ComponentOutOfRange,            // componente fora de unknowns (InvalidArgument)
+  NullBoundaryValue,              // valor de borda nulo (InvalidArgument)
+  EventDetectionNotImplemented,   // capacidade: sem gancho de detecção de eventos (NotProven)
+  BvpBackendNotImplemented,       // capacidade: sem backend de shooting (NotProven)
+  StiffnessMeasureNotImplemented, // capacidade: sem medição de rigidez (NotProven)
+  JacobianNotImplemented          // capacidade: sem conversão estado->símbolo (NotProven)
+};
+
+/**
+ * @details Devolve o literal diagnóstico canônico de um OdeAdvancedRefusal.
+ * @return Nome ASCII do motivo (o literal histórico da face), ou "?" para valor fora de faixa.
+ */
+SYMMATH_API const char* ode_advanced_refusal_name(OdeAdvancedRefusal refusal);
+
+/**
+ * @details Mapeia um OdeAdvancedRefusal para o FailureKind canônico (E-01).
+ * @return InvalidArgument para defeitos de entrada; NotProven para capacidade ausente
+ *         (os demais FailureKind novos — BudgetExhausted/SingularityEncountered/Divergent/
+ *         Incomplete — não têm evidência nesta TU stub: nenhum orçamento, polo, divergência
+ *         ou resultado parcial é medido aqui); InvalidArgument para valor fora de faixa.
+ */
+SYMMATH_API FailureKind ode_advanced_refusal_failure_kind(OdeAdvancedRefusal refusal);
+
 // --- Eventos / detecção de cruzamentos (EDO-002b, alias de busca EDO-R-EVT) ---------------------
 
 /// Condição monitorada durante a integração. Convenção: `condition` é lida como `g(x, y) == 0`;
@@ -90,13 +130,15 @@ struct OdeCrossing {
   Rational value;                // valor da condição no nó (sinal da evidência)
 };
 
-/// Resultado COM canal: `crossings` vazio + NotSupported/"no_event_detection_hook" = capacidade
+/// Resultado COM canal: `crossings` vazio + NotProven/"no_event_detection_hook" = capacidade
 /// ausente; InvalidArgument = entrada malformada; None + Converged = cruzamentos medidos (só no
 /// dia em que houver corpo — hoje inalcançável por construção). Vazio mudo NÃO é resultado válido.
+/// `refusal` é a recusa tipada (E-02); `reason` é seu diagnóstico derivado.
 struct OdeEventsOutcome {
   std::vector<OdeCrossing> crossings;
   NumericStatus status = NumericStatus::NotConverged;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;
+  std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
   const char* reason = nullptr;
   /**
    * @details Verifica se há cruzamentos resolvidos sem falha.
@@ -111,7 +153,7 @@ struct OdeEventsOutcome {
  * @details Localiza cruzamentos de eventos ao longo da solução do sistema.
  * @param events condições de evento monitoradas.
  * @return OdeEventsOutcome com cruzamentos quando medidos, ou ausência nomeada.
- * @note Entrada malformada devolve InvalidArgument com um destes literais (mesma ordem de checagem do corpo): "empty_event_list", "null_condition", "direction_out_of_range", "system_without_unknowns" (equações ou unknowns ausentes), "system_without_variable" ou "non_rational_interval_bounds"; entrada bem-formada devolve NotSupported "no_event_detection_hook", pois ainda não há gancho de detecção.
+ * @note Entrada malformada devolve InvalidArgument com um destes literais (mesma ordem de checagem do corpo): "empty_event_list", "null_condition", "direction_out_of_range", "system_without_unknowns" (equações ou unknowns ausentes), "system_without_variable" ou "non_rational_interval_bounds"; entrada bem-formada devolve NotProven "no_event_detection_hook" (refusal EventDetectionNotImplemented), pois ainda não há gancho de detecção.
  */
 SYMMATH_API OdeEventsOutcome locate_ode_events(const OdeSystem& system, const OdeRange& range,
                                               const std::vector<OdeEvent>& events);
@@ -148,7 +190,8 @@ struct ShootingOutcome {
   std::optional<Rational> residual;         // |y(b) - beta| na norma escolhida; ausente hoje
   bool integrated = false;                  // true somente quando a trajetória foi efetivamente medida
   NumericStatus status = NumericStatus::NotConverged;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;
+  std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
   const char* reason = nullptr;
   /**
    * @details Verifica se o resultado de shooting foi integrado sem falha.
@@ -160,7 +203,7 @@ struct ShootingOutcome {
 /**
  * @details Resolve um problema de valor de contorno pelo método de shooting.
  * @return ShootingOutcome com solução e resíduo quando integrados, ou ausência nomeada.
- * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "bvp_backend_not_implemented".
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotProven "bvp_backend_not_implemented" (refusal BvpBackendNotImplemented).
  */
 SYMMATH_API ShootingOutcome bvp_shooting(const BvpProblem& problem, const OdeOptions& options = {});
 
@@ -177,7 +220,8 @@ struct StiffnessDiagnosis {
   long long sampled_nodes = 0;             // nós usados na medição; 0 = nenhuma amostra colhida
   bool stiff_declared = false;             // true somente quando há medição sustentando a palavra
   NumericStatus status = NumericStatus::NotConverged;
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;
+  std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
   const char* reason = nullptr;
   /**
    * @details Verifica se o diagnóstico de rigidez foi declarado sem falha.
@@ -189,7 +233,7 @@ struct StiffnessDiagnosis {
 /**
  * @details Estima a rigidez do sistema sobre o intervalo.
  * @return StiffnessDiagnosis com escalas quando medidas, ou ausência nomeada.
- * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "stiffness_measure_not_implemented".
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotProven "stiffness_measure_not_implemented" (refusal StiffnessMeasureNotImplemented).
  */
 SYMMATH_API StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, const OdeRange& range);
 
@@ -201,7 +245,8 @@ SYMMATH_API StiffnessDiagnosis stiffness_diagnosis(const OdeSystem& system, cons
 struct JacobianOutcome {
   std::vector<std::vector<Expression>> rows;   // rows.size() == components quando completo
   std::size_t components = 0;                  // tamanho do estado declarado no sistema
-  FailureKind failure = FailureKind::NotSupported;
+  FailureKind failure = FailureKind::NotProven;
+  std::optional<OdeAdvancedRefusal> refusal;  // presente em toda recusa; vazio em sucesso
   NumericStatus status = NumericStatus::NotConverged;
   const char* reason = nullptr;
   /**
@@ -216,7 +261,7 @@ struct JacobianOutcome {
 /**
  * @details Calcula a jacobiana simbólica do campo vetorial do sistema.
  * @return JacobianOutcome com as linhas da jacobiana quando completas, ou ausência nomeada.
- * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotSupported "state_back_substitution_not_implemented".
+ * @note Entrada malformada devolve InvalidArgument; entrada bem-formada devolve NotProven "state_back_substitution_not_implemented" (refusal JacobianNotImplemented).
  */
 SYMMATH_API JacobianOutcome ode_jacobian(const OdeSystem& system);
 

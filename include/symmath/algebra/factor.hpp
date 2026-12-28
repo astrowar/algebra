@@ -7,6 +7,7 @@
 #include "symmath/core/api.hpp"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "symmath/core/assumptions.hpp"
@@ -54,20 +55,51 @@ SYMMATH_API std::vector<FactorEntry> factor_list(const Expression& expression);
 
 // Canal de recusa de factor_list (D-06): mesmo conteúdo de factor_list() em `entries`, mais o
 // motivo nomeado da recusa. `failure == FailureKind::None` (sucesso) implica `reason == nullptr`;
-// sob recusa, `entries` fica vazio e apenas failure+reason significam.
+// sob recusa total, `entries` fica vazio e apenas failure+reason significam. Parcial de domínio
+// (limite de grau/coeficiente: forma remanescente publicada como irredutível) é distinguida
+// por failure == Incomplete com `entries` preservadas — a completude não estabelecida viaja
+// no relatório em vez de ser mascarada como sucesso. O valor-padrão é o estado de sucesso
+// (None): um default-constructed report nunca finge uma recusa NotSupported. Os construtores
+// canônicos são as fábricas ok/refused/incomplete — use-as em vez de montar o report à mão.
 struct FactorListReport {
   std::vector<FactorEntry> entries;                       // idêntico a factor_list() em sucesso
-  FailureKind failure = FailureKind::NotSupported;        // None em sucesso; recusa: ver reason
+  FailureKind failure = FailureKind::None;                // None em sucesso; recusa: ver reason
   const char* reason = nullptr;                           // literal da failure_matrix quando falha
+
+  /** @details Relatório de sucesso completo com as entradas fatoradas. */
+  static FactorListReport ok(std::vector<FactorEntry> entries) {
+    FactorListReport report;
+    report.entries = std::move(entries);
+    report.failure = FailureKind::None;
+    report.reason = nullptr;
+    return report;
+  }
+  /** @details Relatório de recusa total (sem entradas) com kind e motivo nomeado. */
+  static FactorListReport refused(FailureKind failure, const char* reason) {
+    FactorListReport report;
+    report.failure = failure;
+    report.reason = reason;
+    return report;
+  }
+  /** @details Relatório de parcial de domínio: entradas preservadas, failure Incomplete. */
+  static FactorListReport incomplete(std::vector<FactorEntry> entries, const char* reason) {
+    FactorListReport report;
+    report.entries = std::move(entries);
+    report.failure = FailureKind::Incomplete;
+    report.reason = reason;
+    return report;
+  }
 };
 
 /**
  * @details Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa.
  * @param expression Expressão fatorada.
- * @return FactorListReport com as entradas em sucesso; sob recusa, entradas vazias com
- * InvalidArgument "outside_polynomial_domain" (normalização falhou), InvalidArgument
- * "zero_polynomial_has_no_factors" (entrada zero — a lista vazia não representa 0, pois o
- * produto vazio vale 1) ou ResourceLimit com o motivo nomeado de interrupção da fatoração.
+ * @return FactorListReport com as entradas em sucesso (failure None); sob recusa total,
+ * entradas vazias com InvalidArgument "outside_polynomial_domain" (normalização falhou),
+ * InvalidArgument "zero_polynomial_has_no_factors" (entrada zero — a lista vazia não
+ * representa 0, pois o produto vazio vale 1) ou BudgetExhausted com o motivo nomeado de
+ * corte de orçamento; em parcial de domínio (grau/coeficiente fora dos tetos), entradas
+ * preservadas com failure Incomplete e o motivo nomeado (ex. "degree_ceiling_exceeded").
  */
 SYMMATH_API FactorListReport factor_list_report(const Expression& expression);
 
@@ -103,7 +135,7 @@ SYMMATH_API FactorTermsResult factor_content_and_primitive(const Expression& exp
 /**
  * @details Relata a fatoração sobre Q nomeando interrupções da varredura de raízes.
  * @param expression Expressão fatorada.
- * @return FrontierReport com a forma fatorada em sucesso; ResourceLimit com motivo nomeado quando a varredura é interrompida e InvalidArgument "outside_polynomial_domain" fora do domínio.
+ * @return FrontierReport com a forma fatorada em sucesso; BudgetExhausted com o motivo nomeado quando um teto de orçamento corta a varredura, Incomplete com o motivo nomeado em parcial de domínio (grau/coeficiente fora dos tetos) e InvalidArgument "outside_polynomial_domain" fora do domínio.
  */
 SYMMATH_API FrontierReport factor_report(const Expression& expression);
 /**

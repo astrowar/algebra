@@ -95,7 +95,13 @@ sm_status map_failure(FailureKind f) {
     case FailureKind::NotSupported: return SYM_OP_NOT_SUPPORTED;
     case FailureKind::InvalidArgument: return SYM_OP_INVALID_ARG;
     case FailureKind::ResourceLimit: return SYM_OP_RESOURCE_LIMIT;
-    default: return SYM_OP_OK;
+    case FailureKind::BudgetExhausted: return SYM_OP_RESOURCE_LIMIT;
+    case FailureKind::Incomplete: return SYM_OP_RESOURCE_LIMIT;
+    case FailureKind::NotProven: return SYM_OP_ABSENT;
+    case FailureKind::SingularityEncountered: return SYM_OP_ABSENT;
+    case FailureKind::Divergent: return SYM_OP_ABSENT;
+    case FailureKind::None: return SYM_OP_OK; /* sucesso: o chamador publica o valor */
+    default: return SYM_OP_NOT_SUPPORTED; /* fail-closed: nunca publicar como OK */
   }
 }
 

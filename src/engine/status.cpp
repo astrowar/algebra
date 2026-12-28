@@ -1,6 +1,8 @@
 // Diagnostico do build: relacao das operacoes publicas e seu estado.
 #include "symmath/engine/status.hpp"
 
+#include <array>
+
 namespace symmath {
 
 // [META-LEGACY] Bump 0.2.0-skeleton -> 0.3.0: a era das features completas (solver-engine,
@@ -33,287 +35,154 @@ const char* symmath_version() { return "0.5.0"; }
 // intocada (compatibilidade aditiva); arbitragem do orquestrador registrada no relatorio.
 bool is_debug_stub_build() { return false; }
 
+// T-08: fonte única do catálogo. `declared_operations()`, `operation_name()` e
+// `operation_is_stub()` são VISTAS desta tabela — antes três representações
+// hand-synced (lista + kNames + switch), com `default: return false` que
+// reportava qualquer enumerador novo como implementado. O tamanho é derivado
+// da sentinela `Operation::OperationCount` (append-only, status.hpp) e um
+// `static_assert` em tempo de compilação fixa cada entrada ao seu ordinal:
+// enumerador novo sem linha quebra o build; linha fora de ordem também.
+// Stub medido: somente `LimitMultivariate` (failure=NotSupported); os demais
+// saíram da lista de stubs por medida executável (ver histórico em git log
+// deste arquivo — ExpToTrig/FunctionExpand/ComplexExpand/IntegrateOverRegion).
+namespace {
+struct OperationEntry {
+  Operation operation;
+  const char* name;
+  bool stub;
+};
+
+constexpr std::array<OperationEntry, static_cast<std::size_t>(Operation::OperationCount)>
+    kOperationRegistry{{
+    {Operation::Expand, "expand", false},
+    {Operation::ExpandAll, "expand_all", false},
+    {Operation::Factor, "factor", false},
+    {Operation::FactorTerms, "factor_terms", false},
+    {Operation::FactorList, "factor_list", false},
+    {Operation::FactorComplete, "factor_complete", false},
+    {Operation::FactorContentAndPrimitive, "factor_content_and_primitive", false},
+    {Operation::Simplify, "simplify", false},
+    {Operation::Refine, "refine", false},
+    {Operation::CandidateForms, "candidate_forms", false},
+    {Operation::BestCandidate, "best_candidate", false},
+    {Operation::FullSimplify, "full_simplify", false},
+    {Operation::Together, "together", false},
+    {Operation::Apart, "apart", false},
+    {Operation::Cancel, "cancel", false},
+    {Operation::DomainRestrictions, "domain_restrictions", false},
+    {Operation::Collect, "collect", false},
+    {Operation::Coefficient, "coefficient", false},
+    {Operation::CoefficientList, "coefficient_list", false},
+    {Operation::CoefficientRules, "coefficient_rules", false},
+    {Operation::MonomialList, "monomial_list", false},
+    {Operation::TermsList, "terms_list", false},
+    {Operation::Exponent, "exponent", false},
+    {Operation::Degree, "degree", false},
+    {Operation::PolynomialQuotient, "polynomial_quotient", false},
+    {Operation::PolynomialRemainder, "polynomial_remainder", false},
+    {Operation::PolynomialGcd, "polynomial_gcd", false},
+    {Operation::Numerator, "numerator", false},
+    {Operation::Denominator, "denominator", false},
+    {Operation::Part, "part", false},
+    {Operation::First, "first", false},
+    {Operation::Last, "last", false},
+    {Operation::PartPath, "part_path", false},
+    {Operation::Length, "length", false},
+    {Operation::Substitute, "substitute", false},
+    {Operation::TrigExpand, "trig_expand", false},
+    {Operation::TrigFactor, "trig_factor", false},
+    {Operation::TrigReduce, "trig_reduce", false},
+    {Operation::TrigToExp, "trig_to_exp", false},
+    {Operation::ExpToTrig, "exp_to_trig", false},
+    {Operation::FunctionExpand, "function_expand", false},
+    {Operation::ComplexExpand, "complex_expand", false},
+    {Operation::PowerExpand, "power_expand", false},
+    {Operation::MatchQ, "match_q", false},
+    {Operation::ReplaceAll, "replace_all", false},
+    {Operation::ReplacePart, "replace_part", false},
+    {Operation::ReplaceAtLevels, "replace_at_levels", false},
+    {Operation::HeadOf, "expression_head", false},
+    {Operation::Hold, "hold", false},
+    {Operation::IsHeld, "is_held", false},
+    {Operation::MapAtLevels, "map_at_levels", false},
+    {Operation::MapThread, "map_thread", false},
+    {Operation::ApplyToArgs, "apply_to_args", false},
+    {Operation::ApplyAtLevels, "apply_at_levels", false},
+    {Operation::RebuildNode, "rebuild", false},
+    {Operation::Nest, "nest", false},
+    {Operation::NestList, "nest_list", false},
+    {Operation::NestWhile, "nest_while", false},
+    {Operation::FoldLeft, "fold_left", false},
+    {Operation::SelectSubexpressions, "select_subexpressions", false},
+    {Operation::MapTerms, "map_terms", false},
+    {Operation::ComposeFunctions, "compose_functions", false},
+    {Operation::DerivativeOperator, "derivative_operator", false},
+    {Operation::IsDerivative, "is_derivative_operator", false},
+    {Operation::DerivativeOrders, "derivative_orders", false},
+    {Operation::TotalOrder, "total_order", false},
+    {Operation::OperatorForm, "operator_form", false},
+    {Operation::ExtendedValue, "positive_infinity/indeterminate/...", false},
+    {Operation::CustomFunction, "custom_function", false},
+    {Operation::InactiveTerm, "inactive", false},
+    {Operation::PiecewiseTerm, "piecewise", false},
+    {Operation::DifferentiateMixed, "differentiate(mistas)", false},
+    {Operation::LimitNested, "limit_nested", false},
+    {Operation::LimitMultivariate, "limit_multivariate", true},
+    {Operation::IntegrateIterated, "integrate_iterated", false},
+    {Operation::Solve, "solve", false},
+    {Operation::SolveValues, "solve_values", false},
+    {Operation::ReduceEquations, "reduce_equations", false},
+    {Operation::FindInstance, "find_instance", false},
+    {Operation::NRoots, "n_roots", false},
+    {Operation::RootOf, "root_of", false},
+    {Operation::NIntegrate, "n_integrate", false},
+    {Operation::Differentiate, "differentiate", false},
+    {Operation::IntegrateWithOptions, "integrate(options)", false},
+    {Operation::IntegrateOverRegion, "integrate_over", false},
+    {Operation::Integrate, "integrate", false},
+    {Operation::DefiniteIntegral, "integrate_definite", false},
+    {Operation::Limit, "limit", false},
+    {Operation::TaylorSeries, "taylor", false},
+    {Operation::NormalSeries, "normal_series", false},
+    {Operation::ComposeSeries, "compose_series", false},
+    {Operation::HasResidualTerm, "has_residual_term", false},
+    {Operation::SeriesExpansion, "series", false},
+    {Operation::EvaluateNumeric, "n_evaluate", false},
+    {Operation::Transform, "transform", false},
+}};
+
+constexpr bool operation_registry_matches_enum() {
+  for (std::size_t index = 0; index < kOperationRegistry.size(); ++index)
+    if (kOperationRegistry[index].operation != static_cast<Operation>(index)) return false;
+  return true;
+}
+static_assert(operation_registry_matches_enum(),
+              "Operation registry: cada entrada deve ser o enumerador do seu ordinal");
+
+const OperationEntry* find_operation(Operation operation) {
+  const std::size_t index = static_cast<std::size_t>(operation);
+  if (index >= kOperationRegistry.size()) return nullptr;
+  return kOperationRegistry[index].operation == operation ? &kOperationRegistry[index] : nullptr;
+}
+}  // namespace
+
 std::vector<Operation> declared_operations() {
-  return {
-      Operation::Expand, Operation::ExpandAll, Operation::Factor, Operation::FactorTerms,
-      Operation::FactorList, Operation::FactorComplete, Operation::FactorContentAndPrimitive, Operation::Simplify,
-      Operation::Refine, Operation::CandidateForms, Operation::BestCandidate, Operation::FullSimplify,
-      Operation::Together, Operation::Apart, Operation::Cancel, Operation::DomainRestrictions,
-      Operation::Collect, Operation::Coefficient, Operation::CoefficientList, Operation::CoefficientRules,
-      Operation::MonomialList, Operation::TermsList, Operation::Exponent, Operation::Degree,
-      Operation::PolynomialQuotient, Operation::PolynomialRemainder, Operation::PolynomialGcd, Operation::Numerator,
-      Operation::Denominator, Operation::Part, Operation::First, Operation::Last,
-      Operation::PartPath, Operation::Length, Operation::Substitute, Operation::TrigExpand,
-      Operation::TrigFactor, Operation::TrigReduce, Operation::TrigToExp, Operation::ExpToTrig,
-      Operation::FunctionExpand, Operation::ComplexExpand, Operation::PowerExpand, Operation::MatchQ,
-      Operation::ReplaceAll, Operation::ReplacePart, Operation::ReplaceAtLevels, Operation::HeadOf,
-      Operation::Hold, Operation::IsHeld, Operation::MapAtLevels, Operation::MapThread,
-      Operation::ApplyToArgs, Operation::ApplyAtLevels, Operation::RebuildNode, Operation::Nest,
-      Operation::NestList, Operation::NestWhile, Operation::FoldLeft, Operation::SelectSubexpressions,
-      Operation::MapTerms, Operation::ComposeFunctions, Operation::DerivativeOperator, Operation::IsDerivative,
-      Operation::DerivativeOrders, Operation::TotalOrder, Operation::OperatorForm, Operation::ExtendedValue,
-      Operation::CustomFunction, Operation::InactiveTerm, Operation::PiecewiseTerm, Operation::DifferentiateMixed,
-      Operation::LimitNested, Operation::LimitMultivariate, Operation::IntegrateIterated, Operation::Solve,
-      Operation::SolveValues, Operation::ReduceEquations, Operation::FindInstance, Operation::NRoots,
-      Operation::RootOf, Operation::NIntegrate, Operation::Differentiate, Operation::IntegrateWithOptions,
-      Operation::IntegrateOverRegion, Operation::Integrate, Operation::DefiniteIntegral, Operation::Limit,
-      Operation::TaylorSeries, Operation::NormalSeries, Operation::ComposeSeries, Operation::HasResidualTerm,
-      Operation::SeriesExpansion, Operation::EvaluateNumeric, Operation::Transform
-  };
+  std::vector<Operation> out;
+  out.reserve(kOperationRegistry.size());
+  for (const OperationEntry& entry : kOperationRegistry) out.push_back(entry.operation);
+  return out;
 }
 
 const char* operation_name(Operation operation) {
-  // [R1] Tabela indexada pelo enum (antes: switch de 95 casos, pura consulta).
-  // static_assert fixa o tamanho ao enum: um enumerador novo sem entrada quebra o build.
-  static const char* const kNames[] = {
-    "expand",  // Operation::Expand
-    "expand_all",  // Operation::ExpandAll
-    "factor",  // Operation::Factor
-    "factor_terms",  // Operation::FactorTerms
-    "factor_list",  // Operation::FactorList
-    "factor_complete",  // Operation::FactorComplete
-    "factor_content_and_primitive",  // Operation::FactorContentAndPrimitive
-    "simplify",  // Operation::Simplify
-    "refine",  // Operation::Refine
-    "candidate_forms",  // Operation::CandidateForms
-    "best_candidate",  // Operation::BestCandidate
-    "full_simplify",  // Operation::FullSimplify
-    "together",  // Operation::Together
-    "apart",  // Operation::Apart
-    "cancel",  // Operation::Cancel
-    "domain_restrictions",  // Operation::DomainRestrictions
-    "collect",  // Operation::Collect
-    "coefficient",  // Operation::Coefficient
-    "coefficient_list",  // Operation::CoefficientList
-    "coefficient_rules",  // Operation::CoefficientRules
-    "monomial_list",  // Operation::MonomialList
-    "terms_list",  // Operation::TermsList
-    "exponent",  // Operation::Exponent
-    "degree",  // Operation::Degree
-    "polynomial_quotient",  // Operation::PolynomialQuotient
-    "polynomial_remainder",  // Operation::PolynomialRemainder
-    "polynomial_gcd",  // Operation::PolynomialGcd
-    "numerator",  // Operation::Numerator
-    "denominator",  // Operation::Denominator
-    "part",  // Operation::Part
-    "first",  // Operation::First
-    "last",  // Operation::Last
-    "part_path",  // Operation::PartPath
-    "length",  // Operation::Length
-    "substitute",  // Operation::Substitute
-    "trig_expand",  // Operation::TrigExpand
-    "trig_factor",  // Operation::TrigFactor
-    "trig_reduce",  // Operation::TrigReduce
-    "trig_to_exp",  // Operation::TrigToExp
-    "exp_to_trig",  // Operation::ExpToTrig
-    "function_expand",  // Operation::FunctionExpand
-    "complex_expand",  // Operation::ComplexExpand
-    "power_expand",  // Operation::PowerExpand
-    "match_q",  // Operation::MatchQ
-    "replace_all",  // Operation::ReplaceAll
-    "replace_part",  // Operation::ReplacePart
-    "replace_at_levels",  // Operation::ReplaceAtLevels
-    "expression_head",  // Operation::HeadOf
-    "hold",  // Operation::Hold
-    "is_held",  // Operation::IsHeld
-    "map_at_levels",  // Operation::MapAtLevels
-    "map_thread",  // Operation::MapThread
-    "apply_to_args",  // Operation::ApplyToArgs
-    "apply_at_levels",  // Operation::ApplyAtLevels
-    "rebuild",  // Operation::RebuildNode
-    "nest",  // Operation::Nest
-    "nest_list",  // Operation::NestList
-    "nest_while",  // Operation::NestWhile
-    "fold_left",  // Operation::FoldLeft
-    "select_subexpressions",  // Operation::SelectSubexpressions
-    "map_terms",  // Operation::MapTerms
-    "compose_functions",  // Operation::ComposeFunctions
-    "derivative_operator",  // Operation::DerivativeOperator
-    "is_derivative_operator",  // Operation::IsDerivative
-    "derivative_orders",  // Operation::DerivativeOrders
-    "total_order",  // Operation::TotalOrder
-    "operator_form",  // Operation::OperatorForm
-    "positive_infinity/indeterminate/...",  // Operation::ExtendedValue
-    "custom_function",  // Operation::CustomFunction
-    "inactive",  // Operation::InactiveTerm
-    "piecewise",  // Operation::PiecewiseTerm
-    "differentiate(mistas)",  // Operation::DifferentiateMixed
-    "limit_nested",  // Operation::LimitNested
-    "limit_multivariate",  // Operation::LimitMultivariate
-    "integrate_iterated",  // Operation::IntegrateIterated
-    "solve",  // Operation::Solve
-    "solve_values",  // Operation::SolveValues
-    "reduce_equations",  // Operation::ReduceEquations
-    "find_instance",  // Operation::FindInstance
-    "n_roots",  // Operation::NRoots
-    "root_of",  // Operation::RootOf
-    "n_integrate",  // Operation::NIntegrate
-    "differentiate",  // Operation::Differentiate
-    "integrate(options)",  // Operation::IntegrateWithOptions
-    "integrate_over",  // Operation::IntegrateOverRegion
-    "integrate",  // Operation::Integrate
-    "integrate_definite",  // Operation::DefiniteIntegral
-    "limit",  // Operation::Limit
-    "taylor",  // Operation::TaylorSeries
-    "normal_series",  // Operation::NormalSeries
-    "compose_series",  // Operation::ComposeSeries
-    "has_residual_term",  // Operation::HasResidualTerm
-    "series",  // Operation::SeriesExpansion
-    "n_evaluate",  // Operation::EvaluateNumeric
-    "transform",  // Operation::Transform
-  };
-  static_assert(sizeof(kNames) / sizeof(kNames[0]) == 95, "operation_name: tabela fora de sincronia com Operation");
-  const std::size_t index = static_cast<std::size_t>(operation);
-  return index < sizeof(kNames) / sizeof(kNames[0]) ? kNames[index] : "?";
+  const OperationEntry* entry = find_operation(operation);
+  return entry != nullptr ? entry->name : "?";
 }
-bool operation_is_stub(Operation operation) {
-  // [META-LEGACY] Tabela MEDIDA por probe executavel por operacao (resolve ou nao?) na arvore
-  // atual, substituindo a tabela da era esqueleto. Dupla origem independente: todo-audit /
-  // META-LEGACY (95 ops com caso discriminante proprio) e lote fix-demo-apis (achado em
-  // expand/factor/solve). Regra: stub=TRUE somente quando o probe NAO encontrou evidencia de
-  // resolucao/transformacao real -- ausencia honesta (NotSupported estruturado) conta como
-  // stub porque o motor ainda nao resolve; construtores/introspecao de no sao funcionais.
-  switch (operation) {
-    // [BATCH-engine-diag / SHC-206] DefiniteIntegral and IntegrateIterated LEFT this list: the table
-    // claimed absence while representative integrals resolve exactly on the current tree (measured
-    // witnesses probe evidence/probe_ed_m2.*: definite integral of x over [0,1] = 1/2 closed; iterated
-    // integral of x*y over [0,1]x[0,1] = 1/4 closed — both sympy-exact per the cycle-41 auditor).
-    // The stale entries dated from before the calculus layer landed; the diagnostic must match the
-    // measured truth. Control leg verified separately: LimitMultivariate stays stub (genuinely
-    // unsupported).
-    // [A.4/L-DEC-STACK] IntegrateOverRegion LEFT this list: integrate_over_rectangle() now
-    // integrates over a rectangle [a,b]x[c,d] by iterated integrate_definite stages (x then y),
-    // measured x*y over [0,1]x[0,1] = 1/4 and x^2 over [0,1]x[0,2] = 2/3 closed, with named
-    // per-stage refusals (pins in tests/noint_multidim_test.cpp).
-    case Operation::LimitMultivariate:     // failure=NotSupported (control leg re-verified)
-      return true;
 
-    // Todas as demais foram medidas como resolvidas (probe por operação):
-    // listadas explicitamente para que um novo Operation force decisão aqui.
-    // Expansao
-    case Operation::Expand:
-    case Operation::ExpandAll:
-    // Fatoracao
-    case Operation::Factor:
-    case Operation::FactorTerms:
-    case Operation::FactorList:
-    case Operation::FactorComplete:
-    case Operation::FactorContentAndPrimitive:
-    // Simplificacao
-    case Operation::Simplify:
-    case Operation::Refine:
-    case Operation::CandidateForms:
-    case Operation::BestCandidate:
-    case Operation::FullSimplify:
-    // Expressoes racionais
-    case Operation::Together:
-    case Operation::Apart:
-    case Operation::Cancel:
-    case Operation::DomainRestrictions:
-    // Polinomios
-    case Operation::Collect:
-    case Operation::Coefficient:
-    case Operation::CoefficientList:
-    case Operation::CoefficientRules:
-    case Operation::MonomialList:
-    case Operation::TermsList:
-    case Operation::Exponent:
-    case Operation::Degree:
-    case Operation::PolynomialQuotient:
-    case Operation::PolynomialRemainder:
-    case Operation::PolynomialGcd:
-    // Estrutura
-    case Operation::Numerator:
-    case Operation::Denominator:
-    case Operation::Part:
-    case Operation::First:
-    case Operation::Last:
-    case Operation::PartPath:
-    case Operation::Length:
-    case Operation::Substitute:
-    // Trigonometria, conversoes, especiais e complexos
-    case Operation::TrigExpand:
-    case Operation::TrigFactor:
-    case Operation::TrigReduce:
-    case Operation::TrigToExp:
-    // [A.4/L-DEC-STACK] ExpToTrig saiu da lista de stubs: exp(I*a) -> cos(a)+I*sin(a),
-    // exp(b+I*a) -> exp(b)*(cos(a)+I*sin(a)) e potencias inteiras exp(I*a)^n ->
-    // cos(n*a)+I*sin(n*a) sao medidos em src/algebra/trigonometric.cpp.
-    case Operation::ExpToTrig:
-    // [A.4/L-DEC-STACK] FunctionExpand saiu da lista de stubs: gamma em argumento
-    // racional literal expande (gamma(n) = (n-1)!, gamma(k+1/2) = (2k)!/(4^k*k!)*sqrt(pi),
-    // medido em src/algebra/trigonometric.cpp); polos e racionais sem forma radical
-    // (1/4, 3/4) ficam intactos por recusa honesta.
-    case Operation::FunctionExpand:
-    // [A.4/L-DEC-STACK] ComplexExpand saiu da lista de stubs (D-08 ordem 3): o overload
-    // com Assumptions avalia hipóteses — sqrt(-x) -> I*sqrt(x) sob positive/nonnegative,
-    // conj(a+I*b) -> a-I*b, exp(I*a) -> cos(a)+I*sin(a) e sin/cos(x+I*y) sob real;
-    // sqrt(-1) -> I no ramo principal e sinal/realidade indecidíveis ficam identidade.
-    // Medido em src/algebra/complex.cpp (probe discriminantes + pins em
-    // tests/algebra_trig_structural_test.cpp).
-    case Operation::ComplexExpand:
-    case Operation::PowerExpand:
-    // Padroes e reescrita
-    case Operation::MatchQ:
-    case Operation::ReplaceAll:
-    case Operation::ReplacePart:
-    case Operation::ReplaceAtLevels:
-    // Avaliacao e motor de regras
-    case Operation::HeadOf:
-    case Operation::Hold:
-    case Operation::IsHeld:
-    case Operation::MapAtLevels:
-    case Operation::MapThread:
-    case Operation::ApplyToArgs:
-    case Operation::ApplyAtLevels:
-    case Operation::RebuildNode:
-    case Operation::Nest:
-    case Operation::NestList:
-    case Operation::NestWhile:
-    case Operation::FoldLeft:
-    case Operation::SelectSubexpressions:
-    case Operation::MapTerms:
-    case Operation::ComposeFunctions:
-    case Operation::DerivativeOperator:
-    case Operation::IsDerivative:
-    case Operation::DerivativeOrders:
-    case Operation::TotalOrder:
-    case Operation::OperatorForm:
-    case Operation::ExtendedValue:
-    case Operation::CustomFunction:
-    case Operation::InactiveTerm:
-    case Operation::PiecewiseTerm:
-    case Operation::DifferentiateMixed:
-    case Operation::LimitNested:
-    case Operation::IntegrateIterated:
-    case Operation::Solve:
-    case Operation::SolveValues:
-    case Operation::ReduceEquations:
-    case Operation::FindInstance:
-    case Operation::NRoots:
-    case Operation::RootOf:
-    case Operation::NIntegrate:
-    case Operation::Differentiate:
-    case Operation::IntegrateWithOptions:
-    // [A.4/L-DEC-STACK] IntegrateOverRegion saiu da lista de stubs: integrate_over_rectangle
-    // (retangulo [a,b]x[c,d] por estagios integrate_definite em x depois y) fecha
-    // x*y em [0,1]x[0,1] = 1/4 e x^2 em [0,1]x[0,2] = 2/3 (pins em noint_multidim).
-    case Operation::IntegrateOverRegion:
-    case Operation::Integrate:
-    case Operation::DefiniteIntegral:
-    case Operation::Limit:
-    case Operation::TaylorSeries:
-    case Operation::NormalSeries:
-    case Operation::ComposeSeries:
-    case Operation::HasResidualTerm:
-    case Operation::SeriesExpansion:
-    case Operation::EvaluateNumeric:
-    case Operation::Transform:
-    
-    default:
-      return false;
-  
-  }
+bool operation_is_stub(Operation operation) {
+  const OperationEntry* entry = find_operation(operation);
+  // Falha fechado: valor fora do registro (sentinela ou ordinal inválido)
+  // nunca é reportado como implementado.
+  return entry == nullptr ? true : entry->stub;
 }
 
 }  // namespace symmath

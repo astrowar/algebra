@@ -481,17 +481,18 @@ void campanha_trig_bugs() {
   // GT normalizado (WolframScript): Sin[x]/2 - Sin[3*x]/6
   {
     const IntegrationResult r = integrar("sin(x)*sin(2*x)");
+    // §15: candidato proposto mas oráculo rejeitou as 3 pernas => NotProven (não NotSupported).
     check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-23] trig036: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+          r.failure == FailureKind::NotProven,
+        "[BUG-INT-23] trig036: candidato sem prova do oráculo => NotProven (§15)");
   }
   // [BUG-INT-24] trig039 — produto de angles multiplos — produto-soma elementar
   // GT normalizado (WolframScript): Cos[x]/2 - Cos[3*x]/6
   {
     const IntegrationResult r = integrar("sin(x)*cos(2*x)");
     check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-24] trig039: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+          r.failure == FailureKind::NotProven,
+        "[BUG-INT-24] trig039: candidato sem prova do oráculo => NotProven (§15)");
   }
   // [BUG-INT-25] trig043 — tan^3 — reducao via sec^2-1
   // GT normalizado (WolframScript): Log[Cos[x]] + Sec[x]^2/2
@@ -532,8 +533,8 @@ void campanha_trig_bugs() {
   {
     const IntegrationResult r = integrar("sin(x)^2*sin(3*x)");
     check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-29] trig049: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+          r.failure == FailureKind::NotProven,
+        "[BUG-INT-29] trig049: candidato sem prova do oráculo => NotProven (§15)");
   }
   // [BUG-INT-30] trig050 — produto de angles multiplos — produto-soma elementar
   // GT normalizado (WolframScript): x/4 + Sin[2*x]/4 + Sin[4*x]/16
@@ -1583,6 +1584,33 @@ void campanha_c_g02_special_integrals() {
         "[C-G02] sin(exp(x^2))/cos(x²)/x²: recusa (exp/u não-afins)");
 }
 
+// Canal tipado de verified_primitive (§15): NotProven (candidato, oráculo rejeitou) vs
+// NotSupported legado (nenhuma linha propôs) vs BudgetExhausted (corte depth>kMaxDepth).
+void campanha_verified_primitive_typed() {
+  group("campanha_verified_primitive_typed");
+  const IntegrationResult rejected = integrar("sin(x)*sin(2*x)");
+  check(!rejected.resolved() && rejected.failure == FailureKind::NotProven &&
+            rejected.refusal == IntegrationRefusal::NoVerifiedPrimitive,
+        std::string("NotProven: sin(x)*sin(2*x) proposto sem prova (failure=") +
+            failure_kind_name(rejected.failure) + ")");
+  const IntegrationResult no_candidate = integrar("1/(1+x^4)");
+  check(!no_candidate.resolved() && no_candidate.failure == FailureKind::NotSupported,
+        std::string("NotSupported legado: 1/(1+x^4) sem linha proponente (failure=") +
+            failure_kind_name(no_candidate.failure) + ")");
+  const IntegrationResult closed = integrar("pow(x,2)");
+  check(closed.resolved() && closed.status == IntegrationStatus::Closed &&
+            closed.failure == FailureKind::None,
+        "primitiva confirmada pelo oráculo: Closed + failure None (outcome de sucesso)");
+  // log(x)^18 em forma produto: a recorrência de partes acumula depth>kMaxDepth
+  // (medido: sem o diagnóstico, era o mesmo nullopt mudo de qualquer ausência).
+  const IntegrationResult deep = integrar(
+      "log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*log(x)*"
+      "log(x)*log(x)*log(x)*log(x)*log(x)*log(x)");
+  check(!deep.resolved() && deep.failure == FailureKind::BudgetExhausted,
+        std::string("BudgetExhausted: log(x)^18 corta em depth>kMaxDepth (failure=") +
+            failure_kind_name(deep.failure) + ")");
+}
+
 int symmath_suite_integration_campaign() {
   campanha_metamorfica_log_derivativa();
   campanha_laplace();
@@ -1613,6 +1641,7 @@ int symmath_suite_integration_campaign() {
   campanha_par_bugs();
   campanha_cot_sech_dono();
   campanha_c_g02_special_integrals();
+  campanha_verified_primitive_typed();
   // Bloco NEL/TODO: ver suite_footer abaixo — nada assertado (decisao do dono).
   return 0;
 }

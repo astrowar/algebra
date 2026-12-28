@@ -9,6 +9,7 @@
 
 #include "symmath/core/api.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
 
 #include <optional>
@@ -20,6 +21,10 @@ enum class IntervalRefusal {
   OrdemInvalida,          // lower > upper: o par NÃO é um conjunto válido
   ZeroNoIntervalo,        // divisão por intervalo contendo 0: inválido por construção
   RaizNaoPerfeita,        // √ de extremo não quadrado-perfeito: sairia de Q
+  // APPEND-ONLY (T-17): valores 0..3 acima sao estaveis; novos motivos so no fim.
+  ExpoenteNegativo,       // pow com expoente negativo: pode abrir fora de Q (1/x^n)
+  ExpoenteAcimaDoTeto,    // pow acima de kPowExponentCap: teto/orcamento (FailureKind::BudgetExhausted)
+  InterseccaoVazia        // interseccao de intervalos disjuntos: ausencia provada, nao falha
 };
 
 /**
@@ -28,6 +33,17 @@ enum class IntervalRefusal {
  * @return Literal ASCII; "?" para valor fora do enum.
  */
 SYMMATH_API const char* interval_refusal_name(IntervalRefusal refusal);
+
+/**
+ * @details Mapeia um IntervalRefusal para o FailureKind canonico (E-01).
+ * @param refusal Motivo consultado.
+ * @return FailureKind correspondente: teto de pow -> BudgetExhausted;
+ * ordem/zero/expoente negativo -> InvalidArgument; raiz fora de Q -> NotSupported;
+ * Accepted e InterseccaoVazia (ausencia provada, nao falha) -> None.
+ */
+SYMMATH_API FailureKind interval_refusal_failure_kind(IntervalRefusal refusal);
+
+struct IntervalResult;  // definido apos RationalInterval (contem std::optional<RationalInterval>)
 
 class RationalInterval {
  public:
@@ -42,6 +58,13 @@ class RationalInterval {
    * @return Intervalo; nullopt quando upper < lower.
    */
   SYMMATH_API static std::optional<RationalInterval> build(Rational lower, Rational upper);
+  /**
+   * @details Fabrica validada que nomeia a recusa (T-17); `build` e sua projecao.
+   * @param lower Limite inferior.
+   * @param upper Limite superior.
+   * @return IntervalResult com o intervalo, ou IntervalRefusal::OrdemInvalida.
+   */
+  SYMMATH_API static IntervalResult build_report(Rational lower, Rational upper);
 
   /**
    * @details Retorna o limite inferior.
@@ -131,9 +154,53 @@ class RationalInterval {
    */
   SYMMATH_API bool contains(const Rational& point) const;               // l ≤ x ≤ u exato
 
+  /**
+   * @details Versao com recusa nomeada de div() (T-17); div() e sua projecao em .value.
+   * @param other Divisor.
+   * @return IntervalResult: ZeroNoIntervalo quando o divisor contem zero.
+   */
+  SYMMATH_API IntervalResult div_report(const RationalInterval& other) const;
+  /**
+   * @details Versao com recusa nomeada de pow() (T-17); pow() e sua projecao em .value.
+   * @param exponent Expoente.
+   * @return IntervalResult: ExpoenteNegativo / ExpoenteAcimaDoTeto (BudgetExhausted).
+   */
+  SYMMATH_API IntervalResult pow_report(long long exponent) const;
+  /**
+   * @details Versao com recusa nomeada de sqrt() (T-17); sqrt() e sua projecao em .value.
+   * @return IntervalResult: RaizNaoPerfeita quando algum extremo nao e quadrado perfeito.
+   */
+  SYMMATH_API IntervalResult sqrt_report() const;
+  /**
+   * @details Versao com recusa nomeada de intersection() (T-17); intersection() e sua projecao.
+   * @param other Intervalo intersectado.
+   * @return IntervalResult: InterseccaoVazia quando disjuntos.
+   */
+  SYMMATH_API IntervalResult intersection_report(const RationalInterval& other) const;
+
  private:
   Rational lower_, upper_;
 };
+
+// T-17: resultado estruturado das operacoes intervalares falliveis. Invariante:
+// value presente <=> refusal == Accepted (e failure == None); em recusa, value e
+// std::nullopt e `refusal` nomeia o motivo (o optional legado e projecao de .value).
+struct IntervalResult {
+  std::optional<RationalInterval> value;
+  IntervalRefusal refusal = IntervalRefusal::Accepted;
+  FailureKind failure = FailureKind::None;
+  /**
+   * @details Testa se o resultado carrega um intervalo.
+   * @return true quando refusal e Accepted e value esta presente.
+   */
+  bool accepted() const { return refusal == IntervalRefusal::Accepted && value.has_value(); }
+  /**
+   * @details Testa se a operacao recusou.
+   * @return true quando nao accepted().
+   */
+  bool refused() const { return !accepted(); }
+};
+
 
 /**
  * @details Testa se a ordem dos limites é válida.

@@ -116,6 +116,57 @@ void scenario_scale_pow_zero_e_nomes() {
   check(std::string(interval_refusal_name(IntervalRefusal::RaizNaoPerfeita)) == "raiz_nao_perfeita", "[NOME] raiz-nao-perfeita");
 }
 
+// T-17: *_report nomeia cada recusa que o optional fundia; FailureKind mapeado (E-01).
+void scenario_report_recusas_nomeadas() {
+  const RationalInterval a = make_interval(1, 1, 2, 1);
+  const auto neg = a.pow_report(-1);
+  check(neg.refused() && !neg.value.has_value() && neg.refusal == IntervalRefusal::ExpoenteNegativo &&
+            neg.failure == FailureKind::InvalidArgument,
+        "[T-17] pow(-1) recusado como ExpoenteNegativo/InvalidArgument, nao nullopt mudo");
+  const auto over = a.pow_report(1025);
+  check(over.refused() && over.refusal == IntervalRefusal::ExpoenteAcimaDoTeto &&
+            over.failure == FailureKind::BudgetExhausted,
+        "[T-17] pow acima do teto e ExpoenteAcimaDoTeto -> BudgetExhausted (E-01)");
+  const auto ok_pow = a.pow_report(2);
+  check(ok_pow.accepted() && ok_pow.value.has_value() && ok_pow.value->lower() == Rational(1) &&
+            ok_pow.value->upper() == Rational(4) && ok_pow.failure == FailureKind::None,
+        "[T-17] pow_report(2) aceito com valor e kind None (invariante Accepted <=> value presente)");
+  const auto legacy_pow = a.pow(2);
+  check(legacy_pow.has_value() && legacy_pow->lower() == Rational(1) && legacy_pow->upper() == Rational(4),
+        "[T-17] pow() legado e projecao de pow_report().value");
+  const auto zero_div = a.div_report(make_interval(-1, 1, 1, 1));
+  check(zero_div.refused() && zero_div.refusal == IntervalRefusal::ZeroNoIntervalo &&
+            zero_div.failure == FailureKind::InvalidArgument,
+        "[T-17] divisor com zero recusado como ZeroNoIntervalo");
+  const auto quotient = a.div_report(make_interval(2, 1, 4, 1));
+  check(quotient.accepted() && quotient.value.has_value() && quotient.value->lower() == Rational(1, 4) &&
+            quotient.value->upper() == Rational(1),
+        "[T-17] div_report sem zero fecha em Q");
+  const auto legacy_div = a.div(make_interval(2, 1, 4, 1));
+  check(legacy_div.has_value() && legacy_div->lower() == Rational(1, 4) && legacy_div->upper() == Rational(1),
+        "[T-17] div() legado e projecao de div_report()");
+  const auto bad_root = make_interval(2, 1, 3, 1).sqrt_report();
+  check(bad_root.refused() && bad_root.refusal == IntervalRefusal::RaizNaoPerfeita &&
+            bad_root.failure == FailureKind::NotSupported,
+        "[T-17] raiz nao perfeita recusada como RaizNaoPerfeita");
+  const auto empty = a.intersection_report(make_interval(3, 1, 4, 1));
+  check(empty.refused() && empty.refusal == IntervalRefusal::InterseccaoVazia &&
+            empty.failure == FailureKind::None,
+        "[T-17] interseccao vazia e ausencia provada (InterseccaoVazia, kind None)");
+  const auto inverted = RationalInterval::build_report(Rational(2), Rational(1));
+  check(inverted.refused() && inverted.refusal == IntervalRefusal::OrdemInvalida,
+        "[T-17] build_report(2,1) recusado como OrdemInvalida");
+  check(std::string(interval_refusal_name(IntervalRefusal::ExpoenteNegativo)) == "expoente_negativo",
+        "[T-17] nome de ExpoenteNegativo");
+  check(std::string(interval_refusal_name(IntervalRefusal::ExpoenteAcimaDoTeto)) == "expoente_acima_do_teto",
+        "[T-17] nome de ExpoenteAcimaDoTeto");
+  check(std::string(interval_refusal_name(IntervalRefusal::InterseccaoVazia)) == "interseccao_vazia",
+        "[T-17] nome de InterseccaoVazia");
+  check(interval_refusal_failure_kind(IntervalRefusal::Accepted) == FailureKind::None &&
+            interval_refusal_failure_kind(IntervalRefusal::ZeroNoIntervalo) == FailureKind::InvalidArgument,
+        "[T-17] mapeamento refusal->FailureKind nos casos base");
+}
+
 }  // namespace
 
 static int symmath_suite_interval_arithmetic() {
@@ -124,6 +175,7 @@ static int symmath_suite_interval_arithmetic() {
   scenario("divisao_e_recusas", scenario_divisao_e_recusas);
   scenario("relations_exatas", scenario_relations_exatas);
   scenario("scale_pow_zero_e_nomes", scenario_scale_pow_zero_e_nomes);
+  scenario("report_recusas_nomeadas", scenario_report_recusas_nomeadas);
   return report("interval-arithmetic valida a sonoridade intervalar");
 }
 

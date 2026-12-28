@@ -172,7 +172,7 @@ void test_paridade_runtime_linalg_numeric() {
   check_named_refusal("ode_jacobian(sistema vazio)", FailureKind::InvalidArgument, [&] {
     return ode_jacobian(empty_system).reason;
   });
-  // Capacidade ausente (NotSupported) tambem precisa de literal na norma: sistema DECLARADO,
+  // Capacidade ausente (NotProven, E-02/E-05) tambem precisa de literal na norma: sistema DECLARADO,
   // intervalo racional e evento bem-formado passam todos os gates de entrada e só aí a casa publica
   // a razão de capacidade (ordem de checagem documentada no header de numeric/ode_advanced.hpp).
   OdeSystem declared;
@@ -181,7 +181,9 @@ void test_paridade_runtime_linalg_numeric() {
   declared.variable = X();
   const OdeEvent event{add({X(), N(1)}), 1, false};
   const OdeEventsOutcome events = locate_ode_events(declared, range, {event});
-  check(events.failure == FailureKind::NotSupported, "sistema declarado + eventos bem-formados ⇒ ausência de capacidade");
+  check(events.failure == FailureKind::NotProven &&
+            events.refusal == OdeAdvancedRefusal::EventDetectionNotImplemented,
+        "sistema declarado + eventos bem-formados ⇒ ausência de capacidade (NotProven, refusal tipado)");
   check(failure_matrix_lookup(events.reason) != nullptr,
         "literal de ausencia de capacidade esta normatizado");
 }
@@ -206,6 +208,46 @@ void test_matriz_calculus_recusa_nomeada_sincronizada() {
           "[OAD-103] a linha calculus/NotSupported declara quem publica o motivo do estouro");
   });
   check(found_line, "existe linha calculus/NotSupported na tabula para sincronizar");
+}
+
+// --- 3c. E-01: FailureKind append-only e busca tipada (family, kind) ------------------
+void test_e01_kinds_e_busca_tipada() {
+  check(static_cast<int>(FailureKind::None) == 0 && static_cast<int>(FailureKind::NotSupported) == 1 &&
+            static_cast<int>(FailureKind::InvalidArgument) == 2 &&
+            static_cast<int>(FailureKind::ResourceLimit) == 3,
+        "[E-01] valores legados 0..3 preservados (append-only, sem renumeracao)");
+  check(std::string(failure_kind_name(FailureKind::BudgetExhausted)) == "budget-exhausted" &&
+            std::string(failure_kind_name(FailureKind::NotProven)) == "not-proven" &&
+            std::string(failure_kind_name(FailureKind::SingularityEncountered)) ==
+                "singularity-encountered" &&
+            std::string(failure_kind_name(FailureKind::Divergent)) == "divergent" &&
+            std::string(failure_kind_name(FailureKind::Incomplete)) == "incomplete",
+        "[E-01] novos FailureKind tem nome diagnostico proprio (nunca '?')");
+  check(is_failure(FailureKind::BudgetExhausted) && is_failure(FailureKind::NotProven) &&
+            is_failure(FailureKind::SingularityEncountered) && is_failure(FailureKind::Divergent) &&
+            is_failure(FailureKind::Incomplete),
+        "[E-01] novos kinds sao falhas (is_failure != None)");
+  check(std::string(failure_family_name(FailureFamily::Count)) == "?",
+        "[E-02] FailureFamily::Count e sentinela, sem nome de familia");
+  const FailureMatrixEntry* typed = failure_matrix_lookup(FailureFamily::Algebra, FailureKind::InvalidArgument,
+                                                          "outside_polynomial_domain");
+  check(typed != nullptr && std::string(typed->reason) == "outside_polynomial_domain",
+        "[E-02] busca tipada (familia, kind, reason) acha a linha exata");
+  check(failure_matrix_lookup(FailureFamily::Algebra, FailureKind::NotSupported,
+                              "outside_polynomial_domain") == nullptr,
+        "[E-02] busca tipada exata rejeita kind errado para o mesmo literal");
+  check(failure_matrix_lookup(FailureFamily::Numeric, FailureKind::InvalidArgument) != nullptr,
+        "[E-02] busca tipada (familia, kind) devolve a primeira linha do par");
+  check(failure_matrix_lookup(FailureFamily::Algebra, FailureKind::BudgetExhausted) == nullptr,
+        "[E-02] kind novo sem linha normatizada ainda: busca tipada responde nullptr (fiel, nao aspirativa)");
+  // line_of sem truncamento: nenhum produtor da tabela e cortado no texto.
+  const std::string table = failure_matrix_as_text();
+  std::size_t longest = 0;
+  for_each_failure_matrix_entry([&](const FailureMatrixEntry& entry) {
+    if (entry.producer != nullptr) longest = std::max(longest, std::string(entry.producer).size());
+  });
+  check(longest > 0 && table.find("fixed_point_functor_returns_absence") != std::string::npos,
+        "[E-02] failure_matrix_as_text imprime linhas completas (sem buffer de 256 bytes)");
 }
 
 // --- 4. utilitario de diagnostico ------------------------------------------------------
@@ -233,6 +275,7 @@ static int symmath_suite_core_failure_matrix() {
   scenario("paridade_runtime_engine", test_paridade_runtime_engine);
   scenario("paridade_runtime_linalg_numeric", test_paridade_runtime_linalg_numeric);
   scenario("matriz_calculus_recusa_nomeada_sincronizada", test_matriz_calculus_recusa_nomeada_sincronizada);
+  scenario("e01_kinds_e_busca_tipada", test_e01_kinds_e_busca_tipada);
   scenario("utilitario_diagnostico", test_matriz_utilitario_diagnostico);
   return report("core-failure-matrix valida");
 }

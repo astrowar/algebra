@@ -223,9 +223,18 @@ Rational one_over(const Rational& value) {
 // [A3-unificacao] Transportador interno compartilhado pelas rotas de integracao:
 // opcoes publicas + canal POSICIONAL de assumptions (convencao: assumptions sempre
 // imediatamente antes de options; nunca dentro de IntegrateOptions).
+// Diagnóstico por tentativa de primitiva (E-01/§15): registrado pelo único corte por
+// profundidade de integrate_node (depth > kMaxDepth) e lido por
+// verified_primitive_outcome para distinguir BudgetExhausted de ausência de linha.
+// Vive em IntegRun (mutable: integrate_node recebe const IntegRun&) — estado por
+// corrida explícita, nunca global de "última recusa"; resetado a cada tentativa.
+struct PrimitiveAttemptDiag {
+  bool depth_budget_exhausted = false;
+};
 struct IntegRun {
   IntegrateOptions opts;
   Assumptions assumptions;
+  mutable PrimitiveAttemptDiag diag;
 };
 
 /**
@@ -2923,7 +2932,11 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   // Normalização canônica local: torres colapsadas em TODA chamada (subtermos incluídos) para
   // que as linhas vejam formas únicas; identidade matemática sob expoente externo inteiro.
   const Expression e = collapse_tower(e_in);
-  if (e.is_null() || depth > kMaxDepth) return std::nullopt;
+  if (e.is_null()) return std::nullopt;
+  if (depth > kMaxDepth) {  // §15: corte por orçamento nomeado, não nullopt mudo
+    options.diag.depth_budget_exhausted = true;
+    return std::nullopt;
+  }
   if (free_of(e, x)) return row_constant(e, x);
   
     
@@ -3352,20 +3365,45 @@ std::optional<Expression> row_sqrt_quadratic(const Expression& e, const Expressi
   return fold_exact(make_add({*high, *low}));
 }
 
+// Canal tipado da tentativa de primitiva (§15/E-01): o nullopt de verified_primitive
+// distinguia "nenhuma linha propôs" de "o oráculo rejeitou" — agora o chamador que
+// PUBLICA a recusa lê `failure` (append-only FailureKind): BudgetExhausted quando o
+// corte depth>kMaxDepth cortou a busca; NotProven quando um candidato existia mas as
+// três pernas do oráculo (original/colapsada/expandida) não fecharam; NotSupported
+// (legado, preservado) quando nenhuma linha propôs. SingularityEncountered/Divergent
+// NÃO são emitidos aqui: este gate não decide polo nem divergência (isso é dos gates
+// definidos/impróprios, que já publicam Divergent) — inventá-los seria palpite.
+struct VerifiedPrimitiveOutcome {
+  std::optional<Expression> value;              // presente somente com failure == None
+  FailureKind failure = FailureKind::NotSupported;
+};
+
 /**
  * @details Tabela propõe, derivação confirma: só.publica quando o candidato sobrevive ao oráculo.
- * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
+ * @return Outcome tipado (valor + FailureKind da recusa) em vez de nullopt mudo.
  * @note Preprocessamento canônico: colapso de torres ANTES das linhas; confirmação SEMPRE contra o
  * integrando original (collapse é identidade matemática sob expoente externo inteiro).
  */
-std::optional<Expression> verified_primitive(const Expression& e, const Expression& x,
-                                             const IntegRun& options = {}) {
+VerifiedPrimitiveOutcome verified_primitive_outcome(const Expression& e, const Expression& x,
+                                                    const IntegRun& options = {}) {
+  options.diag.depth_budget_exhausted = false;
   const auto candidate = integrate_node(e, x, 0, calc_integ::IntegrationTrail{}, options);
-  if (!candidate) return std::nullopt;
+  if (!candidate) {
+    VerifiedPrimitiveOutcome outcome;
+    outcome.failure = options.diag.depth_budget_exhausted ? FailureKind::BudgetExhausted
+                                                         : FailureKind::NotSupported;
+    return outcome;
+  }
+  const auto succeed = [&](const Expression& proven) {
+    VerifiedPrimitiveOutcome outcome;
+    outcome.value = proven;
+    outcome.failure = FailureKind::None;
+    return outcome;
+  };
   if (confirms_antiderivative(e, *candidate, x)) {
     TRACE_STEP("integrate/oracle_confirm", e, *candidate,
                "oraculo de derivacao confirmou a proposta (differentiate + expand + equivalent)");
-    return candidate;
+    return succeed(*candidate);
   }
   // Segunda perna: confirmação contra a forma COLAPSADA do integrando (identidade matemática
   // sob expoente externo inteiro — mesma regra de soundness da fusão canônica).
@@ -3374,7 +3412,7 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
     if (confirms_antiderivative(collapsed, *candidate, x)) {
       TRACE_STEP("integrate/oracle_confirm", e, *candidate,
                  "oraculo confirmou contra a forma colapsada do integrando");
-      return candidate;
+      return succeed(*candidate);
     }
   }
   // Terceira perna: expansão binomial local de Pow(Add, inteiro) com expoentes
@@ -3385,12 +3423,23 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
     if (!expr_equal(*symbolic, e) && confirms_antiderivative(*symbolic, *candidate, x)) {
       TRACE_STEP("integrate/oracle_confirm", e, *candidate,
                  "oraculo confirmou contra a forma expandida (binomial simbólico)");
-      return candidate;
+      return succeed(*candidate);
     }
   }
   TRACE_STEP("integrate/oracle_confirm", e, Expression(),
              "proposta REJEITADA: derivacao nao confirma em nenhuma forma equivalente");
-  return std::nullopt;
+  VerifiedPrimitiveOutcome rejected;  // candidato existia; nenhuma perna do oráculo fechou
+  rejected.failure = FailureKind::NotProven;
+  return rejected;
+}
+
+/**
+ * @details Wrapper std::optional sobre verified_primitive_outcome (chamadores internos que
+ * só precisam do valor, ex. staged_bound_difference) — o canal tipado vive no outcome.
+ */
+std::optional<Expression> verified_primitive(const Expression& e, const Expression& x,
+                                             const IntegRun& options = {}) {
+  return verified_primitive_outcome(e, x, options).value;
 }
 
 /**
@@ -3695,9 +3744,9 @@ IntegrationResult integrate_impl(const Expression& expression, const Expression&
     refused.failure = FailureKind::InvalidArgument;
     return refused;
   }
-  const IntegRun run{options, assumptions};
-  const auto primitive = verified_primitive(expression, variable, run);
-  if (!primitive) {
+  const IntegRun run{options, assumptions, PrimitiveAttemptDiag{}};
+  const auto outcome = verified_primitive_outcome(expression, variable, run);
+  if (!outcome.value) {
     /* [QUAD-PARAM] Recusa generica ganha causa quando o formato é conhecido: denominador quadratico
      * com parametro livre. Sem isto o usuario via só 'operacao nao suportada' sem saber o que falta. */
     IntegrationRefusal why0 = classify_primitive_failure(expression, variable, run.assumptions);
@@ -3712,9 +3761,9 @@ IntegrationResult integrate_impl(const Expression& expression, const Expression&
      * primitive", ponto único em integration_refusal_name). Classificações específicas vigentes
      * (família QUAD-PARAM etc.) preservam byte-idêntico o seu literal. */
     if (why0 == IntegrationRefusal::None) why0 = IntegrationRefusal::NoVerifiedPrimitive;
-    return missing(FailureKind::NotSupported, why0);
+    return missing(outcome.failure, why0);  // §15: BudgetExhausted/NotProven fluem do outcome
   }
-  IntegrationResult result = resolved(*primitive, run);
+  IntegrationResult result = resolved(*outcome.value, run);
   // F4 (§BUG): raízes racionais dos denominadores viram hipóteses
   // nonzero(x − raiz) publicáveis pelas Assumptions EXISTENTES — needs_conditions() observa o
   // canal hoje; propagação downstream plena segue GAP documentado no relatório da missão.
@@ -11546,15 +11595,15 @@ std::optional<IntegrationResult> euler_gamma_definite(const Expression& expressi
 IntegrationResult half_line_via_primitive(const Expression& expression, const Expression& variable,
                                           const IntegRun& run, const IteratedRange& half_line,
                                           bool upper) {
-  const auto primitive = verified_primitive(expression, variable, run);
-  if (!primitive) {
+  const auto outcome = verified_primitive_outcome(expression, variable, run);
+  if (!outcome.value) {
     const IntegrationRefusal why =
         classify_primitive_failure(expression, variable, run.assumptions);
-    return missing(FailureKind::NotSupported,
+    return missing(outcome.failure,
                    why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
   }
-  const auto improper = upper ? improper_upper_limit(expression, *primitive, half_line)
-                              : improper_lower_limit(expression, *primitive, half_line);
+  const auto improper = upper ? improper_upper_limit(expression, *outcome.value, half_line)
+                              : improper_lower_limit(expression, *outcome.value, half_line);
   if (improper) return *improper;
   return missing(FailureKind::NotSupported);   // cauda não fecha em ℝ: ausência honesta
 }
@@ -11645,17 +11694,17 @@ std::optional<IntegrationResult> integrate_definite_half_lines(const Expression&
    * ausência honesta (provas independentes, nunca compostas por palpite). */
   if (limit_detail::is_negative_infinity_bound(range.lower) && is_extended(upper_bound) &&
       extended_kind_of(upper_bound) == ExtendedKind::PosInfinity) {
-    const auto primitive = verified_primitive(expression, range.variable, run);
-    if (!primitive) {
+    const auto outcome = verified_primitive_outcome(expression, range.variable, run);
+    if (!outcome.value) {
       const IntegrationRefusal why =
           classify_primitive_failure(expression, range.variable, run.assumptions);
-      return missing(FailureKind::NotSupported,
+      return missing(outcome.failure,
                      why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
     }
     const IteratedRange left{range.variable, range.lower, number(0)};
     const IteratedRange right{range.variable, number(0), range.upper};
-    const auto left_res = improper_lower_limit(expression, *primitive, left);
-    const auto right_res = improper_upper_limit(expression, *primitive, right);
+    const auto left_res = improper_lower_limit(expression, *outcome.value, left);
+    const auto right_res = improper_upper_limit(expression, *outcome.value, right);
     if (left_res && right_res) {
       if (left_res->status == IntegrationStatus::Divergent ||
           right_res->status == IntegrationStatus::Divergent) {
@@ -11740,13 +11789,14 @@ std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& 
                             known_real_mul_constant(upper_bound);
   if (lower_formal && upper_formal &&
       !(lower_bound.try_rational().has_value() && upper_bound.try_rational().has_value())) {
-    const auto formal_primitive = verified_primitive(expression, range.variable, run);
-    if (!formal_primitive) {
+    const auto formal_outcome = verified_primitive_outcome(expression, range.variable, run);
+    if (!formal_outcome.value) {
       const IntegrationRefusal why =
           classify_primitive_failure(expression, range.variable, run.assumptions);
-      return missing(FailureKind::NotSupported,
+      return missing(formal_outcome.failure,
                      why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
     }
+    const auto formal_primitive = formal_outcome.value;
     if (calc_integ::has_catalog_pole_risk(expression))
       return missing(FailureKind::NotSupported);   // malha transcendental: CU vetado (DEC-55)
     const Expression at_upper = calc_detail::eval_at(*formal_primitive, range.variable, range.upper);
@@ -11809,9 +11859,10 @@ const auto bound_is_parametric = [&](const Expression& bound) {
     return !expr_equal(bound, range.variable);
   };
   if (bound_is_parametric(lower_bound) || bound_is_parametric(upper_bound)) {
-    const auto parametric_primitive = verified_primitive(expression, range.variable, run);
-    if (!parametric_primitive)
-      return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
+    const auto parametric_outcome = verified_primitive_outcome(expression, range.variable, run);
+    if (!parametric_outcome.value)
+      return missing(parametric_outcome.failure, IntegrationRefusal::SymbolicBounds);
+    const auto parametric_primitive = parametric_outcome.value;
     if (calc_integ::has_catalog_pole_risk(expression))
       return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);  // DEC-55: CU vetado
     const Expression at_upper =
@@ -11852,7 +11903,7 @@ const auto bound_is_parametric = [&](const Expression& bound) {
 /// Núcleo de integrate_definite(): teoremas nomeados, simetria, half-lines e FTC antes das bordas racionais.
 IntegrationResult integrate_definite_impl(const Expression& expression, const IteratedRange& range,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
-  const IntegRun run{options, assumptions};
+  const IntegRun run{options, assumptions, PrimitiveAttemptDiag{}};
   (void)run.opts.constants;   // a constante cancela em F(b)−F(a); políticas não alteram o valor;
                              // principal_value é intenção registrada — pela política C o status
                              // declarativo sai igual com ou sem o flag (QV2 item 6).
@@ -11908,15 +11959,16 @@ IntegrationResult integrate_definite_impl(const Expression& expression, const It
    * (default IntegRun{}), o que deixava invisíveis todas as linhas gated em domínio/hipótese — medido:
    * intg(1/(x*x+a),x,1,2) recusava mesmo com 'assume a > 0' já resolvendo a face indefinida. Passar o
    * run alinha as duas faces; o lote medido antes/depois mostra o que mudou de fato. */
-  const auto primitive = verified_primitive(expression, range.variable, run);
-  if (!primitive) {
+  const auto outcome = verified_primitive_outcome(expression, range.variable, run);
+  if (!outcome.value) {
     /* [QUAD-PARAM] Na face definida a causa antiga (no_verified_primitive) era verdadeira masGENÉRICA:
      * quando o formato é o quadratico-paramétrico ela passa a dizer o que falta de concreto. */
     const IntegrationRefusal why = classify_primitive_failure(expression, range.variable,
                                                               run.assumptions);
-    return missing(FailureKind::NotSupported,
+    return missing(outcome.failure,
                    why == IntegrationRefusal::None ? IntegrationRefusal::NoVerifiedPrimitive : why);
   }
+  const auto primitive = outcome.value;  // alias local: restante do gate historico inalterado
   if (const auto improper = improper_upper_limit(expression, *primitive, range)) return *improper;
   if (algebraic_inconclusive) {                        // [SHC-248] fail-closed named refusal
     TRACE_STEP("integration/cal001_widening", expression, Expression(),
@@ -12237,7 +12289,7 @@ IntegrationResult close_outer_stage(const Expression& accumulated,
 IntegrationResult integrate_iterated_impl(const Expression& expression,
                                      const std::vector<IteratedRange>& ranges,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
-  const IntegRun run{options, assumptions};
+  const IntegRun run{options, assumptions, PrimitiveAttemptDiag{}};
   if (ranges.empty()) return missing(FailureKind::InvalidArgument);
   /* [SPRINT-2/L1] BINDING INVÁLIDO antes de qualquer estágio: variável repetida na lista faz duas
    * faixas brigarem pelo MESMO símbolo — o motor antigo dobrava as faixas e publicava um número
@@ -12258,7 +12310,7 @@ IntegrationResult integrate_iterated_impl(const Expression& expression,
   }
   IntegrateOptions stage_opts = run.opts;
   stage_opts.constants = ConstantPolicy::None;
-  const IntegRun stage_run{stage_opts, run.assumptions};
+  const IntegRun stage_run{stage_opts, run.assumptions, PrimitiveAttemptDiag{}};
   std::optional<Expression> accumulated = expression;
   // Estágios internos: da faixa MAIS INTERNA (fim) para fora, até sobrar a variável externa.
   for (std::size_t k = ranges.size(); k-- > 1;) {

@@ -46,7 +46,7 @@ const char* continuity_class_name(ContinuityClass kind) {
     case ContinuityClass::Removable: return "removable";
     case ContinuityClass::Jump: return "jump";
     case ContinuityClass::Infinite: return "infinite";
-    case ContinuityClass::Oscillatory: return "oscillatory";   // reservada: nunca emitida hoje
+    case ContinuityClass::Oscillatory: return "oscillatory";
     case ContinuityClass::Undetermined: return "undetermined";
   }
   return "undetermined";
@@ -73,6 +73,23 @@ ContinuityClass classify_from_sides(const Expression& from_below_value,
     return ContinuityClass::Continuous;
   }
   return ContinuityClass::Removable;
+}
+
+ContinuityClass classify_from_sides(const LimitResult& from_below,
+                                    const LimitResult& from_above,
+                                    const Expression& value_at_point) {
+  // Oscilação HONESTA: ambos os laterais Bounded COM faixa de acumulação provada.
+  // Bounded sem faixa, ou Bounded de um lado só, não prova oscilação — cai na forma por
+  // valores (sem Exists ⇒ lateral nulo ⇒ Undetermined), nunca em palpite.
+  if (from_below.status == LimitStatus::Bounded && from_above.status == LimitStatus::Bounded &&
+      from_below.accum_bounds.has_value() && from_above.accum_bounds.has_value()) {
+    return ContinuityClass::Oscillatory;
+  }
+  const Expression below_publication =
+      from_below.status == LimitStatus::Exists ? from_below.value : Expression();
+  const Expression above_publication =
+      from_above.status == LimitStatus::Exists ? from_above.value : Expression();
+  return classify_from_sides(below_publication, above_publication, value_at_point);
 }
 
 ContinuityReport classify_continuity_at(const Expression& f, const Expression& variable,
@@ -107,13 +124,9 @@ ContinuityReport classify_continuity_at(const Expression& f, const Expression& v
       values_equal(report.from_below.value, report.from_above.value)) {
     report.limit_value = report.from_below.value;
   }
-  Expression below_publication = report.from_below.status == LimitStatus::Exists
-                                     ? report.from_below.value
-                                     : Expression();
-  Expression above_publication = report.from_above.status == LimitStatus::Exists
-                                     ? report.from_above.value
-                                     : Expression();
-  report.kind = classify_from_sides(below_publication, above_publication, report.value_at_point);
+  // Status-aware: Bounded com faixa provada nos dois lados ⇒ Oscillatory (antes, a
+  // publicação por valores apagava o Bounded e o caso caía em Undetermined).
+  report.kind = classify_from_sides(report.from_below, report.from_above, report.value_at_point);
   return report;
 }
 

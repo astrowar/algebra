@@ -10,6 +10,8 @@
 #include "internal/poly_canon.hpp"   // pin da fusão de torre na camada canônica compartilhada (legado A3: sem face pública equivalente p/ Q^{-1/2})
 
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 using namespace symmath;
@@ -389,6 +391,111 @@ void test_dec52_rootof_indices() {
         "DEC-52/SHC-075: k positivo maior segue válido (gate não estreitou o legítimo)");
 }
 
+// [S-09] BudgetLease: fatia move-only, debitada na raiz, sem double-spend por
+// construção (cópia proibida por `= delete`; falha de spend não debita nada;
+// fatia não gasta volta na destruição). Cobre lease aninhado, canon_polynomial /
+// canon_poly_mul / canon_poly_div sob fatia e o guard de canon_poly_div.
+void test_budget_lease() {
+  static_assert(!std::is_copy_constructible_v<BudgetLease> &&
+                !std::is_copy_assignable_v<BudgetLease>,
+                "BudgetLease é move-only: cópia duplicaria a fatia (double-spend)");
+  static_assert(std::is_move_constructible_v<BudgetLease> &&
+                std::is_move_assignable_v<BudgetLease>, "BudgetLease se move");
+  static_assert(!std::is_copy_constructible_v<CanonBudget>, "orçamento-raiz não se copia");
+
+  {  // Fatia carva o teto sem debitar; spend debita fatia E raiz; falha não debita.
+    CanonBudget budget{10};
+    auto lease = budget.lease(4);
+    check(lease.cap() == 4 && lease.remaining() == 4 && budget.used() == 0,
+          "S-09 lease: criar a fatia não debita a raiz");
+    check(lease.spend(3) && budget.used() == 3 && lease.used() == 3 && lease.remaining() == 1,
+          "S-09 lease: spend debita fatia e raiz juntos");
+    check(!lease.spend(2) && budget.used() == 3 && lease.used() == 3,
+          "S-09 lease: spend acima da fatia falha sem debitar nada");
+    check(lease.spend(1) && lease.remaining() == 0 && !lease.spend(1),
+          "S-09 lease: fatia esgotada recusa");
+  }
+  {  // Reserva: segunda fatia só vê o não reservado; não gasto volta ao morrer.
+    CanonBudget budget{10};
+    auto first = budget.lease(8);
+    auto second = budget.lease(8);
+    check(second.cap() == 2, "S-09 lease: segunda fatia limitada ao não reservado (2)");
+    check(second.spend(2) && budget.used() == 2, "S-09 lease: segunda fatia gasta a raiz");
+  }
+  {
+    CanonBudget budget{10};
+    { auto lease = budget.lease(5); check(lease.spend(1), "S-09 lease: gasto parcial"); }
+    check(budget.used() == 1 && budget.lease(9).cap() == 9,
+          "S-09 lease: fatia não gasta retorna na destruição");
+  }
+  {  // Move transfere a posse; a origem fica inerte.
+    CanonBudget budget{10};
+    auto from = budget.lease(5);
+    BudgetLease to = std::move(from);
+    check(!from.active() && !from.spend(1) && to.spend(2) && budget.used() == 2,
+          "S-09 lease: move transfere; origem inerte");
+  }
+  {  // Lease aninhado: filho debita pai e raiz; pai reserva a fatia do filho.
+    CanonBudget budget{100};
+    auto parent = budget.lease(50);
+    auto child = parent.lease(30);
+    check(parent.remaining() == 20, "S-09 lease: pai reserva a fatia do filho");
+    check(child.spend(10) && parent.used() == 10 && budget.used() == 10 &&
+          parent.remaining() == 20 && child.remaining() == 20,
+          "S-09 lease: gasto do filho consome a reserva, não o pool do pai");
+    check(parent.spend(20) && child.spend(20) && budget.used() == 50 && parent.used() == 50,
+          "S-09 lease: pai + filho somam o teto da fatia, nunca mais");
+  }
+  {  // canon_budget_spend (raiz) só toca o pool não reservado.
+    CanonBudget budget{10};
+    { auto lease = budget.lease(8); (void)lease; check(!canon_budget_spend(budget, 3), "S-09 raiz: pool livre tem só 2"); }
+    check(canon_budget_spend(budget, 2) && budget.used() == 2, "S-09 raiz: pool livre gasta 2");
+  }
+  {  // canon_polynomial sob fatia: gasto atribuível; fatia minúscula = ausência.
+    CanonBudget budget{4096};
+    auto lease = budget.lease(256);
+    const auto poly = canon_polynomial(add({X(), Y()}), Assumptions{}, lease);
+    check(poly.has_value() && lease.used() > 0 && budget.used() == lease.used(),
+          "S-09 canon_polynomial: gasto na fatia é o gasto da raiz");
+    CanonBudget tiny_budget{10};
+    auto tiny = tiny_budget.lease(1);
+    check(!canon_polynomial(add({X(), Y()}), Assumptions{}, tiny),
+          "S-09 canon_polynomial: fatia de 1 não prova x+y (ausência, não palpite)");
+  }
+  {  // DEC-13 sob fatia: 0^0 e x^0 sem Nonzero seguem ausência; com Nonzero, 1.
+    CanonBudget budget{4096};
+    auto lease = budget.lease(64);
+    check(!canon_polynomial(pow(N(0), 0), Assumptions{}, lease),
+          "DEC-13: 0^0 sob fatia é ausência, nunca 1");
+    check(!canon_polynomial(pow(X(), 0), Assumptions{}, lease),
+          "DEC-13: x^0 sem Nonzero sob fatia é ausência");
+    const auto one = canon_polynomial(pow(X(), 0), assumptions({nonzero(X())}), lease);
+    check(one.has_value() && !one->empty(), "DEC-13: x^0 com Nonzero sob fatia vale 1");
+    const auto zero = canon_polynomial(pow(N(0), rational(1, 2)), Assumptions{}, lease);
+    check(zero.has_value() && zero->empty(), "S-09: 0^(1/2) sob fatia vale 0 (expoente > 0)");
+  }
+  {  // canon_poly_mul / canon_poly_div sob fatia; fatia 0 recusa na entrada.
+    CanonBudget budget{4096};
+    const auto px = canon_polynomial(X(), Assumptions{}, budget);
+    const auto py = canon_polynomial(Y(), Assumptions{}, budget);
+    const auto px2 = canon_polynomial(pow(X(), 2), Assumptions{}, budget);
+    check(px && py && px2, "S-09 precondição: polinômios de x, y e x²");
+    CanonBudget mul_budget{4096};
+    auto mul_lease = mul_budget.lease(16);
+    const auto prod = canon_poly_mul(*px, *py, mul_lease);
+    check(prod.has_value() && mul_lease.used() > 0, "S-09 canon_poly_mul: gasto na fatia");
+    CanonBudget zero_budget{10};
+    auto zero_lease = zero_budget.lease(0);
+    check(!canon_poly_mul(*px, *py, zero_lease), "S-09 canon_poly_mul: fatia 0 recusa");
+    CanonBudget div_budget{4096};
+    auto div_lease = div_budget.lease(64);
+    const auto div = canon_poly_div(*px2, *px, div_lease);
+    check(div.has_value() && div->first.size() == 1 && div->second.empty(),
+          "S-09 canon_poly_div: x²/x = x sob fatia (guard pela fatia, não limit+1)");
+    check(!canon_poly_div(*px2, *px, zero_lease), "S-09 canon_poly_div: fatia 0 recusa na entrada");
+  }
+}
+
 void test_categorias_node_e_relacao() {
   check(node_category(identity_of(NumericNodeType::Rational)) == NodeCategory::Atom &&
         node_category(identity_of(AtomicNodeType::Symbol)) == NodeCategory::Atom &&
@@ -429,6 +536,7 @@ static int symmath_suite_core_integrity() {
   scenario("categorias_node_e_relacao", test_categorias_node_e_relacao);
   scenario("dec52_convencao_aridade_vazia", test_dec52_convencao_aridade_vazia);
   scenario("dec52_rootof_indices", test_dec52_rootof_indices);
+  scenario("budget_lease", test_budget_lease);
   return report("core-integrity valida");
 }
 

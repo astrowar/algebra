@@ -70,8 +70,19 @@ void push_operand(const MutableNode& node, const Expression& operand,
  * @param type Tipo do nó a criar.
  * @return Handle mutável do novo nó.
  */
+// [S-09/builder-owned depth] Mesma porta de push_operand para os sites que
+// inserem o filho diretamente (nodes.cpp/expression.cpp): teto de profundidade
+// e operando nulo são verificados AQUI, no builder — nenhum site de inserção
+// direta escapa do teto. A migração completa desses sites para push_operand
+// (e a remoção deste helper) exige editar src/core, fora da janela de
+// coordenação deste lote; até lá, a recusa é a mesma e a árvore parcial é
+// descartada pelo caller (trap/abort em no-exceptions, unwind em exceções).
 void note_child_depth(MutableNode node, const Expression& child) {
-  if (!child.is_null() && child.node()->depth >= node->depth)
+  if (child.is_null())
+    reject("construção inválida: operando nulo em note_child_depth");
+  if (operand_at_depth_ceiling(child))
+    reject_overflow("construcao recusada: profundidade acima do limite defensivo da AST");
+  if (child.node()->depth >= node->depth)
     node->depth = static_cast<std::uint16_t>(child.node()->depth + 1);
 }
 

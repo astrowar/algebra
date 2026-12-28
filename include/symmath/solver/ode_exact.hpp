@@ -165,6 +165,28 @@ SYMMATH_API OdeClassificationResult classify_ode_equation(const Expression& eq,
                                                           const Expression& dependent,
                                                           const Expression& variable);
 
+// S-06 — decisão de classificação como VALOR, sem flag `ok` armazenada:
+// `accepted()` é derivado de spec.kind (todo detector que aceita põe um
+// kind concreto; recusa deixa Unspecified), logo `ok` e `reason` não podem
+// divergir. Face ADITIVA sobre classify_ode_equation: mesma ordem de
+// detectores, mesma spec; a face legada (OdeClassificationResult) permanece.
+struct ClassificationDecision {
+  OdeClassificationReason reason = OdeClassificationReason::NoDerivativeTerms;
+  OdeSpec spec;            // pronto para ode_solve_exact quando accepted()
+  Expression cond_nonzero; // nulo salvo na rota direct com líder simbólico
+  bool accepted() const { return spec.kind != OdeClass::Unspecified; }
+};
+
+/**
+ * @details Detecta automaticamente a classe de uma EDO a partir de sua equação, devolvendo a decisão como valor (aceitação derivada de spec.kind).
+ * @param eq equação montada como soma lhs + (-rhs)
+ * @param dependent função dependente da equação
+ * @param variable variável independente
+ * @return decisão com especificação quando a forma é reconhecida; em recusa, accepted() falso com motivo tipado.
+ */
+SYMMATH_API ClassificationDecision classify_ode_equation_decision(
+    const Expression& eq, const Expression& dependent, const Expression& variable);
+
 // Resultado da family-general. Quando `implicit_form` é true, `family` é cond_equal(G_y, F_x+C):
 // relacao implicita declarada como tal, sem fingir explicitabilidade (ex.: y'=-x/y).
 struct SymbolicOdeResult {

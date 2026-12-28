@@ -45,6 +45,35 @@ SYMMATH_API bool sign_implies(Sign known, Sign wanted);
  */
 SYMMATH_API Sign sign_of(const Expression& expression, const Assumptions& hypotheses = {});
 
+/// Gate que sustentou (ou falhou em sustentar) uma decisão de sinal. Distingue
+/// "sem prova" de "orçamento cortado" e de "singularidade": a face bare-`Sign`
+/// de `sign_of` colapsava os três em `Unknown`; `SignVerdict` os separa.
+enum class SignGate { Structural, Hypothesis, Proof, Budget, ComplexOperand, Singularity, Undecided };
+
+/// Decisão de sinal com a prova nomeada (T-24, §1 A). `sign` é a projeção que
+/// `sign_of` devolve; `gate`/`failure` dizem por quê quando `sign == Unknown`:
+/// `Budget`/`BudgetExhausted` (teto de expoente cortou), `Singularity`/
+/// `SingularityEncountered` (pólo/0^0 — DEC-13: 0^0 nunca é dobrado para 1),
+/// `ComplexOperand` (domínio real) ou `Undecided`/`NotProven` (sem prova).
+/// Decidido implica `failure == FailureKind::None`.
+struct SignVerdict {
+  Sign sign = Sign::Unknown;
+  SignGate gate = SignGate::Undecided;
+  FailureKind failure = FailureKind::None;
+  bool decided() const { return sign != Sign::Unknown; }
+  bool budget_exhausted() const { return failure == FailureKind::BudgetExhausted; }
+};
+
+/**
+ * @details Decisão de sinal com a prova nomeada (T-24), por baixo da face bare-`Sign` de `sign_of`.
+ * @param expression Expressão a classificar.
+ * @param hypotheses Hipóteses declaradas de sinal.
+ * @return Veredicto com `sign`, `gate` e `failure`; `sign_of` é a projeção `.sign`.
+ * @note Mesma decisão das camadas de `sign_of` (prove + classificação estrutural); só a ausência ganha nome.
+ */
+SYMMATH_API SignVerdict sign_of_verdict(const Expression& expression,
+                                        const Assumptions& hypotheses = {});
+
 // --- Verificação por INSTANCIÁÇÃO (missão desigualdades, fase 1b) -------------------------
 
 /// Verdito tri-estado de uma decisão: True_/False_ decididas; Undecided = NÃO decidida
@@ -59,20 +88,55 @@ enum class RelationVerdict { True_, False_, Undecided };
  */
 SYMMATH_API const char* relation_verdict_name(RelationVerdict verdict);
 
+/// Causa tipada de uma recusa de `verify_relation`/`verify_constraint` (E-02, §1 B).
+/// Append-only: `None` primeiro; cada valor tem UM literal canônico em
+/// `relation_witness_refusal_name()` (projeção em `RelationWitness::reason`) e
+/// UM `FailureKind` em `relation_witness_refusal_kind()` — a recusa nunca mais
+/// nasce como `const char*` solto. `WithinMachineTolerance` é `Incomplete`
+/// (decisão parcial, não provada); `OrderingNotDecidable` é `NotProven`
+/// (não suportado ≠ não provado); entrada/ligação malformadas seguem
+/// `InvalidArgument`.
+enum class RelationWitnessRefusal {
+  None,
+  RelationExpected,
+  BindingIncomplete,
+  WithinMachineTolerance,
+  OrderingNotDecidable
+};
+
+/**
+ * @details Nome ASCII canônico da causa de recusa de um witness de relação.
+ * @param refusal Causa a nomear.
+ * @return Literal estável (idêntico ao histórico de `reason`); "none" para `None`.
+ * @note Valor fora do enumerador devolve "unclassified_relation_witness_refusal".
+ */
+SYMMATH_API const char* relation_witness_refusal_name(RelationWitnessRefusal refusal);
+
+/**
+ * @details Mapeia a causa tipada de recusa para o `FailureKind` correspondente (E-01/E-02).
+ * @param refusal Causa a mapear.
+ * @return `None` para sem recusa; `InvalidArgument` para entrada/ligação malformadas;
+ * `Incomplete` para tolerância de máquina; `NotProven` para ordem indecidível.
+ * @note Valor fora do enumerador devolve `NotSupported`.
+ */
+SYMMATH_API FailureKind relation_witness_refusal_kind(RelationWitnessRefusal refusal);
+
 /// Witness de UMA verificação. Campos:
 ///   verdict — o veredicto;
 ///   exact   — true quando a decisão foi em ℚ (lados dobram em racional exato e a ordem
 ///             canônica decide); false quando o laço decidiu por double ROTULADO HONESTAMENTE
 ///             (valores em lhs/rhs são a base approximate — promoção silenciosa é proibida);
 ///   lhs/rhs — valores numéricos usados na decisão (só significativos quando !exact);
-///   reason  — causa NOMEADA quando Undecided (literal canônico da matriz normativa;
-///             nullptr fora de recusa).
+///   reason  — projeção de `refusal` (literal canônico via `relation_witness_refusal_name()`;
+///             nullptr fora de recusa — mantido para consumidores existentes);
+///   refusal — causa tipada quando Undecided (append-only; `None` fora de recusa).
 struct RelationWitness {
   RelationVerdict verdict = RelationVerdict::Undecided;
   bool exact = false;
   double lhs = 0.0;
   double rhs = 0.0;
   const char* reason = nullptr;
+  RelationWitnessRefusal refusal = RelationWitnessRefusal::None;
 };
 
 /**

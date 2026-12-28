@@ -933,8 +933,12 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
   // via a camada canônica única (Fn viram átomos; polinômio vazio = zero). Sem isso,
   // expand() não desce em Fn e log(-sin(0)*x) ficava log(-0 * x) em vez de log(0).
   if (base.type() == identity_of(FunctionalNodeType::Fn) && internal::covered_kind(base.fn_kind()) && ast_arg_count(base) == 1) {
-    CanonBudget fold_budget{256};
-    const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_budget);
+    // [S-09] Fold SOB UMA FATIA DO ORÇAMENTO DO CHAMADOR (nunca um orçamento
+    // fresco de 256 por nó Fn: um Mul de muitos Fn faria 256 de trabalho cada
+    // sem o chamador perceber). A fatia é limitada a 256 e ao que resta; o não
+    // gasto volta à raiz ao sair do escopo.
+    BudgetLease fold_lease = budget.lease(256);
+    const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_lease);
     if (arg_poly) {
       std::optional<Rational> constant;
       if (arg_poly->empty())

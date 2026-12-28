@@ -33,6 +33,8 @@ inline constexpr std::size_t kFootprintSafetyFactor = 2;
  */
 SYMMATH_API bool over_memory_estimate(const Expression& form, std::size_t memory_budget_bytes);
 
+enum class LimitExceeded;  // definido abaixo; `ResourceLimits::check` já o usa
+
 struct ResourceLimits {
   long long recursion_depth = 256;   // analogous a $RecursionLimit
   long long iterations = 32;         // analogous a $IterationLimit
@@ -64,9 +66,37 @@ struct ResourceLimits {
    * @return true quando a pegada com fator de segurança excede o orçamento ligado.
    */
   SYMMATH_API bool exceeds_memory_estimate(std::size_t footprint_bytes) const;
+
+  /**
+   * @details Indica se uma profundidade de recursão excede o teto `recursion_depth`.
+   * @param depth Profundidade observada (folha = 1).
+   * @return true somente quando `recursion_depth > 0` e depth é maior que ele; teto <= 0 desliga o teto.
+   */
+  SYMMATH_API bool exceeds_recursion_depth(std::size_t depth) const;
+
+  /**
+   * @details Indica se um tempo decorrido excede o orçamento temporal `time_budget`.
+   * @param elapsed Tempo decorrido desde o início da chamada, em relógio steady.
+   * @return true somente quando `time_budget` é positivo e elapsed é maior que ele; zero desliga o teto.
+   */
+  SYMMATH_API bool exceeds_time_budget(std::chrono::steady_clock::duration elapsed) const;
+
+  /**
+   * @details Checagem única dos tetos, na precedência RecursionDepth > Iterations > NodeBudget >
+   * MemoryBudget > TimeBudget (primeiro teto violado vence; os demais campos são só lidos).
+   * @param depth Profundidade observada (folha = 1).
+   * @param iterations_used Passadas já completadas.
+   * @param nodes Contagem de nós observada.
+   * @param footprint_bytes Estimativa de pegada antes do fator de segurança.
+   * @param elapsed Tempo decorrido desde o início da chamada.
+   * @return Primeiro `LimitExceeded` violado, ou `LimitExceeded::None` se nenhum teto estourou.
+   */
+  SYMMATH_API LimitExceeded check(std::size_t depth, long long iterations_used, std::size_t nodes,
+                                  std::size_t footprint_bytes,
+                                  std::chrono::steady_clock::duration elapsed) const;
 };
 
-enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget };
+enum class LimitExceeded { None, RecursionDepth, Iterations, NodeBudget, MemoryBudget, TimeBudget };  // TimeBudget append-only (S-10)
 
 /**
  * @details Devolve o nome textual de um motivo de limite excedido.
@@ -88,5 +118,26 @@ SYMMATH_API ResourceLimits default_limits();
  * @note Configuração global sem lock, no contrato single-thread; zero em um teto numérico desliga esse teto.
  */
 SYMMATH_API void set_default_limits(const ResourceLimits& limits);
+
+/**
+ * @details Escopo RAII sobre os limites padrão: instala `limits` na construção e restaura
+ * exatamente os limites vigentes antes da construção na destruição.
+ * @param limits Limites a instalar durante a vida do escopo.
+ * @note Mantém o fallback global legado (`default_limits`/`set_default_limits`) sem vazamento
+ * entre cenários; preferir passar `ResourceLimits` por chamada nas faces que aceitam um.
+ */
+class LimitsScope {
+ public:
+  explicit LimitsScope(ResourceLimits limits);
+  ~LimitsScope();
+
+  LimitsScope(const LimitsScope&) = delete;
+  LimitsScope& operator=(const LimitsScope&) = delete;
+  LimitsScope(LimitsScope&&) = delete;
+  LimitsScope& operator=(LimitsScope&&) = delete;
+
+ private:
+  ResourceLimits saved_;
+};
 
 }  // namespace symmath

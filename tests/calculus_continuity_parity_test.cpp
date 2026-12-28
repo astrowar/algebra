@@ -96,6 +96,36 @@ static int symmath_suite_calculus_continuity_parity() {
     check(classify_from_sides(Expression(), positive_infinity(), Expression())
               == ContinuityClass::Undetermined,
           "UM lateral so => Undetermined (metade da prova nao classifica)");
+    // Status-aware (Oscillatory emitido honestamente): Bounded com faixa provada nos
+    // DOIS lados ⇒ Oscillatory; sem faixa, ou de um lado só, ⇒ Undetermined.
+    auto bounded_with_bounds = [] {
+      LimitResult r;
+      r.status = LimitStatus::Bounded;
+      r.accum_bounds = std::pair{number(-1), number(1)};
+      return r;
+    };
+    auto bounded_without_bounds = [] {
+      LimitResult r;
+      r.status = LimitStatus::Bounded;
+      return r;
+    };
+    check(classify_from_sides(bounded_with_bounds(), bounded_with_bounds(), Expression())
+              == ContinuityClass::Oscillatory,
+          "Bounded+faixa nos dois lados => Oscillatory (oscilacao provada)");
+    check(classify_from_sides(bounded_without_bounds(), bounded_without_bounds(), Expression())
+              == ContinuityClass::Undetermined,
+          "Bounded SEM faixa provada => Undetermined (nunca palpite)");
+    check(classify_from_sides(bounded_with_bounds(), bounded_without_bounds(), Expression())
+              == ContinuityClass::Undetermined,
+          "faixa provada de UM lado so => Undetermined (metade da prova)");
+    LimitResult exists_one;
+    exists_one.status = LimitStatus::Exists;
+    exists_one.value = number(1);
+    check(classify_from_sides(bounded_with_bounds(), exists_one, Expression())
+              == ContinuityClass::Undetermined,
+          "Bounded de um lado + Exists do outro => Undetermined (sem Exists bilateral)");
+    check(classify_from_sides(exists_one, exists_one, number(1)) == ContinuityClass::Continuous,
+          "sobrecarga por LimitResults: Exists coincidentes com f(a) => Continuous");
   });
 
   scenario("classify_em_ponto_via_motor_de_limites", [&] {
@@ -117,14 +147,19 @@ static int symmath_suite_calculus_continuity_parity() {
     check(!inf.from_below.value.is_null() && !inf.from_above.value.is_null(),
           "1/x em 0: ambos os laterais medidos e publicados (diagnostico)");
 
-    // PIN DE HUMILDADE (I-3): sin(1/x) em 0 — o motor declara Bounded nos dois laterais;
-    // a face publica UNDETERMINED, jamais "oscillatoria" sem prova (Oscillatory fica reservada).
+    // Oscilação HONESTA (§3): sin(1/x) em 0 — o motor declara Bounded COM faixa provada
+    // nos dois laterais; a face publica Oscillatory (evidência: accum_bounds, não palpite).
     ContinuityReport osc = classify_continuity_at(sin(number(1) / x), x, number(0));
-    check(osc.kind == ContinuityClass::Undetermined,
-          "sin(1/x) em 0 => Undetermined HONESTO (pin I-3 da leitura)");
+    check(osc.kind == ContinuityClass::Oscillatory,
+          "sin(1/x) em 0 => Oscillatory (Bounded+faixa nos dois lados)");
     check(osc.from_below.status == LimitStatus::Bounded &&
               osc.from_above.status == LimitStatus::Bounded,
           "sin(1/x): statuses medidos Bounded preservados no diagnostico");
+    check(osc.from_below.accum_bounds.has_value() && osc.from_above.accum_bounds.has_value(),
+          "sin(1/x): faixa de acumulacao provada nos dois laterais (base do Oscillatory)");
+    ContinuityReport osc_cos = classify_continuity_at(cos(number(1) / x), x, number(0));
+    check(osc_cos.kind == ContinuityClass::Oscillatory,
+          "cos(1/x) em 0 => Oscillatory (mesma evidencia Bounded+faixa)");
   });
 
   scenario("singularities_via_denominador", [&] {

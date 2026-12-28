@@ -376,7 +376,11 @@ RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, Di
     qc.rewind();   // legacy nesting: every p replays the full q list
     while (const auto q = qc.next()) {
       if (candidate_cap_crossed(pc, qc)) {
-        mark_abort(abort, "root_candidate_cap_exceeded");   // [SHC-195] named count-cap class
+        // [SHC-195] named count-cap class: a count cap IS a budget cut, so it sets
+        // `truncated` (via fail_scan) like every other budget interruption — the
+        // typed channel (factorize_outcome) then reports BudgetExhausted instead
+        // of misclassifying a cap cut as a domain-limit partial.
+        fail_scan(truncated, abort, "root_candidate_cap_exceeded");
         return RootScanVerdict::Interrupted;
       }
       if (!canon_budget_spend(budget, 1)) {
@@ -735,37 +739,101 @@ Expression rebuild(const CanonPoly& poly, const CanonAtoms& atoms) {
 }
 
 /**
+ * @details Mapeia um FactorRefusal para o FailureKind normativo (E-01).
+ * @param refusal Recusa de fatoração mapeada.
+ * @return None para busca completa; NotSupported para NotApplicable; BudgetExhausted
+ * para corte de orçamento; Incomplete para parcial de domínio.
+ */
+FailureKind failure_kind_of(FactorRefusal refusal) {
+  switch (refusal) {
+    case FactorRefusal::None: return FailureKind::None;
+    case FactorRefusal::NotApplicable: return FailureKind::NotSupported;
+    case FactorRefusal::BudgetExhausted: return FailureKind::BudgetExhausted;
+    case FactorRefusal::DomainLimit: return FailureKind::Incomplete;
+  }
+  return FailureKind::NotSupported;
+}
+
+/**
  * @details Fatora um polinômio canônico sobre Q por conteúdo, raízes racionais e diferença de quadrados.
  * @param poly Polinômio fatorado.
  * @param budget Orçamento consumido.
- * @param abort_reason Destino opcional do primeiro motivo nomeado de interrupção não orçamentária.
- * @return FactorResult com conteúdo e peças; nullopt para polinômio nulo ou busca interrompida por orçamento.
- * @note Limites não orçamentários devolvem a forma remanescente como irredutível.
+ * @return FactorOutcome com result+complete em busca completa; result parcial com
+ * refusal DomainLimit / failure Incomplete em limite de domínio; result ausente com
+ * refusal BudgetExhausted / failure BudgetExhausted em corte de orçamento; e
+ * refusal NotApplicable para polinômio nulo.
+ * @note Limites não orçamentários devolvem a forma remanescente como irredutível,
+ * marcada como parcial (complete == false) em vez de disfarçada de completa.
  */
-std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
-                                      const char** abort_reason) {
+FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget) {
+  if (canon_is_zero(poly)) {
+    FactorOutcome outcome;
+    outcome.refusal = FactorRefusal::NotApplicable;
+    outcome.failure = failure_kind_of(outcome.refusal);
+    return outcome;
+  }
   FactorResult result;
-  if (canon_is_zero(poly)) return std::nullopt;
   const auto [content, primitive] = split_content_and_primitive(poly);
   result.content = content;
   const bool unit = primitive.size() == 1 && primitive.begin()->first.empty() &&
                     primitive.begin()->second.is_one();
-  if (!unit) {
-    std::vector<FactorPiece> pieces;
-    bool truncated = false;
-    const char* abort = nullptr;
-    ScanWorkAccount work;   // [SHC-231] one account per whole factorization scan, all stages
-    recurse_factor(primitive, budget, work, &pieces, 0, &truncated, &abort);
-    // [SHC-195] The named abort class (if any) is published through the optional channel even
-    // on the truncation path below, so the report sibling can name budget-class cuts too.
-    if (abort_reason != nullptr) *abort_reason = abort;
-    // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como
-    // fatoração completa: devolve-se AUSÊNCIA estruturada e o consumidor cai na identidade
-    // fiel (factor/trig_factor já mapeiam nullopt -> entrada intacta). Ausência > palpite.
-    if (truncated) return std::nullopt;
-    result.pieces = merge_multiplicities(pieces);
+  if (unit) {
+    FactorOutcome outcome;
+    outcome.result = result;
+    outcome.complete = true;
+    return outcome;
   }
-  return result;
+  std::vector<FactorPiece> pieces;
+  bool truncated = false;
+  const char* abort = nullptr;
+  ScanWorkAccount work;   // [SHC-231] one account per whole factorization scan, all stages
+  recurse_factor(primitive, budget, work, &pieces, 0, &truncated, &abort);
+  FactorOutcome outcome;
+  if (truncated) {
+    // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como
+    // fatoração completa: ausência tipada (BudgetExhausted) e o consumidor cai na identidade
+    // fiel (factor/trig_factor já mapeiam ausência -> entrada intacta). Ausência > palpite.
+    // O motivo nomeado de abort (quando há, ex. divisor/candidate cap) viaja em `reason`;
+    // cortes puros por canon_budget_spend não têm motivo nomeado (nullptr).
+    outcome.refusal = FactorRefusal::BudgetExhausted;
+    outcome.failure = failure_kind_of(outcome.refusal);
+    outcome.reason = abort;
+    return outcome;
+  }
+  result.pieces = merge_multiplicities(pieces);
+  outcome.result = result;
+  if (abort != nullptr) {
+    // Limite de domínio (coefficient_outside_long_long / degree_ceiling_exceeded): a forma
+    // remanescente foi publicada como irredutível, mas a busca não é completa — parcial
+    // nomeada (Incomplete), nunca sucesso disfarçado.
+    outcome.refusal = FactorRefusal::DomainLimit;
+    outcome.failure = failure_kind_of(outcome.refusal);
+    outcome.reason = abort;
+    outcome.complete = false;
+    return outcome;
+  }
+  outcome.complete = true;
+  return outcome;
+}
+
+/**
+ * @details Fatora um polinômio canônico sobre Q (face legada de compatibilidade).
+ * @param poly Polinômio fatorado.
+ * @param budget Orçamento consumido.
+ * @param abort_reason Destino opcional do primeiro motivo nomeado de interrupção não orçamentária.
+ * @return FactorResult com conteúdo e peças; nullopt para polinômio nulo ou busca interrompida por orçamento.
+ * @note Wrapper fino sobre factorize_outcome(): preserva byte-a-byte a semântica legada
+ * (result presente em limite de domínio, com *abort_reason nomeado; nullopt sem tocar
+ * *abort_reason para polinômio nulo; nullopt com *abort_reason = motivo nomeado ou
+ * nullptr em corte de orçamento).
+ */
+std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
+                                      const char** abort_reason) {
+  const FactorOutcome outcome = factorize_outcome(poly, budget);
+  if (outcome.refusal == FactorRefusal::NotApplicable) return std::nullopt;
+  if (abort_reason != nullptr) *abort_reason = outcome.reason;
+  if (!outcome.result) return std::nullopt;
+  return *outcome.result;
 }
 
 }  // namespace ef

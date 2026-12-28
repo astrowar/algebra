@@ -9,6 +9,11 @@ const char* failure_kind_name(FailureKind kind) {
     case FailureKind::NotSupported: return "not-supported";
     case FailureKind::InvalidArgument: return "invalid-argument";
     case FailureKind::ResourceLimit: return "resource-limit";
+    case FailureKind::BudgetExhausted: return "budget-exhausted";
+    case FailureKind::NotProven: return "not-proven";
+    case FailureKind::SingularityEncountered: return "singularity-encountered";
+    case FailureKind::Divergent: return "divergent";
+    case FailureKind::Incomplete: return "incomplete";
   }
   return "?";
 }

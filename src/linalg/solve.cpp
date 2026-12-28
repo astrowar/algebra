@@ -697,7 +697,7 @@ std::optional<RowReduceResult> sld05_publish(const ParametricRref& work) {
  */
 std::optional<RowReduceResult> parametric_row_reduce(const Matrix& matrix) {
   ParametricRref work;
-  work.budget.limit = kSld05Limit;
+  work.budget.set_limit(kSld05Limit);
   const auto rows = sld05_symbolic_rows(matrix, work);
   if (!rows) return std::nullopt;
   work.rows = std::move(*rows);
@@ -787,7 +787,7 @@ std::optional<CanonRatForm> mat04_cell(const Expression& entry, ParametricRref& 
  */
 std::optional<ParametricRref> mat04_augmented_rref(const Matrix& matrix, const Vector& rhs) {
   ParametricRref work;
-  work.budget.limit = kSld05Limit;
+  work.budget.set_limit(kSld05Limit);
   for (long long row = 1; row <= matrix.rows(); ++row) {
     SymRow line;
     for (long long column = 1; column <= matrix.cols(); ++column) {
@@ -964,6 +964,7 @@ std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const Parametric
   factors.conditions = *conditions;
   CanonBudget proof_budget{kSld05Limit};   // oracle consome orcamento mutavel
   if (!mat04_lu_proven(matrix, factors, proof_budget)) return std::nullopt;
+  factors.status = FactorizationStatus::Factored;
   factors.failure = FailureKind::None;
   return factors;
 }
@@ -1006,7 +1007,7 @@ std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
   const long long n = matrix.rows();
   if (n > kMat03MaxDim) return std::nullopt;   // teto declarado no espirito MAT-03 (custo vs flash)
   ParametricRref work;
-  work.budget.limit = kSld05Limit;
+  work.budget.set_limit(kSld05Limit);
   work.rows.resize(static_cast<std::size_t>(n));
   for (long long row = 0; row < n; ++row)
     for (long long column = 0; column < n; ++column) {
@@ -1031,7 +1032,7 @@ std::optional<LinearSolution> parametric_linear_system(const Matrix& matrix, con
   // MAT-04: entradas COMPOSTAS (2a, a+b...) fora do literal estreito caem no caminho pleno —
   // a RREF aumentada permissiva decide posto/consistência/família sem precisar do det de Cramer.
   if (!canon) return mat04_degenerate_verdict(matrix, rhs);
-  canon->budget.limit = kSld05Limit;   // Cramer + prova precisam de headroom alem da inversao pura
+  canon->budget.set_limit(kSld05Limit);   // Cramer + prova precisam de headroom alem da inversao pura
   const auto sides = sld05_sides(rhs, *canon);
   if (!sides) return mat04_degenerate_verdict(matrix, rhs);
   const auto determinant = mat03_det(canon->cells, canon->budget);
@@ -1081,26 +1082,123 @@ const char* consistency_name(Consistency consistency) {
   return "?";
 }
 
-LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const LinalgOptions&) {
-  if (static_cast<long long>(rhs.size()) != matrix.cols()) {
-    LinearSolution refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
+const char* factorization_status_name(FactorizationStatus status) {
+  switch (status) {
+    case FactorizationStatus::Factored: return "factored";
+    case FactorizationStatus::Singular: return "singular";
+    case FactorizationStatus::Undecided: return "undecided";
   }
+  return "?";
+}
+
+// S-11: `options` é lido, não aceito-e-ignorado. Os tetos internos de
+// CanonBudget (4096/8192/65536) continuam sendo tetos de OPERAÇÃO do
+// kernel; o portão abaixo impõe o orçamento PÚBLICO de entrada antes de
+// qualquer trabalho: `limits.max_nodes` conta entradas (matriz + rhs)
+// e `limits.iterations` conta passos de pivô (<= linhas). Zero desliga o
+// teto correspondente (convenção de ResourceLimits: zero = sem teto).
+// `zero_test` é consultado nos LITERais racionais — o único domínio onde
+// a eliminação racional decide pivôs — e uma resposta que contradiz a
+// prova exata de zero/não-zero recusa NotProven em vez de ser silenciosamente
+// substituída pela prova exata. Entradas não literais não são decididas
+// aqui: o caminho paramétrico prova zero por identidade polinomial e
+// publica as condições.
+namespace {
+
+LinearSolution refused_linear(FailureKind kind) {
+  LinearSolution refused;
+  refused.failure = kind;
+  return refused;
+}
+
+LUFactors refused_lu(FailureKind kind, FactorizationStatus status) {
+  LUFactors refused;
+  refused.status = status;
+  refused.failure = kind;
+  return refused;
+}
+
+RowReduceResult refused_row_reduce(FailureKind kind) {
+  RowReduceResult refused;
+  refused.failure = kind;
+  return refused;
+}
+
+RectangularLinearSolution refused_rectangular(FailureKind kind) {
+  RectangularLinearSolution refused;
+  refused.failure = kind;
+  return refused;
+}
+
+InverseResult refused_inverse(FailureKind kind) {
+  InverseResult refused;
+  refused.failure = kind;
+  return refused;
+}
+
+DetResult refused_det(FailureKind kind) {
+  DetResult refused;
+  refused.failure = kind;
+  return refused;
+}
+
+bool options_exceeds_entry_budget(const Matrix& matrix, const LinalgOptions& options,
+                                  std::size_t extra_entries) {
+  if (options.limits.max_nodes != 0) {
+    const std::size_t entries = static_cast<std::size_t>(matrix.rows()) *
+                                static_cast<std::size_t>(matrix.cols()) + extra_entries;
+    if (options.limits.exceeds(entries)) return true;
+  }
+  if (options.limits.iterations > 0 && matrix.rows() > options.limits.iterations) return true;
+  return false;
+}
+
+bool zero_test_disagrees_on_literals(const Matrix& matrix, const LinalgOptions& options,
+                                     const Vector* rhs) {
+  if (!options.zero_test) return true;   // teste vazio não decide nada: sem prova
+  const auto consult = [&](const Expression& entry) {
+    const auto rational = detail::try_rational_entry(entry);
+    if (!rational) return false;   // não-literal: sem decisão nesta camada
+    const ZeroKind exact = rational->is_zero() ? ZeroKind::Zero : ZeroKind::NonZero;
+    return options.zero_test(entry) != exact;
+  };
+  for (const Vector& line : matrix.rows_data())
+    for (const Expression& entry : line)
+      if (consult(entry)) return true;
+  if (rhs)
+    for (const Expression& entry : *rhs)
+      if (consult(entry)) return true;
+  return false;
+}
+
+// Portão S-11 comum: BudgetExhausted (teto) precede NotProven (zero_test).
+// Retorna o kind de recusa, ou std::nullopt quando os options aceitam o trabalho.
+std::optional<FailureKind> options_refusal(const Matrix& matrix, const LinalgOptions& options,
+                                           const Vector* rhs) {
+  if (options_exceeds_entry_budget(matrix, options, rhs ? rhs->size() : std::size_t{0}))
+    return FailureKind::BudgetExhausted;
+  if (zero_test_disagrees_on_literals(matrix, options, rhs)) return FailureKind::NotProven;
+  return std::nullopt;
+}
+
+}  // namespace
+
+LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const LinalgOptions& options) {
+  if (static_cast<long long>(rhs.size()) != matrix.cols())
+    return refused_linear(FailureKind::InvalidArgument);
+  if (const auto refusal = options_refusal(matrix, options, &rhs)) return refused_linear(*refusal);
   const auto coefficients = detail::try_rational_grid(matrix);
   const auto values = detail::try_rational_vector(rhs);
   if (!coefficients || !values)
-    return parametric_linear_system(matrix, rhs).value_or(LinearSolution{});   // SLD-05: condicional ou ausencia
+    // SLD-05: condicional ou ausência. O fallback paramétrico foi tentado e não
+    // provou: NotProven (S-11), nunca o default NotSupported de LinearSolution{}.
+    return parametric_linear_system(matrix, rhs).value_or(refused_linear(FailureKind::NotProven));
   // BUG-12 (LIN-RECT-UB): só o caminho QUADRADO alcança rat_gauss_solve/back_substitute — com
   // m≠n rhs[row] indexaria fora de bounds. Portão no mesmo padrão de require_square de lu_factor;
   // retangular SIMBÓLICO segue a ausência anterior de parametric_linear_system (não-regressão).
   // A.14 (L-LIN-RECT, opção A): a variante ACCEPT vive na face aditiva
   // linear_solve_rectangular (rhs tamanho m, gate de linhas), sem mudar este caminho.
-  if (!require_square(matrix)) {
-    LinearSolution refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
-  }
+  if (!require_square(matrix)) return refused_linear(FailureKind::InvalidArgument);
   const detail::ExactGauss gauss = detail::rat_gauss_solve(*coefficients, *values);
   TRACE_STEP("linalg/gauss_verdict", to_expression(matrix),
              gauss.consistent ? rational_list(gauss.particular) : Expression(),
@@ -1119,15 +1217,13 @@ bool RectangularLinearSolution::unique() const {
 }
 
 RectangularLinearSolution linear_solve_rectangular(const Matrix& matrix, const Vector& rhs,
-                                                   const LinalgOptions&) {
-  RectangularLinearSolution result;
+                                                   const LinalgOptions& options) {
   // Gate de LINHAS (não de colunas, como no caminho quadrado): rhs[row] só é seguro
   // quando len(rhs) == rows. Matriz vazia também é recusa nomeada, nunca grade vazia.
   if (matrix.rows() <= 0 || matrix.cols() <= 0 ||
-      static_cast<long long>(rhs.size()) != matrix.rows()) {
-    result.failure = FailureKind::InvalidArgument;
-    return result;
-  }
+      static_cast<long long>(rhs.size()) != matrix.rows())
+    return refused_rectangular(FailureKind::InvalidArgument);
+  if (const auto refusal = options_refusal(matrix, options, &rhs)) return refused_rectangular(*refusal);
   // A eliminação que testa a consistência já fornece particular e núcleo: rat_gauss_solve
   // monta [A|b] linha a linha (m linhas) e reduz a RREF — nenhum índice por coluna é
   // assumido quadrado. Entradas não racionais caem na RREF paramétrica (MAT-04), que
@@ -1140,8 +1236,10 @@ RectangularLinearSolution linear_solve_rectangular(const Matrix& matrix, const V
   } else if (const auto symbolic = mat04_degenerate_verdict(matrix, rhs)) {
     solved = *symbolic;
   } else {
-    return result;   // failure permanece NotSupported (ausência honesta)
+    // Veredito paramétrico tentado e sem prova: NotProven (S-11), não NotSupported.
+    return refused_rectangular(FailureKind::NotProven);
   }
+  RectangularLinearSolution result;
   result.particular = std::move(solved.particular);
   result.null_space = std::move(solved.null_space);
   result.rank = solved.rank;
@@ -1210,11 +1308,13 @@ bool LinearSolution::unique() const {
          null_space.empty() && conditions.is_null();
 }
 
-RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
+RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions& options) {
+  if (const auto refusal = options_refusal(matrix, options, nullptr)) return refused_row_reduce(*refusal);
   RowReduceResult result;
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid)
-    return parametric_row_reduce(matrix).value_or(result);   // SLD-05: eliminacao sob condicao, senao ausencia
+    // SLD-05: eliminacao sob condicao, senao ausencia. Fallback tentado sem prova: NotProven.
+    return parametric_row_reduce(matrix).value_or(refused_row_reduce(FailureKind::NotProven));
   const detail::RrefResult reduced = detail::rat_rref(*grid);
   result.rref = detail::grid_to_matrix(reduced.reduced);
   for (const long long column : reduced.pivots)
@@ -1223,48 +1323,55 @@ RowReduceResult row_reduce(const Matrix& matrix, const LinalgOptions&) {
   return result;
 }
 
-LUFactors lu_factor(const Matrix& matrix, const LinalgOptions&) {
+LUFactors lu_factor(const Matrix& matrix, const LinalgOptions& options) {
+  if (!require_square(matrix)) return refused_lu(FailureKind::InvalidArgument, FactorizationStatus::Undecided);
+  if (const auto refusal = options_refusal(matrix, options, nullptr)) return refused_lu(*refusal, FactorizationStatus::Undecided);
   LUFactors factors;
-  if (!require_square(matrix)) {
-    factors.failure = FailureKind::InvalidArgument;
-    return factors;
-  }
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
     // MAT-04: Doolittle condicional quando o pivô diagonal é decidível; troca de linhas exigiria
     // ordem por módulo entre símbolos => permanece ausência honesta nesses casos.
     if (const auto symbolic = parametric_lu_factor(matrix)) return *symbolic;
-    factors.failure = FailureKind::NotSupported;   // entrada simbólica: pivô indecidível aqui
-    return factors;
+    // Entrada simbólica: pivô indecidível aqui — caminho tentado sem prova (NotProven).
+    return refused_lu(FailureKind::NotProven, FactorizationStatus::Undecided);
   }
   const LuWork work = lu_decompose(*grid);
   if (!work.ok) {
-    factors.failure = FailureKind::InvalidArgument;   // coluna singular: fatoracao inexistente
-    return factors;
+    // Coluna inteira zero após pivoteamento: singularidade PROVADA (det = 0), não
+    // argumento inválido (S-11). Status tipado + FailureKind tipado.
+    return refused_lu(FailureKind::SingularityEncountered, FactorizationStatus::Singular);
   }
   factors.lower = detail::grid_to_matrix(lower_triangle_of(work.factored));
   factors.upper = detail::grid_to_matrix(upper_triangle_of(work.factored));
   for (const long long original : work.permutation)
     factors.permutation.push_back(original + 1);   // 1-based, como Index
+  factors.status = FactorizationStatus::Factored;
   factors.failure = FailureKind::None;
   return factors;
 }
 
 LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs) {
-  if (factors.failure != FailureKind::None || factors.upper.empty())
-    return LinearSolution{};   // propaga a ausencia da fatoracao, sem reprocessar
+  // Propaga a recusa tipada apenas de uma fatoração DECIDIDA (status !=
+  // Undecided, ex.: Singular). Um LUFactors default (Undecided + default
+  // NotSupported) nunca passou por lu_factor: é fatoração incompleta.
+  if (factors.failure != FailureKind::None && factors.status != FactorizationStatus::Undecided)
+    return refused_linear(factors.failure);   // propaga a recusa tipada da fatoração (ex.: singular)
+  if (factors.upper.empty() ||
+      static_cast<long long>(factors.permutation.size()) != factors.upper.rows())
+    return refused_linear(FailureKind::NotProven);   // fatoração incompleta: sem prova (S-11)
   const auto values = detail::try_rational_vector(rhs);
-  if (!values || static_cast<long long>(values->size()) != factors.upper.rows()) {
-    LinearSolution refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
-  }
+  if (!values || static_cast<long long>(values->size()) != factors.upper.rows())
+    return refused_linear(FailureKind::InvalidArgument);
   RatVec permuted(values->size());
-  for (std::size_t index = 0; index < values->size(); ++index)
-    permuted[index] = (*values)[static_cast<std::size_t>(factors.permutation[index] - 1)];
+  for (std::size_t index = 0; index < values->size(); ++index) {
+    const long long permuted_index = factors.permutation[index] - 1;   // 1-based -> 0-based
+    if (permuted_index < 0 || permuted_index >= static_cast<long long>(values->size()))
+      return refused_linear(FailureKind::InvalidArgument);
+    permuted[index] = (*values)[static_cast<std::size_t>(permuted_index)];
+  }
   const auto lower = detail::try_rational_grid(factors.lower);
   const auto upper = detail::try_rational_grid(factors.upper);
-  if (!lower || !upper) return LinearSolution{};
+  if (!lower || !upper) return refused_linear(FailureKind::NotProven);   // fatores não racionais: sem prova
   return unique_solution(back_substitute(*upper, forward_substitute(*lower, permuted)));
 }
 
@@ -1295,17 +1402,15 @@ const char* matrix_status_name(MatrixStatus status) {
   return "?";
 }
 
-InverseResult inverse(const Matrix& matrix, const LinalgOptions&) {
-  if (!require_square(matrix)) {
-    InverseResult refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
-  }
+InverseResult inverse(const Matrix& matrix, const LinalgOptions& options) {
+  if (!require_square(matrix)) return refused_inverse(FailureKind::InvalidArgument);
+  if (const auto refusal = options_refusal(matrix, options, nullptr)) return refused_inverse(*refusal);
   const auto grid = detail::try_rational_grid(matrix);
   if (grid) return rational_inverse(*grid);
   // MAT-03 [DEC-05/OPCAO_C fase 2]: entradas Racional|Symbol podem publicar a inversao
-  // FORMAL sob a condicao det != 0 (prova A·A^-1 = I ja embutida). Sem prova: ausencia.
-  return parametric_inverse(matrix).value_or(InverseResult{});
+  // FORMAL sob a condicao det != 0 (prova A·A^-1 = I ja embutida). Sem prova: ausência.
+  // Caminho tentado sem prova: NotProven (S-11), nunca o default NotSupported.
+  return parametric_inverse(matrix).value_or(refused_inverse(FailureKind::NotProven));
 }
 
 /**
@@ -1318,7 +1423,7 @@ std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
   const long long n = matrix.rows();
   if (n < 1 || n > kMat03MaxDim) return std::nullopt;
   Mat03Canon canon;
-  canon.budget.limit = kSld05Limit;
+  canon.budget.set_limit(kSld05Limit);
   for (long long row = 0; row < n; ++row) {
     std::vector<CanonPoly> line;
     for (long long column = 0; column < n; ++column) {
@@ -1334,12 +1439,9 @@ std::optional<Expression> symbolic_determinant(const Matrix& matrix) {
   return canon_render(*determinant, canon.atoms, CanonRenderOrder::DegreeDesc);
 }
 
-DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
-  if (!require_square(matrix)) {
-    DetResult refused;
-    refused.failure = FailureKind::InvalidArgument;
-    return refused;
-  }
+DetResult determinant(const Matrix& matrix, const LinalgOptions& options) {
+  if (!require_square(matrix)) return refused_det(FailureKind::InvalidArgument);
+  if (const auto refusal = options_refusal(matrix, options, nullptr)) return refused_det(*refusal);
   DetResult result;
   const auto grid = detail::try_rational_grid(matrix);
   if (!grid) {
@@ -1352,13 +1454,14 @@ DetResult determinant(const Matrix& matrix, const LinalgOptions&) {
       result.failure = FailureKind::None;
       return result;
     }
-    result.failure = FailureKind::NotSupported;   // Bareiss exige inteiros/racionais arbitrarios
-    return result;
+    // Rota canônica tentada sem valor: sem prova (S-11), não "não implementado".
+    return refused_det(FailureKind::NotProven);
   }
   const auto value = detail::rat_determinant(*grid);
   if (!value) {
-    result.failure = FailureKind::InvalidArgument;
-    return result;
+    // Grade não-quadrada (invariante quebrada a montante): Bareiss não provou
+    // valor — NotProven, nunca InvalidArgument (S-11). Singular retorna 0 acima.
+    return refused_det(FailureKind::NotProven);
   }
   TRACE_STEP("linalg/bareiss_determinant", to_expression(matrix), internal::trace_expression(*value),
              "determinante por Bareiss com escala pelo MMC dos denominadores (sem fracao intermediaria)");
@@ -1393,7 +1496,8 @@ Result<Matrix> minor(const Matrix& matrix, long long row, long long column) {
   return Matrix::from_rows(kept);
 }
 
-Result<Expression> cofactor(const Matrix& matrix, long long row, long long column) {
+Result<Expression> cofactor(const Matrix& matrix, long long row, long long column,
+                            const LinalgOptions& options) {
   const auto sub = minor(matrix, row, column);
   if (!ok(sub)) return error_of(sub);
   DetResult det;
@@ -1401,13 +1505,13 @@ Result<Expression> cofactor(const Matrix& matrix, long long row, long long colum
     det.value = number(1);  // det da matriz vazia = 1 por convenção
     det.failure = FailureKind::None;
   } else {
-    det = determinant(std::get<Matrix>(sub));
+    det = determinant(std::get<Matrix>(sub), options);
   }
   if (det.failed()) return Error{det.failure, "cofactor: determinante do menor indisponível"};
   return ((row + column) % 2 == 0) ? det.value : negated(det.value);
 }
 
-Result<Matrix> adjugate(const Matrix& matrix, [[maybe_unused]] const LinalgOptions& options) {
+Result<Matrix> adjugate(const Matrix& matrix, const LinalgOptions& options) {
   if (!require_square(matrix) || matrix.empty())
     return Error{FailureKind::InvalidArgument, "adjugate: matriz quadrada não-vazia exigida"};
   if (matrix.rows() == 1) return Matrix::identity(1);  // adj([[a]]) = [[1]]
@@ -1415,7 +1519,7 @@ Result<Matrix> adjugate(const Matrix& matrix, [[maybe_unused]] const LinalgOptio
   for (long long r = 1; r <= matrix.rows(); ++r) {
     Vector line;
     for (long long c = 1; c <= matrix.cols(); ++c) {
-      const auto entry = cofactor(matrix, c, r);  // transposta: cofator (c, r) na posição (r, c)
+      const auto entry = cofactor(matrix, c, r, options);  // transposta: cofator (c, r) na posição (r, c)
       if (!ok(entry)) return error_of(entry);
       line.push_back(std::get<Expression>(entry));
     }

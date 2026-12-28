@@ -70,11 +70,23 @@ struct LinearSolution {
   SYMMATH_API bool failed() const { return failure != FailureKind::None; }
 };
 
+// Status da fatoração LU (S-11): fato provado, distinto da FailureKind.
+// Append-only: novos valores só no fim. Singular é prova (coluna inteira
+// zero após pivoteamento), não argumento inválido.
+enum class FactorizationStatus { Factored, Singular, Undecided };
+
+/**
+ * @details Devolve o nome textual de um status de fatoração LU.
+ * @return Literal ASCII do status, ou "?" para valor desconhecido.
+ */
+SYMMATH_API const char* factorization_status_name(FactorizationStatus status);
+
 struct LUFactors {
   Matrix lower;
   Matrix upper;
   std::vector<long long> permutation;   // 1-based, como Index
   Expression conditions;
+  FactorizationStatus status = FactorizationStatus::Undecided;  // S-11: status tipado (additive)
   FailureKind failure = FailureKind::NotSupported;
   /**
    * @details Indica se a fatoração carrega uma falha nomeada.
@@ -179,13 +191,20 @@ SYMMATH_API LeastSquaresResult least_squares(const Matrix& design, const Vector&
 /**
  * @details Fatora uma matriz quadrada em fatores L e U com permutação.
  * @return Fatores, ou failure quando não quadrada, singular ou pivô simbólico indecidível.
- * @note Fatorar uma vez permite resolver vários lados direitos.
+ * @note Fatorar uma vez permite resolver vários lados direitos. Singularidade provada
+ * (S-11) reporta `status == FactorizationStatus::Singular` com
+ * `failure == FailureKind::SingularityEncountered` — nunca InvalidArgument; pivô
+ * simbólico sem prova reporta NotProven; tetos de `options.limits` estourados
+ * reportam BudgetExhausted. `options.zero_test` é consultado nos literais
+ * racionais e recusa NotProven se contradizer a prova exata de zero/não-zero.
  */
 SYMMATH_API LUFactors lu_factor(const Matrix& matrix, const LinalgOptions& options = {});
 /**
  * @details Resolve Ax = b a partir de fatores LU pré-computados.
- * @return Solução única, ou ausência propagada se a fatoração falhou.
- * @note Aplicável à fatoração racional bem-sucedida.
+ * @return Solução única, ou recusa tipada propagada se a fatoração falhou.
+ * @note Aplicável à fatoração racional bem-sucedida. Uma fatoração recusada
+ * propaga a FailureKind original (ex.: SingularityEncountered); fatores
+ * não racionais reportam NotProven — nunca o default NotSupported.
  */
 SYMMATH_API LinearSolution lu_solve(const LUFactors& factors, const Vector& rhs);
 
@@ -244,7 +263,10 @@ struct DetResult {
 /**
  * @details Calcula o determinante de uma matriz quadrada.
  * @return Determinante exato, ou failure nomeada.
- * @note Racionais usam Bareiss exato; simbólico/polynomializável até ordem 3 por cofatores; fora disso, NotSupported.
+ * @note Racionais usam Bareiss exato; simbólico/polynomializável até ordem 3 por cofatores;
+ * fora do domínio/prova reporta NotProven (S-11), teto de `options.limits`
+ * estourado reporta BudgetExhausted. Determinante singular é prova:
+ * `failure == None` com valor 0, nunca recusa.
  */
 SYMMATH_API DetResult determinant(const Matrix& matrix, const LinalgOptions& options = {});
 
@@ -269,7 +291,8 @@ SYMMATH_API Result<Matrix> minor(const Matrix& matrix, long long row, long long 
  * @param column Coluna, base 1.
  * @return Cofator, ou erro se o menor ou o determinante são indisponíveis.
  */
-SYMMATH_API Result<Expression> cofactor(const Matrix& matrix, long long row, long long column);
+SYMMATH_API Result<Expression> cofactor(const Matrix& matrix, long long row, long long column,
+                                        const LinalgOptions& options = {});
 
 /**
  * @details Calcula a adjunta (matriz dos cofatores transposta).

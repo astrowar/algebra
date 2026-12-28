@@ -159,6 +159,25 @@ enum class ComponentBlockCause {
  */
 SYMMATH_API const char* component_block_cause_name(ComponentBlockCause cause);
 
+// [§6/E-02] Recusa TIPADA das faces Result<Expression> de differentiate: antes, os dois
+// sitios devolviam free-text duplicado ("differentiate: fora das regras de derivação").
+// APPEND-ONLY (DEC-35): valores só são acrescentados no fim. O literal estável de cada
+// valor vive ÚNICO em differentiate_refusal_name() — o Error carregado no Result usa esse
+// literal como reason (Error não tem campo de enum próprio, core/error.hpp).
+enum class DifferentiateRefusal {
+  OutsideRules,             // nenhuma regra de derivação cobre a forma
+  FractionalOrder,          // ordem fracionária/simbólica/fora-do-intervalo (não-inteira)
+  NegativeOrder,            // ordem negativa: entrada inválida (integral é outra API)
+  ChainUndetermined,        // átomo Derivative cuja dependência não é determinável
+  SignHypothesisUndeclared  // |u| sem hipótese nonzero/positive declarada
+};
+
+/**
+ * @details Nome diagnóstico estável da recusa tipada de differentiate (único ponto literal).
+ * @return Literal em minúsculas (ex.: "outside_derivation_rules"); valor fora do enum cai em "outside_derivation_rules".
+ */
+SYMMATH_API const char* differentiate_refusal_name(DifferentiateRefusal refusal);
+
 /**
  * @details Derivative[n1, n2, ...][f]; ordens zero em tudo devolvem f (identidade por construcao).
  * @return Result com o valor ou Error com falha estrutural.

@@ -69,14 +69,12 @@ std::pair<long long, Rational> minimal_radical_form(long long exponent, Rational
 }
 
 // Bisseção determinística: [0, hi] com troca de sinal PROVADA nos extremos; profundidade fixa.
-struct IsolatedInterval { Rational lower, upper; };
-
 /**
  * @details Isola a raiz positiva de um polinômio da forma xⁿ − q por expansão da cota superior até trocar de sinal e bisseção determinística de profundidade fixa.
  * @param poly polinômio xⁿ − q com coeficientes ascendentes
- * @return intervalo [lower, upper] contendo a raiz positiva, com troca de sinal provada nos extremos.
+ * @return testemunho [lower, upper] contendo a raiz positiva, com troca de sinal provada nos extremos.
  */
-IsolatedInterval isolate_positive_root(const std::vector<Integer>& poly) {
+AlgebraicWitness isolate_positive_root(const std::vector<Integer>& poly) {
   Rational lower{};                                   // p(0) = −q < 0 para q>0 ✓ borda inferior
   Rational upper{1};
   while (evaluate_at(poly, upper).is_negative()) {    // dobra até跨过 a raiz (q arbitrário grande)
@@ -86,7 +84,7 @@ IsolatedInterval isolate_positive_root(const std::vector<Integer>& poly) {
     const Rational middle = canon_rat_div(canon_rat_add(lower, upper), Rational{2}).value_or(Rational{});
     if (evaluate_at(poly, middle).is_negative()) lower = middle; else upper = middle;
   }
-  return IsolatedInterval{lower, upper};
+  return AlgebraicWitness{lower, upper, static_cast<std::size_t>(kIsolationDepth)};
 }
 
 /**
@@ -127,8 +125,16 @@ std::optional<Expression> AlgebraicNumber::to_expression() const {
 }
 
 bool AlgebraicNumber::equals(const AlgebraicNumber& other) const {
-  if (polynomial_ != other.polynomial_) return false;         // mínimo único ⇒ diferente provado
-  return lower_ == other.lower_ && upper_ == other.upper_;     // testemunho determinístico idêntico
+  // Identidade = polinômio mínimo sozinho (T-13): o mínimo é único por número
+  // e, na forma x^n−q, tem raiz positiva única — qualquer testemunho
+  // bem-formado isola essa raiz, logo extremos/depth diferentes NÃO tornam
+  // o número diferente. Comparar bounds aqui confundia a prova com o número.
+  return polynomial_ == other.polynomial_;
+}
+
+bool AlgebraicNumber::same_witness(const AlgebraicNumber& other) const {
+  // Igualdade de INTERVALOS (T-13): só os extremos; depth é proveniência.
+  return witness_.equals(other.witness_);
 }
 
 AlgebraicFromExpression algebraic_from_expression(const Expression& expression) {
@@ -163,11 +169,9 @@ AlgebraicFromExpression algebraic_from_expression(const Expression& expression) 
   polynomial[static_cast<std::size_t>(exponent)] = radicand.denominator();
   polynomial = normalize_integer_poly(std::move(polynomial));
 
-  const IsolatedInterval interval = isolate_positive_root(polynomial);
   AlgebraicNumber number;
   number.polynomial_ = polynomial;
-  number.lower_ = interval.lower;
-  number.upper_ = interval.upper;
+  number.witness_ = isolate_positive_root(polynomial);
   result.value = number;
   result.refusal = AlgebraicRefusal::Accepted;
   return result;
@@ -190,13 +194,15 @@ void AlgebraicNumber::refine_by_sign(const std::vector<Integer>& poly) {
   // p(mid)<0 ⇒ raiz no lado direito (polinômio cresce através da raiz positiva canônica), senão
   // esquerdo. Determinístico — mesma entrada, mesmo testemunho intermediário.
   const Rational middle =
-      canon_rat_div(canon_rat_add(lower_, upper_), Rational{2}).value_or(Rational{});
-  if (evaluate_at(poly, middle).is_negative()) lower_ = middle;
-  else upper_ = middle;
+      canon_rat_div(canon_rat_add(witness_.lower, witness_.upper), Rational{2}).value_or(Rational{});
+  if (evaluate_at(poly, middle).is_negative()) witness_.lower = middle;
+  else witness_.upper = middle;
+  ++witness_.depth;
 }
 
 AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left, const AlgebraicNumber& right) {
   AlgebraicCompareResult result;
+  // Mesmo mínimo ⇒ mesmo número (T-13), qualquer que seja o testemunho.
   if (left.equals(right)) {
     result.status = AlgebraicComparisonStatus::Decided;
     result.order = AlgebraicOrder::Equal;
@@ -208,20 +214,22 @@ AlgebraicCompareResult algebraic_compare(const AlgebraicNumber& left, const Alge
   constexpr int kSeparationBudget = 512;   //分辨率 2^-512 do width inicial: largo demais para duvidar
   for (int step = 0; step < kSeparationBudget; ++step) {
     // Disjuntos com ordem estrita ⇒ as raízes presas herdam a ordem dos extremos (sem epsilon).
-    if (working_left.upper_ < working_right.lower_) {
+    if (working_left.witness_.upper < working_right.witness_.lower) {
       result.status = AlgebraicComparisonStatus::Decided;
       result.order = AlgebraicOrder::Less;
       return result;
     }
-    if (working_right.upper_ < working_left.lower_) {
+    if (working_right.witness_.upper < working_left.witness_.lower) {
       result.status = AlgebraicComparisonStatus::Decided;
       result.order = AlgebraicOrder::Greater;
       return result;
     }
     // Sobrepostos: encolhe o MAIS LARGO (garantia de separação entre raízes distintas). Largura por
     // produto cruzado exato: u−l comparado via差 canonical — usa canon_rat_mul por denominadores.
-    const Rational left_width = canon_rat_add(working_left.upper_, canon_rat_neg(working_left.lower_));
-    const Rational right_width = canon_rat_add(working_right.upper_, canon_rat_neg(working_right.lower_));
+    const Rational left_width =
+        canon_rat_add(working_left.witness_.upper, canon_rat_neg(working_left.witness_.lower));
+    const Rational right_width =
+        canon_rat_add(working_right.witness_.upper, canon_rat_neg(working_right.witness_.lower));
     if (right_width < left_width) working_right.refine_by_sign(right.polynomial_);
     else working_left.refine_by_sign(left.polynomial_);
   }

@@ -174,8 +174,7 @@ void test_differentiate_guards() {
   check(differentiate(x, Expression{}).is_null(), "derivada wrt variável nula: ausência");
   const auto negative = differentiate(make_pow(x, number(2)), x, -1);
   check(!ok(negative) && error_of(negative).kind == FailureKind::InvalidArgument &&
-            std::string(error_of(negative).reason) ==
-                "differentiate: ordem negativa — use integrate()",
+            std::string(error_of(negative).reason) == "negative_order",
         "ordem negativa: Error nomeado (não integral disfarçada)");
   check(equivalent(value_of(differentiate(make_pow(x, number(2)), x, 0)), make_pow(x, number(2))),
         "ordem 0: identidade");

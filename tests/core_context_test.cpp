@@ -546,6 +546,35 @@ void test_fabricas_assumptions() {
   check(std::string(predicate_kind_name(PredicateKind::FunctionOf)) == "function_of", "[NOME] function_of");
 }
 
+// T-13: positive_verdict distingue regra/testemunha; *_checked recusam termino nulo.
+void test_assumptions_veredito_t13() {
+  const Assumptions declared = assumptions({positive(X())});
+  const AssumptionVerdict direct = declared.positive_verdict(X());
+  check(direct.found && direct.rule == AssumptionRule::DirectDeclaration && direct.witness != nullptr &&
+            direct.witness->kind == PredicateKind::Positive && direct.found == declared.has_positive(X()),
+        "[T-13] declaracao Positive prova com regra DirectDeclaration e testemunha");
+  const Assumptions ordered = assumptions({greater(X(), N(0))});
+  const AssumptionVerdict inferred = ordered.positive_verdict(X());
+  check(inferred.found && inferred.rule == AssumptionRule::GreaterNonNegativeBound &&
+            inferred.witness != nullptr && inferred.witness->kind == PredicateKind::Greater,
+        "[T-13] greater(x,0) prova por inferencia COR-07 com testemunha Greater");
+  const AssumptionVerdict literal = Assumptions{}.positive_verdict(N(3));
+  check(literal.found && literal.rule == AssumptionRule::RationalLiteral && literal.witness == nullptr,
+        "[T-13] literal racional positivo prova por RationalLiteral sem testemunha");
+  const AssumptionVerdict negative_bound = assumptions({greater(X(), N(-1))}).positive_verdict(X());
+  check(!negative_bound.found && negative_bound.rule == AssumptionRule::None && negative_bound.witness == nullptr,
+        "[T-13] greater(x,-1) nao prova: veredito nao-encontrado tipado (mesmo false de has_positive)");
+  const auto good = greater_checked(X(), N(1));
+  check(ok(good) && value_of(good).kind == PredicateKind::Greater && value_of(good).lhs == X(),
+        "[T-13] greater_checked aceita terminos nao-nulos");
+  check(!ok(less_checked(Expression(), N(1))) && error_of(less_checked(Expression(), N(1))).kind == FailureKind::InvalidArgument,
+        "[T-13] less_checked recusa lhs nulo com InvalidArgument (fabrica legada intacta)");
+  check(!ok(equal_checked(X(), Expression())),
+        "[T-13] equal_checked recusa rhs nulo");
+  check(less(X(), Expression()).kind == PredicateKind::Less,
+        "[T-13] fabrica legada less() continua sem validar (comportamento preservado)");
+}
+
 static int symmath_suite_core_context() {
   std::cout << "SymMath " << symmath_version() << " — modulo core-context\n";
   scenario("dec33_o1_enum_append_only", test_dec33_enum_append_only);
@@ -557,6 +586,7 @@ static int symmath_suite_core_context() {
   scenario("assumptions_reticulado_cf05", test_assumptions_reticulado_cf05);
   scenario("simplify_conditions_predicados", test_simplify_conditions_predicados);
   scenario("assumptions_derivacao", test_assumptions_derivacao);
+  scenario("assumptions_veredito_t13", test_assumptions_veredito_t13);
   scenario("power_expand_inferencia", test_power_expand_inferencia_golden);
   scenario("politicas", test_politicas);
   scenario("atributos_simbolo", test_atributos_simbolo);

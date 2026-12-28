@@ -353,7 +353,7 @@ std::optional<PVoly> pv_monic(const PVoly& poly, CanonBudget& budget) {
 std::optional<PVoly> pv_gcd(const PVoly& a, const PVoly& b, CanonBudget& budget) {
   PVoly left = a;
   PVoly right = b;
-  long long guard = static_cast<long long>(budget.limit) + 1;
+  std::size_t guard = budget.remaining();
   while (pv_degree(right) >= 0) {
     if (guard-- <= 0) return std::nullopt;                    // laço fora do orçamento: ausência
     const auto step = pv_divrem(left, right, budget);

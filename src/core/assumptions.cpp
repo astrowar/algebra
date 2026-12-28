@@ -69,15 +69,23 @@ bool Assumptions::has_integer(const Expression& n) const {
 // COR-07: inferencia Sound e trivial embutida na consulta — greater(x, c) com c racional
 // nao-negativo prova x > 0, logo has_positive responde por declaracao OU por essa unica regra.
 // Literal racional positivo é positivo por aritmética (abs(1) -> 1, sqrt(2^2) -> 2).
-bool Assumptions::has_positive(const Expression& x) const {
-  if (const auto literal = x.try_rational()) return literal->sign() > 0;
-  return std::any_of(items_.begin(), items_.end(), [&](const Assumption& a) {
-    if (a.kind == PredicateKind::Positive && expr_equal(a.subject, x)) return true;
-    if (a.kind != PredicateKind::Greater || !expr_equal(a.lhs, x)) return false;
+AssumptionVerdict Assumptions::positive_verdict(const Expression& x) const {
+  if (const auto literal = x.try_rational()) {
+    if (literal->sign() > 0) return {true, AssumptionRule::RationalLiteral, nullptr};
+    return {};  // literal nao positivo: has_positive original devolvia false sem varrer itens
+  }
+  for (const Assumption& a : items_) {
+    if (a.kind == PredicateKind::Positive && expr_equal(a.subject, x))
+      return {true, AssumptionRule::DirectDeclaration, &a};
+    if (a.kind != PredicateKind::Greater || !expr_equal(a.lhs, x)) continue;
     const auto bound = a.rhs.try_rational();
-    return bound && !bound->is_negative();   // x > c >= 0 => x > 0; c < 0 nada prova
-  });
+    if (bound && !bound->is_negative())  // x > c >= 0 => x > 0; c < 0 nada prova
+      return {true, AssumptionRule::GreaterNonNegativeBound, &a};
+  }
+  return {};
 }
+
+bool Assumptions::has_positive(const Expression& x) const { return positive_verdict(x).found; }
 
 bool Assumptions::has_negative(const Expression& x) const {
   // Semântica EXATA do scan local que este método substitui (T11/SC-03): somente a
@@ -3199,6 +3207,35 @@ Assumption equal(const Expression& lhs, const Expression& rhs) {
   a.lhs = lhs;
   a.rhs = rhs;
   return a;
+}
+
+namespace {
+
+// Fabrica validada compartilhada por greater/less/equal_checked (T-13): termino
+// nulo e recusa InvalidArgument nomeada, como injective()/function_of().
+Result<Assumption> checked_comparison(PredicateKind kind, const char* name,
+                                      const Expression& lhs, const Expression& rhs) {
+  if (lhs.is_null()) return Error{FailureKind::InvalidArgument, name};
+  if (rhs.is_null()) return Error{FailureKind::InvalidArgument, name};
+  Assumption a;
+  a.kind = kind;
+  a.lhs = lhs;
+  a.rhs = rhs;
+  return a;
+}
+
+}  // namespace
+
+Result<Assumption> greater_checked(const Expression& lhs, const Expression& rhs) {
+  return checked_comparison(PredicateKind::Greater, "greater_checked: termino nulo", lhs, rhs);
+}
+
+Result<Assumption> less_checked(const Expression& lhs, const Expression& rhs) {
+  return checked_comparison(PredicateKind::Less, "less_checked: termino nulo", lhs, rhs);
+}
+
+Result<Assumption> equal_checked(const Expression& lhs, const Expression& rhs) {
+  return checked_comparison(PredicateKind::Equal, "equal_checked: termino nulo", lhs, rhs);
 }
 
 Assumptions assumptions(std::initializer_list<Assumption> items) { return Assumptions(items); }

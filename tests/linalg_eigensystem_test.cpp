@@ -116,6 +116,36 @@ void test_singular_jordan_block() {
         "charpoly(nilpotente) == x² (raiz dupla em 0)");
 }
 
+void test_proof_channel() {
+  group("eigen_proof_channel");
+  // T-06/P-01: `origin` deriva de proof.all_proven(), não de failure == None.
+  // 1×1 e 2×2 racionais passam pelo MESMO gate de resíduo A·v == λ·v.
+  const EigenResult one = eigensystem(mat_of({{5}}));
+  check(one.failure == FailureKind::None && one.proof.all_proven() &&
+            one.origin == ProofOrigin::ExactComputation &&
+            !one.proof.gates.empty() &&
+            one.proof.gates[0].kind == EigenGateKind::ResidualZero &&
+            one.proof.gates[0].outcome == EigenGateOutcome::Proven &&
+            std::string(eigen_gate_kind_name(EigenGateKind::ResidualZero)) == "residual-zero" &&
+            std::string(eigen_gate_outcome_name(EigenGateOutcome::Proven)) == "proven",
+        "1×1: gate ResidualZero provado sustenta origin ExactComputation");
+  const EigenResult rank1 = eigensystem(mat_of({{1, 1}, {1, 1}}));
+  check(rank1.failure == FailureKind::None && rank1.proof.all_proven() &&
+            rank1.origin == ProofOrigin::ExactComputation && rank1.pairs.size() == 2,
+        "2×2 rank-1: ambos os pares com gate de resíduo provado");
+  // Grau >= 3: gates Multiplicity + Distinctness conferidos em finish_higher.
+  const EigenResult zero3 = eigensystem(mat_of({{0, 0, 0}, {0, 0, 0}, {0, 0, 0}}));
+  check(zero3.proof.all_proven() && zero3.origin == ProofOrigin::ExactComputation &&
+            zero3.proof.gates.size() >= 2 &&
+            zero3.proof.gates[0].kind == EigenGateKind::Multiplicity,
+        "3×3 zero: gates Multiplicity/Distinctness provados");
+  // Recusa não tem gates: canal vazio não prova nada (origin Unverified).
+  const EigenResult empty = eigensystem(Matrix{});
+  check(empty.failed() && empty.proof.gates.empty() && !empty.proof.all_proven() &&
+            empty.origin == ProofOrigin::Unverified,
+        "0×0: sem gates, origin Unverified (None nunca basta)");
+}
+
 void test_recusals() {
   group("eigen_recusas");
   const EigenResult non_square = eigensystem(mat_of({{1, 2, 3}, {4, 5, 6}}));
@@ -183,6 +213,7 @@ int symmath_suite_linalg_eigensystem() {
   test_singular_zero_matrix();
   test_singular_rank_one_and_nilpotent();
   test_singular_jordan_block();
+  test_proof_channel();
   test_recusals();
   test_diagonalize();
   return report("linalg_eigensystem OK");

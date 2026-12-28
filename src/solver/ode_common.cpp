@@ -28,10 +28,65 @@ bool integrable_step(const IntegrationResult& step) {
          (step.status == IntegrationStatus::Closed || step.status == IntegrationStatus::Conditional);
 }
 
+ZeroProof prove_zero(const Expression& candidate, const Assumptions& domain) {
+  ZeroProof proof;
+  if (candidate.is_null()) {
+    // Entrada ausente: não é "não provado" — é argumento inválido. Sem gates tentadas.
+    proof.failure = FailureKind::InvalidArgument;
+    return proof;
+  }
+  // Estratégias na mesma ordem da face legada; o domínio (quando dado) é
+  // passado às duas, e o domínio vazio usa as sobrecargas legadas sem
+  // Assumptions para reproduzir residual_zero_basic exatamente.
+  const auto attempt = [&](ZeroGate gate, const Expression& form) {
+    const Expression simplified =
+        domain.empty() ? full_simplify(form) : full_simplify(form, domain);
+    ZeroGateResult result;
+    result.gate = gate;
+    result.proven = !simplified.is_null() && expr_equal(simplified, number(0));
+    result.failure = result.proven ? FailureKind::None : FailureKind::NotProven;
+    return result;
+  };
+  proof.gates.push_back(attempt(ZeroGate::PlainSimplify, candidate));
+  if (proof.gates.back().proven) {
+    proof.failure = FailureKind::None;
+    return proof;
+  }
+  const Expression expanded = domain.empty() ? expand(candidate) : expand(candidate, domain);
+  if (!expanded.is_null())
+    proof.gates.push_back(attempt(ZeroGate::ExpandedSimplify, expanded));
+  else {
+    ZeroGateResult result;
+    result.gate = ZeroGate::ExpandedSimplify;
+    result.proven = false;
+    result.failure = FailureKind::NotProven;
+    proof.gates.push_back(result);
+  }
+  if (proof.gates.back().proven) {
+    proof.failure = FailureKind::None;
+    return proof;
+  }
+  if (!domain.empty()) {
+    // Gate de domínio (C-05): refine aplica regras condicionais sob as
+    // hipóteses (abs(x)->x sob positive, sqrt(x^2)->x, exp(log(x))->x);
+    // a forma refinada ainda passa por full_simplify sob o domínio.
+    const Expression refined = refine(candidate, domain);
+    ZeroGateResult result;
+    result.gate = ZeroGate::DomainSimplify;
+    if (!refined.is_null()) {
+      const Expression simplified = full_simplify(refined, domain);
+      result.proven = !simplified.is_null() && expr_equal(simplified, number(0));
+    }
+    result.failure = result.proven ? FailureKind::None : FailureKind::NotProven;
+    proof.gates.push_back(result);
+  }
+  proof.failure =
+      proof.gates.back().proven ? FailureKind::None : FailureKind::NotProven;
+  return proof;
+}
+
 bool residual_zero_basic(const Expression& candidate) {
-  if (candidate.is_null()) return false;
-  if (expr_equal(full_simplify(candidate), number(0))) return true;
-  return expr_equal(full_simplify(expand(candidate)), number(0));
+  return prove_zero(candidate).proven();
 }
 
 void collect_ids(const Expression& expression, std::vector<Identifier>& out) {

@@ -55,7 +55,12 @@ struct NumericalResult {
   std::optional<Approximation> value;
   // Resíduo pós-substituição quando o método o calcula; opcional genuíno (spec §11.1).
   std::optional<Approximation> residual;
-  // Dígitos DECLARADOS na publicação (não os effective digits internos do engine).
+  // Dígitos DECIMAIS GARANTIDOS pela cota de erro publicada (derivados do
+  // `Approximation::error` do witness, não os effective digits internos do engine): o maior
+  // `d >= 0` com `error <= 10^-d` (0 = nenhuma casa decimal garantida). Valor exato
+  // (`error == 0`) reporta `machine_working_digits()` como teto finito conservador — toda
+  // casa é garantida, o teto é um piso, não uma alegação de inexatidão. `0` no default
+  // significa "sem witness": nenhuma casa garantida.
   long long precision_digits = 0;
   long long iterations = 0;
   NumericalMethod method = NumericalMethod::Unspecified;
@@ -116,7 +121,9 @@ SYMMATH_API NumericalResult result_from_optimization(const OptimizationResult& w
 /**
  * @details Converte um witness de soma numérica no contrato unificado.
  * @return NumericalResult com valor, método, status, falha e avisos espelhados do witness.
- * @note convergence_verified falso vira o aviso ConvergenceNotVerified.
+ * @note convergence_verified falso: o aviso ConvergenceNotVerified viaja UMA vez (deduplicado
+ * contra `witness.warnings`) e, num valor Converged com `failure == None`, a falha vira
+ * `FailureKind::NotProven` — a ausência de prova é fato tipado, não só um aviso derivado de bool.
  */
 SYMMATH_API NumericalResult result_from_n_sum(const NSumResult& witness);
 /**

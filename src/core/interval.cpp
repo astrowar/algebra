@@ -4,6 +4,7 @@
 
 #include "internal/poly_canon.hpp"   // canon_rat_* — única verdade aritmética
 #include "internal/sqrt_detail.hpp"  // detail::exact_sqrt — prova de quadratura perfeita
+#include "internal/unreachable.hpp"  // SYMMATH_UNREACHABLE — mapeamento exaustivo refusal->FailureKind
 
 namespace symmath {
 
@@ -24,6 +25,22 @@ Rational min_of(const Rational& a, const Rational& b) { return a < b ? a : b; }
  */
 Rational max_of(const Rational& a, const Rational& b) { return b < a ? a : b; }
 
+/** @details IntervalResult de sucesso: value presente, refusal Accepted, failure None. */
+IntervalResult accepted_result(RationalInterval value) {
+  IntervalResult result;
+  result.value = std::move(value);
+  result.refusal = IntervalRefusal::Accepted;
+  result.failure = FailureKind::None;
+  return result;
+}
+/** @details IntervalResult de recusa: value ausente, refusal nomeado, failure mapeado. */
+IntervalResult refused_result(IntervalRefusal refusal) {
+  IntervalResult result;
+  result.refusal = refusal;
+  result.failure = interval_refusal_failure_kind(refusal);
+  return result;
+}
+
 }  // namespace
 
 const char* interval_refusal_name(IntervalRefusal refusal) {
@@ -32,16 +49,37 @@ const char* interval_refusal_name(IntervalRefusal refusal) {
     case IntervalRefusal::OrdemInvalida: return "ordem_invalida";
     case IntervalRefusal::ZeroNoIntervalo: return "zero_no_intervalo";
     case IntervalRefusal::RaizNaoPerfeita: return "raiz_nao_perfeita";
+    case IntervalRefusal::ExpoenteNegativo: return "expoente_negativo";
+    case IntervalRefusal::ExpoenteAcimaDoTeto: return "expoente_acima_do_teto";
+    case IntervalRefusal::InterseccaoVazia: return "interseccao_vazia";
   }
   return "?";
 }
 
-std::optional<RationalInterval> RationalInterval::build(Rational lower, Rational upper) {
-  if (upper < lower) return std::nullopt;   // invariante do tipo: par invertido NÃO existe
+FailureKind interval_refusal_failure_kind(IntervalRefusal refusal) {
+  switch (refusal) {
+    case IntervalRefusal::Accepted: return FailureKind::None;
+    case IntervalRefusal::OrdemInvalida: return FailureKind::InvalidArgument;
+    case IntervalRefusal::ZeroNoIntervalo: return FailureKind::InvalidArgument;
+    case IntervalRefusal::RaizNaoPerfeita: return FailureKind::NotSupported;
+    case IntervalRefusal::ExpoenteNegativo: return FailureKind::InvalidArgument;
+    case IntervalRefusal::ExpoenteAcimaDoTeto: return FailureKind::BudgetExhausted;
+    // Interseccao vazia e ausencia PROVADA (disjuntos), nao falha: kind None.
+    case IntervalRefusal::InterseccaoVazia: return FailureKind::None;
+  }
+  SYMMATH_UNREACHABLE("interval_refusal_failure_kind");
+}
+
+IntervalResult RationalInterval::build_report(Rational lower, Rational upper) {
+  if (upper < lower) return refused_result(IntervalRefusal::OrdemInvalida);
   RationalInterval interval;
   interval.lower_ = std::move(lower);
   interval.upper_ = std::move(upper);
-  return interval;
+  return accepted_result(std::move(interval));
+}
+
+std::optional<RationalInterval> RationalInterval::build(Rational lower, Rational upper) {
+  return build_report(std::move(lower), std::move(upper)).value;
 }
 
 bool interval_order_valid(const Rational& lower, const Rational& upper) { return !(upper < lower); }
@@ -95,42 +133,57 @@ RationalInterval RationalInterval::scale(const Rational& factor) const {
 // dos demais caminhos exatos (exact_power ≤64, integer_root ≤4096).
 constexpr long long kPowExponentCap = 1024;
 
-std::optional<RationalInterval> RationalInterval::pow(long long exponent) const {
-  if (exponent < 0 || exponent > kPowExponentCap) return std::nullopt;   // expoente negativo pode abrir fora de Q (1/x^n): ausente; acima do teto: ausência honesta
+IntervalResult RationalInterval::pow_report(long long exponent) const {
+  if (exponent < 0) return refused_result(IntervalRefusal::ExpoenteNegativo);
+  if (exponent > kPowExponentCap) return refused_result(IntervalRefusal::ExpoenteAcimaDoTeto);
   if (exponent == 0) {
     RationalInterval unit;
     unit.lower_ = Rational{1};
     unit.upper_ = Rational{1};
-    return unit;
+    return accepted_result(std::move(unit));
   }
   RationalInterval accumulator;                  // ponto 1 × n vezes
   accumulator.lower_ = Rational{1};
   accumulator.upper_ = Rational{1};
   for (long long step = 0; step < exponent; ++step) accumulator = accumulator.mul(*this);
-  return accumulator;
+  return accepted_result(std::move(accumulator));
+}
+
+std::optional<RationalInterval> RationalInterval::pow(long long exponent) const {
+  return pow_report(exponent).value;
+}
+
+IntervalResult RationalInterval::div_report(const RationalInterval& other) const {
+  if (other.contains(Rational{})) return refused_result(IntervalRefusal::ZeroNoIntervalo);
+  /* Inverso de intervalo SEM zero: x↦1/x INVERTE a ordem entre os extremos (vale nos dois sinais:
+   * [l,u] com 0∉[l,u] contíguo ⇒ [1/u, 1/l] preservando lower≤upper — medido em ambos os ramos). */
+  const auto inv_upper = canon_rat_div(Rational{1}, other.upper_);
+  const auto inv_lower = canon_rat_div(Rational{1}, other.lower_);
+  // Propaga a falha de canon_rat_div em vez de value_or(Rational{}): um
+  // reciproco ausente e recusa nomeada, nunca um zero fabricado (o unico
+  // motivo de nullopt aqui e extremo zero, ja coberto pelo gate acima).
+  if (!inv_upper || !inv_lower) return refused_result(IntervalRefusal::ZeroNoIntervalo);
+  RationalInterval reciprocal;
+  reciprocal.lower_ = min_of(*inv_upper, *inv_lower);
+  reciprocal.upper_ = max_of(*inv_upper, *inv_lower);
+  return accepted_result(mul(reciprocal));
 }
 
 std::optional<RationalInterval> RationalInterval::div(const RationalInterval& other) const {
-  if (other.contains(Rational{})) return std::nullopt;   // divisor COM zero: inválido por construção
-  /* Inverso de intervalo SEM zero: x↦1/x INVERTE a ordem entre os extremos (vale nos dois sinais:
-   * [l,u] com 0∉[l,u] contíguo ⇒ [1/u, 1/l] preservando lower≤upper — medido em ambos os ramos). */
-  RationalInterval reciprocal;
-  reciprocal.lower_ = canon_rat_div(Rational{1}, other.upper_).value_or(Rational{});
-  reciprocal.upper_ = canon_rat_div(Rational{1}, other.lower_).value_or(Rational{});
-  if (reciprocal.upper_ < reciprocal.lower_)
-    std::swap(reciprocal.lower_, reciprocal.upper_);   // guarda defensiva: ordem sempre válida
-  return std::optional<RationalInterval>(mul(reciprocal));
+  return div_report(other).value;
 }
 
-std::optional<RationalInterval> RationalInterval::sqrt() const {
+IntervalResult RationalInterval::sqrt_report() const {
   const auto root_lower = detail::exact_sqrt(lower_);
   const auto root_upper = detail::exact_sqrt(upper_);
-  if (!root_lower || !root_upper) return std::nullopt;   // √ irracional fora de Q: recusa nomeada
+  if (!root_lower || !root_upper) return refused_result(IntervalRefusal::RaizNaoPerfeita);
   RationalInterval result;
   result.lower_ = *root_lower;
   result.upper_ = *root_upper;
-  return result;
+  return accepted_result(std::move(result));
 }
+
+std::optional<RationalInterval> RationalInterval::sqrt() const { return sqrt_report().value; }
 
 bool RationalInterval::disjoint(const RationalInterval& other) const {
   // disjuntos ⟺ upper < other.lower OU other.upper < lower — duas recusas de ordem ESTRITA.
@@ -139,12 +192,18 @@ bool RationalInterval::disjoint(const RationalInterval& other) const {
 
 bool RationalInterval::overlaps(const RationalInterval& other) const { return !disjoint(other); }
 
-std::optional<RationalInterval> RationalInterval::intersection(const RationalInterval& other) const {
+IntervalResult RationalInterval::intersection_report(const RationalInterval& other) const {
   const Rational low = max_of(lower_, other.lower_);
   const Rational high = min_of(upper_, other.upper_);
-  auto intersection_value = build(low, high);
-  if (!intersection_value.has_value()) return std::nullopt;   // interseção VAZIA = ausência tipada
-  return intersection_value;
+  if (high < low) return refused_result(IntervalRefusal::InterseccaoVazia);
+  RationalInterval result;
+  result.lower_ = std::move(low);
+  result.upper_ = std::move(high);
+  return accepted_result(std::move(result));
+}
+
+std::optional<RationalInterval> RationalInterval::intersection(const RationalInterval& other) const {
+  return intersection_report(other).value;
 }
 
 bool RationalInterval::contains(const Rational& point) const {

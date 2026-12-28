@@ -66,7 +66,10 @@ namespace symmath {
 enum class FailureFamily { Numeric, Algebra, Solver, Calculus, Linalg, Engine,
                            // [DESIG-FASE1] espelho da pasta pública include/symmath/inequalities/
                            // (append-only no fim: renumerar migraria consumidores dos literais).
-                           Inequalities };
+                           Inequalities,
+                           // Sentinela append-only: contagem de familias reais (valores 0..6
+                           // estaveis). Nao eh uma familia; failure_family_name(Count) == "?".
+                           Count };
 
 /// Uma linha da matriz: quem emite, com qual FailureKind, com qual literal canônico.
 struct FailureMatrixEntry {
@@ -245,14 +248,16 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "bvp_shooting"},
     {FailureFamily::Numeric, FailureKind::InvalidArgument, "null_boundary_value", "bvp_shooting"},
 
-    // --- numeric/ode_advanced: capacidade ausente, nomeada (NotSupported) -------------------
-    {FailureFamily::Numeric, FailureKind::NotSupported, "no_event_detection_hook",
+    // --- numeric/ode_advanced: capacidade ausente, nomeada (NotProven, E-02/E-05) -----------
+    // Motivos tipados como OdeAdvancedRefusal (ode_advanced_refusal_name); kind NotProven
+    // desde a migração E-05 — capacidade ausente não é NotSupported nem InvalidArgument.
+    {FailureFamily::Numeric, FailureKind::NotProven, "no_event_detection_hook",
      "locate_ode_events"},
-    {FailureFamily::Numeric, FailureKind::NotSupported, "bvp_backend_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, "bvp_backend_not_implemented",
      "bvp_shooting"},
-    {FailureFamily::Numeric, FailureKind::NotSupported, "stiffness_measure_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, "stiffness_measure_not_implemented",
      "stiffness_diagnosis"},
-    {FailureFamily::Numeric, FailureKind::NotSupported, "state_back_substitution_not_implemented",
+    {FailureFamily::Numeric, FailureKind::NotProven, "state_back_substitution_not_implemented",
      "ode_jacobian"},
 
     // --- solver: CANAL TIPADO, sem literal (regra 4). Linhas de norma, nao de motivo. -------
@@ -628,6 +633,27 @@ SYMMATH_API const char* failure_family_name(FailureFamily family);
  * @return Entrada correspondente; nullptr quando não está na norma.
  */
 SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(const char* reason);
+
+/**
+ * @details Busca tipada por (familia, FailureKind) - a chave que os produtores
+ * realmente emitem (E-02). Como varias linhas compartilham o mesmo par
+ * (familia, kind), devolve a PRIMEIRA linha casada (mesma disciplina first-match
+ * da busca por literal); use a sobrecarga com `reason` para chave exata.
+ * @param family Familia dona do motivo.
+ * @param kind Especie de falha.
+ * @return Primeira entrada com o par (family, kind); nullptr quando nao ha linha.
+ */
+SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family, FailureKind kind);
+
+/**
+ * @details Busca tipada exata por (familia, FailureKind, literal canonico).
+ * @param family Familia dona do motivo.
+ * @param kind Especie de falha.
+ * @param reason Literal canonico procurado (nullptr casa apenas linhas de canal tipado).
+ * @return Entrada com os tres campos exatos; nullptr quando nao esta na norma.
+ */
+SYMMATH_API const FailureMatrixEntry* failure_matrix_lookup(FailureFamily family, FailureKind kind,
+                                                             const char* reason);
 
 /**
  * @details Formata a matriz inteira como texto humano, uma linha por entrada.

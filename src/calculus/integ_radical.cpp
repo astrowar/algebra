@@ -358,7 +358,7 @@ std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
 bool radical_forms_equal(const Expression& left_in, const Expression& right_in,
                          const Expression& var, CanonBudget& budget) {
   (void)var;   // prova identiana em todos os átomos: nenhuma hipótese sobre a variável é usada
-  if (left_in.is_null() || right_in.is_null() || budget.limit == 0) return false;
+  if (left_in.is_null() || right_in.is_null() || budget.limit() == 0) return false;
   // Pre-processamento (grupo 1 campanha): colapsa pares de bases proporcionais por fator
   // quadrado-perfeito antes da coleta de família; quando não se aplica, os originais seguem.
   Expression left = left_in;

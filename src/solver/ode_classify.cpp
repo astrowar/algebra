@@ -1806,6 +1806,21 @@ OdeClassificationResult classify_ode_equation(const Expression& eq, const Expres
   if (!out.ok) ode_classify_try_first_order(eq, dependent, variable, out);
   return out;
 }
+
+ClassificationDecision classify_ode_equation_decision(const Expression& eq,
+                                                       const Expression& dependent,
+                                                       const Expression& variable) {
+  // S-06 (face aditiva): traduz o resultado legado para a decisão-valor.
+  // `ok` NÃO é copiado — accepted() deriva de spec.kind, e todo detector
+  // que aceita atribui um kind concreto (17/17 sites de out.ok = true).
+  // A ordem dos detectores é a de classify_ode_equation, intacta.
+  const OdeClassificationResult legacy = classify_ode_equation(eq, dependent, variable);
+  ClassificationDecision decision;
+  decision.reason = legacy.reason;
+  decision.spec = legacy.spec;
+  decision.cond_nonzero = legacy.cond_nonzero;
+  return decision;
+}
 }  // namespace symmath
 
 

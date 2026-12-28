@@ -454,6 +454,46 @@ void test_factor_list_report_d06() {
   check(factor_list(number(0)).empty(), "D-06: factor_list(0) preserva vetor vazio");
 }
 
+// --- [T-20 §7] FactorListReport: default de sucesso + fábricas + parcial de domínio --------
+// O default antigo (NotSupported) fazia um report default-constructed fingir uma recusa
+// não implementada; agora o default é o estado de sucesso (None) e as fábricas ok/refused/
+// incomplete são o caminho canônico. Parcial de domínio (grau acima do teto) carrega o
+// motivo real como Incomplete com as entradas preservadas (factor_list delega bit-a-bit).
+void test_factor_list_report_typed_failure_t20() {
+  const FactorListReport dflt;
+  check(dflt.failure == FailureKind::None && dflt.reason == nullptr && dflt.entries.empty(),
+        "T-20: default-constructed FactorListReport é estado de sucesso (None), nunca NotSupported");
+  const FactorListReport made_ok =
+      FactorListReport::ok({{sub(X(), N(2)), 1}});
+  check(made_ok.failure == FailureKind::None && made_ok.reason == nullptr &&
+            made_ok.entries.size() == 1 && made_ok.entries[0].exponent == 1,
+        "T-20: fábrica ok() produz sucesso com entradas");
+  const FactorListReport made_refused =
+      FactorListReport::refused(FailureKind::InvalidArgument, "zero_polynomial_has_no_factors");
+  check(made_refused.entries.empty() && made_refused.failure == FailureKind::InvalidArgument &&
+            made_refused.reason != nullptr &&
+            std::string(made_refused.reason) == "zero_polynomial_has_no_factors",
+        "T-20: fábrica refused() produz recusa total sem entradas");
+  const FactorListReport made_incomplete =
+      FactorListReport::incomplete({{pow(X(), number(600)), 1}}, "degree_ceiling_exceeded");
+  check(!made_incomplete.entries.empty() && made_incomplete.failure == FailureKind::Incomplete &&
+            made_incomplete.reason != nullptr &&
+            std::string(made_incomplete.reason) == "degree_ceiling_exceeded",
+        "T-20: fábrica incomplete() preserva entradas com failure Incomplete + motivo real");
+  // Grau acima do teto via API pública: factorize_outcome => DomainLimit/Incomplete.
+  const Expression degree_case = pow(X(), number(600)) - number(1);
+  const FactorListReport report = factor_list_report(degree_case);
+  check(report.failure == FailureKind::Incomplete && report.reason != nullptr &&
+            std::string(report.reason) == "degree_ceiling_exceeded",
+        "T-20: factor_list_report(x^600-1) é Incomplete + degree_ceiling_exceeded (motivo real)");
+  const std::vector<FactorEntry> pure = factor_list(degree_case);
+  check(report.entries.size() == pure.size() && !report.entries.empty(),
+        "T-20: factor_list() delega as mesmas entradas na parcial de domínio");
+  // E o factor() puro cai na identidade fiel em vez de publicar a parcial como completa.
+  check(expr_equal(factor(degree_case), degree_case),
+        "T-20: factor(x^600-1) devolve a entrada intacta (complete == false)");
+}
+
 // Ciclo factor→expand fecha e o contrato C1 de imutabilidade vale: três rounds de consumers não
 // mutam a origem (byte-idêntica). factor_complete age de fato sobre Q.
 void test_ciclo_completo_e_pureza() {
@@ -531,11 +571,16 @@ void check_budget_golden_multiplicity_heavy() {
 // O irmão aditivo factor_report (padrão DES12-F) tem de NAMEAR toda classe de abort de varredura
 // que antes se mascarava como busca completada sobre Q. Pins rotulados [CONTRACT] por DIR-2; o
 // fallback de identidade do factor() puro em scans interrompidos segue byte-idêntico ([CONTRACT]).
+// E-01 (revalidação 28/dez/2026, algebra §5/§7): o kind agora distingue a classe —
+// corte de orçamento/teto => BudgetExhausted; parcial de domínio (grau/coeficiente)
+// => Incomplete (resultado remanescente publicado, completude não estabelecida).
+// O catch-all legado ResourceLimit não é mais usado por factor_report.
 void check_factor_report_abort_class(const Expression& input, const char* expected_reason,
-                                     const std::string& label) {
+                                     const std::string& label, FailureKind expected_kind) {
   const FrontierReport report = factor_report(input);
-  check(report.failed() && report.failure == FailureKind::ResourceLimit,
-        label + ": [CONTRACT] failure=ResourceLimit on scan interruption");
+  check(report.failed() && report.failure == expected_kind,
+        label + ": [CONTRACT] failure=" + std::string(failure_kind_name(expected_kind)) +
+            " on scan interruption");
   check(report.reason != nullptr && std::string(report.reason) == expected_reason,
         label + ": [CONTRACT] named reason == " + expected_reason);
   // Precedência D14: sob recusa só failure/reason significam — .expression ecoa a entrada recebida.
@@ -551,9 +596,11 @@ void check_factor_report_abort_class(const Expression& input, const char* expect
 void check_coefficient_wall_pins() {
   const Expression w_a09 =
       add({mul({number(Integer::from_decimal("10240000000000000000")), pow(X(), 2)}), N(-9)});
-  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09");
+  check_factor_report_abort_class(w_a09, "coefficient_outside_long_long", "SHC-195 W-A09",
+                                  FailureKind::Incomplete);
   const Expression w_a11 = expand(pow(sub(X(), N(4000000000)), number(2)));
-  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11");
+  check_factor_report_abort_class(w_a11, "coefficient_outside_long_long", "SHC-195 W-A11",
+                                  FailureKind::Incomplete);
 }
 
 // W-A13 pós-SHC-196: com enumeração interligada-lazy a raiz verdadeira x=1 é descoberta enquanto
@@ -573,13 +620,14 @@ void check_w_a13_completion_shc195() {
 // teto fecha pela parede to_dense.
 void check_cap_and_ceiling_classes_shc195_196() {
   const Expression cap_case = mul({number(1440), pow(X(), 2)}) + X() - number(720720);
-  check_factor_report_abort_class(cap_case, "root_candidate_cap_exceeded", "SHC-195 cap-craft");
+  check_factor_report_abort_class(cap_case, "root_candidate_cap_exceeded", "SHC-195 cap-craft",
+                                  FailureKind::BudgetExhausted);
   const Expression spin_case =
       mul({number(1000000000000000000LL), pow(X(), 2)}) - number(9);
   check_factor_report_abort_class(spin_case, "divisor_enumeration_over_budget",
-                                  "SHC-196 enumeration-ceiling");
+                                  "SHC-196 enumeration-ceiling", FailureKind::BudgetExhausted);
   check_factor_report_abort_class(pow(X(), number(600)) - number(1), "degree_ceiling_exceeded",
-                                  "SHC-195 degree_above_ceiling");
+                                  "SHC-195 degree_above_ceiling", FailureKind::Incomplete);
 }
 
 // Acordo de canal: fatoração ordinária reporta failure=None e a forma casa byte a byte com a API
@@ -846,7 +894,7 @@ void shc231_cross_stage_work_ceiling_contract() {
   group("shc231_cross_stage_ceiling");
   // n=14 calibrado por medição: alcança a recusa em ~6 s, enquanto n=12 completa legitimamente.
   const FrontierReport heavy = factor_report(shc231_linear_product(14)[0]);
-  check(heavy.failure == FailureKind::ResourceLimit && heavy.reason != nullptr &&
+  check(heavy.failure == FailureKind::BudgetExhausted && heavy.reason != nullptr &&
             std::string(heavy.reason) == "total_scan_work_over_budget",
         "[CONTRACT] SHC-231: a coefficient-heavy multi-stage product is stopped by the cross-stage "
         "account with the NAMED reason instead of running unbounded across stages");
@@ -889,6 +937,7 @@ static int symmath_suite_algebra_expand_factor() {
   });
   scenario("factor_terms_a04", test_factor_terms_a04);
   scenario("factor_list_report_d06", test_factor_list_report_d06);
+  scenario("factor_list_report_typed_failure_t20", test_factor_list_report_typed_failure_t20);
   scenario("ciclo_completo_e_pureza", test_ciclo_completo_e_pureza);
   scenario("alg_budget_parcial_golds", []() {
     check_budget_golden_reconstruction();

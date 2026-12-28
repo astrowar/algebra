@@ -24,7 +24,10 @@ NodePtr adopt(MutableNode node);
  * @param operand Operando a acrescentar.
  * @param context Contexto usado na mensagem de recusa.
  */
-/* Atualiza Node::depth apos insercao direta de um filho (sites que nao usam push_operand). */
+/* Builder-owned: atualiza Node::depth apos insercao direta de um filho E
+ * aplica a mesma porta de profundidade/operando-nulo de push_operand. Sites
+ * que usam push_operand nao precisam dele; remova-o ao migrar os sites de
+ * insercao direta (src/core) para push_operand. */
 void note_child_depth(MutableNode node, const Expression& child);
 
 void push_operand(const MutableNode& node, const Expression& operand,

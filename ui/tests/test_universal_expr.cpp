@@ -541,10 +541,11 @@ void pin_parity_continuity_family() {
   HT_CHECK(invoke_eval("classify_continuity_at(1/x,x,0)", &ev));
   printf("classify 1/x@0 = [%s]\n", ev.text);
   HT_CHECK(std::strcmp(ev.text, "infinite") == 0);
-  /* PIN DE HUMILDADE (I-3): sin(1/x) em 0 — laterais Bounded medidos ⇒ undetermined honesto */
+  /* sin(1/x) em 0 — laterais Bounded medidos com accum_bounds ⇒ oscillatory honesto
+   * (revalidação §3 do calculus: classificar por status Bounded medido) */
   HT_CHECK(invoke_eval("classify_continuity_at(sin(1/x),x,0)", &ev));
   printf("classify sin(1/x)@0 = [%s]\n", ev.text);
-  HT_CHECK(std::strcmp(ev.text, "undetermined") == 0);
+  HT_CHECK(std::strcmp(ev.text, "oscillatory") == 0);
   /* bordas: aridade recusa nomeada (append-only) */
   {
     const char* argv_p[1] = {"parity(x)"};

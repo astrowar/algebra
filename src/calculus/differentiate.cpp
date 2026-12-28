@@ -185,13 +185,45 @@ const char* component_block_cause_name(ComponentBlockCause cause) {
   return "unknown";
 }
 
+// §6/E-02: tabela ÚNICA de literais das recusas tipadas de differentiate (antes: free-text
+// duplicado nos dois overloads Result). O Error carrega o literal via differentiate_refusal_name.
+const char* differentiate_refusal_name(DifferentiateRefusal refusal) {
+  switch (refusal) {
+    case DifferentiateRefusal::OutsideRules: return "outside_derivation_rules";
+    case DifferentiateRefusal::FractionalOrder: return "fractional_order";
+    case DifferentiateRefusal::NegativeOrder: return "negative_order";
+    case DifferentiateRefusal::ChainUndetermined: return "derivative_chain_undetermined";
+    case DifferentiateRefusal::SignHypothesisUndeclared: return "sign_hypothesis_undeclared";
+  }
+  return "outside_derivation_rules";
+}
+
+namespace {
+// Classifica uma derivação que falhou (apply_order nullopt) em recusa tipada, na ordem
+// de especificidade: cadeia indeterminável (derivative_gap_reason) > falta de hipótese de
+// sinal (|u|, classify_component_block sob Assumptions{} — mesma régua das faces) > fora
+// das regras. Puramente diagnóstico: nunca decide valor.
+DifferentiateRefusal classify_differentiation_failure(const Expression& expression,
+                                                     const Expression& variable) {
+  if (derivative_gap_reason(expression, variable, Assumptions{}).has_value())
+    return DifferentiateRefusal::ChainUndetermined;
+  if (classify_component_block(expression, variable) == ComponentBlockCause::SignHypothesisUndeclared)
+    return DifferentiateRefusal::SignHypothesisUndeclared;
+  return DifferentiateRefusal::OutsideRules;
+}
+Error refusal_error(FailureKind kind, DifferentiateRefusal refusal) {
+  return Error{kind, differentiate_refusal_name(refusal)};
+}
+}  // namespace
+
 Result<Expression> differentiate(const Expression& expression, const Expression& variable,
                                  long long order) {
   if (order < 0)
-    return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
+    return refusal_error(FailureKind::InvalidArgument, DifferentiateRefusal::NegativeOrder);
   const auto result = apply_order(expression, variable, order, Assumptions{});
   if (!result)
-    return Error{FailureKind::NotSupported, "differentiate: fora das regras de derivação"};
+    return refusal_error(FailureKind::NotSupported,
+                         classify_differentiation_failure(expression, variable));
   return *result;
 }
 
@@ -202,13 +234,13 @@ Result<Expression> differentiate(const Expression& expression, std::initializer_
   for (const DiffVar& entry : variables) {
     const auto order = integral_order(entry.order);
     if (!order)
-      return Error{FailureKind::NotSupported,
-                   "differentiate: ordem fracionária/simbólica/fora-do-intervalo"};
+      return refusal_error(FailureKind::NotSupported, DifferentiateRefusal::FractionalOrder);
     if (*order < 0)
-      return Error{FailureKind::InvalidArgument, "differentiate: ordem negativa — use integrate()"};
+      return refusal_error(FailureKind::InvalidArgument, DifferentiateRefusal::NegativeOrder);
     auto next = apply_order(current, entry.variable, *order, Assumptions{});
     if (!next)
-      return Error{FailureKind::NotSupported, "differentiate: fora das regras de derivação"};
+      return refusal_error(FailureKind::NotSupported,
+                           classify_differentiation_failure(current, entry.variable));
     current = *next;
   }
   return current;

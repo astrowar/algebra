@@ -268,6 +268,46 @@ void test_verify_reflexividade_e_recusas() {
         "motivos de verify normatizados na matriz (family inequalities)");
 }
 
+// §1 B (E-02): recusa de witness tipada — `refusal` é a fonte, `reason` a
+// projeção byte-idêntica; kind usa os FailureKind novos onde a ausência é
+// parcial/não-prova (Incomplete/NotProven), nunca NotSupported genérico.
+void test_relation_witness_refusal_typed() {
+  check(std::string(relation_witness_refusal_name(RelationWitnessRefusal::None)) == "none" &&
+            relation_witness_refusal_kind(RelationWitnessRefusal::None) == FailureKind::None,
+        "§1B: None => 'none'/None");
+  check(std::string(relation_witness_refusal_name(RelationWitnessRefusal::RelationExpected)) == "relation_expected" &&
+            relation_witness_refusal_kind(RelationWitnessRefusal::RelationExpected) == FailureKind::InvalidArgument &&
+            std::string(relation_witness_refusal_name(RelationWitnessRefusal::BindingIncomplete)) == "binding_incomplete" &&
+            relation_witness_refusal_kind(RelationWitnessRefusal::BindingIncomplete) == FailureKind::InvalidArgument,
+        "§1B: entrada/ligação malformadas => InvalidArgument");
+  check(std::string(relation_witness_refusal_name(RelationWitnessRefusal::WithinMachineTolerance)) == "comparison_within_machine_tolerance" &&
+            relation_witness_refusal_kind(RelationWitnessRefusal::WithinMachineTolerance) == FailureKind::Incomplete &&
+            std::string(relation_witness_refusal_name(RelationWitnessRefusal::OrderingNotDecidable)) == "ordering_not_decidable" &&
+            relation_witness_refusal_kind(RelationWitnessRefusal::OrderingNotDecidable) == FailureKind::NotProven,
+        "§1B: tolerância => Incomplete; ordem indecidível => NotProven (não NotSupported)");
+  check(std::string(relation_witness_refusal_name(static_cast<RelationWitnessRefusal>(99))) == "unclassified_relation_witness_refusal" &&
+            relation_witness_refusal_kind(static_cast<RelationWitnessRefusal>(99)) == FailureKind::NotSupported,
+        "§1B: valor fora do enumerador => nome honesto + NotSupported");
+  RelationWitness nao_relacao = verify_relation(X(), {});
+  check(nao_relacao.refusal == RelationWitnessRefusal::RelationExpected &&
+            std::string(nao_relacao.reason) == relation_witness_refusal_name(nao_relacao.refusal),
+        "§1B: verify_relation carrega refusal tipado + reason como projeção");
+  RelationWitness indecidivel = verify_relation(cond_greater(K(), Y()), {});
+  check(indecidivel.refusal == RelationWitnessRefusal::OrderingNotDecidable &&
+            relation_witness_refusal_kind(indecidivel.refusal) == FailureKind::NotProven,
+        "§1B: ordem indecidível => refusal OrderingNotDecidable/NotProven");
+  const std::vector<Replacement> invalida{Replacement{K(), Expression()}};
+  RelationWitness ligacao = verify_relation(cond_greater(K(), N(0)), invalida);
+  check(ligacao.refusal == RelationWitnessRefusal::BindingIncomplete,
+        "§1B: ligação incompleta => refusal BindingIncomplete");
+  RelationWitness tol = verify_relation(cond_greater(approximate(Numeric{1.0}),
+                                                    approximate(Numeric{1.0000000000001})), {});
+  check(tol.verdict == RelationVerdict::Undecided &&
+            tol.refusal == RelationWitnessRefusal::WithinMachineTolerance &&
+            std::string(tol.reason) == "comparison_within_machine_tolerance",
+        "§1B: diferença abaixo da tolerância => WithinMachineTolerance");
+}
+
 // --- Grupo 4: regras com condições publicadas (§3/§4/§5) ------------------------------------
 
 void test_transitividade() {
@@ -1109,6 +1149,54 @@ void test_sign_of_prove_complete() {
         "L-INEQ sign_of completo: sin/cos de argumento afim em (0,1) => Positive");
   check(sign_of(complex_number(N(1), N(1))) == Sign::Unknown,
         "L-INEQ sign_of completo: guarda contains_complex preservada (Complex => Unknown)");
+}
+
+// §1 A (T-24): SignVerdict separa o que bare-Sign colapsava em Unknown —
+// orçamento, singularidade, complexo e sem-prova — e `sign_of` continua a
+// projeção `.sign` (comportamento das camadas preservado).
+void test_sign_verdict_gates() {
+  const Expression x = X(), y = Y();
+  check(sign_of_verdict(N(5)).sign == Sign::Positive &&
+            sign_of_verdict(N(5)).failure == FailureKind::None && sign_of_verdict(N(5)).decided() &&
+            sign_of_verdict(constant("pi")).sign == Sign::Positive &&
+            sign_of_verdict(constant("pi")).gate == SignGate::Structural,
+        "§1A: positivo decidido sem failure; constante pi => Structural");
+  check(sign_of_verdict(x, Assumptions{positive(x)}).sign == Sign::Positive &&
+            sign_of_verdict(x, Assumptions{positive(x)}).gate == SignGate::Hypothesis,
+        "§1A: hipótese => gate Hypothesis");
+  check(sign_of_verdict(x).sign == Sign::Unknown &&
+            sign_of_verdict(x).failure == FailureKind::NotProven &&
+            sign_of_verdict(x).gate == SignGate::Undecided && !sign_of_verdict(x).decided(),
+        "§1A: símbolo sem hipótese => Unknown/NotProven/Undecided");
+  check(sign_of_verdict(make_pow(N(0), N(0))).sign == Sign::Unknown &&
+            sign_of_verdict(make_pow(N(0), N(0))).failure == FailureKind::SingularityEncountered &&
+            sign_of_verdict(make_pow(N(0), N(0))).gate == SignGate::Singularity,
+        "§1A: 0^0 => Unknown/Singularity (DEC-13: nunca dobrado para 1)");
+  check(sign_of_verdict(make_pow(N(0), N(-1))).sign == Sign::Unknown &&
+            sign_of_verdict(make_pow(N(0), N(-1))).failure == FailureKind::SingularityEncountered,
+        "§1A: 0^(-1) => Unknown/Singularity (pólo, não sinal herdado)");
+  check(sign_of_verdict(make_pow(x, N(65))).sign == Sign::Unknown &&
+            sign_of_verdict(make_pow(x, N(65))).failure == FailureKind::BudgetExhausted &&
+            sign_of_verdict(make_pow(x, N(65))).budget_exhausted() &&
+            sign_of_verdict(make_pow(x, N(65))).gate == SignGate::Budget,
+        "§1A: expoente 65 acima do budget (64) => BudgetExhausted, não Unknown genérico");
+  check(sign_of_verdict(complex_number(N(1), N(1))).gate == SignGate::ComplexOperand,
+        "§1A: Complex => gate ComplexOperand");
+  check(sign_of_verdict(make_pow(x, N(0))).sign == Sign::Positive &&
+            sign_of_verdict(make_pow(N(0), rational(1, 2))).sign == Sign::NonNegative,
+        "§1A: x^0 => Positive e 0^(1/2) => NonNegative preservados");
+  // Tabelas 7x7 via formas estruturais: x^2 e y^2 são NonNegative; -y^2 é
+  // NonPositive; fraco x fraco mantém o lado fraco (nunca estricteza).
+  check(sign_of(make_mul({pow(x, 2LL), pow(y, 2LL)})) == Sign::NonNegative &&
+            sign_of(make_mul({pow(x, 2LL), make_mul({N(-1), pow(y, 2LL)})})) == Sign::NonPositive &&
+            sign_of(make_add({pow(x, 2LL), pow(y, 2LL)})) == Sign::NonNegative,
+        "§1A: tabelas de produto/soma (fraco x fraco => fraco, paridade)");
+  // Projeção: sign_of == sign_of_verdict().sign em amostra representativa.
+  check(sign_of(pow(x, 2LL)) == sign_of_verdict(pow(x, 2LL)).sign &&
+            sign_of(make_pow(N(0), N(0))) == sign_of_verdict(make_pow(N(0), N(0))).sign &&
+            sign_of(x) == sign_of_verdict(x).sign &&
+            sign_of(make_add({pow(x, 2LL), N(1)})) == sign_of_verdict(make_add({pow(x, 2LL), N(1)})).sign,
+        "§1A: sign_of é projeção .sign de sign_of_verdict");
 }
 
 // L-INEQ residual (general SOS): Gram-matrix completion for univariate
@@ -4501,6 +4589,7 @@ static int symmath_suite_inequalities() {
   test_verify_sextos_ancora_sin_pi_seis();
   test_verify_camada_double_rotulada();
   test_verify_reflexividade_e_recusas();
+  test_relation_witness_refusal_typed();
   test_transitividade();
   test_aditiva_sem_condicao_de_sinal();
   test_multiplicativa_inverte_so_com_sinal();
@@ -4520,6 +4609,7 @@ static int symmath_suite_inequalities() {
   test_decide_strict_inequality_system();
   test_sos_and_prove_wiring();
   test_sign_of_prove_complete();
+  test_sign_verdict_gates();
   test_gram_sos_univariate_degree_le_6();
   test_gram_sos_bivariate_degree_le_4();
   test_gram_sos_univariate_degree_le_8();

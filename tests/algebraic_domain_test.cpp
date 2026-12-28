@@ -73,6 +73,30 @@ void scenario_ida_e_volta_ast() {
         "[F4] to_expression() volta à AST na forma radical canônica idêntica à entrada");
 }
 
+void scenario_identidade_vs_testemunho() {
+  // T-13: identidade é o polinômio mínimo; o testemunho é só a prova de
+  // isolamento. 4^(1/4) defla para o mesmo mínimo de √2 — equals é true
+  // por identidade, e same_witness é a pergunta separada (intervalos).
+  const auto sqrt2_w = algebraic_from_expression(sqrt2()).value;
+  const auto fourth_w = algebraic_from_expression(fourth_of_4()).value;
+  check(sqrt2_w && fourth_w, "[T-13] premissa: √2 e 4^(1/4) reconhecidos");
+  if (!sqrt2_w || !fourth_w) return;
+  check(sqrt2_w->equals(*fourth_w),
+        "[T-13] equals decide pelo mínimo: 4^(1/4) e √2 são o MESMO número");
+  check(sqrt2_w->same_witness(*fourth_w),
+        "[T-13] construção determinística: testemunhos também coincidem aqui");
+  check(sqrt2_w->witness().lower == sqrt2_w->lower() &&
+            sqrt2_w->witness().upper == sqrt2_w->upper() &&
+            sqrt2_w->witness().depth == 80u,
+        "[T-13] witness() expõe o intervalo da profundidade fixa (80)");
+  check(sqrt2_w->witness().equals(sqrt2_w->witness()),
+        "[T-13] igualdade de intervalo é só extremos (depth é proveniência)");
+  const auto sqrt3_w = algebraic_from_expression(
+      make_pow(rational(3, 1), rational(1, 2))).value;
+  check(sqrt3_w && !sqrt2_w->equals(*sqrt3_w) && !sqrt2_w->same_witness(*sqrt3_w),
+        "[T-13] √2 ≠ √3: nem identidade nem testemunho coincidem");
+}
+
 void scenario_ordem_total() {
   // [F4/follow-up] Ordenação TOTAL entre algébricos distintos, SEM epsilon: disjuntos decidem na
   // hora; sobrepostos refinam por bisseção exata. √2≈1.414 < ∛5≈1.710 e < √3≈1.732.
@@ -121,6 +145,7 @@ static int symmath_suite_algebraic_domain() {
   scenario("recusas_nomeadas", scenario_recusas_nomeadas);
   scenario("ida_e_volta_ast", scenario_ida_e_volta_ast);
   scenario("ordem_total", scenario_ordem_total);
+  scenario("identidade_vs_testemunho", scenario_identidade_vs_testemunho);
   return report("algebraic-domain valida o domínio F4");
 }
 

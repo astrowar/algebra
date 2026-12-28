@@ -112,7 +112,13 @@ enum class Operation {
   HasResidualTerm,
   SeriesExpansion,
   EvaluateNumeric,
-  Transform
+  Transform,
+  // Sentinela append-only (nunca uma operação real): conta os enumeradores
+  // reais do catálogo para que a tabela em src/engine/status.cpp derive o
+  // tamanho do enum em vez de um literal 95 à mão. Não aparece em
+  // `declared_operations()` e `operation_name()`/`operation_is_stub()` a
+  // recusam como valor não registrado.
+  OperationCount
 };
 
 /**
@@ -141,7 +147,8 @@ SYMMATH_API const char* operation_name(Operation operation);  // diagnostico / r
 /**
  * @details Indica se uma operação do catálogo é um stub sem implementação matemática.
  * @param operation Operação consultada.
- * @return true somente para operações medidas sem resolução real.
+ * @return true somente para operações medidas sem resolução real; valor fora do registro
+ * (incluindo a sentinela `OperationCount`) falha fechado como stub, nunca como implementado.
  */
 SYMMATH_API bool operation_is_stub(Operation operation);
 

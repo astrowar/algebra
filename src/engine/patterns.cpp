@@ -46,8 +46,10 @@
 #include "symmath/engine/patterns.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -743,8 +745,11 @@ bool match_with_flat_fallback(const Expression& expression, const Pattern& patte
 // --- Correspondência --------------------------------------------------------
 
 void MatchResult::bind(Identifier name, Expression value) {
+  // E-03: apenas anexa a ligação. `matched_` é invariante de construção de
+  // `made_from` (e do construtor padrão), nunca efeito colateral deste
+  // método — um MatchResult recém-construído com ligações mas sem made_from
+  // não pode passar a "casar" por ter recebido uma ligação.
   bindings_.emplace_back(std::move(name), std::move(value));
-  matched_ = true;
 }
 
 bool MatchResult::has(const Identifier& name) const {
@@ -840,15 +845,27 @@ namespace {
  * (forma idêntica estabiliza; ciclo genuíno esgota o teto de iterações,
  * como já fazia na rota estrutural).
  */
-std::optional<Expression> first_rewrite(const Expression& node,
-                                        const std::vector<RewriteRule>& rules) {
+FirstRewriteAttempt first_rewrite_attempt_core(const Expression& node,
+                                               const std::vector<RewriteRule>& rules) {
+  FirstRewriteAttempt attempt;
   for (const RewriteRule& rule : rules) {
     MatchResult found = match_with_bindings(node, rule.left);
     if (!found.matched() || !rule.right) continue;
     const Expression produced = rule.right(found);
-    if (!produced.is_null()) return produced;
+    if (!produced.is_null()) {
+      attempt.value = produced;
+      return attempt;
+    }
+    // E-03: RHS nulo é recusa NOMEADA, não salto silencioso — o id da regra
+    // vai para `skipped_null_rhs` e a próxima regra é tentada, como antes.
+    attempt.skipped_null_rhs.push_back(rule.id);
   }
-  return std::nullopt;
+  return attempt;
+}
+
+std::optional<Expression> first_rewrite(const Expression& node,
+                                        const std::vector<RewriteRule>& rules) {
+  return first_rewrite_attempt_core(node, rules).value;
 }
 
 /**
@@ -873,29 +890,62 @@ Expression rewrite_pass(const Expression& root, const std::vector<RewriteRule>& 
  * @return Forma estabilizada.
  * @note Estouro de teto de iteração, nós ou memória é rejeição de overflow, pois a entrada é válida e o orçamento é o que estoura.
  */
+// Altura da subárvore (folha = 1), da leitura O(1) mantida em Node::depth.
+std::size_t expression_depth(const Expression& form) {
+  return form.node() ? form.node()->depth : 0;
+}
+
+Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
+                             const LevelSpec& levels, const ResourceLimits& limits);
+
 Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
                              const LevelSpec& levels) {
-  const ResourceLimits limits = default_limits();
+  // Face legada: resolve o fallback global UMA vez, na entrada.
+  return rewrite_to_stable(root, rules, levels, default_limits());
+}
+
+Expression rewrite_to_stable(const Expression& root, const std::vector<RewriteRule>& rules,
+                             const LevelSpec& levels, const ResourceLimits& limits) {
   // Núcleo de ponto fixo compartilhado com composition::fixed_point_core (internal/iterate.hpp).
   // Ordem preservada: orçamento pré-passo (footprint × fator de segurança), ponto fixo, teto
   // ABSOLUTO de nós ANTES de adotar (F2/qa-s152: qualquer forma intermediária que difira e
   // exceda max_nodes dispara, mesmo nunca-crescente). Sem detecção de ciclo nem cobrança de
   // memória na adoção — esta rota nunca teve os dois (política da face, não do núcleo).
+  // S-10: o orçamento pré-passo agora é `limits.check(...)` — `recursion_depth`
+  // e `time_budget` passam a ser lidos (antes declarados e mortos), com o
+  // primeiro teto violado nomeado na recusa.
+  const auto started = std::chrono::steady_clock::now();
+  LimitExceeded pre_step_exceeded = LimitExceeded::None;
+  long long pre_step_calls = 0;
   const auto result = internal::iterate_until_stable(
       root, limits.iterations,
       [&](const Expression& current) { return rewrite_pass(current, rules, levels); },
-      [&](const Expression& current) { return limits.exceeds_memory_estimate(estimate_footprint(current)); },
+      [&](const Expression& current) {
+        ++pre_step_calls;
+        const LimitExceeded exceeded = limits.check(
+            expression_depth(current), pre_step_calls - 1, count_nodes(current),
+            estimate_footprint(current), std::chrono::steady_clock::now() - started);
+        if (exceeded != LimitExceeded::None) {
+          pre_step_exceeded = exceeded;
+          return true;
+        }
+        return false;
+      },
       [&](const Expression& next) { return limits.exceeds(count_nodes(next)); },
       [](const Expression&) { return false; },
       /*detect_cycles=*/false, /*null_is_failure=*/false);
   switch (result.status) {
     case internal::IterateStatus::FixedPoint:
       return result.value;
-    case internal::IterateStatus::PreStepBudget:
-      reject_overflow("replace_all/replace_at_levels: memory_budget_exceeded — estimativa de"
-                      " footprint x fator de seguranca excedeu o orcamento de memoria de"
-                      " ResourceLimits antes da alocacao da pasada");
+    case internal::IterateStatus::PreStepBudget: {
+      // `pre_step_exceeded` nomeia o teto (memória, profundidade, iterações ou
+      // tempo); `c_str()` vive até a chamada — reject_overflow não retorna.
+      const std::string context =
+          std::string("replace_all/replace_at_levels: ") + limit_exceeded_name(pre_step_exceeded) +
+          " — teto de ResourceLimits excedido antes da alocacao da pasada";
+      reject_overflow(context.c_str());
       break;
+    }
     case internal::IterateStatus::NodeCeiling:
       reject_overflow("replace_all/replace_at_levels: node_ceiling_exceeded — teto de nos de"
                       " ResourceLimits excedido por forma intermediaria (o canal-geral rewrite()"
@@ -944,6 +994,17 @@ std::vector<RewriteRule> collect(const std::initializer_list<RewriteRule>& rules
 
 Expression replace_all(const Expression& expression, const std::initializer_list<RewriteRule>& rules) {
   return rewrite_to_stable(expression, collect(rules), LevelSpec{-1, true});
+}
+
+Expression replace_all(const Expression& expression,
+                       const std::initializer_list<RewriteRule>& rules,
+                       const ResourceLimits& limits) {
+  return rewrite_to_stable(expression, collect(rules), LevelSpec{-1, true}, limits);
+}
+
+FirstRewriteAttempt first_rewrite_attempt(
+    const Expression& expression, const std::initializer_list<RewriteRule>& rules) {
+  return first_rewrite_attempt_core(expression, std::vector<RewriteRule>(rules));
 }
 
 namespace {
@@ -1009,6 +1070,12 @@ Result<Expression> replace_part(const Expression& expression, const Index& index
 Expression replace_at_levels(const Expression& expression,
                              const std::initializer_list<RewriteRule>& rules, LevelSpec levels) {
   return rewrite_to_stable(expression, collect(rules), levels);
+}
+
+Expression replace_at_levels(const Expression& expression,
+                             const std::initializer_list<RewriteRule>& rules, LevelSpec levels,
+                             const ResourceLimits& limits) {
+  return rewrite_to_stable(expression, collect(rules), levels, limits);
 }
 
 Expression apply_at_levels(const Expression& function_term, const Expression& expression,

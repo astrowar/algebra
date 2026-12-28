@@ -4,7 +4,7 @@
 //
 // O QUE ESTE ARQUIVO PROTEGE (duas metades distintas, propositalmente no mesmo binário):
 //   A) RECUSA NAMENADA — cada face nova tem que recusar pelo canal certo: entrada malformada vira
-//      `InvalidArgument` com motivo próprio, entrada bem-formada vira `NotSupported` com o literal de
+//      `InvalidArgument` com motivo próprio, entrada bem-formada vira `NotProven` (E-05) com o literal de
 //      `ode_advanced_absence_reason`. Se alguém trocar um canal pelo outro, ou publicar valor antes de
 //      existir corpo, os pinos abaixo quebram. Isso é o DIR-3 ("não conseguiu ≠ resultado correto")
 //      aplicado à fronteira de EDO.
@@ -130,8 +130,9 @@ void test_motivos_distintos_e_nomes() {
 void test_eventos_bem_formados_recusam_por_capacidade() {
   const OdeEvent cross{custom_function(X().symbol_identity(), {X()})};   // g = x; cruzamento em x = 0
   const OdeEventsOutcome out = locate_ode_events(scalar_decay(), OdeRange{number(0), number(7)}, {cross});
-  check(out.failure == FailureKind::NotSupported,
-        "evento bem-formado recusa por capacidade: FailureKind::NotSupported (nao InvalidArgument)");
+  check(out.failure == FailureKind::NotProven &&
+            out.refusal == OdeAdvancedRefusal::EventDetectionNotImplemented,
+        "evento bem-formado recusa por capacidade: FailureKind::NotProven + refusal tipado (nao InvalidArgument)");
   check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::Events)),
         "evento bem-formado carrega o motivo canonico da face de eventos");
   check(out.crossings.empty() && !out.resolved(),
@@ -163,7 +164,9 @@ void test_eventos_direcoes_validas_passam_o_gate() {
   const OdeEvent subindo{custom_function(Y().symbol_identity(), {X()}), +1};
   const OdeEventsOutcome a = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, {descendo});
   const OdeEventsOutcome b = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, {subindo});
-  check(a.failure == FailureKind::NotSupported && b.failure == FailureKind::NotSupported,
+  check(a.failure == FailureKind::NotProven && b.failure == FailureKind::NotProven &&
+            a.refusal == OdeAdvancedRefusal::EventDetectionNotImplemented &&
+            b.refusal == OdeAdvancedRefusal::EventDetectionNotImplemented,
         "direcoes -1 e +1 atravessam a validacao e caem na mesma ausencia nomeada de capacidade");
 }
 
@@ -199,8 +202,9 @@ BvpProblem bvp_formado() {   // y'' + y = 0 como par canonico, y(0)=0, y(1)=1 �
 
 void test_contorno_bem_posto_recusa_por_backend() {
   const ShootingOutcome out = bvp_shooting(bvp_formado());
-  check(out.failure == FailureKind::NotSupported,
-        "BVP bem-posto recusa por backend ausente: FailureKind::NotSupported (SOLV-F4b sem corpo)");
+  check(out.failure == FailureKind::NotProven &&
+            out.refusal == OdeAdvancedRefusal::BvpBackendNotImplemented,
+        "BVP bem-posto recusa por backend ausente: FailureKind::NotProven + refusal tipado (SOLV-F4b sem corpo)");
   check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::BoundaryValue)),
         "BVP bem-posto carrega o motivo canonico da face de contorno");
   check(!out.integrated && out.residual.has_value() == false,
@@ -245,8 +249,9 @@ void test_contorno_portas_de_validacao() {
 // `stiff_declared=false`: ausencia declarada, nao zeros plausiveis nem bool achista.
 void test_rigidez_nao_declara_sem_medicao() {
   const StiffnessDiagnosis out = stiffness_diagnosis(rotation_system(), OdeRange{number(0), number(1)});
-  check(out.failure == FailureKind::NotSupported,
-        "rigidez recusa por capacidade: FailureKind::NotSupported (EDO-005 HOLD sob prioridade-TAMANHO)");
+  check(out.failure == FailureKind::NotProven &&
+            out.refusal == OdeAdvancedRefusal::StiffnessMeasureNotImplemented,
+        "rigidez recusa por capacidade: FailureKind::NotProven + refusal tipado (EDO-005 HOLD sob prioridade-TAMANHO)");
   check(same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::StiffnessDiagnosis)),
         "rigidez carrega o motivo canonico da face de stiffness");
   check(out.fastest_scale.has_value() == false && out.slowest_scale.has_value() == false &&
@@ -283,7 +288,8 @@ void test_jacobiana_declara_tamanho_mas_publica_nada() {
   check(out.components == 2, "jacobiana declara o tamanho de estado lido do sistema (2 componentes)");
   check(out.rows.empty() && !out.complete(),
         "zero linhas publicadas e complete()==false — nada foi diferenciado");
-  check(out.failure == FailureKind::NotSupported &&
+  check(out.failure == FailureKind::NotProven &&
+            out.refusal == OdeAdvancedRefusal::JacobianNotImplemented &&
             same_reason(out.reason, ode_advanced_absence_reason(OdeAdvancedFace::AutomaticJacobian)),
         "jacobiana recusa por capacidade ausente com o motivo canonico da face (ROAD-012)");
   check(out.status == NumericStatus::NotConverged, "status permanece ausencia explicita (NotConverged)");
@@ -1256,11 +1262,11 @@ void test_base_bvp_condition_component_0_based() {
   check(BvpCondition{}.component == 0,
         "BvpCondition default: component == 0 (primeiro unknown, base 0)");
   const BvpProblem base = bvp_formado();   // rotation_system(): 2 unknowns; component 0
-  check(bvp_shooting(base).failure == FailureKind::NotSupported,
+  check(bvp_shooting(base).failure == FailureKind::NotProven,
         "BvpCondition::component=0 atravessa a validacao (unknowns[0]) e cai em backend ausente");
   BvpProblem ultimo = bvp_formado();
   ultimo.conditions[0].component = 1;   // unknowns.size() - 1
-  check(bvp_shooting(ultimo).failure == FailureKind::NotSupported,
+  check(bvp_shooting(ultimo).failure == FailureKind::NotProven,
         "BvpCondition::component=1 (unknowns.size()-1, ultimo unknown) atravessa a validacao");
   BvpProblem fora = bvp_formado();
   fora.conditions[0].component = 2;   // unknowns.size()
@@ -1287,8 +1293,51 @@ void test_base_ode_crossing_event_index_0_based() {
             eventos[1].direction == -1,
         "event_index 0 indexa eventos[0] (o primeiro da lista) na indexacao C++ usual");
   const OdeEventsOutcome out = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, eventos);
-  check(out.failure == FailureKind::NotSupported && out.crossings.empty(),
+  check(out.failure == FailureKind::NotProven && out.crossings.empty(),
         "locate_ode_events sem corpo nao fabrica cruzamento: nenhum event_index publicado para reinterpretar");
+}
+
+// E-02: recusa TIPADA (OdeAdvancedRefusal) em todas as faces — `refusal` carrega o valor,
+// `reason` é só o diagnóstico derivado, e o FailureKind vem da tabela única. Nomes preservam
+// os literais históricos; capacidade = NotProven (E-05), entrada = InvalidArgument.
+void test_recusas_tipadas_e02() {
+  check(std::string(ode_advanced_refusal_name(OdeAdvancedRefusal::SystemWithoutUnknowns)) ==
+            "system_without_unknowns" &&
+            ode_advanced_refusal_failure_kind(OdeAdvancedRefusal::SystemWithoutUnknowns) ==
+                FailureKind::InvalidArgument &&
+            std::string(ode_advanced_refusal_name(OdeAdvancedRefusal::EmptyEventList)) ==
+                "empty_event_list" &&
+            std::string(ode_advanced_refusal_name(OdeAdvancedRefusal::JacobianNotImplemented)) ==
+                "state_back_substitution_not_implemented" &&
+            ode_advanced_refusal_failure_kind(OdeAdvancedRefusal::JacobianNotImplemented) ==
+                FailureKind::NotProven,
+        "[E-02] nome/kind: entrada -> InvalidArgument, capacidade -> NotProven, literais preservados");
+  check(std::string(ode_advanced_refusal_name(static_cast<OdeAdvancedRefusal>(99))) == "?" &&
+            ode_advanced_refusal_failure_kind(static_cast<OdeAdvancedRefusal>(99)) ==
+                FailureKind::InvalidArgument,
+        "[E-02] refusal fora de faixa: nome '?' e kind defensivo InvalidArgument");
+  const OdeEventsOutcome vazio = locate_ode_events(scalar_decay(), OdeRange{number(0), number(1)}, {});
+  check(vazio.refusal == OdeAdvancedRefusal::EmptyEventList &&
+            std::string(vazio.reason) ==
+                std::string(ode_advanced_refusal_name(OdeAdvancedRefusal::EmptyEventList)),
+        "[E-02] lista vazia: refusal tipado EmptyEventList e reason derivado");
+  const OdeEventsOutcome bem_formado =
+      locate_ode_events(scalar_decay(), OdeRange{number(0), number(7)},
+                        std::vector<OdeEvent>{OdeEvent{custom_function(X().symbol_identity(), {X()})}});
+  check(bem_formado.refusal == OdeAdvancedRefusal::EventDetectionNotImplemented &&
+            std::string(bem_formado.reason) ==
+                std::string(ode_advanced_absence_reason(OdeAdvancedFace::Events)),
+        "[E-02] capacidade de eventos: refusal tipado e reason == literal canonico da face");
+  BvpProblem sem_cond = bvp_formado();
+  sem_cond.conditions.clear();
+  check(bvp_shooting(sem_cond).refusal == OdeAdvancedRefusal::MissingBoundaryConditions,
+        "[E-02] BVP sem condicoes: refusal MissingBoundaryConditions");
+  check(stiffness_diagnosis(OdeSystem{}, OdeRange{number(0), number(1)}).refusal ==
+            OdeAdvancedRefusal::SystemWithoutUnknowns &&
+            ode_jacobian(OdeSystem{}).refusal == OdeAdvancedRefusal::SystemWithoutUnknowns,
+        "[E-02] sistema vazio: refusal SystemWithoutUnknowns em rigidez e jacobiana");
+  check(!OdeEventsOutcome{}.refusal.has_value() && OdeEventsOutcome{}.failure == FailureKind::NotProven,
+        "[E-02/E-05] default do outcome: NotProven sem refusal alegado (nada inventado)");
 }
 
 }  // namespace
@@ -1343,6 +1392,7 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("base_interpolate_component_0_based", test_base_interpolate_component_0_based);
   scenario("base_bvp_condition_component_0_based", test_base_bvp_condition_component_0_based);
   scenario("base_ode_crossing_event_index_0_based", test_base_ode_crossing_event_index_0_based);
+  scenario("recusas_tipadas_e02", test_recusas_tipadas_e02);
   return report("contrato da face avancada de EDO valido");
 }
 

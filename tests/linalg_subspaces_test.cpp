@@ -284,6 +284,55 @@ void test_square_face_unchanged() {
         "[LIN-RECT] pin: [[1,1],[1,1]]*x=(1,2) Inconsistent em linear_solve");
 }
 
+void test_s11_typed_refusals_and_options() {
+  group("s11_refusais_tipadas");
+  const Matrix singular = mat_of({{1, 1}, {2, 2}});
+  // Singularidade PROVADA (coluna zero após pivoteamento): SingularityEncountered +
+  // status Singular — nunca InvalidArgument (S-11, §6 revalidação).
+  const LUFactors sing = lu_factor(singular);
+  check(sing.failed() && sing.failure == FailureKind::SingularityEncountered &&
+            sing.status == FactorizationStatus::Singular &&
+            std::string(factorization_status_name(sing.status)) == "singular",
+        "[S-11] lu_factor singular: SingularityEncountered + status Singular");
+  // lu_solve propaga a recusa tipada da fatoração (não o default NotSupported).
+  const LinearSolution via_lu = lu_solve(sing, vec_of({1, 2}));
+  check(via_lu.failed() && via_lu.failure == FailureKind::SingularityEncountered,
+        "[S-11] lu_solve propaga SingularityEncountered da fatoração recusada");
+  // Fatoração vazia (sem prova): NotProven, não NotSupported.
+  check(lu_solve(LUFactors{}, vec_of({1, 2})).failure == FailureKind::NotProven,
+        "[S-11] lu_solve(LUFactors{}): NotProven (fatoração incompleta)");
+  // Fatoração bem-sucedida carrega status Factored.
+  check(lu_factor(mat_of({{2, 1}, {1, 3}})).status == FactorizationStatus::Factored,
+        "[S-11] lu_factor invertível: status Factored");
+  // Determinante singular é PROVA: failure None com valor 0.
+  const DetResult det_sing = determinant(singular);
+  check(!det_sing.failed() && det_sing.value == number(0),
+        "[S-11] determinant singular == 0 com failure None (prova, não recusa)");
+  // options.limits é lido: max_nodes abaixo da contagem de entradas => BudgetExhausted.
+  LinalgOptions tight;
+  tight.limits.max_nodes = 1;
+  check(determinant(mat_of({{2, 1}, {1, 3}}), tight).failure == FailureKind::BudgetExhausted,
+        "[S-11] determinant com max_nodes=1: BudgetExhausted");
+  check(row_reduce(mat_of({{2, 1}, {1, 3}}), tight).failure == FailureKind::BudgetExhausted,
+        "[S-11] row_reduce com max_nodes=1: BudgetExhausted");
+  // zero_test injetado é lido: teste invertido contradiz a prova exata de
+  // literais => NotProven (nunca substituído silenciosamente).
+  LinalgOptions inverted;
+  inverted.zero_test = [](const Expression& e) {
+    const auto rational = e.try_rational();
+    if (!rational) return ZeroKind::Unknown;
+    return rational->is_zero() ? ZeroKind::NonZero : ZeroKind::Zero;
+  };
+  check(linear_solve(mat_of({{1, 0}, {0, 1}}), vec_of({1, 2}), inverted).failure ==
+            FailureKind::NotProven,
+        "[S-11] zero_test invertido: linear_solve => NotProven");
+  check(lu_factor(mat_of({{1, 0}, {0, 1}}), inverted).failure == FailureKind::NotProven,
+        "[S-11] zero_test invertido: lu_factor => NotProven");
+  // O default continua intacto: mesmo sistema com options default resolve.
+  check(!linear_solve(mat_of({{1, 0}, {0, 1}}), vec_of({1, 2})).failed(),
+        "[S-11] default options: identidade resolve normalmente");
+}
+
 }  // namespace
 
 int symmath_suite_linalg_subspaces() {
@@ -295,6 +344,7 @@ int symmath_suite_linalg_subspaces() {
   scenario("lin_rect_sobredeterminado", test_rectangular_overdetermined);
   scenario("lin_rect_recusas_e_simbolico", test_rectangular_refusals_and_symbolic);
   scenario("lin_rect_face_quadrada_intocada", test_square_face_unchanged);
+  scenario("s11_refusais_tipadas", test_s11_typed_refusals_and_options);
   return report("linalg_subspaces OK");
 }
 

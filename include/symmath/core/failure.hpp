@@ -39,7 +39,15 @@ enum class FailureKind {
   None,            // operacao concluiu dentro dos limites
   NotSupported,    // operacao ainda nao tem implementacao (estagio esqueleto)
   InvalidArgument, // entrada fora do dominio esperado (ex.: denominador zero)
-  ResourceLimit     // iteracoes, profundidade, nos ou orcamento temporal estourados
+  ResourceLimit,   // iteracoes, profundidade, nos ou orcamento temporal estourados
+  // APPEND-ONLY (E-01/DEC-35): valores 0..3 acima sao estaveis bit-a-bit; novos
+  // valores so sao acrescentados no fim. ResourceLimit permanece legal como valor
+  // legado (catch-all historico); os valores abaixo o substituem em novos sitios.
+  BudgetExhausted,    // um teto/orcamento cortou o trabalho (retentavel com maior orcamento)
+  NotProven,          // candidato existe, mas um gate de verificacao nao fechou
+  SingularityEncountered, // polo/singularidade nao-integravel encontrada (E-07)
+  Divergent,          // serie/soma provada divergente (nao e "nao implementado")
+  Incomplete          // resultado parcial publicado; completude nao estabelecida (E-01)
 };
 
 /**

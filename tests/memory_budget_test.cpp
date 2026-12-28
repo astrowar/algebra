@@ -22,6 +22,9 @@
 #include "symmath/algebra/simplify.hpp"
 #include "symmath/engine/rules.hpp"
 
+#include <chrono>
+#include <set>
+
 using namespace symmath;
 using namespace symmath::testing;
 
@@ -211,6 +214,112 @@ void test_transform_por_operacao_cobre_o_que_nos_nao_pega() {
         "[MEM-BUDGET R4(5)] budget=0 por operação desliga o teto: volta ao NodeLimit histórico");
 }
 
+// S-10: `recursion_depth`/`time_budget` passam a ser lidos por `check()` e
+// pelas faces por chamada; teto zero/negativo desliga o teto correspondente.
+void test_s10_check_recursion_depth_and_time_budget() {
+  const ResourceLimits defaults;
+  using namespace std::chrono_literals;
+  check(defaults.check(256, 32, 1024, 100, 0ms) == LimitExceeded::None,
+        "[S-10] check: tetos default no limite (256/32/1024) não estourou");
+  check(defaults.check(257, 32, 1024, 100, 0ms) == LimitExceeded::RecursionDepth,
+        "[S-10] check: profundidade 257 > recursion_depth(256) => RecursionDepth");
+  check(defaults.check(1, 33, 1024, 100, 0ms) == LimitExceeded::Iterations,
+        "[S-10] check: 33 passadas > iterations(32) => Iterations");
+  check(defaults.check(1, 1, 1025, 100, 0ms) == LimitExceeded::NodeBudget,
+        "[S-10] check: 1025 nós > max_nodes(1024) => NodeBudget");
+  check(defaults.check(1, 1, 1, 200000, 0ms) == LimitExceeded::MemoryBudget,
+        "[S-10] check: pegada 200000 x fator 2 > 256 KB => MemoryBudget");
+  ResourceLimits timed = defaults;
+  timed.time_budget = 1ms;
+  check(timed.check(1, 1, 1, 100, 1ms) == LimitExceeded::None,
+        "[S-10] check: elapsed == time_budget não estoura (estouro é estritamente maior)");
+  check(timed.check(1, 1, 1, 100, 2ms) == LimitExceeded::TimeBudget,
+        "[S-10] check: elapsed 2ms > time_budget 1ms => TimeBudget");
+  check(defaults.check(999, 999, 99999, 999999, 1h) == LimitExceeded::RecursionDepth,
+        "[S-10] check: precedência RecursionDepth > demais tetos violados");
+  check(!defaults.exceeds_recursion_depth(256) && defaults.exceeds_recursion_depth(257),
+        "[S-10] exceeds_recursion_depth: limite inclusivo em 256");
+  ResourceLimits off = defaults;
+  off.recursion_depth = 0;
+  off.time_budget = 0ms;
+  off.iterations = 0;
+  check(!off.exceeds_recursion_depth(9999) && !off.exceeds_time_budget(1h),
+        "[S-10] tetos 0 desligam recursion_depth e time_budget explicitamente");
+  check(off.check(1, 999, 1, 100, 1h) == LimitExceeded::None,
+        "[S-10] check com tetos 0 desligados não reporta RecursionDepth/Iterations/TimeBudget");
+  check(limit_exceeded_name(LimitExceeded::RecursionDepth) == std::string("recursion-depth") &&
+            limit_exceeded_name(LimitExceeded::TimeBudget) == std::string("time-budget"),
+        "[S-10] nomes canônicos recursion-depth/time-budget preservados");
+}
+
+// S-10: `LimitsScope` instala e restaura o fallback global sem vazamento.
+void test_s10_limits_scope_restores_previous() {
+  LimitsGuard guard;
+  ResourceLimits scoped;
+  scoped.memory_budget_bytes = 1234;
+  {
+    LimitsScope scope(scoped);
+    check(default_limits().memory_budget_bytes == 1234,
+          "[S-10] LimitsScope instala o orçamento do escopo");
+  }
+  check(default_limits().memory_budget_bytes == guard.saved.memory_budget_bytes,
+        "[S-10] LimitsScope restaura exatamente os limites vigentes antes do escopo");
+}
+
+// S-10: faces por chamada de `replace_all`/`replace_at_levels` com limites
+// explícitos (sem passar pelo fallback global).
+void test_s10_replace_all_per_call_limits() {
+  const Identifier x{"x"};
+  const RewriteRule rule{21, headed(Identifier{"f"}, {variable(x), variable(x)}),
+                         [&x](const MatchResult& m) {
+                           return custom_function(Identifier{"p"}, {*m.bound(x)});
+                         }};
+  const Expression input = custom_function(Identifier{"f"}, {symbol("a"), symbol("a")});
+  const Expression expected = custom_function(Identifier{"p"}, {symbol("a")});
+  ResourceLimits explicit_limits;
+  explicit_limits.iterations = 8;
+  check(expr_equal(replace_all(input, {rule}, explicit_limits), expected),
+        "[S-10] replace_all com ResourceLimits por chamada reescreve sem o global");
+  check(expr_equal(replace_at_levels(input, {rule}, including_root(), explicit_limits), expected),
+        "[S-10] replace_at_levels com ResourceLimits por chamada reescreve sem o global");
+  check(expr_equal(replace_all(input, {rule}), expected),
+        "[S-10] face legada (fallback global) preservada");
+}
+
+// T-08: `declared_operations`/`operation_name`/`operation_is_stub` são
+// vistas do mesmo registro; a sentinela não é operação e valores fora do
+// registro falham fechado (nome "?", stub=true), nunca "implementado".
+void test_t08_operation_registry_single_source() {
+  const std::vector<Operation> declared = declared_operations();
+  check(declared.size() == 95 && declared.front() == Operation::Expand &&
+            declared.back() == Operation::Transform,
+        "[T-08] declared_operations: 95 operações na ordem do enum (Expand..Transform)");
+  check(std::find(declared.begin(), declared.end(), Operation::OperationCount) == declared.end(),
+        "[T-08] sentinela OperationCount não é uma operação declarada");
+  std::set<std::string> names;
+  bool all_named = true;
+  bool only_multivariate_stub = true;
+  for (const Operation op : declared) {
+    const char* name = operation_name(op);
+    all_named = all_named && name != nullptr && std::string(name) != "?" &&
+                names.insert(name).second;
+    if (operation_is_stub(op)) only_multivariate_stub = only_multivariate_stub && op == Operation::LimitMultivariate;
+  }
+  check(all_named && names.size() == 95,
+        "[T-08] toda operação declarada tem nome único e não-\"?\" no registro");
+  check(only_multivariate_stub && operation_is_stub(Operation::LimitMultivariate),
+        "[T-08] somente LimitMultivariate é stub no registro medido");
+  check(std::string(operation_name(Operation::HeadOf)) == "expression_head" &&
+            std::string(operation_name(Operation::LimitMultivariate)) == "limit_multivariate",
+        "[T-08] nomes preservados do kNames antigo (expression_head/limit_multivariate)");
+  check(std::string(operation_name(static_cast<Operation>(999))) == "?" &&
+            operation_is_stub(static_cast<Operation>(999)) &&
+            operation_is_stub(Operation::OperationCount),
+        "[T-08] valor fora do registro falha fechado: nome \"?\" e stub=true");
+  check(!operation_is_stub(Operation::IntegrateOverRegion),
+        "[T-08] IntegrateOverRegion segue não-stub no registro");
+}
+
 }  // namespace
 
 static int symmath_suite_memory_budget() {
@@ -221,6 +330,10 @@ static int symmath_suite_memory_budget() {
   scenario("mb04_config_global_reconfigura_canais", test_config_global_reconfigura_canais);
   scenario("mb05_representativos_nao_recusam", test_representativos_nao_recusam);
   scenario("mb06_transform_por_operacao_vs_teto_de_nos", test_transform_por_operacao_cobre_o_que_nos_nao_pega);
+  scenario("mb07_s10_check_recursion_depth_e_time_budget", test_s10_check_recursion_depth_and_time_budget);
+  scenario("mb08_s10_limits_scope_restaura", test_s10_limits_scope_restores_previous);
+  scenario("mb09_s10_replace_all_por_chamada", test_s10_replace_all_per_call_limits);
+  scenario("mb10_t08_operation_registry_fonte_unica", test_t08_operation_registry_single_source);
   return report("memory-budget valida");
 }
 

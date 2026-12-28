@@ -7,12 +7,16 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
+#include <optional>
 #include <utility>
 #include <vector>
 
 #include "internal/ast_args.hpp"
 #include "symmath/algebra/expand.hpp"
 #include "symmath/algebra/simplify.hpp"
+#include "symmath/core/assumptions.hpp"
+#include "symmath/core/failure.hpp"
 #include "symmath/calculus/differentiate.hpp"
 #include "symmath/calculus/integrate.hpp"
 #include "symmath/core/identifier_generator.hpp"
@@ -36,10 +40,59 @@ Expression nth_derivative(const Expression& expression, const Expression& variab
  */
 bool integrable_step(const IntegrationResult& step);
 
+// C-05 — canal tipado de prova de zero (substitui o `bool` mudo de
+// residual_zero_basic). A prova registra QUAL estratégia fechou e o motivo
+// tipado quando não fecha, em vez de apagar a razão no bool. Os motivos
+// reutilizam FailureKind (append-only, já acrescentado em E-01):
+//   - provado: failure == FailureKind::None;
+//   - não provado: FailureKind::NotProven — a prova não fechou, sem que um
+//     orçamento tenha cortado o trabalho (prove_zero não tem teto, logo
+//     BudgetExhausted seria falso; ResourceLimit, o catch-all legado, também
+//     não descreve esta situação);
+//   - candidato nulo: FailureKind::InvalidArgument (entrada fora do domínio
+//     esperado — não é falha de prova);
+//   - SingularityEncountered / Divergent / Incomplete não são usados aqui:
+//     prove_zero não detecta singularidades, não prova divergência e não
+//     publica resultado parcial. Inventá-los seria uma etiqueta sem fato.
+// O domínio (Assumptions) viaja com a prova: Plain/Expanded rodam sob as
+// hipóteses dadas (expand e full_simplify recebem o domínio) e, só com
+// domínio não vazio, um terceiro gate DomainSimplify aplica `refine` sob as
+// hipóteses (abs/raiz/exp-log condicionais). Com domínio vazio, prove_zero
+// reproduz exatamente a semântica legada de residual_zero_basic: dois gates,
+// sobrecargas sem Assumptions.
+enum class ZeroGate { PlainSimplify, ExpandedSimplify, DomainSimplify };  // DomainSimplify só com domínio não vazio
+
+struct ZeroGateResult {
+  ZeroGate gate = ZeroGate::PlainSimplify;
+  bool proven = false;
+  FailureKind failure = FailureKind::NotProven;  // None sse proven
+};
+
+struct ZeroProof {
+  std::vector<ZeroGateResult> gates;  // tentadas, em ordem; para na 1ª prova
+  FailureKind failure = FailureKind::NotProven;  // None sse provado
+  bool proven() const { return failure == FailureKind::None; }
+  std::optional<ZeroGate> proven_by() const {
+    for (const ZeroGateResult& gate : gates)
+      if (gate.proven) return gate.gate;
+    return std::nullopt;
+  }
+};
+
+/**
+ * @details Prova que um candidato é identicamente zero sob `domain`, tentando primeiro a simplificação completa e, se necessário, a simplificação após expansão.
+ * @param candidate expressão candidata a resíduo
+ * @param domain hipóteses sob as quais a prova vale; vazio reproduz residual_zero_basic
+ * @return prova tipada: gates tentadas em ordem e motivo FailureKind (None sse provado)
+ */
+ZeroProof prove_zero(const Expression& candidate,
+                     const Assumptions& domain = Assumptions{});
+
 /**
  * @details Verifica se um candidato é identicamente zero, tentando primeiro a simplificação completa e, se necessário, a simplificação após expansão.
  * @param candidate expressão candidata a resíduo
  * @return true quando o candidato simplifica identicamente para zero.
+ * @note Face legada (bool): projeção de prove_zero(candidate).proven().
  */
 bool residual_zero_basic(const Expression& candidate);
 

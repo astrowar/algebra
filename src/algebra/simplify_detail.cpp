@@ -494,7 +494,7 @@ std::optional<CanonPoly> poly_gcd(const CanonPoly& a, const CanonPoly& b, CanonB
   if (canon_is_zero(b)) return monic_scale(a);
   CanonPoly x = a;
   CanonPoly y = b;
-  long long guard = static_cast<long long>(budget.limit) + 1;
+  std::size_t guard = budget.remaining();
   while (!canon_is_zero(y) && guard-- > 0) {
     const auto step = canon_poly_div(x, y, budget);
     if (!step) return std::nullopt;

@@ -28,6 +28,7 @@
 #include "symmath/core/expression.hpp"
 #include "symmath/core/identifier.hpp"
 #include "symmath/core/index.hpp"        // Index tipado da face D-index de replace_part [BUG-07]
+#include "symmath/engine/limits.hpp"     // ResourceLimits (faces por chamada, S-10)
 #include "symmath/engine/rules.hpp"      // RuleId
 #include "symmath/engine/traversal.hpp"  // LevelSpec
 
@@ -277,10 +278,12 @@ class MatchResult {
 
  private:
   /**
-   * @details Acrescenta uma ligação ao resultado e marca o resultado como casado.
+   * @details Acrescenta uma ligação ao resultado, sem alterar `matched_`.
    * @param name Nome da ligação.
    * @param value Expressão ligada.
-   * @note Uso interno do motor de casamento; as ligações são imutáveis por fora.
+   * @note Uso interno do motor de casamento; as ligações são imutáveis por fora. E-03: a
+   * marcação de casamento é responsabilidade exclusiva de `made_from` (invariante de
+   * construção), nunca um efeito colateral de ligar uma variável.
    */
   void bind(Identifier name, Expression value);
 
@@ -382,6 +385,32 @@ struct RewriteRule {
 };
 
 /**
+ * @details Desfecho explícito de uma tentativa de reescrita em um nó (E-03).
+ * @field value Forma produzida pela primeira regra que casa e produz forma não nula.
+ * @field skipped_null_rhs Ids, em ordem de tentativa, das regras que casaram mas cujo lado
+ * direito produziu expressão nula (recusa nomeada: a regra é pulada e a próxima é tentada,
+ * mas o salto é registrado em vez de silencioso).
+ */
+struct FirstRewriteAttempt {
+  std::optional<Expression> value;
+  std::vector<RuleId> skipped_null_rhs;
+
+  bool produced() const { return value.has_value(); }
+  bool refused_null_rhs() const { return !skipped_null_rhs.empty(); }
+};
+
+/**
+ * @details Tenta as regras em ordem sobre um nó e devolve o desfecho explícito.
+ * @param expression Nó candidato.
+ * @param rules Regras tentadas em ordem.
+ * @return Forma da primeira regra que produz forma não nula, com os ids pulados por RHS nulo.
+ * @note Face consultiva de `first_rewrite` (interno): `replace_all`/`replace_at_levels`
+ * seguem usando só `value`; esta face expõe os saltos para quem precisa auditá-los.
+ */
+SYMMATH_API FirstRewriteAttempt first_rewrite_attempt(
+    const Expression& expression, const std::initializer_list<RewriteRule>& rules);
+
+/**
  * @details Reescreve uma expressão em profundidade pelas regras dadas, até estabilizar.
  * @param expression Expressão reescrita.
  * @param rules Regras tentadas em ordem.
@@ -394,6 +423,20 @@ struct RewriteRule {
  */
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);
+
+/**
+ * @details Reescreve uma expressão em profundidade pelas regras dadas, até estabilizar, sob
+ * limites explícitos por chamada (S-10).
+ * @param expression Expressão reescrita.
+ * @param rules Regras tentadas em ordem.
+ * @param limits Limites desta chamada; sem depender do fallback global `default_limits()`.
+ * @return Forma estabilizada ou última forma observada antes do teto.
+ * @note `recursion_depth`/`time_budget` são lidos no orçamento pré-passo; teto excedido é
+ * recusa de overflow nomeada por `LimitExceeded`, como na face sem limites.
+ */
+SYMMATH_API Expression replace_all(const Expression& expression,
+                       const std::initializer_list<RewriteRule>& rules,
+                       const ResourceLimits& limits);
 
 /**
  * @details Substitui a parte endereçada por um índice tipado.
@@ -429,5 +472,18 @@ SYMMATH_API Expression apply_at_levels(const Expression& function_term, const Ex
 SYMMATH_API Expression replace_at_levels(const Expression& expression,
                              const std::initializer_list<RewriteRule>& rules,
                              LevelSpec levels);
+
+/**
+ * @details Reescreve uma expressão pelas regras dadas somente nos níveis endereçados, sob
+ * limites explícitos por chamada (S-10).
+ * @param expression Expressão reescrita.
+ * @param rules Regras tentadas em ordem.
+ * @param levels Níveis onde as regras são aplicadas.
+ * @param limits Limites desta chamada; sem depender do fallback global `default_limits()`.
+ * @return Forma reescrita nos níveis endereçados, estabilizada ou antes do teto.
+ */
+SYMMATH_API Expression replace_at_levels(const Expression& expression,
+                             const std::initializer_list<RewriteRule>& rules,
+                             LevelSpec levels, const ResourceLimits& limits);
 
 }  // namespace symmath

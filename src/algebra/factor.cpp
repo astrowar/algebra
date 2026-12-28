@@ -55,59 +55,55 @@ Expression assemble_pieces(const ef::FactorResult& factored, const CanonAtoms& a
   return assemble(factors);
 }
 
-// Motivo de ausência de factor_polynomial: distingue domínio (entrada é a resposta) de
-// interrupção por orçamento — o canal report precisa nomear os dois de forma diferente.
-enum class FactorFail { None, OutsideDomain, Interrupted };
+// Resolução tipada de uma fatoração: `value` presente somente em busca COMPLETA
+// (zero vira número 0); em recusa, `failure`+`reason` significam e o chamador
+// ecoa a entrada (D14). Substitui o antigo FactorFail + `const char**` — a
+// distinção domínio/orçamento/parcial agora viaja como valor em ef::FactorOutcome.
+struct FactorCall {
+  std::optional<Expression> value;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
 
 /**
- * @details Fatora um polinômio sobre Q nomeando ausência por domínio ou por interrupção.
+ * @details Fatora um polinômio sobre Q via o canal tipado ef::factorize_outcome.
  * @param expression Expressão a fatorar.
  * @param assumptions Hipóteses usadas na normalização.
- * @param fail Destino opcional do motivo de ausência.
- * @param abort_reason Destino opcional do motivo nomeado de interrupção.
- * @return Forma fatorada quando a normalização e a fatoração concluem; nullopt fora do domínio ou sob interrupção, com zero devolvido como número 0.
+ * @return FactorCall com value somente em busca completa (ou zero); recusa com
+ * failure/reason nomeados — BudgetExhausted em corte de orçamento, Incomplete em
+ * parcial de domínio, InvalidArgument "outside_polynomial_domain" fora do domínio.
+ * @note Partial (complete == false) NÃO é publicado como fatoração: a face pura
+ * cai na identidade fiel e o report ecoa a entrada, como no corte por orçamento.
  */
-std::optional<Expression> factor_polynomial(const Expression& expression,
-                                            const Assumptions& assumptions,
-                                            FactorFail* fail = nullptr,
-                                            const char** abort_reason = nullptr) {
+FactorCall factor_polynomial(const Expression& expression, const Assumptions& assumptions) {
   const auto normalized = ef::normalize(expression, assumptions);
-  if (!normalized) {                                    // fora do domínio: entrada é a resposta
-    if (fail) *fail = FactorFail::OutsideDomain;
-    return std::nullopt;
+  if (!normalized) {  // fora do domínio: entrada é a resposta (precedente DES12-F/collect_report)
+    return FactorCall{std::nullopt, FailureKind::InvalidArgument, "outside_polynomial_domain"};
   }
-  if (canon_is_zero(normalized->poly)) return number(0);
+  if (canon_is_zero(normalized->poly)) return FactorCall{number(0), FailureKind::None, nullptr};
   CanonBudget budget{ef::kDefaultBudget};
-  const auto factored = ef::factorize(normalized->poly, budget, abort_reason);
-  if (!factored) {
-    if (fail) *fail = FactorFail::Interrupted;
-    return std::nullopt;
+  const ef::FactorOutcome outcome = ef::factorize_outcome(normalized->poly, budget);
+  if (!outcome.complete) {
+    // BudgetExhausted sem motivo nomeado (corte puro por canon_budget_spend) sintetiza
+    // o literal canônico; parcial de domínio carrega seu motivo real (outcome.reason).
+    return FactorCall{std::nullopt, outcome.failure,
+                      outcome.reason != nullptr ? outcome.reason : "scan_interrupted_by_budget"};
   }
-  return assemble_pieces(*factored, normalized->atoms);
+  return FactorCall{assemble_pieces(*outcome.result, normalized->atoms), FailureKind::None, nullptr};
 }
 
 /**
- * @details Relata a fatoração delegando a factor_polynomial e traduzindo a ausência nomeada.
+ * @details Relata a fatoração delegando a factor_polynomial (uma única execução).
  * @param expression Expressão fatorada.
  * @param assumptions Hipóteses da fatoração.
- * @return FrontierReport com a forma fatorada em sucesso; InvalidArgument fora do domínio e ResourceLimit com motivo nomeado em interrupção.
+ * @return FrontierReport com a forma fatorada em sucesso (failure None); sob recusa,
+ * .expression ecoa a entrada recebida com failure/reason nomeados.
  */
 FrontierReport factor_report_impl(const Expression& expression, const Assumptions& assumptions) {
-  FactorFail fail = FactorFail::None;
-  const char* abort_reason = nullptr;
-  const auto result = factor_polynomial(expression, assumptions, &fail, &abort_reason);
-  if (!result) {
-    if (fail == FactorFail::OutsideDomain)
-      // Precedent DES12-F/collect_report: normalização ausente (domínio não-polinomial ou
-      // limite de recurso próprio) => InvalidArgument "outside_polynomial_domain".
-      return FrontierReport{expression, FailureKind::InvalidArgument, "outside_polynomial_domain"};
-    return FrontierReport{expression, FailureKind::ResourceLimit,
-                          abort_reason != nullptr ? abort_reason : "scan_interrupted_by_budget"};
-  }
-  if (abort_reason != nullptr)
-    return FrontierReport{expression, FailureKind::ResourceLimit, abort_reason};
+  const FactorCall call = factor_polynomial(expression, assumptions);
+  if (is_failure(call.failure)) return FrontierReport{expression, call.failure, call.reason};
   // Completed scan: the assembled form (possibly an honest identity — class-L, failure None).
-  return FrontierReport{*result, FailureKind::None, nullptr};
+  return FrontierReport{*call.value, FailureKind::None, nullptr};
 }
 
 /**
@@ -215,8 +211,10 @@ Expression factor_terms_impl(const Expression& expression, const Expression& var
  * @return Forma fatorada; entrada intacta quando a fatoração falha ou é interrompida.
  */
 Expression factor(const Expression& expression, const Assumptions& assumptions) {
-  const auto result = factor_polynomial(expression, assumptions);
-  return result ? *result : expression;
+  const FactorCall call = factor_polynomial(expression, assumptions);
+  // Identidade fiel em qualquer recusa (domínio, orçamento ou parcial): nunca
+  // publica fatoração incompleta como completa.
+  return call.value ? *call.value : expression;
 }
 
 /**
@@ -280,47 +278,46 @@ Expression factor_terms(const Expression& expression, const Expression& variable
 /**
  * @details Lista os fatores de um polinômio sobre Q com multiplicidade, nomeando a recusa.
  * @param expression Expressão fatorada.
- * @return FactorListReport com as entradas em sucesso (failure None, reason nullptr); sob
- * recusa, entradas vazias com motivo nomeado — normalização falhou, entrada zero ou
- * fatoração interrompida. Único caminho de implementação: factor_list() delega aqui.
+ * @return FactorListReport via as fábricas ok/refused/incomplete: sucesso com entradas
+ * (failure None, reason nullptr); recusa total com entradas vazias — InvalidArgument
+ * "outside_polynomial_domain", InvalidArgument "zero_polynomial_has_no_factors" ou
+ * BudgetExhausted com o motivo nomeado de corte de orçamento; parcial de domínio com
+ * entradas preservadas e failure Incomplete + motivo real. Único caminho de
+ * implementação: factor_list() delega aqui.
  */
 FactorListReport factor_list_report(const Expression& expression) {
-  FactorListReport report;
   const auto normalized = ef::normalize(expression, Assumptions{});
   if (!normalized) {   // fora do domínio polinomial (nulo, x^x, 1/x, ...)
-    report.failure = FailureKind::InvalidArgument;
-    report.reason = "outside_polynomial_domain";   // literal canônico de factor_report
-    return report;
+    return FactorListReport::refused(FailureKind::InvalidArgument, "outside_polynomial_domain");
   }
   if (canon_is_zero(normalized->poly)) {
     // [D-06] Decisão explícita: zero é RECUSA nomeada, não sucesso-vazio. A lista vazia não
     // representa 0 (o produto vazio vale 1); factor_list() preserva o vetor vazio via
     // delegação, mas o report distingue zero de polinômio não nulo fatorado.
-    report.failure = FailureKind::InvalidArgument;
-    report.reason = "zero_polynomial_has_no_factors";
-    return report;
+    return FactorListReport::refused(FailureKind::InvalidArgument, "zero_polynomial_has_no_factors");
   }
   CanonBudget budget{ef::kDefaultBudget};
-  const char* abort_reason = nullptr;
-  const auto factored = ef::factorize(normalized->poly, budget, &abort_reason);
-  if (!factored) {   // busca interrompida por orçamento (COR-02): nunca publicar parcial
-    report.failure = FailureKind::ResourceLimit;
-    report.reason = abort_reason != nullptr ? abort_reason : "scan_interrupted_by_budget";
-    return report;
+  const ef::FactorOutcome outcome = ef::factorize_outcome(normalized->poly, budget);
+  if (!outcome.result) {   // corte de orçamento (COR-02): nunca publicar parcial
+    return FactorListReport::refused(
+        FailureKind::BudgetExhausted,
+        outcome.reason != nullptr ? outcome.reason : "scan_interrupted_by_budget");
   }
-  // abort_reason != nullptr com factored presente: factorize publicou a forma remanescente
-  // como irredutível (contrato de ef::factorize) — as entradas são exatamente as do
-  // factor_list() legado, logo sucesso aqui preserva o comportamento bit-a-bit.
-  report.failure = FailureKind::None;
-  report.reason = nullptr;
-  if (!(factored->content == Rational(static_cast<long long>(1))))
-    report.entries.push_back({content_expression(factored->content), 1});
-  for (const auto& piece : factored->pieces) {
+  std::vector<FactorEntry> entries;
+  if (!(outcome.result->content == Rational(static_cast<long long>(1))))
+    entries.push_back({content_expression(outcome.result->content), 1});
+  for (const auto& piece : outcome.result->pieces) {
     const Expression base = ef::rebuild(piece.poly, normalized->atoms);
     if (base.is_null() || base == number(1)) continue;
-    report.entries.push_back({base, piece.exponent});
+    entries.push_back({base, piece.exponent});
   }
-  return report;
+  if (!outcome.complete)
+    // Parcial de domínio: factorize_outcome publicou a forma remanescente como
+    // irredutível — as entradas são exatamente as do factor_list() legado (bit-a-bit),
+    // mas a completude não estabelecida agora viaja como Incomplete + motivo real,
+    // em vez de ser mascarada como sucesso.
+    return FactorListReport::incomplete(std::move(entries), outcome.reason);
+  return FactorListReport::ok(std::move(entries));
 }
 
 /**

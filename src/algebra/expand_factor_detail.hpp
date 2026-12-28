@@ -15,6 +15,7 @@
 
 #include "symmath/core/assumptions.hpp"
 #include "symmath/core/expression.hpp"
+#include "symmath/core/failure.hpp"
 #include "symmath/core/rational_value.hpp"
 
 #include "internal/poly_canon.hpp"
@@ -88,13 +89,66 @@ struct FactorResult {
   std::vector<FactorPiece> pieces;
 };
 
+// Canal TIPADO de falha de factorize (T-20, docs/architecture/modules/algebra.md §5/§7,
+// revalidação 28/dez/2026). Substitui o par `bool* truncated` + `const char** abort_reason`
+// como a fonte primária da verdade: a recusa viaja como valor, não como side channel de
+// string. Append-only: novos motivos só são acrescentados no fim.
+enum class FactorRefusal {
+  None,           // busca completa: `result` presente, `complete == true`
+  NotApplicable,  // polinômio nulo: não há fatoração (nenhum resultado)
+  BudgetExhausted,  // teto de orçamento/trabalho cortou a busca: nenhum resultado publicado
+  DomainLimit,    // limite de domínio (grau/coeficiente fora de long long): forma remanescente
+                  // publicada como irredutível em `result`, mas `complete == false`
+};
+
 /**
- * @details Fatora um polinômio canônico sobre Q.
+ * @details Mapeia um FactorRefusal para o FailureKind normativo (E-01).
+ * @param refusal Recusa de fatoração mapeada.
+ * @return None para busca completa; NotSupported para NotApplicable; BudgetExhausted
+ * para corte de orçamento; Incomplete para parcial de domínio (resultado presente,
+ * completude não estabelecida).
+ */
+FailureKind failure_kind_of(FactorRefusal refusal);
+
+// Outcome tipado de factorize: o resultado (quando presente) carrega sua própria
+// completude e recusa, em vez de o chamador recuperar a distinção de um nullopt
+// reinterpretado. `reason` é o primeiro motivo nomeado de abort (nullptr em busca
+// completa e em cortes de orçamento sem motivo nomeado — o chamador sintetiza
+// "scan_interrupted_by_budget" nesse caso); `failure` é sempre
+// failure_kind_of(refusal).
+struct FactorOutcome {
+  std::optional<FactorResult> result;  // presente exceto em NotApplicable / BudgetExhausted
+  bool complete = false;               // true iff result presente e sem corte de orçamento nem abort de domínio
+  FactorRefusal refusal = FactorRefusal::None;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Fatora um polinômio canônico sobre Q com canal tipado de falha.
+ * @param poly Polinômio fatorado.
+ * @param budget Orçamento consumido.
+ * @return FactorOutcome com result+complete em busca completa; result parcial com
+ * refusal DomainLimit / failure Incomplete em limite de domínio; result ausente com
+ * refusal BudgetExhausted / failure BudgetExhausted em corte de orçamento; e
+ * refusal NotApplicable para polinômio nulo.
+ * @note Truncamento por orçamento jamais se publica como fatoração completa;
+ * limites não orçamentários devolvem a forma remanescente como irredutível, marcada
+ * como parcial em vez de disfarçada de completa.
+ */
+FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget);
+
+/**
+ * @details Fatora um polinômio canônico sobre Q (face legada de compatibilidade).
  * @param poly Polinômio fatorado.
  * @param budget Orçamento consumido.
  * @param abort_reason Destino opcional do primeiro motivo nomeado de interrupção não orçamentária.
  * @return FactorResult com conteúdo e peças; nullopt para polinômio nulo ou busca interrompida por orçamento.
- * @note Truncamento por orçamento jamais se publica como fatoração completa; limites não orçamentários devolvem a forma remanescente como irredutível.
+ * @note Wrapper fino sobre factorize_outcome(): preserva byte-a-byte a semântica
+ * legada (result presente em limite de domínio, com *abort_reason nomeado; nullopt
+ * sem tocar *abort_reason para polinômio nulo). Novos chamadores usam
+ * factorize_outcome(); esta face permanece apenas para os consumidores legados
+ * (rational.cpp / trigonometric.cpp).
  */
 std::optional<FactorResult> factorize(const CanonPoly& poly, CanonBudget& budget,
                                       const char** abort_reason = nullptr);

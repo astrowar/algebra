@@ -15,6 +15,19 @@
 namespace symmath {
 namespace num_detail {
 
+namespace {
+
+// Números de Bernoulli pares B2, B4, ..., B24 (m = 1..12; índice m-1).
+// ÚNICA fonte (numeric.md §2): os consumidores Euler-Maclaurin / assintóticas de
+// digama/poligama tomam prefixos por índice — uma correção aqui vale para todos.
+constexpr double kBernoulliEven[12] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66,
+                                       -691.0 / 2730, 7.0 / 6, -3617.0 / 510, -43867.0 / 798,
+                                       174611.0 / 330, 854513.0 / 138, -236364091.0 / 2730};
+static_assert(sizeof(kBernoulliEven) / sizeof(kBernoulliEven[0]) == 12,
+              "B2..B24: 12 números pares");
+
+}  // namespace
+
 /**
  * @details Calcula Si(x) por série de Taylor com recorrência de termos.
  * @return Valor de Si(x), ou std::nullopt quando não converge dentro do teto.
@@ -134,8 +147,6 @@ std::optional<double> ei_series(double x) {
 std::optional<double> zeta_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 20;
-  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
-                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
   double sum = 0.0;
   for (int k = 1; k < kN; ++k) sum += std::pow(static_cast<double>(k), -s);
   /* Polo separado (decisão do dono): N^{1-s}/(s-1) = 1/h + expm1(-h·ln N)/h
@@ -149,7 +160,7 @@ std::optional<double> zeta_euler_maclaurin(double s) {
     if (m > 1) rising *= (s + 2.0 * m - 3.0) * (s + 2.0 * m - 2.0);
     double factorial = 1.0;
     for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
-    sum += kBernoulli[m - 1] * rising / factorial *
+    sum += kBernoulliEven[m - 1] * rising / factorial *
            std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0);
   }
   return std::isfinite(sum) ? std::optional<double>(sum) : std::nullopt;
@@ -423,8 +434,6 @@ std::optional<Rational> exact_rational_power(const Rational& base, const Rationa
 std::optional<double> zeta_prime_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 20;
-  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
-                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
   const double log_n = std::log(static_cast<double>(kN));
   double result = 0.0;
   for (int k = 1; k < kN; ++k) result -= std::log(static_cast<double>(k)) * std::pow(static_cast<double>(k), -s);
@@ -457,7 +466,7 @@ std::optional<double> zeta_prime_euler_maclaurin(double s) {
     }
     double factorial = 1.0;
     for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
-    result += kBernoulli[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
+    result += kBernoulliEven[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
               (rising_deriv - rising * log_n);
   }
   return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
@@ -469,14 +478,12 @@ std::optional<double> zeta_prime_euler_maclaurin(double s) {
  */
 std::optional<double> digamma_positive(double z) {
   if (!std::isfinite(z) || z <= 0.0) return std::nullopt;
-  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
-                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
   double shift = 0.0;
   while (z < 8.0) { shift += 1.0 / z; z += 1.0; }
   double value = std::log(z) - 1.0 / (2.0 * z);
   double power = 1.0 / (z * z);
   for (int m = 1; m <= 8; ++m) {
-    value -= kBernoulli[m - 1] / (2.0 * m) * power;
+    value -= kBernoulliEven[m - 1] / (2.0 * m) * power;
     power /= (z * z);
   }
   return std::isfinite(value) ? std::optional<double>(value - shift) : std::nullopt;
@@ -517,8 +524,6 @@ std::optional<double> polygamma_real(int order, double z) {
     shift += sign_m1 * fact_m * std::pow(zz, -static_cast<double>(order) - 1.0);
     zz += 1.0;
   }
-  constexpr double kBernoulli[8] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30,
-                                    5.0 / 66, -691.0 / 2730, 7.0 / 6, -3617.0 / 510};
   double bracket = std::pow(zz, -static_cast<double>(order)) +
                    (static_cast<double>(order) / 2.0) * std::pow(zz, -static_cast<double>(order) - 1.0);
   double power = std::pow(zz, -static_cast<double>(order) - 2.0);  // k=1: z^{-(m+2)}
@@ -526,7 +531,7 @@ std::optional<double> polygamma_real(int order, double z) {
     const double coeff = factorial_double(order + 2 * k - 1) /
                          (2.0 * static_cast<double>(k) * factorial_double(2 * k - 1) *
                           factorial_double(order - 1));
-    bracket += kBernoulli[k - 1] * coeff * power;
+    bracket += kBernoulliEven[k - 1] * coeff * power;
     power /= (zz * zz);
   }
   const double value = sign_m1 * factorial_double(order - 1) * bracket + shift;
@@ -576,9 +581,6 @@ std::optional<double> zeta_prime_reflected(double s) {
 std::optional<double> zeta_double_prime_euler_maclaurin(double s) {
   if (!std::isfinite(s) || s == 1.0) return std::nullopt;
   constexpr int kN = 60;
-  constexpr double kBernoulli[12] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66,
-                                     -691.0 / 2730, 7.0 / 6, -3617.0 / 510, -43867.0 / 798,
-                                     174611.0 / 330, 854513.0 / 138, -236364091.0 / 2730};
   const double log_n = std::log(static_cast<double>(kN));
   double result = 0.0;
   for (int k = 1; k < kN; ++k) {
@@ -616,7 +618,7 @@ std::optional<double> zeta_double_prime_euler_maclaurin(double s) {
       }
     double factorial = 1.0;
     for (int i = 2; i <= 2 * m; ++i) factorial *= static_cast<double>(i);
-    result += kBernoulli[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
+    result += kBernoulliEven[m - 1] / factorial * std::pow(static_cast<double>(kN), -s - 2.0 * m + 1.0) *
               (rising_second - 2.0 * rising_deriv * log_n + rising * log_n * log_n);
   }
   return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;
@@ -687,9 +689,6 @@ std::optional<double> zeta_kth_euler_maclaurin(int k, double s) {
   if (!std::isfinite(s) || s == 1.0 || k < 3 || k > 8) return std::nullopt;
   constexpr int kN = 60;
   constexpr int kM = 12;
-  constexpr double kBernoulli[12] = {1.0 / 6, -1.0 / 30, 1.0 / 42, -1.0 / 30, 5.0 / 66,
-                                     -691.0 / 2730, 7.0 / 6, -3617.0 / 510, -43867.0 / 798,
-                                     174611.0 / 330, 854513.0 / 138, -236364091.0 / 2730};
   const double log_n = std::log(static_cast<double>(kN));
   const double h = s - 1.0;
   double result = 0.0;
@@ -719,7 +718,7 @@ std::optional<double> zeta_kth_euler_maclaurin(int k, double s) {
                         std::pow(s, p - i);
       term += zeta_comb(k, i) * rising_deriv * std::pow(-log_n, k - i);
     }
-    result += kBernoulli[m - 1] / zeta_fact(2 * m) *
+    result += kBernoulliEven[m - 1] / zeta_fact(2 * m) *
               std::pow(static_cast<double>(kN), -s - 2.0 * static_cast<double>(m) + 1.0) * term;
   }
   return std::isfinite(result) ? std::optional<double>(result) : std::nullopt;

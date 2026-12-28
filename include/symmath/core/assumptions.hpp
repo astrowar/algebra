@@ -65,6 +65,23 @@ struct Assumption {
 
 };
 
+// T-13: veredito de positividade com regra de inferencia e testemunha, em vez de
+// bool mudo. `found` e exatamente a projecao que has_positive() devolve.
+enum class AssumptionRule {
+  None,                  // nao provado
+  DirectDeclaration,     // item Positive com sujeito igual a x
+  RationalLiteral,       // literal racional estritamente positivo
+  GreaterNonNegativeBound  // greater(x, c) com c racional nao-negativo (COR-07)
+};
+
+struct AssumptionVerdict {
+  bool found = false;
+  AssumptionRule rule = AssumptionRule::None;
+  // Item de Assumptions::items() que prova (declaracao ou greater); nullptr para
+  // literal racional e para nao-encontrado. Valido enquanto a Assumptions vive.
+  const Assumption* witness = nullptr;
+};
+
 class Assumptions {
  public:
   /**
@@ -123,6 +140,12 @@ class Assumptions {
    * @return true por declaração Positive, literal racional positivo ou x > c com c racional não negativo.
    */
   SYMMATH_API bool has_positive(const Expression& x) const;
+  /**
+   * @details Veredito de positividade com regra e testemunha (T-13).
+   * @param x Expressao consultada.
+   * @return AssumptionVerdict; has_positive(x) == positive_verdict(x).found.
+   */
+  SYMMATH_API AssumptionVerdict positive_verdict(const Expression& x) const;
   /**
    * @details Testa se foi declarado explicitamente que x é negativo.
    * @param x Expressão consultada.
@@ -338,6 +361,28 @@ SYMMATH_API Assumption less(const Expression& lhs, const Expression& rhs);
  * @param rhs Segundo termo.
  */
 SYMMATH_API Assumption equal(const Expression& lhs, const Expression& rhs);
+/**
+ * @details Fabrica validada de greater (T-13): recusa lhs/rhs nulos em vez de
+ * aceitar silenciosamente. A fabrica legada greater() permanece intacta.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ * @return A hipotese em sucesso; erro InvalidArgument quando algum termo e nulo.
+ */
+SYMMATH_API Result<Assumption> greater_checked(const Expression& lhs, const Expression& rhs);
+/**
+ * @details Fabrica validada de less (T-13); recusa lhs/rhs nulos.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ * @return A hipotese em sucesso; erro InvalidArgument quando algum termo e nulo.
+ */
+SYMMATH_API Result<Assumption> less_checked(const Expression& lhs, const Expression& rhs);
+/**
+ * @details Fabrica validada de equal (T-13); recusa lhs/rhs nulos.
+ * @param lhs Primeiro termo.
+ * @param rhs Segundo termo.
+ * @return A hipotese em sucesso; erro InvalidArgument quando algum termo e nulo.
+ */
+SYMMATH_API Result<Assumption> equal_checked(const Expression& lhs, const Expression& rhs);
 
 /**
  * @details Cria uma coleção de hipóteses a partir de uma lista de inicialização.

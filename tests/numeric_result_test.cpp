@@ -778,6 +778,68 @@ void scenario_quadratura_halts() {
         "[HALT-CONTROLE] n_integrate(x^2, [0,1]) com limites padrão converge");
 }
 
+// §7 (numeric.md): precision_digits DERIVADO da cota de erro do witness (não 0 fixo) e
+// result_from_n_sum com falha TIPADA (NotProven) em vez de só bool->aviso, sem duplicar avisos.
+void scenario_pontes_precision_e_falha_tipada() {
+  // erro 1/1000: maior d com erro <= 10^-d é 3 (1/1000 <= 10^-3, > 10^-4).
+  const NumericalResult p3 = result_from_approximation(
+      Approximation{Rational(3, 2), Rational(1, 1000), BoundKind::Rigorous},
+      NumericStatus::Converged);
+  check(p3.precision_digits == 3,
+        "[§7] precision_digits derivado da cota: erro 1/1000 => 3 casas garantidas");
+  const NumericalResult p6 = result_from_approximation(
+      Approximation{Rational(3, 2), Rational(1, 1000000), BoundKind::Estimated},
+      NumericStatus::Converged);
+  check(p6.precision_digits == 6, "[§7] precision_digits derivado: erro 1/10^6 => 6 casas");
+  // erro 1/3 > 0.1: nenhuma casa decimal garantida.
+  const NumericalResult p0 = result_from_approximation(
+      Approximation{Rational(1), Rational(1, 3), BoundKind::Rigorous}, NumericStatus::Converged);
+  check(p0.precision_digits == 0, "[§7] erro 1/3 garante 0 casas decimais (não é 0 fixo: é derivado)");
+  // erro zero (exato): teto finito conservador, estritamente acima de qualquer cota positiva.
+  const NumericalResult exata = result_from_approximation(
+      Approximation{Rational(2), Rational(), BoundKind::Rigorous}, NumericStatus::Converged);
+  check(exata.precision_digits > p6.precision_digits,
+        "[§7] valor exato (erro 0) reporta teto conservador acima de cotas positivas");
+  // Ponte de raízes: witness sintético com erro 1/100 nos dois componentes.
+  RootsResult raiz;
+  raiz.roots.push_back(ComplexApproximation{
+      Approximation{Rational(2), Rational(1, 100), BoundKind::Rigorous},
+      Approximation{Rational(0), Rational(1, 100), BoundKind::Rigorous}});
+  raiz.status = NumericStatus::Converged;
+  raiz.failure = FailureKind::None;
+  const auto pontes = results_from_roots(raiz);
+  check(pontes.size() == 2 && pontes[0].precision_digits == 2 && pontes[1].precision_digits == 2,
+        "[§7] results_from_roots deriva precision_digits do erro (1/100 => 2), não 0 fixo");
+  // n_sum sem prova: Converged + failure None -> NotProven tipado + aviso único.
+  NSumResult nao_verificada;
+  nao_verificada.value = Approximation{Rational(5, 3), Rational(1, 100), BoundKind::Estimated};
+  nao_verificada.convergence_verified = false;
+  nao_verificada.status = NumericStatus::Converged;
+  nao_verificada.failure = FailureKind::None;
+  const NumericalResult somado = result_from_n_sum(nao_verificada);
+  std::size_t avisos = 0;
+  for (const NumericWarning& w : somado.warnings)
+    avisos += (w == NumericWarning::ConvergenceNotVerified) ? 1 : 0;
+  check(somado.failure == FailureKind::NotProven && avisos == 1 &&
+            somado.precision_digits == 2,
+        "[§7] n_sum não verificado: NotProven tipado, aviso ConvergenceNotVerified único, precisão derivada");
+  // Witness que JÁ carregava o aviso: a ponte copia os avisos uma vez, sem duplicar.
+  NSumResult ja_aviso = nao_verificada;
+  ja_aviso.warnings.push_back(NumericWarning::ConvergenceNotVerified);
+  const NumericalResult duplicado = result_from_n_sum(ja_aviso);
+  std::size_t avisos_dup = 0;
+  for (const NumericWarning& w : duplicado.warnings)
+    avisos_dup += (w == NumericWarning::ConvergenceNotVerified) ? 1 : 0;
+  check(avisos_dup == 1 && duplicado.warnings.size() == 1,
+        "[§7] aviso já presente no witness não é duplicado pela ponte");
+  // Verificado: failure None preservado, sem aviso derivado.
+  NSumResult verificada = nao_verificada;
+  verificada.convergence_verified = true;
+  const NumericalResult ok_sum = result_from_n_sum(verificada);
+  check(ok_sum.failure == FailureKind::None && ok_sum.warnings.empty(),
+        "[§7] n_sum verificado mantém failure None e nenhum aviso fabricado");
+}
+
 }  // namespace
 
 static int symmath_suite_numeric_result() {
@@ -796,6 +858,7 @@ static int symmath_suite_numeric_result() {
   scenario("maximizacao_kkt_restrita", scenario_maximizacao_kkt_restrita);
   scenario("euler_maclaurin", scenario_euler_maclaurin);
   scenario("quadratura_halts", scenario_quadratura_halts);
+  scenario("pontes_precision_e_falha_tipada", scenario_pontes_precision_e_falha_tipada);
   return report("numeric-result valida o contrato unificado");
 }
 
