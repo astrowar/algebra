@@ -4431,6 +4431,102 @@ void test_dec_fut05_pv_octodecic_no_close() {
         "[L-DEC-FUT-05 octodecic] tan^3(x^18) without the flag keeps the named refusal");
 }
 
+// [L-DEC-FUT-05 enneadecic] Single faces on an enneadecic (degree-19)
+// argument never close by the u-substitution. Completing the
+// nineteenth power (shift y = x + c/(19a), where c is the x^18
+// coefficient) depresses a*x^19+c*x^18+d*x^17+e*x^16+f*x^15+g*x^14+
+// h*x^13+k*x^12+m*x^11+n*x^10+p*x^9+q0*x^8+r0*x^7+s0*x^6+t0*x^5+
+// v0*x^4+w0*x^3+z0*x^2+a0*x+b to a*y^19+p*y^17+q*y^16+r*y^15+
+// s*y^14+t*y^13+v*y^12+w*y^11+z*y^10+d0*y^9+e0*y^8+f0*y^7+g0*y^6+
+// h0*y^5+i0*y^4+j0*y^3+k0*y^2+l0*y+m0; the Jacobian du/dy =
+// 19a*y^18+17p*y^16+16q*y^15+15r*y^14+14s*y^13+13t*y^12+12v*y^11+
+// 11w*y^10+10z*y^9+9d0*y^8+8e0*y^7+7f0*y^6+6g0*y^5+5h0*y^4+
+// 4i0*y^3+3j0*y^2+2k0*y+l0 is non-constant for every a != 0 (for pure
+// a*x^19+b, dx/du = (1/(19a))*((u-b)/a)^(-18/19)), so after
+// substitution the integrand is face^n(u) times a non-rational
+// function of u and the face recurrences (rational in sin/cos of u)
+// cannot absorb the (u-b)^(-37/19) terms that differentiating an
+// F(u)-candidate introduces. Hence every odd-order single face on an
+// enneadecic argument stays a named NotSupported refusal under PV --
+// no F(hi)-F(lo) value in x is licensed. Even orders and products
+// fall through the odd-only, single-face slice and stay named
+// refusals (the generic gate cannot prove the enneadecic lattice hit
+// to claim Divergent).
+void test_dec_fut05_pv_enneadecic_no_close() {
+  const Expression x19 = make_pow(X(), N(19));
+  const IntegrationResult tan3_x17 = definite_pv(pow(tan(x19), N(3)), N(0), N(1));
+  check(tan3_x17.status == IntegrationStatus::Unevaluated &&
+            tan3_x17.failure == FailureKind::NotSupported && !tan3_x17.resolved(),
+        "[L-DEC-FUT-05 enneadecic] tan^3(x^19) on [0,1] stays a named refusal "
+        "(dx/du = (1/18)*u^(-18/19), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x19, N(1)});
+  const IntegrationResult shifted_r = definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1));
+  check(shifted_r.status == IntegrationStatus::Unevaluated &&
+            shifted_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan^3(x^19+1) on [0,1] stays a named refusal");
+  // Shifted pure enneadecic 2x^19+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x19}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan(2x^19+1) on [0,1] stays a named refusal");
+  // sec^3 on x^19+1.
+  const Expression sec_arg = make_add({x19, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] sec^3(x^19+1) on [0,1] stays a named refusal");
+  // csc^3 on x^19+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] csc^3(x^19+1) on [1/2,4] stays a named refusal");
+  // General enneadecic: completing the nineteenth power shifts
+  // x^19+x^18 by y = x + 1/18, leaving Jacobian 19y^18+... still
+  // non-constant.
+  const Expression general = make_add({x19, make_pow(X(), N(18))});
+  const IntegrationResult general_r = definite_pv(pow(tan(general), N(3)), N(0), N(1));
+  check(general_r.status == IntegrationStatus::Unevaluated &&
+            general_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan^3(x^19+x^18) on [0,1] stays a named refusal "
+        "(completing the nineteenth power: shift y=x+1/19, Jacobian still non-constant)");
+  const Expression general_full = make_add(
+      {x19, make_pow(X(), N(18)), make_pow(X(), N(16)), make_pow(X(), N(14)), X(), N(1)});
+  const IntegrationResult general_full_r = definite_pv(pow(tan(general_full), N(3)), N(0), N(1));
+  check(general_full_r.status == IntegrationStatus::Unevaluated &&
+            general_full_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan^3(x^19+x^18+x^16+x^14+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x19), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan^129(x^19) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x19), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] 2*tan^3(x^19) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) enneadecic slice and stays
+  // a named refusal: the generic gate cannot prove the enneadecic
+  // lattice hit to claim Divergent, same as the hexadecic pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x19), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 enneadecic] tan^2(x^19) on [0,2] stays a named refusal (even order)");
+  // Products on a enneadecic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x19), N(2)), pow(cos(x19), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 enneadecic] tan^2(x^19)*sec(x^19) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x19), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic] tan^3(x^19) without the flag keeps the named refusal");
+}
+
 // [L-DEC-FUT-05 hexadecic x^15-factor cancellation] x^15*face(a*x^16+b)
 // closes where the bare hexadecic face does not: du = 16a*x^15*dx, so
 // the prefactor x^15 cancels the Jacobian exactly (x^15*dx = du/(16a))
@@ -4869,6 +4965,143 @@ void test_dec_fut05_pv_octodecic_x17_factor_cancellation() {
   check(default_r.status == IntegrationStatus::Unevaluated &&
             default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
         "[L-DEC-FUT-05 octodecic x^17-factor] x^17*tan^3(x^18) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
+void test_dec_fut05_pv_enneadecic_x18_factor_cancellation() {
+  const Expression x19 = make_pow(X(), N(19));
+  const Expression x18 = make_pow(X(), N(18));
+  const Expression integrand = mul({x18, pow(tan(x19), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=19x^18*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 38), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 19),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] PV(x^18*tan^3(x^19)) on [0,1] = tan^2(1)/38 + "
+        "(1/19)log|cos 1| (hand value (1/19)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^19)/19.
+  const Expression h = make_add({
+      make_mul({rational(1, 38), pow(tan(x19), N(2))}),
+      make_mul({rational(1, 19),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x19)})})})});
+  const Expression direct = make_add({
+      mul({x18, tan(x19), pow(cos(x19), N(-2))}),
+      mul({N(-1), x18, tan(x19)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] d/dx[F(x^19)/19] = "
+        "x^18*tan(x^19)*sec^2(x^19) - x^18*tan(x^19) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,524288] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 38), pow(tan(N(524288)), N(2))}),
+      make_mul({rational(1, 19),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(524288))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/19)F(524288)");
+  // sec analogue on [0,1]: value (1/19)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x18, pow(cos(x19), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 38), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 38),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*sec^3(x^19) on [0,1] publishes PV = (1/19)F_sec(1)");
+  // Product analogue: x^18*tan^2(x^19)*sec(x^19) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x18, pow(tan(x19), N(2)), pow(cos(x19), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 38), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 38),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^2(x^19)*sec(x^19) on [0,1] "
+        "publishes PV = (1/19)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure enneadecics.
+  check(status_is(definite_pv(mul({N(2), x18, pow(tan(x19), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] 2*x^18*tan^3(x^19) on [0,1] publishes PV (scale/(19a)=2/19)");
+  const Expression shifted = make_add({mul({N(2), x19}), N(1)});
+  check(status_is(definite_pv(mul({x18, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(2x^19+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19) on [-1,0] publishes PV (u: 1 to 0)");
+  check(status_is(definite_pv(mul({x18, pow(tan(mul({N(-1), x19})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(-x^19) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor (16 factors).
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), pow(tan(x19), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*tan^3(x^19) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x18, pow(tan(x19), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^129(x^19) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x18, pow(sin(x19), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*csc^3(x^19) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x18, pow(tan(x19), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^2(x^19) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x18, pow(tan(x19), N(2)), pow(cos(x19), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^2(x^19)*sec^2(x^19) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x17_r =
+      definite_pv(mul({make_pow(X(), N(17)), pow(tan(x19), N(3))}), N(0), N(1));
+  check(x17_r.status == IntegrationStatus::Unevaluated &&
+            x17_r.failure == FailureKind::NotSupported && !x17_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^17*tan^3(x^19) (prefactor != x^18) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x19, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x18, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19+x) stays a named refusal "
+        "(linear term: du/dx=19x^18+1, x^18 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x19, make_pow(X(), N(2))});
+  const IntegrationResult quad_r = definite_pv(mul({x18, pow(tan(quad_term), N(3))}), N(0), N(1));
+  check(quad_r.status == IntegrationStatus::Unevaluated &&
+            quad_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19+x^2) stays a named refusal "
+        "(x^2 term: du/dx=19x^18+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x18, pow(tan(x19), N(2)), pow(cos(mul({N(2), x19})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^2(x^19)*sec(2x^19): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x18, pow(tan(x19), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^257(x^19) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 enneadecic x^18-factor] x^18*tan^3(x^19) without the PV flag stays "
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
@@ -5922,6 +6155,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_octodecic_no_close", test_dec_fut05_pv_octodecic_no_close);
   scenario("dec_fut05_pv_octodecic_x17_factor_cancellation",
            test_dec_fut05_pv_octodecic_x17_factor_cancellation);
+  scenario("dec_fut05_pv_enneadecic_no_close", test_dec_fut05_pv_enneadecic_no_close);
+  scenario("dec_fut05_pv_enneadecic_x18_factor_cancellation",
+           test_dec_fut05_pv_enneadecic_x18_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
