@@ -937,17 +937,23 @@ std::optional<Expression> candidate_impl(const Expression& expr, CanonBudget& bu
     // fresco de 256 por nó Fn: um Mul de muitos Fn faria 256 de trabalho cada
     // sem o chamador perceber). A fatia é limitada a 256 e ao que resta; o não
     // gasto volta à raiz ao sair do escopo.
-    BudgetLease fold_lease = budget.lease(256);
-    const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_lease);
-    if (arg_poly) {
-      std::optional<Rational> constant;
-      if (arg_poly->empty())
-        constant = Rational{0};
-      else if (arg_poly->size() == 1 && arg_poly->begin()->first.empty())
-        constant = arg_poly->begin()->second;
-      if (constant && !expr_equal(ast_arg_at(base, 0), canon_rat_expr(*constant))) {
-        base = Expression(rebuild_node(base, {canon_rat_expr(*constant)}, "candidate_impl"));
-        changed = true;
+    // [PERF] O fold so dispara para argumento CONSTANTE (politica vazia ou
+    // entrada de chave vazia, ambas sem simbolos livres): argumento com
+    // simbolo livre nunca dobra — pular canon_polynomial (MonoKey/Rational)
+    // sem mudar o resultado (os candidatos seguintes seguem normalmente).
+    if (!has_free_symbol(ast_arg_at(base, 0))) {
+      BudgetLease fold_lease = budget.lease(256);
+      const auto arg_poly = canon_polynomial(ast_arg_at(base, 0), Assumptions{}, fold_lease);
+      if (arg_poly) {
+        std::optional<Rational> constant;
+        if (arg_poly->empty())
+          constant = Rational{0};
+        else if (arg_poly->size() == 1 && arg_poly->begin()->first.empty())
+          constant = arg_poly->begin()->second;
+        if (constant && !expr_equal(ast_arg_at(base, 0), canon_rat_expr(*constant))) {
+          base = Expression(rebuild_node(base, {canon_rat_expr(*constant)}, "candidate_impl"));
+          changed = true;
+        }
       }
     }
   }

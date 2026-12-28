@@ -686,7 +686,20 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
       options.transformations.empty() ? default_rewrite_functors_cached(options.scope)
                                       : options.transformations;
   search.forms.emplace_back(expr);
+  // [PERF] As 4 transformações baseadas em CanonPoly (collect/expand/factor/
+  // rational) são identidade para heads Fn (átomo: normalize->rebuild devolve
+  // o próprio Fn) e Approximate/Extended (canon_polynomial recusa -> identidade).
+  // Pular a canonicalização completa nesses heads não muda o resultado.
+  const bool poly_head =
+      expr.type().family == NodeFamily::Algebraic ||
+      expr.type() == identity_of(NumericNodeType::Complex);
+  const bool preset = options.transformations.empty();
   for (std::size_t i = 0; i < transformations.size(); ++i) {
+    // Preset: 0=fold_rational_power, 1=collect, 2=expand, 3=factor,
+    // 4=identity_fn, 5=rational_canonical. Só 1/2/3/5 dependem de CanonPoly.
+    // Guard por índice só no preset (transformações customizadas têm índices
+    // próprios e não são podadas).
+    if (preset && !poly_head && (i == 1u || i == 2u || i == 3u || i == 5u)) continue;
     const auto produced = apply_rewrite(transformations[i], expr);
     if (produced != expr) {
       trace_candidate(options.cost, static_cast<long long>(i), expr, produced);
