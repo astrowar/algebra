@@ -4556,6 +4556,143 @@ std::optional<PvTransOutcome> pv_transcendental_x3_quartic_factor(
   return std::optional<PvTransOutcome>{pv_transcendental_odd_order(rewritten, u_var, u_lo, u_hi)};
 }
 
+// [L-DEC-FUT-05 quintic x^4-factor cancellation] x^4 * face1(a*x^5+b) *
+// face2(a*x^5+b) * ... (>= 1 catalog faces, all on the SAME pure-quintic
+// argument a*x^5+b, a != 0, no x^4/x^3/x^2/x term) DOES close, unlike
+// the bare quintic face above: with u = a*x^5+b, du = 5a*x^4*dx, so
+// the prefactor x^4 cancels the Jacobian exactly (x^4*dx = du/(5a))
+// and the integral is (scale/(5a)) * F(u) evaluated at u(lo), u(hi),
+// where F is the ordinary antiderivative of the face PRODUCT in u --
+// the single-face recurrences for one face, or the >2-face /
+// net-exponent machinery (pv_transcendental_product) for >= 2 faces.
+// The interval must not straddle x = 0 (the Jacobian vanishes there,
+// so the substitution is not a diffeomorphism at that point;
+// mirroring the quartic x^3 slice, straddling intervals fall
+// through). Any lower-degree term breaks the cancellation: du/dx =
+// 5a*x^4 + 4c*x^3 + ... is not a constant multiple of x^4, and
+// x^4*dx/du is non-constant in u. Delegation: rebuild every face in
+// a dummy variable u with endpoints u(lo)/u(hi) and total scale
+// scale/(5a) and call pv_transcendental_odd_order there -- its
+// affine slope is 1, so it returns exactly (scale/(5a))*(F(u_hi)-
+// F(u_lo)), including the {k*pi} endpoint (EdgePole) check on the u
+// endpoints. Publishing happens only when the u-space net exponents
+// are odd on every hitting lattice (the same parity gate as
+// pv_transcendental_product); even / over-cap nets fall through
+// (nullopt) so the generic gate decides. Faces on DIFFERENT
+// pure-quintic arguments are decided Unsupported here (no common u,
+// no delegation) -- the caller refuses by name. Returns nullopt
+// when the shape does not match (caller falls through); otherwise a
+// decided PvTransOutcome.
+std::optional<PvTransOutcome> pv_transcendental_x4_quintic_factor(
+    const Expression& expression, const Expression& var,
+    const Rational& lower, const Rational& upper) {
+  if (expression.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  const PvTransOutcome unsupported{PvTransOutcome::Kind::Unsupported, Expression()};
+  struct X4FactorFace { FnKind kind = FnKind::Tan; long long exponent = 1; Expression arg; };
+  const auto match_face = [&](const Expression& cand, X4FactorFace& out) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(cand) == 1 &&
+        (cand.fn_kind() == FnKind::Sin || cand.fn_kind() == FnKind::Cos ||
+         cand.fn_kind() == FnKind::Tan)) {
+      out = X4FactorFace{cand.fn_kind(), 1, ast_arg_at(cand, 0)};
+      return true;
+    }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          (base.fn_kind() == FnKind::Sin || base.fn_kind() == FnKind::Cos ||
+           base.fn_kind() == FnKind::Tan) &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        if (e > kMaxPvTransOrder || e < -kMaxPvTransOrder) return false;
+        out = X4FactorFace{base.fn_kind(), e, ast_arg_at(base, 0)};
+        return true;
+      }
+    }
+    return false;
+  };
+  std::vector<Expression> factors;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+  Rational scale{1};
+  std::vector<X4FactorFace> faces;
+  long long x_exponent = 0;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
+    if (expr_equal(factor, var)) { ++x_exponent; continue; }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2 &&
+        expr_equal(ast_arg_at(factor, 0), var)) {
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (exponent && exponent->is_integer() && exponent->numerator().fits_long_long() &&
+          exponent->numerator().to_long_long() != LLONG_MIN) {
+        x_exponent += exponent->numerator().to_long_long();
+        continue;
+      }
+      return std::nullopt;
+    }
+    X4FactorFace f;
+    if (!match_face(factor, f)) return std::nullopt;
+    faces.push_back(f);
+  }
+  if (faces.empty() || x_exponent != 4) return std::nullopt;
+  // Every face must sit on a pure quintic a*x^5+b (ascending [b, 0, 0, 0, 0, a]).
+  std::optional<DensePoly> first_dense;
+  for (const X4FactorFace& face : faces) {
+    const auto dense = solver_detail::univariate_coeffs(face.arg, var, Assumptions{});
+    if (!dense || dense->size() != 6u || (*dense)[5].is_zero() || !(*dense)[1].is_zero() ||
+        !(*dense)[2].is_zero() || !(*dense)[3].is_zero() || !(*dense)[4].is_zero())
+      return std::nullopt;   // non-quintic argument or lower term: du/dx != 5a*x^4
+    if (!first_dense) first_dense = dense;
+  }
+  if (lower.sign() < 0 && upper.sign() > 0) return std::nullopt;  // Jacobian vanishes at 0
+  for (std::size_t i = 1; i < faces.size(); ++i)
+    if (!equivalent(faces[i].arg, faces[0].arg)) return std::optional<PvTransOutcome>{unsupported};
+  const Rational a = (*first_dense)[5];
+  const Rational b = (*first_dense)[0];
+  // Net sin^p*cos^q exponents, as in pv_transcendental_product. Only
+  // odd nets on every hitting lattice delegate; the rest fall through.
+  long long p = 0;
+  long long q = 0;
+  for (const X4FactorFace& face : faces) {
+    switch (face.kind) {
+      case FnKind::Tan: p += face.exponent; q -= face.exponent; break;
+      case FnKind::Sin: p += face.exponent; break;
+      case FnKind::Cos: q += face.exponent; break;
+      default: return std::nullopt;
+    }
+  }
+  if (p > kMaxPvTransOrder || p < -kMaxPvTransOrder || q > kMaxPvTransOrder ||
+      q < -kMaxPvTransOrder)
+    return std::nullopt;
+  const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
+  const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
+  const bool both_lattice = p < 0 && q < 0 && ((-p) % 2 != 0) && ((-q) % 2 != 0);
+  if (!cos_lattice && !sin_lattice && !both_lattice) return std::nullopt;
+  const auto u_at = [&](const Rational& x) {
+    const Rational x2 = canon_rat_mul(x, x);
+    const Rational x5 = canon_rat_mul(canon_rat_mul(x2, x2), x);
+    return canon_rat_add(canon_rat_mul(a, x5), b);
+  };
+  const Rational u_lo = u_at(lower);
+  const Rational u_hi = u_at(upper);
+  const auto total_scale = canon_rat_div(scale, canon_rat_mul(Rational{5}, a));
+  if (!total_scale) return std::optional<PvTransOutcome>{unsupported};
+  // Rebuild every face in the dummy variable u (see header comment).
+  const Expression u_var = symbol("u");
+  std::vector<Expression> rewritten_faces;
+  for (const X4FactorFace& face : faces) {
+    const Expression base = make_fn(face.kind, {u_var});
+    rewritten_faces.push_back(face.exponent == 1 ? base : make_pow(base, number(face.exponent)));
+  }
+  const Expression rewritten_product = rewritten_faces.size() == 1u ? rewritten_faces[0]
+                                                                     : make_mul(rewritten_faces);
+  const Expression rewritten = *total_scale == Rational{1}
+      ? rewritten_product
+      : make_mul({canon_rat_expr(*total_scale), rewritten_product});
+  return std::optional<PvTransOutcome>{pv_transcendental_odd_order(rewritten, u_var, u_lo, u_hi)};
+}
+
 // [L-DEC-FUT-05 quadratic] Attempt (recognition only) for a SINGLE catalog
 // face of odd order <= cap with a GENERAL quadratic argument
 // u = a*x^2 + c*x + b (a != 0; c and b arbitrary rationals), optionally
@@ -4690,6 +4827,76 @@ bool cubic_single_face_attempt(const Expression& expression, const Expression& v
                                   // y = x + c2/(3a)) depresses to
                                   // a*y^3 + p*y + q, Jacobian 3a*y^2+p
                                   // still non-constant (see above)
+}
+
+// [L-DEC-FUT-05 quintic] Attempt (recognition only) for a SINGLE catalog
+// face of odd order <= cap with a quintic argument
+// u = a*x^5 + c*x^4 + d*x^3 + e*x^2 + f*x + b (a != 0; the pure
+// a*x^5+b case is c = d = e = f = 0), optionally times a rational
+// scale. Completing the fifth power -- the shift y = x + c/(5a) that
+// depresses the quintic -- removes the x^4 term, reducing it to
+// u = a*y^5 + p*y^3 + q*y^2 + r*y + s, so du/dy = 5a*y^4 + 3p*y^2 +
+// 2q*y + r is NON-CONSTANT for every a != 0 (for pure a*x^5+b,
+// dx/du = (1/(5a))*((u-b)/a)^(-4/5), a fractional power of u; for
+// the general case y is a root of a degree-5 equation in u, not a
+// rational function of u). The affine recurrences integrate
+// face^n(u) (F'(u) = face^n(u)); after substitution the integrand is
+// instead face^n(u) * dx/du, and differentiating any F(u)-candidate
+// introduces (u-b)^(-9/5)-type terms the recurrences -- rational in
+// sin/cos of u -- cannot absorb. Hence the substitution NEVER closes
+// for a != 0: no F(hi)-F(lo) value in x is licensed. Returning true
+// therefore means "attempted and did not close"; the caller refuses
+// with a named NotSupported, never a value. Products and even/over-cap
+// orders are outside this slice and fall through to the generic gate.
+bool quintic_single_face_attempt(const Expression& expression, const Expression& var) {
+  ParsedPvFace parsed;
+  Expression arg;
+  const auto match_face = [&](const Expression& cand, ParsedPvFace& out, Expression& out_arg) -> bool {
+    if (cand.type() == identity_of(FunctionalNodeType::Fn) && cand.fn_kind() == FnKind::Tan &&
+        ast_arg_count(cand) == 1) { out = {PvTransFaceKind::Tan, 1}; out_arg = ast_arg_at(cand, 0); return true; }
+    if (cand.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(cand) == 2) {
+      const Expression base = ast_arg_at(cand, 0);
+      const auto exponent = ast_arg_at(cand, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long() && exponent->numerator().to_long_long() != LLONG_MIN) {
+        const long long e = exponent->numerator().to_long_long();
+        switch (base.fn_kind()) {
+          case FnKind::Tan: out = e > 0 ? ParsedPvFace{PvTransFaceKind::Tan, e}
+                                        : ParsedPvFace{PvTransFaceKind::Cot, -e}; break;
+          case FnKind::Cos: if (e < 0) { out = {PvTransFaceKind::Sec, -e}; break; } return false;
+          case FnKind::Sin: if (e < 0) { out = {PvTransFaceKind::Csc, -e}; break; } return false;
+          default: return false;
+        }
+        out_arg = ast_arg_at(base, 0);
+        return true;
+      }
+    }
+    return false;
+  };
+  bool have_face = false;
+  if (match_face(expression, parsed, arg)) {
+    have_face = true;
+  } else if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors; canon_flatten(expression, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.try_rational()) continue;  // rational scale only
+      ParsedPvFace f; Expression a;
+      if (!match_face(factor, f, a) || have_face) return false;
+      parsed = f; arg = a; have_face = true;
+    }
+  } else {
+    return false;
+  }
+  if (!have_face) return false;
+  if (parsed.order < 1 || parsed.order % 2 == 0 || parsed.order > kMaxPvTransOrder) return false;
+  const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
+  if (!dense || dense->size() != 6u) return false;   // ascending [b, f, e, d, c, a]
+  return !(*dense)[5].is_zero();   // a != 0: completing the fifth power
+                                  // (shift y = x + c/(5a)) depresses to
+                                  // a*y^5 + p*y^3 + q*y^2 + r*y + s,
+                                  // Jacobian 5a*y^4 + ... still
+                                  // non-constant (see above)
 }
 
 // [L-DEC-FUT-05 quartic] Attempt (recognition only) for a SINGLE catalog
@@ -4901,6 +5108,28 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
       return missing(FailureKind::NotSupported);
     }
   }
+  // [L-DEC-FUT-05 quintic x^4-factor] PV opt-in only: x^4 * face1(a*x^5+b) *
+  // face2(a*x^5+b) * ... closes via du = 5a*x^4*dx (the x^4 cancels the
+  // Jacobian) and publishes through the face-product machinery in u
+  // (pv_transcendental_x4_quintic_factor). Decided outcomes mirror the PV
+  // Pole branch below; the default (no-PV) channel is untouched and
+  // reaches the generic gate.
+  if (principal_value_opt_in) {
+    if (const auto x4_quintic = pv_transcendental_x4_quintic_factor(expression, var, lower, upper)) {
+      if (x4_quintic->kind == PvTransOutcome::Kind::EdgePole) {
+        IntegrationResult edge;
+        edge.status = IntegrationStatus::Divergent;
+        return edge;
+      }
+      if (x4_quintic->kind == PvTransOutcome::Kind::Value) {
+        IntegrationResult published;
+        published.status = IntegrationStatus::PrincipalValueOnly;
+        published.value = x4_quintic->value;
+        return published;
+      }
+      return missing(FailureKind::NotSupported);
+    }
+  }
   // [L-DEC-FUT-05 quadratic] PV opt-in only: a single odd-order face on a
   // general quadratic argument a*x^2+c*x+b is attempted
   // (quadratic_single_face_attempt) and the substitution provably does
@@ -4967,6 +5196,23 @@ std::optional<IntegrationResult> transcendental_pole_gate(const Expression& expr
                "(u-const)^(-1/2)-like in u, not constant; the face recurrences do not "
                "absorb the (u-const)^(-3/2) terms) - named NotSupported refusal, no "
                "F(hi)-F(lo) value published in x");
+    return missing(FailureKind::NotSupported);
+  }
+  // [L-DEC-FUT-05 quintic] PV opt-in only: a single odd-order face on
+  // a quintic argument a*x^5+c*x^4+... is attempted
+  // (quintic_single_face_attempt) and the substitution provably does
+  // not close (completing the fifth power shifts y = x+c/(5a) to
+  // u = a*y^5+p*y^3+q*y^2+r*y+s with Jacobian 5a*y^4+...; for pure
+  // a*x^5+b, dx/du is (u-b)^(-4/5)); refuse by name here, before the
+  // affine-only lattice verdict would answer the same status with a
+  // generic reason. The default (no-PV) channel is untouched.
+  if (principal_value_opt_in && quintic_single_face_attempt(expression, var)) {
+    TRACE_STEP("integration/dec_fut05_quintic_no_close", expression, Expression(),
+               "[L-DEC-FUT-05] quintic single face: substitution u = a*x^5+c*x^4+... does "
+               "not close (completing the fifth power: u = a*(x+c/(5a))^5+lower terms, "
+               "Jacobian dx/du is (u-const)^(-4/5)-like in u, not constant; the face "
+               "recurrences do not absorb the (u-const)^(-9/5) terms) - named NotSupported "
+               "refusal, no F(hi)-F(lo) value published in x");
     return missing(FailureKind::NotSupported);
   }
   using calc_integ::TransPoleVerdict;

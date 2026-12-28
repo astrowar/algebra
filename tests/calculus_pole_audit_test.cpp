@@ -1228,6 +1228,97 @@ void test_dec_fut05_pv_quartic_no_close() {
         "[L-DEC-FUT-05 quartic] tan^3(x^4) without the flag keeps the named refusal");
 }
 
+// [L-DEC-FUT-05 quintic] Single faces on a quintic argument never close
+// by the u-substitution. Completing the fifth power (shift
+// y = x + c/(5a), where c is the x^4 coefficient) depresses
+// a*x^5+c*x^4+d*x^3+e*x^2+f*x+b to a*y^5+p*y^3+q*y^2+r*y+s; the
+// Jacobian du/dy = 5a*y^4+3p*y^2+2q*y+r is non-constant for every
+// a != 0 (for pure a*x^5+b, dx/du = (1/(5a))*((u-b)/a)^(-4/5)), so
+// after substitution the integrand is face^n(u) times a
+// non-rational function of u and the face recurrences (rational in
+// sin/cos of u) cannot absorb the (u-b)^(-9/5) terms that
+// differentiating an F(u)-candidate introduces. Hence every
+// odd-order single face on a quintic argument stays a named
+// NotSupported refusal under PV -- no F(hi)-F(lo) value in x is
+// licensed. Even orders and products fall through the odd-only,
+// single-face slice and stay named refusals (the generic gate
+// cannot prove the quintic lattice hit to claim Divergent).
+void test_dec_fut05_pv_quintic_no_close() {
+  const Expression x5 = make_pow(X(), N(5));
+  const IntegrationResult tan3_x5 = definite_pv(pow(tan(x5), N(3)), N(0), N(1));
+  check(tan3_x5.status == IntegrationStatus::Unevaluated &&
+            tan3_x5.failure == FailureKind::NotSupported && !tan3_x5.resolved(),
+        "[L-DEC-FUT-05 quintic] tan^3(x^5) on [0,1] stays a named refusal "
+        "(dx/du = (1/5)*u^(-4/5), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x5, N(1)});
+  check(definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan^3(x^5+1) on [0,1] stays a named refusal");
+  // Shifted pure quintic 2x^5+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x5}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan(2x^5+1) on [0,1] stays a named refusal");
+  // sec^3 on x^5+1.
+  const Expression sec_arg = make_add({x5, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] sec^3(x^5+1) on [0,1] stays a named refusal");
+  // csc^3 on x^5+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] csc^3(x^5+1) on [1/2,4] stays a named refusal");
+  // General quintic: completing the fifth power shifts x^5+x^4 by
+  // y = x + 1/5, leaving Jacobian 5y^4+... still non-constant.
+  const Expression general = make_add({x5, make_pow(X(), N(4))});
+  check(definite_pv(pow(tan(general), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(general), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan^3(x^5+x^4) on [0,1] stays a named refusal "
+        "(completing the fifth power: shift y=x+1/5, Jacobian still non-constant)");
+  const Expression general_full = make_add({x5, make_pow(X(), N(4)), make_pow(X(), N(2)), X(), N(1)});
+  check(definite_pv(pow(tan(general_full), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(general_full), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan^3(x^5+x^4+x^2+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x5), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan^129(x^5) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x5), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] 2*tan^3(x^5) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) quintic slice and stays a
+  // named refusal: the generic gate cannot prove the quintic lattice
+  // hit to claim Divergent, same as the quartic even-order pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x5), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 quintic] tan^2(x^5) on [0,2] stays a named refusal (even order)");
+  // Products on a quintic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x5), N(2)), pow(cos(x5), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 quintic] tan^2(x^5)*sec(x^5) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x5), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic] tan^3(x^5) without the flag keeps the named refusal");
+}
+
 // [L-DEC-FUT-05 quartic x-factor] x*face(a*x^4+b) does NOT close,
 // unlike x*face(a*x^2+b): du = 4a*x^3*dx, so the prefactor x leaves
 // x/(4a*x^3) = (1/(4a))*((u-b)/a)^(-1/2) -- a non-constant
@@ -1465,6 +1556,157 @@ void test_dec_fut05_pv_quartic_x3_factor_cancellation() {
   check(default_r.status == IntegrationStatus::Unevaluated &&
             default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
         "[L-DEC-FUT-05 quartic x^3-factor] x^3*tan^3(x^4) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
+// [L-DEC-FUT-05 quintic x^4-factor cancellation] x^4*face(a*x^5+b)
+// closes where the bare quintic face does not: du = 5a*x^4*dx, so the
+// prefactor x^4 cancels the Jacobian exactly (x^4*dx = du/(5a)) and
+// the integral is (scale/(5a))*F(u) with F the ordinary antiderivative
+// of the face product in u, at u(lo), u(hi). For x^4*tan^3(x^5) on
+// [0,1] (u in [0,1], no pole) the value is (1/5)F(1) with
+// F(u) = tan^2(u)/2 + log|cos u|, i.e. tan^2(1)/10 + (1/5)log|cos 1|;
+// the antiderivative H(x) = F(x^5)/5 is verified by differentiation
+// below (dH/dx = x^4*tan(x^5)*sec^2(x^5) - x^4*tan(x^5), the x^4
+// analogue of the x^3*tan^3(x^4) differentiation check). The sec
+// and tan^2*sec product analogues use the same 1/5 scale. Even net
+// order, straddling intervals, any lower-degree term in the quintic
+// (du/dx != 5a*x^4), and the no-PV-flag channel stay refusals.
+void test_dec_fut05_pv_quintic_x4_factor_cancellation() {
+  const Expression x5 = make_pow(X(), N(5));
+  const Expression x4 = make_pow(X(), N(4));
+  const Expression integrand = mul({x4, pow(tan(x5), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=5x^4*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 10), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 5),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 quintic x^4-factor] PV(x^4*tan^3(x^5)) on [0,1] = tan^2(1)/10 + "
+        "(1/5)log|cos 1| (hand value (1/5)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^5)/5.
+  const Expression h = make_add({
+      make_mul({rational(1, 10), pow(tan(x5), N(2))}),
+      make_mul({rational(1, 5),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x5)})})})});
+  const Expression direct = make_add({
+      mul({x4, tan(x5), pow(cos(x5), N(-2))}),
+      mul({N(-1), x4, tan(x5)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 quintic x^4-factor] d/dx[F(x^5)/5] = "
+        "x^4*tan(x^5)*sec^2(x^5) - x^4*tan(x^5) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,32] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 10), pow(tan(N(32)), N(2))}),
+      make_mul({rational(1, 5),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(32))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/5)F(32)");
+  // sec analogue on [0,1]: value (1/5)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x4, pow(cos(x5), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 10), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 10),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*sec^3(x^5) on [0,1] publishes PV = (1/5)F_sec(1)");
+  // Product analogue: x^4*tan^2(x^5)*sec(x^5) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x4, pow(tan(x5), N(2)), pow(cos(x5), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 10), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 10),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^2(x^5)*sec(x^5) on [0,1] "
+        "publishes PV = (1/5)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure quintics.
+  check(status_is(definite_pv(mul({N(2), x4, pow(tan(x5), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] 2*x^4*tan^3(x^5) on [0,1] publishes PV (scale/(5a)=2/5)");
+  const Expression shifted = make_add({mul({N(2), x5}), N(1)});
+  check(status_is(definite_pv(mul({x4, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(2x^5+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5) on [-1,0] publishes PV (u monotone on [-1,0])");
+  check(status_is(definite_pv(mul({x4, pow(tan(mul({N(-1), x5})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(-x^5) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor.
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), pow(tan(x5), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] x*x*x*x*tan^3(x^5) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x4, pow(tan(x5), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^129(x^5) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x4, pow(sin(x5), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*csc^3(x^5) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x4, pow(tan(x5), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^2(x^5) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x4, pow(tan(x5), N(2)), pow(cos(x5), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^2(x^5)*sec^2(x^5) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x3_r =
+      definite_pv(mul({make_pow(X(), N(3)), pow(tan(x5), N(3))}), N(0), N(1));
+  check(x3_r.status == IntegrationStatus::Unevaluated &&
+            x3_r.failure == FailureKind::NotSupported && !x3_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^3*tan^3(x^5) (prefactor != x^4) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x5, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x4, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5+x) stays a named refusal "
+        "(linear term: du/dx=5x^4+1, x^4 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x5, make_pow(X(), N(2))});
+  check(definite_pv(mul({x4, pow(tan(quad_term), N(3))}), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(mul({x4, pow(tan(quad_term), N(3))}), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5+x^2) stays a named refusal "
+        "(x^2 term: du/dx=5x^4+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x4, pow(tan(x5), N(2)), pow(cos(mul({N(2), x5})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^2(x^5)*sec(2x^5): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x4, pow(tan(x5), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^257(x^5) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 quintic x^4-factor] x^4*tan^3(x^5) without the PV flag stays "
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
@@ -2472,10 +2714,13 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_x_factor_product", test_dec_fut05_pv_x_factor_product);
   scenario("dec_fut05_pv_cubic_no_close", test_dec_fut05_pv_cubic_no_close);
   scenario("dec_fut05_pv_quartic_no_close", test_dec_fut05_pv_quartic_no_close);
+  scenario("dec_fut05_pv_quintic_no_close", test_dec_fut05_pv_quintic_no_close);
   scenario("dec_fut05_pv_quartic_x_factor_no_close",
            test_dec_fut05_pv_quartic_x_factor_no_close);
   scenario("dec_fut05_pv_quartic_x3_factor_cancellation",
            test_dec_fut05_pv_quartic_x3_factor_cancellation);
+  scenario("dec_fut05_pv_quintic_x4_factor_cancellation",
+           test_dec_fut05_pv_quintic_x4_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);

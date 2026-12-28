@@ -1665,6 +1665,129 @@ void test_gram_sos_septenary_degree_le_2() {
         "L-INEQ Gram SOS septenary: 8 variables stay Undecided");
 }
 
+// L-INEQ residual (octonary SOS, total degree <= 2): Gram over the
+// basis [1, x, y, z, w, v, u, t, s] (degree <= 1, 9 basis functions,
+// Gram 9x9). The coefficient equations are square: 45 symmetric Gram
+// variables against 45 equations (36 of them degree-2 row monomials),
+// so the free dimension is 0: the only candidate is the particular
+// Gram, tested by the O(n^3) symmetric-elimination PSD test
+// (is_psd_elim) and, for Positive, the kernel test -- never by
+// enumerating the 2^45-1 principal minors. (x+y+z+w+v+u+t+s)^2+1 has
+// the singular PSD Gram diag(1, J_8), so Positive goes through the
+// kernel test. x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2 is indefinite and must
+// stay Undecided; degree > 2 in eight variables and a ninth variable
+// stay Undecided. Note: the basis is degree <= 1 (h = 1), not the
+// 36 degree-2 monomials -- those are row exponents of the Gram
+// system, not basis functions.
+void test_gram_sos_octonary_degree_le_2() {
+  group("gram_sos_octonary_degree_le_2");
+  const std::vector<Expression> vars = {symbol("x"), symbol("y"), symbol("z"), symbol("w"),
+                                        symbol("v"), symbol("u"), symbol("t"), symbol("s")};
+  const auto squares = [&] {
+    std::vector<Expression> terms;
+    for (const Expression& v : vars) terms.push_back(make_pow(v, N(2)));
+    return terms;
+  };
+  const auto sum_plus_one = [&] {
+    std::vector<Expression> terms = squares();
+    terms.push_back(N(1));
+    return make_add(terms);
+  }();
+  check(prove(sum_plus_one, Property::Positive) == TruthValue::True &&
+            prove(sum_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS octonary: x^2+y^2+z^2+w^2+v^2+u^2+t^2+s^2+1 Positive/NonNegative");
+  check(decide_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), sum_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(sum_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS octonary: 0 < / 0 <= x^2+y^2+z^2+w^2+v^2+u^2+t^2+s^2+1 True_, sign Positive");
+  // Expanded (x+...+s)^2+1: squares plus 2*vi*vj for all 28 pairs, plus 1.
+  const auto expanded_square_plus_one = [&] {
+    std::vector<Expression> terms = squares();
+    for (std::size_t i = 0; i < vars.size(); ++i)
+      for (std::size_t j = i + 1; j < vars.size(); ++j)
+        terms.push_back(make_mul({N(2), vars[i], vars[j]}));
+    terms.push_back(N(1));
+    return make_add(terms);
+  }();
+  check(prove(expanded_square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(expanded_square_plus_one, Property::NonNegative) == TruthValue::True,
+        "L-INEQ Gram SOS octonary: (x+y+z+w+v+u+t+s)^2+1 Positive/NonNegative (singular PSD Gram)");
+  check(decide_strict_inequality(N(0), expanded_square_plus_one).verdict == RelationVerdict::True_ &&
+            decide_non_strict_inequality(N(0), expanded_square_plus_one).verdict == RelationVerdict::True_ &&
+            sign_of(expanded_square_plus_one) == Sign::Positive,
+        "L-INEQ Gram SOS octonary: 0 < / 0 <= (x+y+z+w+v+u+t+s)^2+1 True_, sign Positive");
+  // Unexpanded Pow form: expand() must reach the same Gram system.
+  const Expression square_plus_one = make_add({make_pow(make_add(vars), N(2)), N(1)});
+  check(prove(square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS octonary: (x+y+z+w+v+u+t+s)^2+1 via Pow Positive (expand path)");
+  // With a constant inside the square: linear Gram entries Q_0i = 1 and
+  // a singular PSD Gram whose kernel vectors have first component 0.
+  std::vector<Expression> shifted_vars = vars;
+  shifted_vars.push_back(N(1));
+  const Expression shifted_square_plus_one =
+      make_add({make_pow(make_add(shifted_vars), N(2)), N(1)});
+  check(prove(shifted_square_plus_one, Property::Positive) == TruthValue::True &&
+            prove(shifted_square_plus_one, Property::NonNegative) == TruthValue::True &&
+            decide_strict_inequality(N(0), shifted_square_plus_one).verdict == RelationVerdict::True_,
+        "L-INEQ Gram SOS octonary: (x+y+z+w+v+u+t+s+1)^2+1 Positive (kernel, linear entries)");
+  // Expanded square without constant: PSD Gram, but kernel vector e0
+  // (first component 1) refutes Positive (zero at the origin).
+  const Expression cross_no_constant = [&] {
+    std::vector<Expression> terms = squares();
+    for (std::size_t i = 0; i < vars.size(); ++i)
+      for (std::size_t j = i + 1; j < vars.size(); ++j)
+        terms.push_back(make_mul({N(2), vars[i], vars[j]}));
+    return make_add(terms);
+  }();
+  check(prove(cross_no_constant, Property::NonNegative) == TruthValue::True &&
+            prove(cross_no_constant, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS octonary: (x+y+z+w+v+u+t+s)^2 NonNegative, Positive Unknown (kernel e0)");
+  const Expression diff = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(2))};
+    for (std::size_t i = 1; i < vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(vars[i], N(2))}));
+    return make_add(terms);
+  }();
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown &&
+            sign_of(diff) == Sign::Unknown,
+        "L-INEQ Gram SOS octonary: x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2 stays Undecided");
+  check(decide_non_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided &&
+            decide_strict_inequality(N(0), diff).verdict == RelationVerdict::Undecided,
+        "L-INEQ Gram SOS octonary: 0 <= / 0 < x^2-y^2-z^2-w^2-v^2-u^2-t^2-s^2 stay Undecided");
+  // Odd degree stays Undecided (degree gate).
+  const Expression odd = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(3)), N(1)};
+    for (std::size_t i = 1; i < vars.size(); ++i) terms.push_back(make_pow(vars[i], N(2)));
+    return make_add(terms);
+  }();
+  check(prove(odd, Property::NonNegative) == TruthValue::Unknown &&
+            prove(odd, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS octonary: odd degree x^3+y^2+z^2+w^2+v^2+u^2+t^2+s^2+1 stays Undecided");
+  const Expression quartic_diff = [&] {
+    std::vector<Expression> terms{make_pow(vars[0], N(4)), N(1)};
+    for (std::size_t i = 1; i < vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(vars[i], N(4))}));
+    return make_add(terms);
+  }();
+  check(prove(quartic_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(quartic_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS octonary: degree > 2 in 8 variables (x^4-y^4-z^4-w^4-v^4-u^4-t^4-s^4+1) stays Undecided");
+  std::vector<Expression> nine_vars = vars;
+  nine_vars.push_back(symbol("r"));
+  const Expression nine_diff = [&] {
+    std::vector<Expression> terms{make_pow(nine_vars[0], N(2))};
+    for (std::size_t i = 1; i < nine_vars.size(); ++i)
+      terms.push_back(make_mul({N(-1), make_pow(nine_vars[i], N(2))}));
+    return make_add(terms);
+  }();
+  check(prove(nine_diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(nine_diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ Gram SOS octonary: 9 variables stay Undecided");
+}
+
 // L-INEQ residual (univariate degree <= 12): the Gram basis rises to
 // [1, x, ..., x^6] (n=7, 127 principal minors per descent evaluation,
 // eval_budget 1500). x^12+1 closes at the particular Gram
@@ -1853,6 +1976,7 @@ static int symmath_suite_inequalities() {
   test_gram_sos_quinary_degree_le_2();
   test_gram_sos_senary_degree_le_2();
   test_gram_sos_septenary_degree_le_2();
+  test_gram_sos_octonary_degree_le_2();
   test_gram_sos_univariate_degree_le_10();
   test_gram_sos_univariate_degree_le_12();
   test_decide_strict_inequality_by_pi_lattice_poly();
