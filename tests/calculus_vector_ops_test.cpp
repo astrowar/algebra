@@ -658,6 +658,160 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange: literais InvalidArgument novos estao na failure_matrix");
   });
 
+  scenario("l_cov_stokes_grafica", [] {
+  // Superficie grafica z=f(x,y) sobre [0,1]x[0,1]: X_x x X_y = (-f_x,-f_y,1).
+  // f=x^2, F=(-y,x,0): curl=(0,0,2) => superficie = 2*area = 2 = circulacao.
+  const Expression x = X(), y = Y(), z = Z(), s = Ss();
+  StokesTheoremGraphResult rot = stokes_theorem_graph(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, make_pow(x, number(2)),
+      number(0), number(1), number(0), number(1), s);
+  check(rot.verified && equivalent(expand(rot.surface_integral), number(2)) &&
+            equivalent(expand(rot.circulation), number(2)),
+        "L-COV Stokes grafica z=x^2 (-y,x,0) em [0,1]^2: superficie=2 e circulacao=2");
+  // f=x^2 importa aqui: F=(0,z,0) => curl=(-1,0,0), integrando -f_x = -2x
+  // com sinal: superficie = proi (-1)*(-f_x) = proi 2x = 1; circulacao
+  // pelas laterais z=f(x,y) tambem 1 (depende de f nas bordas).
+  StokesTheoremGraphResult fx = stokes_theorem_graph(
+      list(V3(number(0), z, number(0))), x, y, z, make_pow(x, number(2)),
+      number(0), number(1), number(0), number(1), s);
+  check(fx.verified && equivalent(expand(fx.surface_integral), number(1)) &&
+            equivalent(expand(fx.circulation), number(1)),
+        "L-COV Stokes grafica z=x^2 (0,z,0): superficie=1 e circulacao=1 (f_x nas duas rotas)");
+  // Retangulo deslocado [-1,1]x[0,2], f=x^2, F=(-y,x,0): area=4 => 2*area=8.
+  StokesTheoremGraphResult wide = stokes_theorem_graph(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, make_pow(x, number(2)),
+      number(-1), number(1), number(0), number(2), s);
+  check(wide.verified && equivalent(expand(wide.surface_integral), number(8)) &&
+            equivalent(expand(wide.circulation), number(8)),
+        "L-COV Stokes grafica z=x^2 (-y,x,0) em [-1,1]x[0,2]: superficie=8 e circulacao=8");
+  check(lit_eq(stokes_theorem_graph(list(V3(make_mul({number(-1), y}), x, number(0))), x, y,
+                                    Expression(), make_pow(x, number(2)), number(0), number(1),
+                                    number(0), number(1), s).reason,
+               "stokes_theorem_graph_variable_null"),
+        "L-COV Stokes grafica variavel nula: stokes_theorem_graph_variable_null");
+  check(lit_eq(stokes_theorem_graph(list({x, y}), x, y, z, make_pow(x, number(2)), number(0),
+                                    number(1), number(0), number(1), s).reason,
+               "stokes_theorem_graph_needs_three_components"),
+        "L-COV Stokes grafica campo de 2: stokes_theorem_graph_needs_three_components");
+  const char* literals[] = {"stokes_theorem_graph_variable_null", "stokes_theorem_graph_bound_null",
+                            "stokes_theorem_graph_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Stokes grafica: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_gauss_elipsoide_deslocado", [] {
+  // Elipsoide deslocado (eixos alinhados): volume via esfera unitaria
+  // (det J inalterado) vs fluxo na parametrizacao deslocada.
+  const Expression x = X(), y = Y(), z = Z(), r = Rr(), ph = symbol("phi"), th = Th();
+  GaussTheoremEllipsoidOffsetResult unit = gauss_theorem_ellipsoid_offset(
+      list(V3(x, y, z)), x, y, z, number(1), number(1), number(1), number(1), number(2),
+      number(3), r, ph, th);
+  check(unit.verified && equivalent(expand(unit.volume_integral), make_mul({number(24), constant("pi")})) &&
+            equivalent(expand(unit.flux), make_mul({number(24), constant("pi")})),
+        "L-COV Gauss elipsoide deslocado centro (1,1,1) (1,2,3) (x,y,z): volume=24pi e fluxo=24pi");
+  // Centro importa: (x^2,y,z) com centro (1,0,0), a=b=1,c=2: div=2x+2,
+  // volume = 2*(cx*V + V) = 4V = 32pi/3 (V=8pi/3).
+  GaussTheoremEllipsoidOffsetResult shifted = gauss_theorem_ellipsoid_offset(
+      list(V3(make_pow(x, number(2)), y, z)), x, y, z, number(1), number(0), number(0),
+      number(1), number(1), number(2), r, ph, th);
+  check(shifted.verified && equivalent(expand(shifted.volume_integral),
+                                       make_mul({rational(32, 3), constant("pi")})) &&
+            equivalent(expand(shifted.flux), make_mul({rational(32, 3), constant("pi")})),
+        "L-COV Gauss elipsoide deslocado centro (1,0,0) (x^2,y,z): volume=32pi/3 e fluxo=32pi/3");
+  // Centro em y: (x,y^2,z) com centro (0,1,0): div=2+2y =>
+  // V*(2+2*cy) = (8pi/3)*4 = 32pi/3.
+  GaussTheoremEllipsoidOffsetResult shifted_y = gauss_theorem_ellipsoid_offset(
+      list(V3(x, make_pow(y, number(2)), z)), x, y, z, number(0), number(1), number(0),
+      number(1), number(1), number(2), r, ph, th);
+  check(shifted_y.verified && equivalent(expand(shifted_y.volume_integral),
+                                         make_mul({rational(32, 3), constant("pi")})) &&
+            equivalent(expand(shifted_y.flux), make_mul({rational(32, 3), constant("pi")})),
+        "L-COV Gauss elipsoide deslocado centro (0,1,0) (x,y^2,z): volume=32pi/3 e fluxo=32pi/3");
+  check(lit_eq(gauss_theorem_ellipsoid_offset(list(V3(x, y, z)), x, y, z, symbol("h"), number(0),
+                                              number(0), number(1), number(1), number(1), r, ph, th).reason,
+               "gauss_theorem_ellipsoid_offset_center_not_rational"),
+        "L-COV Gauss elipsoide deslocado centro simbolico: center_not_rational");
+  check(lit_eq(gauss_theorem_ellipsoid_offset(list(V3(x, y, z)), x, y, z, number(0), number(0),
+                                              number(0), number(0), number(1), number(1), r, ph, th).reason,
+               "gauss_theorem_ellipsoid_offset_radius_not_positive"),
+        "L-COV Gauss elipsoide deslocado semi-eixo 0: radius_not_positive");
+  check(lit_eq(gauss_theorem_ellipsoid_offset(list({x, y}), x, y, z, number(0), number(0),
+                                              number(0), number(1), number(1), number(1), r, ph, th).reason,
+               "gauss_theorem_ellipsoid_offset_needs_three_components"),
+        "L-COV Gauss elipsoide deslocado campo de 2: needs_three_components");
+  const char* literals[] = {"gauss_theorem_ellipsoid_offset_variable_null",
+                            "gauss_theorem_ellipsoid_offset_center_not_rational",
+                            "gauss_theorem_ellipsoid_offset_radius_not_positive",
+                            "gauss_theorem_ellipsoid_offset_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Gauss elipsoide deslocado: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_lagrange_exato_n", [] {
+  // Lagrange EXATO n=3 (KKT linear, nao Newton): minimizar x^2+y^2+z^2
+  // s.t. x+2y+3z=6. Sistema: 2x=lambda, 2y=2 lambda, 2z=3 lambda =>
+  // x=lambda/2, y=lambda, z=3lambda/2; restricao: 7lambda=6 =>
+  // lambda=6/7, ponto (3/7, 6/7, 9/7), valor 9/49+36/49+81/49 = 18/7,
+  // minimo (H=2I positiva definida).
+  const Expression x = X(), y = Y(), z = Z();
+  LagrangeMultiplierNResult min3 = lagrange_multiplier_n(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}),
+      make_add({x, make_mul({number(2), y}), make_mul({number(3), z})}), number(6), {x, y, z});
+  check(min3.verified && min3.point.size() == 3 &&
+            equivalent(expand(min3.point[0]), rational(3, 7)) &&
+            equivalent(expand(min3.point[1]), rational(6, 7)) &&
+            equivalent(expand(min3.point[2]), rational(9, 7)) &&
+            equivalent(expand(min3.multiplier), rational(6, 7)) &&
+            equivalent(expand(min3.objective_value), rational(18, 7)) &&
+            min3.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange exato n=3: min x^2+y^2+z^2 s.t. x+2y+3z=6 => (3/7,6/7,9/7), lambda=6/7, 18/7, minimo");
+  // Segundo caso n=3 com outro gradiente da restricao: maximizar
+  // -x^2-y^2-z^2 s.t. x+y+z=1 => (1/3,1/3,1/3), lambda=-2/3, valor -1/3,
+  // maximo (H=-2I, forma reduzida negativa definida).
+  LagrangeMultiplierNResult max3 = lagrange_multiplier_n(
+      make_add({make_mul({number(-1), make_pow(x, number(2))}),
+                make_mul({number(-1), make_pow(y, number(2))}),
+                make_mul({number(-1), make_pow(z, number(2))})}),
+      make_add({x, y, z}), number(1), {x, y, z});
+  check(max3.verified && max3.point.size() == 3 &&
+            equivalent(expand(max3.point[0]), rational(1, 3)) &&
+            equivalent(expand(max3.multiplier), rational(-2, 3)) &&
+            equivalent(expand(max3.objective_value), rational(-1, 3)) &&
+            max3.extremum == LagrangeExtremumKind::LocalMaximum,
+        "L-COV Lagrange exato n=3: max -x^2-y^2-z^2 s.t. x+y+z=1 => (1/3,1/3,1/3), lambda=-2/3, maximo");
+  // n=2 pela porta n coincide com a porta de 2 variaveis: min x^2+y^2 s.t. x+y=1.
+  LagrangeMultiplierNResult min2 = lagrange_multiplier_n(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2))}), make_add({x, y}), number(1),
+      {x, y});
+  check(min2.verified && equivalent(expand(min2.point[0]), rational(1, 2)) &&
+            equivalent(expand(min2.multiplier), number(1)) &&
+            min2.extremum == LagrangeExtremumKind::LocalMinimum,
+        "L-COV Lagrange exato n=2 pela porta n: (1/2,1/2), lambda=1, minimo");
+  // Fora da fatia: restricao quadratica => NotSupported tipado (sem literal).
+  const LagrangeMultiplierNResult quad = lagrange_multiplier_n(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}),
+      make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}), number(1),
+      {x, y, z});
+  check(quad.failure == FailureKind::NotSupported && quad.reason == nullptr && quad.point.empty(),
+        "L-COV Lagrange exato n=3 restricao quadratica: NotSupported tipado, sem literal");
+  check(lit_eq(lagrange_multiplier_n(make_add({make_pow(x, number(2)), make_pow(y, number(2)),
+                                               make_pow(z, number(2))}),
+                                     make_add({x, y, z}), symbol("a"), {x, y, z}).reason,
+               "lagrange_multiplier_n_constraint_value_not_rational"),
+        "L-COV Lagrange exato n c simbolico: lagrange_multiplier_n_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_n(make_add({make_pow(x, number(2)), make_pow(y, number(2))}),
+                                     make_add({x, y}), number(1), {x, y, x}).reason,
+               "lagrange_multiplier_n_needs_vars"),
+        "L-COV Lagrange exato n variaveis repetidas: lagrange_multiplier_n_needs_vars");
+  const char* literals[] = {"lagrange_multiplier_n_needs_vars",
+                            "lagrange_multiplier_n_constraint_value_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange exato n: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_gauss_esfera", [] {
   // Gauss nao-cubico: bola de raio R, volume em esfericas (det J provado)
   // vs fluxo via produto vetorial das derivadas da parametrizacao.

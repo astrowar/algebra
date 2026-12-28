@@ -3851,6 +3851,137 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     add_coeff_term(ratio, log_abs(body_at(is_sec, at)));
     return fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
   };
+  // --- Linear reduction for single-lattice sin^p*cos^q (p,q>0) ---
+  // [L-DEC-FUT-05 residual] The branching f_at recursion below doubles
+  // the antiderivative size per step for pp>=2, qq<0 (sin^33*cos^-31 hit
+  // the work budget). Instead, reduce by 2 in ONE exponent, linearly:
+  //   d/du[sin^(m-1) cos^(q+1)] = (m-1) sin^(m-2) cos^(q+2) - (q+1) sin^m cos^q
+  // and cos^2 = 1 - sin^2 gives, with q_signed = -q_abs,
+  //   I(m,q) = [(m-1) I(m-2,q) - sin^(m-1) cos^(q+1)] / (m+q)   (m+q != 0)
+  //   I(p,q) = [(q-1) I(p,q-2) + sin^(p+1) cos^(q-1)] / (p+q)   (p+q != 0, symmetric)
+  // Each step adds ONE boundary term and scales the previous F, so F grows
+  // linearly in the exponent. The denominator vanishes exactly at the
+  // tan/cot single-face case (m == -q, resp. q == -p), which is delegated
+  // to the tan/cot recurrences; the chain resumes from there. Bases are
+  // the single faces sec/csc and the m=1 / q=1 closed forms below.
+  const auto scale_expr = [](const Rational& coeff, const Expression& factor) -> Expression {
+    if (coeff == Rational{1}) return factor;
+    if (coeff == Rational{-1}) return make_mul({number(-1), factor});
+    return make_mul({canon_rat_expr(coeff), factor});
+  };
+  const auto pow_factor = [&](FnKind kind, long long exp, const Rational& at) -> Expression {
+    if (exp == 0) return number(1);
+    return pow_at(kind, exp, at);
+  };
+  const auto tan_f = [&](long long order, const Rational& at) -> std::optional<Expression> {
+    std::vector<Expression> terms;
+    const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
+      if (coeff == Rational{1}) terms.push_back(factor);
+      else if (coeff == Rational{-1}) terms.push_back(make_mul({number(-1), factor}));
+      else terms.push_back(make_mul({canon_rat_expr(coeff), factor}));
+    };
+    for (long long m = order; m >= 3; m -= 2) {
+      const bool first = ((order - m) / 2) % 2 == 0;
+      add_coeff_term(Rational{first ? 1LL : -1LL, m - 1}, pow_at(FnKind::Tan, m - 1, at));
+    }
+    add_coeff_term(Rational{((order - 1) / 2) % 2 == 1 ? 1LL : -1LL, 1LL},
+                   log_abs(fn_at(FnKind::Cos, at)));
+    const Expression f = fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
+    return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+  };
+  const auto cot_f = [&](long long order, const Rational& at) -> std::optional<Expression> {
+    std::vector<Expression> terms;
+    const auto add_coeff_term = [&](const Rational& coeff, const Expression& factor) {
+      if (coeff == Rational{1}) terms.push_back(factor);
+      else if (coeff == Rational{-1}) terms.push_back(make_mul({number(-1), factor}));
+      else terms.push_back(make_mul({canon_rat_expr(coeff), factor}));
+    };
+    for (long long m = order; m >= 3; m -= 2) {
+      const bool first = ((order - m) / 2) % 2 == 0;
+      add_coeff_term(Rational{first ? -1LL : 1LL, m - 1}, pow_at(FnKind::Tan, -(m - 1), at));
+    }
+    add_coeff_term(Rational{((order - 1) / 2) % 2 == 0 ? 1LL : -1LL, 1LL},
+                   log_abs(fn_at(FnKind::Sin, at)));
+    const Expression f = fold_exact(terms.size() == 1u ? terms[0] : make_add(terms));
+    return f.is_null() ? std::nullopt : std::optional<Expression>{f};
+  };
+  const auto lattice_f = [&](long long pp, long long qq, const Rational& at)
+      -> std::optional<Expression> {
+    if (pp >= 0 && qq < 0 && ((-qq) % 2 != 0)) {  // sin^p * cos^-q, q odd
+      const long long base = pp % 2;
+      std::optional<Expression> current;
+      if (base == -qq) {
+        current = tan_f(base, at);  // sin*cos^-1 = tan (only when -qq == 1)
+      } else if (base == 0) {
+        const Expression f = single_face_f(true, -qq, at);
+        current = f.is_null() ? std::nullopt : std::optional<Expression>{f};
+      } else {
+        const auto coeff = canon_rat_div(Rational{-1}, Rational{qq + 1});
+        if (!coeff) return std::nullopt;
+        current = scale_expr(*coeff, pow_factor(FnKind::Cos, qq + 1, at));
+      }
+      if (!current) return std::nullopt;
+      for (long long m = base + 2; m <= pp; m += 2) {
+        if (m == -qq) {
+          current = tan_f(m, at);
+          if (!current) return std::nullopt;
+          continue;
+        }
+        const long long denom = m + qq;  // m - q_abs, non-zero here
+        const auto coeff_prev = canon_rat_div(Rational{m - 1}, Rational{denom});
+        const auto coeff_bound = canon_rat_div(Rational{-1}, Rational{denom});
+        if (!coeff_prev || !coeff_bound) return std::nullopt;
+        // Boundary sin^(m-1) cos^(qq+1). When denom == -1 this is
+        // sec*tan (same factor order as single_face_f) so fold_exact
+        // combines it with the sec*tan term of the sec^q base, e.g.
+        // tan^2*sec -> (1/2)sec*tan - (1/2)log|...|; other denoms keep
+        // the sin/cos form (cos*tan would not fold back to sin).
+        const Expression boundary =
+            denom == -1
+                ? make_mul({pow_factor(FnKind::Cos, denom, at), pow_factor(FnKind::Tan, m - 1, at)})
+                : make_mul({pow_factor(FnKind::Sin, m - 1, at), pow_factor(FnKind::Cos, qq + 1, at)});
+        const Expression next = fold_exact(make_add({scale_expr(*coeff_prev, *current),
+                                                     scale_expr(*coeff_bound, boundary)}));
+        if (next.is_null()) return std::nullopt;
+        current = next;
+      }
+      return current;
+    }
+    if (pp < 0 && qq >= 0 && ((-pp) % 2 != 0)) {  // cos^q * sin^-p, -p odd
+      const long long base = qq % 2;
+      std::optional<Expression> current;
+      if (base == -pp) {
+        current = cot_f(base, at);  // cos*sin^-1 = cot (only when -pp == 1)
+      } else if (base == 0) {
+        const Expression f = single_face_f(false, -pp, at);
+        current = f.is_null() ? std::nullopt : std::optional<Expression>{f};
+      } else {
+        const auto coeff = canon_rat_div(Rational{1}, Rational{pp + 1});
+        if (!coeff) return std::nullopt;
+        current = scale_expr(*coeff, pow_factor(FnKind::Sin, pp + 1, at));
+      }
+      if (!current) return std::nullopt;
+      for (long long n = base + 2; n <= qq; n += 2) {
+        if (n == -pp) {
+          current = cot_f(n, at);
+          if (!current) return std::nullopt;
+          continue;
+        }
+        const long long denom = pp + n;  // n - (-pp), non-zero here
+        const auto coeff_prev = canon_rat_div(Rational{n - 1}, Rational{denom});
+        const auto coeff_bound = canon_rat_div(Rational{1}, Rational{denom});
+        if (!coeff_prev || !coeff_bound) return std::nullopt;
+        const Expression boundary = make_mul({pow_factor(FnKind::Sin, pp + 1, at),
+                                              pow_factor(FnKind::Cos, n - 1, at)});
+        const Expression next = fold_exact(make_add({scale_expr(*coeff_prev, *current),
+                                                     scale_expr(*coeff_bound, boundary)}));
+        if (next.is_null()) return std::nullopt;
+        current = next;
+      }
+      return current;
+    }
+    return std::nullopt;
+  };
   // Memoisation + runtime budget guard (see kPvTransCallBudget): the
   // memo is keyed only by (pp,qq) and reset by the f_at_endpoint wrapper
   // before each endpoint (the endpoint value `at` is fixed per evaluation);
@@ -3970,6 +4101,28 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     f_exhausted = false;
     return f_at(pp, qq, at);
   };
+  // Single-lattice cases first: the linear lattice_f reduction (above)
+  // publishes sin^33*cos^-31 etc. without the branching work budget.
+  // Both-lattice products (pp<0 && qq<0) keep the lifting recursion below.
+  if ((cos_lattice || sin_lattice)) {
+    const auto lattice_hi = lattice_f(p, q, arg_hi);
+    const auto lattice_lo = lattice_f(p, q, arg_lo);
+    if (lattice_hi && lattice_lo) {
+      const Expression lattice_diff =
+          fold_exact(make_add({*lattice_hi, make_mul({number(-1), *lattice_lo})}));
+      if (!lattice_diff.is_null()) {
+        const auto lattice_scale = canon_rat_div(scale, slope);
+        if (lattice_scale) {
+          Expression lattice_value =
+              *lattice_scale == Rational{1}
+                  ? lattice_diff
+                  : fold_exact(make_mul({canon_rat_expr(*lattice_scale), lattice_diff}));
+          if (!lattice_value.is_null())
+            return PvTransOutcome{PvTransOutcome::Kind::Value, lattice_value};
+        }
+      }
+    }
+  }
   const auto f_hi = f_at_endpoint(p, q, arg_hi);
   const auto f_lo = f_at_endpoint(p, q, arg_lo);
   if (!f_hi || !f_lo) return unsupported;
@@ -6185,8 +6338,12 @@ LaplaceResult laplace_transform(const Expression& expression, const Expression& 
 // (P polinomial não cancela), logo R polinomial força S polinomial; para
 // sin/cos, a forma exponencial e^{±iP} reduz ao mesmo argumento sobre Q(i).
 // Sem solução e deg(P) >= 2 => ProvenNonElementary; com solução =>
-// HasElementaryForm. Coeficientes racionais não-polinomiais, argumentos
-// não-polinomiais e mais de um fator transcendental ficam NotInClass.
+// HasElementaryForm. Coeficientes racionais A/D usam S=U/D (limpeza D^2),
+// e erf(P) com coeficiente racional usa a antiderivada racional Q de R
+// (U/D com U'D - U D' = A D) na redução por partes a exp(-P^2); Q
+// logarítmica (ex.: R=1/x) fica NotInClass. Argumentos não-polinomiais
+// (exp de função racional, erf de não-polinômio) e mais de dois fatores
+// transcendentais ficam NotInClass.
 namespace {
 
 using NePoly = std::vector<Rational>;  // coeficientes em grau crescente
@@ -6500,6 +6657,39 @@ NeSolve ne_solve_exp_rational(const NeRat& r, const NePoly& p) {
   if (!solved.decided) return NeSolve::Undecided;
   return solved.consistent ? NeSolve::Consistent : NeSolve::Inconsistent;
 }
+// Antiderivada racional de R = A/D, quando existe: busca Q = U/D com
+// deg(U) <= deg(A)+1 (o grau de Q em infinito e <= deg(A)-deg(D)+1, logo
+// U = Q*D tem esse teto; se Q racional existe, U e polinomial com D o
+// denominador dado). Equacao: U'*D - U*D' = A*D. Consistente => Q e
+// antiderivada genuina de R (a equacao e a definicao de Q'); inconsistente
+// => nenhuma antiderivada racional (a ansatz e completa p/ D dado), logo
+// a reducao por partes de erf(P) com coeficiente racional deixa log.
+NeSolve ne_rational_antiderivative(const NeRat& r, NeRat* q_out) {
+  if (ne_is_zero(r.num)) {
+    *q_out = NeRat{NePoly{Rational(0)}, NePoly{Rational(1)}};
+    return NeSolve::Consistent;
+  }
+  const int dU = ne_degree(r.num) + 1;
+  if (dU > kNeMaxDegree) return NeSolve::Undecided;
+  const NePoly rhs_poly = ne_mul(r.num, r.den);
+  const int max_k = std::max(ne_degree(rhs_poly), (dU - 1) + ne_degree(r.den));
+  if (max_k > 64) return NeSolve::Undecided;
+  detail::RatGrid matrix(static_cast<std::size_t>(max_k + 1),
+                         detail::RatVec(static_cast<std::size_t>(dU + 1), Rational(0)));
+  detail::RatVec rhs(static_cast<std::size_t>(max_k + 1), Rational(0));
+  for (int k = 0; k <= max_k; ++k) {
+    rhs[static_cast<std::size_t>(k)] = ne_coeff(rhs_poly, k);
+    ne_add_deriv_times_poly(matrix, static_cast<std::size_t>(k), dU, 0, r.den, k, Rational(1));
+    ne_add_times_deriv(matrix, static_cast<std::size_t>(k), dU, 0, r.den, k, Rational(-1));
+  }
+  const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
+  if (!solved.decided) return NeSolve::Undecided;
+  if (!solved.consistent) return NeSolve::Inconsistent;
+  if (solved.particular.size() != static_cast<std::size_t>(dU + 1)) return NeSolve::Undecided;
+  *q_out = NeRat{solved.particular, r.den};
+  return NeSolve::Consistent;
+}
+
 NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
   if (ne_is_zero(r.num)) return NeSolve::Consistent;
   if (ne_degree(p) < 1) return NeSolve::Undecided;
@@ -6758,12 +6948,43 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
     }
   }
   // Erf(P), deg(P) >= 2: por partes, ∫R erf(P) = Q erf(P) - ∫ Q P' e^{-P^2}
-  // (constante 2/√π irrelevante). Reduz ao caso exp(-P^2). Coeficiente
-  // racional nao-polinomial segue fora da classe (Q de R racional pode ser
-  // log, nao racional).
-  if (!has_rest_poly) return not_in_class();
+  // (constante 2/√π irrelevante), com Q antiderivada de R. Reduz ao caso
+  // exp(-P^2) quando Q e racional: coeficiente polinomial (Q polinomial) ou
+  // coeficiente racional A/D cuja antiderivada racional U/D existe
+  // (ne_rational_antiderivative). Se Q nao e racional (ex.: R = 1/x, Q =
+  // log), a reducao por partes sai da classe racional => NotInClass. O
+  // veredito Consistent do solver reduzido so e HasElementaryForm no caso
+  // trivial coeficiente reduzido nulo (o termo Q*erf(P) em si nao e
+  // elementar); qualquer outro Consistent seria inesperado e cai em
+  // incomplete, nunca em palpite.
   NePoly p;
   if (!ne_poly_of(argument, variable, &p) || ne_degree(p) < 2) return not_in_class();
+  if (!has_rest_poly) {
+    NeRat q_rat;
+    switch (ne_rational_antiderivative(rest_rat, &q_rat)) {
+      case NeSolve::Undecided: return incomplete();
+      case NeSolve::Inconsistent: return not_in_class();  // Q logaritmica
+      case NeSolve::Consistent: break;
+    }
+    NeRat reduced_r;
+    reduced_r.num = ne_mul(q_rat.num, ne_deriv(p));
+    reduced_r.den = q_rat.den;
+    NePoly neg_p2 = ne_mul(p, p);
+    for (Rational& c : neg_p2) c = canon_rat_neg(c);
+    switch (ne_solve_exp_rational(reduced_r, neg_p2)) {
+      case NeSolve::Consistent:
+        if (ne_is_zero(reduced_r.num)) {
+          decision.verdict = ElementarityVerdict::HasElementaryForm;
+          return decision;
+        }
+        return incomplete();
+      case NeSolve::Inconsistent:
+        decision.verdict = ElementarityVerdict::ProvenNonElementary;
+        decision.reason = "non_elementary_erf_polynomial";
+        return decision;
+      case NeSolve::Undecided: return incomplete();
+    }
+  }
   NePoly q{ Rational(0) };
   if (!ne_is_zero(rest)) {
     q.assign(rest.size() + 1, Rational(0));

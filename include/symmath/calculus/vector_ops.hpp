@@ -570,6 +570,41 @@ SYMMATH_API LagrangeMultiplierResult lagrange_multiplier(const Expression& objec
                                                          const Expression& constraint_value,
                                                          const Expression& x, const Expression& y);
 
+// --- L-COV residual: Lagrange exato em n variaveis (KKT linear, UMA restricao afim) ---
+// Generalizacao exata de lagrange_multiplier: gradiente de f afim (f
+// quadratica em n variaveis), gradiente de g constante (g afim) e c
+// racional => o sistema KKT (n+1 equacoes) e linear em (x, lambda) e
+// resolvido por linear_solve; publicacao so se unica e reprovada por
+// substituicao nos originais. Extremo por segunda ordem reduzida sobre
+// o nucleo de (nabla g)^T (base racional, menores-lideres de Sylvester
+// exatos). Residual: multiplas restricoes e desigualdades (KKT com
+// multiplos lambdas / complementaridade) — aqui exatamente uma
+// restricao de igualdade.
+struct LagrangeMultiplierNResult {
+  Vector point;                // (x1*, ..., xn*) — vazio sob recusa
+  Expression multiplier;       // lambda da condicao nabla f = lambda*nabla g
+  Expression objective_value;  // f(ponto) avaliado
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool verified = false;       // condicao de gradiente + restricao reprovadas
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+/**
+ * @details Resolve o problema restrito f(x) s.t. g(x)=constraint_value em n>=2
+ * variaveis pela condicao de gradiente, exato em Q (sistema KKT linear).
+ * @param objective funcao f (gradiente afim exigido)
+ * @param constraint funcao g (gradiente constante exigido)
+ * @param constraint_value valor racional c da restricao g(x) = c
+ * @param vars variaveis distintas (n>=2)
+ * @return Ponto, multiplicador e tipo de extremo, ou recusa tipada
+ * (InvalidArgument com literal para entrada estrutural; NotSupported sem
+ * literal, OAD-103, fora da fatia afim/quadratica de uma restricao).
+ */
+SYMMATH_API LagrangeMultiplierNResult lagrange_multiplier_n(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const std::vector<Expression>& vars);
+
 // --- L-COV residual: Gauss na esfera (volume em coordenadas esfericas) ---
 // Volume integral de divergence(F) sobre a bola de raio racional positivo R vs
 // fluxo pela esfera: elemento de area via produto vetorial das derivadas
@@ -625,6 +660,32 @@ SYMMATH_API GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression
                                                                 const Expression& phi_var,
                                                                 const Expression& theta_var);
 
+// --- L-COV residual: Gauss num elipsoide deslocado (centro racional) ---
+// Elipsoide (x-cx)^2/a^2+(y-cy)^2/b^2+(z-cz)^2/c^2=1, eixos alinhados
+// (sem rotacao), centro (cx,cy,cz) racional. Mesmas duas rotas do
+// elipsoide centrado: volume via esfera unitaria com det J PROVADO
+// a*b*c*r^2*sin(phi) (a translacao nao altera o Jacobiano) e fluxo pela
+// parametrizacao deslocada em r=1 (d_phi X x d_theta X por derivadas
+// formais; o centro some nas derivadas, mas entra na avaliacao de F na
+// superficie). verified=true SOMENTE quando ambas fecham E
+// equivalent(expand) prova a igualdade exata. Elipsoides rotacionados
+// seguem residuais.
+struct GaussTheoremEllipsoidOffsetResult {
+  Expression divergence_value;
+  Expression volume_integral;
+  Expression flux;
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& cx, const Expression& cy,
+    const Expression& cz, const Expression& a, const Expression& b,
+    const Expression& c, const Expression& r_var, const Expression& phi_var,
+    const Expression& theta_var);
+
 // --- L-COV residual: Stokes 3D num triangulo plano (z=0) ---
 // Superficie integral de (curl F).n (n=+z) sobre o triangulo (0,0,0),(1,0,0),
 // (0,1,0) por integrate_iterated com limite dependente y in [0,1-x] vs
@@ -667,6 +728,30 @@ SYMMATH_API StokesTheoremHemisphereResult stokes_theorem_hemisphere(
     const Expression& field, const Expression& x, const Expression& y,
     const Expression& z, const Expression& radius, const Expression& phi_var,
     const Expression& theta_var, const Expression& parameter);
+
+// --- L-COV residual: Stokes numa superficie grafica z = f(x, y) ---
+// Superficie X(x,y) = (x, y, f(x, y)) sobre o retangulo [x0,x1]x[y0,y1]:
+// X_x x X_y = (-f_x, -f_y, 1) por derivadas formais; integral de
+// superficie de (curl F).(-f_x,-f_y,1) por integrate_iterated vs
+// circulacao de F ao longo do retangulo CCW (4 lados via line_integral_3d,
+// com z = f nos lados). verified=true SOMENTE quando ambas fecham E
+// equivalent(expand) prova a igualdade exata. f qualquer expressao
+// diferenciavel em x/y (ex.: x^2); superfícies parametrizadas gerais
+// seguem residuais.
+struct StokesTheoremGraphResult {
+  std::vector<Expression> curl_value;  // curl F (3 componentes)
+  Expression surface_integral;         // proi (curl F).(-f_x,-f_y,1) dA
+  Expression circulation;              // poi F.dr no retangulo CCW
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API StokesTheoremGraphResult stokes_theorem_graph(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& surface_function,
+    const Expression& x0, const Expression& x1, const Expression& y0,
+    const Expression& y1, const Expression& parameter);
 
 // --- L-COV residual: Lagrange nao-linear por Newton no sistema KKT ---
 // Newton (double, maximo 50 iteracoes, eliminacao gaussiana com pivoteo

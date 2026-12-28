@@ -178,6 +178,49 @@ void test_b2_non_elementary_decision() {
                 make_mul({x, fn1(FnKind::Exp, x), fn1(FnKind::Sin, x)}), x)
                 .verdict == ElementarityVerdict::HasElementaryForm,
         "C-G02: exp(x)*sin(x), exp(x)*cos(x), x*exp(x)*sin(x) => HasElementaryForm (sistema pareado)");
+  // [C-G02 residual] erf(P) com coeficiente RACIONAL A/D: a redução por
+  // partes usa a antiderivada racional Q=U/D de R. R=1/x^2 tem Q=-1/x
+  // racional => coeficiente reduzido Q*P' = -2 para P=x^2 => exp(-x^4)
+  // sem forma elementar => ProvenNonElementary. R=1/x tem Q=log (não
+  // racional) => NotInClass (redução por partes sai da classe racional),
+  // assim como erf(x)/x (deg P=1 e Q log).
+  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(2)))}),
+                "non_elementary_erf_polynomial",
+                "C-G02: int(erf(x^2)/x^2,x) ProvenNonElementary (erf racional, Q=-1/x)");
+  expect_proven(make_mul({make_pow(x, number(-2)), fn1(FnKind::Erf, make_pow(x, number(3)))}),
+                "non_elementary_erf_polynomial",
+                "C-G02: int(erf(x^3)/x^2,x) ProvenNonElementary (erf racional, deg P=3)");
+  check(decide_integral_elementarity(
+                make_mul({make_pow(x, number(-1)), fn1(FnKind::Erf, make_pow(x, number(2)))}), x)
+                .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(
+                make_mul({make_pow(x, number(-1)), fn1(FnKind::Erf, x)}), x)
+                .verdict == ElementarityVerdict::NotInClass,
+        "C-G02: erf(x^2)/x e erf(x)/x => NotInClass (Q=log, nao racional)");
+  // Coeficiente racional de exp: (x^2-2)/x^3*exp(x) tem primitiva
+  // (x+1)/x^2*exp(x) (S=U/D com U=x+1, D=x^2); (2x^2-1)/x^2*exp(x^2+1)
+  // tem primitiva exp(x^2+1)/x. E (2x)/x^2*exp(x^2) = (2/x)*exp(x^2) NAO
+  // tem primitiva exp(x^2)/x (essa derivada e (2-1/x^2)*exp(x^2)): e
+  // ProvenNonElementary, nao HasElementaryForm.
+  check(decide_integral_elementarity(
+                make_mul({make_add({make_pow(x, number(2)), number(-2)}), make_pow(x, number(-3)),
+                          fn1(FnKind::Exp, x)}),
+                x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_mul({make_add({make_mul({number(2), make_pow(x, number(2))}), number(-1)}),
+                          make_pow(x, number(-2)),
+                          fn1(FnKind::Exp, make_add({make_pow(x, number(2)), number(1)}))}),
+                x)
+                .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: (x^2-2)/x^3*exp(x) e (2x^2-1)/x^2*exp(x^2+1) => HasElementaryForm (S=U/D)");
+  expect_proven(make_mul({make_mul({number(2), x}), make_pow(x, number(-2)),
+                          fn1(FnKind::Exp, make_pow(x, number(2)))}),
+                "non_elementary_exp_polynomial",
+                "C-G02: int(2x/x^2*exp(x^2),x) ProvenNonElementary (2/x, nao primitiva exp(x^2)/x)");
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(3)))}),
+                "non_elementary_exp_polynomial",
+                "C-G02: int(exp(x^3)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
   // Fora da classe estreita: nunca ProvenNonElementary por palpite.
   check(decide_integral_elementarity(fn1(FnKind::Sin, fn1(FnKind::Exp, x)), x).verdict ==
                 ElementarityVerdict::NotInClass &&

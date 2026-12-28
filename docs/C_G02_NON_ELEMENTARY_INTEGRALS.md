@@ -132,10 +132,11 @@ originais — a fatia publica **só** a truncatura de série.
 `include/symmath/calculus/integrate.hpp` / `src/calculus/integrate.cpp`
 (`ElementarityVerdict` + `IntegralElementarityDecision`). É uma decisão de
 **classe estreita**, não um algoritmo Risch completo: só decide integrais da
-forma (polinômio racional em `Q`) × (`exp(P)` | `sin(P)` | `cos(P)` | `erf(P)` |
-`sin/cos(exp(P))`), com `P` polinômio racional de uma variável. Fora dessa
-classe (coeficiente racional não-polinomial, argumento não-polinomial, mais
-de um fator transcendental) devolve `NotInClass` — nunca um veredito de
+forma (polinômio racional ou racional `A/D` em `Q`) × (`exp(P)` |
+`sin(P)` | `cos(P)` | `erf(P)` | `sin/cos(exp(P))` |
+`exp(P)·sin/cos(Q)`), com `P`/`Q` polinômios racionais de uma variável.
+Fora dessa classe (argumento não-polinomial, mais de dois fatores
+transcendentais, ...) devolve `NotInClass` — nunca um veredito de
 não-elementaridade por palpite.
 
 Método, por família:
@@ -151,10 +152,11 @@ Método, por família:
   polinomial), logo `R` polinomial força `S` polinomial; para `sin/cos` a
   forma exponencial `e^{±iP}` reduz ao mesmo argumento sobre `Q(i)`.
 - **`erf(P)`, `deg(P) ≥ 2`** — por partes, `∫R·erf(P) = Q·erf(P) − ∫Q·P'·e^(−P²)`
-  com `Q` antiderivada polinomial de `R` (constante `2/√π` irrelevante):
-  reduz ao caso `exp(−P²)`. Assim `erf(x²)` é `ProvenNonElementary` porque
+  com `Q` antiderivada de `R` (constante `2/√π` irrelevante): reduz ao
+  caso `exp(−P²)`. Assim `erf(x²)` é `ProvenNonElementary` porque
   `x²·e^(−x⁴)` não tem `S` polinomial. `erf` afim fica `NotInClass` (linha
-  afim do catálogo).
+  afim do catálogo). Coeficiente polinomial ⇒ `Q` polinomial; coeficiente
+  racional ⇒ `Q` racional quando existe (§7).
 - **`sin/cos(exp(P))` só com coeficiente constante racional e `deg(P) ≥ 2`**
   ⇒ `ProvenNonElementary` (ex.: `sin(exp(x²))`). Coeficiente proporcional a
   `P'` (substituição `w = exp(P)` que fecha em `Si`/`Ci`) e grau ≤ 1 ficam
@@ -173,8 +175,67 @@ literais diagnósticos do veredito — deliberadamente fora da matriz
 normativa: a trava OAD-103 mantém `Calculus×NotSupported` como canal
 tipado com zero literais.
 
-Residual restante: `R` racional não-polinomial (ex.: `(1/x)·exp(x²)`),
-`sin/cos(exp(P))` com coeficiente não-constante, `erf` de argumento
-não-polinomial, produtos de dois fatores transcendentais e qualquer Risch
-geral — todos `NotInClass`/`Undecided` nomeados. Pins em
+Residual restante (atualizado no §7): `sin/cos(exp(P))` com coeficiente
+não-constante, `erf` de argumento não-polinomial, produtos de mais de
+dois fatores transcendentais e qualquer Risch geral — todos
+`NotInClass`/`Undecided` nomeados. Pins em
 `tests/gaps_refusals_test.cpp` (`test_b2_non_elementary_decision`).
+
+## 7. Fatia contida entregue (lote 28): `erf` com coeficiente racional e lacuna Risch restante
+
+`erf(P)` com coeficiente **racional** `R = A/D` (`deg(P) ≥ 2`) agora usa a
+mesma redução por partes de §6, mas com a antiderivada **racional** de `R`:
+
+- **`ne_rational_antiderivative(R)`** — busca `Q = U/D` com
+  `deg(U) ≤ deg(A)+1` (o grau de `Q` em infinito é `≤ deg(A)−deg(D)+1`, logo
+  `U = Q·D` tem esse teto; se existe antiderivada racional, `U` é
+  polinomial com esse denominador). Equação polinomial
+  `U'·D − U·D' = A·D`, resolvida exatamente por `rat_gauss_solve`.
+  Consistente ⇒ `Q` é antiderivada genuína de `R` (a equação é a
+  definição de `Q'`); inconsistente ⇒ nenhuma antiderivada racional existe
+  para o `D` dado (a ansatz é completa), logo `Q` é logarítmica/outra e a
+  redução por partes sai da classe racional ⇒ `NotInClass`.
+- **Redução** — com `Q` racional, o coeficiente reduzido é `Q·P'`
+  (racional) e o caso `exp(−P²)` é decidido por
+  `ne_solve_exp_rational` (ansatz `S = U/D`, limpeza de `D²`, já em §6).
+  Inconsistente ⇒ `ProvenNonElementary` (`non_elementary_erf_polynomial`).
+  Consistente só é `HasElementaryForm` no caso trivial coeficiente
+  reduzido nulo (o termo `Q·erf(P)` em si não é elementar); qualquer outro
+  `Consistent` seria inesperado e cai em `Undecided`, nunca em palpite.
+
+Pins novos (`tests/gaps_refusals_test.cpp`):
+
+- `∫erf(x²)/x²` ⇒ `ProvenNonElementary` (`Q = −1/x` racional, coeficiente
+  reduzido `−2` para `exp(−x⁴)`); idem `∫erf(x³)/x²`.
+- `∫erf(x²)/x` e `∫erf(x)/x` ⇒ `NotInClass` (`Q = log`, não racional —
+  a redução por partes não fica na classe racional; `erf(x)/x` também tem
+  `deg(P) = 1`).
+- Coeficiente racional de `exp`: `∫(x²−2)/x³·exp(x)` e
+  `∫(2x²−1)/x²·exp(x²+1)` ⇒ `HasElementaryForm` (`S = (x+1)/x²` e
+  `S = 1/x`, respectivamente). Correção de exemplo: `∫2x/x²·exp(x²)`
+  (`= (2/x)·exp(x²)`) é `ProvenNonElementary` — a primitiva `exp(x²)/x`
+  tem derivada `(2 − 1/x²)·exp(x²)`, não `(2/x)·exp(x²)`.
+
+### Lacuna Risch restante (não entregue)
+
+- **Exponenciais de função racional**: `exp(P)` com `P` racional não
+  polinomial (ex.: `exp(1/x)`, `exp(x/(x+1))`) — o argumento de Liouville
+  de polo (polo de `S` amplificado por `S' + P'·S`) não se aplica quando
+  `P'` tem polos; exige a análise de polos de `P`/`P'` e a redução de
+  Risch para expoentes racionais (tarefa de Hermite/Risch-Nevanlinna).
+- **Produtos de mais de dois fatores transcendentais** (ex.:
+  `exp(P)·sin(Q)·cos(R)`, `erf(P)·exp(Q)`): o sistema pareado de dois
+  fatores não se generaliza por acréscimo de colunas sem a teoria de
+  torres de Liouville/Risch (relações algébricas entre expoentes).
+- **`erf` de argumento não-polinomial** (ex.: `erf(sin(x))`, `erf(1/x)`):
+  a redução por partes produz `exp(−P²)` com `P` não-polinomial, fora do
+  caso `exp` decidido; `erf` também não é função de Liouville padrão.
+- **`sin/cos(exp(P))` com coeficiente não-constante** e casos `deg(P) < 2`:
+  o limiar `deg ≥ 2` e a completude da ansatz polinomial/racional não
+  cobrem o grau baixo (decisão fica `Undecided`/`NotInClass`).
+- **Risch geral**: funções algébricas, logaritmos, torres de expoentes
+  aninhados, integração em termos finitos completa (redução de Hermite,
+  integrais de Risch para extensões de Liouville, teste de
+  elementaridade via diferenciação de torres) e construção da primitiva
+  (hoje a decisão só nomeia o veredito; `integrate()` segue `Unevaluated`
+  nos casos provados).

@@ -1087,6 +1087,62 @@ bool proven_zero(const Expression& expr, const std::vector<Replacement>& replace
   return equivalent(expand(substituted), number(0));
 }
 
+// --- Lagrange exato em n variaveis (helpers generalizados) ---
+struct AffineCoefficientsN {
+  Rational constant_term;
+  std::vector<Rational> coefficients;  // um por variavel
+};
+
+/// Valor racional de expr no ponto dado (vetor de Rationals), por substituicao + avaliacao.
+std::optional<Rational> rational_at_n(const Expression& expr,
+                                      const std::vector<Expression>& vars,
+                                      const std::vector<Rational>& point) {
+  if (vars.size() != point.size()) return std::nullopt;
+  std::vector<Replacement> replacements;
+  for (std::size_t i = 0; i < vars.size(); ++i)
+    replacements.push_back({vars[i], rational_expr(point[i])});
+  const Expression evaluated = n_evaluate(substitute(expr, replacements));
+  if (evaluated.is_null()) return std::nullopt;
+  return evaluated.try_rational();
+}
+
+// Coeficientes afins em n variaveis por avaliacao no zero e nos vetores unitarios,
+// com PROVA de que a forma reconstruida e equivalente a expr (expand+equivalent).
+std::optional<AffineCoefficientsN> affine_coefficients_n(
+    const Expression& expr, const std::vector<Expression>& vars) {
+  if (vars.empty()) return std::nullopt;
+  const std::vector<Rational> zero(vars.size(), Rational(0));
+  const auto at_zero = rational_at_n(expr, vars, zero);
+  if (!at_zero) return std::nullopt;
+  std::vector<Rational> coefficients;
+  for (std::size_t j = 0; j < vars.size(); ++j) {
+    std::vector<Rational> unit(vars.size(), Rational(0));
+    unit[j] = Rational(1);
+    const auto at_unit = rational_at_n(expr, vars, unit);
+    if (!at_unit) return std::nullopt;
+    const auto diff = rational_difference(rational_expr(*at_unit), rational_expr(*at_zero));
+    if (!diff) return std::nullopt;
+    coefficients.push_back(*diff);
+  }
+  std::vector<Expression> terms;
+  if (!at_zero->is_zero()) terms.push_back(rational_expr(*at_zero));
+  for (std::size_t j = 0; j < vars.size(); ++j)
+    if (!coefficients[j].is_zero())
+      terms.push_back(make_mul({rational_expr(coefficients[j]), vars[j]}));
+  const Expression reconstructed = terms.empty() ? number(0) : make_add(terms);
+  if (!equivalent(expand(reconstructed), expand(expr))) return std::nullopt;
+  return AffineCoefficientsN{*at_zero, coefficients};
+}
+
+/// True quando expr, apos substituicao pelo ponto (Expressoes), avalia a zero exato.
+bool proven_zero_n(const Expression& expr, const std::vector<Expression>& vars,
+                   const Vector& point) {
+  if (vars.size() != point.size()) return false;
+  std::vector<Replacement> replacements;
+  for (std::size_t i = 0; i < vars.size(); ++i) replacements.push_back({vars[i], point[i]});
+  return proven_zero(expr, replacements);
+}
+
 }  // namespace
 
 const char* lagrange_extremum_kind_name(LagrangeExtremumKind kind) {
@@ -1207,6 +1263,216 @@ LagrangeMultiplierResult lagrange_multiplier(const Expression& objective,
       if (const auto second_value = second.try_rational()) {
         if (second_value->sign() < 0) extremum = LagrangeExtremumKind::LocalMaximum;
         else if (second_value->sign() > 0) extremum = LagrangeExtremumKind::LocalMinimum;
+      }
+    }
+  }
+  result.point = point;
+  result.multiplier = multiplier;
+  result.objective_value = objective_at_point;
+  result.extremum = extremum;
+  result.verified = true;
+  return result;
+}
+
+// --- L-COV residual: Lagrange exato em n variaveis (KKT linear) ----------------------
+// Generalizacao exata do lagrange_multiplier de 2 variaveis: gradiente de f
+// afim (f quadratica), gradiente de g constante (g afim), UMA restricao
+// g(x)=c racional. O sistema KKT (n+1 equacoes) e linear em (x, lambda) e
+// resolvido por linear_solve; a solucao so e publicada se unica E se a
+// condicao de gradiente e a restricao forem reprovadas por substituicao
+// nos ORIGINAIS. Segunda ordem: H de f deve ser simetrica e a forma
+// reduzida b^T H b sobre a base racional do nucleo de (nabla g)^T decide
+// minimo/maximo por menores-lideres de Sylvester exatos (determinant());
+// nao-simétrica, semidefinida ou menores mistos => StationaryOnly.
+// Multiplas restricoes e desigualdades (KKT com multiplos lambdas /
+// complementaridade) seguem residuais: aqui ha exatamente uma restricao
+// de igualdade.
+LagrangeMultiplierNResult lagrange_multiplier_n(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const std::vector<Expression>& vars) {
+  LagrangeMultiplierNResult result;
+  bool distinct = vars.size() >= 2;
+  for (std::size_t i = 0; i < vars.size(); ++i) {
+    if (vars[i].is_null()) distinct = false;
+    for (std::size_t j = i + 1; j < vars.size(); ++j)
+      if (expr_equal(vars[i], vars[j])) distinct = false;
+  }
+  if (objective.is_null() || constraint.is_null() || constraint_value.is_null() || !distinct) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_n_needs_vars";
+    return result;
+  }
+  const auto target = constraint_value.try_rational();
+  if (!target) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "lagrange_multiplier_n_constraint_value_not_rational";
+    return result;
+  }
+  std::vector<DiffVar> dv;
+  for (const Expression& v : vars) dv.push_back(diff_var(v));
+  const GradientResult grad_f = gradient(objective, dv);
+  if (!grad_f.complete()) {
+    result.failure = grad_f.failure;
+    result.reason = grad_f.reason;
+    return result;
+  }
+  const GradientResult grad_g = gradient(constraint, dv);
+  if (!grad_g.complete()) {
+    result.failure = grad_g.failure;
+    result.reason = grad_g.reason;
+    return result;
+  }
+  const std::size_t n = vars.size();
+  std::vector<std::optional<AffineCoefficientsN>> fx(n), gx(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    fx[i] = affine_coefficients_n(grad_f.components[i], vars);
+    gx[i] = affine_coefficients_n(grad_g.components[i], vars);
+    if (!fx[i] || !gx[i]) {
+      result.failure = FailureKind::NotSupported;  // canal tipado (OAD-103)
+      return result;
+    }
+  }
+  // nabla g constante <=> g afim.
+  for (const std::optional<AffineCoefficientsN>& g_opt : gx)
+    for (const Rational& coeff : g_opt->coefficients)
+      if (!coeff.is_zero()) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+  const auto constraint_affine = affine_coefficients_n(constraint, vars);
+  if (!constraint_affine) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  bool any_constraint_coeff = false;
+  for (const Rational& coeff : constraint_affine->coefficients)
+    if (!coeff.is_zero()) any_constraint_coeff = true;
+  if (!any_constraint_coeff) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  // KKT linear: sum_j H[i][j] x_j - lambda * g_const[i] = -const_i (i<n);
+  // sum_j g_j x_j = c - g_const (linha da restricao).
+  std::vector<Vector> rows;
+  Vector rhs;
+  for (std::size_t i = 0; i < n; ++i) {
+    Vector row;
+    for (std::size_t j = 0; j < n; ++j) row.push_back(rational_expr(fx[i]->coefficients[j]));
+    row.push_back(negated_rational_expr(gx[i]->constant_term));
+    rows.push_back(row);
+    rhs.push_back(negated_rational_expr(fx[i]->constant_term));
+  }
+  Vector last_row;
+  for (const Rational& coeff : constraint_affine->coefficients)
+    last_row.push_back(rational_expr(coeff));
+  last_row.push_back(number(0));
+  rows.push_back(last_row);
+  const Expression constraint_rhs = n_evaluate(make_add(
+      {constraint_value, make_mul({number(-1), rational_expr(constraint_affine->constant_term)})}));
+  const auto rhs_value = constraint_rhs.is_null() ? std::nullopt : constraint_rhs.try_rational();
+  if (!rhs_value) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  rhs.push_back(rational_expr(*rhs_value));
+  const auto matrix_result = Matrix::from_rows(rows);
+  if (!ok(matrix_result)) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const LinearSolution solution = linear_solve(value_of(matrix_result), rhs);
+  if (!solution.unique() || solution.particular.size() != n + 1) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  Vector point(solution.particular.begin(), solution.particular.begin() + static_cast<long long>(n));
+  const Expression multiplier = solution.particular[n];
+  bool verified_ok = true;
+  for (std::size_t i = 0; i < n; ++i)
+    verified_ok = verified_ok && proven_zero_n(
+        make_add({grad_f.components[i],
+                  make_mul({number(-1), multiplier, grad_g.components[i]})}),
+        vars, point);
+  verified_ok = verified_ok && proven_zero_n(
+      make_add({constraint, make_mul({number(-1), constraint_value})}), vars, point);
+  std::vector<Replacement> point_replacements;
+  for (std::size_t i = 0; i < n; ++i) point_replacements.push_back({vars[i], point[i]});
+  const Expression objective_at_point = n_evaluate(substitute(objective, point_replacements));
+  if (!verified_ok || objective_at_point.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  // Segunda ordem reduzida sobre o nucleo de (nabla g)^T.
+  LagrangeExtremumKind extremum = LagrangeExtremumKind::StationaryOnly;
+  bool symmetric = true;
+  for (std::size_t i = 0; i < n && symmetric; ++i)
+    for (std::size_t j = 0; j < n; ++j)
+      if (fx[i]->coefficients[j] != fx[j]->coefficients[i]) symmetric = false;
+  if (symmetric) {
+    std::size_t pivot = n;
+    for (std::size_t i = 0; i < n; ++i)
+      if (!constraint_affine->coefficients[i].is_zero()) { pivot = i; break; }
+    if (pivot < n && n >= 2) {
+      // Base do nucleo: para j != pivot, e_j - (g_j/g_pivot) e_pivot.
+      std::vector<std::vector<Rational>> basis;
+      for (std::size_t j = 0; j < n; ++j) {
+        if (j == pivot) continue;
+        std::vector<Rational> vec(n, Rational(0));
+        vec[j] = Rational(1);
+        const Rational& gj = constraint_affine->coefficients[j];
+        const Rational& gk = constraint_affine->coefficients[pivot];
+        vec[pivot] = Rational(-gj.numerator() * gk.denominator(),
+                              gj.denominator() * gk.numerator());
+        basis.push_back(std::move(vec));
+      }
+      const std::size_t m = basis.size();
+      std::vector<std::vector<Rational>> reduced(m, std::vector<Rational>(m, Rational(0)));
+      bool reduced_ok = true;
+      for (std::size_t a = 0; a < m && reduced_ok; ++a) {
+        for (std::size_t b = 0; b < m && reduced_ok; ++b) {
+          Expression sum;
+          for (std::size_t i = 0; i < n; ++i) {
+            for (std::size_t j = 0; j < n; ++j) {
+              if (basis[a][i].is_zero() || basis[b][j].is_zero() ||
+                  fx[i]->coefficients[j].is_zero())
+                continue;
+              const Expression term = make_mul({rational_expr(fx[i]->coefficients[j]),
+                                                rational_expr(basis[a][i]),
+                                                rational_expr(basis[b][j])});
+              sum = sum.is_null() ? term : make_add({sum, term});
+            }
+          }
+          const Expression evaluated = sum.is_null() ? number(0) : n_evaluate(sum);
+          if (evaluated.is_null()) { reduced_ok = false; break; }
+          const auto value = evaluated.try_rational();
+          if (!value) { reduced_ok = false; break; }
+          reduced[a][b] = *value;
+        }
+      }
+      if (reduced_ok) {
+        bool all_positive = true, all_alternating = true;
+        for (std::size_t k = 1; k <= m; ++k) {
+          std::vector<Vector> sub_rows;
+          for (std::size_t i = 0; i < k; ++i) {
+            Vector row;
+            for (std::size_t j = 0; j < k; ++j) row.push_back(rational_expr(reduced[i][j]));
+            sub_rows.push_back(row);
+          }
+          const auto sub = Matrix::from_rows(sub_rows);
+          if (!ok(sub)) { all_positive = all_alternating = false; break; }
+          const DetResult det = determinant(value_of(sub));
+          if (det.failure != FailureKind::None || det.value.is_null() ||
+              !det.value.try_rational()) {
+            all_positive = all_alternating = false;
+            break;
+          }
+          const int sign = det.value.try_rational()->sign();
+          if (sign <= 0) all_positive = false;
+          const int expected = (k % 2 == 0) ? 1 : -1;
+          if (sign != expected) all_alternating = false;
+        }
+        if (all_positive) extremum = LagrangeExtremumKind::LocalMinimum;
+        else if (all_alternating) extremum = LagrangeExtremumKind::LocalMaximum;
       }
     }
   }
@@ -1482,6 +1748,148 @@ GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field, con
   return result;
 }
 
+// --- L-COV residual: Gauss num elipsoide deslocado --------------------
+// Parametrizacao (cx + a*r*sin(phi)*cos(theta), cy + b*r*sin(phi)*sin(theta),
+// cz + c*r*cos(phi)): a translacao nao altera o Jacobiano (det J provado
+// igual ao do elipsoide centrado) nem as derivadas parciais, mas entra na
+// avaliacao de F/divergencia na superficie e no volume.
+GaussTheoremEllipsoidOffsetResult gauss_theorem_ellipsoid_offset(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& cx, const Expression& cy,
+    const Expression& cz, const Expression& a, const Expression& b,
+    const Expression& c, const Expression& r_var, const Expression& phi_var,
+    const Expression& theta_var) {
+  GaussTheoremEllipsoidOffsetResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || r_var.is_null() || phi_var.is_null() ||
+      theta_var.is_null() || cx.is_null() || cy.is_null() || cz.is_null() ||
+      expr_equal(x, y) || expr_equal(x, z) || expr_equal(y, z) || expr_equal(x, r_var) ||
+      expr_equal(x, phi_var) || expr_equal(x, theta_var) || expr_equal(y, r_var) ||
+      expr_equal(y, phi_var) || expr_equal(y, theta_var) || expr_equal(z, r_var) ||
+      expr_equal(z, phi_var) || expr_equal(z, theta_var) || expr_equal(r_var, phi_var) ||
+      expr_equal(r_var, theta_var) || expr_equal(phi_var, theta_var)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_ellipsoid_offset_variable_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "gauss_theorem_ellipsoid_offset_needs_three_components";
+    return result;
+  }
+  for (const Expression& center : {cx, cy, cz}) {
+    if (!center.try_rational()) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "gauss_theorem_ellipsoid_offset_center_not_rational";
+      return result;
+    }
+  }
+  for (const Expression& semi_axis : {a, b, c}) {
+    const auto value = semi_axis.try_rational();
+    if (!value || value->sign() <= 0) {
+      result.failure = FailureKind::InvalidArgument;
+      result.reason = "gauss_theorem_ellipsoid_offset_radius_not_positive";
+      return result;
+    }
+  }
+  const VectorFieldOutcome div = divergence(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!div.ok()) {
+    result.failure = div.failure;
+    result.reason = div.reason;
+    return result;
+  }
+  result.divergence_value = div.value[0];
+  const Expression sin_phi = make_fn(FnKind::Sin, {phi_var});
+  const Expression cos_phi = make_fn(FnKind::Cos, {phi_var});
+  const Expression cos_theta = make_fn(FnKind::Cos, {theta_var});
+  const Expression sin_theta = make_fn(FnKind::Sin, {theta_var});
+  const std::vector<Expression> ellipsoid{
+      make_add({cx, make_mul({a, r_var, sin_phi, cos_theta})}),
+      make_add({cy, make_mul({b, r_var, sin_phi, sin_theta})}),
+      make_add({cz, make_mul({c, r_var, cos_phi})})};
+  const JacobianResult jac =
+      jacobian(list(ellipsoid), {diff_var(r_var), diff_var(phi_var), diff_var(theta_var)});
+  if (!jac.complete()) {
+    result.failure = jac.failure;
+    result.reason = jac.reason;
+    return result;
+  }
+  const DetResult det = determinant(jac.jacobian);
+  if (det.failure != FailureKind::None || det.value.is_null()) {
+    result.failure = det.failure;
+    return result;
+  }
+  const Expression volume_factor =
+      make_mul({a, b, c, make_pow(r_var, number(2)), sin_phi});
+  if (!equivalent(expand(det.value), expand(volume_factor))) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Replacement> ellipsoid_replacements{{x, ellipsoid[0]}, {y, ellipsoid[1]},
+                                                       {z, ellipsoid[2]}};
+  const Expression div_ellipsoid = substitute(result.divergence_value, ellipsoid_replacements);
+  if (div_ellipsoid.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const IntegrationResult volume = integrate_iterated(
+      make_mul({div_ellipsoid, volume_factor}),
+      std::vector<IteratedRange>{{r_var, number(0), number(1)}, {phi_var, number(0), constant("pi")},
+                                 {theta_var, number(0), make_mul({number(2), constant("pi")})}});
+  if (volume.failure != FailureKind::None || volume.value.is_null()) {
+    result.failure = volume.failure;
+    return result;
+  }
+  result.volume_integral = volume.value;
+  std::vector<Expression> d_phi, d_theta;
+  for (const Expression& component : ellipsoid) {
+    const DiffComponentOutcome dp = diff_component(component, DiffVar{phi_var, number(1)});
+    const DiffComponentOutcome dt = diff_component(component, DiffVar{theta_var, number(1)});
+    if (dp.value.is_null() || dt.value.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    d_phi.push_back(dp.value);
+    d_theta.push_back(dt.value);
+  }
+  const auto cross_component = [](const Expression& aa, const Expression& bb,
+                                  const Expression& cc, const Expression& dd) {
+    return make_add({make_mul({aa, bb}), make_mul({number(-1), cc, dd})});
+  };
+  const std::vector<Expression> cross{
+      cross_component(d_phi[1], d_theta[2], d_phi[2], d_theta[1]),
+      cross_component(d_phi[2], d_theta[0], d_phi[0], d_theta[2]),
+      cross_component(d_phi[0], d_theta[1], d_phi[1], d_theta[0])};
+  const std::vector<Replacement> at_unit{{r_var, number(1)}};
+  Expression flux_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression f_on = substitute(ast_arg_at(field, static_cast<long long>(i)),
+                                       ellipsoid_replacements);
+    const Expression cross_on = substitute(cross[i], at_unit);
+    if (f_on.is_null() || cross_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression f_on_surface = substitute(f_on, at_unit);
+    if (f_on_surface.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({f_on_surface, cross_on});
+    flux_integrand = flux_integrand.is_null() ? term : make_add({flux_integrand, term});
+  }
+  const IntegrationResult flux = integrate_iterated(
+      flux_integrand,
+      std::vector<IteratedRange>{{phi_var, number(0), constant("pi")},
+                                 {theta_var, number(0), make_mul({number(2), constant("pi")})}});
+  if (flux.failure != FailureKind::None || flux.value.is_null()) {
+    result.failure = flux.failure;
+    return result;
+  }
+  result.flux = flux.value;
+  result.verified = equivalent(expand(result.volume_integral), expand(result.flux));
+  return result;
+}
+
 namespace {
 
 // Integral de linha 3D: F.(dr/ds) sobre curva parametrizada (integrate_definite 1-D).
@@ -1659,6 +2067,100 @@ StokesTheoremHemisphereResult stokes_theorem_hemisphere(const Expression& field,
     return result;
   }
   result.circulation = circulation.value;
+  result.verified = equivalent(expand(result.surface_integral), expand(result.circulation));
+  return result;
+}
+
+// --- L-COV residual: Stokes numa superficie grafica z = f(x, y) ----------------
+StokesTheoremGraphResult stokes_theorem_graph(const Expression& field, const Expression& x,
+                                              const Expression& y, const Expression& z,
+                                              const Expression& surface_function,
+                                              const Expression& x0, const Expression& x1,
+                                              const Expression& y0, const Expression& y1,
+                                              const Expression& parameter) {
+  StokesTheoremGraphResult result;
+  if (x.is_null() || y.is_null() || z.is_null() || parameter.is_null() ||
+      surface_function.is_null() || expr_equal(x, y) || expr_equal(x, z) ||
+      expr_equal(y, z) || expr_equal(x, parameter) || expr_equal(y, parameter) ||
+      expr_equal(z, parameter)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_graph_variable_null";
+    return result;
+  }
+  if (x0.is_null() || x1.is_null() || y0.is_null() || y1.is_null()) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_graph_bound_null";
+    return result;
+  }
+  if (!is_list(field) || ast_arg_count(field) != 3) {
+    result.failure = FailureKind::InvalidArgument;
+    result.reason = "stokes_theorem_graph_needs_three_components";
+    return result;
+  }
+  const VectorFieldOutcome curl_out = curl(field, {diff_var(x), diff_var(y), diff_var(z)});
+  if (!curl_out.ok()) {
+    result.failure = curl_out.failure;
+    result.reason = curl_out.reason;
+    return result;
+  }
+  result.curl_value = curl_out.value;
+  // X(x,y) = (x, y, f(x,y)): X_x x X_y = (-f_x, -f_y, 1) por derivadas formais.
+  const DiffComponentOutcome fx = diff_component(surface_function, DiffVar{x, number(1)});
+  const DiffComponentOutcome fy = diff_component(surface_function, DiffVar{y, number(1)});
+  if (fx.value.is_null() || fy.value.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross{make_mul({number(-1), fx.value}),
+                                      make_mul({number(-1), fy.value}), number(1)};
+  Expression surface_integrand;
+  for (std::size_t i = 0; i < 3; ++i) {
+    const Expression curl_on = substitute(curl_out.value[i],
+                                          std::vector<Replacement>{{z, surface_function}});
+    if (curl_on.is_null()) {
+      result.failure = FailureKind::NotSupported;
+      return result;
+    }
+    const Expression term = make_mul({curl_on, cross[i]});
+    surface_integrand = surface_integrand.is_null() ? term : make_add({surface_integrand, term});
+  }
+  const IntegrationResult surface = integrate_iterated(
+      surface_integrand,
+      std::vector<IteratedRange>{{x, x0, x1}, {y, y0, y1}});
+  if (surface.failure != FailureKind::None || surface.value.is_null()) {
+    result.failure = surface.failure;
+    return result;
+  }
+  result.surface_integral = surface.value;
+  // Fronteira CCW: inferior (x0->x1), direita (y0->y1), superior (x1->x0),
+  // esquerda (y1->y0), sempre com z = f nos pontos do lado.
+  auto f_at = [&](const Expression& xv, const Expression& yv) {
+    return substitute(surface_function, std::vector<Replacement>{{x, xv}, {y, yv}});
+  };
+  const Expression f_bottom = f_at(parameter, y0);
+  const Expression f_right = f_at(x1, parameter);
+  const Expression f_top = f_at(parameter, y1);
+  const Expression f_left = f_at(x0, parameter);
+  if (f_bottom.is_null() || f_right.is_null() || f_top.is_null() || f_left.is_null()) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> sides{
+      list({parameter, y0, f_bottom}), list({x1, parameter, f_right}),
+      list({parameter, y1, f_top}), list({x0, parameter, f_left})};
+  const Expression lowers[4] = {x0, y0, x1, y1};
+  const Expression uppers[4] = {x1, y1, x0, y0};
+  Expression circulation;
+  for (std::size_t i = 0; i < sides.size(); ++i) {
+    const IntegrationResult part =
+        line_integral_3d(field, sides[i], x, y, z, parameter, lowers[i], uppers[i]);
+    if (part.failure != FailureKind::None || part.value.is_null()) {
+      result.failure = part.failure;
+      return result;
+    }
+    circulation = circulation.is_null() ? part.value : make_add({circulation, part.value});
+  }
+  result.circulation = circulation;
   result.verified = equivalent(expand(result.surface_integral), expand(result.circulation));
   return result;
 }

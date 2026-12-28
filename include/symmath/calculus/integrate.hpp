@@ -257,11 +257,14 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // exp(P)*sin/cos(Q) usam o sistema pareado
 // S'+P'S-Q'T / Q'S+T'+P'T; sem solução e max(deg P, deg Q)>=2 =>
 // ProvenNonElementary (via exp(P ± iQ)). erf(P) com deg(P) >= 2 reduz por
-// partes ao caso exp(-P^2) com coeficiente Q*P' (Q antiderivada
-// polinomial do coeficiente; coeficiente racional de erf fica fora).
+// partes ao caso exp(-P^2) com coeficiente Q*P' (Q antiderivada do
+// coeficiente); para coeficiente racional A/D a redução usa a
+// antiderivada racional Q=U/D (U'D - U D' = A D, busca completa em
+// deg(U) <= deg(A)+1) e decide com coeficiente racional Q*P'; sem
+// antiderivada racional (Q logarítmica, ex.: 1/x) => NotInClass.
 // sin/cos(exp(P)) só com coeficiente constante racional e deg(P) >= 2 =>
-// ProvenNonElementary. Fora da classe (argumento não polinomial, erf
-// racional, mais de dois fatores transcendentais, ...) => NotInClass.
+// ProvenNonElementary. Fora da classe (argumento não polinomial, mais de
+// dois fatores transcendentais, ...) => NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam
 // com value nulo e status Unevaluated — só a decisão é nomeada.
 enum class ElementarityVerdict {
