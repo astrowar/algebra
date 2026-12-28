@@ -823,6 +823,8 @@ QuadCompletion quad_completion(const Expression& expr) {
 // [1, x, y, z, w, v, u, t, s, r, q, p, o, n], degree <= 1, for
 // degree 2 only) and tetradecimary total degree <= 2 (basis
 // [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m], degree <= 1, for
+// degree 2 only) and pentadecimary total degree <= 2 (basis
+// [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l], degree <= 1, for
 // degree 2 only; symbols in first-seen order).
 // The quinary degree-2 Gram
 // has 21 symmetric variables and 21 equations, so its free dimension is
@@ -871,6 +873,14 @@ QuadCompletion quad_completion(const Expression& expr) {
 // never by enumerating the principal minors. (The basis is
 // degree <= 1, h = 1, not the 105 degree-2 monomials: those
 // are row exponents of the Gram system, not basis functions.)
+// The pentadecimary degree-2 Gram is the same shape with 136
+// symmetric variables and 136 equations (120 of them degree-2
+// row monomials), Gram 16x16, free dimension 0, tested by the
+// same O(n^3) elimination PSD test and, for Positive, the
+// kernel test -- never by enumerating the principal minors.
+// (The basis is degree <= 1, h = 1, not the 120 degree-2
+// monomials: those are row exponents of the Gram system, not
+// basis functions.)
 // As with the quinary and senary cases, no descent is needed:
 // the only candidate is the particular Gram.
 // The degree-4 quadrivariate Gram (n=15) cannot
@@ -903,11 +913,11 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   const Expression expanded = expand(expr);
   if (expanded.is_null()) return false;
   std::vector<Expression> symbols;
-  std::map<std::array<int, 14>, Rational> coeffs;
+  std::map<std::array<int, 15>, Rational> coeffs;
   const auto register_symbol = [&](const Expression& sym) -> std::optional<std::size_t> {
     for (std::size_t i = 0; i < symbols.size(); ++i)
       if (expr_equal(symbols[i], sym)) return i;
-    if (symbols.size() >= 14u) return std::nullopt;
+    if (symbols.size() >= 15u) return std::nullopt;
     symbols.push_back(sym);
     return symbols.size() - 1;
   };
@@ -919,7 +929,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     if (term.type() == identity_of(AtomicNodeType::Symbol)) {
       const auto idx = register_symbol(term);
       if (!idx) return false;
-      std::array<int, 14> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 15> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       exps[*idx] = 1;
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -937,7 +947,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       if (n < 0 || n > 12) return false;
       const auto idx = register_symbol(base);
       if (!idx) return false;
-      std::array<int, 14> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 15> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       exps[*idx] = static_cast<int>(n);
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -946,7 +956,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       std::vector<Expression> factors;
       canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
       Rational coeff{1};
-      std::array<int, 14> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 15> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       for (const Expression& factor : factors) {
         if (const auto lit = factor.try_rational()) { coeff = canon_rat_mul(coeff, *lit); continue; }
         if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
@@ -969,16 +979,16 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         }
         return false;
       }
-      if (exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] > 12) return false;
+      if (exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14] > 12) return false;
       coeffs[exps] = canon_rat_add(coeffs[exps], coeff);
       return true;
     }
     return false;
   };
-  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 14u) return false;
+  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 15u) return false;
   int degree = -1;
   for (const auto& [exps, coeff] : coeffs)
-    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13]);
+    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14]);
   if (degree < 2 || degree % 2 != 0) return false;
   if (symbols.size() == 1u && degree > 12) return false;
   if (symbols.size() >= 2u && symbols.size() <= 4u && degree > 4) return false;  // bivariate, trivariate and quadrivariate: degree <= 4
@@ -992,13 +1002,14 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   if (symbols.size() == 12u && degree > 2) return false;  // duodecary: degree <= 2 only (h = 1)
   if (symbols.size() == 13u && degree > 2) return false;  // tredecimary: degree <= 2 only (h = 1)
   if (symbols.size() == 14u && degree > 2) return false;  // tetradecimary: degree <= 2 only (h = 1)
+  if (symbols.size() == 15u && degree > 2) return false;  // pentadecimary: degree <= 2 only (h = 1)
   if (const auto it = coeffs.find({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}); it != coeffs.end() && it->second.is_negative()) return false;
   if (symbols.size() == 1u) {
     const auto it = coeffs.find({degree, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
     if (it == coeffs.end() || it->second.sign() <= 0) return false;
   }
   const int h = degree / 2;
-  std::vector<std::array<int, 14>> basis;
+  std::vector<std::array<int, 15>> basis;
   if (symbols.size() == 1u) {
     for (int d = 0; d <= h; ++d) basis.push_back({d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
   } else if (symbols.size() == 2u) {
@@ -1021,6 +1032,28 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         for (int second = total - first; second >= 0; --second)
           for (int third = total - first - second; third >= 0; --third)
             basis.push_back({first, second, third, total - first - second - third, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  } else if (symbols.size() == 15u) {
+    // Fifteen symbols, by total degree, exponents descending; the
+    // degree gate above forces h = 1, so this is [1, x, y, z, w, v,
+    // u, t, s, r, q, p, o, n, m, l] (16 basis functions, Gram 16x16,
+    // 136 symmetric Gram variables).
+    for (int total = 0; total <= h; ++total)
+      for (int first = total; first >= 0; --first)
+        for (int second = total - first; second >= 0; --second)
+          for (int third = total - first - second; third >= 0; --third)
+            for (int fourth = total - first - second - third; fourth >= 0; --fourth)
+              for (int fifth = total - first - second - third - fourth; fifth >= 0; --fifth)
+                for (int sixth = total - first - second - third - fourth - fifth; sixth >= 0; --sixth)
+                  for (int seventh = total - first - second - third - fourth - fifth - sixth; seventh >= 0; --seventh)
+                    for (int eighth = total - first - second - third - fourth - fifth - sixth - seventh; eighth >= 0; --eighth)
+                      for (int ninth = total - first - second - third - fourth - fifth - sixth - seventh - eighth; ninth >= 0; --ninth)
+                        for (int tenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth; tenth >= 0; --tenth)
+                          for (int eleventh = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth; eleventh >= 0; --eleventh)
+                            for (int twelfth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh; twelfth >= 0; --twelfth)
+                              for (int thirteenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth; thirteenth >= 0; --thirteenth)
+                                for (int fourteenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth - thirteenth; fourteenth >= 0; --fourteenth)
+                                  basis.push_back({first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth,
+                                    total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth - thirteenth - fourteenth});
   } else if (symbols.size() == 14u) {
     // Fourteen symbols, by total degree, exponents descending; the
     // degree gate above forces h = 1, so this is [1, x, y, z, w, v,
@@ -1181,7 +1214,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
               basis.push_back({first, second, third, fourth, total - first - second - third - fourth, 0, 0, 0, 0, 0, 0, 0, 0});
   }
   // Row exponents: every sum of two basis exponents, in the same order.
-  std::vector<std::array<int, 14>> row_exps;
+  std::vector<std::array<int, 15>> row_exps;
   const int max_total = 2 * h;
   if (symbols.size() == 1u) {
     for (int d = 0; d <= max_total; ++d) row_exps.push_back({d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
@@ -1199,6 +1232,26 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         for (int second = total - first; second >= 0; --second)
           for (int third = total - first - second; third >= 0; --third)
             row_exps.push_back({first, second, third, total - first - second - third, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  } else if (symbols.size() == 15u) {
+    // Fifteen symbols, degree gate forces h = 1 (max_total = 2): all
+    // 136 exponent vectors of total degree <= 2 (120 of them degree 2).
+    for (int total = 0; total <= max_total; ++total)
+      for (int first = total; first >= 0; --first)
+        for (int second = total - first; second >= 0; --second)
+          for (int third = total - first - second; third >= 0; --third)
+            for (int fourth = total - first - second - third; fourth >= 0; --fourth)
+              for (int fifth = total - first - second - third - fourth; fifth >= 0; --fifth)
+                for (int sixth = total - first - second - third - fourth - fifth; sixth >= 0; --sixth)
+                  for (int seventh = total - first - second - third - fourth - fifth - sixth; seventh >= 0; --seventh)
+                    for (int eighth = total - first - second - third - fourth - fifth - sixth - seventh; eighth >= 0; --eighth)
+                      for (int ninth = total - first - second - third - fourth - fifth - sixth - seventh - eighth; ninth >= 0; --ninth)
+                        for (int tenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth; tenth >= 0; --tenth)
+                          for (int eleventh = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth; eleventh >= 0; --eleventh)
+                            for (int twelfth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh; twelfth >= 0; --twelfth)
+                              for (int thirteenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth; thirteenth >= 0; --thirteenth)
+                                for (int fourteenth = total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth - thirteenth; fourteenth >= 0; --fourteenth)
+                                  row_exps.push_back({first, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth, eleventh, twelfth, thirteenth, fourteenth,
+                                    total - first - second - third - fourth - fifth - sixth - seventh - eighth - ninth - tenth - eleventh - twelfth - thirteenth - fourteenth});
   } else if (symbols.size() == 14u) {
     // Fourteen symbols, degree gate forces h = 1 (max_total = 2): all
     // 120 exponent vectors of total degree <= 2 (105 of them degree 2).
@@ -1358,7 +1411,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
                                          std::vector<Rational>(static_cast<std::size_t>(nvars) + 1, Rational{0}));
   for (int r = 0; r < nrows; ++r) {
     for (const auto& [i, j] : var_pairs) {
-      const std::array<int, 14> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
+      const std::array<int, 15> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
                                    basis[static_cast<std::size_t>(i)][1] + basis[static_cast<std::size_t>(j)][1],
                                    basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2],
                                    basis[static_cast<std::size_t>(i)][3] + basis[static_cast<std::size_t>(j)][3],
@@ -1371,7 +1424,8 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
                                    basis[static_cast<std::size_t>(i)][10] + basis[static_cast<std::size_t>(j)][10],
                                    basis[static_cast<std::size_t>(i)][11] + basis[static_cast<std::size_t>(j)][11],
                                    basis[static_cast<std::size_t>(i)][12] + basis[static_cast<std::size_t>(j)][12],
-                                   basis[static_cast<std::size_t>(i)][13] + basis[static_cast<std::size_t>(j)][13]};
+                                   basis[static_cast<std::size_t>(i)][13] + basis[static_cast<std::size_t>(j)][13],
+                                   basis[static_cast<std::size_t>(i)][14] + basis[static_cast<std::size_t>(j)][14]};
       if (sum == row_exps[static_cast<std::size_t>(r)])
         aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] =
             Rational{i == j ? 1 : 2};
@@ -2068,7 +2122,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
         }
       }
       if (quad_completion(expr) == QuadCompletion::Positive) return TruthValue::True;
-      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary <= 2): a positive-definite Gram
+      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary <= 2): a positive-definite Gram
       // matrix proves strict positivity (v contains 1). This is the fallback
       // after quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, true)) return TruthValue::True;
@@ -2116,7 +2170,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // Completing the square: expanded squares (x^2+2xy+y^2) and general
       // univariate/bivariate quadratics with non-negative remainder.
       if (quad_completion(expr) != QuadCompletion::None) return TruthValue::True;
-      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary <= 2): a PSD Gram matrix proves
+      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary <= 2): a PSD Gram matrix proves
       // NonNegative when the decomposition closes. Fallback after is_sos /
       // quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, false)) return TruthValue::True;
