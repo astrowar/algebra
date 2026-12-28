@@ -53,8 +53,12 @@ struct OdeRange {
 // [L-ODE-NUM/BDF2] `BDF2` entra DEPOIS de `BDF1`: BDF de ordem 2, dois passos, passo fixo,
 // resolvido por Newton com Jacobiana por diferenças finitas; o primeiro passo é um passo
 // BDF1 e os seguintes usam a fórmula de dois passos. O `BDF` genérico segue SEM corpo.
+// [L-ODE-NUM/BDF3] `BDF3` entra DEPOIS de `BDF2`: BDF de ordem 3, três passos, passo fixo,
+// resolvido por Newton com Jacobiana por diferenças finitas; o primeiro passo é um passo
+// BDF1, o segundo um passo BDF2 e os seguintes usam a fórmula de três passos. O `BDF`
+// genérico segue SEM corpo.
 enum class OdeMethod { Auto, Adams, BDF, ExplicitRungeKutta, ImplicitRungeKutta, Extrapolation,
-                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2 };
+                      AdaptiveRungeKutta, RungeKuttaFehlberg45, Euler, Heun, RK2, RK3, BDF1, BDF2, BDF3 };
 
 /**
  * @details Devolve o nome diagnóstico do método de EDO.

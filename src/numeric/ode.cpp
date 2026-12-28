@@ -28,7 +28,8 @@
 //     só Auto, ExplicitRungeKutta, (EDO-001) AdaptiveRungeKutta, (EDO-007) Adams, (EDO-R-MULT/DEC-35)
 //     RungeKuttaFehlberg45, (L-ODE-NUM) Euler/Heun/RK2/RK3 (fixos de baixa ordem) e
 //     (L-ODE-NUM/BDF1) BDF1 (Euler implícito, passo fixo, Newton com Jacobiana FD) e
-//     (L-ODE-NUM/BDF2) BDF2 (dois passos, passo fixo, Newton com Jacobiana FD, startup BDF1)
+//     (L-ODE-NUM/BDF2) BDF2 (dois passos, passo fixo, Newton com Jacobiana FD, startup BDF1) e
+//     (L-ODE-NUM/BDF3) BDF3 (três passos, passo fixo, Newton com Jacobiana FD, startup BDF1+BDF2)
 //     são aceitos;
 //     BDF (multistep genérico)/ImplicitRungeKutta/Extrapolation seguem SEM corpo e devolvem ausência (Bogacki-Shampine 3(2) de propósito NÃO existe no enum: tabela pública
 //     medida inválida, ver o bloco das tabelas mais abaixo — superfície não nasce sem corpo);
@@ -77,6 +78,7 @@ const char* ode_method_name(OdeMethod method) {
     case OdeMethod::RK3: return "rk3";       // [L-ODE-NUM] Kutta clássico de 3 estágios, ordem 3
     case OdeMethod::BDF1: return "bdf1";      // [L-ODE-NUM/BDF1] Euler implícito, ordem 1
     case OdeMethod::BDF2: return "bdf2";      // [L-ODE-NUM/BDF2] dois passos, ordem 2
+    case OdeMethod::BDF3: return "bdf3";      // [L-ODE-NUM/BDF3] três passos, ordem 3
   }
   return "?";
 }
@@ -1229,6 +1231,207 @@ OdeSolution run_bdf2(const CoupledShape& shape, const InitialValues& initial,
   return solution;
 }
 
+// ============ L-ODE-NUM/BDF3: BDF de ordem 3, três passos, passo fixo ============
+// (11·y_{n+1} − 18·y_n + 9·y_{n−1} − 2·y_{n−2})/(6h) = f(t_{n+1}, y_{n+1}) ⇔
+// G(y) = 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f(t_{n+1}, y) = 0. A grade é a do
+// `prepare_walk` / `dp_effective_step` (passo aparado ao alvo); a fórmula usa o passo efetivo
+// corrente nas três janelas, como o BDF1/BDF2 usam o seu — grades não-uniformes exigem
+// coeficientes distintos e seguem fora deste corte (os pinos usam denominadores que dividem
+// o intervalo).
+// Startup: o primeiro passo é o passo BDF1 existente (`advance_bdf1`), o segundo o passo BDF2
+// existente (`advance_bdf2`) e, a partir de n ≥ 2, cada passo é BDF3 sobre (y_{n−2}, y_{n−1}, y_n).
+// A disciplina de Newton é a do BDF1/BDF2 — preditor de extrapolação quadrática
+// 3·y_n − 3·y_{n−1} + y_{n−2}, convergência medida no RESÍDUO max_i |G_i| ≤ 1e-10 checada
+// antes de cada correção e uma vez após a última, teto de 50 correções, Jacobiana por
+// DIFERENÇAS FINITAS à frente J = 11·I − 6h·Df/Dy, δ_j = 1e-6·max(1, |y_j|) — e o sistema
+// linear continua em `solve_dense_system` (pivô ≤ 1e-14 ⇒ singular ⇒ falha do passo). Nós
+// seguem BoundKind::Unknown, como nos demais métodos fixos.
+// LIMITAÇÃO MEDIDA do startup prescrito: BDF1/BDF2 entregam história só O(h^2) de precisão,
+// insuficiente para preservar a ordem 3 global — em y' = −y as razões de erro ao halvar h
+// medem ~0.25 (ordem global efetiva 2), não ~1/8. O pin de ordem dos testes registra essa
+// ordem efetiva; startup de ordem ≥ 3 (ex. um passo de ordem maior ou extrapolação de
+// Richardson) é decisão fora deste corte, não fingida aqui.
+// Falha de Newton (teto, pivô singular ou amostra não finita) NÃO encolhe o passo nem
+// publica trajetória parcial: `run_bdf3` devolve status NotConverged com
+// failure == ResourceLimit e `branches` VAZIO; teto de passos ⇒ EvaluationLimit, também
+// sem ramo. Só uma marcha que atinge o alvo publica a branch.
+constexpr int kBdf3NewtonMaxIterations = kBdf1NewtonMaxIterations;  // teto de correções, como BDF1
+constexpr double kBdf3NewtonTolerance = kBdf1NewtonTolerance;       // tolerância do resíduo max_i |G_i|
+constexpr double kBdf3JacobianPerturbation = kBdf1JacobianPerturbation;  // δ_j / max(1, |y_j|)
+constexpr double kBdf3PivotFloor = kBdf1PivotFloor;                 // piso do pivô (solve_dense_system)
+
+struct Bdf3Run {
+  long long evaluations = 0;   // amostras escalares contadas (componentes incluídas)
+};
+
+/**
+ * @details Amostra as retas contando cada chamada no contador de avaliações do BDF3.
+ * @return Retas em double, ou std::nullopt para amostra ausente ou não finita.
+ */
+std::optional<std::vector<double>> bdf3_sample(const CoupledShape& shape, const Rational& t,
+                                               const std::vector<double>& state, long long digits,
+                                               Bdf3Run& run) {
+  run.evaluations += static_cast<long long>(state.size());
+  return sample_slopes(shape, t, state, digits);
+}
+
+struct Bdf3Residual {
+  std::vector<double> residual;   // G(y) = 11y − 18·y_n + 9·y_{n−1} − 2·y_{n−2} − 6h·f(t_{n+1}, y)
+  std::vector<double> slope;      // f(t_{n+1}, y) da mesma amostra
+};
+
+/**
+ * @details Avalia o resíduo G do BDF3 no iterado dado, junto com a reta que o gerou.
+ * @return Resíduo e reta, ou std::nullopt para amostra ausente ou não finita.
+ */
+std::optional<Bdf3Residual> bdf3_residual(const CoupledShape& shape, const Rational& t_next,
+                                          const std::vector<double>& state,
+                                          const std::vector<double>& y_old,
+                                          const std::vector<double>& y_prev,
+                                          const std::vector<double>& y_prev2, double h,
+                                          long long digits, Bdf3Run& run) {
+  const auto slope = bdf3_sample(shape, t_next, state, digits, run);
+  if (!slope) return std::nullopt;
+  Bdf3Residual evaluation;
+  evaluation.slope = *slope;
+  evaluation.residual.assign(state.size(), 0.0);
+  for (std::size_t component = 0; component < state.size(); ++component) {
+    evaluation.residual[component] = 11.0 * state[component] - 18.0 * y_old[component] +
+                                     9.0 * y_prev[component] - 2.0 * y_prev2[component] -
+                                     6.0 * h * (*slope)[component];
+    if (!std::isfinite(evaluation.residual[component])) return std::nullopt;
+  }
+  return evaluation;
+}
+
+/**
+ * @details Avança um passo de BDF3 por Newton, partindo do preditor de extrapolação quadrática.
+ * @return true com o estado convergido e a reta do nó direito; false em teto, pivô
+ *         singular ou amostra não finita (o chamador recusa sem publicar trajetória).
+ */
+bool bdf3_newton_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& y_old,
+                      const std::vector<double>& y_prev, const std::vector<double>& y_prev2,
+                      const Rational& step, double h, long long digits, Bdf3Run& run,
+                      std::vector<double>& next, std::vector<double>& right) {
+  const Rational t_next = canon_rat_add(t, step);
+  std::vector<double> state(y_old.size());
+  for (std::size_t component = 0; component < y_old.size(); ++component)
+    state[component] = 3.0 * y_old[component] - 3.0 * y_prev[component] + y_prev2[component];
+  for (int iteration = 0; iteration < kBdf3NewtonMaxIterations; ++iteration) {
+    const auto evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
+    if (!evaluation) return false;
+    double worst = 0.0;
+    for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
+    if (worst <= kBdf3NewtonTolerance) {
+      next = state;
+      right = evaluation->slope;   // reta já amostrada no iterado convergido: reutilizada
+      return true;
+    }
+    std::vector<std::vector<double>> jacobian(state.size(), std::vector<double>(state.size(), 0.0));
+    for (std::size_t column = 0; column < state.size(); ++column) {
+      const double delta = kBdf3JacobianPerturbation * std::max(1.0, std::fabs(state[column]));
+      std::vector<double> perturbed = state;
+      perturbed[column] += delta;
+      const auto perturbed_slope = bdf3_sample(shape, t_next, perturbed, digits, run);
+      if (!perturbed_slope) return false;
+      for (std::size_t row = 0; row < state.size(); ++row)
+        jacobian[row][column] = (row == column ? 11.0 : 0.0) -
+                                6.0 * h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
+    }
+    std::vector<double> rhs(state.size());
+    for (std::size_t component = 0; component < state.size(); ++component)
+      rhs[component] = -evaluation->residual[component];
+    std::vector<double> correction;
+    if (!solve_dense_system(jacobian, rhs, correction)) return false;
+    for (std::size_t component = 0; component < state.size(); ++component) {
+      state[component] += correction[component];
+      if (!std::isfinite(state[component])) return false;
+    }
+  }
+  // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
+  const auto final_evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
+  if (!final_evaluation) return false;
+  double worst = 0.0;
+  for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
+  if (worst > kBdf3NewtonTolerance) return false;
+  next = state;
+  right = final_evaluation->slope;
+  return true;
+}
+
+/**
+ * @details Executa um passo BDF3 sobre o estado completo, usando o passo efetivo aparado ao alvo.
+ * @param y_prev estado de um passo atrás; ao concluir, passa a ser o estado anterior.
+ * @param y_prev2 estado de dois passos atrás; ao concluir, passa a ser o estado de um passo atrás.
+ * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
+ */
+bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
+                  std::vector<double>& y_prev2, Bdf3Run& run) {
+  Rational step;
+  const auto converted = dp_effective_step(walk, step);
+  if (!converted || *converted == 0.0) return false;
+  std::vector<double> next, right;
+  if (!bdf3_newton_step(shape, walk.current, walk.state, y_prev, y_prev2, step, *converted,
+                        walk.digits, run, next, right))
+    return false;
+  y_prev2 = y_prev;      // y_{n−1} vira o estado de dois passos atrás do próximo passo
+  y_prev = walk.state;   // y_n vira o estado de um passo atrás do próximo passo
+  walk.state = next;
+  walk.current = canon_rat_add(walk.current, step);
+  const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
+                        (walk.direction < 0 && walk.current < walk.target);
+  if (overshot) walk.current = walk.target;
+  append_node(*walk.interpolant, walk.current, walk.state, walk.digits);
+  append_slope(*walk.interpolant, right, walk.digits);
+  walk.steps++;
+  return true;
+}
+
+/**
+ * @details Integra o sistema por BDF3 (três passos, startup BDF1+BDF2) com passo fixo aparado ao alvo.
+ * @return OdeSolution com a branch apenas quando o alvo é atingido; em qualquer falha,
+ *         status não-convergido, failure ResourceLimit e `branches` vazio (sem parcial).
+ */
+OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
+                     const OdeRange& range, const OdeOptions& options) {
+  OdeSolution solution;
+  Interpolant interpolant;
+  interpolant.values.resize(initial.values.size());
+  WalkState walk;
+  Bdf1Run startup1_run;
+  Bdf2Run startup2_run;
+  Bdf3Run run;
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
+    solution.status = NumericStatus::NotConverged;      // âncora fora das bordas: estado explícito
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  std::vector<double> y_prev;    // após o startup: y_{n−1} (um passo atrás)
+  std::vector<double> y_prev2;   // após o startup: y_{n−2} (dois passos atrás)
+  bool newton_failed = false;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    if (walk.steps == 0) {
+      y_prev = walk.state;   // y_0, antes do primeiro passo (BDF1)
+      if (!advance_bdf1(walk, shape, startup1_run)) { newton_failed = true; break; }
+    } else if (walk.steps == 1) {
+      y_prev2 = y_prev;   // y_0, antes do segundo passo (BDF2); advance_bdf2 deixa y_prev = y_1
+      if (!advance_bdf2(walk, shape, y_prev, startup2_run)) { newton_failed = true; break; }
+    } else if (!advance_bdf3(walk, shape, y_prev, y_prev2, run)) {
+      newton_failed = true; break;
+    }
+  }
+  solution.status = newton_failed ? NumericStatus::NotConverged
+                                  : (walk.current != walk.target ? NumericStatus::EvaluationLimit
+                                                                 : NumericStatus::Converged);
+  solution.reached = walk.current;   // escalar: último nó aceito, não trajetória publicada
+  solution.steps = walk.steps;
+  solution.evaluations = startup1_run.evaluations + startup2_run.evaluations + run.evaluations;
+  solution.failure =
+      solution.status == NumericStatus::Converged ? FailureKind::None : FailureKind::ResourceLimit;
+  if (solution.status == NumericStatus::Converged) solution.branches.push_back(interpolant);
+  return solution;
+}
+
 // ============ EDO-001 Dormand–Prince 5(4): adaptativo com estimativa de erro LOCAL ============
 //
 // A MATRIZ DE ESTÁGIOS é a de Dormand–Prince (linhas verificáveis: somas das linhas reproduzem as
@@ -2071,7 +2274,9 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                          options.method == OdeMethod::RK2 || options.method == OdeMethod::RK3;
   const bool bdf1 = options.method == OdeMethod::BDF1;   // [L-ODE-NUM/BDF1] Euler implícito
   const bool bdf2 = options.method == OdeMethod::BDF2;   // [L-ODE-NUM/BDF2] dois passos, ordem 2
-  if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && !bdf2 && options.method != OdeMethod::Auto &&
+  const bool bdf3 = options.method == OdeMethod::BDF3;   // [L-ODE-NUM/BDF3] três passos, ordem 3
+  if (!adaptive && !adams && !rkf45 && !low_order && !bdf1 && !bdf2 && !bdf3 &&
+      options.method != OdeMethod::Auto &&
       options.method != OdeMethod::ExplicitRungeKutta)
     return OdeSolution{};   // BDF (multistep)/ImplicitRungeKutta/Extrapolation: sem corpo, ausência
   // [L-ODE-NUM/WHEN-EVENT] Detecção de eventos só existe nos métodos FIXOS (RK4 / baixa
@@ -2092,6 +2297,7 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   if (adams) return run_adams(*shape, *initial, range, options);
   if (bdf1) return run_bdf1(*shape, *initial, range, options);
   if (bdf2) return run_bdf2(*shape, *initial, range, options);
+  if (bdf3) return run_bdf3(*shape, *initial, range, options);
   if (low_order) return run_low_order(*shape, *initial, range, options, low_order_method_of(options.method));
   if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
   return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)

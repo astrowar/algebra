@@ -692,7 +692,89 @@ void test_bdf2_blowup_recusa_nomeada() {
   }
 }
 
-// --- GRUPO 10: BVP de segunda ordem por shooting (L-ODE-NUM/BVP) ---------------------------
+// --- GRUPO 10: BDF3 — três passos, ordem 3 da fórmula (L-ODE-NUM/BDF3) ---------------------
+
+// Valor de `component` em x = 1 para BDF3 com `denom` passos fixos; o check de convergência
+// fica aqui para nenhuma chamada ler trajetória sem antes ler o canal de falha.
+Rational bdf3_component_value(const OdeSystem& system, long long denom, long long component) {
+  OdeOptions options;
+  options.method = OdeMethod::BDF3;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve(system, OdeRange{number(0), number(1)}, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == Rational(1) && out.steps == denom && !out.branches.empty(),
+        "BDF3 converge e atinge x=1 em exatamente `denom` passos fixos");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, Rational(1))).value;
+}
+
+Rational bdf3_error(const OdeSystem& system, const Rational& target, long long denom) {
+  return absolute_rational_diff(bdf3_component_value(system, denom, 0), target);
+}
+
+// Por que: a fórmula de BDF3 é de ordem 3, mas o startup prescrito (BDF1 depois BDF2)
+// entrega história só O(h^2) de precisão — insuficiente para preservar a ordem 3 global.
+// Medido ao halvar h em y' = -y: razões de erro ~0.27, ~0.26, ~0.25 (ordem global efetiva
+// 2), nunca ~1/8. Piná-las em (1/10, 1/6) falharia empiricamente; a faixa (1/5, 1/3) abaixo
+// registra o comportamento observado deste startup e exclui estagnação (~1) e ordem >= 3
+// (~1/8). Startup de ordem >= 3 é decisão fora deste corte — ver o comentário de run_bdf3.
+void test_bdf3_halvar_h_ordem_efetiva_startup() {
+  check(std::string(ode_method_name(OdeMethod::BDF3)) == "bdf3", "nome diagnóstico do BDF3");
+  const long long denoms[] = {8, 16, 32, 64};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = bdf3_error(decay_minus_one_system(), GT_E_MINUS_1, denoms[i]);
+    check(error > Rational(0), "BDF3 não é exato em y'=-y: erro estritamente positivo");
+    if (!first) {
+      check(less_than_fraction(error, previous, 1, 3),
+            "halvar h corta o erro do BDF3 para menos de 1/3 (ordem efetiva >= 2 com o startup)");
+      check(greater_than_fraction(error, previous, 1, 5),
+            "halvar h não corta o erro do BDF3 para menos de 1/5 (startup BDF1+BDF2 limita a ordem efetiva a 2, não é 3)");
+    }
+    previous = error;
+    first = false;
+  }
+}
+
+// Por que: dimensão > 1 e a fórmula de três passos precisam fechar nas duas componentes
+// do sistema 2×2 de Newton. rotation_system() é y'' = -y em forma de primeira ordem
+// (x' = y, y' = -x), com x(1) = cos(1) e y(1) = -sin(1).
+void test_bdf3_oscilador_2d() {
+  const Rational x32 = bdf3_component_value(rotation_system(), 32, 0);
+  const Rational y32 = bdf3_component_value(rotation_system(), 32, 1);
+  const Rational neg_sin_1(-8414709848078965LL, 10000000000000000LL);
+  check(absolute_rational_diff(x32, GT_COS_1) < Rational(1, 50),
+        "BDF3 no oscilador: x(1) dentro de 1/50 de cos(1) com h = 1/32");
+  check(absolute_rational_diff(y32, neg_sin_1) < Rational(1, 50),
+        "BDF3 no oscilador: y(1) dentro de 1/50 de -sin(1) com h = 1/32");
+  check(absolute_rational_diff(bdf3_component_value(rotation_system(), 64, 0), GT_COS_1) <
+            absolute_rational_diff(bdf3_component_value(rotation_system(), 32, 0), GT_COS_1),
+        "BDF3 no oscilador: erro em x(1) diminui ao halvar h de 1/32 para 1/64");
+  check(absolute_rational_diff(bdf3_component_value(rotation_system(), 64, 1), neg_sin_1) <
+            absolute_rational_diff(bdf3_component_value(rotation_system(), 32, 1), neg_sin_1),
+        "BDF3 no oscilador: erro em y(1) diminui ao halvar h de 1/32 para 1/64");
+}
+
+// Por que: y' = y^2 explode em t = 1; a equação do BDF3 perde a raiz real quando o
+// discriminante da janela de três passos fica negativo, então o Newton não tem para onde
+// convergir. O contrato é recusa NOMEADA e sem trajetória parcial — não divergência
+// silenciosa nem loop infinito (teto de Newton por passo + teto de passos).
+void test_bdf3_blowup_recusa_nomeada() {
+  for (const long long denom : {10LL, 20LL}) {
+    OdeOptions options;
+    options.method = OdeMethod::BDF3;
+    options.starting_step = Rational(1, denom);
+    const OdeSolution out = n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options);
+    check(!out.converged() && out.status == NumericStatus::NotConverged &&
+              out.failure == FailureKind::ResourceLimit,
+          "BDF3 em y'=y^2 recusa por não-convergência de Newton: NotConverged/ResourceLimit");
+    check(out.branches.empty() && out.reached < Rational(1),
+          "BDF3 em blow-up não publica trajetória parcial: branches vazio e reached < 1");
+  }
+}
+
+// --- GRUPO 11: BVP de segunda ordem por shooting (L-ODE-NUM/BVP) ---------------------------
 // pi digitalizado a 15 casas: o erro ~2.4e-16 faz cos(b) diferir de -1 por ~3e-32, muito
 // abaixo do erro de RK4 em qualquer grade pinada aqui.
 const Rational GT_PI(3141592653589793LL, 1000000000000000LL);
@@ -1044,6 +1126,9 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bdf2_segunda_ordem_ao_halvar_h", test_bdf2_segunda_ordem_ao_halvar_h);
   scenario("bdf2_oscilador_2d", test_bdf2_oscilador_2d);
   scenario("bdf2_blowup_recusa_nomeada", test_bdf2_blowup_recusa_nomeada);
+  scenario("bdf3_halvar_h_ordem_efetiva_startup", test_bdf3_halvar_h_ordem_efetiva_startup);
+  scenario("bdf3_oscilador_2d", test_bdf3_oscilador_2d);
+  scenario("bdf3_blowup_recusa_nomeada", test_bdf3_blowup_recusa_nomeada);
   scenario("bvp_cos_tolerancia_decresce_com_h", test_bvp_cos_tolerancia_decresce_com_h);
   scenario("bvp_linear_solucao_t", test_bvp_linear_solucao_t);
   scenario("bvp_y2_recusa_nomeada", test_bvp_y2_recusa_nomeada);

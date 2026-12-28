@@ -269,16 +269,19 @@ static int symmath_suite_solver_recurrence() {
     check(rg.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
               rg.closed_form.is_null() && !rg.rule_verified,
           "Fibonacci + 2^n (legado): CharacteristicRootsIncomplete, sem forma inventada");
-    // Ordem 3 com forcing polinomial: fora da fatia (ordem 1 e 2) — recusa
-    // nomeada e os caminhos de ordem 3 não são tocados.
+    // Ordem 3 com polinômio puro (base 1) já NÃO é ForcingUnsupported:
+    // (r-1)(r^2-2) e (r-1)(r^2+1) fecham nos caminhos de ordem 3 com
+    // particular (pins ordem_3_*_forcante_polinomial abaixo). Este cúbico
+    // r^3-r^2-r-1 é irredutível sobre Q (sem raiz racional): ausência
+    // nomeada CharacteristicRootsIncomplete, sem forma inventada.
     const ForcingTerm poly_n{Rational{}, Rational(1LL),
                              std::vector<Rational>{Rational(0LL), Rational(1LL)}};
     const RecurrenceSpec order3{std::vector<Rational>{Rational(1LL), Rational(1LL), Rational(1LL)},
                                 poly_n, {number(0), number(1), number(2)}};
     const RecurrenceSolutionResult r3 = solve_linear_recurrence(order3);
-    check(r3.verdict == RecurrenceVerdict::ForcingUnsupported && r3.closed_form.is_null() &&
-              !r3.rule_verified,
-          "ordem 3 + n: ForcingUnsupported (fatia limitada a ordem 1 e 2)");
+    check(r3.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
+              r3.closed_form.is_null() && !r3.rule_verified,
+          "ordem 3 + n, cubica irredutivel: CharacteristicRootsIncomplete, sem forma inventada");
   });
 
   scenario("fibonacci_forcante_geometrico_2n_nao_ressonante", [&] {
@@ -684,6 +687,193 @@ static int symmath_suite_solver_recurrence() {
     // simplify nao dobra sin(pi/3) isolado (mesma limitacao do pin Ex 6.10):
     // a verificacao exata n=0..8 e alem e a do motor (fallback em Q(sqrt(-3)))
     // mais a geracao acima como oraculo independente.
+  });
+
+  scenario("ordem_3_residual_irracional_forcante_polinomial_constante", [&] {
+    // charpoly (r-1)(r^2-2) = r^3-r^2-2r+2: raiz racional 1 (m=1) + residual
+    // r^2-2 irredutível (D=8). a_n = a_{n-1} + 2a_{n-2} - 2a_{n-3} + 1,
+    // a0=a1=a2=0. Particular n^1·(-1) = -n (L[n] = -1); homogêneo em Q(sqrt(2))
+    // deslocado por -n. Verificação exata n=0..14 (budget ordem+12, logo
+    // n=0..12 explicitamente na geração hardcoded abaixo).
+    const ForcingTerm forcing{Rational{}, Rational(1LL),
+                              std::vector<Rational>{Rational(1LL)}};  // P(n)=1
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(2LL),
+                                                     Rational(-2LL)},
+                              forcing, {number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "ordem 3 (r-1)(r^2-2) + 1 resolvido no residual irracional");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "(r-1)(r^2-2) + 1: forma verificada por substituicao (n=0..14)");
+    const std::vector<Rational> expected{Rational(0LL), Rational(0LL), Rational(0LL),
+                                         Rational(1LL), Rational(2LL), Rational(5LL),
+                                         Rational(8LL), Rational(15LL), Rational(22LL),
+                                         Rational(37LL), Rational(52LL), Rational(83LL),
+                                         Rational(114LL)};
+    bool generation_ok = r.generated_terms.size() > 12u;
+    for (std::size_t n = 0; generation_ok && n <= 12u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "(r-1)(r^2-2) + 1: geracao exata n=0..12: 0,0,0,1,2,5,8,15,22,37,52,83,114");
+    // Mesmo charpoly, P(n)=n (d=1, m=1: ansatz n·(b0+b1·n) = -9n/2 - n^2/2).
+    const ForcingTerm forcing_n{Rational{}, Rational(1LL),
+                                std::vector<Rational>{Rational(0LL), Rational(1LL)}};
+    const RecurrenceSpec spec_n{std::vector<Rational>{Rational(1LL), Rational(2LL),
+                                                       Rational(-2LL)},
+                                forcing_n, {number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult rn = solve_linear_recurrence(spec_n);
+    check(rn.verdict == RecurrenceVerdict::Solved && !rn.closed_form.is_null() &&
+              rn.rule_verified && rn.terms_checked >= 15u &&
+              rn.origin == ProofOrigin::VerificationBySubstitution,
+          "(r-1)(r^2-2) + n (ressonante m=1): resolvido e verificado (n=0..14)");
+    const std::vector<Rational> expected_n{Rational(0LL), Rational(0LL), Rational(0LL),
+                                           Rational(3LL), Rational(7LL), Rational(18LL),
+                                           Rational(32LL), Rational(61LL), Rational(97LL),
+                                           Rational(164LL), Rational(246LL), Rational(391LL),
+                                           Rational(567LL)};
+    bool generation_n_ok = rn.generated_terms.size() > 12u;
+    for (std::size_t n = 0; generation_n_ok && n <= 12u; ++n)
+      generation_n_ok = rn.generated_terms[n] == expected_n[n];
+    check(generation_n_ok,
+          "(r-1)(r^2-2) + n: geracao exata n=0..12: 0,0,0,3,7,18,32,61,97,164,246,391,567");
+  });
+
+  scenario("ordem_3_par_complexo_forcante_polinomial_constante", [&] {
+    // charpoly (r-1)(r^2+1) = r^3-r^2+r-1: raiz racional s=1 (m=1) + par ±i
+    // (D=-4, rho=1, theta=pi/2). a_n = a_{n-1} - a_{n-2} + a_{n-3} + 1,
+    // a0=a1=a2=0. Particular n·(1/2) = n/2; homogêneo polar deslocado.
+    // Verificação exata n=0..14 (budget ordem+12), logo n=0..12 abaixo.
+    const ForcingTerm forcing{Rational{}, Rational(1LL),
+                              std::vector<Rational>{Rational(1LL)}};  // P(n)=1
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(1LL), Rational(-1LL),
+                                                     Rational(1LL)},
+                              forcing, {number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "ordem 3 (r-1)(r^2+1) + 1 resolvido no par complexo");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "(r-1)(r^2+1) + 1: forma verificada por substituicao (n=0..14)");
+    // Coeficiente de sin nulo neste caso (v=0: homogêneo 1/2·cos(nπ/2) - 1/2);
+    // o caso P(n)=n abaixo tem cos e sin ambos não nulos.
+    check(contains_fn(r.closed_form, FnKind::Cos),
+          "(r-1)(r^2+1) + 1: forma fechada tem cos de n*pi/2");
+    const std::vector<Rational> expected{Rational(0LL), Rational(0LL), Rational(0LL),
+                                         Rational(1LL), Rational(2LL), Rational(2LL),
+                                         Rational(2LL), Rational(3LL), Rational(4LL),
+                                         Rational(4LL), Rational(4LL), Rational(5LL),
+                                         Rational(6LL)};
+    bool generation_ok = r.generated_terms.size() > 12u;
+    for (std::size_t n = 0; generation_ok && n <= 12u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "(r-1)(r^2+1) + 1: geracao exata n=0..12: 0,0,0,1,2,2,2,3,4,4,4,5,6");
+    bool all_match = r.generated_terms.size() > 12u;
+    for (std::size_t n = 0; all_match && n <= 12u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match,
+          "(r-1)(r^2+1) + 1: forma publicada confere n=0..12 por avaliacao exata");
+    // Mesmo charpoly, P(n)=n (d=1, m=1: ansatz n·(3/4 + n/4) = 3n/4 + n^2/4).
+    const ForcingTerm forcing_n{Rational{}, Rational(1LL),
+                                std::vector<Rational>{Rational(0LL), Rational(1LL)}};
+    const RecurrenceSpec spec_n{std::vector<Rational>{Rational(1LL), Rational(-1LL),
+                                                       Rational(1LL)},
+                                forcing_n, {number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult rn = solve_linear_recurrence(spec_n);
+    check(rn.verdict == RecurrenceVerdict::Solved && !rn.closed_form.is_null() &&
+              rn.rule_verified && rn.terms_checked >= 15u &&
+              rn.origin == ProofOrigin::VerificationBySubstitution &&
+              contains_fn(rn.closed_form, FnKind::Cos) &&
+              contains_fn(rn.closed_form, FnKind::Sin),
+          "(r-1)(r^2+1) + n (ressonante m=1): resolvido, polar, verificado (n=0..14)");
+    const std::vector<Rational> expected_n{Rational(0LL), Rational(0LL), Rational(0LL),
+                                           Rational(3LL), Rational(7LL), Rational(9LL),
+                                           Rational(11LL), Rational(16LL), Rational(22LL),
+                                           Rational(26LL), Rational(30LL), Rational(37LL),
+                                           Rational(45LL)};
+    bool generation_n_ok = rn.generated_terms.size() > 12u;
+    for (std::size_t n = 0; generation_n_ok && n <= 12u; ++n)
+      generation_n_ok = rn.generated_terms[n] == expected_n[n];
+    check(generation_n_ok,
+          "(r-1)(r^2+1) + n: geracao exata n=0..12: 0,0,0,3,7,9,11,16,22,26,30,37,45");
+    bool all_match_n = rn.generated_terms.size() > 12u;
+    for (std::size_t n = 0; all_match_n && n <= 12u; ++n)
+      all_match_n = closed_form_matches(rn.closed_form, static_cast<long long>(n),
+                                        rn.generated_terms[n]);
+    check(all_match_n,
+          "(r-1)(r^2+1) + n: forma publicada confere n=0..12 por avaliacao exata");
+  });
+
+  scenario("ordem_3_ressonante_raiz_um_dupla_forcante_polinomial", [&] {
+    // charpoly (r-1)^2(r-2) = r^3-4r^2+5r-2: raiz 1 de multiplicidade m=2
+    // (ressonancia) + raiz 2 simples (charpoly toda racional, caminho
+    // generico). a_n = 4a_{n-1} - 5a_{n-2} + 2a_{n-3} + n, a0=a1=a2=0.
+    // Particular n^2·(-3/2 - n/6) = -3n^2/2 - n^3/6; homogêneo deslocado:
+    // -4 - (7/3)n + 4·2^n. Forma: -4 - 7n/3 + 4·2^n - 3n^2/2 - n^3/6.
+    const ForcingTerm forcing{Rational{}, Rational(1LL),
+                              std::vector<Rational>{Rational(0LL), Rational(1LL)}};  // P(n)=n
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(4LL), Rational(-5LL),
+                                                     Rational(2LL)},
+                              forcing, {number(0), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "(r-1)^2(r-2) + n resolvido (premissa)");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "(r-1)^2(r-2) + n: forma verificada por substituicao (n=0..14)");
+    const Expression book = make_add({
+        number(-4),
+        make_mul({rational(-7, 3), symbol("n")}),
+        make_mul({number(4), make_pow(number(2), symbol("n"))}),
+        make_mul({rational(-3, 2), make_pow(symbol("n"), number(2))}),
+        make_mul({rational(-1, 6), make_pow(symbol("n"), number(3))})});
+    check(proved_equal(r.closed_form, book),
+          "(r-1)^2(r-2) + n: forma fechada == -4 - 7n/3 + 4*2^n - 3n^2/2 - n^3/6 PROVADA");
+    const std::vector<Rational> expected{Rational(0LL), Rational(0LL), Rational(0LL),
+                                         Rational(3LL), Rational(16LL), Rational(54LL),
+                                         Rational(148LL), Rational(361LL), Rational(820LL),
+                                         Rational(1780LL), Rational(3752LL), Rational(7759LL),
+                                         Rational(15848LL)};
+    bool generation_ok = r.generated_terms.size() > 12u;
+    for (std::size_t n = 0; generation_ok && n <= 12u; ++n)
+      generation_ok = r.generated_terms[n] == expected[n];
+    check(generation_ok,
+          "(r-1)^2(r-2) + n: geracao exata n=0..12: 0,0,0,3,16,54,148,361,820,1780,3752,7759,15848");
+    bool all_match = r.generated_terms.size() > 12u;
+    for (std::size_t n = 0; all_match && n <= 12u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match,
+          "(r-1)^2(r-2) + n: forma publicada confere n=0..12 por avaliacao exata");
+  });
+
+  scenario("ordem_4_forcante_polinomial_recusa_nomeada", [&] {
+    // Polinômio puro de ordem >= 4 segue fora da fatia (ordem 3 é o teto
+    // deste canal): recusa nomeada ForcingUnsupported, sem forma fechada,
+    // mesmo com P constante ou P(n)=n. O geométrico-polinomial de ordem
+    // >= 3 (base != 1) também recusa no mesmo portão (pin order 3 acima).
+    const ForcingTerm const_p{Rational{}, Rational(1LL),
+                              std::vector<Rational>{Rational(1LL)}};  // P(n)=1
+    const RecurrenceSpec order4_const{std::vector<Rational>{Rational(1LL), Rational(1LL),
+                                                             Rational(1LL), Rational(1LL)},
+                                      const_p, {number(0), number(1), number(2), number(3)}};
+    const RecurrenceSolutionResult rc = solve_linear_recurrence(order4_const);
+    check(rc.verdict == RecurrenceVerdict::ForcingUnsupported && rc.closed_form.is_null() &&
+              !rc.rule_verified && rc.origin == ProofOrigin::Unverified,
+          "ordem 4 + 1 (polinomio puro): ForcingUnsupported nomeado, sem forma fechada");
+    const ForcingTerm linear_p{Rational{}, Rational(1LL),
+                               std::vector<Rational>{Rational(0LL), Rational(1LL)}};  // P(n)=n
+    const RecurrenceSpec order4_linear{std::vector<Rational>{Rational(1LL), Rational(1LL),
+                                                              Rational(1LL), Rational(1LL)},
+                                       linear_p, {number(0), number(1), number(2), number(3)}};
+    const RecurrenceSolutionResult rl = solve_linear_recurrence(order4_linear);
+    check(rl.verdict == RecurrenceVerdict::ForcingUnsupported && rl.closed_form.is_null() &&
+              !rl.rule_verified,
+          "ordem 4 + n (polinomio puro): ForcingUnsupported nomeado, sem forma fechada");
+    check(std::strcmp(recurrence_verdict_name(rl.verdict), "forcing_unsupported") == 0,
+          "ordem 4 + n: literal 'forcing_unsupported'");
   });
 
   scenario("ordem_4_par_complexo_recusa_nomeada", [&] {
