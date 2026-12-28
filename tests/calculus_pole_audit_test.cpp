@@ -2197,6 +2197,250 @@ void test_dec_fut05_pv_septic_x6_factor_cancellation() {
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
+// [L-DEC-FUT-05 octic] Single faces on an octic argument never close
+// by the u-substitution. Completing the eighth power (shift
+// y = x + c/(8a), where c is the x^7 coefficient) depresses
+// a*x^8+c*x^7+d*x^6+e*x^5+f*x^4+g*x^3+h*x^2+k*x+b to
+// a*y^8+p*y^6+q*y^5+r*y^4+s*y^3+t*y^2+v*y+w; the Jacobian
+// du/dy = 8a*y^7+6p*y^5+5q*y^4+4r*y^3+3s*y^2+2t*y+v is non-constant for
+// every a != 0 (for pure a*x^8+b, dx/du = (1/(8a))*((u-b)/a)^(-7/8)),
+// so after substitution the integrand is face^n(u) times a
+// non-rational function of u and the face recurrences (rational in
+// sin/cos of u) cannot absorb the (u-b)^(-15/8) terms that
+// differentiating an F(u)-candidate introduces. Hence every odd-order
+// single face on an octic argument stays a named NotSupported refusal
+// under PV -- no F(hi)-F(lo) value in x is licensed. Even orders and
+// products fall through the odd-only, single-face slice and stay
+// named refusals (the generic gate cannot prove the octic lattice
+// hit to claim Divergent).
+void test_dec_fut05_pv_octic_no_close() {
+  const Expression x8 = make_pow(X(), N(8));
+  const IntegrationResult tan3_x8 = definite_pv(pow(tan(x8), N(3)), N(0), N(1));
+  check(tan3_x8.status == IntegrationStatus::Unevaluated &&
+            tan3_x8.failure == FailureKind::NotSupported && !tan3_x8.resolved(),
+        "[L-DEC-FUT-05 octic] tan^3(x^8) on [0,1] stays a named refusal "
+        "(dx/du = (1/8)*u^(-7/8), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x8, N(1)});
+  check(definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan^3(x^8+1) on [0,1] stays a named refusal");
+  // Shifted pure octic 2x^8+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x8}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan(2x^8+1) on [0,1] stays a named refusal");
+  // sec^3 on x^8+1.
+  const Expression sec_arg = make_add({x8, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] sec^3(x^8+1) on [0,1] stays a named refusal");
+  // csc^3 on x^8+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] csc^3(x^8+1) on [1/2,4] stays a named refusal");
+  // General octic: completing the eighth power shifts x^8+x^7 by
+  // y = x + 1/8, leaving Jacobian 8y^7+... still non-constant.
+  const Expression general = make_add({x8, make_pow(X(), N(7))});
+  check(definite_pv(pow(tan(general), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(general), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan^3(x^8+x^7) on [0,1] stays a named refusal "
+        "(completing the eighth power: shift y=x+1/8, Jacobian still non-constant)");
+  const Expression general_full = make_add(
+      {x8, make_pow(X(), N(7)), make_pow(X(), N(6)), make_pow(X(), N(4)), X(), N(1)});
+  check(definite_pv(pow(tan(general_full), N(3)), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(pow(tan(general_full), N(3)), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan^3(x^8+x^7+x^6+x^4+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x8), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan^129(x^8) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x8), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] 2*tan^3(x^8) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) octic slice and stays a
+  // named refusal: the generic gate cannot prove the octic lattice
+  // hit to claim Divergent, same as the septic even-order pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x8), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 octic] tan^2(x^8) on [0,2] stays a named refusal (even order)");
+  // Products on an octic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x8), N(2)), pow(cos(x8), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 octic] tan^2(x^8)*sec(x^8) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x8), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic] tan^3(x^8) without the flag keeps the named refusal");
+}
+
+// [L-DEC-FUT-05 octic x^7-factor cancellation] x^7*face(a*x^8+b)
+// closes where the bare octic face does not: du = 8a*x^7*dx, so the
+// prefactor x^7 cancels the Jacobian exactly (x^7*dx = du/(8a)) and
+// the integral is (scale/(8a))*F(u) with F the ordinary antiderivative
+// of the face product in u, at u(lo), u(hi). For x^7*tan^3(x^8) on
+// [0,1] (u in [0,1], no pole) the value is (1/8)F(1) with
+// F(u) = tan^2(u)/2 + log|cos u|, i.e. tan^2(1)/16 + (1/8)log|cos 1|;
+// the antiderivative H(x) = F(x^8)/8 is verified by differentiation
+// below (dH/dx = x^7*tan(x^8)*sec^2(x^8) - x^7*tan(x^8), the x^7
+// analogue of the x^6*tan^3(x^7) differentiation check). The sec
+// and tan^2*sec product analogues use the same 1/8 scale. Even net
+// order, straddling intervals, any lower-degree term in the octic
+// (du/dx != 8a*x^7), and the no-PV-flag channel stay refusals.
+void test_dec_fut05_pv_octic_x7_factor_cancellation() {
+  const Expression x8 = make_pow(X(), N(8));
+  const Expression x7 = make_pow(X(), N(7));
+  const Expression integrand = mul({x7, pow(tan(x8), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=8x^7*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 16), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 8),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 octic x^7-factor] PV(x^7*tan^3(x^8)) on [0,1] = tan^2(1)/16 + "
+        "(1/8)log|cos 1| (hand value (1/8)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^8)/8.
+  const Expression h = make_add({
+      make_mul({rational(1, 16), pow(tan(x8), N(2))}),
+      make_mul({rational(1, 8),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x8)})})})});
+  const Expression direct = make_add({
+      mul({x7, tan(x8), pow(cos(x8), N(-2))}),
+      mul({N(-1), x7, tan(x8)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 octic x^7-factor] d/dx[F(x^8)/8] = "
+        "x^7*tan(x^8)*sec^2(x^8) - x^7*tan(x^8) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,256] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 16), pow(tan(N(256)), N(2))}),
+      make_mul({rational(1, 8),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(256))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/8)F(256)");
+  // sec analogue on [0,1]: value (1/8)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x7, pow(cos(x8), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 16), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 16),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*sec^3(x^8) on [0,1] publishes PV = (1/8)F_sec(1)");
+  // Product analogue: x^7*tan^2(x^8)*sec(x^8) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x7, pow(tan(x8), N(2)), pow(cos(x8), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 16), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 16),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^2(x^8)*sec(x^8) on [0,1] "
+        "publishes PV = (1/8)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure octics.
+  check(status_is(definite_pv(mul({N(2), x7, pow(tan(x8), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] 2*x^7*tan^3(x^8) on [0,1] publishes PV (scale/(8a)=2/8)");
+  const Expression shifted = make_add({mul({N(2), x8}), N(1)});
+  check(status_is(definite_pv(mul({x7, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(2x^8+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8) on [-1,0] publishes PV (u monotone on [-1,0])");
+  check(status_is(definite_pv(mul({x7, pow(tan(mul({N(-1), x8})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(-x^8) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor.
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), X(), X(), X(), pow(tan(x8), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] x*x*x*x*x*x*x*tan^3(x^8) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x7, pow(tan(x8), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^129(x^8) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x7, pow(sin(x8), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*csc^3(x^8) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x7, pow(tan(x8), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^2(x^8) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x7, pow(tan(x8), N(2)), pow(cos(x8), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^2(x^8)*sec^2(x^8) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x6_r =
+      definite_pv(mul({make_pow(X(), N(6)), pow(tan(x8), N(3))}), N(0), N(1));
+  check(x6_r.status == IntegrationStatus::Unevaluated &&
+            x6_r.failure == FailureKind::NotSupported && !x6_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^6*tan^3(x^8) (prefactor != x^7) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x8, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x7, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8+x) stays a named refusal "
+        "(linear term: du/dx=8x^7+1, x^7 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x8, make_pow(X(), N(2))});
+  check(definite_pv(mul({x7, pow(tan(quad_term), N(3))}), N(0), N(1)).status ==
+            IntegrationStatus::Unevaluated &&
+            definite_pv(mul({x7, pow(tan(quad_term), N(3))}), N(0), N(1)).failure ==
+                FailureKind::NotSupported,
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8+x^2) stays a named refusal "
+        "(x^2 term: du/dx=8x^7+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x7, pow(tan(x8), N(2)), pow(cos(mul({N(2), x8})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^2(x^8)*sec(2x^8): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x7, pow(tan(x8), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^257(x^8) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 octic x^7-factor] x^7*tan^3(x^8) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -3214,6 +3458,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_septic_no_close", test_dec_fut05_pv_septic_no_close);
   scenario("dec_fut05_pv_septic_x6_factor_cancellation",
            test_dec_fut05_pv_septic_x6_factor_cancellation);
+  scenario("dec_fut05_pv_octic_no_close", test_dec_fut05_pv_octic_no_close);
+  scenario("dec_fut05_pv_octic_x7_factor_cancellation",
+           test_dec_fut05_pv_octic_x7_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
