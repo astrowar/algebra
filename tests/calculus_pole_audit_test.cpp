@@ -4819,6 +4819,104 @@ void test_dec_fut05_pv_vicosaedic_no_close() {
         "[L-DEC-FUT-05 vicosaedic] tan^3(x^22) without the flag keeps the named refusal");
 }
 
+// [L-DEC-FUT-05 unvicosaedic] Single faces on an unvicosaedic
+// (degree-23) argument never close by the u-substitution.
+// Completing the twenty-third power (shift y = x + c/(23a), where
+// c is the x^22 coefficient) depresses a*x^23+c*x^22+d*x^21+e*x^20+
+// f*x^19+g*x^18+h*x^17+k*x^16+m*x^15+n*x^14+p*x^13+q0*x^12+r0*x^11+
+// s0*x^10+t0*x^9+v0*x^8+w0*x^7+z0*x^6+a0*x^5+b0*x^4+c0*x^3+d0*x^2+
+// e0*x+b to a*y^23+p*y^21+q*y^20+r*y^19+s*y^18+t*y^17+v*y^16+
+// w*y^15+z*y^14+d1*y^13+e1*y^12+f1*y^11+g1*y^10+h1*y^9+i1*y^8+
+// j1*y^7+k1*y^6+l1*y^5+m1*y^4+n1*y^3+p1*y^2+q1*y+r1; the Jacobian
+// du/dy = 23a*y^22+21p*y^20+20q*y^19+19r*y^18+18s*y^17+17t*y^16+
+// 16v*y^15+15w*y^14+14z*y^13+13d1*y^12+12e1*y^11+11f1*y^10+
+// 10g1*y^9+9h1*y^8+8i1*y^7+7j1*y^6+6k1*y^5+5l1*y^4+4m1*y^3+
+// 3n1*y^2+2p1*y+q1 is non-constant for every a != 0 (for pure
+// a*x^23+b, dx/du = (1/(23a))*((u-b)/a)^(-22/23)), so after
+// substitution the integrand is face^n(u) times a non-rational
+// function of u and the face recurrences (rational in sin/cos of
+// u) cannot absorb the (u-b)^(-45/23) terms that differentiating
+// an F(u)-candidate introduces. Hence every odd-order single face
+// on an unvicosaedic argument stays a named NotSupported refusal
+// under PV -- no F(hi)-F(lo) value in x is licensed. Even orders
+// and products fall through the odd-only, single-face slice and
+// stay named refusals (the generic gate cannot prove the
+// unvicosaedic lattice hit to claim Divergent).
+void test_dec_fut05_pv_unvicosaedic_no_close() {
+  const Expression x23 = make_pow(X(), N(23));
+  const IntegrationResult tan3_x17 = definite_pv(pow(tan(x23), N(3)), N(0), N(1));
+  check(tan3_x17.status == IntegrationStatus::Unevaluated &&
+            tan3_x17.failure == FailureKind::NotSupported && !tan3_x17.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic] tan^3(x^23) on [0,1] stays a named refusal "
+        "(dx/du = (1/18)*u^(-22/23), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x23, N(1)});
+  const IntegrationResult shifted_r = definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1));
+  check(shifted_r.status == IntegrationStatus::Unevaluated &&
+            shifted_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan^3(x^23+1) on [0,1] stays a named refusal");
+  // Shifted pure unvicosaedic 2x^23+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x23}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan(2x^23+1) on [0,1] stays a named refusal");
+  // sec^3 on x^23+1.
+  const Expression sec_arg = make_add({x23, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] sec^3(x^23+1) on [0,1] stays a named refusal");
+  // csc^3 on x^23+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] csc^3(x^23+1) on [1/2,4] stays a named refusal");
+  // General unvicosaedic: completing the twenty-third power shifts
+  // x^23+x^22 by y = x + 1/18, leaving Jacobian 23y^22+... still
+  // non-constant.
+  const Expression general = make_add({x23, make_pow(X(), N(22))});
+  const IntegrationResult general_r = definite_pv(pow(tan(general), N(3)), N(0), N(1));
+  check(general_r.status == IntegrationStatus::Unevaluated &&
+            general_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan^3(x^23+x^22) on [0,1] stays a named refusal "
+        "(completing the twenty-third power: shift y=x+1/23, Jacobian still non-constant)");
+  const Expression general_full = make_add(
+      {x23, make_pow(X(), N(22)), make_pow(X(), N(20)), make_pow(X(), N(18)), X(), N(1)});
+  const IntegrationResult general_full_r = definite_pv(pow(tan(general_full), N(3)), N(0), N(1));
+  check(general_full_r.status == IntegrationStatus::Unevaluated &&
+            general_full_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan^3(x^23+x^22+x^20+x^18+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x23), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan^129(x^23) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x23), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] 2*tan^3(x^23) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) unvicosaedic slice and stays
+  // a named refusal: the generic gate cannot prove the unvicosaedic
+  // lattice hit to claim Divergent, same as the hexadecic pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x23), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic] tan^2(x^23) on [0,2] stays a named refusal (even order)");
+  // Products on a unvicosaedic argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x23), N(2)), pow(cos(x23), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic] tan^2(x^23)*sec(x^23) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x23), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic] tan^3(x^23) without the flag keeps the named refusal");
+}
+
 // [L-DEC-FUT-05 hexadecic x^15-factor cancellation] x^15*face(a*x^16+b)
 // closes where the bare hexadecic face does not: du = 16a*x^15*dx, so
 // the prefactor x^15 cancels the Jacobian exactly (x^15*dx = du/(16a))
@@ -5805,6 +5903,143 @@ void test_dec_fut05_pv_vicosaedic_x21_factor_cancellation() {
   check(default_r.status == IntegrationStatus::Unevaluated &&
             default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
         "[L-DEC-FUT-05 vicosaedic x^21-factor] x^21*tan^3(x^22) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
+void test_dec_fut05_pv_unvicosaedic_x22_factor_cancellation() {
+  const Expression x23 = make_pow(X(), N(23));
+  const Expression x22 = make_pow(X(), N(22));
+  const Expression integrand = mul({x22, pow(tan(x23), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=23x^22*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 46), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 23),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] PV(x^22*tan^3(x^23)) on [0,1] = tan^2(1)/46 + "
+        "(1/23)log|cos 1| (hand value (1/23)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^23)/23.
+  const Expression h = make_add({
+      make_mul({rational(1, 46), pow(tan(x23), N(2))}),
+      make_mul({rational(1, 23),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x23)})})})});
+  const Expression direct = make_add({
+      mul({x22, tan(x23), pow(cos(x23), N(-2))}),
+      mul({N(-1), x22, tan(x23)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] d/dx[F(x^23)/23] = "
+        "x^22*tan(x^23)*sec^2(x^23) - x^22*tan(x^23) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,8388608] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 46), pow(tan(N(8388608)), N(2))}),
+      make_mul({rational(1, 23),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(8388608))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/23)F(8388608)");
+  // sec analogue on [0,1]: value (1/23)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x22, pow(cos(x23), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 46), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 46),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*sec^3(x^23) on [0,1] publishes PV = (1/23)F_sec(1)");
+  // Product analogue: x^22*tan^2(x^23)*sec(x^23) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x22, pow(tan(x23), N(2)), pow(cos(x23), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 46), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 46),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^2(x^23)*sec(x^23) on [0,1] "
+        "publishes PV = (1/23)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure unvicosaedics.
+  check(status_is(definite_pv(mul({N(2), x22, pow(tan(x23), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] 2*x^22*tan^3(x^23) on [0,1] publishes PV (scale/(23a)=2/23)");
+  const Expression shifted = make_add({mul({N(2), x23}), N(1)});
+  check(status_is(definite_pv(mul({x22, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(2x^23+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23) on [-1,0] publishes PV (u: 1 to 0)");
+  check(status_is(definite_pv(mul({x22, pow(tan(mul({N(-1), x23})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(-x^23) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor (16 factors).
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), pow(tan(x23), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*tan^3(x^23) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x22, pow(tan(x23), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^129(x^23) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x22, pow(sin(x23), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*csc^3(x^23) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x22, pow(tan(x23), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^2(x^23) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x22, pow(tan(x23), N(2)), pow(cos(x23), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^2(x^23)*sec^2(x^23) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x21_r =
+      definite_pv(mul({make_pow(X(), N(21)), pow(tan(x23), N(3))}), N(0), N(1));
+  check(x21_r.status == IntegrationStatus::Unevaluated &&
+            x21_r.failure == FailureKind::NotSupported && !x21_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^21*tan^3(x^23) (prefactor != x^22) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x23, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x22, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23+x) stays a named refusal "
+        "(linear term: du/dx=23x^22+1, x^22 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x23, make_pow(X(), N(2))});
+  const IntegrationResult quad_r = definite_pv(mul({x22, pow(tan(quad_term), N(3))}), N(0), N(1));
+  check(quad_r.status == IntegrationStatus::Unevaluated &&
+            quad_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23+x^2) stays a named refusal "
+        "(x^2 term: du/dx=23x^22+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x22, pow(tan(x23), N(2)), pow(cos(mul({N(2), x23})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^2(x^23)*sec(2x^23): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x22, pow(tan(x23), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^257(x^23) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 unvicosaedic x^22-factor] x^22*tan^3(x^23) without the PV flag stays "
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
@@ -6870,6 +7105,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_vicosaedic_no_close", test_dec_fut05_pv_vicosaedic_no_close);
   scenario("dec_fut05_pv_vicosaedic_x21_factor_cancellation",
            test_dec_fut05_pv_vicosaedic_x21_factor_cancellation);
+  scenario("dec_fut05_pv_unvicosaedic_no_close", test_dec_fut05_pv_unvicosaedic_no_close);
+  scenario("dec_fut05_pv_unvicosaedic_x22_factor_cancellation",
+           test_dec_fut05_pv_unvicosaedic_x22_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);

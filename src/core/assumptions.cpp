@@ -845,6 +845,8 @@ QuadCompletion quad_completion(const Expression& expr) {
 // [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g, f, e, d, c], degree <= 1,
 // for degree 2 only) and vicosaedric total degree <= 2 (basis
 // [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g, f, e, d, c, b], degree <= 1,
+// for degree 2 only) and unvicosaedric total degree <= 2 (basis
+// [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g, f, e, d, c, b, a], degree <= 1,
 // for degree 2 only; symbols in first-seen order).
 // The quinary degree-2 Gram
 // has 21 symmetric variables and 21 equations, so its free dimension is
@@ -981,6 +983,14 @@ QuadCompletion quad_completion(const Expression& expr) {
 // enumerating the principal minors. (The basis is degree <= 1,
 // h = 1, not the 325 degree-2 monomials: those are row
 // exponents of the Gram system, not basis functions.)
+// The unvicosaedric degree-2 Gram is the same shape with 378
+// symmetric variables and 378 equations (351 of them degree-2
+// row monomials: 26 squares and 325 unit pairs), Gram 27x27,
+// free dimension 0, tested by the same O(n^3) elimination PSD
+// test and, for Positive, the kernel test -- never by
+// enumerating the principal minors. (The basis is degree <= 1,
+// h = 1, not the 351 degree-2 monomials: those are row
+// exponents of the Gram system, not basis functions.)
 // As with the quinary and senary cases, no descent is needed:
 // the only candidate is the particular Gram.
 // The degree-4 quadrivariate Gram (n=15) cannot
@@ -1013,11 +1023,11 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   const Expression expanded = expand(expr);
   if (expanded.is_null()) return false;
   std::vector<Expression> symbols;
-  std::map<std::array<int, 25>, Rational> coeffs;
+  std::map<std::array<int, 26>, Rational> coeffs;
   const auto register_symbol = [&](const Expression& sym) -> std::optional<std::size_t> {
     for (std::size_t i = 0; i < symbols.size(); ++i)
       if (expr_equal(symbols[i], sym)) return i;
-    if (symbols.size() >= 25u) return std::nullopt;
+    if (symbols.size() >= 26u) return std::nullopt;
     symbols.push_back(sym);
     return symbols.size() - 1;
   };
@@ -1029,7 +1039,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     if (term.type() == identity_of(AtomicNodeType::Symbol)) {
       const auto idx = register_symbol(term);
       if (!idx) return false;
-      std::array<int, 25> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 26> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       exps[*idx] = 1;
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -1047,7 +1057,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       if (n < 0 || n > 12) return false;
       const auto idx = register_symbol(base);
       if (!idx) return false;
-      std::array<int, 25> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 26> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       exps[*idx] = static_cast<int>(n);
       coeffs[exps] = canon_rat_add(coeffs[exps], Rational{1});
       return true;
@@ -1056,7 +1066,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
       std::vector<Expression> factors;
       canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
       Rational coeff{1};
-      std::array<int, 25> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+      std::array<int, 26> exps{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
       for (const Expression& factor : factors) {
         if (const auto lit = factor.try_rational()) { coeff = canon_rat_mul(coeff, *lit); continue; }
         if (factor.type() == identity_of(AtomicNodeType::Symbol)) {
@@ -1079,16 +1089,16 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         }
         return false;
       }
-      if (exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14] + exps[15] + exps[16] + exps[17] + exps[18] + exps[19] + exps[20] + exps[21] + exps[22] + exps[23] + exps[24] > 12) return false;
+      if (exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14] + exps[15] + exps[16] + exps[17] + exps[18] + exps[19] + exps[20] + exps[21] + exps[22] + exps[23] + exps[24] + exps[25] > 12) return false;
       coeffs[exps] = canon_rat_add(coeffs[exps], coeff);
       return true;
     }
     return false;
   };
-  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 25u) return false;
+  if (!parse_term(expanded) || symbols.empty() || symbols.size() > 26u) return false;
   int degree = -1;
   for (const auto& [exps, coeff] : coeffs)
-    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14] + exps[15] + exps[16] + exps[17] + exps[18] + exps[19] + exps[20] + exps[21] + exps[22] + exps[23] + exps[24]);
+    if (!coeff.is_zero()) degree = std::max(degree, exps[0] + exps[1] + exps[2] + exps[3] + exps[4] + exps[5] + exps[6] + exps[7] + exps[8] + exps[9] + exps[10] + exps[11] + exps[12] + exps[13] + exps[14] + exps[15] + exps[16] + exps[17] + exps[18] + exps[19] + exps[20] + exps[21] + exps[22] + exps[23] + exps[24] + exps[25]);
   if (degree < 2 || degree % 2 != 0) return false;
   if (symbols.size() == 1u && degree > 12) return false;
   if (symbols.size() >= 2u && symbols.size() <= 4u && degree > 4) return false;  // bivariate, trivariate and quadrivariate: degree <= 4
@@ -1113,13 +1123,14 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
   if (symbols.size() == 23u && degree > 2) return false;  // icosaedric: degree <= 2 only (h = 1)
   if (symbols.size() == 24u && degree > 2) return false;  // unicosaedric: degree <= 2 only (h = 1)
   if (symbols.size() == 25u && degree > 2) return false;  // vicosaedric: degree <= 2 only (h = 1)
+  if (symbols.size() == 26u && degree > 2) return false;  // unvicosaedric: degree <= 2 only (h = 1)
   if (const auto it = coeffs.find({0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}); it != coeffs.end() && it->second.is_negative()) return false;
   if (symbols.size() == 1u) {
     const auto it = coeffs.find({degree, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
     if (it == coeffs.end() || it->second.sign() <= 0) return false;
   }
   const int h = degree / 2;
-  std::vector<std::array<int, 25>> basis;
+  std::vector<std::array<int, 26>> basis;
   if (symbols.size() == 1u) {
     for (int d = 0; d <= h; ++d) basis.push_back({d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
   } else if (symbols.size() == 2u) {
@@ -1142,6 +1153,20 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         for (int second = total - first; second >= 0; --second)
           for (int third = total - first - second; third >= 0; --third)
             basis.push_back({first, second, third, total - first - second - third, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  } else if (symbols.size() == 26u) {
+    // Twenty-six symbols; the degree gate above forces h = 1, so the
+    // basis is [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g, f, e, d, c, b, a]
+    // (27 basis functions, Gram 27x27, 378 symmetric Gram variables),
+    // generated as the zero vector plus the 26 unit vectors in
+    // first-seen order -- the same order a total-degree composition
+    // loop would give for h = 1, without a 26-deep nested loop.
+    std::array<int, 26> zero{};
+    basis.push_back(zero);
+    for (int idx = 0; idx < 26; ++idx) {
+      std::array<int, 26> unit{};
+      unit[static_cast<std::size_t>(idx)] = 1;
+      basis.push_back(unit);
+    }
   } else if (symbols.size() == 25u) {
     // Twenty-five symbols; the degree gate above forces h = 1, so the
     // basis is [1, x, y, z, w, v, u, t, s, r, q, p, o, n, m, l, k, j, i, h, g, f, e, d, c, b]
@@ -1149,10 +1174,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 25 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 25-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 25; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1163,10 +1188,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 24 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 24-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 24; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1177,10 +1202,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 23 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 23-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 23; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1191,10 +1216,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 22 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 22-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 22; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1205,10 +1230,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 21 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 21-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 21; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1219,10 +1244,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 20 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 20-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 20; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1233,10 +1258,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 19 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 19-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 19; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1247,10 +1272,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 18 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without an 18-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 18; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1261,10 +1286,10 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // generated as the zero vector plus the 17 unit vectors in
     // first-seen order -- the same order a total-degree composition
     // loop would give for h = 1, without a 17-deep nested loop.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     basis.push_back(zero);
     for (int idx = 0; idx < 17; ++idx) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(idx)] = 1;
       basis.push_back(unit);
     }
@@ -1473,7 +1498,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
               basis.push_back({first, second, third, fourth, total - first - second - third - fourth, 0, 0, 0, 0, 0, 0, 0, 0});
   }
   // Row exponents: every sum of two basis exponents, in the same order.
-  std::vector<std::array<int, 25>> row_exps;
+  std::vector<std::array<int, 26>> row_exps;
   const int max_total = 2 * h;
   if (symbols.size() == 1u) {
     for (int d = 0; d <= max_total; ++d) row_exps.push_back({d, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
@@ -1491,27 +1516,52 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
         for (int second = total - first; second >= 0; --second)
           for (int third = total - first - second; third >= 0; --third)
             row_exps.push_back({first, second, third, total - first - second - third, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+  } else if (symbols.size() == 26u) {
+    // Twenty-six symbols, degree gate forces h = 1 (max_total = 2):
+    // all 378 exponent vectors of total degree <= 2 (351 of them
+    // degree 2), as the zero vector, the 26 unit vectors, the 26
+    // doubled unit vectors and the 325 unit pairs. Order is
+    // immaterial: augmented rows are matched by exponent equality.
+    std::array<int, 26> zero{};
+    row_exps.push_back(zero);
+    for (int a = 0; a < 26; ++a) {
+      std::array<int, 26> unit{};
+      unit[static_cast<std::size_t>(a)] = 1;
+      row_exps.push_back(unit);
+    }
+    for (int a = 0; a < 26; ++a) {
+      std::array<int, 26> doubled{};
+      doubled[static_cast<std::size_t>(a)] = 2;
+      row_exps.push_back(doubled);
+    }
+    for (int a = 0; a < 26; ++a)
+      for (int b = a + 1; b < 26; ++b) {
+        std::array<int, 26> pair{};
+        pair[static_cast<std::size_t>(a)] = 1;
+        pair[static_cast<std::size_t>(b)] = 1;
+        row_exps.push_back(pair);
+      }
   } else if (symbols.size() == 25u) {
     // Twenty-five symbols, degree gate forces h = 1 (max_total = 2):
     // all 350 exponent vectors of total degree <= 2 (325 of them
     // degree 2), as the zero vector, the 25 unit vectors, the 25
     // doubled unit vectors and the 300 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 25; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 25; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 25; ++a)
       for (int b = a + 1; b < 25; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1522,21 +1572,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 24 unit vectors, the 24
     // doubled unit vectors and the 276 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 24; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 24; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 24; ++a)
       for (int b = a + 1; b < 24; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1547,21 +1597,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 23 unit vectors, the 23
     // doubled unit vectors and the 253 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 23; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 23; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 23; ++a)
       for (int b = a + 1; b < 23; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1572,21 +1622,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 22 unit vectors, the 22
     // doubled unit vectors and the 231 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 22; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 22; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 22; ++a)
       for (int b = a + 1; b < 22; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1597,21 +1647,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 21 unit vectors, the 21
     // doubled unit vectors and the 210 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 21; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 21; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 21; ++a)
       for (int b = a + 1; b < 21; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1622,21 +1672,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 20 unit vectors, the 20
     // doubled unit vectors and the 190 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 20; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 20; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 20; ++a)
       for (int b = a + 1; b < 20; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1647,21 +1697,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 19 unit vectors, the 19
     // doubled unit vectors and the 171 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 19; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 19; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 19; ++a)
       for (int b = a + 1; b < 19; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1672,21 +1722,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 18 unit vectors, the 18
     // doubled unit vectors and the 153 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 18; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 18; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 18; ++a)
       for (int b = a + 1; b < 18; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1697,21 +1747,21 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
     // degree 2), as the zero vector, the 17 unit vectors, the 17
     // doubled unit vectors and the 136 unit pairs. Order is
     // immaterial: augmented rows are matched by exponent equality.
-    std::array<int, 25> zero{};
+    std::array<int, 26> zero{};
     row_exps.push_back(zero);
     for (int a = 0; a < 17; ++a) {
-      std::array<int, 25> unit{};
+      std::array<int, 26> unit{};
       unit[static_cast<std::size_t>(a)] = 1;
       row_exps.push_back(unit);
     }
     for (int a = 0; a < 17; ++a) {
-      std::array<int, 25> doubled{};
+      std::array<int, 26> doubled{};
       doubled[static_cast<std::size_t>(a)] = 2;
       row_exps.push_back(doubled);
     }
     for (int a = 0; a < 17; ++a)
       for (int b = a + 1; b < 17; ++b) {
-        std::array<int, 25> pair{};
+        std::array<int, 26> pair{};
         pair[static_cast<std::size_t>(a)] = 1;
         pair[static_cast<std::size_t>(b)] = 1;
         row_exps.push_back(pair);
@@ -1916,7 +1966,7 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
                                          std::vector<Rational>(static_cast<std::size_t>(nvars) + 1, Rational{0}));
   for (int r = 0; r < nrows; ++r) {
     for (const auto& [i, j] : var_pairs) {
-      const std::array<int, 25> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
+      const std::array<int, 26> sum{basis[static_cast<std::size_t>(i)][0] + basis[static_cast<std::size_t>(j)][0],
                                    basis[static_cast<std::size_t>(i)][1] + basis[static_cast<std::size_t>(j)][1],
                                    basis[static_cast<std::size_t>(i)][2] + basis[static_cast<std::size_t>(j)][2],
                                    basis[static_cast<std::size_t>(i)][3] + basis[static_cast<std::size_t>(j)][3],
@@ -1940,7 +1990,8 @@ bool gram_sos_nonnegative(const Expression& expr, bool require_positive_definite
                                    basis[static_cast<std::size_t>(i)][21] + basis[static_cast<std::size_t>(j)][21],
                                    basis[static_cast<std::size_t>(i)][22] + basis[static_cast<std::size_t>(j)][22],
                                    basis[static_cast<std::size_t>(i)][23] + basis[static_cast<std::size_t>(j)][23],
-                                   basis[static_cast<std::size_t>(i)][24] + basis[static_cast<std::size_t>(j)][24]};
+                                   basis[static_cast<std::size_t>(i)][24] + basis[static_cast<std::size_t>(j)][24],
+                                   basis[static_cast<std::size_t>(i)][25] + basis[static_cast<std::size_t>(j)][25]};
       if (sum == row_exps[static_cast<std::size_t>(r)])
         aug[static_cast<std::size_t>(r)][static_cast<std::size_t>(var_index[static_cast<std::size_t>(i)][static_cast<std::size_t>(j)])] =
             Rational{i == j ? 1 : 2};
@@ -2637,7 +2688,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
         }
       }
       if (quad_completion(expr) == QuadCompletion::Positive) return TruthValue::True;
-      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary/hexadecimary/heptadecimary/octodecimary/nonadecimary/vicenesimal/unvicenesimal/enneadecimary/icosaedric/unicosaedric/vicosaedric <= 2): a positive-definite Gram
+      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary/hexadecimary/heptadecimary/octodecimary/nonadecimary/vicenesimal/unvicenesimal/enneadecimary/icosaedric/unicosaedric/vicosaedric/unvicosaedric <= 2): a positive-definite Gram
       // matrix proves strict positivity (v contains 1). This is the fallback
       // after quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, true)) return TruthValue::True;
@@ -2685,7 +2736,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       // Completing the square: expanded squares (x^2+2xy+y^2) and general
       // univariate/bivariate quadratics with non-negative remainder.
       if (quad_completion(expr) != QuadCompletion::None) return TruthValue::True;
-      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary/hexadecimary/heptadecimary/octodecimary/nonadecimary/vicenesimal/unvicenesimal/enneadecimary/icosaedric/unicosaedric/vicosaedric <= 2): a PSD Gram matrix proves
+      // General SOS (univariate degree <= 12, multivariate <= 4, quinary/senary/septenary/octonary/nonary/decary/undecary/duodecary/tredecimary/tetradecimary/pentadecimary/hexadecimary/heptadecimary/octodecimary/nonadecimary/vicenesimal/unvicenesimal/enneadecimary/icosaedric/unicosaedric/vicosaedric/unvicosaedric <= 2): a PSD Gram matrix proves
       // NonNegative when the decomposition closes. Fallback after is_sos /
       // quad_completion above, now including the trivariate case.
       if (gram_sos_nonnegative(expr, false)) return TruthValue::True;
