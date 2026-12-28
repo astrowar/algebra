@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "symmath/algebra/complex.hpp"          // complex_conjugate/real_part (bases reais)
+#include "symmath/algebra/trigonometric.hpp"    // trig_reduce: camada trig do cascade de prova
 #include "symmath/algebra/expand.hpp"           // expand: apresentação canônica do polinômio de Hermite
 #include "symmath/algebra/rational.hpp"         // together: forma racional de gy (condição de divisão)
 #include "symmath/algebra/simplify.hpp"        // full_simplify: canonico antes de provar zero
@@ -655,18 +656,34 @@ bool residual_is_zero(const Expression& residual) {
     const auto poly = canon_polynomial(residual, Assumptions{}, budget);
     if (poly && poly->empty()) return true;
   }
-  const Expression simplified = full_simplify(residual);
+  // Camada trig do cascade (mesmo padrão de complex_expand/radical abaixo):
+  // reduzir identidades trig antes do full_simplify completo; se a forma
+  // reduzida for zero, prova fecha sem a máquina inteira. A forma reduzida
+  // segue para o resto do cascade (nunca pior: trig_reduce é identidade
+  // fora de sin/cos/tan e compostas).
+  const Expression trig_reduced = trig_reduce(residual);
+  if (!trig_reduced.is_null() && expr_equal(trig_reduced, number(0))) return true;
+  const Expression simplified =
+      !trig_reduced.is_null() && !expr_equal(trig_reduced, residual)
+          ? full_simplify(trig_reduced)
+          : full_simplify(residual);
   if (expr_equal(simplified, number(0))) return true;
   const Expression normalized = normalize_powers(simplified);
-  if (residual_candidate_zero(normalized)) return true;
+  // [PERF] Sem repetição: normalize_powers idêntico à forma já simplificada
+  // dispensa o segundo full_simplify — só o cheque de coeficientes (barato).
+  if (expr_equal(normalized, simplified) ? combined_coefficients_vanish(normalized)
+                                         : residual_candidate_zero(normalized))
+    return true;
   if (combined_coefficients_vanish(residual)) return true;
   const Expression expanded = complex_expand(simplified);
   // complex_expand devolve NULO em truncamento (orçamento/profundidade): chamar
   // full_simplify(nulo) aborta por type() sobre Expression nula (medido no resíduo
   // da família com raízes de Cardano, onde a expansão trunca).
   if (!expanded.is_null() && !expr_equal(expanded, simplified)) {
-    if (residual_candidate_zero(full_simplify(expanded)) ||
-        residual_candidate_zero(normalize_powers(expanded)))
+    if (residual_candidate_zero(full_simplify(expanded))) return true;
+    const Expression expanded_normalized = normalize_powers(expanded);
+    if (!expr_equal(expanded_normalized, expanded) &&
+        residual_candidate_zero(expanded_normalized))
       return true;
   }
   return residual_oracle_zero(simplified);
