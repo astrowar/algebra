@@ -14,7 +14,7 @@ if(NOT DEFINED CMAKE_CXX_COMPILER)
   endif()
 endif()
 
-project(symmath VERSION 0.6.0 LANGUAGES CXX)
+project(symmath VERSION 0.4.3 LANGUAGES CXX)
 
 # Builds com -j8 por padrão (um -D explícito no cache resiste a reconfigure).
 if(NOT DEFINED CMAKE_BUILD_PARALLEL_LEVEL)
