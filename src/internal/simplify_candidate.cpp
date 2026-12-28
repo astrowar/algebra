@@ -1,6 +1,9 @@
 // simplify_candidate.cpp — ver simplify_candidate.hpp.
 #include "internal/simplify_candidate.hpp"
 
+#include <climits>
+#include <utility>
+
 #include "internal/ast_args.hpp"
 #include "internal/complex_rules.hpp"
 #include "internal/hold_scope.hpp"
@@ -12,6 +15,7 @@
 #include "internal/power_rules.hpp"
 #include "internal/square_collapse.hpp"
 #include "internal/gauss_rat.hpp"      // gauss_of: leitura de literais em Q(i) (Add/Mul/Complex/I)
+#include "internal/sqrt_detail.hpp"     // detail::exact_sqrt — raiz racional perfeita (dono único)
 
 #include "symmath/algebra/complex.hpp"  // complex_abs: |re+im·I| = sqrt(re²+im²) em Q(i)
 #include "symmath/algebra/expand.hpp"
@@ -130,6 +134,338 @@ std::optional<Expression> gaussian_add_candidate(const Expression& base) {
   }
   if (!any_complex || !sum) return std::nullopt;
   return gaussian_literal_expr(*sum);
+}
+
+// --- Raiz principal de literal gaussiano (Pow(z, 1/2)) e potencias de unidade ---
+// Criterio de exatidao de (a), limitado e verificado por quadratura: z = a + b*I,
+// a,b em Q, z != 0. Com s = |z| = sqrt(a^2+b^2), a raiz principal e u + v*I com
+// u = sqrt((s+a)/2) >= 0 e v = sign(b)*sqrt((s-a)/2) (para b = 0 e a < 0, v >= 0
+// e a escolha principal). Publica-se so quando s tem forma racional ou um unico
+// radical quadratico livre de quadrados: a^2+b^2 = t^2*d com t em Q>=0 e d inteiro
+// quadrado-livre, provado por decomposicao de quadrados de M = num*den <= 10^12
+// (teto: trial division ate sqrt(M) <= 10^6); fora do teto, ausencia honesta.
+// A candidata e verificada por quadratura em Q(sqrt(d)): u^2 e v^2 sao pares (alpha,beta)
+// para alpha+beta*sqrt(d); exige-se u^2-v^2 = a, u^2+v^2 = s e u^2*v^2 = b^2/4,
+// com u^2,v^2 >= 0. Para s racional, u^2,v^2 sao racionais e u,v deninham via
+// rational_sqrt_expr. Para s surdo, u,v ficam como Pow((s+-a)/2, 1/2) aninhados
+// sobre o unico sqrt(d) (forma de cardano_detail::append_complex_y_roots).
+// b = 0 fica restrito a raiz racional perfeita: o denest de reais nao e escopo
+// desta dobra. (c) Potencias de unidade: so base em {1,-1,I,-I} (Log principal
+// da tabela C-F14: log(-1)=I*pi, log(+/-I)=+/-I*pi/2) e expoente gaussiano de
+// modulo 1 (a^2+b^2=1); fecha-se so se cos/sin de q*pi fecham em
+// pi_special_value_rule - a mesma tabela de exp_imaginary_pi_mul_value.
+// Angulo fora das marcas (ex.: expoente 3/5+4/5*I, modulo 1 sem argumento
+// multiplo racional de pi) fica intacto, sem adivinhacao.
+struct SquarefreeDecomp {
+  Rational t;
+  long long d;
+};
+
+std::optional<SquarefreeDecomp> squarefree_decomp_positive(const Rational& value) {
+  if (value.sign() <= 0) return std::nullopt;
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    return std::nullopt;
+  const long long num = value.numerator().to_long_long();
+  const long long den = value.denominator().to_long_long();
+  if (num <= 0 || den <= 0 || num > LLONG_MAX / den) return std::nullopt;
+  const long long product = num * den;
+  if (product > 1000000000000LL) return std::nullopt;
+  long long square_part = 1;
+  long long kernel = 1;
+  long long rest = product;
+  for (long long trial = 2; trial * trial <= rest; ++trial) {
+    int exponent = 0;
+    while (rest % trial == 0) { rest /= trial; ++exponent; }
+    if (exponent % 2 != 0) kernel *= trial;
+    for (int i = 0; i < exponent / 2; ++i) square_part *= trial;
+  }
+  if (rest > 1) kernel *= rest;
+  return SquarefreeDecomp{Rational(square_part, den), kernel};
+}
+
+Expression rational_sqrt_expr(const Rational& value) {
+  if (const auto root = detail::exact_sqrt(value)) return canon_rat_expr(*root);
+  if (const auto decomp = squarefree_decomp_positive(value)) {
+    if (decomp->d > 1) {
+      const Expression root = make_pow(canon_rat_expr(Rational(decomp->d)), rational(1, 2));
+      return decomp->t.is_one() ? root : make_mul({canon_rat_expr(decomp->t), root});
+    }
+  }
+  return make_pow(canon_rat_expr(value), rational(1, 2));
+}
+
+bool rational_eq(const Expression& expr, const Rational& value) {
+  const auto lit = expr.try_rational();
+  return lit && *lit == value;
+}
+
+Expression pi_multiple_expr(const Rational& coeff) {
+  if (coeff.is_one()) return constant("pi");
+  if (coeff == Rational{-1}) return make_mul({number(-1), constant("pi")});
+  return make_mul({canon_rat_expr(coeff), constant("pi")});
+}
+
+std::optional<Expression> gaussian_sqrt_candidate(const Expression& base) {
+  if (base.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(base) != 2)
+    return std::nullopt;
+  const auto exponent = ast_arg_at(base, 1).try_rational();
+  if (!exponent || *exponent != Rational{1, 2}) return std::nullopt;
+  const auto value = gaussian_literal_of(ast_arg_at(base, 0));
+  if (!value) return std::nullopt;
+  const Rational& a = value->real_part();
+  const Rational& b = value->imaginary_part();
+  if (value->is_zero()) return number(0);
+  if (b.is_zero()) {
+    if (a.sign() >= 0) {
+      if (const auto root = detail::exact_sqrt(a)) return canon_rat_expr(*root);
+      return std::nullopt;
+    }
+    if (const auto root = detail::exact_sqrt(canon_rat_neg(a)))
+      return gaussian_literal_expr(gaussian_value(Rational{}, *root));
+    return std::nullopt;
+  }
+  const Rational norm_sq = canon_rat_add(canon_rat_mul(a, a), canon_rat_mul(b, b));
+  const auto decomp = squarefree_decomp_positive(norm_sq);
+  if (!decomp) return std::nullopt;
+  const Rational& t = decomp->t;
+  const long long d = decomp->d;
+  std::pair<Rational, Rational> u2_pair, v2_pair, s_pair;
+  if (d == 1) {
+    const auto u2 = canon_rat_div(canon_rat_add(t, a), Rational{2});
+    const auto v2 = canon_rat_div(canon_rat_sub(t, a), Rational{2});
+    if (!u2 || !v2) return std::nullopt;
+    u2_pair = {*u2, Rational{}};
+    v2_pair = {*v2, Rational{}};
+    s_pair = {t, Rational{}};
+  } else {
+    u2_pair = {canon_rat_mul(a, Rational(1, 2)), canon_rat_mul(t, Rational(1, 2))};
+    v2_pair = {canon_rat_neg(u2_pair.first), u2_pair.second};
+    s_pair = {Rational{}, t};
+  }
+  if (canon_rat_sub(u2_pair.first, v2_pair.first) != a ||
+      !canon_rat_sub(u2_pair.second, v2_pair.second).is_zero())
+    return std::nullopt;
+  if (canon_rat_add(u2_pair.first, v2_pair.first) != s_pair.first ||
+      canon_rat_add(u2_pair.second, v2_pair.second) != s_pair.second)
+    return std::nullopt;
+  const Rational prod_alpha = canon_rat_add(
+      canon_rat_mul(u2_pair.first, v2_pair.first),
+      canon_rat_mul(canon_rat_mul(u2_pair.second, v2_pair.second), Rational(d)));
+  const Rational prod_beta = canon_rat_add(canon_rat_mul(u2_pair.first, v2_pair.second),
+                                           canon_rat_mul(u2_pair.second, v2_pair.first));
+  const Rational half_b = canon_rat_mul(b, Rational(1, 2));
+  if (!prod_beta.is_zero() || prod_alpha != canon_rat_mul(half_b, half_b)) return std::nullopt;
+  auto pair_nonnegative = [&](const std::pair<Rational, Rational>& pair) {
+    if (pair.second.sign() < 0) return false;
+    if (pair.first.sign() >= 0) return true;
+    return canon_rat_mul(pair.first, pair.first) <=
+           canon_rat_mul(canon_rat_mul(pair.second, pair.second), Rational(d));
+  };
+  if (!pair_nonnegative(u2_pair) || !pair_nonnegative(v2_pair)) return std::nullopt;
+  if (d == 1) {
+    const Expression u_expr = rational_sqrt_expr(u2_pair.first);
+    Expression v_expr = rational_sqrt_expr(v2_pair.first);
+    if (b.is_negative()) v_expr = make_mul({number(-1), v_expr});
+    const auto u_lit = u_expr.try_rational();
+    const auto v_lit = v_expr.try_rational();
+    if (u_lit && v_lit) return gaussian_literal_expr(gaussian_value(*u_lit, *v_lit));
+    if (rational_eq(v_expr, Rational{})) return u_expr;
+    return complex_number(u_expr, v_expr);
+  }
+  Expression s_expr;
+  const Expression root_d = make_pow(canon_rat_expr(Rational(d)), rational(1, 2));
+  s_expr = t.is_one() ? root_d : make_mul({canon_rat_expr(t), root_d});
+  auto half_of_sum = [&](const Rational& shift) {
+    if (shift.is_zero()) return make_mul({s_expr, canon_rat_expr(Rational(1, 2))});
+    return make_mul({make_add({s_expr, canon_rat_expr(shift)}),
+                     canon_rat_expr(Rational(1, 2))});
+  };
+  const Expression u_expr = make_pow(half_of_sum(a), rational(1, 2));
+  const Expression v_mag_expr = make_pow(half_of_sum(canon_rat_neg(a)), rational(1, 2));
+  const Expression v_expr = b.is_negative() ? make_mul({number(-1), v_mag_expr}) : v_mag_expr;
+  return complex_number(u_expr, v_expr);
+}
+
+std::optional<Expression> gaussian_unit_power_candidate(const Expression& base) {
+  if (base.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(base) != 2)
+    return std::nullopt;
+  const auto base_value = gaussian_literal_of(ast_arg_at(base, 0));
+  const auto exp_value = gaussian_literal_of(ast_arg_at(base, 1));
+  if (!base_value || !exp_value) return std::nullopt;
+  Rational theta;
+  bool is_unit = false;
+  const Rational& bre = base_value->real_part();
+  const Rational& bim = base_value->imaginary_part();
+  if (bre == Rational(1) && bim.is_zero()) { theta = Rational{}; is_unit = true; }
+  else if (bre == Rational{-1} && bim.is_zero()) { theta = Rational{1}; is_unit = true; }
+  else if (bre.is_zero() && bim == Rational(1)) { theta = Rational(1, 2); is_unit = true; }
+  else if (bre.is_zero() && bim == Rational{-1}) { theta = Rational(-1, 2); is_unit = true; }
+  if (!is_unit) return std::nullopt;
+  if (theta.is_zero()) return number(1);
+  const Rational& a = exp_value->real_part();
+  const Rational& b = exp_value->imaginary_part();
+  if (canon_rat_add(canon_rat_mul(a, a), canon_rat_mul(b, b)) != Rational(1)) return std::nullopt;
+  const Rational q = canon_rat_mul(a, theta);
+  const Rational r = canon_rat_neg(canon_rat_mul(b, theta));
+  Expression cos_val, sin_val;
+  if (q.is_zero()) {
+    cos_val = number(1);
+    sin_val = number(0);
+  } else {
+    const Expression angle = pi_multiple_expr(q);
+    const auto cos_hit = pi_special_value_rule(make_fn(FnKind::Cos, {angle}));
+    const auto sin_hit = pi_special_value_rule(make_fn(FnKind::Sin, {angle}));
+    if (!cos_hit || !sin_hit) return std::nullopt;
+    cos_val = *cos_hit;
+    sin_val = *sin_hit;
+  }
+  Expression trig;
+  if (rational_eq(sin_val, Rational{}) && rational_eq(cos_val, Rational(1))) {
+    trig = number(1);
+  } else if (rational_eq(sin_val, Rational{}) && rational_eq(cos_val, Rational{-1})) {
+    trig = number(-1);
+  } else if (rational_eq(cos_val, Rational{}) && rational_eq(sin_val, Rational(1))) {
+    trig = imaginary_unit();
+  } else if (rational_eq(cos_val, Rational{}) && rational_eq(sin_val, Rational{-1})) {
+    trig = make_mul({number(-1), imaginary_unit()});
+  } else {
+    std::vector<Expression> terms;
+    if (!rational_eq(cos_val, Rational{})) terms.push_back(cos_val);
+    if (!rational_eq(sin_val, Rational{})) terms.push_back(make_mul({sin_val, imaginary_unit()}));
+    if (terms.empty()) return std::nullopt;
+    trig = terms.size() == 1 ? terms.front() : make_add(terms);
+  }
+  if (r.is_zero()) return trig;
+  const Expression exp_expr = make_fn(FnKind::Exp, {pi_multiple_expr(r)});
+  if (trig == number(1)) return exp_expr;
+  if (trig == number(-1)) return make_mul({number(-1), exp_expr});
+  if (trig == imaginary_unit()) return make_mul({imaginary_unit(), exp_expr});
+  if (trig == make_mul({number(-1), imaginary_unit()}))
+    return make_mul({number(-1), imaginary_unit(), exp_expr});
+  return make_mul({exp_expr, trig});
+}
+
+// Quadrado de uma forma aninhada de gaussian_sqrt_candidate: Mul de dois
+// Complex(u,v) identicos com u,v = Pow((s+-a)/2, 1/2) sobre o unico sqrt(d).
+// Reconhece a forma, re-verifica u^2,v^2 em Q(sqrt(d)) (mesmas equacoes de
+// gaussian_sqrt_candidate) e devolve a+bi. Sem a forma exata, ausencia.
+bool parse_half_sum_sqrt(const Expression& expr, Rational& shift, Rational& s_t,
+                         long long& s_d) {
+  if (expr.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(expr) != 2)
+    return false;
+  const auto exponent = ast_arg_at(expr, 1).try_rational();
+  if (!exponent || *exponent != Rational{1, 2}) return false;
+  const Expression inner = ast_arg_at(expr, 0);
+  if (inner.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(inner) != 2)
+    return false;
+  const auto half = ast_arg_at(inner, 1).try_rational();
+  if (!half || *half != Rational(1, 2)) return false;
+  const Expression first = ast_arg_at(inner, 0);
+  Expression s_expr;
+  Rational shift_value{};
+  if (first.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(first) == 2) {
+    const Expression left = ast_arg_at(first, 0);
+    const Expression right = ast_arg_at(first, 1);
+    if (const auto left_rat = left.try_rational()) {
+      if (!right.try_rational()) { shift_value = *left_rat; s_expr = right; }
+      else return false;
+    } else if (const auto right_rat = right.try_rational()) {
+      shift_value = *right_rat; s_expr = left;
+    } else return false;
+  } else {
+    s_expr = first;
+  }
+  if (const auto s_rat = s_expr.try_rational()) {
+    if (s_rat->sign() < 0) return false;
+    s_t = *s_rat; s_d = 1;
+  } else if (s_expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(s_expr) == 2) {
+    const auto s_exp = ast_arg_at(s_expr, 1).try_rational();
+    const auto radicand = ast_arg_at(s_expr, 0).try_rational();
+    if (!s_exp || *s_exp != Rational{1, 2} || !radicand) return false;
+    const auto decomp = squarefree_decomp_positive(*radicand);
+    if (!decomp) return false;
+    s_t = decomp->t; s_d = decomp->d;
+  } else if (s_expr.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(s_expr) == 2) {
+    const Expression f0 = ast_arg_at(s_expr, 0);
+    const Expression f1 = ast_arg_at(s_expr, 1);
+    const auto r0 = f0.try_rational();
+    const auto r1 = f1.try_rational();
+    Expression root_expr;
+    if (r0 && f1.type() == identity_of(AlgebraicNodeType::Pow)) { s_t = *r0; root_expr = f1; }
+    else if (r1 && f0.type() == identity_of(AlgebraicNodeType::Pow)) { s_t = *r1; root_expr = f0; }
+    else return false;
+    if (s_t.sign() < 0 || ast_arg_count(root_expr) != 2) return false;
+    const auto root_exp = ast_arg_at(root_expr, 1).try_rational();
+    const auto root_base = ast_arg_at(root_expr, 0).try_rational();
+    if (!root_exp || *root_exp != Rational{1, 2} || !root_base) return false;
+    if (root_base->denominator() != Integer{1} || root_base->sign() <= 0) return false;
+    if (!root_base->numerator().fits_long_long()) return false;
+    s_d = root_base->numerator().to_long_long();
+  } else return false;
+  shift = shift_value;
+  return true;
+}
+
+std::optional<Expression> gaussian_sqrt_square_candidate(const Expression& base) {
+  if (base.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(base) != 2)
+    return std::nullopt;
+  const Expression first = ast_arg_at(base, 0);
+  const Expression second = ast_arg_at(base, 1);
+  if (first != second) return std::nullopt;
+  if (first.type() != identity_of(NumericNodeType::Complex) || ast_arg_count(first) != 2)
+    return std::nullopt;
+  auto parse_signed = [](const Expression& expr, Rational& shift, Rational& s_t,
+                         long long& s_d, bool& negative) {
+    negative = false;
+    if (expr.type() == identity_of(AlgebraicNodeType::Mul) && ast_arg_count(expr) == 2) {
+      if (rational_eq(ast_arg_at(expr, 0), Rational{-1}) &&
+          ast_arg_at(expr, 1).type() == identity_of(AlgebraicNodeType::Pow)) {
+        negative = true;
+        return parse_half_sum_sqrt(ast_arg_at(expr, 1), shift, s_t, s_d);
+      }
+      if (rational_eq(ast_arg_at(expr, 1), Rational{-1}) &&
+          ast_arg_at(expr, 0).type() == identity_of(AlgebraicNodeType::Pow)) {
+        negative = true;
+        return parse_half_sum_sqrt(ast_arg_at(expr, 0), shift, s_t, s_d);
+      }
+    }
+    return parse_half_sum_sqrt(expr, shift, s_t, s_d);
+  };
+  Rational shift_u, shift_v, t_u, t_v;
+  long long d_u = 1, d_v = 1;
+  bool neg_u = false, neg_v = false;
+  if (!parse_signed(ast_arg_at(first, 0), shift_u, t_u, d_u, neg_u) || neg_u) return std::nullopt;
+  if (!parse_signed(ast_arg_at(first, 1), shift_v, t_v, d_v, neg_v)) return std::nullopt;
+  if (t_u != t_v || d_u != d_v || shift_v != canon_rat_neg(shift_u)) return std::nullopt;
+  const Rational& a = shift_u;
+  const Rational& t = t_u;
+  const long long d = d_u;
+  std::pair<Rational, Rational> u2_pair, v2_pair, s_pair;
+  if (d == 1) {
+    const auto u2 = canon_rat_div(canon_rat_add(t, a), Rational{2});
+    const auto v2 = canon_rat_div(canon_rat_sub(t, a), Rational{2});
+    if (!u2 || !v2) return std::nullopt;
+    u2_pair = {*u2, Rational{}}; v2_pair = {*v2, Rational{}}; s_pair = {t, Rational{}};
+  } else {
+    u2_pair = {canon_rat_mul(a, Rational(1, 2)), canon_rat_mul(t, Rational(1, 2))};
+    v2_pair = {canon_rat_neg(u2_pair.first), u2_pair.second};
+    s_pair = {Rational{}, t};
+  }
+  if (canon_rat_sub(u2_pair.first, v2_pair.first) != a ||
+      !canon_rat_sub(u2_pair.second, v2_pair.second).is_zero()) return std::nullopt;
+  if (canon_rat_add(u2_pair.first, v2_pair.first) != s_pair.first ||
+      canon_rat_add(u2_pair.second, v2_pair.second) != s_pair.second) return std::nullopt;
+  const Rational prod_alpha = canon_rat_add(
+      canon_rat_mul(u2_pair.first, v2_pair.first),
+      canon_rat_mul(canon_rat_mul(u2_pair.second, v2_pair.second), Rational(d)));
+  const Rational prod_beta = canon_rat_add(canon_rat_mul(u2_pair.first, v2_pair.second),
+                                           canon_rat_mul(u2_pair.second, v2_pair.first));
+  if (!prod_beta.is_zero() || prod_alpha.sign() < 0) return std::nullopt;
+  const auto half_abs_b = detail::exact_sqrt(prod_alpha);
+  if (!half_abs_b) return std::nullopt;
+  const Rational b = neg_v ? canon_rat_neg(canon_rat_mul(Rational{2}, *half_abs_b))
+                            : canon_rat_mul(Rational{2}, *half_abs_b);
+  return gaussian_literal_expr(gaussian_value(a, b));
 }
 
 /**
@@ -267,6 +603,9 @@ std::optional<Expression> gaussian_literal_candidate(const Expression& expressio
   // Helper anonimo acima; aqui a face publica (namespace symmath) usada pelo
   // post-pass de simplify_recursive (mesma funcao, sem duplicacao).
   if (auto hit = gaussian_pow_candidate(expression)) return hit;
+  if (auto hit = gaussian_sqrt_candidate(expression)) return hit;
+  if (auto hit = gaussian_sqrt_square_candidate(expression)) return hit;
+  if (auto hit = gaussian_unit_power_candidate(expression)) return hit;
   if (auto hit = gaussian_mul_candidate(expression)) return hit;
   return gaussian_add_candidate(expression);
 }

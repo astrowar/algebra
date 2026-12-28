@@ -432,7 +432,7 @@ eval(sin(z))[exato] sin(-4)
 eval(sin(-z))[exato] sin(4)
 eval(cos(z))[exato] cos(-4)
 eval(cos(-z))[exato] cos(4)
-eval(sqrt(z))[exato] (-4)^(1/2)
+eval(sqrt(z))[exato] 0+2I
 eval(sqrt(-z))[exato] 2
 eval(erf(z))[exato] erf(-4)
 eval(erf(-z))[exato] erf(4)

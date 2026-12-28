@@ -250,14 +250,104 @@ static int symmath_suite_solver_recurrence() {
           "geracao exata: a4=2, a5=8, a6=24");
   });
 
-  scenario("residual_quadratico_discriminante_negativo_recusa", [&] {
-    // charpoly (r-1)(r²-r+1) = r³-2r²+2r-1: D = -3 (par complexo) => recusa nomeada.
+  scenario("ordem_3_par_complexo_x2mais1_xmenos2", [&] {
+    // charpoly (x²+1)(x-2) = x³-2x²+x-2: par ±i (D=-4, ρ=1, θ=π/2) + raiz racional s=2.
+    // a_n = 2a_{n-1} - a_{n-2} + 2a_{n-3}, a0=1,a1=0,a2=0 =>
+    // (4/5)cos(nπ/2) - (2/5)sin(nπ/2) + (1/5)·2^n. Verificacao exata n=0..14
+    // (budget ordem+12), logo n=0..8 explicitamente na geracao abaixo.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL), Rational(-1LL), Rational(2LL)},
+                              std::nullopt, {number(1), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "ordem 3 (x²+1)(x-2): resolvido em forma polar + 2^n");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "ordem 3 (x²+1)(x-2): forma verificada por substituicao (n=0..8 e alem)");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Cos) &&
+              contains_fn(r.closed_form, FnKind::Sin),
+          "ordem 3 (x²+1)(x-2): forma fechada tem cos e sin de nπ/2");
+    check(r.generated_terms.size() > 8u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(0LL) && r.generated_terms[2] == Rational(0LL) &&
+              r.generated_terms[3] == Rational(2LL) && r.generated_terms[4] == Rational(4LL) &&
+              r.generated_terms[5] == Rational(6LL) && r.generated_terms[6] == Rational(12LL) &&
+              r.generated_terms[7] == Rational(26LL) && r.generated_terms[8] == Rational(52LL),
+          "ordem 3 (x²+1)(x-2): geracao exata n=0..8: 1,0,0,2,4,6,12,26,52");
+    bool all_match = r.generated_terms.size() > 8u;
+    for (std::size_t n = 0; all_match && n <= 8u; ++n)
+      all_match = closed_form_matches(r.closed_form, static_cast<long long>(n),
+                                      r.generated_terms[n]);
+    check(all_match, "ordem 3 (x²+1)(x-2): forma publicada confere n=0..8 por avaliacao exata");
+  });
+
+  scenario("ordem_3_par_complexo_x2mais2xmais2_xmais1", [&] {
+    // charpoly (x²+2x+2)(x+1) = x³+3x²+4x+2: par -1±i (D=-4, ρ=√2, θ=3π/4) + s=-1.
+    // a_n = -3a_{n-1} - 4a_{n-2} - 2a_{n-3}, a0=1,a1=0,a2=0 =>
+    // -(√2)^n·cos(3nπ/4) + (√2)^n·sin(3nπ/4) + 2·(-1)^n. Verificacao exata
+    // em Q(√D) (D=-4) via fallback de campo, n=0..14 (logo n=0..8).
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(-3LL), Rational(-4LL), Rational(-2LL)},
+                              std::nullopt, {number(1), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "ordem 3 (x²+2x+2)(x+1): resolvido em forma polar + (-1)^n");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution,
+          "ordem 3 (x²+2x+2)(x+1): forma verificada por substituicao (n=0..8 e alem)");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Cos) &&
+              contains_fn(r.closed_form, FnKind::Sin),
+          "ordem 3 (x²+2x+2)(x+1): forma fechada tem cos e sin com fator (√2)^n");
+    check(r.generated_terms.size() > 8u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(0LL) && r.generated_terms[2] == Rational(0LL) &&
+              r.generated_terms[3] == Rational(-2LL) && r.generated_terms[4] == Rational(6LL) &&
+              r.generated_terms[5] == Rational(-10LL) && r.generated_terms[6] == Rational(10LL) &&
+              r.generated_terms[7] == Rational(-2LL) && r.generated_terms[8] == Rational(-14LL),
+          "ordem 3 (x²+2x+2)(x+1): geracao exata n=0..8: 1,0,0,-2,6,-10,10,-2,-14");
+  });
+
+  scenario("ordem_3_par_complexo_discriminante_menos3_resolvido", [&] {
+    // Antes recusa: charpoly (r-1)(r²-r+1) = r³-2r²+2r-1 (D=-3, ρ=1, θ=π/3, s=1).
+    // a_n = 2a_{n-1} - 2a_{n-2} + a_{n-3}, a0=1,a1=0,a2=0 =>
+    // -(2/√3)·sin(nπ/3) + 1 (termo cos nulo). Geracao com periodo 6.
     const RecurrenceSpec spec{std::vector<Rational>{Rational(2LL), Rational(-2LL), Rational(1LL)},
-                              std::nullopt, {number(1), number(1), number(1)}};
+                              std::nullopt, {number(1), number(0), number(0)}};
+    const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
+    check(r.verdict == RecurrenceVerdict::Solved && !r.closed_form.is_null(),
+          "D=-3 no residual quadratico de ordem 3: resolvido (nao recusa)");
+    check(r.rule_verified && r.terms_checked >= 15u &&
+              r.origin == ProofOrigin::VerificationBySubstitution &&
+              r.period.has_value() && *r.period == 6LL,
+          "ordem 3 D=-3: forma polar verificada e periodo 6");
+    check(!r.closed_form.is_null() && contains_fn(r.closed_form, FnKind::Sin),
+          "ordem 3 D=-3: forma fechada tem sin(nπ/3)");
+    check(r.generated_terms.size() > 8u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(0LL) && r.generated_terms[2] == Rational(0LL) &&
+              r.generated_terms[3] == Rational(1LL) && r.generated_terms[4] == Rational(2LL) &&
+              r.generated_terms[5] == Rational(2LL) && r.generated_terms[6] == Rational(1LL) &&
+              r.generated_terms[7] == Rational(0LL) && r.generated_terms[8] == Rational(0LL),
+          "ordem 3 D=-3: geracao exata n=0..8: 1,0,0,1,2,2,1,0,0");
+    // simplify nao dobra sin(pi/3) isolado (mesma limitacao do pin Ex 6.10):
+    // a verificacao exata n=0..8 e alem e a do motor (fallback em Q(sqrt(-3)))
+    // mais a geracao acima como oraculo independente.
+  });
+
+  scenario("ordem_4_par_complexo_recusa_nomeada", [&] {
+    // Fora desta fatia: charpoly (r-1)(r-2)(r²-r+1) = r⁴-4r³+6r²-5r+2
+    // (raizes racionais 1,2 + par complexo D=-3). Recusa nomeada, sem forma
+    // fechada inventada; a geracao exata continua publicada.
+    const RecurrenceSpec spec{std::vector<Rational>{Rational(4LL), Rational(-6LL), Rational(5LL),
+                                                     Rational(-2LL)},
+                              std::nullopt, {number(1), number(0), number(0), number(0)}};
     const RecurrenceSolutionResult r = solve_linear_recurrence(spec);
     check(r.verdict == RecurrenceVerdict::CharacteristicRootsIncomplete &&
-              r.closed_form.is_null(),
-          "D<0 no residual quadratico permanece CharacteristicRootsIncomplete");
+              r.closed_form.is_null() && !r.rule_verified,
+          "ordem 4 com par complexo: CharacteristicRootsIncomplete nomeada, sem forma fechada");
+    check(r.origin == ProofOrigin::Unverified,
+          "ordem 4 com par complexo: recusa nao fecha origem de prova");
+    check(r.generated_terms.size() > 8u && r.generated_terms[0] == Rational(1LL) &&
+              r.generated_terms[1] == Rational(0LL) && r.generated_terms[2] == Rational(0LL) &&
+              r.generated_terms[3] == Rational(0LL) && r.generated_terms[4] == Rational(-2LL) &&
+              r.generated_terms[5] == Rational(-8LL) && r.generated_terms[6] == Rational(-20LL) &&
+              r.generated_terms[7] == Rational(-42LL) && r.generated_terms[8] == Rational(-84LL),
+          "ordem 4 com par complexo: geracao exata n=0..8: 1,0,0,0,-2,-8,-20,-42,-84");
   });
 
   scenario("diofantina_linear_parametrica", [&] {

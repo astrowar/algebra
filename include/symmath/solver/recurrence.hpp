@@ -14,7 +14,9 @@
 // HONESTIDADE ESTRUTURAL:
 //   * par complexo conjugado de ORDEM 2: forma polar exata
 //     A·ρ^n·cos(n·θ) + B·ρ^n·sin(n·θ) com θ = acos(α/ρ), verificada em Q(√D);
-//     par complexo em ordem >= 3 segue fora da fatia: nenhuma forma fechada é
+//     par complexo de ORDEM 3 com raiz racional simples s: forma polar
+//     A·ρ^n·cos(n·θ) + B·ρ^n·sin(n·θ) + C·s^n, verificada em Q(√D);
+//     par complexo em ordem >= 4 segue fora da fatia: nenhuma forma fechada é
 //     inventada, e a PERIODICIDADE (quando existe) é MEDIDA por repetição de pares
 //     na geração exata (ExhaustiveEnumeration — pin Ex 6.10 omega período 6);
 //   * forcante fora da família c·sⁿ => recusa NOMEADA append-only, jamais silêncio;

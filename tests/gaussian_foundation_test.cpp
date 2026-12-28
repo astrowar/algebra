@@ -430,6 +430,89 @@ int symmath_suite_gaussian_foundation() {
                "simplify((3+4i)^x) intacto (expoente simbolico)");
   }
 
+  group("raiz_principal_gaussiana_e_potencia_unitaria");
+  {
+    auto gauss = [](long long re, long long im) {
+      if (im == 0) return number(re);
+      if (im == 1) return make_add({number(re), imaginary_unit()});
+      return make_add({number(re), make_mul({number(im), imaginary_unit()})});
+    };
+    auto sqrt_expr = [](const Expression& e) { return make_pow(e, rational(1, 2)); };
+    // (a) sqrt(-3-4I) = 1-2I (norma 5 racional, u^2=1, v^2=4).
+    check(simplify(sqrt_expr(gauss(-3, -4))) == complex_number(number(1), number(-2)),
+          "simplify(sqrt(-3-4I)) = 1-2I");
+    check(simplify(sqrt_expr(gauss(3, 4))) == complex_number(number(2), number(1)),
+          "simplify(sqrt(3+4I)) = 2+I");
+    check(simplify(sqrt_expr(number(-4))) == complex_number(number(0), number(2)),
+          "simplify(sqrt(-4)) = 2I (ramo principal, post-pass sem empate de custo)");
+    check(simplify(sqrt_expr(number(4))) == number(2), "simplify(sqrt(4)) = 2");
+    // (a) sqrt(-1+2I): norma sqrt(5); u=sqrt((sqrt(5)-1)/2), v=sqrt((sqrt(5)+1)/2).
+    const Expression sqrt5 = make_pow(number(5), rational(1, 2));
+    const Expression u_minus1_2i = make_pow(
+        make_mul({make_add({sqrt5, number(-1)}), rational(1, 2)}), rational(1, 2));
+    const Expression v_minus1_2i = make_pow(
+        make_mul({make_add({sqrt5, number(1)}), rational(1, 2)}), rational(1, 2));
+    check(simplify(sqrt_expr(gauss(-1, 2))) == complex_number(u_minus1_2i, v_minus1_2i),
+          "simplify(sqrt(-1+2I)) = sqrt((sqrt(5)-1)/2) + I*sqrt((sqrt(5)+1)/2)");
+    // Composto: (sqrt(-1+2I))^2 - sqrt((-1+2I)^2) = (-1+2I) - (1-2I) = -2+4I.
+    const Expression compound = make_add({
+        make_pow(sqrt_expr(gauss(-1, 2)), number(2)),
+        make_mul({number(-1), sqrt_expr(make_pow(gauss(-1, 2), number(2)))})});
+    check(simplify(compound) == complex_number(number(-2), number(4)),
+          "simplify(sqrt(-1+2I)^2 - sqrt((-1+2I)^2)) = -2+4I");
+    const Expression compound_mul = make_add({
+        make_mul({sqrt_expr(gauss(-1, 2)), sqrt_expr(gauss(-1, 2))}),
+        make_mul({number(-1), sqrt_expr(make_pow(gauss(-1, 2), number(2)))})});
+    check(simplify(compound_mul) == complex_number(number(-2), number(4)),
+          "simplify(sqrt(-1+2I)*sqrt(-1+2I) - sqrt((-1+2I)^2)) = -2+4I");
+    // (c) I^I = exp(I * I*pi/2) = exp(-pi/2) (Log principal C-F14).
+    // sqrt(2+3I): |z| = sqrt(13) e um unico radical quadrado-livre, logo o
+    // mesmo criterio (a) fecha: u=sqrt((sqrt(13)+2)/2), v=sqrt((sqrt(13)-2)/2).
+    // O exemplo nao-exato sugerido no enunciado nao se aplica aqui.
+    const Expression sqrt13 = make_pow(number(13), rational(1, 2));
+    const Expression u_2_3i = make_pow(
+        make_mul({make_add({sqrt13, number(2)}), rational(1, 2)}), rational(1, 2));
+    const Expression v_2_3i = make_pow(
+        make_mul({make_add({sqrt13, number(-2)}), rational(1, 2)}), rational(1, 2));
+    check(simplify(sqrt_expr(gauss(2, 3))) == complex_number(u_2_3i, v_2_3i),
+          "simplify(sqrt(2+3I)) = sqrt((sqrt(13)+2)/2) + I*sqrt((sqrt(13)-2)/2)");
+    check(simplify(sqrt_expr(complex_number(number(-1), number(2)))) ==
+              complex_number(u_minus1_2i, v_minus1_2i),
+          "simplify(Complex(-1,2)^(1/2)) = mesma forma aninhada de sqrt(-1+2I)");
+    check(simplify(make_pow(imaginary_unit(), imaginary_unit())) ==
+              make_fn(FnKind::Exp, {make_mul({rational(-1, 2), constant("pi")})}),
+          "simplify(I^I) = exp(-pi/2)");
+    check(simplify(make_pow(imaginary_unit(), make_mul({number(-1), imaginary_unit()}))) ==
+              make_fn(FnKind::Exp, {make_mul({rational(1, 2), constant("pi")})}),
+          "simplify(I^(-I)) = exp(pi/2)");
+    check(simplify(make_pow(number(-1), imaginary_unit())) ==
+              make_fn(FnKind::Exp, {make_mul({number(-1), constant("pi")})}),
+          "simplify((-1)^I) = exp(-pi)");
+    check(simplify(make_pow(make_mul({number(-1), imaginary_unit()}), imaginary_unit())) ==
+              make_fn(FnKind::Exp, {make_mul({rational(1, 2), constant("pi")})}),
+          "simplify((-I)^I) = exp(pi/2) (Log(-I) = -I*pi/2)");
+    check(simplify(make_pow(number(-1), make_mul({number(-1), imaginary_unit()}))) ==
+              make_fn(FnKind::Exp, {constant("pi")}),
+          "simplify((-1)^(-I)) = exp(pi)");
+    check_dump(simplify(make_pow(imaginary_unit(), gauss(1, 1))), "pow(I,add(1,I))",
+               "simplify(I^(1+I)) intacto (expoente de modulo sqrt(2), fora da restricao (c))");
+    const Expression half_sqrt2 = make_mul({rational(1, 2), make_pow(number(2), rational(1, 2))});
+    check(simplify(sqrt_expr(imaginary_unit())) == complex_number(half_sqrt2, half_sqrt2),
+          "simplify(sqrt(I)) = sqrt(2)/2 + I*sqrt(2)/2");
+    // Recusas: expoente de modulo 1 sem argumento multiplo racional de pi fica intacto;
+    // expoente fora de modulo 1 tambem (restricao (c)); raiz simbolica intacta.
+    const Expression unit_arg = make_add({rational(3, 5),
+                                          make_mul({rational(4, 5), imaginary_unit()})});
+    check_dump(simplify(make_pow(imaginary_unit(), unit_arg)), "pow(I,3/5+4/5I)",
+               "simplify(I^(3/5+4/5*I)) intacto (modulo 1, argumento nao racional em pi)");
+    check(simplify(sqrt_expr(make_add({number(2), make_mul({number(3), symbol("x")})}))) ==
+              sqrt_expr(make_add({number(2), make_mul({number(3), symbol("x")})})),
+          "simplify(sqrt(2+3x)) intacto (base nao gaussiana literal)");
+    // DEC-02: cubo de base real negativa mantem a convencao real (nao principal complexo).
+    check(simplify(make_pow(number(-8), rational(1, 3))) == number(-2),
+          "simplify((-8)^(1/3)) = -2 (DEC-02, raiz real)");
+  }
+
   return report("gaussian_foundation");
 }
 

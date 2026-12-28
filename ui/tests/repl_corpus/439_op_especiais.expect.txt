@@ -677,7 +677,7 @@ eval(I + I)[exato] I + I
 eval(I - I)[exato] 0
 eval(I * I)[exato] -1
 eval(I / I)[exato] 1
-eval(I ^ I)[exato] I^I
+eval(I ^ I)[exato] exp(-1/2 * pi)
 eval(I + inf)[exato] add(I,+infinity)
 eval(I - inf)[exato] I - infinity
 eval(I * inf)[exato] mul(I,+infinity)

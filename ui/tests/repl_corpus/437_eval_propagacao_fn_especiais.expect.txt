@@ -242,8 +242,8 @@ eval(sin(x))[exato] sin(I)
 eval(sin(-x))[exato] sin(-I)
 eval(cos(x))[exato] cos(I)
 eval(cos(-x))[exato] cos(-I)
-eval(sqrt(x))[exato] I^(1/2)
-eval(sqrt(-x))[exato] (-I)^(1/2)
+eval(sqrt(x))[exato] 1/2 * 2^(1/2) + 1/2 * 2^(1/2) * I
+eval(sqrt(-x))[exato] 1/2 * 2^(1/2) - 1/2 * 2^(1/2) * I
 eval(erf(x))[exato] erf(I)
 eval(erf(-x))[exato] erf(-I)
 eval(si(x))[exato] si(I)
