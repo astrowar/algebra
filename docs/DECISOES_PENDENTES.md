@@ -9,12 +9,15 @@
 > maioria das decisões; onde uma verificação no código é indispensável,
 > ela está sinalizada explicitamente.
 >
-> **Estado da escrita:** 28 de dezembro de 2026, HEAD `b30b1897`
+> **Estado da escrita:** 28 de dezembro de 2026, HEAD `582d0483`
 > (branch `v2`, remoto `https://github.com/astrowar/algebra.git`).
-> Suítes: biblioteca principal **50/50** (CTest); UI/REPL **447/449**
-> (os dois únicos falhando são decisões do dono — ver §A.1; um terceiro
-> caso, 444, é só diferença de ordem de termos e deve ser re-gravado
-> após verificação matemática — ver §5).
+> Suítes verificadas em 28/dez: biblioteca principal **50/50** (CTest);
+> UI/REPL **447/449** — os únicos dois falhando são 441 e 443 (decisões
+> do dono — ver §A.1 e §8). O caso 444 foi re-gravado (só ordem de
+> termos: `2πk + π/2` ≡ `π/2 + 2πk`, verificado) e já passa.
+> **Correção ao rascunho:** o estado intermediário com 441, 443 e 444
+> falhando era 446/449, não 447/449 — o número acima é o verificado
+> após a re-gravação.
 >
 > **Como decidir:** cada item tem um campo **"Decisão pedida"** ao fim.
 > Responder apenas com a letra da opção escolhida é suficiente; o
@@ -262,9 +265,12 @@ fazer com o teto e com os stubs?
   HWM em xtensa (residual de L-CORE-DEC).
 - Os 5 stubs: `operation_is_stub()` nomeia exatamente esses cinco.
   `IntegrateOverRegion` não tem nem API pública (lacuna formal).
-  `ExpToTrig`/`FunctionExpand`/`ComplexExpand` são faces de expansão
-  que ainda não foram implementadas (não é que recusem por limitação
-  matemática — simplesmente não existem).
+  `ExpToTrig`/`FunctionExpand` são faces de expansão sem conversão
+  observável nos casos discriminantes. **`ComplexExpand` existe**
+  como face (`include/symmath/algebra/complex.hpp:18,25`, usada em
+  `src/solver/ode_exact.cpp:647`) — o probe mede identidade/null nos
+  casos discriminantes, não ausência da face. O que falta nela é a
+  avaliação de `Assumptions` (D-08, ordem 3).
 - `LimitMultivariate` é stub permanente deliberado: a existência
   simultânea de um limite multivariado **não** decorre dos limites
   iterados; implementá-lo exige critério de existência simultânea,
@@ -985,17 +991,16 @@ e não devem ser re-litigiadas sem nova evidência:
 
 ---
 
-## 5. Observação operacional (não é decisão)
+## 5. Observação operacional (não é decisão) — resolvida
 
 Após o lote `graph-2` (L-FLAT: `match_flat` ligado a `simplify`/
 `full_simplify`; C-F20: `₅F₄` terminante), a suíte da UI mostrou um
 terceiro caso falhando além de 441/443: **corpus 444**
-(`solve(2*cos(x)==0,x)`). A divergência é apenas ordem de termos —
+(`solve(2*cos(x)==0,x)`). A divergência era apenas ordem de termos —
 esperado `1) x=2 * pi * k + 1/2 * pi`, obtido `1) x=1/2 * pi + 2 * pi * k`:
-**a mesma solução**. É um benign improvement de ordenação; o
-golden deve ser re-gravado com `corpus_runner --record` após
-confirmação matemática (aqui já confirmada: `2πk + π/2` e `π/2 + 2πk`
-são idênticos). Não é decisão do dono.
+**a mesma solução**. O golden foi re-gravado com `corpus_runner
+--record` após confirmação matemática (`2πk + π/2` e `π/2 + 2πk`
+são idênticos) e o caso 444 já passa. Não era decisão do dono.
 
 ---
 
@@ -1016,7 +1021,97 @@ são idênticos). Não é decisão do dono.
 
 ---
 
-## 7. Apêndice — mapa de arquivos (para quem tiver acesso ao código)
+## 7. Arbitragem recebida (28/dez/2026)
+
+O dono decidiu **com base apenas neste documento** (antes das
+correções desta seção). Cada decisão abaixo traz as condições que o
+dono impôs; onde a condição dependia do código, ela foi conferida
+a seguir. **Decisões A.1–A.16 registradas aqui; o rollout segue as
+ordens da Parte B quando há decisão §8 correspondente.**
+
+| Item | Decisão | Condição principal |
+|---|---|---|
+| A.1 F-02 | **A** (441 e 443) | Verificação independente antes de regravar |
+| A.2 D-07 | **Confirmo A** | Inventário de warnings antes de `[[deprecated]]` |
+| A.3 D-14 | **Confirmo A** | Um teste fixa cada base antes de documentá-la |
+| A.4 Teto e stubs | **A** | Stubs um a um: `ExpToTrig`, `FunctionExpand`, `ComplexExpand` |
+| A.5 L-LIMITS | **B** | Conferir `MonoKey` primeiro |
+| A.6 L-E3 | **B** | Recusar indicando byte e posição |
+| A.7 L-API-SIG | **A** | Primeira face: `find_root` |
+| A.8 L-LIB-AUDIT | **A** (só P0) | Re-triar o snapshot antes |
+| A.9 L-STRINGS | **C** | `intec_closure` não aprovado |
+| A.10 L-F2B | **B** | F2b só se o baseline justificar |
+| A.11 L-INT-SZ-5 | **B** | R3 espera uma meta de tamanho |
+| A.12 L-INEQ | **A** | Critério de parada abaixo |
+| A.13 L-SHC | **C** | SHC-158 continua `false` por ora |
+| A.14 L-LIN-RECT | **A** | Face nova; `linear_solve` não muda |
+| A.15 KF-2 | **B** | `erfi` bem mais barato do que o descrito |
+| A.16 Q-09 | **Fazer o push** | Antecipar |
+
+### Condições conferidas (código)
+
+- **A.5 (MonoKey): CONFIRMADA.** `MonoKey = std::vector<MonoEntry>`
+  com `MonoEntry = std::pair<AtomId, std::uint32_t>`
+  (`src/internal/poly_canon.hpp:84-85`) — monômio multivariado.
+  `c·x²` é representável em ℚ[c, x]; a opção B (reagrupar termos
+  pelo grau de `x`) é viável e A (generalizar `CanonPoly`) é
+  desnecessária. Se a implementação exigir mudar `CanonPoly`, parar
+  e voltar à arbitragem.
+- **A.4 (ComplexExpand): CORRIGIDA.** A face existe
+  (`complex.hpp:18,25`); falta avaliar `Assumptions` (D-08, ordem 3).
+- **A.15 (FnKind vs D-19): CONFIRMADA.** D-19 bloqueia novos
+  **nós** (identidades `NodeIdentity`); `FnKind::ArcSinh`/`ArcCosh`
+  são entradas de catálogo de função (append-only), fora do escopo
+  de D-19. A lei de expoentes mexe na canonização — rodar o corpus
+  inteiro.
+- **A.16 (SSH): BLOQUEADO neste ambiente.** As chaves
+  `~/.ssh/id_ed25519` (`SHA256:aU7rHn4csVN6IJhRF9qX+q5QdaiUPy3Gy8TIELLOdN8`)
+  e `~/.ssh/id_rsa` (`SHA256:/TFGe90trRkFXsA9YdTomacWk1FqiLmvyBmeUEWAW8o`)
+  não estão registradas na conta GitHub (`Permission denied
+  (publickey)` para ambas). O push do `ci.yml` depende de o dono
+  registrar uma das chaves públicas ou usar um token com scope
+  `workflow`. O arquivo segue local e fora dos commits.
+
+### Condições e razões (resumo)
+
+- **A.1:** no 441, se o `4` saiu de dentro do radicando, a causa não é
+  só a dobra `1/2·2`. Separar a potência é seguro para fator racional
+  positivo, mas não para símbolo de sinal desconhecido. No 443, o
+  resíduo prova que o valor é *uma* raiz, não *qual*: conferir o
+  conjunto das três por Viète. Se a cúbica tiver três raízes reais
+  (*casus irreducibilis*), manter `rootof` nesse caso.
+- **A.5:** quando o limite depender de `c` ser nulo ou do seu sinal,
+  usar `Assumptions` ou recusar com causa nomeada.
+- **A.6:** mapear `é→e` pode transformar erro de digitação na
+  constante de Euler. Tolerar tab, CR e o BOM inicial; para `π`
+  sugerir `pi`.
+- **A.7:** antes de migrar, adicionar uma ponte que preserve todas
+  as raízes (`results_from_roots` descarta as demais). `OdeSolution`
+  vem depois de `find_root`. Troca de retornos espera D-06.
+- **A.9:** `AtomId` não pode definir a ordem dos termos (determinismo
+  e goldens). Manter a chave string como ponte para solver e linalg.
+- **A.11:** mesmo somando os máximos, R1 + R2 + R3 dão cerca de
+  270 KiB contra um gap de cerca de 400 KiB. Definir a meta antes
+  de criar dois comportamentos.
+- **A.12:** o critério "grau ≤ 6 multivariado" **não é alcançável
+  só com SOS**: o polinômio de Motzkin
+  `x⁴y² + x²y⁴ − 3x²y² + 1` tem grau 6, é não negativo e não é soma
+  de quadrados. Fechado quando: (i) toda resposta é verdadeiro
+  provado, falso provado ou indeterminado nomeado; (ii) Motzkin
+  fixado em teste e nunca respondido "falso"; (iii) novos slices só
+  surgem de casos reais, com o resto documentado como limitação.
+- **A.13:** aterrar SHC-108/111 e tratar SHC-093A como possível bug
+  de determinismo. As ops de SHC-158 não estão descritas; o critério
+  é rejeitar a opção que publique `Positive(0)` em silêncio.
+- **A.14:** o escalonamento que testa a consistência já fornece a
+  solução particular e o núcleo. Testar `A·x_p = b`, `A·N = 0` e
+  `dim N = n − posto`.
+- **A.15:** para `x` real, a série de Taylor de `erfi` converge
+  sempre, com todos os termos do mesmo sinal (sem cancelamento):
+  somar por recorrência, com cota de cauda, ampliando primeiro até
+  `|x| ≤ 10`. Conferir antes por que o corte em 3 existe.
+
+## 8. Apêndice — mapa de arquivos (para quem tiver acesso ao código)
 
 | Decisão | Arquivos principais |
 |---|---|
