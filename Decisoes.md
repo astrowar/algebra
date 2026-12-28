@@ -725,3 +725,7 @@ D-15 (migrar `esp32/`), D-17 (subdividir por gate), D-18 (implementar
    - decisão formalizada;
    - implementação concluída.
 3. Toda execução deve continuar obedecendo `golden/pin nunca é editado para forçar teste verde`.
+4. **Versão só sobe por orientação e ordem direta do dono** (28/dez/2026): nenhuma
+   execução incrementa `CMakeLists`/`symmath_version()`/`README` por conta própria —
+   bump de versão exige ordem explícita com o número-alvo. Rollback para a linha
+   0.4.x (0.4.3) registrado em `622b7596`; bumps 0.5.0/0.6.0 foram prematuros.
