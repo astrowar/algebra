@@ -191,6 +191,13 @@ enum class FnKind {
   // (logarítmica: NotableAtZero::Absent), Ci(+∞) = 0. Numérico por série
   // γ + ln x + Σ (-1)^k x^{2k}/(2k·(2k)!) para 0 < x ≤ 10 (num_detail::ci_series).
   Ci,
+  // [HYPERGEOMETRIC] APPEND-ONLY: Hypergeometric2F1(a, b; c; z) — função
+  // hipergeométrica de Gauss (4 args: a, b, c, z). Sem derivada simbólica
+  // nesta fatia (fail-closed: sem linha em fn_catalog — a derivada em z é
+  // (a*b/c)*2F1(a+1,b+1;c+1;z), residual); sem entrada numérica de 4 args
+  // (num_detail só despacha 1/2 args). `hyperexpand` (calculus/sum_product)
+  // expande só a série TERMINANTE (a ou b inteiro <= 0, polinômio em z).
+  Hypergeometric2F1,
   // [INDEF-INTEGRAL] Integral indefinida não avaliada virou nó Calculus::Integral
   // (integral_term, 2 args: integrando, variável) — ver nodes.cpp.
 };
@@ -1332,6 +1339,15 @@ SYMMATH_API Expression bessel_j(const Expression& order, const Expression& argum
  * @param argument argumento x.
  */
 SYMMATH_API Expression bessel_y(const Expression& order, const Expression& argument);
+/**
+ * @details Constrói o nó Fn Hypergeometric2F1(a, b; c; z) sem avaliar.
+ * @param a Primeiro parâmetro da série.
+ * @param b Segundo parâmetro da série.
+ * @param c Parâmetro denominador (não pode ser 0, -1, -2, ...).
+ * @param z Argumento da série.
+ */
+SYMMATH_API Expression hypergeometric_2f1(const Expression& a, const Expression& b,
+                                         const Expression& c, const Expression& z);
 /**
  * @details Constrói o nó Fn si sem avaliar.
  * @param x Argumento da função.

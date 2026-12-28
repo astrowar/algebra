@@ -290,7 +290,9 @@ std::vector<std::pair<FnKind, Expression>> shc024_corpus() {
           // [CONJ] append-only: Conj(x) inerte via fábrica conj.
           {FnKind::Conj, conj(x)},
           // [CI] append-only: Ci(x) via make_fn (primitiva de cos(u)/u, par de Si).
-          {FnKind::Ci, make_fn(FnKind::Ci, {x})}};
+          {FnKind::Ci, make_fn(FnKind::Ci, {x})},
+          // [HYPERGEOMETRIC] append-only: 2F1(a, b; c; z) via fábrica hypergeometric_2f1.
+          {FnKind::Hypergeometric2F1, hypergeometric_2f1(N(1), N(2), N(3), x)}};
 }
 
 // Cabeçalho impresso de um nó Fn: prefixo até o primeiro '(' (format emite "nome(args,...)").
@@ -308,7 +310,7 @@ void test_shc024_bijecao_nome_kind() {
   for (const auto name : emitted) {
     int hits = 0;
     FnKind found = FnKind::None;
-    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Ci); ++k) {   // [CI] fim do catálogo FnKind
+    for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Hypergeometric2F1); ++k) {   // fim do catálogo FnKind
       const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
       if (!text.empty() && text == name) { ++hits; found = static_cast<FnKind>(k); }
     }

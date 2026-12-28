@@ -172,13 +172,14 @@ std::string_view fn_kind_name(FnKind kind) {
     case FnKind::BesselY: return "bessely";
     case FnKind::Conj: return "conj";
     case FnKind::Ci: return "ci";
+    case FnKind::Hypergeometric2F1: return "hypergeometric_2f1";
   }
   return "?";
 }
 
 std::vector<std::string_view> catalog_fn_names() {
   std::vector<std::string_view> names;
-  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Ci); ++k) {
+  for (int k = static_cast<int>(FnKind::None) + 1; k <= static_cast<int>(FnKind::Hypergeometric2F1); ++k) {
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty()) names.push_back(text);
   }
@@ -192,7 +193,7 @@ FnKind fn_kind_of(std::string_view name) {
   // sentidos contra tudo que format()/catalog_fn_names() emitem. Com a inversao, a bijecao
   // nome<->kind vale por construcao; nomes fora do catalogo seguem mapeando para None.
   for (int k = static_cast<int>(FnKind::None) + 1;   // pula None (sem nome)
-       k <= static_cast<int>(FnKind::Ci); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
+       k <= static_cast<int>(FnKind::Hypergeometric2F1); ++k) {   // fim do catalogo (sem IndefiniteIntegral)
     const std::string_view text = fn_kind_name(static_cast<FnKind>(k));
     if (!text.empty() && text == name) return static_cast<FnKind>(k);
   }
@@ -1020,6 +1021,11 @@ Expression bessel_j(const Expression& order, const Expression& argument) {
 
 Expression bessel_y(const Expression& order, const Expression& argument) {
   return make_fn(FnKind::BesselY, {order, argument});
+}
+
+Expression hypergeometric_2f1(const Expression& a, const Expression& b, const Expression& c,
+                              const Expression& z) {
+  return make_fn(FnKind::Hypergeometric2F1, {a, b, c, z});
 }
 
 Expression sqrt(const Expression& x) { return pow(x, rational(1, 2)); }

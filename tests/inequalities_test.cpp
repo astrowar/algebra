@@ -687,6 +687,77 @@ void test_decide_strict_inequality_via_prove() {
         "L-INEQ: lado nulo => Undecided 'relation_expected'");
 }
 
+// L-INEQ camada 2: partição por pontos críticos com decisão por célula.
+void test_decide_strict_inequality_by_intervals() {
+  group("decide_strict_inequality_by_intervals");
+  const Expression x = X();
+  // Pin principal: x^2 - 1 > 0 decidido em (-inf,-1) e (1,+inf), NÃO em (-1,1).
+  // Chamado como 1 < x^2 (lhs=1, rhs=x^2): diff = x^2 - 1.
+  const auto quad = decide_strict_inequality_by_intervals(N(1), make_pow(x, N(2)), x);
+  check(quad.complete && quad.reason == nullptr && quad.critical_points.size() == 2 &&
+            quad.critical_points[0] == N(-1) && quad.critical_points[1] == N(1),
+        "L-INEQ camada 2: x^2-1 tem críticos exatos -1, 1");
+  check(quad.intervals.size() == 3 && quad.intervals[0].verdict == RelationVerdict::True_ &&
+            quad.intervals[1].verdict == RelationVerdict::False_ &&
+            quad.intervals[2].verdict == RelationVerdict::True_,
+        "L-INEQ camada 2: x^2>1 True_ em (-inf,-1) e (1,+inf), False_ em (-1,1)");
+  if (quad.intervals.size() == 3) {
+    check(quad.intervals[0].lower == negative_infinity() && quad.intervals[0].upper == N(-1) &&
+              quad.intervals[1].lower == N(-1) && quad.intervals[1].upper == N(1) &&
+              quad.intervals[2].lower == N(1) && quad.intervals[2].upper == positive_infinity(),
+          "L-INEQ camada 2: células abertas (-inf,-1), (-1,1), (1,+inf) na ordem");
+  }
+  // x^2 + 1 > 0: sem raízes reais — uma célula única True_.
+  const auto positive = decide_strict_inequality_by_intervals(
+      N(0), make_add({make_pow(x, N(2)), N(1)}), x);
+  check(positive.complete && positive.critical_points.empty() && positive.intervals.size() == 1 &&
+            positive.intervals[0].verdict == RelationVerdict::True_ &&
+            positive.intervals[0].lower == negative_infinity() &&
+            positive.intervals[0].upper == positive_infinity(),
+        "L-INEQ camada 2: x^2+1>0 decidido na reta inteira sem críticos");
+  // Constante: 1 < 2 decide na reta inteira; 2 < 1 decide False_.
+  check(decide_strict_inequality_by_intervals(N(1), N(2), x).complete &&
+            decide_strict_inequality_by_intervals(N(1), N(2), x).intervals[0].verdict ==
+                RelationVerdict::True_,
+        "L-INEQ camada 2: 1<2 True_ na reta inteira");
+  check(decide_strict_inequality_by_intervals(N(2), N(1), x).intervals[0].verdict ==
+            RelationVerdict::False_,
+        "L-INEQ camada 2: 2<1 False_ na reta inteira");
+  // Racional com descontinuidade: 1/x > 0 <=> x > 0 (0 é fronteira, não solução).
+  const auto reciprocal = decide_strict_inequality_by_intervals(N(0), N(1) / x, x);
+  check(reciprocal.complete && reciprocal.critical_points.size() == 1 &&
+            reciprocal.critical_points[0] == N(0) && reciprocal.intervals.size() == 2 &&
+            reciprocal.intervals[0].verdict == RelationVerdict::False_ &&
+            reciprocal.intervals[1].verdict == RelationVerdict::True_,
+        "L-INEQ camada 2: 1/x>0 False_ em (-inf,0), True_ em (0,+inf) (descontinuidade em 0)");
+  // Críticos irracionais via isolamento Sturm: 1/(x^2-2) > 0 <=> -sqrt(2) < x < sqrt(2).
+  const Expression sqrt2 = pow(number(2), rational(1, 2));
+  const auto irrational = decide_strict_inequality_by_intervals(
+      N(0), N(1) / make_add({pow(x, N(2)), N(-2)}), x);
+  check(irrational.complete && irrational.critical_points.size() == 2 &&
+            irrational.intervals.size() == 3 &&
+            irrational.intervals[0].verdict == RelationVerdict::True_ &&
+            irrational.intervals[1].verdict == RelationVerdict::False_ &&
+            irrational.intervals[2].verdict == RelationVerdict::True_,
+        "L-INEQ camada 2: 1/(x^2-2)>0 True_ fora de ±sqrt(2) (críticos irracionais certificados)");
+  // Trig fora da camada: sin(x) < 1 NÃO decide (camada racional) — Undecided nomeado.
+  const auto trig = decide_strict_inequality_by_intervals(sin_of(x), N(1), x);
+  check(!trig.complete && trig.intervals.empty() &&
+            std::string(trig.reason) == "interval_layer_non_rational",
+        "L-INEQ camada 2: sin(x)<1 recusa 'interval_layer_non_rational' (trig fora da camada)");
+  check(reason_normatized("interval_layer_non_rational", FailureKind::NotSupported) &&
+            reason_normatized("interval_layer_non_univariate", FailureKind::NotSupported),
+        "L-INEQ camada 2: literais normatizados (Inequalities/NotSupported)");
+  // Multivariada e entrada nula: recusas nomeadas.
+  const auto multi = decide_strict_inequality_by_intervals(N(0), X() + Y(), x);
+  check(!multi.complete && std::string(multi.reason) == "interval_layer_non_univariate",
+        "L-INEQ camada 2: x+y>0 recusa 'interval_layer_non_univariate'");
+  check(decide_strict_inequality_by_intervals(Expression(), N(1), x).reason != nullptr &&
+            std::string(decide_strict_inequality_by_intervals(Expression(), N(1), x).reason) ==
+                "relation_expected",
+        "L-INEQ camada 2: lado nulo => 'relation_expected'");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -711,6 +782,7 @@ static int symmath_suite_inequalities() {
   test_solve_com_filtro_de_desigualdades();
   test_reduce_inequality_api();
   test_decide_strict_inequality_via_prove();
+  test_decide_strict_inequality_by_intervals();
   return failures();
 }
 

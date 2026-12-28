@@ -20,16 +20,24 @@
 #include "internal/ast_args.hpp"
 #include "symmath/inequalities/analysis.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <utility>
 
+#include "symmath/algebra/expand.hpp"      // [L-INEQ camada 2] expand na verificação de rootness/amostra
+#include "symmath/algebra/polynomial.hpp"   // [L-INEQ camada 2] degree de num/den
+#include "symmath/algebra/rational.hpp"     // [L-INEQ camada 2] together sem cancelamento
 #include "symmath/algebra/simplify.hpp"
+#include "symmath/algebra/structural.hpp"   // [L-INEQ camada 2] substitute/n_evaluate/ Replacement
 #include "symmath/core/constants.hpp"
+#include "symmath/solver/root_isolation.hpp"  // [L-INEQ camada 2] isolamento Sturm de irracionais
+#include "symmath/solver/solve.hpp"           // [L-INEQ camada 2] pontos críticos via solve()
 #include "symmath/core/equivalence.hpp"
 #include "symmath/core/machine_precision.hpp"
 #include "internal/notable_angles.hpp"
+#include "internal/free_symbols.hpp"  // [L-INEQ camada 2] símbolos livres binder-aware
 #include "internal/poly_canon.hpp"
 #include "internal/special_values.hpp"
 
@@ -244,6 +252,7 @@ double series_e() {
  */
 // Helpers extraidos de eval_double (mesma logica recursiva, mesmo nullopt).
 std::optional<double> eval_double(const Expression& expression);
+/// Soma aproximada em `double` dos filhos de um `Add`; `nullopt` se algum filho não avaliar.
 std::optional<double> eval_double_add(const Expression& expression) {
   double acc = 0.0;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
@@ -254,6 +263,7 @@ std::optional<double> eval_double_add(const Expression& expression) {
   return acc;
 }
 
+/// Produto aproximado em `double` dos filhos de um `Mul`; `nullopt` se algum filho não avaliar.
 std::optional<double> eval_double_mul(const Expression& expression) {
   double acc = 1.0;
   for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
@@ -264,6 +274,7 @@ std::optional<double> eval_double_mul(const Expression& expression) {
   return acc;
 }
 
+/// Potência aproximada em `double` (`std::pow`) de base e expoente; `nullopt` se a aridade não é 2 ou algum operando não avaliar.
 std::optional<double> eval_double_pow(const Expression& expression) {
   if (ast_arg_count(expression) != 2) return std::nullopt;
   const auto base = eval_double(ast_arg_at(expression, 0));
@@ -272,6 +283,7 @@ std::optional<double> eval_double_pow(const Expression& expression) {
   return std::pow(*base, *exponent);
 }
 
+/// Avaliação aproximada em `double` (racionais, π/e e tabela de `Fn`; `Add`/`Mul`/`Pow` via helpers); `nullopt` fora das formas suportadas.
 std::optional<double> eval_double(const Expression& expression) {
   if (expression.is_null()) return std::nullopt;
   if (expression.type() == identity_of(NumericNodeType::Approximate)) return expression.numeric_payload();
@@ -913,6 +925,319 @@ StrictInequalityDecision decide_strict_inequality(const Expression& lhs, const E
     case TruthValue::False: decision.verdict = RelationVerdict::False_; break;
     case TruthValue::Unknown: decision.reason = "strict_sign_not_proved"; break;
   }
+  return decision;
+}
+
+// --- [L-INEQ camada 2] Partição por pontos críticos ---------------------------
+namespace {
+
+struct IntervalBoundary {
+  Rational lo;   // certificado racional: raiz em (lo, hi), ou lo == hi (ponto exato)
+  Rational hi;
+  Expression expr;  // ponto crítico exato publicado (racional ou radical do solver)
+};
+
+Expression interval_rat_to_expr(const Rational& value) {
+  return simplify(number(value.numerator()) / number(value.denominator()));
+}
+
+void interval_sort_dedupe(std::vector<IntervalBoundary>& boundaries) {
+  std::sort(boundaries.begin(), boundaries.end(), [](const IntervalBoundary& a, const IntervalBoundary& b) {
+    if (a.lo != b.lo) return a.lo < b.lo;
+    return a.hi < b.hi;
+  });
+  std::vector<IntervalBoundary> unique;
+  for (const IntervalBoundary& boundary : boundaries) {
+    bool duplicate = false;
+    for (const IntervalBoundary& prior : unique)
+      if (prior.lo == boundary.lo && prior.hi == boundary.hi) duplicate = true;
+    if (!duplicate) unique.push_back(boundary);
+  }
+  boundaries.swap(unique);
+}
+
+bool interval_is_provably_imaginary(const Expression& value) {
+  if (value.type() == identity_of(AtomicNodeType::Constant) && is_constant_named(value, "I"))
+    return true;
+  if (value.type() == identity_of(AlgebraicNodeType::Mul)) {
+    bool saw_i = false;
+    std::vector<Expression> factors;
+    canon_flatten(value, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.type() == identity_of(AtomicNodeType::Constant) && is_constant_named(factor, "I"))
+        saw_i = true;
+      else if (!factor.try_rational()) return false;
+    }
+    return saw_i;
+  }
+  return false;
+}
+
+bool interval_root_verified(const Expression& poly, const Expression& value,
+                            const Expression& variable) {
+  const Expression expanded = expand(poly);
+  const Expression substituted =
+      substitute(expanded, std::vector<Replacement>{Replacement{variable, value}});
+  const Expression folded = simplify(expand(simplify(substituted)));
+  return folded == number(0);
+}
+
+std::optional<double> interval_rat_to_double(const Rational& value) {
+  if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long())
+    return std::nullopt;
+  return static_cast<double>(value.numerator().to_long_long()) /
+         static_cast<double>(value.denominator().to_long_long());
+}
+
+// Zeros reais de um polinômio univariado via solve() (completo, com rootness
+// por substituição); irracionais ganham certificado de localização por
+// isolamento Sturm. Devolve false com motivo nomeado em *refusal.
+bool interval_collect_criticals(const Expression& poly, const Expression& variable,
+                                std::vector<IntervalBoundary>* out, const char** refusal) {
+  SolutionSet roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
+                            Assumptions(), SolveOptions());
+  if (roots.failure != FailureKind::None ||
+      (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
+    *refusal = "interval_layer_critical_points_incomplete";
+    return false;
+  }
+  std::vector<Rational> rational_roots;
+  std::vector<Expression> irrational_roots;
+  if (!roots.proven_empty()) {
+    for (const auto& assignment_set : roots.solutions) {
+      for (const auto& rule : assignment_set) {
+        if (is_complex_number(rule.to) && ast_arg_count(rule.to) == 2u) {
+          const auto im_raw = ast_arg_at(rule.to, 1).try_rational();
+          if (im_raw && !im_raw->is_zero()) continue;  // complexo genuíno: fora do eixo real
+        }
+        const Expression value = simplify(rule.to);
+        if (interval_is_provably_imaginary(value)) continue;
+        if (is_complex_number(value) && ast_arg_count(value) == 2u) {
+          const auto im = ast_arg_at(value, 1).try_rational();
+          if (im && im->is_zero()) {
+            const auto re = ast_arg_at(value, 0).try_rational();
+            if (re) {
+              rational_roots.push_back(*re);
+              continue;
+            }
+          } else if (im) {
+            continue;
+          }
+        }
+        if (const auto rational = value.try_rational()) {
+          if (!interval_root_verified(poly, value, variable)) {
+            *refusal = "interval_layer_critical_root_not_verified";
+            return false;
+          }
+          rational_roots.push_back(*rational);
+          continue;
+        }
+        if (!interval_root_verified(poly, value, variable)) {
+          *refusal = "interval_layer_critical_root_not_verified";
+          return false;
+        }
+        bool duplicate = false;
+        for (const Expression& prior : irrational_roots)
+          if (prior == value) duplicate = true;
+        if (!duplicate) irrational_roots.push_back(value);
+      }
+    }
+  }
+  for (const Rational& root : rational_roots)
+    out->push_back(IntervalBoundary{root, root, interval_rat_to_expr(root)});
+  if (!irrational_roots.empty()) {
+    const RootIsolationResult iso = isolate_real_roots(poly, variable);
+    if (!iso.ok() || !iso.complete) {
+      *refusal = "interval_layer_isolation_incomplete";
+      return false;
+    }
+    std::vector<const IsolatedRealRoot*> open_leaves;
+    for (const IsolatedRealRoot& leaf : iso.roots)
+      if (!leaf.point_exact) open_leaves.push_back(&leaf);
+    if (open_leaves.size() != irrational_roots.size()) {
+      *refusal = "interval_layer_isolation_incomplete";
+      return false;
+    }
+    std::vector<std::size_t> leaf_user(open_leaves.size(), std::size_t(-1));
+    for (const Expression& root : irrational_roots) {
+      const Expression approximated = n_evaluate(root);
+      if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
+        *refusal = "interval_layer_isolation_incomplete";
+        return false;
+      }
+      const double probe = approximated.numeric_payload();
+      std::size_t found = std::size_t(-1);
+      std::size_t hits = 0;
+      for (std::size_t j = 0; j < open_leaves.size(); ++j) {
+        const auto lo = interval_rat_to_double(open_leaves[j]->interval.lower());
+        const auto hi = interval_rat_to_double(open_leaves[j]->interval.upper());
+        if (!lo || !hi) {
+          *refusal = "interval_layer_isolation_incomplete";
+          return false;
+        }
+        if (probe > *lo && probe < *hi) {
+          found = j;
+          ++hits;
+        }
+      }
+      if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
+        *refusal = "interval_layer_isolation_incomplete";
+        return false;
+      }
+      leaf_user[found] = 1;
+      out->push_back(IntervalBoundary{open_leaves[found]->interval.lower(),
+                                      open_leaves[found]->interval.upper(), root});
+    }
+  }
+  interval_sort_dedupe(*out);
+  return true;
+}
+
+// Fração única de together(): Pow de expoente negativo inteiro vira
+// denominador; expoente negativo não inteiro está fora da família racional.
+std::optional<std::pair<Expression, Expression>> interval_split_rational_form(
+    const Expression& form) {
+  auto negative_integer_exp = [](const Expression& exponent) -> std::optional<long long> {
+    const auto value = exponent.try_rational();
+    if (!value || !value->is_integer() || !value->numerator().fits_long_long())
+      return std::nullopt;
+    return value->numerator().to_long_long();
+  };
+  if (form.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(form) == 2u) {
+    if (const auto exponent = negative_integer_exp(ast_arg_at(form, 1)); exponent && *exponent < 0)
+      return std::pair{number(1), pow(ast_arg_at(form, 0), number(-*exponent))};
+    return std::pair{form, number(1)};
+  }
+  if (form.type() != identity_of(AlgebraicNodeType::Mul)) return std::pair{form, number(1)};
+  std::vector<Expression> num_factors, den_bases;
+  for (std::size_t i = 0; i < ast_arg_count(form); ++i) {
+    const Expression& factor = ast_arg_at(form, i);
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2u) {
+      if (const auto exponent = negative_integer_exp(ast_arg_at(factor, 1))) {
+        if (*exponent < 0) {
+          den_bases.push_back(pow(ast_arg_at(factor, 0), number(-*exponent)));
+          continue;
+        }
+      } else if (const auto exponent = ast_arg_at(factor, 1).try_rational();
+                 exponent && exponent->sign() < 0) {
+        return std::nullopt;
+      }
+    }
+    num_factors.push_back(factor);
+  }
+  return std::pair{
+      num_factors.empty() ? number(1)
+                          : (num_factors.size() == 1u ? num_factors[0] : make_mul(num_factors)),
+      den_bases.empty() ? number(1)
+                        : (den_bases.size() == 1u ? den_bases[0] : make_mul(den_bases))};
+}
+
+}  // namespace
+
+StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
+    const Expression& lhs, const Expression& rhs, const Expression& variable) {
+  StrictInequalityIntervalDecision decision;
+  if (lhs.is_null() || rhs.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol)) {
+    decision.reason = "relation_expected";
+    return decision;
+  }
+  const Expression difference = make_add({rhs, make_mul({number(-1), lhs})});
+  const std::vector<Identifier> free_ids = internal::free_symbols_of(difference);
+  if (free_ids.empty()) {
+    // Diferença constante: uma célula única, decidida pela camada prove().
+    switch (prove(difference, Property::Positive)) {
+      case TruthValue::True:
+        decision.intervals.push_back(StrictInequalityInterval{
+            negative_infinity(), positive_infinity(), RelationVerdict::True_});
+        decision.complete = true;
+        break;
+      case TruthValue::False:
+        decision.intervals.push_back(StrictInequalityInterval{
+            negative_infinity(), positive_infinity(), RelationVerdict::False_});
+        decision.complete = true;
+        break;
+      case TruthValue::Unknown:
+        decision.reason = "strict_sign_not_proved";
+        break;
+    }
+    return decision;
+  }
+  if (free_ids.size() != 1u || free_ids.front() != variable.symbol_identity()) {
+    decision.reason = "interval_layer_non_univariate";
+    return decision;
+  }
+  const Expression rational_form = together(difference);
+  if (rational_form.is_null()) {
+    decision.reason = "interval_layer_non_rational";
+    return decision;
+  }
+  const auto split = interval_split_rational_form(rational_form);
+  if (!split) {
+    decision.reason = "interval_layer_non_rational";
+    return decision;
+  }
+  const DegreeResult num_degree = degree(split->first, variable);
+  const DegreeResult den_degree = degree(split->second, variable);
+  if (!num_degree.is_polynomial || !den_degree.is_polynomial || den_degree.is_zero) {
+    decision.reason = "interval_layer_non_rational";
+    return decision;
+  }
+  std::vector<IntervalBoundary> boundaries;
+  const char* refusal = nullptr;
+  if (!num_degree.is_zero &&
+      !interval_collect_criticals(split->first, variable, &boundaries, &refusal)) {
+    decision.reason = refusal;
+    return decision;
+  }
+  if (!den_degree.is_zero && den_degree.degree != 0) {
+    std::vector<IntervalBoundary> den_boundaries;
+    if (!interval_collect_criticals(split->second, variable, &den_boundaries, &refusal)) {
+      decision.reason = refusal;
+      return decision;
+    }
+    boundaries.insert(boundaries.end(), den_boundaries.begin(), den_boundaries.end());
+    interval_sort_dedupe(boundaries);
+  }
+  for (const IntervalBoundary& boundary : boundaries) decision.critical_points.push_back(boundary.expr);
+  // Amostragem EXATA por célula aberta: ponto racional derivado dos
+  // certificados (lo_0-1 / ponto médio (hi_i+lo_{i+1})/2 / hi_k+1). Como
+  // cada raiz vive estritamente no seu certificado, a amostra cai na célula
+  // e o valor dobra exato em ℚ — double nunca decide aqui.
+  bool all_decided = true;
+  for (std::size_t i = 0; i <= boundaries.size(); ++i) {
+    StrictInequalityInterval interval;
+    interval.lower = i == 0 ? negative_infinity() : boundaries[i - 1].expr;
+    interval.upper =
+        i == boundaries.size() ? positive_infinity() : boundaries[i].expr;
+    std::optional<Rational> sample;
+    if (boundaries.empty()) {
+      sample = Rational(0);
+    } else if (i == 0) {
+      sample = canon_rat_add(boundaries.front().lo, Rational(-1));
+    } else if (i == boundaries.size()) {
+      sample = canon_rat_add(boundaries.back().hi, Rational(1));
+    } else {
+      sample = canon_rat_div(canon_rat_add(boundaries[i - 1].hi, boundaries[i].lo), Rational(2));
+    }
+    if (!sample) {
+      interval.verdict = RelationVerdict::Undecided;
+      all_decided = false;
+    } else {
+      const Expression at_sample = simplify(substitute(
+          rational_form, std::vector<Replacement>{Replacement{variable, interval_rat_to_expr(*sample)}}));
+      const auto value = expand(at_sample).try_rational();
+      if (!value) {
+        interval.verdict = RelationVerdict::Undecided;
+        all_decided = false;
+      } else {
+        interval.verdict = value->sign() > 0 ? RelationVerdict::True_ : RelationVerdict::False_;
+      }
+    }
+    decision.intervals.push_back(interval);
+  }
+  decision.complete = all_decided;
+  if (!all_decided) decision.reason = "interval_layer_sample_not_decidable";
   return decision;
 }
 

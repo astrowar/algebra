@@ -705,6 +705,67 @@ static int symmath_suite_calculus_sum_product() {
           "C-F15: P_5(1) = 1 (pin de borda)");
   });
 
+  scenario("hyperexpand_c_f20", [] {
+    // 2F1(-1, b; c; z) = 1 - (b/c) z.
+    check(ok(hyperexpand(hypergeometric_2f1(number(-1), rational(1, 2), rational(3, 2), X()))) &&
+              equivalent(value_of(hyperexpand(hypergeometric_2f1(number(-1), rational(1, 2), rational(3, 2), X()))),
+                         make_add({number(1), make_mul({rational(-1, 3), X()})})),
+          "[C-F20 hyperexpand] 2F1(-1,1/2;3/2;x) = 1 - x/3");
+    // 2F1(-2, 1/2; 3/2; x) = 1 - 2x/3 + x^2/5 (Pochhammer exato: coeff2 = (-2/3)*((-1)(3/2))/((5/2)*2) = 1/5).
+    check(ok(hyperexpand(hypergeometric_2f1(number(-2), rational(1, 2), rational(3, 2), X()))) &&
+              equivalent(value_of(hyperexpand(hypergeometric_2f1(number(-2), rational(1, 2), rational(3, 2), X()))),
+                         make_add({number(1), make_mul({rational(-2, 3), X()}),
+                                   make_mul({rational(1, 5), pow(X(), number(2))})})),
+          "[C-F20 hyperexpand] 2F1(-2,1/2;3/2;x) = 1 - 2x/3 + x^2/5");
+    // Verificação por diferenciação: d/dx 2F1(-2,1/2;3/2;x) = (-2*1/2)/(3/2) * 2F1(-1,3/2;5/2;x).
+    const Expression deriv = differentiate(
+        value_of(hyperexpand(hypergeometric_2f1(number(-2), rational(1, 2), rational(3, 2), X()))), X());
+    const Expression deriv_expected = make_mul({
+        rational(-2, 3),
+        value_of(hyperexpand(hypergeometric_2f1(number(-1), rational(3, 2), rational(5, 2), X()))) });
+    check(equivalent(deriv, deriv_expected),
+          "[C-F20 hyperexpand] derivada do polinômio == (ab/c) * hyperexpand(2F1(a+1,b+1;c+1;x))");
+    // z racional: 2F1(-1, 2; 3; 2) = 1 - 4/3 = -1/3 exato.
+    check(ok(hyperexpand(hypergeometric_2f1(number(-1), number(2), number(3), number(2)))) &&
+              value_of(hyperexpand(hypergeometric_2f1(number(-1), number(2), number(3), number(2))))
+                      .try_rational() == std::optional<Rational>(Rational(-1, 3)),
+          "[C-F20 hyperexpand] 2F1(-1,2;3;2) = -1/3");
+    // a = 0: série termina no termo constante.
+    check(ok(hyperexpand(hypergeometric_2f1(number(0), number(5), number(2), X()))) &&
+              value_of(hyperexpand(hypergeometric_2f1(number(0), number(5), number(2), X()))) == number(1),
+          "[C-F20 hyperexpand] 2F1(0,5;2;x) = 1");
+    // Série não-terminante: recusa nomeada, nunca soma truncada.
+    const auto nonterminating =
+        hyperexpand(hypergeometric_2f1(rational(1, 2), rational(1, 2), rational(3, 2), X()));
+    check(!ok(nonterminating) && error_of(nonterminating).kind == FailureKind::NotSupported &&
+              std::string(error_of(nonterminating).reason) == "hyperexpand_series_not_terminating",
+          "[C-F20 hyperexpand] 2F1(1/2,1/2;3/2;x) recusa 'hyperexpand_series_not_terminating'");
+    // c polo (0 e inteiro negativo dentro do alcance).
+    check(!ok(hyperexpand(hypergeometric_2f1(number(-1), number(1), number(0), X()))) &&
+              std::string(error_of(hyperexpand(hypergeometric_2f1(number(-1), number(1), number(0), X()))).reason) ==
+                  "hyperexpand_c_pole",
+          "[C-F20 hyperexpand] c=0 recusa 'hyperexpand_c_pole'");
+    check(!ok(hyperexpand(hypergeometric_2f1(number(-2), number(1), number(-1), X()))) &&
+              std::string(error_of(hyperexpand(hypergeometric_2f1(number(-2), number(1), number(-1), X()))).reason) ==
+                  "hyperexpand_c_pole",
+          "[C-F20 hyperexpand] c=-1 recusa 'hyperexpand_c_pole'");
+    // Parâmetro simbólico, grau acima do teto, entrada fora do nó.
+    check(!ok(hyperexpand(hypergeometric_2f1(A(), number(1), number(2), X()))) &&
+              error_of(hyperexpand(hypergeometric_2f1(A(), number(1), number(2), X()))).kind ==
+                  FailureKind::NotSupported &&
+              !ok(hyperexpand(hypergeometric_2f1(number(-65), number(1), number(2), X()))) &&
+              error_of(hyperexpand(hypergeometric_2f1(number(-65), number(1), number(2), X()))).kind ==
+                  FailureKind::ResourceLimit &&
+              !ok(hyperexpand(X())) &&
+              error_of(hyperexpand(X())).kind == FailureKind::InvalidArgument,
+          "[C-F20 hyperexpand] parâmetro simbólico / grau>64 / não-2F1 recusam nomeadas");
+    check(fn_kind_of("hypergeometric_2f1") == FnKind::Hypergeometric2F1 &&
+              fn_kind_name(FnKind::Hypergeometric2F1) == "hypergeometric_2f1" &&
+              format(hypergeometric_2f1(number(1), number(2), number(3), X())) ==
+                  "hypergeometric_2f1(1,2,3,x)",
+          "[C-F20 hyperexpand] nó 2F1: nome/kind/format roundtrip");
+  });
+
   scenario("gosper_c_f19", [] {
     // Pin: k*2^k telescopa via Gosper. S(k) = (k-2) 2^k, R(k) = (k-2)/k.
     const GosperOutcome g = gosper(make_mul({K(), pow(number(2), K())}), K());

@@ -403,6 +403,37 @@ void test_together_apart() {
   check(apart(simple) == decomposed, "apart sem variável detecta a única variável e coincide");
 }
 
+// [C-F20 FU] fu: soma de frações de nível superior sobre denominador comum,
+// sem cancelamento; guarda de domínio via fu_with_domain.
+void test_fu() {
+  const Expression sum = number(1) / X() + number(1) / Y();
+  check_pointwise(fu(sum), (X() + Y()) / (X() * Y()),
+                  {point_xy(2, 3), point_xy(3, 7), point_xy(5, -2)},
+                  "[C-F20 FU] fu(1/x+1/y) == (x+y)/(xy) em domínio comum");
+  check(fu(sum) == together(sum), "[C-F20 FU] fu coincide com together neste padrão");
+  const Expression weighted = number(2) / (X() + number(1)) + number(1) / (X() - number(1));
+  check_pointwise(fu(weighted), (number(3) * X() - number(1)) / (pow(X(), 2) - number(1)),
+                  {point_xy(2, 0), point_xy(3, 0), point_xy(-2, 0)},
+                  "[C-F20 FU] fu(2/(x+1)+1/(x-1)) == (3x-1)/(x^2-1)");
+  check(fu(X() + Y()) == X() + Y(), "[C-F20 FU] sem frações: identidade honesta");
+  check(fu(number(1) / X() + Y()) == number(1) / X() + Y(),
+        "[C-F20 FU] só uma fração: identidade honesta (mínimo duas)");
+  check(fu(Expression()) == Expression(), "[C-F20 FU] entrada nula entra e sai nula");
+  const GuardedExpression guarded = fu_with_domain(sum);
+  check(guarded.expression == fu(sum) && guarded.conditions.has_nonzero(X()) &&
+            guarded.conditions.has_nonzero(Y()),
+        "[C-F20 FU] fu_with_domain publica Nonzero(x) e Nonzero(y) junto da forma");
+  const GuardedExpression plain = fu_with_domain(X() + Y());
+  check(plain.expression == X() + Y() && plain.conditions.items().empty(),
+        "[C-F20 FU] sem reescrita: fu_with_domain sem condições inventadas");
+  bool candidate_present = false;
+  for (const Expression& form : candidate_forms(sum, Assumptions{}, SimplifyOptions{}))
+    if (form == fu(sum)) candidate_present = true;
+  check(candidate_present, "[C-F20 FU] forma juntada aparece em candidate_forms (candidata)");
+  check(simplify(sum) != fu(sum),
+        "[C-F20 FU] simplify(1/x+1/y) segue na forma Pow(-1) por custo (contrato C-F21)");
+}
+
 void test_together_apart_recusas() {
   const Expression irreducible = number(1) / (pow(X(), 2) + number(1));
   check(apart(irreducible, X()) == irreducible,
@@ -1360,6 +1391,7 @@ static int symmath_suite_algebra_simplify_rational() {
   scenario("together_apart", []() {
     test_together_apart();
     test_together_apart_recusas();
+    test_fu();
   });
   scenario("cancel_formas", test_cancel_forms);
   scenario("dominio_guards", []() {

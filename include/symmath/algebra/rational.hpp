@@ -63,6 +63,34 @@ struct GuardedExpression {
  */
 SYMMATH_API GuardedExpression cancel_with_domain(const Expression& expression);
 
+// [C-F20 FU] FractionsThrough: `fu` moves a common denominator through a
+// TOP-LEVEL Add of at least two fractional terms (each term a Pow with a
+// negative rational exponent, or a Mul containing one), e.g.
+//   fu(1/a + 1/b) == (a + b) / (a * b).
+// Contained slice: only the top Add is rewritten (no descent into Mul/Hold/
+// Inactive), no cancellation is performed (the result is the single-fraction
+// form of `together`, which does not reduce by gcd), and inputs outside the
+// pattern return the input unchanged (identity-by-refusal). `simplify`
+// exposes the same form only as a candidate, so the cheaper Pow(-1) form
+// still wins `simplify(1/x+1/y)` (C-F21 contract intact).
+//
+// `fu_with_domain` publishes the Nonzero conditions of the ORIGINAL
+// denominators (plus any remaining in the result) together with the form,
+// mirroring `cancel_with_domain`: the caller cannot drop the guard without
+// dropping the form. When `fu` does not rewrite, conditions stay empty.
+/**
+ * @details Moves a common denominator through a top-level sum of fractions (FU).
+ * @param expression Sum of fractions to rewrite.
+ * @return Single-fraction form; the input unchanged outside the pattern.
+ */
+SYMMATH_API Expression fu(const Expression& expression);
+/**
+ * @details FU with the Nonzero conditions of the original denominators published with the form.
+ * @param expression Sum of fractions to rewrite.
+ * @return GuardedExpression with the FU form and its Nonzero conditions; conditions empty when no rewrite occurs.
+ */
+SYMMATH_API GuardedExpression fu_with_domain(const Expression& expression);
+
 /**
  * @details Relata a colocação sobre denominador comum com canal estruturado de recusa.
  * @param expression Expressão colocada sobre denominador comum.

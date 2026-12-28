@@ -20,26 +20,28 @@ namespace {
 
 std::size_t fn_kind_index(FnKind kind) {
   // Lista espelho da declaração de FnKind em expression.hpp (ordem estável).
-  static constexpr std::array<FnKind, 34> all{
+  static constexpr std::array<FnKind, 35> all{
       FnKind::None, FnKind::Sin, FnKind::Cos, FnKind::Tan, FnKind::ArcSin, FnKind::ArcCos,
       FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
       FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
       FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
       FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv, FnKind::Erfi,
-      FnKind::Ceiling, FnKind::BesselJ, FnKind::BesselY, FnKind::Conj, FnKind::Ci};
+      FnKind::Ceiling, FnKind::BesselJ, FnKind::BesselY, FnKind::Conj, FnKind::Ci,
+      FnKind::Hypergeometric2F1};
   for (std::size_t i = 0; i < all.size(); ++i)
     if (all[i] == kind) return i;
   return all.size();  // inalcançável para FnKind real
 }
 
 std::optional<FnKind> fn_kind_from_index(std::size_t index) {
-  static constexpr std::array<FnKind, 34> all{
+  static constexpr std::array<FnKind, 35> all{
       FnKind::None, FnKind::Sin, FnKind::Cos, FnKind::Tan, FnKind::ArcSin, FnKind::ArcCos,
       FnKind::ArcTan, FnKind::Sinh, FnKind::Cosh, FnKind::Tanh, FnKind::Exp, FnKind::Log,
       FnKind::Gamma, FnKind::Abs, FnKind::Erf, FnKind::Floor, FnKind::Sign, FnKind::BigO,
       FnKind::Binomial, FnKind::HarmonicNumber, FnKind::Zeta, FnKind::PolyGamma, FnKind::Beta,
       FnKind::Si, FnKind::Ei, FnKind::LambertW, FnKind::LambertWm1, FnKind::ZetaDeriv, FnKind::Erfi,
-      FnKind::Ceiling, FnKind::BesselJ, FnKind::BesselY, FnKind::Conj, FnKind::Ci};
+      FnKind::Ceiling, FnKind::BesselJ, FnKind::BesselY, FnKind::Conj, FnKind::Ci,
+      FnKind::Hypergeometric2F1};
   if (index >= all.size()) return std::nullopt;
   return all[index];
 }

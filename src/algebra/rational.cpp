@@ -8,6 +8,7 @@
 
 #include <algorithm>
 
+#include "internal/ast_args.hpp"
 #include "algebra/expand_factor_detail.hpp"
 #include "algebra/simplify_detail.hpp"
 #include "internal/poly_canon.hpp"   // [ONDA-1/L item2] canon_* (dono único da aritmética canônica)
@@ -453,6 +454,62 @@ Tagged together_tagged(const Expression& expression) {
   return result ? Tagged{*result} : Tagged{expression, "rebuild_failed"};
 }
 
+// [C-F20 FU] Termo fracionário: Pow de expoente racional negativo, ou Mul
+// com algum fator Pow de expoente racional negativo (1/x, 2/(x+1), ...).
+bool fu_term_is_fractional(const Expression& term) {
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+    const auto exponent = ast_arg_at(term, 1).try_rational();
+    return exponent && exponent->sign() < 0;
+  }
+  if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
+    for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+      const Expression& factor = ast_arg_at(term, i);
+      if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+        const auto exponent = ast_arg_at(factor, 1).try_rational();
+        if (exponent && exponent->sign() < 0) return true;
+      }
+    }
+  }
+  return false;
+}
+
+// [C-F20 FU] Forma de fração única: Pow de expoente negativo, ou Mul com
+// exatamente um fator Pow de expoente negativo (o denominador).
+bool fu_is_single_fraction(const Expression& form) {
+  if (form.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(form) == 2) {
+    const auto exponent = ast_arg_at(form, 1).try_rational();
+    return exponent && exponent->sign() < 0;
+  }
+  if (form.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::size_t negative_factors = 0;
+    std::vector<Expression> factors;
+    canon_flatten(form, identity_of(AlgebraicNodeType::Mul), factors);
+    for (const Expression& factor : factors) {
+      if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+        const auto exponent = ast_arg_at(factor, 1).try_rational();
+        if (exponent && exponent->sign() < 0) ++negative_factors;
+      }
+    }
+    return negative_factors == 1;
+  }
+  return false;
+}
+
+Expression fu_tagged_expr(const Expression& expression) {
+  if (expression.is_null() || expression.type() != identity_of(AlgebraicNodeType::Add))
+    return expression;
+  std::vector<Expression> terms;
+  canon_flatten(expression, identity_of(AlgebraicNodeType::Add), terms);
+  if (terms.size() < 2) return expression;
+  std::size_t fractional = 0;
+  for (const Expression& term : terms)
+    if (fu_term_is_fractional(term)) ++fractional;
+  if (fractional < 2) return expression;
+  const Tagged joined = together_tagged(expression);
+  if (joined.reason != nullptr || joined.expr == expression) return expression;
+  return fu_is_single_fraction(joined.expr) ? joined.expr : expression;
+}
+
 /**
  * @details Cancela fatores comuns de uma expressão racional rotulando o motivo de ausência.
  * @param expression Expressão a cancelar.
@@ -487,6 +544,20 @@ FrontierReport frontier_of(const Tagged& tagged) {
  */
 Expression together(const Expression& expression) {
   return together_tagged(expression).expr;
+}
+
+Expression fu(const Expression& expression) { return fu_tagged_expr(expression); }
+
+GuardedExpression fu_with_domain(const Expression& expression) {
+  if (expression.is_null()) return GuardedExpression{};
+  const Expression result = fu(expression);
+  if (result == expression) return GuardedExpression{result, Assumptions{}};
+  Assumptions conditions;
+  note_denominator_conditions(conditions, expression);   // denominadores ORIGINAIS
+  note_denominator_conditions(conditions, result);       // denominadores remanescentes
+  const SimplifiedConditions simplified = simplify_conditions(conditions);
+  if (!simplified.unsatisfiable) conditions = simplified.conditions;
+  return GuardedExpression{result, conditions};
 }
 
 /**

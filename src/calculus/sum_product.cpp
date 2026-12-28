@@ -1270,6 +1270,73 @@ Result<Expression> hermite_h(const Expression& n, const Expression& x) {
   return special_poly_from_expression(n, x, "hermite_h", &hermite_h);
 }
 
+// [C-F20 hyperexpand] Série de Pochhammer de 2F1: coeficiente k+1 a partir
+// de k pela recorrência exata em ℚ coeff *= (a+k)(b+k)/((c+k)(k+1)); só a
+// série terminante (a ou b inteiro <= 0) vira polinômio finito em z.
+Result<Expression> hyperexpand(const Expression& expression) {
+  if (expression.is_null() || expression.type() != identity_of(FunctionalNodeType::Fn) ||
+      expression.fn_kind() != FnKind::Hypergeometric2F1 || ast_arg_count(expression) != 4)
+    return Error{FailureKind::InvalidArgument, "hyperexpand_invalid_expression"};
+  const Expression a_expr = ast_arg_at(expression, 0);
+  const Expression b_expr = ast_arg_at(expression, 1);
+  const Expression c_expr = ast_arg_at(expression, 2);
+  const Expression z_expr = ast_arg_at(expression, 3);
+  const auto a = a_expr.try_rational();
+  const auto b = b_expr.try_rational();
+  const auto c = c_expr.try_rational();
+  if (!a || !b || !c)
+    return Error{FailureKind::NotSupported, "hyperexpand_parameters_not_rational"};
+  if (c->is_integer() && c->sign() <= 0)
+    return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+  auto nonpositive_degree = [](const Rational& value) -> std::optional<long long> {
+    if (!value.is_integer() || value.sign() > 0 || !value.numerator().fits_long_long())
+      return std::nullopt;
+    return -value.numerator().to_long_long();
+  };
+  const auto degree_a = nonpositive_degree(*a);
+  const auto degree_b = nonpositive_degree(*b);
+  if (!degree_a && !degree_b)
+    return Error{FailureKind::NotSupported, "hyperexpand_series_not_terminating"};
+  const long long degree =
+      degree_a && degree_b ? std::min(*degree_a, *degree_b) : (degree_a ? *degree_a : *degree_b);
+  if (degree > kSpecialPolyNMax)
+    return Error{FailureKind::ResourceLimit, "hyperexpand_degree_over_budget"};
+  const auto z_rational = z_expr.try_rational();
+  Rational coefficient(1);
+  Rational z_power(1);
+  std::vector<Expression> terms;
+  for (long long k = 0; k <= degree; ++k) {
+    if (k > 0) {
+      const Rational numerator = canon_rat_mul(canon_rat_add(*a, Rational(k - 1)),
+                                               canon_rat_add(*b, Rational(k - 1)));
+      const Rational denominator =
+          canon_rat_mul(canon_rat_add(*c, Rational(k - 1)), Rational(k));
+      if (denominator.is_zero())
+        return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      const auto next = canon_rat_div(canon_rat_mul(coefficient, numerator), denominator);
+      if (!next) return Error{FailureKind::NotSupported, "hyperexpand_c_pole"};
+      coefficient = *next;
+      if (z_rational) z_power = canon_rat_mul(z_power, *z_rational);
+    }
+    if (coefficient.is_zero()) continue;
+    Expression term;
+    if (z_rational) {
+      term = canon_rat_expr(canon_rat_mul(coefficient, z_power));
+    } else if (k == 0) {
+      term = canon_rat_expr(coefficient);
+    } else {
+      term = fold_exact(make_mul({canon_rat_expr(coefficient), make_pow(z_expr, number(k))}));
+    }
+    if (!term.is_null() && !(term.type() == identity_of(NumericNodeType::Rational) &&
+                             term.try_rational().value_or(Rational(0)).is_zero()))
+      terms.push_back(term);
+  }
+  if (terms.empty()) return number(0);
+  const Expression joined = terms.size() == 1 ? terms.front() : make_add(terms);
+  const Expression expanded = expand(joined);
+  return expanded.is_null() ? joined : expanded;
+}
+
 namespace {
 
 /**

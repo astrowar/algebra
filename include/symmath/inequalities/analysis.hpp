@@ -124,4 +124,42 @@ SYMMATH_API StrictInequalityDecision decide_strict_inequality(const Expression& 
                                                               const Expression& rhs,
                                                               const Assumptions& assumptions = {});
 
+// --- Camada 2: partição por pontos críticos (L-INEQ, docs/inequalities_redesign.md §3) ----
+// decide_strict_inequality_by_intervals(lhs, rhs, variable) decide `lhs < rhs`
+// REGIÃO A REGIÃO para expressões racionais univariadas: `together(rhs - lhs)`
+// vira num/den polinomiais, os zeros de num e de den são pontos críticos via
+// solve() da casa (com prova de rootness por substituição; irracionais via
+// isolamento Sturm de isolate_real_roots), e o sinal de cada célula aberta
+// é decidido por UM ponto racional derivado dos certificados (pontas -1/+1,
+// ponto médio (hi_i + lo_{i+1})/2 em ℚ), avaliado exatamente. A resposta
+// é a partição completa da reta menos os pontos críticos: cada intervalo
+// aberto carrega True_ (lhs < rhs em toda a célula), False_ (falso em toda
+// a célula) ou Undecided (amostra não decidível). `complete` só é true
+// quando TODAS as células decidem e a partição fecha a reta.
+// Fora da família racional univariada (ex.: sin(x) < 1 — trig ainda fora
+// desta camada) devolve intervalos vazios com motivo nomeado, nunca
+// decisão por amostragem. Relações não estritas ficam fora (estrito só).
+struct StrictInequalityInterval {
+  Expression lower;  // negative_infinity() na primeira célula; senão ponto crítico exato
+  Expression upper;  // positive_infinity() na última célula; senão ponto crítico exato
+  RelationVerdict verdict = RelationVerdict::Undecided;
+};
+
+struct StrictInequalityIntervalDecision {
+  std::vector<StrictInequalityInterval> intervals;  // partição ordenada das células abertas
+  std::vector<Expression> critical_points;           // pontos críticos exatos, em ordem
+  bool complete = false;                             // todas as células decididas e partição completa
+  const char* reason = nullptr;                      // literal nomeado quando !complete / fora da família
+};
+
+/**
+ * @details Decide `lhs < rhs` por células abertas entre os zeros de `rhs - lhs` (camada de intervalos).
+ * @param lhs Lado esquerdo da desigualdade estrita.
+ * @param rhs Lado direito da desigualdade estrita.
+ * @param variable Variável univariada da partição.
+ * @return Partição com veredito por célula aberta; recusa nomeada em `reason` fora da família racional univariada.
+ */
+SYMMATH_API StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
+    const Expression& lhs, const Expression& rhs, const Expression& variable);
+
 }  // namespace symmath

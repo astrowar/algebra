@@ -703,6 +703,11 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   // a escolha por custo decide se a forma deninhada vence a entrada.
   const Expression denested = powdenest(expr, assumptions);
   if (denested != expr) add_candidate(search, denested, options);
+  // [C-F20 FU] fu como candidata: frações de Add de nível superior sobre
+  // denominador comum (1/a + 1/b -> (a+b)/(a*b)); só entra na lista — a
+  // escolha por custo decide (a forma Pow(-1) segue vencendo simplify).
+  const Expression fu_joined = fu(expr);
+  if (fu_joined != expr) add_candidate(search, fu_joined, options);
   // [C-F20 sqrtdenest] denest_radical como candidata: desaninhamento de
   // sqrt(a +/- b*sqrt(d)) / cbrt so com prova exata de sinal/ramo (DEC-02);
   // a escolha por custo decide se a forma deninhada vence a entrada.

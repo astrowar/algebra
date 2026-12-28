@@ -155,6 +155,24 @@ SYMMATH_API Result<Expression> hermite_h(long long n, const Expression& x);
  */
 SYMMATH_API Result<Expression> hermite_h(const Expression& n, const Expression& x);
 
+// --- Hipergeométrica de Gauss [C-F20 hyperexpand] ------------------------------
+// `hyperexpand` expande `hypergeometric_2f1(a, b; c; z)` na soma de sua
+// série de Pochhammer `Σ (a)_k (b)_k / (c)_k · z^k / k!`. FATIA CONTIDA:
+// só a série TERMINANTE é expandida — quando a ou b é inteiro <= 0 (o
+// grau é min(n_a, n_b)), a soma é finita e EXATA (recorrência em ℚ dos
+// coeficientes, teto de grau 64). Série não-terminante, `c` polo
+// (0, -1, -2, ...), parâmetros não-racionais ou entrada fora do nó são
+// recusas nomeadas — nunca soma truncada apresentada como igualdade.
+// A derivada de 2F1 (regra (a*b/c)·2F1(a+1,b+1;c+1;·)) fica fora: o nó
+// não tem linha em fn_catalog, logo `differentiate` recusa (fail-closed);
+// a verificação da expansão usa `differentiate` do polinômio expandido.
+/**
+ * @details Expande 2F1(a, b; c; z) quando a série termina (a ou b inteiro <= 0).
+ * @param expression Nó `hypergeometric_2f1(a, b; c; z)` a expandir.
+ * @return Result com o polinômio exato expandido em z, ou Error nomeado fora da fatia.
+ */
+SYMMATH_API Result<Expression> hyperexpand(const Expression& expression);
+
 /**
  * @details Indica se a expressão é um nó de somatório.
  * @param expression expressão examinada
