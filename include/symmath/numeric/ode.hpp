@@ -1,8 +1,10 @@
 // Problemas de valor inicial para EDOs — apenas isso.
 //
 // Escopo declarado (a página da Wolfram trata EDO, EDP, DAE e atraso com a mesma chamada NDSolve):
-// EDP, valor de contorno e equações algébrico-diferenciais estão FORA. A evolução temporal do pacote
-// de onda do oscilador quártico pertence a essa parte excluída, não a este cabeçalho.
+// EDP e equações algébrico-diferenciais estão FORA. Valor de contorno entra apenas no recorte
+// estrito de `n_ode_solve_bvp` abaixo (segunda ordem, Dirichlet, shooting RK4) — os IVPs acima
+// seguem fora desse escopo e `n_ode_solve` não muda. A evolução temporal do pacote de onda do
+// oscilador quártico pertence a essa parte excluída, não a este cabeçalho.
 //
 // Duas lições da Wolfram viram tipo:
 //   * as condições precisam ser SUFICIENTES (a ordem define quantas); falta vira estado, não erro mudo;
@@ -133,6 +135,38 @@ struct OdeSolution {
  */
 SYMMATH_API OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
                                           const OdeOptions& options = {});
+
+// --- Valor de contorno de segunda ordem por shooting (L-ODE-NUM/BVP, recorte parcial) ---
+// Problema: y''(t) = f(t, y(t)) em [a, b], y(a) = y_a, y(b) = y_b, com a < b racionais.
+// Entrada na mesma convenção de `n_ode_solve`: UMA equação Derivative[2][y] == f (f pode usar a
+// variável e y como custom_function("y", {t}); sem Derivative, sem outro símbolo e sem outra
+// custom_function — y'' = f(t, y, y') segue FORA), UMA unknown e DUAS condições Dirichlet,
+// custom_function(y, {a}) == y_a e custom_function(y, {b}) == y_b. A integração é o sistema de
+// primeira ordem (y' = v, v' = f(t, y)) com o RK4 clássico de passo fixo já existente; o
+// shooting varre a inclinação inicial s = y'(a) resolvendo g(s) = y(b; s) - y_b = 0 por Newton
+// salvaguardado: derivada por diferenças finitas, chute de Newton fora do bracket (ou derivada
+// ausente/zero) cai para bisseção do bracket, teto de iterações e tolerância de resíduo absolutos
+// abaixo. Bracket ausente vale [-1, 1] e chute inicial o ponto médio. Não-convergência devolve
+// NotConverged/ResourceLimit com `branches` VAZIO (sem solução parcial) — como em BDF1/BDF2.
+struct SecondOrderBvpOptions : OdeOptions {
+  std::optional<double> slope_bracket_lo;   // bracket de s; ausente em ambos => [-1, 1]
+  std::optional<double> slope_bracket_hi;   // só um dos dois presente => InvalidArgument
+  std::optional<double> initial_slope;      // chute inicial de s; ausente => ponto médio do bracket
+  double shooting_tolerance = 1e-6;         // tolerância absoluta de |g(s)| = |y(b; s) - y_b|
+  long long max_shooting_iterations = 50;   // teto de iterações Newton/bisseção do laço principal
+  double shooting_derivative_step = 1e-6;   // passo FD relativo: delta = step * max(1, |s|)
+};
+
+/**
+ * @details Resolve um problema de valor de contorno de segunda ordem por shooting com RK4.
+ * @return OdeSolution com a branch (componentes y, depois v = y') quando o resíduo fecha dentro
+ *         da tolerância; NotConverged/InvalidArgument para entrada fora da forma declarada e
+ *         NotConverged/ResourceLimit, sem branches, para não-convergência do shooting.
+ * @note `method` só aceita Auto/ExplicitRungeKutta (a integração é o RK4 clássico); a inclinação
+ *         inicial encontrada fica legível na componente 1 (v) no nó a.
+ */
+SYMMATH_API OdeSolution n_ode_solve_bvp(const OdeSystem& system, const OdeRange& range,
+                                         const SecondOrderBvpOptions& options = {});
 
 /**
  * @details Interpola o valor de uma componente da solução num ponto.

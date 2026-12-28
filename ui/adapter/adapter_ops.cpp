@@ -16,7 +16,7 @@ extern "C" void symmath_engine_init(sm_engine* eng) {
 extern "C" unsigned smu_expr_op_count(void);
 extern "C" const char* smu_expr_op_name(unsigned i);
 namespace {
-const char* const kExportedExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at", "dsolve",
+const char* const kExportedExprOps[] = {"diff", "intg", "lim", "taylor", "sum", "product", "solve", "at", "dsolve", "fix",
                                         "simplify", "expand", "factor", "together", "apart",
                                         "cancel", "texp", "treduce", "numv",
                                         /* [EXPAND-SIMPLIFY] família expand/simplify (faces da lib) */
@@ -2486,6 +2486,7 @@ sm_status dispatch(void* user, sm_op op, const char* const* argv, int argc,
     case SYM_OP_SOLVE: return op_solve(argv, argc, out);
     case SYM_OP_REDUCE: return op_reduce(argv, argc, out);
     case SYM_OP_DEQ: return op_deq(argv, argc, out);
+    case SYM_OP_FIX: return op_fix(argv, argc, out);
     case SYM_OP_LIST: return op_list(argv, argc, out);
     case SYM_OP_MAP: return op_map(argv, argc, out);
     case SYM_OP_APPLY: return op_apply(argv, argc, out);

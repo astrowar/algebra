@@ -1612,6 +1612,246 @@ OdeSolution run_adams(const CoupledShape& shape, const InitialValues& initial, c
   return solution;
 }
 
+// ============ L-ODE-NUM/BVP: segunda ordem, Dirichlet, shooting com RK4 fixo ============
+// y''(t) = f(t, y(t)) em [a, b], y(a) = y_a, y(b) = y_b. Cada tentativa de shooting é um IVP
+// de primeira ordem (y' = v, v' = f(t, y)) integrado pelo RK4 clássico EXISTENTE:
+// `prepare_walk` + `advance_once` (passo fixo aparado ao alvo, polo encolhe como em run_rk4).
+// O laço externo resolve g(s) = y(b; s) - y_b = 0 para s = y'(a) por Newton salvaguardado:
+// derivada por DIFERENÇAS FINITAS à frente; chute de Newton fora do bracket aberto, não finito
+// ou com derivada ausente/zero cai para o ponto médio (bisseção). O bracket estreita só com
+// troca de sinal com uma ponta conhecida. Teto: max_shooting_iterations (padrão 50);
+// convergência: |g(s)| <= shooting_tolerance (padrão 1e-6). Tentativa que falha torna g(s)
+// indefinido: recusa, não chute. Na convergência, uma integração fresca em s publica a
+// branch. Não-convergência: NotConverged/ResourceLimit, branches VAZIO, reached = a.
+constexpr double kBvpDefaultBracketLo = -1.0;
+constexpr double kBvpDefaultBracketHi = 1.0;
+
+/**
+ * @details Verifica se f(t, y) usa só a variável e y como custom_function("y", {t}).
+ * @return true sem Derivative, símbolo estranho ou custom_function estranha.
+ */
+bool second_order_rhs_is_valid(const Expression& expression, const Identifier& var_id,
+                               const Identifier& y_id) {
+  if (expression.is_null() || is_derivative(expression)) return false;
+  if (is_custom_function(expression)) {
+    if (custom_function_name(expression) != y_id || ast_arg_count(expression) != 1) return false;
+    const Expression argument = ast_arg_at(expression, 0);
+    return argument.type() == identity_of(AtomicNodeType::Symbol) &&
+           argument.symbol_identity() == var_id;
+  }
+  if (expression.type() == identity_of(AtomicNodeType::Symbol) &&
+      expression.symbol_identity() != var_id)
+    return false;
+  for (std::size_t index = 0; index < ast_arg_count(expression); ++index)
+    if (!second_order_rhs_is_valid(ast_arg_at(expression, index), var_id, y_id)) return false;
+  return true;
+}
+
+struct SecondOrderBvpShape {
+  CoupledShape coupled;   // componentes [y, v]: y' = v, v' = f(t, y)
+  Rational lower;
+  Rational upper;
+  Rational y_at_lower;
+  Rational y_at_upper;
+};
+
+/**
+ * @details Lê a forma segunda ordem e as duas condições Dirichlet nas bordas do intervalo.
+ * @return Shape com bordas e valores, ou std::nullopt para forma/condição fora do recorte.
+ */
+std::optional<SecondOrderBvpShape> second_order_bvp_shape(const OdeSystem& system,
+                                                          const OdeRange& range) {
+  if (system.unknowns.size() != 1 || system.equations.size() != 1 ||
+      system.unknowns[0].type() != identity_of(AtomicNodeType::Symbol) ||
+      system.variable.type() != identity_of(AtomicNodeType::Symbol))
+    return std::nullopt;
+  const auto lo = range.lower.try_rational();
+  const auto hi = range.upper.try_rational();
+  if (!lo || !hi || !(*lo < *hi)) return std::nullopt;
+  const Expression& equation = system.equations[0];
+  if (relation_kind_of(equation) != RelationKind::Equal || ast_arg_count(equation) != 2 ||
+      !is_derivative(ast_arg_at(equation, 0))) return std::nullopt;
+  const Expression derivative = ast_arg_at(equation, 0);
+  if (ast_arg_count(derivative) == 0 ||
+      !expr_equal(ast_arg_at(derivative, 0), system.unknowns[0])) return std::nullopt;
+  const auto order = single_unit_order(derivative);
+  if (!order || *order != 2) return std::nullopt;
+  const Expression rhs = ast_arg_at(equation, 1);
+  const Identifier y_id = system.unknowns[0].symbol_identity();
+  if (!second_order_rhs_is_valid(rhs, system.variable.symbol_identity(), y_id)) return std::nullopt;
+  if (system.conditions.size() != 2) return std::nullopt;
+  std::optional<Rational> y_at_lower, y_at_upper;
+  for (const Expression& condition : system.conditions) {
+    const auto parsed = parse_condition(condition);
+    if (!parsed) return std::nullopt;
+    const auto [name, anchor, value] = *parsed;
+    if (name != y_id) return std::nullopt;
+    if (anchor == *lo) {
+      if (y_at_lower) return std::nullopt;
+      y_at_lower = value;
+    } else if (anchor == *hi) {
+      if (y_at_upper) return std::nullopt;
+      y_at_upper = value;
+    } else {
+      return std::nullopt;
+    }
+  }
+  if (!y_at_lower || !y_at_upper) return std::nullopt;
+  const Identifier v_id = symbol("y_prime").symbol_identity();
+  if (v_id == y_id) return std::nullopt;
+  SecondOrderBvpShape shape;
+  shape.lower = *lo;
+  shape.upper = *hi;
+  shape.y_at_lower = *y_at_lower;
+  shape.y_at_upper = *y_at_upper;
+  shape.coupled.variable = system.variable;
+  shape.coupled.ids = {y_id, v_id};
+  shape.coupled.rhs = {custom_function(v_id, {system.variable}), rhs};
+  return shape;
+}
+
+struct BvpTrial {
+  bool ok = false;
+  double y_at_upper = 0.0;   // y(b) em double; válido só quando ok
+  Interpolant interpolant;
+  long long steps = 0;
+  long long evaluations = 0;
+};
+
+/**
+ * @details Integra um chute s pelo RK4 fixo existente (prepare_walk + advance_once).
+ * @return Trial com a trajetória quando o alvo é atingido; ok=false para qualquer falha.
+ */
+BvpTrial shoot_once(const CoupledShape& shape, const OdeRange& range, const Rational& lower,
+                    const Rational& y_at_lower, double slope,
+                    const SecondOrderBvpOptions& options) {
+  BvpTrial trial;
+  trial.interpolant.values.resize(2);
+  const long long digits = num_detail::effective_digits(options);
+  const auto slope_rational = num_detail::rational_of_double(slope, digits);
+  if (!slope_rational) return trial;
+  InitialValues initial;
+  initial.anchor = lower;
+  initial.values = {y_at_lower, *slope_rational};
+  WalkState walk;
+  if (!prepare_walk(walk, initial, range, options, trial.interpolant, shape)) return trial;
+  while (walk.current != walk.target && walk.steps < walk.step_cap) {
+    if (advance_once(walk, shape) == Advance::Stalled) return trial;
+  }
+  if (walk.current != walk.target) return trial;   // teto de passos sem atingir b
+  trial.ok = true;
+  trial.y_at_upper = walk.state[0];
+  trial.steps = walk.steps;
+  trial.evaluations = walk.steps * 4 * 2;
+  return trial;
+}
+
+/**
+ * @details Integra por shooting de segunda ordem com RK4 fixo e Newton salvaguardado.
+ * @return OdeSolution com a branch apenas na convergência; senão status/failure de recusa.
+ */
+OdeSolution run_second_order_bvp(const OdeSystem& system, const OdeRange& range,
+                                 const SecondOrderBvpOptions& options) {
+  OdeSolution solution;
+  const auto invalid = [&solution]() {
+    solution.status = NumericStatus::NotConverged;
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  };
+  if (options.difference_order != 0) return invalid();   // ordem discreta não é este contrato
+  if (options.method != OdeMethod::Auto && options.method != OdeMethod::ExplicitRungeKutta)
+    return invalid();
+  if (options.slope_bracket_lo.has_value() != options.slope_bracket_hi.has_value())
+    return invalid();
+  if (options.slope_bracket_lo &&
+      (!std::isfinite(*options.slope_bracket_lo) || !std::isfinite(*options.slope_bracket_hi) ||
+       !(*options.slope_bracket_lo < *options.slope_bracket_hi)))
+    return invalid();
+  if (options.initial_slope && !std::isfinite(*options.initial_slope)) return invalid();
+  if (!std::isfinite(options.shooting_tolerance) || options.shooting_tolerance <= 0.0)
+    return invalid();
+  if (options.max_shooting_iterations < 1) return invalid();
+  if (!std::isfinite(options.shooting_derivative_step) || options.shooting_derivative_step <= 0.0)
+    return invalid();
+  if (options.starting_step && options.starting_step->sign() <= 0) return invalid();
+  if (options.max_step && options.max_step->sign() <= 0) return invalid();
+  const auto shape = second_order_bvp_shape(system, range);
+  if (!shape) return invalid();
+  const double bracket_lo = options.slope_bracket_lo.value_or(kBvpDefaultBracketLo);
+  const double bracket_hi = options.slope_bracket_hi.value_or(kBvpDefaultBracketHi);
+  double lo = bracket_lo;
+  double hi = bracket_hi;
+  long long evaluations = 0;
+  const double y_upper = double_of(shape->y_at_upper);
+  const auto non_converged = [&solution, &evaluations, &shape]() {
+    solution.status = NumericStatus::NotConverged;
+    solution.failure = FailureKind::ResourceLimit;
+    solution.reached = shape->lower;   // escalar: nenhuma trajetória publicada
+    solution.steps = 0;
+    solution.evaluations = evaluations;
+    return solution;
+  };
+  const auto try_publish = [&](double slope) -> std::optional<OdeSolution> {
+    const BvpTrial final_trial =
+        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope, options);
+    evaluations += final_trial.evaluations;
+    if (!final_trial.ok ||
+        std::fabs(final_trial.y_at_upper - y_upper) > options.shooting_tolerance)
+      return std::nullopt;
+    OdeSolution published;
+    published.branches.push_back(final_trial.interpolant);
+    published.status = NumericStatus::Converged;
+    published.reached = shape->upper;
+    published.steps = final_trial.steps;
+    published.evaluations = evaluations;
+    published.failure = FailureKind::None;
+    return published;
+  };
+  std::optional<double> g_lo, g_hi;
+  for (const double endpoint : {bracket_lo, bracket_hi}) {
+    const BvpTrial trial =
+        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, endpoint, options);
+    evaluations += trial.evaluations;
+    if (!trial.ok) continue;   // ponta indefinida: bracket vira só guarda, não prova
+    const double residual = trial.y_at_upper - y_upper;
+    if (endpoint == bracket_lo) g_lo = residual; else g_hi = residual;
+    // Sem aceite nas pontas: |g| pequeno numa ponta pode ser degenerescência de g
+    // (ex. y''=-y em pi, onde g é quase constante), não a inclinação certa. As pontas
+    // só semeiam o sinal do bracket; o laço principal decide a partir do chute inicial.
+  }
+  double slope = options.initial_slope.value_or((lo + hi) / 2.0);
+  for (long long iteration = 0; iteration < options.max_shooting_iterations; ++iteration) {
+    const BvpTrial trial =
+        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope, options);
+    evaluations += trial.evaluations;
+    if (!trial.ok) return non_converged();   // g(s) indefinido: não há raiz certificável aqui
+    const double residual = trial.y_at_upper - y_upper;
+    if (std::fabs(residual) <= options.shooting_tolerance) {
+      if (const auto published = try_publish(slope)) return *published;
+      return non_converged();
+    }
+    if (slope > lo && slope < hi) {   // estreita só com troca de sinal com uma ponta conhecida
+      if (g_lo && *g_lo != 0.0 && ((residual < 0.0) != (*g_lo < 0.0))) { hi = slope; g_hi = residual; }
+      else if (g_hi && *g_hi != 0.0 && ((residual < 0.0) != (*g_hi < 0.0))) { lo = slope; g_lo = residual; }
+    }
+    double candidate = (lo + hi) / 2.0;   // bisseção: fallback por construção
+    const double delta = options.shooting_derivative_step * std::max(1.0, std::fabs(slope));
+    const BvpTrial perturbed =
+        shoot_once(shape->coupled, range, shape->lower, shape->y_at_lower, slope + delta, options);
+    evaluations += perturbed.evaluations;
+    if (perturbed.ok) {
+      const double derivative = ((perturbed.y_at_upper - y_upper) - residual) / delta;
+      if (std::isfinite(derivative) && derivative != 0.0) {
+        const double newton = slope - residual / derivative;
+        if (std::isfinite(newton) && newton > lo && newton < hi) candidate = newton;
+      }
+    }
+    if (candidate == slope) return non_converged();   // estagnação: bisseção também parou
+    slope = candidate;
+  }
+  return non_converged();
+}
+
 }  // namespace
 
 OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
@@ -1647,6 +1887,11 @@ OdeSolution n_ode_solve(const OdeSystem& system, const OdeRange& range,
   if (rkf45) return run_adaptive(*shape, *initial, range, options, kRKF_FAMILY);
   return adaptive ? run_adaptive(*shape, *initial, range, options, kDP_FAMILY)
                   : run_rk4(*shape, *initial, range, options);
+}
+
+OdeSolution n_ode_solve_bvp(const OdeSystem& system, const OdeRange& range,
+                            const SecondOrderBvpOptions& options) {
+  return run_second_order_bvp(system, range, options);
 }
 
 /**

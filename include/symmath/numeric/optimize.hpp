@@ -16,6 +16,24 @@
 
 namespace symmath {
 
+// Veredito do sistema linear de multiplicadores do certificado KKT (fatia
+// C-G01, estendido para singular/inconsistente). Append-only: `Unique` é o
+// veredito histórico (implícito antes desta extensão); os demais são
+// acrescentados ao fim, sem renumerar. Canal TIPADO (enum + kkt_verdict_name),
+// não literal em `reason`: o resultado continua Converged, com o ponto e o
+// valor publicados — só a unicidade/consistência dos multiplicadores muda.
+enum class KktVerdict {
+  Unique,       // solução única em Q, resíduo de estacionariedade recomputado zero, mu_i >= 0 em desigualdades
+  NonUnique,    // sistema CONSISTENTE com posto < nº de multiplicadores: existe mu, mas não é único
+  Inconsistent  // nenhum mu em Q satisfaz a estacionariedade (ex.: gradiente ativo zero com grad f != 0)
+};
+
+/**
+ * @details Devolve o nome diagnóstico do veredito KKT.
+ * @return Nome ASCII do veredito, ou "?" para valor desconhecido.
+ */
+SYMMATH_API const char* kkt_verdict_name(KktVerdict verdict);
+
 // Certificado KKT EXATO para um resultado restrito convergido (fatia C-G01).
 //
 // Convenção: cada restrição ativa é reescrita na forma g(x) <= 0 (desigualdades
@@ -29,10 +47,25 @@ namespace symmath {
 // tem solução ÚNICA com mu_i >= 0 para desigualdades. Ausência = sem
 // certificado: OptimizationResult::kkt fica nullopt (nunca multiplicador
 // aproximado nem resíduo tolerado).
+//
+// Veredito (C-G01 estendido): quando o sistema de multiplicadores é singular
+// mas CONSISTENTE, o certificado é publicado com verdict = NonUnique e
+// determined = true (o ponto é estacionário em Q: algum mu existe), mas
+// `multipliers` fica VAZIO — multiplicador não único jamais é publicado.
+// Quando é INCONSISTENTE, verdict = Inconsistent e determined = false, também
+// sem multiplicadores nem resíduo. Nos dois casos `active_constraint_indices`
+// segue exato e `stationarity_residual` fica vazio (não há mu único com o
+// qual recomputá-lo). Só Unique publica multipliers/resíduo.
 struct KktCertificate {
+  KktVerdict verdict = KktVerdict::Unique;  // veredito do sistema de multiplicadores
+  // true ⇔ o sistema de multiplicadores ativos é CONSISTENTE em Q (algum mu
+  // satisfaz a estacionariedade exata no ponto publicado) — determinação do
+  // PONTO, não dos multiplicadores: NonUnique tem determined = true com
+  // multipliers vazio; Inconsistent tem determined = false.
+  bool determined = false;
   std::vector<std::size_t> active_constraint_indices;  // índices em `constraints`, ordem de entrada
-  std::vector<Rational> multipliers;                    // mesmo comprimento/ordem que active_constraint_indices
-  std::vector<Rational> stationarity_residual;          // um por variável; todos zero quando publicado
+  std::vector<Rational> multipliers;                    // mesmo comprimento/ordem que active_constraint_indices; VAZIO salvo Unique
+  std::vector<Rational> stationarity_residual;          // um por variável; todos zero quando Unique (vazio nos demais vereditos)
 };
 
 enum class OptimizationScope { Local, GlobalAttempt };
@@ -56,9 +89,11 @@ struct OptimizationResult {
   // [follow-up] avisos viram DADOS (§princípio 4): estimativa sem prova viaja rotulada.
   std::vector<NumericWarning> warnings;
   // [C-G01] Certificado KKT exato, só quando a fatia exata fecha (ver KktCertificate).
-  // nullopt = sem certificado (gradientes/ativos não-exatos, multiplicadores não
-  // únicos ou inconsistentes, sinal de desigualdade violado, busca não convergida
-  // ou sem restrições): ausência honesta, nunca palpite. Additive-only.
+  // nullopt = sem certificado (gradientes/ativos não-exatos, sinal de desigualdade
+  // violado, busca não convergida ou sem restrições): ausência honesta, nunca
+  // palpite. Sistema de multiplicadores singular-consistente ou inconsistente
+  // NÃO é mais nullopt: kkt é presente com verdict NonUnique/Inconsistent e
+  // multipliers vazio (ver KktCertificate). Additive-only.
   std::optional<KktCertificate> kkt;
 
   /**
@@ -85,7 +120,9 @@ struct OptimizationResult {
  * certificado KKT exato (OptimizationResult::kkt) é tentado: gradientes via
  * differentiate avaliados exatamente em Q no ponto, conjunto ativo por
  * g == 0 exato e multiplicadores únicos; se qualquer passo não fecha
- * exatamente, kkt fica nullopt (sem certificado fabricado).
+ * exatamente, kkt fica nullopt (sem certificado fabricado). Sistema
+ * singular-consistente ou inconsistente publica kkt com verdict
+ * NonUnique/Inconsistent e sem multiplicadores (ver KktCertificate).
  */
 SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
                                             const std::vector<StartPoint>& starts,
@@ -98,7 +135,8 @@ SYMMATH_API OptimizationResult find_minimum(const Expression& objective,
  * @return Resultado da otimização com valor, ponto, escopo e status.
  * @note O escopo é Local; com restrições e busca convergida, tenta o mesmo
  * certificado KKT exato de find_minimum (OptimizationResult::kkt, nullopt se
- * não fechar exatamente).
+ * não fechar exatamente; verdict NonUnique/Inconsistent sem multiplicadores
+ * quando o sistema de multiplicadores é singular-consistente/inconsistente).
  */
 SYMMATH_API OptimizationResult n_minimize(const Expression& objective,
                                           const std::vector<Expression>& variables,

@@ -75,6 +75,9 @@ static const char* const catalog_fns[] = {
   /* [DSOLVE-EXPR] dsolve como forma-expressão (paridade CMD≡expressão): a família
    * devolvida é uma Expression, para compor com diff/intg/simplify/at. */
   "dsolve",
+  /* [FIX] fix como forma-expressão (paridade CMD≡expressão, espelho de dsolve):
+   * fixa as constantes de uma família já calculada (fix_constants da lib). */
+  "fix",
   /* [REPL-UNIVERSAL/fase-algebraica] normalização algébrica + avaliação numérica como
    * FORMA-EXPRESSÃO (dispatch genérico no tradutor; CMDs seguem como açúcar). substitute entra como
    * superfície EXPRESSÃO-PRÓPRIA (não tem CMD histórico — whitelist do guard registra o porquê). */

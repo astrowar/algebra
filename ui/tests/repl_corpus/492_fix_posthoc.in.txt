@@ -1,0 +1,12 @@
+dsolve(D(y,x,2)+y==0,y)
+fix(_, 0, 1, 0)
+fix(_, 0, 1)
+dsolve(D(y,x,2)==0,y)
+fix(_, 0, 2, 3)
+fix(_, x, 0, 2, 3)
+fix(_, 0, 2)
+fix(C1^2*sin(x)+C2*cos(x), 0, 1, 0)
+dsolve(D(y,x)+y==0,y)
+fix(_, 0, 1, 5)
+fix(C1*x+C2, 0, 2, 3)
+q

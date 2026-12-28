@@ -523,6 +523,26 @@ Cinco defeitos medidos nesta fatia (todos com pin):
   veredicto continua recusa; só o nome aparece. A poda de parcelas nulas (`*0`) tem recuo seguro: se falhar
   em qualquer forma, a família original é publicada intacta — apresentação nunca derruba resultado provado.
 
+### Fixação POST-HOC de constantes: `fix(family, x0, y0[, y'(x0)])`
+
+`dsolve(eq, y)` sem condições publica a família geral e deixa `_` com a forma
+pretty dela (antes, `_` ficava sem valor). `fix` fixa as constantes da família
+já calculada (`symmath::fix_constants`) avaliando-a e suas derivadas nas
+condições — sem re-resolver a EDO:
+
+```
+dsolve(D(y,x,2)+y==0, y)  → [exato] <constcoef> cos(x) * C1 + sin(x) * C2
+fix(_, 0, 1, 0)           → [exato] <determined> cos(x)
+fix(_, 0, 1)              → recusado <fix_underdetermined>
+fix(C1*x+C2, x, 0, 2, 3)  → [exato] <determined> 3 * x + 2
+```
+
+A variável é inferida da família (símbolo livre único fora das constantes
+`C<k>`/`C#k`) ou explícita (`fix(family, x, x0, y0, ...)`). Vereditos:
+`determined` (núcleo vazio), `fix_underdetermined` (família preservada),
+`fix_inconsistent` (provado na RREF exata); dependência não-linear (`C1^2`)
+recusa `fix_nonlinear_constant` e `0^0` recusa `fix_zero_pow_zero` (DEC-13).
+
 ### Raiz característica irracional em EDO de segunda ordem
 
 Arbitragem do dono: **raiz irracional não é condição de falha** — a base deve ser construída simbolicamente

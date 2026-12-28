@@ -90,6 +90,9 @@ static const cmd_entry commands[] = {
   CMD("solve", SYM_OP_SOLVE, 2, 4),
   /* [DSOLVE] classe + dados estruturados; o adaptador valida argc por classe e recusa nomeado. */
   CMD("dsolve", SYM_OP_DEQ, 2, 6),
+  /* [FIX] fix(family, x0, y0[, y'(x0)]) / fix(family, x, x0, y0[, y'(x0)]): fixa as
+   * constantes de uma família já calculada (fix_constants da lib); aridade/forma no adaptador. */
+  CMD("fix", SYM_OP_FIX, 3, 5),
   /* [MAP/APPLY] combinadores sobre listas; aridade maxima acompanha o teto do parser
    * (SHC-175: 16 itens por lista) — a sessao so transporta, quem decide e o adaptador. */
   CMD("list", SYM_OP_LIST, 1, 16),
@@ -811,6 +814,21 @@ static sm_status run_call(sm_session* s, const cmd_entry* ce, const char* line,
   if (st == SYM_OP_OK && ce->op == SYM_OP_EVAL) {
     /* CLI-complete 3: eval(e) com sucesso preenche o slot '_' */
     set_last_result(s, argv[0]);
+  }
+  if (st == SYM_OP_OK && ce->op == SYM_OP_DEQ) {
+    /* [FIX/_] Só dsolve preenche '_' com a forma PRETTY do resultado (não a fonte
+     * nem o dump canônico res.text: `add(mul(...))` não é sintaxe de entrada).
+     * A fonte de dsolve é uma equação — nenhuma reparseia como família geral.
+     * A forma pretty (`cos(x) * C1 + sin(x) * C2`) reparseia e destrava
+     * 'dsolve(eq,y); fix(_, 0, 1, 0)'. Só é guardada se reparsear; recusa
+     * (st != OK) mantém o '_' anterior. `fix` NÃO sobrescreve '_': a família
+     * geral permanece disponível para tentativas seguintes de fix. */
+    if (res.text[0] != '\0') {
+      char pretty[SYM_UI_MAX_TEXT];
+      pretty_block(res.text, pretty, sizeof(pretty));
+      if (pretty[0] != '\0' && sm_parse(&s->pctx, pretty) != (sm_u16)-1)
+        set_last_result(s, pretty);
+    }
   }
   return st;
 }

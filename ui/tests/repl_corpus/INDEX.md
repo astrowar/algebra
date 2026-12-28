@@ -2672,3 +2672,16 @@ teste de zero for de curto-circuito (`has_value() && is_zero()`); com
 hipotese fecha `log(abs(x)) + C` com `nonzero(x)` — mesmo resultado sem
 hipotese, pois `a > x` nao restringe `x`; o pin prova transporte sem
 crash e sem `positive(a)` fingido. no-gt.
+
+## 492_fix_posthoc
+Fixação POST-HOC das constantes (`symmath::fix_constants` em
+`include/symmath/solver/ode_exact.hpp` / `src/solver/ode_exact.cpp`, comando
+`fix` em `ui/adapter/adapter_dsolve.cpp`): `dsolve` sem condições preenche
+`_` com a forma pretty da família, então `fix(_, 0, 1, 0)` sobre
+`cos(x)*C1 + sin(x)*C2` fecha `cos(x)` (C1=1, C2=0) e `fix(_, 0, 2, 3)` sobre
+`C2*x + C1` fecha `3*x + 2`, nas formas inferida e explícita (`fix(_, x, ...)`) —
+verificações independentes por avaliação das condições em 0. Só `y(0)` é
+`fix_underdetermined` (núcleo não vazio, família preservada); `y(0)=1`,
+`y'(0)=5` para `exp(-x)*C1` é `fix_inconsistent` (C1=1 contra C1=-5 provado na
+RREF exata); `C1^2` é `fix_nonlinear_constant` (dependência não-linear nunca
+dobrada). no-gt.

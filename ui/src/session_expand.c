@@ -191,6 +191,10 @@ static const designator_entry kDesignators[] = {
   {"scalar_curl", 1, 4, 4, 0}, {"classify_critical_point", 1, 3, 3, 0},
   {"parity", 1, 2, 2, 0}, {"classify_continuity_at", 1, 3, 3, 0},
   {"D", 1, 2, 3, 0}, {"dsolve", 1, 2, 6, 2}, {"solve", 2, 2, 4, 0},
+  /* fix: 2º argumento é designador (variável explícita) só na aridade 5
+   * (family, x, x0, y0, y'(x0)), onde é inequivoco; em 3–4 o 2º argumento
+   * pode ser o ponto x0 e expande normalmente. */
+  {"fix", 1, 3, 5, 5},
 };
 static const designator_entry* find_designator(const char* name, unsigned len) {
   unsigned k;

@@ -601,6 +601,14 @@ inline constexpr FailureMatrixEntry kFailureMatrix[] = {
      "stokes_theorem_paraboloid"},
     {FailureFamily::Calculus, FailureKind::InvalidArgument, "stokes_theorem_paraboloid_needs_three_components",
      "stokes_theorem_paraboloid"},
+    // --- numeric/optimize: [C-G01] veredito KKT TIPADO, sem literal (append-only no fim) -----
+    // KktVerdict (Unique/NonUnique/Inconsistent) + kkt_verdict_name() viajam em
+    // OptimizationResult::kkt com status Converged — não é recusa via `reason`, logo
+    // reason == nullptr, como solver/calculus (regra 4 do topo). NonUnique/Inconsistent
+    // publicam o ponto com determined/multiplicadores disciplinados em KktCertificate.
+    {FailureFamily::Numeric, FailureKind::None, nullptr,
+     "find_minimum, n_minimize: KktVerdict (Unique/NonUnique/Inconsistent) + "
+     "kkt_verdict_name() — canal tipado do certificado KKT, sem literal em reason"},
 };
 
 /**

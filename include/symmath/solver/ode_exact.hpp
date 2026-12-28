@@ -200,6 +200,28 @@ struct SymbolicIvResult {
   FailureKind failure = FailureKind::None;
 };
 
+// ===== fix_constants: fixação POST-HOC das constantes de uma família já calculada =====
+// `fix_constants(general_solution, variable, conditions)` é a contraparte fora do
+// `ode_solve_ivp` para o fluxo do REPL `dsolve(eq, y)` seguido de `fix(_, x0, y0, ...)`: recebe a
+// FAMÍLIA GERAL já publicada (sem re-resolver a EDO) e fixa suas constantes arbitrárias pelas
+// condições iniciais, avaliando a família e suas derivadas em cada ponto (ordem = índice da
+// derivada) e resolvendo o sistema linear EXATO em Q obtido. Aceita as constantes nas duas
+// grafias da casa: `C#k` (Symbol gerado por `ode_solve_exact`) e `C<k>` (Symbol de usuário na
+// apresentação do REPL e nó `constant("C<k>")`), indistintamente.
+//
+// Veredicto APPEND-ONLY (`FixConstantsVerdict`, valores novos só no fim):
+//   Determined     ⇒ sistema consistente com núcleo vazio: `solution` é a família fixada;
+//   Inconsistent   ⇒ sistema PROVADAMENTE sem solução (linha 0 = não-zero na RREF exata);
+//   Underdetermined ⇒ núcleo não-vazio: `solution` é null e `general` é preservado ÍNTEGRO
+//                     (disciplina de `ode_solve_ivp`: não-único nunca vira chute);
+//                     `remaining_constants` lista as constantes fora do conjunto-pivô.
+// `verdict` só é significativo quando `failure == FailureKind::None`. Em recusa,
+// `reason` (append-only, literal snake_case) nomeia a causa: "nonlinear_constant"
+// (dependência não-linear num constante, ex. C1^2 ou C1*C2 — nunca um palpite),
+// "zero_pow_zero" (DEC-13: 0^0 nunca é dobrado), "derivative_absent" /
+// "evaluation_absent" (derivação/avaliação não fechou) ou "non_rational_coefficient"
+// (coeficiente fora de Q no sistema avaliado).
+
 // ===== EDO-008 — funções especiais DEFINIDAS pela própria EDO ======================
 // Uma função especial aqui NÃO tem corpo elementar: ela É "a solução da EDO canônica com
 // certo comportamento em 0". O registro é DADO CONSTANTE (descritor por família: regra de
@@ -362,5 +384,42 @@ SYMMATH_API SymbolicOdeResult ode_solve_exact(const OdeSpec& spec);
  */
 SYMMATH_API SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
                                            const std::vector<OdeInitialValue>& conditions);
+
+// Veredicto da fixação post-hoc de constantes — append-only (valores novos só no fim).
+enum class FixConstantsVerdict {
+  Determined,      // solução única exata (sistema consistente + núcleo vazio)
+  Inconsistent,    // sem solução — provado pela RREF exata do sistema avaliado
+  Underdetermined  // núcleo não-vazio: `general` preservado, `remaining_constants` viaja
+};
+
+/**
+ * @details Devolve o literal ASCII canônico de um veredicto de `fix_constants`.
+ * @param verdict veredicto a nomear
+ * @return literal ASCII do veredicto; "?" para valor fora da tabela.
+ */
+SYMMATH_API const char* fix_constants_verdict_name(FixConstantsVerdict verdict);
+
+// Resultado de `fix_constants`: ver canais acima. `general` é sempre a família de
+// entrada recebida (nunca a normalização interna); `solution` só existe em Determined.
+struct FixConstantsResult {
+  Expression solution;                          // família fixada; null salvo em Determined
+  Expression general;                           // família geral de entrada, preservada
+  std::vector<Identifier> constants;             // constantes livres encontradas (1ª ocorrência)
+  std::vector<Identifier> remaining_constants;   // não-pivôs em Underdetermined (demais: vazio)
+  FixConstantsVerdict verdict = FixConstantsVerdict::Underdetermined;  // válido só se failure==None
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;                  // literal nomeado da recusa (append-only)
+};
+
+/**
+ * @details Fixa as constantes arbitrárias de uma família geral já calculada avaliando-a e suas derivadas nas condições iniciais, resolvendo o sistema linear exato resultante.
+ * @param general_solution família geral com constantes C#k / C<k> (Symbol ou nó constant)
+ * @param variable variável independente (Symbol)
+ * @param conditions condições iniciais y^(ordem)(ponto) = valor (`OdeInitialValue`)
+ * @return solução fixada quando única; veredicto Inconsistent/Underdetermined, ou recusa nomeada (`failure`/`reason`) quando a avaliação não fecha ou a dependência nas constantes é não-linear.
+ */
+SYMMATH_API FixConstantsResult fix_constants(const Expression& general_solution,
+                                              const Expression& variable,
+                                              const std::vector<OdeInitialValue>& conditions);
 
 }  // namespace symmath

@@ -158,6 +158,7 @@ const DesignatorExpect kDesignators[] = {
     {"divergence", 1}, {"curl", 1}, {"scalar_curl", 1},
     {"classify_critical_point", 1}, {"parity", 1},
     {"classify_continuity_at", 1}, {"D", 1}, {"dsolve", 1}, {"solve", 2},
+    {"fix", 1},
 };
 
 void guard_designators_match_expected() {
@@ -331,6 +332,85 @@ void pin_algebra_family() {
   HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, sin_pi_argv, 1, &td) == SYM_OP_OK);
   printf("numv(sin(pi)) qualifier=[%s] text=[%s]\n", td.qualifier, td.text);
   HT_CHECK(std::strstr(td.text, "0.000000") != nullptr);
+}
+
+/* ---- pins de fix (fix_constants post-hoc): dsolve(eq,y) + fix(_, ...) ----
+ * Determined cos(x) de y''+y=0 com y(0)=1, y'(0)=0; 3*x+2 de y''=0 com
+ * y(0)=2, y'(0)=3; forma explícita com variável; subdeterminado e inconsistente
+ * são recusas nomeadas (nunca palpite); C1^2 é não-linear, nunca dobrado. */
+void pin_fix_constants_family() {
+  /* rota CMD: fix(cos(x)*C1+sin(x)*C2, 0, 1, 0) -> cos(x), sem constante restante */
+  {
+    sm_result cmd{};
+    const char* argv[4] = {"cos(x)*C1+sin(x)*C2", "0", "1", "0"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 4, &cmd) == SYM_OP_OK);
+    printf("CMD fix cos = [%s] qual=[%s]\n", cmd.text, cmd.qualifier);
+    HT_CHECK(std::strcmp(cmd.qualifier, "determined") == 0);
+    HT_CHECK(std::strstr(cmd.text, "cos") != nullptr);
+    HT_CHECK(std::strstr(cmd.text, "C1") == nullptr && std::strstr(cmd.text, "C2") == nullptr);
+  }
+  /* forma de variável explícita: mesmo resultado */
+  {
+    sm_result cmd{};
+    const char* argv[5] = {"cos(x)*C1+sin(x)*C2", "x", "0", "1", "0"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 5, &cmd) == SYM_OP_OK);
+    HT_CHECK(std::strstr(cmd.text, "cos") != nullptr);
+    HT_CHECK(std::strstr(cmd.text, "C1") == nullptr);
+  }
+  /* família digitada, variável inferida: C1*x+C2 com y(0)=2, y'(0)=3 -> 3*x+2 */
+  {
+    sm_result ev{};
+    HT_CHECK(invoke_eval("fix(C1*x+C2,0,2,3)", &ev));
+    printf("fix C1*x+C2 = [%s]\n", ev.text);
+    HT_CHECK(std::strstr(ev.text, "x") != nullptr);
+    HT_CHECK(std::strstr(ev.text, "C1") == nullptr && std::strstr(ev.text, "C2") == nullptr);
+    HT_CHECK(std::strstr(ev.text, "3") != nullptr && std::strstr(ev.text, "2") != nullptr);
+  }
+  /* aninhado (forma-expressão): diff(fix(...), x) -> -sin(x) */
+  {
+    sm_result ev{};
+    HT_CHECK(invoke_eval("diff(fix(cos(x)*C1+sin(x)*C2,0,1,0),x)", &ev));
+    printf("diff(fix(...),x) = [%s]\n", ev.text);
+    HT_CHECK(std::strstr(ev.text, "sin") != nullptr);
+    HT_CHECK(std::strstr(ev.text, "C1") == nullptr && std::strstr(ev.text, "C2") == nullptr);
+  }
+  /* subdeterminado: só y(0) para duas constantes — recusa nomeada, nos dois canais */
+  {
+    sm_result cmd{};
+    std::memset(&cmd, 0, sizeof(cmd));
+    const char* argv[3] = {"cos(x)*C1+sin(x)*C2", "0", "1"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 3, &cmd) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK(std::strcmp(cmd.qualifier, "fix_underdetermined") == 0);
+    sm_result ev{};
+    std::memset(&ev, 0, sizeof(ev));
+    const char* ev_argv[1] = {"fix(cos(x)*C1+sin(x)*C2,0,1)"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_EVAL, ev_argv, 1, &ev) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(ev.qualifier, "fix_underdetermined") == 0);
+  }
+  /* inconsistente: y(0)=1 e y'(0)=5 para exp(-x)*C1 (C1=1 e C1=-5) */
+  {
+    sm_result cmd{};
+    std::memset(&cmd, 0, sizeof(cmd));
+    const char* argv[4] = {"exp(-x)*C1", "0", "1", "5"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 4, &cmd) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK(std::strcmp(cmd.qualifier, "fix_inconsistent") == 0);
+  }
+  /* não-linear: C1^2 -> recusa nomeada, nunca um palpite */
+  {
+    sm_result cmd{};
+    std::memset(&cmd, 0, sizeof(cmd));
+    const char* argv[4] = {"C1^2*sin(x)+C2*cos(x)", "0", "1", "0"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 4, &cmd) == SYM_OP_NOT_SUPPORTED);
+    HT_CHECK(std::strcmp(cmd.qualifier, "fix_nonlinear_constant") == 0);
+  }
+  /* aridade: fix com 2 argumentos é recusa nomeada */
+  {
+    sm_result cmd{};
+    std::memset(&cmd, 0, sizeof(cmd));
+    const char* argv[2] = {"cos(x)*C1", "0"};
+    HT_CHECK(g_engine.invoke(g_engine.user, SYM_OP_FIX, argv, 2, &cmd) == SYM_OP_INVALID_ARG);
+    HT_CHECK(std::strcmp(cmd.qualifier, "fix_arity") == 0);
+  }
 }
 
 /* ---- pins da família NUMÉRICA (fase 3): ilha numérica dentro de expressão ---- */
@@ -869,6 +949,7 @@ int main() {
   HT_RUN(pin_owner_solve_value_pipeline);
   HT_RUN(pin_owner_solve_value_bordas);
   HT_RUN(pin_declared_registry_interleaved);
+  HT_RUN(pin_fix_constants_family);
   HT_RUN(pin_deriv_computed_mode_restored);
   HT_RUN(pin_named_refusal_channel);
   return HT_SUMMARY();

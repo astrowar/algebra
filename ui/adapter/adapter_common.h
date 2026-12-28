@@ -224,6 +224,15 @@ bool formal_differentiation_extend(const Expression& e, long long extra,
                                    const Expression& variable, Expression* out);
 bool deq_parse_relation(const char* text, Expression* lhs, Expression* rhs,
                         bool* parsed_as_expression);
+/* [FIX] fix(family[, x], x0, y0[, y'(x0)]) sobre Expressões já convertidas:
+ * resolve a aridade (variável explícita vs inferida da família) e chama
+ * symmath::fix_constants; parse falho => false + refusal (qualifier nomeado),
+ * resultado sempre em *result (veredicto/falha viajam nele). */
+bool fix_resolve_expressions(const std::vector<Expression>& args, FixConstantsResult* result,
+                             const char** refusal);
+const char* fix_refusal_literal(const FixConstantsResult& result);
+sm_status fix_publish(const FixConstantsResult& result, sm_result* out, bool* too_big);
+sm_status op_fix(const char* const* argv, int argc, sm_result* out);
 sm_status deq_equation_route(const char* const* argv, int argc, sm_result* out);
 struct DeqClassOutcome {
   bool shape_ok = false;

@@ -7,6 +7,7 @@
 #include "harness.hpp"
 
 #include <symmath/core/expression.hpp>
+#include <symmath/core/failure_matrix.hpp>  // [C-G01 KKT] canal tipado KktVerdict na norma (sem literal)
 #include <symmath/numeric/integrate.hpp>
 #include <symmath/numeric/optimize.hpp>
 #include <symmath/numeric/result.hpp>
@@ -346,38 +347,125 @@ void scenario_otimizacao_restrita() {
         "[C-G01] min x²+y² s.t. x+y==1: valor 1/2");
   // [C-G01 KKT] Certificado exato: em (1/2,1/2), grad f=(1,1) e g=1-(x+y)
   // (forma <=0) tem grad (-1,-1); mu=1 fecha grad f + mu*grad g == 0.
-  check(fronteira.kkt.has_value() && fronteira.kkt->active_constraint_indices ==
-                                                std::vector<std::size_t>{0} &&
+  check(fronteira.kkt.has_value() && fronteira.kkt->verdict == KktVerdict::Unique &&
+            fronteira.kkt->determined &&
+            std::string(kkt_verdict_name(fronteira.kkt->verdict)) == "unique" &&
+            fronteira.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
             fronteira.kkt->multipliers == std::vector<Rational>{Rational(1)} &&
             fronteira.kkt->stationarity_residual.size() == 2 &&
             std::all_of(fronteira.kkt->stationarity_residual.begin(),
                         fronteira.kkt->stationarity_residual.end(),
                         [](Rational r) { return r.is_zero(); }),
-        "[C-G01 KKT] min x²+y² s.t. x+y>=1: certificado mu=1, resíduo zero exato");
+        "[C-G01 KKT] min x²+y² s.t. x+y>=1: certificado mu=1, resíduo zero exato (verdict Unique)");
   // Igualdade: g=x+y-1, grad (1,1) => mu=-1 (sinal livre para igualdade).
-  check(igualdade.kkt.has_value() &&
+  check(igualdade.kkt.has_value() && igualdade.kkt->verdict == KktVerdict::Unique &&
+            igualdade.kkt->determined &&
+            std::string(kkt_verdict_name(igualdade.kkt->verdict)) == "unique" &&
             igualdade.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
             igualdade.kkt->multipliers == std::vector<Rational>{Rational(-1)} &&
             std::all_of(igualdade.kkt->stationarity_residual.begin(),
                         igualdade.kkt->stationarity_residual.end(),
                         [](Rational r) { return r.is_zero(); }),
-        "[C-G01 KKT] min x²+y² s.t. x+y==1: certificado mu=-1 (sinal livre), resíduo zero");
+        "[C-G01 KKT] min x²+y² s.t. x+y==1: certificado mu=-1 (sinal livre), resíduo zero (verdict Unique)");
   // Interior: ótimo x=0 com x>=-1 inativo => grad f == 0 exato, sem
   // multiplicadores; certificado com conjunto ativo vazio é legítimo.
   const OptimizationResult interior = n_minimize(make_pow(x, number(2)), {x},
                                                  {cond_geq(x, number(-1))});
   check(interior.status == NumericStatus::Converged && interior.kkt.has_value() &&
+            interior.kkt->verdict == KktVerdict::Unique && interior.kkt->determined &&
             interior.kkt->active_constraint_indices.empty() &&
             interior.kkt->multipliers.empty() &&
             interior.kkt->stationarity_residual == std::vector<Rational>{Rational(0)},
-        "[C-G01 KKT] min x² s.t. x>=-1 (interior): certificado ativo vazio, grad f == 0");
+        "[C-G01 KKT] min x² s.t. x>=-1 (interior): certificado ativo vazio, grad f == 0 (verdict Unique)");
+  // Veredito KKT (C-G01 estendido): nomes estáveis de todos os valores e do
+  // valor fora de faixa, como nas demais tabelas *_name() da casa.
+  check(std::string(kkt_verdict_name(KktVerdict::Unique)) == "unique" &&
+            std::string(kkt_verdict_name(KktVerdict::NonUnique)) == "non-unique" &&
+            std::string(kkt_verdict_name(KktVerdict::Inconsistent)) == "inconsistent" &&
+            std::string(kkt_verdict_name(static_cast<KktVerdict>(99))) == "?",
+        "[C-G01 KKT] kkt_verdict_name: unique / non-unique / inconsistent / ? fora de faixa");
   // Multiplicadores NÃO únicos: restrição duplicada ativa (gradientes
-  // idênticos, posto 1 < 2 colunas) => sem solução única, sem certificado.
+  // idênticos, posto 1 < 2 colunas) => sistema singular CONSISTENTE.
+  // Veredito nomeado NonUnique com determined=true (o ponto é estacionário),
+  // mas multipliers VAZIOS: multiplicador não único jamais é publicado.
   const OptimizationResult duplicada =
       n_minimize(obj, {x, y}, {cond_geq(make_add({x, y}), number(1)),
                                 cond_geq(make_add({x, y}), number(1))});
-  check(duplicada.status == NumericStatus::Converged && !duplicada.kkt.has_value(),
-        "[C-G01 KKT] restrição duplicada: multiplicadores não únicos => kkt nullopt");
+  check(duplicada.status == NumericStatus::Converged && duplicada.failure == FailureKind::None &&
+            duplicada.reason == nullptr && duplicada.kkt.has_value() &&
+            duplicada.kkt->verdict == KktVerdict::NonUnique && duplicada.kkt->determined &&
+            std::string(kkt_verdict_name(duplicada.kkt->verdict)) == "non-unique" &&
+            duplicada.kkt->active_constraint_indices == std::vector<std::size_t>({0, 1}) &&
+            duplicada.kkt->multipliers.empty() && duplicada.kkt->stationarity_residual.empty(),
+        "[C-G01 KKT] restrição duplicada: verdict NonUnique, determined, sem multiplicadores");
+  // Canal TIPADO na failure_matrix (regra 4): o veredito KKT não inventa
+  // literal em `reason` — existe UMA linha Numeric/None com reason==nullptr
+  // cujo produtor nomeia KktVerdict/kkt_verdict_name().
+  {
+    std::size_t typed_kkt_rows = 0;
+    for_each_failure_matrix_entry([&typed_kkt_rows](const FailureMatrixEntry& entry) {
+      if (entry.family == FailureFamily::Numeric && entry.kind == FailureKind::None &&
+          entry.reason == nullptr && entry.producer != nullptr &&
+          std::string(entry.producer).find("KktVerdict") != std::string::npos)
+        ++typed_kkt_rows;
+    });
+    check(typed_kkt_rows == 1,
+          "[C-G01 KKT] failure_matrix registra o canal tipado KktVerdict (sem literal novo)");
+  }
+  // Verificação INDEPENDENTE do sistema (no teste, aritmética exata): em (1/2,1/2) o
+  // ponto é ótimo — x²+y² >= (x+y)²/2 >= 1/2 para todo viável, com igualdade
+  // só em (1/2,1/2) — e a matriz de multiplicadores [[-1,-1],[-1,-1]] (linhas
+  // x,y; colunas das duas cópias de g=1-(x+y)) é singular (det = 0, posto 1
+  // < 2 colunas) mas CONSISTENTE: mu=(1,0) e mu=(0,1) são soluções distintas
+  // de A*mu = -grad f = (-1,-1). Logo não-unicidade é fato, não suposição.
+  {
+    // Entradas inteiras (-1): aritmética em long long é exata e independente
+    // da implementação sob teste (sem canon_rat_* nem operator* de Rational).
+    const std::vector<std::vector<long long>> matrix{{-1, -1}, {-1, -1}};
+    const long long det = matrix[0][0] * matrix[1][1] - matrix[0][1] * matrix[1][0];
+    const auto apply = [&matrix](const std::vector<long long>& mu) {
+      std::vector<long long> out;
+      for (const auto& row : matrix) {
+        long long acc = 0;
+        for (std::size_t c = 0; c < row.size(); ++c) acc += row[c] * mu[c];
+        out.push_back(acc);
+      }
+      return out;
+    };
+    const std::vector<long long> rhs{-1, -1};  // -grad f em (1/2,1/2)
+    check(det == 0 && matrix[0] == matrix[1],
+          "[C-G01 KKT] duplicada: matriz de multiplicadores singular (det=0, linhas idênticas)");
+    check(apply({1, 0}) == rhs && apply({0, 1}) == rhs,
+          "[C-G01 KKT] duplicada: sistema consistente, mu=(1,0) e mu=(0,1) distintos dão o mesmo rhs");
+    if (duplicada.point.size() == 2) {
+      const double xv = NumericValue(duplicada.point[0].re.value).to_double().value_or(-1.0);
+      const double yv = NumericValue(duplicada.point[1].re.value).to_double().value_or(-1.0);
+      check(std::fabs(xv - 0.5) <= 1e-6 && std::fabs(yv - 0.5) <= 1e-6 &&
+                std::fabs(NumericValue(duplicada.value.value).to_double().value_or(-1.0) - 0.5) <= 1e-6,
+            "[C-G01 KKT] duplicada: ponto publicado é o ótimo (1/2,1/2), valor 1/2");
+    }
+  }
+  // INCONSISTENTE: min x² s.t. (x-1)² <= 0. O conjunto viável é o singleton
+  // {1} (logo o ponto é trivialmente ótimo e o conjunto ativo é "viável" em
+  // 1), mas grad g = 2(x-1) = 0 em x=1 enquanto grad f = 2: o sistema
+  // 0*mu = -2 não tem solução em Q. Veredito Inconsistent, determined=false,
+  // sem multiplicadores nem resíduo.
+  const OptimizationResult degenerada =
+      n_minimize(make_pow(x, number(2)), {x},
+                  {cond_leq(make_pow(make_add({x, number(-1)}), number(2)), number(0))});
+  check(degenerada.status == NumericStatus::Converged && degenerada.failure == FailureKind::None &&
+            degenerada.reason == nullptr && degenerada.kkt.has_value() &&
+            degenerada.kkt->verdict == KktVerdict::Inconsistent && !degenerada.kkt->determined &&
+            std::string(kkt_verdict_name(degenerada.kkt->verdict)) == "inconsistent" &&
+            degenerada.kkt->active_constraint_indices == std::vector<std::size_t>{0} &&
+            degenerada.kkt->multipliers.empty() && degenerada.kkt->stationarity_residual.empty(),
+        "[C-G01 KKT] min x² s.t. (x-1)²<=0: verdict Inconsistent, sem multiplicadores");
+  if (degenerada.point.size() == 1) {
+    const double xv = NumericValue(degenerada.point[0].re.value).to_double().value_or(-1.0);
+    check(std::fabs(xv - 1.0) <= 1e-6 &&
+              std::fabs(NumericValue(degenerada.value.value).to_double().value_or(-1.0) - 1.0) <= 1e-6,
+          "[C-G01 KKT] degenerada: ponto publicado é o único viável x=1, valor 1");
+  }
   // Fronteira não-diádica x>=1/3: o ponto publicado é diádico, nunca 1/3
   // exato, logo a restrição não é ativa exata => sem certificado fabricado.
   const OptimizationResult nao_diadica = n_minimize(make_pow(x, number(2)), {x},

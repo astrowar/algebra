@@ -16,7 +16,9 @@
 // exatamente em Q no ponto publicado; o conjunto ativo é g == 0 exato na forma g <= 0 e os
 // multiplicadores são resolvidos por Gauss–Jordan exato sobre Q, publicados (com resíduo de
 // estacionariedade, vetor zero) só se a solução for ÚNICA e respeitar mu >= 0 nas desigualdades.
-// Qualquer falha de exatidão/unicidade/sinal => kkt nullopt: nenhum certificado fabricado.
+// Singular-consistente publica verdict NonUnique (determined=true, sem multiplicadores) e
+// inconsistente publica verdict Inconsistent (determined=false, sem multiplicadores); falha de
+// exatidão/sinal => kkt nullopt: nenhum certificado fabricado.
 #include "symmath/numeric/optimize.hpp"
 #include "symmath/calculus/differentiate.hpp"  // gradientes do certificado KKT (fatia exata)
 #include "calculus/calc_detail.hpp"             // calc_detail::fold_exact (avaliação exata em Q)
@@ -39,6 +41,15 @@ const char* optimization_scope_name(OptimizationScope scope) {
   switch (scope) {
     case OptimizationScope::Local: return "local";
     case OptimizationScope::GlobalAttempt: return "global-attempt";
+  }
+  return "?";
+}
+
+const char* kkt_verdict_name(KktVerdict verdict) {
+  switch (verdict) {
+    case KktVerdict::Unique: return "unique";
+    case KktVerdict::NonUnique: return "non-unique";
+    case KktVerdict::Inconsistent: return "inconsistent";
   }
   return "?";
 }
@@ -435,13 +446,31 @@ std::optional<LeForm> constraint_le_form(const Expression& constraint) {
   }
 }
 
-// Gauss–Jordan exato sobre Q: A (rows x cols) * mu = rhs, só com solução
-// ÚNICA (posto == cols). Subdeterminado (posto < cols) ou inconsistente =>
-// nullopt; a consistência final é conferida pelo chamador via resíduo.
-std::optional<std::vector<Rational>> solve_unique_exact(
-    std::vector<std::vector<Rational>> matrix, std::vector<Rational> rhs) {
+// Classificação do sistema linear de multiplicadores (Gauss–Jordan exato
+// sobre Q): A (rows x cols) * mu = rhs. Única = posto == cols; Não única =
+// consistente com posto < cols (núcleo não trivial: mu existe, não é único);
+// Inconsistente = linha toda zero em A com rhs != 0 após a eliminação (rhs
+// fora do espaço-coluna). A solução só é devolvida no caso único; o chamador
+// ainda reconfere o resíduo de estacionariedade antes de publicar.
+enum class ExactLinearOutcome { Unique, NonUnique, Inconsistent };
+
+struct ExactLinearSolution {
+  ExactLinearOutcome outcome = ExactLinearOutcome::Inconsistent;
+  std::optional<std::vector<Rational>> multipliers;  // presente só quando Unique
+};
+
+ExactLinearSolution solve_exact_system(std::vector<std::vector<Rational>> matrix,
+                                       std::vector<Rational> rhs) {
+  ExactLinearSolution result;
   const std::size_t rows = matrix.size();
   const std::size_t cols = rows == 0 ? 0 : matrix[0].size();
+  if (cols == 0) {  // sistema vazio (não chamado com conjunto ativo vazio): 0 == rhs?
+    for (const Rational& value : rhs)
+      if (!value.is_zero()) return result;  // Inconsistent
+    result.outcome = ExactLinearOutcome::Unique;
+    result.multipliers = std::vector<Rational>{};
+    return result;
+  }
   std::vector<std::size_t> pivot_row_of_col(cols, rows);
   std::size_t pivot_row = 0;
   for (std::size_t col = 0; col < cols && pivot_row < rows; ++col) {
@@ -466,10 +495,21 @@ std::optional<std::vector<Rational>> solve_unique_exact(
     pivot_row_of_col[col] = pivot_row;
     ++pivot_row;
   }
-  if (pivot_row != cols) return std::nullopt;
+  for (std::size_t r = 0; r < rows; ++r) {
+    bool all_zero = true;
+    for (std::size_t c = 0; c < cols; ++c)
+      if (!matrix[r][c].is_zero()) { all_zero = false; break; }
+    if (all_zero && !rhs[r].is_zero()) return result;  // Inconsistent
+  }
+  if (pivot_row < cols) {  // consistente, posto < cols: núcleo não trivial
+    result.outcome = ExactLinearOutcome::NonUnique;
+    return result;
+  }
   std::vector<Rational> solution(cols);
   for (std::size_t col = 0; col < cols; ++col) solution[col] = rhs[pivot_row_of_col[col]];
-  return solution;
+  result.outcome = ExactLinearOutcome::Unique;
+  result.multipliers = std::move(solution);
+  return result;
 }
 
 std::optional<KktCertificate> compute_kkt_certificate(
@@ -498,8 +538,13 @@ std::optional<KktCertificate> compute_kkt_certificate(
   KktCertificate cert;
   cert.active_constraint_indices = active_indices;
   if (active_indices.empty()) {
+    // Sem ativo: o sistema de multiplicadores é vazio — estacionariedade é
+    // grad f == 0 exato. grad f != 0 não é veredito de multiplicadores
+    // (não há sistema a classificar): ausência honesta, como antes.
     for (const Rational& component : *grad_f)
       if (!component.is_zero()) return std::nullopt;
+    cert.verdict = KktVerdict::Unique;
+    cert.determined = true;
     cert.stationarity_residual = *grad_f;
     return cert;
   }
@@ -510,8 +555,23 @@ std::optional<KktCertificate> compute_kkt_certificate(
     for (std::size_t c = 0; c < active_gradients.size(); ++c)
       matrix[r].push_back(active_gradients[c][r]);
   }
-  const auto multipliers = solve_unique_exact(matrix, rhs);
-  if (!multipliers) return std::nullopt;
+  const ExactLinearSolution solved = solve_exact_system(matrix, rhs);
+  if (solved.outcome == ExactLinearOutcome::NonUnique) {
+    // Singular mas consistente: o ponto é estacionário (determined = true),
+    // mas mu não é único — NUNCA publicar multiplicador não único.
+    cert.verdict = KktVerdict::NonUnique;
+    cert.determined = true;
+    return cert;
+  }
+  if (solved.outcome == ExactLinearOutcome::Inconsistent) {
+    // Nenhum mu em Q fecha a estacionariedade: veredito nomeado, sem
+    // multiplicadores nem resíduo fabricado.
+    cert.verdict = KktVerdict::Inconsistent;
+    cert.determined = false;
+    return cert;
+  }
+  const auto& multipliers = solved.multipliers;
+  if (!multipliers) return std::nullopt;  // defesa: Unique sempre traz solução
   for (std::size_t c = 0; c < multipliers->size(); ++c)
     if (!active_is_equality[c] && (*multipliers)[c].sign() < 0) return std::nullopt;
   std::vector<Rational> residual = *grad_f;
@@ -520,7 +580,16 @@ std::optional<KktCertificate> compute_kkt_certificate(
       residual[r] = canon_rat_add(
           residual[r], canon_rat_mul((*multipliers)[c], active_gradients[c][r]));
   for (const Rational& component : residual)
-    if (!component.is_zero()) return std::nullopt;
+    if (!component.is_zero()) {
+      // Resíduo recomputado não zero com solução "única" só pode ser
+      // inconsistência residual (ex.: linha extra contraditória): veredito
+      // nomeado, não nullopt genérico.
+      cert.verdict = KktVerdict::Inconsistent;
+      cert.determined = false;
+      return cert;
+    }
+  cert.verdict = KktVerdict::Unique;
+  cert.determined = true;
   cert.multipliers = *multipliers;
   cert.stationarity_residual = residual;
   return cert;

@@ -119,6 +119,11 @@ typedef enum {
    * prováveis o nó Sum/Product é PRESERVADO, nunca expandido. Append-only. */
   SYM_OP_SUM,           /* sum(termo,idx,inf,sup)   — Somatório simbólico */
   SYM_OP_PRODUCT,       /* product(fator,idx,inf,sup) — Produtório simbólico */
+  /* [FIX-CONSTANTS] Fixação POST-HOC das constantes de uma família já calculada
+   * (symmath::fix_constants): fix(family, x0, y0[, y'(x0)]) e a forma explícita
+   * fix(family, x, x0, y0[, y'(x0)]), a contraparte de dsolve(eq,y) + fix(_,...).
+   * Append-only antes do marcafim: nenhum código existente foi renumerado. */
+  SYM_OP_FIX,           /* fix(family[, x], x0, y0[, y'(x0)])  fixação de constantes */
   SYM_OP_COUNT          /* marcafim (nao usar como operacao) */
 } sm_op;
 

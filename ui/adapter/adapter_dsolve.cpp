@@ -1279,3 +1279,170 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   return deq_publish(outcome.result, out, &too_big);
 }
 
+/* ===== fix: fixação POST-HOC das constantes (symmath::fix_constants) =====
+ * Gramática (espelho das aridades IVP de dsolve):
+ *   fix(expr, x0, y0) / fix(expr, x0, y0, y'(x0))      variável INFERIDA da família
+ *   fix(expr, x, x0, y0) / fix(expr, x, x0, y0, y'(x0)) variável EXPLÍCITA
+ * Aridade 4 é disambiguada pelo 2º argumento: Symbol NU marca variável explícita
+ * (mesma convenção de deq_equation_route); não-Symbol marca x0 + derivada inicial.
+ * `expr` pode ser `_` (a sessão expande o texto do último resultado de dsolve) ou
+ * uma família digitada (`cos(x)*C1 + sin(x)*C2`). */
+static bool fix_digits_only_text(const std::string& text) {
+  if (text.empty()) return false;
+  for (const char c : text)
+    if (c < '0' || c > '9') return false;
+  return true;
+}
+
+static bool fix_is_constant_expr(const Expression& e) {
+  if (e.is_null() ||
+      (e.type() != identity_of(AtomicNodeType::Symbol) &&
+       e.type() != identity_of(AtomicNodeType::Constant)))
+    return false;
+  const auto id = e.try_symbol_identity();
+  if (!id || id->empty()) return false;
+  const std::string text(id->data(), id->length());
+  if (text.size() > 2u && text.substr(0, 2) == "C#") return fix_digits_only_text(text.substr(2));
+  if (text.size() > 1u && text[0] == 'C') return fix_digits_only_text(text.substr(1));
+  return false;
+}
+
+static bool fix_infer_variable(const Expression& family, Expression* out, const char** refusal) {
+  std::vector<Expression> free_symbols;
+  collect_free_symbols(family, free_symbols);
+  std::vector<Expression> remaining;
+  for (const Expression& s : free_symbols)
+    if (!fix_is_constant_expr(s)) remaining.push_back(s);
+  if (remaining.empty()) {   /* família só em constantes: derivada nula em qualquer x */
+    *out = symbol("x");
+    return true;
+  }
+  if (remaining.size() == 1u) {
+    *out = remaining[0];
+    return true;
+  }
+  *refusal = "fix_variable_ambiguous";
+  return false;
+}
+
+bool fix_resolve_expressions(const std::vector<Expression>& args, FixConstantsResult* result,
+                             const char** refusal) {
+  if (args.size() < 3u || args.size() > 5u) {
+    *refusal = "fix_arity";
+    return false;
+  }
+  const Expression family = args[0];
+  if (family.is_null()) {
+    *refusal = "fix_expression_null";
+    return false;
+  }
+  Expression variable;
+  Expression x0, y0, dy0;
+  bool has_dy = false;
+  const bool explicit_var =
+      args.size() == 5u || (args.size() == 4u && args[1].type() == identity_of(AtomicNodeType::Symbol));
+  if (explicit_var) {
+    if (args[1].type() != identity_of(AtomicNodeType::Symbol)) {
+      *refusal = "fix_variable_not_symbol";
+      return false;
+    }
+    variable = args[1];
+    x0 = args[2]; y0 = args[3];
+    if (args.size() == 5u) { dy0 = args[4]; has_dy = true; }
+  } else {
+    if (!fix_infer_variable(family, &variable, refusal)) return false;
+    x0 = args[1]; y0 = args[2];
+    if (args.size() == 4u) { dy0 = args[3]; has_dy = true; }
+  }
+  if (x0.is_null() || y0.is_null() || (has_dy && dy0.is_null())) {
+    *refusal = "fix_condition_null";
+    return false;
+  }
+  std::vector<OdeInitialValue> conditions;
+  conditions.push_back(OdeInitialValue{0, x0, y0});
+  if (has_dy) conditions.push_back(OdeInitialValue{1, x0, dy0});
+  *result = fix_constants(family, variable, conditions);
+  return true;
+}
+
+const char* fix_refusal_literal(const FixConstantsResult& result) {
+  if (result.failure != FailureKind::None) {
+    if (result.reason != nullptr) {
+      if (std::string(result.reason) == "nonlinear_constant") return "fix_nonlinear_constant";
+      if (std::string(result.reason) == "zero_pow_zero") return "fix_zero_pow_zero";
+      if (std::string(result.reason) == "derivative_absent") return "fix_derivative_absent";
+      if (std::string(result.reason) == "evaluation_absent") return "fix_evaluation_absent";
+      if (std::string(result.reason) == "non_rational_coefficient") return "fix_non_rational_coefficient";
+      if (std::string(result.reason) == "condition_contains_constant")
+        return "fix_condition_contains_constant";
+      if (std::string(result.reason) == "condition_undecided") return "fix_condition_undecided";
+      if (std::string(result.reason) == "substitution_absent") return "fix_substitution_absent";
+    }
+    switch (result.failure) {
+      case FailureKind::InvalidArgument: return "fix_invalid_argument";
+      case FailureKind::NotSupported: return "fix_not_supported";
+      case FailureKind::ResourceLimit: return "fix_resource_limit";
+      default: return failure_kind_name(result.failure);
+    }
+  }
+  if (result.verdict == FixConstantsVerdict::Inconsistent) return "fix_inconsistent";
+  if (result.verdict == FixConstantsVerdict::Underdetermined) return "fix_underdetermined";
+  return "fix_no_solution";
+}
+
+sm_status fix_publish(const FixConstantsResult& result, sm_result* out, bool* too_big) {
+  if (result.failure != FailureKind::None) {
+    copy_capped(fix_refusal_literal(result), out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return map_failure(result.failure);
+  }
+  if (result.verdict == FixConstantsVerdict::Inconsistent) {
+    copy_capped("fix_inconsistent", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_NOT_SUPPORTED;
+  }
+  if (result.verdict != FixConstantsVerdict::Determined || result.solution.is_null()) {
+    copy_capped("fix_underdetermined", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_NOT_SUPPORTED;
+  }
+  copy_capped(fix_constants_verdict_name(result.verdict), out->qualifier,
+              sizeof(out->qualifier), NULL_BOOL());
+  out->n_entries = 1;
+  out->exact = true;
+  /* Apresentação idêntica à de dsolve: poda de parcelas nulas (identidade) + C#k -> Ck na borda. */
+  const Expression cleaned = deq_drop_zero_terms(result.solution);
+  if (!expr_to_text(cleaned, out, too_big)) {
+    if (!expr_to_text(result.solution, out, too_big)) return SYM_OP_RESOURCE_LIMIT;
+  }
+  {
+    char* scan = out->text;
+    while ((scan = strstr(scan, "C#")) != nullptr) {
+      memmove(scan + 1, scan + 2, strlen(scan + 2) + 1);
+      scan += 1;
+    }
+  }
+  return SYM_OP_OK;
+}
+
+sm_status op_fix(const char* const* argv, int argc, sm_result* out) {
+  if (argc < 3 || argc > 5 || argv == nullptr) {
+    if (out != nullptr) copy_capped("fix_arity", out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  std::vector<Expression> args;
+  for (int index = 0; index < argc; index++) {
+    Expression parsed;
+    sm_err_cat cat = SYM_ERR_NONE;
+    if (!text_to_expr(argv[index], &parsed, &cat) || parsed.is_null())
+      return SYM_OP_INVALID_ARG;
+    args.push_back(parsed);
+  }
+  FixConstantsResult result;
+  const char* refusal = nullptr;
+  if (!fix_resolve_expressions(args, &result, &refusal)) {
+    copy_capped(refusal != nullptr ? refusal : "fix_arity", out->qualifier,
+                sizeof(out->qualifier), NULL_BOOL());
+    return SYM_OP_INVALID_ARG;
+  }
+  bool too_big = false;
+  return fix_publish(result, out, &too_big);
+}
+

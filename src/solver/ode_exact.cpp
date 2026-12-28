@@ -3817,4 +3817,315 @@ SymbolicIvResult ode_solve_ivp(const OdeSpec& spec,
   return ode_solve_ivp_impl(spec, conditions);
 }
 
+// ===== fix_constants (post-hoc) =====
+namespace {
+
+bool fix_digits_only(const std::string_view text) {
+  if (text.empty()) return false;
+  for (const char c : text)
+    if (c < '0' || c > '9') return false;
+  return true;
+}
+
+// Constante arbitrária da casa: Symbol gerado `C#k` (ode_solve_exact) ou
+// Symbol/nó `constant` digitado `C<k>` (apresentação do REPL / constant("C1")).
+bool fix_is_constant_atom(const Expression& e) {
+  if (e.is_null() ||
+      (e.type() != identity_of(AtomicNodeType::Symbol) &&
+       e.type() != identity_of(AtomicNodeType::Constant)))
+    return false;
+  const auto id = e.try_symbol_identity();
+  if (!id || id->empty()) return false;
+  const std::string_view text = std::string_view(id->data(), id->length());
+  if (text.size() > 2u && text.substr(0, 2) == "C#") return fix_digits_only(text.substr(2));
+  if (text.size() > 1u && text[0] == 'C') return fix_digits_only(text.substr(1));
+  return false;
+}
+
+void fix_collect_constants(const Expression& e, std::vector<Expression>& out) {
+  if (e.is_null()) return;
+  if (fix_is_constant_atom(e)) {
+    for (const Expression& seen : out)
+      if (seen == e) return;
+    out.push_back(e);
+    return;
+  }
+  for (const Expression& child : e.args()) fix_collect_constants(child, out);
+}
+
+bool fix_is_unknown(const Expression& e, const std::vector<Expression>& unknowns) {
+  for (const Expression& u : unknowns)
+    if (e == u) return true;
+  return false;
+}
+
+bool fix_contains_unknown(const Expression& e, const std::vector<Expression>& unknowns) {
+  if (e.is_null()) return false;
+  if (fix_is_unknown(e, unknowns)) return true;
+  for (const Expression& child : e.args())
+    if (fix_contains_unknown(child, unknowns)) return true;
+  return false;
+}
+
+// Linearidade EXATA nas constantes: grau <= 1, coeficientes livres delas.
+// Add distribui; Mul admite no máximo um fator que as contém (e esse fator
+// linear — (C1+C2)*x é linear, C1*C2 e C1^2 não são); Pow só com expoente
+// racional 1 sobre a base; qualquer função (sin(C1), exp(C1)) ou nó
+// estrutural com constante é dependência não-linear — nunca um palpite.
+bool fix_is_linear_in_unknowns(const Expression& e,
+                               const std::vector<Expression>& unknowns) {
+  if (e.is_null()) return false;
+  if (fix_is_unknown(e, unknowns)) return true;
+  if (!fix_contains_unknown(e, unknowns)) return true;
+  if (is_kind(e.type(), AlgebraicNodeType::Add)) {
+    for (const Expression& child : e.args())
+      if (!fix_is_linear_in_unknowns(child, unknowns)) return false;
+    return true;
+  }
+  if (is_kind(e.type(), AlgebraicNodeType::Mul)) {
+    const std::vector<Expression> parts = e.args();  /* cópia própria: índice, não ponteiro */
+    unsigned containing = 0;
+    std::size_t containing_index = 0;
+    for (std::size_t k = 0; k < parts.size(); ++k) {
+      if (fix_contains_unknown(parts[k], unknowns)) {
+        ++containing;
+        containing_index = k;
+      }
+    }
+    return containing <= 1u &&
+           (containing == 0u || fix_is_linear_in_unknowns(parts[containing_index], unknowns));
+  }
+  if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
+    const std::vector<Expression> parts = e.args();
+    if (parts.size() != 2u) return false;
+    if (fix_contains_unknown(parts[1], unknowns)) return false;
+    if (fix_contains_unknown(parts[0], unknowns)) {
+      const auto exp = parts[1].try_rational();
+      return exp && exp->is_integer() && *exp == Rational{1} &&
+             fix_is_linear_in_unknowns(parts[0], unknowns);
+    }
+    return true;
+  }
+  return false;  // Fn / Derivative / List / Relation / demais: constante dentro => não-linear
+}
+
+// DEC-13: Pow(0, 0) literal (base e expoente racionais zero) — recusado em toda parte.
+bool fix_contains_zero_pow_zero(const Expression& e) {
+  if (e.is_null()) return false;
+  if (is_kind(e.type(), AlgebraicNodeType::Pow)) {
+    const std::vector<Expression> parts = e.args();
+    if (parts.size() == 2u) {
+      const auto base = parts[0].try_rational();
+      const auto exp = parts[1].try_rational();
+      if (base && exp && base->is_zero() && exp->is_zero()) return true;
+    }
+  }
+  for (const Expression& child : e.args())
+    if (fix_contains_zero_pow_zero(child)) return true;
+  return false;
+}
+
+bool fix_contains_constant_atom(const Expression& e) {
+  if (e.is_null()) return false;
+  if (fix_is_constant_atom(e)) return true;
+  for (const Expression& child : e.args())
+    if (fix_contains_constant_atom(child)) return true;
+  return false;
+}
+
+// Equações D^ordem(família)(ponto) − valor = 0, espelho de
+// initial_value_equations sobre a família já calculada (sem OdeSpec).
+bool fix_initial_value_equations(const Expression& family,
+                                 const std::vector<OdeInitialValue>& conditions,
+                                 const Expression& variable,
+                                 const std::vector<Expression>& unknowns,
+                                 std::vector<Expression>* equations,
+                                 const char** reason, FailureKind* failure) {
+  for (const OdeInitialValue& condition : conditions) {
+    if (condition.order < 0 || condition.point.is_null() || condition.value.is_null()) {
+      *failure = FailureKind::InvalidArgument;
+      *reason = nullptr;
+      return false;
+    }
+    const Expression derived = nth_derivative(family, variable, condition.order);
+    if (derived.is_null()) {
+      *failure = FailureKind::NotSupported;
+      *reason = "derivative_absent";
+      return false;
+    }
+    const Expression evaluated = substitute(derived, {{variable, condition.point}});
+    if (evaluated.is_null()) {
+      *failure = FailureKind::NotSupported;
+      *reason = "evaluation_absent";
+      return false;
+    }
+    const Expression folded = fold_rational_constants(full_simplify(evaluated));
+    if (folded.is_null()) {
+      *failure = FailureKind::NotSupported;
+      *reason = "evaluation_absent";
+      return false;
+    }
+    if (fix_contains_zero_pow_zero(folded)) {
+      *failure = FailureKind::NotSupported;
+      *reason = "zero_pow_zero";   // DEC-13: nunca dobrar 0^0
+      return false;
+    }
+    if (!unknowns.empty() && !fix_is_linear_in_unknowns(folded, unknowns)) {
+      *failure = FailureKind::NotSupported;
+      *reason = "nonlinear_constant";   // ex. C1^2 / C1*C2 / sin(C1): recusa, não chute
+      return false;
+    }
+    const Expression simplified = full_simplify(folded);
+    equations->push_back(cond_equal(simplified.is_null() ? folded : simplified, condition.value));
+  }
+  return true;
+}
+
+}  // namespace
+
+const char* fix_constants_verdict_name(FixConstantsVerdict verdict) {
+  switch (verdict) {
+    case FixConstantsVerdict::Determined: return "determined";
+    case FixConstantsVerdict::Inconsistent: return "inconsistent";
+    case FixConstantsVerdict::Underdetermined: return "underdetermined";
+  }
+  return "?";
+}
+
+FixConstantsResult fix_constants(const Expression& general_solution,
+                                  const Expression& variable,
+                                  const std::vector<OdeInitialValue>& conditions) {
+  FixConstantsResult result;
+  result.general = general_solution;
+  auto refuse = [&](FailureKind f, const char* reason) -> FixConstantsResult {
+    result.failure = f;
+    result.reason = reason;
+    return result;
+  };
+  if (general_solution.is_null() || variable.is_null() ||
+      variable.type() != identity_of(AtomicNodeType::Symbol))
+    return refuse(FailureKind::InvalidArgument, nullptr);
+  if (conditions.empty()) return refuse(FailureKind::InvalidArgument, nullptr);
+  for (const OdeInitialValue& condition : conditions) {
+    if (condition.order < 0 || condition.point.is_null() || condition.value.is_null())
+      return refuse(FailureKind::InvalidArgument, nullptr);
+    if (fix_contains_constant_atom(condition.point) ||
+        fix_contains_constant_atom(condition.value))
+      return refuse(FailureKind::InvalidArgument, "condition_contains_constant");
+  }
+  std::vector<Expression> raw_unknowns;
+  fix_collect_constants(general_solution, raw_unknowns);
+  // Nó `constant("C<k>")` -> Symbol do mesmo identificador, para que o
+  // extrator linear (coefficient_arrays, Symbols-only) veja as incógnitas;
+  // `general` publicado segue a entrada recebida, intacta.
+  Expression family = general_solution;
+  bool any_constant_node = false;
+  for (const Expression& u : raw_unknowns)
+    if (u.type() == identity_of(AtomicNodeType::Constant)) any_constant_node = true;
+  if (any_constant_node) {
+    std::vector<Replacement> mapping;
+    for (const Expression& u : raw_unknowns)
+      if (u.type() == identity_of(AtomicNodeType::Constant)) {
+        const auto id = u.try_symbol_identity();
+        if (id) mapping.push_back({u, symbol(*id)});
+      }
+    const Expression normalized = substitute(general_solution, mapping);
+    if (!normalized.is_null()) family = normalized;
+  }
+  std::vector<Expression> unknowns;
+  fix_collect_constants(family, unknowns);
+  result.constants.reserve(unknowns.size());
+  for (const Expression& u : unknowns) {
+    const auto id = u.try_symbol_identity();
+    if (id) result.constants.push_back(*id);
+  }
+  // Pré-cheque sobre a forma simplificada: dependência não-linear mascarada
+  // pelo ponto de avaliação (ex. C1^2 * x em x=0) segue recusa nomeada.
+  {
+    const Expression simplified = full_simplify(family);
+    if (!simplified.is_null()) {
+      if (fix_contains_zero_pow_zero(simplified))
+        return refuse(FailureKind::NotSupported, "zero_pow_zero");
+      if (!unknowns.empty() && !fix_is_linear_in_unknowns(simplified, unknowns))
+        return refuse(FailureKind::NotSupported, "nonlinear_constant");
+    }
+  }
+  const char* reason = nullptr;
+  FailureKind failure = FailureKind::None;
+  std::vector<Expression> equations;
+  if (!fix_initial_value_equations(family, conditions, variable, unknowns, &equations,
+                                   &reason, &failure))
+    return refuse(failure, reason);
+  if (unknowns.empty()) {
+    // Sem constantes livres: as condições decidem a família como está (provado em Q).
+    bool any_proved_false = false;
+    bool undecided = false;
+    for (const Expression& equation : equations) {
+      const std::vector<Expression> sides = equation.args();
+      if (sides.size() != 2u) { undecided = true; continue; }
+      const Expression diff = full_simplify(make_add({sides[0], make_mul({number(-1), sides[1]})}));
+      const auto rat = diff.is_null() ? std::nullopt : diff.try_rational();
+      if (rat && rat->is_zero()) continue;
+      if (rat) { any_proved_false = true; continue; }
+      undecided = true;
+    }
+    if (any_proved_false) {
+      result.verdict = FixConstantsVerdict::Inconsistent;
+      return result;
+    }
+    if (undecided) return refuse(FailureKind::NotSupported, "condition_undecided");
+    result.solution = family;
+    result.verdict = FixConstantsVerdict::Determined;
+    return result;
+  }
+  const LinearSystem system = coefficient_arrays(equations, unknowns);
+  if (system.failure != FailureKind::None)
+    return refuse(system.failure, "non_rational_coefficient");
+  // Sistema AMPLIADO [A|b] via RREF exata (mesmo mecanismo de ode_solve_ivp:
+  // cobre sobredeterminado e subdeterminado sem quadratura fingida).
+  std::vector<std::vector<Expression>> augmented_rows;
+  for (long long row = 0; row < system.a.rows(); ++row) {
+    std::vector<Expression> augmented_line(system.a.rows_data()[static_cast<std::size_t>(row)]);
+    augmented_line.push_back(system.b[static_cast<std::size_t>(row)]);
+    augmented_rows.push_back(augmented_line);
+  }
+  const RowReduceResult reduced = row_reduce(value_of(Matrix::from_rows(augmented_rows)));
+  if (reduced.failure != FailureKind::None) return refuse(reduced.failure, nullptr);
+  const long long columns = reduced.rref.cols();
+  for (long long row = 0; row < reduced.rref.rows(); ++row) {
+    bool coefficients_zero = true;
+    for (long long column = 1; column < columns; ++column)
+      if (!expr_equal(value_of(reduced.rref.at(row + 1, column)), number(0))) coefficients_zero = false;
+    if (coefficients_zero && !expr_equal(value_of(reduced.rref.at(row + 1, columns)), number(0))) {
+      result.verdict = FixConstantsVerdict::Inconsistent;   // FATO PROVADO: 0 = não-zero na RREF
+      result.remaining_constants = result.constants;
+      return result;
+    }
+  }
+  if (static_cast<long long>(reduced.pivot_columns.size()) != static_cast<long long>(unknowns.size())) {
+    std::vector<char> is_pivot(unknowns.size(), 0);
+    for (const long long column : reduced.pivot_columns)
+      if (column - 1 >= 0 && column - 1 < static_cast<long long>(unknowns.size()))
+        is_pivot[static_cast<std::size_t>(column - 1)] = 1;
+    for (std::size_t k = 0; k < unknowns.size(); ++k)
+      if (!is_pivot[k]) {
+        const auto id = unknowns[k].try_symbol_identity();
+        if (id) result.remaining_constants.push_back(*id);
+      }
+    result.verdict = FixConstantsVerdict::Underdetermined;   // `general` íntegro, nada fingido
+    return result;
+  }
+  std::vector<Replacement> replacements;
+  for (std::size_t index = 0; index < reduced.pivot_columns.size(); ++index) {
+    const long long column = reduced.pivot_columns[index] - 1;   // pivôs são 1-based
+    if (column < 0 || column >= static_cast<long long>(unknowns.size())) continue;
+    replacements.push_back({unknowns[static_cast<std::size_t>(column)],
+                            value_of(reduced.rref.at(static_cast<long long>(index) + 1, columns))});
+  }
+  result.solution = substitute(family, replacements);
+  if (result.solution.is_null()) return refuse(FailureKind::NotSupported, "substitution_absent");
+  result.verdict = FixConstantsVerdict::Determined;
+  return result;
+}
+
 }  // namespace symmath

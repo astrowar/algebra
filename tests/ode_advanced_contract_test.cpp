@@ -692,6 +692,145 @@ void test_bdf2_blowup_recusa_nomeada() {
   }
 }
 
+// --- GRUPO 10: BVP de segunda ordem por shooting (L-ODE-NUM/BVP) ---------------------------
+// pi digitalizado a 15 casas: o erro ~2.4e-16 faz cos(b) diferir de -1 por ~3e-32, muito
+// abaixo do erro de RK4 em qualquer grade pinada aqui.
+const Rational GT_PI(3141592653589793LL, 1000000000000000LL);
+Expression pi_expr() { return rational(3141592653589793LL, 1000000000000000LL); }
+OdeSystem second_order_bvp_system(const Expression& rhs, const Expression& left_anchor,
+                                  const Expression& right_anchor, const Expression& left_value,
+                                  const Expression& right_value) {
+  const Expression y = symbol("y");
+  OdeSystem system;
+  system.equations = {cond_equal(derivative_term(y, {2}), rhs)};
+  system.conditions = {
+      cond_equal(custom_function(y.symbol_identity(), {left_anchor}), left_value),
+      cond_equal(custom_function(y.symbol_identity(), {right_anchor}), right_value)};
+  system.unknowns = {y};
+  system.variable = X();
+  return system;
+}
+Rational bvp_value(const OdeSystem& system, const OdeRange& range, long long denom,
+                   long long component, const Rational& point) {
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, denom);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            !out.branches.empty(),
+        "BVP shooting converge e publica uma branch");
+  if (out.branches.empty()) return Rational(0);
+  return value_of(interpolate(out.branches.front(), component, point)).value;
+}
+void test_bvp_cos_tolerancia_decresce_com_h() {
+  const Expression y = symbol("y");
+  const OdeSystem system = second_order_bvp_system(
+      mul({number(-1), custom_function(y.symbol_identity(), {X()})}), number(0), pi_expr(),
+      number(1), number(-1));
+  const OdeRange range{number(0), pi_expr()};
+  const long long denoms[] = {16, 32, 64, 128};
+  const Rational tolerances[] = {Rational(1, 1000000), Rational(1, 10000000),
+                                 Rational(1, 100000000), Rational(1, 1000000000)};
+  Rational previous;
+  bool first = true;
+  for (std::size_t i = 0; i < 4; ++i) {
+    const Rational error = absolute_rational_diff(
+        bvp_value(system, range, denoms[i], 0, Rational(1)), GT_COS_1);
+    check(error > Rational(0), "BVP shooting nao e exato em y''=-y: erro estritamente positivo");
+    check(error < tolerances[i], "erro do BVP em cos(1) dentro da tolerancia decrescente com h");
+    if (!first) check(error < previous, "erro do BVP em cos(1) diminui ao halvar h");
+    previous = error;
+    first = false;
+  }
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, 32);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+  check(out.failure == FailureKind::None && out.status == NumericStatus::Converged &&
+            out.reached == GT_PI && !out.branches.empty() &&
+            out.branches.front().values.size() == 2,
+        "BVP shooting em cos: atinge b = pi digitalizado com componentes [y, v]");
+  if (!out.branches.empty()) {
+    check(absolute_rational_diff(
+              value_of(interpolate(out.branches.front(), 1, Rational(0))).value, Rational(0)) <
+              Rational(1, 100),
+          "inclinação inicial encontrada é ~0 (cos t tem y'(0)=0)");
+    check(absolute_rational_diff(
+              value_of(interpolate(out.branches.front(), 0, GT_PI)).value, Rational(-1)) <
+              Rational(1, 100000),
+          "borda direita y(b) fecha em -1 dentro da tolerância de shooting");
+  }
+}
+void test_bvp_linear_solucao_t() {
+  const OdeSystem system =
+      second_order_bvp_system(number(0), number(0), number(1), number(0), number(1));
+  const OdeRange range{number(0), number(1)};
+  for (const long long denom : {4LL, 8LL, 16LL}) {
+    check(absolute_rational_diff(bvp_value(system, range, denom, 0, Rational(1, 2)),
+                                 Rational(1, 2)) < Rational(1, 1000000),
+          "BVP em y''=0: y(1/2) dentro de 1e-6 de 1/2");
+    check(absolute_rational_diff(bvp_value(system, range, denom, 0, Rational(1)), Rational(1)) <
+              Rational(1, 1000000),
+          "BVP em y''=0: y(1) fecha em 1 dentro de 1e-6");
+    check(absolute_rational_diff(bvp_value(system, range, denom, 1, Rational(0)), Rational(1)) <
+              Rational(1, 1000),
+          "BVP em y''=0: inclinação inicial encontrada é ~1");
+  }
+}
+void test_bvp_y2_recusa_nomeada() {
+  const Expression y = symbol("y");
+  const OdeSystem system = second_order_bvp_system(
+      mul({custom_function(y.symbol_identity(), {X()}),
+           custom_function(y.symbol_identity(), {X()})}),
+      number(0), number(2), number(1), number(-1));
+  const OdeRange range{number(0), number(2)};
+  SecondOrderBvpOptions options;
+  options.starting_step = Rational(1, 10);
+  const OdeSolution out = n_ode_solve_bvp(system, range, options);
+  check(!out.converged() && out.status == NumericStatus::NotConverged &&
+            out.failure == FailureKind::ResourceLimit,
+        "BVP em y''=y^2 com borda incompatível recusa: NotConverged/ResourceLimit");
+  check(out.branches.empty() && out.reached == Rational(0),
+        "BVP recusado não publica trajetória parcial: branches vazio e reached == a");
+  SecondOrderBvpOptions bracketed;
+  bracketed.starting_step = Rational(1, 10);
+  bracketed.slope_bracket_lo = 0.0;
+  bracketed.slope_bracket_hi = 1.0;
+  const OdeSolution dentro = n_ode_solve_bvp(system, range, bracketed);
+  check(!dentro.converged() && dentro.failure == FailureKind::ResourceLimit &&
+            dentro.branches.empty(),
+        "bracket explícito [0,1] sem troca de sinal também recusa sem publicar branch");
+}
+void test_bvp_entrada_invalida() {
+  const Expression y = symbol("y");
+  OdeSystem primeira_ordem;
+  primeira_ordem.equations = {cond_equal(
+      derivative_term(y, {1}),
+      mul({number(-1), custom_function(y.symbol_identity(), {X()})}))};
+  primeira_ordem.conditions = {cond_equal(custom_function(y.symbol_identity(), {number(0)}), number(1)),
+                               cond_equal(custom_function(y.symbol_identity(), {number(1)}), number(0))};
+  primeira_ordem.unknowns = {y};
+  primeira_ordem.variable = X();
+  check(n_ode_solve_bvp(primeira_ordem, OdeRange{number(0), number(1)}).failure ==
+            FailureKind::InvalidArgument,
+        "equação de primeira ordem => InvalidArgument (recorte é segunda ordem)");
+  const OdeSystem linear =
+      second_order_bvp_system(number(0), number(0), number(1), number(0), number(1));
+  OdeSystem so_esquerda = linear;
+  so_esquerda.conditions.pop_back();
+  check(n_ode_solve_bvp(so_esquerda, OdeRange{number(0), number(1)}).failure ==
+            FailureKind::InvalidArgument,
+        "uma única condição de contorno => InvalidArgument (Dirichlet exige as duas bordas)");
+  const OdeSystem com_derivada = second_order_bvp_system(
+      derivative_term(y, {1}), number(0), number(1), number(0), number(1));
+  check(n_ode_solve_bvp(com_derivada, OdeRange{number(0), number(1)}).failure ==
+            FailureKind::InvalidArgument,
+        "RHS com derivada de y => InvalidArgument (y'' = f(t, y) só)");
+  SecondOrderBvpOptions bracket_incompleto;
+  bracket_incompleto.slope_bracket_lo = -1.0;
+  check(n_ode_solve_bvp(linear, OdeRange{number(0), number(1)}, bracket_incompleto).failure ==
+            FailureKind::InvalidArgument,
+        "bracket com só uma ponta => InvalidArgument");
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -722,6 +861,10 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("bdf2_segunda_ordem_ao_halvar_h", test_bdf2_segunda_ordem_ao_halvar_h);
   scenario("bdf2_oscilador_2d", test_bdf2_oscilador_2d);
   scenario("bdf2_blowup_recusa_nomeada", test_bdf2_blowup_recusa_nomeada);
+  scenario("bvp_cos_tolerancia_decresce_com_h", test_bvp_cos_tolerancia_decresce_com_h);
+  scenario("bvp_linear_solucao_t", test_bvp_linear_solucao_t);
+  scenario("bvp_y2_recusa_nomeada", test_bvp_y2_recusa_nomeada);
+  scenario("bvp_entrada_invalida", test_bvp_entrada_invalida);
   return report("contrato da face avancada de EDO valido");
 }
 

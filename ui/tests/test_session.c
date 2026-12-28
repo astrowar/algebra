@@ -435,8 +435,8 @@ static void test_banner(void) {
    * ATUALIZADO (golden defasado, classe C de docs/gaps.md): o catalogo
    * cresceu de 86 para 123 funcs com as ondas de faces (eigen/LP, EDO
    * especiais, etc.) e para 124 com a face seguinte; o numero e lido de
-   * sm_catalog_fn_count(). */
-  HT_CHECK(strstr(buf, "124 funcs") != NULL);
+   * sm_catalog_fn_count(). Com 'fix' (fix_constants post-hoc): 124->125. */
+  HT_CHECK(strstr(buf, "125 funcs") != NULL);
   HT_CHECK(strstr(buf, "3 consts") != NULL);
   HT_CHECK(strstr(buf, ":help") != NULL);
   /* overflow devolve apresentacao vazia, nunca truncamento/lixo */

@@ -519,6 +519,8 @@ bool run_session_cmd(sm_session* s, const char* line) {
                "  edo:        dsolve(D(y,x,2)+y==0, y)    ou por classe: direct f,n |\n"
                "              linear p,q | constcoef [p0..],q | exact M,N | homog F(v) |\n"
                "              bernoulli P,Q,n   (classe fora do vocabulario: recusa lista)\n"
+               "              fix(family, x0, y0[, y'(x0)]) fixa as constantes apos dsolve;\n"
+               "              fix(family, x, x0, y0[, y'(x0)]) forma com variavel explicita\n"
                "  avaliacao:  eval(e); linha isolada tambem avalia; \n"
                "lhs == rhs decide equivalencia\n"
                "funcoes: sin cos tan exp log gamma abs arcsin arccos arctan ln sinh cosh tanh "

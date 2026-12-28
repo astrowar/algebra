@@ -820,6 +820,24 @@ static bool op_dsolve(const std::string& name, const sm_parse_ctx& pc,
     return conv_refuse("dsolve_requires_relation_or_class");
 }
 
+static bool op_fix(const std::string& name, const sm_parse_ctx& pc,
+                    const sm_node& nd, const std::vector<Expression>& args,
+                    Expression* out) {
+    /* [FIX-EXPR] FORMA-EXPRESSÃO de fix (paridade CMD≡expressão, como `dsolve`):
+     * a família fixada é uma Expression, para compor com diff/simplify/etc. A
+     * aridade/variável é resolvida por fix_resolve_expressions (mesma face do
+     * CMD); veredicto não-determinado é recusa nomeada, nunca lista parcial. */
+    FixConstantsResult result;
+    const char* refusal = nullptr;
+    if (!fix_resolve_expressions(args, &result, &refusal))
+      return conv_refuse(refusal != nullptr ? refusal : "fix_arity");
+    if (result.failure != FailureKind::None || result.verdict != FixConstantsVerdict::Determined ||
+        result.solution.is_null())
+      return conv_refuse(fix_refusal_literal(result));
+    *out = result.solution;
+    return true;
+}
+
 static bool op_at(const std::string& name, const sm_parse_ctx& pc,
                     const sm_node& nd, const std::vector<Expression>& args,
                     Expression* out) {
@@ -2149,6 +2167,7 @@ static const struct { const char* name; ExprOpHandler handler; } kExprOpHandlers
   {"abs_c", op_abs_c},
   {"solve", op_solve},
   {"dsolve", op_dsolve},
+  {"fix", op_fix},
   {"at", op_at},
   {"simplify", op_simplify},
   {"factor", op_simplify},
