@@ -384,10 +384,12 @@ SYMMATH_API SimplifiedConditions simplify_conditions(const Assumptions& conditio
 // propriedade NAO vale; Unknown = nao provado (nunca significa negativo). O motor
 // cobre literais, potencias (x^2 nao-negativo; positivo sse base nao-nula provada),
 // somas/produtos por intervalos racionais (sin/cos em [-1,1], exp/cosh > 0,
-// sin^2+cos^2 = 1, quadratica de discriminante < 0), Abs e consulta de
-// `Assumptions`. Convenção: intervalos de sin/cos e potencias pares sao os do
-// ramo real (o dominio das primitivas de `integrate`); fora dessas provas
-// devolve Unknown — nunca palpite.
+// sin^2+cos^2 = 1, quadratica de discriminante < 0), Abs, predicados
+// `nonnegative`/`negative` de `Assumptions` (NonNegative/NonPositive, e intervalo
+// lo=0 para simbolos nonnegative) e certificados SOS (Add de quadrados de
+// polinomios, escalados por racionais >= 0; x^2-y^2 nao e SOS). Convenção:
+// intervalos de sin/cos e potencias pares sao os do ramo real (o dominio das
+// primitivas de `integrate`); fora dessas provas devolve Unknown — nunca palpite.
 enum class TruthValue { False, True, Unknown };
 
 enum class Property { Positive, Negative, NonNegative, NonPositive, NonZero, Real, Integer, Defined };

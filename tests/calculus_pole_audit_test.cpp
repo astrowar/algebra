@@ -700,6 +700,72 @@ void test_dec_fut05_pv_order33_cap_127() {
         "[L-DEC-FUT-05 residual] tan^129 above cap 127 stays a named refusal");
 }
 
+// [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
+// EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
+// sin^p*cos^q lifting doubled the antiderivative size per step, so
+// sin^33*cos^-33 hit the work budget (~6 s, refused) instead of publishing.
+// The closed-form rewrite delegates to the single-face tan/cot machinery;
+// the published value must equal the tan^33 PV on the same interval, and
+// the analogue antiderivative for tan^3 is verified by differentiation.
+void test_dec_fut05_pv_sin_pow_cos_minus_pow() {
+  const IntegrationResult sin33_cos_m33 = definite_pv(
+      mul({pow(sin(X()), N(33)), pow(cos(X()), N(-33))}), N(0), rational(8, 5));
+  check(status_is(sin33_cos_m33, IntegrationStatus::PrincipalValueOnly) && sin33_cos_m33.resolved(),
+        "[L-DEC-FUT-05 explosive] sin^33*cos^-33 on [0,8/5] publishes PrincipalValueOnly "
+        "(closed form tan^33, not budget refusal)");
+  const IntegrationResult tan33 = definite_pv(pow(tan(X()), N(33)), N(0), rational(8, 5));
+  check(sin33_cos_m33.resolved() && tan33.resolved() && equivalent(sin33_cos_m33.value, tan33.value),
+        "[L-DEC-FUT-05 explosive] PV(sin^33*cos^-33) == PV(tan^33) on [0,8/5]");
+  check(sin33_cos_m33.resolved() &&
+            format(sin33_cos_m33.value).find("pow(tan(8/5),32)") != std::string::npos,
+        "[L-DEC-FUT-05 explosive] PV(sin^33*cos^-33) carries the tan^32(8/5)/32 leading term");
+  // Differentiation verification of the antiderivative shape (tan^3 analogue):
+  // d/du [tan^2(u)/2 + log|cos u|] = tan^3(u) = sin^3(u)*cos^-3(u).
+  const Expression tan3_antideriv = make_add(
+      {mul({rational(1, 2), pow(tan(X()), N(2))}),
+       make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(X())})})});
+  // d/du tan^2/2 = tan*sec^2 and d/du log|cos| = -tan; together tan*sec^2 - tan
+  // = tan^3 = sin^3*cos^-3 (sec^2-1 = tan^2), checked in the direct form
+  // differentiate produces (equivalent() does not prove sec^2-1 = tan^2).
+  check(equivalent(differentiate(tan3_antideriv, X()),
+                   make_add({make_mul({tan(X()), pow(cos(X()), N(-2))}),
+                             make_mul({N(-1), tan(X())})})),
+        "[L-DEC-FUT-05 explosive] d/dx [tan^2/2 + log|cos x|] = tan*sec^2 - tan "
+        "(verified by differentiation)");
+  // Mirror: cos^33*sin^-33 = cot^33 on the {k*pi} lattice.
+  const IntegrationResult cos33_sin_m33 = definite_pv(
+      mul({pow(cos(X()), N(33)), pow(sin(X()), N(-33))}), rational(1, 2), N(4));
+  const IntegrationResult cot33 = definite_pv(pow(tan(X()), N(-33)), rational(1, 2), N(4));
+  check(status_is(cos33_sin_m33, IntegrationStatus::PrincipalValueOnly) &&
+            cos33_sin_m33.resolved() && cot33.resolved() &&
+            equivalent(cos33_sin_m33.value, cot33.value),
+        "[L-DEC-FUT-05 explosive] cos^33*sin^-33 == PV(cot^33) on [1/2,4]");
+  // Affine argument: same collapse, scaled by 1/2 (argument 2x).
+  check(status_is(definite_pv(mul({pow(sin(mul({N(2), X()})), N(33)),
+                                   pow(cos(mul({N(2), X()})), N(-33))}),
+                              N(0), rational(4, 5)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 explosive] sin^33(2x)*cos^-33(2x) on [0,4/5] publishes (affine)");
+  // Refusals kept: >2 faces and non-affine arguments stay named refusals.
+  // Net exponents (33,-31): odd on the cos lattice, so the PV exists
+  // mathematically, but three faces stay outside the two-face slice.
+  const IntegrationResult three_faces = definite_pv(
+      mul({pow(sin(X()), N(33)), pow(cos(X()), N(-33)), pow(cos(X()), N(2))}), N(0), rational(8, 5));
+  check(three_faces.status == IntegrationStatus::Unevaluated &&
+            three_faces.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 explosive] three faces stay a named refusal");
+  const IntegrationResult non_affine = definite_pv(
+      mul({pow(sin(make_pow(X(), N(2))), N(33)), pow(cos(make_pow(X(), N(2))), N(-33))}),
+      N(0), rational(8, 5));
+  check(non_affine.status == IntegrationStatus::Unevaluated &&
+            non_affine.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 explosive] sin^33(x^2)*cos^-33(x^2): non-affine stays a named refusal");
+  // Default channel untouched: sin^33*cos^-33 without the flag stays PROVEN Divergent.
+  check(status_is(definite(mul({pow(sin(X()), N(33)), pow(cos(X()), N(-33))}), N(0), rational(8, 5)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 explosive] sin^33*cos^-33 without the flag stays PROVEN Divergent");
+}
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -1505,6 +1571,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_product_two_faces", test_dec_fut05_pv_product_two_faces);
   scenario("dec_fut05_pv_product_both_lattices", test_dec_fut05_pv_product_both_lattices);
   scenario("dec_fut05_pv_order33_cap_127", test_dec_fut05_pv_order33_cap_127);
+  scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

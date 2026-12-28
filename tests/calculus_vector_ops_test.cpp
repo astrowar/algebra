@@ -746,6 +746,120 @@ static int symmath_suite_calculus_vector_ops() {
   check(all_normed, "L-COV Lagrange Newton: literais novos estao na failure_matrix");
   });
 
+  scenario("l_cov_stokes_hemisferio", [] {
+  // Hemisferio R=1, F=(-y,x,0): curl=(0,0,2); superficie = circulacao = 2*pi.
+  const Expression x = X(), y = Y(), z = Z(), ph = symbol("phi"), th = Th(), s = Ss();
+  const Expression two_pi = make_mul({number(2), constant("pi")});
+  StokesTheoremHemisphereResult unit = stokes_theorem_hemisphere(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, number(1), ph, th, s);
+  check(unit.verified && equivalent(expand(unit.surface_integral), two_pi) &&
+            equivalent(expand(unit.circulation), two_pi),
+        "L-COV Stokes hemiesferio R=1 (-y,x,0): superficie=2pi e circulacao=2pi");
+  // R=2: ambas escalam com R^2 => 8*pi.
+  StokesTheoremHemisphereResult big = stokes_theorem_hemisphere(
+      list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z, number(2), ph, th, s);
+  check(big.verified && equivalent(expand(big.surface_integral), make_mul({number(8), constant("pi")})) &&
+            equivalent(expand(big.circulation), make_mul({number(8), constant("pi")})),
+        "L-COV Stokes hemiesferio R=2: superficie=8pi e circulacao=8pi (escala R^2)");
+  // Campo com circulacao nula nas duas rotas: F=(0,x^2,0), curl=(0,0,2x).
+  StokesTheoremHemisphereResult zero = stokes_theorem_hemisphere(
+      list(V3(number(0), make_pow(x, number(2)), number(0))), x, y, z, number(1), ph, th, s);
+  check(zero.verified && equivalent(expand(zero.surface_integral), number(0)) &&
+            equivalent(expand(zero.circulation), number(0)),
+        "L-COV Stokes hemiesferio (0,x^2,0): superficie=0 e circulacao=0 (cancelamento)");
+  check(lit_eq(stokes_theorem_hemisphere(list(V3(make_mul({number(-1), y}), x, number(0))), x, y, z,
+                                          number(0), ph, th, s).reason,
+               "stokes_theorem_hemisphere_radius_not_positive"),
+        "L-COV Stokes hemiesferio raio 0: stokes_theorem_hemisphere_radius_not_positive");
+  check(lit_eq(stokes_theorem_hemisphere(list({x, y}), x, y, z, number(1), ph, th, s).reason,
+               "stokes_theorem_hemisphere_needs_three_components"),
+        "L-COV Stokes hemiesferio campo de 2: stokes_theorem_hemisphere_needs_three_components");
+  const char* literals[] = {"stokes_theorem_hemisphere_variable_null",
+                            "stokes_theorem_hemisphere_radius_not_positive",
+                            "stokes_theorem_hemisphere_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Stokes hemiesferio: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_gauss_elipsoide", [] {
+  // Elipsoide a=1,b=2,c=3, F=(x,y,z): div=3, volume=fluxo=4*pi*a*b*c=24*pi.
+  const Expression x = X(), y = Y(), z = Z(), r = Rr(), ph = symbol("phi"), th = Th();
+  GaussTheoremEllipsoidResult unit = gauss_theorem_ellipsoid(
+      list(V3(x, y, z)), x, y, z, number(1), number(2), number(3), r, ph, th);
+  check(unit.verified && equivalent(expand(unit.divergence_value), number(3)) &&
+            equivalent(expand(unit.volume_integral), make_mul({number(24), constant("pi")})) &&
+            equivalent(expand(unit.flux), make_mul({number(24), constant("pi")})),
+        "L-COV Gauss elipsoide (1,2,3) (x,y,z): div=3, volume=24pi e fluxo=24pi");
+  // F=(x^2,y,z): div=2x+2; termo 2x cancela (cos(theta)), volume=fluxo=8/3*pi*a*b*c.
+  GaussTheoremEllipsoidResult mixed = gauss_theorem_ellipsoid(
+      list(V3(make_pow(x, number(2)), y, z)), x, y, z, number(1), number(1), number(2), r, ph, th);
+  check(mixed.verified && equivalent(expand(mixed.volume_integral), make_mul({rational(16, 3), constant("pi")})) &&
+            equivalent(expand(mixed.flux), make_mul({rational(16, 3), constant("pi")})),
+        "L-COV Gauss elipsoide (1,1,2) (x^2,y,z): volume=16pi/3 e fluxo=16pi/3");
+  check(lit_eq(gauss_theorem_ellipsoid(list(V3(x, y, z)), x, y, z, number(0), number(1), number(1), r, ph, th).reason,
+               "gauss_theorem_ellipsoid_radius_not_positive"),
+        "L-COV Gauss elipsoide semi-eixo 0: gauss_theorem_ellipsoid_radius_not_positive");
+  check(lit_eq(gauss_theorem_ellipsoid(list({x, y}), x, y, z, number(1), number(1), number(1), r, ph, th).reason,
+               "gauss_theorem_ellipsoid_needs_three_components"),
+        "L-COV Gauss elipsoide campo de 2: gauss_theorem_ellipsoid_needs_three_components");
+  const char* literals[] = {"gauss_theorem_ellipsoid_variable_null",
+                            "gauss_theorem_ellipsoid_radius_not_positive",
+                            "gauss_theorem_ellipsoid_needs_three_components"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Gauss elipsoide: literais novos estao na failure_matrix");
+  });
+
+  scenario("l_cov_lagrange_newton_n", [] {
+  // Maximizar x*y*z s.t. x+y+z=1: simetria => (1/3,1/3,1/3), lambda=1/9, valor 1/27.
+  const Expression x = X(), y = Y(), z = Z();
+  LagrangeNewtonNResult r = lagrange_multiplier_newton_n(
+      make_mul({x, y, z}), make_add({x, y, z}), number(1), {x, y, z},
+      Vector{number(1), number(1), number(1)}, number(0));
+  check(r.verified && r.point.size() == 3 && r.iterations >= 1 && r.iterations <= 50,
+        "L-COV Lagrange Newton n=3 x*y*z s.t. x+y+z=1: verificado em <=50 iteracoes");
+  bool point_ok = r.point.size() == 3;
+  for (const Expression& component : r.point) {
+    const auto value = component.try_numeric_payload();
+    point_ok = point_ok && value.has_value() && std::abs(*value - 1.0 / 3.0) <= 1e-6;
+  }
+  const auto resid = r.max_residual.try_numeric_payload();
+  const auto lam = r.multiplier.try_numeric_payload();
+  const auto obj = r.objective_value.try_numeric_payload();
+  check(point_ok && resid.has_value() && *resid <= 1e-9 && lam.has_value() &&
+            std::abs(*lam - 1.0 / 9.0) <= 1e-6 && obj.has_value() &&
+            std::abs(*obj - 1.0 / 27.0) <= 1e-6,
+        "L-COV Lagrange Newton n=3: ponto (1/3,1/3,1/3), lambda=1/9, valor 1/27, residuo <=1e-9");
+  // Minimizar x^2+y^2+z^2 s.t. x+y+z=1 a partir de (1,0,0): (1/3,1/3,1/3), lambda=2/3.
+  LagrangeNewtonNResult sumsq = lagrange_multiplier_newton_n(
+      make_add({make_pow(x, number(2)), make_pow(y, number(2)), make_pow(z, number(2))}),
+      make_add({x, y, z}), number(1), {x, y, z}, Vector{number(1), number(0), number(0)}, number(0));
+  bool sumsq_point_ok = sumsq.point.size() == 3;
+  for (const Expression& component : sumsq.point) {
+    const auto value = component.try_numeric_payload();
+    sumsq_point_ok = sumsq_point_ok && value.has_value() && std::abs(*value - 1.0 / 3.0) <= 1e-6;
+  }
+  const auto sumsq_lam = sumsq.multiplier.try_numeric_payload();
+  check(sumsq.verified && sumsq_point_ok && sumsq_lam.has_value() &&
+            std::abs(*sumsq_lam - 2.0 / 3.0) <= 1e-6,
+        "L-COV Lagrange Newton n=3 x^2+y^2+z^2: (1/3,1/3,1/3), lambda=2/3");
+  check(lit_eq(lagrange_multiplier_newton_n(make_mul({x, y, z}), make_add({x, y, z}), symbol("a"),
+                                            {x, y, z}, Vector{number(1), number(1), number(1)}, number(0)).reason,
+               "lagrange_multiplier_newton_n_constraint_value_not_rational"),
+        "L-COV Lagrange Newton n c simbolico: lagrange_multiplier_newton_n_constraint_value_not_rational");
+  check(lit_eq(lagrange_multiplier_newton_n(make_mul({x, y, z}), make_add({x, y, z}), number(1),
+                                            {x, y, x}, Vector{number(1), number(1), number(1)}, number(0)).reason,
+               "lagrange_multiplier_newton_n_needs_vars"),
+        "L-COV Lagrange Newton n variaveis repetidas: lagrange_multiplier_newton_n_needs_vars");
+  const char* literals[] = {"lagrange_multiplier_newton_n_needs_vars",
+                            "lagrange_multiplier_newton_n_constraint_value_not_rational",
+                            "lagrange_multiplier_newton_n_initial_point_not_rational"};
+  bool all_normed = true;
+  for (const char* lit : literals) all_normed = all_normed && failure_matrix_lookup(lit) != nullptr;
+  check(all_normed, "L-COV Lagrange Newton n: literais novos estao na failure_matrix");
+  });
+
   scenario("l_cov_integrate_iterated_with_change_of_variables", [] {
   // (u,v) = (x+y, x-y) no quadrado unitario: imagem inversa Phi=(u+v)/2,
   // (u-v)/2, |det J| = 1/2 (change_of_variables_2d, decidido em Q). A

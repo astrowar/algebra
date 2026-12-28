@@ -930,6 +930,72 @@ void test_decide_strict_inequality_system() {
         "L-INEQ sistema: átomo não-estrito => Undecided 'multi_inequality_non_strict_atom'");
 }
 
+// L-INEQ residual (SOS / prove wiring): nonnegative/negative predicates feed
+// prove(), squares and sums of squares are NonNegative, and sign_of delegates
+// to prove() where it decides. Non-SOS x^2-y^2 stays Undecided.
+void test_sos_and_prove_wiring() {
+  group("sos_and_prove_wiring");
+  const Expression x = X();
+  const Expression y = Y();
+  const Expression x2 = make_pow(x, N(2));
+  const Expression y2 = make_pow(y, N(2));
+  const Expression sum_sq = make_add({x2, y2});
+  const Expression sum_sq_plus1 = make_add({x2, y2, N(1)});
+  const Expression diff = make_add({x2, make_mul({N(-1), y2})});  // x^2 - y^2
+  check(prove(sum_sq, Property::NonNegative) == TruthValue::True,
+        "L-INEQ SOS: prove(x^2+y^2, NonNegative) == True sem hipoteses");
+  check(prove(sum_sq, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ SOS: prove(x^2+y^2, Positive) == Unknown sem nonzero (pode ser zero)");
+  check(prove(sum_sq_plus1, Property::Positive) == TruthValue::True,
+        "L-INEQ SOS: prove(x^2+y^2+1, Positive) == True (soma de quadrados + constante estrita)");
+  check(prove(make_pow(make_add({x, y}), N(2)), Property::NonNegative) == TruthValue::True,
+        "L-INEQ SOS: (x+y)^2 NonNegative (quadrado de polinomio)");
+  check(prove(make_pow(make_add({x, N(1)}), N(2)), Property::NonNegative) == TruthValue::True,
+        "L-INEQ SOS: (x+1)^2 NonNegative");
+  check(prove(diff, Property::NonNegative) == TruthValue::Unknown &&
+            prove(diff, Property::Positive) == TruthValue::Unknown,
+        "L-INEQ SOS: x^2-y^2 nao e SOS => Unknown (nem NonNegative nem Positive)");
+  check(decide_non_strict_inequality(N(0), sum_sq).verdict == RelationVerdict::True_,
+        "L-INEQ SOS: 0 <= x^2+y^2 True_ sem hipoteses");
+  check(decide_strict_inequality(N(0), sum_sq_plus1).verdict == RelationVerdict::True_,
+        "L-INEQ SOS: 0 < x^2+y^2+1 True_ sem hipoteses");
+  const NonStrictInequalityDecision non_sos = decide_non_strict_inequality(N(0), diff);
+  check(non_sos.verdict == RelationVerdict::Undecided &&
+            std::string(non_sos.reason) == "non_strict_sign_not_proved",
+        "L-INEQ SOS: 0 <= x^2-y^2 Undecided (nao-SOS)");
+  const StrictInequalityDecision non_sos_strict = decide_strict_inequality(N(0), diff);
+  check(non_sos_strict.verdict == RelationVerdict::Undecided &&
+            std::string(non_sos_strict.reason) == "strict_sign_not_proved",
+        "L-INEQ SOS: 0 < x^2-y^2 Undecided 'strict_sign_not_proved'");
+  // Predicados nonnegative/negative das Assumptions alimentam prove().
+  check(prove(x, Property::NonNegative, Assumptions{nonnegative(x)}) == TruthValue::True,
+        "L-INEQ prove: nonnegative(x) => NonNegative");
+  check(prove(x, Property::NonNegative, Assumptions{positive(x)}) == TruthValue::True,
+        "L-INEQ prove: positive(x) => NonNegative");
+  check(prove(x, Property::NonPositive, Assumptions{negative(x)}) == TruthValue::True,
+        "L-INEQ prove: negative(x) => NonPositive");
+  check(prove(x, Property::NonPositive, Assumptions{less(x, N(0))}) == TruthValue::True,
+        "L-INEQ prove: less(x,0) => NonPositive");
+  check(prove(make_add({x, y}), Property::NonNegative,
+              Assumptions{nonnegative(x), nonnegative(y)}) == TruthValue::True,
+        "L-INEQ prove: x+y NonNegative sob nonnegative(x), nonnegative(y)");
+  // sign_of delega a prove() onde decide; comportamento anterior preservado nos demais.
+  check(sign_of(make_add({x2, N(1)})) == Sign::Positive,
+        "L-INEQ sign_of: x^2+1 => Positive (via prove)");
+  check(sign_of(sum_sq) == Sign::NonNegative, "L-INEQ sign_of: x^2+y^2 => NonNegative");
+  check(sign_of(diff) == Sign::Unknown, "L-INEQ sign_of: x^2-y^2 => Unknown");
+  check(sign_of(x, Assumptions{nonnegative(x)}) == Sign::NonNegative,
+        "L-INEQ sign_of: nonnegative(x) => NonNegative");
+  check(sign_of(x, Assumptions{negative(x)}) == Sign::Negative,
+        "L-INEQ sign_of: negative(x) => Negative");
+  check(sign_of(make_add({x, y}), Assumptions{nonnegative(x), nonnegative(y)}) ==
+            Sign::NonNegative,
+        "L-INEQ sign_of: x+y sob nonnegative(x), nonnegative(y) => NonNegative");
+  check(sign_of(make_pow(N(0), N(0))) == Sign::Unknown,
+        "L-INEQ sign_of: 0^0 continua Unknown apos delegacao");
+  check(sign_of(N(0)) == Sign::Zero, "L-INEQ sign_of: 0 continua Zero apos delegacao");
+}
+
 static int symmath_suite_inequalities() {
   group("inequalities");
   test_relation_tabelas_fechadas();
@@ -959,6 +1025,7 @@ static int symmath_suite_inequalities() {
   test_decide_non_strict_inequality_by_intervals();
   test_decide_strict_inequality_by_pi_lattice();
   test_decide_strict_inequality_system();
+  test_sos_and_prove_wiring();
   return failures();
 }
 

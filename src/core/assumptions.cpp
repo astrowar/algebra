@@ -326,6 +326,9 @@ Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
     Interval iv;
     if (assumptions.has_positive(expr)) { iv.lo = Rational{0}; iv.lo_strict = true; }
     if (assumptions.has_negative(expr)) { iv.hi = Rational{0}; iv.hi_strict = true; }
+    // nonnegative(x) (direct, or via has_positive above) gives a non-strict lo=0;
+    // only fill it when no sharper bound is already present.
+    if (!iv.lo && assumptions.has_nonnegative(expr)) iv.lo = Rational{0};
     for (const auto& a : assumptions.items()) {
       if (a.lhs.is_null()) continue;
       if (!expr_equal(a.lhs, expr)) continue;
@@ -433,7 +436,12 @@ Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
     const auto e = ast_arg_at(expr, 1).try_rational();
     if (!e) return Interval{};
     const Interval base = interval_of(ast_arg_at(expr, 0), assumptions);
-    if (e->is_zero()) return Interval{Rational{1}, Rational{1}};
+    if (e->is_zero()) {
+      // 0^0 is undefined (DEC-13): a base proved exactly 0 gives no interval;
+      // any other base (symbol, unbounded interval) yields 1.
+      if (base.lo && base.hi && base.lo->is_zero() && base.hi->is_zero()) return Interval{};
+      return Interval{Rational{1}, Rational{1}};
+    }
     if (!e->is_integer() || !e->numerator().fits_long_long()) return Interval{};
     const long long n = e->numerator().to_long_long();
     if (n > 0) {
@@ -477,6 +485,72 @@ Interval interval_of(const Expression& expr, const Assumptions& assumptions) {
     }
   }
   return Interval{};
+}
+
+// --- SOS (sum of squares) certificate helpers [L-INEQ residual] ---------------------
+// A square term is: a Pow with a positive even integer exponent (any base,
+// including a polynomial base such as (x+y)^2), a Mul with a positive rational
+// coefficient whose non-rational factors pair up identically (x*x, (x+y)*(x+y),
+// 2*x^2), or a single square factor scaled by a positive rational. An SOS
+// expression is a rational constant >= 0, one square term, or an Add whose
+// every term is SOS. A negative coefficient or an unpaired factor refuses:
+// x^2-y^2 is NOT SOS (the -y^2 term is a negative square).
+bool is_square_term(const Expression& term) {
+  if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
+    const auto e = ast_arg_at(term, 1).try_rational();
+    if (e && e->is_integer() && e->numerator().fits_long_long()) {
+      const long long n = e->numerator().to_long_long();
+      return n > 0 && n % 2 == 0;
+    }
+    return false;
+  }
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+  std::vector<Expression> factors;
+  canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+  Rational coeff(1);
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational()) coeff = canon_rat_mul(coeff, *literal);
+    else rest.push_back(factor);
+  }
+  if (coeff.sign() <= 0 || rest.empty()) return false;
+  if (rest.size() == 1u) return is_square_term(rest.front());
+  // Remaining factors must pair up identically: each factor occurs an even
+  // number of times (x*x, (x+y)*(x+y), x*x*y*y).
+  std::vector<Expression> unmatched;
+  for (const Expression& factor : rest) {
+    bool paired = false;
+    for (std::size_t i = 0; i < unmatched.size(); ++i) {
+      if (expr_equal(unmatched[i], factor)) { unmatched.erase(unmatched.begin() + static_cast<long>(i)); paired = true; break; }
+    }
+    if (!paired) unmatched.push_back(factor);
+  }
+  return unmatched.empty();
+}
+
+bool is_sos_nonnegative(const Expression& expr) {
+  if (const auto literal = expr.try_rational()) return !literal->is_negative();
+  if (is_square_term(expr)) return true;
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
+    if (terms.empty()) return false;
+    for (const Expression& term : terms) if (!is_sos_nonnegative(term)) return false;
+    return true;
+  }
+  return false;
+}
+
+// NonPositive via declared predicates: negative(x) (kind or less(x,0)) implies
+// x <= 0, and less(x, c) with rational c <= 0 does too.
+bool has_nonpositive_assumption(const Expression& expr, const Assumptions& assumptions) {
+  if (assumptions.has_negative(expr)) return true;
+  for (const auto& a : assumptions.items()) {
+    if (a.kind != PredicateKind::Less || !expr_equal(a.lhs, expr)) continue;
+    const auto bound = a.rhs.try_rational();
+    if (bound && !rat_pos(*bound)) return true;
+  }
+  return false;
 }
 
 bool is_zero_proved(const Expression& expr, const Assumptions& assumptions) {
@@ -534,6 +608,16 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1 &&
           prove(ast_arg_at(expr, 0), Property::NonZero, assumptions) == TruthValue::True)
         return TruthValue::True;
+      // Sum: every term NonNegative and at least one term Positive. Covers
+      // SOS + strict term (x^2+y^2+1) via the termwise rules below.
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
+        bool all_nn = true; bool any_pos = false;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_nn; ++i) {
+          if (prove(ast_arg_at(expr, i), Property::NonNegative, assumptions) != TruthValue::True) { all_nn = false; break; }
+          if (prove(ast_arg_at(expr, i), Property::Positive, assumptions) == TruthValue::True) any_pos = true;
+        }
+        if (all_nn && any_pos) return TruthValue::True;
+      }
       // linear + sqrt(quad): quad - linear^2 constante > 0 => sqrt(quad) > |linear|.
       if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) == 2) {
         for (int order = 0; order < 2; ++order) {
@@ -558,6 +642,15 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
     }
     case Property::Negative: {
       if (assumptions.has_negative(expr)) return TruthValue::True;
+      // Sum: every term NonPositive and at least one term Negative (dual of Positive).
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
+        bool all_np = true; bool any_neg = false;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_np; ++i) {
+          if (prove(ast_arg_at(expr, i), Property::NonPositive, assumptions) != TruthValue::True) { all_np = false; break; }
+          if (prove(ast_arg_at(expr, i), Property::Negative, assumptions) == TruthValue::True) any_neg = true;
+        }
+        if (all_np && any_neg) return TruthValue::True;
+      }
       if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
         int negs = 0; bool rest_pos = ast_arg_count(expr) > 0;
         for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
@@ -573,6 +666,19 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       return TruthValue::Unknown;
     }
     case Property::NonNegative: {
+      // Declared predicates first: nonnegative(x) (and positive(x), which
+      // has_nonnegative already covers) prove NonNegative directly.
+      if (assumptions.has_nonnegative(expr)) return TruthValue::True;
+      // SOS certificate: squares of polynomials, scaled squares, and Add
+      // of such terms (x^2+y^2, (x+y)^2+1). x^2-y^2 is refused here.
+      if (is_sos_nonnegative(expr)) return TruthValue::True;
+      // Sum of NonNegative terms (generalises SOS to exp/abs/sin^2 terms).
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
+        bool all_nn = true;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_nn; ++i)
+          all_nn = prove(ast_arg_at(expr, i), Property::NonNegative, assumptions) == TruthValue::True;
+        if (all_nn) return TruthValue::True;
+      }
       if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
         bool all_nn = ast_arg_count(expr) > 0;
         for (std::size_t i = 0; i < ast_arg_count(expr) && all_nn; ++i)
@@ -591,6 +697,12 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
           const long long n = e->numerator().to_long_long();
           if (n > 0 && n % 2 == 0) return TruthValue::True;
         }
+        // Racional positivo p/q: p par => (x^(1/q))^2 >= 0; q == 2 => raiz
+        // principal (pow(x,1/2), pow(x,3/2), ...), ramo nao-negativo em R.
+        if (e && e->sign() > 0 && e->numerator().fits_long_long() && e->denominator().fits_long_long()) {
+          if (e->numerator().to_long_long() % 2 == 0) return TruthValue::True;
+          if (e->denominator().to_long_long() == 2) return TruthValue::True;
+        }
       }
       const Interval iv = interval_of(expr, assumptions);
       if (iv.lo && !rat_neg(*iv.lo)) return TruthValue::True;
@@ -598,6 +710,15 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
       return TruthValue::Unknown;
     }
     case Property::NonPositive: {
+      // Declared predicates: negative(x) / less(x, c<=0) prove NonPositive.
+      if (has_nonpositive_assumption(expr, assumptions)) return TruthValue::True;
+      // Sum of NonPositive terms (dual of NonNegative).
+      if (expr.type() == identity_of(AlgebraicNodeType::Add) && ast_arg_count(expr) > 0) {
+        bool all_np = true;
+        for (std::size_t i = 0; i < ast_arg_count(expr) && all_np; ++i)
+          all_np = prove(ast_arg_at(expr, i), Property::NonPositive, assumptions) == TruthValue::True;
+        if (all_np) return TruthValue::True;
+      }
       if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
         bool all_np = ast_arg_count(expr) > 0;
         for (std::size_t i = 0; i < ast_arg_count(expr) && all_np; ++i)
@@ -638,7 +759,7 @@ TruthValue prove(const Expression& expr, Property prop, const Assumptions& assum
     }
     case Property::Real: {
       if (assumptions.has_real(expr) || assumptions.has_integer(expr) || assumptions.has_positive(expr) ||
-          assumptions.has_negative(expr)) return TruthValue::True;
+          assumptions.has_negative(expr) || assumptions.has_nonnegative(expr)) return TruthValue::True;
       if (expr.type() == identity_of(AlgebraicNodeType::Add) || expr.type() == identity_of(AlgebraicNodeType::Mul)) {
         bool all = ast_arg_count(expr) > 0; bool any_false = false;
         for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {

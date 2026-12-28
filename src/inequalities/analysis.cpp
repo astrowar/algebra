@@ -812,6 +812,20 @@ bool sign_implies(Sign known, Sign wanted) {
 }
 
 Sign sign_of(const Expression& expression, const Assumptions& hypotheses) {
+  if (expression.is_null() || contains_complex(expression)) return Sign::Unknown;
+  // Delegate to prove() where it decides (conservative tri-state: only a
+  // True verdict is used, and Zero is checked first via both weak signs
+  // so 0 does not degrade to NonNegative). SOS / nonnegative / negative
+  // predicates that prove() handles land here; everything else falls
+  // through to classify(), preserving its current behaviour.
+  if (prove(expression, Property::NonNegative, hypotheses) == TruthValue::True &&
+      prove(expression, Property::NonPositive, hypotheses) == TruthValue::True)
+    return Sign::Zero;
+  if (prove(expression, Property::Positive, hypotheses) == TruthValue::True) return Sign::Positive;
+  if (prove(expression, Property::Negative, hypotheses) == TruthValue::True) return Sign::Negative;
+  if (prove(expression, Property::NonNegative, hypotheses) == TruthValue::True) return Sign::NonNegative;
+  if (prove(expression, Property::NonPositive, hypotheses) == TruthValue::True) return Sign::NonPositive;
+  if (prove(expression, Property::NonZero, hypotheses) == TruthValue::True) return Sign::NonZero;
   return classify(expression, hypotheses);
 }
 

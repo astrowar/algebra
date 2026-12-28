@@ -245,17 +245,23 @@ SYMMATH_API IntegrationResult integrate(const Expression& expression, const Expr
 // ===== Decisão de não-elementaridade (C-G02 residual, fatia contida Risch) =====
 // decide_integral_elementarity é uma decisão de CLASSE NARRA, não um
 // algoritmo Risch completo: ela só decide integrais da forma (polinômio
-// racional) x (exp(P) | sin(P) | cos(P) | erf(P) | sin/cos(exp(P))), com P
-// polinômio racional de um variável. Para exp(P) e sin/cos(P) ela resolve
-// exatamente em Q o sistema de Liouville S' + P' S = R (resp. o sistema
-// pareado para sin/cos): solução => HasElementaryForm; sem solução e
-// deg(P) >= 2 => ProvenNonElementary (um S racional teria polos que
-// S' + P' S amplifica, logo S seria polinomial — o sistema é completo).
-// erf(P) com deg(P) >= 2 reduz por partes ao caso exp(-P^2) com coeficiente
-// Q*P' (Q antiderivada polinomial do coeficiente). sin/cos(exp(P)) só com
-// coeficiente constante racional e deg(P) >= 2 => ProvenNonElementary.
-// Fora da classe (coeficiente racional não-polinomial, argumento não
-// polinomial, mais de um fator transcendental, ...) => NotInClass.
+// racional | racional A/D em Q) x (exp(P) | sin(P) | cos(P) | erf(P) |
+// sin/cos(exp(P)) | exp(P)*sin/cos(Q)), com P/Q polinômios racionais de
+// uma variável. Para exp(P) e sin/cos(P) ela resolve exatamente em Q o
+// sistema de Liouville S' + P' S = R (resp. o sistema pareado para
+// sin/cos): solução => HasElementaryForm; sem solução e deg(P) >= 2 =>
+// ProvenNonElementary (um S racional teria polos que S' + P' S amplifica,
+// logo S seria polinomial — o sistema é completo). Coeficiente racional
+// A/D usa S=U/D (mesmo denominador) e limpa D^2: U'D - U D' + P' U D = A D
+// (e análogos pareados), com o mesmo limiar deg>=2. Produtos
+// exp(P)*sin/cos(Q) usam o sistema pareado
+// S'+P'S-Q'T / Q'S+T'+P'T; sem solução e max(deg P, deg Q)>=2 =>
+// ProvenNonElementary (via exp(P ± iQ)). erf(P) com deg(P) >= 2 reduz por
+// partes ao caso exp(-P^2) com coeficiente Q*P' (Q antiderivada
+// polinomial do coeficiente; coeficiente racional de erf fica fora).
+// sin/cos(exp(P)) só com coeficiente constante racional e deg(P) >= 2 =>
+// ProvenNonElementary. Fora da classe (argumento não polinomial, erf
+// racional, mais de dois fatores transcendentais, ...) => NotInClass.
 // O veredito NÃO altera integrate(): os casos ProvenNonElementary continuam
 // com value nulo e status Unevaluated — só a decisão é nomeada.
 enum class ElementarityVerdict {

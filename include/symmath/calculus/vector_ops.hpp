@@ -596,6 +596,35 @@ SYMMATH_API GaussTheoremSphereResult gauss_theorem_sphere(const Expression& fiel
                                                            const Expression& phi_var,
                                                            const Expression& theta_var);
 
+// --- L-COV residual: Gauss num elipsoide (mudanca de variaveis da esfera) ---
+// Elipsoide x^2/a^2+y^2/b^2+z^2/c^2=1 (a,b,c racionais >0). Rota de
+// volume: mudanca de variaveis da bola unitaria, (r,phi,theta) ->
+// (a*r*sin(phi)*cos(theta), b*r*sin(phi)*sin(theta), c*r*cos(phi)),
+// com det J PROVADO por jacobian()+determinant() igual a a*b*c*r^2*sin(phi)
+// (sem fator pre-assumido; r in [0,1]). Rota de fluxo: parametrizacao da
+// superficie em r=1, elemento de area = d_phi X x d_theta X por derivadas
+// formais. verified=true SOMENTE quando ambas fecham E equivalent(expand)
+// prova a igualdade exata. Elipsoide deslocado/rotacionado segue residual.
+struct GaussTheoremEllipsoidResult {
+  Expression divergence_value;  // div F
+  Expression volume_integral;   // proint div F dV sobre o elipsoide (via esfera unitaria)
+  Expression flux;              // proi F.n dS pela superficie parametrizada
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API GaussTheoremEllipsoidResult gauss_theorem_ellipsoid(const Expression& field,
+                                                                const Expression& x,
+                                                                const Expression& y,
+                                                                const Expression& z,
+                                                                const Expression& a,
+                                                                const Expression& b,
+                                                                const Expression& c,
+                                                                const Expression& r_var,
+                                                                const Expression& phi_var,
+                                                                const Expression& theta_var);
+
 // --- L-COV residual: Stokes 3D num triangulo plano (z=0) ---
 // Superficie integral de (curl F).n (n=+z) sobre o triangulo (0,0,0),(1,0,0),
 // (0,1,0) por integrate_iterated com limite dependente y in [0,1-x] vs
@@ -616,6 +645,28 @@ SYMMATH_API StokesTheoremTriangleResult stokes_theorem_triangle(const Expression
                                                                  const Expression& y,
                                                                  const Expression& z,
                                                                  const Expression& parameter);
+
+// --- L-COV residual: Stokes num hemiesferio (superficie parametrizada) ---
+// Hemisferio superior z>=0 da esfera de raio racional R>0, parametrizado
+// por (R*sin(phi)*cos(theta), R*sin(phi)*sin(theta), R*cos(phi)),
+// phi in [0,pi/2], theta in [0,2*pi]. Integral de superficie de (curl F).
+// (X_phi x X_theta) por derivadas formais vs circulacao de F no circulo
+// grande z=0 parametrizado (R*cos(s), R*sin(s), 0), s in [0,2*pi].
+// verified=true SOMENTE quando ambas fecham E equivalent(expand) prova a
+// igualdade exata. Superficies gerais z=f(x,y) seguem residuais.
+struct StokesTheoremHemisphereResult {
+  std::vector<Expression> curl_value;  // curl F (3 componentes)
+  Expression surface_integral;         // proi (curl F).(X_phi x X_theta) dphi dtheta
+  Expression circulation;              // poi F.dr no circulo grande
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API StokesTheoremHemisphereResult stokes_theorem_hemisphere(
+    const Expression& field, const Expression& x, const Expression& y,
+    const Expression& z, const Expression& radius, const Expression& phi_var,
+    const Expression& theta_var, const Expression& parameter);
 
 // --- L-COV residual: Lagrange nao-linear por Newton no sistema KKT ---
 // Newton (double, maximo 50 iteracoes, eliminacao gaussiana com pivoteo
@@ -640,6 +691,31 @@ struct LagrangeNewtonResult {
 SYMMATH_API LagrangeNewtonResult lagrange_multiplier_newton(
     const Expression& objective, const Expression& constraint,
     const Expression& constraint_value, const Expression& x, const Expression& y,
+    const Vector& initial_point, const Expression& initial_multiplier);
+
+// --- L-COV residual: Lagrange por Newton em n variaveis ---
+// Generalizacao do solver KKT de 2 variaveis para n>=2 variaveis e UMA
+// restricao g(x)=c (restricao escalar, nao vetor de restricoes): Newton
+// (double, maximo 50 iteracoes, Gauss com pivoteo parcial de tamanho n+1)
+// sobre F=(grad f - lam*grad g, g-c), com gradientes/Hessianas de
+// gradient()/hessian(). Verificacao INDEPENDENTE por substituicao nas
+// equacoes originais: verified somente se residuo maximo recomputado
+// <= 1e-9 (verificacao numerica, nao prova exata). Restricoes multiplas,
+// desigualdades e KKT com multiplos lambdas seguem residuais.
+struct LagrangeNewtonNResult {
+  Vector point;                // ponto aproximado (n componentes); vazio sob recusa
+  Expression multiplier;       // lambda aproximado
+  Expression objective_value;  // f(ponto) aproximado
+  long long iterations = 0;
+  Expression max_residual;     // maior |residuo| recomputado por substituicao
+  bool verified = false;
+  FailureKind failure = FailureKind::None;
+  const char* reason = nullptr;
+};
+
+SYMMATH_API LagrangeNewtonNResult lagrange_multiplier_newton_n(
+    const Expression& objective, const Expression& constraint,
+    const Expression& constraint_value, const std::vector<Expression>& vars,
     const Vector& initial_point, const Expression& initial_multiplier);
 
 // --- L-COV residual: integrate_iterated_with_change_of_variables ---

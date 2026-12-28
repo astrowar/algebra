@@ -134,6 +134,50 @@ void test_b2_non_elementary_decision() {
             decide_integral_elementarity(fn1(FnKind::Sin, x), x).verdict ==
                 ElementarityVerdict::HasElementaryForm,
         "C-G02: x*exp(x^2), exp(x), x*sin(x^2), sin(x) => HasElementaryForm (sistema de Liouville)");
+  // [C-G02 residual] Coeficiente racional A/D (limpeza de denominadores,
+  // S=U/D): 1/x*exp(x^2) e x*exp(x^2)/x^2 (=1/x*exp(x^2)) sao
+  // ProvenNonElementary; (2x^2-1)/x^2*exp(x^2) (primitiva exp(x^2)/x) e
+  // (x-1)/x^2*exp(x) (primitiva exp(x)/x) tem forma elementar.
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2)))}),
+                "non_elementary_exp_polynomial",
+                "C-G02: int(exp(x^2)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
+  expect_proven(make_mul({x, fn1(FnKind::Exp, make_pow(x, number(2))), make_pow(x, number(-2))}),
+                "non_elementary_exp_polynomial",
+                "C-G02: int(x*exp(x^2)/x^2,x) ProvenNonElementary (x/x^2 = 1/x)");
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Sin, make_pow(x, number(2)))}),
+                "non_elementary_trig_polynomial",
+                "C-G02: int(sin(x^2)/x,x) ProvenNonElementary (coeficiente racional 1/x)");
+  expect_proven(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2))),
+                          fn1(FnKind::Sin, x)}),
+                "non_elementary_exp_trig_polynomial",
+                "C-G02: int(exp(x^2)*sin(x)/x,x) ProvenNonElementary (produto racional)");
+  check(decide_integral_elementarity(
+                make_mul({make_add({make_mul({number(2), make_pow(x, number(2))}), number(-1)}),
+                          make_pow(x, number(-2)), fn1(FnKind::Exp, make_pow(x, number(2)))}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_mul({make_add({x, number(-1)}), make_pow(x, number(-2)), fn1(FnKind::Exp, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: (2x^2-1)/x^2*exp(x^2) e (x-1)/x^2*exp(x) => HasElementaryForm (S=1/x)");
+  // [C-G02 residual] Produto de dois fatores transcendentais
+  // R*exp(P)*sin/cos(Q): sistema pareado S'+P'S-Q'T / Q'S+T'+P'T.
+  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Sin, x)}),
+                "non_elementary_exp_trig_polynomial",
+                "C-G02: int(exp(x^2)*sin(x),x) ProvenNonElementary (produto, deg P=2)");
+  expect_proven(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, make_pow(x, number(2)))}),
+                "non_elementary_exp_trig_polynomial",
+                "C-G02: int(exp(x)*sin(x^2),x) ProvenNonElementary (produto, deg Q=2)");
+  expect_proven(make_mul({fn1(FnKind::Exp, make_pow(x, number(2))), fn1(FnKind::Cos, x)}),
+                "non_elementary_exp_trig_polynomial",
+                "C-G02: int(exp(x^2)*cos(x),x) ProvenNonElementary (produto cos)");
+  check(decide_integral_elementarity(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Sin, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(make_mul({fn1(FnKind::Exp, x), fn1(FnKind::Cos, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm &&
+            decide_integral_elementarity(
+                make_mul({x, fn1(FnKind::Exp, x), fn1(FnKind::Sin, x)}), x)
+                .verdict == ElementarityVerdict::HasElementaryForm,
+        "C-G02: exp(x)*sin(x), exp(x)*cos(x), x*exp(x)*sin(x) => HasElementaryForm (sistema pareado)");
   // Fora da classe estreita: nunca ProvenNonElementary por palpite.
   check(decide_integral_elementarity(fn1(FnKind::Sin, fn1(FnKind::Exp, x)), x).verdict ==
                 ElementarityVerdict::NotInClass &&
@@ -141,9 +185,12 @@ void test_b2_non_elementary_decision() {
                 ElementarityVerdict::NotInClass &&
             decide_integral_elementarity(make_pow(x, number(2)), x).verdict ==
                 ElementarityVerdict::NotInClass &&
-            decide_integral_elementarity(make_mul({make_pow(x, number(-1)), fn1(FnKind::Exp, make_pow(x, number(2)))}), x)
-                    .verdict == ElementarityVerdict::NotInClass,
-        "C-G02: sin(exp(x)) (Si), erf(x), polinômio e 1/x*exp(x^2) => NotInClass");
+            decide_integral_elementarity(
+                make_mul({make_pow(x, number(-1)), fn1(FnKind::Erf, make_pow(x, number(2)))}), x)
+                    .verdict == ElementarityVerdict::NotInClass &&
+            decide_integral_elementarity(fn1(FnKind::Erf, fn1(FnKind::Sin, x)), x).verdict ==
+                ElementarityVerdict::NotInClass,
+        "C-G02: sin(exp(x)) (Si), erf(x), polinômio, erf racional e erf(sin(x)) => NotInClass");
 }
 
 void test_b3_transcendental_frontier() {
