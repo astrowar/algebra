@@ -402,6 +402,60 @@ SYMMATH_API IntegrationResult integrate_iterated(const Expression& expression,
                                      const Assumptions& assumptions = {},
                                      const IntegrateOptions& options = {});
 
+// ===== IntegrateOverRegion: retangulo (produto de dois intervalos) ========================
+// API minima da operacao IntegrateOverRegion (A.4/L-DEC-STACK): integrar sobre o retangulo
+// [x_lower, x_upper] x [y_lower, y_upper] por integracao ITERADA — primeiro em x (estagio
+// interno), depois em y (estagio externo), cada estagio pela face definida do motor
+// integrate() (integrate_definite). NAO e uma generalizacao de integrate_iterated: limites
+// que mencionam x ou y (regiao dependente, ex. {y,0,x}) sao recusados aqui, porque nao sao
+// produto de intervalos. Quando um estagio nao resolve, a recusa e nomeada por estagio
+// (InnerIntegralFailed / OuterIntegralFailed) em vez de um generico NotSupported.
+/// CAUSA estruturada de recusa em integral sobre retangulo (append-only: nunca renumerar).
+/// Cada valor tem UM literal canonico em rectangle_integration_refusal_name().
+enum class RectangleIntegrationRefusal {
+  None = 0,                 /// sem recusa (ou integral resolvida)
+  InvalidInput,             /// entrada nula, variavel nula ou x == y
+  BoundDependsOnVariable,   /// alguma borda menciona x ou y: nao e produto de intervalos
+  InnerIntegralFailed,      /// estagio interno (em x, o primeiro) nao resolveu
+  OuterIntegralFailed       /// estagio externo (em y, o segundo) nao resolveu
+};
+
+/**
+ * @details Nome canonico (ASCII snake_case) da causa de recusa sobre retangulo.
+ * @return Literal diagnostico estavel correspondente; valor fora do enum cai em "unclassified_rectangle_refusal".
+ */
+SYMMATH_API const char* rectangle_integration_refusal_name(RectangleIntegrationRefusal refusal);
+
+struct IntegrateOverRectangleResult {
+  Expression value;  // forma fechada; nula sob recusa nomeada (nunca palpite)
+  IntegrationStatus status = IntegrationStatus::Unresolved;
+  FailureKind failure = FailureKind::None;
+  RectangleIntegrationRefusal refusal = RectangleIntegrationRefusal::None;
+  Assumptions conditions;  // conjuncao das condicoes dos dois estagios, quando resolvida
+
+  /**
+   * @details Indica se a integral sobre o retangulo foi resolvida.
+   * @return True quando value nao e nulo e failure e None.
+   */
+  SYMMATH_API bool resolved() const { return !value.is_null() && failure == FailureKind::None; }
+};
+
+/**
+ * @details Integra `expression` sobre o retangulo [x_lower, x_upper] x [y_lower, y_upper].
+ * @return IntegrateOverRectangleResult com o valor fechado, ou recusa tipada por estagio.
+ * @note Integra em x primeiro e depois em y (integrate_definite em cada estagio). Bordas
+ * devem ser livres de x e de y: borda dependente de variavel e recusa
+ * BoundDependsOnVariable, nao integracao sobre regiao dependente. Ausencia estruturada:
+ * quando um estagio nao resolve, value e nulo e refusal nomeia o estagio que falhou.
+ * Convenção A3: `assumptions` posicional imediatamente antes de `options`.
+ * Ex.: `integrate_over_rectangle(x*y, x, 0, 1, y, 0, 1).value` vale 1/4.
+ */
+SYMMATH_API IntegrateOverRectangleResult integrate_over_rectangle(
+    const Expression& expression,
+    const Expression& x, const Expression& x_lower, const Expression& x_upper,
+    const Expression& y, const Expression& y_lower, const Expression& y_upper,
+    const Assumptions& assumptions = {}, const IntegrateOptions& options = {});
+
 // ===== Transformada de Laplace (C-F18) =====================================================
 // L{f(t)}(s) = integral_0^inf exp(-s*t) * f(t) dt. Tabela sobre as familias de
 // `integrate` (polinomios, exponenciais, trig): a tabela propoe o candidato e a

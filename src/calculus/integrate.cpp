@@ -2541,8 +2541,8 @@ std::optional<Expression> row_arctan_scaled(const Expression& e, const Expressio
 
 // --- Linhas G&R §2.85x (páginas transcricoes/pagina_0294.md) --------------------
 // arctan(x)/(α+βx)² (2.855), x·arctan(x)/√(1−x²) (2.858),
-// x²·arctan(x)/(1+x²) (2.856.2) e arctan(x)/√(a+bx²)³ (2.859, a≠b com
-// √(b−a)/√(a−b) racional). Coeficientes racionais; o oráculo confirma.
+// x²·arctan(x)/(1+x²) (2.856.2) e arctan(x)/√(a+bx²)³ (2.859, a≠b, b>0: arctan
+// para a<b, log para a>b). Coeficientes racionais; o oráculo confirma.
 std::optional<Expression> row_arctan_over_square(const Expression& e, const Expression& x, const Assumptions& assumptions) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2649,7 +2649,13 @@ std::optional<Expression> row_arctan_x2_over_one_plus(const Expression& e, const
                               scale_by(rational(-1, 2), make_pow(make_fn(FnKind::ArcTan, {x}), number(2)))}));
 }
 
-/// Linha específica: primitiva de arctan(x)·(a+bx²)^(-3/2) por partes (a<b fecha; a>b adiado — recusa honesta).
+/// Linha específica: primitiva de arctan(x)·(a+bx²)^(-3/2) por partes (a<b: arctan; a>b>0: log).
+/// Derivação (a>b): partes com ∫dx/(a+bx²)^(3/2) = x/(a·√(a+bx²)) deixa o resíduo
+/// -(1/a)·∫x·dx/((1+x²)·√(a+bx²)); com t=√(a+bx²), x·dx = t·dt/b, o resíduo vira
+/// -(1/a)·∫dt/(t²-(a-b)) = -(1/(2a·√(a-b)))·(log(√(a+bx²)-√(a-b)) - log(√(a+bx²)+√(a-b))).
+/// (Equivalente ao log da razão (√Q-√(a-b))/(√Q+√(a-b)) — transcrição G&R 2.859 traz o
+/// sinal oposto nesse termo; a forma acima é a que a derivação prova. Publicação só se o
+/// oráculo de derivação confirmar; guarda b>0 garante √Q ≥ √a > √(a-b) > 0 no domínio.)
 std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const Expression& x) {
   std::vector<Expression> factors;
   canon_flatten(e, identity_of(AlgebraicNodeType::Mul), factors);
@@ -2697,9 +2703,24 @@ std::optional<Expression> row_arctan_over_sqrt_cubed(const Expression& e, const 
         make_pow(root_ba, canon_rat_expr(Rational{-1})), make_fn(FnKind::ArcTan, {arg})}));
     return fold_exact(make_add({head, tail}));
   }
-  // Caso a > b (forma log de 2.859) adiado: o oráculo não prova
-  // log((√Q−√(a−b))/(√Q+√(a−b))) sem a identidade (√Q−√(a−b))(√Q+√(a−b))
-  // = bx²+2a−b — recusa honesta em vez de publicar sem prova.
+  if (b.sign() > 0 && a > b) {
+    // Forma log de 2.859 (a>b>0): -(1/(2a·√(a-b)))·(log(√Q-√(a-b)) - log(√Q+√(a-b))),
+    // √Q = √(a+bx²). Em forma de diferença (não razão) para que o provador de radicais
+    // do oráculo possa fechar; só publica se a derivação confirmar (verified_primitive).
+    const Expression root_ab = make_pow(canon_rat_expr(canon_rat_sub(a, b)), canon_rat_expr(Rational{1, 2}));
+    const Expression minus_root = fold_exact(make_add({sqrt_quad, make_mul({number(-1), root_ab})}));
+    const Expression plus_root = fold_exact(make_add({sqrt_quad, root_ab}));
+    // make_log_abs: √Q+√(a-b) é provado positivo (log sem Abs); √Q-√(a-b) não é
+    // provado sintaticamente (embora >0 em b>0, a>b), logo log|·| — a derivada é a
+    // mesma onde definida e é a forma que o oráculo confirma (medido: log puro recusa).
+    const Expression log_diff = fold_exact(make_add({
+        calc_integ::make_log_abs(minus_root, Assumptions{}),
+        make_mul({number(-1), calc_integ::make_log_abs(plus_root, Assumptions{})})}));
+    const Expression tail = fold_exact(make_mul({
+        canon_rat_expr(Rational{-1, 2}), canon_rat_expr(*inv_a),
+        make_pow(root_ab, canon_rat_expr(Rational{-1})), log_diff}));
+    return fold_exact(make_add({head, tail}));
+  }
   return std::nullopt;
 }
 
@@ -12267,6 +12288,68 @@ IntegrationResult integrate_iterated(const Expression& expression,
                                      const Assumptions& assumptions, const IntegrateOptions& options) {
   return publish_conditions(
       integrate_iterated_impl(expression, ranges, assumptions, options));
+}
+
+// ===== IntegrateOverRegion: retangulo (produto de dois intervalos) ==========================
+// Integracao ITERADA em dois estagios pela face definida do motor integrate(): primeiro em
+// x (interno), depois em y (externo) sobre o resultado do primeiro. Cada estagio e um
+// integrate_definite completo (primitiva verificada pelo oraculo + F(b)-F(a)); sem
+// primitiva verificada o estagio devolve valor nulo e a recusa aqui e nomeada POR ESTAGIO,
+// em vez de propagar um generico NotSupported sem dizer qual integral falhou.
+const char* rectangle_integration_refusal_name(RectangleIntegrationRefusal refusal) {
+  switch (refusal) {
+    case RectangleIntegrationRefusal::None: return "none";
+    case RectangleIntegrationRefusal::InvalidInput: return "rectangle_invalid_input";
+    case RectangleIntegrationRefusal::BoundDependsOnVariable: return "rectangle_bound_mentions_variable";
+    case RectangleIntegrationRefusal::InnerIntegralFailed: return "rectangle_inner_integral_failed";
+    case RectangleIntegrationRefusal::OuterIntegralFailed: return "rectangle_outer_integral_failed";
+  }
+  return "unclassified_rectangle_refusal";
+}
+
+IntegrateOverRectangleResult integrate_over_rectangle(
+    const Expression& expression,
+    const Expression& x, const Expression& x_lower, const Expression& x_upper,
+    const Expression& y, const Expression& y_lower, const Expression& y_upper,
+    const Assumptions& assumptions, const IntegrateOptions& options) {
+  IntegrateOverRectangleResult result;
+  if (expression.is_null() || x.is_null() || x_lower.is_null() || x_upper.is_null() ||
+      y.is_null() || y_lower.is_null() || y_upper.is_null() || expr_equal(x, y)) {
+    result.failure = FailureKind::InvalidArgument;
+    result.refusal = RectangleIntegrationRefusal::InvalidInput;
+    return result;
+  }
+  // Retangulo = PRODUTO de intervalos: nenhuma borda pode mencionar x ou y. Uma borda
+  // dependente (ex.: y in [0, x]) e uma regiao dependente — fora desta face minima.
+  for (const Expression& bound : {x_lower, x_upper, y_lower, y_upper}) {
+    if (mentions_symbol(bound, x) || mentions_symbol(bound, y)) {
+      result.failure = FailureKind::InvalidArgument;
+      result.refusal = RectangleIntegrationRefusal::BoundDependsOnVariable;
+      return result;
+    }
+  }
+  const IntegrationResult inner = integrate_definite(expression, IteratedRange{x, x_lower, x_upper}, assumptions, options);
+  if (!inner.resolved()) {
+    result.status = inner.status;
+    result.failure = inner.failure != FailureKind::None ? inner.failure : FailureKind::NotSupported;
+    result.refusal = RectangleIntegrationRefusal::InnerIntegralFailed;
+    result.conditions = inner.conditions;
+    return result;
+  }
+  const IntegrationResult outer = integrate_definite(inner.value, IteratedRange{y, y_lower, y_upper}, assumptions, options);
+  if (!outer.resolved()) {
+    result.status = outer.status;
+    result.failure = outer.failure != FailureKind::None ? outer.failure : FailureKind::NotSupported;
+    result.refusal = RectangleIntegrationRefusal::OuterIntegralFailed;
+    result.conditions = outer.conditions;
+    return result;
+  }
+  result.value = outer.value;
+  result.status = outer.status;
+  result.failure = FailureKind::None;
+  result.refusal = RectangleIntegrationRefusal::None;
+  result.conditions = conjunction(inner.conditions, outer.conditions);
+  return result;
 }
 
 // ===== Transformada de Laplace (C-F18) =======================================================

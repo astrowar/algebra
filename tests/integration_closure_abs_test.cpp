@@ -15,6 +15,9 @@
 
 // [R1/R2] Pin direto das unidades internas tocadas: Coord AtomId-keyed
 // (calculus/integ_closure.hpp) e a face zero-copy args_view (internal/ast_args.hpp).
+// calc_detail::confirms_antiderivative: re-verifica a primitiva publicada por derivação
+// (mesmo oráculo que integrate() usa para publicar — precedente integration_campaign).
+#include "calculus/calc_detail.hpp"
 #include "calculus/integ_closure.hpp"
 #include "internal/ast_args.hpp"
 
@@ -193,6 +196,43 @@ void scenario_closure_coord_atomid_residuals() {
         "[R1] closure_antiderivative(abs(x)*cosh(x),x) segue recusando (nullopt)");
 }
 
+// G&R 2.859 com a>b (antes: recusa honesta; a<b já fechava). Derivação: partes com
+// ∫dx/(a+bx²)^(3/2)=x/(a·√(a+bx²)) + t=√(a+bx²) no resíduo →
+// x·arctan(x)/(a·√(a+bx²)) - (1/(2a·√(a-b)))·(log|√(a+bx²)-√(a-b)| - log(√(a+bx²)+√(a-b))).
+// Sinal MENOS no termo log (a transcrição em docs/reference/transcricoes/pagina_0294.md
+// traz +, refutado por derivação numérica/simbólica). Cada caso abaixo é re-verificado
+// por diferenciação (confirms_antiderivative), não só por status Closed.
+void scenario_gr_2859_a_gt_b() {
+  const auto verified_closed = [](const Expression& integrand) {
+    const IntegrationResult r = integrate(integrand, X());
+    return r.resolved() && r.status == IntegrationStatus::Closed &&
+           calc_detail::confirms_antiderivative(integrand, r.value, X());
+  };
+  const auto refused = [](const Expression& integrand) {
+    const IntegrationResult r = integrate(integrand, X());
+    return !r.resolved() && r.status == IntegrationStatus::Unevaluated;
+  };
+  const auto arctan_cubed = [](const Expression& a, const Expression& b) {
+    return make_mul({make_fn(FnKind::ArcTan, {X()}),
+                     make_pow(make_add({a, make_mul({b, make_pow(X(), number(2))})}),
+                              rational(-3, 2))});
+  };
+  check(verified_closed(arctan_cubed(number(4), number(1))),
+        "[gr] intg(arctan(x)/sqrt(4+x^2)^3,x) => Closed verificado por derivação (2.859 a>b)");
+  check(verified_closed(arctan_cubed(number(9), number(4))),
+        "[gr] intg(arctan(x)/sqrt(9+4*x^2)^3,x) => Closed verificado por derivação (2.859 a>b)");
+  check(verified_closed(arctan_cubed(number(5), number(1))),
+        "[gr] intg(arctan(x)/sqrt(5+x^2)^3,x) => Closed verificado por derivação (2.859 a-b=4 quadrado perfeito)");
+  check(verified_closed(arctan_cubed(rational(3, 2), rational(1, 2))),
+        "[gr] intg(arctan(x)/sqrt(3/2+x^2/2)^3,x) => Closed verificado por derivação (2.859 a,b racionais)");
+  check(verified_closed(arctan_cubed(number(1), number(4))),
+        "[gr] intg(arctan(x)/sqrt(1+4*x^2)^3,x) => Closed verificado por derivação (2.859 a<b, controle)");
+  check(refused(arctan_cubed(number(2), number(2))),
+        "[gr] intg(arctan(x)/sqrt(2+2*x^2)^3,x) => recusa honesta (2.859 a==b fora da linha)");
+  check(refused(arctan_cubed(number(4), number(-1))),
+        "[gr] intg(arctan(x)/sqrt(4-x^2)^3,x) => recusa honesta (2.859 exige b>0)");
+}
+
 void scenario_cosh_feliz() {
   const IntegrationResult r = integrate(make_fn(FnKind::Cosh, {X()}), X());
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -210,6 +250,7 @@ static int symmath_suite_integration_closure_abs() {
   scenario("arcsin_cosh_nao_travando", scenario_arcsin_cosh_nao_travando);
   scenario("gr_arcsin_powers", scenario_gr_arcsin_powers);
   scenario("gr_arctan_and_erfi", scenario_gr_arctan_and_erfi);
+  scenario("gr_2859_a_gt_b", scenario_gr_2859_a_gt_b);
   scenario("cosh_feliz", scenario_cosh_feliz);
   scenario("args_view_matches_args", scenario_args_view_matches_args);
   scenario("closure_coord_atomid_residuals", scenario_closure_coord_atomid_residuals);

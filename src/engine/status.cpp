@@ -178,9 +178,12 @@ bool operation_is_stub(Operation operation) {
     // integral of x*y over [0,1]x[0,1] = 1/4 closed — both sympy-exact per the cycle-41 auditor).
     // The stale entries dated from before the calculus layer landed; the diagnostic must match the
     // measured truth. Control leg verified separately: LimitMultivariate stays stub (genuinely
-    // unsupported) and IntegrateOverRegion keeps its documented no-public-API gap.
+    // unsupported).
+    // [A.4/L-DEC-STACK] IntegrateOverRegion LEFT this list: integrate_over_rectangle() now
+    // integrates over a rectangle [a,b]x[c,d] by iterated integrate_definite stages (x then y),
+    // measured x*y over [0,1]x[0,1] = 1/4 and x^2 over [0,1]x[0,2] = 2/3 closed, with named
+    // per-stage refusals (pins in tests/noint_multidim_test.cpp).
     case Operation::LimitMultivariate:     // failure=NotSupported (control leg re-verified)
-    case Operation::IntegrateOverRegion:   // SEM API publica -- gap formal documentado
       return true;
 
     // Todas as demais foram medidas como resolvidas (probe por operação):
@@ -290,6 +293,10 @@ bool operation_is_stub(Operation operation) {
     case Operation::NIntegrate:
     case Operation::Differentiate:
     case Operation::IntegrateWithOptions:
+    // [A.4/L-DEC-STACK] IntegrateOverRegion saiu da lista de stubs: integrate_over_rectangle
+    // (retangulo [a,b]x[c,d] por estagios integrate_definite em x depois y) fecha
+    // x*y em [0,1]x[0,1] = 1/4 e x^2 em [0,1]x[0,2] = 2/3 (pins em noint_multidim).
+    case Operation::IntegrateOverRegion:
     case Operation::Integrate:
     case Operation::DefiniteIntegral:
     case Operation::Limit:

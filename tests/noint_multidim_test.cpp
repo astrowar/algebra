@@ -14,6 +14,7 @@
 #include "harness.hpp"
 
 #include <symmath/calculus/integrate.hpp>
+#include <symmath/engine/status.hpp>
 #include <symmath/numeric/integrate.hpp>
 
 #include <cmath>
@@ -340,6 +341,73 @@ static int symmath_suite_noint_multidim() {
     check(!r.converged() && r.status == NumericStatus::GoalNotReached &&
               r.failure == FailureKind::ResourceLimit && !r.value.trustworthy(),
           "[n-int] magnitude >= 1e12: ausência GoalNotReached, nunca Converged+zero");
+  });
+
+  // ===== IntegrateOverRegion — integrate_over_rectangle (A.4/L-DEC-STACK) ======================
+  // Retangulo [a,b]x[c,d] por integracao iterada: estagio interno em x, depois externo em y,
+  // cada um via integrate_definite. Valores exatos por Fubini (mesmo GT das faixas iteradas).
+  scenario("rect_xy_quadrado_unitario_1_4", [] {
+    const IntegrateOverRectangleResult r = integrate_over_rectangle(
+        mul({X(), Y()}), X(), NN(0), NN(1), Y(), NN(0), NN(1));
+    check(r.resolved() && r.failure == FailureKind::None &&
+              r.refusal == RectangleIntegrationRefusal::None,
+          "[rect] x*y em [0,1]x[0,1] resolve sem recusa");
+    check(r.status == IntegrationStatus::Closed, "[rect] x*y em [0,1]x[0,1] fecha Closed");
+    const auto value = r.value.try_rational();
+    check(value.has_value() && *value == Rational(1, 4), "[rect] int x*y em [0,1]x[0,1] = 1/4 exato");
+  });
+
+  scenario("rect_x2_retangulo_1x2_2_3", [] {
+    const IntegrateOverRectangleResult r = integrate_over_rectangle(
+        pow(X(), 2), X(), NN(0), NN(1), Y(), NN(0), NN(2));
+    check(r.resolved() && r.refusal == RectangleIntegrationRefusal::None,
+          "[rect] x^2 em [0,1]x[0,2] resolve sem recusa");
+    const auto value = r.value.try_rational();
+    check(value.has_value() && *value == Rational(2, 3), "[rect] int x^2 em [0,1]x[0,2] = 2/3 exato");
+  });
+
+  scenario("rect_recusa_integrando_nao_integrável", [] {
+    // exp(x^3) nao tem primitiva verificada pelo oraculo: o estagio interno (x) falha e a
+    // recusa e nomeada por estagio — nada publicado.
+    const IntegrateOverRectangleResult r = integrate_over_rectangle(
+        exp(pow(X(), 3)), X(), NN(0), NN(1), Y(), NN(0), NN(1));
+    check(!r.resolved() && r.value.is_null(), "[rect] exp(x^3) nao publica valor");
+    check(r.failure != FailureKind::None, "[rect] exp(x^3) carrega failure tipada");
+    check(r.refusal == RectangleIntegrationRefusal::InnerIntegralFailed,
+          "[rect] exp(x^3): recusa no estagio interno (x)");
+    check(std::strcmp(rectangle_integration_refusal_name(RectangleIntegrationRefusal::InnerIntegralFailed),
+                      "rectangle_inner_integral_failed") == 0,
+          "[rect] literal canonico da recusa interna");
+  });
+
+  scenario("rect_recusa_estagio_externo", [] {
+    // sin(y^2) e constante em x (estagio interno fecha em sin(y^2)), mas nao tem primitiva
+    // verificada em y: a recusa deve nomear o estagio EXTERNO, nao o interno.
+    const IntegrateOverRectangleResult r = integrate_over_rectangle(
+        sin(pow(Y(), 2)), X(), NN(0), NN(1), Y(), NN(0), NN(1));
+    check(!r.resolved() && r.value.is_null(), "[rect] sin(y^2) nao publica valor");
+    check(r.refusal == RectangleIntegrationRefusal::OuterIntegralFailed,
+          "[rect] sin(y^2): recusa no estagio externo (y)");
+    check(std::strcmp(rectangle_integration_refusal_name(RectangleIntegrationRefusal::OuterIntegralFailed),
+                      "rectangle_outer_integral_failed") == 0,
+          "[rect] literal canonico da recusa externa");
+  });
+
+  scenario("rect_guardas_retangulo_e_stub", [] {
+    const IntegrateOverRectangleResult duplicada = integrate_over_rectangle(
+        X(), X(), NN(0), NN(1), X(), NN(0), NN(1));
+    check(!duplicada.resolved() && duplicada.failure == FailureKind::InvalidArgument &&
+              duplicada.refusal == RectangleIntegrationRefusal::InvalidInput,
+          "[rect] x == y recusado como InvalidInput");
+    const IntegrateOverRectangleResult dependente = integrate_over_rectangle(
+        NN(1), X(), NN(0), Y(), Y(), NN(0), NN(1));
+    check(!dependente.resolved() && dependente.failure == FailureKind::InvalidArgument &&
+              dependente.refusal == RectangleIntegrationRefusal::BoundDependsOnVariable,
+          "[rect] borda mencionando variavel nao e produto de intervalos");
+    check(!operation_is_stub(Operation::IntegrateOverRegion),
+          "[rect] IntegrateOverRegion saiu dos stubs apos integrate_over_rectangle");
+    check(operation_is_stub(Operation::LimitMultivariate),
+          "[rect] controle: LimitMultivariate segue stub (nao tocado)");
   });
 
   return report("noint_multidim OK");
