@@ -760,6 +760,7 @@ Expression build_nary(NodeIdentity type, FnKind fn_kind, const Expression* opera
                       std::size_t count, const char* context) {
   auto node = new_node(type);
   if (fn_kind != FnKind::None) node->fn_payload_ref().kind = fn_kind;
+  node->args.reserve(count);  // [PERF] count e' conhecido: sem crescimento 1->2->4 por push_operand
   for (std::size_t index = 0; index < count; ++index) push_operand(node, operands[index], context);
   return Expression(adopt(std::move(node)));
 }

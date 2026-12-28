@@ -1204,6 +1204,9 @@ void canon_flatten(const Expression& expr, NodeIdentity flatten_head, std::vecto
     out.push_back(expr);
     return;
   }
+  // [PERF] Folhas >= filhos diretos: reservar o limite inferior evita
+  // crescimento geometrico do vetor em arvores rasas (caso comum).
+  out.reserve(out.size() + ast_arg_count(expr));
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i)
     canon_flatten(ast_arg_at(expr, ast_arg_i), flatten_head, out);
 }
