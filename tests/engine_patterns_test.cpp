@@ -177,7 +177,9 @@ void test_satisfying_and_conditional() {
 
 // [L-FLAT] Casamento AC (Flat/Orderless) opt-in + ReplaceList (todos os matches).
 void test_match_flat_e_replace_list() {
-  // add(b, a) casa headed(add, {x_, y_}) por permutação (match() estrutural não casa).
+  // add(b, a) casa headed(add, {x_, y_}) por permutação via match_flat
+  // (o casamento estrutural sozinho não casaria: ver fallback wired em
+  // test_match_and_replace_list_flat_fallback).
   const Pattern add_xy = headed(X("add"), {variable(X()), variable(X("y"))});
   const auto flat = match_flat(make_add({B(), A()}), add_xy);
   check(flat.has_value() && bound_eq(*flat, "x", B()) && bound_eq(*flat, "y", A()),
@@ -187,11 +189,12 @@ void test_match_flat_e_replace_list() {
   const auto flat_mul = match_flat(make_mul({number(2), A()}), mul_x2);
   check(flat_mul.has_value() && bound_eq(*flat_mul, "x", A()),
         "L-FLAT: match_flat casa mul(2,a) contra mul{x_,2} (literal no segundo)");
-  // Prova de permutação real: make_add canonicaliza (a,b); o literal b à frente
-  // falha na ordem estrutural, mas casa por multiconjunto.
+  // Prova de permutação real: make_add preserva a ordem dada; o literal b à
+  // frente falha na ordem estrutural, mas o fallback achatado de match()
+  // (L-FLAT wired) casa por multiconjunto.
   const Pattern add_b_x = headed(X("add"), {literal(B()), variable(X())});
-  check(!match(make_add({A(), B()}), add_b_x),
-        "L-FLAT: match() estrutural exige literal(b) primeiro (sem permutação)");
+  check(match(make_add({A(), B()}), add_b_x),
+        "L-FLAT wired: match() usa o fallback achatado quando o estrutural falha (add(a,b) vs add{b,x_})");
   const auto flat_b = match_flat(make_add({A(), B()}), add_b_x);
   check(flat_b.has_value() && bound_eq(*flat_b, "x", A()),
         "L-FLAT: match_flat casa add(a,b) contra add{b,x_} (permutação com literal)");
@@ -249,6 +252,85 @@ void test_replace_all_flat_fallback() {
   check(expr_equal(replace_all(make_mul({number(2), A()}), {identity_mul}),
                    make_mul({number(2), A()})),
         "L-FLAT wired: regra achatada com RHS idêntico estabiliza sem oscilar");
+}
+
+// [L-FLAT wired] match() (via match_with_bindings) and replace_list fall
+// back to match_flat only after a structural miss, exactly as replace_all
+// does. Flat-only patterns bind by permutation; a structural hit returns
+// the positional binding verbatim; neither mode matching yields no binding
+// at all. simplify/full_simplify are not wired (residual).
+void test_match_and_replace_list_flat_fallback() {
+  const Pattern add_b_x = headed(X("add"), {literal(B()), variable(X())});
+  // Flat-only via match: structural would require literal b first.
+  check(match(make_add({A(), B()}), add_b_x),
+        "L-FLAT wired: match() casa add(a,b) contra add{b,x_} só por permutação");
+  const MatchResult flat_add = match_with_bindings(make_add({A(), B()}), add_b_x);
+  check(flat_add.matched() && bound_eq(flat_add, "x", A()),
+        "L-FLAT wired: match_with_bindings liga x=a pelo fallback achatado");
+  check(match_q(make_add({A(), B()}), add_b_x),
+        "L-FLAT wired: match_q herda o fallback achatado via match_with_bindings");
+  // Literal-only pattern against the permuted subject (b+a vs a+b).
+  check(match(make_add({B(), A()}), headed(X("add"), {literal(A()), literal(B())})),
+        "L-FLAT wired: match() casa add(b,a) contra add{a,b} só por permutação");
+  // Mul with permuted factors: structural binds x=2 then literal 2 fails on a.
+  const Pattern mul_x2 = headed(X("mul"), {variable(X()), literal(number(2))});
+  const MatchResult flat_mul = match_with_bindings(make_mul({number(2), A()}), mul_x2);
+  check(flat_mul.matched() && bound_eq(flat_mul, "x", A()),
+        "L-FLAT wired: match_with_bindings liga x=a em mul(2,a) contra mul{x_,2} pelo fallback");
+  // Structural hit wins: bindings are the positional ones, not a permuted
+  // reading. add{x_,y_} vs add(b,a) could also bind x=a,y=b by permutation;
+  // the returned binding is the structural x=b, y=a.
+  const MatchResult positional = match_with_bindings(
+      make_add({B(), A()}), headed(X("add"), {variable(X()), variable(X("y"))}));
+  check(positional.matched() && bound_eq(positional, "x", B()) &&
+            bound_eq(positional, "y", A()),
+        "L-FLAT wired: casamento estrutural preserva bindings posicionais (x=b, y=a)");
+  const MatchResult structural_literal =
+      match_with_bindings(make_mul({A(), number(2)}), mul_x2);
+  check(structural_literal.matched() && bound_eq(structural_literal, "x", A()),
+        "L-FLAT wired: mul(a,2) liga x=a pela leitura estrutural (fallback não altera)");
+  // A structural hit on a nested headed part is likewise untouched.
+  const MatchResult nested_structural = match_with_bindings(
+      make_add({make_add({A(), B()}), C()}),
+      headed(X("add"),
+             {headed(X("add"), {literal(A()), variable(X())}), variable(X("y"))}));
+  check(nested_structural.matched() && bound_eq(nested_structural, "x", B()) &&
+            bound_eq(nested_structural, "y", C()),
+        "L-FLAT wired: casamento estrutural aninhado preserva x=b, y=c");
+  // Neither mode: no spurious binding.
+  check(!match(make_add({A(), B()}), headed(X("add"), {literal(B()), literal(D())})),
+        "L-FLAT wired: match() recusa add(a,b) contra add{b,d} (nem estrutural nem achatado)");
+  const MatchResult none = match_with_bindings(
+      make_add({A(), B()}), headed(X("add"), {literal(B()), literal(D())}));
+  check(!none.matched() && none.bindings().empty(),
+        "L-FLAT wired: sem casamento em nenhum modo, match_with_bindings não liga nada");
+  check(!match(make_mul({A(), B()}), mul_x2),
+        "L-FLAT wired: match() recusa mul(a,b) contra mul{x_,2} (sem fator 2)");
+  check(!match(make_add({A()}), headed(X("add"), {variable(X()), variable(X("y"))})),
+        "L-FLAT wired: aridade exata vale também no fallback (add(a) não casa add{x_,y_})");
+  // replace_list: flat-only hits, in pre-order, nested occurrences included.
+  const auto flat_list = replace_list(list({make_add({A(), B()}), make_add({C(), D()})}), add_b_x);
+  check(flat_list.size() == 1 && bound_eq(flat_list[0], "x", A()),
+        "L-FLAT wired: replace_list casa add(a,b) só pelo fallback achatado (add(c,d) não casa)");
+  const auto flat_nested = replace_list(F({make_add({A(), B()}), make_mul({number(2), A()})}), add_b_x);
+  check(flat_nested.size() == 1 && bound_eq(flat_nested[0], "x", A()),
+        "L-FLAT wired: replace_list alcança ocorrência achatada aninhada em f[...]");
+  const auto flat_mul_list =
+      replace_list(list({make_mul({number(2), A()}), make_mul({A(), B()})}), mul_x2);
+  check(flat_mul_list.size() == 1 && bound_eq(flat_mul_list[0], "x", A()),
+        "L-FLAT wired: replace_list casa mul(2,a) só pelo fallback achatado");
+  // Structural hit in replace_list keeps positional bindings.
+  const auto structural_list = replace_list(
+      make_add({B(), A()}), headed(X("add"), {variable(X()), variable(X("y"))}));
+  check(structural_list.size() == 1 && bound_eq(structural_list[0], "x", B()) &&
+            bound_eq(structural_list[0], "y", A()),
+        "L-FLAT wired: replace_list estrutural preserva bindings posicionais (x=b, y=a)");
+  // Negative replace_list: neither mode at any node.
+  check(replace_list(list({make_add({A(), B()}), make_mul({A(), B()})}),
+                     headed(X("add"), {literal(D()), variable(X())})).empty(),
+        "L-FLAT wired: replace_list vazio quando nenhum nó casa em nenhum modo");
+  check(replace_list(make_add({A(), B()}), mul_x2).empty(),
+        "L-FLAT wired: replace_list vazio (cabeça add contra padrão mul)");
 }
 
 // [L-MATCHER slice 1] match_flat is AC-atom over FLATTENED operands: both the
@@ -436,6 +518,7 @@ int symmath_suite_engine_patterns() {
   test_satisfying_and_conditional();
   test_match_flat_e_replace_list();
   test_replace_all_flat_fallback();
+  test_match_and_replace_list_flat_fallback();
   test_match_flat_nested_ac_atom();
   test_match_impl_unification_phase1();
   test_format_match_result_nomes_especiais();

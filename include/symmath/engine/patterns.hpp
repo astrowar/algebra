@@ -302,6 +302,9 @@ SYMMATH_API std::string format(const MatchResult& result);  // borda: formatacao
  * @param pattern Padrão a testar.
  * @return true quando o padrão casa; não-casamento é false normal.
  * @note Expressão nula nunca casa.
+ * @note [L-FLAT] Casamento estrutural primeiro; só após falha estrutural
+ * tenta-se a leitura achatada AC (multiconjunto) de `headed(add|mul)` via
+ * `match_with_bindings` — sem flag nova, e sem alterar um acerto estrutural.
  */
 SYMMATH_API bool match(const Expression& expression, const Pattern& pattern);        // casou?
 /**
@@ -309,9 +312,12 @@ SYMMATH_API bool match(const Expression& expression, const Pattern& pattern);   
  * @param expression Expressão candidata.
  * @param pattern Padrão a testar.
  * @return MatchResult casado com ligações em ordem de captura, ou unmatched() com ligações vazias.
- * @note L-MATCHER Phase 1: adapter estrutural sobre o único `match_impl`
- * interno (status Match/NoMatch/ResourceLimit + orçamento de visitas de
- * nó por chamada); ResourceLimit também se apresenta como unmatched().
+ * @note L-MATCHER Phase 1: sobre o único `match_impl` interno (status
+ * Match/NoMatch/ResourceLimit + orçamento de visitas de nó por chamada);
+ * ResourceLimit também se apresenta como unmatched().
+ * @note [L-FLAT] Casamento estrutural primeiro; só após falha estrutural
+ * tenta-se o modo ACAtom (`match_flat`) do mesmo padrão — acerto
+ * estrutural devolve suas ligações posicionais sem consultar o achatado.
  */
 SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern);
 /**
@@ -319,6 +325,8 @@ SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const 
  * @param expression Expressão candidata.
  * @param pattern Padrão com predicado a testar.
  * @return true quando o padrão casa.
+ * @note [L-FLAT] Herda o fallback achatado de `match_with_bindings`
+ * (estrutural primeiro, ACAtom só após falha estrutural).
  */
 SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);      // predicado
 
@@ -329,10 +337,11 @@ SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern); 
  * vez da ordem estrutural de `match_node`. L-MATCHER: Add/Mul aninhados
  * são achatados dos DOIS lados (parte `headed` de mesmo operador no padrão
  * e filhos do mesmo tipo no sujeito) antes do backtracking AC-atom;
- * aridade exata é exigida DEPOIS do achatamento (fail-closed). `match`
- * permanece estritamente estrutural; `replace_all`/`replace_at_levels`
- * tentam este fallback achatado apenas quando o casamento estrutural falha
- * no nó (ver `first_rewrite`). Devolve
+ * aridade exata é exigida DEPOIS do achatamento (fail-closed).
+ * `match`/`match_with_bindings`/`match_q` e `replace_list` tentam este
+ * fallback achatado apenas quando o casamento estrutural falha na raiz/no
+ * nó (ver `match_with_flat_fallback`); `replace_all`/`replace_at_levels`
+ * herdam o mesmo fallback via `match_with_bindings`. Devolve
  * nullopt quando o padrão não é `headed(add/mul)` ou a forma foge da fatia.
  * @param expression Expressão candidata (Add ou Mul).
  * @param pattern Padrão `headed("add"|"mul", ...)`. 
@@ -351,8 +360,12 @@ SYMMATH_API std::optional<MatchResult> match_flat(const Expression& expression,
  * @param expression Expressão percorrida.
  * @param pattern Padrão a casar.
  * @return Casamentos encontrados em ordem pré-ordem (vazio quando nenhum).
- * @note L-MATCHER Phase 1: cada nó usa o mesmo `match_impl` estrutural de
- * `match`, com orçamento de visitas renovado por nó.
+ * @note L-MATCHER Phase 1: cada nó usa o mesmo `match_impl` de `match`,
+ * com orçamento de visitas renovado por nó.
+ * @note [L-FLAT] Por nó, casamento estrutural primeiro; só após falha
+ * estrutural tenta-se o modo achatado AC (`match_flat`) do mesmo padrão —
+ * acerto estrutural devolve suas ligações posicionais sem consultar o
+ * achatado.
  */
 SYMMATH_API std::vector<MatchResult> replace_list(const Expression& expression,
                                                   const Pattern& pattern);
@@ -375,8 +388,9 @@ struct RewriteRule {
  * @return Forma estabilizada ou última forma observada antes do teto.
  * @note Ocorrências não casadas permanecem intactas; tetos de iteração e nós são acotados.
  * @note [L-FLAT] Padrões `headed(add|mul)` que só casam por permutação (falha
- * estrutural) são tentados via `match_flat` como fallback; todo outro caso
- * preserva a semântica estrutural anterior. `simplify` não usa esta face.
+ * estrutural) são tentados via `match_flat` como fallback (dentro de
+ * `match_with_bindings`); todo outro caso preserva a semântica estrutural
+ * anterior. `simplify` não usa esta face.
  */
 SYMMATH_API Expression replace_all(const Expression& expression,
                        const std::initializer_list<RewriteRule>& rules);

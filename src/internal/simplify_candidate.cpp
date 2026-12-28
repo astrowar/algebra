@@ -136,6 +136,144 @@ std::optional<Expression> gaussian_add_candidate(const Expression& base) {
   return gaussian_literal_expr(*sum);
 }
 
+// --- Racionalizacao por conjugado de gaussiano simbolico (1/(u + I*v)) ---
+// Residual apos as dobras de literais em Q(i) acima (gaussian_pow_candidate lida
+// com Add/Mul de partes racionais via gauss_of): base Add com exatamente um termo
+// imaginario (I, ou Mul com exatamente um fator I; demais fatores sao v) e os
+// demais termos livres de I, Conj e Complex (partes puramente reais, simbolicas
+// ou literais). Resultado: Mul(Add(u, Mul(-1, I, v)), Pow(Add(Pow(u,2), Pow(v,2)), -1)),
+// i.e. (u - I*v)/(u^2 + v^2) na representacao Mul(num, Pow(den, -1)) desta base.
+// Guardas: expoente -1 exato; u/v sem extended; recusa quando u e v sao ambos
+// zero racional (u^2+v^2 provadamente zero -- DEC-13 adjacente: sem inf/NaN).
+// Zero num so lado colapsa o termo correspondente (u=0 -> so -I*v; v=0 -> so u;
+// denominador fica so com o quadrado nao-nulo; v=1 -> quadrado 1, sem Pow(1,2)).
+// Despachada por ultimo em gaussian_literal_candidate, logo 2+3*I etc. seguem pela
+// dobra literal (Complex) e nao chegam aqui.
+bool contains_imaginary_marker(const Expression& expr) {
+  if (is_constant_named(expr, "I")) return true;
+  if (expr.type() == identity_of(NumericNodeType::Complex)) return true;
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Conj)
+    return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_imaginary_marker(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+bool contains_extended_marker(const Expression& expr) {
+  if (is_extended(expr)) return true;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
+    if (contains_extended_marker(ast_arg_at(expr, i))) return true;
+  return false;
+}
+
+// Extrai v de um termo imaginario: I (v=1) ou Mul com exatamente um fator I,
+// cujos demais fatores formam v (na ordem original) e nao carregam marcador
+// imaginario nem extended. Multiplicidade de I != 1 (ex.: I*I) recusa.
+bool imaginary_term_v(const Expression& term, Expression& v) {
+  if (is_constant_named(term, "I")) {
+    v = number(1);
+    return true;
+  }
+  if (term.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(term) == 0)
+    return false;
+  std::vector<Expression> rest;
+  std::size_t i_count = 0;
+  for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
+    const Expression factor = ast_arg_at(term, i);
+    if (is_constant_named(factor, "I")) {
+      ++i_count;
+    } else {
+      rest.push_back(factor);
+    }
+  }
+  if (i_count != 1) return false;
+  for (const Expression& factor : rest)
+    if (contains_imaginary_marker(factor) || contains_extended_marker(factor)) return false;
+  if (rest.empty()) {
+    v = number(1);
+  } else if (rest.size() == 1) {
+    v = rest.front();
+  } else {
+    v = make_mul(rest);
+  }
+  return true;
+}
+
+bool is_zero_rational(const Expression& expr) {
+  const auto lit = expr.try_rational();
+  return lit && lit->is_zero();
+}
+
+Expression square_expr(const Expression& expr) {
+  const auto lit = expr.try_rational();
+  if (lit && lit->is_one()) return number(1);
+  return make_pow(expr, number(2));
+}
+
+Expression conjugate_imaginary_term(const Expression& v) {
+  if (const auto lit = v.try_rational(); lit && lit->is_one())
+    return make_mul({number(-1), imaginary_unit()});
+  std::vector<Expression> factors{number(-1), imaginary_unit()};
+  if (v.type() == identity_of(AlgebraicNodeType::Mul)) {
+    for (std::size_t i = 0; i < ast_arg_count(v); ++i) factors.push_back(ast_arg_at(v, i));
+  } else {
+    factors.push_back(v);
+  }
+  return make_mul(factors);
+}
+
+std::optional<Expression> gaussian_conjugate_candidate(const Expression& base) {
+  if (base.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(base) != 2)
+    return std::nullopt;
+  const auto exponent = ast_arg_at(base, 1).try_rational();
+  if (!exponent || *exponent != Rational{-1}) return std::nullopt;
+  const Expression& denominator = ast_arg_at(base, 0);
+  if (denominator.type() != identity_of(AlgebraicNodeType::Add) ||
+      ast_arg_count(denominator) < 2)
+    return std::nullopt;
+  std::vector<Expression> real_terms;
+  std::optional<Expression> imaginary_v;
+  for (std::size_t i = 0; i < ast_arg_count(denominator); ++i) {
+    const Expression term = ast_arg_at(denominator, i);
+    // Filho Mul(3, I) ja dobra para Complex(0, 3) antes do Pow: termo puramente
+    // imaginario racional (re=0, im!=0) entra como v racional; Complex com re!=0
+    // ou im=0 fica fora deste escopo (recusa).
+    if (term.type() == identity_of(NumericNodeType::Complex) && ast_arg_count(term) == 2) {
+      const auto re = ast_arg_at(term, 0).try_rational();
+      const auto im = ast_arg_at(term, 1).try_rational();
+      if (re && im && re->is_zero() && !im->is_zero() && !imaginary_v.has_value()) {
+        imaginary_v = canon_rat_expr(*im);
+        continue;
+      }
+      return std::nullopt;
+    }
+    if (!contains_imaginary_marker(term)) {
+      if (contains_extended_marker(term)) return std::nullopt;
+      real_terms.push_back(term);
+      continue;
+    }
+    Expression v;
+    if (!imaginary_term_v(term, v) || imaginary_v.has_value()) return std::nullopt;
+    imaginary_v = v;
+  }
+  if (!imaginary_v || real_terms.empty()) return std::nullopt;
+  const Expression u = real_terms.size() == 1 ? real_terms.front() : make_add(real_terms);
+  const Expression& v = *imaginary_v;
+  if (u.is_null() || v.is_null() || contains_extended_marker(u) ||
+      contains_extended_marker(v))
+    return std::nullopt;
+  if (is_zero_rational(u) && is_zero_rational(v)) return std::nullopt;  // DEC-13: sem inf
+  const Expression denominator_squared =
+      is_zero_rational(u) ? square_expr(v)
+                          : is_zero_rational(v) ? square_expr(u)
+                                                : make_add({square_expr(u), square_expr(v)});
+  const Expression numerator =
+      is_zero_rational(v) ? u
+                          : is_zero_rational(u) ? conjugate_imaginary_term(v)
+                                                : make_add({u, conjugate_imaginary_term(v)});
+  return make_mul({numerator, make_pow(denominator_squared, number(-1))});
+}
+
 // --- Raiz principal de literal gaussiano (Pow(z, 1/2)) e potencias de unidade ---
 // Criterio de exatidao de (a), limitado e verificado por quadratura: z = a + b*I,
 // a,b em Q, z != 0. Com s = |z| = sqrt(a^2+b^2), a raiz principal e u + v*I com
@@ -607,7 +745,8 @@ std::optional<Expression> gaussian_literal_candidate(const Expression& expressio
   if (auto hit = gaussian_sqrt_square_candidate(expression)) return hit;
   if (auto hit = gaussian_unit_power_candidate(expression)) return hit;
   if (auto hit = gaussian_mul_candidate(expression)) return hit;
-  return gaussian_add_candidate(expression);
+  if (auto hit = gaussian_add_candidate(expression)) return hit;
+  return gaussian_conjugate_candidate(expression);  // residual simbolico 1/(u+I*v), por ultimo
 }
 
 /**

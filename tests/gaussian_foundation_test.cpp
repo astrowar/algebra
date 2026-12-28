@@ -513,6 +513,72 @@ int symmath_suite_gaussian_foundation() {
           "simplify((-8)^(1/3)) = -2 (DEC-02, raiz real)");
   }
 
+  group("gaussian_conjugado_simbolico_qi");
+  {
+    // Residual simbolico: 1/(u + I*v) -> (u - I*v)/(u^2 + v^2) por conjugado
+    // (gaussian_conjugate_candidate, despachado por ultimo em
+    // gaussian_literal_candidate -- literais em Q(i) seguem a dobra anterior).
+    const Expression folded_xy = make_mul(
+        {make_add({X(), make_mul({number(-1), imaginary_unit(), Y()})}),
+         make_pow(make_add({make_pow(X(), number(2)), make_pow(Y(), number(2))}), number(-1))});
+    check(simplify(make_pow(make_add({X(), make_mul({imaginary_unit(), Y()})}), number(-1))) == folded_xy,
+          "simplify(1/(x+I*y)) = (x-I*y)/(x^2+y^2)");
+    // Ordem do fator I dentro do Mul e normalizada pela extracao de v.
+    check(simplify(make_pow(make_add({X(), make_mul({Y(), imaginary_unit()})}), number(-1))) == folded_xy,
+          "simplify(1/(x+y*I)) = (x-I*y)/(x^2+y^2) (fator I em segunda posicao)");
+    // Coeficiente no termo imaginario: v = Mul(2, y); v=1 sem Pow(1,2) no denominador.
+    check(simplify(make_pow(make_add({X(), make_mul({number(2), imaginary_unit(), Y()})}), number(-1))) ==
+              make_mul({make_add({X(), make_mul({number(-1), imaginary_unit(), number(2), Y()})}),
+                       make_pow(make_add({make_pow(X(), number(2)), make_pow(make_mul({number(2), Y()}), number(2))}), number(-1))}),
+          "simplify(1/(x+2*I*y)) = (x-2*I*y)/(x^2+(2*y)^2)");
+    check(simplify(make_pow(make_add({X(), imaginary_unit()}), number(-1))) ==
+              make_mul({make_add({X(), make_mul({number(-1), imaginary_unit()})}),
+                       make_pow(make_add({make_pow(X(), number(2)), number(1)}), number(-1))}),
+          "simplify(1/(x+I)) = (x-I)/(x^2+1) (v=1)");
+    // Regressoes do caminho literal (dobra antes do residual simbolico):
+    check(simplify(make_pow(make_add({number(2), make_mul({number(3), imaginary_unit()})}), number(-1))) ==
+              complex_number(rational(2, 13), rational(-3, 13)),
+          "simplify(1/(2+3*I)) = 2/13 - 3/13*I (literal, caminho gaussiano)");
+    check(simplify(make_pow(imaginary_unit(), number(-1))) == make_mul({number(-1), imaginary_unit()}),
+          "simplify(1/I) = -I (regressao)");
+    // u = v = x: a dobra produz (x-I*x)/(x^2+x^2) sem colapsar x^2+x^2 para 2*x^2
+    // (post-pass nao re-simplifica o resultado); pin da forma exata produzida.
+    const Expression folded_xx = make_mul(
+        {make_add({X(), make_mul({number(-1), imaginary_unit(), X()})}),
+         make_pow(make_add({make_pow(X(), number(2)), make_pow(X(), number(2))}), number(-1))});
+    check(simplify(make_pow(make_add({X(), make_mul({imaginary_unit(), X()})}), number(-1))) == folded_xx,
+          "simplify(1/(x+I*x)) = (x-I*x)/(x^2+x^2) (forma exata da dobra, sem cancelamento)");
+    // Mul(Pow(u+I*v, -1), w): cai por composicao -- o Pow filho dobra via post-pass
+    // e o Mul pai recebe a forma racionalizada; pin da forma resultante.
+    check(simplify(make_mul({make_pow(make_add({X(), make_mul({imaginary_unit(), Y()})}), number(-1)), symbol("w")})) ==
+              make_mul({folded_xy, symbol("w")}),
+          "simplify(w/(x+I*y)) = w * ((x-I*y)/(x^2+y^2)) (Pow filho dobra por composicao)");
+    // Verificacao por multiplicacao cruzada: (u+I*v)*(u-I*v) = u^2+v^2 exato;
+    // o produto cruzado com a dobra prova 1 via rational_equivalent (canal com
+    // condicoes Nonzero proprias -- simplify sozinho nao colapsa a*(a^-1) sem
+    // guarda, lacuna pre-existente fora deste recorte).
+    check(simplify(make_mul({make_add({X(), make_mul({imaginary_unit(), Y()})}),
+                             make_add({X(), make_mul({number(-1), imaginary_unit(), Y()})})})) ==
+              make_add({make_pow(Y(), number(2)), make_pow(X(), number(2))}),
+          "(x+I*y)*(x-I*y) = x^2+y^2 (passo da multiplicacao cruzada)");
+    check(rational_equivalent(
+              make_mul({make_add({X(), make_mul({imaginary_unit(), Y()})}), folded_xy}), number(1), Assumptions{})
+              .has_value(),
+          "(x+I*y) * ((x-I*y)/(x^2+y^2)) = 1 por rational_equivalent (multiplicacao cruzada)");
+    check(rational_equivalent(
+              make_mul({make_add({X(), make_mul({imaginary_unit(), X()})}), folded_xx}), number(1), Assumptions{})
+              .has_value(),
+          "(x+I*x) * ((x-I*x)/(x^2+x^2)) = 1 por rational_equivalent (multiplicacao cruzada)");
+    // Recusas: Conj em u (parte nao pura) e u=v=0 (denominador provadamente zero,
+    // DEC-13 adjacente: intacto como 0^(-1), sem inf/NaN).
+    check_dump(simplify(make_pow(make_add({conj(Y()), make_mul({imaginary_unit(), X()})}), number(-1))),
+               "pow(add(conj(y),mul(I,x)),-1)",
+               "simplify(1/(conj(y)+I*x)) intacto (Conj em u)");
+    check(simplify(make_pow(make_add({number(0), make_mul({imaginary_unit(), number(0)})}), number(-1))) ==
+              make_pow(number(0), number(-1)),
+          "simplify(1/(0+0*I)) intacto como 0^(-1) (u=v=0, sem inf)");
+  }
+
   return report("gaussian_foundation");
 }
 

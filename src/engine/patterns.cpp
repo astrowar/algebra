@@ -22,8 +22,12 @@
 // p/ match/replace_list, ACAtom p/ match_flat no nó raiz), status interno
 // Match/NoMatch/ResourceLimit e orçamento de visitas de nó por chamada.
 //
+// [L-FLAT] Fallback achatado: `match_with_bindings` (logo `match`/`match_q`)
+// e `replace_list_walk` tentam o modo ACAtom só após falha do casamento
+// estrutural (ver `match_with_flat_fallback`); um acerto estrutural devolve
+// suas ligações posicionais sem consultar o modo achatado.
+//
 // REESCRITA: replace_all/replace_at_levels iteram passadas pre-order até ponto fixo ou tetos de
-// (L-FLAT: em cada nó, `match_flat` só é tentado após falha do casamento estrutural — ver first_rewrite)
 // ResourceLimits::default_limits() (iterações e nós) — laços infinitos ficam acotados; cada nó
 // recebe no máximo UMA reescrita por passada (o walker não desce na substituição). apply_at_levels
 // troca o CABEÇALHO de cada nó qualifying preservando operandos: termo simbólico/indefinido vira
@@ -235,7 +239,9 @@ using Bindings = std::vector<std::pair<Identifier, Expression>>;
 
 // [L-MATCHER Phase 1] Unified matcher core. `match_impl` (below) is the
 // single entry used by `match`/`match_with_bindings`/`match_q`/`replace_list`
-// (Structural) and by `match_flat` (ACAtom). The mode is threaded through
+// (Structural) and by `match_flat` (ACAtom); `match_with_flat_fallback`
+// layers the ACAtom fallback on the Structural miss for the public match
+// entry and for `replace_list_walk`. The mode is threaded through
 // every recursive helper via MatchSearch, so repeated-binding equality and
 // the search budget apply uniformly instead of in two separate loops.
 // Status is internal only: public bool/optional adapters map NoMatch and
@@ -711,6 +717,27 @@ MatchStatus match_impl(const Expression& expression, const Pattern& pattern, Bin
   return match_node(expression, pattern, bindings, search);
 }
 
+// [L-FLAT] Fallback discipline shared by `match_with_bindings` (hence the
+// public `match`/`match_q`) and `replace_list_walk`: structural first, and
+// only on a structural miss the ACAtom (flat) reading of the same pattern.
+// When the structural match succeeds its bindings are returned verbatim —
+// the flat mode is never consulted. A miss here includes ResourceLimit,
+// exactly as `first_rewrite` already treated a `match_with_bindings` miss
+// (unmatched) before trying `match_flat`; the flat attempt gets its own
+// fresh budget. `bindings` is only meaningful on a `true` return; the flat
+// attempt binds into a scratch vector so a failed structural attempt
+// cannot pollute the flat bindings.
+bool match_with_flat_fallback(const Expression& expression, const Pattern& pattern,
+                              Bindings& bindings) {
+  if (match_impl(expression, pattern, bindings, MatchMode::Structural) == MatchStatus::Match)
+    return true;
+  Bindings flat_bindings;
+  if (match_impl(expression, pattern, flat_bindings, MatchMode::ACAtom) != MatchStatus::Match)
+    return false;
+  bindings = std::move(flat_bindings);
+  return true;
+}
+
 }  // namespace
 
 // --- Correspondência --------------------------------------------------------
@@ -745,12 +772,12 @@ MatchResult MatchResult::made_from(std::vector<std::pair<Identifier, Expression>
 
 MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern) {
   Bindings bindings;
-  // Structural adapter over the unified match_impl. NoMatch and
+  // Structural first over the unified match_impl; ACAtom (match_flat mode)
+  // only on a structural miss (see match_with_flat_fallback). NoMatch and
   // ResourceLimit both surface as unmatched() in this phase; internally
   // match_impl distinguishes them (budget exhaustion is not a proved
   // non-match), preserving the previous external behaviour.
-  if (match_impl(expression, pattern, bindings, MatchMode::Structural) != MatchStatus::Match)
-    return MatchResult::unmatched();
+  if (!match_with_flat_fallback(expression, pattern, bindings)) return MatchResult::unmatched();
   return MatchResult::made_from(std::move(bindings));
 }
 
@@ -773,11 +800,12 @@ namespace {
 void replace_list_walk(const Expression& expression, const Pattern& pattern,
                        std::vector<MatchResult>& out) {
   if (expression.is_null()) return;
-  // Structural matches go through the same match_impl as match(); a fresh
-  // budget per node, so a ResourceLimit at one node does not suppress
-  // matches at other nodes (and is surfaced as no match, as before).
+  // Structural first, flat fallback only on a structural miss — the same
+  // discipline as match_with_bindings (see match_with_flat_fallback), with
+  // a fresh budget per node, so a ResourceLimit at one node does not
+  // suppress matches at other nodes (and is surfaced as no match, as before).
   Bindings bindings;
-  if (match_impl(expression, pattern, bindings, MatchMode::Structural) == MatchStatus::Match)
+  if (match_with_flat_fallback(expression, pattern, bindings))
     out.push_back(MatchResult::made_from(std::move(bindings)));
   for (const Expression& child : expression.args()) replace_list_walk(child, pattern, out);
 }
@@ -803,24 +831,19 @@ namespace {
  * @param node Nó candidato.
  * @param rules Regras tentadas em ordem.
  * @return Forma produzida pela primeira regra que casa, ou nullopt quando nenhuma regra produz forma não nula.
- * @note [L-FLAT] Fallback achatado: `match_flat` só é tentado quando o casamento estrutural
- * falhou neste nó e a regra tem lado direito. `match_flat` restringe-se a padrões
- * `headed(add|mul)` de aridade exata sobre nós Add/Mul, logo toda outra forma segue o
- * caminho estrutural intacto. Sem teto novo: a estabilidade/ciclo continua decidida
- * por `rewrite_to_stable` (forma idêntica estabiliza; ciclo genuíno esgota o teto de
- * iterações, como já fazia na rota estrutural).
+ * @note [L-FLAT] Fallback achatado: o fallback ACAtom já vive em
+ * `match_with_bindings` (structural primeiro, `match_flat` só após falha
+ * estrutural), logo esta face não repete a tentativa. `match_flat`
+ * restringe-se a padrões `headed(add|mul)` de aridade exata sobre nós
+ * Add/Mul, logo toda outra forma segue o caminho estrutural intacto. Sem
+ * teto novo: a estabilidade/ciclo continua decidida por `rewrite_to_stable`
+ * (forma idêntica estabiliza; ciclo genuíno esgota o teto de iterações,
+ * como já fazia na rota estrutural).
  */
 std::optional<Expression> first_rewrite(const Expression& node,
                                         const std::vector<RewriteRule>& rules) {
   for (const RewriteRule& rule : rules) {
     MatchResult found = match_with_bindings(node, rule.left);
-    if (!found.matched() && rule.right) {
-      // Structural miss: try the AC (flat) reading of the same pattern. A nullopt
-      // from match_flat (non-add/mul head, arity mismatch, no multiset match)
-      // leaves the node to the next rule exactly as before.
-      if (const std::optional<MatchResult> flat = match_flat(node, rule.left))
-        found = *flat;
-    }
     if (!found.matched() || !rule.right) continue;
     const Expression produced = rule.right(found);
     if (!produced.is_null()) return produced;

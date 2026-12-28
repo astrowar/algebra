@@ -87,8 +87,8 @@ Rational rational_pow(const Rational& base, long long exponent) {
 // Canal distinto do legado c·sⁿ: `polynomial_coefficients` não vazio (ascendente
 // em Q), coefficient == 0. base == 1 é o polinômio puro P(n); base != 1 (racional
 // não nula, por tipo de ForcingTerm::base) é o geométrico-polinomial P(n)·sⁿ.
-// Ordem 1 e 2 (puro e geométrico) e ordem 3 somente polinômio puro são
-// aceitas (verificação em solve_linear_recurrence); o
+// Ordens 1 a 3 (puro e geométrico) são aceitas (verificação em
+// solve_linear_recurrence); o
 // particular é por COEFICIENTES INDETERMINADOS com casamento de coeficientes
 // polinomiais (não por avaliação deslocada):
 //   ansatz u_n = n^m·sⁿ·Q(n), Q(n) = Σ_{i=0}^d b_i·n^i,
@@ -633,12 +633,14 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
 // ordem equações resolvido por Gauss-Jordan sobre o campo Q(√D) (mesma
 // aritmética QuadElem da quadrática de ordem 2). Coeficientes de raízes
 // racionais SAIEM racionais (checagem explícita: se não saírem, recusa).
-// Verificação exata em Q(√D) nos termos gerados. Forcante legado, geométrico-
-// polinomial (base != 1) e D <= 0 recusam; polinômio puro (base 1, coefficient
-// == 0 — ordem 3 pelo despacho; ordem >= 4 já recusou em solve_linear_recurrence)
-// entra como particular n^m·Q(n) de solve_polynomial_particular (m = multiplicidade
-// de 1), com as condições iniciais DESLOCADAS por u_n e o particular somado à
-// forma homogênea em Q(√D) (Ex 6.18, mesmo padrão das ordens 1 e 2).
+// Verificação exata em Q(√D) nos termos gerados. Forcante legado e D <= 0
+// recusam; polinômio puro (base 1) e geométrico-polinomial (base != 1,
+// coefficient == 0 — ordem 3 pelo despacho; ordem >= 4 já recusou em
+// solve_linear_recurrence) entram como particular n^m·sⁿ·Q(n) de
+// solve_polynomial_particular (m = multiplicidade de 1) ou de
+// solve_geometric_polynomial_particular (m = multiplicidade de s), com as
+// condições iniciais DESLOCADAS por u_n e o particular somado à forma
+// homogênea em Q(√D) (Ex 6.18, mesmo padrão das ordens 1 e 2).
 // (D < 0 na ordem 3 é tratado por solve_order3_complex_residual, antes deste caminho).
 bool quad_is_zero(const QuadElem& e) { return e.u.is_zero() && e.v.is_zero(); }
 
@@ -653,13 +655,20 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_residual(
     const RecurrenceSpec& spec, const std::vector<Rational>& initials,
     const std::vector<Rational>& terms, std::size_t verify_len,
     const std::optional<long long>& period, const densepoly::RootScanResult& scan) {
-  // Particular polinomial puro (ordem 3): ansatz n^m·Q(n) sobre a charpoly
-  // completa; geométrico-polinomial e legado recusam aqui (o despacho já
-  // restringe o canal polinomial a base == 1 neste caminho).
+  // Particular (ordem 3): ansatz n^m·sⁿ·Q(n) sobre a charpoly completa —
+  // polinômio puro via solve_polynomial_particular (s = 1) ou
+  // geométrico-polinomial via solve_geometric_polynomial_particular (m =
+  // multiplicidade de s). Canal polinomial com coefficient != 0 e legado
+  // recusam aqui (o portão já limitou o canal polinomial à ordem <= 3).
   std::vector<ParticularPolynomialTerm> particular;
   if (pure_polynomial_forcing_active(spec)) {
     const auto solved_particular = solve_polynomial_particular(
         spec.coefficients, spec.forcing->polynomial_coefficients);
+    if (!solved_particular) return std::nullopt;
+    particular = std::move(*solved_particular);
+  } else if (geometric_polynomial_forcing_active(spec)) {
+    const auto solved_particular = solve_geometric_polynomial_particular(
+        spec.coefficients, spec.forcing->polynomial_coefficients, spec.forcing->base);
     if (!solved_particular) return std::nullopt;
     particular = std::move(*solved_particular);
   } else if (forcing_has_polynomial_channel(spec) ||
@@ -789,25 +798,33 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_residual(
 // substituição nos termos gerados (budget order + kVerifyTerms = 15, logo
 // n = 0..8 e além), com fallback exato em Q(√D) sobre a forma complexa
 // equivalente — mesma disciplina de solve_complex_pair. Polinômio puro
-// (base 1, coefficient == 0) entra como particular n^m·Q(n) de
-// solve_polynomial_particular (m = multiplicidade de 1), com as condições
-// iniciais DESLOCADAS por u_n e o particular somado à forma polar (Ex 6.18);
-// forcante legado, geométrico-polinomial, s = 0, raiz racional com
-// multiplicidade ou D >= 0 recusam (ordem >= 4 não entra aqui: o despacho
-// exige ordem == 3).
+// (base 1) e geométrico-polinomial (base != 1, coefficient == 0 em ambos)
+// entram como particular n^m·sⁿ·Q(n) de solve_polynomial_particular
+// (m = multiplicidade de 1) ou de solve_geometric_polynomial_particular
+// (m = multiplicidade de s), com as condições iniciais DESLOCADAS por u_n
+// e o particular somado à forma polar (Ex 6.18); forcante legado, s = 0,
+// raiz racional com multiplicidade ou D >= 0 recusam (ordem >= 4 não entra
+// aqui: o despacho exige ordem == 3).
 std::optional<RecurrenceSolutionResult> solve_order3_complex_residual(
     const RecurrenceSpec& spec, const std::vector<Rational>& initials,
     const std::vector<Rational>& terms, std::size_t verify_len,
     const std::optional<long long>& period, const densepoly::RootScanResult& scan) {
   if (spec.coefficients.size() != 3 || initials.size() != 3) return std::nullopt;
   if (spec.forcing && !spec.forcing->coefficient.is_zero()) return std::nullopt;
-  // Particular polinomial puro: ansatz n^m·Q(n) sobre a charpoly completa
-  // (m = multiplicidade de 1; aqui s é simples, mas a função usa a charpoly
-  // inteira, sem pressupor m = 0/1). Geométrico-polinomial recusa aqui.
+  // Particular: ansatz n^m·sⁿ·Q(n) sobre a charpoly completa (m =
+  // multiplicidade de 1 no polinômio puro, de s no geométrico-polinomial;
+  // aqui a raiz racional é simples, mas a função usa a charpoly inteira,
+  // sem pressupor m = 0/1). Canal polinomial com coefficient != 0 já
+  // recusou acima; outro canal polinomial recusa aqui.
   std::vector<ParticularPolynomialTerm> particular;
   if (pure_polynomial_forcing_active(spec)) {
     const auto solved_particular = solve_polynomial_particular(
         spec.coefficients, spec.forcing->polynomial_coefficients);
+    if (!solved_particular) return std::nullopt;
+    particular = std::move(*solved_particular);
+  } else if (geometric_polynomial_forcing_active(spec)) {
+    const auto solved_particular = solve_geometric_polynomial_particular(
+        spec.coefficients, spec.forcing->polynomial_coefficients, spec.forcing->base);
     if (!solved_particular) return std::nullopt;
     particular = std::move(*solved_particular);
   } else if (forcing_has_polynomial_channel(spec)) {
@@ -967,19 +984,18 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   }
   if (spec.forcing && spec.forcing->base.is_zero())
     return refused(RecurrenceVerdict::OrderUnsupported, FailureKind::InvalidArgument);   // 0ⁿ fora da família
-  // Canal polinomial P(n)·sⁿ: nesta fatia coefficient == 0; ordem 1 e 2
-  // (puro e geométrico-polinomial) e ordem 3 somente polinômio puro
-  // (base == 1, via solve_polynomial_particular nos caminhos de residual
+  // Canal polinomial P(n)·sⁿ: nesta fatia coefficient == 0; ordens 1 a 3
+  // (puro e geométrico-polinomial, via solve_polynomial_particular /
+  // solve_geometric_polynomial_particular nos caminhos de residual
   // quadrático / par complexo de ordem 3 e no caminho genérico de raízes
   // racionais). base != 1 (racional não nula — base 0 já recusou acima) é o
-  // geométrico-polinomial, limitado à ordem <= 2. Coefficient junto com
-  // polinômio, geométrico-polinomial de ordem 3 e qualquer canal polinomial
-  // de ordem >= 4 recusam nomeado — nunca caem no caminho genérico homogêneo.
+  // geométrico-polinomial. Coefficient junto com polinômio e qualquer canal
+  // polinomial de ordem >= 4 recusam nomeado — nunca caem no caminho
+  // genérico homogêneo.
   // s não-racional é inexpressível: ForcingTerm::base é Rational por tipo,
   // então nenhuma base irracional chega a este ponto para ser aproximada.
   if (polynomial_forcing_active(spec) &&
-      (!spec.forcing->coefficient.is_zero() || order > 3 ||
-       (order == 3 && !spec.forcing->base.is_one())))
+      (!spec.forcing->coefficient.is_zero() || order > 3))
     return refused(RecurrenceVerdict::ForcingUnsupported, FailureKind::NotSupported);
 
   // --- polinômio CARACTERÍSTICO χ(r) = r^k − c₁r^{k−1} − … − c_k (denso ascendente) -----
@@ -1002,8 +1018,8 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   result.period = period;
 
   // Legado c·sⁿ ativo (canal polinomial não conta aqui: os dois caminhos de
-  // ordem 2 o tratam explicitamente; ordem 3 com polinômio puro é tratada
-  // pelos caminhos abaixo, geométrico-polinomial de ordem >= 3 já recusou acima).
+  // ordem 2 o tratam explicitamente; ordem 3 com canal polinomial é tratada
+  // pelos caminhos abaixo).
   const bool legacy_forcing_active =
       spec.forcing.has_value() && !forcing_has_polynomial_channel(spec) &&
       !spec.forcing->coefficient.is_zero();
@@ -1020,22 +1036,24 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
       return *complex_pair;
   }
   if (!split_complete && order == 3 &&
-      (!forcing_has_polynomial_channel(spec) || pure_polynomial_forcing_active(spec)) &&
+      (!forcing_has_polynomial_channel(spec) || pure_polynomial_forcing_active(spec) ||
+       geometric_polynomial_forcing_active(spec)) &&
       (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
       scan.complete && scan.residual && scan.residual->size() == 3) {
     // [PAR-COMPLEXO-ORDEM-3] (r−s)(r²+c1·r+c0), D<0: A·ρ^n·cos(nθ) + B·ρ^n·sin(nθ) + C·s^n
-    // (+ particular polinomial puro n^m·Q(n) quando base == 1).
+    // (+ particular n^m·sⁿ·Q(n) do canal polinomial, base 1 ou != 1).
     // Ordem >= 4 com par complexo não entra aqui: cai na recusa nomeada abaixo.
     if (const auto complex3 = solve_order3_complex_residual(spec, initials, terms, verify_len, period, scan))
       return *complex3;
   }
   if (!split_complete && order >= 3 &&
-      (!forcing_has_polynomial_channel(spec) || pure_polynomial_forcing_active(spec)) &&
+      (!forcing_has_polynomial_channel(spec) || pure_polynomial_forcing_active(spec) ||
+       geometric_polynomial_forcing_active(spec)) &&
       (!spec.forcing || spec.forcing->coefficient.is_zero()) &&
       scan.complete && scan.residual && scan.residual->size() == 3) {
     // [QUADR-RESIDUAL] raízes racionais + uma quadrática irredutível em Q(√D) (D>0).
-    // Polinômio puro de ordem 3 (+ particular n^m·Q(n)); ordem >= 4 com
-    // polinômio já recusou no portão acima, geométrico-polinomial também.
+    // Ordem 3 com canal polinomial (+ particular n^m·sⁿ·Q(n), base 1 ou
+    // != 1); ordem >= 4 com polinômio já recusou no portão acima.
     if (const auto residual = solve_quadratic_residual(spec, initials, terms, verify_len, period, scan))
       return *residual;
   }
@@ -1051,8 +1069,7 @@ RecurrenceSolutionResult solve_linear_recurrence(const RecurrenceSpec& spec) {
   const long long degree = static_cast<long long>(order);   // k para potências s^k
 
   // --- ESTÁGIO 1a: particular polinomial / geométrico-polinomial
-  //     (ordem 1 e 2, e ordem 3 somente polinômio puro base 1 — geométrico
-  //     de ordem 3 já recusou no portão) por coeficientes indeterminados
+  //     (ordens 1 a 3, base 1 ou != 1) por coeficientes indeterminados
   //     com ansatz n^m·sⁿ·Q(n) (m = multiplicidade da raiz s; base 1 =>
   //     solve_polynomial_particular, base != 1 =>
   //     solve_geometric_polynomial_particular) --
