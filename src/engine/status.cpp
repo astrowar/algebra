@@ -23,9 +23,9 @@ namespace symmath {
 // adversariais consolidadas (DAS-001/DAS-comb/COMB-001/integrações trig+recorrência+N2 backlog),
 // ProofOrigin nos Results, analyze_rational, recorrências lineares, faces list/map/apply/at/plot,
 // numv distributivo com Q(i) e FTC paramétrico, desigualdades completas (spec §14 do dono).
-// Rollback 0.6.0 -> 0.4.3 (ordem do dono, 28/dez/2026): bumps 0.5.0/0.6.0 foram
-// prematuros; a linha vigente e 0.4.x (ultimo release 0.4.2, patch 0.4.3).
-const char* symmath_version() { return "0.4.3"; }
+// Versão 0.5.0 por ordem direta do dono (28/dez/2026). Linha 0.4.x foi
+// revertida em 622b7596 (0.4.3); bumps 0.5.0/0.6.0 anteriores foram prematuros.
+const char* symmath_version() { return "0.5.0"; }
 
 // [META-LEGACY] Semantica honesta: NAO ha mais esqueleto fiel algum no catalogo apos os
 // lotes reais; o estado TRUE por operacao vive em declared_operations()/operation_is_stub().

@@ -287,4 +287,4 @@ Stated plainly, because the absence channel is part of the product:
 
 ## Versioning
 
-Current release tag: **v0.4.3** (linha 0.4.x; bumps 0.5.0/0.6.0 revertidos por ordem do dono em 28/dez/2026). Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/archive/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.
+Current release tag: **v0.5.0** (ordem direta do dono, 28/dez/2026). Measurement history, per-intervention deltas and the reasoning behind each size or behaviour decision live in `docs/size_ledger.md`; API renames are tabulated in `docs/archive/MIGRATION.md`. House rules for contributors — additive-only public headers, golden data never loosened, pending decisions never taken by an executor, measure before claiming — are in `agents.txt`.
