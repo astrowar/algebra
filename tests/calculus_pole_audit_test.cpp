@@ -5016,6 +5016,107 @@ void test_dec_fut05_pv_tetravicosaedic_no_close() {
         "[L-DEC-FUT-05 tetravicosaedic] tan^3(x^24) without the flag keeps the named refusal");
 }
 
+// [L-DEC-FUT-05 pentavigesimal] Single faces on a
+// pentavigesimal (degree-25) argument never close by the
+// u-substitution. Completing the twenty-fifth power (shift
+// y = x + c/(25a), where c is the x^24 coefficient) depresses
+// a*x^25+c*x^24+d*x^23+e*x^22+f*x^21+g*x^20+h*x^19+k*x^18+m*x^17+
+// n*x^16+p*x^15+q0*x^14+r0*x^13+s0*x^12+t0*x^11+v0*x^10+w0*x^9+
+// z0*x^8+a0*x^7+b0*x^6+c0*x^5+d0*x^4+e0*x^3+f0*x^2+g0*x+b to
+// a*y^25+p*y^23+q*y^22+r*y^21+s*y^20+t*y^19+v*y^18+w*y^17+
+// z*y^16+d1*y^15+e1*y^14+f1*y^13+g1*y^12+h1*y^11+i1*y^10+
+// j1*y^9+k1*y^8+l1*y^7+m1*y^6+n1*y^5+p1*y^4+q1*y^3+r1*y^2+
+// s1*y+t1; the Jacobian du/dy = 25a*y^24+23p*y^22+22q*y^21+
+// 21r*y^20+20s*y^19+19t*y^18+18v*y^17+17w*y^16+16z*y^15+
+// 15d1*y^14+14e1*y^13+13f1*y^12+12g1*y^11+11h1*y^10+10i1*y^9+
+// 9j1*y^8+8k1*y^7+7l1*y^6+6m1*y^5+5n1*y^4+4p1*y^3+3q1*y^2+
+// 2r1*y+s1 is non-constant for every a != 0 (for pure
+// a*x^25+b, dx/du = (1/(25a))*((u-b)/a)^(-24/25)), so after
+// substitution the integrand is face^n(u) times a non-rational
+// function of u and the face recurrences (rational in sin/cos
+// of u) cannot absorb the (u-b)^(-49/25) terms that
+// differentiating an F(u)-candidate introduces. Hence every
+// odd-order single face on a pentavigesimal argument stays a
+// named NotSupported refusal under PV -- no F(hi)-F(lo) value
+// in x is licensed. Even orders and products fall through the
+// odd-only, single-face slice and stay named refusals (the
+// generic gate cannot prove the pentavigesimal lattice hit to
+// claim Divergent).
+void test_dec_fut05_pv_pentavigesimal_no_close() {
+  const Expression x25 = make_pow(X(), N(25));
+  const IntegrationResult tan3_x17 = definite_pv(pow(tan(x25), N(3)), N(0), N(1));
+  check(tan3_x17.status == IntegrationStatus::Unevaluated &&
+            tan3_x17.failure == FailureKind::NotSupported && !tan3_x17.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal] tan^3(x^25) on [0,1] stays a named refusal "
+        "(dx/du = (1/18)*u^(-24/25), fractional power: substitution does not close)");
+  const Expression shifted_tan = make_add({x25, N(1)});
+  const IntegrationResult shifted_r = definite_pv(pow(tan(shifted_tan), N(3)), N(0), N(1));
+  check(shifted_r.status == IntegrationStatus::Unevaluated &&
+            shifted_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan^3(x^25+1) on [0,1] stays a named refusal");
+  // Shifted pure pentavigesimal 2x^25+1, bare order 1; u reaches pi/2 in [0,1] (u in [1,3]).
+  const Expression shifted = make_add({mul({N(2), x25}), N(1)});
+  check(definite_pv(tan(shifted), N(0), N(1)).status == IntegrationStatus::Unevaluated &&
+            definite_pv(tan(shifted), N(0), N(1)).failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan(2x^25+1) on [0,1] stays a named refusal");
+  // sec^3 on x^25+1.
+  const Expression sec_arg = make_add({x25, N(1)});
+  const IntegrationResult sec3 = definite_pv(pow(cos(sec_arg), N(-3)), N(0), N(1));
+  check(sec3.status == IntegrationStatus::Unevaluated &&
+            sec3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] sec^3(x^25+1) on [0,1] stays a named refusal");
+  // csc^3 on x^25+1 over [1/2,4]: u reaches pi (and beyond) inside.
+  const IntegrationResult csc3 = definite_pv(pow(sin(sec_arg), N(-3)), rational(1, 2), N(4));
+  check(csc3.status == IntegrationStatus::Unevaluated &&
+            csc3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] csc^3(x^25+1) on [1/2,4] stays a named refusal");
+  // General pentavigesimal: completing the twenty-fifth power shifts
+  // x^25+x^24 by y = x + 1/18, leaving Jacobian 25y^24+... still
+  // non-constant.
+  const Expression general = make_add({x25, make_pow(X(), N(24))});
+  const IntegrationResult general_r = definite_pv(pow(tan(general), N(3)), N(0), N(1));
+  check(general_r.status == IntegrationStatus::Unevaluated &&
+            general_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan^3(x^25+x^24) on [0,1] stays a named refusal "
+        "(completing the twenty-fifth power: shift y=x+1/25, Jacobian still non-constant)");
+  const Expression general_full = make_add(
+      {x25, make_pow(X(), N(24)), make_pow(X(), N(22)), make_pow(X(), N(20)), X(), N(1)});
+  const IntegrationResult general_full_r = definite_pv(pow(tan(general_full), N(3)), N(0), N(1));
+  check(general_full_r.status == IntegrationStatus::Unevaluated &&
+            general_full_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan^3(x^25+x^24+x^22+x^20+x+1) on [0,1] stays a named refusal");
+  // Cap does not rescue: order 129 is within cap 255, Jacobian still open.
+  const IntegrationResult tan129 = definite_pv(pow(tan(x25), N(129)), N(0), N(1));
+  check(tan129.status == IntegrationStatus::Unevaluated &&
+            tan129.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan^129(x^25) within cap 255 still refuses: Jacobian does not close");
+  // Rational scale does not absorb the Jacobian either.
+  const IntegrationResult scaled =
+      definite_pv(mul({N(2), pow(tan(x25), N(3))}), N(0), N(1));
+  check(scaled.status == IntegrationStatus::Unevaluated &&
+            scaled.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] 2*tan^3(x^25) on [0,1] stays a named refusal");
+  // Even order falls through the (odd-only) pentavigesimal slice and stays
+  // a named refusal: the generic gate cannot prove the pentavigesimal
+  // lattice hit to claim Divergent, same as the hexadecic pin.
+  const IntegrationResult even_tan2 = definite_pv(pow(tan(x25), N(2)), N(0), N(2));
+  check(even_tan2.status == IntegrationStatus::Unevaluated &&
+            even_tan2.failure == FailureKind::NotSupported && !even_tan2.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal] tan^2(x^25) on [0,2] stays a named refusal (even order)");
+  // Products on a pentavigesimal argument are outside the single-face slice.
+  const IntegrationResult product = definite_pv(
+      mul({pow(tan(x25), N(2)), pow(cos(x25), N(-1))}), N(0), N(1));
+  check(product.status == IntegrationStatus::Unevaluated &&
+            product.failure == FailureKind::NotSupported && !product.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal] tan^2(x^25)*sec(x^25) on [0,1] stays a named refusal "
+        "(product on a non-affine argument)");
+  // Default channel untouched: same named refusal without the PV flag.
+  const IntegrationResult default_tan3 = definite(pow(tan(x25), N(3)), N(0), N(1));
+  check(default_tan3.status == IntegrationStatus::Unevaluated &&
+            default_tan3.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal] tan^3(x^25) without the flag keeps the named refusal");
+}
+
 // [L-DEC-FUT-05 hexadecic x^15-factor cancellation] x^15*face(a*x^16+b)
 // closes where the bare hexadecic face does not: du = 16a*x^15*dx, so
 // the prefactor x^15 cancels the Jacobian exactly (x^15*dx = du/(16a))
@@ -6279,6 +6380,143 @@ void test_dec_fut05_pv_tetravicosaedic_x23_factor_cancellation() {
         "Unevaluated/NotSupported (no PV publication without the flag)");
 }
 
+void test_dec_fut05_pv_pentavigesimal_x24_factor_cancellation() {
+  const Expression x25 = make_pow(X(), N(25));
+  const Expression x24 = make_pow(X(), N(24));
+  const Expression integrand = mul({x24, pow(tan(x25), N(3))});
+  const IntegrationResult r = definite_pv(integrand, N(0), N(1));
+  check(status_is(r, IntegrationStatus::PrincipalValueOnly) && r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25) on [0,1] with PV publishes "
+        "PrincipalValueOnly (Jacobian cancellation du=25x^24*dx)");
+  const Expression expected = make_add({
+      make_mul({rational(1, 50), pow(tan(N(1)), N(2))}),
+      make_mul({rational(1, 25),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(1))})})})});
+  check(r.resolved() && equivalent(r.value, expected),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] PV(x^24*tan^3(x^25)) on [0,1] = tan^2(1)/50 + "
+        "(1/25)log|cos 1| (hand value (1/25)F(1)) ");
+  // Independent verification by differentiation of H(x) = F(x^25)/25.
+  const Expression h = make_add({
+      make_mul({rational(1, 50), pow(tan(x25), N(2))}),
+      make_mul({rational(1, 25),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(x25)})})})});
+  const Expression direct = make_add({
+      mul({x24, tan(x25), pow(cos(x25), N(-2))}),
+      mul({N(-1), x24, tan(x25)})});
+  check(equivalent(differentiate(h, X()), direct),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] d/dx[F(x^25)/25] = "
+        "x^24*tan(x^25)*sec^2(x^25) - x^24*tan(x^25) (verified by differentiation)");
+  // Pole interior in u on [0,2]: u in [0,33554432] contains pi/2.
+  const IntegrationResult pole_r = definite_pv(integrand, N(0), N(2));
+  const Expression pole_expected = make_add({
+      make_mul({rational(1, 50), pow(tan(N(33554432)), N(2))}),
+      make_mul({rational(1, 25),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {cos(N(33554432))})})})});
+  check(status_is(pole_r, IntegrationStatus::PrincipalValueOnly) && pole_r.resolved() &&
+            equivalent(pole_r.value, pole_expected),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25) on [0,2] (pole pi/2 in u) "
+        "publishes PV = (1/25)F(33554432)");
+  // sec analogue on [0,1]: value (1/25)F_sec(1).
+  const auto body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  const IntegrationResult sec_r =
+      definite_pv(mul({x24, pow(cos(x25), N(-3))}), N(0), N(1));
+  const Expression sec_expected = make_add({
+      make_mul({rational(1, 50), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(1, 50),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(sec_r, IntegrationStatus::PrincipalValueOnly) && sec_r.resolved() &&
+            equivalent(sec_r.value, sec_expected),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*sec^3(x^25) on [0,1] publishes PV = (1/25)F_sec(1)");
+  // Product analogue: x^24*tan^2(x^25)*sec(x^25) has u-space
+  // F(u) = (1/2)sec(u)tan(u) - (1/2)log|(1+sin u)/cos u|.
+  const IntegrationResult product_r =
+      definite_pv(mul({x24, pow(tan(x25), N(2)), pow(cos(x25), N(-1))}), N(0), N(1));
+  const Expression product_expected = make_add({
+      make_mul({rational(1, 50), pow(cos(N(1)), N(-1)), tan(N(1))}),
+      make_mul({rational(-1, 50),
+                make_fn(FnKind::Log, {make_fn(FnKind::Abs, {body(N(1))})})})});
+  check(status_is(product_r, IntegrationStatus::PrincipalValueOnly) && product_r.resolved() &&
+            equivalent(product_r.value, product_expected),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^2(x^25)*sec(x^25) on [0,1] "
+        "publishes PV = (1/25)F(1) (product in u)");
+  // Scaled, shifted, negative-branch and a<0 pure pentavigesimals.
+  check(status_is(definite_pv(mul({N(2), x24, pow(tan(x25), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] 2*x^24*tan^3(x^25) on [0,1] publishes PV (scale/(25a)=2/25)");
+  const Expression shifted = make_add({mul({N(2), x25}), N(1)});
+  check(status_is(definite_pv(mul({x24, pow(tan(shifted), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(2x^25+1) on [0,1] publishes PV (a=2, b=1)");
+  check(status_is(definite_pv(integrand, N(-1), N(0)), IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25) on [-1,0] publishes PV (u: 1 to 0)");
+  check(status_is(definite_pv(mul({x24, pow(tan(mul({N(-1), x25})), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(-x^25) on [0,1] publishes PV (a=-1)");
+  // Repeated-x spelling of the same prefactor (16 factors).
+  check(status_is(definite_pv(mul({X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), X(), pow(tan(x25), N(3))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*x*tan^3(x^25) on [0,1] publishes PV");
+  // Cap 255 in u-space: order 129 is within cap.
+  check(status_is(definite_pv(mul({x24, pow(tan(x25), N(129))}), N(0), N(1)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^129(x^25) within cap 255 publishes PV");
+  // csc endpoint: u_lo=0 is a {k*pi} pole on the boundary -> Divergent.
+  check(status_is(definite_pv(mul({x24, pow(sin(x25), N(-3))}), N(0), N(1)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*csc^3(x^25) on [0,1]: pole at u=0 on the "
+        "boundary stays Divergent");
+  // Refusals.
+  const IntegrationResult even_r = definite_pv(mul({x24, pow(tan(x25), N(2))}), N(0), N(1));
+  check(even_r.status == IntegrationStatus::Unevaluated &&
+            even_r.failure == FailureKind::NotSupported && !even_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^2(x^25) (even order) stays a named refusal");
+  const IntegrationResult even_product_r = definite_pv(
+      mul({x24, pow(tan(x25), N(2)), pow(cos(x25), N(-2))}), N(0), N(2));
+  check(even_product_r.status == IntegrationStatus::Unevaluated &&
+            even_product_r.failure == FailureKind::NotSupported && !even_product_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^2(x^25)*sec^2(x^25) (even net) "
+        "stays a named refusal");
+  const IntegrationResult x23_r =
+      definite_pv(mul({make_pow(X(), N(23)), pow(tan(x25), N(3))}), N(0), N(1));
+  check(x23_r.status == IntegrationStatus::Unevaluated &&
+            x23_r.failure == FailureKind::NotSupported && !x23_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^23*tan^3(x^25) (prefactor != x^24) stays a named refusal");
+  const IntegrationResult straddle_r = definite_pv(integrand, N(-1), N(1));
+  check(straddle_r.status == IntegrationStatus::Unevaluated &&
+            straddle_r.failure == FailureKind::NotSupported && !straddle_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25) on [-1,1] (straddling 0) "
+        "stays a named refusal");
+  const Expression lin = make_add({x25, X()});
+  const IntegrationResult lin_r = definite_pv(mul({x24, pow(tan(lin), N(3))}), N(0), N(1));
+  check(lin_r.status == IntegrationStatus::Unevaluated &&
+            lin_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25+x) stays a named refusal "
+        "(linear term: du/dx=25x^24+1, x^24 does not cancel the Jacobian)");
+  const Expression quad_term = make_add({x25, make_pow(X(), N(2))});
+  const IntegrationResult quad_r = definite_pv(mul({x24, pow(tan(quad_term), N(3))}), N(0), N(1));
+  check(quad_r.status == IntegrationStatus::Unevaluated &&
+            quad_r.failure == FailureKind::NotSupported,
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25+x^2) stays a named refusal "
+        "(x^2 term: du/dx=25x^24+2x)");
+  const IntegrationResult mismatched_r = definite_pv(
+      mul({x24, pow(tan(x25), N(2)), pow(cos(mul({N(2), x25})), N(-1))}), N(0), N(1));
+  check(mismatched_r.status == IntegrationStatus::Unevaluated &&
+            mismatched_r.failure == FailureKind::NotSupported && !mismatched_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^2(x^25)*sec(2x^25): different "
+        "arguments stay a named refusal");
+  const IntegrationResult over_cap_r = definite_pv(mul({x24, pow(tan(x25), N(257))}), N(0), N(1));
+  check(over_cap_r.status == IntegrationStatus::Unevaluated &&
+            over_cap_r.failure == FailureKind::NotSupported && !over_cap_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^257(x^25) above cap 255 stays a named refusal");
+  const IntegrationResult default_r = definite(integrand, N(0), N(1));
+  check(default_r.status == IntegrationStatus::Unevaluated &&
+            default_r.failure == FailureKind::NotSupported && !default_r.resolved(),
+        "[L-DEC-FUT-05 pentavigesimal x^24-factor] x^24*tan^3(x^25) without the PV flag stays "
+        "Unevaluated/NotSupported (no PV publication without the flag)");
+}
+
 // [L-DEC-FUT-05 explosive both-lattice products] sin^p*cos^-p collapses
 // EXACTLY to tan^p (sin^p/cos^p), and cos^p*sin^-p to cot^p: the generic
 // sin^p*cos^q lifting doubled the antiderivative size per step, so
@@ -7347,6 +7585,9 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_tetravicosaedic_no_close", test_dec_fut05_pv_tetravicosaedic_no_close);
   scenario("dec_fut05_pv_tetravicosaedic_x23_factor_cancellation",
            test_dec_fut05_pv_tetravicosaedic_x23_factor_cancellation);
+  scenario("dec_fut05_pv_pentavigesimal_no_close", test_dec_fut05_pv_pentavigesimal_no_close);
+  scenario("dec_fut05_pv_pentavigesimal_x24_factor_cancellation",
+           test_dec_fut05_pv_pentavigesimal_x24_factor_cancellation);
   scenario("dec_fut05_pv_sin_pow_cos_minus_pow", test_dec_fut05_pv_sin_pow_cos_minus_pow);
   scenario("dec_fut05_pv_sin_pow_cos_minus_q", test_dec_fut05_pv_sin_pow_cos_minus_q);
   scenario("dec_fut05_pv_product_more_than_two_faces", test_dec_fut05_pv_product_more_than_two_faces);
