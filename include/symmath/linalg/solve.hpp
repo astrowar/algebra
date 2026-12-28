@@ -115,6 +115,41 @@ struct LinearSystem {
 SYMMATH_API LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs,
                                         const LinalgOptions& options = {});
 
+// Face retangular (A.14 / L-LIN-RECT, opção A): aditiva sobre `linear_solve`, que
+// permanece inalterado (quadrado). Aceita qualquer m×n não vazio com rhs de tamanho
+// m (linhas, não colunas) e devolve, pela mesma eliminação que prova a consistência,
+// a solução particular e uma base do núcleo.
+struct RectangularLinearSolution {
+  Vector particular;                  // vazio se Inconsistent
+  std::vector<Vector> null_space;     // base do núcleo: cols - rank vetores (se Consistent)
+  long long rank = 0;
+  Consistency consistency = Consistency::Unknown;
+  Expression conditions;              // sob quais fatos sobre parâmetros isto vale
+  FailureKind failure = FailureKind::NotSupported;
+  /**
+   * @details Indica se a solução é única incondicionalmente.
+   * @return true somente com failure None, consistência, núcleo vazio e sem condições.
+   */
+  SYMMATH_API bool unique() const;
+  /**
+   * @details Indica se a solução carrega uma falha nomeada.
+   * @return true quando failure difere de FailureKind::None.
+   */
+  SYMMATH_API bool failed() const { return failure != FailureKind::None; }
+};
+
+/**
+ * @details Resolve o sistema linear retangular Ax = b (m×n, rhs de tamanho m).
+ * @param options ZeroTest injetável e limites de recurso.
+ * @return Solução particular, base do núcleo, posto e consistência, ou failure nomeada.
+ * @note Racionais usam a eliminação de Gauss exata sobre [A|b] (RREF); entradas
+ * polynomializáveis usam a RREF paramétrica sobre funções racionais. Recusa
+ * InvalidArgument se rhs.size() != rows ou a matriz for vazia.
+ */
+SYMMATH_API RectangularLinearSolution linear_solve_rectangular(const Matrix& matrix,
+                                                                const Vector& rhs,
+                                                                const LinalgOptions& options = {});
+
 struct LeastSquaresResult {
   Vector coefficients;            // uma solução particular (equações normais resolvidas)
   LinearSolution normal;          // AᵀA x = Aᵀy COMPLETO: rank/null_space/conditions

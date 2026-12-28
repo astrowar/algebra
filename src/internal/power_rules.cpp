@@ -101,12 +101,17 @@ std::optional<Expression> power_candidate(const Expression& base) {
       if (!base_rat || !base_rat->is_zero()) return number(1);
     }
     const auto base_rat = ast_arg_at(base, 0).try_rational();
-    // 0^a = 0 para a finito real provavelmente positivo (mesma regra de fold_pow).
-    if (base_rat && base_rat->is_zero() && !ast_arg_at(base, 1).try_rational()) {
-      if (const auto sign = is_finite_real_term(ast_arg_at(base, 1))
-                                ? finite_real_sign(ast_arg_at(base, 1))
-                                : std::nullopt)
+    // [SHC-108/111 / BUG-22] 0^a = 0 para a RACIONAL > 0 (incondicional, qualquer ramo) e
+    // para a finito real provavelmente positivo (mesma regra de fold_pow). Expoente racional
+    // <= 0 NÃO folda: 0^0 é DEC-13 (recusado em toda parte) e 0^-n segue ausência honesta.
+    if (base_rat && base_rat->is_zero()) {
+      if (const auto exp_rat = ast_arg_at(base, 1).try_rational()) {
+        if (exp_rat->sign() > 0) return number(0);
+      } else if (const auto sign = is_finite_real_term(ast_arg_at(base, 1))
+                                    ? finite_real_sign(ast_arg_at(base, 1))
+                                    : std::nullopt) {
         if (*sign > 0) return number(0);
+      }
     }
     if (base_rat && base_rat->is_one()) return number(1);
     if (is_constant_named(ast_arg_at(base, 0), "I") && ast_arg_at(base, 1).try_rational()) {

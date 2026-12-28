@@ -407,6 +407,39 @@ static void prep_shc174_inteiros_grandes_no_texto(void) {
   }
 }
 
+/* [A.6/L-E3 decisao B] Bytes de controle e nao-ASCII sao RECUSADOS indicando
+ * valor (hex) e posicao 1-based — nunca descartados em silencio nem mapeados
+ * para ASCII (acento -> letra poderia virar outra constante, ex. 'e').
+ * Tolerados: tab, CR e um BOM inicial; BOM fora do inicio e recusado. */
+static void test_invalid_bytes_refused(void) {
+  /* controle: valor + coluna 1-based (byte offset + 1) */
+  expect_err_msg("x\x01+1", SYM_ERR_SYNTAX, 2,
+                 "invalid byte 0x01 at column 2: control byte refused");
+  expect_err_msg("x\x7f", SYM_ERR_SYNTAX, 2,
+                 "invalid byte 0x7F at column 2: control byte refused");
+  /* acentuado: recusado sem mapear para ASCII (o 'e' seguinte nao salva a linha) */
+  expect_err_msg("\xc3\xa9", SYM_ERR_SYNTAX, 1,
+                 "invalid byte 0xC3 at column 1: non-ASCII byte refused (no accent mapping)");
+  expect_err_msg("e\xc3\xa9", SYM_ERR_SYNTAX, 2,
+                 "invalid byte 0xC3 at column 2: non-ASCII byte refused (no accent mapping)");
+  expect_err_msg("x\xe2\x86\x92y", SYM_ERR_SYNTAX, 2,
+                 "invalid byte 0xE2 at column 2: non-ASCII byte refused (no accent mapping)");
+  /* pi grego (UTF-8 CF 80): recusa sugere 'pi' */
+  expect_err_msg("\xcf\x80", SYM_ERR_SYNTAX, 1,
+                 "invalid byte 0xCF at column 1: Greek pi refused; use 'pi'");
+  expect_err_msg("2+\xcf\x80", SYM_ERR_SYNTAX, 3,
+                 "invalid byte 0xCF at column 3: Greek pi refused; use 'pi'");
+  /* tab e CR sao espacos tolerados */
+  expect_linear("1\t+\t2", "1+2");
+  expect_linear("1\r+\r2", "1+2");
+  expect_linear("\t2x\r", "2*x");
+  /* BOM inicial tolerado; fora do inicio, recusado como byte nao-ASCII */
+  expect_linear("\xef\xbb\xbf" "2x", "2*x");
+  expect_linear("\xef\xbb\xbf" "pi", "pi");
+  expect_err_msg("2x\xef\xbb\xbf", SYM_ERR_SYNTAX, 3,
+                 "invalid byte 0xEF at column 3: non-ASCII byte refused (no accent mapping)");
+}
+
 static void test_capacity_diagnosis(void) {
   check_capacity_counts("sin(", ")", "arguments");   /* laço-de-args do TK_NAME */
   check_capacity_counts("[", "]", "items");          /* laço-análogo da lista TK_LB */
@@ -428,6 +461,7 @@ int main(void) {
   HT_RUN(prep_shc173_bare_catalog_names);
   HT_RUN(prep_shc174_inteiros_grandes_no_texto);
   HT_RUN(test_capacity_diagnosis);
+  HT_RUN(test_invalid_bytes_refused);
   HT_RUN(test_roundtrip_idempotent);
   if (ht_pendentes_registrados > 0)
     printf("pendentes-registrados: %d (limitações-arbitragem ≠ cobertura; ver PREP-mesa)\n",

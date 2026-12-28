@@ -1080,18 +1080,131 @@ void shc093a_prep_honestidade_enquanto_opaco() {
 
 void shc093a_prep_determinismo() {
   group("shc093a_prep_determinismo");
-  const Expression z = complex_number(number(2), sqrt(number(3)));
+  // [SHC-093A determinismo — verdict: determinístico] As reps abaixo (5x por caso, corpus
+  // de 5 z's, três canais: full_simplify da soma, expand e full_simplify do produto) pinam
+  // que NÃO há nondeterminismo observável no baseline: mesma entrada → mesma forma, sempre.
+  // O colapso (i)/(ii) segue pendente (kComplexCollapseLandado=false intocado): este pin
+  // cobre SÓ determinismo, nunca a publicação do valor colapsado.
+  static const ComplexCase corpus[] = {{2, 1, 3}, {1, 1, 2}, {5, 1, 33}, {-3, 2, 7}, {0, 1, 5}};
   const auto formas = [](const Expression& w) {
     return format(full_simplify(make_add({w, complex_conjugate(w).value()}))) + "|" +
-           format(expand(make_mul({w, complex_conjugate(w).value()})));
+           format(expand(make_mul({w, complex_conjugate(w).value()}))) + "|" +
+           format(full_simplify(make_mul({w, complex_conjugate(w).value()})));
   };
-  const std::string primeira = formas(z);
-  bool igual = true;
-  for (int repeticao = 0; repeticao < 3; ++repeticao)
-    igual = igual && formas(z) == primeira;
-  check(igual,
-      "[SHC-093A-prep (iv)] DETERMINISMO C1: chamadas repetidas → MESMAS formas (assert-duro; "
-      "vale hoje e sob qualquer vencedor do colapso)");
+  for (const ComplexCase& c : corpus) {
+    const Expression z =
+        complex_number(number(c.real), make_mul({number(c.coef), sqrt(number(c.rad))}));
+    const std::string primeira = formas(z);
+    bool igual = true;
+    for (int repeticao = 0; repeticao < 5; ++repeticao)
+      igual = igual && formas(z) == primeira;
+    check(igual,
+        "[SHC-093A-prep (iv)] DETERMINISMO C1: chamadas repetidas → MESMAS formas (assert-duro; "
+        "vale hoje e sob qualquer vencedor do colapso) para re=" +
+            std::to_string(c.real) + ", coef=" + std::to_string(c.coef) +
+            ", rad=" + std::to_string(c.rad));
+  }
+}
+
+// [SHC-108/111] Fold LITERAL pow(0, r) = 0 para r RACIONAL > 0, em TODAS as camadas de
+// dobra (BUG-22 já cobria a forma racional canônica; este pin fecha poly_pow/expand,
+// power_candidate, n_evaluate e complex_expand). CONTROLES: r <= 0 não folda — 0^0 é
+// DEC-13 (recusado em toda parte, nunca 1) e 0^-n segue ausência; base simbólica não é
+// tocada pelo fold (literal-zero apenas).
+void test_shc108_pow_zero_literal_fold() {
+  group("shc108_pow_zero_literal_fold");
+  for (const Rational& r : {Rational{1, 2}, Rational{3, 2}, Rational{5, 3}}) {
+    const Expression e = pow(number(0), rational(r.numerator().to_long_long(),
+                                                r.denominator().to_long_long()));
+    check(simplify(e) == number(0), "SHC-108: simplify pow(0, r>0 racional) -> 0");
+    check(full_simplify(e) == number(0), "SHC-108: full_simplify pow(0, r>0 racional) -> 0");
+    check(expand(e) == number(0), "SHC-108: expand pow(0, r>0 racional) -> 0");
+    check(n_evaluate(e) == number(0), "SHC-108: n_evaluate pow(0, r>0 racional) -> 0 exato");
+    check(complex_expand(e) == number(0), "SHC-108: complex_expand pow(0, r>0 racional) -> 0");
+  }
+  check(expand(make_add({pow(number(0), rational(1, 2)), number(5)})) == number(5),
+        "SHC-108: expand absorve pow(0, 1/2) em soma -> 5");
+  check(simplify(make_mul({number(2), pow(number(0), rational(1, 2))})) == number(0),
+        "SHC-108: simplify 2*pow(0, 1/2) -> 0");
+  check(n_evaluate(make_mul({number(2), pow(number(0), rational(1, 2))})) == number(0),
+        "SHC-108: n_evaluate 2*pow(0, 1/2) -> 0 exato");
+  // Zero gaussiano (0+0i): mesma verdade literal.
+  const Expression zero_gauss = complex_number(number(0), number(0));
+  check(expand(pow(zero_gauss, rational(1, 2))) == number(0),
+        "SHC-108: expand pow(0+0i, 1/2) -> 0");
+  check(n_evaluate(pow(zero_gauss, rational(1, 2))) == number(0),
+        "SHC-108: n_evaluate pow(0+0i, 1/2) -> 0 exato");
+  check(complex_expand(pow(zero_gauss, rational(3, 2))) == number(0),
+        "SHC-108: complex_expand pow(0+0i, 3/2) -> 0");
+  // CONTROLES NEGATIVOS: expoente <= 0 nunca publica valor (DEC-13 / ausência honesta).
+  for (const Expression& e : {pow(number(0), number(-1)), pow(number(0), rational(-1, 2))}) {
+    check(simplify(e) != number(0) && simplify(e) != number(1),
+          "SHC-108 CONTROLE: pow(0, r<=0) não publica 0 nem 1 via simplify");
+    check(expand(e) == e, "SHC-108 CONTROLE: pow(0, r<=0) intacto via expand");
+    check(complex_expand(e) == e, "SHC-108 CONTROLE: pow(0, r<=0) intacto via complex_expand");
+  }
+  check(n_evaluate(pow(number(0), number(-1))).is_null(),
+        "SHC-108 CONTROLE: n_evaluate pow(0, -1) -> ausência (null), sem inf");
+  check(simplify(pow(number(0), number(0))) == pow(number(0), number(0)) &&
+            simplify(pow(number(0), number(0))) != number(1),
+        "SHC-108 CONTROLE DEC-13: pow(0,0) intacto via simplify, nunca 1");
+  check(expand(pow(number(0), number(0))) == pow(number(0), number(0)),
+        "SHC-108 CONTROLE DEC-13: pow(0,0) intacto via expand");
+  check(n_evaluate(pow(number(0), number(0))) == pow(number(0), number(0)),
+        "SHC-108 CONTROLE DEC-13: pow(0,0) intacto via n_evaluate");
+  check(complex_expand(pow(number(0), number(0))) == pow(number(0), number(0)),
+        "SHC-108 CONTROLE DEC-13: pow(0,0) intacto via complex_expand, nunca 1");
+  // Base simbólica: o fold é literal-zero apenas.
+  check(expand(pow(Y(), rational(1, 2))) == pow(Y(), rational(1, 2)),
+        "SHC-108 CONTROLE: expand pow(y, 1/2) intacto (base simbólica)");
+  check(expand(pow(Y(), rational(3, 2))) == pow(Y(), rational(3, 2)),
+        "SHC-108 CONTROLE: expand pow(y, 3/2) intacto (base simbólica)");
+  check(complex_expand(pow(Y(), number(0))) == pow(Y(), number(0)),
+        "SHC-108 CONTROLE: complex_expand pow(y, 0) intacto (literal-zero apenas)");
+  check(n_evaluate(pow(Y(), number(0))) == pow(Y(), number(0)),
+        "SHC-108 CONTROLE: n_evaluate pow(y, 0) intacto");
+}
+
+struct RadicalRootCase { long long m; long long s; long long d; };   // raiz r = m + s·√d
+
+// [SHC-108/111] Resíduo de substituição de raiz quadrática em polinômio: os checks
+// ESPERADO-FALHAR-ATE-LAND de tests/algebra_simplify_rational_test.cpp:1261
+// (kShc108FoldLandado, arquivo órfão — não compila contra a API atual) como asserts
+// duros AQUI, na suíte built. Corpus e construções idênticos aos da spec original:
+// mínimo-mônico montado à mão, raiz m + s·√d substituída num passe de full_simplify.
+void test_shc108_residuo_radical_landado() {
+  group("shc108_residuo_radical");
+  const auto minimal_quadratic = [](long long m, long long s, long long d) {
+    return expand(make_add({make_pow(X(), number(2)), make_mul({number(-2 * m), X()}),
+                            number(m * m - s * s * d)}));
+  };
+  static const RadicalRootCase corpus[] = {{0, 1, 2}, {0, 1, 33}, {2, 1, 5}, {-3, 1, 7},
+                                           {5, 1, 33}, {1, 2, 2}, {0, 3, 5}};
+  for (const RadicalRootCase& c : corpus) {
+    const Expression raiz = make_add({number(c.m), make_mul({number(c.s), sqrt(number(c.d))})});
+    const Expression resid1 =
+        full_simplify(substitute(minimal_quadratic(c.m, c.s, c.d), {{X(), raiz}}));
+    check(equivalent(resid1, number(0)),
+          "SHC-108/111: residual de " + std::to_string(c.m) + "+" + std::to_string(c.s) +
+              "√" + std::to_string(c.d) + " fecha EXATO-0 num passe");
+    const Expression resid2 = full_simplify(resid1);
+    check(expr_equal(resid1, resid2) || equivalent(resid1, resid2),
+          "SHC-111: full_simplify idempotente no residual de raiz " + std::to_string(c.d));
+  }
+  // Paridade publish/equivalent para (√d)².
+  for (long long d : {2LL, 33LL}) {
+    const Expression torre = make_pow(sqrt(number(d)), number(2));
+    const Expression publicada = full_simplify(torre);
+    check(equivalent(torre, publicada),
+          "SHC-111 PARIDADE: publish((√" + std::to_string(d) +
+              ")²) e equivalent provam a MESMA igualdade");
+  }
+  // Determinismo da cadeia de substituição (mesma entrada -> mesma forma).
+  const Expression raiz = (number(5) + sqrt(number(33))) / number(2);
+  const auto cadeia = [&]() {
+    return format(full_simplify(substitute(minimal_quadratic(5, 1, 33), {{X(), raiz}})));
+  };
+  check(cadeia() == cadeia(), "SHC-108 DETERMINISMO: cadeia de substituição repetida -> mesma forma");
 }
 
 }  // namespace
@@ -1115,6 +1228,161 @@ void test_cf10_multiplos_e_pi12() {
   check(trig_reduce(sin(make_fn(FnKind::ArcTan, {x}))) ==
             mul({x, pow(add({number(1), pow(x, 2)}), rational(-1, 2))}),
         "C-F10: trig_reduce sin(atan x) = x/√(1+x²)");
+}
+
+// [A.4/L-DEC-STACK] ExpToTrig de exponencial ÚNICA de Euler (identidade de Euler):
+// exp(I·a) → cos(a) + I·sin(a); exp(b + I·a) → exp(b)·(cos(a) + I·sin(a));
+// potência de expoente inteiro n ≠ 0: exp(I·a)^n → cos(n·a) + I·sin(n·a). Só a
+// unidade imaginária TIPADA constant("I") conta (DEC-02): symbol("i") é átomo
+// opaco e nunca dobra. Esperados montados com as mesmas fábricas (ordem fixa).
+void test_exp_to_trig_single_exp() {
+  const Expression I = constant("I");
+  const Expression ix = mul({I, X()});
+  const Expression trig_x = add({cos(X()), mul({I, sin(X())})});
+  check(exp_to_trig(exp(ix)) == trig_x,
+        "ExpToTrig: exp(I*x) -> cos(x) + I*sin(x)");
+  check(exp_to_trig(pow(exp(ix), 2)) ==
+            add({cos(mul({number(2), X()})), mul({I, sin(mul({number(2), X()}))})}),
+        "ExpToTrig: exp(I*x)^2 -> cos(2x) + I*sin(2x)");
+  check(exp_to_trig(exp(add({number(2), ix}))) == mul({exp(number(2)), trig_x}),
+        "ExpToTrig: exp(2+I*x) -> exp(2)*(cos(x) + I*sin(x))");
+  check(exp_to_trig(exp(X())) == exp(X()), "ExpToTrig: exp(x) real intacto (sem parte imaginaria)");
+  // DEC-02: symbol("i") (minúsculo, Symbol) não é a unidade tipada constant("I").
+  const Expression opaque = exp(mul({symbol("i"), X()}));
+  check(exp_to_trig(opaque) == opaque, "ExpToTrig: exp(symbol('i')*x) intacto (DEC-02: i opaco)");
+  check(exp_to_trig(symbol("i")) == symbol("i"), "ExpToTrig: symbol('i') intacto (DEC-02)");
+  check(exp_to_trig(pow(opaque, 2)) == pow(opaque, 2),
+        "ExpToTrig: exp(symbol('i')*x)^2 intacto (DEC-02)");
+  // Suportes das regras: coeficiente racional no ângulo, expoente inteiro negativo,
+  // parte real simbólica e I duplo recusado.
+  check(exp_to_trig(exp(mul({number(2), I, X()}))) ==
+            add({cos(mul({number(2), X()})), mul({I, sin(mul({number(2), X()}))})}),
+        "ExpToTrig: exp(2*I*x) -> cos(2x) + I*sin(2x)");
+  check(exp_to_trig(pow(exp(ix), -1)) ==
+            add({cos(mul({number(-1), X()})), mul({I, sin(mul({number(-1), X()}))})}),
+        "ExpToTrig: exp(I*x)^-1 -> cos(-x) + I*sin(-x)");
+  check(exp_to_trig(exp(add({X(), ix}))) == mul({exp(X()), trig_x}),
+        "ExpToTrig: exp(x+I*x) -> exp(x)*(cos(x) + I*sin(x))");
+  const Expression double_i = exp(mul({I, I, X()}));
+  check(exp_to_trig(double_i) == double_i, "ExpToTrig: exp(I*I*x) intacto (dois fatores I recusados)");
+  check(exp_to_trig(pow(exp(ix), rational(1, 2))) == pow(exp(ix), rational(1, 2)),
+        "ExpToTrig: exp(I*x)^(1/2) intacto (expoente nao inteiro)");
+  check(exp_to_trig(pow(exp(ix), 0)) == pow(exp(ix), 0),
+        "ExpToTrig: exp(I*x)^0 intacto (n=0 conservador; nunca dobra para 1 aqui)");
+  check(!operation_is_stub(Operation::ExpToTrig),
+        "ExpToTrig: operation_is_stub(ExpToTrig) == false apos a implementacao");
+  check(!operation_is_stub(Operation::FunctionExpand) && !operation_is_stub(Operation::ComplexExpand),
+        "ExpToTrig: FunctionExpand e ComplexExpand ja sairam dos stubs (ComplexExpand: D-08 ordem 3)");
+}
+
+// [A.4/L-DEC-STACK] FunctionExpand de gamma em argumento racional literal:
+// gamma(n) = (n-1)! para inteiro positivo n; gamma(k+1/2) = (2k)!/(4^k*k!)*sqrt(pi)
+// para k >= 0. Polos (inteiro <= 0) e racionais sem forma radical elementar (1/4, 3/4)
+// ficam intactos (recusa honesta), assim como argumentos simbolicos e expressoes sem
+// gamma. Esperados por equivalent() (forma canonica) e identidade estrutural (==)
+// nos casos de recusa.
+void test_function_expand_gamma_rational() {
+  const Expression sqrt_pi = pow(pi(), rational(1, 2));
+  check(equivalent(function_expand(gamma(rational(1, 2))), sqrt_pi),
+        "FunctionExpand: gamma(1/2) -> sqrt(pi)");
+  check(function_expand(gamma(number(1))) == number(1), "FunctionExpand: gamma(1) -> 1");
+  check(function_expand(gamma(number(2))) == number(1), "FunctionExpand: gamma(2) -> 1");
+  check(equivalent(function_expand(gamma(rational(3, 2))), mul({rational(1, 2), sqrt_pi})),
+        "FunctionExpand: gamma(3/2) -> sqrt(pi)/2");
+  check(function_expand(gamma(number(5))) == number(24),
+        "FunctionExpand: gamma(5) -> 24 (4!)");
+  // Generalizacao meio-inteira da mesma regra (mesmo coeficiente de simplify/gammasimp).
+  check(equivalent(function_expand(gamma(rational(5, 2))), mul({rational(3, 4), sqrt_pi})),
+        "FunctionExpand: gamma(5/2) -> (3/4)*sqrt(pi)");
+  // Aninhado: a passagem e bottom-up, entao gamma dentro de outro no expande.
+  check(equivalent(function_expand(mul({gamma(rational(1, 2)), X()})), mul({sqrt_pi, X()})),
+        "FunctionExpand: gamma(1/2)*x -> sqrt(pi)*x (aninhado)");
+  // Sem forma radical elementar: intactos.
+  check(function_expand(gamma(rational(1, 4))) == gamma(rational(1, 4)),
+        "FunctionExpand: gamma(1/4) intacto (sem forma radical)");
+  check(function_expand(gamma(rational(3, 4))) == gamma(rational(3, 4)),
+        "FunctionExpand: gamma(3/4) intacto (sem forma radical)");
+  // Polos: inteiro <= 0 devolve a entrada (recusa honesta, nunca infinito silencioso).
+  check(function_expand(gamma(number(-1))) == gamma(number(-1)),
+        "FunctionExpand: gamma(-1) intacto (polo)");
+  check(function_expand(gamma(number(0))) == gamma(number(0)),
+        "FunctionExpand: gamma(0) intacto (polo)");
+  // Fora do escopo: argumento simbolico e expressoes sem gamma ficam fiéis.
+  check(function_expand(gamma(X())) == gamma(X()),
+        "FunctionExpand: gamma(x) simbolico intacto");
+  check(function_expand(exp(X())) == exp(X()),
+        "FunctionExpand: exp(x) nao-gamma intacto");
+  check(function_expand(pow(X(), 2) - pow(Y(), 2)) == pow(X(), 2) - pow(Y(), 2),
+        "FunctionExpand: x^2-y^2 nao-gamma intacto");
+  check(!operation_is_stub(Operation::FunctionExpand),
+        "FunctionExpand: operation_is_stub(FunctionExpand) == false apos a implementacao");
+  check(!operation_is_stub(Operation::ComplexExpand),
+        "FunctionExpand: ComplexExpand tambem saiu dos stubs (D-08 ordem 3, pins em complex_expand_assumptions)");
+}
+
+// [A.4/L-DEC-STACK + D-08 ordem 3] complex_expand avalia Assumptions: sqrt(-u) ->
+// I*sqrt(u) sse u >= 0 e provavel; conj/exp/sin/cos de argumento complexo expandem sse
+// as partes sao provavelmente reais. Real(u) ou nonzero(u) SOZINHOS nao decidem o sinal
+// de sqrt(-u) (recusa `undecidable_sign`: identidade), e o overload sem hipoteses e
+// conservador. Literais negativos sob raiz valem no ramo principal sem hipoteses.
+void test_complex_expand_assumptions() {
+  const Expression I = constant("I");
+  const Expression neg_x = mul({number(-1), X()});
+  const Expression sqrt_neg_x = sqrt(neg_x);
+  const Expression expected_sqrt_neg_x = mul({I, sqrt(X())});
+  // Probe discriminantes (identidade antes): sqrt(-1), sqrt(-x), exp(I*x), conj(a+I*b).
+  check(complex_expand(sqrt(number(-1))) == I,
+        "ComplexExpand: sqrt(-1) -> I no ramo principal (literal, sem hipoteses)");
+  check(complex_expand(sqrt(number(-4))) == cz(0, 2),
+        "ComplexExpand: sqrt(-4) -> 2i no ramo principal (literal, sem hipoteses)");
+  check(complex_expand(sqrt_neg_x) == sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sem hipoteses fica identidade (sinal indecidivel)");
+  check(complex_expand(exp(mul({I, X()}))) == exp(mul({I, X()})),
+        "ComplexExpand: exp(I*x) sem hipoteses fica identidade (conservador)");
+  check(complex_expand(conj(X())) == conj(X()),
+        "ComplexExpand: conj(x) sem hipoteses permanece inerte");
+  // Real sozinho NAO decide o sinal: recusa nomeada undecidable_sign (identidade).
+  check(complex_expand(sqrt_neg_x, assumptions({real(X())})) == sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob so real(x) fica identidade (undecidable_sign)");
+  check(complex_expand(sqrt_neg_x, assumptions({nonzero(X())})) == sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob so nonzero(x) fica identidade (nonzero nao decide sinal)");
+  check(complex_expand(sqrt_neg_x, assumptions({negative(X())})) == sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob negative(x) ja e real (-x > 0): sem fator I");
+  // x > 0 assumido (positive, com ou sem real): sqrt(-x) -> I*sqrt(x) — exemplo da tarefa.
+  check(complex_expand(sqrt_neg_x, assumptions({positive(X())})) == expected_sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob positive(x) -> I*sqrt(x)");
+  check(complex_expand(sqrt_neg_x, assumptions({real(X()), positive(X())})) == expected_sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob real(x)+positive(x) -> I*sqrt(x) (x > 0 assumido)");
+  check(complex_expand(sqrt_neg_x, assumptions({nonnegative(X())})) == expected_sqrt_neg_x,
+        "ComplexExpand: sqrt(-x) sob nonnegative(x) -> I*sqrt(x) (x = 0 tambem vale)");
+  check(complex_expand(sqrt(mul({number(-2), X()})), assumptions({positive(X())})) ==
+            mul({I, sqrt(mul({number(2), X()}))}),
+        "ComplexExpand: sqrt(-2x) sob positive(x) -> I*sqrt(2x)");
+  // Realidade provavel: conj/exp/trig de argumento complexo separam real/imaginaria.
+  check(complex_expand(conj(X()), assumptions({real(X())})) == X(),
+        "ComplexExpand: conj(x) sob real(x) -> x");
+  check(complex_expand(conj(add({X(), mul({I, Y()})})), assumptions({real(X()), real(Y())})) ==
+            add({X(), mul({number(-1), I, Y()})}),
+        "ComplexExpand: conj(x+I*y) sob real(x),real(y) -> x-I*y");
+  check(complex_expand(conj(add({X(), mul({I, Y()})})), assumptions({real(X())})) ==
+            conj(add({X(), mul({I, Y()})})),
+        "ComplexExpand: conj(x+I*y) com so real(x) fica inerte (undecidable_reality)");
+  check(complex_expand(exp(mul({I, X()})), assumptions({real(X())})) ==
+            add({cos(X()), mul({I, sin(X())})}),
+        "ComplexExpand: exp(I*x) sob real(x) -> cos(x) + I*sin(x)");
+  check(complex_expand(exp(mul({I, X()})), assumptions({nonzero(X())})) == exp(mul({I, X()})),
+        "ComplexExpand: exp(I*x) sob so nonzero(x) fica identidade (nonzero nao prova real)");
+  check(complex_expand(sin(add({X(), mul({I, Y()})})), assumptions({real(X()), real(Y())})) ==
+            add({mul({sin(X()), cosh(Y())}), mul({I, cos(X()), sinh(Y())})}),
+        "ComplexExpand: sin(x+I*y) sob real -> sin(x)cosh(y) + I*cos(x)sinh(y)");
+  check(complex_expand(cos(mul({I, Y()})), assumptions({real(Y())})) == cosh(Y()),
+        "ComplexExpand: cos(I*y) sob real(y) -> cosh(y)");
+  // DEC-13: 0^0 nunca colapsa para 1, tambem no caminho com hipoteses.
+  check(complex_expand(make_pow(number(0), number(0)), assumptions({positive(X())})) ==
+            make_pow(number(0), number(0)),
+        "ComplexExpand: pow(0,0) intacto sob hipoteses (DEC-13)");
+  check(!operation_is_stub(Operation::ComplexExpand),
+        "ComplexExpand: operation_is_stub(ComplexExpand) == false apos D-08 ordem 3");
 }
 
 static int symmath_suite_algebra_trig_structural() {
@@ -1157,7 +1425,12 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("shc093a_prep_colapso", shc093a_prep_fecho_aditivo_e_norma);
   scenario("shc093a_prep_honestidade", shc093a_prep_honestidade_enquanto_opaco);
   scenario("shc093a_prep_determinismo", shc093a_prep_determinismo);
+  scenario("shc108_pow_zero_literal_fold", test_shc108_pow_zero_literal_fold);
+  scenario("shc108_residuo_radical", test_shc108_residuo_radical_landado);
   scenario("cf10_multiplos_e_pi12", test_cf10_multiplos_e_pi12);
+  scenario("exp_to_trig_single_exp", test_exp_to_trig_single_exp);
+  scenario("function_expand_gamma_rational", test_function_expand_gamma_rational);
+  scenario("complex_expand_assumptions", test_complex_expand_assumptions);
   scenario("trg_recomposicao_pitagorica", []() {
     test_trg_recomposicao_pitagorica();
     test_trg_recomposicao_angulos_distintos();

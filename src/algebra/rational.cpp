@@ -114,15 +114,7 @@ void note_denominator_conditions(Assumptions& conditions, const Expression& expr
  * @param poly Polinômio consultado.
  * @return AtomIds únicos ordenados por atom_key_less.
  */
-std::vector<AtomId> canon_keys(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
-}
+std::vector<AtomId> canon_keys(const CanonPoly& poly) { return sorted_atom_keys(poly); }
 
 /**
  * @details Constrói a restrição de domínio de um denominador.
@@ -138,9 +130,8 @@ Expression restriction_for(const Expression& denominator) {
   if (!poly || !atoms) return generic;
   const std::vector<AtomId> keys = canon_keys(*poly);
   if (keys.size() != 1) return generic;
-  // Registro DONO é text-keyed por design (CanonAtoms): esta é a ÚNICA conversão id→texto do
-  // caminho — lookup da Expression donda da variável no registry central.
-  const auto found = atoms->find(atom_key_text(keys.front()));
+  // [A.9/L-STRINGS P1] CanonAtoms keyed por AtomId: lookup direto da Expression da variável.
+  const auto found = atoms->find(keys.front());
   if (found == atoms->end()) return generic;
   const auto linear = as_linear(*poly, keys.front(), found->second);
   if (!linear) return generic;
@@ -164,9 +155,8 @@ std::optional<AtomId> sole_symbol_id(const AtomMap& atoms) {
   std::optional<AtomId> found;
   for (const auto& [key, expr] : atoms) {
     if (expr.type() != identity_of(AtomicNodeType::Symbol)) continue;
-    const AtomId id = atom_intern(key);
-    if (found && *found != id) return std::nullopt;   // multiplas variaveis: ambiguo
-    found = id;
+    if (found && *found != key) return std::nullopt;   // multiplas variaveis: ambiguo
+    found = key;   // [A.9/L-STRINGS P1] chave do registro já é o AtomId
   }
   return found;
 }
@@ -188,8 +178,8 @@ std::optional<DenominatorShape> linear_mul_shape(const Expression& denominator,
   for (const Expression& factor : raw) {
     const auto canonical = canon_polynomial(factor, Assumptions(), budget);
     if (!canonical) return std::nullopt;
-    // Registry DONO text-keyed: conversão única id→texto para localizar a Expression da variável.
-    const auto variable = atoms.find(atom_key_text(var));
+    // [A.9/L-STRINGS P1] Registro keyed por AtomId: lookup direto da Expression da variável.
+    const auto variable = atoms.find(var);
     if (variable == atoms.end()) return std::nullopt;
     const auto form = as_linear(*canonical, var, variable->second);
     if (!form) return std::nullopt;                 // fator nao-linear ou constante pura
@@ -245,8 +235,8 @@ std::optional<DenominatorShape> denominator_shape(const Expression& base,
                                                   const CanonPoly& denominator,
                                                   AtomId var, const AtomMap& atoms) {
   if (const auto structural = linear_mul_shape(base, var, atoms)) return structural;
-  // Registry DONO text-keyed: conversão única id→texto para o Expression da variável.
-  const auto variable = atoms.find(atom_key_text(var));
+  // [A.9/L-STRINGS P1] Registro keyed por AtomId: lookup direto da Expression da variável.
+  const auto variable = atoms.find(var);
   if (variable == atoms.end()) return std::nullopt;
   return rational_linear_shape(denominator, var, atoms, variable->second);
 }
@@ -422,7 +412,7 @@ Tagged apart_tagged(const Expression& expression, const std::optional<std::strin
       forced_key ? std::optional<AtomId>(atom_intern(*forced_key)) : sole_symbol_id(context->atoms);
   if (!var) return Tagged{expression, "no_unique_symbol"};
   // [POLÍTICA-STRINGS] conversão texto→ID UMA vez na borda deste subsistema; daqui em diante
-  // transporta-se AtomId (o registro DONO CanonAtoms permanece text-keyed nas consultas pontuais).
+  // transporta-se AtomId (o registro CanonAtoms é keyed por AtomId, A.9/L-STRINGS P1).
   if (!poly_mentions(context->fn.den, *var))
     return Tagged{expression, "variable_absent_from_denominator"};
   if (!poly_univariate_in(context->fn.num, *var))

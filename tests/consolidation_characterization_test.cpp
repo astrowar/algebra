@@ -41,6 +41,106 @@ void test_detail_rat_helpers() {
   check(detail::rat_half(Rational(3)) == Rational(3, 2), "rat_half(3) == 3/2");
 }
 
+void test_sorted_atom_keys() {
+  group("characterization_sorted_atom_keys");
+  // L-LIB-AUDIT D8: sorted_atom_keys é o dono único (poly_canon) das três listas
+  // idênticas sorted_variables/canon_keys/atom_keys_of: y^2+x+y -> [x, y] (dedupe + ordem).
+  CanonBudget budget;
+  const auto poly = canon_polynomial(add({pow(symbol("y"), number(2)), symbol("x"), symbol("y")}),
+                                     Assumptions{}, budget);
+  check(poly.has_value(), "sorted_atom_keys: y^2+x+y canonicaliza");
+  if (poly) {
+    const auto keys = sorted_atom_keys(*poly);
+    // Chaves internadas sao injetivas ("S#x@<origem>"), nao o nome nu: pin por
+    // fragmento do nome + ordem estrita (o dono e a ordem lexico das chaves).
+    check(keys.size() == 2 && atom_key_text(keys[0]).find("#x@") != std::string::npos &&
+              atom_key_text(keys[1]).find("#y@") != std::string::npos &&
+              atom_key_less(keys[0], keys[1]),
+          "sorted_atom_keys(y^2+x+y) == [x, y] (unico, ordenado)");
+  }
+  const auto constant = canon_polynomial(number(7), Assumptions{}, budget);
+  check(constant.has_value() && sorted_atom_keys(*constant).empty(),
+        "sorted_atom_keys(constante) é vazio");
+}
+
+void test_canon_atoms_atomid_keyed_order_and_bridge() {
+  group("characterization_canon_atoms_atomid");
+  // A.9/L-STRINGS decisão C (P1): CanonAtoms keyed por AtomId, mas a ordem de iteração
+  // é a ordem de CONTEÚDO das chaves internadas (atom_key_less), nunca a ordem numérica
+  // de inserção dos ids. Polinômio multivariado 3y^2 + xyz + 2x^2*y + x, com a lista de
+  // Add em ordem reversa à léxica (y primeiro): iteração/render devem ser x,y,z e as
+  // formas históricas capturadas no baseline, em duas canonicalizações independentes.
+  const Expression expr = add({mul({number(3), pow(symbol("y"), number(2))}),
+                               mul({symbol("x"), symbol("y"), symbol("z")}),
+                               mul({number(2), pow(symbol("x"), number(2)), symbol("y")}),
+                               symbol("x")});
+  std::string first_atom_key_render;
+  std::string first_degree_render;
+  for (int run = 0; run < 2; ++run) {
+    CanonBudget budget;
+    CanonAtoms atoms;
+    const auto poly = canon_polynomial(expr, Assumptions{}, budget, &atoms);
+    check(poly.has_value(), "CanonAtoms: polinômio multivariado canonicaliza");
+    if (!poly) return;
+    check(atoms.size() == 3, "CanonAtoms: exatamente 3 átomos distintos (x, y, z)");
+    // Iteração por conteúdo: textos S#x@0, S#y@0, S#z@0 nesta ordem estrita.
+    std::vector<std::string> seen;
+    std::vector<std::string> seen_values;
+    AtomId previous = 0;
+    bool first_entry = true;
+    for (const auto& [key, value] : atoms) {
+      seen.push_back(atom_key_text(key));
+      seen_values.push_back(format(value));
+      if (!first_entry) check(atom_key_less(previous, key), "CanonAtoms: iteração estritamente crescente por conteúdo");
+      previous = key;
+      first_entry = false;
+    }
+    check(seen == std::vector<std::string>{"S#x@0", "S#y@0", "S#z@0"},
+          "CanonAtoms: iteração por conteúdo == [x, y, z]");
+    check(seen_values == std::vector<std::string>{"x", "y", "z"},
+          "CanonAtoms: valores em ordem [x, y, z]");
+    // Lookup por AtomId (não por texto): cada id de sorted_atom_keys localiza seu átomo.
+    const auto ids = sorted_atom_keys(*poly);
+    check(ids.size() == 3 && atoms.find(ids[0]) != atoms.end() &&
+              format(atoms.find(ids[0])->second) == "x" && atoms.find(ids[1]) != atoms.end() &&
+              format(atoms.find(ids[1])->second) == "y" && atoms.find(ids[2]) != atoms.end() &&
+              format(atoms.find(ids[2])->second) == "z",
+          "CanonAtoms: lookup por AtomId devolve x, y, z");
+    const auto rendered = canon_render(*poly, atoms, CanonRenderOrder::AtomKey);
+    check(rendered.has_value() && format(*rendered) ==
+                                         "add(mul(3,pow(y,2)),x,mul(x,y,z),mul(2,pow(x,2),y))",
+          "canon_render AtomKey: forma histórica preservada, obtido: " +
+              (rendered ? format(*rendered) : std::string("<nullopt>")));
+    const auto degree_rendered = canon_render(*poly, atoms, CanonRenderOrder::DegreeDesc);
+    check(degree_rendered.has_value() && format(*degree_rendered) ==
+                                            "add(mul(2,pow(x,2),y),mul(x,y,z),mul(3,pow(y,2)),x)",
+          "canon_render DegreeDesc: forma histórica preservada, obtido: " +
+              (degree_rendered ? format(*degree_rendered) : std::string("<nullopt>")));
+    if (run == 0) {
+      first_atom_key_render = rendered ? format(*rendered) : std::string();
+      first_degree_render = degree_rendered ? format(*degree_rendered) : std::string();
+    } else {
+      check(rendered.has_value() && format(*rendered) == first_atom_key_render,
+            "CanonAtoms: render AtomKey determinístico entre canonicalizações independentes");
+      check(degree_rendered.has_value() && format(*degree_rendered) == first_degree_render,
+            "CanonAtoms: render DegreeDesc determinístico entre canonicalizações independentes");
+    }
+  }
+  // Ponte string preservada (consumidores solver/linalg): canon_atom_key devolve a mesma
+  // string para o mesmo átomo, repetidamente, e recusa formas não-átomo.
+  CanonBudget bridge_budget;
+  check(canon_atom_key(symbol("x"), bridge_budget) == std::optional<std::string>("S#x@0"),
+        "canon_atom_key(x) == S#x@0 (ponte string)");
+  check(canon_atom_key(symbol("y"), bridge_budget) == std::optional<std::string>("S#y@0"),
+        "canon_atom_key(y) == S#y@0 (ponte string)");
+  check(canon_atom_key(symbol("z"), bridge_budget) == std::optional<std::string>("S#z@0"),
+        "canon_atom_key(z) == S#z@0 (ponte string)");
+  check(canon_atom_key(symbol("x"), bridge_budget) == std::optional<std::string>("S#x@0"),
+        "canon_atom_key(x) repetido: mesma string (ponte estável)");
+  check(!canon_atom_key(pow(symbol("x"), number(2)), bridge_budget).has_value(),
+        "canon_atom_key(pow(x,2)) == nullopt (gate de átomo preservado)");
+}
+
 void test_expr_equal_basics() {
   group("characterization_expr_equal");
   check(expr_equal(symbol("x"), symbol("x")), "expr_equal(x, x)");
@@ -157,6 +257,8 @@ void test_mutation_guided_pins() {
 int symmath_suite_consolidation_characterization() {
   test_canon_rat_division_and_arithmetic();
   test_detail_rat_helpers();
+  test_sorted_atom_keys();
+  test_canon_atoms_atomid_keyed_order_and_bridge();
   test_expr_equal_basics();
   test_simplify_power_fusion();
   test_linear_solve_and_rref();

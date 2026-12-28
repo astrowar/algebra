@@ -1210,6 +1210,87 @@ void test_rosenbrock_teto_de_passos_evaluation_limit() {
         "Rosenbrock no teto de passos: 1 passo, reached == 1/10 e branches vazio");
 }
 
+// --- GRUPO: bases de indice (D-14/A.3, arbitragem A) ---------------------------------------
+// Cada base abaixo foi PROBADA no corpo antes de ser documentada no header (a ordem e
+// contrato do dono: um teste fixa cada base antes de documenta-la). Nenhum valor muda
+// aqui: os pinos medem a base ja existente — 0-based nas tres faces — e quebram se
+// alguem trocar a base silenciosamente (ex.: `component` 1-based faria 0 recusar e 1
+// devolver a primeira componente; `component == unknowns.size()` so e valido em base 1).
+
+// Por que: `interpolate` indexa `Interpolant::values[component]` diretamente
+// (src/numeric/ode.cpp: `component < 0 || component >= values.size()` e
+// `values[static_cast<std::size_t>(component)]` em linear_interpolation/hermite_segment).
+// O discriminador usa duas componentes com valores DISTINTOS e `derivs` vazio (corda
+// linear): em base 0, 0 devolve a primeira linha (10..20) e 1 a segunda (100..200);
+// em base 1, 0 recusaria e 1 devolveria 15 no ponto medio, nao 150.
+void test_base_interpolate_component_0_based() {
+  Interpolant linha;
+  linha.nodes = {Rational(0), Rational(1)};
+  linha.values = {{{Rational(10), Rational(0)}, {Rational(20), Rational(0)}},
+                  {{Rational(100), Rational(0)}, {Rational(200), Rational(0)}}};
+  const auto primeiro_no_meio = interpolate(linha, 0, Rational(1, 2));
+  check(ok(primeiro_no_meio) && value_of(primeiro_no_meio).value == Rational(15),
+        "interpolate(component=0): primeira componente (10..20) — base 0, nao 1");
+  const auto segundo_no_meio = interpolate(linha, 1, Rational(1, 2));
+  check(ok(segundo_no_meio) && value_of(segundo_no_meio).value == Rational(150),
+        "interpolate(component=1): segunda componente (100..200) — base 0");
+  check(ok(interpolate(linha, 0, Rational(0))) &&
+            value_of(interpolate(linha, 0, Rational(0))).value == Rational(10) &&
+            value_of(interpolate(linha, 1, Rational(0))).value == Rational(100) &&
+            value_of(interpolate(linha, 0, Rational(1))).value == Rational(20) &&
+            value_of(interpolate(linha, 1, Rational(1))).value == Rational(200),
+        "interpolate nas bordas: 0 -> primeira linha, 1 -> segunda linha (base 0)");
+  check(!ok(interpolate(linha, -1, Rational(1, 2))) &&
+            error_of(interpolate(linha, -1, Rational(1, 2))).kind == FailureKind::InvalidArgument,
+        "interpolate(component=-1): recusado (base 0 nao tem componente -1)");
+  check(!ok(interpolate(linha, 2, Rational(1, 2))) &&
+            error_of(interpolate(linha, 2, Rational(1, 2))).kind == FailureKind::InvalidArgument,
+        "interpolate(component=2 == values.size()): recusado — ultimo valido e 1 (base 0)");
+}
+
+// Por que: `bvp_shooting` valida `condition.component >= system.unknowns.size()`
+// (src/numeric/ode_advanced.cpp) — faixa valida [0, unknowns.size()-1]. Com
+// rotation_system() (2 unknowns): 0 e 1 atravessam a validacao (caem na ausencia de
+// backend, NotSupported) e 2 e recusado. Em base 1, 0 recusaria e 2 seria valido.
+void test_base_bvp_condition_component_0_based() {
+  check(BvpCondition{}.component == 0,
+        "BvpCondition default: component == 0 (primeiro unknown, base 0)");
+  const BvpProblem base = bvp_formado();   // rotation_system(): 2 unknowns; component 0
+  check(bvp_shooting(base).failure == FailureKind::NotSupported,
+        "BvpCondition::component=0 atravessa a validacao (unknowns[0]) e cai em backend ausente");
+  BvpProblem ultimo = bvp_formado();
+  ultimo.conditions[0].component = 1;   // unknowns.size() - 1
+  check(bvp_shooting(ultimo).failure == FailureKind::NotSupported,
+        "BvpCondition::component=1 (unknowns.size()-1, ultimo unknown) atravessa a validacao");
+  BvpProblem fora = bvp_formado();
+  fora.conditions[0].component = 2;   // unknowns.size()
+  check(bvp_shooting(fora).failure == FailureKind::InvalidArgument &&
+            same_reason(bvp_shooting(fora).reason, "component_out_of_range"),
+        "BvpCondition::component=2 (== unknowns.size()) recusado — faixa e [0, size-1] (base 0)");
+}
+
+// Por que: `OdeCrossing::event_index` e std::size_t com default 0 e NENHUM produtor
+// existe no repo (`locate_ode_events` ainda recusa por capacidade e nunca publica
+// cruzamento) — portanto nao ha cruzamento medido para sondar funcionalmente. O pino
+// fixa o que e observavel hoje e ancora o contrato 0-based aprovado (Decisoes.md
+// sec.8 D-14): default 0 = primeiro OdeEvent da lista, sem traducao ao construir, e
+// nenhuma publicacao fabricada de cruzamento que reinterpretaria o indice.
+void test_base_ode_crossing_event_index_0_based() {
+  check(OdeCrossing{}.event_index == 0,
+        "OdeCrossing default: event_index == 0 (primeiro OdeEvent da lista, base 0 por contrato)");
+  const OdeCrossing explicito{1, Rational(1), Rational(2)};
+  check(explicito.event_index == 1,
+        "OdeCrossing{1, ...}: event_index armazenado sem traducao (+1/-1) ao construir");
+  std::vector<OdeEvent> eventos{ {custom_function(Y().symbol_identity(), {X()}), +1},
+                                  {custom_function(Y().symbol_identity(), {X()}), -1} };
+  check(eventos.size() == 2 && eventos[OdeCrossing{}.event_index].direction == +1 &&
+            eventos[1].direction == -1,
+        "event_index 0 indexa eventos[0] (o primeiro da lista) na indexacao C++ usual");
+  const OdeEventsOutcome out = locate_ode_events(rotation_system(), OdeRange{number(0), number(1)}, eventos);
+  check(out.failure == FailureKind::NotSupported && out.crossings.empty(),
+        "locate_ode_events sem corpo nao fabrica cruzamento: nenhum event_index publicado para reinterpretar");
+}
+
 }  // namespace
 
 static int symmath_suite_ode_advanced_contract() {
@@ -1259,6 +1340,9 @@ static int symmath_suite_ode_advanced_contract() {
   scenario("rosenbrock_oscilador_2d", test_rosenbrock_oscilador_2d);
   scenario("rosenbrock_jacobiana_quase_singular_recusa_nomeada", test_rosenbrock_jacobiana_quase_singular_recusa_nomeada);
   scenario("rosenbrock_teto_de_passos_evaluation_limit", test_rosenbrock_teto_de_passos_evaluation_limit);
+  scenario("base_interpolate_component_0_based", test_base_interpolate_component_0_based);
+  scenario("base_bvp_condition_component_0_based", test_base_bvp_condition_component_0_based);
+  scenario("base_ode_crossing_event_index_0_based", test_base_ode_crossing_event_index_0_based);
   return report("contrato da face avancada de EDO valido");
 }
 

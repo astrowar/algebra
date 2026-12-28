@@ -13,6 +13,11 @@
 #include <symmath/core/expression.hpp>
 #include <symmath/core/format.hpp>
 
+// [R1/R2] Pin direto das unidades internas tocadas: Coord AtomId-keyed
+// (calculus/integ_closure.hpp) e a face zero-copy args_view (internal/ast_args.hpp).
+#include "calculus/integ_closure.hpp"
+#include "internal/ast_args.hpp"
+
 using namespace symmath;
 using namespace symmath::testing;
 
@@ -134,6 +139,60 @@ void scenario_gr_arctan_and_erfi() {
         "[gr] intg(erfi(x),x) => Closed (primitiva erfi)");
 }
 
+// [R2] args_view() deve reproduzir args() exatamente (ordem e valores) sem
+// materializar vector<Expression> — e sobreviver à origem (NodePtr próprio).
+void scenario_args_view_matches_args() {
+  const Expression null_expr;
+  check(args_view(null_expr).empty() && args_view(null_expr).size() == 0 &&
+            args_view(null_expr)[0].is_null() && args_view(null_expr).begin() == args_view(null_expr).end(),
+        "[R2] args_view(null) é vazio e indexação fora do domínio é nula");
+  const Expression leaf = number(3);
+  check(args_view(leaf).empty(), "[R2] args_view(folha) é vazio");
+  const Expression expr = make_add({X(), symbol("y"), number(1)});
+  const std::vector<Expression> materialized = expr.args();
+  std::vector<Expression> collected;
+  for (const Expression arg : args_view(expr)) collected.push_back(arg);
+  check(collected.size() == materialized.size(), "[R2] args_view visita o mesmo nº de operandos que args()");
+  bool same_order = collected.size() == materialized.size();
+  for (std::size_t i = 0; same_order && i < collected.size(); ++i)
+    same_order = collected[i] == materialized[i] && args_view(expr)[i] == materialized[i];
+  check(same_order, "[R2] args_view preserva ordem e valores de args() (Add)");
+  const Expression pow_expr = make_pow(X(), number(2));
+  check(args_view(pow_expr).size() == 2 && args_view(pow_expr)[0] == X() &&
+            args_view(pow_expr)[1] == number(2),
+        "[R2] args_view(Pow) = {x, 2}");
+  Expression owner = make_mul({X(), symbol("z")});
+  args_range view = args_view(owner);
+  owner = Expression();   // solta o handle original: a visão mantém o nó vivo
+  check(view.size() == 2 && view[0] == X() && view[1] == symbol("z"),
+        "[R2] args_view sobrevive à destruição do Expression de origem (NodePtr próprio)");
+}
+
+// [R1] Coord agora é flat_ordered_map<AtomId, Rational, AtomKeyLess> (ordem por
+// conteúdo, não por id de inserção): as primitivas de fechamento devem continuar
+// exatas — provadas por resíduo d/dx(F)-f == 0 canônico, não por forma textual.
+void scenario_closure_coord_atomid_residuals() {
+  const auto residuo_zero = [](const Expression& integrand) {
+    const auto primitive = calc_integ::closure_antiderivative(integrand, X());
+    if (!primitive) return false;
+    const Expression residuo = simplify(differentiate(*primitive, X()) - integrand);
+    const auto q = residuo.try_rational();
+    return q.has_value() && q->is_zero();
+  };
+  check(residuo_zero(make_mul({make_fn(FnKind::Exp, {X()}), make_fn(FnKind::Cos, {X()})})),
+        "[R1] closure_antiderivative(exp(x)*cos(x),x) fecha com resíduo zero");
+  check(residuo_zero(make_mul({make_fn(FnKind::Exp, {X()}), make_fn(FnKind::Sin, {X()})})),
+        "[R1] closure_antiderivative(exp(x)*sin(x),x) fecha com resíduo zero");
+  // cosh(x) NÃO é caso de closure_antiderivative: o gate has_exp_fn_family
+  // (exp-family) o exclui — integrate() o fecha por linha direta; ver cosh_feliz.
+  check(residuo_zero(make_mul({X(), make_fn(FnKind::Exp, {X()})})),
+        "[R1] closure_antiderivative(x*exp(x),x) fecha com resíduo zero");
+  // ausências continuam honestas: D de abs é indecidível (guarda pré-existente).
+  check(!calc_integ::closure_antiderivative(
+            make_mul({make_fn(FnKind::Abs, {X()}), make_fn(FnKind::Cosh, {X()})}), X()),
+        "[R1] closure_antiderivative(abs(x)*cosh(x),x) segue recusando (nullopt)");
+}
+
 void scenario_cosh_feliz() {
   const IntegrationResult r = integrate(make_fn(FnKind::Cosh, {X()}), X());
   check(r.resolved() && r.status == IntegrationStatus::Closed,
@@ -152,6 +211,8 @@ static int symmath_suite_integration_closure_abs() {
   scenario("gr_arcsin_powers", scenario_gr_arcsin_powers);
   scenario("gr_arctan_and_erfi", scenario_gr_arctan_and_erfi);
   scenario("cosh_feliz", scenario_cosh_feliz);
+  scenario("args_view_matches_args", scenario_args_view_matches_args);
+  scenario("closure_coord_atomid_residuals", scenario_closure_coord_atomid_residuals);
   return report("integration-closure-abs valida a guarda de nulidade da orbita");
 }
 

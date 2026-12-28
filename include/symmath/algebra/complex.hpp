@@ -14,13 +14,19 @@ namespace symmath {
  * @details Expande a expressão tratando os componentes como complexos exatos em Q(i).
  * @param expression Expressão expandida.
  * @return Forma expandida em Q(i); formas fora do alcance reconhecido permanecem intactas.
+ *         Sem hipóteses, sqrt de literal negativo vale no ramo principal (sqrt(-1) -> I)
+ *         e regras que exigem sinal/realidade simbólica ficam identidade (conservador).
  */
 SYMMATH_API Expression complex_expand(const Expression& expression);
 /**
- * @details Expande a expressão como complexo exato em Q(i) sob hipóteses.
+ * @details Expande a expressão como complexo exato em Q(i) sob hipóteses avaliadas.
  * @param expression Expressão expandida.
- * @param assumptions Hipóteses aceitas por compatibilidade de assinatura.
- * @return Forma expandida em Q(i); as hipóteses hoje não alteram o resultado, pois só operandos literais são fechados.
+ * @param assumptions Hipóteses declaradas: sqrt(-u) -> I*sqrt(u) quando u >= 0 é provável
+ *         (positive/nonnegative/greater); conj/exp(I*a)/sin(x+I*y)/cos(x+I*y) expandem quando
+ *         as partes são provavelmente reais. Sinal ou realidade indecidível (ex.: só
+ *         real(u) ou nonzero(u) em sqrt(-u)) fica identidade — recusa nomeada
+ *         `undecidable_sign`/`undecidable_reality`, nunca palpite.
+ * @return Forma expandida em Q(i); formas fora do alcance reconhecido permanecem intactas.
  */
 SYMMATH_API Expression complex_expand(const Expression& expression, const Assumptions& assumptions);
 

@@ -1,7 +1,8 @@
 // Transformacoes trigonometricas e de potencias REAIS (lote transcendentes):
 // trig_expand/trig_reduce/trig_to_exp alimentados pelo motor interno de identidades
-// (tan == sin/cos, reduções angulares, valores especiais); function_expand segue fiel
-// à identidade por decisão declarada. Ausência honesta: fora da família coberta as
+// (tan == sin/cos, reduções angulares, valores especiais); function_expand expande a
+// superfície trigonométrica e gamma em argumento racional literal (inteiros positivos
+// e meios inteiros positivos; polos e 1/4/3/4 ficam fiéis). Ausência honesta: fora da família coberta as
 // funções devolvem a entrada intacta — nunca identidade "quase certa".
 //
 // [B4] CANAL DE RECUSA ESTRUTURADA: apenas `trig_factor_report` nasce nesta familia, por criterio
@@ -52,16 +53,25 @@ SYMMATH_API Expression trig_reduce(const Expression& expression);
  */
 SYMMATH_API Expression trig_to_exp(const Expression& expression);
 /**
- * @details Converte exponenciais de volta para formas trigonométricas.
+ * @details Converte exponenciais de volta para formas trigonométricas: pares de
+ * Euler (e^u ± e^(−u))/2 e exponencial única de Euler exp(I·a) → cos(a) + I·sin(a),
+ * exp(b + I·a) → exp(b)·(cos(a) + I·sin(a)) e potências de expoente inteiro
+ * exp(I·a)^n → cos(n·a) + I·sin(n·a) (só com a unidade imaginária tipada
+ * constant("I"); symbol("i") é átomo opaco, DEC-02).
  * @param expression Expressão convertida.
  * @return Forma trigonométrica reconhecida; formas fora do padrão permanecem intactas.
  */
 SYMMATH_API Expression exp_to_trig(const Expression& expression);
 
 /**
- * @details Expande a superfície trigonométrica e distribui sobre a forma resultante.
+ * @details Expande a superfície trigonométrica e distribui sobre a forma resultante,
+ * e expande gamma em argumento racional literal: gamma(n) = (n-1)! para inteiro
+ * positivo n e gamma(k+1/2) = (2k)!/(4^k*k!) * sqrt(pi) para k >= 0 (gamma(1/2) =
+ * sqrt(pi), gamma(3/2) = sqrt(pi)/2). Inteiros <= 0 são polos e racionais sem forma
+ * radical elementar (1/4, 3/4) permanecem fiéis, assim como argumentos simbólicos.
  * @param expression Expressão expandida.
- * @return Forma expandida via expand() quando há superfície trigonométrica; formas sem ela, como gamma, permanecem fiéis.
+ * @return Forma expandida via expand() quando há superfície trigonométrica; formas sem
+ *         ela saem da passagem de gamma (identidade fora dos padrões cobertos).
  */
 SYMMATH_API Expression function_expand(const Expression& expression);
 

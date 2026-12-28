@@ -117,7 +117,17 @@ bool canon_is_zero(const CanonPoly& poly);                  // polinômio identi
 // [extensão p3a-expand-factor] Registro OPCIONAL de átomos concretos: chave-átomo da
 // normalização -> Expression original que a gerou. Permite RECONSTRUIR expressões concretas
 // a partir de um CanonPoly sem duplicar o esquema de chaves (proibido: segunda verdade).
-using CanonAtoms = flat_ordered_map<std::string, Expression>;
+//
+// [A.9/L-STRINGS decisão C — P1] Keyed por AtomId (proposta F1), mas a ordem de iteração
+// NÃO é a ordem numérica dos ids (ordem de inserção no interner): é a ordem de CONTEÚDO
+// (atom_key_less, exatamente o operador< histórico de std::string sobre as chaves
+// internadas). AtomId define identidade, nunca ordem — determinismo e goldens preservados
+// byte-a-byte. O texto continua sendo a ponte apenas em canon_atom_key (consumidores
+// solver/linalg), que não é removida.
+struct AtomKeyLess {
+  bool operator()(AtomId left, AtomId right) const { return atom_key_less(left, right); }
+};
+using CanonAtoms = flat_ordered_map<AtomId, Expression, AtomKeyLess>;
 
 /**
  * @details Normaliza uma expressão como polinômio sob as hipóteses dadas.
@@ -179,6 +189,11 @@ CanonPoly poly_div_by_monomial(const CanonPoly& poly, const MonoKey& divisor);
  * @return Conteúdo constante; Rational{0} se o polinômio for vazio.
  */
 Rational poly_constant_content(const CanonPoly& poly);
+/**
+ * @details Lista os átomos distintos de um polinômio canônico, ordenados por `atom_key_less`.
+ * @return AtomIds únicos ordenados; vazio se o polinômio for vazio ou só constante.
+ */
+std::vector<AtomId> sorted_atom_keys(const CanonPoly& poly);
 /**
  * @details Calcula o máximo divisor comum de dois racionais.
  * @return MDC dos numeradores sobre o MMC dos denominadores.
@@ -366,7 +381,7 @@ canon_rat_form_difference(const CanonRatForm& left, const CanonRatForm& right,
 extern template class std::vector<symmath::MonoEntry>;
 extern template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 extern template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
-extern template class symmath::flat_ordered_map<std::string, symmath::Expression>;
+extern template class symmath::flat_ordered_map<symmath::AtomId, symmath::Expression, symmath::AtomKeyLess>;
 // [ALLOC-R5] mesma disciplina ROM-PAS-8 para a memo de derivação: os consumidores deste header
 // DESTROEM CanonBudget locais (dtor implicitamente instanciaria o vector da memo em cada TU);
 // a definição única vive em src/internal/poly_canon.cpp.

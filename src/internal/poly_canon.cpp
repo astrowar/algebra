@@ -298,9 +298,9 @@ std::optional<AtomId> derive_atom_id(const Expression& expr, CanonBudget& budget
     if (entry.identity != identity) continue;
     if (!canon_budget_spend(budget, entry.spent)) return std::nullopt;   // replay da contabilidade
     if (!entry.ok) return std::nullopt;                                 // falha original reproduzida
-    // [extensão p3a-expand-factor] registro opcional: o texto canônico vive PARA SEMPRE no
-    // interner — recomponê-lo aqui seria a segunda verdade que R5 eliminou.
-    if (registry != nullptr) registry->emplace(atom_key_text(entry.id), expr);
+    // [extensão p3a-expand-factor] registro opcional keyed por AtomId (A.9/L-STRINGS P1):
+    // o id já internado é a chave — sem recompor texto.
+    if (registry != nullptr) registry->emplace(entry.id, expr);
     return entry.id;
   }
   const std::size_t used_before = budget.used;
@@ -312,7 +312,7 @@ std::optional<AtomId> derive_atom_id(const Expression& expr, CanonBudget& budget
   // dentro da operação (soundness contra falso-hit pós-morte).
   budget.atom_memo.push_back(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
   if (!ok) return std::nullopt;
-  if (registry != nullptr) registry->emplace(atom_key_text(id), expr);
+  if (registry != nullptr) registry->emplace(id, expr);
   return id;
 }
 
@@ -597,6 +597,27 @@ std::optional<CanonPoly> constant_rational_pow(const Expression& expr, CanonBudg
 std::optional<CanonPoly> poly_pow(const Expression& expr, const Assumptions& assumptions,
                                   CanonBudget& budget, CanonAtoms* registry,
                                   bool radical_powers_as_atoms) {
+  // [SHC-108/111 / BUG-22] Fold LITERAL na forma POLINOMIAL (espelho de rat_of_pow): base 0
+  // com expoente RACIONAL > 0 vale 0 em qualquer ramo — sem isto pow(0, 1/2) caía em
+  // nullopt aqui e expand() devolvia o nó intacto (expoente fracionário é átomo opaco).
+  // Expoente <= 0 segue intacto: 0^0 é DEC-13 (ausência via int_pow) e 0^-n é ausência
+  // honesta; base simbólica nunca é tocada. literal_rational_of cobre a forma do adapter
+  // mul(1, pow(2, -1)) além do nó Rational direto.
+  if (ast_arg_count(expr) == 2) {
+    bool base_zero = false;
+    if (const auto base_rat = ast_arg_at(expr, 0).try_rational())
+      base_zero = base_rat->is_zero();
+    else if (ast_arg_at(expr, 0).type() == identity_of(NumericNodeType::Complex) &&
+             ast_arg_count(ast_arg_at(expr, 0)) == 2) {
+      // Zero gaussiano (0+0i): mesma verdade literal, representação Complex.
+      const auto re = ast_arg_at(ast_arg_at(expr, 0), 0).try_rational();
+      const auto im = ast_arg_at(ast_arg_at(expr, 0), 1).try_rational();
+      base_zero = re && im && re->is_zero() && im->is_zero();
+    }
+    if (base_zero)
+      if (const auto exponent = detail::literal_rational_of(ast_arg_at(expr, 1)))
+        if (exponent->sign() > 0) return CanonPoly{};   // polinômio zero
+  }
   if (const auto constant = constant_rational_pow(expr, budget)) return constant;   // base literal + expoente
   const auto normalized = pow_rational_normalized(expr, assumptions);
   if (!normalized) {
@@ -988,6 +1009,20 @@ Rational poly_constant_content(const CanonPoly& poly) {
 }
 
 /**
+ * @details Lista os átomos distintos de um polinômio canônico, ordenados por `atom_key_less`.
+ * @return AtomIds únicos ordenados; vazio se o polinômio for vazio ou só constante.
+ */
+std::vector<AtomId> sorted_atom_keys(const CanonPoly& poly) {
+  std::vector<AtomId> keys;
+  for (const auto& [mono, coeff] : poly)
+    for (const auto& [key, exp] : mono) keys.push_back(key);
+  internal::small_sort(keys.begin(), keys.end(),
+                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
+  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
+  return keys;
+}
+
+/**
  * @details Divide todos os coeficientes de um polinômio por um racional não nulo.
  * @note Pré-condição: `divisor` não é zero.
  */
@@ -1187,9 +1222,9 @@ std::optional<Expression> render_monomial(const MonoKey& mono, const Rational& c
   factors.reserve(mono.size() + (coeff.is_one() ? 0u : 1u));
   if (!coeff.is_one()) factors.push_back(canon_rat_expr(coeff));
   for (const auto& pair : mono) {
-    // [ALLOC-R1] registro CanonAtoms permanece keyed por string (contrato dos consumidores);
-    // a chave do monômio resolve o texto pela tabela inversa do interner.
-    const auto found = atoms.find(atom_key_text(pair.first));
+    // [A.9/L-STRINGS P1] CanonAtoms keyed por AtomId: lookup direto pelo id do monômio,
+    // sem resolução de texto (a ordem continua por conteúdo via AtomKeyLess).
+    const auto found = atoms.find(pair.first);
     if (found == atoms.end()) return std::nullopt;
     factors.push_back(pair.second == 1u ? found->second
                                        : make_pow(found->second, number(static_cast<long long>(pair.second))));
@@ -1862,5 +1897,5 @@ bool atom_key_before(AtomId left, AtomId right) {
 template class std::vector<symmath::MonoEntry>;   // [ALLOC-R1] par-chave agora {AtomId,uint32}
 template class std::vector<std::pair<symmath::MonoKey, symmath::Rational>>;
 template class symmath::flat_ordered_map<symmath::MonoKey, symmath::Rational>;
-template class symmath::flat_ordered_map<std::string, symmath::Expression>;
+template class symmath::flat_ordered_map<symmath::AtomId, symmath::Expression, symmath::AtomKeyLess>;
 template class std::vector<symmath::CanonMemoEntry>;   // [ALLOC-R5] memo de derivação

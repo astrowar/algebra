@@ -18,6 +18,7 @@
 #include <string>
 
 #include "internal/text.hpp"
+#include "symmath/core/assumptions.hpp"   // predicate_kind_name: dono único dos rótulos
 
 #ifndef SYMMATH_NO_IO
 #include <ostream>   // só quando existe stream público; o perfil embarcado não o inclui
@@ -535,33 +536,7 @@ void dump_arguments(const Expression& expression, Buffer& out) {
  * @param kind Espécie consultada.
  * @return Rótulo ASCII.
  */
-const char* predicate_label(PredicateKind kind) {
-  switch (kind) {
-    case PredicateKind::Real: return "real";
-    case PredicateKind::Integer: return "integer";
-    case PredicateKind::Positive: return "positive";
-    case PredicateKind::Nonzero: return "nonzero";
-    case PredicateKind::Greater: return "greater";
-    case PredicateKind::Less: return "less";
-    case PredicateKind::Equal: return "equal";
-    case PredicateKind::Even: return "even";   // [ABSTRACT] fatia QV2-8
-    case PredicateKind::Odd: return "odd";
-    case PredicateKind::Periodic: return "periodic";
-    // [DEC-33 O1] Append-only na convenção existente.
-    case PredicateKind::Injective: return "injective";
-    case PredicateKind::Increasing: return "increasing";
-    case PredicateKind::Decreasing: return "decreasing";
-    case PredicateKind::Complex: return "complex";
-    case PredicateKind::Imaginary: return "imaginary";
-    case PredicateKind::Negative: return "negative";
-    case PredicateKind::Nonnegative: return "nonnegative";
-
-    case PredicateKind::FunctionOf: ;
-  }
-  // [ABSTRACT-S2F P3] Enumerador novo sem nome aqui dispara warning em todos os modos
-  // (fail-loud); alcançável apenas num bug — nunca impressao silenciosa '?'.
-  SYMMATH_UNREACHABLE("predicate_kind");
-}
+const char* predicate_label(PredicateKind kind) { return predicate_kind_name(kind); }
 
 /**
  * @details Imprime o sujeito e o escopo de um predicado de função.
@@ -599,6 +574,7 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
       dump(assumption.subject, out);
       break;
     case PredicateKind::Periodic:
+    case PredicateKind::FunctionOf:     // function_of(f,var): sujeito + variável no campo lhs
       dump(assumption.subject, out);   // [ABSTRACT] periodic(f,T): período no campo lhs
       if (!assumption.lhs.is_null()) { out.character(','); dump(assumption.lhs, out); }
       break;
@@ -614,8 +590,6 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
       out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
       dump(assumption.rhs, out);
       break;
-
-    case PredicateKind::FunctionOf: ;
   }
 }
 

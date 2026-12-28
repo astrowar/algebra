@@ -1542,12 +1542,53 @@ static sm_status run_core_span(sm_session* s, const char* line);
  * restante. Sem ';': caminho RÁPIDO byte-idêntico ao anterior (goldens intactos —
  * medição: nenhum .in.txt do corpus contém ';'). Modo -c já usava o splitter
  * dedicado (sm_split_instructions) e permanece inalterado. */
+/* [A.6/L-E3 decisao B] Guarda de bytes na entrada da sessao, ANTES de qualquer
+ * despacho (comando, ';', padrao cru, atribuicao): byte de controle ou
+ * nao-ASCII e recusado com valor em hex e posicao 1-based, no mesmo formato
+ * da recusa do parser (parser.c set_err_byte) — sem mapear acentos para ASCII.
+ * Tolerados: espaco/tab/CR e um BOM inicial (EF BB BF). Devolve true quando
+ * recusou (erro ja emitido); a linha nao e executada nem parcialmente. */
+static bool reject_invalid_bytes(sm_session* s, const char* line) {
+  unsigned i = 0u;
+  if ((unsigned char)line[0] == 0xEFu &&
+      (unsigned char)line[1] == 0xBBu && (unsigned char)line[2] == 0xBFu) {
+    i = 3u;
+  }
+  for (; line[i] != '\0'; i++) {
+    unsigned char b = (unsigned char)line[i];
+    if ((b < 32u && b != '\t' && b != '\r') || b >= 127u) {
+      char msg[SYM_UI_MAX_ERRMSG];
+      sm_buf buf;
+      sm_buf_init(&buf, msg, sizeof(msg));
+      sm_buf_puts(&buf, "invalid byte 0x");
+      sm_buf_ch(&buf, "0123456789ABCDEF"[b >> 4u]);
+      sm_buf_ch(&buf, "0123456789ABCDEF"[b & 15u]);
+      sm_buf_puts(&buf, " at column ");
+      sm_buf_int(&buf, (long)(i + 1u));
+      if (b == 0xCFu && (unsigned char)line[i + 1u] == 0x80u) {
+        sm_buf_puts(&buf, ": Greek pi refused; use 'pi'");
+      } else if (b < 32u || b == 127u) {
+        sm_buf_puts(&buf, ": control byte refused");
+      } else {
+        sm_buf_puts(&buf, ": non-ASCII byte refused (no accent mapping)");
+      }
+      msg[buf.len < sizeof(msg) ? buf.len : sizeof(msg) - 1u] = '\0';
+      emit_err(s, SYM_ERR_SYNTAX, i, msg);
+      return true;
+    }
+  }
+  return false;
+}
+
 sm_status sm_session_run_line(sm_session* s, const char* line) {
   unsigned i;
   unsigned seg_start;
   sm_status first_failed = SYM_OP_OK;
   bool any_segment = false;
   if (s == NULL || line == NULL) {
+    return SYM_OP_ABORTED;
+  }
+  if (reject_invalid_bytes(s, line)) {
     return SYM_OP_ABORTED;
   }
   for (i = 0u; line[i] != '\0'; i++) {

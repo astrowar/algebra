@@ -745,8 +745,13 @@ std::optional<Vector> sld05_cramer(Mat03Canon& canon, const std::vector<CanonPol
  */
 bool sld05_solution_proven(const Matrix& matrix, const Vector& particular, const Vector& rhs,
                            CanonBudget& budget) {
-  std::vector<Vector> column(rhs.size(), Vector(1));
-  for (std::size_t row = 0; row < rhs.size(); ++row) column[row][0] = particular[row];
+  // Candidato é coluna n×1 (n = colunas de A), não m×1: no quadrado coincidem, mas o
+  // retangular (A.14) indexaria candidates fora de bounds se usasse rhs.size().
+  if (particular.size() != static_cast<std::size_t>(matrix.cols()) ||
+      rhs.size() != static_cast<std::size_t>(matrix.rows()))
+    return false;
+  std::vector<Vector> column(particular.size(), Vector(1));
+  for (std::size_t row = 0; row < particular.size(); ++row) column[row][0] = particular[row];
   const Matrix candidates = value_of(Matrix::from_rows(column));
   for (std::size_t row = 0; row < rhs.size(); ++row) {
     const Expression product =
@@ -863,7 +868,7 @@ std::optional<LinearSolution> mat04_degenerate_verdict(const Matrix& matrix, con
   const auto particular = mat04_particular(*reduced, cols);
   const auto basis = mat04_nullspace(*reduced, cols);
   if (!particular || !basis) return std::nullopt;
-  const Vector zeros(cols, number(0));
+  const Vector zeros(static_cast<std::size_t>(matrix.rows()), number(0));  // A·v tem m entradas
   for (const Vector& vector : *basis)
     if (!sld05_solution_proven(matrix, vector, zeros, budget)) return std::nullopt;
   if (!sld05_solution_proven(matrix, *particular, rhs, budget)) return std::nullopt;
@@ -1089,7 +1094,8 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
   // BUG-12 (LIN-RECT-UB): só o caminho QUADRADO alcança rat_gauss_solve/back_substitute — com
   // m≠n rhs[row] indexaria fora de bounds. Portão no mesmo padrão de require_square de lu_factor;
   // retangular SIMBÓLICO segue a ausência anterior de parametric_linear_system (não-regressão).
-  // A variante ACCEPT (rhs tamanho m com gate) permanece decisão humana registrada em §TODO.
+  // A.14 (L-LIN-RECT, opção A): a variante ACCEPT vive na face aditiva
+  // linear_solve_rectangular (rhs tamanho m, gate de linhas), sem mudar este caminho.
   if (!require_square(matrix)) {
     LinearSolution refused;
     refused.failure = FailureKind::InvalidArgument;
@@ -1103,6 +1109,46 @@ LinearSolution linear_solve(const Matrix& matrix, const Vector& rhs, const Linal
                                    : ", INCONSISTENTE (sem solucao)") +
                  ", nucleo=" + std::to_string(gauss.null_space.size()) + " vetores");
   return gauss_solution(gauss);
+}
+
+bool RectangularLinearSolution::unique() const {
+  // Mesmo critério de LinearSolution::unique: sem cálculo concluído ou sob condição,
+  // não há unicidade incondicional a alegar.
+  return failure == FailureKind::None && consistency == Consistency::Consistent &&
+         null_space.empty() && conditions.is_null();
+}
+
+RectangularLinearSolution linear_solve_rectangular(const Matrix& matrix, const Vector& rhs,
+                                                   const LinalgOptions&) {
+  RectangularLinearSolution result;
+  // Gate de LINHAS (não de colunas, como no caminho quadrado): rhs[row] só é seguro
+  // quando len(rhs) == rows. Matriz vazia também é recusa nomeada, nunca grade vazia.
+  if (matrix.rows() <= 0 || matrix.cols() <= 0 ||
+      static_cast<long long>(rhs.size()) != matrix.rows()) {
+    result.failure = FailureKind::InvalidArgument;
+    return result;
+  }
+  // A eliminação que testa a consistência já fornece particular e núcleo: rat_gauss_solve
+  // monta [A|b] linha a linha (m linhas) e reduz a RREF — nenhum índice por coluna é
+  // assumido quadrado. Entradas não racionais caem na RREF paramétrica (MAT-04), que
+  // prova A·x_p = b e A·N = 0 antes de publicar.
+  LinearSolution solved;
+  const auto coefficients = detail::try_rational_grid(matrix);
+  const auto values = detail::try_rational_vector(rhs);
+  if (coefficients && values) {
+    solved = gauss_solution(detail::rat_gauss_solve(*coefficients, *values));
+  } else if (const auto symbolic = mat04_degenerate_verdict(matrix, rhs)) {
+    solved = *symbolic;
+  } else {
+    return result;   // failure permanece NotSupported (ausência honesta)
+  }
+  result.particular = std::move(solved.particular);
+  result.null_space = std::move(solved.null_space);
+  result.rank = solved.rank;
+  result.consistency = solved.consistency;
+  result.conditions = std::move(solved.conditions);
+  result.failure = solved.failure;
+  return result;
 }
 
 LeastSquaresResult least_squares(const Matrix& design, const Vector& y,

@@ -90,6 +90,16 @@ SYMMATH_API std::vector<NumericalResult> results_from_find_root(const FindRootRe
  * @note Transporte puro, sem recálculo; multiplicidade e completude de conjunto ficam em RootsResult.
  */
 SYMMATH_API std::vector<NumericalResult> results_from_roots(const RootsResult& witness);
+/**
+ * @details Converte um witness de raízes em resultados, usando TODAS as raízes.
+ * @return Dois NumericalResult por raiz de `witness.roots` (componentes real e imaginária,
+ *         nesta ordem), na ordem do witness — um par por raiz, sem descartar nenhuma.
+ * @note ADITIVA (A.7/L-API-SIG, antes de qualquer migração de retorno): `results_from_roots`
+ *       permanece como ponte da primeira raiz; esta não substitui nem altera aquela.
+ *       Transporte puro, sem recálculo; multiplicidade e completude de conjunto ficam em
+ *       RootsResult. Escopo igual ao de `results_from_roots`: só `roots` (não `points`).
+ */
+SYMMATH_API std::vector<NumericalResult> results_from_roots_all(const RootsResult& witness);
 
 /**
  * @details Converte um witness de integração numérica no contrato unificado.

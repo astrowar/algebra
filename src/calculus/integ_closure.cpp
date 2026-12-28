@@ -16,16 +16,19 @@
 #include "internal/rat_detail.hpp"
 
 #include <algorithm>
-#include <map>
-#include <string>
 #include <vector>
 
 namespace symmath {
 namespace calc_integ {
 namespace {
 
-// Coordenadas de um elemento na base: chave = forma canônica do átomo; valor = coeficiente.
-using Coord = flat_ordered_map<std::string, Rational>;   // [MAP-VECTOR] ordem léxica idêntica ao std::map substituído
+// Coordenadas de um elemento na base: chave = forma canônica do átomo internada
+// como AtomId (texto UMA vez no interner global); valor = coeficiente.
+// [R1] Ordem de iteração = ordem de CONTEÚDO via AtomKeyLess (atom_key_less sobre
+// as strings internadas), exatamente o operador< histórico de std::string sobre
+// format(atom) — determinismo e goldens preservados; o AtomId define identidade,
+// nunca ordem.
+using Coord = flat_ordered_map<AtomId, Rational, AtomKeyLess>;
 
 constexpr int kOrbitCap = 8;        // teto honesto: órbitas que não fecham antes disso → nullopt
 constexpr std::size_t kElementNodeCap = 300;  // guarda anti-explosão: elementos gigantes abortam
@@ -37,10 +40,7 @@ constexpr std::size_t kElementNodeCap = 300;  // guarda anti-explosão: elemento
 std::size_t orbit_node_count(const Expression& node) {
   if (node.is_null()) return 0;
   std::size_t total = 1;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    const Expression arg = ast_arg_at(node, ast_arg_i);
-    total += orbit_node_count(arg);
-  }
+  for (const Expression arg : args_view(node)) total += orbit_node_count(arg);
   return total;
 }
 
@@ -55,10 +55,8 @@ bool has_exp_fn_family(const Expression& node) {
   if (node.type() == identity_of(FunctionalNodeType::Fn) &&
       internal::fn_in_family(node.fn_kind(), internal::kTranscendentalSurface))
     return true;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    const Expression arg = ast_arg_at(node, ast_arg_i);
+  for (const Expression arg : args_view(node))
     if (has_exp_fn_family(arg)) return true;
-  }
   return false;
 }
 
@@ -69,10 +67,7 @@ bool has_exp_fn_family(const Expression& node) {
 std::vector<Expression> additive_terms(const Expression& expr) {
   std::vector<Expression> terms;
   if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
-    for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
-      const Expression arg = ast_arg_at(expr, ast_arg_i);
-      terms.push_back(arg);
-    }
+    for (const Expression arg : args_view(expr)) terms.push_back(arg);
     return terms;
   }
   terms.push_back(expr);
@@ -93,8 +88,7 @@ bool split_mul_term(const Expression& term, Rational& coeff, Expression& atom) {
   }
   std::vector<Expression> rest;
   bool seen_literal = false;
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(term); ++ast_arg_i) {
-    const Expression factor = ast_arg_at(term, ast_arg_i);
+  for (const Expression factor : args_view(term)) {
     const auto literal = factor.try_rational();
     if (literal && !seen_literal) { coeff = *literal; seen_literal = true; continue; }
     rest.push_back(factor);
@@ -115,7 +109,7 @@ std::optional<Coord> coordinates_of(const Expression& element) {
     Rational coeff{1};
     Expression atom;
     if (!split_mul_term(term, coeff, atom)) return std::nullopt;
-    const std::string key = format(atom);
+    const AtomId key = atom_intern(format(atom));
     const auto merged = canon_rat_add(out.count(key) ? out.at(key) : Rational{0}, coeff);
     if (merged.is_zero()) out.erase(key); else out[key] = merged;
   }
@@ -126,8 +120,8 @@ std::optional<Coord> coordinates_of(const Expression& element) {
  * @details União determinística (ordem de primeira aparição) das chaves das colunas dadas.
  * @return Vetor produzido pela operação.
  */
-std::vector<std::string> union_keys(const std::vector<Coord>& columns) {
-  std::vector<std::string> keys;
+std::vector<AtomId> union_keys(const std::vector<Coord>& columns) {
+  std::vector<AtomId> keys;
   for (const auto& column : columns)
     for (const auto& entry : column)
       if (std::find(keys.begin(), keys.end(), entry.first) == keys.end()) keys.push_back(entry.first);
@@ -141,7 +135,7 @@ std::vector<std::string> union_keys(const std::vector<Coord>& columns) {
  */
 bool express_in(const std::vector<Coord>& columns, const Coord& target,
                 std::vector<Rational>& solution) {
-  const std::vector<std::string> keys = union_keys(columns);
+  const std::vector<AtomId> keys = union_keys(columns);
   for (const auto& entry : target)
     if (std::find(keys.begin(), keys.end(), entry.first) == keys.end()) return false;
   // Eliminacao pelo DONO UNICO do nucleo exato em Racionais: linalg/rat_detail::rat_gauss_solve

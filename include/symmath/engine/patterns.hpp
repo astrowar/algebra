@@ -328,7 +328,7 @@ SYMMATH_API MatchResult match_with_bindings(const Expression& expression, const 
  * @note [L-FLAT] Herda o fallback achatado de `match_with_bindings`
  * (estrutural primeiro, ACAtom só após falha estrutural).
  */
-SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);      // predicado
+[[deprecated("use match(...) instead")]] SYMMATH_API bool match_q(const Expression& expression, const Pattern& pattern);  // predicado (deprecated: duplicata exata de match)
 
 /**
  * @details Casamento AC (associativo-comutativo) de padrões `headed` sobre

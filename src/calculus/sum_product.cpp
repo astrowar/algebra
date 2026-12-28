@@ -177,7 +177,8 @@ std::optional<std::vector<std::pair<long long, Expression>>> decompose_polynomia
         p = static_cast<long long>(monomial_entry.second);
         continue;
       }
-      const auto found = registry.find(atom_key_text(monomial_entry.first));
+      // [A.9/L-STRINGS P1] CanonAtoms keyed por AtomId: lookup direto pelo id do monômio.
+      const auto found = registry.find(monomial_entry.first);
       if (found == registry.end()) return std::nullopt;
       coeff_factors.push_back(monomial_entry.second > 1
                                    ? make_pow(found->second, number(monomial_entry.second))

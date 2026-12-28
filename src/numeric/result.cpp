@@ -79,6 +79,21 @@ std::vector<NumericalResult> results_from_roots(const RootsResult& witness) {
   return results;
 }
 
+std::vector<NumericalResult> results_from_roots_all(const RootsResult& witness) {
+  std::vector<NumericalResult> results;
+  results.reserve(witness.roots.size() * 2);
+  // TODAS as raízes, na ordem do witness — mesma convenção re-then-im por componente de
+  // results_from_find_root/results_from_roots, mas sem o corte na primeira entrada.
+  // RootsResult sem raízes devolve lista vazia: ausência honesta, nunca zero mágico.
+  for (const ComplexApproximation& root : witness.roots) {
+    results.push_back(bridge_component(root.re, witness.status, witness.failure, 0,
+                                       NumericalMethod::Unspecified));
+    results.push_back(bridge_component(root.im, witness.status, witness.failure, 0,
+                                       NumericalMethod::Unspecified));
+  }
+  return results;
+}
+
 // ===== ROLLOUT: restantes faces do módulo converge para o MESMO contrato ======================
 
 NumericalResult result_from_n_integration(const NIntegrationResult& witness) {

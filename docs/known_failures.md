@@ -38,7 +38,7 @@ sem as alterações da sessão) e estão fechadas como indicado em cada seção.
 | `∫exp(x³) dx` e expoentes não-quadráticos | Recusa honesta `<no_verified_primitive>` | `tests/integration_campaign_test.cpp` (pin D1) |
 | `numv(erfi(x))`, `\|x\| > 3` | Recusa honesta — série de Taylor truncada em `\|x\| ≤ 3` | `src/numeric/num_detail.cpp` |
 | `∫arcsin(x)·cosh(x) dx` e família | Recusa honesta `<no_verified_primitive>` (sem primitiva elementar verificável) — hang resolvido em 2026-12-26 | `docs/repl_gen_hunt_2026-12-26.md` §8 |
-| `intg(1/cosh(x))` (sech) | Recusa nomeada `<no_verified_primitive>` — falta lei de expoentes `eˣ·e⁻ˣ=1` na canonização | `src/calculus/integrate.cpp` (bloco `[DONO/cot-sech caso-c]`) |
+| `intg(1/cosh(x))` (sech) | **Fechado (KF-2):** `2·arctan(eˣ)+C`, verificado por derivação — lei de expoentes prova-side `exp(c·t)→exp(t)^c` (tentativa D de `power_basis_equal`) + `row_sech` (argumento exatamente `x`; afim segue recusa honesta) | `src/calculus/integ_trigpow.cpp` (tentativa D), `src/calculus/integrate.cpp` (`row_sech`) |
 
 ## Como re-medir
 

@@ -850,13 +850,12 @@ deq_drop_zero_terms), de modo que y″+0·x·y==0 chega como y″=0; o golden an
   'sem bindings' e a1 deixa de existir como vinculo — restart-de-sessao da casa; nao existe 
   comando 'restart', clear+quit cobrem o espaco) e a sessao segue viva ate o quit. Determinismo 
   tag (ring e ordem de vars sao funcao pura do stdin). no-gt (estado de sessao). PASS.
-- **148_borda_unicode_descarte** — characterization pin [BUG-REPL-6]: bytes NON-ASCII sao 
-  DESCARTADOS SILENIOSAMENTE na camada de host: `π+1` avalia como `+1` → `1` (o pi sumiu sem 
-  aviso!) e `λx` vira `x`. Silencio semantico: uma entrada que muda de significado sem erro e 
-  contra o contrato da casa (todo corte Honrado deveria ser nomeado, cf.DIAG-STDIN/53). ASCII 
-  puro segue normal (`1+1` OK depois). Golden pinado VERDE no atual; correção (erro nomeado para 
-  byte fora do ascii imprimivel?) e decisao do dono — bug report BUG-REPL-6. no-gt. 
-  PASS-characterization.
+- **148_borda_unicode_descarte** — [A.6/L-E3 decisao B, arbitragem 28/dez] bytes NON-ASCII 
+  sao RECUSADOS com valor e posicao 1-based (era o characterization pin [BUG-REPL-6] do 
+  descarte silencioso: `π+1` avaliava como `+1` → `1` e `λx` vira `x`): `π+1` recusa `0xCF` 
+  coluna 1 sugerindo `pi` e `λx` recusa `0xCE` coluna 1 (sem mapeamento de acento). ASCII 
+  puro segue normal (`1+1` OK depois). Golden re-gravado com `--record` apos a recusa ser 
+  verificada na saida do REPL; nome do arquivo e historico. no-gt. PASS.
 - **149_borda_quit_colon_form** — a forma COM dois-pontos `:quit` (familia documented no help) 
   encerra IMEDIATAMENTE como o verbo pelado do 56: a linha seguinte ('nao processado') NUNCA 
   e avaliada. Equivalencia sugar:forma-vs-verbo pinada. no-gt. PASS.

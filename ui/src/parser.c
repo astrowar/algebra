@@ -295,15 +295,54 @@ static unsigned scan_number(sm_parse_ctx* ctx, const char* s, unsigned n,
   return i;
 }
 
+/* [A.6/L-E3 decisao B] Recusa nomeada para byte de controle / nao-ASCII:
+ * mensagem traz o VALOR do byte em hex e a POSICAO 1-based (byte offset + 1),
+ * sem mapear acentos para ASCII. A sequencia UTF-8 do pi grego (0xCF 0x80)
+ * sugere 'pi'; demais bytes nao-ASCII declaram explicitamente a ausencia de
+ * mapeamento de acento. set_err grava a mesma coluna em ctx->err.col. */
+static void set_err_byte(sm_parse_ctx* ctx, const char* s, unsigned n,
+                         unsigned off) {
+  unsigned char b = (unsigned char)s[off];
+  char msg[SYM_UI_MAX_ERRMSG];
+  sm_buf buf;
+  sm_buf_init(&buf, msg, sizeof(msg));
+  sm_buf_puts(&buf, "invalid byte 0x");
+  sm_buf_ch(&buf, "0123456789ABCDEF"[b >> 4u]);
+  sm_buf_ch(&buf, "0123456789ABCDEF"[b & 15u]);
+  sm_buf_puts(&buf, " at column ");
+  sm_buf_int(&buf, (long)(off + 1u));
+  if (b == 0xCFu && off + 1u < n &&
+      (unsigned char)s[off + 1u] == 0x80u) {
+    sm_buf_puts(&buf, ": Greek pi refused; use 'pi'");
+  } else if (b < 32u || b == 127u) {
+    sm_buf_puts(&buf, ": control byte refused");
+  } else {
+    sm_buf_puts(&buf, ": non-ASCII byte refused (no accent mapping)");
+  }
+  msg[buf.len < sizeof(msg) ? buf.len : sizeof(msg) - 1u] = '\0';
+  set_err(ctx, off, SYM_ERR_SYNTAX, msg);
+}
+
 static void tokenize(sm_parse_ctx* ctx) {
   const char* s = ctx->src;
   unsigned n = (unsigned)sm_strlen(s);
   unsigned i = 0;
+  /* BOM inicial (EF BB BF) tolerado uma unica vez, no inicio da linha;
+   * BOM em qualquer outra posicao cai na recusa de byte nao-ASCII abaixo. */
+  if (n >= 3u && (unsigned char)s[0] == 0xEFu &&
+      (unsigned char)s[1] == 0xBBu && (unsigned char)s[2] == 0xBFu) {
+    i = 3u;
+  }
   while (i < n && ctx->err.cat == SYM_ERR_NONE) {
     char c = s[i];
-    if (c == ' ' || c == '\t') {
+    if (c == ' ' || c == '\t' || c == '\r') {
       i++;
       continue;
+    }
+    if (((unsigned char)c < 32u && c != '\t' && c != '\r') ||
+        (unsigned char)c >= 127u) {
+      set_err_byte(ctx, s, n, i);
+      break;
     }
     if (is_digit(c)) {
       unsigned end = scan_number(ctx, s, n, i);

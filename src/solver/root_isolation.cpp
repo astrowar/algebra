@@ -25,6 +25,7 @@
 #include "internal/atom_intern.hpp"     // AtomId da variável (chave do CanonPoly)
 #include "internal/dense_rat_poly.hpp"  // Horner/divisão/scan/Ruffini densos EXATOS (dono único)
 #include "internal/poly_canon.hpp"      // canon_polynomial/canon_rat_* (aritmética canônica única)
+#include "internal/rat_detail.hpp"       // detail::rat_half (dono único da metade racional)
 #include "internal/unreachable.hpp"     // fail-loud portátil dos invariantes deste módulo
 
 namespace symmath {
@@ -157,7 +158,7 @@ class Isolator {
           continue;
         }
         // >= 2 raízes: divide no ponto médio EXATO em Q (nunca raiz de g — ver cabeçalho).
-        const Rational mid = half_of(canon_rat_add(node.lo, node.hi));
+        const Rational mid = detail::rat_half(canon_rat_add(node.lo, node.hi));
         stack.push_back({node.lo, mid, node.depth + 1});
         stack.push_back({mid, node.hi, node.depth + 1});
       }
@@ -197,16 +198,6 @@ class Isolator {
   std::vector<Dense> chain;           // cadeia de Sturm construída sob demanda
   std::size_t evals = 0;
   bool chain_ready = false;
-
-  /**
-   * @details Divide um racional por 2 por aritmética canônica, com fallback defensivo ao próprio valor.
-   * @param value racional a dividir por 2
-   * @return metade do valor.
-   */
-  Rational half_of(const Rational& value) {
-    const std::optional<Rational> half = canon_rat_div(value, Rational(2LL));
-    return half.value_or(value);   // divisor 2 nunca é zero: fallback apenas defensivo
-  }
 
   /**
    * @details Conta as variações de sinal da cadeia de Sturm de Sturm num ponto racional, pulando avaliações zero e registrando avaliações consumidas.

@@ -85,7 +85,7 @@ struct OdeEvent {
 /// bisseção racional de src/numeric/roots.cpp — decisão pendente do dono, ver docs/tests/
 /// ode_avancado_numerico.md). `value` é g naquele nó, assinado — a evidência do cruzamento.
 struct OdeCrossing {
-  std::size_t event_index = 0;   // qual OdeEvent da lista entrou em cruzamento
+  std::size_t event_index = 0;   // qual OdeEvent da lista entrou em cruzamento — 0-based: 0 é o primeiro evento da lista (índice em std::vector<OdeEvent>)
   Rational position;             // abscissa do nó onde o sinal trocou
   Rational value;                // valor da condição no nó (sinal da evidência)
 };
@@ -125,7 +125,7 @@ SYMMATH_API OdeEventsOutcome locate_ode_events(const OdeSystem& system, const Od
 /// Os valores são expressões (o contrato exato da casa pede racionais para o laço interno; o gate
 /// de irracionalidade é decisão do dono e por isso NÃO é simulado aqui).
 struct BvpCondition {
-  std::size_t component = 0;     // índice em BvpProblem::system.unknowns
+  std::size_t component = 0;     // 0-based: índice em BvpProblem::system.unknowns (0 = unknowns[0], primeiro unknown; faixa [0, unknowns.size()-1])
   Expression at_start;           // valor pedido na borda esquerda do intervalo
   Expression at_end;             // valor pedido na borda direita do intervalo
 };

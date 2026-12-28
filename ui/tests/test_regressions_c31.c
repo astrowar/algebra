@@ -63,11 +63,16 @@ static void c31_lexeme_colisao_e(void) {
   expect_ok("2e3", "2e3"); /* e-minúsculo-seguido-de-dígitos = expoente */
 }
 
-/* Q6-COMPLIANT: bytes ≥0x80 recusados-com-caractere-nomeado-e-coluna (é, π, →). */
+/* Q6-COMPLIANT: bytes ≥0x80 recusados-com-caractere-nomeado-e-coluna (é, π, →).
+ * [A.6/L-E3 decisao B] A recusa agora nomeia o VALOR do byte e a posicao 1-based
+ * (e sugere 'pi' para o pi grego), em vez do generico 'unexpected character'. */
 static void c31_bytes_alto_recusados_nomeados(void) {
-  expect_err("\xc3\xa9", SYM_ERR_SYNTAX, 1, "unexpected character");
-  expect_err("\xcf\x80x", SYM_ERR_SYNTAX, 1, "unexpected character");
-  expect_err("x\xe2\x86\x92y", SYM_ERR_SYNTAX, 2, "unexpected character");
+  expect_err("\xc3\xa9", SYM_ERR_SYNTAX, 1,
+             "invalid byte 0xC3 at column 1: non-ASCII byte refused (no accent mapping)");
+  expect_err("\xcf\x80x", SYM_ERR_SYNTAX, 1,
+             "invalid byte 0xCF at column 1: Greek pi refused; use 'pi'");
+  expect_err("x\xe2\x86\x92y", SYM_ERR_SYNTAX, 2,
+             "invalid byte 0xE2 at column 2: non-ASCII byte refused (no accent mapping)");
 }
 
 /* Entrada degenerada: SYNTAX "unexpected token" com coluna (empty/espaços/tab) — §5 upheld. */

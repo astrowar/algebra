@@ -969,6 +969,22 @@ void test_sos_and_prove_wiring() {
   check(non_sos_strict.verdict == RelationVerdict::Undecided &&
             std::string(non_sos_strict.reason) == "strict_sign_not_proved",
         "L-INEQ SOS: 0 < x^2-y^2 Undecided 'strict_sign_not_proved'");
+  // Motzkin (A.12): polinomio de grau 6, nao negativo e NAO soma de
+  // quadrados. Nenhum provador SOS pode decidir; o criterio de parada
+  // da L-INEQ exige indeterminado nomeado, NUNCA "falso".
+  {
+    const Expression x4y2 = make_mul({make_pow(x, N(4)), make_pow(y, N(2))});
+    const Expression x2y4 = make_mul({make_pow(x, N(2)), make_pow(y, N(4))});
+    const Expression x2y2 = make_mul({make_pow(x, N(2)), make_pow(y, N(2))});
+    const Expression motzkin = make_add({x4y2, x2y4, make_mul({N(-3), x2y2}), N(1)});
+    check(prove(motzkin, Property::NonNegative) == TruthValue::Unknown,
+          "L-INEQ Motzkin: prove(NonNegative) == Unknown (nao-SOS, nunca False)");
+    check(prove(motzkin, Property::Positive) == TruthValue::Unknown,
+          "L-INEQ Motzkin: prove(Positive) == Unknown (nao-SOS, nunca False)");
+    const NonStrictInequalityDecision motzkin_dec = decide_non_strict_inequality(N(0), motzkin);
+    check(motzkin_dec.verdict == RelationVerdict::Undecided,
+          "L-INEQ Motzkin: 0 <= motzkin Undecided (nao-SOS; nunca False_)");
+  }
   // Predicados nonnegative/negative das Assumptions alimentam prove().
   check(prove(x, Property::NonNegative, Assumptions{nonnegative(x)}) == TruthValue::True,
         "L-INEQ prove: nonnegative(x) => NonNegative");

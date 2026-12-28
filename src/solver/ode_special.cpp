@@ -30,7 +30,9 @@
 #include <climits>
 #include <cmath>
 #include <functional>
+#include <map>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -44,6 +46,7 @@
 #include "symmath/core/symbol.hpp"              // is_symbol: portão ν simbólico (símbolo livre)
 #include "symmath/calculus/differentiate.hpp"  // fallback dos nós nativos em special_derivative
 #include "symmath/core/constants.hpp"         // imaginary_unit: argumento I*x da 2a solucao de D_nu
+#include "symmath/core/format.hpp"              // format: chaves de monômio na prova por átomo
 #include "symmath/core/equivalence.hpp"        // structural_less: ordem total p/ chaves
 #include "symmath/core/identifier_generator.hpp"
 
@@ -1454,10 +1457,17 @@ bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p
 // equação vira d^2y/du^2 + (nu + 1/2 - u^2/4)·y = 0 com nu = A/sqrt(4B) - 1/2
 // — a escala sqrt(4B) na derivada SEGUNDA, não na variável, é o que faz o
 // termo u^2 fechar em 1/4 (com u = sqrt(4B)·x o coeficiente seria 1/(16B),
-// não 1/4). Exige-se A e B racionais (B > 0) e sqrt(4B) racional, para que nu
-// seja racional (a prova por recorrência é em alpha racional). Publicação em
-// solve_parabolic_cylindrical_layer (abaixo): só a conferência do padrão e a
-// extração de nu/escala vivem aqui.
+// não 1/4). B é racional (B > 0); A é qualquer expressão independente de x
+// (constante de Q em Laurent). Com A e sqrt(4B) racionais, nu é racional
+// (prova por recorrência em alpha racional); caso contrário nu fica
+// SIMBÓLICO/IRRACIONAL — nu = A/sqrt(4B) - 1/2 mantido como expressão
+// (ex.: A símbolo, A construído de um símbolo nu, ou A racional com
+// sqrt(4B) irracional) e a escala é (4B)^{1/4} exata (racional,
+// pow(sqrt(4B), 1/2) ou pow(4B, 1/4) — nenhuma raiz aproximada). A prova
+// por resíduo nesse ramo vive na sobrecarga simbólica de
+// parabolic_cylindrical_term_proven (recorrência/regra em alpha simbólico).
+// Publicação em solve_parabolic_cylindrical_layer (abaixo): só a
+// conferência do padrão e a extração de nu/escala vivem aqui.
 ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
   ParabolicCylindricalMatch result;
   result.variable = spec.variable ? spec.variable : symbol("x");
@@ -1511,28 +1521,60 @@ ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
     const Expression nu_cleaned = full_simplify(nu_raw);
     result.nu = nu_cleaned.is_null() ? nu_raw : nu_cleaned;
   } else {
-    // Forma escalada: A deve ser racional e sqrt(4B) deve ser racional, para
-    // que nu = A/sqrt(4B) - 1/2 seja racional (prova por recorrência em alpha
-    // racional). A escala é (4B)^{1/4}: racional quando sqrt(4B) também é
-    // quadrado perfeito, senão pow(sqrt(4B), 1/2) — nenhuma raiz aproximada.
+    // Forma escalada. Ramo racional (A e sqrt(4B) racionais): nu racional,
+    // spelling histórico preservado. Ramo simbólico/irracional: A qualquer
+    // expressão independente de x e sqrt(4B) irracional também casam — nu
+    // fica como expressão A/sqrt(4B) - 1/2 (canonicalizada por full_simplify,
+    // de modo que uma constante construída de um símbolo nu, ex. 2*nu+1 em
+    // B=1, extrai de volta exatamente o símbolo nu). A escala é (4B)^{1/4}:
+    // racional quando sqrt(4B) também é quadrado perfeito, senão
+    // pow(sqrt(4B), 1/2) quando sqrt(4B) é racional, senão pow(4B, 1/4) —
+    // nenhuma raiz aproximada. B simbólico segue recusado (coeficiente de
+    // x^2 deve ser racional): a escala (4B)^{1/4} com B livre não é
+    // decidível por esta camada.
     const auto a_value = rational_coefficient(q_map.at(0));
-    const auto scale_squared = detail::exact_sqrt(four_b);   // sqrt(4B)
-    if (!a_value || !scale_squared) {
-      result.failure = FailureKind::NotSupported;   // A não racional, ou nu irracional
-      return result;
-    }
-    const auto a_over_scale_squared = rational_quotient(*a_value, *scale_squared);
-    if (!a_over_scale_squared) {
-      result.failure = FailureKind::NotSupported;   // sqrt(4B) != 0 (B > 0): defensivo
-      return result;
-    }
-    result.nu = canon_rat_expr(canon_rat_sub(*a_over_scale_squared, Rational(1, 2)));
-    if (const auto root = detail::exact_sqrt(*scale_squared)) {
-      result.scale = canon_rat_expr(*root);
+    const auto scale_squared = detail::exact_sqrt(four_b);   // sqrt(4B) racional, se for
+    if (a_value && scale_squared) {
+      const auto a_over_scale_squared = rational_quotient(*a_value, *scale_squared);
+      if (!a_over_scale_squared) {
+        result.failure = FailureKind::NotSupported;   // sqrt(4B) != 0 (B > 0): defensivo
+        return result;
+      }
+      result.nu = canon_rat_expr(canon_rat_sub(*a_over_scale_squared, Rational(1, 2)));
+      if (const auto root = detail::exact_sqrt(*scale_squared)) {
+        result.scale = canon_rat_expr(*root);
+      } else {
+        result.scale = pow(canon_rat_expr(*scale_squared), rational(1, 2));
+      }
+      result.scaled = true;
     } else {
-      result.scale = pow(canon_rat_expr(*scale_squared), rational(1, 2));
+      // A dependente de x não é constante de Q (Laurent já separou potências
+      // de x; qualquer menção residual à variável é forma fora da classe).
+      if (mentions_identity(q_map.at(0), result.variable)) {
+        result.failure = FailureKind::NotSupported;
+        return result;
+      }
+      const Expression scale_squared_expr =
+          scale_squared ? canon_rat_expr(*scale_squared)
+                        : pow(canon_rat_expr(four_b), rational(1, 2));
+      const Expression a_cleaned = full_simplify(q_map.at(0));
+      const Expression nu_raw = make_add({
+          make_mul({a_cleaned.is_null() ? q_map.at(0) : a_cleaned,
+                    pow(scale_squared_expr, number(-1))}),
+          rational(-1, 2)});
+      const Expression nu_cleaned = full_simplify(nu_raw);
+      result.nu = nu_cleaned.is_null() ? nu_raw : nu_cleaned;
+      if (scale_squared) {
+        if (const auto root = detail::exact_sqrt(*scale_squared)) {
+          result.scale = canon_rat_expr(*root);
+        } else {
+          result.scale = pow(canon_rat_expr(*scale_squared), rational(1, 2));
+        }
+      } else {
+        result.scale = pow(canon_rat_expr(four_b), rational(1, 4));
+      }
+      result.scaled = true;
     }
-    result.scaled = true;
   }
   if (!spec.parameter.is_null() && !equivalent(expand(result.nu), expand(spec.parameter))) {
     result.failure = FailureKind::NotSupported;   // parâmetro declarado conflita com o extraído
@@ -1699,6 +1741,226 @@ Expression parabolic_cylindrical_argument(const Expression& variable, const Expr
                : make_mul({scale, variable});
 }
 
+// ===== Prova por átomo em monômios de expoentes racionais (só alpha simbólico) =====
+// full_simplify NÃO dobra c·r^{1/2} com r^{3/2} (medido: o resíduo escalado
+// simbólico fica em pow(2,3/2)·D_{alpha+1}·x - 2·pow(2,1/2)·D_{alpha+1}·x,
+// que é zero mas não fecha por full_simplify/expand — o caminho racional
+// fecha antes, em full_simplify(reduced), por outra via). Esta prova
+// SEGUNDA-CHANCE coleta o resíduo expandido por átomo D_alpha/D_{alpha+1}
+// e prova cada coeficiente zero como soma de MONÔMIOS no reticulado de
+// expoentes racionais: um racional vira expoentes sobre primos (fatoração
+// exata em trial division, teto fits_long_long — coeficientes do resíduo
+// são pequenos), pow(base racional, e) vira expoentes primos·e, pow(base
+// simbólica, e) e átomos viram expoentes sobre o formato do base/átomo,
+// e I^2 é reduzido a -1. Monômios com o mesmo vetor de expoentes somam
+// sinais; zero em todos os baldes ⇔ resíduo provado zero (unicidade da
+// fatoração em Q). Qualquer forma fora do modelo (expoente não-racional,
+// soma dentro de fator, base negativa em Pow, termo sem/ com >1 átomo)
+// RECUSA — nunca palpite. DEC-13: 0^0 não é dobrado (base 0 em Pow recusa).
+bool factor_prime_exponents(long long value, std::map<long long, long long>& exponents) {
+  if (value < 1) return false;
+  long long n = value;
+  for (long long p = 2; p <= n / p; ++p) {
+    if (n % p != 0) continue;
+    long long count = 0;
+    while (n % p == 0) { n /= p; ++count; }
+    exponents[p] += count;
+  }
+  if (n > 1) exponents[n] += 1;
+  return true;
+}
+
+void add_prime_exponent(std::map<long long, Rational>& primes, long long prime, Rational delta) {
+  const Rational next = primes.count(prime) ? canon_rat_add(primes[prime], delta) : delta;
+  if (next.is_zero()) primes.erase(prime);
+  else primes[prime] = next;
+}
+
+void add_rational_prime_factors(std::map<long long, Rational>& primes, const Rational& value) {
+  // value != 0 (chamador trata 0 como termo nulo e extrai o sinal antes).
+  // Numerador entra com expoente +, denominador com - (fatorações separadas:
+  // factor_prime_exponents acumula no mapa dado).
+  const Integer numerator = value.numerator().is_negative() ? value.numerator().abs() : value.numerator();
+  const Integer denominator = value.denominator();
+  if (!numerator.fits_long_long() || !denominator.fits_long_long()) return;
+  std::map<long long, long long> num_counts, den_counts;
+  if (!factor_prime_exponents(numerator.to_long_long(), num_counts) ||
+      !factor_prime_exponents(denominator.to_long_long(), den_counts))
+    return;
+  for (const auto& entry : num_counts)
+    add_prime_exponent(primes, entry.first, Rational(entry.second, 1));
+  for (const auto& entry : den_counts)
+    add_prime_exponent(primes, entry.first, Rational(-entry.second, 1));
+}
+
+void split_add_terms(const Expression& expression, std::vector<Expression>& terms,
+                     unsigned& budget) {
+  if (--budget == 0) return;
+  if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
+      split_add_terms(ast_arg_at(expression, i), terms, budget);
+    return;
+  }
+  terms.push_back(expression);
+}
+
+// Analisa UM termo expandido: exatamente um átomo ParabolicCylindrical,
+// resto monômio. Devolve a chave canônica (balde do átomo + vetor de
+// expoentes FRACIONÁRIOS) e o coeficiente racional (parte inteira dos
+// expoentes primos, ex.: 2·2^{1/2} vira coeficiente 2 com expoente
+// fracionário 1/2 — sem essa separação, -2·2^{1/2} repetido como dois
+// termos -2^{1/2} não cancelaria com +2^{3/2}); nullopt para fora do
+// modelo (termo nulo é sinalizado por is_zero).
+struct MonomialParse {
+  bool is_zero = false;
+  std::string key;
+  Rational coefficient{1, 1};
+};
+
+Rational prime_power_rational(long long prime, long long power) {
+  Rational result(1, 1);
+  const Rational base(prime, 1);
+  for (long long i = 0; i < (power >= 0 ? power : -power); ++i)
+    result = canon_rat_mul(result, base);
+  if (power >= 0) return result;
+  const auto inverse = canon_rat_div(Rational(1, 1), result);
+  return inverse ? *inverse : Rational(1, 1);   // result != 0 (prime >= 2): defensivo
+}
+
+std::optional<MonomialParse> parse_residual_monomial(const Expression& term) {
+  std::vector<Expression> factors;
+  flatten_mul_factors(term, factors);
+  std::map<long long, Rational> primes;
+  std::map<std::string, Rational> atoms;
+  long long sign = 1;
+  std::string atom_bucket;
+  int atom_count = 0;
+  for (const Expression& factor : factors) {
+    if (is_custom_function(factor) && ast_arg_count(factor) == 2 &&
+        custom_function_name(factor).text() == "ParabolicCylindrical") {
+      ++atom_count;
+      atom_bucket = format(ast_arg_at(factor, 0)) + "|" + format(ast_arg_at(factor, 1));
+      continue;
+    }
+    if (factor.type() == identity_of(AlgebraicNodeType::Add))
+      return std::nullopt;   // soma dentro de fator: fora do modelo monômio
+    if (const auto value = factor.try_rational()) {
+      if (value->is_zero()) return MonomialParse{true, {}, Rational{1, 1}};
+      if (value->is_one()) continue;
+      if (value->is_negative()) sign = -sign;
+      add_rational_prime_factors(primes, *value);
+      continue;
+    }
+    if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
+      const Expression base = ast_arg_at(factor, 0);
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (!exponent) return std::nullopt;   // expoente não-racional: fora do modelo
+      if (const auto base_value = base.try_rational()) {
+        if (base_value->is_zero()) return std::nullopt;   // DEC-13: 0^e não dobra
+        if (base_value->is_negative()) {
+          if (exponent->denominator() != Integer{1}) return std::nullopt;
+          if (exponent->numerator().to_long_long() % 2 != 0) sign = -sign;
+          const Rational abs_base = canon_rat_neg(*base_value);
+          // reentra como base positiva com o mesmo expoente:
+          if (!abs_base.numerator().fits_long_long() || !abs_base.denominator().fits_long_long())
+            return std::nullopt;
+          std::map<long long, long long> num_c, den_c;
+          if (!factor_prime_exponents(abs_base.numerator().to_long_long(), num_c) ||
+              !factor_prime_exponents(abs_base.denominator().to_long_long(), den_c))
+            return std::nullopt;
+          for (const auto& e : num_c)
+            add_prime_exponent(primes, e.first, canon_rat_mul(Rational(e.second, 1), *exponent));
+          for (const auto& e : den_c)
+            add_prime_exponent(primes, e.first, canon_rat_mul(Rational(-e.second, 1), *exponent));
+          continue;
+        }
+        if (!base_value->numerator().fits_long_long() || !base_value->denominator().fits_long_long())
+          return std::nullopt;
+        std::map<long long, long long> num_c, den_c;
+        if (!factor_prime_exponents(base_value->numerator().to_long_long(), num_c) ||
+            !factor_prime_exponents(base_value->denominator().to_long_long(), den_c))
+          return std::nullopt;
+        for (const auto& e : num_c)
+          add_prime_exponent(primes, e.first, canon_rat_mul(Rational(e.second, 1), *exponent));
+        for (const auto& e : den_c)
+          add_prime_exponent(primes, e.first, canon_rat_mul(Rational(-e.second, 1), *exponent));
+      } else {
+        const std::string base_key = format(base);
+        const Rational next = atoms.count(base_key) ? canon_rat_add(atoms[base_key], *exponent)
+                                                    : *exponent;
+        if (next.is_zero()) atoms.erase(base_key);
+        else atoms[base_key] = next;
+      }
+      continue;
+    }
+    if (expr_equal(factor, imaginary_unit())) {
+      const Rational next = atoms.count("I") ? canon_rat_add(atoms["I"], Rational(1, 1)) : Rational(1, 1);
+      atoms["I"] = next;
+      continue;
+    }
+    const std::string atom_key = format(factor);
+    const Rational next = atoms.count(atom_key) ? canon_rat_add(atoms[atom_key], Rational(1, 1))
+                                                : Rational(1, 1);
+    atoms[atom_key] = next;
+  }
+  if (atom_count != 1) return std::nullopt;   // stray ou produto de átomos: fora do modelo
+  // I^2 = -1: expoente inteiro de I reduz mod 2 (sinal se par e != 0).
+  if (const auto it = atoms.find("I"); it != atoms.end() && it->second.denominator() == Integer{1}) {
+    const long long power = it->second.numerator().to_long_long();
+    if (power % 2 == 0) {
+      if ((power / 2) % 2 != 0) sign = -sign;
+      atoms.erase(it);
+    } else {
+      it->second = Rational(1, 1);
+    }
+  }
+  // Separa cada expoente primo em parte inteira (vai para o coeficiente
+  // racional) + parte fracionária em [0,1) (vai para a chave). Assim
+  // 2^{3/2} e 2·2^{1/2} têm a MESMA chave e coeficientes +2 e -2.
+  Rational coefficient(sign >= 0 ? Rational(1, 1) : Rational(-1, 1));
+  std::map<long long, Rational> fractional_primes;
+  for (const auto& entry : primes) {
+    if (!entry.second.numerator().fits_long_long() || !entry.second.denominator().fits_long_long())
+      return std::nullopt;
+    const long long num = entry.second.numerator().to_long_long();
+    const long long den = entry.second.denominator().to_long_long();
+    if (den <= 0) return std::nullopt;
+    const long long whole = num >= 0 ? num / den : -((-num + den - 1) / den);   // floor
+    const Rational fractional = canon_rat_sub(entry.second, Rational(whole, 1));
+    if (!fractional.is_zero()) fractional_primes[entry.first] = fractional;
+    coefficient = canon_rat_mul(coefficient, prime_power_rational(entry.first, whole));
+  }
+  std::string key = atom_bucket;
+  for (const auto& entry : fractional_primes)
+    key += "#" + std::to_string(entry.first) + "^" + format(canon_rat_expr(entry.second));
+  for (const auto& entry : atoms)
+    key += "@" + entry.first + "^" + format(canon_rat_expr(entry.second));
+  return MonomialParse{false, key, coefficient};
+}
+
+// Quarta chance (só chamada após expand/full_simplify/full_simplify(expand)
+// falharem): prova o resíduo reduzido por coleta de monômios por átomo.
+bool parabolic_cylindrical_monomial_proven(const Expression& reduced) {
+  const Expression expanded = expand(reduced);
+  if (expanded.is_null()) return false;
+  std::vector<Expression> terms;
+  unsigned budget = LAURENT_BUDGET;
+  split_add_terms(expanded, terms, budget);
+  if (terms.empty() || budget == 0) return false;
+  std::map<std::string, Rational> totals;
+  for (const Expression& term : terms) {
+    const auto parsed = parse_residual_monomial(term);
+    if (!parsed) return false;   // termo fora do modelo monômio: sem prova
+    if (parsed->is_zero) continue;
+    totals[parsed->key] = totals.count(parsed->key) ? canon_rat_add(totals[parsed->key], parsed->coefficient)
+                                                   : parsed->coefficient;
+  }
+  if (totals.empty()) return true;   // resíduo era só termos nulos
+  for (const auto& entry : totals)
+    if (!entry.second.is_zero()) return false;
+  return true;
+}
+
 // Prova de resíduo de UM termo D_alpha(z), z = escala*x (use_i=false) ou
 // z = I*escala*x, contra a EDO ORIGINAL da spec (coeffs[0..2], não só a forma
 // canônica): deriva duas vezes pela regra declarada (regra da cadeia na
@@ -1764,7 +2026,11 @@ bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& va
   if (equivalent(expand(reduced), number(0))) return true;
   if (expr_equal(full_simplify(reduced), number(0))) return true;
   const Expression expanded = expand(reduced);
-  return !expanded.is_null() && expr_equal(full_simplify(expanded), number(0));
+  if (!expanded.is_null() && expr_equal(full_simplify(expanded), number(0))) return true;
+  // Quarta chance, só simbólico/escalado: coleta por átomo em monômios de
+  // expoentes racionais (full_simplify não dobra c·r^{1/2} com r^{3/2}).
+  // Sem prova aqui também ⇒ ResourceLimit no chamador, nunca palpite.
+  return parabolic_cylindrical_monomial_proven(reduced);
 }
 
 /**
@@ -1772,16 +2038,22 @@ bool parabolic_cylindrical_term_proven(const OdeSpec& spec, const Expression& va
  * y''+(A-B*x^2)y=0, com escala = (4B)^{1/4} e nu = A/sqrt(4B) - 1/2, provando cada
  * termo por resíduo zero na EDO original. Forma padrão (B=1/4, escala 1):
  * nu inteiro >= 0, como na fatia anterior. Forma escalada (B != 1/4): nu
- * racional >= 0. Forma padrão com nu um SÍMBOLO LIVRE: publica
+ * racional >= 0, OU nu simbólico/irracional mantido como expressão
+ * A/sqrt(4B) - 1/2 (A independente de x; sqrt(4B) irracional também
+ * casa). Forma padrão com nu um SÍMBOLO LIVRE: publica
  * D_nu(x) + D_{-nu-1}(I*x) mantendo nu simbólico, provando cada termo pela
  * sobrecarga simbólica de parabolic_cylindrical_term_proven (recorrência e
- * regra de derivação em alpha simbólico). Sem parâmetro, nu é extraído de A
- * e B; com parâmetro, ele deve coincidir com o extraído (casamento).
+ * regra de derivação em alpha simbólico). Na forma escalada simbólica/
+ * irracional publica-se D_nu((4B)^{1/4}*x) + D_{-nu-1}(I*(4B)^{1/4}*x)
+ * pela MESMA sobrecarga (nu e -nu-1 verbatim, escala constante em x).
+ * Sem parâmetro, nu é extraído de A e B; com parâmetro, ele deve
+ * coincidir com o extraído (casamento).
  * @param spec especificação com coeffs, opcionalmente parameter (= nu) e variable
  * @return família verificada e flag indicando se o padrão casou; InvalidArgument
  * quando o padrão casa mas nu está fora da fatia (negativo decidível, ou
- * fracionário na forma padrão, ou não-racional não-simbólico — ex. sqrt(2)),
- * ResourceLimit quando casou mas a prova do resíduo falhou.
+ * fracionário na forma padrão, ou não-racional não-simbólico na forma
+ * padrão — ex. sqrt(2)), ResourceLimit quando casou mas a prova do
+ * resíduo falhou (incl. forma escalada simbólica/irracional sem prova).
  */
 std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
@@ -1792,11 +2064,15 @@ std::pair<SymbolicOdeResult, bool> solve_parabolic_cylindrical_layer(const OdeSp
   const Expression scale = match.scale.is_null() ? number(1) : match.scale;
   const auto nu_value = match.nu.try_rational();
   if (!nu_value) {
-    // ν simbólico: só na forma padrão (escala 1, não-escalada) e só quando
-    // o ν extraído é um SÍMBOLO LIVRE. A forma escalada exige ν racional
-    // (extração A/sqrt(4B) com A, B racionais); ν não-racional não-simbólico
-    // (ex. sqrt(2)) segue recusa nomeada, sem promoção a forma simbólica.
-    if (!match.scaled && is_symbol(match.nu) && !expr_equal(match.nu, variable)) {
+    // ν não-racional: na forma padrão, só SÍMBOLO LIVRE (ν não-racional
+    // não-simbólico, ex. sqrt(2), segue recusa nomeada). Na forma
+    // ESCALADA, ν simbólico/IRracional (expressão A/sqrt(4B) - 1/2,
+    // independente de x) é publicado mantendo ν verbatim — a prova é a
+    // mesma sobrecarga simbólica de parabolic_cylindrical_term_proven;
+    // sem prova, ResourceLimit, nunca palpite. B simbólico já recusou
+    // no casamento (coeficiente de x^2 racional).
+    if (((!match.scaled && is_symbol(match.nu)) || match.scaled) &&
+        !mentions_identity(match.nu, variable)) {
       const Expression second_alpha = parabolic_cylindrical_second_alpha(match.nu);
       const Expression first_atom = special_function(
           SpecialFunction::ParabolicCylindrical, match.nu,

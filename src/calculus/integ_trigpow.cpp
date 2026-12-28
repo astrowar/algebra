@@ -3,6 +3,7 @@
 // (sinh/cosh); peel de expoente ímpar é a lei de expoentes a^k = a·a^{k−1}. Nada de forma
 // específica casada: qualquer potência de base coberta passa pelas mesmas duas regras.
 #include "internal/ast_args.hpp"
+#include "internal/node_build.hpp"
 #include "integ_trigpow.hpp"
 
 #include "calc_detail.hpp"
@@ -401,6 +402,140 @@ Expression power_basis_normalize(const Expression& node) {
   return calc_detail::normalize_container(node, basis_self_rule);
 }
 
+namespace {
+
+// --- [KF-2] Lei de expoentes e^a · e^b = e^(a+b), prova-side ----------------------------------
+// A camada de monômios (poly_canon) trata exp(x) e exp(-x) como átomos INDEPENDENTES:
+// o produto cruzado de canon_rat_functions_equal recria e^x·e^(-x) e e^x·e^x, que a
+// fusão de fold_exact (só sobre produtos já presentes) nunca vê. A representação que
+// SOBREVIVE ao produto cruzado é a POTÊNCIA DE UMA BASE EXPONENCIAL ÚNICA: quando todos
+// os argumentos exp são múltiplos INTEIROS de um mesmo template t (ex.: x, -x, 2x),
+// reescrever exp(c·t) -> exp(t)^c faz o expoente virar expoente de monômio —
+// exp(t)·exp(t)^(-1) -> exp(t)^0 = 1 e exp(t)·exp(t) -> exp(t)^2 pela aritmética
+// inteira já existente de rat_of_pow, sem tocar a camada compartilhada nem a forma
+// pública (só a comparação do oráculo). Argumentos fora de uma família linear comum
+// (ex.: exp(x) e exp(y)) devolvem a entrada intacta: ausência honesta, nunca palpite.
+// Vale incondicionalmente: exp é função exponencial (exp(a+b)=exp(a)·exp(b) em todo C).
+
+/**
+ * @details Decompõe um argumento em coeficiente racional × resto não-racional (produto achatado).
+ */
+void decompose_rational_coeff(const Expression& expr, Rational& coeff, Expression& rest) {
+  if (const auto literal = expr.try_rational()) {
+    coeff = *literal;
+    rest = number(1);
+    return;
+  }
+  std::vector<Expression> factors;
+  canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+  coeff = Rational{1};
+  std::vector<Expression> rest_factors;
+  for (const Expression& factor : factors) {
+    if (const auto literal = factor.try_rational())
+      coeff = canon_rat_mul(coeff, *literal);
+    else
+      rest_factors.push_back(factor);
+  }
+  if (rest_factors.empty())
+    rest = number(1);
+  else if (rest_factors.size() == 1)
+    rest = rest_factors.front();
+  else
+    rest = make_mul(rest_factors);
+}
+
+/**
+ * @details Lê arg como múltiplo racional c de template (mesmo resto não-racional, template não-literal).
+ */
+bool rational_multiple_of(const Expression& templ, const Expression& arg, Rational& coeff) {
+  if (templ.try_rational()) return false;   // template constante: resto vazio não ancora família
+  Rational template_coeff;
+  Expression template_rest;
+  Rational arg_coeff;
+  Expression arg_rest;
+  decompose_rational_coeff(templ, template_coeff, template_rest);
+  decompose_rational_coeff(arg, arg_coeff, arg_rest);
+  if (!expr_equal(template_rest, arg_rest) || template_coeff.is_zero()) return false;
+  const auto ratio = canon_rat_div(arg_coeff, template_coeff);
+  // Só coeficientes INTEIROS: exp(c·t) -> exp(t)^c com c fracionário cruzaria cortes
+  // de ramo do log principal (ln(exp(t)) != t em C); inteiros são produto iterado.
+  if (!ratio || !ratio->is_integer()) return false;
+  coeff = *ratio;
+  return true;
+}
+
+/**
+ * @details Coleta os argumentos de todos os nós Fn(Exp,·) da expressão.
+ */
+void collect_exp_args(const Expression& node, std::vector<Expression>& out) {
+  if (node.is_null()) return;
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Exp &&
+      ast_arg_count(node) == 1)
+    out.push_back(ast_arg_at(node, 0));
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_exp_args(ast_arg_at(node, i), out);
+}
+
+/**
+ * @details Reescreve exp(c·t) -> exp(t)^c (e Pow(exp(u),k) -> exp(k·u) antes da mesma regra).
+ */
+Expression exp_power_basis_rewrite(const Expression& node, const Expression& templ) {
+  if (node.is_null()) return node;
+  // Pow(exp(u), k racional): converte para exp(k·u) e aplica a regra de template.
+  if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
+    const Expression base = ast_arg_at(node, 0);
+    if (base.type() == identity_of(FunctionalNodeType::Fn) && base.fn_kind() == FnKind::Exp &&
+        ast_arg_count(base) == 1) {
+      if (const auto power = ast_arg_at(node, 1).try_rational(); power && power->is_integer()) {
+        const Expression scaled = calc_detail::fold_exact(make_mul(
+            {canon_rat_expr(*power), ast_arg_at(base, 0)}));
+        return exp_power_basis_rewrite(make_fn(FnKind::Exp, {scaled}), templ);
+      }
+    }
+  }
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Exp &&
+      ast_arg_count(node) == 1) {
+    const Expression arg = exp_power_basis_rewrite(ast_arg_at(node, 0), templ);
+    Rational coeff;
+    if (rational_multiple_of(templ, arg, coeff)) {
+      if (coeff.is_zero()) return number(1);   // exp(0) = 1
+      if (coeff.is_one()) return make_fn(FnKind::Exp, {templ});
+      return make_pow(make_fn(FnKind::Exp, {templ}), canon_rat_expr(coeff));
+    }
+    return calc_detail::fold_exact(make_fn(FnKind::Exp, {arg}));
+  }
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    Expression child = exp_power_basis_rewrite(ast_arg_at(node, i), templ);
+    changed = changed || !expr_equal(child, ast_arg_at(node, i));
+    children.push_back(child);
+  }
+  return changed ? Expression(rebuild_node(node, children, "exp_power_basis")) : node;
+}
+
+/**
+ * @details Normaliza exp(c·t) -> exp(t)^c quando TODOS os argumentos exp são múltiplos racionais de um template comum.
+ */
+Expression exp_power_basis_normalize(const Expression& node) {
+  std::vector<Expression> args;
+  collect_exp_args(node, args);
+  if (args.size() < 2) return node;
+  for (const Expression& candidate : args) {
+    bool all_multiples = true;
+    for (const Expression& arg : args) {
+      Rational coeff;
+      if (!rational_multiple_of(candidate, arg, coeff)) {
+        all_multiples = false;
+        break;
+      }
+    }
+    if (all_multiples) return exp_power_basis_rewrite(node, candidate);
+  }
+  return node;   // sem família linear comum: ausência honesta
+}
+
+}  // namespace
+
 /**
  * @details Compara dois lados após normalização de base de potência e expansão, incluindo igualdade de funções racionais canônicas.
  * @param left lado esquerdo.
@@ -434,7 +569,21 @@ bool power_basis_equal(const Expression& left, const Expression& right, CanonBud
   const Expression def_left = hyperbolic_definition_pass(left);
   const Expression def_right = hyperbolic_definition_pass(right);
   if (expr_equal(def_left, left) && expr_equal(def_right, right)) return false;
-  return basis_forms_equal(def_left, def_right, budget);
+  if (basis_forms_equal(def_left, def_right, budget)) return true;
+  /* [KF-2] Tentativa D (lei de expoentes): exp(c·t) -> exp(t)^c nos dois lados
+   * definicionais, para que e^t·e^(-t)=1 sobreviva ao produto cruzado (ex.:
+   * d/dx(2·arctan(e^x)) = 2e^x/(1+e^{2x}) ≡ 2/(e^x+e^{-x}) = 1/cosh(x)). Aditiva:
+   * só roda quando A/C/B falharam e a reescrita muda algo. Comparação DIRETA por
+   * canon_rat_functions_equal: basis_forms_equal (fold_exact+expand) reverte
+   * pow(exp(t),-1) -> exp(-t) (fusao de fold_product) e desfaz a lei — medido. */
+  const Expression exp_left = exp_power_basis_normalize(def_left);
+  const Expression exp_right = exp_power_basis_normalize(def_right);
+  if (!expr_equal(exp_left, def_left) || !expr_equal(exp_right, def_right)) {
+    if (expr_equal(exp_left, exp_right)) return true;
+    CanonBudget exp_budget{4096};
+    return canon_rat_functions_equal(exp_left, exp_right, Assumptions{}, exp_budget);
+  }
+  return false;
 }
 
 }  // namespace calc_integ

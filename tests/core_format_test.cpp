@@ -319,6 +319,11 @@ void test_complexo_parte_imaginaria_negativa() {
         "[FMT-COMPLEX] complex(0,-3) imprime 0-3I (forma polida só para re != 0)");
   check(format(value_of(injective(symbol("f"), symbol("x")))) == "injective(f,x)",
         "[FMT-ASSUMP] injective(f,x) imprime sujeito+escopo");
+  // L-LIB-AUDIT D8: predicate_label delega a predicate_kind_name (dono unico) e
+  // dump_assumption_args imprime FunctionOf como sujeito+variavel (antes: rótulo
+  // sem FunctionOf caía em unreachable e os argumentos eram omitidos).
+  check(format(value_of(function_of(Y(), X()))) == "function_of(y,x)",
+        "[FMT-ASSUMP] function_of(y,x) imprime sujeito+variavel");
 }
 
 }  // namespace

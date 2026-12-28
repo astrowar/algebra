@@ -20,6 +20,7 @@
 #include "symmath/core/constants.hpp"
 #include "symmath/core/trap.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <optional>
 #include <vector>
@@ -35,6 +36,10 @@ struct WalkCtx {
   std::size_t budget = 2048;
   int depth = 0;
   bool truncated = false;
+  // [D-08 ordem 3] Hipóteses do overload com Assumptions; o overload simples passa
+  // uma coleção vazia (ponteiro sempre válido durante o percurso). Regras guardadas
+  // consultam *assumptions e ficam inativas quando ela é vazia.
+  const Assumptions* assumptions = nullptr;
 };
 
 // Par literal em Q x Q: agora um ALIAS da dona compartilhada (detail::Gauss, internal/gauss_detail).
@@ -222,7 +227,16 @@ std::optional<Expression> fold_pow(const Expression& node) {
   if (ast_arg_count(node) != 2) return std::nullopt;
   const auto base = lit_of(ast_arg_at(node, 0));
   const auto exponent = ast_arg_at(node, 1).try_rational();
-  if (!base || !exponent || !exponent->is_integer()) return std::nullopt;
+  if (!base || !exponent) return std::nullopt;
+  // [SHC-108/111 / BUG-22] Base gaussiana ZERO com expoente RACIONAL > 0 vale 0 exato
+  // (inclusive expoente não-inteiro, ex.: (0+0i)^(1/2)). 0^0 é DEC-13: ausência, nunca 1
+  // (antes pow_c_expression(0, 0) publicava 1); 0^r com r fracionário <= 0: ausência.
+  if (detail::gauss_is_zero(*base)) {
+    if (exponent->sign() > 0) return number(0);
+    if (exponent->is_zero() || !exponent->is_integer()) return std::nullopt;
+    // Expoente inteiro negativo: segue abaixo (gauss_pow(0, ...) -> inv_c(nullopt) -> ausência).
+  }
+  if (!exponent->is_integer()) return std::nullopt;
   const Integer& count = exponent->numerator();
   if (!count.fits_long_long()) return std::nullopt;
   const long long k = count.to_long_long();   // seguro: fits_long_long foi provado acima
@@ -248,6 +262,235 @@ std::optional<Expression> collapse_zero_im(const Expression& node) {
   return canon_rat_expr(*re);
 }
 
+// --- Regras guardadas por Assumptions (D-08, ordem 3) -------------------------
+// Política: a sobrecarga sem hipóteses usa Assumptions{} e nenhuma regra guardada
+// dispara (identidade onde o sinal/realidade é indecidível). A sobrecarga com
+// Assumptions só reescreve quando a guarda é PROVÁVEL pela coleção declarada:
+//   * sqrt(-u) -> I*sqrt(u) sse u >= 0 é provável (positive/nonnegative/greater);
+//     real(u) ou nonzero(u) SOZINHOS não decidem o sinal -> recusa nomeada
+//     `undecidable_sign` (identidade, nunca palpite).
+//   * conj/exp/sin/cos de argumento complexo -> forma real/imaginária sse cada
+//     parte real e o ângulo são prováveis reais (real/integer/positive/negative/
+//     nonnegative declarados, ou produto/soma de tais partes).
+// Literais racionais negativos sob raiz (sqrt(-1) -> I, ramo principal) são
+// decidíveis sem hipóteses e valem nos dois overloads.
+
+/**
+ * @details Testa se a expressão é provavelmente real sob as hipóteses declaradas.
+ * @param expr Expressão consultada.
+ * @param assume Hipóteses declaradas.
+ * @return true por predicado real/integer/positive/negative/nonnegative, por literal
+ *         racional, ou por produto/soma cujos fatores/termos são todos reais.
+ */
+bool assumed_real_expr(const Expression& expr, const Assumptions& assume) {
+  if (assume.has_real(expr) || assume.has_integer(expr) || assume.has_positive(expr) ||
+      assume.has_negative(expr) || assume.has_nonnegative(expr))
+    return true;
+  std::vector<Expression> parts;
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), parts);
+    return !parts.empty() &&
+           std::all_of(parts.begin(), parts.end(), [&](const Expression& part) {
+             return assumed_real_expr(part, assume);
+           });
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    canon_flatten(expr, identity_of(AlgebraicNodeType::Add), parts);
+    return !parts.empty() &&
+           std::all_of(parts.begin(), parts.end(), [&](const Expression& part) {
+             return assumed_real_expr(part, assume);
+           });
+  }
+  return false;
+}
+
+/**
+ * @details Junta uma lista de contribuições num nó único (única, ou n-ário).
+ * @param parts Contribuições.
+ * @param join Construtor n-ário (make_add ou make_mul).
+ * @return Expressão única ou nó n-ário das contribuições.
+ */
+template <typename Join>
+Expression join_parts(const std::vector<Expression>& parts, Join join) {
+  return parts.size() == 1 ? parts.front() : join(parts);
+}
+
+struct ComplexParts {
+  Expression real_part;   // soma dos termos sem fator I (nula quando ausente)
+  bool has_real = false;
+  Expression imag_angle;  // soma dos restos dos termos com exatamente um fator I
+};
+
+/**
+ * @details Separa um argumento em parte real e ângulo imaginário (fator I único por termo).
+ * @param arg Argumento inspecionado.
+ * @param parts Destino: partes separadas.
+ * @return true quando há ao menos um termo imaginário e nenhum termo tem dois ou mais I.
+ */
+bool split_complex_argument(const Expression& arg, ComplexParts& parts) {
+  std::vector<Expression> terms;
+  canon_flatten(arg, identity_of(AlgebraicNodeType::Add), terms);
+  std::vector<Expression> real_terms;
+  std::vector<Expression> angle_terms;
+  for (const Expression& term : terms) {
+    std::vector<Expression> factors;
+    canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
+    std::vector<Expression> rest;
+    std::size_t i_count = 0;
+    for (const Expression& factor : factors) {
+      if (is_constant_named(factor, "I")) ++i_count;
+      else rest.push_back(factor);
+    }
+    if (i_count > 1) return false;   // I duplo: coeficiente ambíguo, recusa honesta
+    if (i_count == 1) {
+      angle_terms.push_back(rest.empty() ? number(1) : join_parts(rest, make_mul));
+    } else {
+      real_terms.push_back(term);
+    }
+  }
+  if (angle_terms.empty()) return false;
+  parts.has_real = !real_terms.empty();
+  if (parts.has_real) parts.real_part = join_parts(real_terms, make_add);
+  parts.imag_angle = join_parts(angle_terms, make_add);
+  return true;
+}
+
+/**
+ * @details Conjuga um valor sob hipóteses de realidade (fallback literal em complex_conjugate).
+ * @param value Valor conjugado.
+ * @param assume Hipóteses declaradas.
+ * @return Conjugado quando cada folha simbólica é provavelmente real; nullopt caso contrário.
+ */
+std::optional<Expression> conj_under_assumptions(const Expression& value,
+                                                 const Assumptions& assume) {
+  if (auto literal = complex_conjugate(value)) return literal;   // Q(i) literal / distribuível
+  if (assumed_real_expr(value, assume)) return value;
+  if (value.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
+    for (std::size_t i = 0; i < ast_arg_count(value); ++i) {
+      const auto conj_term = conj_under_assumptions(ast_arg_at(value, i), assume);
+      if (!conj_term) return std::nullopt;
+      terms.push_back(*conj_term);
+    }
+    return make_add(terms);
+  }
+  if (value.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
+    canon_flatten(value, identity_of(AlgebraicNodeType::Mul), factors);
+    std::vector<Expression> out;
+    for (const Expression& factor : factors) {
+      if (is_constant_named(factor, "I")) {
+        out.push_back(number(-1));
+        out.push_back(constant("I"));
+      } else if (assumed_real_expr(factor, assume)) {
+        out.push_back(factor);
+      } else {
+        return std::nullopt;
+      }
+    }
+    return make_mul(out);
+  }
+  if (value.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(value) == 2) {
+    const auto exponent = ast_arg_at(value, 1).try_rational();
+    if (!exponent || !exponent->is_integer()) return std::nullopt;
+    const auto base = conj_under_assumptions(ast_arg_at(value, 0), assume);
+    if (!base) return std::nullopt;
+    return make_pow(*base, ast_arg_at(value, 1));
+  }
+  return std::nullopt;   // `undecidable_reality`: folha sem provavel realidade, identidade
+}
+
+/**
+ * @details Converte exp(b + I*a) em Euler quando b e a são provavelmente reais.
+ * @param node Nó Fn Exp candidato.
+ * @param assume Hipóteses declaradas.
+ * @return cos(a) + I*sin(a) (vez exp(b) * (...)); nullopt sem parte imaginária ou sem prova.
+ */
+std::optional<Expression> exp_euler_under(const Expression& node, const Assumptions& assume) {
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Exp ||
+      ast_arg_count(node) != 1)
+    return std::nullopt;
+  ComplexParts parts;
+  if (!split_complex_argument(ast_arg_at(node, 0), parts)) return std::nullopt;
+  if (!assumed_real_expr(parts.imag_angle, assume)) return std::nullopt;
+  if (parts.has_real && !assumed_real_expr(parts.real_part, assume)) return std::nullopt;
+  const Expression trig = make_add({make_fn(FnKind::Cos, {parts.imag_angle}),
+                                    make_mul({constant("I"), make_fn(FnKind::Sin, {parts.imag_angle})})});
+  return parts.has_real ? make_mul({make_fn(FnKind::Exp, {parts.real_part}), trig}) : trig;
+}
+
+/**
+ * @details Expande sin/cos de argumento complexo em partes real/imaginária.
+ * @param node Nó Fn Sin/Cos candidato.
+ * @param assume Hipóteses declaradas.
+ * @return Forma expandida quando x e y são provavelmente reais; nullopt caso contrário.
+ */
+std::optional<Expression> trig_complex_under(const Expression& node, const Assumptions& assume) {
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || ast_arg_count(node) != 1 ||
+      (node.fn_kind() != FnKind::Sin && node.fn_kind() != FnKind::Cos))
+    return std::nullopt;
+  ComplexParts parts;
+  if (!split_complex_argument(ast_arg_at(node, 0), parts)) return std::nullopt;
+  if (!assumed_real_expr(parts.imag_angle, assume)) return std::nullopt;
+  if (parts.has_real && !assumed_real_expr(parts.real_part, assume)) return std::nullopt;
+  const Expression& x = parts.real_part;
+  const Expression& y = parts.imag_angle;
+  if (!parts.has_real) {
+    // sin(I*y) = I*sinh(y); cos(I*y) = cosh(y) para y real.
+    return node.fn_kind() == FnKind::Sin
+               ? std::optional<Expression>{make_mul({constant("I"), make_fn(FnKind::Sinh, {y})})}
+               : std::optional<Expression>{make_fn(FnKind::Cosh, {y})};
+  }
+  if (node.fn_kind() == FnKind::Sin) {
+    return make_add({make_mul({make_fn(FnKind::Sin, {x}), make_fn(FnKind::Cosh, {y})}),
+                     make_mul({constant("I"), make_fn(FnKind::Cos, {x}), make_fn(FnKind::Sinh, {y})})});
+  }
+  return make_add({make_mul({make_fn(FnKind::Cos, {x}), make_fn(FnKind::Cosh, {y})}),
+                   make_mul({number(-1), constant("I"), make_fn(FnKind::Sin, {x}),
+                             make_fn(FnKind::Sinh, {y})})});
+}
+
+/**
+ * @details Expande sqrt de radicando negativo: literal (ramo principal) e -u com u >= 0 provável.
+ * @param node Nó Pow candidato.
+ * @param assume Hipóteses declaradas (nullptr = nenhuma).
+ * @return I*sqrt(|base|) / I*sqrt(u) quando decidível; nullopt quando o sinal é indecidível.
+ */
+std::optional<Expression> sqrt_negative_under(const Expression& node,
+                                              const Assumptions* assume) {
+  if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2)
+    return std::nullopt;
+  const auto exponent = ast_arg_at(node, 1).try_rational();
+  if (!exponent || *exponent != Rational(1, 2)) return std::nullopt;
+  const Expression base = ast_arg_at(node, 0);
+  if (const auto literal = base.try_rational()) {
+    if (!literal->is_negative()) return std::nullopt;
+    const Rational magnitude = canon_rat_neg(*literal);
+    if (const auto root = detail::exact_sqrt(magnitude)) return canonical_c(LitC{Rational{}, *root});
+    return make_mul({constant("I"), sqrt(canon_rat_expr(magnitude))});
+  }
+  if (base.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(base, identity_of(AlgebraicNodeType::Mul), factors);
+  Rational coeff{Rational{1}};
+  std::vector<Expression> rest;
+  for (const Expression& factor : factors) {
+    if (const auto lit = factor.try_rational()) coeff = canon_rat_mul(coeff, *lit);
+    else rest.push_back(factor);
+  }
+  if (rest.empty() || !coeff.is_negative()) return std::nullopt;   // base nao-negativa: sem I
+  const Expression rest_expr = join_parts(rest, make_mul);
+  const Expression candidate = coeff == Rational{-1}
+                                   ? rest_expr
+                                   : make_mul({canon_rat_expr(canon_rat_neg(coeff)), rest_expr});
+  // Guarda: candidate >= 0 provavel (positive/nonnegative/greater >= 0, ou o resto
+  // provavel >= 0 com coeficiente racional positivo). Real/nonzero nao decidem:
+  // recusa `undecidable_sign` -> identidade.
+  if (!assume || !(assume->has_nonnegative(candidate) || assume->has_nonnegative(rest_expr)))
+    return std::nullopt;
+  return make_mul({constant("I"), sqrt(candidate)});
+}
+
 /**
  * @details Testa se um nó pertence a uma das cabeças percorridas pela expansão complexa.
  * @param node Nó consultado.
@@ -269,7 +512,7 @@ bool walks_into(const Expression& node) {
  * @param node Nó a fechar.
  * @return Forma fechada quando o fechamento é possível; nullopt caso contrário.
  */
-std::optional<Expression> reduce_node(const Expression& node) {
+std::optional<Expression> reduce_node(const Expression& node, const Assumptions* assumptions) {
   
     
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
@@ -306,7 +549,8 @@ std::optional<Expression> reduce_node(const Expression& node) {
           return fold_mul(node);
           break;
         case AlgebraicNodeType::Pow:
-          return fold_pow(node);
+          if (auto folded = fold_pow(node)) return folded;
+          return sqrt_negative_under(node, assumptions);
           break;
         case AlgebraicNodeType::RootOf:
         case AlgebraicNodeType::Count: break;
@@ -317,8 +561,19 @@ std::optional<Expression> reduce_node(const Expression& node) {
         case FunctionalNodeType::Fn:
           // [R13] Conj(arg): fold via complex_conjugate (Q(i) literal/distributable, involution);
           // nullopt keeps the inert Conj node built by walk() (symbolic argument, no guess).
-          if (node.fn_kind() == FnKind::Conj && ast_arg_count(node) == 1)
+          if (node.fn_kind() == FnKind::Conj && ast_arg_count(node) == 1) {
+            if (assumptions && !assumptions->empty())
+              if (auto hit = conj_under_assumptions(ast_arg_at(node, 0), *assumptions)) return hit;
             return complex_conjugate(ast_arg_at(node, 0));
+          }
+          // [D-08 ordem 3] Exp/Sin/Cos de argumento complexo: só sob hipóteses
+          // declaradas (realidade das partes); sem elas, identidade conservadora.
+          if (assumptions && !assumptions->empty()) {
+            if (node.fn_kind() == FnKind::Exp && ast_arg_count(node) == 1)
+              if (auto hit = exp_euler_under(node, *assumptions)) return hit;
+            if (ast_arg_count(node) == 1)
+              if (auto hit = trig_complex_under(node, *assumptions)) return hit;
+          }
           break;
         case FunctionalNodeType::Lambda:
         case FunctionalNodeType::Apply:
@@ -418,7 +673,7 @@ Expression walk(const Expression& expression, WalkCtx& ctx) {
   }
   if (!walks_into(expression)) return expression;
   const Expression grown = grow_children(expression, ctx);
-  if (auto folded = reduce_node(grown)) return *folded;
+  if (auto folded = reduce_node(grown, ctx.assumptions)) return *folded;
   return grown;
 }
 
@@ -467,7 +722,9 @@ std::optional<Expression> distribute_conjugate(const Expression& value, Rebuild 
  * @return Forma expandida em Q(i); Expression nulo quando o percurso é truncado por orçamento ou profundidade.
  */
 Expression complex_expand(const Expression& expression) {
+  const Assumptions empty;   // [D-08 ordem 3] sem hipóteses: regras guardadas inativas
   WalkCtx ctx{};
+  ctx.assumptions = &empty;
   const Expression expanded = walk(expression, ctx);
   return ctx.truncated ? Expression() : expanded;   // [COR-02] truncado => ausência, nunca parcial
 }
@@ -475,11 +732,15 @@ Expression complex_expand(const Expression& expression) {
 /**
  * @details Expande uma expressão como complexo exato em Q(i) sob hipóteses.
  * @param expression Expressão expandida.
- * @param assumptions Hipóteses aceitas por compatibilidade; hoje não alteram o resultado.
+ * @param assumptions Hipóteses avaliadas: sqrt(-u) -> I*sqrt(u) sse u >= 0 provável;
+ *        conj/exp/sin/cos de argumento complexo expandem sse as partes são provavelmente
+ *        reais. Sinal/realidade indecidível (ex.: só real(u) ou nonzero(u) em sqrt(-u))
+ *        fica identidade (recusa `undecidable_sign`/`undecidable_reality`, nunca palpite).
  * @return Forma expandida em Q(i); Expression nulo quando o percurso é truncado.
  */
-Expression complex_expand(const Expression& expression, const Assumptions&) {
+Expression complex_expand(const Expression& expression, const Assumptions& assumptions) {
   WalkCtx ctx{};
+  ctx.assumptions = &assumptions;
   const Expression expanded = walk(expression, ctx);
   return ctx.truncated ? Expression() : expanded;
 }

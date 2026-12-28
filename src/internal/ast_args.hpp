@@ -18,6 +18,7 @@
 #pragma once
 
 #include <cstddef>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -46,6 +47,74 @@ inline Expression ast_arg_at(const Expression& expression, std::size_t index) {
   if (!node || index >= node->args.size()) return Expression();
   return Expression(node->args[index]);
 }
+
+// [R2 — additive, zero-copy] Iterator face sobre os operandos diretos: `args_view()`
+// devolve uma visão que NÃO materializa `std::vector<Expression>` (o custo que
+// `Expression::args()` paga a cada chamada); cada desreferenciação constrói UM handle
+// `Expression` a partir do `NodePtr` já armazenado em `Node::args`. A visão guarda
+// uma cópia do `NodePtr` do nó (refcount intrusivo), logo mantém o nó vivo por si só
+// e pode sobreviver ao `Expression` de origem — diferente de um ponteiro emprestado
+// sobre `node()->args`. Nós são imutáveis após a adoção, então a posição do vetor
+// nunca se move. `args()` (cópia materializada) segue intacta para chamadores que
+// precisam mutar/reter o vetor.
+class args_range {
+ public:
+  class iterator {
+   public:
+    using iterator_category = std::forward_iterator_tag;
+    using value_type = Expression;
+    using difference_type = std::ptrdiff_t;
+    using pointer = void;
+    using reference = Expression;   // por valor: desreferenciação constrói o handle
+
+    iterator() = default;
+    iterator(NodePtr node, std::size_t index) : node_(node), index_(index) {}
+
+    Expression operator*() const {
+      if (!node_ || index_ >= node_->args.size()) return Expression();
+      return Expression(node_->args[index_]);
+    }
+    iterator& operator++() {
+      ++index_;
+      return *this;
+    }
+    iterator operator++(int) {
+      const iterator old = *this;
+      ++index_;
+      return old;
+    }
+    bool operator==(const iterator& other) const { return node_ == other.node_ && index_ == other.index_; }
+    bool operator!=(const iterator& other) const { return !(*this == other); }
+
+   private:
+    NodePtr node_;
+    std::size_t index_ = 0;
+  };
+
+  args_range() = default;
+  explicit args_range(const Expression& expression) : node_(expression.node()) {}
+
+  iterator begin() const { return iterator(node_, 0); }
+  iterator end() const { return iterator(node_, size()); }
+  std::size_t size() const { return node_ ? node_->args.size() : 0; }
+  bool empty() const { return size() == 0; }
+  Expression operator[](std::size_t index) const {
+    if (!node_ || index >= node_->args.size()) return Expression();
+    return Expression(node_->args[index]);
+  }
+
+ private:
+  NodePtr node_;
+};
+
+/**
+ * @details Visão zero-copy dos operandos diretos (sem `std::vector<Expression>`).
+ * @param expression Expressão cujos operandos serão visitados.
+ * @return Visão sobre os operandos, em ordem; vazia para expressão nula.
+ * @note A visão mantém o nó vivo via `NodePtr` próprio; desreferenciação fora do
+ * domínio devolve expressão nula (ausência, como `ast_arg_at`).
+ */
+inline args_range args_view(const Expression& expression) { return args_range(expression); }
 
 /**
  * @details Emite cada nó Symbol encontrado, em ordem de travessia.

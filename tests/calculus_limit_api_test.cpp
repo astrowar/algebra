@@ -149,6 +149,141 @@ void scenario_limit_vector_e_nested() {
         "[EXTENDED] alvo Indeterminate => Unknown honesto");
 }
 
+// [A.5/L-LIMITS B] Coeficientes simbolicos em limites univariados por REAGRUPAMENTO
+// por grau de x (coeficientes como expressoes, sem generalizar CanonPoly).
+// Casos em que o limite nao depende de c==0 nem do sinal de c sao publicados
+// (grau igual -> razao dos lideres; grau menor -> 0); casos que dependem recusam
+// com causa nomeada (NotSupported) em vez de publicar +/-inf fabricado.
+void scenario_coef_simbolicos_infinitos() {
+  const Expression x = X();
+  const Expression c = symbol("c");
+  const Expression d = symbol("d");
+  const Expression inf = positive_infinity();
+  const Expression ninf = negative_infinity();
+  const Expression cx2 = make_mul({c, make_pow(x, number(2))});
+  // Grau maior com coeficiente simbolico: o sinal (e c==0) decide +/-inf -> recusa nomeada.
+  const LimitResult growing = limit(make_add({cx2, make_mul({number(2), x})}), limit_point(x, inf));
+  check(growing.status == LimitStatus::Unknown && growing.failure == FailureKind::NotSupported &&
+            !growing.resolved(),
+        "[COEF-INF] lim(c*x^2+2x, x->+oo): sinal/c==0 de c decide -> Unknown + NotSupported");
+  const LimitResult growing_neg = limit(cx2, limit_point(x, ninf));
+  check(growing_neg.status == LimitStatus::Unknown &&
+            growing_neg.failure == FailureKind::NotSupported,
+        "[COEF-INF] lim(c*x^2, x->-oo): sinal/c==0 de c decide -> Unknown + NotSupported");
+  // Grau igual: razao dos lideres vale para todo c (inclusive c==0, que da 0).
+  const LimitResult equal = limit(make_mul({cx2, make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+                                  limit_point(x, inf));
+  check(equal.status == LimitStatus::Exists && expr_equal(equal.value, c),
+        "[COEF-INF] lim(c*x^2/(x^2+1), x->+oo) = c");
+  const LimitResult equal_linear = limit(
+      make_mul({make_add({make_mul({c, x}), number(1)}), make_pow(make_add({x, number(1)}), number(-1))}),
+      limit_point(x, inf));
+  check(equal_linear.status == LimitStatus::Exists && expr_equal(equal_linear.value, c),
+        "[COEF-INF] lim((c*x+1)/(x+1), x->+oo) = c");
+  const LimitResult equal_shifted = limit(
+      make_mul({make_add({cx2, number(1)}), make_pow(x, number(-2))}), limit_point(x, inf));
+  check(equal_shifted.status == LimitStatus::Exists && expr_equal(equal_shifted.value, c),
+        "[COEF-INF] lim((c*x^2+1)/x^2, x->+oo) = c");
+  const LimitResult equal_cd = limit(
+      make_mul({make_add({cx2, make_mul({d, x})}), make_pow(make_add({make_pow(x, number(2)), number(-1)}), number(-1))}),
+      limit_point(x, inf));
+  check(equal_cd.status == LimitStatus::Exists && expr_equal(equal_cd.value, c),
+        "[COEF-INF] lim((c*x^2+d*x)/(x^2-1), x->+oo) = c");
+  // Grau menor: 0 independentemente do coeficiente simbolico.
+  const LimitResult lower = limit(make_mul({cx2, make_pow(x, number(-3))}), limit_point(x, inf));
+  check(lower.status == LimitStatus::Exists && expr_equal(lower.value, number(0)),
+        "[COEF-INF] lim(c*x^2/x^3, x->+oo) = 0");
+  // Lider do denominador simbolico: pode ser zero -> razao nao decidida -> recusa nomeada.
+  const LimitResult den_leader = limit(
+      make_mul({make_pow(x, number(2)), make_pow(make_add({make_mul({c, make_pow(x, number(2))}), number(1)}), number(-1))}),
+      limit_point(x, inf));
+  check(den_leader.status == LimitStatus::Unknown &&
+            den_leader.failure == FailureKind::NotSupported,
+        "[COEF-INF] lim(x^2/(c*x^2+1), x->+oo): lider c pode ser zero -> Unknown + NotSupported");
+  // Regressao numerica: coeficientes racionais inalterados.
+  check(limit(make_mul({make_pow(x, number(2)), make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+              limit_point(x, inf)).value == number(1) &&
+            limit(make_mul({make_pow(x, number(2)), make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+                  limit_point(x, inf)).status == LimitStatus::Exists,
+        "[COEF-INF] pin numerico: lim(x^2/(x^2+1), x->+oo) = 1");
+  const LimitResult numeric_ratio = limit(
+      make_mul({make_add({make_mul({number(2), make_pow(x, number(2))}), make_mul({number(3), x})}),
+                make_pow(make_add({make_pow(x, number(2)), number(1)}), number(-1))}),
+      limit_point(x, inf));
+  check(numeric_ratio.status == LimitStatus::Exists && expr_equal(numeric_ratio.value, number(2)),
+        "[COEF-INF] pin numerico: lim((2x^2+3x)/(x^2+1), x->+oo) = 2");
+  check(limit(make_add({make_mul({number(2), make_pow(x, number(2))}), make_mul({number(3), x})}),
+              limit_point(x, ninf)).value == positive_infinity(),
+        "[COEF-INF] pin numerico: lim(2x^2+3x, x->-oo) = +oo");
+}
+
+void scenario_coef_simbolicos_finitos() {
+  const Expression x = X();
+  const Expression c = symbol("c");
+  const Expression d = symbol("d");
+  const Expression a = symbol("a");
+  const Expression cx2 = make_mul({c, make_pow(x, number(2))});
+  // Polinomio simbolico em alvo racional: reagrupamento/substituicao por grau.
+  const LimitResult poly3 = limit(make_add({cx2, make_mul({number(2), x}), number(1)}),
+                                  limit_point(x, number(3)));
+  check(poly3.status == LimitStatus::Exists &&
+            expr_equal(poly3.value, make_add({number(7), make_mul({number(9), c})})),
+        "[COEF-FIN] lim(c*x^2+2x+1, x->3) = 7+9c");
+  const LimitResult poly_cd = limit(make_add({cx2, make_mul({d, x}), number(1)}),
+                                    limit_point(x, number(3)));
+  check(poly_cd.status == LimitStatus::Exists &&
+            expr_equal(poly_cd.value, make_add({number(1), make_mul({number(9), c}), make_mul({number(3), d})})),
+        "[COEF-FIN] lim(c*x^2+d*x+1, x->3) = 1+9c+3d");
+  const LimitResult poly_a = limit(make_add({cx2, make_mul({number(2), x}), number(1)}),
+                                   limit_point(x, a));
+  check(poly_a.status == LimitStatus::Exists &&
+            expr_equal(poly_a.value,
+                       make_add({number(1), make_mul({make_pow(a, number(2)), c}), make_mul({number(2), a})})),
+        "[COEF-FIN] lim(c*x^2+2x+1, x->a) = 1+c*a^2+2a");
+  // Forma expandida c*(x+1)^2 e 0/0 com coeficiente simbolico cancelado exato.
+  const LimitResult expanded = limit(make_mul({c, make_pow(make_add({x, number(1)}), number(2))}),
+                                     limit_point(x, number(2)));
+  check(expanded.status == LimitStatus::Exists && expr_equal(expanded.value, make_mul({number(9), c})),
+        "[COEF-FIN] lim(c*(x+1)^2, x->2) = 9c");
+  const LimitResult zero_zero = limit(
+      make_mul({make_add({cx2, make_mul({number(-1), c})}), make_pow(make_add({x, number(-1)}), number(-1))}),
+      limit_point(x, number(1)));
+  check(zero_zero.status == LimitStatus::Exists && expr_equal(zero_zero.value, make_mul({number(2), c})),
+        "[COEF-FIN] lim((c*x^2-c)/(x-1), x->1) = 2c");
+  // Polo com numerador simbolico: c==0 muda o limite e o sinal de c decide +/-inf.
+  const LimitResult pole = limit(
+      make_mul({make_add({cx2, make_mul({number(-2), c})}), make_pow(make_add({x, number(-1)}), number(-1))}),
+      limit_point(x, number(1)));
+  check(pole.status == LimitStatus::Unknown && pole.failure == FailureKind::NotSupported &&
+            !pole.resolved(),
+        "[COEF-FIN] lim((c*x^2-2c)/(x-1), x->1): c==0/sinal de c decide -> Unknown + NotSupported");
+  Direction above; above.kind = DirectionKind::FromAbove;
+  const LimitResult pole_above = limit(make_mul({c, make_pow(make_add({x, number(-1)}), number(-1))}),
+                                       LimitPoint{x, number(1), above});
+  check(pole_above.status == LimitStatus::Unknown && pole_above.failure == FailureKind::NotSupported,
+        "[COEF-FIN] lim(c/(x-1), x->1+): sinal de c decide -> Unknown + NotSupported");
+  const LimitResult pole_cd = limit(
+      make_mul({make_add({make_mul({number(2), x}), c}), make_pow(make_add({x, number(-1)}), number(-1))}),
+      limit_point(x, number(1)));
+  check(pole_cd.status == LimitStatus::Unknown && pole_cd.failure == FailureKind::NotSupported,
+        "[COEF-FIN] lim((2x+c)/(x-1), x->1): 2+c pode ser zero/negativo -> Unknown + NotSupported");
+  // Polo com sinal decidivel (pi > 0): lateral fecha em +inf.
+  const LimitResult pole_pi = limit(make_mul({make_mul({pi(), x}), make_pow(make_add({x, number(-1)}), number(-1))}),
+                                    LimitPoint{x, number(1), above});
+  check(pole_pi.status == LimitStatus::Exists && expr_equal(pole_pi.value, positive_infinity()),
+        "[COEF-FIN] lim(pi*x/(x-1), x->1+) = +oo (sinal decidivel)");
+  // Regressoes numericas em alvo finito.
+  check(limit(make_add({make_mul({number(2), make_pow(x, number(2))}), make_mul({number(3), x})}),
+              limit_point(x, number(3))).value == number(27),
+        "[COEF-FIN] pin numerico: lim(2x^2+3x, x->3) = 27");
+  check(limit(make_mul({make_add({make_pow(x, number(2)), number(-1)}),
+                        make_pow(make_add({x, number(-1)}), number(-1))}),
+              limit_point(x, number(1))).value == number(2),
+        "[COEF-FIN] pin numerico: lim((x^2-1)/(x-1), x->1) = 2");
+  check(limit(make_pow(x, number(-1)), LimitPoint{x, number(0), above}).value == positive_infinity(),
+        "[COEF-FIN] pin numerico: lim(1/x, x->0+) = +oo");
+}
+
 }  // namespace
 
 static int symmath_suite_calculus_limit_api() {
@@ -160,6 +295,8 @@ static int symmath_suite_calculus_limit_api() {
   scenario("limit_nested_vazio", scenario_limit_nested_vazio);
   scenario("gamma_stirling_accum_bounds", scenario_gamma_stirling_accum_bounds);
   scenario("limit_vector_e_nested", scenario_limit_vector_e_nested);
+  scenario("coef_simbolicos_infinitos", scenario_coef_simbolicos_infinitos);
+  scenario("coef_simbolicos_finitos", scenario_coef_simbolicos_finitos);
   return report("calculus_limit_api valida a porta limit");
 }
 

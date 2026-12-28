@@ -674,17 +674,7 @@ std::vector<FactorPiece> merge_multiplicities(const std::vector<FactorPiece>& pi
  * @param poly Polinômio consultado.
  * @return Conteúdo racional positivo para polinômio não nulo.
  */
-Rational content_of(const CanonPoly& poly) {
-  Integer common(1);
-  for (const auto& entry : poly)
-    common = common / igcd(common, entry.second.denominator()) * entry.second.denominator();
-  Integer numer;
-  for (const auto& entry : poly) {
-    const Integer scaled = entry.second.numerator() * (common / entry.second.denominator());
-    numer = igcd(numer, scaled);
-  }
-  return Rational(numer, common);
-}
+Rational content_of(const CanonPoly& poly) { return poly_constant_content(poly); }
 
 /**
  * @details Escala todos os coeficientes de um polinômio canônico.

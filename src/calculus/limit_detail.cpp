@@ -1433,6 +1433,15 @@ std::optional<PointResult> lhopital_symbolic(const Expression& expression, const
                                              const Expression& target, DirectionKind direction,
                                              CanonBudget& budget, int depth);
 
+// [A.5/L-LIMITS B] Último recurso para alvo finito racional: função racional com
+// coeficientes-EXPRESSÃO (reagrupamento por grau de x, sem generalizar CanonPoly).
+// Definido após rebuild_poly (divisão sintética por (var − target)). Só decide
+// formas que split_rat rejeita por coeficiente simbólico; sinal/zero indecidível
+// de coeficiente recusa com causa nomeada (NotSupported), nunca palpite.
+std::optional<PointResult> symbolic_coeff_finite_limit(const Expression& expression,
+                                                       const Expression& variable,
+                                                       const Rational& target, DirectionKind direction);
+
 // [B4] Indeterminada 1^∞ por log-exp: base → 1 exato e lim(g·log(base)) FINITO ⇒
 // lim base^g = exp(lim g·log(base)). Cobre (1+x)^(1/x) → e: (1/x)·log(1+x) → 1 pelo
 // L'Hôpital recursivo. Só dispara quando o limite da base é PROVADO 1 (avaliação exata ou
@@ -1633,6 +1642,12 @@ PointResult finite_limit(const Expression& expression, const Expression& variabl
       }
     }
   }
+  // [A.5/L-LIMITS B] Coeficientes simbólicos: reagrupar num/den por grau de x
+  // (coeficientes como expressões). Só age sobre formas que split_rat rejeita;
+  // formas racionais numéricas seguem a rota de polo canônica abaixo, intacta.
+  if (const auto symbolic_coeff =
+          symbolic_coeff_finite_limit(expression, variable, target, direction))
+    return *symbolic_coeff;
   auto parts = split_rat(expression, variable, budget);
   if (!parts || canon_is_zero(parts->den)) {
     if (parts && canon_is_zero(parts->den)) result.failure = FailureKind::InvalidArgument;
@@ -2279,6 +2294,278 @@ std::optional<Expression> rebuild_poly(const std::vector<Expression>& coeffs,
   return calc_detail::fold_exact(make_add(terms));
 }
 
+// --- [A.5/L-LIMITS B] Reagrupamento por grau de x com coeficientes-EXPRESSÃO -------
+// O motor é univariado em x, mas os coeficientes podem ser expressões livres de x
+// (c, d, pi, exp(a), ...). CanonPoly (MonoKey multivariado) já representa c*x^2 em
+// Q[c, x], mas split_rat exige coeficientes Racionais — logo a rota racional o
+// rejeita. Aqui o reagrupamento (expr_poly_coeffs, já usado pelo alvo simbólico)
+// devolve coeficientes ascendentes em x como Expression, sem tocar CanonPoly:
+//   * infinito: grau-vs-grau, como na rota canônica, mas com coeficientes
+//     simbólicos — grau igual publica a razão dos líderes (sempre sound quando
+//     o líder do denominador é decidivelmente não-nulo); grau menor publica 0;
+//     grau maior publica ±∞ só com sinal decidível dos líderes;
+//   * finito racional: continuidade por avaliação do polinômio reagrupado no
+//     alvo, 0/0 por divisão sintética por (var − target) e polo por paridade
+//     com sinais decidíveis dos valores no alvo.
+// Sinal/zero INDECIDÍVEL (ex.: c, c+1, 2+c) recusa com causa nomeada
+// (NotSupported) em vez de publicar um palpite: c==0 pode trocar o limite e
+// o sinal de c decide ±∞. Assumptions do chamador não são consultados aqui
+// (mesma disciplina documentada de limit(): a recusa é o canal, não uma
+// inferência sobre hipóteses). DEC-13: nenhum 0^0 é dobrado nesta camada.
+
+/**
+ * @details Indica se algum coeficiente reagrupado não é racional literal.
+ * @param coeffs coeficientes ascendentes em x.
+ * @return True quando há coeficiente simbólico (expressão livre de x).
+ */
+bool symbolic_coeff_has_symbolic(const std::vector<Expression>& coeffs) {
+  for (const Expression& coeff : coeffs)
+    if (!coeff.try_rational()) return true;
+  return false;
+}
+
+/**
+ * @details Sinal decidível de um coeficiente: racional, pi/e, exp(u), potência de
+ * expoente inteiro de base de sinal decidível e produtos. Qualquer outra forma
+ * (símbolo, soma, expoente simbólico, Fn) é indecidível — nunca palpite.
+ * @param expr coeficiente livre da variável do limite.
+ * @return Sinal (-1, 0 ou 1), ou nullopt quando indecidível.
+ */
+std::optional<int> symbolic_coeff_sign(const Expression& expr) {
+  if (expr.is_null()) return std::nullopt;
+  if (const auto rat = expr.try_rational()) return rat->sign();
+  if (expr.type() == identity_of(AtomicNodeType::Constant))
+    return is_constant_named(expr, "pi") || is_constant_named(expr, "e")
+               ? std::optional<int>{1}
+               : std::nullopt;
+  if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Exp &&
+      ast_arg_count(expr) == 1)
+    return std::optional<int>{1};
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const auto exponent = ast_arg_at(expr, 1).try_rational();
+    if (!exponent || !exponent->is_integer()) return std::nullopt;
+    const auto base_sign = symbolic_coeff_sign(ast_arg_at(expr, 0));
+    if (!base_sign) return std::nullopt;
+    if (*base_sign == 0) return exponent->sign() > 0 ? std::optional<int>{0} : std::nullopt;
+    if (!exponent->numerator().fits_long_long()) return std::nullopt;
+    return exponent->numerator().to_long_long() % 2 == 0 ? std::optional<int>{1} : *base_sign;
+  }
+  if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    int sign = 1;
+    for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+      const auto factor_sign = symbolic_coeff_sign(ast_arg_at(expr, i));
+      if (!factor_sign) return std::nullopt;
+      if (*factor_sign == 0) return std::optional<int>{0};
+      sign *= *factor_sign;
+    }
+    return std::optional<int>{sign};
+  }
+  return std::nullopt;
+}
+
+/**
+ * @details Avalia um polinômio reagrupado em um alvo racional exato (reconstrói e
+ * substitui com fold_exact — a mesma dobra exata do restante do motor).
+ * @param coeffs coeficientes ascendentes em x.
+ * @param variable variável do polinômio.
+ * @param target alvo racional.
+ * @return Valor dobrado, ou nullopt quando a reconstrução/substituição falha.
+ */
+std::optional<Expression> eval_expr_poly_at(const std::vector<Expression>& coeffs,
+                                            const Expression& variable, const Rational& target) {
+  const auto rebuilt = rebuild_poly(coeffs, variable);
+  if (!rebuilt) return std::nullopt;
+  const Expression at = calc_detail::eval_at(*rebuilt, variable, canon_rat_expr(target));
+  return at.is_null() ? std::nullopt : std::optional<Expression>{at};
+}
+
+/**
+ * @details Divide num/den (split_num_den) e reagrupa cada lado por grau de x.
+ * @param expression expressão a decompor.
+ * @param variable variável do reagrupamento.
+ * @return Coeficientes ascendentes (num, den), ou nullopt fora da classe ou
+ * quando TODOS os coeficientes são racionais (rota canônica de split_rat).
+ */
+std::optional<std::pair<std::vector<Expression>, std::vector<Expression>>> split_expr_poly(
+    const Expression& expression, const Expression& variable) {
+  const auto [num, den] = split_num_den(expression);
+  const auto num_coeffs = expr_poly_coeffs(num, variable, 32);
+  const auto den_coeffs = expr_poly_coeffs(den, variable, 32);
+  if (!num_coeffs || !den_coeffs) return std::nullopt;
+  std::vector<Expression> num_sorted = *num_coeffs;
+  std::vector<Expression> den_sorted = *den_coeffs;
+  trim_coeffs(num_sorted);
+  trim_coeffs(den_sorted);
+  if (num_sorted.empty() || den_sorted.empty()) return std::nullopt;
+  if (const auto den_rat = den_sorted.back().try_rational();
+      den_sorted.size() == 1 && den_rat && den_rat->is_zero())
+    return std::nullopt;  // denominador identicamente nulo: rota canônica (InvalidArgument)
+  if (!symbolic_coeff_has_symbolic(num_sorted) && !symbolic_coeff_has_symbolic(den_sorted))
+    return std::nullopt;  // coeficientes racionais: split_rat/pole_route, intactos
+  return std::make_pair(std::move(num_sorted), std::move(den_sorted));
+}
+
+/**
+ * @details Recusa nomeada da camada de coeficientes simbólicos: Unknown com
+ * causa tipada (NotSupported), sem valor — sinal/zero indecidível não vira ±∞.
+ * @return PointResult de recusa.
+ */
+PointResult symbolic_coeff_refusal() {
+  PointResult result;
+  result.status = LimitStatus::Unknown;
+  result.failure = FailureKind::NotSupported;
+  return result;
+}
+
+/**
+ * @details Publica num_at/den_at dobrado quando publicável (livre da variável, sem
+ * risco de domínio) — o mesmo portão de symbolic_continuity.
+ * @param num_at valor do numerômio reagrupado no alvo.
+ * @param den_at valor do denominador reagrupado no alvo.
+ * @param variable variável do limite.
+ * @return Valor publicável, ou nullopt (recusa do chamador, nunca palpite).
+ */
+std::optional<Expression> symbolic_coeff_ratio(const Expression& num_at, const Expression& den_at,
+                                               const Expression& variable) {
+  const Expression value =
+      calc_detail::fold_exact(make_mul({num_at, make_pow(den_at, number(-1))}));
+  if (value.is_null() || !publishable_value(value, variable)) return std::nullopt;
+  return value;
+}
+
+/**
+ * @details [A.5/L-LIMITS B] Limite finito racional com coeficientes simbólicos:
+ * reagrupa num/den por grau de x e decide por continuidade, 0/0 sintético ou
+ * polo de sinal decidível; sinal/zero indecidível recusa (NotSupported).
+ * @param expression expressão (função racional em x com coeficientes de expressão).
+ * @param variable variável do limite.
+ * @param target alvo racional.
+ * @param direction lateral do limite.
+ * @return Resultado decidido/recusado, ou nullopt fora da classe (split_rat segue).
+ */
+std::optional<PointResult> symbolic_coeff_finite_limit(const Expression& expression,
+                                                       const Expression& variable,
+                                                       const Rational& target,
+                                                       DirectionKind direction) {
+  const auto parts = split_expr_poly(expression, variable);
+  if (!parts) return std::nullopt;
+  const auto& num_coeffs = parts->first;
+  const auto& den_coeffs = parts->second;
+  const auto num_at = eval_expr_poly_at(num_coeffs, variable, target);
+  const auto den_at = eval_expr_poly_at(den_coeffs, variable, target);
+  if (!num_at || !den_at) return std::nullopt;
+  // Denominador decidivelmente não-nulo no alvo: continuidade por razão.
+  if (const auto den_sign = symbolic_coeff_sign(*den_at); den_sign && *den_sign != 0) {
+    if (const auto value = symbolic_coeff_ratio(*num_at, *den_at, variable)) {
+      PointResult result;
+      result.status = LimitStatus::Exists;
+      result.value = *value;
+      return result;
+    }
+    return symbolic_coeff_refusal();  // razão depende de den_at != 0 / risco de domínio
+  }
+  const auto den_rat = den_at->try_rational();
+  if (!den_rat || !den_rat->is_zero()) return symbolic_coeff_refusal();  // den_at simbólico indecidível
+  // Denominador some no alvo: 0/0 (num_at racional zero) ou polo (num_at não-zero).
+  const auto num_rat = num_at->try_rational();
+  if (num_rat && num_rat->is_zero()) {
+    std::vector<Expression> cur_num = num_coeffs, cur_den = den_coeffs;
+    for (int round = 0; round < 4; ++round) {
+      const auto q_num = divide_by_var_minus_target(cur_num, canon_rat_expr(target));
+      const auto q_den = divide_by_var_minus_target(cur_den, canon_rat_expr(target));
+      if (!q_num || !q_den) return symbolic_coeff_refusal();
+      cur_num = *q_num;
+      cur_den = *q_den;
+      const auto next_num = eval_expr_poly_at(cur_num, variable, target);
+      const auto next_den = eval_expr_poly_at(cur_den, variable, target);
+      if (!next_num || !next_den) return std::nullopt;
+      if (const auto den_sign = symbolic_coeff_sign(*next_den); den_sign && *den_sign != 0) {
+        if (const auto value = symbolic_coeff_ratio(*next_num, *next_den, variable)) {
+          PointResult result;
+          result.status = LimitStatus::Exists;
+          result.value = *value;
+          return result;
+        }
+        return symbolic_coeff_refusal();
+      }
+      const auto next_den_rat = next_den->try_rational();
+      const auto next_num_rat = next_num->try_rational();
+      if (next_den_rat && next_den_rat->is_zero() && next_num_rat && next_num_rat->is_zero())
+        continue;  // ainda 0/0: multiplicidade maior
+      return symbolic_coeff_refusal();  // polo com num/den simbólicos após cancelamento
+    }
+    return symbolic_coeff_refusal();  // multiplicidade acima do teto local
+  }
+  // Polo: remover todas as raízes (x − target) do denominador reagrupado.
+  std::vector<Expression> cur_den = den_coeffs;
+  int multiplicity = 0;
+  while (true) {
+    const auto den_value = eval_expr_poly_at(cur_den, variable, target);
+    if (!den_value) return std::nullopt;
+    if (const auto den_sign = symbolic_coeff_sign(*den_value); den_sign && *den_sign != 0) break;
+    const auto den_value_rat = den_value->try_rational();
+    if (!den_value_rat || !den_value_rat->is_zero()) return symbolic_coeff_refusal();
+    const auto quotient = divide_by_var_minus_target(cur_den, canon_rat_expr(target));
+    if (!quotient) return symbolic_coeff_refusal();
+    cur_den = *quotient;
+    if (++multiplicity > 4) return symbolic_coeff_refusal();
+  }
+  const auto den_rest_at = eval_expr_poly_at(cur_den, variable, target);
+  if (!den_rest_at) return std::nullopt;
+  const auto num_sign = symbolic_coeff_sign(*num_at);
+  const auto den_sign = symbolic_coeff_sign(*den_rest_at);
+  if (num_sign && den_sign && *num_sign != 0 && *den_sign != 0)
+    return lateral_sign(*num_sign * *den_sign, multiplicity, direction);
+  return symbolic_coeff_refusal();  // num_at ou resto do denominador: sinal/zero indecidível
+}
+
+/**
+ * @details [A.5/L-LIMITS B] Limite em ±∞ com coeficientes simbólicos: grau-vs-grau
+ * sobre os polinômios reagrupados (coeficientes como expressões livres de x).
+ * @param expression expressão (função racional em x com coeficientes de expressão).
+ * @param variable variável do limite.
+ * @param kind alvo +∞ ou −∞.
+ * @return Resultado decidido/recusado, ou nullopt fora da classe (split_rat segue).
+ */
+std::optional<PointResult> symbolic_coeff_infinite_limit(const Expression& expression,
+                                                         const Expression& variable,
+                                                         ExtendedKind kind) {
+  const auto parts = split_expr_poly(expression, variable);
+  if (!parts) return std::nullopt;
+  const auto& num_coeffs = parts->first;
+  const auto& den_coeffs = parts->second;
+  const std::size_t degree_num = num_coeffs.size() - 1;
+  const std::size_t degree_den = den_coeffs.size() - 1;
+  // Líder do denominador decidivelmente não-nulo é pré-condição de dominância:
+  // líder que pode ser zero (ex.: c) derruba o grau do denominador.
+  const auto den_sign = symbolic_coeff_sign(den_coeffs.back());
+  if (!den_sign || *den_sign == 0) return symbolic_coeff_refusal();
+  if (degree_num < degree_den) {
+    PointResult result;
+    result.status = LimitStatus::Exists;
+    result.value = number(0);
+    return result;
+  }
+  if (degree_num == degree_den) {
+    const Expression value = calc_detail::fold_exact(
+        make_mul({num_coeffs.back(), make_pow(den_coeffs.back(), number(-1))}));
+    if (value.is_null() || mentions_rootof_free(value, variable)) return std::nullopt;
+    PointResult result;
+    result.status = LimitStatus::Exists;
+    result.value = value;
+    return result;
+  }
+  // Grau maior: ±∞ pelo sinal dos líderes (e paridade do expoente líquido em −∞).
+  const auto num_sign = symbolic_coeff_sign(num_coeffs.back());
+  if (!num_sign || *num_sign == 0) return symbolic_coeff_refusal();
+  int sign = *num_sign * *den_sign;
+  if (kind == ExtendedKind::NegInfinity && (degree_num - degree_den) % 2 == 1) sign = -sign;
+  PointResult result;
+  result.status = LimitStatus::Exists;
+  result.value = extreme_for(sign);
+  return result;
+}
+
 /**
  * @details Avalia um limite em alvo finito simbólico por continuidade simbólica e 0/0 por divisão sintética por (var − target), até três cancelamentos.
  * @param expression expressão.
@@ -2763,6 +3050,11 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
                "cauda composta: soma/produto/potência racional decididos pela recursão nas partes");
     return result;
   }
+  // [A.5/L-LIMITS B] Coeficientes simbólicos em ±∞: reagrupar num/den por grau
+  // de x (coeficientes como expressões). Só age sobre formas que split_rat
+  // rejeita; coeficientes racionais seguem a rota grau-vs-grau abaixo, intacta.
+  if (const auto symbolic_coeff = symbolic_coeff_infinite_limit(expression, variable, kind))
+    return *symbolic_coeff;
   auto parts = split_rat(expression, variable, budget);
   const auto key = canon_atom_key(variable, budget);
   if (!parts || !key || canon_is_zero(parts->den)) {

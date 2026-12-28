@@ -290,5 +290,14 @@ bool sm_edit_feed(sm_edit* e, const sm_echo* io, unsigned char b, char* out,
     insert_char(e, io, (char)b);
     return false;
   }
-  return false; /* demais controles: ignorados (documentado) */
+  /* [A.6/L-E3 decisao B] Bytes fora do ASCII imprimivel NAO sao descartados
+   * em silencio: sao preservados no buffer (as teclas especiais ja foram
+   * tratadas acima) para a linha chegar intacta ao parser, que a recusa
+   * indicando byte e posicao 1-based (ex.: pi grego -> sugere 'pi').
+   * Excecao: NUL (0) e o terminador da representacao C-string do buffer e
+   * nao pode ser preservado como byte de conteudo. */
+  if (b != 0u) {
+    insert_char(e, io, (char)b);
+  }
+  return false;
 }

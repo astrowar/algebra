@@ -1258,7 +1258,10 @@ void bug22_fold_literal_zero() {
 // aberto (equivalent(residual,0)=FALSE, honesto hoje) e PASSO-DOIS já fecha em 0; o fold existe,
 // falta normalizar-antes-de-dobrar na rota poly_canon. A flag torna (i)/(ii) pendentes: imprimem
 // PENDENTE e NUNCA falham; no commit da arbitragem flipam e viram assert-duro automaticamente.
-constexpr bool kShc108FoldLandado = false;
+// LANDED: comportamento provado como asserts duros em tests/algebra_trig_structural_test.cpp
+// (shc108_pow_zero_literal_fold + shc108_residuo_radical, suíte built math_algebra_trig_structural).
+// Este arquivo é órfão (não compila contra a API atual); o flip sincroniza o marcador, não é prova.
+constexpr bool kShc108FoldLandado = true;
 
 void pending_radical_fold_check(bool condition, const std::string& description) {
   ++checks();

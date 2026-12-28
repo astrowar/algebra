@@ -17,6 +17,7 @@
 #include <symmath/core/constants.hpp>     // imaginary_unit: argumento I*x da 2a solucao de D_nu
 #include <symmath/core/equivalence.hpp>   // oráculo equivalent(): identidade provada, não spelling
 #include <symmath/core/format.hpp>
+#include "internal/ast_args.hpp"  // ast_arg_at: ordem/argumento do atomo na verificacao de residuo
 
 #include <cmath>
 #include <string>
@@ -921,10 +922,17 @@ void suite_quantico_parabolic_cylindrical() {
                scaled_spec(number(2), make_mul({number(-1), symbol("b")}), number(0)))
                .matched,
           "[L-QUANTICO] B simbolico (nao racional): recusado");
-    check(!match_parabolic_cylindrical_ode(
-               scaled_spec(symbol("a"), number(-1), number(0)))
-               .matched,
-          "[L-QUANTICO] A simbolico (nao racional) com B=1: recusado");
+    // A simbolico com B=1 CAS A (residual L-QUANTICO): nu fica simbolico
+    // como a/2-1/2, escala sqrt(2); a publicacao e pinada no bloco dedicado
+    // ao final desta suite (residual_verified por alpha simbolico).
+    const ParabolicCylindricalMatch sym_a =
+        match_parabolic_cylindrical_ode(scaled_spec(symbol("a"), number(-1), Expression{}));
+    check(sym_a.matched && sym_a.scaled &&
+              equivalent(expand(sym_a.nu),
+                         expand(make_add({make_mul({symbol("a"), rational(1, 2)}),
+                                          rational(-1, 2)}))) &&
+              expr_equal(sym_a.scale, pow(number(2), rational(1, 2))),
+          "[L-QUANTICO] A=a simbolico com B=1: casamento escalado (nu=a/2-1/2)");
     OdeSpec with_x;
     with_x.kind = OdeClass::SpecialODE;
     with_x.order = 2;
@@ -939,11 +947,17 @@ void suite_quantico_parabolic_cylindrical() {
     const SymbolicOdeResult r_neg_nu = ode_solve_exact(neg_nu);
     check(r_neg_nu.failure == FailureKind::InvalidArgument && r_neg_nu.family.is_null(),
           "[L-QUANTICO] B=1 A=1/2 (nu=-1/4): InvalidArgument, sem familia");
-    // B=1/2: sqrt(4B)=sqrt(2) irracional -> nu irracional, fora da prova em alpha racional.
+    // B=1/2: sqrt(4B)=sqrt(2) irracional -> nu irracional como
+    // expressao 2/sqrt(2)-1/2, escala (2)^{1/4} (residual L-QUANTICO);
+    // a publicacao e pinada no bloco dedicado ao final desta suite.
     const ParabolicCylindricalMatch irrational_nu = match_parabolic_cylindrical_ode(
-        scaled_spec(number(2), rational(-1, 2), number(0)));
-    check(!irrational_nu.matched && irrational_nu.failure == FailureKind::NotSupported,
-          "[L-QUANTICO] B=1/2 (nu irracional): NotSupported, sem casamento");
+        scaled_spec(number(2), rational(-1, 2), Expression{}));
+    check(irrational_nu.matched && irrational_nu.scaled &&
+              equivalent(expand(irrational_nu.nu),
+                         expand(make_add({make_mul({number(2), pow(number(2), rational(-1, 2))}),
+                                          rational(-1, 2)}))) &&
+              expr_equal(irrational_nu.scale, pow(number(2), rational(1, 4))),
+          "[L-QUANTICO] B=1/2 (nu irracional): casamento escalado (escala 2^{1/4})");
   });
 
   run([] {
@@ -1004,6 +1018,196 @@ void suite_quantico_parabolic_cylindrical() {
     const auto v2 = parabolic_cylindrical_value(1, 2.0);
     check(v2 && std::fabs(*v2 - 2.0 * std::exp(-1.0)) < 1e-12,
           "[L-QUANTICO] D_1(2*1) ≡ 2*exp(-1) por recorrência (B=4, A=6)");
+  });
+
+  run([] {
+    // [L-QUANTICO residual] nu SIMBOLICO na forma ESCALADA (B=1, A=a):
+    // y''+(a-x^2)y=0 => nu=a/2-1/2 mantido simbolico, escala (4)^{1/4}=sqrt(2),
+    // familia D_nu(sqrt(2)*x) + D_{-nu-1}(I*sqrt(2)*x), cada termo provado
+    // por residuo zero na EDO original pela recorrencia/regra em alpha simbolico.
+    const Expression a = symbol("a");
+    const Expression nu_expr = make_add({make_mul({a, rational(1, 2)}), rational(-1, 2)});
+    const Expression second = full_simplify(make_add({make_mul({number(-1), nu_expr}), number(-1)}));
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.variable = X();
+    spec.coeffs = {make_add({a, make_mul({number(-1), make_pow(X(), number(2))})}), number(0), number(1)};
+    const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+    check(m.matched && m.scaled && equivalent(expand(m.nu), expand(nu_expr)) &&
+              expr_equal(m.scale, pow(number(2), rational(1, 2))),
+          "[L-QUANTICO] B=1 A=a: casamento escalado com nu=a/2-1/2 simbolico");
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2u,
+          "[L-QUANTICO] B=1 A=a: familia simbolica escalada publicada com residuo provado");
+    if (r.constants.size() == 2u) {
+      const Expression sqrt2 = pow(number(2), rational(1, 2));
+      const Expression expected = make_add({
+          make_mul({c_symbol(r, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, nu_expr,
+                                     make_mul({sqrt2, X()}))}),
+          make_mul({c_symbol(r, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, second,
+                                     make_mul({imaginary_unit(), sqrt2, X()}))})});
+      check(expr_equal(expected, r.family),
+            "[L-QUANTICO] B=1 A=a: familia equiv C#1*D_nu(sqrt(2)*x) + C#2*D_{-nu-1}(I*sqrt(2)*x), nu=a/2-1/2");
+      check(r.status == SolveStatus::Generic,
+            "[L-QUANTICO] B=1 A=a: completude Generic (independencia nao provada por maquina)");
+    }
+    OdeSpec with_param = spec;
+    with_param.parameter = nu_expr;
+    const SymbolicOdeResult rp = ode_solve_exact(with_param);
+    check(rp.failure == FailureKind::None && rp.residual_verified && rp.constants.size() == 2u,
+          "[L-QUANTICO] B=1 A=a com parametro nu=a/2-1/2 declarado: familia publicada");
+    OdeSpec conflict = spec;
+    conflict.parameter = a;
+    check(ode_solve_exact(conflict).failure == FailureKind::NotSupported &&
+              ode_solve_exact(conflict).family.is_null(),
+          "[L-QUANTICO] B=1 A=a com parametro=a (distinto de nu): NotSupported, sem familia");
+  });
+
+  run([] {
+    // [L-QUANTICO residual] nu SIMBOLO LIVRE na forma ESCALADA: constante
+    // construida de nu (2*nu+1 em B=1), nu extraido de volta exatamente e
+    // publicado verbatim: y''+(2*nu+1-x^2)y=0 => D_nu(sqrt(2)*x)+D_{-nu-1}(I*sqrt(2)*x).
+    const Expression nu = symbol("nu");
+    const Expression second = full_simplify(make_add({make_mul({number(-1), nu}), number(-1)}));
+    OdeSpec spec;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.variable = X();
+    spec.parameter = nu;
+    spec.coeffs = {make_add({make_add({make_mul({number(2), nu}), number(1)}),
+                             make_mul({number(-1), make_pow(X(), number(2))})}),
+                   number(0), number(1)};
+    const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+    check(m.matched && m.scaled && equivalent(expand(m.nu), nu),
+          "[L-QUANTICO] B=1 constante 2*nu+1: casamento extrai nu simbolico");
+    const SymbolicOdeResult r = ode_solve_exact(spec);
+    check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2u,
+          "[L-QUANTICO] nu simbolo escalado: familia publicada com residuo provado");
+    if (r.constants.size() == 2u) {
+      const Expression sqrt2 = pow(number(2), rational(1, 2));
+      const Expression expected = make_add({
+          make_mul({c_symbol(r, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, nu,
+                                     make_mul({sqrt2, X()}))}),
+          make_mul({c_symbol(r, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, second,
+                                     make_mul({imaginary_unit(), sqrt2, X()}))})});
+      check(expr_equal(expected, r.family),
+            "[L-QUANTICO] nu simbolo escalado: familia equiv C#1*D_nu(sqrt(2)*x) + C#2*D_{-nu-1}(I*sqrt(2)*x)");
+    }
+    // VERIFICACAO POR RESIDUO: derivar D_nu(sqrt(2)*x) e D_{-nu-1}(I*sqrt(2)*x)
+    // pela regra de derivacao, reduzir D_{ordem+2} pela recorrencia
+    // D_{k+2}=z*D_{k+1}-(k+1)*D_k e exigir que a segunda solucao feche a
+    // zero por expand/full_simplify e que nenhuma reducao deixe atomo de
+    // ordem +2. (A primeira fecha pelo mesmo caminho no provador por
+    // atomos: full_simplify cru nao dobra 2*2^{1/2} com 2^{3/2}, medido;
+    // o portao e residual_verified acima.)
+    const Expression sqrt2 = pow(number(2), rational(1, 2));
+    const Expression coeff0 = make_add({make_add({make_mul({number(2), nu}), number(1)}),
+                                        make_mul({number(-1), make_pow(X(), number(2))})});
+    auto residual_after_recurrence = [&](const Expression& atom) {
+      const auto d1 = special_derivative(atom, X());
+      if (!d1) return Expression();
+      const auto d2 = special_derivative(*d1, X());
+      if (!d2) return Expression();
+      const Expression resid = make_add({make_mul({coeff0, atom}), *d2});
+      const Expression argument = ast_arg_at(atom, 1);
+      const Expression order = ast_arg_at(atom, 0);
+      const Expression order_plus1 = full_simplify(make_add({order, number(1)}));
+      const Expression order_plus2 = full_simplify(make_add({order_plus1, number(1)}));
+      const Expression d_plus2 = special_function(SpecialFunction::ParabolicCylindrical, order_plus2,
+                                                  argument);
+      const Expression step = make_add({
+          make_mul({argument, special_function(SpecialFunction::ParabolicCylindrical, order_plus1,
+                                               argument)}),
+          make_mul({make_mul({number(-1), order_plus1}), atom})});
+      return substitute(resid, std::vector<Replacement>{{d_plus2, step}});
+    };
+    const Expression first_atom = special_function(SpecialFunction::ParabolicCylindrical, nu,
+                                                   make_mul({sqrt2, X()}));
+    const Expression red1 = residual_after_recurrence(first_atom);
+    check(!red1.is_null() && format(red1).find("add(nu,2)") == std::string::npos,
+          "[L-QUANTICO] residuo de D_nu(sqrt(2)*x): recorrencia eliminou D_{nu+2}");
+    const Expression second_atom = special_function(SpecialFunction::ParabolicCylindrical, second,
+                                                   make_mul({imaginary_unit(), sqrt2, X()}));
+    const Expression red2 = residual_after_recurrence(second_atom);
+    check(!red2.is_null() && format(red2).find("add(mul(-1,nu),1)") == std::string::npos &&
+              expr_equal(full_simplify(expand(red2)), number(0)),
+          "[L-QUANTICO] residuo de D_{-nu-1}(I*sqrt(2)*x) equiv 0 apos recorrencia");
+  });
+
+  run([] {
+    // [L-QUANTICO residual] nu IRRACIONAL escalado: B=1/2 (sqrt(4B)=sqrt(2))
+    // e B=2 (sqrt(4B)=sqrt(8)) com A racional => nu irracional como
+    // expressao, escala (4B)^{1/4} exata, publicacao provada por alpha simbolico.
+    struct Case {
+      long long a_num, a_den, quad_num, quad_den, scale_num, scale_den;
+      const char* label;
+    };
+    const Case cases[] = {{2, 1, -1, 2, 2, 1, "B=1/2 A=2"}, {3, 1, -2, 1, 8, 1, "B=2 A=3"}};
+    for (const Case c : cases) {
+      OdeSpec spec;
+      spec.kind = OdeClass::SpecialODE;
+      spec.order = 2;
+      spec.variable = X();
+      spec.coeffs = {make_add({rational(c.a_num, c.a_den),
+                               make_mul({rational(c.quad_num, c.quad_den),
+                                         make_pow(X(), number(2))})}),
+                     number(0), number(1)};
+      const ParabolicCylindricalMatch m = match_parabolic_cylindrical_ode(spec);
+      check(m.matched && m.scaled &&
+                expr_equal(m.scale, pow(rational(c.scale_num, c.scale_den), rational(1, 4))),
+            ("[L-QUANTICO] " + std::string(c.label) + ": casamento escalado irracional").c_str());
+      const SymbolicOdeResult r = ode_solve_exact(spec);
+      check(r.failure == FailureKind::None && r.residual_verified && r.constants.size() == 2u,
+            ("[L-QUANTICO] " + std::string(c.label) +
+             ": familia com nu irracional publicada, residuo provado").c_str());
+      if (r.constants.size() == 2u) {
+        const Expression second =
+            full_simplify(make_add({make_mul({number(-1), m.nu}), number(-1)}));
+        const Expression expected = make_add({
+            make_mul({c_symbol(r, 0),
+                      special_function(SpecialFunction::ParabolicCylindrical, m.nu,
+                                       make_mul({m.scale, X()}))}),
+            make_mul({c_symbol(r, 1),
+                      special_function(SpecialFunction::ParabolicCylindrical, second,
+                                       make_mul({imaginary_unit(), m.scale, X()}))})});
+        check(expr_equal(expected, r.family),
+              ("[L-QUANTICO] " + std::string(c.label) +
+               ": familia equiv C#1*D_nu((4B)^{1/4}*x) + C#2*D_{-nu-1}(I*(4B)^{1/4}*x)").c_str());
+      }
+    }
+    // nu irracional com B=1/2 e constante construida de nu: escala 2^{1/4},
+    // nu simbolo recuperado (residuos simbolico e irracional ao mesmo tempo).
+    const Expression nu = symbol("nu");
+    OdeSpec built;
+    built.kind = OdeClass::SpecialODE;
+    built.order = 2;
+    built.variable = X();
+    built.parameter = nu;
+    built.coeffs = {make_add({make_mul({pow(number(2), rational(1, 2)),
+                                       make_add({nu, rational(1, 2)})}),
+                             make_mul({rational(-1, 2), make_pow(X(), number(2))})}),
+                    number(0), number(1)};
+    const SymbolicOdeResult rb = ode_solve_exact(built);
+    check(rb.failure == FailureKind::None && rb.residual_verified && rb.constants.size() == 2u,
+          "[L-QUANTICO] B=1/2 constante sqrt(2)*(nu+1/2): nu simbolico com escala irracional provado");
+    if (rb.constants.size() == 2u) {
+      const Expression second = full_simplify(make_add({make_mul({number(-1), nu}), number(-1)}));
+      const Expression expected = make_add({
+          make_mul({c_symbol(rb, 0),
+                    special_function(SpecialFunction::ParabolicCylindrical, nu,
+                                     make_mul({pow(number(2), rational(1, 4)), X()}))}),
+          make_mul({c_symbol(rb, 1),
+                    special_function(SpecialFunction::ParabolicCylindrical, second,
+                                     make_mul({imaginary_unit(), pow(number(2), rational(1, 4)),
+                                               X()}))})});
+      check(expr_equal(expected, rb.family),
+            "[L-QUANTICO] B=1/2 nu construido: familia equiv D_nu(2^{1/4}*x) + D_{-nu-1}(I*2^{1/4}*x)");
+    }
   });
 }
 

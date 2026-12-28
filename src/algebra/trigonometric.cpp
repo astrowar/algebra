@@ -625,6 +625,15 @@ Expression to_exp_tree(const Expression& expr) {
 // Aceita exatamente os formatos gerados acima: (e^u±e^(−u))/2 → cosh/sinh(u); com fator
 // 1/(2i) e expoente contendo o token i: (e^{iu}∓e^{−iu}) forms → sin/cos(ângulo sem i).
 // Qualquer desvio devolve a entrada intacta (ausência honesta).
+//
+// [A.4/L-DEC-STACK] Exponencial ÚNICA de Euler (identidade de Euler, válida para todo
+// ângulo): exp(I·a) → cos(a) + I·sin(a); exp(b + I·a) → exp(b)·(cos(a) + I·sin(a)); e
+// potências de expoente INTEIRO literal n ≠ 0: exp(I·a)^n → cos(n·a) + I·sin(n·a)
+// (com a parte real escalada, exp(b)^n·(...), quando presente). Só a unidade imaginária
+// tipada constant("I") conta (DEC-02): symbol("i") é átomo opaco e nunca é dobrado;
+// termo com dois fatores I no mesmo produto também é recusado. Expoente sem parte
+// imaginária tipada (exp(x), exp(b + x)) e expoente não inteiro em potências ficam
+// intactos.
 
 struct EulerShape {
   Rational coefficient;
@@ -798,6 +807,140 @@ std::optional<Expression> assemble_trig(const EulerShape& shape) {
 }
 
 /**
+ * @details Separa um termo de expoente em contribuição imaginária (restante após remover
+ * exatamente um fator constant("I")) ou termo real (sem o fator).
+ * @param term Termo do expoente inspecionado (Mul achatado ou folha).
+ * @param is_imaginary Destino: true quando o termo carrega exatamente um fator I tipado.
+ * @param contribution Destino: resto do termo sem o I (number(1) se o termo é só I), ou o
+ *        termo intacto quando real.
+ * @return false quando há dois ou mais fatores I tipados no mesmo produto (recusa: o
+ *        coeficiente de I seria ambíguo); true caso contrário. symbol("i") não é I
+ *        tipado (DEC-02) e o termo segue real.
+ */
+bool split_imaginary_term(const Expression& term, bool& is_imaginary, Expression& contribution) {
+  std::vector<Expression> rest;
+  std::size_t i_count = 0;
+  for (const Expression& factor : flatten_mul_factors(term)) {
+    if (is_constant_named(factor, "I")) {
+      ++i_count;
+      continue;
+    }
+    rest.push_back(factor);
+  }
+  if (i_count > 1) return false;
+  is_imaginary = i_count == 1;
+  if (!is_imaginary) {
+    contribution = term;
+    return true;
+  }
+  contribution = rest.empty() ? number(1)
+                              : (rest.size() == 1 ? rest.front() : make_mul(rest));
+  return true;
+}
+
+/**
+ * @details Separa um expoente em parte imaginária I·a e parte real b, somando as
+ * contribuições de cada termo de Add (ou o expoente único).
+ * @param exponent Expoente inspecionado.
+ * @param angle Destino: a (soma das contribuições imaginárias sem o I).
+ * @param real_part Destino: b, quando há termos reais.
+ * @param has_real Destino: true quando há pelo menos um termo sem fator I.
+ * @return false quando não há parte imaginária tipada ou algum termo tem dois ou
+ *         mais fatores I (recusa honesta: expoente real ou ambíguo).
+ */
+bool split_imaginary_exponent(const Expression& exponent, Expression& angle,
+                              Expression& real_part, bool& has_real) {
+  std::vector<Expression> terms;
+  canon_flatten(exponent, identity_of(AlgebraicNodeType::Add), terms);
+  std::vector<Expression> angle_terms;
+  std::vector<Expression> real_terms;
+  for (const Expression& term : terms) {
+    bool is_imaginary = false;
+    Expression contribution;
+    if (!split_imaginary_term(term, is_imaginary, contribution)) return false;
+    (is_imaginary ? angle_terms : real_terms).push_back(contribution);
+  }
+  if (angle_terms.empty()) return false;
+  angle = angle_terms.size() == 1 ? angle_terms.front() : make_add(angle_terms);
+  has_real = !real_terms.empty();
+  real_part = has_real ? (real_terms.size() == 1 ? real_terms.front() : make_add(real_terms))
+                       : Expression();
+  return true;
+}
+
+/**
+ * @details Escala uma expressão por um inteiro literal (n == 1 deixa intacta).
+ * @param expr Expressão escalada.
+ * @param n Fator inteiro.
+ * @return n·expr, ou expr quando n == 1.
+ */
+Expression scale_by_integer(const Expression& expr, long long n) {
+  return n == 1 ? expr : make_mul({number(n), expr});
+}
+
+/**
+ * @details Monta o lado trigonométrico de Euler cos(a) + I·sin(a) com a unidade
+ * imaginária tipada constant("I").
+ * @param angle Ângulo a.
+ * @return cos(a) + I·sin(a).
+ */
+Expression euler_trig_part(const Expression& angle) {
+  return make_add({make_fn(FnKind::Cos, {angle}),
+                   make_mul({constant("I"), make_fn(FnKind::Sin, {angle})})});
+}
+
+/**
+ * @details Converte exp(b + I·a) → exp(b)·(cos(a) + I·sin(a)) (ou só cos(a) + I·sin(a)
+ * quando b está ausente) pela identidade de Euler.
+ * @param node Nó Fn candidato.
+ * @return Forma trigonométrica quando o expoente tem parte imaginária tipada;
+ *         nullopt caso contrário (expoente real, I duplo ou fora da forma).
+ */
+std::optional<Expression> single_exp_to_trig(const Expression& node) {
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Exp ||
+      ast_arg_count(node) != 1)
+    return std::nullopt;
+  Expression angle;
+  Expression real_part;
+  bool has_real = false;
+  if (!split_imaginary_exponent(ast_arg_at(node, 0), angle, real_part, has_real))
+    return std::nullopt;
+  const Expression trig_part = euler_trig_part(angle);
+  return has_real ? make_mul({make_fn(FnKind::Exp, {real_part}), trig_part}) : trig_part;
+}
+
+/**
+ * @details Converte exp(b + I·a)^n → exp(n·b)·(cos(n·a) + I·sin(n·a)) para expoente
+ * inteiro literal n ≠ 0 (só cos(n·a) + I·sin(n·a) quando b está ausente).
+ * @param node Nó Pow candidato.
+ * @return Forma trigonométrica quando a base é exp com parte imaginária tipada e o
+ *         expoente é inteiro literal não nulo; nullopt caso contrário. n == 0 fica
+ *         intacto (conservadorismo: só os potências especificados são reescritos).
+ */
+std::optional<Expression> exp_power_to_trig(const Expression& node) {
+  if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2)
+    return std::nullopt;
+  const Expression base = ast_arg_at(node, 0);
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || base.fn_kind() != FnKind::Exp ||
+      ast_arg_count(base) != 1)
+    return std::nullopt;
+  const auto exponent_value = ast_arg_at(node, 1).try_rational();
+  if (!exponent_value || !exponent_value->is_integer() ||
+      !exponent_value->numerator().fits_long_long())
+    return std::nullopt;
+  const long long n = exponent_value->numerator().to_long_long();
+  if (n == 0) return std::nullopt;
+  Expression angle;
+  Expression real_part;
+  bool has_real = false;
+  if (!split_imaginary_exponent(ast_arg_at(base, 0), angle, real_part, has_real))
+    return std::nullopt;
+  const Expression trig_part = euler_trig_part(scale_by_integer(angle, n));
+  return has_real ? make_mul({make_fn(FnKind::Exp, {scale_by_integer(real_part, n)}), trig_part})
+                  : trig_part;
+}
+
+/**
  * @details Converte recursivamente uma árvore de formas exponenciais de Euler de volta a funções trigonométricas.
  * @param expr Árvore convertida.
  * @return Árvore com as formas reconhecidas convertidas; entrada preservada quando nada muda.
@@ -833,6 +976,23 @@ Expression to_trig_tree(const Expression& expr) {
         case EvaluationNodeType::Count: break;
       }
       break;
+  }
+  // Exponencial única / potência inteira ANTES da descida: recursar primeiro
+  // dobraria a base exp(I·a) em trig e perderia a potência exp(I·a)^n.
+  if (auto hit = exp_power_to_trig(expr)) return *hit;
+  if (auto hit = single_exp_to_trig(expr)) return *hit;
+  // Potência de exp com parte imaginária que NÃO converteu (expoente não inteiro
+  // ou n == 0): devolve intacta SEM descer na base — reescrever só o núcleo
+  // exp(I·a) dentro de exp(I·a)^n (n fracionário) mudaria a forma especificada.
+  if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
+    const Expression base = ast_arg_at(expr, 0);
+    if (base.type() == identity_of(FunctionalNodeType::Fn) && base.fn_kind() == FnKind::Exp &&
+        ast_arg_count(base) == 1) {
+      Expression angle;
+      Expression real_part;
+      bool has_real = false;
+      if (split_imaginary_exponent(ast_arg_at(base, 0), angle, real_part, has_real)) return expr;
+    }
   }
   const auto shape = parse_euler(expr);
   if (shape && assemble_trig(*shape)) return *assemble_trig(*shape);
@@ -1579,17 +1739,133 @@ Expression denest_radical_tree(const Expression& expr, const Assumptions& assume
   return base;
 }
 
+// --- [A.4/L-DEC-STACK] function_expand: gamma em argumentos racionais ----------------------
+// Regras (exatas, sem hipótese — identidades de Gamma sobre Q):
+//   * inteiro positivo n: gamma(n) = (n-1)!  (gamma(1) = gamma(2) = 1, gamma(5) = 24);
+//   * meio-inteiro positivo k+1/2 (k >= 0): gamma(k+1/2) = (2k)!/(4^k*k!) * sqrt(pi)
+//     (gamma(1/2) = sqrt(pi), gamma(3/2) = sqrt(pi)/2, gamma(5/2) = (3/4)*sqrt(pi));
+//   * inteiro <= 0 é POLO de Gamma: recusa honesta — o nó fica intacto;
+//   * todo outro racional (1/4, 3/4, 1/3, -1/2, ...) fica intacto: sem forma radical
+//     elementar no escopo desta face, e a recorrência gamma(z+1) = z*gamma(z) pertence
+//     a simplify (gammasimp), não a esta porta.
+// Teto de recurso (mesma disciplina das tabelas de valores especiais): argumento <= 1000
+// e numerador/denominador cabendo em long long; acima disso o nó fica intacto. Rational
+// é de precisão arbitrária, logo (n-1)! é exato para todo n dentro do teto. DEC-13:
+// nenhuma regra dobra 0^0 — o fatorial começa em 1 e o meio-inteiro em k = 0.
+constexpr long long kGammaExpandCap = 1000;
+
+/**
+ * @details Calcula n! exato em Rational (n >= 0), pela aritmética canônica única.
+ * @param n Valor não negativo.
+ * @return Fatorial de n.
+ */
+Rational gamma_factorial_rat(long long n) {
+  Rational result(1);
+  for (long long k = 2; k <= n; ++k) result = canon_rat_mul(result, Rational(k));
+  return result;
+}
+
+/**
+ * @details Expande um nó Fn Gamma de argumento racional literal pelas regras acima.
+ * @param node Nó Fn candidato.
+ * @return Forma expandida (fatorial exato ou coeficiente racional vezes sqrt(pi)), ou
+ *         std::nullopt quando o argumento não é racional literal coberto (simbólico,
+ *         polo, 1/4, 3/4, teto excedido, ...): o chamador mantém o nó intacto.
+ */
+std::optional<Expression> gamma_rational_expand_node(const Expression& node) {
+  if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Gamma ||
+      ast_arg_count(node) != 1)
+    return std::nullopt;
+  const auto literal = ast_arg_at(node, 0).try_rational();
+  if (!literal || !literal->numerator().fits_long_long() ||
+      !literal->denominator().fits_long_long())
+    return std::nullopt;
+  const long long num = literal->numerator().to_long_long();
+  const long long den = literal->denominator().to_long_long();
+  if (den == 1) {
+    if (num < 1 || num > kGammaExpandCap) return std::nullopt;  // polo (num <= 0) ou teto
+    return canon_rat_expr(gamma_factorial_rat(num - 1));
+  }
+  if (den == 2 && num > 0 && num % 2 == 1 && num <= 2 * kGammaExpandCap + 1) {
+    const long long k = (num - 1) / 2;  // argumento = k + 1/2
+    Rational four_pow(1);
+    for (long long i = 0; i < k; ++i) four_pow = canon_rat_mul(four_pow, Rational(4));
+    const auto coeff = canon_rat_div(gamma_factorial_rat(2 * k),
+                                     canon_rat_mul(four_pow, gamma_factorial_rat(k)));
+    if (!coeff) return std::nullopt;
+    const Expression sqrt_pi = pow(pi(), rational(1, 2));
+    return coeff->is_one() ? sqrt_pi : make_mul({canon_rat_expr(*coeff), sqrt_pi});
+  }
+  return std::nullopt;
+}
+
+/**
+ * @details Percorre a árvore (bottom-up) expandindo nós Gamma racionais cobertos,
+ * respeitando Hold/Inactive como as demais árvores deste arquivo.
+ * @param expr Árvore percorrida.
+ * @return Árvore com os Gamma cobertos expandidos; nós fora do escopo ficam fiéis.
+ */
+Expression gamma_expand_tree(const Expression& expr) {
+  if (expr.is_null()) return expr;
+  switch (expr.type().family) {
+    case NodeFamily::Numeric:
+    case NodeFamily::Atomic:
+    case NodeFamily::Algebraic:
+    case NodeFamily::Functional:
+    case NodeFamily::Structural:
+    case NodeFamily::Calculus:
+    case NodeFamily::LinearAlgebra:
+    case NodeFamily::Logic:
+    case NodeFamily::Quantum:
+    case NodeFamily::Count: break;
+    case NodeFamily::Evaluation:
+      switch (static_cast<EvaluationNodeType>(expr.type().subtype)) {
+        case EvaluationNodeType::Inactive: return expr;  // inerte: nunca desce
+        case EvaluationNodeType::Hold: {
+          std::vector<Expression> children;
+          bool changed = false;
+          for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+            const Expression arg = ast_arg_at(expr, i);
+            const Expression next = hold_child_evaluated(expr, i) ? gamma_expand_tree(arg) : arg;
+            changed = changed || next != arg;
+            children.push_back(next);
+          }
+          return changed ? rebuild_with(expr, children) : expr;
+        }
+        case EvaluationNodeType::Count: break;
+      }
+      break;
+  }
+  std::vector<Expression> children;
+  bool changed = false;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const Expression arg = ast_arg_at(expr, i);
+    const Expression next = gamma_expand_tree(arg);
+    changed = changed || next != arg;
+    children.push_back(next);
+  }
+  const Expression base = changed ? rebuild_with(expr, children) : expr;
+  if (auto hit = gamma_rational_expand_node(base)) return *hit;
+  return base;
+}
+
 }  // namespace
 
 /**
- * @details Expande fórmulas de adição trigonométricas e distribui sobre a forma nova.
+ * @details Expande fórmulas de adição trigonométricas e distribui sobre a forma nova,
+ * e expande gamma em argumento racional literal: gamma(n) = (n-1)! para inteiro
+ * positivo n e gamma(k+1/2) = (2k)!/(4^k*k!) * sqrt(pi) para k >= 0 (ver
+ * gamma_rational_expand_node). Polos (inteiro <= 0) e racionais sem forma radical
+ * elementar (1/4, 3/4, ...) ficam intactos, assim como formas sem superfície
+ * trigonométrica nem gamma coberta.
  * @param expression Expressão expandida.
- * @return Forma expandida quando há superfície trigonométrica; entrada fiel sem superfície.
+ * @return Forma expandida; entrada fiel fora dos padrões cobertos.
  */
 Expression function_expand(const Expression& expression) {
   const Expression angles = expand_tree(expression);            // sen(a+b) -> sen a cos b + ...
-  if (!has_trig_fn_surface(angles)) return angles;                 // sem superfície trig: fiel
-  return expand(angles);                                       // distribuição sobre a forma nova
+  const Expression expanded = gamma_expand_tree(angles);        // gamma(racional) -> forma elementar
+  if (!has_trig_fn_surface(expanded)) return expanded;          // sem superfície trig: fiel
+  return expand(expanded);                                      // distribuição sobre a forma nova
 }
 
 /**

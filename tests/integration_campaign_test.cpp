@@ -919,13 +919,25 @@ void campanha_hyp_bugs() {
     check(residuo_provado("1/tanh(x)"),
           "[BUG-INT-55] hyp004: prova de resíduo d/dx(log sinh)-1/tanh≡0");
   }
-  // [BUG-INT-56] hyp014 — sech — forma 2*arctan(tanh(x/2)) classica
+  // [BUG-INT-56] hyp014 — sech — FIXADO (KF-2): ∫1/cosh(x) = 2·arctan(e^x)+C
+  // (row_sech + lei de expoentes prova-side exp(c·t)->exp(t)^c em power_basis_equal,
+  // tentativa D; forma equivalente a 2*ArcTan[Tanh[x/2]] até constante).
   // GT normalizado (WolframScript): 2*ArcTan[Tanh[x/2]]
   {
     const IntegrationResult r = integrar("1/cosh(x)");
-    check(!r.resolved() && r.status == IntegrationStatus::Unevaluated &&
-          r.failure == FailureKind::NotSupported,
-        "[BUG-INT-56] hyp014: recusa ATUAL documentada (pin de caracterizacao da campanha)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[BUG-INT-56] hyp014: 1/cosh(x) FECHA (2*arctan(e^x)+C; KF-2)");
+    check(residuo_provado("1/cosh(x)"),
+          "[BUG-INT-56] hyp014: prova de resíduo d/dx(2*arctan(e^x))-1/cosh(x)≡0 "
+          "(lei de expoentes e^x·e^-x=1 no oráculo)");
+    const auto primitiva = [](const char* dsl) {
+      const IntegrationResult rr = integrar(dsl);
+      return (rr.resolved() && rr.status == IntegrationStatus::Closed) ? rr.value : Expression{};
+    };
+    check_dump(primitiva("1/cosh(x)"), "add(mul(2,arctan(exp(x))),C)",
+               "[BUG-INT-56] hyp014: forma pública 2*arctan(e^x)+C");
+    check(residuo_provado("cosh(x)^(-1)"),
+          "[BUG-INT-56] hyp014: forma-canônica cosh(x)^(-1) fecha pela mesma rota");
   }
   // [BUG-INT-57] hyp015 — tanh^3 — reducao via sech^2
   // GT normalizado (WolframScript): Log[Cosh[x]] + Sech[x]^2/2
@@ -1212,22 +1224,35 @@ void campanha_cot_sech_dono() {
           "[DONO/a] prova de resíduo d/dx(log sinh)-1/tanh≡0 na forma decimal do dono");
   }
 
-  // --- Caso (c): ∫sech — [ADIADO COM PLANO MEDIDO] anti-bloqueio do dono ----------------------
-  // A via geral da arbitragem (substituição exponencial u=e^(ax+b) + together/apart + machinery
-  // arctan/racionais) foi implementada e sondada: o CÁLCULO fecha em u (2·arctan(u)+C), mas o
-  // PORTÃO DE PROVA não alcança d/dx(2·arctan(eˣ)) ≡ 1/cosh porque falta na camada canônica
-  // compartilhada a lei de expoentes que relaciona os átomos exp(x)/exp(-x) (eˣ·e⁻ˣ=1). House
-  // rule "sem prova nada publicado" ⇒ permanece AUSÊNCIA — que, com D1 desta missão, agora chega
-  // NOMEADA <no_verified_primitive> à tela (antes era texto cru indistinguível). Plano completo e
-  // medições no bloco de código em src/calculus/integrate.cpp + evidence/cot_sech_progress.md.
-  // GT Wolfram medido: Integrate[Sech[x],x] = 2*ArcTan[Tanh[x/2]].
+  // --- Caso (c): ∫sech — DESBLOQUEADO (KF-2) ---------------------------------------------------
+  // A via (substituição exponencial u=e^(ax+b) + together/apart + machinery arctan) fecha em
+  // u (2·arctan(u)+C); o PORTÃO DE PROVA exigia a lei de expoentes exp(x)·exp(-x)=1, ausente
+  // dos átomos de canon_rat_functions_equal. Desbloqueio prova-side (power_basis_equal,
+  // tentativa D): exp(c·t) -> exp(t)^c nos dois lados definicionais, de modo que
+  // d/dx(2·arctan(eˣ)) = 2eˣ/(1+e^{2x}) ≡ 2/(eˣ+e⁻ˣ) = 1/cosh(x) fecha por expoentes
+  // inteiros no produto cruzado. row_sech PROPÕE só pow(cosh(x),-1) (argumento == x);
+  // argumento afim (1/cosh(2x+1)) segue recusa honesta nesta fatia (pin [BUG-COB-19]).
+  // GT Wolfram medido: Integrate[Sech[x],x] = 2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ) até constante).
   {
     const IntegrationResult r = integrar("1/cosh(x)");
-    check(!r.resolved() && r.failure == FailureKind::NotSupported
-              && r.refusal == IntegrationRefusal::NoVerifiedPrimitive,
-          "[DONO/c-ADIADO] intg(1/cosh(x)): ausência honesta pinada, agora NOMEADA (causa-raiz do "
-          "portão de prova documentada; quando a lei exponencial chegar, INVERTER p/ assert da "
-          "primitiva + resíduo)");
+    check(r.resolved() && r.status == IntegrationStatus::Closed,
+          "[DONO/c] intg(1/cosh(x)) FECHA (2*arctan(e^x)+C; KF-2, lei de expoentes)");
+    check(residuo_provado("1/cosh(x)"),
+          "[DONO/c] prova de resíduo d/dx(2*arctan(e^x))-1/cosh(x)≡0 via lei de expoentes");
+    check_dump(primitiva("1/cosh(x)"), "add(mul(2,arctan(exp(x))),C)",
+               "[DONO/c] forma pública 2*arctan(e^x)+C");
+    // Controle negativo da lei: candidato errado NÃO confirma no oráculo (não é palpite).
+    check(!calc_detail::confirms_antiderivative(net::parse_expression("1/cosh(x)"),
+                                                 make_mul({number(2), make_fn(FnKind::ArcTan,
+                                                              {make_fn(FnKind::Exp,
+                                                                       {make_mul({number(2), symbol("x")})})})}),
+                                                 symbol("x")),
+          "[DONO/c] controle: 2*arctan(e^{2x}) NÃO confirma como primitiva de 1/cosh(x)");
+    // Fronteira desta fatia: argumento afim segue recusa nomeada (não estender sem prova).
+    const IntegrationResult r_affine = integrar("1/cosh(2*x+1)");
+    check(!r_affine.resolved() && r_affine.failure == FailureKind::NotSupported &&
+              r_affine.refusal == IntegrationRefusal::NoVerifiedPrimitive,
+          "[DONO/c] 1/cosh(2*x+1) segue recusa nomeada no_verified_primitive (argumento afim fora desta fatia)");
   }
   // Variante natural 1/cosh²: já fecha pela row_sech_squared vigente — regressão explícita.
   check(residuo_provado("1/cosh(x)^2"),

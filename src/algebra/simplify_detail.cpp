@@ -33,8 +33,10 @@ void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
   if (expr.is_null() || !canon_budget_spend(budget, 1)) return;
   if (expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant) ||
       expr.type() == identity_of(FunctionalNodeType::Fn)) {
+    // Ponte string preservada (canon_atom_key, contrato solver/linalg); o registro
+    // CanonAtoms é keyed por AtomId (A.9/L-STRINGS P1) — mesmo conteúdo => mesmo id.
     const auto key = canon_atom_key(expr, budget);
-    if (key) atoms.emplace(*key, expr);
+    if (key) atoms.emplace(atom_intern(*key), expr);
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_atoms(ast_arg_at(expr, i), atoms, budget);
 }
@@ -261,17 +263,9 @@ CanonPoly monic_scale(const CanonPoly& poly) {
 /**
  * @details Lista os átomos distintos de um polinômio canônico.
  * @param poly Polinômio consultado.
- * @return AtomIds únicos em ordem de aparição.
+ * @return AtomIds únicos ordenados por atom_key_less.
  */
-std::vector<AtomId> atom_keys_of(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
-}
+std::vector<AtomId> atom_keys_of(const CanonPoly& poly) { return sorted_atom_keys(poly); }
 
 /**
  * @details Lista os átomos presentes tanto no numerador quanto no denominador de uma razão.

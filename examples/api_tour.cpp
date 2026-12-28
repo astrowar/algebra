@@ -508,7 +508,7 @@ void sec_motor_matching() {
   const MatchResult par = match_with_bindings(sin(x), variable(Identifier{"a"}));
   say("  binding       => " + format(par) + " casou?=" + yes_no(match(sin(x), variable(Identifier{"b"}))));
   NamedPredicate positivo{Identifier{"eh_x"}, [](const Expression& e) { return e == x; }};
-  say("  predicate     => match_q(x, satisfying(?eh_x))=" + yes_no(match_q(x, satisfying(positivo))));
+  say("  predicate     => match(x, satisfying(?eh_x))=" + yes_no(match(x, satisfying(positivo))));
   say("  alternatives  => kind=" + std::string(pattern_kind_name(PatternKind::Alternative)) + " equality=" +
       std::string(pattern_equality_name(pattern_equality(any(), any()))));
   const TransformResult transformado = transform(expand(pow(x + number(1), number(3))), polynomial_rules());
@@ -519,7 +519,7 @@ void sec_motor_matching() {
 }
 // saída real:
 //   binding       => {a->sin(x)} casou?=sim
-//   predicate     => match_q(x, satisfying(?eh_x))=sim
+//   predicate     => match(x, satisfying(?eh_x))=sim
 //   alternatives  => kind=alternative equality=equal
 //   transform     => stop=fixed-point convergiu=sim iters=1
 //   rule sets     => algebraic|polynomial=5 racional=1

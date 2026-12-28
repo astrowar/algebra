@@ -138,15 +138,7 @@ std::optional<CanonPoly> accumulate_coefficient(const CanonPoly& poly, AtomId va
  * @param poly Polinômio consultado.
  * @return AtomIds únicos ordenados por atom_key_less.
  */
-std::vector<AtomId> sorted_variables(const CanonPoly& poly) {
-  std::vector<AtomId> keys;
-  for (const auto& [mono, coeff] : poly)
-    for (const auto& [key, exp] : mono) keys.push_back(key);
-  internal::small_sort(keys.begin(), keys.end(),
-                       [](AtomId left, AtomId right) { return atom_key_less(left, right); });
-  keys.erase(std::unique(keys.begin(), keys.end()), keys.end());
-  return keys;
-}
+std::vector<AtomId> sorted_variables(const CanonPoly& poly) { return sorted_atom_keys(poly); }
 
 /**
  * @details Obtém o expoente de uma variável em um monômio.

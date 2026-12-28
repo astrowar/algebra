@@ -1,4 +1,4 @@
-+1[exato] 1
-x[exato] x
+π+1erro[sintaxe] coluna 1: invalid byte 0xCF at column 1: Greek pi refused; use 'pi'
+λxerro[sintaxe] coluna 1: invalid byte 0xCE at column 1: non-ASCII byte refused (no accent mapping)
 1+1[exato] 2
 q[exato] q

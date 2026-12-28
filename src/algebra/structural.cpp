@@ -753,6 +753,26 @@ std::optional<Expression> fold_pow(const Expression& base, const Expression& exp
   }
   if (base.type() == identity_of(NumericNodeType::Rational) && integral && integral->is_integer())
     return fold_rat_int_pow(base.rational_value(), *integral);
+  // [SHC-108/111 / BUG-22] 0^(r>0) RACIONAL é EXATO 0 — sem isto caía no double e
+  // n_evaluate publicava ~0.000000 (aproximado). Expoente <= 0 segue abaixo: 0^0 é
+  // DEC-13 (recusado) e 0^-n vira inf -> ausência honesta.
+  if (integral && integral->sign() > 0) {
+    bool base_zero = false;
+    if (const auto base_rat = base.try_rational())
+      base_zero = base_rat->is_zero();
+    else if (is_complex_number(base)) {
+      // Zero gaussiano (0+0i), mesma representação que o guarda 0^0 acima.
+      const auto re = complex_real_part(base);
+      const auto im = complex_imaginary_part(base);
+      const auto part_zero = [](const Expression& part) {
+        if (const auto r = part.try_rational(); r) return r->is_zero();
+        return part.type() == identity_of(NumericNodeType::Approximate) &&
+               part.numeric_payload() == 0.0;
+      };
+      base_zero = re && im && part_zero(*re) && part_zero(*im);
+    }
+    if (base_zero) return std::optional<Expression>{number(0)};
+  }
   const DoubleView b = as_approximate_double(base);
   const DoubleView x = as_approximate_double(expo);
   if (!b.ok || !x.ok) return std::nullopt;

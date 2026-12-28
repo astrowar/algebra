@@ -267,8 +267,11 @@ void test_match_and_replace_list_flat_fallback() {
   const MatchResult flat_add = match_with_bindings(make_add({A(), B()}), add_b_x);
   check(flat_add.matched() && bound_eq(flat_add, "x", A()),
         "L-FLAT wired: match_with_bindings liga x=a pelo fallback achatado");
-  check(match_q(make_add({A(), B()}), add_b_x),
-        "L-FLAT wired: match_q herda o fallback achatado via match_with_bindings");
+  // Migrado de match_q para match (D-07/A.2: match_q depreciada, duplicata
+  // exata de match); a equivalencia match_q == match e pinada em
+  // test_match_q_deprecated_alias_identical_to_match().
+  check(match(make_add({A(), B()}), add_b_x),
+        "L-FLAT wired: match() herda o fallback achatado via match_with_bindings");
   // Literal-only pattern against the permuted subject (b+a vs a+b).
   check(match(make_add({B(), A()}), headed(X("add"), {literal(A()), literal(B())})),
         "L-FLAT wired: match() casa add(b,a) contra add{a,b} só por permutação");
@@ -507,6 +510,61 @@ void test_format_match_result_nomes_especiais() {
         "L-CORE-DEC: format(MatchResult) sem casamento segue <no-match>");
 }
 
+// [D-07/A.2] match_q e duplicata exata de match (ambas delegam a
+// match_with_bindings(...).matched()): depreciada em patterns.hpp com
+// [[deprecated("use match(...) instead")]], mas a definicao segue viva.
+// Este pin fixa que, durante a depreciacao, match_q continua identica a
+// match em casamento estrutural, por predicado e pelo fallback achatado.
+// As chamadas a match_q sao intencionais aqui: o pragma local apenas
+// silencia -Wdeprecated-declarations neste TU de teste (sem -Werror no
+// build principal, mas o rollout exige zero chamadores com warning).
+void test_match_q_deprecated_alias_identical_to_match() {
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)  // match_q: deprecated (D-07)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+  const Pattern f_xy = headed(X("f"), {variable(X()), variable(X("y"))});
+  check(match_q(F({A(), B()}), f_xy) && match(F({A(), B()}), f_xy) &&
+            match_q(F({A(), B()}), f_xy) == match(F({A(), B()}), f_xy),
+        "D-07: match_q casa f{a,b} contra f{x_,y_} exatamente como match");
+  check(!match_q(F({A()}), f_xy) && !match(F({A()}), f_xy) &&
+            match_q(F({A()}), f_xy) == match(F({A()}), f_xy),
+        "D-07: match_q rejeita aridade errada exatamente como match");
+  check(!match_q(custom_function(Identifier{"g"}, {A(), B()}), f_xy) &&
+            !match(custom_function(Identifier{"g"}, {A(), B()}), f_xy),
+        "D-07: match_q rejeita outra cabeca exatamente como match");
+  const NamedPredicate is_rational{Identifier{"is_rational"},
+                                   [](const Expression& e) {
+                                     return e.type() == identity_of(NumericNodeType::Rational);
+                                   }};
+  check(match_q(number(3), satisfying(is_rational)) &&
+            match(number(3), satisfying(is_rational)) &&
+            !match_q(A(), satisfying(is_rational)) && !match(A(), satisfying(is_rational)),
+        "D-07: match_q decide predicado (satisfying) exatamente como match");
+  check(match_q(number(7), conditional(variable(X("n")), is_rational)) &&
+            match(number(7), conditional(variable(X("n")), is_rational)) &&
+            !match_q(A(), conditional(variable(X("n")), is_rational)) &&
+            !match(A(), conditional(variable(X("n")), is_rational)),
+        "D-07: match_q decide predicado (conditional) exatamente como match");
+  // Fallback achatado (AC-atom): so por permutacao, via match_with_bindings.
+  const Pattern add_b_x = headed(X("add"), {literal(B()), variable(X())});
+  check(match_q(make_add({A(), B()}), add_b_x) && match(make_add({A(), B()}), add_b_x),
+        "D-07: match_q herda o fallback achatado de match (add(a,b) vs add{b,x_})");
+  const Pattern add_b_d = headed(X("add"), {literal(B()), literal(D())});
+  check(!match_q(make_add({A(), B()}), add_b_d) && !match(make_add({A(), B()}), add_b_d),
+        "D-07: match_q recusa add(a,b) contra add{b,d} exatamente como match");
+  check(!match_q(Expression{}, variable(X())) && !match(Expression{}, variable(X())),
+        "D-07: match_q nao casa expressao nula, exatamente como match");
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#elif defined(__GNUC__) || defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
+}
+
 int symmath_suite_engine_patterns() {
   test_headed_and_literal();
   test_named();
@@ -522,6 +580,7 @@ int symmath_suite_engine_patterns() {
   test_match_flat_nested_ac_atom();
   test_match_impl_unification_phase1();
   test_format_match_result_nomes_especiais();
+  test_match_q_deprecated_alias_identical_to_match();
   return failures() == 0 ? 0 : 1;
 }
 

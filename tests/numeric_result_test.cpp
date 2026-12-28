@@ -109,6 +109,69 @@ void scenario_ponte_roots_ausencia() {
   check(std::string(numerical_method_name(NumericalMethod::LinearInterpolation)) == "linear-interpolation", "[NOME] linear-interpolation");
 }
 
+// [A.7/L-API-SIG] Ponte ADITIVA que preserva TODAS as raízes: results_from_roots mantém só a
+// primeira (pin de regressão abaixo); results_from_roots_all devolve um par re/im por raiz, na
+// ordem do witness. Sem migração de retorno: nenhuma assinatura existente muda.
+void scenario_ponte_roots_todas() {
+  // x^2-2=0: DUAS raízes reais, ±√2. A ponte antiga enxergaria só uma delas.
+  const RootsResult com_raizes = n_roots(make_add({pow(X(), number(2)), number(-2)}), X());
+  check(com_raizes.roots.size() == 2,
+        "[A.7] premissa: n_roots(x^2-2) devolve DUAS raízes (±√2)");
+  const auto todas = results_from_roots_all(com_raizes);
+  check(todas.size() == 2 * com_raizes.roots.size() && todas.size() == 4,
+        "[A.7] results_from_roots_all devolve 2 NumericalResult por raiz (re, im) — preserva TODAS");
+  bool tem_positiva = false;
+  bool tem_negativa = false;
+  for (std::size_t i = 0; i + 1 < todas.size(); i += 2) {
+    const NumericalResult& re = todas[i];
+    const NumericalResult& im = todas[i + 1];
+    check(re.value.has_value() && im.value.has_value(),
+          "[A.7] cada raiz contribui re e im presentes (par re/im por raiz)");
+    if (!re.value.has_value() || !im.value.has_value()) continue;
+    check(im.value->value == Rational(0), "[A.7] componente im de raiz real é 0");
+    check(!re.residual.has_value() && !im.residual.has_value(),
+          "[A.7] ponte não fabrica resíduo em nenhuma raiz");
+    check(re.method == NumericalMethod::Unspecified && im.method == NumericalMethod::Unspecified &&
+              re.status == com_raizes.status && im.status == com_raizes.status &&
+              re.failure == com_raizes.failure && im.failure == com_raizes.failure,
+          "[A.7] ponte espelha status/falha do witness e não inventa método");
+    const Rational valor = re.value->value;
+    if (valor > Rational(14, 10) && valor < Rational(15, 10)) tem_positiva = true;
+    if (valor > Rational(-15, 10) && valor < Rational(-14, 10)) tem_negativa = true;
+    check((valor > Rational(14, 10) && valor < Rational(15, 10)) ||
+              (valor > Rational(-15, 10) && valor < Rational(-14, 10)),
+          "[A.7] componente re de cada raiz sit em ±1.41 (±√2), não só na primeira");
+  }
+  check(tem_positiva && tem_negativa,
+        "[A.7] conjunto preserva +√2 E -√2 — a segunda raiz não é descartada");
+  // REGRESSÃO: a ponte de primeira raiz continua exatamente como antes (2 entradas, a primeira).
+  const auto primeira = results_from_roots(com_raizes);
+  check(primeira.size() == 2,
+        "[A.7/regressão] results_from_roots continua devolvendo só re/im da primeira raiz");
+  check(primeira.size() == 2 && todas.size() >= 2 &&
+            primeira[0].value.has_value() && primeira[0].value->value == todas[0].value->value &&
+            primeira[1].value.has_value() && primeira[1].value->value == todas[1].value->value,
+        "[A.7/regressão] primeira entrada de results_from_roots == primeira raiz de results_from_roots_all");
+  // Ausência tipada: sem raízes, lista vazia nas duas pontes (nunca zero mágico).
+  RootsResult vazio;
+  check(results_from_roots_all(vazio).empty() && results_from_roots(vazio).empty(),
+        "[A.7] witness sem raízes: results_from_roots_all vazio, como results_from_roots");
+  // Witness sintético de UMA raiz exata: as duas pontes coincidem (caso degenerado n=1).
+  RootsResult uma;
+  uma.roots.push_back(ComplexApproximation{
+      Approximation{Rational(2), Rational(), BoundKind::Rigorous},
+      Approximation{Rational(0), Rational(), BoundKind::Rigorous}});
+  uma.status = NumericStatus::Converged;
+  uma.failure = FailureKind::None;
+  const auto uma_todas = results_from_roots_all(uma);
+  const auto uma_primeira = results_from_roots(uma);
+  check(uma_todas.size() == 2 && uma_primeira.size() == 2 && uma_todas[0].value.has_value() &&
+            uma_todas[0].value->value == Rational(2) && uma_todas[1].value.has_value() &&
+            uma_todas[1].value->value == Rational(0) &&
+            uma_primeira[0].value.has_value() && uma_primeira[0].value->value == Rational(2),
+        "[A.7] raiz única exata 2+0i: results_from_roots_all == results_from_roots (valor exato)");
+}
+
 // [F2/ROLLOUT] Todas as faces do módulo convergem para o MESMO contrato, espelhando status e
 // avisos SEM reinterpretar — nada de segunda verdade nem de silêncio.
 void scenario_rollout_faces() {
@@ -722,6 +785,7 @@ static int symmath_suite_numeric_result() {
   scenario("contrato_e_ausencia", scenario_contrato_e_ausencia);
   scenario("ponte_find_root", scenario_ponte_find_root);
   scenario("ponte_roots_ausencia", scenario_ponte_roots_ausencia);
+  scenario("ponte_roots_todas", scenario_ponte_roots_todas);
   scenario("rollout_faces", scenario_rollout_faces);
   scenario("n_sum_semi_infinito", scenario_n_sum_semi_infinito);
   scenario("nomes_status_e_guardas", scenario_nomes_status_e_guardas);

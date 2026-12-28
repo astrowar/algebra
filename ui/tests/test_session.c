@@ -950,7 +950,52 @@ static void test_repl_completion_then_enter_executes(void) {
   HT_CHECK(s.quit_requested);
 }
 
+/* [A.6/L-E3 decisao B] Sessao/REPL recusam byte de controle ou nao-ASCII
+ * indicando valor e posicao 1-based — nunca descartam em silencio (o pi
+ * descartado avaliava '+1' como 1). Tab/CR/BOM inicial sao tolerados e o
+ * pi grego sugere 'pi'; acento nao e mapeado para ASCII. */
+static void test_invalid_bytes_refused(void) {
+  sm_engine eng;
+  sm_session s;
+  test_engine_init(&eng);
+  s = make_session(&eng);
+  sm_session_run_line(&s, "x\x01+1");
+  HT_CHECK(has(&g_cap, "erro[sintaxe] coluna 2"));
+  HT_CHECK(has(&g_cap, "invalid byte 0x01 at column 2: control byte refused"));
+  HT_CHECK(!has(&g_cap, "[exato]"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "e\xc3\xa9"); /* 'é': nao vira 'e' (constante de Euler) */
+  HT_CHECK(has(&g_cap, "erro[sintaxe] coluna 2"));
+  HT_CHECK(has(&g_cap,
+               "invalid byte 0xC3 at column 2: non-ASCII byte refused (no accent mapping)"));
+  HT_CHECK(!has(&g_cap, "[exato]"));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "\xcf\x80+1"); /* pi grego: nao avalia '+1' como 1 */
+  HT_CHECK(has(&g_cap, "erro[sintaxe] coluna 1"));
+  HT_CHECK(has(&g_cap, "invalid byte 0xCF at column 1: Greek pi refused; use 'pi'"));
+  HT_CHECK(!has(&g_cap, "[exato]"));
+  /* tolerados: tab, CR e BOM inicial */
+  s = make_session(&eng);
+  sm_session_run_line(&s, "\t2x\r");
+  HT_CHECK(has(&g_cap, "[exato]"));
+  HT_CHECK(!has(&g_cap, "erro["));
+  s = make_session(&eng);
+  sm_session_run_line(&s, "\xef\xbb\xbf" "2x");
+  HT_CHECK(has(&g_cap, "[exato]"));
+  HT_CHECK(!has(&g_cap, "erro["));
+  /* via REPL (editor de linha): bytes nao-ASCII nao sao descartados antes do parser */
+  s = make_session(&eng);
+  {
+    static const unsigned char in[] = "\xcf\x80+1\r";
+    sm_session_repl(&s, in, sizeof(in) - 1u);
+  }
+  HT_CHECK(has(&g_cap, "erro[sintaxe] coluna 1"));
+  HT_CHECK(has(&g_cap, "use 'pi'"));
+  HT_CHECK(!has(&g_cap, "[exato] 1"));
+}
+
 int main(void) {
+  HT_RUN(test_invalid_bytes_refused);
   HT_RUN(test_eval_and_labels);
   HT_RUN(test_solve_conditions_visible);
   HT_RUN(test_equivalence_shortcut);

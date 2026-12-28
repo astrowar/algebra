@@ -56,16 +56,16 @@ diff(log(I*x), x)[exato] I * (I * x)^(-1)
 diff(log(x)*I, x)[exato] x^(-1) * I
 diff(sqrt(1*x), x)[exato] 1/2 * x^(-1/2)
 diff(sqrt(x)*1, x)[exato] 1/2 * x^(-1/2)
-diff(sqrt(2*x), x)[exato] 1/2 * (2 * x)^(-1/2) * 2
-diff(sqrt(x)*2, x)[exato] 1/2 * x^(-1/2) * 2
+diff(sqrt(2*x), x)[exato] (2 * x)^(-1/2)
+diff(sqrt(x)*2, x)[exato] x^(-1/2)
 diff(sqrt(pi*x), x)[exato] 1/2 * (pi * x)^(-1/2) * pi
 diff(sqrt(x)*pi, x)[exato] 1/2 * x^(-1/2) * pi
 diff(sqrt(e*x), x)[exato] 1/2 * (e * x)^(-1/2) * e
 diff(sqrt(x)*e, x)[exato] 1/2 * x^(-1/2) * e
 diff(sqrt(sqrt(3)*x), x)[exato] 1/2 * (3^(1/2) * x)^(-1/2) * 3^(1/2)
 diff(sqrt(x)*sqrt(3), x)[exato] 1/2 * x^(-1/2) * 3^(1/2)
-diff(sqrt(999*x), x)[exato] 1/2 * (999 * x)^(-1/2) * 999
-diff(sqrt(x)*999, x)[exato] 1/2 * x^(-1/2) * 999
+diff(sqrt(999*x), x)[exato] 999/2 * (999 * x)^(-1/2)
+diff(sqrt(x)*999, x)[exato] 999/2 * x^(-1/2)
 diff(sqrt(I*x), x)[exato] 1/2 * (I * x)^(-1/2) * I
 diff(sqrt(x)*I, x)[exato] 1/2 * x^(-1/2) * I
 diff(sinh(1*x), x)[exato] cosh(x)
@@ -98,16 +98,16 @@ diff(cosh(I*x), x)[exato] sinh(I * x) * I
 diff(cosh(x)*I, x)[exato] sinh(x) * I
 diff(erf(1*x), x)[exato] 2 * pi^(-1/2) * exp(-x^2)
 diff(erf(x)*1, x)[exato] 2 * pi^(-1/2) * exp(-x^2)
-diff(erf(2*x), x)[exato] 2 * pi^(-1/2) * exp(-(2 * x)^2) * 2
-diff(erf(x)*2, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 2
+diff(erf(2*x), x)[exato] 4 * pi^(-1/2) * exp(-(2 * x)^2)
+diff(erf(x)*2, x)[exato] 4 * pi^(-1/2) * exp(-x^2)
 diff(erf(pi*x), x)[exato] 2 * pi^(-1/2) * exp(-(pi * x)^2) * pi
 diff(erf(x)*pi, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * pi
 diff(erf(e*x), x)[exato] 2 * pi^(-1/2) * exp(-(e * x)^2) * e
 diff(erf(x)*e, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * e
 diff(erf(sqrt(3)*x), x)[exato] 2 * pi^(-1/2) * exp(-(3^(1/2) * x)^2) * 3^(1/2)
 diff(erf(x)*sqrt(3), x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 3^(1/2)
-diff(erf(999*x), x)[exato] 2 * pi^(-1/2) * exp(-(999 * x)^2) * 999
-diff(erf(x)*999, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * 999
+diff(erf(999*x), x)[exato] 1998 * pi^(-1/2) * exp(-(999 * x)^2)
+diff(erf(x)*999, x)[exato] 1998 * pi^(-1/2) * exp(-x^2)
 diff(erf(I*x), x)[exato] 2 * pi^(-1/2) * exp(-(I * x)^2) * I
 diff(erf(x)*I, x)[exato] 2 * pi^(-1/2) * exp(-x^2) * I
 diff(si(1*x), x)[exato] sin(x) * x^(-1)
@@ -217,19 +217,19 @@ condicoes:
 nonzero(x)
 intg(log(2*x), x)[exato] <closed> log(2 * x) * x - x + C
 condicoes:
-x != 0
+nonzero(x)
 intg(log(pi*x), x)[exato] <closed> log(pi * x) * x - x + C
 condicoes:
-nonzero(pi * x)
+nonzero(pi), nonzero(x)
 intg(log(e*x), x)[exato] <closed> log(e * x) * x - x + C
 condicoes:
-nonzero(e * x)
+nonzero(e), nonzero(x)
 intg(log(sqrt(3)*x), x)[exato] <closed> log(3^(1/2) * x) * x - x + C
 condicoes:
-x != 0
+nonzero(x)
 intg(log(999*x), x)[exato] <closed> log(999 * x) * x - x + C
 condicoes:
-x != 0
+nonzero(x)
 intg(sqrt(1*x), x)[exato] <closed> 2/3 * x^(3/2) + C
 intg(sqrt(2*x), x)[exato] <closed> 1/3 * (2 * x)^(3/2) + C
 intg(sqrt(pi*x), x)[exato] <closed> 2/3 * pi^(-1) * (pi * x)^(3/2) + C
@@ -270,7 +270,7 @@ intg(x^1, x)[exato] <closed> 1/2 * x^2 + C
 intg(x^2, x)[exato] <closed> 1/3 * x^3 + C
 intg(x^pi, x)[exato] <closed> x^(1 + pi) * (1 + pi)^(-1) + C
 intg(x^e, x)[exato] <closed> x^(1 + e) * (1 + e)^(-1) + C
-intg(x^sqrt(3), x)[exato] <closed> x^(1 + 3^(1/2)) * (1 + 3^(1/2))^(-1) + C
+intg(x^sqrt(3), x)[exato] <closed> x^(1 + 3^(1/2)) / (1 + 3^(1/2)) + C
 intg(x^999, x)[exato] <closed> 1/1000 * x^1000 + C
 intg(x^-1, x)[exato] <closed> log(abs(x)) + C
 condicoes:
@@ -290,15 +290,15 @@ lim(sin(x), x, 1)[exato] <exists> sin(1)
 lim(sin(x), x, 2)[exato] <exists> sin(2)
 lim(sin(x), x, pi)[exato] <exists> 0
 lim(sin(x), x, sqrt(3))[exato] <exists> sin(3^(1/2))
-lim(sin(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
-lim(sin(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(sin(x), x, inf)ausente: o motor nao produziu resultado matematico <bounded>
+lim(sin(x), x, -inf)ausente: o motor nao produziu resultado matematico <bounded>
 lim(cos(x), x, 0)[exato] <exists> 1
 lim(cos(x), x, 1)[exato] <exists> cos(1)
 lim(cos(x), x, 2)[exato] <exists> cos(2)
 lim(cos(x), x, pi)[exato] <exists> -1
 lim(cos(x), x, sqrt(3))[exato] <exists> cos(3^(1/2))
-lim(cos(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
-lim(cos(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(cos(x), x, inf)ausente: o motor nao produziu resultado matematico <bounded>
+lim(cos(x), x, -inf)ausente: o motor nao produziu resultado matematico <bounded>
 lim(exp(x), x, 0)[exato] <exists> 1
 lim(exp(x), x, 1)[exato] <exists> e
 lim(exp(x), x, 2)[exato] <exists> exp(2)
@@ -346,8 +346,8 @@ lim(abs(x), x, 1)[exato] <exists> abs(1)
 lim(abs(x), x, 2)[exato] <exists> abs(2)
 lim(abs(x), x, pi)[exato] <exists> abs(pi)
 lim(abs(x), x, sqrt(3))[exato] <exists> abs(3^(1/2))
-lim(abs(x), x, inf)ausente: o motor nao produziu resultado matematico <unknown>
-lim(abs(x), x, -inf)ausente: o motor nao produziu resultado matematico <unknown>
+lim(abs(x), x, inf)[exato] <exists> +infinity
+lim(abs(x), x, -inf)[exato] <exists> +infinity
 lim(0^x, x, inf)[exato] <exists> 0
 lim(0^x, x, -inf)[exato] <exists> +infinity
 lim(1/2^x, x, inf)[exato] <exists> 0
@@ -370,7 +370,7 @@ lim(x^pi, x, 0)[exato] <exists> 0
 lim(x^e, x, 0)[exato] <exists> 0
 lim(x^2, x, 0)[exato] <exists> 0
 lim(x^1/2, x, 0)[exato] <exists> 0
-lim(x^-1, x, 0)ausente: o motor nao produziu resultado matematico <does-not-exist>
+lim(x^-1, x, 0)[exato] <exists> complex-infinity
 lim(x^0, x, 0)[exato] <exists> 1
 intg(sin(x), x, 0, pi)[exato] <closed> 2
 intg(sin(x), x, 0, pi/2)[exato] <closed> 1

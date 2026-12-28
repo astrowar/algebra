@@ -499,6 +499,28 @@ std::optional<Expression> row_sech_squared(const Expression& e) {
   return make_fn(circular ? FnKind::Tan : FnKind::Tanh, {ast_arg_at(base, 0)});
 }
 
+/**
+ * @details [KF-2] Fila aditiva sech (exponente -1, argumento EXATAMENTE a variável):
+ * ∫cosh(x)^{−1} dx = 2·arctan(e^x) (G&R 2.423; equivalente a 2·arctan(tanh(x/2)) até
+ * constante — d/dx da forma proposta é 2e^x/(1+e^{2x}) = 2/(e^x+e^{−x}) = 1/cosh(x)).
+ * Só o caso x: argumento afim ax+b (ex.: 1/cosh(2x+1)) permanece ausência honesta
+ * nesta fatia (pin [BUG-COB-19] da fronteira intacto). A tabela PROPÕE; o ORÁCULO
+ * confirma — a prova d/dx ≡ 1/cosh(x) só fecha pela lei de expoentes e^a·e^b = e^(a+b)
+ * da tentativa D de power_basis_equal (exp(c·t) -> exp(t)^c, integ_trigpow.cpp).
+ */
+std::optional<Expression> row_sech(const Expression& e, const Expression& x) {
+  if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2) return std::nullopt;
+  const Expression base = ast_arg_at(e, 0);
+  if (base.type() != identity_of(FunctionalNodeType::Fn) || base.fn_kind() != FnKind::Cosh ||
+      ast_arg_count(base) != 1)
+    return std::nullopt;
+  const auto power = ast_arg_at(e, 1).try_rational();
+  if (!power || *power != Rational{-1}) return std::nullopt;
+  if (!expr_equal(ast_arg_at(base, 0), x)) return std::nullopt;   // só argumento == x
+  return calc_detail::fold_exact(make_mul(
+      {number(2), make_fn(FnKind::ArcTan, {make_fn(FnKind::Exp, {x})})}));
+}
+
 /* [arquitetura-int/arbitragem-do-dono §3] row_csc_squared e row_cot_squared APOSENTADAS: o caso
  * csc² passa pela completudão da família acima (mecanismo geral de uma linha para as quatro
  * bases); cot² fica [ADIADO] documentado — o caminho geral (identidade cot²=csc²−1 no proponente
@@ -600,8 +622,8 @@ std::optional<Expression> monomial_ratio_scale(const MonoKey& left_key, const Ra
   for (const auto source : {&left_key, &right_key}) {
     const int sign = source == &left_key ? 1 : -1;
     for (const auto& entry : *source) {
-      // [ALLOC-R1] CanonAtoms segue chave-por-string: resolve o texto do AtomId.
-      const auto atom = atoms.find(atom_key_text(entry.first));
+      // [A.9/L-STRINGS P1] CanonAtoms keyed por AtomId: lookup direto pelo id do monômio.
+      const auto atom = atoms.find(entry.first);
       if (entry.second == 0 || atom == atoms.end()) continue;
       /* [BUG-INT grupo 6] FIX de conversão: entry.second é uint32 e `sign * entry.second` promovia
        * a UNSIGNED — com sign=-1 dava wrap-around (−1·1u = 4294967295) e publicava um nó
@@ -2757,6 +2779,7 @@ std::optional<Expression> integrate_pow_row(const Expression& e, const Expressio
   if (const auto reduced = row_power_reduction(e, x, depth, trail, options)) return reduced;
   if (const auto arcsin_pow = row_arcsin_power(e, x, depth, trail)) return arcsin_pow;
   if (const auto alone = ibp_alone_row(e, x, depth, trail, options)) return alone;   // [7e] log^n etc.
+  if (const auto sech = row_sech(e, x)) return sech;                  // [KF-2] ∫cosh^{−1}=2·arctan(e^x) (só argumento x)
   if (const auto sech = row_sech_squared(e)) return sech;             // [DEC-06=B] ∫cosh^{−2}=tanh (+ família completa até sin/sinh, arquitetura-int)
   if (const auto sec_csc = row_sec_csc(e, x, options.assumptions)) return sec_csc;
   if (const auto power = row_power(e, x, options.assumptions)) return power;
@@ -2859,27 +2882,18 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   return std::nullopt;  // formas fora da tabela: ausência
 }
 
-// --- [DONO/cot-sech caso-c] ∫sech = 2·arctan(eˣ): infraestrutura MEDIDA e ADIADA com plano ----
-// O caminho geral da arbitragem do dono foi IMPLEMENTADO e sondado nesta missão (squash deste
-// commit preserva o desenho): substituição exponencial u=e^(ax+b) pelas definições puras
-//   sinh t=(u−1/u)/2, cosh t=(u+1/u)/2, tanh t=(u²−1)/(u²+1); jacobiana du=a·u·dx ⇒ dx=du/(a·u);
-// together()+apart() reduzem o integrando definicional a racional limpo em u (medido: 1/cosh →
-// ((u+u⁻¹)/2)⁻¹·u⁻¹ ↦ u·(½u³+½u)⁻¹ = 2/(u²+1)) e o machinery vigente FECHA em u
-// (medido: ∫(... )du = 2·arctan(u)+C). O obstáculo não está no cálculo — está NO PORTÃO DE PROVA:
-// confirmed_antiderivative compara d/dx(2·arctan(eˣ)) com 1/cosh(x) nas cinco pernas vigentes e
-// nenhuma alcança a identidade porque falta na camada canônica compartilhada (internal/poly_canon
-// — território de outros agentes) a LEI DE EXPOENTES que relaciona os átomos exp(x) e exp(−x):
-//   MEDIDO: fold_exact(mul(1/2, pow(exp(x),-1))) rebobina para mul(1/2, exp(-x)) — a forma
-//   "potência de exp" não sobrevive à normalização; e canon_rat_functions_equal trata exp(x) e
-//   exp(-x) como átomos INDEPENDENTES (falta eˣ·e⁻ˣ=1, i.e. e^{a+b}=e^a·e^b no monômio).
-// house rule "sem prova nada publicado" ⇒ a linha NÃO publica o candidato rejeitado pelo oráculo;
-// permaneceu a recusa honesta — que agora (D1 desta mesma missão) chega ao usuário NOMEADA
-// <no_verified_primitive> em vez do texto cru. Plano de desbloqueio (próxima missão, coordenada):
-// dar à camada de monômios uma relação para pares exp(k·x)/exp(m·x) da MESMA família linear
-// (eˣ·e⁻ˣ=1), ou publicar um segundo verificador de identidades exponenciais em calc_detail —
-// qualquer das vias transforma este ADIADO em fechamento sem tocar a matemática acima.
-// GT Wolfram medido p/ quando destravar: Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ)
-// até constante; ambas as formas equivalentes por d/dx≡sech). Ver evidence/cot_sech_progress.md.
+// --- [DONO/cot-sech caso-c] ∫sech = 2·arctan(eˣ): DESBLOQUEADO (KF-2) — ver row_sech ----
+// A via geral (substituição exponencial u=e^(ax+b) pelas definições puras sinh/cosh,
+// jacobiana du=a·u·dx, together/apart -> 2/(u²+1) em u) FECHA em u (2·arctan(u)+C);
+// o obstáculo era o PORTÃO DE PROVA: confirmed_antiderivative comparava
+// d/dx(2·arctan(eˣ)) = 2eˣ/(1+e^{2x}) com 1/cosh(x) e canon_rat_functions_equal
+// trata exp(x) e exp(-x) como átomos INDEPENDENTES (falta eˣ·e⁻ˣ=1 no monômio —
+// fold_exact rebobina pow(exp(x),-1) -> exp(-x)). Desbloqueio (tentativa D de
+// power_basis_equal, integ_trigpow.cpp): prova-side, exp(c·t) -> exp(t)^c nos dois
+// lados definicionais, de modo que o produto cruzado fecha por expoentes inteiros
+// (e^t·e^(-t)=1, e^t·e^t=e^{2t}). row_sech PROPÕE só pow(cosh(x),-1) (argumento
+// exatamente x); argumento afim permanece ausência honesta. GT Wolfram:
+// Integrate[Sech[x],x]=2*ArcTan[Tanh[x/2]] (=2·arctan(eˣ) até constante).
 
 
 /**

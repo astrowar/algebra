@@ -182,12 +182,6 @@ std::optional<Rational> rational_tree_value(const Expression& expr) {
 }
 
 /**
- * @details Troca o sinal de um racional.
- * @return Racional com sinal trocado.
- */
-Rational rat_neg(const Rational& a) { return Rational(-a.numerator(), a.denominator()); }
-
-/**
  * @details Testa se a base de uma potência tem sinal positivo provado.
  * @return true se racional > 0 ou Pow de base positiva.
  */
@@ -288,7 +282,7 @@ Expression combine_sub(Expression left_term, const Expression& right_term) {
   const auto lv = rational_tree_value(left_term);
   const auto rv = rational_tree_value(right_term);
   if (lv && rv) {
-    const Rational sum = canon_rat_add(*lv, rat_neg(*rv));
+    const Rational sum = canon_rat_add(*lv, canon_rat_neg(*rv));
     return sum.is_zero() ? number(0) : canon_rat_expr(sum);
   }
   const auto rv_zero = rv && rv->is_zero();

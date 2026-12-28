@@ -382,6 +382,20 @@ void test_factor_terms_a04() {
         "G12: factor_content_and_primitive(x^x) é ausência");
   const FactorTermsResult split = factor_content_and_primitive(source);
   check(split.content == number(3), "factor_content_and_primitive publica content == 3");
+  // Conteúdo FRACIONÁRIO (L-LIB-AUDIT D14: content_of delega a poly_constant_content):
+  // gcd(|2|,|4|)/lcm(3,5) = 2/15; primitiva 5x+6 (escala por 15/2).
+  const FactorTermsResult frac =
+      factor_content_and_primitive(add({mul({rational(2, 3), X()}), rational(4, 5)}));
+  check(frac.content == rational(2, 15), "D14: conteudo fracionario (2/3)x+4/5 == 2/15");
+  check(frac.primitive_part == expand(add({mul({number(5), X()}), number(6)})),
+        "D14: primitiva de (2/3)x+4/5 == 5x+6");
+  // Sinal negativo vive na primitiva: conteudo de -6x^2-9x segue 3, nao -3.
+  const FactorTermsResult neg_split =
+      factor_content_and_primitive(add({mul({number(-6), pow(X(), 2)}), mul({number(-9), X()})}));
+  check(neg_split.content == number(3), "D14: conteudo de -6x^2-9x == 3 (positivo)");
+  const Expression neg_expected = expand(add({mul({number(-2), pow(X(), 2)}), mul({number(-3), X()})}));
+  check(neg_split.primitive_part == neg_expected,
+        "D14: primitiva de -6x^2-9x == -2x^2-3x (sinal na primitiva)");
   check(split.primitive_part == expand(add({mul({N(2), pow(X(), 2)}), mul({N(3), X()})})),
         "parte primitiva 2x^2+3x (lista sem variável: só o conteúdo sai)");
   const Expression mixed = add({mul({X(), Y()}), mul({X(), symbol("z")})});

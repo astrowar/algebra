@@ -307,16 +307,21 @@ SYMMATH_API std::optional<Expression> special_derivative(const Expression& expre
 // {0,2}) e, para o caso padrao B = 1/4 (coeficiente -1/4, constante =
 // nu + 1/2), verifica que a regra de derivacao D'_nu = (x/2)·D_nu - D_{nu+1}
 // fecha na equacao apos a recorrencia D_{nu+2} = x·D_{nu+1} - (nu+1)·D_nu.
-// FORMA ESCALADA (fatia L-QUANTICO): y'' + (A - B·x^2)·y = 0 com A e B
-// racionais e B > 0. Com u = (4B)^{1/4}·x, d^2/dx^2 = sqrt(4B)·d^2/du^2 e a
-// equacao vira d^2y/du^2 + (nu + 1/2 - u^2/4)·y = 0 com nu = A/sqrt(4B) - 1/2;
-// publica-se D_nu((4B)^{1/4}·x) e D_{-nu-1}(I·(4B)^{1/4}·x), cada termo provado
-// por residuo zero na EDO original. Exige-se sqrt(4B) racional, para que nu
-// seja racional (prova por recorrencia em alpha racional). B = 1/4 preserva a
-// fatia padrao (nu inteiro >= 0, ou nu um simbolo livre, na publicacao);
-// B != 1/4 admite nu racional >= 0. B <= 0, A ou B nao racionais, sqrt(4B)
-// irracional, ou suporte de Q fora de {0,2} (ex.: termo em x) recusam
-// (NotSupported).
+// FORMA ESCALADA (fatia L-QUANTICO): y'' + (A - B·x^2)·y = 0 com B
+// racional > 0 e A qualquer expressao independente de x. Com
+// u = (4B)^{1/4}·x, d^2/dx^2 = sqrt(4B)·d^2/du^2 e a equacao vira
+// d^2y/du^2 + (nu + 1/2 - u^2/4)·y = 0 com nu = A/sqrt(4B) - 1/2;
+// publica-se D_nu((4B)^{1/4}·x) e D_{-nu-1}(I·(4B)^{1/4}·x), cada termo
+// provado por residuo zero na EDO original. Com A e sqrt(4B) racionais,
+// nu e racional >= 0 (prova por recorrencia em alpha racional); caso
+// contrario nu fica SIMBOLICO/IRracional como expressao A/sqrt(4B) - 1/2
+// (A simbolo, constante construida de um simbolo nu, ou sqrt(4B)
+// irracional) e a prova e pela recorrencia/regra em alpha simbolico,
+// mantendo nu verbatim. B = 1/4 preserva a fatia padrao (nu inteiro >= 0,
+// ou nu um simbolo livre, na publicacao). B <= 0, B nao racional, A
+// dependente de x, ou suporte de Q fora de {0,2} (ex.: termo em x) recusam
+// (NotSupported); nu racional negativo na forma escalada e nu
+// nao-racional nao-simbolico na forma padrao recusam (InvalidArgument).
 // match_parabolic_cylindrical_ode e verify_parabolic_cylindrical_equation sao
 // as portas independentes.
 struct ParabolicCylindricalMatch {
@@ -325,7 +330,8 @@ struct ParabolicCylindricalMatch {
   Expression variable;                  // variavel independente da especificacao
   FailureKind failure = FailureKind::None;   // InvalidArgument estrutural / NotSupported de padrao
   Expression scale;                     // (4B)^{1/4}: 1 quando B=1/4; racional quando
-                                        // sqrt(4B) tambem e quadrado perfeito; pow(sqrt(4B), 1/2) caso contrario
+                                        // sqrt(4B) tambem e quadrado perfeito; pow(sqrt(4B), 1/2)
+                                        // quando sqrt(4B) e racional; pow(4B, 1/4) caso contrario
   bool scaled = false;                  // B != 1/4 (forma escalada)
 };
 
@@ -333,7 +339,8 @@ struct ParabolicCylindricalMatch {
  * @details Confere se a especificacao de segunda ordem homogenea coeffs={c0, c1, c2}
  * (c2 = 1) tem a forma de D_nu: c1 = 0 e c0 = A - B·x^2 em Laurent exato,
  * com B racional > 0 (B = 1/4 e a forma padrao; B != 1/4, a escalada, com
- * A racional e nu = A/sqrt(4B) - 1/2 extraido).
+ * A independente de x e nu = A/sqrt(4B) - 1/2 extraido — racional
+ * quando A e sqrt(4B) sao racionais, simbolico/irracional caso contrario).
  * @param spec especificacao com coeffs, opcionalmente parameter (= nu) e variable
  * @return casamento com nu extraido, ou recusa tipada (sem literal: canal Solver).
  */

@@ -134,6 +134,156 @@ void test_symbolic_radical_and_order() {
   check(determinant(sym_exp).failed(), "[LINALG] det com expoente simbólico x^y recusado");
 }
 
+// --- A.14 / L-LIN-RECT: face retangular linear_solve_rectangular -------------------
+// As tres verificacoes exatas da arbitragem, em cada sistema consistente:
+// A*x_p == b, A*N == 0 (cada vetor da base) e dim N == n - rank.
+// O caminho quadrado de linear_solve permanece intocado (pin de regressao abaixo).
+
+Vector vec_of(std::initializer_list<long long> values) {
+  Vector out;
+  for (const long long x : values) out.push_back(number(x));
+  return out;
+}
+
+bool vec_is_rational(const Vector& v,
+                     std::initializer_list<std::pair<long long, long long>> expected) {
+  if (v.size() != expected.size()) return false;
+  std::size_t i = 0;
+  for (const auto& [num, den] : expected) {
+    if (!equivalent(v[i], rational(num, den))) return false;
+    ++i;
+  }
+  return true;
+}
+
+bool matvec_equals(const Matrix& a, const Vector& v, const Vector& expected) {
+  const auto product = matvec(a, v);
+  if (!ok(product)) return false;
+  const Vector product_vec = value_of(product);
+  if (product_vec.size() != expected.size()) return false;
+  for (std::size_t i = 0; i < expected.size(); ++i)
+    if (!equivalent(product_vec[i], expected[i])) return false;
+  return true;
+}
+
+bool matvec_is_zero(const Matrix& a, const Vector& v, long long rows) {
+  Vector zeros(static_cast<std::size_t>(rows), number(0));
+  return matvec_equals(a, v, zeros);
+}
+
+void check_rectangular_consistent(const RectangularLinearSolution& sol, const Matrix& a,
+                                  const Vector& b, long long cols, const char* label) {
+  check(!sol.failed() && sol.failure == FailureKind::None &&
+            sol.consistency == Consistency::Consistent &&
+            static_cast<long long>(sol.particular.size()) == cols,
+        std::string("[LIN-RECT] ") + label + ": consistente, sem falha, particular de tamanho n");
+  check(sol.null_space.size() + static_cast<std::size_t>(sol.rank) == static_cast<std::size_t>(cols),
+        std::string("[LIN-RECT] ") + label + ": dim N == n - rank");
+  if (!sol.failed() && sol.particular.size() == static_cast<std::size_t>(cols))
+    check(matvec_equals(a, sol.particular, b),
+          std::string("[LIN-RECT] ") + label + ": A*x_p == b exato");
+  bool kernel_zero = true;
+  for (const Vector& basis_vector : sol.null_space)
+    kernel_zero = kernel_zero && static_cast<long long>(basis_vector.size()) == cols &&
+                                  matvec_is_zero(a, basis_vector, a.rows());
+  check(kernel_zero, std::string("[LIN-RECT] ") + label + ": A*N == 0 exato para cada vetor");
+}
+
+void test_rectangular_underdetermined() {
+  group("lin_rect_subdeterminado");
+  // Posto 1 em 3 colunas: 2x3, dim N = 3-1 = 2.
+  const Matrix a = mat_of({{1, 2, 3}, {2, 4, 6}});
+  const Vector b = vec_of({1, 2});
+  const RectangularLinearSolution sol = linear_solve_rectangular(a, b);
+  check_rectangular_consistent(sol, a, b, 3, "subdeterminado 2x3 posto 1");
+  check(sol.rank == 1 && vec_is(sol.particular, {1, 0, 0}) && sol.null_space.size() == 2 &&
+            vec_is(sol.null_space[0], {-2, 1, 0}) && vec_is(sol.null_space[1], {-3, 0, 1}),
+        "[LIN-RECT] 2x3: particular (1,0,0), N = span{(-2,1,0),(-3,0,1)}");
+  check(!sol.unique(), "[LIN-RECT] 2x3 subdeterminado: sem unicidade alegada");
+  // Posto 2 em 3 colunas: particular (1,0,2), dim N = 1.
+  const Matrix c = mat_of({{1, 1, 1}, {1, -1, 0}});
+  const Vector d = vec_of({3, 1});
+  const RectangularLinearSolution sol2 = linear_solve_rectangular(c, d);
+  check_rectangular_consistent(sol2, c, d, 3, "subdeterminado 2x3 posto 2");
+  check(sol2.rank == 2 && vec_is(sol2.particular, {2, 1, 0}) && sol2.null_space.size() == 1 &&
+            vec_is_rational(sol2.null_space[0], {{-1, 2}, {-1, 2}, {1, 1}}),
+        "[LIN-RECT] 2x3 posto 2: particular (2,1,0), N = span{(-1/2,-1/2,1)}");
+  // Linha zero: posto 1, particular (0,0,1), dim N = 2.
+  const Matrix z = mat_of({{0, 0, 0}, {1, 0, 2}});
+  const Vector zb = vec_of({0, 2});
+  const RectangularLinearSolution solz = linear_solve_rectangular(z, zb);
+  check_rectangular_consistent(solz, z, zb, 3, "linha zero 2x3");
+  check(solz.rank == 1 && vec_is(solz.particular, {2, 0, 0}) && solz.null_space.size() == 2 &&
+            vec_is(solz.null_space[0], {0, 1, 0}) && vec_is(solz.null_space[1], {-2, 0, 1}),
+        "[LIN-RECT] linha zero: particular (2,0,0), N = span{(0,1,0),(-2,0,1)}");
+}
+
+void test_rectangular_overdetermined() {
+  group("lin_rect_sobredeterminado");
+  // Consistente: 3x2 posto 2, dim N = 0, solucao unica (2,1).
+  const Matrix a = mat_of({{1, 1}, {1, -1}, {2, 1}});
+  const Vector b = vec_of({3, 1, 5});
+  const RectangularLinearSolution sol = linear_solve_rectangular(a, b);
+  check_rectangular_consistent(sol, a, b, 2, "sobredeterminado consistente 3x2");
+  check(sol.rank == 2 && vec_is(sol.particular, {2, 1}) && sol.null_space.empty() && sol.unique(),
+        "[LIN-RECT] 3x2 consistente: x_p=(2,1), N vazio, unico");
+  // Consistente com particular fracionario: 3x2 posto 2, x_p = (0, 1/2), dim N = 0.
+  const Matrix frac = mat_of({{1, 2}, {2, 4}, {1, 0}});
+  const Vector frac_b = vec_of({1, 2, 0});
+  const RectangularLinearSolution frac_sol = linear_solve_rectangular(frac, frac_b);
+  check_rectangular_consistent(frac_sol, frac, frac_b, 2, "sobredeterminado fracionario 3x2");
+  check(frac_sol.rank == 2 && vec_is_rational(frac_sol.particular, {{0, 1}, {1, 2}}) &&
+            frac_sol.null_space.empty(),
+        "[LIN-RECT] 3x2 fracionario: x_p=(0,1/2), N vazio");
+  // Inconsistente com posto deficiente: prova de 0 = nao-zero da eliminacao;
+  // particular e nucleo ficam vazios (convencao Inconsistent), posto 1.
+  const Matrix inc = mat_of({{1, 1}, {1, 1}, {2, 2}});
+  const RectangularLinearSolution bad = linear_solve_rectangular(inc, vec_of({1, 2, 3}));
+  check(!bad.failed() && bad.failure == FailureKind::None &&
+            bad.consistency == Consistency::Inconsistent && bad.rank == 1 &&
+            bad.particular.empty() && bad.null_space.empty(),
+        "[LIN-RECT] 3x2 inconsistente: Inconsistent, posto 1, particular/nucleo vazios");
+  check(std::string(consistency_name(bad.consistency)) == "inconsistent",
+        "[LIN-RECT] inconsistente diagnosticavel por consistency_name");
+}
+
+void test_rectangular_refusals_and_symbolic() {
+  group("lin_rect_recusas_e_simbolico");
+  // Gate de LINHAS: rhs de tamanho == cols (3) mas != rows (2) e recusa, nao UB.
+  const RectangularLinearSolution mismatch =
+      linear_solve_rectangular(mat_of({{1, 2, 3}, {2, 4, 6}}), vec_of({1, 2, 3}));
+  check(mismatch.failed() && mismatch.failure == FailureKind::InvalidArgument &&
+            mismatch.particular.empty(),
+        "[LIN-RECT] rhs tamanho cols != rows: InvalidArgument");
+  const RectangularLinearSolution empty = linear_solve_rectangular(Matrix{}, Vector{});
+  check(empty.failed() && empty.failure == FailureKind::InvalidArgument,
+        "[LIN-RECT] matriz vazia: InvalidArgument");
+  // Simbolico retangular 2x3: a*x + y = 2, z = 3 — particular/nucleo sob condicao a != 0,
+  // rank 2, dim N = 3-2 = 1 (RREF parametrica MAT-04, sem palpite de pivo).
+  const Matrix sym = value_of(Matrix::from_rows(
+      {Vector{symbol("a"), number(1), number(0)}, Vector{number(0), number(0), number(1)}}));
+  const RectangularLinearSolution s = linear_solve_rectangular(sym, vec_of({2, 3}));
+  check(!s.failed() && s.consistency == Consistency::Consistent && s.rank == 2 &&
+            s.particular.size() == 3 && s.null_space.size() == 1 && !s.conditions.is_null(),
+        "[LIN-RECT] simbolico 2x3: consistente sob condicao, rank 2, dim N == n - rank == 1");
+}
+
+void test_square_face_unchanged() {
+  group("lin_rect_face_quadrada_intocada");
+  // Regressao: linear_solve quadrado continua exato e unico.
+  const LinearSolution sq = linear_solve(mat_of({{1, 2}, {3, 4}}), vec_of({5, 11}));
+  check(!sq.failed() && sq.unique() && sq.rank == 2 && vec_is(sq.particular, {1, 2}),
+        "[LIN-RECT] pin: linear_solve 2x2 (1,2) unico");
+  // Regressao: linear_solve retangular continua recusado (a face nova e separada).
+  const LinearSolution refused = linear_solve(mat_of({{1, 2, 3}, {2, 4, 6}}), vec_of({1, 2}));
+  check(refused.failed() && refused.failure == FailureKind::InvalidArgument,
+        "[LIN-RECT] pin: linear_solve retangular ainda recusado, face nova e separada");
+  // O exemplo inconsistente quadrado do documento de decisoes continua igual.
+  const LinearSolution inc = linear_solve(mat_of({{1, 1}, {1, 1}}), vec_of({1, 2}));
+  check(!inc.failed() && inc.consistency == Consistency::Inconsistent && inc.particular.empty(),
+        "[LIN-RECT] pin: [[1,1],[1,1]]*x=(1,2) Inconsistent em linear_solve");
+}
+
 }  // namespace
 
 int symmath_suite_linalg_subspaces() {
@@ -141,6 +291,10 @@ int symmath_suite_linalg_subspaces() {
   scenario("minor_cofactor", test_minor_cofactor);
   scenario("subespacos", test_subspaces);
   scenario("simb_radical_ordem", test_symbolic_radical_and_order);
+  scenario("lin_rect_subdeterminado", test_rectangular_underdetermined);
+  scenario("lin_rect_sobredeterminado", test_rectangular_overdetermined);
+  scenario("lin_rect_recusas_e_simbolico", test_rectangular_refusals_and_symbolic);
+  scenario("lin_rect_face_quadrada_intocada", test_square_face_unchanged);
   return report("linalg_subspaces OK");
 }
 

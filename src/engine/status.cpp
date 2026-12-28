@@ -172,9 +172,6 @@ bool operation_is_stub(Operation operation) {
   // resolucao/transformacao real -- ausencia honesta (NotSupported estruturado) conta como
   // stub porque o motor ainda nao resolve; construtores/introspecao de no sao funcionais.
   switch (operation) {
-    case Operation::ExpToTrig:         // identidade medida em e^{ix}: sem conversao observavel
-    case Operation::FunctionExpand:    // identidade em gamma(1/2): sem expansao de especiais
-    case Operation::ComplexExpand:     // identidade/null nos casos discriminantes
     // [BATCH-engine-diag / SHC-206] DefiniteIntegral and IntegrateIterated LEFT this list: the table
     // claimed absence while representative integrals resolve exactly on the current tree (measured
     // witnesses probe evidence/probe_ed_m2.*: definite integral of x over [0,1] = 1/2 closed; iterated
@@ -234,6 +231,22 @@ bool operation_is_stub(Operation operation) {
     case Operation::TrigFactor:
     case Operation::TrigReduce:
     case Operation::TrigToExp:
+    // [A.4/L-DEC-STACK] ExpToTrig saiu da lista de stubs: exp(I*a) -> cos(a)+I*sin(a),
+    // exp(b+I*a) -> exp(b)*(cos(a)+I*sin(a)) e potencias inteiras exp(I*a)^n ->
+    // cos(n*a)+I*sin(n*a) sao medidos em src/algebra/trigonometric.cpp.
+    case Operation::ExpToTrig:
+    // [A.4/L-DEC-STACK] FunctionExpand saiu da lista de stubs: gamma em argumento
+    // racional literal expande (gamma(n) = (n-1)!, gamma(k+1/2) = (2k)!/(4^k*k!)*sqrt(pi),
+    // medido em src/algebra/trigonometric.cpp); polos e racionais sem forma radical
+    // (1/4, 3/4) ficam intactos por recusa honesta.
+    case Operation::FunctionExpand:
+    // [A.4/L-DEC-STACK] ComplexExpand saiu da lista de stubs (D-08 ordem 3): o overload
+    // com Assumptions avalia hipóteses — sqrt(-x) -> I*sqrt(x) sob positive/nonnegative,
+    // conj(a+I*b) -> a-I*b, exp(I*a) -> cos(a)+I*sin(a) e sin/cos(x+I*y) sob real;
+    // sqrt(-1) -> I no ramo principal e sinal/realidade indecidíveis ficam identidade.
+    // Medido em src/algebra/complex.cpp (probe discriminantes + pins em
+    // tests/algebra_trig_structural_test.cpp).
+    case Operation::ComplexExpand:
     case Operation::PowerExpand:
     // Padroes e reescrita
     case Operation::MatchQ:

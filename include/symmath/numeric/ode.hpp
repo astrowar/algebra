@@ -229,7 +229,9 @@ SYMMATH_API OdeSolution n_ode_solve_bvp(const OdeSystem& system, const OdeRange&
 
 /**
  * @details Interpola o valor de uma componente da solução num ponto.
- * @param component índice da componente a interpolar.
+ * @param component índice 0-based da componente a interpolar: 0 é a primeira componente
+ *        (`values[0]`), 1 a segunda, e assim por diante (base 0 — diferente de
+ *        `Matrix::at`, que é 1-based). Valores < 0 ou >= número de componentes são recusados.
  * @param point ponto de avaliação, dentro do domínio dos nós.
  * @return Result com a aproximação interpolada, ou erro de entrada inválida fora do domínio.
  * @note Não faz extrapolação silenciosa fora do domínio dos nós.
