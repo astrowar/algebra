@@ -1,7 +1,7 @@
 // limit_detail.cpp — ver limit_detail.hpp. Aritmetica racional via internal/poly_canon
 // (campos canon_rat_* e CanonPoly); nenhuma segunda verdade numerica vive aqui.
 #include "internal/ast_args.hpp"
-#include "internal/positivity.hpp"  // R3/SC-45: núcleo único de provably_positive
+#include "internal/positivity.hpp"  // R3/SC-45: núcleo único de provably_fn_positive
 #include "internal/special_values.hpp"  // [C-F04] special_value_rule: gamma(racional) exato (fold_exact não cobre Gamma)
 #include "calculus/limit_detail.hpp"
 
@@ -1273,12 +1273,12 @@ namespace {
  * @details Mencao LIVRE de var, sem descer em RootOf (o polinomio interno tem variavel dummy ligada: RootOf{x^2-2, 1} e um VALOR, nao uma ocorrencia livre de x).
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
-bool mentions_free(const Expression& expr, const Expression& var) {
+bool mentions_rootof_free(const Expression& expr, const Expression& var) {
   if (expr.is_null()) return false;
   if (expr.type() == identity_of(AlgebraicNodeType::RootOf)) return false;
   if (expr_equal(expr, var)) return true;
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (mentions_free(ast_arg_at(expr, i), var)) return true;
+    if (mentions_rootof_free(ast_arg_at(expr, i), var)) return true;
   return false;
 }
 
@@ -1319,7 +1319,7 @@ bool provably_nonzero(const Expression& expr) {
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  * @note Qualquer forma fora disso é incerta.
  */
-bool provably_positive(const Expression& expr) {
+bool provably_fn_positive(const Expression& expr) {
   if (provably_positive_core(expr)) return true;
   return expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Exp && ast_arg_count(expr) == 1;
 }
@@ -1343,7 +1343,7 @@ bool domain_hazard_free(const Expression& expr) {
     }
   }
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
-    if (expr.fn_kind() == FnKind::Log && !provably_positive(ast_arg_at(expr, 0))) return false;
+    if (expr.fn_kind() == FnKind::Log && !provably_fn_positive(ast_arg_at(expr, 0))) return false;
     if (expr.fn_kind() == FnKind::ArcSin || expr.fn_kind() == FnKind::ArcCos) return false;
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
@@ -1356,7 +1356,7 @@ bool domain_hazard_free(const Expression& expr) {
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  */
 bool publishable_value(const Expression& value, const Expression& variable) {
-  if (value.is_null() || mentions_free(value, variable)) return false;
+  if (value.is_null() || mentions_rootof_free(value, variable)) return false;
   
     
   if (is_any_of(value.type(), NumericNodeType::Rational, AlgebraicNodeType::Add,
@@ -2072,7 +2072,7 @@ std::optional<Expression> composite_tail(const Expression& expression, const Exp
  * @details Ei(affine): Ei(z) -> 0 quando z -> -inf e -> +inf quando z -> +inf (Ei(z) ~ e^z/z).
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> ei_tail(const Expression& expression, const Expression& variable,
+std::optional<Expression> ei_fn_tail(const Expression& expression, const Expression& variable,
                                   ExtendedKind kind) {
   if (expression.type() != identity_of(FunctionalNodeType::Fn) || expression.fn_kind() != FnKind::Ei ||
       ast_arg_count(expression) != 1)
@@ -2089,7 +2089,7 @@ std::optional<Expression> ei_tail(const Expression& expression, const Expression
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  * @note Fecha ∫₀^∞ sin(x)/x = π/2 (Dirichlet) via primitiva Si(x) da row_si.
  */
-std::optional<Expression> si_tail(const Expression& expression, const Expression& variable,
+std::optional<Expression> si_fn_tail(const Expression& expression, const Expression& variable,
                                   ExtendedKind kind) {
   if (expression.type() != identity_of(FunctionalNodeType::Fn) || expression.fn_kind() != FnKind::Si ||
       ast_arg_count(expression) != 1)
@@ -2153,7 +2153,7 @@ std::optional<std::vector<Expression>> expr_poly_coeffs(const Expression& expr,
                                                         const Expression& variable,
                                                         std::size_t degree_cap) {
   if (expr.is_null()) return std::nullopt;
-  if (!mentions_free(expr, variable)) return std::vector<Expression>{calc_detail::fold_exact(expr)};
+  if (!mentions_rootof_free(expr, variable)) return std::vector<Expression>{calc_detail::fold_exact(expr)};
   if (expr.type() == identity_of(AtomicNodeType::Symbol) && expr_equal(expr, variable))
     return std::vector<Expression>{number(0), number(1)};
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2 &&
@@ -2287,7 +2287,7 @@ PointResult symbolic_finite_limit(const Expression& expression, const Expression
   (void)direction;   // lateral so decide polos racionais (finite_limit); aqui so continuidade/0/0
   (void)budget;
   PointResult result;
-  if (target.is_null() || mentions_free(target, variable)) return result;   // alvo auto-referente
+  if (target.is_null() || mentions_rootof_free(target, variable)) return result;   // alvo auto-referente
   // Camada 1: continuidade simbólica (substituição + fold_exact com guarda de denominador
   // e domínio). Denominador que some no alvo ⇒ 0/0 ou polo: nunca publicar aqui — vai para
   // a camada 2 (divisão) ou o L'Hôpital.
@@ -2720,17 +2720,17 @@ PointResult infinite_limit(const Expression& expression, const Expression& varia
                "constantes positivas conhecidas permitida)");
     return result;
   }
-  if (const auto ei_value = ei_tail(expression, variable, kind)) {
+  if (const auto ei_value = ei_fn_tail(expression, variable, kind)) {
     result.status = LimitStatus::Exists;
     result.value = *ei_value;
-    TRACE_STEP("limit/ei_tail", expression, *ei_value,
+    TRACE_STEP("limit/ei_fn_tail", expression, *ei_value,
                "Ei(affine) -> 0 se argumento -> -inf; -> +inf se -> +inf (Ei(z) ~ e^z/z)");
     return result;
   }
-  if (const auto si_value = si_tail(expression, variable, kind)) {
+  if (const auto si_value = si_fn_tail(expression, variable, kind)) {
     result.status = LimitStatus::Exists;
     result.value = *si_value;
-    TRACE_STEP("limit/si_tail", expression, *si_value,
+    TRACE_STEP("limit/si_fn_tail", expression, *si_value,
                "Si(affine) -> +/-pi/2 pelo sinal da inclinação (Si ímpar, limitada)");
     return result;
   }

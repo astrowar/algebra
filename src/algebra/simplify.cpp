@@ -21,6 +21,7 @@
 #include "algebra/simplify_detail.hpp"
 #include "internal/node_build.hpp"
 #include "internal/trig_identities.hpp"
+#include "internal/special_values.hpp"  // [C-F20] special_value_rule: gammasimp de Gamma racional
 #include "internal/trace.hpp"
 #include "internal/small_sort.hpp"
 
@@ -318,7 +319,7 @@ std::optional<Expression> radical_rule(const Expression& expr, const Assumptions
  * @param assumptions Hipóteses de positividade.
  * @return Argumento quando positivo sob hipóteses; nullopt caso contrário.
  */
-std::optional<Expression> absolute_rule(const Expression& expr, const Assumptions& assumptions) {
+std::optional<Expression> absolute_fn_rule(const Expression& expr, const Assumptions& assumptions) {
   if (expr.type() != identity_of(FunctionalNodeType::Fn) || expr.fn_kind() != FnKind::Abs) return std::nullopt;
   if (ast_arg_count(expr) != 1 || !assumptions.has_positive(ast_arg_at(expr, 0)))
     return std::nullopt;
@@ -408,7 +409,7 @@ std::optional<Expression> periodic_fold_add_rule(const Expression& expr, const A
  */
 std::optional<Expression> hypothesis_rule(const Expression& expr, const Assumptions& assumptions) {
   if (auto hit = radical_rule(expr, assumptions)) return hit;
-  if (auto hit = absolute_rule(expr, assumptions)) return hit;
+  if (auto hit = absolute_fn_rule(expr, assumptions)) return hit;
   if (auto hit = parity_rule(expr, assumptions)) return hit;   // [ABSTRACT] QV2-8
   if (auto hit = periodic_fold_add_rule(expr, assumptions)) return hit;   // [ABSTRACT-S2F] f(x+T)=f(x)
   // Regras condicionais do motor de identidades (log sob positive, inversas acotadas...).
@@ -702,6 +703,11 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
   // a escolha por custo decide se a forma deninhada vence a entrada.
   const Expression denested = powdenest(expr, assumptions);
   if (denested != expr) add_candidate(search, denested, options);
+  // [C-F20 sqrtdenest] denest_radical como candidata: desaninhamento de
+  // sqrt(a +/- b*sqrt(d)) / cbrt so com prova exata de sinal/ramo (DEC-02);
+  // a escolha por custo decide se a forma deninhada vence a entrada.
+  const Expression radical_denested = denest_radical(expr, assumptions);
+  if (radical_denested != expr) add_candidate(search, radical_denested, options);
   // sign(u)/|u| = 1/u sob guarda sobre a base (nonzero/positive de u).
   if (const auto sign_abs = sign_abs_reciprocal_candidate(expr, assumptions))
     if (*sign_abs != expr) add_candidate(search, *sign_abs, options);
@@ -920,6 +926,31 @@ Expression simplify_recursive(const Expression& expression, const Assumptions& a
     const long long current_cost = safe_cost(options.cost, result);
     if (next_cost < 0 || current_cost < 0 || next_cost >= current_cost) break;
     result = next;
+  }
+  // [C-F20] Normalizacoes que o criterio de custo nao ve: denest de radical
+  // aninhado empata em node_count (sqrt(5-2*sqrt(6)) e sqrt(3)-sqrt(2) tem
+  // 9 nos cada) e gammasimp EXPANDE (gamma(4/3) -> (1/3)*gamma(1/3), 2 -> 4
+  // nos). Ambas sao normalizacoes incondicionais (denest so com prova
+  // DEC-02; gamma pela recorrencia exata de special_values), nao escolhas
+  // de forma por custo - por isso entram como post-pass, nao como candidata.
+  if (result.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(result) == 2) {
+    if (const auto exp = ast_arg_at(result, 1).try_rational();
+        exp && (*exp == Rational(1, 2) || *exp == Rational(1, 3))) {
+      const Expression denested = denest_radical(result, assumptions);
+      if (!denested.is_null() && denested != result) {
+        result = denested;
+        const Expression polished = best_candidate(result, assumptions, options);
+        if (!polished.is_null() && polished != result &&
+            safe_cost(options.cost, polished) < safe_cost(options.cost, result))
+          result = polished;
+      }
+    }
+  }
+  if (result.type() == identity_of(FunctionalNodeType::Fn) && result.fn_kind() == FnKind::Gamma &&
+      ast_arg_count(result) == 1) {
+    if (ast_arg_at(result, 0).try_rational())
+      if (const auto hit = special_value_rule(result); hit && *hit != result && !hit->is_null())
+        result = *hit;
   }
   return result;
 }

@@ -566,7 +566,7 @@ struct DigitizedBound {
  * @param digits dígitos de digitalização.
  * @return DigitizedBound com valor, testemunha de deslocamento e flag transcendente, ou std::nullopt para forma composta ou fora da ilha.
  */
-std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long digits) {
+std::optional<DigitizedBound> digitize_approximate_bound(const Expression& edge, long long digits) {
   const auto exact = edge.try_rational();
   if (exact) return DigitizedBound{*exact, 0.0, false};   // caminho exato vigente: intocado
   if (edge.type() == identity_of(NumericNodeType::Approximate)) {
@@ -590,8 +590,8 @@ std::optional<DigitizedBound> digitize_bound(const Expression& edge, long long d
  * @return DigitizedBounds com bordas e testemunhas de deslocamento, ou std::nullopt quando inválido ou invertido.
  */
 std::optional<DigitizedBounds> constant_bounds(const IteratedRange& range, long long digits) {
-  const auto lo = digitize_bound(range.lower, digits);
-  const auto hi = digitize_bound(range.upper, digits);
+  const auto lo = digitize_approximate_bound(range.lower, digits);
+  const auto hi = digitize_approximate_bound(range.upper, digits);
   if (!lo || !hi || !(lo->value < hi->value)) return std::nullopt;
   return DigitizedBounds{lo->value, hi->value, lo->shift, hi->shift, lo->transcendental || hi->transcendental};
 }
@@ -694,7 +694,7 @@ NIntegrationResult n_integrate_black_box(
  * MAX_ITERATED_DIMS (profundidade de pilha × custo produtivo fora do orçamento implícito).
  *
  * REUSO sem segunda verdade: painéis = QuadKernel/refine/integrate_kernel vigentes; bordas
- * Constantes passam pelo MESMO digitize_bound do caminho 1D (witness δ na cota); bordas
+ * Constantes passam pelo MESMO digitize_approximate_bound do caminho 1D (witness δ na cota); bordas
  * dependentes são avaliadas EXATAMENTE em Q pelas coordenadas já amostradas (canon_rat_add/mul e
  * exact_power — a mesma base aritmética do módulo); classificação pela tabela classify() vigente.
  * Limitações declaradas (não-silenciosas): bordas compostas transcendentes (pi·x) e formas Fn em
@@ -824,7 +824,7 @@ PrepVerdict prepare_range(const IteratedRange& range, const std::vector<Iterated
   // verificação de forma racional-composicional vale SOMENTE para a classe dependent — bordas já
   // digitalizadas não passam por ela (medido: pi em borda caía em ShapeGap indevido).
   auto classify_edge = [&](const Expression& edge, BoundSlot& slot) -> PrepVerdict {
-    if (const auto value = digitize_bound(edge, digits)) {
+    if (const auto value = digitize_approximate_bound(edge, digits)) {
       slot = BoundSlot{true, value->value, value->shift, Expression()};
       return PrepVerdict::Ok;
     }

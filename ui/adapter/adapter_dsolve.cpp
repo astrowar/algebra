@@ -8,7 +8,8 @@ unsigned g_n_declared_functions = 0u;
 static char g_declared_storage[64][32];
 static char g_declared_var_storage[64][32];
 const char* const kDeqClasses[] = {"direct", "separable", "linear", "constcoef",
-                                   "exact",  "homog",    "bernoulli", "riccati", "laplace"};
+                                   "exact",  "homog",    "bernoulli", "riccati", "laplace",
+                                   "bessel"};
 
 struct DeqTerm {
   bool is_derivative = false;   /* false ⇒ o próprio y (grau 0 da família) */
@@ -1142,6 +1143,28 @@ DeqClassOutcome deq_class_solve(const std::vector<Expression>& args) {
       if (!infer_unique_symbol(q0, &spec.variable))
         if (!infer_unique_symbol(q1, &spec.variable)) infer_unique_symbol(q2, &spec.variable);
     }
+  } else if (cls == "bessel") {
+    /* [L-COVERAGE/BESSEL] Face de classe da equacao canonica de Bessel:
+     *   dsolve(bessel, nu[, variable[, dependent]])
+     *   y'' + (1/x)y' + (1 - nu^2/x^2)y = 0  ->  SpecialODE com parameter=nu
+     * (J_nu/Y_nu, provados pela camada SpecialODE da lib). A forma-equacao
+     * dsolve(eq, y, x) segue pela classificacao automatica (ode_classify).
+     * Sem nu: aridade invalida (shape_ok fica false), nunca chute de ordem. */
+    Expression nu;
+    if (argc < 2 || !get_arg(1, &nu)) return outcome;
+    Expression dep = default_dependent;
+    if (argc >= 4 && !get_arg(3, &dep)) return outcome;
+    nu = deq_restore_declared(nu, dep);
+    if (argc >= 3 && !get_arg(2, &spec.variable)) return outcome;
+    const Expression var = spec.variable.is_null() ? symbol("x") : spec.variable;
+    spec.kind = OdeClass::SpecialODE;
+    spec.order = 2;
+    spec.parameter = nu;
+    spec.unknown = dep;
+    spec.coeffs.assign({make_add({number(1),
+                                  make_mul({number(-1), make_pow(nu, number(2)),
+                                            make_pow(var, number(-2))})}),
+                        make_pow(var, number(-1)), number(1)});
   } else {
     outcome.unknown_class = true;  /* vocabulário publicado pelo chamador (CMD) */
     return outcome;
@@ -1220,7 +1243,7 @@ sm_status op_deq(const char* const* argv, int argc, sm_result* out) {
   const DeqClassOutcome outcome = deq_class_solve(args);
   if (!outcome.shape_ok) {
     if (outcome.unknown_class) {
-      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati";
+      std::string known = "classes:direct,separable,linear,constcoef,exact,homog,bernoulli,riccati,bessel";
       copy_capped(known, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
     }
     return SYM_OP_INVALID_ARG;

@@ -202,7 +202,7 @@ std::optional<Expression> family_parameter(const Expression& unknown,
  * @param branch_note nota de tracing para ramo limitado
  * @return conjunto de soluções com status Complete ou BranchLimited conforme o valor.
  */
-SolutionSet gated_family(const Expression& difference, const Expression& value,
+SolutionSet gated_rational_family(const Expression& difference, const Expression& value,
                          const Expression& param,
                          std::vector<std::vector<Replacement>> generators, const char* stage,
                          const char* complete_note, const char* branch_note) {
@@ -287,7 +287,7 @@ struct AffineArgument { Rational coefficient; Expression offset; };
  * @param unknown incógnita
  * @return forma afim com coeficiente não nulo; nullopt quando há símbolo no coeficiente ou no offset.
  */
-std::optional<AffineArgument> read_affine(const Expression& argument,
+std::optional<AffineArgument> read_add_affine(const Expression& argument,
                                           const Expression& unknown) {
   std::vector<Expression> parts;
   canon_flatten(argument, identity_of(AlgebraicNodeType::Add), parts);
@@ -316,7 +316,7 @@ std::optional<AffineArgument> read_affine(const Expression& argument,
  */
 std::optional<AffineArgument> read_affine_folded(const Expression& argument,
                                                 const Expression& unknown) {
-  return read_affine(expand_all(argument), unknown);
+  return read_add_affine(expand_all(argument), unknown);
 }
 
 /**
@@ -439,7 +439,7 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
   std::optional<AffineArgument> affine;
   std::optional<Rational> inverse;
   if (affine_argument) {
-    affine = read_affine(argument, unknown);   // a/b símbolo => sub-lote D
+    affine = read_add_affine(argument, unknown);   // a/b símbolo => sub-lote D
     if (!affine) affine = read_affine_folded(argument, unknown);   // [G1]: retry c/ sinal dobrado via expand_all
     if (!affine) return std::nullopt;
     inverse = canon_rat_div(Rational{1}, affine->coefficient);   // a≠0 estrutural
@@ -491,7 +491,7 @@ std::optional<SolutionSet> trig_family_folder(const Expression& difference,
     const Expression shifted = affine->offset.is_null() ? angle : angle - affine->offset;
     generators.push_back({Replacement{unknown, shifted * scale}});
   }
-  return gated_family(difference, value_ref, *param, std::move(generators), stage,
+  return gated_rational_family(difference, value_ref, *param, std::move(generators), stage,
                       k_complete_note, k_branch_note);
 }
 
@@ -618,7 +618,7 @@ std::optional<SolutionSet> trig_harmonic_zeros_folder(const Expression& differen
   // caminho byte-idêntico (drift-zero por construção). O menos-unário NÃO altera a prova acima:
   // tan(θ)=−B/A e a rede (base+πk−b)/a são invariantes sob a↦−a (a≠0 estrutural); a paridade
   // sin(−t)=−sin t / cos(−t)=cos t apenas reposiciona sinais lidos — mesma rede em Q exato.
-  auto affine = read_affine(read->pair.argument, unknown);
+  auto affine = read_add_affine(read->pair.argument, unknown);
   if (!affine) affine = read_affine_folded(read->pair.argument, unknown);   // [HARM-UN] menos-unário não dobrado
   if (!affine) return std::nullopt;                      // a/b símbolo ou não-linear: SLD-07 intacto
   const auto literal = literal_rhs(read->rest);
@@ -677,7 +677,7 @@ struct SymbolicLinear { Expression slope; Expression offset; };
  * @param unknown incógnita
  * @return forma linear simbólica; nullopt quando a incógnita aparece em mais de um termo ou não aparece.
  */
-std::optional<SymbolicLinear> read_symbolic_linear(const Expression& argument,
+std::optional<SymbolicLinear> read_symbolic_add_linear(const Expression& argument,
                                                    const Expression& unknown) {
   std::vector<Expression> parts;
   canon_flatten(argument, identity_of(AlgebraicNodeType::Add), parts);
@@ -828,7 +828,7 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
   const auto literal = literal_rhs(rest);
   const auto rhs = literal ? literal->try_rational() : std::nullopt;
   if (!rhs || !rhs->is_zero()) return std::nullopt;   // c≠0 ou não-decidido em Q: recusa
-  const auto linear = read_symbolic_linear(argument, unknown);
+  const auto linear = read_symbolic_add_linear(argument, unknown);
   if (!linear) return std::nullopt;
   const auto param = fresh_parameter(unknown, *linear);
   if (!param) return std::nullopt;   // binder capturado: ausência honesta, jamais fabricar
@@ -845,7 +845,7 @@ std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
 // Generalizacao do trig_zeros_folder (mesma leitura linear simbolica + condicoes nonzero
 // de zeros_conditions) para alvo v != 0: fn(slope*x+offset) = v. Os angulos-base sao os
 // mesmos de base_angles (arcsin/arccos/arctan + periodo da familia); completude segue a
-// regra DEC-S1=A ja aplicada em gated_family: v racional => Complete, v simbolico =>
+// regra DEC-S1=A ja aplicada em gated_rational_family: v racional => Complete, v simbolico =>
 // BranchLimited (ramo do inverso nao provado). |v| > 1 racional em sin/cos => vazio provado.
 std::optional<Expression> fresh_parameter_avoiding(const Expression& unknown,
                                                    const SymbolicLinear& linear,
@@ -893,7 +893,7 @@ std::optional<SolutionSet> trig_linear_family_folder(const Expression& differenc
               std::optional<Expression>{canon_rat_expr(*value_literal)}, difference,
               "solve/linear_family"))
         return empty;
-  const auto linear = read_symbolic_linear(argument, unknown);
+  const auto linear = read_symbolic_add_linear(argument, unknown);
   if (!linear) return std::nullopt;
   const auto param = fresh_parameter_avoiding(unknown, *linear, extra_params);
   if (!param) return std::nullopt;   // binder capturado: ausencia honesta, jamais fabricar
@@ -933,7 +933,7 @@ std::optional<SolutionSet> trig_linear_family_folder(const Expression& differenc
 // solucao alguma (Complete+vazio provado). Sob COMPLEX (padrao do adaptador) sin/cos sao
 // nao-acotados: os alvos pi*k e pi/2+pi*k ficam TODOS em jogo, e o peeling geral publica
 // a familia de dois parametros via trig_linear_family_folder com BranchLimited (ramo do
-// inverso nao provado — mesma regra DEC-S1=A de gated_family). Nunca se reduz sob Complex
+// inverso nao provado — mesma regra DEC-S1=A de gated_rational_family). Nunca se reduz sob Complex
 // usando a cota real: seria um Complete fabricado.
 std::optional<SolutionSet> trig_nested_zero_folder(const Expression& difference,
                                                    const Expression& unknown,
@@ -953,7 +953,7 @@ std::optional<SolutionSet> trig_nested_zero_folder(const Expression& difference,
     if (inner_kind != FnKind::Sin && inner_kind != FnKind::Cos) continue;
     const Expression inner_argument = ast_arg_at(argument, 0);
     if (!mentions(inner_argument, unknown)) continue;
-    const auto linear = read_symbolic_linear(inner_argument, unknown);
+    const auto linear = read_symbolic_add_linear(inner_argument, unknown);
     if (!linear) continue;   // theta nao-linear: fora (Boundary SLD-07)
     if (domain == SolveDomain::Real) {
       if (outer == FnKind::Cos) {

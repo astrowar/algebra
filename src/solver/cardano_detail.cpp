@@ -157,7 +157,7 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
  * @param expr expressão da forma a + K·√m
  * @return sinal −1, 0 ou 1; nullopt para forma fora do padrão ou radicando negativo.
  */
-std::optional<int> decide_radical_sign(const Expression& expr) {
+std::optional<int> decide_radical_add_sign(const Expression& expr) {
   Rational sum;
   Rational total_k;
   Rational radicand;
@@ -427,7 +427,7 @@ void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitu
 bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
   const auto rational_y = detail::try_rational_entry(y);
   if (!rational_y) {
-    const auto sign = decide_radical_sign(y);
+    const auto sign = decide_radical_add_sign(y);
     if (!sign) return true;
     if (real_only && *sign < 0) return false;
     out.push_back(sqrt(y));

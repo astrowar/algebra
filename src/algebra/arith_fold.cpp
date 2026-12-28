@@ -363,7 +363,7 @@ std::optional<Expression> notable_fn_value(FnKind kind, const Expression& arg) {
  * @param arg Ângulo lido estruturalmente.
  * @return Coeficiente racional c de c·π; nullopt sem átomo pi ou com folha fora do padrão.
  */
-std::optional<Rational> pi_angle(const Expression& arg) {
+std::optional<Rational> pi_mul_angle(const Expression& arg) {
   Rational factor(1);
   bool saw_pi = false;
   std::vector<Expression> parts;
@@ -401,7 +401,7 @@ std::optional<Rational> angle_residue(const Rational& angle, long long period) {
  * @return Valor exato quando o ângulo reduz a uma marca conhecida; nullopt fora das marcas ou polos.
  */
 std::optional<Expression> trig_pi_value(FnKind kind, const Expression& arg) {
-  const auto angle = pi_angle(arg);
+  const auto angle = pi_mul_angle(arg);
   if (!angle) return std::nullopt;
   const auto residue = angle_residue(*angle, kind == FnKind::Tan ? 1 : 2);
   if (!residue) return std::nullopt;                          // expoente gigante: ausência honrada

@@ -316,7 +316,7 @@ std::optional<std::vector<std::pair<long long, Expression>>> term_monomials(
  * @param var variável quadrática
  * @return coeficientes em ordem crescente; nullopt fora da leitura paramétrica quadrática.
  */
-std::optional<std::vector<Expression>> read_param_coeffs(const Expression& expr,
+std::optional<std::vector<Expression>> read_param_add_coeffs(const Expression& expr,
                                                         const Expression& var) {
   std::vector<Expression> terms;
   canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
@@ -515,7 +515,7 @@ std::vector<Expression> bhaskara_pair_from(const BhaskaraParts& parts, const Exp
 
 std::optional<std::vector<Expression>> parametric_quadratic_roots(const Expression& expr,
                                                                  const Expression& var) {
-  const auto coeffs = read_param_coeffs(expr, var);
+  const auto coeffs = read_param_add_coeffs(expr, var);
   if (!coeffs) return std::nullopt;
   const Expression& leading = (*coeffs)[2];
   // Grau exatamente 2 com lider estruturalmente nao-nulo: simbolo livre e tratado como parametro
@@ -708,7 +708,7 @@ std::vector<Expression> casus_roots(DiscCasus casus, const BhaskaraParts& parts,
 
 std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, const Expression& var,
                                                     const Assumptions& assumptions) {
-  const auto coeffs = read_param_coeffs(expr, var);
+  const auto coeffs = read_param_add_coeffs(expr, var);
   if (!coeffs) return std::nullopt;
   const Expression& leading = (*coeffs)[2];
   if (leading.is_null() || is_rational_zero(leading)) return std::nullopt;
@@ -736,7 +736,7 @@ std::optional<CasedQuadratic> cased_quadratic_roots(const Expression& expr, cons
 
 std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
                                                        const Expression& var) {
-  const auto coeffs = read_param_coeffs(expr, var);
+  const auto coeffs = read_param_add_coeffs(expr, var);
   if (!coeffs) return std::nullopt;
   std::vector<Expression> symbols;
   collect_symbol_leaves((*coeffs)[2], symbols);
@@ -756,7 +756,7 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   /* [DESIG-FASE2/REUSE — arbitragem do dono] A extração afim a·v+b agora tem DONO ÚNICO em
    * internal/linear_form.hpp (fusões REUSE/CANON 51ec302: nenhuma segunda verdade aritmética).
    * Este sítio mantém APENAS sua camada semântica: root=(-b)/A + condições nonzero(líder);
-   * comportamento observável IDÊNTICO ao leitor histórico (read_param_coeffs → slots), mesma
+   * comportamento observável IDÊNTICO ao leitor histórico (read_param_add_coeffs → slots), mesma
    * decomposição/montagem/ordem — pinado byte-a-byte pela suíte solver (rotas exp/log/Bhaskara). */
   const auto form = internal::linear_form(expr, var);
   if (!form) return std::nullopt;   // grau≠0/1, material com a variável ou expoente fora: ausência

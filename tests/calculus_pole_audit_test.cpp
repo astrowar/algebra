@@ -592,6 +592,68 @@ void test_dec_fut05_pv_product_two_faces() {
         "[L-DEC-FUT-05 product] tan^2(x^2)*sec(x^2): non-affine argument stays a named refusal");
 }
 
+
+// [L-DEC-FUT-05 residual] Both-lattice products: csc*sec = 1/(sin*cos) has a
+// simple pole on EACH lattice (sin at k*pi, cos at pi/2+k*pi), so the global
+// parity XOR used to call it even and publish Divergent. Per-lattice parity
+// (odd on both) reaches the product machinery: F(u) = log|tan u| (d/du:
+// (1/tan)*sec^2 = 1/(sin*cos)), even in t at both lattices, hence the PV is
+// F(hi)-F(lo). csc*tan reduces to sec (p=0,q=-1) and was likewise blocked
+// only by the global XOR. Differentiation of log|tan x| verifies the
+// antiderivative independently of the PV route.
+void test_dec_fut05_pv_product_both_lattices() {
+  const Expression csc_sec = mul({pow(sin(X()), N(-1)), pow(cos(X()), N(-1))});
+  const IntegrationResult both = definite_pv(csc_sec, rational(1, 2), N(4));
+  check(status_is(both, IntegrationStatus::PrincipalValueOnly) && both.resolved(),
+        "[L-DEC-FUT-05 both] csc*sec on [1/2,4] (poles pi/2 and pi) publishes PrincipalValueOnly");
+  const auto log_abs_tan = [](const Expression& at) {
+    return make_fn(FnKind::Log, {make_fn(FnKind::Abs, {tan(at)})});
+  };
+  check(equivalent(both.value,
+                   make_add({log_abs_tan(N(4)), make_mul({N(-1), log_abs_tan(rational(1, 2))})})),
+        "[L-DEC-FUT-05 both] PV(csc*sec) = log|tan 4| - log|tan(1/2)|");
+  // Independent verification by differentiation of the antiderivative.
+  check(equivalent(differentiate(log_abs_tan(X()), X()),
+                   mul({pow(sin(X()), N(-1)), pow(cos(X()), N(-1))})),
+        "[L-DEC-FUT-05 both] d/dx log|tan x| = csc*sec (primitiva verificada por derivacao)");
+  // Interval hitting only the cos lattice (sin poles at 0, pi outside): same F.
+  const IntegrationResult cos_only = definite_pv(csc_sec, N(1), N(2));
+  check(status_is(cos_only, IntegrationStatus::PrincipalValueOnly) &&
+            equivalent(cos_only.value,
+                       make_add({log_abs_tan(N(2)), make_mul({N(-1), log_abs_tan(N(1))})})),
+        "[L-DEC-FUT-05 both] csc*sec on [1,2] (cos pole only) = log|tan 2| - log|tan 1|");
+  // Endpoint sin pole at 0 is one-sided: Divergent even under PV.
+  check(status_is(definite_pv(csc_sec, N(0), N(4)), IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 both] csc*sec on [0,4]: polo na borda (sin) continua Divergent");
+  // Default channel untouched.
+  check(status_is(definite(csc_sec, rational(1, 2), N(4)), IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 both] csc*sec sem o flag continua PROVEN Divergent");
+  // csc*tan = sec: parity fix unblocks the already-covered single-face form.
+  const IntegrationResult csc_tan = definite_pv(mul({pow(sin(X()), N(-1)), tan(X())}),
+                                                rational(1, 2), N(4));
+  check(status_is(csc_tan, IntegrationStatus::PrincipalValueOnly) && csc_tan.resolved(),
+        "[L-DEC-FUT-05 both] csc*tan on [1/2,4] publishes PrincipalValueOnly (= sec)");
+  const auto sec_body = [](const Expression& at) {
+    return make_mul({make_add({N(1), sin(at)}), pow(cos(at), N(-1))});
+  };
+  check(equivalent(csc_tan.value,
+                   make_add({make_fn(FnKind::Log, {make_fn(FnKind::Abs, {sec_body(N(4))})}),
+                             make_mul({N(-1),
+                                       make_fn(FnKind::Log,
+                                                {make_fn(FnKind::Abs, {sec_body(rational(1, 2))})})})})),
+        "[L-DEC-FUT-05 both] PV(csc*tan) = log|(1+sin 4)/cos 4| - log|(1+sin(1/2))/cos(1/2)|");
+  // Higher both-lattice order, odd on both lattices: csc^3*sec.
+  check(status_is(definite_pv(mul({pow(sin(X()), N(-3)), pow(cos(X()), N(-1))}),
+                              rational(1, 2), N(4)),
+                  IntegrationStatus::PrincipalValueOnly),
+        "[L-DEC-FUT-05 both] csc^3*sec on [1/2,4] (ordens 3 e 1) publishes PrincipalValueOnly");
+  // Even order on the sin lattice only: csc^2*sec on [1/2,4] stays true Divergent.
+  check(status_is(definite_pv(mul({pow(sin(X()), N(-2)), pow(cos(X()), N(-1))}),
+                              rational(1, 2), N(4)),
+                  IntegrationStatus::Divergent),
+        "[L-DEC-FUT-05 both] csc^2*sec on [1/2,4] (ordem par no polo pi) continua Divergent");
+}
+
 }  // namespace
 
 // --- [DEFNAMED] CAUSA nomeada da recusa DEFINIDA -------------------------------------------------
@@ -1395,6 +1457,7 @@ static int symmath_suite_calculus_pole_audit() {
   scenario("dec_fut05_pv_order3_reciprocals_and_refusals",
            test_dec_fut05_pv_order3_reciprocals_and_refusals);
   scenario("dec_fut05_pv_product_two_faces", test_dec_fut05_pv_product_two_faces);
+  scenario("dec_fut05_pv_product_both_lattices", test_dec_fut05_pv_product_both_lattices);
     scenario("defnamed_causas_distintas", test_defnamed_causas_distintas);
     scenario("defnamed_borda_negativa_dobra", test_defnamed_borda_negativa_dobra);
   scenario("diint_intervalo_a_direita_das_raizes_nao_diverge",

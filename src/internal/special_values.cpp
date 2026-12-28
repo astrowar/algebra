@@ -106,7 +106,39 @@ std::optional<Expression> gamma_rational_value(const Rational& arg) {
     if (!coeff) return std::nullopt;
     return make_mul({canon_rat_expr(*coeff), pow(pi(), rational(1, 2))});
   }
-  return std::nullopt;
+  // [C-F20 gammasimp] General rational argument (denominator >= 3, positive or
+  // negative non-integer): shift by integers with gamma(z+1) = z*gamma(z) until
+  // the argument lies in (0, 1], accumulating the exact rational factor. The
+  // base 1 gives 1, the base 1/2 gives sqrt(pi), and any other base in (0, 1)
+  // stays as gamma(base) — so gamma(7/3) = (4/3)*(1/3)*gamma(1/3) = (4/9)*gamma(1/3)
+  // and gamma(-1/3) = -3*gamma(2/3). Poles (integer <= 0) never occur here:
+  // denominator >= 3 keeps the fractional part nonzero under integer shifts.
+  // Budget: at most 20 shifts (same order as the integer/half-integer caps
+  // above, which are preserved verbatim and run first).
+  {
+    Rational base = arg;
+    Rational coeff(1);
+    int shifts = 0;
+    while (base > Rational{1}) {
+      coeff = canon_rat_mul(coeff, canon_rat_sub(base, Rational{1}));
+      base = canon_rat_sub(base, Rational{1});
+      if (++shifts > 20) return std::nullopt;
+    }
+    while (base <= Rational{0}) {
+      const auto step = canon_rat_div(coeff, base);
+      if (!step) return std::nullopt;
+      coeff = *step;
+      base = canon_rat_add(base, Rational{1});
+      if (++shifts > 20) return std::nullopt;
+    }
+    if (shifts == 0) return std::nullopt;  // base already in (0, 1] and not 1/2: stay faithful
+    Expression base_value;
+    if (base == Rational{1}) base_value = number(1);
+    else if (base == Rational(1, 2)) base_value = pow(pi(), rational(1, 2));
+    else base_value = make_fn(FnKind::Gamma, {canon_rat_expr(base)});
+    if (coeff == Rational{1}) return base_value;
+    return make_mul({canon_rat_expr(coeff), base_value});
+  }
 }
 
 /**

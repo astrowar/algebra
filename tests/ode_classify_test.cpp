@@ -261,6 +261,36 @@ void suite_ode_classify_special_families() {
         eq_of(make_add({D2(), make_mul({half_coeff, Y()})}), number(0)), Y(), X());
     check(!half.ok, "[L-QUANTICO] y''+(1-x^2/4)y=0 (nu=1/2): nao classificado como D_nu");
   });
+
+  run([] {
+    // [L-COVERAGE/BESSEL] y'' + (1/x)y' + (1 - nu^2/x^2)y = 0: SpecialODE com
+    // parameter=nu, spec pronto resolve (J_nu/Y_nu com residuo provado).
+    auto bessel_eq = [](const Expression& nu_sq) {
+      const Expression coeff = make_add({number(1),
+                                         make_mul({number(-1), make_mul({nu_sq, make_pow(X(), number(-2))})})});
+      return eq_of(make_add({D2(), make_mul({make_pow(X(), number(-1)), D1()}),
+                             make_mul({coeff, Y()})}),
+                   number(0));
+    };
+    const OdeClassificationResult one = classify_ode_equation(bessel_eq(number(1)), Y(), X());
+    check(one.ok && one.reason == OdeClassificationReason::SpecialODE &&
+              one.spec.kind == OdeClass::SpecialODE && expr_equiv(one.spec.parameter, number(1)) &&
+              one.spec.coeffs.size() == 3u && one.spec.qx.is_null(),
+          "[BESSEL] nu=1: special-ode com parameter=1, qx ausente");
+    check(ode_solve_exact(one.spec).failure == FailureKind::None &&
+              ode_solve_exact(one.spec).residual_verified,
+          "[BESSEL] spec nu=1 resolve em SpecialODE com residuo provado");
+    const Expression nu_sym = symbol("nu");
+    const OdeClassificationResult sym =
+        classify_ode_equation(bessel_eq(make_pow(nu_sym, number(2))), Y(), X());
+    check(sym.ok && expr_equiv(sym.spec.parameter, nu_sym),
+          "[BESSEL] nu simbolico: parameter extraido de nu^2");
+    check(ode_solve_exact(sym.spec).failure == FailureKind::None,
+          "[BESSEL] spec nu simbolico resolve (J_nu/Y_nu)");
+    // 1 - 2/x^2: -scaled = 2 nao e quadrado racional -> recusa preservada.
+    check(!classify_ode_equation(bessel_eq(number(2)), Y(), X()).ok,
+          "[BESSEL] 1-2/x^2 (nu^2 nao-quadrado): nao classificado");
+  });
 }
 
 // -------------------------------------------------- fallback de primeira ordem --

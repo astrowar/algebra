@@ -352,9 +352,12 @@ TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const 
 // exists; for an EVEN order (tan^2, sec^2, the product tan·sec) the even −2-order term survives and
 // the PV genuinely DIVERGES — there `Divergent` remains a TRUE claim and must not be downgraded to a
 // capability refusal.
-// AGGREGATION: orders are summed per lattice family (zeros of cos {pi/2+k*pi} versus zeros of sin/tan
-// {k*pi}); the parity of the TOTAL decides (a product of catalog faces multiplies orders). A fractional
-// order or an undecidable enclosure yields Undecided (fail-closed: the consumer refuses, never asserts).
+// AGGREGATION: orders are summed PER lattice family (zeros of cos {pi/2+k*pi} versus zeros of sin/tan
+// {k*pi}); the parity of each family's TOTAL decides, independently - a pole lies on exactly one lattice
+// and faces singular on the other are regular there, so families are never XOR-ed together (csc*sec is
+// order 1 on each lattice, hence OddOrderPole, not even). Any hitting family with even total order forces
+// EvenOrderPole. A fractional order or an undecidable enclosure yields Undecided (fail-closed: the
+// consumer refuses, never asserts).
 enum class TransPoleParity {
   Clear,          // no lattice point of the mesh intersects the interval (same proof as TransPoleVerdict::Clear)
   OddOrderPole,   // PROVEN pole with ODD total order: the principal value exists mathematically (coverage is a separate matter)

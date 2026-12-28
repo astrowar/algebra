@@ -96,7 +96,7 @@ std::optional<std::vector<Expression>> polynomial_terms(const Expression& f, con
 // em centro ≠ 0 saía matematicamente errada (f'(x0)·x em vez de f'(x0)·(x−x0)); Maclaurin não
 // mudada porque shift_term(x,0) dobra para x puro pela própria camada canônica.
 // --- COLEÇÃO GENUÍNA DE POTÊNCIAS (SER-HANG) ------------------------------------------------
-// Por que existe: derivative_terms diferencia `order` vezes a MESMA árvore. Quando a forma de
+// Por que existe: derivative_rational_terms diferencia `order` vezes a MESMA árvore. Quando a forma de
 // catálogo devolve potências eninhasdas (InvSqrtSigned, ex.: 1/sqrt(1−u²) de arcsin/arccos), cada
 // passo reescreve todos os termos anteriores e o tamanho cresce multiplicativamente (medido:
 // len 9→40→108→375→1374→5378 até k=5, ≈×4/ordem) — isso torna ordem alta inviável, não apenas
@@ -333,7 +333,7 @@ Expression monomial_expr(const Rational& coeff, const std::vector<PowerPair>& po
  * @return Expression produzido pela operação.
  * @note Fora da janela ou acima do teto de pares a expressão ORIGINAL volta sem alteração.
  */
-Expression collect_powers(const Expression& expr, BranchCtx ctx) {
+Expression collect_add_powers(const Expression& expr, BranchCtx ctx) {
   constexpr std::size_t kPairBudget = 512;
   if (!collect_window_ok(expr)) return expr;
   std::vector<Expression> terms;
@@ -470,7 +470,7 @@ bool carries_duplicate_invalid_fn_log(const Expression& e, const Expression& x,
  * @param order número de termos a gerar.
  * @return Termos da série, ou nullopt quando uma avaliação, derivada ou coeficiente falha.
  */
-std::optional<std::vector<Expression>> derivative_terms(const Expression& f, const Expression& x,
+std::optional<std::vector<Expression>> derivative_rational_terms(const Expression& f, const Expression& x,
                                                         const Expression& x0, long long order) {
   // Fn avaliado em constante não-nula (sin(1), cos(1)) é coeficiente exato;
   // x0 = 0 mantém o portão histórico (valores notáveis já dobram p/ racional).
@@ -495,7 +495,7 @@ std::optional<std::vector<Expression>> derivative_terms(const Expression& f, con
     // Coleção de potências entre passos ([SER-HANG]): mantém a árvore derivada em tamanho linear
     // para famílias cuja derivada de catálogo envolverá potências eninhaçadas. Não muda VALOR nenhum —
     // só a representação intermediária; o coeficiente publicado continua sendo f^(k)(x0)/k! exato.
-    derived = collect_powers(derived, make_branch_ctx(x, x0));
+    derived = collect_add_powers(derived, make_branch_ctx(x, x0));
   }
   return terms;
 }
@@ -513,7 +513,7 @@ std::optional<std::vector<Expression>> build_rational_terms(const Expression& f,
                  "caminho rapido de POLINOMIOS: leitura direta pela camada canonica (exato por construcao)");
       return fast;
     }
-  const auto terms = derivative_terms(f, x, x0, order);
+  const auto terms = derivative_rational_terms(f, x, x0, order);
   if (terms)
     TRACE_STEP("series/terms", f, list(*terms),
                "caminho generico: c_k = f^(k)(x0)/k! via derivacao publica; aborta se alguma derivada nao reduzir a racional exato");
@@ -545,7 +545,7 @@ std::optional<std::vector<Rational>> taylor_rational_coeffs(const Expression& f,
     if (derived.is_null()) return std::nullopt;
     // Mesma colecao de potencias ([SER-HANG]): o canal Laurent tambem diferencia a MESMA arvore
     // ordem vezes (denominadores h e numeradores g). O VALOR dos coeficientes racionais nao muda.
-    derived = collect_powers(derived, make_branch_ctx(x, x0));
+    derived = collect_add_powers(derived, make_branch_ctx(x, x0));
   }
   return coeffs;
 }
@@ -670,7 +670,7 @@ SeriesData series(const Expression& expression, const Expression& variable, long
   // [CLUSTER-harm small3 / N-3] Entry-point placement: a constant-literal pair log(-1) - log(-1) is
   // folded away inside the term builders before the per-coefficient gate ever runs (measured: the
   // series returned only the O(x^3) residual). Counting invalid-domain logarithm atoms here places the
-  // refusal before any folding path; the per-coefficient gate inside derivative_terms stays as second
+  // refusal before any folding path; the per-coefficient gate inside derivative_rational_terms stays as second
   // line of defense for derived trees.
   if (carries_duplicate_invalid_fn_log(expression, variable, data.expansion_point)) {
     data.failure = FailureKind::InvalidArgument;
@@ -1400,7 +1400,7 @@ SeriesSumOutcome split_published(const Rational& total, std::vector<Expression> 
  * QUALQUER parte divergente ⇒ RefusedDivergent do todo; qualquer parte não-provada ⇒ AUSÊNCIA do
  * todo; parte fora-da-família contamina o todo (fail-closed consolidado pela própria série).
  */
-std::optional<SeriesSumOutcome> geometric_split(const Expression& folded, const Expression& index,
+std::optional<SeriesSumOutcome> geometric_add_split(const Expression& folded, const Expression& index,
                                                 long long start, const Assumptions& hypotheses) {
   std::vector<Expression> summands;
   canon_flatten(folded, identity_of(AlgebraicNodeType::Add), summands);
@@ -1451,7 +1451,7 @@ SeriesSumOutcome series_sum(const Expression& term, const Expression& index,
   }
   // [DEC-36 A1] split-linearidade: o fold acima já achatou o Add; soma de somandos só publica se
   // CADA parte passa os mesmos gates DEC-32 do termo único (composição pura, zero API nova).
-  if (const auto split = geometric_split(folded, index, *start, hypotheses)) return *split;
+  if (const auto split = geometric_add_split(folded, index, *start, hypotheses)) return *split;
   const auto reading = read_geometric(folded, index);
   if (!reading)
     return named_refusal(SeriesSumStatus::RefusedOutOfFamily, FailureKind::NotSupported);

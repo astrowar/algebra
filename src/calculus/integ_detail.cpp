@@ -2591,29 +2591,126 @@ bool has_catalog_pole_risk(const Expression& integrand) {
 
 // [OAD-104] Same mesh and same exact enclosure as transcendental_pole_verdict; what differs is the reading:
 // proven orders are composed MULTIPLICATIVELY (a product of catalog faces multiplies orders) and the PARITY
-// of the total decides the question a requested principal value raises — odd total: symmetric exclusion
-// cancels the logarithmic term and the PV exists mathematically; even total: the −2-order term survives and
+// of the total decides the question a requested principal value raises - odd total: symmetric exclusion
+// cancels the logarithmic term and the PV exists mathematically; even total: the -2-order term survives and
 // the PV genuinely diverges. Parity accumulates by XOR, so no partial sum can overflow. Any undecided node,
 // fractional exponent or additive composition yields Undecided (fail-closed): the consumer refuses instead
 // of asserting a convergence or a divergence it did not prove.
+// [L-DEC-FUT-05 residual] Parity is PER LATTICE, not global: a pole belongs to exactly one lattice
+// (cos {pi/2+k*pi} or sin/tan {k*pi}), and faces singular on the other lattice are regular and
+// nonzero there, so they do not change the pole order at this point. XOR-ing both lattices together
+// misclassified both-lattice products such as csc*sec / csc*tan (order 1 on each lattice, odd at
+// every pole) as even. A hitting lattice with even total order still forces EvenOrderPole; the
+// verdict is OddOrderPole only when EVERY hitting lattice has odd total order.
+// For a two-face product sharing one argument the parity is read from the NET exponents
+// sin^p*cos^q instead: faces can cancel (tan^2*cot = tan has order 1, not 2+1), so summing
+// face orders per lattice overcounts. Net parity only applies to exactly two Sin/Cos/Tan faces
+// (bare or integer Pow, plus rational scale) on one argument; everything else keeps the
+// per-lattice face-order reading above (which preserves the different-arguments refusal).
+
+// Net-exponent parity for a two-face product sharing one argument: parses exactly
+// two Sin/Cos/Tan faces (bare or integer Pow) plus rational scale factors into
+// sin^p*cos^q, then reads the pole order on each lattice from the net exponent
+// (cos lattice: -q if q<0; sin lattice: -p if p<0). Returns nullopt when the
+// shape does not match (caller keeps the per-lattice face-order reading).
+std::optional<TransPoleParity> net_two_face_parity(const Expression& integrand,
+                                                  const Expression& var,
+                                                  const Rational& lower,
+                                                  const Rational& upper) {
+  if (integrand.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
+  std::vector<Expression> factors;
+  canon_flatten(integrand, identity_of(AlgebraicNodeType::Mul), factors);
+  struct NetFace { long long p = 0; long long q = 0; Expression arg; };
+  std::vector<NetFace> faces;
+  for (const Expression& factor : factors) {
+    if (factor.try_rational()) continue;  // rational scale
+    NetFace face;
+    bool parsed = false;
+    if (factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1) {
+      face.arg = ast_arg_at(factor, 0);
+      switch (factor.fn_kind()) {
+        case FnKind::Sin: face.p = 1; parsed = true; break;
+        case FnKind::Cos: face.q = 1; parsed = true; break;
+        case FnKind::Tan: face.p = 1; face.q = -1; parsed = true; break;
+        default: break;
+      }
+    } else if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
+      const Expression base = ast_arg_at(factor, 0);
+      const auto exponent = ast_arg_at(factor, 1).try_rational();
+      if (base.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(base) == 1 &&
+          exponent && exponent->is_integer() && !exponent->is_zero() &&
+          exponent->numerator().fits_long_long()) {
+        const long long e = exponent->numerator().to_long_long();
+        if (e > 31 || e < -31) return std::nullopt;
+        face.arg = ast_arg_at(base, 0);
+        switch (base.fn_kind()) {
+          case FnKind::Tan: face.p = e; face.q = -e; parsed = true; break;
+          case FnKind::Cos: face.q = e; parsed = true; break;
+          case FnKind::Sin: face.p = e; parsed = true; break;
+          default: break;
+        }
+      }
+    }
+    if (!parsed) return std::nullopt;
+    faces.push_back(face);
+  }
+  if (faces.size() != 2u) return std::nullopt;
+  if (!expr_equal(faces[0].arg, faces[1].arg)) return std::nullopt;
+  const long long p = faces[0].p + faces[1].p;
+  const long long q = faces[0].q + faces[1].q;
+  bool any_hit = false;
+  bool any_even_hit = false;
+  bool saw_unsure = false;
+  if (q < 0) {
+    switch (risk_node_lattice_hit(RiskNode{true, faces[0].arg, -q}, var, lower, upper)) {
+      case LatticeHit::Hit: any_hit = true; if ((-q) % 2 == 0) any_even_hit = true; break;
+      case LatticeHit::Unsure: saw_unsure = true; break;
+      case LatticeHit::Miss: break;
+    }
+  }
+  if (p < 0) {
+    switch (risk_node_lattice_hit(RiskNode{false, faces[0].arg, -p}, var, lower, upper)) {
+      case LatticeHit::Hit: any_hit = true; if ((-p) % 2 == 0) any_even_hit = true; break;
+      case LatticeHit::Unsure: saw_unsure = true; break;
+      case LatticeHit::Miss: break;
+    }
+  }
+  if (saw_unsure) return std::optional<TransPoleParity>{TransPoleParity::Undecided};
+  if (!any_hit) return std::nullopt;
+  return std::optional<TransPoleParity>{any_even_hit ? TransPoleParity::EvenOrderPole
+                                                     : TransPoleParity::OddOrderPole};
+}
+
 TransPoleParity transcendental_pole_parity(const Expression& integrand, const Expression& var,
                                            const Rational& lower, const Rational& upper) {
   RiskMesh mesh;
   const std::size_t collected = collect_risk_mesh(integrand, mesh);
   (void)collected;
   if (mesh.additive_mix) return TransPoleParity::Undecided;   // soma de faces: ordem efetiva nao provavel
+  if (const auto net = net_two_face_parity(integrand, var, lower, upper)) return *net;
   bool saw_undecided = false;
   bool any_pole = false;
-  bool odd_total_parity = false;   // XOR das paridades individuais: impar <=> paridade total impar
+  bool hit_odd_lattice = false;   // lattice {pi/2+k*pi} (cos / positive tan powers)
+  bool hit_even_lattice = false;  // lattice {k*pi} (sin / reciprocal tan)
+  bool odd_odd_lattice = false;   // XOR of individual parities, odd lattice only
+  bool odd_even_lattice = false;  // XOR of individual parities, even lattice only
   for (const RiskNode& risk : mesh.risks) {
     const NodeOrder node = risk_node_order(risk, var, lower, upper);
     if (node.verdict == NodeOrderVerdict::Undecided) { saw_undecided = true; continue; }
     if (node.verdict == NodeOrderVerdict::NoPole) continue;
     any_pole = true;
-    if (node.order % 2 != 0) odd_total_parity = !odd_total_parity;
+    if (risk.odd_lattice) {
+      hit_odd_lattice = true;
+      if (node.order % 2 != 0) odd_odd_lattice = !odd_odd_lattice;
+    } else {
+      hit_even_lattice = true;
+      if (node.order % 2 != 0) odd_even_lattice = !odd_even_lattice;
+    }
   }
   if (!any_pole || saw_undecided) return TransPoleParity::Undecided;
-  return odd_total_parity ? TransPoleParity::OddOrderPole : TransPoleParity::EvenOrderPole;
+  if ((hit_odd_lattice && !odd_odd_lattice) || (hit_even_lattice && !odd_even_lattice))
+    return TransPoleParity::EvenOrderPole;
+  return TransPoleParity::OddOrderPole;
 }
 
 // --- [DEC-FUT-01] Deflacao de raizes racionais para o gate de polos da FTC (ver contrato no header)

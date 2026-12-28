@@ -2621,3 +2621,12 @@ Complemento exato de `449_ndsolve` (que cobre `y'=-2y`, `-y` e sistema
 `y''+y=0` numericos): casos com oraculo EXATO nodo a nodo. `y'=1`,
 `y(0)=0` -> `y=x` (passo RK exato para lado direito constante); `y'=0`,
 `y(0)=3` -> `y≡3`. Verificado em todos os 11 nos. no-gt.
+
+## 487_dsolve_bessel_nu1
+Face Bessel via forma-equacao (detector em `src/solver/ode_classify.cpp`):
+`y'' + (1/x)y' + (1 - 1/x^2)y = 0` -> `BesselJ(1,x)*C1 + BesselY(1,x)*C2`
+com condicao `greater(x,0)`. A familia e provada por residuo zero na
+camada SpecialODE da lib (regra de derivada de Bessel); a face de classe
+`dsolve(bessel, nu[, x[, y]])` monta o mesmo `OdeSpec`. `nu` nao-quadrado
+racional (ex.: `1 - 2/x^2`) segue recusa `coefficient_unsupported_form`.
+Oraculo: forma canonica de Bessel de ordem 1. no-gt.

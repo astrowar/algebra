@@ -394,7 +394,7 @@ std::optional<Expression> row_constant(const Expression& e, const Expression& x)
  * @details ∫(f+g) = ∫f + ∫g: soma achatada, recursão por termo; qualquer termo sem linha → ausência.
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
-std::optional<Expression> row_sum(const Expression& e, const Expression& x, int depth,
+std::optional<Expression> row_add_sum(const Expression& e, const Expression& x, int depth,
                                   const calc_integ::IntegrationTrail& trail, const IntegRun& options) {
   std::vector<Expression> terms;
   canon_flatten(e, identity_of(AlgebraicNodeType::Add), terms);
@@ -2779,7 +2779,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
   switch (e.type().family) {
     case NodeFamily::Algebraic:
       switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
-        case AlgebraicNodeType::Add: return row_sum(e, x, depth, trail, options);
+        case AlgebraicNodeType::Add: return row_add_sum(e, x, depth, trail, options);
         case AlgebraicNodeType::Mul:
           if (const auto common = integrate_common_prefix(e, x, depth, trail, options)) return common;
           return integrate_mul_row(e, x, depth, trail, options);
@@ -2848,7 +2848,7 @@ std::optional<Expression> integrate_node(const Expression& e_in, const Expressio
  * A POLICY aqui é só a decisão de fusão (expoente externo INTEIRO); a leitura da torre vem do
  * dono único poly_canon::canon_tower_read e a varredura post-order do calc_detail.
  */
-std::optional<Expression> tower_self_rule(const Expression& node) {
+std::optional<Expression> tower_self_pow_rule(const Expression& node) {
   if (node.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(node) != 2) return std::nullopt;
   const auto outer = ast_arg_at(node, 1).try_rational();
   if (!outer || !outer->is_integer()) return std::nullopt;
@@ -2899,7 +2899,7 @@ std::optional<Expression> reciprocal_tangent_sugar(const Expression& node) {
  * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
  */
 std::optional<Expression> structural_desugar_rule(const Expression& node) {
-  if (const auto tower = tower_self_rule(node)) return tower;
+  if (const auto tower = tower_self_pow_rule(node)) return tower;
   return reciprocal_tangent_sugar(node);
 }
 
@@ -3634,9 +3634,14 @@ constexpr long long kMaxPvTransOrder = 31;
 // (tan^e -> (e,-e), sec/cos^e -> (0,e), sin^e -> (e,0)), then sin^2 = 1-cos^2 /
 // cos^2 = 1-sin^2 steps lower the exponents until a single-face (sec/csc)
 // recurrence, a sin*cos^q or cos*sin^p closed form, or an entire sin^p/cos^q
-// recurrence applies. Only single-lattice products are handled: p>=0, q<0 with
-// -q odd (cos poles) or p<0, q>=0 with -p odd (sin poles); poles on both lattices
-// (csc*sec) stay outside, as do sums and non-affine arguments. The antiderivative
+// recurrence applies. Single-lattice products: p>=0, q<0 with -q odd (cos poles)
+// or p<0, q>=0 with -p odd (sin poles). Both-lattice products [L-DEC-FUT-05
+// residual]: p<0 and q<0 with BOTH -p and -q odd, via sin^2+cos^2=1 lifting
+// (p,q)->(p+2,q)+(p,q+2) until a mixed or single-face case; the base (-1,-1)
+// is log|tan u| (csc*sec). An even exponent on either lattice is refused here
+// (its pole order is even there; the parity gate decides Divergent vs refusal
+// depending on whether that lattice is hit). Sums and non-affine arguments
+// stay outside. The antiderivative
 // F(u) is odd-in-t at the pole in every step, so F is even in t and the PV is
 // (scale/slope)*(F(hi)-F(lo)) exactly as for a single face.
 std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expression,
@@ -3698,7 +3703,8 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
     return unsupported;
   const bool cos_lattice = p >= 0 && q < 0 && ((-q) % 2 != 0);
   const bool sin_lattice = p < 0 && q >= 0 && ((-p) % 2 != 0);
-  if (!cos_lattice && !sin_lattice) return unsupported;
+  const bool both_lattice = p < 0 && q < 0 && ((-p) % 2 != 0) && ((-q) % 2 != 0);
+  if (!cos_lattice && !sin_lattice && !both_lattice) return unsupported;
   const Expression arg = faces[0].arg;
   const auto dense = solver_detail::univariate_coeffs(arg, var, Assumptions{});
   if (!dense || dense->size() != 2u) return unsupported;
@@ -3707,7 +3713,7 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
   if (slope.is_zero()) return unsupported;
   const Rational arg_lo = canon_rat_add(canon_rat_mul(slope, lower), shift);
   const Rational arg_hi = canon_rat_add(canon_rat_mul(slope, upper), shift);
-  if (sin_lattice && (arg_lo.is_zero() || arg_hi.is_zero()))
+  if ((sin_lattice || both_lattice) && (arg_lo.is_zero() || arg_hi.is_zero()))
     return PvTransOutcome{PvTransOutcome::Kind::EdgePole, Expression()};
   const auto fn_at = [&](FnKind kind, const Rational& at) { return make_fn(kind, {canon_rat_expr(at)}); };
   const auto pow_at = [&](FnKind kind, long long exp, const Rational& at) {
@@ -3783,6 +3789,19 @@ std::optional<PvTransOutcome> pv_transcendental_product(const Expression& expres
       const auto coeff = canon_rat_div(Rational{1}, Rational{pp + 1});
       return coeff ? std::optional<Expression>{scaled_pow(*coeff, pow_at(FnKind::Sin, pp + 1, at))}
                    : std::nullopt;
+    }
+    if (pp < 0 && qq < 0) {
+      // Both-lattice: odd order on each lattice only. Lift by sin^2+cos^2=1:
+      // sin^pp*cos^qq = sin^(pp+2)*cos^qq + sin^pp*cos^(qq+2); each branch
+      // raises one exponent by 2, so recursion reaches the mixed cases or
+      // the (-1,-1) base. Even exponent on either lattice: no PV there.
+      if ((-pp) % 2 == 0 || (-qq) % 2 == 0) return std::nullopt;
+      if (pp == -1 && qq == -1) return log_abs(fn_at(FnKind::Tan, at));
+      const auto first = f_at(pp + 2, qq, at);
+      const auto second = f_at(pp, qq + 2, at);
+      if (!first || !second) return std::nullopt;
+      const Expression combined = fold_exact(make_add({*first, *second}));
+      return combined.is_null() ? std::nullopt : std::optional<Expression>{combined};
     }
     if (pp >= 0 && qq < 0 && pp >= 2) {
       const auto first = f_at(pp - 2, qq, at);

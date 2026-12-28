@@ -237,6 +237,80 @@ void test_denest_radical_dec02() {
         "L-DEC02: cbrt(2+sqrt(2)) intacto (norma 2 não cubo perfeito)");
 }
 
+
+// [C-F20 sqrtdenest] denest_radical wired as a simplify candidate (build_candidates,
+// mirroring powdenest): nested radicals denest only under the exact DEC-02 proof,
+// and accepted as a normalization post-pass (node_count ties, 9 vs 9). Verification
+// is by equivalent() (the denested form is mathematically equal), plus a direct
+// candidate_forms presence pin for the cbrt case (its cost margin is thinner).
+void test_cf20_sqrtdenest_simplify_candidate() {
+  const Assumptions none;
+  const Expression nested_sqrt = sqrt(add({number(5), mul({number(-2), sqrt(number(6))})}));
+  const Expression denested = add({sqrt(number(3)), mul({number(-1), sqrt(number(2))})});
+  check(simplify(nested_sqrt) == denested,
+        "C-F20 sqrtdenest: simplify(sqrt(5-2*sqrt(6))) = sqrt(3)-sqrt(2) via candidata denest_radical");
+  // equivalent() nao prova a identidade de deninhamento (atomos canonicos
+  // distintos); a forma exata acima e a verificacao, como no pin L-DEC02.
+  check(denest_radical(nested_sqrt, none) == denested,
+        "C-F20 sqrtdenest: denest_radical(sqrt(5-2*sqrt(6))) = sqrt(3)-sqrt(2)");
+  check(full_simplify(nested_sqrt) == denested,
+        "C-F20 sqrtdenest: full_simplify deninha sqrt(5-2*sqrt(6))");
+  const Expression nested_plus = sqrt(add({number(8), mul({number(4), sqrt(number(3))})}));
+  check(equivalent(simplify(nested_plus), add({sqrt(number(6)), sqrt(number(2))})),
+        "C-F20 sqrtdenest: simplify(sqrt(8+4*sqrt(3))) equivalent() a sqrt(6)+sqrt(2)");
+  // Sem prova de discriminante quadrado perfeito: fiel.
+  const Expression no_proof = sqrt(add({number(5), mul({number(-1), sqrt(number(6))})}));
+  check(simplify(no_proof) == no_proof,
+        "C-F20 sqrtdenest: simplify(sqrt(5-sqrt(6))) intacto (Delta=19, sem prova)");
+  // cbrt deninhado aparece como candidata (mesmo se a escolha por custo variasse).
+  const Expression cbrt_plus = pow(add({number(2), sqrt(number(5))}), rational(1, 3));
+  bool cbrt_is_candidate = false;
+  for (const Expression& form : candidate_forms(cbrt_plus, none, SimplifyOptions{}))
+    cbrt_is_candidate = cbrt_is_candidate ||
+                        form == add({rational(1, 2), mul({rational(1, 2), sqrt(number(5))})});
+  check(cbrt_is_candidate,
+        "C-F20 sqrtdenest: cbrt(2+sqrt(5)) deninhado aparece em candidate_forms");
+  check(denest_radical(cbrt_plus, none) ==
+            add({rational(1, 2), mul({rational(1, 2), sqrt(number(5))})}),
+        "C-F20 sqrtdenest: denest_radical(cbrt(2+sqrt(5))) = 1/2 + sqrt(5)/2 (forma exata)");
+}
+
+// [C-F20 gammasimp] Recurrence gamma(z+1) = z*gamma(z) to a base interval (0, 1]:
+// integers/half-integers close (Gamma(1/2) = sqrt(pi)); general rationals reduce
+// to a rational factor times gamma of the base in (0, 1), which stays faithful
+// when it is not 1 or 1/2. Pins are by equivalent() against the hand-computed
+// reduction, plus pole/cap preservation.
+void test_cf20_gammasimp_rational() {
+  const Expression sqrt_pi = pow(pi(), rational(1, 2));
+  check(equivalent(simplify(gamma(rational(1, 2))), sqrt_pi),
+        "C-F20 gammasimp: gamma(1/2) = sqrt(pi)");
+  check(equivalent(simplify(gamma(rational(7, 2))), mul({rational(15, 8), sqrt_pi})),
+        "C-F20 gammasimp: gamma(7/2) = (15/8)*sqrt(pi) (5/2 * 3/2 * 1/2 * gamma(1/2))");
+  check(equivalent(simplify(gamma(rational(5, 2))), mul({rational(3, 4), sqrt_pi})),
+        "C-F20 gammasimp: gamma(5/2) = (3/4)*sqrt(pi)");
+  check(equivalent(simplify(gamma(number(5))), number(24)),
+        "C-F20 gammasimp: gamma(5) = 24 (inteiro)");
+  check(equivalent(simplify(gamma(rational(4, 3))), mul({rational(1, 3), gamma(rational(1, 3))})),
+        "C-F20 gammasimp: gamma(4/3) = (1/3)*gamma(1/3) (base em (0,1) fiel)");
+  check(equivalent(simplify(gamma(rational(7, 3))), mul({rational(4, 9), gamma(rational(1, 3))})),
+        "C-F20 gammasimp: gamma(7/3) = (4/9)*gamma(1/3) ((4/3)*(1/3)*gamma(1/3))");
+  check(equivalent(simplify(gamma(rational(5, 4))), mul({rational(1, 4), gamma(rational(1, 4))})),
+        "C-F20 gammasimp: gamma(5/4) = (1/4)*gamma(1/4)");
+  check(equivalent(simplify(gamma(rational(-1, 3))), mul({number(-3), gamma(rational(2, 3))})),
+        "C-F20 gammasimp: gamma(-1/3) = -3*gamma(2/3) (recorrencia para cima, sem polo)");
+  check(equivalent(simplify(gamma(rational(-1, 2))), mul({number(-2), sqrt_pi})),
+        "C-F20 gammasimp: gamma(-1/2) = -2*sqrt(pi)");
+  // Base ja em (0,1) nao 1/2: fiel; polo e teto preservados.
+  check(simplify(gamma(rational(1, 3))) == gamma(rational(1, 3)),
+        "C-F20 gammasimp: gamma(1/3) intacto (base em (0,1), sem fator)");
+  check(simplify(gamma(number(0))) == gamma(number(0)),
+        "C-F20 gammasimp: gamma(0) intacto (polo)");
+  check(simplify(gamma(number(-2))) == gamma(number(-2)),
+        "C-F20 gammasimp: gamma(-2) intacto (polo)");
+  check(simplify(gamma(number(21))) == gamma(number(21)),
+        "C-F20 gammasimp: gamma(21) intacto (teto 20 preservado)");
+}
+
 // [T-08] Pin do documento consolidado docs/simplification_hypotheses.md:
 // cada família gated é exercida COM e SEM a hipótese, na mesma regra —
 // sem hipótese a entrada fica intacta (ausência honesta), nunca uma forma
@@ -1052,6 +1126,8 @@ static int symmath_suite_algebra_trig_structural() {
   scenario("power_e_complex", test_power_e_complex);
   scenario("powdenest_cf16", test_powdenest_cf16);
   scenario("denest_radical_dec02", test_denest_radical_dec02);
+  scenario("cf20_sqrtdenest_simplify", test_cf20_sqrtdenest_simplify_candidate);
+  scenario("cf20_gammasimp", test_cf20_gammasimp_rational);
   scenario("hipoteses_doc_t08", test_simplification_hypotheses_doc_pin);
   scenario("complex_aritmetica_literal", test_complex_aritmetica_literal);
   scenario("complex_potencias_e_simpl", test_complex_potencias_e_simplificacao);

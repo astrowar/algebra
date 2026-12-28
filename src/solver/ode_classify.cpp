@@ -1099,6 +1099,79 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       const auto lead_value = ode_classify_fold(coeff_by_order[2]).try_rational();
       const bool ok_lead = lead_value.has_value() && !lead_value->is_zero();
       const bool ok_middle = middle_zero.has_value() && middle_zero->is_zero();
+      /* BESSEL (canonica): P ≡ 1/x e Q ≡ 1 - nu^2/x^2 (monic). Extrai nu de
+       * (Q-1)*x^2 ≡ -nu^2: quadrado perfeito racional, ou Pow(base,2) com
+       * resto racional -1. O casamento completo Q ≡ 1 - nu^2/x^2 e P*x ≡ 1
+       * e REPROVADO uma vez por canonicalizacao; a publicacao continua
+       * gateada pela prova de residuo em solve_special_ode. nu nao-quadrado
+       * racional (ex.: Q = 1-2/x^2) fica fora: recusa preservada. */
+      if (!ok_middle && ok_lead && !ode_classify_contains_approximation(middle) &&
+          !ode_classify_contains_approximation(coeff_by_order[0])) {
+        const Expression c0_bessel = ode_classify_fold(coeff_by_order[0]);
+        const Expression monic_middle =
+            expand(make_mul({middle, make_pow(coeff_by_order[2], number(-1))}));
+        const auto middle_times_x =
+            full_simplify(make_mul({monic_middle, variable})).try_rational();
+        const Expression monic_c0 =
+            expand(make_mul({c0_bessel, make_pow(coeff_by_order[2], number(-1))}));
+        const Expression scaled_neg_nu_sq = full_simplify(make_mul({
+            full_simplify(make_add({monic_c0, number(-1)})), make_pow(variable, number(2))}));
+        Expression nu_candidate;
+        bool have_candidate = false;
+        if (const auto scaled_rat = scaled_neg_nu_sq.try_rational()) {
+          if (scaled_rat->sign() <= 0) {
+            if (const auto root = solver_detail::exact_sqrt(canon_rat_neg(*scaled_rat))) {
+              nu_candidate = canon_rat_expr(*root);
+              have_candidate = true;
+            }
+          }
+        } else {
+          const std::vector<Expression> factors =
+              ode_classify_collect_mul_factors(scaled_neg_nu_sq);
+          Expression rest_product;
+          bool saw_pow = false;
+          for (const Expression& factor : factors) {
+            if (!saw_pow && factor.type() == identity_of(AlgebraicNodeType::Pow) &&
+                ast_arg_count(factor) == 2) {
+              const auto exp = ast_arg_at(factor, 1).try_rational();
+              if (exp && *exp == Rational(2)) {
+                nu_candidate = ast_arg_at(factor, 0);
+                saw_pow = true;
+                continue;
+              }
+            }
+            rest_product = rest_product.is_null()
+                               ? factor
+                               : expand(make_mul({rest_product, factor}));
+          }
+          if (saw_pow) {
+            const auto rest_rat = rest_product.is_null()
+                                      ? std::optional<Rational>{Rational(1)}
+                                      : rest_product.try_rational();
+            if (rest_rat && *rest_rat == Rational(-1)) have_candidate = true;
+          }
+        }
+        if (have_candidate && middle_times_x && *middle_times_x == Rational(1)) {
+          const Expression target = make_add(
+              {number(1), make_mul({number(-1), make_pow(nu_candidate, number(2)),
+                                    make_pow(variable, number(-2))})});
+          const Expression difference =
+              full_simplify(make_add({monic_c0, make_mul({number(-1), target})}));
+          const auto zero_check = difference.try_rational();
+          if (zero_check && zero_check->is_zero()) {
+            out.ok = true;
+            out.reason = OdeClassificationReason::SpecialODE;
+            out.spec.kind = OdeClass::SpecialODE;
+            out.spec.order = max_order;
+            out.spec.variable = variable;
+            out.spec.parameter = nu_candidate;
+            out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
+            out.spec.qx = ode_classify_nonzero_or_null(
+                ode_classify_negated_free_side(collection.free_part));
+            return;
+          }
+        }
+      }
       if (ok_lead && ok_middle) {
         const Expression c0 = ode_classify_fold(coeff_by_order[0]);
         // Coeficiente monizado P = c0/a (divisão por racional ≠ 0 é exata; o resíduo final é provado

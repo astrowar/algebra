@@ -49,7 +49,7 @@ bool bound_between(const Expression& x, const Assumptions& assumptions) {
  * @param assumptions Hipóteses de positividade.
  * @return Par (multiplicador racional, base) para o logaritmo do fator, ou std::nullopt quando a positividade não está declarada.
  */
-std::optional<std::pair<Rational, Expression>> log_factor(const Expression& factor,
+std::optional<std::pair<Rational, Expression>> log_pow_factor(const Expression& factor,
                                                           const Assumptions& assumptions) {
   // Racional literal positivo é POSITIVO por aritmética exata — não exige hypothesis.
   if (const auto literal = factor.try_rational()) {
@@ -83,7 +83,7 @@ std::optional<Expression> log_decomposition(const Expression& argument,
   std::vector<Expression> terms;
   for (const Expression& factor : factors) {
     if (!canon_budget_spend(budget, 1)) return std::nullopt;
-    const auto part = log_factor(factor, assumptions);
+    const auto part = log_pow_factor(factor, assumptions);
     if (!part) return std::nullopt;
     const Expression term = make_fn(FnKind::Log, {part->second});
     terms.push_back(part->first.is_one() ? term : mul({canon_rat_expr(part->first), term}));
