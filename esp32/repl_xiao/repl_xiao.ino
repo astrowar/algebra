@@ -23,6 +23,11 @@ static void serial_puts(void* user, const char* s) {
 
 static void repl_task(void* arg) {
   (void)arg;
+  /* Demonstracao imediata: integracao de ln(x^2-a^2). NAO no setup() — a
+   * loopTask tem so 8 KB de stack e a recursao estoura (canary). */
+  Serial.println("intg(ln(x^2-a^2),x) =");
+  sm_session_run_line(&g_sess, "intg(ln(x^2-a^2),x)");
+  Serial.println();
   for (;;) {
     Serial.print("> ");
     g_n = 0;
@@ -60,11 +65,6 @@ void setup() {
   io.user = NULL;
   io.puts = serial_puts;
   sm_session_init(&g_sess, &g_eng, io);
-
-  /* Demonstracao imediata: integracao de ln(x^2-a^2). */
-  Serial.println("intg(ln(x^2-a^2),x) =");
-  sm_session_run_line(&g_sess, "intg(ln(x^2-a^2),x)");
-  Serial.println();
 
   xTaskCreate(repl_task, "repl", 65536, NULL, 1, NULL);
 }
