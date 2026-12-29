@@ -53473,3 +53473,58 @@ inline const CorpusFamily kCorpusFamilies[] = {
 
 }  // namespace symmath::testing::net
 
+================================================================================
+RESULTADOS — rodada individual no REPL (sessao pi, 2026-12-29, ctest -R ^nome$)
+================================================================================
+PASS  api_tour                               0.04 s
+PASS  demo_solve_verify                      0.01 s
+PASS  demo_integral_quadrature               0.00 s
+PASS  demo_limit_two_routes                  0.00 s
+PASS  demo_ode_adaptive                      0.05 s
+PASS  alloc_stress                           0.22 s
+PASS  contract_core                          0.05 s
+PASS  support_matrix_generated               0.06 s
+PASS  support_profile_generated              0.06 s
+PASS  math_solver                            0.60 s
+PASS  solver_parametric_cubic                0.01 s
+PASS  sympy_parity                           0.29 s
+PASS  math_algebra                           0.28 s
+PASS  math_algebra_rational_reduce           0.04 s
+PASS  math_algebra_groebner                  0.02 s
+PASS  math_algebra_engine_patterns           0.03 s
+PASS  math_algebra_piecewise_expand          0.00 s
+PASS  math_algebra_inequalities_reduce       0.01 s
+PASS  math_algebra_expand_factor             0.18 s
+PASS  math_algebra_consolidation_characterization 0.00 s
+PASS  math_algebra_refine_literal            0.00 s
+PASS  math_algebra_evaluate_at               0.00 s
+PASS  math_algebra_trig_structural           0.04 s
+PASS  math_linalg                            0.01 s
+PASS  gaps_refusals                          0.05 s
+PASS  engine_guards                          0.00 s
+PASS  public_diagnostics_smoke               0.00 s
+PASS  machine_precision                      0.00 s
+PASS  inequalities                           3.35 s
+PASS  gaussian                               0.07 s
+PASS  math_calculus                          1.70 s
+PASS  physics_example                        0.00 s
+PASS  embedded_min                           0.00 s
+PASS  wolfram_recipes                        0.00 s
+PASS  quartic_oscillator                     0.01 s
+PASS  math_ode_advanced                      0.11 s
+PASS  math_ode_families                      0.29 s
+PASS  math_ode_target_families               0.15 s
+PASS  math_ode_classify                      0.45 s
+PASS  math_ode_adversarial                   0.08 s
+PASS  math_ndsolve_parity                    0.07 s
+PASS  math_quantico                          0.53 s
+PASS  integration_campaign                   0.38 s
+PASS  transformation_stress                  0.03 s
+PASS  integration_frontier                   0.05 s
+PASS  integration_power_affine               0.26 s
+PASS  noint_multidim                         0.92 s
+PASS  math_sturm                             0.01 s
+PASS  pauli_workflow                         0.01 s
+PASS  physics_workflow                       0.04 s
+
+Total: 50/50 PASS (0 falhas)
