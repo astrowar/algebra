@@ -2,53 +2,53 @@ INPUTES NO REPL — comandos dsolve (notacao Wolfram) dos testes de ODE
 Gerado em: 2026-12-29 (sessao pi) — traduzido de tests/*.cpp; so inputs.
 Fallback [verbatim]: padrao fora do tradutor, C++ bruto preservado.
 
-tests/alloc_stress_test.cpp:155  dsolve(2/5*y(x) + D(y(x), {x, 2}), y)
+tests/alloc_stress_test.cpp:155  dsolve(2/5*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:242  dsolve(2*y(x) - 3*D(y(x), x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:242  dsolve(2*y - 3*D(y, x) + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:260  dsolve(2*y(x) - 7/2*D(y(x), x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:260  dsolve(2*y - 7/2*D(y, x) + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:284  dsolve(y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:284  dsolve(y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:300  dsolve(5*y(x) - 2*D(y(x), x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:300  dsolve(5*y - 2*D(y, x) + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:312  dsolve(y(x) - 2*D(y(x), x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:312  dsolve(y - 2*D(y, x) + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:327  dsolve(k^2*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:327  dsolve(k^2*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:341  dsolve(c*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:341  dsolve(c*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:367  dsolve(4*y(x) - 3*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:367  dsolve(4*y - 3*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:379  dsolve(-y(x) + x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:379  dsolve(-y + x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:398  dsolve(D(y(x), x) + 2*y(x) == x^2*Exp[-2*x], y)
+tests/comb_integration_test.cpp:398  dsolve(D(y, x) + 2*y == x^2*exp(-2*x), y)
 
-tests/comb_integration_test.cpp:424  dsolve(D(y(x), x) == -1 + 0*y(x) + 2 / x^2*y(x)^2, y) (particular: x)
+tests/comb_integration_test.cpp:424  dsolve(D(y, x) == -1 + 0*y + 2 / x^2*y^2, y)
 
-tests/comb_integration_test.cpp:446  dsolve(D(y(x), x) == -3 + 1*y(x) + 2*y(x)^2, y) (particular: 1)
+tests/comb_integration_test.cpp:446  dsolve(D(y, x) == -3 + 1*y + 2*y^2, y)
 
-tests/comb_integration_test.cpp:462  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:462  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:487  dsolve(x*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:487  dsolve(x*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:503  dsolve(-1*8*x*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:503  dsolve(-1*8*x*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:540  dsolve(coef*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:540  dsolve(coef*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:568  dsolve(D(y(x), x) == y*1 - 1*y, y)
+tests/comb_integration_test.cpp:568  dsolve(D(y, x) == y*1 - 1*y, y)
 
-tests/comb_integration_test.cpp:586  dsolve(D(y(x), x) == 1*y*1 - 1*y / K, y)
+tests/comb_integration_test.cpp:586  dsolve(D(y, x) == 1*y*1 - 1*y / K, y)
 
-tests/comb_integration_test.cpp:1015  dsolve(2*y(x) - 3*D(y(x), x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:1015  dsolve(2*y - 3*D(y, x) + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:1029  dsolve(k^2*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:1029  dsolve(k^2*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:1042  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:1042  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:1057  dsolve(4*y(x) - 3*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/comb_integration_test.cpp:1057  dsolve(4*y - 3*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/comb_integration_test.cpp:1096  dsolve(?, y)
+tests/comb_integration_test.cpp:1096  dsolve(? == 0, y)
 
 tests/integration_campaign_test.cpp:1444  [verbatim] ode_solve_exact
   OdeSpec spec; spec.kind = OdeClass::DirectIntegrate; spec.order = 1;
@@ -62,11 +62,11 @@ tests/integration_campaign_test.cpp:1451  [verbatim] ode_solve_exact
   const auto r = ode_solve_exact(spec);
   ode_solve_exact(spec)
 
-tests/integration_campaign_test.cpp:1532  dsolve(D(y(x), x) == x^(-1), y)
+tests/integration_campaign_test.cpp:1532  dsolve(D(y, x) == x^(-1), y)
 
-tests/ndsolve_parity_test.cpp:71  dsolve({D(x(x), x) == y(x), D(y(x), x) == -1*x(x), x(0) == 1, y(0) == 0})
+tests/ndsolve_parity_test.cpp:71  dsolve({D(x, x) == y, D(y, x) == -1*x, x(0) == 1, y(0) == 0})
 
-tests/ndsolve_parity_test.cpp:93  dsolve({D(x(x), x) == y(x), D(y(x), x) == -1*x(x), x(0) == 1, y(0) == 0})
+tests/ndsolve_parity_test.cpp:93  dsolve({D(x, x) == y, D(y, x) == -1*x, x(0) == 1, y(0) == 0})
 
 tests/ndsolve_parity_test.cpp:115  [verbatim] n_ode_solve
   n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, options)
@@ -95,13 +95,13 @@ tests/ndsolve_parity_test.cpp:196  [verbatim] n_ode_solve
 tests/ndsolve_parity_test.cpp:198  [verbatim] n_ode_solve
   n_ode_solve(decay_system(), OdeRange{number(0), number(1)}, with_goal)
 
-tests/ndsolve_parity_test.cpp:218  dsolve({D(y(x), x) == y(x), y(0) == 1})
+tests/ndsolve_parity_test.cpp:218  dsolve({D(y, x) == y, y(0) == 1})
 
-tests/ndsolve_parity_test.cpp:225  dsolve({D(y(x), x) == y(x), y(0) == 1})
+tests/ndsolve_parity_test.cpp:225  dsolve({D(y, x) == y, y(0) == 1})
 
-tests/numeric_injection_test.cpp:124  dsolve(?, y)
+tests/numeric_injection_test.cpp:124  dsolve(? == 0, y)
 
-tests/numeric_injection_test.cpp:132  dsolve(?, y)
+tests/numeric_injection_test.cpp:132  dsolve(? == 0, y)
 
 tests/ode_advanced_contract_test.cpp:320  [verbatim] n_ode_solve
   OdeSystem sem_equacoes;
@@ -189,12 +189,12 @@ tests/ode_advanced_contract_test.cpp:359  [verbatim] n_ode_solve
 tests/ode_advanced_contract_test.cpp:389  [verbatim] n_ode_solve
   n_ode_solve(reverso, OdeRange{number(0), number(1)}, forward_unit())
 
-tests/ode_advanced_contract_test.cpp:422  dsolve({D(y(x), x) == y(x), y(0) == 1})
+tests/ode_advanced_contract_test.cpp:422  dsolve({D(y, x) == y, y(0) == 1})
 
 tests/ode_advanced_contract_test.cpp:468  [verbatim] n_ode_solve
   n_ode_solve(scalar_decay(), OdeRange{number(0), number(1)}, forward_unit())
 
-tests/ode_advanced_contract_test.cpp:537  dsolve({D(y(x), x) == y(x)*y(x), y(0) == 1})
+tests/ode_advanced_contract_test.cpp:537  dsolve({D(y, x) == y*y, y(0) == 1})
 
 tests/ode_advanced_contract_test.cpp:615  [verbatim] n_ode_solve
   n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options)
@@ -211,9 +211,9 @@ tests/ode_advanced_contract_test.cpp:711  [verbatim] n_ode_solve
 tests/ode_advanced_contract_test.cpp:774  [verbatim] n_ode_solve
   n_ode_solve(blowup_system(), OdeRange{number(0), number(1)}, options)
 
-tests/ode_advanced_contract_test.cpp:805  dsolve({D(y(x), {x, 2}) == rhs, y(left_anchor) == left_value, y(right_anchor) == right_value})
+tests/ode_advanced_contract_test.cpp:805  dsolve({D(y, x, 2) == rhs, y(left_anchor) == left_value, y(right_anchor) == right_value})
 
-tests/ode_advanced_contract_test.cpp:839  dsolve({D(y(x), {x, 2}) == rhs, y(left_anchor) == left_value, y(right_anchor) == right_value})
+tests/ode_advanced_contract_test.cpp:839  dsolve({D(y, x, 2) == rhs, y(left_anchor) == left_value, y(right_anchor) == right_value})
 
 tests/ode_advanced_contract_test.cpp:880  [verbatim] n_ode_solve_bvp
   n_ode_solve_bvp(system, range, options)
@@ -337,9 +337,9 @@ tests/ode_advanced_contract_test.cpp:1118  [verbatim] n_ode_solve
 tests/ode_advanced_contract_test.cpp:1159  [verbatim] n_ode_solve
   n_ode_solve(decay_minus_one_system(), OdeRange{number(0), number(1)}, options)
 
-tests/ode_advanced_contract_test.cpp:1204  dsolve({D(y(x), x) == 20*y(x), y(0) == 1})
+tests/ode_advanced_contract_test.cpp:1204  dsolve({D(y, x) == 20*y, y(0) == 1})
 
-tests/ode_advanced_contract_test.cpp:1219  dsolve({D(y(x), x) == 20*y(x), y(0) == 1})
+tests/ode_advanced_contract_test.cpp:1219  dsolve({D(y, x) == 20*y, y(0) == 1})
 
 tests/ode_classify_test.cpp:69  [verbatim] ode_solve_exact
   ode_solve_exact(r.spec)
@@ -404,67 +404,67 @@ tests/ode_classify_test.cpp:762  [verbatim] ode_solve_exact
 tests/ode_classify_test.cpp:781  [verbatim] ode_solve_exact
   ode_solve_exact(r3.spec)
 
-tests/ode_families_contract_test.cpp:531  dsolve(D(y(x), x) == x, y)
+tests/ode_families_contract_test.cpp:531  dsolve(D(y, x) == x, y)
 
-tests/ode_families_contract_test.cpp:542  dsolve(D(y(x), x) == x*y, y)
+tests/ode_families_contract_test.cpp:542  dsolve(D(y, x) == x*y, y)
 
-tests/ode_families_contract_test.cpp:553  dsolve(D(y(x), x) + 1*y(x) == x, y)
+tests/ode_families_contract_test.cpp:553  dsolve(D(y, x) + 1*y == x, y)
 
-tests/ode_families_contract_test.cpp:564  dsolve(y(x) + D(y(x), {x, 2}), y)
+tests/ode_families_contract_test.cpp:564  dsolve(y + D(y, x, 2) == 0, y)
 
-tests/ode_families_contract_test.cpp:580  dsolve(2/5*y(x) + D(y(x), {x, 2}), y)
+tests/ode_families_contract_test.cpp:580  dsolve(2/5*y + D(y, x, 2) == 0, y)
 
-tests/ode_families_contract_test.cpp:600  dsolve(2*y(x) + D(y(x), {x, 2}), y)
+tests/ode_families_contract_test.cpp:600  dsolve(2*y + D(y, x, 2) == 0, y)
 
-tests/ode_families_contract_test.cpp:623  dsolve(y(x) + D(y(x), x) + D(y(x), {x, 2}), y)
+tests/ode_families_contract_test.cpp:623  dsolve(y + D(y, x) + D(y, x, 2) == 0, y)
 
-tests/ode_families_contract_test.cpp:650  dsolve(-2*y(x) + D(y(x), {x, 2}), y)
+tests/ode_families_contract_test.cpp:650  dsolve(-2*y + D(y, x, 2) == 0, y)
 
-tests/ode_families_contract_test.cpp:683  dsolve(-y(x) + D(y(x), {x, 3}), y)
+tests/ode_families_contract_test.cpp:683  dsolve(-y + D(y, x, 3) == 0, y)
 
-tests/ode_families_contract_test.cpp:693  dsolve(y(x) + 2*D(y(x), x) + 2*D(y(x), {x, 2}) + D(y(x), {x, 3}), y)
+tests/ode_families_contract_test.cpp:693  dsolve(y + 2*D(y, x) + 2*D(y, x, 2) + D(y, x, 3) == 0, y)
 
-tests/ode_special_degenerate_test.cpp:46  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:46  dsolve(? == 0, y)
 
-tests/ode_special_degenerate_test.cpp:52  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:52  dsolve(? == 0, y)
 
-tests/ode_special_degenerate_test.cpp:58  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:58  dsolve(? == 0, y)
 
-tests/ode_special_degenerate_test.cpp:62  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:62  dsolve(? == 0, y)
 
-tests/ode_special_degenerate_test.cpp:75  dsolve(D(y(x), {x, 2}), y)
+tests/ode_special_degenerate_test.cpp:75  dsolve(D(y, x, 2) == 0, y)
 
-tests/ode_special_degenerate_test.cpp:84  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/ode_special_degenerate_test.cpp:84  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/ode_special_degenerate_test.cpp:94  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/ode_special_degenerate_test.cpp:94  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/ode_special_degenerate_test.cpp:101  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/ode_special_degenerate_test.cpp:101  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/ode_special_degenerate_test.cpp:109  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:109  dsolve(? == 0, y)
 
-tests/ode_special_degenerate_test.cpp:116  dsolve(?, y)
+tests/ode_special_degenerate_test.cpp:116  dsolve(? == 0, y)
 
-tests/ode_target_families_test.cpp:43  dsolve(4*y(x) - 3*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:43  dsolve(4*y - 3*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:69  dsolve(-2*y(x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:69  dsolve(-2*y + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:96  dsolve(y(x) + 3*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:96  dsolve(y + 3*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:117  dsolve(y(x) + x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:117  dsolve(y + x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:141  dsolve(2*y(x) - 2*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:141  dsolve(2*y - 2*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:169  dsolve(2*y(x) - 2*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:169  dsolve(2*y - 2*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:195  dsolve(2*y(x) - 2*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:195  dsolve(2*y - 2*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:220  dsolve(y(x) + 3*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:220  dsolve(y + 3*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:233  dsolve(5*y(x) - x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:233  dsolve(5*y - x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:248  dsolve(5/4*y(x) + x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:248  dsolve(5/4*y + x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:260  dsolve(y(x), y)
+tests/ode_target_families_test.cpp:260  dsolve(y == 0, y)
 
 tests/ode_target_families_test.cpp:266  [verbatim] ode_solve_exact
   OdeSpec irrational;
@@ -473,13 +473,13 @@ tests/ode_target_families_test.cpp:266  [verbatim] ode_solve_exact
   irrational.coeffs = {constant("pi"), number(0), number(1)};
   ode_solve_exact(irrational)
 
-tests/ode_target_families_test.cpp:278  dsolve(2*y(x) - 2*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:278  dsolve(2*y - 2*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:307  dsolve(y(x) - x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:307  dsolve(y - x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:331  dsolve(-6*y(x) + 6*x^1*D(y(x), x) - 3*x^2*D(y(x), {x, 2}) + x^3*D(y(x), {x, 3}), y)
+tests/ode_target_families_test.cpp:331  dsolve(-6*y + 6*x^1*D(y, x) - 3*x^2*D(y, x, 2) + x^3*D(y, x, 3) == 0, y)
 
-tests/ode_target_families_test.cpp:361  dsolve(2*y(x) - 2*x^1*D(y(x), x) + x^2*D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:361  dsolve(2*y - 2*x^1*D(y, x) + x^2*D(y, x, 2) == 0, y)
 
 tests/ode_target_families_test.cpp:389  [verbatim] ode_solve_exact
   OdeSpec spec;
@@ -508,24 +508,24 @@ tests/ode_target_families_test.cpp:438  [verbatim] ode_solve_exact
   const SymbolicOdeResult result = ode_solve_exact(spec);
   ode_solve_exact(spec)
 
-tests/ode_target_families_test.cpp:458  dsolve(D(y(x), x) == 1 + 1*y(x) + 1*y(x)^2, y)
+tests/ode_target_families_test.cpp:458  dsolve(D(y, x) == 1 + 1*y + 1*y^2, y)
 
-tests/ode_target_families_test.cpp:471  dsolve(D(y(x), x) == 1 + 0*y(x) + 1*y(x)^2, y) (particular: 0)
+tests/ode_target_families_test.cpp:471  dsolve(D(y, x) == 1 + 0*y + 1*y^2, y)
 
-tests/ode_target_families_test.cpp:486  dsolve(D(y(x), x) == -1 + 0*y(x) + 2*x^(-2)*y(x)^2, y) (particular: x)
+tests/ode_target_families_test.cpp:486  dsolve(D(y, x) == -1 + 0*y + 2*x^(-2)*y^2, y)
 
-tests/ode_target_families_test.cpp:502  dsolve(D(y(x), x) == ? + ?*y(x) + ?*y(x)^2, y) (particular: x)
+tests/ode_target_families_test.cpp:502  dsolve(D(y, x) == ? + ?*y + ?*y^2, y)
 
-tests/ode_target_families_test.cpp:520  dsolve(D(y(x), x) == 1 + 0*y(x) + ?*y(x)^2, y) (particular: x)
+tests/ode_target_families_test.cpp:520  dsolve(D(y, x) == 1 + 0*y + ?*y^2, y)
 
-tests/ode_target_families_test.cpp:534  dsolve(D(y(x), x) == y^2 + 1, y)
+tests/ode_target_families_test.cpp:534  dsolve(D(y, x) == y^2 + 1, y)
 
 tests/ode_target_families_test.cpp:552  [verbatim] ode_solve_exact
   OdeSpec spec;
   spec.kind = OdeClass::Autonomous;
   ode_solve_exact(spec)
 
-tests/ode_target_families_test.cpp:562  dsolve(D(y(x), x) == Sin[y], y)
+tests/ode_target_families_test.cpp:562  dsolve(D(y, x) == sin(y), y)
 
 tests/ode_target_families_test.cpp:582  [verbatim] ode_solve_exact
   OdeSpec spec;
@@ -533,19 +533,19 @@ tests/ode_target_families_test.cpp:582  [verbatim] ode_solve_exact
   const SymbolicOdeResult result = ode_solve_exact(spec);
   ode_solve_exact(spec)
 
-tests/ode_target_families_test.cpp:615  dsolve(D(y(x), x) + -1 / x*y(x) == x, y)
+tests/ode_target_families_test.cpp:615  dsolve(D(y, x) + -1 / x*y == x, y)
 
-tests/ode_target_families_test.cpp:634  dsolve(D(y(x), x) + 1*y(x) == x, y)
+tests/ode_target_families_test.cpp:634  dsolve(D(y, x) + 1*y == x, y)
 
-tests/ode_target_families_test.cpp:645  dsolve(y(x) + D(y(x), {x, 2}), y)
+tests/ode_target_families_test.cpp:645  dsolve(y + D(y, x, 2) == 0, y)
 
-tests/ode_target_families_test.cpp:660  dsolve(D(y(x), x) + f(x)*y(x) == 1, y)
+tests/ode_target_families_test.cpp:660  dsolve(D(y, x) + f*y == 1, y)
 
-tests/ode_target_families_test.cpp:672  dsolve(D(y(x), x) == f(x), y)
+tests/ode_target_families_test.cpp:672  dsolve(D(y, x) == f, y)
 
-tests/ode_target_families_test.cpp:683  dsolve(D(y(x), x) == f(x)*y, y)
+tests/ode_target_families_test.cpp:683  dsolve(D(y, x) == f*y, y)
 
-tests/proof_origin_test.cpp:112  dsolve(-y(x) + D(y(x), {x, 2}), y)
+tests/proof_origin_test.cpp:112  dsolve(-y + D(y, x, 2) == 0, y)
 
 tests/quantico_1d_test.cpp:48  [verbatim] ode_solve_exact
   OdeSpec spec;
@@ -601,21 +601,21 @@ tests/quantico_1d_test.cpp:133  [verbatim] ode_solve_exact
   const SymbolicOdeResult r = ode_solve_exact(spec);
   ode_solve_exact(spec)
 
-tests/quantico_1d_test.cpp:156  dsolve(-1*S*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:156  dsolve(-1*S*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:179  dsolve(-1*x*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:179  dsolve(-1*x*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:198  dsolve(x*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:198  dsolve(x*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:236  dsolve(y(x) + x + x*D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:236  dsolve(y + x + x*D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:262  dsolve(?, y)
+tests/quantico_1d_test.cpp:262  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:286  dsolve(?, y)
+tests/quantico_1d_test.cpp:286  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:300  dsolve(?, y)
+tests/quantico_1d_test.cpp:300  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:312  dsolve(?, y)
+tests/quantico_1d_test.cpp:312  dsolve(? == 0, y)
 
 tests/quantico_1d_test.cpp:332  [verbatim] ode_solve_exact
   OdeSpec spec;
@@ -633,9 +633,9 @@ tests/quantico_1d_test.cpp:368  [verbatim] ode_solve_exact
   const SymbolicOdeResult r = ode_solve_exact(spec);
   ode_solve_exact(spec)
 
-tests/quantico_1d_test.cpp:394  dsolve(neg_k*x*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:394  dsolve(neg_k*x*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:418  dsolve(D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:418  dsolve(D(y, x, 2) == 0, y)
 
 tests/quantico_1d_test.cpp:423  [verbatim] ode_solve_exact
   OdeSpec spec;
@@ -647,47 +647,47 @@ tests/quantico_1d_test.cpp:423  [verbatim] ode_solve_exact
   spec.coeffs = {make_mul({K(), number(0)}), number(0), number(1)};
   ode_solve_exact(spec)
 
-tests/quantico_1d_test.cpp:434  dsolve(x*x + a*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:434  dsolve(x*x + a*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:541  dsolve(?, y)
+tests/quantico_1d_test.cpp:541  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:560  dsolve(?, y)
+tests/quantico_1d_test.cpp:560  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:593  dsolve(?, y)
+tests/quantico_1d_test.cpp:593  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:596  dsolve(?, y)
+tests/quantico_1d_test.cpp:596  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:603  dsolve(?, y)
+tests/quantico_1d_test.cpp:603  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:622  dsolve(?, y)
+tests/quantico_1d_test.cpp:622  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:652  dsolve(?, y)
+tests/quantico_1d_test.cpp:652  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:663  dsolve(?, y)
+tests/quantico_1d_test.cpp:663  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:803  dsolve(?, y)
+tests/quantico_1d_test.cpp:803  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:844  dsolve(?, y)
+tests/quantico_1d_test.cpp:844  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:881  dsolve(?, y)
+tests/quantico_1d_test.cpp:881  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:918  dsolve(?, y)
+tests/quantico_1d_test.cpp:918  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:947  dsolve(?, y)
+tests/quantico_1d_test.cpp:947  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:1040  dsolve(a - 1*x^2*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:1040  dsolve(a - 1*x^2*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:1059  dsolve(a - 1*x^2*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:1059  dsolve(a - 1*x^2*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:1064  dsolve(a - 1*x^2*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:1064  dsolve(a - 1*x^2*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:1065  dsolve(a - 1*x^2*y(x) + D(y(x), {x, 2}), y)
+tests/quantico_1d_test.cpp:1065  dsolve(a - 1*x^2*y + D(y, x, 2) == 0, y)
 
-tests/quantico_1d_test.cpp:1086  dsolve(?, y)
+tests/quantico_1d_test.cpp:1086  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:1164  dsolve(?, y)
+tests/quantico_1d_test.cpp:1164  dsolve(? == 0, y)
 
-tests/quantico_1d_test.cpp:1195  dsolve(?, y)
+tests/quantico_1d_test.cpp:1195  dsolve(? == 0, y)
 
 tests/solver_canon_nonzero_test.cpp:159  [verbatim] ode_solve_exact
   OdeSpec radical;
