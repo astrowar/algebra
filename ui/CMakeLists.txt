@@ -258,7 +258,7 @@ if(SMU_BUILD_ADAPTER)
     endif()
     if(_smu_objcopy)
       add_custom_command(TARGET smu_adapter POST_BUILD
-                         COMMAND ${_smu_objcopy} --remove-section=.rsrc -O binary "$<TARGET_FILE:smu_adapter>"
+                         COMMAND ${_smu_objcopy} -O binary "$<TARGET_FILE:smu_adapter>"
                                  "$<TARGET_FILE_DIR:smu_adapter>/smu_adapter.bin"
                          COMMENT "gerando smu_adapter.bin (firmware do repl util)")
     endif()
