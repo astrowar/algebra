@@ -35,6 +35,12 @@ SECTIONS
     KEEP(*(.fini_array))
     KEEP(*(.ctors))
     KEEP(*(.dtors))
+    /* Preenche o segmento IROM ate a proxima fronteira de 64 KB: o
+     * bootloader mapeia o flash por paginas de 64 KB (mmu_hal_map_region
+     * exige endereco/tamanho alinhados) e aborta em imagens cujo IROM
+     * nao preenche uma pagina inteira. Padding real (PROGBITS) vira
+     * dado do segmento, nao um split. */
+    . = ALIGN(0x10000);
   } > flash_seg
 
   /* Gap de 64 KB: o esptool recusa segmentos de flash no mesmo bloco de
