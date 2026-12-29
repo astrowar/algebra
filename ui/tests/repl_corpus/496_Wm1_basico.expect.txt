@@ -1,0 +1,3 @@
+Wm1(-0.5)[exato] Wm1(-1/2)
+Wm1(-1/e)[exato] -1
+Wm1(0)[exato] Wm1(0)

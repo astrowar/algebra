@@ -1,0 +1,3 @@
+csc(x)
+csc(pi/2)
+csc(0)

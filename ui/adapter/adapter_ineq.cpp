@@ -23,7 +23,7 @@ bool solve_inequality_core(const Expression& relation_node, const Expression& va
   if (result.failure != FailureKind::None) {
     /* O impl da lib sempre nomeia um literal sob recusa; o fallback é
      * defensivo e inalcançável (nunca publica recusa sem token). */
-    *refusal = result.reason != nullptr ? result.reason : "inequality_solve_refused";
+    *refusal = result.reason != FailureDetail::None ? failure_detail_name(result.reason) : "inequality_solve_refused";
     return false;
   }
   out_sol->pieces = std::move(result.pieces);

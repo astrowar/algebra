@@ -1,0 +1,3 @@
+collect(x^2+x+1,x)
+collect(2*x+3*x^2,x)
+collect(sin(x)+cos(x),x)

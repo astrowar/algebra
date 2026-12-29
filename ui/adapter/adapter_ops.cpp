@@ -849,9 +849,9 @@ static sm_status emit_frontier_report(const FrontierReport& rep, sm_result* out)
   out->exact = true;
   if (rep.failed()) {
     sm_status fs = map_failure(rep.failure);
-    if (rep.reason != nullptr) {
-      copy_capped(std::string(rep.reason), out->qualifier, sizeof(out->qualifier),
-                  NULL_BOOL());
+    if (rep.reason != FailureDetail::None) {
+      copy_capped(std::string(failure_detail_name(rep.reason)), out->qualifier,
+                  sizeof(out->qualifier), NULL_BOOL());
     }
     return fs; /* .expression sob recusa ecoa a ENTRADA: jamais e resultado */
   }
@@ -1264,7 +1264,7 @@ sm_status op_find_root(const char* const* argv, int argc, sm_result* out) {
     r = find_root_bracketed(f, var, *lo, *hi);
   const sm_status fs = map_failure(r.failure);
   if (fs != SYM_OP_OK) {
-    deq_refuse_qualifier(r.reason != nullptr ? r.reason : failure_kind_name(r.failure), out);
+    deq_refuse_qualifier(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure), out);
     return fs;
   }
   if (r.point.empty()) {
@@ -1772,7 +1772,7 @@ sm_status op_reduce(const char* const* argv, int argc, sm_result* out) {
     if (all_inequalities) {
       const InequalityReductionResult sys = reduce_inequality_system(eqs, unk[0]);
       if (sys.failure != FailureKind::None) {
-        copy_capped(sys.reason != nullptr ? sys.reason : "inequality_solve_refused",
+        copy_capped(sys.reason != FailureDetail::None ? failure_detail_name(sys.reason) : "inequality_solve_refused",
                     out->qualifier, sizeof(out->qualifier), NULL_BOOL());
         return SYM_OP_NOT_SUPPORTED;
       }
@@ -2160,8 +2160,9 @@ sm_status op_map(const char* const* argv, int argc, sm_result* out) {
 
     ExprFunction f = [kind](const Expression& e) { return make_fn(kind, {e}); };
     if (!try_map_list(f, seq, results, report)) {
-      if (report.reason != NULL) {
-        copy_capped(report.reason, out->qualifier, sizeof(out->qualifier), NULL_BOOL());
+      if (report.reason != FailureDetail::None) {
+        copy_capped(std::string(failure_detail_name(report.reason)), out->qualifier,
+                    sizeof(out->qualifier), NULL_BOOL());
       }
       return map_failure(report.failure);
     }

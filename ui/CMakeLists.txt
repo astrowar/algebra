@@ -187,6 +187,13 @@ if(SMU_BUILD_ADAPTER)
     adapter/adapter_ops.cpp
     adapter/adapter_patterns.cpp)  # [PATTERNS-REPL] parser de padrões em texto + matchq/match/cases/replace
   target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
+  # enum->texto vive em symmath_localize (decisao do dono: fora do nucleo);
+  # o adaptador e camada de UI e o consome. Arquivo ao lado de SYMMATH_LIB.
+  get_filename_component(_smu_localize_lib "${SYMMATH_LIB}" DIRECTORY)
+  set(SMU_LOCALIZE_LIB "")
+  if(EXISTS "${_smu_localize_lib}/libsymmath_localize.a")
+    set(SMU_LOCALIZE_LIB "${_smu_localize_lib}/libsymmath_localize.a")
+  endif()
   set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
   # Exception-free em todo perfil: o adaptador compila contra headers SYMMATH_NO_EXCEPTIONS
   # (lib pré-compilada não propaga as flags PUBLIC do alvo symmath).
@@ -199,7 +206,7 @@ if(SMU_BUILD_ADAPTER)
   add_executable(smu_adapter
     adapter/adapter_main.c)
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
-  target_link_libraries(smu_adapter PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
+  target_link_libraries(smu_adapter PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
   if(NOT SMU_GIT_REV STREQUAL "")
     target_compile_definitions(sym_ui_core PUBLIC SMU_REV="${SMU_GIT_REV}")
   endif()
@@ -241,7 +248,7 @@ if(SMU_BUILD_ADAPTER)
   function(smu_adapter_test name source)
     add_executable(${name} ${source})
     target_include_directories(${name} PRIVATE ${SYMMATH_INCLUDE} ${ARGN})
-    target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SYMMATH_LIB})
+    target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
     set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
     add_test(NAME ${name} COMMAND ${name})
   endfunction()

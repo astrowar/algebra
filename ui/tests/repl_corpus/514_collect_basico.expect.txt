@@ -1,0 +1,3 @@
+collect(x^2+x+1,x)[exato] x^2 + x + 1
+collect(2*x+3*x^2,x)[exato] 3 * x^2 + 2 * x
+collect(sin(x)+cos(x),x)[exato] cos(x) + sin(x)

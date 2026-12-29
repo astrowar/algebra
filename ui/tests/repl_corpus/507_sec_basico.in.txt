@@ -1,0 +1,3 @@
+sec(x)
+sec(0)
+sec(pi/3)

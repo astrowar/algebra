@@ -1,0 +1,3 @@
+denominator(6/4)
+denominator(3)
+denominator(-5/2)

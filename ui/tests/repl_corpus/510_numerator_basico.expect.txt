@@ -1,0 +1,3 @@
+numerator(6/4)[exato] 3
+numerator(3)[exato] 3
+numerator(-5/2)[exato] -5

@@ -1,0 +1,3 @@
+binomial(5,2)[exato] 10
+binomial(10,3)[exato] 120
+binomial(4,0)[exato] 1

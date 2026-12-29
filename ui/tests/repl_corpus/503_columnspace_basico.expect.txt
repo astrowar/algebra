@@ -1,0 +1,3 @@
+columnspace([[1,2],[3,4]])[exato] list(list(1,3),list(2,4))
+columnspace([[1,2],[2,4]])[exato] list(list(1,2))
+columnspace([[1,0],[0,1]])[exato] list(list(1,0),list(0,1))

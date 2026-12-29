@@ -496,10 +496,10 @@ bool declared_hypothesized_diff(const Expression& e, const Expression& variable,
   if (!any_declared || order < 1) return false; /* sem declarado: caminho atual intacto */
   Expression cur = e;
   for (long long i = 0; i < order; i++) {
-    const char* r = nullptr;
+    FailureDetail r = FailureDetail::None;
     Expression step = differentiate_with_reason(cur, variable, hyps, &r);
     if (step.is_null()) {
-      if (reason != nullptr) *reason = r;
+      if (reason != nullptr && r != FailureDetail::None) *reason = failure_detail_name(r);
       return false;
     }
     cur = full_simplify(step);
@@ -1367,17 +1367,14 @@ bool fix_resolve_expressions(const std::vector<Expression>& args, FixConstantsRe
 
 const char* fix_refusal_literal(const FixConstantsResult& result) {
   if (result.failure != FailureKind::None) {
-    if (result.reason != nullptr) {
-      if (std::string(result.reason) == "nonlinear_constant") return "fix_nonlinear_constant";
-      if (std::string(result.reason) == "zero_pow_zero") return "fix_zero_pow_zero";
-      if (std::string(result.reason) == "derivative_absent") return "fix_derivative_absent";
-      if (std::string(result.reason) == "evaluation_absent") return "fix_evaluation_absent";
-      if (std::string(result.reason) == "non_rational_coefficient") return "fix_non_rational_coefficient";
-      if (std::string(result.reason) == "condition_contains_constant")
-        return "fix_condition_contains_constant";
-      if (std::string(result.reason) == "condition_undecided") return "fix_condition_undecided";
-      if (std::string(result.reason) == "substitution_absent") return "fix_substitution_absent";
-    }
+    if (result.reason == FailureDetail::NonlinearConstant) return "fix_nonlinear_constant";
+    if (result.reason == FailureDetail::ZeroPowZero) return "fix_zero_pow_zero";
+    if (result.reason == FailureDetail::DerivativeAbsent) return "fix_derivative_absent";
+    if (result.reason == FailureDetail::EvaluationAbsent) return "fix_evaluation_absent";
+    if (result.reason == FailureDetail::NonRationalCoefficient) return "fix_non_rational_coefficient";
+    if (result.reason == FailureDetail::ConditionContainsConstant) return "fix_condition_contains_constant";
+    if (result.reason == FailureDetail::ConditionUndecided) return "fix_condition_undecided";
+    if (result.reason == FailureDetail::SubstitutionAbsent) return "fix_substitution_absent";
     switch (result.failure) {
       case FailureKind::InvalidArgument: return "fix_invalid_argument";
       case FailureKind::NotSupported: return "fix_not_supported";

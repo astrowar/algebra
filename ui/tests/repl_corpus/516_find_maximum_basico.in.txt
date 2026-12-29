@@ -1,0 +1,3 @@
+find_maximum(-x^2+4,x)
+find_maximum(-2*x^2+8*x,x)
+find_maximum(x^2,x)

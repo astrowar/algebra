@@ -456,10 +456,10 @@ static bool op_diff(const std::string& name, const sm_parse_ctx& pc,
         Expression r = args[0];
         long long step;
         for (step = 0; step < order; step++) {
-          const char* r2 = nullptr;
+          FailureDetail r2 = FailureDetail::None;
           Expression next = differentiate_with_reason(r, args[1], Assumptions{}, &r2);
           if (next.is_null()) {
-            if (r2 != nullptr) return conv_refuse(r2);
+            if (r2 != FailureDetail::None) return conv_refuse(failure_detail_name(r2));
             return conv_refuse("differentiate_absent");
           }
           r = next;
@@ -861,7 +861,7 @@ static bool op_simplify(const std::string& name, const sm_parse_ctx& pc,
                           : (name == "together") ? together_report(args[0])
                                                  : cancel_report(args[0]);
     if (rep.failed()) {
-      return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+      return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     }
     if (rep.expression.is_null()) return conv_refuse("frontier_absent");
     *out = rep.expression;
@@ -875,7 +875,7 @@ static bool op_apart(const std::string& name, const sm_parse_ctx& pc,
     FrontierReport rep = args.size() == 2u ? apart_report(args[0], args[1])
                                            : apart_report(args[0]);
     if (rep.failed()) {
-      return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+      return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     }
     if (rep.expression.is_null()) return conv_refuse("frontier_absent");
     *out = rep.expression;
@@ -909,7 +909,7 @@ static bool op_full_simplify(const std::string& name, const sm_parse_ctx& pc,
     FrontierReport rep = (name == "full_simplify") ? full_simplify_report(args[0])
                           : (name == "expand_all") ? expand_all_report(args[0])
                                                    : trig_factor_report(args[0]);
-    if (rep.failed()) return conv_refuse(rep.reason != nullptr ? rep.reason : "frontier_refused");
+    if (rep.failed()) return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : "frontier_refused");
     if (rep.expression.is_null()) return conv_refuse("frontier_absent");
     *out = rep.expression;
     return true;
@@ -1098,7 +1098,7 @@ static bool op_find_root(const std::string& name, const sm_parse_ctx& pc,
                                           args[1], *lo, *hi);
     const sm_status fs = map_failure(r.failure);
     if (fs != SYM_OP_OK)
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     if (r.point.empty()) return conv_refuse("find_root_no_witness");
     *out = complex_point_expr(r.point[0]);
     return true;
@@ -1247,7 +1247,7 @@ static bool op_angle_cos(const std::string& name, const sm_parse_ctx& pc,
     const Vector v(v_items.begin(), v_items.end());
     const AngleCosResult r = symmath::angle_cos(u, v);
     if (r.failure != FailureKind::None) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     *out = r.cos_theta;
     return true;
@@ -1269,7 +1269,7 @@ static bool op_project_onto(const std::string& name, const sm_parse_ctx& pc,
     const Vector axis(axis_items.begin(), axis_items.end());
     const ProjectionResult r = symmath::project_onto(v, axis);
     if (r.failure != FailureKind::None) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     if (!r.conditions.is_null()) {
       /* pivô não-decidido: a condição vive na API da lib; publicar valor aqui seria palpite mudo */
@@ -1535,7 +1535,7 @@ static bool op_parity(const std::string& name, const sm_parse_ctx& pc,
       /* nem Even/Odd PROVADOS: o átomo publicado é 'unknown' (Neither fica reservado na lib);
        * falha estruturada, se houver, vira recusa com motivo nomeado. */
       if (rep.failure != FailureKind::None) {
-        return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+        return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : failure_kind_name(rep.failure));
       }
       *out = symbol(parity_name(rep.kind));
       return true;
@@ -1555,7 +1555,7 @@ static bool op_classify_continuity_at(const std::string& name, const sm_parse_ct
         classify_continuity_at(restore_declared_for_solve(args[0], std::vector<Expression>{args[1]}),
                                args[1], args[2]);
     if (rep.failure != FailureKind::None) {
-      return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+      return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : failure_kind_name(rep.failure));
     }
     *out = symbol(continuity_class_name(rep.kind));
     return true;
@@ -1986,7 +1986,7 @@ static bool op_grad(const std::string& name, const sm_parse_ctx& pc,
     const GradientResult r = symmath::gradient(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.complete()) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     std::vector<Expression> comps;
     comps.reserve(r.components.size());
@@ -2009,7 +2009,7 @@ static bool op_jac(const std::string& name, const sm_parse_ctx& pc,
     const JacobianResult r = symmath::jacobian(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.complete()) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     /* matriz-aninhada com componentes dobrados (fold por elemento — BUG-DAS-02) */
     std::vector<Expression> rows_out;
@@ -2037,7 +2037,7 @@ static bool op_hess(const std::string& name, const sm_parse_ctx& pc,
     const HessianResult r = symmath::hessian(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (r.failure != FailureKind::None) { /* componente bloqueado: recusa tipada da lib */
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     /* Schwarz VISÍVEL (pin Ex 6.7): a certeza viaja COMO DADO na publicação — list(H, átomo).
      * reported_unverified NÃO é recusa (FailureKind::None: parada legítima, precedente
@@ -2067,7 +2067,7 @@ static bool op_divergence(const std::string& name, const sm_parse_ctx& pc,
     const VectorFieldOutcome r = symmath::divergence(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.ok()) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     /* div publica ESCALAR (lista-de-1 na lib, convenção do header): a face REPL desembrulha —
      * GT Wolfram Div[{yz,xz+2y,xy},{x,y,z}]=2 sai como '2' (molde N2.4). */
@@ -2087,7 +2087,7 @@ static bool op_curl(const std::string& name, const sm_parse_ctx& pc,
     const VectorFieldOutcome r = symmath::curl(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), vars);
     if (!r.ok()) {
-      return conv_refuse(r.reason != nullptr ? r.reason : failure_kind_name(r.failure));
+      return conv_refuse(r.reason != FailureDetail::None ? failure_detail_name(r.reason) : failure_kind_name(r.failure));
     }
     std::vector<Expression> comps;
     comps.reserve(r.value.size());
@@ -2143,7 +2143,7 @@ static bool op_classify_critical_point(const std::string& name, const sm_parse_c
     const CriticalPointReport rep = symmath::classify_critical_point(
         restore_declared_for_solve(args[0], diff_var_variables(vars)), point, vars);
     if (rep.failure != FailureKind::None) {
-      return conv_refuse(rep.reason != nullptr ? rep.reason : failure_kind_name(rep.failure));
+      return conv_refuse(rep.reason != FailureDetail::None ? failure_detail_name(rep.reason) : failure_kind_name(rep.failure));
     }
     /* Veredito = átomo canônico da lib (critical_point_class_name: strict_min/strict_max/saddle/
      * degenerate/not_a_critical_point/unverified). f(p) avaliável acompanha como valor quando há:

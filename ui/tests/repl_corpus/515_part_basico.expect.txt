@@ -1,0 +1,3 @@
+part([10,20,30],2)[exato] 20
+part([10,20,30],1)[exato] 10
+part([[1,2],[3,4]],1,2)recusado: entrada invalida para esta operacao <part_arity>

@@ -1,0 +1,3 @@
+numerator(6/4)
+numerator(3)
+numerator(-5/2)

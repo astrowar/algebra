@@ -24,6 +24,6 @@ bool groebner_solve_system(const std::vector<Expression>& equations,
     out_set->refusal = SolveRefusal::None;
     return true;
   }
-  if (result.reason != nullptr) *refusal = result.reason;
+  if (result.reason != FailureDetail::None) *refusal = failure_detail_name(result.reason);
   return false;
 }

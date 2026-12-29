@@ -1,0 +1,3 @@
+sec(x)[exato] cos(x)^(-1)
+sec(0)[exato] cos(0)^(-1)
+sec(pi/3)[exato] cos(pi * 3^(-1))^(-1)

@@ -1,0 +1,3 @@
+denominator(6/4)[exato] 2
+denominator(3)[exato] 1
+denominator(-5/2)[exato] 2

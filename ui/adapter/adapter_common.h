@@ -18,6 +18,7 @@
 
 #include "sym/parser.h"
 #include "sym/util.h"
+#include "symmath/localize/names.hpp"  // enum->texto (FailureDetail, recusas): camada UI
 
 #include "symmath/algebra/complex.hpp"     /* [AUDIT-a11] complex_conjugate/complex_abs (faces conj/abs_c) */
 #include "symmath/algebra/expand.hpp"
