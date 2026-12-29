@@ -1,0 +1,904 @@
+Internal ctest changing into directory: /home/astro/dev/algebra/ui/build
+Test project /home/astro/dev/algebra/ui/build
+        Start 296: repl_corpus_398_wf_autovalores
+        Start 242: repl_corpus_349_nint_pi_borda_lista
+        Start 190: repl_corpus_257_n_integrate_borda_pi_digitizada
+        Start 375: repl_corpus_471_recurrence_discriminante_irracional
+        Start 341: repl_corpus_439_op_especiais
+        Start 345: repl_corpus_442_raizes_cubica_trig
+        Start 340: repl_corpus_438_cadeias_mutacao_op
+        Start 389: repl_corpus_484_logistic
+        Start 251: repl_corpus_357_storm_cubica_root_recusa
+        Start   8: test_fuzz
+        Start 421: repl_corpus_71_roots_real_irracional
+        Start 344: repl_corpus_441_calc_especiais
+  1/449 Test #421: repl_corpus_71_roots_real_irracional .........................   Passed    0.05 sec
+        Start 239: repl_corpus_346_nint_multidim_borda_negativa
+  2/449 Test #344: repl_corpus_441_calc_especiais ...............................   Passed    0.06 sec
+        Start 368: repl_corpus_464_roots_multiplicidade_zero
+  3/449 Test #239: repl_corpus_346_nint_multidim_borda_negativa .................   Passed    0.03 sec
+        Start  50: repl_corpus_114_dsolve_airy_param_neg
+  4/449 Test   #8: test_fuzz ....................................................   Passed    0.09 sec
+        Start 392: repl_corpus_487_dsolve_bessel_nu1
+  5/449 Test #251: repl_corpus_357_storm_cubica_root_recusa .....................   Passed    0.09 sec
+        Start 412: repl_corpus_62_dsolve_cauchy_euler
+  6/449 Test #368: repl_corpus_464_roots_multiplicidade_zero ....................   Passed    0.04 sec
+        Start  22: test_regressions_c45
+  7/449 Test #389: repl_corpus_484_logistic .....................................   Passed    0.10 sec
+        Start  35: repl_corpus_100_dsolve_hermite_n3
+  8/449 Test  #35: repl_corpus_100_dsolve_hermite_n3 ............................   Passed    0.01 sec
+        Start 125: repl_corpus_189_dsolve_preexpansao_variantes
+  9/449 Test  #50: repl_corpus_114_dsolve_airy_param_neg ........................   Passed    0.04 sec
+        Start 416: repl_corpus_66_riccati_hint_particular
+ 10/449 Test #412: repl_corpus_62_dsolve_cauchy_euler ...........................   Passed    0.04 sec
+        Start  61: repl_corpus_124_roots_reticulado_completo
+ 11/449 Test #392: repl_corpus_487_dsolve_bessel_nu1 ............................   Passed    0.04 sec
+        Start 339: repl_corpus_437_eval_propagacao_fn_especiais
+ 12/449 Test #345: repl_corpus_442_raizes_cubica_trig ...........................   Passed    0.13 sec
+        Start 331: repl_corpus_42_dsolve_bernoulli_classe
+ 13/449 Test #125: repl_corpus_189_dsolve_preexpansao_variantes .................   Passed    0.03 sec
+        Start 449: repl_corpus_99_dsolve_hermite_n2
+ 14/449 Test #416: repl_corpus_66_riccati_hint_particular .......................   Passed    0.03 sec
+        Start 442: repl_corpus_92_dsolve_param_qve
+ 15/449 Test  #61: repl_corpus_124_roots_reticulado_completo ....................   Passed    0.02 sec
+        Start 346: repl_corpus_443_solve_auto_formas_fechadas
+ 16/449 Test #449: repl_corpus_99_dsolve_hermite_n2 .............................   Passed    0.01 sec
+        Start 288: repl_corpus_390_wf_integral_gaussiana
+ 17/449 Test #331: repl_corpus_42_dsolve_bernoulli_classe .......................   Passed    0.03 sec
+        Start 448: repl_corpus_98_dsolve_hermite_n1
+ 18/449 Test #339: repl_corpus_437_eval_propagacao_fn_especiais .................   Passed    0.04 sec
+        Start 283: repl_corpus_386_wf_oscilador_harmonico
+ 19/449 Test #448: repl_corpus_98_dsolve_hermite_n1 .............................   Passed    0.01 sec
+        Start 388: repl_corpus_483_ode_series
+ 20/449 Test #288: repl_corpus_390_wf_integral_gaussiana ........................   Passed    0.02 sec
+        Start 444: repl_corpus_94_dsolve_param_afim
+ 21/449 Test #346: repl_corpus_443_solve_auto_formas_fechadas ...................   Passed    0.02 sec
+        Start 127: repl_corpus_190_dsolve_convergencia_expansao
+ 22/449 Test #442: repl_corpus_92_dsolve_param_qve ..............................   Passed    0.03 sec
+        Start 427: repl_corpus_77_nintegrate_seno_quadrado
+ 23/449 Test #283: repl_corpus_386_wf_oscilador_harmonico .......................   Passed    0.01 sec
+        Start 113: repl_corpus_171_recurrence_periodo_omega
+ 24/449 Test #388: repl_corpus_483_ode_series ...................................   Passed    0.02 sec
+        Start 298: repl_corpus_39_dsolve_linear_classe
+ 25/449 Test #427: repl_corpus_77_nintegrate_seno_quadrado ......................   Passed    0.02 sec
+        Start 376: repl_corpus_472_dsolve_ivp
+ 26/449 Test #444: repl_corpus_94_dsolve_param_afim .............................   Passed    0.02 sec
+        Start 207: repl_corpus_311_hess_mista_negativa_ex67
+ 27/449 Test #127: repl_corpus_190_dsolve_convergencia_expansao .................   Passed    0.02 sec
+        Start 398: repl_corpus_492_fix_posthoc
+ 28/449 Test #113: repl_corpus_171_recurrence_periodo_omega .....................   Passed    0.02 sec
+        Start  36: repl_corpus_101_dsolve_param_dependente_x
+ 29/449 Test #340: repl_corpus_438_cadeias_mutacao_op ...........................   Passed    0.21 sec
+        Start 447: repl_corpus_97_dsolve_hermite_n0
+ 30/449 Test #376: repl_corpus_472_dsolve_ivp ...................................   Passed    0.01 sec
+        Start 440: repl_corpus_90_numera_island_aninhada
+ 31/449 Test #298: repl_corpus_39_dsolve_linear_classe ..........................   Passed    0.02 sec
+        Start  48: repl_corpus_112_dsolve_airy_param_k
+ 32/449 Test #398: repl_corpus_492_fix_posthoc ..................................   Passed    0.01 sec
+        Start 252: repl_corpus_358_dsolve_sqrt2_residuo
+ 33/449 Test #207: repl_corpus_311_hess_mista_negativa_ex67 .....................   Passed    0.02 sec
+        Start 294: repl_corpus_396_wf_pendulo_limites
+ 34/449 Test #447: repl_corpus_97_dsolve_hermite_n0 .............................   Passed    0.01 sec
+        Start 443: repl_corpus_93_dsolve_param_sen_k
+ 35/449 Test  #36: repl_corpus_101_dsolve_param_dependente_x ....................   Passed    0.02 sec
+        Start 292: repl_corpus_394_wf_mola_massa_parametrica
+ 36/449 Test #440: repl_corpus_90_numera_island_aninhada ........................   Passed    0.01 sec
+        Start 371: repl_corpus_468_solve_monomio_parametrico
+ 37/449 Test  #48: repl_corpus_112_dsolve_airy_param_k ..........................   Passed    0.02 sec
+        Start 441: repl_corpus_91_dsolve_param_k2
+ 38/449 Test #294: repl_corpus_396_wf_pendulo_limites ...........................   Passed    0.01 sec
+        Start 276: repl_corpus_37_dsolve_freq_irracional
+ 39/449 Test #252: repl_corpus_358_dsolve_sqrt2_residuo .........................   Passed    0.02 sec
+        Start 254: repl_corpus_35_dsolve_oscilatorio
+ 40/449 Test #292: repl_corpus_394_wf_mola_massa_parametrica ....................   Passed    0.01 sec
+        Start 377: repl_corpus_473_dsolve_constcoef_degenerado
+ 41/449 Test #443: repl_corpus_93_dsolve_param_sen_k ............................   Passed    0.01 sec
+        Start 291: repl_corpus_393_wf_projetil_encadeado
+ 42/449 Test #441: repl_corpus_91_dsolve_param_k2 ...............................   Passed    0.01 sec
+        Start  81: repl_corpus_142_dsolve_autonomo_auto_recusa
+ 43/449 Test #254: repl_corpus_35_dsolve_oscilatorio ............................   Passed    0.01 sec
+        Start 265: repl_corpus_36_dsolve_hiperbolico
+ 44/449 Test #371: repl_corpus_468_solve_monomio_parametrico ....................   Passed    0.02 sec
+ 45/449 Test #377: repl_corpus_473_dsolve_constcoef_degenerado ..................   Passed    0.01 sec
+        Start 342: repl_corpus_43_dsolve_homog_implicita
+        Start 295: repl_corpus_397_wf_circuito_nodal
+ 46/449 Test #276: repl_corpus_37_dsolve_freq_irracional ........................   Passed    0.01 sec
+        Start 189: repl_corpus_256_solve_nonlinear_system_rota_expressao
+ 47/449 Test #265: repl_corpus_36_dsolve_hiperbolico ............................   Passed    0.01 sec
+        Start  77: repl_corpus_139_dsolve_euler_distintas
+ 48/449 Test #291: repl_corpus_393_wf_projetil_encadeado ........................   Passed    0.01 sec
+        Start 446: repl_corpus_96_dsolve_airy_arg_neg
+ 49/449 Test  #22: test_regressions_c45 .........................................   Passed    0.15 sec
+        Start 348: repl_corpus_445_reduce_desigualdades
+ 50/449 Test  #81: repl_corpus_142_dsolve_autonomo_auto_recusa ..................   Passed    0.01 sec
+        Start 297: repl_corpus_399_wf_gram_schmidt
+ 51/449 Test #295: repl_corpus_397_wf_circuito_nodal ............................   Passed    0.01 sec
+        Start 120: repl_corpus_184_dsolve_coef_variavel_recusa
+ 52/449 Test #341: repl_corpus_439_op_especiais .................................   Passed    0.26 sec
+        Start 224: repl_corpus_332_pin_sprint0_solve_sistema_nl
+ 53/449 Test #189: repl_corpus_256_solve_nonlinear_system_rota_expressao ........   Passed    0.01 sec
+        Start 188: repl_corpus_255_solve_nonlinear_system_recusa_nomeada
+ 54/449 Test #342: repl_corpus_43_dsolve_homog_implicita ........................   Passed    0.02 sec
+        Start 305: repl_corpus_406_dsolve_exp_zero_fold
+ 55/449 Test  #77: repl_corpus_139_dsolve_euler_distintas .......................   Passed    0.01 sec
+        Start 118: repl_corpus_182_dsolve_coef_simbolico_k
+ 56/449 Test #446: repl_corpus_96_dsolve_airy_arg_neg ...........................   Passed    0.01 sec
+        Start 320: repl_corpus_41_dsolve_exata_classe
+ 57/449 Test #348: repl_corpus_445_reduce_desigualdades .........................   Passed    0.01 sec
+        Start 110: repl_corpus_169_recurrence_ex_6_9
+ 58/449 Test #297: repl_corpus_399_wf_gram_schmidt ..............................   Passed    0.01 sec
+        Start 347: repl_corpus_444_solve_trig_coeficiente
+ 59/449 Test #120: repl_corpus_184_dsolve_coef_variavel_recusa ..................   Passed    0.01 sec
+        Start 286: repl_corpus_389_wf_lagrange_parametrizacao
+ 60/449 Test #305: repl_corpus_406_dsolve_exp_zero_fold .........................   Passed    0.01 sec
+        Start 352: repl_corpus_449_ndsolve
+ 61/449 Test #224: repl_corpus_332_pin_sprint0_solve_sistema_nl .................   Passed    0.01 sec
+        Start  79: repl_corpus_140_dsolve_euler_raiz_dupla
+ 62/449 Test #188: repl_corpus_255_solve_nonlinear_system_recusa_nomeada ........   Passed    0.01 sec
+        Start 293: repl_corpus_395_wf_circuito_rc_parametrico
+ 63/449 Test #118: repl_corpus_182_dsolve_coef_simbolico_k ......................   Passed    0.01 sec
+        Start  93: repl_corpus_153_plot_floor
+ 64/449 Test #320: repl_corpus_41_dsolve_exata_classe ...........................   Passed    0.01 sec
+ 65/449 Test #110: repl_corpus_169_recurrence_ex_6_9 ............................   Passed    0.01 sec
+        Start  92: repl_corpus_152_plot_abs
+        Start  90: repl_corpus_150_plot_parabola
+ 66/449 Test #286: repl_corpus_389_wf_lagrange_parametrizacao ...................   Passed    0.01 sec
+        Start 445: repl_corpus_95_dsolve_airy
+ 67/449 Test #293: repl_corpus_395_wf_circuito_rc_parametrico ...................   Passed    0.01 sec
+        Start  91: repl_corpus_151_plot_polo
+ 68/449 Test #352: repl_corpus_449_ndsolve ......................................   Passed    0.01 sec
+ 69/449 Test  #79: repl_corpus_140_dsolve_euler_raiz_dupla ......................   Passed    0.01 sec
+        Start 384: repl_corpus_47_assume_positiva_arctan
+        Start 338: repl_corpus_436_improprias_cap3
+ 70/449 Test  #93: repl_corpus_153_plot_floor ...................................   Passed    0.01 sec
+        Start 156: repl_corpus_224_solve_ineq_via_expressao_e_binding
+ 71/449 Test  #92: repl_corpus_152_plot_abs .....................................   Passed    0.01 sec
+        Start  14: adapter_c_mode
+ 72/449 Test  #90: repl_corpus_150_plot_parabola ................................   Passed    0.01 sec
+        Start 284: repl_corpus_387_wf_circuito_rc
+ 73/449 Test #445: repl_corpus_95_dsolve_airy ...................................   Passed    0.01 sec
+        Start 249: repl_corpus_355_storm_mult_par_nao_cruza
+ 74/449 Test  #91: repl_corpus_151_plot_polo ....................................   Passed    0.01 sec
+        Start 243: repl_corpus_34_dsolve_exponencial
+ 75/449 Test #384: repl_corpus_47_assume_positiva_arctan ........................   Passed    0.01 sec
+        Start 422: repl_corpus_72_find_root_bissecao
+ 76/449 Test #338: repl_corpus_436_improprias_cap3 ..............................   Passed    0.01 sec
+        Start 369: repl_corpus_465_find_root_sem_troca_de_sinal
+ 77/449 Test #156: repl_corpus_224_solve_ineq_via_expressao_e_binding ...........   Passed    0.01 sec
+        Start 303: repl_corpus_404_solve_groebner_tres_vars
+ 78/449 Test #284: repl_corpus_387_wf_circuito_rc ...............................   Passed    0.01 sec
+        Start 418: repl_corpus_68_riccati_hint_nao_provado
+ 79/449 Test #347: repl_corpus_444_solve_trig_coeficiente .......................   Passed    0.03 sec
+        Start 117: repl_corpus_181_dsolve_coef_variantes_posicao
+ 80/449 Test #249: repl_corpus_355_storm_mult_par_nao_cruza .....................   Passed    0.01 sec
+        Start 124: repl_corpus_188_dsolve_coef_simbolico_gatilho
+ 81/449 Test #243: repl_corpus_34_dsolve_exponencial ............................   Passed    0.01 sec
+        Start 299: repl_corpus_400_wf_equilibrio_estrutura
+ 82/449 Test #422: repl_corpus_72_find_root_bissecao ............................   Passed    0.01 sec
+        Start 393: repl_corpus_488_dsolve_parabolic_cylindrical
+ 83/449 Test #369: repl_corpus_465_find_root_sem_troca_de_sinal .................   Passed    0.01 sec
+ 84/449 Test #418: repl_corpus_68_riccati_hint_nao_provado ......................   Passed    0.01 sec
+        Start 112: repl_corpus_170_recurrence_hanoi_forcante
+        Start 121: repl_corpus_185_dsolve_direct_lider_racional
+ 85/449 Test #303: repl_corpus_404_solve_groebner_tres_vars .....................   Passed    0.01 sec
+        Start 149: repl_corpus_218_solve_ineq_cubica_tres_raizes
+ 86/449 Test #117: repl_corpus_181_dsolve_coef_variantes_posicao ................   Passed    0.01 sec
+        Start 330: repl_corpus_429_series_ordem30_e_residuo
+ 87/449 Test  #14: adapter_c_mode ...............................................   Passed    0.02 sec
+        Start 134: repl_corpus_197_separador_multi_comando
+ 88/449 Test #124: repl_corpus_188_dsolve_coef_simbolico_gatilho ................   Passed    0.01 sec
+ 89/449 Test #299: repl_corpus_400_wf_equilibrio_estrutura ......................   Passed    0.01 sec
+        Start 226: repl_corpus_334_pin_sprint0_relacao_gt0_canal
+        Start 387: repl_corpus_482_roots_system
+ 90/449 Test #393: repl_corpus_488_dsolve_parabolic_cylindrical .................   Passed    0.01 sec
+        Start 438: repl_corpus_88_alg_aninhados
+ 91/449 Test #112: repl_corpus_170_recurrence_hanoi_forcante ....................   Passed    0.01 sec
+        Start 259: repl_corpus_364_buraco_continuidade_humildade
+ 92/449 Test #121: repl_corpus_185_dsolve_direct_lider_racional .................   Passed    0.01 sec
+        Start 138: repl_corpus_200_D_f2_leibniz_completo
+ 93/449 Test #149: repl_corpus_218_solve_ineq_cubica_tres_raizes ................   Passed    0.01 sec
+        Start 289: repl_corpus_391_wf_descida_gradiente
+ 94/449 Test #330: repl_corpus_429_series_ordem30_e_residuo .....................   Passed    0.01 sec
+        Start 159: repl_corpus_227_solve_ineq_racional_recusa
+ 95/449 Test #134: repl_corpus_197_separador_multi_comando ......................   Passed    0.01 sec
+        Start 158: repl_corpus_226_solve_ineq_raiz_irracional_recusa
+ 96/449 Test #226: repl_corpus_334_pin_sprint0_relacao_gt0_canal ................   Passed    0.01 sec
+        Start  47: repl_corpus_111_numv_compostas_pi_fechadas
+ 97/449 Test #387: repl_corpus_482_roots_system .................................   Passed    0.01 sec
+        Start 116: repl_corpus_180_dsolve_coef_dentro_D
+ 98/449 Test #438: repl_corpus_88_alg_aninhados .................................   Passed    0.01 sec
+        Start 152: repl_corpus_220_solve_ineq_variavel_nos_dois_lados
+ 99/449 Test #259: repl_corpus_364_buraco_continuidade_humildade ................   Passed    0.01 sec
+        Start 268: repl_corpus_372_taylor_aninhado_simplify
+100/449 Test #138: repl_corpus_200_D_f2_leibniz_completo ........................   Passed    0.01 sec
+        Start  54: repl_corpus_118_dsolve_coef_zero_variants
+101/449 Test #289: repl_corpus_391_wf_descida_gradiente .........................   Passed    0.01 sec
+        Start  55: repl_corpus_119_numv_pi_tripla_aninhada
+102/449 Test #159: repl_corpus_227_solve_ineq_racional_recusa ...................   Passed    0.01 sec
+        Start 136: repl_corpus_199_D_cadeia_declarada
+103/449 Test #158: repl_corpus_226_solve_ineq_raiz_irracional_recusa ............   Passed    0.01 sec
+        Start 357: repl_corpus_453_binding_D_avaliado_em_intg
+104/449 Test  #47: repl_corpus_111_numv_compostas_pi_fechadas ...................   Passed    0.01 sec
+        Start 105: repl_corpus_164_analyze_rational_buraco_polo_11_13
+105/449 Test #116: repl_corpus_180_dsolve_coef_dentro_D .........................   Passed    0.01 sec
+        Start 391: repl_corpus_486_ndsolve_exato
+106/449 Test #152: repl_corpus_220_solve_ineq_variavel_nos_dois_lados ...........   Passed    0.01 sec
+        Start 335: repl_corpus_433_somas_digamma
+107/449 Test #268: repl_corpus_372_taylor_aninhado_simplify .....................   Passed    0.01 sec
+        Start 135: repl_corpus_198_D_declared_formal_expansion
+108/449 Test  #54: repl_corpus_118_dsolve_coef_zero_variants ....................   Passed    0.01 sec
+        Start 309: repl_corpus_40_dsolve_separavel
+109/449 Test  #55: repl_corpus_119_numv_pi_tripla_aninhada ......................   Passed    0.01 sec
+        Start 372: repl_corpus_469_lim_log_exp_zero
+110/449 Test #136: repl_corpus_199_D_cadeia_declarada ...........................   Passed    0.01 sec
+        Start 132: repl_corpus_195_dsolve_escopo_local
+111/449 Test #357: repl_corpus_453_binding_D_avaliado_em_intg ...................   Passed    0.01 sec
+        Start 150: repl_corpus_219_solve_ineq_lider_negativo
+112/449 Test #105: repl_corpus_164_analyze_rational_buraco_polo_11_13 ...........   Passed    0.01 sec
+113/449 Test #391: repl_corpus_486_ndsolve_exato ................................   Passed    0.01 sec
+        Start 435: repl_corpus_85_solval_binding_composicao
+        Start 290: repl_corpus_392_wf_area_volume_revolucao
+114/449 Test #335: repl_corpus_433_somas_digamma ................................   Passed    0.01 sec
+        Start 187: repl_corpus_254_alias_sqrt_definicional
+115/449 Test #135: repl_corpus_198_D_declared_formal_expansion ..................   Passed    0.01 sec
+        Start 260: repl_corpus_365_obliqua_cruzada_ex11_19
+116/449 Test #309: repl_corpus_40_dsolve_separavel ..............................   Passed    0.01 sec
+        Start 287: repl_corpus_38_dsolve_direct_classe
+117/449 Test #372: repl_corpus_469_lim_log_exp_zero .............................   Passed    0.01 sec
+118/449 Test #132: repl_corpus_195_dsolve_escopo_local ..........................   Passed    0.01 sec
+        Start 430: repl_corpus_80_solve_nested_intg_ftc
+        Start 141: repl_corpus_210_solve_ineq_quadratica_lt
+119/449 Test #150: repl_corpus_219_solve_ineq_lider_negativo ....................   Passed    0.01 sec
+        Start 378: repl_corpus_474_abs_complexo
+120/449 Test #435: repl_corpus_85_solval_binding_composicao .....................   Passed    0.01 sec
+        Start 143: repl_corpus_212_solve_ineq_quadratica_le
+121/449 Test #290: repl_corpus_392_wf_area_volume_revolucao .....................   Passed    0.01 sec
+        Start 386: repl_corpus_481_groebner
+122/449 Test #187: repl_corpus_254_alias_sqrt_definicional ......................   Passed    0.01 sec
+        Start 245: repl_corpus_351_pin_spec_numeric_alias
+123/449 Test #260: repl_corpus_365_obliqua_cruzada_ex11_19 ......................   Passed    0.01 sec
+124/449 Test #287: repl_corpus_38_dsolve_direct_classe ..........................   Passed    0.01 sec
+        Start 247: repl_corpus_353_pin_spec_precision_session
+        Start 106: repl_corpus_165_analyze_rational_obliqua_11_22
+125/449 Test #430: repl_corpus_80_solve_nested_intg_ftc .........................   Passed    0.01 sec
+126/449 Test #141: repl_corpus_210_solve_ineq_quadratica_lt .....................   Passed    0.01 sec
+        Start 139: repl_corpus_209_solve_ineq_quadratica_gt
+        Start 142: repl_corpus_211_solve_ineq_quadratica_ge
+127/449 Test #378: repl_corpus_474_abs_complexo .................................   Passed    0.01 sec
+128/449 Test #143: repl_corpus_212_solve_ineq_quadratica_le .....................   Passed    0.01 sec
+        Start 322: repl_corpus_421_expand_simplify_family
+        Start 304: repl_corpus_405_solve_groebner_rota_expressao
+129/449 Test #386: repl_corpus_481_groebner .....................................   Passed    0.01 sec
+        Start 229: repl_corpus_337_intg_rangeslista_tripla_aninhada
+130/449 Test #245: repl_corpus_351_pin_spec_numeric_alias .......................   Passed    0.01 sec
+        Start 281: repl_corpus_384_dsolve_designador_decl_first
+131/449 Test #247: repl_corpus_353_pin_spec_precision_session ...................   Passed    0.01 sec
+132/449 Test #106: repl_corpus_165_analyze_rational_obliqua_11_22 ...............   Passed    0.01 sec
+        Start 359: repl_corpus_455_sum_funcao_declarada_nao_constante
+        Start 380: repl_corpus_476_numv_pi_30
+133/449 Test #139: repl_corpus_209_solve_ineq_quadratica_gt .....................   Passed    0.01 sec
+        Start 381: repl_corpus_477_roots_complexo
+134/449 Test #142: repl_corpus_211_solve_ineq_quadratica_ge .....................   Passed    0.01 sec
+135/449 Test #322: repl_corpus_421_expand_simplify_family .......................   Passed    0.01 sec
+        Start 394: repl_corpus_489_r02_assume_spec_dois_termos
+        Start 419: repl_corpus_69_numv_pi_e_recusa
+136/449 Test #304: repl_corpus_405_solve_groebner_rota_expressao ................   Passed    0.01 sec
+137/449 Test #229: repl_corpus_337_intg_rangeslista_tripla_aninhada .............   Passed    0.01 sec
+        Start 349: repl_corpus_446_eigen_charpoly
+        Start 133: repl_corpus_196_D_zero_silencioso_blindagem
+138/449 Test #281: repl_corpus_384_dsolve_designador_decl_first .................   Passed    0.01 sec
+139/449 Test #359: repl_corpus_455_sum_funcao_declarada_nao_constante ...........   Passed    0.01 sec
+        Start  49: repl_corpus_113_dsolve_airy_degenerate_k0
+        Start 145: repl_corpus_214_solve_ineq_linear_fracionario
+140/449 Test #380: repl_corpus_476_numv_pi_30 ...................................   Passed    0.01 sec
+        Start  23: test_universal_expr
+141/449 Test #381: repl_corpus_477_roots_complexo ...............................   Passed    0.01 sec
+        Start 300: repl_corpus_401_solve_groebner_v04
+142/449 Test #394: repl_corpus_489_r02_assume_spec_dois_termos ..................   Passed    0.01 sec
+        Start 155: repl_corpus_223_solve_ineq_sem_raiz_real
+143/449 Test #419: repl_corpus_69_numv_pi_e_recusa ..............................   Passed    0.01 sec
+        Start 439: repl_corpus_89_numv_aproximado_aninhado
+144/449 Test #349: repl_corpus_446_eigen_charpoly ...............................   Passed    0.01 sec
+145/449 Test #133: repl_corpus_196_D_zero_silencioso_blindagem ..................   Passed    0.01 sec
+        Start 280: repl_corpus_383_binding_designador_tres
+        Start 360: repl_corpus_456_product_funcao_declarada_nao_constante
+146/449 Test  #49: repl_corpus_113_dsolve_airy_degenerate_k0 ....................   Passed    0.01 sec
+147/449 Test #145: repl_corpus_214_solve_ineq_linear_fracionario ................   Passed    0.01 sec
+        Start  46: repl_corpus_110_numv_pi_e_digitado
+        Start  75: repl_corpus_137_ftc_polo_recusa
+148/449 Test #300: repl_corpus_401_solve_groebner_v04 ...........................   Passed    0.01 sec
+        Start 148: repl_corpus_217_solve_ineq_ponto_isolado
+149/449 Test #155: repl_corpus_223_solve_ineq_sem_raiz_real .....................   Passed    0.01 sec
+        Start  44: repl_corpus_109_verbose_trail
+150/449 Test #439: repl_corpus_89_numv_aproximado_aninhado ......................   Passed    0.01 sec
+        Start 206: repl_corpus_310_hess_exacto_verificada
+151/449 Test #280: repl_corpus_383_binding_designador_tres ......................   Passed    0.01 sec
+        Start 279: repl_corpus_382_binding_designador_zero
+152/449 Test #360: repl_corpus_456_product_funcao_declarada_nao_constante .......   Passed    0.01 sec
+        Start  60: repl_corpus_123_numv_composta_mista
+153/449 Test  #46: repl_corpus_110_numv_pi_e_digitado ...........................   Passed    0.01 sec
+        Start 147: repl_corpus_216_solve_ineq_raiz_dupla_ge
+154/449 Test  #75: repl_corpus_137_ftc_polo_recusa ..............................   Passed    0.01 sec
+        Start  51: repl_corpus_115_numv_lei_distributividade
+155/449 Test #148: repl_corpus_217_solve_ineq_ponto_isolado .....................   Passed    0.01 sec
+        Start 374: repl_corpus_470_taylor_centro_nao_zero
+156/449 Test  #44: repl_corpus_109_verbose_trail ................................   Passed    0.01 sec
+        Start 354: repl_corpus_450_pauli_matrizes
+157/449 Test #206: repl_corpus_310_hess_exacto_verificada .......................   Passed    0.01 sec
+        Start 131: repl_corpus_194_D_aplicacao_pos_declaracao
+158/449 Test #279: repl_corpus_382_binding_designador_zero ......................   Passed    0.01 sec
+        Start  57: repl_corpus_120_numv_binding_sessao
+159/449 Test  #60: repl_corpus_123_numv_composta_mista ..........................   Passed    0.01 sec
+        Start 144: repl_corpus_213_solve_ineq_linear_coef_neg
+160/449 Test #147: repl_corpus_216_solve_ineq_raiz_dupla_ge .....................   Passed    0.01 sec
+        Start 343: repl_corpus_440_diff_intg_recusas
+161/449 Test  #51: repl_corpus_115_numv_lei_distributividade ....................   Passed    0.01 sec
+        Start 228: repl_corpus_336_intg_rangeslista_eval_paridade
+162/449 Test #374: repl_corpus_470_taylor_centro_nao_zero .......................   Passed    0.01 sec
+        Start  72: repl_corpus_134_at_familia_raiz_dupla
+163/449 Test #354: repl_corpus_450_pauli_matrizes ...............................   Passed    0.01 sec
+        Start 235: repl_corpus_342_intg_rangeslista_malformadas
+164/449 Test #131: repl_corpus_194_D_aplicacao_pos_declaracao ...................   Passed    0.01 sec
+        Start 337: repl_corpus_435_derivada_de_serie
+165/449 Test  #57: repl_corpus_120_numv_binding_sessao ..........................   Passed    0.01 sec
+        Start 166: repl_corpus_233_numv_pi_digitos
+166/449 Test #144: repl_corpus_213_solve_ineq_linear_coef_neg ...................   Passed    0.01 sec
+        Start 365: repl_corpus_460_div_curl_funcao_declarada_nao_constante
+167/449 Test #343: repl_corpus_440_diff_intg_recusas ............................   Passed    0.01 sec
+        Start 366: repl_corpus_461_scalar_curl_funcao_declarada_nao_constante
+168/449 Test #228: repl_corpus_336_intg_rangeslista_eval_paridade ...............   Passed    0.01 sec
+        Start 390: repl_corpus_485_transform
+169/449 Test  #23: test_universal_expr ..........................................   Passed    0.03 sec
+170/449 Test  #72: repl_corpus_134_at_familia_raiz_dupla ........................   Passed    0.01 sec
+        Start  53: repl_corpus_117_numv_residuo_funcao
+        Start 355: repl_corpus_451_solve_funcao_declarada_nao_constante
+171/449 Test #235: repl_corpus_342_intg_rangeslista_malformadas .................   Passed    0.01 sec
+        Start  42: repl_corpus_107_solve_eq_e_ineq
+172/449 Test #337: repl_corpus_435_derivada_de_serie ............................   Passed    0.01 sec
+173/449 Test #166: repl_corpus_233_numv_pi_digitos ..............................   Passed    0.01 sec
+        Start 275: repl_corpus_379_solve_controle_pos_causa_nomeada
+        Start 367: repl_corpus_462_classify_critical_point_funcao_declarada
+174/449 Test #365: repl_corpus_460_div_curl_funcao_declarada_nao_constante ......   Passed    0.01 sec
+175/449 Test #366: repl_corpus_461_scalar_curl_funcao_declarada_nao_constante ...   Passed    0.01 sec
+        Start  95: repl_corpus_155_dsolve_nested_forcado
+        Start 186: repl_corpus_253_malformada_singular_cond
+176/449 Test #390: repl_corpus_485_transform ....................................   Passed    0.01 sec
+177/449 Test  #53: repl_corpus_117_numv_residuo_funcao ..........................   Passed    0.01 sec
+        Start 128: repl_corpus_191_D_function_declare_basico
+        Start  74: repl_corpus_136_ftc_condicional_log
+178/449 Test #355: repl_corpus_451_solve_funcao_declarada_nao_constante .........   Passed    0.01 sec
+179/449 Test  #42: repl_corpus_107_solve_eq_e_ineq ..............................   Passed    0.01 sec
+        Start  38: repl_corpus_103_desig_ge_fronteira
+        Start 236: repl_corpus_343_intg_rangeslista_formal_condicional
+180/449 Test #275: repl_corpus_379_solve_controle_pos_causa_nomeada .............   Passed    0.01 sec
+181/449 Test #367: repl_corpus_462_classify_critical_point_funcao_declarada .....   Passed    0.01 sec
+        Start 350: repl_corpus_447_lp_minimize_maximize
+        Start  86: repl_corpus_147_sessao_hist_ring_clear
+182/449 Test  #95: repl_corpus_155_dsolve_nested_forcado ........................   Passed    0.01 sec
+183/449 Test #186: repl_corpus_253_malformada_singular_cond .....................   Passed    0.01 sec
+        Start 146: repl_corpus_215_solve_ineq_raiz_dupla_gt
+        Start 429: repl_corpus_79_optimize_minimo_local
+184/449 Test #128: repl_corpus_191_D_function_declare_basico ....................   Passed    0.01 sec
+185/449 Test  #74: repl_corpus_136_ftc_condicional_log ..........................   Passed    0.01 sec
+        Start 285: repl_corpus_388_wf_minimos_quadrados
+        Start 220: repl_corpus_323_classify_malformadas_e_unverified
+186/449 Test  #38: repl_corpus_103_desig_ge_fronteira ...........................   Passed    0.01 sec
+187/449 Test #236: repl_corpus_343_intg_rangeslista_formal_condicional ..........   Passed    0.01 sec
+        Start  97: repl_corpus_157_dsolve_nested_tripla
+        Start  37: repl_corpus_102_desig_gt_afim
+188/449 Test #350: repl_corpus_447_lp_minimize_maximize .........................   Passed    0.01 sec
+189/449 Test  #86: repl_corpus_147_sessao_hist_ring_clear .......................   Passed    0.01 sec
+        Start 434: repl_corpus_84_recusa_intg_sem_primitiva
+        Start 177: repl_corpus_245_dot_plano_fold
+190/449 Test #146: repl_corpus_215_solve_ineq_raiz_dupla_gt .....................   Passed    0.01 sec
+191/449 Test #429: repl_corpus_79_optimize_minimo_local .........................   Passed    0.01 sec
+        Start 270: repl_corpus_374_conj_literal_involucao
+        Start 361: repl_corpus_457_grad_funcao_declarada_nao_constante
+192/449 Test #285: repl_corpus_388_wf_minimos_quadrados .........................   Passed    0.01 sec
+193/449 Test #220: repl_corpus_323_classify_malformadas_e_unverified ............   Passed    0.01 sec
+        Start 432: repl_corpus_82_eq_diff_intg_ftc
+        Start 362: repl_corpus_458_jac_funcao_declarada_nao_constante
+194/449 Test  #97: repl_corpus_157_dsolve_nested_tripla .........................   Passed    0.01 sec
+195/449 Test  #37: repl_corpus_102_desig_gt_afim ................................   Passed    0.01 sec
+        Start 197: repl_corpus_302_dot_matriz_x_vetor
+        Start  58: repl_corpus_121_numv_i_quadrado_recusa
+196/449 Test #434: repl_corpus_84_recusa_intg_sem_primitiva .....................   Passed    0.01 sec
+197/449 Test #177: repl_corpus_245_dot_plano_fold ...............................   Passed    0.01 sec
+        Start 230: repl_corpus_338_intg_rangeslista_borda_dependente
+        Start 130: repl_corpus_193_D_declaracao_colisoes
+198/449 Test #375: repl_corpus_471_recurrence_discriminante_irracional ..........   Passed    0.41 sec
+199/449 Test #270: repl_corpus_374_conj_literal_involucao .......................   Passed    0.01 sec
+200/449 Test #361: repl_corpus_457_grad_funcao_declarada_nao_constante ..........   Passed    0.01 sec
+        Start 420: repl_corpus_70_roots_quadratica_complexa
+        Start 250: repl_corpus_356_storm_complexa_ignorada_vazio
+        Start 363: repl_corpus_459_hess_funcao_declarada_recusa
+201/449 Test #432: repl_corpus_82_eq_diff_intg_ftc ..............................   Passed    0.01 sec
+202/449 Test #362: repl_corpus_458_jac_funcao_declarada_nao_constante ...........   Passed    0.01 sec
+203/449 Test #197: repl_corpus_302_dot_matriz_x_vetor ...........................   Passed    0.01 sec
+        Start  89: repl_corpus_14_solve_complexas
+        Start 198: repl_corpus_303_dot_vetor_x_matriz
+        Start 211: repl_corpus_315_curl_fechado_par_antirregressao
+204/449 Test  #58: repl_corpus_121_numv_i_quadrado_recusa .......................   Passed    0.01 sec
+205/449 Test #230: repl_corpus_338_intg_rangeslista_borda_dependente ............   Passed    0.01 sec
+206/449 Test #130: repl_corpus_193_D_declaracao_colisoes ........................   Passed    0.01 sec
+        Start 404: repl_corpus_54_binding_slot_menor
+        Start 179: repl_corpus_247_inverse_2x2_roundtrip
+        Start  27: repl_corpus_02_racionais_exatos
+207/449 Test #420: repl_corpus_70_roots_quadratica_complexa .....................   Passed    0.01 sec
+208/449 Test #250: repl_corpus_356_storm_complexa_ignorada_vazio ................   Passed    0.01 sec
+209/449 Test #363: repl_corpus_459_hess_funcao_declarada_recusa .................   Passed    0.01 sec
+        Start 437: repl_corpus_87_solval_at_identidade_aninhado
+        Start 370: repl_corpus_466_eq_list_eval_aninhados
+        Start 307: repl_corpus_408_simplify_exp_fold_aninhado
+210/449 Test  #89: repl_corpus_14_solve_complexas ...............................   Passed    0.01 sec
+211/449 Test #198: repl_corpus_303_dot_vetor_x_matriz ...........................   Passed    0.01 sec
+        Start 231: repl_corpus_339_intg_rangeslista_pares_r2
+        Start 356: repl_corpus_452_intg_funcao_declarada_nao_constante
+212/449 Test #211: repl_corpus_315_curl_fechado_par_antirregressao ..............   Passed    0.01 sec
+213/449 Test #404: repl_corpus_54_binding_slot_menor ............................   Passed    0.01 sec
+214/449 Test #179: repl_corpus_247_inverse_2x2_roundtrip ........................   Passed    0.01 sec
+        Start 255: repl_corpus_360_parity_impar_racional
+        Start  98: repl_corpus_158_D_avulso_linha
+        Start 227: repl_corpus_335_intg_fubini_fecha_1_8
+215/449 Test  #27: repl_corpus_02_racionais_exatos ..............................   Passed    0.01 sec
+216/449 Test #437: repl_corpus_87_solval_at_identidade_aninhado .................   Passed    0.01 sec
+217/449 Test #370: repl_corpus_466_eq_list_eval_aninhados .......................   Passed    0.01 sec
+        Start  62: repl_corpus_125_desig_inversao_negativa
+        Start 323: repl_corpus_422_refine_power_complex
+        Start 329: repl_corpus_428_i_j_k_indices
+218/449 Test #307: repl_corpus_408_simplify_exp_fold_aninhado ...................   Passed    0.01 sec
+219/449 Test #231: repl_corpus_339_intg_rangeslista_pares_r2 ....................   Passed    0.01 sec
+220/449 Test #356: repl_corpus_452_intg_funcao_declarada_nao_constante ..........   Passed    0.01 sec
+        Start 170: repl_corpus_237_lim_bilateral_explicito
+        Start 358: repl_corpus_454_lim_funcao_declarada_nao_constante
+        Start 397: repl_corpus_491_r02_assume_gt_simbolico
+221/449 Test #255: repl_corpus_360_parity_impar_racional ........................   Passed    0.01 sec
+222/449 Test  #98: repl_corpus_158_D_avulso_linha ...............................   Passed    0.01 sec
+        Start  45: repl_corpus_10_intg_definida_quad
+        Start 414: repl_corpus_64_intg_simbolico_quadrado
+223/449 Test #227: repl_corpus_335_intg_fubini_fecha_1_8 ........................   Passed    0.01 sec
+224/449 Test  #62: repl_corpus_125_desig_inversao_negativa ......................   Passed    0.01 sec
+225/449 Test #323: repl_corpus_422_refine_power_complex .........................   Passed    0.01 sec
+        Start 209: repl_corpus_313_divergence_identidade
+        Start 328: repl_corpus_427_series_deslocada_sem_expansao
+        Start  66: repl_corpus_129_desig_le_variant_afim
+226/449 Test #329: repl_corpus_428_i_j_k_indices ................................   Passed    0.01 sec
+227/449 Test #170: repl_corpus_237_lim_bilateral_explicito ......................   Passed    0.01 sec
+228/449 Test #358: repl_corpus_454_lim_funcao_declarada_nao_constante ...........   Passed    0.01 sec
+        Start 324: repl_corpus_423_piecewise_expand
+        Start 431: repl_corpus_81_eq_intg_seno_aninhado
+        Start 233: repl_corpus_340_intg_invertida_nomeada
+229/449 Test #397: repl_corpus_491_r02_assume_gt_simbolico ......................   Passed    0.01 sec
+230/449 Test  #45: repl_corpus_10_intg_definida_quad ............................   Passed    0.01 sec
+231/449 Test #414: repl_corpus_64_intg_simbolico_quadrado .......................   Passed    0.01 sec
+        Start 267: repl_corpus_371_taylor_exp_paridade
+        Start  73: repl_corpus_135_solve_intg_simbolico_completo
+        Start 191: repl_corpus_25_apart_fracao
+232/449 Test #209: repl_corpus_313_divergence_identidade ........................   Passed    0.01 sec
+233/449 Test #328: repl_corpus_427_series_deslocada_sem_expansao ................   Passed    0.01 sec
+234/449 Test  #66: repl_corpus_129_desig_le_variant_afim ........................   Passed    0.01 sec
+        Start 213: repl_corpus_317_classify_minimo_estrito
+        Start  56: repl_corpus_11_intg_recusa_nao_elementar
+        Start 210: repl_corpus_314_curl_rotacao
+235/449 Test #324: repl_corpus_423_piecewise_expand .............................   Passed    0.01 sec
+236/449 Test #431: repl_corpus_81_eq_intg_seno_aninhado .........................   Passed    0.01 sec
+        Start 237: repl_corpus_344_nint_multidim_fubini
+        Start 241: repl_corpus_348_nint_multidim_eval_paridade
+237/449 Test #233: repl_corpus_340_intg_invertida_nomeada .......................   Passed    0.01 sec
+238/449 Test #267: repl_corpus_371_taylor_exp_paridade ..........................   Passed    0.01 sec
+239/449 Test  #73: repl_corpus_135_solve_intg_simbolico_completo ................   Passed    0.01 sec
+        Start 104: repl_corpus_163_intg_cot_decimal_exato
+        Start 107: repl_corpus_166_analyze_rational_cruzada_11_19
+        Start 240: repl_corpus_347_nint_multidim_malformadas
+240/449 Test #191: repl_corpus_25_apart_fracao ..................................   Passed    0.01 sec
+241/449 Test #213: repl_corpus_317_classify_minimo_estrito ......................   Passed    0.01 sec
+242/449 Test  #56: repl_corpus_11_intg_recusa_nao_elementar .....................   Passed    0.01 sec
+        Start 203: repl_corpus_308_jac_lista
+        Start 208: repl_corpus_312_divergence_campo
+        Start 315: repl_corpus_415_cancel_pi_e
+243/449 Test #210: repl_corpus_314_curl_rotacao .................................   Passed    0.01 sec
+244/449 Test #237: repl_corpus_344_nint_multidim_fubini .........................   Passed    0.01 sec
+245/449 Test #241: repl_corpus_348_nint_multidim_eval_paridade ..................   Passed    0.01 sec
+        Start  85: repl_corpus_146_sessao_bindings_limite
+        Start 216: repl_corpus_31_numv_e
+        Start 238: repl_corpus_345_nint_multidim_polomio
+246/449 Test #104: repl_corpus_163_intg_cot_decimal_exato .......................   Passed    0.01 sec
+247/449 Test #107: repl_corpus_166_analyze_rational_cruzada_11_19 ...............   Passed    0.01 sec
+248/449 Test #240: repl_corpus_347_nint_multidim_malformadas ....................   Passed    0.01 sec
+        Start 306: repl_corpus_407_simplify_log_fold_aninhado
+        Start 169: repl_corpus_236_lim_direcional_esquerda_direita
+        Start 108: repl_corpus_167_analyze_rational_sem_polo
+249/449 Test #203: repl_corpus_308_jac_lista ....................................   Passed    0.01 sec
+250/449 Test #208: repl_corpus_312_divergence_campo .............................   Passed    0.01 sec
+251/449 Test #315: repl_corpus_415_cancel_pi_e ..................................   Passed    0.01 sec
+        Start 319: repl_corpus_419_replace_template
+        Start 379: repl_corpus_475_eval_potencia_zero_indeterminado
+        Start 413: repl_corpus_63_solve_parametrico_pretty
+252/449 Test  #85: repl_corpus_146_sessao_bindings_limite .......................   Passed    0.01 sec
+253/449 Test #216: repl_corpus_31_numv_e ........................................   Passed    0.01 sec
+254/449 Test #238: repl_corpus_345_nint_multidim_polomio ........................   Passed    0.01 sec
+        Start 137: repl_corpus_19_lim_does_not_exist
+        Start  63: repl_corpus_126_desig_verbose_inversao
+        Start 425: repl_corpus_75_nproduct_fatorial
+255/449 Test #306: repl_corpus_407_simplify_log_fold_aninhado ...................   Passed    0.01 sec
+256/449 Test #169: repl_corpus_236_lim_direcional_esquerda_direita ..............   Passed    0.01 sec
+257/449 Test #108: repl_corpus_167_analyze_rational_sem_polo ....................   Passed    0.01 sec
+        Start 271: repl_corpus_375_abs_c_modulo_exato
+        Start 119: repl_corpus_183_dsolve_base_nao_linear
+        Start 278: repl_corpus_381_ultima_linha_valida_sem_newline
+258/449 Test #319: repl_corpus_419_replace_template .............................   Passed    0.01 sec
+259/449 Test #379: repl_corpus_475_eval_potencia_zero_indeterminado .............   Passed    0.01 sec
+260/449 Test #413: repl_corpus_63_solve_parametrico_pretty ......................   Passed    0.01 sec
+        Start 202: repl_corpus_307_grad_trig
+        Start 167: repl_corpus_234_numv_e_digitos_alta
+        Start 218: repl_corpus_321_grad_jac_hess_malformadas
+261/449 Test #137: repl_corpus_19_lim_does_not_exist ............................   Passed    0.01 sec
+262/449 Test  #63: repl_corpus_126_desig_verbose_inversao .......................   Passed    0.01 sec
+263/449 Test #425: repl_corpus_75_nproduct_fatorial .............................   Passed    0.01 sec
+        Start 312: repl_corpus_412_simplify_log_infinity
+        Start  76: repl_corpus_138_eq_intg_exp_ftc
+        Start 373: repl_corpus_46_dsolve_naolinear_recusa
+264/449 Test #242: repl_corpus_349_nint_pi_borda_lista ..........................   Passed    0.47 sec
+265/449 Test #271: repl_corpus_375_abs_c_modulo_exato ...........................   Passed    0.01 sec
+266/449 Test #119: repl_corpus_183_dsolve_base_nao_linear .......................   Passed    0.01 sec
+267/449 Test #278: repl_corpus_381_ultima_linha_valida_sem_newline ..............   Passed    0.01 sec
+        Start 415: repl_corpus_65_intg_simbolico_seno
+        Start 225: repl_corpus_333_pin_sprint0_intg_ranges_lista
+        Start 318: repl_corpus_418_cases_except
+        Start 140: repl_corpus_20_series_exp
+268/449 Test #202: repl_corpus_307_grad_trig ....................................   Passed    0.01 sec
+269/449 Test #167: repl_corpus_234_numv_e_digitos_alta ..........................   Passed    0.01 sec
+270/449 Test #218: repl_corpus_321_grad_jac_hess_malformadas ....................   Passed    0.01 sec
+271/449 Test #312: repl_corpus_412_simplify_log_infinity ........................   Passed    0.01 sec
+        Start 433: repl_corpus_83_lim_aninhado_expr
+        Start 217: repl_corpus_320_classify_ponto_regular
+        Start 212: repl_corpus_316_scalar_curl_plano
+        Start  32: repl_corpus_07_intg_exp
+272/449 Test  #76: repl_corpus_138_eq_intg_exp_ftc ..............................   Passed    0.01 sec
+273/449 Test #373: repl_corpus_46_dsolve_naolinear_recusa .......................   Passed    0.01 sec
+274/449 Test #415: repl_corpus_65_intg_simbolico_seno ...........................   Passed    0.01 sec
+        Start  96: repl_corpus_156_dsolve_nested_homogenea
+        Start 171: repl_corpus_238_lim_direction_invalida_e_rota_expressao
+        Start 215: repl_corpus_319_classify_degenerado
+275/449 Test #225: repl_corpus_333_pin_sprint0_intg_ranges_lista ................   Passed    0.01 sec
+276/449 Test #318: repl_corpus_418_cases_except .................................   Passed    0.01 sec
+277/449 Test #140: repl_corpus_20_series_exp ....................................   Passed    0.01 sec
+        Start 301: repl_corpus_402_solve_groebner_vazio_provado
+        Start 219: repl_corpus_322_div_curl_scalar_malformadas
+        Start  33: repl_corpus_08_intg_inverso_cond
+278/449 Test #433: repl_corpus_83_lim_aninhado_expr .............................   Passed    0.01 sec
+279/449 Test #217: repl_corpus_320_classify_ponto_regular .......................   Passed    0.01 sec
+280/449 Test #212: repl_corpus_316_scalar_curl_plano ............................   Passed    0.01 sec
+281/449 Test  #32: repl_corpus_07_intg_exp ......................................   Passed    0.01 sec
+        Start 109: repl_corpus_168_analyze_rational_recusa_sin
+        Start 176: repl_corpus_244_det_racional_e_triangular
+        Start  88: repl_corpus_149_borda_quit_colon_form
+        Start 302: repl_corpus_403_solve_groebner_nao_zero_dimensional
+282/449 Test  #96: repl_corpus_156_dsolve_nested_homogenea ......................   Passed    0.01 sec
+283/449 Test #171: repl_corpus_238_lim_direction_invalida_e_rota_expressao ......   Passed    0.01 sec
+284/449 Test #215: repl_corpus_319_classify_degenerado ..........................   Passed    0.01 sec
+        Start  34: repl_corpus_09_intg_definida_exp
+        Start 183: repl_corpus_250_aninhamento_livre
+        Start 181: repl_corpus_249_binding_matriz_sessao
+285/449 Test #301: repl_corpus_402_solve_groebner_vazio_provado .................   Passed    0.01 sec
+286/449 Test #219: repl_corpus_322_div_curl_scalar_malformadas ..................   Passed    0.01 sec
+287/449 Test  #33: repl_corpus_08_intg_inverso_cond .............................   Passed    0.01 sec
+        Start  67: repl_corpus_12_solve_linear
+        Start 264: repl_corpus_369_pin_spec_format_debug
+        Start 426: repl_corpus_76_nsum_recusa_convergencia
+288/449 Test #109: repl_corpus_168_analyze_rational_recusa_sin ..................   Passed    0.01 sec
+289/449 Test #176: repl_corpus_244_det_racional_e_triangular ....................   Passed    0.01 sec
+290/449 Test  #88: repl_corpus_149_borda_quit_colon_form ........................   Passed    0.01 sec
+291/449 Test #302: repl_corpus_403_solve_groebner_nao_zero_dimensional ..........   Passed    0.01 sec
+        Start 196: repl_corpus_301_dot_fold_puro_num
+        Start 244: repl_corpus_350_pin_spec_format_standard
+        Start 311: repl_corpus_411_simplify_exp_menos_infinity
+        Start 115: repl_corpus_17_solve_raiz_dupla
+292/449 Test #190: repl_corpus_257_n_integrate_borda_pi_digitizada ..............   Passed    0.50 sec
+293/449 Test  #34: repl_corpus_09_intg_definida_exp .............................   Passed    0.01 sec
+294/449 Test #183: repl_corpus_250_aninhamento_livre ............................   Passed    0.01 sec
+295/449 Test #181: repl_corpus_249_binding_matriz_sessao ........................   Passed    0.01 sec
+296/449 Test  #67: repl_corpus_12_solve_linear ..................................   Passed    0.01 sec
+        Start 317: repl_corpus_417_match_bindings
+        Start 114: repl_corpus_172_recurrence_recusa_contagem
+        Start 282: repl_corpus_385_solve_identidade
+        Start 204: repl_corpus_309_jac_escalar_linha_unica
+        Start 126: repl_corpus_18_lim_sin_x_por_x
+297/449 Test #264: repl_corpus_369_pin_spec_format_debug ........................   Passed    0.01 sec
+298/449 Test #426: repl_corpus_76_nsum_recusa_convergencia ......................   Passed    0.01 sec
+299/449 Test #196: repl_corpus_301_dot_fold_puro_num ............................   Passed    0.01 sec
+300/449 Test #244: repl_corpus_350_pin_spec_format_standard .....................   Passed    0.01 sec
+301/449 Test #311: repl_corpus_411_simplify_exp_menos_infinity ..................   Passed    0.01 sec
+        Start 111: repl_corpus_16_solve_sistema
+        Start  64: repl_corpus_127_desig_conjuncao_filtro_solve
+        Start 100: repl_corpus_15_solve_vazio_provado
+        Start 172: repl_corpus_23_factor_cubica
+        Start 277: repl_corpus_380_ultima_linha_sem_newline
+302/449 Test #115: repl_corpus_17_solve_raiz_dupla ..............................   Passed    0.01 sec
+303/449 Test #317: repl_corpus_417_match_bindings ...............................   Passed    0.01 sec
+304/449 Test #114: repl_corpus_172_recurrence_recusa_contagem ...................   Passed    0.01 sec
+305/449 Test #282: repl_corpus_385_solve_identidade .............................   Passed    0.01 sec
+306/449 Test #204: repl_corpus_309_jac_escalar_linha_unica ......................   Passed    0.01 sec
+        Start  78: repl_corpus_13_solve_quadratica
+        Start 214: repl_corpus_318_classify_sela
+        Start 151: repl_corpus_21_series_sin
+        Start 153: repl_corpus_221_solve_ineq_constante_verdadeira
+        Start 101: repl_corpus_160_alias_hyperbolicos_eval
+307/449 Test #126: repl_corpus_18_lim_sin_x_por_x ...............................   Passed    0.01 sec
+308/449 Test #111: repl_corpus_16_solve_sistema .................................   Passed    0.01 sec
+309/449 Test  #64: repl_corpus_127_desig_conjuncao_filtro_solve .................   Passed    0.01 sec
+310/449 Test #100: repl_corpus_15_solve_vazio_provado ...........................   Passed    0.01 sec
+311/449 Test #172: repl_corpus_23_factor_cubica .................................   Passed    0.01 sec
+        Start 178: repl_corpus_246_matmul_2x2
+        Start 123: repl_corpus_187_D_bordas_aridade
+        Start  28: repl_corpus_03_eval_estrutura
+        Start 313: repl_corpus_413_eval_colapso_identidade
+        Start  43: repl_corpus_108_solve_pura_recusa
+312/449 Test #277: repl_corpus_380_ultima_linha_sem_newline .....................   Passed    0.01 sec
+313/449 Test  #78: repl_corpus_13_solve_quadratica ..............................   Passed    0.01 sec
+314/449 Test #214: repl_corpus_318_classify_sela ................................   Passed    0.01 sec
+315/449 Test #151: repl_corpus_21_series_sin ....................................   Passed    0.01 sec
+316/449 Test #153: repl_corpus_221_solve_ineq_constante_verdadeira ..............   Passed    0.01 sec
+        Start 256: repl_corpus_361_parity_transcendente_ausencia
+        Start 310: repl_corpus_410_simplify_exp_infinity
+        Start  30: repl_corpus_05_diff_produto_trig
+        Start 175: repl_corpus_243_det_simbolico_2x2
+        Start 180: repl_corpus_248_transpose_dupla
+317/449 Test #101: repl_corpus_160_alias_hyperbolicos_eval ......................   Passed    0.01 sec
+318/449 Test #178: repl_corpus_246_matmul_2x2 ...................................   Passed    0.01 sec
+319/449 Test #123: repl_corpus_187_D_bordas_aridade .............................   Passed    0.01 sec
+320/449 Test  #28: repl_corpus_03_eval_estrutura ................................   Passed    0.01 sec
+321/449 Test #313: repl_corpus_413_eval_colapso_identidade ......................   Passed    0.01 sec
+        Start 424: repl_corpus_74_nsum_quadrados
+        Start 436: repl_corpus_86_solval_sem_solucao_recusa
+        Start 308: repl_corpus_409_simplify_pi
+        Start 184: repl_corpus_251_det_simbolico_3x3_diagonal
+        Start  69: repl_corpus_131_map_abs_literais_negativos
+322/449 Test  #43: repl_corpus_108_solve_pura_recusa ............................   Passed    0.01 sec
+323/449 Test #256: repl_corpus_361_parity_transcendente_ausencia ................   Passed    0.01 sec
+324/449 Test #310: repl_corpus_410_simplify_exp_infinity ........................   Passed    0.01 sec
+325/449 Test  #30: repl_corpus_05_diff_produto_trig .............................   Passed    0.01 sec
+326/449 Test #175: repl_corpus_243_det_simbolico_2x2 ............................   Passed    0.01 sec
+        Start 321: repl_corpus_420_repeated_longest
+        Start 182: repl_corpus_24_cancel_racional
+        Start 201: repl_corpus_306_grad_polomio
+        Start 205: repl_corpus_30_eq_decidido
+        Start 402: repl_corpus_52_linhas_em_branco
+327/449 Test #180: repl_corpus_248_transpose_dupla ..............................   Passed    0.01 sec
+328/449 Test #424: repl_corpus_74_nsum_quadrados ................................   Passed    0.01 sec
+329/449 Test #436: repl_corpus_86_solval_sem_solucao_recusa .....................   Passed    0.01 sec
+330/449 Test #308: repl_corpus_409_simplify_pi ..................................   Passed    0.01 sec
+331/449 Test #184: repl_corpus_251_det_simbolico_3x3_diagonal ...................   Passed    0.01 sec
+        Start 193: repl_corpus_27_treduce_pitagoras
+        Start 157: repl_corpus_225_solve_ineq_transcendental_recusa
+        Start 428: repl_corpus_78_nintegrate_borda_simbolica_recusa
+        Start 173: repl_corpus_241_det_2x2_inteiro
+        Start  83: repl_corpus_144_borda_tokens_orfaos
+332/449 Test  #69: repl_corpus_131_map_abs_literais_negativos ...................   Passed    0.01 sec
+333/449 Test #321: repl_corpus_420_repeated_longest .............................   Passed    0.01 sec
+334/449 Test #182: repl_corpus_24_cancel_racional ...............................   Passed    0.01 sec
+335/449 Test #201: repl_corpus_306_grad_polomio .................................   Passed    0.01 sec
+336/449 Test #205: repl_corpus_30_eq_decidido ...................................   Passed    0.01 sec
+        Start 314: repl_corpus_414_eval_colapso_guardas
+        Start 272: repl_corpus_376_conj_recusa_escopo
+        Start 200: repl_corpus_305_vetor_escalar_forma_historica
+        Start 316: repl_corpus_416_matchq_headed
+        Start 333: repl_corpus_431_sum_product_simbolicos
+337/449 Test #402: repl_corpus_52_linhas_em_branco ..............................   Passed    0.01 sec
+338/449 Test #193: repl_corpus_27_treduce_pitagoras .............................   Passed    0.01 sec
+339/449 Test #157: repl_corpus_225_solve_ineq_transcendental_recusa .............   Passed    0.01 sec
+340/449 Test #428: repl_corpus_78_nintegrate_borda_simbolica_recusa .............   Passed    0.01 sec
+341/449 Test #173: repl_corpus_241_det_2x2_inteiro ..............................   Passed    0.01 sec
+        Start 234: repl_corpus_341_intg_dup_var_nomeada
+        Start 221: repl_corpus_32_numv_sen1
+        Start  41: repl_corpus_106_numv_i_gaussiano
+        Start 325: repl_corpus_424_variable_expected_constant
+        Start 185: repl_corpus_252_malformada_dimensoes
+342/449 Test  #83: repl_corpus_144_borda_tokens_orfaos ..........................   Passed    0.01 sec
+343/449 Test #314: repl_corpus_414_eval_colapso_guardas .........................   Passed    0.01 sec
+344/449 Test #272: repl_corpus_376_conj_recusa_escopo ...........................   Passed    0.01 sec
+345/449 Test #200: repl_corpus_305_vetor_escalar_forma_historica ................   Passed    0.01 sec
+346/449 Test #316: repl_corpus_416_matchq_headed ................................   Passed    0.01 sec
+        Start 326: repl_corpus_425_variable_expected_value_function_operator
+        Start 408: repl_corpus_58_map_sin_inteiros
+        Start  29: repl_corpus_04_diff_polomio
+        Start 248: repl_corpus_354_pin_uiw_diff_xxx_parity
+        Start 194: repl_corpus_28_treduce_metade
+347/449 Test #333: repl_corpus_431_sum_product_simbolicos .......................   Passed    0.01 sec
+348/449 Test #234: repl_corpus_341_intg_dup_var_nomeada .........................   Passed    0.01 sec
+349/449 Test #221: repl_corpus_32_numv_sen1 .....................................   Passed    0.01 sec
+350/449 Test  #41: repl_corpus_106_numv_i_gaussiano .............................   Passed    0.01 sec
+351/449 Test #325: repl_corpus_424_variable_expected_constant ...................   Passed    0.01 sec
+        Start  70: repl_corpus_132_apply_alvo_sugar_recusa
+        Start 257: repl_corpus_362_angle_cos_symbolico
+        Start  59: repl_corpus_122_numv_gaussiano_aninhado
+        Start 160: repl_corpus_228_solve_ineq_multivar_recusa
+        Start 162: repl_corpus_22_expand_cubo
+352/449 Test #185: repl_corpus_252_malformada_dimensoes .........................   Passed    0.01 sec
+353/449 Test #326: repl_corpus_425_variable_expected_value_function_operator ....   Passed    0.01 sec
+354/449 Test #408: repl_corpus_58_map_sin_inteiros ..............................   Passed    0.01 sec
+355/449 Test  #29: repl_corpus_04_diff_polomio ..................................   Passed    0.01 sec
+356/449 Test #248: repl_corpus_354_pin_uiw_diff_xxx_parity ......................   Passed    0.01 sec
+        Start 232: repl_corpus_33_numv_recusa_racional
+        Start 192: repl_corpus_26_together_soma
+        Start 154: repl_corpus_222_solve_ineq_constante_falsa
+        Start  68: repl_corpus_130_map_aninhado_elemento_lista
+        Start 174: repl_corpus_242_det_3x3_singular
+357/449 Test #194: repl_corpus_28_treduce_metade ................................   Passed    0.01 sec
+358/449 Test  #70: repl_corpus_132_apply_alvo_sugar_recusa ......................   Passed    0.01 sec
+359/449 Test #257: repl_corpus_362_angle_cos_symbolico ..........................   Passed    0.01 sec
+360/449 Test  #59: repl_corpus_122_numv_gaussiano_aninhado ......................   Passed    0.01 sec
+361/449 Test #160: repl_corpus_228_solve_ineq_multivar_recusa ...................   Passed    0.01 sec
+        Start  71: repl_corpus_133_list_nested_recusa_roundtrip
+        Start 195: repl_corpus_29_texp_soma
+        Start 258: repl_corpus_363_project_onto_eixo_simbolico
+        Start  39: repl_corpus_104_desig_sin_repr
+        Start  26: repl_corpus_01_arit_expandida
+362/449 Test #162: repl_corpus_22_expand_cubo ...................................   Passed    0.01 sec
+363/449 Test #232: repl_corpus_33_numv_recusa_racional ..........................   Passed    0.01 sec
+364/449 Test #192: repl_corpus_26_together_soma .................................   Passed    0.01 sec
+365/449 Test #154: repl_corpus_222_solve_ineq_constante_falsa ...................   Passed    0.01 sec
+366/449 Test  #68: repl_corpus_130_map_aninhado_elemento_lista ..................   Passed    0.01 sec
+        Start 122: repl_corpus_186_D_unario_recusa_nomeada
+        Start 327: repl_corpus_426_series_order_not_positive_int
+        Start 168: repl_corpus_235_numv_digits_invalidos
+        Start 161: repl_corpus_229_solve_ineq_sistema_multi_recusa
+        Start 382: repl_corpus_478_relacoes_fechadas_l_g2g3
+367/449 Test #174: repl_corpus_242_det_3x3_singular .............................   Passed    0.01 sec
+368/449 Test  #71: repl_corpus_133_list_nested_recusa_roundtrip .................   Passed    0.01 sec
+369/449 Test #195: repl_corpus_29_texp_soma .....................................   Passed    0.01 sec
+370/449 Test #258: repl_corpus_363_project_onto_eixo_simbolico ..................   Passed    0.01 sec
+371/449 Test  #39: repl_corpus_104_desig_sin_repr ...............................   Passed    0.01 sec
+        Start 129: repl_corpus_192_D_application_sem_declaracao
+        Start 405: repl_corpus_55_atalho_equiv
+        Start 417: repl_corpus_67_riccati_sem_hint_recusa
+        Start 423: repl_corpus_73_find_root_borda_simbolica_recusa
+        Start 199: repl_corpus_304_aritmetica_lista_recusada
+372/449 Test  #26: repl_corpus_01_arit_expandida ................................   Passed    0.01 sec
+373/449 Test #122: repl_corpus_186_D_unario_recusa_nomeada ......................   Passed    0.01 sec
+374/449 Test #327: repl_corpus_426_series_order_not_positive_int ................   Passed    0.01 sec
+375/449 Test #168: repl_corpus_235_numv_digits_invalidos ........................   Passed    0.01 sec
+376/449 Test #161: repl_corpus_229_solve_ineq_sistema_multi_recusa ..............   Passed    0.01 sec
+        Start  52: repl_corpus_116_numv_simbolo_livre
+        Start 261: repl_corpus_366_dsolve_forma_eq_aridade
+        Start 407: repl_corpus_57_list_literal
+        Start 409: repl_corpus_59_apply_custom_head
+        Start 399: repl_corpus_49_nome_fora_catalogo
+377/449 Test #382: repl_corpus_478_relacoes_fechadas_l_g2g3 .....................   Passed    0.01 sec
+378/449 Test #129: repl_corpus_192_D_application_sem_declaracao .................   Passed    0.01 sec
+379/449 Test #405: repl_corpus_55_atalho_equiv ..................................   Passed    0.01 sec
+380/449 Test #417: repl_corpus_67_riccati_sem_hint_recusa .......................   Passed    0.01 sec
+381/449 Test #423: repl_corpus_73_find_root_borda_simbolica_recusa ..............   Passed    0.01 sec
+        Start 273: repl_corpus_377_solve_sem_relacao_recusa_nomeada
+        Start 102: repl_corpus_161_intg_coth_fechado
+        Start  65: repl_corpus_128_desig_conjuncao_infix_recusa
+        Start  40: repl_corpus_105_desig_ge_polynomial
+        Start 263: repl_corpus_368_dsolve_sem_relacao
+382/449 Test #199: repl_corpus_304_aritmetica_lista_recusada ....................   Passed    0.01 sec
+383/449 Test  #52: repl_corpus_116_numv_simbolo_livre ...........................   Passed    0.01 sec
+384/449 Test #261: repl_corpus_366_dsolve_forma_eq_aridade ......................   Passed    0.01 sec
+385/449 Test #407: repl_corpus_57_list_literal ..................................   Passed    0.01 sec
+386/449 Test #409: repl_corpus_59_apply_custom_head .............................   Passed    0.01 sec
+        Start 336: repl_corpus_434_fatorial_postfix
+        Start  31: repl_corpus_06_diff_log
+        Start 262: repl_corpus_367_dsolve_sonda_audit_crua
+        Start 334: repl_corpus_432_produtos_infinitos
+        Start 411: repl_corpus_61_apply_alvo_nao_lista
+387/449 Test #399: repl_corpus_49_nome_fora_catalogo ............................   Passed    0.01 sec
+388/449 Test #273: repl_corpus_377_solve_sem_relacao_recusa_nomeada .............   Passed    0.01 sec
+389/449 Test #102: repl_corpus_161_intg_coth_fechado ............................   Passed    0.01 sec
+390/449 Test  #65: repl_corpus_128_desig_conjuncao_infix_recusa .................   Passed    0.01 sec
+391/449 Test  #40: repl_corpus_105_desig_ge_polynomial ..........................   Passed    0.01 sec
+        Start  94: repl_corpus_154_plot_recusas
+        Start 400: repl_corpus_50_comando_desconhecido
+        Start 383: repl_corpus_479_decimal_fora_do_alcance
+        Start 353: repl_corpus_44_dsolve_laplace_recusa
+        Start 163: repl_corpus_230_malformada_relacao_parcial
+392/449 Test #263: repl_corpus_368_dsolve_sem_relacao ...........................   Passed    0.01 sec
+393/449 Test #336: repl_corpus_434_fatorial_postfix .............................   Passed    0.01 sec
+394/449 Test  #31: repl_corpus_06_diff_log ......................................   Passed    0.01 sec
+395/449 Test #262: repl_corpus_367_dsolve_sonda_audit_crua ......................   Passed    0.01 sec
+396/449 Test #334: repl_corpus_432_produtos_infinitos ...........................   Passed    0.01 sec
+397/449 Test #411: repl_corpus_61_apply_alvo_nao_lista ..........................   Passed    0.01 sec
+        Start 274: repl_corpus_378_solve_aridade_cmd_recusa_nomeada
+        Start 246: repl_corpus_352_pin_spec_N_recusa
+        Start 269: repl_corpus_373_taylor_recusas_nomeadas
+        Start 164: repl_corpus_231_malformada_cadeia_ambigua
+        Start 222: repl_corpus_330_pin_sprint0_diff_xxx
+        Start 385: repl_corpus_480_tab_completion
+398/449 Test  #94: repl_corpus_154_plot_recusas .................................   Passed    0.01 sec
+399/449 Test #400: repl_corpus_50_comando_desconhecido ..........................   Passed    0.01 sec
+400/449 Test #383: repl_corpus_479_decimal_fora_do_alcance ......................   Passed    0.01 sec
+401/449 Test #353: repl_corpus_44_dsolve_laplace_recusa .........................   Passed    0.01 sec
+402/449 Test #163: repl_corpus_230_malformada_relacao_parcial ...................   Passed    0.01 sec
+        Start 403: repl_corpus_53_eof_imediato
+        Start 223: repl_corpus_331_pin_sprint0_dsolve_argc
+        Start 406: repl_corpus_56_quit_interrompe
+        Start 165: repl_corpus_232_malformada_solve_aridade
+        Start 395: repl_corpus_48_sintaxe_incompleta
+403/449 Test #274: repl_corpus_378_solve_aridade_cmd_recusa_nomeada .............   Passed    0.01 sec
+404/449 Test #246: repl_corpus_352_pin_spec_N_recusa ............................   Passed    0.01 sec
+405/449 Test #269: repl_corpus_373_taylor_recusas_nomeadas ......................   Passed    0.01 sec
+406/449 Test #164: repl_corpus_231_malformada_cadeia_ambigua ....................   Passed    0.01 sec
+407/449 Test #222: repl_corpus_330_pin_sprint0_diff_xxx .........................   Passed    0.01 sec
+        Start 266: repl_corpus_370_pin_format_recusa_lista
+        Start 253: repl_corpus_359_bigint_recusa_nomeada
+        Start  84: repl_corpus_145_borda_linha_acima_tamanho
+        Start 401: repl_corpus_51_continuacao_eof
+        Start 410: repl_corpus_60_map_recusa_fora_catalogo
+408/449 Test #385: repl_corpus_480_tab_completion ...............................   Passed    0.01 sec
+409/449 Test #403: repl_corpus_53_eof_imediato ..................................   Passed    0.01 sec
+410/449 Test #223: repl_corpus_331_pin_sprint0_dsolve_argc ......................   Passed    0.01 sec
+411/449 Test #406: repl_corpus_56_quit_interrompe ...............................   Passed    0.01 sec
+412/449 Test #165: repl_corpus_232_malformada_solve_aridade .....................   Passed    0.01 sec
+        Start  82: repl_corpus_143_borda_continuacao_devora
+        Start 396: repl_corpus_490_r02_assume_ne_nao_zero
+        Start 332: repl_corpus_430_fracao_solta_duas_casas
+        Start 364: repl_corpus_45_dsolve_classe_invalida
+        Start  80: repl_corpus_141_dsolve_logistic_sem_face
+413/449 Test #395: repl_corpus_48_sintaxe_incompleta ............................   Passed    0.01 sec
+414/449 Test #266: repl_corpus_370_pin_format_recusa_lista ......................   Passed    0.01 sec
+415/449 Test #253: repl_corpus_359_bigint_recusa_nomeada ........................   Passed    0.01 sec
+416/449 Test  #84: repl_corpus_145_borda_linha_acima_tamanho ....................   Passed    0.01 sec
+417/449 Test #401: repl_corpus_51_continuacao_eof ...............................   Passed    0.01 sec
+        Start  20: adapter_repl_oversized
+        Start  21: adapter_repl_eof
+        Start  15: adapter_script
+        Start  19: adapter_missing_arg
+        Start  17: adapter_help
+418/449 Test #410: repl_corpus_60_map_recusa_fora_catalogo ......................   Passed    0.01 sec
+419/449 Test  #82: repl_corpus_143_borda_continuacao_devora .....................   Passed    0.01 sec
+420/449 Test #396: repl_corpus_490_r02_assume_ne_nao_zero .......................   Passed    0.01 sec
+421/449 Test #332: repl_corpus_430_fracao_solta_duas_casas ......................   Passed    0.01 sec
+422/449 Test #364: repl_corpus_45_dsolve_classe_invalida ........................   Passed    0.01 sec
+        Start  13: adapter_probe
+        Start  18: adapter_version
+        Start  12: adapter_doctor
+        Start  16: adapter_mutual_exclusion
+        Start   7: test_plot
+423/449 Test  #80: repl_corpus_141_dsolve_logistic_sem_face .....................   Passed    0.01 sec
+424/449 Test  #21: adapter_repl_eof .............................................   Passed    0.01 sec
+        Start  10: test_regressions_c31
+        Start   9: test_portability
+425/449 Test  #15: adapter_script ...............................................   Passed    0.01 sec
+426/449 Test  #20: adapter_repl_oversized .......................................   Passed    0.01 sec
+427/449 Test  #19: adapter_missing_arg ..........................................   Passed    0.01 sec
+428/449 Test  #13: adapter_probe ................................................   Passed    0.01 sec
+429/449 Test   #7: test_plot ....................................................   Passed    0.00 sec
+430/449 Test  #10: test_regressions_c31 .........................................   Passed    0.00 sec
+        Start  25: test_roundtrip_pretty
+        Start   4: test_render2d
+        Start  11: smoke_adapter
+        Start   3: test_render_pretty
+        Start 103: repl_corpus_162_intg_sech_csch_recusa
+        Start  24: test_session_expansion
+431/449 Test  #17: adapter_help .................................................   Passed    0.01 sec
+432/449 Test  #18: adapter_version ..............................................   Passed    0.01 sec
+433/449 Test  #12: adapter_doctor ...............................................   Passed    0.01 sec
+434/449 Test   #9: test_portability .............................................   Passed    0.01 sec
+435/449 Test  #16: adapter_mutual_exclusion .....................................   Passed    0.01 sec
+436/449 Test  #25: test_roundtrip_pretty ........................................   Passed    0.01 sec
+437/449 Test   #4: test_render2d ................................................   Passed    0.00 sec
+438/449 Test  #11: smoke_adapter ................................................   Passed    0.00 sec
+439/449 Test   #3: test_render_pretty ...........................................   Passed    0.00 sec
+        Start   2: test_render
+        Start   5: test_lineedit
+        Start  87: repl_corpus_148_borda_unicode_descarte
+        Start   6: test_session
+        Start 351: repl_corpus_448_eigen_grau3
+        Start   1: test_parser
+        Start  99: repl_corpus_159_containers_formais
+440/449 Test #103: repl_corpus_162_intg_sech_csch_recusa ........................   Passed    0.01 sec
+441/449 Test  #24: test_session_expansion .......................................   Passed    0.01 sec
+442/449 Test   #2: test_render ..................................................   Passed    0.01 sec
+443/449 Test   #5: test_lineedit ................................................   Passed    0.01 sec
+444/449 Test   #1: test_parser ..................................................   Passed    0.00 sec
+445/449 Test   #6: test_session .................................................   Passed    0.00 sec
+446/449 Test  #87: repl_corpus_148_borda_unicode_descarte .......................   Passed    0.01 sec
+447/449 Test #351: repl_corpus_448_eigen_grau3 ..................................   Passed    0.01 sec
+448/449 Test  #99: repl_corpus_159_containers_formais ...........................   Passed    0.01 sec
+449/449 Test #296: repl_corpus_398_wf_autovalores ...............................   Passed    1.64 sec
+
+100% tests passed, 0 tests failed out of 449
+
+Total Test time (real) =   1.66 sec
