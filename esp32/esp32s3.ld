@@ -13,48 +13,27 @@ MEMORY
 
 SECTIONS
 {
-  .init :
+  /* TODO O FLASH numa UNICA secao de saida: se separadas (.init, .text,
+   * .rodata, ...), o gap de alinhamento entre secoes faz o esptool emitir
+   * DOIS+ segmentos IROM, e o boot ROM mapeia so o ultimo (o _start cai
+   * em flash nao mapeada -> IllegalInstruction). Dentro de uma secao o
+   * padding vira dado do segmento, nao um split. */
+  .text :
   {
     KEEP(*(.init))
     KEEP(*(.preinit_array))
-    KEEP(*(.init_array))
-    KEEP(*(.ctors))
-  } > flash_seg
-
-  .text :
-  {
     *(.text .text.* .literal .literal.* .gnu.linkonce.t.* .gnu.linkonce.l.*)
     KEEP(*(.text.startup))
-  } > flash_seg
-
-  .rodata :
-  {
     *(.rodata .rodata.* .gnu.linkonce.r.*)
     /* .gcc_except_table* espalhadas em secoes de 4-12 B: o esptool recusa
      * secoes separadas no mesmo bloco de 64 KB de flash; mesclar aqui. */
     *(.gcc_except_table .gcc_except_table.*)
     KEEP(*(.eh_frame))
-  } > flash_seg
-
-  .init_array :
-  {
     __init_array_start = .;
     KEEP(*(.init_array))
     __init_array_end = .;
-  } > flash_seg
-
-  .fini_array :
-  {
     KEEP(*(.fini_array))
-  } > flash_seg
-
-  .ctors :
-  {
     KEEP(*(.ctors))
-  } > flash_seg
-
-  .dtors :
-  {
     KEEP(*(.dtors))
   } > flash_seg
 

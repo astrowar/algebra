@@ -242,6 +242,13 @@ if(SMU_BUILD_ADAPTER)
     target_sources(smu_adapter PRIVATE ${CMAKE_SOURCE_DIR}/esp32/crt0.s)
     target_link_options(smu_adapter PRIVATE -nostartfiles
       "-T${CMAKE_SOURCE_DIR}/esp32/esp32s3.ld")
+    # Hello world minimo p/ validar o pipeline (crt0 + script + elf2image)
+    # sem depender da biblioteca: imprime na UART0 e conta.
+    add_executable(hello_world ${CMAKE_SOURCE_DIR}/esp32/hello_world/hello.c
+      ${CMAKE_SOURCE_DIR}/esp32/crt0.s)
+    target_link_options(hello_world PRIVATE -nostartfiles
+      "-T${CMAKE_SOURCE_DIR}/esp32/esp32s3.ld")
+    set_target_properties(hello_world PROPERTIES C_STANDARD 11)
   endif()
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
   target_link_libraries(smu_adapter PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
@@ -294,6 +301,12 @@ if(SMU_BUILD_ADAPTER)
       HINTS "$ENV{USERPROFILE}/AppData/Local/Arduino15/packages/esp32/hardware/esp32/3.3.12/tools")
     if(SYMMATH_ESPTTOOL AND SYMMATH_ESP32S3_LIBS_DIR AND SYMMATH_ESP32_PARTITIONS_DIR)
       set(_smu_outdir "$<TARGET_FILE_DIR:smu_adapter>")
+      add_custom_command(TARGET hello_world POST_BUILD
+        COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
+                --flash-mode dio --flash-freq 80m --flash-size 16MB
+                -o "$<TARGET_FILE_DIR:hello_world>/hello_world.bin"
+                "$<TARGET_FILE:hello_world>"
+        COMMENT "gerando hello_world.bin (esptool elf2image)")
       add_custom_command(TARGET smu_adapter POST_BUILD
         COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
                 --flash-mode dio --flash-freq 80m --flash-size 16MB
