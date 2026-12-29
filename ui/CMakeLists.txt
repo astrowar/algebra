@@ -307,6 +307,21 @@ if(SMU_BUILD_ADAPTER)
                 -o "$<TARGET_FILE_DIR:hello_world>/hello_world.bin"
                 "$<TARGET_FILE:hello_world>"
         COMMENT "gerando hello_world.bin (esptool elf2image)")
+      if(SYMMATH_GEN_PART AND Python3_Interpreter_FOUND)
+        # Mesclado p/ carregar num so arquivo (ex.: ESP-EMU): bootloader
+        # 0x0 + particoes 0x8000 + hello_world 0x10000.
+        add_custom_command(TARGET hello_world POST_BUILD
+          COMMAND ${Python3_EXECUTABLE} "${SYMMATH_GEN_PART}" -q
+                  "${SYMMATH_ESP32_PARTITIONS_DIR}/bare_minimum_2MB.csv"
+                  "${_smu_outdir}/partitions.bin"
+          COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 merge-bin --flash-mode dio
+                  --flash-freq 80m --flash-size 16MB
+                  -o "${_smu_outdir}/hello_world_firmware.bin"
+                  0x0 "${_smu_outdir}/bootloader.bin"
+                  0x8000 "${_smu_outdir}/partitions.bin"
+                  0x10000 "${_smu_outdir}/hello_world.bin"
+          COMMENT "gerando hello_world_firmware.bin (merge-bin)")
+      endif()
       add_custom_command(TARGET smu_adapter POST_BUILD
         COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
                 --flash-mode dio --flash-freq 80m --flash-size 16MB
