@@ -307,19 +307,11 @@ if(SMU_BUILD_ADAPTER)
                 -o "$<TARGET_FILE_DIR:hello_world>/hello_world.bin"
                 "$<TARGET_FILE:hello_world>"
         COMMENT "gerando hello_world.bin (esptool elf2image)")
-      if(Python3_Interpreter_FOUND)
-        # Remove os segmentos PADDING (endereco 0) que o elf2image insere:
-        # o bootloader aborta em mmu_hal_map_region ao mapear a regiao de
-        # um segmento com endereco 0 (mmu_hal.c:84).
-        add_custom_command(TARGET hello_world POST_BUILD
-          COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/esp32/tools/strip_padding.py"
-                  "$<TARGET_FILE_DIR:hello_world>/hello_world.bin"
-                  "$<TARGET_FILE_DIR:hello_world>/hello_world.bin.tmp"
-          COMMAND ${CMAKE_COMMAND} -E rename
-                  "$<TARGET_FILE_DIR:hello_world>/hello_world.bin.tmp"
-                  "$<TARGET_FILE_DIR:hello_world>/hello_world.bin"
-          COMMENT "removendo segmentos PADDING (strip_padding.py)")
-      endif()
+      # NUNCA remover os segmentos PADDING (endereco 0): o esptool os
+      # insere para alinhar o primeiro segmento a 64 KB de arquivo. O
+      # bootloader exige que os 16 bits baixos do endereco de flash dos
+      # dados igualem os do load address (process_segments); sem o PADDING
+      # o dado cai em 0x10020 e o boot rejeita com 'doesn't match data'.
       if(SYMMATH_GEN_PART AND Python3_Interpreter_FOUND)
         # Mesclado p/ carregar num so arquivo (ex.: ESP-EMU): bootloader
         # 0x0 + particoes 0x8000 + hello_world 0x10000.
@@ -340,14 +332,11 @@ if(SMU_BUILD_ADAPTER)
                 --flash-mode dio --flash-freq 80m --flash-size 16MB
                 -o "${_smu_outdir}/smu_adapter.bin" "$<TARGET_FILE:smu_adapter>"
         COMMENT "gerando smu_adapter.bin (esptool elf2image)")
-      if(Python3_Interpreter_FOUND)
-        add_custom_command(TARGET smu_adapter POST_BUILD
-          COMMAND ${Python3_EXECUTABLE} "${CMAKE_SOURCE_DIR}/esp32/tools/strip_padding.py"
-                  "${_smu_outdir}/smu_adapter.bin" "${_smu_outdir}/smu_adapter.bin.tmp"
-          COMMAND ${CMAKE_COMMAND} -E rename "${_smu_outdir}/smu_adapter.bin.tmp"
-                  "${_smu_outdir}/smu_adapter.bin"
-          COMMENT "removendo segmentos PADDING (strip_padding.py)")
-      endif()
+      # NUNCA remover os segmentos PADDING (endereco 0): o esptool os
+      # insere para alinhar o primeiro segmento a 64 KB de arquivo. O
+      # bootloader exige que os 16 bits baixos do endereco de flash dos
+      # dados igualem os do load address (process_segments); sem o PADDING
+      # o dado cai em 0x10020 e o boot rejeita com 'doesn't match data'.
       add_custom_command(TARGET smu_adapter POST_BUILD
         COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
                 --flash-mode dio --flash-freq 80m --flash-size 16MB
