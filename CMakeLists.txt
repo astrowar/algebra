@@ -66,6 +66,8 @@ function(symmath_set_size_options target)
     -fno-unwind-tables
     -fno-inline-functions-called-once
     -fno-enforce-eh-specs
+    -mno-sse3
+    -mno-ssse3
     -Oz)
   foreach(flag IN LISTS candidates)
     string(MAKE_C_IDENTIFIER "SYMMATH_HAS${flag}" result)
