@@ -236,8 +236,12 @@ if(SMU_BUILD_ADAPTER)
     # MinGW GCC 16: -Os + -static + libstdc++ deixa o move-ctor de std::string
     # sem definição no link (medido: -O0/-O1/-O2/-O3 ok, só -Os falha).
     # O adapter é C++; -O2 (após o -Os do MinSizeRel) evita o defeito.
-    target_compile_options(symmath_adapter_lib PRIVATE -O2)
-    target_compile_options(smu_adapter PRIVATE -O2)
+    # Sem tabelas de unwind: o perfil de tamanho já as remove da lib; sem isto
+    # o adaptador gera .pdata/.xdata (~116 KB) no .bin.
+    target_compile_options(symmath_adapter_lib PRIVATE -O2
+      -fno-unwind-tables -fno-asynchronous-unwind-tables)
+    target_compile_options(smu_adapter PRIVATE -O2
+      -fno-unwind-tables -fno-asynchronous-unwind-tables)
   endif()
   # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
   # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
