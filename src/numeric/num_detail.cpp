@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <vector>
 
 #include "internal/ast_args.hpp"
@@ -244,8 +245,8 @@ std::optional<double> zeta_value(double arg) {
     const auto zeta_t = zeta_euler_maclaurin(t);
     const double gamma_t = std::tgamma(t);
     if (!zeta_t || !std::isfinite(gamma_t)) return std::nullopt;
-    const double reflected = std::pow(2.0, arg) * std::pow(M_PI, arg - 1.0) *
-                             std::sin(M_PI * arg / 2.0) * gamma_t * *zeta_t;
+    const double reflected = std::pow(2.0, arg) * std::pow(std::numbers::pi_v<double>, arg - 1.0) *
+                             std::sin(std::numbers::pi_v<double> * arg / 2.0) * gamma_t * *zeta_t;
     if (!std::isfinite(reflected)) return std::nullopt;
     return reflected;
   }
@@ -566,16 +567,16 @@ std::optional<double> zeta_prime_reflected(double s) {
     for (long long k = 2; k <= 2 * n; ++k) factorial *= static_cast<double>(k);
     for (long long k = 0; k < 2 * n; ++k) two_pow *= 2.0;
     const double coeff = ((n % 2 == 1) ? -1.0 : 1.0) * factorial / (2.0 * two_pow);
-    return coeff * std::pow(M_PI, -2.0 * n) * *zeta_odd;
+    return coeff * std::pow(std::numbers::pi_v<double>, -2.0 * n) * *zeta_odd;
   }
   const auto zeta_t = zeta_euler_maclaurin(t);
   const auto zeta_prime_t = zeta_prime_euler_maclaurin(t);
   const auto psi_t = digamma_positive(t);
   if (!zeta_t || !zeta_prime_t || !psi_t || *zeta_t == 0.0) return std::nullopt;
-  const double zeta_s = std::pow(2.0, s) * std::pow(M_PI, s - 1.0) *
-                        std::sin(M_PI * s / 2.0) * std::tgamma(t) * *zeta_t;
-  const double log_deriv = std::log(2.0) + std::log(M_PI) +
-                           (M_PI / 2.0) / std::tan(M_PI * s / 2.0) - *psi_t -
+  const double zeta_s = std::pow(2.0, s) * std::pow(std::numbers::pi_v<double>, s - 1.0) *
+                        std::sin(std::numbers::pi_v<double> * s / 2.0) * std::tgamma(t) * *zeta_t;
+  const double log_deriv = std::log(2.0) + std::log(std::numbers::pi_v<double>) +
+                           (std::numbers::pi_v<double> / 2.0) / std::tan(std::numbers::pi_v<double> * s / 2.0) - *psi_t -
                            *zeta_prime_t / *zeta_t;
   return std::isfinite(zeta_s * log_deriv) ? std::optional<double>(zeta_s * log_deriv)
                                             : std::nullopt;
@@ -648,8 +649,8 @@ std::optional<double> zeta_double_prime_reflected(double s) {
     double factorial = 1.0, two_pow = 1.0;
     for (long long k = 2; k <= 2 * n; ++k) factorial *= static_cast<double>(k);
     for (long long k = 0; k < 2 * n; ++k) two_pow *= 2.0;
-    const double coeff = ((n % 2 == 1) ? -1.0 : 1.0) * factorial / (two_pow * std::pow(M_PI, 2.0 * n));
-    const double bracket = std::log(2.0 * M_PI) - *psi_odd - *zeta_prime_odd / *zeta_odd;
+    const double coeff = ((n % 2 == 1) ? -1.0 : 1.0) * factorial / (two_pow * std::pow(std::numbers::pi_v<double>, 2.0 * n));
+    const double bracket = std::log(2.0 * std::numbers::pi_v<double>) - *psi_odd - *zeta_prime_odd / *zeta_odd;
     return std::isfinite(coeff * *zeta_odd * bracket)
                ? std::optional<double>(coeff * *zeta_odd * bracket)
                : std::nullopt;
@@ -661,10 +662,10 @@ std::optional<double> zeta_double_prime_reflected(double s) {
   const auto tri_t = trigamma_real(t);
   if (!zeta_t || !zeta_prime_t || !zeta_pp_t || !psi_t || !tri_t || *zeta_t == 0.0)
     return std::nullopt;
-  const double zeta_s = std::pow(2.0, s) * std::pow(M_PI, s - 1.0) *
-                        std::sin(M_PI * s / 2.0) * std::tgamma(t) * *zeta_t;
-  const double half_pi = M_PI / 2.0;
-  const double L = std::log(2.0) + std::log(M_PI) + half_pi / std::tan(half_pi * s) - *psi_t;
+  const double zeta_s = std::pow(2.0, s) * std::pow(std::numbers::pi_v<double>, s - 1.0) *
+                        std::sin(std::numbers::pi_v<double> * s / 2.0) * std::tgamma(t) * *zeta_t;
+  const double half_pi = std::numbers::pi_v<double> / 2.0;
+  const double L = std::log(2.0) + std::log(std::numbers::pi_v<double>) + half_pi / std::tan(half_pi * s) - *psi_t;
   const double Lp = -half_pi * half_pi / (std::sin(half_pi * s) * std::sin(half_pi * s)) + *tri_t;
   const double value = zeta_s * (L * L + Lp - 2.0 * L * (*zeta_prime_t / *zeta_t) +
                                  *zeta_pp_t / *zeta_t);
@@ -763,14 +764,14 @@ std::optional<double> zeta_kth_reflected(int k, double s) {
     }
     bell[static_cast<std::size_t>(n)] = sum;
   }
-  const double log_2pi = std::log(2.0 * M_PI);
+  const double log_2pi = std::log(2.0 * std::numbers::pi_v<double>);
   double result = 0.0;
   for (int i = 0; i <= k; ++i) {
     double a_deriv = 0.0;
     for (int p = 0; p <= i; ++p) {
       const int q = i - p;
-      a_deriv += zeta_comb(i, p) * std::pow(log_2pi, p) * (std::pow(2.0 * M_PI, s) / M_PI) *
-                 std::pow(M_PI / 2.0, q) * std::sin(M_PI * s / 2.0 + q * M_PI / 2.0);
+      a_deriv += zeta_comb(i, p) * std::pow(log_2pi, p) * (std::pow(2.0 * std::numbers::pi_v<double>, s) / std::numbers::pi_v<double>) *
+                 std::pow(std::numbers::pi_v<double> / 2.0, q) * std::sin(std::numbers::pi_v<double> * s / 2.0 + q * std::numbers::pi_v<double> / 2.0);
     }
     for (int j = 0; j + i <= k; ++j) {
       const int l = k - i - j;
@@ -919,9 +920,9 @@ std::optional<double> bessel_y_integer_series(long long n, double x) {
     if (m == 200) return std::nullopt;
     power *= (x / 2.0) * (x / 2.0);
   }
-  const double y0 = (2.0 / M_PI) * log_term * *j0 + (2.0 / M_PI) * y0_series;
-  const double y1 = -(2.0 / M_PI) * (*j0 / x) + (2.0 / M_PI) * log_term * *j1 -
-                    (2.0 / M_PI) * y1_series;
+  const double y0 = (2.0 / std::numbers::pi_v<double>) * log_term * *j0 + (2.0 / std::numbers::pi_v<double>) * y0_series;
+  const double y1 = -(2.0 / std::numbers::pi_v<double>) * (*j0 / x) + (2.0 / std::numbers::pi_v<double>) * log_term * *j1 -
+                    (2.0 / std::numbers::pi_v<double>) * y1_series;
   if (!std::isfinite(y0) || !std::isfinite(y1)) return std::nullopt;
   if (n == 0) return std::optional<double>(y0);
   if (n == 1) return std::optional<double>(y1);
@@ -955,12 +956,12 @@ FnDigitization fn_double_2arg_bessel_y(double nu, double x) {
     if (!value) return FnDigitization{FnDigitization::Status::DomainError};
     return FnDigitization{FnDigitization::Status::Value, (n < 0 && n % 2 != 0) ? -*value : *value};
   }
-  const double sin_nu_pi = std::sin(M_PI * nu);
+  const double sin_nu_pi = std::sin(std::numbers::pi_v<double> * nu);
   if (std::fabs(sin_nu_pi) < 1e-12) return FnDigitization{FnDigitization::Status::DomainError};
   const auto j_plus = bessel_j_series(nu, x);
   const auto j_minus = bessel_j_series(-nu, x);
   if (!j_plus || !j_minus) return FnDigitization{FnDigitization::Status::DomainError};
-  const double value = (*j_plus * std::cos(M_PI * nu) - *j_minus) / sin_nu_pi;
+  const double value = (*j_plus * std::cos(std::numbers::pi_v<double> * nu) - *j_minus) / sin_nu_pi;
   return std::isfinite(value) ? FnDigitization{FnDigitization::Status::Value, value}
                               : FnDigitization{FnDigitization::Status::DomainError};
 }

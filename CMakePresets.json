@@ -3,76 +3,43 @@
   "cmakeMinimumRequired": { "major": 3, "minor": 20 },
   "configurePresets": [
     {
-      "name": "host-dev",
-      "displayName": "Host dev/test — exception-free + lib -O2 (DEV_OPT)",
-      "description": "Configuração canônica de desenvolvimento/testes em host. Exception-free em todo perfil; erros de usuário coletados por parâmetro err.",
+      "name": "normal",
+      "displayName": "Normal (host, Release)",
+      "description": "Build normal de host: Release, lib + UI (SYMMATH_BUILD_UI), testes e exemplos. Nunca gera stripped.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "SYMMATH_DEV_OPT": "ON"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "SYMMATH_BUILD_UI": "ON"
       }
     },
     {
-      "name": "host-embed",
-      "displayName": "Perfil flash embarcado (-Os/-Oz + gc-sections) para gates de ROM",
-      "description": "Medição de tamanho (docs/size_ledger.md). Não roda a suíte completa de testes como portão — é perfil de embedimento.",
+      "name": "esp32",
+      "displayName": "ESP32 (perfil de tamanho, MinSizeRel)",
+      "description": "Perfil embarcado para ESP32 medido em host: MinSizeRel + SYMMATH_OPTIMIZE_SIZE (-Oz, gc-sections). Gera SÓ ui/smu_adapter.bin (firmware do repl util) — sem testes, sem exemplos, sem .exe.",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-embed",
+      "binaryDir": "${sourceDir}/build-esp32",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "MinSizeRel",
-        "SYMMATH_EMBEDDED_PROFILE": "ON",
-        "SYMMATH_LTO": "ON"
-      }
-    },
-    {
-      "name": "wsl-embed",
-      "displayName": "Perfil flash WSL/ELF: -Oz + gc-sections + LTO + mold (medido §22)",
-      "description": "Receita de tamanho no Linux/ELF onde LTO e mold funcionam (MinGW/COFF quebrava LTO por ICE e lld não faz gc-sections). Exige ld.mold no PATH; sem ele o configure avisa e usa o GNU ld. alloc_stress fica fora (diagnóstico host, exceptions ON).",
-      "generator": "Unix Makefiles",
-      "binaryDir": "${sourceDir}/build-wsl-embed",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "MinSizeRel",
-        "SYMMATH_EMBEDDED_FLAGS": "ON",
-        "SYMMATH_EMBEDDED_PROFILE": "ON",
-        "SYMMATH_LTO": "ON",
-        "SYMMATH_MOLD_LINKER": "ON"
-    }
-    },
-    {
-      "name": "host-sanitize",
-      "displayName": "Sanitizers (ASan+UBSan, Debug) — gate Q-01",
-      "description": "Gate persistente de sanitizers: Debug + ASan/UBSan (sem cobertura; use build-asan-cov para cobertura). ctest completo via preset de teste.",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-asan",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Debug",
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "SYMMATH_BUILD_EXAMPLES": "OFF",
+        "SYMMATH_BUILD_TESTS": "OFF",
+        "SYMMATH_BUILD_UI": "ON",
+        "SYMMATH_OPTIMIZE_SIZE": "ON"
       }
     }
   ],
   "buildPresets": [
-    { "name": "host-dev", "configurePreset": "host-dev" },
-    { "name": "host-embed", "configurePreset": "host-embed" },
-    { "name": "wsl-embed", "configurePreset": "wsl-embed" },
-    { "name": "host-sanitize", "configurePreset": "host-sanitize" }
+    { "name": "normal", "configurePreset": "normal", "jobs": 10 },
+    { "name": "esp32", "configurePreset": "esp32", "jobs": 10 }
   ],
   "testPresets": [
     {
-      "name": "host-dev",
-      "configurePreset": "host-dev",
+      "name": "normal",
+      "configurePreset": "normal",
       "output": { "outputOnFailure": true },
-      "description": "ctest raiz (suites da biblioteca)"
-    },
-    {
-      "name": "host-sanitize",
-      "configurePreset": "host-sanitize",
-      "output": { "outputOnFailure": true },
-      "environment": {
-        "ASAN_OPTIONS": "halt_on_error=1:abort_on_error=1",
-        "UBSAN_OPTIONS": "halt_on_error=1:print_stacktrace=1:abort_on_error=1"
-      },
-      "description": "ctest completo sob ASan+UBSan (halt_on_error)"
+      "description": "ctest raiz (suites da biblioteca + UI)"
     }
   ]
 }

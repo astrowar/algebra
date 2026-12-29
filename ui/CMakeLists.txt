@@ -38,7 +38,14 @@ else()
 endif()
 
 if(MSVC)
-  add_compile_options($<$<COMPILE_LANGUAGE:C>:/W4> /WX)
+  # /WX apenas quando ui/ é o projeto top-level: embutido na build da raiz,
+  # os flags globais da raiz (-Wswitch etc.) transformariam warnings tolerados
+  # em erros (mesma guarda do ramo GNU abaixo).
+  if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:/W4> /WX)
+  else()
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:/W4>)
+  endif()
   # [ASAN-MSVC] O SMU_SANITIZE so tinha forma GNU; sob MSVC o flag equivalente e /fsanitize=address
   # (AddressSanitizer do toolset 14.5x). Sem este ramo a opcao era Aceita e IGNORADA — pior que
   # ausente, porque faz creer que houve instrumentacao. /INCREMENTAL:NO e obrigatorio: o ASan nao
@@ -55,8 +62,13 @@ else()
   add_compile_options($<$<COMPILE_LANGUAGE:C>:-std=c99>
                       $<$<COMPILE_LANGUAGE:C>:-pedantic>
                       $<$<COMPILE_LANGUAGE:C>:-Wall>
-                      $<$<COMPILE_LANGUAGE:C>:-Wextra>
-                      $<$<COMPILE_LANGUAGE:C>:-Werror>)
+                      $<$<COMPILE_LANGUAGE:C>:-Wextra>)
+  # -Werror apenas quando ui/ é o projeto top-level: embutido na build da raiz,
+  # os flags globais da raiz (-Wswitch/-Wswitch-enum) transformariam warnings
+  # tolerados do C99 em erros de compilação.
+  if(CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:-Werror>)
+  endif()
   if(SMU_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
@@ -97,21 +109,25 @@ function(smu_test name)
   add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-smu_test(test_parser)
-smu_test(test_render)
-smu_test(test_render_pretty)
-smu_test(test_render2d)
-smu_test(test_lineedit)
-smu_test(test_session)
-smu_test(test_plot)       # [SPRINT-1/F3] pins de desenho/recusa da face-ploto
-smu_test(test_fuzz)
-smu_test(test_portability)
-smu_test(test_regressions_c31)   # [cases-c31] regressões-da-camada-de-entrada (aditivo)
+# Perfil embarcado (SYMMATH_OPTIMIZE_SIZE, preset `esp32` da raiz): só o
+# firmware do repl util (smu_adapter) — testes/demo ficam fora.
+if(NOT SYMMATH_OPTIMIZE_SIZE)
+  smu_test(test_parser)
+  smu_test(test_render)
+  smu_test(test_render_pretty)
+  smu_test(test_render2d)
+  smu_test(test_lineedit)
+  smu_test(test_session)
+  smu_test(test_plot)       # [SPRINT-1/F3] pins de desenho/recusa da face-ploto
+  smu_test(test_fuzz)
+  smu_test(test_portability)
+  smu_test(test_regressions_c31)   # [cases-c31] regressões-da-camada-de-entrada (aditivo)
 
-# Programa demonstrativo do nucleo com motor de teste (sem biblioteca): util para
-# medidas manuais de RAM/pilha/tamanho sem tocar no adaptador.
-add_executable(smu_demo examples/demo.c)
-target_link_libraries(smu_demo PRIVATE sym_ui_core sym_test_engine)
+  # Programa demonstrativo do nucleo com motor de teste (sem biblioteca): util para
+  # medidas manuais de RAM/pilha/tamanho sem tocar no adaptador.
+  add_executable(smu_demo examples/demo.c)
+  target_link_libraries(smu_demo PRIVATE sym_ui_core sym_test_engine)
+endif()
 
 # ------------------ adaptador opcional (fora do caminho C99) ------------------
 if(SMU_BUILD_ADAPTER)
@@ -188,11 +204,16 @@ if(SMU_BUILD_ADAPTER)
     adapter/adapter_patterns.cpp)  # [PATTERNS-REPL] parser de padrões em texto + matchq/match/cases/replace
   target_include_directories(symmath_adapter_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include PRIVATE ${SYMMATH_INCLUDE})
   # enum->texto vive em symmath_localize (decisao do dono: fora do nucleo);
-  # o adaptador e camada de UI e o consome. Arquivo ao lado de SYMMATH_LIB.
-  get_filename_component(_smu_localize_lib "${SYMMATH_LIB}" DIRECTORY)
+  # o adaptador e camada de UI e o consome. Embutido na build da raiz, linka
+  # o alvo (ordem garantida); standalone, o arquivo ao lado de SYMMATH_LIB.
   set(SMU_LOCALIZE_LIB "")
-  if(EXISTS "${_smu_localize_lib}/libsymmath_localize.a")
-    set(SMU_LOCALIZE_LIB "${_smu_localize_lib}/libsymmath_localize.a")
+  if(TARGET symmath_localize)
+    set(SMU_LOCALIZE_LIB symmath_localize)
+  else()
+    get_filename_component(_smu_localize_lib "${SYMMATH_LIB}" DIRECTORY)
+    if(EXISTS "${_smu_localize_lib}/libsymmath_localize.a")
+      set(SMU_LOCALIZE_LIB "${_smu_localize_lib}/libsymmath_localize.a")
+    endif()
   endif()
   set_target_properties(symmath_adapter_lib PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
   # Exception-free em todo perfil: o adaptador compila contra headers SYMMATH_NO_EXCEPTIONS
@@ -211,18 +232,47 @@ if(SMU_BUILD_ADAPTER)
     target_compile_definitions(sym_ui_core PUBLIC SMU_REV="${SMU_GIT_REV}")
   endif()
   set_target_properties(smu_adapter PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-  add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
-  # [HOST-PINS] Modos do hospede adapter_main.c que o smoke nao toca:
-  # --doctor (ambiente de entrada), --probe (registro de bytes brutos),
-  # -c (exit/roteamento por fragmento, ABSENT != falha), --script e a
-  # exclusao mutua -c/--script. Script CMake: verifica RESULT+stdout+stderr.
-  foreach(_mode doctor probe c_mode script mutual_exclusion help version missing_arg repl_oversized repl_eof)
-    add_test(NAME adapter_${_mode}
-             COMMAND ${CMAKE_COMMAND}
-                     -DSMU_ADAPTER_EXE=$<TARGET_FILE:smu_adapter>
-                     -DSMU_MODE=${_mode}
-                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_adapter_main.cmake)
-  endforeach()
+  if(SYMMATH_OPTIMIZE_SIZE AND NOT MSVC)
+    # MinGW GCC 16: -Os + -static + libstdc++ deixa o move-ctor de std::string
+    # sem definição no link (medido: -O0/-O1/-O2/-O3 ok, só -Os falha).
+    # O adapter é C++; -O2 (após o -Os do MinSizeRel) evita o defeito.
+    target_compile_options(symmath_adapter_lib PRIVATE -O2)
+    target_compile_options(smu_adapter PRIVATE -O2)
+  endif()
+  # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
+  # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
+  # .exe — resta apenas ui/smu_adapter.bin.
+  # (add_custom_command(TARGET ...) só pode estar neste diretório.)
+  if(SYMMATH_OPTIMIZE_SIZE AND CMAKE_STRIP)
+    add_custom_command(TARGET smu_adapter POST_BUILD
+                       COMMAND ${CMAKE_STRIP} --strip-all "$<TARGET_FILE:smu_adapter>")
+    set(_smu_objcopy "${CMAKE_OBJCOPY}")
+    if(NOT _smu_objcopy)
+      find_program(_smu_objcopy NAMES objcopy)
+    endif()
+    if(_smu_objcopy)
+      add_custom_command(TARGET smu_adapter POST_BUILD
+                         COMMAND ${_smu_objcopy} -O binary "$<TARGET_FILE:smu_adapter>"
+                                 "$<TARGET_FILE_DIR:smu_adapter>/smu_adapter.bin"
+                         COMMENT "gerando smu_adapter.bin (firmware do repl util)")
+    endif()
+    add_custom_command(TARGET smu_adapter POST_BUILD
+                       COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE:smu_adapter>")
+  endif()
+  if(NOT SYMMATH_OPTIMIZE_SIZE)
+    add_test(NAME smoke_adapter COMMAND smu_adapter --selftest)
+    # [HOST-PINS] Modos do hospede adapter_main.c que o smoke nao toca:
+    # --doctor (ambiente de entrada), --probe (registro de bytes brutos),
+    # -c (exit/roteamento por fragmento, ABSENT != falha), --script e a
+    # exclusao mutua -c/--script. Script CMake: verifica RESULT+stdout+stderr.
+    foreach(_mode doctor probe c_mode script mutual_exclusion help version missing_arg repl_oversized repl_eof)
+      add_test(NAME adapter_${_mode}
+               COMMAND ${CMAKE_COMMAND}
+                       -DSMU_ADAPTER_EXE=$<TARGET_FILE:smu_adapter>
+                       -DSMU_MODE=${_mode}
+                       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_adapter_main.cmake)
+    endforeach()
+  endif()
 
   # [CMDLET] Instalacao como comando: o executavel estatico (SMU_STATIC_LINK) nao carrega DLL
   # nenhuma de toolchain, entao copia-lo para uma pasta do PATH o torna invocavel por nome em
@@ -245,22 +295,24 @@ if(SMU_BUILD_ADAPTER)
 
   # Teste de adaptador: mesma receita (symmath_adapter_lib + sym_ui_core + libsymmath).
   # 2o argumento opcional: diretorio extra de includes (ex.: ../src para o provador privado).
-  function(smu_adapter_test name source)
-    add_executable(${name} ${source})
-    target_include_directories(${name} PRIVATE ${SYMMATH_INCLUDE} ${ARGN})
-    target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
-    set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
-    add_test(NAME ${name} COMMAND ${name})
-  endfunction()
-  # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins.
-  # [QUAD-PARAM/2a] O pin de confirmacao usa o provador privado do modulo calculus (src/).
-  smu_adapter_test(test_regressions_c45 tests/test_regressions_c45.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src)
-  # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada.
-  smu_adapter_test(test_universal_expr tests/test_universal_expr.cpp)
-  # [REFACTOR/Fase 6] Propriedades da expansao de bindings sobre sessao REAL + adaptador.
-  smu_adapter_test(test_session_expansion tests/test_session_expansion.cpp)
-  # [BUG-1] Propriedade do round-trip format -> sm_render_pretty -> sm_parse.
-  smu_adapter_test(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
+  if(NOT SYMMATH_OPTIMIZE_SIZE)
+    function(smu_adapter_test name source)
+      add_executable(${name} ${source})
+      target_include_directories(${name} PRIVATE ${SYMMATH_INCLUDE} ${ARGN})
+      target_link_libraries(${name} PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
+      set_target_properties(${name} PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+      add_test(NAME ${name} COMMAND ${name})
+    endfunction()
+    # [BATCH-ui-fixes / cases-c45] adapter-layer regression pins.
+    # [QUAD-PARAM/2a] O pin de confirmacao usa o provador privado do modulo calculus (src/).
+    smu_adapter_test(test_regressions_c45 tests/test_regressions_c45.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+    # [REPL-UNIVERSAL] Guard anti-regressao 'tudo eh expressao' + pins de avaliacao aninhada.
+    smu_adapter_test(test_universal_expr tests/test_universal_expr.cpp)
+    # [REFACTOR/Fase 6] Propriedades da expansao de bindings sobre sessao REAL + adaptador.
+    smu_adapter_test(test_session_expansion tests/test_session_expansion.cpp)
+    # [BUG-1] Propriedade do round-trip format -> sm_render_pretty -> sm_parse.
+    smu_adapter_test(test_roundtrip_pretty tests/test_roundtrip_pretty.cpp)
+  endif()
 
   # [CORPUS] Suíte orientada a arquivos: cada par tests/repl_corpus/<nn>_<slug>.in.txt /
   # .expect.txt vira UM teste ctest; o runner redireciona o .in.txt via stdin ao processo
@@ -268,16 +320,18 @@ if(SMU_BUILD_ADAPTER)
   # golden. A JUSTIFICATIVA matemática de cada expect vive no INDEX.md da pasta (disciplina
   # da casa: sem prova nada publicado). Regeneração OFFLINE (--record / regen_gt.sh) fica fora
   # do ctest: ctest não depende de rede nem de licença Wolfram.
-  add_executable(corpus_runner tools/corpus_runner.c)
-  set(CORPUS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/repl_corpus)
-  file(GLOB CORPUS_IN_FILES CONFIGURE_DEPENDS ${CORPUS_DIR}/*.in.txt)  # re-glob a cada build: caso novo entra sem reconfigure manual
-  list(SORT CORPUS_IN_FILES)
-  foreach(in_file ${CORPUS_IN_FILES})
-    get_filename_component(case_stem ${in_file} NAME_WE) # "nn_slug.in.txt" -> "nn_slug"
-    add_test(NAME repl_corpus_${case_stem}
-             COMMAND corpus_runner ${in_file}
-                     ${CORPUS_DIR}/${case_stem}.expect.txt
-                     $<TARGET_FILE:smu_adapter>
-                     ${case_stem})
-  endforeach()
+  if(NOT SYMMATH_OPTIMIZE_SIZE)
+    add_executable(corpus_runner tools/corpus_runner.c)
+    set(CORPUS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/tests/repl_corpus)
+    file(GLOB CORPUS_IN_FILES CONFIGURE_DEPENDS ${CORPUS_DIR}/*.in.txt)  # re-glob a cada build: caso novo entra sem reconfigure manual
+    list(SORT CORPUS_IN_FILES)
+    foreach(in_file ${CORPUS_IN_FILES})
+      get_filename_component(case_stem ${in_file} NAME_WE) # "nn_slug.in.txt" -> "nn_slug"
+      add_test(NAME repl_corpus_${case_stem}
+               COMMAND corpus_runner ${in_file}
+                       ${CORPUS_DIR}/${case_stem}.expect.txt
+                       $<TARGET_FILE:smu_adapter>
+                       ${case_stem})
+    endforeach()
+  endif()
 endif()

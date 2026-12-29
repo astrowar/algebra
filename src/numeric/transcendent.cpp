@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <numbers>
 #include <limits>
 
 namespace symmath {
@@ -1548,11 +1549,11 @@ NumvStep numv_fn_complex_1arg(FnKind kind, double re, double im, double err) {
       if (std::abs(add) < machine_eps() * std::max(1.0, std::abs(sum))) { converged = true; break; }
     }
     if (!converged) return numv_step_fail(NumvRefusal::UnsupportedForm);
-    value = sum * (2.0 / std::sqrt(M_PI));
+    value = sum * (2.0 / std::sqrt(std::numbers::pi_v<double>));
   } else if (im == 0.0 && kind == FnKind::ArcCosh && re < 1.0) {
     // std::acosh também inverte o sinal sobre o corte real: acosh(1/2) = +i·pi/3
     // (std: -i·acos), acosh(-2) = acosh(2) + i·pi (std: -i·pi) — medido vs N[].
-    value = re >= -1.0 ? C{0.0, std::acos(re)} : C{std::acosh(-re), M_PI};
+    value = re >= -1.0 ? C{0.0, std::acos(re)} : C{std::acosh(-re), std::numbers::pi_v<double>};
   } else if (im == 0.0 && (kind == FnKind::ArcSin || kind == FnKind::ArcCos) &&
              std::fabs(re) > 1.0) {
     // Sobre o corte real |x|>1, std::asin/std::acos escolhem o sinal de i oposto
@@ -1561,9 +1562,9 @@ NumvStep numv_fn_complex_1arg(FnKind kind, double re, double im, double err) {
     // a fórmula std concorda; só a perna real precisa de correção explícita.
     const double a = std::acosh(std::fabs(re));
     if (kind == FnKind::ArcSin)
-      value = re > 1.0 ? C{M_PI / 2.0, -a} : C{-M_PI / 2.0, a};
+      value = re > 1.0 ? C{std::numbers::pi_v<double> / 2.0, -a} : C{-std::numbers::pi_v<double> / 2.0, a};
     else
-      value = re > 1.0 ? C{0.0, a} : C{M_PI, -a};
+      value = re > 1.0 ? C{0.0, a} : C{std::numbers::pi_v<double>, -a};
   } else {
     switch (kind) {
       case FnKind::Sin: value = std::sin(z); break;

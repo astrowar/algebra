@@ -41,32 +41,34 @@ Names below are the current public API in `include/symmath/`; the umbrella heade
 
 ## Quick start
 
-Requirements: CMake ≥ 3.20 (presets; o mínimo declarado no projeto é 3.16), Ninja, um compilador C++23 no PATH (validado em MinGW-w64 GCC 16.2; em Windows adicione o `bin` do MinGW ao PATH antes). A biblioteca compila como alvo `symmath`.
+Requirements: CMake ≥ 3.20 (presets), Ninja, um compilador C++23 no PATH (validado em MinGW-w64 GCC 16.2; em Windows adicione o `bin` do MinGW ao PATH antes). A biblioteca compila como alvo `symmath`. Todo preset exporta `compile_commands.json`.
 
 ```sh
-cmake --preset host-dev                 # configure canônico de dev/testes (build/)
-cmake --build --preset host-dev -j      # compila a lib + todas as suítes
-ctest --preset host-dev                 # 41 testes registrados (suites + demos)
+cmake --preset normal                   # configure da build normal (build/)
+cmake --build --preset normal           # compila a lib + todas as suítes
+ctest --preset normal                   # suítes + demos (labels functional/stress)
 ./build/symmath_api_tour.exe            # tour executável da superfície pública
 
 # verificação completa em um comando (lib + REPL + guard strings):
 bash tools/full_check.sh
 ```
 
-Layout de build (tudo ignorado pelo git, regenerável):
+Duas configurações de build, sem diretórios ad-hoc (tudo ignorado pelo git, regenerável):
 
 | Diretório | Preset | Papel |
 |---|---|---|
-| `build/` | `host-dev` | Build canônico de host/testes (Release + exceptions p/ alloc_stress + lib -O2) |
-| `build-embed/` | `host-embed` | Perfil flash embarcado (-Os/-Oz + gc-sections) para gates de ROM (`docs/size_ledger.md`) |
-| `ui/build/` | `ui-core` | UI puro C99: core + suítes, sem adaptador |
-| `ui/build-adapter/` | `ui-adapter` | REPL + adaptador linkado contra `build/libsymmath.a` (extinge o antigo `build-ui-sym`, segunda configuração da raiz) |
+| `build/` | `normal` | Build normal de host: Release + lib -O2, exception-free, testes |
+| `build-esp32/` | `esp32` | Perfil de flash para ESP32 medido em host (MinSizeRel + `SYMMATH_OPTIMIZE_SIZE`): gera **só** `ui/smu_adapter.bin` (firmware do repl util) — sem testes, sem exemplos, sem `.exe`. O `normal` nunca gera stripped |
+
+A UI (`ui/`, camada de texto C99 + adaptador REPL) é uma configuração ligada à build da lib: o preset `normal` compila lib + UI juntas (`SYMMATH_BUILD_UI=ON`); o perfil `esp32` não inclui a UI.
+
+Instalar a biblioteca (padrão open-source): `cmake --install build --prefix <dir>` (instala `libsymmath.a` + headers de `include/`).
 
 Build options (all off unless stated):
 
 | Option | Effect |
 |---|---|
-| `SYMMATH_ALLOW_EXCEPTIONS` | enables exceptions for host diagnosis; default OFF means `-fno-exceptions -fno-rtti` and trap-on-invalid-input |
+| (exceptions) | always off: `-fno-exceptions -fno-rtti` in every profile; invalid input traps via `SYMMATH_TRAP` |
 | `SYMMATH_EMBEDDED_FLAGS` | `-ffunction-sections -fdata-sections` plus `--gc-sections` on every executable |
 | `SYMMATH_NO_IO` | removes `operator<<` overloads from the headers; output only through `format_into` |
 | `SYMMATH_EMBEDDED_PROFILE` | full flash profile, see below |
@@ -133,17 +135,13 @@ Working examples live in `examples/`: `embedded_min.cpp` (smallest possible cons
 
 ## Interactive REPL
 
-The text layer is a separate project under `ui/` with its own CMake build. Its core is pure C99 (no malloc, no stdio, no C++ headers); only the adapter links the library.
+The text layer lives under `ui/` and is built together with the library: the `normal` preset includes it (`SYMMATH_BUILD_UI=ON`, `add_subdirectory(ui)`), so lib + UI + REPL corpus come from a single build in `build/`. Its core is pure C99 (no malloc, no stdio, no C++ headers); only the adapter links the library.
 
 ```sh
-cmake -S ui --preset ui-core                      # core + suítes (8 suites)
-cmake --build ui/build && ctest --test-dir ui/build
-
-# adapter against the real library (requer build/ do preset host-dev da raiz já construído)
-cmake -S ui --preset ui-adapter                   # aponta SYMMATH_LIB para <raiz>/build/libsymmath.a
-cmake --build ui/build-adapter && ctest --test-dir ui/build-adapter   # corpus REPL + regressões
+cmake --preset normal && cmake --build --preset normal   # lib + UI (build/smu_adapter.exe)
+ctest --preset normal                                     # lib + UI suites
+./build/smu_adapter.exe --selftest                        # integration check
 ```
-./ui/build-adapter/smu_adapter.exe --selftest        # integration check
 ```
 
 `smu_adapter` modes and session features:
@@ -168,10 +166,8 @@ Target class: a microcontroller with roughly 1 MiB of program memory. Numbers ar
 Canonical recipe (the flags below are what `SYMMATH_EMBEDDED_PROFILE` adds on top of `MinSizeRel`):
 
 ```sh
-cmake -G "MinGW Makefiles" -S . -B build-embed \
-      -DCMAKE_BUILD_TYPE=MinSizeRel \
-      -DSYMMATH_EMBEDDED_FLAGS=ON -DSYMMATH_EMBEDDED_PROFILE=ON
-cmake --build build-embed -j
+cmake --preset esp32                    # MinSizeRel + SYMMATH_EMBEDDED_PROFILE (build-esp32/)
+cmake --build --preset esp32
 ```
 
 The profile applies `-Os` then `-Oz`, `-fno-threadsafe-statics`, `-fno-ident`, no unwind tables, `-DSYMMATH_NO_LIBC_FLOAT`, `-fno-inline-functions-called-once`, and produces `<target>.stripped.exe` next to every executable. Link the whole `libsymmath.a`: `--gc-sections` already prunes to the exercised surface, so unused subsystems contribute zero bytes (measured per subsystem in the ledger).
