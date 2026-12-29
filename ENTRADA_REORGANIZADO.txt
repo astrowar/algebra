@@ -42,75 +42,48 @@ dsolve(D(y,x,1)+0*y==0,y)
 solve(0*x^2+2*x+1==0,x)
 solve(0*x^2+x==0,x)
 numv(pi*pi*pi)
-q
 intg(exp(x^2),x)
 a = 2
 a = 2; numv(a+pi)
-q
 eval(I*I)
 numv(I*I)
 numv(-1)
-q
 numv((1+I)^2)
-q
 numv(2*(3+pi))
-q
 roots(x^3-x,x)
-q
 -k > 2
-q
 verbose on
 -k > 2
 verbose off
-q
 solve([x^2-4==0, x>3],x)
 solve([x^2-4==0, x>0],x)
-q
 x > 0 && x < 5
-q
 3*x <= 6
-q
 solve(2*x+3==0,x)
 map(sin,[[4,9],16])
-q
 map(abs,[-1,-2,3])
-q
 apply(list,[sin(1)])
-q
 list(list(1,2),3)
 eval(list(1,2))
-q
 at(x^2-5*x+6,solve(x^2-5*x+6==0,x))
-q
 solve(intg(u,u,0,x)==2,x)
-q
 intg(log(u),u,0,x)
-q
 intg(1/u,u,0,x)
-q
 eq(intg(exp(u),u,0,x),exp(x)-1)
-q
 dsolve(x^2*D(y,x,2)+x*D(y,x)-y==0,y)
-q
 solve(x^2-5*x+6==0,x)
 dsolve(x^2*D(y,x,2)+x*D(y,x)==0,y)
-q
 dsolve(logistic,1,1,1,y)
-q
 dsolve(D(y,x)==y-y^2,y)
-q
 ((1+2
 1+1
-q
 1+2)
 sin()
 x===1
 (1,2)
 1+1
-q
 x=1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+
 1+1
-q
 a1 = 1
 a2 = 2
 a3 = 3
@@ -129,7 +102,6 @@ a15 = 15
 a16 = 16
 a17 = 17
 a17 = 17; a17
-q
 a1 = 1
 a2 = 2
 a3 = 3
@@ -164,15 +136,12 @@ vars
 hist
 clear
 vars
-q
 π+1
 λx
 1+1
-q
 1+1
 :quit
 nao processado
-q
 solve(x^2+1==0,x)
 plot(x^2-3, -4 .. 4)
 plot(1/x, -4 .. 4)
@@ -197,34 +166,21 @@ solve(x+1==x+2,x)
 eval(coth(2*x))
 eval(sech(x))
 eval(csch(x))
-q
 intg(coth(x),x)
-q
 intg(sech(x),x)
 intg(csch(x),x)
-q
 intg(1/tan(x),x)
 intg(1.0/(tan(x)),x)
-q
 analyze_rational((x^2-1)/(x^2-x-2),x)
-q
 analyze_rational((x^2+1)/(x-1),x)
-q
 analyze_rational((2*x^2+x)/(x^2+1),x)
-q
 analyze_rational(x/(x^2+1),x)
-q
 analyze_rational(sin(x)/x,x)
-q
 recurrence([1,6],[1,8])
-q
 solve([x+y==3,x-y==1],[x,y])
 recurrence([2],[0],[1,1])
-q
 recurrence([1,-1],[1,1])
-q
 recurrence([1,6],[1])
-q
 solve(x^2==0,x)
 dsolve(D(1.1*D(y,x),x) + 1 ==0 ,y)
 dsolve(D(1.2*D(y,x),x) + 1 ==0 ,y)
@@ -488,20 +444,13 @@ intg(x^2,x,[0,1])
 solve(sin(x)>0,x)
 solve(1/x>2,x)
 intg(x*y,[x,0,1],[y,0,x])
-q
 eval(intg(x*y,[x,0,1],[y,0,x]))
-q
 intg(x*y*z,[z,0,1],[y,0,1],[x,0,y])
-q
 intg(x*y^2,[x,0,1],[y,0,x])
-q
 intg(x*y,x,[0,1],y,[0,x])
-q
 numv(1/3)
 intg(x*y,[y,0,x],[x,0,1])
-q
 intg(x*y,[x,0,1],[x,0,2])
-q
 intg(x*y,[x,0])
 intg(x*y,[x,0,1],y,[0,x])
 intg(x*y,x,[0,1],[y,0,x])
@@ -509,25 +458,17 @@ intg(x*y,[])
 intg(x*y,[x,[0,1]])
 intg(x*y,[x,0,1],@a>0)
 intg(x*y,[x,0,1],[y,0,2])
-q
 intg(log(y),[y,1,x])
-q
 n_integrate(x*y,[x,0,1],[y,0,x])
-q
 n_integrate(x^2+y^2,[x,0,1],[y,0,x])
-q
 n_integrate(exp(-x*x),[x,0-1,1])
-q
 n_integrate(x*y,[y,0,x],[x,0,1])
 n_integrate(x*y,[x,0,1],[x,0,2])
 n_integrate(x*y,[x,0])
 n_integrate(x*y,[x,0,1],y,[0,x])
 eval(n_integrate(x*y,[y,0,x],[x,0,1]))
-q
 eval(n_integrate(x*y,[x,0,1],[y,0,x]))
-q
 n_integrate(sin(x),[x,0,pi])
-q
 dsolve(D(y,x)+y==0,y)
 :format standard
 eval(diff(x^3,x,3))
@@ -535,23 +476,18 @@ eval(diff(x^3,x,3))
 eval(diff(x^3,x,3))
 :format pretty
 eval(diff(x^3,x,3))
-q
 numv(pi,50)
 numeric(pi,50)
-q
 N(pi)
 N[pi]
 eval(N(pi))
-q
 :precision 30
 numv(pi)
 :precision off
 numv(pi)
-q
 diff(x,x,x)
 eval(diff(x,x,x))
 diff(x^3,x,x)
-q
 solve((x^2-2)^2>0,x)
 solve(x^2+1<=0,x)
 solve(x^3-2*x-2>0,x)
@@ -4325,12 +4261,10 @@ intg(x^e, x, 0, 1)
 intg(e^x, x, 0, 1)
 roots(x^3-3x+1,x)
 roots(x^3-2x^2-x+2,x)
-q
 solve(x^3-3x+1==0,x)
 solve(x^4-4x^2+2==0,x)
 solve(x^3-x-1==0,x)
 solve(x^5-2==0,x)
-q
 solve(2*cos(x)==0,x)
 solve(0==cos(x),x)
 solve(sin(x)==a,x)
@@ -4346,7 +4280,6 @@ solve(sin(x)==1/2,x)
 solve(cos(x+1)==0,x)
 solve(tan(x)==1,x)
 solve(0*cos(x)==0,x)
-q
 reduce(x^2==2,x)
 reduce(x>0,x)
 reduce(x^2>1,x)
@@ -4364,7 +4297,6 @@ reduce(x>-inf,x)
 reduce(x<sqrt(2),x)
 reduce([x<sqrt(2), x>1],x)
 reduce([x>pi, x<e],x)
-q
 eigenvalues([[2,0],[0,3]])
 eigenvalues([[1,2],[2,1]])
 eigenvalues([[1,1],[0,1]])
@@ -4397,79 +4329,63 @@ matmul([[1,0],[0,-1]],[[0,-I],[I,0]])
 matmul([[0,-I],[I,0]],[[1,0],[0,-1]])
 f=function(x)
 f=function(x); solve(a*x-f(x)==0,x)
-q
 f=function(x)
 f=function(x); intg(a*x-f(x),x)
-q
 a=D(D(u*x^3,x),u)
 a=D(D(u*x^3,x),u); intg(a*x-b,x)
 a=D(D(u*x^3,x),u); intg(a-b,x)
-q
 f=function(x)
 f=function(x); lim(f(x),x,0)
 f=function(x); lim(f(x),x,1)
 f=function(x); lim(f(x)*x,x,0)
 g=function(y)
 g=function(y); lim(g(y),x,0)
-q
 f=function(x)
 f=function(x); sum(f(x),x,1,3)
 f=function(x); sum(f(x)*x,x,1,3)
 f=function(x); eval(sum(f(x),x,1,3))
 g=function(y)
 g=function(y); sum(g(y),x,1,3)
-q
 f=function(x)
 f=function(x); product(f(x),x,1,3)
 f=function(x); eval(product(f(x),x,1,3))
 g=function(y)
 g=function(y); product(g(y),x,1,3)
-q
 f=function(x)
 f=function(x); eval(grad(f(x),[x,y]))
 f=function(x); eval(grad(f(x)*x,[x,y]))
 g=function(y)
 f=function(x); g=function(y); eval(grad(f(x)+g(y),[x,y]))
-q
 f=function(x)
 f=function(x); eval(jac([f(x),x^2],[x,y]))
 f=function(x); eval(jac(f(x),[x,y]))
-q
 f=function(x)
 f=function(x); eval(hess(f(x),[x,y]))
 eval(hess(x^2+y^2,[x,y]))
-q
 dsolve(talmint,void,1)
 f=function(x)
 f=function(x); eval(divergence([f(x),y],[x,y]))
 f=function(x); eval(curl([x,y,f(x)],[x,y,z]))
-q
 g=function(y)
 g=function(y); eval(scalar_curl(g(y),x^2,x,y))
 eval(scalar_curl(x^2,y^3,x,y))
-q
 f=function(x)
 f=function(x); eval(classify_critical_point(f(x),[0],[x]))
 eval(classify_critical_point(x^2+y^2,[0,0],[x,y]))
-q
 roots(x^3,x)
 roots(x^2,x)
 roots((x-1)^3,x)
-q
 find_root(x^2+1,x,-2,2)
 find_root(x^2-2,x,-1,1)
 find_root(x^2-2,x,0,2)
-q
 eq(grad(x^2+y^2,[x,y]),list(2*x,2*y))
 eq(eval(x^2),x^2)
 eq(list(2*x,2*y),list(2*x,2*y))
-q
 solve(a*x^3-b==0,x)
 solve(a*x^3+b==0,x)
 solve(a*x^4-b==0,x)
 solve(2*x^3-b==0,x)
 solve(a*x^3==0,x)
-q
 lim(log(x),x,0,1)
 lim(log(x),x,0,-1)
 lim(log(x^2),x,0,0)
@@ -4479,19 +4395,16 @@ lim(exp(-1/x),x,0,0)
 lim(exp(1/x),x,0,1)
 lim(exp(1/x),x,0,-1)
 lim(exp(1/x),x,0,0)
-q
 dsolve(D(y,x)^2+y==0,y)
 taylor(sin(x),x,1,2)
 taylor(cos(x),x,1,2)
 taylor(sin(x),x,2,3)
 taylor(sin(x),x,0,2)
 taylor(exp(x),x,2,2)
-q
 recurrence([1,1],[0,1])
 recurrence([1,1],[1,1])
 recurrence([2,1],[0,1])
 recurrence([1,-1],[1,1])
-q
 dsolve(D(y,x)+y==0,y,x,0,1)
 dsolve(D(y,x)+y==0,y,0,1)
 dsolve(D(y,x,2)+y==0,y,x,0,1,0)
@@ -4499,34 +4412,28 @@ dsolve(D(y,x,2)+y==0,y,0,1,0)
 dsolve(D(y,x,2)+y==0,y,x,0,1)
 dsolve(D(y,x)+y==0,y,x,0,1,5)
 dsolve(D(y,x,2)+y==0,y)
-q
 dsolve(constcoef,[1,0],x,x)
 dsolve(constcoef,[2,0],x,x)
 dsolve(constcoef,[1,0,0],0,x)
 dsolve(constcoef,[1,0,1],0,x)
 dsolve(constcoef,[0,0],x,x)
 dsolve(constcoef,[1],x,x)
-q
 abs(3+4*I)
 eval(abs(3+4*I))
 simplify(abs(1+I))
 abs(-3)
-q
 eval((x+1)^0)
 eval(0^0)
 eval(inf-inf)
 eval(0*inf)
 eval(inf+inf)
-q
 numv(pi,30)
 numv(e,30)
 numv(1/3)
 numv(sqrt(2))
-q
 roots(x^2+x+9*I,x)
 roots(x^2-(5+3*I)*x+4+7*I,x)
 roots((x-(1+I))^2,x)
-q
 eval(1 < 2)
 eval(2 > 1)
 eval(1 < 1)
@@ -4534,13 +4441,11 @@ eval(2 < 1)
 eval(1 <= 1)
 eval(3 >= 4)
 eval(1/2 < 2/3)
-q
 1e400
 -1e400
 1e-400
 99999999999999999999
 1.5
-q
 intg(1/(x*x+a),x)
 assume a > 0
 intg(1/(x*x+a),x)
@@ -4597,7 +4502,6 @@ fix(C1^2*sin(x)+C2*cos(x), 0, 1, 0)
 dsolve(D(y,x)+y==0,y)
 fix(_, 0, 1, 5)
 fix(C1*x+C2, 0, 2, 3)
-q
 cbrt(8)
 foo(1)
 intg(sin(x)
