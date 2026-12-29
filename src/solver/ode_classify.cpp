@@ -424,36 +424,30 @@ bool ode_classify_subtree_has_derivative(const Expression& e) {
  * @return true somente para par recíproco.
  */
 bool ode_classify_reciprocal_pow_pair(const Expression& a, const Expression& b) {
-  auto as_pow = [](const Expression& e, Expression* base, Rational* exp) -> bool {
-    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2u) return false;
+  auto as_pow = [](const Expression& e) -> std::optional<std::pair<Expression, Rational>> {
+    if (e.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(e) != 2u) return std::nullopt;
     const auto r = ast_arg_at(e, 1).try_rational();
-    if (!r) return false;
-    *base = ast_arg_at(e, 0);
-    *exp = *r;
-    return true;
+    if (!r) return std::nullopt;
+    return std::make_pair(ast_arg_at(e, 0), *r);
   };
-  Expression ba;
-  Expression bb;
-  Rational ea{0};
-  Rational eb{0};
-  const bool pa = as_pow(a, &ba, &ea);
-  const bool pb = as_pow(b, &bb, &eb);
+  const auto pa = as_pow(a);
+  const auto pb = as_pow(b);
   if (pa && pb)
-    return expr_equal(ba, bb) &&
-           ea.numerator() * eb.denominator() == -eb.numerator() * ea.denominator();
-  if (pa && !pb) return expr_equal(ba, b) && ea == Rational{-1};
-  if (pb && !pa) return expr_equal(bb, a) && eb == Rational{-1};
+    return expr_equal(pa->first, pb->first) &&
+           pa->second.numerator() * pb->second.denominator() ==
+               -pb->second.numerator() * pa->second.denominator();
+  if (pa && !pb) return expr_equal(pa->first, b) && pa->second == Rational{-1};
+  if (pb && !pa) return expr_equal(pb->first, a) && pb->second == Rational{-1};
   return false;
 }
 
 /**
  * @details Cancela pares recíprocos de uma lista achatada de fatores, sem tocar fatores que contêm derivadas.
  * @param factors fatores achatados
- * @param kept saída com os fatores sobreviventes
- * @return true somente quando pelo menos um par cancelou; kept intacto quando não há cancelamento.
+ * @return fatores sobreviventes somente quando pelo menos um par cancelou; nullopt quando não há cancelamento.
  */
-bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
-                                  std::vector<Expression>* kept) {
+std::optional<std::vector<Expression>> ode_classify_mul_pair_cancel(
+    const std::vector<Expression>& factors) {
   std::vector<bool> drop(factors.size(), false);
   bool any = false;
   for (std::size_t i = 0; i < factors.size(); ++i) {
@@ -467,11 +461,11 @@ bool ode_classify_mul_pair_cancel(const std::vector<Expression>& factors,
       }
     }
   }
-  if (!any) return false;
-  kept->clear();
+  if (!any) return std::nullopt;
+  std::vector<Expression> kept;
   for (std::size_t i = 0; i < factors.size(); ++i)
-    if (!drop[i]) kept->push_back(factors[i]);
-  return true;
+    if (!drop[i]) kept.push_back(factors[i]);
+  return kept;
 }
 
 /**
@@ -495,11 +489,10 @@ Expression ode_classify_fold_disguises(const Expression& e, const Expression& de
         flat.push_back(child);
       }
     }
-    std::vector<Expression> kept;
-    if (ode_classify_mul_pair_cancel(flat, &kept)) {
-      if (kept.empty()) return number(1);
-      if (kept.size() == 1u) return kept.front();
-      return make_mul(kept);
+    if (const auto kept = ode_classify_mul_pair_cancel(flat); kept) {
+      if (kept->empty()) return number(1);
+      if (kept->size() == 1u) return kept->front();
+      return make_mul(*kept);
     }
     rebuilt = flat;
   }
@@ -807,16 +800,16 @@ OdeTermCollection collect_ode_terms(const Expression& eq, const Expression& depe
 
 /**
  * @details Decide a classe de uma EDO a partir dos termos coletados, na ordem registrada Direct, ConstantCoefficients, Cauchy-Euler, Hermite/Airy/paramétrico e FirstOrderLinear, com recusas nomeadas para as demais formas.
- * @param out resultado a preencher
  * @param collection termos coletados
  * @param variable variável independente
+ * @return classificação decidida (aceite ou recusa nomeada), com spec.variable preenchido.
  */
 /* Detector DIRECT: y^(n) = f(x) com um único termo derivado (integração direta).
  * Preferido sobre ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de
  * coeficientes publicava família com termos exp(0*x) e '+x' espúrios, enquanto a integração
  * direta dá −sin(x)+C1·x+C2. */
-bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollection& collection,
-                            const Expression& variable) {
+std::optional<OdeClassificationResult> decide_ode_class_direct(
+    const OdeTermCollection& collection, const Expression& variable) {
     /* y^(n) = f(x): um único termo derivado e nenhuma parcela com a dependente. Preferido sobre
      * ConstantCoefficients MEDIDO: 'dsolve(D(y,x,2)==sin(x), y)' pela rota de coeficientes publicava uma
      * família com termos exp(0*x) e '+x' espúrios, enquanto a integração direta dá −sin(x)+C1·x+C2 — a
@@ -834,16 +827,18 @@ bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollecti
       const Expression lead = ode_classify_fold(collection.terms.front().coefficient);
       const auto lead_rat = lead.try_rational();
       if (lead_rat.has_value() && !lead_rat->is_zero()) {
-        out.ok = true;
-        out.reason = OdeClassificationReason::Direct;
-        out.spec.kind = OdeClass::DirectIntegrate;
-        out.spec.order = collection.terms.front().order;
+        OdeClassificationResult result;
+        result.ok = true;
+        result.reason = OdeClassificationReason::Direct;
+        result.spec.variable = variable;
+        result.spec.kind = OdeClass::DirectIntegrate;
+        result.spec.order = collection.terms.front().order;
         Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
         if (*lead_rat != Rational{1}) {
           rhs = ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))}));
         }
-        out.spec.fx = ode_classify_negated_free_side(rhs);
-        return true;
+        result.spec.fx = ode_classify_negated_free_side(rhs);
+        return result;
       }
       /* [DSOLVE/D-COEF-SIMBOLICO — lote 188 do dono] Líder SIMBÓLICO provadamente CONSTANTE EM X:
        * k·y''+f=0 ⟺ y''=−f/k com a condição nonzero(k) VIAGEM VISÍVEL com a família (canal
@@ -856,20 +851,22 @@ bool decide_ode_class_direct(OdeClassificationResult& out, const OdeTermCollecti
         const Expression lead_deriv = full_simplify(differentiate(lead, variable));
         const auto lz = lead_deriv.try_rational();
         if (lz.has_value() && lz->is_zero()) {
-          out.ok = true;
-          out.reason = OdeClassificationReason::Direct;
-          out.spec.kind = OdeClass::DirectIntegrate;
-          out.spec.order = collection.terms.front().order;
+          OdeClassificationResult result;
+          result.ok = true;
+          result.reason = OdeClassificationReason::Direct;
+          result.spec.variable = variable;
+          result.spec.kind = OdeClass::DirectIntegrate;
+          result.spec.order = collection.terms.front().order;
           Expression rhs = collection.free_part.is_null() ? number(0) : collection.free_part;
-          out.spec.fx = ode_classify_negated_free_side(
+          result.spec.fx = ode_classify_negated_free_side(
               ode_classify_fold(make_mul({rhs, make_pow(lead, number(-1))})));
-          out.cond_nonzero = lead;
-          return true;
+          result.cond_nonzero = lead;
+          return result;
         }
       }
       /* líder simbólico não-constante/aproximado: segue adiante (recusa nomeada honesta) */
     }
-  return false;  // nenhum detector direto fechou: segue na cadeia (constcoef, Euler, ...)
+  return std::nullopt;  // nenhum detector direto fechou: segue na cadeia (constcoef, Euler, ...)
 }
 
 /* Detector Cauchy-Euler generalizado: Σ p_k·y^(k) = q, p_k/p_n · U^(n−k)
@@ -891,19 +888,17 @@ bool euler_is_rational_zero_expr(const Expression& e) {
   return rat.has_value() && rat->is_zero();
 }
 
-bool euler_try_candidate(OdeClassificationResult& out,
-                         const OdeTermCollection& collection,
-                         const std::vector<Expression>& coeff_by_order,
-                         long long max_order, const Expression& variable,
-                         const Expression& base) {
-  if (max_order < 1 || base.is_null()) return false;
+std::optional<OdeClassificationResult> euler_try_candidate(
+    const OdeTermCollection& collection, const std::vector<Expression>& coeff_by_order,
+    long long max_order, const Expression& variable, const Expression& base) {
+  if (max_order < 1 || base.is_null()) return std::nullopt;
   const auto norm = try_normalize_euler_coeffs(coeff_by_order, max_order, base, variable);
-  if (!norm.ok) return false;
+  if (!norm.ok) return std::nullopt;
   const Expression lead =
       coeff_by_order[static_cast<std::size_t>(max_order)].is_null()
           ? Expression()
           : ode_classify_fold(coeff_by_order[static_cast<std::size_t>(max_order)]);
-  if (lead.is_null() || euler_is_rational_zero_expr(lead)) return false;
+  if (lead.is_null() || euler_is_rational_zero_expr(lead)) return std::nullopt;
   const Expression rhs = ode_classify_negated_free_side(collection.free_part);
   Expression q_norm;
   if (rhs.is_null() || euler_is_rational_zero_expr(rhs)) {
@@ -911,22 +906,24 @@ bool euler_try_candidate(OdeClassificationResult& out,
   } else {
     Expression raw = expand(make_mul({rhs, make_pow(base, number(max_order)),
                                       make_pow(lead, number(-1))}));
-    if (raw.is_null()) return false;
+    if (raw.is_null()) return std::nullopt;
     Expression simplified = cancel(full_simplify(raw));
     q_norm = simplified.is_null() ? raw : simplified;
   }
   const bool forcing_polynomial =
       euler_is_rational_zero_expr(q_norm) ||
       solver_detail::univariate_coeffs(q_norm, variable, Assumptions{}, 64).has_value();
-  if (!forcing_polynomial) return false;
-  out.ok = true;
-  out.reason = OdeClassificationReason::CauchyEuler;
-  out.spec.kind = OdeClass::CauchyEuler;
-  out.spec.order = max_order;
-  out.spec.coeffs = norm.coeffs;
-  out.spec.qx = ode_classify_nonzero_or_null(q_norm);
-  if (!expr_equal(base, variable)) out.spec.euler_base = base;
-  return true;
+  if (!forcing_polynomial) return std::nullopt;
+  OdeClassificationResult result;
+  result.ok = true;
+  result.reason = OdeClassificationReason::CauchyEuler;
+  result.spec.variable = variable;
+  result.spec.kind = OdeClass::CauchyEuler;
+  result.spec.order = max_order;
+  result.spec.coeffs = norm.coeffs;
+  result.spec.qx = ode_classify_nonzero_or_null(q_norm);
+  if (!expr_equal(base, variable)) result.spec.euler_base = base;
+  return result;
 }
 
 /* Candidatos deslocados U=α·x+β, em ordem de preferência: (1) potência
@@ -987,36 +984,39 @@ std::vector<Expression> euler_shift_candidates(
   return candidates;
 }
 
-bool decide_ode_class_cauchy_euler(OdeClassificationResult& out,
-                                   const OdeTermCollection& collection,
-                                   const std::vector<Expression>& coeff_by_order,
-                                   long long max_order, const Expression& variable) {
-  if (max_order < 1) return false;
-  if (euler_try_candidate(out, collection, coeff_by_order, max_order, variable, variable))
-    return true;
+std::optional<OdeClassificationResult> decide_ode_class_cauchy_euler(
+    const OdeTermCollection& collection, const std::vector<Expression>& coeff_by_order,
+    long long max_order, const Expression& variable) {
+  if (max_order < 1) return std::nullopt;
+  if (const auto found =
+          euler_try_candidate(collection, coeff_by_order, max_order, variable, variable))
+    return found;
   for (const Expression& base : euler_shift_candidates(coeff_by_order, max_order, variable))
-    if (euler_try_candidate(out, collection, coeff_by_order, max_order, variable, base))
-      return true;
-  return false;
+    if (const auto found =
+            euler_try_candidate(collection, coeff_by_order, max_order, variable, base))
+      return found;
+  return std::nullopt;
 }
 
-void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& collection,
-                      const Expression& variable) {
+OdeClassificationResult decide_ode_class(const OdeTermCollection& collection,
+                                        const Expression& variable) {
+  OdeClassificationResult out;
+  out.spec.variable = variable;
     if (collection.product_rule_gap) {
       /* Recusa nomeada PRÓPRIA (apêndice do vocabulário): d/dx(c(x)·y^(n)) exige a regra do produto,
        * que esta camada não expande — ausência ≠ palpite; publicar x·y^(n) aqui publicaria a família
        * da equação ERRADA (medido no lote 184). ANTES de collection.terms.empty(): o termo problemático não vira
        * OdeClassifyTerm, então esvazia terms e mascararia a causa verdadeira (medido: saía no_derivative_terms). */
       out.reason = OdeClassificationReason::NonconstantFactorUnderDerivative;
-      return;
+      return out;
     }
     if (collection.terms.empty()) {
       out.reason = OdeClassificationReason::NoDerivativeTerms;
-      return;
+      return out;
     }
     if (collection.unrecognized) {
       out.reason = OdeClassificationReason::NonlinearDependentTerm;
-      return;
+      return out;
     }
 
     long long max_order = 0;
@@ -1037,7 +1037,8 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       if (!ode_classify_fold(coeff_by_order[static_cast<size_t>(o)]).try_rational()) all_rational = false;
     }
 
-    if (decide_ode_class_direct(out, collection, variable)) return;
+    if (const auto direct = decide_ode_class_direct(collection, variable); direct)
+      return *direct;
     if (all_rational) {
       out.ok = true;
       out.reason = OdeClassificationReason::ConstantCoefficients;
@@ -1045,7 +1046,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       out.spec.order = max_order;
       out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
       out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-      return;
+      return out;
     }
 
     /* HOMOGÊNEA mede ZERO TAMBÉM: '...==0' chega como parcela livre NULA-DE-FATO (nó 0 da
@@ -1058,8 +1059,9 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
     }
     /* O detector Euler avalia o forcante por conta própria (zero ou polinomial);
      * `homogeneous` abaixo segue só para os detectores Hermite/Airy/paramétrico. */
-    if (decide_ode_class_cauchy_euler(out, collection, coeff_by_order, max_order, variable))
-      return;
+    if (const auto euler =
+            decide_ode_class_cauchy_euler(collection, coeff_by_order, max_order, variable))
+      return *euler;
     /* [QUÂNTICO-1D/CLASSIFICAÇÃO] Segunda ordem HOMOGÊNEA com coeficientes NÃO racionais. Três
      * detector estruturais disjuntos (o de x-dependência separa uns dos outros por construção):
      *   HermiteEigenfunction : P ≡ A−x² com A=2n+1, n∈[0,64] — autoestados do oscilador quântico;
@@ -1144,7 +1146,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
             out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
             out.spec.qx = ode_classify_nonzero_or_null(
                 ode_classify_negated_free_side(collection.free_part));
-            return;
+            return out;
           }
         }
       }
@@ -1178,7 +1180,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
                 out.spec.order = max_order;
                 out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
                 out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-                return;
+                return out;
               }
             }
           }
@@ -1199,7 +1201,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
           out.spec.order = max_order;
           out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
           out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-          return;
+          return out;
         }
         /* L-QUANTICO: P ≡ nu + 1/2 - x^2/4 com nu inteiro >= 0 (D_nu). Rotula SOMENTE:
          * a publicação continua gateada pela prova de resíduo em solve_special_ode, e o
@@ -1234,7 +1236,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
             out.spec.parameter = number(parabolic_nu);
             out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
             out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-            return;
+            return out;
           }
         }
         /* AIRY-PARAMETRICO (roadmap passo 4 — aprovação do dono): P ≡ K·x com K SIMBÓLICO constante
@@ -1260,7 +1262,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
             out.spec.order = max_order;
             out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
             out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-            return;
+            return out;
           }
         }
         /* PARAMÉTRICO: P constante em x PROVADA por derivação (derivada identicamente nula ⇔
@@ -1280,7 +1282,7 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
           out.spec.order = max_order;
           out.spec.coeffs.assign(coeff_by_order.begin(), coeff_by_order.end());
           out.spec.qx = ode_classify_nonzero_or_null(ode_classify_negated_free_side(collection.free_part));
-          return;
+          return out;
         }
       }
     }
@@ -1302,43 +1304,41 @@ void decide_ode_class(OdeClassificationResult& out, const OdeTermCollection& col
       out.spec.kind = OdeClass::FirstOrderLinear;
       out.spec.px = px;
       out.spec.qx = ode_classify_negated_free_side(collection.free_part);
-      return;
+      return out;
     }
 
     out.reason = all_rational ? OdeClassificationReason::OrderOrTermUnsupported
                               : OdeClassificationReason::CoefficientUnsupportedForm;
-    return;
+    return out;
 }
 
 /**
  * @details Remove cadeias de derivadas aninhadas até o símbolo dependente, somando as ordens, para confirmar que um nó é uma derivada pura da dependente.
  * @param node cadeia de derivadas a descascar
  * @param dependent símbolo dependente
- * @param order_out saída com a ordem total
- * @return true somente quando a cadeia termina no símbolo dependente com ordens inteiras não negativas.
+ * @return ordem total somente quando a cadeia termina no símbolo dependente com ordens inteiras não negativas; nullopt caso contrário.
  */
-bool ode_classify_peel_first_order_chain(const Expression& node, const Expression& dependent,
-                                         long long* order_out) {
+std::optional<long long> ode_classify_peel_first_order_chain(const Expression& node,
+                                                              const Expression& dependent) {
   Expression cur = node;
   long long total = 0;
   while (is_derivative(cur)) {
     if (ast_arg_count(cur) != 2u || !is_list(ast_arg_at(cur, 1)) ||
         ast_arg_count(ast_arg_at(cur, 1)) == 0)
-      return false;
+      return std::nullopt;
     for (std::size_t i = 0; i < ast_arg_count(ast_arg_at(cur, 1)); ++i) {
       const auto k = ast_arg_at(ast_arg_at(cur, 1), i).try_rational();
-      if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return false;
+      if (!k || !k->is_integer() || !k->numerator().fits_long_long()) return std::nullopt;
       const long long ki = k->numerator().to_long_long();
-      if (ki < 0 || total > LLONG_MAX - ki) return false;
+      if (ki < 0 || total > LLONG_MAX - ki) return std::nullopt;
       total += ki;
     }
     cur = ast_arg_at(cur, 0);
   }
   if (!(cur.type() == identity_of(AtomicNodeType::Symbol) &&
         cur.symbol_identity() == dependent.symbol_identity()))
-    return false;
-  *order_out = total;
-  return true;
+    return std::nullopt;
+  return total;
 }
 
 struct FirstOrderShape {
@@ -1372,10 +1372,8 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
   std::vector<Expression> rest;
   for (const Expression& term : flat) {
     if (is_derivative(term)) {
-      long long order = 0;
-      if (coeff_found || !ode_classify_peel_first_order_chain(term, dependent, &order) ||
-          order != 1)
-        return shape;
+      const auto order = ode_classify_peel_first_order_chain(term, dependent);
+      if (coeff_found || !order || *order != 1) return shape;
       coeff_found = true;
       shape.coeff = number(1);
       continue;
@@ -1383,14 +1381,12 @@ FirstOrderShape ode_classify_extract_first_order(const Expression& eq,
     if (term.type() == identity_of(AlgebraicNodeType::Mul)) {
       const auto factors = ode_classify_collect_mul_factors(term);
       int deriv_factors = 0;
-      long long deriv_order = 0;
       Expression coeff;
       for (const Expression& factor : factors) {
         if (ode_classify_subtree_has_derivative(factor)) {
           ++deriv_factors;
-          if (!ode_classify_peel_first_order_chain(factor, dependent, &deriv_order) ||
-              deriv_order != 1)
-            return shape;
+          const auto peeled = ode_classify_peel_first_order_chain(factor, dependent);
+          if (!peeled || *peeled != 1) return shape;
         } else {
           coeff = coeff.is_null() ? factor : ode_classify_fold(make_mul({coeff, factor}));
         }
@@ -1431,23 +1427,23 @@ bool ode_classify_zero_diff(const Expression& a, const Expression& b) {
  * @param shape forma de primeira ordem extraída
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando a exatidão é provada.
+ * @return classificação somente quando a exatidão é provada; nullopt caso contrário.
  */
-bool ode_classify_try_exact(const FirstOrderShape& shape, const Expression& dependent,
-                            const Expression& variable, OdeClassificationResult& out) {
-  if (!mentions_symbol(shape.coeff, dependent)) return false;  /* N livre de y: linear, não exata */
+std::optional<OdeClassificationResult> ode_classify_try_exact(
+    const FirstOrderShape& shape, const Expression& dependent, const Expression& variable) {
+  if (!mentions_symbol(shape.coeff, dependent)) return std::nullopt;  /* N livre de y: linear, não exata */
   const Expression dm = differentiate(shape.rest, dependent);
   const Expression dn = differentiate(shape.coeff, variable);
-  if (dm.is_null() || dn.is_null() || !ode_classify_zero_diff(dm, dn)) return false;
-  out.ok = true;
-  out.reason = OdeClassificationReason::ExactDifferential;
-  out.spec.kind = OdeClass::ExactDifferential;
-  out.spec.variable = variable;
-  out.spec.unknown = dependent;
-  out.spec.exact_mx = shape.rest;
-  out.spec.exact_nx = shape.coeff;
-  return true;
+  if (dm.is_null() || dn.is_null() || !ode_classify_zero_diff(dm, dn)) return std::nullopt;
+  OdeClassificationResult result;
+  result.ok = true;
+  result.reason = OdeClassificationReason::ExactDifferential;
+  result.spec.kind = OdeClass::ExactDifferential;
+  result.spec.variable = variable;
+  result.spec.unknown = dependent;
+  result.spec.exact_mx = shape.rest;
+  result.spec.exact_nx = shape.coeff;
+  return result;
 }
 
 /**
@@ -1455,24 +1451,24 @@ bool ode_classify_try_exact(const FirstOrderShape& shape, const Expression& depe
  * @param slope inclinação dy/dx
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando a inclinação é linear em y.
+ * @return classificação somente quando a inclinação é linear em y; nullopt caso contrário.
  */
-bool ode_classify_try_linear_slope(const Expression& slope, const Expression& dependent,
-                                   const Expression& variable, OdeClassificationResult& out) {
+std::optional<OdeClassificationResult> ode_classify_try_linear_slope(
+    const Expression& slope, const Expression& dependent, const Expression& variable) {
   const Expression a = full_simplify(differentiate(slope, dependent));
-  if (a.is_null() || mentions_symbol(a, dependent) || residual_zero_basic(a)) return false;
+  if (a.is_null() || mentions_symbol(a, dependent) || residual_zero_basic(a)) return std::nullopt;
   const Expression b = full_simplify(ode_classify_fold(make_add(
       {slope, make_mul({number(-1), make_mul({a, dependent})})})));
-  if (b.is_null() || mentions_symbol(b, dependent)) return false;
-  out.ok = true;
-  out.reason = OdeClassificationReason::FirstOrderLinear;
-  out.spec.kind = OdeClass::FirstOrderLinear;
-  out.spec.variable = variable;
-  out.spec.unknown = dependent;
-  out.spec.px = ode_classify_fold(make_mul({number(-1), a}));
-  out.spec.qx = b;
-  return true;
+  if (b.is_null() || mentions_symbol(b, dependent)) return std::nullopt;
+  OdeClassificationResult result;
+  result.ok = true;
+  result.reason = OdeClassificationReason::FirstOrderLinear;
+  result.spec.kind = OdeClass::FirstOrderLinear;
+  result.spec.variable = variable;
+  result.spec.unknown = dependent;
+  result.spec.px = ode_classify_fold(make_mul({number(-1), a}));
+  result.spec.qx = b;
+  return result;
 }
 
 /**
@@ -1487,17 +1483,21 @@ std::optional<Rational> ode_classify_rational_ratio(const Expression& num, const
   return q.try_rational();
 }
 
+struct OdeSplitXY {
+  Expression fx;
+  Expression gy;
+};
+
 /**
  * @details Divide um somando em parte que depende só de x e parte que depende só de y, expandindo quando necessário.
  * @param summand somando a dividir
  * @param variable variável independente
  * @param dependent símbolo dependente
- * @param x_part saída com a parte em x
- * @param y_part saída com a parte em y
- * @return true somente quando nenhum fator mistura x e y.
+ * @return divisão somente quando nenhum fator mistura x e y; nullopt caso contrário.
  */
-bool ode_classify_split_xy(const Expression& summand, const Expression& variable,
-                           const Expression& dependent, Expression* x_part, Expression* y_part) {
+std::optional<OdeSplitXY> ode_classify_split_xy(const Expression& summand,
+                                                const Expression& variable,
+                                                const Expression& dependent) {
   Expression e = summand;
   if (mentions_symbol(e, variable) && mentions_symbol(e, dependent)) {
     const Expression expanded = expand(e);  /* (y/x)^2 -> y^2*x^(-2) */
@@ -1508,16 +1508,14 @@ bool ode_classify_split_xy(const Expression& summand, const Expression& variable
   for (const Expression& factor : ode_classify_collect_mul_factors(e)) {
     const bool has_x = mentions_symbol(factor, variable);
     const bool has_y = mentions_symbol(factor, dependent);
-    if (has_x && has_y) return false;
+    if (has_x && has_y) return std::nullopt;
     if (has_y) {
       gy = gy.is_null() ? factor : ode_classify_fold(make_mul({gy, factor}));
     } else {
       fx = fx.is_null() ? factor : ode_classify_fold(make_mul({fx, factor}));
     }
   }
-  *x_part = fx.is_null() ? number(1) : fx;
-  *y_part = gy.is_null() ? number(1) : gy;
-  return true;
+  return OdeSplitXY{fx.is_null() ? number(1) : fx, gy.is_null() ? number(1) : gy};
 }
 
 /**
@@ -1543,28 +1541,23 @@ std::vector<Expression> ode_classify_flatten_add(const Expression& e) {
  * @param summands somandos da inclinação
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando um fator comum extrai a forma f(x)·g(y) com soma não nula.
+ * @return classificação somente quando um fator comum extrai a forma f(x)·g(y) com soma não nula; nullopt caso contrário.
  */
-bool ode_classify_try_separable_from_summands(const std::vector<Expression>& summands,
-                                              const Expression& dependent,
-                                              const Expression& variable, OdeClassificationResult& out) {
-  if (summands.empty()) return false;
-  struct Part {
-    Expression fx;
-    Expression gy;
-  };
-  std::vector<Part> parts;
+std::optional<OdeClassificationResult> ode_classify_try_separable_from_summands(
+    const std::vector<Expression>& summands, const Expression& dependent,
+    const Expression& variable) {
+  if (summands.empty()) return std::nullopt;
+  std::vector<OdeSplitXY> parts;
   for (const Expression& s : summands) {
-    Part p;
-    if (!ode_classify_split_xy(s, variable, dependent, &p.fx, &p.gy)) return false;
-    parts.push_back(p);
+    const auto split = ode_classify_split_xy(s, variable, dependent);
+    if (!split) return std::nullopt;
+    parts.push_back(*split);
   }
   /* (a) fator-y comum: todos os g_i múltiplos racionais de g_0 -> fx = Σ r_i*f_i. */
   {
     Expression f_sum;
     bool ok = true;
-    for (const Part& p : parts) {
+    for (const OdeSplitXY& p : parts) {
       const auto ratio = ode_classify_rational_ratio(p.gy, parts.front().gy);
       if (!ratio) {
         ok = false;
@@ -1575,21 +1568,22 @@ bool ode_classify_try_separable_from_summands(const std::vector<Expression>& sum
       f_sum = f_sum.is_null() ? term : ode_classify_fold(make_add({f_sum, term}));
     }
     if (ok && !f_sum.is_null() && !residual_zero_basic(f_sum)) {
-      out.ok = true;
-      out.reason = OdeClassificationReason::Separable;
-      out.spec.kind = OdeClass::Separable;
-      out.spec.variable = variable;
-      out.spec.unknown = dependent;
-      out.spec.fx = f_sum;
-      out.spec.gy = parts.front().gy;
-      return true;
+      OdeClassificationResult result;
+      result.ok = true;
+      result.reason = OdeClassificationReason::Separable;
+      result.spec.kind = OdeClass::Separable;
+      result.spec.variable = variable;
+      result.spec.unknown = dependent;
+      result.spec.fx = f_sum;
+      result.spec.gy = parts.front().gy;
+      return result;
     }
   }
   /* (b) fator-x comum: todos os f_i múltiplos racionais de f_0 -> gy = Σ r_i*g_i. */
   {
     Expression g_sum;
     bool ok = true;
-    for (const Part& p : parts) {
+    for (const OdeSplitXY& p : parts) {
       const auto ratio = ode_classify_rational_ratio(p.fx, parts.front().fx);
       if (!ratio) {
         ok = false;
@@ -1600,17 +1594,18 @@ bool ode_classify_try_separable_from_summands(const std::vector<Expression>& sum
       g_sum = g_sum.is_null() ? term : ode_classify_fold(make_add({g_sum, term}));
     }
     if (ok && !g_sum.is_null() && !residual_zero_basic(g_sum)) {
-      out.ok = true;
-      out.reason = OdeClassificationReason::Separable;
-      out.spec.kind = OdeClass::Separable;
-      out.spec.variable = variable;
-      out.spec.unknown = dependent;
-      out.spec.fx = parts.front().fx;
-      out.spec.gy = g_sum;
-      return true;
+      OdeClassificationResult result;
+      result.ok = true;
+      result.reason = OdeClassificationReason::Separable;
+      result.spec.kind = OdeClass::Separable;
+      result.spec.variable = variable;
+      result.spec.unknown = dependent;
+      result.spec.fx = parts.front().fx;
+      result.spec.gy = g_sum;
+      return result;
     }
   }
-  return false;
+  return std::nullopt;
 }
 
 /**
@@ -1618,21 +1613,20 @@ bool ode_classify_try_separable_from_summands(const std::vector<Expression>& sum
  * @param slope inclinação dy/dx
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando uma das passadas prova separabilidade.
+ * @return classificação somente quando uma das passadas prova separabilidade; nullopt caso contrário.
  */
-bool ode_classify_try_separable(const Expression& slope, const Expression& dependent,
-                                const Expression& variable, OdeClassificationResult& out) {
+std::optional<OdeClassificationResult> ode_classify_try_separable(
+    const Expression& slope, const Expression& dependent, const Expression& variable) {
   /* Duas passadas: (1) sem distribuir — preserva gy natural de (y^2-1)/y;
    * (2) distribuída — y*(1-y) vira -y^2+y e o fator comum sai por somando.
    * Fold ANTES de distribuir (mesma razão da coleta): (x+1)*(x+1)^(-1)*y deve
    * cancelar para y, não se partir em x/(x+1) + 1/(x+1). */
   const Expression folded = ode_classify_fold_disguises(slope, dependent);
-  if (ode_classify_try_separable_from_summands(ode_classify_flatten_add(folded), dependent,
-                                               variable, out))
-    return true;
+  if (const auto found = ode_classify_try_separable_from_summands(
+          ode_classify_flatten_add(folded), dependent, variable))
+    return found;
   return ode_classify_try_separable_from_summands(
-      ode_classify_flatten_add(ode_classify_distribute(folded)), dependent, variable, out);
+      ode_classify_flatten_add(ode_classify_distribute(folded)), dependent, variable);
 }
 
 /**
@@ -1640,11 +1634,10 @@ bool ode_classify_try_separable(const Expression& slope, const Expression& depen
  * @param slope inclinação dy/dx
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando a forma Bernoulli fecha com expoente e coeficientes extraídos.
+ * @return classificação somente quando a forma Bernoulli fecha com expoente e coeficientes extraídos; nullopt caso contrário.
  */
-bool ode_classify_try_bernoulli(const Expression& slope, const Expression& dependent,
-                                const Expression& variable, OdeClassificationResult& out) {
+std::optional<OdeClassificationResult> ode_classify_try_bernoulli(
+    const Expression& slope, const Expression& dependent, const Expression& variable) {
   const std::vector<Expression> summands = ode_classify_flatten_add(ode_classify_distribute(
       ode_classify_fold_disguises(slope, dependent)));
   Expression c1;
@@ -1683,30 +1676,31 @@ bool ode_classify_try_bernoulli(const Expression& slope, const Expression& depen
         break;
       }
     }
-    if (bad) return false;
+    if (bad) return std::nullopt;
     coeff = coeff.is_null() ? number(1) : coeff;
-    if (!dep_seen || power.is_zero()) return false;  /* termo constante: Riccati/linear, não Bernoulli */
+    if (!dep_seen || power.is_zero()) return std::nullopt;  /* termo constante: Riccati/linear, não Bernoulli */
     if (power == Rational{1}) {
-      if (have_c1) return false;
+      if (have_c1) return std::nullopt;
       have_c1 = true;
       c1 = coeff;
     } else {
-      if (have_cn) return false;
+      if (have_cn) return std::nullopt;
       have_cn = true;
       cn = coeff;
       n_power = power;
     }
   }
-  if (!have_cn) return false;
-  out.ok = true;
-  out.reason = OdeClassificationReason::Bernoulli;
-  out.spec.kind = OdeClass::Bernoulli;
-  out.spec.variable = variable;
-  out.spec.unknown = dependent;
-  out.spec.px = have_c1 ? ode_classify_fold(make_mul({number(-1), c1})) : number(0);
-  out.spec.qx = cn;
-  out.spec.bernoulli_exponent = rational(n_power.numerator(), n_power.denominator());
-  return true;
+  if (!have_cn) return std::nullopt;
+  OdeClassificationResult result;
+  result.ok = true;
+  result.reason = OdeClassificationReason::Bernoulli;
+  result.spec.kind = OdeClass::Bernoulli;
+  result.spec.variable = variable;
+  result.spec.unknown = dependent;
+  result.spec.px = have_c1 ? ode_classify_fold(make_mul({number(-1), c1})) : number(0);
+  result.spec.qx = cn;
+  result.spec.bernoulli_exponent = rational(n_power.numerator(), n_power.denominator());
+  return result;
 }
 
 /**
@@ -1714,32 +1708,32 @@ bool ode_classify_try_bernoulli(const Expression& slope, const Expression& depen
  * @param slope inclinação dy/dx
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando homogeneidade e reversibilidade são provadas.
+ * @return classificação somente quando homogeneidade e reversibilidade são provadas; nullopt caso contrário.
  */
-bool ode_classify_try_homogeneous(const Expression& slope, const Expression& dependent,
-                                  const Expression& variable, OdeClassificationResult& out) {
-  if (!mentions_symbol(slope, variable) || !mentions_symbol(slope, dependent)) return false;
+std::optional<OdeClassificationResult> ode_classify_try_homogeneous(
+    const Expression& slope, const Expression& dependent, const Expression& variable) {
+  if (!mentions_symbol(slope, variable) || !mentions_symbol(slope, dependent)) return std::nullopt;
   const Expression scale = symbol("ode_scale");
   const Expression v = symbol("v");
-  if (mentions_symbol(slope, scale) || mentions_symbol(slope, v)) return false;
+  if (mentions_symbol(slope, scale) || mentions_symbol(slope, v)) return std::nullopt;
   const Expression scaled = substitute(
       slope, {{variable, make_mul({scale, variable})}, {dependent, make_mul({scale, dependent})}});
-  if (scaled.is_null() || !ode_classify_zero_diff(scaled, slope)) return false;
+  if (scaled.is_null() || !ode_classify_zero_diff(scaled, slope)) return std::nullopt;
   const Expression f_of_v = substitute(slope, {{variable, number(1)}, {dependent, v}});
   if (f_of_v.is_null() || mentions_symbol(f_of_v, variable) ||
       mentions_symbol(f_of_v, dependent))
-    return false;
+    return std::nullopt;
   const Expression back = substitute(
       f_of_v, {{v, make_mul({dependent, make_pow(variable, number(-1))})}});
-  if (back.is_null() || !ode_classify_zero_diff(back, slope)) return false;
-  out.ok = true;
-  out.reason = OdeClassificationReason::HomogeneousFirstOrder;
-  out.spec.kind = OdeClass::HomogeneousFirstOrder;
-  out.spec.variable = variable;
-  out.spec.unknown = dependent;
-  out.spec.homogeneous_ratio = f_of_v;
-  return true;
+  if (back.is_null() || !ode_classify_zero_diff(back, slope)) return std::nullopt;
+  OdeClassificationResult result;
+  result.ok = true;
+  result.reason = OdeClassificationReason::HomogeneousFirstOrder;
+  result.spec.kind = OdeClass::HomogeneousFirstOrder;
+  result.spec.variable = variable;
+  result.spec.unknown = dependent;
+  result.spec.homogeneous_ratio = f_of_v;
+  return result;
 }
 
 /**
@@ -1747,24 +1741,27 @@ bool ode_classify_try_homogeneous(const Expression& slope, const Expression& dep
  * @param eq equação a classificar
  * @param dependent símbolo dependente
  * @param variable variável independente
- * @param out resultado a preencher
- * @return true somente quando uma das famílias de primeira ordem fecha.
+ * @return classificação somente quando uma das famílias de primeira ordem fecha; nullopt caso contrário.
  */
-bool ode_classify_try_first_order(const Expression& eq, const Expression& dependent,
-                                  const Expression& variable, OdeClassificationResult& out) {
+std::optional<OdeClassificationResult> ode_classify_try_first_order(
+    const Expression& eq, const Expression& dependent, const Expression& variable) {
   const Expression norm = ode_classify_fold_disguises(
       ode_classify_preexpand_tree(eq, dependent, variable).first, dependent);
   const FirstOrderShape shape = ode_classify_extract_first_order(norm, dependent);
-  if (!shape.ok) return false;
-  if (ode_classify_try_exact(shape, dependent, variable, out)) return true;
+  if (!shape.ok) return std::nullopt;
+  if (const auto found = ode_classify_try_exact(shape, dependent, variable); found) return found;
   Expression slope = make_mul({number(-1), shape.rest});
   if (!expr_equal(shape.coeff, number(1)))
     slope = make_mul({slope, make_pow(shape.coeff, number(-1))});
-  if (ode_classify_try_linear_slope(slope, dependent, variable, out)) return true;
-  if (ode_classify_try_separable(slope, dependent, variable, out)) return true;
-  if (ode_classify_try_bernoulli(slope, dependent, variable, out)) return true;
-  if (ode_classify_try_homogeneous(slope, dependent, variable, out)) return true;
-  return false;
+  if (const auto found = ode_classify_try_linear_slope(slope, dependent, variable); found)
+    return found;
+  if (const auto found = ode_classify_try_separable(slope, dependent, variable); found)
+    return found;
+  if (const auto found = ode_classify_try_bernoulli(slope, dependent, variable); found)
+    return found;
+  if (const auto found = ode_classify_try_homogeneous(slope, dependent, variable); found)
+    return found;
+  return std::nullopt;
 }
 
 /* Classificação das classes ligadas por sintaxe. NÃO é detecção universal: fora daqui devolve
@@ -1775,11 +1772,13 @@ bool ode_classify_try_first_order(const Expression& eq, const Expression& depend
  * o fallback de primeira ordem tenta separável/linear-slope/Bernoulli/homogênea/exata. */
 OdeClassificationResult classify_ode_equation(const Expression& eq, const Expression& dependent,
                                        const Expression& variable) {
-  OdeClassificationResult out;
-  out.spec.variable = variable;
   const OdeTermCollection collection = collect_ode_terms(eq, dependent, variable);
-  decide_ode_class(out, collection, variable);
-  if (!out.ok) ode_classify_try_first_order(eq, dependent, variable, out);
+  OdeClassificationResult out = decide_ode_class(collection, variable);
+  if (!out.ok) {
+    if (const auto first_order = ode_classify_try_first_order(eq, dependent, variable);
+        first_order)
+      out = *first_order;
+  }
   return out;
 }
 

@@ -23,14 +23,14 @@ CanonPoly poly_one() {
 }
 
 /**
- * @details Registra recursivamente os átomos de uma expressão no mapa de átomos dentro do orçamento.
+ * @details Coleta recursivamente os átomos de uma expressão dentro do orçamento.
  * @param expr Expressão percorrida.
- * @param atoms Mapa átomo para expressão de origem, atualizado.
  * @param budget Orçamento consumido pelo percurso.
- * @return Nenhum valor; símbolos, constantes e funções são registrados quando o orçamento permite.
+ * @return Mapa átomo para expressão de origem; símbolos, constantes e funções são registrados quando o orçamento permite.
  */
-void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
-  if (expr.is_null() || !canon_budget_spend(budget, 1)) return;
+AtomMap walk_atoms(const Expression& expr, CanonBudget& budget) {
+  AtomMap atoms;
+  if (expr.is_null() || !canon_budget_spend(budget, 1)) return atoms;
   if (expr.type() == identity_of(AtomicNodeType::Symbol) || expr.type() == identity_of(AtomicNodeType::Constant) ||
       expr.type() == identity_of(FunctionalNodeType::Fn)) {
     // Ponte string preservada (canon_atom_key, contrato solver/linalg); o registro
@@ -38,7 +38,11 @@ void walk_atoms(const Expression& expr, AtomMap& atoms, CanonBudget& budget) {
     const auto key = canon_atom_key(expr, budget);
     if (key) atoms.emplace(atom_intern(*key), expr);
   }
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_atoms(ast_arg_at(expr, i), atoms, budget);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    // Mescla mantendo a primeira ocorrência por chave (o mapa ordenado recusa duplicatas).
+    for (const auto& entry : walk_atoms(ast_arg_at(expr, i), budget)) atoms.insert(entry);
+  }
+  return atoms;
 }
 
 /**
@@ -175,8 +179,7 @@ long long degree_in(const MonoKey& mono, AtomId atom) {
  */
 std::optional<AtomMap> collect_atoms(const Expression& expr, CanonBudget& budget) {
   if (expr.is_null()) return std::nullopt;
-  AtomMap atoms;
-  walk_atoms(expr, atoms, budget);
+  const AtomMap atoms = walk_atoms(expr, budget);
   if (atoms.empty()) return std::nullopt;
   return atoms;
 }
@@ -565,16 +568,21 @@ namespace {
 /**
  * @details Coleta recursivamente as bases de potências com expoente inteiro negativo sem duplicar.
  * @param expr Expressão percorrida.
- * @param out Destino das bases de denominador, atualizado.
- * @return Nenhum valor; cada base distinta é acrescentada uma vez.
+ * @return Bases de denominador em pré-ordem; cada base distinta aparece uma vez.
  */
-void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
-  if (expr.is_null()) return;
+std::vector<Expression> walk_denominators(const Expression& expr) {
+  std::vector<Expression> out;
+  if (expr.is_null()) return out;
   if (is_negative_integer_power(expr)) {
     const Expression base = ast_arg_at(expr, 0);
     if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
   }
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) walk_denominators(ast_arg_at(expr, i), out);
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    for (const Expression& child_base : walk_denominators(ast_arg_at(expr, i))) {
+      if (std::find(out.begin(), out.end(), child_base) == out.end()) out.push_back(child_base);
+    }
+  }
+  return out;
 }
 
 }  // namespace
@@ -586,7 +594,8 @@ void walk_denominators(const Expression& expr, std::vector<Expression>& out) {
  * @return Nenhum valor; bases de Pow com expoente inteiro negativo são acrescentadas sem duplicatas.
  */
 void collect_denominators(const Expression& expr, std::vector<Expression>& out) {
-  walk_denominators(expr, out);
+  for (const Expression& base : walk_denominators(expr))
+    if (std::find(out.begin(), out.end(), base) == out.end()) out.push_back(base);
 }
 
 /**

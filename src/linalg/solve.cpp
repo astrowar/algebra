@@ -84,37 +84,35 @@ LinearSolution unique_solution(const RatVec& values) {
   return solution;
 }
 
-/**
- * @details Troca duas linhas e a permutação correspondente.
- * @param left Posição da primeira linha.
- * @param right Posição da segunda linha.
- */
-void swap_rows(RatGrid& grid, std::vector<long long>& permutation, std::size_t left,
-               std::size_t right) {
-  std::swap(grid[left], grid[right]);
-  std::swap(permutation[left], permutation[right]);
-}
+struct LuColumnState {
+  RatGrid grid;
+  std::vector<long long> permutation;  // 0-based: linha ORIGINAL agora na posicao i
+};
 
 /**
  * @details Elimina uma coluna LU com pivoteamento parcial (maior módulo).
  * @param column Coluna a eliminar.
- * @return false se a coluna inteira é zero (singular provado).
+ * @return Estado atualizado, ou nullopt se a coluna inteira é zero (singular provado).
  */
-bool eliminate_lu_column(RatGrid& grid, std::vector<long long>& permutation, std::size_t column) {
-  const std::size_t n = grid.size();
+std::optional<LuColumnState> eliminate_lu_column(LuColumnState state, std::size_t column) {
+  const std::size_t n = state.grid.size();
   std::size_t best = column;
   for (std::size_t row = column; row < n; ++row)
-    if (detail::rat_abs(grid[row][column]) > detail::rat_abs(grid[best][column])) best = row;
-  if (grid[best][column].is_zero()) return false;
-  if (best != column) swap_rows(grid, permutation, column, best);
+    if (detail::rat_abs(state.grid[row][column]) > detail::rat_abs(state.grid[best][column])) best = row;
+  if (state.grid[best][column].is_zero()) return std::nullopt;
+  if (best != column) {
+    std::swap(state.grid[best], state.grid[column]);
+    std::swap(state.permutation[best], state.permutation[column]);
+  }
   for (std::size_t row = column + 1; row < n; ++row) {
-    const auto factor = canon_rat_div(grid[row][column], grid[column][column]);
-    grid[row][column] = factor.value_or(Rational{});
+    const auto factor = canon_rat_div(state.grid[row][column], state.grid[column][column]);
+    state.grid[row][column] = factor.value_or(Rational{});
     if (!factor) continue;
     for (std::size_t index = column + 1; index < n; ++index)
-      grid[row][index] = detail::rat_sub(grid[row][index], canon_rat_mul(*factor, grid[column][index]));
+      state.grid[row][index] =
+          detail::rat_sub(state.grid[row][index], canon_rat_mul(*factor, state.grid[column][index]));
   }
-  return true;
+  return state;
 }
 
 struct LuWork {
@@ -128,13 +126,19 @@ struct LuWork {
  * @return LuWork com ok = true, ou LuWork{} se uma coluna for singular.
  */
 LuWork lu_decompose(RatGrid matrix) {
+  LuColumnState state;
+  state.grid = std::move(matrix);
+  const std::size_t n = state.grid.size();
+  state.permutation.resize(n);
+  for (std::size_t index = 0; index < n; ++index) state.permutation[index] = static_cast<long long>(index);
+  for (std::size_t column = 0; column < n; ++column) {
+    auto next = eliminate_lu_column(std::move(state), column);
+    if (!next) return LuWork{};
+    state = std::move(*next);
+  }
   LuWork work;
-  work.factored = std::move(matrix);
-  const std::size_t n = work.factored.size();
-  work.permutation.resize(n);
-  for (std::size_t index = 0; index < n; ++index) work.permutation[index] = static_cast<long long>(index);
-  for (std::size_t column = 0; column < n; ++column)
-    if (!eliminate_lu_column(work.factored, work.permutation, column)) return LuWork{};
+  work.factored = std::move(state.grid);
+  work.permutation = std::move(state.permutation);
   work.ok = true;
   return work;
 }
@@ -213,27 +217,32 @@ int find_unknown_column(const MonoKey& mono, const std::vector<std::optional<std
   return -1;   // átomo desconhecido: parametrico, fora do escopo deste extrator
 }
 
+struct ExtractedEquation {
+  RatVec coefficients;
+  Rational constant;
+};
+
 /**
  * @details Extrai coeficientes e constante de uma equação do tipo EvEqual.
- * @param keys Chaves das incógnitas, por referência.
- * @param coefficients Coeficientes, acumulados por referência.
- * @param constant Constante, acumulada por referência.
- * @return true se a equação é linear e extraível; false se não EvEqual, não polynomializável ou átomo fora das chaves.
+ * @return Coeficientes e constante, ou nullopt se não EvEqual, não polynomializável ou átomo fora das chaves.
  */
-bool extract_one_equation(const Expression& equation, const std::vector<std::optional<std::string>>& keys,
-                          CanonBudget& budget, RatVec& coefficients, Rational& constant) {
-  if (relation_kind_of(equation) != RelationKind::Equal) return false;
+std::optional<ExtractedEquation> extract_one_equation(
+    const Expression& equation, const std::vector<std::optional<std::string>>& keys,
+    CanonBudget& budget) {
+  if (relation_kind_of(equation) != RelationKind::Equal) return std::nullopt;
   const Expression difference = ast_arg_at(equation, 0) - ast_arg_at(equation, 1);
   const auto poly = canon_polynomial(difference, Assumptions{}, budget);
-  if (!poly) return false;
+  if (!poly) return std::nullopt;
+  ExtractedEquation extracted;
+  extracted.coefficients.assign(keys.size(), Rational{});
   for (const auto& [mono, coeff] : *poly) {
-    if (mono.empty()) { constant = canon_rat_add(constant, coeff); continue; }
+    if (mono.empty()) { extracted.constant = canon_rat_add(extracted.constant, coeff); continue; }
     const int column = find_unknown_column(mono, keys);
-    if (column < 0) return false;
-    coefficients[static_cast<std::size_t>(column)] =
-        canon_rat_add(coefficients[static_cast<std::size_t>(column)], coeff);
+    if (column < 0) return std::nullopt;
+    extracted.coefficients[static_cast<std::size_t>(column)] =
+        canon_rat_add(extracted.coefficients[static_cast<std::size_t>(column)], coeff);
   }
-  return true;
+  return extracted;
 }
 
 /**
@@ -244,18 +253,16 @@ LinearSystem extract_linear_system(const std::vector<Expression>& equations,
                                    const std::vector<std::optional<std::string>>& keys,
                                    CanonBudget& budget) {
   LinearSystem system;
-  const std::size_t count = keys.size();
   RatGrid rows;
   RatVec rhs(equations.size(), Rational{});
   for (std::size_t index = 0; index < equations.size(); ++index) {
-    RatVec coefficients(count, Rational{});
-    Rational constant;
-    if (!extract_one_equation(equations[index], keys, budget, coefficients, constant)) {
+    const auto extracted = extract_one_equation(equations[index], keys, budget);
+    if (!extracted) {
       system.failure = FailureKind::InvalidArgument;   // nao-linearidade é motivo estruturado
       return system;
     }
-    rows.push_back(std::move(coefficients));
-    rhs[index] = canon_rat_neg(constant);   // soma c_i x_i + c_0 = 0  =>  A x = -c_0
+    rows.push_back(std::move(extracted->coefficients));
+    rhs[index] = canon_rat_neg(extracted->constant);   // soma c_i x_i + c_0 = 0  =>  A x = -c_0
   }
   system.a = detail::grid_to_matrix(rows);
   system.b = detail::grid_to_vector(rhs);
@@ -555,41 +562,46 @@ std::optional<std::vector<SymRow>> sld05_symbolic_rows(const Matrix& matrix, Par
  * @details Zera a coluna-pivô da linha-alvo usando a linha-pivô normalizada.
  * @param pivot_column Coluna-pivô.
  * @param budget Orçamento canônico, por referência.
- * @return false se uma operação canônica falhar.
+ * @return Linha limpa, ou nullopt se uma operação canônica falhar.
  */
-bool sld05_clear_row(SymRow& target, const SymRow& source, std::size_t pivot_column,
-                     CanonBudget& budget) {
+std::optional<SymRow> sld05_clear_row(const SymRow& target, const SymRow& source,
+                                      std::size_t pivot_column, CanonBudget& budget) {
   const CanonRatForm coefficient = target[pivot_column];
-  if (canon_rat_form_is_zero(coefficient)) return true;   // linha ja limpa nesta coluna
-  for (std::size_t index = 0; index < target.size(); ++index) {
+  if (canon_rat_form_is_zero(coefficient)) return target;   // linha ja limpa nesta coluna
+  SymRow cleared = target;
+  for (std::size_t index = 0; index < cleared.size(); ++index) {
     auto scaled = canon_rat_form_product(coefficient, source[index], budget);
     std::optional<CanonRatForm> reduced;
-    if (scaled) reduced = canon_rat_form_difference(target[index], *scaled, budget);
-    if (!reduced) return false;
-    target[index] = *reduced;
+    if (scaled) reduced = canon_rat_form_difference(cleared[index], *scaled, budget);
+    if (!reduced) return std::nullopt;
+    cleared[index] = *reduced;
   }
-  return true;
+  return cleared;
 }
 
 /**
  * @details Normaliza a linha-pivô e limpa a coluna nas demais linhas.
- * @return false se normalização ou limpeza falhar.
+ * @return Estado atualizado, ou nullopt se normalização ou limpeza falhar.
  * @note Registra a coluna-pivô e o numerador para a condição Nonzero.
  */
-bool sld05_pivot_step(ParametricRref& work, std::size_t column, std::size_t pivot_row) {
+std::optional<ParametricRref> sld05_pivot_step(ParametricRref work, std::size_t column,
+                                               std::size_t pivot_row) {
   SymRow& source = work.rows[pivot_row];
   const CanonRatForm pivot = source[column];
   for (CanonRatForm& entry : source) {
     auto normalized = canon_rat_form_quotient(entry, pivot, work.budget);
-    if (!normalized) return false;
+    if (!normalized) return std::nullopt;
     entry = *normalized;
   }
   work.pivots.push_back(static_cast<long long>(column));
   work.pivot_numerators.push_back(pivot.num);
-  for (std::size_t row = 0; row < work.rows.size(); ++row)
-    if (row != pivot_row && !sld05_clear_row(work.rows[row], source, column, work.budget))
-      return false;
-  return true;
+  for (std::size_t row = 0; row < work.rows.size(); ++row) {
+    if (row == pivot_row) continue;
+    auto cleared = sld05_clear_row(work.rows[row], source, column, work.budget);
+    if (!cleared) return std::nullopt;
+    work.rows[row] = std::move(*cleared);
+  }
+  return work;
 }
 
 /**
@@ -607,7 +619,9 @@ std::optional<ParametricRref> sld05_rref(ParametricRref work) {
     if (pivot < 0) continue;   // coluna livre: nenhum witness formal de nonzero abaixo
     if (static_cast<std::size_t>(pivot) != pivot_row)
       std::swap(work.rows[pivot_row], work.rows[static_cast<std::size_t>(pivot)]);
-    if (!sld05_pivot_step(work, column, pivot_row)) return std::nullopt;
+    auto stepped = sld05_pivot_step(std::move(work), column, pivot_row);
+    if (!stepped) return std::nullopt;
+    work = std::move(*stepped);
     ++pivot_row;
   }
   return work;
@@ -628,14 +642,14 @@ std::optional<Expression> sld05_render_form(const CanonRatForm& form, const Cano
 
 /**
  * @details Acrescenta um fato Nonzero(render(numerador)) à condição acumulada.
- * @return false se o render falhar.
+ * @return Condição atualizada, ou nullopt se o render falhar.
  */
-bool append_nonzero_fact(Expression* combined, const CanonPoly& numerator, const CanonAtoms& atoms) {
+std::optional<Expression> append_nonzero_fact(const Expression& combined, const CanonPoly& numerator,
+                                              const CanonAtoms& atoms) {
   const auto subject = canon_render(numerator, atoms, CanonRenderOrder::DegreeDesc);
-  if (!subject) return false;
+  if (!subject) return std::nullopt;
   const auto fact = cond_not_equal(*subject, number(0));
-  *combined = combined->is_null() ? fact : cond_and({*combined, fact});
-  return true;
+  return combined.is_null() ? fact : cond_and({combined, fact});
 }
 
 /**
@@ -651,7 +665,9 @@ std::optional<Expression> mat04_join_nonzero(const std::vector<CanonPoly>& numer
     for (const auto& term : numerator)
       if (!term.first.empty()) has_symbol_content = true;
     if (!has_symbol_content) continue;
-    if (!append_nonzero_fact(&combined, numerator, atoms)) return std::nullopt;
+    auto next = append_nonzero_fact(combined, numerator, atoms);
+    if (!next) return std::nullopt;
+    combined = std::move(*next);
   }
   return combined;
 }
@@ -879,50 +895,64 @@ std::optional<LinearSolution> mat04_degenerate_verdict(const Matrix& matrix, con
 }
 
 /**
- * @details Renderiza uma forma em target.
- * @return false se o render falhar.
+ * @details Renderiza uma forma.
+ * @return Expressão renderizada, ou nullopt se o render falhar.
  */
-bool assign_rendered(Expression& target, const CanonRatForm& form, const ParametricRref& work) {
-  const auto rendered = sld05_render_form(form, work.atoms);
-  if (!rendered) return false;
-  target = *rendered;
-  return true;
+std::optional<Expression> assign_rendered(const CanonRatForm& form, const ParametricRref& work) {
+  return sld05_render_form(form, work.atoms);
 }
+
+struct LuRowLines {
+  Vector lower;
+  Vector upper;
+};
 
 /**
  * @details Renderiza uma linha de L e U.
- * @return false se algum render falhar.
+ * @return Linhas renderizadas, ou nullopt se algum render falhar.
  * @note A diagonal de L é 1; U usa as linhas reduzidas.
  */
-bool mat04_render_lu_row(const ParametricRref& work,
-                         const std::vector<std::vector<CanonRatForm>>& multipliers,
-                         std::size_t row, std::size_t n, Vector& lower_line, Vector& upper_line) {
-  lower_line.assign(n, number(0));
-  upper_line.assign(n, number(0));
-  lower_line[row] = number(1);
-  for (std::size_t column = 0; column < row; ++column)
-    if (!assign_rendered(lower_line[column], multipliers[row][column], work)) return false;
-  for (std::size_t column = row; column < n; ++column)
-    if (!assign_rendered(upper_line[column], work.rows[row][column], work)) return false;
-  return true;
+std::optional<LuRowLines> mat04_render_lu_row(
+    const ParametricRref& work,
+    const std::vector<std::vector<CanonRatForm>>& multipliers, std::size_t row, std::size_t n) {
+  LuRowLines lines;
+  lines.lower.assign(n, number(0));
+  lines.upper.assign(n, number(0));
+  lines.lower[row] = number(1);
+  for (std::size_t column = 0; column < row; ++column) {
+    const auto rendered = assign_rendered(multipliers[row][column], work);
+    if (!rendered) return std::nullopt;
+    lines.lower[column] = *rendered;
+  }
+  for (std::size_t column = row; column < n; ++column) {
+    const auto rendered = assign_rendered(work.rows[row][column], work);
+    if (!rendered) return std::nullopt;
+    lines.upper[column] = *rendered;
+  }
+  return lines;
 }
+
+struct LuRows {
+  std::vector<Vector> lower;
+  std::vector<Vector> upper;
+};
 
 /**
  * @details Renderiza todas as linhas de L e U.
- * @return false se alguma linha falhar.
+ * @return Linhas renderizadas, ou nullopt se alguma linha falhar.
  */
-bool mat04_render_lu(const ParametricRref& work,
-                     const std::vector<std::vector<CanonRatForm>>& multipliers,
-                     long long n, std::vector<Vector>& lower_rows, std::vector<Vector>& upper_rows) {
+std::optional<LuRows> mat04_render_lu(const ParametricRref& work,
+                                      const std::vector<std::vector<CanonRatForm>>& multipliers,
+                                      long long n) {
+  LuRows rows;
   for (long long row = 0; row < n; ++row) {
-    Vector lower_line, upper_line;
-    if (!mat04_render_lu_row(work, multipliers, static_cast<std::size_t>(row),
-                             static_cast<std::size_t>(n), lower_line, upper_line))
-      return false;
-    lower_rows.push_back(std::move(lower_line));
-    upper_rows.push_back(std::move(upper_line));
+    const auto line = mat04_render_lu_row(work, multipliers, static_cast<std::size_t>(row),
+                                          static_cast<std::size_t>(n));
+    if (!line) return std::nullopt;
+    rows.lower.push_back(std::move(line->lower));
+    rows.upper.push_back(std::move(line->upper));
   }
-  return true;
+  return rows;
 }
 
 /**
@@ -953,12 +983,11 @@ std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const Parametric
                                           long long n) {
   const auto conditions = mat04_join_nonzero(conditions_material, work.atoms);
   if (!conditions) return std::nullopt;
-  std::vector<Vector> lower_rows;
-  std::vector<Vector> upper_rows;
-  if (!mat04_render_lu(work, multipliers, n, lower_rows, upper_rows)) return std::nullopt;
+  const auto rendered = mat04_render_lu(work, multipliers, n);
+  if (!rendered) return std::nullopt;
   LUFactors factors;
-  factors.lower = value_of(Matrix::from_rows(lower_rows));
-  factors.upper = value_of(Matrix::from_rows(upper_rows));
+  factors.lower = value_of(Matrix::from_rows(std::move(rendered->lower)));
+  factors.upper = value_of(Matrix::from_rows(std::move(rendered->upper)));
   for (long long index = 1; index <= n; ++index) factors.permutation.push_back(index);
   factors.conditions = *conditions;
   CanonBudget proof_budget{kSld05Limit};   // oracle consome orcamento mutavel
@@ -968,33 +997,41 @@ std::optional<LUFactors> mat04_publish_lu(const Matrix& matrix, const Parametric
   return factors;
 }
 
+struct DoolittleSweep {
+  ParametricRref work;
+  std::vector<CanonPoly> conditions_material;
+  std::vector<std::vector<CanonRatForm>> multipliers;
+};
+
 /**
  * @details Executa Doolittle sem permutação registrando multiplicadores e condições.
- * @return false se pivô diagonal zero ou operação canônica falhar.
+ * @return Estado atualizado com multiplicadores e condições, ou nullopt se pivô diagonal zero
+ *         ou operação canônica falhar.
  */
-bool mat04_doolittle_sweep(ParametricRref& work, long long n,
-                           std::vector<CanonPoly>& conditions_material,
-                           std::vector<std::vector<CanonRatForm>>& multipliers) {
+std::optional<DoolittleSweep> mat04_doolittle_sweep(ParametricRref work, long long n) {
+  DoolittleSweep sweep;
+  sweep.multipliers.resize(static_cast<std::size_t>(n));
   for (long long index = 0; index < n; ++index) {
     const auto i = static_cast<std::size_t>(index);
     const CanonRatForm pivot = work.rows[i][i];
-    if (canon_rat_form_is_zero(pivot)) return false;   // troca exigiria ordem por modulo: ausencia
-    conditions_material.push_back(pivot.num);
+    if (canon_rat_form_is_zero(pivot)) return std::nullopt;   // troca exigiria ordem por modulo: ausencia
+    sweep.conditions_material.push_back(pivot.num);
     for (long long below = index + 1; below < n; ++below) {
       const auto j = static_cast<std::size_t>(below);
       auto factor = canon_rat_form_quotient(work.rows[j][i], pivot, work.budget);
-      if (!factor) return false;
-      multipliers[j].push_back(*factor);
+      if (!factor) return std::nullopt;
+      sweep.multipliers[j].push_back(*factor);
       for (std::size_t column = i; column < work.rows[i].size(); ++column) {
         auto product = canon_rat_form_product(*factor, work.rows[i][column], work.budget);
-        if (!product) return false;
+        if (!product) return std::nullopt;
         auto cleared = canon_rat_form_difference(work.rows[j][column], *product, work.budget);
-        if (!cleared) return false;
+        if (!cleared) return std::nullopt;
         work.rows[j][column] = *cleared;
       }
     }
   }
-  return true;
+  sweep.work = std::move(work);
+  return sweep;
 }
 
 /**
@@ -1014,10 +1051,9 @@ std::optional<LUFactors> parametric_lu_factor(const Matrix& matrix) {
       if (!cell) return std::nullopt;
       work.rows[static_cast<std::size_t>(row)].push_back(*cell);
     }
-  std::vector<CanonPoly> conditions_material;
-  std::vector<std::vector<CanonRatForm>> multipliers(static_cast<std::size_t>(n));
-  if (!mat04_doolittle_sweep(work, n, conditions_material, multipliers)) return std::nullopt;
-  return mat04_publish_lu(matrix, work, conditions_material, multipliers, n);
+  const auto swept = mat04_doolittle_sweep(std::move(work), n);
+  if (!swept) return std::nullopt;
+  return mat04_publish_lu(matrix, swept->work, swept->conditions_material, swept->multipliers, n);
 }
 
 /**

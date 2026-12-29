@@ -28,7 +28,7 @@ Cada célula é um resultado MEDIDO sobre o representante da família: `PASS`/`F
 | linear_algebra.matrix | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Unsupported | unevaluated |
 | numeric.approximate | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Implemented | closed |
 | algebraic.mul | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Implemented | closed |
-| algebraic.rootof | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Unsupported | unevaluated |
+| algebraic.rootof | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Implemented | closed |
 | functional.apply | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Unsupported | unevaluated |
 | calculus.product | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Unsupported | unevaluated |
 | calculus.series | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | PASS | Unsupported | unevaluated |

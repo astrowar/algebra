@@ -495,62 +495,73 @@ Rule special_zero_rule(FnKind kind, long long result, RuleId id) {
 
 // --- Mecanica do ponto fixo ---------------------------------------------------
 
-struct PassState {
-  std::vector<RuleId> applied;
-  std::vector<Expression> seen;  // formas ja visitadas (deteccao de ciclos)
-};
-
 // form_seen: versão única em internal/walk.hpp.
 
+/** Resultado de um passo de regra sobre um nó: forma produzida e id vencedor, por valor. */
+struct StepResult {
+  std::optional<Expression> expression;
+  std::optional<RuleId> rule_id;
+  bool ok() const { return expression.has_value(); }
+};
+
 /**
- * @details Aplica a primeira regra que produz em um nó, registrando o id vencedor.
+ * @details Aplica a primeira regra que produz em um nó.
  * @param node Nó a transformar.
  * @param rules Conjunto de regras tentadas em ordem.
  * @param ctx Contexto da passada.
- * @param state Auditoria de regras aplicadas, atualizada.
- * @return Forma produzida pela primeira regra aplicada, ou nullopt quando nenhuma regra se aplica.
+ * @return StepResult com a forma produzida e o id da regra vencedora, ou vazio quando nenhuma regra se aplica.
  */
-std::optional<Expression> step_node(const Expression& node, const RuleSet& rules,
-                                    const TransformContext& ctx, PassState& state) {
+StepResult step_node(const Expression& node, const RuleSet& rules, const TransformContext& ctx) {
   for (const Rule& rule : rules.rules()) {
     const RuleResult result = rule.apply ? rule.apply(node, ctx) : RuleResult::not_applicable();
     if (!result.applied) continue;
-    state.applied.push_back(rule.id);
-    return result.expression;
+    return StepResult{std::move(result.expression), rule.id};
   }
-  return std::nullopt;
+  return StepResult{};
 }
+
+/** Resultado de uma passada: árvore reescrita e ids das regras aplicadas, em ordem de visita. */
+struct PassOutcome {
+  Expression tree;
+  std::vector<RuleId> applied;
+};
 
 /**
  * @details Executa uma passada de transformação sobre uma árvore, em pré-ordem incluindo a raiz.
  * @param root Raiz percorrida.
  * @param rules Conjunto de regras aplicado.
  * @param iteration Número da iteração atual.
- * @param state Auditoria de regras aplicadas, atualizada.
  * @param assumptions Hipóteses vigentes na rodada.
- * @return Árvore após a passada; subárvores reescritas não são re-percorridas na mesma passada.
+ * @return PassOutcome com a árvore após a passada e os ids aplicados; subárvores reescritas não são re-percorridas na mesma passada.
  */
-Expression run_pass(const Expression& root, const RuleSet& rules, long long iteration,
-                    PassState& state, const Assumptions& assumptions) {
+PassOutcome run_pass(const Expression& root, const RuleSet& rules, long long iteration,
+                     const Assumptions& assumptions) {
   TransformContext ctx;
   ctx.assumptions = assumptions;   // [DEC-13] canal declarado pelo chamador chega às regras
   ctx.iteration = iteration;
   ctx.nodes = count_nodes(root);
-  return rewrite_levels(root, LevelSpec{-1, true},
-                        [&](const Expression& node, long long) -> std::optional<Expression> {
-                          return step_node(node, rules, ctx, state);
-                        });
+  std::vector<RuleId> applied;
+  Expression tree = rewrite_levels(
+      root, LevelSpec{-1, true},
+      [&](const Expression& node, long long) -> std::optional<Expression> {
+        const StepResult step = step_node(node, rules, ctx);
+        if (step.rule_id) applied.push_back(*step.rule_id);
+        return step.expression;
+      });
+  return PassOutcome{std::move(tree), std::move(applied)};
 }
 
 /**
  * @details Preenche o motivo de parada e a falha de um resultado de transformação.
- * @param out Resultado a completar.
+ * @param result Resultado parcial a completar (por valor).
  * @param reason Motivo de parada.
  * @param failure Falha estruturada registrada.
+ * @return Resultado com motivo de parada e falha registrados.
  */
-void finish(TransformResult& out, StopReason reason, FailureKind failure) {
-  out.stop_reason = reason;
-  out.failure = failure;
+TransformResult finish(TransformResult result, StopReason reason, FailureKind failure) {
+  result.stop_reason = reason;
+  result.failure = failure;
+  return result;
 }
 
 /**
@@ -636,48 +647,49 @@ TransformResult transform(const Expression& expression, const RuleSet& rules,
   out.expression = expression;
   out.nodes = count_nodes(expression);
   if (rules.empty()) {
-    finish(out, StopReason::NoRules, FailureKind::None);
-    return out;
+    return finish(std::move(out), StopReason::NoRules, FailureKind::None);
   }
   if (options.max_iterations <= 0) {
-    finish(out, StopReason::MaxIterations, FailureKind::ResourceLimit);
-    return out;
+    return finish(std::move(out), StopReason::MaxIterations, FailureKind::ResourceLimit);
   }
-  PassState state;
-  state.seen.push_back(expression);
+  std::vector<Expression> seen;  // formas ja visitadas (deteccao de ciclos)
+  seen.push_back(expression);
+  std::vector<RuleId> applied;
   Expression current = expression;
   for (long long iteration = 1;; ++iteration) {
     out.iterations = iteration;
     if (over_memory_estimate(current, options.memory_budget_bytes)) {  // ANTES de alocar dentro da passada
-      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
+      out = finish(std::move(out), StopReason::MemoryBudget, FailureKind::ResourceLimit);
       break;
     }
-    current = run_pass(current, rules, iteration, state, assumptions);
+    PassOutcome pass = run_pass(current, rules, iteration, assumptions);
+    current = std::move(pass.tree);
+    applied.insert(applied.end(), pass.applied.begin(), pass.applied.end());
     out.nodes = count_nodes(current);
     if (over_node_budget(options, out.nodes)) {
-      finish(out, StopReason::NodeLimit, FailureKind::ResourceLimit);
+      out = finish(std::move(out), StopReason::NodeLimit, FailureKind::ResourceLimit);
       break;
     }
     if (over_memory_estimate(current, options.memory_budget_bytes)) {  // cobrança na adoção da passada
-      finish(out, StopReason::MemoryBudget, FailureKind::ResourceLimit);
+      out = finish(std::move(out), StopReason::MemoryBudget, FailureKind::ResourceLimit);
       break;
     }
-    if (current == state.seen.back()) {
-      finish(out, StopReason::FixedPoint, FailureKind::None);
+    if (current == seen.back()) {
+      out = finish(std::move(out), StopReason::FixedPoint, FailureKind::None);
       break;
     }
-    if (options.cycle_detection && form_seen(state.seen, current)) {
-      finish(out, StopReason::CycleDetected, FailureKind::ResourceLimit);
+    if (options.cycle_detection && form_seen(seen, current)) {
+      out = finish(std::move(out), StopReason::CycleDetected, FailureKind::ResourceLimit);
       break;
     }
-    state.seen.push_back(current);
+    seen.push_back(current);
     if (iteration >= options.max_iterations) {
-      finish(out, StopReason::MaxIterations, FailureKind::ResourceLimit);
+      out = finish(std::move(out), StopReason::MaxIterations, FailureKind::ResourceLimit);
       break;
     }
   }
   out.expression = current;
-  out.applied = state.applied;
+  out.applied = std::move(applied);
   return out;
 }
 

@@ -242,11 +242,13 @@ Approximation assemble_value(double acc, double err_sum, long long digits) {
 }
 
 /**
- * @details Classifica o halt do kernel em status, falha e avisos do resultado.
+ * @details Classifica um halt em status, falha e avisos de um resultado novo.
  * @param options opções usadas para verificar meta acima da precisão de trabalho.
+ * @return NIntegrationResult com status/falha/avisos para o halt dado.
  */
-void classify(NIntegrationResult& result, const QuadKernel& kernel, const NumericOptions& options) {
-  switch (kernel.halt) {
+NIntegrationResult classify(Halt halt, const NumericOptions& options) {
+  NIntegrationResult result;
+  switch (halt) {
     case Halt::Ok:
       result.status = NumericStatus::Converged;
       break;
@@ -271,6 +273,7 @@ void classify(NIntegrationResult& result, const QuadKernel& kernel, const Numeri
       break;
   }
   if (precision_capped(options)) result.warnings.push_back(NumericWarning::GoalAboveWorkingPrecision);
+  return result;
 }
 
 /**
@@ -282,37 +285,57 @@ Rational cut_at(const Rational& width, int level) {
   return canon_rat_div(width, divisor).value_or(Rational());
 }
 
+// Resultado de uma sonda de borda: decaimento confirmado e amostras consumidas (também
+// quando a sonda falha, para que o chamador reporte o gasto exato).
+struct ProbeOutcome {
+  bool ok = false;
+  long long spent = 0;
+};
+
 /**
  * @details Sonda o decaimento do peso eps·|f| ao longo da escada numa borda.
  * @param up indica se a sonda vai para dentro a partir da borda.
- * @param spent contador de amostras consumidas, atualizado pela função.
- * @return true quando o peso decae o suficiente entre os degraus da sonda.
+ * @return ProbeOutcome com ok quando o peso decae o suficiente entre os degraus da sonda
+ *         e o número de amostras consumidas, inclusive numa falha precoce.
  */
-bool probe_side(const Sampler& sample, const Rational& edge, const Rational& width, bool up,
-                double width_d, long long& spent) {
+ProbeOutcome probe_side(const Sampler& sample, const Rational& edge, const Rational& width,
+                        bool up, double width_d) {
+  ProbeOutcome outcome;
   double at_two = 0.0, at_gate = 0.0;
   for (int step = 1; step <= PROBE_LEVELS; ++step) {
     const Rational shift = up ? cut_at(width, step) : canon_rat_neg(cut_at(width, step));
     auto value = sample(canon_rat_add(edge, shift));
-    spent++;
-    if (!value || !std::isfinite(*value)) return false;
+    outcome.spent++;
+    if (!value || !std::isfinite(*value)) return outcome;
     const double weight = std::fabs(*value) * (width_d / std::pow(4.0, step));
     if (step == 2) at_two = weight;
     if (step == PROBE_LEVELS) at_gate = weight;
   }
-  return at_gate <= PROBEGATE_DECAY * at_two;
+  outcome.ok = at_gate <= PROBEGATE_DECAY * at_two;
+  return outcome;
 }
 
 /**
  * @details Verifica a assinatura de decaimento nas bordas ruins do intervalo.
- * @return true quando todas as bordas ruins sondadas decaem.
+ * @return ProbeOutcome com ok quando todas as bordas ruins sondadas decaem e o gasto total
+ *         de amostras, inclusive quando uma sonda falha e a outra nem é tentada.
  */
-bool edge_signature_ok(const Sampler& sample, const Rational& lo, const Rational& hi,
-                       const Rational& width, bool lo_bad, bool hi_bad, long long& spent) {
+ProbeOutcome edge_signature_ok(const Sampler& sample, const Rational& lo, const Rational& hi,
+                               const Rational& width, bool lo_bad, bool hi_bad) {
+  ProbeOutcome total;
   const double width_d = interval_width(lo, hi);
-  if (lo_bad && !probe_side(sample, lo, width, true, width_d, spent)) return false;
-  if (hi_bad && !probe_side(sample, hi, width, false, width_d, spent)) return false;
-  return true;
+  if (lo_bad) {
+    const ProbeOutcome side = probe_side(sample, lo, width, true, width_d);
+    total.spent += side.spent;
+    if (!side.ok) return total;
+  }
+  if (hi_bad) {
+    const ProbeOutcome side = probe_side(sample, hi, width, false, width_d);
+    total.spent += side.spent;
+    if (!side.ok) return total;
+  }
+  total.ok = true;
+  return total;
 }
 
 /**
@@ -441,14 +464,11 @@ NIntegrationResult diverged_result(long long spent) {
  */
 NIntegrationResult edge_scan_result(Sampler sample, const Rational& lo, const Rational& hi,
                                     const NumericOptions& options, bool lo_bad, bool hi_bad) {
-  long long spent = 0;
   const Rational width = canon_rat_add(hi, canon_rat_neg(lo));
-  if (!edge_signature_ok(sample, lo, hi, width, lo_bad, hi_bad, spent)) return diverged_result(spent);
-  const ScanVerdict verdict = scan_ladder(sample, lo, hi, options, lo_bad, hi_bad, spent);
-  NIntegrationResult result;
-  QuadKernel carrier;
-  carrier.halt = verdict.halt;
-  classify(result, carrier, options);
+  const ProbeOutcome signature = edge_signature_ok(sample, lo, hi, width, lo_bad, hi_bad);
+  if (!signature.ok) return diverged_result(signature.spent);
+  const ScanVerdict verdict = scan_ladder(sample, lo, hi, options, lo_bad, hi_bad, signature.spent);
+  NIntegrationResult result = classify(verdict.halt, options);
   if (verdict.halt == Halt::Ok) {
     result.value = assemble_value(verdict.acc, verdict.tail + verdict.inner_err, num_detail::effective_digits(options));
     // assemble_value falho (magnitude fora da ilha 1e12) devolve Approximation{} —
@@ -489,13 +509,10 @@ NIntegrationResult integrate_kernel(Sampler sample, const Rational& lo, const Ra
     // Polo real (valor inf em ponto representável) => Singularity; ponto fora da ilha long long
     // => exaustão de representação (orçamento), jamais singularidade alegada (BUG-18).
     kernel.halt = kernel.rep_exhausted ? Halt::Budget : Halt::Singularity;
-    NIntegrationResult result;
-    classify(result, kernel, options);
-    return result;
+    return classify(kernel.halt, options);
   }
   refine(kernel, lo, hi, *fa, *fm, *fb, 0);
-  NIntegrationResult result;
-  classify(result, kernel, options);
+  NIntegrationResult result = classify(kernel.halt, options);
   if (result.status == NumericStatus::Converged) {
     // SHC-176 GUARD-DE-MASSA: convergência por vacuidade — toda a trajetária amostrou EXATAMENTE
     // zero e há span-aceito-cego (medido c33: ∫₋₁₀¹⁰e^(−10000(x−½)²)dx publicava 0±1-unit com
@@ -789,53 +806,55 @@ enum class PrepVerdict { Ok, BindingImpossible, ShapeGap };
  * @return true para Symbol, Rational, Add, Mul e Pow de base racional.
  */
 bool bound_is_rational_shape(const Expression& edge) {
-  
-    
-  if (is_any_of(edge.type(), AtomicNodeType::Symbol, AlgebraicNodeType::Mul)) {
-      return true;
-    
+  if (is_any_of(edge.type(), AtomicNodeType::Symbol, NumericNodeType::Rational)) return true;
+  if (is_kind(edge.type(), AlgebraicNodeType::Add)) {
+    if (ast_arg_count(edge) == 0) return false;
+    for (std::size_t i = 0; i < ast_arg_count(edge); ++i)
+      if (!bound_is_rational_shape(ast_arg_at(edge, i))) return false;
+    return true;
   }
-  else if (is_kind(edge.type(), AlgebraicNodeType::Pow)) { {
-      return ast_arg_count(edge) == 2 && bound_is_rational_shape(ast_arg_at(edge, 0));
-    }
-
-    
+  if (is_kind(edge.type(), AlgebraicNodeType::Mul)) return true;
+  if (is_kind(edge.type(), AlgebraicNodeType::Pow)) {
+    return ast_arg_count(edge) == 2 && bound_is_rational_shape(ast_arg_at(edge, 0));
   }
-  else {   // default: demais formas (inclui novos nós)
-      return false;
-  }
+  return false;  // demais formas (inclui novos nós)
 }
+
+// Veredito de prepare_range: range é válido somente quando verdict é Ok (ok()); nos demais
+// casos (BindingImpossible/ShapeGap) range permanece no padrão e não deve ser usado.
+struct RangePrep {
+  PrepVerdict verdict = PrepVerdict::ShapeGap;  // fail-closed: sem preparar, não é Ok
+  PreparedRange range;
+  bool ok() const { return verdict == PrepVerdict::Ok; }
+};
 
 /**
  * @details Classifica uma faixa iterada como constante ou dependente.
  * @param depth profundidade da dimensão na iteração.
  * @param digits dígitos de digitalização.
- * @return PrepVerdict Ok, BindingImpossible ou ShapeGap, preenchendo out quando Ok.
+ * @return RangePrep com verdict Ok e range preenchido, ou BindingImpossible/ShapeGap.
  */
-PrepVerdict prepare_range(const IteratedRange& range, const std::vector<IteratedRange>& ranges,
-                          std::size_t depth, long long digits, PreparedRange& out) {
+RangePrep prepare_range(const IteratedRange& range, const std::vector<IteratedRange>& ranges,
+                        std::size_t depth, long long digits) {
   // Binding impossível PRIMEIRO (antes até da digitalização): ordem/escopo inválido é input ruim.
   for (std::size_t j = depth; j < ranges.size(); ++j) {
     if (expr_refs_var(range.lower, ranges[j].variable) ||
         expr_refs_var(range.upper, ranges[j].variable))
-      return PrepVerdict::BindingImpossible;
+      return RangePrep{PrepVerdict::BindingImpossible, PreparedRange{}};
   }
   // Classificação POR BORDA: constante pura (racional ou pi/e digitalizado com witness) vence; a
   // verificação de forma racional-composicional vale SOMENTE para a classe dependent — bordas já
   // digitalizadas não passam por ela (medido: pi em borda caía em ShapeGap indevido).
-  auto classify_edge = [&](const Expression& edge, BoundSlot& slot) -> PrepVerdict {
-    if (const auto value = digitize_approximate_bound(edge, digits)) {
-      slot = BoundSlot{true, value->value, value->shift, Expression()};
-      return PrepVerdict::Ok;
-    }
-    if (!bound_is_rational_shape(edge)) return PrepVerdict::ShapeGap;
-    slot = BoundSlot{false, Rational(), 0.0, edge};
-    return PrepVerdict::Ok;
+  auto classify_edge = [&](const Expression& edge) -> std::pair<PrepVerdict, BoundSlot> {
+    if (const auto value = digitize_approximate_bound(edge, digits))
+      return {PrepVerdict::Ok, BoundSlot{true, value->value, value->shift, Expression()}};
+    if (!bound_is_rational_shape(edge)) return {PrepVerdict::ShapeGap, BoundSlot{}};
+    return {PrepVerdict::Ok, BoundSlot{false, Rational(), 0.0, edge}};
   };
-  if (const PrepVerdict lo_verdict = classify_edge(range.lower, out.lo);
-      lo_verdict != PrepVerdict::Ok)
-    return lo_verdict;
-  return classify_edge(range.upper, out.hi);
+  const auto [lo_verdict, lo_slot] = classify_edge(range.lower);
+  if (lo_verdict != PrepVerdict::Ok) return RangePrep{lo_verdict, PreparedRange{}};
+  const auto [hi_verdict, hi_slot] = classify_edge(range.upper);
+  return RangePrep{hi_verdict, PreparedRange{lo_slot, hi_slot}};
 }
 
 /**
@@ -1047,15 +1066,14 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
   std::vector<PreparedRange> prepared;
   prepared.reserve(ranges.size());
   for (std::size_t k = 0; k < ranges.size(); ++k) {
-    PreparedRange range_prep;
-    const PrepVerdict verdict = prepare_range(ranges[k], ranges, k, num_detail::effective_digits(options), range_prep);
-    if (verdict == PrepVerdict::BindingImpossible) {
+    const RangePrep prep = prepare_range(ranges[k], ranges, k, num_detail::effective_digits(options));
+    if (prep.verdict == PrepVerdict::BindingImpossible) {
       NIntegrationResult invalid;
       invalid.failure = FailureKind::InvalidArgument;
       return invalid;
     }
-    if (verdict != PrepVerdict::Ok) return none;   // ShapeGap: ausência de capacidade declarada
-    prepared.push_back(range_prep);
+    if (!prep.ok()) return none;   // ShapeGap: ausência de capacidade declarada
+    prepared.push_back(prep.range);
   }
   const BbProbe bb_probe_ctx{black_box};
   MultiState state;
@@ -1082,9 +1100,7 @@ NIntegrationResult n_integrate_ndim(const Expression& integrand,
       result.failure = FailureKind::ResourceLimit;
     }
   } else {
-    QuadKernel carrier;
-    carrier.halt = state.halt;
-    classify(result, carrier, options);
+    result = classify(state.halt, options);
   }
   if (state.digitized)
     result.warnings.push_back(NumericWarning::BoundaryDigitized);
@@ -1112,21 +1128,22 @@ using detail::gauss_mul;
 using detail::gauss_sub;
 
 bool gauss_is_zero_val(const ContourGauss& g) { return g.re.is_zero() && g.im.is_zero(); }
-void poly_trim(std::vector<ContourGauss>& p) {
+std::vector<ContourGauss> poly_trim(std::vector<ContourGauss> p) {
   while (!p.empty() && gauss_is_zero_val(p.back())) p.pop_back();
+  return p;
 }
 std::vector<ContourGauss> poly_add_c(const std::vector<ContourGauss>& a, const std::vector<ContourGauss>& b) {
   std::vector<ContourGauss> r(std::max(a.size(), b.size()), ContourGauss{});
   for (std::size_t i = 0; i < a.size(); ++i) r[i] = gauss_add(r[i], a[i]);
   for (std::size_t i = 0; i < b.size(); ++i) r[i] = gauss_add(r[i], b[i]);
-  poly_trim(r); return r;
+  return poly_trim(r);
 }
 std::vector<ContourGauss> poly_mul_c(const std::vector<ContourGauss>& a, const std::vector<ContourGauss>& b) {
   if (a.empty() || b.empty()) return {};
   std::vector<ContourGauss> r(a.size() + b.size() - 1, ContourGauss{});
   for (std::size_t i = 0; i < a.size(); ++i)
     for (std::size_t j = 0; j < b.size(); ++j) r[i + j] = gauss_add(r[i + j], gauss_mul(a[i], b[j]));
-  poly_trim(r); return r;
+  return poly_trim(r);
 }
 std::optional<std::vector<ContourGauss>> poly_pow_c(const std::vector<ContourGauss>& base, unsigned long long k) {
   if (base.empty()) { if (k == 0) return std::vector<ContourGauss>{ContourGauss{Rational{1}, Rational{}}}; return std::nullopt; }
@@ -1214,7 +1231,7 @@ std::vector<ContourGauss> poly_shift(const std::vector<ContourGauss>& p, const C
       result[j] = gauss_add(result[j], term);
     }
   }
-  poly_trim(result); return result;
+  return poly_trim(result);
 }
 // Residue of P/Q at pole a, via series division of shifted polys.
 std::optional<ContourGauss> residue_at(const std::vector<ContourGauss>& num, const std::vector<ContourGauss>& den,
@@ -1238,13 +1255,13 @@ std::optional<ContourGauss> residue_at(const std::vector<ContourGauss>& num, con
   return series[m - 1];
 }
 struct GaussInt { long long re = 0, im = 0; };
-bool gauss_int_divides(const GaussInt& d, const GaussInt& c, GaussInt& q) {
+std::optional<GaussInt> gauss_int_divides(const GaussInt& d, const GaussInt& c) {
   const long long norm = d.re * d.re + d.im * d.im;
-  if (norm == 0) return false;
+  if (norm == 0) return std::nullopt;
   const long long num_re = c.re * d.re + c.im * d.im;
   const long long num_im = c.im * d.re - c.re * d.im;
-  if (num_re % norm != 0 || num_im % norm != 0) return false;
-  q = GaussInt{num_re / norm, num_im / norm}; return true;
+  if (num_re % norm != 0 || num_im % norm != 0) return std::nullopt;
+  return GaussInt{num_re / norm, num_im / norm};
 }
 std::vector<GaussInt> gauss_int_divisors(const GaussInt& c) {
   const long long norm_c = c.re * c.re + c.im * c.im;
@@ -1254,7 +1271,7 @@ std::vector<GaussInt> gauss_int_divisors(const GaussInt& c) {
     if (x == 0 && y == 0) continue;
     const long long n = x * x + y * y;
     if (n > 10000 || norm_c % n != 0) continue;
-    GaussInt q; if (gauss_int_divides(GaussInt{x, y}, c, q)) out.push_back(GaussInt{x, y});
+    if (gauss_int_divides(GaussInt{x, y}, c)) out.push_back(GaussInt{x, y});
   }
   return out;
 }
@@ -1298,7 +1315,7 @@ std::optional<std::vector<ContourGauss>> deflate_by(const std::vector<ContourGau
   q.back() = p.back();
   for (std::size_t k = p.size() - 1; k-- > 1;) q[k - 1] = gauss_add(p[k], gauss_mul(a, q[k]));
   if (!gauss_is_zero_val(gauss_add(p.front(), gauss_mul(a, q.front())))) return std::nullopt;
-  poly_trim(q); return q;
+  return poly_trim(q);
 }
 std::optional<std::vector<std::pair<ContourGauss, std::size_t>>> factor_denominator(
     const std::vector<ContourGauss>& den) {

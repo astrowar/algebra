@@ -16,27 +16,31 @@ namespace {
 
 /**
  * @details Normaliza uma linha pelo pivô, fazendo o pivô valer 1.
- * @param row Linha a normalizar in place.
  * @param pivot_column Coluna do pivô.
+ * @return Linha normalizada, ou a linha recebida intacta quando o inverso não existe
+ *         (pivô zero nunca é normalizado; chamador garante nonzero).
  */
-void normalize_pivot_row(RatVec& row, std::size_t pivot_column) {
+RatVec normalize_pivot_row(RatVec row, std::size_t pivot_column) {
   const auto inverse = canon_rat_div(Rational{1}, row[pivot_column]);
-  if (!inverse) return;   // pivo zero nunca é normalizado (chamador garante nonzero)
+  if (!inverse) return row;
   for (Rational& entry : row) entry = canon_rat_mul(entry, *inverse);
+  return row;
 }
 
 /**
  * @details Zera a coluna-pivô em todas as demais linhas usando a linha fonte já normalizada.
  * @param pivot_column Coluna a zerar.
  * @param source Linha fonte com pivô unitário.
+ * @return Matriz com a coluna-pivô zerada nas demais linhas.
  */
-void eliminate_column(RatGrid& matrix, std::size_t pivot_column, std::size_t source) {
+RatGrid eliminate_column(RatGrid matrix, std::size_t pivot_column, std::size_t source) {
   for (std::size_t row = 0; row < matrix.size(); ++row) {
     if (row == source || matrix[row][pivot_column].is_zero()) continue;
     const Rational factor = matrix[row][pivot_column];
     for (std::size_t column = 0; column < matrix[row].size(); ++column)
       matrix[row][column] = rat_sub(matrix[row][column], canon_rat_mul(factor, matrix[source][column]));
   }
+  return matrix;
 }
 
 /**
@@ -49,11 +53,18 @@ long long find_pivot_row(const RatGrid& matrix, std::size_t from_row, std::size_
   return -1;
 }
 
+struct SolutionAndNullspace {
+  RatVec particular;
+  std::vector<RatVec> null_space;
+};
+
 /**
- * @details Preenche a solução particular e a base do núcleo a partir da forma escalonada reduzida aumentada.
+ * @details Calcula a solução particular e a base do núcleo a partir da forma escalonada reduzida aumentada.
  * @param columns Número de colunas de coeficientes (sem a coluna do lado direito).
+ * @return Solução particular (livres zero, pivôs com o RHS da linha) e base do núcleo.
  */
-void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, std::size_t columns) {
+SolutionAndNullspace fill_solution_and_nullspace(const RrefResult& reduced, std::size_t columns) {
+  SolutionAndNullspace solution;
   std::vector<long long> coeff_pivots;
   for (const long long column : reduced.pivots)
     if (column < static_cast<long long>(columns)) coeff_pivots.push_back(column);
@@ -61,7 +72,7 @@ void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, 
   RatVec particular(columns, Rational{});
   for (std::size_t r = 0; r < coeff_pivots.size(); ++r)
     particular[static_cast<std::size_t>(coeff_pivots[r])] = reduced.reduced[r][columns];
-  result.particular = std::move(particular);
+  solution.particular = std::move(particular);
   for (std::size_t column = 0; column < columns; ++column) {
     if (std::find(coeff_pivots.begin(), coeff_pivots.end(), static_cast<long long>(column))
         != coeff_pivots.end()) continue;
@@ -70,8 +81,9 @@ void fill_solution_and_nullspace(ExactGauss& result, const RrefResult& reduced, 
     for (std::size_t r = 0; r < coeff_pivots.size(); ++r)
       basis[static_cast<std::size_t>(coeff_pivots[r])] =
           canon_rat_neg(reduced.reduced[r][column]);
-    result.null_space.push_back(std::move(basis));
+    solution.null_space.push_back(std::move(basis));
   }
+  return solution;
 }
 
 }  // namespace
@@ -331,8 +343,10 @@ RrefResult rat_rref(RatGrid matrix) {
                "pivo escolhido por prova de nonzero: linha trocada para cima, normalizada e coluna eliminada");
     std::swap(result.reduced[static_cast<std::size_t>(pivot_row)],
               result.reduced[static_cast<std::size_t>(pivot)]);
-    normalize_pivot_row(result.reduced[static_cast<std::size_t>(pivot_row)], column);
-    eliminate_column(result.reduced, column, static_cast<std::size_t>(pivot_row));
+    result.reduced[static_cast<std::size_t>(pivot_row)] =
+        normalize_pivot_row(std::move(result.reduced[static_cast<std::size_t>(pivot_row)]), column);
+    result.reduced =
+        eliminate_column(std::move(result.reduced), column, static_cast<std::size_t>(pivot_row));
     result.pivots.push_back(static_cast<long long>(column));
     ++pivot_row;
   }
@@ -370,26 +384,37 @@ ExactGauss rat_gauss_solve(const RatGrid& a, const RatVec& rhs) {
                                 return column < static_cast<long long>(columns);
                               });
   if (rhs_pivoted) return result;   // linha 0 = nonzero: PROVA de inconsistencia
-  fill_solution_and_nullspace(result, reduced, columns);
+  SolutionAndNullspace solution = fill_solution_and_nullspace(reduced, columns);
+  result.particular = std::move(solution.particular);
+  result.null_space = std::move(solution.null_space);
   return result;
 }
 
 namespace {
 
+struct BareissStepResult {
+  std::vector<std::vector<Integer>> matrix;
+  int sign = 1;
+  bool succeeded = false;
+
+  [[nodiscard]] bool ok() const { return succeeded; }
+};
+
 /**
  * @details Executa um passo do algoritmo de Bareiss na coluna k, trocando de linha quando o pivô é zero.
  * @param prev Pivô anterior usado na divisão exata (1 no primeiro passo).
  * @param sign Sinal acumulado das trocas de linha, invertido a cada troca.
- * @return Verdadeiro quando a coluna não é singular; falso quando nenhuma linha fornece pivô não nulo.
+ * @return Passo com matriz e sinal atualizados quando a coluna não é singular; ok() falso (refusal)
+ *         quando nenhuma linha fornece pivô não nulo.
  */
-bool bareiss_step(std::vector<std::vector<Integer>>& matrix, std::size_t k, const Integer& prev,
-                  int& sign) {
+BareissStepResult bareiss_step(std::vector<std::vector<Integer>> matrix, std::size_t k,
+                               const Integer& prev, int sign) {
   const std::size_t n = matrix.size();
   if (matrix[k][k].is_zero()) {
     long long replacement = -1;
     for (std::size_t row = k + 1; row < n; ++row)
       if (!matrix[row][k].is_zero()) { replacement = static_cast<long long>(row); break; }
-    if (replacement < 0) return false;
+    if (replacement < 0) return {std::move(matrix), sign, false};  // singular: refusal, sinal intacto
     std::swap(matrix[k], matrix[static_cast<std::size_t>(replacement)]);
     sign = -sign;
   }
@@ -399,7 +424,7 @@ bool bareiss_step(std::vector<std::vector<Integer>>& matrix, std::size_t k, cons
       matrix[row][column] = (matrix[row][column] * matrix[k][k] - product) / prev;
     }
   }
-  return true;
+  return {std::move(matrix), sign, true};
 }
 
 }  // namespace
@@ -414,7 +439,10 @@ Integer bareiss_determinant(std::vector<std::vector<Integer>> matrix) {
   Integer previous{1};
   int sign = 1;
   for (std::size_t k = 0; k < n; ++k) {
-    if (!bareiss_step(matrix, k, previous, sign)) return Integer{0};   // coluna singular => det = 0
+    BareissStepResult step = bareiss_step(std::move(matrix), k, previous, sign);
+    if (!step.ok()) return Integer{0};   // coluna singular => det = 0
+    matrix = std::move(step.matrix);
+    sign = step.sign;
     previous = matrix[k][k];
   }
   return sign > 0 ? matrix[n - 1][n - 1] : -matrix[n - 1][n - 1];

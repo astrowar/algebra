@@ -680,15 +680,26 @@ std::optional<DensePoly> charpoly_dense(const RatGrid& grid) {
 
 enum class DeflateOutcome { Complete, Capped, Broken };
 
+struct DeflatedRationals {
+  DeflateOutcome outcome;
+  DensePoly poly;
+  std::vector<Rational> found;
+};
+
 /**
  * @details Deflaciona raízes racionais do polinômio por Ruffini até grau <= 2.
- * @param tried Conjunto de raízes já sondadas.
- * @param found Raízes coletadas, acumuladas.
- * @return Complete se deflacionado, Capped se a sonda atinge o teto e Broken se a divisão falhar.
+ * @param poly Polinômio a deflacionar, consumido por valor.
+ * @return Desfecho (Complete se deflacionado, Capped se a sonda atinge o teto e
+ * Broken se a divisão falhar), polinômio restante e raízes coletadas. O conjunto
+ * de raízes já sondadas é estado interno desta função.
  * @note Re-tenta com tried vazio para potências puras (t−r)^n.
  */
-DeflateOutcome deflate_rationals(DensePoly& poly, solver_detail::RationalTriedSet& tried,
-                                 std::vector<Rational>& found) {
+DeflatedRationals deflate_rationals(DensePoly poly) {
+  solver_detail::RationalTriedSet tried;
+  std::vector<Rational> found;
+  const auto finish = [&found, &poly](DeflateOutcome outcome) {
+    return DeflatedRationals{outcome, std::move(poly), std::move(found)};
+  };
   while (poly.size() >= 4) {
     const solver_detail::RationalProbe probe =
         solver_detail::probe_rational_root(poly, tried, kSld01ProbeLimit);
@@ -704,23 +715,23 @@ DeflateOutcome deflate_rationals(DensePoly& poly, solver_detail::RationalTriedSe
       // a failed division still fails closed (Broken). Publication invariants are untouched:
       // total multiplicity == degree and the per-root kernel proofs downstream guard everything.
       if (tried.empty() || found.empty())
-        return probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete;
+        return finish(probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete);
       const solver_detail::RationalProbe repeat =
           solver_detail::probe_rational_root(poly, {}, kSld01ProbeLimit);
-      if (!repeat.root) return probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete;
+      if (!repeat.root) return finish(probe.capped ? DeflateOutcome::Capped : DeflateOutcome::Complete);
       const auto repeated = solver_detail::deflate_by_root(poly, *repeat.root);
-      if (!repeated) return DeflateOutcome::Broken;
+      if (!repeated) return finish(DeflateOutcome::Broken);
       found.push_back(*repeat.root);   // NO second insert into tried: this IS the repeat
       poly = std::move(*repeated);
       continue;
     }
     const auto deflated = solver_detail::deflate_by_root(poly, *probe.root);
-    if (!deflated) return DeflateOutcome::Broken;
+    if (!deflated) return finish(DeflateOutcome::Broken);
     tried.insert({*probe.root, *probe.root});
     found.push_back(*probe.root);
     poly = std::move(*deflated);
   }
-  return DeflateOutcome::Complete;
+  return finish(DeflateOutcome::Complete);
 }
 
 /**
@@ -749,20 +760,25 @@ std::vector<Vector> kernel_basis(const RatGrid& grid, const Rational& lambda) {
 
 struct RadicalSplit { Rational u; Rational w; Rational d; };   // lambda = u + w*sqrt(d), d nao-quadrado
 
+struct SplitAccumulator {
+  Rational u;
+  Rational w;
+  Rational d;
+  bool radical_seen = false;
+};
+
 /**
  * @details Classifica um termo aditivo como racional ou coef·√m.
- * @param u Parte racional acumulada, por referência.
- * @param w Coeficiente do radical, por referência.
- * @param d Radicando, por referência.
- * @param radical_seen Se já houve radical, por referência.
- * @return true se classificável com um único radical; false se multi-átomo ou forma estranha.
+ * @param accumulator Acumulador corrente, consumido por valor.
+ * @return Acumulador atualizado, ou nullopt se multi-átomo ou forma estranha
+ * (inclui segundo radical com radicando distinto).
  */
-bool classify_split_mul_term(const Expression& term, Rational& u, Rational& w, Rational& d,
-                         bool& radical_seen) {
+std::optional<SplitAccumulator> classify_split_mul_term(const Expression& term,
+                                                        SplitAccumulator accumulator) {
   const auto value = detail::try_rational_entry(term);
   if (value) {
-    u = canon_rat_add(u, *value);
-    return true;
+    accumulator.u = canon_rat_add(accumulator.u, *value);
+    return accumulator;
   }
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
@@ -772,16 +788,16 @@ bool classify_split_mul_term(const Expression& term, Rational& u, Rational& w, R
     const auto coefficient = detail::try_rational_entry(factor);
     if (coefficient) coeff = canon_rat_mul(coeff, *coefficient);
     else if (inner.is_null()) inner = factor;
-    else return false;
+    else return std::nullopt;
   }
-  if (!is_half_power(inner)) return false;
+  if (!is_half_power(inner)) return std::nullopt;
   const auto base = ast_arg_at(inner, 0).try_rational();
-  if (!base) return false;
-  if (radical_seen && d != *base) return false;
-  d = *base;
-  radical_seen = true;
-  w = canon_rat_add(w, coeff);
-  return true;
+  if (!base) return std::nullopt;
+  if (accumulator.radical_seen && accumulator.d != *base) return std::nullopt;
+  accumulator.d = *base;
+  accumulator.radical_seen = true;
+  accumulator.w = canon_rat_add(accumulator.w, coeff);
+  return accumulator;
 }
 
 /**
@@ -791,16 +807,16 @@ bool classify_split_mul_term(const Expression& term, Rational& u, Rational& w, R
 std::optional<RadicalSplit> split_add_radical(const Expression& lambda) {
   std::vector<Expression> terms;
   canon_flatten(lambda, identity_of(AlgebraicNodeType::Add), terms);
-  Rational u;
-  Rational w;
-  Rational d;
-  bool radical_seen = false;
+  SplitAccumulator accumulator;
   const std::vector<Expression> single{lambda};
-  for (const Expression& term : terms.empty() ? single : terms)
-    if (!classify_split_mul_term(term, u, w, d, radical_seen)) return std::nullopt;
-  if (!radical_seen || w.is_zero()) return std::nullopt;   // forma racional: outro canal
-  if (detail::exact_sqrt(d)) return std::nullopt;   // d quadrado => lambda racional ([D6-move] migrated qualifier)
-  return RadicalSplit{u, w, d};
+  for (const Expression& term : terms.empty() ? single : terms) {
+    const auto next = classify_split_mul_term(term, accumulator);
+    if (!next) return std::nullopt;
+    accumulator = std::move(*next);
+  }
+  if (!accumulator.radical_seen || accumulator.w.is_zero()) return std::nullopt;   // forma racional: outro canal
+  if (detail::exact_sqrt(accumulator.d)) return std::nullopt;   // d quadrado => lambda racional ([D6-move] migrated qualifier)
+  return RadicalSplit{accumulator.u, accumulator.w, accumulator.d};
 }
 
 /**
@@ -912,30 +928,37 @@ std::optional<std::vector<CertifiedRoot>> rational_entries(const RatGrid& grid,
   return entries;
 }
 
-bool route_residual_rational(const DensePoly& residual, const Expression& lambda,
-                             std::vector<Rational>* found);
+std::optional<std::vector<Rational>> route_residual_rational(const DensePoly& residual,
+                                                             const Expression& lambda);
+
+struct ResidualAppend {
+  std::vector<Rational> found;
+  std::vector<CertifiedRoot> roots;
+};
 
 /**
- * @details Adiciona as raízes do resíduo fechado, racionais a found e radicais a roots.
- * @param found Raízes racionais, acumuladas.
- * @param roots Entradas radicais, acumuladas.
- * @return true se o resíduo está vazio ou todas as raízes foram tratadas.
+ * @details Coleta as raízes do resíduo fechado, racionais e radicais.
+ * @return Raízes racionais (com multiplicidade) e entradas radicais, ou
+ * nullopt se o resíduo não fechar ou alguma raiz não for certificada.
+ * Um resíduo com menos de 2 coeficientes (split total) devolve listas vazias.
  */
-bool append_residual_entries(const DensePoly& residual,
-                             std::vector<Rational>* found, std::vector<CertifiedRoot>* roots) {
-  if (residual.size() < 2) return true;                 // split total: nada restante
+std::optional<ResidualAppend> append_residual_entries(const DensePoly& residual) {
+  ResidualAppend appended;
+  if (residual.size() < 2) return appended;                 // split total: nada restante
   const auto tail = closed_residual_roots(residual);
-  if (!tail) return false;
+  if (!tail) return std::nullopt;
   for (const Expression& lambda : *tail) {
     if (detail::try_rational_entry(lambda)) {           // racional defensivo de residuo:
-      if (!route_residual_rational(residual, lambda, found)) return false;   // contagem certificada
+      const auto routed = route_residual_rational(residual, lambda);   // contagem certificada
+      if (!routed) return std::nullopt;
+      appended.found.insert(appended.found.end(), routed->begin(), routed->end());
       continue;
     }
     const auto entry = residual_root_entry(residual, lambda);
-    if (!entry) return false;
-    roots->push_back(*entry);
+    if (!entry) return std::nullopt;
+    appended.roots.push_back(*entry);
   }
-  return true;
+  return appended;
 }
 
 /**
@@ -960,28 +983,32 @@ std::optional<EigenResult> finish_higher(const std::vector<CertifiedRoot>& roots
   return result;
 }
 
+struct AbsorbedLinearResidual {
+  DensePoly residual;
+  std::optional<Rational> root;   // preenchido somente quando um resíduo linear foi absorvido
+};
+
 /**
  * @details Absorve um resíduo linear (grau 1) como raiz racional exata.
- * @return true se não é linear ou a raiz foi absorvida; false se a divisão falhar.
+ * @return Resíduo restante (vazio quando linear absorvido, inalterado quando
+ * não linear) e a raiz absorvida, se houver; nullopt se a divisão falhar.
  */
-bool absorb_linear_residual(DensePoly& residual, std::vector<Rational>& found) {
-  if (residual.size() != 2) return true;
+std::optional<AbsorbedLinearResidual> absorb_linear_residual(const DensePoly& residual) {
+  if (residual.size() != 2) return AbsorbedLinearResidual{residual, std::nullopt};
   const auto root = canon_rat_div(canon_rat_neg(residual[0]), residual[1]);
-  if (!root) return false;
-  found.push_back(*root);
-  residual = DensePoly{Rational{}};
-  return true;
+  if (!root) return std::nullopt;
+  return AbsorbedLinearResidual{DensePoly{Rational{}}, *root};
 }
 
 /**
  * @details Conta a multiplicidade de uma raiz racional por divisões sintéticas exatas.
- * @param found Raízes, acumuladas.
- * @return true se contada pelo menos uma vez em found; false se não racional ou sem divisão.
+ * @return Cópias da raiz, uma por divisão exata, ou nullopt se não racional
+ * ou sem nenhuma divisão exata.
  */
-bool route_residual_rational(const DensePoly& residual, const Expression& lambda,
-                             std::vector<Rational>* found) {
+std::optional<std::vector<Rational>> route_residual_rational(const DensePoly& residual,
+                                                             const Expression& lambda) {
   const auto value = detail::try_rational_entry(lambda);
-  if (!value) return false;
+  if (!value) return std::nullopt;
   DensePoly current = residual;
   long long count = 0;
   while (true) {
@@ -990,9 +1017,8 @@ bool route_residual_rational(const DensePoly& residual, const Expression& lambda
     current = std::move(*deflated);
     ++count;
   }
-  if (count < 1) return false;
-  while (count-- > 0) found->push_back(*value);
-  return true;
+  if (count < 1) return std::nullopt;
+  return std::vector<Rational>(static_cast<std::size_t>(count), *value);
 }
 
 /**
@@ -1005,13 +1031,20 @@ std::optional<EigenResult> attempt_higher_degree(long long degree, const RatGrid
   if (!dense) return std::nullopt;
   DensePoly residual = *dense;
   std::vector<Rational> found;
-  solver_detail::RationalTriedSet tried;   // [MAP-VECTOR]
-  const DeflateOutcome outcome = deflate_rationals(residual, tried, found);
-  if (outcome == DeflateOutcome::Broken) return std::nullopt;
-  if (outcome == DeflateOutcome::Capped) return resource_limited();
-  if (!absorb_linear_residual(residual, found)) return std::nullopt;
+  const DeflatedRationals deflated = deflate_rationals(std::move(residual));
+  if (deflated.outcome == DeflateOutcome::Broken) return std::nullopt;
+  if (deflated.outcome == DeflateOutcome::Capped) return resource_limited();
+  residual = deflated.poly;
+  found = deflated.found;
+  const auto absorbed = absorb_linear_residual(residual);
+  if (!absorbed) return std::nullopt;
+  residual = absorbed->residual;
+  if (absorbed->root) found.push_back(*absorbed->root);
   std::vector<CertifiedRoot> symbolic;
-  if (!append_residual_entries(residual, &found, &symbolic)) return std::nullopt;
+  const auto appended = append_residual_entries(residual);
+  if (!appended) return std::nullopt;
+  found.insert(found.end(), appended->found.begin(), appended->found.end());
+  symbolic.insert(symbolic.end(), appended->roots.begin(), appended->roots.end());
   auto entries = rational_entries(grid, found);   // racionais da deflacao + residuo, agrupados
   if (!entries) return std::nullopt;
   entries->insert(entries->end(), symbolic.begin(), symbolic.end());

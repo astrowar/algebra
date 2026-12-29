@@ -277,9 +277,10 @@ Rational polynomial_particular_at(const std::vector<ParticularPolynomialTerm>& t
   }
   return value;
 }
-void append_polynomial_particular_summands(std::vector<Expression>& summands,
-                                           const std::vector<ParticularPolynomialTerm>& terms,
-                                           const Expression& n_symbol) {
+std::vector<Expression> polynomial_particular_summands(
+    const std::vector<ParticularPolynomialTerm>& terms, const Expression& n_symbol) {
+  std::vector<Expression> summands;
+  summands.reserve(terms.size());
   for (const auto& term : terms) {
     std::vector<Expression> factors{canon_rat_expr(term.coefficient)};
     if (term.power > 0)
@@ -288,6 +289,7 @@ void append_polynomial_particular_summands(std::vector<Expression>& summands,
       factors.push_back(make_pow(canon_rat_expr(term.base), n_symbol));
     summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
   }
+  return summands;
 }
 
 /**
@@ -428,7 +430,9 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_irrational(
   };
   add_root_term(*a_coef, r1);
   add_root_term(*b_coef, r2);
-  append_polynomial_particular_summands(summands, particular, n_symbol);
+  const std::vector<Expression> particular_summands =
+      polynomial_particular_summands(particular, n_symbol);
+  summands.insert(summands.end(), particular_summands.begin(), particular_summands.end());
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;
@@ -575,7 +579,9 @@ std::optional<RecurrenceSolutionResult> solve_complex_pair(
     factors.push_back(make_fn(FnKind::Sin, {angle}));
     summands.push_back(make_mul(factors));
   }
-  append_polynomial_particular_summands(summands, particular, n_symbol);
+  const std::vector<Expression> particular_summands =
+      polynomial_particular_summands(particular, n_symbol);
+  summands.insert(summands.end(), particular_summands.begin(), particular_summands.end());
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;
@@ -738,7 +744,9 @@ std::optional<RecurrenceSolutionResult> solve_quadratic_residual(
       summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
     }
   }
-  append_polynomial_particular_summands(summands, particular, n_symbol);
+  const std::vector<Expression> particular_summands =
+      polynomial_particular_summands(particular, n_symbol);
+  summands.insert(summands.end(), particular_summands.begin(), particular_summands.end());
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;
@@ -917,7 +925,9 @@ std::optional<RecurrenceSolutionResult> solve_order3_complex_residual(
     if (!s.is_one()) factors.push_back(make_pow(canon_rat_expr(s), n_symbol));
     summands.push_back(factors.size() == 1 ? factors[0] : make_mul(factors));
   }
-  append_polynomial_particular_summands(summands, particular, n_symbol);
+  const std::vector<Expression> particular_summands =
+      polynomial_particular_summands(particular, n_symbol);
+  summands.insert(summands.end(), particular_summands.begin(), particular_summands.end());
   RecurrenceSolutionResult result;
   result.generated_terms = terms;
   result.period = period;

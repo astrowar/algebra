@@ -291,37 +291,69 @@ Expression cond_implies(const Expression& antecedent, const Expression& conseque
 
 namespace {
 
+// Resultado por valor da coleta de átomos Relation distintos.
+// Em recusa (`ok() == false`), `atoms` preserva os átomos já coletados
+// (em ordem de primeira aparição) até a falha: `validate_formula`
+// publica essa contagem parcial em `variables_used`, como antes —
+// apenas o canal mudou, de out-param para retorno.
+struct LogicAtomsResult {
+  std::vector<Expression> atoms;
+  bool collected = false;
+
+  bool ok() const { return collected; }
+};
+
 // Coleta os átomos Relation distintos em ordem de primeira aparição.
-// Devolve false (recusa nomeada) para qualquer nó fora do fragmento:
-// símbolo aritmético, Add/Mul/Pow, Fn, Hold/List, aridade lógica inválida
-// ou Relation com payload lógico (And/Or/Not). Não avalia relações.
-bool collect_logic_atoms(const Expression& expression, std::vector<Expression>& atoms) {
-  if (is_kind(expression.type(), LogicNodeType::Boolean)) return true;
+// Devolve ok() == false (recusa nomeada) para qualquer nó fora do
+// fragmento: símbolo aritmético, Add/Mul/Pow, Fn, Hold/List, aridade
+// lógica inválida ou Relation com payload lógico (And/Or/Not). Não
+// avalia relações.
+LogicAtomsResult collect_logic_atoms(const Expression& expression) {
+  if (is_kind(expression.type(), LogicNodeType::Boolean)) {
+    LogicAtomsResult result;
+    result.collected = true;
+    return result;
+  }
   if (is_kind(expression.type(), LogicNodeType::Relation)) {
     const auto kind = relation_kind_of(expression);
     if (!kind || *kind == RelationKind::And || *kind == RelationKind::Or ||
         *kind == RelationKind::Not || ast_arg_count(expression) != 2)
-      return false;
-    const bool present = std::any_of(atoms.begin(), atoms.end(),
+      return LogicAtomsResult{};
+    LogicAtomsResult result;
+    result.collected = true;
+    const bool present = std::any_of(result.atoms.begin(), result.atoms.end(),
                                      [&](const Expression& atom) { return atom == expression; });
-    if (!present) atoms.push_back(expression);
-    return true;
+    if (!present) result.atoms.push_back(expression);
+    return result;
   }
   if (is_kind(expression.type(), LogicNodeType::LogicalOp)) {
     const auto kind = logic_op_of(expression);
-    if (!kind) return false;
+    if (!kind) return LogicAtomsResult{};
     if (*kind == RelationKind::Not) {
-      if (ast_arg_count(expression) != 1) return false;
+      if (ast_arg_count(expression) != 1) return LogicAtomsResult{};
     } else if (*kind == RelationKind::And || *kind == RelationKind::Or) {
-      if (ast_arg_count(expression) < 2) return false;
+      if (ast_arg_count(expression) < 2) return LogicAtomsResult{};
     } else {
-      return false;
+      return LogicAtomsResult{};
     }
-    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-      if (!collect_logic_atoms(ast_arg_at(expression, i), atoms)) return false;
-    return true;
+    LogicAtomsResult result;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      LogicAtomsResult child = collect_logic_atoms(ast_arg_at(expression, i));
+      // Mesclagem em ordem de primeira aparição, com deduplicação
+      // global (como o acumulador compartilhado original): um átomo
+      // repetido em outra subárvore não entra de novo. Em falha, os
+      // átomos parciais da criança são mesclados antes de devolver.
+      for (const Expression& atom : child.atoms) {
+        const bool present = std::any_of(result.atoms.begin(), result.atoms.end(),
+                                         [&](const Expression& kept) { return kept == atom; });
+        if (!present) result.atoms.push_back(atom);
+      }
+      if (!child.ok()) return result;  // collected == false, com o parcial preservado
+    }
+    result.collected = true;
+    return result;
   }
-  return false;
+  return LogicAtomsResult{};
 }
 
 bool eval_logic_formula(const Expression& expression, const std::vector<Expression>& atoms,
@@ -357,13 +389,14 @@ ValidityResult validate_formula(const Expression& formula, std::size_t assignmen
     result.reason = FailureDetail::EmptyFormula;
     return result;
   }
-  std::vector<Expression> atoms;
-  if (!collect_logic_atoms(formula, atoms)) {
-    result.variables_used = static_cast<long long>(atoms.size());
+  const LogicAtomsResult collection = collect_logic_atoms(formula);
+  if (!collection.ok()) {
+    result.variables_used = static_cast<long long>(collection.atoms.size());
     result.failure = FailureKind::InvalidArgument;
     result.reason = FailureDetail::NotPropositional;
     return result;
   }
+  const std::vector<Expression>& atoms = collection.atoms;
   result.variables_used = static_cast<long long>(atoms.size());
   // Dobra 2^n só enquanto o resultado permanecer <= assignment_budget:
   // checked_total <= budget/2 antes de dobrar garante doubling sem overflow

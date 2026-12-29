@@ -430,14 +430,16 @@ bool numv_denominator_indistinguishable_from_zero(double denominator, double num
  * @details Publica um resultado exato do avaliador numv.
  * @return NumvEvaluated exato de erro zero com dígitos efetivos limitados ao pedido e à precisão de trabalho.
  */
-NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, const char* method) {
+NumvEvaluated numv_finish_exact(long long requested_digits, const Rational& exact_value,
+                                const char* method) {
   NumvEvaluated out;
   out.available = true;
   out.value = NumericValue(exact_value);
   out.origin = numeric_origin_of(out.value);          // rótulo DERIVADO — sem segunda verdade
   out.absolute_error_bound = 0.0;                     // trilha exata: cota ZERO por construção
-  out.requested_digits = ctx.digits;
-  out.effective_digits = std::min(ctx.digits, static_cast<long long>(machine_working_digits()));
+  out.requested_digits = requested_digits;
+  out.effective_digits =
+      std::min(requested_digits, static_cast<long long>(machine_working_digits()));
   out.mantissa_bits = machine_precision().mantissa_bits;
   out.decimal_digits = machine_precision().decimal_digits;
   out.method = method;
@@ -449,7 +451,8 @@ NumvEvaluated numv_finish_exact(NumvContext& ctx, const Rational& exact_value, c
  * @return NumvEvaluated rotulado MachineApproximation com dígitos significativos corretos.
  * @note Aplica piso de um ulp para não afirmar exatidão.
  */
-NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, const char* method) {
+NumvEvaluated numv_finish_approx(long long requested_digits, double value, double error,
+                                 const char* method) {
   /* Piso de 1 ULP: bound 0.0 em trilha aproximada afirmaria exatidão (medido:
    * exp(-745) denormal — eps·|v| subtransbordava para 0 e publicava eff=15).
    * Meio-ulp não serve: no menor denormal, 0.5·ulp subtransborda para 0. */
@@ -468,7 +471,7 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
   out.value = NumericValue::machine(value);
   out.origin = numeric_origin_of(out.value);          // MachineApproximation por derivação
   out.absolute_error_bound = error;
-  out.requested_digits = ctx.digits;
+  out.requested_digits = requested_digits;
   /* Dígitos significativos CORRETOS: clamp(floor(log10(|v|/Δ)), 0, working) — definição clássica.
    * Δ==0 ⇒ todos os dígitos de trabalho; |v|==0 com Δ>0 ⇒ 0 dígitos relativos declarados. */
   const long long working = static_cast<long long>(machine_working_digits());
@@ -480,7 +483,7 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
   } else if (error > 0.0) {
     correct = 0;
   }
-  out.effective_digits = std::min(correct, std::min(ctx.digits, working));
+  out.effective_digits = std::min(correct, std::min(requested_digits, working));
   out.mantissa_bits = machine_precision().mantissa_bits;
   out.decimal_digits = machine_precision().decimal_digits;
   out.method = method;
@@ -491,7 +494,7 @@ NumvEvaluated numv_finish_approx(NumvContext& ctx, double value, double error, c
  * @details Publica um resultado complexo do avaliador numv a partir do track.
  * @return NumvEvaluated complexo com partes e cota em módulo.
  */
-NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
+NumvEvaluated numv_finish_complex(long long requested_digits, const NumvTrack& track) {
   NumvEvaluated out;
   out.available = true;
   out.is_complex = true;
@@ -501,7 +504,7 @@ NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
   out.value = NumericValue::machine(0.0);   // marcador: partes vivem em complex_*
   out.origin = NumericOrigin::MachineApproximation;
   out.absolute_error_bound = track.complex_error;
-  out.requested_digits = ctx.digits;
+  out.requested_digits = requested_digits;
   const long long working = static_cast<long long>(machine_working_digits());
   const double magnitude = std::hypot(track.approx_re, track.approx_im);
   if (track.complex_error == 0.0 && magnitude != 0.0) {
@@ -517,7 +520,7 @@ NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
   } else if (out.absolute_error_bound > 0.0) {
     correct = 0;
   }
-  out.effective_digits = std::min(correct, std::min(ctx.digits, working));
+  out.effective_digits = std::min(correct, std::min(requested_digits, working));
   out.mantissa_bits = machine_precision().mantissa_bits;
   out.decimal_digits = machine_precision().decimal_digits;
   out.method = track.method != nullptr ? track.method : "complexo";
@@ -528,16 +531,16 @@ NumvEvaluated numv_finish_complex(NumvContext& ctx, const NumvTrack& track) {
  * @details Monta o resultado final escolhendo a trilha exata, complexa ou aproximada.
  * @return NumvEvaluated da trilha disponível, ou recusa MagnitudeOutsideDouble sem nenhuma trilha.
  */
-NumvEvaluated numv_assemble(NumvContext& ctx, const NumvTrack& track) {
+NumvEvaluated numv_assemble(long long requested_digits, const NumvTrack& track) {
   /* REGRA INEGOCIÁVEL nos dois sentidos: trilha exata disponível ⇒ publica EXATO (promoção
    * silenciosa aprox→exato jamais existe); caso contrário approx ROTULADO (folha aproximada torna
    * o resultado aproximado composition-wise — promoção exato→aprox também não é silenciosa: o kind
    * DERIVA do variant da facade). Sem nenhuma das duas ⇒ ausência nomeada. */
   const char* method = track.method != nullptr ? track.method : "structural_recursive";
-  if (track.complex_ok) return numv_finish_complex(ctx, track);
-  if (track.exact_ok) return numv_finish_exact(ctx, track.exact_value, method);
+  if (track.complex_ok) return numv_finish_complex(requested_digits, track);
+  if (track.exact_ok) return numv_finish_exact(requested_digits, track.exact_value, method);
   if (track.approx_ok)
-    return numv_finish_approx(ctx, track.approx_value, track.approx_error, method);
+    return numv_finish_approx(requested_digits, track.approx_value, track.approx_error, method);
   return numv_refuse_eval(NumvRefusal::MagnitudeOutsideDouble);
 }
 
@@ -1781,7 +1784,7 @@ NumvEvaluated numv_eval(const Expression& root, long long requested_digits,
   ctx.bindings = bindings;
   const NumvStep evaluated = numv_evaluate_node(root, ctx);
   if (!evaluated.ok) return numv_refuse_eval(evaluated.refusal, evaluated.fn_name);
-  return numv_assemble(ctx, evaluated.track);
+  return numv_assemble(requested_digits, evaluated.track);
 }
 
 }  // namespace symmath

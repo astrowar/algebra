@@ -26,15 +26,17 @@ struct SubstituteCtx {
 
 /**
  * @details Substitui o valor de uma ligação existente ou acrescenta uma nova ligação.
- * @param bindings Ligações atualizadas.
+ * @param bindings Ligações atuais (passadas por valor; a versão atualizada é devolvida).
  * @param id Nome da ligação.
  * @param value Novo valor da ligação.
+ * @return Ligações com a ligação substituída ou acrescentada.
  */
-void replace_or_append(std::vector<Binding>& bindings, const Identifier& id,
-                       const Expression& value) {
+std::vector<Binding> replace_or_append(std::vector<Binding> bindings, const Identifier& id,
+                                       const Expression& value) {
   for (Binding& binding : bindings)
-    if (binding.first == id) { binding.second = value; return; }
+    if (binding.first == id) { binding.second = value; return bindings; }
   bindings.emplace_back(id, value);
+  return bindings;
 }
 
 /**
@@ -44,10 +46,10 @@ void replace_or_append(std::vector<Binding>& bindings, const Identifier& id,
  * @return Símbolo renomeado, já registrado como ligação no contexto.
  * @note A renomeação evita captura de símbolos livres pelos valores substituídos.
  */
-Expression alpha_rename(const Identifier& param, SubstituteCtx* ctx) {
-  const IdentifierGenerator generator(param, ctx->fresh_round++);
+Expression alpha_rename(const Identifier& param, SubstituteCtx& ctx) {
+  const IdentifierGenerator generator(param, ctx.fresh_round++);
   const Identifier fresh = generator.generate();
-  replace_or_append(ctx->bindings, param, symbol(fresh));
+  ctx.bindings = replace_or_append(ctx.bindings, param, symbol(fresh));
   return symbol(fresh);
 }
 
@@ -66,7 +68,7 @@ Expression subst_calculus_binder(const Expression& expression, const BinderInfo&
   const std::vector<Binding> saved_bindings = ctx.bindings;
   Expression new_body;
   if (capture) {
-    new_binder = alpha_rename(binder.symbol_identity(), &ctx);
+    new_binder = alpha_rename(binder.symbol_identity(), ctx);
     new_body = subst_node(body, ctx);
     ctx.bindings = saved_bindings;  // renomeação é local ao corpo
   } else {
@@ -110,7 +112,7 @@ Expression subst_lambda(const Expression& e, SubstituteCtx& ctx) {
     const Identifier param = ast_arg_at(e, i).symbol_identity();
     const bool collision = internal::id_in(ctx.free_values, param) && internal::id_in(body_free, param);
     if (collision) {
-      new_params.push_back(alpha_rename(param, &ctx));
+      new_params.push_back(alpha_rename(param, ctx));
     } else {
       new_params.push_back(ast_arg_at(e, i));
       ctx.shadow.push_back(param);

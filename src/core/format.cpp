@@ -32,14 +32,14 @@ namespace {
 // formatação. Menos uma cópia da regra "inteiro vira numeral, fração vira n/d".
 using text::Buffer;
 
-void dump_arguments(const Expression& expression, Buffer& out);
-void dump(const Expression& expression, Buffer& out);
+std::string dump_arguments(const Expression& expression);
+std::string dump(const Expression& expression);
 
 /**
  * @details Imprime uma recusa nomeada de aridade excedente para ramos de aridade fixa.
  * @param type Tipo do nó.
  * @param actual Aridade encontrada.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  */
 // [L-CORE-DEC / B-10] Escaping de nomes (Decisoes.md §9) delegado ao esquema
 // único de internal/text (`text::escape_name`): grammar-safe verbatim, qualquer
@@ -47,36 +47,40 @@ void dump(const Expression& expression, Buffer& out);
 // nunca emitido cru. Apresentação do dump (DEC-50): não promete que o REPL
 // aceite a forma citada. O mesmo esquema é reusado por serialize_expression e
 // por format(MatchResult) — este arquivo não mantém cópia da regra.
-void dump_name(std::string_view name, Buffer& out) { out.view(text::escape_name(name)); }
+std::string dump_name(std::string_view name) { return text::escape_name(name); }
 
-void view_arity_rejection(NodeIdentity type, std::size_t actual, Buffer& out) {
+std::string view_arity_rejection(NodeIdentity type, std::size_t actual) {
+  Buffer out;
   out.character('<');
   out.view(node_subtype_name(type));
   out.view("-fora-de-arity:");
   out.integer(static_cast<long long>(actual));
   out.character('>');
+  return out.take();
 }
 
 /**
  * @details Imprime chamadas de dois operandos como rótulo(a, b).
  * @param expression Expressão imprimida.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  * @note Aridade maior que 2 vira recusa nomeada.
  */
-void dump_two_operand_call(const Expression& expression, Buffer& out) {
+std::string dump_two_operand_call(const Expression& expression) {
+  Buffer out;
   const std::size_t arg_count = ast_arg_count(expression);
   if (arg_count > 2) {   // [DEC-52/SHC-073] excedente: recusa-explícita, nunca descarte silencioso
-    view_arity_rejection(expression.type(), arg_count, out);
-    return;
+    out.view(view_arity_rejection(expression.type(), arg_count));
+    return out.take();
   }
   // tamanho < 2 (malformado, inatingível pelas fábricas): ast_arg_at devolve nulo e o dump
   // imprime <null>; a recusa DEC-52 acima governa apenas o excedente (> 2).
   out.view(node_subtype_name(expression.type()));
   out.character('(');
-  dump(ast_arg_at(expression, 0), out);
+  out.view(dump(ast_arg_at(expression, 0)));
   out.character(',');
-  dump(ast_arg_at(expression, 1), out);   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
+  out.view(dump(ast_arg_at(expression, 1)));   // Derivative: lista de ordens; RootOf: índice; Pow: expoente
   out.character(')');
+  return out.take();
 }
 
 /**
@@ -89,29 +93,32 @@ static bool provably_positive(const Expression& e) { return provably_positive_co
 /**
  * @details Imprime um Mul parentizado para leitura textual.
  * @param expression Expressão impressa.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  */
-void dump_parenthesized_mul(const Expression& expression, Buffer& out) {
+std::string dump_parenthesized_mul(const Expression& expression) {
+  Buffer out;
   if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     out.character('(');
-    dump(expression, out);
+    out.view(dump(expression));
     out.character(')');
   } else {
-    dump(expression, out);
+    out.view(dump(expression));
   }
+  return out.take();
 }
 
 /**
  * @details Imprime um nó Complex em notação matemática legível.
  * @param expression Expressão Complex.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  * @note Mais de duas partes vira recusa nomeada.
  */
-void dump_complex_node(const Expression& expression, Buffer& out) {
+std::string dump_complex_node(const Expression& expression) {
+  Buffer out;
   const std::size_t part_count = ast_arg_count(expression);
   if (part_count > 2) {   // [DEC-52/SHC-073] re+im+extra não tem notação: recusa-nomeada
-    view_arity_rejection(expression.type(), part_count, out);
-    return;
+    out.view(view_arity_rejection(expression.type(), part_count));
+    return out.take();
   }
   // Notação matemática quando a forma é legível: `3+4i`, `3-4i`, `4i`, `-2`. (Malformado com
   // < 2 partes devolve nulo via ast_arg_at, como em dump_two_operand_call.) Só colapsamos com
@@ -120,8 +127,8 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
   const Expression im = ast_arg_at(expression, 1);
   const bool im_literal_zero = im.type() == identity_of(NumericNodeType::Rational) && im.rational_value().is_zero();
   if (im_literal_zero) {
-    dump(re, out);
-    return;
+    out.view(dump(re));
+    return out.take();
   }
   if (im.type() == identity_of(AlgebraicNodeType::Mul)) {
     /* Fração comum: re = p/q e im carrega fator Racional r/q (q > 1) — exibe
@@ -159,10 +166,9 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         std::vector<Expression> sum_terms;
         sum_terms.push_back(rational(re_rat->numerator(), Integer{1}));
         sum_terms.push_back(make_mul(imag_factors));
-        dump(make_mul({make_add(sum_terms),
-                       rational(Integer{1}, re_rat->denominator())}),
-             out);
-        return;
+        out.view(dump(make_mul({make_add(sum_terms),
+                                rational(Integer{1}, re_rat->denominator())})));
+        return out.take();
       }
     }
     /* Mul multi-fator (ou sem colapso -1) sai em FORMA DE CHAMADA add(re, mul(im, i)):
@@ -220,7 +226,7 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
         else signed_with_i.push_back(number(-1));
         signed_with_i.insert(signed_with_i.end(), others.begin(), others.end());
         signed_with_i.push_back(constant("I"));
-        dump(make_add({re, make_mul(signed_with_i)}), out);
+        out.view(dump(make_add({re, make_mul(signed_with_i)})));
       } else {
         // Achatamento: im já é Mul — embuti-lo como fator único gerava
         // mul(mul(coef, pow(...)), i) (medido em solve([x*y==1,x+y==1])).
@@ -235,12 +241,12 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
           }
         }
         flat_with_i.push_back(constant("I"));
-        dump(make_add({re, make_mul(flat_with_i)}), out);
+        out.view(dump(make_add({re, make_mul(flat_with_i)})));
       }
-      return;
+      return out.take();
     }
   }
-  dump(re, out);
+  out.view(dump(re));
   if (im.type() == identity_of(NumericNodeType::Rational) && im.rational_value().is_negative()) {
     out.character('-');   // imprime a MAGNITUDE, não o nó negativo (`-im` esconderia o escalar)
     out.rational(Rational{-im.rational_value().numerator(), im.rational_value().denominator()});   // [CPL-07 · fix de sonoridade] DENOMINADOR preservado em ℚ exato (antes só o numerador: "−3/4" saía "3", lossy; n/1 renderiza como o caminho histórico)
@@ -275,31 +281,33 @@ void dump_complex_node(const Expression& expression, Buffer& out) {
       }
       out.character('-');
       if (rest.size() == 1u) {
-        dump(rest[0], out);
+        out.view(dump(rest[0]));
       } else {
-        dump(make_mul(rest), out); /* Mul imprime 'mul(...)' por si */
+        out.view(dump(make_mul(rest))); /* Mul imprime 'mul(...)' por si */
       }
     } else {
       out.character('+');
-      dump_parenthesized_mul(im, out);
+      out.view(dump_parenthesized_mul(im));
     }
   } else {
     out.character('+');
-    dump_parenthesized_mul(im, out);
+    out.view(dump_parenthesized_mul(im));
   }
   out.character('I');  /* unidade imaginaria: grafia canonica I (identidade da constante) */
+  return out.take();
 }
 
 /**
  * @details Imprime uma expressão como dump prefixado estável.
  * @param expression Expressão impressa.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  * @note Expressão nula imprime "<null>".
  */
-void dump(const Expression& expression, Buffer& out) {
+std::string dump(const Expression& expression) {
+  Buffer out;
   if (expression.is_null()) {
     out.view("<null>");
-    return;
+    return out.take();
   }
   
     
@@ -312,7 +320,7 @@ void dump(const Expression& expression, Buffer& out) {
           out.rational(expression.rational_value());
           break;
         case NumericNodeType::Complex:
-          dump_complex_node(expression, out);
+          out.view(dump_complex_node(expression));
           break;
         case NumericNodeType::Approximate: {
           // Marca explicitamente que é aproximado: "~" evita confusão com exato.
@@ -321,7 +329,7 @@ void dump(const Expression& expression, Buffer& out) {
             // Magnitude outside the reach of truthful integer arithmetic (PROFILE POLICY, docs/size_ledger.md
             // §13): label the absence instead of printing a bare "~", which would look like zero.
             out.view("<numeric-fora-de-range>");
-            return;
+            return out.take();
           }
           out.character('~');
           out.view(digits);
@@ -334,7 +342,7 @@ void dump(const Expression& expression, Buffer& out) {
         case NumericNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -342,12 +350,12 @@ void dump(const Expression& expression, Buffer& out) {
       switch (static_cast<AtomicNodeType>(expression.type().subtype)) {
         case AtomicNodeType::Symbol:
         case AtomicNodeType::Constant:
-          dump_name(expression.symbol_identity().text(), out);   // [L-CORE-DEC] grammar-safe verbatim; unsafe quoted/escaped
+          out.view(dump_name(expression.symbol_identity().text()));   // [L-CORE-DEC] grammar-safe verbatim; unsafe quoted/escaped
           break;
         case AtomicNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -357,18 +365,18 @@ void dump(const Expression& expression, Buffer& out) {
         case AlgebraicNodeType::Mul:
           out.view(node_subtype_name(expression.type()));
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case AlgebraicNodeType::Pow:
-          dump_two_operand_call(expression, out);
+          out.view(dump_two_operand_call(expression));
           break;
         case AlgebraicNodeType::RootOf:
-          dump_two_operand_call(expression, out);
+          out.view(dump_two_operand_call(expression));
           break;
         case AlgebraicNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -380,15 +388,15 @@ void dump(const Expression& expression, Buffer& out) {
           // "(args)", string-lossy; agora a ausência sai rotulada. Fn bem-formado sempre tem uma.
           if (!is_custom_function(expression) && expression.fn_kind() == FnKind::None) {
             out.view("<fn-sem-cabecalho>");
-            return;
+            return out.take();
           }
           if (is_custom_function(expression)) {
-            dump_name(custom_function_name(expression).text(), out);  // [L-CORE-DEC] nome de usuário: escaping idem
+            out.view(dump_name(custom_function_name(expression).text()));  // [L-CORE-DEC] nome de usuário: escaping idem
           } else {
             out.view(std::string_view(fn_kind_name(expression.fn_kind())));
           }
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         }
         case FunctionalNodeType::Lambda:
@@ -396,12 +404,12 @@ void dump(const Expression& expression, Buffer& out) {
           // Lambda e Apply imprimem o tipo do nó como rótulo (não há nome de usuário aqui).
           out.view(node_subtype_name(expression.type()));
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case FunctionalNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -409,16 +417,16 @@ void dump(const Expression& expression, Buffer& out) {
       switch (static_cast<EvaluationNodeType>(expression.type().subtype)) {
         case EvaluationNodeType::Hold:
           out.view("hold(");
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case EvaluationNodeType::Inactive:
           out.view("inactive(");
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case EvaluationNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -426,29 +434,29 @@ void dump(const Expression& expression, Buffer& out) {
       switch (static_cast<StructuralNodeType>(expression.type().subtype)) {
         case StructuralNodeType::Piecewise:
           out.view("piecewise(");
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case StructuralNodeType::List:
           out.view("list(");
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case StructuralNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
     case NodeFamily::Calculus:
       switch (static_cast<CalculusNodeType>(expression.type().subtype)) {
         case CalculusNodeType::Derivative:
-          dump_two_operand_call(expression, out);
+          out.view(dump_two_operand_call(expression));
           break;
         case CalculusNodeType::Integral:
           // "intg" é o rótulo canônico do format() (roundtrip testado), não o nome de subtipo.
           out.view("intg");
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case CalculusNodeType::Sum:
         case CalculusNodeType::Product:
@@ -456,12 +464,12 @@ void dump(const Expression& expression, Buffer& out) {
         case CalculusNodeType::Series:
           out.view(node_subtype_name(expression.type()));
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case CalculusNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -470,13 +478,13 @@ void dump(const Expression& expression, Buffer& out) {
         case LinearAlgebraNodeType::Matrix:
           out.view(node_subtype_name(expression.type()));
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         case LinearAlgebraNodeType::Tensor:  // reservado
         case LinearAlgebraNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -493,7 +501,7 @@ void dump(const Expression& expression, Buffer& out) {
                         : kind == RelationKind::And ? "and" : kind == RelationKind::Or ? "or" : "not");
           }
           out.character('(');
-          dump_arguments(expression, out);
+          out.view(dump_arguments(expression));
           break;
         }
         case LogicNodeType::Boolean:
@@ -502,7 +510,7 @@ void dump(const Expression& expression, Buffer& out) {
         case LogicNodeType::Count:
         default:       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
       }
       break;
@@ -513,22 +521,25 @@ void dump(const Expression& expression, Buffer& out) {
       // de subtipo em vez de imprimir string vazia (NI-22).
       out.view(node_subtype_name(expression.type()));
       out.character('(');
-      dump_arguments(expression, out);
+      out.view(dump_arguments(expression));
       break;
   }
+  return out.take();
 }
 
 /**
  * @details Imprime somente os operandos e o fechamento, assumindo rótulo já escrito.
  * @param expression Expressão impressa.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  */
-void dump_arguments(const Expression& expression, Buffer& out) {
+std::string dump_arguments(const Expression& expression) {
+  Buffer out;
   for (std::size_t index = 0; index < ast_arg_count(expression); ++index) {
     if (index) out.character(',');
-    dump(ast_arg_at(expression, index), out);
+    out.view(dump(ast_arg_at(expression, index)));
   }
   out.character(')');
+  return out.take();
 }
 
 /**
@@ -541,25 +552,28 @@ const char* predicate_label(PredicateKind kind) { return predicate_kind_name(kin
 /**
  * @details Imprime o sujeito e o escopo de um predicado de função.
  * @param assumption Hipótese de propriedade de função.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  * @note Injetividade imprime sujeito e escopo; monotonicidade imprime sujeito e limites.
  */
-void dump_scoped_fn_predicate(const Assumption& assumption, Buffer& out) {
-  dump(assumption.subject, out);
+std::string dump_scoped_fn_predicate(const Assumption& assumption) {
+  Buffer out;
+  out.view(dump(assumption.subject));
   out.character(',');
-  dump(assumption.lhs, out);
+  out.view(dump(assumption.lhs));
   if (assumption.kind != PredicateKind::Injective) {
     out.character(',');
-    dump(assumption.rhs, out);
+    out.view(dump(assumption.rhs));
   }
+  return out.take();
 }
 
 /**
  * @details Imprime os argumentos de uma hipótese conforme sua espécie.
  * @param assumption Hipótese impressa.
- * @param out Buffer de saída.
+ * @return Texto produzido.
  */
-void dump_assumption_args(const Assumption& assumption, Buffer& out) {
+std::string dump_assumption_args(const Assumption& assumption) {
+  Buffer out;
   switch (assumption.kind) {
     case PredicateKind::Real:
     case PredicateKind::Integer:
@@ -571,35 +585,32 @@ void dump_assumption_args(const Assumption& assumption, Buffer& out) {
     case PredicateKind::Imaginary:
     case PredicateKind::Negative:
     case PredicateKind::Nonnegative:
-      dump(assumption.subject, out);
+      out.view(dump(assumption.subject));
       break;
     case PredicateKind::Periodic:
     case PredicateKind::FunctionOf:     // function_of(f,var): sujeito + variável no campo lhs
-      dump(assumption.subject, out);   // [ABSTRACT] periodic(f,T): período no campo lhs
-      if (!assumption.lhs.is_null()) { out.character(','); dump(assumption.lhs, out); }
+      out.view(dump(assumption.subject));   // [ABSTRACT] periodic(f,T): período no campo lhs
+      if (!assumption.lhs.is_null()) { out.character(','); out.view(dump(assumption.lhs)); }
       break;
     case PredicateKind::Injective:       // [DEC-33 O1] escopo obrigatório validado na fábrica:
     case PredicateKind::Increasing:      // subject+escopo(lhs) ou subject+limites(lhs,rhs)
     case PredicateKind::Decreasing:
-      dump_scoped_fn_predicate(assumption, out);
+      out.view(dump_scoped_fn_predicate(assumption));
       break;
     case PredicateKind::Greater:
     case PredicateKind::Less:
     case PredicateKind::Equal:
-      dump(assumption.lhs, out);
+      out.view(dump(assumption.lhs));
       out.view(assumption.kind == PredicateKind::Equal ? "==" : ",");
-      dump(assumption.rhs, out);
+      out.view(dump(assumption.rhs));
       break;
   }
+  return out.take();
 }
 
 }  // namespace
 
-std::string format(const Expression& expression) {
-  Buffer out;
-  dump(expression, out);
-  return out.str();
-}
+std::string format(const Expression& expression) { return dump(expression); }
 
 namespace {
 
@@ -616,14 +627,18 @@ namespace {
 /**
  * @details Achatta fatores de um Mul em um vetor de saída.
  * @param e Expressão achatada.
- * @param out Vetor destino de fatores.
+ * @return Fatores achatados.
  */
-void flat_mul_factors(const Expression& e, std::vector<Expression>* out) {
+std::vector<Expression> flat_mul_factors(const Expression& e) {
   if (e.type() == identity_of(AlgebraicNodeType::Mul)) {
-    for (std::size_t i = 0; i < ast_arg_count(e); ++i) flat_mul_factors(ast_arg_at(e, i), out);
-  } else {
-    out->push_back(e);
+    std::vector<Expression> factors;
+    for (std::size_t i = 0; i < ast_arg_count(e); ++i) {
+      const std::vector<Expression> child = flat_mul_factors(ast_arg_at(e, i));
+      factors.insert(factors.end(), child.begin(), child.end());
+    }
+    return factors;
   }
+  return {e};
 }
 
 /**
@@ -655,8 +670,7 @@ std::optional<std::pair<Expression, Rational>> affine_add_root(const Expression&
       continue;
     }
     if (part.type() == identity_of(AlgebraicNodeType::Mul)) {
-      std::vector<Expression> factors;
-      flat_mul_factors(part, &factors);
+      const std::vector<Expression> factors = flat_mul_factors(part);
       bool this_symbol = false;
       Rational product{1};
       for (const Expression& f : factors) {
@@ -707,8 +721,7 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
     case NodeFamily::Algebraic:
       switch (static_cast<AlgebraicNodeType>(e.type().subtype)) {
         case AlgebraicNodeType::Mul: {
-    std::vector<Expression> factors;
-    flat_mul_factors(e, &factors);
+    const std::vector<Expression> factors = flat_mul_factors(e);
     Expression merged_symbol;
     std::vector<Rational> merged_roots;
     for (const Expression& f : factors) {
@@ -809,15 +822,15 @@ std::optional<std::pair<Expression, std::vector<Rational>>> collect_nonzero_root
 /**
  * @details Tenta formatar uma hipótese nonzero como desigualdades de raízes.
  * @param assumption Hipótese nonzero.
- * @param out Buffer de saída.
- * @return true quando a apresentação por raízes foi usada.
+ * @return Texto por raízes quando a apresentação foi usada; std::nullopt caso contrário.
  */
-bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
+std::optional<std::string> try_format_nonzero_inequality(const Assumption& assumption) {
   if (assumption.kind != PredicateKind::Nonzero || assumption.subject.is_null() ||
       assumption.subject.type() == identity_of(AtomicNodeType::Symbol) || assumption.subject.try_rational())
-    return false;  /* símbolo puro e constante pura seguem `nonzero(...)` */
+    return std::nullopt;  /* símbolo puro e constante pura seguem `nonzero(...)` */
   const auto collected = collect_nonzero_roots(assumption.subject, /*allow_factor=*/true);
-  if (!collected || collected->second.empty() || collected->first.is_null()) return false;
+  if (!collected || collected->second.empty() || collected->first.is_null()) return std::nullopt;
+  Buffer out;
   const Expression& symbol = collected->first;
   const std::vector<Rational>& roots = collected->second;
   std::vector<Rational> distinct;
@@ -832,7 +845,7 @@ bool try_format_nonzero_inequality(const Assumption& assumption, Buffer& out) {
     out.view(" != ");
     out.rational(distinct[i]);
   }
-  return true;
+  return out.take();
 }
 
 /**
@@ -854,21 +867,14 @@ std::size_t copy_if_fits(const std::string& text, char* buffer, std::size_t capa
 }  // namespace
 
 std::size_t format_into(const Expression& expression, char* buffer, std::size_t capacity) {
-  // Mede primeiro num buffer próprio; a alocação acontece AQUI, fora do caminho embarcado — o alvo usa
-  // esta função justamente para não pagar por ela.
-  Buffer measured;
-  dump(expression, measured);
-  return copy_if_fits(measured.str(), buffer, capacity);
+  // A alocação acontece AQUI, fora do caminho embarcado — o alvo usa esta função
+  // justamente para não pagar por ela.
+  return copy_if_fits(dump(expression), buffer, capacity);
 }
 
 std::string format(const Assumption& assumption) {
-  Buffer out;
-  if (try_format_nonzero_inequality(assumption, out)) return out.str();
-  out.view(predicate_label(assumption.kind));
-  out.character('(');
-  dump_assumption_args(assumption, out);
-  out.character(')');
-  return out.str();
+  if (const auto rendered = try_format_nonzero_inequality(assumption)) return *rendered;
+  return std::string(predicate_label(assumption.kind)) + "(" + dump_assumption_args(assumption) + ")";
 }
 
 std::string format(const Assumptions& assumptions) {

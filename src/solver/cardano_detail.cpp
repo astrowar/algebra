@@ -117,20 +117,27 @@ Expression scale_by(const Expression& coeff, const Expression& factor) {
   return make_mul({coeff, factor});
 }
 
+// Acumulado de classify_radical_term: parcela racional, coeficiente do radical e
+// radicando comum, devolvidos por valor em vez de acumulados por referência.
+struct RadicalTermAccumulation {
+  Rational rational_part;
+  Rational radical_coeff;
+  Rational radicand;
+};
+
 /**
- * @details Classifica um termo aditivo como parcela racional pura ou como coeficiente vezes √m com m racional não negativo, acumulando as parcelas correspondentes.
+ * @details Classifica um termo aditivo como parcela racional pura ou como coeficiente vezes √m com m racional não negativo, devolvendo o acumulado atualizado.
  * @param term termo aditivo a classificar
- * @param rational_part acumulador da parcela racional
- * @param radical_coeff acumulador do coeficiente do radical
- * @param radicand radicando comum do radical
- * @return true quando o termo se encaixa em um dos padrões; false para forma fora do padrão.
+ * @param accumulated acumulado das parcelas classificadas até aqui
+ * @return acumulado atualizado quando o termo se encaixa em um dos padrões; nullopt para forma fora do padrão.
  */
-bool classify_radical_term(const Expression& term, Rational& rational_part, Rational& radical_coeff,
-                           Rational& radicand) {
+std::optional<RadicalTermAccumulation> classify_radical_term(
+    const Expression& term, const RadicalTermAccumulation& accumulated) {
   const auto value = detail::try_rational_entry(term);
   if (value) {
-    rational_part = canon_rat_add(rational_part, *value);
-    return true;
+    RadicalTermAccumulation result = accumulated;
+    result.rational_part = canon_rat_add(accumulated.rational_part, *value);
+    return result;
   }
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
@@ -140,16 +147,18 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
     const auto coefficient = detail::try_rational_entry(factor);
     if (coefficient) coeff = canon_rat_mul(coeff, *coefficient);
     else if (inner.is_null()) inner = factor;
-    else return false;
+    else return std::nullopt;
   }
-  if (inner.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(inner) != 2) return false;
+  if (inner.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(inner) != 2)
+    return std::nullopt;
   const auto exponent = ast_arg_at(inner, 1).try_rational();
   const auto base = ast_arg_at(inner, 0).try_rational();
-  if (!exponent || !base || *exponent != Rational(1, 2)) return false;
-  if (!radicand.is_zero() && radicand != *base) return false;
-  radicand = *base;
-  radical_coeff = canon_rat_add(radical_coeff, coeff);
-  return true;
+  if (!exponent || !base || *exponent != Rational(1, 2)) return std::nullopt;
+  if (!accumulated.radicand.is_zero() && accumulated.radicand != *base) return std::nullopt;
+  RadicalTermAccumulation result = accumulated;
+  result.radicand = *base;
+  result.radical_coeff = canon_rat_add(accumulated.radical_coeff, coeff);
+  return result;
 }
 
 /**
@@ -158,28 +167,32 @@ bool classify_radical_term(const Expression& term, Rational& rational_part, Rati
  * @return sinal −1, 0 ou 1; nullopt para forma fora do padrão ou radicando negativo.
  */
 std::optional<int> decide_radical_add_sign(const Expression& expr) {
-  Rational sum;
-  Rational total_k;
-  Rational radicand;
+  RadicalTermAccumulation accumulated;
   std::vector<Expression> terms;
   canon_flatten(expr, identity_of(AlgebraicNodeType::Add), terms);
-  for (const Expression& term : terms.empty() ? std::vector<Expression>{expr} : terms)
-    if (!classify_radical_term(term, sum, total_k, radicand)) return std::nullopt;
-  if (!total_k.is_zero()) {
-    const auto collapsed = detail::exact_sqrt(radicand);   // √m racional volta à forma pura
+  for (const Expression& term : terms.empty() ? std::vector<Expression>{expr} : terms) {
+    const auto next = classify_radical_term(term, accumulated);
+    if (!next) return std::nullopt;
+    accumulated = *next;
+  }
+  if (!accumulated.radical_coeff.is_zero()) {
+    const auto collapsed = detail::exact_sqrt(accumulated.radicand);   // √m racional volta à forma pura
     if (collapsed) {
-      sum = canon_rat_add(sum, canon_rat_mul(total_k, *collapsed));
-      total_k = Rational{};
-    } else if (radicand.is_negative()) {
+      accumulated.rational_part =
+          canon_rat_add(accumulated.rational_part, canon_rat_mul(accumulated.radical_coeff, *collapsed));
+      accumulated.radical_coeff = Rational{};
+    } else if (accumulated.radicand.is_negative()) {
       return std::nullopt;
     }
   }
-  if (total_k.is_zero()) return sum.is_negative() ? -1 : (sum.is_zero() ? 0 : 1);
+  if (accumulated.radical_coeff.is_zero())
+    return accumulated.rational_part.is_negative() ? -1 : (accumulated.rational_part.is_zero() ? 0 : 1);
   // a + K√m com m nao-quadrado: sinal decide comparando a² contra K²m ( Integer exato).
-  const Rational a_squared = sq(sum);
-  const Rational kk_m = canon_rat_mul(sq(total_k), radicand);
-  if (kk_m > a_squared) return total_k.is_negative() ? -1 : 1;
-  if (kk_m < a_squared) return sum.is_negative() ? -1 : (sum.is_zero() ? 0 : 1);
+  const Rational a_squared = sq(accumulated.rational_part);
+  const Rational kk_m = canon_rat_mul(sq(accumulated.radical_coeff), accumulated.radicand);
+  if (kk_m > a_squared) return accumulated.radical_coeff.is_negative() ? -1 : 1;
+  if (kk_m < a_squared)
+    return accumulated.rational_part.is_negative() ? -1 : (accumulated.rational_part.is_zero() ? 0 : 1);
   return 0;   // a² = K²m: soma é zero exato
 }
 
@@ -314,14 +327,14 @@ std::vector<Expression> cubic_three_real_roots(const DepressedCubic& form) {
 namespace {
 
 /**
- * @details Acrescenta um termo de raiz cúbica de um lado da fórmula de Cardano, omitindo o lado zero.
- * @param terms lista de termos a acrescentar
+ * @details Constrói o termo de raiz cúbica de um lado da fórmula de Cardano, omitindo o lado zero.
  * @param side lado da fórmula de Cardano
+ * @return termo de raiz cúbica; nullopt quando o lado é zero.
  */
-void push_cube_side(std::vector<Expression>& terms, const Expression& side) {
+std::optional<Expression> cube_side(const Expression& side) {
   const auto value = side.try_rational();
-  if (value && value->is_zero()) return;
-  terms.push_back(cube_root_expr(side));
+  if (value && value->is_zero()) return std::nullopt;
+  return cube_root_expr(side);
 }
 
 /**
@@ -335,14 +348,16 @@ std::vector<Expression> cardano_terms(const DepressedCubic& form) {
   std::vector<Expression> terms;
   const auto square = detail::exact_sqrt(disc);
   if (square) {
-    push_cube_side(terms, canon_rat_expr(canon_rat_add(half_q_neg, *square)));
-    push_cube_side(terms, canon_rat_expr(canon_rat_sub(half_q_neg, *square)));
+    if (const auto first = cube_side(canon_rat_expr(canon_rat_add(half_q_neg, *square))))
+      terms.push_back(*first);
+    if (const auto second = cube_side(canon_rat_expr(canon_rat_sub(half_q_neg, *square))))
+      terms.push_back(*second);
     return terms;
   }
   const auto radical = signed_sqrt(Rational{1}, disc);   // disc > 0 neste ramo (delta < 0)
   if (!radical) return {};
-  push_cube_side(terms, canon_rat_expr(half_q_neg) + *radical);
-  push_cube_side(terms, canon_rat_expr(half_q_neg) - *radical);
+  if (const auto first = cube_side(canon_rat_expr(half_q_neg) + *radical)) terms.push_back(*first);
+  if (const auto second = cube_side(canon_rat_expr(half_q_neg) - *radical)) terms.push_back(*second);
   return terms;
 }
 
@@ -400,60 +415,55 @@ bool is_even_quartic(const DensePoly& coeffs) {
 
 namespace {
 
+// Resultado de expandir uma raiz y de x²: as raízes x correspondentes e, quando o
+// sinal do radical ficou indecidido, a flag que o chamador usa para recusar sob Real.
+struct YRootsExpansion {
+  std::vector<Expression> roots;
+  bool sign_unknown = false;
+};
+
 /**
- * @details Acrescenta o par de raízes imaginárias puras ±i√|radicando| no formato canônico de números complexos.
- * @param out lista de raízes a acrescentar
+ * @details Constrói o par de raízes imaginárias puras ±i√|radicando| no formato canônico de números complexos.
  * @param magnitude_radicand radicando positivo da magnitude imaginária
+ * @return o par de raízes; vazio quando o radical não fecha.
  */
-void append_imaginary_pair(std::vector<Expression>& out, const Rational& magnitude_radicand) {
+std::vector<Expression> imaginary_pair(const Rational& magnitude_radicand) {
   const auto magnitude = signed_sqrt(Rational{1}, magnitude_radicand);
-  if (!magnitude) return;
+  if (!magnitude) return {};
   // Slot im = COEFICIENTE REAL canônico (contrato complex.hpp; gr-X01 cross-domain — i dentro do
   // par produzia '0+ii' e |z| falso; mesmo fix do quadratic_roots em solve_detail.cpp).
   const Expression neg_magnitude = magnitude->type() == identity_of(NumericNodeType::Rational)
                                        ? canon_rat_expr(canon_rat_neg(magnitude->rational_value()))
                                        : -(*magnitude);
-  out.push_back(complex_number(number(0), *magnitude));
-  out.push_back(complex_number(number(0), neg_magnitude));
+  return {complex_number(number(0), *magnitude), complex_number(number(0), neg_magnitude)};
 }
 
 /**
- * @details Acrescenta as duas raízes x correspondentes a uma raiz y de x², tratando y racional, negativo, zero e não racional, e sinalizando quando o sinal do radical fica indecidido.
- * @param out lista de raízes a acrescentar
+ * @details Expande as raízes x correspondentes a uma raiz y de x², tratando y racional, negativo, zero e não racional, e sinalizando quando o sinal do radical fica indecidido.
  * @param y raiz de x²
  * @param real_only se deve filtrar raízes negativas de y
- * @return true quando o sinal do radical ficou indecidido nesta raiz; false caso contrário.
+ * @return raízes x correspondentes e flag de sinal indecidido.
  */
-bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
+YRootsExpansion expand_y_roots(const Expression& y, bool real_only) {
   const auto rational_y = detail::try_rational_entry(y);
   if (!rational_y) {
     const auto sign = decide_radical_add_sign(y);
-    if (!sign) return true;
-    if (real_only && *sign < 0) return false;
-    out.push_back(sqrt(y));
-    out.push_back(-sqrt(y));
-    return false;
+    if (!sign) return {{}, true};
+    if (real_only && *sign < 0) return {};
+    return {{sqrt(y), -sqrt(y)}, false};
   }
   const Rational value = *rational_y;
-  if (value.is_zero()) {
-    out.push_back(number(0));
-    return false;
-  }
+  if (value.is_zero()) return {{number(0)}, false};
   if (value.is_negative()) {
-    if (!real_only) append_imaginary_pair(out, canon_rat_neg(value));
-    return false;
+    if (real_only) return {};
+    return {imaginary_pair(canon_rat_neg(value)), false};
   }
   const auto root = detail::exact_sqrt(value);
-  if (root) {
-    out.push_back(canon_rat_expr(*root));
-    out.push_back(canon_rat_expr(canon_rat_neg(*root)));
-    return false;
-  }
+  if (root)
+    return {{canon_rat_expr(*root), canon_rat_expr(canon_rat_neg(*root))}, false};
   const auto radical = signed_sqrt(Rational{1}, value);
-  if (!radical) return false;
-  out.push_back(*radical);
-  out.push_back(-*radical);
-  return false;
+  if (!radical) return {};
+  return {{*radical, -*radical}, false};
 }
 
 }  // namespace
@@ -462,15 +472,15 @@ bool append_y_roots(std::vector<Expression>& out, const Expression& y, bool real
 //   sqrt(a+bi) = ±( sqrt((|y|+a)/2) + i·sign(b)·sqrt((|y|-a)/2) ),
 // onde |y| = sqrt(a²+b²). Fecha y complexo de quadratic_roots em
 // radicais (antes: even_quartic_roots devolvia nullopt e r^4+1 caía
-// em rootof). Devolve false quando re/im não são racionais (gap honesto).
-bool append_complex_y_roots(std::vector<Expression>& out, const Expression& y, bool real_only) {
-  if (real_only) return false;
+// em rootof). Devolve nullopt quando re/im não são racionais (gap honesto).
+std::optional<std::vector<Expression>> complex_y_roots(const Expression& y, bool real_only) {
+  if (real_only) return std::nullopt;
   const auto re = complex_real_part(y);
   const auto im = complex_imaginary_part(y);
-  if (!re || !im) return false;
+  if (!re || !im) return std::nullopt;
   const auto a = re->try_rational();
   const auto b = im->try_rational();
-  if (!a || !b || b->is_zero()) return false;
+  if (!a || !b || b->is_zero()) return std::nullopt;
   const Rational mod_sq = canon_rat_add(canon_rat_mul(*a, *a), canon_rat_mul(*b, *b));
   const Expression mod = detail::exact_sqrt(mod_sq)
                              ? canon_rat_expr(*detail::exact_sqrt(mod_sq))
@@ -483,9 +493,8 @@ bool append_complex_y_roots(std::vector<Expression>& out, const Expression& y, b
   const Expression p_mag = half_sqrt(*a);
   const Expression q_mag = half_sqrt(canon_rat_neg(*a));
   const Expression q_signed = b->is_negative() ? -q_mag : q_mag;
-  out.push_back(complex_number(p_mag, q_signed));
-  out.push_back(complex_number(-p_mag, -q_signed));
-  return true;
+  return std::vector<Expression>{complex_number(p_mag, q_signed),
+                                 complex_number(-p_mag, -q_signed)};
 }
 
 std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeffs,
@@ -496,10 +505,14 @@ std::optional<std::vector<Expression>> even_quartic_roots(const DensePoly& coeff
   bool sign_unknown = false;
   for (const Expression& y : y_roots) {
     if (is_complex_number(y)) {
-      if (!append_complex_y_roots(out, y, real_only)) return std::nullopt;
+      const auto roots = complex_y_roots(y, real_only);
+      if (!roots) return std::nullopt;
+      out.insert(out.end(), roots->begin(), roots->end());
       continue;
     }
-    sign_unknown = append_y_roots(out, y, real_only) || sign_unknown;
+    const YRootsExpansion expansion = expand_y_roots(y, real_only);
+    out.insert(out.end(), expansion.roots.begin(), expansion.roots.end());
+    sign_unknown = expansion.sign_unknown || sign_unknown;
   }
   // Sob Real, y de sinal INDECIDIDO pode esconder raizes reais: recusa em vez de Complete dudoso.
   if (sign_unknown && real_only) return std::nullopt;

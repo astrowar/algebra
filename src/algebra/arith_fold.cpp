@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace symmath {
@@ -143,15 +144,23 @@ struct FoldPiece {
   Rational coeff{1};                       // coeficiente racional acumulado do legacy
 };
 
+// Acumulador de dobra aditiva: peças na posição de primeira aparição mais o
+// estado canônico (orçamento move-only, átomos e grupos). Passado e devolvido
+// por valor (move) — nunca por referência não-const.
+struct FoldState {
+  std::vector<FoldPiece> pieces;
+  LikeFold fold;
+};
+
 /**
  * @details Acrescenta um termo legado à lista de peças de dobra.
- * @param pieces Peças acumuladas, atualizadas.
+ * @param pieces Peças acumuladas (movidas para dentro e devolvidas atualizadas).
  * @param folded Termo já dobrado.
  * @param absorb true para resíduos O(...), com absorção; false para formas não polinomiais.
- * @return Nenhum valor; termos não absorventes fundem por resto igual com coeficiente racional acumulado.
+ * @return Peças atualizadas; termos não absorventes fundem por resto igual com coeficiente racional acumulado.
  */
-void push_legacy_mul_term(std::vector<FoldPiece>& pieces, const Expression& folded,
-                      bool absorb) {
+std::vector<FoldPiece> push_legacy_mul_term(std::vector<FoldPiece> pieces,
+                                          const Expression& folded, bool absorb) {
   // Legacy NÃO-absorvente: extrai o coeficiente racional de um Mul (fold_product já
   // funde os racionais num só fator) e funde por igualdade do RESTO — √2 + (−1)·√2
   // cancela a zero, ½q⁻¹ + ½q⁻¹ vira q⁻¹. Antes só cópias IDÊNTICAS acumulavam.
@@ -170,33 +179,44 @@ void push_legacy_mul_term(std::vector<FoldPiece>& pieces, const Expression& fold
   for (auto& piece : pieces)
     if (!piece.mergeable && piece.absorbed == absorb && expr_equal(piece.legacy, rest)) {
       if (!absorb) piece.coeff = canon_rat_add(piece.coeff, coeff);   // absorção: primeiro vence
-      return;
+      return pieces;
     }
   FoldPiece piece;
   piece.legacy = rest;
   piece.absorbed = absorb;
   piece.coeff = coeff;
   pieces.push_back(piece);
+  return pieces;
 }
 
 /**
  * @details Roteia um termo dobrado para grupo canônico ou caminho legado.
  * @param folded Termo já dobrado.
- * @param pieces Peças acumuladas, atualizadas.
- * @param fold Estado de dobra com orçamento e átomos.
- * @return Nenhum valor; polinômios identicamente nulos desaparecem.
+ * @param state Acumulador de dobra (movido para dentro e devolvido atualizado).
+ * @return Acumulador atualizado; polinômios identicamente nulos desaparecem.
  */
-void route_fold_term(const Expression& folded, std::vector<FoldPiece>& pieces, LikeFold& fold) {
-  if (contains_residual(folded)) { push_legacy_mul_term(pieces, folded, true); return; }
-  const auto poly = canon_polynomial(folded, Assumptions{}, fold.budget, &fold.atoms);
-  if (!poly) { push_legacy_mul_term(pieces, folded, false); return; }  // forma fora do domínio: soma
-  if (canon_is_zero(*poly)) return;                          // provadamente zero: some
+FoldState route_fold_term(const Expression& folded, FoldState state) {
+  if (contains_residual(folded)) {
+    FoldState next;
+    next.pieces = push_legacy_mul_term(std::move(state.pieces), folded, true);
+    next.fold = std::move(state.fold);
+    return next;
+  }
+  const auto poly = canon_polynomial(folded, Assumptions{}, state.fold.budget, &state.fold.atoms);
+  if (!poly) {  // forma fora do domínio: soma
+    FoldState next;
+    next.pieces = push_legacy_mul_term(std::move(state.pieces), folded, false);
+    next.fold = std::move(state.fold);
+    return next;
+  }
+  if (canon_is_zero(*poly)) return state;                          // provadamente zero: some
   FoldPiece piece;
   piece.mergeable = true;
   for (const auto& entry : *poly) piece.sig.push_back(entry.first);
-  CanonPoly& acc = fold.groups[piece.sig];
+  CanonPoly& acc = state.fold.groups[piece.sig];
   acc = canon_poly_add(acc, *poly);
-  pieces.push_back(piece);
+  state.pieces.push_back(piece);
+  return state;
 }
 
 /**
@@ -551,16 +571,16 @@ Expression fold_sum(const std::vector<Expression>& terms) {   // [CONSTREF] só 
   for (const Expression& term : terms) folded_terms.push_back(fold_exact(term));
   if (const auto infinity = extended_sum_value(folded_terms)) return *infinity;
   Rational sum;
-  std::vector<FoldPiece> pieces;
-  LikeFold fold;
+  FoldState state;
   for (const Expression& folded : folded_terms) {
     if (const auto literal = folded.try_rational()) {
       sum = canon_rat_add(sum, *literal);
       continue;
     }
-    route_fold_term(folded, pieces, fold);
+    FoldState next = route_fold_term(folded, std::move(state));
+    state = std::move(next);
   }
-  std::vector<Expression> rest = assemble_fold(pieces, fold);
+  std::vector<Expression> rest = assemble_fold(state.pieces, state.fold);
   if (!sum.is_zero()) rest.insert(rest.begin(), canon_rat_expr(sum));
   if (rest.empty()) return number(0);
   return rest.size() == 1 ? rest.front() : make_add(rest);
@@ -736,10 +756,12 @@ Expression make_gaussian(const Rational& re, const Rational& im) {
   return complex_number(canon_rat_expr(re), canon_rat_expr(im));
 }
 
-bool squarefree_decomp_integer_ll(long long n, long long& square_part, long long& kernel) {
-  if (n <= 0 || n > 100'000'000LL) return false;
-  square_part = 1;
-  kernel = 1;
+// {square_part, kernel} com n == square_part^2 * kernel, kernel livre de quadrados;
+// nullopt fora do domínio (n <= 0 ou n > 1e8).
+std::optional<std::pair<long long, long long>> squarefree_decomp_integer_ll(long long n) {
+  if (n <= 0 || n > 100'000'000LL) return std::nullopt;
+  long long square_part = 1;
+  long long kernel = 1;
   long long rest = n;
   for (long long d = 2; d * d <= rest; ++d) {
     int exponent = 0;
@@ -748,20 +770,19 @@ bool squarefree_decomp_integer_ll(long long n, long long& square_part, long long
     for (int i = 0; i < exponent / 2; ++i) square_part *= d;
   }
   if (rest > 1) kernel *= rest;
-  return true;
+  return std::pair<long long, long long>{square_part, kernel};
 }
 
-bool squarefree_decomp_rational(const Rational& value, Rational& square_part, Rational& kernel) {
+// {square_part, kernel} com value == square_part^2 * kernel; nullopt fora do domínio.
+std::optional<std::pair<Rational, Rational>> squarefree_decomp_rational(const Rational& value) {
   if (value.sign() <= 0 || !value.numerator().fits_long_long() ||
       !value.denominator().fits_long_long())
-    return false;
-  long long sn = 0, kn = 0, sd = 0, kd = 0;
-  if (!squarefree_decomp_integer_ll(value.numerator().to_long_long(), sn, kn) ||
-      !squarefree_decomp_integer_ll(value.denominator().to_long_long(), sd, kd))
-    return false;
-  square_part = Rational(sn, sd);
-  kernel = Rational(kn, kd);
-  return true;
+    return std::nullopt;
+  const auto numerator = squarefree_decomp_integer_ll(value.numerator().to_long_long());
+  const auto denominator = squarefree_decomp_integer_ll(value.denominator().to_long_long());
+  if (!numerator || !denominator) return std::nullopt;
+  return std::pair<Rational, Rational>{Rational(numerator->first, denominator->first),
+                                       Rational(numerator->second, denominator->second)};
 }
 
 std::optional<Rational> rational_pow_ll(const Rational& base, long long exponent) {
@@ -772,61 +793,61 @@ std::optional<Rational> rational_pow_ll(const Rational& base, long long exponent
 }
 
 // One radical term as coeff * sqrt(d) (d == 1 means plain rational coeff).
-bool parse_radical_pow(const Expression& factor, Rational& coeff, Rational& d) {
+struct RadicalCoeff {
+  Rational coeff;
+  Rational d;
+};
+
+std::optional<RadicalCoeff> parse_radical_pow(const Expression& factor) {
   if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
-    return false;
+    return std::nullopt;
   const auto base = ast_arg_at(factor, 0).try_rational();
   const auto exponent = rational_of_expr(ast_arg_at(factor, 1));
-  if (!base || !exponent) return false;
+  if (!base || !exponent) return std::nullopt;
   if (exponent->is_integer()) {
-    if (!exponent->numerator().fits_long_long()) return false;
+    if (!exponent->numerator().fits_long_long()) return std::nullopt;
     const auto value = rational_pow_ll(*base, exponent->numerator().to_long_long());
-    if (!value) return false;
-    coeff = *value;
-    d = Rational{1};
-    return true;
+    if (!value) return std::nullopt;
+    return RadicalCoeff{*value, Rational{1}};
   }
   if (exponent->denominator() != Integer{2} || !exponent->numerator().fits_long_long())
-    return false;
+    return std::nullopt;
   const long long m = exponent->numerator().to_long_long();
-  if (m < 0 || m > 128 || base->sign() <= 0) return false;
-  Rational s, kernel;
-  if (!squarefree_decomp_rational(*base, s, kernel)) return false;
+  if (m < 0 || m > 128 || base->sign() <= 0) return std::nullopt;
+  const auto decomp = squarefree_decomp_rational(*base);
+  if (!decomp) return std::nullopt;
+  const Rational s = decomp->first;
+  const Rational kernel = decomp->second;
   const auto power_part = rational_pow_ll(*base, m / 2);
-  if (!power_part) return false;
-  coeff = (m % 2 != 0) ? canon_rat_mul(*power_part, s) : *power_part;
-  d = (m % 2 != 0) ? kernel : Rational{1};
-  return true;
+  if (!power_part) return std::nullopt;
+  return RadicalCoeff{(m % 2 != 0) ? canon_rat_mul(*power_part, s) : *power_part,
+                      (m % 2 != 0) ? kernel : Rational{1}};
 }
 
-bool parse_radical_term(const Expression& term, Rational& coeff, Rational& d) {
-  if (const auto value = term.try_rational()) {
-    coeff = *value;
-    d = Rational{1};
-    return true;
-  }
-  if (term.type() == identity_of(AlgebraicNodeType::Pow)) return parse_radical_pow(term, coeff, d);
-  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return false;
+std::optional<RadicalCoeff> parse_radical_term(const Expression& term) {
+  if (const auto value = term.try_rational()) return RadicalCoeff{*value, Rational{1}};
+  if (term.type() == identity_of(AlgebraicNodeType::Pow)) return parse_radical_pow(term);
+  if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
-  coeff = Rational{1};
-  d = Rational{1};
+  Rational coeff{Rational{1}};
+  Rational d{Rational{1}};
   bool saw_radical = false;
   for (const Expression& factor : factors) {
     if (const auto value = factor.try_rational()) {
       coeff = canon_rat_mul(coeff, *value);
       continue;
     }
-    Rational factor_coeff, factor_d;
-    if (!parse_radical_pow(factor, factor_coeff, factor_d)) return false;
-    if (factor_d != Rational{1}) {
-      if (saw_radical) return false;
+    const auto parsed = parse_radical_pow(factor);
+    if (!parsed) return std::nullopt;
+    if (parsed->d != Rational{1}) {
+      if (saw_radical) return std::nullopt;
       saw_radical = true;
-      d = factor_d;
+      d = parsed->d;
     }
-    coeff = canon_rat_mul(coeff, factor_coeff);
+    coeff = canon_rat_mul(coeff, parsed->coeff);
   }
-  return true;
+  return RadicalCoeff{coeff, d};
 }
 
 // Sign of a closed real sum of rationals and square roots (at most two
@@ -839,8 +860,10 @@ std::optional<int> closed_radical_sign(const Expression& expr) {
     terms.push_back(expr);
   std::vector<std::pair<Rational, Rational>> collected;  // (d, coeff)
   for (const Expression& term : terms) {
-    Rational coeff, d;
-    if (!parse_radical_term(term, coeff, d)) return std::nullopt;
+    const auto parsed = parse_radical_term(term);
+    if (!parsed) return std::nullopt;
+    const Rational coeff = parsed->coeff;
+    const Rational d = parsed->d;
     bool merged = false;
     for (auto& entry : collected)
       if (entry.first == d) { entry.second = canon_rat_add(entry.second, coeff); merged = true; break; }

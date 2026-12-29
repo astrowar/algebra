@@ -59,24 +59,24 @@ std::optional<Rational> rational_of_mul_term(const Expression& term) {
   return factor;
 }
 
+struct TrigTermCoefficient { Rational coefficient; Expression argument; };
+
 /**
  * @details Lê o coeficiente racional de um termo trigonométrico de uma família dada, extraindo o argumento da função única presente.
  * @param term termo a ler
  * @param kind família trigonométrica esperada
- * @param argument saída com o argumento da função
- * @return coeficiente racional; nullopt quando não há exatamente uma função da família ou o coeficiente é zero.
+ * @return coeficiente racional e argumento da função; nullopt quando não há exatamente uma função da família ou o coeficiente é zero.
  */
-std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kind,
-                                              Expression& argument) {
+std::optional<TrigTermCoefficient> trig_term_coefficient(const Expression& term, FnKind kind) {
   if (term.type() == identity_of(FunctionalNodeType::Fn) && term.fn_kind() == kind && ast_arg_count(term) == 1) {
-    argument = ast_arg_at(term, 0);
-    return Rational{1};
+    return TrigTermCoefficient{Rational{1}, ast_arg_at(term, 0)};
   }
   if (term.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
   // A diferença crua aninha mul(-1, mul(2, fn(u))) — achatar o Mul antes de ler os fatores.
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   Rational coefficient{1};
+  Expression argument;
   bool fn_seen = false;
   for (const Expression& child : factors) {
     if (child.type() == identity_of(FunctionalNodeType::Fn) && child.fn_kind() == kind && ast_arg_count(child) == 1 &&
@@ -92,8 +92,14 @@ std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kin
     return std::nullopt;   // filho não-racional fora do Fn: forma não-reconhecida
   }
   if (!fn_seen || coefficient.is_zero()) return std::nullopt;
-  return coefficient;
+  return TrigTermCoefficient{coefficient, argument};
 }
+
+struct SplitTrigDifference {
+  std::vector<Expression> rest;
+  Expression argument;
+  Rational coefficient{1};
+};
 
 /**
  * @details Separa a diferença normalizada em um termo trigonométrico e o restante livre da incógnita, registrando argumento e coeficiente.
@@ -101,33 +107,29 @@ std::optional<Rational> trig_term_coefficient(const Expression& term, FnKind kin
  * @param kind família trigonométrica
  * @param unknown incógnita da dobra
  * @param linear_argument se o argumento pode ser afim, não apenas a incógnita nua
- * @param rest saída com os termos restantes livres da incógnita
- * @param argument saída com o argumento trigonométrico
- * @param coefficient saída com o coeficiente racional
- * @return true somente quando um termo trigonométrico é encontrado e nenhum termo restante menciona a incógnita.
+ * @return termos restantes livres da incógnita, argumento e coeficiente somente quando um termo trigonométrico é encontrado e nenhum termo restante menciona a incógnita; nullopt caso contrário.
  */
-bool split_trig_difference(const Expression& difference, FnKind kind,
-                           const Expression& unknown, bool linear_argument,
-                           std::vector<Expression>& rest, Expression& argument,
-                           Rational& coefficient) {
+std::optional<SplitTrigDifference> split_trig_difference(const Expression& difference, FnKind kind,
+                                                         const Expression& unknown,
+                                                         bool linear_argument) {
   std::vector<Expression> terms;
   canon_flatten(difference, identity_of(AlgebraicNodeType::Add), terms);
+  SplitTrigDifference split;
   bool fn_seen = false;
   for (const Expression& term : terms) {
-    Expression candidate_argument;
     if (!fn_seen && (linear_argument ||
                      (term.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_at(term, 0) == unknown))) {
-      if (const auto coeff = trig_term_coefficient(term, kind, candidate_argument)) {
+      if (const auto parsed = trig_term_coefficient(term, kind)) {
         fn_seen = true;
-        argument = candidate_argument;
-        coefficient = *coeff;
+        split.argument = parsed->argument;
+        split.coefficient = parsed->coefficient;
         continue;
       }
     }
-    if (mentions(term, unknown)) return false;   // forma não-reconhecida
-    rest.push_back(term);
+    if (mentions(term, unknown)) return std::nullopt;   // forma não-reconhecida
+    split.rest.push_back(term);
   }
-  return fn_seen;
+  return fn_seen ? std::optional<SplitTrigDifference>(split) : std::nullopt;
 }
 
 /**
@@ -430,12 +432,11 @@ const char* family_stage(FnKind kind) {
 std::optional<SolutionSet> trig_family_folder(const Expression& difference,
                                               const Expression& unknown, FnKind kind,
                                               bool affine_argument, const char* stage) {
-  std::vector<Expression> rest;
-  Expression argument;
-  Rational coefficient{1};
-  if (!split_trig_difference(difference, kind, unknown, affine_argument, rest, argument,
-                             coefficient))
-    return std::nullopt;
+  const auto split = split_trig_difference(difference, kind, unknown, affine_argument);
+  if (!split) return std::nullopt;
+  const std::vector<Expression>& rest = split->rest;
+  const Expression& argument = split->argument;
+  const Rational& coefficient = split->coefficient;
   std::optional<AffineArgument> affine;
   std::optional<Rational> inverse;
   if (affine_argument) {
@@ -728,43 +729,49 @@ bool negative_power_of(const Expression& node) {
 
 /**
  * @details Acrescenta um item a uma lista somente quando ele ainda não está presente, preservando a ordem de primeira aparição.
- * @param found lista a acrescentar
+ * @param found lista de base (por valor)
  * @param item item a acrescentar
+ * @return lista com o item acrescentado, ou a lista original quando ele já está presente.
  */
-void push_unique(std::vector<Expression>& found, const Expression& item) {
+std::vector<Expression> push_unique(std::vector<Expression> found, const Expression& item) {
   for (const Expression& seen : found) {
-    if (seen == item) return;
+    if (seen == item) return found;
   }
   found.push_back(item);
+  return found;
 }
 
 /**
  * @details Coleta os fatores multiplicativos de uma expressão para publicação de condições nonzero, ignorando racionais puros e potências negativas, que têm tratamento próprio.
  * @param node expressão a percorrer
- * @param out lista de saída que recebe os fatores
+ * @return fatores coletados, sem duplicatas, em ordem de primeira aparição.
  */
-void collect_mul_factors(const Expression& node, std::vector<Expression>& out) {
+std::vector<Expression> collect_mul_factors(const Expression& node) {
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> collected;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-      collect_mul_factors(ast_arg_at(node, ast_arg_i), out);
-    return;
+      for (const Expression& factor : collect_mul_factors(ast_arg_at(node, ast_arg_i)))
+        collected = push_unique(std::move(collected), factor);
+    return collected;
   }
-  if (node.try_rational() || negative_power_of(node)) return;   // potências negativas: abaixo
-  push_unique(out, node);
+  if (node.try_rational() || negative_power_of(node)) return {};   // potências negativas: abaixo
+  return {node};
 }
 
 /**
  * @details Coleta as bases de potências negativas que contêm símbolo livre, para publicação de condições nonzero.
  * @param node expressão a percorrer
- * @param out lista de saída que recebe as bases
+ * @return bases coletadas, sem duplicatas, em ordem de primeira aparição.
  */
-void collect_negative_power_bases(const Expression& node, std::vector<Expression>& out) {
+std::vector<Expression> collect_negative_power_bases(const Expression& node) {
   if (negative_power_of(node) && has_free_symbol(ast_arg_at(node, 0))) {
-    push_unique(out, ast_arg_at(node, 0));
-    return;
+    return {ast_arg_at(node, 0)};
   }
+  std::vector<Expression> collected;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i)
-    collect_negative_power_bases(ast_arg_at(node, ast_arg_i), out);
+    for (const Expression& base : collect_negative_power_bases(ast_arg_at(node, ast_arg_i)))
+      collected = push_unique(std::move(collected), base);
+  return collected;
 }
 
 /**
@@ -775,10 +782,12 @@ void collect_negative_power_bases(const Expression& node, std::vector<Expression
  */
 Assumptions zeros_conditions(const Expression& param, const SymbolicLinear& linear) {
   Assumptions conditions = Assumptions{}.with(integer(param));
-  std::vector<Expression> divisors;
-  collect_mul_factors(linear.slope, divisors);
-  collect_negative_power_bases(linear.slope, divisors);
-  if (!linear.offset.is_null()) collect_negative_power_bases(linear.offset, divisors);
+  std::vector<Expression> divisors = collect_mul_factors(linear.slope);
+  for (const Expression& divisor : collect_negative_power_bases(linear.slope))
+    divisors = push_unique(std::move(divisors), divisor);
+  if (!linear.offset.is_null())
+    for (const Expression& divisor : collect_negative_power_bases(linear.offset))
+      divisors = push_unique(std::move(divisors), divisor);
   for (const Expression& divisor : divisors)
     conditions = conditions.with(detail::nonzero_canonical(divisor));
   return conditions;
@@ -818,11 +827,11 @@ constexpr const char* k_zeros_complete_note =
  */
 std::optional<SolutionSet> trig_zeros_folder(const Expression& difference,
                                              const Expression& unknown, FnKind kind) {
-  std::vector<Expression> rest;
-  Expression argument;
-  Rational coefficient{1};   // ceros: c·fn(u)=0 ⟺ fn(u)=0 (c≠0 garantido pelo split)
-  if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
-    return std::nullopt;
+  const auto split = split_trig_difference(difference, kind, unknown, true);
+  if (!split) return std::nullopt;
+  const std::vector<Expression>& rest = split->rest;   // ceros: c·fn(u)=0 ⟺ fn(u)=0 (c≠0 garantido pelo split)
+  const Expression& argument = split->argument;
+  const Rational& coefficient = split->coefficient;
   // Escopo D é só ceros: o ADD canônico PRESERVA o termo 0 (CONS-01), então a checagem é
   // "rhs literal vale zero em Q exato" (não rest.empty()); c≠0 ou não-decidido ⇒ recusa.
   const auto literal = literal_rhs(rest);
@@ -866,11 +875,11 @@ std::optional<Expression> fresh_parameter_avoiding(const Expression& unknown,
 std::optional<SolutionSet> trig_linear_family_folder(const Expression& difference,
                                                      const Expression& unknown, FnKind kind,
                                                      const std::vector<Expression>& extra_params) {
-  std::vector<Expression> rest;
-  Expression argument;
-  Rational coefficient{1};
-  if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
-    return std::nullopt;
+  const auto split = split_trig_difference(difference, kind, unknown, true);
+  if (!split) return std::nullopt;
+  const std::vector<Expression>& rest = split->rest;
+  const Expression& argument = split->argument;
+  const Rational& coefficient = split->coefficient;
   std::optional<Expression> value;
   if (const auto literal = literal_rhs(rest)) {
     const auto fraction = literal->try_rational();
@@ -939,11 +948,11 @@ std::optional<SolutionSet> trig_nested_zero_folder(const Expression& difference,
                                                    const Expression& unknown,
                                                    SolveDomain domain) {
   for (const FnKind outer : {FnKind::Sin, FnKind::Cos, FnKind::Tan}) {
-    std::vector<Expression> rest;
-    Expression argument;
-    Rational coefficient{1};
-    if (!split_trig_difference(difference, outer, unknown, true, rest, argument, coefficient))
-      continue;
+    const auto split = split_trig_difference(difference, outer, unknown, true);
+    if (!split) continue;
+    const std::vector<Expression>& rest = split->rest;
+    const Expression& argument = split->argument;
+    const Rational& coefficient = split->coefficient;
     const auto literal = literal_rhs(rest);
     const auto rhs = literal ? literal->try_rational() : std::nullopt;
     if (!rhs || !rhs->is_zero()) continue;   // escopo: so outer(...) = 0 (c!=0 fica fora)
@@ -991,11 +1000,11 @@ std::optional<SolutionSet> trig_power_zero_folder(const Expression& difference,
                                                   const Expression& unknown, SolveDomain domain) {
   if (domain != SolveDomain::Real) return std::nullopt;
   for (const FnKind kind : {FnKind::Sin, FnKind::Tan, FnKind::Cos}) {
-    std::vector<Expression> rest;
-    Expression argument;
-    Rational coefficient{1};
-    if (!split_trig_difference(difference, kind, unknown, true, rest, argument, coefficient))
-      continue;
+    const auto split = split_trig_difference(difference, kind, unknown, true);
+    if (!split) continue;
+    const std::vector<Expression>& rest = split->rest;
+    const Expression& argument = split->argument;
+    const Rational& coefficient = split->coefficient;
     if (!coefficient.is_one()) continue;
     const auto literal = literal_rhs(rest);
     if (!literal || !literal->try_rational().value().is_zero()) continue;

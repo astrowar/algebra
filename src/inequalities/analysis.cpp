@@ -684,8 +684,10 @@ FailureKind relation_witness_refusal_kind(RelationWitnessRefusal refusal) {
 
 namespace {
 // Single point where a witness refusal is born: typed enum first, `reason`
-// is the FailureDetail projection of it.
-void refuse(RelationWitness& witness, RelationWitnessRefusal refusal) {
+// is the FailureDetail projection of it. Returns a fresh witness by value
+// (no out-parameter): the refusal is the whole result.
+RelationWitness refused_witness(RelationWitnessRefusal refusal) {
+  RelationWitness witness;
   witness.refusal = refusal;
   switch (refusal) {
     case RelationWitnessRefusal::None: witness.reason = FailureDetail::None; break;
@@ -696,6 +698,7 @@ void refuse(RelationWitness& witness, RelationWitnessRefusal refusal) {
     case RelationWitnessRefusal::OrderingNotDecidable:
       witness.reason = FailureDetail::OrderingNotDecidable; break;
   }
+  return witness;
 }
 }  // namespace
 
@@ -703,15 +706,11 @@ RelationWitness verify_relation(const Expression& relation,
                                 const std::vector<Replacement>& bindings) {
   RelationWitness witness;
   const auto parsed = relation_from_expression(relation);
-  if (!parsed) {
-    refuse(witness, RelationWitnessRefusal::RelationExpected);  // fora do domínio: node relacional binário
-    return witness;
-  }
+  if (!parsed)
+    return refused_witness(RelationWitnessRefusal::RelationExpected);  // fora do domínio: node relacional binário
   for (const Replacement& binding : bindings) {
-    if (binding.from.is_null() || binding.to.is_null()) {
-      refuse(witness, RelationWitnessRefusal::BindingIncomplete);
-      return witness;
-    }
+    if (binding.from.is_null() || binding.to.is_null())
+      return refused_witness(RelationWitnessRefusal::BindingIncomplete);
   }
   // Aridade 2 garantida por relation_from_expression acima.
   const Expression lhs = simplify(substitute(ast_arg_at(relation, 0), bindings));
@@ -765,23 +764,17 @@ RelationWitness verify_relation(const Expression& relation,
       }
       return witness;
     }
-    refuse(witness, RelationWitnessRefusal::WithinMachineTolerance);
-    return witness;
+    return refused_witness(RelationWitnessRefusal::WithinMachineTolerance);
   }
 
   // CAMADA 3 — AUSÊNCIA nomeada: nem ℚ nem double cobriram os lados.
-  refuse(witness, RelationWitnessRefusal::OrderingNotDecidable);
-  return witness;
+  return refused_witness(RelationWitnessRefusal::OrderingNotDecidable);
 }
 
 RelationWitness verify_constraint(const InequalityConstraint& constraint,
                                   const std::vector<Replacement>& bindings) {
   const auto node = constraint_to_expression(constraint);
-  if (!node) {
-    RelationWitness witness;
-    refuse(witness, RelationWitnessRefusal::RelationExpected);
-    return witness;
-  }
+  if (!node) return refused_witness(RelationWitnessRefusal::RelationExpected);
   return verify_relation(*node, bindings);
 }
 
@@ -798,13 +791,13 @@ struct TermSignInfo {
   bool strict = false;
 };
 
-bool even_positive_exponent(const Expression& exponent, long long* out) {
+std::optional<long long> even_positive_exponent(const Expression& exponent) {
   const auto value = exponent.try_rational();
-  if (!value || !value->is_integer() || !value->numerator().fits_long_long()) return false;
+  if (!value || !value->is_integer() || !value->numerator().fits_long_long())
+    return std::nullopt;
   const long long n = value->numerator().to_long_long();
-  if (n <= 0 || n % 2 != 0) return false;
-  if (out) *out = n;
-  return true;
+  if (n <= 0 || n % 2 != 0) return std::nullopt;
+  return n;
 }
 
 TermSignInfo term_sign_info(const Expression& term, bool want_positive,
@@ -820,7 +813,7 @@ TermSignInfo term_sign_info(const Expression& term, bool want_positive,
            prove(base, Property::NonZero, assumptions) == TruthValue::True;
   };
   if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
-    if (even_positive_exponent(ast_arg_at(term, 1), nullptr)) {
+    if (even_positive_exponent(ast_arg_at(term, 1))) {
       // Potência par é >= 0: não-estrita só na direção positiva.
       info.nonstrict = want_positive;
       info.strict = want_positive && even_power_sign(ast_arg_at(term, 0), 1);
@@ -840,7 +833,7 @@ TermSignInfo term_sign_info(const Expression& term, bool want_positive,
     }
     if (rest.size() == 1u && rest.front().type() == identity_of(AlgebraicNodeType::Pow) &&
         ast_arg_count(rest.front()) == 2 &&
-        even_positive_exponent(ast_arg_at(rest.front(), 1), nullptr)) {
+        even_positive_exponent(ast_arg_at(rest.front(), 1))) {
       info.nonstrict = (want_positive ? !coeff.is_negative() : coeff.sign() <= 0);
       info.strict = even_power_sign(ast_arg_at(rest.front(), 0), coeff.sign());
       return info;
@@ -961,17 +954,25 @@ std::optional<double> interval_rat_to_double(const Rational& value) {
          static_cast<double>(value.denominator().to_long_long());
 }
 
+// Resultado por valor: fronteiras coletadas ou motivo nomeado de recusa.
+// (Sem out-parameters: no caminho de falha nada é publicado — o chamador
+// recebe só o que a função conseguiu provar, nunca estado parcial.)
+struct IntervalCriticalsResult {
+  std::vector<IntervalBoundary> boundaries;
+  FailureDetail refusal = FailureDetail::None;
+  bool ok() const { return refusal == FailureDetail::None; }
+};
+
 // Zeros reais de um polinômio univariado via solve() (completo, com rootness
 // por substituição); irracionais ganham certificado de localização por
-// isolamento Sturm. Devolve false com motivo nomeado em *refusal.
-bool interval_collect_criticals(const Expression& poly, const Expression& variable,
-                                std::vector<IntervalBoundary>* out, FailureDetail* refusal) {
+// isolamento Sturm. Devolve as fronteiras ordenadas ou o motivo nomeado.
+IntervalCriticalsResult interval_collect_criticals(const Expression& poly,
+                                                   const Expression& variable) {
   SolutionSet roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                             Assumptions(), SolveOptions());
   if (roots.failure != FailureKind::None ||
       (!roots.proven_empty() && roots.status != SolveStatus::Complete)) {
-    *refusal = FailureDetail::IntervalLayerCriticalPointsIncomplete;
-    return false;
+    return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerCriticalPointsIncomplete};
   }
   std::vector<Rational> rational_roots;
   std::vector<Expression> irrational_roots;
@@ -998,15 +999,13 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         }
         if (const auto rational = value.try_rational()) {
           if (!interval_root_verified(poly, value, variable)) {
-            *refusal = FailureDetail::IntervalLayerCriticalRootNotVerified;
-            return false;
+            return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerCriticalRootNotVerified};
           }
           rational_roots.push_back(*rational);
           continue;
         }
         if (!interval_root_verified(poly, value, variable)) {
-          *refusal = FailureDetail::IntervalLayerCriticalRootNotVerified;
-          return false;
+          return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerCriticalRootNotVerified};
         }
         bool duplicate = false;
         for (const Expression& prior : irrational_roots)
@@ -1015,27 +1014,25 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
       }
     }
   }
+  std::vector<IntervalBoundary> boundaries;
   for (const Rational& root : rational_roots)
-    out->push_back(IntervalBoundary{root, root, interval_rat_to_expr(root)});
+    boundaries.push_back(IntervalBoundary{root, root, interval_rat_to_expr(root)});
   if (!irrational_roots.empty()) {
     const RootIsolationResult iso = isolate_real_roots(poly, variable);
     if (!iso.ok() || !iso.complete) {
-      *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
-      return false;
+      return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerIsolationIncomplete};
     }
     std::vector<const IsolatedRealRoot*> open_leaves;
     for (const IsolatedRealRoot& leaf : iso.roots)
       if (!leaf.point_exact) open_leaves.push_back(&leaf);
     if (open_leaves.size() != irrational_roots.size()) {
-      *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
-      return false;
+      return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerIsolationIncomplete};
     }
     std::vector<std::size_t> leaf_user(open_leaves.size(), std::size_t(-1));
     for (const Expression& root : irrational_roots) {
       const Expression approximated = n_evaluate(root);
       if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
-        *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
-        return false;
+        return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerIsolationIncomplete};
       }
       const double probe = approximated.numeric_payload();
       std::size_t found = std::size_t(-1);
@@ -1044,8 +1041,7 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         const auto lo = interval_rat_to_double(open_leaves[j]->interval.lower());
         const auto hi = interval_rat_to_double(open_leaves[j]->interval.upper());
         if (!lo || !hi) {
-          *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
-          return false;
+          return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerIsolationIncomplete};
         }
         if (probe > *lo && probe < *hi) {
           found = j;
@@ -1053,16 +1049,15 @@ bool interval_collect_criticals(const Expression& poly, const Expression& variab
         }
       }
       if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
-        *refusal = FailureDetail::IntervalLayerIsolationIncomplete;
-        return false;
+        return IntervalCriticalsResult{{}, FailureDetail::IntervalLayerIsolationIncomplete};
       }
       leaf_user[found] = 1;
-      out->push_back(IntervalBoundary{open_leaves[found]->interval.lower(),
-                                      open_leaves[found]->interval.upper(), root});
+      boundaries.push_back(IntervalBoundary{open_leaves[found]->interval.lower(),
+                                            open_leaves[found]->interval.upper(), root});
     }
   }
-  interval_sort_dedupe(*out);
-  return true;
+  interval_sort_dedupe(boundaries);
+  return IntervalCriticalsResult{std::move(boundaries), FailureDetail::None};
 }
 
 // Fração única de together(): Pow de expoente negativo inteiro vira
@@ -1156,19 +1151,21 @@ StrictInequalityIntervalDecision decide_strict_inequality_by_intervals(
     return decision;
   }
   std::vector<IntervalBoundary> boundaries;
-  FailureDetail refusal = FailureDetail::None;
-  if (!num_degree.is_zero &&
-      !interval_collect_criticals(split->first, variable, &boundaries, &refusal)) {
-    decision.reason = refusal;
-    return decision;
-  }
-  if (!den_degree.is_zero && den_degree.degree != 0) {
-    std::vector<IntervalBoundary> den_boundaries;
-    if (!interval_collect_criticals(split->second, variable, &den_boundaries, &refusal)) {
-      decision.reason = refusal;
+  if (!num_degree.is_zero) {
+    const IntervalCriticalsResult crit = interval_collect_criticals(split->first, variable);
+    if (!crit.ok()) {
+      decision.reason = crit.refusal;
       return decision;
     }
-    boundaries.insert(boundaries.end(), den_boundaries.begin(), den_boundaries.end());
+    boundaries = crit.boundaries;
+  }
+  if (!den_degree.is_zero && den_degree.degree != 0) {
+    const IntervalCriticalsResult crit = interval_collect_criticals(split->second, variable);
+    if (!crit.ok()) {
+      decision.reason = crit.refusal;
+      return decision;
+    }
+    boundaries.insert(boundaries.end(), crit.boundaries.begin(), crit.boundaries.end());
     interval_sort_dedupe(boundaries);
   }
   for (const IntervalBoundary& boundary : boundaries) decision.critical_points.push_back(boundary.expr);
@@ -1305,8 +1302,8 @@ namespace {
 
 // Lê um argumento afim a*var + b (a,b racionais, a != 0) a partir da forma
 // expandida: Add/Mul de racionais e de a*var, sem potências nem Fn.
-bool trig_affine_coeffs(const Expression& argument, const Expression& variable, Rational* slope,
-                        Rational* intercept) {
+std::optional<std::pair<Rational, Rational>> trig_affine_coeffs(const Expression& argument,
+                                                                const Expression& variable) {
   const Expression expanded = expand(argument);
   Rational a(0);
   Rational b(0);
@@ -1342,21 +1339,20 @@ bool trig_affine_coeffs(const Expression& argument, const Expression& variable, 
     std::vector<Expression> terms;
     canon_flatten(expanded, identity_of(AlgebraicNodeType::Add), terms);
     for (const Expression& term : terms)
-      if (!visit(term)) return false;
+      if (!visit(term)) return std::nullopt;
   } else if (!visit(expanded)) {
-    return false;
+    return std::nullopt;
   }
-  if (a.is_zero()) return false;
-  *slope = a;
-  *intercept = b;
-  return true;
+  if (a.is_zero()) return std::nullopt;
+  return std::pair{a, b};
 }
 
 // sin/cos em múltiplo de pi/2: k = 2*u_pi (inteiro). Valores em {-1,0,1}.
 long long trig_at_quarter(FnKind kind, long long k) {
   const long long r = ((k % 4) + 4) % 4;
   if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
-  return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+  if (kind == FnKind::Cos) return r == 0 ? 1 : (r == 2 ? -1 : 0);
+  return 0;  // inalcan��vel: chamadores pr�-filtram Sin/Cos (bad_term caso contr�rio)
 }
 
 }  // namespace
@@ -1430,13 +1426,13 @@ TrigPiLatticeDecision decide_strict_inequality_by_pi_lattice(const Expression& l
       bad_term = true;
     }
     if (bad_term) break;
-    Rational slope, intercept;
-    if (!trig_affine_coeffs(ast_arg_at(trig_factor, 0), variable, &slope, &intercept)) {
+    const auto affine = trig_affine_coeffs(ast_arg_at(trig_factor, 0), variable);
+    if (!affine) {
       decision.reason = FailureDetail::TrigLatticeArgumentNotAffine;
       return decision;
     }
     saw_trig = true;
-    trig_terms.push_back(TrigTerm{trig_factor.fn_kind(), slope, intercept, coeff});
+    trig_terms.push_back(TrigTerm{trig_factor.fn_kind(), affine->first, affine->second, coeff});
   }
   if (bad_term) {
     decision.reason = FailureDetail::TrigLatticeTermNotSupported;
@@ -1656,7 +1652,8 @@ TrigPiLatticePolyDecision decide_strict_inequality_by_pi_lattice_poly(
   auto at_quarter = [](FnKind kind, long long kk) -> long long {
     const long long r = ((kk % 4) + 4) % 4;
     if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
-    return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+    if (kind == FnKind::Cos) return r == 0 ? 1 : (r == 2 ? -1 : 0);
+    return 0;  // inalcan��vel: chamadores pr�-filtram Sin/Cos (bad_term caso contr�rio)
   };
   bool all_decided = true;
   for (long long k = 0; k < 4; ++k) {
@@ -1814,7 +1811,8 @@ TrigPiLatticeMixedDecision decide_strict_inequality_by_pi_lattice_poly_mixed(
   auto at_quarter = [](FnKind kind, long long kk) -> long long {
     const long long r = ((kk % 4) + 4) % 4;
     if (kind == FnKind::Sin) return r == 1 ? 1 : (r == 3 ? -1 : 0);
-    return r == 0 ? 1 : (r == 2 ? -1 : 0);  // Cos
+    if (kind == FnKind::Cos) return r == 0 ? 1 : (r == 2 ? -1 : 0);
+    return 0;  // inalcan��vel: chamadores pr�-filtram Sin/Cos (bad_term caso contr�rio)
   };
   const std::size_t distinct = decision.distinct_arguments.size();
   std::size_t combinations = 1;

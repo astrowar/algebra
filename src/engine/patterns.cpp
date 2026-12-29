@@ -286,19 +286,22 @@ Identifier head_identifier(const Expression& term) {
 }
 
 /**
- * @details Registra uma ligação somente se for consistente com as já coletadas.
- * @param bindings Ligações acumuladas, atualizadas.
+ * @details Devolve as ligações com uma nova ligação somente se for consistente com as já coletadas.
+ * @param bindings Ligações acumuladas (não mutadas).
  * @param name Nome da ligação.
  * @param value Expressão a ligar.
- * @return true quando o nome está vazio ou a nova ligação é consistente; repetição do mesmo nome exige igualdade estrutural.
+ * @return Ligações acrescidas (ou inalteradas, para nome vazio ou repetição igual) quando a ligação é consistente; nullopt quando uma repetição do mesmo nome é estruturalmente desigual.
  */
-bool bind_consistent(Bindings& bindings, const Identifier& name, const Expression& value,
-                     MatchMode mode) {
-  if (name.empty()) return true;
+std::optional<Bindings> bind_consistent(const Bindings& bindings, const Identifier& name,
+                                        const Expression& value, MatchMode mode) {
+  if (name.empty()) return bindings;
   for (const auto& entry : bindings)
-    if (entry.first == name) return bindings_equal(mode, entry.second, value);
-  bindings.emplace_back(name, value);
-  return true;
+    if (entry.first == name)
+      return bindings_equal(mode, entry.second, value) ? std::optional<Bindings>(bindings)
+                                                       : std::nullopt;
+  Bindings next = bindings;
+  next.emplace_back(name, value);
+  return next;
 }
 
 /**
@@ -394,8 +397,10 @@ MatchStatus match_optional(const Expression& expression, const Pattern& pattern,
   if (pattern.fallback.is_null()) return MatchStatus::Match;
   const Identifier target = effective_name(inner);
   if (target.empty()) return MatchStatus::Match;
-  return bind_consistent(bindings, target, pattern.fallback, search.mode) ? MatchStatus::Match
-                                                                           : MatchStatus::NoMatch;
+  auto bound = bind_consistent(bindings, target, pattern.fallback, search.mode);
+  if (!bound) return MatchStatus::NoMatch;
+  bindings = std::move(*bound);
+  return MatchStatus::Match;
 }
 
 /**
@@ -463,7 +468,12 @@ MatchStatus match_sequence_part(const std::vector<Expression>& args, std::size_t
     if (ok && !pattern.name.empty()) {
       std::vector<Expression> consumed(args.begin() + static_cast<std::ptrdiff_t>(ai),
                                        args.begin() + static_cast<std::ptrdiff_t>(ai + count));
-      ok = bind_consistent(trial, pattern.name, list(consumed), search.mode);
+      auto bound = bind_consistent(trial, pattern.name, list(consumed), search.mode);
+      if (bound) {
+        trial = std::move(*bound);
+      } else {
+        ok = false;
+      }
     }
     if (ok) {
       const MatchStatus rest =
@@ -537,9 +547,12 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
                         ? MatchStatus::Match
                         : match_arguments(expression.args(), pattern.parts, bindings, search))
                  : MatchStatus::NoMatch;
-    case PatternKind::Variable:
-      return bind_consistent(bindings, pattern.name, expression, search.mode) ? MatchStatus::Match
-                                                                               : MatchStatus::NoMatch;
+    case PatternKind::Variable: {
+      auto bound = bind_consistent(bindings, pattern.name, expression, search.mode);
+      if (!bound) return MatchStatus::NoMatch;
+      bindings = std::move(*bound);
+      return MatchStatus::Match;
+    }
     case PatternKind::Conditional: {
       if (pattern.parts.empty()) return MatchStatus::NoMatch;
       const MatchStatus inner = match_node(expression, pattern.parts[0], bindings, search);
@@ -579,8 +592,10 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
       if (pattern.parts.empty()) return MatchStatus::NoMatch;
       const MatchStatus inner = match_node(expression, pattern.parts[0], bindings, search);
       if (inner != MatchStatus::Match) return inner;
-      return bind_consistent(bindings, pattern.name, expression, search.mode) ? MatchStatus::Match
-                                                                               : MatchStatus::NoMatch;
+      auto bound = bind_consistent(bindings, pattern.name, expression, search.mode);
+      if (!bound) return MatchStatus::NoMatch;
+      bindings = std::move(*bound);
+      return MatchStatus::Match;
     }
     case PatternKind::Except: {
       if (pattern.parts.empty()) return MatchStatus::NoMatch;
@@ -608,22 +623,26 @@ MatchStatus match_node(const Expression& expression, const Pattern& pattern, Bin
 // operador (Add em Add, Mul em Mul); operadores distintos nunca sao splicados.
 // A aridade e comparada DEPOIS do achatamento (fail-closed): qualquer excesso
 // em qualquer lado e NoMatch, nunca casamento parcial.
-void flatten_subject_args(const Expression& expr, NodeIdentity op_type,
-                          std::vector<Expression>& out) {
+std::vector<Expression> flatten_subject_args(const Expression& expr, NodeIdentity op_type) {
+  std::vector<Expression> out;
   for (const Expression& arg : expr.args()) {
-    if (!arg.is_null() && arg.type() == op_type)
-      flatten_subject_args(arg, op_type, out);
-    else
+    if (!arg.is_null() && arg.type() == op_type) {
+      for (auto& nested : flatten_subject_args(arg, op_type)) out.push_back(std::move(nested));
+    } else {
       out.push_back(arg);
+    }
   }
+  return out;
 }
-void flatten_pattern_parts(const Pattern& part, std::string_view head,
-                           std::vector<Pattern>& out) {
+std::vector<Pattern> flatten_pattern_parts(const Pattern& part, std::string_view head) {
   if (part.kind == PatternKind::Headed && !part.name.empty() && part.name.text() == head) {
-    for (const Pattern& sub : part.parts) flatten_pattern_parts(sub, head, out);
-    return;
+    std::vector<Pattern> out;
+    for (const Pattern& sub : part.parts) {
+      for (auto& nested : flatten_pattern_parts(sub, head)) out.push_back(std::move(nested));
+    }
+    return out;
   }
-  out.push_back(part);
+  return {part};
 }
 
 // [L-FLAT] Casamento AC: backtracking de multiconjunto. Cada parte do padrão
@@ -663,32 +682,37 @@ MatchStatus match_flat_parts(const std::vector<Expression>& args, const std::vec
 // gate. Subpatterns under the flat root are matched by match_node, so
 // nested headed add/mul stays positional (pinned boundary) while
 // repeated-binding equality (via MatchSearch::mode) and the node-visit
-// budget apply uniformly. `bindings` is only meaningful when the returned
-// status is Match; callers discard it otherwise.
-MatchStatus match_impl(const Expression& expression, const Pattern& pattern, Bindings& bindings,
-                       MatchMode mode, std::size_t budget = kDefaultMatchBudget) {
+// budget apply uniformly. The bindings are returned by value only on a
+// Match; callers treat NoMatch and ResourceLimit alike (nullopt), so the
+// internal distinction is preserved inside this function only.
+std::optional<Bindings> match_impl(const Expression& expression, const Pattern& pattern,
+                                   MatchMode mode, std::size_t budget = kDefaultMatchBudget) {
   MatchSearch search{mode, budget, 0};
   if (mode == MatchMode::ACAtom) {
-    if (expression.is_null() || pattern.kind != PatternKind::Headed) return MatchStatus::NoMatch;
+    if (expression.is_null() || pattern.kind != PatternKind::Headed) return std::nullopt;
     const bool is_add = expression.type() == identity_of(AlgebraicNodeType::Add);
     const bool is_mul = expression.type() == identity_of(AlgebraicNodeType::Mul);
     const std::string_view head = pattern.name.text();
-    if (!((is_add && head == "add") || (is_mul && head == "mul"))) return MatchStatus::NoMatch;
+    if (!((is_add && head == "add") || (is_mul && head == "mul"))) return std::nullopt;
     const NodeIdentity op_type = is_add ? identity_of(AlgebraicNodeType::Add)
                                         : identity_of(AlgebraicNodeType::Mul);
-    std::vector<Expression> flat_args;
-    flatten_subject_args(expression, op_type, flat_args);
+    const std::vector<Expression> flat_args = flatten_subject_args(expression, op_type);
     std::vector<Pattern> flat_parts;
-    for (const Pattern& part : pattern.parts) flatten_pattern_parts(part, head, flat_parts);
-    if (flat_args.size() != flat_parts.size()) return MatchStatus::NoMatch;
+    for (const Pattern& part : pattern.parts) {
+      for (auto& nested : flatten_pattern_parts(part, head)) flat_parts.push_back(std::move(nested));
+    }
+    if (flat_args.size() != flat_parts.size()) return std::nullopt;
     Bindings flat_bindings;
     const MatchStatus status =
         match_flat_parts(flat_args, std::vector<bool>(flat_args.size(), false), flat_parts, 0,
                          flat_bindings, search);
-    if (status == MatchStatus::Match) bindings = std::move(flat_bindings);
-    return status;
+    if (status != MatchStatus::Match) return std::nullopt;
+    return flat_bindings;
   }
-  return match_node(expression, pattern, bindings, search);
+  Bindings bindings;
+  return match_node(expression, pattern, bindings, search) == MatchStatus::Match
+             ? std::optional<Bindings>(std::move(bindings))
+             : std::nullopt;
 }
 
 // [L-FLAT] Fallback discipline shared by `match_with_bindings` (hence the
@@ -698,18 +722,13 @@ MatchStatus match_impl(const Expression& expression, const Pattern& pattern, Bin
 // the flat mode is never consulted. A miss here includes ResourceLimit,
 // exactly as `first_rewrite` already treated a `match_with_bindings` miss
 // (unmatched) before trying `match_flat`; the flat attempt gets its own
-// fresh budget. `bindings` is only meaningful on a `true` return; the flat
-// attempt binds into a scratch vector so a failed structural attempt
-// cannot pollute the flat bindings.
-bool match_with_flat_fallback(const Expression& expression, const Pattern& pattern,
-                              Bindings& bindings) {
-  if (match_impl(expression, pattern, bindings, MatchMode::Structural) == MatchStatus::Match)
-    return true;
-  Bindings flat_bindings;
-  if (match_impl(expression, pattern, flat_bindings, MatchMode::ACAtom) != MatchStatus::Match)
-    return false;
-  bindings = std::move(flat_bindings);
-  return true;
+// fresh budget. The result is
+// nullopt on any miss (including ResourceLimit); the flat attempt is a
+// separate call, so a failed structural attempt cannot pollute its bindings.
+std::optional<Bindings> match_with_flat_fallback(const Expression& expression,
+                                                 const Pattern& pattern) {
+  if (auto structural = match_impl(expression, pattern, MatchMode::Structural)) return structural;
+  return match_impl(expression, pattern, MatchMode::ACAtom);
 }
 
 }  // namespace
@@ -748,14 +767,14 @@ MatchResult MatchResult::made_from(std::vector<std::pair<Identifier, Expression>
 }
 
 MatchResult match_with_bindings(const Expression& expression, const Pattern& pattern) {
-  Bindings bindings;
   // Structural first over the unified match_impl; ACAtom (match_flat mode)
   // only on a structural miss (see match_with_flat_fallback). NoMatch and
   // ResourceLimit both surface as unmatched() in this phase; internally
-  // match_impl distinguishes them (budget exhaustion is not a proved
-  // non-match), preserving the previous external behaviour.
-  if (!match_with_flat_fallback(expression, pattern, bindings)) return MatchResult::unmatched();
-  return MatchResult::made_from(std::move(bindings));
+  // the recursive matchers distinguish them (budget exhaustion is not a
+  // proved non-match), preserving the previous external behaviour.
+  auto bindings = match_with_flat_fallback(expression, pattern);
+  if (!bindings) return MatchResult::unmatched();
+  return MatchResult::made_from(std::move(*bindings));
 }
 
 bool match(const Expression& expression, const Pattern& pattern) {
@@ -763,35 +782,36 @@ bool match(const Expression& expression, const Pattern& pattern) {
 }
 
 std::optional<MatchResult> match_flat(const Expression& expression, const Pattern& pattern) {
-  Bindings bindings;
   // ACAtom adapter over the unified match_impl. NoMatch and ResourceLimit
   // both surface as nullopt in this phase (previous external behaviour);
-  // match_impl returns ResourceLimit internally when the node-visit
-  // budget is exhausted instead of exhausting the permutation search.
-  if (match_impl(expression, pattern, bindings, MatchMode::ACAtom) != MatchStatus::Match)
-    return std::nullopt;
-  return MatchResult::made_from(std::move(bindings));
+  // the recursive matchers return ResourceLimit internally when the
+  // node-visit budget is exhausted instead of exhausting the permutation
+  // search.
+  auto bindings = match_impl(expression, pattern, MatchMode::ACAtom);
+  if (!bindings) return std::nullopt;
+  return MatchResult::made_from(std::move(*bindings));
 }
 
 namespace {
-void replace_list_walk(const Expression& expression, const Pattern& pattern,
-                       std::vector<MatchResult>& out) {
-  if (expression.is_null()) return;
+std::vector<MatchResult> replace_list_walk(const Expression& expression, const Pattern& pattern) {
+  std::vector<MatchResult> out;
+  if (expression.is_null()) return out;
   // Structural first, flat fallback only on a structural miss — the same
   // discipline as match_with_bindings (see match_with_flat_fallback), with
   // a fresh budget per node, so a ResourceLimit at one node does not
   // suppress matches at other nodes (and is surfaced as no match, as before).
-  Bindings bindings;
-  if (match_with_flat_fallback(expression, pattern, bindings))
-    out.push_back(MatchResult::made_from(std::move(bindings)));
-  for (const Expression& child : expression.args()) replace_list_walk(child, pattern, out);
+  if (auto bindings = match_with_flat_fallback(expression, pattern))
+    out.push_back(MatchResult::made_from(std::move(*bindings)));
+  for (const Expression& child : expression.args()) {
+    std::vector<MatchResult> child_results = replace_list_walk(child, pattern);
+    for (auto& result : child_results) out.push_back(std::move(result));
+  }
+  return out;
 }
 }  // namespace
 
 std::vector<MatchResult> replace_list(const Expression& expression, const Pattern& pattern) {
-  std::vector<MatchResult> out;
-  replace_list_walk(expression, pattern, out);
-  return out;
+  return replace_list_walk(expression, pattern);
 }
 
 // Variante consultiva: mesma semântica de match, com os predicados do padrão avaliados.

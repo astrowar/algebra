@@ -131,7 +131,9 @@ Expression canonical_base(const Expression& base) {
 struct BranchCtx {
   Expression var;
   Expression point;
-  std::vector<std::pair<Expression, bool>> positive{};   // memo: base -> b(ponto) > 0?
+  // Memo puro (cache de leitura de eval_at): mutable para que o contexto possa ser
+  // passado por const& — não é resultado nem parâmetro de saída.
+  mutable std::vector<std::pair<Expression, bool>> positive{};   // memo: base -> b(ponto) > 0?
 };
 
 /**
@@ -147,7 +149,7 @@ BranchCtx make_branch_ctx(const Expression& var, const Expression& point) {
  * @return True quando a condição descrita é satisfeita; False caso contrário.
  * @note Valor não-racional, zero, negativo ou indeterminado ⇒ falso (recusa conservadora por padrão).
  */
-bool base_positive_at(const Expression& base, BranchCtx& ctx) {
+bool base_positive_at(const Expression& base, const BranchCtx& ctx) {
   for (const auto& entry : ctx.positive)
     if (entry.first == base) return entry.second;
   const auto value = calc_detail::eval_at(base, ctx.var, ctx.point).try_rational();
@@ -166,7 +168,7 @@ bool base_positive_at(const Expression& base, BranchCtx& ctx) {
  * ATÔMICA resultante for estritamente positiva no ponto: (b^q)^p = b^{qp} falha para b<0.
  * Medido: sqrt((x−2)²) verdadeiro é 2−x; sem essa guarda o coletor publicava 2+x (S1 da QA).
  */
-std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, BranchCtx& ctx) {
+std::vector<PowerPair> power_pairs(const Expression& factor, bool fractional, const BranchCtx& ctx) {
   const auto opaque = std::vector<PowerPair>{PowerPair{canonical_base(factor), Rational{1}}};
   if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
     return opaque;
@@ -278,14 +280,21 @@ bool collect_window_ok(const Expression& expr) {
   return true;
 }
 
+// Monômio decomposto: coeficiente racional acumulado + pares (base, expoente).
+struct MonomialParts {
+  Rational coeff;
+  std::vector<PowerPair> powers;
+};
+
 /**
  * @details Um termo-produto vira monômio: Racionais acumulam no coeficiente, o restante entra como pares.
- * @return True quando a condição descrita é satisfeita; False caso contrário.
- * @note Falso quando o teto de pares é atingido (patologia: quem chama devolve a entrada sem coleção).
+ * @return Monômio decomposto; std::nullopt quando o teto de pares é atingido
+ *   (patologia: quem chama devolve a entrada sem coleção).
  */
-bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>& powers,
-                 std::size_t pair_budget, BranchCtx& ctx) {
-  coeff = Rational{1};
+std::optional<MonomialParts> monomial_of(const Expression& term, std::size_t pair_budget,
+                                         const BranchCtx& ctx) {
+  Rational coeff = Rational{1};
+  std::vector<PowerPair> powers;
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   if (factors.empty()) factors.push_back(term);
@@ -295,9 +304,9 @@ bool monomial_of(const Expression& term, Rational& coeff, std::vector<PowerPair>
       continue;
     }
     for (const PowerPair& pair : power_pairs(factor, false, ctx)) powers.push_back(pair);
-    if (powers.size() > pair_budget) return false;
+    if (powers.size() > pair_budget) return std::nullopt;
   }
-  return true;
+  return MonomialParts{coeff, std::move(powers)};
 }
 
 /**
@@ -342,18 +351,17 @@ Expression collect_add_powers(const Expression& expr, BranchCtx ctx) {
   std::vector<Rational> coeffs;
   std::vector<std::vector<PowerPair>> shapes;
   for (const Expression& term : terms) {
-    Rational coeff;
-    std::vector<PowerPair> powers;
-    if (!monomial_of(term, coeff, powers, kPairBudget, ctx)) return expr;
+    const auto monomial = monomial_of(term, kPairBudget, ctx);
+    if (!monomial) return expr;
     bool merged = false;
     for (std::size_t i = 0; i < shapes.size() && !merged; ++i)
-      if (shapes[i] == powers) {
-        coeffs[i] = canon_rat_add(coeffs[i], coeff);
+      if (shapes[i] == monomial->powers) {
+        coeffs[i] = canon_rat_add(coeffs[i], monomial->coeff);
         merged = true;
       }
     if (!merged) {
-      coeffs.push_back(coeff);
-      shapes.push_back(powers);
+      coeffs.push_back(monomial->coeff);
+      shapes.push_back(monomial->powers);
     }
   }
   std::vector<Expression> rebuilt;
@@ -393,32 +401,31 @@ bool series_coefficient_fn_ok(const Expression& value, bool allow_fn_at_point = 
 }
 
 /**
- * @details Acrescenta um termo da série dividido pelo fatorial, omitindo coeficientes zero e preservando coeficientes exatos não-racionais.
- * @param terms termos acumulados.
+ * @details Termo da série dividido pelo fatorial, omitindo coeficientes zero e preservando coeficientes exatos não-racionais.
  * @param value valor avaliado da derivada.
  * @param shifted variável deslocada pelo ponto de expansão.
  * @param k índice do termo.
  * @param factorial fatorial correspondente.
- * @return False somente quando a divisão exata pelo fatorial falha.
+ * @return Três desfechos (MaybeResult): termo a acrescentar, std::nullopt quando o
+ *   coeficiente é zero (omitido da árvore) ou Error quando a divisão exata pelo
+ *   fatorial falha — o chamador devolve std::nullopt da série nesse caso.
  */
-bool push_series_term(std::vector<Expression>& terms, const Expression& value,
-                      const Expression& shifted, long long k, const Rational& factorial) {
+MaybeResult<Expression> push_series_term(const Expression& value, const Expression& shifted,
+                                         long long k, const Rational& factorial) {
   const Expression power = k == 1 ? shifted : make_pow(shifted, number(k));
   if (const auto rational_value = value.try_rational()) {
-    if (rational_value->is_zero()) return true;            // coeficiente zero: omitido da árvore
+    if (rational_value->is_zero()) return std::nullopt;    // coeficiente zero: omitido da árvore
     const auto coeff = canon_rat_div(*rational_value, factorial);
-    if (!coeff) return false;
-    terms.push_back(scale_by(canon_rat_expr(*coeff), power));
-    return true;
+    if (!coeff) return Error{FailureKind::NotSupported, FailureDetail::None};
+    return scale_by(canon_rat_expr(*coeff), power);
   }
   // [TRG-03d] coeficiente constante não-racional exato (ex.: e¹=e): termo = value·(1/k!)·potência —
   // estrutura preservada EXATA, nada aproximado; k=0 dispensa o inverso fatorial.
   const auto inverse = canon_rat_div(Rational{1}, factorial);
-  if (!inverse) return false;
+  if (!inverse) return Error{FailureKind::NotSupported, FailureDetail::None};
   const Expression coeff =
       k == 0 ? value : calc_detail::fold_exact(make_mul({value, canon_rat_expr(*inverse)}));
-  terms.push_back(scale_by(coeff, power));
-  return true;
+  return scale_by(coeff, power);
 }
 
 /**
@@ -488,7 +495,9 @@ std::optional<std::vector<Expression>> derivative_rational_terms(const Expressio
     if (carries_duplicate_invalid_fn_log(derived, x, x0)) return std::nullopt;
     const Expression value = calc_detail::eval_at(derived, x, x0);
     if (!series_coefficient_fn_ok(value, allow_fn_at_point)) return std::nullopt;   // não-exato/indeterminado: ausência
-    if (!push_series_term(terms, value, shifted, k, factorial)) return std::nullopt;
+    const auto term = push_series_term(value, shifted, k, factorial);
+    if (!ok(term)) return std::nullopt;
+    if (const auto pushed = std::get<std::optional<Expression>>(term)) terms.push_back(*pushed);
     factorial = canon_rat_mul(factorial, Rational{k + 1});
     derived = differentiate(derived, x);
     if (derived.is_null()) return std::nullopt;              // derivação indisponível: ausência
@@ -1108,15 +1117,21 @@ enum class ScaleRead { Plain, Structural, NonStructural };
 // 2048 e tudo ACIMA sai por reject_overflow nomeado em vez de travar (QA mediu c=1e6 > 30 s).
 constexpr long long kMaxScaleCap = 2048;
 
+// Leitura de escala: `scale` só é válida quando kind == ScaleRead::Structural.
+struct ScaleReadResult {
+  ScaleRead kind;
+  Rational scale;
+};
+
 /**
  * @details Lê um expoente da forma c·index, classificando-o como escala estrutural inteira dentro do teto ±2048.
  * @param expo expoente candidato.
  * @param index símbolo do somatório.
- * @param scale escala inteira lida, quando estrutural.
- * @return Structural, Plain ou NonStructural conforme a forma do expoente.
+ * @return Structural, Plain ou NonStructural conforme a forma do expoente (com a escala lida
+ *   quando Structural).
  */
-ScaleRead read_scaled_mul_exponent(const Expression& expo, const Expression& index, Rational& scale) {
-  if (expo.type() != identity_of(AlgebraicNodeType::Mul)) return ScaleRead::Plain;
+ScaleReadResult read_scaled_mul_exponent(const Expression& expo, const Expression& index) {
+  if (expo.type() != identity_of(AlgebraicNodeType::Mul)) return ScaleReadResult{ScaleRead::Plain, Rational{1}};
   std::vector<Expression> parts;
   canon_flatten(expo, identity_of(AlgebraicNodeType::Mul), parts);
   Rational mult(1);
@@ -1124,7 +1139,7 @@ ScaleRead read_scaled_mul_exponent(const Expression& expo, const Expression& ind
   bool symbolic_coeff = false;
   for (const Expression& part : parts) {
     if (expr_equal(part, index)) {
-      if (index_seen) return ScaleRead::Plain;   // k·k e afins: não é escala, segue intacto
+      if (index_seen) return ScaleReadResult{ScaleRead::Plain, Rational{1}};   // k·k e afins: não é escala, segue intacto
       index_seen = true;
       continue;
     }
@@ -1132,18 +1147,17 @@ ScaleRead read_scaled_mul_exponent(const Expression& expo, const Expression& ind
     if (!lit) symbolic_coeff = true;             // c simbólico: ausência nomeada
     else mult = canon_rat_mul(mult, *lit);
   }
-  if (!index_seen) return ScaleRead::Plain;
-  if (symbolic_coeff) return ScaleRead::NonStructural;
-  if (mult.is_one()) return ScaleRead::Plain;
-  if (!mult.is_integer()) return ScaleRead::NonStructural;
+  if (!index_seen) return ScaleReadResult{ScaleRead::Plain, Rational{1}};
+  if (symbolic_coeff) return ScaleReadResult{ScaleRead::NonStructural, Rational{1}};
+  if (mult.is_one()) return ScaleReadResult{ScaleRead::Plain, Rational{1}};
+  if (!mult.is_integer()) return ScaleReadResult{ScaleRead::NonStructural, Rational{1}};
   // Borde LLONG_MIN [S2]: a comparação ocorre em Q EXATO ANTES de qualquer conversão —
   // LLONG_MIN cabe em fits_long_long, mas -(-2^63) dá UB em rational_power (count negativo)
   // e o ciclo nunca termina. Fora do teto ⇒ trap nomeado, jamais publicação parcial ou trava.
   const Rational bound(kMaxScaleCap);
   if (mult < canon_rat_neg(bound) || bound < mult)
     reject_overflow("series_sum: escala do expoente acima do teto local ±2048");
-  scale = mult;
-  return ScaleRead::Structural;
+  return ScaleReadResult{ScaleRead::Structural, mult};
 }
 
 /**
@@ -1174,20 +1188,20 @@ std::optional<GeometricReading> read_geometric(const Expression& folded_term,
     }
     const bool is_pow = factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2;
     const bool is_power_of_index = is_pow && expr_equal(ast_arg_at(factor, 1), index);
-    Rational scale(1);
+    ScaleReadResult scaled{ScaleRead::Plain, Rational{1}};
     bool scaled_hit = false;
     if (is_pow && !is_power_of_index && mentions(ast_arg_at(factor, 1), index)) {
-      const ScaleRead scaled = read_scaled_mul_exponent(ast_arg_at(factor, 1), index, scale);
-      if (scaled == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
+      scaled = read_scaled_mul_exponent(ast_arg_at(factor, 1), index);
+      if (scaled.kind == ScaleRead::NonStructural) {   // c·index, c não-inteiro: ausência nomeada
         reading.scale_unproven = true;
         return reading;
       }
-      scaled_hit = scaled == ScaleRead::Structural;
+      scaled_hit = scaled.kind == ScaleRead::Structural;
     }
     if (is_power_of_index || scaled_hit) {
       if (ratio_seen || mentions(ast_arg_at(factor, 0), index)) return std::nullopt;
       reading.ratio = ast_arg_at(factor, 0);
-      if (scaled_hit) reading.scale = scale.numerator().to_long_long();
+      if (scaled_hit) reading.scale = scaled.scale.numerator().to_long_long();
       ratio_seen = true;
       continue;
     }
@@ -1419,23 +1433,30 @@ struct SplitAccumulator {
 // machinery de prova que não existe aqui; classe vedada de "resposta plausível sem prova").
 enum class PartFate { Published, Unproven, Blocked };
 
+// Resultado de absorver uma parte: destino + acumulador ATUALIZADO (retornado por valor).
+struct AbsorbResult {
+  PartFate fate;
+  SplitAccumulator accumulator;
+};
+
 /**
  * @details Absorve uma parte de soma dividida no acumulador, somando racionais exatos e coletando partes simbólicas com condições mescladas.
  * @param part resultado de uma parte.
- * @param acc acumulador do split.
- * @return Published, Unproven ou Blocked quando a parte é divergente.
+ * @param acc acumulador do split (consumido por valor; o atualizado volta no resultado).
+ * @return Published, Unproven ou Blocked quando a parte é divergente, com o acumulador atualizado.
  */
-PartFate absorb_part(const SeriesSumOutcome& part, SplitAccumulator& acc) {
-  if (part.status == SeriesSumStatus::RefusedDivergent) return PartFate::Blocked;
-  if (part.value.is_null()) return PartFate::Unproven;
+AbsorbResult absorb_part(const SeriesSumOutcome& part, SplitAccumulator acc) {
+  if (part.status == SeriesSumStatus::RefusedDivergent)
+    return AbsorbResult{PartFate::Blocked, std::move(acc)};
+  if (part.value.is_null()) return AbsorbResult{PartFate::Unproven, std::move(acc)};
   if (const auto rational_part = part.value.try_rational()) {
     acc.total = canon_rat_add(acc.total, *rational_part);
-    return PartFate::Published;
+    return AbsorbResult{PartFate::Published, std::move(acc)};
   }
   acc.symbolic = true;
   acc.parts.push_back(part.value);
   acc.merged = merge_condition(std::move(acc.merged), part.conditions);
-  return PartFate::Published;
+  return AbsorbResult{PartFate::Published, std::move(acc)};
 }
 
 /**
@@ -1477,7 +1498,9 @@ std::optional<SeriesSumOutcome> geometric_add_split(const Expression& folded, co
     // Parte fora-da-família (ex.: 0⁰ em base inferior ≤0) contamina o todo com o MESMO motivo
     // nomeado do caminho de termo único — consistência de canal entre os dois caminhos.
     if (part.status == SeriesSumStatus::RefusedOutOfFamily) return part;
-    switch (absorb_part(part, acc)) {
+    const AbsorbResult absorbed = absorb_part(part, std::move(acc));
+    acc = std::move(absorbed.accumulator);
+    switch (absorbed.fate) {
       case PartFate::Blocked:
         return named_refusal(SeriesSumStatus::RefusedDivergent, FailureKind::NotSupported);
       case PartFate::Unproven:

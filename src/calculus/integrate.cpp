@@ -297,7 +297,11 @@ std::optional<Expression> row_reciprocal_split(const Expression& e, const Expres
                                               const calc_integ::IntegrationTrail& trail, const IntegRun& options);
 /* [SYM-BOUND] Forward declarations da classe FTC-formal de borda (XDO-03): definidas mais abaixo
  * no MESMO namespace anônimo; a face definida única passou a consultá-las para bordas CONSTANTES. */
-bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget);
+struct PoleCollisionCheck {
+  bool hit = false;
+  CanonBudget budget;   // orçamento restante após a checagem (CanonBudget é move-only: nunca copiado)
+};
+PoleCollisionCheck pole_collides_with_bound(const Expression& expression, CanonBudget budget);
 
 /**
  * @details [SHC-138 S2-adjacente] Guard fail-closed: a linha ∫c dx NÃO publica quando o integrando colapsado-em-div-zero carrega átomo pow(0,−k), k∈ℤ⁺ — não-há-verdade-fechável (status Closed sobre integrando-indefinido EXCEDE o provado; o oráculo-confirmava por igualdade-estrutural-do-MESMO átomo, cego para domínio).
@@ -3442,9 +3446,12 @@ std::optional<Expression> verified_primitive(const Expression& e, const Expressi
  * Heurística DELIBERADAMENTE simples (denominador com Pow(var,2) + ao menos um simbolo estrangeiro):
  * diagnosticar forma generica demais é melhor que não diagnosticar, desde que o literal diga isso.
  */
-bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& var,
-                                         const Assumptions& assumptions, Expression* parameter,
-                                         bool* positive_flag) {
+struct QuadraticParameterMatch {
+  Expression parameter;   // simbolo estrangeiro detectado; nulo quando nenhuma hipotese o menciona
+  bool positive_flag = false;
+};
+std::optional<QuadraticParameterMatch> quadratic_reciprocal_with_parameter(
+    const Expression& e, const Expression& var, const Assumptions& assumptions) {
   const auto reciprocal = split_reciprocal(e, &assumptions);
   Expression den;
   if (reciprocal) {
@@ -3457,7 +3464,7 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
     const Rational minus_half{-1, 2};
     if (power && *power == minus_half) den = make_pow(ast_arg_at(e, 0), canon_rat_expr(Rational{1, 2}));
   }
-  if (den.is_null()) return false;
+  if (den.is_null()) return std::nullopt;
 
   /* coleta simbolos estrangeiros e detecta o termo quadratico na variavel */
   /* [DI-INTEG/BUG-D] UAF medido: a versao antiga empilhava `&arg` de `for (... : node.args())`, e
@@ -3505,7 +3512,7 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
       worklist.push_back(ast_arg_at(node, ast_arg_i));
   }
   quadratic_seen = (degree >= 2u);
-  if (!quadratic_seen || foreign.is_null()) return false;
+  if (!quadratic_seen || foreign.is_null()) return std::nullopt;
 
   /* o parametro declarado pelo chamador: existe predicado sobre ESTE simbolo? E positivo? */
   bool mentioned = false;
@@ -3524,9 +3531,7 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
   /* [QUAD-PARAM] Duas informacoes distintas: DETECTADO é o fato estrutural; has_param diz se o
    * chamador declarou algo sobre o parametro. Medido: devolver 'mentioned' aqui fazia a recusa sem
    * hipotese cair em None — exatamente o caso que mais precisa de nome. */
-  *parameter = mentioned ? foreign : Expression();
-  if (positive_flag) *positive_flag = positive;
-  return true;
+  return QuadraticParameterMatch{mentioned ? foreign : Expression(), positive};
 }
 
 /**
@@ -3535,11 +3540,10 @@ bool quadratic_reciprocal_with_parameter(const Expression& e, const Expression& 
  */
 IntegrationRefusal classify_primitive_failure(const Expression& e, const Expression& var,
                                               const Assumptions& assumptions) {
-  Expression parameter;
-  bool positive = false;
-  if (!quadratic_reciprocal_with_parameter(e, var, assumptions, &parameter, &positive)) {
-    return IntegrationRefusal::None;
-  }
+  const auto match = quadratic_reciprocal_with_parameter(e, var, assumptions);
+  if (!match) return IntegrationRefusal::None;
+  const Expression& parameter = match->parameter;
+  const bool positive = match->positive_flag;
   if (parameter.is_null()) return IntegrationRefusal::QuadraticSignUndetermined;   /* sem hipotese */
   /* [DI-INTEG/BUG-C] Medido com probe: 'assume b != 0' caía em NegativeParameterBranch porque o teste
    * antigo era apenas !has_positive — nomeando um sinal NEGATIVO que ninguém declarou, contra a tabela
@@ -3635,32 +3639,35 @@ std::optional<Expression> reciprocal_denominator_of(const Expression& e,
  * domínio mantém a recusa nomeada anterior. Nós Fn NÃO-Log com filhos alterados voltam INTACTOS
  * (rebuild genérico não carrega identidade de função) — ausência antes de afirmação.
  */
-Expression abs_wrapped_log_args(const Expression& node, bool& changed) {
-  if (node.is_null()) return node;
-  if (ast_arg_count(node) == 0) return node;
+struct AbsWrappedLogResult {
+  Expression value;
+  bool changed = false;
+};
+AbsWrappedLogResult abs_wrapped_log_args(const Expression& node) {
+  if (node.is_null()) return {node, false};
+  if (ast_arg_count(node) == 0) return {node, false};
   std::vector<Expression> new_args;
   new_args.reserve(ast_arg_count(node));
   bool child_changed = false;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
-    Expression wrapped = abs_wrapped_log_args(ast_arg_at(node, ast_arg_i), child_changed);
-    new_args.push_back(std::move(wrapped));
+    AbsWrappedLogResult child = abs_wrapped_log_args(ast_arg_at(node, ast_arg_i));
+    child_changed = child_changed || child.changed;
+    new_args.push_back(std::move(child.value));
   }
-  changed = changed || child_changed;
   if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Log && new_args.size() == 1u) {
     if (const auto folded_arg = fold_exact(new_args[0]).try_rational()) {
       if (folded_arg->is_negative()) {
         /* (-1)·(negativo) dobra em racional positivo EXATO pela camada canônica compartilhada. */
         const Expression flipped = fold_exact(make_mul({number(-1), new_args[0]}));
-        changed = true;
-        return make_fn(FnKind::Log, {flipped});
+        return {make_fn(FnKind::Log, {flipped}), true};
       }
     }
-    return node;
+    return {node, child_changed};
   }
-  if (!child_changed) return node;
+  if (!child_changed) return {node, false};
   if (node.type() == identity_of(FunctionalNodeType::Fn))
-    return node;                      // identidade de função fora do alcance deste rebuild: intacta
-  return rebuild(node.type(), new_args);
+    return {node, child_changed};  // identidade de função fora do alcance deste rebuild: intacta
+  return {rebuild(node.type(), new_args), child_changed};
 }
 
 }  // namespace
@@ -10916,26 +10923,31 @@ constexpr int kBracketBudget = 64;
  * consumidor recusa nomeadamente. EXEMPLO: x⁴−7x²+10 em [11/10,23/10] tem f>0 nas duas extremidades
  * mas f<0 entre √2 e √5; a refinação dyadic encontra o giro antes de esgotar o orçamento.
  */
-bool dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Rational& hi,
-                         int depth, int& budget_remaining) {
+struct DyadicBracketScanResult {
+  bool found = false;
+  int budget_remaining = 0;
+};
+DyadicBracketScanResult dyadic_bracket_scan(const DensePoly& desc, const Rational& lo, const Rational& hi,
+                                            int depth, int budget_remaining) {
   if (budget_remaining < 3)
-    return false;                                            // orçamento cortou: nada foi provado
+    return {false, budget_remaining};                        // orçamento cortou: nada foi provado
   const Rational at_lo = eval_dense_desc(desc, lo);
   const Rational at_hi = eval_dense_desc(desc, hi);
   budget_remaining -= 2;
-  if (at_lo.is_zero() || at_hi.is_zero()) return true;       // raiz exatamente na borda do subintervalo
+  if (at_lo.is_zero() || at_hi.is_zero()) return {true, budget_remaining};   // raiz exatamente na borda do subintervalo
   const auto midpoint_maybe = canon_rat_div(canon_rat_add(lo, hi), Rational{2});
-  if (!midpoint_maybe) return false;                         // quociente degenerado: indeciso, jamais palpite
+  if (!midpoint_maybe) return {false, budget_remaining};     // quociente degenerado: indeciso, jamais palpite
   const Rational at_mid = eval_dense_desc(desc, *midpoint_maybe);
   ++budget_remaining;
-  if (at_mid.is_zero()) return true;
-  if (at_lo.is_negative() != at_mid.is_negative()) return true;   // TVI em [lo, mid]
-  if (at_mid.is_negative() != at_hi.is_negative()) return true;   // TVI em [mid, hi]
+  if (at_mid.is_zero()) return {true, budget_remaining};
+  if (at_lo.is_negative() != at_mid.is_negative()) return {true, budget_remaining};   // TVI em [lo, mid]
+  if (at_mid.is_negative() != at_hi.is_negative()) return {true, budget_remaining};   // TVI em [mid, hi]
   if (depth <= 0)
-    return false;                                            // paridade par sob orçamento: ausência honesta
+    return {false, budget_remaining};                        // paridade par sob orçamento: ausência honesta
   --budget_remaining;
-  return dyadic_bracket_scan(desc, lo, *midpoint_maybe, depth - 1, budget_remaining) ||
-         dyadic_bracket_scan(desc, *midpoint_maybe, hi, depth - 1, budget_remaining);
+  DyadicBracketScanResult left = dyadic_bracket_scan(desc, lo, *midpoint_maybe, depth - 1, budget_remaining);
+  if (left.found) return left;   // curto-circuito: segunda metade não é visitada, como antes
+  return dyadic_bracket_scan(desc, *midpoint_maybe, hi, depth - 1, left.budget_remaining);
 }
 
 /**
@@ -10990,8 +11002,7 @@ RootPlacementKind root_placement_verdict(const DensePoly& dense, const Rational&
         return quadratic_placement(residual, lo, hi);       // completação mônica exata
       // kBracketBudget/kBracketDepth: estourar o teto aqui devolve Inconclusive, jamais
       // OutsideOrNone — ausência > afirmação não provada.
-      int bracket_budget = kBracketBudget;
-      return dyadic_bracket_scan(residual, lo, hi, kBracketDepth, bracket_budget)
+      return dyadic_bracket_scan(residual, lo, hi, kBracketDepth, kBracketBudget).found
                  ? RootPlacementKind::InsideOrOnEdge
                  : RootPlacementKind::Inconclusive;
     }
@@ -11069,9 +11080,9 @@ struct PoleWalkBudget { int remaining = kPoleWalkBudget; };
  * @param child auditoria parcial.
  * @return Nenhum; a auditoria alvo é atualizada in place.
  */
-void absorb_audit(AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
-  target.proven_pole = target.proven_pole || child.proven_pole;
-  target.inconclusive = target.inconclusive || child.inconclusive;
+AlgebraicBaseAudit absorb_audit(const AlgebraicBaseAudit& target, const AlgebraicBaseAudit& child) {
+  return AlgebraicBaseAudit{target.proven_pole || child.proven_pole,
+                            target.inconclusive || child.inconclusive};
 }
 
 /**
@@ -11130,18 +11141,22 @@ AlgebraicBaseAudit verdict_from_base(const DensePoly& base_asc, const Expression
  * @param budget orçamento global de visitas.
  * @return Polo provado, removível ou inconclusivo conforme a disciplina de cancelamento.
  */
-AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Expression& var,
-                                               const Rational& lo, const Rational& hi,
-                                               PoleWalkBudget& budget) {
+struct AuditWalkOutcome {
   AlgebraicBaseAudit audit;
-  if (node.is_null()) return audit;                        // null node contributes nothing
+  PoleWalkBudget budget;   // orçamento global restante após a visita (threaded por valor)
+};
+AuditWalkOutcome audit_polynomial_base_roots(const Expression& node, const Expression& var,
+                                             const Rational& lo, const Rational& hi,
+                                             PoleWalkBudget budget) {
+  AlgebraicBaseAudit audit;
+  if (node.is_null()) return {audit, budget};               // null node contributes nothing
   if (budget.remaining <= 0) {
     // [OAD-103] FAIL-CLOSED on exhaustion: the former empty-audit return was fail-open — it erased
     // both proven_pole AND inconclusive, violating the DEC-FUT-01 registered frontier ("a high-degree
     // cofactor whose evaluation budget overflows is also undecided ... Inconclusive => named refusal").
     // Precedent for a named warning/refusal: NIntegrate::slwcon / NIntegrate::ncvb.
     audit.inconclusive = true;
-    return audit;
+    return {audit, budget};
   }
   --budget.remaining;                                     // one visit consumes one unit GLOBALLY
   if (node.type() == identity_of(AlgebraicNodeType::Mul)) {
@@ -11169,25 +11184,29 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
           if (j != i) rest.push_back(ast_arg_at(node, j));
         numerator = rest.empty() ? Expression(number(1))
                                  : (rest.size() == 1 ? rest.front() : make_mul(rest));
-        absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));
+        audit = absorb_audit(audit, verdict_from_base(*dense, numerator, var, lo, hi));
         continue;                                        // consumed; skip generic descent
       }
-      absorb_audit(audit, audit_polynomial_base_roots(factor, var, lo, hi, budget));
+      const AuditWalkOutcome child = audit_polynomial_base_roots(factor, var, lo, hi, budget);
+      audit = absorb_audit(audit, child.audit);
+      budget = child.budget;
     }
-    return audit;
+    return {audit, budget};
   }
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     const auto power = ast_arg_at(node, 1).try_rational();
     if (power && power->is_negative())
       if (const auto dense = solver_detail::univariate_coeffs(ast_arg_at(node, 0), var, Assumptions{}))
         // Bare face (no product context around it): the numerator is the structural unit 1.
-        absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
+        audit = absorb_audit(audit, verdict_from_base(*dense, number(1), var, lo, hi));
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    absorb_audit(audit, audit_polynomial_base_roots(arg, var, lo, hi, budget));
+    const AuditWalkOutcome child = audit_polynomial_base_roots(arg, var, lo, hi, budget);
+    audit = absorb_audit(audit, child.audit);
+    budget = child.budget;
   }
-  return audit;
+  return {audit, budget};
 }
 
 /**
@@ -11205,26 +11224,28 @@ AlgebraicBaseAudit audit_polynomial_base_roots(const Expression& node, const Exp
  * ou Divergent PROVADO mesmo-PV ou recusa tipada NotSupported (família 'pv_exact_form_unsupported'
  * documentada — canal tipado da calculus, regra 4 da matriz normativa: zero literais novos).
  */
-std::optional<IntegrationResult> pole_gate_publication(const Expression& expression,
-                                                      const Expression& var, const Rational& lower,
-                                                      const Rational& upper, bool& inconclusive,
-                                                      bool principal_value_opt_in) {
-  inconclusive = false;
+struct PoleGateOutcome {
+  std::optional<IntegrationResult> published;   // nullopt = nenhum polo provado (ausência, não indecisão)
+  bool inconclusive = false;                   // alguma base algébrica não pôde ser decidida exatamente
+};
+PoleGateOutcome pole_gate_publication(const Expression& expression,
+                                      const Expression& var, const Rational& lower,
+                                      const Rational& upper, bool principal_value_opt_in) {
   // Gate DEC-55/SHC-078: malha de polos transcendentes (tan, 1/sin, 1/cos, cot) antes do gate
   // racional — sem ela a FTC publicava Closed atravessando π/2 (S1 ciclo-12 T01..T10/R01/R04/R06).
   // [OAD-104] The gate now receives the opt-in intent: under an explicit PV request a catalog pole
   // with ODD total order yields the named capacity refusal below instead of a Divergent publication.
   if (const auto guarded =
           transcendental_pole_gate(expression, var, lower, upper, principal_value_opt_in))
-    return *guarded;
+    return PoleGateOutcome{*guarded, false};
   // Gate CAL-001: FTC só publica Closed sem singularidade genuína no intervalo fechado.
   // [SHC-248] Widening: the rational-only scan gains the exact polynomial placement audit above; a
   // PROVEN interior/or-edge root joins the existing Divergent/PV routing, and an INCONCLUSIVE one
   // refuses with the named NotSupported channel instead of letting DEF-EVAL launder divergence into
   // a Closed publication (Diretiva-8: publish only what was proven). [OAD-103] Budget exhaustion
   // inside the walk reports INCONCLUSIVE (fail-closed) through this same named channel.
-  PoleWalkBudget budget;
-  const AlgebraicBaseAudit widened = audit_polynomial_base_roots(expression, var, lower, upper, budget);
+  const AlgebraicBaseAudit widened =
+      audit_polynomial_base_roots(expression, var, lower, upper, PoleWalkBudget{}).audit;
   if (calc_integ::has_interior_pole(expression, var, lower, upper) || widened.proven_pole) {
     if (principal_value_opt_in) {
       // [DEC-FUT-01 etapa 3] rota larga opt-in: substitui a fatia recíproca-linear por completo
@@ -11235,17 +11256,17 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
         IntegrationResult principal;
         principal.status = IntegrationStatus::PrincipalValueOnly;
         principal.value = pv.value;   // failure None: PV é resultado publicado, prova simbólica
-        return principal;
+        return PoleGateOutcome{principal, false};
       }
       if (pv.verdict == calc_integ::PvVerdict::Divergent) {
         IntegrationResult divergent;
         divergent.status = IntegrationStatus::Divergent;   // divergência É o resultado, declarado
-        return divergent;
+        return PoleGateOutcome{divergent, false};
       }
       TRACE_STEP("integration/decfut01_pv_refusal", expression, Expression(),
                  "DEC-FUT-01 etapa3: forma exata fora do alcance do motor (polos irracionais/cauda "
                  "quadratica) - recusa nomeada NotSupported ('pv_exact_form_unsupported' nos docs)");
-      return missing(FailureKind::NotSupported);   // AUSÊNCIA honesta: jamais Divergent/Closed aqui
+      return PoleGateOutcome{missing(FailureKind::NotSupported), false};   // AUSÊNCIA honesta: jamais Divergent/Closed aqui
     }
     const auto audit = calc_integ::audit_poles(expression, var, lower, upper);
     if (const auto pv_value =
@@ -11253,14 +11274,14 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
       IntegrationResult principal;
       principal.status = IntegrationStatus::PrincipalValueOnly;
       principal.value = *pv_value;   // failure None: PV é resultado publicado, prova simbólica
-      return principal;              // (não é estimativa numérica — F10/D29 intactos)
+      return PoleGateOutcome{principal, false};   // (não é estimativa numérica — F10/D29 intactos)
     }
     IntegrationResult divergent;
     divergent.status = IntegrationStatus::Divergent;   // failure None: divergência É o resultado
-    return divergent;                                 // declarado, não uma tentativa falha
+    return PoleGateOutcome{divergent, false};         // declarado, não uma tentativa falha
   }
-  inconclusive = widened.inconclusive;                // fail-closed: o chamador recusa nomeadamente
-  return std::nullopt;
+  // fail-closed: o chamador recusa nomeadamente quando inconclusive
+  return PoleGateOutcome{std::nullopt, widened.inconclusive};
 }
 
 /**
@@ -11273,22 +11294,28 @@ std::optional<IntegrationResult> pole_gate_publication(const Expression& express
  * argumento não-afim/irracional ⇒ nullopt (ausência honesta; primitiva indefinida segue
  * recusando como antes).
  */
-void collect_abs_fn_breakpoints(const Expression& expr, const Expression& var,
-                             std::vector<Rational>& roots, bool& ok) {
-  if (!ok) return;
+struct AbsFnBreakpoints {
+  std::vector<Rational> roots;
+  bool ok = true;
+};
+AbsFnBreakpoints collect_abs_fn_breakpoints(const Expression& expr, const Expression& var,
+                                            const AbsFnBreakpoints& so_far) {
+  AbsFnBreakpoints result = so_far;
+  if (!result.ok) return result;
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Abs && ast_arg_count(expr) == 1) {
     const auto shape = calc_detail::affine_shape(ast_arg_at(expr, 0), var);
-    if (!shape || shape->slope.is_zero()) { ok = false; return; }
+    if (!shape || shape->slope.is_zero()) { result.ok = false; return result; }
     const auto intercept = shape->intercept.try_rational();
-    if (!intercept) { ok = false; return; }
+    if (!intercept) { result.ok = false; return result; }
     if (const auto root = canon_rat_div(canon_rat_neg(*intercept), shape->slope))
-      roots.push_back(*root);
+      result.roots.push_back(*root);
     else
-      ok = false;
-    return;
+      result.ok = false;
+    return result;
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    collect_abs_fn_breakpoints(ast_arg_at(expr, i), var, roots, ok);
+    result = collect_abs_fn_breakpoints(ast_arg_at(expr, i), var, result);
+  return result;
 }
 
 /**
@@ -11335,10 +11362,9 @@ std::optional<IntegrationResult> abs_split_definite(const Expression& expression
                                                     const Rational& upper,
                                                     const Assumptions& assumptions,
                                                     const IntegrateOptions& options) {
-  std::vector<Rational> roots;
-  bool ok = true;
-  collect_abs_fn_breakpoints(expression, var, roots, ok);
-  if (!ok || roots.empty()) return std::nullopt;
+  const AbsFnBreakpoints breakpoints = collect_abs_fn_breakpoints(expression, var, {});
+  const std::vector<Rational>& roots = breakpoints.roots;
+  if (!breakpoints.ok || roots.empty()) return std::nullopt;
   std::vector<Rational> edges{lower};
   for (const Rational& root : roots)
     if (lower < root && root < upper &&
@@ -11744,8 +11770,7 @@ std::optional<IntegrationResult> integrate_definite_sym_bound(const Expression& 
       return missing(FailureKind::NotSupported);   // avaliação na borda não dobra: ausência
     const Expression formal_diff =
         fold_exact(make_add({at_upper, make_mul({number(-1), at_lower})}));
-    CanonBudget budget{1024};
-    if (pole_collides_with_bound(formal_diff, budget))
+    if (pole_collides_with_bound(formal_diff, CanonBudget{1024}).hit)
       return missing(FailureKind::NotSupported);   // singularidade CANONICAMENTE zero na borda
     IntegrationResult result;
     result.value = formal_diff;
@@ -11812,8 +11837,7 @@ const auto bound_is_parametric = [&](const Expression& bound) {
       return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
     const Expression parametric_diff =
         fold_exact(make_add({at_upper, make_mul({number(-1), at_lower})}));
-    CanonBudget budget{1024};
-    if (pole_collides_with_bound(parametric_diff, budget))
+    if (pole_collides_with_bound(parametric_diff, CanonBudget{1024}).hit)
       return missing(FailureKind::NotSupported, IntegrationRefusal::SymbolicBounds);
     IntegrationResult result;
     result.value = parametric_diff;
@@ -11885,10 +11909,10 @@ IntegrationResult integrate_definite_impl(const Expression& expression, const It
   const bool reversed = *upper < *lower;
   const Rational lo = reversed ? *upper : *lower;
   const Rational hi = reversed ? *lower : *upper;
-  bool algebraic_inconclusive = false;
-  if (const auto published = pole_gate_publication(expression, range.variable, lo, hi,
-                                                  algebraic_inconclusive, run.opts.principal_value))
-    return *published;
+  const PoleGateOutcome pole_gate = pole_gate_publication(
+      expression, range.variable, lo, hi, run.opts.principal_value);
+  const bool algebraic_inconclusive = pole_gate.inconclusive;
+  if (pole_gate.published) return *pole_gate.published;
   // Split de |·| por aditividade (3.011): abs(u) com u afim racional divide o intervalo nas
   // raízes e fecha por pedaços reescritos; ausência ⇒ caminho normal abaixo (recusa honesta).
   if (const auto split = abs_split_definite(expression, range.variable, lo, hi,
@@ -11996,9 +12020,9 @@ IntegrationResult integrate_definite_impl(const Expression& expression, const It
    * Integrando precisa ser RECÍPROCO REAL: log(x²-9) em [0,2] tem valor COMPLEXO no WL (medido)
    * e permanece recusa nomeada. Falha em qualquer gate => comportamento anterior intacto. */
   if (!has_free_symbol(closed_value) && split_reciprocal(expression, &run.assumptions)) {
-    bool rewritten = false;
-    const Expression abs_value = abs_wrapped_log_args(closed_value, rewritten);
-    if (rewritten && calc_detail::is_closed_form(abs_value)) {
+    const AbsWrappedLogResult abs_wrapped = abs_wrapped_log_args(closed_value);
+    const Expression& abs_value = abs_wrapped.value;
+    if (abs_wrapped.changed && calc_detail::is_closed_form(abs_value)) {
       IntegrationResult result;
       result.status = IntegrationStatus::Closed;
       result.value = abs_value;
@@ -12084,9 +12108,13 @@ std::optional<Expression> staged_bound_difference(const Expression& e, const Ite
  * RACIONAIS para auditar o intervalo fechado (domínio XDO-07/CAL-001) — borda simbólica não
  * admite essa auditoria; a guarda de substituição cobre exatamente esse domínio disjunto.
  */
-bool base_identically_zero(const Expression& base, CanonBudget& budget) {
+struct CanonBudgetCheck {
+  bool is_zero = false;
+  CanonBudget budget;   // orçamento restante após a canonização (move-only)
+};
+CanonBudgetCheck base_identically_zero(const Expression& base, CanonBudget budget) {
   const auto poly = canon_polynomial(base, Assumptions{}, budget);
-  return poly && canon_is_zero(*poly);
+  return CanonBudgetCheck{poly && canon_is_zero(*poly), std::move(budget)};
 }
 
 /**
@@ -12095,18 +12123,25 @@ bool base_identically_zero(const Expression& base, CanonBudget& budget) {
  * @param budget orçamento de canonização.
  * @return True somente para base canonicamente zero em Log ou potência negativa.
  */
-bool pole_collides_with_bound(const Expression& expression, CanonBudget& budget) {
-  if (expression.is_null()) return false;
-  if (ast_arg_count(expression) != 0 && base_identically_zero(ast_arg_at(expression, 0), budget)) {
-    if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Log) return true;
-    if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2)
-      if (const auto power = ast_arg_at(expression, 1).try_rational())
-        if (power->is_negative()) return true;   // 0^(−q): divergência literal na borda
+PoleCollisionCheck pole_collides_with_bound(const Expression& expression, CanonBudget budget) {
+  if (expression.is_null()) return {false, std::move(budget)};
+  if (ast_arg_count(expression) != 0) {
+    CanonBudgetCheck zero_check = base_identically_zero(ast_arg_at(expression, 0), std::move(budget));
+    budget = std::move(zero_check.budget);
+    if (zero_check.is_zero) {
+      if (expression.type() == identity_of(FunctionalNodeType::Fn) && expression.fn_kind() == FnKind::Log)
+        return {true, std::move(budget)};
+      if (expression.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expression) == 2)
+        if (const auto power = ast_arg_at(expression, 1).try_rational())
+          if (power->is_negative()) return {true, std::move(budget)};   // 0^(−q): divergência literal na borda
+    }
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
-    if (pole_collides_with_bound(ast_arg_at(expression, ast_arg_i), budget)) return true;
+    PoleCollisionCheck child = pole_collides_with_bound(ast_arg_at(expression, ast_arg_i), std::move(budget));
+    budget = std::move(child.budget);
+    if (child.hit) return {true, std::move(budget)};
   }
-  return false;
+  return {false, std::move(budget)};
 }
 
 /**
@@ -12123,8 +12158,7 @@ std::optional<IntegrationResult> formal_stage_result(const Expression& accumulat
   if (calc_integ::has_catalog_pole_risk(accumulated)) return std::nullopt;
   const auto difference = staged_bound_difference(accumulated, range);
   if (!difference) return std::nullopt;
-  CanonBudget budget{1024};
-  if (pole_collides_with_bound(*difference, budget)) return std::nullopt;
+  if (pole_collides_with_bound(*difference, CanonBudget{1024}).hit) return std::nullopt;
   IntegrationResult result;
   result.status = IntegrationStatus::ConditionalUnchecked;
   result.value = *difference;
@@ -12187,9 +12221,9 @@ IntegrationResult close_rational_outer(const Expression& accumulated, const Iter
   // [SHC-248] Same blindness reached this continuity proof: proven OR undecidable algebraic poles both
   // propagate the original structural absence instead of publishing ConditionalUnchecked formally.
   {
-    PoleWalkBudget budget;
     const AlgebraicBaseAudit widened =
-        audit_polynomial_base_roots(accumulated, outer.variable, *lower, *upper, budget);
+        audit_polynomial_base_roots(accumulated, outer.variable, *lower, *upper, PoleWalkBudget{})
+            .audit;
     if (widened.proven_pole || widened.inconclusive) return definite;
   }
   // [DEC-55] mesma cegueira no estágio iterado: malha transcendental não-auditada aqui derrubaria
@@ -12500,9 +12534,13 @@ bool laplace_is_unit(const Expression& e) {
 }
 
 /// Candidato da tabela de Laplace para o termo decomposto (trig via derivação em s, exp via shift).
-std::optional<Expression> laplace_term_candidate(const LaplaceTerm& parsed, const Expression& s,
-                                                 LaplaceRefusal& refusal_out) {
-  if (parsed.zero_term) return number(0);
+struct LaplaceTermCandidate {
+  std::optional<Expression> value;
+  LaplaceRefusal refusal = LaplaceRefusal::None;
+  bool ok() const { return value.has_value(); }
+};
+LaplaceTermCandidate laplace_term_candidate(const LaplaceTerm& parsed, const Expression& s) {
+  if (parsed.zero_term) return LaplaceTermCandidate{number(0)};
   const Expression u = parsed.has_exp ? (s - parsed.exp_a) : s;
   if (parsed.has_trig) {
     const Expression denom_inv = make_pow(make_add({pow(u, 2), pow(parsed.trig_b, 2)}), number(-1));
@@ -12511,20 +12549,20 @@ std::optional<Expression> laplace_term_candidate(const LaplaceTerm& parsed, cons
         : make_mul({parsed.trig_kind == FnKind::Sin ? parsed.trig_b : u, denom_inv});
     if (parsed.power == 0) {
       const Expression numerator = laplace_mul_nonunit({parsed.coeff, parsed.exp_const_factor});
-      return laplace_is_unit(numerator) ? base : make_mul({numerator, base});
+      return LaplaceTermCandidate{laplace_is_unit(numerator) ? base : make_mul({numerator, base})};
     }
     const auto deriv = differentiate(base, s, parsed.power);
-    if (!ok(deriv)) { refusal_out = LaplaceRefusal::DifferentiateFailed; return std::nullopt; }
+    if (!ok(deriv)) return LaplaceTermCandidate{std::nullopt, LaplaceRefusal::DifferentiateFailed};
     // L{t^n g} = (-1)^n G^(n)(s): o -1 entra na MESMA lista de make_mul, que achata e dobra -1*-1.
     std::vector<Expression> scaled_factors{parsed.coeff, parsed.exp_const_factor};
     if (parsed.power % 2 != 0) scaled_factors.push_back(number(-1));
     scaled_factors.push_back(value_of(deriv));
-    return laplace_mul_nonunit(scaled_factors);
+    return LaplaceTermCandidate{laplace_mul_nonunit(scaled_factors)};
   }
   const Expression numerator = laplace_mul_nonunit(
       {parsed.coeff, parsed.exp_const_factor, laplace_factorial(parsed.power)});
   const Expression inv = make_pow(u, number(-(parsed.power + 1)));
-  return laplace_is_unit(numerator) ? inv : make_mul({numerator, inv});
+  return LaplaceTermCandidate{laplace_is_unit(numerator) ? inv : make_mul({numerator, inv})};
 }
 
 /// Compara integral e candidato por simplify/full_simplify/expand (exatamente, sem tolerância).
@@ -12639,14 +12677,13 @@ LaplaceResult laplace_transform(const Expression& expression, const Expression& 
       result.refusal = parsed.refusal;
       return result;
     }
-    LaplaceRefusal deriv_refusal = LaplaceRefusal::None;
-    const auto candidate = laplace_term_candidate(parsed, transform_variable, deriv_refusal);
-    if (!candidate) {
+    const LaplaceTermCandidate candidate = laplace_term_candidate(parsed, transform_variable);
+    if (!candidate.ok()) {
       result.failure = FailureKind::NotSupported;
-      result.refusal = deriv_refusal;
+      result.refusal = candidate.refusal;
       return result;
     }
-    candidates.push_back(*candidate);
+    candidates.push_back(*candidate.value);
     const Assumption bound = greater(transform_variable,
                                      parsed.has_exp ? parsed.exp_a : number(0));
     bool seen = false;
@@ -12692,9 +12729,10 @@ namespace {
 using NePoly = std::vector<Rational>;  // coeficientes em grau crescente
 constexpr int kNeMaxDegree = 16;
 
-void ne_trim(NePoly* poly) {
-  while (poly->size() > 1 && poly->back().is_zero()) poly->pop_back();
-  if (poly->empty()) *poly = NePoly{Rational(0)};
+NePoly ne_trim(NePoly poly) {
+  while (poly.size() > 1 && poly.back().is_zero()) poly.pop_back();
+  if (poly.empty()) poly = NePoly{Rational(0)};
+  return poly;
 }
 bool ne_is_zero(const NePoly& poly) {
   for (const Rational& c : poly)
@@ -12711,8 +12749,7 @@ NePoly ne_add(const NePoly& a, const NePoly& b) {
   NePoly out(std::max(a.size(), b.size()), Rational(0));
   for (std::size_t i = 0; i < a.size(); ++i) out[i] = canon_rat_add(out[i], a[i]);
   for (std::size_t i = 0; i < b.size(); ++i) out[i] = canon_rat_add(out[i], b[i]);
-  ne_trim(&out);
-  return out;
+  return ne_trim(out);
 }
 NePoly ne_mul(const NePoly& a, const NePoly& b) {
   if (ne_is_zero(a) || ne_is_zero(b)) return NePoly{Rational(0)};
@@ -12720,65 +12757,58 @@ NePoly ne_mul(const NePoly& a, const NePoly& b) {
   for (std::size_t i = 0; i < a.size(); ++i)
     for (std::size_t j = 0; j < b.size(); ++j)
       out[i + j] = canon_rat_add(out[i + j], canon_rat_mul(a[i], b[j]));
-  ne_trim(&out);
-  return out;
+  return ne_trim(out);
 }
 NePoly ne_deriv(const NePoly& a) {
   if (a.size() <= 1) return NePoly{Rational(0)};
   NePoly out(a.size() - 1, Rational(0));
   for (std::size_t i = 1; i < a.size(); ++i)
     out[i - 1] = canon_rat_mul(Rational(static_cast<long long>(i)), a[i]);
-  ne_trim(&out);
-  return out;
+  return ne_trim(out);
 }
 // Lê `expr` como polinômio univariado em `variable` com coeficientes em Q.
-bool ne_read_poly(const Expression& expr, const Expression& variable, NePoly* out) {
+std::optional<NePoly> ne_read_poly(const Expression& expr, const Expression& variable) {
   if (const auto literal = expr.try_rational()) {
-    *out = NePoly{*literal};
-    return true;
+    return NePoly{*literal};
   }
   if (expr_equal(expr, variable)) {
-    *out = NePoly{Rational(0), Rational(1)};
-    return true;
+    return NePoly{Rational(0), Rational(1)};
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     NePoly acc{Rational(0)};
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NePoly part;
-      if (!ne_read_poly(ast_arg_at(expr, i), variable, &part)) return false;
-      acc = ne_add(acc, part);
+      const auto part = ne_read_poly(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      acc = ne_add(acc, *part);
     }
-    *out = acc;
-    return true;
+    return acc;
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     NePoly acc{Rational(1)};
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NePoly part;
-      if (!ne_read_poly(ast_arg_at(expr, i), variable, &part)) return false;
-      acc = ne_mul(acc, part);
-      if (ne_degree(acc) > kNeMaxDegree) return false;
+      const auto part = ne_read_poly(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      acc = ne_mul(acc, *part);
+      if (ne_degree(acc) > kNeMaxDegree) return std::nullopt;
     }
-    *out = acc;
-    return true;
+    return acc;
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
-      return false;
+      return std::nullopt;
     const long long n = exponent->numerator().to_long_long();
-    if (n < 0 || n > kNeMaxDegree) return false;
-    NePoly base;
-    if (!ne_read_poly(ast_arg_at(expr, 0), variable, &base)) return false;
+    if (n < 0 || n > kNeMaxDegree) return std::nullopt;
+    const auto base = ne_read_poly(ast_arg_at(expr, 0), variable);
+    if (!base) return std::nullopt;
     NePoly acc{Rational(1)};
-    for (long long i = 0; i < n; ++i) acc = ne_mul(acc, base);
-    *out = acc;
-    return true;
+    for (long long i = 0; i < n; ++i) acc = ne_mul(acc, *base);
+    return acc;
   }
-  return false;
+  return std::nullopt;
 }
-bool ne_poly_of(const Expression& expr, const Expression& variable, NePoly* out) {
-  return ne_read_poly(expand(expr), variable, out);
+std::optional<NePoly> ne_poly_of(const Expression& expr, const Expression& variable) {
+  return ne_read_poly(expand(expr), variable);
 }
 
 // Sistema de Liouville para R * exp(P): S' + P' * S = R, deg(S) <= deg(R).
@@ -12913,62 +12943,55 @@ struct NeRat {
   NePoly num{Rational(0)};
   NePoly den{Rational(1)};
 };
-bool ne_read_rational(const Expression& expr, const Expression& variable, NeRat* out) {
+std::optional<NeRat> ne_read_rational(const Expression& expr, const Expression& variable) {
   if (const auto literal = expr.try_rational()) {
-    *out = NeRat{NePoly{*literal}, NePoly{Rational(1)}};
-    return true;
+    return NeRat{NePoly{*literal}, NePoly{Rational(1)}};
   }
   if (expr_equal(expr, variable)) {
-    *out = NeRat{NePoly{Rational(0), Rational(1)}, NePoly{Rational(1)}};
-    return true;
+    return NeRat{NePoly{Rational(0), Rational(1)}, NePoly{Rational(1)}};
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
     NeRat acc{NePoly{Rational(0)}, NePoly{Rational(1)}};
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NeRat part;
-      if (!ne_read_rational(ast_arg_at(expr, i), variable, &part)) return false;
-      acc.num = ne_add(ne_mul(acc.num, part.den), ne_mul(part.num, acc.den));
-      acc.den = ne_mul(acc.den, part.den);
-      if (ne_degree(acc.num) > kNeMaxDegree || ne_degree(acc.den) > kNeMaxDegree) return false;
+      const auto part = ne_read_rational(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      acc.num = ne_add(ne_mul(acc.num, part->den), ne_mul(part->num, acc.den));
+      acc.den = ne_mul(acc.den, part->den);
+      if (ne_degree(acc.num) > kNeMaxDegree || ne_degree(acc.den) > kNeMaxDegree) return std::nullopt;
     }
-    *out = acc;
-    return true;
+    return acc;
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
     NeRat acc{NePoly{Rational(1)}, NePoly{Rational(1)}};
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NeRat part;
-      if (!ne_read_rational(ast_arg_at(expr, i), variable, &part)) return false;
-      acc.num = ne_mul(acc.num, part.num);
-      acc.den = ne_mul(acc.den, part.den);
-      if (ne_degree(acc.num) > kNeMaxDegree || ne_degree(acc.den) > kNeMaxDegree) return false;
+      const auto part = ne_read_rational(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      acc.num = ne_mul(acc.num, part->num);
+      acc.den = ne_mul(acc.den, part->den);
+      if (ne_degree(acc.num) > kNeMaxDegree || ne_degree(acc.den) > kNeMaxDegree) return std::nullopt;
     }
-    *out = acc;
-    return true;
+    return acc;
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
-    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long()) return false;
+    if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long()) return std::nullopt;
     const long long n = exponent->numerator().to_long_long();
     if (n == 0) {
-      *out = NeRat{NePoly{Rational(1)}, NePoly{Rational(1)}};
-      return true;
+      return NeRat{NePoly{Rational(1)}, NePoly{Rational(1)}};
     }
-    if (n < -kNeMaxDegree || n > kNeMaxDegree) return false;
-    NeRat base;
-    if (!ne_read_rational(ast_arg_at(expr, 0), variable, &base)) return false;
+    if (n < -kNeMaxDegree || n > kNeMaxDegree) return std::nullopt;
+    const auto base = ne_read_rational(ast_arg_at(expr, 0), variable);
+    if (!base) return std::nullopt;
     if (n > 0) {
-      *out = NeRat{ne_pow_poly(base.num, n), ne_pow_poly(base.den, n)};
-    } else {
-      *out = NeRat{ne_pow_poly(base.den, -n), ne_pow_poly(base.num, -n)};
+      return NeRat{ne_pow_poly(base->num, n), ne_pow_poly(base->den, n)};
     }
-    return true;
+    return NeRat{ne_pow_poly(base->den, -n), ne_pow_poly(base->num, -n)};
   }
-  return false;
+  return std::nullopt;
 }
-bool ne_rational_of(const Expression& expr, const Expression& variable, NeRat* out) {
-  return ne_read_rational(expand(expr), variable, out) ||
-         ne_read_rational(expr, variable, out);
+std::optional<NeRat> ne_rational_of(const Expression& expr, const Expression& variable) {
+  if (const auto expanded = ne_read_rational(expand(expr), variable)) return expanded;
+  return ne_read_rational(expr, variable);
 }
 int ne_rational_max_k(const NePoly& rhs_poly, int dU, const NePoly& den,
                       const std::vector<NePoly>& derivs) {
@@ -13007,16 +13030,19 @@ NeSolve ne_solve_exp_rational(const NeRat& r, const NePoly& p) {
 // antiderivada genuina de R (a equacao e a definicao de Q'); inconsistente
 // => nenhuma antiderivada racional (a ansatz e completa p/ D dado), logo
 // a reducao por partes de erf(P) com coeficiente racional deixa log.
-NeSolve ne_rational_antiderivative(const NeRat& r, NeRat* q_out) {
-  if (ne_is_zero(r.num)) {
-    *q_out = NeRat{NePoly{Rational(0)}, NePoly{Rational(1)}};
-    return NeSolve::Consistent;
-  }
+struct NeAntiderivativeOutcome {
+  NeSolve solve = NeSolve::Undecided;
+  NeRat q;   // só preenchida quando solve == Consistent
+};
+NeAntiderivativeOutcome ne_rational_antiderivative(const NeRat& r) {
+  if (ne_is_zero(r.num))
+    return NeAntiderivativeOutcome{NeSolve::Consistent,
+                                  NeRat{NePoly{Rational(0)}, NePoly{Rational(1)}}};
   const int dU = ne_degree(r.num) + 1;
-  if (dU > kNeMaxDegree) return NeSolve::Undecided;
+  if (dU > kNeMaxDegree) return NeAntiderivativeOutcome{NeSolve::Undecided, NeRat{}};
   const NePoly rhs_poly = ne_mul(r.num, r.den);
   const int max_k = std::max(ne_degree(rhs_poly), (dU - 1) + ne_degree(r.den));
-  if (max_k > 64) return NeSolve::Undecided;
+  if (max_k > 64) return NeAntiderivativeOutcome{NeSolve::Undecided, NeRat{}};
   detail::RatGrid matrix(static_cast<std::size_t>(max_k + 1),
                          detail::RatVec(static_cast<std::size_t>(dU + 1), Rational(0)));
   detail::RatVec rhs(static_cast<std::size_t>(max_k + 1), Rational(0));
@@ -13026,11 +13052,11 @@ NeSolve ne_rational_antiderivative(const NeRat& r, NeRat* q_out) {
     ne_add_times_deriv(matrix, static_cast<std::size_t>(k), dU, 0, r.den, k, Rational(-1));
   }
   const detail::ExactGauss solved = detail::rat_gauss_solve(matrix, rhs);
-  if (!solved.decided) return NeSolve::Undecided;
-  if (!solved.consistent) return NeSolve::Inconsistent;
-  if (solved.particular.size() != static_cast<std::size_t>(dU + 1)) return NeSolve::Undecided;
-  *q_out = NeRat{solved.particular, r.den};
-  return NeSolve::Consistent;
+  if (!solved.decided) return NeAntiderivativeOutcome{NeSolve::Undecided, NeRat{}};
+  if (!solved.consistent) return NeAntiderivativeOutcome{NeSolve::Inconsistent, NeRat{}};
+  if (solved.particular.size() != static_cast<std::size_t>(dU + 1))
+    return NeAntiderivativeOutcome{NeSolve::Undecided, NeRat{}};
+  return NeAntiderivativeOutcome{NeSolve::Consistent, NeRat{solved.particular, r.den}};
 }
 
 NeSolve ne_solve_trig_rational(const NeRat& r, const NePoly& p, bool want_sin) {
@@ -13372,7 +13398,9 @@ NeDecision ne_try_log_power(const Expression& expression, const Expression& vari
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return NeDecision::NoMatch;
+    r = *r_opt;
   }
   return ne_log_power_elementary(r, total_k) ? NeDecision::HasElementary
                                               : NeDecision::Incomplete;
@@ -13392,9 +13420,7 @@ NeDecision ne_try_sqrt_quadratic(const Expression& expression, const Expression&
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && (*exponent == Rational(-1, 2) || *exponent == Rational(1, 2))) {
-        NePoly q;
-        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
-            (ne_degree(q) == 1 || ne_degree(q) == 2)) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(factor, 0), variable); q_opt && (ne_degree(*q_opt) == 1 || ne_degree(*q_opt) == 2)) { const NePoly& q = *q_opt;
           quad = q;
           sqrt_exponent = *exponent;
           handled = true;
@@ -13403,10 +13429,7 @@ NeDecision ne_try_sqrt_quadratic(const Expression& expression, const Expression&
                  ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
                  ast_arg_count(ast_arg_at(factor, 0)) == 2) {
         const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
-        NePoly q;
-        if (inner_exp && *inner_exp == Rational(1, 2) &&
-            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
-            (ne_degree(q) == 1 || ne_degree(q) == 2)) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable); inner_exp && *inner_exp == Rational(1, 2) && q_opt && (ne_degree(*q_opt) == 1 || ne_degree(*q_opt) == 2)) { const NePoly& q = *q_opt;
           quad = q;
           sqrt_exponent = Rational(-1, 2);
           handled = true;
@@ -13425,7 +13448,9 @@ NeDecision ne_try_sqrt_quadratic(const Expression& expression, const Expression&
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return NeDecision::NoMatch;
+    r = *r_opt;
   }
   // R*sqrt(Q) = (R*Q)/sqrt(Q): mesmo argumento de Euler. A validade e
   // o grau de Q (1 ou 2, ja checado); o polinomio efetivo so e usado
@@ -13466,8 +13491,8 @@ NeDivMod ne_poly_divmod(const NePoly& a, const NePoly& b) {
           canon_rat_neg(canon_rat_mul(*coeff, ne_coeff(b, i))));
     }
   }
-  ne_trim(&work);
-  ne_trim(&out.quotient);
+  work = ne_trim(work);
+  out.quotient = ne_trim(out.quotient);
   out.remainder = work;
   return out;
 }
@@ -13535,7 +13560,7 @@ bool ne_log_power_polynomial_ansatz(const NePoly& r, const NePoly& g, int k) {
     NePoly scaled;
     for (const Rational& coeff : dm.quotient)
       scaled.push_back(canon_rat_mul(canon_rat_neg(Rational(static_cast<long long>(j))), coeff));
-    ne_trim(&scaled);
+    scaled = ne_trim(scaled);
     pj = ne_antiderivative_zero(scaled);
     if (pj.empty()) return false;
   }
@@ -13551,15 +13576,16 @@ NeDecision ne_try_log_general(const Expression& expression, const Expression& va
   NePoly g;
   int total_k = 0;
   std::vector<Expression> rest;
-  auto read_log_arg = [&](const Expression& arg, NePoly* out) {
-    return ne_poly_of(arg, variable, out) && ne_degree(*out) >= 1;
+  auto read_log_arg = [&](const Expression& arg) -> std::optional<NePoly> {
+    return ne_poly_of(arg, variable);
   };
   for (const Expression& factor : factors) {
     if (factor.type() == identity_of(FunctionalNodeType::Fn)) {
       if (factor.fn_kind() != FnKind::Log || ast_arg_count(factor) != 1)
         return NeDecision::NoMatch;
-      NePoly gi;
-      if (!read_log_arg(ast_arg_at(factor, 0), &gi)) return NeDecision::NoMatch;
+      const auto gi_opt = read_log_arg(ast_arg_at(factor, 0));
+      if (!gi_opt) return NeDecision::NoMatch;
+      const NePoly& gi = *gi_opt;
       if (!have_log) {
         have_log = true;
         g = gi;
@@ -13577,8 +13603,9 @@ NeDecision ne_try_log_general(const Expression& expression, const Expression& va
         return NeDecision::NoMatch;
       const long long n = exponent->numerator().to_long_long();
       if (n < 1 || n > 64) return NeDecision::NoMatch;
-      NePoly gi;
-      if (!read_log_arg(ast_arg_at(ast_arg_at(factor, 0), 0), &gi)) return NeDecision::NoMatch;
+      const auto gi_opt = read_log_arg(ast_arg_at(ast_arg_at(factor, 0), 0));
+      if (!gi_opt) return NeDecision::NoMatch;
+      const NePoly& gi = *gi_opt;
       if (!have_log) {
         have_log = true;
         g = gi;
@@ -13594,7 +13621,9 @@ NeDecision ne_try_log_general(const Expression& expression, const Expression& va
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return NeDecision::NoMatch;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return NeDecision::NoMatch;
+    r = *r_opt;
   }
   if (ne_is_zero(r)) return NeDecision::HasElementary;
   if (total_k == 1) return NeDecision::HasElementary;  // por partes + racional (ver cabeçalho)
@@ -13638,7 +13667,8 @@ bool ne_try_log_log_tower(const Expression& expression, const Expression& variab
   if (rest.empty()) return true;
   const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
   NePoly r{Rational(1)};
-  return ne_poly_of(rest_expr, variable, &r) && ne_degree(r) == 0 && !ne_is_zero(r);
+  const auto r_opt = ne_poly_of(rest_expr, variable);
+  return r_opt && ne_degree(*r_opt) == 0 && !ne_is_zero(*r_opt);
 }
 
 // Torres de exponenciais: argumento H de um Exp externo é "torre não
@@ -13650,107 +13680,85 @@ bool ne_try_log_log_tower(const Expression& expression, const Expression& variab
 // exp(P)) reduzem, com u=exp(P), a ∫exp(Q(u))/u du, Q não constante,
 // sem primitiva elementar; o caso Q afim é Ei). Coeficiente não
 // constante, sin/cos de torre e expoentes mistos com x ficam fora.
-bool ne_poly_in_exp_atom(const Expression& expr, const Expression& variable, NePoly* atom_p,
-                         bool* has_atom, int* degree_atom) {
+struct NePolyInExpAtom {
+  NePoly atom;          // só válida quando has_atom é true
+  bool has_atom = false;
+  int degree_atom = 0;
+};
+std::optional<NePolyInExpAtom> ne_poly_in_exp_atom(const Expression& expr,
+                                                   const Expression& variable) {
   if (const auto literal = expr.try_rational()) {
-    *has_atom = false;
-    *degree_atom = 0;
-    return true;
+    (void)literal;
+    return NePolyInExpAtom{};   // has_atom=false, degree_atom=0
   }
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && expr.fn_kind() == FnKind::Exp &&
       ast_arg_count(expr) == 1) {
-    NePoly p;
-    if (!ne_poly_of(ast_arg_at(expr, 0), variable, &p) || ne_degree(p) < 1) return false;
-    *atom_p = p;
-    *has_atom = true;
-    *degree_atom = 1;
-    return true;
+    const auto p = ne_poly_of(ast_arg_at(expr, 0), variable);
+    if (!p || ne_degree(*p) < 1) return std::nullopt;
+    return NePolyInExpAtom{*p, true, 1};
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::optional<NePoly> atom;
     bool any_atom = false;
     int degree = 0;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NePoly part_p;
-      bool part_atom = false;
-      int part_degree = 0;
-      if (!ne_poly_in_exp_atom(ast_arg_at(expr, i), variable, &part_p, &part_atom, &part_degree))
-        return false;
-      if (part_atom) {
-        if (any_atom && !ne_poly_equal(*atom_p, part_p)) return false;
-        if (!any_atom) *atom_p = part_p;
+      const auto part = ne_poly_in_exp_atom(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      if (part->has_atom) {
+        if (any_atom && !ne_poly_equal(*atom, part->atom)) return std::nullopt;
+        if (!any_atom) atom = part->atom;
         any_atom = true;
       }
-      degree = std::max(degree, part_degree);
+      degree = std::max(degree, part->degree_atom);
     }
-    *has_atom = any_atom;
-    *degree_atom = degree;
-    return true;
+    return NePolyInExpAtom{atom.value_or(NePoly{Rational(0)}), any_atom, degree};
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::optional<NePoly> atom;
     bool any_atom = false;
     int degree = 0;
     for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
-      NePoly part_p;
-      bool part_atom = false;
-      int part_degree = 0;
-      if (!ne_poly_in_exp_atom(ast_arg_at(expr, i), variable, &part_p, &part_atom, &part_degree))
-        return false;
-      if (part_atom) {
-        if (any_atom && !ne_poly_equal(*atom_p, part_p)) return false;
-        if (!any_atom) *atom_p = part_p;
+      const auto part = ne_poly_in_exp_atom(ast_arg_at(expr, i), variable);
+      if (!part) return std::nullopt;
+      if (part->has_atom) {
+        if (any_atom && !ne_poly_equal(*atom, part->atom)) return std::nullopt;
+        if (!any_atom) atom = part->atom;
         any_atom = true;
       }
-      degree += part_degree;
+      degree += part->degree_atom;
     }
-    *has_atom = any_atom;
-    *degree_atom = degree;
-    return true;
+    return NePolyInExpAtom{atom.value_or(NePoly{Rational(0)}), any_atom, degree};
   }
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (!exponent || !exponent->is_integer() || !exponent->numerator().fits_long_long())
-      return false;
+      return std::nullopt;
     const long long n = exponent->numerator().to_long_long();
-    if (n < 0 || n > 64) return false;
-    if (n == 0) {
-      *has_atom = false;
-      *degree_atom = 0;
-      return true;
-    }
-    NePoly base_p;
-    bool base_atom = false;
-    int base_degree = 0;
-    if (!ne_poly_in_exp_atom(ast_arg_at(expr, 0), variable, &base_p, &base_atom, &base_degree))
-      return false;
-    *atom_p = base_p;
-    *has_atom = base_atom;
-    *degree_atom = base_degree * static_cast<int>(n);
-    return true;
+    if (n < 0 || n > 64) return std::nullopt;
+    if (n == 0) return NePolyInExpAtom{};
+    const auto base = ne_poly_in_exp_atom(ast_arg_at(expr, 0), variable);
+    if (!base) return std::nullopt;
+    return NePolyInExpAtom{base->atom, base->has_atom,
+                           base->degree_atom * static_cast<int>(n)};
   }
-  return false;
+  return std::nullopt;
 }
 bool ne_is_exp_tower_function(const Expression& expr, const Expression& variable) {
   if (expr.type() != identity_of(FunctionalNodeType::Fn) || expr.fn_kind() != FnKind::Exp ||
       ast_arg_count(expr) != 1)
     return false;
   const Expression& inner = ast_arg_at(expr, 0);
-  NePoly p;
-  if (ne_poly_of(inner, variable, &p) && ne_degree(p) >= 1) return true;  // exp(P), P não constante
-  NePoly atom_p;
-  bool has_atom = false;
-  int degree_atom = 0;
-  if (ne_poly_in_exp_atom(inner, variable, &atom_p, &has_atom, &degree_atom) && has_atom &&
-      degree_atom >= 1)
+  if (const auto p = ne_poly_of(inner, variable); p && ne_degree(*p) >= 1)
+    return true;  // exp(P), P não constante
+  if (const auto atom = ne_poly_in_exp_atom(inner, variable);
+      atom && atom->has_atom && atom->degree_atom >= 1)
     return true;  // exp(polinômio não constante em exp(P))
   return ne_is_exp_tower_function(inner, variable);  // exp(torre)
 }
 bool ne_is_exp_tower_argument(const Expression& h, const Expression& variable) {
   if (ne_is_exp_tower_function(h, variable)) return true;
-  NePoly atom_p;
-  bool has_atom = false;
-  int degree_atom = 0;
-  return ne_poly_in_exp_atom(h, variable, &atom_p, &has_atom, &degree_atom) && has_atom &&
-         degree_atom >= 1;
+  const auto atom = ne_poly_in_exp_atom(h, variable);
+  return atom && atom->has_atom && atom->degree_atom >= 1;
 }
 // Elíptica/hiperelíptica (fatia estreita): 1/sqrt(Q), Q livre de
 // quadrados (mdc(Q, Q') constante), coeficiente constante não nulo.
@@ -13777,9 +13785,7 @@ bool ne_try_inv_sqrt_squarefree(const Expression& expression, const Expression& 
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && *exponent == Rational(-1, 2)) {
-        NePoly q;
-        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
-            ne_degree(q) >= min_degree && ne_degree(q) <= max_degree) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(factor, 0), variable); q_opt && ne_degree(*q_opt) >= min_degree && ne_degree(*q_opt) <= max_degree) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -13787,10 +13793,7 @@ bool ne_try_inv_sqrt_squarefree(const Expression& expression, const Expression& 
                  ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
                  ast_arg_count(ast_arg_at(factor, 0)) == 2) {
         const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
-        NePoly q;
-        if (inner_exp && *inner_exp == Rational(1, 2) &&
-            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
-            ne_degree(q) >= min_degree && ne_degree(q) <= max_degree) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable); inner_exp && *inner_exp == Rational(1, 2) && q_opt && ne_degree(*q_opt) >= min_degree && ne_degree(*q_opt) <= max_degree) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -13808,7 +13811,9 @@ bool ne_try_inv_sqrt_squarefree(const Expression& expression, const Expression& 
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return false;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return false;
+    r = *r_opt;
   }
   if (ne_is_zero(r) || ne_degree(r) != 0) return false;  // só coeficiente constante não nulo
   return ne_poly_gcd_degree(quad, ne_deriv(quad)) == 0;  // livre de quadrados
@@ -13873,9 +13878,7 @@ NeHermiteSqrtResult ne_try_hermite_sqrt_deg34(const Expression& expression,
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && *exponent == Rational(-1, 2)) {
-        NePoly q;
-        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) &&
-            (ne_degree(q) == 3 || ne_degree(q) == 4)) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(factor, 0), variable); q_opt && (ne_degree(*q_opt) == 3 || ne_degree(*q_opt) == 4)) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -13883,10 +13886,7 @@ NeHermiteSqrtResult ne_try_hermite_sqrt_deg34(const Expression& expression,
                  ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
                  ast_arg_count(ast_arg_at(factor, 0)) == 2) {
         const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
-        NePoly q;
-        if (inner_exp && *inner_exp == Rational(1, 2) &&
-            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) &&
-            (ne_degree(q) == 3 || ne_degree(q) == 4)) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable); inner_exp && *inner_exp == Rational(1, 2) && q_opt && (ne_degree(*q_opt) == 3 || ne_degree(*q_opt) == 4)) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -13904,7 +13904,9 @@ NeHermiteSqrtResult ne_try_hermite_sqrt_deg34(const Expression& expression,
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return NeHermiteSqrtResult::NoMatch;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return NeHermiteSqrtResult::NoMatch;
+    r = *r_opt;
   }
   if (ne_is_zero(r)) return NeHermiteSqrtResult::HasElementary;
   // Livre de quadrados: mdc(Q, Q') constante. Sem isso o gênero cai
@@ -13938,7 +13940,7 @@ NeHermiteSqrtResult ne_try_hermite_sqrt_deg34(const Expression& expression,
     NePoly half_qp_u;
     for (const Rational& coeff : ne_mul(ne_deriv(quad), u_poly))
       half_qp_u.push_back(canon_rat_mul(coeff, Rational(1, 2)));
-    ne_trim(&half_qp_u);
+    half_qp_u = ne_trim(half_qp_u);
     remainder = ne_sub_poly(r, ne_add(ne_mul(quad, ne_deriv(u_poly)), half_qp_u));
     if (ne_degree(remainder) >= d - 1) return NeHermiteSqrtResult::Incomplete;
   }
@@ -13986,8 +13988,7 @@ bool ne_try_fractional_power(const Expression& expression, const Expression& var
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
       if (exponent && (*exponent == Rational(-1, 3) || *exponent == Rational(-1, 4))) {
-        NePoly q;
-        if (ne_poly_of(ast_arg_at(factor, 0), variable, &q) && ne_degree(q) >= 3) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(factor, 0), variable); q_opt && ne_degree(*q_opt) >= 3) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -13995,9 +13996,7 @@ bool ne_try_fractional_power(const Expression& expression, const Expression& var
                  ast_arg_at(factor, 0).type() == identity_of(AlgebraicNodeType::Pow) &&
                  ast_arg_count(ast_arg_at(factor, 0)) == 2) {
         const auto inner_exp = ast_arg_at(ast_arg_at(factor, 0), 1).try_rational();
-        NePoly q;
-        if (inner_exp && (*inner_exp == Rational(1, 3) || *inner_exp == Rational(1, 4)) &&
-            ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable, &q) && ne_degree(q) >= 3) {
+        if (const auto q_opt = ne_poly_of(ast_arg_at(ast_arg_at(factor, 0), 0), variable); inner_exp && (*inner_exp == Rational(1, 3) || *inner_exp == Rational(1, 4)) && q_opt && ne_degree(*q_opt) >= 3) { const NePoly& q = *q_opt;
           quad = q;
           handled = true;
         }
@@ -14015,7 +14014,9 @@ bool ne_try_fractional_power(const Expression& expression, const Expression& var
   NePoly r{Rational(1)};
   if (!rest.empty()) {
     const Expression rest_expr = rest.size() == 1 ? rest.front() : make_mul(rest);
-    if (!ne_poly_of(rest_expr, variable, &r)) return false;
+    const auto r_opt = ne_poly_of(rest_expr, variable);
+    if (!r_opt) return false;
+    r = *r_opt;
   }
   if (ne_is_zero(r) || ne_degree(r) != 0) return false;  // só coeficiente constante não nulo
   return ne_poly_gcd_degree(quad, ne_deriv(quad)) == 0;  // livre de quadrados
@@ -14053,8 +14054,7 @@ NePoly ne_poly_monic(const NePoly& poly) {
     if (!divided) return NePoly{Rational(0)};
     out.push_back(*divided);
   }
-  ne_trim(&out);
-  return out;
+  return ne_trim(out);
 }
 NePoly ne_poly_gcd_poly(NePoly a, NePoly b) {
   if (ne_is_zero(a)) return ne_poly_monic(b);
@@ -14066,16 +14066,16 @@ NePoly ne_poly_gcd_poly(NePoly a, NePoly b) {
   }
   return ne_poly_monic(a);
 }
-bool ne_poly_exact_div(const NePoly& a, const NePoly& b, NePoly* out) {
-  if (ne_is_zero(b)) return false;
+std::optional<NePoly> ne_poly_exact_div(const NePoly& a, const NePoly& b) {
+  if (ne_is_zero(b)) return std::nullopt;
   const NeDivMod dm = ne_poly_divmod(a, b);
-  if (!ne_is_zero(dm.remainder)) return false;
-  *out = dm.quotient;
-  return true;
+  if (!ne_is_zero(dm.remainder)) return std::nullopt;
+  return dm.quotient;
 }
 NeDecision ne_try_rational_hermite(const Expression& expression, const Expression& variable) {
-  NeRat r;
-  if (!ne_rational_of(expression, variable, &r)) return NeDecision::NoMatch;
+  const auto r_opt = ne_rational_of(expression, variable);
+  if (!r_opt) return NeDecision::NoMatch;
+  const NeRat& r = *r_opt;
   if (ne_degree(r.den) < 1) return NeDecision::NoMatch;  // polinômio puro: pin histórico
   if (ne_degree(r.num) > kNeMaxDegree || ne_degree(r.den) > kNeMaxDegree)
     return NeDecision::Incomplete;
@@ -14083,8 +14083,9 @@ NeDecision ne_try_rational_hermite(const Expression& expression, const Expressio
   const NePoly a0 = ne_poly_divmod(r.num, r.den).remainder;  // parte polinomial removida
   const NePoly g = ne_poly_gcd_poly(r.den, ne_deriv(r.den));
   if (ne_is_zero(g)) return NeDecision::Incomplete;
-  NePoly s;
-  if (!ne_poly_exact_div(r.den, g, &s)) return NeDecision::Incomplete;
+  const auto s_opt = ne_poly_exact_div(r.den, g);
+  if (!s_opt) return NeDecision::Incomplete;
+  const NePoly& s = *s_opt;
   const int dG = ne_degree(g);
   const int dS = ne_degree(s);
   if (dG < 0 || dS < 1 || dS > kNeMaxDegree) return NeDecision::Incomplete;
@@ -14258,9 +14259,13 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   if (!rest_factors.empty()) {
     const Expression rest_expr = rest_factors.size() == 1 ? rest_factors.front()
                                                           : make_mul(rest_factors);
-    has_rest_poly = ne_poly_of(rest_expr, variable, &rest);
+    const auto rest_opt = ne_poly_of(rest_expr, variable);
+    has_rest_poly = rest_opt.has_value();
+    if (has_rest_poly) rest = *rest_opt;
     if (!has_rest_poly) {
-      has_rest_rational = ne_rational_of(rest_expr, variable, &rest_rat);
+      const auto rest_rat_opt = ne_rational_of(rest_expr, variable);
+      has_rest_rational = rest_rat_opt.has_value();
+      if (has_rest_rational) rest_rat = *rest_rat_opt;
       if (!has_rest_rational) return not_in_class();
       // Denominador constante nao e o caso racional: ne_poly_of ja cobriu.
       if (ne_degree(rest_rat.den) < 1) return not_in_class();
@@ -14290,16 +14295,17 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       bool args_ok = true;
       for (const Expression& f : transc_factors) {
         if (f.fn_kind() == FnKind::Exp) {
-          NePoly p;
-          if (!ne_poly_of(ast_arg_at(f, 0), variable, &p)) args_ok = false;
+          const auto p_opt = ne_poly_of(ast_arg_at(f, 0), variable);
+          if (!p_opt) args_ok = false;
           else {
+            const NePoly& p = *p_opt;
             exp_sum = ne_add(exp_sum, p);
             has_exp = true;
           }
         } else {
-          NePoly p;
-          if (!ne_poly_of(ast_arg_at(f, 0), variable, &p)) args_ok = false;
-          else trig_factors.push_back(NeTrigFactor{f.fn_kind() == FnKind::Sin, p});
+          const auto p_opt = ne_poly_of(ast_arg_at(f, 0), variable);
+          if (!p_opt) args_ok = false;
+          else trig_factors.push_back(NeTrigFactor{f.fn_kind() == FnKind::Sin, *p_opt});
         }
       }
       if (!args_ok) return not_in_class();
@@ -14354,10 +14360,11 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       }
     }
     if (exp_count != 1 || trig_count != 1) return not_in_class();
-    NePoly p, q;
-    if (!ne_poly_of(ast_arg_at(exp_factor, 0), variable, &p) ||
-        !ne_poly_of(ast_arg_at(trig_factor, 0), variable, &q))
-      return not_in_class();
+    const auto p_opt = ne_poly_of(ast_arg_at(exp_factor, 0), variable);
+    const auto q_opt = ne_poly_of(ast_arg_at(trig_factor, 0), variable);
+    if (!p_opt || !q_opt) return not_in_class();
+    const NePoly& p = *p_opt;
+    const NePoly& q = *q_opt;
     const NeSolve solved = has_rest_poly
                                ? ne_solve_exp_trig(rest, p, q, trig_factor.fn_kind() == FnKind::Sin)
                                : ne_solve_exp_trig_rational(rest_rat, p, q,
@@ -14381,8 +14388,8 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   const FnKind kind = transc_factor.fn_kind();
   const Expression argument = ast_arg_at(transc_factor, 0);
   if (kind == FnKind::Exp) {
-    NePoly p;
-    if (ne_poly_of(argument, variable, &p)) {
+    if (const auto p_opt = ne_poly_of(argument, variable); p_opt) {
+      const NePoly& p = *p_opt;
       switch (has_rest_poly ? ne_solve_exp(rest, p) : ne_solve_exp_rational(rest_rat, p)) {
         case NeSolve::Consistent:
           decision.verdict = ElementarityVerdict::HasElementaryForm;
@@ -14407,9 +14414,9 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
     // P racional nao polinomial: ne_solve_exp_rational_p (ansatz S=U/D
     // completa, sem limiar de grau). P polinomial de grau > kNeMaxDegree
     // nao entra aqui (denominador constante).
-    NeRat p_rat;
-    if (!ne_rational_of(argument, variable, &p_rat) || ne_degree(p_rat.den) < 1)
-      return not_in_class();
+    const auto p_rat_opt = ne_rational_of(argument, variable);
+    if (!p_rat_opt || ne_degree(p_rat_opt->den) < 1) return not_in_class();
+    const NeRat& p_rat = *p_rat_opt;
     const NeRat r_rat = has_rest_poly ? NeRat{rest, NePoly{Rational(1)}} : rest_rat;
     switch (ne_solve_exp_rational_p(r_rat, p_rat)) {
       case NeSolve::Consistent:
@@ -14426,8 +14433,9 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
     // sin/cos(exp(P)): só coeficiente constante racional e deg(P) >= 2.
     if (argument.type() == identity_of(FunctionalNodeType::Fn) && argument.fn_kind() == FnKind::Exp &&
         ast_arg_count(argument) == 1) {
-      NePoly inner;
-      if (!ne_poly_of(ast_arg_at(argument, 0), variable, &inner)) return not_in_class();
+      const auto inner_opt = ne_poly_of(ast_arg_at(argument, 0), variable);
+      if (!inner_opt) return not_in_class();
+      const NePoly& inner = *inner_opt;
       if (has_rest_poly && ne_degree(rest) == 0 && ne_degree(inner) >= 2) {
         decision.verdict = ElementarityVerdict::ProvenNonElementary;
         decision.reason = FailureDetail::NonElementaryTrigExpPolynomial;
@@ -14435,8 +14443,9 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
       }
       return not_in_class();
     }
-    NePoly p;
-    if (!ne_poly_of(argument, variable, &p)) return not_in_class();
+    const auto p_opt = ne_poly_of(argument, variable);
+    if (!p_opt) return not_in_class();
+    const NePoly& p = *p_opt;
     switch (has_rest_poly ? ne_solve_trig(rest, p, kind == FnKind::Sin)
                           : ne_solve_trig_rational(rest_rat, p, kind == FnKind::Sin)) {
       case NeSolve::Consistent:
@@ -14462,15 +14471,17 @@ IntegralElementarityDecision decide_integral_elementarity(const Expression& expr
   // trivial coeficiente reduzido nulo (o termo Q*erf(P) em si nao e
   // elementar); qualquer outro Consistent seria inesperado e cai em
   // incomplete, nunca em palpite.
-  NePoly p;
-  if (!ne_poly_of(argument, variable, &p) || ne_degree(p) < 2) return not_in_class();
+  const auto p_opt = ne_poly_of(argument, variable);
+  if (!p_opt || ne_degree(*p_opt) < 2) return not_in_class();
+  const NePoly& p = *p_opt;
   if (!has_rest_poly) {
-    NeRat q_rat;
-    switch (ne_rational_antiderivative(rest_rat, &q_rat)) {
+    const NeAntiderivativeOutcome antiderivative = ne_rational_antiderivative(rest_rat);
+    switch (antiderivative.solve) {
       case NeSolve::Undecided: return incomplete();
       case NeSolve::Inconsistent: return not_in_class();  // Q logaritmica
       case NeSolve::Consistent: break;
     }
+    const NeRat& q_rat = antiderivative.q;
     NeRat reduced_r;
     reduced_r.num = ne_mul(q_rat.num, ne_deriv(p));
     reduced_r.den = q_rat.den;

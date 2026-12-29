@@ -17,6 +17,7 @@
 #include <climits>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "algebra/expand_factor_detail.hpp"
@@ -58,15 +59,11 @@ Expression rebuild_with(const Expression& expr, const std::vector<Expression>& c
 /**
  * @details Testa se um argumento é uma soma de exatamente dois termos extraindo seus operandos.
  * @param arg Argumento testado.
- * @param left Destino do primeiro termo.
- * @param right Destino do segundo termo.
- * @return true somente para Add de dois argumentos, com os operandos escritos nos destinos.
+ * @return Par (primeiro, segundo) somente para Add de dois argumentos; nullopt caso contrário.
  */
-bool is_add_two_term_sum(const Expression& arg, Expression& left, Expression& right) {
-  if (arg.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(arg) != 2) return false;
-  left = ast_arg_at(arg, 0);
-  right = ast_arg_at(arg, 1);
-  return true;
+std::optional<std::pair<Expression, Expression>> is_add_two_term_sum(const Expression& arg) {
+  if (arg.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(arg) != 2) return std::nullopt;
+  return std::pair<Expression, Expression>{ast_arg_at(arg, 0), ast_arg_at(arg, 1)};
 }
 
 /**
@@ -187,10 +184,9 @@ std::optional<Expression> addition_fn_rule(const Expression& node) {
   // [CAT-C] porta de família via CATÁLOGO (TRA-04): trig6 = kTrigExpansionMates, declarado UMA
   // vez em src/internal/fn_catalog.cpp — mesma lista do gate antigo e da duplicata trig_family().
   if (!internal::fn_in_family(kind, internal::kTrigExpansionMates)) return std::nullopt;
-  Expression left;
-  Expression right;
-  if (!is_add_two_term_sum(ast_arg_at(node, 0), left, right)) return std::nullopt;
-  return addition_formula(kind, left, right);
+  const auto operands = is_add_two_term_sum(ast_arg_at(node, 0));
+  if (!operands) return std::nullopt;
+  return addition_formula(kind, operands->first, operands->second);
 }
 
 /**
@@ -657,31 +653,34 @@ struct EulerShape {
   Rational scale{1};
 };
 
+struct ExpTerm {
+  int sign = 1;
+  Expression exponent;
+};
+
 /**
  * @details Extrai sinal e expoente de um termo exponencial simples.
  * @param term Termo inspecionado.
- * @param sign Destino do sinal.
- * @param exponent Destino do expoente.
- * @return true quando há exatamente um núcleo Exp com expoente; false caso contrário.
+ * @return Sinal e expoente quando há exatamente um núcleo Exp; nullopt caso contrário.
  */
-bool peel_exp_term(const Expression& term, int& sign, Expression& exponent) {
-  sign = 1;
+std::optional<ExpTerm> peel_exp_term(const Expression& term) {
+  ExpTerm result;
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   for (const Expression& factor : factors) {
     const auto literal = factor.try_rational();
     if (literal) {
-      if (literal->is_negative()) sign = -sign;
+      if (literal->is_negative()) result.sign = -result.sign;
       continue;
     }
     if (factor.type() == identity_of(FunctionalNodeType::Fn) && factor.fn_kind() == FnKind::Exp &&
         ast_arg_count(factor) == 1) {
-      exponent = ast_arg_at(factor, 0);
-      return true;
+      result.exponent = ast_arg_at(factor, 0);
+      return result;
     }
-    return false;
+    return std::nullopt;
   }
-  return false;
+  return std::nullopt;
 }
 
 /**
@@ -702,13 +701,17 @@ bool contains_imaginary(const Expression& exponent) {
   return false;
 }
 
+struct StrippedExponent {
+  Expression exponent;
+  Rational scale;
+};
+
 /**
  * @details Remove o token i de um expoente reportando o escalar raspado separadamente.
- * @param exponent Expoente modificado.
- * @param scale Escalar racional raspado.
- * @return true quando há resto após remover i; false quando o expoente é só i.
+ * @param exponent Expoente inspecionado.
+ * @return Expoente sem o token i e escalar raspado quando há resto; nullopt quando o expoente é só i.
  */
-bool strip_imaginary(Expression& exponent, Rational& scale) {
+std::optional<StrippedExponent> strip_imaginary(const Expression& exponent) {
   std::vector<Expression> rest;
   Rational multiplier(1);
   for (const Expression& factor : flatten_mul_factors(exponent)) {
@@ -717,10 +720,9 @@ bool strip_imaginary(Expression& exponent, Rational& scale) {
     if (literal) multiplier = canon_rat_mul(multiplier, *literal);
     else rest.push_back(factor);
   }
-  scale = multiplier;   // k fica SEPARADO do coeficiente externo (que permanece o fator literal 1/2)
-  if (rest.empty()) return false;
-  exponent = rest.size() == 1 ? rest[0] : make_mul(rest);
-  return true;
+  if (rest.empty()) return std::nullopt;
+  // k fica SEPARADO do coeficiente externo (que permanece o fator literal 1/2)
+  return StrippedExponent{rest.size() == 1 ? rest[0] : make_mul(rest), multiplier};
 }
 
 /**
@@ -737,25 +739,30 @@ std::vector<Expression> flatten_mul_factors(const Expression& expr) {
 /**
  * @details Reconhece uma soma de dois expoentes com expoentes opostos para montar a forma de Euler.
  * @param sum Soma inspecionada.
- * @param shape Forma de Euler preenchida.
- * @return true somente para dois expoentes opostos com sinais consistentes.
+ * @param shape Forma de Euler já acumulada (coeficiente e fator 1/i preservados).
+ * @return Forma de Euler completada somente para dois expoentes opostos com sinais consistentes; nullopt caso contrário.
  */
-bool peel_add_summand(const Expression& sum, EulerShape& shape) {
+std::optional<EulerShape> peel_add_summand(const Expression& sum, const EulerShape& shape) {
   std::vector<Expression> terms;
   canon_flatten(sum, identity_of(AlgebraicNodeType::Add), terms);
-  if (terms.size() != 2) return false;
-  int first_sign = 0;
-  int second_sign = 0;
-  Expression first_exponent;
-  Expression second_exponent;
-  if (!peel_exp_term(terms[0], first_sign, first_exponent)) return false;
-  if (!peel_exp_term(terms[1], second_sign, second_exponent)) return false;
-  if (!expr_equal(second_exponent, negated_argument(first_exponent))) return false;
-  shape.alternating = second_sign != first_sign;
-  shape.circular = contains_imaginary(first_exponent);
-  if (shape.circular && !strip_imaginary(first_exponent, shape.scale)) return false;
-  shape.angle = first_exponent;
-  return true;
+  if (terms.size() != 2) return std::nullopt;
+  const auto first = peel_exp_term(terms[0]);
+  if (!first) return std::nullopt;
+  const auto second = peel_exp_term(terms[1]);
+  if (!second) return std::nullopt;
+  if (!expr_equal(second->exponent, negated_argument(first->exponent))) return std::nullopt;
+  EulerShape result = shape;
+  result.alternating = second->sign != first->sign;
+  result.circular = contains_imaginary(first->exponent);
+  Expression first_exponent = first->exponent;
+  if (result.circular) {
+    const auto stripped = strip_imaginary(first_exponent);
+    if (!stripped) return std::nullopt;
+    first_exponent = stripped->exponent;
+    result.scale = stripped->scale;
+  }
+  result.angle = first_exponent;
+  return result;
 }
 
 /**
@@ -781,8 +788,8 @@ std::optional<EulerShape> parse_euler(const Expression& node) {
       return std::nullopt;
     }
   }
-  if (!summand || !peel_add_summand(*summand, shape)) return std::nullopt;
-  return shape;
+  if (!summand) return std::nullopt;
+  return peel_add_summand(*summand, shape);
 }
 
 /**
@@ -816,18 +823,22 @@ std::optional<Expression> assemble_trig(const EulerShape& shape) {
   return make_fn(shape.alternating ? FnKind::Sinh : FnKind::Cosh, {shape.angle});
 }
 
+struct ImaginaryTerm {
+  bool is_imaginary = false;
+  Expression contribution;
+};
+
 /**
  * @details Separa um termo de expoente em contribuição imaginária (restante após remover
  * exatamente um fator constant("I")) ou termo real (sem o fator).
  * @param term Termo do expoente inspecionado (Mul achatado ou folha).
- * @param is_imaginary Destino: true quando o termo carrega exatamente um fator I tipado.
- * @param contribution Destino: resto do termo sem o I (number(1) se o termo é só I), ou o
- *        termo intacto quando real.
- * @return false quando há dois ou mais fatores I tipados no mesmo produto (recusa: o
- *        coeficiente de I seria ambíguo); true caso contrário. symbol("i") não é I
- *        tipado (DEC-02) e o termo segue real.
+ * @return is_imaginary true quando o termo carrega exatamente um fator I tipado,
+ *         com contribution o resto sem o I (number(1) se o termo é só I), ou o
+ *         termo intacto quando real; nullopt quando há dois ou mais fatores I
+ *         tipados no mesmo produto (recusa: o coeficiente de I seria ambíguo).
+ *         symbol("i") não é I tipado (DEC-02) e o termo segue real.
  */
-bool split_imaginary_term(const Expression& term, bool& is_imaginary, Expression& contribution) {
+std::optional<ImaginaryTerm> split_imaginary_term(const Expression& term) {
   std::vector<Expression> rest;
   std::size_t i_count = 0;
   for (const Expression& factor : flatten_mul_factors(term)) {
@@ -837,45 +848,44 @@ bool split_imaginary_term(const Expression& term, bool& is_imaginary, Expression
     }
     rest.push_back(factor);
   }
-  if (i_count > 1) return false;
-  is_imaginary = i_count == 1;
-  if (!is_imaginary) {
-    contribution = term;
-    return true;
-  }
-  contribution = rest.empty() ? number(1)
-                              : (rest.size() == 1 ? rest.front() : make_mul(rest));
-  return true;
+  if (i_count > 1) return std::nullopt;
+  if (i_count != 1) return ImaginaryTerm{false, term};
+  return ImaginaryTerm{true, rest.empty() ? number(1)
+                                         : (rest.size() == 1 ? rest.front() : make_mul(rest))};
 }
+
+struct ImaginaryExponent {
+  Expression angle;
+  Expression real_part;
+  bool has_real = false;
+};
 
 /**
  * @details Separa um expoente em parte imaginária I·a e parte real b, somando as
  * contribuições de cada termo de Add (ou o expoente único).
  * @param exponent Expoente inspecionado.
- * @param angle Destino: a (soma das contribuições imaginárias sem o I).
- * @param real_part Destino: b, quando há termos reais.
- * @param has_real Destino: true quando há pelo menos um termo sem fator I.
- * @return false quando não há parte imaginária tipada ou algum termo tem dois ou
- *         mais fatores I (recusa honesta: expoente real ou ambíguo).
+ * @return angle = a (soma das contribuições imaginárias sem o I), real_part = b
+ *         quando has_real (há pelo menos um termo sem fator I); nullopt quando
+ *         não há parte imaginária tipada ou algum termo tem dois ou mais
+ *         fatores I (recusa honesta: expoente real ou ambíguo).
  */
-bool split_imaginary_exponent(const Expression& exponent, Expression& angle,
-                              Expression& real_part, bool& has_real) {
+std::optional<ImaginaryExponent> split_imaginary_exponent(const Expression& exponent) {
   std::vector<Expression> terms;
   canon_flatten(exponent, identity_of(AlgebraicNodeType::Add), terms);
   std::vector<Expression> angle_terms;
   std::vector<Expression> real_terms;
   for (const Expression& term : terms) {
-    bool is_imaginary = false;
-    Expression contribution;
-    if (!split_imaginary_term(term, is_imaginary, contribution)) return false;
-    (is_imaginary ? angle_terms : real_terms).push_back(contribution);
+    const auto split = split_imaginary_term(term);
+    if (!split) return std::nullopt;
+    (split->is_imaginary ? angle_terms : real_terms).push_back(split->contribution);
   }
-  if (angle_terms.empty()) return false;
-  angle = angle_terms.size() == 1 ? angle_terms.front() : make_add(angle_terms);
-  has_real = !real_terms.empty();
-  real_part = has_real ? (real_terms.size() == 1 ? real_terms.front() : make_add(real_terms))
-                       : Expression();
-  return true;
+  if (angle_terms.empty()) return std::nullopt;
+  const bool has_real = !real_terms.empty();
+  return ImaginaryExponent{
+      angle_terms.size() == 1 ? angle_terms.front() : make_add(angle_terms),
+      has_real ? (real_terms.size() == 1 ? real_terms.front() : make_add(real_terms))
+               : Expression(),
+      has_real};
 }
 
 /**
@@ -910,13 +920,11 @@ std::optional<Expression> single_exp_to_trig(const Expression& node) {
   if (node.type() != identity_of(FunctionalNodeType::Fn) || node.fn_kind() != FnKind::Exp ||
       ast_arg_count(node) != 1)
     return std::nullopt;
-  Expression angle;
-  Expression real_part;
-  bool has_real = false;
-  if (!split_imaginary_exponent(ast_arg_at(node, 0), angle, real_part, has_real))
-    return std::nullopt;
-  const Expression trig_part = euler_trig_part(angle);
-  return has_real ? make_mul({make_fn(FnKind::Exp, {real_part}), trig_part}) : trig_part;
+  const auto split = split_imaginary_exponent(ast_arg_at(node, 0));
+  if (!split) return std::nullopt;
+  const Expression trig_part = euler_trig_part(split->angle);
+  return split->has_real ? make_mul({make_fn(FnKind::Exp, {split->real_part}), trig_part})
+                         : trig_part;
 }
 
 /**
@@ -940,14 +948,11 @@ std::optional<Expression> exp_power_to_trig(const Expression& node) {
     return std::nullopt;
   const long long n = exponent_value->numerator().to_long_long();
   if (n == 0) return std::nullopt;
-  Expression angle;
-  Expression real_part;
-  bool has_real = false;
-  if (!split_imaginary_exponent(ast_arg_at(base, 0), angle, real_part, has_real))
-    return std::nullopt;
-  const Expression trig_part = euler_trig_part(scale_by_integer(angle, n));
-  return has_real ? make_mul({make_fn(FnKind::Exp, {scale_by_integer(real_part, n)}), trig_part})
-                  : trig_part;
+  const auto split = split_imaginary_exponent(ast_arg_at(base, 0));
+  if (!split) return std::nullopt;
+  const Expression trig_part = euler_trig_part(scale_by_integer(split->angle, n));
+  return split->has_real ? make_mul({make_fn(FnKind::Exp, {scale_by_integer(split->real_part, n)}), trig_part})
+                         : trig_part;
 }
 
 /**
@@ -998,10 +1003,7 @@ Expression to_trig_tree(const Expression& expr) {
     const Expression base = ast_arg_at(expr, 0);
     if (base.type() == identity_of(FunctionalNodeType::Fn) && base.fn_kind() == FnKind::Exp &&
         ast_arg_count(base) == 1) {
-      Expression angle;
-      Expression real_part;
-      bool has_real = false;
-      if (split_imaginary_exponent(ast_arg_at(base, 0), angle, real_part, has_real)) return expr;
+      if (split_imaginary_exponent(ast_arg_at(base, 0))) return expr;
     }
   }
   const auto shape = parse_euler(expr);
@@ -1119,36 +1121,39 @@ CanonPoly strip_monomial(const CanonPoly& poly, const MonoKey& common) {
 }
 
 /**
- * @details Acrescenta as peças fatoradas reconstruídas como fatores do produto final.
- * @param parts Fatores acumulados, atualizados.
+ * @details Reconstrói as peças fatoradas como fatores do produto final.
  * @param pieces Peças fatoradas reconstruídas.
  * @param atoms Registro de átomos para reconstrução.
- * @return Nenhum valor; peças nulas ou unitárias são omitidas e expoentes maiores que 1 viram potências.
+ * @return Fatores reconstruídos; peças nulas ou unitárias são omitidas e expoentes maiores que 1 viram potências.
  */
-void push_factored_pieces(std::vector<Expression>& parts, const std::vector<ef::FactorPiece>& pieces,
-                          const CanonAtoms& atoms) {
+std::vector<Expression> push_factored_pieces(const std::vector<ef::FactorPiece>& pieces,
+                                             const CanonAtoms& atoms) {
+  std::vector<Expression> parts;
   for (const ef::FactorPiece& piece : pieces) {
     const Expression base = ef::rebuild(piece.poly, atoms);
     if (base.is_null() || base == number(1)) continue;   // unidade: não aparece no produto
     parts.push_back(piece.exponent > 1 ? make_pow(base, number(piece.exponent)) : base);
   }
+  return parts;
 }
 
 /**
  * @details Monta as peças fatoradas em ordem determinística.
- * @param parts Destino das peças.
  * @param factored Resultado de fatoração.
  * @param common Conteúdo monomial comum.
  * @param atoms Registro de átomos.
- * @return Nenhum valor; conteúdo racional, conteúdo monomial e peças fatoradas são acrescentados.
+ * @return Fatores em ordem: conteúdo racional, conteúdo monomial e peças fatoradas.
  */
-void collect_trig_factors(std::vector<Expression>& parts, const ef::FactorResult& factored,
-                          const MonoKey& common, const CanonAtoms& atoms) {
+std::vector<Expression> collect_trig_factors(const ef::FactorResult& factored,
+                                             const MonoKey& common, const CanonAtoms& atoms) {
+  std::vector<Expression> parts;
   const Rational unit(static_cast<long long>(1));
   if (!(factored.content == unit)) parts.push_back(canon_rat_expr(factored.content));
   if (!common.empty())
     parts.push_back(ef::rebuild(CanonPoly{{common, unit}}, atoms));
-  push_factored_pieces(parts, factored.pieces, atoms);
+  const auto pieces = push_factored_pieces(factored.pieces, atoms);
+  parts.insert(parts.end(), pieces.begin(), pieces.end());
+  return parts;
 }
 
 // [B4/DES12-F] VERSÃO ROTULADA do pipeline: MESMA aritmética e MESMA ordem de checagens, agora com
@@ -1190,8 +1195,7 @@ TrigFactorResult trig_factor_labeled(const Expression& expression) {
     out.reason = FailureDetail::ScanInterruptedByBudget;
     return out;
   }
-  std::vector<Expression> parts;
-  collect_trig_factors(parts, *factored, common, normalized->atoms);
+  const auto parts = collect_trig_factors(*factored, common, normalized->atoms);
   if (parts.empty()) return out;   // nada a montar => identidade legítima classe-L (NÃO é recusa)
   out.value = parts.size() == 1 ? parts.front() : make_mul(parts);
   return out;
@@ -1363,18 +1367,16 @@ Expression power_tree(const Expression& expr, const Assumptions& assume) {
  * @details Extrai o radicando de uma raiz quadrada provadamente positiva.
  * @param factor Fator consultado.
  * @param assume Hipóteses consultadas.
- * @param radicand Destino do radicando quando o fator é Pow(_, 1/2) com base positiva.
- * @return true somente para raiz quadrada com base provadamente positiva.
+ * @return Radicando somente para raiz quadrada com base provadamente positiva; nullopt caso contrário.
  */
-bool radicand_of_pow_root(const Expression& factor, const Assumptions& assume, Expression& radicand) {
+std::optional<Expression> radicand_of_pow_root(const Expression& factor, const Assumptions& assume) {
   if (factor.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(factor) != 2)
-    return false;
+    return std::nullopt;
   const auto exponent = ast_arg_at(factor, 1).try_rational();
-  if (!exponent || *exponent != Rational(1, 2)) return false;
+  if (!exponent || *exponent != Rational(1, 2)) return std::nullopt;
   const Expression base = ast_arg_at(factor, 0);
-  if (!assume.has_positive(base)) return false;
-  radicand = base;
-  return true;
+  if (!assume.has_positive(base)) return std::nullopt;
+  return base;
 }
 
 /**
@@ -1391,10 +1393,9 @@ std::optional<Expression> fuse_root_mul_factors(const Expression& node, const As
   std::vector<Expression> radicands;
   std::size_t first_root = static_cast<std::size_t>(-1);
   for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
-    Expression radicand;
-    if (radicand_of_pow_root(ast_arg_at(node, i), assume, radicand)) {
+    if (const auto radicand = radicand_of_pow_root(ast_arg_at(node, i), assume)) {
       if (first_root == static_cast<std::size_t>(-1)) first_root = i;
-      radicands.push_back(radicand);
+      radicands.push_back(*radicand);
     }
   }
   if (radicands.size() < 2) return std::nullopt;
@@ -1423,8 +1424,7 @@ std::optional<Expression> fuse_root_mul_factors(const Expression& node, const As
       parts.push_back(fused);
       continue;
     }
-    Expression discarded;
-    if (!radicand_of_pow_root(ast_arg_at(node, i), assume, discarded)) parts.push_back(ast_arg_at(node, i));
+    if (!radicand_of_pow_root(ast_arg_at(node, i), assume)) parts.push_back(ast_arg_at(node, i));
   }
   return parts.size() == 1 ? parts.front() : make_mul(parts);
 }
@@ -1513,20 +1513,22 @@ Expression neg_sqrt_of_rational(const Rational& value) {
   return make_mul({number(-1), make_pow(canon_rat_expr(value), rational(1, 2))});
 }
 
-bool parse_sqrt_term(const Expression& term, Rational& coefficient, Rational& d_out) {
+struct SqrtTerm {
+  Rational coefficient;
+  Rational d;
+};
+
+std::optional<SqrtTerm> parse_sqrt_term(const Expression& term) {
   if (term.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(term) == 2) {
     const auto exponent = ast_arg_at(term, 1).try_rational();
     const auto d = ast_arg_at(term, 0).try_rational();
-    if (exponent && *exponent == Rational(1, 2) && d) {
-      coefficient = Rational(1);
-      d_out = *d;
-      return true;
-    }
-    return false;
+    if (exponent && *exponent == Rational(1, 2) && d) return SqrtTerm{Rational(1), *d};
+    return std::nullopt;
   }
-  if (term.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(term) < 2) return false;
+  if (term.type() != identity_of(AlgebraicNodeType::Mul) || ast_arg_count(term) < 2) return std::nullopt;
   Rational coefficient_product = Rational(1);
   bool saw_sqrt = false;
+  Rational d;
   for (std::size_t i = 0; i < ast_arg_count(term); ++i) {
     const Expression factor = ast_arg_at(term, i);
     if (const auto literal = factor.try_rational()) {
@@ -1535,43 +1537,40 @@ bool parse_sqrt_term(const Expression& term, Rational& coefficient, Rational& d_
     }
     if (factor.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(factor) == 2) {
       const auto exponent = ast_arg_at(factor, 1).try_rational();
-      const auto d = ast_arg_at(factor, 0).try_rational();
-      if (!saw_sqrt && exponent && *exponent == Rational(1, 2) && d) {
+      const auto d_value = ast_arg_at(factor, 0).try_rational();
+      if (!saw_sqrt && exponent && *exponent == Rational(1, 2) && d_value) {
         saw_sqrt = true;
-        d_out = *d;
+        d = *d_value;
         continue;
       }
     }
-    return false;
+    return std::nullopt;
   }
-  if (!saw_sqrt) return false;
-  coefficient = coefficient_product;
-  return true;
+  if (!saw_sqrt) return std::nullopt;
+  return SqrtTerm{coefficient_product, d};
 }
 
-bool parse_radicand_add(const Expression& base, Rational& a, Rational& b, Rational& d) {
-  if (base.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(base) != 2) return false;
+struct RadicandAdd {
+  Rational a;
+  Rational b;
+  Rational d;
+};
+
+std::optional<RadicandAdd> parse_radicand_add(const Expression& base) {
+  if (base.type() != identity_of(AlgebraicNodeType::Add) || ast_arg_count(base) != 2) return std::nullopt;
   const Expression first = ast_arg_at(base, 0);
   const Expression second = ast_arg_at(base, 1);
   if (const auto literal = first.try_rational()) {
-    Rational coefficient;
-    Rational inner;
-    if (!parse_sqrt_term(second, coefficient, inner) || coefficient.is_zero()) return false;
-    a = *literal;
-    b = coefficient;
-    d = inner;
-    return true;
+    const auto parsed = parse_sqrt_term(second);
+    if (!parsed || parsed->coefficient.is_zero()) return std::nullopt;
+    return RadicandAdd{*literal, parsed->coefficient, parsed->d};
   }
   if (const auto literal = second.try_rational()) {
-    Rational coefficient;
-    Rational inner;
-    if (!parse_sqrt_term(first, coefficient, inner) || coefficient.is_zero()) return false;
-    a = *literal;
-    b = coefficient;
-    d = inner;
-    return true;
+    const auto parsed = parse_sqrt_term(first);
+    if (!parsed || parsed->coefficient.is_zero()) return std::nullopt;
+    return RadicandAdd{*literal, parsed->coefficient, parsed->d};
   }
-  return false;
+  return std::nullopt;
 }
 
 std::optional<Expression> denest_sqrt_node(const Expression& node) {
@@ -1580,8 +1579,11 @@ std::optional<Expression> denest_sqrt_node(const Expression& node) {
       if (const auto root = exact_nth_root_rational(*literal, 2)) return canon_rat_expr(*root);
     return std::nullopt;
   }
-  Rational a, b, d;
-  if (!parse_radicand_add(ast_arg_at(node, 0), a, b, d) || d.sign() <= 0) return std::nullopt;
+  const auto radicand = parse_radicand_add(ast_arg_at(node, 0));
+  if (!radicand || radicand->d.sign() <= 0) return std::nullopt;
+  const Rational a = radicand->a;
+  const Rational b = radicand->b;
+  const Rational d = radicand->d;
   if (const auto inner_root = exact_nth_root_rational(d, 2)) {
     // √d racional: o radicando vira um racional; só a raiz perfeita desaninha.
     const Rational outer_value = canon_rat_add(a, canon_rat_mul(b, *inner_root));
@@ -1630,8 +1632,11 @@ std::optional<Expression> denest_cbrt_node(const Expression& node, const Assumpt
       if (const auto root = exact_nth_root_rational(*literal, 3)) return canon_rat_expr(*root);
     return std::nullopt;
   }
-  Rational a, b, d;
-  if (!parse_radicand_add(base, a, b, d) || d.sign() <= 0) return std::nullopt;
+  const auto radicand = parse_radicand_add(base);
+  if (!radicand || radicand->d.sign() <= 0) return std::nullopt;
+  const Rational a = radicand->a;
+  const Rational b = radicand->b;
+  const Rational d = radicand->d;
   if (const auto inner_root = exact_nth_root_rational(d, 2)) {
     const Rational outer_value = canon_rat_add(a, canon_rat_mul(b, *inner_root));
     // Só o cubo de racional positivo é a raiz principal (real); negativo fica fiel.

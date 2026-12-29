@@ -541,14 +541,15 @@ std::optional<bool> root_at_pole(const Expression& root, const Expression& denom
 
 /**
  * @details Publica a condição de domínio nonzero de um denominador original coletado, na forma canônica dos zeros, sem ruído para literais não nulos.
- * @param conditions hipóteses a acrescentar
+ * @param conditions hipóteses já coletadas
  * @param denom denominador original
+ * @return hipóteses com a condição de domínio acrescentada quando aplicável.
  */
-void publish_domain_condition(Assumptions* conditions, const Expression& denom) {
-  if (denom.type() == identity_of(NumericNodeType::Rational)) return;
+Assumptions publish_domain_condition(Assumptions conditions, const Expression& denom) {
+  if (denom.type() == identity_of(NumericNodeType::Rational)) return conditions;
   // dedup compara pela MESMA forma publicada: variantes que pelejam para b não duplicam.
-  if (conditions->has_nonzero(detail::peel_nonzero_subject(denom))) return;
-  *conditions = conditions->with(detail::nonzero_canonical(denom));
+  if (conditions.has_nonzero(detail::peel_nonzero_subject(denom))) return conditions;
+  return conditions.with(detail::nonzero_canonical(denom));
 }
 
 /**
@@ -602,7 +603,8 @@ SolutionSet rational_numerator_set(const solver_detail::RationalEquationForm& fo
     if (!all_decided || found.partial)   // domínio indecidido em algum polo: ausência ≠ fato
       outcome.status = SolveStatus::Unknown;
   }
-  for (const Expression& denom : form.denominators) publish_domain_condition(&outcome.conditions, denom);
+  for (const Expression& denom : form.denominators)
+    outcome.conditions = publish_domain_condition(outcome.conditions, denom);
   TRACE_STEP("solve/rational_reduce", equation, Expression(),
              "F1-1: redução common-denominator exata ⇒ igualdade de numeradores P(x)=0 com "
              "domínios nonzero(denom_i) publicados (anti-SOLV-003)");
@@ -708,6 +710,13 @@ struct PureRootCase {
 // is a declared resource ceiling instead of letting it fall into the anonymous generic route.
 enum class PureRootRead { NotPureRoot, IndexAboveIterationCeiling };
 
+// Result of read_pure_root_pow_case: the matched case when readable, plus (when
+// nothing matched) whether the ONLY blocker was the iteration ceiling.
+struct PureRootPowRead {
+  std::optional<PureRootCase> matched;
+  PureRootRead read = PureRootRead::NotPureRoot;
+};
+
 /**
  * @details Lê um expoente racional literal de um nó, incluindo torres racionais Pow(q, m) e produtos com uma única torre não racional.
  * @param node nó de expoente a ler
@@ -755,38 +764,34 @@ std::optional<Rational> literal_rational_exponent(const Expression& node) {
  * @param equation equação a ler
  * @param var variável
  * @param limits limites de recurso
- * @param ceiling saída opcional indicando se o único bloqueio é o teto de iterações
- * @return radicando, lado direito e índice quando o caso se encaixa; nullopt caso contrário.
+ * @return caso lido quando se encaixa (com `read` marcando teto de iterações se for o único bloqueio); matched nullopt caso contrário.
  */
-std::optional<PureRootCase> read_pure_root_pow_case(const Expression& equation, const Expression& var,
-                                                const ResourceLimits& limits,
-                                                PureRootRead* ceiling = nullptr) {
-  if (ceiling != nullptr) *ceiling = PureRootRead::NotPureRoot;
-  if (ast_arg_count(equation) != 2) return std::nullopt;
+PureRootPowRead read_pure_root_pow_case(const Expression& equation, const Expression& var,
+                                        const ResourceLimits& limits) {
+  if (ast_arg_count(equation) != 2) return {};
   const Expression lhs = ast_arg_at(equation, 0);
-  if (lhs.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(lhs) != 2) return std::nullopt;
+  if (lhs.type() != identity_of(AlgebraicNodeType::Pow) || ast_arg_count(lhs) != 2) return {};
   const auto exponent = literal_rational_exponent(ast_arg_at(lhs, 1));
-  if (!exponent || exponent->sign() <= 0) return std::nullopt;   // expoente nao-fracionario positivo
+  if (!exponent || exponent->sign() <= 0) return {};   // expoente nao-fracionario positivo
   const Integer denominator = exponent->denominator();
-  if (denominator < Integer{2} || !denominator.fits_long_long()) return std::nullopt;
+  if (denominator < Integer{2} || !denominator.fits_long_long()) return {};
   const Integer numerator = exponent->numerator();
-  if (!numerator.fits_long_long()) return std::nullopt;   // p gigante: ausencia honesta, sem palpite
+  if (!numerator.fits_long_long()) return {};   // p gigante: ausencia honesta, sem palpite
   const auto coeffs = solver_detail::univariate_coeffs(ast_arg_at(lhs, 0), var, Assumptions{});
-  if (!coeffs || coeffs->empty()) return std::nullopt;   // radicando nao-polinomial: fluxo intacto
+  if (!coeffs || coeffs->empty()) return {};   // radicando nao-polinomial: fluxo intacto
   const long long budget = std::max<long long>(limits.iterations, 2);
   if (denominator.to_long_long() > budget) {
     // The index is the ONLY blocker here: every other RAD-01 condition was readable. Reporting the
-    // ceiling lets the caller publish a NAMED refusal; the returned value stays nullopt either way,
+    // ceiling lets the caller publish a NAMED refusal; the matched case stays nullopt either way,
     // so no solution is ever fabricated and neighbouring shapes keep their previous route.
-    if (ceiling != nullptr) *ceiling = PureRootRead::IndexAboveIterationCeiling;
-    return std::nullopt;
+    return PureRootPowRead{std::nullopt, PureRootRead::IndexAboveIterationCeiling};
   }
   PureRootCase matched;
   matched.radicand = *coeffs;
   matched.rhs = ast_arg_at(equation, 1).try_rational();
   matched.index = denominator.to_long_long();   // seguro: fits_long_long+orcamento ja conferidos
   matched.numerator = numerator.to_long_long();   // seguro: fits_long_long conferido acima
-  return matched;
+  return PureRootPowRead{std::move(matched), PureRootRead::NotPureRoot};
 }
 
 /**
@@ -890,13 +895,13 @@ std::optional<SolutionSet> symbolic_hypothesis_root_set(const PureRootCase& matc
 std::optional<SolutionSet> radical_rhs_set(const Expression& equation, const Expression& var,
                                            const Assumptions& assumptions,
                                            const SolveOptions& options) {
-  PureRootRead read = PureRootRead::NotPureRoot;
-  const auto matched = read_pure_root_pow_case(equation, var, options.limits, &read);
+  const PureRootPowRead read_result = read_pure_root_pow_case(equation, var, options.limits);
+  const std::optional<PureRootCase>& matched = read_result.matched;
   if (!matched) {
     // [SLD-08c] Index above the declared iteration ceiling: route through the established named
     // refusal family (same stage and same FailureKind as the other RAD-01 refusals, no new channel),
     // instead of dropping into the generic NotSupported route that records nothing.
-    if (read == PureRootRead::IndexAboveIterationCeiling)
+    if (read_result.read == PureRootRead::IndexAboveIterationCeiling)
       return refuse_radical_rhs(
           equation,
           "RAD-01/SLD-08.c: pow(u,1/q)=c with q > limits.iterations: the index exceeds the declared "
@@ -1358,9 +1363,11 @@ bool is_circular_call(const Expression& node) {
  * @details Funde hipóteses viajantes em um conjunto de condições alvo, item a item.
  * @param target conjunto de condições a acrescentar
  * @param extra hipóteses a fundir
+ * @return conjunto alvo com as hipóteses fundidas.
  */
-void merge_travel_conditions(Assumptions* target, const Assumptions& extra) {
-  for (const Assumption& item : extra.items()) *target = target->with(item);
+Assumptions merge_travel_conditions(Assumptions target, const Assumptions& extra) {
+  for (const Assumption& item : extra.items()) target = target.with(item);
+  return target;
 }
 
 /**
@@ -1413,7 +1420,8 @@ std::optional<SolutionSet> exp_value_route(const Expression& equation, const Exp
   auto solved = affine_target_set(arg - make_fn(FnKind::Log, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal)
-    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, folded_value));
+    solved->conditions = merge_travel_conditions(solved->conditions,
+                                                 traveling_symbol_hypotheses(assumptions, folded_value));
   TRACE_STEP("solve/exp_value_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 R1: exp(A)=c ⇒ A−log(c)=0 pelo grau-1 parametric_linear_root landed "
              "(positive(c) declarado viaja; c∈Q>0 decidido por aritmetica)");
@@ -1454,7 +1462,8 @@ std::optional<SolutionSet> log_value_route(const Expression& equation, const Exp
   auto solved = affine_target_set(arg - make_fn(FnKind::Exp, {folded_value}), var);
   if (!solved) return std::nullopt;
   if (!literal_value)
-    merge_travel_conditions(&solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
+    solved->conditions = merge_travel_conditions(
+        solved->conditions, traveling_symbol_hypotheses(assumptions, arg));
   TRACE_STEP("solve/log_value_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 R3: log(A)=c ∧ positive(A) ⇒ A−exp(c)=0 (grau-1 landed; dominio do log "
              "viaja fiel em conditions — precedentes SLD-08.b)");
@@ -1483,7 +1492,7 @@ std::optional<SolutionSet> polynomial_difference_set(const Expression& equation,
   if (found.failure != FailureKind::None) return failed_set(found.failure);
   SolutionSet solved = closed_set(wrap(var, found.roots));
   if (found.partial) solved.status = SolveStatus::Unknown;   // parcialidade herdada, nunca promovida
-  merge_travel_conditions(&solved.conditions, traveled);
+  solved.conditions = merge_travel_conditions(solved.conditions, traveled);
   TRACE_STEP("solve/injectivity_poly_difference", equation, Expression(),
              "DEC-37: injetividade colapsa para g−h polinomial genuíno — conjunto completo "
              "enumera pelo machinery poly existente (status/conditions herdados verbatim)");
@@ -1501,8 +1510,8 @@ std::optional<Assumptions> log_domain_travel(const Assumptions& assumptions,
                                              const Expression& arg_a, const Expression& arg_b) {
   if (!assumptions.has_positive(arg_a) || !assumptions.has_positive(arg_b)) return std::nullopt;
   Assumptions traveled;
-  merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_a));
-  merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, arg_b));
+  traveled = merge_travel_conditions(traveled, traveling_symbol_hypotheses(assumptions, arg_a));
+  traveled = merge_travel_conditions(traveled, traveling_symbol_hypotheses(assumptions, arg_b));
   return traveled;
 }
 
@@ -1519,7 +1528,7 @@ std::optional<SolutionSet> rational_degenerate_set(
   if (!coeffs) return std::nullopt;
   if (coeffs->empty()) {   // A ≡ B: todo x satisfaz (sem canal de família — SOLV-D1)
     SolutionSet identity = identity_system_set({equation});
-    merge_travel_conditions(&identity.conditions, traveled);
+    identity.conditions = merge_travel_conditions(identity.conditions, traveled);
     TRACE_STEP("solve/injectivity_identity", equation, Expression(),
                "SOLV-F3: injetividade colapsa A−B≡0 — identidade sob as hypothesis viajantes");
     return identity;
@@ -1665,7 +1674,7 @@ std::optional<SolutionSet> injectivity_route(const Expression& equation, const E
     return polynomial_difference_set(equation, var, *coeffs, traveled, options);   // DEC-37
   auto solved = affine_target_set(difference, var);
   if (!solved) return std::nullopt;
-  merge_travel_conditions(&solved->conditions, traveled);
+  solved->conditions = merge_travel_conditions(solved->conditions, traveled);
   TRACE_STEP("solve/injectivity_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 R2/R4: f(A)=f(B) com f injective no contexto declarado ⇒ A=B pelo "
              "grau-1 parametric_linear_root landed");
@@ -1825,8 +1834,9 @@ std::optional<SolutionSet> power_injectivity_route(const Expression& equation, c
           equation,
           "SOLV-F3: a^u==a^v com base SIMBOLICA exige positive(a)∧nonzero(a-1) DECLARADOS "
           "(mesmo contrato da rota de valor; nada inferido)");
-    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, base));
-    merge_travel_conditions(&traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
+    traveled = merge_travel_conditions(traveled, traveling_symbol_hypotheses(assumptions, base));
+    traveled = merge_travel_conditions(
+        traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
   }
   const Expression difference = exponent - rhs_exponent;
   const auto coeffs = solver_detail::univariate_coeffs(difference, var, Assumptions{});
@@ -1847,7 +1857,7 @@ std::optional<SolutionSet> power_injectivity_route(const Expression& equation, c
     return polynomial_difference_set(equation, var, *coeffs, traveled, options);
   auto solved = affine_target_set(difference, var);
   if (!solved) return std::nullopt;
-  merge_travel_conditions(&solved->conditions, traveled);
+  solved->conditions = merge_travel_conditions(solved->conditions, traveled);
   return solved;
 }
 
@@ -1903,12 +1913,13 @@ std::optional<SolutionSet> power_value_route(const Expression& equation, const E
   if (!solved) return std::nullopt;   // leitura paramétrica fora do grau-1: fluxo legado intacto
   Assumptions traveled;
   if (!base_literal) {
-    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, base));
-    merge_travel_conditions(&traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
+    traveled = merge_travel_conditions(traveled, traveling_symbol_hypotheses(assumptions, base));
+    traveled = merge_travel_conditions(
+        traveled, Assumptions({detail::nonzero_canonical(base - number(1))}));
   }
   if (!rhs.try_rational())
-    merge_travel_conditions(&traveled, traveling_symbol_hypotheses(assumptions, rhs));
-  merge_travel_conditions(&solved->conditions, traveled);
+    traveled = merge_travel_conditions(traveled, traveling_symbol_hypotheses(assumptions, rhs));
+  solved->conditions = merge_travel_conditions(solved->conditions, traveled);
   TRACE_STEP("solve/power_value_route", equation, list({solved->solutions.front()[0].to}),
              "SOLV-F3 fatia-2 R5: a^n=c sob positive(a)∧nonzero(a-1) => n-log(c)/log(a)=0 pelo "
              "grau-1 parametric_linear_root landed (bases racionais decididas por aritmetica; "
@@ -2354,17 +2365,6 @@ namespace {
 constexpr std::size_t kSld05SolverCanonLimit = 65536;
 
 /**
- * @details Acumula um coeficiente racional em um polinômio canônico na chave dada, somando à entrada existente.
- * @param target polinômio canônico a acumular
- * @param key monômio da chave
- * @param coeff coeficiente a somar
- */
-void sld05_accumulate(CanonPoly& target, MonoKey key, const Rational& coeff) {
-  Rational& slot = target[key];
-  slot = canon_rat_add(slot, coeff);
-}
-
-/**
  * @details Renderiza um polinômio canônico sem termos nulos, em ordem decrescente de grau, pela camada racional única.
  * @param poly polinômio canônico
  * @param atoms tabela de átomos
@@ -2377,16 +2377,21 @@ std::optional<Expression> sld05_render(const CanonPoly& poly, const CanonAtoms& 
   return canon_render(clean, atoms, CanonRenderOrder::DegreeDesc);
 }
 
+struct Sld05RowSplit {
+  std::vector<CanonPoly> coefficients;
+  CanonPoly free_side;
+};
+
 /**
  * @details Classifica os monômios de uma diferença: fator-incógnita de expoente 1 vira coluna, átomo livre vira parte do coeficiente e monômio sem incógnita vai ao lado direito.
  * @param poly polinômio canônico da diferença
  * @param keys chaves das incógnitas
- * @param coefficients saída com os coeficientes por coluna
- * @param free_side saída com o lado livre
- * @return false quando um monômio tem duas incógnitas ou expoente diferente de 1, isto é, não é linear.
+ * @return coeficientes por coluna e lado livre; nullopt quando um monômio tem duas incógnitas ou expoente diferente de 1, isto é, não é linear.
  */
-bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys,
-                     std::vector<CanonPoly>& coefficients, CanonPoly& free_side) {
+std::optional<Sld05RowSplit> sld05_split_row(const CanonPoly& poly,
+                                             const std::vector<std::string>& keys) {
+  Sld05RowSplit split;
+  split.coefficients.resize(keys.size());
   for (const auto& [mono, coeff] : poly) {
     MonoKey free_part;
     int column = -1;
@@ -2402,13 +2407,15 @@ bool sld05_split_row(const CanonPoly& poly, const std::vector<std::string>& keys
       }
       const int candidate = static_cast<int>(hit - keys.begin());
       // Expoente EXATAMENTE 1: grau maior na incógnita é NÃO-LINEAR (fatia DEC-27 é linear).
-      if (exponent != 1u || (column >= 0 && column != candidate)) return false;   // [ALLOC-R1] u32
+      if (exponent != 1u || (column >= 0 && column != candidate)) return std::nullopt;   // [ALLOC-R1] u32
       column = candidate;
     }
-    if (column < 0) sld05_accumulate(free_side, free_part, coeff);
-    else sld05_accumulate(coefficients[static_cast<std::size_t>(column)], free_part, coeff);
+    CanonPoly& target = column < 0 ? split.free_side
+                                   : split.coefficients[static_cast<std::size_t>(column)];
+    Rational& slot = target[free_part];
+    slot = canon_rat_add(slot, coeff);
   }
-  return true;
+  return split;
 }
 
 /**
@@ -2425,18 +2432,17 @@ std::optional<std::pair<Vector, Expression>> sld05_one_row(const Expression& equ
   const auto poly = canon_polynomial(ast_arg_at(equation, 0) - ast_arg_at(equation, 1), Assumptions{},
                                      budget, &atoms);
   if (!poly) return std::nullopt;
-  std::vector<CanonPoly> coefficients(keys.size());
-  CanonPoly free_side;
-  if (!sld05_split_row(*poly, keys, coefficients, free_side)) return std::nullopt;
+  const auto split = sld05_split_row(*poly, keys);
+  if (!split) return std::nullopt;
   Vector entries;
-  for (CanonPoly& coefficient : coefficients) {
+  for (const CanonPoly& coefficient : split->coefficients) {
     const auto rendered = sld05_render(coefficient, atoms);
     if (!rendered) return std::nullopt;
     entries.push_back(*rendered);
   }
   // A·x = −F: o lado direito carrega o termo livre da diferença COM SINAL TROcado.
   CanonPoly rhs_poly;
-  for (const auto& [mono, coeff] : free_side) rhs_poly[mono] = canon_rat_neg(coeff);
+  for (const auto& [mono, coeff] : split->free_side) rhs_poly[mono] = canon_rat_neg(coeff);
   const auto rhs = sld05_render(rhs_poly, atoms);
   if (!rhs && !canon_is_zero(rhs_poly)) return std::nullopt;
   return std::make_pair(entries, rhs.value_or(number(0)));
@@ -2800,18 +2806,20 @@ SolutionSet solve_one(const std::vector<Expression>& equations, const Expression
 
 /**
  * @details Mapeia um conjunto resolvido para seu canal de procedência: valores publicados, ausência provada, recusa estruturada ou busca parcial.
- * @param out procedência a preencher
  * @param solved conjunto resolvido a classificar
+ * @return procedência do conjunto resolvido.
  */
-void fill_provenance(SolveProvenance& out, const SolutionSet& solved) {
-  out.failure = solved.failure;
-  out.conditions = solved.conditions;
-  if (!solved.solutions.empty()) out.status = ProjectionStatus::Values;
-  else if (solved.proven_empty()) out.status = ProjectionStatus::ProvenEmpty;
+SolveProvenance fill_provenance(const SolutionSet& solved) {
+  SolveProvenance provenance;
+  provenance.failure = solved.failure;
+  provenance.conditions = solved.conditions;
+  if (!solved.solutions.empty()) provenance.status = ProjectionStatus::Values;
+  else if (solved.proven_empty()) provenance.status = ProjectionStatus::ProvenEmpty;
   else if (solved.failure != FailureKind::None)
-    out.status = ProjectionStatus::NotSupported;
+    provenance.status = ProjectionStatus::NotSupported;
   else
-    out.status = ProjectionStatus::Partial;
+    provenance.status = ProjectionStatus::Partial;
+  return provenance;
 }
 
 /**
@@ -2839,7 +2847,7 @@ std::vector<std::vector<Expression>> solve_values_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
-  fill_provenance(provenance, solved);
+  provenance = fill_provenance(solved);
   return project_values(solved);
 }
 
@@ -2896,7 +2904,7 @@ std::optional<std::vector<Replacement>> find_instance_report(
     const std::vector<Expression>& equations, const std::vector<Expression>& unknowns,
     const Assumptions& assumptions, const SolveOptions& options, SolveProvenance& provenance) {
   const SolutionSet solved = solve(equations, unknowns, assumptions, options);
-  fill_provenance(provenance, solved);
+  provenance = fill_provenance(solved);
   return project_instance(solved);
 }
 

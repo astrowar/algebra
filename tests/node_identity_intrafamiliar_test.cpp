@@ -469,7 +469,7 @@ std::vector<SupportProbe> support_probes() {
       // verificadas em `test_identidades_intrafamiliares_sem_representante`.
       {"numeric.approximate", approximate(Numeric{2.0}), true, S::Closed, false},
       {"algebraic.mul", make_mul({x, y}), true, S::Closed, false},
-      {"algebraic.rootof", root_of(make_add({pow(x, N(2)), make_mul({N(-1), N(2)})}), 0), false, S::Unevaluated, false},
+      {"algebraic.rootof", root_of(make_add({pow(x, N(2)), make_mul({N(-1), N(2)})}), 0), true, S::Closed, false},  // RootOf atômico: derivada 0, integral fechada (x·rootof)
       {"functional.apply", apply_function(lambda({Identifier{"x"}}, x), {x}), false, S::Unevaluated, false},
       {"calculus.product", make_product(symbol("k"), symbol("k"), N(1), N(3)), false, S::Unevaluated, false},
       {"calculus.series", series_term(sin(x), x, N(0), 3), false, S::Unevaluated, false},

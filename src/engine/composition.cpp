@@ -50,29 +50,33 @@ bool positive_count(long long times) {
  * @details Coleta em pré-ordem as subexpressões que satisfazem um predicado.
  * @param expression Expressão percorrida.
  * @param predicate Predicado de seleção.
- * @param out Destino das correspondências, em pré-ordem.
+ * @return Correspondências em pré-ordem.
  * @note Expressão nula não contribui com correspondências.
  */
-void collect_matching(const Expression& expression, const ExpressionPredicate& predicate,
-                      std::vector<Expression>& out) {
-  if (expression.is_null()) return;
+std::vector<Expression> collect_matching(const Expression& expression,
+                                         const ExpressionPredicate& predicate) {
+  if (expression.is_null()) return {};
+  std::vector<Expression> out;
   if (predicate(expression)) out.push_back(expression);
-  for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-    collect_matching(ast_arg_at(expression, i), predicate, out);
+  for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+    const std::vector<Expression> child_matches =
+        collect_matching(ast_arg_at(expression, i), predicate);
+    out.insert(out.end(), child_matches.begin(), child_matches.end());
+  }
+  return out;
 }
 
 /**
  * @details Coleta em pré-ordem as subexpressões que casam com um padrão.
  * @param expression Expressão percorrida.
  * @param pattern Padrão usado como filtro.
- * @param out Destino das correspondências, em pré-ordem.
+ * @return Correspondências em pré-ordem.
  * @note Delega ao casamento real de patterns, sem segunda varredura.
  */
-void collect_pattern_matches(const Expression& expression, const Pattern& pattern,
-                             std::vector<Expression>& out) {
-  collect_matching(expression,
-                   [&pattern](const Expression& candidate) { return match(candidate, pattern); },
-                   out);
+std::vector<Expression> collect_pattern_matches(const Expression& expression,
+                                                const Pattern& pattern) {
+  return collect_matching(expression,
+                          [&pattern](const Expression& candidate) { return match(candidate, pattern); });
 }
 
 /**
@@ -263,62 +267,70 @@ CompositionOutcome compose_core(const Expression& expression,
   return outcome;
 }
 
+// Resultado por valor de nest_list_core: outcome + history, sem out-param.
+// ok() espelha CompositionOutcome::failed(): sucesso <=> converged e failure None.
+struct NestListResult {
+  CompositionOutcome outcome;
+  std::vector<Expression> history;  // inicial seguida das etapas validas executadas
+  bool ok() const { return !outcome.failed(); }
+};
+
 /**
  * @details Aplica uma função repetidamente com histórico e canal estruturado de parada.
  * @param expression Expressão inicial.
  * @param times Número de aplicações; zero devolve apenas a inicial.
  * @param function Função aplicada a cada etapa.
- * @param history Inicial seguida das etapas válidas executadas.
- * @return CompositionOutcome com a última forma válida e parada nomeada, se houver.
+ * @return NestListResult com a última forma válida, parada nomeada e histórico, se houver.
  * @note history nunca recebe ausência nem forma acima do orçamento de memória.
  */
-CompositionOutcome nest_list_core(const Expression& expression, long long times,
-                                  const ExprFunction& function, std::vector<Expression>& history) {
+NestListResult nest_list_core(const Expression& expression, long long times,
+                              const ExprFunction& function) {
   const ResourceLimits limits = default_limits();
   CompositionOutcome outcome;
   outcome.expression = expression;
+  std::vector<Expression> history;
   history.assign(1, expression);  // minimo coerente {e}; recusas antes do loop nao avaliam nada
   if (times < 0) {
     outcome.failure = FailureKind::InvalidArgument;
     outcome.reason = FailureDetail::NestListNegativeTimes;
-    return outcome;
+    return NestListResult{outcome, history};
   }
   if (times > limits.iterations) {
     outcome.failure = FailureKind::ResourceLimit;
     outcome.reason = FailureDetail::NestListIterationCeilingExceeded;
-    return outcome;
+    return NestListResult{outcome, history};
   }
   if (!function) {
     outcome.failure = FailureKind::InvalidArgument;
     outcome.reason = FailureDetail::NestListNullFunctor;
-    return outcome;
+    return NestListResult{outcome, history};
   }
   for (long long step = 0; step < times; ++step) {
     if (over_memory_estimate(history.back(), limits.memory_budget_bytes)) {  // ANTES de alocar dentro do functor
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = FailureDetail::NestListMemoryBudgetExceeded;
-      return outcome;
+      return NestListResult{outcome, history};
     }
     Expression next = function(history.back());
     if (next.is_null()) {
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::InvalidArgument;
       outcome.reason = FailureDetail::NestListFunctorReturnsAbsence;
-      return outcome;  // history nunca recebe a ausencia: so etapas validas executadas
+      return NestListResult{outcome, history};  // history nunca recebe a ausencia: so etapas validas executadas
     }
     if (over_memory_estimate(next, limits.memory_budget_bytes)) {  // cobranca antes de history crescer
       outcome.steps_used = static_cast<long long>(history.size() - 1);  // etapas validas executadas
       outcome.failure = FailureKind::ResourceLimit;
       outcome.reason = FailureDetail::NestListMemoryBudgetExceeded;
-      return outcome;  // history nunca recebe a forma acima do orcamento
+      return NestListResult{outcome, history};  // history nunca recebe a forma acima do orcamento
     }
     history.push_back(next);
   }
   outcome.expression = history.back();
   outcome.steps_used = times;
   outcome.converged = true;  // times==0 -> {e} com sucesso explicito (paridade gr-F13)
-  return outcome;
+  return NestListResult{outcome, history};
 }
 
 }  // namespace
@@ -500,7 +512,9 @@ CompositionOutcome compose_report(const Expression& expression,
 
 CompositionOutcome nest_list_report(const Expression& expression, long long times,
                                          ExprFunction function, std::vector<Expression>& history) {
-  return nest_list_core(expression, times, function, history);
+  NestListResult result = nest_list_core(expression, times, function);
+  history = std::move(result.history);
+  return result.outcome;
 }
 
 CompositionOutcome fold_left_report(const Expression& initial,
@@ -519,9 +533,7 @@ CompositionOutcome fixed_point_report(const Expression& expression, ExprFunction
 
 std::vector<Expression> select_subexpressions(const Expression& expression,
                                               ExpressionPredicate predicate) {
-  std::vector<Expression> matches;
-  collect_matching(expression, predicate, matches);
-  return matches;
+  return collect_matching(expression, predicate);
 }
 
 bool try_select_subexpressions(const Expression& expression, ExpressionPredicate predicate,
@@ -531,7 +543,7 @@ bool try_select_subexpressions(const Expression& expression, ExpressionPredicate
     report = FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::SelectNullExpression};
     return false;
   }
-  collect_matching(expression, predicate, matches);
+  matches = collect_matching(expression, predicate);
   report = FrontierReport{expression, FailureKind::None, FailureDetail::None};  // vazio legitimo = classe-L
   return true;
 }
@@ -540,9 +552,7 @@ bool try_select_subexpressions(const Expression& expression, ExpressionPredicate
 // patterns.hpp; `Pattern` é tipo-valor sem estado nulo => nenhum motivo novo nasceu aqui (ver
 // bloco normativo em composition.hpp e docs/MIGRATION.md). Gate/relatorio idênticos à irma.
 std::vector<Expression> select_subexpressions(const Expression& expression, const Pattern& pattern) {
-  std::vector<Expression> matches;
-  collect_pattern_matches(expression, pattern, matches);
-  return matches;
+  return collect_pattern_matches(expression, pattern);
 }
 
 bool try_select_subexpressions(const Expression& expression, const Pattern& pattern,
@@ -552,7 +562,7 @@ bool try_select_subexpressions(const Expression& expression, const Pattern& patt
     report = FrontierReport{Expression(), FailureKind::InvalidArgument, FailureDetail::SelectNullExpression};
     return false;
   }
-  collect_pattern_matches(expression, pattern, matches);
+  matches = collect_pattern_matches(expression, pattern);
   report = FrontierReport{expression, FailureKind::None, FailureDetail::None};  // vazio legitimo = classe-L
   return true;
 }
@@ -588,31 +598,32 @@ bool try_map_thread(ExprMultiFunction function, const std::initializer_list<Expr
 // limpo — vizinhos mapas jamais são publicados como se completos (DIR-8/[SHC-234]).
 namespace {
 
+// Resultado por valor de map_list_core: results + refusal (nullopt = sucesso), sem out-params.
+struct MapListResult {
+  std::vector<Expression> results;  // vazios em recusa
+  std::optional<FailureDetail> refusal;
+  bool ok() const { return !refusal.has_value(); }
+};
+
 /**
  * @details Aplica uma função a cada elemento de um nó List, com motivo de recusa nomeado.
  * @param fn Função aplicada a cada elemento.
  * @param seq Nó List de elementos.
- * @param results Resultados por elemento, limpos em recusa.
- * @param refusal Motivo nomeado da recusa, quando houver.
- * @return true quando todos os elementos são mapeados; false com motivo nomeado em caso contrário.
- * @note Função vazia, alvo não-List e elemento ausente têm motivos distintos.
+ * @return MapListResult com os resultados por elemento ou o motivo nomeado da recusa.
+ * @note Função vazia, alvo não-List e elemento ausente têm motivos distintos; recusa devolve results vazio.
  */
-bool map_list_core(const ExprFunction& fn, const Expression& seq,
-                   std::vector<Expression>& results, FailureDetail& refusal) {
-  if (!fn) { refusal = FailureDetail::MapListNullFunctor; return false; }
-  if (!is_list(seq)) { refusal = FailureDetail::MapListOperandNotAList; return false; }
-  results.clear();
+MapListResult map_list_core(const ExprFunction& fn, const Expression& seq) {
+  if (!fn) return MapListResult{std::vector<Expression>{}, FailureDetail::MapListNullFunctor};
+  if (!is_list(seq)) return MapListResult{std::vector<Expression>{}, FailureDetail::MapListOperandNotAList};
+  std::vector<Expression> results;
   for (std::size_t i = 0; i < ast_arg_count(seq); ++i) {
     const Expression element = ast_arg_at(seq, i);
     const Expression applied = fn(element);
-    if (applied.is_null()) {
-      refusal = FailureDetail::MapListElementReturnsAbsence;
-      results.clear();
-      return false;
-    }
+    if (applied.is_null())
+      return MapListResult{std::vector<Expression>{}, FailureDetail::MapListElementReturnsAbsence};
     results.push_back(applied);
   }
-  return true;
+  return MapListResult{std::move(results), std::nullopt};
 }
 
 }  // namespace
@@ -626,10 +637,10 @@ std::optional<Expression> map_list(ExprFunction fn, const Expression& seq) {
 
 bool try_map_list(ExprFunction fn, const Expression& seq,
                   std::vector<Expression>& results, FrontierReport& report) {
-  results.clear();
-  FailureDetail refusal = FailureDetail::None;
-  if (!map_list_core(std::move(fn), seq, results, refusal)) {
-    report = FrontierReport{Expression(), FailureKind::InvalidArgument, refusal};
+  const MapListResult mapped = map_list_core(std::move(fn), seq);
+  results = mapped.results;  // vazio em recusa, como antes (limpo antes do nucleo)
+  if (!mapped.ok()) {
+    report = FrontierReport{Expression(), FailureKind::InvalidArgument, *mapped.refusal};
     return false;
   }
   report = FrontierReport{list(results), FailureKind::None, FailureDetail::None};

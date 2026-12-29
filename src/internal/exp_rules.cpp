@@ -21,11 +21,11 @@ struct ExpTerm {
 /**
  * @details Coleta um termo de um produto exponencial, separando coeficiente racional de fatores.
  * @param part Parte do expoente a coletar.
- * @param terms Termos coletados, no qual o termo é acrescentado quando o coeficiente é não nulo.
  * @param budget Orçamento consumido pela coleta.
+ * @return Termo coletado, ou std::nullopt quando o orçamento se esgota ou o coeficiente é nulo.
  */
-void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, CanonBudget& budget) {
-  if (!canon_budget_spend(budget, 1)) return;
+std::optional<ExpTerm> collect_exp_term(const Expression& part, CanonBudget& budget) {
+  if (!canon_budget_spend(budget, 1)) return std::nullopt;
   ExpTerm term{Rational(1), {}};
   for (const Expression& factor : flatten_mul(part)) {
     const auto literal = factor.try_rational();
@@ -36,7 +36,8 @@ void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, Canon
             [](const Expression& left, const Expression& right) {
               return structural_less(left, right);
             });
-  if (!term.coefficient.is_zero()) terms.push_back(term);
+  if (term.coefficient.is_zero()) return std::nullopt;
+  return term;
 }
 
 /**
@@ -48,8 +49,10 @@ void collect_exp_term(const Expression& part, std::vector<ExpTerm>& terms, Canon
  */
 Expression exp_arg_add(const Expression& left, const Expression& right, CanonBudget& budget) {
   std::vector<ExpTerm> terms;
-  for (const Expression& part : flatten_add(left)) collect_exp_term(part, terms, budget);
-  for (const Expression& part : flatten_add(right)) collect_exp_term(part, terms, budget);
+  for (const Expression& part : flatten_add(left))
+    if (auto term = collect_exp_term(part, budget)) terms.push_back(*term);
+  for (const Expression& part : flatten_add(right))
+    if (auto term = collect_exp_term(part, budget)) terms.push_back(*term);
   // Fusão de termos com a MESMA base fatorial: coeficientes somam, duplicatas desaparecem.
   for (std::size_t i = 0; i < terms.size(); ++i)
     for (std::size_t j = i + 1; j < terms.size();) {

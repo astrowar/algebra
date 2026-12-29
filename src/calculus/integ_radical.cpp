@@ -44,26 +44,39 @@ constexpr long long kMaxDenominator = 6;
 
 using Hits = std::vector<Rational>;   // expoentes racionais não-inteiros de uma família
 
+struct CollectedPowFamily {
+  std::optional<Expression> family;
+  Hits hits;
+};
+
 /**
- * @details Coleta os expoentes da ÚNICA família de radicais de `expr`; false quando aparecem duas bases estruturalmente distintas (mais de uma família → a prova sai do domínio deste provador).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @details Coleta os expoentes da ÚNICA família de radicais de `expr`; nullopt quando aparecem duas bases estruturalmente distintas (mais de uma família → a prova sai do domínio deste provador).
+ * @return Coletada quando há no máximo uma base distinta; std::nullopt quando há duas bases distintas.
  * @note Uma família pode viver em APENAS UM lado (ex.: (√Q)² ≡ Q): a prova em Q(atomos)[S]/(S^q−b)
  * continua sound — o representante reduzido nonzero denuncia a identidade falsa.
  */
-bool collect_pow_family(const Expression& expr, std::optional<Expression>& family, Hits& hits) {
-  if (expr.is_null()) return true;
+std::optional<CollectedPowFamily> collect_pow_family(const Expression& expr) {
+  if (expr.is_null()) return CollectedPowFamily{};
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
     if (exponent && !exponent->is_integer()) {
-      if (!family) family = ast_arg_at(expr, 0);
-      else if (!expr_equal(*family, ast_arg_at(expr, 0))) return false;   // segunda base distinta
-      hits.push_back(*exponent);
-      return true;                                            // nó-radical é folha da família
+      CollectedPowFamily found;
+      found.family = ast_arg_at(expr, 0);
+      found.hits.push_back(*exponent);
+      return found;                                           // nó-radical é folha da família
     }
   }
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    if (!collect_pow_family(ast_arg_at(expr, i), family, hits)) return false;
-  return true;
+  CollectedPowFamily collected;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    const auto child = collect_pow_family(ast_arg_at(expr, i));
+    if (!child) return std::nullopt;                            // segunda base distinta
+    if (child->family) {
+      if (!collected.family) collected.family = child->family;
+      else if (!expr_equal(*collected.family, *child->family)) return std::nullopt;
+    }
+    collected.hits.insert(collected.hits.end(), child->hits.begin(), child->hits.end());
+  }
+  return collected;
 }
 
 /**
@@ -203,19 +216,20 @@ std::optional<CanonPoly> reduce_step(const CanonPoly& poly, AtomId s_atom, long 
 }
 
 /**
- * @details Reduz `poly` módulo S^q = rel até todo monômio ter grau em S menor que q; false quando o orçamento esgota (ausência honesta).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @details Reduz `input` módulo S^q = rel até todo monômio ter grau em S menor que q; nullopt quando o orçamento esgota (ausência honesta).
+ * @return Polinômio reduzido quando o orçamento permite; std::nullopt quando esgota.
  * @note Determinística: itera Monômios na ordem do mapa. Termina: cada passo diminui estritamente a soma dos graus em S (rel não contém S) e o budget contém.
  */
-bool reduce_mod_radical(CanonPoly& poly, AtomId s_atom, long long q,
-                        const CanonPoly& rel, CanonBudget& budget) {
+std::optional<CanonPoly> reduce_mod_radical(const CanonPoly& input, AtomId s_atom, long long q,
+                                            const CanonPoly& rel, CanonBudget& budget) {
+  CanonPoly poly = input;
   for (;;) {
     bool hot = false;
     for (const auto& entry : poly)
       if (s_degree(entry.first, s_atom) >= q) { hot = true; break; }
-    if (!hot) return true;
+    if (!hot) return poly;
     const auto next = reduce_step(poly, s_atom, q, rel, budget);
-    if (!next) return false;
+    if (!next) return std::nullopt;
     poly = *next;
   }
 }
@@ -258,28 +272,33 @@ bool prove_in_quotient(const Expression& left, const Expression& right, const Ex
   if (!relation) return false;
   const auto key = canon_atom_key(sym, budget);
   if (!key) return false;
-  CanonPoly poly = *difference;
   // [POLÍTICA-STRINGS] conversão texto→ID única na borda deste caminho.
-  if (!reduce_mod_radical(poly, atom_intern(*key), q, *relation, budget)) return false;
-  return canon_is_zero(poly);
+  const auto reduced = reduce_mod_radical(*difference, atom_intern(*key), q, *relation, budget);
+  if (!reduced) return false;
+  return canon_is_zero(*reduced);
 }
 
 /**
- * @details Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2) dos DOIS lados, preservando a ordem de aparição e deduplicando por igualdade estrutural.
+ * @details Coleta as bases de radicais DISTINCTAS (nós pow(B, p/q) com q ≥ 2), preservando a ordem de aparição e deduplicando por igualdade estrutural.
+ * @return Bases distintas encontradas em `expr`, em ordem de aparição.
  */
-void collect_pow_radical_bases(const Expression& expr, std::vector<Expression>& bases) {
-  if (expr.is_null()) return;
+std::vector<Expression> collect_pow_radical_bases(const Expression& expr) {
+  if (expr.is_null()) return {};
   if (expr.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(expr) == 2) {
     const auto exponent = ast_arg_at(expr, 1).try_rational();
-    if (exponent && !exponent->is_integer()) {
-      for (const auto& seen : bases)
-        if (expr_equal(seen, ast_arg_at(expr, 0))) return;   // já registrada: sem duplicata
-      bases.push_back(ast_arg_at(expr, 0));
-      return;
+    if (exponent && !exponent->is_integer())
+      return {ast_arg_at(expr, 0)};                            // nó-radical é folha
+  }
+  std::vector<Expression> bases;
+  for (std::size_t i = 0; i < ast_arg_count(expr); ++i) {
+    for (const Expression& base : collect_pow_radical_bases(ast_arg_at(expr, i))) {
+      bool seen = false;
+      for (const Expression& kept : bases)
+        if (expr_equal(kept, base)) { seen = true; break; }
+      if (!seen) bases.push_back(base);                        // sem duplicata
     }
   }
-  for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
-    collect_pow_radical_bases(ast_arg_at(expr, i), bases);
+  return bases;
 }
 
 /**
@@ -326,9 +345,13 @@ Expression subst_radical_pow_base(const Expression& expr, const Expression& old_
  */
 std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
     const Expression& left, const Expression& right) {
-  std::vector<Expression> bases;
-  collect_pow_radical_bases(left, bases);
-  collect_pow_radical_bases(right, bases);
+  std::vector<Expression> bases = collect_pow_radical_bases(left);
+  for (const Expression& base : collect_pow_radical_bases(right)) {
+    bool seen = false;
+    for (const Expression& kept : bases)
+      if (expr_equal(kept, base)) { seen = true; break; }
+    if (!seen) bases.push_back(base);
+  }
   if (bases.size() < 2) return std::nullopt;                 // domínio antigo: nada a absorver
   for (const Expression& target : bases) {
     Expression rewritten_left = left;
@@ -344,9 +367,13 @@ std::optional<std::pair<Expression, Expression>> absorb_scaled_bases(
       rewritten_right = subst_radical_pow_base(rewritten_right, other, target, *root);
     }
     if (!ok) continue;
-    std::vector<Expression> remaining;
-    collect_pow_radical_bases(rewritten_left, remaining);
-    collect_pow_radical_bases(rewritten_right, remaining);
+    std::vector<Expression> remaining = collect_pow_radical_bases(rewritten_left);
+    for (const Expression& base : collect_pow_radical_bases(rewritten_right)) {
+      bool seen = false;
+      for (const Expression& kept : remaining)
+        if (expr_equal(kept, base)) { seen = true; break; }
+      if (!seen) remaining.push_back(base);
+    }
     if (remaining.size() <= 1)   // colapso completo: uma única família nos dois lados
       return std::make_pair(rewritten_left, rewritten_right);
   }
@@ -367,12 +394,13 @@ bool radical_forms_equal(const Expression& left_in, const Expression& right_in,
     left = absorbed->first;
     right = absorbed->second;
   }
-  std::optional<Expression> left_base;
-  std::optional<Expression> right_base;
-  Hits left_hits;
-  Hits right_hits;
-  if (!collect_pow_family(left, left_base, left_hits)) return false;      // múltiplas bases
-  if (!collect_pow_family(right, right_base, right_hits)) return false;   // múltiplas bases
+  const auto left_collected = collect_pow_family(left);
+  const auto right_collected = collect_pow_family(right);
+  if (!left_collected || !right_collected) return false;   // múltiplas bases
+  const std::optional<Expression>& left_base = left_collected->family;
+  const std::optional<Expression>& right_base = right_collected->family;
+  const Hits& left_hits = left_collected->hits;
+  const Hits& right_hits = right_collected->hits;
   if (!left_base && !right_base) return false;                        // nenhum radical: fora do domínio
   // Famílias de lados distintos precisam ser a MESMA base estrutural (diverge → false honesto).
   if (left_base && right_base && !expr_equal(*left_base, *right_base)) return false;

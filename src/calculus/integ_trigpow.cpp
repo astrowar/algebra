@@ -158,24 +158,31 @@ Expression ring_angle(const Expression& angle) {
   return calc_detail::fold_exact(collect(angle, *variable));
 }
 
+struct ProductFnData {
+  Rational coeff;
+  std::vector<Expression> angles;
+  std::vector<FnKind> kinds;
+};
+
 /**
  * @details Coleta os três dados do nó (coeficiente racional + DOIS fatores trig single-arg).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @return Dados coletados quando o nó é um produto de exatamente dois fatores trig single-arg
+ *         com coeficiente não-nulo; std::nullopt caso contrário.
  */
-bool product_fn_data(const Expression& node, Rational& coeff, std::vector<Expression>& angles,
-                  std::vector<FnKind>& kinds) {
-  coeff = Rational{1};
+std::optional<ProductFnData> product_fn_data(const Expression& node) {
+  ProductFnData data{Rational{1}, {}, {}};
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression factor = ast_arg_at(node, ast_arg_i);
     const auto literal = factor.try_rational();
-    if (literal) { coeff = canon_rat_mul(coeff, *literal); continue; }
+    if (literal) { data.coeff = canon_rat_mul(data.coeff, *literal); continue; }
     const bool trig = factor.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(factor) == 1 &&
                       (factor.fn_kind() == FnKind::Sin || factor.fn_kind() == FnKind::Cos);
-    if (!trig) return false;
-    angles.push_back(ast_arg_at(factor, 0));
-    kinds.push_back(factor.fn_kind());
+    if (!trig) return std::nullopt;
+    data.angles.push_back(ast_arg_at(factor, 0));
+    data.kinds.push_back(factor.fn_kind());
   }
-  return angles.size() == 2 && !coeff.is_zero();
+  if (data.angles.size() != 2 || data.coeff.is_zero()) return std::nullopt;
+  return data;
 }
 
 /**
@@ -207,15 +214,15 @@ std::optional<Expression> pair_by_kinds(const std::vector<FnKind>& kinds,
  */
 std::optional<Expression> product_to_sum_mul_node(const Expression& node) {
   if (node.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
-  Rational coeff{1};
-  std::vector<Expression> angles;
-  std::vector<FnKind> kinds;
-  if (!product_fn_data(node, coeff, angles, kinds)) return std::nullopt;
-  const Expression sum_arg = ring_angle(calc_detail::fold_exact(make_add({angles[0], angles[1]})));
+  const auto data = product_fn_data(node);
+  if (!data) return std::nullopt;
+  const Expression sum_arg =
+      ring_angle(calc_detail::fold_exact(make_add({data->angles[0], data->angles[1]})));
   const Expression negated = calc_detail::fold_exact(
-      make_mul({number(-1), angles[1]}));
-  const Expression diff_arg = ring_angle(calc_detail::fold_exact(make_add({angles[0], negated})));
-  return pair_by_kinds(kinds, sum_arg, diff_arg);
+      make_mul({number(-1), data->angles[1]}));
+  const Expression diff_arg =
+      ring_angle(calc_detail::fold_exact(make_add({data->angles[0], negated})));
+  return pair_by_kinds(data->kinds, sum_arg, diff_arg);
 }
 
 }  // namespace
@@ -417,18 +424,22 @@ namespace {
 // (ex.: exp(x) e exp(y)) devolvem a entrada intacta: ausência honesta, nunca palpite.
 // Vale incondicionalmente: exp é função exponencial (exp(a+b)=exp(a)·exp(b) em todo C).
 
+struct RationalCoeffDecomposition {
+  Rational coeff;
+  Expression rest;
+};
+
 /**
  * @details Decompõe um argumento em coeficiente racional × resto não-racional (produto achatado).
+ * @return Coeficiente racional e resto não-racional da decomposição.
  */
-void decompose_rational_coeff(const Expression& expr, Rational& coeff, Expression& rest) {
+RationalCoeffDecomposition decompose_rational_coeff(const Expression& expr) {
   if (const auto literal = expr.try_rational()) {
-    coeff = *literal;
-    rest = number(1);
-    return;
+    return {*literal, number(1)};
   }
   std::vector<Expression> factors;
   canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
-  coeff = Rational{1};
+  Rational coeff{Rational{1}};
   std::vector<Expression> rest_factors;
   for (const Expression& factor : factors) {
     if (const auto literal = factor.try_rational())
@@ -436,43 +447,48 @@ void decompose_rational_coeff(const Expression& expr, Rational& coeff, Expressio
     else
       rest_factors.push_back(factor);
   }
+  Expression rest;
   if (rest_factors.empty())
     rest = number(1);
   else if (rest_factors.size() == 1)
     rest = rest_factors.front();
   else
     rest = make_mul(rest_factors);
+  return {coeff, rest};
 }
 
 /**
  * @details Lê arg como múltiplo racional c de template (mesmo resto não-racional, template não-literal).
+ * @return Coeficiente inteiro c quando arg é múltiplo de templ; std::nullopt caso contrário.
  */
-bool rational_multiple_of(const Expression& templ, const Expression& arg, Rational& coeff) {
-  if (templ.try_rational()) return false;   // template constante: resto vazio não ancora família
-  Rational template_coeff;
-  Expression template_rest;
-  Rational arg_coeff;
-  Expression arg_rest;
-  decompose_rational_coeff(templ, template_coeff, template_rest);
-  decompose_rational_coeff(arg, arg_coeff, arg_rest);
-  if (!expr_equal(template_rest, arg_rest) || template_coeff.is_zero()) return false;
-  const auto ratio = canon_rat_div(arg_coeff, template_coeff);
+std::optional<Rational> rational_multiple_of(const Expression& templ, const Expression& arg) {
+  if (templ.try_rational()) return std::nullopt;   // template constante: resto vazio não ancora família
+  const auto template_parts = decompose_rational_coeff(templ);
+  const auto arg_parts = decompose_rational_coeff(arg);
+  if (!expr_equal(template_parts.rest, arg_parts.rest) || template_parts.coeff.is_zero())
+    return std::nullopt;
+  const auto ratio = canon_rat_div(arg_parts.coeff, template_parts.coeff);
   // Só coeficientes INTEIROS: exp(c·t) -> exp(t)^c com c fracionário cruzaria cortes
   // de ramo do log principal (ln(exp(t)) != t em C); inteiros são produto iterado.
-  if (!ratio || !ratio->is_integer()) return false;
-  coeff = *ratio;
-  return true;
+  if (!ratio || !ratio->is_integer()) return std::nullopt;
+  return ratio;
 }
 
 /**
- * @details Coleta os argumentos de todos os nós Fn(Exp,·) da expressão.
+ * @details Coleta os argumentos de todos os nós Fn(Exp,·) da expressão (pré-ordem).
+ * @return Argumentos coletados, na mesma ordem da varredura pré-ordem original.
  */
-void collect_exp_args(const Expression& node, std::vector<Expression>& out) {
-  if (node.is_null()) return;
+std::vector<Expression> collect_exp_args(const Expression& node) {
+  std::vector<Expression> out;
+  if (node.is_null()) return out;
   if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Exp &&
       ast_arg_count(node) == 1)
     out.push_back(ast_arg_at(node, 0));
-  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_exp_args(ast_arg_at(node, i), out);
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    const std::vector<Expression> child_args = collect_exp_args(ast_arg_at(node, i));
+    out.insert(out.end(), child_args.begin(), child_args.end());
+  }
+  return out;
 }
 
 /**
@@ -495,11 +511,10 @@ Expression exp_power_basis_rewrite(const Expression& node, const Expression& tem
   if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Exp &&
       ast_arg_count(node) == 1) {
     const Expression arg = exp_power_basis_rewrite(ast_arg_at(node, 0), templ);
-    Rational coeff;
-    if (rational_multiple_of(templ, arg, coeff)) {
-      if (coeff.is_zero()) return number(1);   // exp(0) = 1
-      if (coeff.is_one()) return make_fn(FnKind::Exp, {templ});
-      return make_pow(make_fn(FnKind::Exp, {templ}), canon_rat_expr(coeff));
+    if (const auto coeff = rational_multiple_of(templ, arg)) {
+      if (coeff->is_zero()) return number(1);   // exp(0) = 1
+      if (coeff->is_one()) return make_fn(FnKind::Exp, {templ});
+      return make_pow(make_fn(FnKind::Exp, {templ}), canon_rat_expr(*coeff));
     }
     return calc_detail::fold_exact(make_fn(FnKind::Exp, {arg}));
   }
@@ -517,14 +532,12 @@ Expression exp_power_basis_rewrite(const Expression& node, const Expression& tem
  * @details Normaliza exp(c·t) -> exp(t)^c quando TODOS os argumentos exp são múltiplos racionais de um template comum.
  */
 Expression exp_power_basis_normalize(const Expression& node) {
-  std::vector<Expression> args;
-  collect_exp_args(node, args);
+  const std::vector<Expression> args = collect_exp_args(node);
   if (args.size() < 2) return node;
   for (const Expression& candidate : args) {
     bool all_multiples = true;
     for (const Expression& arg : args) {
-      Rational coeff;
-      if (!rational_multiple_of(candidate, arg, coeff)) {
+      if (!rational_multiple_of(candidate, arg)) {
         all_multiples = false;
         break;
       }

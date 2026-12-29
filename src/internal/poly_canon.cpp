@@ -205,43 +205,39 @@ std::optional<Rational> rat_pow_integer(const Rational& base, long long exponent
 //
 // expressao_key produz um texto INJETIVO sobre os campos semânticos do nó (não depende de
 // hash nem de float): mesma árvore => mesma chave; árvores distintas => chaves distintas.
-// Falha explícita por lease/profundidade (retorna false), nunca truncamento.
+// Falha explícita por lease/profundidade (std::nullopt), nunca truncamento.
 //
-// [ALLOC-R5 / FRENTE A] A derivação NÃO re-materia mais uma std::string por ocorrência: os bytes
-// são ACUMULADOS num único buffer estático reaproveitado entre átomos (padrão ÚNICO de buffer
-// temporário da casa — mesma disciplina do scratch de R3 em core/integer.cpp; docs/plano_alocacao.md
-// R5). O texto que vive após o internamento é a cópia do interner (ciclo de vida = processo);
-// nada transitório entra na AST pública (regra do dono).
-// [PORT-ESP32] `static`, não `thread_local`: ctor de TLS roda em __libc_init_array antes do
-// scheduler e em baremetal (ESP32-S3) crashava aqui; contrato single-thread explícito ⇒
-// equivalência exata (mesmo buffer, mesmo ciclo de vida de processo). Ver nota em integer.cpp.
-static std::string atom_key_scratch;
+// [ALLOC-R5 / FRENTE A] A derivação devolve a chave por valor (std::optional<std::string>)
+// em vez de acumular num buffer estático compartilhado: cada helper constrói a sua própria
+// string local e só a devolve no sucesso. O texto que vive após o internamento é a cópia
+// do interner (ciclo de vida = processo); nada transitório entra na AST pública (regra do dono).
 
 constexpr char kKeyHex[] = "0123456789abcdef";
 
 /**
- * @details Anexa os 16 dígitos hex fixos dos bits de um double ao buffer de chave.
- * @param out Buffer de chave a estender.
+ * @details Devolve os 16 dígitos hex fixos dos bits de um double, na ordem dos bits mais altos.
+ * @return String de 16 caracteres hexadecimais.
  */
-void append_numeric_bits(double value, std::string& out) {
+std::string append_numeric_bits(double value) {
   std::uint64_t bits = 0;
   std::memcpy(&bits, &value, sizeof(bits));
-  const std::size_t base = out.size();
-  out.resize(base + 16);
+  std::string key(16, '\0');
   for (int i = 15; i >= 0; --i) {
-    out[base + static_cast<std::size_t>(i)] = kKeyHex[bits & 0xF];
+    key[static_cast<std::size_t>(i)] = kKeyHex[bits & 0xF];
     bits >>= 4;
   }
+  return key;
 }
 
-bool append_args_key(const Expression& expr, BudgetLease& lease, int depth,
-                     std::string& out);
+std::optional<std::string> append_args_key(const Expression& expr, BudgetLease& lease,
+                                           int depth);
 
 /**
- * @details Escreve a chave injetiva de uma folha (Rational, Symbol, Constant, Numeric ou Extended) no buffer.
- * @return Falso quando o tipo não é uma folha suportada, sem escrever nenhum byte.
+ * @details Devolve a chave injetiva de uma folha (Rational, Symbol, Constant, Numeric ou Extended).
+ * @return Chave da folha, ou std::nullopt quando o tipo não é uma folha suportada.
  */
-bool append_leaf_key(const Expression& expr, std::string& out) {
+std::optional<std::string> append_leaf_key(const Expression& expr) {
+  std::string out;
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (expr.type().family) {
     case NodeFamily::Numeric:
@@ -252,17 +248,17 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
           out += r.numerator().to_decimal();
           out += '/';
           out += r.denominator().to_decimal();
-          return true;
+          return std::move(out);
         }
         case NumericNodeType::Approximate:
           out += "N#";
-          append_numeric_bits(expr.numeric_payload(), out);
-          return true;
+          out += append_numeric_bits(expr.numeric_payload());
+          return std::move(out);
         case NumericNodeType::Extended:
           out += "X#";
           out += std::to_string(static_cast<int>(extended_kind_of(expr)));
-          return true;
-        case NumericNodeType::Complex: return false;
+          return std::move(out);
+        case NumericNodeType::Complex: return std::nullopt;
         case NumericNodeType::SpecialFunction:  // reservado
         case NumericNodeType::Count: break;
       }
@@ -277,14 +273,14 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
           out.append(id.text());   // string_view direto: sem cópia transitória (antes: std::string(...))
           out += '@';
           out += std::to_string(static_cast<int>(id.origin()));
-          return true;
+          return std::move(out);
         }
         case AtomicNodeType::Count: break;
       }
       break;
     case NodeFamily::Algebraic:
       switch (static_cast<AlgebraicNodeType>(expr.type().subtype)) {
-        case AlgebraicNodeType::Add: return false;
+        case AlgebraicNodeType::Add: return std::nullopt;
         case AlgebraicNodeType::Mul:
         case AlgebraicNodeType::Pow:
         case AlgebraicNodeType::RootOf:
@@ -342,16 +338,17 @@ bool append_leaf_key(const Expression& expr, std::string& out) {
     case NodeFamily::Quantum:  // família inteira reservada
     case NodeFamily::Count: break;
   }
-  return false;  // demais identidades: folha não suportada
+  return std::nullopt;  // demais identidades: folha não suportada
 }
 
 /**
- * @details Escreve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos.
- * @return Falso quando o orçamento se esgota, a profundidade excede o teto ou um filho não tem chave.
+ * @details Devolve a chave injetiva estrutural de um nó composto, recursivamente sobre seus filhos.
+ * @return Chave do nó, ou std::nullopt quando o orçamento se esgota, a profundidade excede o teto ou um filho não tem chave.
  */
-bool append_node_fn_key(const Expression& expr, BudgetLease& lease, int depth,
-                     std::string& out) {
-  if (!lease.spend(1) || depth > kMaxDepth) return false;
+std::optional<std::string> append_node_fn_key(const Expression& expr, BudgetLease& lease,
+                                              int depth) {
+  if (!lease.spend(1) || depth > kMaxDepth) return std::nullopt;
+  std::string out;
   const auto type = expr.type();
   out += std::to_string((static_cast<int>(type.family) << 16) | static_cast<int>(type.subtype));
   if (type == identity_of(FunctionalNodeType::Fn)) {
@@ -366,21 +363,23 @@ bool append_node_fn_key(const Expression& expr, BudgetLease& lease, int depth,
   // vector<Expression> heap por visita; embrulhar NodePtr → Expression copia só o shared_ptr.
   for (std::size_t i = 0; i < expr.node()->arg_size(); ++i) {
     const Expression wrapped{expr.node()->arg_at(i)};
-    if (!append_args_key(wrapped, lease, depth + 1, out)) return false;
+    const auto child_key = append_args_key(wrapped, lease, depth + 1);
+    if (!child_key) return std::nullopt;
+    out += *child_key;
     out += ',';
   }
   out += ')';
-  return true;
+  return std::move(out);
 }
 
 /**
- * @details Escreve a chave injetiva de uma expressão, tentando folha e, se preciso, a forma de nó composto.
- * @return Falso quando nenhuma forma de chave é produzida dentro do orçamento e da profundidade.
+ * @details Devolve a chave injetiva de uma expressão, tentando folha e, se preciso, a forma de nó composto.
+ * @return Chave da expressão, ou std::nullopt quando nenhuma forma de chave é produzida dentro do orçamento e da profundidade.
  */
-bool append_args_key(const Expression& expr, BudgetLease& lease, int depth,
-                     std::string& out) {
-  if (append_leaf_key(expr, out)) return true;
-  return append_node_fn_key(expr, lease, depth, out);
+std::optional<std::string> append_args_key(const Expression& expr, BudgetLease& lease,
+                                           int depth) {
+  if (const auto leaf_key = append_leaf_key(expr)) return leaf_key;
+  return append_node_fn_key(expr, lease, depth);
 }
 
 /**
@@ -402,14 +401,13 @@ std::optional<AtomId> derive_atom_id(const Expression& expr, BudgetLease& lease,
     return entry->id;
   }
   const std::size_t used_before = lease.used();
-  atom_key_scratch.clear();
-  const bool ok = append_args_key(expr, lease, 0, atom_key_scratch);
+  const auto key = append_args_key(expr, lease, 0);
   const std::size_t spent = lease.used() - used_before;   // soma EXATA do percurso original
-  const AtomId id = ok ? atom_intern(std::string_view(atom_key_scratch)) : AtomId{};
+  const AtomId id = key ? atom_intern(*key) : AtomId{};
   // Âncora mantém o nó vivo enquanto a memo viver: o endereço jamais é reutilizado por outro nó
   // dentro da operação (soundness contra falso-hit pós-morte).
-  lease.record_memo(CanonMemoEntry{identity, Expression(expr.node()), id, ok, spent});
-  if (!ok) return std::nullopt;
+  lease.record_memo(CanonMemoEntry{identity, Expression(expr.node()), id, key.has_value(), spent});
+  if (!key) return std::nullopt;
   if (registry != nullptr) registry->emplace(id, expr);
   return id;
 }
@@ -439,17 +437,11 @@ bool exponent_overflow(std::uint32_t current, std::uint32_t added) {
 
 // Produto de dois monômios ordenados (fusão de duas sequências ordenadas por chave).
 //
-// [ALLOC-R5 / FRENTE B] Reuso de scratch (padrão ÚNICO da casa — mesma disciplina do scratch de
-// R3 em core/integer.cpp e do buffer de derivação desta unidade): a fusão vive num MonoKey
-// thread_local REUSADO entre pares; só o par que INSERE um monômio novo materializa cópia própria
-// (o resultado precisa possuir as chaves — AST/polinyômio são imutáveis, scratch nunca entra neles).
-// Regras de uso: engine single-thread (sem lock — 902a475) e NÃO-reentrância (canon_poly_mul não
-// chama canon_poly_mul aninhado; os chamadores — int_pow/division_step/rat_add_forms — usam em série).
-// Semântica IDÊNTICA à fusão antiga: mesma ordem de comparação (atom_key_before reproduz o <
-// histórico das strings), mesmo ponto de falha por expoente estourado.
-// [PORT-ESP32] `static`, não `thread_local`: ver a nota em atom_key_scratch acima (ctor de TLS
-// pré-scheduler crashava no alvo; engine single-thread já era pré-requisito deste scratch).
-static MonoKey merge_scratch;
+// [ALLOC-R5 / FRENTE B] A fusão devolve o MonoKey fundido POR VALOR (movimento transfere
+// o buffer heap, sem cópia extra): o resultado precisa possuir as chaves — AST/polinômio
+// são imutáveis. Semântica IDÊNTICA à fusão antiga: mesma ordem de comparação
+// (atom_key_before reproduz o < histórico das strings), mesmo ponto de falha por
+// expoente estourado.
 
 /**
  * @details Devolve o AtomId da constante imaginária I, internado uma vez por processo.
@@ -466,31 +458,32 @@ AtomId imaginary_unit_atom_id() {
 
 /**
  * @details Dobra a potência I^e de um monômio fundido em (−1)^(e/2)·I^(e mod 2), removendo I quando o expoente reduz a zero.
- * @return Sinal (−1 ou +1) a aplicar ao coeficiente.
+ * @param mono Monômio fundido, recebido por valor (movido) e devolvido dobrado.
+ * @return Par (sinal (−1 ou +1) a aplicar ao coeficiente, monômio dobrado).
  */
-int fold_imaginary_exponent(MonoKey& mono) {
+std::pair<int, MonoKey> fold_imaginary_exponent(MonoKey mono) {
   const AtomId i_id = imaginary_unit_atom_id();
   for (std::size_t k = 0; k < mono.size(); ++k) {
     if (mono[k].first != i_id) continue;
     const std::uint32_t e = mono[k].second;
-    if (e < 2) return 1;
+    if (e < 2) return {1, std::move(mono)};
     const int sign = ((e / 2) % 2u == 1u) ? -1 : 1;
     if (e % 2u == 0u) {
       mono.erase(mono.begin() + static_cast<std::ptrdiff_t>(k));
     } else {
       mono[k].second = 1u;
     }
-    return sign;
+    return {sign, std::move(mono)};
   }
-  return 1;
+  return {1, std::move(mono)};
 }
 
 /**
  * @details Funde dois monômios ordenados em um único monômio ordenado, somando expoentes de átomos comuns.
- * @return Falso quando a soma de expoentes de um átomo excede o teto anti-soufflement.
+ * @return Monômio fundido, ou std::nullopt quando a soma de expoentes de um átomo excede o teto anti-soufflement.
  */
-bool mono_mul_into(const MonoKey& left, const MonoKey& right, MonoKey& out) {
-  out.clear();
+std::optional<MonoKey> mono_mul_into(const MonoKey& left, const MonoKey& right) {
+  MonoKey out;
   std::size_t i = 0;
   std::size_t j = 0;
   while (i < left.size() || j < right.size()) {
@@ -508,14 +501,14 @@ bool mono_mul_into(const MonoKey& left, const MonoKey& right, MonoKey& out) {
       out.emplace_back(right[j].first, right[j].second);
       ++j;
     } else {
-      if (exponent_overflow(left[i].second, right[j].second)) return false;
+      if (exponent_overflow(left[i].second, right[j].second)) return std::nullopt;
       out.emplace_back(left[i].first,
                        static_cast<std::uint32_t>(left[i].second + right[j].second));
       ++i;
       ++j;
     }
   }
-  return true;
+  return std::move(out);
 }
 
 /**
@@ -965,17 +958,16 @@ std::optional<CanonPoly> canon_poly_mul(const CanonPoly& left, const CanonPoly& 
   for (const auto& [mono_l, coeff_l] : left) {
     for (const auto& [mono_r, coeff_r] : right) {
       if (!lease.spend(1)) return std::nullopt;
-      // [ALLOC-R5 / FRENTE B] fusão no scratch reusado: colisão (slot existente) custa ZERO
-      // alocação; acerto novo materializa UMA copia (era duas: fusão + cópia na inserção).
-      if (!mono_mul_into(mono_l, mono_r, merge_scratch)) return std::nullopt;
+      const auto fused = mono_mul_into(mono_l, mono_r);
+      if (!fused) return std::nullopt;
       // Dobra I² = -1 no monômio fundido (Complex vira re + im·I no caso Complex
       // de canon_polynomial; sem isto I² ficaria como átomo opaco e (1+i)(1-i)
       // não colapsaria a 2). Só o sinal muda; a ordenação do monômio se mantém.
-      const int i_sign = fold_imaginary_exponent(merge_scratch);
+      auto [i_sign, merged] = fold_imaginary_exponent(std::move(*fused));
       Rational coefficient = rat_mul(coeff_l, coeff_r);
       if (i_sign < 0) coefficient = rat_neg(coefficient);
-      auto slot = acc.find(merge_scratch);
-      if (slot == acc.end()) acc.emplace(merge_scratch, coefficient);
+      auto slot = acc.find(merged);
+      if (slot == acc.end()) acc.emplace(merged, coefficient);
       else slot->second = rat_add(slot->second, coefficient);
     }
   }
@@ -1236,23 +1228,33 @@ canon_tower_read(const Expression& expr, const Rational& outer_exponent) {
   return std::make_pair(ast_arg_at(inner, 0), canon_rat_mul(*inner_exp, outer_exponent));
 }
 
+// Resultado de um passo da divisão polinomial: quociente/resto ATUALIZADOS mesmo em
+// falha tardia (o produto do termo pode estourar o orçamento depois de o quociente
+// ter avançado), com `ok()` indicando se o termo líder foi zerado.
+struct DivisionStepResult {
+  CanonPoly quotient;
+  CanonPoly remainder;
+  bool succeeded = false;
+  bool ok() const noexcept { return succeeded; }
+};
+
 /**
  * @details Executa um passo da divisão polinomial, zerando o termo líder do resto com um termo de quociente.
- * @return Falso quando o líder do denominador não divide o do resto ou o orçamento se esgota.
+ * @return Resultado com quociente/resto atualizados; `ok()` falso quando o líder do denominador não divide o do resto ou o orçamento se esgota (nesse caso o quociente pode já ter avançado, o resto fica intacto).
  */
-bool division_step(CanonPoly& quotient, CanonPoly& remainder, const CanonPoly& denominator,
-                   BudgetLease& lease) {
+DivisionStepResult division_step(const CanonPoly& quotient, const CanonPoly& remainder,
+                                 const CanonPoly& denominator, BudgetLease& lease) {
   const auto rest_lead = canon_poly_lead_mono(remainder);
   const auto den_lead = canon_poly_lead_mono(denominator);
-  if (!rest_lead || !den_lead) return false;
-  if (!mono_divides(*den_lead, *rest_lead)) return false;
+  if (!rest_lead || !den_lead) return DivisionStepResult{quotient, remainder, false};
+  if (!mono_divides(*den_lead, *rest_lead)) return DivisionStepResult{quotient, remainder, false};
   const Rational scale = rat_div(remainder.at(*rest_lead), denominator.at(*den_lead));
   const MonoKey shift = mono_quotient(*rest_lead, *den_lead);
-  quotient = canon_poly_add(quotient, single_monomial(shift, scale));
+  CanonPoly next_quotient = canon_poly_add(quotient, single_monomial(shift, scale));
   const auto product = canon_poly_mul(single_monomial(shift, scale), denominator, lease);
-  if (!product) return false;
-  remainder = canon_poly_sub(remainder, *product);
-  return true;
+  if (!product) return DivisionStepResult{std::move(next_quotient), remainder, false};
+  return DivisionStepResult{std::move(next_quotient),
+                            canon_poly_sub(remainder, *product), true};
 }
 
 /**
@@ -1275,7 +1277,10 @@ canon_poly_div(const CanonPoly& numerator, const CanonPoly& denominator, BudgetL
   // esta fatia reservou, mesmo quando division_step não gasta via mul).
   while (!canon_is_zero(remainder)) {
     if (!lease.spend(1)) break;
-    if (!division_step(quotient, remainder, denominator, lease)) break;
+    auto step = division_step(quotient, remainder, denominator, lease);
+    quotient = std::move(step.quotient);
+    remainder = std::move(step.remainder);
+    if (!step.ok()) break;
   }
   return std::make_pair(prune_zero(quotient), remainder);
 }
@@ -1309,19 +1314,27 @@ void canon_flatten(const Expression& expr, NodeIdentity flatten_head, std::vecto
 namespace {
 
 /**
- * @details Coleta os elementos achatados de uma expressão com parada precoce quando o número de folhas excederia `max`.
- * @return Falso assim que uma folha excederia o teto.
+ * @details Coleta os elementos achatados de uma expressão com parada precoce quando o número de folhas excederia `remaining`.
+ * @param remaining Folhas ainda permitidas (teto `max` menos o já coletado pelos irmãos anteriores).
+ * @return Elementos achatados, ou std::nullopt assim que uma folha excederia o teto.
  */
-bool flatten_range_collect(const Expression& expr, NodeIdentity flatten_head,
-                           std::vector<Expression>& out, std::size_t max) {
+std::optional<std::vector<Expression>> flatten_range_collect(const Expression& expr,
+                                                              NodeIdentity flatten_head,
+                                                              std::size_t remaining) {
   if (expr.type() != flatten_head) {
-    if (out.size() >= max) return false;   // teto estourado: aborta sem tocar no resto
-    out.push_back(expr);
-    return true;
+    if (remaining == 0) return std::nullopt;   // teto estourado: aborta sem tocar no resto
+    return std::vector<Expression>{expr};
   }
-  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i)
-    if (!flatten_range_collect(ast_arg_at(expr, ast_arg_i), flatten_head, out, max)) return false;
-  return true;
+  std::vector<Expression> out;
+  std::size_t budget = remaining;
+  for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expr); ++ast_arg_i) {
+    auto child = flatten_range_collect(ast_arg_at(expr, ast_arg_i), flatten_head, budget);
+    if (!child) return std::nullopt;
+    budget -= child->size();
+    out.insert(out.end(), std::make_move_iterator(child->begin()),
+               std::make_move_iterator(child->end()));
+  }
+  return std::move(out);
 }
 
 }  // namespace
@@ -1334,10 +1347,9 @@ std::optional<std::vector<Expression>> canon_flatten_range(const Expression& exp
                                                            NodeIdentity flatten_head,
                                                            std::size_t min, std::size_t max) {
   if (min > max) return std::nullopt;
-  std::vector<Expression> out;
-  if (!flatten_range_collect(expr, flatten_head, out, max)) return std::nullopt;
-  if (out.size() < min) return std::nullopt;
-  return out;
+  auto out = flatten_range_collect(expr, flatten_head, max);
+  if (!out || out->size() < min) return std::nullopt;
+  return std::move(out);
 }
 
 namespace {

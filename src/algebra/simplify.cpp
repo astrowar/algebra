@@ -556,19 +556,20 @@ struct CandidateSearch {
 
 /**
  * @details Acrescenta uma candidata à busca respeitando orçamento e unicidade.
- * @param search Busca de candidatas atualizada.
+ * @param search Busca de candidatas (por valor; a versão atualizada é devolvida).
  * @param candidate Candidata acrescentada.
  * @param options Opções com os limites de recursos.
- * @return Nenhum valor; marca truncamento quando a candidata excede os limites e ignora duplicatas.
+ * @return Busca de candidatas atualizada; marca truncamento quando a candidata excede os limites e ignora duplicatas.
  */
-void add_candidate(CandidateSearch& search, const Expression& candidate,
-                   const SimplifyOptions& options) {
-  if (candidate.is_null()) return;
+CandidateSearch add_candidate(CandidateSearch search, const Expression& candidate,
+                              const SimplifyOptions& options) {
+  if (candidate.is_null()) return search;
   if (options.limits.exceeds(count_nodes(candidate))) {
     search.truncated = true;   // corte por orçamento NÃO é "nada melhor encontrado"
-    return;
+    return search;
   }
   if (!already_listed(search.forms, candidate)) search.forms.push_back(candidate);
+  return search;
 }
 
 /**
@@ -636,8 +637,7 @@ const std::vector<RewriteFunctor>& default_rewrite_functors_cached(Transformatio
 std::optional<Expression> sign_abs_reciprocal_candidate(const Expression& expr,
                                                         const Assumptions& assumptions) {
   if (expr.type() != identity_of(AlgebraicNodeType::Mul)) return std::nullopt;
-  std::vector<Expression> factors;
-  canon_flatten(expr, identity_of(AlgebraicNodeType::Mul), factors);
+  const std::vector<Expression> factors = flatten_mul(expr);
   std::size_t sign_slot = factors.size(), abs_slot = factors.size();
   Expression base;
   for (std::size_t i = 0; i < factors.size(); ++i) {
@@ -703,39 +703,39 @@ CandidateSearch build_candidates(const Expression& expr, const Assumptions& assu
     const auto produced = apply_rewrite(transformations[i], expr);
     if (produced != expr) {
       trace_candidate(options.cost, static_cast<long long>(i), expr, produced);
-      add_candidate(search, produced, options);
+      search = add_candidate(std::move(search), produced, options);
     }
   }
   // [BUG-21] Candidata canônica SOB AS HYPOTESES DE ENTRADA: única rota em que fusões de
   // expoente fracionário (positive(base)) entram — a transformação preset não vê assumptions.
   if (!assumptions.empty()) {
     if (const auto hypothesized = rational_form_candidate(expr, assumptions))
-      add_candidate(search, *hypothesized, options);
+      search = add_candidate(std::move(search), *hypothesized, options);
   }
   // [C-F16] powdenest como candidata: as guardas de positividade/integer vivem em
   // powdenest (power_tree + fusão de raízes positivas); aqui só entra na lista —
   // a escolha por custo decide se a forma deninhada vence a entrada.
   const Expression denested = powdenest(expr, assumptions);
-  if (denested != expr) add_candidate(search, denested, options);
+  if (denested != expr) search = add_candidate(std::move(search), denested, options);
   // [C-F20 FU] fu como candidata: frações de Add de nível superior sobre
   // denominador comum (1/a + 1/b -> (a+b)/(a*b)); só entra na lista — a
   // escolha por custo decide (a forma Pow(-1) segue vencendo simplify).
   const Expression fu_joined = fu(expr);
-  if (fu_joined != expr) add_candidate(search, fu_joined, options);
+  if (fu_joined != expr) search = add_candidate(std::move(search), fu_joined, options);
   // [C-F20 sqrtdenest] denest_radical como candidata: desaninhamento de
   // sqrt(a +/- b*sqrt(d)) / cbrt so com prova exata de sinal/ramo (DEC-02);
   // a escolha por custo decide se a forma deninhada vence a entrada.
   const Expression radical_denested = denest_radical(expr, assumptions);
-  if (radical_denested != expr) add_candidate(search, radical_denested, options);
+  if (radical_denested != expr) search = add_candidate(std::move(search), radical_denested, options);
   // sign(u)/|u| = 1/u sob guarda sobre a base (nonzero/positive de u).
   if (const auto sign_abs = sign_abs_reciprocal_candidate(expr, assumptions))
-    if (*sign_abs != expr) add_candidate(search, *sign_abs, options);
+    if (*sign_abs != expr) search = add_candidate(std::move(search), *sign_abs, options);
   // Cancelamento SEM hipoteses de dominio ampliaria o validity set: proibido aqui (S05).
   if (guards_covered(expr, assumptions)) {
     const auto cancelled = cancel(expr);
     if (cancelled != expr) {
       trace_cancel_candidate(expr, cancelled);
-      add_candidate(search, cancelled, options);
+      search = add_candidate(std::move(search), cancelled, options);
     }
   } else {
     trace_skipped_cancel(expr);

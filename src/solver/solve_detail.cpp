@@ -539,15 +539,18 @@ struct CasusMatch {
 /**
  * @details Coleta as folhas de símbolo de uma árvore em ordem de primeira aparição, sem duplicatas.
  * @param node árvore a percorrer
- * @param out vetor de saída que recebe as folhas de símbolo
+ * @return folhas de símbolo livres, em ordem de primeira aparição, sem duplicatas.
  */
-void collect_symbol_leaves(const Expression& node, std::vector<Expression>& out) {
+std::vector<Expression> collect_symbol_leaves(const Expression& node) {
   // Binder-aware (NI-23/24): só símbolos livres (ligantes/dummy de RootOf
   // excluídos), em ordem de primeira aparição, sem duplicatas.
+  std::vector<Expression> symbols;
   for (const Identifier& id : internal::free_symbols_of(node)) {
     const Expression sym = symbol(id);
-    if (std::find(out.begin(), out.end(), sym) == out.end()) out.push_back(sym);
+    if (std::find(symbols.begin(), symbols.end(), sym) == symbols.end())
+      symbols.push_back(sym);
   }
+  return symbols;
 }
 
 /**
@@ -572,8 +575,13 @@ bool contains_numeric_approximate_leaf(const Expression& node) {
 std::optional<Assumptions> real_coefficient_conditions(
     const std::vector<Expression>& coeffs, const Assumptions& assumptions) {
   std::vector<Expression> symbols;
-  for (const Expression& coeff : coeffs)
-    if (!coeff.is_null()) collect_symbol_leaves(coeff, symbols);
+  for (const Expression& coeff : coeffs) {
+    if (coeff.is_null()) continue;
+    for (const Expression& sym : collect_symbol_leaves(coeff)) {
+      if (std::find(symbols.begin(), symbols.end(), sym) == symbols.end())
+        symbols.push_back(sym);
+    }
+  }
   Assumptions delta;
   for (const Expression& sym : symbols) {
     if (!assumptions.has_real(sym)) return std::nullopt;
@@ -590,8 +598,7 @@ std::optional<Assumptions> real_coefficient_conditions(
  */
 std::optional<Assumptions> leading_nonzero_condition(const Expression& leading,
                                                      const Assumptions& assumptions) {
-  std::vector<Expression> symbols;
-  collect_symbol_leaves(leading, symbols);
+  const std::vector<Expression> symbols = collect_symbol_leaves(leading);
   if (symbols.empty()) return Assumptions{};
   if (!assumptions.has_nonzero(leading)) return std::nullopt;
   // [CANON-NONZERO] publica a forma canônica dos zeros do líder (b^e -> b); o portão acima
@@ -738,8 +745,7 @@ std::optional<Assumptions> parametric_formal_conditions(const Expression& expr,
                                                        const Expression& var) {
   const auto coeffs = read_param_add_coeffs(expr, var);
   if (!coeffs) return std::nullopt;
-  std::vector<Expression> symbols;
-  collect_symbol_leaves((*coeffs)[2], symbols);
+  const std::vector<Expression> symbols = collect_symbol_leaves((*coeffs)[2]);
   /* [FOLLOW-UP/nonzero-pivô] líder com payload ~ também carrega a obrigação Nonzero(líder):
    * medição pinou que a rota quadrática publicava raízes com ~2 em condições VAZIAS. */
   if (symbols.empty() && !contains_numeric_approximate_leaf((*coeffs)[2]))
@@ -765,8 +771,8 @@ std::optional<ParametricLinearRoot> parametric_linear_root(const Expression& exp
   const Expression b = form->rest.is_null() ? number(0) : form->rest;          // SOLV-001: B ausente = 0
   ParametricLinearRoot result;
   result.root = (-b) / leading;
-  std::vector<Expression> symbols;
-  collect_symbol_leaves(leading, symbols);   // líder com símbolo livre ⇒ caso degenerado possível
+  const std::vector<Expression> symbols =
+      collect_symbol_leaves(leading);   // líder com símbolo livre ⇒ caso degenerado possível
   /* [FOLLOW-UP/nonzero-pivô] ~payload também exige a obrigação: double opaco não prova ≠0. */
   if (!symbols.empty() || contains_numeric_approximate_leaf(leading))
     result.conditions = result.conditions.with(detail::nonzero_canonical(leading));

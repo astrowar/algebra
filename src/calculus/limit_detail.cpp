@@ -575,21 +575,30 @@ constexpr int kMaxPoleMultiplicity = 64;
 
 /**
  * @details Remove raizes comuns de num e den em t (cancelamento interno, exato).
- * @return Valor quando a forma é reconhecida; std::nullopt quando fora do domínio descrito.
- * @note Devolve se houve pelo menos um cancelamento; nullopt quando o processo excede o teto ou esbarra em divisao nao exata — ausencia honesta.
+ * @return Par {num, den} apos o cancelamento junto da flag de houve-cancelamento, ou nullopt quando o processo excede o teto ou esbarra em divisao nao exata — ausencia honesta.
  */
-std::optional<bool> cancel_common_roots(CanonPoly& num, CanonPoly& den, const CanonPoly& factor,
-                                        const Rational& target, CanonBudget& budget) {
+struct CancelledRoots {
+  CanonPoly num;
+  CanonPoly den;
+  bool cancelled = false;
+};
+
+std::optional<CancelledRoots> cancel_common_roots(const CanonPoly& num, const CanonPoly& den,
+                                                  const CanonPoly& factor, const Rational& target,
+                                                  CanonBudget& budget) {
+  CanonPoly current_num = num;
+  CanonPoly current_den = den;
   bool cancelled = false;
   for (int round = 0; round < kMaxCancellationRounds; ++round) {
-    const auto nv = up_eval(num, target);
-    const auto dv = up_eval(den, target);
-    if (!nv || !dv || !nv->is_zero() || !dv->is_zero()) return cancelled;
-    const auto next_num = divides_exactly(num, factor, budget);
-    const auto next_den = divides_exactly(den, factor, budget);
+    const auto nv = up_eval(current_num, target);
+    const auto dv = up_eval(current_den, target);
+    if (!nv || !dv || !nv->is_zero() || !dv->is_zero())
+      return CancelledRoots{current_num, current_den, cancelled};
+    const auto next_num = divides_exactly(current_num, factor, budget);
+    const auto next_den = divides_exactly(current_den, factor, budget);
     if (!next_num || !next_den) return std::nullopt;
-    num = *next_num;
-    den = *next_den;
+    current_num = *next_num;
+    current_den = *next_den;
     cancelled = true;
   }
   return std::nullopt;
@@ -677,9 +686,10 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
                        CanonBudget& budget) {
   PointResult result;
   const CanonPoly factor = linear_factor(var_atom, target);
-  CanonPoly num = numerator, den = denominator;
-  const auto cancelled = cancel_common_roots(num, den, factor, target, budget);
+  const auto cancelled = cancel_common_roots(numerator, denominator, factor, target, budget);
   if (!cancelled) return result;
+  const CanonPoly& num = cancelled->num;
+  const CanonPoly& den = cancelled->den;
   const auto nv = up_eval(num, target);
   const auto dv = up_eval(den, target);
   if (!nv || !dv) return result;
@@ -687,13 +697,13 @@ PointResult pole_route(const CanonPoly& numerator, const CanonPoly& denominator,
   if (value) {
     result.status = LimitStatus::Exists;
     result.value = canon_rat_expr(*value);
-    result.used_cancellation = *cancelled;
+    result.used_cancellation = cancelled->cancelled;
     return result;
   }
   if (nv->is_zero()) {
     result.status = LimitStatus::Exists;
     result.value = number(0);
-    result.used_cancellation = *cancelled;
+    result.used_cancellation = cancelled->cancelled;
     return result;
   }
   const auto rest = strip_pole_roots(den, factor, target, budget);
@@ -1345,6 +1355,21 @@ bool domain_hazard_free(const Expression& expr) {
   if (expr.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(expr) == 1) {
     if (expr.fn_kind() == FnKind::Log && !provably_fn_positive(ast_arg_at(expr, 0))) return false;
     if (expr.fn_kind() == FnKind::ArcSin || expr.fn_kind() == FnKind::ArcCos) return false;
+    // ArcCosh: análogo de arcsin/arccos — só publica com argumento racional ≥ 1 provado
+    // (arccosh(q<1) é complexo; antes caía no return true final sem checagem).
+    if (expr.fn_kind() == FnKind::ArcCosh) {
+      const auto arg = ast_arg_at(expr, 0).try_rational();
+      if (!arg || *arg < Rational{1}) return false;
+    }
+    // Polos/singularidades decidíveis por literal racional (mesmo padrão do Pow/Log acima).
+    const auto lit = ast_arg_at(expr, 0).try_rational();
+    if (lit) {
+      if ((expr.fn_kind() == FnKind::Gamma || expr.fn_kind() == FnKind::PolyGamma) &&
+          lit->is_integer() && (lit->is_negative() || lit->is_zero())) return false;
+      if (expr.fn_kind() == FnKind::Zeta && *lit == Rational{1}) return false;
+      if ((expr.fn_kind() == FnKind::Ci || expr.fn_kind() == FnKind::BesselY) &&
+          lit->is_zero()) return false;   // Ei(0) = -γ é finito: não bloquear
+    }
   }
   for (std::size_t i = 0; i < ast_arg_count(expr); ++i)
     if (!domain_hazard_free(ast_arg_at(expr, i))) return false;
@@ -2135,13 +2160,15 @@ std::optional<Expression> log_combination_add_tail(const Expression& expression,
 /**
  * @details Reconhece um termo c·log(polynomial) para cauda combinada de logs, expondo coeficiente e polinômio do argumento.
  * @param term termo a reconhecer.
- * @param coeff coeficiente escalar lido.
  * @param variable variável.
- * @param poly_out coeficientes densos do argumento.
- * @return True somente para um único log com argumento polinomial univariado.
+ * @return {coeff, poly} — coeficiente escalar e coeficientes densos do argumento — somente para um único log com argumento polinomial univariado; nullopt caso contrário.
  */
-bool is_log_term(const Expression& term, Rational& coeff, const Expression& variable,
-                 std::vector<Rational>& poly_out) {
+struct LogTerm {
+  Rational coeff;
+  std::vector<Rational> poly;
+};
+
+std::optional<LogTerm> is_log_term(const Expression& term, const Expression& variable) {
   std::vector<Expression> factors;
   canon_flatten(term, identity_of(AlgebraicNodeType::Mul), factors);
   Rational scale(1);
@@ -2150,21 +2177,20 @@ bool is_log_term(const Expression& term, Rational& coeff, const Expression& vari
     if (const auto literal = factor.try_rational()) { scale = canon_rat_mul(scale, *literal); continue; }
     if (log_factor || factor.type() != identity_of(FunctionalNodeType::Fn) || factor.fn_kind() != FnKind::Log ||
         ast_arg_count(factor) != 1)
-      return false;
+      return std::nullopt;
     log_factor = &factor;
   }
-  if (!log_factor || scale.is_zero()) return false;
+  if (!log_factor || scale.is_zero()) return std::nullopt;
   Expression log_arg = ast_arg_at(*log_factor, 0);
   const bool abs_wrapped = log_arg.type() == identity_of(FunctionalNodeType::Fn) &&
                            log_arg.fn_kind() == FnKind::Abs && ast_arg_count(log_arg) == 1;
   if (abs_wrapped) log_arg = ast_arg_at(log_arg, 0);   // log(|p|): grau/líder de |p| em +∞
   const auto dense = solver_detail::univariate_coeffs(log_arg, variable, Assumptions{});
-  if (!dense || dense->empty()) return false;
-  coeff = scale;
-  poly_out = *dense;
-  if (abs_wrapped && poly_out.back().sign() < 0)
-    for (Rational& entry : poly_out) entry = canon_rat_neg(entry);   // |p| ~ −p para x → +∞
-  return true;
+  if (!dense || dense->empty()) return std::nullopt;
+  LogTerm result{scale, *dense};
+  if (abs_wrapped && result.poly.back().sign() < 0)
+    for (Rational& entry : result.poly) entry = canon_rat_neg(entry);   // |p| ~ −p para x → +∞
+  return result;
 }
 
 /**
@@ -2229,16 +2255,16 @@ std::optional<std::vector<Expression>> expr_poly_coeffs(const Expression& expr,
 /**
  * @details Remove coeficientes finais racionais zero de uma lista de coeficientes, mantendo ao menos um elemento.
  * @param coeffs coeficientes a aparar.
- * @return Grau resultante (tamanho após aparar menos um).
+ * @return Cópia aparada de coeffs (sem mutar o argumento).
  */
-std::size_t trim_coeffs(std::vector<Expression>& coeffs) {
+std::vector<Expression> trim_coeffs(std::vector<Expression> coeffs) {
   while (coeffs.size() > 1) {
     if (const auto rat = coeffs.back().try_rational()) {
       if (rat->is_zero()) { coeffs.pop_back(); continue; }
     }
     break;
   }
-  return coeffs.size() - 1;
+  return coeffs;
 }
 
 /**
@@ -2248,8 +2274,8 @@ std::size_t trim_coeffs(std::vector<Expression>& coeffs) {
  */
 std::optional<std::vector<Expression>> divide_by_var_minus_target(
     const std::vector<Expression>& coeffs, const Expression& target) {
-  std::vector<Expression> c = coeffs;
-  const std::size_t degree = trim_coeffs(c);
+  const std::vector<Expression> c = trim_coeffs(coeffs);
+  const std::size_t degree = c.empty() ? std::size_t{0} : c.size() - 1;
   if (degree < 1) return std::nullopt;   // constante: nao tem fator (var − target)
   std::vector<Expression> q(degree);
   q.back() = c.back();
@@ -2263,8 +2289,7 @@ std::optional<std::vector<Expression>> divide_by_var_minus_target(
       make_add({c[0], calc_detail::fold_exact(make_mul({target, q[0]}))}));
   const auto rem_rat = remainder.try_rational();
   if (!rem_rat || !rem_rat->is_zero()) return std::nullopt;
-  trim_coeffs(q);
-  return q;
+  return trim_coeffs(std::move(q));
 }
 
 /**
@@ -2275,8 +2300,7 @@ std::optional<std::vector<Expression>> divide_by_var_minus_target(
  */
 std::optional<Expression> rebuild_poly(const std::vector<Expression>& coeffs,
                                        const Expression& variable) {
-  std::vector<Expression> c = coeffs;
-  trim_coeffs(c);
+  const std::vector<Expression> c = trim_coeffs(coeffs);
   std::vector<Expression> terms;
   for (std::size_t k = 0; k < c.size(); ++k) {
     if (c[k].is_null()) return std::nullopt;
@@ -2392,10 +2416,8 @@ std::optional<std::pair<std::vector<Expression>, std::vector<Expression>>> split
   const auto num_coeffs = expr_poly_coeffs(num, variable, 32);
   const auto den_coeffs = expr_poly_coeffs(den, variable, 32);
   if (!num_coeffs || !den_coeffs) return std::nullopt;
-  std::vector<Expression> num_sorted = *num_coeffs;
-  std::vector<Expression> den_sorted = *den_coeffs;
-  trim_coeffs(num_sorted);
-  trim_coeffs(den_sorted);
+  std::vector<Expression> num_sorted = trim_coeffs(*num_coeffs);
+  std::vector<Expression> den_sorted = trim_coeffs(*den_coeffs);
   if (num_sorted.empty() || den_sorted.empty()) return std::nullopt;
   if (const auto den_rat = den_sorted.back().try_rational();
       den_sorted.size() == 1 && den_rat && den_rat->is_zero())
@@ -3108,13 +3130,14 @@ std::optional<Expression> log_combination_add_tail(const Expression& expression,
   bool all_leading_one = true;
   std::vector<Expression> others;
   for (const Expression& term : terms) {
-    Rational coeff;
-    std::vector<Rational> poly;
-    if (is_log_term(term, coeff, variable, poly)) {
+    if (const auto log_term = is_log_term(term, variable)) {
       saw_log = true;
-      weighted_degree = canon_rat_add(
-          weighted_degree, canon_rat_mul(coeff, Rational{static_cast<long long>(poly.size() - 1)}));
-      if (!poly.empty() && poly.back() != Rational{1}) all_leading_one = false;
+      weighted_degree = canon_rat_add(weighted_degree,
+                                      canon_rat_mul(log_term->coeff,
+                                                    Rational{static_cast<long long>(
+                                                        log_term->poly.size() - 1)}));
+      if (!log_term->poly.empty() && log_term->poly.back() != Rational{1})
+        all_leading_one = false;
       continue;
     }
     others.push_back(term);

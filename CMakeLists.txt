@@ -576,6 +576,7 @@ symmath_add_family(symmath_gaussian gaussian "gaussian"
 symmath_add_family(symmath_math_calculus math_calculus "calculus"
   tests/runner_math_calculus.cpp        # entry-point LOCAL da família (mesma regra do runner_math_algebra)
   tests/calculus_pole_audit_test.cpp
+  tests/calculus_isolated_test.cpp  # testes isolados função a função (finite_sum, D, limit, integrate, series, evaluate_*, vector_ops...)
   tests/numeric_result_test.cpp         # [F2] contrato unificado NumericalResult + pontes witness
   tests/calculus_continuity_parity_test.cpp   # [SPRINT-1/F2] parity + classify_continuity_at (pins P-E/P-F)
   tests/calculus_diff_operation_test.cpp      # [DIFF-OP] diferenciação como operação de 1a classe (átomos Derivative + FunctionOf),

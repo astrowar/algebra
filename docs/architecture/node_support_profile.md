@@ -287,8 +287,8 @@ Escopo mínimo de D-20: construction, validation, equality, hashing, cloning, pr
 - printing: PASS
 - serialization: PASS
 - substitution: PASS
-- differentiation: Unsupported
-- integration: unevaluated
+- differentiation: Implemented
+- integration: closed
 - numeric_eval: Unsupported
 
 ## functional.apply

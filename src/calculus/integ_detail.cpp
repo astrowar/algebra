@@ -210,19 +210,24 @@ RootProbe next_rational_root(const DensePoly& poly) {
   return probe;
 }
 
+struct StrippedFactor {
+  DensePoly residual;
+  int multiplicity = 0;
+};
+
 /**
- * @details Remove (x−root)^mult de `poly` (Ruffini repetido); mult sai por referência.
- * @return DensePoly produzido pela operação.
+ * @details Remove (x−root)^mult de `poly` (Ruffini repetido), devolvendo o cofator residual e a multiplicidade extraída.
+ * @return Residual após a deflação e multiplicidade extraída (0 quando a primeira deflação falha).
  */
-DensePoly strip_factor(DensePoly poly, const Rational& root, int& multiplicity) {
-  multiplicity = 0;
+StrippedFactor strip_factor(DensePoly poly, const Rational& root) {
+  int multiplicity = 0;
   while (true) {
     const auto deflated = solver_detail::deflate_by_root(poly, root);
     if (!deflated) break;
     poly = *deflated;
     ++multiplicity;
   }
-  return poly;
+  return StrippedFactor{std::move(poly), multiplicity};
 }
 
 // Fatoração em lineares (x−a)^m até residuar grau ≤ 2; supported=false quando resta grau >= 3
@@ -247,9 +252,9 @@ LinearFactorization factor_linear_part(const DensePoly& denominator) {
       result.supported = !probe.probe_budget_hit && result.residual.size() != 2;
       break;
     }
-    int multiplicity = 0;
-    result.residual = strip_factor(result.residual, *probe.root, multiplicity);
-    result.groups.emplace_back(*probe.root, multiplicity);
+    const StrippedFactor stripped = strip_factor(result.residual, *probe.root);
+    result.residual = std::move(stripped.residual);
+    result.groups.emplace_back(*probe.root, stripped.multiplicity);
   }
   return result;
 }
@@ -269,25 +274,34 @@ struct CoverUpResult {
   DensePoly tail_num;              // numerador restante
   DensePoly tail_den;              // denominador restante (constante ou quadrática)
 };
+struct LinearFamilyOutcome {
+  DensePoly current;                  // phi após subtrair a família e deflacionar por (x−root)
+  std::vector<Expression> terms;      // frações elementares emitidas, em ordem decrescente de potência
+};
+
 /**
  * @details Família A_m..A_1 de um fator na posição atual do cover-up (helper isolado para manter os corpos curtos; qualquer falha de exatidão aborta a decomposição inteira).
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @return Estado atualizado e termos emitidos, ou nullopt quando alguma divisão exata falha.
  */
-bool emit_linear_family(DensePoly& current, const DensePoly& cofactor, const Rational& root,
-                        int multiplicity, const Expression& var, CoverUpResult& result) {
+std::optional<LinearFamilyOutcome> emit_linear_family(const DensePoly& current,
+                                                      const DensePoly& cofactor,
+                                                      const Rational& root, int multiplicity,
+                                                      const Expression& var) {
+  DensePoly next = current;
+  std::vector<Expression> terms;
   for (int power = multiplicity; power >= 1; --power) {
     const Rational cofactor_at_root = solver_detail::poly_value(cofactor, root);
-    if (cofactor_at_root.is_zero()) return false;
-    const auto coeff = canon_rat_div(solver_detail::poly_value(current, root), cofactor_at_root);
-    if (!coeff) return false;
-    if (!coeff->is_zero()) result.terms.push_back(linear_term(*coeff, root, power, var));
-    current = poly_minus(current, scalar_times(cofactor, *coeff));
-    if (current.empty()) break;
-    const auto deflated = solver_detail::deflate_by_root(current, root);
-    if (!deflated) return false;
-    current = *deflated;
+    if (cofactor_at_root.is_zero()) return std::nullopt;
+    const auto coeff = canon_rat_div(solver_detail::poly_value(next, root), cofactor_at_root);
+    if (!coeff) return std::nullopt;
+    if (!coeff->is_zero()) terms.push_back(linear_term(*coeff, root, power, var));
+    next = poly_minus(next, scalar_times(cofactor, *coeff));
+    if (next.empty()) break;
+    const auto deflated = solver_detail::deflate_by_root(next, root);
+    if (!deflated) return std::nullopt;
+    next = *deflated;
   }
-  return true;
+  return LinearFamilyOutcome{std::move(next), std::move(terms)};
 }
 
 /**
@@ -308,8 +322,10 @@ std::optional<CoverUpResult> cover_up(const DensePoly& denominator, const DenseP
       if (!divided) return std::nullopt;
       cofactor = *divided;
     }
-    if (!emit_linear_family(current, cofactor, root, multiplicity, var, result))
-      return std::nullopt;
+    const auto family = emit_linear_family(current, cofactor, root, multiplicity, var);
+    if (!family) return std::nullopt;
+    current = std::move(family->current);
+    result.terms.insert(result.terms.end(), family->terms.begin(), family->terms.end());
     rest = cofactor;
   }
   result.tail_num = current;
@@ -431,9 +447,9 @@ std::optional<std::vector<Rational>> simple_roots_in_u(const DensePoly& poly) {
     if (roots.size() >= kMaxQuadFactors) return std::nullopt;
     const RootProbe probe = next_rational_root(current);
     if (!probe.root) return std::nullopt;
-    int multiplicity = 0;
-    current = strip_factor(current, *probe.root, multiplicity);
-    if (multiplicity != 1 || probe.root->is_zero()) return std::nullopt;
+    const StrippedFactor stripped = strip_factor(current, *probe.root);
+    current = std::move(stripped.residual);
+    if (stripped.multiplicity != 1 || probe.root->is_zero()) return std::nullopt;
     roots.push_back(*probe.root);
   }
   return roots;
@@ -442,13 +458,18 @@ std::optional<std::vector<Rational>> simple_roots_in_u(const DensePoly& poly) {
 /**
  * @details Cisão de paridade única: phi(x) = alpha(x²) + x·beta(x²) (existente e unívoca para todo polinômio; cada metade devolve um polinômio em u com grau < grau de G).
  */
-void parity_split(const DensePoly& phi, DensePoly& even_u, DensePoly& odd_u) {
-  even_u.clear();
-  odd_u.clear();
+struct ParitySplit {
+  DensePoly even_u;   // alpha(u) de phi(x) = alpha(x²) + x·beta(x²)
+  DensePoly odd_u;    // beta(u) de phi(x) = alpha(x²) + x·beta(x²)
+};
+
+ParitySplit parity_split(const DensePoly& phi) {
+  ParitySplit split;
   for (std::size_t i = 0; i < phi.size(); ++i)
-    (i % 2 == 0 ? even_u : odd_u).push_back(phi[i]);
-  even_u = trim_dense(std::move(even_u));
-  odd_u = trim_dense(std::move(odd_u));
+    (i % 2 == 0 ? split.even_u : split.odd_u).push_back(phi[i]);
+  split.even_u = trim_dense(std::move(split.even_u));
+  split.odd_u = trim_dense(std::move(split.odd_u));
+  return split;
 }
 
 /**
@@ -501,11 +522,9 @@ std::optional<std::vector<QuadraticPiece>> multi_quadratic_pieces(
   if (!roots || roots->empty()) return std::nullopt;      // fatoração incompleta/INT-03: fora
   const DensePoly phi = trim_dense(numerator);
   if (phi.size() >= denominator.size()) return std::nullopt;   // impróprio: L9 resolve primeiro
-  DensePoly even_part;
-  DensePoly odd_part;
-  parity_split(phi, even_part, odd_part);
-  const auto even_coeffs = cover_up_linear_factors(*even_u, even_part, *roots);
-  const auto odd_coeffs = cover_up_linear_factors(*even_u, odd_part, *roots);
+  const ParitySplit split = parity_split(phi);
+  const auto even_coeffs = cover_up_linear_factors(*even_u, split.even_u, *roots);
+  const auto odd_coeffs = cover_up_linear_factors(*even_u, split.odd_u, *roots);
   if (!even_coeffs || !odd_coeffs) return std::nullopt;
   std::vector<QuadraticPiece> pieces;
   for (std::size_t i = 0; i < roots->size(); ++i) {
@@ -744,8 +763,7 @@ std::vector<Rational> all_rational_roots(const DensePoly& poly) {
   while (current.size() >= 2 && roots.size() <= current.size()) {
     const RootProbe probe = next_rational_root(current);
     if (!probe.root) break;
-    int multiplicity = 0;
-    current = strip_factor(current, *probe.root, multiplicity);
+    current = strip_factor(current, *probe.root).residual;
     roots.push_back(*probe.root);
   }
   return roots;
@@ -1022,32 +1040,40 @@ std::optional<Expression> assemble_square_root(const FactorTally& tally) {
   return root;
 }
 
+struct PoleConditionsAccum {
+  Assumptions conditions;
+  std::size_t found = 0;
+};
+
 /**
- * @details Polos de uma base de Pow-negative: raízes racionais via DensePoly OU raízes simbólicas de quadrática paramétrica com discriminante quadrado; ambas publicam nonzero(x − raiz).
+ * @details Polos de uma base de Pow-negative: raízes racionais via DensePoly OU raízes simbólicas de quadrática paramétrica com discriminante quadrado; ambas publicam nonzero(x − raiz) no acumulador devolvido (o ramo denso não aplica o teto por iteração — comportamento herdado preservado).
+ * @return Acumulador atualizado (condições publicadas e contagem).
  */
-void collect_base_poles(const Expression& base, const Expression& var, Assumptions& conditions,
-                        std::size_t& found) {
+PoleConditionsAccum collect_base_poles(const Expression& base, const Expression& var,
+                                       const PoleConditionsAccum& accum) {
+  PoleConditionsAccum out = accum;
   if (const auto dense = solver_detail::univariate_coeffs(base, var, Assumptions{})) {
     for (const Rational& root : all_rational_roots(*dense)) {
       // [SHC-100] MESMA forma canônica dos irmãos: fold_exact colapsa add(var,-0)→var para que
       // o polo x=0 publique nonzero(x) — UM polo, UMA forma no canal de condições.
       const Expression shifted =
           calc_detail::fold_exact(make_add({var, canon_rat_expr(canon_rat_neg(root))}));
-      if (conditions.has_nonzero(shifted)) continue;   // [SHC-100] espelha o dedup do irmão (:822)
-      conditions = conditions.with(nonzero(shifted));
-      ++found;
+      if (out.conditions.has_nonzero(shifted)) continue;   // [SHC-100] espelha o dedup do irmão (:822)
+      out.conditions = out.conditions.with(nonzero(shifted));
+      ++out.found;
     }
-    return;
+    return out;
   }
   const auto quad = read_param_quadratic(base, var);
-  if (!quad || !quad->parameterized) return;
+  if (!quad || !quad->parameterized) return out;
   for (const Expression* root : {&quad->root_plus, &quad->root_minus}) {
-    if (found >= kMaxPoleConditions) return;
+    if (out.found >= kMaxPoleConditions) return out;
     const Expression shifted = calc_detail::fold_exact(make_add({var, -(*root)}));
-    if (conditions.has_nonzero(shifted)) continue;   // [SHC-100] mesma deduplicação estrutural
-    conditions = conditions.with(nonzero(shifted));
-    ++found;
+    if (out.conditions.has_nonzero(shifted)) continue;   // [SHC-100] mesma deduplicação estrutural
+    out.conditions = out.conditions.with(nonzero(shifted));
+    ++out.found;
   }
+  return out;
 }
 
 /**
@@ -1072,6 +1098,9 @@ std::optional<Expression> restricted_pole_fn_source(const Expression& node, bool
     case FnKind::Cos:
     case FnKind::Sinh:
       return reciprocal ? std::optional<Expression>{node} : std::nullopt;
+    case FnKind::BesselY:
+    case FnKind::Ci:
+      return u;   // singularidade em 0 (BesselY ~ 1/x; Ci ~ log|x|): fonte de polo restrita
 
     case FnKind::None:
 
@@ -1146,39 +1175,44 @@ Expression peel_power_base(const Expression& base) {
 /**
  * @details Publica nonzero(fonte) no canal F4 somente quando a fonte MENCIONA a variável de integração (sem ruído sobre constantes), respeitando o teto e deduplicando structuralmente.
  */
-void publish_restricted_pole(const std::optional<Expression>& source, const Expression& var,
-                             Assumptions& conditions, std::size_t& found) {
-  if (!source || calc_detail::free_of(*source, var)) return;
-  if (found >= kMaxPoleConditions) return;
+PoleConditionsAccum publish_restricted_pole(const std::optional<Expression>& source,
+                                            const Expression& var,
+                                            const PoleConditionsAccum& accum) {
+  if (!source || calc_detail::free_of(*source, var)) return accum;
+  if (accum.found >= kMaxPoleConditions) return accum;
   // [CANON-NONZERO] zeros de b^e (e racional nao-zero) SÃO os zeros de b: publicar a base
   // profunda canonicaliza nonzero(x^2) -> nonzero(x) sem perder singularidade (mesma regra
   // ja documentada em peel_power_base acima; aqui ela agora e aplicada de fato).
+  PoleConditionsAccum out = accum;
   const Expression peeled = peel_power_base(*source);
   const Expression folded = calc_detail::fold_exact(peeled);
-  if (conditions.has_nonzero(folded)) return;
-  conditions = conditions.with(nonzero(folded));
-  ++found;
+  if (out.conditions.has_nonzero(folded)) return out;
+  out.conditions = out.conditions.with(nonzero(folded));
+  ++out.found;
+  return out;
 }
 
 /**
  * @details (DensePoly) OU quadrática paramétrica com discriminante quadrado reconhecido; + [DEC-11=A] fontes de polo das funções de domínio restrito em qualquer profundidade da AST.
  */
-void collect_pow_poles(const Expression& node, const Expression& var, Assumptions& conditions,
-                   std::size_t& found) {
-  if (node.is_null() || found >= kMaxPoleConditions) return;
+PoleConditionsAccum collect_pow_poles(const Expression& node, const Expression& var,
+                                      const PoleConditionsAccum& accum) {
+  if (node.is_null() || accum.found >= kMaxPoleConditions) return accum;
+  PoleConditionsAccum current = accum;
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative()) {
         const Expression peeled = peel_power_base(ast_arg_at(node, 0));
-        collect_base_poles(peeled, var, conditions, found);
-        publish_restricted_pole(restricted_pole_fn_source(peeled, true), var, conditions, found);
+        current = collect_base_poles(peeled, var, current);
+        current = publish_restricted_pole(restricted_pole_fn_source(peeled, true), var, current);
       }
   }
-  publish_restricted_pole(restricted_pole_fn_source(node, false), var, conditions, found);
+  current = publish_restricted_pole(restricted_pole_fn_source(node, false), var, current);
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    collect_pow_poles(arg, var, conditions, found);
+    current = collect_pow_poles(arg, var, current);
   }
+  return current;
 }
 
 }  // namespace
@@ -1529,11 +1563,9 @@ namespace {
 }  // namespace
 
 std::optional<Assumptions> pole_conditions(const Expression& integrand, const Expression& var) {
-  Assumptions conditions;
-  std::size_t found = 0;
-  collect_pow_poles(integrand, var, conditions, found);
-  if (found == 0) return std::nullopt;
-  return conditions;
+  const PoleConditionsAccum accumulated = collect_pow_poles(integrand, var, PoleConditionsAccum{});
+  if (accumulated.found == 0) return std::nullopt;
+  return accumulated.conditions;
 }
 
 namespace {
@@ -1656,16 +1688,17 @@ long long negative_integer_order(const Rational& power) {
  * @param poles lista (raiz, ordem) acumulada.
  * @param root raiz do polo.
  * @param order ordem a somar.
- * @return Nenhum; a lista é atualizada in place.
+ * @return Lista com a ordem somada à raiz existente, ou nova entrada (raiz, ordem) anexada.
  */
-void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rational& root,
-               long long order) {
+std::vector<std::pair<Rational, long long>> bump_pole(
+    std::vector<std::pair<Rational, long long>> poles, const Rational& root, long long order) {
   for (auto& entry : poles)
     if (entry.first == root) {
       entry.second += order;
-      return;
+      return poles;
     }
   poles.push_back({root, order});
+  return poles;
 }
 
 /**
@@ -1675,13 +1708,14 @@ void bump_pole(std::vector<std::pair<Rational, long long>>& poles, const Rationa
  * @param var variável.
  * @param lower limite inferior.
  * @param upper limite superior.
- * @param audit auditoria acumulada.
- * @return Nenhum; a auditoria é atualizada in place.
+ * @param audit auditoria acumulada (entrada; devolvida atualizada).
+ * @return Auditoria com os polos deste nó e de seus filhos acumulados.
  */
-void node_collect_pow_poles(const Expression& node, const Expression& integrand,
-                        const Expression& var, const Rational& lower, const Rational& upper,
-                        PoleAudit& audit) {
-  if (node.is_null()) return;
+PoleAudit node_collect_pow_poles(const Expression& node, const Expression& integrand,
+                                const Expression& var, const Rational& lower,
+                                const Rational& upper, const PoleAudit& audit) {
+  if (node.is_null()) return audit;
+  PoleAudit out = audit;
   if (node.type() == identity_of(AlgebraicNodeType::Pow) && ast_arg_count(node) == 2) {
     if (const auto power = ast_arg_at(node, 1).try_rational())
       if (power->is_negative())
@@ -1689,23 +1723,22 @@ void node_collect_pow_poles(const Expression& node, const Expression& integrand,
           for (const Rational& root : all_rational_roots(*dense))
             if (lower <= root && root <= upper && residue_is_blown_up(integrand, var, root)) {
               // Intervalos INCLUSIVOS (herda CAL-001): borda jamais entra na simetria do PV.
-              if (root == lower || root == upper) audit.boundary = true;
-              else bump_pole(audit.interior, root, negative_integer_order(*power));
+              if (root == lower || root == upper) out.boundary = true;
+              else out.interior = bump_pole(out.interior, root, negative_integer_order(*power));
             }
   }
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression arg = ast_arg_at(node, ast_arg_i);
-    node_collect_pow_poles(arg, integrand, var, lower, upper, audit);
+    out = node_collect_pow_poles(arg, integrand, var, lower, upper, out);
   }
+  return out;
 }
 
 }  // namespace
 
 PoleAudit audit_poles(const Expression& integrand, const Expression& var,
                       const Rational& lower, const Rational& upper) {
-  PoleAudit audit;
-  node_collect_pow_poles(integrand, integrand, var, lower, upper, audit);
-  return audit;
+  return node_collect_pow_poles(integrand, integrand, var, lower, upper, PoleAudit{});
 }
 
 namespace {
@@ -1975,30 +2008,38 @@ std::optional<PvElementaryTerm> read_elementary_term(const Expression& term,
   return result;
 }
 
+struct PvTermOutcome {
+  PvVerdict verdict = PvVerdict::Unsupported;
+  std::vector<Expression> fragments;   // fragmentos exatos acumulados quando verdict == Closed
+};
+
 /**
  * @details Contribuição de UMA parcela aditiva ao PV sobre [lower, upper].
- * @return PvVerdict produzido pela operação.
- * @note Veredicto sai por referência: Divergent aborta a rota inteira (uma parcela genuinamente divergente contamina a soma); Unsupported também (ausência honesta). Closed acumula fragmentos exatos em `fragments`.
+ * @return Veredicto e fragmentos exatos acumulados (vazios salvo quando Closed).
+ * @note Divergent aborta a rota inteira (uma parcela genuinamente divergente contamina a soma); Unsupported também (ausência honesta).
  */
-PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
-                               const Rational& lower, const Rational& upper,
-                               std::vector<Expression>& fragments) {
+PvTermOutcome pv_term_contribution(const PvTermParts& parts, const Expression& var,
+                                   const Rational& lower, const Rational& upper) {
+  std::vector<Expression> fragments;
+  auto finish = [&](PvVerdict verdict) {
+    return PvTermOutcome{verdict, std::move(fragments)};
+  };
   // Monta a Expressão do numerador e entrega ao dono existente da álgebra (split/planner).
   std::vector<Expression> product;
   if (!parts.scalar.is_zero()) product.push_back(canon_rat_expr(parts.scalar));
   for (const Expression& factor : parts.numerators) product.push_back(factor);
-  if (product.empty()) return PvVerdict::Closed;   // parcela identicamente nula: contribui 0
+  if (product.empty()) return finish(PvVerdict::Closed);   // parcela identicamente nula: contribui 0
   const Expression numerator = product.size() == 1
                                    ? calc_detail::fold_exact(product.front())
                                    : calc_detail::fold_exact(make_mul(product));
   if (parts.poles.empty()) {
     // Parcela POLINOMIAL (ou constante): sem polo estrutural; FTC monomial direta.
     const auto dense = solver_detail::univariate_coeffs(numerator, var, Assumptions{});
-    if (!dense) return PvVerdict::Unsupported;
+    if (!dense) return finish(PvVerdict::Unsupported);
     const auto value = pv_polynomial_definite(*dense, lower, upper);
-    if (!value) return PvVerdict::Unsupported;
+    if (!value) return finish(PvVerdict::Unsupported);
     fragments.push_back(*value);
-    return PvVerdict::Closed;
+    return finish(PvVerdict::Closed);
   }
   // Denominador: produto das bases elevadas às multiplicidades coletadas.
   std::vector<Expression> denominator_factors;
@@ -2014,36 +2055,36 @@ PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
   Expression proper_part = numerator;
   if (const auto split = split_improper(numerator, denominator, var)) {
     const auto quotient = solver_detail::univariate_coeffs(split->quotient, var, Assumptions{});
-    if (!quotient) return PvVerdict::Unsupported;
+    if (!quotient) return finish(PvVerdict::Unsupported);
     const auto whole_value = pv_polynomial_definite(*quotient, lower, upper);
-    if (!whole_value) return PvVerdict::Unsupported;
+    if (!whole_value) return finish(PvVerdict::Unsupported);
     fragments.push_back(*whole_value);
     const auto remainder = split->remainder.try_rational();
-    if (remainder && remainder->is_zero()) return PvVerdict::Closed;   // divisão exata: fim da parcela
+    if (remainder && remainder->is_zero()) return finish(PvVerdict::Closed);   // divisão exata: fim da parcela
     proper_part = split->remainder;
   }
   const auto plan = plan_proper_rational(proper_part, denominator, var);
-  if (!plan) return PvVerdict::Unsupported;
-  if (plan->quadratic) return PvVerdict::Unsupported;  // GAP v1 registrado: cauda quadrática
+  if (!plan) return finish(PvVerdict::Unsupported);
+  if (plan->quadratic) return finish(PvVerdict::Unsupported);  // GAP v1 registrado: cauda quadrática
   for (const Expression& term : plan->terms) {
     const auto element = read_elementary_term(term, var);
-    if (!element) return PvVerdict::Unsupported;       // forma inesperada: ausência honesta
+    if (!element) return finish(PvVerdict::Unsupported);       // forma inesperada: ausência honesta
     const bool on_edge = element->root == lower || element->root == upper;
-    if (on_edge) return PvVerdict::Divergent;          // borda fora da simetria local do PV
+    if (on_edge) return finish(PvVerdict::Divergent);          // borda fora da simetria local do PV
     const bool interior = lower < element->root && element->root < upper;
     // [OAD-101] Parity discipline: the symmetric exclusion cancels the divergent fragment ONLY when
     // 1−j is even (odd j). Even-order interior poles keep the proven divergence; odd-order interior
     // poles fall through to the antiderivative-difference branch below, which IS their PV value.
     if (interior && element->power != 1 && element->power % 2 == 0)
-      return PvVerdict::Divergent;   // even order >= 2: G(r−e) − G(r+e) unbounded, proved
+      return finish(PvVerdict::Divergent);   // even order >= 2: G(r−e) − G(r+e) unbounded, proved
     if (element->power == 1) {
       // Valor telescópico A·log(|hi−r| / |lo−r|): cancelamento ±log(e) no polo interno,
       // FTC direta no externo — mesma fórmula nos dois casos (bases de sinais iguais lá fora).
       const auto high_span = detail::rat_abs(canon_rat_add(upper, canon_rat_neg(element->root)));
       const auto low_span = detail::rat_abs(canon_rat_add(lower, canon_rat_neg(element->root)));
-      if (high_span.is_zero() || low_span.is_zero()) return PvVerdict::Divergent;   // defesa
+      if (high_span.is_zero() || low_span.is_zero()) return finish(PvVerdict::Divergent);   // defesa
       const auto ratio = canon_rat_div(high_span, low_span);
-      if (!ratio) return PvVerdict::Unsupported;
+      if (!ratio) return finish(PvVerdict::Unsupported);
       if (*ratio == Rational{1}) continue;             // log 1 = 0: fragmento nulo legítimo
       const Expression logarithm = make_fn(FnKind::Log, {canon_rat_expr(*ratio)});
       fragments.push_back(element->coefficient.is_one()
@@ -2056,14 +2097,14 @@ PvVerdict pv_term_contribution(const PvTermParts& parts, const Expression& var,
                                        1 - element->power);
     const auto low_power = pv_rat_pow(canon_rat_add(lower, canon_rat_neg(element->root)),
                                       1 - element->power);
-    if (!high_power || !low_power) return PvVerdict::Unsupported;
+    if (!high_power || !low_power) return finish(PvVerdict::Unsupported);
     const auto span = canon_rat_add(*high_power, canon_rat_neg(*low_power));
     const auto scaled = canon_rat_div(canon_rat_mul(element->coefficient, span),
                                       Rational{static_cast<long long>(1 - element->power)});
-    if (!scaled) return PvVerdict::Unsupported;
+    if (!scaled) return finish(PvVerdict::Unsupported);
     fragments.push_back(canon_rat_expr(*scaled));
   }
-  return PvVerdict::Closed;
+  return finish(PvVerdict::Closed);
 }
 
 }  // namespace
@@ -2082,15 +2123,16 @@ PvRouteOutcome pv_definite_route(const Expression& integrand, const Expression& 
                  "DEC-FUT-01 etapa3: parcela fora da familia racional Q - recusa nomeada");
       return outcome;                                  // Unsupported
     }
-    const PvVerdict verdict = pv_term_contribution(*parts, var, lower, upper, fragments);
-    if (verdict != PvVerdict::Closed) {
+    const PvTermOutcome contribution = pv_term_contribution(*parts, var, lower, upper);
+    if (contribution.verdict != PvVerdict::Closed) {
       TRACE_STEP("integrate/pv_route", integrand, Expression(),
-                 verdict == PvVerdict::Divergent
+                 contribution.verdict == PvVerdict::Divergent
                      ? "DEC-FUT-01 etapa3: parcela com polo de ordem>=2 ou na borda - diverge mesmo com PV"
                      : "DEC-FUT-01 etapa3: decomposicao Q indisponivel (cauda/quadratica) - ausencia honesta");
-      outcome.verdict = verdict;
+      outcome.verdict = contribution.verdict;
       return outcome;
     }
+    fragments.insert(fragments.end(), contribution.fragments.begin(), contribution.fragments.end());
   }
   const Expression value = fragments.empty()
                                ? number(0)             // PV nulo por simetria (soma vazia): legitimO
@@ -2122,11 +2164,17 @@ Expression expr_poly_render(const ExprPoly& coeffs, const Expression& var) {
 
 /**
  * @details Um passo da divisão longa: termo = r_deg/den_lead; subtrai term·x^shift·den.
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @return Progresso (grau do resto caiu), resto e quociente atualizados.
  * @note Estagnação de grau (coeficiente dominante não invertível neste anel) aborta honestamente.
  */
-bool division_step(ExprPoly& remainder, ExprPoly& quotient, const ExprPoly& denominator,
-                   long long den_degree) {
+struct DivisionStepResult {
+  bool progressed;       // grau do novo resto caiu abaixo do grau anterior
+  ExprPoly remainder;    // resto após subtrair term·x^shift·den
+  ExprPoly quotient;     // quociente após acumular o termo
+};
+
+DivisionStepResult division_step(const ExprPoly& remainder, const ExprPoly& quotient,
+                                 const ExprPoly& denominator, long long den_degree) {
   const long long rem_degree = poly_degree(remainder);
   const Expression term =
       canon_coeff(at_coeff(remainder, static_cast<std::size_t>(rem_degree))
@@ -2136,9 +2184,10 @@ bool division_step(ExprPoly& remainder, ExprPoly& quotient, const ExprPoly& deno
   shifted_den.insert(shifted_den.end(), denominator.begin(), denominator.end());
   ExprPoly term_poly(shift, number(0));
   term_poly.push_back(term);
-  remainder = poly_sub(remainder, poly_mul(term_poly, shifted_den));
-  quotient = poly_add(quotient, term_poly);
-  return poly_degree(remainder) < rem_degree;
+  ExprPoly next_remainder = poly_sub(remainder, poly_mul(term_poly, shifted_den));
+  ExprPoly next_quotient = poly_add(quotient, term_poly);
+  return DivisionStepResult{poly_degree(next_remainder) < rem_degree,
+                            std::move(next_remainder), std::move(next_quotient)};
 }
 
 std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
@@ -2150,7 +2199,10 @@ std::optional<ImproperSplit> param_divide(const ExprPoly& numerator,
   ExprPoly remainder = numerator;
   int guard = 0;
   while (poly_degree(remainder) >= den_degree && ++guard <= 32) {
-    if (!division_step(remainder, quotient, denominator, den_degree)) return std::nullopt;
+    const DivisionStepResult step = division_step(remainder, quotient, denominator, den_degree);
+    if (!step.progressed) return std::nullopt;
+    remainder = std::move(step.remainder);
+    quotient = std::move(step.quotient);
   }
   const Expression whole = expr_poly_render(quotient, var);
   const Expression rest = expr_poly_render(remainder, var);
@@ -2342,14 +2394,19 @@ struct RiskMesh {
   bool additive_mix = false;   // >= 2 additive branches carry risk faces: order composition not provable
 };
 
+struct RiskMeshCollection {
+  RiskMesh mesh;
+  std::size_t found = 0;   // nós de risco contribuídos pela subárvore
+};
+
 /**
  * @details Coleta nós de risco de polos transcendentes de um integrando, registrando malha, argumento e ordem provada de cada face.
  * @param node nó examinado.
- * @param mesh malha acumulada.
- * @return Número de nós de risco encontrados na subárvore.
+ * @return Malha da subárvore (incluindo `additive_mix` de qualquer descendente) e número de nós de risco encontrados.
  */
-std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
-  if (node.is_null()) return 0;
+RiskMeshCollection collect_risk_mesh(const Expression& node) {
+  if (node.is_null()) return RiskMeshCollection{};
+  RiskMesh mesh;
   std::size_t found_here = 0;
   if (node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) == 1 &&
       internal::fn_in_family(node.fn_kind(), internal::kCircularTrig)) {
@@ -2382,7 +2439,7 @@ std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
           const bool lattice_is_odd = kind == FnKind::Cos || !power->is_negative();
           mesh.risks.push_back(RiskNode{lattice_is_odd, ast_arg_at(base, 0), order});
           ++found_here;
-          return found_here;   // consumed node: the child Fn(Tan) must not add a duplicate order-1 witness
+          return RiskMeshCollection{std::move(mesh), found_here};   // consumed node: the child Fn(Tan) must not add a duplicate order-1 witness
         }
       }
     }
@@ -2390,12 +2447,15 @@ std::size_t collect_risk_mesh(const Expression& node, RiskMesh& mesh) {
   std::size_t branches_with_risk = 0;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(node); ++ast_arg_i) {
     const Expression child = ast_arg_at(node, ast_arg_i);
-    const std::size_t child_found = collect_risk_mesh(child, mesh);
-    found_here += child_found;
-    if (child_found > 0) ++branches_with_risk;
+    const RiskMeshCollection child_collection = collect_risk_mesh(child);
+    found_here += child_collection.found;
+    mesh.risks.insert(mesh.risks.end(), child_collection.mesh.risks.begin(),
+                      child_collection.mesh.risks.end());
+    if (child_collection.mesh.additive_mix) mesh.additive_mix = true;
+    if (child_collection.found > 0) ++branches_with_risk;
   }
   if (node.type() == identity_of(AlgebraicNodeType::Add) && branches_with_risk >= 2) mesh.additive_mix = true;
-  return found_here;
+  return RiskMeshCollection{std::move(mesh), found_here};
 }
 
 enum class LatticeHit { Hit, Miss, Unsure };
@@ -2571,9 +2631,7 @@ RayPoleStatus ray_pole_status_pi(const Expression& integrand, const Expression& 
 
 TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const Expression& var,
                                              const Rational& lower, const Rational& upper) {
-  RiskMesh mesh;
-  const std::size_t collected = collect_risk_mesh(integrand, mesh);
-  (void)collected;
+  const RiskMesh mesh = collect_risk_mesh(integrand).mesh;
   bool saw_uncertain = false;
   for (const RiskNode& risk : mesh.risks) {
     const TransPoleVerdict verdict = classify_risk_node(risk, var, lower, upper);
@@ -2584,9 +2642,7 @@ TransPoleVerdict transcendental_pole_verdict(const Expression& integrand, const 
 }
 
 bool has_catalog_pole_risk(const Expression& integrand) {
-  RiskMesh mesh;
-  collect_risk_mesh(integrand, mesh);
-  return !mesh.risks.empty();
+  return !collect_risk_mesh(integrand).mesh.risks.empty();
 }
 
 // [OAD-104] Same mesh and same exact enclosure as transcendental_pole_verdict; what differs is the reading:
@@ -2692,9 +2748,7 @@ std::optional<TransPoleParity> net_two_face_parity(const Expression& integrand,
 
 TransPoleParity transcendental_pole_parity(const Expression& integrand, const Expression& var,
                                            const Rational& lower, const Rational& upper) {
-  RiskMesh mesh;
-  const std::size_t collected = collect_risk_mesh(integrand, mesh);
-  (void)collected;
+  const RiskMesh mesh = collect_risk_mesh(integrand).mesh;
   if (mesh.additive_mix) return TransPoleParity::Undecided;   // soma de faces: ordem efetiva nao provavel
   if (const auto net = net_two_face_parity(integrand, var, lower, upper)) return *net;
   bool saw_undecided = false;
@@ -2733,11 +2787,10 @@ RationalRootDeflation deflate_rational_roots(const std::vector<Rational>& poly) 
       result.budget_hit = probe.probe_budget_hit;
       break;
     }
-    int multiplicity = 0;
-    const DensePoly reduced = strip_factor(current, *probe.root, multiplicity);
-    if (reduced.size() == current.size()) break;   // guarda anti-laco: Ruffini sempre encolhe
-    current = reduced;
-    result.roots.emplace_back(*probe.root, static_cast<long long>(multiplicity));
+    const StrippedFactor stripped = strip_factor(current, *probe.root);
+    if (stripped.residual.size() == current.size()) break;   // guarda anti-laco: Ruffini sempre encolhe
+    current = std::move(stripped.residual);
+    result.roots.emplace_back(*probe.root, static_cast<long long>(stripped.multiplicity));
   }
   result.residual.assign(current.begin(), current.end());
   return result;

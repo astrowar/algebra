@@ -141,17 +141,14 @@ HessianOutcome hessian_entries(const Expression& f, const std::vector<DiffVar>& 
 }
 
 /**
- * @details Menor-líder k-exato da matriz quadrada via Bareiss vigente (determinant()), lido como Rational EXATO. false quando qualquer entrada nao fecha em Q (simbolos opacos ao motor): ausencia de decisao — quem classifica trata como Unverified, jamais como sinal chutado.
- * @return True quando a condição descrita é satisfeita; False caso contrário.
+ * @details Menor-líder k-exato da matriz quadrada via Bareiss vigente (determinant()), lido como Rational EXATO. std::nullopt quando qualquer entrada nao fecha em Q (simbolos opacos ao motor): ausencia de decisao — quem classifica trata como Unverified, jamais como sinal chutado.
+ * @return Menor-líder como Rational quando decidível em Q; std::nullopt caso contrário.
  */
-bool leading_minor_rational(const Matrix& m, long long k, Rational& minor) {
+std::optional<Rational> leading_minor_rational(const Matrix& m, long long k) {
   const Matrix sub = value_of(m.block(span(1, k), span(1, k)));
   const DetResult det = determinant(sub);
-  if (det.failure != FailureKind::None || det.value.is_null()) return false;
-  const auto value = det.value.try_rational();
-  if (!value) return false;
-  minor = *value;
-  return true;
+  if (det.failure != FailureKind::None || det.value.is_null()) return std::nullopt;
+  return det.value.try_rational();
 }
 
 }  // namespace
@@ -471,12 +468,12 @@ CriticalPointReport classify_critical_point_impl(const Expression& f, const Vect
   std::vector<Rational> minors;
   minors.reserve(static_cast<std::size_t>(n));
   for (long long k = 1; k <= n; ++k) {
-    Rational minor;
-    if (!leading_minor_rational(report.hessian_at_point, k, minor)) {
+    const auto minor = leading_minor_rational(report.hessian_at_point, k);
+    if (!minor) {
       report.klass = CriticalPointClass::Unverified;
       return report;
     }
-    minors.push_back(minor);
+    minors.push_back(*minor);
   }
 
   bool all_positive = true;
@@ -565,13 +562,13 @@ QuadraticFormReport classify_quadratic_form(const Matrix& a) {
   // Menores-líderes: reutiliza leading_minor_rational (block + determinant Bareiss).
   std::vector<Rational> leading;
   for (long long k = 1; k <= n; ++k) {
-    Rational minor;
-    if (!leading_minor_rational(a, k, minor)) {
+    const auto minor = leading_minor_rational(a, k);
+    if (!minor) {
       report.reason = FailureDetail::QuadraticFormMinorUndecided;
       return report;   // Undecided: menor não racional, sem palpite
     }
-    leading.push_back(minor);
-    report.leading_minors_ok.push_back(minor.sign());
+    leading.push_back(*minor);
+    report.leading_minors_ok.push_back(minor->sign());
   }
   bool all_positive = true;
   bool alternating = true;
@@ -3404,24 +3401,30 @@ GaussTheoremParaboloidResult gauss_theorem_paraboloid(const Expression& field,
         cross_component(first[0], second[1], first[1], second[0])};
   };
   const auto partials = [&](const std::vector<Expression>& surface,
-                            const Expression& var, std::vector<Expression>& out) {
+                            const Expression& var) -> std::optional<std::vector<Expression>> {
+    std::vector<Expression> out;
     for (const Expression& component : surface) {
       const DiffComponentOutcome d = diff_component(component, DiffVar{var, number(1)});
-      if (d.value.is_null()) return false;
+      if (d.value.is_null()) return std::nullopt;
       out.push_back(d.value);
     }
-    return true;
+    return out;
   };
   // Fluxo no paraboloides: X(r,theta) = (r*cos, r*sin, r^2), X_r x X_theta
   // (componente z = r > 0: normal exterior, para fora da regiao abaixo).
   const std::vector<Expression> paraboloid{
       make_mul({r_var, cos_theta}), make_mul({r_var, sin_theta}), make_pow(r_var, number(2))};
-  std::vector<Expression> d_r, d_theta;
-  if (!partials(paraboloid, r_var, d_r) || !partials(paraboloid, theta_var, d_theta)) {
+  const auto d_r = partials(paraboloid, r_var);
+  if (!d_r) {
     result.failure = FailureKind::NotSupported;
     return result;
   }
-  const std::vector<Expression> cross_para = cross_of(d_r, d_theta);
+  const auto d_theta = partials(paraboloid, theta_var);
+  if (!d_theta) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross_para = cross_of(*d_r, *d_theta);
   const std::vector<Replacement> on_paraboloid{{x, paraboloid[0]}, {y, paraboloid[1]},
                                               {z, paraboloid[2]}};
   Expression flux_paraboloid_integrand;
@@ -3461,12 +3464,17 @@ GaussTheoremParaboloidResult gauss_theorem_paraboloid(const Expression& field,
   // elemento X_theta x X_z (radial para fora).
   const std::vector<Expression> cylinder{
       make_mul({radius, cos_theta}), make_mul({radius, sin_theta}), z};
-  std::vector<Expression> d_theta_cyl, d_z_cyl;
-  if (!partials(cylinder, theta_var, d_theta_cyl) || !partials(cylinder, z, d_z_cyl)) {
+  const auto d_theta_cyl = partials(cylinder, theta_var);
+  if (!d_theta_cyl) {
     result.failure = FailureKind::NotSupported;
     return result;
   }
-  const std::vector<Expression> cross_cyl = cross_of(d_theta_cyl, d_z_cyl);
+  const auto d_z_cyl = partials(cylinder, z);
+  if (!d_z_cyl) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross_cyl = cross_of(*d_theta_cyl, *d_z_cyl);
   const std::vector<Replacement> on_cylinder{{x, cylinder[0]}, {y, cylinder[1]}};
   Expression flux_cylinder_integrand;
   for (std::size_t i = 0; i < 3; ++i) {
@@ -3827,26 +3835,32 @@ StokesTheoremParaboloidResult stokes_theorem_paraboloid(const Expression& field,
         cross_component(first[2], second[0], first[0], second[2]),
         cross_component(first[0], second[1], first[1], second[0])};
   };
-  const auto partials = [&](const std::vector<Expression>& surface, const Expression& var,
-                            std::vector<Expression>& out) {
+  const auto partials = [&](const std::vector<Expression>& surface, const Expression& var)
+      -> std::optional<std::vector<Expression>> {
+    std::vector<Expression> out;
     for (const Expression& component : surface) {
       const DiffComponentOutcome d = diff_component(component, DiffVar{var, number(1)});
-      if (d.value.is_null()) return false;
+      if (d.value.is_null()) return std::nullopt;
       out.push_back(d.value);
     }
-    return true;
+    return out;
   };
   // Superficie: X(r,theta) = (r*cos, r*sin, r^2); X_r x X_theta por
   // derivadas formais (componente z = r > 0: orientacao compatavel com a
   // fronteira CCW vista de cima, sem normal pre-assumida).
   const std::vector<Expression> surface{
       make_mul({r_var, cos_theta}), make_mul({r_var, sin_theta}), make_pow(r_var, number(2))};
-  std::vector<Expression> d_r, d_theta;
-  if (!partials(surface, r_var, d_r) || !partials(surface, theta_var, d_theta)) {
+  const auto d_r = partials(surface, r_var);
+  if (!d_r) {
     result.failure = FailureKind::NotSupported;
     return result;
   }
-  const std::vector<Expression> cross = cross_of(d_r, d_theta);
+  const auto d_theta = partials(surface, theta_var);
+  if (!d_theta) {
+    result.failure = FailureKind::NotSupported;
+    return result;
+  }
+  const std::vector<Expression> cross = cross_of(*d_r, *d_theta);
   const std::vector<Replacement> on_surface{{x, surface[0]}, {y, surface[1]}, {z, surface[2]}};
   Expression surface_integrand;
   for (std::size_t i = 0; i < 3; ++i) {
@@ -3903,7 +3917,8 @@ std::optional<double> eval_double_at(const Expression& expr, const Expression& x
 }
 
 // Resolve A*d = rhs (3x3) por eliminacao gaussiana com pivoteo parcial.
-bool solve_3x3(const double a[3][3], const double rhs[3], double out[3]) {
+// std::nullopt quando um pivô é (numericamente) nulo.
+std::optional<std::array<double, 3>> solve_3x3(const double a[3][3], const double rhs[3]) {
   double m[3][4];
   for (int i = 0; i < 3; ++i) {
     for (int j = 0; j < 3; ++j) m[i][j] = a[i][j];
@@ -3913,7 +3928,7 @@ bool solve_3x3(const double a[3][3], const double rhs[3], double out[3]) {
     int pivot = col;
     for (int r = col + 1; r < 3; ++r)
       if (std::fabs(m[r][col]) > std::fabs(m[pivot][col])) pivot = r;
-    if (std::fabs(m[pivot][col]) < 1e-14) return false;
+    if (std::fabs(m[pivot][col]) < 1e-14) return std::nullopt;
     if (pivot != col)
       for (int j = col; j < 4; ++j) std::swap(m[pivot][j], m[col][j]);
     for (int r = col + 1; r < 3; ++r) {
@@ -3921,12 +3936,13 @@ bool solve_3x3(const double a[3][3], const double rhs[3], double out[3]) {
       for (int j = col; j < 4; ++j) m[r][j] -= factor * m[col][j];
     }
   }
+  std::array<double, 3> out{};
   for (int r = 2; r >= 0; --r) {
     double sum = m[r][3];
     for (int j = r + 1; j < 3; ++j) sum -= m[r][j] * out[j];
     out[r] = sum / m[r][r];
   }
-  return true;
+  return out;
 }
 
 }  // namespace
@@ -4018,14 +4034,14 @@ LagrangeNewtonResult lagrange_multiplier_newton(
                               {*fxyv - lam * *gxyv, *fyyv - lam * *gyyv, -*gyv},
                               {*gxv, *gyv, 0.0}};
     const double rhs[3] = {-residual[0], -residual[1], -residual[2]};
-    double step[3];
-    if (!solve_3x3(jac, rhs, step)) {
+    const auto step = solve_3x3(jac, rhs);
+    if (!step) {
       result.failure = FailureKind::NotSupported;
       return result;
     }
-    px += step[0];
-    py += step[1];
-    lam += step[2];
+    px += (*step)[0];
+    py += (*step)[1];
+    lam += (*step)[2];
     if (iteration == 50) result.iterations = 50;
   }
   if (!converged) {
@@ -4075,15 +4091,16 @@ std::optional<double> eval_double_at_n(const Expression& expr,
 }
 
 // Resolve A*d = rhs por eliminacao gaussiana com pivoteo parcial (quadrada m x m).
-bool solve_square_system(std::vector<std::vector<double>> a, std::vector<double> rhs,
-                         std::vector<double>& out) {
+// std::nullopt quando o sistema não é quadrado ou um pivô é (numericamente) nulo.
+std::optional<std::vector<double>> solve_square_system(
+    std::vector<std::vector<double>> a, std::vector<double> rhs) {
   const std::size_t m = rhs.size();
-  if (a.size() != m) return false;
+  if (a.size() != m) return std::nullopt;
   for (std::size_t i = 0; i < m; ++i) {
     std::size_t pivot = i;
     for (std::size_t r = i + 1; r < m; ++r)
       if (std::fabs(a[r][i]) > std::fabs(a[pivot][i])) pivot = r;
-    if (std::fabs(a[pivot][i]) < 1e-14) return false;
+    if (std::fabs(a[pivot][i]) < 1e-14) return std::nullopt;
     if (pivot != i) {
       std::swap(a[pivot], a[i]);
       std::swap(rhs[pivot], rhs[i]);
@@ -4094,13 +4111,13 @@ bool solve_square_system(std::vector<std::vector<double>> a, std::vector<double>
       rhs[r] -= factor * rhs[i];
     }
   }
-  out.assign(m, 0.0);
+  std::vector<double> out(m, 0.0);
   for (std::size_t r = m; r-- > 0;) {
     double sum = rhs[r];
     for (std::size_t col = r + 1; col < m; ++col) sum -= a[r][col] * out[col];
     out[r] = sum / a[r][r];
   }
-  return true;
+  return out;
 }
 
 }  // namespace
@@ -4217,13 +4234,13 @@ LagrangeNewtonNResult lagrange_multiplier_newton_n(
     }
     std::vector<double> rhs(n + 1);
     for (std::size_t i = 0; i <= n; ++i) rhs[i] = -residual[i];
-    std::vector<double> step;
-    if (!solve_square_system(jac, rhs, step)) {
+    const auto step = solve_square_system(jac, rhs);
+    if (!step) {
       result.failure = FailureKind::NotSupported;
       return result;
     }
-    for (std::size_t i = 0; i < n; ++i) point[i] += step[i];
-    lam += step[n];
+    for (std::size_t i = 0; i < n; ++i) point[i] += (*step)[i];
+    lam += (*step)[n];
     if (iteration == 50) result.iterations = 50;
   }
   if (!converged) result.iterations = 50;
@@ -4364,45 +4381,43 @@ LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
         }
       }
   }
-  const auto residuals_at = [&](const std::vector<double>& px, const std::vector<double>& pl,
-                                std::vector<double>* residual, bool* ok_eval) {
-    *ok_eval = true;
+  const auto residuals_at = [&](const std::vector<double>& px, const std::vector<double>& pl)
+      -> std::optional<std::vector<double>> {
     std::vector<double> gf(n), gg(m, 0.0);
     std::vector<std::vector<double>> ggv(m, std::vector<double>(n, 0.0));
     for (std::size_t i = 0; i < n; ++i) {
       const auto value = eval_double_at_n(grad_f.components[i], vars, px);
-      if (!value) { *ok_eval = false; return; }
+      if (!value) return std::nullopt;
       gf[i] = *value;
     }
     for (std::size_t j = 0; j < m; ++j) {
       for (std::size_t i = 0; i < n; ++i) {
         const auto value = eval_double_at_n(grad_gs[j].components[i], vars, px);
-        if (!value) { *ok_eval = false; return; }
+        if (!value) return std::nullopt;
         ggv[j][i] = *value;
       }
       const auto g_value = eval_double_at_n(constraints[j], vars, px);
-      if (!g_value) { *ok_eval = false; return; }
+      if (!g_value) return std::nullopt;
       gg[j] = *g_value;
     }
-    residual->assign(n + m, 0.0);
+    std::vector<double> residual(n + m, 0.0);
     for (std::size_t i = 0; i < n; ++i) {
       double value = gf[i];
       for (std::size_t j = 0; j < m; ++j) value -= pl[j] * ggv[j][i];
-      (*residual)[i] = value;
+      residual[i] = value;
     }
-    for (std::size_t j = 0; j < m; ++j) (*residual)[n + j] = gg[j] - targets[j];
+    for (std::size_t j = 0; j < m; ++j) residual[n + j] = gg[j] - targets[j];
+    return residual;
   };
   bool converged = false;
   for (long long iteration = 1; iteration <= 50; ++iteration) {
-    std::vector<double> residual;
-    bool ok_eval = false;
-    residuals_at(point, lam, &residual, &ok_eval);
-    if (!ok_eval) {
+    const auto residual = residuals_at(point, lam);
+    if (!residual) {
       result.failure = FailureKind::NotSupported;
       return result;
     }
     bool small = true;
-    for (double value : residual)
+    for (double value : *residual)
       if (std::fabs(value) >= 1e-12) small = false;
     if (small) {
       converged = true;
@@ -4445,28 +4460,26 @@ LagrangeNewtonMultiResult lagrange_multiplier_newton_multi(
         jac[n + j][k] = *g_value;
       }
     std::vector<double> rhs(n + m);
-    for (std::size_t i = 0; i < n + m; ++i) rhs[i] = -residual[i];
-    std::vector<double> step;
-    if (!solve_square_system(jac, rhs, step)) {
+    for (std::size_t i = 0; i < n + m; ++i) rhs[i] = -(*residual)[i];
+    const auto step = solve_square_system(jac, rhs);
+    if (!step) {
       result.failure = FailureKind::NotSupported;
       return result;
     }
-    for (std::size_t i = 0; i < n; ++i) point[i] += step[i];
-    for (std::size_t j = 0; j < m; ++j) lam[j] += step[n + j];
+    for (std::size_t i = 0; i < n; ++i) point[i] += (*step)[i];
+    for (std::size_t j = 0; j < m; ++j) lam[j] += (*step)[n + j];
     if (iteration == 50) result.iterations = 50;
   }
   if (!converged) result.iterations = 50;
   // Verificacao INDEPENDENTE por substituicao nas equacoes originais.
-  std::vector<double> residual;
-  bool ok_eval = false;
-  residuals_at(point, lam, &residual, &ok_eval);
+  const auto residual = residuals_at(point, lam);
   const auto obj = eval_double_at_n(objective, vars, point);
-  if (!ok_eval || !obj) {
+  if (!residual || !obj) {
     result.failure = FailureKind::NotSupported;
     return result;
   }
   double max_residual = 0.0;
-  for (double value : residual) max_residual = std::max(max_residual, std::fabs(value));
+  for (double value : *residual) max_residual = std::max(max_residual, std::fabs(value));
   result.max_residual = approximate(Numeric{max_residual});
   if (max_residual > 1e-9) {
     result.failure = FailureKind::NotSupported;

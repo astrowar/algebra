@@ -50,16 +50,18 @@ namespace {
 /**
  * @details Coleta, sem duplicatas, os símbolos livres de uma expressão.
  * @param expression Expressão a varrer.
- * @param acc Acumulador de símbolos encontrados (modificado).
- * @note Entrada nula não altera `acc`.
+ * @return Símbolos livres encontrados, sem duplicatas, em ordem de primeira aparição.
+ * @note Entrada nula devolve vetor vazio.
  */
-void ineq_collect_symbols(const Expression& expression, std::vector<Expression>& acc) {
+std::vector<Expression> ineq_collect_symbols(const Expression& expression) {
   // Versao unica binder-aware em internal::free_symbols_of (antes: varredura
-  // ingênua sem respeito a binders de Lambda). Dedup contra acc preservado.
+  // ingênua sem respeito a binders de Lambda).
+  std::vector<Expression> symbols;
   for (const Identifier& id : internal::free_symbols_of(expression)) {
     const Expression expr = symbol(id);
-    if (std::find(acc.begin(), acc.end(), expr) == acc.end()) acc.push_back(expr);
+    if (std::find(symbols.begin(), symbols.end(), expr) == symbols.end()) symbols.push_back(expr);
   }
+  return symbols;
 }
 
 /**
@@ -69,9 +71,7 @@ void ineq_collect_symbols(const Expression& expression, std::vector<Expression>&
  * @return true quando `needle` aparece como símbolo livre em `root`.
  */
 bool ineq_mentions(const Expression& root, const Expression& needle) {
-  std::vector<Expression> acc;
-  ineq_collect_symbols(root, acc);
-  for (const Expression& s : acc)
+  for (const Expression& s : ineq_collect_symbols(root))
     if (s == needle) return true;
   return false;
 }
@@ -132,13 +132,12 @@ Expression ineq_full_line_piece(const Expression& variable) {
 /**
  * @details Converte um Rational para double verificando overflow.
  * @param value Racional a converter.
- * @param overflow_reason Destino do literal de motivo quando a conversão transborda.
- * @return Valor em double, ou 0.0 quando numerador/denominador não cabem em long long e `overflow_reason` recebe "critical_isol_match_overflow".
+ * @return Valor em double, ou nullopt quando numerador/denominador não cabem em long long
+ * (recusa FailureDetail::CriticalIsolMatchOverflow no chamador).
  */
-double rat_to_double_checked(const Rational& value, FailureDetail* overflow_reason) {
+std::optional<double> rat_to_double_checked(const Rational& value) {
   if (!value.numerator().fits_long_long() || !value.denominator().fits_long_long()) {
-    *overflow_reason = FailureDetail::CriticalIsolMatchOverflow;
-    return 0.0;
+    return std::nullopt;
   }
   return static_cast<double>(value.numerator().to_long_long()) /
          static_cast<double>(value.denominator().to_long_long());
@@ -192,17 +191,28 @@ bool boundary_less(const CriticalBoundary& a, const CriticalBoundary& b) {
   return !a.point_exact && b.point_exact;   // desempate deterministico defensivo
 }
 
+struct CriticalBoundariesResult {
+  std::vector<CriticalBoundary> boundaries;  // válido sse ok()
+  FailureDetail refusal = FailureDetail::None;
+
+  bool ok() const { return refusal == FailureDetail::None; }
+
+  static CriticalBoundariesResult refused(FailureDetail reason) {
+    CriticalBoundariesResult result;
+    result.refusal = reason;
+    return result;
+  }
+};
+
 /**
  * @details Coleta as fronteiras críticas exatas de um polinômio univariado.
  * @param poly Polinômio univariado.
  * @param variable Variável do polinômio.
- * @param out Destino das fronteiras ordenadas e sem duplicatas.
- * @return nullopt em sucesso; literal de recusa nomeado quando as fronteiras não são certificáveis.
+ * @return Fronteiras ordenadas e sem duplicatas, ou recusa nomeada em `refusal`.
  * @note Usa solve() com prova de rootness, re-rodada incremental com Radicals e isolamento Sturm para irracionais; raízes do denominador são tratadas pelo chamador como descontinuidades.
  */
-std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
-                                                       const Expression& variable,
-                                                       std::vector<CriticalBoundary>* out) {
+CriticalBoundariesResult collect_critical_boundaries(const Expression& poly,
+                                                       const Expression& variable) {
   std::vector<CriticalBoundary> boundaries;
   /* Passo 4 [STORM]: pontos críticos EXATOS via solve() da casa; completidade exigida. Racionais
    * seguem a rota histórica; reais-irracionais (±√d) ganham ISOLAMENTO CERTIFICADO
@@ -215,7 +225,7 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
     roots = solve({cond_equal(poly, number(0))}, std::vector<Expression>{variable},
                   Assumptions(), SolveOptions());
     if (roots.failure != FailureKind::None) {
-      return FailureDetail::InequalityRootsAbsent;
+      return CriticalBoundariesResult::refused(FailureDetail::InequalityRootsAbsent);
     }
     /* [STORM] Coleta das soluções do solver em três classes: racionais (Q), complexos
      * genuínos (ignorados no eixo real — pin do dono) e algébricos NÃO-racionais candidatos.
@@ -240,10 +250,13 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
       }
       return false;
     };
-    auto collect = [&](const SolutionSet& roots,
-                       std::vector<Rational>& rational_out,
-                       std::vector<Expression>& irrational_out,
-                       std::vector<Expression>& unverified_out) -> bool {
+    struct CollectedRoots {
+      std::vector<Rational> rational;
+      std::vector<Expression> irrational;
+      std::vector<Expression> unverified;
+    };
+    auto collect = [&](const SolutionSet& roots) -> CollectedRoots {
+      CollectedRoots result;
       for (const auto& assignment_set : roots.solutions) {
         for (const auto& rule : assignment_set) {
           // Filtro no valor BRUTO (antes de simplify, que reescreve 0±1I como
@@ -255,7 +268,7 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
           const Expression value = simplify(rule.to);
           if (is_provably_imaginary(value)) continue;
           if (value.try_rational()) {
-            rational_out.push_back(*value.try_rational());
+            result.rational.push_back(*value.try_rational());
             continue;
           }
           if (is_complex_number(value)) {
@@ -266,7 +279,7 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
               if (im && im->is_zero()) {
                 const std::optional<Rational> re = ast_arg_at(value, 0).try_rational();
                 if (re) {
-                  rational_out.push_back(*re);
+                  result.rational.push_back(*re);
                   continue;
                 }
               } else if (im) {
@@ -283,28 +296,27 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
           const Expression substituted =
               simplify(expand(simplify(substitute(fe, std::vector<Replacement>{Replacement{variable, value}}))));
           if (!(substituted == number(0))) {
-            unverified_out.push_back(value);
+            result.unverified.push_back(value);
             continue;
           }
           bool duplicate = false;
-          for (const Expression& prior : irrational_out)
+          for (const Expression& prior : result.irrational)
             if (prior == value) duplicate = true;
-          if (!duplicate) irrational_out.push_back(value);
+          if (!duplicate) result.irrational.push_back(value);
         }
       }
-      return true;
+      return result;
     };
     if (!roots.proven_empty()) {
       if (roots.status != SolveStatus::Complete) {
-        return FailureDetail::CriticalPointsNotComplete;
+        return CriticalBoundariesResult::refused(FailureDetail::CriticalPointsNotComplete);
       }
-      std::vector<Expression> unverified;
-      collect(roots, critical, algebraic_irrational, unverified);
-      if (!unverified.empty()) {
+      auto collected = collect(roots);
+      critical = std::move(collected.rational);
+      algebraic_irrational = std::move(collected.irrational);
+      if (!collected.unverified.empty()) {
         /* Re-rodada INCREMENTAL: mesma equação, política Radicals (Solve vs Roots da Wolfram).
          * Só roda onde a rota default publicaria objeatos RootOf — antes desta fatia, recusa. */
-        critical.clear();
-        algebraic_irrational.clear();
         SolveOptions radical_policy;
         radical_policy.closed_form = ClosedFormPolicy::Radicals;
         SolutionSet radicals;
@@ -312,12 +324,13 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
                          Assumptions(), radical_policy);
         if (radicals.failure != FailureKind::None ||
             (!radicals.proven_empty() && radicals.status != SolveStatus::Complete)) {
-          return FailureDetail::CriticalPointsNotComplete;
+          return CriticalBoundariesResult::refused(FailureDetail::CriticalPointsNotComplete);
         }
-        unverified.clear();   // a re-rodada SUBSTITUI a lista: candidatos da rota default não herdam
-        collect(radicals, critical, algebraic_irrational, unverified);
-        if (!unverified.empty()) {
-          return FailureDetail::CriticalRootNotVerified;
+        auto recollected = collect(radicals);  // a re-rodada SUBSTITUI a lista: candidatos da rota default não herdam
+        critical = std::move(recollected.rational);
+        algebraic_irrational = std::move(recollected.irrational);
+        if (!recollected.unverified.empty()) {
+          return CriticalBoundariesResult::refused(FailureDetail::CriticalRootNotVerified);
         }
       }
     }
@@ -329,12 +342,13 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
   if (!algebraic_irrational.empty()) {
     const RootIsolationResult iso = isolate_real_roots(poly, variable);
     if (!iso.ok()) {
-      return iso.refusal == RootIsolationRefusal::SturmOverBudget
-                     ? FailureDetail::CriticalIsolationOverBudget
-                     : FailureDetail::CriticalIsolationRefused;
+      return CriticalBoundariesResult::refused(
+          iso.refusal == RootIsolationRefusal::SturmOverBudget
+              ? FailureDetail::CriticalIsolationOverBudget
+              : FailureDetail::CriticalIsolationRefused);
     }
     if (!iso.complete) {
-      return FailureDetail::CriticalIsolationIncomplete;
+      return CriticalBoundariesResult::refused(FailureDetail::CriticalIsolationIncomplete);
     }
     /* Folhas ABERTAS = raízes irracionais certificadas; os singletons do isolamento já estão na
      * lista racional (mesma varredura de raíz racional por baixo) — contagem tem de CASAR com as
@@ -343,7 +357,7 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
     for (const IsolatedRealRoot& leaf : iso.roots)
       if (!leaf.point_exact) open_leaves.push_back(&leaf);
     if (open_leaves.size() != algebraic_irrational.size()) {
-      return FailureDetail::CriticalIsolCountMismatch;
+      return CriticalBoundariesResult::refused(FailureDetail::CriticalIsolCountMismatch);
     }
     /* Matching por chave aproximada ~ (ORDEM entre raízes não existe como álgebra em Q; a
      * certificação vem de rootness simbólica + disjunção dos certificados — o double indexa,
@@ -353,21 +367,20 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
     for (size_t i = 0; i < algebraic_irrational.size(); i++) {
       const Expression approximated = n_evaluate(algebraic_irrational[i]);
       if (approximated.type() != identity_of(NumericNodeType::Approximate)) {
-        return FailureDetail::CriticalValueNotDigitizable;
+        return CriticalBoundariesResult::refused(FailureDetail::CriticalValueNotDigitizable);
       }
       const double probe = approximated.numeric_payload();
       size_t found = SIZE_MAX;
       size_t hits = 0;
       for (size_t j = 0; j < open_leaves.size(); j++) {
-        FailureDetail overflow = FailureDetail::None;
-        const double lo = rat_to_double_checked(open_leaves[j]->interval.lower(), &overflow);
-        if (overflow != FailureDetail::None) return overflow;
-        const double hi = rat_to_double_checked(open_leaves[j]->interval.upper(), &overflow);
-        if (overflow != FailureDetail::None) return overflow;
-        if (probe > lo && probe < hi) { found = j; ++hits; }
+        const auto lo_opt = rat_to_double_checked(open_leaves[j]->interval.lower());
+        if (!lo_opt) return CriticalBoundariesResult::refused(FailureDetail::CriticalIsolMatchOverflow);
+        const auto hi_opt = rat_to_double_checked(open_leaves[j]->interval.upper());
+        if (!hi_opt) return CriticalBoundariesResult::refused(FailureDetail::CriticalIsolMatchOverflow);
+        if (probe > *lo_opt && probe < *hi_opt) { found = j; ++hits; }
       }
       if (hits != 1u || found == std::size_t(-1) || leaf_user[found] != std::size_t(-1)) {
-        return FailureDetail::CriticalIsolMatchAmbiguous;
+        return CriticalBoundariesResult::refused(FailureDetail::CriticalIsolMatchAmbiguous);
       }
       leaf_user[found] = i;
       assignment[i] = found;
@@ -392,8 +405,7 @@ std::optional<FailureDetail> collect_critical_boundaries(const Expression& poly,
     boundaries.swap(unique);
   }
 
-  *out = std::move(boundaries);
-  return std::nullopt;
+  return CriticalBoundariesResult{std::move(boundaries), FailureDetail::None};
 }
 
 /* Fracao unica p/q extraida de uma forma together(): Pow(base, inteiro < 0)
@@ -639,9 +651,7 @@ std::variant<InequalityReductionResult, FailureDetail> inequality_solve_impl(
     return FailureDetail::RelationFormLost;
   }
 
-  std::vector<Expression> symbols;
-  ineq_collect_symbols(f, symbols);
-  if (symbols.empty())
+  if (ineq_collect_symbols(f).empty())
     if (const auto constant = inequality_solve_constant_relation(f, relation, variable))
       return *constant;
   /* Passo 2: a desconhecida PEDIDA precisa aparecer na relação (ausência nomeada). */
@@ -673,13 +683,14 @@ std::variant<InequalityReductionResult, FailureDetail> inequality_solve_impl(
   /* Passo 4: fronteiras críticas do numerador (+ denominador, se houver). */
   std::vector<CriticalBoundary> boundaries;
   if (!numerator_zero) {
-    if (const auto refusal = collect_critical_boundaries(form->numerator, variable, &boundaries))
-      return *refusal;
+    auto collected = collect_critical_boundaries(form->numerator, variable);
+    if (!collected.ok()) return collected.refusal;
+    boundaries = std::move(collected.boundaries);
   }
   if (!denominator_const) {
-    std::vector<CriticalBoundary> den_boundaries;
-    if (const auto refusal = collect_critical_boundaries(form->denominator, variable, &den_boundaries))
-      return *refusal;
+    auto collected = collect_critical_boundaries(form->denominator, variable);
+    if (!collected.ok()) return collected.refusal;
+    std::vector<CriticalBoundary> den_boundaries = std::move(collected.boundaries);
     for (CriticalBoundary& b : den_boundaries) b.discontinuity = true;
     boundaries.insert(boundaries.end(), den_boundaries.begin(), den_boundaries.end());
     std::sort(boundaries.begin(), boundaries.end(), boundary_less);
@@ -857,33 +868,38 @@ std::optional<int> compare_piece_bounds(const Expression& a, const Expression& b
   return std::nullopt;
 }
 
+struct AtomRelationBound {
+  PieceBound bound;  // válido sse ok()
+  bool is_lower = false;  // true = limite inferior; false = superior
+
+  bool ok() const { return bound.present; }
+};
+
 /**
  * @details Extrai um limite de um átomo relacional com a variável à esquerda.
  * @param atom Átomo relacional binário a inspecionar.
  * @param variable Variável esperada no lado esquerdo.
- * @param out Limite extraído quando o átomo é válido.
- * @param is_lower Recebe true para limite inferior e false para superior.
- * @return true quando `atom` é maior/maior-ou-igual (inferior) ou menor/menor-ou-igual (superior) e `out`/`is_lower` são preenchidos; fronteiras ±∞ devolvem false.
+ * @return Limite extraído com `is_lower` (true para maior/maior-ou-igual, false para menor/menor-ou-igual); ok() é false para outros kinds, variável à direita ou fronteiras ±∞.
  */
-bool atom_relation_bound(const Expression& atom, const Expression& variable, PieceBound& out,
-                bool& is_lower) {
-  if (!is_kind(atom.type(), LogicNodeType::Relation) || ast_arg_count(atom) != 2u) return false;
-  if (!expr_equal(ast_arg_at(atom, 0), variable)) return false;
+AtomRelationBound atom_relation_bound(const Expression& atom, const Expression& variable) {
+  if (!is_kind(atom.type(), LogicNodeType::Relation) || ast_arg_count(atom) != 2u) return {};
+  if (!expr_equal(ast_arg_at(atom, 0), variable)) return {};
   const Expression bound = ast_arg_at(atom, 1);
   const auto kind = relation_kind_of(atom);
+  AtomRelationBound result;
   if (kind == RelationKind::Greater || kind == RelationKind::GreaterEq) {
-    is_lower = true;
-    out.strict = kind == RelationKind::Greater;
+    result.is_lower = true;
+    result.bound.strict = kind == RelationKind::Greater;
   } else if (kind == RelationKind::Less || kind == RelationKind::LessEq) {
-    is_lower = false;
-    out.strict = kind == RelationKind::Less;
+    result.is_lower = false;
+    result.bound.strict = kind == RelationKind::Less;
   } else {
-    return false;
+    return {};
   }
-  if (is_extended(bound)) return false;   // fronteira ±∞: raio, sem limite finito
-  out.value = bound;
-  out.present = true;
-  return true;
+  if (is_extended(bound)) return {};   // fronteira ±∞: raio, sem limite finito
+  result.bound.value = bound;
+  result.bound.present = true;
+  return result;
 }
 
 /**
@@ -909,15 +925,15 @@ std::optional<std::vector<PieceInterval>> flatten_pieces(const Expression& piece
   if (logic_op_of(piece) == RelationKind::And) {
     for (std::size_t i = 0; i < ast_arg_count(piece); ++i) {
       if (logic_op_of(ast_arg_at(piece, i)) == RelationKind::Or) return std::nullopt;
-      PieceBound bound; bool is_lower = false;
-      if (!atom_relation_bound(ast_arg_at(piece, i), variable, bound, is_lower)) return std::nullopt;
-      if (is_lower) interval.lower = bound; else interval.upper = bound;
+      const AtomRelationBound parsed = atom_relation_bound(ast_arg_at(piece, i), variable);
+      if (!parsed.ok()) return std::nullopt;
+      if (parsed.is_lower) interval.lower = parsed.bound; else interval.upper = parsed.bound;
     }
     return std::vector<PieceInterval>{interval};
   }
-  PieceBound bound; bool is_lower = false;
-  if (!atom_relation_bound(piece, variable, bound, is_lower)) return std::nullopt;
-  if (is_lower) interval.lower = bound; else interval.upper = bound;
+  const AtomRelationBound parsed = atom_relation_bound(piece, variable);
+  if (!parsed.ok()) return std::nullopt;
+  if (parsed.is_lower) interval.lower = parsed.bound; else interval.upper = parsed.bound;
   return std::vector<PieceInterval>{interval};
 }
 

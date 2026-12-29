@@ -21,6 +21,7 @@
 
 #include <cstddef>
 #include <algorithm>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -56,7 +57,7 @@ constexpr std::size_t kDivisorEnumerationUnits = 1u << 20;
 // a handful of candidates. The two measured drivers are therefore (evaluation count) x (polynomial
 // size at evaluation time); this account charges every tested candidate its current degree and caps
 // the SUM across ALL stages of one scan. Named refusal channel reused exactly like the SHC-196
-// family: fail_scan marks budget truncation plus a named abort literal. The VALUE below is a
+// family: the interruption outcome marks budget truncation plus a named abort literal. The VALUE below is a
 // Calibration history recorded here so the knob decision carries evidence: 512 units broke four
 // shipped pins (ALG-BUDGET ladder needs deeper scans; the SHC-195/196 cap-craft cases expect their own
 // named reasons to fire first), while 8192 keeps every pinned suite green AND converts the QA freeze
@@ -72,14 +73,16 @@ struct ScanWorkAccount {
 
 /**
  * @details Desconta unidades de trabalho de uma varredura de fatoração respeitando o limite da conta.
- * @param account Conta de trabalho debitada.
+ * @param account Conta de trabalho anterior (não modificada).
  * @param units Unidades a descontar.
- * @return true quando o desconto cabe no limite; false quando excederia, sem alterar o uso.
+ * @return Conta atualizada quando o desconto cabe no limite; nullopt quando excederia.
  */
-bool scan_work_spend(ScanWorkAccount& account, std::size_t units) {
-  if (account.used > account.limit || units > account.limit - account.used) return false;
-  account.used += units;
-  return true;
+std::optional<ScanWorkAccount> scan_work_spend(const ScanWorkAccount& account,
+                                               std::size_t units) {
+  if (account.used > account.limit || units > account.limit - account.used) return std::nullopt;
+  ScanWorkAccount updated = account;
+  updated.used += units;
+  return updated;
 }
 
 // --- Aritmética racional escalar (exata; o construtor de Rational já pré-reduz) --------------
@@ -92,13 +95,13 @@ bool scan_work_spend(ScanWorkAccount& account, std::size_t units) {
 Rational rr(long long value) { return Rational(value); }
 
 /**
- * @details Registra o primeiro motivo nomeado de interrupção de varredura.
- * @param slot Destino do motivo, escrito somente se ainda nulo.
- * @param reason Motivo nomeado a registrar.
- * @return Nenhum valor; primeiro motivo vence.
+ * @details Combina dois motivos nomeados de interrupção de varredura.
+ * @param current Motivo já registrado.
+ * @param incoming Motivo candidato.
+ * @return current quando já nomeado; incoming caso contrário (primeiro motivo vence).
  */
-void mark_abort(FailureDetail* slot, FailureDetail reason) {
-  if (slot != nullptr && *slot == FailureDetail::None) *slot = reason;
+FailureDetail first_abort(FailureDetail current, FailureDetail incoming) {
+  return current == FailureDetail::None ? incoming : current;
 }
 
 /**
@@ -254,11 +257,12 @@ CanonPoly canon_from_dense(AtomId atom, const std::vector<Rational>& coeffs) {
 
 /**
  * @details Remove coeficientes nulos do fim de um vetor denso de coeficientes.
- * @param coeffs Vetor ajustado em local.
- * @return Nenhum valor; o vetor passa a terminar no último coeficiente não nulo, se houver.
+ * @param coeffs Vetor de entrada (não modificado).
+ * @return Cópia terminando no último coeficiente não nulo, se houver.
  */
-void strip_trailing_zeros(std::vector<Rational>* coeffs) {
-  while (!coeffs->empty() && coeffs->back().is_zero()) coeffs->pop_back();
+std::vector<Rational> strip_trailing_zeros(std::vector<Rational> coeffs) {
+  while (!coeffs.empty() && coeffs.back().is_zero()) coeffs.pop_back();
+  return coeffs;
 }
 
 // --- Lazy divisor streams [SHC-196] ---------------------------------------------------------
@@ -323,18 +327,6 @@ struct DivisorCursor {
 };
 
 /**
- * @details Finaliza uma interrupção de varredura pelos canais de truncamento e motivo nomeado.
- * @param truncated Destino opcional da marca de truncamento.
- * @param abort Destino opcional do motivo nomeado.
- * @param reason Motivo nomeado da interrupção.
- * @return Nenhum valor; marca truncamento e registra o motivo.
- */
-void fail_scan(bool* truncated, FailureDetail* abort, FailureDetail reason) {
-  if (truncated != nullptr) *truncated = true;
-  mark_abort(abort, reason);
-}
-
-/**
  * @details Testa se o produto dos prefixos de divisores cruza o teto de candidatos.
  * @param pc Cursor de divisores p.
  * @param qc Cursor de divisores q.
@@ -347,94 +339,105 @@ bool candidate_cap_crossed(const DivisorCursor& pc, const DivisorCursor& qc) {
 
 enum class RootScanVerdict { Found, NotFound, Interrupted };
 
+// Resultado de uma passada de sinal: veredito, par encontrado (quando Found) e os
+// canais de truncamento/motivo como valores, sem parâmetros de saída.
+struct RootScanOutcome {
+  RootScanVerdict verdict = RootScanVerdict::NotFound;
+  std::optional<std::pair<long long, long long>> pq;
+  bool truncated = false;
+  FailureDetail abort = FailureDetail::None;
+};
+
 /**
  * @details Executa uma passada de sinal sobre os fluxos de divisores preservando a ordem legada.
  * @param trimmed Coeficientes sem zeros finais.
  * @param sign Sinal da passada.
- * @param pc Cursor de divisores p.
- * @param qc Cursor de divisores q.
+ * @param pc Cursor de divisores p (estado de fluxo compartilhado).
+ * @param qc Cursor de divisores q (estado de fluxo compartilhado).
  * @param budget Orçamento consumido.
  * @param work Conta de trabalho da varredura.
- * @param pq Destino do par p, q encontrado.
- * @param truncated Destino opcional da marca de truncamento.
- * @param abort Destino opcional do motivo nomeado.
- * @return Found com *pq definido, NotFound quando o fluxo p termina naturalmente, ou Interrupted com o motivo nomeado.
+ * @return Found com pq definido, NotFound quando o fluxo p termina naturalmente, ou
+ * Interrupted com truncated/abort nomeados (truncated sem abort em cortes puros por
+ * canon_budget_spend e na divisão inalcançável).
  */
-RootScanVerdict run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
-                              DivisorCursor& qc, CanonBudget& budget, ScanWorkAccount& work,
-                              std::pair<long long, long long>* pq, bool* truncated,
-                              FailureDetail* abort) {
+RootScanOutcome run_sign_pass(const std::vector<Rational>& trimmed, int sign, DivisorCursor& pc,
+                              DivisorCursor& qc, CanonBudget& budget, ScanWorkAccount& work) {
   for (;;) {
     const auto p = pc.next();
     if (!p) {
       if (pc.failed) {
-        fail_scan(truncated, abort, FailureDetail::DivisorEnumerationOverBudget);
-        return RootScanVerdict::Interrupted;
+        return {RootScanVerdict::Interrupted, std::nullopt, true,
+                FailureDetail::DivisorEnumerationOverBudget};
       }
-      return RootScanVerdict::NotFound;
+      return {};
     }
     qc.rewind();   // legacy nesting: every p replays the full q list
     while (const auto q = qc.next()) {
       if (candidate_cap_crossed(pc, qc)) {
         // [SHC-195] named count-cap class: a count cap IS a budget cut, so it sets
-        // `truncated` (via fail_scan) like every other budget interruption — the
-        // typed channel (factorize_outcome) then reports BudgetExhausted instead
+        // `truncated` (via the returned outcome) like every other budget interruption —
+        // the typed channel (factorize_outcome) then reports BudgetExhausted instead
         // of misclassifying a cap cut as a domain-limit partial.
-        fail_scan(truncated, abort, FailureDetail::RootCandidateCapExceeded);
-        return RootScanVerdict::Interrupted;
+        return {RootScanVerdict::Interrupted, std::nullopt, true,
+                FailureDetail::RootCandidateCapExceeded};
       }
       if (!canon_budget_spend(budget, 1)) {
-        if (truncated != nullptr) *truncated = true;   // corte por orçamento ≠ ausência de raiz
-        return RootScanVerdict::Interrupted;
+        return {RootScanVerdict::Interrupted, std::nullopt, true, FailureDetail::None};
       }
       // [SHC-231] Cross-stage work ceiling via DYNAMIC charging inside the evaluation itself:
       // exceeding the declared total binds every stage together through the named channel family.
       // [SHC-231] Cross-stage ceiling: each tested candidate spends its current polynomial degree;
       // exceeding the declared total yields the SAME honest channels as every sibling cut.
-      if (!scan_work_spend(work, trimmed.size())) {
-        fail_scan(truncated, abort, FailureDetail::TotalScanWorkOverBudget);
-        return RootScanVerdict::Interrupted;
+      const auto updated_work = scan_work_spend(work, trimmed.size());
+      if (!updated_work) {
+        return {RootScanVerdict::Interrupted, std::nullopt, true,
+                FailureDetail::TotalScanWorkOverBudget};
       }
+      work = std::move(*updated_work);
       const auto root_opt = canon_rat_div(rr(static_cast<long long>(sign) * *p), rr(*q));
-      if (!root_opt) return RootScanVerdict::Interrupted;  // q > 0 por construção: inalcançável
+      if (!root_opt) return {RootScanVerdict::Interrupted, std::nullopt, false, FailureDetail::None};  // q > 0 por construção: inalcançável
       const Rational root = *root_opt;
       if (densepoly::horner(trimmed, root).is_zero()) {
-        *pq = {sign * *p, *q};
-        return RootScanVerdict::Found;
+        return {RootScanVerdict::Found, std::make_pair(sign * *p, *q), false, FailureDetail::None};
       }
     }
     if (qc.failed) {
-      fail_scan(truncated, abort, FailureDetail::DivisorEnumerationOverBudget);
-      return RootScanVerdict::Interrupted;
+      return {RootScanVerdict::Interrupted, std::nullopt, true,
+              FailureDetail::DivisorEnumerationOverBudget};
     }
   }
 }
+
+// Resultado da procura de raiz racional: raiz encontrada (quando há) e os canais
+// de truncamento/motivo como valores, sem parâmetros de saída.
+struct RationalRootOutcome {
+  std::optional<std::pair<long long, long long>> root;
+  bool truncated = false;
+  FailureDetail abort = FailureDetail::None;
+};
 
 /**
  * @details Procura uma raiz racional de um polinômio univariado pelo teorema da raiz racional.
  * @param coeffs Coeficientes ascendentes.
  * @param budget Orçamento consumido.
  * @param work Conta de trabalho da varredura.
- * @param pq Destino do par p, q da raiz.
- * @param truncated Destino opcional da marca de morte por orçamento.
- * @param abort Destino opcional do motivo nomeado.
- * @return true quando encontra raiz p/q; false quando não há raiz ou a varredura é interrompida.
- * @note Exige coeficientes inteiros; truncamento por orçamento é distinto de ausência de raiz.
+ * @return Raiz p/q quando encontrada; root vazio quando não há raiz ou a varredura é
+ * interrompida, com truncated/abort propagados (truncamento por orçamento é distinto
+ * de ausência de raiz).
+ * @note Exige coeficientes inteiros.
  */
-bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
-                        ScanWorkAccount& work, std::pair<long long, long long>* pq,
-                        bool* truncated = nullptr, FailureDetail* abort = nullptr) {
-  std::vector<Rational> trimmed = coeffs;
-  strip_trailing_zeros(&trimmed);
-  if (trimmed.empty()) return false;
-  if (trimmed.front().is_zero()) { *pq = {0, 1}; return true; }
+RationalRootOutcome find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget,
+                                       ScanWorkAccount& work) {
+  const std::vector<Rational> trimmed = strip_trailing_zeros(coeffs);
+  if (trimmed.empty()) return {};
+  if (trimmed.front().is_zero()) return {std::make_pair(0LL, 1LL), false, FailureDetail::None};
   for (const Rational& coeff : trimmed)
-    if (!coeff.is_integer()) return false;   // limite honesto: varredor exige inteiros
+    if (!coeff.is_integer()) return {};   // limite honesto: varredor exige inteiros
   const Integer a0 = trimmed.front().numerator();
   const Integer an = trimmed.back().numerator();
   if (!a0.fits_long_long() || !an.fits_long_long()) {
-    mark_abort(abort, FailureDetail::CoefficientOutsideLongLong);   // [SHC-195] named wall class
-    return false;
+    // [SHC-195] named wall class
+    return {std::nullopt, false, FailureDetail::CoefficientOutsideLongLong};
   }
   DivisorCursor pc;   // p-stream over |constant term|
   DivisorCursor qc;   // q-stream over leading coefficient
@@ -443,12 +446,11 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
   for (const int sign : {1, -1}) {
     pc.rewind();
     qc.rewind();
-    const RootScanVerdict verdict =
-        run_sign_pass(trimmed, sign, pc, qc, budget, work, pq, truncated, abort);
-    if (verdict == RootScanVerdict::Found) return true;
-    if (verdict == RootScanVerdict::Interrupted) return false;   // stops the whole scan
+    const RootScanOutcome pass = run_sign_pass(trimmed, sign, pc, qc, budget, work);
+    if (pass.verdict == RootScanVerdict::Found) return {pass.pq, pass.truncated, pass.abort};
+    if (pass.verdict == RootScanVerdict::Interrupted) return {std::nullopt, pass.truncated, pass.abort};   // stops the whole scan
   }
-  return false;
+  return {};
 }
 
 /**
@@ -456,28 +458,26 @@ bool find_rational_root(const std::vector<Rational>& coeffs, CanonBudget& budget
  * @param coeffs Coeficientes ascendentes.
  * @param q Coeficiente da variável.
  * @param p Termo constante do fator.
- * @param out Destino do quociente.
- * @return true quando a divisão é exata e o quociente é escrito; false para resto não nulo.
+ * @return Quociente quando a divisão é exata; nullopt para resto não nulo ou grau < 1.
  */
-bool divide_linear(const std::vector<Rational>& coeffs, long long q, long long p,
-                   std::vector<Rational>* out) {
+std::optional<std::vector<Rational>> divide_linear(const std::vector<Rational>& coeffs,
+                                                   long long q, long long p) {
   const long long n = static_cast<long long>(coeffs.size()) - 1;
-  if (n < 1) return false;
+  if (n < 1) return std::nullopt;
   std::vector<Rational> quotient(static_cast<std::size_t>(n));
   const Rational qr = rr(q);
   const auto top_opt = canon_rat_div(coeffs[static_cast<std::size_t>(n)], qr);
-  if (!top_opt) return false;  // q != 0 por construção: inalcançável
+  if (!top_opt) return std::nullopt;  // q != 0 por construção: inalcançável
   quotient[static_cast<std::size_t>(n - 1)] = *top_opt;
   for (long long k = n - 1; k >= 1; --k) {
     const auto idx = static_cast<std::size_t>(k);
     const auto stepped_opt =
         canon_rat_div(canon_rat_add(coeffs[idx], canon_rat_mul(rr(p), quotient[idx])), qr);
-    if (!stepped_opt) return false;  // inalcançável (q != 0)
+    if (!stepped_opt) return std::nullopt;  // inalcançável (q != 0)
     quotient[idx - 1] = *stepped_opt;
   }
-  if (!canon_rat_add(coeffs[0], canon_rat_mul(rr(p), quotient[0])).is_zero()) return false;
-  *out = quotient;
-  return true;
+  if (!canon_rat_add(coeffs[0], canon_rat_mul(rr(p), quotient[0])).is_zero()) return std::nullopt;
+  return quotient;
 }
 
 // --- Diferença de quadrados (dois termos, ambos monômios quadrados perfeitos) -----------------
@@ -574,25 +574,30 @@ CanonPoly linear_piece(AtomId atom, long long q, long long p) {
   return piece;
 }
 
+// Resultado de uma fatoração recursiva: peças encontradas e os canais de
+// truncamento/motivo como valores, sem parâmetros de saída.
+struct FactorPiecesOutcome {
+  std::vector<FactorPiece> pieces;
+  bool truncated = false;
+  FailureDetail abort = FailureDetail::None;
+};
+
 /**
  * @details Fatora um polinômio univariado por raízes racionais acumulando as peças encontradas.
  * @param poly Polinômio univariado a fatorar.
  * @param atom Átomo da variável.
  * @param budget Orçamento consumido pela fatoração.
  * @param work Conta de trabalho da varredura.
- * @param pieces Destino das peças fatoradas.
- * @param truncated Destino opcional da marca de truncamento por orçamento.
- * @param abort Destino opcional do motivo nomeado de interrupção.
- * @return Nenhum valor; as peças são acrescentadas a pieces e o truncamento é nomeado quando ocorre.
+ * @return Peças encontradas e truncamento/motivo nomeados quando ocorrem.
  */
-void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
-                       ScanWorkAccount& work, std::vector<FactorPiece>* pieces, bool* truncated,
-                       FailureDetail* abort = nullptr) {
+FactorPiecesOutcome univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
+                                      ScanWorkAccount& work) {
+  FactorPiecesOutcome outcome;
   const auto coeffs_opt = to_dense(poly, atom);
   if (!coeffs_opt) {
-    mark_abort(abort, FailureDetail::DegreeCeilingExceeded);   // [SHC-195] named degree-wall class
-    pieces->push_back({poly, 1});
-    return;
+    outcome.abort = first_abort(outcome.abort, FailureDetail::DegreeCeilingExceeded);   // [SHC-195] named degree-wall class
+    outcome.pieces.push_back({poly, 1});
+    return outcome;
   }
   // Fator puro x^low primeiro: o deslocamento NÃO pode ser descartado (x³+x = x·(x²+1)).
   long long low = 0;
@@ -602,27 +607,31 @@ void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
     CanonPoly pure_var;
     pure_var.emplace(MonoKey{{atom, static_cast<std::uint32_t>(low)}},
                      Rational(static_cast<long long>(1)));   // [POLÍTICA-STRINGS] id direto
-    pieces->push_back({pure_var, 1});
+    outcome.pieces.push_back({pure_var, 1});
     coeffs.erase(coeffs.begin(), coeffs.begin() + low);
   }
   while (true) {
-    strip_trailing_zeros(&coeffs);
+    coeffs = strip_trailing_zeros(std::move(coeffs));
     if (coeffs.size() <= 2) break;                          // linear: converge honestamente
     if (!canon_budget_spend(budget, 1)) {                   // corte por orçamento: declara-se
-      if (truncated != nullptr) *truncated = true;
+      outcome.truncated = true;
       break;
     }
-    std::pair<long long, long long> pq;
-    if (!find_rational_root(coeffs, budget, work, &pq, truncated, abort)) break;   // sem raiz OU corte: para
-    pieces->push_back({linear_piece(atom, pq.second, pq.first), 1});
-    std::vector<Rational> next;
-    if (!divide_linear(coeffs, pq.second, pq.first, &next)) break;     // defensivo: nunca ocorre
-    coeffs.swap(next);
+    const RationalRootOutcome root_outcome = find_rational_root(coeffs, budget, work);
+    outcome.truncated = outcome.truncated || root_outcome.truncated;
+    outcome.abort = first_abort(outcome.abort, root_outcome.abort);
+    if (!root_outcome.root) break;   // sem raiz OU corte: para
+    const auto& pq = *root_outcome.root;
+    outcome.pieces.push_back({linear_piece(atom, pq.second, pq.first), 1});
+    const auto next = divide_linear(coeffs, pq.second, pq.first);
+    if (!next) break;     // defensivo: nunca ocorre
+    coeffs = std::move(*next);
     // Sem strip de frente aqui: se o quociente começar com zero, find_rational_root devolve
     // raiz 0 e o laço trata — sem nunca descartar expoentes silenciosamente.
   }
   const CanonPoly remainder = canon_from_dense(atom, coeffs);
-  if (!remainder.empty()) pieces->push_back({remainder, 1});
+  if (!remainder.empty()) outcome.pieces.push_back({remainder, 1});
+  return outcome;
 }
 
 /**
@@ -630,29 +639,37 @@ void univariate_factor(const CanonPoly& poly, AtomId atom, CanonBudget& budget,
  * @param poly Polinômio a fatorar.
  * @param budget Orçamento consumido pela recursão.
  * @param work Conta de trabalho da varredura.
- * @param pieces Destino das peças fatoradas.
  * @param depth Profundidade atual da recursão.
- * @param truncated Destino opcional da marca de truncamento por orçamento.
- * @param abort Destino opcional do motivo nomeado de interrupção.
- * @return Nenhum valor; polinômios irredutíveis no escopo são mantidos como peças únicas.
+ * @return Peças fatoradas e truncamento/motivo nomeados quando ocorrem; polinômios
+ * irredutíveis no escopo são mantidos como peças únicas.
  */
-void recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount& work,
-                    std::vector<FactorPiece>* pieces,
-                    int depth, bool* truncated, FailureDetail* abort = nullptr) {
-  if (canon_is_zero(poly)) return;
+FactorPiecesOutcome recurse_factor(const CanonPoly& poly, CanonBudget& budget, ScanWorkAccount& work,
+                                   int depth) {
+  if (canon_is_zero(poly)) return {};
   const std::vector<std::pair<AtomId, long long>> atoms = distinct_atoms(poly);
   if (atoms.size() == 1) {
-    univariate_factor(poly, atoms.front().first, budget, work, pieces, truncated, abort);
-    return;
+    return univariate_factor(poly, atoms.front().first, budget, work);
   }
   if (depth < kMaxRecDepth) {
     if (const auto sq = try_diff_squares(poly)) {
-      recurse_factor(diff_plus(*sq), budget, work, pieces, depth + 1, truncated, abort);
-      recurse_factor(diff_minus(*sq), budget, work, pieces, depth + 1, truncated, abort);
-      return;
+      // Ambas as metades são sempre exploradas, mesmo após truncamento/motivo da primeira.
+      FactorPiecesOutcome outcome;
+      FactorPiecesOutcome plus = recurse_factor(diff_plus(*sq), budget, work, depth + 1);
+      outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(plus.pieces.begin()),
+                            std::make_move_iterator(plus.pieces.end()));
+      outcome.truncated = outcome.truncated || plus.truncated;
+      outcome.abort = first_abort(outcome.abort, plus.abort);
+      FactorPiecesOutcome minus = recurse_factor(diff_minus(*sq), budget, work, depth + 1);
+      outcome.pieces.insert(outcome.pieces.end(), std::make_move_iterator(minus.pieces.begin()),
+                            std::make_move_iterator(minus.pieces.end()));
+      outcome.truncated = outcome.truncated || minus.truncated;
+      outcome.abort = first_abort(outcome.abort, minus.abort);
+      return outcome;
     }
   }
-  pieces->push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
+  FactorPiecesOutcome outcome;
+  outcome.pieces.push_back({poly, 1});   // irredutível sobre Q dentro deste escopo: forma honesta
+  return outcome;
 }
 
 /**
@@ -783,11 +800,11 @@ FactorOutcome factorize_outcome(const CanonPoly& poly, CanonBudget& budget) {
     outcome.complete = true;
     return outcome;
   }
-  std::vector<FactorPiece> pieces;
-  bool truncated = false;
-  FailureDetail abort = FailureDetail::None;
   ScanWorkAccount work;   // [SHC-231] one account per whole factorization scan, all stages
-  recurse_factor(primitive, budget, work, &pieces, 0, &truncated, &abort);
+  const FactorPiecesOutcome factored = recurse_factor(primitive, budget, work, 0);
+  const std::vector<FactorPiece>& pieces = factored.pieces;
+  const bool truncated = factored.truncated;
+  const FailureDetail abort = factored.abort;
   FactorOutcome outcome;
   if (truncated) {
     // [ALG-BUDGET-PARTIAL / COR-02] busca interrompida POR ORÇAMENTO nunca se publica como

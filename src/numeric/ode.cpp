@@ -347,27 +347,38 @@ void record_slope(WalkState& walk, const std::vector<double>& slopes) {
 // Declaração adiantada: o CORTE DE FRONTEIRA é o MESMO mecanismo já validado nas famílias
 // adaptativas (`dp_effective_step`, definido mais abaixo) — a rota legada RK4 passa a REUSÁ-LO em vez
 // de carregar uma cópia (BUG-SHC-029 / GAP-O).
-std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out);
+struct EffectiveStep {
+  Rational step;
+  double h = 0.0;
+};
+std::optional<EffectiveStep> dp_effective_step(const WalkState& walk);
 Advance shrink_after_pole(WalkState& walk, const Rational& step);
+
+struct OneStepResult {
+  std::vector<double> next;
+  std::vector<double> right_slope;
+};
 
 /**
  * @details Executa um passo puro de RK4 a partir de (t, state) com o passo dado, sem tocar
  * na marcha. É a mesma computação que `advance_once` sempre fez; extraída para a bisseção de
  * eventos re-integrar o passo a partir do seu início com passo reduzido e o mesmo método.
- * @return true com próximo estado e reta direita (k4); false para qualquer amostra não finita.
+ * @return OneStepResult com próximo estado e reta direita (k4), ou std::nullopt para qualquer
+ * amostra não finita.
  */
-bool rk4_one_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& state,
-                  const Rational& step, double h, long long digits, std::vector<double>& next,
-                  std::vector<double>& right_slope) {
+std::optional<OneStepResult> rk4_one_step(const CoupledShape& shape, const Rational& t,
+                                          const std::vector<double>& state, const Rational& step,
+                                          double h, long long digits) {
   const auto stages = rk4_stages(shape, t, state, step, h, digits);
-  if (!stages.ok) return false;
-  next = state;
-  for (std::size_t component = 0; component < next.size(); ++component)
-    next[component] +=
+  if (!stages.ok) return std::nullopt;
+  OneStepResult result;
+  result.next = state;
+  for (std::size_t component = 0; component < result.next.size(); ++component)
+    result.next[component] +=
         h / 6.0 * (stages.k1[component] + 2.0 * stages.k2[component] +
                    2.0 * stages.k3[component] + stages.k4[component]);
-  right_slope = stages.k4;
-  return true;
+  result.right_slope = stages.k4;
+  return result;
 }
 
 /**
@@ -375,20 +386,18 @@ bool rk4_one_step(const CoupledShape& shape, const Rational& t, const std::vecto
  * @return Advance indicando conclusão, encolhimento ou parada.
  */
 Advance advance_once(WalkState& walk, const CoupledShape& shape) {
-  Rational step = walk.step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return Advance::Stalled;
-  std::vector<double> next, right_slope;
-  if (!rk4_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, next,
-                    right_slope))
-    return shrink_after_pole(walk, step);
-  walk.state = next;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return Advance::Stalled;
+  const Rational step = effective->step;
+  const auto stepped = rk4_one_step(shape, walk.current, walk.state, step, effective->h, walk.digits);
+  if (!stepped) return shrink_after_pole(walk, step);
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right_slope);   // EDO-004: k4 é a reta no nó direito
+  record_slope(walk, stepped->right_slope);   // EDO-004: k4 é a reta no nó direito
   walk.steps++;
   return Advance::Done;
 }
@@ -491,10 +500,10 @@ bool prepare_walk(WalkState& walk, const InitialValues& initial, const OdeRange&
 // Declarações adiantadas: as tabelas de baixa ordem vivem na seção seguinte a esta.
 enum class LowOrderMethod;
 int low_order_stages(LowOrderMethod method);
-bool low_order_one_step(const CoupledShape& shape, const Rational& t,
-                        const std::vector<double>& state, const Rational& step, double h,
-                        long long digits, LowOrderMethod method, std::vector<double>& next,
-                        std::vector<double>& right_slope);
+std::optional<OneStepResult> low_order_one_step(const CoupledShape& shape, const Rational& t,
+                                                const std::vector<double>& state,
+                                                const Rational& step, double h, long long digits,
+                                                LowOrderMethod method);
 Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMethod method);
 constexpr int kEventBisectionMaxIterations = 60;   // teto da bisseção; 2^-60 << 1e-10 (padrão)
 
@@ -502,15 +511,16 @@ enum class FixedStepKind { Rk4, LowOrder };
 
 /**
  * @details Despacha um passo puro para o método fixo da marcha (RK4 ou baixa ordem).
- * @return true com próximo estado e reta direita; false para amostra não finita.
+ * @return OneStepResult com próximo estado e reta direita, ou std::nullopt para amostra
+ * não finita.
  */
-bool fixed_one_step(FixedStepKind kind, LowOrderMethod method, const CoupledShape& shape,
-                    const Rational& t, const std::vector<double>& state, const Rational& step,
-                    double h, long long digits, std::vector<double>& next,
-                    std::vector<double>& right_slope) {
+std::optional<OneStepResult> fixed_one_step(FixedStepKind kind, LowOrderMethod method,
+                                            const CoupledShape& shape, const Rational& t,
+                                            const std::vector<double>& state, const Rational& step,
+                                            double h, long long digits) {
   if (kind == FixedStepKind::Rk4)
-    return rk4_one_step(shape, t, state, step, h, digits, next, right_slope);
-  return low_order_one_step(shape, t, state, step, h, digits, method, next, right_slope);
+    return rk4_one_step(shape, t, state, step, h, digits);
+  return low_order_one_step(shape, t, state, step, h, digits, method);
 }
 
 /**
@@ -559,16 +569,25 @@ OdeEventHit make_event_hit(const Rational& t, const std::vector<double>& state, 
  * passo reduzido (t_mid - t_start). Para quando a largura do bracket <= `tolerance` (em t)
  * ou após `kEventBisectionMaxIterations` iterações; publica a ponta com menor |g| amostrada.
  * Zero exato no ponto-médio é aceito de imediato. Falha de re-integração/amostragem não
- * adivinha: devolve false sem publicar evento.
- * @return true quando um evento foi acrescentado a `hits`.
+ * adivinha: devolve outcome sem evento.
+ * @return EventBisectionOutcome com `found` true quando um evento foi localizado (em `hits`),
+ * juntamente com as tentativas de bisseção consumidas; `found` false em falha, sem publicar.
  */
-bool locate_event_by_bisection(FixedStepKind kind, LowOrderMethod method,
-                               const CoupledShape& shape, const Expression& event,
-                               const Rational& t_start, const std::vector<double>& state_start,
-                               const Rational& t_end, const std::vector<double>& state_end,
-                               double g_start, double g_end, long long digits, double tolerance,
-                               std::vector<OdeEventHit>& hits, long long& bisection_steps) {
-  if (g_start == 0.0 || g_end == 0.0) return false;   // chamador trata zero de nó; aqui só bracket
+struct EventBisectionOutcome {
+  bool found = false;
+  std::vector<OdeEventHit> hits;
+  long long bisection_steps = 0;
+};
+
+EventBisectionOutcome locate_event_by_bisection(FixedStepKind kind, LowOrderMethod method,
+                                                const CoupledShape& shape,
+                                                const Expression& event, const Rational& t_start,
+                                                const std::vector<double>& state_start,
+                                                const Rational& t_end,
+                                                const std::vector<double>& state_end, double g_start,
+                                                double g_end, long long digits, double tolerance) {
+  EventBisectionOutcome outcome;
+  if (g_start == 0.0 || g_end == 0.0) return outcome;   // chamador trata zero de nó; aqui só bracket
   Rational lo_t = t_start, hi_t = t_end;
   std::vector<double> lo_state = state_start, hi_state = state_end;
   double lo_g = g_start;
@@ -583,28 +602,29 @@ bool locate_event_by_bisection(FixedStepKind kind, LowOrderMethod method,
     const Rational step = canon_rat_sub(*mid, t_start);
     const auto h = num_detail::rational_to_double(step);
     if (!h || *h == 0.0) break;
-    std::vector<double> next, right_slope;
-    if (!fixed_one_step(kind, method, shape, t_start, state_start, step, *h, digits, next,
-                        right_slope))
-      return false;   // re-integração falhou: nunca publicar posição chutada
-    ++bisection_steps;
-    const auto g_mid = sample_event(shape, event, *mid, next, digits);
-    if (!g_mid) return false;   // g não amostrável no ponto-médio: bracket não decidível
+    const auto stepped = fixed_one_step(kind, method, shape, t_start, state_start, step, *h,
+                                        digits);
+    if (!stepped) return outcome;   // re-integração falhou: nunca publicar posição chutada
+    ++outcome.bisection_steps;
+    const auto g_mid = sample_event(shape, event, *mid, stepped->next, digits);
+    if (!g_mid) return outcome;   // g não amostrável no ponto-médio: bracket não decidível
     if (*g_mid == 0.0) {
-      hits.push_back(make_event_hit(*mid, next, 0.0, digits));
-      return true;
+      outcome.hits.push_back(make_event_hit(*mid, stepped->next, 0.0, digits));
+      outcome.found = true;
+      return outcome;
     }
     if (std::fabs(*g_mid) < std::fabs(best_g)) {
-      best_t = *mid; best_state = next; best_g = *g_mid;
+      best_t = *mid; best_state = stepped->next; best_g = *g_mid;
     }
     if ((*g_mid < 0.0) == (lo_g < 0.0)) {
-      lo_t = *mid; lo_state = next; lo_g = *g_mid;
+      lo_t = *mid; lo_state = stepped->next; lo_g = *g_mid;
     } else {
-      hi_t = *mid; hi_state = next;
+      hi_t = *mid; hi_state = stepped->next;
     }
   }
-  hits.push_back(make_event_hit(best_t, best_state, best_g, digits));
-  return true;
+  outcome.hits.push_back(make_event_hit(best_t, best_state, best_g, digits));
+  outcome.found = true;
+  return outcome;
 }
 
 /**
@@ -671,10 +691,17 @@ OdeSolution run_fixed_step(const CoupledShape& shape, const InitialValues& initi
       hits.push_back(make_event_hit(walk.current, walk.state, 0.0, walk.digits));
       found = true;
     } else if (*prev_g != 0.0 && ((*prev_g < 0.0) != (*g_end < 0.0))) {
-      found = locate_event_by_bisection(kind, method, shape, *options.event_function, t_start,
-                                        state_start, walk.current, walk.state, *prev_g, *g_end,
-                                        walk.digits, options.event_tolerance, hits,
-                                        bisection_steps);
+      const EventBisectionOutcome outcome =
+          locate_event_by_bisection(kind, method, shape, *options.event_function, t_start,
+                                    state_start, walk.current, walk.state, *prev_g, *g_end,
+                                    walk.digits, options.event_tolerance);
+      // Tentativas consumidas contam mesmo quando a bisseção falha (como na passagem
+      // por referência original); só a publicação do evento depende de `found`.
+      bisection_steps += outcome.bisection_steps;
+      if (outcome.found) {
+        for (const OdeEventHit& hit : outcome.hits) hits.push_back(hit);
+        found = true;
+      }
     }
     prev_g = *g_end;
     if (found && options.stop_on_event) stopped_on_event = true;
@@ -743,53 +770,55 @@ LowOrderMethod low_order_method_of(OdeMethod method) {
  * @details Executa um passo puro explícito de baixa ordem a partir de (t, state), sem tocar
  * na marcha: mesma computação que `advance_low_order` sempre fez (estágios + reamostragem de
  * borda), extraída para a bisseção de eventos re-integrar com o mesmo método.
- * @return true com próximo estado e reta direita reamostrada; false para amostra não finita.
+ * @return OneStepResult com próximo estado e reta direita reamostrada, ou std::nullopt para
+ * amostra não finita.
  */
-bool low_order_one_step(const CoupledShape& shape, const Rational& t,
-                        const std::vector<double>& state, const Rational& step, double h,
-                        long long digits, LowOrderMethod method, std::vector<double>& next,
-                        std::vector<double>& right_slope) {
+std::optional<OneStepResult> low_order_one_step(const CoupledShape& shape, const Rational& t,
+                                                const std::vector<double>& state,
+                                                const Rational& step, double h, long long digits,
+                                                LowOrderMethod method) {
+  OneStepResult result;
   const Rational half_h = canon_rat_div(step, Rational(2)).value_or(step);
   const Rational t_next = canon_rat_add(t, step);
   const auto k1 = sample_slopes(shape, t, state, digits);
-  if (!k1) return false;
+  if (!k1) return std::nullopt;
   switch (method) {
     case LowOrderMethod::Euler:
-      next = state_plus(state, *k1, h);
+      result.next = state_plus(state, *k1, h);
       break;
     case LowOrderMethod::Heun: {
       const auto k2 = sample_slopes(shape, t_next, state_plus(state, *k1, h), digits);
-      if (!k2) return false;
-      next.assign(state.size(), 0.0);
-      for (std::size_t component = 0; component < next.size(); ++component)
-        next[component] = state[component] + h / 2.0 * ((*k1)[component] + (*k2)[component]);
+      if (!k2) return std::nullopt;
+      result.next.assign(state.size(), 0.0);
+      for (std::size_t component = 0; component < result.next.size(); ++component)
+        result.next[component] = state[component] + h / 2.0 * ((*k1)[component] + (*k2)[component]);
       break;
     }
     case LowOrderMethod::RK2: {
       const auto k2 = sample_slopes(shape, canon_rat_add(t, half_h),
                                     state_plus(state, *k1, h / 2.0), digits);
-      if (!k2) return false;
-      next = state_plus(state, *k2, h);
+      if (!k2) return std::nullopt;
+      result.next = state_plus(state, *k2, h);
       break;
     }
     case LowOrderMethod::RK3: {
       const auto k2 = sample_slopes(shape, canon_rat_add(t, half_h),
                                     state_plus(state, *k1, h / 2.0), digits);
-      if (!k2) return false;
+      if (!k2) return std::nullopt;
       const auto k3 = sample_slopes(shape, t_next,
                                     state_plus(state_plus(state, *k1, -h), *k2, 2.0 * h), digits);
-      if (!k3) return false;
-      next.assign(state.size(), 0.0);
-      for (std::size_t component = 0; component < next.size(); ++component)
-        next[component] = state[component] +
+      if (!k3) return std::nullopt;
+      result.next.assign(state.size(), 0.0);
+      for (std::size_t component = 0; component < result.next.size(); ++component)
+        result.next[component] = state[component] +
             h / 6.0 * ((*k1)[component] + 4.0 * (*k2)[component] + (*k3)[component]);
       break;
     }
   }
-  const auto right = sample_slopes(shape, t_next, next, digits);
-  if (!right) return false;
-  right_slope = *right;
-  return true;
+  const auto right = sample_slopes(shape, t_next, result.next, digits);
+  if (!right) return std::nullopt;
+  result.right_slope = *right;
+  return result;
 }
 
 /**
@@ -797,20 +826,19 @@ bool low_order_one_step(const CoupledShape& shape, const Rational& t,
  * @return Advance indicando conclusão, encolhimento ou parada (mesmo protocolo de advance_once).
  */
 Advance advance_low_order(WalkState& walk, const CoupledShape& shape, LowOrderMethod method) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return Advance::Stalled;
-  std::vector<double> next, right_slope;
-  if (!low_order_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, method,
-                          next, right_slope))
-    return shrink_after_pole(walk, step);
-  walk.state = next;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return Advance::Stalled;
+  const Rational step = effective->step;
+  const auto stepped =
+      low_order_one_step(shape, walk.current, walk.state, step, effective->h, walk.digits, method);
+  if (!stepped) return shrink_after_pole(walk, step);
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right_slope);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
   return Advance::Done;
 }
@@ -899,14 +927,15 @@ std::optional<Bdf1Residual> bdf1_residual(const CoupledShape& shape, const Ratio
 
 /**
  * @details Resolve J·x = rhs por eliminação gaussiana com pivoteo parcial, em double.
- * @return true quando há solução finita; false para pivô singular ou entrada não finita.
+ * @return Solução finita, ou std::nullopt para pivô singular ou entrada não finita.
  */
-bool solve_dense_system(std::vector<std::vector<double>> matrix, std::vector<double> rhs,
-                        std::vector<double>& solution) {
+std::optional<std::vector<double>> solve_dense_system(std::vector<std::vector<double>> matrix,
+                                                      std::vector<double> rhs) {
   const std::size_t dimension = rhs.size();
-  if (dimension == 0 || matrix.size() != dimension) return false;
+  if (dimension == 0 || matrix.size() != dimension) return std::nullopt;
   for (const std::vector<double>& row : matrix)
-    if (row.size() != dimension) return false;
+    if (row.size() != dimension) return std::nullopt;
+  std::vector<double> solution;
   for (std::size_t column = 0; column < dimension; ++column) {
     std::size_t pivot_row = column;
     double best = std::fabs(matrix[column][column]);
@@ -915,7 +944,7 @@ bool solve_dense_system(std::vector<std::vector<double>> matrix, std::vector<dou
         best = std::fabs(matrix[row][column]);
         pivot_row = row;
       }
-    if (!std::isfinite(best) || best <= kBdf1PivotFloor) return false;
+    if (!std::isfinite(best) || best <= kBdf1PivotFloor) return std::nullopt;
     if (pivot_row != column) {
       std::swap(matrix[pivot_row], matrix[column]);
       std::swap(rhs[pivot_row], rhs[column]);
@@ -934,40 +963,38 @@ bool solve_dense_system(std::vector<std::vector<double>> matrix, std::vector<dou
     for (std::size_t entry = index + 1; entry < dimension; ++entry)
       accumulator -= matrix[index][entry] * solution[entry];
     solution[index] = accumulator / matrix[index][index];
-    if (!std::isfinite(solution[index])) return false;
+    if (!std::isfinite(solution[index])) return std::nullopt;
   }
-  return true;
+  return solution;
 }
 
 /**
  * @details Avança um passo de BDF1 por Newton, partindo do preditor de Euler.
- * @return true com o estado convergido e a reta do nó direito; false em teto, pivô
- *         singular ou amostra não finita (o chamador recusa sem publicar trajetória).
+ * @return OneStepResult com estado convergido e reta do nó direito, ou std::nullopt em
+ * teto, pivô singular ou amostra não finita (o chamador recusa sem publicar trajetória).
  */
-bool bdf1_newton_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& y_old,
-                      const Rational& step, double h, long long digits, Bdf1Run& run,
-                      std::vector<double>& next, std::vector<double>& right) {
+std::optional<OneStepResult> bdf1_newton_step(const CoupledShape& shape, const Rational& t,
+                                              const std::vector<double>& y_old,
+                                              const Rational& step, double h, long long digits,
+                                              Bdf1Run& run) {
   const Rational t_next = canon_rat_add(t, step);
   const auto predictor_slope = bdf1_sample(shape, t, y_old, digits, run);
-  if (!predictor_slope) return false;
+  if (!predictor_slope) return std::nullopt;
   std::vector<double> state = state_plus(y_old, *predictor_slope, h);
   for (int iteration = 0; iteration < kBdf1NewtonMaxIterations; ++iteration) {
     const auto evaluation = bdf1_residual(shape, t_next, state, y_old, h, digits, run);
-    if (!evaluation) return false;
+    if (!evaluation) return std::nullopt;
     double worst = 0.0;
     for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
-    if (worst <= kBdf1NewtonTolerance) {
-      next = state;
-      right = evaluation->slope;   // reta já amostrada no iterado convergido: reutilizada
-      return true;
-    }
+    if (worst <= kBdf1NewtonTolerance)
+      return OneStepResult{state, evaluation->slope};   // reta já amostrada no iterado convergido
     std::vector<std::vector<double>> jacobian(state.size(), std::vector<double>(state.size(), 0.0));
     for (std::size_t column = 0; column < state.size(); ++column) {
       const double delta = kBdf1JacobianPerturbation * std::max(1.0, std::fabs(state[column]));
       std::vector<double> perturbed = state;
       perturbed[column] += delta;
       const auto perturbed_slope = bdf1_sample(shape, t_next, perturbed, digits, run);
-      if (!perturbed_slope) return false;
+      if (!perturbed_slope) return std::nullopt;
       for (std::size_t row = 0; row < state.size(); ++row)
         jacobian[row][column] = (row == column ? 1.0 : 0.0) -
                                 h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
@@ -975,22 +1002,20 @@ bool bdf1_newton_step(const CoupledShape& shape, const Rational& t, const std::v
     std::vector<double> rhs(state.size());
     for (std::size_t component = 0; component < state.size(); ++component)
       rhs[component] = -evaluation->residual[component];
-    std::vector<double> correction;
-    if (!solve_dense_system(jacobian, rhs, correction)) return false;
+    const auto correction = solve_dense_system(jacobian, rhs);
+    if (!correction) return std::nullopt;
     for (std::size_t component = 0; component < state.size(); ++component) {
-      state[component] += correction[component];
-      if (!std::isfinite(state[component])) return false;
+      state[component] += (*correction)[component];
+      if (!std::isfinite(state[component])) return std::nullopt;
     }
   }
   // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
   const auto final_evaluation = bdf1_residual(shape, t_next, state, y_old, h, digits, run);
-  if (!final_evaluation) return false;
+  if (!final_evaluation) return std::nullopt;
   double worst = 0.0;
   for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
-  if (worst > kBdf1NewtonTolerance) return false;
-  next = state;
-  right = final_evaluation->slope;
-  return true;
+  if (worst > kBdf1NewtonTolerance) return std::nullopt;
+  return OneStepResult{state, final_evaluation->slope};
 }
 
 /**
@@ -998,20 +1023,19 @@ bool bdf1_newton_step(const CoupledShape& shape, const Rational& t, const std::v
  * @return true quando o nó foi completado; false em qualquer falha de Newton (sem encolhimento).
  */
 bool advance_bdf1(WalkState& walk, const CoupledShape& shape, Bdf1Run& run) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return false;
-  std::vector<double> next, right;
-  if (!bdf1_newton_step(shape, walk.current, walk.state, step, *converted, walk.digits, run,
-                        next, right))
-    return false;
-  walk.state = next;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return false;
+  const Rational step = effective->step;
+  const auto stepped =
+      bdf1_newton_step(shape, walk.current, walk.state, step, effective->h, walk.digits, run);
+  if (!stepped) return false;
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
   return true;
 }
@@ -1116,34 +1140,32 @@ std::optional<Bdf2Residual> bdf2_residual(const CoupledShape& shape, const Ratio
 
 /**
  * @details Avança um passo de BDF2 por Newton, partindo do preditor de extrapolação linear.
- * @return true com o estado convergido e a reta do nó direito; false em teto, pivô
- *         singular ou amostra não finita (o chamador recusa sem publicar trajetória).
+ * @return OneStepResult com estado convergido e reta do nó direito, ou std::nullopt em
+ * teto, pivô singular ou amostra não finita (o chamador recusa sem publicar trajetória).
  */
-bool bdf2_newton_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& y_old,
-                      const std::vector<double>& y_prev, const Rational& step, double h,
-                      long long digits, Bdf2Run& run, std::vector<double>& next,
-                      std::vector<double>& right) {
+std::optional<OneStepResult> bdf2_newton_step(const CoupledShape& shape, const Rational& t,
+                                              const std::vector<double>& y_old,
+                                              const std::vector<double>& y_prev,
+                                              const Rational& step, double h, long long digits,
+                                              Bdf2Run& run) {
   const Rational t_next = canon_rat_add(t, step);
   std::vector<double> state(y_old.size());
   for (std::size_t component = 0; component < y_old.size(); ++component)
     state[component] = 2.0 * y_old[component] - y_prev[component];   // extrapolação linear
   for (int iteration = 0; iteration < kBdf2NewtonMaxIterations; ++iteration) {
     const auto evaluation = bdf2_residual(shape, t_next, state, y_old, y_prev, h, digits, run);
-    if (!evaluation) return false;
+    if (!evaluation) return std::nullopt;
     double worst = 0.0;
     for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
-    if (worst <= kBdf2NewtonTolerance) {
-      next = state;
-      right = evaluation->slope;   // reta já amostrada no iterado convergido: reutilizada
-      return true;
-    }
+    if (worst <= kBdf2NewtonTolerance)
+      return OneStepResult{state, evaluation->slope};   // reta já amostrada no iterado convergido
     std::vector<std::vector<double>> jacobian(state.size(), std::vector<double>(state.size(), 0.0));
     for (std::size_t column = 0; column < state.size(); ++column) {
       const double delta = kBdf2JacobianPerturbation * std::max(1.0, std::fabs(state[column]));
       std::vector<double> perturbed = state;
       perturbed[column] += delta;
       const auto perturbed_slope = bdf2_sample(shape, t_next, perturbed, digits, run);
-      if (!perturbed_slope) return false;
+      if (!perturbed_slope) return std::nullopt;
       for (std::size_t row = 0; row < state.size(); ++row)
         jacobian[row][column] = (row == column ? 3.0 : 0.0) -
                                 2.0 * h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
@@ -1151,22 +1173,20 @@ bool bdf2_newton_step(const CoupledShape& shape, const Rational& t, const std::v
     std::vector<double> rhs(state.size());
     for (std::size_t component = 0; component < state.size(); ++component)
       rhs[component] = -evaluation->residual[component];
-    std::vector<double> correction;
-    if (!solve_dense_system(jacobian, rhs, correction)) return false;
+    const auto correction = solve_dense_system(jacobian, rhs);
+    if (!correction) return std::nullopt;
     for (std::size_t component = 0; component < state.size(); ++component) {
-      state[component] += correction[component];
-      if (!std::isfinite(state[component])) return false;
+      state[component] += (*correction)[component];
+      if (!std::isfinite(state[component])) return std::nullopt;
     }
   }
   // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
   const auto final_evaluation = bdf2_residual(shape, t_next, state, y_old, y_prev, h, digits, run);
-  if (!final_evaluation) return false;
+  if (!final_evaluation) return std::nullopt;
   double worst = 0.0;
   for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
-  if (worst > kBdf2NewtonTolerance) return false;
-  next = state;
-  right = final_evaluation->slope;
-  return true;
+  if (worst > kBdf2NewtonTolerance) return std::nullopt;
+  return OneStepResult{state, final_evaluation->slope};
 }
 
 /**
@@ -1176,21 +1196,20 @@ bool bdf2_newton_step(const CoupledShape& shape, const Rational& t, const std::v
  */
 bool advance_bdf2(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
                   Bdf2Run& run) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return false;
-  std::vector<double> next, right;
-  if (!bdf2_newton_step(shape, walk.current, walk.state, y_prev, step, *converted, walk.digits,
-                        run, next, right))
-    return false;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return false;
+  const Rational step = effective->step;
+  const auto stepped = bdf2_newton_step(shape, walk.current, walk.state, y_prev, step,
+                                        effective->h, walk.digits, run);
+  if (!stepped) return false;
   y_prev = walk.state;   // y_n vira o estado de dois passos atrás do próximo passo
-  walk.state = next;
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
   return true;
 }
@@ -1311,34 +1330,33 @@ std::optional<Bdf3Residual> bdf3_residual(const CoupledShape& shape, const Ratio
 
 /**
  * @details Avança um passo de BDF3 por Newton, partindo do preditor de extrapolação quadrática.
- * @return true com o estado convergido e a reta do nó direito; false em teto, pivô
- *         singular ou amostra não finita (o chamador recusa sem publicar trajetória).
+ * @return OneStepResult com estado convergido e reta do nó direito, ou std::nullopt em
+ * teto, pivô singular ou amostra não finita (o chamador recusa sem publicar trajetória).
  */
-bool bdf3_newton_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& y_old,
-                      const std::vector<double>& y_prev, const std::vector<double>& y_prev2,
-                      const Rational& step, double h, long long digits, Bdf3Run& run,
-                      std::vector<double>& next, std::vector<double>& right) {
+std::optional<OneStepResult> bdf3_newton_step(const CoupledShape& shape, const Rational& t,
+                                              const std::vector<double>& y_old,
+                                              const std::vector<double>& y_prev,
+                                              const std::vector<double>& y_prev2,
+                                              const Rational& step, double h, long long digits,
+                                              Bdf3Run& run) {
   const Rational t_next = canon_rat_add(t, step);
   std::vector<double> state(y_old.size());
   for (std::size_t component = 0; component < y_old.size(); ++component)
     state[component] = 3.0 * y_old[component] - 3.0 * y_prev[component] + y_prev2[component];
   for (int iteration = 0; iteration < kBdf3NewtonMaxIterations; ++iteration) {
     const auto evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
-    if (!evaluation) return false;
+    if (!evaluation) return std::nullopt;
     double worst = 0.0;
     for (const double value : evaluation->residual) worst = std::max(worst, std::fabs(value));
-    if (worst <= kBdf3NewtonTolerance) {
-      next = state;
-      right = evaluation->slope;   // reta já amostrada no iterado convergido: reutilizada
-      return true;
-    }
+    if (worst <= kBdf3NewtonTolerance)
+      return OneStepResult{state, evaluation->slope};   // reta já amostrada no iterado convergido
     std::vector<std::vector<double>> jacobian(state.size(), std::vector<double>(state.size(), 0.0));
     for (std::size_t column = 0; column < state.size(); ++column) {
       const double delta = kBdf3JacobianPerturbation * std::max(1.0, std::fabs(state[column]));
       std::vector<double> perturbed = state;
       perturbed[column] += delta;
       const auto perturbed_slope = bdf3_sample(shape, t_next, perturbed, digits, run);
-      if (!perturbed_slope) return false;
+      if (!perturbed_slope) return std::nullopt;
       for (std::size_t row = 0; row < state.size(); ++row)
         jacobian[row][column] = (row == column ? 11.0 : 0.0) -
                                 6.0 * h * ((*perturbed_slope)[row] - evaluation->slope[row]) / delta;
@@ -1346,22 +1364,20 @@ bool bdf3_newton_step(const CoupledShape& shape, const Rational& t, const std::v
     std::vector<double> rhs(state.size());
     for (std::size_t component = 0; component < state.size(); ++component)
       rhs[component] = -evaluation->residual[component];
-    std::vector<double> correction;
-    if (!solve_dense_system(jacobian, rhs, correction)) return false;
+    const auto correction = solve_dense_system(jacobian, rhs);
+    if (!correction) return std::nullopt;
     for (std::size_t component = 0; component < state.size(); ++component) {
-      state[component] += correction[component];
-      if (!std::isfinite(state[component])) return false;
+      state[component] += (*correction)[component];
+      if (!std::isfinite(state[component])) return std::nullopt;
     }
   }
   // Checagem final após a última correção permitida: só publica iterado dentro da tolerância.
   const auto final_evaluation = bdf3_residual(shape, t_next, state, y_old, y_prev, y_prev2, h, digits, run);
-  if (!final_evaluation) return false;
+  if (!final_evaluation) return std::nullopt;
   double worst = 0.0;
   for (const double value : final_evaluation->residual) worst = std::max(worst, std::fabs(value));
-  if (worst > kBdf3NewtonTolerance) return false;
-  next = state;
-  right = final_evaluation->slope;
-  return true;
+  if (worst > kBdf3NewtonTolerance) return std::nullopt;
+  return OneStepResult{state, final_evaluation->slope};
 }
 
 /**
@@ -1372,22 +1388,21 @@ bool bdf3_newton_step(const CoupledShape& shape, const Rational& t, const std::v
  */
 bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double>& y_prev,
                   std::vector<double>& y_prev2, Bdf3Run& run) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return false;
-  std::vector<double> next, right;
-  if (!bdf3_newton_step(shape, walk.current, walk.state, y_prev, y_prev2, step, *converted,
-                        walk.digits, run, next, right))
-    return false;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return false;
+  const Rational step = effective->step;
+  const auto stepped = bdf3_newton_step(shape, walk.current, walk.state, y_prev, y_prev2, step,
+                                        effective->h, walk.digits, run);
+  if (!stepped) return false;
   y_prev2 = y_prev;      // y_{n−1} vira o estado de dois passos atrás do próximo passo
   y_prev = walk.state;   // y_n vira o estado de um passo atrás do próximo passo
-  walk.state = next;
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
   return true;
 }
@@ -1398,25 +1413,25 @@ bool advance_bdf3(WalkState& walk, const CoupledShape& shape, std::vector<double
  * usa na marcha fixa, mas sem o encolhimento de polo de `advance_once`: falha de amostra
  * vira falha do passo (mesmo protocolo sem encolhimento de `advance_bdf1`/`advance_bdf2`/
  * `advance_bdf3`), para que o startup preserve a grade fixa e o canal de falha de `run_bdf3`.
- * @return true quando o nó foi completado; false para amostra não finita.
+ * @return Avaliações escalares consumidas pelo passo (4 estágios x componentes) quando o
+ * nó foi completado; std::nullopt para amostra não finita.
  */
-bool advance_rk4_startup(WalkState& walk, const CoupledShape& shape, long long& startup_evaluations) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return false;
-  std::vector<double> next, right;
-  if (!rk4_one_step(shape, walk.current, walk.state, step, *converted, walk.digits, next, right))
-    return false;
-  startup_evaluations += 4LL * static_cast<long long>(walk.state.size());
-  walk.state = next;
+std::optional<long long> advance_rk4_startup(WalkState& walk, const CoupledShape& shape) {
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return std::nullopt;
+  const Rational step = effective->step;
+  const auto stepped =
+      rk4_one_step(shape, walk.current, walk.state, step, effective->h, walk.digits);
+  if (!stepped) return std::nullopt;
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
-  return true;
+  return 4LL * static_cast<long long>(walk.state.size());
 }
 
 /**
@@ -1443,11 +1458,15 @@ OdeSolution run_bdf3(const CoupledShape& shape, const InitialValues& initial,
   while (walk.current != walk.target && walk.steps < walk.step_cap) {
     if (walk.steps == 0) {
       y_prev = walk.state;   // y_0, antes do primeiro passo (RK4)
-      if (!advance_rk4_startup(walk, shape, startup_evaluations)) { newton_failed = true; break; }
+      const auto added = advance_rk4_startup(walk, shape);
+      if (!added) { newton_failed = true; break; }
+      startup_evaluations += *added;
     } else if (walk.steps == 1) {
       y_prev2 = y_prev;   // y_0, antes do segundo passo (RK4)
       y_prev = walk.state;   // y_1, antes do segundo passo; advance_rk4_startup deixa walk.state = y_2
-      if (!advance_rk4_startup(walk, shape, startup_evaluations)) { newton_failed = true; break; }
+      const auto added = advance_rk4_startup(walk, shape);
+      if (!added) { newton_failed = true; break; }
+      startup_evaluations += *added;
     } else if (!advance_bdf3(walk, shape, y_prev, y_prev2, run)) {
       newton_failed = true; break;
     }
@@ -1515,16 +1534,17 @@ std::optional<std::vector<double>> rosenbrock_sample(const CoupledShape& shape, 
 /**
  * @details Avança um passo de Rosenbrock: UMA Jacobiana FD em (t, state) e dois estágios
  * lineares com a mesma matriz (I - gamma*h*J).
- * @return true com o estado final e a reta do nó direito; false em amostra não finita,
- *         pivô singular ou incremento não finito (o chamador recusa sem publicar).
+ * @return OneStepResult com estado final e reta do nó direito, ou std::nullopt em amostra
+ * não finita, pivô singular ou incremento não finito (o chamador recusa sem publicar).
  */
-bool rosenbrock_step(const CoupledShape& shape, const Rational& t, const std::vector<double>& state,
-                     const Rational& step, double h, long long digits, RosenbrockRun& run,
-                     std::vector<double>& next, std::vector<double>& right) {
+std::optional<OneStepResult> rosenbrock_step(const CoupledShape& shape, const Rational& t,
+                                             const std::vector<double>& state,
+                                             const Rational& step, double h, long long digits,
+                                             RosenbrockRun& run) {
   const std::size_t dimension = state.size();
   const Rational t_next = canon_rat_add(t, step);   // alpha == 1: t_n + alpha*h == t_n + h
   const auto f0 = rosenbrock_sample(shape, t, state, digits, run);
-  if (!f0) return false;
+  if (!f0) return std::nullopt;
   // UMA Jacobiana por passo: diferenças finitas à frente em (t, state), coluna a coluna.
   std::vector<std::vector<double>> jacobian(dimension, std::vector<double>(dimension, 0.0));
   for (std::size_t column = 0; column < dimension; ++column) {
@@ -1532,10 +1552,10 @@ bool rosenbrock_step(const CoupledShape& shape, const Rational& t, const std::ve
     std::vector<double> perturbed = state;
     perturbed[column] += delta;
     const auto perturbed_slope = rosenbrock_sample(shape, t, perturbed, digits, run);
-    if (!perturbed_slope) return false;
+    if (!perturbed_slope) return std::nullopt;
     for (std::size_t row = 0; row < dimension; ++row) {
       jacobian[row][column] = ((*perturbed_slope)[row] - (*f0)[row]) / delta;
-      if (!std::isfinite(jacobian[row][column])) return false;
+      if (!std::isfinite(jacobian[row][column])) return std::nullopt;
     }
   }
   // Matriz comum aos dois estágios: I - gamma*h*J.
@@ -1543,40 +1563,41 @@ bool rosenbrock_step(const CoupledShape& shape, const Rational& t, const std::ve
   for (std::size_t row = 0; row < dimension; ++row)
     for (std::size_t column = 0; column < dimension; ++column) {
       matrix[row][column] = (row == column ? 1.0 : 0.0) - kRosenbrockGamma * h * jacobian[row][column];
-      if (!std::isfinite(matrix[row][column])) return false;
+      if (!std::isfinite(matrix[row][column])) return std::nullopt;
     }
   // Estágio 1: (I - gamma*h*J) * k1 = h*f(t_n, y_n).
   std::vector<double> rhs1(dimension);
   for (std::size_t component = 0; component < dimension; ++component) {
     rhs1[component] = h * (*f0)[component];
-    if (!std::isfinite(rhs1[component])) return false;
+    if (!std::isfinite(rhs1[component])) return std::nullopt;
   }
-  std::vector<double> k1;
-  if (!solve_dense_system(matrix, rhs1, k1)) return false;   // pivô singular / solução não finita
+  const auto k1 = solve_dense_system(matrix, rhs1);
+  if (!k1) return std::nullopt;   // pivô singular / solução não finita
   // Estágio 2: (I - gamma*h*J) * k2 = h*f(t_n + alpha*h, y_n + beta*k1) + gamma21*h*J*k1.
-  const auto f_stage = rosenbrock_sample(shape, t_next, state_plus(state, k1, kRosenbrockBeta),
+  const auto f_stage = rosenbrock_sample(shape, t_next, state_plus(state, *k1, kRosenbrockBeta),
                                          digits, run);
-  if (!f_stage) return false;
+  if (!f_stage) return std::nullopt;
   std::vector<double> jk1(dimension, 0.0);   // J * k1, para o termo gamma21*h*J*k1
   for (std::size_t row = 0; row < dimension; ++row)
-    for (std::size_t column = 0; column < dimension; ++column) jk1[row] += jacobian[row][column] * k1[column];
+    for (std::size_t column = 0; column < dimension; ++column) jk1[row] += jacobian[row][column] * (*k1)[column];
   std::vector<double> rhs2(dimension);
   for (std::size_t component = 0; component < dimension; ++component) {
     rhs2[component] = h * (*f_stage)[component] + kRosenbrockGamma21 * h * jk1[component];
-    if (!std::isfinite(rhs2[component])) return false;
+    if (!std::isfinite(rhs2[component])) return std::nullopt;
   }
-  std::vector<double> k2;
-  if (!solve_dense_system(matrix, rhs2, k2)) return false;
-  next = state;
+  const auto k2 = solve_dense_system(matrix, rhs2);
+  if (!k2) return std::nullopt;
+  OneStepResult result;
+  result.next = state;
   for (std::size_t component = 0; component < dimension; ++component) {
-    next[component] += kRosenbrockB1 * k1[component] + kRosenbrockB2 * k2[component];
-    if (!std::isfinite(next[component])) return false;
+    result.next[component] += kRosenbrockB1 * (*k1)[component] + kRosenbrockB2 * (*k2)[component];
+    if (!std::isfinite(result.next[component])) return std::nullopt;
   }
   // Reta densa do nó direito: amostra extra no estado FINAL (o 2o estágio não é o nó).
-  const auto right_slope = rosenbrock_sample(shape, t_next, next, digits, run);
-  if (!right_slope) return false;
-  right = *right_slope;
-  return true;
+  const auto right_slope = rosenbrock_sample(shape, t_next, result.next, digits, run);
+  if (!right_slope) return std::nullopt;
+  result.right_slope = *right_slope;
+  return result;
 }
 
 /**
@@ -1584,20 +1605,19 @@ bool rosenbrock_step(const CoupledShape& shape, const Rational& t, const std::ve
  * @return true quando o nó foi completado; false em qualquer falha de estágio (sem encolhimento).
  */
 bool advance_rosenbrock(WalkState& walk, const CoupledShape& shape, RosenbrockRun& run) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return false;
-  std::vector<double> next, right;
-  if (!rosenbrock_step(shape, walk.current, walk.state, step, *converted, walk.digits, run, next,
-                       right))
-    return false;
-  walk.state = next;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return false;
+  const Rational step = effective->step;
+  const auto stepped = rosenbrock_step(shape, walk.current, walk.state, step, effective->h,
+                                       walk.digits, run);
+  if (!stepped) return false;
+  walk.state = stepped->next;
   walk.current = canon_rat_add(walk.current, step);
   const bool overshot = (walk.direction > 0 && walk.current > walk.target) ||
                         (walk.direction < 0 && walk.current < walk.target);
   if (overshot) walk.current = walk.target;
   record_node(walk, walk.current, walk.state);
-  record_slope(walk, right);
+  record_slope(walk, stepped->right_slope);
   walk.steps++;
   return true;
 }
@@ -1878,15 +1898,17 @@ Rational dp_resized_step(const Rational& step, double factor) {
 
 /**
  * @details Calcula o passo efetivo aparado para cair exatamente sobre o alvo.
- * @param step_out passo efetivo calculado, por referência.
- * @return Passo efetivo em double, ou std::nullopt no piso de conversão.
+ * @return EffectiveStep com o passo racional efetivo e sua conversão em double, ou
+ * std::nullopt no piso de conversão.
  */
-std::optional<double> dp_effective_step(const WalkState& walk, Rational& step_out) {
+std::optional<EffectiveStep> dp_effective_step(const WalkState& walk) {
   const Rational remaining = detail::rat_sub(walk.target, walk.current);
-  step_out = detail::rat_abs(remaining) < detail::rat_abs(walk.step)
-               ? canon_rat_mul(detail::rat_abs(remaining), Rational(sign_of(walk.step)))
-               : walk.step;
-  return num_detail::rational_to_double(step_out);
+  const Rational step = detail::rat_abs(remaining) < detail::rat_abs(walk.step)
+                            ? canon_rat_mul(detail::rat_abs(remaining), Rational(sign_of(walk.step)))
+                            : walk.step;
+  const auto h = num_detail::rational_to_double(step);
+  if (!h) return std::nullopt;
+  return EffectiveStep{step, *h};
 }
 
 /**
@@ -1905,10 +1927,10 @@ Advance shrink_after_pole(WalkState& walk, const Rational& step) {
  * @return Advance indicando conclusão, encolhimento ou parada.
  */
 Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFamily& family) {
-  Rational step;
-  const auto converted = dp_effective_step(walk, step);
-  if (!converted || *converted == 0.0) return Advance::Stalled;
-  const double h = *converted;
+  const auto effective = dp_effective_step(walk);
+  if (!effective || effective->h == 0.0) return Advance::Stalled;
+  const Rational step = effective->step;
+  const double h = effective->h;
   const auto attempt =
       stepper_attempt(shape, walk.current, walk.state, step, h, walk.digits, walk, family);
   if (!attempt) return shrink_after_pole(walk, step);
@@ -1933,11 +1955,16 @@ Advance advance_stepper(WalkState& walk, const CoupledShape& shape, const RkFami
   return Advance::Done;
 }
 
+struct Tolerances {
+  double abs = 0.0;
+  double rel = 0.0;
+};
+
 /**
  * @details Resolve as tolerâncias absolutas e relativas por chamada, com prioridade explícita, goal e deriva de dígitos.
- * @return true quando ambas as tolerâncias são resolvidas, finitas e positivas.
+ * @return Tolerâncias resolvidas, finitas e positivas, ou std::nullopt quando alguma falha.
  */
-bool read_tolerance(const OdeOptions& options, WalkState& walk) {
+std::optional<Tolerances> read_tolerance(const OdeOptions& options, const WalkState& walk) {
   const long long certified = walk.digits < 12 ? walk.digits : 12;
   const auto resolve = [&](const std::optional<Rational>& declared,
                            const std::optional<long long>& goal) -> std::optional<double> {
@@ -1954,10 +1981,8 @@ bool read_tolerance(const OdeOptions& options, WalkState& walk) {
   };
   const auto absolute = resolve(options.abs_tol, options.goals.accuracy_digits);
   const auto relative = resolve(options.rel_tol, options.goals.precision_digits);
-  if (!absolute || !relative) return false;
-  walk.tol_abs = *absolute;
-  walk.tol_rel = *relative;
-  return true;
+  if (!absolute || !relative) return std::nullopt;
+  return Tolerances{*absolute, *relative};
 }
 
 /**
@@ -1982,11 +2007,19 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
   Interpolant interpolant;
   interpolant.values.resize(initial.values.size());
   WalkState walk;
-  if (!prepare_walk(walk, initial, range, options, interpolant, shape) || !read_tolerance(options, walk)) {
-    solution.status = NumericStatus::NotConverged;    // âncora inválida OU tolerância não-positiva
+  if (!prepare_walk(walk, initial, range, options, interpolant, shape)) {
+    solution.status = NumericStatus::NotConverged;    // âncora inválida
     solution.failure = FailureKind::InvalidArgument;
     return solution;
   }
+  const auto tolerances = read_tolerance(options, walk);
+  if (!tolerances) {
+    solution.status = NumericStatus::NotConverged;    // tolerância não-positiva
+    solution.failure = FailureKind::InvalidArgument;
+    return solution;
+  }
+  walk.tol_abs = tolerances->abs;
+  walk.tol_rel = tolerances->rel;
   NumericStatus status = NumericStatus::Converged;
   const long long attempt_cap =
       adaptive_attempt_cap(options, initial.values.size(), family.stages);
@@ -2036,14 +2069,17 @@ OdeSolution run_adaptive(const CoupledShape& shape, const InitialValues& initial
  * @param weights pesos AB4 ou AM4.
  * @param terms retas nodais na ordem dos pesos.
  */
-void abam_blend(std::vector<double>& state, double h, const long long* weights,
-                const std::vector<const std::vector<double>*>& terms) {
-  for (std::size_t component = 0; component < state.size(); ++component) {
+std::vector<double> abam_blend(const std::vector<double>& state, double h,
+                               const long long* weights,
+                               const std::vector<const std::vector<double>*>& terms) {
+  std::vector<double> blended = state;
+  for (std::size_t component = 0; component < blended.size(); ++component) {
     double accumulator = 0.0;
     for (std::size_t index = 0; index < terms.size(); ++index)
       accumulator += static_cast<double>(weights[index]) * (*terms[index])[component];
-    state[component] += h / 24.0 * accumulator;
+    blended[component] += h / 24.0 * accumulator;
   }
+  return blended;
 }
 
 const long long kAB4[4] = {55, -59, 37, -9};   // aplicados a f_n, f_{n−1}, f_{n−2}, f_{n−3}
@@ -2068,11 +2104,9 @@ void adams_remember(AdamsRun& run, const std::vector<double>& slope) {
  * @return Estado predito em double.
  */
 std::vector<double> abam_predict(const std::vector<double>& state, double h, const AdamsRun& run) {
-  std::vector<double> next = state;
   const std::vector<const std::vector<double>*> window = {
       &run.history[3], &run.history[2], &run.history[1], &run.history[0]};
-  abam_blend(next, h, kAB4, window);
-  return next;
+  return abam_blend(state, h, kAB4, window);
 }
 
 /**
@@ -2082,11 +2116,9 @@ std::vector<double> abam_predict(const std::vector<double>& state, double h, con
  */
 std::vector<double> abam_correct(const std::vector<double>& state, double h, const AdamsRun& run,
                                  const std::vector<double>& fresh) {
-  std::vector<double> next = state;
   const std::vector<const std::vector<double>*> window = {&fresh, &run.history[3],
                                                          &run.history[2], &run.history[1]};
-  abam_blend(next, h, kAM4, window);
-  return next;
+  return abam_blend(state, h, kAM4, window);
 }
 
 /**

@@ -633,6 +633,7 @@ std::optional<Expression> diff_core(const Expression& expression, const Expressi
       return derivative_term(expression, {1});
     return number(0);
   }
+  if (is_kind(expression.type(), AlgebraicNodeType::RootOf)) return number(0);  // valor atômico (polinômio interno ligado): derivada 0, como Rational/Constant
   if (is_kind(expression.type(), AlgebraicNodeType::Add)) return diff_sum(expression.args(), ctx);
   if (is_kind(expression.type(), AlgebraicNodeType::Mul)) return diff_product(expression.args(), ctx);
   if (is_kind(expression.type(), AlgebraicNodeType::Pow)) {

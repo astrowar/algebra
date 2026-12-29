@@ -249,16 +249,15 @@ struct Ctx {
  * @details Soma dois vetores de expoentes verificando overflow.
  * @param a Primeiro vetor de expoentes.
  * @param b Segundo vetor de expoentes.
- * @param out Destino do vetor soma.
- * @return true quando nenhuma componente estoura; false sem escrever soma válida.
+ * @return Vetor soma quando nenhuma componente estoura; nullopt em overflow.
  */
-bool exp_add_checked(const ExpVec& a, const ExpVec& b, ExpVec& out) {
-  out.assign(a.size(), 0);
+std::optional<ExpVec> exp_add_checked(const ExpVec& a, const ExpVec& b) {
+  ExpVec out(a.size(), 0);
   for (std::size_t i = 0; i < a.size(); ++i) {
-    if (a[i] > LLONG_MAX - b[i]) return false;
+    if (a[i] > LLONG_MAX - b[i]) return std::nullopt;
     out[i] = a[i] + b[i];
   }
-  return true;
+  return out;
 }
 
 /**
@@ -359,10 +358,10 @@ std::optional<Poly> mul_term(Ctx& ctx, const Poly& poly, const Coeff& coeff, con
   Poly out;
   out.reserve(poly.size());
   for (const Term& t : poly) {
-    ExpVec next;
-    if (!exp_add_checked(t.exp, shift, next))
+    auto next = exp_add_checked(t.exp, shift);
+    if (!next)
       return ctx.fail(GroebnerStatus::Overflow, FailureDetail::ExponentOverflow), std::nullopt;
-    out.push_back({coeff_mul(coeff, t.coeff), next});
+    out.push_back({coeff_mul(coeff, t.coeff), *next});
   }
   if (!ctx.check_poly(out)) return std::nullopt;
   return out;  // deslocamento preserva a ordem (ordens monomials sao invariantes por translacao)
@@ -779,22 +778,36 @@ Expression render_poly(const Ctx& ctx, const Poly& poly) {
 }
 
 /**
- * @details Acrescenta um polinômio mônico à base descartando duplicatas exatas.
+ * @details Decide se um polinômio mônico deve ser acrescentado à base, descartando duplicatas exatas.
  * @param ctx Contexto de limites.
- * @param basis Base acumulada, atualizada.
- * @param poly Polinômio acrescentado.
- * @return true quando acrescentado ou já presente; false ao estourar max_basis_elements.
+ * @param basis Base atual, apenas consultada.
+ * @param poly Polinômio candidato.
+ * @return Resultado com ok() false somente ao falhar a monicização ou ao estourar
+ *         max_basis_elements (motivo registrado em ctx); duplicate indica candidato já
+ *         presente (ok, sem acréscimo); caso contrário poly é o polinômio mônico a acrescentar.
  */
-bool append_basis(Ctx& ctx, std::vector<Poly>& basis, Poly poly) {
+struct BasisAppendResult {
+  bool succeeded = false;
+  bool duplicate = false;
+  Poly poly;
+  bool ok() const { return succeeded; }
+};
+
+BasisAppendResult append_basis_candidate(Ctx& ctx, const std::vector<Poly>& basis,
+                                         const Poly& poly) {
   auto monic = monic_poly(ctx, poly);
-  if (!monic) return false;
+  if (!monic) return {};
   for (const Poly& existing : basis)
-    if (poly_equal(existing, *monic)) return true;  // duplicata exata: sem novo par
+    if (poly_equal(existing, *monic)) return {true, true, {}};  // duplicata exata: sem novo par
   if (ctx.limits.max_basis_elements >= 0 &&
-      static_cast<long long>(basis.size()) >= ctx.limits.max_basis_elements)
-    return ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxBasisElements);
-  basis.push_back(std::move(*monic));
-  return true;
+      static_cast<long long>(basis.size()) >= ctx.limits.max_basis_elements) {
+    ctx.fail(GroebnerStatus::ResourceLimit, FailureDetail::MaxBasisElements);
+    return {};
+  }
+  BasisAppendResult result;
+  result.succeeded = true;
+  result.poly = std::move(*monic);
+  return result;
 }
 
 // Devolve {status, basis} em polys internos; status != Ok => basis vazia.
@@ -835,10 +848,12 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
       outcome.basis = {one};
       return outcome;
     }
-    if (!append_basis(ctx, basis, *reduced)) {
+    auto append = append_basis_candidate(ctx, basis, *reduced);
+    if (!append.ok()) {
       outcome.status = ctx.error;
       return outcome;
     }
+    if (!append.duplicate) basis.push_back(std::move(append.poly));
   }
   std::size_t j = 1;
   while (j < basis.size()) {
@@ -880,10 +895,12 @@ BasisOutcome compute_basis(Ctx& ctx, const std::vector<Poly>& inputs) {
         outcome.basis = {one};
         return outcome;
       }
-      if (!append_basis(ctx, basis, *reduced)) {
+      auto append = append_basis_candidate(ctx, basis, *reduced);
+      if (!append.ok()) {
         outcome.status = ctx.error;
         return outcome;
       }
+      if (!append.duplicate) basis.push_back(std::move(append.poly));
     }
     ++j;
   }
@@ -955,23 +972,35 @@ std::optional<FailureDetail> validate_domain(const GroebnerDomain& domain) {
   return std::nullopt;   // nullopt = domínio válido
 }
 
+/** @details Variáveis validadas de um cálculo de Groebner, com seus identificadores. */
+struct SymbolVars {
+  std::vector<Expression> vars;
+  std::vector<Identifier> var_ids;
+};
+
 /**
- * @details Valida e registra as variáveis simbólicas distintas de um cálculo de Groebner.
+ * @details Valida as variáveis simbólicas distintas de um cálculo de Groebner.
  * @param vars Variáveis a validar.
- * @param ctx Contexto atualizado com vars e var_ids.
- * @return true somente quando todas são símbolos não nulos e distintos; registra o motivo em ctx caso contrário.
+ * @param ctx Contexto, usado somente para registrar o motivo em caso de recusa.
+ * @return SymbolVars validadas; nullopt com o motivo registrado em ctx caso contrário.
  */
-bool validate_symbol_vars(const std::vector<Expression>& vars, Ctx& ctx) {
-  ctx.vars = vars;
+std::optional<SymbolVars> validate_symbol_vars(const std::vector<Expression>& vars, Ctx& ctx) {
+  SymbolVars validated;
+  validated.vars = vars;
   for (const Expression& v : vars) {
-    if (v.is_null() || v.type() != identity_of(AtomicNodeType::Symbol))
-      return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::VariableNotSymbol), false;
+    if (v.is_null() || v.type() != identity_of(AtomicNodeType::Symbol)) {
+      ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::VariableNotSymbol);
+      return std::nullopt;
+    }
     const Identifier id = v.symbol_identity();
-    for (const Identifier& seen : ctx.var_ids)
-      if (id == seen) return ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::DuplicateVariable), false;
-    ctx.var_ids.push_back(id);
+    for (const Identifier& seen : validated.var_ids)
+      if (id == seen) {
+        ctx.fail(GroebnerStatus::InvalidInput, FailureDetail::DuplicateVariable);
+        return std::nullopt;
+      }
+    validated.var_ids.push_back(id);
   }
-  return true;
+  return validated;
 }
 
 /**
@@ -1076,12 +1105,15 @@ GroebnerResult groebner(const std::vector<Expression>& generators,
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_symbol_vars(vars, ctx)) {
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) {
     GroebnerResult result;
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   std::vector<Poly> inputs;
   for (const Expression& generator : generators) {
     auto parsed = parse_generator(ctx, generator);
@@ -1118,11 +1150,14 @@ GroebnerReductionResult polynomial_reduce(const Expression& f,
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_symbol_vars(vars, ctx)) {
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   auto input = parse_poly(ctx, f, 0);
   if (!input) {
     result.status = ctx.error;
@@ -1164,7 +1199,10 @@ bool is_groebner(const std::vector<Expression>& basis, const std::vector<Express
                  GroebnerOrder order, GroebnerDomain domain, const GroebnerLimits& limits) {
   if (validate_domain(domain)) return false;   // recusa nomeada: non_prime_modulus
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_symbol_vars(vars, ctx)) return false;
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) return false;
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   std::vector<Poly> polys;
   for (const Expression& g : basis) {
     auto parsed = parse_generator(ctx, g);
@@ -1248,12 +1286,15 @@ GroebnerResult eliminate(const std::vector<Expression>& generators,
     if (!is_eliminated) reordered.push_back(v);
   }
   Ctx ctx = make_ctx(reordered, GroebnerOrder::Lex, domain, limits);
-  if (!validate_symbol_vars(reordered, ctx)) {
+  auto validated_vars = validate_symbol_vars(reordered, ctx);
+  if (!validated_vars) {
     GroebnerResult result;
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   std::vector<Poly> inputs;
   for (const Expression& generator : generators) {
     auto parsed = parse_generator(ctx, generator);
@@ -1383,11 +1424,14 @@ GroebnerExpressionResult groebner_monic(const Expression& f, const std::vector<E
     return result;
   }
   Ctx ctx = make_ctx(vars, GroebnerOrder::Lex, domain, GroebnerLimits{});
-  if (!validate_symbol_vars(vars, ctx)) {
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   auto parsed = parse_poly(ctx, f, 0);
   if (!parsed) {
     result.status = ctx.error;
@@ -1424,11 +1468,14 @@ GroebnerExpressionResult groebner_s_polynomial(const Expression& p, const Expres
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, GroebnerLimits{});
-  if (!validate_symbol_vars(vars, ctx)) {
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) {
     result.status = ctx.error;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   auto parsed_p = parse_poly(ctx, p, 0);
   if (!parsed_p) {
     result.status = ctx.error;
@@ -1484,11 +1531,14 @@ GroebnerVerificationResult groebner_verify(const std::vector<Expression>& genera
     return result;
   }
   Ctx ctx = make_ctx(vars, order, domain, limits);
-  if (!validate_symbol_vars(vars, ctx)) {
+  auto validated_vars = validate_symbol_vars(vars, ctx);
+  if (!validated_vars) {
     result.verdict = GroebnerVerification::InvalidInput;
     result.reason = ctx.reason;
     return result;
   }
+  ctx.vars = validated_vars->vars;
+  ctx.var_ids = validated_vars->var_ids;
   std::vector<Poly> input_polys;
   for (const Expression& generator : generators) {
     auto parsed = parse_generator(ctx, generator);
@@ -1653,27 +1703,45 @@ int min_symbol_position(const Expression& expr, const std::vector<Expression>& u
   return best;
 }
 
+/** Resultado de extract_level: sucesso sem solução é válido (ramos mortos). */
+struct ExtractOutcome {
+  bool succeeded = false;
+  FailureDetail refusal = FailureDetail::None;
+  std::vector<std::vector<Replacement>> solutions;
+  bool ok() const { return succeeded; }
+};
+
 /**
  * @details Extrai soluções descendo de idx = n-1 para 0 por gcd univariado.
  * @param idx Nível atual, da menor variável para a primeira.
  * @param partial Ligações parciais já fixadas.
  * @param basis Base de Groebner.
  * @param unknowns Incógnitas na ordem declarada.
- * @param out Destino das soluções completas.
- * @param refusal Destino do motivo nomeado de recusa.
- * @return false somente com recusa estrutural nomeada; ramos mortos são sucesso sem solução.
+ * @return ExtractOutcome com as soluções completas quando ok(); refusal nomeada
+ *         somente em recusa estrutural. Ramos mortos são sucesso sem solução.
  */
-bool extract_level(int idx, const std::vector<Replacement>& partial,
-                   const std::vector<Expression>& basis,
-                   const std::vector<Expression>& unknowns,
-                   std::vector<std::vector<Replacement>>* out, FailureDetail* refusal) {
+ExtractOutcome extract_level(int idx, const std::vector<Replacement>& partial,
+                             const std::vector<Expression>& basis,
+                             const std::vector<Expression>& unknowns) {
+  auto refused = [](FailureDetail why) {
+    ExtractOutcome outcome;
+    outcome.refusal = why;
+    return outcome;
+  };
+  auto succeeded = [] {
+    ExtractOutcome outcome;
+    outcome.succeeded = true;
+    return outcome;
+  };
   if (idx < 0) {
+    ExtractOutcome outcome;
     std::vector<Replacement> ordered;
     for (const Expression& var : unknowns)
       for (const Replacement& rep : partial)
         if (rep.from.symbol_identity() == var.symbol_identity()) ordered.push_back(rep);
-    if (ordered.size() == unknowns.size()) out->push_back(ordered);
-    return true;
+    if (ordered.size() == unknowns.size()) outcome.solutions.push_back(ordered);
+    outcome.succeeded = true;
+    return outcome;
   }
   const Expression var = unknowns[static_cast<std::size_t>(idx)];
   std::vector<Expression> univariates;
@@ -1683,53 +1751,51 @@ bool extract_level(int idx, const std::vector<Replacement>& partial,
     substituted = expand(substitute(poly, partial));
     if (min_symbol_position(substituted, unknowns) < 0) {
       /* constante apos substituicao: nao nula mata o ramo; nula e trivial. */
-      if (const auto rat = substituted.try_rational(); rat.has_value() && !rat->is_zero()) return true;
+      if (const auto rat = substituted.try_rational(); rat.has_value() && !rat->is_zero()) return succeeded();
       continue;
     }
     if (min_symbol_position(substituted, unknowns) < idx) continue;  /* menciona variavel anterior */
     if (max_symbol_position(substituted, unknowns) > idx) {
-      *refusal = FailureDetail::GroebnerNotZeroDimensional;
-      return false;
+      return refused(FailureDetail::GroebnerNotZeroDimensional);
     }
     if (!mentions_symbol(substituted, var)) {
-      *refusal = FailureDetail::GroebnerNotZeroDimensional;
-      return false;
+      return refused(FailureDetail::GroebnerNotZeroDimensional);
     }
     univariates.push_back(substituted);
   }
   if (univariates.empty()) {
-    *refusal = FailureDetail::GroebnerNotZeroDimensional;
-    return false;
+    return refused(FailureDetail::GroebnerNotZeroDimensional);
   }
   Expression gcd_poly = univariates.front();
   for (std::size_t k = 1; k < univariates.size(); ++k) {
     gcd_poly = polynomial_gcd(gcd_poly, univariates[k]);
     if (gcd_poly.is_null()) {
-      *refusal = FailureDetail::GroebnerUnivariateUnsolved;
-      return false;
+      return refused(FailureDetail::GroebnerUnivariateUnsolved);
     }
   }
   if (const auto rat = expand(gcd_poly).try_rational(); rat.has_value()) {
     /* gcd constante: nao ha raiz comum — ramo morto (ou polinomio constante nao nulo). */
-    return true;
+    return succeeded();
   }
   SolutionSet roots;
   roots = solve_one({cond_equal(gcd_poly, number(0))}, var, Assumptions(), SolveOptions());
   if (roots.failure != FailureKind::None || (roots.solutions.empty() && !roots.proven_empty())) {
-    *refusal = FailureDetail::GroebnerUnivariateUnsolved;
-    return false;
+    return refused(FailureDetail::GroebnerUnivariateUnsolved);
   }
+  ExtractOutcome outcome;
+  outcome.succeeded = true;
   for (const auto& assignment : roots.solutions) {
     if (assignment.size() != 1u ||
         assignment.front().from.symbol_identity() != var.symbol_identity()) {
-      *refusal = FailureDetail::GroebnerUnivariateUnsolved;
-      return false;
+      return refused(FailureDetail::GroebnerUnivariateUnsolved);
     }
     std::vector<Replacement> next = partial;
     next.push_back(assignment.front());
-    if (!extract_level(idx - 1, next, basis, unknowns, out, refusal)) return false;
+    auto child = extract_level(idx - 1, next, basis, unknowns);
+    if (!child.ok()) return child;
+    for (auto& solution : child.solutions) outcome.solutions.push_back(std::move(solution));
   }
-  return true;
+  return outcome;
 }
 
 }  // namespace
@@ -1811,14 +1877,16 @@ GroebnerSolveResult groebner_solve_system(const std::vector<Expression>& equatio
       return result;
     }
   }
-  std::vector<std::vector<Replacement>> solutions;
-  FailureDetail extract_refusal = FailureDetail::None;
-  if (!extract_level(static_cast<int>(unknowns.size()) - 1, {}, groebner_result.basis, unknowns,
-                     &solutions, &extract_refusal)) {
+  auto extracted = extract_level(static_cast<int>(unknowns.size()) - 1, {}, groebner_result.basis,
+                                 unknowns);
+  if (!extracted.ok()) {
     result.failure = FailureKind::NotSupported;
-    result.reason = extract_refusal != FailureDetail::None ? extract_refusal : FailureDetail::GroebnerNotZeroDimensional;
+    result.reason = extracted.refusal != FailureDetail::None
+                        ? extracted.refusal
+                        : FailureDetail::GroebnerNotZeroDimensional;
     return result;
   }
+  std::vector<std::vector<Replacement>> solutions = std::move(extracted.solutions);
   if (solutions.empty()) {
     // DECISAO PRESERVADA (ver header): sucesso sem solucao de extract_level nao e prova
     // de vazio — ramos mortos sao indistinguiveis de extracao inconclusiva aqui.

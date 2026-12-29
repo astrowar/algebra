@@ -245,12 +245,14 @@ Expression sort_add_children(const Expression& expr) {
 namespace {
 
 /**
- * @details Coleta as bases de todos os nós Abs da primitiva (deduplicadas por igualdade estrutural).
+ * @details Coleta as bases de todos os nós Abs da primitiva (deduplicadas por igualdade estrutural,
+ * em ordem pré-ordem: o próprio nó antes dos filhos, filhos em ordem de índice).
  * @param node nó examinado.
- * @param bases bases coletadas.
+ * @return Bases coletadas, sem repetidas.
  */
-void collect_abs_fn_bases(const Expression& node, std::vector<Expression>& bases) {
-  if (node.is_null()) return;
+std::vector<Expression> collect_abs_fn_bases(const Expression& node) {
+  std::vector<Expression> bases;
+  if (node.is_null()) return bases;
   if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Abs &&
       ast_arg_count(node) == 1) {
     const Expression base = ast_arg_at(node, 0);
@@ -258,7 +260,14 @@ void collect_abs_fn_bases(const Expression& node, std::vector<Expression>& bases
     for (const Expression& existing : bases) seen = seen || expr_equal(existing, base);
     if (!seen) bases.push_back(base);
   }
-  for (std::size_t i = 0; i < ast_arg_count(node); ++i) collect_abs_fn_bases(ast_arg_at(node, i), bases);
+  for (std::size_t i = 0; i < ast_arg_count(node); ++i) {
+    for (const Expression& child_base : collect_abs_fn_bases(ast_arg_at(node, i))) {
+      bool seen = false;
+      for (const Expression& existing : bases) seen = seen || expr_equal(existing, child_base);
+      if (!seen) bases.push_back(child_base);
+    }
+  }
+  return bases;
 }
 
 }  // namespace
@@ -303,8 +312,7 @@ bool confirms_antiderivative(const Expression& integrand, const Expression& prim
    * nonzero de CADA base Abs coletada (polos excetuados, como nas pernas acima; as
    * condições viajam publicadas por pole_conditions em integrate()), e depois dobra
    * sign(base)/|base| = 1/base via simplify sob as MESMAS guardas. */
-  std::vector<Expression> abs_bases;
-  collect_abs_fn_bases(primitive, abs_bases);
+  const std::vector<Expression> abs_bases = collect_abs_fn_bases(primitive);
   if (!abs_bases.empty()) {
     Assumptions guarded;
     for (const Expression& base : abs_bases) guarded = guarded.with(nonzero(base));
@@ -375,9 +383,28 @@ bool closed_form_node(const Expression& node) {
     const auto power = ast_arg_at(node, 1).try_rational();
     if (base && power && !pow_domain_real(*base, *power)) return false;
   }
-  if (node.type() == identity_of(FunctionalNodeType::Fn) && node.fn_kind() == FnKind::Log && ast_arg_count(node) != 0) {
+  if (node.type() == identity_of(FunctionalNodeType::Fn) && ast_arg_count(node) != 0) {
     const auto arg = ast_arg_at(node, 0).try_rational();
-    if (arg && arg->sign() <= 0) return false;          // log(q≤0): fora do domínio real
+    if (arg) {
+      switch (node.fn_kind()) {
+        case FnKind::Log: return arg->sign() <= 0 ? false : true;  // log(q≤0): fora do domínio real
+        case FnKind::ArcSin: case FnKind::ArcCos:
+          return arg->is_negative() ? canon_rat_neg(*arg) <= Rational{1} : *arg <= Rational{1};
+        case FnKind::ArcCosh: return *arg >= Rational{1};        // arccosh(q<1) é complexo
+        case FnKind::Gamma: case FnKind::PolyGamma:
+          return !(arg->is_integer() && (arg->is_negative() || arg->is_zero()));  // polos em Z≤0
+        case FnKind::Zeta: return *arg != Rational{1};            // polo em 1
+        case FnKind::Beta:
+          if (ast_arg_count(node) == 2) {
+            if (const auto second = ast_arg_at(node, 1).try_rational())
+              return !(second->is_integer() && (second->is_negative() || second->is_zero()));
+          }
+          return true;
+        case FnKind::Ci: case FnKind::BesselY:
+          return !arg->is_zero();                                 // divergem em 0 (log / 1/x); Ei(0) = -γ é finito
+        default: break;
+      }
+    }
   }
   const std::size_t arg_count = ast_arg_count(node);
   for (std::size_t i = 0; i < arg_count; ++i)

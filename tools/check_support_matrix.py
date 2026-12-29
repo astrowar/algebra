@@ -25,7 +25,7 @@ END = "__SUPPORT_MATRIX_END__"
 
 def generate(exe: Path) -> str:
     proc = subprocess.run([str(exe), "support_matrix_emit"],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
     if proc.returncode != 0:
         sys.exit(f"check_support_matrix: {exe} support_matrix_emit saiu {proc.returncode}\n"
                  f"{proc.stdout}\n{proc.stderr}")

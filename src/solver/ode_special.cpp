@@ -447,123 +447,151 @@ struct LaurentParse {
  * @details Multiplica dois long long detectando estouro, sem wrap-around.
  * @param left primeiro fator
  * @param right segundo fator
- * @param out saída com o produto
- * @return false quando o produto estoura o intervalo de long long.
+ * @return produto; nullopt quando estoura o intervalo de long long.
  */
-bool checked_long_product(long long left, long long right, long long& out) {
-  if (left == 0 || right == 0) { out = 0; return true; }
+std::optional<long long> checked_long_product(long long left, long long right) {
+  if (left == 0 || right == 0) return 0;
   if (left > 0) {
-    if (right > LLONG_MAX / left || right < LLONG_MIN / left) return false;
+    if (right > LLONG_MAX / left || right < LLONG_MIN / left) return std::nullopt;
   } else {
-    if (left < LLONG_MIN / right || left > LLONG_MAX / right) return false;
+    if (left < LLONG_MIN / right || left > LLONG_MAX / right) return std::nullopt;
   }
-  out = left * right;
-  return true;
+  return left * right;
 }
 
 /**
  * @details Soma dois long long detectando estouro, sem wrap-around.
  * @param left somando
  * @param right somando
- * @param out saída com a soma
- * @return false quando a soma estoura o intervalo de long long.
+ * @return soma; nullopt quando estoura o intervalo de long long.
  */
-bool checked_long_sum(long long left, long long right, long long& out) {
-  if (right > 0 && left > LLONG_MAX - right) return false;
-  if (right < 0 && left < LLONG_MIN - right) return false;
-  out = left + right;
-  return true;
+std::optional<long long> checked_long_sum(long long left, long long right) {
+  if (right > 0 && left > LLONG_MAX - right) return std::nullopt;
+  if (right < 0 && left < LLONG_MIN - right) return std::nullopt;
+  return left + right;
 }
+
+// Resultado de reconhecimento de potência inteira da variável: o expoente
+// reconhecido e o orçamento restante após esta (sub)chamada, devolvidos por
+// valor em vez de parâmetros de saída.
+struct IntegerXPowerResult {
+  bool ok = false;
+  long long power = 0;
+  unsigned budget = 0;
+};
+
+// Resultado da leitura de um monômio Laurent: coeficiente e expoente
+// acumulados e orçamento restante, devolvidos por valor.
+struct MonomialAccumulation {
+  bool ok = false;
+  Expression coefficient{number(1)};
+  long long exponent = 0;
+  unsigned budget = 0;
+};
 
 /**
  * @details Reconhece uma expressão como variável elevada a um expoente inteiro, através de cadeias de potências e produtos triviais.
  * @param expression expressão a reconhecer
  * @param variable variável da potência
- * @param power saída com o expoente inteiro
- * @param budget orçamento de recursão
- * @return true somente para potência inteira da variável.
+ * @param budget orçamento de recursão (devolvido restante no resultado)
+ * @return expoente reconhecido e orçamento restante; ok falso fora de potência inteira.
  */
-bool integer_x_power(const Expression& expression, const Expression& variable,
-                     long long& power, unsigned& budget) {
-  if (--budget == 0) return false;
-  if (expr_equal(expression, variable)) { power = 1; return true; }
+IntegerXPowerResult integer_x_power(const Expression& expression, const Expression& variable,
+                                    unsigned budget) {
+  if (--budget == 0) return IntegerXPowerResult{false, 0, budget};
+  if (expr_equal(expression, variable)) return IntegerXPowerResult{true, 1, budget};
   if (expression.type() == identity_of(AlgebraicNodeType::Pow)) {
     const auto step = ast_arg_at(expression, 1).try_rational();
-    if (!step || step->denominator() != Integer{1}) return false;
-    if (!step->numerator().fits_long_long()) return false;
-    long long base_power = 0;
-    if (!integer_x_power(ast_arg_at(expression, 0), variable, base_power, budget)) return false;
-    return checked_long_product(base_power, step->numerator().to_long_long(), power);
+    if (!step || step->denominator() != Integer{1}) return IntegerXPowerResult{false, 0, budget};
+    if (!step->numerator().fits_long_long()) return IntegerXPowerResult{false, 0, budget};
+    const IntegerXPowerResult base =
+        integer_x_power(ast_arg_at(expression, 0), variable, budget);
+    if (!base.ok) return IntegerXPowerResult{false, 0, base.budget};
+    const auto product =
+        checked_long_product(base.power, step->numerator().to_long_long());
+    if (!product) return IntegerXPowerResult{false, 0, base.budget};
+    return IntegerXPowerResult{true, *product, base.budget};
   }
   if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
     long long sum = 0;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression part = ast_arg_at(expression, ast_arg_i);
       if (auto value = part.try_rational()) {
-        if (*value != Rational{1}) return false;   // racional ≠ 1 na base: não é potência de x
+        if (*value != Rational{1}) return IntegerXPowerResult{false, 0, budget};
         continue;
       }
-      long long part_power = 0;
-      if (!integer_x_power(part, variable, part_power, budget)) return false;
-      if (!checked_long_sum(sum, part_power, sum)) return false;
+      const IntegerXPowerResult part_result = integer_x_power(part, variable, budget);
+      budget = part_result.budget;
+      if (!part_result.ok) return IntegerXPowerResult{false, 0, budget};
+      const auto next_sum = checked_long_sum(sum, part_result.power);
+      if (!next_sum) return IntegerXPowerResult{false, 0, budget};
+      sum = *next_sum;
     }
-    power = sum;
-    return true;
+    return IntegerXPowerResult{true, sum, budget};
   }
-  return false;
+  return IntegerXPowerResult{false, 0, budget};
 }
 
 /**
  * @details Lê um fator único de um monômio Laurent: racionais dobram o coeficiente, potências inteiras da variável somam expoente e demais nós são átomos opacos do coeficiente.
  * @param factor fator a ler
  * @param variable variável da potência
- * @param coefficient coeficiente acumulado a atualizar
- * @param exponent expoente acumulado a atualizar
- * @param budget orçamento de recursão
- * @return true somente quando o fator se encaixa no padrão de monômio.
+ * @param coefficient coeficiente acumulado inicial
+ * @param exponent expoente acumulado inicial
+ * @param budget orçamento de recursão (devolvido restante no resultado)
+ * @return coeficiente/expoente acumulados e orçamento restante; ok falso fora do padrão de monômio.
  */
-bool monomial_mul_factor(const Expression& factor, const Expression& variable, Expression& coefficient,
-                     long long& exponent, unsigned& budget) {
-  if (--budget == 0) return false;
+MonomialAccumulation monomial_mul_factor(const Expression& factor, const Expression& variable,
+                                         const Expression& coefficient, long long exponent,
+                                         unsigned budget) {
+  if (--budget == 0) return MonomialAccumulation{false, coefficient, exponent, budget};
   if (auto value = factor.try_rational()) {
-    coefficient = make_mul({coefficient, rational((*value).numerator(), (*value).denominator())});
-    return true;
+    return MonomialAccumulation{
+        true, make_mul({coefficient, rational((*value).numerator(), (*value).denominator())}),
+        exponent, budget};
   }
-  long long chain_power = 0;
-  if (integer_x_power(factor, variable, chain_power, budget)) {
-    exponent += chain_power;
-    return true;
+  const IntegerXPowerResult chain = integer_x_power(factor, variable, budget);
+  if (chain.ok) {
+    return MonomialAccumulation{true, coefficient, exponent + chain.power, chain.budget};
   }
+  budget = chain.budget;
   if (factor.type() == identity_of(AlgebraicNodeType::Mul)) {
+    Expression coeff = coefficient;
+    long long exp = exponent;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(factor); ++ast_arg_i) {
       const Expression sub_factor = ast_arg_at(factor, ast_arg_i);
-      if (!monomial_mul_factor(sub_factor, variable, coefficient, exponent, budget)) return false;
+      const MonomialAccumulation sub = monomial_mul_factor(sub_factor, variable, coeff, exp, budget);
+      coeff = sub.coefficient;
+      exp = sub.exponent;
+      budget = sub.budget;
+      if (!sub.ok) return MonomialAccumulation{false, coeff, exp, budget};
     }
-    return true;
+    return MonomialAccumulation{true, coeff, exp, budget};
   }
-  coefficient = make_mul({coefficient, factor});   // átomo opaco do coeficiente
-  return true;
+  return MonomialAccumulation{true, make_mul({coefficient, factor}), exponent, budget};
 }
 
 /**
  * @details Lê uma expressão como monômio Laurent, fator a fator, acumulando coeficiente e expoente.
  * @param expression expressão a ler
  * @param variable variável da potência
- * @param coefficient saída com o coeficiente
- * @param exponent saída com o expoente
- * @param budget orçamento de recursão
- * @return true somente quando todos os fatores são monômios.
+ * @param budget orçamento de recursão (devolvido restante no resultado)
+ * @return coeficiente/expoente acumulados (partindo de 1 e 0) e orçamento restante; ok falso quando algum fator não é monômio.
  */
-bool monomial_mul_of(const Expression& expression, const Expression& variable, Expression& coefficient,
-                 long long& exponent, unsigned& budget) {
+MonomialAccumulation monomial_mul_of(const Expression& expression, const Expression& variable,
+                                     unsigned budget) {
   if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    MonomialAccumulation accumulation{true, number(1), 0, budget};
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression factor = ast_arg_at(expression, ast_arg_i);
-      if (!monomial_mul_factor(factor, variable, coefficient, exponent, budget)) return false;
+      accumulation =
+          monomial_mul_factor(factor, variable, accumulation.coefficient, accumulation.exponent,
+                              accumulation.budget);
+      if (!accumulation.ok) return accumulation;
     }
-    return true;
+    return accumulation;
   }
-  return monomial_mul_factor(expression, variable, coefficient, exponent, budget);
+  return monomial_mul_factor(expression, variable, number(1), 0, budget);
 }
 
 /**
@@ -606,10 +634,10 @@ LaurentParse laurent_add_of(const Expression& expression, const Expression& vari
     parsed.terms = accumulator;
     return parsed;
   }
-  Expression coefficient{number(1)};
-  long long exponent = 0;
-  if (!monomial_mul_of(expression, variable, coefficient, exponent, budget)) return LaurentParse();
-  if (!coefficient_is_provably_zero(coefficient)) parsed.terms[exponent] = coefficient;
+  const MonomialAccumulation monomial = monomial_mul_of(expression, variable, budget);
+  if (!monomial.ok) return LaurentParse();
+  if (!coefficient_is_provably_zero(monomial.coefficient))
+    parsed.terms[monomial.exponent] = monomial.coefficient;
   parsed.ok = true;
   return parsed;
 }
@@ -848,38 +876,45 @@ struct DistributeCtx {
   bool ok = true;
 };
 
+// Resultado de distribuição: os termos produzidos por esta (sub)chamada e o
+// contexto de orçamento atualizado, devolvidos por valor.
+struct DistributeResult {
+  std::vector<Expression> terms;
+  DistributeCtx ctx;
+};
+
 /**
  * @details Distribui recursivamente produtos sobre somas com teto determinístico de orçamento, para auditoria de resíduos com átomos personalizados.
  * @param expression expressão a distribuir
- * @param terms lista de saída que recebe os termos
- * @param ctx contexto com orçamento e flag de sucesso
+ * @param ctx contexto com orçamento e flag de sucesso (devolvido atualizado no resultado)
+ * @return termos distribuídos e contexto atualizado.
  */
-void distribute_sum(const Expression& expression, std::vector<Expression>& terms,
-                    DistributeCtx& ctx) {
-  if (!ctx.ok) return;
+DistributeResult distribute_sum(const Expression& expression, DistributeCtx ctx) {
+  if (!ctx.ok) return DistributeResult{{}, ctx};
   if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
+    std::vector<Expression> terms;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
-      distribute_sum(term, terms, ctx);
+      DistributeResult sub = distribute_sum(term, ctx);
+      ctx = sub.ctx;
+      terms.insert(terms.end(), sub.terms.begin(), sub.terms.end());
     }
-    return;
+    return DistributeResult{std::move(terms), ctx};
   }
   if (expression.type() != identity_of(AlgebraicNodeType::Mul)) {
-    terms.push_back(expression);
-    return;
+    return DistributeResult{{expression}, ctx};
   }
   std::vector<std::vector<Expression>> factor_terms;
   bool single_term_each = true;
   for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
     const Expression factor = ast_arg_at(expression, ast_arg_i);
-    std::vector<Expression> expanded;
-    distribute_sum(factor, expanded, ctx);
-    if (expanded.size() != 1) single_term_each = false;
-    factor_terms.push_back(expanded);
+    DistributeResult expanded = distribute_sum(factor, ctx);
+    ctx = expanded.ctx;
+    if (expanded.terms.size() != 1) single_term_each = false;
+    factor_terms.push_back(std::move(expanded.terms));
   }
   if (single_term_each) {
-    terms.push_back(expression);   // produto sem somas visíveis: o coletor fatia os fatores
-    return;
+    return DistributeResult{{expression}, ctx};   // produto sem somas visíveis: o coletor fatia os fatores
   }
   std::vector<Expression> partial{number(1)};
   for (const auto& factor : factor_terms) {
@@ -887,11 +922,11 @@ void distribute_sum(const Expression& expression, std::vector<Expression>& terms
     for (const Expression& prefix : partial)
       for (const Expression& choice : factor) {
         merged.push_back(make_mul({prefix, choice}));
-        if (++ctx.spent > AUDIT_BUDGET) { ctx.ok = false; return; }
+        if (++ctx.spent > AUDIT_BUDGET) { ctx.ok = false; return DistributeResult{{}, ctx}; }
       }
     partial.swap(merged);
   }
-  for (const Expression& product : partial) terms.push_back(product);
+  return DistributeResult{std::move(partial), ctx};
 }
 
 struct AuditState {
@@ -932,6 +967,12 @@ Expression recurrence_coefficient(long long level, const Expression& parameter,
                    pow(argument, number(-1))});
 }
 
+// Resultado do colapso de ordem: os termos na janela e o orçamento restante.
+struct ReduceOrderResult {
+  std::vector<std::pair<long long, Expression>> terms;
+  unsigned budget = 0;
+};
+
 /**
  * @details Colapsa uma função especial de ordem param + k na janela {param, param + 1} pela recorrência da família, subindo ou descendo com sinais conforme a família.
  * @param offset offset k da ordem
@@ -939,14 +980,14 @@ Expression recurrence_coefficient(long long level, const Expression& parameter,
  * @param argument argumento da função especial
  * @param index família
  * @param depth profundidade restante
- * @param budget orçamento restante
- * @return colapso na janela com coeficientes; vazio quando a profundidade ou o orçamento esgota.
+ * @param budget orçamento restante (devolvido no resultado)
+ * @return colapso na janela com coeficientes e orçamento restante; termos vazios quando a profundidade ou o orçamento esgota.
  */
-std::vector<std::pair<long long, Expression>> reduce_order(
-    long long offset, const Expression& parameter, const Expression& argument, int index,
-    unsigned depth, unsigned& budget) {
-  if (offset >= 0 && offset <= 1) return {{offset, number(1)}};
-  if (depth == 0 || --budget == 0) return {};
+ReduceOrderResult reduce_order(long long offset, const Expression& parameter,
+                               const Expression& argument, int index, unsigned depth,
+                               unsigned budget) {
+  if (offset >= 0 && offset <= 1) return ReduceOrderResult{{{offset, number(1)}}, budget};
+  if (depth == 0 || --budget == 0) return ReduceOrderResult{{}, budget};
   const SpecialRule& rule = RULE_TABLE[index];
   const bool ascending = offset < 0;
   const long long anchor = ascending ? offset + 1 : offset - 1;
@@ -955,63 +996,59 @@ std::vector<std::pair<long long, Expression>> reduce_order(
   const bool negate = rule.difference && (ascending ? rule.rec_sign < 0 : rule.rec_sign > 0);
   if (negate) coefficient = make_mul({number(-1), coefficient});
   const Expression free_sign = number(rule.difference ? 1 : -1);
-  std::vector<std::pair<long long, Expression>> reduced;
+  ReduceOrderResult reduced;
   for (const auto& step : std::vector<std::pair<long long, Expression>>{
            {anchor, coefficient}, {free_offset, free_sign}}) {
-    for (auto& term :
-         reduce_order(step.first, parameter, argument, index, depth - 1, budget))
-      reduced.push_back({term.first, make_mul({term.second, step.second})});
+    ReduceOrderResult sub =
+        reduce_order(step.first, parameter, argument, index, depth - 1, budget);
+    budget = sub.budget;
+    for (auto& term : sub.terms)
+      reduced.terms.push_back({term.first, make_mul({term.second, step.second})});
   }
+  reduced.budget = budget;
   return reduced;
-}
-
-/**
- * @details Acrescenta um coeficiente ao balde do auditorio identificado por família, argumento e offset de ordem.
- * @param state estado do auditorio
- * @param index família do átomo
- * @param argument argumento do átomo
- * @param offset offset de ordem na janela
- * @param coefficient coeficiente a acrescentar
- */
-void push_bucket(AuditState& state, int index, const Expression& argument, long long offset,
-                 const Expression& coefficient) {
-  AtomKey key{index, argument, offset};
-  state.buckets[key].push_back(coefficient);
 }
 
 /**
  * @details Achatamento recursivo de produtos em uma lista de fatores, podando a unidade racional.
  * @param expression expressão a achatar
- * @param factors lista de saída que recebe os fatores
+ * @return fatores achatados.
  */
-void flatten_mul_factors(const Expression& expression, std::vector<Expression>& factors) {
+std::vector<Expression> flatten_mul_factors(const Expression& expression) {
   if (expression.type() == identity_of(AlgebraicNodeType::Mul)) {
+    std::vector<Expression> factors;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression factor = ast_arg_at(expression, ast_arg_i);
-      flatten_mul_factors(factor, factors);
+      std::vector<Expression> sub = flatten_mul_factors(factor);
+      factors.insert(factors.end(), sub.begin(), sub.end());
     }
-    return;
+    return factors;
   }
   if (auto value = expression.try_rational()) {
-    if (value->is_one()) return;   // unidade podada: coeficientes menores, prova mais fácil
+    if (value->is_one()) return {};   // unidade podada: coeficientes menores, prova mais fácil
   }
-  factors.push_back(expression);
+  return {expression};
 }
+
+// Resultado da classificação de fatores achatados: fatores opacos e átomos registrados.
+struct SplitTermFactors {
+  std::vector<Expression> plain;
+  std::vector<std::pair<int, Expression>> atoms;
+};
 
 /**
  * @details Classifica os fatores achatados de um termo entre átomos de função especial registrados e fatores opacos.
  * @param factors fatores achatados
- * @param plain saída com os fatores opacos
- * @param atoms saída com os átomos registrados
+ * @return fatores opacos e átomos registrados.
  */
-void split_term_factors(const std::vector<Expression>& factors,
-                        std::vector<Expression>& plain,
-                        std::vector<std::pair<int, Expression>>& atoms) {
+SplitTermFactors split_term_factors(const std::vector<Expression>& factors) {
+  SplitTermFactors split;
   for (const Expression& factor : factors) {
     const int index = atom_family_index(factor);
-    if (index >= 0) atoms.push_back({index, factor});
-    else plain.push_back(factor);
+    if (index >= 0) split.atoms.push_back({index, factor});
+    else split.plain.push_back(factor);
   }
+  return split;
 }
 
 /**
@@ -1020,11 +1057,10 @@ void split_term_factors(const std::vector<Expression>& factors,
  * @param state estado do auditorio
  */
 void audit_term(const Expression& term, AuditState& state) {
-  std::vector<Expression> factors;
-  flatten_mul_factors(term, factors);
-  std::vector<Expression> plain;
-  std::vector<std::pair<int, Expression>> atoms;
-  split_term_factors(factors, plain, atoms);
+  const std::vector<Expression> factors = flatten_mul_factors(term);
+  const SplitTermFactors split = split_term_factors(factors);
+  const std::vector<Expression>& plain = split.plain;
+  const std::vector<std::pair<int, Expression>>& atoms = split.atoms;
   if (atoms.empty()) {
     state.strays.push_back(term);
     return;
@@ -1037,14 +1073,15 @@ void audit_term(const Expression& term, AuditState& state) {
     if (!offset) {
       state.ok = false; return;
     }
-    auto collapsed =
+    ReduceOrderResult collapsed =
         reduce_order(*offset, state.parameter, ast_arg_at(atom, 1), index, 64, state.budget);
-    if (collapsed.empty()) {
+    state.budget = collapsed.budget;
+    if (collapsed.terms.empty()) {
       state.ok = false; return;
     }
-    for (const auto& term_at_window : collapsed)
-      push_bucket(state, index, ast_arg_at(atom, 1), term_at_window.first,
-                  make_mul({term_at_window.second, plain_product}));
+    for (const auto& term_at_window : collapsed.terms)
+      state.buckets[AtomKey{index, ast_arg_at(atom, 1), term_at_window.first}]
+          .push_back(make_mul({term_at_window.second, plain_product}));
   }
 }
 
@@ -1122,12 +1159,11 @@ bool residual_audit_proven(const Expression& family, const OdeSpec& spec,
   residual_terms.push_back(make_mul({spec.coeffs[0], family}));
   residual_terms.push_back(make_mul({spec.coeffs[1], *first}));
   residual_terms.push_back(make_mul({spec.coeffs[2], *second}));
-  DistributeCtx ctx;
-  std::vector<Expression> terms;
-  distribute_sum(make_add(residual_terms), terms, ctx);
-  if (!ctx.ok) {
+  const DistributeResult distributed = distribute_sum(make_add(residual_terms), DistributeCtx{});
+  if (!distributed.ctx.ok) {
     return false;
   }
+  const std::vector<Expression>& terms = distributed.terms;
   for (const Expression& term : terms) audit_term(term, state);
   return audit_proven(state);
 }
@@ -1242,26 +1278,33 @@ Expression flatten_nested_power(const Expression& factor) {
   return make_pow(ast_arg_at(base, 0), rational(numerator, denominator));
 }
 
+// Resultado da dobra de potências: expressão dobrada e orçamento restante.
+struct FoldPowerResult {
+  Expression value;
+  unsigned budget = 0;
+};
+
 /**
  * @details Dobra potências aninhadas e fatores de mesma base com expoentes racionais fracionários em somas/produtos, com orçamento determinístico que devolve o original ao estourar.
  * @param expression expressão a dobrar
- * @param budget orçamento de recursão
- * @return expressão com potências fundidas.
+ * @param budget orçamento de recursão (devolvido restante no resultado)
+ * @return expressão com potências fundidas e orçamento restante.
  */
-Expression fold_power_expression(const Expression& expression, unsigned& budget) {
-  if (--budget == 0) return expression;
+FoldPowerResult fold_power_expression(const Expression& expression, unsigned budget) {
+  if (--budget == 0) return FoldPowerResult{expression, budget};
   if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
     std::vector<Expression> terms;
     for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
       const Expression term = ast_arg_at(expression, ast_arg_i);
-      terms.push_back(fold_power_expression(term, budget));
+      FoldPowerResult sub = fold_power_expression(term, budget);
+      budget = sub.budget;
+      terms.push_back(std::move(sub.value));
     }
-    return make_add(terms);
+    return FoldPowerResult{make_add(terms), budget};
   }
   if (expression.type() != identity_of(AlgebraicNodeType::Mul))
-    return flatten_nested_power(expression);
-  std::vector<Expression> factors;
-  flatten_mul_factors(expression, factors);   // achata Muls aninhados e poda a unidade
+    return FoldPowerResult{flatten_nested_power(expression), budget};
+  std::vector<Expression> factors = flatten_mul_factors(expression);   // achata Muls aninhados e poda a unidade
   for (Expression& factor : factors) factor = flatten_nested_power(factor);
   // Grupos de mesma base com ≥2 membros de expoente racional; só mexe se algum expoente é
   // FRACIONÁRIO (grupos puramente inteiros ficam intactos: forma vigente não muda).
@@ -1297,7 +1340,7 @@ Expression fold_power_expression(const Expression& expression, unsigned& budget)
       kept.push_back(make_pow(base, rational((sum).numerator(), (sum).denominator())));
     }
   }
-  return kept.empty() ? number(1) : make_mul(kept);
+  return FoldPowerResult{kept.empty() ? number(1) : make_mul(kept), budget};
 }
 
 /**
@@ -1323,15 +1366,15 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
     if (derived.is_null()) return false;
     residual_terms.push_back(make_mul({spec.coeffs[k], derived}));
   }
-  DistributeCtx ctx;
-  std::vector<Expression> terms;
   /* EXPANSÃO DISTRIBUTIVA PRÉVIA (identidade pura do anel): o distribute_sum local deixa somas
    * aninhadas dentro de Mul como fatores opacos (medido em y''+xy: o termo d²[Ai(−x)] chegava
    * embrulhado e o balde via coeficiente incompleto). expand da casa achata tudo; o laço abaixo
    * recusa honestamente qualquer átomo que ainda sobreviver dentro de fator opaco. */
   const Expression expanded = expand(make_add(residual_terms));
-  distribute_sum(expanded.is_null() ? make_add(residual_terms) : expanded, terms, ctx);
-  if (!ctx.ok) return false;
+  DistributeResult distributed =
+      distribute_sum(expanded.is_null() ? make_add(residual_terms) : expanded, DistributeCtx{});
+  if (!distributed.ctx.ok) return false;
+  std::vector<Expression> terms = std::move(distributed.terms);
   /* SEGUNDA PASSADA DISTRIBUTIVA (passo 4): distribute_sum preserva o produto INTACTO quando
    * cada fator expande para UM termo — mas um fator ADD de termo único (add(mul(...)))
    * sobrevive como nó opaco com átomo Airy dentro (medido: d²[Ai(−k^(1/3)x)] chega embrulhado
@@ -1339,52 +1382,60 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
    * matemática): add(t) ≡ t é descascado e qualquer MUDANÇA DE FORMA de fator conta como soma
    * visível (o contador de tamanho sozinho não detecta o add unitário). Estouro ⇒ ausência. */
   {
-    std::function<void(const Expression&, std::vector<Expression>&, DistributeCtx&)> redistribute;
-    redistribute = [&](const Expression& expression, std::vector<Expression>& terms,
-                       DistributeCtx& ctx) {
-      if (!ctx.ok) return;
+    std::function<DistributeResult(const Expression&, DistributeCtx)> redistribute;
+    redistribute = [&](const Expression& expression, DistributeCtx ctx) -> DistributeResult {
+      if (!ctx.ok) return DistributeResult{{}, ctx};
       if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
-        if (ast_arg_count(expression) == 1u) { redistribute(ast_arg_at(expression, 0), terms, ctx); return; }   // add(t) ≡ t
-        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i)
-          redistribute(ast_arg_at(expression, ast_arg_i), terms, ctx);
-        return;
+        if (ast_arg_count(expression) == 1u)   // add(t) ≡ t
+          return redistribute(ast_arg_at(expression, 0), ctx);
+        std::vector<Expression> terms;
+        for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
+          DistributeResult sub = redistribute(ast_arg_at(expression, ast_arg_i), ctx);
+          ctx = sub.ctx;
+          terms.insert(terms.end(), sub.terms.begin(), sub.terms.end());
+        }
+        return DistributeResult{std::move(terms), ctx};
       }
-      if (expression.type() != identity_of(AlgebraicNodeType::Mul)) { terms.push_back(expression); return; }
+      if (expression.type() != identity_of(AlgebraicNodeType::Mul))
+        return DistributeResult{{expression}, ctx};
       std::vector<std::vector<Expression>> factor_terms;
       bool single_term_each = true;
       for (std::size_t ast_arg_i = 0; ast_arg_i < ast_arg_count(expression); ++ast_arg_i) {
         const Expression factor = ast_arg_at(expression, ast_arg_i);
-        std::vector<Expression> expanded;
-        redistribute(factor, expanded, ctx);
-        if (expanded.size() != 1u || !expr_equal(expanded[0], factor))
+        DistributeResult expanded = redistribute(factor, ctx);
+        ctx = expanded.ctx;
+        if (expanded.terms.size() != 1u || !expr_equal(expanded.terms[0], factor))
           single_term_each = false;
-        factor_terms.push_back(std::move(expanded));
-        if (!ctx.ok) return;
+        factor_terms.push_back(std::move(expanded.terms));
+        if (!ctx.ok) return DistributeResult{{}, ctx};
       }
-      if (single_term_each) { terms.push_back(expression); return; }
+      if (single_term_each) return DistributeResult{{expression}, ctx};
       std::vector<Expression> partial{number(1)};
       for (const auto& factor : factor_terms) {
         std::vector<Expression> merged;
         for (const Expression& prefix : partial)
           for (const Expression& choice : factor) {
             merged.push_back(make_mul({prefix, choice}));
-            if (++ctx.spent > AUDIT_BUDGET) { ctx.ok = false; return; }
+            if (++ctx.spent > AUDIT_BUDGET) { ctx.ok = false; return DistributeResult{{}, ctx}; }
           }
         partial.swap(merged);
       }
-      for (const Expression& product : partial) terms.push_back(product);
+      return DistributeResult{std::move(partial), ctx};
     };
     std::vector<Expression> redistributed;
     DistributeCtx ctx2;
-    for (const Expression& term : terms) redistribute(term, redistributed, ctx2);
+    for (const Expression& term : terms) {
+      DistributeResult sub = redistribute(term, ctx2);
+      ctx2 = sub.ctx;
+      redistributed.insert(redistributed.end(), sub.terms.begin(), sub.terms.end());
+    }
     if (!ctx2.ok) return false;
     terms.swap(redistributed);
   }
   flat_ordered_map<AiryBucketKey, std::vector<Expression>, AiryBucketKeyLess> buckets;   // [MAP-VECTOR]
   std::vector<Expression> strays;
   for (const Expression& term : terms) {
-    std::vector<Expression> factors;
-    flatten_mul_factors(term, factors);
+    const std::vector<Expression> factors = flatten_mul_factors(term);
     std::vector<Expression> plain;
     std::vector<std::pair<int, Expression>> atoms;
     for (const Expression& factor : factors) {
@@ -1407,8 +1458,7 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
    * opacos. A dobra só ADICIONA capacidade de prova; nenhuma prova existente depende dela. */
   auto coefficient_is_zero = [](const Expression& coefficient) {
     if (proof_zero(coefficient, Assumptions())) return true;
-    unsigned budget = LAURENT_BUDGET;
-    return proof_zero(fold_power_expression(coefficient, budget), Assumptions());
+    return proof_zero(fold_power_expression(coefficient, LAURENT_BUDGET).value, Assumptions());
   };
   for (const auto& entry : buckets) {
     Expression total = entry.second[0];
@@ -1422,32 +1472,38 @@ bool airy_residual_proven(const Expression& family, const OdeSpec& spec,
   return true;
 }
 
+// Resultado de monização: P = p₁/p₂ e Q = q₀/p₂ como Laurent escalado.
+struct MonicSystemResult {
+  bool ok = false;
+  LaurentMap p_map;
+  LaurentMap q_map;
+};
+
 /**
  * @details Moniza um sistema de segunda ordem exigindo líder único da forma r·x^m e devolvendo P = p₁/p₂ e Q = q₀/p₂ como Laurent escalado.
  * @param spec especificação com coeficientes
  * @param variable variável independente
- * @param p_map saída com o Laurent de P
- * @param q_map saída com o Laurent de Q
- * @return true somente quando os três coeficientes são Laurent e o líder é um único monômio não nulo.
+ * @return P e Q escalados; ok falso quando os três coeficientes não são Laurent ou o líder não é um único monômio não nulo.
  */
-bool monic_system(const OdeSpec& spec, const Expression& variable, LaurentMap& p_map,
-                  LaurentMap& q_map) {
+MonicSystemResult monic_system(const OdeSpec& spec, const Expression& variable) {
   const LaurentParse leading = laurent_add_of(spec.coeffs[2], variable);
   const LaurentParse first_order = laurent_add_of(spec.coeffs[1], variable);
   const LaurentParse zeroth_order = laurent_add_of(spec.coeffs[0], variable);
-  if (!leading.ok || !first_order.ok || !zeroth_order.ok) return false;
-  if (leading.terms.size() != 1) return false;
+  if (!leading.ok || !first_order.ok || !zeroth_order.ok) return MonicSystemResult{};
+  if (leading.terms.size() != 1) return MonicSystemResult{};
   const auto entry = leading.terms.begin();
   const auto lead_value = rational_coefficient(entry->second);
-  if (!lead_value || lead_value->is_zero()) return false;
+  if (!lead_value || lead_value->is_zero()) return MonicSystemResult{};
   const auto inverse = rational_quotient(Rational{1}, *lead_value);
-  if (!inverse) return false;   // lead_value != 0 garantido acima: defensivo
+  if (!inverse) return MonicSystemResult{};   // lead_value != 0 garantido acima: defensivo
   const Expression factor = *inverse == Rational{1}
                                 ? number(1)
                                 : rational(inverse->numerator(), inverse->denominator());
-  p_map = laurent_scaled(first_order.terms, factor, -entry->first);
-  q_map = laurent_scaled(zeroth_order.terms, factor, -entry->first);
-  return true;
+  MonicSystemResult result;
+  result.p_map = laurent_scaled(first_order.terms, factor, -entry->first);
+  result.q_map = laurent_scaled(zeroth_order.terms, factor, -entry->first);
+  result.ok = true;
+  return result;
 }
 
 // ===== L-QUANTICO: casamento paramétrico de D_nu (ligado a solve_special_ode) =====
@@ -1490,12 +1546,13 @@ ParabolicCylindricalMatch match_parabolic_cylindrical_ode(const OdeSpec& spec) {
     result.failure = FailureKind::InvalidArgument;
     return result;
   }
-  LaurentMap p_map;
-  LaurentMap q_map;
-  if (!monic_system(spec, result.variable, p_map, q_map)) {
+  const MonicSystemResult monic = monic_system(spec, result.variable);
+  if (!monic.ok) {
     result.failure = FailureKind::NotSupported;   // coeficientes fora de Laurent em x
     return result;
   }
+  const LaurentMap& p_map = monic.p_map;
+  const LaurentMap& q_map = monic.q_map;
   if (!p_map.empty()) {
     result.failure = FailureKind::NotSupported;   // termo y' presente: fora de y''+Q(x)y=0
     return result;
@@ -1760,8 +1817,9 @@ Expression parabolic_cylindrical_argument(const Expression& variable, const Expr
 // fatoração em Q). Qualquer forma fora do modelo (expoente não-racional,
 // soma dentro de fator, base negativa em Pow, termo sem/ com >1 átomo)
 // RECUSA — nunca palpite. DEC-13: 0^0 não é dobrado (base 0 em Pow recusa).
-bool factor_prime_exponents(long long value, std::map<long long, long long>& exponents) {
-  if (value < 1) return false;
+std::optional<std::map<long long, long long>> factor_prime_exponents(long long value) {
+  if (value < 1) return std::nullopt;
+  std::map<long long, long long> exponents;
   long long n = value;
   for (long long p = 2; p <= n / p; ++p) {
     if (n % p != 0) continue;
@@ -1770,41 +1828,53 @@ bool factor_prime_exponents(long long value, std::map<long long, long long>& exp
     exponents[p] += count;
   }
   if (n > 1) exponents[n] += 1;
-  return true;
+  return exponents;
 }
 
-void add_prime_exponent(std::map<long long, Rational>& primes, long long prime, Rational delta) {
+std::map<long long, Rational> add_prime_exponent(std::map<long long, Rational> primes,
+                                                 long long prime, Rational delta) {
   const Rational next = primes.count(prime) ? canon_rat_add(primes[prime], delta) : delta;
   if (next.is_zero()) primes.erase(prime);
   else primes[prime] = next;
+  return primes;
 }
 
-void add_rational_prime_factors(std::map<long long, Rational>& primes, const Rational& value) {
+std::map<long long, Rational> add_rational_prime_factors(std::map<long long, Rational> primes,
+                                                          const Rational& value) {
   // value != 0 (chamador trata 0 como termo nulo e extrai o sinal antes).
-  // Numerador entra com expoente +, denominador com - (fatorações separadas:
-  // factor_prime_exponents acumula no mapa dado).
+  // Numerador entra com expoente +, denominador com - (fatorações separadas).
   const Integer numerator = value.numerator().is_negative() ? value.numerator().abs() : value.numerator();
   const Integer denominator = value.denominator();
-  if (!numerator.fits_long_long() || !denominator.fits_long_long()) return;
-  std::map<long long, long long> num_counts, den_counts;
-  if (!factor_prime_exponents(numerator.to_long_long(), num_counts) ||
-      !factor_prime_exponents(denominator.to_long_long(), den_counts))
-    return;
-  for (const auto& entry : num_counts)
-    add_prime_exponent(primes, entry.first, Rational(entry.second, 1));
-  for (const auto& entry : den_counts)
-    add_prime_exponent(primes, entry.first, Rational(-entry.second, 1));
+  if (!numerator.fits_long_long() || !denominator.fits_long_long()) return primes;
+  const auto num_counts = factor_prime_exponents(numerator.to_long_long());
+  if (!num_counts) return primes;
+  const auto den_counts = factor_prime_exponents(denominator.to_long_long());
+  if (!den_counts) return primes;
+  for (const auto& entry : *num_counts)
+    primes = add_prime_exponent(primes, entry.first, Rational(entry.second, 1));
+  for (const auto& entry : *den_counts)
+    primes = add_prime_exponent(primes, entry.first, Rational(-entry.second, 1));
+  return primes;
 }
 
-void split_add_terms(const Expression& expression, std::vector<Expression>& terms,
-                     unsigned& budget) {
-  if (--budget == 0) return;
+// Resultado da divisão de uma soma: termos achatados e orçamento restante.
+struct SplitAddTermsResult {
+  std::vector<Expression> terms;
+  unsigned budget = 0;
+};
+
+SplitAddTermsResult split_add_terms(const Expression& expression, unsigned budget) {
+  if (--budget == 0) return SplitAddTermsResult{{}, budget};
   if (expression.type() == identity_of(AlgebraicNodeType::Add)) {
-    for (std::size_t i = 0; i < ast_arg_count(expression); ++i)
-      split_add_terms(ast_arg_at(expression, i), terms, budget);
-    return;
+    std::vector<Expression> terms;
+    for (std::size_t i = 0; i < ast_arg_count(expression); ++i) {
+      SplitAddTermsResult sub = split_add_terms(ast_arg_at(expression, i), budget);
+      budget = sub.budget;
+      terms.insert(terms.end(), sub.terms.begin(), sub.terms.end());
+    }
+    return SplitAddTermsResult{std::move(terms), budget};
   }
-  terms.push_back(expression);
+  return SplitAddTermsResult{{expression}, budget};
 }
 
 // Analisa UM termo expandido: exatamente um átomo ParabolicCylindrical,
@@ -1831,8 +1901,7 @@ Rational prime_power_rational(long long prime, long long power) {
 }
 
 std::optional<MonomialParse> parse_residual_monomial(const Expression& term) {
-  std::vector<Expression> factors;
-  flatten_mul_factors(term, factors);
+  const std::vector<Expression> factors = flatten_mul_factors(term);
   std::map<long long, Rational> primes;
   std::map<std::string, Rational> atoms;
   long long sign = 1;
@@ -1851,7 +1920,7 @@ std::optional<MonomialParse> parse_residual_monomial(const Expression& term) {
       if (value->is_zero()) return MonomialParse{true, {}, Rational{1, 1}};
       if (value->is_one()) continue;
       if (value->is_negative()) sign = -sign;
-      add_rational_prime_factors(primes, *value);
+      primes = add_rational_prime_factors(primes, *value);
       continue;
     }
     if (factor.type() == identity_of(AlgebraicNodeType::Pow)) {
@@ -1867,26 +1936,30 @@ std::optional<MonomialParse> parse_residual_monomial(const Expression& term) {
           // reentra como base positiva com o mesmo expoente:
           if (!abs_base.numerator().fits_long_long() || !abs_base.denominator().fits_long_long())
             return std::nullopt;
-          std::map<long long, long long> num_c, den_c;
-          if (!factor_prime_exponents(abs_base.numerator().to_long_long(), num_c) ||
-              !factor_prime_exponents(abs_base.denominator().to_long_long(), den_c))
-            return std::nullopt;
-          for (const auto& e : num_c)
-            add_prime_exponent(primes, e.first, canon_rat_mul(Rational(e.second, 1), *exponent));
-          for (const auto& e : den_c)
-            add_prime_exponent(primes, e.first, canon_rat_mul(Rational(-e.second, 1), *exponent));
+          const auto num_c = factor_prime_exponents(abs_base.numerator().to_long_long());
+          if (!num_c) return std::nullopt;
+          const auto den_c = factor_prime_exponents(abs_base.denominator().to_long_long());
+          if (!den_c) return std::nullopt;
+          for (const auto& e : *num_c)
+            primes = add_prime_exponent(primes, e.first,
+                                        canon_rat_mul(Rational(e.second, 1), *exponent));
+          for (const auto& e : *den_c)
+            primes = add_prime_exponent(primes, e.first,
+                                        canon_rat_mul(Rational(-e.second, 1), *exponent));
           continue;
         }
         if (!base_value->numerator().fits_long_long() || !base_value->denominator().fits_long_long())
           return std::nullopt;
-        std::map<long long, long long> num_c, den_c;
-        if (!factor_prime_exponents(base_value->numerator().to_long_long(), num_c) ||
-            !factor_prime_exponents(base_value->denominator().to_long_long(), den_c))
-          return std::nullopt;
-        for (const auto& e : num_c)
-          add_prime_exponent(primes, e.first, canon_rat_mul(Rational(e.second, 1), *exponent));
-        for (const auto& e : den_c)
-          add_prime_exponent(primes, e.first, canon_rat_mul(Rational(-e.second, 1), *exponent));
+        const auto num_c = factor_prime_exponents(base_value->numerator().to_long_long());
+        if (!num_c) return std::nullopt;
+        const auto den_c = factor_prime_exponents(base_value->denominator().to_long_long());
+        if (!den_c) return std::nullopt;
+        for (const auto& e : *num_c)
+          primes = add_prime_exponent(primes, e.first,
+                                      canon_rat_mul(Rational(e.second, 1), *exponent));
+        for (const auto& e : *den_c)
+          primes = add_prime_exponent(primes, e.first,
+                                      canon_rat_mul(Rational(-e.second, 1), *exponent));
       } else {
         const std::string base_key = format(base);
         const Rational next = atoms.count(base_key) ? canon_rat_add(atoms[base_key], *exponent)
@@ -1946,10 +2019,9 @@ std::optional<MonomialParse> parse_residual_monomial(const Expression& term) {
 bool parabolic_cylindrical_monomial_proven(const Expression& reduced) {
   const Expression expanded = expand(reduced);
   if (expanded.is_null()) return false;
-  std::vector<Expression> terms;
-  unsigned budget = LAURENT_BUDGET;
-  split_add_terms(expanded, terms, budget);
-  if (terms.empty() || budget == 0) return false;
+  const SplitAddTermsResult split = split_add_terms(expanded, LAURENT_BUDGET);
+  if (split.terms.empty() || split.budget == 0) return false;
+  const std::vector<Expression>& terms = split.terms;
   std::map<std::string, Rational> totals;
   for (const Expression& term : terms) {
     const auto parsed = parse_residual_monomial(term);
@@ -2144,22 +2216,25 @@ Expression weight_factor(const Expression& variable, const Rational& weight) {
   return pow(variable, rational((weight).numerator(), (weight).denominator()));
 }
 
+// Resultado da montagem de família: família e identificadores das constantes frescas.
+struct AssembledFamily {
+  Expression family;
+  std::vector<Identifier> names;
+};
+
 /**
  * @details Monta a família x^a·{C₁·Z_ν(u) + C₂·Z₂_ν(u)} com constantes frescas publicadas em ordem determinística.
  * @param proposal proposta de casamento paramétrico
  * @param spec especificação com coeficientes e parâmetro
  * @param variable variável independente
- * @param names saída com os identificadores das constantes
- * @return família montada.
+ * @return família montada e identificadores das constantes.
  */
-Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
-                           const Expression& variable, std::vector<Identifier>& names) {
+AssembledFamily assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
+                                 const Expression& variable) {
   const Expression weight = weight_factor(variable, proposal.weight);
   const auto constants = fresh_constants({spec.coeffs[0], spec.coeffs[1], spec.coeffs[2],
                                             spec.parameter},
                                            2);
-  names.push_back(constants[0].first);
-  names.push_back(constants[1].first);
   auto basis_term = [&](int index) {
     const Expression atom =
         special_function(kind_at(index), spec.parameter, proposal.argument);
@@ -2168,7 +2243,8 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
   std::vector<Expression> family_terms;
   family_terms.push_back(make_mul({constants[0].second, basis_term(proposal.first)}));
   family_terms.push_back(make_mul({constants[1].second, basis_term(proposal.first + 1)}));
-  return make_add(family_terms);
+  return AssembledFamily{make_add(family_terms),
+                         {constants[0].first, constants[1].first}};
 }
 
 /**
@@ -2179,10 +2255,12 @@ Expression assemble_family(const MatchProposal& proposal, const OdeSpec& spec,
 std::pair<SymbolicOdeResult, bool> solve_airy_layer(const OdeSpec& spec) {
   SymbolicOdeResult result;
   const Expression variable = spec.variable ? spec.variable : symbol("x");
-  LaurentMap p_map;
-  LaurentMap q_map;
-  if (!spec.qx.is_null() || spec.coeffs.size() != 3u || !monic_system(spec, variable, p_map, q_map))
+  if (!spec.qx.is_null() || spec.coeffs.size() != 3u)
     return std::make_pair(result, false);                                   // forma fora ⇒ chamador mantém contrato antigo
+  const MonicSystemResult monic = monic_system(spec, variable);
+  if (!monic.ok) return std::make_pair(result, false);
+  const LaurentMap& p_map = monic.p_map;
+  const LaurentMap& q_map = monic.q_map;
   if (!p_map.empty() || q_map.size() != 1u || !q_map.count(1))
     return std::make_pair(result, false);
   const Expression slope_expr = q_map.at(1);         // Q = K·x lido por Laurent (K ∈ Q(átomos))
@@ -2258,19 +2336,20 @@ SymbolicOdeResult solve_special_ode(const OdeSpec& spec) {
   const FailureKind gate = special_input_failure(spec);
   if (gate != FailureKind::None) { result.failure = gate; return result; }
   const Expression variable = spec.variable ? spec.variable : symbol("x");
-  LaurentMap p_map;
-  LaurentMap q_map;
-  if (!monic_system(spec, variable, p_map, q_map)) {
+  const MonicSystemResult monic = monic_system(spec, variable);
+  if (!monic.ok) {
     result.failure = FailureKind::NotSupported;   // coeficientes fora de Laurent em x
     return result;
   }
-  MatchProposal proposal = match_parametric(p_map, q_map);
+  MatchProposal proposal = match_parametric(monic.p_map, monic.q_map);
   if (!proposal.ok) {
     result.failure = FailureKind::NotSupported;   // forma fora da classe (camada 3: AUSÊNCIA)
     return result;
   }
   proposal.argument = build_argument(variable, proposal.multiplier, proposal.power);
-  result.family = assemble_family(proposal, spec, variable, result.constants);
+  const AssembledFamily assembled = assemble_family(proposal, spec, variable);
+  result.family = assembled.family;
+  result.constants = assembled.names;
   result.conditions = Assumptions().with(greater(variable, number(0)));
   if (!residual_audit_proven(result.family, spec, variable)) {
     result.family = Expression();

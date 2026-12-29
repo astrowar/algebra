@@ -26,7 +26,7 @@ END = "__SUPPORT_PROFILE_END__"
 
 def generate(exe: Path) -> str:
     proc = subprocess.run([str(exe), "support_profile_emit"],
-                          capture_output=True, text=True, timeout=300)
+                          capture_output=True, text=True, encoding="utf-8", timeout=300)
     if proc.returncode != 0:
         sys.exit(f"check_support_profile: {exe} support_profile_emit saiu {proc.returncode}\n"
                  f"{proc.stdout}\n{proc.stderr}")

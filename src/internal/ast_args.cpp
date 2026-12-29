@@ -2,6 +2,7 @@
 // (corpos inline movidos para .cpp; o header guarda só declarações).
 #include <cstddef>
 #include <optional>
+#include <vector>
 #include "internal/ast_args.hpp"
 #include "symmath/core/expression.hpp"
 
@@ -337,11 +338,15 @@ bool identifier_in(const std::vector<Identifier>& ids, const Identifier& id) {
     if (known == id) return true;
   return false;
 }
-// Binder de Sum/Product/Integral/Series: devolve o símbolo ligado, o índice do
-// corpo e os índices de filhos livres (limites/ponto de expansão). false se o
+// Binder de Sum/Product/Integral/Series: devolve o símbolo ligado e os
+// índices de filhos livres (limites/ponto de expansão). std::nullopt se o
 // nó não é binder ou o ligante não é Symbol.
-bool binder_of(const Expression& expr, Expression& binder, std::vector<std::size_t>& free_slots) {
-  free_slots.clear();
+struct BinderInfo {
+  Expression binder;
+  std::vector<std::size_t> free_slots;
+};
+
+std::optional<BinderInfo> binder_of(const Expression& expr) {
   // Switch por família -> subtipo, cobrindo todos os itens de cada família.
   switch (expr.type().family) {
     case NodeFamily::Calculus:
@@ -350,34 +355,30 @@ bool binder_of(const Expression& expr, Expression& binder, std::vector<std::size
         case CalculusNodeType::Product:
           if (ast_arg_count(expr) == 2 && is_list(ast_arg_at(expr, 1)) &&
               ast_arg_count(ast_arg_at(expr, 1)) == 3) {
-            binder = ast_arg_at(ast_arg_at(expr, 1), 0);
-            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
-            free_slots = {1, 1, 1, 2};  // slots codificados abaixo por (filho, subslot)
-            return true;
+            const Expression binder = ast_arg_at(ast_arg_at(expr, 1), 0);
+            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
+            return BinderInfo{binder, {1, 1, 1, 2}};  // slots codificados abaixo por (filho, subslot)
           }
           break;
         case CalculusNodeType::Integral:
           if (ast_arg_count(expr) == 2 || ast_arg_count(expr) == 4) {
-            binder = ast_arg_at(expr, 1);
-            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
-            free_slots = {2, 3};  // limites (só no definido) são livres; corpo é o slot 0
-            return true;
+            const Expression binder = ast_arg_at(expr, 1);
+            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
+            return BinderInfo{binder, {2, 3}};  // limites (só no definido) são livres; corpo é o slot 0
           }
           break;
         case CalculusNodeType::Series:
           if (ast_arg_count(expr) == 4) {
-            binder = ast_arg_at(expr, 1);
-            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
-            free_slots = {2, 3};  // ponto de expansão e ordem são livres; corpo é o slot 0
-            return true;
+            const Expression binder = ast_arg_at(expr, 1);
+            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
+            return BinderInfo{binder, {2, 3}};  // ponto de expansão e ordem são livres; corpo é o slot 0
           }
           break;
         case CalculusNodeType::Limit:
           if (ast_arg_count(expr) == 2) {
-            binder = ast_arg_at(expr, 1);
-            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return false;
-            free_slots.clear();  // (corpo, variável): sem filhos livres
-            return true;
+            const Expression binder = ast_arg_at(expr, 1);
+            if (binder.type() != identity_of(AtomicNodeType::Symbol)) return std::nullopt;
+            return BinderInfo{binder, {}};  // (corpo, variável): sem filhos livres
           }
           break;
         case CalculusNodeType::Derivative:
@@ -450,7 +451,7 @@ bool binder_of(const Expression& expr, Expression& binder, std::vector<std::size
     case NodeFamily::Quantum:  // família inteira reservada
     case NodeFamily::Count: break;
   }
-  return false;
+  return std::nullopt;
 }
 bool mentions_symbol_bound(const Expression& expr, const Expression& symbol,
                            const std::vector<Identifier>& bound) {
@@ -466,9 +467,8 @@ bool mentions_symbol_bound(const Expression& expr, const Expression& symbol,
         inner.push_back(ast_arg_at(expr, i).symbol_identity());
     return mentions_symbol_bound(ast_arg_at(expr, ast_arg_count(expr) - 1), symbol, inner);
   }
-  Expression binder;
-  std::vector<std::size_t> free_slots;
-  if (binder_of(expr, binder, free_slots)) {
+  if (const auto binding = binder_of(expr); binding) {
+    const Expression& binder = binding->binder;
     std::vector<Identifier> inner = bound;
     inner.push_back(binder.symbol_identity());
     if (binder.symbol_identity() == symbol.symbol_identity()) {
@@ -477,7 +477,7 @@ bool mentions_symbol_bound(const Expression& expr, const Expression& symbol,
         for (std::size_t sub : {1u, 2u})
           if (mentions_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), symbol, bound)) return true;
       } else {
-        for (std::size_t slot : free_slots)
+        for (std::size_t slot : binding->free_slots)
           if (slot < ast_arg_count(expr) &&
               mentions_symbol_bound(ast_arg_at(expr, slot), symbol, bound))
             return true;
@@ -489,7 +489,7 @@ bool mentions_symbol_bound(const Expression& expr, const Expression& symbol,
       for (std::size_t sub : {1u, 2u})
         if (mentions_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), symbol, bound)) return true;
     } else {
-      for (std::size_t slot : free_slots)
+      for (std::size_t slot : binding->free_slots)
         if (slot < ast_arg_count(expr) && mentions_symbol_bound(ast_arg_at(expr, slot), symbol, bound))
           return true;
     }
@@ -511,9 +511,8 @@ bool has_free_symbol_bound(const Expression& expr, const std::vector<Identifier>
         inner.push_back(ast_arg_at(expr, i).symbol_identity());
     return has_free_symbol_bound(ast_arg_at(expr, ast_arg_count(expr) - 1), inner);
   }
-  Expression binder;
-  std::vector<std::size_t> free_slots;
-  if (binder_of(expr, binder, free_slots)) {
+  if (const auto binding = binder_of(expr); binding) {
+    const Expression& binder = binding->binder;
     std::vector<Identifier> inner = bound;
     inner.push_back(binder.symbol_identity());
     if (has_free_symbol_bound(ast_arg_at(expr, 0), inner)) return true;
@@ -521,7 +520,7 @@ bool has_free_symbol_bound(const Expression& expr, const std::vector<Identifier>
       for (std::size_t sub : {1u, 2u})
         if (has_free_symbol_bound(ast_arg_at(ast_arg_at(expr, 1), sub), bound)) return true;
     } else {
-      for (std::size_t slot : free_slots)
+      for (std::size_t slot : binding->free_slots)
         if (slot < ast_arg_count(expr) && has_free_symbol_bound(ast_arg_at(expr, slot), bound))
           return true;
     }
