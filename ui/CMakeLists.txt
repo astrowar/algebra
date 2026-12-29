@@ -95,6 +95,9 @@ add_library(sym_ui_core STATIC
   src/session_cmds.c      # [REFACTOR/Fase 2] assume/plot/comandos de sessao (era parte de session.c)
   src/plot.c)             # [SPRINT-1/F3 PLOT-FACE] grade ASCII do plot (C puro, sem lib)
 target_include_directories(sym_ui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(SYMMATH_OPTIMIZE_SIZE AND NOT MSVC)
+  target_compile_options(sym_ui_core PRIVATE -Oz)
+endif()
 
 add_library(sym_test_engine STATIC test_engine/test_engine.c)
 target_include_directories(sym_test_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/test_engine)
