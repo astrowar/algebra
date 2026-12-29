@@ -235,9 +235,9 @@ if(SMU_BUILD_ADAPTER)
   if(SYMMATH_OPTIMIZE_SIZE AND NOT MSVC)
     # MinGW GCC 16: -Os + -static + libstdc++ deixa o move-ctor de std::string
     # sem definição no link (medido: -O0/-O1/-O2/-O3 ok, só -Os falha).
-    # O adapter é C++; -O2 (após o -Os do MinSizeRel) evita o defeito.
-    target_compile_options(symmath_adapter_lib PRIVATE -O2)
-    target_compile_options(smu_adapter PRIVATE -O2)
+    # O adapter é C++; -Oz (após o -Os do MinSizeRel) evita o defeito.
+    target_compile_options(symmath_adapter_lib PRIVATE -Oz)
+    target_compile_options(smu_adapter PRIVATE -Oz)
   endif()
   # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
   # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
