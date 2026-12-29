@@ -26,7 +26,6 @@
         "SYMMATH_BUILD_EXAMPLES": "OFF",
         "SYMMATH_BUILD_TESTS": "OFF",
         "SYMMATH_BUILD_UI": "ON",
-        "SYMMATH_NO_IO": "ON",
         "SYMMATH_OPTIMIZE_SIZE": "ON"
       }
     }
