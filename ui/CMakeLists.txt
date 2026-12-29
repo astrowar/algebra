@@ -234,6 +234,15 @@ if(SMU_BUILD_ADAPTER)
   endif()
   add_executable(smu_adapter
     adapter/adapter_main.c)
+  if(SYMMATH_OPTIMIZE_SIZE AND NOT MINGW)
+    # ESP32-S3 bare-metal: crt0 próprio + linker script (flash 0x42000000,
+    # DRAM 0x3C000000). Sem isso o ELF linka em 0x40000000 e o boot ROM
+    # rejeita com 'invalid header'.
+    enable_language(ASM)
+    target_sources(smu_adapter PRIVATE ${CMAKE_SOURCE_DIR}/esp32/crt0.s)
+    target_link_options(smu_adapter PRIVATE -nostartfiles
+      "-T${CMAKE_SOURCE_DIR}/esp32/esp32s3.ld")
+  endif()
   target_include_directories(smu_adapter PRIVATE ${SYMMATH_INCLUDE})
   target_link_libraries(smu_adapter PRIVATE symmath_adapter_lib sym_ui_core ${SMU_LOCALIZE_LIB} ${SYMMATH_LIB})
   if(NOT SMU_GIT_REV STREQUAL "")
@@ -270,11 +279,56 @@ if(SMU_BUILD_ADAPTER)
         "-Wl,--section-alignment=16" "-Wl,--file-alignment=16")
     endif()
   endif()
-  # Perfil esp32: gera SÓ o .bin do firmware (repl util). Strip no próprio
-  # arquivo (${CMAKE_STRIP} do toolchain), objcopy -O binary e remoção do
-  # .exe — resta apenas ui/smu_adapter.bin.
+  # Perfil esp32 (cross ESP32-S3): ELF -> imagem ESP via esptool elf2image
+  # (cabeçalho 0xE9, segmentos flash/DRAM) + bootloader + partições +
+  # firmware.bin mesclado (0x0/0x8000/0x10000). objcopy -O binary NÃO é
+  # flashável: o boot ROM rejeita com 'invalid header'.
+  # Perfil esp32 (MinGW): só proxy de tamanho (x86-64, NÃO flashável).
   # (add_custom_command(TARGET ...) só pode estar neste diretório.)
-  if(SYMMATH_OPTIMIZE_SIZE AND CMAKE_STRIP)
+  if(SYMMATH_OPTIMIZE_SIZE AND NOT MINGW)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    find_program(SYMMATH_ESPTTOOL NAMES esptool.exe esptool
+      HINTS "$ENV{USERPROFILE}/AppData/Local/Arduino15/packages/esp32/tools/esptool_py/5.3.1")
+    # Defaults p/ a instalação Arduino15 local; override com -D se o core
+    # estiver em outro caminho.
+    if(NOT DEFINED SYMMATH_ESP32S3_LIBS_DIR)
+      set(SYMMATH_ESP32S3_LIBS_DIR "$ENV{USERPROFILE}/AppData/Local/Arduino15/packages/esp32/tools/esp32s3-libs/3.3.12" CACHE PATH "Diretório esp32s3-libs (bootloader_dio_80m.elf)")
+    endif()
+    if(NOT DEFINED SYMMATH_ESP32_PARTITIONS_DIR)
+      set(SYMMATH_ESP32_PARTITIONS_DIR "$ENV{USERPROFILE}/AppData/Local/Arduino15/packages/esp32/hardware/esp32/3.3.12/tools/partitions" CACHE PATH "Diretório de tabelas de partição")
+    endif()
+    find_program(SYMMATH_GEN_PART NAMES gen_esp32part.py gen_esp32part.exe
+      HINTS "$ENV{USERPROFILE}/AppData/Local/Arduino15/packages/esp32/hardware/esp32/3.3.12/tools")
+    if(SYMMATH_ESPTTOOL AND SYMMATH_ESP32S3_LIBS_DIR AND SYMMATH_ESP32_PARTITIONS_DIR)
+      set(_smu_outdir "$<TARGET_FILE_DIR:smu_adapter>")
+      add_custom_command(TARGET smu_adapter POST_BUILD
+        COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
+                --flash-mode dio --flash-freq 80m --flash-size 16MB
+                -o "${_smu_outdir}/smu_adapter.bin" "$<TARGET_FILE:smu_adapter>"
+        COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 elf2image
+                --flash-mode dio --flash-freq 80m --flash-size 16MB
+                -o "${_smu_outdir}/bootloader.bin"
+                "${SYMMATH_ESP32S3_LIBS_DIR}/bin/bootloader_dio_80m.elf"
+        COMMENT "gerando smu_adapter.bin + bootloader.bin (esptool elf2image)")
+      if(SYMMATH_GEN_PART AND Python3_Interpreter_FOUND)
+        add_custom_command(TARGET smu_adapter POST_BUILD
+          COMMAND ${Python3_EXECUTABLE} "${SYMMATH_GEN_PART}" -q
+                  "${SYMMATH_ESP32_PARTITIONS_DIR}/bare_minimum_2MB.csv"
+                  "${_smu_outdir}/partitions.bin"
+          COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 merge-bin --flash-mode dio
+                  --flash-freq 80m --flash-size 16MB
+                  -o "${_smu_outdir}/firmware.bin"
+                  0x0 "${_smu_outdir}/bootloader.bin"
+                  0x8000 "${_smu_outdir}/partitions.bin"
+                  0x10000 "${_smu_outdir}/smu_adapter.bin"
+          COMMENT "gerando partitions.bin + firmware.bin (merge-bin)")
+      endif()
+    else()
+      message(WARNING "esptool/partições ESP32-S3 não encontrados: só o ELF será gerado (sem .bin flashável).")
+    endif()
+  elseif(SYMMATH_OPTIMIZE_SIZE AND CMAKE_STRIP)
+    # Proxy MinGW: x86-64, NÃO flashável. Nome distinto p/ não ser confundido
+    # com a imagem ESP32-S3 (smu_adapter.bin).
     add_custom_command(TARGET smu_adapter POST_BUILD
                        COMMAND ${CMAKE_STRIP} --strip-all "$<TARGET_FILE:smu_adapter>")
     set(_smu_objcopy "${CMAKE_OBJCOPY}")
@@ -284,8 +338,8 @@ if(SMU_BUILD_ADAPTER)
     if(_smu_objcopy)
       add_custom_command(TARGET smu_adapter POST_BUILD
                          COMMAND ${_smu_objcopy} -O binary "$<TARGET_FILE:smu_adapter>"
-                                 "$<TARGET_FILE_DIR:smu_adapter>/smu_adapter.bin"
-                         COMMENT "gerando smu_adapter.bin (firmware do repl util)")
+                                 "$<TARGET_FILE_DIR:smu_adapter>/smu_adapter.proxy.bin"
+                         COMMENT "gerando smu_adapter.proxy.bin (proxy de tamanho MinGW, NAO flashavel)")
     endif()
     add_custom_command(TARGET smu_adapter POST_BUILD
                        COMMAND ${CMAKE_COMMAND} -E rm -f "$<TARGET_FILE:smu_adapter>")
