@@ -1,0 +1,6 @@
+# Partição mínima para o firmware bare-metal (app de 2 MB, múltiplo de 64 KB
+# — o bootloader mapeia o flash por páginas de 64 KB).
+# Name,   Type, SubType, Offset,  Size, Flags
+nvs,      data, nvs,     36K,     20K,
+phy_init, data, phy,     56K,     4K,
+factory,  app,  factory, 64K,     2048K,

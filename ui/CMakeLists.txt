@@ -312,7 +312,7 @@ if(SMU_BUILD_ADAPTER)
         # 0x0 + particoes 0x8000 + hello_world 0x10000.
         add_custom_command(TARGET hello_world POST_BUILD
           COMMAND ${Python3_EXECUTABLE} "${SYMMATH_GEN_PART}" -q
-                  "${SYMMATH_ESP32_PARTITIONS_DIR}/bare_minimum_2MB.csv"
+                  "${CMAKE_SOURCE_DIR}/esp32/partitions/bare_minimum_aligned.csv"
                   "${_smu_outdir}/partitions.bin"
           COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 merge-bin --flash-mode dio
                   --flash-freq 80m --flash-size 16MB
@@ -334,7 +334,7 @@ if(SMU_BUILD_ADAPTER)
       if(SYMMATH_GEN_PART AND Python3_Interpreter_FOUND)
         add_custom_command(TARGET smu_adapter POST_BUILD
           COMMAND ${Python3_EXECUTABLE} "${SYMMATH_GEN_PART}" -q
-                  "${SYMMATH_ESP32_PARTITIONS_DIR}/bare_minimum_2MB.csv"
+                  "${CMAKE_SOURCE_DIR}/esp32/partitions/bare_minimum_aligned.csv"
                   "${_smu_outdir}/partitions.bin"
           COMMAND ${SYMMATH_ESPTTOOL} --chip esp32s3 merge-bin --flash-mode dio
                   --flash-freq 80m --flash-size 16MB
