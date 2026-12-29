@@ -31,6 +31,9 @@ static void repl_task(void* arg) {
   for (;;) {
     Serial.print("> ");
     g_n = 0;
+    /* Bloqueia ate chegar o primeiro byte (sem isso o prompt gira em
+     * loop fechado quando nao ha entrada). */
+    while (Serial.available() == 0) { vTaskDelay(pdMS_TO_TICKS(10)); }
     while (Serial.available()) {
       char c = (char)Serial.read();
       if (c == '\n' || c == '\r') break;
