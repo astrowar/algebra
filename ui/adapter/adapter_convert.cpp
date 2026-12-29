@@ -94,6 +94,10 @@ Expression normalize_basic(const Expression& e) {
       const long long n = exp->numerator().to_long_long();
       if (n >= -1000 && n <= 1000) {
         if (n == 0) return rat_expr(Rational(1));
+        /* 0^(-k) é singular: Rational(den, 0) aborta via reject. Deixa o Pow
+         * intacto (medido: diff((((x*x)/(x-x))^3), x) dobrava x-x em 0 e
+         * construía Pow(0, -1) -> SIGABRT). */
+        if (base->is_zero() && n < 0) return e;
         Rational result(1);
         Rational factor = *base;
         if (n < 0) factor = Rational(base->denominator(), base->numerator());
